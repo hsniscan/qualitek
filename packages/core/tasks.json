@@ -386,14 +386,16 @@
           "label": {
             "tr": "Açık",
             "en": "Open"
-          }
+          },
+          "tone": "none"
         },
         {
           "id": "completed",
           "label": {
             "tr": "Tamamlandı",
             "en": "Completed"
-          }
+          },
+          "tone": "done"
         }
       ],
       "submit_roles": [
@@ -534,6 +536,9 @@
         "task_type",
         "task_state",
         "assignee"
+      ],
+      "frozen": [
+        "task_no"
       ]
     },
     "task_dashboard": {
@@ -587,6 +592,10 @@
       "edit": "inline",
       "export": [
         "xlsx"
+      ],
+      "frozen": [
+        "name",
+        "company"
       ]
     }
   }

@@ -516,34 +516,12 @@
             "en": "Fit-up date"
           }
         },
-        "fitup_inspector": {
-          "type": "user",
-          "label": {
-            "tr": "Fit-up inspektörü",
-            "en": "Fit-up inspector"
-          },
-          "roles": [
-            "qc_inspector",
-            "subcon_quality"
-          ]
-        },
         "weld_date": {
           "type": "date",
           "label": {
             "tr": "Kaynak tarihi",
             "en": "Weld date"
           }
-        },
-        "weld_inspector": {
-          "type": "user",
-          "label": {
-            "tr": "Kaynak inspektörü",
-            "en": "Weld inspector"
-          },
-          "roles": [
-            "qc_inspector",
-            "subcon_quality"
-          ]
         },
         "vt_report_no": {
           "type": "text",
@@ -2838,7 +2816,13 @@
         "welders",
         "vt_result",
         "inspection_state",
-        "group:ndt",
+        {
+          "group": "ndt",
+          "summary": [
+            "requirement_percent",
+            "result"
+          ]
+        },
         "rt_category",
         "test_package",
         "test_package.test_release_date",
@@ -2854,7 +2838,11 @@
         "xlsx",
         "template:official_weld_log"
       ],
-      "frozen": 4,
+      "frozen": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
       "filters": [
         "company",
         "area",
@@ -2987,6 +2975,10 @@
       "edit": "inline",
       "export": [
         "xlsx"
+      ],
+      "frozen": [
+        "iso",
+        "spool_no"
       ]
     },
     "line_grid": {
@@ -3006,6 +2998,9 @@
       "edit": "inline",
       "export": [
         "xlsx"
+      ],
+      "frozen": [
+        "line_no"
       ]
     },
     "welder_card": {
@@ -3047,78 +3042,6 @@
         "welded_joints",
         "rt_reject_rate"
       ]
-    },
-    "fitup_form": {
-      "module": "weld_log",
-      "type": "form",
-      "label": {
-        "tr": "Fit-up muayenesi",
-        "en": "Fit-up inspection"
-      },
-      "record_type": "weld",
-      "sections": [
-        {
-          "label": {
-            "tr": "Fit-up",
-            "en": "Fit-up"
-          },
-          "fields": [
-            "fitup_date",
-            "fitup_inspector",
-            "side_1.heat_no",
-            "side_2.heat_no",
-            "side_1.material_grade",
-            "side_2.material_grade"
-          ]
-        }
-      ],
-      "mobile": true
-    },
-    "weld_form": {
-      "module": "weld_log",
-      "type": "form",
-      "label": {
-        "tr": "Kaynak muayenesi",
-        "en": "Weld inspection"
-      },
-      "record_type": "weld",
-      "sections": [
-        {
-          "label": {
-            "tr": "Kaynak",
-            "en": "Welding"
-          },
-          "fields": [
-            "weld_date",
-            "weld_inspector",
-            "process",
-            "wps",
-            "welders",
-            "position"
-          ]
-        },
-        {
-          "label": {
-            "tr": "Gözle muayene",
-            "en": "Visual inspection"
-          },
-          "fields": [
-            "vt_report_no",
-            "vt_date",
-            "vt_result"
-          ]
-        },
-        {
-          "label": {
-            "tr": "İstisna",
-            "en": "Exception"
-          },
-          "fields": [
-            "scope_exception_reason"
-          ]
-        }
-      ],
-      "mobile": true
     }
   },
   "imports": {
@@ -3312,7 +3235,7 @@
             "side_1.heat_no",
             "side_2.heat_no",
             "fitup_date",
-            "fitup_inspector"
+            "fitup_submitted_by"
           ]
         }
       ],

@@ -54,6 +54,21 @@ class Ctx:
         return c
 
 
+def actor_fields(wf):
+    """(name, type) of the engine actor fields an inspection workflow adds (decision 0003 §6)."""
+    out = []
+    for s in wf.get("steps", []):
+        sid = s.get("id")
+        out += [(f"{sid}_submitted_by", "user"), (f"{sid}_submitted_at", "datetime")]
+        if s.get("approve_roles"):
+            out += [(f"{sid}_approved_by", "user"), (f"{sid}_approved_at", "datetime")]
+    return out
+
+
+def is_actor(fdef):
+    return bool(fdef) and bool(fdef.get("_engine_actor"))
+
+
 class Validator:
     def __init__(self, d):
         self.d = d
@@ -114,10 +129,22 @@ class Validator:
             hb = wf.get("held_by")
             if hb and hb.get("field"):
                 self.rts[rt]["fields"][hb["field"]] = {"type": "choice", "options": hb.get("options"), "_engine": True}
+            if wf.get("kind", "inspection") == "inspection":
+                self.add_actor_fields(wid, wf, rt)
         # children reverse for parent
         for name, rt in self.d.get("record_types", {}).items():
             if rt.get("parent") in self.rts:
                 self.rts[rt["parent"]].setdefault("children_of", []).append(name)
+
+    def add_actor_fields(self, wid, wf, rt):
+        """Decision 0003 §6: per inspection step the engine adds read-only <step>_submitted_by/_at and,
+        when the step has approvers, <step>_approved_by/_at, derived from step events."""
+        declared = self.d["record_types"].get(rt, {}).get("fields", {})
+        for name, ftype in actor_fields(wf):
+            if name in declared:
+                self.err(f"record_types.{rt}.fields.{name}",
+                         f"'{name}' is an engine actor field of workflow '{wid}' and must not be declared")
+            self.rts[rt]["fields"][name] = {"type": ftype, "_engine_actor": True, "workflow": wid}
 
     def group_field(self, rt, item, fname):
         """item: option id or '{method}'. Returns field def or None."""
@@ -787,6 +814,8 @@ class Validator:
                         sets.setdefault(r["id"], []).append((res[1], res[2]))
                         if res[0] and res[0].get("type") in ("rollup", "computed", "sequence"):
                             self.err(wa, f"cannot set derived field '{path}'")
+                        elif is_actor(res[0]):
+                            self.err(wa, f"cannot set engine actor field '{path}'")
                     self.check_value(f"{wa}.to", a.get("to"), lctx, res[0] if res else None)
                 elif "create" in a:
                     crt = a["create"]
@@ -919,14 +948,58 @@ class Validator:
 
     def check_columns(self, w, rt, cols):
         for c in cols or []:
-            if c.startswith("group:"):
+            if isinstance(c, dict):
+                self.check_group_column(w, rt, c)
+            elif c.startswith("group:"):
                 parts = c.split(":")
                 if parts[1] not in self.groups.get(rt, {}):
                     self.err(w, f"unknown field group '{parts[1]}' on '{rt}'")
-                elif len(parts) == 3 and parts[2] not in self.groups[rt][parts[1]]["items"]:
-                    self.err(w, f"'{parts[2]}' is not an item of group '{parts[1]}'")
+                else:
+                    self.note(w, ("field", rt, parts[1]))
+                    if len(parts) == 3 and parts[2] not in self.groups[rt][parts[1]]["items"]:
+                        self.err(w, f"'{parts[2]}' is not an item of group '{parts[1]}'")
             else:
                 self.try_resolve(w, rt, c)
+
+    def check_group_column(self, w, rt, c):
+        """Decision 0003 §2: {group, summary}. Each summary field must be a field of the group that exists for
+        every item (a field limited by only_for to some items would leave holes in the collapsed group)."""
+        g = c.get("group")
+        if g not in self.groups.get(rt, {}):
+            self.err(w, f"unknown field group '{g}' on '{rt}'")
+            return
+        self.note(w, ("field", rt, g))
+        gd = self.groups[rt][g]
+        for f in c.get("summary", []):
+            fdef = gd["fields"].get(f)
+            if fdef is None:
+                self.err(w, f"summary field '{f}' is not a field of group '{g}'")
+            elif fdef.get("only_for") and not gd["items"] <= set(fdef["only_for"]):
+                self.err(w, f"summary field '{f}' of group '{g}' exists only for {sorted(fdef['only_for'])}, not for every item")
+
+    def plain_columns(self, cols):
+        return [c for c in cols or [] if isinstance(c, str)]
+
+    def check_frozen(self, w, v):
+        frozen = v.get("frozen", [])
+        cols = self.plain_columns(v.get("columns"))
+        for f in frozen:
+            if f not in cols:
+                self.err(f"{w}.frozen", f"frozen column '{f}' is not in the view's columns")
+        if len(set(frozen)) != len(frozen):
+            self.err(f"{w}.frozen", "a column is frozen twice")
+
+    def check_not_actor(self, w, rt, paths, what):
+        """Engine actor fields are read-only: not in form inputs, queue editable columns, imports or rule 'set'."""
+        for p in paths or []:
+            if not isinstance(p, str) or p.startswith("group:"):
+                continue
+            try:
+                fdef = self.resolve(rt, p)[0]
+            except ValueError:
+                continue  # reported by the regular checks
+            if is_actor(fdef):
+                self.err(w, f"'{p}' is an engine actor field (read-only) and cannot be {what}")
 
     def check_views(self):
         for vid, v in self.views.items():
@@ -939,6 +1012,7 @@ class Validator:
                     continue
             if t == "grid":
                 self.check_columns(f"{w}.columns", rt, v.get("columns"))
+                self.check_frozen(w, v)
                 for fl in v.get("filters", []):
                     self.try_resolve(f"{w}.filters", rt, fl)
                 for c in v.get("sort", []):
@@ -970,6 +1044,8 @@ class Validator:
                 self.check_columns(f"{w}.header", rt, v.get("header"))
                 for i, s in enumerate(v.get("sections", [])):
                     self.check_columns(f"{w}.sections[{i}]", rt, s.get("fields"))
+                    if t == "form":
+                        self.check_not_actor(f"{w}.sections[{i}]", rt, s.get("fields"), "a form input")
                 for c in v.get("cards", []):
                     if c not in self.metrics:
                         self.err(f"{w}.cards", f"unknown metric '{c}'")
@@ -982,6 +1058,7 @@ class Validator:
                     self.err(w, f"unknown step '{v.get('step')}' in workflow '{v.get('workflow')}'")
                 self.check_columns(f"{w}.columns", wf["record_type"], v.get("columns"))
                 self.check_columns(f"{w}.editable", wf["record_type"], v.get("editable"))
+                self.check_not_actor(f"{w}.editable", wf["record_type"], v.get("editable"), "editable in a queue")
             elif t == "dashboard":
                 part_rts = set()
                 for i, p in enumerate(v.get("parts", [])):
@@ -1037,6 +1114,8 @@ class Validator:
                 derived = ("rollup", "computed", "_state") if p in im.get("match", []) else ("rollup", "computed", "sequence", "_state")
                 if res and res[0] and res[0].get("type") in derived:
                     self.err(f"{w}.columns['{col}']", f"cannot import into derived field '{p}'")
+                elif res and is_actor(res[0]):
+                    self.err(f"{w}.columns['{col}']", f"cannot import into engine actor field '{p}' (read-only, derived from step events)")
             for m in im.get("match", []):
                 if m not in im.get("columns", {}).values():
                     self.err(f"{w}.match", f"match field '{m}' is not mapped from any column")

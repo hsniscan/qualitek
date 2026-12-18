@@ -65,24 +65,28 @@ Kabuk üç bileşendir: üst çubuk, modül menüsü, modül başlığı ve sekm
 
 Ekranlar tanımdan çizilirken tanımın eksik ya da belirsiz kaldığı yerler. Her biri ilgili işten önce karara bağlanmalıdır; taslaklar bu noktalarda uydurma arayüz içermez ya da aşağıda belirtilen varsayımı kullanır.
 
-| No | Bulgu | Etkilediği iş |
-| --- | --- | --- |
-| 1 | `frozen: 4` ilk dört sütunu dondurur; weld log'da bunlar firma, alan, hat ve izometridir, kaydın anahtarı (spool, kaynak no) kayar. Belirli sütunları dondurma yolu yok | İş 6 |
-| 2 | `group:ndt` yalnız bütün olarak gösterilebilir: 7 yöntem × 9 alan = 63 sütun. Alt alan seçme ya da grubu daraltma yok | İş 6 |
-| 3 | İş akışı durumlarının etiketi ve rengi tanımda yok ("Fit-up onay bekliyor" gibi); motor adım etiketinden üretmek zorunda | İş 6, Faz 2 |
-| 4 | Görünümdeki `actions` seçili satırlarda çalışır, ama tablonun seçimi hücre bazındadır; işlemlerin nerede görüneceği tanımsız | İş 6 |
-| 5 | Kuyrukta bekleme süresi sütunu tanımda yok; taslak `due_days` değerinden türetti | Faz 2 |
-| 6 | Telefondaki fit-up formunda fotoğraf ve not alanı yok; yalnız rette fotoğraf var. Taslak ikisini de çizdi | Faz 2 |
-| 7 | Matris görünümü eksenlerini tanımlamıyor; satır, sütun ve hücre motorun varsayımı. Plan grubunda anılmayan rolün varsayılan noktayı koruyup korumadığı belirsiz | Faz 2 |
-| 8 | Panodaki sayı kartlarının dönemi yok; yalnız çizgi grafikler dönem taşıyor | Faz 2 |
-| 9 | Detay görünümünün başlığındaki altı alanın nasıl dizileceği tanımsız | İş 7 |
-| 10 | NDT bağlantısı iki tarafta da duruyor (tanım şeması dokümanındaki "Değiştirilecek bir yapı"; İş 1'de düzeltilecek) | İş 1 |
-| 11 | `fitup_form` görünümü `weld_log` modülüne ait, adımı ise Saha muayeneleri'nde | İş 1 |
+| No | Bulgu | Etkilediği iş | Durum |
+| --- | --- | --- | --- |
+| 1 | `frozen: 4` ilk dört sütunu dondurur; weld log'da bunlar firma, alan, hat ve izometridir, kaydın anahtarı (spool, kaynak no) kayar. Belirli sütunları dondurma yolu yok | İş 6 | Kapandı: karar 0003, madde 1 (`frozen` sütun listesi; varsayılan anahtar alanlar) |
+| 2 | `group:ndt` yalnız bütün olarak gösterilebilir: 7 yöntem × 9 alan = 63 sütun. Alt alan seçme ya da grubu daraltma yok | İş 6 | Kapandı: karar 0003, madde 2 (`summary` ile daraltılmış grup) |
+| 3 | İş akışı durumlarının etiketi ve rengi tanımda yok ("Fit-up onay bekliyor" gibi); motor adım etiketinden üretmek zorunda | İş 6, Faz 2 | Kapandı: karar 0003, madde 3 (motor üretir; dört ton) |
+| 4 | Görünümdeki `actions` seçili satırlarda çalışır, ama tablonun seçimi hücre bazındadır; işlemlerin nerede görüneceği tanımsız | İş 6 | Kapandı: karar 0003, madde 4 (ayrı satır seçimi; toplu seçim çubuğu) |
+| 5 | Kuyrukta bekleme süresi sütunu tanımda yok; taslak `due_days` değerinden türetti | Faz 2 | Açık |
+| 6 | Telefondaki fit-up formunda fotoğraf ve not alanı yok; yalnız rette fotoğraf var. Taslak ikisini de çizdi | Faz 2 | Açık |
+| 7 | Matris görünümü eksenlerini tanımlamıyor; satır, sütun ve hücre motorun varsayımı. Plan grubunda anılmayan rolün varsayılan noktayı koruyup korumadığı belirsiz | Faz 2 | Açık |
+| 8 | Panodaki sayı kartlarının dönemi yok; yalnız çizgi grafikler dönem taşıyor | Faz 2 | Açık |
+| 9 | Detay görünümünün başlığındaki altı alanın nasıl dizileceği tanımsız | İş 7 | Açık |
+| 10 | NDT bağlantısı iki tarafta da duruyor (tanım şeması dokümanındaki "Değiştirilecek bir yapı"; İş 1'de düzeltilecek) | İş 1 | Açık |
+| 11 | `fitup_form` görünümü `weld_log` modülüne ait, adımı ise Saha muayeneleri'nde | İş 1 | Kapandı: karar 0003, madde 5 (adım formu akışın modülüne aittir) |
+| 12 | Telefon formunun üstündeki kayıt özet kartının (anahtar, tip, çap, firma) tanımda karşılığı yok; form yalnız bölüm alanlarını taşıyor | Faz 2 | Açık |
+| 13 | Tabloda süzgeçler araç çubuğuna sığmadığında ne olacağı tanımsız; taslak "Diğer süzgeçler" taşması çizdi | İş 6 | Açık |
+
+**Gönderen ve onaylayan** (karar 0003, madde 6): kişi adı hiçbir formda elle yazılmaz ya da seçilmez. Kullanıcı kendi hesabıyla girer; gönderen ve onaylayan oturumdaki hesaptan gelir ve ekranda yalnız bilgi olarak görünür.
 
 ## Bilinen sınırlar
 
 - Taslaklar çizildikten sonra kaynak dosyaları okunarak denetlendi; tuvaldeki görüntü ayrıca gözle doğrulanmalıdır.
-- Weld log taslağında sütunlar firmadan duruma kadar çizildi; NDT grubu ve sonrasındaki sütunlar çizilmedi (bulgu 2).
-- Disiplin adı paketin etiketidir: "Boru ve kaynak".
+- Weld log tablosunda NDT grubu daraltılmış (`summary`) çizilir (karar 0003, madde 2).
+- Disiplin adı paketin etiketidir: "Boru" / "Piping" (karar 0003, madde 7).
 
 Tasarım özgündür; başka bir ürünün görünümü kopyalanmamıştır. Bir ekranı kodlarken ilgili taslağın ekran görüntüsünü ve bu dokümanı Claude Code'a ver.

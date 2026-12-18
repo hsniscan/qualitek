@@ -330,7 +330,7 @@
         "fitup_date",
         "side_1.heat_no",
         "side_2.heat_no",
-        "fitup_inspector",
+        "fitup_submitted_by",
         "inspection_state"
       ],
       "edit": "inline",
@@ -351,6 +351,11 @@
       ],
       "imports": [
         "fitup_import"
+      ],
+      "frozen": [
+        "iso",
+        "spool",
+        "weld_no"
       ]
     },
     "fitup_queue": {
@@ -369,7 +374,7 @@
         "side_1.heat_no",
         "side_2.heat_no",
         "location",
-        "fitup_inspector",
+        "fitup_submitted_by",
         "fitup_date"
       ],
       "editable": [
@@ -417,6 +422,11 @@
       ],
       "imports": [
         "weld_inspection_import"
+      ],
+      "frozen": [
+        "iso",
+        "spool",
+        "weld_no"
       ]
     },
     "weld_queue": {
@@ -437,7 +447,7 @@
         "welders",
         "weld_date",
         "vt_result",
-        "weld_inspector"
+        "welding_submitted_by"
       ],
       "editable": [
         "wps",
@@ -527,6 +537,76 @@
       "filters": [
         "at"
       ]
+    },
+    "fitup_form": {
+      "module": "inspections",
+      "type": "form",
+      "label": {
+        "tr": "Fit-up muayenesi",
+        "en": "Fit-up inspection"
+      },
+      "record_type": "weld",
+      "sections": [
+        {
+          "label": {
+            "tr": "Fit-up",
+            "en": "Fit-up"
+          },
+          "fields": [
+            "fitup_date",
+            "side_1.heat_no",
+            "side_2.heat_no",
+            "side_1.material_grade",
+            "side_2.material_grade"
+          ]
+        }
+      ],
+      "mobile": true
+    },
+    "weld_form": {
+      "module": "inspections",
+      "type": "form",
+      "label": {
+        "tr": "Kaynak muayenesi",
+        "en": "Weld inspection"
+      },
+      "record_type": "weld",
+      "sections": [
+        {
+          "label": {
+            "tr": "Kaynak",
+            "en": "Welding"
+          },
+          "fields": [
+            "weld_date",
+            "process",
+            "wps",
+            "welders",
+            "position"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Gözle muayene",
+            "en": "Visual inspection"
+          },
+          "fields": [
+            "vt_report_no",
+            "vt_date",
+            "vt_result"
+          ]
+        },
+        {
+          "label": {
+            "tr": "İstisna",
+            "en": "Exception"
+          },
+          "fields": [
+            "scope_exception_reason"
+          ]
+        }
+      ],
+      "mobile": true
     }
   },
   "schedules": [

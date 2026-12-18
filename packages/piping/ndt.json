@@ -581,6 +581,7 @@
             "tr": "Talep edildi",
             "en": "Requested"
           },
+          "tone": "none",
           "submit_roles": [
             "qc_inspector",
             "qc_engineer",
@@ -593,6 +594,7 @@
             "tr": "NDT firması kabul etti",
             "en": "Accepted by NDT company"
           },
+          "tone": "wait",
           "submit_roles": [
             "ndt_contractor"
           ]
@@ -603,6 +605,7 @@
             "tr": "Test yapıldı",
             "en": "Performed"
           },
+          "tone": "wait",
           "submit_roles": [
             "ndt_contractor"
           ]
@@ -613,6 +616,7 @@
             "tr": "Raporlandı",
             "en": "Reported"
           },
+          "tone": "wait",
           "submit_roles": [
             "ndt_contractor"
           ]
@@ -623,6 +627,7 @@
             "tr": "Kapandı",
             "en": "Closed"
           },
+          "tone": "done",
           "submit_roles": [
             "qc_engineer"
           ]
@@ -633,6 +638,7 @@
             "tr": "İptal",
             "en": "Cancelled"
           },
+          "tone": "err",
           "submit_roles": [
             "qc_engineer"
           ]
@@ -828,6 +834,9 @@
         "method",
         "request_state",
         "company"
+      ],
+      "frozen": [
+        "request_no"
       ]
     },
     "ndt_reports_grid": {
@@ -854,6 +863,9 @@
       "filters": [
         "method",
         "report_date"
+      ],
+      "frozen": [
+        "report_no"
       ]
     },
     "ndt_log_grid": {
@@ -877,7 +889,11 @@
       "export": [
         "xlsx"
       ],
-      "frozen": 3,
+      "frozen": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
       "filters": [
         "company",
         "rt_category",
@@ -907,7 +923,13 @@
       "imports": [
         "ndt_rule_import"
       ],
-      "actions": []
+      "actions": [],
+      "frozen": [
+        "piping_class",
+        "fluid_code",
+        "weld_type",
+        "method"
+      ]
     },
     "penalty_grid": {
       "module": "ndt",
@@ -958,6 +980,10 @@
       },
       "actions": [
         "create_penalty_request"
+      ],
+      "frozen": [
+        "iso",
+        "weld_no"
       ]
     },
     "penalty_dashboard": {
@@ -1093,6 +1119,10 @@
       },
       "actions": [
         "create_production_request"
+      ],
+      "frozen": [
+        "iso",
+        "weld_no"
       ]
     }
   },

@@ -166,6 +166,9 @@
       ],
       "actions": [
         "task_from_analysis"
+      ],
+      "frozen": [
+        "analysis_no"
       ]
     }
   },

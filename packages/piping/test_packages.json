@@ -505,28 +505,32 @@
           "label": {
             "tr": "Alınmadı",
             "en": "Not received"
-          }
+          },
+          "tone": "none"
         },
         {
           "id": "drawing_correction_required",
           "label": {
             "tr": "Çizim düzeltmesi gerekli",
             "en": "Drawing correction required"
-          }
+          },
+          "tone": "wait"
         },
         {
           "id": "waiting_welding_ndt",
           "label": {
             "tr": "Kaynak ve NDT bekleniyor",
             "en": "Waiting for welding and NDT"
-          }
+          },
+          "tone": "wait"
         },
         {
           "id": "waiting_internal_line_check",
           "label": {
             "tr": "İç hat kontrolü bekleniyor",
             "en": "Waiting for internal line check"
-          }
+          },
+          "tone": "wait"
         },
         {
           "id": "internal_line_check_done",
@@ -534,6 +538,7 @@
             "tr": "İç hat kontrolü tamam",
             "en": "Internal line check done"
           },
+          "tone": "wait",
           "submit_roles": [
             "qc_engineer"
           ]
@@ -544,6 +549,7 @@
             "tr": "Resmi hat kontrolü tamam",
             "en": "Official line check done"
           },
+          "tone": "wait",
           "submit_roles": [
             "qc_engineer",
             "client_qc"
@@ -555,6 +561,7 @@
             "tr": "Teste serbest",
             "en": "Released for test"
           },
+          "tone": "wait",
           "submit_roles": [
             "qc_engineer"
           ],
@@ -568,6 +575,7 @@
             "tr": "Test tamam",
             "en": "Test completed"
           },
+          "tone": "wait",
           "submit_roles": [
             "qc_engineer"
           ],
@@ -581,6 +589,7 @@
             "tr": "Üfleme tamam",
             "en": "Blowing completed"
           },
+          "tone": "wait",
           "submit_roles": [
             "construction_engineer"
           ]
@@ -591,6 +600,7 @@
             "tr": "Yeniden devreye alma tamam",
             "en": "Reinstatement completed"
           },
+          "tone": "done",
           "submit_roles": [
             "construction_engineer"
           ],
@@ -678,6 +688,9 @@
         "package_state",
         "current_holder",
         "piping_class"
+      ],
+      "frozen": [
+        "tp_no"
       ]
     },
     "tp_detail": {

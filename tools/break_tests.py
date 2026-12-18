@@ -175,7 +175,80 @@ def ok_role_grant(d):  # positive (D2): a core role granted a piping module by h
     return "core role qc_inspector granted piping module reporting and record test_package"
 
 
-POSITIVE = [ok_role_grant]
+def t1_frozen(d):  # decision 0003 §1
+    d["views"]["ncr_grid"]["frozen"].append("photos")
+    return "ncr_grid freezes 'photos', which is not one of its columns"
+
+
+def ndt_column(d):
+    return next(c for c in d["views"]["weld_log_grid"]["columns"] if isinstance(c, dict))
+
+
+def t2_summary_unknown(d):  # decision 0003 §2
+    ndt_column(d)["summary"].append("bogus")
+    return "weld_log_grid ndt summary names 'bogus'"
+
+
+def t2_summary_only_for(d):
+    ndt_column(d)["summary"].append("film_no")
+    return "weld_log_grid ndt summary names 'film_no' (only_for rt)"
+
+
+def t2_group_unknown(d):
+    d["views"]["weld_log_grid"]["columns"].append({"group": "nope", "summary": ["result"]})
+    return "weld_log_grid column object names unknown group 'nope'"
+
+
+def t3_tone(d):  # decision 0003 §3
+    d["workflows"]["task_status"]["states"][0]["tone"] = "red"
+    return "task_status state 'open' has tone 'red'"
+
+
+def t5_form_module(d):  # decision 0003 §5
+    d["views"]["fitup_form"]["module"] = "weld_log"
+    return "weld_inspection's fitup form owned by weld_log"
+
+
+def t6_declared(d):  # decision 0003 §6
+    d["record_types"]["weld"]["fields"]["fitup_submitted_by"] = {"type": "user", "label": LABEL}
+    return "weld declares fitup_submitted_by"
+
+
+def t6_import(d):
+    d["imports"]["fitup_import"]["columns"]["INSPECTOR"] = "fitup_submitted_by"
+    return "fitup_import maps INSPECTOR to fitup_submitted_by"
+
+
+def t6_form_input(d):
+    d["views"]["fitup_form"]["sections"][0]["fields"].append("fitup_approved_by")
+    return "fitup_form asks for fitup_approved_by"
+
+
+def t6_queue_editable(d):
+    d["views"]["fitup_queue"].setdefault("editable", []).append("fitup_submitted_at")
+    return "fitup_queue makes fitup_submitted_at editable"
+
+
+def t6_rule_set(d):
+    d["rules"].append({"id": "set_actor", "module": "inspections", "label": LABEL, "on": ["manual"], "record_type": "weld",
+                       "do": [{"set": "welding_approved_at", "to": "today"}]})
+    return "a rule sets welding_approved_at"
+
+
+def t4_action(d):  # decision 0003 §4 (check existed before)
+    d["views"]["ncr_grid"]["actions"].append("ncr_overdue")
+    return "ncr_grid offers the scheduled rule ncr_overdue as a row action"
+
+
+def ok_actor_columns(d):  # positive: engine actor fields usable in grid columns, filters and conditions
+    v = d["views"]["weld_log_grid"]
+    v["columns"].append("welding_approved_by")
+    v["filters"].append("fitup_approved_at")
+    v["saved_filters"].append({"label": LABEL, "where": {"field": "welding_submitted_by", "is_not": None}})
+    return "weld_log_grid shows welding_approved_by, filters on fitup_approved_at, saved filter on welding_submitted_by"
+
+
+POSITIVE = [ok_role_grant, ok_actor_columns]
 
 DEF_EXPECT: dict[Callable, str] = {
     b1: "textt", b2: "piping_klass", b3: "no existing role can approve", b4: "cyclic rollup", b5: "weld_log_grid_v2",
@@ -202,6 +275,18 @@ DEF_EXPECT: dict[Callable, str] = {
     r3_step_event_step: "module 'ncr' references workflow step 'fitup', which only workflows of module(s) ['inspections'] have",
     r6_data_sources: "data_sources: duplicate id(s) ['weather']",
     r6_inspection_plans: "workflows.inspection_plans: duplicate id(s) ['client_hold_classes']",
+    t1_frozen: "views.ncr_grid.frozen: frozen column 'photos' is not in the view's columns",
+    t2_summary_unknown: "summary field 'bogus' is not a field of group 'ndt'",
+    t2_summary_only_for: "summary field 'film_no' of group 'ndt' exists only for ['rt'], not for every item",
+    t2_group_unknown: "views.weld_log_grid.columns: unknown field group 'nope' on 'weld'",
+    t3_tone: "workflows/task_status/states/0/tone: 'red' is not one of ['done', 'wait', 'err', 'none']",
+    t5_form_module: "workflows.weld_inspection.steps.fitup.form: step form 'fitup_form' belongs to module 'weld_log', not to the workflow's module 'inspections'",
+    t6_declared: "'fitup_submitted_by' is an engine actor field of workflow 'weld_inspection' and must not be declared",
+    t6_import: "imports.fitup_import.columns['INSPECTOR']: cannot import into engine actor field 'fitup_submitted_by'",
+    t6_form_input: "views.fitup_form.sections[0]: 'fitup_approved_by' is an engine actor field (read-only) and cannot be a form input",
+    t6_queue_editable: "views.fitup_queue.editable: 'fitup_submitted_at' is an engine actor field (read-only) and cannot be editable in a queue",
+    t6_rule_set: "cannot set engine actor field 'welding_approved_at'",
+    t4_action: "views.ncr_grid.actions: rule 'ncr_overdue' is not a manual rule on 'ncr'",
 }
 
 RAW_EXPECT: dict[str, tuple[str, str]] = {  # name -> (file text, expected message): loader errors, no traceback

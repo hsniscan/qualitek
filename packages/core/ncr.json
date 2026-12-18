@@ -198,13 +198,6 @@
           },
           "required": true
         },
-        "raised_by": {
-          "type": "user",
-          "label": {
-            "tr": "Açan",
-            "en": "Raised by"
-          }
-        },
         "raised_date": {
           "type": "date",
           "label": {
@@ -463,7 +456,7 @@
       "do": [
         {
           "notify": {
-            "to": "field:raised_by",
+            "to": "field:open_submitted_by",
             "message": {
               "tr": "Uygunsuzluk hedef tarihi geçti.",
               "en": "NCR target date has passed."
@@ -576,7 +569,7 @@
         "location_text",
         "responsible_party",
         "description",
-        "raised_by",
+        "open_submitted_by",
         "raised_date",
         "target_date",
         "ncr_status"
@@ -592,6 +585,9 @@
       ],
       "actions": [
         "task_from_ncr"
+      ],
+      "frozen": [
+        "ncr_no"
       ]
     },
     "ncr_closure_queue": {
@@ -631,7 +627,6 @@
             "location_text",
             "responsible_party",
             "description",
-            "raised_by",
             "raised_date",
             "target_date",
             "photos"

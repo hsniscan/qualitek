@@ -25,11 +25,12 @@ Kabul:
 
 ## İş 1: Tanım paketi
 
-Oku: `docs/03-tanim-semasi.md`, `docs/kararlar/0002-modul-ve-paket-modeli.md`, `docs/06-paket-yazimi-notlari.md`, `schema/definition.schema.json`, `schema/package.schema.json`.
+Oku: `docs/03-tanim-semasi.md`, `docs/kararlar/0002-modul-ve-paket-modeli.md`, `docs/kararlar/0003-tablo-ve-durum-gosterimi.md`, `docs/06-paket-yazimi-notlari.md`, `schema/definition.schema.json`, `schema/package.schema.json`.
 
 - Şemadan TypeScript tipleri üretilir; proje tanımı şeması ve paket şeması birlikte.
 - Doğrulayıcı TypeScript'e taşınır: şema denetimi ve çapraz atıf denetimleri. Python sürümü başvuru olarak kalır.
 - Karar 0002'nin denetimleri TypeScript'e taşınır: sahiplik (her parçada geçerli bir `module`), atıf kuralı (modülün `requires` listesi ve paketin `requires` yönü), paket bağımlılığı (gereken paket var, döngü yok) ve kimlik çakışması.
+- Karar 0003'ün denetimleri TypeScript'e taşınır: `frozen` öğeleri görünümün sütunlarındadır; `summary` alanları grubun alanlarıdır; adımın `form` görünümü iş akışıyla aynı modüldedir; tanımda motorun eklediği adım alanlarıyla (`<adım>_submitted_by` ve diğer üçü) aynı adla alan yoktur.
 - Birleştirme (`compose`) TypeScript'e taşınır: proje iskeletini ve paketleri okur, `extend_record_types` ve `extend_roles` uygulanmış tek düz proje tanımı üretir; görünümlere eklenen alanlar görünümün `extensions` listesine yazılır.
 - Tanım şeması dokümanındaki "Değiştirilecek bir yapı" kararı uygulanır: NDT ilişkisi yalnız talep ve raporda durur, kaynaktaki yöntem alanları toplanan değere döner. Şema, paket ve doküman birlikte güncellenir.
 - `count_distinct` toplamı şemaya eklenir.
@@ -39,6 +40,7 @@ Kabul:
 - [ ] `core`, `welding` ve `piping` paketlerinden birleştirilen örnek proje tanımı TypeScript doğrulayıcısından hatasız geçer.
 - [ ] TypeScript `compose` ile `tools/compose.py` aynı iskelet ve paketlerden aynı proje tanımını üretir.
 - [ ] Sahiplik, atıf kuralı, paket bağımlılığı ve kimlik çakışması denetimlerinin her biri için onu bozan bir tanımla birim testi vardır ve yakalanır.
+- [ ] Karar 0003'ün dört denetiminin (`frozen`, `summary`, adım formunun modülü, motor alanıyla ad çakışması) her biri için onu bozan bir tanımla birim testi vardır ve yakalanır.
 - [ ] `tools/break_tests.py` içindeki her bozma testi birim testi olarak vardır ve yakalanır.
 - [ ] Python ve TypeScript doğrulayıcıları bu bozuk tanımların hepsinde aynı sonucu verir.
 - [ ] Doğrulayıcının bilinen üç sınırı kapanmıştır: koşul değerlerinin tipi, rolün modüle erişimi, onaylayabilecek ikinci kişinin varlığı.
@@ -96,6 +98,7 @@ Oku: `docs/03-tanim-semasi.md` (kayıt türleri ve alanlar, bağlantılar), `doc
 
 - Genel kayıt uç noktaları: oluştur, oku, güncelle, sil (işaretle), geri getir.
 - Alan tiplerine göre denetim: metin, sayı, tarih, evet/hayır, seçim, bağlantı, kullanıcı, firma, dosya, otomatik numara. Hesaplanan ve toplanan değerler Faz 2'dedir; tanımda varsa yok sayılmaz, boş gösterilir.
+- Motorun her muayene akışı adımı için eklediği dört alan (`<adım>_submitted_by`, `<adım>_submitted_at`, `<adım>_approved_by`, `<adım>_approved_at`) salt okunurdur. Değerlerini iş akışları çalışınca Faz 2'de alırlar; Faz 1'de vardırlar ve hesaplanan alanlar gibi boş gösterilirler.
 - Anahtar hesabı, benzersizlik, anahtar değişince eski anahtarın saklanması.
 - Bağlantılar ayrı tabloda, ek alanlarıyla; bağlı kayıt silinemez.
 - Eşzamanlı düzenleme denetimi (`version`).
@@ -108,6 +111,7 @@ Kabul:
 - [ ] 1.000 kayıtlık toplu yama tek işlem olarak yazılır ve tek çağrıyla geri alınır; arada başka biri tarafından değiştirilmiş alanlar geri almada atlanır ve listelenir.
 - [ ] İki kullanıcı aynı kaydı aynı sürümden değiştirirse ikincisi reddedilir.
 - [ ] Silinen kayıt çöp kutusunda görünür ve geri getirilebilir.
+- [ ] Motorun eklediği adım alanlarına kayıt uç noktasından, toplu yamadan ya da içe aktarmadan yazma reddedilir.
 
 ## İş 6: Tablo ekranı
 
@@ -126,6 +130,10 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] Seçili satırlarda bir alana toplu değer atanır; sütunda bul ve değiştir çalışır.
 - [ ] Hatalı hücre işaretlenir ve kaydedilmez; kilitli hücreler toplu işlemde atlanır ve sayısı bildirilir.
 - [ ] Ctrl+Z son işlemi bütün olarak geri alır.
+- [ ] Anahtar sütunları (`frozen`) yatay kaydırmada en solda sabit kalır.
+- [ ] `summary` tanımlı alan grubu daraltılmış açılır; grup başlığından genişletilir ve yeniden daraltılır; genişletme durumu kullanıcının tercihinde saklanır.
+- [ ] Satır seçimi (satır başındaki kutu) hücre aralığı seçiminden ayrıdır; en az bir satır seçiliyken toplu seçim çubuğu araç çubuğunun yerini alır ve Faz 1'de toplu atama, dışa aktarma ve silmeyi taşır.
+- [ ] Motorun doldurduğu adım alanları ve kilitli hücreler düzenlenemez; bunlara yapıştırma ve doldurma yazmaz.
 - [ ] 100.000 kayıtlı projede süzülmüş liste bir saniyenin, 1.000 hücrelik toplu yazma üç saniyenin altındadır (bench betikleriyle ölçülür).
 
 ## İş 7: Form ve kayıt detayı

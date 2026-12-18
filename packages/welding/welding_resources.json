@@ -1015,6 +1015,9 @@
       ],
       "actions": [
         "task_welder_monitoring"
+      ],
+      "frozen": [
+        "registration_no"
       ]
     },
     "wps_grid": {
@@ -1045,6 +1048,9 @@
       "edit": "inline",
       "export": [
         "xlsx"
+      ],
+      "frozen": [
+        "wps_no"
       ]
     },
     "wps_matrix": {
@@ -1080,6 +1086,9 @@
       "edit": "inline",
       "export": [
         "xlsx"
+      ],
+      "frozen": [
+        "pqr_no"
       ]
     },
     "consumable_grid": {
@@ -1102,6 +1111,10 @@
       "edit": "inline",
       "export": [
         "xlsx"
+      ],
+      "frozen": [
+        "classification",
+        "batch_no"
       ]
     },
     "machine_grid": {
@@ -1124,6 +1137,9 @@
       "edit": "inline",
       "export": [
         "xlsx"
+      ],
+      "frozen": [
+        "machine_no"
       ]
     }
   },

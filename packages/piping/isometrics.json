@@ -667,6 +667,9 @@
       "filters": [
         "area",
         "iso_status"
+      ],
+      "frozen": [
+        "iso_no"
       ]
     },
     "iso_draft_grid": {

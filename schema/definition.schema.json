@@ -1791,6 +1791,15 @@
         "color": {
           "type": "string"
         },
+        "tone": {
+          "enum": [
+            "done",
+            "wait",
+            "err",
+            "none"
+          ],
+          "description": "Status-chain state tone (decision 0003 §3); absent = none. Always shown with the label."
+        },
         "submit_roles": {
           "$ref": "#/$defs/id_list"
         },
@@ -2563,12 +2572,23 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "$ref": "#/$defs/column"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/column"
+              },
+              {
+                "$ref": "#/$defs/group_column"
+              }
+            ]
           }
         },
         "frozen": {
-          "type": "integer",
-          "minimum": 0
+          "description": "Columns kept at the left while scrolling, in this order (decision 0003 §1). Each must be one of the view's columns; default rule: the record type's key fields present in the view.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/column"
+          }
         },
         "filters": {
           "type": "array",
@@ -3756,6 +3776,28 @@
           "additionalProperties": {
             "type": "string",
             "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "group_column": {
+      "description": "A field group shown collapsed: per item only the 'summary' fields; the user expands it to all fields (decision 0003 §2). Grids only.",
+      "type": "object",
+      "required": [
+        "group",
+        "summary"
+      ],
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/id"
+        },
+        "summary": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
           }
         }
       },

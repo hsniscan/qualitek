@@ -1241,6 +1241,9 @@
       "filters": [
         "wpqt_status",
         "company"
+      ],
+      "frozen": [
+        "request_no"
       ]
     },
     "qualification_grid": {
@@ -1272,6 +1275,9 @@
       "filters": [
         "status",
         "welder"
+      ],
+      "frozen": [
+        "cert_no"
       ]
     },
     "tester_grid": {
@@ -1291,6 +1297,9 @@
       "edit": "inline",
       "export": [
         "xlsx"
+      ],
+      "frozen": [
+        "name"
       ]
     },
     "wpqt_request_form": {

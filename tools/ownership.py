@@ -24,7 +24,7 @@ from typing import Any, Iterable, Iterator
 
 from id_checks import duplicate_ids
 from parts import Part, iter_parts, part_where
-from validate import Validator
+from validate import Validator, actor_fields
 
 Ref = tuple  # ('rt', X) | ('field', rt, key) | ('step', step_id) | (kind, id) for the other kinds below
 MENU_VIEW_TYPES = ("grid", "queue", "dashboard", "matrix", "scene")
@@ -144,6 +144,7 @@ class OwnershipValidator(Validator):
         self.check_menus()
         self.check_module_requires()
         self.check_view_extensions()
+        self.check_step_forms()
         self.check_references()
         for where, dup in duplicate_ids(self.d):
             self.err(where, f"duplicate id(s) {dup}")
@@ -170,7 +171,11 @@ class OwnershipValidator(Validator):
         if fd is not None:
             return fd.get("module", r.get("module"))
         for wf in self.workflows.values():
-            if wf.get("record_type") == rt and key in (wf.get("state_field"), (wf.get("held_by") or {}).get("field")):
+            if wf.get("record_type") != rt:
+                continue
+            if key in (wf.get("state_field"), (wf.get("held_by") or {}).get("field")):
+                return wf.get("module")
+            if wf.get("kind", "inspection") == "inspection" and key in {n for n, _ in actor_fields(wf)}:
                 return wf.get("module")
         return r.get("module")  # field group or engine field
 
@@ -251,6 +256,16 @@ class OwnershipValidator(Validator):
                     self.err(f"modules.{mid}.menu[{i}]", f"menu entry '{vid}' is a view owned by module '{owner}', not by '{mid}'")
                 if vtype not in MENU_VIEW_TYPES:
                     self.err(f"modules.{mid}.menu[{i}]", f"menu entry '{vid}' is a {vtype} view; a menu holds only {', '.join(MENU_VIEW_TYPES)} views")
+
+    # ------------------------------------------------------------------ step forms (decision 0003 §5)
+    def check_step_forms(self) -> None:
+        for wid, wf in self.workflows.items():
+            for step in wf.get("steps", []):
+                form = step.get("form")
+                owner = self.views.get(form, {}).get("module") if form else None
+                if form in self.views and owner != wf.get("module"):
+                    self.err(f"workflows.{wid}.steps.{step.get('id')}.form",
+                             f"step form '{form}' belongs to module '{owner}', not to the workflow's module '{wf.get('module')}'")
 
     # ------------------------------------------------------------------ view extensions
     def check_view_extensions(self) -> None:

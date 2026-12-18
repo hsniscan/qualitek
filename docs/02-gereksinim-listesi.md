@@ -70,7 +70,7 @@ Weld Log sistemin ana tablosudur: her satır bir kaynaktır ve diğer bütün mo
 | Kimlik | Kapsam, firma, alan, hat no, ISO no ve revizyonu, spool no, kaynak no, kaynak tipi, atölye ya da saha | İzometriden ya da Excel’den |
 | Hat bilgisi | Çap, akışkan kodu, boru sınıfı | İzometriden |
 | Malzeme | İki taraf için malzeme tipi, kalite, kalem kodu ve heat no; kaynak çapı, kalınlığı ve boyu | İzometriden ve fit-up muayenesinden |
-| İmalat | Fit-up tarihi ve sonucu, kaynak tarihi ve sonucu, müfettiş, yöntem, WPS no, dört kaynakçıya kadar | Saha muayenelerinden |
+| İmalat | Fit-up tarihi ve sonucu, kaynak tarihi ve sonucu, müfettiş, yöntem, WPS no, dört kaynakçıya kadar. Qualitek'te müfettiş ve onaylayan elle yazılmaz ya da seçilmez; motor oturumdaki hesaptan doldurur (karar 0003, madde 6). | Saha muayenelerinden |
 | Gözle muayene | Rapor no, tarih, sonuç | Saha muayenelerinden |
 | NDT ve ısıl işlem | Yedi yöntemin her biri için gereken yüzde, talep no ve tarihi, rapor no ve tarihi, sonuç: PT, RT, PAUT, PMI, ferrit, PWHT, sertlik (HT). RT ve PAUT’ta ayrıca hata detayı ve boyu, RT’de film numaraları | NDT kurallarından, taleplerden ve raporlardan |
 | Kapanış | Test paketi no, test serbest bırakma ve test tarihi, NOI no, tarihi ve sonucu, spool release formu | Test paketlerinden ve muayenelerden |

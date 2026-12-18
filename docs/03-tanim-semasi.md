@@ -62,7 +62,7 @@ Bir proje tanımı on dört üst düzey parçadan oluşan tek bir belgedir. Par�
 
 ```json
 "packages": {
-  "piping": { "version": "1.0.0", "kind": "discipline", "label": { "tr": "Boru ve kaynak", "en": "Piping and welding" },
+  "piping": { "version": "1.0.0", "kind": "discipline", "label": { "tr": "Boru", "en": "Piping" },
               "requires": { "core": "1", "welding": "1" } },
   "core":   { "version": "1.0.0", "kind": "shared", "label": { … }, "requires": {} }
 }
@@ -115,7 +115,7 @@ Paket, kurulabilen ve sürüm taşıyan birimdir; bir ya da birkaç modül içer
   "package": {
     "id": "piping",
     "version": "1.0.0",
-    "label": { "tr": "Boru ve kaynak", "en": "Piping and welding" },
+    "label": { "tr": "Boru", "en": "Piping" },
     "kind": "discipline",
     "requires": { "core": "1", "welding": "1" }
   },
@@ -323,7 +323,7 @@ Toplanan değerler kayıt değiştiğinde arka planda yenilenir; kullanıcı “
 
 | Özellik | Anlamı |
 | --- | --- |
-| `form` | Bu adımda doldurulan form görünümü; adımın alanları buradan gelir |
+| `form` | Bu adımda doldurulan form görünümü; adımın alanları buradan gelir. Form, iş akışıyla aynı modüle ait olmak zorundadır; doğrulayıcı denetler |
 | `submit_roles`, `approve_roles` | Kim gönderir, kim onaylar. `approve_roles` boşsa adım onaysızdır |
 | `requires` | Önce tamamlanması gereken adımlar |
 | `points` | Taraf bazında muayene noktası türü: `hold` (onayı beklenir), `witness` (davet edilir), `review` (belge görür) |
@@ -332,6 +332,12 @@ Toplanan değerler kayıt değiştiğinde arka planda yenilenir; kullanıcı “
 | `separation_of_duty` | Gönderen kişi aynı kaydı onaylayamaz |
 
 **Motorun akıştan ürettiği ekranlar.** Her adım için bir gönderim ekranı, bekleyen sayısını gösteren bir onay kuyruğu ve bir reddedilenler listesi kendiliğinden oluşur (SI-2, SI-5, SI-11). Bunlar ayrıca tanımlanmaz.
+
+**Gönderen ve onaylayan hesaptan gelir.** Bir adımı kimin gönderdiği ve kimin onayladığı elle yazılmaz ve seçilmez. Kullanıcı kendi hesabıyla girer; motor gönderimi, onayı ve reddi oturumdaki hesaba yazar. Adım formlarında kişiyi adlandıran alan bulunmaz; ekranda gönderen ve onaylayan yalnız bilgi olarak görünür.
+
+**Motorun eklediği alanlar.** Motor her muayene akışı adımı için kayda dört salt okunur alan ekler: `<adım>_submitted_by`, `<adım>_submitted_at`, `<adım>_approved_by`, `<adım>_approved_at`. Bunlar adım olaylarından türetilir, tabloda sütun ve süzgeç olarak kullanılabilir, elle ya da içe aktarmayla değiştirilemez. Tanımda aynı adla alan yazılırsa, iş akışının durum alanında (`state_field`) olduğu gibi doğrulayıcı hata verir.
+
+**Durumun gösterimi.** Durum dört tondan biriyle gösterilir: `done` (tamam), `wait` (bekliyor), `err` (ret ya da hata), `none` (başlamadı). Ton her zaman etiketle birlikte görünür. Muayene akışında etiketi motor üretir: adımın etiketi ve durumun sözcüğü ("Fit-up muayenesi · onay bekliyor"). Üç durum sözcüğü ve "Başlamadı" motorun kendi çeviri dosyasındadır, her dilde bulunur ve tanımda yazılmaz. Ton sabittir: `pending` → `wait`, `approved` → `done`, `rejected` → `err`, boş → `none`.
 
 **Ret kaydı.** Her ret; adım, neden, reddeden, tarih ve fotoğrafla ayrı bir satır olarak saklanır ve silinmez. Kayıt yeniden gönderilip onaylansa bile ret geçmişi kalır; müfettiş ve kaynakçı ret oranları bu satırlardan hesaplanır (SI-9).
 
@@ -352,6 +358,8 @@ Toplanan değerler kayıt değiştiğinde arka planda yenilenir; kullanıcı “
 ```
 
 `guards`, bir duruma geçişin koşulunu yazar: yukarıda A kategorisi açık punch varken paket teste serbest bırakılamaz.
+
+Durum zincirinde durumun etiketi tanımdadır. Duruma isteğe bağlı `tone` alanı (`done`, `wait`, `err`, `none`) eklenebilir; verilmezse `none` sayılır. Örnek kısaltılmıştır; durumların nesne biçimi "Paket yazımından gelen düzeltmeler" bölümündedir.
 
 **Muayene planı.** Aynı akış her kalem için aynı adımları gerektirmeyebilir. `inspection_plans`, iş akışları parçasının içinde durur; kayıtları bir koşula göre gruplandırır ve her grup için hangi adımların geçerli olduğunu ve tarafların nokta türünü belirler. Bu, sahadaki ITP tablosunun karşılığıdır ve kalemler ile adımların matrisi olarak görüntülenir.
 
@@ -473,8 +481,9 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
   "weld_log_grid": {
     "type": "grid",
     "record_type": "weld",
-    "columns": ["iso", "spool_no", "weld_no", "weld_type", "size_inch", "group:ndt", "test_package"],
-    "frozen": 3,
+    "columns": ["iso", "spool_no", "weld_no", "weld_type", "size_inch",
+                { "group": "ndt", "summary": ["requirement_percent", "result"] }, "test_package"],
+    "frozen": ["iso", "spool_no", "weld_no"],
     "filters": ["company", "area", "weld_date", "inspection_state"],
     "saved_filters": [ { "label": { "tr": "RT bekleyenler" }, "where": { … } } ],
     "edit": "inline",
@@ -482,6 +491,17 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
   }
 }
 ```
+
+**Dondurulan sütunlar.** `frozen` bir sütun listesidir. Listedeki her öğe `columns` içinde bulunmak zorundadır; motor bu sütunları listedeki sırayla en solda çizer ve yatay kaydırmada sabit tutar. Varsayılan kural: bir tablonun dondurulan sütunları kayıt türünün `key` alanlarıdır; kaydın anahtarı her zaman görünür kalır.
+
+**Alan grubu sütunu.** Sütun listesinde bir alan grubu iki biçimde yazılır:
+
+- `"group:ndt"`: grubun bütün öğeleri ve bütün alanları.
+- `{ "group": "ndt", "summary": ["requirement_percent", "result"] }`: grup daraltılmışken her öğe için yalnız `summary` alanları görünür; kullanıcı grup başlığından genişletince bütün alanlar açılır.
+
+Tablo, `summary` tanımlı grupları daraltılmış açar. Genişletme durumu tanımda değil, kullanıcının tercihinde saklanır. `summary` alanları grubun alanları olmak zorundadır. Yöntem eklendikçe grup yine kendiliğinden büyür; `summary` yalnız gösterimi daraltır.
+
+**İki ayrı seçim.** Tabloda hücre aralığı seçimi (toplu düzenleme için) ve satır seçimi (satır başındaki kutuyla) ayrıdır. Görünümdeki `actions` satır seçimine uygulanır ve en az bir satır seçiliyken araç çubuğunun yerini alan toplu seçim çubuğunda görünür. Satır seçimi Faz 1'dedir. `actions` elle tetiklenen kurallardır ve kurallarla birlikte Faz 2'de çalışır; Faz 1'de toplu seçim çubuğu yalnız toplu atama, dışa aktarma ve silmeyi taşır.
 
 **Tablonun toplu düzenleme davranışı.** Her `grid` görünümü, tanımda ayrıca yazılmadan şunları yapar. Bu liste motorun sözüdür ve ilk sürümün kabul ölçütüdür.
 
@@ -871,6 +891,21 @@ Boru paketinin tamamı bu şemayla yazıldı ve yazım 47 belirsizlik ile 17 ifa
 | Eklenenler | Her parçada `module` alanı; rolde `package` alanı; modülde `package`, `order` ve `requires`; düz `menu` listesi (yalnız tablo, kuyruk, pano, matris, sahne); `project.packages` (`requires` dahil); paket başlığı; paket dosyasında `extend_record_types` (`add_to_filters` dahil) ve `extend_roles`; birleştirilmiş görünümde `extensions` listesi |
 | Taşınanlar | Analiz arşivi kayıt türü boru raporlamasından `core`'daki ayrı `analysis` modülüne taşınır. NCR'nin izometri ve kaynak bağlantıları `core`'dan çıkar, boru paketi bunları `extend_record_types` ile ekler |
 | Doğrulayıcı | Sahiplik, atıf kuralı, paket bağımlılığı ve kimlik çakışması denetimleri; her biri için bozma testi |
+
+## Tablo ve durum gösteriminden gelen düzeltmeler (karar 0003)
+
+18 Aralık 2026'da `docs/kararlar/0003-tablo-ve-durum-gosterimi.md` onaylandı. Bu doküman "Görünümler ve toplu düzenleme" ile "İş akışları" bölümlerinde kararı açıklar; çelişki olursa karar kaydı ve şema dosyası geçerlidir.
+
+| Konu | Karar |
+| --- | --- |
+| Dondurulan sütunlar | `frozen` sayı değil sütun listesidir; varsayılan olarak kayıt türünün `key` alanları dondurulur |
+| Alan grubu sütunu | Sütunda `{ group, summary }` nesnesi; `summary` tanımlı grup daraltılmış açılır ve genişletilebilir |
+| Durum gösterimi | Dört ton (`done`, `wait`, `err`, `none`). Muayene akışı etiketini motor adım etiketinden ve kendi çeviri dosyasındaki durum sözcüğünden üretir; durum zinciri durumunda isteğe bağlı `tone` |
+| Satır seçimi | Hücre aralığından ayrı satır seçimi; `actions` toplu seçim çubuğunda görünür. Satır seçimi Faz 1, `actions` Faz 2 |
+| Adım formu | Adımın `form` görünümü iş akışıyla aynı modüle aittir; doğrulayıcı denetler |
+| Gönderen ve onaylayan | Oturumdaki hesaptan gelir, elle yazılmaz ya da seçilmez. Motor her adım için dört salt okunur alan ekler (`<adım>_submitted_by`, `_submitted_at`, `_approved_by`, `_approved_at`); aynı adla alan tanımlamak hatadır |
+| Disiplin adı | Boru paketinin etiketi "Boru" / "Piping" |
+| Doğrulayıcı | `frozen` ve `summary` denetimleri ile adım formunun modül denetimi, her biri için bozma testiyle; ayrıca motorun eklediği adım alanlarıyla ad çakışması hata verir |
 
 ## Doğrulama ve sürümleme
 

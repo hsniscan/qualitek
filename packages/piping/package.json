@@ -3,8 +3,8 @@
     "id": "piping",
     "version": "1.0.0",
     "label": {
-      "tr": "Boru ve kaynak",
-      "en": "Piping and welding"
+      "tr": "Boru",
+      "en": "Piping"
     },
     "kind": "discipline",
     "requires": {

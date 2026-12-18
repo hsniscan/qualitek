@@ -416,6 +416,9 @@
       ],
       "imports": [
         "punch_import"
+      ],
+      "frozen": [
+        "punch_no"
       ]
     },
     "punch_raise_form": {
