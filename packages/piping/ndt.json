@@ -1,0 +1,1159 @@
+{
+  "modules": {
+    "ndt": {
+      "label": {
+        "tr": "NDT",
+        "en": "NDT"
+      },
+      "package": "piping",
+      "order": 5,
+      "requires": [
+        "weld_log",
+        "welding_resources"
+      ],
+      "menu": [
+        "ndt_requests_grid",
+        "ndt_backlog",
+        "ndt_reports_grid",
+        "ndt_log_grid",
+        "ndt_rules_grid",
+        "penalty_grid",
+        "penalty_welds_grid",
+        "penalty_dashboard",
+        "first_rt_grid"
+      ]
+    }
+  },
+  "option_lists": {
+    "ndt_methods": {
+      "module": "ndt",
+      "label": {
+        "tr": "NDT ve ısıl işlem yöntemleri",
+        "en": "NDT and heat treatment methods"
+      },
+      "items": [
+        {
+          "id": "pt",
+          "label": {
+            "tr": "PT (Sıvı penetrant)",
+            "en": "PT (Liquid penetrant)"
+          },
+          "order": 1
+        },
+        {
+          "id": "rt",
+          "label": {
+            "tr": "RT (Radyografi)",
+            "en": "RT (Radiography)"
+          },
+          "order": 2
+        },
+        {
+          "id": "paut",
+          "label": {
+            "tr": "PAUT (Faz dizili UT)",
+            "en": "PAUT (Phased array UT)"
+          },
+          "order": 3
+        },
+        {
+          "id": "pmi",
+          "label": {
+            "tr": "PMI (Malzeme tanımlama)",
+            "en": "PMI (Positive material identification)"
+          },
+          "order": 4
+        },
+        {
+          "id": "ferrite",
+          "label": {
+            "tr": "Ferrit ölçümü",
+            "en": "Ferrite measurement"
+          },
+          "order": 5
+        },
+        {
+          "id": "pwht",
+          "label": {
+            "tr": "PWHT (Kaynak sonrası ısıl işlem)",
+            "en": "PWHT (Post-weld heat treatment)"
+          },
+          "order": 6
+        },
+        {
+          "id": "ht",
+          "label": {
+            "tr": "HT (Sertlik testi)",
+            "en": "HT (Hardness test)"
+          },
+          "order": 7
+        }
+      ]
+    },
+    "defect_types": {
+      "module": "ndt",
+      "label": {
+        "tr": "Hata tipleri",
+        "en": "Defect types"
+      },
+      "items": [
+        {
+          "id": "porosity",
+          "label": {
+            "tr": "Gözenek",
+            "en": "Porosity"
+          },
+          "order": 1
+        },
+        {
+          "id": "slag_inclusion",
+          "label": {
+            "tr": "Cüruf kalıntısı",
+            "en": "Slag inclusion"
+          },
+          "order": 2
+        },
+        {
+          "id": "lack_of_fusion",
+          "label": {
+            "tr": "Yetersiz ergime",
+            "en": "Lack of fusion"
+          },
+          "order": 3
+        },
+        {
+          "id": "incomplete_penetration",
+          "label": {
+            "tr": "Yetersiz nüfuziyet",
+            "en": "Incomplete penetration"
+          },
+          "order": 4
+        },
+        {
+          "id": "crack",
+          "label": {
+            "tr": "Çatlak",
+            "en": "Crack"
+          },
+          "order": 5
+        },
+        {
+          "id": "undercut",
+          "label": {
+            "tr": "Yanma oluğu",
+            "en": "Undercut"
+          },
+          "order": 6
+        },
+        {
+          "id": "burn_through",
+          "label": {
+            "tr": "Delinme",
+            "en": "Burn-through"
+          },
+          "order": 7
+        },
+        {
+          "id": "other",
+          "label": {
+            "tr": "Diğer",
+            "en": "Other"
+          },
+          "order": 8
+        }
+      ]
+    },
+    "ndt_request_types": {
+      "module": "ndt",
+      "label": {
+        "tr": "NDT talep türü",
+        "en": "NDT request type"
+      },
+      "items": [
+        {
+          "id": "backlog",
+          "label": {
+            "tr": "Bekleyen işten",
+            "en": "From backlog"
+          },
+          "order": 1
+        },
+        {
+          "id": "manual",
+          "label": {
+            "tr": "Elle",
+            "en": "Manual"
+          },
+          "order": 2
+        },
+        {
+          "id": "penalty",
+          "label": {
+            "tr": "Ceza talebi",
+            "en": "Penalty request"
+          },
+          "order": 3
+        },
+        {
+          "id": "welder_production",
+          "label": {
+            "tr": "Üretim kaynağı talebi",
+            "en": "Welder production request"
+          },
+          "order": 4
+        }
+      ]
+    }
+  },
+  "record_types": {
+    "ndt_rule": {
+      "module": "ndt",
+      "label": {
+        "tr": "NDT kuralı",
+        "en": "NDT rule"
+      },
+      "key": [
+        "piping_class",
+        "fluid_code",
+        "weld_type",
+        "method"
+      ],
+      "fields": {
+        "piping_class": {
+          "type": "choice",
+          "label": {
+            "tr": "Boru sınıfı",
+            "en": "Piping class"
+          },
+          "options": "piping_classes",
+          "required": true
+        },
+        "fluid_code": {
+          "type": "choice",
+          "label": {
+            "tr": "Akışkan kodu",
+            "en": "Fluid code"
+          },
+          "options": "fluid_codes",
+          "required": true
+        },
+        "weld_type": {
+          "type": "choice",
+          "label": {
+            "tr": "Kaynak tipi (boşsa hepsi)",
+            "en": "Weld type (blank = all)"
+          },
+          "options": "weld_types"
+        },
+        "method": {
+          "type": "choice",
+          "label": {
+            "tr": "Yöntem",
+            "en": "Method"
+          },
+          "options": "ndt_methods",
+          "required": true
+        },
+        "percent": {
+          "type": "number",
+          "label": {
+            "tr": "Yüzde",
+            "en": "Percent"
+          },
+          "unit": "%",
+          "min": 0,
+          "max": 100,
+          "required": true
+        },
+        "note": {
+          "type": "long_text",
+          "label": {
+            "tr": "Not",
+            "en": "Note"
+          }
+        }
+      }
+    },
+    "ndt_request": {
+      "module": "ndt",
+      "label": {
+        "tr": "NDT talebi",
+        "en": "NDT request"
+      },
+      "key": [
+        "request_no"
+      ],
+      "party_field": "company",
+      "fields": {
+        "request_no": {
+          "type": "sequence",
+          "label": {
+            "tr": "Talep no",
+            "en": "Request no"
+          },
+          "pattern": "NDT-{00000}"
+        },
+        "method": {
+          "type": "choice",
+          "label": {
+            "tr": "Yöntem",
+            "en": "Method"
+          },
+          "options": "ndt_methods",
+          "required": true
+        },
+        "request_type": {
+          "type": "choice",
+          "label": {
+            "tr": "Talep türü",
+            "en": "Request type"
+          },
+          "options": "ndt_request_types",
+          "required": true
+        },
+        "request_date": {
+          "type": "date",
+          "label": {
+            "tr": "Talep tarihi",
+            "en": "Request date"
+          },
+          "required": true,
+          "editable_by": [
+            "qc_engineer",
+            "qc_inspector"
+          ]
+        },
+        "company": {
+          "type": "party",
+          "label": {
+            "tr": "Firma",
+            "en": "Company"
+          }
+        },
+        "ndt_company": {
+          "type": "party",
+          "label": {
+            "tr": "NDT firması",
+            "en": "NDT company"
+          }
+        },
+        "welds": {
+          "type": "link",
+          "label": {
+            "tr": "Kaynaklar",
+            "en": "Welds"
+          },
+          "to": "weld",
+          "many": true,
+          "required": true
+        },
+        "weld_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Kaynak sayısı",
+            "en": "Weld count"
+          },
+          "from": "welds",
+          "aggregate": "count"
+        },
+        "reported_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Raporlanan",
+            "en": "Reported"
+          },
+          "from": "welds",
+          "aggregate": "count",
+          "where": {
+            "field": "{method}.result",
+            "is_not": null
+          }
+        },
+        "notes": {
+          "type": "long_text",
+          "label": {
+            "tr": "Not",
+            "en": "Notes"
+          }
+        }
+      }
+    },
+    "ndt_report": {
+      "module": "ndt",
+      "label": {
+        "tr": "NDT raporu",
+        "en": "NDT report"
+      },
+      "key": [
+        "report_no"
+      ],
+      "party_field": "ndt_company",
+      "fields": {
+        "report_no": {
+          "type": "text",
+          "label": {
+            "tr": "Rapor no",
+            "en": "Report no"
+          },
+          "required": true
+        },
+        "method": {
+          "type": "choice",
+          "label": {
+            "tr": "Yöntem",
+            "en": "Method"
+          },
+          "options": "ndt_methods",
+          "required": true
+        },
+        "report_date": {
+          "type": "date",
+          "label": {
+            "tr": "Rapor tarihi",
+            "en": "Report date"
+          },
+          "required": true
+        },
+        "ndt_company": {
+          "type": "party",
+          "label": {
+            "tr": "NDT firması",
+            "en": "NDT company"
+          },
+          "required": true
+        },
+        "request": {
+          "type": "link",
+          "label": {
+            "tr": "Talep",
+            "en": "Request"
+          },
+          "to": "ndt_request"
+        },
+        "welds": {
+          "type": "link",
+          "label": {
+            "tr": "Kaynaklar",
+            "en": "Welds"
+          },
+          "to": "weld",
+          "many": true,
+          "required": true,
+          "through": {
+            "result": {
+              "type": "choice",
+              "label": {
+                "tr": "Sonuç",
+                "en": "Result"
+              },
+              "options": "acc_rej",
+              "required": true
+            },
+            "defect_type": {
+              "type": "choice",
+              "label": {
+                "tr": "Hata tipi",
+                "en": "Defect type"
+              },
+              "options": "defect_types"
+            },
+            "defect": {
+              "type": "long_text",
+              "label": {
+                "tr": "Hata detayı",
+                "en": "Defect detail"
+              }
+            },
+            "defect_length_mm": {
+              "type": "number",
+              "label": {
+                "tr": "Hata boyu",
+                "en": "Defect length"
+              },
+              "unit": "mm",
+              "decimals": 1
+            },
+            "defect_location": {
+              "type": "range",
+              "label": {
+                "tr": "Hata yeri",
+                "en": "Defect location"
+              },
+              "unit": "mm"
+            },
+            "film_no": {
+              "type": "text",
+              "label": {
+                "tr": "Film no",
+                "en": "Film no"
+              }
+            }
+          }
+        },
+        "report_file": {
+          "type": "file",
+          "label": {
+            "tr": "Rapor dosyası",
+            "en": "Report file"
+          },
+          "accept": [
+            "pdf"
+          ]
+        },
+        "technician": {
+          "type": "text",
+          "label": {
+            "tr": "Operatör",
+            "en": "Technician"
+          }
+        }
+      }
+    },
+    "penalty_assignment": {
+      "module": "ndt",
+      "label": {
+        "tr": "Ceza kaynağı ataması",
+        "en": "Penalty weld assignment"
+      },
+      "fields": {
+        "source_weld": {
+          "type": "link",
+          "label": {
+            "tr": "Ret alan kaynak",
+            "en": "Rejected weld"
+          },
+          "to": "weld",
+          "required": true
+        },
+        "penalty_weld": {
+          "type": "link",
+          "label": {
+            "tr": "Ceza kaynağı",
+            "en": "Penalty weld"
+          },
+          "to": "weld",
+          "required": true
+        },
+        "welder": {
+          "type": "link",
+          "label": {
+            "tr": "Kaynakçı",
+            "en": "Welder"
+          },
+          "to": "welder"
+        },
+        "overridden": {
+          "type": "boolean",
+          "label": {
+            "tr": "Elle değiştirildi",
+            "en": "Manually changed"
+          },
+          "default": false
+        },
+        "override_reason": {
+          "type": "long_text",
+          "label": {
+            "tr": "Değiştirme gerekçesi",
+            "en": "Change reason"
+          },
+          "visible_when": {
+            "field": "overridden",
+            "is": true
+          }
+        }
+      }
+    }
+  },
+  "workflows": {
+    "ndt_request_status": {
+      "module": "ndt",
+      "label": {
+        "tr": "NDT talep durumu",
+        "en": "NDT request status"
+      },
+      "record_type": "ndt_request",
+      "kind": "status",
+      "state_field": "request_state",
+      "states": [
+        {
+          "id": "requested",
+          "label": {
+            "tr": "Talep edildi",
+            "en": "Requested"
+          },
+          "submit_roles": [
+            "qc_inspector",
+            "qc_engineer",
+            "subcon_quality"
+          ]
+        },
+        {
+          "id": "accepted",
+          "label": {
+            "tr": "NDT firması kabul etti",
+            "en": "Accepted by NDT company"
+          },
+          "submit_roles": [
+            "ndt_contractor"
+          ]
+        },
+        {
+          "id": "performed",
+          "label": {
+            "tr": "Test yapıldı",
+            "en": "Performed"
+          },
+          "submit_roles": [
+            "ndt_contractor"
+          ]
+        },
+        {
+          "id": "reported",
+          "label": {
+            "tr": "Raporlandı",
+            "en": "Reported"
+          },
+          "submit_roles": [
+            "ndt_contractor"
+          ]
+        },
+        {
+          "id": "closed",
+          "label": {
+            "tr": "Kapandı",
+            "en": "Closed"
+          },
+          "submit_roles": [
+            "qc_engineer"
+          ]
+        },
+        {
+          "id": "cancelled",
+          "label": {
+            "tr": "İptal",
+            "en": "Cancelled"
+          },
+          "submit_roles": [
+            "qc_engineer"
+          ]
+        }
+      ],
+      "submit_roles": [
+        "qc_engineer"
+      ],
+      "transitions": "forward_and_back"
+    }
+  },
+  "rules": [
+    {
+      "id": "penalty_mark_weld",
+      "module": "ndt",
+      "label": {
+        "tr": "Ceza kaynağını işaretle",
+        "en": "Mark penalty weld"
+      },
+      "on": [
+        "create",
+        "update:penalty_weld"
+      ],
+      "record_type": "penalty_assignment",
+      "do": [
+        {
+          "set": "penalty_weld.rt_category",
+          "to": "penalty"
+        },
+        {
+          "set": "penalty_weld.rt.requirement_percent",
+          "to": 100
+        }
+      ]
+    },
+    {
+      "id": "penalty_override_flag",
+      "module": "ndt",
+      "label": {
+        "tr": "Elle değiştirilen ceza kaynağını işaretle",
+        "en": "Flag manually changed penalty weld"
+      },
+      "on": [
+        "update:penalty_weld"
+      ],
+      "record_type": "penalty_assignment",
+      "do": [
+        {
+          "set": "overridden",
+          "to": true
+        }
+      ]
+    },
+    {
+      "id": "ndt_request_to_weld_log",
+      "module": "ndt",
+      "label": {
+        "tr": "Talebi weld log'a yaz",
+        "en": "Write request to weld log"
+      },
+      "on": [
+        "create",
+        "update:welds"
+      ],
+      "record_type": "ndt_request",
+      "do": [
+        {
+          "set": "welds.{method}.request",
+          "to": "this"
+        }
+      ]
+    },
+    {
+      "id": "ndt_report_to_weld_log",
+      "module": "ndt",
+      "label": {
+        "tr": "Rapor sonuçlarını weld log'a yaz",
+        "en": "Write report results to weld log"
+      },
+      "on": [
+        "create",
+        "update"
+      ],
+      "record_type": "ndt_report",
+      "do": [
+        {
+          "set": "welds.{method}.report",
+          "to": "this"
+        },
+        {
+          "set": "welds.{method}.report_date",
+          "to": "this.report_date"
+        },
+        {
+          "set": "welds.{method}.result",
+          "to": "link.result"
+        },
+        {
+          "set": "welds.{method}.defect",
+          "to": "link.defect"
+        },
+        {
+          "set": "welds.{method}.defect_type",
+          "to": "link.defect_type"
+        },
+        {
+          "set": "welds.{method}.defect_length_mm",
+          "to": "link.defect_length_mm"
+        },
+        {
+          "set": "welds.{method}.film_no",
+          "to": "link.film_no"
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "penalty_pending": {
+      "module": "ndt",
+      "label": {
+        "tr": "Ceza: bekleyen",
+        "en": "Penalty: pending"
+      },
+      "record_type": "penalty_assignment",
+      "where": {
+        "field": "penalty_weld.rt.result",
+        "is": null
+      },
+      "count": "*",
+      "group_by": [
+        "welder"
+      ]
+    },
+    "penalty_accepted": {
+      "module": "ndt",
+      "label": {
+        "tr": "Ceza: kabul",
+        "en": "Penalty: accepted"
+      },
+      "record_type": "penalty_assignment",
+      "where": {
+        "field": "penalty_weld.rt.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "welder"
+      ]
+    },
+    "penalty_rejected": {
+      "module": "ndt",
+      "label": {
+        "tr": "Ceza: ret",
+        "en": "Penalty: rejected"
+      },
+      "record_type": "penalty_assignment",
+      "where": {
+        "field": "penalty_weld.rt.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "welder"
+      ]
+    }
+  },
+  "views": {
+    "ndt_requests_grid": {
+      "module": "ndt",
+      "type": "grid",
+      "label": {
+        "tr": "NDT talepleri",
+        "en": "NDT requests"
+      },
+      "record_type": "ndt_request",
+      "columns": [
+        "request_no",
+        "method",
+        "request_type",
+        "request_date",
+        "company",
+        "ndt_company",
+        "weld_count",
+        "reported_count",
+        "request_state"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx",
+        "template:ndt_request_form"
+      ],
+      "filters": [
+        "method",
+        "request_state",
+        "company"
+      ]
+    },
+    "ndt_reports_grid": {
+      "module": "ndt",
+      "type": "grid",
+      "label": {
+        "tr": "NDT raporları",
+        "en": "NDT reports"
+      },
+      "record_type": "ndt_report",
+      "columns": [
+        "report_no",
+        "method",
+        "report_date",
+        "ndt_company",
+        "request",
+        "welds",
+        "report_file"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "filters": [
+        "method",
+        "report_date"
+      ]
+    },
+    "ndt_log_grid": {
+      "module": "ndt",
+      "type": "grid",
+      "label": {
+        "tr": "NDT log",
+        "en": "NDT log"
+      },
+      "record_type": "weld",
+      "columns": [
+        "iso",
+        "spool",
+        "weld_no",
+        "size_inch",
+        "welders",
+        "rt_category",
+        "group:ndt"
+      ],
+      "edit": "none",
+      "export": [
+        "xlsx"
+      ],
+      "frozen": 3,
+      "filters": [
+        "company",
+        "rt_category",
+        "test_package"
+      ]
+    },
+    "ndt_rules_grid": {
+      "module": "ndt",
+      "type": "grid",
+      "label": {
+        "tr": "NDT kuralları",
+        "en": "NDT rules"
+      },
+      "record_type": "ndt_rule",
+      "columns": [
+        "piping_class",
+        "fluid_code",
+        "weld_type",
+        "method",
+        "percent",
+        "note"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "imports": [
+        "ndt_rule_import"
+      ],
+      "actions": []
+    },
+    "penalty_grid": {
+      "module": "ndt",
+      "type": "grid",
+      "label": {
+        "tr": "Ceza yönetimi",
+        "en": "Penalty management"
+      },
+      "record_type": "penalty_assignment",
+      "columns": [
+        "source_weld",
+        "welder",
+        "penalty_weld",
+        "penalty_weld.rt.result",
+        "penalty_weld.rt.report",
+        "penalty_weld.rt.request",
+        "overridden",
+        "override_reason"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ]
+    },
+    "penalty_welds_grid": {
+      "module": "ndt",
+      "type": "grid",
+      "label": {
+        "tr": "Ceza kaynakları (talep için)",
+        "en": "Penalty welds (for request)"
+      },
+      "record_type": "weld",
+      "columns": [
+        "iso",
+        "weld_no",
+        "welders",
+        "size_inch",
+        "rt.request",
+        "rt.result"
+      ],
+      "edit": "none",
+      "export": [
+        "xlsx"
+      ],
+      "where": {
+        "field": "rt_category",
+        "is": "penalty"
+      },
+      "actions": [
+        "create_penalty_request"
+      ]
+    },
+    "penalty_dashboard": {
+      "module": "ndt",
+      "type": "dashboard",
+      "label": {
+        "tr": "Ceza özeti",
+        "en": "Penalty summary"
+      },
+      "parts": [
+        {
+          "kind": "number",
+          "metric": "penalty_pending"
+        },
+        {
+          "kind": "number",
+          "metric": "penalty_accepted"
+        },
+        {
+          "kind": "number",
+          "metric": "penalty_rejected"
+        }
+      ]
+    },
+    "ndt_backlog": {
+      "module": "ndt",
+      "type": "dashboard",
+      "label": {
+        "tr": "NDT bekleyen iş",
+        "en": "NDT backlog"
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "metric": "rt_required",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "rt_reported",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "rt_backlog",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "rt_backlog_by_category",
+          "group_by": [
+            "rt_category",
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "pt_required",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "pt_reported",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "pt_backlog",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ht_required",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ht_reported",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ht_backlog",
+          "group_by": [
+            "company"
+          ]
+        }
+      ],
+      "export": [
+        "xlsx"
+      ]
+    },
+    "first_rt_grid": {
+      "module": "ndt",
+      "type": "grid",
+      "label": {
+        "tr": "İlk üç üretim kaynağı",
+        "en": "Production weld first 3"
+      },
+      "record_type": "weld",
+      "columns": [
+        "welders",
+        "iso",
+        "weld_no",
+        "weld_date",
+        "rt.request",
+        "rt.report",
+        "rt.result"
+      ],
+      "edit": "none",
+      "export": [
+        "xlsx"
+      ],
+      "where": {
+        "field": "rt_category",
+        "is": "welder_production"
+      },
+      "actions": [
+        "create_production_request"
+      ]
+    }
+  },
+  "imports": {
+    "ndt_rule_import": {
+      "module": "ndt",
+      "label": {
+        "tr": "NDT kuralı içe aktarma",
+        "en": "NDT rule import"
+      },
+      "record_type": "ndt_rule",
+      "mode": "upsert",
+      "match": [
+        "piping_class",
+        "fluid_code",
+        "weld_type",
+        "method"
+      ],
+      "columns": {
+        "PIPING CLASS": "piping_class",
+        "FLUID": "fluid_code",
+        "WELD TYPE": "weld_type",
+        "METHOD": "method",
+        "PERCENT": "percent"
+      }
+    }
+  },
+  "templates": {
+    "ndt_request_form": {
+      "module": "ndt",
+      "label": {
+        "tr": "NDT talep formu",
+        "en": "NDT request form"
+      },
+      "file": "templates/ndt_request.xlsx",
+      "scope": "record",
+      "record_type": "ndt_request",
+      "bindings": {
+        "{{request_no}}": "request_no",
+        "{{date}}": "request_date",
+        "{{method}}": "method.label",
+        "{{company}}": "company"
+      },
+      "tables": [
+        {
+          "anchor": "{{welds}}",
+          "rows": "welds",
+          "columns": [
+            "iso",
+            "spool",
+            "weld_no",
+            "size_inch",
+            "thickness_mm",
+            "welders"
+          ]
+        }
+      ],
+      "output": [
+        "xlsx",
+        "pdf"
+      ]
+    }
+  }
+}

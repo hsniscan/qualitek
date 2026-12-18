@@ -1,0 +1,3543 @@
+{
+  "modules": {
+    "weld_log": {
+      "label": {
+        "tr": "Weld log",
+        "en": "Weld log"
+      },
+      "package": "piping",
+      "order": 2,
+      "requires": [
+        "inspections",
+        "isometrics",
+        "ndt",
+        "site_data",
+        "test_packages",
+        "welding_resources",
+        "wpqt"
+      ],
+      "menu": [
+        "weld_log_grid",
+        "spool_grid",
+        "line_grid"
+      ]
+    }
+  },
+  "option_lists": {
+    "acc_rej": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Kabul / ret",
+        "en": "Accept / reject"
+      },
+      "items": [
+        {
+          "id": "acc",
+          "label": {
+            "tr": "Kabul",
+            "en": "Accepted"
+          },
+          "order": 1,
+          "color": "green"
+        },
+        {
+          "id": "rej",
+          "label": {
+            "tr": "Ret",
+            "en": "Rejected"
+          },
+          "order": 2,
+          "color": "red"
+        }
+      ]
+    },
+    "check_modes": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Denetim sonucu",
+        "en": "Check outcome"
+      },
+      "items": [
+        {
+          "id": "block",
+          "label": {
+            "tr": "Engelle",
+            "en": "Block"
+          },
+          "order": 1
+        },
+        {
+          "id": "warn",
+          "label": {
+            "tr": "Uyar",
+            "en": "Warn"
+          },
+          "order": 2
+        },
+        {
+          "id": "off",
+          "label": {
+            "tr": "Kapalı",
+            "en": "Off"
+          },
+          "order": 3
+        }
+      ]
+    },
+    "weld_types": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Kaynak tipleri",
+        "en": "Weld types"
+      },
+      "items": [
+        {
+          "id": "bw",
+          "label": {
+            "tr": "Alın kaynağı (BW)",
+            "en": "Butt weld (BW)"
+          },
+          "order": 1
+        },
+        {
+          "id": "gw",
+          "label": {
+            "tr": "Oluk kaynağı (GW)",
+            "en": "Groove weld (GW)"
+          },
+          "order": 2
+        },
+        {
+          "id": "fw",
+          "label": {
+            "tr": "Köşe kaynağı (FW)",
+            "en": "Fillet weld (FW)"
+          },
+          "order": 3
+        },
+        {
+          "id": "sw",
+          "label": {
+            "tr": "Soket kaynağı (SW)",
+            "en": "Socket weld (SW)"
+          },
+          "order": 4
+        },
+        {
+          "id": "let",
+          "label": {
+            "tr": "Branş çıkışı (LET)",
+            "en": "Branch outlet (LET)"
+          },
+          "order": 5
+        },
+        {
+          "id": "other",
+          "label": {
+            "tr": "Diğer",
+            "en": "Other"
+          },
+          "order": 6
+        }
+      ]
+    },
+    "joint_sides": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Bağlantı tarafları",
+        "en": "Joint sides"
+      },
+      "items": [
+        {
+          "id": "side_1",
+          "label": {
+            "tr": "1. taraf",
+            "en": "Side 1"
+          },
+          "order": 1
+        },
+        {
+          "id": "side_2",
+          "label": {
+            "tr": "2. taraf",
+            "en": "Side 2"
+          },
+          "order": 2
+        }
+      ]
+    },
+    "work_scopes": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Kapsam",
+        "en": "Scope"
+      },
+      "items": [
+        {
+          "id": "base_scope",
+          "label": {
+            "tr": "Ana kapsam",
+            "en": "Base scope"
+          },
+          "order": 1
+        },
+        {
+          "id": "variation",
+          "label": {
+            "tr": "Ek iş",
+            "en": "Variation"
+          },
+          "order": 2
+        }
+      ]
+    },
+    "fluid_codes": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Akışkan kodları",
+        "en": "Fluid codes"
+      },
+      "items": [
+        {
+          "id": "fc_01",
+          "label": {
+            "tr": "Akışkan 01",
+            "en": "Fluid 01"
+          },
+          "order": 1
+        },
+        {
+          "id": "fc_02",
+          "label": {
+            "tr": "Akışkan 02",
+            "en": "Fluid 02"
+          },
+          "order": 2
+        },
+        {
+          "id": "fc_03",
+          "label": {
+            "tr": "Akışkan 03",
+            "en": "Fluid 03"
+          },
+          "order": 3
+        }
+      ]
+    },
+    "rt_categories": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT kategorisi",
+        "en": "RT category"
+      },
+      "items": [
+        {
+          "id": "process",
+          "label": {
+            "tr": "Süreç",
+            "en": "Process"
+          },
+          "order": 1
+        },
+        {
+          "id": "welder_production",
+          "label": {
+            "tr": "Kaynakçı üretim RT'si",
+            "en": "Welder production RT"
+          },
+          "order": 2
+        },
+        {
+          "id": "penalty",
+          "label": {
+            "tr": "Ceza",
+            "en": "Penalty"
+          },
+          "order": 3
+        },
+        {
+          "id": "repair",
+          "label": {
+            "tr": "Tamir",
+            "en": "Repair"
+          },
+          "order": 4
+        }
+      ]
+    },
+    "weld_cancel_flags": {
+      "module": "weld_log",
+      "label": {
+        "tr": "İptal işareti",
+        "en": "Cancellation flag"
+      },
+      "items": [
+        {
+          "id": "cancelled",
+          "label": {
+            "tr": "İptal",
+            "en": "Cancelled"
+          },
+          "order": 1
+        },
+        {
+          "id": "rework",
+          "label": {
+            "tr": "Yeniden işleme",
+            "en": "Rework"
+          },
+          "order": 2
+        }
+      ]
+    },
+    "first_rt_status": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Üretim RT durumu",
+        "en": "Production RT status"
+      },
+      "items": [
+        {
+          "id": "qualified",
+          "label": {
+            "tr": "Nitelikli",
+            "en": "Qualified"
+          },
+          "order": 1
+        },
+        {
+          "id": "in_progress",
+          "label": {
+            "tr": "Devam ediyor",
+            "en": "In progress"
+          },
+          "order": 2
+        },
+        {
+          "id": "completed",
+          "label": {
+            "tr": "Tamamlandı",
+            "en": "Completed"
+          },
+          "order": 3,
+          "color": "green"
+        },
+        {
+          "id": "disqualified",
+          "label": {
+            "tr": "Diskalifiye",
+            "en": "Disqualified"
+          },
+          "order": 4,
+          "color": "red"
+        }
+      ]
+    }
+  },
+  "record_types": {
+    "weld": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Kaynak",
+        "en": "Weld"
+      },
+      "key": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "key_history": true,
+      "party_field": "company",
+      "fields": {
+        "scope": {
+          "type": "choice",
+          "label": {
+            "tr": "Kapsam",
+            "en": "Scope"
+          },
+          "options": "work_scopes"
+        },
+        "company": {
+          "type": "party",
+          "label": {
+            "tr": "Firma",
+            "en": "Company"
+          },
+          "required": true
+        },
+        "area": {
+          "type": "choice",
+          "label": {
+            "tr": "Alan",
+            "en": "Area"
+          },
+          "options": "areas"
+        },
+        "line": {
+          "type": "link",
+          "label": {
+            "tr": "Hat",
+            "en": "Line"
+          },
+          "to": "line"
+        },
+        "iso": {
+          "type": "link",
+          "label": {
+            "tr": "İzometri",
+            "en": "Isometric"
+          },
+          "to": "isometric",
+          "required": true
+        },
+        "spool": {
+          "type": "link",
+          "label": {
+            "tr": "Spool",
+            "en": "Spool"
+          },
+          "to": "spool"
+        },
+        "weld_no": {
+          "type": "text",
+          "label": {
+            "tr": "Kaynak no",
+            "en": "Weld no"
+          },
+          "required": true
+        },
+        "weld_type": {
+          "type": "choice",
+          "label": {
+            "tr": "Kaynak tipi",
+            "en": "Weld type"
+          },
+          "options": "weld_types",
+          "required": true
+        },
+        "location": {
+          "type": "choice",
+          "label": {
+            "tr": "Atölye / saha",
+            "en": "Shop / field"
+          },
+          "options": "shop_field"
+        },
+        "piping_class": {
+          "type": "choice",
+          "label": {
+            "tr": "Boru sınıfı",
+            "en": "Piping class"
+          },
+          "options": "piping_classes"
+        },
+        "fluid_code": {
+          "type": "choice",
+          "label": {
+            "tr": "Akışkan kodu",
+            "en": "Fluid code"
+          },
+          "options": "fluid_codes"
+        },
+        "size_inch": {
+          "type": "number",
+          "label": {
+            "tr": "Çap",
+            "en": "Diameter"
+          },
+          "unit": "in",
+          "decimals": 2
+        },
+        "thickness_mm": {
+          "type": "number",
+          "label": {
+            "tr": "Et kalınlığı",
+            "en": "Thickness"
+          },
+          "unit": "mm",
+          "decimals": 2
+        },
+        "weld_length_mm": {
+          "type": "computed",
+          "label": {
+            "tr": "Kaynak boyu",
+            "en": "Weld length"
+          },
+          "unit": "mm",
+          "decimals": 0,
+          "formula": {
+            "op": "mul",
+            "args": [
+              "size_inch",
+              25.4,
+              3.1416
+            ]
+          }
+        },
+        "position": {
+          "type": "choice",
+          "label": {
+            "tr": "Pozisyon",
+            "en": "Position"
+          },
+          "options": "weld_positions"
+        },
+        "process": {
+          "type": "choice",
+          "label": {
+            "tr": "Kaynak yöntemi",
+            "en": "Welding process"
+          },
+          "options": "welding_processes",
+          "many": true
+        },
+        "wps": {
+          "type": "link",
+          "label": {
+            "tr": "WPS",
+            "en": "WPS"
+          },
+          "to": "wps"
+        },
+        "welders": {
+          "type": "link",
+          "label": {
+            "tr": "Kaynakçılar",
+            "en": "Welders"
+          },
+          "to": "welder",
+          "many": true,
+          "max": 4
+        },
+        "fitup_date": {
+          "type": "date",
+          "label": {
+            "tr": "Fit-up tarihi",
+            "en": "Fit-up date"
+          }
+        },
+        "fitup_inspector": {
+          "type": "user",
+          "label": {
+            "tr": "Fit-up inspektörü",
+            "en": "Fit-up inspector"
+          },
+          "roles": [
+            "qc_inspector",
+            "subcon_quality"
+          ]
+        },
+        "weld_date": {
+          "type": "date",
+          "label": {
+            "tr": "Kaynak tarihi",
+            "en": "Weld date"
+          }
+        },
+        "weld_inspector": {
+          "type": "user",
+          "label": {
+            "tr": "Kaynak inspektörü",
+            "en": "Weld inspector"
+          },
+          "roles": [
+            "qc_inspector",
+            "subcon_quality"
+          ]
+        },
+        "vt_report_no": {
+          "type": "text",
+          "label": {
+            "tr": "Gözle muayene rapor no",
+            "en": "VT report no"
+          }
+        },
+        "vt_date": {
+          "type": "date",
+          "label": {
+            "tr": "Gözle muayene tarihi",
+            "en": "VT date"
+          }
+        },
+        "vt_result": {
+          "type": "choice",
+          "label": {
+            "tr": "Gözle muayene sonucu",
+            "en": "VT result"
+          },
+          "options": "acc_rej"
+        },
+        "rt_category": {
+          "type": "choice",
+          "label": {
+            "tr": "RT kategorisi",
+            "en": "RT category"
+          },
+          "options": "rt_categories",
+          "default": "process",
+          "editable_by": [
+            "qc_engineer",
+            "welding_engineer"
+          ]
+        },
+        "is_repair": {
+          "type": "boolean",
+          "label": {
+            "tr": "Tamir kaynağı",
+            "en": "Repair weld"
+          },
+          "default": false
+        },
+        "repair_of": {
+          "type": "link",
+          "label": {
+            "tr": "Tamir edilen kaynak",
+            "en": "Repair of"
+          },
+          "to": "weld",
+          "visible_when": {
+            "field": "is_repair",
+            "is": true
+          }
+        },
+        "test_package": {
+          "type": "link",
+          "label": {
+            "tr": "Test paketi",
+            "en": "Test package"
+          },
+          "to": "test_package"
+        },
+        "noi_no": {
+          "type": "text",
+          "label": {
+            "tr": "NOI no",
+            "en": "NOI no"
+          }
+        },
+        "noi_date": {
+          "type": "date",
+          "label": {
+            "tr": "NOI tarihi",
+            "en": "NOI date"
+          }
+        },
+        "noi_result": {
+          "type": "choice",
+          "label": {
+            "tr": "NOI sonucu",
+            "en": "NOI result"
+          },
+          "options": "acc_rej"
+        },
+        "spool_release_form": {
+          "type": "file",
+          "label": {
+            "tr": "Spool serbest bırakma formu",
+            "en": "Spool release form"
+          },
+          "accept": [
+            "pdf"
+          ]
+        },
+        "cancel_flag": {
+          "type": "choice",
+          "label": {
+            "tr": "İptal / yeniden işleme",
+            "en": "Cancelled / rework"
+          },
+          "options": "weld_cancel_flags",
+          "editable_by": [
+            "qc_engineer",
+            "construction_engineer"
+          ]
+        },
+        "cancel_reason": {
+          "type": "long_text",
+          "label": {
+            "tr": "İptal nedeni",
+            "en": "Cancellation reason"
+          },
+          "visible_when": {
+            "field": "cancel_flag",
+            "is_not": null
+          }
+        },
+        "scope_exception_reason": {
+          "type": "long_text",
+          "label": {
+            "tr": "Kapsam istisnası gerekçesi",
+            "en": "Scope exception justification"
+          },
+          "editable_by": [
+            "welding_engineer",
+            "qc_engineer"
+          ]
+        }
+      },
+      "field_groups": {
+        "sides": {
+          "label": {
+            "tr": "Malzeme",
+            "en": "Material"
+          },
+          "repeat_over": "joint_sides",
+          "fields": {
+            "material_type": {
+              "type": "text",
+              "label": {
+                "tr": "Malzeme tipi",
+                "en": "Material type"
+              }
+            },
+            "material_grade": {
+              "type": "text",
+              "label": {
+                "tr": "Kalite",
+                "en": "Grade"
+              }
+            },
+            "item_code": {
+              "type": "text",
+              "label": {
+                "tr": "Kalem kodu",
+                "en": "Item code"
+              }
+            },
+            "heat_no": {
+              "type": "text",
+              "label": {
+                "tr": "Heat no",
+                "en": "Heat no"
+              }
+            }
+          }
+        },
+        "ndt": {
+          "label": {
+            "tr": "NDT ve ısıl işlem",
+            "en": "NDT and heat treatment"
+          },
+          "repeat_over": "ndt_methods",
+          "fields": {
+            "requirement_percent": {
+              "type": "number",
+              "label": {
+                "tr": "Gereken yüzde",
+                "en": "Required percent"
+              },
+              "unit": "%",
+              "min": 0,
+              "max": 100
+            },
+            "request": {
+              "type": "link",
+              "label": {
+                "tr": "Talep",
+                "en": "Request"
+              },
+              "to": "ndt_request"
+            },
+            "report": {
+              "type": "link",
+              "label": {
+                "tr": "Rapor",
+                "en": "Report"
+              },
+              "to": "ndt_report"
+            },
+            "report_date": {
+              "type": "date",
+              "label": {
+                "tr": "Rapor tarihi",
+                "en": "Report date"
+              }
+            },
+            "result": {
+              "type": "choice",
+              "label": {
+                "tr": "Sonuç",
+                "en": "Result"
+              },
+              "options": "acc_rej"
+            },
+            "defect": {
+              "type": "long_text",
+              "label": {
+                "tr": "Hata detayı",
+                "en": "Defect detail"
+              },
+              "visible_when": {
+                "field": "result",
+                "is": "rej"
+              }
+            },
+            "defect_type": {
+              "type": "choice",
+              "label": {
+                "tr": "Hata tipi",
+                "en": "Defect type"
+              },
+              "options": "defect_types",
+              "only_for": [
+                "rt",
+                "paut"
+              ],
+              "visible_when": {
+                "field": "result",
+                "is": "rej"
+              }
+            },
+            "defect_length_mm": {
+              "type": "number",
+              "label": {
+                "tr": "Hata boyu",
+                "en": "Defect length"
+              },
+              "unit": "mm",
+              "decimals": 1,
+              "only_for": [
+                "rt",
+                "paut"
+              ],
+              "visible_when": {
+                "field": "result",
+                "is": "rej"
+              }
+            },
+            "film_no": {
+              "type": "text",
+              "label": {
+                "tr": "Film numaraları",
+                "en": "Film numbers"
+              },
+              "only_for": [
+                "rt"
+              ]
+            }
+          }
+        }
+      },
+      "measures": {
+        "inch_dia": "size_inch",
+        "joint": 1,
+        "length_mm": "weld_length_mm"
+      }
+    },
+    "spool": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Spool",
+        "en": "Spool"
+      },
+      "key": [
+        "iso",
+        "spool_no"
+      ],
+      "party_field": "company",
+      "fields": {
+        "iso": {
+          "type": "link",
+          "label": {
+            "tr": "İzometri",
+            "en": "Isometric"
+          },
+          "to": "isometric",
+          "required": true
+        },
+        "spool_no": {
+          "type": "text",
+          "label": {
+            "tr": "Spool no",
+            "en": "Spool no"
+          },
+          "required": true
+        },
+        "company": {
+          "type": "party",
+          "label": {
+            "tr": "Firma",
+            "en": "Company"
+          }
+        },
+        "weld_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Kaynak sayısı",
+            "en": "Weld count"
+          },
+          "from": "weld.spool",
+          "aggregate": "count"
+        },
+        "fabrication_percent": {
+          "type": "rollup",
+          "label": {
+            "tr": "İmalat yüzdesi",
+            "en": "Fabrication percent"
+          },
+          "unit": "%",
+          "from": "weld.spool",
+          "aggregate": "percent",
+          "measure": "inch_dia",
+          "where": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        },
+        "test_package": {
+          "type": "rollup",
+          "label": {
+            "tr": "Test paketi",
+            "en": "Test package"
+          },
+          "from": "weld.spool",
+          "aggregate": "latest",
+          "field": "test_package"
+        }
+      }
+    },
+    "line": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Hat",
+        "en": "Line"
+      },
+      "key": [
+        "line_no"
+      ],
+      "fields": {
+        "line_no": {
+          "type": "text",
+          "label": {
+            "tr": "Hat no",
+            "en": "Line no"
+          },
+          "required": true
+        },
+        "area": {
+          "type": "choice",
+          "label": {
+            "tr": "Alan",
+            "en": "Area"
+          },
+          "options": "areas"
+        },
+        "description": {
+          "type": "long_text",
+          "label": {
+            "tr": "Açıklama",
+            "en": "Description"
+          }
+        },
+        "weld_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Kaynak sayısı",
+            "en": "Weld count"
+          },
+          "from": "weld.line",
+          "aggregate": "count"
+        },
+        "progress_percent": {
+          "type": "rollup",
+          "label": {
+            "tr": "İlerleme (inch-dia)",
+            "en": "Progress (inch-dia)"
+          },
+          "unit": "%",
+          "from": "weld.line",
+          "aggregate": "percent",
+          "measure": "inch_dia",
+          "where": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        }
+      }
+    }
+  },
+  "extend_record_types": [
+    {
+      "record_type": "welder",
+      "module": "weld_log",
+      "fields": {
+        "weld_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Kaynak adedi",
+            "en": "Weld count"
+          },
+          "from": "weld.welders",
+          "aggregate": "count"
+        },
+        "rt_tested": {
+          "type": "rollup",
+          "label": {
+            "tr": "NDT adedi",
+            "en": "NDT count"
+          },
+          "from": "weld.welders",
+          "aggregate": "count",
+          "where": {
+            "field": "rt.result",
+            "is_not": null
+          }
+        },
+        "reject_rate": {
+          "type": "rollup",
+          "label": {
+            "tr": "Ret oranı",
+            "en": "Reject rate"
+          },
+          "unit": "%",
+          "metric": "rt_reject_rate",
+          "by": "weld.welders"
+        }
+      },
+      "add_to_views": [
+        "welder_grid"
+      ]
+    },
+    {
+      "record_type": "welder",
+      "module": "weld_log",
+      "fields": {
+        "inch_dia": {
+          "type": "rollup",
+          "label": {
+            "tr": "Inch-dia",
+            "en": "Inch-dia"
+          },
+          "from": "weld.welders",
+          "aggregate": "sum",
+          "field": "size_inch",
+          "where": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        },
+        "last_weld_date": {
+          "type": "rollup",
+          "label": {
+            "tr": "Son kaynak tarihi",
+            "en": "Last weld date"
+          },
+          "from": "weld.welders",
+          "aggregate": "max",
+          "field": "weld_date"
+        },
+        "days_since_last_weld": {
+          "type": "computed",
+          "label": {
+            "tr": "Son kaynaktan beri gün",
+            "en": "Days since last weld"
+          },
+          "unit": "d",
+          "formula": {
+            "op": "days_between",
+            "args": [
+              "last_weld_date",
+              "today"
+            ]
+          }
+        },
+        "first_rt_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Üretim RT kaynağı",
+            "en": "Production RT welds"
+          },
+          "from": "weld.welders",
+          "aggregate": "count",
+          "where": {
+            "field": "rt_category",
+            "is": "welder_production"
+          }
+        },
+        "first_rt_accepted": {
+          "type": "rollup",
+          "label": {
+            "tr": "Üretim RT kabul",
+            "en": "Production RT accepted"
+          },
+          "from": "weld.welders",
+          "aggregate": "count",
+          "where": {
+            "all": [
+              {
+                "field": "rt_category",
+                "is": "welder_production"
+              },
+              {
+                "field": "rt.result",
+                "is": "acc"
+              }
+            ]
+          }
+        },
+        "first_rt_rejected": {
+          "type": "rollup",
+          "label": {
+            "tr": "Üretim RT ret",
+            "en": "Production RT rejected"
+          },
+          "from": "weld.welders",
+          "aggregate": "count",
+          "where": {
+            "all": [
+              {
+                "field": "rt_category",
+                "is": "welder_production"
+              },
+              {
+                "field": "rt.result",
+                "is": "rej"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "record_type": "welder",
+      "module": "weld_log",
+      "fields": {
+        "first_rt_status": {
+          "type": "computed",
+          "label": {
+            "tr": "Üretim RT durumu",
+            "en": "Production RT status"
+          },
+          "options": "first_rt_status",
+          "formula": {
+            "cases": [
+              {
+                "when": {
+                  "field": "first_rt_rejected",
+                  "gt": 0
+                },
+                "value": "disqualified"
+              },
+              {
+                "when": {
+                  "field": "first_rt_accepted",
+                  "gte": "settings.welder_first_rt_count"
+                },
+                "value": "completed"
+              },
+              {
+                "when": {
+                  "field": "first_rt_count",
+                  "gt": 0
+                },
+                "value": "in_progress"
+              },
+              {
+                "otherwise": true,
+                "value": "qualified"
+              }
+            ]
+          }
+        }
+      },
+      "add_to_views": [
+        "welder_grid"
+      ],
+      "add_to_filters": [
+        "welder_grid"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "ndt_requirement",
+      "module": "weld_log",
+      "label": {
+        "tr": "Hat sınıfına göre NDT yüzdesi",
+        "en": "NDT percent by line class"
+      },
+      "on": [
+        "create",
+        "update:piping_class",
+        "update:fluid_code",
+        "update:weld_type"
+      ],
+      "record_type": "weld",
+      "lookup": {
+        "table": "ndt_rule",
+        "match": [
+          "piping_class",
+          "fluid_code",
+          "weld_type"
+        ]
+      },
+      "do": [
+        {
+          "set": "{method}.requirement_percent",
+          "to": "lookup.percent"
+        }
+      ],
+      "bulk": true
+    },
+    {
+      "id": "welder_first_production_rt",
+      "module": "weld_log",
+      "label": {
+        "tr": "Kaynakçının ilk üretim kaynakları RT'ye",
+        "en": "Welder's first production welds to RT"
+      },
+      "on": [
+        "step:welding:approved"
+      ],
+      "record_type": "weld",
+      "when": {
+        "all": [
+          {
+            "field": "weld_type",
+            "in": [
+              "bw",
+              "gw"
+            ]
+          },
+          {
+            "related": "weld",
+            "where": {
+              "all": [
+                {
+                  "field": "welders",
+                  "shares": "this.welders"
+                },
+                {
+                  "field": "rt_category",
+                  "is": "welder_production"
+                }
+              ]
+            },
+            "count": {
+              "lt": "settings.welder_first_rt_count"
+            }
+          }
+        ]
+      },
+      "do": [
+        {
+          "set": "rt_category",
+          "to": "welder_production"
+        },
+        {
+          "set": "rt.requirement_percent",
+          "to": "settings.welder_first_rt_percent"
+        }
+      ]
+    },
+    {
+      "id": "penalty_welds",
+      "module": "weld_log",
+      "label": {
+        "tr": "Ret başına ceza kaynağı atama",
+        "en": "Assign penalty welds per reject"
+      },
+      "on": [
+        "update:rt.result"
+      ],
+      "record_type": "weld",
+      "when": {
+        "all": [
+          {
+            "field": "rt.result",
+            "is": "rej"
+          },
+          {
+            "field": "weld_type",
+            "in": [
+              "bw",
+              "gw"
+            ]
+          }
+        ]
+      },
+      "do": [
+        {
+          "assign": "penalty_assignment",
+          "count": "settings.penalty_welds_per_reject",
+          "candidates": {
+            "record_type": "weld",
+            "where": {
+              "all": [
+                {
+                  "field": "welders",
+                  "shares": "source.welders"
+                },
+                {
+                  "field": "weld_type",
+                  "in": [
+                    "bw",
+                    "gw"
+                  ]
+                },
+                {
+                  "field": "rt.result",
+                  "is": null
+                },
+                {
+                  "field": "rt_category",
+                  "is": "process"
+                },
+                {
+                  "field": "weld_date",
+                  "is_not": null
+                },
+                {
+                  "field": "cancel_flag",
+                  "is": null
+                }
+              ]
+            }
+          },
+          "prefer": [
+            "same:iso",
+            "same:line",
+            "nearest:size_inch",
+            "nearest:thickness_mm",
+            "nearest:weld_date"
+          ],
+          "source_field": "source_weld",
+          "target_field": "penalty_weld"
+        }
+      ]
+    },
+    {
+      "id": "create_ndt_request",
+      "module": "weld_log",
+      "label": {
+        "tr": "Seçili kaynaklardan NDT talebi aç",
+        "en": "Open NDT request from selected welds"
+      },
+      "on": [
+        "manual"
+      ],
+      "record_type": "weld",
+      "do": [
+        {
+          "create": "ndt_request",
+          "values": {
+            "request_type": "backlog",
+            "request_date": "today",
+            "company": "this.company"
+          },
+          "collect": "welds"
+        }
+      ]
+    },
+    {
+      "id": "create_penalty_request",
+      "module": "weld_log",
+      "label": {
+        "tr": "Ceza RT talebi aç",
+        "en": "Open penalty RT request"
+      },
+      "on": [
+        "manual"
+      ],
+      "record_type": "weld",
+      "when": {
+        "field": "rt_category",
+        "is": "penalty"
+      },
+      "do": [
+        {
+          "create": "ndt_request",
+          "values": {
+            "method": "rt",
+            "request_type": "penalty",
+            "request_date": "today",
+            "company": "this.company"
+          },
+          "collect": "welds"
+        }
+      ]
+    },
+    {
+      "id": "create_production_request",
+      "module": "weld_log",
+      "label": {
+        "tr": "Üretim kaynağı RT talebi aç",
+        "en": "Open welder production RT request"
+      },
+      "on": [
+        "manual"
+      ],
+      "record_type": "weld",
+      "when": {
+        "field": "rt_category",
+        "is": "welder_production"
+      },
+      "do": [
+        {
+          "create": "ndt_request",
+          "values": {
+            "method": "rt",
+            "request_type": "welder_production",
+            "request_date": "today",
+            "company": "this.company"
+          },
+          "collect": "welds"
+        }
+      ]
+    },
+    {
+      "id": "check_welder_active",
+      "module": "weld_log",
+      "label": {
+        "tr": "Kaynakçı aktif ve saha numarası var",
+        "en": "Welder active with site number"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "all": [
+          {
+            "field": "status",
+            "each": "welders",
+            "is": "active"
+          },
+          {
+            "field": "welder_no",
+            "each": "welders",
+            "is_not": null
+          }
+        ]
+      },
+      "else": "settings.check_mode_welder_active",
+      "message": {
+        "tr": "Kaynakçı aktif değil ya da saha numarası yok.",
+        "en": "Welder is not active or has no site stamp number."
+      }
+    },
+    {
+      "id": "check_qualification_valid",
+      "module": "weld_log",
+      "label": {
+        "tr": "Yeterlilik geçerli",
+        "en": "Qualification valid"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "field": "valid_qualifications",
+        "each": "welders",
+        "gt": 0
+      },
+      "else": "settings.check_mode_qualification_valid",
+      "message": {
+        "tr": "Kaynakçının geçerli yeterliliği yok (süre ya da süreklilik).",
+        "en": "Welder has no valid qualification (expiry or continuity)."
+      }
+    },
+    {
+      "id": "check_scope_process",
+      "module": "weld_log",
+      "label": {
+        "tr": "Yöntem, malzeme grubu ve pozisyon kapsamda",
+        "en": "Process, material group and position in scope"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "related": "qualification",
+        "each": "welders",
+        "where": {
+          "all": [
+            {
+              "field": "welder",
+              "is": "item"
+            },
+            {
+              "field": "status",
+              "is": "valid"
+            },
+            {
+              "field": "processes",
+              "shares": "this.process"
+            },
+            {
+              "field": "material_groups",
+              "shares": "this.wps.material_group"
+            },
+            {
+              "field": "positions",
+              "contains": "this.position"
+            }
+          ]
+        },
+        "count": {
+          "gte": 1
+        }
+      },
+      "else": "settings.check_mode_scope_process",
+      "message": {
+        "tr": "Kaynakçının yeterliliği bu yöntem, malzeme grubu ya da pozisyonu kapsamıyor.",
+        "en": "Welder qualification does not cover this process, material group or position."
+      }
+    },
+    {
+      "id": "check_scope_size",
+      "module": "weld_log",
+      "label": {
+        "tr": "Kalınlık ve çap kapsamda",
+        "en": "Thickness and diameter in scope"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "related": "qualification",
+        "each": "welders",
+        "where": {
+          "all": [
+            {
+              "field": "welder",
+              "is": "item"
+            },
+            {
+              "field": "status",
+              "is": "valid"
+            },
+            {
+              "field": "thickness_min_mm",
+              "lte": "this.thickness_mm"
+            },
+            {
+              "field": "thickness_max_mm",
+              "gte": "this.thickness_mm"
+            },
+            {
+              "field": "dia_min_inch",
+              "lte": "this.size_inch"
+            },
+            {
+              "field": "dia_max_inch",
+              "gte": "this.size_inch"
+            }
+          ]
+        },
+        "count": {
+          "gte": 1
+        }
+      },
+      "else": "settings.check_mode_scope_size",
+      "message": {
+        "tr": "Kalınlık ya da çap kaynakçının kapsamı dışında.",
+        "en": "Thickness or diameter is outside the welder's range."
+      },
+      "exception_field": "scope_exception_reason"
+    },
+    {
+      "id": "check_wps_approved",
+      "module": "weld_log",
+      "label": {
+        "tr": "WPS onaylı ve PQR'a bağlı",
+        "en": "WPS approved and supported by PQR"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "all": [
+          {
+            "field": "wps.status",
+            "is": "approved"
+          },
+          {
+            "field": "wps.pqrs",
+            "is_not": null
+          }
+        ]
+      },
+      "else": "settings.check_mode_wps_approved",
+      "message": {
+        "tr": "WPS onaylı değil ya da PQR'a bağlı değil.",
+        "en": "WPS is not approved or has no supporting PQR."
+      }
+    },
+    {
+      "id": "welder_qualified",
+      "module": "weld_log",
+      "label": {
+        "tr": "Kaynakçı bu WPS için nitelikli",
+        "en": "Welder qualified for this WPS"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "field": "qualified_wps",
+        "each": "welders",
+        "contains": "this.wps"
+      },
+      "else": "settings.check_mode_welder_wps",
+      "message": {
+        "tr": "Kaynakçı bu WPS için nitelikli değil.",
+        "en": "Welder is not qualified for this WPS."
+      }
+    },
+    {
+      "id": "check_expiry_soon",
+      "module": "weld_log",
+      "label": {
+        "tr": "Yeterlilik bitişi yakın",
+        "en": "Qualification expiring soon"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "field": "days_to_expiry",
+        "each": "welders",
+        "gte": "settings.qualification_warning_days"
+      },
+      "else": "settings.check_mode_expiry_soon",
+      "message": {
+        "tr": "Kaynakçının yeterlilik bitişine az kaldı.",
+        "en": "Welder qualification expires soon."
+      }
+    },
+    {
+      "id": "check_other_company",
+      "module": "weld_log",
+      "label": {
+        "tr": "Kaynakçı başka firmaya kayıtlı",
+        "en": "Welder registered to another company"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "field": "company",
+        "each": "welders",
+        "is": "this.company"
+      },
+      "else": "settings.check_mode_other_company",
+      "message": {
+        "tr": "Kaynakçı başka bir firmaya kayıtlı.",
+        "en": "Welder is registered to another company."
+      }
+    },
+    {
+      "id": "check_cancel_reason",
+      "module": "weld_log",
+      "label": {
+        "tr": "İptal nedeni zorunlu",
+        "en": "Cancellation reason required"
+      },
+      "on": [
+        "update:cancel_flag"
+      ],
+      "record_type": "weld",
+      "check": {
+        "any": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "cancel_reason",
+            "is_not": null
+          }
+        ]
+      },
+      "else": "block",
+      "message": {
+        "tr": "İptal ya da yeniden işleme için neden yazılmalı.",
+        "en": "A reason is required for cancellation or rework."
+      }
+    },
+    {
+      "id": "qualification_suspend",
+      "module": "weld_log",
+      "label": {
+        "tr": "Süreklilik bozulunca yeterliliği askıya al",
+        "en": "Suspend qualification when continuity lapses"
+      },
+      "on": [
+        "schedule"
+      ],
+      "record_type": "qualification",
+      "when": {
+        "all": [
+          {
+            "field": "welder.days_since_last_weld",
+            "gt": "settings.continuity_days"
+          },
+          {
+            "field": "suspended",
+            "is": false
+          }
+        ]
+      },
+      "do": [
+        {
+          "set": "suspended",
+          "to": true
+        },
+        {
+          "notify": {
+            "to": [
+              "welding_engineer"
+            ],
+            "message": {
+              "tr": "Kaynakçı yeterliliği süreklilik nedeniyle askıya alındı.",
+              "en": "Welder qualification suspended for continuity."
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "weld_scope_joints": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Toplam kapsam (adet)",
+        "en": "Total scope (joints)"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "cancel_flag",
+        "is": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "area",
+        "weld_type",
+        "location"
+      ]
+    },
+    "weld_scope_inch_dia": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Toplam kapsam (inch-dia)",
+        "en": "Total scope (inch-dia)"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "cancel_flag",
+        "is": null
+      },
+      "measure": "inch_dia",
+      "group_by": [
+        "company",
+        "area",
+        "weld_type",
+        "location"
+      ]
+    },
+    "welded_joints": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Kaynatılan (adet)",
+        "en": "Welded (joints)"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "area",
+        "weld_type",
+        "location",
+        "day:weld_date",
+        "week:weld_date",
+        "month:weld_date",
+        "welders"
+      ]
+    },
+    "welded_inch_dia": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Kaynatılan (inch-dia)",
+        "en": "Welded (inch-dia)"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "measure": "inch_dia",
+      "group_by": [
+        "company",
+        "area",
+        "weld_type",
+        "location",
+        "day:weld_date",
+        "week:weld_date",
+        "month:weld_date",
+        "welders"
+      ]
+    },
+    "progress_joints_percent": {
+      "module": "weld_log",
+      "label": {
+        "tr": "İlerleme (adet)",
+        "en": "Progress (joints)"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "cancel_flag",
+        "is": null
+      },
+      "format": "percent",
+      "group_by": [
+        "company",
+        "area"
+      ],
+      "ratio": {
+        "num": {
+          "count": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        },
+        "den": {
+          "count": "*"
+        }
+      }
+    },
+    "progress_inch_dia_percent": {
+      "module": "weld_log",
+      "label": {
+        "tr": "İlerleme (inch-dia)",
+        "en": "Progress (inch-dia)"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "cancel_flag",
+        "is": null
+      },
+      "format": "percent",
+      "group_by": [
+        "company",
+        "area"
+      ],
+      "ratio": {
+        "num": {
+          "measure": "inch_dia",
+          "where": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        },
+        "den": {
+          "measure": "inch_dia"
+        }
+      }
+    },
+    "rt_reject_rate": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT ret oranı",
+        "en": "RT reject rate"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "rt.result",
+            "is_not": null
+          },
+          {
+            "field": "is_repair",
+            "is": false
+          }
+        ]
+      },
+      "variants": [
+        {
+          "when": {
+            "field": "size_inch",
+            "gte": "settings.reject_rate_length_threshold_inch"
+          },
+          "ratio": {
+            "num": {
+              "sum": "rt.defect_length_mm"
+            },
+            "den": {
+              "sum": "weld_length_mm"
+            }
+          }
+        },
+        {
+          "otherwise": true,
+          "ratio": {
+            "num": {
+              "count": {
+                "field": "rt.result",
+                "is": "rej"
+              }
+            },
+            "den": {
+              "count": "*"
+            }
+          }
+        }
+      ],
+      "format": "percent",
+      "group_by": [
+        "company",
+        "welders",
+        "week:weld_date",
+        "month:weld_date",
+        "size_inch",
+        "location",
+        "grouping:welder_category"
+      ],
+      "target": {
+        "value": "settings.rt_reject_rate_target_percent",
+        "direction": "max",
+        "notify": [
+          "qc_engineer",
+          "welding_engineer"
+        ]
+      }
+    },
+    "repair_rate": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Tamir oranı",
+        "en": "Repair rate"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "format": "percent",
+      "group_by": [
+        "company",
+        "welders",
+        "week:weld_date"
+      ],
+      "ratio": {
+        "num": {
+          "count": {
+            "field": "is_repair",
+            "is": true
+          }
+        },
+        "den": {
+          "count": "*"
+        }
+      }
+    },
+    "welder_avg_diameter": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Ortalama çap",
+        "en": "Average diameter"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "avg": "size_inch",
+      "unit": "in",
+      "group_by": [
+        "welders",
+        "company"
+      ]
+    },
+    "welder_bw_count": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Alın kaynağı adedi",
+        "en": "Butt weld count"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          },
+          {
+            "field": "weld_type",
+            "is": "bw"
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "welders",
+        "company"
+      ]
+    },
+    "rt_defect_distribution": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT hata tipi dağılımı",
+        "en": "RT defect type distribution"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "rt.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "rt.defect_type",
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "paut_defect_distribution": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PAUT hata tipi dağılımı",
+        "en": "PAUT defect type distribution"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "paut.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "paut.defect_type",
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "rt_backlog_by_category": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT bekleyen iş (kategori)",
+        "en": "RT backlog by category"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          },
+          {
+            "field": "rt.requirement_percent",
+            "gte": 100
+          },
+          {
+            "field": "rt.result",
+            "is": null
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "rt_category",
+        "company",
+        "test_package"
+      ]
+    },
+    "ndt_pt_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PT (Sıvı penetrant): uygulanan",
+        "en": "PT (Liquid penetrant): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pt.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pt_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PT (Sıvı penetrant): kabul",
+        "en": "PT (Liquid penetrant): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pt.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pt_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PT (Sıvı penetrant): ret",
+        "en": "PT (Liquid penetrant): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pt.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_rt_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radyografi): uygulanan",
+        "en": "RT (Radiography): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "rt.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_rt_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radyografi): kabul",
+        "en": "RT (Radiography): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "rt.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_rt_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radyografi): ret",
+        "en": "RT (Radiography): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "rt.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_paut_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PAUT (Faz dizili UT): uygulanan",
+        "en": "PAUT (Phased array UT): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "paut.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_paut_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PAUT (Faz dizili UT): kabul",
+        "en": "PAUT (Phased array UT): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "paut.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_paut_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PAUT (Faz dizili UT): ret",
+        "en": "PAUT (Phased array UT): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "paut.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pmi_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PMI (Malzeme tanımlama): uygulanan",
+        "en": "PMI (Positive material identification): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pmi.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pmi_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PMI (Malzeme tanımlama): kabul",
+        "en": "PMI (Positive material identification): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pmi.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pmi_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PMI (Malzeme tanımlama): ret",
+        "en": "PMI (Positive material identification): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pmi.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ferrite_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Ferrit ölçümü: uygulanan",
+        "en": "Ferrite measurement: applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ferrite.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ferrite_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Ferrit ölçümü: kabul",
+        "en": "Ferrite measurement: accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ferrite.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ferrite_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Ferrit ölçümü: ret",
+        "en": "Ferrite measurement: rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ferrite.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pwht_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PWHT (Kaynak sonrası ısıl işlem): uygulanan",
+        "en": "PWHT (Post-weld heat treatment): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pwht.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pwht_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PWHT (Kaynak sonrası ısıl işlem): kabul",
+        "en": "PWHT (Post-weld heat treatment): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pwht.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pwht_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PWHT (Kaynak sonrası ısıl işlem): ret",
+        "en": "PWHT (Post-weld heat treatment): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pwht.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ht_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Sertlik testi): uygulanan",
+        "en": "HT (Hardness test): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ht.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ht_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Sertlik testi): kabul",
+        "en": "HT (Hardness test): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ht.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ht_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Sertlik testi): ret",
+        "en": "HT (Hardness test): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ht.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "pt_required_percent_sum": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PT (Sıvı penetrant): yüzde toplamı",
+        "en": "PT (Liquid penetrant): percent sum"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "sum": "pt.requirement_percent",
+      "group_by": [
+        "company"
+      ]
+    },
+    "pt_required": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PT (Sıvı penetrant): gereken adet",
+        "en": "PT (Liquid penetrant): required count"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "round_up",
+        "args": [
+          {
+            "op": "div",
+            "args": [
+              {
+                "metric": "pt_required_percent_sum"
+              },
+              100
+            ]
+          }
+        ]
+      }
+    },
+    "pt_reported": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PT (Sıvı penetrant): raporlanan adet",
+        "en": "PT (Liquid penetrant): reported count"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          },
+          {
+            "field": "pt.result",
+            "is_not": null
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "company"
+      ]
+    },
+    "pt_backlog": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PT (Sıvı penetrant): bekleyen iş",
+        "en": "PT (Liquid penetrant): backlog"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "max",
+        "args": [
+          0,
+          {
+            "op": "sub",
+            "args": [
+              {
+                "metric": "pt_required"
+              },
+              {
+                "metric": "pt_reported"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "rt_required_percent_sum": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radyografi): yüzde toplamı",
+        "en": "RT (Radiography): percent sum"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          },
+          {
+            "field": "rt_category",
+            "is": "process"
+          }
+        ]
+      },
+      "sum": "rt.requirement_percent",
+      "group_by": [
+        "company"
+      ]
+    },
+    "rt_required": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radyografi): gereken adet",
+        "en": "RT (Radiography): required count"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "round_up",
+        "args": [
+          {
+            "op": "div",
+            "args": [
+              {
+                "metric": "rt_required_percent_sum"
+              },
+              100
+            ]
+          }
+        ]
+      }
+    },
+    "rt_reported": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radyografi): raporlanan adet",
+        "en": "RT (Radiography): reported count"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "all": [
+                  {
+                    "field": "cancel_flag",
+                    "is": null
+                  },
+                  {
+                    "field": "weld_date",
+                    "is_not": null
+                  }
+                ]
+              },
+              {
+                "field": "rt_category",
+                "is": "process"
+              }
+            ]
+          },
+          {
+            "field": "rt.result",
+            "is_not": null
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "company"
+      ]
+    },
+    "rt_backlog": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radyografi): bekleyen iş",
+        "en": "RT (Radiography): backlog"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "max",
+        "args": [
+          0,
+          {
+            "op": "sub",
+            "args": [
+              {
+                "metric": "rt_required"
+              },
+              {
+                "metric": "rt_reported"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "ht_required_percent_sum": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Sertlik testi): yüzde toplamı",
+        "en": "HT (Hardness test): percent sum"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "sum": "ht.requirement_percent",
+      "group_by": [
+        "company"
+      ]
+    },
+    "ht_required": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Sertlik testi): gereken adet",
+        "en": "HT (Hardness test): required count"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "round_up",
+        "args": [
+          {
+            "op": "div",
+            "args": [
+              {
+                "metric": "ht_required_percent_sum"
+              },
+              100
+            ]
+          }
+        ]
+      }
+    },
+    "ht_reported": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Sertlik testi): raporlanan adet",
+        "en": "HT (Hardness test): reported count"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          },
+          {
+            "field": "ht.result",
+            "is_not": null
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "company"
+      ]
+    },
+    "ht_backlog": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Sertlik testi): bekleyen iş",
+        "en": "HT (Hardness test): backlog"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "max",
+        "args": [
+          0,
+          {
+            "op": "sub",
+            "args": [
+              {
+                "metric": "ht_required"
+              },
+              {
+                "metric": "ht_reported"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "views": {
+    "weld_log_grid": {
+      "module": "weld_log",
+      "type": "grid",
+      "label": {
+        "tr": "Weld log",
+        "en": "Weld log"
+      },
+      "record_type": "weld",
+      "columns": [
+        "company",
+        "area",
+        "line",
+        "iso",
+        "iso.revision",
+        "spool",
+        "weld_no",
+        "weld_type",
+        "location",
+        "size_inch",
+        "thickness_mm",
+        "piping_class",
+        "fluid_code",
+        "group:sides",
+        "fitup_date",
+        "weld_date",
+        "wps",
+        "welders",
+        "vt_result",
+        "inspection_state",
+        "group:ndt",
+        "rt_category",
+        "test_package",
+        "test_package.test_release_date",
+        "test_package.test_date",
+        "noi_no",
+        "noi_date",
+        "noi_result",
+        "cancel_flag",
+        "cancel_reason"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx",
+        "template:official_weld_log"
+      ],
+      "frozen": 4,
+      "filters": [
+        "company",
+        "area",
+        "weld_date",
+        "inspection_state",
+        "test_package",
+        "welders"
+      ],
+      "saved_filters": [
+        {
+          "label": {
+            "tr": "RT bekleyenler",
+            "en": "Waiting for RT"
+          },
+          "where": {
+            "all": [
+              {
+                "field": "rt.requirement_percent",
+                "gt": 0
+              },
+              {
+                "field": "rt.result",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          }
+        },
+        {
+          "label": {
+            "tr": "Kaynatılanlar",
+            "en": "Welded"
+          },
+          "where": {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          }
+        }
+      ],
+      "sort": [
+        "iso",
+        "weld_no"
+      ],
+      "imports": [
+        "weld_log_import",
+        "subcon_weld_update"
+      ],
+      "actions": [
+        "create_ndt_request"
+      ]
+    },
+    "weld_detail": {
+      "module": "weld_log",
+      "type": "detail",
+      "label": {
+        "tr": "Kaynak kartı",
+        "en": "Weld card"
+      },
+      "record_type": "weld",
+      "header": [
+        "iso",
+        "spool",
+        "weld_no",
+        "weld_type",
+        "size_inch",
+        "inspection_state"
+      ],
+      "sections": [
+        {
+          "label": {
+            "tr": "İmalat",
+            "en": "Fabrication"
+          },
+          "fields": [
+            "fitup_date",
+            "weld_date",
+            "wps",
+            "welders",
+            "process",
+            "position"
+          ]
+        },
+        {
+          "label": {
+            "tr": "NDT",
+            "en": "NDT"
+          },
+          "fields": [
+            "group:ndt"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Malzeme",
+            "en": "Material"
+          },
+          "fields": [
+            "group:sides"
+          ]
+        }
+      ]
+    },
+    "spool_grid": {
+      "module": "weld_log",
+      "type": "grid",
+      "label": {
+        "tr": "Spool listesi",
+        "en": "Spool list"
+      },
+      "record_type": "spool",
+      "columns": [
+        "iso",
+        "spool_no",
+        "company",
+        "weld_count",
+        "fabrication_percent",
+        "test_package"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ]
+    },
+    "line_grid": {
+      "module": "weld_log",
+      "type": "grid",
+      "label": {
+        "tr": "Hat listesi",
+        "en": "Line list"
+      },
+      "record_type": "line",
+      "columns": [
+        "line_no",
+        "area",
+        "weld_count",
+        "progress_percent"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ]
+    },
+    "welder_card": {
+      "module": "weld_log",
+      "type": "detail",
+      "label": {
+        "tr": "Kaynakçı kartı",
+        "en": "Welder card"
+      },
+      "record_type": "welder",
+      "header": [
+        "welder_no",
+        "name",
+        "company",
+        "status"
+      ],
+      "sections": [
+        {
+          "label": {
+            "tr": "Yeterlilikler",
+            "en": "Qualifications"
+          },
+          "fields": [
+            "qualification.welder",
+            "qualified_wps"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Testler",
+            "en": "Tests"
+          },
+          "fields": [
+            "wpqt_request.welder"
+          ]
+        }
+      ],
+      "cards": [
+        "welded_joints",
+        "rt_reject_rate"
+      ]
+    },
+    "fitup_form": {
+      "module": "weld_log",
+      "type": "form",
+      "label": {
+        "tr": "Fit-up muayenesi",
+        "en": "Fit-up inspection"
+      },
+      "record_type": "weld",
+      "sections": [
+        {
+          "label": {
+            "tr": "Fit-up",
+            "en": "Fit-up"
+          },
+          "fields": [
+            "fitup_date",
+            "fitup_inspector",
+            "side_1.heat_no",
+            "side_2.heat_no",
+            "side_1.material_grade",
+            "side_2.material_grade"
+          ]
+        }
+      ],
+      "mobile": true
+    },
+    "weld_form": {
+      "module": "weld_log",
+      "type": "form",
+      "label": {
+        "tr": "Kaynak muayenesi",
+        "en": "Weld inspection"
+      },
+      "record_type": "weld",
+      "sections": [
+        {
+          "label": {
+            "tr": "Kaynak",
+            "en": "Welding"
+          },
+          "fields": [
+            "weld_date",
+            "weld_inspector",
+            "process",
+            "wps",
+            "welders",
+            "position"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Gözle muayene",
+            "en": "Visual inspection"
+          },
+          "fields": [
+            "vt_report_no",
+            "vt_date",
+            "vt_result"
+          ]
+        },
+        {
+          "label": {
+            "tr": "İstisna",
+            "en": "Exception"
+          },
+          "fields": [
+            "scope_exception_reason"
+          ]
+        }
+      ],
+      "mobile": true
+    }
+  },
+  "imports": {
+    "weld_log_import": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Weld log içe aktarma",
+        "en": "Weld log import"
+      },
+      "record_type": "weld",
+      "mode": "upsert",
+      "match": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "columns": {
+        "COMPANY": "company",
+        "AREA": "area",
+        "LINE NO": "line",
+        "ISO NO": "iso",
+        "SPOOL": "spool",
+        "WELD NO": "weld_no",
+        "WELD TYPE": "weld_type",
+        "SHOP/FIELD": "location",
+        "SIZE (IN)": "size_inch",
+        "THK (MM)": "thickness_mm",
+        "PIPING CLASS": "piping_class",
+        "FLUID": "fluid_code",
+        "MATERIAL 1": "side_1.material_grade",
+        "MATERIAL 2": "side_2.material_grade"
+      },
+      "approval_roles": [
+        "qc_engineer"
+      ]
+    },
+    "subcon_weld_update": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Taşeron weld log güncellemesi",
+        "en": "Subcontractor weld log update"
+      },
+      "record_type": "weld",
+      "mode": "update",
+      "match": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "columns": {
+        "ISO NO": "iso",
+        "SPOOL": "spool",
+        "WELD NO": "weld_no",
+        "WELD DATE": "weld_date",
+        "WPS": "wps",
+        "WELDER 1": "welders[0]",
+        "WELDER 2": "welders[1]",
+        "WELDER 3": "welders[2]",
+        "WELDER 4": "welders[3]",
+        "HEAT NO 1": "side_1.heat_no",
+        "HEAT NO 2": "side_2.heat_no"
+      },
+      "restrict_to_party": true,
+      "approval_roles": [
+        "qc_engineer"
+      ]
+    },
+    "fitup_import": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Excel'den fit-up",
+        "en": "Fit-up from Excel"
+      },
+      "record_type": "weld",
+      "mode": "update",
+      "match": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "columns": {
+        "ISO NO": "iso",
+        "SPOOL": "spool",
+        "WELD NO": "weld_no",
+        "FIT-UP DATE": "fitup_date",
+        "HEAT NO 1": "side_1.heat_no",
+        "HEAT NO 2": "side_2.heat_no"
+      },
+      "restrict_to_party": true,
+      "submit_step": {
+        "workflow": "weld_inspection",
+        "step": "fitup"
+      }
+    },
+    "weld_inspection_import": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Excel'den kaynak muayenesi",
+        "en": "Weld inspection from Excel"
+      },
+      "record_type": "weld",
+      "mode": "update",
+      "match": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "columns": {
+        "ISO NO": "iso",
+        "SPOOL": "spool",
+        "WELD NO": "weld_no",
+        "WELD DATE": "weld_date",
+        "WPS": "wps",
+        "WELDER 1": "welders[0]",
+        "WELDER 2": "welders[1]",
+        "VT RESULT": "vt_result"
+      },
+      "restrict_to_party": true,
+      "submit_step": {
+        "workflow": "weld_inspection",
+        "step": "welding"
+      }
+    }
+  },
+  "templates": {
+    "official_weld_log": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Resmi weld log",
+        "en": "Official weld log"
+      },
+      "file": "templates/official_weld_log.xlsx",
+      "scope": "list",
+      "record_type": "weld",
+      "where": {
+        "field": "cancel_flag",
+        "is": null
+      },
+      "tables": [
+        {
+          "anchor": "{{rows}}",
+          "rows": "records",
+          "columns": [
+            "line",
+            "iso",
+            "iso.revision",
+            "spool",
+            "weld_no",
+            "weld_type",
+            "size_inch",
+            "thickness_mm",
+            "side_1.heat_no",
+            "side_2.heat_no",
+            "fitup_date",
+            "weld_date",
+            "wps",
+            "welders",
+            "vt_result",
+            "rt.report",
+            "rt.result",
+            "pt.report",
+            "pt.result",
+            "pwht.report",
+            "ht.result",
+            "test_package"
+          ]
+        }
+      ],
+      "output": [
+        "xlsx",
+        "pdf"
+      ]
+    },
+    "fitup_site_sheet": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Fit-up saha föyü",
+        "en": "Fit-up site sheet"
+      },
+      "file": "templates/fitup_site_sheet.xlsx",
+      "scope": "list",
+      "record_type": "weld",
+      "tables": [
+        {
+          "anchor": "{{rows}}",
+          "rows": "records",
+          "columns": [
+            "iso",
+            "spool",
+            "weld_no",
+            "side_1.heat_no",
+            "side_2.heat_no",
+            "fitup_date",
+            "fitup_inspector"
+          ]
+        }
+      ],
+      "output": [
+        "xlsx",
+        "pdf"
+      ]
+    },
+    "noi_form": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Muayene bildirimi (NOI)",
+        "en": "Notice of inspection (NOI)"
+      },
+      "file": "templates/noi.xlsx",
+      "scope": "list",
+      "record_type": "weld",
+      "tables": [
+        {
+          "anchor": "{{rows}}",
+          "rows": "records",
+          "columns": [
+            "iso",
+            "spool",
+            "weld_no",
+            "weld_type",
+            "size_inch",
+            "inspection_state"
+          ]
+        }
+      ],
+      "output": [
+        "xlsx",
+        "pdf"
+      ]
+    }
+  },
+  "schedules": [
+    {
+      "id": "daily_weld_log_mail",
+      "module": "weld_log",
+      "label": {
+        "tr": "Günlük weld log e-postası",
+        "en": "Daily weld log mail"
+      },
+      "at": "08:00",
+      "days": "weekdays",
+      "do": {
+        "send": {
+          "template": "official_weld_log",
+          "to": "lists.daily_report"
+        }
+      }
+    },
+    {
+      "id": "daily_qualification_upkeep",
+      "module": "weld_log",
+      "label": {
+        "tr": "Yeterlilik süreklilik denetimi",
+        "en": "Qualification continuity check"
+      },
+      "at": "06:00",
+      "days": "daily",
+      "do": {
+        "rule": "qualification_suspend"
+      }
+    }
+  ],
+  "settings": {
+    "reject_rate_length_threshold_inch": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Boy hesabına geçiş çapı",
+        "en": "Diameter threshold for length-based reject rate"
+      },
+      "type": "number",
+      "unit": "in",
+      "value": 24
+    },
+    "rt_reject_rate_target_percent": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT ret oranı hedefi",
+        "en": "RT reject rate target"
+      },
+      "type": "number",
+      "unit": "%",
+      "value": 2
+    },
+    "penalty_welds_per_reject": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Ret başına ceza kaynağı",
+        "en": "Penalty welds per reject"
+      },
+      "type": "integer",
+      "value": 2
+    },
+    "welder_first_rt_count": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Kaynakçı üretim RT'si kaynak sayısı",
+        "en": "Welder first production welds for RT"
+      },
+      "type": "integer",
+      "value": 3
+    },
+    "welder_first_rt_percent": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Kaynakçı üretim RT yüzdesi",
+        "en": "Welder first production RT percent"
+      },
+      "type": "number",
+      "unit": "%",
+      "value": 100
+    },
+    "continuity_days": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Süreklilik sınırı (gün)",
+        "en": "Continuity limit (days)"
+      },
+      "type": "integer",
+      "unit": "d",
+      "value": 180,
+      "help": {
+        "tr": "Standarda göre doğrulanmalıdır.",
+        "en": "Must be verified against the standard."
+      }
+    },
+    "check_mode_welder_active": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Denetim: kaynakçı aktif ve saha numarası var",
+        "en": "Check: welder active with site number"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_qualification_valid": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Denetim: yeterlilik geçerli",
+        "en": "Check: qualification valid"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_scope_process": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Denetim: yöntem, malzeme grubu, pozisyon kapsamda",
+        "en": "Check: process, material group, position in scope"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_scope_size": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Denetim: kalınlık ve çap kapsamda",
+        "en": "Check: thickness and diameter in scope"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_wps_approved": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Denetim: WPS onaylı ve PQR'a bağlı",
+        "en": "Check: WPS approved and supported by PQR"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_welder_wps": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Denetim: kaynakçı bu WPS için nitelikli",
+        "en": "Check: welder qualified for this WPS"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_expiry_soon": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Denetim: yeterlilik bitişi yakın",
+        "en": "Check: qualification expiring soon"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "warn"
+    },
+    "check_mode_other_company": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Denetim: kaynakçı başka firmada",
+        "en": "Check: welder registered to another company"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "warn"
+    }
+  },
+  "lists": {
+    "daily_report": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Günlük weld log alıcıları",
+        "en": "Daily weld log recipients"
+      },
+      "roles": [
+        "project_manager",
+        "qc_engineer",
+        "construction_engineer",
+        "client_qc"
+      ]
+    }
+  }
+}

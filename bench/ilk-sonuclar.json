@@ -1,0 +1,971 @@
+{
+ "load": {
+  "timings": {
+   "generate_s": 15.5,
+   "copy_record_s": 9.4,
+   "copy_link_s": 4.2,
+   "gen_change_s": 4.0,
+   "load_total_no_index_s": 33.2,
+   "index_build_s": {
+    "record_pk_key": 0.1,
+    "record_type_upd": 0.2,
+    "record_data_gin": 10.6,
+    "record_link_to": 0.1,
+    "record_link_from": 0.1,
+    "record_change_rec": 0.4,
+    "rx_size_inch": 0.4,
+    "rx_company": 0.3,
+    "rx_area": 0.3,
+    "rx_rt_result": 0.3,
+    "vacuum_analyze_s": 1.0,
+    "rx_weld_date": 0.4
+   },
+   "wall_total_s": 47.5
+  },
+  "sizes": {
+   "record": {
+    "total_mb": 344.3,
+    "table_incl_toast_mb": 230.0,
+    "indexes_mb": 114.3,
+    "rows": 142800
+   },
+   "record_link": {
+    "total_mb": 80.1,
+    "table_incl_toast_mb": 48.5,
+    "indexes_mb": 31.5,
+    "rows": 346835
+   },
+   "record_change": {
+    "total_mb": 204.6,
+    "table_incl_toast_mb": 141.5,
+    "indexes_mb": 63.1,
+    "rows": 1000000
+   },
+   "indexes_mb": {
+    "record_data_gin": 86.5,
+    "record_change_rec": 40.6,
+    "record_change_pkey": 22.5,
+    "record_link_from": 14.6,
+    "record_link_pkey": 14.3,
+    "record_pk_key": 9.7,
+    "rx_size_inch": 7.2,
+    "record_pkey": 5.5,
+    "record_link_to": 2.6,
+    "record_type_upd": 1.1,
+    "rx_area": 1.1,
+    "rx_company": 1.1,
+    "rx_rt_result": 1.1,
+    "rx_weld_date": 1.1
+   },
+   "main_weld_rows": 100000,
+   "main_all_rows": 101800,
+   "record_total_rows": 142800,
+   "link_rows": 346835,
+   "change_rows": 1000000,
+   "avg_weld_data_stored_bytes": 1245,
+   "avg_keys": 110.0,
+   "avg_json_text_bytes": 2485,
+   "main_welded": 75066,
+   "by_project_type": [
+    [
+     "b0000000-0000-4000-8000-00000000000a",
+     "isometric",
+     1200
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000a",
+     "test_package",
+     300
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000a",
+     "weld",
+     100000
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000a",
+     "welder",
+     300
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000b",
+     "isometric",
+     300
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000b",
+     "test_package",
+     100
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000b",
+     "weld",
+     20000
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000b",
+     "welder",
+     100
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000c",
+     "isometric",
+     300
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000c",
+     "test_package",
+     100
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000c",
+     "weld",
+     20000
+    ],
+    [
+     "b0000000-0000-4000-8000-00000000000c",
+     "welder",
+     100
+    ]
+   ]
+  },
+  "note": "rx_weld_date was built in a second step (script skipped it by a comment-parsing bug); all other loading unaffected"
+ },
+ "queries_core5_expr_indexes": {
+  "Q1": {
+   "median_ms": 4.1,
+   "max_ms": 6.7,
+   "min_ms": 3.9,
+   "runs": [
+    6.7,
+    4.2,
+    4.1,
+    4.4,
+    4.0,
+    3.9,
+    4.0
+   ],
+   "rows": 100,
+   "plan": {
+    "exec_ms": 3.8,
+    "plan_ms": 0.1,
+    "seq_scan": [],
+    "indexes_used": [
+     "record_pk_key"
+    ],
+    "scan_nodes": [
+     "Index Scan record_pk_key rows=100x1"
+    ],
+    "top_node": "Limit rows=100",
+    "shared_hit": 104,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q2_list": {
+   "median_ms": 243.1,
+   "max_ms": 291.8,
+   "min_ms": 211.4,
+   "runs": [
+    217.6,
+    211.4,
+    243.1,
+    240.5,
+    281.2,
+    291.8,
+    256.3
+   ],
+   "rows": 100,
+   "plan": {
+    "exec_ms": 219.4,
+    "plan_ms": 0.1,
+    "seq_scan": [],
+    "indexes_used": [
+     "rx_weld_date"
+    ],
+    "scan_nodes": [
+     "Index Scan rx_weld_date rows=100x1"
+    ],
+    "top_node": "Limit rows=100",
+    "shared_hit": 34058,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q2_count": {
+   "median_ms": 248.7,
+   "max_ms": 263.3,
+   "min_ms": 246.1,
+   "runs": [
+    248.7,
+    251.3,
+    246.1,
+    247.0,
+    246.2,
+    252.9,
+    263.3
+   ],
+   "rows": 1,
+   "plan": {
+    "exec_ms": 271.1,
+    "plan_ms": 0.1,
+    "seq_scan": [
+     "Seq Scan on record (rows=726)"
+    ],
+    "indexes_used": [],
+    "scan_nodes": [
+     "Seq Scan on record rows=726x3"
+    ],
+    "top_node": "Aggregate rows=1",
+    "shared_hit": 28064,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q3": {
+   "median_ms": 1.8,
+   "max_ms": 3.1,
+   "min_ms": 1.8,
+   "runs": [
+    3.1,
+    2.0,
+    1.9,
+    1.8,
+    1.8,
+    1.8,
+    1.8
+   ],
+   "rows": 100,
+   "plan": {
+    "exec_ms": 1.5,
+    "plan_ms": 0.1,
+    "seq_scan": [],
+    "indexes_used": [
+     "rx_size_inch"
+    ],
+    "scan_nodes": [
+     "Index Scan rx_size_inch rows=100x1"
+    ],
+    "top_node": "Limit rows=100",
+    "shared_hit": 275,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q4": {
+   "median_ms": 5.9,
+   "max_ms": 11.6,
+   "min_ms": 4.9,
+   "runs": [
+    11.6,
+    5.9,
+    5.7,
+    4.9,
+    5.3,
+    9.4,
+    6.7
+   ],
+   "rows": 1000,
+   "plan": {
+    "exec_ms": 3.0,
+    "plan_ms": 0.2,
+    "seq_scan": [],
+    "indexes_used": [
+     "record_pk_key"
+    ],
+    "scan_nodes": [
+     "Index Scan record_pk_key rows=1000x1"
+    ],
+    "top_node": "Index Scan rows=1000",
+    "shared_hit": 4000,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q5_ilike_no_trgm": {
+   "median_ms": 100.6,
+   "max_ms": 103.7,
+   "min_ms": 90.8,
+   "runs": [
+    102.0,
+    100.6,
+    97.6,
+    102.6,
+    103.7,
+    96.7,
+    90.8
+   ],
+   "rows": 3334,
+   "plan": {
+    "exec_ms": 99.8,
+    "plan_ms": 0.1,
+    "seq_scan": [
+     "Seq Scan on record (rows=1111)"
+    ],
+    "indexes_used": [],
+    "scan_nodes": [
+     "Seq Scan on record rows=1111x3"
+    ],
+    "top_node": "Gather rows=3334",
+    "shared_hit": 28064,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q6": {
+   "median_ms": 602.1,
+   "max_ms": 639.6,
+   "min_ms": 574.1,
+   "runs": [
+    639.6,
+    629.2,
+    596.9,
+    574.1,
+    602.1,
+    610.1,
+    589.8
+   ],
+   "rows": 80,
+   "plan": {
+    "exec_ms": 639.2,
+    "plan_ms": 0.3,
+    "seq_scan": [
+     "Seq Scan on record (rows=25022)"
+    ],
+    "indexes_used": [],
+    "scan_nodes": [
+     "Seq Scan on record rows=25022x3"
+    ],
+    "top_node": "Aggregate rows=80",
+    "shared_hit": 28154,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q7": {
+   "median_ms": 368.6,
+   "max_ms": 416.2,
+   "min_ms": 339.3,
+   "runs": [
+    368.6,
+    347.8,
+    339.3,
+    375.8,
+    342.9,
+    416.2,
+    411.9
+   ],
+   "rows": 60,
+   "plan": {
+    "exec_ms": 427.6,
+    "plan_ms": 0.3,
+    "seq_scan": [
+     "Seq Scan on record_link (rows=37570)",
+     "Seq Scan on record (rows=12070)"
+    ],
+    "indexes_used": [],
+    "scan_nodes": [
+     "Seq Scan on record_link rows=37570x3",
+     "Seq Scan on record rows=12070x3"
+    ],
+    "top_node": "Limit rows=60",
+    "shared_hit": 33998,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q8": {
+   "median_ms": 2.4,
+   "max_ms": 4.0,
+   "min_ms": 2.1,
+   "runs": [
+    4.0,
+    2.7,
+    2.4,
+    2.4,
+    2.1,
+    2.1,
+    2.5
+   ],
+   "rows": 1,
+   "plan": {
+    "exec_ms": 1.7,
+    "plan_ms": 0.2,
+    "seq_scan": [],
+    "indexes_used": [
+     "record_link_to",
+     "record_pkey"
+    ],
+    "scan_nodes": [
+     "Bitmap Heap Scan on record_link rows=217x1",
+     "Bitmap Index Scan record_link_to rows=217x1",
+     "Index Scan record_pkey rows=1x217"
+    ],
+    "top_node": "Aggregate rows=1",
+    "shared_hit": 1082,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q11_typical_10_changes": {
+   "median_ms": 0.4,
+   "max_ms": 1.7,
+   "min_ms": 0.3,
+   "runs": [
+    1.7,
+    0.5,
+    0.5,
+    0.4,
+    0.3,
+    0.3,
+    0.3
+   ],
+   "rows": 10,
+   "plan": {
+    "exec_ms": 0.0,
+    "plan_ms": 0.0,
+    "seq_scan": [],
+    "indexes_used": [
+     "record_change_rec"
+    ],
+    "scan_nodes": [
+     "Bitmap Heap Scan on record_change rows=10x1",
+     "Bitmap Index Scan record_change_rec rows=10x1"
+    ],
+    "top_node": "Sort rows=10",
+    "shared_hit": 4,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q11_busiest_record_26_changes": {
+   "median_ms": 0.4,
+   "max_ms": 0.7,
+   "min_ms": 0.4,
+   "runs": [
+    0.7,
+    0.6,
+    0.7,
+    0.4,
+    0.4,
+    0.4,
+    0.4
+   ],
+   "rows": 26,
+   "plan": {
+    "exec_ms": 0.0,
+    "plan_ms": 0.0,
+    "seq_scan": [],
+    "indexes_used": [
+     "record_change_rec"
+    ],
+    "scan_nodes": [
+     "Bitmap Heap Scan on record_change rows=26x1",
+     "Bitmap Index Scan record_change_rec rows=26x1"
+    ],
+    "top_node": "Sort rows=26",
+    "shared_hit": 5,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "Q9_1000": {
+   "median_ms": 278.6,
+   "max_ms": 371.2,
+   "min_ms": 140.2,
+   "runs": [
+    177.9,
+    321.7,
+    140.2,
+    284.3,
+    278.6,
+    175.1,
+    371.2
+   ],
+   "rows": 1000,
+   "plan": {
+    "exec_ms": 312.0,
+    "plan_ms": 0.5,
+    "seq_scan": [],
+    "indexes_used": [
+     "record_pkey"
+    ],
+    "scan_nodes": [
+     "Bitmap Heap Scan on record rows=1000x1",
+     "Bitmap Index Scan record_pkey rows=2002x1",
+     "CTE Scan rows=1000x1",
+     "Index Scan record_pkey rows=1x1000",
+     "CTE Scan rows=1000x1"
+    ],
+    "top_node": "ModifyTable rows=0",
+    "shared_hit": 11192,
+    "shared_read": 0,
+    "shared_dirtied": 19
+   }
+  },
+  "Q9_5000": {
+   "median_ms": 1061.1,
+   "max_ms": 1265.2,
+   "min_ms": 1005.5,
+   "runs": [
+    1061.1,
+    1005.5,
+    1221.2,
+    1202.3,
+    1049.2,
+    1058.5,
+    1265.2
+   ],
+   "rows": 5000,
+   "plan": {
+    "exec_ms": 1308.3,
+    "plan_ms": 0.8,
+    "seq_scan": [],
+    "indexes_used": [
+     "record_pkey",
+     "record_type_upd"
+    ],
+    "scan_nodes": [
+     "Bitmap Heap Scan on record rows=5000x1",
+     "Bitmap Index Scan record_type_upd rows=144800x1",
+     "Bitmap Index Scan record_pkey rows=10223x1",
+     "CTE Scan rows=5000x1",
+     "Index Scan record_pkey rows=1x5000",
+     "CTE Scan rows=5000x1"
+    ],
+    "top_node": "ModifyTable rows=0",
+    "shared_hit": 55264,
+    "shared_read": 0,
+    "shared_dirtied": 114
+   }
+  },
+  "Q10_import_5000x6": {
+   "median_ms": 1498.2,
+   "max_ms": 1708.4,
+   "min_ms": 1405.2,
+   "runs": [
+    1431.2,
+    1405.2,
+    1498.2,
+    1708.4,
+    1660.0,
+    1486.0,
+    1601.6
+   ],
+   "rows": 30000,
+   "plan": {
+    "exec_ms": 1609.2,
+    "plan_ms": 1.0,
+    "seq_scan": [],
+    "indexes_used": [
+     "record_pk_key",
+     "record_pkey"
+    ],
+    "scan_nodes": [
+     "Function Scan rows=5000x1",
+     "Index Scan record_pk_key rows=1x5000",
+     "CTE Scan rows=5000x1",
+     "Index Scan record_pkey rows=1x5000",
+     "CTE Scan rows=5000x1",
+     "Function Scan rows=6x5000"
+    ],
+    "top_node": "ModifyTable rows=0",
+    "shared_hit": 222683,
+    "shared_read": 0,
+    "shared_dirtied": 815
+   }
+  }
+ },
+ "Q12_isolation": {
+  "control_as_A_count_weld": [
+   [
+    100000
+   ]
+  ],
+  "as_B_select_A_id": [
+   [
+    0
+   ]
+  ],
+  "as_B_select_where_project_eq_A": [
+   [
+    0
+   ]
+  ],
+  "as_B_count_all": [
+   [
+    20500
+   ]
+  ],
+  "as_A_but_account2": [
+   [
+    0
+   ]
+  ],
+  "no_settings_fresh_session": "ERROR: UndefinedObject: unrecognized configuration parameter \"app.project_id\"",
+  "no_settings_after_txn_local_reset_same_session": "ERROR: InvalidTextRepresentation: invalid input syntax for type uuid: \"\"",
+  "as_B_insert_into_A": "ERROR: new row violates row-level security policy for table \"record\"",
+  "as_B_update_A_rows_affected": 0,
+  "as_B_record_change_rows_of_A_visible (no RLS on this table in the design)": [
+   [
+    1252000
+   ]
+  ],
+  "as_B_record_link_rows_of_A_visible (no RLS on this table in the design)": [
+   [
+    247837
+   ]
+  ]
+ },
+ "inputs": {
+  "hist_max": [
+   "1c674efe-0dee-4933-870c-05d2b988259e",
+   26
+  ],
+  "hist_typ": [
+   "001f3d43-9a29-4219-85e7-48e785f9a3f6",
+   10
+  ],
+  "package": "TP-0100"
+ },
+ "noexpr_comparison": {
+  "noexpr_Q2_list_text_eq": {
+   "median_ms": 360.4,
+   "max_ms": 386.1,
+   "min_ms": 329.0,
+   "runs": [
+    360.4,
+    329.0,
+    337.1,
+    386.1,
+    369.6,
+    368.5,
+    346.7
+   ],
+   "rows": 100,
+   "plan": {
+    "exec_ms": 376.2,
+    "plan_ms": 0.2,
+    "seq_scan": [
+     "Seq Scan on record (rows=726)"
+    ],
+    "indexes_used": [],
+    "scan_nodes": [
+     "Seq Scan on record rows=726x3"
+    ],
+    "top_node": "Limit rows=100",
+    "shared_hit": 38720,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "noexpr_Q2_count_text_eq": {
+   "median_ms": 300.1,
+   "max_ms": 349.1,
+   "min_ms": 295.9,
+   "runs": [
+    341.5,
+    349.1,
+    298.9,
+    302.3,
+    300.1,
+    298.6,
+    295.9
+   ],
+   "rows": 1,
+   "plan": {
+    "exec_ms": 305.6,
+    "plan_ms": 0.2,
+    "seq_scan": [
+     "Seq Scan on record (rows=726)"
+    ],
+    "indexes_used": [],
+    "scan_nodes": [
+     "Seq Scan on record rows=726x3"
+    ],
+    "top_node": "Aggregate rows=1",
+    "shared_hit": 38720,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "noexpr_Q2_list_gin_containment": {
+   "median_ms": 249.9,
+   "max_ms": 302.1,
+   "min_ms": 215.1,
+   "runs": [
+    302.1,
+    256.1,
+    252.2,
+    249.9,
+    242.8,
+    215.6,
+    215.1
+   ],
+   "rows": 100,
+   "plan": {
+    "exec_ms": 228.2,
+    "plan_ms": 0.1,
+    "seq_scan": [
+     "Seq Scan on record (rows=726)"
+    ],
+    "indexes_used": [],
+    "scan_nodes": [
+     "Seq Scan on record rows=726x3"
+    ],
+    "top_node": "Limit rows=100",
+    "shared_hit": 38720,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "noexpr_Q2_count_gin_containment": {
+   "median_ms": 219.4,
+   "max_ms": 225.9,
+   "min_ms": 203.3,
+   "runs": [
+    218.7,
+    220.9,
+    220.3,
+    225.9,
+    209.6,
+    203.3,
+    219.4
+   ],
+   "rows": 1,
+   "plan": {
+    "exec_ms": 215.9,
+    "plan_ms": 0.2,
+    "seq_scan": [
+     "Seq Scan on record (rows=726)"
+    ],
+    "indexes_used": [],
+    "scan_nodes": [
+     "Seq Scan on record rows=726x3"
+    ],
+    "top_node": "Aggregate rows=1",
+    "shared_hit": 38720,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "noexpr_Q3": {
+   "median_ms": 279.8,
+   "max_ms": 299.3,
+   "min_ms": 254.7,
+   "runs": [
+    299.3,
+    299.2,
+    279.8,
+    284.9,
+    254.7,
+    265.7,
+    274.8
+   ],
+   "rows": 100,
+   "plan": {
+    "exec_ms": 256.3,
+    "plan_ms": 0.1,
+    "seq_scan": [
+     "Seq Scan on record (rows=742)"
+    ],
+    "indexes_used": [],
+    "scan_nodes": [
+     "Seq Scan on record rows=742x3"
+    ],
+    "top_node": "Limit rows=100",
+    "shared_hit": 38792,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "noexpr_Q6": {
+   "median_ms": 468.1,
+   "max_ms": 503.3,
+   "min_ms": 437.3,
+   "runs": [
+    458.9,
+    468.1,
+    437.3,
+    441.4,
+    492.3,
+    503.3,
+    487.7
+   ],
+   "rows": 80,
+   "plan": {
+    "exec_ms": 459.1,
+    "plan_ms": 0.2,
+    "seq_scan": [
+     "Seq Scan on record (rows=25022)"
+    ],
+    "indexes_used": [],
+    "scan_nodes": [
+     "Seq Scan on record rows=25022x3"
+    ],
+    "top_node": "Aggregate rows=80",
+    "shared_hit": 38752,
+    "shared_read": 0,
+    "shared_dirtied": 0
+   }
+  },
+  "noexpr_Q9_1000": {
+   "median_ms": 259.7,
+   "max_ms": 319.7,
+   "min_ms": 90.2,
+   "runs": [
+    107.5,
+    319.7,
+    94.5,
+    267.9,
+    264.4,
+    90.2,
+    259.7
+   ],
+   "rows": 1000,
+   "plan": {
+    "exec_ms": 244.0,
+    "plan_ms": 0.3,
+    "seq_scan": [],
+    "indexes_used": [
+     "record_pkey"
+    ],
+    "scan_nodes": [
+     "Bitmap Heap Scan on record rows=1000x1",
+     "Bitmap Index Scan record_pkey rows=2000x1",
+     "CTE Scan rows=1000x1",
+     "Index Scan record_pkey rows=1x1000",
+     "CTE Scan rows=1000x1"
+    ],
+    "top_node": "ModifyTable rows=0",
+    "shared_hit": 11211,
+    "shared_read": 0,
+    "shared_dirtied": 30
+   }
+  },
+  "noexpr_Q9_5000": {
+   "median_ms": 1119.1,
+   "max_ms": 1260.1,
+   "min_ms": 1038.1,
+   "runs": [
+    1075.4,
+    1258.2,
+    1260.1,
+    1086.3,
+    1038.1,
+    1119.1,
+    1158.3
+   ],
+   "rows": 5000,
+   "plan": {
+    "exec_ms": 1301.1,
+    "plan_ms": 0.8,
+    "seq_scan": [],
+    "indexes_used": [
+     "record_pkey",
+     "record_type_upd"
+    ],
+    "scan_nodes": [
+     "Bitmap Heap Scan on record rows=5000x1",
+     "Bitmap Index Scan record_type_upd rows=144800x1",
+     "Bitmap Index Scan record_pkey rows=9793x1",
+     "CTE Scan rows=5000x1",
+     "Index Scan record_pkey rows=1x5000",
+     "CTE Scan rows=5000x1"
+    ],
+    "top_node": "ModifyTable rows=0",
+    "shared_hit": 56639,
+    "shared_read": 0,
+    "shared_dirtied": 205
+   }
+  }
+ },
+ "scaling_q9_5000": {
+  "0_expr_idx": {
+   "median_ms": 1023.8,
+   "max_ms": 1320.5,
+   "min_ms": 986.9,
+   "runs": [
+    1053.1,
+    986.9,
+    1009.3,
+    1058.5,
+    1320.5,
+    1023.8,
+    1014.8
+   ],
+   "expr_indexes": 0,
+   "record_indexes_mb": 138.0,
+   "build_s": null
+  },
+  "0_expr_idx_and_NO_GIN(diagnostic)": {
+   "median_ms": 411.8,
+   "max_ms": 510.3,
+   "min_ms": 369.4,
+   "runs": [
+    510.3,
+    369.4,
+    454.9,
+    399.4,
+    391.3,
+    475.2,
+    411.8
+   ],
+   "expr_indexes": 0,
+   "record_indexes_mb": 21.4,
+   "build_s": null
+  },
+  "gin_rebuild_s": 10.5,
+  "5_expr_idx": {
+   "median_ms": 1010.6,
+   "max_ms": 1394.0,
+   "min_ms": 939.3,
+   "runs": [
+    1166.4,
+    939.3,
+    965.3,
+    1135.9,
+    1394.0,
+    1004.2,
+    1010.6
+   ],
+   "expr_indexes": 5,
+   "record_indexes_mb": 144.9,
+   "build_s": 2.2
+  },
+  "15_expr_idx": {
+   "median_ms": 1119.6,
+   "max_ms": 1358.2,
+   "min_ms": 1052.8,
+   "runs": [
+    1191.1,
+    1111.4,
+    1052.8,
+    1061.8,
+    1228.0,
+    1119.6,
+    1358.2
+   ],
+   "expr_indexes": 15,
+   "record_indexes_mb": 163.0,
+   "build_s": 4.8
+  },
+  "30_expr_idx": {
+   "median_ms": 1538.2,
+   "max_ms": 2322.5,
+   "min_ms": 1342.9,
+   "runs": [
+    1538.2,
+    1477.0,
+    1587.1,
+    2322.5,
+    1939.8,
+    1494.3,
+    1342.9
+   ],
+   "expr_indexes": 30,
+   "record_indexes_mb": 221.2,
+   "build_s": 7.8
+  }
+ }
+}

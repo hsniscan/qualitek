@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "project": {
+    "name": "Örnek proje / Example project",
+    "languages": [
+      "tr",
+      "en"
+    ],
+    "parties": [
+      {
+        "id": "main_contractor",
+        "label": {
+          "tr": "Ana yüklenici",
+          "en": "Main contractor"
+        },
+        "kind": "main_contractor"
+      },
+      {
+        "id": "subcontractor_a",
+        "label": {
+          "tr": "Taşeron A",
+          "en": "Subcontractor A"
+        },
+        "kind": "subcontractor"
+      },
+      {
+        "id": "client",
+        "label": {
+          "tr": "İşveren",
+          "en": "Client"
+        },
+        "kind": "client"
+      },
+      {
+        "id": "ndt_company_a",
+        "label": {
+          "tr": "NDT firması A",
+          "en": "NDT company A"
+        },
+        "kind": "third_party"
+      },
+      {
+        "id": "inspection_body_a",
+        "label": {
+          "tr": "Üçüncü taraf muayene kuruluşu A",
+          "en": "Third-party inspection body A"
+        },
+        "kind": "third_party"
+      }
+    ]
+  },
+  "scene": {
+    "origin": {
+      "e": 0.0,
+      "n": 0.0,
+      "el": 0.0
+    },
+    "ground": {
+      "image": "ground/placeholder.png"
+    }
+  },
+  "packages": [
+    "core",
+    "welding",
+    "piping"
+  ]
+}

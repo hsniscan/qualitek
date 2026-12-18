@@ -1,0 +1,76 @@
+# Qualitek
+
+İnşaat ve endüstriyel projeler için ayarlanabilir kalite yönetim platformu. Müşteri hesap açar, proje oluşturur; her projenin kayıt tabloları, muayene adımları, raporları ve 3D görünümü bir **proje tanımından** okunur. İlk hazır paket boru ve kaynaktır.
+
+Bu dosya, bu depoda çalışan her oturumun uyması gereken kuralları tutar. Ayrıntı `docs/` altındadır; bir işe başlamadan önce ilgili dokümanı oku.
+
+## Değişmez kurallar
+
+1. **Tanım, kod değil.** Bir projeyi diğerinden ayıran her şey (tablolar, alanlar, adımlar, ekranlar, kurallar, roller) proje tanımında veri olarak durur. Motorun kodunda boruya, kaynağa ya da belirli bir müşteriye özel hiçbir şey olmaz. Kodda `weld`, `spool`, `ndt` gibi bir kayıt türü adı geçiyorsa yanlış yerdesin; o bilgi `packages/piping/` altındaki paket dosyalarındadır.
+2. **Geçerli kaynak şema dosyasıdır.** `schema/definition.schema.json` ile `docs/03-tanim-semasi.md` çelişirse şema dosyası geçerlidir. Şemayı değiştiren her iş, aynı işte dokümanı ve boru paketini de günceller ve doğrulayıcıdan geçirir.
+3. **Her tabloda yalıtım.** Proje verisi taşıyan her tablo `account_id` ve `project_id` sütunu taşır ve satır düzeyi güvenlik kuralı açıktır. Yeni tablo ekleyen iş, yalıtım testine o tabloyu da ekler. Uygulama tablo sahibi olmayan bir veri tabanı kullanıcısıyla bağlanır.
+4. **Hiçbir satır fiziksel olarak silinmez.** Silme `deleted_at` doldurur. `record_change` ve `ledger_entry` yalnız ekleme alır; güncelleme ve silme veri tabanı düzeyinde engellenir.
+5. **Her yazma bir işleme bağlıdır.** Kayıt değiştiren her yol bir `operation` satırı ve alan başına `record_change` satırı üretir. Toplu düzenleme, içe aktarma ve kural uygulaması tek işlem olarak geri alınabilir.
+6. **Yetki tek katmanda.** Rol, firma kapsamı, adım ve alan yetkileri tanımdan okunur ve sunucudaki tek yetki katmanında uygulanır. Ekran yetki kararı vermez, yalnız izin verilmeyeni gizler.
+7. **Yapay zekâ yalnız yama üretir.** Yapay zekâ veri tabanına ya da koda dokunmaz; tanım için yama ya da kayıt taslağı önerir. Yama doğrulayıcıdan geçmeden kullanıcıya gösterilmez, kullanıcı onaylamadan uygulanmaz.
+8. **Kimlikler istemcide üretilir.** Kayıt kimliği UUID'dir ve istemcide üretilir; bağlantılar insan anahtarına değil bu kimliğe yapılır.
+9. **Gerçek proje verisi depoya girmez.** Testler ve örnekler uydurma veri kullanır. Gerçek firma, kişi, hat ya da çizim adı içeren hiçbir dosya işlenmez.
+10. **Türetilen değer kaynak değildir.** `derived` sütunu, gösterge özetleri ve 3D önbellek dosyaları her an silinip yeniden üretilebilmelidir.
+
+## Teknoloji
+
+- Dil: TypeScript (ön yüz ve arka uç).
+- Ön yüz: React + Vite, tek sayfa uygulaması.
+- Arka uç: Node.js (uzun destekli sürüm) + Hono.
+- Veri tabanı: PostgreSQL 18; sorgu katmanı Kysely; şema değişiklikleri sıralı göç dosyalarıyla.
+- Arka plan işleri: PostgreSQL üzerindeki `job` tablosu; ayrı kuyruk servisi yok.
+- Dosyalar: S3 uyumlu depolama (yerelde MinIO ya da dosya sistemi sürücüsü).
+- 3D: three.js (Faz 4).
+- Çizim okuma: Python ile ayrı işçi servis (Faz 4).
+- Paketleme: Docker Compose.
+
+Sürümler kurulum günü yeniden doğrulanır; bir bağımlılık eklemeden önce bakımının sürdüğünü ve lisansının ticari kullanıma izin verdiğini kontrol et. Hazır bir "düşük kodlu tablo motoru" (NocoDB, Baserow, Directus ve benzeri) gömülmez.
+
+## Depo düzeni (hedef)
+
+```
+apps/web/            React uygulaması
+apps/api/            HTTP sunucusu
+libs/definition/     şema, tipler, doğrulayıcı, yama uygulayıcı
+libs/engine/         kayıt, iş akışı, kural, gösterge, yetki katmanı
+db/migrations/       sıralı SQL göç dosyaları
+schema/              definition.schema.json, package.schema.json (geçerli kaynak)
+packages/            hazır paketler: <id>/package.json ve modül başına bir dosya
+                     (core/, welding/, piping/); example.project.json proje iskeleti;
+                     _build/ üretilen proje tanımı (kaynak değil)
+tools/               Python başvuru doğrulayıcısı ve birleştirme aracı (compose.py)
+bench/               hız denemesi betikleri ve ilk sonuçlar
+docs/                tasarım dokümanları ve iş listesi
+```
+
+## Çalışma biçimi
+
+- **Bir seferde bir iş.** `docs/05-faz1-is-listesi.md` içindeki işleri sırayla al. Bir işin kabul ölçütleri sağlanmadan sonrakine geçme.
+- **Önce test.** Her iş kabul ölçütlerini sınayan testlerle biter. Yalıtım, geçmiş ve geri alma testleri hiçbir zaman atlanmaz ya da kapatılmaz.
+- **Kapsamı büyütme.** İş listesinde olmayan bir özellik gerekli görünüyorsa kodlama; `docs/bekleme-listesi.md` dosyasına bir satır ekle ve kullanıcıya söyle.
+- **Karar kaydı.** Mimariyi etkileyen her seçim `docs/kararlar/` altına kısa bir dosya olarak yazılır: bağlam, karar, gerekçe, vazgeçilen seçenek.
+- **Belirsizlikte sor.** Dokümanlar bir noktada sessizse ya da çelişiyorsa tahmin yürütme; soruyu ve iki seçeneği kullanıcıya yaz.
+- **Dil.** Kod, tablo ve sütun adları, tanımdaki kimlikler İngilizce ve `snake_case`. Kullanıcının gördüğü her metin Türkçe ve İngilizce etiket olarak tutulur; arayüzde sabit yazılmış metin olmaz.
+- **Küçük işlemeler.** Her işleme tek bir amaç taşır ve testleri geçer durumda bırakır.
+
+## Hazır dosyalar
+
+- `schema/definition.schema.json`: proje tanımının JSON Schema'sı.
+- `schema/package.schema.json`: paket dosyasının (`package` başlığı, `extend_record_types`, `extend_roles`) JSON Schema'sı.
+- `packages/core/`, `packages/welding/`, `packages/piping/`: hazır paketler. Her klasörde `package.json` başlığı ve modül başına bir JSON dosyası; geçerli kaynak bunlardır. Paket, modül ve proje tanımı ilişkisi `docs/kararlar/0002-modul-ve-paket-modeli.md` içindedir.
+- `packages/example.project.json`: proje iskeleti (ad, diller, nötr taraflar, 3D zemin yer tutucusu, kurulacak paketler).
+- `tools/compose.py`: iskeleti ve paketleri tek proje tanımında birleştirir; çıktı `packages/_build/example.definition.json` kaynak değildir, her an yeniden üretilir (Faz 1'de TypeScript'e taşınacak). Çalıştırma: `python3 tools/compose.py packages/example.project.json`
+- `tools/validate.py`: şema, çapraz atıf, sahiplik, atıf kuralı, paket bağımlılığı ve kimlik çakışması doğrulayıcısı. Çalıştırma: birleştirilmiş tanım için `python3 tools/validate.py packages/_build/example.definition.json`, tek paket için `python3 tools/validate.py --package packages/<id>`
+- `tools/ownership.py`: `validate.py`'nin kullandığı sahiplik ve atıf kuralı denetimleri.
+- `tools/parts.py`, `tools/id_checks.py`: birleştirme aracı ile doğrulayıcının ortak kullandığı parça dolaşımı ve yinelenen kimlik denetimi.
+- `tools/break_tests.py`: doğrulayıcının yakalaması gereken bozuk tanımlar; her biri yakalanmalıdır.
+- `bench/`: 100.000 kayıtlı hız denemesi; sonuçlar `docs/04-veri-tabani-semasi.md` içinde.
+
+## Bitti sayılma ölçütü
+
+Bir iş şu dördü sağlandığında biter: kabul ölçütlerinin her biri için geçen bir test var; bütün test takımı geçiyor; ilgili doküman güncel; kullanıcıya nasıl deneyeceği iki üç satırla anlatıldı.

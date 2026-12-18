@@ -1,0 +1,593 @@
+{
+  "modules": {
+    "tasks": {
+      "label": {
+        "tr": "Saha aksiyonları",
+        "en": "Site actions"
+      },
+      "package": "core",
+      "order": 12,
+      "requires": [
+        "analysis",
+        "ncr"
+      ],
+      "menu": [
+        "task_grid",
+        "task_dashboard",
+        "staff_grid"
+      ]
+    }
+  },
+  "option_lists": {
+    "task_types": {
+      "module": "tasks",
+      "label": {
+        "tr": "Görev türü",
+        "en": "Task type"
+      },
+      "items": [
+        {
+          "id": "welder_monitoring",
+          "label": {
+            "tr": "Kaynakçı izleme",
+            "en": "Welder monitoring"
+          },
+          "order": 1
+        },
+        {
+          "id": "improvement",
+          "label": {
+            "tr": "İyileştirme önerisi",
+            "en": "Improvement suggestion"
+          },
+          "order": 2
+        },
+        {
+          "id": "corrective",
+          "label": {
+            "tr": "Düzeltici",
+            "en": "Corrective"
+          },
+          "order": 3
+        },
+        {
+          "id": "preventive",
+          "label": {
+            "tr": "Önleyici",
+            "en": "Preventive"
+          },
+          "order": 4
+        }
+      ]
+    },
+    "task_priorities": {
+      "module": "tasks",
+      "label": {
+        "tr": "Öncelik",
+        "en": "Priority"
+      },
+      "items": [
+        {
+          "id": "low",
+          "label": {
+            "tr": "Düşük",
+            "en": "Low"
+          },
+          "order": 1
+        },
+        {
+          "id": "medium",
+          "label": {
+            "tr": "Orta",
+            "en": "Medium"
+          },
+          "order": 2
+        },
+        {
+          "id": "high",
+          "label": {
+            "tr": "Yüksek",
+            "en": "High"
+          },
+          "order": 3
+        }
+      ]
+    },
+    "task_sources": {
+      "module": "tasks",
+      "label": {
+        "tr": "Görev kaynağı",
+        "en": "Task source"
+      },
+      "items": [
+        {
+          "id": "analysis",
+          "label": {
+            "tr": "Analiz",
+            "en": "Analysis"
+          },
+          "order": 1
+        },
+        {
+          "id": "welder",
+          "label": {
+            "tr": "Kaynakçı",
+            "en": "Welder"
+          },
+          "order": 2
+        },
+        {
+          "id": "ncr",
+          "label": {
+            "tr": "Uygunsuzluk",
+            "en": "Non-conformance"
+          },
+          "order": 3
+        },
+        {
+          "id": "manual",
+          "label": {
+            "tr": "Elle",
+            "en": "Manual"
+          },
+          "order": 4
+        }
+      ]
+    },
+    "departments": {
+      "module": "tasks",
+      "label": {
+        "tr": "Departman",
+        "en": "Department"
+      },
+      "items": [
+        {
+          "id": "quality",
+          "label": {
+            "tr": "Kalite",
+            "en": "Quality"
+          },
+          "order": 1
+        },
+        {
+          "id": "construction",
+          "label": {
+            "tr": "İnşaat",
+            "en": "Construction"
+          },
+          "order": 2
+        },
+        {
+          "id": "welding",
+          "label": {
+            "tr": "Kaynak",
+            "en": "Welding"
+          },
+          "order": 3
+        },
+        {
+          "id": "ndt",
+          "label": {
+            "tr": "NDT",
+            "en": "NDT"
+          },
+          "order": 4
+        },
+        {
+          "id": "management",
+          "label": {
+            "tr": "Yönetim",
+            "en": "Management"
+          },
+          "order": 5
+        }
+      ]
+    }
+  },
+  "record_types": {
+    "task": {
+      "module": "tasks",
+      "label": {
+        "tr": "Görev",
+        "en": "Task"
+      },
+      "key": [
+        "task_no"
+      ],
+      "fields": {
+        "task_no": {
+          "type": "sequence",
+          "label": {
+            "tr": "Görev no",
+            "en": "Task no"
+          },
+          "pattern": "TSK-{0000}"
+        },
+        "task_type": {
+          "type": "choice",
+          "label": {
+            "tr": "Tür",
+            "en": "Type"
+          },
+          "options": "task_types",
+          "required": true
+        },
+        "title": {
+          "type": "text",
+          "label": {
+            "tr": "Başlık",
+            "en": "Title"
+          },
+          "required": true
+        },
+        "description": {
+          "type": "long_text",
+          "label": {
+            "tr": "Açıklama",
+            "en": "Description"
+          }
+        },
+        "assignee": {
+          "type": "link",
+          "label": {
+            "tr": "Atanan",
+            "en": "Assignee"
+          },
+          "to": "staff",
+          "required": true
+        },
+        "department": {
+          "type": "choice",
+          "label": {
+            "tr": "Departman",
+            "en": "Department"
+          },
+          "options": "departments"
+        },
+        "priority": {
+          "type": "choice",
+          "label": {
+            "tr": "Öncelik",
+            "en": "Priority"
+          },
+          "options": "task_priorities",
+          "default": "medium"
+        },
+        "due_date": {
+          "type": "date",
+          "label": {
+            "tr": "Hedef tarih",
+            "en": "Due date"
+          }
+        },
+        "source": {
+          "type": "choice",
+          "label": {
+            "tr": "Kaynak",
+            "en": "Source"
+          },
+          "options": "task_sources",
+          "default": "manual"
+        },
+        "analysis": {
+          "type": "link",
+          "label": {
+            "tr": "Analiz",
+            "en": "Analysis"
+          },
+          "to": "analysis_report",
+          "visible_when": {
+            "field": "source",
+            "is": "analysis"
+          }
+        },
+        "ncr": {
+          "type": "link",
+          "label": {
+            "tr": "Uygunsuzluk",
+            "en": "Non-conformance"
+          },
+          "to": "ncr",
+          "visible_when": {
+            "field": "source",
+            "is": "ncr"
+          }
+        },
+        "notes": {
+          "type": "long_text",
+          "label": {
+            "tr": "Notlar",
+            "en": "Notes"
+          }
+        },
+        "evidence": {
+          "type": "file",
+          "label": {
+            "tr": "Kanıt dosyaları",
+            "en": "Evidence files"
+          },
+          "many": true
+        },
+        "completed_date": {
+          "type": "date",
+          "label": {
+            "tr": "Tamamlanma tarihi",
+            "en": "Completed date"
+          }
+        }
+      }
+    },
+    "staff": {
+      "module": "tasks",
+      "label": {
+        "tr": "Personel",
+        "en": "Staff"
+      },
+      "key": [
+        "name",
+        "company"
+      ],
+      "fields": {
+        "name": {
+          "type": "text",
+          "label": {
+            "tr": "Ad soyad",
+            "en": "Name"
+          },
+          "required": true
+        },
+        "company": {
+          "type": "party",
+          "label": {
+            "tr": "Firma",
+            "en": "Company"
+          }
+        },
+        "department": {
+          "type": "choice",
+          "label": {
+            "tr": "Departman",
+            "en": "Department"
+          },
+          "options": "departments"
+        },
+        "email": {
+          "type": "text",
+          "label": {
+            "tr": "E-posta",
+            "en": "Email"
+          },
+          "pattern": "^[^@\\s]+@[^@\\s]+$"
+        },
+        "active": {
+          "type": "boolean",
+          "label": {
+            "tr": "Aktif",
+            "en": "Active"
+          },
+          "default": true
+        }
+      }
+    }
+  },
+  "workflows": {
+    "task_status": {
+      "module": "tasks",
+      "label": {
+        "tr": "Görev durumu",
+        "en": "Task status"
+      },
+      "record_type": "task",
+      "kind": "status",
+      "state_field": "task_state",
+      "states": [
+        {
+          "id": "open",
+          "label": {
+            "tr": "Açık",
+            "en": "Open"
+          }
+        },
+        {
+          "id": "completed",
+          "label": {
+            "tr": "Tamamlandı",
+            "en": "Completed"
+          }
+        }
+      ],
+      "submit_roles": [
+        "project_manager",
+        "qc_engineer",
+        "welding_engineer",
+        "construction_engineer",
+        "qc_inspector"
+      ],
+      "transitions": "forward_and_back"
+    }
+  },
+  "rules": [
+    {
+      "id": "task_completed_date",
+      "module": "tasks",
+      "label": {
+        "tr": "Tamamlanma tarihini yaz",
+        "en": "Stamp completion date"
+      },
+      "on": [
+        "update:task_state"
+      ],
+      "record_type": "task",
+      "when": {
+        "field": "task_state",
+        "is": "completed"
+      },
+      "do": [
+        {
+          "set": "completed_date",
+          "to": "today"
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "task_total": {
+      "module": "tasks",
+      "label": {
+        "tr": "Toplam görev",
+        "en": "Total tasks"
+      },
+      "record_type": "task",
+      "count": "*",
+      "group_by": [
+        "task_type",
+        "assignee",
+        "task_state"
+      ]
+    },
+    "task_open": {
+      "module": "tasks",
+      "label": {
+        "tr": "Açık görev",
+        "en": "Open tasks"
+      },
+      "record_type": "task",
+      "where": {
+        "field": "task_state",
+        "is": "open"
+      },
+      "count": "*",
+      "group_by": [
+        "task_type",
+        "assignee"
+      ]
+    },
+    "task_overdue": {
+      "module": "tasks",
+      "label": {
+        "tr": "Geciken görev",
+        "en": "Overdue tasks"
+      },
+      "record_type": "task",
+      "where": {
+        "all": [
+          {
+            "field": "task_state",
+            "is": "open"
+          },
+          {
+            "field": "due_date",
+            "lt": "today"
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "task_type",
+        "assignee"
+      ]
+    },
+    "task_completed": {
+      "module": "tasks",
+      "label": {
+        "tr": "Tamamlanan görev",
+        "en": "Completed tasks"
+      },
+      "record_type": "task",
+      "where": {
+        "field": "task_state",
+        "is": "completed"
+      },
+      "count": "*",
+      "group_by": [
+        "task_type",
+        "assignee"
+      ]
+    }
+  },
+  "views": {
+    "task_grid": {
+      "module": "tasks",
+      "type": "grid",
+      "label": {
+        "tr": "Saha aksiyonları",
+        "en": "Site actions"
+      },
+      "record_type": "task",
+      "columns": [
+        "task_no",
+        "task_type",
+        "title",
+        "assignee",
+        "department",
+        "priority",
+        "due_date",
+        "task_state",
+        "source",
+        "evidence"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "filters": [
+        "task_type",
+        "task_state",
+        "assignee"
+      ]
+    },
+    "task_dashboard": {
+      "module": "tasks",
+      "type": "dashboard",
+      "label": {
+        "tr": "Görev özeti",
+        "en": "Task summary"
+      },
+      "parts": [
+        {
+          "kind": "number",
+          "metric": "task_total"
+        },
+        {
+          "kind": "number",
+          "metric": "task_open"
+        },
+        {
+          "kind": "number",
+          "metric": "task_overdue"
+        },
+        {
+          "kind": "number",
+          "metric": "task_completed"
+        },
+        {
+          "kind": "table",
+          "metric": "task_open",
+          "group_by": [
+            "assignee"
+          ]
+        }
+      ]
+    },
+    "staff_grid": {
+      "module": "tasks",
+      "type": "grid",
+      "label": {
+        "tr": "Personel listesi",
+        "en": "Staff list"
+      },
+      "record_type": "staff",
+      "columns": [
+        "name",
+        "company",
+        "department",
+        "email",
+        "active"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ]
+    }
+  }
+}

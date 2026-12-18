@@ -1,0 +1,559 @@
+{
+  "modules": {
+    "punch": {
+      "label": {
+        "tr": "Punch listesi",
+        "en": "Punch list"
+      },
+      "package": "piping",
+      "order": 7,
+      "requires": [
+        "isometrics",
+        "tasks",
+        "test_packages"
+      ],
+      "menu": [
+        "punch_grid",
+        "punch_raise_queue",
+        "punch_close_queue"
+      ]
+    }
+  },
+  "option_lists": {
+    "punch_categories": {
+      "module": "punch",
+      "label": {
+        "tr": "Punch kategorisi",
+        "en": "Punch category"
+      },
+      "items": [
+        {
+          "id": "a",
+          "label": {
+            "tr": "A (testten önce)",
+            "en": "A (before test)"
+          },
+          "order": 1,
+          "color": "red"
+        },
+        {
+          "id": "b",
+          "label": {
+            "tr": "B (devreye almadan önce)",
+            "en": "B (before commissioning)"
+          },
+          "order": 2,
+          "color": "orange"
+        },
+        {
+          "id": "c",
+          "label": {
+            "tr": "C (sonra)",
+            "en": "C (later)"
+          },
+          "order": 3,
+          "color": "yellow"
+        }
+      ]
+    },
+    "punch_status": {
+      "module": "punch",
+      "label": {
+        "tr": "Punch durumu",
+        "en": "Punch status"
+      },
+      "items": [
+        {
+          "id": "pending",
+          "label": {
+            "tr": "Onay bekliyor",
+            "en": "Pending approval"
+          },
+          "order": 1
+        },
+        {
+          "id": "open",
+          "label": {
+            "tr": "Açık",
+            "en": "Open"
+          },
+          "order": 2,
+          "color": "red"
+        },
+        {
+          "id": "closure_pending",
+          "label": {
+            "tr": "Kapatma onayı bekliyor",
+            "en": "Closure pending"
+          },
+          "order": 3,
+          "color": "orange"
+        },
+        {
+          "id": "closed",
+          "label": {
+            "tr": "Kapandı",
+            "en": "Closed"
+          },
+          "order": 4,
+          "color": "green"
+        },
+        {
+          "id": "rejected",
+          "label": {
+            "tr": "Reddedildi",
+            "en": "Rejected"
+          },
+          "order": 5,
+          "color": "gray"
+        }
+      ]
+    }
+  },
+  "record_types": {
+    "punch_item": {
+      "module": "punch",
+      "label": {
+        "tr": "Punch kalemi",
+        "en": "Punch item"
+      },
+      "key": [
+        "punch_no"
+      ],
+      "party_field": "responsible_party",
+      "fields": {
+        "punch_no": {
+          "type": "sequence",
+          "label": {
+            "tr": "Punch no",
+            "en": "Punch no"
+          },
+          "pattern": "PL-{00000}"
+        },
+        "test_package": {
+          "type": "link",
+          "label": {
+            "tr": "Test paketi",
+            "en": "Test package"
+          },
+          "to": "test_package",
+          "required": true
+        },
+        "category": {
+          "type": "choice",
+          "label": {
+            "tr": "Kategori",
+            "en": "Category"
+          },
+          "options": "punch_categories",
+          "required": true
+        },
+        "description": {
+          "type": "long_text",
+          "label": {
+            "tr": "Açıklama",
+            "en": "Description"
+          },
+          "required": true
+        },
+        "raised_by": {
+          "type": "link",
+          "label": {
+            "tr": "Açan",
+            "en": "Raised by"
+          },
+          "to": "staff"
+        },
+        "raised_date": {
+          "type": "date",
+          "label": {
+            "tr": "Açılış tarihi",
+            "en": "Raised date"
+          },
+          "required": true
+        },
+        "responsible_party": {
+          "type": "party",
+          "label": {
+            "tr": "Sorumlu taraf",
+            "en": "Responsible party"
+          },
+          "required": true
+        },
+        "responsible_person": {
+          "type": "link",
+          "label": {
+            "tr": "Sorumlu kişi",
+            "en": "Responsible person"
+          },
+          "to": "staff"
+        },
+        "closed_by": {
+          "type": "link",
+          "label": {
+            "tr": "Kapatan",
+            "en": "Closed by"
+          },
+          "to": "staff"
+        },
+        "closed_date": {
+          "type": "date",
+          "label": {
+            "tr": "Kapanış tarihi",
+            "en": "Closed date"
+          }
+        },
+        "subsystem": {
+          "type": "text",
+          "label": {
+            "tr": "Alt sistem",
+            "en": "Subsystem"
+          }
+        },
+        "iso": {
+          "type": "link",
+          "label": {
+            "tr": "İzometri",
+            "en": "Isometric"
+          },
+          "to": "isometric"
+        },
+        "photos": {
+          "type": "photo",
+          "label": {
+            "tr": "Fotoğraflar",
+            "en": "Photos"
+          },
+          "many": true
+        },
+        "closure_photos": {
+          "type": "photo",
+          "label": {
+            "tr": "Kapanış fotoğrafları",
+            "en": "Closure photos"
+          },
+          "many": true
+        },
+        "punch_status": {
+          "type": "computed",
+          "label": {
+            "tr": "Durum",
+            "en": "Status"
+          },
+          "options": "punch_status",
+          "formula": {
+            "cases": [
+              {
+                "when": {
+                  "field": "punch_state",
+                  "in": [
+                    "raise:pending"
+                  ]
+                },
+                "value": "pending"
+              },
+              {
+                "when": {
+                  "field": "punch_state",
+                  "in": [
+                    "raise:rejected"
+                  ]
+                },
+                "value": "rejected"
+              },
+              {
+                "when": {
+                  "field": "punch_state",
+                  "in": [
+                    "close:pending"
+                  ]
+                },
+                "value": "closure_pending"
+              },
+              {
+                "when": {
+                  "field": "punch_state",
+                  "in": [
+                    "close:approved"
+                  ]
+                },
+                "value": "closed"
+              },
+              {
+                "otherwise": true,
+                "value": "open"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "workflows": {
+    "punch_closure": {
+      "module": "punch",
+      "label": {
+        "tr": "Punch açma ve kapanış",
+        "en": "Punch raising and closure"
+      },
+      "record_type": "punch_item",
+      "state_field": "punch_state",
+      "steps": [
+        {
+          "id": "raise",
+          "label": {
+            "tr": "Punch açma",
+            "en": "Raise punch"
+          },
+          "submit_roles": [
+            "qc_inspector",
+            "qc_engineer",
+            "construction_engineer",
+            "subcon_quality",
+            "client_qc",
+            "client_commissioning",
+            "third_party"
+          ],
+          "approve_roles": [
+            "qc_engineer"
+          ],
+          "form": "punch_raise_form",
+          "reject": {
+            "to": "raise",
+            "reason_list": "punch_reject_causes",
+            "photo": "none"
+          }
+        },
+        {
+          "id": "close",
+          "label": {
+            "tr": "Punch kapanışı",
+            "en": "Punch closure"
+          },
+          "submit_roles": [
+            "construction_engineer",
+            "subcon_quality"
+          ],
+          "approve_roles": [
+            "client_qc",
+            "client_commissioning"
+          ],
+          "form": "punch_close_form",
+          "requires": [
+            "raise"
+          ],
+          "due_days": "settings.punch_closure_due_days",
+          "reject": {
+            "to": "close",
+            "reason_list": "punch_reject_causes",
+            "photo": "optional"
+          }
+        }
+      ],
+      "separation_of_duty": true,
+      "revoke_roles": [
+        "qc_engineer"
+      ]
+    }
+  },
+  "metrics": {
+    "punch_open": {
+      "module": "punch",
+      "label": {
+        "tr": "Açık punch",
+        "en": "Open punch items"
+      },
+      "record_type": "punch_item",
+      "where": {
+        "field": "punch_status",
+        "in": [
+          "pending",
+          "open",
+          "closure_pending"
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "category",
+        "test_package",
+        "responsible_party"
+      ]
+    }
+  },
+  "views": {
+    "punch_grid": {
+      "module": "punch",
+      "type": "grid",
+      "label": {
+        "tr": "Punch listesi",
+        "en": "Punch list"
+      },
+      "record_type": "punch_item",
+      "columns": [
+        "punch_no",
+        "test_package",
+        "category",
+        "description",
+        "raised_by",
+        "raised_date",
+        "responsible_party",
+        "responsible_person",
+        "closed_by",
+        "closed_date",
+        "punch_status",
+        "subsystem",
+        "iso"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "filters": [
+        "test_package",
+        "category",
+        "punch_status",
+        "responsible_party"
+      ],
+      "imports": [
+        "punch_import"
+      ]
+    },
+    "punch_raise_form": {
+      "module": "punch",
+      "type": "form",
+      "label": {
+        "tr": "Punch aç",
+        "en": "Raise punch"
+      },
+      "record_type": "punch_item",
+      "sections": [
+        {
+          "label": {
+            "tr": "Punch",
+            "en": "Punch"
+          },
+          "fields": [
+            "test_package",
+            "category",
+            "description",
+            "raised_by",
+            "raised_date",
+            "responsible_party",
+            "responsible_person",
+            "subsystem",
+            "iso",
+            "photos"
+          ]
+        }
+      ],
+      "mobile": true
+    },
+    "punch_close_form": {
+      "module": "punch",
+      "type": "form",
+      "label": {
+        "tr": "Punch kapat",
+        "en": "Close punch"
+      },
+      "record_type": "punch_item",
+      "sections": [
+        {
+          "label": {
+            "tr": "Kapanış",
+            "en": "Closure"
+          },
+          "fields": [
+            "closed_by",
+            "closed_date",
+            "closure_photos"
+          ]
+        }
+      ],
+      "mobile": true
+    },
+    "punch_raise_queue": {
+      "module": "punch",
+      "type": "queue",
+      "label": {
+        "tr": "Punch onayı",
+        "en": "Punch approval"
+      },
+      "workflow": "punch_closure",
+      "step": "raise",
+      "columns": [
+        "punch_no",
+        "test_package",
+        "category",
+        "description",
+        "raised_by"
+      ]
+    },
+    "punch_close_queue": {
+      "module": "punch",
+      "type": "queue",
+      "label": {
+        "tr": "Punch kapanış onayı",
+        "en": "Punch closure approval"
+      },
+      "workflow": "punch_closure",
+      "step": "close",
+      "columns": [
+        "punch_no",
+        "test_package",
+        "category",
+        "closed_by",
+        "closed_date"
+      ]
+    }
+  },
+  "imports": {
+    "punch_import": {
+      "module": "punch",
+      "label": {
+        "tr": "Toplu punch ekleme",
+        "en": "Bulk punch import"
+      },
+      "record_type": "punch_item",
+      "mode": "insert",
+      "columns": {
+        "TP NO": "test_package",
+        "CATEGORY": "category",
+        "DESCRIPTION": "description",
+        "RAISED BY": "raised_by",
+        "DATE": "raised_date",
+        "RESPONSIBLE": "responsible_party",
+        "SUBSYSTEM": "subsystem",
+        "ISO NO": "iso"
+      }
+    }
+  },
+  "schedules": [
+    {
+      "id": "pending_punch_approvals",
+      "module": "punch",
+      "label": {
+        "tr": "Onay bekleyen punch bildirimi",
+        "en": "Pending punch approvals"
+      },
+      "every": "4h",
+      "do": {
+        "notify": {
+          "queue": "punch_closure",
+          "to": "approvers"
+        }
+      }
+    }
+  ],
+  "settings": {
+    "punch_closure_due_days": {
+      "module": "punch",
+      "label": {
+        "tr": "Punch kapatma süresi (gün)",
+        "en": "Punch closure due (days)"
+      },
+      "type": "integer",
+      "unit": "d",
+      "value": 30
+    }
+  }
+}

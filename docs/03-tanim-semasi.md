@@ -1,0 +1,903 @@
+# Qualitek tanım şeması
+
+Dec 18, 2026 · @Hasan Basri İşcan
+
+## Amaç
+
+Tanım şeması, bir Qualitek projesinin yapısını tarif eden belgenin kurallarıdır: hangi parçalar yazılabilir, her parça hangi alanları taşır ve motor bunları nasıl yorumlar. Müşterinin ekranda ya da yapay zekâyla yaptığı her düzenleme, bu şemaya uyan bir tanım değişikliğidir.
+
+Bu doküman üç okuyucu içindir: motoru yazan geliştirici, hazır paketleri (boru, tank, çelik) hazırlayan kişi ve tanımı düzenleyen yapay zekâ. Yapay zekâya verilecek talimat bu dokümandan türetilir.
+
+**Okuma kuralları**
+
+- Kod içindeki adlar İngilizce ve küçük harflidir (`record_types`, `weld_no`). Kullanıcının gördüğü her ad, Türkçe ve İngilizce etiket olarak ayrıca tutulur.
+- Her parçanın değişmeyen bir kimliği (`id`) vardır. Etiket değişebilir, kimlik değişmez; veri kimliğe bağlıdır.
+- Örnekler kısaltılmıştır; `…` atlanan kısmı gösterir.
+- Gereksinim kimlikleri (WL-1, ND-8 gibi) gereksinim listesine atıftır.
+
+## Tanımın genel yapısı
+
+Bir proje tanımı on dört üst düzey parçadan oluşan tek bir belgedir. Parçalar birbirine kimlikle atıf yapar; hiçbir bilgi iki yerde yazılmaz. Motor yalnız bu düz belgeyi okur; paketler kurulum anında bu belgeye kopyalanır ("Paketler" bölümü).
+
+```json
+{
+  "schema_version": 1,
+  "project":      { "name": "…", "languages": ["tr", "en"], "parties": [ … ], "packages": { … }, "settings": { … } },
+  "modules":      { … },
+  "option_lists": { … },
+  "record_types": { … },
+  "workflows":    { … },
+  "rules":        [ … ],
+  "metrics":      { … },
+  "views":        { … },
+  "imports":      { … },
+  "templates":    { … },
+  "scene":        { "sources": [ … ], "layers": [ … ] },
+  "roles":        { … },
+  "schedules":    [ … ],
+  "data_sources": [ … ]
+}
+```
+
+| Parça | Ne tutar | Bölüm |
+| --- | --- | --- |
+| `project` | Proje adı, diller, taraflar (firmalar), kurulu paketler ve adlandırılmış ayarlar | Bu bölüm |
+| `modules` | Parçaların sahibi olan modüller; her biri menüde bir satırdır | Bu bölüm |
+| `option_lists` | Seçim listeleri: kaynak tipleri, NDT yöntemleri, ret nedenleri | Kayıt türleri |
+| `record_types` | Tablolar ve alanları | Kayıt türleri |
+| `workflows` | Onay akışları ve durum zincirleri | İş akışları |
+| `rules` | Otomatik işlemler ve denetimler | Kurallar |
+| `metrics` | Göstergeler | Göstergeler |
+| `views` | Liste, form, pano ve diğer ekranlar | Görünümler |
+| `imports` | Excel içe aktarma eşleştirmeleri | İçe aktarma ve şablonlar |
+| `templates` | Belge kalıpları ve paket çıktılar | İçe aktarma ve şablonlar |
+| `scene` | 3D geometri kaynakları ve renk katmanları | 3D |
+| `roles` | Proje rolleri ve yetkileri | Roller |
+| `schedules` | Zamanlanmış işler | Zamanlanmış işler |
+| `data_sources` | Dışarıdan gelen veri, örneğin hava durumu | Zamanlanmış işler |
+
+**Sahiplik.** `project`, `modules` ve `roles` dışındaki parçaların her öğesi (muayene planı satırları, 3D kaynakları ve katmanları dahil) tek bir `module` alanı taşır ve o modüle aittir. Roller modüle ait değildir: birleştirilmiş tanımda proje düzeyindeki `roles` parçasında tanımlanır ve her rol geldiği paketi tek bir `package` alanında taşır. `project.settings`, `project.groupings` ve `project.lists` öğeleri de `module` taşır. Proje adı, diller, taraflar ve 3D `origin` ile `ground` hiçbir modüle ait değildir; proje iskeletinde durur.
+
+**Kurulu paketler.** `project.packages` projede kurulu paketleri kimliğe göre kaydeder: `{ version, kind, label, requires }`. Motor paketi tanımadığı için disiplin seçicinin ihtiyacı olan tür ve etiket burada durur. Paket yönündeki atıf kuralı birleştirilmiş tanımda yalnız buradaki `requires` ile denetlenebilir.
+
+```json
+"packages": {
+  "piping": { "version": "1.0.0", "kind": "discipline", "label": { "tr": "Boru ve kaynak", "en": "Piping and welding" },
+              "requires": { "core": "1", "welding": "1" } },
+  "core":   { "version": "1.0.0", "kind": "shared", "label": { … }, "requires": {} }
+}
+```
+
+**Taraflar.** `project.parties` projedeki firmaları ve rollerini sayar (ana yüklenici, taşeron, işveren, üçüncü taraf). Kayıtlar tarafa bağlanır; roller “yalnız kendi tarafının kayıtları” diye kısıtlanabilir.
+
+**Ayarlar.** `project.settings`, kurallarda ve göstergelerde adıyla kullanılan değerlerdir. Mühendisin tercihine bağlı her eşik burada durur ve ayar ekranından değişir; kural ya da gösterge yeniden yazılmaz.
+
+```json
+"settings": {
+  "reject_rate_length_threshold_inch": { "label": { "tr": "Boy hesabına geçiş çapı" }, "type": "number", "value": 24 },
+  "penalty_welds_per_reject":          { "label": { "tr": "Ret başına ceza kaynağı" }, "type": "number", "value": 2 }
+}
+```
+
+**Modüller.** Modül, bir işe ait parçaların sahibidir ve sol menüde bir satır olarak görünür. Modül kendi parçalarını listelemez; sahiplik her parçanın kendi `module` alanından okunur, böylece aynı bilgi iki yerde durmaz. Modül bir pakete aittir ve diğer modüllere yalnız `requires` listesi üzerinden bağlanır.
+
+```json
+"modules": {
+  "ndt": {
+    "label": { "tr": "NDT", "en": "NDT" },
+    "package": "piping",
+    "order": …,
+    "requires": ["weld_log", "welding_resources"],
+    "menu": ["ndt_requests_grid", "ndt_backlog", "ndt_reports_grid", "ndt_rules_grid", "penalty_grid"]
+  }
+}
+```
+
+| Özellik | Anlamı |
+| --- | --- |
+| `package` | Modülün geldiği paket |
+| `order` | İsteğe bağlı sayı; modülün sol menüdeki yeri |
+| `requires` | Bu modülün parçalarının atıf yapabileceği diğer modüllerin kimlik listesi ("Paketler" bölümündeki atıf kuralı). Sürüm taşımaz |
+| `menu` | Modül sayfasında sekme olarak açılan görünümler, sırayla. Düz bir listedir; alt menü yoktur. Menüye yalnız `grid`, `queue`, `dashboard`, `matrix` ve `scene` görünümleri girer |
+
+Form ve detay görünümleri menüye giremez; bunlar da bir modüle aittir ve başka görünümlerden açılır. Birden çok disiplinin kullandığı kayıt türleri (kaynakçı, WPS, uygunsuzluk, görev) `shared` türündeki paketlerin (`core`, `welding`) modüllerinde durur.
+
+**Gezinme.** Üst çubukta kurulu `discipline` paketleri seçilir. Sol menüde yalnız modüller vardır, iki grup halinde: üstte seçili disiplinin modülleri, altta "Ortak" başlığıyla `shared` paketlerin modülleri. Modülün görünümleri her zaman sayfa içinde sekmedir.
+
+## Paketler
+
+Paket, kurulabilen ve sürüm taşıyan birimdir; bir ya da birkaç modül içerir. Paket bir proje tanımı değildir. Motor paketi tanımaz; paket kurulum anında proje tanımına kopyalanır ve müşteri kopyayı değiştirir. Kararın gerekçesi `docs/kararlar/0002-modul-ve-paket-modeli.md` dosyasındadır.
+
+**Başlık.** Paket `project` parçası taşımaz, yerine `package` başlığı taşır. Diğer parçalar proje tanımındakiyle aynı biçimdedir. Paket dosyasının biçimi `schema/package.schema.json` dosyasındadır.
+
+```json
+{
+  "package": {
+    "id": "piping",
+    "version": "1.0.0",
+    "label": { "tr": "Boru ve kaynak", "en": "Piping and welding" },
+    "kind": "discipline",
+    "requires": { "core": "1", "welding": "1" }
+  },
+  "modules": { … }, "record_types": { … }, "workflows": { … }, "…": "…"
+}
+```
+
+| Özellik | Anlamı |
+| --- | --- |
+| `id` | Paket kimliği |
+| `version` | Paket sürümü |
+| `kind` | `discipline`: üst çubuktaki disiplin seçicide görünür. `shared`: her disiplinde sol menünün "Ortak" grubunda görünür |
+| `requires` | Bu paketin kurulabilmesi için projede bulunması gereken paketler ve ana sürümleri. Paketler arası bağımlılık döngüsüzdür |
+
+Paketin önerdiği ayarlar, alıcı listeleri, gruplamalar ve roller paketle gelir. Her paket kendi rollerini önerir; bir rol tek bir pakete aittir ve `package` alanında onu taşır. Bir rol, ona atıf yapan en alttaki pakette durmak zorundadır.
+
+**İlk paketler**
+
+| Paket | Tür | Modüller |
+| --- | --- | --- |
+| `core` | shared | Gözlem / NCR, Görevler, Saha verisi, Analiz arşivi (`analysis`, ayrı modül) |
+| `welding` | shared | Kaynakçı ve WPS, Kaynakçı testi |
+| `piping` | discipline | Özet, Weld log, Saha muayeneleri, İzometriler, NDT, Test paketleri, Punch, 3D saha |
+
+**Kurulum.** Paket kurulumu tek bir tanım yamasıdır. Önce `requires` ve kimlik çakışması denetlenir: gereken paket projede yoksa ya da paketin bir kimliği projede zaten varsa kurulum reddedilir. Sonra paketin parçaları proje tanımına eklenir, paket `project.packages` altına yazılır ve sonuç doğrulayıcıdan geçer.
+
+**Kimlikler.** Kimlikler proje tanımının içinde benzersizdir ve önek taşımaz (`weld`, `piping.weld` değil).
+
+**Başka paketin parçalarına ekleme.** Bir paket, gerektirdiği paketin kayıt türlerine ve rollerine yalnız ekleme yapabilir. Bunun için iki yapı vardır; ikisi de yalnız paket dosyasında ve kurulum anında vardır. Birleştirilmiş proje tanımında motor düz alanlar ve düz roller görür; görünümlerde eklenen alanlar ayrı bir `extensions` listesinde durur.
+
+| Yapı | Biçim | Ne yapar |
+| --- | --- | --- |
+| `extend_record_types` | Liste: `{ record_type, module, fields, add_to_views, add_to_filters }` | Kayıt türüne alan ekler. Var olan alan değiştirilemez ya da kaldırılamaz. `module`, eklenen alanların sahibi olan modüldür ve ekleyen paketin modülü olmak zorundadır. `add_to_views`, eklenen alanların ekleneceği görünümleri sayar: tabloda sonda sütun, formda ve detayda modül etiketli bölüm. İsteğe bağlı `add_to_filters`, alanların süzgeç olarak da ekleneceği tablo görünümlerini sayar |
+| `extend_roles` | Liste: `{ role, modules, records, hidden_fields }` | Role yalnız eklenen paketin kendi modülleri ve kayıt türleri için yetki ekler. Var olan yetkiyi daraltamaz |
+
+Boru paketi NCR'ye izometri ve kaynak bağlantılarını böyle ekler; `core` boruya atıf yapmaz.
+
+**Görünümde eklemenin yeri.** Birleştirilmiş tanımda eklenen alanlar görünümün kendi sütunlarına karıştırılmaz; görünümün `extensions` listesine yazılır: `{ module, fields, filters }`. Motor tabloda bunları sona sütun olarak, formda ve detayda modül etiketli bölüm olarak çizer. Görünümün kendi içeriği (sütun, süzgeç, koşul, bölüm) yalnız kendi modülünün atıf kuralına tabidir; istisna yoktur. Modül çıkarılınca `extensions` içindeki satırı da çıkar.
+
+**Eklemeyle taşınamayan görünüm.** Ekleme yalnız sütun, bölüm ve süzgeç ekler. İçeriğinin çoğu başka paketin verisine dayanan görünüm o pakete aittir: kaynakçı kartı `piping`'dedir, çünkü kartları weld log göstergeleridir.
+
+**Alan düzeyinde sahiplik.** Başka modülün eklediği alan kendi `module` alanını taşır. `module` taşımayan alan kayıt türünün modülüne aittir.
+
+**Atıf kuralı.** Bir parça yalnız kendi modülündeki ya da modülünün `requires` listesindeki modüllerin parçalarına atıf yapabilir. Alan için kendi modülü esas alınır. Doğrulayıcı bu kuralı denetler.
+
+- Aynı paketin modülleri birbirini karşılıklı gerektirebilir (Weld log ile NDT böyledir).
+- Paket sınırını aşan atıf yalnız paketin `requires` yönünde olur. `core`, `piping`'e atıf yapamaz.
+- Ayar ve seçim listesi atıfları da bu kurala tabidir: sahibi olan modül gerektirilen modüller arasında olmalıdır.
+- Rol modüle değil pakete aittir ve tek bir `package` alanı taşır. Bir parça, kendi paketinin ya da paketinin gerektirdiği paketlerin rollerine atıf yapabilir.
+- Paket `requires` değeri ana sürüm numarasıdır: `"core": "1"`, 1.x.y sürümlerinin hepsini kabul eder.
+- Roldeki bir yetki (modül, kayıt türü, gizli alan) role değil hedefine aittir ve atıf kuralına tabi değildir. Rol, kurulu her modül için yetki taşıyabilir; proje yöneticisi rol ekranından her modül için yetki verebilir. Modül çıkarılınca o modüle ve kayıt türlerine verilmiş yetkiler de çıkar.
+
+**Modül ve paket işlemleri**
+
+| İşlem | Nasıl hesaplanır |
+| --- | --- |
+| Paket kur | `requires` ve kimlik çakışması denetlenir; parçalar proje tanımına tek yama olarak eklenir |
+| Modül çıkar | `module` alanı o modül olan bütün parçalar arşive alınır. Başka bir modül onu gerektiriyorsa reddedilir. Veri silinmez |
+| Modül kopyala | Modülün parçaları yeni kimliklerle çoğaltılır; iç atıflar yeni kimliklere çevrilir |
+| Paket dışa aktar | Paketin modüllerine ait parçalar ve başlık tek dosyaya yazılır |
+
+Hepsi tanım yamasıdır: doğrulayıcıdan geçer, sürüm olur, geri alınır. Kurulu bir projede paketi yeni sürüme yükseltmek bu kapsamda değildir; bekleme listesindedir.
+
+**Kaynak düzeni.** Paket kaynakta modül başına bir JSON dosyası ve bir `package.json` başlığıdır: `packages/<id>/`. Proje iskeleti `packages/example.project.json` ad, diller, nötr taraflar, 3D zemin yer tutucusu ve kurulacak paketlerin listesini tutar. `tools/compose.py` iskeleti ve paketleri okuyup tek proje tanımı üretir (`packages/_build/example.definition.json`); üretilen dosya kaynak değildir, her an yeniden üretilir.
+## Kayıt türleri ve alanlar
+
+Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım sınavından sonra iki tip daha eklendi: table ve range). Motor her kayıt türü için liste, form, geçmiş ve Excel aktarımını kendiliğinden üretir.
+
+```json
+"record_types": {
+  "weld": {
+    "label": { "tr": "Kaynak", "en": "Weld" },
+    "key": ["iso", "spool_no", "weld_no"],
+    "key_history": true,
+    "party_field": "company",
+    "fields": {
+      "iso":       { "type": "link", "to": "isometric", "required": true },
+      "spool_no":  { "type": "text" },
+      "weld_no":   { "type": "text", "required": true },
+      "weld_type": { "type": "choice", "options": "weld_types" },
+      "size_inch": { "type": "number", "unit": "in", "decimals": 2 },
+      "location":  { "type": "choice", "options": "shop_field" },
+      "welders":   { "type": "link", "to": "welder", "many": true, "max": 4 },
+      "wps":       { "type": "link", "to": "wps" },
+      "company":   { "type": "party" }
+    },
+    "field_groups": { … },
+    "measures": { "inch_dia": "size_inch", "joint": 1 }
+  }
+}
+```
+
+**Alan tipleri**
+
+| Tip | Ne tutar | Ek özellikler |
+| --- | --- | --- |
+| `text`, `long_text` | Kısa ve uzun metin | `pattern` (biçim denetimi) |
+| `number` | Sayı | `unit`, `decimals`, `min`, `max` |
+| `date`, `datetime` | Tarih, tarih ve saat |  |
+| `boolean` | Evet ya da hayır |  |
+| `choice` | Seçim listesinden bir ya da (`many`) birkaç değer | `options` (liste kimliği) |
+| `link` | Başka bir kayıt türüne bağlantı | `to`, `many`, `max` |
+| `user` | Proje kullanıcısı | `roles` (seçilebilecek roller) |
+| `party` | Proje tarafı (firma) |  |
+| `file`, `photo` | Dosya, fotoğraf | `many`, `accept` |
+| `sequence` | Otomatik numara | `pattern`, örneğin `OBS-{0000}` |
+| `computed` | Aynı kaydın alanlarından hesaplanan değer | `formula` |
+| `rollup` | Bağlı kayıtlardan toplanan değer | Sonraki bölüm |
+| `drawing` | Çizim alanı (kaynak ağzı, paso) | İlk sürümde yok; tip ayrılmıştır |
+| `location` | Plan ya da 3D sahnede konum | İlk sürümde yok; tip ayrılmıştır |
+
+Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `help`.
+
+**Anahtar ve eski adlar.** `key`, kaydı insanların tanıdığı alanlardır ve proje içinde benzersizdir. Motor ayrıca her kayda değişmeyen bir iç kimlik verir; bağlantılar bu iç kimliğe yapılır. Bu sayede revizyonda bir kaynağın numarası değiştiğinde bağlı NDT raporları ve muayeneler kopmaz. `key_history: true` ise eski anahtar değerleri kayıtta saklanır, ekranda “önceki numaralar” olarak görünür ve arama eski numarayı da bulur (IS-7).
+
+**Alan grubu.** Aynı alanların bir listenin her öğesi için yinelenmesi tek kez tanımlanır. Aşağıdaki tanım, NDT yöntemleri listesindeki her yöntem için altı alan üretir (`rt.requirement_percent`, `pt.report_no` gibi). Listeye yeni bir yöntem eklemek, o yöntemin altı alanını kendiliğinden ekler.
+
+```json
+"field_groups": {
+  "ndt": {
+    "repeat_over": "ndt_methods",
+    "fields": {
+      "requirement_percent": { "type": "number", "unit": "%" },
+      "request":     { "type": "link", "to": "ndt_request" },
+      "report":      { "type": "link", "to": "ndt_report" },
+      "report_date": { "type": "date" },
+      "result":      { "type": "choice", "options": "acc_rej" },
+      "defect":      { "type": "long_text", "visible_when": { "field": "result", "is": "rej" } }
+    }
+  }
+}
+```
+
+**Ölçüler.** `measures`, bu kayıt türünün ilerleme ve toplam hesaplarında sayılabilecek büyüklüklerini adlandırır: adet, inch-dia, tonaj, metraj. Göstergeler ve 3D ilerleme bu adları kullanır.
+
+**Üst kayıt.** Bir kayıt türü `parent` alanıyla kendi türünden ya da başka türden bir üst kayda bağlanabilir (ekipman ve parçaları, tank ve levhaları). Üst kayıt zorunlu değildir; skid üzerindeki tek parça ekipmanın alt kaydı olmaz.
+
+**Seçim listeleri.** `option_lists` her öğe için kimlik, etiket, sıra ve isteğe bağlı renk tutar. Öğe silinmez, pasife alınır; eski kayıtlar bozulmaz.
+
+## Bağlantılar ve toplanan değerler
+
+Bağlantı her zaman iki yönlüdür ve toplanan değer bir bağlantı üzerinden hesaplanır; bu ikisi, modüllerin birbirinin verisini görmesini sağlar.
+
+**Bağlantı.** `link` alanı bir kaydı başka bir kayda bağlar. `many: true` ise çok sayıda kayda bağlanır; böylece bir NDT talebi birçok kaynağı, bir kaynak da birkaç talebi taşıyabilir (ND-5, TP-1). Motor karşı tarafı kendiliğinden kurar: kaynak ekranında “bu kaynağın talepleri” ayrıca tanımlanmadan görünür. Bağlı kayıt silinemez; önce bağlantı kaldırılır ya da kayıt iptal durumuna alınır.
+
+**Toplanan değer.** `rollup` alanı, bağlı kayıtları süzer ve tek bir değere indirir.
+
+```json
+"welder": {
+  "fields": {
+    "weld_count":  { "type": "rollup", "from": "weld.welders", "aggregate": "count" },
+    "rt_tested":   { "type": "rollup", "from": "weld.welders", "aggregate": "count",
+                     "where": { "field": "rt.result", "is_not": null } },
+    "reject_rate": { "type": "rollup", "metric": "rt_reject_rate", "by": "weld.welders" }
+  }
+}
+```
+
+| Özellik | Anlamı |
+| --- | --- |
+| `from` | Hangi bağlantı üzerinden: `kayıt_türü.alan` |
+| `where` | Yalnız bu koşulu sağlayan bağlı kayıtlar |
+| `aggregate` | `count`, `sum`, `min`, `max`, `avg`, `latest`, `percent` |
+| `measure` | Toplanacak ölçü adı (adet, inch-dia, tonaj) |
+| `metric` | Hazır bir göstergeyi bu kayda göre hesapla |
+
+**İlerleme.** `percent` toplamı, alt kayıtların ne kadarının bir koşulu sağladığını seçilen ölçüyle verir. Parçalı ekipmanın montaj yüzdesi tonajla, bir spool’un imalat yüzdesi inch-dia ile aynı yapıyla hesaplanır.
+
+```json
+"erected_percent": { "type": "rollup", "from": "children", "aggregate": "percent",
+                     "measure": "weight", "where": { "field": "state", "is": "erected" } }
+```
+
+Toplanan değerler kayıt değiştiğinde arka planda yenilenir; kullanıcı “güncelle” düğmesine basmaz.
+
+## İş akışları
+
+İş akışı, bir kaydın geçtiği adımların sıralı listesidir. İki biçimi vardır: her adımın gönderen ve onaylayanı olan muayene akışı ve kaydın elle ilerletildiği durum zinciri. İkisi de aynı yapıyla tanımlanır.
+
+```json
+"workflows": {
+  "weld_inspection": {
+    "record_type": "weld",
+    "state_field": "inspection_state",
+    "steps": [
+      { "id": "fitup",
+        "label": { "tr": "Fit-up muayenesi" },
+        "form": "fitup_form",
+        "submit_roles": ["qc_inspector", "subcon_quality"],
+        "approve_roles": ["qc_engineer"],
+        "points": { "client_qc": "witness", "third_party": "review" },
+        "reject": { "to": "fitup", "reason_list": "fitup_reject_causes", "photo": "optional" } },
+      { "id": "welding",
+        "label": { "tr": "Kaynak muayenesi" },
+        "form": "weld_form",
+        "requires": ["fitup"],
+        "submit_roles": ["qc_inspector", "subcon_quality"],
+        "approve_roles": ["qc_engineer"],
+        "reject": { "to": "welding", "reason_list": "weld_reject_causes" } }
+    ],
+    "separation_of_duty": true
+  }
+}
+```
+
+| Özellik | Anlamı |
+| --- | --- |
+| `form` | Bu adımda doldurulan form görünümü; adımın alanları buradan gelir |
+| `submit_roles`, `approve_roles` | Kim gönderir, kim onaylar. `approve_roles` boşsa adım onaysızdır |
+| `requires` | Önce tamamlanması gereken adımlar |
+| `points` | Taraf bazında muayene noktası türü: `hold` (onayı beklenir), `witness` (davet edilir), `review` (belge görür) |
+| `reject` | Ret yolu: hangi adıma döner, neden listesi, fotoğraf zorunluluğu |
+| `due_days` | Adımın süresi; aşılırsa bildirim gider |
+| `separation_of_duty` | Gönderen kişi aynı kaydı onaylayamaz |
+
+**Motorun akıştan ürettiği ekranlar.** Her adım için bir gönderim ekranı, bekleyen sayısını gösteren bir onay kuyruğu ve bir reddedilenler listesi kendiliğinden oluşur (SI-2, SI-5, SI-11). Bunlar ayrıca tanımlanmaz.
+
+**Ret kaydı.** Her ret; adım, neden, reddeden, tarih ve fotoğrafla ayrı bir satır olarak saklanır ve silinmez. Kayıt yeniden gönderilip onaylansa bile ret geçmişi kalır; müfettiş ve kaynakçı ret oranları bu satırlardan hesaplanır (SI-9).
+
+**Onay geri alma.** Onay silinmez; yetkili rol gerekçe yazarak geri alır ve geri alma da kaydedilir.
+
+**Durum zinciri.** Test paketi gibi kayıtlarda adımlar form değil durumdur. Zincire iki alan eklenir: kaydın o an hangi tarafta olduğu ve konum geçmişi (TP-2, TP-3).
+
+```json
+"test_package_status": {
+  "record_type": "test_package",
+  "kind": "status",
+  "states": ["not_received", "waiting_welding_ndt", "internal_line_check", "official_line_check",
+             "test_released", "test_completed", "blowing_completed", "reinstated"],
+  "held_by": { "field": "current_party", "history": true },
+  "transitions": "forward_and_back",
+  "guards": [ { "to": "test_released", "when": { "field": "open_punch_a", "is": 0 }, "else": "block" } ]
+}
+```
+
+`guards`, bir duruma geçişin koşulunu yazar: yukarıda A kategorisi açık punch varken paket teste serbest bırakılamaz.
+
+**Muayene planı.** Aynı akış her kalem için aynı adımları gerektirmeyebilir. `inspection_plans`, iş akışları parçasının içinde durur; kayıtları bir koşula göre gruplandırır ve her grup için hangi adımların geçerli olduğunu ve tarafların nokta türünü belirler. Bu, sahadaki ITP tablosunun karşılığıdır ve kalemler ile adımların matrisi olarak görüntülenir.
+
+```json
+"inspection_plans": [
+  { "workflow": "weld_inspection",
+    "when": { "field": "piping_class", "in": ["F06A", "F09A"] },
+    "steps": { "fitup":   { "points": { "client_qc": "hold" } },
+               "welding": { "points": { "client_qc": "witness" } } } }
+]
+```
+
+## Kurallar
+
+Kural, “şu olunca, şu koşulda, şunu yap” cümlesidir. Dört işi görür: alan doldurur, kayıt açar, aday arasından seçim yapar ve girişi denetler.
+
+```json
+"rules": [
+  { "id": "ndt_requirement",
+    "label": { "tr": "Hat sınıfına göre NDT yüzdesi" },
+    "on": ["create", "update:piping_class", "update:fluid_code"],
+    "record_type": "weld",
+    "lookup": { "table": "ndt_rule", "match": ["piping_class", "fluid_code", "weld_type"] },
+    "do": [ { "set": "{method}.requirement_percent", "to": "lookup.percent" } ],
+    "bulk": true }
+]
+```
+
+| Özellik | Değerler |
+| --- | --- |
+| `on` | `create`, `update` (isteğe bağlı alan adıyla), `step:<adım>:approved`, `step:<adım>:rejected`, `schedule`, `manual` |
+| `when` | Koşul; boşsa her zaman |
+| `lookup` | Bir kural tablosundan eşleşen satırı bul. Kural tablosu olağan bir kayıt türüdür; kullanıcı satır ekleyerek kuralı değiştirir |
+| `do` | `set` (alan doldur), `create` (kayıt aç), `assign` (adaydan seç), `notify` (bildir), `task` (görev aç) |
+| `check` | Denetim kuralı: koşul sağlanmazsa `block` (engelle) ya da `warn` (uyar) |
+| `bulk` | Mevcut kayıtlara toplu uygulanabilir. Uygulamadan önce etkilenecek kayıt sayısı gösterilir ve işlem tek adımda geri alınır (ND-2) |
+
+**Atama kuralı.** Ceza kaynağı seçimi gibi işler, adayları süzen ve sıralı ölçütlerle seçen bir `assign` işlemidir. Kullanıcı seçilen adayı elle değiştirebilir; değişiklik işaretlenir (ND-8, ND-9).
+
+```json
+{ "id": "penalty_welds",
+  "on": ["update:rt.result"],
+  "record_type": "weld",
+  "when": { "all": [ { "field": "rt.result", "is": "rej" }, { "field": "weld_type", "in": ["bw", "gw"] } ] },
+  "do": [ { "assign": "penalty_assignment",
+            "count": "settings.penalty_welds_per_reject",
+            "candidates": { "record_type": "weld", "where": { "field": "welders", "shares": "source.welders" } },
+            "prefer": [ "same:iso", "same:line_no", "nearest:size_inch", "nearest:weld_date" ] } ] }
+```
+
+**Denetim kuralı.** Giriş sırasında çalışır ve tutarsız kaydı engeller ya da uyarır. Kaynakçının seçilen WPS için nitelikli olup olmadığı böyle denetlenir.
+
+```json
+{ "id": "welder_qualified",
+  "on": ["step:welding:submit"],
+  "record_type": "weld",
+  "check": { "each": "welders", "field": "qualified_wps", "contains": "wps" },
+  "else": "block",
+  "message": { "tr": "Kaynakçı bu WPS için nitelikli değil." } }
+```
+
+**Kural kütüphanesi.** Standartlara dayanan hazır kural setleri motorla birlikte gelir ve tanımda adıyla çağrılır. Kütüphane kuralları her zaman dayandıkları maddeyi gösterir ve sonuçları mühendisin onayına sunulur. İlk sürümde kütüphane boştur; yapı hazırdır.
+
+**Koşul dili.** Koşullar küçük ve kapalı bir sözlükle yazılır: `is`, `is_not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains`, `shares`, `all`, `any`, `not`. Serbest kod yazılamaz; bu, yapay zekânın ürettiği her kuralın otomatik denetlenebilmesini sağlar.
+
+## Göstergeler
+
+Gösterge, adı olan ve tek yerde tanımlanan bir hesaptır. Panolar, raporlar, kayıt kartları ve 3D katmanları göstergeyi adıyla çağırır; aynı sayı her yerde aynı çıkar (QA-3).
+
+```json
+"metrics": {
+  "rt_reject_rate": {
+    "label": { "tr": "RT ret oranı" },
+    "record_type": "weld",
+    "where": { "all": [ { "field": "rt.result", "is_not": null }, { "field": "is_repair", "is": false } ] },
+    "variants": [
+      { "when": { "field": "size_inch", "gte": "settings.reject_rate_length_threshold_inch" },
+        "ratio": { "num": { "sum": "rt.defect_length" }, "den": { "sum": "weld_length" } } },
+      { "otherwise": true,
+        "ratio": { "num": { "count": { "field": "rt.result", "is": "rej" } }, "den": { "count": "*" } } }
+    ],
+    "format": "percent",
+    "group_by": ["company", "welders", "week:weld_date", "size_inch"]
+  }
+}
+```
+
+| Özellik | Anlamı |
+| --- | --- |
+| `where` | Hesaba giren kayıtlar |
+| Ölçüm | `count`, `sum`, `avg`, `ratio` ya da kayıt türünün bir ölçüsü (`measure: "inch_dia"`) |
+| `variants` | Koşula göre farklı hesap. Yukarıda büyük çaplar boy, küçük çaplar adet üzerinden hesaplanır ve eşik ayardan gelir (RR-1) |
+| `group_by` | İzin verilen kırılımlar: alan, bağlı kayıt ya da zaman dilimi (`day`, `week`, `month`) |
+| `target` | Hedef değer ya da eşik; aşılınca renk ve bildirim |
+
+**Bekleyen iş de bir göstergedir.** NDT bekleyen işi, gereken adet ile raporlanan adedin farkıdır ve iki göstergenin birleşimi olarak yazılır. Hangi kaynakların süreç yüzdesine sayılacağı `where` koşuluyla belirlenir; kaynakçının ilk üretim kaynakları ve ceza kaynakları böyle dışarıda bırakılır (ND-3, ND-4).
+
+**Gruplandırma.** Kaynakçı kategorileri gibi mühendisin tercihine bağlı sınıflandırmalar `groupings` altında koşul listesi olarak tanımlanır ve her göstergede kırılım olarak kullanılabilir. Kullanıcı grupları ayar ekranından değiştirir (PR-3).
+
+**Göstergeler yapay zekâsız çalışır.** Hepsi veri tabanı sorgusuna çevrilir ve bakiye harcamaz. Yapay zekâ analizi göstergelerin sonucunu girdi olarak alır, sayıları yeniden hesaplamaz.
+
+## Görünümler ve toplu düzenleme
+
+Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. En önemlisi tablodur: Excel gibi davranır ve toplu veri girişini çözer.
+
+| Tip | Ne gösterir | İlk sürüm |
+| --- | --- | --- |
+| `grid` | Kayıtların Excel benzeri tablosu | Evet |
+| `form` | Tek kaydın giriş ya da düzenleme formu; iş akışı adımları bunu kullanır | Evet |
+| `detail` | Tek kaydın tüm bilgisi, bağlı kayıtları ve geçmişi | Evet |
+| `queue` | Onay kuyruğu; iş akışından kendiliğinden üretilir | Evet |
+| `dashboard` | Gösterge kartları, grafikler ve özet tablolar | Evet |
+| `matrix` | İki eksenli tablo: muayene planı, WPS matrisi, durum ve taraf dağılımı | Evet |
+| `scene` | 3D saha görünümü | Faz 4 |
+| `plan` | Plan resmi üzerinde işaretleme (RT güvenlik bölgesi) | Sonra |
+
+```json
+"views": {
+  "weld_log_grid": {
+    "type": "grid",
+    "record_type": "weld",
+    "columns": ["iso", "spool_no", "weld_no", "weld_type", "size_inch", "group:ndt", "test_package"],
+    "frozen": 3,
+    "filters": ["company", "area", "weld_date", "inspection_state"],
+    "saved_filters": [ { "label": { "tr": "RT bekleyenler" }, "where": { … } } ],
+    "edit": "inline",
+    "export": ["xlsx", "template:official_weld_log"]
+  }
+}
+```
+
+**Tablonun toplu düzenleme davranışı.** Her `grid` görünümü, tanımda ayrıca yazılmadan şunları yapar. Bu liste motorun sözüdür ve ilk sürümün kabul ölçütüdür.
+
+| Davranış | Ayrıntı |
+| --- | --- |
+| Hücrede düzenleme | Hücreye tıklayıp yazılır; Enter aşağı, Tab sağa geçer |
+| Çoklu seçim | Fare ile sürükleyerek ya da Shift ve ok tuşlarıyla hücre aralığı seçilir |
+| Aşağı doldurma | Ctrl+D, seçimin en üst hücresini aşağıdaki seçili hücrelere kopyalar |
+| Sürükleyerek doldurma | Hücrenin köşesinden çekilerek değer aşağı ya da yana çoğaltılır |
+| Kopyala ve yapıştır | Excel’den kopyalanan çok hücreli blok tabloya yapıştırılır; tablodan Excel’e de kopyalanır |
+| Toplu atama | Satırlar seçilir, bir alan için tek değer girilir, hepsine yazılır |
+| Denetim | Yazılan her değer alan tipine ve denetim kurallarına göre anında sınanır; hatalı hücre işaretlenir ve kaydedilmez |
+| Geri alma | Ctrl+Z son işlemi geri alır; çok hücreli yapıştırma ya da doldurma tek işlem sayılır |
+| Yetki | Kullanıcının düzenleyemeyeceği hücreler kilitlidir; toplu işlem onları atlar ve kaç hücrenin atlandığını bildirir |
+| Geçmiş | Toplu değişiklik her kayıtta ayrı geçmiş satırı oluşturur ve tek bir işlem kimliğiyle birbirine bağlanır |
+
+Ctrl+D yalnızca bir örnektir; ilke, Excel’de alışılmış her veri girişi kısayolunun tabloda da çalışmasıdır. İlk sürüm şunları da kapsar:
+
+- Tüm satırı ya da tüm sütunu başlığından seçme, kopyalama ve başka satıra ya da sütuna yapıştırma.
+- Ctrl+R ile sağa doldurma.
+- Satırı çoğaltma: seçili kayıttan anahtar alanları boş bırakılmış yeni kayıt açma.
+- Tablonun altına çok satır yapıştırarak toplu yeni kayıt açma.
+- Sütunda bul ve değiştir.
+- Ardışık numaraları sürükleyerek artırma (W01, W02, W03).
+- Seçim listesi ve bağlantı alanlarında yazarak arama; yapıştırılan metin listedeki değerle eşleştirilir.
+
+**İş akışı alanlarında toplu giriş.** Onay gerektiren alanlar tabloda doğrudan değiştirilemez; ancak gönderim toplu yapılabilir. Kullanıcı elli kaynağı seçer, fit-up tarihini ve heat numaralarını tabloda doldurur ve hepsini tek seferde onaya gönderir.
+
+**Pano.** `dashboard` görünümü, her biri bir göstergeye bağlı parçalardan oluşur: sayı kartı, çizgi ya da çubuk grafik, kırılım tablosu. Parça yalnız göstergeyi, kırılımı ve dönemi adlandırır; hesap göstergededir.
+
+## İçe aktarma, şablonlar ve paket çıktılar
+
+Üç parça veriyi dosyalarla alıp verir: içe aktarma Excel’i kayda çevirir, şablon kaydı belgeye çevirir, paket çıktı birkaç belgeyi tek dosyada toplar.
+
+**İçe aktarma eşleştirmesi.** Bir kez tanımlanır, her yüklemede yeniden kullanılır.
+
+```json
+"imports": {
+  "subcon_weld_update": {
+    "record_type": "weld",
+    "match": ["iso", "spool_no", "weld_no"],
+    "mode": "update",
+    "columns": { "ISO NO": "iso", "SPOOL": "spool_no", "WELD NO": "weld_no", "WELD DATE": "weld_date", "WELDER 1": "welders[0]" },
+    "restrict_to_party": true,
+    "approval_roles": ["qc_engineer"]
+  }
+}
+```
+
+| Özellik | Anlamı |
+| --- | --- |
+| `mode` | `insert` (yalnız yeni), `update` (yalnız mevcut), `upsert` (ikisi) |
+| `match` | Satırı mevcut kayıtla eşleyen alanlar; eski anahtarlar da denenir |
+| `restrict_to_party` | Yükleyen yalnız kendi tarafının kayıtlarını değiştirebilir (WL-7) |
+| `approval_roles` | Yazılmadan önce onay gerekiyorsa kimden |
+
+Her yükleme dört aşamadan geçer: yükle, analiz et, sonucu göster, onayla yaz. Analiz satırları yeni, değişen, değişmeyen ve sorunlu diye ayırır; sorunlu satırlar nedeniyle birlikte ayrı bir Excel olarak geri verilir. Yükleme kaydı dosyayı, yükleyeni, onaylayanı ve satır sayılarını tutar; yükleme bütün olarak geri alınabilir (WL-5, SI-7).
+
+**Belge şablonu.** Müşterinin kendi Excel ya da Word dosyasıdır; içindeki yer tutucular alanlara bağlanır.
+
+```json
+"templates": {
+  "ndt_request_form": {
+    "file": "templates/ndt_request.xlsx",
+    "scope": "record",
+    "record_type": "ndt_request",
+    "bindings": { "{{request_no}}": "request_no", "{{date}}": "request_date", "{{method}}": "method.label" },
+    "tables": [ { "anchor": "{{welds}}", "rows": "welds", "columns": ["iso", "weld_no", "size_inch", "welders"] } ],
+    "output": ["xlsx", "pdf"]
+  }
+}
+```
+
+`scope` üç değerden biridir: `record` (tek kayıt), `list` (süzülmüş kayıtlar, örneğin resmi weld log) ve `bundle` (paket çıktı).
+
+**Paket çıktı.** Sıralı bir parça listesidir: şablondan üretilen belgeler ve kayıtlara ekli dosyalar. Test paketinin tamamı böyle tek PDF ya da ZIP olur (TP-5, TP-6).
+
+```json
+"test_package_dossier": {
+  "scope": "bundle", "record_type": "test_package",
+  "parts": [ { "template": "tp_cover" }, { "template": "tp_weld_list" },
+             { "files": "welds.iso.drawing" }, { "files": "welds.ndt.report.file" }, { "files": "signed_documents" } ],
+  "output": ["pdf", "zip"]
+}
+```
+
+**İmzalı belgenin dönüşü.** Üretilen her belge bir belge kaydı oluşturur; imzalı taraması bu kayda geri yüklenir ve ilgili kaydın dosyası olur.
+
+## 3D
+
+`scene` parçası iki listedir: geometrinin nereden geldiğini söyleyen kaynaklar ve neyin hangi renkte görüneceğini söyleyen katmanlar. Geometri dosyası durum taşımaz; renk her zaman güncel kayıttan gelir.
+
+```json
+"scene": {
+  "origin": { "e": 529.0, "n": 1094.3, "el": 108.4 },
+  "ground": { "image": "files/layout.webp", "fit": [ { "px": [120, 80], "en": [0, 0] }, { "px": [2210, 1480], "en": [1300, 1900] } ] },
+  "sources": [
+    { "id": "iso_routes", "generator": "iso_pdf", "from": "isometric.drawing",
+      "objects": { "segment": { "record_type": "spool", "match": ["iso", "spool_no"] },
+                   "point":   { "record_type": "weld",  "match": ["iso", "weld_no"] } } }
+  ],
+  "layers": [
+    { "id": "fabrication", "label": { "tr": "İmalat durumu" },
+      "target": "spool", "color_by": "shop_done_percent",
+      "scale": [ { "is": 100, "color": "green" }, { "gt": 0, "color": "gray" }, { "otherwise": true, "color": "faded" } ] },
+    { "id": "by_test_package", "label": { "tr": "Test paketine göre" },
+      "target": "spool", "color_by": "test_package", "palette": "categorical" }
+  ]
+}
+```
+
+**Geometri kaynakları.** Her kaynak bir üreteci adlandırır ve üretilen nesnelerin hangi kayda bağlanacağını söyler. Üreteçler motorun genişleme noktasıdır.
+
+| Üreteç | Girdi | Durum |
+| --- | --- | --- |
+| `iso_pdf` | İzometri PDF’i | Faz 4; rota kurma adımı henüz kanıtlanmadı |
+| `pipe_file` | Tasarım yazılımından boru dosyası (PCF, IDF) | Faz 4 |
+| `model_file` | Hazır 3D model (IFC, glTF) | Sonra |
+| `primitive` | Kayıttaki konum ve ölçülerden basit gövde: kutu, silindir | Sonra; ekipman için |
+| `plate_layout` | Tank çapı, kat sayısı ve levha ölçüleri | Sonra |
+
+**Katman.** `target` boyanacak kayıt türü, `color_by` bir alan, toplanan değer ya da göstergedir. Sayısal değer için `scale` (aralık ve renk), kategorik değer için `palette` kullanılır. `visible_when` ile koşula uymayan nesneler gizlenir. Kullanıcı “testi biten paketleri yeşil yap” dediğinde yapay zekâ bu listeye bir katman ekler.
+
+**Nesne ve kayıt eşleşmesi.** Bir nesne kayıtla eşleşmezse sahnede nötr renkte görünür ve “kaydı olmayan nesneler” listesine düşer; kaydı olup nesnesi olmayanlar da ayrı listelenir. Mevcut 3D sitesindeki “weld log’da var, çizimi yok” listesi bunun karşılığıdır.
+
+## Roller ve yetkiler
+
+Rol, projeye özel bir yetki kümesidir ve dört düzeyde yazılır: modül, kayıt türü, iş akışı adımı ve alan. Aşağıdaki on bir rol, ilk paketlerle gelecek varsayılan öneridir ve müşteri değiştirebilir. Her rol birleştirilmiş tanımda proje düzeyinde tanımlanır ve geldiği paketi `package` alanında taşır. Bir rol, ona atıf yapan en alttaki pakette durur: NCR ve görev akışları dokuz role atıf yaptığı için dokuzu `core`'dadır; NDT firması `welding`'de, işveren saha ve devreye alma `piping`'dedir. Roldeki yetkiler hedeflerine aittir ve atıf kuralına tabi değildir; bir paket, gerektirdiği paketin rolüne `extend_roles` ile yetki ekler.
+
+```json
+"roles": {
+  "subcon_quality": {
+    "label": { "tr": "Taşeron kalite sorumlusu" },
+    "package": "core",
+    "party_scope": "own",
+    "modules": ["weld_log", "inspections", "punch", "ncr"],
+    "records": { "weld": ["read", "update"], "punch_item": ["read", "create", "update"] },
+    "hidden_fields": { "welder": ["id_document"] },
+    "definition": "none", "ai_spend": false
+  }
+}
+```
+
+`party_scope: "own"` rolü yalnız kendi firmasının kayıtlarıyla sınırlar. İş akışı adımı yetkileri rolde değil, adımın `submit_roles` ve `approve_roles` listelerinde durur.
+
+**Roller sabit değildir.** Aşağıdaki liste yalnızca başlangıç önerisidir. Proje yöneticisi bir rol yönetimi ekranından yeni rol oluşturur, mevcut rolü kopyalar, adını değiştirir, kaldırır ve dört düzeydeki her yetkiyi tek tek açıp kapatır. Bu işlemler tanım değişikliğidir: yapay zekâ gerektirmez, bakiye harcamaz, sürüm olarak saklanır ve geri alınabilir. İki koruma vardır: bir adımı onaylayabilecek hiçbir rol kalmıyorsa değişiklik uygulanmaz, ve içinde kullanıcı bulunan bir rol kaldırılmadan önce kullanıcıların hangi role taşınacağı sorulur.
+
+**Önerilen roller**
+
+| Rol | Taraf | Özeti |
+| --- | --- | --- |
+| Proje yöneticisi | Yüklenici | Kullanıcılar, proje tanımı ve yapay zekâ bakiyesi |
+| Kalite mühendisi | Yüklenici | Yüklenici tarafının onay yetkilisi |
+| İnspektör | Yüklenici | Fit-up ve gözle muayeneyi gönderir, NDT talebi açar |
+| Kaynak mühendisi | Yüklenici | WPS, PQR, kaynakçı sicili ve kaynakçı testleri |
+| İmalat ve saha mühendisi | Yüklenici | Weld log, izometri, test paketi hazırlığı |
+| Taşeron kalite sorumlusu | Taşeron | Yalnız kendi firmasının kayıtlarını görür ve girer |
+| NDT firması | Üçüncü taraf | NDT raporu girer |
+| İşveren kalite | İşveren | Durma ve tanık noktalarını, uygunsuzluk ve punch kapanışını onaylar |
+| Üçüncü taraf muayene | Üçüncü taraf | Tanık ve durma noktaları, kaynakçı testi şahitliği |
+| İşveren saha ve devreye alma | İşveren | Test paketi ve punch kabulü |
+| Salt okunur | Herhangi | Yönetim ve denetçi |
+
+**Varsayılan kurallar**
+
+- Gönderen kişi aynı kaydı onaylayamaz.
+- Taşeron rolleri yalnız kendi firmasının kayıtlarını görür; başka firmaların kaynakçıları ve kayıtları gizlidir.
+- İşveren ve üçüncü taraf rolleri yalnız muayene planında kendilerine durma ya da tanık noktası verilmiş adımları onaylar; diğerlerini görür.
+- Onay silinmez, gerekçeyle geri alınır.
+- Proje tanımını değiştirmek ve yapay zekâ bakiyesi harcamak ayrı iki yetkidir; varsayılan olarak yalnız proje yöneticisindedir. Kullanım kişi bazında raporlanır.
+
+Eylem bazında tam yetki matrisi (on sekiz eylem, on bir rol) boru paketinin tanımıyla birlikte yazılacaktır; bu öneri sahadaki yaygın düzene dayanır ve 18 Aralık 2026’da onaylandı.
+
+## Zamanlanmış işler ve dış veri
+
+Zamanlanmış iş, belirli saatte kendiliğinden çalışan bir işlemdir; dış veri kaynağı, motorun dışından düzenli çekilen veridir.
+
+```json
+"schedules": [
+  { "id": "daily_weld_log_mail", "at": "08:00", "days": "weekdays",
+    "do": { "send": { "template": "official_weld_log", "to": "lists.daily_report" } } },
+  { "id": "weekly_improvement", "at": "mon 08:00",
+    "do": { "analysis": "welding_process_improvement", "period_days": 21 }, "uses_ai": true },
+  { "id": "pending_approvals", "every": "4h",
+    "do": { "notify": { "queue": "weld_inspection", "to": "approvers" } } }
+],
+"data_sources": [
+  { "id": "weather", "type": "weather", "location": { "lat": 41.57, "lon": 32.05 },
+    "history_days": 365, "forecast_days": 14,
+    "fields": ["temp_min", "temp_max", "wind_max", "rain_mm", "humidity"],
+    "record_type": "weather_day" }
+]
+```
+
+- `do` dört işlemden biridir: `send` (şablonu üret ve gönder), `analysis` (yapay zekâ analizi çalıştır ve arşivle), `notify` (bildir) ve `rule` (bir kuralı çalıştır).
+- `uses_ai: true` olan işler bakiye harcar. Bu işler için aylık üst sınır konur ve bakiye yetmezse iş atlanıp proje yöneticisine bildirilir.
+- Dış veri olağan bir kayıt türüne yazılır. Hava verisi günlük kayıt olur; kurallar ve göstergeler onu diğer kayıtlar gibi kullanır. Örnekteki konum yer tutucudur.
+
+## Boru paketinin şemadaki karşılığı
+
+Mevcut sitenin her modülü şemanın parçalarıyla kurulabiliyor; aşağıdaki tablo hangi modülün hangi parçalardan oluşacağını gösterir. Boru paketinin tam tanımı bu tablodan yazılacaktır. Karar 0002'den sonra bu modüller üç pakete dağılır: Gözlem ve NCR ile Görevler `core`, Kaynakçı ve WPS `welding`, diğerleri `piping` paketindedir ("Paketler" bölümündeki tablo).
+
+| Modül | Kayıt türleri | İş akışları | Kurallar | Göstergeler |
+| --- | --- | --- | --- | --- |
+| Weld log | Kaynak, spool, izometri, hat |  | NDT yüzdesi atama | Kaynak adedi, inch-dia, ilerleme |
+| Saha muayeneleri | Kaynak (adım alanları), ret kaydı | Fit-up ve kaynak muayenesi | Kaynakçı nitelik denetimi | Müfettiş ret oranı |
+| NDT | NDT kuralı, talep, rapor, ceza ataması | Talep durumu | Ceza kaynağı atama, talebe otomatik ekleme | Bekleyen iş, ret oranı, tamir oranı |
+| İzometriler | İzometri, çıkarılan kaynak taslağı | Çıkar, incele, uygula | Revizyon farkı | Eşleşen ve eşleşmeyen kaynak |
+| Test paketleri | Test paketi, punch kalemi, belge | Paket durum zinciri, punch kapanışı | Teste serbest bırakma koşulu | Durum ve taraf dağılımı |
+| Gözlem ve NCR | Uygunsuzluk | Açma, kabul, faaliyet, kapatma, kalite güvence onayı | Süre aşımı bildirimi | Açık ve kapanan sayısı |
+| Kaynakçı ve WPS | Kaynakçı, WPS, PQR, sarf malzeme, makine | Kaynakçı testi | Süre sonu uyarısı, ilk üç kaynak RT’si | Kaynakçı üretimi ve ret oranı |
+| Görevler | Görev | Açık, tamamlandı | Analizden görev açma | Açık ve geciken görev |
+| Raporlama |  |  |  | Yukarıdaki göstergelerden panolar |
+
+**Şemada karşılığı eksik kalan iki iş**
+
+- **İzometriden veri çıkarma** bir kural değil, motorun yapay zekâ katmanındaki hazır bir işlemdir. Tanım yalnız çıkarılan alanların hangi kayıt türüne yazılacağını söyler.
+- **RT güvenlik bölgesi haritası** `plan` görünümünü gerektirir; ilk sürümde yoktur.
+
+## Kaynakçı testi akışı önerisi
+
+Kaynakçı testi, talepten saha kaynakçı numarasının verilmesine kadar sekiz adımlı bir akıştır. Mevcut sitede yoktur; aşağıdaki öneri sahadaki yaygın düzene dayanır ve 18 Aralık 2026’da onaylandı.
+
+| No | Adım | Kim | Kaydedilen | Sonraki durum |
+| --- | --- | --- | --- | --- |
+| 1 | Talep | Kaynak mühendisi | Kaynakçı, firma, standart, WPS, yöntem, malzeme, kalınlık, çap, pozisyon | Talep edildi |
+| 2 | Onay ve planlama | Kalite mühendisi; gerekirse işveren | Test eden kişi ve kuruluş, tarih | Planlandı |
+| 3 | Test kaynağı | Test eden ya da üçüncü taraf şahitliğinde | Kupon numarası, parametreler, tarih, fotoğraf | Kaynak yapıldı |
+| 4 | Gözle muayene | İnspektör | Sonuç | Uygun ya da ret |
+| 5 | NDT ve mekanik test | NDT firması girer, kalite mühendisi onaylar | Yöntem, rapor numarası, sonuç, rapor dosyası | Sonuç bekleniyor |
+| 6 | Karar | Test eden ya da üçüncü taraf | Başarılı ya da başarısız | Başarılı ya da başarısız |
+| 7 | Sertifika | Kaynak mühendisi yükler, kalite mühendisi onaylar | Sertifika numarası, kapsam, tarih, dosya | Sertifikalı |
+| 8 | Saha numarası | Kaynak mühendisi atar | Saha kaynakçı numarası | Aktif |
+
+**Kayıt türleri.** Test talebi, test kuponu, test sonucu, yeterlilik (sertifika), kaynakçı ve test eden. Bir kaynakçının birden çok yeterliliği olur; her yeterlilik kendi kapsamını ve bitiş tarihini taşır.
+
+**Kapsam önerisi.** Sistem testten yeterliliğin kapsamını önerir: yöntem, malzeme grubu, kalınlık ve çap aralığı, pozisyon, dolgu malzemesi türü. Değerler standardın tablolarından gelir; sistem öneriyi dayandığı maddeyle gösterir, kapsamı kaynak mühendisi onaylar. Bu, kural kütüphanesinin ilk içeriği olacaktır ve standart tabloları birincil metinden doğrulanmadan yüklenmeyecektir.
+
+**Ret ve tekrar.** Başarısız testte yeni talep aynı kaynakçıya bağlanır ve deneme sayısı tutulur. Tekrar test koşulları standarda göre değişir ve doğrulanmalıdır.
+
+**Süreklilik ve süre sonu.** Sistem kaynakçının her yöntemdeki son kaynak tarihini weld log’dan alır. Bitişe ya da süreklilik sınırına yaklaşıldığında uyarır, sınır aşılınca yeterliliği askıya alır. Süreler (altı ay kullanılmama, geçerlilik yılı) standarda göre ayardır; değerleri doğrulanmalıdır.
+
+**Kaynak muayenesindeki denetimler**
+
+| Denetim | Sonuç |
+| --- | --- |
+| Kaynakçı aktif ve saha numarası var | Engeller |
+| Yeterlilik süresi dolmamış ve süreklilik bozulmamış | Engeller |
+| Yöntem, malzeme grubu ve pozisyon kapsam içinde | Engeller |
+| Kalınlık ve çap kapsam içinde | Engeller; mühendis gerekçeyle istisna açabilir |
+| WPS onaylı ve PQR’a bağlı | Engeller |
+| Yeterlilik bitişine 30 günden az kalmış | Uyarır |
+| Kaynakçı başka firmaya kayıtlı | Uyarır |
+
+Hangi denetimin engelleyeceği, hangisinin uyaracağı proje ayarıdır; tablo önerilen varsayılandır.
+
+## Tasarım sınavı
+
+Şema, boru dışındaki üç disiplinle sınandı ve dokuz bulgu çıktı: beşi şemanın ilk sürümüne eklendi, ikisi sonraya bırakıldı, ikisi şema değişikliği gerektirmiyor. Sınavı, şemayı yazmayan ayrı bir inceleyici yaptı: API 650 tank montajı, döner ekipman montajı ve çelik yapı montajını bu şemayla tarif etmeye çalıştı ve sığmayan yerleri raporladı.
+
+**Sığan kısımlar.** Üç disiplinde de kayıt türleri, muayene akışları, durum zincirleri, tablodan kural, tonaj ve boy ile ilerleme, 3D renk katmanları ve parçalı ya da tek parça ekipman mevcut yapıyla tarif edilebildi.
+
+**Bulgular ve kararlar**
+
+| Bulgu | Nerede çıktı | Karar |
+| --- | --- | --- |
+| Ölçüm seti için yapı yok: bir muayenede çok okuma, tolerans, geçti ya da kaldı | Tank boyut kontrolleri, hizalama okumaları, boya kalınlığı | Şimdi eklendi: `table` alan tipi |
+| Kayıtlar arası soru sorulamıyor: “kaynakçının daha önce onaylı dikişi var mı”, “bir önceki okuma” | Tankta kaynakçının ilk dikişi, oturma ölçümleri | Şimdi eklendi: `related` koşulu ve `previous` toplamı |
+| Tekrarlayan adım yok: geçene kadar yinelenen deneme | Yağ flushing numuneleri, tekrar testler, hidrotest dolum aşamaları | Şimdi eklendi: adımda `repeat` |
+| Çoktan çoğa bağlantıda ek bilgi tutulamıyor: hangi kaynakçı dikişin hangi metresini yaptı, hangi cıvata lotu hangi bağlantıda | Tank dikişleri, cıvatalı bağlantılar | Şimdi eklendi: bağlantıda `through` |
+| Konum bilgisi yok: dikiş boyunca metre aralığı, tank çevresinde açı | RT noktası ve hata yeri | Şimdi eklendi: `range` alan tipi; görsel gösterimi sonra |
+| Örnekleme kuralı yok: yüzde, en az adet, başarısızlıkta kapsamı genişlet, rastgele seçim | RT noktaları, cıvata sıkma kontrolü | Sonra; kurallarda `sample` işlemi için yer ayrıldı |
+| İki katlı toplama yok: alan ortalamalarının en küçüğü | Boya kalınlığı kabul ölçütü | Sonra; `table` alanındaki grup toplamı çoğu durumu karşılar |
+| Ölçü aleti ve kalibrasyon izlenebilirliği yok | Üç disiplin | Şema değişikliği gerekmez: ortak modülde ölçü aleti kayıt türü ve süresi dolmuş aleti engelleyen denetim kuralı |
+| Standart tabloları boş | Üç disiplin | Bilinen durum; kural kütüphanesi paketlerle birlikte dolacak |
+
+**Eklenen beş yapı**
+
+`table` alan tipi, kaydın içinde satırlardan oluşan bir okuma setidir. Sütunları tanımlıdır, satırları serbest ya da bir listeye bağlıdır, tolerans bir ifadedir ve sonuç kendiliğinden hesaplanır. Tablo görünümündeki bütün toplu giriş davranışları burada da geçerlidir.
+
+```json
+"readings": {
+  "type": "table",
+  "rows": { "over": "dial_positions" },
+  "columns": {
+    "vertical":   { "type": "number", "unit": "mm", "decimals": 2 },
+    "horizontal": { "type": "number", "unit": "mm", "decimals": 2 }
+  },
+  "tolerance": { "abs_max": "settings.alignment_tolerance_mm" },
+  "result": "all_within",
+  "summary": { "max_abs": "max", "average": "avg" },
+  "instrument": { "type": "link", "to": "instrument", "required": true }
+}
+```
+
+`related` koşulu, başka kayıtlara bakarak karar verir. Aşağıdaki koşul, kaynakçının daha önce RT’den geçmiş dikişi yoksa doğrudur.
+
+```json
+{ "related": "weld", "where": { "all": [ { "field": "welders", "shares": "this.welders" },
+                                       { "field": "rt.result", "is": "acc" } ] },
+  "count": { "is": 0 } }
+```
+
+`previous` toplamı, aynı üst kaydın bir önceki satırını verir; oturma ölçümünde “önceki okumaya göre fark” böyle hesaplanır.
+
+`repeat`, bir adımın geçene kadar yinelenmesini sağlar. Her deneme kendi sonucu ve tarihiyle saklanır; deneme sayısı gösterge olarak kullanılabilir.
+
+```json
+{ "id": "flushing_sample", "form": "sample_form", "repeat": { "until": { "field": "result", "is": "pass" }, "max": 10 } }
+```
+
+`through`, çoklu bağlantının her bağına alan ekler.
+
+```json
+"welders": { "type": "link", "to": "welder", "many": true,
+             "through": { "from_m": { "type": "number", "unit": "m" }, "to_m": { "type": "number", "unit": "m" }, "pass": { "type": "choice", "options": "weld_passes" } } }
+```
+
+`range` alan tipi bir başlangıç ve bitiş değeri tutar (metre, açı, kot). Hata yeri ve RT noktası böyle kaydedilir; 3D ve plan üzerinde gösterimi sonraki sürümdedir.
+
+**Sınavın sınırı.** Sınav kâğıt üzerinde ve tek inceleyiciyle yapıldı; inceleyici API 650 ve benzeri standartların maddelerini metinden doğrulamadı. Asıl sınav, tank ya da ekipman paketinin gerçek belgelerle (ITP, form şablonları) tanımlanması olacaktır.
+
+## Paket yazımından gelen düzeltmeler
+
+Boru paketinin tamamı bu şemayla yazıldı ve yazım 47 belirsizlik ile 17 ifade edilemeyen gereksinim çıkardı. Bu bölüm her biri için verilen kararı kaydeder. Bundan sonra geçerli kaynak, makinece okunur şema dosyasıdır (`definition.schema.json`); bu doküman onu açıklar ve örnekleri kısaltılmıştır.
+
+**Kabul edilen eklemeler.** Aşağıdakiler şema dosyasında ve boru paketinde uygulanmış durumdadır.
+
+| Konu | Karar |
+| --- | --- |
+| Sabit ile atıf | Alan atıfları önekle yazılır: `this.`, `item.`, `source.`, `lookup.`, `link.`, `settings.`; ayrıca `today`. Öneksiz her metin sabittir |
+| `each` | Koşul, çoklu bağlantıdaki her kayıt için ayrı sınanır; koşul sözlüğüne eklendi |
+| Hesap ifadesi | Hesaplanan alan ve gösterge birleşimi için küçük bir ifade biçimi: sayı, alan yolu, `{op, args}` (toplama, çıkarma, çarpma, bölme, en küçük, en büyük, yuvarlama, gün farkı, gün ekleme, birleştirme) ve `{cases}`. Serbest kod yoktur |
+| Kategorik hesap | Hesaplanan alan bir seçim listesine bağlanabilir; durum alanları kural yazmadan türetilir |
+| Toplanan değerde alan | `sum`, `min`, `max`, `avg`, `latest`, `previous` için toplanacak alan `field` ile verilir |
+| Alan grubunda istisna | `only_for` ile bir alan yalnız bazı öğelere açılır (hata boyu yalnız RT ve PAUT) |
+| Akış durumu | Muayene akışının durum değeri `<adım>:pending`, `:approved` ya da `:rejected` olur |
+| Adım olayları | Motor, gönderim, onay, ret ve geri alma olaylarını `step_event` adıyla sorgulanabilir kılar; inspektör ret oranı buradan hesaplanır |
+| Muayene noktaları | `points` anahtarları taraf değil roldur |
+| Durum zinciri | Durumlar etiket ve rol taşıyan nesnelerdir; `transitions`: `forward`, `forward_and_back`, `any` ya da açık liste. Kaydın kimde olduğu firma değil seçim listesidir (aynı firmanın kalite ve inşaat birimleri ayrılır) |
+| Tetikleyiciler | `step:<adım>:submit` eklendi |
+| Onay geri alma | Yetkili roller akışta `revoke_roles` ile yazılır |
+| Motor işlemi | Adıma `operation` bağlanabilir; izometriden veri çıkarma ve weld log’a uygulama böyle çağrılır |
+| Atama ve kayıt açma | `source_field`, `target_field` ve `collect` (seçili kayıtlardan tek kayıt açma); görev açmanın gövdesi tanımlandı |
+| Denetimin şiddeti | `else` bir ayarı gösterebilir: engelle, uyar, kapalı. Mühendisin gerekçeli istisnası `exception_field` ile açılır |
+| Bağın ek alanları | `through` alanları kuralda `link.<alan>` ile okunur |
+| Görünümler | Tabloda kalıcı süzgeç, sıralama, bağlı içe aktarmalar ve seçili satırlarda çalışan işlemler; formda telefon işareti; alt menü (karar 0002 ile kaldırıldı); kuyruk ayrıca tanımlanabilir |
+| İçe aktarma | `submit_step` ile yüklenen satırlar doğrudan onaya gönderilir |
+| Roller | Kayıt düzeyinde altı eylem: okuma, oluşturma, düzenleme, silme, dışa aktarma, içe aktarma. Tanım yetkisi üç düzey: yok, görür, düzenler. Kullanıcı yönetimi ayrı yetkidir |
+| Zamanlanmış analiz | Girdi göstergeleri, arşiv kayıt türü ve zorunlu aylık bakiye üst sınırı |
+| Alıcı listeleri ve gruplamalar | `project.lists` ve `project.groupings` altında durur |
+| Etiketler | Her etiket projenin bütün dillerinde bulunmak zorundadır |
+
+**Değiştirilecek bir yapı.** Kaynaktaki NDT talep ve rapor bağlantıları ile talep ve rapordaki kaynak listesi aynı ilişkiyi iki yerde tutuyor ve kurallarla eşitleniyor. Bu, “hiçbir bilgi iki yerde yazılmaz” ilkesine aykırıdır. Karar: ilişki yalnız talep ve raporda durur; her kaynağın sonucu, hata bilgisi ve film numarası o bağın ek alanlarıdır. Kaynaktaki yöntem alanları (talep, rapor, tarih, sonuç) bu bağlardan toplanan değerlere dönüşür. Şema dosyası ve paket bu karara göre güncellenecektir; kodun ilk işlerinden biridir.
+
+**İfade edilemeyenler için kararlar**
+
+| Gereksinim | Karar | Ne zaman |
+| --- | --- | --- |
+| Kaynakçı başına günlük ortalama (PR-1) | Toplamlara `count_distinct` eklenir | Faz 1 |
+| Yüzde dağılım (TP-10) | Göstergeye `share_of` eklenir: değerin grup toplamına oranı | Faz 2 |
+| Yöntem bazında yinelenen göstergeler | Göstergeye `repeat_over` eklenir; yedi yöntem için tek tanım yeter | Faz 2 |
+| Kuyrukta kayıtlı süzgeç (SI-3) | Kuyruk görünümü tablonun süzgeç özelliklerini alır | Faz 2 |
+| Bekleme nedeni (ND-4) | Koşullu hesaplanan alanla yazılabiliyor; pakete eklenecek | Faz 2 |
+| Üretilen belge kaydı (SI-8, TP-5) | Motor `document` adıyla hazır bir kayıt türü sağlar | Faz 2 |
+| Kaynakçının ilk üç kaynağı (ND-12) | Toplamlara sıra numarası (`rank`) eklenir; çok kaynakçılı kaynakta her kaynakçı ayrı sayılır | Faz 2 |
+| Yöntem bazında süreklilik | Toplanan değer iki bağlantı üzerinden ve süzgeçle yazılabilir hale gelir | Faz 2, kaynakçı testi modülüyle |
+| Anlık analiz ve tek öneriden görev (RR-4, RR-5) | Kural işlemlerine `analysis` eklenir; analiz önerileri satır olarak saklanır ve satırdan görev açılır | Faz 3 |
+| Bildirim kanalları (TS-6) | `project.channels`: uygulama içi ve e-posta. Mesajlaşma uygulamaları sonra | Faz 2; mesajlaşma sonra |
+| PDF havuzları (WL-7) | Dosya adı kalıbıyla kayda eşleyen dosya içe aktarması | Faz 2 |
+| Bulut klasöründen çizim seçme (IS-1) | Bağlayıcı kavramı gerekir | Sonra |
+| RT güvenlik bölgesi haritası (ND-11) | `plan` görünümü | Sonra |
+| Destek asistanı (TS-5) | Tanımın değil motorun özelliğidir | Faz 3 |
+| Telefondan giriş (SI-10, OB-4, TP-9) | Formdaki telefon işareti yeterlidir; ekran düzeni motorun işidir | Faz 2 |
+| Panonun tek Excel olarak indirilmesi (QA-2) | Pano dışa aktarımı: her parça bir sayfa | Faz 2 |
+| Kaynakçı testi kapsam önerisi | Kural kütüphanesinin ilk içeriği; standart tabloları birincil metinden doğrulanmadan yüklenmez | Sonra |
+
+**Doğrulayıcının bilinen sınırları.** Doğrulayıcı koşullardaki değerlerin tipini, rolün ilgili modüle erişimini, onaylayabilecek ikinci bir kişinin varlığını ve mevcut veriyle uyumu denetlemiyor. İlk üçü Faz 1’de eklenecek; dördüncüsü veri gerektirdiği için motorun içinde çalışacak.
+
+## Modül ve paket modelinden gelen düzeltmeler
+
+18 Aralık 2026'da `docs/kararlar/0002-modul-ve-paket-modeli.md` onaylandı. Bu doküman "Modüller" ve "Paketler" bölümlerinde kararı açıklar; çelişki olursa karar kaydı ve şema dosyası geçerlidir.
+
+| Konu | Karar |
+| --- | --- |
+| Kaldırılanlar | Modüldeki `discipline` alanı, modüldeki `record_types` listesi ve menüdeki alt menü nesnesi. Yukarıdaki "Görünümler" satırındaki alt menü kararı geçersizdir |
+| Eklenenler | Her parçada `module` alanı; rolde `package` alanı; modülde `package`, `order` ve `requires`; düz `menu` listesi (yalnız tablo, kuyruk, pano, matris, sahne); `project.packages` (`requires` dahil); paket başlığı; paket dosyasında `extend_record_types` (`add_to_filters` dahil) ve `extend_roles`; birleştirilmiş görünümde `extensions` listesi |
+| Taşınanlar | Analiz arşivi kayıt türü boru raporlamasından `core`'daki ayrı `analysis` modülüne taşınır. NCR'nin izometri ve kaynak bağlantıları `core`'dan çıkar, boru paketi bunları `extend_record_types` ile ekler |
+| Doğrulayıcı | Sahiplik, atıf kuralı, paket bağımlılığı ve kimlik çakışması denetimleri; her biri için bozma testi |
+
+## Doğrulama ve sürümleme
+
+Tanım her değiştiğinde motor önce değişikliği sınar, sonra yeni bir sürüm olarak kaydeder. Geçersiz bir tanım hiçbir zaman projeye uygulanmaz.
+
+**Değişiklik bir yamadır.** Ekrandan ya da yapay zekâdan gelen her düzenleme, tanımın tamamı değil, “şu parçaya şunu ekle, şunu değiştir” biçiminde küçük bir değişiklik listesidir. Kullanıcı uygulamadan önce farkı görür; her yama yapanı, zamanı ve gerekçesiyle saklanır ve geri alınabilir.
+
+**Uygulamadan önce yapılan denetimler**
+
+| Denetim | Örnek hata |
+| --- | --- |
+| Şemaya uygunluk | Bilinmeyen alan tipi, eksik zorunlu özellik |
+| Atıfların geçerliliği | Kural, olmayan bir alana ya da role atıf yapıyor |
+| Döngü | İki toplanan değer birbirine bağlı; iki kural birbirini tetikliyor |
+| Mevcut veriyle uyum | Zorunlu yapılan alan 300 kayıtta boş; sayıya çevrilen alanda metin var |
+| Kullanımdaki parça | Silinen alan bir şablonda, görünümde ya da kuralda kullanılıyor |
+| Yetki açığı | Bir adımı onaylayabilecek rol kalmamış |
+| Etki sayımı | Kural değişikliği kaç mevcut kaydı etkileyecek |
+
+**Veriyi koruyan kurallar**
+
+- Alan silinmez, arşive alınır; verisi durur ve geri getirilebilir.
+- Alanın adı ve etiketi serbestçe değişir; veri kimliğe bağlı olduğu için etkilenmez.
+- Alan tipi yalnız veri kaybı olmayan yönde değişir (sayıdan metne olur, metinden sayıya ancak bütün değerler sayıysa).
+- Seçim listesi öğesi silinmez, pasife alınır.
+- İş akışına adım eklendiğinde sürmekte olan kayıtlar için ne olacağı sorulur: yeni adım yalnız yeni kayıtlara mı, yoksa henüz o noktayı geçmemiş kayıtlara da mı uygulanacak.
+
+**Şema sürümü.** `schema_version` motorun anladığı şema sürümüdür. Motor yeni bir şema sürümüyle geldiğinde eski tanımları otomatik yükseltir; yükseltme adımları motorla birlikte gelir ve her biri test edilir.
+
+**Yapay zekâ için sonuç.** Yapay zekâ yalnız yama üretir. Yaması bu denetimlerden geçmezse kullanıcıya gösterilmez; hata yapay zekâya geri verilir ve düzeltmesi istenir. Denetimden geçen yama, farkı ve etki sayımıyla birlikte kullanıcının onayına sunulur.

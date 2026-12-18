@@ -1,0 +1,756 @@
+{
+  "modules": {
+    "ncr": {
+      "label": {
+        "tr": "Gözlem / NCR",
+        "en": "Observation / NCR"
+      },
+      "package": "core",
+      "order": 9,
+      "requires": [
+        "site_data",
+        "tasks"
+      ],
+      "menu": [
+        "ncr_grid",
+        "ncr_closure_queue"
+      ]
+    }
+  },
+  "option_lists": {
+    "ncr_kinds": {
+      "module": "ncr",
+      "label": {
+        "tr": "Kayıt türü",
+        "en": "Record kind"
+      },
+      "items": [
+        {
+          "id": "observation",
+          "label": {
+            "tr": "Gözlem",
+            "en": "Observation"
+          },
+          "order": 1
+        },
+        {
+          "id": "ncr",
+          "label": {
+            "tr": "Uygunsuzluk (NCR)",
+            "en": "Non-conformance (NCR)"
+          },
+          "order": 2
+        }
+      ]
+    },
+    "ncr_status": {
+      "module": "ncr",
+      "label": {
+        "tr": "Uygunsuzluk durumu",
+        "en": "NCR status"
+      },
+      "items": [
+        {
+          "id": "pending",
+          "label": {
+            "tr": "Beklemede",
+            "en": "Pending"
+          },
+          "order": 1
+        },
+        {
+          "id": "open",
+          "label": {
+            "tr": "Açık",
+            "en": "Open"
+          },
+          "order": 2,
+          "color": "red"
+        },
+        {
+          "id": "closure_pending",
+          "label": {
+            "tr": "Kapatma onayı bekliyor",
+            "en": "Closure pending"
+          },
+          "order": 3,
+          "color": "orange"
+        },
+        {
+          "id": "rejected",
+          "label": {
+            "tr": "Reddedildi",
+            "en": "Rejected"
+          },
+          "order": 4,
+          "color": "gray"
+        },
+        {
+          "id": "closed",
+          "label": {
+            "tr": "Kapandı",
+            "en": "Closed"
+          },
+          "order": 5,
+          "color": "green"
+        }
+      ]
+    },
+    "ncr_reject_causes": {
+      "module": "ncr",
+      "label": {
+        "tr": "Uygunsuzluk ret nedenleri",
+        "en": "NCR reject causes"
+      },
+      "items": [
+        {
+          "id": "not_valid",
+          "label": {
+            "tr": "Geçerli değil",
+            "en": "Not valid"
+          },
+          "order": 1
+        },
+        {
+          "id": "insufficient_action",
+          "label": {
+            "tr": "Faaliyet yetersiz",
+            "en": "Insufficient action"
+          },
+          "order": 2
+        },
+        {
+          "id": "no_evidence",
+          "label": {
+            "tr": "Kanıt yok",
+            "en": "No evidence"
+          },
+          "order": 3
+        },
+        {
+          "id": "other",
+          "label": {
+            "tr": "Diğer",
+            "en": "Other"
+          },
+          "order": 4
+        }
+      ]
+    }
+  },
+  "record_types": {
+    "ncr": {
+      "module": "ncr",
+      "label": {
+        "tr": "Gözlem / uygunsuzluk",
+        "en": "Observation / NCR"
+      },
+      "key": [
+        "ncr_no"
+      ],
+      "party_field": "responsible_party",
+      "fields": {
+        "ncr_no": {
+          "type": "sequence",
+          "label": {
+            "tr": "Kayıt no",
+            "en": "Record no"
+          },
+          "pattern": "OBS-{0000}"
+        },
+        "kind": {
+          "type": "choice",
+          "label": {
+            "tr": "Tür",
+            "en": "Kind"
+          },
+          "options": "ncr_kinds",
+          "required": true
+        },
+        "area": {
+          "type": "choice",
+          "label": {
+            "tr": "Bölge",
+            "en": "Area"
+          },
+          "options": "areas"
+        },
+        "location_text": {
+          "type": "text",
+          "label": {
+            "tr": "Konum",
+            "en": "Location"
+          }
+        },
+        "responsible_party": {
+          "type": "party",
+          "label": {
+            "tr": "Sorumlu kuruluş",
+            "en": "Responsible organisation"
+          },
+          "required": true
+        },
+        "description": {
+          "type": "long_text",
+          "label": {
+            "tr": "Açıklama",
+            "en": "Description"
+          },
+          "required": true
+        },
+        "raised_by": {
+          "type": "user",
+          "label": {
+            "tr": "Açan",
+            "en": "Raised by"
+          }
+        },
+        "raised_date": {
+          "type": "date",
+          "label": {
+            "tr": "Açılış tarihi",
+            "en": "Raised date"
+          },
+          "required": true
+        },
+        "target_date": {
+          "type": "date",
+          "label": {
+            "tr": "Hedef kapanış",
+            "en": "Target closure date"
+          }
+        },
+        "photos": {
+          "type": "photo",
+          "label": {
+            "tr": "Fotoğraflar",
+            "en": "Photos"
+          },
+          "many": true
+        },
+        "root_cause": {
+          "type": "long_text",
+          "label": {
+            "tr": "Kök neden",
+            "en": "Root cause"
+          }
+        },
+        "corrective_action": {
+          "type": "long_text",
+          "label": {
+            "tr": "Düzeltici faaliyet",
+            "en": "Corrective action"
+          }
+        },
+        "preventive_action": {
+          "type": "long_text",
+          "label": {
+            "tr": "Önleyici faaliyet",
+            "en": "Preventive action"
+          }
+        },
+        "closure_evidence": {
+          "type": "file",
+          "label": {
+            "tr": "Kapanış kanıtı",
+            "en": "Closure evidence"
+          },
+          "many": true
+        },
+        "ncr_status": {
+          "type": "computed",
+          "label": {
+            "tr": "Durum",
+            "en": "Status"
+          },
+          "options": "ncr_status",
+          "formula": {
+            "cases": [
+              {
+                "when": {
+                  "field": "ncr_state",
+                  "in": [
+                    "open:pending"
+                  ]
+                },
+                "value": "pending"
+              },
+              {
+                "when": {
+                  "field": "ncr_state",
+                  "in": [
+                    "open:rejected",
+                    "closure:rejected",
+                    "qa_approval:rejected"
+                  ]
+                },
+                "value": "rejected"
+              },
+              {
+                "when": {
+                  "field": "ncr_state",
+                  "in": [
+                    "closure:pending",
+                    "closure:approved",
+                    "qa_approval:pending"
+                  ]
+                },
+                "value": "closure_pending"
+              },
+              {
+                "when": {
+                  "field": "ncr_state",
+                  "is": "qa_approval:approved"
+                },
+                "value": "closed"
+              },
+              {
+                "otherwise": true,
+                "value": "open"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "workflows": {
+    "ncr_flow": {
+      "module": "ncr",
+      "label": {
+        "tr": "Gözlem ve uygunsuzluk akışı",
+        "en": "Observation and NCR flow"
+      },
+      "record_type": "ncr",
+      "state_field": "ncr_state",
+      "steps": [
+        {
+          "id": "open",
+          "label": {
+            "tr": "Açılış",
+            "en": "Opening"
+          },
+          "submit_roles": [
+            "qc_inspector",
+            "qc_engineer",
+            "construction_engineer",
+            "client_qc",
+            "third_party"
+          ],
+          "approve_roles": [
+            "qc_engineer"
+          ],
+          "form": "ncr_open_form",
+          "reject": {
+            "to": "open",
+            "reason_list": "ncr_reject_causes",
+            "photo": "none"
+          }
+        },
+        {
+          "id": "accept",
+          "label": {
+            "tr": "Sorumlu taraf kabulü",
+            "en": "Acceptance by responsible party"
+          },
+          "submit_roles": [
+            "subcon_quality",
+            "construction_engineer"
+          ],
+          "form": "ncr_accept_form",
+          "requires": [
+            "open"
+          ]
+        },
+        {
+          "id": "action",
+          "label": {
+            "tr": "Düzeltici ve önleyici faaliyet",
+            "en": "Corrective and preventive action"
+          },
+          "submit_roles": [
+            "subcon_quality",
+            "construction_engineer"
+          ],
+          "form": "ncr_action_form",
+          "requires": [
+            "accept"
+          ]
+        },
+        {
+          "id": "closure",
+          "label": {
+            "tr": "Kapatma",
+            "en": "Closure"
+          },
+          "submit_roles": [
+            "subcon_quality",
+            "construction_engineer"
+          ],
+          "approve_roles": [
+            "qc_engineer",
+            "client_qc"
+          ],
+          "form": "ncr_closure_form",
+          "requires": [
+            "action"
+          ],
+          "due_days": "settings.ncr_closure_due_days",
+          "reject": {
+            "to": "action",
+            "reason_list": "ncr_reject_causes",
+            "photo": "optional"
+          }
+        },
+        {
+          "id": "qa_approval",
+          "label": {
+            "tr": "Kalite güvence onayı",
+            "en": "Quality assurance approval"
+          },
+          "submit_roles": [
+            "qc_engineer"
+          ],
+          "approve_roles": [
+            "client_qc"
+          ],
+          "form": "ncr_qa_form",
+          "requires": [
+            "closure"
+          ],
+          "reject": {
+            "to": "action",
+            "reason_list": "ncr_reject_causes",
+            "photo": "none"
+          }
+        }
+      ],
+      "separation_of_duty": true,
+      "revoke_roles": [
+        "qc_engineer",
+        "client_qc"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "id": "ncr_overdue",
+      "module": "ncr",
+      "label": {
+        "tr": "Uygunsuzluk süre aşımı bildirimi",
+        "en": "NCR overdue notice"
+      },
+      "on": [
+        "schedule"
+      ],
+      "record_type": "ncr",
+      "when": {
+        "all": [
+          {
+            "field": "ncr_status",
+            "in": [
+              "pending",
+              "open",
+              "rejected"
+            ]
+          },
+          {
+            "field": "target_date",
+            "lt": "today"
+          }
+        ]
+      },
+      "do": [
+        {
+          "notify": {
+            "to": "field:raised_by",
+            "message": {
+              "tr": "Uygunsuzluk hedef tarihi geçti.",
+              "en": "NCR target date has passed."
+            }
+          }
+        },
+        {
+          "notify": {
+            "to": [
+              "qc_engineer"
+            ],
+            "message": {
+              "tr": "Uygunsuzluk hedef tarihi geçti.",
+              "en": "NCR target date has passed."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "task_from_ncr",
+      "module": "ncr",
+      "label": {
+        "tr": "Uygunsuzluktan görev aç",
+        "en": "Open task from NCR"
+      },
+      "on": [
+        "manual"
+      ],
+      "record_type": "ncr",
+      "do": [
+        {
+          "task": {
+            "record_type": "task",
+            "values": {
+              "task_type": "corrective",
+              "source": "ncr",
+              "ncr": "this",
+              "title": "this.ncr_no"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "ncr_open": {
+      "module": "ncr",
+      "label": {
+        "tr": "Açık gözlem / NCR",
+        "en": "Open observations / NCRs"
+      },
+      "record_type": "ncr",
+      "where": {
+        "field": "ncr_status",
+        "is_not": "closed"
+      },
+      "count": "*",
+      "group_by": [
+        "kind",
+        "responsible_party",
+        "ncr_status"
+      ]
+    },
+    "ncr_closed": {
+      "module": "ncr",
+      "label": {
+        "tr": "Kapanan gözlem / NCR",
+        "en": "Closed observations / NCRs"
+      },
+      "record_type": "ncr",
+      "where": {
+        "field": "ncr_status",
+        "is": "closed"
+      },
+      "count": "*",
+      "group_by": [
+        "kind",
+        "responsible_party",
+        "month:raised_date"
+      ]
+    },
+    "ncr_by_status": {
+      "module": "ncr",
+      "label": {
+        "tr": "Durumlara göre gözlem / NCR",
+        "en": "Observations / NCRs by status"
+      },
+      "record_type": "ncr",
+      "count": "*",
+      "group_by": [
+        "ncr_status",
+        "kind"
+      ]
+    }
+  },
+  "views": {
+    "ncr_grid": {
+      "module": "ncr",
+      "type": "grid",
+      "label": {
+        "tr": "Gözlem / NCR",
+        "en": "Observation / NCR"
+      },
+      "record_type": "ncr",
+      "columns": [
+        "ncr_no",
+        "kind",
+        "area",
+        "location_text",
+        "responsible_party",
+        "description",
+        "raised_by",
+        "raised_date",
+        "target_date",
+        "ncr_status"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "filters": [
+        "ncr_status",
+        "kind",
+        "responsible_party"
+      ],
+      "actions": [
+        "task_from_ncr"
+      ]
+    },
+    "ncr_closure_queue": {
+      "module": "ncr",
+      "type": "queue",
+      "label": {
+        "tr": "Kapatma onayı",
+        "en": "Closure approval"
+      },
+      "workflow": "ncr_flow",
+      "step": "closure",
+      "columns": [
+        "ncr_no",
+        "kind",
+        "responsible_party",
+        "corrective_action",
+        "closure_evidence"
+      ]
+    },
+    "ncr_open_form": {
+      "module": "ncr",
+      "type": "form",
+      "label": {
+        "tr": "Gözlem / NCR aç",
+        "en": "Raise observation / NCR"
+      },
+      "record_type": "ncr",
+      "sections": [
+        {
+          "label": {
+            "tr": "Kayıt",
+            "en": "Record"
+          },
+          "fields": [
+            "kind",
+            "area",
+            "location_text",
+            "responsible_party",
+            "description",
+            "raised_by",
+            "raised_date",
+            "target_date",
+            "photos"
+          ]
+        }
+      ],
+      "mobile": true
+    },
+    "ncr_accept_form": {
+      "module": "ncr",
+      "type": "form",
+      "label": {
+        "tr": "Kabul",
+        "en": "Acceptance"
+      },
+      "record_type": "ncr",
+      "sections": [
+        {
+          "label": {
+            "tr": "Kabul",
+            "en": "Acceptance"
+          },
+          "fields": [
+            "responsible_party",
+            "target_date"
+          ]
+        }
+      ]
+    },
+    "ncr_action_form": {
+      "module": "ncr",
+      "type": "form",
+      "label": {
+        "tr": "Faaliyet",
+        "en": "Action"
+      },
+      "record_type": "ncr",
+      "sections": [
+        {
+          "label": {
+            "tr": "Faaliyet",
+            "en": "Action"
+          },
+          "fields": [
+            "root_cause",
+            "corrective_action",
+            "preventive_action"
+          ]
+        }
+      ]
+    },
+    "ncr_closure_form": {
+      "module": "ncr",
+      "type": "form",
+      "label": {
+        "tr": "Kapatma",
+        "en": "Closure"
+      },
+      "record_type": "ncr",
+      "sections": [
+        {
+          "label": {
+            "tr": "Kanıt",
+            "en": "Evidence"
+          },
+          "fields": [
+            "closure_evidence"
+          ]
+        }
+      ]
+    },
+    "ncr_qa_form": {
+      "module": "ncr",
+      "type": "form",
+      "label": {
+        "tr": "Kalite güvence onayı",
+        "en": "QA approval"
+      },
+      "record_type": "ncr",
+      "sections": [
+        {
+          "label": {
+            "tr": "Özet",
+            "en": "Summary"
+          },
+          "fields": [
+            "corrective_action",
+            "preventive_action",
+            "closure_evidence"
+          ]
+        }
+      ]
+    }
+  },
+  "schedules": [
+    {
+      "id": "daily_ncr_overdue",
+      "module": "ncr",
+      "label": {
+        "tr": "Uygunsuzluk süre aşımı",
+        "en": "NCR overdue"
+      },
+      "at": "07:00",
+      "days": "weekdays",
+      "do": {
+        "rule": "ncr_overdue"
+      }
+    }
+  ],
+  "settings": {
+    "ncr_closure_due_days": {
+      "module": "ncr",
+      "label": {
+        "tr": "Uygunsuzluk kapatma süresi (gün)",
+        "en": "NCR closure due (days)"
+      },
+      "type": "integer",
+      "unit": "d",
+      "value": 14
+    }
+  }
+}

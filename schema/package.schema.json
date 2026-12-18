@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qualitek.example/schema/package.schema.json",
+  "title": "Qualitek package",
+  "description": "A package (decision 0002): an installable, versioned set of modules. It is not a project definition: it has a 'package' header instead of 'project'. In source a package is a folder packages/<id>/ holding package.json (header, roles, extend_roles) and one <module>.json per module (everything that module owns). Every file is a fragment with the same top-level keys as this schema; tools/compose.py merges the fragments of a folder into one package object (maps: union, a repeated id is an error; lists: concatenated in file order) and validates that object against this schema. Part definitions are reused from definition.schema.json; nothing is copied.",
+  "type": "object",
+  "required": ["package", "modules"],
+  "additionalProperties": false,
+  "properties": {
+    "package": {"$ref": "#/$defs/header"},
+    "modules": {
+      "type": "object",
+      "propertyNames": {"$ref": "definition.schema.json#/$defs/id"},
+      "minProperties": 1,
+      "additionalProperties": {"$ref": "definition.schema.json#/$defs/module"}
+    },
+    "option_lists": {"$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/option_list"}},
+    "record_types": {"$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/record_type"}},
+    "extend_record_types": {"type": "array", "items": {"$ref": "#/$defs/record_type_extension"}},
+    "workflows": {
+      "type": "object",
+      "propertyNames": {"$ref": "definition.schema.json#/$defs/id"},
+      "properties": {
+        "inspection_plans": {"type": "array", "items": {"$ref": "definition.schema.json#/$defs/inspection_plan"}}
+      },
+      "additionalProperties": {"$ref": "definition.schema.json#/$defs/workflow"}
+    },
+    "rules": {"type": "array", "items": {"$ref": "definition.schema.json#/$defs/rule"}},
+    "metrics": {"$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/metric"}},
+    "views": {"$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/view"}},
+    "imports": {"$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/import_mapping"}},
+    "templates": {"$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/template"}},
+    "schedules": {"type": "array", "items": {"$ref": "definition.schema.json#/$defs/schedule"}},
+    "data_sources": {"type": "array", "items": {"$ref": "definition.schema.json#/$defs/data_source"}},
+    "scene": {
+      "description": "Scene sources and layers only; origin and ground belong to the project skeleton.",
+      "type": "object",
+      "properties": {
+        "sources": {"type": "array", "items": {"$ref": "definition.schema.json#/$defs/scene_source"}},
+        "layers": {"type": "array", "items": {"$ref": "definition.schema.json#/$defs/scene_layer"}}
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "description": "Settings the package proposes; copied into project.settings at install.",
+      "$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/setting"}
+    },
+    "groupings": {
+      "description": "Copied into project.groupings at install.",
+      "$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/grouping"}
+    },
+    "lists": {
+      "description": "Recipient lists; copied into project.lists at install.",
+      "$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/recipient_list"}
+    },
+    "roles": {
+      "description": "Roles this package proposes. Each role names this package in 'package'.",
+      "$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/role"}
+    },
+    "extend_roles": {"type": "array", "items": {"$ref": "#/$defs/role_extension"}}
+  },
+  "$defs": {
+    "map_of": {
+      "type": "object",
+      "propertyNames": {"$ref": "definition.schema.json#/$defs/id"}
+    },
+    "header": {
+      "type": "object",
+      "required": ["id", "version", "label", "kind", "requires"],
+      "properties": {
+        "id": {"$ref": "definition.schema.json#/$defs/id"},
+        "version": {"$ref": "definition.schema.json#/$defs/semver"},
+        "label": {"$ref": "definition.schema.json#/$defs/label"},
+        "kind": {"$ref": "definition.schema.json#/$defs/package_kind"},
+        "requires": {
+          "description": "package id -> major version ('1' accepts every 1.x.y). Must be acyclic.",
+          "type": "object",
+          "propertyNames": {"$ref": "definition.schema.json#/$defs/id"},
+          "additionalProperties": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "record_type_extension": {
+      "description": "Adds fields to a record type of a module the extending module requires. Additions only: an existing field cannot be changed or removed. At install every added field gets module = this entry's module; add_to_views records the fields in each named view's 'extensions' list (drawn as trailing grid columns, or one form/detail section labelled with the module); add_to_filters (grid views, each also listed in add_to_views) records them as filters too. The view's own content is not changed.",
+      "type": "object",
+      "required": ["record_type", "module", "fields"],
+      "properties": {
+        "record_type": {"$ref": "definition.schema.json#/$defs/id"},
+        "module": {
+          "$ref": "definition.schema.json#/$defs/module_ref",
+          "description": "Owner of the added fields; must be a module of the extending package."
+        },
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"$ref": "definition.schema.json#/$defs/id"},
+          "additionalProperties": {"$ref": "definition.schema.json#/$defs/field"}
+        },
+        "add_to_views": {"$ref": "definition.schema.json#/$defs/id_list"},
+        "add_to_filters": {
+          "$ref": "definition.schema.json#/$defs/id_list",
+          "description": "Grid views whose 'filters' the added fields are appended to."
+        }
+      },
+      "additionalProperties": false
+    },
+    "role_extension": {
+      "description": "Adds grants to a role of a required package, only for this package's own modules, record types and fields. It cannot narrow an existing grant; hidden_fields may name only fields this package adds or owns.",
+      "type": "object",
+      "required": ["role"],
+      "minProperties": 2,
+      "properties": {
+        "role": {"$ref": "definition.schema.json#/$defs/id"},
+        "modules": {"$ref": "definition.schema.json#/$defs/role/properties/modules"},
+        "records": {"$ref": "definition.schema.json#/$defs/role/properties/records"},
+        "hidden_fields": {"$ref": "definition.schema.json#/$defs/role/properties/hidden_fields"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

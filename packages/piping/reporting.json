@@ -1,0 +1,465 @@
+{
+  "modules": {
+    "reporting": {
+      "label": {
+        "tr": "Özet",
+        "en": "Summary"
+      },
+      "package": "piping",
+      "order": 1,
+      "requires": [
+        "analysis",
+        "inspections",
+        "test_packages",
+        "weld_log",
+        "welding_resources"
+      ],
+      "menu": [
+        "main_dashboard",
+        "productivity_dashboard",
+        "rejection_dashboard",
+        "qa_report"
+      ]
+    }
+  },
+  "views": {
+    "main_dashboard": {
+      "module": "reporting",
+      "type": "dashboard",
+      "label": {
+        "tr": "Gösterge paneli",
+        "en": "Dashboard"
+      },
+      "parts": [
+        {
+          "kind": "number",
+          "metric": "weld_scope_joints"
+        },
+        {
+          "kind": "number",
+          "metric": "welded_joints"
+        },
+        {
+          "kind": "number",
+          "metric": "progress_joints_percent"
+        },
+        {
+          "kind": "number",
+          "metric": "weld_scope_inch_dia"
+        },
+        {
+          "kind": "number",
+          "metric": "welded_inch_dia"
+        },
+        {
+          "kind": "number",
+          "metric": "progress_inch_dia_percent"
+        },
+        {
+          "kind": "table",
+          "metric": "progress_inch_dia_percent",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "progress_joints_percent",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "line",
+          "metric": "welded_joints",
+          "group_by": [
+            "day:weld_date",
+            "company"
+          ],
+          "period": "last_30_days"
+        },
+        {
+          "kind": "line",
+          "metric": "welded_inch_dia",
+          "group_by": [
+            "day:weld_date",
+            "company"
+          ],
+          "period": "last_30_days"
+        },
+        {
+          "kind": "bar",
+          "metric": "ndt_rt_applied",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "bar",
+          "metric": "ndt_rt_accepted",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "bar",
+          "metric": "ndt_rt_rejected",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "rt_backlog",
+          "group_by": [
+            "company"
+          ]
+        }
+      ],
+      "filters": [
+        "company"
+      ]
+    },
+    "productivity_dashboard": {
+      "module": "reporting",
+      "type": "dashboard",
+      "label": {
+        "tr": "Verimlilik",
+        "en": "Productivity"
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "metric": "welded_joints",
+          "group_by": [
+            "welders"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "welded_inch_dia",
+          "group_by": [
+            "welders"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "welded_inch_dia",
+          "group_by": [
+            "welders",
+            "day:weld_date"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "welder_avg_diameter",
+          "group_by": [
+            "welders"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "welder_bw_count",
+          "group_by": [
+            "welders"
+          ]
+        },
+        {
+          "kind": "bar",
+          "metric": "welder_count_active",
+          "group_by": [
+            "grouping:welder_category"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "welder_count_active",
+          "group_by": [
+            "company",
+            "grouping:welder_category"
+          ]
+        }
+      ],
+      "filters": [
+        "weld_date",
+        "company",
+        "weld_type",
+        "welders"
+      ],
+      "export": [
+        "xlsx"
+      ]
+    },
+    "rejection_dashboard": {
+      "module": "reporting",
+      "type": "dashboard",
+      "label": {
+        "tr": "Ret oranı",
+        "en": "Rejection rate"
+      },
+      "parts": [
+        {
+          "kind": "number",
+          "metric": "rt_reject_rate"
+        },
+        {
+          "kind": "table",
+          "metric": "rt_reject_rate",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "rt_reject_rate",
+          "group_by": [
+            "welders"
+          ]
+        },
+        {
+          "kind": "bar",
+          "metric": "rt_reject_rate",
+          "group_by": [
+            "size_inch"
+          ]
+        },
+        {
+          "kind": "line",
+          "metric": "rt_reject_rate",
+          "group_by": [
+            "week:weld_date"
+          ]
+        },
+        {
+          "kind": "bar",
+          "metric": "rt_reject_rate",
+          "group_by": [
+            "location"
+          ]
+        },
+        {
+          "kind": "bar",
+          "metric": "rt_defect_distribution",
+          "group_by": [
+            "rt.defect_type"
+          ]
+        },
+        {
+          "kind": "bar",
+          "metric": "paut_defect_distribution",
+          "group_by": [
+            "paut.defect_type"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "repair_rate",
+          "group_by": [
+            "company"
+          ]
+        }
+      ],
+      "filters": [
+        "weld_date",
+        "company"
+      ],
+      "export": [
+        "xlsx"
+      ]
+    },
+    "qa_report": {
+      "module": "reporting",
+      "type": "dashboard",
+      "label": {
+        "tr": "Kalite raporu",
+        "en": "QA report"
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "metric": "rt_reject_rate",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "rt_reject_rate",
+          "group_by": [
+            "welders"
+          ]
+        },
+        {
+          "kind": "number",
+          "metric": "welder_count_active"
+        },
+        {
+          "kind": "table",
+          "metric": "rt_backlog_by_category",
+          "group_by": [
+            "rt_category"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "rt_backlog",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "line",
+          "metric": "rt_reject_rate",
+          "group_by": [
+            "week:weld_date"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "inspection_summary",
+          "group_by": [
+            "step",
+            "action"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_pt_accepted",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_rt_accepted",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_paut_accepted",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_pmi_accepted",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_ferrite_accepted",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_pwht_accepted",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_ht_accepted",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_pt_rejected",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_rt_rejected",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_paut_rejected",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_pmi_rejected",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_ferrite_rejected",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_pwht_rejected",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "ndt_ht_rejected",
+          "group_by": [
+            "company"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "tp_count",
+          "group_by": [
+            "package_state"
+          ]
+        }
+      ],
+      "filters": [
+        "weld_date",
+        "company"
+      ],
+      "export": [
+        "xlsx"
+      ]
+    }
+  },
+  "schedules": [
+    {
+      "id": "weekly_improvement",
+      "module": "reporting",
+      "label": {
+        "tr": "Haftalık süreç iyileştirme analizi",
+        "en": "Weekly process improvement analysis"
+      },
+      "at": "mon 08:00",
+      "do": {
+        "analysis": "welding_process_improvement",
+        "period_days": 21,
+        "inputs": [
+          "rt_reject_rate",
+          "rt_defect_distribution",
+          "repair_rate",
+          "inspector_reject_rate",
+          "welded_inch_dia"
+        ],
+        "archive_to": "analysis_report"
+      },
+      "uses_ai": true,
+      "ai_monthly_cap": "settings.ai_monthly_cap_credits"
+    }
+  ]
+}

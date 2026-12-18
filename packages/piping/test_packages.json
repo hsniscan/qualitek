@@ -1,0 +1,938 @@
+{
+  "modules": {
+    "test_packages": {
+      "label": {
+        "tr": "Test paketleri",
+        "en": "Test packages"
+      },
+      "package": "piping",
+      "order": 6,
+      "requires": [
+        "isometrics",
+        "ndt",
+        "punch",
+        "weld_log",
+        "welding_resources"
+      ],
+      "menu": [
+        "tp_grid",
+        "tp_documents_grid",
+        "tp_summary",
+        "tp_matrix"
+      ]
+    }
+  },
+  "option_lists": {
+    "test_types": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Test tipi",
+        "en": "Test type"
+      },
+      "items": [
+        {
+          "id": "hydrostatic",
+          "label": {
+            "tr": "Hidrostatik",
+            "en": "Hydrostatic"
+          },
+          "order": 1
+        },
+        {
+          "id": "pneumatic",
+          "label": {
+            "tr": "Pnömatik",
+            "en": "Pneumatic"
+          },
+          "order": 2
+        },
+        {
+          "id": "in_service",
+          "label": {
+            "tr": "Servis kaçak testi",
+            "en": "In-service leak test"
+          },
+          "order": 3
+        }
+      ]
+    },
+    "ped_categories": {
+      "module": "test_packages",
+      "label": {
+        "tr": "PED kategorisi",
+        "en": "PED category"
+      },
+      "items": [
+        {
+          "id": "sep",
+          "label": {
+            "tr": "SEP",
+            "en": "SEP"
+          },
+          "order": 1
+        },
+        {
+          "id": "cat_i",
+          "label": {
+            "tr": "Kategori I",
+            "en": "Category I"
+          },
+          "order": 2
+        },
+        {
+          "id": "cat_ii",
+          "label": {
+            "tr": "Kategori II",
+            "en": "Category II"
+          },
+          "order": 3
+        },
+        {
+          "id": "cat_iii",
+          "label": {
+            "tr": "Kategori III",
+            "en": "Category III"
+          },
+          "order": 4
+        },
+        {
+          "id": "cat_iv",
+          "label": {
+            "tr": "Kategori IV",
+            "en": "Category IV"
+          },
+          "order": 5
+        }
+      ]
+    },
+    "package_holders": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Paketin bulunduğu taraf",
+        "en": "Package held by"
+      },
+      "items": [
+        {
+          "id": "contractor_qc",
+          "label": {
+            "tr": "Yüklenici kalite",
+            "en": "Contractor QC"
+          },
+          "order": 1
+        },
+        {
+          "id": "contractor_construction",
+          "label": {
+            "tr": "Yüklenici inşaat",
+            "en": "Contractor construction"
+          },
+          "order": 2
+        },
+        {
+          "id": "client_qc",
+          "label": {
+            "tr": "İşveren kalite",
+            "en": "Client QC"
+          },
+          "order": 3
+        },
+        {
+          "id": "client_construction",
+          "label": {
+            "tr": "İşveren inşaat",
+            "en": "Client construction"
+          },
+          "order": 4
+        }
+      ]
+    },
+    "tp_document_types": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Paket doküman türü",
+        "en": "Package document type"
+      },
+      "items": [
+        {
+          "id": "cover",
+          "label": {
+            "tr": "Kapak",
+            "en": "Cover"
+          },
+          "order": 1
+        },
+        {
+          "id": "weld_list",
+          "label": {
+            "tr": "Kaynak listesi",
+            "en": "Weld list"
+          },
+          "order": 2
+        },
+        {
+          "id": "line_check",
+          "label": {
+            "tr": "Hat kontrol formu",
+            "en": "Line check form"
+          },
+          "order": 3
+        },
+        {
+          "id": "test_report",
+          "label": {
+            "tr": "Test raporu",
+            "en": "Test report"
+          },
+          "order": 4
+        },
+        {
+          "id": "reinstatement",
+          "label": {
+            "tr": "Yeniden devreye alma formu",
+            "en": "Reinstatement form"
+          },
+          "order": 5
+        },
+        {
+          "id": "other",
+          "label": {
+            "tr": "Diğer",
+            "en": "Other"
+          },
+          "order": 6
+        }
+      ]
+    }
+  },
+  "record_types": {
+    "test_package": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Test paketi",
+        "en": "Test package"
+      },
+      "key": [
+        "tp_no"
+      ],
+      "party_field": "company",
+      "fields": {
+        "tp_no": {
+          "type": "text",
+          "label": {
+            "tr": "Paket no",
+            "en": "Package no"
+          },
+          "required": true
+        },
+        "company": {
+          "type": "party",
+          "label": {
+            "tr": "Firma",
+            "en": "Company"
+          }
+        },
+        "system": {
+          "type": "text",
+          "label": {
+            "tr": "Sistem",
+            "en": "System"
+          }
+        },
+        "subsystem": {
+          "type": "text",
+          "label": {
+            "tr": "Alt sistem",
+            "en": "Subsystem"
+          }
+        },
+        "fluid_code": {
+          "type": "choice",
+          "label": {
+            "tr": "Akışkan",
+            "en": "Fluid"
+          },
+          "options": "fluid_codes"
+        },
+        "piping_class": {
+          "type": "choice",
+          "label": {
+            "tr": "Boru sınıfı",
+            "en": "Piping class"
+          },
+          "options": "piping_classes"
+        },
+        "ped_category": {
+          "type": "choice",
+          "label": {
+            "tr": "PED kategorisi",
+            "en": "PED category"
+          },
+          "options": "ped_categories"
+        },
+        "test_type": {
+          "type": "choice",
+          "label": {
+            "tr": "Test tipi",
+            "en": "Test type"
+          },
+          "options": "test_types"
+        },
+        "test_pressure_bar": {
+          "type": "number",
+          "label": {
+            "tr": "Test basıncı",
+            "en": "Test pressure"
+          },
+          "unit": "bar(g)",
+          "decimals": 1
+        },
+        "test_release_date": {
+          "type": "date",
+          "label": {
+            "tr": "Teste serbest bırakma tarihi",
+            "en": "Test release date"
+          }
+        },
+        "test_date": {
+          "type": "date",
+          "label": {
+            "tr": "Test tarihi",
+            "en": "Test date"
+          }
+        },
+        "weld_total": {
+          "type": "rollup",
+          "label": {
+            "tr": "Kaynak sayısı",
+            "en": "Weld count"
+          },
+          "from": "weld.test_package",
+          "aggregate": "count"
+        },
+        "weld_done": {
+          "type": "rollup",
+          "label": {
+            "tr": "Tamamlanan kaynak",
+            "en": "Welds completed"
+          },
+          "from": "weld.test_package",
+          "aggregate": "count",
+          "where": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        },
+        "open_punch_a": {
+          "type": "rollup",
+          "label": {
+            "tr": "Açık A punch",
+            "en": "Open A punch"
+          },
+          "from": "punch_item.test_package",
+          "aggregate": "count",
+          "where": {
+            "all": [
+              {
+                "field": "category",
+                "is": "a"
+              },
+              {
+                "field": "punch_status",
+                "in": [
+                  "pending",
+                  "open",
+                  "closure_pending"
+                ]
+              }
+            ]
+          }
+        },
+        "open_punch_b": {
+          "type": "rollup",
+          "label": {
+            "tr": "Açık B punch",
+            "en": "Open B punch"
+          },
+          "from": "punch_item.test_package",
+          "aggregate": "count",
+          "where": {
+            "all": [
+              {
+                "field": "category",
+                "is": "b"
+              },
+              {
+                "field": "punch_status",
+                "in": [
+                  "pending",
+                  "open",
+                  "closure_pending"
+                ]
+              }
+            ]
+          }
+        },
+        "open_punch_c": {
+          "type": "rollup",
+          "label": {
+            "tr": "Açık C punch",
+            "en": "Open C punch"
+          },
+          "from": "punch_item.test_package",
+          "aggregate": "count",
+          "where": {
+            "all": [
+              {
+                "field": "category",
+                "is": "c"
+              },
+              {
+                "field": "punch_status",
+                "in": [
+                  "pending",
+                  "open",
+                  "closure_pending"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "field_groups": {
+        "ndt_progress": {
+          "label": {
+            "tr": "NDT tamamlanma",
+            "en": "NDT completion"
+          },
+          "repeat_over": "ndt_methods",
+          "fields": {
+            "required_count": {
+              "type": "rollup",
+              "label": {
+                "tr": "Gereken",
+                "en": "Required"
+              },
+              "from": "weld.test_package",
+              "aggregate": "count",
+              "where": {
+                "field": "{method}.requirement_percent",
+                "gt": 0
+              }
+            },
+            "done_count": {
+              "type": "rollup",
+              "label": {
+                "tr": "Kabul",
+                "en": "Accepted"
+              },
+              "from": "weld.test_package",
+              "aggregate": "count",
+              "where": {
+                "field": "{method}.result",
+                "is": "acc"
+              }
+            }
+          }
+        }
+      }
+    },
+    "tp_document": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Paket dokümanı",
+        "en": "Package document"
+      },
+      "fields": {
+        "test_package": {
+          "type": "link",
+          "label": {
+            "tr": "Test paketi",
+            "en": "Test package"
+          },
+          "to": "test_package",
+          "required": true
+        },
+        "document_type": {
+          "type": "choice",
+          "label": {
+            "tr": "Doküman türü",
+            "en": "Document type"
+          },
+          "options": "tp_document_types",
+          "required": true
+        },
+        "generated_file": {
+          "type": "file",
+          "label": {
+            "tr": "Üretilen dosya",
+            "en": "Generated file"
+          }
+        },
+        "signed_file": {
+          "type": "file",
+          "label": {
+            "tr": "İmzalı tarama",
+            "en": "Signed scan"
+          },
+          "accept": [
+            "pdf"
+          ]
+        },
+        "signed": {
+          "type": "boolean",
+          "label": {
+            "tr": "İmzalandı",
+            "en": "Signed"
+          },
+          "default": false
+        }
+      }
+    }
+  },
+  "workflows": {
+    "test_package_status": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Test paketi durum zinciri",
+        "en": "Test package status chain"
+      },
+      "record_type": "test_package",
+      "kind": "status",
+      "state_field": "package_state",
+      "states": [
+        {
+          "id": "not_received",
+          "label": {
+            "tr": "Alınmadı",
+            "en": "Not received"
+          }
+        },
+        {
+          "id": "drawing_correction_required",
+          "label": {
+            "tr": "Çizim düzeltmesi gerekli",
+            "en": "Drawing correction required"
+          }
+        },
+        {
+          "id": "waiting_welding_ndt",
+          "label": {
+            "tr": "Kaynak ve NDT bekleniyor",
+            "en": "Waiting for welding and NDT"
+          }
+        },
+        {
+          "id": "waiting_internal_line_check",
+          "label": {
+            "tr": "İç hat kontrolü bekleniyor",
+            "en": "Waiting for internal line check"
+          }
+        },
+        {
+          "id": "internal_line_check_done",
+          "label": {
+            "tr": "İç hat kontrolü tamam",
+            "en": "Internal line check done"
+          },
+          "submit_roles": [
+            "qc_engineer"
+          ]
+        },
+        {
+          "id": "official_line_check_done",
+          "label": {
+            "tr": "Resmi hat kontrolü tamam",
+            "en": "Official line check done"
+          },
+          "submit_roles": [
+            "qc_engineer",
+            "client_qc"
+          ]
+        },
+        {
+          "id": "test_released",
+          "label": {
+            "tr": "Teste serbest",
+            "en": "Released for test"
+          },
+          "submit_roles": [
+            "qc_engineer"
+          ],
+          "approve_roles": [
+            "client_qc"
+          ]
+        },
+        {
+          "id": "test_completed",
+          "label": {
+            "tr": "Test tamam",
+            "en": "Test completed"
+          },
+          "submit_roles": [
+            "qc_engineer"
+          ],
+          "approve_roles": [
+            "client_qc"
+          ]
+        },
+        {
+          "id": "blowing_completed",
+          "label": {
+            "tr": "Üfleme tamam",
+            "en": "Blowing completed"
+          },
+          "submit_roles": [
+            "construction_engineer"
+          ]
+        },
+        {
+          "id": "reinstatement_completed",
+          "label": {
+            "tr": "Yeniden devreye alma tamam",
+            "en": "Reinstatement completed"
+          },
+          "submit_roles": [
+            "construction_engineer"
+          ],
+          "approve_roles": [
+            "client_commissioning"
+          ]
+        }
+      ],
+      "submit_roles": [
+        "construction_engineer",
+        "qc_engineer"
+      ],
+      "held_by": {
+        "field": "current_holder",
+        "options": "package_holders",
+        "history": true
+      },
+      "transitions": "forward_and_back",
+      "guards": [
+        {
+          "to": "test_released",
+          "when": {
+            "field": "open_punch_a",
+            "is": 0
+          },
+          "else": "block",
+          "message": {
+            "tr": "A kategorisi açık punch varken paket teste serbest bırakılamaz.",
+            "en": "A package with open category A punch items cannot be released for test."
+          }
+        }
+      ],
+      "separation_of_duty": true
+    }
+  },
+  "metrics": {
+    "tp_count": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Test paketi sayısı",
+        "en": "Test package count"
+      },
+      "record_type": "test_package",
+      "count": "*",
+      "group_by": [
+        "package_state",
+        "current_holder",
+        "subsystem"
+      ]
+    }
+  },
+  "views": {
+    "tp_grid": {
+      "module": "test_packages",
+      "type": "grid",
+      "label": {
+        "tr": "Test paketleri",
+        "en": "Test packages"
+      },
+      "record_type": "test_package",
+      "columns": [
+        "tp_no",
+        "system",
+        "subsystem",
+        "fluid_code",
+        "piping_class",
+        "ped_category",
+        "test_type",
+        "test_pressure_bar",
+        "package_state",
+        "current_holder",
+        "weld_total",
+        "weld_done",
+        "group:ndt_progress",
+        "open_punch_a",
+        "open_punch_b",
+        "open_punch_c"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx",
+        "template:tp_log"
+      ],
+      "filters": [
+        "package_state",
+        "current_holder",
+        "piping_class"
+      ]
+    },
+    "tp_detail": {
+      "module": "test_packages",
+      "type": "detail",
+      "label": {
+        "tr": "Test paketi kartı",
+        "en": "Test package card"
+      },
+      "record_type": "test_package",
+      "header": [
+        "tp_no",
+        "package_state",
+        "current_holder"
+      ],
+      "sections": [
+        {
+          "label": {
+            "tr": "Kaynaklar",
+            "en": "Welds"
+          },
+          "fields": [
+            "weld.test_package"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Punch",
+            "en": "Punch"
+          },
+          "fields": [
+            "punch_item.test_package"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Dokümanlar",
+            "en": "Documents"
+          },
+          "fields": [
+            "tp_document.test_package"
+          ]
+        }
+      ]
+    },
+    "tp_documents_grid": {
+      "module": "test_packages",
+      "type": "grid",
+      "label": {
+        "tr": "Paket dokümanları",
+        "en": "Package documents"
+      },
+      "record_type": "tp_document",
+      "columns": [
+        "test_package",
+        "document_type",
+        "generated_file",
+        "signed_file",
+        "signed"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ]
+    },
+    "tp_summary": {
+      "module": "test_packages",
+      "type": "dashboard",
+      "label": {
+        "tr": "Test paketi özeti",
+        "en": "Test package summary"
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "metric": "tp_count",
+          "group_by": [
+            "package_state",
+            "subsystem"
+          ]
+        },
+        {
+          "kind": "table",
+          "metric": "tp_count",
+          "group_by": [
+            "package_state",
+            "current_holder"
+          ]
+        }
+      ]
+    },
+    "tp_matrix": {
+      "module": "test_packages",
+      "type": "matrix",
+      "label": {
+        "tr": "Durum ve taraf dağılımı",
+        "en": "Status by holder"
+      },
+      "record_type": "test_package",
+      "rows": "package_state",
+      "columns": "current_holder",
+      "cell": "count"
+    }
+  },
+  "templates": {
+    "tp_cover": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Test paketi kapağı",
+        "en": "Test package cover"
+      },
+      "file": "templates/tp_cover.docx",
+      "scope": "record",
+      "record_type": "test_package",
+      "bindings": {
+        "{{tp_no}}": "tp_no",
+        "{{system}}": "system",
+        "{{subsystem}}": "subsystem",
+        "{{test_type}}": "test_type.label",
+        "{{test_pressure}}": "test_pressure_bar"
+      },
+      "output": [
+        "docx",
+        "pdf"
+      ]
+    },
+    "tp_weld_list": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Test paketi kaynak listesi",
+        "en": "Test package weld list"
+      },
+      "file": "templates/tp_weld_list.xlsx",
+      "scope": "record",
+      "record_type": "test_package",
+      "bindings": {
+        "{{tp_no}}": "tp_no"
+      },
+      "tables": [
+        {
+          "anchor": "{{welds}}",
+          "rows": "weld.test_package",
+          "columns": [
+            "iso",
+            "spool",
+            "weld_no",
+            "weld_type",
+            "size_inch",
+            "weld_date",
+            "welders",
+            "rt.result",
+            "pt.result",
+            "pwht.result"
+          ]
+        }
+      ],
+      "output": [
+        "xlsx",
+        "pdf"
+      ]
+    },
+    "tp_punch_list": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Paket punch listesi",
+        "en": "Package punch list"
+      },
+      "file": "templates/tp_punch_list.xlsx",
+      "scope": "record",
+      "record_type": "test_package",
+      "bindings": {
+        "{{tp_no}}": "tp_no"
+      },
+      "tables": [
+        {
+          "anchor": "{{punch}}",
+          "rows": "punch_item.test_package",
+          "columns": [
+            "punch_no",
+            "category",
+            "description",
+            "responsible_party",
+            "punch_status",
+            "closed_date"
+          ]
+        }
+      ],
+      "output": [
+        "xlsx",
+        "pdf"
+      ]
+    },
+    "tp_log": {
+      "module": "test_packages",
+      "label": {
+        "tr": "TP log",
+        "en": "TP log"
+      },
+      "file": "templates/tp_log.xlsx",
+      "scope": "list",
+      "record_type": "test_package",
+      "tables": [
+        {
+          "anchor": "{{rows}}",
+          "rows": "records",
+          "columns": [
+            "tp_no",
+            "system",
+            "subsystem",
+            "package_state",
+            "current_holder",
+            "weld_total",
+            "weld_done",
+            "open_punch_a",
+            "open_punch_b",
+            "open_punch_c"
+          ]
+        }
+      ],
+      "output": [
+        "xlsx"
+      ]
+    },
+    "test_package_dossier": {
+      "module": "test_packages",
+      "label": {
+        "tr": "Test paketi dosyası",
+        "en": "Test package dossier"
+      },
+      "scope": "bundle",
+      "record_type": "test_package",
+      "parts": [
+        {
+          "template": "tp_cover"
+        },
+        {
+          "template": "tp_weld_list"
+        },
+        {
+          "template": "tp_punch_list"
+        },
+        {
+          "files": "weld.test_package.iso.drawing"
+        },
+        {
+          "files": "weld.test_package.ndt_report.welds.report_file"
+        },
+        {
+          "files": "tp_document.test_package.signed_file"
+        }
+      ],
+      "output": [
+        "pdf",
+        "zip"
+      ]
+    }
+  }
+}

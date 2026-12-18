@@ -1,0 +1,570 @@
+{
+  "modules": {
+    "inspections": {
+      "label": {
+        "tr": "Saha muayeneleri",
+        "en": "Site inspections"
+      },
+      "package": "piping",
+      "order": 3,
+      "requires": [
+        "weld_log"
+      ],
+      "menu": [
+        "fitup_submit_grid",
+        "fitup_queue",
+        "weld_submit_grid",
+        "weld_queue",
+        "rejected_inspections_grid",
+        "inspection_plan_matrix",
+        "inspection_efficiency"
+      ]
+    }
+  },
+  "option_lists": {
+    "fitup_reject_causes": {
+      "module": "inspections",
+      "label": {
+        "tr": "Fit-up ret nedenleri",
+        "en": "Fit-up reject causes"
+      },
+      "items": [
+        {
+          "id": "gap",
+          "label": {
+            "tr": "Kök aralığı",
+            "en": "Root gap"
+          },
+          "order": 1
+        },
+        {
+          "id": "misalignment",
+          "label": {
+            "tr": "Kaçıklık",
+            "en": "Misalignment"
+          },
+          "order": 2
+        },
+        {
+          "id": "bevel_angle",
+          "label": {
+            "tr": "Ağız açısı",
+            "en": "Bevel angle"
+          },
+          "order": 3
+        },
+        {
+          "id": "root_face",
+          "label": {
+            "tr": "Kök yüzü",
+            "en": "Root face"
+          },
+          "order": 4
+        },
+        {
+          "id": "cleanliness",
+          "label": {
+            "tr": "Temizlik",
+            "en": "Cleanliness"
+          },
+          "order": 5
+        },
+        {
+          "id": "tack_weld",
+          "label": {
+            "tr": "Puntalama",
+            "en": "Tack weld"
+          },
+          "order": 6
+        },
+        {
+          "id": "wrong_material",
+          "label": {
+            "tr": "Yanlış malzeme / heat no",
+            "en": "Wrong material / heat no"
+          },
+          "order": 7
+        },
+        {
+          "id": "other",
+          "label": {
+            "tr": "Diğer",
+            "en": "Other"
+          },
+          "order": 8
+        }
+      ]
+    },
+    "weld_reject_causes": {
+      "module": "inspections",
+      "label": {
+        "tr": "Kaynak muayenesi ret nedenleri",
+        "en": "Weld inspection reject causes"
+      },
+      "items": [
+        {
+          "id": "undercut",
+          "label": {
+            "tr": "Yanma oluğu",
+            "en": "Undercut"
+          },
+          "order": 1
+        },
+        {
+          "id": "porosity",
+          "label": {
+            "tr": "Gözenek",
+            "en": "Porosity"
+          },
+          "order": 2
+        },
+        {
+          "id": "crack",
+          "label": {
+            "tr": "Çatlak",
+            "en": "Crack"
+          },
+          "order": 3
+        },
+        {
+          "id": "spatter",
+          "label": {
+            "tr": "Sıçrama",
+            "en": "Spatter"
+          },
+          "order": 4
+        },
+        {
+          "id": "excess_reinforcement",
+          "label": {
+            "tr": "Fazla kep",
+            "en": "Excess reinforcement"
+          },
+          "order": 5
+        },
+        {
+          "id": "underfill",
+          "label": {
+            "tr": "Eksik dolgu",
+            "en": "Underfill"
+          },
+          "order": 6
+        },
+        {
+          "id": "other",
+          "label": {
+            "tr": "Diğer",
+            "en": "Other"
+          },
+          "order": 7
+        }
+      ]
+    }
+  },
+  "workflows": {
+    "weld_inspection": {
+      "module": "inspections",
+      "label": {
+        "tr": "Fit-up ve kaynak muayenesi",
+        "en": "Fit-up and weld inspection"
+      },
+      "record_type": "weld",
+      "state_field": "inspection_state",
+      "steps": [
+        {
+          "id": "fitup",
+          "label": {
+            "tr": "Fit-up muayenesi",
+            "en": "Fit-up inspection"
+          },
+          "submit_roles": [
+            "qc_inspector",
+            "subcon_quality"
+          ],
+          "approve_roles": [
+            "qc_engineer"
+          ],
+          "form": "fitup_form",
+          "points": {
+            "client_qc": "review",
+            "third_party": "review"
+          },
+          "due_days": "settings.approval_due_days",
+          "reject": {
+            "to": "fitup",
+            "reason_list": "fitup_reject_causes",
+            "photo": "optional"
+          }
+        },
+        {
+          "id": "welding",
+          "label": {
+            "tr": "Kaynak muayenesi",
+            "en": "Weld inspection"
+          },
+          "submit_roles": [
+            "qc_inspector",
+            "subcon_quality"
+          ],
+          "approve_roles": [
+            "qc_engineer"
+          ],
+          "form": "weld_form",
+          "requires": [
+            "fitup"
+          ],
+          "points": {
+            "client_qc": "review"
+          },
+          "due_days": "settings.approval_due_days",
+          "reject": {
+            "to": "welding",
+            "reason_list": "weld_reject_causes",
+            "photo": "optional"
+          }
+        }
+      ],
+      "separation_of_duty": true,
+      "revoke_roles": [
+        "qc_engineer",
+        "project_manager"
+      ]
+    },
+    "inspection_plans": [
+      {
+        "id": "client_hold_classes",
+        "module": "inspections",
+        "label": {
+          "tr": "İşveren durma noktalı sınıflar",
+          "en": "Classes with client hold points"
+        },
+        "workflow": "weld_inspection",
+        "when": {
+          "field": "piping_class",
+          "in": "settings.client_hold_piping_classes"
+        },
+        "steps": {
+          "fitup": {
+            "points": {
+              "client_qc": "hold",
+              "third_party": "witness"
+            }
+          },
+          "welding": {
+            "points": {
+              "client_qc": "witness"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "metrics": {
+    "inspector_reject_rate": {
+      "module": "inspections",
+      "label": {
+        "tr": "İnspektör ret oranı",
+        "en": "Inspector reject rate"
+      },
+      "record_type": "step_event",
+      "where": {
+        "field": "workflow",
+        "is": "weld_inspection"
+      },
+      "format": "percent",
+      "ratio": {
+        "num": {
+          "count": {
+            "field": "action",
+            "is": "rejected"
+          }
+        },
+        "den": {
+          "count": {
+            "field": "action",
+            "is": "submitted"
+          }
+        }
+      },
+      "group_by": [
+        "submitted_by",
+        "step",
+        "week:at"
+      ]
+    },
+    "inspection_summary": {
+      "module": "inspections",
+      "label": {
+        "tr": "Muayene özeti",
+        "en": "Inspection summary"
+      },
+      "record_type": "step_event",
+      "where": {
+        "field": "workflow",
+        "is": "weld_inspection"
+      },
+      "count": "*",
+      "group_by": [
+        "step",
+        "action",
+        "day:at",
+        "week:at"
+      ]
+    }
+  },
+  "views": {
+    "fitup_submit_grid": {
+      "module": "inspections",
+      "type": "grid",
+      "label": {
+        "tr": "Fit-up muayenesi",
+        "en": "Fit-up inspection"
+      },
+      "record_type": "weld",
+      "columns": [
+        "iso",
+        "spool",
+        "weld_no",
+        "weld_type",
+        "size_inch",
+        "fitup_date",
+        "side_1.heat_no",
+        "side_2.heat_no",
+        "fitup_inspector",
+        "inspection_state"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "where": {
+        "field": "inspection_state",
+        "in": [
+          null,
+          "fitup:rejected"
+        ]
+      },
+      "filters": [
+        "iso",
+        "company",
+        "area"
+      ],
+      "imports": [
+        "fitup_import"
+      ]
+    },
+    "fitup_queue": {
+      "module": "inspections",
+      "type": "queue",
+      "label": {
+        "tr": "Fit-up onayı",
+        "en": "Fit-up approval"
+      },
+      "workflow": "weld_inspection",
+      "step": "fitup",
+      "columns": [
+        "iso",
+        "spool",
+        "weld_no",
+        "side_1.heat_no",
+        "side_2.heat_no",
+        "location",
+        "fitup_inspector",
+        "fitup_date"
+      ],
+      "editable": [
+        "side_1.heat_no",
+        "side_2.heat_no"
+      ]
+    },
+    "weld_submit_grid": {
+      "module": "inspections",
+      "type": "grid",
+      "label": {
+        "tr": "Kaynak muayenesi",
+        "en": "Weld inspection"
+      },
+      "record_type": "weld",
+      "columns": [
+        "iso",
+        "spool",
+        "weld_no",
+        "weld_type",
+        "piping_class",
+        "weld_date",
+        "wps",
+        "welders",
+        "process",
+        "position",
+        "vt_result",
+        "inspection_state"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "where": {
+        "field": "inspection_state",
+        "in": [
+          "fitup:approved",
+          "welding:rejected"
+        ]
+      },
+      "filters": [
+        "iso",
+        "company",
+        "area"
+      ],
+      "imports": [
+        "weld_inspection_import"
+      ]
+    },
+    "weld_queue": {
+      "module": "inspections",
+      "type": "queue",
+      "label": {
+        "tr": "Kaynak muayenesi onayı",
+        "en": "Weld inspection approval"
+      },
+      "workflow": "weld_inspection",
+      "step": "welding",
+      "columns": [
+        "iso",
+        "spool",
+        "weld_no",
+        "piping_class",
+        "wps",
+        "welders",
+        "weld_date",
+        "vt_result",
+        "weld_inspector"
+      ],
+      "editable": [
+        "wps",
+        "welders"
+      ]
+    },
+    "rejected_inspections_grid": {
+      "module": "inspections",
+      "type": "grid",
+      "label": {
+        "tr": "Reddedilen muayeneler",
+        "en": "Rejected inspections"
+      },
+      "record_type": "step_event",
+      "columns": [
+        "record",
+        "step",
+        "submitted_by",
+        "at",
+        "actor",
+        "reason",
+        "photo"
+      ],
+      "edit": "none",
+      "export": [
+        "xlsx"
+      ],
+      "where": {
+        "all": [
+          {
+            "field": "workflow",
+            "is": "weld_inspection"
+          },
+          {
+            "field": "action",
+            "is": "rejected"
+          }
+        ]
+      },
+      "filters": [
+        "step",
+        "submitted_by",
+        "at"
+      ]
+    },
+    "inspection_plan_matrix": {
+      "module": "inspections",
+      "type": "matrix",
+      "label": {
+        "tr": "Muayene planı (ITP)",
+        "en": "Inspection plan (ITP)"
+      },
+      "source": "inspection_plan",
+      "workflow": "weld_inspection"
+    },
+    "inspection_efficiency": {
+      "module": "inspections",
+      "type": "dashboard",
+      "label": {
+        "tr": "İnşaat verimliliği",
+        "en": "Construction efficiency"
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "metric": "inspector_reject_rate",
+          "group_by": [
+            "submitted_by"
+          ]
+        },
+        {
+          "kind": "bar",
+          "metric": "inspection_summary",
+          "group_by": [
+            "step",
+            "action"
+          ]
+        },
+        {
+          "kind": "line",
+          "metric": "inspector_reject_rate",
+          "group_by": [
+            "week:at"
+          ]
+        }
+      ],
+      "filters": [
+        "at"
+      ]
+    }
+  },
+  "schedules": [
+    {
+      "id": "pending_approvals",
+      "module": "inspections",
+      "label": {
+        "tr": "Onay bekleyen muayene bildirimi",
+        "en": "Pending inspection approvals"
+      },
+      "every": "4h",
+      "do": {
+        "notify": {
+          "queue": "weld_inspection",
+          "to": "approvers"
+        }
+      }
+    }
+  ],
+  "settings": {
+    "approval_due_days": {
+      "module": "inspections",
+      "label": {
+        "tr": "Muayene onay süresi (gün)",
+        "en": "Inspection approval due (days)"
+      },
+      "type": "integer",
+      "unit": "d",
+      "value": 2
+    },
+    "client_hold_piping_classes": {
+      "module": "inspections",
+      "label": {
+        "tr": "İşveren durma noktalı boru sınıfları",
+        "en": "Piping classes with client hold points"
+      },
+      "type": "text_list",
+      "value": []
+    }
+  }
+}

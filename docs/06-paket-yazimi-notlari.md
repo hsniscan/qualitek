@@ -1,0 +1,184 @@
+# Qualitek: tanım şeması, boru paketi ve doğrulayıcı notları
+
+> Bu notlar tarihseldir. Modül ve paket yapısı `docs/kararlar/0002-modul-ve-paket-modeli.md` ile değişti; bu notlarla farklı olduğu yerde karar 0002 geçerlidir.
+
+Kaynaklar: "Qualitek tanım şeması" (rev 17) ve "Qualitek gereksinim listesi" (rev 16), 18 Aralık 2026'da okundu.
+
+Dosyalar:
+- `schema/definition.schema.json`: JSON Schema (draft 2020-12)
+- `packages/core/`, `packages/welding/`, `packages/piping/`: paketler, modül başına bir dosya. `packages/example.project.json` proje iskeletidir; `python tools/compose.py packages/example.project.json` bunları `packages/_build/example.definition.json` içinde birleştirir. (Bu notlar yazılırken paket tek dosyaydı: `packages/piping.definition.json`, `tools/build_piping.py` ile üretiliyordu; yeni yapı eski tanımla denk bulunduktan sonra ikisi 18 Aralık 2026'da kaldırıldı.)
+- `tools/validate.py`: şema doğrulaması, çapraz atıf, sahiplik ve atıf kuralı denetimi. Çalıştırma: `python tools/validate.py packages/_build/example.definition.json`; tek paket için `python tools/validate.py --package packages/<id>`
+- `tools/break_tests.py`: beş kasıtlı bozma testi.
+
+Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma testinin beşi de yakalandı. Ayrıca sekiz ek yoklama yapıldı (seçenek ve ayar yazım hatası, eksik İngilizce etiket, `only_for` ihlali, panoda izinsiz kırılım, durum değeri yazım hatası, kural döngüsü, bilinmeyen nokta rolü); hepsi yakalandı.
+
+"ÖNERİLEN EK" diye işaretlenen maddeler, şemada karşılığı olmadığı için eklenen en küçük yapılardır. Prose şemaya geri işlenmeleri ya da reddedilmeleri gerekir.
+
+---
+
+## (a) Prose şemanın sessiz ya da belirsiz kaldığı yerlerde verilen kararlar
+
+**Genel yapı ve dil**
+
+1. **Etiket dili.** Etiket, dil koduna göre metin tutan bir nesnedir. `project.languages` içindeki her dilin bulunmasını doğrulayıcı zorunlu tutar (GN-8). Spec örneklerinin çoğunda yalnız `tr` olduğu için bu örnekler doğrulayıcıdan geçmez. Bu bilinçli bir karardır.
+2. **Üst düzey parçalar.** `schema_version` yalnız `1` olabilir. `imports`, `templates`, `scene`, `schedules` ve `data_sources` isteğe bağlıdır, çünkü her proje 3D ya da zamanlanmış iş kullanmaz. Diğerleri zorunludur.
+3. **`inspection_plans`.** Spec bunun "iş akışları parçasının içinde" durduğunu söylüyor ama nerede durduğunu söylemiyor. `workflows` içinde ayrılmış bir anahtar oldu; bu adla iş akışı tanımlanamaz.
+4. **`groupings`** (PR-3), `project.groupings` altına kondu. Spec yalnız "groupings altında" diyor. Bir gruplama `when` koşulları ve bir `otherwise` grubundan oluşur. Göstergede `grouping:<id>` ile kırılım olarak kullanılır. Gruplamanın kayıt türü, göstergenin kayıt türüyle aynı olabilir ya da ona bağlantıyla ulaşılabilir olmalıdır (örnek: kaynak → kaynakçı kategorisi).
+5. **Alıcı listeleri** (ÖNERİLEN EK, `project.lists`). Spec örneğindeki `lists.daily_report` hiçbir yerde tanımlı değildi. Alıcı şu biçimlerden biridir: rol listesi, `approvers`, `submitters`, `lists.<id>` ya da `field:<yol>`.
+6. **Ayar tipleri:** `number`, `integer`, `boolean`, `text`, `text_list`, `choice` (seçim listesine bağlı). Ayara `settings.<ad>` ile atıf yapılır. `in` işleci bir `text_list` ayarını değer olarak alabilir; işveren durma noktalı boru sınıfları böyle tanımlandı.
+
+**Koşul ve değer dili**
+
+7. **Değer ile atfı ayırma.** Spec bunu tanımlamıyor: `"is": "rej"` bir sabit, `"contains": "wps"` ise alan atfı. Kural şöyle konuldu:
+   - Atıf olan dizgiler şu öneklerle başlar: `this.`, `source.`, `item.`, `lookup.`, `link.` ve `settings.`
+   - Tek başına `this`, `item` ve `today` da atıftır.
+   - Bunların dışındaki her dizgi sabittir.
+   - Spec'teki `"contains": "wps"` örneği pakette `"this.wps"` olarak yazıldı.
+8. **`each` niteleyicisi** (ÖNERİLEN açıklama). Spec örneğinde geçiyor ama kapalı sözlükte yok. Anlamı şudur: koşul, bağlantı alanındaki her kayıt için ayrı ayrı sınanır. `field` bağlı kayıtta okunur, `item` o kaydı gösterir, `this` ise asıl kaydı. `related` ile birlikte de kullanılabilir.
+9. **`related` sayım karşılaştırması.** Tam olarak bir işleç alır (`is`, `gt`, `gte`, `lt`, `lte`); değer bir sayı ya da ayar olabilir. Bağlantı eşitliği `{"field": "welder", "is": "item"}` biçiminde yazılır.
+10. **Alan yolu sözdizimi:**
+    - bağlantı üzerinden geçiş: `wps.status`
+    - alan grubu öğesi: `rt.result`
+    - yer tutucu: `{method}.x`
+    - sıra numarası: `welders[0]`
+    - seçimin etiketi: `method.label`
+    - ters geçiş: `weld.test_package` ("kaynağın test_package alanı bu kayda bağlı olan kaynaklar")
+
+    Ad çakışırsa kendi alanı önceliklidir. Ters geçiş, spec'teki `from: "kayıt_türü.alan"` gösteriminin genelleştirilmesidir.
+11. **`{method}` yer tutucusu.** Değeri, varsa lookup satırındaki `method` alanından, yoksa kaydın kendi `method` alanından gelir. Grup içindeki bir toplanan değerin `where` koşulunda ise o grubun o anki öğesini gösterir (test paketindeki `ndt_progress`).
+
+**Hesaplanan değerler ve göstergeler**
+
+12. **İfade biçimi** (ÖNERİLEN EK). `computed.formula` için spec sözdizimi vermiyor. En küçük biçim tanımlandı:
+    - sayı
+    - alan yolu dizgisi (ya da `settings.x`, `today`)
+    - `{op, args}`; işlemler: `add`, `sub`, `mul`, `div`, `min`, `max`, `round`, `round_up`, `round_down`, `days_between`, `add_days`, `concat`
+    - `{cases: [{when, value}, {otherwise, value}]}`
+    - göstergelerde ayrıca `{metric: id}`
+
+    `args` içindeki dizgi alan atfıdır. `cases` içindeki çıplak dizgi ise seçim kimliği olarak sabittir.
+13. **Hesaplanan alanda `options`** (ÖNERİLEN EK). Uygunsuzluk, punch, WPQT ve yeterlilik durumu gibi kategorik hesaplanan değerler etiket ve renk alabilsin diye eklendi. Bu sayede durum alanları kural yazmadan iş akışı durumundan türetildi.
+14. **Toplanan değer:**
+    - `from` üç biçimden biridir: `kayıt_türü.bağlantı` (ters), kaydın kendi bağlantı alanı (örnek: `welds`) ya da `children`.
+    - `sum`, `min`, `max`, `avg`, `latest` ve `previous` için toplanacak alanı gösteren `field` özelliği eklendi (ÖNERİLEN EK); spec yalnız `measure` gösteriyordu.
+    - `percent` toplamında `where` payı tanımlar, payda bağlı kayıtların tamamıdır.
+15. **Gösterge birleşimi** (ÖNERİLEN EK, `formula`). Spec, bekleyen işin "iki göstergenin birleşimi" olduğunu söylüyor ama nasıl yazılacağını söylemiyor; `formula` ile yazıldı. Birleşik göstergenin kırılımları, bileşenlerin kırılımlarının alt kümesi olmalıdır; doğrulayıcı bunu denetler. Gereken adet `round_up(Σ yüzde / 100)` ile, bekleyen iş `max(0, gereken − raporlanan)` ile hesaplandı.
+16. **Gösterge kırılımları** alan yolu, `day:`, `week:` ya da `month:` ile başlayan tarih ve `grouping:<id>` olabilir. Pano parçası yalnız göstergenin izin verdiği kırılımları kullanabilir.
+
+**Alanlar ve kayıt türleri**
+
+17. **Alan grubunda `only_for`** (ÖNERİLEN EK). Spec'teki gruba göre her yöntem aynı alanları taşır, oysa gereksinime göre hata boyu ve tipi yalnız RT ve PAUT'ta, film numarası yalnız RT'de var. Yeni yöntem eklendiğinde, ortak alanlar spec'teki gibi kendiliğinden gelmeye devam eder.
+18. **Ölçüler.** `measures` değeri bir sayı ya da sayısal bir alanın adıdır. Kaynakta `inch_dia`, `joint` ve `length_mm` tanımlandı.
+19. **Tablo örneği.** Spec'teki `table` örneğinde `instrument` tablo nesnesinin içinde duruyor. Bunun ayrı bir alan olması gerektiği varsayıldı; tablonun içinde izin verilmiyor.
+20. **Motorun eklediği alanlar:**
+    - Her kayda `id`, `created_at`, `created_by`, `updated_at` ve `updated_by` eklenir.
+    - İş akışının `state_field` alanı ve durum zincirinin `held_by.field` alanı da motor tarafından eklenir; tanımda ayrıca yazılırsa hata verilir.
+    - `held_by` bir seçim listesi ister (`options`, ÖNERİLEN EK). Paketin bulunduğu taraflar firma değil departmandır (yüklenici kalite ve yüklenici inşaat aynı firmadır), bu yüzden `party` tipi kullanılmadı.
+21. **Muayene akışında durum değerleri** spec'te yok. Motorun yönettiği durum alanı `<adım>:<pending|approved|rejected>` değerlerini, başlamamış kayıtta ise `null` tutar. Durum zincirinde değer, durumun kimliğidir. Koşullarda ve 3D renk ölçeğinde bu değerler denetlenir.
+22. **Motorun sağladığı `step_event` kayıt türü.** Spec yalnız ret satırlarını saklıyor. İnspektör ret oranı için gönderim sayısı da gerekli olduğundan gönderim, onay, ret ve geri alma olaylarının tamamı sorgulanabilir kabul edildi. Ayrılmış ad: `step_event`.
+
+**İş akışları**
+
+23. **`points` anahtarları rol kimlikleridir.** Spec "taraf bazında" diyor ama örnekteki anahtarlar (`client_qc`, `third_party`) rol adı. `hold` noktası o rolü ek onaylayıcı yapar, `witness` davet eder, `review` görmeye açar. Muayene planındaki `applies: false` bir adımı o grup için kapatır.
+24. **Durum zincirinde durumlar.** Spec örneğinde düz dizgi, ama durumların da etikete ihtiyacı var. Bu yüzden durum, `{id, label, submit_roles, approve_roles, due_days}` nesnesi olabilir; düz dizgi de kabul edilir. Zincir düzeyinde varsayılan `submit_roles` eklendi (ÖNERİLEN EK). `transitions` şu değerlerden biridir: `forward`, `forward_and_back`, `any` ya da açık geçiş listesi.
+25. **Kural tetikleyicisi `step:<adım>:submit`.** Spec tablosunda yalnız `approved` ve `rejected` var, ama denetim örneği `submit` kullanıyor. Üçü de kabul edildi.
+26. **Onay geri alma.** "Yetkili rol" belirtilmemişti; iş akışına `revoke_roles` eklendi (ÖNERİLEN EK).
+27. **İzometri çıkarma.** Spec bunun "motorun hazır işlemi" olduğunu söylüyor ama tanımda nereye yazılacağını söylemiyor. Adıma `operation: {name, output, uses_ai}` eklendi (ÖNERİLEN EK). "Weld log'a uygula" da aynı yolla motor işlemi oldu.
+
+**Kurallar**
+
+28. **Atama işlemi.** Spec, atamanın hangi kaydı nasıl dolduracağını söylemiyor. `source_field` ve `target_field` eklendi (ÖNERİLEN EK). "Elle değiştirme işaretlenir" davranışı, `update:penalty_weld` ile çalışan bir kuralla `overridden` alanını dolduruyor.
+29. **Kayıt açma işleminde `collect`** (ÖNERİLEN EK). Seçili kaynaklardan tek bir NDT talebi açabilmek için eklendi. Yöntem gibi zorunlu ama verilmemiş değerlerin açılan formda kullanıcıdan isteneceği varsayıldı.
+30. **Görev açma işlemi.** `task` işleminin gövdesi tanımsızdı; `{record_type, values}` oldu (ÖNERİLEN EK). `sample` işlemi spec'teki gibi yalnız yer tutucu olarak duruyor; `library` ile kural kütüphanesine atıf yapılabiliyor.
+31. **Denetimin engelleme ya da uyarı seçimi proje ayarıdır.** Bu yüzden `else` doğrudan `block`/`warn` alabildiği gibi bir `choice` ayarını da gösterebilir (`check_modes` listesi: block, warn, off). Mühendisin gerekçeyle istisna açması için `exception_field` eklendi (ÖNERİLEN EK).
+32. **Bağlantının ek alanlarına erişim.** `through` ile taşınan alanlar kuralda `link.<alan>` ile okunur (ÖNERİLEN EK). NDT raporundaki her kaynağın sonucu, hata tipi, boyu, yeri (`range`) ve film numarası böyle tutulur ve kuralla weld log'a yazılır.
+33. **Çift tutulan ilişki.** Spec'in kendi yapısı ilişkiyi iki yerde tutuyor: kaynağın gruptaki `request` ve `report` bağlantıları ile talep ve raporun `welds` bağlantısı. Spec'e sadık kalındı ve iki taraf kurallarla eşitlendi. Bu, "hiçbir bilgi iki yerde yazılmaz" ilkesiyle çelişiyor; yeniden düşünülmeli.
+
+**Görünümler, içe aktarma ve şablonlar**
+
+34. **Görünüm eklemeleri** (ÖNERİLEN EK):
+    - Tabloda `where` (kalıcı süzgeç), `sort`, `imports` (bağlı içe aktarmalar) ve `actions` (seçili satırlarda çalışan elle tetiklenen kurallar).
+    - Formda `mobile`.
+    - Menüde alt menü nesnesi (GN-3).
+    - Kuyruk görünümü, spec'e göre kendiliğinden oluşur; menüye konabilmesi için ayrıca tanımlanabilir hale getirildi.
+35. **Form ve ayrıntı bölümlerinde ters geçiş.** `wpqt_coupon.request` gibi bir ters geçiş, bağlı alt kayıtların düzenlenebilir listesi olarak gösterilir. Bu varsayımla WPQT adımlarının formları tek kayıt türü üzerinde kuruldu.
+36. **İçe aktarmada `submit_step`** (ÖNERİLEN EK). SI-7'deki "Excel'den fit-up yükle ve onaya gönder" akışı için eklendi. `match` alanları sütunlardan eşlenmiş olmalıdır. Hesaplanan alana yazılamaz; otomatik numaraya ise yalnız eşleştirme için atıf yapılabilir.
+37. **Şablon satırları.** `rows: "records"` yalnız liste kapsamında geçerlidir. Bunun dışında satırlar çoklu bağlantı ya da ters geçiştir. Paket çıktıdaki `files` yolu bir dosya alanında bitmelidir.
+
+**Roller ve zamanlanmış işler**
+
+38. **Roller:**
+    - `party_kind` (rol tablosundaki "Taraf" sütunu) ve `manage_users` eklendi (ÖNERİLEN EK).
+    - "On sekiz eylem" spec'te sayılmamış. Kayıt düzeyinde altı eylem tanımlandı: read, create, update, delete, export, import. Tanım yetkisi üç düzeylidir: none, view, edit.
+    - Roller pakette yalnız başlangıç önerisidir; proje yöneticisi spec'e uygun olarak ekleyip çıkarabilir ve yetkilerini değiştirebilir.
+    - Yüklenici kalite inspektörü rolünün kimliği `qc_inspector`, etiketi "İnspektör / Inspector".
+39. **Zamanlanmış analiz.** `do.analysis` işine `inputs` (girdi göstergeleri) ve `archive_to` (arşiv kayıt türü) eklendi. `uses_ai: true` olan işlerde `ai_monthly_cap` zorunlu (ÖNERİLEN EK); spec üst sınırı şart koşuyor ama yerini söylemiyor. Bir kuralın `schedule` tetikleyicisi varsa onu çalıştıran bir zamanlanmış iş bulunmalıdır.
+
+**Pakete özgü modelleme kararları**
+
+40. **Boru sınıfı ve akışkan kodu:**
+    - Serbest metin değil, seçim listesi yapıldı (yer tutucu öğelerle). Böylece NDT kuralı, muayene planı ve WPS matrisi aynı değerlere bakıyor; yapıştırılan metin, spec'teki gibi etiketle eşleşiyor.
+    - İkisi de kaynak üzerinde tutuluyor, hat kaydında tutulmuyor. Lookup `match` aynı adlı alanları istiyor; böylece veri de iki yerde tutulmamış oluyor.
+41. **Kaynak anahtarı** `[iso, spool, weld_no]`; `spool` bir bağlantıdır. Saha kaynaklarında spool boş kalabilir. Bir kaynağın numarası değişirse eski numaralar `key_history` ile saklanır.
+42. **İzometri.** Her ISO numarası tek kayıttır; revizyon bir alandır ve geçmişi kayıt geçmişinde tutulur. Revizyon farkı (eklenen, silinen, numarası değişen kaynaklar) çıkarılan kaynak taslağının `change` alanındadır.
+43. **Kaynakçı.**
+    - Anahtar, otomatik verilen sicil numarasıdır. Saha numarası WPQT'nin 8. adımında atanır ve o zamana kadar boş kalır.
+    - "Nitelikli, devam ediyor, tamamlandı, diskalifiye" durumu, ilk üç üretim kaynağının RT sonuçlarından hesaplanır.
+44. **RT kategorisi** (`rt_category`: süreç, kaynakçı üretimi, ceza, tamir). Bekleyen işin dört kategorisini ve "ceza ile üretim kaynakları süreç yüzdesine sayılmaz" kuralını (ND-4, ND-9) bu alan taşıyor. Ceza ve üretim kaynakları için gereken yüzde 100'e çekilir.
+45. **Kişi listeleri.** Punch'ı açan ve sorumlu kişi ile görev atananı, TP-8 ve TS-4'teki ayrıca yönetilen listelere uyması için kullanıcı değil `staff` kaydıdır.
+46. **WPQT adım rolleri.** Spec'teki "Kim" sütununda yalnız "Test eden" ve "Üçüncü taraf" var; bunlar rollere eşlendi:
+    - Test kaynağı: kaynak mühendisi gönderir, üçüncü taraf tanık olur.
+    - Karar: üçüncü taraf ya da kaynak mühendisi gönderir.
+    - "Gerekirse işveren", planlama adımında işverenin `review` noktası oldu.
+
+    Sertifika onaylanınca bir kural yeterlilik kaydını açar.
+47. **Yer tutucular.** Hava verisinin konumu yer tutucudur (0, 0); proje kurulurken değiştirilmelidir. Taraflar nötr yer tutucudur (Ana yüklenici, Taşeron A ve diğerleri). Gerçek proje verisi kullanılmadı.
+
+---
+
+## (b) Mevcut tanım biçimiyle ifade EDİLEMEYEN ya da ancak yaklaşık ifade edilen gereksinimler
+
+1. **ND-11 RT güvenlik bölgesi haritası.** `plan` görünüm tipi şemada var ama ilk sürümde yok; daire, yarıçap ve ölçek için alan tanımlanmadı.
+2. **TS-5 Destek asistanı.** Veriyi okuyan sohbet asistanının tanımda bir karşılığı yok; motor özelliği sayıldı.
+3. **TS-6 bildirim kanalları.** Telegram'dan fotoğraflı onay ve e-posta paylaşım ayarları için şemada kanal kavramı yok; bildirimler kanalsız.
+4. **PR-1 kaynakçı başına günlük ortalama inch-dia.** "Çalışılan farklı gün sayısı" toplamı yok (distinct count). Pakette yalnız kaynakçı × gün kırılımlı inch-dia tablosu var.
+5. **TP-10 yüzde dağılım.** "Her durumdaki paketlerin taraflara dağılımı ve yüzdesi" için "grup toplamına oranla" biçimi yok; yalnız adet ve matris verildi.
+6. **Yöntem bazında süreklilik.** Spec "her yöntemdeki son kaynak tarihi" diyor. Kaynak → kaynakçı → yeterlilik zincirinde iki atlamalı ve yönteme göre süzülmüş toplanan değer yazılamıyor. Pakette kaynakçının tüm yöntemlerdeki son kaynak tarihi kullanıldı (yaklaşık).
+7. **ND-12 ilk üç kaynak.** Kaynakta birden çok kaynakçı olduğunda "her kaynakçının ilk üç kaynağı" tam ifade edilemiyor. `related` ile `shares` "herhangi bir ortak kaynakçı" anlamına geliyor (yaklaşık).
+8. **Yönteme göre tekrarlanan göstergeler.** Göstergelerde alan grubuna benzer bir `repeat_over` yok. Yedi yöntem için uygulanan, kabul ve ret ayrı ayrı yazıldı (21 gösterge); RT, PT ve HT bekleyen iş göstergeleri de tek tek yazıldı. Yeni yöntem eklemek göstergeleri kendiliğinden üretmiyor.
+9. **WL-7 PDF havuzları.** NDT ve muayene raporu PDF'lerinin toplu yüklenip kaynaklarla eşleştirilmesi için dosya içe aktarma yapısı yok.
+10. **IS-1 bulut klasörü.** Bağlı bulut klasöründen ISO seçme için bağlayıcı kavramı yok.
+11. **RR-4 ve RR-5:**
+    - Anlık analiz için elle tetiklenen bir yapay zekâ analizi işlemi yok; kural `do` listesinde `analysis` yok.
+    - Analizdeki tek bir öneriyi göreve çevirmek mümkün değil; yalnız analizin tamamından görev açılabiliyor.
+12. **SI-10, OB-4, TP-9 mobil giriş.** Formdaki `mobile` bayrağı dışında, telefondan fotoğraflı gönderimin tanım tarafı belirsiz.
+13. **SI-3 "belge numarası eksik olanlar".** Kuyruk görünümünde kayıtlı süzgeç yok; bu sekme ancak ayrı bir tablo görünümüyle karşılanabilir. Pakette eklenmedi.
+14. **ND-4 "bekleme nedeni".** Kaynak başına bekleme nedeni için alan ya da hesap tanımlanmadı; spec'te nereden geleceği belirsiz.
+15. **WPQT kapsam önerisi.** Standart tablolarından kapsam önermek için kural kütüphanesi gerekiyor; spec'e göre ilk sürümde boş. Tekrar test koşulları da doğrulanmamış.
+16. **QA-2 raporun tek Excel olarak indirilmesi.** Pano dışa aktarımı (`export: ["xlsx"]`) olarak varsayıldı; çıktının biçimi tanımsız.
+17. **Şablon yönetimi ve imzalı belgenin dönüşü** (SI-8, TP-5). Şablonların yüklenip değiştirilmesi ve imzalı belgenin dönüşü motor davranışı. Pakette paket dokümanı için `tp_document` kaydı var, ama spec'teki "her üretilen belge bir belge kaydı oluşturur" davranışının kayıt türü tanımlanmadı.
+
+---
+
+## (c) Boru paketindeki sayılar
+
+| Parça | Adet |
+|---|---|
+| Kayıt türleri | 27 (ayrıca motorun sağladığı `step_event`) |
+| Alanlar (tanımda yazılan) | 312 |
+| Alan grubu alanları | 15 tanım; yöntemlere ve taraflara açılınca 69 alan. Açılmış toplam 381 |
+| İş akışları | 8 (5 muayene akışı, 20 adım; 3 durum zinciri, 18 durum) ve 1 muayene planı |
+| Kurallar | 31 (9'u denetim kuralı) |
+| Göstergeler | 63 |
+| Görünümler | 73 (31 tablo, 20 form, 9 pano, 6 kuyruk, 3 ayrıntı, 3 matris, 1 sahne) |
+| Şablonlar | 9 (biri paket çıktı) |
+| Roller | 11 |
+| Diğer | 13 modül, 46 seçim listesi, 20 ayar, 7 içe aktarma, 9 zamanlanmış iş, 4 sahne katmanı, 1 dış veri kaynağı |
+
+## Doğrulayıcının bilinen sınırları
+
+- Koşullardaki değerlerin tipini (sayı ile metin) denetlemiyor; yalnız seçim ve durum değerlerini denetliyor.
+- Kural döngüsünü yalnız `update:<alan>` tetikleyicileri üzerinden arıyor. Genel `update` tetikleyicileri döngü aramasına girmiyor.
+- Adımı gönderen ya da onaylayan rolün o modüle erişimi olup olmadığını denetlemiyor.
+- Ayrılmalı görev (separation of duty) altında, onaylayabilecek ikinci bir kişinin bulunup bulunmayacağını denetlemiyor.
+- Mevcut veriyle uyum denetimi (spec'teki "300 kayıtta boş" örneği) veri gerektirdiği için kapsam dışı.

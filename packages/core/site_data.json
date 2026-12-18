@@ -1,0 +1,165 @@
+{
+  "modules": {
+    "site_data": {
+      "label": {
+        "tr": "Saha verisi",
+        "en": "Site data"
+      },
+      "package": "core",
+      "order": 13,
+      "menu": [
+        "weather_grid"
+      ]
+    }
+  },
+  "option_lists": {
+    "areas": {
+      "module": "site_data",
+      "label": {
+        "tr": "Alanlar",
+        "en": "Areas"
+      },
+      "items": [
+        {
+          "id": "area_01",
+          "label": {
+            "tr": "Alan 01",
+            "en": "Area 01"
+          },
+          "order": 1
+        },
+        {
+          "id": "area_02",
+          "label": {
+            "tr": "Alan 02",
+            "en": "Area 02"
+          },
+          "order": 2
+        },
+        {
+          "id": "area_03",
+          "label": {
+            "tr": "Alan 03",
+            "en": "Area 03"
+          },
+          "order": 3
+        }
+      ]
+    }
+  },
+  "record_types": {
+    "weather_day": {
+      "module": "site_data",
+      "label": {
+        "tr": "Hava durumu (gün)",
+        "en": "Weather (day)"
+      },
+      "key": [
+        "date"
+      ],
+      "fields": {
+        "date": {
+          "type": "date",
+          "label": {
+            "tr": "Tarih",
+            "en": "Date"
+          },
+          "required": true
+        },
+        "temp_min": {
+          "type": "number",
+          "label": {
+            "tr": "En düşük sıcaklık",
+            "en": "Min temperature"
+          },
+          "unit": "°C",
+          "decimals": 1
+        },
+        "temp_max": {
+          "type": "number",
+          "label": {
+            "tr": "En yüksek sıcaklık",
+            "en": "Max temperature"
+          },
+          "unit": "°C",
+          "decimals": 1
+        },
+        "wind_max": {
+          "type": "number",
+          "label": {
+            "tr": "En yüksek rüzgâr",
+            "en": "Max wind"
+          },
+          "unit": "km/h",
+          "decimals": 0
+        },
+        "rain_mm": {
+          "type": "number",
+          "label": {
+            "tr": "Yağış",
+            "en": "Rain"
+          },
+          "unit": "mm",
+          "decimals": 1
+        },
+        "humidity": {
+          "type": "number",
+          "label": {
+            "tr": "Nem",
+            "en": "Humidity"
+          },
+          "unit": "%",
+          "decimals": 0
+        }
+      }
+    }
+  },
+  "views": {
+    "weather_grid": {
+      "module": "site_data",
+      "type": "grid",
+      "label": {
+        "tr": "Hava durumu",
+        "en": "Weather"
+      },
+      "record_type": "weather_day",
+      "columns": [
+        "date",
+        "temp_min",
+        "temp_max",
+        "wind_max",
+        "rain_mm",
+        "humidity"
+      ],
+      "edit": "none",
+      "export": [
+        "xlsx"
+      ]
+    }
+  },
+  "data_sources": [
+    {
+      "id": "weather",
+      "module": "site_data",
+      "label": {
+        "tr": "Hava durumu",
+        "en": "Weather"
+      },
+      "type": "weather",
+      "location": {
+        "lat": 0.0,
+        "lon": 0.0
+      },
+      "history_days": 365,
+      "forecast_days": 14,
+      "fields": [
+        "temp_min",
+        "temp_max",
+        "wind_max",
+        "rain_mm",
+        "humidity"
+      ],
+      "record_type": "weather_day"
+    }
+  ]
+}
