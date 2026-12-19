@@ -1,38 +1,115 @@
-# Qualitek başlangıç paketi
+# Qualitek
 
-Bu klasör, Qualitek'in kod deposunun başlangıç içeriğidir. Kod henüz yok; tasarım dokümanları, makinece okunur şema, boru paketinin tanımı, doğrulayıcı ve Faz 1 iş listesi var.
+İnşaat ve endüstriyel projeler için ayarlanabilir kalite yönetim platformu. Proje kuralları `CLAUDE.md` içinde, tasarım dokümanları `docs/` altındadır. Faz 1'in işleri `docs/05-faz1-is-listesi.md` dosyasındadır.
 
-## İçindekiler
+## Gerekenler
 
-| Yol | Ne |
-| --- | --- |
-| `CLAUDE.md` | Claude Code'un her oturumda okuduğu proje kuralları |
-| `docs/01-mimari.md` | Motor mimarisi ve yol haritası |
-| `docs/02-gereksinim-listesi.md` | Boru paketinin gereksinimleri |
-| `docs/03-tanim-semasi.md` | Proje tanımının biçimi |
-| `docs/04-veri-tabani-semasi.md` | Tablolar, yalıtım, ilk hız denemesi |
-| `docs/05-faz1-is-listesi.md` | Faz 1'in sıralı işleri ve kabul ölçütleri |
-| `docs/06-paket-yazimi-notlari.md` | Boru paketi yazılırken verilen kararlar |
-| `docs/07-ekran-taslaklari.md` | Ekran taslaklarının bağlantısı ve tasarım dili |
-| `docs/kararlar/` | Karar kayıtları |
-| `docs/bekleme-listesi.md` | İlk sürümde olmayan fikirler |
-| `schema/definition.schema.json` | Proje tanımının JSON Schema'sı (geçerli kaynak) |
-| `schema/package.schema.json` | Paket dosyasının JSON Schema'sı |
-| `packages/core/`, `packages/welding/`, `packages/piping/` | Hazır paketler: başlık ve modül başına bir dosya |
-| `packages/example.project.json` | Örnek proje iskeleti; hangi paketlerin kurulacağını söyler |
-| `tools/` | Python doğrulayıcı (`validate.py`; sahiplik ve atıf kuralı denetimleri `ownership.py` içinde), bozma testleri, birleştirme aracı (`compose.py`) |
-| `bench/` | 100.000 kayıtlı hız denemesinin betikleri ve ilk sonuçları |
+- Node.js 24 (sürüm `.nvmrc` içinde) ve pnpm 11 (`corepack enable` ile ya da `npm install -g pnpm@11`).
+- Docker (Docker Compose ile). Docker yoksa uygulama yine açılır; sayfa veri tabanını "erişilemiyor" gösterir.
+- Python 3 ve `pip install jsonschema` (yalnız `tools/` altındaki doğrulayıcılar için).
 
-## Başlarken
+## Üç komutla çalıştırma
 
-1. Boş bir Git deposu aç ve bu klasörün içeriğini içine koy; ilk işlemeyi yap.
-2. Doğrulayıcının çalıştığını gör: `pip install jsonschema`, sonra paketleri birleştir ve doğrula: `python tools/compose.py packages/example.project.json` ve `python tools/validate.py packages/_build/example.definition.json`. Tek bir paketi doğrulamak için: `python tools/validate.py --package packages/<id>`
-3. Depoda Claude Code'u aç ve ilk işi ver:
+```
+pnpm install
+pnpm db:up
+pnpm dev
+```
 
-   > docs/05-faz1-is-listesi.md içindeki İş 0'ı yap. Başlamadan önce CLAUDE.md'yi ve işin "Oku" satırındaki dosyaları oku. Kabul ölçütlerinin her biri için test yaz; bittiğinde nasıl deneyeceğimi anlat.
+1. `pnpm install`: bağımlılıkları kurar.
+2. `pnpm db:up`: `.env` yoksa `.env.example` dosyasından oluşturur ve PostgreSQL 18'i Docker Compose ile başlatır; veri tabanı hazır olana kadar bekler.
+3. `pnpm dev`: API'yi ve web uygulamasını birlikte başlatır. Tarayıcıda <http://127.0.0.1:4700> adresini açın: "Uygulama çalışıyor." sayfası API'nin ve veri tabanının durumunu gösterir.
 
-4. Her iş bittiğinde kabul ölçütlerini kendin dene, sonra sıradaki işi ver. Bir oturumda bir iş.
+Docker olmadan: ikinci komutu atlayın. `pnpm dev` de `.env` dosyasını gerekirse oluşturur; sayfa açılır ve veri tabanını "erişilemiyor" gösterir.
+
+Durdurmak için `pnpm dev` penceresinde Ctrl+C; veri tabanını durdurmak için `pnpm db:down` (veri `pgdata` biriminde kalır).
+
+## Ayarlar
+
+Bütün ayarlar depo kökündeki `.env` dosyasından okunur; örnek ve açıklamalar `.env.example` içindedir. `.env` depoya girmez.
+
+| Değişken                                                                      | Varsayılan            | Kim okur       | Ne                                                       |
+| ----------------------------------------------------------------------------- | --------------------- | -------------- | -------------------------------------------------------- |
+| `WEB_PORT`                                                                    | `4700`                | Vite           | Web geliştirme sunucusu                                  |
+| `API_HOST`, `API_PORT`                                                        | `127.0.0.1`, `4710`   | API, Vite      | API sunucusu; Vite `/api` isteklerini buraya yönlendirir |
+| `LOG_LEVEL`                                                                   | `info`                | API            | `debug`, `info`, `warn`, `error`                         |
+| `APP_DB_HOST`, `APP_DB_PORT`, `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD` | `.env.example` içinde | API            | Uygulamanın veri tabanı girişi                           |
+| `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`          | `.env.example` içinde | Docker Compose | PostgreSQL sunucusu ve onun yönetici hesabı              |
+
+Uygulama veri tabanına yönetici hesabın adlarıyla değil, kendi `APP_DB_*` değerleriyle bağlanır. Şimdilik ikisi aynı hesabı gösterir; İş 2 tabloların sahibi olmayan ayrı bir uygulama rolü getirir (`CLAUDE.md`, kural 3).
+
+API açılırken bu değişkenleri denetler; eksik ya da geçersiz olanı adıyla söyleyip durur.
+
+## Komutlar
+
+| Komut            | Ne yapar                                                                                                                      |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`       | API ve web uygulamasını geliştirme kipinde başlatır                                                                           |
+| `pnpm db:up`     | Veri tabanını başlatır (Docker Compose)                                                                                       |
+| `pnpm db:down`   | Veri tabanını durdurur                                                                                                        |
+| `pnpm test`      | Bütün çalışma alanlarının testlerini çalıştırır (Vitest)                                                                      |
+| `pnpm lint`      | ESLint                                                                                                                        |
+| `pnpm format`    | Prettier ile biçimlendirir; `pnpm format:check` yalnız denetler                                                               |
+| `pnpm typecheck` | TypeScript tip denetimi                                                                                                       |
+| `pnpm build`     | Bütün çalışma alanlarını derler                                                                                               |
+| `pnpm check:py`  | Python araçları: paketleri birleştirir, doğrular, bozma testlerini koşar; `python3` ya da `python` hangisi varsa onu kullanır |
+| `pnpm check`     | Yukarıdaki denetimlerin hepsi; sürekli tümleştirme de bunları koşar                                                           |
+
+Sürekli tümleştirme `.github/workflows/ci.yml` içindedir. Ayrıca Compose veri tabanını başlatıp API'nin onu "up" gördüğünü sınar.
+
+API'nin sağlık ucu: `GET /api/health`. Veri tabanına ulaşılamazsa uç yine yanıt verir: `database: "unreachable"`, `status: "degraded"`.
+
+Her API yanıtı aynı zarftadır: `{ success, data, error }`. Başarıda `error` `null`dır; hatada `data` `null`, `error` ise `{ code, details? }` olur. `code` değişmeyen bir anahtardır (örnek: `not_found`); ekran onu Türkçe ya da İngilizce etikete çevirir. `details` alan düzeyindeki ayrıntılar içindir.
+
+Web uygulamasında JSX içine sabit metin yazılamaz; ESLint bunu reddeder. Görünen her metin `apps/web/src/messages.ts` içinde Türkçe ve İngilizce olarak durur.
+
+## Depo düzeni
+
+| Yol                                                       | Ne                                                                                                                                                                                                                                             |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web/`                                               | React + Vite tek sayfa uygulaması; görünen metinler `src/messages.ts` içinde Türkçe ve İngilizce                                                                                                                                               |
+| `apps/api/`                                               | Node + Hono HTTP sunucusu                                                                                                                                                                                                                      |
+| `libs/definition/`, `libs/engine/`                        | TypeScript kitaplıkları (İş 1'den itibaren dolacak). Paketin `exports` alanı kaynağı (`src/index.ts`) gösterir: geliştirme, test ve tip denetimi kitaplığı derlemeden kullanır; derlenmiş API de Node'un tip ayıklamasıyla aynı kaynağı yükler |
+| `db/migrations/`                                          | Sıralı SQL göç dosyaları; adlandırma kuralı klasörün README'sinde                                                                                                                                                                              |
+| `scripts/`                                                | Geliştirme yardımcı betikleri                                                                                                                                                                                                                  |
+| `docker-compose.yml`                                      | Yerel PostgreSQL 18                                                                                                                                                                                                                            |
+| `CLAUDE.md`                                               | Claude Code'un her oturumda okuduğu proje kuralları                                                                                                                                                                                            |
+| `docs/01-mimari.md`                                       | Motor mimarisi ve yol haritası                                                                                                                                                                                                                 |
+| `docs/02-gereksinim-listesi.md`                           | Boru paketinin gereksinimleri                                                                                                                                                                                                                  |
+| `docs/03-tanim-semasi.md`                                 | Proje tanımının biçimi                                                                                                                                                                                                                         |
+| `docs/04-veri-tabani-semasi.md`                           | Tablolar, yalıtım, ilk hız denemesi                                                                                                                                                                                                            |
+| `docs/05-faz1-is-listesi.md`                              | Faz 1'in sıralı işleri ve kabul ölçütleri                                                                                                                                                                                                      |
+| `docs/06-paket-yazimi-notlari.md`                         | Boru paketi yazılırken verilen kararlar                                                                                                                                                                                                        |
+| `docs/07-ekran-taslaklari.md`                             | Ekran taslaklarının bağlantısı ve tasarım dili                                                                                                                                                                                                 |
+| `docs/kararlar/`                                          | Karar kayıtları                                                                                                                                                                                                                                |
+| `docs/bekleme-listesi.md`                                 | İlk sürümde olmayan fikirler                                                                                                                                                                                                                   |
+| `schema/definition.schema.json`                           | Proje tanımının JSON Schema'sı (geçerli kaynak)                                                                                                                                                                                                |
+| `schema/package.schema.json`                              | Paket dosyasının JSON Schema'sı                                                                                                                                                                                                                |
+| `packages/core/`, `packages/welding/`, `packages/piping/` | Hazır paketler: başlık ve modül başına bir dosya                                                                                                                                                                                               |
+| `packages/example.project.json`                           | Örnek proje iskeleti; hangi paketlerin kurulacağını söyler                                                                                                                                                                                     |
+| `tools/`                                                  | Python doğrulayıcı (`validate.py`; sahiplik ve atıf kuralı denetimleri `ownership.py` içinde), bozma testleri, birleştirme aracı (`compose.py`)                                                                                                |
+| `bench/`                                                  | 100.000 kayıtlı hız denemesinin betikleri ve ilk sonuçları                                                                                                                                                                                     |
+
+## Python doğrulayıcıları
+
+`pnpm check:py` (`scripts/check-py.ts`) önce yorumlayıcıyı seçer: Linux ve macOS'ta `python3`, Windows'ta `python`; bulamazsa ötekini dener. Sonra şunları sırayla çalıştırır:
+
+```
+python3 tools/compose.py packages/example.project.json
+python3 tools/validate.py packages/_build/example.definition.json
+python3 tools/break_tests.py
+```
+
+Elle çalıştırırken Windows'ta `python3` yerine `python` yazın. Tek bir paketi doğrulamak için: `python3 tools/validate.py --package packages/<id>`
+
+## Çalışma biçimi
+
+Faz 1'in işleri `docs/05-faz1-is-listesi.md` içinde sıralıdır. Bir oturumda bir iş yapılır. Sıradaki işi Claude Code'a şöyle verin (iş numarasını değiştirin):
+
+> docs/05-faz1-is-listesi.md içindeki İş 1'i yap. Başlamadan önce CLAUDE.md'yi ve işin "Oku" satırındaki dosyaları oku. Kabul ölçütlerinin her biri için test yaz; bittiğinde nasıl deneyeceğimi anlat.
+
+Her iş bittiğinde kabul ölçütlerini kendiniz deneyin; ancak ondan sonra sıradaki işi verin.
 
 ## Kurallar
 
-Depoya gerçek proje verisi (çizim, weld log, kişi ya da firma adı) koyma. Testler uydurma veri kullanır.
+Depoya gerçek proje verisi (çizim, weld log, kişi ya da firma adı) koyma. Testler uydurma veri kullanır. Çalışma biçimi ve değişmez kurallar `CLAUDE.md` içindedir.

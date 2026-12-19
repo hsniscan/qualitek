@@ -7,3 +7,4 @@ dist/
 pgdata/
 *.log
 packages/_build/
+!.env.example

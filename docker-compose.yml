@@ -1,0 +1,29 @@
+# Yerel geliştirme veri tabanı. Başlatma: pnpm db:up  (docker compose up -d --wait)
+# Değerler .env dosyasından okunur; bkz. .env.example.
+name: qualitek
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER .env içinde tanımlı olmalı}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env içinde tanımlı olmalı}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB .env içinde tanımlı olmalı}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-54320}:5432'
+    volumes:
+      # PostgreSQL 18 imajında veri /var/lib/postgresql/18/docker altındadır;
+      # birim üst klasöre bağlanır.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # -h 127.0.0.1: TCP check, so the temporary socket-only server during first-time init
+      # is not reported as healthy.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  pgdata:

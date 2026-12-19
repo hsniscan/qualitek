@@ -45,6 +45,7 @@ packages/            hazır paketler: <id>/package.json ve modül başına bir d
                      _build/ üretilen proje tanımı (kaynak değil)
 tools/               Python başvuru doğrulayıcısı ve birleştirme aracı (compose.py)
 bench/               hız denemesi betikleri ve ilk sonuçlar
+scripts/             geliştirme yardımcı betikleri (TypeScript, Node ile doğrudan çalışır)
 docs/                tasarım dokümanları ve iş listesi
 ```
 
@@ -69,6 +70,7 @@ docs/                tasarım dokümanları ve iş listesi
 - `tools/ownership.py`: `validate.py`'nin kullandığı sahiplik ve atıf kuralı denetimleri.
 - `tools/parts.py`, `tools/id_checks.py`: birleştirme aracı ile doğrulayıcının ortak kullandığı parça dolaşımı ve yinelenen kimlik denetimi.
 - `tools/break_tests.py`: doğrulayıcının yakalaması gereken bozuk tanımlar; her biri yakalanmalıdır.
+- Üç Python denetiminin hepsi: `pnpm check:py` (`python3` ya da `python` hangisi varsa onu seçer; Windows'ta elle çalıştırırken `python3` yerine `python` yazılır).
 - `bench/`: 100.000 kayıtlı hız denemesi; sonuçlar `docs/04-veri-tabani-semasi.md` içinde.
 
 ## Bitti sayılma ölçütü

@@ -1,0 +1,10 @@
+# Hazır ve üretilen dosyalar biçimlendirilmez (Python araçlarının alanı).
+schema/
+packages/
+tools/
+bench/
+docs/
+CLAUDE.md
+pnpm-lock.yaml
+dist/
+node_modules/

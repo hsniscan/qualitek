@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, format, typecheck, test, build, Python checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: python -m pip install jsonschema==4.26.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm run format:check
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: pnpm run build
+      - run: pnpm run check:py
+
+  compose-smoke:
+    # Starts the Compose database and checks that the API reports it as up.
+    name: Compose database smoke test
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run db:up
+      - run: pnpm --filter @qualitek/api run build
+      - name: API health reports database up
+        run: |
+          pnpm --filter @qualitek/api run start > api.log 2>&1 &
+          for i in $(seq 1 30); do
+            body=$(curl -fsS http://127.0.0.1:4710/api/health || true)
+            if echo "$body" | grep -q '"database":"up"'; then echo "$body"; exit 0; fi
+            sleep 1
+          done
+          echo "last body: $body"; cat api.log; exit 1
+      - if: always()
+        run: node scripts/ensure-env.ts && docker compose down -v
