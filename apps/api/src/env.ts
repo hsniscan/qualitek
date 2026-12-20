@@ -8,8 +8,9 @@ export const envSchema = z.object({
   API_HOST: z.string().min(1).default('127.0.0.1'),
   API_PORT: port.default(4710),
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
-  // The application's own database login. Not the Compose superuser (POSTGRES_*): from İş 2 on
-  // this is a role that does not own the tables (CLAUDE.md, rule 3).
+  // The application's own database login. Not the Compose superuser (POSTGRES_*): a role that
+  // owns no table and cannot bypass row level security (CLAUDE.md, rule 3); pnpm db:migrate
+  // creates it.
   APP_DB_HOST: required,
   APP_DB_PORT: port,
   APP_DB_NAME: required,

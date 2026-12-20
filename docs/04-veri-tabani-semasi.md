@@ -54,11 +54,13 @@ Proje tanımının her sürümü bütün olarak saklanır ve sürümler arasınd
 
 | Tablo | Sütunlar | Not |
 | --- | --- | --- |
-| `definition_version` | `project_id`, `version_no`, `schema_version`, `document` (JSON), `parent_id`, `source` | Tanımın tam metni. `source`: ekran, yapay zekâ, paket yükleme, şema yükseltme |
-| `definition_patch` | `project_id`, `base_version_id`, `result_version_id`, `patch` (JSON), `reason`, `status`, `ai_job_id`, `impact` (JSON), `decided_by`, `decided_at` | Değişiklik önerisi. `status`: önerildi, uygulandı, reddedildi, geri alındı |
+| `definition_version` | `project_id`, `version_no`, `schema_version`, `document` (JSON), `parent_id`, `source` | Tanımın tam metni. `source`: ekran, yapay zekâ, paket yükleme, şema yükseltme, geri alma |
+| `definition_patch` | `project_id`, `base_version_id`, `result_version_id`, `patch` (JSON), `reason`, `status`, `reverts_patch_id`, `ai_job_id`, `impact` (JSON), `decided_by`, `decided_at` | Değişiklik önerisi. `status`: önerildi, uygulandı, reddedildi, geri alındı. Geri alındı, geri almayı yapan satırı işaretler; `reverts_patch_id` geri aldığı yamayı gösterir, geri alınan yama uygulandı olarak kalır |
 | `package` | `key`, `version`, `kind`, `title`, `document` (JSON), `account_id` (boş olabilir) | Hazır paket. Hesap kimliği boşsa herkese açık, doluysa o müşterinin kendi paketi |
 
-- Geçerli tanım `project.current_definition_id` ile gösterilir. Geri alma, eski bir sürümü yeni sürüm olarak yeniden yazar; sürüm numarası hep artar.
+- Geçerli tanım `project.current_definition_id` ile gösterilir. Geri alma, eski bir sürümü yeni sürüm olarak yeniden yazar; sürüm numarası hep artar. Saklanmış bir sürüm hiç değişmez.
+- Bir yama satırı önerildiği haliyle kalır (`patch`, `base_version_id`, `ai_job_id`, `reason`, `reverts_patch_id`); kararı (`status`, `result_version_id`, `decided_by`, `decided_at`) ve `impact` bir kez yazılır, karardan sonra satır değişmez. Durum ile karar sütunları birbirine bağlıdır (veri tabanı kısıtları): `decided_by` ve `decided_at` birlikte dolar; yalnız önerildi durumunda boştur; uygulandı ve geri alındı durumunda `result_version_id` doludur ve `base_version_id`'den farklıdır, önerildi ve reddedildi durumunda boştur.
+- Uygulanmış bir yamanın geri alınması yeni bir yama satırıdır: `status` geri alındı, `reverts_patch_id` geri alınan yama, `result_version_id` eski sürümü yeni sürüm olarak yazan sürüm (`source` geri alma), `decided_by` ve `decided_at` geri alan kişi ve zaman. Bu satır eklenirken kararıyla birlikte yazılır; önerilmiş bir satır sonradan geri alma satırına dönüşemez (`reverts_patch_id` güncellenemez). Geri alınan yama uygulandı olarak kalır ve dokunulmaz. Bir yama en fazla bir kez geri alınır (benzersiz dizin).
 - `impact`, yama uygulanmadan önce hesaplanan etki sayımıdır: kaç kayıt, hangi görünüm ve şablonlar etkilenir.
 - Her kayıt, yazıldığı andaki tanım sürümünü taşır. Bu, eski bir belgenin o günkü yapıyla yeniden üretilebilmesini sağlar.
 
@@ -89,12 +91,12 @@ create table record (
 | Tablo | Sütunlar | Not |
 | --- | --- | --- |
 | `record` | Yukarıda | Proje içinde `type` ve `key` birlikte benzersizdir (silinmemiş satırlar arasında) |
-| `record_link` | `from_id`, `field`, `to_id`, `position`, `through` (JSON) | Bağlantı alanlarının her bağı bir satırdır. `through` bağa ait ek bilgidir (metre aralığı, paso) |
+| `record_link` | `from_id`, `field`, `to_id`, `position`, `through` (JSON), `deleted_at`, `deleted_by` | Bağlantı alanlarının her bağı bir satırdır. `through` bağa ait ek bilgidir (metre aralığı, paso). Bağ yeniden yönlendirilmez: `from_id`, `field`, `to_id` değişmez, başka hedef başka bir bağdır. Bağ kayıt gibi kaldırılır: `deleted_at` ve `deleted_by` birlikte dolar, boşaltılınca bağ geri gelir. Aynı iki kayıt arasında aynı alanda birden çok canlı bağ olabilir (`through` farklı olabilir); veri tabanı bunu tekil tutmaz |
 | `record_row` | `record_id`, `field`, `row_key`, `position`, `data` (JSON), `within_tolerance` | `table` tipindeki alanların okuma satırları |
 | `record_key_history` | `record_id`, `old_key`, `changed_at`, `operation_id` | Eski anahtarlar; arama bunları da tarar |
 | `sequence_counter` | `project_id`, `sequence_key`, `next_value` | Otomatik numaralar; kilitle artırılır, boşluk bırakmaz |
 
-**Neden bağlantılar ayrı tabloda.** Bağlantı JSON içinde dursaydı “bu kaynağa bağlı talepler” sorusu bütün talepleri taramayı gerektirirdi. Ayrı tabloda her iki yön de dizinle bulunur ve bağlı kaydın silinmesi veri tabanı düzeyinde engellenir.
+**Neden bağlantılar ayrı tabloda.** Bağlantı JSON içinde dursaydı “bu kaynağa bağlı talepler” sorusu bütün talepleri taramayı gerektirirdi. Ayrı tabloda her iki yön de dizinle bulunur ve bağlı kaydın fiziksel olarak silinmesi veri tabanı düzeyinde engellenir (yabancı anahtar). Kaldırılmış bağlar geçmiştir: iki yönün dizinleri yalnız canlı bağları (`deleted_at` boş) tutar. Bir kaydın `deleted_at` ile silinmesi bağlarını kendiliğinden kaldırmaz; bunu motor yapar.
 
 **Neden üç JSON sütunu.** `data` yalnız kullanıcının girdiğini tutar ve geçmişe yazılan odur. `derived` her an yeniden hesaplanabilir; bozulursa silinip yeniden üretilir ve geçmişe yazılmaz. `state` iş akışı tablolarının özetidir ve süzme için burada da durur.
 
@@ -104,18 +106,21 @@ create table record (
 
 ## İş akışı tabloları
 
-Her gönderim, onay ve ret ayrı bir satırdır; kayıttaki durum bu satırların özetidir.
+Bir `step_instance` satırı bir adımın bir denemesidir; kayıttaki durum bu satırların özetidir. Satır yazarını baştan taşır (`submitted_by`, taslakta da). Gönderim aynı satıra `submitted_at`'i bir kez yazar; karar aynı satıra `decided_by`, `decided_at` ve `status`'u bir kez yazar ve satır o andan sonra değişmez. Yeniden gönderim ve onayın geri alınması yeni satırdır.
 
 | Tablo | Sütunlar | Not |
 | --- | --- | --- |
-| `step_instance` | `record_id`, `workflow`, `step`, `attempt_no`, `status`, `form_data` (JSON), `submitted_by`, `submitted_at`, `decided_by`, `decided_at`, `reject_cause`, `reject_note`, `due_at`, `operation_id` | Bir adımın bir denemesi. `status`: taslak, gönderildi, onaylandı, reddedildi, geri alındı |
+| `step_instance` | `record_id`, `workflow`, `step`, `attempt_no`, `status`, `form_data` (JSON), `submitted_by`, `submitted_at`, `decided_by`, `decided_at`, `reject_cause`, `reject_note`, `due_at`, `operation_id`, `separation_of_duty`, `revokes_step_instance_id`, `revokes_status` (türetilmiş) | Bir adımın bir denemesi. `status`: taslak, gönderildi, onaylandı, reddedildi, geri alındı. `revokes_step_instance_id` yalnız geri alma satırında dolar ve geri aldığı onay satırını gösterir; `revokes_status` ondan türetilir (doluysa onaylandı) ve yabancı anahtarın hedefin onaylanmış olmasını denetlemesine yarar |
 | `step_point` | `step_instance_id`, `party_id`, `point_type`, `status`, `acted_by`, `acted_at`, `note` | Taraf bazında durma, tanık ve inceleme noktaları. `status`: davet edildi, katıldı, feragat etti, onayladı |
 | `state_history` | `record_id`, `workflow`, `from_state`, `to_state`, `held_by_party_id`, `location`, `changed_by`, `changed_at`, `note` | Durum zinciri geçişleri ve kaydın kimde olduğu |
 
 - Ret, `status` değeri reddedildi olan bir `step_instance` satırıdır ve silinmez. Yeniden gönderim, `attempt_no` bir artmış yeni satırdır. Reddedilenler listesi, son denemesi reddedilmiş kayıtların sorgusudur.
 - Tekrarlayan adımlar (numune, tekrar test) aynı yapıyı kullanır: her deneme bir satırdır.
-- Onayın geri alınması, satırı değiştirmez; `status` değeri geri alındı olan yeni bir karar kaydı ekler.
-- Gönderen ile onaylayanın farklı olması uygulamada denetlenir, ayrıca veri tabanında bir kısıtla da zorlanır.
+- Bir deneme en fazla bir karar alır: aynı `record_id`, `workflow`, `step`, `attempt_no` için onaylandı ya da reddedildi durumunda tek satır olur (benzersiz dizin; geri alma satırları ayrıdır). Karar gönderimden önce olamaz: `decided_at >= submitted_at`.
+- Onayın geri alınması, onaylanmış satırı değiştirmez; `status` değeri geri alındı (`revoked`) olan yeni bir satır ekler. Bu satır eklenirken kararıyla birlikte yazılır, hiçbir satır güncellemeyle geri alma satırına dönüşmez (`revokes_step_instance_id` güncellenemez). Satır aynı denemenin `record_id`, `workflow`, `step`, `attempt_no`, `submitted_by`, `submitted_at` ve `separation_of_duty` değerlerini tekrarlar ve `revokes_step_instance_id` ile o denemenin onaylanmış satırını gösterir; bunu aynı projede bileşik bir yabancı anahtar denetler. Geri alan kişi `decided_by`'dır. Bir onay en fazla bir kez geri alınır (benzersiz dizin). Geri alınmış bir onaydan sonra aynı deneme yeniden onaylanamaz (deneme başına tek karar); motor sonraki denemeyi (`attempt_no + 1`) açar.
+- Durum ile karar sütunları birbirine bağlıdır (veri tabanı kısıtları): taslakta `submitted_at` boştur, diğer bütün durumlarda doludur; taslak ve gönderildi durumunda `decided_by` ve `decided_at` boştur, onaylandı, reddedildi ve geri alındı durumunda ikisi de doludur; ikisi hep birlikte dolar. Kararı verilmiş satırın hiçbir sütunu, tablo sahibi için de, güncellenemez; `submitted_at` bir kez yazıldıktan sonra değişmez (tetikleyiciler).
+- Gönderen ile onaylayanın farklı olması uygulamada denetlenir, ayrıca veri tabanında bir kısıtla da zorlanır: motor iş akışı tanımındaki ayrılmalı görev bilgisini satıra `separation_of_duty` olarak yazar ve `check (not separation_of_duty or decided_by is null or (submitted_by is not null and decided_by <> submitted_by))` kısıtı uygulanır. Ayrılmalı görevde gönderen kendi işinin onayını da geri alamaz: geri alma satırı onayın `separation_of_duty` değerini tekrarlamak zorundadır (bileşik yabancı anahtar), bu yüzden bayrak geri almada kapatılamaz. Veri tabanı iş akışı tanımını bilmez: `separation_of_duty`'nin tanım istediğinde doğru yazılması motorun işidir ve yetki katmanı (İş 3 ve sonrası) bunu zorlar.
+- **Veri tabanının bilemediği, motorun güvence verdiği.** `submitted_by`, `decided_by` ve `created_by` sütunlarına gerçekten işi yapan kişinin yazılması; `separation_of_duty`'nin iş akışı tanımıyla aynı olması; `form_data`'nın gönderim ile karar arasında, bir `record_change` izi bırakmadan değiştirilmemesi. Veri tabanı bu üçünü denetleyemez (kimin oturumda olduğunu ve tanımı bilmez; taslak ve gönderilmiş satırda `form_data` güncellenebilir); motor ve yetki katmanı sağlar.
 
 ## Geçmiş, işlemler ve geri alma
 
@@ -189,13 +194,47 @@ Yalıtım iki katmanda sağlanır: proje sınırını veri tabanı zorlar, proje
 
 ```sql
 alter table record enable row level security;
+alter table record force row level security;
 create policy project_isolation on record
-  using (project_id = current_setting('app.project_id')::uuid
-     and account_id = current_setting('app.account_id')::uuid);
+  using (project_id = nullif(current_setting('app.project_id', true), '')::uuid
+     and account_id = nullif(current_setting('app.account_id', true), '')::uuid)
+  with check (project_id = nullif(current_setting('app.project_id', true), '')::uuid
+     and account_id = nullif(current_setting('app.account_id', true), '')::uuid);
 ```
 
 - Uygulama, bu kuralları aşamayan sınırlı bir veri tabanı kullanıcısıyla bağlanır. Tablo sahibi olan kullanıcı yalnız kurulum ve yükseltmede kullanılır.
-- Proje kimliği yazılmadan yapılan sorgu hata verir; unutulan bir süzgeç veri sızdırmaz. Denemede bu davranış doğrulandı.
+- Proje kimliği yazılmadan yapılan sorgu veri döndürmez, yazma reddedilir; unutulan bir süzgeç veri sızdırmaz. Ayar hiç yazılmamışsa da boş metinse de aynıdır. Bunu `pnpm test:db` her tabloda sınar.
+- Uygulama kullanıcısı hiçbir tabloda silme (`DELETE`, `TRUNCATE`) yetkisi taşımaz; `record_change` üzerinde yalnız okuma ve ekleme yetkisi vardır. Bir tetikleyici sıradan `UPDATE`, `DELETE` ve `TRUNCATE`'i tablo sahibi dahil herkes için reddeder; tablo sahibi ya da süper kullanıcı bu korumayı yine de DDL ile kaldırabilir (tetikleyiciyi kapatmak, tabloyu düşürmek). Tablo sahibi hesabı bu yüzden yalnız göç çalıştırıcısı tarafından kullanılır.
+- **Güncellenebilir sütunlar.** Uygulama kullanıcısına `UPDATE` hiçbir tabloda tablonun tamamına değil, adı sayılmış sütunlara verilir. `id`, `account_id`, `project_id`, `created_at` ve `created_by` hiçbir tabloda güncellenemez. Ayrıca `operation` tablosunda `kind`, `actor_id`, `started_at`, `reverts_operation_id`, `source_ref` (güncellenebilen: `summary`, `record_count`); `step_instance` tablosunda `separation_of_duty`, `record_id`, `workflow`, `step`, `attempt_no`, `submitted_by`, `revokes_step_instance_id`, `revokes_status` (yazar satır yazılırken yazılır; gönderim `submitted_at`'i, karar `decided_*`, `status` ve ret alanlarını bir kez doldurur, sonra satır donar); `definition_patch` tablosunda `patch`, `base_version_id`, `ai_job_id`, `reason`, `reverts_patch_id` (karar verilince satır donar); `record` tablosunda `type` (`definition_version_id` güncellenebilir: kayıt yeniden yazıldığında o anki sürümü taşır); `record_link` tablosunda `from_id`, `field`, `to_id` (bağ yeniden yönlendirilmez; `deleted_at` ve `deleted_by` güncellenebilir); `record_row` tablosunda `record_id`; `step_point` tablosunda `step_instance_id`; `account_member` ve `project_member` tablolarında `user_id`; `invitation` tablosunda `email` güncellenemez. `record_change`, `record_key_history`, `state_history` ve `definition_version` yalnız okuma ve ekleme alır (saklanmış bir tanım sürümü değişmez). Sonradan eklenen bir sütun, onu ekleyen göç adıyla yetki vermedikçe güncellenemez. Sütun sütun tam liste ve gerekçe: `docs/kararlar/0008-veri-tabani-ve-yalitim-secimleri.md`.
+- Bir alt satır başka projedeki bir üst satıra bağlanamaz: bağlar `(kimlik, project_id)` çiftine kurulur, proje de `(kimlik, account_id)` çiftine.
+
+**Proje kimliği taşımayan tablolar.** Beş tablo proje verisi taşımaz ve adıyla muaf tutulur; yalıtım testi listedeki her adın var olduğunu ve `project_id` taşımadığını da sınar. Gerekçeler: `docs/kararlar/0008-veri-tabani-ve-yalitim-secimleri.md`.
+
+| Tablo | Neden muaf | Erişim |
+| --- | --- | --- |
+| `account` | Müşteri hesabı, projeden önce gelir | İş 2'de uygulama kullanıcısının hiçbir yetkisi yok; İş 3 dar bir yol açar |
+| `app_user` | Kişi, hesaptan ve projeden bağımsız | İş 2'de uygulama kullanıcısının hiçbir yetkisi yok; İş 3 dar bir yol açar, `mfa_secret` doğrudan erişime kapalı kalır |
+| `account_member` | Hesap üyeliği | Hesap düzeyinde kural (`app.account_id`) |
+| `project` | Projenin kendisi | Hesap düzeyinde kural (`app.account_id`) |
+| `package` | Hazır paket; herkese açık ya da tek hesabın | Hesap kimliği boş olan herkese okunur; yazma yalnız oturumun hesabına |
+
+**Durum değerleri.** Durum benzeri sütunlar veri tabanında İngilizce anahtarlarla tutulur ve bir denetim kısıtıyla sınırlanır; ekran onları Türkçe ve İngilizce etikete çevirir.
+
+| Sütun | Türkçe | Veri tabanında |
+| --- | --- | --- |
+| `account.status` | etkin, askıda, kapalı | `active`, `suspended`, `closed` |
+| `account_member.account_role` | sahip, proje yöneticisi, üye | `owner`, `project_manager`, `member` |
+| `project.status` | etkin, arşivlendi | `active`, `archived` |
+| `party.kind` | ana yüklenici, taşeron, işveren, üçüncü taraf | `main_contractor`, `subcontractor`, `client`, `third_party` |
+| `definition_version.source` | ekran, yapay zekâ, paket yükleme, şema yükseltme, geri alma | `screen`, `ai`, `package_install`, `schema_upgrade`, `revert` |
+| `definition_patch.status` | önerildi, uygulandı, reddedildi, geri alındı | `proposed`, `applied`, `rejected`, `reverted` |
+| `step_instance.status` | taslak, gönderildi, onaylandı, reddedildi, geri alındı | `draft`, `submitted`, `approved`, `rejected`, `revoked` |
+| `step_point.point_type` | durma, tanık, inceleme | `hold`, `witness`, `review` |
+| `step_point.status` | davet edildi, katıldı, feragat etti, onayladı | `invited`, `attended`, `waived`, `approved` |
+| `operation.kind` | düzenleme, toplu düzenleme, içe aktarma, kural uygulama, tanım değişikliği, geri alma | `edit`, `bulk_edit`, `import`, `rule_apply`, `definition_change`, `revert` |
+| `app_user.locale` | Türkçe, İngilizce | `tr`, `en` |
+
+`account.status` ve `project.status` değerleri bu dokümanda daha önce sayılmamıştı; İş 2'de belirlendi (karar 0008).
 - Yapay zekâ işleri de aynı oturum kimliğiyle çalışır; başka projenin verisine erişemez.
 
 **Proje içi yetki.** Rol, firma kapsamı, adım ve alan yetkileri tanımdan okunur ve motorun tek bir yetki katmanında uygulanır. Her okuma ve yazma bu katmandan geçer; ekran ayrıca denetim yapmaz, yalnız izin verilmeyeni gizler.
@@ -219,9 +258,9 @@ Esnek JSON sütununun bedeli hızdır; üç önlem bunu karşılar. Hedef ölçe
 | --- | --- |
 | `record (project_id, type, key)` benzersiz, silinmemişler için | Anahtarla bulma ve içe aktarmada eşleştirme |
 | `record (project_id, type, updated_at)` | Liste ve değişenleri çekme |
-| `record` `data` sütununda genel JSON dizini | Eşitlik süzgeçleri |
-| Alan bazında ifade dizinleri | Sıralama ve aralık süzgeçleri (tarih, sayı) |
-| `record_link (to_id, field)` ve `(from_id, field)` | Bağlantıların iki yönü |
+| `record` `data` sütununda genel JSON dizini | Eşitlik süzgeçleri. Hız denemesinin sonucuna göre kurulmadı (İş 2) |
+| Alan bazında ifade dizinleri | Sıralama ve aralık süzgeçleri (tarih, sayı). Tanımdan üretimi İş 6'dadır |
+| `record_link (to_id, field)` ve `(from_id, field)`, kaldırılmamış bağlar için | Bağlantıların iki yönü |
 | `record_key_history (project_id, old_key)` | Eski numarayla arama |
 | `record_change (record_id, changed_at)` | Kayıt geçmişi |
 

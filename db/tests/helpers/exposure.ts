@@ -1,0 +1,195 @@
+// Catalog checks beyond the table list (catalog.ts): objects other than tables that the
+// application role could use, and the scope columns of every foreign key. Both read the catalog
+// and need no hand-written object list; the only lists are the named exceptions with reasons.
+import type pg from 'pg'
+
+/**
+ * Views, materialized views, foreign tables, sequences, functions and procedures the application
+ * role may use, by qualified name (bare in public, `schema.name` elsewhere; functions with their
+ * argument types). Each needs a reason. A view owned by the owner reads its tables as the owner
+ * and a SECURITY DEFINER function runs as the owner, so either can bypass row level security.
+ */
+export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {}
+
+const NON_SYSTEM_SCHEMA = `n.nspname not in ('pg_catalog', 'information_schema')
+       and n.nspname not like 'pg\\_%'`
+
+const RELATION_KINDS: Readonly<Record<string, string>> = {
+  v: 'view',
+  m: 'materialized view',
+  f: 'foreign table',
+  S: 'sequence',
+}
+
+interface Exposed {
+  readonly name: string
+  readonly kind: string
+}
+
+/**
+ * Non-table relations in non-system schemas the role can use in any way, directly, through a
+ * group it inherits or through PUBLIC (has_*_privilege follows all three).
+ */
+async function exposedRelations(client: pg.ClientBase, role: string): Promise<readonly Exposed[]> {
+  const result = await client.query<Exposed>(
+    `select case when n.nspname = 'public' then c.relname
+                 else n.nspname || '.' || c.relname end as name,
+            c.relkind::text as kind
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where c.relkind in ('v', 'm', 'f', 'S') and ${NON_SYSTEM_SCHEMA}
+        and case when c.relkind = 'S'
+                 then has_sequence_privilege($1, c.oid, 'USAGE, SELECT, UPDATE')
+                 else has_table_privilege($1, c.oid,
+                        'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+                      or has_any_column_privilege($1, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
+            end
+      order by name`,
+    [role],
+  )
+  return result.rows.map((row) => ({ ...row, kind: RELATION_KINDS[row.kind] ?? row.kind }))
+}
+
+/** Functions, procedures and aggregates in non-system schemas the role can execute. */
+async function exposedRoutines(client: pg.ClientBase, role: string): Promise<readonly Exposed[]> {
+  const result = await client.query<Exposed>(
+    `select case when n.nspname = 'public' then '' else n.nspname || '.' end
+              || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name,
+            case p.prokind when 'p' then 'procedure' when 'a' then 'aggregate'
+                           when 'w' then 'window function' else 'function' end
+              || case when p.prosecdef then ' (SECURITY DEFINER)' else '' end as kind
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where ${NON_SYSTEM_SCHEMA} and has_function_privilege($1, p.oid, 'EXECUTE')
+      order by name`,
+    [role],
+  )
+  return result.rows
+}
+
+/** One problem per object the role can use that is not in the allowlist. */
+export async function appObjectExposureProblems(
+  client: pg.ClientBase,
+  role: string,
+  allowlist: Readonly<Record<string, string>> = APP_OBJECT_ALLOWLIST,
+): Promise<readonly string[]> {
+  const exposed = [
+    ...(await exposedRelations(client, role)),
+    ...(await exposedRoutines(client, role)),
+  ]
+  return exposed
+    .filter((object) => !(object.name in allowlist))
+    .map(
+      (object) =>
+        `${object.name}: uygulama rolü bu nesneyi kullanabiliyor (${object.kind}) / the ` +
+        `application role can use this ${object.kind}; satır kuralını aşabilir, izin listesinde yok`,
+    )
+}
+
+/**
+ * Parent tables whose foreign keys carry no scope: the parent is not inside a project or an
+ * account, so there is no scope column to match. Each needs a reason.
+ */
+export const FOREIGN_KEY_EXCEPTIONS: Readonly<Record<string, string>> = {
+  app_user:
+    'Kişi hesaptan ve projeden bağımsızdır; created_by, user_id gibi sütunlar herhangi bir ' +
+    'kullanıcıyı gösterebilir. Kullanıcının hesap ya da proje üyesi olduğu İş 3 yetki katmanında ' +
+    'denetlenir (karar 0008, açık kalan).',
+}
+
+/** The column holding a table's project and account; the scope tables use their own id. */
+interface Scope {
+  readonly project: string | undefined
+  readonly account: string | undefined
+}
+
+function scopeOf(table: string, columns: ReadonlySet<string>): Scope {
+  if (table === 'account') return { project: undefined, account: 'id' }
+  if (table === 'project') return { project: 'id', account: 'account_id' }
+  return {
+    project: columns.has('project_id') ? 'project_id' : undefined,
+    account: columns.has('account_id') ? 'account_id' : undefined,
+  }
+}
+
+interface ForeignKeyRow {
+  readonly name: string
+  readonly child: string
+  readonly parent: string
+  readonly child_columns: string[]
+  readonly parent_columns: string[]
+  readonly child_all: string[]
+  readonly parent_all: string[]
+}
+
+async function foreignKeys(client: pg.ClientBase): Promise<readonly ForeignKeyRow[]> {
+  const columnsOf = (rel: string): string =>
+    `array(select a.attname::text from pg_attribute a
+            where a.attrelid = ${rel} and a.attnum > 0 and not a.attisdropped)`
+  const result = await client.query<ForeignKeyRow>(
+    `select k.conname as name,
+            case when cn.nspname = 'public' then c.relname
+                 else cn.nspname || '.' || c.relname end as child,
+            case when pn.nspname = 'public' then p.relname
+                 else pn.nspname || '.' || p.relname end as parent,
+            array(select a.attname::text from unnest(k.conkey) with ordinality u(attnum, i)
+                    join pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.attnum
+                   order by u.i) as child_columns,
+            array(select a.attname::text from unnest(k.confkey) with ordinality u(attnum, i)
+                    join pg_attribute a on a.attrelid = k.confrelid and a.attnum = u.attnum
+                   order by u.i) as parent_columns,
+            ${columnsOf('k.conrelid')} as child_all,
+            ${columnsOf('k.confrelid')} as parent_all
+       from pg_constraint k
+       join pg_class c on c.oid = k.conrelid
+       join pg_namespace cn on cn.oid = c.relnamespace
+       join pg_class p on p.oid = k.confrelid
+       join pg_namespace pn on pn.oid = p.relnamespace
+      where k.contype = 'f'
+      order by child, name`,
+  )
+  return result.rows
+}
+
+/** Whether the key maps the child's `from` column onto the parent's `to` column. */
+function maps(fk: ForeignKeyRow, from: string, to: string): boolean {
+  return fk.child_columns.some((column, i) => column === from && fk.parent_columns[i] === to)
+}
+
+/** The problems of one foreign key, or none. */
+function scopeProblems(fk: ForeignKeyRow): string[] {
+  const child = scopeOf(fk.child, new Set(fk.child_all))
+  const parent = scopeOf(fk.parent, new Set(fk.parent_all))
+  const problems: string[] = []
+  const prefix = `${fk.child}.${fk.name}`
+  const missing = (side: string, from: string, to: string): string =>
+    `${prefix}: ${fk.parent} tablosuna giden bağ ${side} taşımıyor (${from} -> ${to}) / the ` +
+    `foreign key to ${fk.parent} does not carry ${side}; a row could point into another scope`
+  if (parent.project !== undefined && child.project !== undefined) {
+    if (!maps(fk, child.project, parent.project)) {
+      problems.push(missing('project_id', child.project, parent.project))
+    }
+  }
+  // A parent scoped by account only (project, account_member, package, account): the account too.
+  const accountLevelParent = parent.project === undefined || fk.parent === 'project'
+  if (accountLevelParent && parent.account !== undefined && child.account !== undefined) {
+    if (!maps(fk, child.account, parent.account)) {
+      problems.push(missing('account_id', child.account, parent.account))
+    }
+  }
+  return problems
+}
+
+/**
+ * For every foreign key between two scoped tables: when both sides are inside a project, the key
+ * maps the child's project column onto the parent's; when the parent is scoped by account (the
+ * project itself, account-level tables), it also maps the account columns. Keys whose parent is
+ * in `exceptions` are skipped. One problem per missing mapping.
+ */
+export async function foreignKeyScopeProblems(
+  client: pg.ClientBase,
+  exceptions: Readonly<Record<string, string>> = FOREIGN_KEY_EXCEPTIONS,
+): Promise<readonly string[]> {
+  const keys = await foreignKeys(client)
+  return keys.filter((fk) => !(fk.parent in exceptions)).flatMap(scopeProblems)
+}

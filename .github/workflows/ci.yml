@@ -10,8 +10,23 @@ permissions:
 
 jobs:
   check:
-    name: Lint, format, typecheck, test, build, Python and TypeScript definition checks, parity
+    name: Lint, format, typecheck, test, database tests, build, definition checks, parity
     runs-on: ubuntu-latest
+    services:
+      # For pnpm test:db. Credentials match .env.example, which test:db copies to .env.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: qualitek
+          POSTGRES_PASSWORD: change-me-local-only
+          POSTGRES_DB: qualitek
+        ports:
+          - 54320:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U qualitek -d qualitek"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -28,13 +43,15 @@ jobs:
       - run: pnpm run format:check
       - run: pnpm run typecheck
       - run: pnpm run test
+      - run: pnpm run test:db
       - run: pnpm run build
       - run: pnpm run check:py
       - run: pnpm run check:definition
       - run: pnpm run check:parity
 
   compose-smoke:
-    # Starts the Compose database and checks that the API reports it as up.
+    # Starts the Compose database, migrates it (creates the application role) and checks that the
+    # API, connected as that role, reports the database as up.
     name: Compose database smoke test
     runs-on: ubuntu-latest
     needs: check
@@ -47,6 +64,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run db:up
+      - run: pnpm run db:migrate
       - run: pnpm --filter @qualitek/api run build
       - name: API health reports database up
         run: |

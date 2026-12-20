@@ -39,6 +39,7 @@ apps/api/            HTTP sunucusu
 libs/definition/     şema, tipler, doğrulayıcı, yama uygulayıcı
 libs/engine/         kayıt, iş akışı, kural, gösterge, yetki katmanı
 db/migrations/       sıralı SQL göç dosyaları
+db/src/, db/tests/   göç çalıştırıcısı ve veri tabanı testleri (@qualitek/db)
 schema/              definition.schema.json, package.schema.json (geçerli kaynak)
 packages/            hazır paketler: <id>/package.json ve modül başına bir dosya
                      (core/, welding/, piping/); example.project.json proje iskeleti;
@@ -74,6 +75,8 @@ docs/                tasarım dokümanları ve iş listesi
 - `tools/parity_cases.py`: bozma testlerini ve şema bozmalarını dosyaya yazar, Python sonucunu kaydeder; `pnpm check:parity` bunu kullanır.
 - `libs/definition/`: tanım kitaplığı (TypeScript; şema, çapraz atıf, sahiplik, birleştirme, üretilen tipler, yama uygulayıcı `applyPatch`; yama biçimi `docs/kararlar/0006-tanim-yamasi-bicimi.md` içinde). Bozma testlerinin TypeScript karşılığı `src/testing/break-cases.ts`. Denetimler: `pnpm check:definition` (birleştirir ve doğrular), `pnpm check:parity` (Python ile aynı sonuç), `pnpm codegen:definition` (şema değişince tipleri yeniden üretir).
 - Üç Python denetiminin hepsi: `pnpm check:py` (`python3` ya da `python` hangisi varsa onu seçer; Windows'ta elle çalıştırırken `python3` yerine `python` yazılır).
+- `db/migrations/`: sıralı SQL göçleri (İş 2: platform, tanım, kayıt, iş akışı, geçmiş grupları). Çalıştırıcı `scripts/db-migrate.ts` (kodu `db/src/`, paket `@qualitek/db`): `pnpm db:migrate`; uygulama rolünü (`APP_DB_USER`) ve yetki grubunu `qualitek_app_access` oluşturur, `schema_migration` tablosunda sağlama toplamı tutar, değişmiş bir göçte durur. Kurallar `db/migrations/README.md`, kararlar `docs/kararlar/0008-veri-tabani-ve-yalitim-secimleri.md`. Yeni proje tablosu `select qualitek_project_isolation('<tablo>');` çağırır.
+- `db/tests/`: gerçek PostgreSQL'de veri tabanı testleri, `pnpm test:db` (çalışan bir veri tabanı gerekir; her çalıştırma kendi geçici veri tabanını açıp siler). Yalıtım testi tabloları katalogdan okur; muafiyet listesi `db/tests/helpers/catalog.ts`, her proje tablosunun satır üreticisi `db/tests/helpers/seed.ts` içindedir.
 - `bench/`: 100.000 kayıtlı hız denemesi; sonuçlar `docs/04-veri-tabani-semasi.md` içinde.
 
 ## Bitti sayılma ölçütü

@@ -8,19 +8,21 @@
 - Docker (Docker Compose ile). Docker yoksa uygulama yine açılır; sayfa veri tabanını "erişilemiyor" gösterir.
 - Python 3 ve `pip install jsonschema` (yalnız `tools/` altındaki doğrulayıcılar için).
 
-## Üç komutla çalıştırma
+## Dört komutla çalıştırma
 
 ```
 pnpm install
 pnpm db:up
+pnpm db:migrate
 pnpm dev
 ```
 
 1. `pnpm install`: bağımlılıkları kurar.
 2. `pnpm db:up`: `.env` yoksa `.env.example` dosyasından oluşturur ve PostgreSQL 18'i Docker Compose ile başlatır; veri tabanı hazır olana kadar bekler.
-3. `pnpm dev`: API'yi ve web uygulamasını birlikte başlatır. Tarayıcıda <http://127.0.0.1:4700> adresini açın: "Uygulama çalışıyor." sayfası API'nin ve veri tabanının durumunu gösterir.
+3. `pnpm db:migrate`: uygulama rolünü oluşturur ve tabloları kurar (göçler). Tekrar çalıştırmak zararsızdır.
+4. `pnpm dev`: API'yi ve web uygulamasını birlikte başlatır. Tarayıcıda <http://127.0.0.1:4700> adresini açın: "Uygulama çalışıyor." sayfası API'nin ve veri tabanının durumunu gösterir.
 
-Docker olmadan: ikinci komutu atlayın. `pnpm dev` de `.env` dosyasını gerekirse oluşturur; sayfa açılır ve veri tabanını "erişilemiyor" gösterir.
+Docker olmadan: ikinci ve üçüncü komutu atlayın. `pnpm dev` de `.env` dosyasını gerekirse oluşturur; sayfa açılır ve veri tabanını "erişilemiyor" gösterir.
 
 Durdurmak için `pnpm dev` penceresinde Ctrl+C; veri tabanını durdurmak için `pnpm db:down` (veri `pgdata` biriminde kalır).
 
@@ -28,15 +30,15 @@ Durdurmak için `pnpm dev` penceresinde Ctrl+C; veri tabanını durdurmak için 
 
 Bütün ayarlar depo kökündeki `.env` dosyasından okunur; örnek ve açıklamalar `.env.example` içindedir. `.env` depoya girmez.
 
-| Değişken                                                                      | Varsayılan            | Kim okur       | Ne                                                       |
-| ----------------------------------------------------------------------------- | --------------------- | -------------- | -------------------------------------------------------- |
-| `WEB_PORT`                                                                    | `4700`                | Vite           | Web geliştirme sunucusu                                  |
-| `API_HOST`, `API_PORT`                                                        | `127.0.0.1`, `4710`   | API, Vite      | API sunucusu; Vite `/api` isteklerini buraya yönlendirir |
-| `LOG_LEVEL`                                                                   | `info`                | API            | `debug`, `info`, `warn`, `error`                         |
-| `APP_DB_HOST`, `APP_DB_PORT`, `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD` | `.env.example` içinde | API            | Uygulamanın veri tabanı girişi                           |
-| `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`          | `.env.example` içinde | Docker Compose | PostgreSQL sunucusu ve onun yönetici hesabı              |
+| Değişken                                                                      | Varsayılan            | Kim okur        | Ne                                                       |
+| ----------------------------------------------------------------------------- | --------------------- | --------------- | -------------------------------------------------------- |
+| `WEB_PORT`                                                                    | `4700`                | Vite            | Web geliştirme sunucusu                                  |
+| `API_HOST`, `API_PORT`                                                        | `127.0.0.1`, `4710`   | API, Vite       | API sunucusu; Vite `/api` isteklerini buraya yönlendirir |
+| `LOG_LEVEL`                                                                   | `info`                | API             | `debug`, `info`, `warn`, `error`                         |
+| `APP_DB_HOST`, `APP_DB_PORT`, `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD` | `.env.example` içinde | API             | Uygulamanın veri tabanı girişi                           |
+| `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`          | `.env.example` içinde | Compose, göçler | PostgreSQL sunucusu ve tabloların sahibi yönetici hesap  |
 
-Uygulama veri tabanına yönetici hesabın adlarıyla değil, kendi `APP_DB_*` değerleriyle bağlanır. Şimdilik ikisi aynı hesabı gösterir; İş 2 tabloların sahibi olmayan ayrı bir uygulama rolü getirir (`CLAUDE.md`, kural 3).
+Uygulama veri tabanına yönetici hesabın adlarıyla değil, kendi `APP_DB_*` değerleriyle bağlanır. `APP_DB_USER` tabloların sahibi olmayan, satır düzeyi güvenliği aşamayan ve hiçbir satırı silemeyen ayrı bir roldür (`CLAUDE.md`, kural 3 ve 4); `pnpm db:migrate` onu `.env` içindeki ad ve parolayla oluşturur. İş 2'den önce oluşturulmuş bir `.env` dosyasında `APP_DB_USER` yönetici hesabı gösterir; `pnpm db:migrate` bu durumda durur. `APP_DB_USER` ve `APP_DB_PASSWORD` satırlarını `.env.example` dosyasındaki gibi güncelleyin.
 
 API açılırken bu değişkenleri denetler; eksik ya da geçersiz olanı adıyla söyleyip durur.
 
@@ -48,6 +50,8 @@ API açılırken bu değişkenleri denetler; eksik ya da geçersiz olanı adıyl
 | `pnpm db:up`              | Veri tabanını başlatır (Docker Compose)                                                                                                                                        |
 | `pnpm db:down`            | Veri tabanını durdurur                                                                                                                                                         |
 | `pnpm test`               | Bütün çalışma alanlarının testlerini çalıştırır (Vitest)                                                                                                                       |
+| `pnpm db:migrate`         | Uygulama rolünü oluşturur ya da günceller, bekleyen göçleri uygular (`db/migrations/README.md`); `--database <ad>` başka bir veri tabanına uygular                             |
+| `pnpm test:db`            | Veri tabanı testleri (yalıtım, yalnız ekleme alan geçmiş, yetkiler, göçler); PostgreSQL çalışıyor olmalı, her çalıştırma kendi geçici veri tabanını açıp siler                 |
 | `pnpm lint`               | ESLint                                                                                                                                                                         |
 | `pnpm format`             | Prettier ile biçimlendirir; `pnpm format:check` yalnız denetler                                                                                                                |
 | `pnpm typecheck`          | TypeScript tip denetimi                                                                                                                                                        |
@@ -73,7 +77,8 @@ Web uygulamasında JSX içine sabit metin yazılamaz; ESLint bunu reddeder. Gör
 | `apps/web/`                                               | React + Vite tek sayfa uygulaması; görünen metinler `src/messages.ts` içinde Türkçe ve İngilizce                                                                                                                                                                                                                                                                                                                                |
 | `apps/api/`                                               | Node + Hono HTTP sunucusu                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `libs/definition/`, `libs/engine/`                        | TypeScript kitaplıkları (İş 1'den itibaren dolacak). Paketin `exports` alanı kaynağı (`src/index.ts`) gösterir: geliştirme, test ve tip denetimi kitaplığı derlemeden kullanır; derlenmiş API de Node'un tip ayıklamasıyla aynı kaynağı yükler                                                                                                                                                                                  |
-| `db/migrations/`                                          | Sıralı SQL göç dosyaları; adlandırma kuralı klasörün README'sinde                                                                                                                                                                                                                                                                                                                                                               |
+| `db/migrations/`                                          | Sıralı SQL göç dosyaları; çalıştırıcının kuralları ve adlandırma klasörün README'sinde                                                                                                                                                                                                                                                                                                                                          |
+| `db/`                                                     | `@qualitek/db`: göç çalıştırıcısının kodu (`src/`) ve veri tabanı testleri (`tests/`, `pnpm test:db`)                                                                                                                                                                                                                                                                                                                           |
 | `scripts/`                                                | Geliştirme yardımcı betikleri                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `docker-compose.yml`                                      | Yerel PostgreSQL 18                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `CLAUDE.md`                                               | Claude Code'un her oturumda okuduğu proje kuralları                                                                                                                                                                                                                                                                                                                                                                             |

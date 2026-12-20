@@ -56,10 +56,10 @@ Oku: `docs/04-veri-tabani-semasi.md`.
 - Hız denemesinin sonucuna göre genel JSON dizini kurulmaz; yalnız temel dizinler kurulur. Alan bazında dizin üretimi İş 6'dadır.
 
 Kabul:
-- [ ] Yalıtım testi şemadaki tabloları kendisi listeler ve her biri için sınar: iki hesap, iki proje; B oturumu A'nın satırını okuyamaz, yazamaz, sayamaz. Kuralı olmayan bir tablo testi düşürür.
-- [ ] Proje kimliği ayarlanmamış oturumda sorgu veri döndürmez.
-- [ ] `record_change` satırı güncellenemez ve silinemez.
-- [ ] Göçler boş veri tabanında baştan sona, sonra tekrar çalıştırıldığında hatasız geçer.
+- [x] Yalıtım testi şemadaki tabloları kendisi listeler ve her biri için sınar: iki hesap, iki proje; B oturumu A'nın satırını okuyamaz, yazamaz, sayamaz. Kuralı olmayan bir tablo testi düşürür.
+- [x] Proje kimliği ayarlanmamış oturumda sorgu veri döndürmez.
+- [x] `record_change` satırı güncellenemez ve silinemez.
+- [x] Göçler boş veri tabanında baştan sona, sonra tekrar çalıştırıldığında hatasız geçer.
 
 ## İş 3: Kimlik, hesap ve proje
 
@@ -69,6 +69,7 @@ Oku: `docs/01-mimari.md` (hesap, proje ve yetki modeli), `docs/04-veri-tabani-se
 - Hesap oluşturma, proje oluşturma, projeye davet.
 - Proje oluşturulurken kurulacak hazır paketler seçilir. Kurulum tek bir tanım yamasıdır: `requires` ve kimlik çakışması denetlenir, paketlerin parçaları proje iskeletine eklenir, `project.packages` yazılır, sonuç doğrulanır ve `definition_version` olarak kaydedilir.
 - Proje seçimi: her istek oturumun hesap ve proje kimliğini veri tabanı oturumuna yazar.
+- Kapı (İş 2'den, karar 0008): uygulama rolünün `account` ve `app_user` üzerinde hiçbir yetkisi yok. Bu iş erişimi yalnız dar yollarla açar (satır kuralı ya da `SECURITY DEFINER` işlev), her biri için yalıtım testi ekler; `mfa_secret` uygulama rolünün doğrudan erişimine kapalı kalır.
 
 Kabul:
 - [ ] İki kullanıcı, iki hesap, üç proje oluşturulur; her kullanıcı yalnız üyesi olduğu projeleri görür.

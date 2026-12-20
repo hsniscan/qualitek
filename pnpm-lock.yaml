@@ -83,6 +83,16 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@24.19.5)
 
+  db:
+    dependencies:
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+
   libs/definition:
     devDependencies:
       '@vitest/coverage-v8':

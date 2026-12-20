@@ -11,18 +11,20 @@
     "env:init": "node scripts/ensure-env.ts",
     "db:up": "node scripts/ensure-env.ts && docker compose up -d --wait",
     "db:down": "node scripts/ensure-env.ts && docker compose down",
+    "db:migrate": "node scripts/ensure-env.ts && node --env-file=.env scripts/db-migrate.ts",
     "dev": "node scripts/ensure-env.ts && pnpm --parallel --filter \"./apps/*\" run dev",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json --noEmit && pnpm -r run typecheck",
     "test": "pnpm -r run test",
+    "test:db": "node scripts/ensure-env.ts && pnpm --filter @qualitek/db run test:db",
     "build": "pnpm -r run build",
     "check:py": "node scripts/check-py.ts",
     "codegen:definition": "node scripts/definition-codegen.ts",
     "check:definition": "node scripts/check-definition.ts",
     "check:parity": "node scripts/definition-parity.ts",
-    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run check:py && pnpm run check:definition && pnpm run check:parity"
+    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run test && pnpm run test:db && pnpm run build && pnpm run check:py && pnpm run check:definition && pnpm run check:parity"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

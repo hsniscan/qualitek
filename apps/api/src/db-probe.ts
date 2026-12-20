@@ -31,8 +31,8 @@ export const DEFAULT_PROBE_TIMEOUTS: ProbeTimeouts = {
 }
 
 /**
- * A health probe over a one-connection pool. The real data-access layer (Kysely) arrives in İş 2;
- * this only answers "does the database respond to SELECT 1".
+ * A health probe over a one-connection pool. The real data-access layer (Kysely) arrives with the
+ * first query code (İş 3, decision 0008); this only answers "does the database respond to SELECT 1".
  */
 export function createPgProbe(
   config: DatabaseConfig,

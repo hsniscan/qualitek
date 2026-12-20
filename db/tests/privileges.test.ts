@@ -1,0 +1,312 @@
+// The application role: not an owner, not a superuser, no BYPASSRLS, no DELETE/TRUNCATE anywhere
+// (rule 4), no DDL, no access to the runner's table (rule 3), no access at all to account and
+// app_user (decision 0008), and UPDATE only on an explicit list of columns per table.
+import type pg from 'pg'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { APP_ACCESS_ROLE } from '../src/app-role.ts'
+import { listTables } from './helpers/catalog.ts'
+import { PG, attempt, createScratchDatabase, inSession, teardown } from './helpers/scratch.ts'
+import type { ScratchDatabase } from './helpers/scratch.ts'
+import { buildRow, insertStatement, seedTenant } from './helpers/seed.ts'
+import type { Tenant } from './helpers/seed.ts'
+
+let db: ScratchDatabase
+let owner: pg.Client
+let app: pg.Client
+let tenant: Tenant
+let tables: readonly string[]
+
+/** Columns no table lets the application role update. */
+const COMMON_IMMUTABLE = ['id', 'account_id', 'project_id', 'created_at', 'created_by']
+/** Tables the application role cannot touch at all in İş 2. */
+const NO_ACCESS = ['account', 'app_user']
+/** History tables and stored definition versions: SELECT and INSERT only. */
+const APPEND_ONLY = ['record_change', 'record_key_history', 'state_history', 'definition_version']
+/**
+ * Exactly the columns the application role may update, per table (decision 0008, section 6).
+ * A table missing here, or a column added to a table without a deliberate grant, fails the test.
+ */
+const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
+  account: [],
+  app_user: [],
+  account_member: ['account_role'],
+  project: ['name', 'code', 'timezone', 'current_definition_id', 'status', 'trash_days'],
+  party: ['key', 'name', 'kind'],
+  project_member: ['role_keys', 'party_id', 'active'],
+  invitation: ['role_keys', 'party_id', 'expires_at', 'accepted_at'],
+  definition_version: [],
+  definition_patch: ['result_version_id', 'status', 'impact', 'decided_by', 'decided_at'],
+  package: ['key', 'version', 'kind', 'title', 'document'],
+  operation: ['summary', 'record_count'],
+  record: [
+    'key',
+    'party_id',
+    'parent_id',
+    'data',
+    'derived',
+    'state',
+    'version',
+    'definition_version_id',
+    'updated_at',
+    'updated_by',
+    'deleted_at',
+    'deleted_by',
+  ],
+  record_link: ['position', 'through', 'deleted_at', 'deleted_by'],
+  record_row: ['field', 'row_key', 'position', 'data', 'within_tolerance'],
+  record_key_history: [],
+  sequence_counter: ['sequence_key', 'next_value'],
+  step_instance: [
+    'status',
+    'form_data',
+    'submitted_at',
+    'decided_by',
+    'decided_at',
+    'reject_cause',
+    'reject_note',
+    'due_at',
+    'operation_id',
+  ],
+  step_point: ['party_id', 'point_type', 'status', 'acted_by', 'acted_at', 'note'],
+  state_history: [],
+  record_change: [],
+}
+
+beforeAll(async () => {
+  db = await createScratchDatabase()
+  owner = await db.owner()
+  app = await db.app()
+  tenant = await seedTenant(owner)
+  tables = await listTables(owner)
+})
+
+afterAll(() => teardown([app, owner], db))
+
+describe('application role', () => {
+  it('is a login role without superuser, BYPASSRLS, CREATEDB or CREATEROLE', async () => {
+    const r = await owner.query(
+      `select rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole
+         from pg_roles where rolname = $1`,
+      [db.settings.app.user],
+    )
+    expect(r.rows).toEqual([
+      {
+        rolcanlogin: true,
+        rolsuper: false,
+        rolbypassrls: false,
+        rolcreatedb: false,
+        rolcreaterole: false,
+      },
+    ])
+    const group = await owner.query(
+      `select rolcanlogin, rolsuper, rolbypassrls from pg_roles where rolname = $1`,
+      [APP_ACCESS_ROLE],
+    )
+    expect(group.rows).toEqual([{ rolcanlogin: false, rolsuper: false, rolbypassrls: false }])
+  })
+
+  it('owns no table, and the session user is really the application role', async () => {
+    const owned = await owner.query(
+      `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and pg_get_userbyid(c.relowner) in ($1, $2)`,
+      [db.settings.app.user, APP_ACCESS_ROLE],
+    )
+    expect(owned.rows).toEqual([])
+    // Not even through a role membership: no relation or schema whose owner it can act as.
+    const actsAsOwner = await owner.query(
+      `select n.nspname, c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%'
+          and pg_has_role($1, c.relowner, 'USAGE')
+       union all
+       select n.nspname, null from pg_namespace n where pg_has_role($1, n.nspowner, 'USAGE')`,
+      [db.settings.app.user],
+    )
+    expect(actsAsOwner.rows).toEqual([])
+    const relations = await owner.query<{ n: number }>(
+      `select count(*)::int as n from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public'`,
+    )
+    expect(relations.rows[0]?.n).toBeGreaterThan(20)
+    const who = await app.query<{ u: string }>('select current_user as u')
+    expect(who.rows[0]?.u).toBe(db.settings.app.user)
+    expect(db.settings.app.user).not.toBe(db.settings.owner.user)
+  })
+
+  it('has no DELETE and no TRUNCATE privilege on any table (catalog)', async () => {
+    expect(tables.length).toBeGreaterThanOrEqual(20)
+    const r = await owner.query<{ relname: string }>(
+      `select relname from unnest($1::text[]) as relname
+        where has_table_privilege($2, relname, 'DELETE')
+           or has_table_privilege($2, relname, 'TRUNCATE')`,
+      [tables, db.settings.app.user],
+    )
+    expect(r.rows).toEqual([])
+  })
+
+  it('a DELETE on any table is refused, even on its own project rows', async () => {
+    const failures: string[] = []
+    await inSession(app, { accountId: tenant.accountId, projectId: tenant.projectId }, async () => {
+      for (const table of tables) {
+        const outcome = await attempt(app, `delete from ${app.escapeIdentifier(table)}`)
+        if (outcome.code !== PG.insufficientPrivilege)
+          failures.push(`${table}: ${JSON.stringify(outcome)}`)
+      }
+    })
+    expect(failures).toEqual([])
+  })
+
+  it('account and app_user grant nothing; history tables take SELECT and INSERT; no table-wide UPDATE', async () => {
+    const r = await owner.query<{
+      relname: string
+      any_table: boolean
+      any_column: boolean
+      s: boolean
+      i: boolean
+      u_table: boolean
+      u_column: boolean
+    }>(
+      `select relname,
+              has_table_privilege($2, relname,
+                'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN') as any_table,
+              has_any_column_privilege($2, relname, 'SELECT, INSERT, UPDATE, REFERENCES') as any_column,
+              has_table_privilege($2, relname, 'SELECT') as s,
+              has_table_privilege($2, relname, 'INSERT') as i,
+              has_table_privilege($2, relname, 'UPDATE') as u_table,
+              has_any_column_privilege($2, relname, 'UPDATE') as u_column
+         from unnest($1::text[]) as relname`,
+      [tables, db.settings.app.user],
+    )
+    const failures: string[] = []
+    for (const row of r.rows) {
+      const expected = NO_ACCESS.includes(row.relname)
+        ? {
+            any_table: false,
+            any_column: false,
+            s: false,
+            i: false,
+            u_table: false,
+            u_column: false,
+          }
+        : {
+            any_table: true,
+            any_column: true,
+            s: true,
+            i: true,
+            u_table: false,
+            u_column: !APPEND_ONLY.includes(row.relname),
+          }
+      if (JSON.stringify({ ...row, relname: undefined }) !== JSON.stringify({ ...expected })) {
+        failures.push(`${row.relname}: ${JSON.stringify(row)}`)
+      }
+    }
+    expect(failures).toEqual([])
+  })
+
+  it('cannot update id, account_id, project_id, created_at or created_by on any table', async () => {
+    const r = await owner.query<{ relname: string; attname: string; u: boolean }>(
+      `select c.relname, a.attname, has_column_privilege($3, c.oid, a.attname, 'UPDATE') as u
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+         join pg_attribute a on a.attrelid = c.oid and not a.attisdropped
+        where c.relname = any($1::text[]) and a.attname = any($2::text[])`,
+      [tables, COMMON_IMMUTABLE, db.settings.app.user],
+    )
+    // Every table has at least id and created_at, so the check is not vacuous.
+    expect(r.rows.length).toBeGreaterThanOrEqual(tables.length * 2)
+    expect(r.rows.filter((row) => row.u).map((row) => `${row.relname}.${row.attname}`)).toEqual([])
+  })
+
+  it('can update exactly the listed columns of each table, and nothing else', async () => {
+    const r = await owner.query<{ relname: string; columns: string[] }>(
+      `select c.relname,
+              coalesce(array_agg(a.attname::text order by a.attnum)
+                         filter (where has_column_privilege($2, c.oid, a.attname, 'UPDATE')),
+                       '{}') as columns
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+         join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+        where c.relname = any($1::text[])
+        group by c.relname
+        order by c.relname`,
+      [tables, db.settings.app.user],
+    )
+    const actual = Object.fromEntries(r.rows.map((row) => [row.relname, row.columns]))
+    expect(Object.keys(actual).toSorted()).toEqual(Object.keys(UPDATABLE).toSorted())
+    expect(actual).toEqual(UPDATABLE)
+  })
+
+  it('select, insert and update on account and app_user are refused', async () => {
+    await inSession(app, { accountId: tenant.accountId, projectId: tenant.projectId }, async () => {
+      const statements: readonly (readonly [string, readonly unknown[]])[] = [
+        ['select password_hash, mfa_secret from app_user', []],
+        ['select id from app_user where id = $1', [tenant.userId]],
+        [
+          `insert into app_user (email, display_name) values ('intruder@example.test', 'Intruder')`,
+          [],
+        ],
+        [`update app_user set password_hash = 'x' where id = $1`, [tenant.userId]],
+        ['select id from account', []],
+        [`insert into account (name) values ('Intruder')`, []],
+        [`update account set status = 'closed' where id = $1`, [tenant.accountId]],
+      ]
+      for (const [sql, values] of statements) {
+        expect(await attempt(app, sql, values), sql).toMatchObject({
+          ok: false,
+          code: PG.insufficientPrivilege,
+        })
+      }
+    })
+  })
+
+  it('can still insert rows whose foreign keys point at account and app_user', async () => {
+    await inSession(app, { accountId: tenant.accountId, projectId: tenant.projectId }, async () => {
+      const userId = tenant.spareUserIds[0]
+      const member = await attempt(
+        app,
+        `insert into account_member (account_id, user_id, account_role, created_by)
+         values ($1, $2, 'member', $3)`,
+        [tenant.accountId, userId, tenant.userId],
+      )
+      expect(member).toMatchObject({ ok: true, rowCount: 1 })
+      const missing = await attempt(
+        app,
+        `insert into account_member (account_id, user_id, account_role, created_by)
+         values ($1, gen_random_uuid(), 'member', $2)`,
+        [tenant.accountId, tenant.userId],
+      )
+      expect(missing).toMatchObject({ ok: false, code: PG.foreignKeyViolation })
+      const row = await buildRow(app, 'project_member', tenant)
+      expect(await attempt(app, ...insertStatement(app, 'project_member', row))).toMatchObject({
+        ok: true,
+        rowCount: 1,
+      })
+    })
+  })
+
+  it('cannot read the runner table schema_migration', async () => {
+    await app.query('begin')
+    try {
+      const outcome = await attempt(app, 'select * from schema_migration')
+      expect(outcome.code).toBe(PG.insufficientPrivilege)
+    } finally {
+      await app.query('rollback')
+    }
+  })
+
+  it('cannot run DDL', async () => {
+    await app.query('begin')
+    try {
+      expect((await attempt(app, 'create table intruder (id int)')).code).toBe(
+        PG.insufficientPrivilege,
+      )
+      expect((await attempt(app, 'alter table record disable row level security')).code).toBe(
+        PG.insufficientPrivilege,
+      )
+      expect((await attempt(app, 'drop policy project_isolation on record')).code).toBe(
+        PG.insufficientPrivilege,
+      )
+    } finally {
+      await app.query('rollback')
+    }
+  })
+})
