@@ -57,6 +57,10 @@ Bu değerlerin dışında renk ve yazı boyutu kullanılmaz.
 - 1 piksellik ayraçlar; gradyan ve süsleme yok; gölge yalnız üstte açılan pencerelerde.
 - Sayılar sağa hizalı. Durum yalnız renkle değil, her zaman etiketle gösterilir.
 
+## Hız hedefleri (karar 0009)
+
+Her ekran şu sürelerle ölçülür: tıklamaya tepki 0,2 saniyenin, ekran geçişi ve liste süzme 1 saniyenin, ilk açılış 2,5 saniyenin altında; 1.000 hücrelik toplu yazma 3 saniyenin altında ve ilerleme göstergesiyle. Ayrıntı ve gerekçe `docs/kararlar/0009-hiz-hedefleri.md` içindedir.
+
 ## Ortak bileşenler
 
 Kabuk üç bileşendir: üst çubuk, modül menüsü, modül başlığı ve sekmeler. Bunlara araç çubuğu, durum satırı ve durum etiketi eklenir. Tablo, bölüm kartı ve diyalog ortak stil sınıflarıdır. Kodda bunlar birer React bileşeni olur; ekranlar bileşenleri kopyalamaz, kullanır.
