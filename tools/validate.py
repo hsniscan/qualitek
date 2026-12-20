@@ -8,14 +8,19 @@ Usage: python3 validate.py <definition.json> [--schema <schema.json>]
 2. Cross-reference checks the schema cannot express: references to record types,
    fields (incl. link traversal, field groups, reverse hops), option lists, roles,
    workflow steps/states, views, templates, metrics, settings, rules; rollup
-   sources; rollup/computed cycles; rule trigger cycles; workflow role coverage;
-   menu entries; bilingual labels.
+   sources, 'link.<through field>' and 'count_distinct' fields, '{method}' as a
+   group-item value; rollup/computed cycles; rule trigger cycles; workflow role coverage;
+   menu entries; bilingual labels; value types in conditions (tools/value_types.py); role access
+   to modules and records, and separation of duty (tools/role_access.py; exact with --role-members).
 3. Decision 0002 (tools/ownership.py): module/package ownership, the module reference
    rule, module requires direction, role references. --package first composes the
    folder with its required packages using tools/compose.py.
 Exit code 0 when no errors, 1 otherwise.
 """
 import argparse, json, os, re, sys
+
+from role_access import check_role_access, check_separation_of_duty
+from value_types import check_value_types
 
 try:
     from jsonschema import Draft202012Validator
@@ -39,16 +44,20 @@ BUILTIN_RECORD_TYPES = {  # engine-provided record types (decision: step events 
 OPS = ["is", "is_not", "in", "gt", "gte", "lt", "lte", "contains", "shares"]
 REF_ROOTS = ("settings.", "this.", "source.", "item.", "lookup.", "link.")
 DATA_AGGS = {"sum", "min", "max", "avg", "latest", "previous"}
+VALUE_AGGS = {"min", "max", "latest", "previous"}  # the rollup's value is one value of its 'field' (same type)
+GROUP_ITEM = "{method}"
+ORDERABLE_TYPES = {"date", "datetime", "number", "sequence"}  # rollup order_by  # placeholder for the current item of a field group
 
 
 class Ctx:
     """Reference context for a condition/value: which record type 'this', 'source', 'item', 'lookup', 'link' mean."""
 
-    def __init__(self, this=None, source=None, item=None, lookup=None, link=None):
+    def __init__(self, this=None, source=None, item=None, lookup=None, link=None, group_over=None):
         self.this, self.source, self.item, self.lookup, self.link = this, source, item, lookup, link
+        self.group_over = group_over  # option list of the field group a rollup's 'where' is evaluated in
 
     def but(self, **kw):
-        c = Ctx(self.this, self.source, self.item, self.lookup, self.link)
+        c = Ctx(self.this, self.source, self.item, self.lookup, self.link, self.group_over)
         for k, v in kw.items():
             setattr(c, k, v)
         return c
@@ -70,8 +79,9 @@ def is_actor(fdef):
 
 
 class Validator:
-    def __init__(self, d):
+    def __init__(self, d, role_members=None):
         self.d = d
+        self.role_members = role_members  # optional {role id: member count} for the exact separation-of-duty check
         self.errors = []
         self.langs = d.get("project", {}).get("languages", ["tr", "en"])
         self.settings = d.get("project", {}).get("settings", {})
@@ -304,6 +314,9 @@ class Validator:
             return
         if v == "today":
             return
+        if v == GROUP_ITEM:
+            self.check_group_item_value(where, ctx, field)
+            return
         # literal: check against option list / state values when known
         if field is not None:
             t = field.get("type")
@@ -311,6 +324,14 @@ class Validator:
                 self.err(where, f"value '{v}' is not an item of option list '{field['options']}'")
             elif t in ("_state", "_enum") and v not in field.get("values", set()):
                 self.err(where, f"value '{v}' is not a valid state/value ({sorted(x for x in field['values'] if x)})")
+
+    def check_group_item_value(self, where, ctx, field):
+        """'{method}' as a value: the current item of the field group that holds the rollup being checked.
+        Valid only in such a rollup's 'where', compared (is/is_not/in) with a choice field over the group's list."""
+        if ctx.group_over is None:
+            self.err(where, f"'{GROUP_ITEM}' as a value is only meaningful in the 'where' of a rollup inside a field group")
+        elif field is None or field.get("type") != "choice" or field.get("options") != ctx.group_over:
+            self.err(where, f"'{GROUP_ITEM}' must be compared (is/is_not/in) with a choice field over '{ctx.group_over}'")
 
     def check_condition(self, where, c, rt, ctx):
         if not isinstance(c, dict):
@@ -341,6 +362,7 @@ class Validator:
             for k, v in c.get("count", {}).items():
                 if isinstance(v, str):
                     self.check_setting(f"{where}.count", v)
+                check_value_types(self, f"{where}.count", k, v, {"type": "number"}, ctx)
             return
         ops = [o for o in OPS if o in c]
         if len(ops) != 1:
@@ -352,7 +374,7 @@ class Validator:
         fdef = None
         try:
             r = self.resolve(target_rt, c["field"], where=f"{where}.field")
-            fdef = r[0]
+            fdef = self.value_def(r[1], r[0])
         except ValueError as e:
             self.err(f"{where}.field", str(e))
         vctx = ctx.but(item=item_rt) if item_rt else ctx
@@ -365,6 +387,8 @@ class Validator:
             self.check_setting(f"{where}.in", val) if val.startswith("settings.") else self.err(f"{where}.in", "'in' needs a list or a setting")
         else:
             self.check_value(f"{where}.{ops[0]}", val, vctx, fdef if ops[0] in ("is", "is_not", "in") else None)
+        if not (ops[0] == "in" and isinstance(val, str) and not val.startswith("settings.")):
+            check_value_types(self, f"{where}.{ops[0]}", ops[0], val, fdef, vctx)
 
     # ------------------------------------------------------------ expressions
     def expr_refs(self, e, out, metrics):
@@ -503,12 +527,40 @@ class Validator:
         if "not" in c:
             return self.check_group_condition(where, c["not"], rt, group)
         if "field" in c and c["field"] in group["fields"]:
-            f = group["fields"][c["field"]]
+            f = self.value_def(rt, group["fields"][c["field"]])
             for op in OPS:
                 if op in c:
                     self.check_value(f"{where}.{op}", c[op], Ctx(this=rt), f if op in ("is", "is_not", "in") else None)
+                    check_value_types(self, f"{where}.{op}", op, c[op], f, Ctx(this=rt))
             return
         self.check_condition(where, c, rt, Ctx(this=rt))
+
+    def rollup_link(self, rt, frm):
+        """The link field definition a rollup walks ('record_type.link_field' or own link field), or None."""
+        if not isinstance(frm, str) or frm == "children":
+            return None
+        if "." in frm:
+            src, lf = frm.split(".", 1)
+            return self.rts.get(src, {}).get("fields", {}).get(lf)
+        return self.rts.get(rt, {}).get("fields", {}).get(frm)
+
+    def value_def(self, rt, f, depth=0):
+        """Field definition describing the VALUE of field f of record type rt: for a rollup keeping one value of
+        its source field (min/max/latest/previous with 'field') that source field's definition, else f itself.
+        Used so literals compared with such a rollup are still checked against option lists."""
+        if not f or f.get("type") != "rollup" or f.get("aggregate") not in VALUE_AGGS or not f.get("field") or depth > 8:
+            return f
+        lk = self.rollup_link(rt, f.get("from"))
+        if not lk or lk.get("type") != "link":
+            return f
+        src = f["from"].split(".", 1)[0] if "." in f["from"] else lk.get("to")
+        if f["field"].startswith("link."):
+            return lk.get("through", {}).get(f["field"][5:], f)
+        try:
+            r = self.resolve(src, f["field"])
+        except ValueError:
+            return f
+        return self.value_def(r[1], r[0], depth + 1) if r[0] else f
 
     def rollup_source(self, where, rt, frm):
         """Returns source record type for a rollup 'from'/'by' expression."""
@@ -551,9 +603,18 @@ class Validator:
                 agg = f.get("aggregate")
                 if agg in DATA_AGGS and not f.get("field") and not f.get("measure"):
                     self.err(where, f"aggregate '{agg}' needs 'field' or 'measure'")
+                if agg == "count_distinct":
+                    if not f.get("field"):
+                        self.err(where, "aggregate 'count_distinct' needs 'field' (the value whose distinct occurrences are counted)")
+                    if f.get("measure"):
+                        self.err(where, "aggregate 'count_distinct' takes 'field', not 'measure'")
+                if f.get("order_by"):
+                    self.check_rollup_order_by(f"{where}.order_by", rt, f, src, agg, deps)
                 if agg == "percent" and not f.get("where"):
                     self.err(where, "aggregate 'percent' needs a 'where' condition")
-                if f.get("field"):
+                if f.get("field", "").startswith("link."):
+                    self.check_rollup_link_field(f"{where}.field", rt, f, src, deps)
+                elif f.get("field"):
                     r = self.try_resolve(f"{where}.field", src, f["field"])
                     if r:
                         deps.add((r[1], r[2]))
@@ -564,10 +625,46 @@ class Validator:
                     elif isinstance(ms[f["measure"]], str):
                         deps.add((src, ms[f["measure"]]))
                 if f.get("where"):
-                    self.check_condition(f"{where}.where", f["where"], src, Ctx(this=rt))
+                    over = self.groups.get(rt, {}).get(group, {}).get("over") if isinstance(group, str) else None
+                    self.check_condition(f"{where}.where", f["where"], src, Ctx(this=rt, group_over=over))
                     self.cond_deps(f["where"], src, deps)
         key = f"{group}.{fname}" if isinstance(group, str) else fname
         self.dep[(rt, key)] = deps
+
+    def check_rollup_order_by(self, where, rt, f, src, agg, deps):
+        """'order_by': which value orders the linked records for latest/previous (default: creation time)."""
+        if agg not in ("latest", "previous"):
+            self.err(where, f"'order_by' is only meaningful with aggregate 'latest' or 'previous', not '{agg}'")
+        path = f["order_by"]
+        if path.startswith("link."):
+            lk = self.rollup_link(rt, f.get("from"))
+            od = (lk or {}).get("through", {}).get(path[5:])
+            if od is None:
+                self.err(where, f"order_by '{path}' is not a 'through' field of link '{f.get('from')}'")
+                return
+        else:
+            r = self.try_resolve(where, src, path)
+            if not r:
+                return
+            deps.add((r[1], r[2]))
+            od = self.value_def(r[1], r[0])
+        t = (od or {}).get("type")
+        if t not in ORDERABLE_TYPES:
+            self.err(where, f"order_by '{path}' is a {t or 'record set'} field; it must be one of {sorted(ORDERABLE_TYPES)}")
+
+    def check_rollup_link_field(self, where, rt, f, src, deps):
+        """'field': 'link.<name>' reads a 'through' field of the link the rollup walks (one value per linked record)."""
+        lk = self.rollup_link(rt, f.get("from"))
+        name = f["field"][5:]
+        if not lk or not lk.get("through"):
+            self.err(where, f"'{f['field']}' used but the rollup's link '{f.get('from')}' has no 'through' fields")
+            return
+        if name not in lk["through"]:
+            self.err(where, f"'{name}' is not a 'through' field of link '{f.get('from')}'")
+            return
+        owner, lf = (src, f["from"].split(".", 1)[1]) if "." in f["from"] else (rt, f["from"])
+        self.note(where, ("field", owner, lf))
+        deps.add((owner, lf))
 
     # ------------------------------------------------------------ sections
     def check_project(self):
@@ -890,7 +987,7 @@ class Validator:
     def check_calc(self, w, m, rt):
         if "count" in m and m["count"] != "*":
             self.check_condition(f"{w}.count", m["count"], rt, Ctx(this=rt))
-        for k in ("sum", "avg"):
+        for k in ("sum", "avg", "count_distinct"):
             if k in m:
                 self.try_resolve(f"{w}.{k}", rt, m[k])
         if "measure" in m and m["measure"] not in self.rts[rt]["measures"]:
@@ -900,8 +997,9 @@ class Validator:
                 p = m["ratio"].get(part, {})
                 if "count" in p and p["count"] != "*":
                     self.check_condition(f"{w}.ratio.{part}", p["count"], rt, Ctx(this=rt))
-                if "sum" in p:
-                    self.try_resolve(f"{w}.ratio.{part}", rt, p["sum"])
+                for k in ("sum", "count_distinct"):
+                    if k in p:
+                        self.try_resolve(f"{w}.ratio.{part}", rt, p[k])
                 if "measure" in p and p["measure"] not in self.rts[rt]["measures"]:
                     self.err(f"{w}.ratio.{part}", f"measure '{p['measure']}' not defined on '{rt}'")
                 if "where" in p:
@@ -1206,6 +1304,7 @@ class Validator:
                 for op in ("is", "is_not", "in"):
                     if op in s:
                         self.check_value(f"{w}.scale", s[op], Ctx(this=rt), fdef)
+                        check_value_types(self, f"{w}.scale", op, s[op], fdef, Ctx(this=rt))
             if l.get("visible_when"):
                 self.check_condition(f"{w}.visible_when", l["visible_when"], rt, Ctx(this=rt))
 
@@ -1292,6 +1391,8 @@ class Validator:
         self.check_roles()
         self.check_schedules()
         self.check_data_sources()
+        check_role_access(self)
+        check_separation_of_duty(self, self.role_members)
         self.check_labels(self.d)
         return self.errors
 
@@ -1332,13 +1433,22 @@ def schema_errors(schema, d):
     return out
 
 
-def validate_definition(schema, d):
-    """Schema errors, then (only if the schema passes) cross-reference and ownership errors."""
+def validate_definition(schema, d, role_members=None):
+    """Schema errors, then (only if the schema passes) cross-reference and ownership errors.
+    role_members: optional {role id: member count} for the exact separation-of-duty check."""
     from ownership import OwnershipValidator  # decision 0002 checks (module, package, reference rule, roles)
     errors = schema_errors(schema, d)
     if errors:
         return errors + ["[info] cross-reference checks skipped until the schema errors are fixed"]
-    return [f"[ref] {x}" for x in OwnershipValidator(d).run()]
+    return [f"[ref] {x}" for x in OwnershipValidator(d, role_members).run()]
+
+
+def load_role_members(path):
+    """{role id: member count} from a JSON file; LoadError when it is not such an object."""
+    data = load_json(path)
+    if not isinstance(data, dict) or not all(isinstance(k, str) and type(n) is int and n >= 0 for k, n in data.items()):
+        raise LoadError(f"{path}: role members must be an object of role id -> non-negative integer")
+    return data
 
 
 def compose_package(folder):
@@ -1375,21 +1485,23 @@ def main():
     ap.add_argument("definition", nargs="?", help="composed project definition (JSON)")
     ap.add_argument("--package", help="package folder, e.g. packages/core: validated with the closure of its requires")
     ap.add_argument("--schema", default=DEFAULT_SCHEMA)
+    ap.add_argument("--role-members", help="JSON object {role id: member count} for the exact separation-of-duty check")
     a = ap.parse_args()
     if bool(a.definition) == bool(a.package):
         ap.error("give either a definition file or --package <folder>")
     try:
         schema = load_json(a.schema)
+        members = load_role_members(a.role_members) if a.role_members else None
         if a.package:
             d, problems = compose_package(a.package)
-            errors = problems if d is None else validate_definition(schema, d)
+            errors = problems if d is None else validate_definition(schema, d, members)
             sys.exit(report(f"package {a.package}", errors))
         d = load_json(a.definition)
     except LoadError as e:
         sys.exit(report(a.package or a.definition, [f"[load] {e}"]))
     if not isinstance(d, dict):
         sys.exit(report(a.definition, ["[load] top level must be a JSON object"]))
-    sys.exit(report(a.definition, validate_definition(schema, d)))
+    sys.exit(report(a.definition, validate_definition(schema, d, members)))
 
 
 if __name__ == "__main__":

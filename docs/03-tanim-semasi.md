@@ -231,7 +231,7 @@ Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visib
 
 **Anahtar ve eski adlar.** `key`, kaydı insanların tanıdığı alanlardır ve proje içinde benzersizdir. Motor ayrıca her kayda değişmeyen bir iç kimlik verir; bağlantılar bu iç kimliğe yapılır. Bu sayede revizyonda bir kaynağın numarası değiştiğinde bağlı NDT raporları ve muayeneler kopmaz. `key_history: true` ise eski anahtar değerleri kayıtta saklanır, ekranda “önceki numaralar” olarak görünür ve arama eski numarayı da bulur (IS-7).
 
-**Alan grubu.** Aynı alanların bir listenin her öğesi için yinelenmesi tek kez tanımlanır. Aşağıdaki tanım, NDT yöntemleri listesindeki her yöntem için altı alan üretir (`rt.requirement_percent`, `pt.report_no` gibi). Listeye yeni bir yöntem eklemek, o yöntemin altı alanını kendiliğinden ekler.
+**Alan grubu.** Aynı alanların bir listenin her öğesi için yinelenmesi tek kez tanımlanır. Aşağıdaki tanım, NDT yöntemleri listesindeki her yöntem için altı alan üretir (`rt.requirement_percent`, `pt.report` gibi). Listeye yeni bir yöntem eklemek, o yöntemin altı alanını kendiliğinden ekler. Gereken yüzde kayıtta saklanır; talep, rapor ve sonuç ise NDT talebi ile raporundan toplanan değerlerdir (sonraki bölüm): ilişki yalnız talep ve raporda durur.
 
 ```json
 "field_groups": {
@@ -239,11 +239,17 @@ Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visib
     "repeat_over": "ndt_methods",
     "fields": {
       "requirement_percent": { "type": "number", "unit": "%" },
-      "request":     { "type": "link", "to": "ndt_request" },
-      "report":      { "type": "link", "to": "ndt_report" },
-      "report_date": { "type": "date" },
-      "result":      { "type": "choice", "options": "acc_rej" },
-      "defect":      { "type": "long_text", "visible_when": { "field": "result", "is": "rej" } }
+      "request":     { "type": "rollup", "from": "ndt_request.welds", "where": { "field": "method", "is": "{method}" },
+                       "aggregate": "latest", "field": "request_no", "order_by": "request_date" },
+      "report":      { "type": "rollup", "from": "ndt_report.welds", "where": { "field": "method", "is": "{method}" },
+                       "aggregate": "latest", "field": "report_no", "order_by": "report_date" },
+      "report_date": { "type": "rollup", "from": "ndt_report.welds", "where": { "field": "method", "is": "{method}" },
+                       "aggregate": "latest", "field": "report_date", "order_by": "report_date" },
+      "result":      { "type": "rollup", "from": "ndt_report.welds", "where": { "field": "method", "is": "{method}" },
+                       "aggregate": "latest", "field": "link.result", "order_by": "report_date" },
+      "defect":      { "type": "rollup", "from": "ndt_report.welds", "where": { "field": "method", "is": "{method}" },
+                       "aggregate": "latest", "field": "link.defect", "order_by": "report_date",
+                       "visible_when": { "field": "result", "is": "rej" } }
     }
   }
 }
@@ -278,9 +284,21 @@ Bağlantı her zaman iki yönlüdür ve toplanan değer bir bağlantı üzerinde
 | --- | --- |
 | `from` | Hangi bağlantı üzerinden: `kayıt_türü.alan` |
 | `where` | Yalnız bu koşulu sağlayan bağlı kayıtlar |
-| `aggregate` | `count`, `sum`, `min`, `max`, `avg`, `latest`, `percent` |
+| `aggregate` | `count`, `sum`, `min`, `max`, `avg`, `latest`, `previous`, `percent`, `count_distinct` |
+| `field` | Toplanacak alan (`sum`, `min`, `max`, `avg`, `latest`, `previous`) ya da farklı değerleri sayılacak alan (`count_distinct`). `link.<alan>` bağın ek (`through`) alanını okur |
+| `order_by` | Yalnız `latest` ve `previous` ile: bağlı kayıtları sıralayan tarih, tarih-saat, sayı ya da otomatik numara alanı (kaynak kayıtta ya da `link.<alan>`) |
 | `measure` | Toplanacak ölçü adı (adet, inch-dia, tonaj) |
 | `metric` | Hazır bir göstergeyi bu kayda göre hesapla |
+
+**Sıra.** `order_by` verilmezse `latest` ve `previous` kaynak kaydın oluşturulma zamanına göre sıralar; sonradan toplu yüklenen eski raporlar yüzünden yanlış sonuç çıkmasın diye iş tarihi olan yerde `order_by` yazılır (kaynaktaki NDT alanları rapor ya da talep tarihine göre).
+
+**Farklı değer sayısı.** `count_distinct`, bağlı kayıtlarda `field` alanının kaç farklı dolu değer aldığını sayar; `field` zorunludur, `measure` alamaz. Kaynakçının çalıştığı gün sayısı böyle bulunur: `{ "from": "weld.welders", "aggregate": "count_distinct", "field": "weld_date" }`.
+
+**Bağın ek alanı.** Toplanan değer, yürüdüğü bağlantının `through` alanlarını `link.<alan>` ile okur; bağlantıda olmayan bir ad ya da `through` taşımayan bir bağlantı doğrulayıcıda hata verir. NDT raporundaki her kaynağın sonucu böyle kaynağa taşınır: `"field": "link.result"`.
+
+**Alan grubunda yöntem.** Alan grubundaki bir toplanan değerin `where` koşulunda `{method}` değer olarak da yazılabilir ve grubun o anki öğesini gösterir: `{ "field": "method", "is": "{method}" }` RT alanında yalnız RT talep ya da raporlarını süzer. Karşılaştırılan alan, grubun yinelendiği listeye bağlı bir seçim alanı olmalıdır; doğrulayıcı denetler.
+
+**Tek değer tutan toplamlar.** `min`, `max`, `latest` ve `previous` kaynak alanın değerlerinden birini verir; koşullarda bu alanın tipi geçerlidir. `rt.result` için `"is": "rej"` yazılır ve değer `acc_rej` listesine göre denetlenir.
 
 **İlerleme.** `percent` toplamı, alt kayıtların ne kadarının bir koşulu sağladığını seçilen ölçüyle verir. Parçalı ekipmanın montaj yüzdesi tonajla, bir spool’un imalat yüzdesi inch-dia ile aynı yapıyla hesaplanır.
 
@@ -390,7 +408,7 @@ Kural, “şu olunca, şu koşulda, şunu yap” cümlesidir. Dört işi görür
 
 | Özellik | Değerler |
 | --- | --- |
-| `on` | `create`, `update` (isteğe bağlı alan adıyla), `step:<adım>:approved`, `step:<adım>:rejected`, `schedule`, `manual` |
+| `on` | `create`, `update` (isteğe bağlı alan adıyla), `step:<adım>:approved`, `step:<adım>:rejected`, `schedule`, `manual`. `update:<alan>` toplanan ya da hesaplanan bir alanı gösterebilir; kural, alanın yeniden hesaplanan değeri değiştiğinde çalışır (`update:rt.result`, RT raporu geldiğinde) |
 | `when` | Koşul; boşsa her zaman |
 | `lookup` | Bir kural tablosundan eşleşen satırı bul. Kural tablosu olağan bir kayıt türüdür; kullanıcı satır ekleyerek kuralı değiştirir |
 | `do` | `set` (alan doldur), `create` (kayıt aç), `assign` (adaydan seç), `notify` (bildir), `task` (görev aç) |
@@ -450,7 +468,7 @@ Gösterge, adı olan ve tek yerde tanımlanan bir hesaptır. Panolar, raporlar, 
 | Özellik | Anlamı |
 | --- | --- |
 | `where` | Hesaba giren kayıtlar |
-| Ölçüm | `count`, `sum`, `avg`, `ratio` ya da kayıt türünün bir ölçüsü (`measure: "inch_dia"`) |
+| Ölçüm | `count`, `sum`, `avg`, `count_distinct`, `ratio` ya da kayıt türünün bir ölçüsü (`measure: "inch_dia"`). `count_distinct` bir alanın farklı dolu değerlerini sayar; oranın payı ya da paydası da olabilir. Kaynakçı başına günlük ortalama inch-dia (PR-1): `"ratio": { "num": { "measure": "inch_dia" }, "den": { "count_distinct": "weld_date" } }`, `welders` kırılımıyla |
 | `variants` | Koşula göre farklı hesap. Yukarıda büyük çaplar boy, küçük çaplar adet üzerinden hesaplanır ve eşik ayardan gelir (RR-1) |
 | `group_by` | İzin verilen kırılımlar: alan, bağlı kayıt ya da zaman dilimi (`day`, `week`, `month`) |
 | `target` | Hedef değer ya da eşik; aşılınca renk ve bildirim |
@@ -855,13 +873,13 @@ Boru paketinin tamamı bu şemayla yazıldı ve yazım 47 belirsizlik ile 17 ifa
 | Alıcı listeleri ve gruplamalar | `project.lists` ve `project.groupings` altında durur |
 | Etiketler | Her etiket projenin bütün dillerinde bulunmak zorundadır |
 
-**Değiştirilecek bir yapı.** Kaynaktaki NDT talep ve rapor bağlantıları ile talep ve rapordaki kaynak listesi aynı ilişkiyi iki yerde tutuyor ve kurallarla eşitleniyor. Bu, “hiçbir bilgi iki yerde yazılmaz” ilkesine aykırıdır. Karar: ilişki yalnız talep ve raporda durur; her kaynağın sonucu, hata bilgisi ve film numarası o bağın ek alanlarıdır. Kaynaktaki yöntem alanları (talep, rapor, tarih, sonuç) bu bağlardan toplanan değerlere dönüşür. Şema dosyası ve paket bu karara göre güncellenecektir; kodun ilk işlerinden biridir.
+**NDT ilişkisi tek yerde (İş 1'de uygulandı).** Kaynaktaki NDT talep ve rapor bağlantıları ile talep ve rapordaki kaynak listesi aynı ilişkiyi iki yerde tutuyor ve iki kuralla (`ndt_request_to_weld_log`, `ndt_report_to_weld_log`) eşitleniyordu. Bu, “hiçbir bilgi iki yerde yazılmaz” ilkesine aykırıydı. Uygulanan karar: ilişki yalnız talep (`ndt_request.welds`) ve raporda (`ndt_report.welds`) durur; her kaynağın sonucu, hata tipi, hata açıklaması, hata boyu, hata yeri ve film numarası rapor bağının ek alanlarıdır. Kaynağın `ndt` grubundaki `request`, `report`, `report_date`, `result`, `defect`, `defect_type`, `defect_length_mm` ve `film_no` alanları, aynı yöntemin talep ya da raporlarından `latest` ile toplanan değerlerdir; `requirement_percent` kayıtta saklanmaya devam eder. İki eşitleme kuralı kaldırıldı. Bunu yazabilmek için şemaya ve doğrulayıcıya iki şey eklendi: toplanan değerin `field` özelliğinde `link.<alan>` ve alan grubundaki toplanan değerin `where` koşulunda değer olarak `{method}`. `rt.result` gibi alanları okuyan göstergeler, kurallar, görünümler ve şablonlar değişmedi. Hiçbir içe aktarma bu alanlara yazmıyordu; Faz 1'de toplanan değerler boş gösterildiği için NDT sonuçları Faz 2'de toplanan değerlerle birlikte görünür.
 
 **İfade edilemeyenler için kararlar**
 
 | Gereksinim | Karar | Ne zaman |
 | --- | --- | --- |
-| Kaynakçı başına günlük ortalama (PR-1) | Toplamlara `count_distinct` eklenir | Faz 1 |
+| Kaynakçı başına günlük ortalama (PR-1) | Toplamlara ve gösterge ölçümüne `count_distinct` eklendi; pakette `welder_daily_avg_inch_dia` göstergesi ve verimlilik panosunda tablosu var | Faz 1 (İş 1'de uygulandı) |
 | Yüzde dağılım (TP-10) | Göstergeye `share_of` eklenir: değerin grup toplamına oranı | Faz 2 |
 | Yöntem bazında yinelenen göstergeler | Göstergeye `repeat_over` eklenir; yedi yöntem için tek tanım yeter | Faz 2 |
 | Kuyrukta kayıtlı süzgeç (SI-3) | Kuyruk görünümü tablonun süzgeç özelliklerini alır | Faz 2 |
@@ -879,7 +897,7 @@ Boru paketinin tamamı bu şemayla yazıldı ve yazım 47 belirsizlik ile 17 ifa
 | Panonun tek Excel olarak indirilmesi (QA-2) | Pano dışa aktarımı: her parça bir sayfa | Faz 2 |
 | Kaynakçı testi kapsam önerisi | Kural kütüphanesinin ilk içeriği; standart tabloları birincil metinden doğrulanmadan yüklenmez | Sonra |
 
-**Doğrulayıcının bilinen sınırları.** Doğrulayıcı koşullardaki değerlerin tipini, rolün ilgili modüle erişimini, onaylayabilecek ikinci bir kişinin varlığını ve mevcut veriyle uyumu denetlemiyor. İlk üçü Faz 1’de eklenecek; dördüncüsü veri gerektirdiği için motorun içinde çalışacak.
+**Doğrulayıcının bilinen sınırları.** Koşullardaki değerlerin tipi, rolün ilgili modüle erişimi ve onaylayabilecek ikinci bir kişinin varlığı İş 1'de denetime girdi (kurallar `docs/06-paket-yazimi-notlari.md` içinde, "Doğrulayıcının bilinen sınırları"). Ayrılmalı görevde kesin denetim üye sayılarını gerektirir: motor rol başına üye sayısını verirse doğrulayıcı onaylayabilecek ikinci kişinin bulunmadığı adımı kesin olarak bulur; sayılar verilmezse yalnız hiçbir onaylayıcı rolün kayda erişemediği adımı bulur. Mevcut veriyle uyum denetimi veri gerektirdiği için motorun içinde çalışacak.
 
 ## Modül ve paket modelinden gelen düzeltmeler
 
@@ -913,6 +931,17 @@ Tanım her değiştiğinde motor önce değişikliği sınar, sonra yeni bir sü
 
 **Değişiklik bir yamadır.** Ekrandan ya da yapay zekâdan gelen her düzenleme, tanımın tamamı değil, “şu parçaya şunu ekle, şunu değiştir” biçiminde küçük bir değişiklik listesidir. Kullanıcı uygulamadan önce farkı görür; her yama yapanı, zamanı ve gerekçesiyle saklanır ve geri alınabilir.
 
+**Yamanın biçimi.** Yama, sırayla uygulanan `add`, `replace`, `remove` işlemlerinin listesidir (`{ "ops": [...] }`). Yol `/` ile ayrılır, kaçış JSON Pointer'daki gibidir (`~0`, `~1`). Dizilerde öğe sıra numarasıyla değil `id` değeriyle, düz değer dizilerinde değerin kendisiyle adreslenir; `-` sona ekler, isteğe bağlı `before` araya ekler. `id` taşımayan nesne dizilerinde öğe adreslenmez; yalnız sona eklenir ya da dizi bütün olarak yazılır. Yama bütün ya da hiç uygulanır, sonuç doğrulayıcıdan geçmezse hiçbir şey değişmez. Ayrıntı ve gerekçe: `docs/kararlar/0006-tanim-yamasi-bicimi.md`; uygulayıcı `libs/definition` içindeki `applyPatch`.
+
+```json
+{
+  "ops": [
+    { "op": "add", "path": "/record_types/task/fields/remark", "value": { "type": "text", "label": { "tr": "Not", "en": "Remark" } } },
+    { "op": "add", "path": "/views/task_grid/columns/-", "value": "remark", "before": "evidence" }
+  ]
+}
+```
+
 **Uygulamadan önce yapılan denetimler**
 
 | Denetim | Örnek hata |
@@ -922,7 +951,7 @@ Tanım her değiştiğinde motor önce değişikliği sınar, sonra yeni bir sü
 | Döngü | İki toplanan değer birbirine bağlı; iki kural birbirini tetikliyor |
 | Mevcut veriyle uyum | Zorunlu yapılan alan 300 kayıtta boş; sayıya çevrilen alanda metin var |
 | Kullanımdaki parça | Silinen alan bir şablonda, görünümde ya da kuralda kullanılıyor |
-| Yetki açığı | Bir adımı onaylayabilecek rol kalmamış |
+| Yetki açığı | Bir adımı onaylayabilecek rol kalmamış. Doğrulayıcı, onaylayıcı listesi dolu bir adımda ya da durumda listedeki rollerden en az birinin var olduğunu ve kayda erişebildiğini denetler; boş ya da hiç olmayan liste "onay gerekmez" demektir ve tek başına geçerlidir. Onayı daha önce olan bir adımın ya da durumun listesini boşaltan yamayı `applyPatch` reddeder (`patch.approval_removed`); çağıran açıkça izin verirse (`allowApprovalRemoval`) uygulanır ve etki özetinde listelenir |
 | Etki sayımı | Kural değişikliği kaç mevcut kaydı etkileyecek |
 
 **Veriyi koruyan kurallar**

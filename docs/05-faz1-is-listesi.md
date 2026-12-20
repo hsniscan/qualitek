@@ -37,14 +37,14 @@ Oku: `docs/03-tanim-semasi.md`, `docs/kararlar/0002-modul-ve-paket-modeli.md`, `
 - Yama uygulayıcı: bir tanıma yama uygular, sonucu doğrular, etki özetini döndürür.
 
 Kabul:
-- [ ] `core`, `welding` ve `piping` paketlerinden birleştirilen örnek proje tanımı TypeScript doğrulayıcısından hatasız geçer.
-- [ ] TypeScript `compose` ile `tools/compose.py` aynı iskelet ve paketlerden aynı proje tanımını üretir.
-- [ ] Sahiplik, atıf kuralı, paket bağımlılığı ve kimlik çakışması denetimlerinin her biri için onu bozan bir tanımla birim testi vardır ve yakalanır.
-- [ ] Karar 0003'ün dört denetiminin (`frozen`, `summary`, adım formunun modülü, motor alanıyla ad çakışması) her biri için onu bozan bir tanımla birim testi vardır ve yakalanır.
-- [ ] `tools/break_tests.py` içindeki her bozma testi birim testi olarak vardır ve yakalanır.
-- [ ] Python ve TypeScript doğrulayıcıları bu bozuk tanımların hepsinde aynı sonucu verir.
-- [ ] Doğrulayıcının bilinen üç sınırı kapanmıştır: koşul değerlerinin tipi, rolün modüle erişimi, onaylayabilecek ikinci kişinin varlığı.
-- [ ] Geçersiz bir yama uygulanmaz ve nedeni okunur biçimde döner.
+- [x] `core`, `welding` ve `piping` paketlerinden birleştirilen örnek proje tanımı TypeScript doğrulayıcısından hatasız geçer.
+- [x] TypeScript `compose` ile `tools/compose.py` aynı iskelet ve paketlerden aynı proje tanımını üretir.
+- [x] Sahiplik, atıf kuralı, paket bağımlılığı ve kimlik çakışması denetimlerinin her biri için onu bozan bir tanımla birim testi vardır ve yakalanır.
+- [x] Karar 0003'ün dört denetiminin (`frozen`, `summary`, adım formunun modülü, motor alanıyla ad çakışması) her biri için onu bozan bir tanımla birim testi vardır ve yakalanır.
+- [x] `tools/break_tests.py` içindeki her bozma testi birim testi olarak vardır ve yakalanır.
+- [x] Python ve TypeScript doğrulayıcıları bu bozuk tanımların hepsinde aynı sonucu verir.
+- [x] Doğrulayıcının bilinen üç sınırı kapanmıştır: koşul değerlerinin tipi, rolün modüle erişimi, onaylayabilecek ikinci kişinin varlığı.
+- [x] Geçersiz bir yama uygulanmaz ve nedeni okunur biçimde döner.
 
 ## İş 2: Veri tabanı ve yalıtım
 

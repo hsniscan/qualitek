@@ -691,68 +691,6 @@
           "to": true
         }
       ]
-    },
-    {
-      "id": "ndt_request_to_weld_log",
-      "module": "ndt",
-      "label": {
-        "tr": "Talebi weld log'a yaz",
-        "en": "Write request to weld log"
-      },
-      "on": [
-        "create",
-        "update:welds"
-      ],
-      "record_type": "ndt_request",
-      "do": [
-        {
-          "set": "welds.{method}.request",
-          "to": "this"
-        }
-      ]
-    },
-    {
-      "id": "ndt_report_to_weld_log",
-      "module": "ndt",
-      "label": {
-        "tr": "Rapor sonuçlarını weld log'a yaz",
-        "en": "Write report results to weld log"
-      },
-      "on": [
-        "create",
-        "update"
-      ],
-      "record_type": "ndt_report",
-      "do": [
-        {
-          "set": "welds.{method}.report",
-          "to": "this"
-        },
-        {
-          "set": "welds.{method}.report_date",
-          "to": "this.report_date"
-        },
-        {
-          "set": "welds.{method}.result",
-          "to": "link.result"
-        },
-        {
-          "set": "welds.{method}.defect",
-          "to": "link.defect"
-        },
-        {
-          "set": "welds.{method}.defect_type",
-          "to": "link.defect_type"
-        },
-        {
-          "set": "welds.{method}.defect_length_mm",
-          "to": "link.defect_length_mm"
-        },
-        {
-          "set": "welds.{method}.film_no",
-          "to": "link.film_no"
-        }
-      ]
     }
   ],
   "metrics": {

@@ -20,3 +20,4 @@
 | Mesajlaşma uygulamasıyla bildirim ve onay | |
 | Örnekleme kuralı, iki katlı toplama | Tasarım sınavından |
 | Kurulu bir projede paketi yeni paket sürümüne yükseltme | Karar 0002'nin kapsamı dışında bırakıldı; kurulum bugün yalnız kopyalamadır |
+| Toplanan değerin kaydın kendisini döndürmesi (tablodan NDT raporuna tıklayarak geçiş) | Karar 0005; bugün yalnız numara gösterilir |

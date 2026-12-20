@@ -169,6 +169,16 @@ def r6_inspection_plans(d):  # duplicate inspection plan id
     return "inspection_plans holds the same id twice"
 
 
+def i1_id_key_newline(d):  # ids: '$' of the id pattern also matches before a final newline
+    d["roles"]["read_only\n"] = copy.deepcopy(d["roles"]["read_only"])
+    return "role 'read_only\\n' (trailing newline) passes the id pattern"
+
+
+def i2_id_value_newline(d):
+    d["rules"].append({**copy.deepcopy(next(r for r in d["rules"] if r["id"] == "task_completed_date")), "id": "zz_copy\n"})
+    return "rule 'zz_copy\\n' (trailing newline) passes the id pattern"
+
+
 def ok_role_grant(d):  # positive (D2): a core role granted a piping module by hand
     d["roles"]["qc_inspector"]["modules"].append("reporting")
     d["roles"]["qc_inspector"]["records"]["test_package"] = ["read", "export"]
@@ -240,6 +250,83 @@ def t4_action(d):  # decision 0003 §4 (check existed before)
     return "ncr_grid offers the scheduled rule ncr_overdue as a row action"
 
 
+def ndt_group(d):
+    return d["record_types"]["weld"]["field_groups"]["ndt"]["fields"]
+
+
+def c1_count_distinct_no_field(d):  # count_distinct (İş 1)
+    d["record_types"]["welder"]["fields"]["days_worked"] = {"type": "rollup", "label": LABEL, "module": "weld_log", "from": "weld.welders",
+                                                            "aggregate": "count_distinct"}
+    return "welder.days_worked counts distinct values without naming a field"
+
+
+def c2_count_distinct_measure(d):
+    d["record_types"]["welder"]["fields"]["days_worked"] = {"type": "rollup", "label": LABEL, "module": "weld_log", "from": "weld.welders",
+                                                            "aggregate": "count_distinct", "field": "weld_date",
+                                                            "measure": "inch_dia"}
+    return "welder.days_worked gives count_distinct a measure"
+
+
+def c3_count_distinct_metric_path(d):
+    d["metrics"]["welder_daily_avg_inch_dia"]["ratio"]["den"]["count_distinct"] = "weld_daet"
+    return "welder_daily_avg_inch_dia counts distinct values of a missing field"
+
+
+def n1_group_item_outside_group(d):  # NDT relation in one place (İş 1)
+    d["metrics"]["welded_joints"]["where"]["all"].append({"field": "rt_category", "is": "{method}"})
+    return "a metric compares rt_category with '{method}' outside any field group"
+
+
+def n2_group_item_wrong_list(d):
+    ndt_group(d)["request"]["where"] = {"field": "request_type", "is": "{method}"}
+    return "weld ndt.request compares request_type (ndt_request_types) with the group item (ndt_methods)"
+
+
+def n3_link_field_without_through(d):
+    ndt_group(d)["request"]["field"] = "link.result"
+    return "weld ndt.request reads link.result from ndt_request.welds, which has no through fields"
+
+
+def n4_link_field_unknown(d):
+    ndt_group(d)["result"]["field"] = "link.verdict"
+    return "weld ndt.result reads link.verdict, not a through field of ndt_report.welds"
+
+
+def n5_rollup_literal(d):
+    d["metrics"]["ndt_rt_rejected"]["where"]["is"] = "reject"
+    return "ndt_rt_rejected compares the rollup rt.result with 'reject' (acc_rej has acc/rej)"
+
+
+def n6_sync_rule_back(d):
+    d["rules"].append({"id": "ndt_report_to_weld_log", "module": "ndt", "label": LABEL, "on": ["create", "update"],
+                       "record_type": "ndt_report", "do": [{"set": "welds.{method}.result", "to": "link.result"}]})
+    return "the removed sync rule writing weld {method}.result is added back"
+
+
+def o1_order_by_aggregate(d):  # rollup order_by (İş 1)
+    d["record_types"]["spool"]["fields"]["weld_count"]["order_by"] = "weld_date"
+    return "spool.weld_count (count) is given an order_by"
+
+
+def o2_order_by_missing(d):
+    ndt_group(d)["result"]["order_by"] = "report_dait"
+    return "weld ndt.result orders by a missing report field"
+
+
+def o3_order_by_type(d):
+    ndt_group(d)["result"]["order_by"] = "report_no"
+    return "weld ndt.result orders by report_no, a text field"
+
+
+def ok_count_distinct_rollup(d):  # positive: count_distinct rollup and a computed average over it
+    w = d["record_types"]["welder"]["fields"]
+    w["days_worked"] = {"type": "rollup", "label": LABEL, "module": "weld_log", "from": "weld.welders", "aggregate": "count_distinct",
+                        "field": "weld_date"}
+    w["daily_inch_dia"] = {"type": "computed", "label": LABEL, "module": "weld_log",
+                           "formula": {"op": "round", "args": [{"op": "div", "args": ["inch_dia", "days_worked"]}, 2]}}
+    return "welder.days_worked (count_distinct weld_date) and welder.daily_inch_dia = inch_dia / days_worked"
+
+
 def ok_actor_columns(d):  # positive: engine actor fields usable in grid columns, filters and conditions
     v = d["views"]["weld_log_grid"]
     v["columns"].append("welding_approved_by")
@@ -248,7 +335,84 @@ def ok_actor_columns(d):  # positive: engine actor fields usable in grid columns
     return "weld_log_grid shows welding_approved_by, filters on fitup_approved_at, saved filter on welding_submitted_by"
 
 
-POSITIVE = [ok_role_grant, ok_actor_columns]
+def saved_filter(d, where):
+    d["views"]["weld_log_grid"]["saved_filters"].append({"label": LABEL, "where": where})
+
+
+def v1_text_for_number(d):  # known limit a: value types in conditions
+    saved_filter(d, {"field": "size_inch", "gt": "2"})
+    return "weld_log_grid saved filter compares size_inch (number) with the text '2'"
+
+
+def v2_text_for_boolean(d):
+    saved_filter(d, {"field": "is_repair", "is": "yes"})
+    return "weld_log_grid saved filter compares is_repair (boolean) with the text 'yes'"
+
+
+def v3_date_format(d):
+    saved_filter(d, {"field": "weld_date", "gte": "01.02.2026"})
+    return "weld_log_grid saved filter compares weld_date with '01.02.2026', not an ISO date"
+
+
+def v8_non_ascii_digits(d):
+    saved_filter(d, {"field": "weld_date", "gte": "\u0662\u0660\u0662\u0666-01-01"})
+    return "weld_log_grid saved filter compares weld_date with a date written in Arabic-Indic digits"
+
+
+def v4_order_on_choice(d):
+    saved_filter(d, {"field": "weld_type", "gt": "BW"})
+    return "weld_log_grid saved filter orders the choice field weld_type with gt"
+
+
+def v5_setting_type(d):
+    saved_filter(d, {"field": "size_inch", "gte": "settings.client_hold_piping_classes"})
+    return "weld_log_grid saved filter compares size_inch with a text_list setting"
+
+
+def v6_field_ref_type(d):
+    saved_filter(d, {"field": "weld_date", "is": "this.size_inch"})
+    return "weld_log_grid saved filter compares weld_date with the number field size_inch"
+
+
+def v7_number_for_choice(d):
+    saved_filter(d, {"field": "vt_result", "is": 1})
+    return "weld_log_grid saved filter compares vt_result (choice) with the number 1"
+
+
+def a1_role_module(d):  # known limit b: a role acting on a workflow reaches its module and records
+    d["roles"]["subcon_quality"]["modules"].remove("inspections")
+    return "subcon_quality submits weld_inspection steps but loses module inspections"
+
+
+def a2_role_record(d):
+    d["roles"]["client_qc"]["records"]["punch_item"] = ["create"]
+    return "client_qc approves punch closure but cannot read punch_item"
+
+
+def a3_editable_by(d):
+    d["record_types"]["weld"]["fields"]["cancel_flag"]["editable_by"].append("client_qc")
+    return "client_qc may edit weld.cancel_flag but has only read/export on weld"
+
+
+def a4_import_approval(d):
+    d["imports"]["weld_log_import"]["approval_roles"].append("client_commissioning")
+    return "client_commissioning approves weld_log_import but has no access to module weld_log"
+
+
+def s1_sod_static(d):  # known limit c: separation of duty needs a possible second person
+    d["roles"]["qc_engineer"]["modules"].remove("punch")
+    return "under separation of duty, punch raise is approved only by qc_engineer, who loses module punch"
+
+
+def s2_sod_members(d):
+    return "punch raise: qc_engineer is the only approver and, with every other submitter role empty, the only submitter"
+
+
+def ok_sod_members(d):  # positive: the same step with two qc engineers
+    return "punch raise with two qc engineers and one member in every other role"
+
+
+POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members]
 
 DEF_EXPECT: dict[Callable, str] = {
     b1: "textt", b2: "piping_klass", b3: "no existing role can approve", b4: "cyclic rollup", b5: "weld_log_grid_v2",
@@ -275,6 +439,8 @@ DEF_EXPECT: dict[Callable, str] = {
     r3_step_event_step: "module 'ncr' references workflow step 'fitup', which only workflows of module(s) ['inspections'] have",
     r6_data_sources: "data_sources: duplicate id(s) ['weather']",
     r6_inspection_plans: "workflows.inspection_plans: duplicate id(s) ['client_hold_classes']",
+    i1_id_key_newline: "[ref] roles: id 'read_only\\n' contains whitespace or a control character",
+    i2_id_value_newline: "id 'zz_copy\\n' contains whitespace or a control character",
     t1_frozen: "views.ncr_grid.frozen: frozen column 'photos' is not in the view's columns",
     t2_summary_unknown: "summary field 'bogus' is not a field of group 'ndt'",
     t2_summary_only_for: "summary field 'film_no' of group 'ndt' exists only for ['rt'], not for every item",
@@ -287,6 +453,40 @@ DEF_EXPECT: dict[Callable, str] = {
     t6_queue_editable: "views.fitup_queue.editable: 'fitup_submitted_at' is an engine actor field (read-only) and cannot be editable in a queue",
     t6_rule_set: "cannot set engine actor field 'welding_approved_at'",
     t4_action: "views.ncr_grid.actions: rule 'ncr_overdue' is not a manual rule on 'ncr'",
+    c1_count_distinct_no_field: "record_types.welder.fields.days_worked: aggregate 'count_distinct' needs 'field'",
+    c2_count_distinct_measure: "aggregate 'count_distinct' takes 'field', not 'measure'",
+    c3_count_distinct_metric_path: "metrics.welder_daily_avg_inch_dia.ratio.den: 'weld_daet' is not a field of 'weld'",
+    n1_group_item_outside_group: "'{method}' as a value is only meaningful in the 'where' of a rollup inside a field group",
+    n2_group_item_wrong_list: "record_types.weld.field_groups.ndt.fields.request.where.is: '{method}' must be compared (is/is_not/in) with a choice field over 'ndt_methods'",
+    n3_link_field_without_through: "'link.result' used but the rollup's link 'ndt_request.welds' has no 'through' fields",
+    n4_link_field_unknown: "'verdict' is not a 'through' field of link 'ndt_report.welds'",
+    n5_rollup_literal: "metrics.ndt_rt_rejected.where.is: value 'reject' is not an item of option list 'acc_rej'",
+    n6_sync_rule_back: "cannot set derived field 'welds.{method}.result'",
+    o1_order_by_aggregate: "record_types.spool.fields.weld_count.order_by: 'order_by' is only meaningful with aggregate 'latest' or 'previous', not 'count'",
+    o2_order_by_missing: "record_types.weld.field_groups.ndt.fields.result.order_by: 'report_dait' is not a field of 'ndt_report'",
+    o3_order_by_type: "order_by 'report_no' is a text field; it must be one of ['date', 'datetime', 'number', 'sequence']",
+    v1_text_for_number: "text value '2' does not match the field's type (number)",
+    v2_text_for_boolean: "text value 'yes' does not match the field's type (boolean)",
+    v3_date_format: "text value '01.02.2026' is not a date (YYYY-MM-DD)",
+    v8_non_ascii_digits: "text value '\u0662\u0660\u0662\u0666-01-01' is not a date (YYYY-MM-DD)",
+    v4_order_on_choice: "operator 'gt' needs a number, date or datetime field, not a choice field",
+    v5_setting_type: "setting of type 'text_list' does not match the field's type (number) with 'gte'",
+    v6_field_ref_type: "'this.size_inch' is a number field; it does not match the field's type (date)",
+    v7_number_for_choice: "number value does not match the field's type (choice)",
+    a1_role_module: "workflows.weld_inspection.steps.fitup.submit_roles: role 'subcon_quality' submits step 'fitup' of workflow 'weld_inspection' but has no access to module 'inspections'",
+    a2_role_record: "workflows.punch_closure.steps.close.approve_roles: role 'client_qc' approves step 'close' of workflow 'punch_closure' but has no 'read' permission on record type 'punch_item'",
+    a3_editable_by: "record_types.weld.fields.cancel_flag.editable_by: role 'client_qc' may edit field 'weld.cancel_flag' but has no 'update' permission on record type 'weld'",
+    a4_import_approval: "imports.weld_log_import.approval_roles: role 'client_commissioning' approves import 'weld_log_import' but has no access to module 'weld_log'",
+    s1_sod_static: "workflows.punch_closure.steps.raise: under separation_of_duty no second person can approve step 'raise': none of its approver roles ['qc_engineer'] can act on the record",
+    s2_sod_members: "workflows.punch_closure.steps.raise: under separation_of_duty no second person can approve step 'raise': the only member who can approve (role 'qc_engineer') is also the only member who can submit",
+}
+
+# role member counts passed with --role-members (exact separation-of-duty check)
+ROLE_IDS = ["project_manager", "qc_engineer", "qc_inspector", "welding_engineer", "construction_engineer", "subcon_quality",
+            "client_qc", "third_party", "read_only", "ndt_contractor", "client_commissioning"]
+MEMBERS: dict[Callable, dict[str, int]] = {
+    s2_sod_members: {**{r: 0 for r in ROLE_IDS}, "qc_engineer": 1},
+    ok_sod_members: {**{r: 1 for r in ROLE_IDS}, "qc_engineer": 2},
 }
 
 RAW_EXPECT: dict[str, tuple[str, str]] = {  # name -> (file text, expected message): loader errors, no traceback
@@ -394,6 +594,15 @@ def show(name: str, desc: str, p: subprocess.CompletedProcess, needle: str) -> b
     return caught
 
 
+def members_args(fn: Callable, tmp: str) -> list[str]:
+    if fn not in MEMBERS:
+        return []
+    path = os.path.join(tmp, f"{fn.__name__}.members.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(MEMBERS[fn], fh)
+    return ["--role-members", path]
+
+
 def run_definition_breaks(base: dict, tmp: str) -> bool:
     ok = True
     for fn, needle in DEF_EXPECT.items():
@@ -402,7 +611,7 @@ def run_definition_breaks(base: dict, tmp: str) -> bool:
         path = os.path.join(tmp, f"{fn.__name__}.json")
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(d, fh, ensure_ascii=False)
-        ok &= show(fn.__name__, desc, run_validate([path]), needle)
+        ok &= show(fn.__name__, desc, run_validate([path, *members_args(fn, tmp)]), needle)
     return ok
 
 
@@ -427,7 +636,7 @@ def run_positive(base: dict, tmp: str) -> bool:
         path = os.path.join(tmp, f"{fn.__name__}.json")
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(d, fh, ensure_ascii=False)
-        p = run_validate([path])
+        p = run_validate([path, *members_args(fn, tmp)])
         passed = p.returncode == 0
         print(f"{fn.__name__}: {desc}\n  exit={p.returncode} passes={'YES' if passed else 'NO'}")
         for line in p.stdout.splitlines()[1:]:
@@ -447,6 +656,7 @@ def run_package_breaks(tmp: str) -> bool:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")  # case output may hold non-ASCII text (v8_non_ascii_digits)
     c = subprocess.run([sys.executable, os.path.join(HERE, "compose.py"), SKELETON], capture_output=True, text=True)
     if c.returncode != 0:
         sys.exit("compose failed:\n" + c.stdout)

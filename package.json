@@ -19,7 +19,10 @@
     "test": "pnpm -r run test",
     "build": "pnpm -r run build",
     "check:py": "node scripts/check-py.ts",
-    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run check:py"
+    "codegen:definition": "node scripts/definition-codegen.ts",
+    "check:definition": "node scripts/check-definition.ts",
+    "check:parity": "node scripts/definition-parity.ts",
+    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run check:py && pnpm run check:definition && pnpm run check:parity"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

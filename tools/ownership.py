@@ -15,14 +15,14 @@ by walking each part's own keys. With both, it checks:
    project.packages requires are installed, major versions match and are acyclic;
 4. roles: parts reference roles of their own package or of a required package. Role grants (modules, records,
    hidden_fields) belong to their target and are not direction-checked (existence is checked by the base validator);
-5. duplicate ids in every list of objects with an 'id' (id_checks.py).
+5. duplicate ids in every list of objects with an 'id', and ids with whitespace or a control character (id_checks.py).
 """
 from __future__ import annotations
 
 import re
 from typing import Any, Iterable, Iterator
 
-from id_checks import duplicate_ids
+from id_checks import bad_id_message, bad_ids, duplicate_ids
 from parts import Part, iter_parts, part_where
 from validate import Validator, actor_fields
 
@@ -127,9 +127,9 @@ def rule_field_refs(rule: dict) -> Iterator[Ref]:
 class OwnershipValidator(Validator):
     """Validator plus the decision-0002 ownership, reference-rule, requires and role checks."""
 
-    def __init__(self, d: dict):
+    def __init__(self, d: dict, role_members: dict[str, int] | None = None):
         self.noted: list[tuple[str, Ref]] = []
-        super().__init__(d)
+        super().__init__(d, role_members)
         self.modules: dict = d.get("modules", {})
         self.packages: dict = d.get("project", {}).get("packages", {})
         self.part_module: dict[Part, str | None] = self.build_part_modules()
@@ -148,6 +148,8 @@ class OwnershipValidator(Validator):
         self.check_references()
         for where, dup in duplicate_ids(self.d):
             self.err(where, f"duplicate id(s) {dup}")
+        for where, bad in bad_ids(self.d):
+            self.err(where, bad_id_message(bad))
         return self.errors
 
     # ------------------------------------------------------------------ owner lookup

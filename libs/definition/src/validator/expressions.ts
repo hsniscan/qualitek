@@ -1,0 +1,82 @@
+/** Computed-field and metric formulas (port of expr_refs / check_expression) and bilingual labels. */
+import { repr } from '../json/py.ts'
+import { arr, get, has, isObject, isString } from '../json/value.ts'
+import type { JsonValue, Maybe } from '../json/value.ts'
+import { checkCondition, checkSetting, condDeps } from './conditions.ts'
+import { tryResolve } from './resolve.ts'
+import type { RtArg } from './resolve.ts'
+import { depKey, err } from './state.ts'
+import type { DepKey, State } from './state.ts'
+
+function exprRefs(e: Maybe, out: string[], metrics: JsonValue[]): void {
+  if (isString(e)) {
+    out.push(e)
+    return
+  }
+  if (!isObject(e)) return
+  if (has(e, 'metric')) metrics.push(get(e, 'metric') ?? null)
+  for (const a of arr(get(e, 'args'))) exprRefs(a, out, metrics)
+  for (const c of arr(get(e, 'cases'))) {
+    // decision: a bare string as a case value is a literal (option id), not a field reference
+    if (has(c, 'value') && !isString(get(c, 'value'))) exprRefs(get(c, 'value'), out, metrics)
+  }
+}
+
+/** Checks the field references of an expression; returns the metric ids it names. */
+export function checkExpression(
+  v: State,
+  where: string,
+  e: Maybe,
+  rt: RtArg,
+  deps?: Set<DepKey>,
+): JsonValue[] {
+  const refs: string[] = []
+  const mrefs: JsonValue[] = []
+  exprRefs(e, refs, mrefs)
+  for (const r of refs) {
+    if (r === 'today') continue
+    if (r.startsWith('settings.')) {
+      checkSetting(v, where, r)
+      continue
+    }
+    if (rt === undefined || rt === null) continue
+    const res = tryResolve(v, where, rt, r)
+    if (res && deps !== undefined) deps.add(depKey(res.owner, String(res.key)))
+  }
+  if (isObject(e)) {
+    arr(get(e, 'cases')).forEach((c, i) => {
+      if (!has(c, 'when')) return
+      const thisRt = isString(rt) ? rt : undefined
+      checkCondition(v, `${where}.cases[${String(i)}].when`, get(c, 'when'), rt, { this: thisRt })
+      if (deps !== undefined) condDeps(v, get(c, 'when'), rt, deps)
+    })
+  }
+  return mrefs
+}
+
+const LABEL_KEYS = new Set(['label', 'message', 'help', 'description'])
+
+/** Every label-like object must carry all project languages. */
+export function checkLabels(v: State, node: Maybe, path = '$'): void {
+  if (Array.isArray(node)) {
+    node.forEach((x: JsonValue, i: number) => {
+      checkLabels(v, x, `${path}[${String(i)}]`)
+    })
+    return
+  }
+  if (!isObject(node)) return
+  for (const [k, x] of Object.entries(node)) {
+    if (LABEL_KEYS.has(k) && isObject(x) && Object.values(x).every(isString)) {
+      const missing = arr(v.langs).filter((l) => !(isString(l) && has(x, l)))
+      if (missing.length > 0)
+        err(
+          v,
+          `${path}.${k}`,
+          'label_missing_language',
+          `missing label language(s) ${repr(missing)}`,
+        )
+    } else {
+      checkLabels(v, x, `${path}.${k}`)
+    }
+  }
+}

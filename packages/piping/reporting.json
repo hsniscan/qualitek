@@ -152,6 +152,13 @@
         },
         {
           "kind": "table",
+          "metric": "welder_daily_avg_inch_dia",
+          "group_by": [
+            "welders"
+          ]
+        },
+        {
+          "kind": "table",
           "metric": "welder_avg_diameter",
           "group_by": [
             "welders"

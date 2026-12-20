@@ -1,5 +1,40 @@
 /**
- * @qualitek/definition — placeholder entry point. Real content starts in a later İş
- * (see docs/05-faz1-is-listesi.md); İş 0 only proves the library builds, typechecks and tests.
+ * @qualitek/definition: the project definition library. Pure and browser-safe; file access lives in
+ * '@qualitek/definition/node'. Python reference: tools/validate.py, tools/ownership.py, tools/compose.py.
  */
+export { validateDefinition, crossReferenceErrors, SKIPPED_MESSAGE } from './validate.ts'
+export type { ValidateOptions } from './validate.ts'
+export { composeProject, checkSkeleton } from './compose/compose.ts'
+export { ComposeError, loadPackage, HEADER_FILE } from './compose/package-load.ts'
+export type { Package, PackageSource } from './compose/package-load.ts'
+export {
+  definitionError,
+  packageProblem,
+  renderError,
+  renderProblem,
+  countErrors,
+  patchError,
+} from './errors.ts'
+export type { DefinitionError, DefinitionErrorKind } from './errors.ts'
+export { applyPatch } from './patch/apply.ts'
+export type {
+  ApplyPatchOptions,
+  ApplyPatchResult,
+  DefinitionPatch,
+  PatchChange,
+  PatchImpact,
+  PatchImpactPart,
+  PatchOp,
+  PatchOpName,
+} from './patch/types.ts'
+export { parseJson, JsonParseError } from './json/parse.ts'
+export { loadJsonText } from './json/load.ts'
+export type { FileText, LoadResult } from './json/load.ts'
+export { writeJson } from './json/write.ts'
+export type { JsonArray, JsonObject, JsonPrimitive, JsonValue } from './json/value.ts'
+export { definitionSchemaProblems, packageSchemaProblems } from './schema/schema-errors.ts'
+export type { SchemaProblem } from './schema/schema-errors.ts'
+export type * from './generated/definition-types.ts'
+export type { PackageFile } from './generated/package-types.ts'
+
 export const LIBRARY_NAME = '@qualitek/definition'

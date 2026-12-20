@@ -709,54 +709,98 @@
               "max": 100
             },
             "request": {
-              "type": "link",
+              "type": "rollup",
               "label": {
                 "tr": "Talep",
                 "en": "Request"
               },
-              "to": "ndt_request"
+              "from": "ndt_request.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "request_no",
+              "order_by": "request_date"
             },
             "report": {
-              "type": "link",
+              "type": "rollup",
               "label": {
                 "tr": "Rapor",
                 "en": "Report"
               },
-              "to": "ndt_report"
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "report_no",
+              "order_by": "report_date"
             },
             "report_date": {
-              "type": "date",
+              "type": "rollup",
               "label": {
                 "tr": "Rapor tarihi",
                 "en": "Report date"
-              }
+              },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "report_date",
+              "order_by": "report_date"
             },
             "result": {
-              "type": "choice",
+              "type": "rollup",
               "label": {
                 "tr": "Sonuç",
                 "en": "Result"
               },
-              "options": "acc_rej"
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "link.result",
+              "order_by": "report_date"
             },
             "defect": {
-              "type": "long_text",
+              "type": "rollup",
               "label": {
                 "tr": "Hata detayı",
                 "en": "Defect detail"
               },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "link.defect",
+              "order_by": "report_date",
               "visible_when": {
                 "field": "result",
                 "is": "rej"
               }
             },
             "defect_type": {
-              "type": "choice",
+              "type": "rollup",
               "label": {
                 "tr": "Hata tipi",
                 "en": "Defect type"
               },
-              "options": "defect_types",
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "link.defect_type",
+              "order_by": "report_date",
               "only_for": [
                 "rt",
                 "paut"
@@ -767,11 +811,19 @@
               }
             },
             "defect_length_mm": {
-              "type": "number",
+              "type": "rollup",
               "label": {
                 "tr": "Hata boyu",
                 "en": "Defect length"
               },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "link.defect_length_mm",
+              "order_by": "report_date",
               "unit": "mm",
               "decimals": 1,
               "only_for": [
@@ -784,11 +836,19 @@
               }
             },
             "film_no": {
-              "type": "text",
+              "type": "rollup",
               "label": {
                 "tr": "Film numaraları",
                 "en": "Film numbers"
               },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "link.film_no",
+              "order_by": "report_date",
               "only_for": [
                 "rt"
               ]
@@ -1970,6 +2030,41 @@
       "group_by": [
         "welders",
         "company"
+      ]
+    },
+    "welder_daily_avg_inch_dia": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Günlük ortalama inch-dia",
+        "en": "Daily average inch-dia"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "ratio": {
+        "num": {
+          "measure": "inch_dia"
+        },
+        "den": {
+          "count_distinct": "weld_date"
+        }
+      },
+      "format": "decimal",
+      "group_by": [
+        "welders",
+        "company",
+        "week:weld_date",
+        "month:weld_date"
       ]
     },
     "welder_bw_count": {

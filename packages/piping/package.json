@@ -485,6 +485,7 @@
       "modules": [
         "weld_log",
         "inspections",
+        "ndt",
         "punch",
         "test_packages"
       ],

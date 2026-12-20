@@ -91,8 +91,8 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
 29. **Kayıt açma işleminde `collect`** (ÖNERİLEN EK). Seçili kaynaklardan tek bir NDT talebi açabilmek için eklendi. Yöntem gibi zorunlu ama verilmemiş değerlerin açılan formda kullanıcıdan isteneceği varsayıldı.
 30. **Görev açma işlemi.** `task` işleminin gövdesi tanımsızdı; `{record_type, values}` oldu (ÖNERİLEN EK). `sample` işlemi spec'teki gibi yalnız yer tutucu olarak duruyor; `library` ile kural kütüphanesine atıf yapılabiliyor.
 31. **Denetimin engelleme ya da uyarı seçimi proje ayarıdır.** Bu yüzden `else` doğrudan `block`/`warn` alabildiği gibi bir `choice` ayarını da gösterebilir (`check_modes` listesi: block, warn, off). Mühendisin gerekçeyle istisna açması için `exception_field` eklendi (ÖNERİLEN EK).
-32. **Bağlantının ek alanlarına erişim.** `through` ile taşınan alanlar kuralda `link.<alan>` ile okunur (ÖNERİLEN EK). NDT raporundaki her kaynağın sonucu, hata tipi, boyu, yeri (`range`) ve film numarası böyle tutulur ve kuralla weld log'a yazılır.
-33. **Çift tutulan ilişki.** Spec'in kendi yapısı ilişkiyi iki yerde tutuyor: kaynağın gruptaki `request` ve `report` bağlantıları ile talep ve raporun `welds` bağlantısı. Spec'e sadık kalındı ve iki taraf kurallarla eşitlendi. Bu, "hiçbir bilgi iki yerde yazılmaz" ilkesiyle çelişiyor; yeniden düşünülmeli.
+32. **Bağlantının ek alanlarına erişim.** `through` ile taşınan alanlar kuralda `link.<alan>` ile okunur (ÖNERİLEN EK). NDT raporundaki her kaynağın sonucu, hata tipi, boyu, yeri (`range`) ve film numarası böyle tutulur ve kuralla weld log'a yazılır. *İş 1'de değişti:* kural kaldırıldı; kaynak bu alanları toplanan değerin `field` özelliğinde `link.<alan>` ile okur.
+33. **Çift tutulan ilişki.** Spec'in kendi yapısı ilişkiyi iki yerde tutuyor: kaynağın gruptaki `request` ve `report` bağlantıları ile talep ve raporun `welds` bağlantısı. Spec'e sadık kalındı ve iki taraf kurallarla eşitlendi. Bu, "hiçbir bilgi iki yerde yazılmaz" ilkesiyle çelişiyor; yeniden düşünülmeli. *İş 1'de çözüldü:* ilişki yalnız talep ve raporda duruyor; kaynaktaki yöntem alanları (talep, rapor, rapor tarihi, sonuç, hata bilgileri, film numarası) aynı yöntemin talep ya da raporundan `latest` ile toplanan değerler oldu, iki eşitleme kuralı kaldırıldı (tanım şeması dokümanı, "Paket yazımından gelen düzeltmeler").
 
 **Görünümler, içe aktarma ve şablonlar**
 
@@ -141,7 +141,7 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
 1. **ND-11 RT güvenlik bölgesi haritası.** `plan` görünüm tipi şemada var ama ilk sürümde yok; daire, yarıçap ve ölçek için alan tanımlanmadı.
 2. **TS-5 Destek asistanı.** Veriyi okuyan sohbet asistanının tanımda bir karşılığı yok; motor özelliği sayıldı.
 3. **TS-6 bildirim kanalları.** Telegram'dan fotoğraflı onay ve e-posta paylaşım ayarları için şemada kanal kavramı yok; bildirimler kanalsız.
-4. **PR-1 kaynakçı başına günlük ortalama inch-dia.** "Çalışılan farklı gün sayısı" toplamı yok (distinct count). Pakette yalnız kaynakçı × gün kırılımlı inch-dia tablosu var.
+4. **PR-1 kaynakçı başına günlük ortalama inch-dia.** "Çalışılan farklı gün sayısı" toplamı yok (distinct count). Pakette yalnız kaynakçı × gün kırılımlı inch-dia tablosu var. *İş 1'de çözüldü:* `count_distinct` eklendi; `welder_daily_avg_inch_dia` göstergesi (inch-dia / farklı kaynak günü sayısı) verimlilik panosunda kaynakçı kırılımıyla gösteriliyor.
 5. **TP-10 yüzde dağılım.** "Her durumdaki paketlerin taraflara dağılımı ve yüzdesi" için "grup toplamına oranla" biçimi yok; yalnız adet ve matris verildi.
 6. **Yöntem bazında süreklilik.** Spec "her yöntemdeki son kaynak tarihi" diyor. Kaynak → kaynakçı → yeterlilik zincirinde iki atlamalı ve yönteme göre süzülmüş toplanan değer yazılamıyor. Pakette kaynakçının tüm yöntemlerdeki son kaynak tarihi kullanıldı (yaklaşık).
 7. **ND-12 ilk üç kaynak.** Kaynakta birden çok kaynakçı olduğunda "her kaynakçının ilk üç kaynağı" tam ifade edilemiyor. `related` ile `shares` "herhangi bir ortak kaynakçı" anlamına geliyor (yaklaşık).
@@ -177,8 +177,12 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
 
 ## Doğrulayıcının bilinen sınırları
 
-- Koşullardaki değerlerin tipini (sayı ile metin) denetlemiyor; yalnız seçim ve durum değerlerini denetliyor.
 - Kural döngüsünü yalnız `update:<alan>` tetikleyicileri üzerinden arıyor. Genel `update` tetikleyicileri döngü aramasına girmiyor.
-- Adımı gönderen ya da onaylayan rolün o modüle erişimi olup olmadığını denetlemiyor.
-- Ayrılmalı görev (separation of duty) altında, onaylayabilecek ikinci bir kişinin bulunup bulunmayacağını denetlemiyor.
 - Mevcut veriyle uyum denetimi (spec'teki "300 kayıtta boş" örneği) veri gerektirdiği için kapsam dışı.
+- Ayrılmalı görevin kesin denetimi üye sayısı ister. Sayı verilmezse yalnız aşağıdaki durağan durum yakalanır.
+
+İş 1'de kapanan üç sınır ve kuralları:
+
+- **Koşul değerlerinin tipi.** Her koşulda (görünüm, gösterge, kural, iş akışı, muayene planı, alan görünürlüğü, toplanan değer, sahne ölçeği) değer alanın tipine uymalıdır. Sayı alanı (ve `count`, `sum`, `avg`, `percent`, `count_distinct` toplamları) sayı ister; metin ve seçim alanı metin; evet-hayır alanı `true`/`false`; tarih alanı `YYYY-MM-DD`; tarih-saat alanı tarih ya da ISO tarih-saat. `null` her zaman geçer. `gt`, `gte`, `lt`, `lte` yalnız sayı, tarih ve tarih-saat alanında kullanılır. Ayar (`settings.x`) tipiyle, alan atfı (`this.x`, `source.x`, `item.x`, `lookup.x`) alanın tipiyle uyuşmalıdır; `text_list` ayarı yalnız `in` ile, metin ya da seçim alanında geçer. Tipi bilinmeyen alanlar (kullanıcı, bağlantı, dosya, seçeneksiz hesaplanan alan, otomatik numara) ve `min`, `max`, `latest`, `previous` toplamlı toplanan değerler denetlenmez. Tarih ve tarih-saat değerlerinin yalnız biçimi denetlenir; takvimde gerçek bir gün olup olmadığına (`2026-02-30` gibi) bakılmaz.
+- **Rolün erişimi.** Bir işi yapan rol, işin modülüne (`modules`) ve kayıt türüne yetkiye (`records`) sahip olmalıdır. Adım yetkisi adımın rol listesinde durduğu için adımı gönderen, onaylayan, adımda muayene noktası olan, durum zincirinde kaydı ilerleten ya da onaylayan, onayı geri alan ve içe aktarmayı onaylayan rol için `read` yeterlidir; modül iş akışının (ya da içe aktarmanın) modülüdür. `editable_by` ile alanı düzenleyebilen rol, alanın modülüne ve kayıt türünde `update` yetkisine sahip olmalıdır.
+- **İkinci kişi (ayrılmalı görev).** `separation_of_duty` açık akışta onay isteyen her adımda (ve durumda) en az bir onaylayıcı rol kayda erişebilmelidir. Bir rolde birden çok kişi ve bir kişide birden çok rol olabildiği için üye sayısı bilinmeden başka bir şey kesin değildir. Motor `roleMembers` (rol başına üye sayısı) verirse denetim kesinleşir: onaylayıcı rollerde hiç üye yoksa, ya da onaylayabilecek tek kişi aynı zamanda gönderebilecek tek kişiyse hata verilir. Sayısı verilmeyen bir rol o adımı denetim dışı bırakır. Python'da aynı sayılar `--role-members <dosya.json>` ile verilir.

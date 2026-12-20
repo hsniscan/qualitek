@@ -4,6 +4,7 @@ node_modules/
 .env
 .env.*
 dist/
+coverage/
 pgdata/
 *.log
 packages/_build/

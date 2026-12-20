@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   check:
-    name: Lint, format, typecheck, test, build, Python checks
+    name: Lint, format, typecheck, test, build, Python and TypeScript definition checks, parity
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,6 +30,8 @@ jobs:
       - run: pnpm run test
       - run: pnpm run build
       - run: pnpm run check:py
+      - run: pnpm run check:definition
+      - run: pnpm run check:parity
 
   compose-smoke:
     # Starts the Compose database and checks that the API reports it as up.

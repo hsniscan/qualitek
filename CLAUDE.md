@@ -43,7 +43,7 @@ schema/              definition.schema.json, package.schema.json (geçerli kayna
 packages/            hazır paketler: <id>/package.json ve modül başına bir dosya
                      (core/, welding/, piping/); example.project.json proje iskeleti;
                      _build/ üretilen proje tanımı (kaynak değil)
-tools/               Python başvuru doğrulayıcısı ve birleştirme aracı (compose.py)
+tools/               Python başvuru doğrulayıcısı ve birleştirme aracı (compose.py); libs/definition karşılığıdır
 bench/               hız denemesi betikleri ve ilk sonuçlar
 scripts/             geliştirme yardımcı betikleri (TypeScript, Node ile doğrudan çalışır)
 docs/                tasarım dokümanları ve iş listesi
@@ -65,11 +65,14 @@ docs/                tasarım dokümanları ve iş listesi
 - `schema/package.schema.json`: paket dosyasının (`package` başlığı, `extend_record_types`, `extend_roles`) JSON Schema'sı.
 - `packages/core/`, `packages/welding/`, `packages/piping/`: hazır paketler. Her klasörde `package.json` başlığı ve modül başına bir JSON dosyası; geçerli kaynak bunlardır. Paket, modül ve proje tanımı ilişkisi `docs/kararlar/0002-modul-ve-paket-modeli.md` içindedir.
 - `packages/example.project.json`: proje iskeleti (ad, diller, nötr taraflar, 3D zemin yer tutucusu, kurulacak paketler).
-- `tools/compose.py`: iskeleti ve paketleri tek proje tanımında birleştirir; çıktı `packages/_build/example.definition.json` kaynak değildir, her an yeniden üretilir (Faz 1'de TypeScript'e taşınacak). Çalıştırma: `python3 tools/compose.py packages/example.project.json`
+- `tools/compose.py`: iskeleti ve paketleri tek proje tanımında birleştirir; çıktı `packages/_build/example.definition.json` kaynak değildir, her an yeniden üretilir (TypeScript karşılığı `scripts/definition-compose.ts`, çıktısı bayt bayt aynıdır). Çalıştırma: `python3 tools/compose.py packages/example.project.json`
 - `tools/validate.py`: şema, çapraz atıf, sahiplik, atıf kuralı, paket bağımlılığı ve kimlik çakışması doğrulayıcısı. Çalıştırma: birleştirilmiş tanım için `python3 tools/validate.py packages/_build/example.definition.json`, tek paket için `python3 tools/validate.py --package packages/<id>`
 - `tools/ownership.py`: `validate.py`'nin kullandığı sahiplik ve atıf kuralı denetimleri.
 - `tools/parts.py`, `tools/id_checks.py`: birleştirme aracı ile doğrulayıcının ortak kullandığı parça dolaşımı ve yinelenen kimlik denetimi.
 - `tools/break_tests.py`: doğrulayıcının yakalaması gereken bozuk tanımlar; her biri yakalanmalıdır.
+- `tools/value_types.py`, `tools/role_access.py`: İş 1'de kapanan üç sınırın denetimleri (koşul değerlerinin tipi, rolün modüle ve kayda erişimi, ayrılmalı görevde ikinci kişi; kesin denetim için `--role-members`).
+- `tools/parity_cases.py`: bozma testlerini ve şema bozmalarını dosyaya yazar, Python sonucunu kaydeder; `pnpm check:parity` bunu kullanır.
+- `libs/definition/`: tanım kitaplığı (TypeScript; şema, çapraz atıf, sahiplik, birleştirme, üretilen tipler, yama uygulayıcı `applyPatch`; yama biçimi `docs/kararlar/0006-tanim-yamasi-bicimi.md` içinde). Bozma testlerinin TypeScript karşılığı `src/testing/break-cases.ts`. Denetimler: `pnpm check:definition` (birleştirir ve doğrular), `pnpm check:parity` (Python ile aynı sonuç), `pnpm codegen:definition` (şema değişince tipleri yeniden üretir).
 - Üç Python denetiminin hepsi: `pnpm check:py` (`python3` ya da `python` hangisi varsa onu seçer; Windows'ta elle çalıştırırken `python3` yerine `python` yazılır).
 - `bench/`: 100.000 kayıtlı hız denemesi; sonuçlar `docs/04-veri-tabani-semasi.md` içinde.
 

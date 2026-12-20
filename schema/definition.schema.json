@@ -1336,12 +1336,17 @@
             "avg",
             "latest",
             "percent",
-            "previous"
+            "previous",
+            "count_distinct"
           ]
         },
         "field": {
           "$ref": "#/$defs/path",
-          "description": "PROPOSED: value aggregated by sum/min/max/avg/latest/previous"
+          "description": "Value aggregated by sum/min/max/avg/latest/previous, or whose distinct values count_distinct counts. 'link.<name>' reads a 'through' field of the link the rollup walks."
+        },
+        "order_by": {
+          "$ref": "#/$defs/path",
+          "description": "Only with latest/previous: date, datetime, number or sequence field of the source record (or 'link.<through field>') that orders the linked records. Absent: the source record's creation time."
         },
         "measure": {
           "$ref": "#/$defs/id"
@@ -2218,6 +2223,20 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "required": [
+            "count_distinct"
+          ],
+          "properties": {
+            "count_distinct": {
+              "$ref": "#/$defs/path"
+            },
+            "where": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -2239,6 +2258,10 @@
         },
         "avg": {
           "$ref": "#/$defs/path"
+        },
+        "count_distinct": {
+          "$ref": "#/$defs/path",
+          "description": "number of distinct non-empty values of this field among the counted records"
         },
         "measure": {
           "$ref": "#/$defs/id"
@@ -2288,6 +2311,7 @@
         "count": {},
         "sum": {},
         "avg": {},
+        "count_distinct": {},
         "measure": {},
         "ratio": {},
         "formula": {},
@@ -2306,6 +2330,7 @@
               "count": {},
               "sum": {},
               "avg": {},
+              "count_distinct": {},
               "measure": {},
               "ratio": {}
             },
@@ -2388,6 +2413,11 @@
         {
           "required": [
             "avg"
+          ]
+        },
+        {
+          "required": [
+            "count_distinct"
           ]
         },
         {

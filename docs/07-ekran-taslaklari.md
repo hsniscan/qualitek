@@ -76,7 +76,7 @@ Ekranlar tanımdan çizilirken tanımın eksik ya da belirsiz kaldığı yerler.
 | 7 | Matris görünümü eksenlerini tanımlamıyor; satır, sütun ve hücre motorun varsayımı. Plan grubunda anılmayan rolün varsayılan noktayı koruyup korumadığı belirsiz | Faz 2 | Açık |
 | 8 | Panodaki sayı kartlarının dönemi yok; yalnız çizgi grafikler dönem taşıyor | Faz 2 | Açık |
 | 9 | Detay görünümünün başlığındaki altı alanın nasıl dizileceği tanımsız | İş 7 | Açık |
-| 10 | NDT bağlantısı iki tarafta da duruyor (tanım şeması dokümanındaki "Değiştirilecek bir yapı"; İş 1'de düzeltilecek) | İş 1 | Açık |
+| 10 | NDT bağlantısı iki tarafta da duruyor (tanım şeması dokümanındaki "Değiştirilecek bir yapı"; İş 1'de düzeltilecek) | İş 1 | Kapandı: İş 1 (ilişki yalnız talep ve raporda; kaynaktaki yöntem alanları toplanan değer, eşitleme kuralları kaldırıldı) |
 | 11 | `fitup_form` görünümü `weld_log` modülüne ait, adımı ise Saha muayeneleri'nde | İş 1 | Kapandı: karar 0003, madde 5 (adım formu akışın modülüne aittir) |
 | 12 | Telefon formunun üstündeki kayıt özet kartının (anahtar, tip, çap, firma) tanımda karşılığı yok; form yalnız bölüm alanlarını taşıyor | Faz 2 | Açık |
 | 13 | Tabloda süzgeçler araç çubuğuna sığmadığında ne olacağı tanımsız; taslak "Diğer süzgeçler" taşması çizdi | İş 6 | Açık |

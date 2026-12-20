@@ -193,7 +193,8 @@
     {
       "role": "qc_inspector",
       "modules": [
-        "welding_resources"
+        "welding_resources",
+        "wpqt"
       ],
       "records": {
         "welder": [

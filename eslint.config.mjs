@@ -5,7 +5,14 @@ import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', 'packages/**', 'tools/**', 'bench/**'],
+    ignores: [
+      '**/dist/**',
+      '**/coverage/**',
+      '**/node_modules/**',
+      'packages/**',
+      'tools/**',
+      'bench/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
@@ -22,6 +29,21 @@ export default tseslint.config(
       'no-console': 'error',
       '@typescript-eslint/explicit-function-return-type': ['error', { allowExpressions: true }],
       '@typescript-eslint/consistent-type-imports': 'error',
+    },
+  },
+  {
+    // @qualitek/definition stays browser-safe: Node APIs only in src/node/, tests and test fixtures.
+    files: ['libs/definition/src/**/*.ts'],
+    ignores: ['libs/definition/src/node/**', 'libs/definition/src/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['node:*'], message: 'Node APIs belong in src/node/ (browser-safe library).' },
+          ],
+        },
+      ],
     },
   },
   {
