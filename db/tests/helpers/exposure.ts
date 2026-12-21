@@ -37,6 +37,15 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
     'Oturumdaki kişinin görebildiği projeler; görünürlük kuralının aynısı (karar 0011).',
   'app_project_access(p_token_hash bytea, p_project_id uuid)':
     'Kapsam sorusu: oturum bu projeye girebilir mi; erişim yoksa satır yok (karar 0011).',
+  'app_project_install_lock(p_token_hash bytea, p_project_id uuid)':
+    'Kurulum ve geri almanın kapsam içindeki ilk adımı: yalnız etkin hesabın sahibi; önce hesap, ' +
+    'sonra proje satırını kilitler, hiçbir şey yazmaz (karar 0012).',
+  'app_project_install_roles(p_token_hash bytea, p_project_id uuid, p_install_patch_id uuid)':
+    'Kurana paketin yönetici rollerini verir: roller saklı tanımdan bulunur; yalnız hesabın ' +
+    'sahibi, aynı işlemde kendi yazdığı kurulum yamasıyla (karar 0012).',
+  'app_project_uninstall_roles(p_token_hash bytea, p_project_id uuid, p_revert_patch_id uuid)':
+    'Kurulum geri alınırken projedeki bütün rol atamalarını boşaltır: yalnız hesabın sahibi, ' +
+    'aynı işlemde kendi yazdığı geri alma yamasıyla (karar 0012).',
   'qualitek_label_ok(p_value text, p_max integer)':
     'Ad kuralı; SECURITY DEFINER değil, tablo okumaz, yalnız argümanına bakar. account ve ' +
     'project ad CHECK kısıtları onu çağırır ve PostgreSQL kısıttaki işlevin EXECUTE yetkisini ' +

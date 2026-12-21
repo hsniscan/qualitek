@@ -21,6 +21,7 @@ import {
 import { ACCOUNT_FUNCTIONS, LABEL_FUNCTION } from './helpers/accounts.ts'
 import { EXEMPT_TABLES } from './helpers/catalog.ts'
 import { LEGACY_ROUTINES, appObjectExposureProblems, routineProblems } from './helpers/exposure.ts'
+import { INSTALL_FUNCTIONS } from './helpers/install.ts'
 import { PG, attempt, createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -292,8 +293,9 @@ describe('the application role reaches the tables only through the functions (gr
   })
 
   // From 0008 (İş 3b) also the five account and project functions and the pure label rule
-  // (accounts-guards.test.ts); nothing else.
-  it('the application role can run exactly the six functions, plus those of 0008', async () => {
+  // (accounts-guards.test.ts), from 0009 (İş 3c) the three installation functions
+  // (install-catalog.test.ts); nothing else.
+  it('the application role can run exactly the six functions, plus those of 0008 and 0009', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -304,7 +306,8 @@ describe('the application role reaches the tables only through the functions (gr
       [appUser],
     )
     expect(r.rows.map((row) => row.name)).toEqual(
-      [...Object.entries(AUTH_FUNCTIONS), ...Object.entries(ACCOUNT_FUNCTIONS)]
+      [AUTH_FUNCTIONS, ACCOUNT_FUNCTIONS, INSTALL_FUNCTIONS]
+        .flatMap((functions) => Object.entries(functions))
         .map(([name, args]) => `${name}(${args})`)
         .concat(LABEL_FUNCTION)
         .toSorted(),

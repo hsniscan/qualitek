@@ -190,4 +190,5 @@ export const PG = {
   appendOnly: 'QK001',
   frozenRow: 'QK002',
   writeOnce: 'QK003',
+  installRule: 'QK013',
 } as const
