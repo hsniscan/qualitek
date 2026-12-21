@@ -91,15 +91,17 @@ Boru paketinin etiketi "Boru" / "Piping" olur (önceki: "Boru ve kaynak"). Disip
 - Özet alanı grubun her öğesinde bulunmak zorundadır; `only_for` ile sınırlı bir alan özet olamaz.
 - Anahtarının yalnız bir kısmı görünümde bulunan tabloda yalnız o kısım dondurulur. Anahtar alanı hiç bulunmayan dört tabloda dondurma yoktur.
 
-## Açık kalan
+## Sonradan karara bağlananlar (20 Aralık 2026)
 
-Madde 6'ya benzeyen ama bilerek dokunulmayan alanlar. Her biri için "adımı gönderen hesap mı, yoksa ayrıca girilen gerçek veri mi" sorusu yanıtlanmalıdır:
+İkisi de proje sahibince önerildiği gibi onaylandı.
 
-| Alan | Neden bekliyor |
+**Madde 6'ya benzeyen alanlar sıradan veri alanı olarak kalır.** Aşağıdaki alanlar hesaptan türetilmez; personel listesine bağlantı ya da elle girilen tarih olarak durur, içe aktarma onlara yazabilir. Gerekçe: eski punch ve uygunsuzluk listeleri kayıpsız yüklenir, bu kişilerin sistemde hesabı olmayabilir (örneğin işveren temsilcisi).
+
+| Alan | Karar öncesi not |
 | --- | --- |
 | `punch_item.raised_by`, `punch_item.closed_by` | Hesaba değil personel listesine bağlantıdır ve punch içe aktarması "RAISED BY" sütununu buraya yazar; geçmiş verinin yüklenmesi etkilenir |
 | `punch_item.raised_date`, `punch_item.closed_date`, `ncr.raised_date` | Gönderim zamanı olabilir, elle girilen olay tarihi de olabilir |
 | `isometric.uploaded_by` | Hiçbir form doldurmuyor; büyük olasılıkla yükleyen hesap |
 | `qualification.scope_approved_by` | Yeterlilik kaydının iş akışı yok; türetilecek adım yok |
 
-Yapay zekâ maliyetinin ekranda dolar mı kredi mi gösterileceği karara bağlanmadı: mimari doküman doları, paketteki ayar (`ai_monthly_cap_credits`) krediyi kullanıyor. Faz 3'ten önce kapatılmalıdır.
+**Yapay zekâ maliyeti dolar olarak gösterilir**, kredi olarak değil. Gerekçe: müşteri gerçek bedeli görür, neye ne ödediğini hesaplamak zorunda kalmaz; mimari doküman da bakiyeyi dolar olarak tanımlıyor. Paketteki `ai_monthly_cap_credits` ayarı hâlâ krediyi kullanıyor; adı ve birimi yapay zekâ işlerinden önce (Faz 3) buna göre düzeltilir.

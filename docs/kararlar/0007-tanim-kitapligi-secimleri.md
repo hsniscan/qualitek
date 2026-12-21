@@ -1,6 +1,6 @@
 # 0007: Tanım kitaplığı seçimleri
 
-Durum: uygulandı (19 Aralık 2026, İş 1). Rol erişimi kuralındaki bir soru açık; aşağıda.
+Durum: uygulandı (19 Aralık 2026, İş 1). Rol erişimi kuralındaki soru 20 Aralık 2026'da proje sahibince karara bağlandı (kural 2).
 
 ## Bağlam
 
@@ -27,6 +27,8 @@ Bir adımın ya da durumun gönderen, onaylayan, geri alan rolleri ile içe akta
 
 Gerekçe: `docs/03` adım yetkisini adımın rol listesine bağlar; adımı göndermek kaydı serbestçe düzenleme yetkisi gerektirmez. Bu kural paketlerde iki eksik buldu ve ikisi düzeltildi: `qc_inspector` rolüne `wpqt`, `subcon_quality` rolüne `ndt` modülü eklendi.
 
+Proje sahibi bu kuralı 20 Aralık 2026'da onayladı: bir adımı göndermek ya da onaylamak için kayıt türünde `read` yeter, eylemin izni adımın kendi rol listesinden gelir. Vazgeçilen: gönderen için `update` istemek; `wpqt_request` üzerinde `ndt_contractor` ve `third_party`, `ndt_request` üzerinde `subcon_quality`, `test_package` üzerinde `client_qc` rollerine kaydı düzenleme yetkisi vermeyi gerektirirdi (örneğin NDT firması, yeterlilik sınavında yalnız NDT sonucunu göndermesi gerekirken sınav kaydının tamamını düzenleyebilirdi).
+
 ### 3. Ayrılmalı görevde ikinci kişi
 
 Bir kişi birden çok rol, bir rol birden çok kişi taşıyabildiği için, rol başına üye sayısı bilinmeden ikinci bir kişinin bulunmadığı kanıtlanamaz.
@@ -41,7 +43,5 @@ Sayıları motor verir; paket yazılırken üye olmadığı için paket denetimi
 `pnpm check:parity` her bozma testini ve 60 şema bozmasını iki doğrulayıcıdan geçirir, birleştirme çıktısını bayt bayt karşılaştırır. Bu yüzden sürekli tümleştirme Python ve `jsonschema` kurar. Python sürümü başvuru olarak kaldıkça bu denetim kalır.
 
 ## Açık kalan
-
-Kural 2'de gönderen için `read` yerine `update` istenirse dört modelleme sorusu çıkar: `wpqt_request` üzerinde `ndt_contractor` ve `third_party`, `ndt_request` üzerinde `subcon_quality`, `test_package` üzerinde `client_qc`. Bu roller bir adımı gönderiyor ama kaydı düzenleme yetkileri yok. Şimdiki kural bunu geçerli sayar.
 
 Python ile TypeScript arasında denklik denetiminde görünmeyen bilinen farklar: 2^53 üstü tam sayılar duyarlık kaybeder; tam sayıya benzeyen nesne anahtarları JavaScript'te yeniden sıralanır (paketlerde ve şemalarda yoktur); Python'un kümeleri dolaştığı yerlerde hata sırası Python'da çalıştırmadan çalıştırmaya değişir.

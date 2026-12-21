@@ -2,7 +2,7 @@
 
 Faz 1'in teslimi: boş bir projede boru paketi yüklenir, weld log tablosu Excel gibi doldurulur ve düzenlenir, her değişiklik geçmişe yazılır ve geri alınabilir, veri Excel'e alınıp Excel'den yüklenir.
 
-Geçiş ölçütü: uydurma 5.000 satırlık bir weld log dosyası kayıpsız yüklenir, tabloda toplu düzenlenir, bir toplu işlem geri alınır ve sonuç Excel'e aktarılır.
+Geçiş ölçütü: uydurma 5.000 satırlık bir weld log dosyası, NDT sonuç sütunları hariç, kayıpsız yüklenir (geçmiş NDT sonuçları Faz 2'de NDT raporlarıyla gelir; karar 0005), tabloda toplu düzenlenir, bir toplu işlem geri alınır ve sonuç Excel'e aktarılır.
 
 Faz 1'de **yok**: iş akışları ve onaylar, kurallar, göstergeler ve panolar, belge şablonları, yapay zekâ, bakiye, 3D. Bunlar sonraki fazlardır; tabloları ve şemadaki yerleri hazır olsa da kodlanmaz.
 

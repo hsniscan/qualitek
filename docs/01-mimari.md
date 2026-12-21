@@ -382,7 +382,7 @@ Geliştirme, tasarım fazından sonra beş fazda ilerler ve her faz kendi başı
 | Faz | İçerik | Teslim | Geçiş ölçütü |
 | --- | --- | --- | --- |
 | 0. Tasarım | Tanım şeması, veri tabanı şeması, ekran taslakları, boru paketinin kâğıt üzerinde tanımı | Detaylı tasarım dokümanı | Mevcut sitedeki bütün modüller bu şemayla tarif edilebiliyor |
-| 1. Motor çekirdeği | Hesap, proje, roller; kayıt türleri ve alanlar; liste ve form ekranları; kayıt geçmişi; Excel içe-dışa aktarma | Boş bir projede weld log kurulup Excel'den doldurulabiliyor | Gerçek bir weld log dosyası kayıpsız yüklenip geri alınabiliyor |
+| 1. Motor çekirdeği | Hesap, proje, roller; kayıt türleri ve alanlar; liste ve form ekranları; kayıt geçmişi; Excel içe-dışa aktarma | Boş bir projede weld log kurulup Excel'den doldurulabiliyor | Gerçek bir weld log dosyası, NDT sonuç sütunları hariç, kayıpsız yüklenip geri alınabiliyor (karar 0005) |
 | 2. İş akışları ve raporlar | İş akışı adımları ve onaylar; kurallar; hesaplamalar; dashboard'lar; doküman şablonları; telefonda saha ekranları | Boru ve kaynak hazır paketi: muayene, NDT, test paketi, kaynakçı modülleri | Bir pilot ekip günlük muayene girişini sistemde yapıyor |
 | 3. Yapay zekâ ve bakiye | Dokümanlardan kurulum, sohbetle düzenleme, analiz; bakiye defteri ve ödeme | Müşteri kendi başına proje kurup düzenleyebiliyor ve ödeme yapabiliyor | Boru dışı bir örnek proje (çelik) yalnızca yapay zekâ ile kurulabiliyor |
 | 4. 3D | Görüntüleyici ve katmanlar; izometriden geometri üretim hattı; inceleme ekranı | 3D saha durumu ve kurala dayalı renklendirme | Örnek klasördeki vektör izometrilerin kabul edilen bir oranı doğrulamadan geçiyor |

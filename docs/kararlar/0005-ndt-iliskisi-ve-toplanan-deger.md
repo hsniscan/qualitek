@@ -15,6 +15,7 @@ Aynı ilişki iki yerde tutuluyordu: kaynağın NDT alan grubunda yöntem başı
 5. **`order_by`.** `latest` ve `previous` toplamları isteğe bağlı bir sıralama alanı alır (tarih, tarih-saat, sayı ya da otomatik numara). Verilmezse motor kaynağın oluşturulma zamanına göre sıralar. NDT alanları rapor ve talep tarihine göre sıralanır; böylece geçmiş raporlar karışık sırayla yüklense de "en son" doğru çıkar.
 6. **Türetilen alanda `update` tetikleyicisi.** `update:<toplanan alan>` tetikleyicisi, yeniden hesaplanan değer değiştiğinde çalışır. Ceza kaynağı kuralı (`update:rt.result`) buna dayanır.
 7. **Tek değer tutan toplam, kaynağının tipini taşır.** `latest`, `previous`, `min` ve `max` toplamlarıyla karşılaştırılan sabitler kaynağın seçim listesine göre denetlenir.
+8. **Faz 1'de weld log, NDT sonuç sütunları hariç yüklenir** (proje sahibi onayı, 20 Aralık 2026). Mevcut weld log Excel'i NDT sütunlarını da taşıyorsa bu sütunlar yüklenmez: içe aktarma eşleştirmelerinde hiç yoktular ve artık toplanan değerdirler. Geçmiş NDT sonuçları Faz 2'de NDT raporlarının içe aktarılmasıyla gelir. Faz 1'in geçiş ölçütü buna göre daraltıldı (`docs/01-mimari.md`, `docs/05-faz1-is-listesi.md`). Vazgeçilen: NDT raporu içe aktarmasını Faz 1'e almak; Faz 1'i belirgin biçimde uzatırdı.
 
 ## Sonuçlar
 
@@ -22,10 +23,6 @@ Aynı ilişki iki yerde tutuluyordu: kaynağın NDT alan grubunda yöntem başı
 - Weld log tablosunda bu sütunlar artık elle düzenlenemez; sonuç yalnız NDT raporuna girilir.
 - Talep ve rapor sütunları numarayı gösterir, kayda bağlantı değildir. Tablodan rapora tıklayarak geçmek için kaydın kendisini döndüren bir toplam gerekir; eklenmedi, `docs/bekleme-listesi.md` dosyasına yazıldı.
 - Toplanan değerler Faz 2'de hesaplanır. Faz 1'de NDT sütunları, NDT göstergeleri ve talebin raporlanan adedi boş görünür.
-
-## Açık kalan
-
-Faz 1'in geçiş ölçütü "gerçek bir weld log dosyası kayıpsız yüklenir" diyor. Mevcut weld log Excel'i NDT sütunlarını da taşıyorsa bu sütunlar yüklenmez: içe aktarma eşleştirmelerinde hiç yoktular ve artık toplanan değerdirler. Geçmiş NDT sonuçlarının yolu NDT raporlarının içe aktarılmasıdır (Faz 2). Ölçütün "NDT sütunları hariç" diye daraltılması ya da NDT raporu içe aktarmasının Faz 1'e alınması karara bağlanmalıdır.
 
 ## Vazgeçilen seçenek
 

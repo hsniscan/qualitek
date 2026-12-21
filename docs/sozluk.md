@@ -1,0 +1,90 @@
+# Sözlük
+
+Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıklaması. Her terimin yanında sektörde kullanılan İngilizce karşılığı da vardır; başka kaynaklarda ve araçlarda çoğunlukla İngilizcesiyle karşılaşılır. Yeni bir terim kullanıldığında buraya eklenir.
+
+## Çalışma biçimi
+
+| Terim | İngilizcesi | Ne demek |
+| --- | --- | --- |
+| Depo | repository (kısaca repo) | Projenin bütün dosyalarının ve bunların geçmişinin durduğu klasör. Şu an yalnız bu bilgisayarda. |
+| Uzak depo | remote repository | Deponun internetteki kopyası (örneğin GitHub'da). Hem yedek hem ortak çalışma yeri. |
+| İşleme | commit | Dosyaların o anki halinin, bir açıklamayla birlikte geçmişe kaydedilmesi. Geri dönülebilir bir kayıt noktası. |
+| Dal | branch | Ana çalışmayı bozmadan yeni bir iş üzerinde çalışmak için açılan ayrı kol. İş bitince ana dala katılır. |
+| Ana dal | main branch | Bitmiş ve denetlenmiş işlerin durduğu kol. |
+| Birleştirme | merge | Bir daldaki bitmiş işin ana dala katılması. |
+| Gönderme | push | Bilgisayardaki işlemelerin uzak depoya yollanması. |
+| Birleştirme isteği | pull request (PR) | "Bu daldaki işi ana dala katmak istiyorum" başvurusu. Katılmadan önce incelenir ve testleri çalışır. |
+| Test | test | Programın bir davranışını kendiliğinden deneyen küçük program. "Şunu yapınca şu olmalı" diye sınar; olmazsa hata verir. |
+| Birim testi | unit test | Tek bir küçük parçayı tek başına deneyen test. |
+| Bütünleşme testi | integration test | Parçaların birlikte çalışmasını deneyen test (örneğin program ile gerçek veri tabanı). |
+| Uçtan uca test | end-to-end test (E2E) | Bir robotun siteyi gerçek kullanıcı gibi tıklayarak baştan sona denemesi. |
+| Önce test | test-driven development (TDD) | Önce testin yazılıp başarısız olduğunun görülmesi, sonra onu geçirecek kodun yazılması. |
+| Bozma denemesi | mutation testing | Kodu bilerek bozup testlerin bunu yakalayıp yakalamadığına bakmak. Testlerin gerçekten bekçilik yaptığını gösterir. |
+| Denetim takımı | test suite / checks | Bütün testlerin ve denetimlerin tek komutla çalıştırılması (`pnpm check`). |
+| Sürekli tümleştirme | continuous integration (CI) | Her değişiklikte testlerin temiz bir bilgisayarda kendiliğinden çalıştırılması. |
+| Tarafsız denetim | independent code review | İşi yazmamış ayrı bir yardımcının, yazılanı bozmaya çalışarak incelemesi. |
+| Tasarım denetimi | design review | Kod yazılmadan önce planın "ne ters gidebilir" diye incelenmesi. |
+| Karar kaydı | architecture decision record (ADR) | Önemli bir seçimin ne olduğunu, nedenini ve vazgeçilen seçenekleri yazan kısa doküman (`docs/kararlar/`). |
+| Kabul ölçütü | acceptance criterion | Bir işin bitmiş sayılması için sağlanması gereken koşul. |
+| Bekleme listesi | backlog | Şimdi yapılmayan ama unutulmaması gereken işlerin listesi. |
+| Kapsam büyümesi | scope creep | Bir işin ortasında yeni isteklerin eklenmesiyle işin fark edilmeden büyümesi. |
+| Bağımlılık | dependency | Kendimiz yazmayıp hazır aldığımız yazılım parçası. |
+| Alt ajan | subagent | Koordinatörün bir işi verdiği ayrı yapay zekâ yardımcısı. |
+
+## Programın parçaları
+
+| Terim | İngilizcesi | Ne demek |
+| --- | --- | --- |
+| Ön yüz | frontend | Kullanıcının tarayıcıda gördüğü ekranlar. |
+| Arka uç, sunucu | backend, server | Ekranların arkasında çalışan, istekleri karşılayan ve veri tabanıyla konuşan program. |
+| Uç nokta | API endpoint | Sunucunun tek bir işi yapan adresi (örneğin "giriş yap"). Ekranlar sunucuyla bunlar üzerinden konuşur. |
+| Veri tabanı | database | Bütün verinin düzenli tablolar halinde saklandığı yer. Biz PostgreSQL kullanıyoruz. |
+| Docker | Docker (container) | Bir programı (bizde veri tabanını) bilgisayara kurmadan, kapalı bir kutu içinde çalıştıran araç. |
+| Geliştirme ortamı | development environment | Programın yazılıp denendiği yer; şu an sizin bilgisayarınız. |
+| Deneme ortamı | staging environment | Yeniliklerin gerçek kullanıcılara açılmadan önce denendiği ayrı kopya. |
+| Canlı ortam | production | Gerçek kullanıcıların kullandığı kurulum. |
+| Barındırma | hosting | Programın ve veri tabanının bir sunucuda çalıştırılması. |
+| Kendi sunucusuna kurulum | self-hosted / on-premises | Programın müşterinin kendi bilgisayarlarına kurulması. |
+| Motor | engine | Proje tanımını okuyup ona göre davranan çekirdek program. Boruya ya da belirli bir müşteriye özel hiçbir şey içermez. |
+
+## Proje tanımı
+
+| Terim | İngilizcesi | Ne demek |
+| --- | --- | --- |
+| Proje tanımı | project definition | Bir projenin kural kitabı: hangi tablolar, hangi sütunlar, hangi adımlar, kim neyi onaylar. |
+| Tanım sürümü | definition version | Kural kitabının bir baskısı. Her değişiklik yeni bir baskı çıkarır; eskiler saklanır ve değişmez. |
+| Yama | patch | Kural kitabına yapılan tek bir değişikliğin kaydı: "şunu ekle, şunu değiştir". |
+| Paket | package | Hazır kural seti. Örnek: boru paketi weld log'u, muayeneleri ve NDT'yi getirir. |
+| Modül | module | Paketin içindeki bir bölüm; menüde bir başlık olarak görünür. |
+| Şema | schema | Bir verinin hangi biçimde olması gerektiğini tarif eden kural dosyası. |
+| Doğrulayıcı | validator | Kural kitabını okuyup hatalarını bulan parça. Hatalı bir tanım projeye uygulanmaz. |
+| İş akışı | workflow | Bir kaydın geçtiği adımlar: gönderim, onay, ret. |
+| Rol | role | Bir kişinin projede neleri yapabileceğini belirleyen yetki seti. |
+| Toplanan değer | rollup | Başka kayıtlardan kendiliğinden hesaplanan alan (örneğin kaynağın son RT sonucu). |
+
+## Veri tabanı ve güvenlik
+
+| Terim | İngilizcesi | Ne demek |
+| --- | --- | --- |
+| Tablo | table | Aynı türden bilgilerin satır satır durduğu liste. |
+| Satır, sütun | row, column | Tablodaki tek bir kayıt; kaydın tek bir bilgisi. |
+| Göç | migration | Veri tabanının yapısını değiştiren sıralı dosya. Tablolar bunlarla kurulur. |
+| Dizin | index | Aramayı hızlandıran, kitabın arkasındaki fihrist gibi bir yapı. |
+| Yalıtım | tenant isolation | Bir firmanın ya da projenin verisinin başkasına görünmemesi. Bizde bunu veri tabanının kendisi zorlar. |
+| Çok kiracılı | multi-tenant | Birçok müşterinin aynı kurulumu, birbirini görmeden kullanması. |
+| Satır düzeyi güvenlik | row-level security (RLS) | Veri tabanının her satır için "bu oturum bunu görebilir mi" diye bakması. Yalıtımın nasıl sağlandığı. |
+| Uygulama hesabı | application role | Programın veri tabanına bağlandığı kısıtlı hesap. Silme yapamaz, şifreleri göremez. |
+| Yönetici hesap | owner / admin role | Veri tabanının sahibi olan hesap. Yalnız kurulumda kullanılır. |
+| En az yetki | least privilege | Her hesaba yalnız işini yapmaya yetecek kadar yetki verilmesi ilkesi. |
+| Yumuşak silme | soft delete | Kaydın gerçekten silinmeyip "silindi" diye işaretlenmesi. Geri getirilebilir. |
+| Denetim izi | audit trail | Kim, ne zaman, neyi değiştirdi kaydı. |
+| Ayrılmalı görev | separation of duties / four-eyes principle | Bir işi gönderen ile onaylayan aynı kişi olamaz kuralı (dört göz ilkesi). |
+| Kimlik doğrulama | authentication | "Bu kişi gerçekten kim?" sorusunun cevabı; giriş yapmak. |
+| Yetkilendirme | authorization | "Bu kişi bunu yapabilir mi?" sorusunun cevabı. |
+| Şifre özeti | password hash | Şifrenin geri çevrilemeyen karışık hali. Veri tabanında şifrenin kendisi değil bu durur. |
+| Oturum | session | Giriş yaptıktan sonra, çıkış yapana kadar "bu kişi giriş yapmış" bilgisinin tutulması. |
+| Çerez | cookie | Tarayıcının sakladığı küçük bilgi. Oturumun hangi kişiye ait olduğunu sunucuya bildirir. |
+| İki adımlı doğrulama | two-factor authentication (2FA / MFA) | Şifreye ek olarak ikinci bir kanıt istenmesi (örneğin telefondaki kod). |
+| Tek oturum açma | single sign-on (SSO) | Şirket hesabıyla, ayrı şifre olmadan giriş. |
+| Deneme sınırlama | rate limiting | Art arda çok sayıda denemenin yavaşlatılması ya da geçici olarak reddedilmesi. |
+| Yedek | backup | Verinin başka bir yerde saklanan kopyası. |

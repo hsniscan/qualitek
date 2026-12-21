@@ -59,6 +59,13 @@ docs/                tasarım dokümanları ve iş listesi
 - **Belirsizlikte sor.** Dokümanlar bir noktada sessizse ya da çelişiyorsa tahmin yürütme; soruyu ve iki seçeneği kullanıcıya yaz.
 - **Dil.** Kod, tablo ve sütun adları, tanımdaki kimlikler İngilizce ve `snake_case`. Kullanıcının gördüğü her metin Türkçe ve İngilizce etiket olarak tutulur; arayüzde sabit yazılmış metin olmaz.
 - **Küçük işlemeler.** Her işleme tek bir amaç taşır ve testleri geçer durumda bırakır.
+- **Küçük parçalar.** Büyük bir iş, her biri ayrı denetlenebilen parçalara bölünür (örnek: İş 3 → giriş, hesap ve proje, paket kurulumu). Her parça kendi dalında biter ve ayrı işlenir.
+- **Önce tasarım denetimi.** Güvenliği ya da veri bütünlüğünü etkileyen bir parça kodlanmadan önce tasarımı karar kaydı taslağı olarak yazılır ve işi yazmayacak tarafsız bir ajana "ne ters gidebilir" diye denetletilir.
+- **Her adımda tarafsız denetim.** Yazılan her parça, onu yazmamış ayrı bir ajana denetletilir; denetçi kodu okumakla yetinmez, bozmayı dener ve testleri bilerek bozulmuş kodla sınar. Bulgular bir sonraki parçaya geçmeden düzeltilir ve düzeltme yeniden denetlenir.
+- **Sade anlatım.** Proje sahibi yazılımcı değildir, işin alan uzmanıdır. Ona yazılan her özet günlük dille yazılır: ne yapıldı, ne işe yarar, ondan ne gerekiyor. Terim gerekiyorsa açıklanır (`docs/sozluk.md`). Ekran ve iş akışı davranışlarında "sahada böyle mi olur" diye ona sorulur.
+- **Deneme senaryosu.** Kullanıcının görebileceği bir şey getiren her parça, onun tarayıcıda adım adım izleyebileceği bir senaryoyla biter.
+- **Açık kararlar tek yerde.** Kullanıcıdan beklenen her karar `docs/acik-kararlar.md` dosyasına sade dille, seçenekleri ve öneriyle yazılır; karar verilince oradan çıkarılıp karar kaydına işlenir.
+- **Hız hedefleri.** Ekran getiren her parça, `docs/kararlar/0009-hiz-hedefleri.md` içindeki sürelerle ölçülür.
 
 ## Hazır dosyalar
 
@@ -76,6 +83,8 @@ docs/                tasarım dokümanları ve iş listesi
 - `libs/definition/`: tanım kitaplığı (TypeScript; şema, çapraz atıf, sahiplik, birleştirme, üretilen tipler, yama uygulayıcı `applyPatch`; yama biçimi `docs/kararlar/0006-tanim-yamasi-bicimi.md` içinde). Bozma testlerinin TypeScript karşılığı `src/testing/break-cases.ts`. Denetimler: `pnpm check:definition` (birleştirir ve doğrular), `pnpm check:parity` (Python ile aynı sonuç), `pnpm codegen:definition` (şema değişince tipleri yeniden üretir).
 - Üç Python denetiminin hepsi: `pnpm check:py` (`python3` ya da `python` hangisi varsa onu seçer; Windows'ta elle çalıştırırken `python3` yerine `python` yazılır).
 - `db/migrations/`: sıralı SQL göçleri (İş 2: platform, tanım, kayıt, iş akışı, geçmiş grupları). Çalıştırıcı `scripts/db-migrate.ts` (kodu `db/src/`, paket `@qualitek/db`): `pnpm db:migrate`; uygulama rolünü (`APP_DB_USER`) ve yetki grubunu `qualitek_app_access` oluşturur, `schema_migration` tablosunda sağlama toplamı tutar, değişmiş bir göçte durur. Kurallar `db/migrations/README.md`, kararlar `docs/kararlar/0008-veri-tabani-ve-yalitim-secimleri.md`. Yeni proje tablosu `select qualitek_project_isolation('<tablo>');` çağırır.
+- Giriş (İş 3a, `docs/kararlar/0010-kimlik-ve-oturum.md`): `db/migrations/0007_auth.sql` altı `SECURITY DEFINER` işlevle kayıt, giriş ve oturumu açar; uygulama rolünün `app_user`, `app_session`, `auth_throttle` üzerinde yetkisi yoktur. Yeni her işlev `set search_path = ''` ile ve şemalı adlarla yazılır, `db/tests/helpers/exposure.ts` içindeki izin listesine gerekçesiyle eklenir. Sunucu tarafı `apps/api/src/auth/`, istek denetimleri `apps/api/src/guards.ts`, ekranlar `apps/web/src/auth/`. Site yalnız `APP_ORIGIN` adresinden açılır (geliştirmede `http://localhost:4700`). `.env` içine yeni anahtarlar `pnpm env:init` ile eklenir.
+- `docs/acik-kararlar.md`: proje sahibinden beklenen kararlar ve verilen kararların özeti. `docs/sozluk.md`: terimlerin sade açıklaması ve İngilizce karşılıkları.
 - `db/tests/`: gerçek PostgreSQL'de veri tabanı testleri, `pnpm test:db` (çalışan bir veri tabanı gerekir; her çalıştırma kendi geçici veri tabanını açıp siler). Yalıtım testi tabloları katalogdan okur; muafiyet listesi `db/tests/helpers/catalog.ts`, her proje tablosunun satır üreticisi `db/tests/helpers/seed.ts` içindedir.
 - `bench/`: 100.000 kayıtlı hız denemesi; sonuçlar `docs/04-veri-tabani-semasi.md` içinde.
 
