@@ -19,11 +19,11 @@ Sütun adları İngilizcedir. Her tabloda bulunan ortak sütunlar (`id`, `accoun
 
 ## Genel düzen
 
-Veri tabanı sekiz grupta 37 tablodan oluşur. İlk grup platformun tamamına aittir; diğer yedi grubun her satırı bir projeye bağlıdır.
+Veri tabanı sekiz grupta 39 tablodan oluşur (aşağıdaki tablonun satırları: 9 + 3 + 5 + 3 + 2 + 6 + 6 + 5; göç çalıştırıcısının `schema_migration` tablosu sayılmaz). İlk grup platformun tamamına aittir; diğer yedi grubun her satırı bir projeye bağlıdır.
 
 | Grup | Tablolar | Ne için |
 | --- | --- | --- |
-| Platform | `account`, `app_user`, `account_member`, `project`, `party`, `project_member`, `invitation` | Kim, hangi hesapta, hangi projede, hangi rolle |
+| Platform | `account`, `app_user`, `app_session`, `auth_throttle`, `account_member`, `project`, `party`, `project_member`, `invitation` | Kim, hangi hesapta, hangi projede, hangi rolle; giriş oturumları ve deneme sayaçları |
 | Tanım | `definition_version`, `definition_patch`, `package` | Proje tanımı, geçmişi ve hazır paketler |
 | Kayıt | `record`, `record_link`, `record_row`, `record_key_history`, `sequence_counter` | Müşterinin bütün verisi |
 | İş akışı | `step_instance`, `step_point`, `state_history` | Gönderimler, onaylar, retler, durum geçişleri |
@@ -40,11 +40,28 @@ Platform tabloları hesapları, kullanıcıları ve projeleri tutar. Bir kullan�
 | --- | --- | --- |
 | `account` | `name`, `billing_email`, `country`, `status` | Müşteri firma; bakiyenin sahibi |
 | `app_user` | `email`, `display_name`, `locale`, `password_hash`, `mfa_secret`, `last_login_at` | Kişi; hesaptan bağımsızdır |
+| `app_session` | `user_id`, `token_hash`, `expires_at`, `last_seen_at`, `revoked_at` | Giriş oturumu; anahtarın yalnız SHA-256 özeti durur, çıkış `revoked_at` yazar |
+| `auth_throttle` | `key_hash`, `window_started_at`, `attempts` | Kayıt ve yanlış giriş sayaçları; anahtar amaçla birlikte yeniden özetlenir |
 | `account_member` | `account_id`, `user_id`, `account_role` | Hesap rolü: sahip, proje yöneticisi, üye |
 | `project` | `account_id`, `name`, `code`, `timezone`, `current_definition_id`, `status`, `trash_days` | Proje; geçerli tanım sürümünü gösterir |
 | `party` | `project_id`, `key`, `name`, `kind` | Projedeki firma: ana yüklenici, taşeron, işveren, üçüncü taraf |
 | `project_member` | `project_id`, `user_id`, `role_keys`, `party_id`, `active` | Kullanıcının projedeki rolleri ve bağlı olduğu firma |
 | `invitation` | `project_id`, `email`, `role_keys`, `party_id`, `expires_at`, `accepted_at` | Davet |
+
+**Giriş işlevleri.** Uygulama kullanıcısı `account`, `app_user`, `app_session` ve `auth_throttle` üzerinde hiçbir yetki taşımaz; bu tablolara yalnız altı `SECURITY DEFINER` işlevle ulaşır (göç `0007_auth.sql`, ayrıntı `docs/kararlar/0010-kimlik-ve-oturum.md`):
+
+- `auth_register_start(p_ip_key)`: yazmaz; adres anahtarının kayıt sayacı doluysa (saatte 10) kilit süresini, değilse 0 döndürür. Sunucu parola özetini hesaplamadan önce sorar; sınırı yine `auth_register` uygular.
+- `auth_register(p_email, p_display_name, p_locale, p_password_phc, p_token_hash, p_ip_key, p_presented_token_hash)`: girdiyi doğrular, adres anahtarı başına saatte 10 kayıt, kullanıcıyı açar, sunulan eski oturumu kapatır ve ilk oturumu açar.
+- `auth_login_start(p_email, p_ip_key)`: yazmaz; özetin son `$` işaretine kadarki kısmını ve üç giriş sayacından herhangi biri kilitliyse kilit süresini döndürür.
+- `auth_login_finish(p_email, p_hash_segment, p_ip_key, p_token_hash, p_presented_token_hash, p_rehash_phc)`: önce sayaçları artırır, sonra özet parçasını birebir karşılaştırır; eşleşirse oturum açar.
+- `auth_session_user`: geçerli oturumun kullanıcısını döndürür, `last_seen_at`'i saatte bir yeniler.
+- `auth_session_revoke`: oturumu kapatır; tekrar çağrılabilir.
+
+Deneme sayaçları (`auth_throttle`); e-postaya bağlı anahtarları veri tabanı kendisi hesaplar, çağıran yalnız adres anahtarını verir:
+
+- `login_pair`: e-posta ve adres anahtarı, 15 dakikada 5 deneme; başarıda sıfırlanır.
+- `login_email`: yalnız e-posta, saatte 100 deneme; başarıda sıfırlanır.
+- `login_ip`: adres anahtarı, 15 dakikada 100 yanlış deneme.
 
 **Rol tanımı burada değildir.** Roller proje tanımının parçasıdır; `project_member.role_keys` yalnız rol kimliklerini tutar. Proje yöneticisi rol ekleyip çıkardığında değişen şey tanımdır. Bir rol kaldırılırken, o rolü taşıyan üyelerin satırları aynı işlemde yeni role taşınır.
 
@@ -208,12 +225,14 @@ create policy project_isolation on record
 - **Güncellenebilir sütunlar.** Uygulama kullanıcısına `UPDATE` hiçbir tabloda tablonun tamamına değil, adı sayılmış sütunlara verilir. `id`, `account_id`, `project_id`, `created_at` ve `created_by` hiçbir tabloda güncellenemez. Ayrıca `operation` tablosunda `kind`, `actor_id`, `started_at`, `reverts_operation_id`, `source_ref` (güncellenebilen: `summary`, `record_count`); `step_instance` tablosunda `separation_of_duty`, `record_id`, `workflow`, `step`, `attempt_no`, `submitted_by`, `revokes_step_instance_id`, `revokes_status` (yazar satır yazılırken yazılır; gönderim `submitted_at`'i, karar `decided_*`, `status` ve ret alanlarını bir kez doldurur, sonra satır donar); `definition_patch` tablosunda `patch`, `base_version_id`, `ai_job_id`, `reason`, `reverts_patch_id` (karar verilince satır donar); `record` tablosunda `type` (`definition_version_id` güncellenebilir: kayıt yeniden yazıldığında o anki sürümü taşır); `record_link` tablosunda `from_id`, `field`, `to_id` (bağ yeniden yönlendirilmez; `deleted_at` ve `deleted_by` güncellenebilir); `record_row` tablosunda `record_id`; `step_point` tablosunda `step_instance_id`; `account_member` ve `project_member` tablolarında `user_id`; `invitation` tablosunda `email` güncellenemez. `record_change`, `record_key_history`, `state_history` ve `definition_version` yalnız okuma ve ekleme alır (saklanmış bir tanım sürümü değişmez). Sonradan eklenen bir sütun, onu ekleyen göç adıyla yetki vermedikçe güncellenemez. Sütun sütun tam liste ve gerekçe: `docs/kararlar/0008-veri-tabani-ve-yalitim-secimleri.md`.
 - Bir alt satır başka projedeki bir üst satıra bağlanamaz: bağlar `(kimlik, project_id)` çiftine kurulur, proje de `(kimlik, account_id)` çiftine.
 
-**Proje kimliği taşımayan tablolar.** Beş tablo proje verisi taşımaz ve adıyla muaf tutulur; yalıtım testi listedeki her adın var olduğunu ve `project_id` taşımadığını da sınar. Gerekçeler: `docs/kararlar/0008-veri-tabani-ve-yalitim-secimleri.md`.
+**Proje kimliği taşımayan tablolar.** Yedi tablo proje verisi taşımaz ve adıyla muaf tutulur; yalıtım testi listedeki her adın var olduğunu ve `project_id` taşımadığını da sınar. Gerekçeler: `docs/kararlar/0008-veri-tabani-ve-yalitim-secimleri.md`.
 
 | Tablo | Neden muaf | Erişim |
 | --- | --- | --- |
-| `account` | Müşteri hesabı, projeden önce gelir | İş 2'de uygulama kullanıcısının hiçbir yetkisi yok; İş 3 dar bir yol açar |
-| `app_user` | Kişi, hesaptan ve projeden bağımsız | İş 2'de uygulama kullanıcısının hiçbir yetkisi yok; İş 3 dar bir yol açar, `mfa_secret` doğrudan erişime kapalı kalır |
+| `account` | Müşteri hesabı, projeden önce gelir | Uygulama kullanıcısının hiçbir yetkisi yok; İş 3b dar bir yol açar |
+| `app_user` | Kişi, hesaptan ve projeden bağımsız | Uygulama kullanıcısının hiçbir yetkisi yok; yalnız giriş işlevleri okur ve yazar, `mfa_secret` hiçbir işlevden okunmaz |
+| `app_session` | Giriş oturumu, projeden önce gelir | Uygulama kullanıcısının hiçbir yetkisi yok; yalnız giriş işlevleri |
+| `auth_throttle` | Deneme sayacı; hesap ve proje bilinmeden tutulur | Uygulama kullanıcısının hiçbir yetkisi yok; yalnız giriş işlevleri |
 | `account_member` | Hesap üyeliği | Hesap düzeyinde kural (`app.account_id`) |
 | `project` | Projenin kendisi | Hesap düzeyinde kural (`app.account_id`) |
 | `package` | Hazır paket; herkese açık ya da tek hesabın | Hesap kimliği boş olan herkese okunur; yazma yalnız oturumun hesabına |

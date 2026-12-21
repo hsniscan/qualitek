@@ -2,8 +2,8 @@
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { listProjectTables } from './helpers/catalog.ts'
-import { PG, attempt, createScratchDatabase, inSession, teardown } from './helpers/scratch.ts'
-import type { Session, ScratchDatabase } from './helpers/scratch.ts'
+import { PG, attempt, createScratchDatabase, inSession, teardown } from '../src/testing/scratch.ts'
+import type { Session, ScratchDatabase } from '../src/testing/scratch.ts'
 import { buildRow, insertStatement, seedTenant } from './helpers/seed.ts'
 import type { Tenant } from './helpers/seed.ts'
 

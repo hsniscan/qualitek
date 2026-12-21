@@ -12,8 +12,9 @@ import {
   appObjectExposureProblems,
   foreignKeyScopeProblems,
 } from './helpers/exposure.ts'
-import { createScratchDatabase, teardown } from './helpers/scratch.ts'
-import type { ScratchDatabase } from './helpers/scratch.ts'
+import { AUTH_FUNCTIONS } from './helpers/auth.ts'
+import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
+import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
 let db: ScratchDatabase
 let owner: pg.Client
@@ -41,16 +42,22 @@ async function withProbe<T>(ddl: string, check: () => Promise<T>): Promise<T> {
 const exposure = (): Promise<readonly string[]> => appObjectExposureProblems(owner, appUser)
 
 describe('objects other than tables the application role could use (M4)', () => {
-  it('the allowlist is empty today and the migrated schema exposes nothing', async () => {
-    expect(APP_OBJECT_ALLOWLIST).toEqual({})
+  it('the allowlist holds the six login functions and the schema exposes nothing else', async () => {
+    expect(Object.keys(APP_OBJECT_ALLOWLIST).toSorted()).toEqual(
+      Object.entries(AUTH_FUNCTIONS)
+        .map(([name, args]) => `${name}(${args})`)
+        .toSorted(),
+    )
     expect(await exposure()).toEqual([])
   })
 
-  it('no function created by the migrations is executable by the application or PUBLIC', async () => {
+  it('no other function created by the migrations is executable by the application or PUBLIC', async () => {
     const r = await owner.query<{ proname: string; acl: string | null }>(
       `select p.proname, p.proacl::text as acl from pg_proc p
          join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
+          and not (p.proname = any($1::text[]))
         order by p.proname`,
+      [Object.keys(AUTH_FUNCTIONS)],
     )
     expect(r.rows.length).toBeGreaterThanOrEqual(4)
     for (const row of r.rows) {
@@ -154,7 +161,11 @@ describe('objects other than tables the application role could use (M4)', () => 
     const problems = await withProbe(
       `create view guard_view as select 1 as one;
        grant select on guard_view to qualitek_app_access`,
-      () => appObjectExposureProblems(owner, appUser, { guard_view: 'test: a constant' }),
+      () =>
+        appObjectExposureProblems(owner, appUser, {
+          ...APP_OBJECT_ALLOWLIST,
+          guard_view: 'test: a constant',
+        }),
     )
     expect(problems).toEqual([])
   })

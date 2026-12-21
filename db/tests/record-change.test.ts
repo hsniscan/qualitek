@@ -1,8 +1,8 @@
 // Acceptance 3: "record_change satırı güncellenemez ve silinemez."
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { PG, attempt, createScratchDatabase, inSession, teardown } from './helpers/scratch.ts'
-import type { ScratchDatabase } from './helpers/scratch.ts'
+import { PG, attempt, createScratchDatabase, inSession, teardown } from '../src/testing/scratch.ts'
+import type { ScratchDatabase } from '../src/testing/scratch.ts'
 import { buildRow, insertStatement, seedTenant } from './helpers/seed.ts'
 import type { Tenant } from './helpers/seed.ts'
 

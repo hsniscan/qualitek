@@ -6,9 +6,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 import pg from 'pg'
-import { ownerConnection, readAppRoleSettings, readOwnerSettings } from '../../src/config.ts'
-import type { AppRoleSettings, ConnectionConfig, OwnerSettings } from '../../src/config.ts'
-import { migrate } from '../../src/migrator.ts'
+import { ownerConnection, readAppRoleSettings, readOwnerSettings } from '../config.ts'
+import type { AppRoleSettings, ConnectionConfig, OwnerSettings } from '../config.ts'
+import { migrate } from '../migrator.ts'
 
 const ROOT_ENV = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '.env')
 

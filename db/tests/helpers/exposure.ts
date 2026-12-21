@@ -3,16 +3,134 @@
 // and need no hand-written object list; the only lists are the named exceptions with reasons.
 import type pg from 'pg'
 
+const NON_SYSTEM_SCHEMA = `n.nspname not in ('pg_catalog', 'information_schema')
+       and n.nspname not like 'pg\\_%'`
+
 /**
  * Views, materialized views, foreign tables, sequences, functions and procedures the application
  * role may use, by qualified name (bare in public, `schema.name` elsewhere; functions with their
  * argument types). Each needs a reason. A view owned by the owner reads its tables as the owner
  * and a SECURITY DEFINER function runs as the owner, so either can bypass row level security.
  */
-export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {}
+export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
+  'auth_login_finish(p_email text, p_hash_segment text, p_ip_key bytea, p_token_hash bytea, p_presented_token_hash bytea, p_rehash_phc text)':
+    'Giriş, ikinci adım: önce deneme sayaçlarını artırır, sonra özeti veri tabanında karşılaştırır (karar 0010).',
+  'auth_login_start(p_email text, p_ip_key bytea)':
+    'Giriş, ilk adım: yalnız tuzu ve parametreleri, kilit süresini döndürür; yazmaz (karar 0010).',
+  'auth_register_start(p_ip_key bytea)':
+    'Kayıt öncesi yoklama: yalnız adres anahtarının kayıt kilidini okur, yazmaz; kilitli istemci ' +
+    'için parola özeti hesaplanmaz (karar 0010).',
+  'auth_register(p_email text, p_display_name text, p_locale text, p_password_phc text, p_token_hash bytea, p_ip_key bytea, p_presented_token_hash bytea)':
+    'Kayıt: kullanıcıyı ve ilk oturumu açar; adres başına saatte 10 kayıt (karar 0010).',
+  'auth_session_revoke(p_token_hash bytea)': 'Çıkış: yalnız verilen oturumu kapatır (karar 0010).',
+  'auth_session_user(p_token_hash bytea)':
+    'Oturumdaki kullanıcı: geçerli oturumun sahibini döndürür (karar 0010).',
+}
 
-const NON_SYSTEM_SCHEMA = `n.nspname not in ('pg_catalog', 'information_schema')
-       and n.nspname not like 'pg\\_%'`
+const LEGACY_REASON =
+  'Kural gelmeden önce yazıldı; uygulama çalıştıramaz / created before the rule; not callable by ' +
+  'the application'
+
+export interface LegacyRoutine {
+  /** The proconfig it was created with; a change of it fails the check. */
+  readonly config: readonly string[] | null
+  readonly reason: string
+}
+
+/**
+ * Functions created in migrations 0001–0006, before every function had to pin an empty
+ * search_path. None is SECURITY DEFINER and neither the application nor PUBLIC may execute any;
+ * the check fails when that changes, when one of them no longer exists, or when its proconfig
+ * changes. No name is ever added to this list.
+ */
+export const LEGACY_ROUTINES: Readonly<Record<string, LegacyRoutine>> = {
+  'qualitek_grant_app_update(target regclass, immutable_columns text[])': {
+    config: ['search_path=pg_catalog, public'],
+    reason: `${LEGACY_REASON}; search_path pinned to pg_catalog, public (0001, göç yardımcısı).`,
+  },
+  'qualitek_project_isolation(target regclass, immutable_columns text[], append_only boolean)': {
+    config: ['search_path=pg_catalog, public'],
+    reason: `${LEGACY_REASON}; search_path pinned to pg_catalog, public (0001, göç yardımcısı).`,
+  },
+  'qualitek_frozen_once_set()': {
+    config: ['search_path=pg_catalog, public'],
+    reason: `${LEGACY_REASON}; search_path pinned to pg_catalog, public (0001, tetikleyici).`,
+  },
+  'qualitek_write_once()': {
+    config: ['search_path=pg_catalog, public'],
+    reason: `${LEGACY_REASON}; search_path pinned to pg_catalog, public (0001, tetikleyici).`,
+  },
+  'record_change_append_only()': {
+    config: null,
+    reason:
+      `${LEGACY_REASON}; search_path not pinned: it names no object, it only raises QK001 ` +
+      '(0006, tetikleyici).',
+  },
+}
+
+interface RoutineRow {
+  readonly name: string
+  readonly config: string[] | null
+  readonly dynamic: boolean
+  readonly definer: boolean
+  readonly exposed: boolean
+}
+
+/**
+ * Every function and procedure in a non-system schema must pin search_path to the empty value
+ * (PostgreSQL stores `set search_path = ''` as proconfig {search_path=""}) and contain no dynamic
+ * SQL (the word execute in its source). A helper needs the rule as much as a SECURITY DEFINER
+ * function: called from one, it runs with the owner's rights. The legacy routines are exempt but
+ * must exist, keep their recorded proconfig, not be SECURITY DEFINER and not be executable by
+ * `role` or PUBLIC. One problem per broken rule.
+ */
+export async function routineProblems(
+  client: pg.ClientBase,
+  role: string,
+  legacy: Readonly<Record<string, LegacyRoutine>> = LEGACY_ROUTINES,
+): Promise<readonly string[]> {
+  const result = await client.query<RoutineRow>(
+    `select case when n.nspname = 'public' then '' else n.nspname || '.' end
+              || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name,
+            p.proconfig as config,
+            p.prosrc ~* '\\mexecute\\M' as dynamic,
+            p.prosecdef as definer,
+            has_function_privilege($1, p.oid, 'EXECUTE')
+              or has_function_privilege('public', p.oid, 'EXECUTE') as exposed
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where ${NON_SYSTEM_SCHEMA} and p.prokind in ('f', 'p')
+      order by name`,
+    [role],
+  )
+  const problems: string[] = []
+  const seen = new Set<string>()
+  for (const row of result.rows) {
+    seen.add(row.name)
+    const old = legacy[row.name]
+    if (old !== undefined) {
+      if (JSON.stringify(row.config) !== JSON.stringify(old.config)) {
+        problems.push(`${row.name}: eski işlevin ayarı değişti / legacy proconfig changed`)
+      }
+      if (row.definer) problems.push(`${row.name}: eski işlev SECURITY DEFINER olmamalı`)
+      if (row.exposed) {
+        problems.push(`${row.name}: eski işlevi uygulama ya da PUBLIC çalıştırabiliyor`)
+      }
+      continue
+    }
+    if (JSON.stringify(row.config) !== JSON.stringify(['search_path=""'])) {
+      problems.push(
+        `${row.name}: search_path boş değil / function without search_path = '' ` +
+          `(${JSON.stringify(row.config)})`,
+      )
+    }
+    if (row.dynamic) problems.push(`${row.name}: dinamik SQL / dynamic SQL (execute)`)
+  }
+  for (const name of Object.keys(legacy)) {
+    if (!seen.has(name)) problems.push(`${name}: eski işlev listede ama yok / listed but missing`)
+  }
+  return problems
+}
 
 const RELATION_KINDS: Readonly<Record<string, string>> = {
   v: 'view',

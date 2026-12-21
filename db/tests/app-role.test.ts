@@ -12,8 +12,8 @@ import type { AppRoleSettings } from '../src/config.ts'
 import { ConfigError } from '../src/config.ts'
 import { saslPrep, scramSha256Verifier } from '../src/scram.ts'
 import { roleTracker } from './helpers/roles.ts'
-import { createScratchDatabase, teardown } from './helpers/scratch.ts'
-import type { ScratchDatabase } from './helpers/scratch.ts'
+import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
+import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
 let db: ScratchDatabase
 let owner: pg.Client

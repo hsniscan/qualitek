@@ -14,6 +14,12 @@ export const EXEMPT_TABLES: Readonly<Record<string, string>> = {
   account_member: 'Hesap üyeliği; hesap düzeyinde yalıtılır (app.account_id).',
   project: 'Projenin kendisi; hesap düzeyinde yalıtılır (app.account_id).',
   package: 'Hazır paket; herkese açık ya da tek hesaba ait, projeye değil.',
+  app_session:
+    'Kullanıcının giriş oturumu; projeden önce gelir. Uygulama rolünün hiçbir yetkisi yok; ' +
+    'yalnız giriş işlevleri okur ve yazar (karar 0010).',
+  auth_throttle:
+    'Yanlış giriş ve kayıt sayaçları; proje ya da hesap bilinmeden tutulur. Uygulama rolünün ' +
+    'hiçbir yetkisi yok; yalnız giriş işlevleri okur ve yazar (karar 0010).',
 }
 
 /** Tables the runner itself owns and the application never reads. */

@@ -15,8 +15,8 @@ import {
   readMigrations,
 } from '../src/migrator.ts'
 import { transactionControlStatements } from '../src/sql-scan.ts'
-import { createEmptyScratchDatabase, withClient, teardown } from './helpers/scratch.ts'
-import type { ScratchDatabase } from './helpers/scratch.ts'
+import { createEmptyScratchDatabase, withClient, teardown } from '../src/testing/scratch.ts'
+import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const MIGRATION_FILES = readdirSync(DEFAULT_MIGRATIONS_DIR).filter((f) => f.endsWith('.sql'))

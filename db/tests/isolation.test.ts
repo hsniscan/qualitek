@@ -13,8 +13,8 @@ import {
   listProjectTables,
   listTables,
 } from './helpers/catalog.ts'
-import { PG, attempt, createScratchDatabase, inSession, teardown } from './helpers/scratch.ts'
-import type { ScratchDatabase } from './helpers/scratch.ts'
+import { PG, attempt, createScratchDatabase, inSession, teardown } from '../src/testing/scratch.ts'
+import type { ScratchDatabase } from '../src/testing/scratch.ts'
 import { FACTORIES, buildRow, insertStatement, seedTenant } from './helpers/seed.ts'
 import type { Row, Tenant } from './helpers/seed.ts'
 

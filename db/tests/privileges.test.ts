@@ -5,8 +5,8 @@ import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { APP_ACCESS_ROLE } from '../src/app-role.ts'
 import { listTables } from './helpers/catalog.ts'
-import { PG, attempt, createScratchDatabase, inSession, teardown } from './helpers/scratch.ts'
-import type { ScratchDatabase } from './helpers/scratch.ts'
+import { PG, attempt, createScratchDatabase, inSession, teardown } from '../src/testing/scratch.ts'
+import type { ScratchDatabase } from '../src/testing/scratch.ts'
 import { buildRow, insertStatement, seedTenant } from './helpers/seed.ts'
 import type { Tenant } from './helpers/seed.ts'
 
@@ -18,8 +18,8 @@ let tables: readonly string[]
 
 /** Columns no table lets the application role update. */
 const COMMON_IMMUTABLE = ['id', 'account_id', 'project_id', 'created_at', 'created_by']
-/** Tables the application role cannot touch at all in İş 2. */
-const NO_ACCESS = ['account', 'app_user']
+/** Tables the application role cannot touch at all; it reaches them only through functions. */
+const NO_ACCESS = ['account', 'app_user', 'app_session', 'auth_throttle']
 /** History tables and stored definition versions: SELECT and INSERT only. */
 const APPEND_ONLY = ['record_change', 'record_key_history', 'state_history', 'definition_version']
 /**
@@ -29,6 +29,8 @@ const APPEND_ONLY = ['record_change', 'record_key_history', 'state_history', 'de
 const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   account: [],
   app_user: [],
+  app_session: [],
+  auth_throttle: [],
   account_member: ['account_role'],
   project: ['name', 'code', 'timezone', 'current_definition_id', 'status', 'trash_days'],
   party: ['key', 'name', 'kind'],
