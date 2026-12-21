@@ -30,6 +30,8 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Kapsam büyümesi | scope creep | Bir işin ortasında yeni isteklerin eklenmesiyle işin fark edilmeden büyümesi. |
 | Bağımlılık | dependency | Kendimiz yazmayıp hazır aldığımız yazılım parçası. |
 | Alt ajan | subagent | Koordinatörün bir işi verdiği ayrı yapay zekâ yardımcısı. |
+| Pilot dönem | pilot phase | Ürünün herkese açılmadan önce seçilmiş ilk kullanıcılarla denendiği dönem. |
+| Fiyat paketi | pricing plan / tier | Firma hesabının ödediği abonelik türü (örneğin ücretsiz ya da ücretli); kaç proje ve kullanıcı olabileceğini belirler. Projeye kurulan hazır "paket" ile karıştırılmamalı. |
 
 ## Programın parçaları
 
@@ -40,6 +42,7 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Uç nokta | API endpoint | Sunucunun tek bir işi yapan adresi (örneğin "giriş yap"). Ekranlar sunucuyla bunlar üzerinden konuşur. |
 | Veri tabanı | database | Bütün verinin düzenli tablolar halinde saklandığı yer. Biz PostgreSQL kullanıyoruz. |
 | Docker | Docker (container) | Bir programı (bizde veri tabanını) bilgisayara kurmadan, kapalı bir kutu içinde çalıştıran araç. |
+| İmaj | image (container image) | Docker'ın çalıştırdığı hazır kutunun kalıbı; programı ve onun ihtiyaç duyduğu hazır parçaları içerir (örneğin resmî `postgres:18` imajı). |
 | Geliştirme ortamı | development environment | Programın yazılıp denendiği yer; şu an sizin bilgisayarınız. |
 | Deneme ortamı | staging environment | Yeniliklerin gerçek kullanıcılara açılmadan önce denendiği ayrı kopya. |
 | Canlı ortam | production | Gerçek kullanıcıların kullandığı kurulum. |
@@ -88,3 +91,5 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Tek oturum açma | single sign-on (SSO) | Şirket hesabıyla, ayrı şifre olmadan giriş. |
 | Deneme sınırlama | rate limiting | Art arda çok sayıda denemenin yavaşlatılması ya da geçici olarak reddedilmesi. |
 | Yedek | backup | Verinin başka bir yerde saklanan kopyası. |
+| Bilinen açık | known vulnerability (CVE) | Bir yazılım parçasında bulunup herkese duyurulmuş güvenlik zayıflığı. Güvenlik taraması, kullanılan parçalarda bunları arar. |
+| Alan adı doğrulama | domain verification | Bir şirketin kendi alan adının (örneğin e-posta adreslerindeki @ sonrası) gerçekten ona ait olduğunu, alan adı ayarlarına eklenen bir kayıtla kanıtlaması. |

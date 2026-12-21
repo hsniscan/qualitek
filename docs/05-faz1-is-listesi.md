@@ -88,6 +88,7 @@ Oku: `docs/03-tanim-semasi.md` (roller ve yetkiler).
 - Tanımdaki rolleri okuyan tek yetki katmanı: modül, kayıt türü (altı eylem), alan (gizli, salt okunur), firma kapsamı.
 - Rol yönetimi ekranı: rol oluştur, kopyala, yeniden adlandır, kaldır; yetkileri tek tek aç ve kapat. Her değişiklik bir tanım yamasıdır.
 - Korumalar: içinde kullanıcı olan rol kaldırılırken kullanıcıların taşınacağı rol sorulur; proje tanımını düzenleyebilecek kimse kalmıyorsa değişiklik uygulanmaz.
+- Üçüncü taraf muayene rolünün yalnız kendisine atanan işleri görmesi (`docs/acik-kararlar.md`, 20. karar) bu işte tasarlanır. Bugün rol bütün tarafların kayıtlarını görür ve şema "atanan işler" diye bir firma kapsamı tanımaz; şema, paket ve doküman birlikte değişir. "Atanan iş"in neyle belirleneceği tasarımda proje sahibine sorulur.
 
 Kabul:
 - [ ] Taşeron rolündeki kullanıcı başka firmanın kaydını listede, tekil okumada, aramada ve dışa aktarmada göremez.

@@ -10,7 +10,7 @@
 | Teslim dosyası üretimi | |
 | Malzeme izlenebilirliği | |
 | QR kod etiketleri | |
-| Müşteri ve denetçi görünümü | |
+| Müşteri ve denetçi görünümü | 21 Aralık 2026, açık kararlar 20: dış katılımcı için ayrı misafir türü yapılmaz, projeye davet edilir ve paketteki dış taraf rolünü alır; üçüncü taraf muayenenin yalnız kendisine atanan işleri görmesi İş 4'te tasarlanır |
 | Doküman kontrolü | |
 | Kalibrasyon takibi ve ölçü aleti kaydı | |
 | Hava durumu takibi | Şemada dış veri kaynağı olarak yeri hazır |
@@ -25,4 +25,9 @@
 | Yeni parolaları sızdırılmış parola listesiyle karşılaştırma | Karar 0010, "Bu parçada olmayanlar" |
 | Üretimde sayfayı sunan katmanın güvenlik başlıkları (`Content-Security-Policy: frame-ancestors 'none'` gibi) | Karar 0010, "Bu parçada olmayanlar" |
 | Yapay zekâ üst sınırı ayarının adı ve birimi (`ai_monthly_cap_credits`): maliyet dolar olarak gösterileceği için kredi yerine tutar olmalı; `docs/01-mimari.md` içindeki "Kredi ve faturalama" başlığı da buna göre adlandırılmalı | Karar 0003, 20 Aralık 2026; Faz 3ten önce, şema ve paket birlikte değişir |
-| Firma hesabı açmayı kapatan sunucu ayarı (tek firmalı, kendi sunucusuna kurulum için) | Karar 0011, "Bilinen sınırlar"; ilk müşteri kurulumundan önce |
+| Firma hesabı açmayı izinle sınırlamak: pilot dönemde yalnız proje sahibinin izin verdiği kişiler firma hesabı açar; ürün oturunca serbest açma ve ücretsiz deneme (tek firmalı, kendi sunucusuna kurulumda da gerekir) | Karar 0011, "Sonradan karara bağlananlar", 5. madde (21 Aralık 2026, açık kararlar 19); düzenek tasarlanmadı, güvenliği etkilediği için önce tasarımı yazılıp denetlenir; ilk gerçek kullanıcılardan önce |
+| Kurumsal tek oturum açma (SSO): şirketin kendi giriş sistemiyle giriş | Karar 0010 sonraki fazlara bıraktı; 21 Aralık 2026, açık kararlar 21: ileride |
+| Alan adı doğrulama: bir şirketin alan adındaki kullanıcıları (DNS kaydıyla) firma hesabına bağlama | 21 Aralık 2026, açık kararlar 22: ileride |
+| Bütün hesap sahiplerine ulaşılamazsa belgeyle firma hesabını kurtarma | 21 Aralık 2026, açık kararlar 22: ileride. Son hesap sahibi çıkarılamadığı için (açık kararlar 15) gereken durum, son sahibin kendi kullanıcı hesabına erişimini yitirmesi ya da kendisine ulaşılamamasıdır |
+| Kişi ya da firma hesabı başına istekle sınır artırma | 21 Aralık 2026, açık kararlar 17: şimdilik sınırlar herkes için aynı; fiyat paketleri gelince sınırlar paketten okunur (açık kararlar 18) |
+| Veri tabanı imajının (`postgres`) güvenlik taraması, düzenli yenilenmesi ve taramanın otomatik denetime eklenmesi | 21 Aralık 2026'da Docker Scout resmî `postgres:18` imajında 142 bilinen açık raporladı; bulgular imajın içindeki hazır parçalardan, bizim koddan değil; gerçek kullanıcılardan önce ele alınır |
