@@ -1,20 +1,19 @@
 // Company accounts and projects (decision 0011 §6): the project list, account and project
-// creation, and the first route inside a project. Every route needs a session.
+// creation, reading one project, and (install/) installing its packages. Every route needs a
+// session.
 import { Hono, type Context } from 'hono'
-import {
-  PROJECT_STATUSES,
-  type ProjectScope,
-  type ProjectStatus,
-  type ScopedDb,
-} from '@qualitek/db/query'
+import type { AccountRole } from '@qualitek/db/query'
 import type { AuthStore } from '../auth/auth-store.ts'
 import { requireSession, type AuthEnv } from '../auth/routes.ts'
 import { cookieSettings } from '../auth/session-token.ts'
 import { invalidArgumentOf } from '../db-error.ts'
 import { fail, ok } from '../envelope.ts'
 import type { Logger } from '../logger.ts'
+import type { PackagesDeps } from '../packages/setup.ts'
 import { readJsonObject } from '../request-body.ts'
+import { isAccountOwner } from './account-owner.ts'
 import { parseId } from './ids.ts'
+import { installRoutes } from './install/routes.ts'
 import type {
   AccountStatus,
   MyAccount,
@@ -23,13 +22,8 @@ import type {
   StoredAccount,
   StoredProject,
 } from './project-store.ts'
-import {
-  projectRoute,
-  replyNotFound,
-  replyOk,
-  type ProjectReply,
-  type ScopeRunner,
-} from './project-route.ts'
+import { projectRoute, type ScopeRunner } from './project-route.ts'
+import { readProject } from './project-view.ts'
 import { validateAccountCreate, validateProjectCreate, type FieldProblem } from './validation.ts'
 
 export interface ProjectsDeps {
@@ -41,10 +35,11 @@ export interface ProjectsDeps {
 interface RouteContext {
   readonly sessions: AuthStore
   readonly appOrigin: string
+  readonly packages: PackagesDeps
 }
 
-const canCreateProject = (role: string | null, status: AccountStatus): boolean =>
-  role === 'owner' && status === 'active'
+const canCreateProject = (role: AccountRole | null, status: AccountStatus): boolean =>
+  isAccountOwner(role) && status === 'active'
 
 const projectListItem = (p: MyProject): object => ({
   id: p.id,
@@ -138,57 +133,6 @@ const PROJECT_ARGUMENTS: Readonly<Record<string, FieldProblem>> = {
   p_timezone: { field: 'timezone', rule: 'invalid' },
 }
 
-/** A status outside the documented set is a broken database contract: 500, never passed on. */
-function projectStatusOf(value: string): ProjectStatus {
-  const found = PROJECT_STATUSES.find((s) => s === value)
-  if (found === undefined) throw new Error('project row has an unknown status')
-  return found
-}
-
-/** GET /api/projects/:projectId: the project row through the scope, its account's name before. */
-async function readProject(
-  tx: ScopedDb,
-  scope: ProjectScope,
-  _input: undefined,
-  accounts: readonly MyAccount[],
-): Promise<ProjectReply> {
-  const row = await tx
-    .selectFrom('project')
-    .select([
-      'id',
-      'account_id',
-      'name',
-      'code',
-      'timezone',
-      'status',
-      'current_definition_id',
-      'created_at',
-    ])
-    .where('id', '=', scope.projectId)
-    .executeTakeFirst()
-  const account = accounts.find((a) => a.id === scope.accountId)
-  // Either is missing only when access changed between the two calls: answered as no access.
-  if (row === undefined || account === undefined) return replyNotFound
-  return replyOk({
-    project: {
-      id: row.id,
-      accountId: row.account_id,
-      accountName: account.name,
-      name: row.name,
-      code: row.code,
-      timezone: row.timezone,
-      status: projectStatusOf(row.status),
-      setupPending: row.current_definition_id === null,
-      createdAt: row.created_at.toISOString(),
-    },
-    access: {
-      accountRole: scope.accountRole,
-      isMember: scope.isMember,
-      roleKeys: scope.roleKeys,
-    },
-  })
-}
-
 /** The routes of this file, mounted by createApp at '/'. */
 export function projectRoutes(
   deps: ProjectsDeps,
@@ -269,7 +213,8 @@ export function projectRoutes(
     path: '',
     mode: 'read',
     beforeScope: async ({ tokenHash }) => ({ ok: true, value: await store.myAccounts(tokenHash) }),
-    handler: readProject,
+    handler: readProject(context.packages.catalog),
   })
+  installRoutes(app, scoped, { store, packages: context.packages, logger })
   return app
 }

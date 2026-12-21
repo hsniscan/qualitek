@@ -52,6 +52,11 @@ jobs:
       - run: pnpm run check:py
       - run: pnpm run check:definition
       - run: pnpm run check:parity
+      # The checkout above has only the last commit; check:packages compares the lock file with the
+      # one on main (decision 0012 §1). On a push to main it compares main with itself: the pull
+      # request run is the guarantee.
+      - run: git fetch --no-tags --depth=1 origin main
+      - run: pnpm run check:packages
 
   compose-smoke:
     # Starts the Compose database, migrates it (creates the application role) and checks that the

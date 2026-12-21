@@ -9,15 +9,7 @@
 //    byte for byte for core; core+welding; core+welding+piping.
 // Usage: node scripts/definition-parity.ts   (exit 1 on any difference)
 import { spawnSync } from 'node:child_process'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,6 +30,7 @@ import type { DefinitionError } from '../libs/definition/src/index.ts'
 import { ComposeError } from '../libs/definition/src/compose/package-load.ts'
 import {
   composeSkeletonFile,
+  packageFolders,
   readPackageSource,
   readRoleMembers,
   validateDefinitionFile,
@@ -164,7 +157,6 @@ function checkCompose(): void {
   }
 }
 
-const PACKAGE_FOLDER = /^[a-z][a-z0-9_]{0,63}$/
 const INSTALL_SETS: readonly (readonly string[])[] = [
   ['core'],
   ['core', 'welding'],
@@ -173,10 +165,9 @@ const INSTALL_SETS: readonly (readonly string[])[] = [
 
 /** Catalog order of the package folders the server would load (decision 0012 §1). */
 function catalogIds(packagesDir: string): string[] {
-  const folders = readdirSync(packagesDir).filter(
-    (n) => PACKAGE_FOLDER.test(n) && existsSync(join(packagesDir, n, 'package.json')),
+  return catalogOrder(
+    packageFolders(packagesDir).map((id) => loadPackage(readPackageSource(packagesDir, id))),
   )
-  return catalogOrder(folders.map((id) => loadPackage(readPackageSource(packagesDir, id))))
 }
 
 function checkInstall(): void {

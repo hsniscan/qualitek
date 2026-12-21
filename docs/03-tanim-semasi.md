@@ -12,6 +12,7 @@ Bu doküman üç okuyucu içindir: motoru yazan geliştirici, hazır paketleri (
 
 - Kod içindeki adlar İngilizce ve küçük harflidir (`record_types`, `weld_no`). Kullanıcının gördüğü her ad, Türkçe ve İngilizce etiket olarak ayrıca tutulur.
 - Her parçanın değişmeyen bir kimliği (`id`) vardır. Etiket değişebilir, kimlik değişmez; veri kimliğe bağlıdır.
+- Bir nesnenin anahtar sırası hiçbir şey ifade etmez; veri tabanı anahtarları kendi sırasıyla saklar. Sıra gereken yerde dizi (`menu`, `columns`, `frozen`, `sections`) ya da açık bir sıra alanı (`order`) kullanılır (karar 0012 §11).
 - Örnekler kısaltılmıştır; `…` atlanan kısmı gösterir.
 - Gereksinim kimlikleri (WL-1, ND-8 gibi) gereksinim listesine atıftır.
 

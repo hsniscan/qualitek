@@ -32,8 +32,11 @@ alter table definition_patch add constraint definition_patch_result_status
 
 -- Narrows both shapes to an installation and the undoing of one. QK013 when a row breaks the rule
 -- (db/migrations/README.md). Both carry the start time of the transaction that writes them, so the
--- role functions below can tell a patch of their own transaction by decided_at = now(): another
--- transaction cannot commit a row that carries their time.
+-- role functions below can tell a patch of their own transaction by decided_at = now(): a
+-- transaction can no longer choose the time and copy another one's. Two transactions may still
+-- happen to have the same now() (started in the same microsecond, or sent in one message); that
+-- gives nobody a right, because the functions work only for an owner of the account who also
+-- decided the patch.
 --
 -- Reads with the rights of the inserting role and never relies on row level security: every read
 -- names the row's own project. On INSERT only: the application cannot update base_version_id, patch

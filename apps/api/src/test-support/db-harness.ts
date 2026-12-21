@@ -5,7 +5,7 @@ import { createKysely, runInProjectScope, type Database, type Kysely } from '@qu
 import { createScratchDatabase, type ScratchDatabase } from '@qualitek/db/testing'
 import type { Hono } from 'hono'
 import type pg from 'pg'
-import { createApp, type ProjectsDeps } from '../app.ts'
+import { createApp, type PackagesDeps, type ProjectsDeps } from '../app.ts'
 import { createPgAuthStore, type AuthStore } from '../auth/auth-store.ts'
 import { argon2idHasher, createPasswords } from '../auth/password.ts'
 import type { AuthDeps } from '../auth/routes.ts'
@@ -14,6 +14,7 @@ import type { Logger } from '../logger.ts'
 import type { ScopeRunner } from '../projects/project-route.ts'
 import { createPgProjectStore, type ProjectStore } from '../projects/project-store.ts'
 import { TEST_ORIGIN, TEST_SECRET, silentLogger, spyHasher, type SpyHasher } from './fakes.ts'
+import { testPackagesDeps } from './packages.ts'
 
 export interface DbHarness {
   readonly db: ScratchDatabase
@@ -36,6 +37,8 @@ export interface HarnessAppOptions {
   readonly store?: AuthStore
   readonly auth?: Partial<AuthDeps>
   readonly projects?: Partial<ProjectsDeps>
+  /** The small made-up catalog unless a test gives another one. */
+  readonly packages?: PackagesDeps
 }
 
 export async function createDbHarness(): Promise<DbHarness> {
@@ -79,6 +82,7 @@ export async function createDbHarness(): Promise<DbHarness> {
           ...options.auth,
         },
         projects: { store: projectStore, runScope, ...options.projects },
+        packages: options.packages ?? testPackagesDeps(),
       })
       return { app, hasher }
     },

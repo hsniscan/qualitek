@@ -20,6 +20,13 @@ import { badRoleMember, ROLE_MEMBERS_MESSAGE } from '../validator/role-members.t
 import type { ValidateOptions } from '../validate.ts'
 
 export { packageDigest } from './digest.ts'
+export {
+  CATALOG_LOCK_FILE,
+  lockedDigest,
+  packageFolders,
+  parseCatalogLock,
+} from './catalog-files.ts'
+export type { CatalogLock } from './catalog-files.ts'
 
 /** Python os.path.join(a, b) (no normalisation). */
 export function pyJoin(a: string, b: string): string {

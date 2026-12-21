@@ -43,6 +43,7 @@ Bütün ayarlar depo kökündeki `.env` dosyasından okunur; örnek ve açıklam
 | `HASH_CONCURRENCY`                                                            | `2`                     | API             | Aynı anda hesaplanan parola özeti sayısı (1–16)                                               |
 | `REGISTRATION_ENABLED`                                                        | `true`                  | API             | `false` ise yeni kayıt kapalıdır                                                              |
 | `API_MAX_CONNECTIONS`                                                         | `1000`                  | API             | API'nin aynı anda kabul ettiği en çok bağlantı (1–100000); fazlası hemen kapatılır            |
+| `PACKAGES_DIR`                                                                | depodaki `packages/`    | API             | Hazır paketlerin klasörü (mutlak yol); içinde `catalog.lock.json` bulunur                     |
 
 Uygulama veri tabanına yönetici hesabın adlarıyla değil, kendi `APP_DB_*` değerleriyle bağlanır. `APP_DB_USER` tabloların sahibi olmayan, satır düzeyi güvenliği aşamayan ve hiçbir satırı silemeyen ayrı bir roldür (`CLAUDE.md`, kural 3 ve 4); `pnpm db:migrate` onu `.env` içindeki ad ve parolayla oluşturur. İş 2'den önce oluşturulmuş bir `.env` dosyasında `APP_DB_USER` yönetici hesabı gösterir; `pnpm db:migrate` bu durumda durur. `APP_DB_USER` ve `APP_DB_PASSWORD` satırlarını `.env.example` dosyasındaki gibi güncelleyin.
 
@@ -60,16 +61,27 @@ Kullanıcı e-posta ve parolayla kayıt olur ya da giriş yapar; parola `argon2i
 
 Giriş yapmış kişi firma hesabı açar, hesap sahibi o hesapta proje açar (karar 0011, `docs/kararlar/0011-hesap-proje-ve-kapsam.md`). Uç noktaların hepsi oturum ister ve `Cache-Control: no-store` taşır; kimlikleri istemci üretir (UUID, büyük ya da küçük harf kabul edilir, küçük harfle döner).
 
-| Uç nokta                                 | Ne yapar                                                                                      |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `GET /api/projects`                      | Kişinin firma hesapları ve her birinde görebildiği projeler                                   |
-| `POST /api/accounts`                     | Firma hesabı açar (`{ id, name }`); aynı kimlikle ikinci istek saklanan satırı döndürür (200) |
-| `POST /api/accounts/:accountId/projects` | Proje açar (`{ id, name, code, timezone }`); yalnız hesap sahibi                              |
-| `GET /api/projects/:projectId`           | Projenin özeti ve kişinin erişimi; erişim yoksa kimlik hiç yokmuş gibi 404                    |
+| Uç nokta                                       | Ne yapar                                                                                                          |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `GET /api/projects`                            | Kişinin firma hesapları ve her birinde görebildiği projeler                                                       |
+| `POST /api/accounts`                           | Firma hesabı açar (`{ id, name }`); aynı kimlikle ikinci istek saklanan satırı döndürür (200)                     |
+| `POST /api/accounts/:accountId/projects`       | Proje açar (`{ id, name, code, timezone }`); yalnız hesap sahibi                                                  |
+| `GET /api/projects/:projectId`                 | Projenin özeti, kurulu paketleri, kalan kurulum hakkı ve kişinin erişimi; erişim yoksa kimlik hiç yokmuş gibi 404 |
+| `GET /api/packages`                            | Kurulabilecek hazır paketler, gerektirdikleriyle                                                                  |
+| `POST /api/projects/:projectId/install`        | Paketleri kurar (`{ id, packages }`); yalnız hesap sahibi; aynı kimlikle ikinci istek 200                         |
+| `POST /api/projects/:projectId/install/revert` | Kurulumu geri alır (`{ id, installId }`); yalnız hesap sahibi, projede veri yokken; beşinci kurulum geri alınamaz |
 
 Saat dilimi IANA adıdır; tarayıcıların hâlâ bildirdiği eski adlar (`Asia/Calcutta`, `Europe/Kiev` gibi) kabul edilir ve yerine geçen güncel adla saklanıp döner (`@qualitek/db/time-zones`).
 
-Proje içindeki her uç nokta `/api/projects/:projectId/...` biçimindedir ve yalnız `projectRoute` ile kaydedilir (`apps/api/src/projects/project-route.ts`): oturum, adresteki kimlik, gövde doğrulaması, sonra işleyici `runInProjectScope` içinde, yalnız kapsamlı işlem tutamacıyla (`ScopedDb`) çalışır; işleyici havuza erişemez. Bunu bir test sınar. İşlem yalnız işleyici başarı cevabı döndürdüğünde onaylanır; hata cevabı da atılan hata da işleyicinin yazdığı her şeyi geri alır (hata cevabı yine istemciye gider, atılan hata 500 olur). Sorgu katmanı Kysely'dir; `@qualitek/db/query` içinde durur (`createKysely`, elle yazılmış tablo tipleri, `runInProjectScope`); tablo tiplerini `db/tests/kysely-types.test.ts` gerçek katalogla karşılaştırır. Kysely'nin `destroy()` çağrısı paylaşılan havuzu kapatacağı için hiçbir yerde çağrılmaz.
+Proje içindeki her uç nokta `/api/projects/:projectId/...` biçimindedir ve yalnız `projectRoute` ile kaydedilir (`apps/api/src/projects/project-route.ts`): oturum, adresteki kimlik, gövde doğrulaması, varsa kapsamdan önceki adım (`beforeScope`), sonra işleyici `runInProjectScope` içinde, yalnız kapsamlı işlem tutamacıyla (`ScopedDb`) çalışır; işleyici havuza erişemez. Kapsamdan önceki adım yalnız oturuma göre süzen okumalar, bellekteki sayaçlar ve hesap içindir; isteği yalnız hata cevabıyla bitirebilir ve o zaman kapsam hiç açılmaz. Bunu bir test sınar. İşlem yalnız işleyici başarı cevabı döndürdüğünde onaylanır; hata cevabı da atılan hata da işleyicinin yazdığı her şeyi geri alır (hata cevabı yine istemciye gider, atılan hata 500 olur). Başarı günlüğü işlem onaylandıktan sonra yazılır (cevabın `committed` alanı). Sorgu katmanı Kysely'dir; `@qualitek/db/query` içinde durur (`createKysely`, elle yazılmış tablo tipleri, `runInProjectScope`); tablo tiplerini `db/tests/kysely-types.test.ts` gerçek katalogla karşılaştırır. Kysely'nin `destroy()` çağrısı paylaşılan havuzu kapatacağı için hiçbir yerde çağrılmaz.
+
+## Hazır paketler ve kurulum
+
+Sunucu `packages/` klasörünü açılışta bir kez okur (karar 0012, `docs/kararlar/0012-paket-kurulumu.md`). Her paketin içeriğinin özeti `packages/catalog.lock.json` içindeki satırla aynı olmalıdır; her paket gerektirdikleriyle birleştirilip doğrulanır. Biri tutmazsa sunucu açılmaz ve paketin adını, sürümünü yazar.
+
+Bir paketi değiştirdiğinizde `pnpm packages:lock` çalıştırın. Komut özeti yeniden yazar; sürüm ana dalda zaten kilitliyse durur, o zaman `packages/<id>/package.json` içindeki sürümü artırın. `pnpm check:packages` aynı şeyi denetler ve ana dalla karşılaştırır; `origin/main` yoksa düşer, önce `git fetch origin main` çalıştırın.
+
+Kurulum isteğinin sırası: gövde denetimi; kişi başına saatte 20 istek sınırı (kurma ve geri alma birlikte; aşılırsa 429 ve `Retry-After`); proje görünüyor mu (404), kişi hesap sahibi mi (403); paketlerin birleştirilmiş hali önbellekten (kurulamıyorsa 422 `install_rejected` ve nedenleri); sonra tek veri tabanı işleminde kilit, denetimler, tanım sürümü, yama, işlem satırı ve en son kurana yönetici rolü. Kilit 5 saniyede alınamazsa 503 döner, hiçbir şey yazılmaz.
 
 ## Komutlar
 
@@ -90,6 +102,8 @@ Proje içindeki her uç nokta `/api/projects/:projectId/...` biçimindedir ve ya
 | `pnpm check:definition`   | TypeScript tanım araçları: üretilen tipler güncel mi, örneği birleştirir, doğrular, her paket klasörünü doğrular                                                                                                                                                     |
 | `pnpm check:parity`       | Python ve TypeScript aynı girdide aynı sonucu veriyor mu: bütün bozma testleri, 60 rastgele şema bozması, birleştirme çıktısı ve birleştirme hata senaryoları (Python gerekir)                                                                                       |
 | `pnpm codegen:definition` | Şema değişince `libs/definition/src/generated/` dosyalarını yeniden üretir                                                                                                                                                                                           |
+| `pnpm packages:lock`      | Paketlerin bugünkü sürüm ve özetlerini `packages/catalog.lock.json` dosyasına yazar                                                                                                                                                                                  |
+| `pnpm check:packages`     | Kilit dosyası paketlerle ve ana daldaki satırlarla tutuyor mu; `origin/main` gerekir                                                                                                                                                                                 |
 | `pnpm check`              | Yukarıdaki denetimlerin hepsi; sürekli tümleştirme de bunları koşar                                                                                                                                                                                                  |
 
 Sürekli tümleştirme `.github/workflows/ci.yml` içindedir. Ayrıca Compose veri tabanını başlatıp API'nin onu "up" gördüğünü sınar.

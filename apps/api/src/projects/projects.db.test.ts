@@ -100,8 +100,11 @@ describe('acceptance (İş 3, first criterion): two users, two accounts, three p
           status: 'active',
           setupPending: true,
           createdAt: expect.any(String) as string,
+          packages: [],
+          remainingInstalls: 5,
         },
         access: { accountRole: 'owner', isMember: true, roleKeys: [] },
+        install: null,
       },
     })
   })

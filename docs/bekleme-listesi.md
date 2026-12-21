@@ -20,6 +20,10 @@
 | Mesajlaşma uygulamasıyla bildirim ve onay | |
 | Örnekleme kuralı, iki katlı toplama | Tasarım sınavından |
 | Kurulu bir projede paketi yeni paket sürümüne yükseltme | Karar 0002'nin kapsamı dışında bırakıldı; kurulum bugün yalnız kopyalamadır |
+| Kurulu projeye sonradan paket ekleme | Karar 0012, "Bu parçada olmayanlar"; İş 3 kabulünün 4. ölçütü (projede zaten bulunan kimlik) orada yeniden sınanır |
+| Projede dil seçimi (bugün her proje `tr` ve `en` ile kurulur) | Karar 0012, "Bu parçada olmayanlar" |
+| Kurulum hesabını (birleştirme ve doğrulama) ayrı iş parçacığına taşımak | Karar 0012, "Bilinen sınırlar"; yalnız önbellek yetmezse |
+| Kurulum istek sınırını sunucu kopyaları arasında paylaşmak | Karar 0012, "Bilinen sınırlar"; bugün sayaç sunucunun belleğindedir, kopya başına sayılır |
 | Toplanan değerin kaydın kendisini döndürmesi (tablodan NDT raporuna tıklayarak geçiş) | Karar 0005; bugün yalnız numara gösterilir |
 | Giriş deneme sayaçlarının işlem geri alınarak atlatılmasını kapatmak (üç adımlı giriş: deneme önce kesin kaydedilir, sonuç ayrı işlemde açıklanır) | Karar 0010, "Kabul edilen risk"; gerçek kullanıcılar gelmeden önce "parolamı unuttum" ile birlikte yeniden ele alınır |
 | Yeni parolaları sızdırılmış parola listesiyle karşılaştırma | Karar 0010, "Bu parçada olmayanlar" |
