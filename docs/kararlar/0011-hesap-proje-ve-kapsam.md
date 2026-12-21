@@ -1,0 +1,138 @@
+# 0011: Hesap, proje ve kapsam
+
+Durum: onaylandı, uygulanıyor (21 Aralık 2026). İş 3'ün ikinci parçası (3b) bu tasarımla yazılır. Proje sahibi dört seçimi önerildiği gibi onayladı: hesap sahibi bütün projeleri görür; kişi başına 20 firma hesabı ve hesap başına 200 proje sınırı; giriş yapan herkes firma hesabı açabilir; ekranda "Firma hesabı" denir.
+
+## Bağlam
+
+İş 3a kayıt ve girişi getirdi (karar 0010). 3b, giriş yapmış kişinin bir firma hesabı açmasını, o hesapta proje açmasını, projelerini görmesini ve bir projeye girip onun içinde çalışmasını getirir. Kabul ölçütü: iki kullanıcı, iki hesap, üç proje oluşturulur; her kullanıcı yalnız üyesi olduğu ya da sahibi olduğu hesaptaki projeleri görür.
+
+İş 2'den gelen kurallar (karar 0008): uygulama rolünün `account` ve `app_user` üzerinde yetkisi yoktur; `project` ve `account_member` hesap düzeyinde, proje verisi taşıyan tablolar proje düzeyinde satır kuralıyla korunur; kural, veri tabanı oturumundaki `app.account_id` ve `app.project_id` değerlerine bakar.
+
+Tasarım kodlanmadan önce tarafsız bir denetimden geçti. İlk taslaktaki iki ciddi sorun orada bulundu: işlevlerin yalnız yönetici hesap süper kullanıcı olduğu için çalışacak olması, ve kapsamın bağlantı havuzu üzerinden bir istekten ötekine sızabilmesi. Aşağıdaki tasarım ikisini de giderir.
+
+### İş 3'ün bölünmesi
+
+Projeye davet, davet edilen kişiye bir proje rolü verir. Roller hazır paketlerle gelir; paket kurulmadan projede rol yoktur. Bu yüzden davet paket kurulumundan sonradır:
+
+| Parça | Kapsam | İş 3 kabul ölçütü |
+| --- | --- | --- |
+| 3a | Kayıt, giriş, çıkış (bitti) | Parola hiçbir yerde düz metin durmaz |
+| 3b | Firma hesabı, proje açma, proje listesi, projeye girme ve kapsam | İki kullanıcı, iki hesap, üç proje |
+| 3c | Proje açarken paket kurulumu ve geri alınması | Paketle ilgili dört ölçüt |
+| 3d | Projeye davet | (iş listesindeki "projeye davet" maddesi) |
+
+## Karar
+
+### 1. Kim neyi yapar
+
+- Giriş yapmış her kişi bir firma hesabı açabilir; açan kişi o hesabın sahibi olur. Bir kişi birden çok hesapta bulunabilir.
+- Projeyi yalnız hesap sahibi açar (`docs/01-mimari.md`). Açan kişi projenin üyesi olur; proje rolü henüz yoktur (roller 3c'de paketle gelir ve açan kişiye yönetici rolü orada verilir).
+- Görünürlük: hesap sahibi hesabındaki bütün projeleri görür; öteki kişiler yalnız etkin üyesi oldukları projeleri görür. `project_manager` hesap rolü 3b'de hesap genelinde görünürlük vermez; o rolün kapsamı İş 4'te belirlenir.
+- Askıya alınmış ya da kapatılmış bir hesabın projeleri kimseye listelenmez ve girilemez; hesabın kendisi durumuyla listelenir. Arşivlenmiş proje listelenir ve girilebilir. Proje açmak için hesap etkin olmalıdır.
+- Sınırlar: bir kişi en çok 20 firma hesabı açabilir; bir hesapta en çok 200 proje olabilir. Hiçbir şey silinmediği için (kural 4) sınırsız oluşturma kalıcı çöp bırakırdı. Sayılar SQL içinde sabittir ve satır kilidi altında denetlenir; oluşturma işlevleri yalnız `READ COMMITTED` yalıtım düzeyinde çalışır (daha yüksek düzeyde sayım eski görüntüyü okur ve sınır atlanırdı; tarafsız denetim bunu gösterdi).
+- 3b'de hesaba ya da projeye başka kişi eklemenin yolu yoktur; o 3d ile gelir. Uygulama rolünden `project_member` üzerinde ekleme ve `active`, `role_keys` güncelleme yetkisi de geri alınır; üyelik 3d'de işlevlerle açılır. Testler ikinci üyeyi yönetici hesapla ekler.
+
+### 2. Yeni proje neyle başlar
+
+3b'de açılan projenin henüz tanımı yoktur (`current_definition_id` boş). Tanım, paket kurulumuyla birlikte 3c'de yazılır. Tanımı olmayan proje listede "Kurulum bekliyor" olarak görünür ve içine girildiğinde yalnız özet sayfası açılır.
+
+Projenin alanları: ad (zorunlu), kod (isteğe bağlı kısa ad; hesap içinde benzersiz; `^[A-Z0-9][A-Z0-9_-]{0,19}$`, sunucu ASCII harfleri büyütür), saat dilimi (IANA adı; `pg_timezone_names` içinde aranır; sunucu ayarına bağlı `localtime` gibi adlar ile `posix/` ve `right/` önekliler kabul edilmez). Sunucu, tarayıcıların hâlâ bildirdiği eski IANA adlarını (`Asia/Calcutta`, `Europe/Kiev` gibi) kabul eder ve yerine geçen güncel adı (`Asia/Kolkata`, `Europe/Kyiv`) saklar. Yeni proje her zaman etkin başlar.
+
+Hesap ve proje adları, 3a'daki ad kuralının genel haliyle denetlenir (yasak karakterler, en az bir harf ya da rakam, en çok 120 karakter). Kural tek bir SQL yardımcısında (`qualitek_label_ok`) ve onun JavaScript karşılığında durur; tabloya da `CHECK` olarak yazılır, çünkü uygulama rolü proje adını doğrudan güncelleyebilir.
+
+### 3. Aynı istek iki kez gelirse
+
+Yeni hesabın ve projenin kimliğini istemci üretir ve isteğe koyar (form başına bir kez). Aynı kimlikle ikinci istek yeni satır oluşturmaz: satırı aynı kişi oluşturduysa saklanan satır geri döner (`replayed`), başkası oluşturduysa `conflict` döner. Böylece çift tıklama ya da ağ tekrarı kalıcı bir kopya bırakmaz.
+
+### 4. Kapsam: her istek hangi hesap ve proje için çalışır
+
+- Kapsam çerezde ya da sunucu belleğinde tutulmaz; adresin parçasıdır. Proje içindeki her uç nokta `/api/projects/:projectId/...` biçimindedir. İki sekmede iki ayrı proje açık olabilir ve bir isteğin hangi projeye gittiği her zaman bellidir.
+- Kapsam yalnız tek bir işlevle çalışır: `runInProjectScope`. Bu işlev bir işlem açar; işlemin içinde "bu oturum bu projeye girebilir mi" diye sorar; cevap hayırsa hiçbir şey çalıştırmadan çıkar (404); evetse `set_config('app.account_id', …, true)` ve `set_config('app.project_id', …, true)` ile kapsamı o işleme yazar ve işleyiciyi o işlemin içinde çalıştırır. İşlem bitince kapsam kendiliğinden düşer (denetimde denendi: onay, geri alma, hata ve kayıt noktasından sonra).
+- İşlev bir ara katman değildir; rota yardımcısı onu gövde okunup doğrulandıktan sonra çağırır. İşlem yalnız işleyici başarı cevabı döndürdüğünde onaylanır; işleyici hata cevabı döndürürse ya da hata atarsa yazdığı her şey geri alınır (hata cevabı yine istemciye gider). Bağlantı elle alınmaz; işlem Kysely'nin `transaction().execute()` çağrısıyla yürür (açık işlemle havuza dönen bir bağlantı kapsamını sonraki isteğe taşır; denetimde denendi).
+- Gövde okuma, doğrulama ve dış çağrılar kapsamdan önce biter; işleyici akış göndermez. Sonraki işlerde dosya yükleme kapsamın içinde çalışmaz. Havuzda yalnız 10 bağlantı vardır.
+- Okuma istekleri `READ ONLY` işlemde çalışır. Oturum çözümü kapsamın dışında, bugünkü yerinde kalır (o çağrı yazar).
+- Havuz seçeneklerine `idle_in_transaction_session_timeout` (10 sn) eklenir.
+- İç içe kapsam yoktur; yardımcı, zaten bir kapsam açıkken çağrılırsa hata verir.
+- İşleyiciler bağlantı havuzuna erişemez; yalnız kapsamlı işlem tutamacını (`ScopedDb`) alır. `/api/projects/:projectId` altındaki her rotanın bu yardımcıyla kaydedildiğini bir test sınar.
+- `project` satır kuralı sıkılaştırılır: oturumda proje kimliği yazılıysa yalnız o proje satırı görünür (bugün aynı hesabın bütün projeleri görünüyordu). Proje kapsamında çalışan işleyiciler `account_member` tablosunu okumaz.
+- Sorgu katmanı Kysely'dir (MIT, bağımlılıksız); `@qualitek/db` içinde durur. Tablo tipleri elle yazılır, yalnız kullanılan tablolar için; bir test tip tanımını gerçek katalogla karşılaştırır.
+
+### 5. Veri tabanına erişim yolu
+
+Kapsam belirlenmeden önce yapılması gereken işler satır kuralının arkasından yapılamaz. Bunlar 3a'daki kurallarla yazılmış `SECURITY DEFINER` işlevlerle yapılır (`search_path = ''`, şemalı adlar, dinamik SQL yok, izin listesi). İşlevler kullanıcı kimliğini parametre olarak almaz; oturum özetini alır ve kullanıcıyı kendileri bulur.
+
+**Önemli kural.** Proje ve üyelik tablolarında satır kuralı tablo sahibine de uygulanır (`FORCE`). İşlevler sahibin yetkisiyle çalıştığı için, sahip hesap süper kullanıcı değilse ve `BYPASSRLS` taşımıyorsa bu işlevler hiçbir satır göremez. Bu yüzden göçleri çalıştıran hesap süper kullanıcı ya da `BYPASSRLS` yetkili olmalıdır; 0008 göçü bunu ilk deyiminde denetler ve değilse iki dilde hatayla durur. Sonuç: bu işlevlerin içinde satır kuralı koruma sağlamaz; her sorgu, kendi bulduğu kullanıcıya göre süzer ve bunu yalnız testler güvenceye alır.
+
+Verilen işlevler:
+
+| İşlev | Ne yapar | Ne döndürür |
+| --- | --- | --- |
+| `app_account_create(p_token_hash, p_account_id, p_name)` | Kullanıcıyı bulur; kişi başına 20 sınırını kilit altında denetler; hesabı ve sahibin üyelik satırını ekler | `outcome` (`created`, `replayed`, `conflict`, `limit_reached`, `not_authenticated`), hesap kimliği, ad, durum, oluşturulma zamanı |
+| `app_project_create(p_token_hash, p_project_id, p_account_id, p_name, p_code, p_timezone)` | Kullanıcıyı bulur; hesap yoksa, etkin değilse ya da kişi üyesi değilse `not_found` (üçü de aynı cevap), üye ama sahip değilse `forbidden`; hesap başına 200 sınırını kilit altında denetler; proje satırını ve açan kişinin üyelik satırını ekler | `outcome` (`created`, `replayed`, `conflict`, `code_taken`, `limit_reached`, `forbidden`, `not_found`, `not_authenticated`), proje kimliği, ad, kod, saat dilimi, durum, oluşturulma zamanı |
+| `app_my_accounts(p_token_hash)` | Kişinin üyesi olduğu hesaplar ve görebildiği projelerin hesapları; ada göre sıralı | Hesap kimliği, ad, durum, hesap rolü (hesap üyeliği yoksa boş) |
+| `app_my_projects(p_token_hash)` | Görünürlük kuralına göre projeler | Proje kimliği, hesap kimliği, ad, kod, saat dilimi, durum, tanımı var mı, oluşturulma zamanı |
+| `app_project_access(p_token_hash, p_project_id)` | Kapsam için yetki sorusu | Hesap kimliği, hesap rolü, üye mi, proje rolleri, taraf, proje durumu, tanımı var mı; erişim yoksa satır yok |
+
+- Yazan işlevler sonucu `outcome` sütunuyla bildirir; okuyan işlevler geçersiz oturumda satır döndürmez; geçersiz girdi `QK010` ile reddedilir.
+- "Proje yok", "erişimin yok", "hesap etkin değil" ve "oturum geçersiz" `app_project_access` için aynı cevaptır (satır yok). Bu işlevle başka bir hesabın proje kimliği yoklanarak var olup olmadığı öğrenilemez. (Oluşturma işlevlerinde `conflict` cevabı, gönderilen kimliğin başkasına ait olarak var olduğunu söyler; kimlik rastgeledir ve bilen zaten elinde tutuyordur.)
+- İki özel yardımcı vardır ve uygulama çalıştıramaz: `app_session_user_id` (oturum özetinden kullanıcı; `auth_session_user` ile aynı geçerlilik kuralı, yazmaz) ve `app_can_see_project` (tek görünürlük koşulu).
+- Yetki daraltması: uygulama rolünden `project` üzerinde `INSERT`, `account_member` üzerinde `INSERT` ve `UPDATE` geri alınır. Oluşturma artık yalnız işlevlerle yapılır; proje kapsamında çalışan bir işleyicideki hata kendini hesap sahibi yapamaz.
+
+### 6. Uç noktalar
+
+Hepsi oturum ister (401 `not_authenticated`), 3a'nın istek denetimlerinden geçer ve `Cache-Control: no-store` taşır. `no-store` ve 8 KiB gövde sınırı artık bütün `/api/*` için geçerlidir. Adresteki kimlik UUID biçiminde değilse veri tabanına gidilmeden 404 `not_found` döner.
+
+| Uç nokta | İstek | Başarı | Hatalar |
+| --- | --- | --- | --- |
+| `GET /api/projects` | | 200 `{ accounts: [{ id, name, status, role, canCreateProject, projects: [{ id, name, code, timezone, status, setupPending, createdAt }] }] }` | 401 |
+| `POST /api/accounts` | `{ id, name }` | 201 (yeni) ya da 200 (tekrar) `{ account: { id, name, status, role, canCreateProject, projects: [] } }` | 400, 401, 409 `conflict`, 409 `limit_reached` |
+| `POST /api/accounts/:accountId/projects` | `{ id, name, code, timezone }` | 201 ya da 200 `{ project: { id, accountId, name, code, timezone, status, setupPending, createdAt } }` | 400, 401, 403 `forbidden`, 404, 409 `code_taken`, `conflict`, `limit_reached` |
+| `GET /api/projects/:projectId` | | 200 `{ project: { id, accountId, accountName, name, code, timezone, status, setupPending, createdAt }, access: { accountRole, isMember, roleKeys } }` | 401, 404 |
+
+`role` değeri `owner`, `project_manager`, `member` ya da boştur. Doğrulama hatası alanları: `id` (`invalid`), `name` (`required`, `too_long`, `invalid_characters`), `code` (`invalid`), `timezone` (`required`, `invalid`). Sayfalama yoktur; sınırlar liste boyunu bağlar.
+
+### 7. Ekranlar
+
+- Başlangıç sayfası hesapları ve projeleri listeler. Hiç hesap yoksa açıklamalı boş durum ve "Firma hesabı oluştur" düğmesi görünür. Hesap sahibine "Yeni proje" düğmesi görünür.
+- Adresler: `/`, `/accounts/new`, `/accounts/:id/projects/new`, `/projects/:id`. Giriş yapmamış kişi `/login?next=…` adresine gider ve girişten sonra istediği sayfaya döner (`next` yalnız aynı sitedeki bir yol olabilir).
+- Yönlendirme kitaplığı eklenmez; mevcut küçük yönlendirici desen eşleştirmeyle genişletilir. Kitaplık kararı uygulama kabuğu işine kalır.
+- Sözler: firma hesabı için "Firma hesabı" (hiçbir zaman yalnız "firma" denmez; o söz projedeki taraf için kullanılıyor), "Hesap sahibi", "Proje", "Yeni proje", "Projelerim", "Kurulum bekliyor", "Proje kodu", "Saat dilimi".
+- Hız hedefleri karar 0009; proje listesi 20 hesap ve hesap başına 200 projeyle ölçülür.
+
+### 8. İşlem ve geçmiş
+
+Hesap ve proje açma platform işlemleridir; proje içi geçmiş tabloları (`operation`, `record_change`) proje verisi içindir ve bunlar için kullanılmaz. Kimin ne zaman açtığı `created_by` ve `created_at` sütunlarında durur ve bu sütunlar değiştirilemez (karar 0008).
+
+## Gerekçe
+
+- Kapsamın adreste durması, hangi isteğin hangi projeye gittiğini açık ve sınanabilir kılar.
+- İşlem düzeyinde `set_config`, bağlantı havuzuyla güvenli olan tek yoldur; tek bir işlevde toplanması, kapsamı atlayan bir sorgu yazmayı güçleştirir.
+- Oturum özetiyle çalışan işlevler, 3a'daki dersi uygular: kullanıcı kimliğini parametre alan bir işlev herkes adına çalıştırılabilir.
+- İstemcinin ürettiği kimlik, çift gönderimi kalıcı kopya bırakmadan çözer ve iş kuralı düzeyinde ad benzersizliği gerektirmez.
+
+## Vazgeçilen seçenekler
+
+| Seçenek | Neden değil |
+| --- | --- |
+| Seçili projeyi oturumda ya da çerezde tutmak | İki sekme birbirini bozar; isteğin kapsamı görünmez olur |
+| Kapsamdan önceki işleri de satır kuralıyla yapmak (`app.user_id` ayarı) | `account` ve `app_user` üzerinde uygulama rolüne yetki vermeyi gerektirir |
+| Kapsamı bir ara katman olarak yazmak | Çatı, işleyici hatasını içeride yakalar; ara katman hatadan sonra işlemi onaylardı |
+| Projeyi boş bir tanımla açmak | Boş tanım doğrulayıcıdan geçmez (zorunlu bölümler); anlamlı ilk tanım paket kurulumuyla yazılır |
+| Ayrı `GET /api/accounts` | Proje listesi hesapları zaten döndürür; tek istek yeter |
+| Yönlendirme kitaplığı, şimdi | Dört adres için gereksiz; uygulama kabuğuyla birlikte değerlendirilir |
+
+## Bilinen sınırlar
+
+- İşlevlerin içinde satır kuralı koruma sağlamaz (yukarıda "Önemli kural"); güvence testlerdedir.
+- Uygulama rolü `project.timezone` sütununu doğrudan güncelleyebilir; saat dilimi yalnız oluşturma sırasında doğrulanır.
+- "Proje yok" ile "erişim yok" arasındaki süre farkı mikrosaniye düzeyindedir.
+- Oturum, sunucunun oturumu çözmesi ile işlevin çağrılması arasında kapatılırsa yazma 401, erişim 404 alır.
+- Herkesin firma hesabı açabilmesi, tek firmalı kendi sunucusuna kurulumda istenmeyebilir; bunu kapatan ayar bekleme listesindedir.
+- Hesap ve proje adları sunucuda NFC biçimine getirilir; görünmez birleştiriciler (U+200C, U+200D) ve kenarlardaki ASCII dışı boşluklar korunur, bu yüzden birbirine benzeyen adlar yine olabilir; adlar benzersiz değildir.
+- Karışık yük altında 20 hesap × 200 projesi olan bir kişinin liste cevabı yaklaşık 720 KB'tır ve geliştirme makinesinde yaklaşık 30 ms sürer; sınırlar yükseltildiğinde sayfalama gelir.
+- Web sayfası bilinmeyen bir durum ya da rol değerini bütün liste için hata sayar; bu yüzden yeni bir durum eklemek önce web'in güncellenmesini gerektirir.
+
+## Açık kalan
+
+- `project_manager` hesap rolünün kapsamı (hesap geneli mi, proje bazında mı): İş 4.
+- Hesap ekranları (üyeler, hesap rolleri) kendi tasarımıyla gelir.

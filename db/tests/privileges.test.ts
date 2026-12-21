@@ -1,6 +1,7 @@
 // The application role: not an owner, not a superuser, no BYPASSRLS, no DELETE/TRUNCATE anywhere
 // (rule 4), no DDL, no access to the runner's table (rule 3), no access at all to account and
 // app_user (decision 0008), and UPDATE only on an explicit list of columns per table.
+import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { APP_ACCESS_ROLE } from '../src/app-role.ts'
@@ -20,6 +21,13 @@ let tables: readonly string[]
 const COMMON_IMMUTABLE = ['id', 'account_id', 'project_id', 'created_at', 'created_by']
 /** Tables the application role cannot touch at all; it reaches them only through functions. */
 const NO_ACCESS = ['account', 'app_user', 'app_session', 'auth_throttle']
+/**
+ * Tables whose rows only the SECURITY DEFINER functions of 0008 create (decision 0011 §1, §5): no
+ * INSERT for the application role. project_member memberships return in 3d through functions.
+ */
+const NO_INSERT = ['project', 'account_member', 'project_member']
+/** Tables the application role may read but never update (0008: account_member). */
+const NO_UPDATE = ['account_member']
 /** History tables and stored definition versions: SELECT and INSERT only. */
 const APPEND_ONLY = ['record_change', 'record_key_history', 'state_history', 'definition_version']
 /**
@@ -31,10 +39,10 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   app_user: [],
   app_session: [],
   auth_throttle: [],
-  account_member: ['account_role'],
+  account_member: [],
   project: ['name', 'code', 'timezone', 'current_definition_id', 'status', 'trash_days'],
   party: ['key', 'name', 'kind'],
-  project_member: ['role_keys', 'party_id', 'active'],
+  project_member: ['party_id'],
   invitation: ['role_keys', 'party_id', 'expires_at', 'accepted_at'],
   definition_version: [],
   definition_patch: ['result_version_id', 'status', 'impact', 'decided_by', 'decided_at'],
@@ -157,7 +165,7 @@ describe('application role', () => {
     expect(failures).toEqual([])
   })
 
-  it('account and app_user grant nothing; history tables take SELECT and INSERT; no table-wide UPDATE', async () => {
+  it('account and app_user grant nothing; project, account_member and project_member take no INSERT; history tables take SELECT and INSERT; no table-wide UPDATE', async () => {
     const r = await owner.query<{
       relname: string
       any_table: boolean
@@ -193,9 +201,9 @@ describe('application role', () => {
             any_table: true,
             any_column: true,
             s: true,
-            i: true,
+            i: !NO_INSERT.includes(row.relname),
             u_table: false,
-            u_column: !APPEND_ONLY.includes(row.relname),
+            u_column: !APPEND_ONLY.includes(row.relname) && !NO_UPDATE.includes(row.relname),
           }
       if (JSON.stringify({ ...row, relname: undefined }) !== JSON.stringify({ ...expected })) {
         failures.push(`${row.relname}: ${JSON.stringify(row)}`)
@@ -260,28 +268,33 @@ describe('application role', () => {
     })
   })
 
-  it('can still insert rows whose foreign keys point at account and app_user', async () => {
+  it('can still insert rows whose foreign keys point at app_user (and through project, account)', async () => {
     await inSession(app, { accountId: tenant.accountId, projectId: tenant.projectId }, async () => {
-      const userId = tenant.spareUserIds[0]
+      // party.created_by points at app_user, and the party at its project (and so its account).
+      const row = await buildRow(app, 'party', tenant)
+      expect(await attempt(app, ...insertStatement(app, 'party', row))).toMatchObject({
+        ok: true,
+        rowCount: 1,
+      })
+      const missing = await buildRow(app, 'party', tenant)
+      expect(
+        await attempt(
+          app,
+          ...insertStatement(app, 'party', { ...missing, created_by: randomUUID() }),
+        ),
+      ).toMatchObject({ ok: false, code: PG.foreignKeyViolation })
+      // From 0008 (İş 3b) account and project memberships are created only by the functions.
       const member = await attempt(
         app,
         `insert into account_member (account_id, user_id, account_role, created_by)
          values ($1, $2, 'member', $3)`,
-        [tenant.accountId, userId, tenant.userId],
+        [tenant.accountId, tenant.spareUserIds[0], tenant.userId],
       )
-      expect(member).toMatchObject({ ok: true, rowCount: 1 })
-      const missing = await attempt(
-        app,
-        `insert into account_member (account_id, user_id, account_role, created_by)
-         values ($1, gen_random_uuid(), 'member', $2)`,
-        [tenant.accountId, tenant.userId],
-      )
-      expect(missing).toMatchObject({ ok: false, code: PG.foreignKeyViolation })
-      const row = await buildRow(app, 'project_member', tenant)
-      expect(await attempt(app, ...insertStatement(app, 'project_member', row))).toMatchObject({
-        ok: true,
-        rowCount: 1,
-      })
+      expect(member).toMatchObject({ ok: false, code: PG.insufficientPrivilege })
+      const projectMember = await buildRow(app, 'project_member', tenant)
+      expect(
+        await attempt(app, ...insertStatement(app, 'project_member', projectMember)),
+      ).toMatchObject({ ok: false, code: PG.insufficientPrivilege })
     })
   })
 

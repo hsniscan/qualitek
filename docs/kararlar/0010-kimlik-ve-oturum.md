@@ -8,13 +8,14 @@ Durum: onaylandı, uygulanıyor (20 Aralık 2026). İş 3'ün ilk parçası (kay
 
 İş 2'nin bıraktığı kapı: uygulama rolünün `account` ve `app_user` üzerinde hiçbir yetkisi yoktur; erişim yalnız dar yollarla açılır ve `mfa_secret` uygulama rolünün doğrudan erişimine kapalı kalır (karar 0008).
 
-İş 3 üç parçaya bölünür; bu kayıt yalnız birincisini kapsar:
+İş 3 dört parçaya bölünür (karar 0011); bu kayıt yalnız birincisini kapsar:
 
 | Parça | Kapsam |
 | --- | --- |
 | 3a | Kayıt, giriş, çıkış, oturum; kayıt ve giriş ekranları |
-| 3b | Hesap ve proje oluşturma, projeye davet, proje seçimi; Kysely bu parçayla girer |
+| 3b | Firma hesabı ve proje oluşturma, proje listesi, projeye girme ve kapsam; Kysely bu parçayla girer |
 | 3c | Proje oluştururken paket kurulumu ve geri alınması |
+| 3d | Projeye davet |
 
 Tasarım kodlanmadan önce tarafsız bir denetimden geçti. İlk taslaktaki üç ciddi sorun bu denetimde bulundu ve aşağıdaki tasarım onları giderir: işlevlerin sahte bir geçici tabloyla kandırılabilmesi, herhangi bir kullanıcının parolasını yazabilen ve herhangi bir kullanıcı için oturum açabilen işlevler, ve eşzamanlı isteklerde çalışmayan deneme sayacı.
 

@@ -1,0 +1,280 @@
+// Helpers for the account and project function tests (decision 0011, İş 3b). Every value is made
+// up (rule 9). Users and sessions are created through auth_register, as the API does; anything
+// the functions do not offer in 3b (a second member, a status change) is done by the owner.
+import { randomUUID } from 'node:crypto'
+import type pg from 'pg'
+import { key32, register } from './auth.ts'
+
+/** The five functions of 0008 the application role may run, with their identity arguments. */
+export const ACCOUNT_FUNCTIONS: Readonly<Record<string, string>> = {
+  app_account_create: 'p_token_hash bytea, p_account_id uuid, p_name text',
+  app_project_create:
+    'p_token_hash bytea, p_project_id uuid, p_account_id uuid, p_name text, p_code text, ' +
+    'p_timezone text',
+  app_my_accounts: 'p_token_hash bytea',
+  app_my_projects: 'p_token_hash bytea',
+  app_project_access: 'p_token_hash bytea, p_project_id uuid',
+}
+
+/** Private helpers of 0008: neither the application nor PUBLIC may run them. */
+export const ACCOUNT_HELPERS: Readonly<Record<string, string>> = {
+  app_session_user_id: 'p_token_hash bytea',
+  app_can_see_project: 'p_user uuid, p_project_id uuid',
+}
+
+/** The pure label rule of 0008: the application may run it (CHECK constraints call it). */
+export const LABEL_FUNCTION = 'qualitek_label_ok(p_value text, p_max integer)'
+
+/** Raised by the 0008 guard when the migration owner cannot bypass row level security. */
+export const OWNER_CANNOT_BYPASS = 'QK011'
+
+/**
+ * Raised by app_account_create and app_project_create outside READ COMMITTED: at a higher
+ * isolation level the cap count would read the snapshot taken before the row lock (decision
+ * 0011 §1).
+ */
+export const READ_COMMITTED_REQUIRED = 'QK012'
+
+/** Caps written in the migration (decision 0011 §1). */
+export const ACCOUNTS_PER_USER = 20
+export const PROJECTS_PER_ACCOUNT = 200
+
+export interface User {
+  readonly id: string
+  readonly token: Buffer
+}
+
+/** Registers a user through auth_register and returns its id and session token hash. */
+export async function newUserWithSession(app: pg.ClientBase): Promise<User> {
+  const r = await register(app)
+  if (r.result.outcome !== 'created' || r.result.user_id === null) {
+    throw new Error(`auth_register: ${r.result.outcome}`)
+  }
+  return { id: r.result.user_id, token: r.token }
+}
+
+/** A fresh session for an existing user, inserted by the owner. */
+export async function extraSession(
+  owner: pg.ClientBase,
+  userId: string,
+  over: Partial<{ expiresIn: string; lastSeenAgo: string; revoked: boolean }> = {},
+): Promise<Buffer> {
+  const token = key32()
+  await owner.query(
+    `insert into app_session (user_id, token_hash, expires_at, last_seen_at, revoked_at)
+     values ($1, $2, now() + $3::interval, now() - $4::interval,
+             case when $5 then now() end)`,
+    [
+      userId,
+      token,
+      over.expiresIn ?? '30 days',
+      over.lastSeenAgo ?? '0 seconds',
+      over.revoked ?? false,
+    ],
+  )
+  return token
+}
+
+export interface AccountResult {
+  readonly outcome: string
+  readonly account_id: string | null
+  readonly name: string | null
+  readonly status: string | null
+  readonly created_at: Date | null
+}
+
+export async function accountCreate(
+  client: pg.ClientBase,
+  token: Buffer | null,
+  name: string | null = 'Örnek Firma Hesabı',
+  id: string | null = randomUUID(),
+): Promise<AccountResult> {
+  const r = await client.query<AccountResult>('select * from app_account_create($1, $2, $3)', [
+    token,
+    id,
+    name,
+  ])
+  const row = r.rows[0]
+  if (r.rows.length !== 1 || row === undefined) throw new Error('app_account_create: not one row')
+  return row
+}
+
+/** Creates an account and returns its id; fails the test if it is not created. */
+export async function newAccount(
+  client: pg.ClientBase,
+  user: User,
+  name?: string,
+): Promise<string> {
+  const r = await accountCreate(client, user.token, name)
+  if (r.outcome !== 'created' || r.account_id === null) throw new Error(`account: ${r.outcome}`)
+  return r.account_id
+}
+
+export interface ProjectArgs {
+  readonly id?: string | null
+  readonly name?: string | null
+  readonly code?: string | null
+  readonly timezone?: string | null
+}
+
+export interface ProjectResult {
+  readonly outcome: string
+  readonly project_id: string | null
+  readonly name: string | null
+  readonly code: string | null
+  readonly timezone: string | null
+  readonly status: string | null
+  readonly created_at: Date | null
+}
+
+export async function projectCreate(
+  client: pg.ClientBase,
+  token: Buffer | null,
+  accountId: string | null,
+  a: ProjectArgs = {},
+): Promise<ProjectResult> {
+  const r = await client.query<ProjectResult>(
+    'select * from app_project_create($1, $2, $3, $4, $5, $6)',
+    [
+      token,
+      a.id === undefined ? randomUUID() : a.id,
+      accountId,
+      a.name === undefined ? 'Örnek Proje' : a.name,
+      a.code === undefined ? null : a.code,
+      a.timezone === undefined ? 'Europe/Istanbul' : a.timezone,
+    ],
+  )
+  const row = r.rows[0]
+  if (r.rows.length !== 1 || row === undefined) throw new Error('app_project_create: not one row')
+  return row
+}
+
+/** Creates a project and returns its id; fails the test if it is not created. */
+export async function newProject(
+  client: pg.ClientBase,
+  user: User,
+  accountId: string,
+  a: ProjectArgs = {},
+): Promise<string> {
+  const r = await projectCreate(client, user.token, accountId, a)
+  if (r.outcome !== 'created' || r.project_id === null) throw new Error(`project: ${r.outcome}`)
+  return r.project_id
+}
+
+export interface MyAccount {
+  readonly account_id: string
+  readonly name: string
+  readonly status: string
+  readonly account_role: string | null
+}
+
+export async function myAccounts(
+  client: pg.ClientBase,
+  token: Buffer | null,
+): Promise<readonly MyAccount[]> {
+  return (await client.query<MyAccount>('select * from app_my_accounts($1)', [token])).rows
+}
+
+export interface MyProject {
+  readonly project_id: string
+  readonly account_id: string
+  readonly name: string
+  readonly code: string | null
+  readonly timezone: string
+  readonly status: string
+  readonly has_definition: boolean
+  readonly created_at: Date
+}
+
+export async function myProjects(
+  client: pg.ClientBase,
+  token: Buffer | null,
+): Promise<readonly MyProject[]> {
+  return (await client.query<MyProject>('select * from app_my_projects($1)', [token])).rows
+}
+
+/** The ids of the user's projects, sorted (for set comparisons). */
+export async function myProjectIds(
+  client: pg.ClientBase,
+  token: Buffer,
+): Promise<readonly string[]> {
+  return (await myProjects(client, token)).map((p) => p.project_id).toSorted()
+}
+
+export interface Access {
+  readonly account_id: string
+  readonly account_role: string | null
+  readonly is_member: boolean
+  readonly role_keys: string[]
+  readonly party_id: string | null
+  readonly project_status: string
+  readonly has_definition: boolean
+}
+
+export async function projectAccess(
+  client: pg.ClientBase,
+  token: Buffer | null,
+  projectId: string | null,
+): Promise<readonly Access[]> {
+  return (
+    await client.query<Access>('select * from app_project_access($1, $2)', [token, projectId])
+  ).rows
+}
+
+/** Adds an account membership as the owner (3b has no function for it; 3d brings one). */
+export async function addAccountMember(
+  owner: pg.ClientBase,
+  accountId: string,
+  userId: string,
+  role: 'owner' | 'project_manager' | 'member',
+): Promise<void> {
+  await owner.query(
+    `insert into account_member (account_id, user_id, account_role, created_by)
+     values ($1, $2, $3, $2)`,
+    [accountId, userId, role],
+  )
+}
+
+/** Adds (or reactivates) a project membership as the owner. */
+export async function addProjectMember(
+  owner: pg.ClientBase,
+  projectId: string,
+  userId: string,
+  roleKeys: readonly string[] = [],
+): Promise<void> {
+  await owner.query(
+    `insert into project_member (account_id, project_id, user_id, role_keys, created_by)
+     select p.account_id, p.id, $2, $3, $2 from project p where p.id = $1
+     on conflict (project_id, user_id) do update set active = true, role_keys = excluded.role_keys`,
+    [projectId, userId, roleKeys],
+  )
+}
+
+export async function setProjectMemberActive(
+  owner: pg.ClientBase,
+  projectId: string,
+  userId: string,
+  active: boolean,
+): Promise<void> {
+  const r = await owner.query(
+    'update project_member set active = $3 where project_id = $1 and user_id = $2',
+    [projectId, userId, active],
+  )
+  if (r.rowCount !== 1) throw new Error('project_member row not found')
+}
+
+export async function setAccountStatus(
+  owner: pg.ClientBase,
+  accountId: string,
+  status: 'active' | 'suspended' | 'closed',
+): Promise<void> {
+  await owner.query('update account set status = $2 where id = $1', [accountId, status])
+}
+
+export async function setProjectStatus(
+  owner: pg.ClientBase,
+  projectId: string,
+  status: 'active' | 'archived',
+): Promise<void> {
+  await owner.query('update project set status = $2 where id = $1', [projectId, status])
+}

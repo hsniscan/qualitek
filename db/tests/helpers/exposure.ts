@@ -25,6 +25,22 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'auth_session_revoke(p_token_hash bytea)': 'Çıkış: yalnız verilen oturumu kapatır (karar 0010).',
   'auth_session_user(p_token_hash bytea)':
     'Oturumdaki kullanıcı: geçerli oturumun sahibini döndürür (karar 0010).',
+  'app_account_create(p_token_hash bytea, p_account_id uuid, p_name text)':
+    'Firma hesabı açar: oturumdaki kişiyi sahip yapar; kişi başına 20 sınırı kilit altında ' +
+    '(karar 0011).',
+  'app_project_create(p_token_hash bytea, p_project_id uuid, p_account_id uuid, p_name text, p_code text, p_timezone text)':
+    'Proje açar: yalnız etkin hesabın sahibi; hesap başına 200 sınırı kilit altında; açanı üye ' +
+    'yapar (karar 0011).',
+  'app_my_accounts(p_token_hash bytea)':
+    'Oturumdaki kişinin hesapları: üyelikleri ve görebildiği projelerin hesapları (karar 0011).',
+  'app_my_projects(p_token_hash bytea)':
+    'Oturumdaki kişinin görebildiği projeler; görünürlük kuralının aynısı (karar 0011).',
+  'app_project_access(p_token_hash bytea, p_project_id uuid)':
+    'Kapsam sorusu: oturum bu projeye girebilir mi; erişim yoksa satır yok (karar 0011).',
+  'qualitek_label_ok(p_value text, p_max integer)':
+    'Ad kuralı; SECURITY DEFINER değil, tablo okumaz, yalnız argümanına bakar. account ve ' +
+    'project ad CHECK kısıtları onu çağırır ve PostgreSQL kısıttaki işlevin EXECUTE yetkisini ' +
+    'yazan rolde arar (karar 0011).',
 }
 
 const LEGACY_REASON =

@@ -12,6 +12,7 @@ import {
   appObjectExposureProblems,
   foreignKeyScopeProblems,
 } from './helpers/exposure.ts'
+import { ACCOUNT_FUNCTIONS, LABEL_FUNCTION } from './helpers/accounts.ts'
 import { AUTH_FUNCTIONS } from './helpers/auth.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
@@ -42,10 +43,11 @@ async function withProbe<T>(ddl: string, check: () => Promise<T>): Promise<T> {
 const exposure = (): Promise<readonly string[]> => appObjectExposureProblems(owner, appUser)
 
 describe('objects other than tables the application role could use (M4)', () => {
-  it('the allowlist holds the six login functions and the schema exposes nothing else', async () => {
+  it('the allowlist holds the six login functions, the five of 0008 and the label rule; nothing else is exposed', async () => {
     expect(Object.keys(APP_OBJECT_ALLOWLIST).toSorted()).toEqual(
-      Object.entries(AUTH_FUNCTIONS)
+      [...Object.entries(AUTH_FUNCTIONS), ...Object.entries(ACCOUNT_FUNCTIONS)]
         .map(([name, args]) => `${name}(${args})`)
+        .concat(LABEL_FUNCTION)
         .toSorted(),
     )
     expect(await exposure()).toEqual([])
@@ -57,7 +59,7 @@ describe('objects other than tables the application role could use (M4)', () => 
          join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
           and not (p.proname = any($1::text[]))
         order by p.proname`,
-      [Object.keys(AUTH_FUNCTIONS)],
+      [[...Object.keys(AUTH_FUNCTIONS), ...Object.keys(ACCOUNT_FUNCTIONS), 'qualitek_label_ok']],
     )
     expect(r.rows.length).toBeGreaterThanOrEqual(4)
     for (const row of r.rows) {

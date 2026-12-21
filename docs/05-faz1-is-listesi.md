@@ -71,13 +71,15 @@ Oku: `docs/01-mimari.md` (hesap, proje ve yetki modeli), `docs/04-veri-tabani-se
 - Proje seçimi: her istek oturumun hesap ve proje kimliğini veri tabanı oturumuna yazar.
 - Kapı (İş 2'den, karar 0008): uygulama rolünün `account` ve `app_user` üzerinde hiçbir yetkisi yok. Bu iş erişimi yalnız dar yollarla açar (satır kuralı ya da `SECURITY DEFINER` işlev), her biri için yalıtım testi ekler; `mfa_secret` uygulama rolünün doğrudan erişimine kapalı kalır.
 
+İş 3 dört parçada teslim edilir (3a kayıt ve giriş, 3b hesap, proje ve kapsam, 3c paket kurulumu, 3d davet); bölünme ve sıra `docs/kararlar/0011-hesap-proje-ve-kapsam.md` içindedir.
+
 Kabul:
-- [ ] İki kullanıcı, iki hesap, üç proje oluşturulur; her kullanıcı yalnız üyesi olduğu projeleri görür.
+- [x] İki kullanıcı, iki hesap, üç proje oluşturulur; her kullanıcı yalnız üyesi olduğu ya da sahibi olduğu hesaptaki projeleri görür.
 - [ ] `core`, `welding` ve `piping` paketleriyle açılan projenin tanımı doğrulayıcıdan geçer ve `project.packages` üç paketi sürümüyle listeler.
 - [ ] Paket kurulumu tek yama olarak yazılır ve tek adımda geri alınır.
 - [ ] Gerektirdiği paket seçilmeden kurulmak istenen paket (örneğin `core` olmadan `piping`) reddedilir ve nedeni söylenir.
 - [ ] Projede zaten bulunan bir kimliği taşıyan paket kurulmaz ve çakışan kimlik söylenir.
-- [ ] Parola düz metin olarak hiçbir yerde saklanmaz ve günlüklere yazılmaz.
+- [x] Parola düz metin olarak hiçbir yerde saklanmaz ve günlüklere yazılmaz.
 
 ## İş 4: Yetki katmanı ve rol yönetimi
 

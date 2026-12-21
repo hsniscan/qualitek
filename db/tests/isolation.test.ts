@@ -73,6 +73,15 @@ describe('catalog check (A1: the test lists the tables itself)', () => {
     expect(await exemptExposureProblems(owner, db.settings.app.user)).toEqual([])
   })
 
+  it('the application role inserts into every project-scoped table except exactly project_member', async () => {
+    const r = await owner.query<{ relname: string }>(
+      `select relname from unnest($1::text[]) as relname
+        where not has_table_privilege($2, relname, 'INSERT') order by relname`,
+      [projectTables, db.settings.app.user],
+    )
+    expect(r.rows.map((row) => row.relname)).toEqual(NO_APP_INSERT)
+  })
+
   it('every project-scoped table has a row factory (a new table must be added to the test)', () => {
     expect(projectTables.filter((t) => !(t in FACTORIES))).toEqual([])
   })
@@ -224,6 +233,13 @@ const ATTACKERS: readonly Attacker[] = [
   { label: 'C (same account, other project)', tenant: () => c },
 ]
 
+/**
+ * Project-scoped tables the application role may not insert into at all: memberships are written
+ * only by the functions of 0008 now and of 3d later (decision 0011 §1). A catalog test below keeps
+ * this list exact.
+ */
+const NO_APP_INSERT: readonly string[] = ['project_member']
+
 /** First column the application role may update, or undefined for an append-only table. */
 async function mutableColumn(table: string): Promise<string | undefined> {
   const r = await owner.query<{ attname: string }>(
@@ -343,16 +359,21 @@ describe('behaviour, every project-scoped table (A1: B and C cannot read, write 
       expect(failures).toEqual([])
     })
 
-    it('can insert its own rows in every table', async () => {
+    // project_member takes no direct insert since 0008 (decision 0011 §1): even its own rows are
+    // refused, so the control flips for that one table. The isolation of its rows is still shown
+    // above (read, count, update) and by the policy check in the catalog tests.
+    it('can insert its own rows in every table that takes inserts; project_member in none', async () => {
       const t = tenant()
       const failures: string[] = []
       for (const table of projectTables) {
         await inSession(app, sessionOf(t), async () => {
           const row = await buildRow(app, table, t)
           const outcome = await attempt(app, ...insertStatement(app, table, row))
-          if (!outcome.ok || outcome.rowCount !== 1) {
-            failures.push(`${table}: ${JSON.stringify(outcome)}`)
-          }
+          const refused = NO_APP_INSERT.includes(table)
+          const expected = refused
+            ? !outcome.ok && outcome.code === PG.insufficientPrivilege
+            : outcome.ok && outcome.rowCount === 1
+          if (!expected) failures.push(`${table}: ${JSON.stringify(outcome)}`)
         })
       }
       expect(failures).toEqual([])
@@ -411,6 +432,69 @@ describe('account-level tables: project, account_member, package', () => {
     })
   })
 
+  it('project and account_member carry exactly the account-level policies (0008 tightens project)', async () => {
+    // Deparsed by PostgreSQL on a throwaway table with the same columns, as for the project
+    // tables, so only the meaning has to match. Written here, not read from the migration.
+    const accountOnly = "account_id = nullif(current_setting('app.account_id', true), '')::uuid"
+    const projectPredicate =
+      `${accountOnly} and (nullif(current_setting('app.project_id', true), '') is null ` +
+      "or id = nullif(current_setting('app.project_id', true), '')::uuid)"
+    const deparse = async (predicate: string): Promise<string> => {
+      await owner.query('begin')
+      try {
+        await owner.query(
+          'create temporary table qualitek_policy_reference (id uuid, account_id uuid)',
+        )
+        await owner.query(
+          `create policy reference on pg_temp.qualitek_policy_reference
+             using (${predicate}) with check (${predicate})`,
+        )
+        const r = await owner.query<{ qual: string }>(
+          `select pg_get_expr(polqual, polrelid) as qual from pg_policy
+            where polrelid = 'pg_temp.qualitek_policy_reference'::regclass`,
+        )
+        return (r.rows[0]?.qual ?? '').replace(/\s+/g, ' ')
+      } finally {
+        await owner.query('rollback')
+      }
+    }
+    const actual = await owner.query<{
+      relname: string
+      polname: string
+      cmd: string
+      all_roles: boolean
+      qual: string
+      check: string
+    }>(
+      `select c.relname, p.polname, p.polcmd::text as cmd, p.polroles = '{0}'::oid[] as all_roles,
+              regexp_replace(pg_get_expr(p.polqual, p.polrelid), '\\s+', ' ', 'g') as qual,
+              regexp_replace(pg_get_expr(p.polwithcheck, p.polrelid), '\\s+', ' ', 'g') as check
+         from pg_policy p join pg_class c on c.oid = p.polrelid
+        where c.relname in ('project', 'account_member') order by c.relname`,
+    )
+    const memberText = await deparse(accountOnly)
+    const projectText = await deparse(projectPredicate)
+    expect(projectText).toMatch(/app\.project_id/)
+    expect(actual.rows).toEqual([
+      {
+        relname: 'account_member',
+        polname: 'account_isolation',
+        cmd: '*',
+        all_roles: true,
+        qual: memberText,
+        check: memberText,
+      },
+      {
+        relname: 'project',
+        polname: 'account_isolation',
+        cmd: '*',
+        all_roles: true,
+        qual: projectText,
+        check: projectText,
+      },
+    ])
+  })
+
   it("C's account session sees both projects of its own account (account-level scope)", async () => {
     await inSession(app, { accountId: c.accountId, projectId: null }, async () => {
       const r = await app.query<{ id: string }>('select id from project order by id')
@@ -418,7 +502,11 @@ describe('account-level tables: project, account_member, package', () => {
     })
   })
 
-  it("B's account session cannot create a project or a membership in A's account", async () => {
+  // From 0008 (İş 3b) the application role has no INSERT on project and account_member at all
+  // (decision 0011 §5): rows are created only by app_account_create and app_project_create. The
+  // test keeps its purpose (B cannot create anything in A's account) and now asserts that even B's
+  // own account takes no direct insert.
+  it("B's account session cannot create a project or a membership, in A's account or its own", async () => {
     await inSession(app, { accountId: b.accountId, projectId: null }, async () => {
       const project = await attempt(
         app,
@@ -438,7 +526,14 @@ describe('account-level tables: project, account_member, package', () => {
         'insert into project (account_id, name, created_by) values ($1, $2, $3)',
         [b.accountId, 'Own', b.userId],
       )
-      expect(own).toMatchObject({ ok: true, rowCount: 1 })
+      expect(own.code).toBe(PG.insufficientPrivilege)
+      const ownMember = await attempt(
+        app,
+        `insert into account_member (account_id, user_id, account_role, created_by)
+         values ($1, $2, 'owner', $2)`,
+        [b.accountId, b.spareUserIds[0]],
+      )
+      expect(ownMember.code).toBe(PG.insufficientPrivilege)
     })
   })
 

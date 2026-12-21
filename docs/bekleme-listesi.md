@@ -25,3 +25,4 @@
 | Yeni parolaları sızdırılmış parola listesiyle karşılaştırma | Karar 0010, "Bu parçada olmayanlar" |
 | Üretimde sayfayı sunan katmanın güvenlik başlıkları (`Content-Security-Policy: frame-ancestors 'none'` gibi) | Karar 0010, "Bu parçada olmayanlar" |
 | Yapay zekâ üst sınırı ayarının adı ve birimi (`ai_monthly_cap_credits`): maliyet dolar olarak gösterileceği için kredi yerine tutar olmalı; `docs/01-mimari.md` içindeki "Kredi ve faturalama" başlığı da buna göre adlandırılmalı | Karar 0003, 20 Aralık 2026; Faz 3ten önce, şema ve paket birlikte değişir |
+| Firma hesabı açmayı kapatan sunucu ayarı (tek firmalı, kendi sunucusuna kurulum için) | Karar 0011, "Bilinen sınırlar"; ilk müşteri kurulumundan önce |

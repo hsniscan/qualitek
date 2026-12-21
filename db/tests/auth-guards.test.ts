@@ -18,6 +18,7 @@ import {
   sessionUser,
   setCounter,
 } from './helpers/auth.ts'
+import { ACCOUNT_FUNCTIONS, LABEL_FUNCTION } from './helpers/accounts.ts'
 import { EXEMPT_TABLES } from './helpers/catalog.ts'
 import { LEGACY_ROUTINES, appObjectExposureProblems, routineProblems } from './helpers/exposure.ts'
 import { PG, attempt, createScratchDatabase, teardown } from '../src/testing/scratch.ts'
@@ -290,7 +291,9 @@ describe('the application role reaches the tables only through the functions (gr
     expect(r.rows).toEqual(NEW_TABLES.map((relname) => ({ relname, acl: null, granted: false })))
   })
 
-  it('the application role can run exactly the six functions', async () => {
+  // From 0008 (İş 3b) also the five account and project functions and the pure label rule
+  // (accounts-guards.test.ts); nothing else.
+  it('the application role can run exactly the six functions, plus those of 0008', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -301,8 +304,9 @@ describe('the application role reaches the tables only through the functions (gr
       [appUser],
     )
     expect(r.rows.map((row) => row.name)).toEqual(
-      Object.entries(AUTH_FUNCTIONS)
+      [...Object.entries(AUTH_FUNCTIONS), ...Object.entries(ACCOUNT_FUNCTIONS)]
         .map(([name, args]) => `${name}(${args})`)
+        .concat(LABEL_FUNCTION)
         .toSorted(),
     )
     expect(await appObjectExposureProblems(owner, appUser)).toEqual([])

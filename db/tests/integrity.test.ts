@@ -52,12 +52,19 @@ describe('a child row cannot point at a parent in another project', () => {
     })
   })
 
+  // The application role cannot insert into project_member since 0008 (decision 0011 §1), so the
+  // foreign key is shown as the owner, in B's scope: the owner bypasses row level security, not
+  // foreign keys.
   it("project_member in B cannot name A's party", async () => {
-    await asB(async () => {
-      expect(await insertAsB('project_member', { party_id: a.partyId })).toMatchObject({
-        ok: false,
-        code: PG.foreignKeyViolation,
+    await inSession(owner, { accountId: b.accountId, projectId: b.projectId }, async () => {
+      const row = await buildRow(owner, 'project_member', b)
+      expect(await attempt(owner, ...insertStatement(owner, 'project_member', row))).toMatchObject({
+        ok: true,
       })
+      const foreign = { ...(await buildRow(owner, 'project_member', b)), party_id: a.partyId }
+      expect(
+        await attempt(owner, ...insertStatement(owner, 'project_member', foreign)),
+      ).toMatchObject({ ok: false, code: PG.foreignKeyViolation })
     })
   })
 
