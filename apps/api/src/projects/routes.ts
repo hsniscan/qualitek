@@ -268,7 +268,7 @@ export function projectRoutes(
     method: 'get',
     path: '',
     mode: 'read',
-    beforeScope: ({ tokenHash }) => store.myAccounts(tokenHash),
+    beforeScope: async ({ tokenHash }) => ({ ok: true, value: await store.myAccounts(tokenHash) }),
     handler: readProject,
   })
   return app

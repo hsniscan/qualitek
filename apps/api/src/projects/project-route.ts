@@ -1,15 +1,24 @@
 // Routes inside a project (decision 0011 §4). Every route under /api/projects/:projectId is
 // registered with projectRoute, which does, in this order: the session (requireSession), the path
 // id (404 without touching the database), the body (read and validated for write routes), an
-// optional call before the scope, and only then the handler inside runInProjectScope. A handler
-// receives the scoped transaction, the scope, the validated input and what the call before the
-// scope returned: never the context, the pool or the unscoped Kysely instance. The scope is not a
-// middleware: Hono catches a handler's error inside, and a middleware would then commit.
+// optional call before the scope (beforeScope), and only then the handler inside
+// runInProjectScope. A handler receives the scoped transaction, the scope, the validated input and
+// what beforeScope returned: never the context, the pool or the unscoped Kysely instance. The
+// scope is not a middleware: Hono catches a handler's error inside, and a middleware would then
+// commit.
+// beforeScope makes only session-filtered store calls, in-memory counter checks and pure
+// computation on data already in memory (decision 0012 §3a). It writes nothing to the database and
+// runs no SQL on the project's data; the project id it receives is only well formed, access to it
+// is not checked yet. It may end the request with an error reply, and then the scope never opens;
+// it can never answer success. An access check made here only saves work: the one that counts is
+// made inside the scope. An error it throws is answered by app.onError (500, 503 when the database
+// is unreachable or times out, 400 for a refused argument) and opens no scope in any of these
+// cases. It never changes ctx or anything in it: the handler receives the same input object.
 // The transaction commits only when the handler returns a success reply. An error reply rolls
 // everything the handler wrote back and is still sent to the client; a thrown error rolls back
 // too and answers 500.
-import type { Hono } from 'hono'
-import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import type { Context, Hono } from 'hono'
+import type { ClientErrorStatusCode, ServerErrorStatusCode } from 'hono/utils/http-status'
 import type { ProjectScope, ScopeMode, ScopeRequest, ScopedDb } from '@qualitek/db/query'
 import type { AuthStore } from '../auth/auth-store.ts'
 import { requireSession, type AuthEnv } from '../auth/routes.ts'
@@ -29,7 +38,7 @@ export type ProjectReply =
   | { readonly ok: true; readonly status: 200 | 201; readonly data: unknown }
   | {
       readonly ok: false
-      readonly status: ContentfulStatusCode
+      readonly status: ClientErrorStatusCode | ServerErrorStatusCode
       readonly code: string
       readonly details?: unknown
     }
@@ -40,12 +49,32 @@ export const replyOk = (data: unknown, status: 200 | 201 = 200): ProjectReply =>
   data,
 })
 
+/** An error answer: the only kind of reply that may skip the scope or roll it back. */
+export type ProjectErrorReply = ProjectReply & { readonly ok: false }
+
 /** Answered the same way as a project the session may not enter. */
-export const replyNotFound: ProjectReply = { ok: false, status: 404, code: 'not_found' }
+export const replyNotFound: ProjectErrorReply = { ok: false, status: 404, code: 'not_found' }
 
 export type Validated<I> =
   | { readonly ok: true; readonly value: I }
   | { readonly ok: false; readonly fields: readonly unknown[] }
+
+/**
+ * Runs before the scope, outside any transaction, for what cannot or should not be done inside it
+ * (the application role cannot read `account`; heavy work must not hold a connection). `input` is
+ * the validated body (undefined without `validate`). `ok: true` opens the scope and hands `value`
+ * to the handler; `ok: false` sends the error reply as it is and the scope never opens. See the
+ * file comment for what may be called here.
+ */
+export type BeforeScope<I, B> = (ctx: {
+  readonly tokenHash: Buffer
+  readonly userId: string
+  readonly projectId: string
+  readonly input: I
+}) => Promise<
+  | { readonly ok: true; readonly value: B }
+  | { readonly ok: false; readonly reply: ProjectErrorReply }
+>
 
 export type ProjectMethod = 'get' | 'post' | 'put' | 'patch' | 'delete'
 
@@ -56,11 +85,7 @@ export interface ProjectRouteSpec<I, B> {
   readonly mode: ScopeMode
   /** Required for every method but get: validates the JSON body before the scope opens. */
   readonly validate?: (body: Record<string, unknown>) => Validated<I>
-  /**
-   * Runs before the scope, outside any transaction, for what cannot be read inside it (the
-   * application role cannot read `account`). Only session-filtered store calls belong here.
-   */
-  readonly beforeScope?: (session: { readonly tokenHash: Buffer }) => Promise<B>
+  readonly beforeScope?: BeforeScope<I, B>
   readonly handler: (
     tx: ScopedDb,
     scope: ProjectScope,
@@ -99,17 +124,25 @@ const METHODS: Readonly<Record<ProjectMethod, string>> = {
  */
 class RollbackReply extends Error {
   override readonly name = 'RollbackReply'
-  readonly reply: ProjectReply & { readonly ok: false }
-  constructor(reply: ProjectReply & { readonly ok: false }) {
+  readonly reply: ProjectErrorReply
+  constructor(reply: ProjectErrorReply) {
     super('project handler answered an error; transaction rolled back')
     this.reply = reply
   }
 }
 
+/**
+ * Fail closed: only an ok that is exactly true counts as success. A truthy value that is not (a
+ * cast, untyped data) must neither open the scope nor commit what the handler wrote.
+ */
+const isOk = <T extends { readonly ok: unknown }>(
+  reply: T,
+): reply is Extract<T, { readonly ok: true }> => reply.ok === true
+
 /** The handler's reply; an error reply is thrown so the transaction rolls back. */
 async function committedOnlyOnSuccess(run: () => Promise<ProjectReply>): Promise<ProjectReply> {
   const reply = await run()
-  if (!reply.ok) throw new RollbackReply(reply)
+  if (!isOk(reply)) throw new RollbackReply(reply)
   return reply
 }
 
@@ -129,6 +162,10 @@ async function replyOf(
     throw error
   }
 }
+
+/** Sends an error reply, whether it came from beforeScope or from the handler. */
+const sendError = (c: Context<AuthEnv>, reply: ProjectErrorReply): Response =>
+  c.json(fail(reply.code, reply.details), reply.status)
 
 /** Registers one route under /api/projects/:projectId; see the file comment for the order. */
 export function projectRoute<I = undefined, B = undefined>(
@@ -157,15 +194,20 @@ export function projectRoute<I = undefined, B = undefined>(
     }
 
     const tokenHash = c.get('tokenHash')
-    const before = (await spec.beforeScope?.({ tokenHash })) as B
+    const userId = c.get('user').userId
+    let before = undefined as B
+    if (spec.beforeScope !== undefined) {
+      const result = await spec.beforeScope({ tokenHash, userId, projectId, input })
+      if (!isOk(result)) return sendError(c, result.reply)
+      before = result.value
+    }
+
     const reply = await replyOf(
       deps.runScope,
-      { tokenHash, userId: c.get('user').userId, projectId, mode: spec.mode },
+      { tokenHash, userId, projectId, mode: spec.mode },
       (tx, scope) => spec.handler(tx, scope, input, before),
     )
-    return reply.ok
-      ? c.json(ok(reply.data), reply.status)
-      : c.json(fail(reply.code, reply.details), reply.status)
+    return isOk(reply) ? c.json(ok(reply.data), reply.status) : sendError(c, reply)
   }
   registered.add(session)
   registered.add(handler)
