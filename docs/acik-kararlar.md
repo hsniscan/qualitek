@@ -2,7 +2,44 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an proje sahibinden beklenen açık karar yok. Şimdilik ertelenen konular aşağıda "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an dokuz açık karar var; hepsi projeye davet ve üyelikle ilgili ve hemen aşağıda. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+
+## Davet ve üyelik (karar bekliyor)
+
+Bunlar İş 3'ün dördüncü parçası (projeye davet ve üyelik, 3d) içindir. Önerilen seçenek hep A'dır. Kodlamaya cevaplardan sonra başlanır; beklemenin bedeli yalnız bu parçanın gecikmesidir. Tasarım: `docs/kararlar/0013-davet-ve-uyelik.md` (taslak).
+
+1. **Projeye kişiyi kim davet etsin ve çıkarsın?**
+   - A: Hesap sahibi ve o projenin "Proje yöneticisi". Yeni gelen inspektör aynı gün işe başlar. Proje yöneticisi başka bir proje yöneticisi atayamaz, hesap sahibine dokunamaz.
+   - B: Yalnız hesap sahibi. Kimin girdiği tek elden yönetilir, ama her giriş ve çıkış için siz beklenirsiniz.
+2. **Bir hesap sahibi, öteki hesap sahibini tek başına çıkarabilsin mi?** Firma hesabını açan kişi de buna dahil.
+   - A: Evet. Kimin kimi çıkardığı öteki sahiplere görünür. Yalnız çok güvendiğiniz kişiyi sahip yapın: sizi de çıkarabilir.
+   - B: Hayır, herkes sahipliği yalnız kendisi bırakır. Kimse sizi çıkaramaz, ama ulaşılamayan bir sahip de çıkarılamaz.
+3. **Daveti kabul eden kişi projeye hemen mi girsin?** Davet bağlantısı başkasının eline geçer ve o kişi davetlinin e-posta adresini de bilirse, davetli henüz kaydolmamışken onun yerine girebilir.
+   - A: Hemen girer. Kimin ne zaman girdiği listede görünür; yanlış kişiyse çıkarırsınız.
+   - B: Davet eden bir kez daha onaylar. Yanlış kişi içeri giremez, ama yeni gelen onay bekler.
+4. **Firma hesabından çıkardığınız kişiyi proje yöneticisi yeniden ekleyebilsin mi?**
+   - A: Hayır, yalnız hesap sahibi. Ayrılan kişi siz istemeden geri gelemez.
+   - B: Evet, kendi projesine ekleyebilir. İş beklemez, ama kararınız haberiniz olmadan geri alınabilir.
+5. **Hesap sahipliğini bırakan ama şirkette kalan kişi projelerinde kalsın mı?** Şirketten ayrılan kişi zaten hepsinden çıkar; soru o değil.
+   - A: Kalsın, yalnız kendi projelerini görsün. İşi yarım kalmaz. Paketi kendisi kurduğu projede yönetici olarak kalır; kişi davet etmeyi sürdürür ve o orada oldukça paket kurulumu geri alınamaz.
+   - B: Bütün projelerden çıksın, gerekirse yeniden eklensin. Daha sıkıdır, ama süren iş kesilir.
+6. **Davet edilen herkesin hangi firmadan olduğu yazılsın mı?**
+   - A: Evet. Taşeron çalışanına yanlışlıkla işveren rolü verilemez. İlk davetten önce kendi firmanızı da eklersiniz.
+   - B: Yalnız taşeron ve NDT firması gibi rollerde. Davet daha hızlıdır, ama bazı kişilerin firması boş kalır.
+   - İkisinde de "Salt okunur" rolü kime verilirse bütün firmaların kayıtlarını görür; ekran uyarır.
+   - Saha sorusu: bir kişi aynı projede iki firma adına çalışır mı? Tasarım buna izin vermiyor.
+7. **Projedeki kişilerin adını, e-postasını, rolünü ve firmasını kim görsün?**
+   - A: Hesap sahibi ve proje yöneticisi. Taşeron, öteki taşeronun ekibini görmez.
+   - B: Herkes ad, rol ve firmayı görsün, e-postayı görmesin. Kalite mühendisini bulmak kolaylaşır, ama firmalar birbirinin ekibini görür.
+8. **Davet edilip hiç katılmayan kişinin e-postası ne kadar dursun?**
+   - A: 90 gün, sonra gizlensin. Davetin yapıldığı bilgisi kalır, adres görünmez.
+   - B: Süresiz dursun. Eski davetlere bakmak kolaydır, ama kaydolmamış birinin kişisel bilgisini saklamış olursunuz.
+   - Hukuki yönünü danışmanınıza sorun.
+9. **Yeni sayı sınırları (17. karar: 3 firma hesabı, 10 proje) şimdi programa geçsin mi?**
+   - A: Evet, davet işinden hemen önce, ayrı küçük bir parça olarak. İkisi aynı bölümleri değiştirdiği için bu sıra işi iki kez yapmayı önler.
+   - B: Sonra, en geç ilk gerçek kullanıcılardan önce.
+
+Bilgi olsun diye, karar istemeyen sayılar: davet 7 gün geçerli; bir projede günde en çok 100 davet, toplam en çok 500 kişi ve 200 firma.
 
 ## Ertelenenler (şimdi karar beklenmiyor)
 
@@ -11,7 +48,6 @@ Bunlar için şimdi karar gerekmiyor. Her birinin yanında ne zaman yeniden ele 
 - **Ücretli fiyat paketlerinin sayıları** (18. karar): ücretsiz paketteki kullanıcı sayısı, ücretli paketlerin proje ve kullanıcı sınırları, fiyatlar. Faz 3'teki bakiye ve ödeme işlerinden önce.
 - **Unvan ve vergi numarası** (22. karar): ödeme sağlayıcısı seçilirken.
 - **Bireysel ya da kurumsal firma hesabı ayrımı** (23. karar): Faz 3'te, fiyat paketi olarak.
-- **Yeni sayı sınırlarının programa geçmesi** (17. karar): en geç ilk gerçek kullanıcılardan önce; ne zaman yapılacağı size sorulacak.
 - **Firma hesabı açma izninin nasıl tutulacağı** (19. karar): en geç ilk gerçek kullanıcılardan önce; önce tasarımı yazılıp denetlenir.
 - **"Kendisine atanan iş" neye bakılarak belirlenir** (20. karar): rollerin ve yetkilerin uygulandığı iş (İş 4) tasarlanırken size saha sorusu olarak sorulacak.
 
