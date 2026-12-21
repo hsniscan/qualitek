@@ -1,6 +1,6 @@
 # 0011: Hesap, proje ve kapsam
 
-Durum: onaylandı, uygulanıyor (21 Aralık 2026). İş 3'ün ikinci parçası (3b) bu tasarımla yazılır. Proje sahibi dört seçimi önerildiği gibi onayladı: hesap sahibi bütün projeleri görür; kişi başına 20 firma hesabı ve hesap başına 200 proje sınırı; giriş yapan herkes firma hesabı açabilir; ekranda "Firma hesabı" denir.
+Durum: onaylandı, uygulanıyor (21 Aralık 2026). İş 3'ün ikinci parçası (3b) bu tasarımla yazılır. Proje sahibi dört seçimi önerildiği gibi onayladı: hesap sahibi bütün projeleri görür; kişi başına 20 firma hesabı ve hesap başına 200 proje sınırı; giriş yapan herkes firma hesabı açabilir; ekranda "Firma hesabı" denir. Sınırlar ve firma hesabını kimin açacağı aynı gün yeniden karara bağlandı (kişi başına 3 firma hesabı, hesap başına 10 proje; pilot dönemde yalnız izin verilen kişiler); kod henüz değişmedi, aşağıda "Sonradan karara bağlananlar".
 
 ## Bağlam
 
@@ -25,11 +25,11 @@ Projeye davet, davet edilen kişiye bir proje rolü verir. Roller hazır paketle
 
 ### 1. Kim neyi yapar
 
-- Giriş yapmış her kişi bir firma hesabı açabilir; açan kişi o hesabın sahibi olur. Bir kişi birden çok hesapta bulunabilir.
+- Giriş yapmış her kişi bir firma hesabı açabilir; açan kişi o hesabın sahibi olur. Bir kişi birden çok hesapta bulunabilir. (Firma hesabını kimin açacağı 21 Aralık'ta yeniden karara bağlandı, kod henüz değişmedi; aşağıda "Sonradan karara bağlananlar", 5. madde.)
 - Projeyi yalnız hesap sahibi açar (`docs/01-mimari.md`). Açan kişi projenin üyesi olur; proje rolü henüz yoktur (roller 3c'de paketle gelir ve açan kişiye yönetici rolü orada verilir).
 - Görünürlük: hesap sahibi hesabındaki bütün projeleri görür; öteki kişiler yalnız etkin üyesi oldukları projeleri görür. `project_manager` hesap rolü 3b'de hesap genelinde görünürlük vermez; o rolün kapsamı İş 4'te belirlenir.
 - Askıya alınmış ya da kapatılmış bir hesabın projeleri kimseye listelenmez ve girilemez; hesabın kendisi durumuyla listelenir. Arşivlenmiş proje listelenir ve girilebilir. Proje açmak için hesap etkin olmalıdır.
-- Sınırlar: bir kişi en çok 20 firma hesabı açabilir; bir hesapta en çok 200 proje olabilir. Hiçbir şey silinmediği için (kural 4) sınırsız oluşturma kalıcı çöp bırakırdı. Sayılar SQL içinde sabittir ve satır kilidi altında denetlenir; oluşturma işlevleri yalnız `READ COMMITTED` yalıtım düzeyinde çalışır (daha yüksek düzeyde sayım eski görüntüyü okur ve sınır atlanırdı; tarafsız denetim bunu gösterdi).
+- Sınırlar: bir kişi en çok 20 firma hesabı açabilir; bir hesapta en çok 200 proje olabilir. Hiçbir şey silinmediği için (kural 4) sınırsız oluşturma kalıcı çöp bırakırdı. Sayılar SQL içinde sabittir ve satır kilidi altında denetlenir; oluşturma işlevleri yalnız `READ COMMITTED` yalıtım düzeyinde çalışır (daha yüksek düzeyde sayım eski görüntüyü okur ve sınır atlanırdı; tarafsız denetim bunu gösterdi). 21 Aralık'ta sınırlar 3 ve 10 olarak karara bağlandı, kod henüz değişmedi; aşağıda "Sonradan karara bağlananlar", 4. madde.
 - 3b'de hesaba ya da projeye başka kişi eklemenin yolu yoktur; o 3d ile gelir. Uygulama rolünden `project_member` üzerinde ekleme ve `active`, `role_keys` güncelleme yetkisi de geri alınır; üyelik 3d'de işlevlerle açılır. Testler ikinci üyeyi yönetici hesapla ekler.
 
 ### 2. Yeni proje neyle başlar
@@ -97,7 +97,7 @@ Hepsi oturum ister (401 `not_authenticated`), 3a'nın istek denetimlerinden geç
 - Adresler: `/`, `/accounts/new`, `/accounts/:id/projects/new`, `/projects/:id`. Giriş yapmamış kişi `/login?next=…` adresine gider ve girişten sonra istediği sayfaya döner (`next` yalnız aynı sitedeki bir yol olabilir).
 - Yönlendirme kitaplığı eklenmez; mevcut küçük yönlendirici desen eşleştirmeyle genişletilir. Kitaplık kararı uygulama kabuğu işine kalır.
 - Sözler: firma hesabı için "Firma hesabı" (hiçbir zaman yalnız "firma" denmez; o söz projedeki taraf için kullanılıyor), "Hesap sahibi", "Proje", "Yeni proje", "Projelerim", "Kurulum bekliyor", "Proje kodu", "Saat dilimi".
-- Hız hedefleri karar 0009; proje listesi 20 hesap ve hesap başına 200 projeyle ölçülür.
+- Hız hedefleri karar 0009; proje listesi 20 hesap ve hesap başına 200 projeyle ölçülür (sınırlar inince yeni sayılarla yenilenir; aşağıda "Sonradan karara bağlananlar", 4. madde).
 
 ### 8. İşlem ve geçmiş
 
@@ -127,9 +127,9 @@ Hesap ve proje açma platform işlemleridir; proje içi geçmiş tabloları (`op
 - Uygulama rolü `project.timezone` sütununu doğrudan güncelleyebilir; saat dilimi yalnız oluşturma sırasında doğrulanır.
 - "Proje yok" ile "erişim yok" arasındaki süre farkı mikrosaniye düzeyindedir.
 - Oturum, sunucunun oturumu çözmesi ile işlevin çağrılması arasında kapatılırsa yazma 401, erişim 404 alır.
-- Herkesin firma hesabı açabilmesi, tek firmalı kendi sunucusuna kurulumda istenmeyebilir; bunu kapatan ayar bekleme listesindedir.
+- Herkesin firma hesabı açabilmesi, tek firmalı kendi sunucusuna kurulumda istenmeyebilir; bunu kapatan ayar bekleme listesindedir. 21 Aralık'ta pilot dönemde yalnız izin verilen kişilerin açabilmesi karara bağlandı, kod henüz değişmedi; aşağıda "Sonradan karara bağlananlar", 5. madde.
 - Hesap ve proje adları sunucuda NFC biçimine getirilir; görünmez birleştiriciler (U+200C, U+200D) ve kenarlardaki ASCII dışı boşluklar korunur, bu yüzden birbirine benzeyen adlar yine olabilir; adlar benzersiz değildir.
-- Karışık yük altında 20 hesap × 200 projesi olan bir kişinin liste cevabı yaklaşık 720 KB'tır ve geliştirme makinesinde yaklaşık 30 ms sürer; sınırlar yükseltildiğinde sayfalama gelir.
+- Karışık yük altında 20 hesap × 200 projesi olan bir kişinin liste cevabı yaklaşık 720 KB'tır ve geliştirme makinesinde yaklaşık 30 ms sürer; sınırlar yükseltildiğinde sayfalama gelir. Sınırlar 3 ve 10'a indirilirken (aşağıda 4. madde) bu ölçüm yeni sayılarla yenilenir.
 - Web sayfası bilinmeyen bir durum ya da rol değerini bütün liste için hata sayar; bu yüzden yeni bir durum eklemek önce web'in güncellenmesini gerektirir.
 
 ## Sonradan karara bağlananlar
@@ -142,7 +142,15 @@ Hesap ve proje açma platform işlemleridir; proje içi geçmiş tabloları (`op
 2. **Birden fazla hesap sahibi.** Hesap düzeyinde şimdilik yalnız `owner` kullanılır. Bir firma hesabında birden fazla `owner` olabilir (tablo buna bugün de izin verir) ve sahiplik başka bir üyeye verilebilir. Son hesap sahibi kendini çıkaramaz; başkası da onu çıkaramaz ya da pasife alamaz. Bu kural veri tabanı düzeyinde, eşzamanlı iki isteğe karşı da korunur. Ayrı bir "yönetici" rolü şimdilik eklenmez. Tabloda bugün tanımlı öteki iki hesap rolü (`project_manager`, `member`) hiçbir yolda atanmaz; kapsamları aşağıdaki "Açık kalan" maddesinde durur.
 3. **Davet projeye yapılır.** Birden çok firmayla çalışan kişi her firma için firma hesabı açmaz; projeye davet edilir. Davet edilen kişi `account_member` satırı almaz, yalnız `project_member` satırı alır; görünürlük kuralı (yukarıda "Karar" bölümü, "1. Kim neyi yapar") bunu bugünden destekler.
 
+Aynı gün proje sahibi kalan konuları da karara bağladı; koordinatörün önerilerini kabul etti, iki konuda kendi kararını yazdı ve proje sınırı için 10'u seçti. Aşağıdaki dört madde bu kaydı ilgilendirir; parantez içindeki sayı `docs/acik-kararlar.md` içindeki karar numarasıdır. Hiçbirinin bugün kodda karşılığı yoktur.
+
+4. **Sayı sınırları (17; 18'in sınır kısmı).** Kişi başına en çok 3 firma hesabı, firma hesabı başına en çok 10 proje; herkes için aynı, kötüye kullanım freni. Kişi ya da hesap başına istekle artırma kurulmaz (bekleme listesi): 3. maddeden sonra çok firmayla çalışan kişi her firma için hesap açmaz. Bugün `app_account_create` 20, `app_project_create` 200 sınırını uygular (0008 göçü, SQL içinde sabit). Değişiklik ayrı küçük bir parçadır: yeni bir göç dosyası işlevleri yeni sayılarla yeniden tanımlar (uygulanmış göç değiştirilmez), sınır testleri ve "Bilinen sınırlar" içindeki hız ölçümü yeni sayılarla güncellenir; ilk gerçek kullanıcılardan önce, zamanı proje sahibine sorulacak. Sınırın üstünde kalmış var olan hesaplar ve projeler varsa ne olacağı o parçanın tasarımında yazılır. İleride fiyat paketleri gelince sınır sabit sayı olmaktan çıkar ve firma hesabının paketinden okunur; kesinleşen tek sayı ücretsiz pakette 1 firma hesabı ve 2 proje, öteki sayılar Faz 3'ten önce belirlenir. Kişi başına firma hesabı sınırı kişiye, paket ise firma hesabına bağlı olduğu için ilki paketten nasıl okunacak, o tasarımda çözülür. O güne kadar bu maddedeki sınırlar herkes için geçerlidir.
+5. **Firma hesabını kim açar (19).** Pilot dönemde yalnız proje sahibinin izin verdiği kişiler firma hesabı açar; ürün oturunca serbest açma ve ücretsiz deneme gelir. Bu, "1. Kim neyi yapar" içindeki "giriş yapmış her kişi bir firma hesabı açabilir" kuralını değiştirir. Bugün `app_account_create` oturumu geçerli her kullanıcıya hesap açtırır. İznin tutulma biçimi tasarlanmadı; güvenliği etkilediği için kodlanmadan önce karar kaydı taslağı olarak yazılır ve tarafsız denetimden geçer; ilk gerçek kullanıcılardan önce.
+6. **Dış katılımcı (20).** Ayrı bir misafir türü yoktur; dış katılımcı projeye davet edilir (3. madde) ve paketteki dış taraf rollerinden birini alır. Saha kararı: üçüncü taraf muayene rolü öteki tarafların kayıtlarını görmez, yalnız kendisine atanan işleri görür. Bugün `packages/core/package.json` içindeki `third_party` rolü `party_scope: "all"` taşır ve `schema/definition.schema.json` `party_scope` için yalnız `own` ve `all` değerlerini tanır; "atanan işler" kapsamı yoktur. Kapsam İş 4'te (yetki katmanı) tasarlanır; şema, `docs/03-tanim-semasi.md` ve paket aynı işte birlikte değişir (CLAUDE.md kural 2). "Atanan iş"in neyle belirleneceği proje sahibine sorulacak bir saha sorusudur ve açıktır.
+7. **Hesap türü (23).** Şimdilik tek tür firma hesabı; TC kimlik numarası toplanmaz. Unvan ve vergi numarası da ödeme sağlayıcısı seçilene kadar toplanmaz (22). Bireysel ve kurumsal ayrımı Faz 3'te fiyat paketi olarak ele alınır. O gün TC kimlik numarası toplanacaksa kişisel veridir (KVKK): ne için toplandığı, kimin görebileceği, ne kadar saklanacağı ve kayıt anında mı yoksa ilk ücretli faturada mı isteneceği belirlenir; saklanırsa şifrelenmiş ve yalnız fatura işleminin okuyabildiği bir yerde tutulması önerilir.
+
 ## Açık kalan
 
 - `project_manager` hesap rolünün kapsamı (hesap geneli mi, proje bazında mı): İş 4.
 - Hesap ekranları (üyeler, hesap rolleri) kendi tasarımıyla gelir.
+- Üçüncü taraf muayene rolünün "yalnız kendisine atanan işler" kapsamı ve "atanan iş"in neyle belirleneceği: İş 4 (yukarıda "Sonradan karara bağlananlar", 6. madde).

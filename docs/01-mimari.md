@@ -197,7 +197,7 @@ Müşteri hesabına ABD doları olarak ön ödemeli bakiye yükler ve her yapay 
 
 **Fiyatlandırma ayardır.** Her iş türü için model maliyetinin üstüne eklenen pay bir ayar tablosunda durur. Kullanıcı her işlemin maliyetini, hangi projede ve kim tarafından yapıldığını bir kullanım ekranında görür. Hesap sahibi proje başına aylık harcama sınırı koyabilir.
 
-**Yapay zekâ dışındaki ücretler.** Kullanıcı sayısı, proje sayısı ya da depolama için ayrı bir abonelik ücreti alınıp alınmayacağı bir iş kararıdır ve "Kararlar" bölümündedir. Defter yapısı ikisini de destekler.
+**Yapay zekâ dışındaki ücretler.** Kullanıcı sayısı, proje sayısı ya da depolama için ayrı bir abonelik ücreti alınıp alınmayacağı bir iş kararıdır ve "Kararlar" bölümündedir. Defter yapısı ikisini de destekler. Yön 21 Aralık 2026'da belirlendi (`docs/acik-kararlar.md`, 18. karar): ücret firma hesabına bağlıdır; ücretsiz bir deneme ve ücretli fiyat paketleri olur, ücretli pakette proje ve kullanıcı sayısı artar. Paketler için kesinleşen tek sayı ileride ücretsiz pakette 1 firma hesabı ve 2 projedir; öteki sınırlar ve fiyatlar Faz 3'teki bakiye ve ödeme işlerinden önce belirlenir. Paketler geldiğinde sınırlar sabit sayı yerine firma hesabının paketinden okunur; o güne kadar herkes için aynı sınırlar geçerlidir (karar 0011).
 
 **Kendi sunucusuna kuran müşteri.** İki seçenek vardır: müşteri kendi model anahtarını kullanır ve bize yalnızca lisans ücreti öder, ya da yapay zekâ çağrıları bizim bulutumuzdan geçer ve bakiye sistemi aynen çalışır.
 
@@ -406,7 +406,7 @@ Detaylı tasarımın önündeki yedi karar 17 Aralık 2026’da verildi; açık 
 | --- | --- | --- |
 | 1 | Proje verisinin saklanması | Ortak tablolar ve veri tabanı düzeyinde yalıtım; ayrı veri tabanı isteyene kendi sunucusuna kurulum |
 | 2 | İlk hazır paket | Boru ve kaynak |
-| 3 | Gelir modeli | Kullanıcı ya da proje başına küçük bir abonelik ve üstüne yapay zekâ kullanımı |
+| 3 | Gelir modeli | Firma hesabına bağlı küçük bir abonelik (ücretsiz paket ve ücretli fiyat paketleri) ve üstüne yapay zekâ kullanımı |
 | 4 | Şirket ve ödeme | Türkiye'de şirket ve satıcı adına vergi üstlenen bir ödeme sağlayıcısı; sağlayıcı seçimi Faz 3’ten önce doğrulanacak |
 | 5 | İşverenle ilişki | Geliştirme izinli ve mesai dışında yapılıyor |
 | 6 | Test verisi | Kullanılan proje verisi izinli |

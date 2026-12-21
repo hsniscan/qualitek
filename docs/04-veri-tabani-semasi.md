@@ -65,8 +65,8 @@ Deneme sayaçları (`auth_throttle`); e-postaya bağlı anahtarları veri taban�
 
 **Hesap ve proje işlevleri.** Firma hesabı ve proje açma, listeleme ve projeye girme sorusu beş `SECURITY DEFINER` işlevle yapılır (göç `0008_accounts_projects.sql`, ayrıntı `docs/kararlar/0011-hesap-proje-ve-kapsam.md`). Hepsi oturum özetini alır, kullanıcıyı kendisi bulur; geçersiz girdi `QK010` ile reddedilir:
 
-- `app_account_create(p_token_hash, p_account_id, p_name)`: hesabı ve sahibin üyelik satırını açar; kişi başına en çok 20 hesap; aynı kimlikle tekrar `replayed` ya da `conflict`.
-- `app_project_create(p_token_hash, p_project_id, p_account_id, p_name, p_code, p_timezone)`: yalnız etkin hesabın sahibi; hesap başına en çok 200 proje; açanı rolsüz proje üyesi yapar.
+- `app_account_create(p_token_hash, p_account_id, p_name)`: hesabı ve sahibin üyelik satırını açar; kişi başına en çok 20 hesap (21 Aralık 2026'da 3 olarak karara bağlandı, kod henüz değişmedi; karar 0011, "Sonradan karara bağlananlar"); aynı kimlikle tekrar `replayed` ya da `conflict`.
+- `app_project_create(p_token_hash, p_project_id, p_account_id, p_name, p_code, p_timezone)`: yalnız etkin hesabın sahibi; hesap başına en çok 200 proje (aynı kararla 10; kod henüz değişmedi); açanı rolsüz proje üyesi yapar.
 - `app_my_accounts(p_token_hash)`: kişinin üyesi olduğu hesaplar ve görebildiği projelerin hesapları.
 - `app_my_projects(p_token_hash)`: görünürlük kuralına göre projeler (hesap sahibi bütün projeleri, öteki kişi etkin üyesi olduklarını; hesap etkin olmalı).
 - `app_project_access(p_token_hash, p_project_id)`: kapsam sorusu; erişim yoksa satır yok.
