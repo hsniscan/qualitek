@@ -55,6 +55,12 @@ export interface SessionUser {
 export interface AuthStore {
   /** Read-only pre-check before hashing; register() still enforces the limit itself. */
   readonly registerStart: (ipKey: Buffer) => Promise<RegisterStartResult>
+  /**
+   * Whether auth_register would accept the display name: qualitek_label_ok on the name with ASCII
+   * spaces trimmed, at most 100 code points (the same test as 0007). Asked before the password is
+   * hashed, because a refused name rolls back auth_register before its throttle counts it.
+   */
+  readonly displayNameOk: (displayName: string) => Promise<boolean>
   readonly register: (args: RegisterArgs) => Promise<RegisterResult>
   readonly loginStart: (email: string, ipKey: Buffer) => Promise<LoginStartResult>
   readonly loginFinish: (args: LoginFinishArgs) => Promise<LoginFinishResult>
@@ -125,6 +131,14 @@ export function createPgAuthStore(db: Queryable): AuthStore {
         [ipKey],
       )
       return { retryAfterSeconds: single(rows, 'auth_register_start').retry_after_seconds }
+    },
+
+    displayNameOk: async (displayName) => {
+      const { rows } = await db.query<{ ok: boolean | null }>(
+        `select public.qualitek_label_ok(pg_catalog.btrim($1, ' '), 100) as ok`,
+        [displayName],
+      )
+      return single(rows, 'qualitek_label_ok').ok === true
     },
 
     register: async (a) => {

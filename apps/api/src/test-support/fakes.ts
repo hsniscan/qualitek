@@ -47,6 +47,8 @@ export function scriptedStore(over: Partial<AuthStore> = {}): AuthStore {
     Promise.reject(new Error(`unexpected store call: ${name}`))
   return {
     registerStart: unexpected('registerStart'),
+    // The database accepts every name the validation accepted, unless a test says otherwise.
+    displayNameOk: () => Promise.resolve(true),
     register: unexpected('register'),
     loginStart: unexpected('loginStart'),
     loginFinish: unexpected('loginFinish'),

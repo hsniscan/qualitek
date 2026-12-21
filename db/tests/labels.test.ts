@@ -17,6 +17,7 @@ import {
   trimLabel,
 } from '../src/auth-rules.ts'
 import { INVALID_ARGUMENT, codeOf, email, key32, makePhc } from './helpers/auth.ts'
+import { agreementWithDatabase } from './helpers/unicode-agreement.ts'
 import { PG, attempt, createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -53,10 +54,13 @@ function javascriptAccepts(prefix: string): number[] {
 }
 
 describe('qualitek_label_ok and labelOk agree on every code point', () => {
+  // Exactly on the same Unicode version; otherwise only on code points both versions assign
+  // (helpers/unicode-agreement.ts).
   it('alone: the letter-or-digit test (and the forbidden characters)', async () => {
     const database = await databaseAccepts('')
     expect(database.length).toBeGreaterThan(100_000)
-    expect(database).toEqual(javascriptAccepts(''))
+    const agreement = await agreementWithDatabase(owner, database, javascriptAccepts(''))
+    expect(agreement.unexplained, agreement.problem ?? '').toEqual([])
   })
 
   it('after a letter: exactly the forbidden characters are rejected', async () => {

@@ -2,7 +2,10 @@
 // (0007_auth.sql) and its general form qualitek_label_ok (0008_accounts_projects.sql), used for
 // account and project names. The database tests check it against the database for every code
 // point; the API validates with it, so a name the API accepts is a name the database accepts, and
-// the other way round. Rule text: db/migrations/README.md.
+// the other way round, on every code point both Unicode versions (Node's and PostgreSQL's) assign.
+// On a code point only the newer one assigns, the database decides: when Node's Unicode is newer,
+// the database refuses and the API answers with the field error; when Node's is older, the API
+// refuses first with the same field error. Rule text: db/migrations/README.md.
 
 /**
  * Characters a label may not contain, exactly as the database checks them after trimming ASCII
