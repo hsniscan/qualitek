@@ -22,6 +22,7 @@ import {
   replyOk,
   type BeforeScope,
   type ProjectErrorReply,
+  type ProjectReply,
   type ScopeRunner,
 } from './project-route.ts'
 import type { ProjectStore } from './project-store.ts'
@@ -72,7 +73,9 @@ function notesApp(
     readonly signedIn?: boolean
     readonly access?: boolean
     /** The handler's reply; 201 unless given. */
-    readonly answer?: ProjectErrorReply
+    readonly answer?: ProjectReply
+    /** Thrown by the scope after the handler has answered: a commit that fails. */
+    readonly commitError?: Error
   } = {},
 ): Fixture {
   const steps: string[] = []
@@ -94,7 +97,9 @@ function notesApp(
     await new Promise((resolve) => setImmediate(resolve))
     if (options.access === false) return null
     try {
-      return { value: await fn({} as never, SCOPE) }
+      const value = await fn({} as never, SCOPE)
+      if (options.commitError !== undefined) throw options.commitError
+      return { value }
     } catch (error) {
       rollbacks.push(error)
       throw error
@@ -329,6 +334,52 @@ describe('beforeScope: requests and replies stay apart', () => {
   })
 })
 
+describe('Retry-After', () => {
+  it.each([
+    [0.2, 1],
+    [0, 1],
+    [-5, 1],
+    [12, 12],
+    [12.1, 13],
+  ])('%d seconds go out as %i, in the header and in the details', async (given, sent) => {
+    const reply: ProjectErrorReply = {
+      ok: false,
+      status: 429,
+      code: 'rate_limited',
+      details: { n: 1 },
+      retryAfterSeconds: given,
+    }
+    for (const f of [notesApp(stops(reply)), notesApp(passes, { answer: reply })]) {
+      const res = await post(f)
+      expect(res.status).toBe(429)
+      expect(res.headers.get('retry-after')).toBe(String(sent))
+      expect(await res.json()).toEqual(failure('rate_limited', { n: 1, retryAfterSeconds: sent }))
+    }
+  })
+
+  it('a reply without it sends no header', async () => {
+    const res = await post(notesApp(stops({ ok: false, status: 429, code: 'rate_limited' })))
+    expect(res.headers.has('retry-after')).toBe(false)
+    expect(await res.json()).toEqual(failure('rate_limited'))
+  })
+})
+
+describe('committed', () => {
+  it('runs once after the transaction, and never when the commit fails', async () => {
+    const seen: string[] = []
+    const answer = replyOk({ done: true }, 201, () => {
+      seen.push('committed')
+    })
+    const done = await post(notesApp(passes, { answer }))
+    expect(done.status).toBe(201)
+    expect(await done.json()).toEqual({ success: true, data: { done: true }, error: null })
+    expect(seen).toEqual(['committed'])
+    const failed = await post(notesApp(passes, { answer, commitError: new Error('x') }))
+    expect(failed.status).toBe(500)
+    expect(seen).toEqual(['committed'])
+  })
+})
+
 describe('beforeScope: a thrown error', () => {
   it.each<[string, BeforeScope<Note, unknown>]>([
     ['a rejected promise', () => Promise.reject(new Error('gizli ayrıntı'))],
@@ -451,6 +502,10 @@ describe('GET /api/projects/:projectId through the new signature', () => {
       status: 'active',
       current_definition_id: null,
       created_at: new Date('2026-12-21T10:00:00.000Z'),
+      packages: null,
+      installs: 0,
+      install_id: null,
+      install_created_at: null,
     })
     const runScope: ScopeRunner = async (_request, fn) => {
       opened += 1
@@ -483,8 +538,11 @@ describe('GET /api/projects/:projectId through the new signature', () => {
           status: 'active',
           setupPending: true,
           createdAt: '2026-12-21T10:00:00.000Z',
+          packages: [],
+          remainingInstalls: 5,
         },
         access: { accountRole: 'owner', isMember: true, roleKeys: [] },
+        install: null,
       },
     })
   })

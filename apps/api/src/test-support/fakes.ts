@@ -1,12 +1,19 @@
 // Fakes and request helpers for the API tests. Every value is made up (rule 9).
 import { randomUUID } from 'node:crypto'
 import type { Env, Hono } from 'hono'
-import { createApp, type AppDeps, type AuthDeps, type ProjectsDeps } from '../app.ts'
+import {
+  createApp,
+  type AppDeps,
+  type AuthDeps,
+  type PackagesDeps,
+  type ProjectsDeps,
+} from '../app.ts'
 import type { AuthStore, SessionUser } from '../auth/auth-store.ts'
 import { createPasswords, type Argon2Hasher } from '../auth/password.ts'
 import { createLogger, type Logger } from '../logger.ts'
 import type { ScopeRunner } from '../projects/project-route.ts'
 import type { ProjectStore } from '../projects/project-store.ts'
+import { testPackagesDeps } from './packages.ts'
 
 export const TEST_ORIGIN = 'http://127.0.0.1:4700'
 /** The Host header a browser on TEST_ORIGIN sends (through the Vite proxy, unchanged). */
@@ -90,6 +97,7 @@ export interface TestAppOptions {
   readonly logger?: Logger
   readonly auth?: Partial<AuthDeps>
   readonly projects?: Partial<ProjectsDeps>
+  readonly packages?: Partial<PackagesDeps>
   readonly hashConcurrency?: number
 }
 
@@ -124,6 +132,7 @@ export function testApp(options: TestAppOptions = {}): Hono {
     now: () => new Date('2026-01-02T03:04:05.000Z'),
     auth: testAuthDeps(options),
     projects: testProjectsDeps(options.projects),
+    packages: testPackagesDeps(options.packages),
   }
   return createApp(deps)
 }

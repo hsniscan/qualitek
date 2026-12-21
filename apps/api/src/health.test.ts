@@ -3,6 +3,7 @@ import { createApp } from './app.ts'
 import type { DatabaseProbe } from './database.ts'
 import { createLogger } from './logger.ts'
 import { TEST_HOST, testAuthDeps, testProjectsDeps } from './test-support/fakes.ts'
+import { testPackagesDeps } from './test-support/packages.ts'
 
 const silentLogger = createLogger({ level: 'error', write: () => undefined })
 
@@ -16,6 +17,7 @@ function appWith(probe: DatabaseProbe, probeTimeoutMs = 50): ReturnType<typeof c
     now: fixedClock,
     auth: testAuthDeps(),
     projects: testProjectsDeps(),
+    packages: testPackagesDeps(),
   })
 }
 

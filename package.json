@@ -24,7 +24,9 @@
     "codegen:definition": "node scripts/definition-codegen.ts",
     "check:definition": "node scripts/check-definition.ts",
     "check:parity": "node scripts/definition-parity.ts",
-    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run test && pnpm run test:db && pnpm run build && pnpm run check:py && pnpm run check:definition && pnpm run check:parity"
+    "packages:lock": "node scripts/packages-lock.ts",
+    "check:packages": "node scripts/check-packages.ts",
+    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run test && pnpm run test:db && pnpm run build && pnpm run check:py && pnpm run check:definition && pnpm run check:parity && pnpm run check:packages"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

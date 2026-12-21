@@ -14,6 +14,21 @@ const validSource: Record<string, string> = {
   APP_SECRET: 'test-secret-0123456789-0123456789-abcdef',
 }
 
+describe('PACKAGES_DIR', () => {
+  it('is optional and must be an absolute path when it is set', () => {
+    const dir = fileURLToPath(new URL('.', import.meta.url))
+    const given = parseEnv({ ...validSource, PACKAGES_DIR: dir })
+    expect(given.ok && given.env.PACKAGES_DIR).toBe(dir)
+    for (const PACKAGES_DIR of ['packages', '../packages', '']) {
+      const result = parseEnv({ ...validSource, PACKAGES_DIR })
+      expect(result).toMatchObject({
+        ok: false,
+        message: expect.stringContaining('PACKAGES_DIR') as string,
+      })
+    }
+  })
+})
+
 describe('parseEnv', () => {
   it('accepts a complete environment and applies defaults', () => {
     const result = parseEnv(validSource)

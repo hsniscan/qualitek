@@ -35,18 +35,38 @@ export type ScopeRunner = <T>(
 
 /** What a project handler answers: data with a success status, or an error code. */
 export type ProjectReply =
-  | { readonly ok: true; readonly status: 200 | 201; readonly data: unknown }
+  | {
+      readonly ok: true
+      readonly status: 200 | 201
+      readonly data: unknown
+      /**
+       * Called once, after the transaction has committed and before the answer is sent; for the log
+       * line that says the work is done. A handler that logged it itself could report work whose
+       * commit then failed.
+       */
+      readonly committed?: () => void
+    }
   | {
       readonly ok: false
       readonly status: ClientErrorStatusCode | ServerErrorStatusCode
       readonly code: string
-      readonly details?: unknown
+      readonly details?: Readonly<Record<string, unknown>>
+      /**
+       * Sent as the Retry-After header and as `details.retryAfterSeconds`, the same whole number of
+       * seconds in both: rounded up, at least 1.
+       */
+      readonly retryAfterSeconds?: number
     }
 
-export const replyOk = (data: unknown, status: 200 | 201 = 200): ProjectReply => ({
+export const replyOk = (
+  data: unknown,
+  status: 200 | 201 = 200,
+  committed?: () => void,
+): ProjectReply => ({
   ok: true,
   status,
   data,
+  ...(committed === undefined ? {} : { committed }),
 })
 
 /** An error answer: the only kind of reply that may skip the scope or roll it back. */
@@ -164,8 +184,14 @@ async function replyOf(
 }
 
 /** Sends an error reply, whether it came from beforeScope or from the handler. */
-const sendError = (c: Context<AuthEnv>, reply: ProjectErrorReply): Response =>
-  c.json(fail(reply.code, reply.details), reply.status)
+function sendError(c: Context<AuthEnv>, reply: ProjectErrorReply): Response {
+  if (reply.retryAfterSeconds === undefined) {
+    return c.json(fail(reply.code, reply.details), reply.status)
+  }
+  const retryAfterSeconds = Math.max(1, Math.ceil(reply.retryAfterSeconds))
+  c.header('Retry-After', String(retryAfterSeconds))
+  return c.json(fail(reply.code, { ...reply.details, retryAfterSeconds }), reply.status)
+}
 
 /** Registers one route under /api/projects/:projectId; see the file comment for the order. */
 export function projectRoute<I = undefined, B = undefined>(
@@ -207,7 +233,9 @@ export function projectRoute<I = undefined, B = undefined>(
       { tokenHash, userId, projectId, mode: spec.mode },
       (tx, scope) => spec.handler(tx, scope, input, before),
     )
-    return isOk(reply) ? c.json(ok(reply.data), reply.status) : sendError(c, reply)
+    if (!isOk(reply)) return sendError(c, reply)
+    reply.committed?.()
+    return c.json(ok(reply.data), reply.status)
   }
   registered.add(session)
   registered.add(handler)

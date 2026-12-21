@@ -1,0 +1,82 @@
+// Which rows stop an installation from being undone (decision 0012 §5, step 4). Every project table
+// is in exactly one class; the queries of the undo check and of `canRevert` are generated from this
+// constant and written nowhere else. A test compares it with the database catalog and with
+// db/tests/helpers/install-classes.ts, so a new project table fails the tests until it has a class.
+//
+// The keys are in query order: cheapest and most likely to stop first.
+import { sql, type RawBuilder, type ScopedDb } from '@qualitek/db/query'
+
+export type InstallTableClass =
+  /** One row of the project, deleted ones included, stops the undo. */
+  | { readonly kind: 'root' }
+  /** Cannot have a row without a row of `parent` in the same project, so it is not queried. */
+  | { readonly kind: 'dependent'; readonly parent: string }
+  /**
+   * The installation writes rows here itself. `stops` is the SQL condition (on alias t) of a row
+   * that did not come from an installation or its undoing; null when the check is made elsewhere.
+   */
+  | { readonly kind: 'written'; readonly stops: string | null }
+
+const root: InstallTableClass = { kind: 'root' }
+const under = (parent: string): InstallTableClass => ({ kind: 'dependent', parent })
+
+/** A definition_patch row that installs packages or undoes an installation. */
+const isInstallPatch = (alias: string): string =>
+  `(${alias}.base_version_id is null and ${alias}.status = 'applied'` +
+  ` or ${alias}.status = 'reverted' and ${alias}.result_version_id is null)`
+
+export const INSTALL_TABLE_CLASSES: Readonly<Record<string, InstallTableClass>> = {
+  record: root,
+  party: root,
+  invitation: root,
+  sequence_counter: root,
+  definition_version: { kind: 'written', stops: `t.source <> 'package_install'` },
+  definition_patch: { kind: 'written', stops: `not ${isInstallPatch('t')}` },
+  operation: {
+    kind: 'written',
+    stops:
+      'not exists (select 1 from definition_patch p where p.project_id = t.project_id' +
+      ` and ${isInstallPatch('p')} and t.source_ref = 'definition_patch:' || p.id::text)`,
+  },
+  // Active members who do not own the account: app_project_uninstall_roles refuses them (`in_use`),
+  // because a handler inside the scope does not read account_member (decision 0011 §4).
+  project_member: { kind: 'written', stops: null },
+  record_link: under('record'),
+  record_row: under('record'),
+  record_key_history: under('record'),
+  step_instance: under('record'),
+  state_history: under('record'),
+  record_change: under('record'),
+  step_point: under('step_instance'),
+}
+
+type Stops = RawBuilder<{ readonly stops: boolean }>
+
+/** The text comes from the constant above only; the project id is a parameter. */
+const stopQuery = (table: string, projectId: string, condition: string | null): Stops =>
+  sql<{ readonly stops: boolean }>`
+    select exists (select 1 from ${sql.table(table)} t
+                    where t.project_id = ${projectId}::uuid
+                      ${sql.raw(condition === null ? '' : `and (${condition})`)}) as stops`
+
+export interface StopQuery {
+  readonly table: string
+  readonly query: Stops
+}
+
+/** One query per root and written table, in the order they run. */
+export const stopQueries = (projectId: string): readonly StopQuery[] =>
+  Object.entries(INSTALL_TABLE_CLASSES).flatMap(([table, own]): StopQuery[] => {
+    if (own.kind === 'root') return [{ table, query: stopQuery(table, projectId, null) }]
+    if (own.kind === 'dependent' || own.stops === null) return []
+    return [{ table, query: stopQuery(table, projectId, own.stops) }]
+  })
+
+/** Whether the project holds a row that stops the undo; stops at the first one found. */
+export async function holdsOtherRows(tx: ScopedDb, projectId: string): Promise<boolean> {
+  for (const { query } of stopQueries(projectId)) {
+    const { rows } = await query.execute(tx)
+    if (rows[0]?.stops !== false) return true
+  }
+  return false
+}

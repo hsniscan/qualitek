@@ -6,6 +6,7 @@ import { createDatabase } from './database.ts'
 import { dbErrorContext } from './db-error.ts'
 import { parseEnv } from './env.ts'
 import { createLogger } from './logger.ts'
+import { preparePackages } from './packages/setup.ts'
 import { createPgProjectStore } from './projects/project-store.ts'
 import { DEFAULT_SERVER_LIMITS, startServer, type StartedServer } from './server.ts'
 import { prepareStartup } from './startup.ts'
@@ -27,6 +28,14 @@ async function main(): Promise<void> {
     process.exit(1)
   }
   for (const warning of startup.warnings) logger.warn(warning)
+
+  // Read, checked against the lock file, composed and validated before the API listens.
+  const packages = preparePackages(env.PACKAGES_DIR)
+  if (!packages.ok) {
+    process.stderr.write(`${packages.message}\n`)
+    process.exit(1)
+  }
+  logger.info('package catalog ready', { sets: packages.checked })
 
   // The one shared pool (decision 0010 §10), injected into everything that reads the database.
   const database = createDatabase(
@@ -58,6 +67,7 @@ async function main(): Promise<void> {
       store: createPgProjectStore(database.pool),
       runScope: (request, fn) => runInProjectScope(kysely, request, fn),
     },
+    packages: packages.deps,
   })
 
   let started: StartedServer

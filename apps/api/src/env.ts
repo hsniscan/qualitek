@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { LOG_LEVELS } from './logger.ts'
 
@@ -63,6 +64,12 @@ export const envSchema = z.object({
   REGISTRATION_ENABLED: flag.default(true),
   // Most open connections the HTTP server accepts; further ones are closed at once.
   API_MAX_CONNECTIONS: z.coerce.number().int().min(1).max(100_000).default(1000),
+  // The package catalog's folder (decision 0012 §1); the repository's packages/ when not set.
+  // Absolute, because the API does not start in the repository root.
+  PACKAGES_DIR: z
+    .string()
+    .refine(isAbsolute, { error: 'mutlak bir klasör yolu / an absolute folder path' })
+    .optional(),
 })
 
 export type Env = z.infer<typeof envSchema>

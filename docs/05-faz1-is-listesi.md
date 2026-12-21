@@ -75,10 +75,10 @@ Oku: `docs/01-mimari.md` (hesap, proje ve yetki modeli), `docs/04-veri-tabani-se
 
 Kabul:
 - [x] İki kullanıcı, iki hesap, üç proje oluşturulur; her kullanıcı yalnız üyesi olduğu ya da sahibi olduğu hesaptaki projeleri görür.
-- [ ] `core`, `welding` ve `piping` paketleriyle açılan projenin tanımı doğrulayıcıdan geçer ve `project.packages` üç paketi sürümüyle listeler.
-- [ ] Paket kurulumu tek yama olarak yazılır ve tek adımda geri alınır.
-- [ ] Gerektirdiği paket seçilmeden kurulmak istenen paket (örneğin `core` olmadan `piping`) reddedilir ve nedeni söylenir.
-- [ ] Projede zaten bulunan bir kimliği taşıyan paket kurulmaz ve çakışan kimlik söylenir.
+- [x] `core`, `welding` ve `piping` paketleriyle açılan projenin tanımı doğrulayıcıdan geçer ve `project.packages` üç paketi sürümüyle listeler.
+- [x] Paket kurulumu tek yama olarak yazılır ve tek adımda geri alınır.
+- [x] Gerektirdiği paket seçilmeden kurulmak istenen paket (örneğin `core` olmadan `piping`) reddedilir ve nedeni söylenir.
+- [x] Projede zaten bulunan bir kimliği taşıyan paket kurulmaz ve çakışan kimlik söylenir. (3c'de aynı kurulumdaki paketler arasında sınandı; kurulu projeye paket eklemede yeniden sınanır.)
 - [x] Parola düz metin olarak hiçbir yerde saklanmaz ve günlüklere yazılmaz.
 
 ## İş 4: Yetki katmanı ve rol yönetimi
@@ -116,6 +116,7 @@ Kabul:
 - [ ] İki kullanıcı aynı kaydı aynı sürümden değiştirirse ikincisi reddedilir.
 - [ ] Silinen kayıt çöp kutusunda görünür ve geri getirilebilir.
 - [ ] Motorun eklediği adım alanlarına kayıt uç noktasından, toplu yamadan ya da içe aktarmadan yazma reddedilir.
+- [ ] Kayıt yazan yol, proje tablosuna yazma kuralına uyar (karar 0011 §4: proje satırı kilitlenir, doğrulama ve `definition_version_id` kilit altında okunan sürümle yapılır); kurulumun geri alınması ve yeniden kurulumla yarışı kendi testiyle sınanır.
 
 ## İş 6: Tablo ekranı
 

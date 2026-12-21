@@ -11,15 +11,20 @@ import {
 import { fail, ok } from './envelope.ts'
 import { apiBodyLimit, originAndTypeGuard, securityHeaders } from './guards.ts'
 import { checkHealth, type HealthDeps } from './health.ts'
+import { packageRoutes } from './packages/routes.ts'
+import type { PackagesDeps } from './packages/setup.ts'
 import { projectRoutes, type ProjectsDeps } from './projects/routes.ts'
 import { routeOf } from './route-label.ts'
 
 export type { AuthDeps } from './auth/routes.ts'
+export type { PackagesDeps } from './packages/setup.ts'
 export type { ProjectsDeps } from './projects/routes.ts'
 
 export interface AppDeps extends HealthDeps {
   readonly auth: AuthDeps
   readonly projects: ProjectsDeps
+  /** The package catalog, its cache and the install limit, built once at startup. */
+  readonly packages: PackagesDeps
 }
 
 const API_PREFIX = '/api/'
@@ -50,15 +55,10 @@ export function createApp(deps: AppDeps): Hono {
 
   app.get('/api/health', async (c) => c.json(ok(await checkHealth(deps))))
   app.route('/api/auth', authRoutes(deps.auth, logger))
+  const context = { sessions: deps.auth.store, appOrigin: deps.auth.appOrigin }
+  app.route('/', packageRoutes(deps.packages.catalog, context))
   // Routes under /api/projects/:projectId only through projectRoute (projects/project-route.ts).
-  app.route(
-    '/',
-    projectRoutes(
-      deps.projects,
-      { sessions: deps.auth.store, appOrigin: deps.auth.appOrigin },
-      logger,
-    ),
-  )
+  app.route('/', projectRoutes(deps.projects, { ...context, packages: deps.packages }, logger))
 
   app.notFound((c) => c.json(fail('not_found'), 404))
 

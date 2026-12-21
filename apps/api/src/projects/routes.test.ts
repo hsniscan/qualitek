@@ -90,6 +90,8 @@ const failure = (code: string, details?: unknown): unknown => ({
 })
 
 const accountBody = { id: A1.toUpperCase(), name: '  Örnek Firma  ' }
+const installBody = { id: A1, packages: ['base'] }
+const revertBody = { id: A1, installId: A2 }
 const projectBody = { id: P1, name: 'Proje Bir', code: ' fg-01 ', timezone: 'Europe/Istanbul' }
 
 describe('every route needs a session', () => {
@@ -98,6 +100,9 @@ describe('every route needs a session', () => {
     ['POST', '/api/accounts', accountBody],
     ['POST', `/api/accounts/${A1}/projects`, projectBody],
     ['GET', `/api/projects/${P1}`, undefined],
+    ['POST', `/api/projects/${P1}/install`, installBody],
+    ['POST', `/api/projects/${P1}/install/revert`, revertBody],
+    ['GET', '/api/packages', undefined],
   ])('%s %s answers 401 and calls nothing', async (method, path, body) => {
     const { app, rec } = appWith({}, { store: scriptedStore() })
     for (const cookie of [undefined, COOKIE, 'qk_session=kisa']) {
@@ -558,6 +563,9 @@ describe('guards and headers on the new routes', () => {
     ['POST', '/api/accounts', accountBody],
     ['POST', `/api/accounts/${A1}/projects`, projectBody],
     ['GET', `/api/projects/${P1}`, undefined],
+    ['POST', `/api/projects/${P1}/install`, installBody],
+    ['POST', `/api/projects/${P1}/install/revert`, revertBody],
+    ['GET', '/api/packages', undefined],
   ] as const
 
   it.each(routes)(
@@ -723,7 +731,10 @@ describe('route table', () => {
     const app = testApp()
     const inside = app.routes.filter((r) => r.path.startsWith(PROJECT_ROUTE_PREFIX))
     expect(inside.length).toBeGreaterThan(0)
-    expect(inside.map((r) => `${r.method} ${r.path}`)).toContain(`GET ${PROJECT_ROUTE_PREFIX}`)
+    const names = inside.map((r) => `${r.method} ${r.path}`)
+    expect(names).toContain(`GET ${PROJECT_ROUTE_PREFIX}`)
+    expect(names).toContain(`POST ${PROJECT_ROUTE_PREFIX}/install`)
+    expect(names).toContain(`POST ${PROJECT_ROUTE_PREFIX}/install/revert`)
     expect(unscoped(app)).toEqual([])
   })
 

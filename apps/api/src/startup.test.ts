@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { argon2idHasher } from './auth/password.ts'
 import { HTTP_ORIGIN_WARNING, prepareStartup } from './startup.ts'
+import { packageFolder, samplePackage } from './test-support/package-folder.ts'
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url))
 
@@ -65,6 +66,34 @@ describe('main.ts at startup', () => {
       expect(stderr).toContain('APP_ORIGIN')
       expect(stderr).toContain('APP_SECRET')
       expect(stderr).not.toContain('marker')
+    }
+  })
+
+  it('exits 1 naming the package and its version when it does not match the lock file', () => {
+    const folder = packageFolder()
+    try {
+      folder.write('sample', samplePackage('sample'))
+      folder.lock()
+      folder.write('sample', samplePackage('sample', { label: { tr: 'y', en: 'y' } }))
+      const { status, stderr } = runMain({ ...ENV, PACKAGES_DIR: folder.dir })
+      expect(status).toBe(1)
+      expect(stderr).toContain('sample@1.0.0')
+      expect(stderr).toContain('lock file')
+    } finally {
+      folder.remove()
+    }
+  })
+
+  it('exits 1 when a package does not compose or validate', () => {
+    const folder = packageFolder()
+    try {
+      folder.write('sample', samplePackage('sample', { requires: { gone: '1' } }))
+      folder.lock()
+      const { status, stderr } = runMain({ ...ENV, PACKAGES_DIR: folder.dir })
+      expect(status).toBe(1)
+      expect(stderr).toContain('requirement_missing')
+    } finally {
+      folder.remove()
     }
   })
 
