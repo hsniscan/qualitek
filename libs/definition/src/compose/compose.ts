@@ -72,6 +72,7 @@ function installOrder(
             'package.requirement_missing',
             '',
             `package '${pid}' requires '${dep}', which is not being installed`,
+            { package: pid, requires: dep },
           ),
         )
       } else if (pyStr(get(header(other), 'version')).split('.')[0] !== major) {
@@ -80,6 +81,12 @@ function installOrder(
             'package.major_mismatch',
             '',
             `package '${pid}' requires '${dep}' major version ${pyStr(major)}, found ${pyStr(get(header(other), 'version'))}`,
+            {
+              package: pid,
+              requires: dep,
+              major: pyStr(major),
+              found: pyStr(get(header(other), 'version')),
+            },
           ),
         )
       }
@@ -150,6 +157,21 @@ function emptyDefinition(skeleton: JsonObject): Defn {
   return out
 }
 
+/** The id_collision problem. Every id already installed has an owner today; the undefined case is type safety only. */
+function idCollision(
+  where: string,
+  id: string,
+  pid: string,
+  installedBy: string | undefined,
+): DefinitionError {
+  return packageProblem(
+    'package.id_collision',
+    '',
+    `id collision: ${where}.${id} from package '${pid}' already installed by package '${installedBy ?? 'None'}'`,
+    { section: where, id, package: pid, ...(installedBy === undefined ? {} : { installedBy }) },
+  )
+}
+
 function addMap(
   target: JsonValue | undefined,
   items: JsonValue | undefined,
@@ -161,13 +183,7 @@ function addMap(
   const problems: DefinitionError[] = []
   for (const [xid, part] of entries(items)) {
     if (has(out, xid)) {
-      problems.push(
-        packageProblem(
-          'package.id_collision',
-          '',
-          `id collision: ${where}.${xid} from package '${pid}' already installed by package '${owner.get(ownerKey(where, xid)) ?? 'None'}'`,
-        ),
-      )
+      problems.push(idCollision(where, xid, pid, owner.get(ownerKey(where, xid))))
       continue
     }
     out[xid] = deepCopy(part)
@@ -190,13 +206,7 @@ function addList(
     if (xid !== undefined && xid !== null) {
       const k = ownerKey(where, pyStr(xid))
       if (owner.has(k)) {
-        problems.push(
-          packageProblem(
-            'package.id_collision',
-            '',
-            `id collision: ${where}.${pyStr(xid)} from package '${pid}' already installed by package '${owner.get(k) ?? 'None'}'`,
-          ),
-        )
+        problems.push(idCollision(where, pyStr(xid), pid, owner.get(k)))
         continue
       }
       owner.set(k, pid)
@@ -408,6 +418,7 @@ function applyRecordExtensions(defn: Defn, pkg: Package): [Defn, DefinitionError
           'package.extension_field_exists',
           w,
           `fields ${listOfStrings(clash)} already exist on '${rt}' (extensions may only add)`,
+          { package: pkg.id, recordType: rt, fields: clash },
         ),
       )
       return

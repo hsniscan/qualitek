@@ -2,6 +2,7 @@
 // tools/compose.py reports. The expected lines come from tools/compose.py; the parity check re-runs both tools.
 import { describe, expect, it } from 'vitest'
 import { renderProblem } from '../errors.ts'
+import type { DefinitionError } from '../errors.ts'
 import { writeJson } from '../json/write.ts'
 import { isObject } from '../json/value.ts'
 import type { JsonObject, JsonValue } from '../json/value.ts'
@@ -99,6 +100,75 @@ describe('composed definition', () => {
 
   it('writes the same text for the same input', () => {
     expect(d && writeJson(d)).toBe(d && writeJson(structuredClone(d)))
+  })
+})
+
+function problemsOf(id: string): readonly DefinitionError[] {
+  const c = COMPOSE_CASES.find((x) => x.id === id)
+  if (c === undefined) throw new Error(`no compose case ${id}`)
+  try {
+    composeProject((c.skeleton ?? skeletonFor(c.requested)) as JsonObject, sources(c))
+  } catch (e) {
+    if (e instanceof ComposeError) return e.problems
+    throw e
+  }
+  return []
+}
+
+describe('problem params (decision 0012 §7)', () => {
+  it('requirement_missing names the package and what it requires', () => {
+    expect(problemsOf('requirement_missing')).toEqual([
+      expect.objectContaining({
+        code: 'package.requirement_missing',
+        params: { package: 'b', requires: 'a' },
+      }),
+    ])
+  })
+
+  it('major_mismatch names the wanted major and the version found', () => {
+    expect(problemsOf('major_mismatch')).toEqual([
+      expect.objectContaining({
+        code: 'package.major_mismatch',
+        params: { package: 'b', requires: 'a', major: '1', found: '2.0.0' },
+      }),
+    ])
+  })
+
+  it('id_collision names the section, the id and both packages', () => {
+    expect(problemsOf('id_collision')).toEqual([
+      expect.objectContaining({
+        code: 'package.id_collision',
+        params: { section: 'views', id: 'ta_grid', package: 'b', installedBy: 'a' },
+      }),
+    ])
+  })
+
+  it('extension_field_exists names the record type and the fields', () => {
+    const p = problemsOf('extension_problems').find(
+      (x) => x.code === 'package.extension_field_exists',
+    )
+    expect(p?.params).toEqual({ package: 'b', recordType: 'ta', fields: ['f1'] })
+  })
+
+  it('extension_field_exists names only the fields that clash, not every added field', () => {
+    expect(problemsOf('extension_field_partly_exists').map((p) => p.params)).toEqual([
+      { package: 'b', recordType: 'ta', fields: ['f1'] },
+    ])
+  })
+
+  it('other problems carry no params and the message is unchanged', () => {
+    const others = [
+      ...problemsOf('cycle'),
+      ...problemsOf('extension_problems').filter(
+        (x) => x.code !== 'package.extension_field_exists',
+      ),
+      ...problemsOf('merge_collisions'),
+    ]
+    expect(others.length).toBeGreaterThan(5)
+    for (const p of others) expect('params' in p).toBe(false)
+    expect(problemsOf('id_collision').map(renderProblem)).toEqual([
+      "id collision: views.ta_grid from package 'b' already installed by package 'a'",
+    ])
   })
 })
 

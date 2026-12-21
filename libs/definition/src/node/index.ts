@@ -19,6 +19,8 @@ import { validateDefinition } from '../validate.ts'
 import { badRoleMember, ROLE_MEMBERS_MESSAGE } from '../validator/role-members.ts'
 import type { ValidateOptions } from '../validate.ts'
 
+export { packageDigest } from './digest.ts'
+
 /** Python os.path.join(a, b) (no normalisation). */
 export function pyJoin(a: string, b: string): string {
   if (isAbsolute(b) || a === '') return b

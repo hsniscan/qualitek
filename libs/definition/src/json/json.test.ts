@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { deepCopy, pick, withKeys } from './copy.ts'
 import { isIntegralFloat } from './float-marks.ts'
+import { deepFreeze } from './freeze.ts'
 import { loadJsonText } from './load.ts'
 import { JsonParseError, parseJson, parseJsonDocument, universalNewlines } from './parse.ts'
 import {
@@ -19,6 +20,22 @@ import {
 import { arr, entries, get, has, isNumber, keys, obj, str, strings } from './value.ts'
 import { writeJson } from './write.ts'
 import type { JsonArray, JsonObject } from './value.ts'
+
+describe('deepFreeze', () => {
+  it('freezes nested objects and the elements of nested arrays, and returns the value itself', () => {
+    const inObject = { n: 1 }
+    const inArray = { n: 2 }
+    const inner = [inArray, 'x', null]
+    const v = { o: { inObject }, list: [inner, true] }
+    expect(deepFreeze(v)).toBe(v)
+    for (const x of [v, v.o, inObject, v.list, inner, inArray])
+      expect(Object.isFrozen(x)).toBe(true)
+    expect(() => {
+      inArray.n = 3
+    }).toThrow(TypeError)
+    expect(v).toEqual({ o: { inObject: { n: 1 } }, list: [[{ n: 2 }, 'x', null], true] })
+  })
+})
 
 // [input, error message] pairs produced by CPython 3.14 json.loads with the duplicate-key hook.
 const PYTHON_ERRORS: readonly (readonly [string, string])[] = [

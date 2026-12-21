@@ -132,6 +132,25 @@ export const COMPOSE_CASES: readonly ComposeCase[] = [
     ],
   },
   {
+    id: 'extension_field_partly_exists',
+    packages: {
+      a: A,
+      b: b({
+        extend_record_types: [
+          {
+            record_type: 'ta',
+            module: 'mb',
+            fields: { g: { type: 'text', label: L }, f1: { type: 'text', label: L } },
+          },
+        ],
+      }),
+    },
+    requested: ['a', 'b'],
+    problems: [
+      "package 'b': extend_record_types[0]: fields ['f1'] already exist on 'ta' (extensions may only add)",
+    ],
+  },
+  {
     id: 'role_extension_problems',
     packages: {
       a: A,
