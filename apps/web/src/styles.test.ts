@@ -51,4 +51,15 @@ describe('colour tokens', () => {
     expect(rule('.input-row input')).toContain('var(--color-border-strong)')
     expect(rule('.button-secondary')).toContain('var(--color-border-strong)')
   })
+
+  it('gives status labels at least 4.5:1 on their own background (text, WCAG 1.4.3)', () => {
+    for (const [text, background] of [
+      ['color-pending', 'color-pending-bg'],
+      ['color-neutral', 'color-neutral-bg'],
+      ['color-ok', 'color-ok-bg'],
+      ['color-text-2', 'color-subtle'],
+    ] as const) {
+      expect(contrast(token(text), token(background)), text).toBeGreaterThanOrEqual(4.5)
+    }
+  })
 })

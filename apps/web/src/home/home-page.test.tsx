@@ -1,0 +1,220 @@
+import { describe, expect, it } from 'vitest'
+import { messages } from '../messages.ts'
+import { PERF } from '../perf.ts'
+import {
+  ACCOUNT_A,
+  ACCOUNT_B,
+  PROJECT_1,
+  PROJECT_2,
+  account,
+  projectSummary,
+} from '../test/fixtures.ts'
+import {
+  alertText,
+  button,
+  click,
+  fakeApi,
+  gate,
+  heading,
+  link,
+  mountApp,
+  networkDown,
+  ok,
+  setupDom,
+  user,
+  type FakeApi,
+  type Handler,
+} from '../test/harness.tsx'
+
+const tr = messages.tr
+const getContainer = setupDom()
+
+const mountHome = (projects: Handler): { api: FakeApi; mounted: Promise<void> } => {
+  const api = fakeApi({ 'GET /api/auth/me': ok({ user }), 'GET /api/projects': projects })
+  return { api, mounted: mountApp(api, { path: '/' }) }
+}
+
+const sections = (): HTMLElement[] => [
+  ...getContainer().querySelectorAll<HTMLElement>('section[data-account]'),
+]
+
+describe('home page: Projelerim', () => {
+  it('reserves the list while loading and marks it busy', async () => {
+    const held = gate()
+    const { mounted } = mountHome(held.handler)
+    await mounted
+
+    expect(heading()).toBe(tr.projects_heading)
+    const busy = getContainer().querySelector('.list-placeholder[aria-busy="true"]')
+    expect(busy).not.toBeNull()
+    expect(busy?.textContent).toContain(tr.loading)
+
+    await held.release(ok({ accounts: [] }))
+    expect(getContainer().querySelector('.list-placeholder')).toBeNull()
+  })
+
+  it('explains the empty state and offers to create a company account', async () => {
+    const { mounted } = mountHome(ok({ accounts: [] }))
+    await mounted
+
+    expect(getContainer().textContent).toContain(tr.accounts_empty_title)
+    expect(getContainer().textContent).toContain(tr.accounts_empty_text)
+    const create = link(tr.account_create)
+    expect(create?.getAttribute('href')).toBe('/accounts/new')
+    expect(create?.className).toContain('button-primary')
+  })
+
+  it('shows "Yeni proje" to the owner of an account without projects', async () => {
+    const { mounted } = mountHome(ok({ accounts: [account()] }))
+    await mounted
+
+    expect(getContainer().textContent).toContain(tr.account_projects_empty)
+    expect(link(tr.project_new)?.getAttribute('href')).toBe(`/accounts/${ACCOUNT_A}/projects/new`)
+    expect(getContainer().textContent).toContain(tr.account_role_owner)
+  })
+
+  it('does not show "Yeni proje" to a member', async () => {
+    const { mounted } = mountHome(
+      ok({ accounts: [account({ role: 'member', canCreateProject: false })] }),
+    )
+    await mounted
+
+    expect(link(tr.project_new)).toBeUndefined()
+    expect(getContainer().textContent).toContain(tr.account_role_member)
+  })
+
+  it('lists several accounts in the given order with role, status and project labels', async () => {
+    const { mounted } = mountHome(
+      ok({
+        accounts: [
+          account({
+            id: ACCOUNT_B,
+            name: 'Zeta İnşaat',
+            role: 'project_manager',
+            canCreateProject: false,
+            projects: [
+              projectSummary({ id: PROJECT_1, name: 'Kuzey', code: null, setupPending: true }),
+              projectSummary({ id: PROJECT_2, name: 'Güney', status: 'archived' }),
+            ],
+          }),
+          account({ name: 'Alfa Yapı', status: 'suspended', role: null, canCreateProject: false }),
+          account({
+            id: '33333333-3333-4333-8333-333333333333',
+            name: 'Beta',
+            status: 'closed',
+            role: 'owner',
+            canCreateProject: false,
+          }),
+        ],
+      }),
+    )
+    await mounted
+
+    const [zeta, alfa, beta] = sections()
+    expect(sections().map((s) => s.querySelector('h2')?.textContent)).toEqual([
+      'Zeta İnşaat',
+      'Alfa Yapı',
+      'Beta',
+    ])
+    expect(zeta?.textContent).toContain(tr.account_role_project_manager)
+    const rows = [...(zeta?.querySelectorAll('li') ?? [])]
+    expect(rows.map((row) => row.querySelector('a')?.textContent)).toEqual(['Kuzey', 'Güney'])
+    expect(rows[0]?.textContent).toContain(tr.project_setup_pending)
+    expect(rows[0]?.textContent).toContain(tr.code_missing)
+    expect(rows[0]?.textContent).not.toContain(tr.project_status_archived)
+    expect(rows[1]?.textContent).toContain(tr.project_status_archived)
+    expect(rows[1]?.textContent).toContain('DS-01')
+    expect(alfa?.textContent).toContain(tr.account_status_suspended)
+    expect(alfa?.textContent).toContain(tr.account_inactive)
+    expect(alfa?.textContent).not.toContain(tr.account_role_owner)
+    expect(beta?.textContent).toContain(tr.account_status_closed)
+    expect(link(tr.project_new)).toBeUndefined()
+    // A second way to create an account stays below the list.
+    expect(link(tr.account_create)?.className).toContain('button-secondary')
+  })
+
+  it('keeps long names readable with a title attribute', async () => {
+    const longName = 'Ç'.repeat(120)
+    const { mounted } = mountHome(
+      ok({ accounts: [account({ projects: [projectSummary({ name: longName })] })] }),
+    )
+    await mounted
+
+    expect(link(longName)?.getAttribute('title')).toBe(longName)
+  })
+
+  it('shows an error with a retry button that loads the list again', async () => {
+    const { api, mounted } = mountHome(networkDown)
+    await mounted
+
+    expect(alertText()).toContain(tr.error_network_error)
+    api.routes.set('GET /api/projects', ok({ accounts: [account()] }))
+    await click(button(tr.retry))
+
+    expect(alertText()).toBe('')
+    expect(sections()).toHaveLength(1)
+    expect(api.calledWith('GET /api/projects')).toHaveLength(2)
+  })
+
+  it('keeps the system status at the bottom behind a disclosure', async () => {
+    const { mounted } = mountHome(ok({ accounts: [account()] }))
+    await mounted
+
+    const details = getContainer().querySelector('details.system-details')
+    expect(details?.querySelector('summary')?.textContent).toBe(tr.health_heading)
+    expect(details?.querySelector('[data-service="database"]')).not.toBeNull()
+    expect(getContainer().querySelector('main')?.lastElementChild).toBe(details)
+  })
+
+  it('does not load the list again when coming back home', async () => {
+    const { api, mounted } = mountHome(
+      ok({ accounts: [account({ projects: [projectSummary()] })] }),
+    )
+    await mounted
+    const projectLink = link(projectSummary().name)
+    if (projectLink === undefined) throw new Error('no link')
+    await click(projectLink)
+    const back = link(tr.back_to_projects)
+    if (back === undefined) throw new Error('no back link')
+    await click(back)
+
+    expect(heading()).toBe(tr.projects_heading)
+    expect(api.calledWith('GET /api/projects')).toHaveLength(1)
+  })
+
+  it('marks qk:projects:loaded when the list is on screen', async () => {
+    performance.clearMarks(PERF.projectsLoaded)
+    const { mounted } = mountHome(ok({ accounts: [account()] }))
+    await mounted
+
+    expect(performance.getEntriesByName(PERF.projectsLoaded)).toHaveLength(1)
+  })
+
+  it('renders 20 accounts × 200 projects quickly', async () => {
+    const accounts = Array.from({ length: 20 }, (_, a) =>
+      account({
+        id: `${String(a).padStart(8, '0')}-0000-4000-8000-000000000000`,
+        name: `Hesap ${String(a)}`,
+        projects: Array.from({ length: 200 }, (_unused, p) =>
+          projectSummary({
+            id: `${String(a).padStart(8, '0')}-0000-4000-8000-${String(p).padStart(12, '0')}`,
+            name: `Proje ${String(a)}-${String(p)}`,
+            setupPending: p % 2 === 0,
+          }),
+        ),
+      }),
+    )
+    const held = gate()
+    const { mounted } = mountHome(held.handler)
+    await mounted
+
+    const started = performance.now()
+    await held.release(ok({ accounts }))
+    const elapsed = performance.now() - started
+
+    expect(getContainer().querySelectorAll('li.project-row')).toHaveLength(4000)
+    // jsdom is several times slower than a browser; the browser figure is in the report.
+    process.stdout.write(`[perf] 20 × 200 list rendered in ${elapsed.toFixed(0)} ms (jsdom)\n`)
+    expect(elapsed).toBeLessThan(5000)
+  })
+})

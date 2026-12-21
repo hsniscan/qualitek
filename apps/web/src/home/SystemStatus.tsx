@@ -7,6 +7,8 @@ export interface SystemStatusProps {
   readonly loadHealth: () => Promise<HealthState>
   /** IANA time zone for the "last checked" time; the browser's own when left out (tests fix it). */
   readonly timeZone?: string
+  /** Inside a disclosure whose summary already names it: no heading of its own. */
+  readonly headingHidden?: boolean
 }
 
 type ServiceStatus = 'checking' | 'up' | 'unreachable'
@@ -65,7 +67,12 @@ function CheckedAt(props: {
 }
 
 /** API and database status, kept visible on the home page (Job 0 health check). */
-export function SystemStatus({ locale, loadHealth, timeZone }: SystemStatusProps): ReactElement {
+export function SystemStatus({
+  locale,
+  loadHealth,
+  timeZone,
+  headingHidden = false,
+}: SystemStatusProps): ReactElement {
   const [health, setHealth] = useState<HealthState>({ kind: 'loading' })
   const t = (key: MessageKey): string => translate(locale, key)
 
@@ -85,8 +92,12 @@ export function SystemStatus({ locale, loadHealth, timeZone }: SystemStatusProps
   ]
 
   return (
-    <section className="panel" aria-labelledby="system-status-heading">
-      <h2 id="system-status-heading">{t('health_heading')}</h2>
+    <section
+      className="panel"
+      aria-labelledby={headingHidden ? undefined : 'system-status-heading'}
+      aria-label={headingHidden ? t('health_heading') : undefined}
+    >
+      {headingHidden ? null : <h2 id="system-status-heading">{t('health_heading')}</h2>}
       <p className="muted">{t('app_running')}</p>
       <dl className="status-list">
         {rows.map(({ service, labelKey, status }) => (

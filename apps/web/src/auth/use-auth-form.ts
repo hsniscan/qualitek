@@ -1,42 +1,81 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import type { AuthUser } from '../api/auth-client.ts'
-import type { ApiError, ApiResult, FieldError, FieldRule, FormField } from '../api/contract.ts'
+import type {
+  ApiError,
+  ApiResult,
+  ErrorCode,
+  FieldError,
+  FieldRule,
+  FormField,
+} from '../api/contract.ts'
 import { markAuthDone, markAuthSubmit } from '../perf.ts'
 
-// Submit flow shared by the login and register forms: one request in flight at a time,
-// local checks first, server field errors under their field, focus to the first problem.
+// Submit flow shared by every form (login, register, company account, project): one request in
+// flight at a time, local checks first, server field errors under their field, focus to the
+// first problem.
 
 export type FieldRules = Readonly<Partial<Record<FormField, FieldRule>>>
 
 /** Server codes that point at one field without a field rule of their own. */
-const CODE_FIELD: Readonly<Partial<Record<ApiError['code'], FormField>>> = {
+const CODE_FIELD: Readonly<Partial<Record<ErrorCode, FormField>>> = {
   email_taken: 'email',
+  code_taken: 'code',
 }
+
+/**
+ * Codes whose message is shown under their field instead of in the alert, when the form has that
+ * field: "this code is taken" is about the code the user just typed, and nothing else failed.
+ */
+const INLINE_CODES: ReadonlySet<ErrorCode> = new Set(['code_taken'])
 
 type FocusTarget = FormField | 'alert'
 
+export interface FormTiming {
+  readonly submit: () => void
+  readonly done: () => void
+}
+
+const AUTH_TIMING: FormTiming = { submit: markAuthSubmit, done: markAuthDone }
+
 export interface AuthForm {
   readonly pending: boolean
+  /** For the alert; null when nothing failed or the failure is shown under a field. */
   readonly error: ApiError | null
+  /** A field error the form has no field for (e.g. the hidden id): its text goes in the alert. */
+  readonly alertField: FieldError | null
   readonly fieldRules: FieldRules
+  /** Error codes shown under a field (code_taken under the code). */
+  readonly fieldCodes: Readonly<Partial<Record<FormField, ErrorCode>>>
   readonly invalid: ReadonlySet<FormField>
   readonly alertRef: RefObject<HTMLDivElement | null>
   readonly fieldRef: (field: FormField) => (element: HTMLElement | null) => void
   readonly clearField: (field: FormField) => void
-  readonly run: (
+  readonly run: <T>(
     local: readonly FieldError[],
-    send: () => Promise<ApiResult<AuthUser>>,
-    onSuccess: (user: AuthUser) => void,
+    send: () => Promise<ApiResult<T>>,
+    onSuccess: (data: T) => void,
   ) => Promise<void>
 }
 
 const rulesOf = (errors: readonly FieldError[]): FieldRules =>
   Object.fromEntries(errors.map(({ field, rule }) => [field, rule]))
 
-export function useAuthForm(order: readonly FormField[]): AuthForm {
+const without = <V>(
+  record: Readonly<Partial<Record<FormField, V>>>,
+  field: FormField,
+): Readonly<Partial<Record<FormField, V>>> =>
+  record[field] === undefined
+    ? record
+    : Object.fromEntries(Object.entries(record).filter(([key]) => key !== field))
+
+export function useAuthForm(
+  order: readonly FormField[],
+  timing: FormTiming = AUTH_TIMING,
+): AuthForm {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
+  const [alertField, setAlertField] = useState<FieldError | null>(null)
   const [fieldRules, setFieldRules] = useState<FieldRules>({})
+  const [fieldCodes, setFieldCodes] = useState<AuthForm['fieldCodes']>({})
   const [flagged, setFlagged] = useState<FormField | null>(null)
   const [focusRequest, setFocusRequest] = useState<{ target: FocusTarget } | null>(null)
   const inFlight = useRef(false)
@@ -61,19 +100,29 @@ export function useAuthForm(order: readonly FormField[]): AuthForm {
 
   const fail = useCallback(
     (fieldErrors: readonly FieldError[], apiError: ApiError | null) => {
-      const pointed = apiError === null ? undefined : CODE_FIELD[apiError.code]
-      const bad = new Set<FormField>(fieldErrors.map((e) => e.field))
+      const shown = fieldErrors.filter((e) => order.includes(e.field))
+      const hidden = fieldErrors.find((e) => !order.includes(e.field)) ?? null
+      const target = apiError === null ? undefined : CODE_FIELD[apiError.code]
+      const pointed = target !== undefined && order.includes(target) ? target : undefined
+      const inline = pointed !== undefined && apiError !== null && INLINE_CODES.has(apiError.code)
+      const bad = new Set<FormField>(shown.map((e) => e.field))
       if (pointed !== undefined) bad.add(pointed)
-      setFieldRules(rulesOf(fieldErrors))
+      setFieldRules(rulesOf(shown))
+      setFieldCodes(inline ? { [pointed]: apiError.code } : {})
       setFlagged(pointed ?? null)
-      setError(apiError)
+      setError(inline ? null : apiError)
+      setAlertField(shown.length === 0 ? hidden : null)
       setFocusRequest({ target: order.find((field) => bad.has(field)) ?? 'alert' })
     },
     [order],
   )
 
-  const run = useCallback<AuthForm['run']>(
-    async (local, send, onSuccess) => {
+  const run = useCallback(
+    async <T>(
+      local: readonly FieldError[],
+      send: () => Promise<ApiResult<T>>,
+      onSuccess: (data: T) => void,
+    ): Promise<void> => {
       if (inFlight.current) return
       if (local.length > 0) {
         fail(local, null)
@@ -81,26 +130,24 @@ export function useAuthForm(order: readonly FormField[]): AuthForm {
       }
       inFlight.current = true
       setPending(true)
-      markAuthSubmit()
+      timing.submit()
       const result = await send()
       inFlight.current = false
       if (!mounted.current) return
       setPending(false)
-      markAuthDone()
+      timing.done()
       if (result.ok) {
         onSuccess(result.data)
         return
       }
       fail(result.error.fields, result.error)
     },
-    [fail],
+    [fail, timing],
   )
 
   const clearField = useCallback((field: FormField) => {
-    setFieldRules((rules) => {
-      if (rules[field] === undefined) return rules
-      return Object.fromEntries(Object.entries(rules).filter(([key]) => key !== field))
-    })
+    setFieldRules((rules) => without(rules, field))
+    setFieldCodes((codes) => without(codes, field))
     setFlagged((current) => (current === field ? null : current))
   }, [])
 
@@ -120,5 +167,16 @@ export function useAuthForm(order: readonly FormField[]): AuthForm {
   const invalid = new Set<FormField>(Object.keys(fieldRules) as FormField[])
   if (flagged !== null) invalid.add(flagged)
 
-  return { pending, error, fieldRules, invalid, alertRef, fieldRef, clearField, run }
+  return {
+    pending,
+    error,
+    alertField,
+    fieldRules,
+    fieldCodes,
+    invalid,
+    alertRef,
+    fieldRef,
+    clearField,
+    run,
+  }
 }

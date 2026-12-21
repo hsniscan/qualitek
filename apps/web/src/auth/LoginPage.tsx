@@ -3,6 +3,7 @@ import type { AuthClient, AuthUser } from '../api/auth-client.ts'
 import type { ErrorCode, FormField } from '../api/contract.ts'
 import type { Translate } from '../messages.ts'
 import { followLink, PATHS } from '../routing/routing.ts'
+import { PageHeading } from '../ui/page-heading.tsx'
 import { FormAlert, noticeError } from './FormAlert.tsx'
 import { PasswordField, TextField } from './TextField.tsx'
 import { useAuthForm } from './use-auth-form.ts'
@@ -18,10 +19,12 @@ export interface LoginPageProps {
   /** Shown before the first submit, e.g. "session ended" or "cannot reach the server". */
   readonly notice: ErrorCode | null
   readonly onSignedIn: (user: AuthUser) => void
+  /** Query of the current address ("?next=…"), kept on the link to the register page. */
+  readonly linkQuery?: string
 }
 
 export function LoginPage(props: LoginPageProps): ReactElement {
-  const { t, client, registrationEnabled, notice, onSignedIn } = props
+  const { t, client, registrationEnabled, notice, onSignedIn, linkQuery = '' } = props
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitted, setSubmitted] = useState(false)
@@ -36,7 +39,7 @@ export function LoginPage(props: LoginPageProps): ReactElement {
   const shared = { t, formId: FORM_ID, inputRef: form.fieldRef } as const
   return (
     <>
-      <h1>{t('login_heading')}</h1>
+      <PageHeading>{t('login_heading')}</PageHeading>
       <FormAlert
         t={t}
         error={submitted ? form.error : noticeError(notice)}
@@ -84,7 +87,7 @@ export function LoginPage(props: LoginPageProps): ReactElement {
       {registrationEnabled ? (
         <p className="auth-switch">
           {t('login_no_account')}{' '}
-          <a href={PATHS.register} onClick={followLink}>
+          <a href={`${PATHS.register}${linkQuery}`} onClick={followLink}>
             {t('login_register_link')}
           </a>
         </p>

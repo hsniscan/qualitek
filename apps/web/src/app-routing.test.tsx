@@ -46,6 +46,20 @@ describe('start and routing', () => {
     expect(window.location.pathname).toBe('/')
   })
 
+  it.each(['/.//evil.example', '/%2e%2e//evil', '/..//evil'])(
+    'sends a signed-in visitor with the crafted next %j home, not to another host',
+    async (next) => {
+      const origin = window.location.origin
+      await mountApp(fakeApi({ 'GET /api/auth/me': ok({ user }) }), {
+        path: `/login?next=${encodeURIComponent(next)}`,
+      })
+
+      expect(window.location.origin).toBe(origin)
+      expect(window.location.pathname).toBe('/')
+      expect(heading()).toBe(tr.projects_heading)
+    },
+  )
+
   it.each([
     ['signed out', fail(401, 'not_authenticated'), '/login'],
     ['signed in', ok({ user }), '/'],

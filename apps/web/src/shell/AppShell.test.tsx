@@ -2,9 +2,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiError } from '../api/contract.ts'
-import type { HealthState } from '../health-client.ts'
 import { translator } from '../messages.ts'
-import { HomePage } from './HomePage.tsx'
+import { AppShell } from './AppShell.tsx'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -37,17 +36,13 @@ const user = {
   locale: 'tr',
 } as const
 
-const neverHealth = (): Promise<HealthState> => new Promise<HealthState>(() => undefined)
-
 function renderHome(onSignOut: () => Promise<ApiError | null>): void {
   act(() => {
-    root.render(
-      <HomePage t={translator('tr')} user={user} onSignOut={onSignOut} loadHealth={neverHealth} />,
-    )
+    root.render(<AppShell t={translator('tr')} user={user} onSignOut={onSignOut} />)
   })
 }
 
-describe('HomePage top bar', () => {
+describe('AppShell top bar', () => {
   it('keeps the full name and email in title attributes so truncated text stays readable', () => {
     renderHome(() => Promise.resolve(null))
 

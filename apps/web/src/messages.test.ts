@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { CLIENT_ERROR_CODES, FIELD_RULES, FORM_FIELDS, SERVER_ERROR_CODES } from './api/contract.ts'
-import { errorKey, fieldErrorKey, format, messages, pickLocale, translate } from './messages.ts'
+import {
+  CLIENT_ERROR_CODES,
+  FIELD_RULES_OF,
+  FORM_FIELDS,
+  SERVER_ERROR_CODES,
+} from './api/contract.ts'
+import { errorText } from './auth/FormAlert.tsx'
+import {
+  errorKey,
+  fieldErrorKey,
+  format,
+  messages,
+  pickLocale,
+  translate,
+  translator,
+} from './messages.ts'
 
 describe('messages', () => {
   it('has the same keys and no empty label in every locale', () => {
@@ -23,14 +37,30 @@ describe('messages', () => {
     }
   })
 
-  it('has a message for every field and rule pair in both languages', () => {
+  it('has its own message for every field and rule pair the contract can produce', () => {
     for (const field of FORM_FIELDS) {
-      for (const rule of FIELD_RULES) {
-        expect(messages.tr[fieldErrorKey(field, rule)], `${field}/${rule}`).toBeTruthy()
-        expect(messages.en[fieldErrorKey(field, rule)], `${field}/${rule}`).toBeTruthy()
+      for (const rule of FIELD_RULES_OF[field]) {
+        const key = fieldErrorKey(field, rule)
+        expect(key, `${field}/${rule}`).not.toBe('field_generic_invalid')
+        expect(messages.tr[key], `${field}/${rule}`).toBeTruthy()
+        expect(messages.en[key], `${field}/${rule}`).toBeTruthy()
       }
     }
   })
+
+  it('falls back to a generic field message for a pair the contract does not produce', () => {
+    expect(fieldErrorKey('name', 'too_short')).toBe('field_generic_invalid')
+    expect(fieldErrorKey('timezone', 'too_long')).toBe('field_generic_invalid')
+  })
+
+  it.each(['forbidden', 'conflict', 'code_taken', 'limit_reached'] as const)(
+    'knows the project error code %s in both languages',
+    (code) => {
+      expect(SERVER_ERROR_CODES).toContain(code)
+      expect(messages.tr[errorKey(code)]).toBeTruthy()
+      expect(messages.en[errorKey(code)]).toBeTruthy()
+    },
+  )
 
   it('fills placeholders', () => {
     expect(format('en', 'error_too_many_attempts_other', { minutes: 3 })).toContain('3')
@@ -80,6 +110,88 @@ describe('wording', () => {
   it('keeps separators in the templates, not in the components', () => {
     expect(messages.tr.checked_at).toBe('Son denetim: {time}')
     expect(messages.en.checked_at).toBe('Last checked: {time}')
+  })
+})
+
+describe('wording for company accounts and projects', () => {
+  const visible = (table: Readonly<Record<string, string>>): string[] => Object.values(table)
+
+  it('never says "firma" on its own in Turkish: always "Firma hesabı"', () => {
+    for (const label of visible(messages.tr)) {
+      const rest = label.replace(/firma hesab/gi, '')
+      expect(rest, label).not.toMatch(/firma/i)
+    }
+  })
+
+  it('never says "company" on its own in English: always "company account"', () => {
+    for (const label of visible(messages.en)) {
+      const rest = label.replace(/company account/gi, '')
+      expect(rest, label).not.toMatch(/company/i)
+    }
+  })
+
+  it.each([
+    ['account_create', 'Firma hesabı oluştur', 'Create company account'],
+    ['account_name_label', 'Firma hesabı adı', 'Company account name'],
+    ['company_account_label', 'Firma hesabı', 'Company account'],
+    ['account_role_owner', 'Hesap sahibi', 'Account owner'],
+    ['account_role_project_manager', 'Proje yöneticisi', 'Project manager'],
+    ['account_role_member', 'Üye', 'Member'],
+    ['projects_heading', 'Projelerim', 'My projects'],
+    ['project_new', 'Yeni proje', 'New project'],
+    ['project_name_label', 'Proje adı', 'Project name'],
+    ['project_code_label', 'Proje kodu', 'Project code'],
+    ['project_timezone_label', 'Saat dilimi', 'Time zone'],
+    ['project_setup_pending', 'Kurulum bekliyor', 'Setup pending'],
+    ['project_status_active', 'Etkin', 'Active'],
+    ['project_status_archived', 'Arşivlendi', 'Archived'],
+    ['account_status_suspended', 'Askıda', 'Suspended'],
+    ['account_status_closed', 'Kapalı', 'Closed'],
+  ] as const)('uses the agreed term for %s', (key, trText, enText) => {
+    expect(messages.tr[key]).toBe(trText)
+    expect(messages.en[key]).toBe(enText)
+  })
+
+  it.each(['error_limit_reached', 'account_limit_reached', 'project_limit_reached'] as const)(
+    'does not state the limits in %s',
+    (key) => {
+      expect(messages.tr[key]).not.toMatch(/\d/)
+      expect(messages.en[key]).not.toMatch(/\d/)
+    },
+  )
+
+  it.each([
+    [
+      'account_limit_reached',
+      'Açabileceğiniz firma hesabı sayısına ulaştınız. Daha fazlası için destek ile iletişime geçin.',
+      'You have reached the number of company accounts you can create. Contact support if you need more.',
+    ],
+    [
+      'project_limit_reached',
+      'Bu firma hesabında açılabilecek proje sayısına ulaşıldı. Daha fazlası için destek ile iletişime geçin.',
+      'This company account has reached the number of projects it can have. Contact support if you need more.',
+    ],
+    [
+      'error_conflict',
+      'Bu form artık gönderilemiyor. Sayfayı yenileyip yeniden deneyin.',
+      'This form can no longer be submitted. Reload the page and try again.',
+    ],
+    [
+      'project_setup_pending_help',
+      'Bu projeye henüz hazır paket kurulmadı.',
+      'No ready-made package has been installed in this project yet.',
+    ],
+  ] as const)('says %s plainly', (key, trText, enText) => {
+    expect(messages.tr[key]).toBe(trText)
+    expect(messages.en[key]).toBe(enText)
+  })
+
+  it('keeps a generic limit message for places without their own', () => {
+    const error = { code: 'limit_reached', retryAfterSeconds: null } as const
+    expect(errorText(translator('tr'), error)).toBe(messages.tr.error_limit_reached)
+    expect(errorText(translator('tr'), error, { limit_reached: 'project_limit_reached' })).toBe(
+      messages.tr.project_limit_reached,
+    )
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIELD_RULES, FORM_FIELDS, SERVER_ERROR_CODES } from '../api/contract.ts'
+import { AUTH_FORM_FIELDS, FIELD_RULES, SERVER_ERROR_CODES } from '../api/contract.ts'
 import { errorKey, fieldErrorKey, LOCALES, messages, type Locale } from '../messages.ts'
 import {
   alertText,
@@ -47,6 +47,10 @@ const statusOf = (code: string): number =>
     origin_rejected: 403,
     not_found: 404,
     email_taken: 409,
+    forbidden: 403,
+    conflict: 409,
+    code_taken: 409,
+    limit_reached: 409,
     payload_too_large: 413,
     unsupported_media_type: 415,
     too_many_attempts: 429,
@@ -71,7 +75,10 @@ describe.each(LOCALES)('error messages in %s', (locale) => {
     expect(alertText()).toBe(m.error_unknown_error)
   })
 
-  const pairs = FORM_FIELDS.flatMap((field) => FIELD_RULES.map((rule) => [field, rule] as const))
+  // The register form shows every rule of its own fields; project fields are tested on their pages.
+  const pairs = AUTH_FORM_FIELDS.flatMap((field) =>
+    FIELD_RULES.map((rule) => [field, rule] as const),
+  )
   it.each(pairs)('renders %s / %s under its field', async (field, rule) => {
     await submitRegister(locale, fail(400, 'validation_failed', { fields: [{ field, rule }] }))
 

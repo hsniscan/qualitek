@@ -1,72 +1,80 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
-import type { AuthUser } from '../api/auth-client.ts'
-import type { ApiError } from '../api/contract.ts'
-import { FormAlert } from '../auth/FormAlert.tsx'
+import { useEffect, type ReactElement } from 'react'
+import type { Account } from '../api/projects-client.ts'
 import type { HealthState } from '../health-client.ts'
-import type { Translate } from '../messages.ts'
+import type { Locale, Translate } from '../messages.ts'
+import { markProjectsLoaded } from '../perf.ts'
+import type { AccountsStore } from '../projects/use-accounts.ts'
+import { PATHS } from '../routing/routing.ts'
+import { LinkButton, LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
+import { AccountSection } from './AccountSection.tsx'
 import { SystemStatus } from './SystemStatus.tsx'
 
 export interface HomePageProps {
   readonly t: Translate
-  readonly user: AuthUser
-  readonly onSignOut: () => Promise<ApiError | null>
+  readonly locale: Locale
+  readonly store: AccountsStore
   readonly loadHealth: () => Promise<HealthState>
 }
 
-/** Signed-in placeholder; the project list replaces the body in a later job. */
-export function HomePage({ t, user, onSignOut, loadHealth }: HomePageProps): ReactElement {
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<ApiError | null>(null)
-  const mounted = useRef(true)
+function EmptyState({ t }: { readonly t: Translate }): ReactElement {
+  return (
+    <div className="empty-state">
+      <h2>{t('accounts_empty_title')}</h2>
+      <p className="muted">{t('accounts_empty_text')}</p>
+      <LinkButton kind="primary" href={PATHS.accountNew}>
+        {t('account_create')}
+      </LinkButton>
+    </div>
+  )
+}
+
+function AccountList({
+  t,
+  accounts,
+}: {
+  readonly t: Translate
+  readonly accounts: readonly Account[]
+}): ReactElement {
+  useEffect(() => {
+    markProjectsLoaded()
+  }, [accounts])
+
+  if (accounts.length === 0) return <EmptyState t={t} />
+  return (
+    <>
+      {accounts.map((account) => (
+        <AccountSection key={account.id} t={t} account={account} />
+      ))}
+      <p className="list-footer">
+        <LinkButton kind="secondary" href={PATHS.accountNew}>
+          {t('account_create')}
+        </LinkButton>
+      </p>
+    </>
+  )
+}
+
+/** "Projelerim": the person's company accounts with their projects (decision 0011, section 7). */
+export function HomePage({ t, locale, store, loadHealth }: HomePageProps): ReactElement {
+  const { state, ensure, reload } = store
 
   useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+    ensure()
+  }, [ensure, state.kind])
 
-  const signOut = async (): Promise<void> => {
-    setPending(true)
-    setError(null)
-    const failure = await onSignOut()
-    // On success this component unmounts with the session; only a failure needs state,
-    // and only while the page is still on screen.
-    if (failure !== null && mounted.current) {
-      setError(failure)
-      setPending(false)
-    }
-  }
+  let body: ReactElement
+  if (state.kind === 'ready') body = <AccountList t={t} accounts={state.accounts} />
+  else if (state.kind === 'error') body = <LoadError t={t} error={state.error} onRetry={reload} />
+  else body = <Placeholder t={t} className="list-placeholder" />
 
   return (
-    <div className="app-shell">
-      <header className="top-bar">
-        <span className="brand">{t('app_title')}</span>
-        <div className="account" aria-label={t('account_label')} role="group">
-          <span className="account-name" title={user.displayName}>
-            {user.displayName}
-          </span>
-          <span className="account-email" title={user.email}>
-            {user.email}
-          </span>
-          <button
-            type="button"
-            className="button-secondary"
-            disabled={pending}
-            onClick={() => {
-              void signOut()
-            }}
-          >
-            {t(pending ? 'sign_out_pending' : 'sign_out')}
-          </button>
-        </div>
-      </header>
-      <main className="content">
-        <FormAlert t={t} error={error} />
-        <h1>{t('home_heading', { name: user.displayName })}</h1>
-        <p className="muted">{t('home_placeholder')}</p>
-        <SystemStatus locale={user.locale} loadHealth={loadHealth} />
-      </main>
-    </div>
+    <>
+      <PageHeader title={t('projects_heading')} />
+      {body}
+      <details className="system-details">
+        <summary>{t('health_heading')}</summary>
+        <SystemStatus locale={locale} loadHealth={loadHealth} headingHidden />
+      </details>
+    </>
   )
 }

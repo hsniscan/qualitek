@@ -16,6 +16,10 @@
   --color-ok-bg: #e6f4ec;
   --color-error: #b42318;
   --color-error-bg: #fdecea;
+  --color-pending: #7a4a00;
+  --color-pending-bg: #fff1d6;
+  --color-neutral: #4a535e;
+  --color-neutral-bg: #eef0f2;
 
   --font: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --text-xs: 12px;
@@ -93,7 +97,8 @@ a {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -157,6 +162,7 @@ input {
   position: relative;
 }
 
+.input-row select,
 .input-row input {
   display: block;
   width: 100%;
@@ -171,10 +177,12 @@ input {
   padding-right: 72px;
 }
 
+.input-row select:focus-visible,
 .input-row input:focus-visible {
   border-color: var(--color-accent);
 }
 
+.input-row select[aria-invalid='true'],
 .input-row input[aria-invalid='true'] {
   border-color: var(--color-error);
 }
@@ -314,97 +322,6 @@ input {
 .locale-switch button[aria-pressed='true'] {
   color: var(--color-text);
   font-weight: 600;
-}
-
-/* ---- Signed-in shell ---- */
-.top-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-height: var(--bar-height);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: var(--line);
-  background: var(--color-surface);
-}
-
-.brand {
-  flex: none;
-  font-size: var(--text-md);
-  font-weight: 700;
-}
-
-/* Long names and emails shrink with an ellipsis; the full value is in the title attribute. */
-.account {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.account-name,
-.account-email {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.account-name {
-  font-weight: 600;
-}
-
-.account-email {
-  color: var(--color-text-2);
-}
-
-.account .button-secondary {
-  flex: none;
-}
-
-.content {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-4);
-}
-
-.panel {
-  margin-top: var(--space-6);
-  padding: var(--space-4);
-  border: var(--line);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-}
-
-.status-list {
-  margin: 0 0 var(--space-3);
-}
-
-.status-list > div {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-2) 0;
-  border-bottom: var(--line);
-}
-
-.status-list dt {
-  color: var(--color-text-2);
-}
-
-.status-list dd {
-  margin: 0;
-  font-weight: 600;
-}
-
-.status-list [data-status='up'] dd {
-  color: var(--color-ok);
-}
-
-.status-list [data-status='unreachable'] dd {
-  color: var(--color-error);
 }
 
 @media (max-width: 480px) {

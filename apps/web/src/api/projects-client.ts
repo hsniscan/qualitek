@@ -1,0 +1,97 @@
+import { z } from 'zod/mini'
+import type { ApiClient } from './api-client.ts'
+import type { ApiResult } from './contract.ts'
+
+// Company accounts and projects (decision 0011, section 6). Every answer is checked against
+// these shapes; anything else becomes unknown_error in the API client.
+
+export const ACCOUNT_STATUSES = ['active', 'suspended', 'closed'] as const
+export const ACCOUNT_ROLES = ['owner', 'project_manager', 'member'] as const
+export const PROJECT_STATUSES = ['active', 'archived'] as const
+
+const projectFields = {
+  id: z.string(),
+  name: z.string(),
+  code: z.nullable(z.string()),
+  timezone: z.string(),
+  status: z.enum(PROJECT_STATUSES),
+  setupPending: z.boolean(),
+  createdAt: z.string(),
+}
+
+const projectSummarySchema = z.object(projectFields)
+const accountSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.enum(ACCOUNT_STATUSES),
+  role: z.nullable(z.enum(ACCOUNT_ROLES)),
+  canCreateProject: z.boolean(),
+  projects: z.array(projectSummarySchema),
+})
+const createdProjectSchema = z.object({ ...projectFields, accountId: z.string() })
+const projectDetailSchema = z.object({
+  ...projectFields,
+  accountId: z.string(),
+  accountName: z.string(),
+})
+const accessSchema = z.object({
+  accountRole: z.nullable(z.enum(ACCOUNT_ROLES)),
+  isMember: z.boolean(),
+  roleKeys: z.array(z.string()),
+})
+
+const listSchema = z.object({ accounts: z.array(accountSchema) })
+const accountDataSchema = z.object({ account: accountSchema })
+const createdProjectDataSchema = z.object({ project: createdProjectSchema })
+const projectDataSchema = z.object({ project: projectDetailSchema, access: accessSchema })
+
+export type ProjectSummary = z.infer<typeof projectSummarySchema>
+export type Account = z.infer<typeof accountSchema>
+export type AccountRole = z.infer<typeof accountSchema>['role']
+export type CreatedProject = z.infer<typeof createdProjectSchema>
+export type ProjectView = z.infer<typeof projectDataSchema>
+
+export interface CreateAccountInput {
+  readonly id: string
+  readonly name: string
+}
+
+export interface CreateProjectInput {
+  readonly id: string
+  readonly name: string
+  readonly code: string | null
+  readonly timezone: string
+}
+
+export interface ProjectsClient {
+  list(): Promise<ApiResult<readonly Account[]>>
+  createAccount(input: CreateAccountInput): Promise<ApiResult<Account>>
+  createProject(accountId: string, input: CreateProjectInput): Promise<ApiResult<CreatedProject>>
+  get(projectId: string): Promise<ApiResult<ProjectView>>
+}
+
+function pick<T, K extends keyof T>(result: ApiResult<T>, key: K): ApiResult<T[K]> {
+  return result.ok ? { ok: true, data: result.data[key] } : result
+}
+
+const segment = encodeURIComponent
+
+export function createProjectsClient(api: ApiClient): ProjectsClient {
+  return {
+    list: async () => pick(await api.request('GET', '/api/projects', listSchema), 'accounts'),
+    createAccount: async (input) =>
+      pick(await api.request('POST', '/api/accounts', accountDataSchema, input), 'account'),
+    createProject: async (accountId, input) =>
+      pick(
+        await api.request(
+          'POST',
+          `/api/accounts/${segment(accountId)}/projects`,
+          createdProjectDataSchema,
+          input,
+        ),
+        'project',
+      ),
+    get: (projectId) =>
+      api.request('GET', `/api/projects/${segment(projectId)}`, projectDataSchema),
+  }
+}

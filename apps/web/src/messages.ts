@@ -7,6 +7,7 @@ export type Locale = (typeof LOCALES)[number]
 
 const tr = {
   app_title: 'Qualitek',
+  title_format: '{page} – {app}',
   app_running: 'Uygulama çalışıyor.',
   health_heading: 'Sistem durumu',
   api_label: 'API',
@@ -44,11 +45,54 @@ const tr = {
   register_login_link: 'Giriş yap',
   register_disabled: 'Bu kurulumda yeni hesap açılamıyor. Hesap için sistem yöneticinize başvurun.',
 
-  home_heading: 'Hoş geldiniz, {name}',
-  home_placeholder: 'Projeleriniz bu sayfada listelenecek.',
   account_label: 'Hesap',
   sign_out: 'Çıkış yap',
   sign_out_pending: 'Çıkış yapılıyor…',
+
+  projects_heading: 'Projelerim',
+  retry: 'Yeniden dene',
+  cancel: 'Vazgeç',
+  back_to_projects: 'Projelerime dön',
+  code_missing: 'Kod yok',
+  code_missing_mark: '—',
+  accounts_empty_title: 'Henüz bir firma hesabınız yok.',
+  accounts_empty_text:
+    'Projeler bir firma hesabının altında açılır. Başlamak için firma hesabınızı oluşturun.',
+  company_account_label: 'Firma hesabı',
+  account_create: 'Firma hesabı oluştur',
+  account_create_pending: 'Firma hesabı oluşturuluyor…',
+  account_name_label: 'Firma hesabı adı',
+  account_name_hint: 'Şirketinizin ya da ekibinizin adı.',
+  account_limit_reached:
+    'Açabileceğiniz firma hesabı sayısına ulaştınız. Daha fazlası için destek ile iletişime geçin.',
+  account_role_owner: 'Hesap sahibi',
+  account_role_project_manager: 'Proje yöneticisi',
+  account_role_member: 'Üye',
+  account_status_active: 'Etkin',
+  account_status_suspended: 'Askıda',
+  account_status_closed: 'Kapalı',
+  account_projects_empty: 'Bu firma hesabında henüz proje yok.',
+  account_inactive: 'Bu firma hesabı etkin olmadığı için projeleri gösterilmiyor.',
+  project_label: 'Proje',
+  project_new: 'Yeni proje',
+  project_new_account: 'Firma hesabı: {name}',
+  project_name_label: 'Proje adı',
+  project_code_label: 'Proje kodu',
+  project_code_hint: 'Kısa bir kod, ör. FG-01. İsteğe bağlı.',
+  project_timezone_label: 'Saat dilimi',
+  project_timezone_hint: 'Projenin bulunduğu yerin saat dilimi.',
+  project_create_submit: 'Proje oluştur',
+  project_create_pending: 'Proje oluşturuluyor…',
+  project_create_blocked:
+    'Bu firma hesabında proje açamazsınız. Projeyi yalnız etkin bir firma hesabının sahibi açabilir.',
+  project_status_label: 'Durum',
+  project_status_active: 'Etkin',
+  project_status_archived: 'Arşivlendi',
+  project_setup_pending: 'Kurulum bekliyor',
+  project_setup_pending_help: 'Bu projeye henüz hazır paket kurulmadı.',
+  project_limit_reached:
+    'Bu firma hesabında açılabilecek proje sayısına ulaşıldı. Daha fazlası için destek ile iletişime geçin.',
+  project_not_found: 'Proje bulunamadı ya da bu projeye erişiminiz yok.',
 
   error_validation_failed: 'İşaretli alanları düzeltip yeniden deneyin.',
   error_invalid_request: 'Sunucu isteği okuyamadı. Sayfayı yenileyip yeniden deneyin.',
@@ -68,11 +112,16 @@ const tr = {
   error_service_busy: 'Sunucu şu anda yoğun. Birkaç saniye sonra yeniden deneyin.',
   error_internal_error: 'Sunucuda beklenmeyen bir hata oluştu. Yeniden deneyin.',
   error_not_found: 'İstenen adres bulunamadı. Sayfayı yenileyip yeniden deneyin.',
+  error_forbidden: 'Bu işlem için yetkiniz yok.',
+  error_conflict: 'Bu form artık gönderilemiyor. Sayfayı yenileyip yeniden deneyin.',
+  error_code_taken: 'Bu proje kodu bu firma hesabında kullanılıyor.',
+  error_limit_reached:
+    'İzin verilen sayıya ulaşıldığı için yenisi açılamıyor. Daha fazlası için destek ile iletişime geçin.',
   error_network_error: 'Sunucuya ulaşılamadı. Bağlantınızı denetleyip yeniden deneyin.',
   error_unknown_error: 'Sunucudan beklenmeyen bir yanıt geldi. Yeniden deneyin.',
 
   field_email_required: 'E-posta adresinizi girin.',
-  field_email_invalid: 'Geçerli bir e-posta adresi girin (ör. ad@firma.com).',
+  field_email_invalid: 'Geçerli bir e-posta adresi girin (ör. ad@ornek.com).',
   field_email_too_short: 'E-posta adresi çok kısa.',
   field_email_too_long: 'E-posta adresi çok uzun.',
   field_email_invalid_characters:
@@ -92,12 +141,23 @@ const tr = {
   field_locale_too_short: 'Geçerli bir dil seçin.',
   field_locale_too_long: 'Geçerli bir dil seçin.',
   field_locale_invalid_characters: 'Geçerli bir dil seçin.',
+  field_id_invalid: 'Form bozulmuş görünüyor. Sayfayı yenileyip yeniden deneyin.',
+  field_name_required: 'Bir ad girin.',
+  field_name_too_long: 'Ad en çok 120 karakter olabilir.',
+  field_name_invalid_characters:
+    'Ad, kullanılamayan bir karakter içeriyor ya da hiç harf veya rakam içermiyor.',
+  field_code_invalid:
+    'Proje kodu harf ya da rakamla başlamalı ve yalnız A–Z, 0–9, alt çizgi (_) ve tire (-) içermeli; en çok 20 karakter.',
+  field_timezone_required: 'Bir saat dilimi seçin.',
+  field_timezone_invalid: 'Bu saat dilimi tanınmıyor. Başka bir saat dilimi seçin.',
+  field_generic_invalid: 'Bu alandaki değer kabul edilmedi.',
 } as const
 
 export type MessageKey = keyof typeof tr
 
 const en: Readonly<Record<MessageKey, string>> = {
   app_title: 'Qualitek',
+  title_format: '{page} – {app}',
   app_running: 'The application is running.',
   health_heading: 'System status',
   api_label: 'API',
@@ -136,11 +196,54 @@ const en: Readonly<Record<MessageKey, string>> = {
   register_disabled:
     'New accounts cannot be created on this installation. Ask your system administrator for an account.',
 
-  home_heading: 'Welcome, {name}',
-  home_placeholder: 'Your projects will be listed on this page.',
   account_label: 'Account',
   sign_out: 'Sign out',
   sign_out_pending: 'Signing out…',
+
+  projects_heading: 'My projects',
+  retry: 'Try again',
+  cancel: 'Cancel',
+  back_to_projects: 'Back to My projects',
+  code_missing: 'No code',
+  code_missing_mark: '—',
+  accounts_empty_title: 'You do not have a company account yet.',
+  accounts_empty_text:
+    'Projects are created under a company account. Create your company account to get started.',
+  company_account_label: 'Company account',
+  account_create: 'Create company account',
+  account_create_pending: 'Creating company account…',
+  account_name_label: 'Company account name',
+  account_name_hint: 'The name of your business or team.',
+  account_limit_reached:
+    'You have reached the number of company accounts you can create. Contact support if you need more.',
+  account_role_owner: 'Account owner',
+  account_role_project_manager: 'Project manager',
+  account_role_member: 'Member',
+  account_status_active: 'Active',
+  account_status_suspended: 'Suspended',
+  account_status_closed: 'Closed',
+  account_projects_empty: 'This company account has no projects yet.',
+  account_inactive: 'This company account is not active, so its projects are not shown.',
+  project_label: 'Project',
+  project_new: 'New project',
+  project_new_account: 'Company account: {name}',
+  project_name_label: 'Project name',
+  project_code_label: 'Project code',
+  project_code_hint: 'A short code, e.g. FG-01. Optional.',
+  project_timezone_label: 'Time zone',
+  project_timezone_hint: 'The time zone where the project is located.',
+  project_create_submit: 'Create project',
+  project_create_pending: 'Creating project…',
+  project_create_blocked:
+    'You cannot create a project in this company account. Only the owner of an active company account can create projects.',
+  project_status_label: 'Status',
+  project_status_active: 'Active',
+  project_status_archived: 'Archived',
+  project_setup_pending: 'Setup pending',
+  project_setup_pending_help: 'No ready-made package has been installed in this project yet.',
+  project_limit_reached:
+    'This company account has reached the number of projects it can have. Contact support if you need more.',
+  project_not_found: 'The project was not found, or you do not have access to it.',
 
   error_validation_failed: 'Correct the marked fields and try again.',
   error_invalid_request: 'The server could not read the request. Reload the page and try again.',
@@ -161,11 +264,16 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_service_busy: 'The server is busy right now. Try again in a few seconds.',
   error_internal_error: 'Something went wrong on the server. Try again.',
   error_not_found: 'The requested address was not found. Reload the page and try again.',
+  error_forbidden: 'You do not have permission for this action.',
+  error_conflict: 'This form can no longer be submitted. Reload the page and try again.',
+  error_code_taken: 'This project code is already used in this company account.',
+  error_limit_reached:
+    'The allowed number has been reached, so no more can be created. Contact support if you need more.',
   error_network_error: 'Cannot reach the server. Check your connection and try again.',
   error_unknown_error: 'The server sent an unexpected response. Try again.',
 
   field_email_required: 'Enter your email address.',
-  field_email_invalid: 'Enter a valid email address (e.g. name@company.com).',
+  field_email_invalid: 'Enter a valid email address (e.g. name@example.com).',
   field_email_too_short: 'The email address is too short.',
   field_email_too_long: 'The email address is too long.',
   field_email_invalid_characters:
@@ -185,6 +293,16 @@ const en: Readonly<Record<MessageKey, string>> = {
   field_locale_too_short: 'Choose a valid language.',
   field_locale_too_long: 'Choose a valid language.',
   field_locale_invalid_characters: 'Choose a valid language.',
+  field_id_invalid: 'The form seems to be damaged. Reload the page and try again.',
+  field_name_required: 'Enter a name.',
+  field_name_too_long: 'The name can be at most 120 characters.',
+  field_name_invalid_characters:
+    'The name contains a character that is not allowed, or has no letter or digit.',
+  field_code_invalid:
+    'The project code must start with a letter or digit and contain only A–Z, 0–9, underscore (_) and hyphen (-); at most 20 characters.',
+  field_timezone_required: 'Choose a time zone.',
+  field_timezone_invalid: 'This time zone is not recognised. Choose another time zone.',
+  field_generic_invalid: 'The value in this field was not accepted.',
 }
 
 export const messages: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { tr, en }
@@ -217,10 +335,19 @@ const FIELD_KEY_PART = {
   displayName: 'display_name',
   password: 'password',
   locale: 'locale',
+  id: 'id',
+  name: 'name',
+  code: 'code',
+  timezone: 'timezone',
 } as const satisfies Record<FormField, string>
 
-export const fieldErrorKey = (field: FormField, rule: FieldRule): MessageKey =>
-  `field_${FIELD_KEY_PART[field]}_${rule}`
+const isMessageKey = (key: string): key is MessageKey => Object.hasOwn(tr, key)
+
+/** field_<field>_<rule>; a pair the contract never sends gets the generic field message. */
+export function fieldErrorKey(field: FormField, rule: FieldRule): MessageKey {
+  const key = `field_${FIELD_KEY_PART[field]}_${rule}`
+  return isMessageKey(key) ? key : 'field_generic_invalid'
+}
 
 const DEFAULT_LOCALE: Locale = 'tr'
 

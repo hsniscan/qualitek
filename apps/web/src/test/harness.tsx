@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach } from 'vitest'
 import { createApiClient } from '../api/api-client.ts'
 import { createAuthClient } from '../api/auth-client.ts'
+import { createProjectsClient } from '../api/projects-client.ts'
 import { App } from '../App.tsx'
 import { fetchHealth } from '../health-client.ts'
 import { pickLocale } from '../messages.ts'
@@ -39,6 +40,27 @@ export const networkDown: Handler = () => Promise.reject(new TypeError('Failed t
 /** Never settles: keeps a request in flight. */
 export const hang: Handler = () => new Promise<Response>(() => undefined)
 
+export interface Gate {
+  readonly handler: Handler
+  /** Answers every request held so far with the given handler. */
+  readonly release: (answer: Handler) => Promise<void>
+}
+
+/** Holds requests until the test releases them: for double clicks and loading states. */
+export function gate(): Gate {
+  const waiting: { body: unknown; resolve: (response: Response | Promise<Response>) => void }[] = []
+  return {
+    handler: (body) =>
+      new Promise<Response>((resolve) => {
+        waiting.push({ body, resolve })
+      }),
+    release: async (answer) => {
+      for (const { body, resolve } of waiting.splice(0)) resolve(answer(body))
+      await flush()
+    },
+  }
+}
+
 export const user = {
   id: '0b7c2f7e-1a7b-4d0e-9a51-6a1d1f3c2b10',
   email: 'deneme@ornek.test',
@@ -65,13 +87,14 @@ const healthReport = {
   checked_at: '2026-01-02T03:04:05.000Z',
 }
 
-/** Routes keyed "METHOD /path". Defaults: registration on, not signed in, health ok. */
+/** Routes keyed "METHOD /path". Defaults: registration on, not signed in, health ok, no accounts. */
 export function fakeApi(overrides: Readonly<Record<string, Handler>> = {}): FakeApi {
   const routes = new Map<string, Handler>(
     Object.entries({
       'GET /api/auth/options': ok({ registrationEnabled: true }),
       'GET /api/auth/me': fail(401, 'not_authenticated'),
       'GET /api/health': ok(healthReport),
+      'GET /api/projects': ok({ accounts: [] }),
       ...overrides,
     }),
   )
@@ -116,17 +139,19 @@ export async function flush(): Promise<void> {
 
 export interface MountOptions {
   readonly path?: string
-  readonly languages?: readonly string[]
+  readonly languages?: readonly string[] | undefined
 }
 
 export async function mountApp(api: FakeApi, options: MountOptions = {}): Promise<void> {
   window.history.replaceState(null, '', options.path ?? '/')
-  const client = createAuthClient(createApiClient({ fetchFn: api.fetchFn }))
+  const apiClient = createApiClient({ fetchFn: api.fetchFn })
+  const client = createAuthClient(apiClient)
   const boot = startSession(client)
   await act(async () => {
     root.render(
       <App
         client={client}
+        projects={createProjectsClient(apiClient)}
         boot={boot}
         initialLocale={pickLocale(options.languages ?? ['tr-TR'])}
         loadHealth={() => fetchHealth(api.fetchFn)}
@@ -158,8 +183,41 @@ export function link(name: string): HTMLAnchorElement | undefined {
   return [...container.querySelectorAll('a')].find((a) => a.textContent.trim() === name)
 }
 
+export function select(label: string): HTMLSelectElement {
+  const labelElement = [...container.querySelectorAll('label')].find(
+    (element) => element.textContent.trim() === label,
+  )
+  const target = labelElement?.control
+  if (!(target instanceof HTMLSelectElement)) throw new Error(`no select labelled "${label}"`)
+  return target
+}
+
+export function choose(element: HTMLSelectElement, value: string): void {
+  act(() => {
+    element.value = value
+    element.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
+/** Leaves a field the way a user does: React's onBlur listens to focusout. */
+export function blur(element: HTMLElement): void {
+  act(() => {
+    element.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+  })
+}
+
+/** Text of the first alert that says something; '' when every alert is empty. */
 export function alertText(): string {
-  return container.querySelector('[role="alert"]')?.textContent.trim() ?? ''
+  const texts = [...container.querySelectorAll('[role="alert"]')].map((element) =>
+    element.textContent.trim(),
+  )
+  return texts.find((text) => text !== '') ?? ''
+}
+
+/** Text of the focused element when it is an alert; null when focus is elsewhere. */
+export function focusedAlertText(): string | null {
+  const active = document.activeElement
+  return active?.getAttribute('role') === 'alert' ? active.textContent.trim() : null
 }
 
 export function heading(): string {

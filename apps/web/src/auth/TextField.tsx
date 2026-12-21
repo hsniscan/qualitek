@@ -17,6 +17,8 @@ export interface TextFieldProps extends NativeInputProps {
   readonly rule: FieldRule | undefined
   readonly invalid: boolean
   readonly hint?: string
+  /** A server message for this field that is not a field rule (code_taken); wins over the rule. */
+  readonly message?: string | undefined
   readonly inputRef: (field: FormField) => (element: HTMLElement | null) => void
   /** Control placed inside the input's right edge (the password toggle). */
   readonly trailing?: ReactNode
@@ -33,6 +35,7 @@ export function TextField(props: TextFieldProps): ReactElement {
     rule,
     invalid,
     hint,
+    message,
     inputRef,
     trailing,
     ...native
@@ -40,7 +43,8 @@ export function TextField(props: TextFieldProps): ReactElement {
   const id = `${formId}-${field}`
   const hintId = `${id}-hint`
   const errorId = `${id}-error`
-  const describedBy = [hint === undefined ? null : hintId, rule === undefined ? null : errorId]
+  const errorText = message ?? (rule === undefined ? undefined : t(fieldErrorKey(field, rule)))
+  const describedBy = [hint === undefined ? null : hintId, errorText === undefined ? null : errorId]
     .filter((part) => part !== null)
     .join(' ')
   return (
@@ -66,9 +70,9 @@ export function TextField(props: TextFieldProps): ReactElement {
           {hint}
         </p>
       )}
-      {rule === undefined ? null : (
+      {errorText === undefined ? null : (
         <p id={errorId} className="field-error">
-          {t(fieldErrorKey(field, rule))}
+          {errorText}
         </p>
       )}
     </div>

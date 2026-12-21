@@ -2,6 +2,7 @@ import { z } from 'zod/mini'
 import {
   isFieldRule,
   isFormField,
+  isKnownFieldError,
   isServerErrorCode,
   type ApiError,
   type ApiResult,
@@ -23,7 +24,7 @@ const retryDetailsSchema = z.object({
 
 const GATEWAY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
 
-/** An auth call (options, me, login, register, logout) that has not answered by then is given up. */
+/** A call (auth, projects) that has not answered by then is given up. */
 export const AUTH_REQUEST_TIMEOUT_MS = 15_000
 
 export type Method = 'GET' | 'POST'
@@ -54,7 +55,9 @@ function fieldErrors(details: unknown): readonly FieldError[] {
   const parsed = fieldDetailsSchema.safeParse(details)
   if (!parsed.success) return []
   return parsed.data.fields.flatMap(({ field, rule }) =>
-    isFormField(field) && isFieldRule(rule) ? [{ field, rule }] : [],
+    isFormField(field) && isFieldRule(rule) && isKnownFieldError(field, rule)
+      ? [{ field, rule }]
+      : [],
   )
 }
 

@@ -3,6 +3,7 @@ import type { AuthClient, AuthUser } from '../api/auth-client.ts'
 import type { FormField } from '../api/contract.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { followLink, PATHS } from '../routing/routing.ts'
+import { PageHeading } from '../ui/page-heading.tsx'
 import { FormAlert } from './FormAlert.tsx'
 import { LocaleField } from './LocaleField.tsx'
 import { PasswordField, TextField } from './TextField.tsx'
@@ -19,13 +20,21 @@ export interface RegisterPageProps {
   readonly locale: Locale
   readonly registrationEnabled: boolean
   readonly onSignedIn: (user: AuthUser) => void
+  /** Query of the current address ("?next=…"), kept on the link to the login page. */
+  readonly linkQuery?: string
 }
 
-function LoginLink({ t }: { readonly t: Translate }): ReactElement {
+function LoginLink({
+  t,
+  linkQuery,
+}: {
+  readonly t: Translate
+  readonly linkQuery: string
+}): ReactElement {
   return (
     <p className="auth-switch">
       {t('register_have_account')}{' '}
-      <a href={PATHS.login} onClick={followLink}>
+      <a href={`${PATHS.login}${linkQuery}`} onClick={followLink}>
         {t('register_login_link')}
       </a>
     </p>
@@ -33,12 +42,12 @@ function LoginLink({ t }: { readonly t: Translate }): ReactElement {
 }
 
 export function RegisterPage(props: RegisterPageProps): ReactElement {
-  const { t, registrationEnabled } = props
+  const { t, registrationEnabled, linkQuery = '' } = props
   return (
     <>
-      <h1>{t('register_heading')}</h1>
+      <PageHeading>{t('register_heading')}</PageHeading>
       {registrationEnabled ? <RegisterForm {...props} /> : <p>{t('register_disabled')}</p>}
-      <LoginLink t={t} />
+      <LoginLink t={t} linkQuery={linkQuery} />
     </>
   )
 }

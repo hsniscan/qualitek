@@ -63,15 +63,29 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
     [client],
   )
 
-  // Coming back to the tab re-checks the session (the cookie may have expired meanwhile).
+  // Coming back to the tab re-checks the session: the cookie may have expired meanwhile (the 401
+  // listener above ends it), or another tab may have signed in as someone else. Then this tab
+  // switches to that person; App keys the signed-in pages by user id, so nothing loaded for the
+  // previous person stays on screen.
   const signedInNow = state.kind === 'signedIn'
   useEffect(() => {
     if (!signedInNow) return undefined
+    let active = true
     const recheck = (): void => {
-      if (document.visibilityState === 'visible') void client.me()
+      if (document.visibilityState !== 'visible') return
+      void client.me().then((result) => {
+        if (!active || !result.ok) return
+        const user = result.data
+        setState((previous) =>
+          previous.kind === 'signedIn' && previous.user.id !== user.id
+            ? { kind: 'signedIn', user }
+            : previous,
+        )
+      })
     }
     document.addEventListener('visibilitychange', recheck)
     return () => {
+      active = false
       document.removeEventListener('visibilitychange', recheck)
     }
   }, [client, signedInNow])

@@ -5,6 +5,11 @@ export const PERF = {
   authDone: 'qk:auth:done',
   authMeasure: 'qk:auth',
   appReady: 'qk:app:ready',
+  projectsLoaded: 'qk:projects:loaded',
+  projectLoaded: 'qk:project:loaded',
+  formSubmit: 'qk:form:submit',
+  formDone: 'qk:form:done',
+  formMeasure: 'qk:form',
 } as const
 
 function mark(name: string): void {
@@ -27,4 +32,27 @@ export function markAuthDone(): void {
 /** First meaningful render: the session is known and a real page is on screen. */
 export function markAppReady(): void {
   if (performance.getEntriesByName(PERF.appReady).length === 0) mark(PERF.appReady)
+}
+
+/** The account and project list is on screen (after a load or on coming back home). */
+export function markProjectsLoaded(): void {
+  mark(PERF.projectsLoaded)
+}
+
+/** A project page is on screen with its data. */
+export function markProjectLoaded(): void {
+  mark(PERF.projectLoaded)
+}
+
+/** Click on submit in the company account and project forms. */
+export function markFormSubmit(): void {
+  mark(PERF.formSubmit)
+}
+
+/** Result on screen; measures click to result as "qk:form". */
+export function markFormDone(): void {
+  mark(PERF.formDone)
+  if (typeof performance.measure === 'function') {
+    performance.measure(PERF.formMeasure, PERF.formSubmit, PERF.formDone)
+  }
 }
