@@ -387,7 +387,7 @@ describe('request guards', () => {
     expect(allow).toEqual([])
   })
 
-  it('sets nosniff and Referrer-Policy on every API response and no-store on /api/auth', async () => {
+  it('sets nosniff and Referrer-Policy on every API response and no-store on every /api one', async () => {
     const health = await call(app(), '/api/health')
     const missing = await call(app(), '/api/nope')
     const me = await call(app(), '/api/auth/me')
@@ -396,8 +396,9 @@ describe('request guards', () => {
       expect(res.headers.get('x-content-type-options')).toBe('nosniff')
       expect(res.headers.get('referrer-policy')).toBe('same-origin')
     }
-    expect(me.headers.get('cache-control')).toBe('no-store')
-    expect(health.headers.get('cache-control')).toBeNull()
+    for (const res of [health, missing, me]) {
+      expect(res.headers.get('cache-control')).toBe('no-store')
+    }
   })
 })
 

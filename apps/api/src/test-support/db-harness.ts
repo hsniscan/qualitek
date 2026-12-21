@@ -1,23 +1,33 @@
 // The real API on a scratch database (@qualitek/db/testing): created and migrated per test file,
 // connected as the application role, dropped afterwards. The developer's database is untouched.
 import { randomBytes } from 'node:crypto'
+import { createKysely, runInProjectScope, type Database, type Kysely } from '@qualitek/db/query'
 import { createScratchDatabase, type ScratchDatabase } from '@qualitek/db/testing'
 import type { Hono } from 'hono'
-import pg from 'pg'
-import { createApp } from '../app.ts'
+import type pg from 'pg'
+import { createApp, type ProjectsDeps } from '../app.ts'
 import { createPgAuthStore, type AuthStore } from '../auth/auth-store.ts'
 import { argon2idHasher, createPasswords } from '../auth/password.ts'
 import type { AuthDeps } from '../auth/routes.ts'
+import { createDatabase, DEFAULT_POOL_OPTIONS, type PoolOptions } from '../database.ts'
 import type { Logger } from '../logger.ts'
+import type { ScopeRunner } from '../projects/project-route.ts'
+import { createPgProjectStore, type ProjectStore } from '../projects/project-store.ts'
 import { TEST_ORIGIN, TEST_SECRET, silentLogger, spyHasher, type SpyHasher } from './fakes.ts'
 
 export interface DbHarness {
   readonly db: ScratchDatabase
-  /** The application role's pool, as main.ts builds it. */
+  /** The application role's pool, built by createDatabase as main.ts builds it. */
   readonly pool: pg.Pool
+  readonly kysely: Kysely<Database>
   readonly store: AuthStore
-  /** A fresh app with the real store and the real argon2id behind a spy. */
+  readonly projectStore: ProjectStore
+  /** runInProjectScope on this harness's Kysely instance, as main.ts binds it. */
+  readonly runScope: ScopeRunner
+  /** A fresh app with the real stores and the real argon2id behind a spy. */
   readonly app: (options?: HarnessAppOptions) => { app: Hono; hasher: SpyHasher }
+  /** Another pool on the same scratch database (closed by close()). */
+  readonly extraPool: (options?: Partial<PoolOptions>) => pg.Pool
   readonly close: () => Promise<void>
 }
 
@@ -25,16 +35,33 @@ export interface HarnessAppOptions {
   readonly logger?: Logger
   readonly store?: AuthStore
   readonly auth?: Partial<AuthDeps>
+  readonly projects?: Partial<ProjectsDeps>
 }
 
 export async function createDbHarness(): Promise<DbHarness> {
   const db = await createScratchDatabase()
-  const pool = new pg.Pool({ ...db.appConfig, max: 10, statement_timeout: 5000 })
+  const pools: pg.Pool[] = []
+  const extraPool = (options: Partial<PoolOptions> = {}): pg.Pool => {
+    const { pool } = createDatabase(db.appConfig, silentLogger, {
+      ...DEFAULT_POOL_OPTIONS,
+      ...options,
+    })
+    pools.push(pool)
+    return pool
+  }
+  const pool = extraPool()
+  const kysely = createKysely(pool)
   const store = createPgAuthStore(pool)
+  const projectStore = createPgProjectStore(pool)
+  const runScope: ScopeRunner = (request, fn) => runInProjectScope(kysely, request, fn)
   return {
     db,
     pool,
+    kysely,
     store,
+    projectStore,
+    runScope,
+    extraPool,
     app: (options = {}) => {
       const hasher = spyHasher(argon2idHasher)
       const app = createApp({
@@ -51,11 +78,12 @@ export async function createDbHarness(): Promise<DbHarness> {
           registrationEnabled: true,
           ...options.auth,
         },
+        projects: { store: projectStore, runScope, ...options.projects },
       })
       return { app, hasher }
     },
     close: async () => {
-      await pool.end()
+      for (const p of pools) await p.end()
       await db.drop()
     },
   }

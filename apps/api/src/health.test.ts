@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from './app.ts'
 import type { DatabaseProbe } from './database.ts'
 import { createLogger } from './logger.ts'
-import { TEST_HOST, testAuthDeps } from './test-support/fakes.ts'
+import { TEST_HOST, testAuthDeps, testProjectsDeps } from './test-support/fakes.ts'
 
 const silentLogger = createLogger({ level: 'error', write: () => undefined })
 
@@ -15,6 +15,7 @@ function appWith(probe: DatabaseProbe, probeTimeoutMs = 50): ReturnType<typeof c
     logger: silentLogger,
     now: fixedClock,
     auth: testAuthDeps(),
+    projects: testProjectsDeps(),
   })
 }
 

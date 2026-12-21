@@ -25,14 +25,21 @@ export interface PoolOptions {
    * connection is then dropped. Kept above statementTimeoutMs so the server's own limit fires first.
    */
   readonly queryTimeoutMs: number
+  /**
+   * The server ends a session that sits inside an open transaction doing nothing for this long
+   * (decision 0011 §4), so a stuck request cannot hold a project scope's locks or connection.
+   */
+  readonly idleInTransactionTimeoutMs: number
 }
 
-// Decision 0010 §10: one shared pool, at most 10 connections, statements limited to 5 s.
+// Decision 0010 §10: one shared pool, at most 10 connections, statements limited to 5 s;
+// decision 0011 §4: idle inside a transaction at most 10 s.
 export const DEFAULT_POOL_OPTIONS: PoolOptions = {
   max: 10,
   connectTimeoutMs: 2000,
   statementTimeoutMs: 5000,
   queryTimeoutMs: 6000,
+  idleInTransactionTimeoutMs: 10_000,
 }
 
 export interface Database {
@@ -43,9 +50,9 @@ export interface Database {
 }
 
 /**
- * The application's one connection pool. Login (İş 3a) calls the functions of 0007_auth.sql
- * through it with plain parameterised queries; Kysely arrives with İş 3b (decision 0010), on this
- * same pool.
+ * The application's one connection pool. The login and project stores call their functions
+ * through it with plain parameterised queries; Kysely (@qualitek/db/query, İş 3b) runs on this
+ * same pool, and project-scoped SQL only through runInProjectScope.
  */
 export function createDatabase(
   config: DatabaseConfig,
@@ -58,14 +65,26 @@ export function createDatabase(
     connectionTimeoutMillis: options.connectTimeoutMs,
     statement_timeout: options.statementTimeoutMs,
     query_timeout: options.queryTimeoutMs,
+    idle_in_transaction_session_timeout: options.idleInTransactionTimeoutMs,
     // TCP keep-alive lets the OS notice a peer that silently went away.
     keepAlive: true,
     idleTimeoutMillis: 10_000,
   })
-  // An idle client losing its connection emits 'error'; unhandled, it would crash the process.
+  // Both listeners below must stay attached; only the client listener logs, so one dropped
+  // connection is one line whether it was idle or checked out.
+  // - The pool re-emits an idle client's 'error' on itself; an 'error' event without a listener
+  //   ends the process, so the pool needs a listener even though it logs nothing (the same error
+  //   has already reached the client listener).
+  // - The pool listens only to idle clients. A connection that drops while checked out (a
+  //   terminated backend, a lost socket) emits 'error' on its client alone: without the client
+  //   listener the process would end. The query in flight fails on its own and its request
+  //   answers 503; Kysely then discards the connection.
   // Only the error class is logged (decision 0010 §9).
-  pool.on('error', (error) => {
-    logger.warn('database pool error', dbErrorContext(error))
+  pool.on('error', () => undefined)
+  pool.on('connect', (client) => {
+    client.on('error', (error) => {
+      logger.warn('database connection error', dbErrorContext(error))
+    })
   })
 
   const probe: DatabaseProbe = async () => {

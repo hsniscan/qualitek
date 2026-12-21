@@ -150,14 +150,32 @@ describe('security headers on every response (L4)', () => {
     expect(res.headers.get('referrer-policy')).toBe('same-origin')
   })
 
-  it('also on a 403 from the guards, and no-store only under /api/auth', async () => {
+  it('also on a 403 from the guards, and no-store on every /api response only', async () => {
     const rejected = await call(app(), '/api/health', { headers: { host: 'evil.example.test' } })
     expect(rejected.status).toBe(403)
     expect(rejected.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(rejected.headers.get('cache-control')).toBe('no-store')
     const root = await call(app(), '/')
     expect(root.headers.get('cache-control')).toBeNull()
-    const me = await call(app(), '/api/auth/me')
-    expect(me.headers.get('cache-control')).toBe('no-store')
+    const apiLike = await call(app(), '/apix')
+    expect(apiLike.headers.get('cache-control')).toBeNull()
+    for (const path of ['/api/auth/me', '/api/health', '/api/projects', '/api/nope']) {
+      const res = await call(app(), path)
+      expect(res.headers.get('cache-control'), path).toBe('no-store')
+    }
+  })
+
+  it('limits every /api body to 8 KiB, not only /api/auth', async () => {
+    const res = await call(app(), '/api/accounts', {
+      body: { id: 'x', name: 'a'.repeat(9000) },
+      cookie: 'qk_session=x',
+    })
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({
+      success: false,
+      data: null,
+      error: { code: 'payload_too_large' },
+    })
   })
 })
 

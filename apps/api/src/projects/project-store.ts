@@ -1,0 +1,265 @@
+// The four account and project functions of 0008_accounts_projects.sql that run outside a project
+// scope, called with parameterised queries only. Each call is its own autocommit statement on the
+// shared pool, never part of a wider transaction: the two creation functions refuse to run outside
+// READ COMMITTED (QK012) and must not join a caller's transaction. A row that breaks a function's
+// contract throws (the request then answers 500), never guessed into a result.
+import {
+  ACCOUNT_ROLES,
+  type AccountRole,
+  type ProjectStatus,
+  PROJECT_STATUSES,
+} from '@qualitek/db/query'
+import type pg from 'pg'
+
+export const ACCOUNT_STATUSES = ['active', 'suspended', 'closed'] as const
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number]
+
+export interface StoredAccount {
+  readonly id: string
+  readonly name: string
+  readonly status: AccountStatus
+  readonly createdAt: Date
+}
+
+export interface StoredProject {
+  readonly id: string
+  readonly accountId: string
+  readonly name: string
+  readonly code: string | null
+  readonly timezone: string
+  readonly status: ProjectStatus
+  readonly createdAt: Date
+}
+
+export type AccountCreateResult =
+  | { readonly outcome: 'created' | 'replayed'; readonly account: StoredAccount }
+  | { readonly outcome: 'conflict' | 'limit_reached' | 'not_authenticated' }
+
+export type ProjectCreateResult =
+  | { readonly outcome: 'created' | 'replayed'; readonly project: StoredProject }
+  | {
+      readonly outcome:
+        | 'conflict'
+        | 'code_taken'
+        | 'limit_reached'
+        | 'forbidden'
+        | 'not_found'
+        | 'not_authenticated'
+    }
+
+export interface MyAccount {
+  readonly id: string
+  readonly name: string
+  readonly status: AccountStatus
+  /** Null for an account seen only through a project membership. */
+  readonly role: AccountRole | null
+}
+
+export interface MyProject {
+  readonly id: string
+  readonly accountId: string
+  readonly name: string
+  readonly code: string | null
+  readonly timezone: string
+  readonly status: ProjectStatus
+  readonly hasDefinition: boolean
+  readonly createdAt: Date
+}
+
+export interface AccountCreateArgs {
+  readonly tokenHash: Buffer
+  readonly id: string
+  readonly name: string
+}
+
+export interface ProjectCreateArgs {
+  readonly tokenHash: Buffer
+  readonly id: string
+  readonly accountId: string
+  readonly name: string
+  readonly code: string | null
+  readonly timezone: string
+}
+
+export interface ProjectStore {
+  readonly createAccount: (args: AccountCreateArgs) => Promise<AccountCreateResult>
+  readonly createProject: (args: ProjectCreateArgs) => Promise<ProjectCreateResult>
+  /** Ordered by name, then id, as the database orders them. Empty for an invalid session. */
+  readonly myAccounts: (tokenHash: Buffer) => Promise<readonly MyAccount[]>
+  /** Ordered by name, then id, as the database orders them. Empty for an invalid session. */
+  readonly myProjects: (tokenHash: Buffer) => Promise<readonly MyProject[]>
+}
+
+/** The pool's query method: enough for autocommit calls, and easy to fake. */
+export type Queryable = Pick<pg.Pool, 'query'>
+
+type Row = Readonly<Record<string, unknown>>
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+interface Reader {
+  readonly text: (column: string) => string
+  readonly nullableText: (column: string) => string | null
+  readonly id: (column: string) => string
+  readonly flag: (column: string) => boolean
+  readonly time: (column: string) => Date
+  readonly oneOf: <T extends string>(column: string, values: readonly T[]) => T
+}
+
+/** Reads typed columns of one row; the first broken column throws, naming the function only. */
+function reader(fn: string, row: Row): Reader {
+  const broken = (column: string): Error => new Error(`${fn} returned a malformed ${column}`)
+  const text = (column: string): string => {
+    const value = row[column]
+    if (typeof value !== 'string') throw broken(column)
+    return value
+  }
+  return {
+    text,
+    nullableText: (column: string): string | null => (row[column] === null ? null : text(column)),
+    id: (column: string): string => {
+      const value = text(column)
+      if (!UUID.test(value)) throw broken(column)
+      return value
+    },
+    flag: (column: string): boolean => {
+      const value = row[column]
+      if (typeof value !== 'boolean') throw broken(column)
+      return value
+    },
+    time: (column: string): Date => {
+      const value = row[column]
+      if (!(value instanceof Date) || Number.isNaN(value.getTime())) throw broken(column)
+      return value
+    },
+    oneOf: <T extends string>(column: string, values: readonly T[]): T => {
+      const found = values.find((v) => v === row[column])
+      if (found === undefined) throw broken(column)
+      return found
+    },
+  }
+}
+
+/** The one row a writing function always returns; anything else is a broken contract. */
+function single(rows: readonly Row[], fn: string): Row {
+  const row = rows[0]
+  if (rows.length !== 1 || row === undefined) throw new Error(`${fn} did not return one row`)
+  return row
+}
+
+/** The stored row's id must be the id the client sent. */
+function sameId(id: string, expected: string, fn: string): string {
+  if (id !== expected) throw new Error(`${fn} returned another id`)
+  return id
+}
+
+const ACCOUNT_FAILURES = ['conflict', 'limit_reached', 'not_authenticated'] as const
+const PROJECT_FAILURES = [
+  'conflict',
+  'code_taken',
+  'limit_reached',
+  'forbidden',
+  'not_found',
+  'not_authenticated',
+] as const
+const STORED = ['created', 'replayed'] as const
+
+function accountCreateResult(row: Row, args: AccountCreateArgs): AccountCreateResult {
+  const fn = 'app_account_create'
+  const r = reader(fn, row)
+  const failure = ACCOUNT_FAILURES.find((outcome) => outcome === row['outcome'])
+  if (failure !== undefined) return { outcome: failure }
+  const outcome = r.oneOf('outcome', STORED)
+  return {
+    outcome,
+    account: {
+      id: sameId(r.id('account_id'), args.id, fn),
+      name: r.text('name'),
+      status: r.oneOf('status', ACCOUNT_STATUSES),
+      createdAt: r.time('created_at'),
+    },
+  }
+}
+
+function projectCreateResult(row: Row, args: ProjectCreateArgs): ProjectCreateResult {
+  const fn = 'app_project_create'
+  const r = reader(fn, row)
+  const failure = PROJECT_FAILURES.find((outcome) => outcome === row['outcome'])
+  if (failure !== undefined) return { outcome: failure }
+  const outcome = r.oneOf('outcome', STORED)
+  return {
+    outcome,
+    project: {
+      id: sameId(r.id('project_id'), args.id, fn),
+      // Replayed only when the stored project is in this account (0008).
+      accountId: args.accountId,
+      name: r.text('name'),
+      code: r.nullableText('code'),
+      timezone: r.text('timezone'),
+      status: r.oneOf('status', PROJECT_STATUSES),
+      createdAt: r.time('created_at'),
+    },
+  }
+}
+
+function myAccount(row: Row): MyAccount {
+  const r = reader('app_my_accounts', row)
+  return {
+    id: r.id('account_id'),
+    name: r.text('name'),
+    status: r.oneOf('status', ACCOUNT_STATUSES),
+    role: row['account_role'] === null ? null : r.oneOf('account_role', ACCOUNT_ROLES),
+  }
+}
+
+function myProject(row: Row): MyProject {
+  const r = reader('app_my_projects', row)
+  return {
+    id: r.id('project_id'),
+    accountId: r.id('account_id'),
+    name: r.text('name'),
+    code: r.nullableText('code'),
+    timezone: r.text('timezone'),
+    status: r.oneOf('status', PROJECT_STATUSES),
+    hasDefinition: r.flag('has_definition'),
+    createdAt: r.time('created_at'),
+  }
+}
+
+export function createPgProjectStore(db: Queryable): ProjectStore {
+  return {
+    createAccount: async (args) => {
+      const { rows } = await db.query<Row>(
+        'select outcome, account_id, name, status, created_at from public.app_account_create($1, $2, $3)',
+        [args.tokenHash, args.id, args.name],
+      )
+      return accountCreateResult(single(rows, 'app_account_create'), args)
+    },
+
+    createProject: async (args) => {
+      const { rows } = await db.query<Row>(
+        'select outcome, project_id, name, code, timezone, status, created_at ' +
+          'from public.app_project_create($1, $2, $3, $4, $5, $6)',
+        [args.tokenHash, args.id, args.accountId, args.name, args.code, args.timezone],
+      )
+      return projectCreateResult(single(rows, 'app_project_create'), args)
+    },
+
+    myAccounts: async (tokenHash) => {
+      const { rows } = await db.query<Row>(
+        'select account_id, name, status, account_role from public.app_my_accounts($1)',
+        [tokenHash],
+      )
+      return rows.map(myAccount)
+    },
+
+    myProjects: async (tokenHash) => {
+      const { rows } = await db.query<Row>(
+        'select project_id, account_id, name, code, timezone, status, has_definition, created_at ' +
+          'from public.app_my_projects($1)',
+        [tokenHash],
+      )
+      return rows.map(myProject)
+    },
+  }
+}

@@ -91,7 +91,11 @@ const email = text.transform(trimAsciiWhitespace).superRefine(ruled(emailRule))
 
 const registerSchema = z.object({
   email,
-  displayName: text.transform(trimDisplayName).superRefine(ruled(displayNameRule)),
+  // NFC after trimming, as account and project names (decision 0011): one name, one string.
+  displayName: text
+    .transform(trimDisplayName)
+    .transform((name) => name.normalize('NFC'))
+    .superRefine(ruled(displayNameRule)),
   password: text.superRefine(ruled(newPasswordRule)),
   locale: z.enum(LOCALES, { error: missingOrInvalid }),
 })

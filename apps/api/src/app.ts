@@ -9,17 +9,20 @@ import {
   sqlstateOf,
 } from './db-error.ts'
 import { fail, ok } from './envelope.ts'
-import { authBodyLimit, originAndTypeGuard, securityHeaders } from './guards.ts'
+import { apiBodyLimit, originAndTypeGuard, securityHeaders } from './guards.ts'
 import { checkHealth, type HealthDeps } from './health.ts'
+import { projectRoutes, type ProjectsDeps } from './projects/routes.ts'
 import { routeOf } from './route-label.ts'
 
 export type { AuthDeps } from './auth/routes.ts'
+export type { ProjectsDeps } from './projects/routes.ts'
 
 export interface AppDeps extends HealthDeps {
   readonly auth: AuthDeps
+  readonly projects: ProjectsDeps
 }
 
-const AUTH_PREFIX = '/api/auth/'
+const API_PREFIX = '/api/'
 
 const SAFE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
 
@@ -37,16 +40,25 @@ export function createApp(deps: AppDeps): Hono {
   const { logger } = deps
   const app = new Hono()
 
-  // Every response, 404s and paths outside /api included.
+  // Every response, 404s and paths outside /api included; no-store on every /api response.
   app.use(
     '*',
-    securityHeaders((path) => path.startsWith(AUTH_PREFIX)),
+    securityHeaders((path) => path.startsWith(API_PREFIX)),
   )
   app.use('/api/*', originAndTypeGuard(deps.auth.appOrigin, logger))
-  app.use(`${AUTH_PREFIX}*`, authBodyLimit())
+  app.use('/api/*', apiBodyLimit())
 
   app.get('/api/health', async (c) => c.json(ok(await checkHealth(deps))))
   app.route('/api/auth', authRoutes(deps.auth, logger))
+  // Routes under /api/projects/:projectId only through projectRoute (projects/project-route.ts).
+  app.route(
+    '/',
+    projectRoutes(
+      deps.projects,
+      { sessions: deps.auth.store, appOrigin: deps.auth.appOrigin },
+      logger,
+    ),
+  )
 
   app.notFound((c) => c.json(fail('not_found'), 404))
 

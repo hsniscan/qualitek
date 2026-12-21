@@ -1,3 +1,4 @@
+import { createKysely, runInProjectScope } from '@qualitek/db/query'
 import { createApp } from './app.ts'
 import { createPgAuthStore } from './auth/auth-store.ts'
 import { argon2idHasher, createPasswords } from './auth/password.ts'
@@ -5,6 +6,7 @@ import { createDatabase } from './database.ts'
 import { dbErrorContext } from './db-error.ts'
 import { parseEnv } from './env.ts'
 import { createLogger } from './logger.ts'
+import { createPgProjectStore } from './projects/project-store.ts'
 import { DEFAULT_SERVER_LIMITS, startServer, type StartedServer } from './server.ts'
 import { prepareStartup } from './startup.ts'
 
@@ -37,6 +39,8 @@ async function main(): Promise<void> {
     },
     logger,
   )
+  // Never destroyed: database.close() ends the pool it runs on.
+  const kysely = createKysely(database.pool)
   const app = createApp({
     probe: database.probe,
     probeTimeoutMs: PROBE_TIMEOUT_MS,
@@ -49,6 +53,10 @@ async function main(): Promise<void> {
       secret: env.APP_SECRET,
       trustProxy: env.TRUST_PROXY,
       registrationEnabled: env.REGISTRATION_ENABLED,
+    },
+    projects: {
+      store: createPgProjectStore(database.pool),
+      runScope: (request, fn) => runInProjectScope(kysely, request, fn),
     },
   })
 

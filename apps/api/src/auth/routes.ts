@@ -5,6 +5,7 @@ import { getCookie } from 'hono/cookie'
 import { connectionFailureOf, dbErrorContext } from '../db-error.ts'
 import { fail, ok } from '../envelope.ts'
 import type { Logger } from '../logger.ts'
+import { readJsonObject } from '../request-body.ts'
 import { routeOf } from '../route-label.ts'
 import type { AuthStore, SessionUser } from './auth-store.ts'
 import { addressKey, pickClientAddress } from './client-address.ts'
@@ -40,7 +41,14 @@ export interface AuthUser {
 }
 
 export interface AuthEnv {
-  Variables: { user: AuthUser }
+  Variables: {
+    user: AuthUser
+    /**
+     * SHA-256 of the session token, for the database functions that resolve the user themselves
+     * (decision 0011 §5). Never logged, never sent back.
+     */
+    tokenHash: Buffer
+  }
 }
 
 const nodePeerAddress = (c: Context): string | undefined => {
@@ -68,26 +76,11 @@ function tooManyAttempts(c: Context, retryAfterSeconds: number): Response {
   return c.json(fail('too_many_attempts', { retryAfterSeconds }), 429)
 }
 
-/**
- * The body when it is a JSON object, else null (malformed JSON, an array, a string, null or
- * nothing): those get 400 invalid_request. The text is never logged.
- */
-async function readJsonObject(c: Context): Promise<Record<string, unknown> | null> {
-  let value: unknown
-  try {
-    value = JSON.parse(await c.req.text())
-  } catch {
-    return null
-  }
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
 const invalidRequest = (c: Context): Response => c.json(fail('invalid_request'), 400)
 
 /**
- * Resolves the session cookie once and puts the user on the context; 401 not_authenticated
+ * Resolves the session cookie once and puts the user and the token hash on the context (the hash
+ * only for the database functions; never logged); 401 not_authenticated
  * without a valid session. A cookie that is not a token never reaches the database.
  */
 export function requireSession(
@@ -97,16 +90,19 @@ export function requireSession(
   return async (c, next) => {
     const tokenHash = tokenHashFromCookie(getCookie(c, cookie.name))
     const user = tokenHash === null ? null : await store.sessionUser(tokenHash)
-    if (user === null) return c.json(fail('not_authenticated'), 401)
+    if (user === null || tokenHash === null) return c.json(fail('not_authenticated'), 401)
+    c.set('tokenHash', tokenHash)
     c.set('user', {
       userId: user.userId,
       email: user.email,
       displayName: user.displayName,
       locale: user.locale,
     })
-    // İş 3b plugs in here: routes under a project wrap their work in withScope(accountId,
-    // projectId, fn), one transaction per request with set_config(..., true). Never a
-    // session-level SET: a pooled connection would carry one request's scope into the next.
+    // Routes under /api/projects/:projectId are registered with projectRoute
+    // (projects/project-route.ts), which runs this first and then does the handler's work inside
+    // runInProjectScope (@qualitek/db/query): one transaction per request, scope written with
+    // set_config(..., true). Never a session-level SET: a pooled connection would carry one
+    // request's scope into the next.
     return next()
   }
 }

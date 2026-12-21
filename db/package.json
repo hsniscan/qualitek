@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./auth-rules": "./src/auth-rules.ts",
+    "./query": "./src/query.ts",
+    "./time-zones": "./src/time-zones.ts",
     "./testing": "./src/testing/index.ts"
   },
   "scripts": {
@@ -13,6 +15,7 @@
     "test:db": "vitest run"
   },
   "dependencies": {
+    "kysely": "0.29.10",
     "pg": "8.23.1"
   },
   "devDependencies": {

@@ -148,4 +148,52 @@ describe('createDatabase', () => {
     fake.answerQueries = true
     await expect(database.probe()).resolves.toBe(true)
   })
+
+  it('survives a checked-out connection that drops (pg emits error with no pool listener)', async () => {
+    const fake = await fakePostgres()
+    fake.answerQueries = true
+    const lines: string[] = []
+    const logger = createLogger({ level: 'debug', write: (line) => lines.push(line) })
+    const database = track(createDatabase(config(fake.port), logger, FAST_TIMEOUTS))
+    const client = await database.pool.connect()
+    try {
+      const ended = new Promise<void>((resolve) =>
+        client.once('end', () => {
+          resolve()
+        }),
+      )
+      // Without a listener of its own, this 'error' event would end the process.
+      expect(client.listenerCount('error')).toBeGreaterThan(0)
+      await fake.stop()
+      await ended
+    } finally {
+      client.release(true)
+      await fake.stop()
+    }
+    expect(lines.join('')).toContain('database connection error')
+    expect(lines.join('')).toContain('"kind":"pg_connection_lost"')
+    expect(lines.filter((line) => line.includes('database'))).toHaveLength(1)
+  })
+
+  it('logs one line, not two, when an idle connection drops', async () => {
+    const fake = await fakePostgres()
+    fake.answerQueries = true
+    const lines: string[] = []
+    const logger = createLogger({ level: 'debug', write: (line) => lines.push(line) })
+    const database = track(createDatabase(config(fake.port), logger, FAST_TIMEOUTS))
+    const client = await database.pool.connect()
+    const ended = new Promise<void>((resolve) =>
+      client.once('end', () => {
+        resolve()
+      }),
+    )
+    client.release()
+    expect(database.pool.idleCount).toBe(1)
+    await fake.stop()
+    await ended
+    // Both listeners have run by now; let any late emission land before counting.
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(lines.filter((line) => line.includes('database'))).toHaveLength(1)
+    expect(lines.join('')).toContain('"kind":"pg_connection_lost"')
+  })
 })

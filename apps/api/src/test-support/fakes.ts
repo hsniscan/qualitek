@@ -1,10 +1,12 @@
 // Fakes and request helpers for the API tests. Every value is made up (rule 9).
 import { randomUUID } from 'node:crypto'
-import type { Hono } from 'hono'
-import { createApp, type AppDeps, type AuthDeps } from '../app.ts'
+import type { Env, Hono } from 'hono'
+import { createApp, type AppDeps, type AuthDeps, type ProjectsDeps } from '../app.ts'
 import type { AuthStore, SessionUser } from '../auth/auth-store.ts'
 import { createPasswords, type Argon2Hasher } from '../auth/password.ts'
 import { createLogger, type Logger } from '../logger.ts'
+import type { ScopeRunner } from '../projects/project-route.ts'
+import type { ProjectStore } from '../projects/project-store.ts'
 
 export const TEST_ORIGIN = 'http://127.0.0.1:4700'
 /** The Host header a browser on TEST_ORIGIN sends (through the Vite proxy, unchanged). */
@@ -54,6 +56,23 @@ export function scriptedStore(over: Partial<AuthStore> = {}): AuthStore {
   }
 }
 
+/** A ProjectStore that answers from a script; unscripted calls throw. */
+export function scriptedProjectStore(over: Partial<ProjectStore> = {}): ProjectStore {
+  const unexpected = (name: string) => (): Promise<never> =>
+    Promise.reject(new Error(`unexpected project store call: ${name}`))
+  return {
+    createAccount: unexpected('createAccount'),
+    createProject: unexpected('createProject'),
+    myAccounts: unexpected('myAccounts'),
+    myProjects: unexpected('myProjects'),
+    ...over,
+  }
+}
+
+/** A scope runner that must not be reached. */
+export const unexpectedScope: ScopeRunner = () =>
+  Promise.reject(new Error('unexpected runInProjectScope call'))
+
 export const someUser = (over: Partial<SessionUser> = {}): SessionUser => ({
   userId: randomUUID(),
   email: 'kisi@example.test',
@@ -68,6 +87,7 @@ export interface TestAppOptions {
   readonly hasher?: Argon2Hasher
   readonly logger?: Logger
   readonly auth?: Partial<AuthDeps>
+  readonly projects?: Partial<ProjectsDeps>
   readonly hashConcurrency?: number
 }
 
@@ -87,6 +107,13 @@ export function testAuthDeps(options: TestAppOptions = {}): AuthDeps {
   }
 }
 
+/** Project dependencies with fakes: a scripted store and a scope runner that must not run. */
+export const testProjectsDeps = (over: Partial<ProjectsDeps> = {}): ProjectsDeps => ({
+  store: scriptedProjectStore(),
+  runScope: unexpectedScope,
+  ...over,
+})
+
 export function testApp(options: TestAppOptions = {}): Hono {
   const deps: AppDeps = {
     probe: () => Promise.resolve(true),
@@ -94,6 +121,7 @@ export function testApp(options: TestAppOptions = {}): Hono {
     logger: options.logger ?? silentLogger,
     now: () => new Date('2026-01-02T03:04:05.000Z'),
     auth: testAuthDeps(options),
+    projects: testProjectsDeps(options.projects),
   }
   return createApp(deps)
 }
@@ -117,7 +145,7 @@ export interface Call {
  * Sends a request as the browser on APP_ORIGIN would (JSON, Origin, Host), unless told otherwise.
  * app.request() sends no Host header of its own; @hono/node-server passes the client's through.
  */
-export function call(app: Hono, path: string, c: Call = {}): Promise<Response> {
+export function call<E extends Env>(app: Hono<E>, path: string, c: Call = {}): Promise<Response> {
   const method = c.method ?? (c.body === undefined ? 'GET' : 'POST')
   const headers: Record<string, string> = {
     ...(c.noHost === true ? {} : { host: TEST_HOST }),

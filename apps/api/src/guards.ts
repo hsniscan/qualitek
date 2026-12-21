@@ -9,8 +9,8 @@ import { routeOf } from './route-label.ts'
 /** Requests that change state; each must prove it comes from APP_ORIGIN. */
 const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
-/** Largest request body on /api/auth/*. */
-export const AUTH_BODY_LIMIT_BYTES = 8 * 1024
+/** Largest request body on /api/* (decision 0011 §6; /api/auth/* only until İş 3b). */
+export const API_BODY_LIMIT_BYTES = 8 * 1024
 
 const DEFAULT_PORTS: Readonly<Record<string, string>> = { 'http:': '80', 'https:': '443' }
 
@@ -72,8 +72,8 @@ export const originAndTypeGuard = (appOrigin: string, logger: Logger): Middlewar
 }
 
 /** 413 payload_too_large above the limit, whether or not Content-Length is sent. */
-export const authBodyLimit = (): MiddlewareHandler =>
+export const apiBodyLimit = (): MiddlewareHandler =>
   bodyLimit({
-    maxSize: AUTH_BODY_LIMIT_BYTES,
+    maxSize: API_BODY_LIMIT_BYTES,
     onError: (c) => c.json(fail('payload_too_large'), 413),
   })

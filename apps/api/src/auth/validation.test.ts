@@ -31,6 +31,14 @@ describe('validateRegister', () => {
     })
   })
 
+  it('composes the display name to NFC and leaves the password as typed', () => {
+    const nfdName = 'Ayşe Öztürk'.normalize('NFD')
+    const nfdPassword = 'çok-uzun-şifre'.normalize('NFD')
+    const result = validateRegister({ ...good, displayName: nfdName, password: nfdPassword })
+    expect(result.ok && result.value.displayName).toBe('Ayşe Öztürk')
+    expect(result.ok && result.value.password).toBe(nfdPassword)
+  })
+
   it('never lower-cases the email', () => {
     const result = validateRegister({ ...good, email: 'Ahmet@X.com' })
     expect(result.ok && result.value.email).toBe('Ahmet@X.com')
