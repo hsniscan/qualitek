@@ -4,6 +4,7 @@
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
+  DISPLAY_NAME_LETTER_OR_DIGIT,
   INVALID_ARGUMENT,
   codeOf,
   counter,
@@ -20,6 +21,7 @@ import {
   trimDisplayName,
 } from './helpers/auth.ts'
 import type { Registration } from './helpers/auth.ts'
+import { agreementWithDatabase } from './helpers/unicode-agreement.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -310,20 +312,26 @@ describe('registration (group 5)', () => {
       await expectName('𝒜'.repeat(101), false, '101 letters outside the BMP')
     })
 
+    // Exactly on the same Unicode version; otherwise only on code points both versions assign
+    // (helpers/unicode-agreement.ts).
+    // The exported rule the API's Zod schema uses (DISPLAY_NAME_LETTER_OR_DIGIT) against the
+    // letter-or-digit pattern of auth_register (0007), Hangul fillers excluded on both sides.
     it("the JS letter test matches pg_unicode_fast's [[:alnum:]] on every code point", async () => {
       const r = await owner.query<{ cps: number[] }>(
         `select array_agg(i order by i) as cps from generate_series(1, 1114111) as i
           where (i < 55296 or i > 57343)
-            and chr(i) collate pg_catalog.pg_unicode_fast ~ '[[:alnum:]]'`,
+            and chr(i) collate pg_catalog.pg_unicode_fast ~ $1`,
+        [String.raw`(?![\u115F\u1160\u3164\uFFA0])[[:alnum:]]`],
       )
       const database = r.rows[0]?.cps ?? []
       const js: number[] = []
       for (let cp = 1; cp <= 0x10ffff; cp += 1) {
         if (cp >= 0xd800 && cp <= 0xdfff) continue
-        if (/[\p{Alphabetic}\p{Nd}]/u.test(String.fromCodePoint(cp))) js.push(cp)
+        if (DISPLAY_NAME_LETTER_OR_DIGIT.test(String.fromCodePoint(cp))) js.push(cp)
       }
       expect(database.length).toBeGreaterThan(100_000)
-      expect(database).toEqual(js)
+      const agreement = await agreementWithDatabase(owner, database, js)
+      expect(agreement.unexplained, agreement.problem ?? '').toEqual([])
     })
   })
 

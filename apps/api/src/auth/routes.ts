@@ -2,12 +2,12 @@
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { getCookie } from 'hono/cookie'
-import { connectionFailureOf, dbErrorContext } from '../db-error.ts'
+import { connectionFailureOf, dbErrorContext, invalidArgumentOf } from '../db-error.ts'
 import { fail, ok } from '../envelope.ts'
 import type { Logger } from '../logger.ts'
 import { readJsonObject } from '../request-body.ts'
 import { routeOf } from '../route-label.ts'
-import type { AuthStore, SessionUser } from './auth-store.ts'
+import type { AuthStore, RegisterResult, SessionUser } from './auth-store.ts'
 import { addressKey, pickClientAddress } from './client-address.ts'
 import type { Passwords } from './password.ts'
 import {
@@ -79,6 +79,26 @@ function tooManyAttempts(c: Context, retryAfterSeconds: number): Response {
 const invalidRequest = (c: Context): Response => c.json(fail('invalid_request'), 400)
 
 /**
+ * The display-name problem when auth_register refuses a name the validation accepted. On a
+ * different Unicode version the database may not know a letter Node knows (decision 0010,
+ * "Bilinen sınırlar"); the name then has no letter or digit for the database, which validation
+ * reports as `invalid`.
+ */
+const DISPLAY_NAME_REFUSED: FieldProblem = { field: 'displayName', rule: 'invalid' }
+
+/** store.register, or null for a QK010 naming p_display_name; any other error is thrown on. */
+async function registerOrNameRefused(
+  call: () => Promise<RegisterResult>,
+): Promise<RegisterResult | null> {
+  try {
+    return await call()
+  } catch (error) {
+    if (invalidArgumentOf(error) === 'p_display_name') return null
+    throw error
+  }
+}
+
+/**
  * Resolves the session cookie once and puts the user and the token hash on the context (the hash
  * only for the database functions; never logged); 401 not_authenticated
  * without a valid session. A cookie that is not a token never reaches the database.
@@ -120,6 +140,16 @@ export function authRoutes(deps: AuthDeps, logger: Logger): Hono<AuthEnv> {
     )
   const presented = (c: Context): Buffer | null => tokenHashFromCookie(getCookie(c, cookie.name))
 
+  /** The field error for a display name the database refuses; logs the route and field only. */
+  function nameRefused(c: Context): Response {
+    logger.info('display name refused by the database', {
+      route: routeOf(c),
+      field: DISPLAY_NAME_REFUSED.field,
+      status: 400,
+    })
+    return validationFailed(c, [DISPLAY_NAME_REFUSED])
+  }
+
   /** Opens the browser session for a token the database just accepted. */
   async function signedIn(
     c: Context,
@@ -148,17 +178,24 @@ export function authRoutes(deps: AuthDeps, logger: Logger): Hono<AuthEnv> {
       logger.info('auth throttled', { route: routeOf(c), status: 429 })
       return tooManyAttempts(c, start.retryAfterSeconds)
     }
+    // A name auth_register refuses is refused before its throttle counts the attempt, so it is
+    // asked here first: otherwise each such request would cost a hash and never be counted.
+    if (!(await store.displayNameOk(input.value.displayName))) return nameRefused(c)
     const passwordPhc = await passwords.hashNew(input.value.password)
     const token = newSessionToken()
-    const result = await store.register({
-      email: input.value.email,
-      displayName: input.value.displayName,
-      locale: input.value.locale,
-      passwordPhc,
-      tokenHash: token.hash,
-      ipKey: key,
-      presentedTokenHash: presented(c),
-    })
+    const result = await registerOrNameRefused(() =>
+      store.register({
+        email: input.value.email,
+        displayName: input.value.displayName,
+        locale: input.value.locale,
+        passwordPhc,
+        tokenHash: token.hash,
+        ipKey: key,
+        presentedTokenHash: presented(c),
+      }),
+    )
+    // Fallback for a name the pre-check accepted but auth_register refused.
+    if (result === null) return nameRefused(c)
     switch (result.outcome) {
       case 'created':
         logger.info('registration succeeded', { userId: result.userId })

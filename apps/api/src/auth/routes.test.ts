@@ -538,6 +538,31 @@ describe('login', () => {
   })
 })
 
+/** Exactly one info line naming the route and the field; never the name, e-mail or message. */
+function expectNameRefusedLog(lines: readonly string[]): void {
+  expect(lines).toHaveLength(1)
+  const entry = JSON.parse(lines[0] ?? '{}') as Record<string, unknown>
+  expect(entry).toMatchObject({
+    level: 'info',
+    message: 'display name refused by the database',
+    route: '/api/auth/register',
+    field: 'displayName',
+    status: 400,
+  })
+  expect(Object.keys(entry).sort()).toEqual([
+    'field',
+    'level',
+    'message',
+    'route',
+    'status',
+    'time',
+  ])
+  const text = lines.join('')
+  expect(text).not.toContain(REGISTER.displayName)
+  expect(text).not.toContain(REGISTER.email)
+  expect(text).not.toContain('invalid argument')
+}
+
 describe('registration outcomes', () => {
   it('maps email_taken to 409 and throttled to 429', async () => {
     const open = (): Promise<{ retryAfterSeconds: number }> =>
@@ -560,6 +585,99 @@ describe('registration outcomes', () => {
     expect(a.headers.get('set-cookie')).toBeNull()
     expect(b.status).toBe(429)
     expect(b.headers.get('retry-after')).toBe('3600')
+  })
+
+  // The database decides the letter-or-digit rule; on a newer Unicode version Node may accept a
+  // name the database refuses (decision 0010, "Bilinen sınırlar").
+  it('a display name the database refuses (QK010 p_display_name) is a field error, never echoed', async () => {
+    const log = captureLogger()
+    const refused = Object.assign(new Error('auth: invalid argument p_display_name'), {
+      code: 'QK010',
+      routine: 'exec_stmt_raise',
+    })
+    const store = scriptedStore({
+      registerStart: () => Promise.resolve({ retryAfterSeconds: 0 }),
+      register: () => Promise.reject(refused),
+    })
+    const res = await call(testApp({ store, logger: log.logger }), '/api/auth/register', {
+      body: REGISTER,
+    })
+    expect(res.status).toBe(400)
+    const text = await res.text()
+    expect(JSON.parse(text)).toEqual({
+      success: false,
+      data: null,
+      error: {
+        code: 'validation_failed',
+        details: { fields: [{ field: 'displayName', rule: 'invalid' }] },
+      },
+    })
+    expect(text).not.toContain('auth:')
+    expect(res.headers.get('set-cookie')).toBeNull()
+    expectNameRefusedLog(log.lines)
+  })
+
+  it('a display name the database pre-check refuses costs no hash and never reaches register', async () => {
+    const log = captureLogger()
+    const hasher = spyHasher()
+    const names: string[] = []
+    const register = vi.fn<AuthStore['register']>()
+    const store = scriptedStore({
+      registerStart: () => Promise.resolve({ retryAfterSeconds: 0 }),
+      displayNameOk: (name) => {
+        names.push(name)
+        return Promise.resolve(false)
+      },
+      register,
+    })
+    const res = await call(testApp({ store, hasher, logger: log.logger }), '/api/auth/register', {
+      body: { ...REGISTER, displayName: `  ${REGISTER.displayName}  ` },
+    })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({
+      success: false,
+      data: null,
+      error: {
+        code: 'validation_failed',
+        details: { fields: [{ field: 'displayName', rule: 'invalid' }] },
+      },
+    })
+    // The pre-check gets the name exactly as register would.
+    expect(names).toEqual([REGISTER.displayName])
+    expect(hasher.calls).toHaveLength(0)
+    expect(register).not.toHaveBeenCalled()
+    expect(res.headers.get('set-cookie')).toBeNull()
+    expectNameRefusedLog(log.lines)
+  })
+
+  it('an accepted registration asks the pre-check once and costs exactly one hash', async () => {
+    const hasher = spyHasher()
+    const store = happyStore()
+    const displayNameOk = vi.fn<AuthStore['displayNameOk']>(() => Promise.resolve(true))
+    const res = await call(
+      testApp({ store: { ...store, displayNameOk }, hasher }),
+      '/api/auth/register',
+      {
+        body: REGISTER,
+      },
+    )
+    expect(res.status).toBe(201)
+    expect(displayNameOk).toHaveBeenCalledTimes(1)
+    expect(hasher.calls).toHaveLength(1)
+    expect(store.registers).toHaveLength(1)
+  })
+
+  it('a QK010 naming another argument still answers 400 invalid_request', async () => {
+    for (const message of ['auth: invalid argument p_email', 'auth: something else']) {
+      const error = Object.assign(new Error(message), { code: 'QK010' })
+      const store = scriptedStore({
+        registerStart: () => Promise.resolve({ retryAfterSeconds: 0 }),
+        register: () => Promise.reject(error),
+      })
+      const res = await call(testApp({ store }), '/api/auth/register', { body: REGISTER })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toMatchObject({ error: { code: 'invalid_request' } })
+    }
   })
 
   it('answers 400 validation_failed with field and rule only', async () => {

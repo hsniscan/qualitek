@@ -500,6 +500,25 @@ describe('POST /api/accounts/:accountId/projects', () => {
     expect(log.text()).not.toContain('read committed')
   })
 
+  // The database decides the letter-or-digit rule; on a newer Unicode version Node may accept a
+  // name the database refuses (decision 0010, "Bilinen sınırlar").
+  it('an account name the database refuses (QK010 p_name) is a field error, never echoed', async () => {
+    const log = captureLogger()
+    const { app } = appWith(
+      { createAccount: () => Promise.reject(pgError('QK010', 'app: invalid argument p_name')) },
+      { logger: log.logger },
+    )
+    const res = await call(app, '/api/accounts', { body: accountBody, cookie: COOKIE })
+    expect(res.status).toBe(400)
+    const text = await res.text()
+    expect(JSON.parse(text)).toEqual(
+      failure('validation_failed', { fields: [{ field: 'name', rule: 'invalid_characters' }] }),
+    )
+    expect(text).not.toContain('app:')
+    expect(log.text()).not.toContain('invalid argument')
+    expect(log.text()).not.toContain('Örnek Firma')
+  })
+
   it('a lost connection answers 503', async () => {
     const { app } = appWith({
       createAccount: () => Promise.reject(Object.assign(new Error('x'), { code: 'ECONNREFUSED' })),

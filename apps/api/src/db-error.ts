@@ -68,8 +68,11 @@ export function dbErrorContext(error: unknown): DbErrorContext {
 
 export const sqlstateOf = (error: unknown): string | undefined => field(error, 'code')
 
-/** The fixed message of QK010 (db/migrations/README.md): it names the argument, never its value. */
-const INVALID_ARGUMENT_MESSAGE = /^app: invalid argument (p_[a-z0-9_]{1,40})$/
+/**
+ * The fixed message of QK010 (db/migrations/README.md): `auth:` from the login functions (0007),
+ * `app:` from the account and project functions (0008). It names the argument, never its value.
+ */
+const INVALID_ARGUMENT_MESSAGE = /^(?:app|auth): invalid argument (p_[a-z0-9_]{1,40})$/
 
 /**
  * The argument a QK010 error names (`p_timezone`), or undefined for any other error. The message

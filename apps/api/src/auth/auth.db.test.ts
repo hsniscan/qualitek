@@ -382,6 +382,28 @@ describe('registration pre-check against the database (H1)', () => {
     expect(again.res.status).toBe(409)
     expect(hasher.calls.length - before).toBe(1)
   })
+
+  it('displayNameOk asks the database as the application role, with auth_register trimming', async () => {
+    const { store } = harness()
+    const cases: readonly (readonly [string, boolean])[] = [
+      ['Ahmet Yılmaz', true],
+      ['  Ahmet Yılmaz  ', true],
+      ['7', true],
+      ['---', false],
+      ['   ', false],
+      ['Ad\u200BSoyad', false],
+      ['Ad\u202ESoyad', false],
+      ['ğ'.repeat(100), true],
+      // Only passes if the query trims before it counts: 102 characters untrimmed.
+      [` ${'ğ'.repeat(100)} `, true],
+      ['ğ'.repeat(101), false],
+    ]
+    for (const [name, expected] of cases) {
+      expect(await store.displayNameOk(name), JSON.stringify(name)).toBe(expected)
+      // The same answer as the JavaScript rule on this setup (same Unicode version here).
+      expect(displayNameAccepted(name), JSON.stringify(name)).toBe(expected)
+    }
+  })
 })
 
 describe('database unreachable (M3, live)', () => {
