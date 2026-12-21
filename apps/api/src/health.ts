@@ -1,4 +1,5 @@
-import { errorMessage, type DatabaseProbe } from './db-probe.ts'
+import type { DatabaseProbe } from './database.ts'
+import { dbErrorContext } from './db-error.ts'
 import type { Logger } from './logger.ts'
 
 export interface HealthReport {
@@ -36,7 +37,7 @@ async function probeWithTimeout({ probe, probeTimeoutMs, logger }: HealthDeps): 
   try {
     return await Promise.race([probe(), timeout])
   } catch (error) {
-    logger.debug('database probe rejected', { error: errorMessage(error) })
+    logger.debug('database probe rejected', dbErrorContext(error))
     return false
   } finally {
     clearTimeout(timer)

@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import { FIELD_RULES, FORM_FIELDS, SERVER_ERROR_CODES } from '../api/contract.ts'
+import { errorKey, fieldErrorKey, LOCALES, messages, type Locale } from '../messages.ts'
+import {
+  alertText,
+  fail,
+  fakeApi,
+  form,
+  input,
+  mountApp,
+  networkDown,
+  submit,
+  type,
+  setupDom,
+  type Handler,
+} from '../test/harness.tsx'
+
+const getContainer = setupDom()
+
+const languagesFor = (locale: Locale): readonly string[] => [locale]
+
+async function submitRegister(locale: Locale, answer: Handler): Promise<void> {
+  const m = messages[locale]
+  await mountApp(fakeApi({ 'POST /api/auth/register': answer }), {
+    path: '/register',
+    languages: languagesFor(locale),
+  })
+  type(input(m.display_name_label), 'Ayşe')
+  type(input(m.email_label), 'a@b')
+  type(input(m.password_label), 'a long enough pass')
+  await submit(form())
+}
+
+/** Text of every element the field points to with aria-describedby. */
+function describedText(field: string): string {
+  const element = getContainer().querySelector(`[data-field="${field}"]`)
+  const ids = (element?.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+  return ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' | ')
+}
+
+const statusOf = (code: string): number =>
+  ({
+    validation_failed: 400,
+    invalid_credentials: 401,
+    not_authenticated: 401,
+    registration_disabled: 403,
+    origin_rejected: 403,
+    not_found: 404,
+    email_taken: 409,
+    payload_too_large: 413,
+    unsupported_media_type: 415,
+    too_many_attempts: 429,
+    service_busy: 503,
+  })[code] ?? 500
+
+describe.each(LOCALES)('error messages in %s', (locale) => {
+  const m = messages[locale]
+
+  it.each(SERVER_ERROR_CODES)('renders %s', async (code) => {
+    await submitRegister(locale, fail(statusOf(code), code))
+    expect(alertText()).toBe(m[errorKey(code)])
+  })
+
+  it('renders network_error', async () => {
+    await submitRegister(locale, networkDown)
+    expect(alertText()).toBe(m.error_network_error)
+  })
+
+  it('renders unknown_error for a code it does not know', async () => {
+    await submitRegister(locale, fail(500, 'something_new'))
+    expect(alertText()).toBe(m.error_unknown_error)
+  })
+
+  const pairs = FORM_FIELDS.flatMap((field) => FIELD_RULES.map((rule) => [field, rule] as const))
+  it.each(pairs)('renders %s / %s under its field', async (field, rule) => {
+    await submitRegister(locale, fail(400, 'validation_failed', { fields: [{ field, rule }] }))
+
+    expect(describedText(field)).toContain(m[fieldErrorKey(field, rule)])
+    expect(
+      getContainer().querySelector(`[data-field="${field}"]`)?.getAttribute('aria-invalid'),
+    ).toBe('true')
+  })
+})

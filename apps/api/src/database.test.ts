@@ -1,11 +1,16 @@
 import { createServer, type Server, type Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createPgProbe, type PgProbe } from './db-probe.ts'
+import { createDatabase, DEFAULT_POOL_OPTIONS, type Database } from './database.ts'
 import { createLogger, type Logger } from './logger.ts'
 
 const silentLogger: Logger = createLogger({ level: 'error', write: () => undefined })
 
-const FAST_TIMEOUTS = { connectTimeoutMs: 300, queryTimeoutMs: 200 } as const
+const FAST_TIMEOUTS = {
+  ...DEFAULT_POOL_OPTIONS,
+  max: 1,
+  connectTimeoutMs: 300,
+  queryTimeoutMs: 200,
+} as const
 
 function listen(server: Server): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -80,7 +85,7 @@ async function fakePostgres(): Promise<FakePostgres> {
   return Object.assign(state, { port, stop })
 }
 
-const config = (port: number): Parameters<typeof createPgProbe>[0] => ({
+const config = (port: number): Parameters<typeof createDatabase>[0] => ({
   host: '127.0.0.1',
   port,
   user: 'nobody',
@@ -94,7 +99,7 @@ afterEach(async () => {
   cleanups = []
 })
 
-function track(database: PgProbe, stopServer?: () => Promise<void>): PgProbe {
+function track(database: Database, stopServer?: () => Promise<void>): Database {
   cleanups = [
     ...cleanups,
     async () => {
@@ -105,27 +110,36 @@ function track(database: PgProbe, stopServer?: () => Promise<void>): PgProbe {
   return database
 }
 
-describe('createPgProbe', () => {
+describe('createDatabase', () => {
   it('resolves false (does not throw or crash) when no database listens', async () => {
     const lines: string[] = []
     const logger = createLogger({ level: 'debug', write: (line) => lines.push(line) })
-    const database = track(createPgProbe(config(await closedPort()), logger, FAST_TIMEOUTS))
+    const database = track(createDatabase(config(await closedPort()), logger, FAST_TIMEOUTS))
 
     await expect(database.probe()).resolves.toBe(false)
     expect(lines.join('')).not.toContain('not-a-secret')
+    // Only the error class is logged, never the driver's message.
+    expect(lines.join('')).toContain('"sqlstate":"ECONNREFUSED"')
+    expect(lines.join('')).not.toContain('connect ECONNREFUSED')
   })
 
   it('answers true against a server that completes the query', async () => {
     const fake = await fakePostgres()
     fake.answerQueries = true
-    const database = track(createPgProbe(config(fake.port), silentLogger, FAST_TIMEOUTS), fake.stop)
+    const database = track(
+      createDatabase(config(fake.port), silentLogger, FAST_TIMEOUTS),
+      fake.stop,
+    )
 
     await expect(database.probe()).resolves.toBe(true)
   })
 
   it('gives up on a query that never gets an answer and recovers on the next probe', async () => {
     const fake = await fakePostgres()
-    const database = track(createPgProbe(config(fake.port), silentLogger, FAST_TIMEOUTS), fake.stop)
+    const database = track(
+      createDatabase(config(fake.port), silentLogger, FAST_TIMEOUTS),
+      fake.stop,
+    )
 
     const started = Date.now()
     await expect(database.probe()).resolves.toBe(false)

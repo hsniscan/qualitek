@@ -18,10 +18,17 @@ export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, envDir, ''), ...process.env }
   const apiTarget = `http://${env.API_HOST ?? '127.0.0.1'}:${String(portFrom(env.API_PORT, DEFAULT_API_PORT))}`
   const server = {
-    host: '127.0.0.1',
+    // 'localhost' (not '127.0.0.1'): the API only accepts the configured site address
+    // http://localhost:<port>, and on machines where localhost resolves to ::1 first a server
+    // bound to 127.0.0.1 alone would not answer there. Still loopback only, never the network.
+    host: 'localhost',
     port: portFrom(env.WEB_PORT, DEFAULT_WEB_PORT),
     strictPort: true,
-    proxy: { '/api': apiTarget },
+    proxy: {
+      // changeOrigin stays off: the API checks the browser's Host and Origin against the site
+      // address, so the proxy must pass the Host header through unchanged.
+      '/api': { target: apiTarget, changeOrigin: false },
+    },
   }
   return {
     envDir,

@@ -13,7 +13,9 @@ jobs:
     name: Lint, format, typecheck, test, database tests, build, definition checks, parity
     runs-on: ubuntu-latest
     services:
-      # For pnpm test:db. Credentials match .env.example, which test:db copies to .env.
+      # For pnpm test:db (db/tests and the API's *.db.test.ts files). Credentials match
+      # .env.example, which test:db copies to .env (with a generated APP_SECRET). The API tests
+      # set their own APP_ORIGIN and secret; the compose-smoke job's API reads them from that .env.
       postgres:
         image: postgres:18
         env:
@@ -44,6 +46,8 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: pnpm run test:db
+      - name: API coverage (unit and database tests)
+        run: pnpm --filter @qualitek/api run test:coverage
       - run: pnpm run build
       - run: pnpm run check:py
       - run: pnpm run check:definition
@@ -70,7 +74,8 @@ jobs:
         run: |
           pnpm --filter @qualitek/api run start > api.log 2>&1 &
           for i in $(seq 1 30); do
-            body=$(curl -fsS http://127.0.0.1:4710/api/health || true)
+            # The API answers only a Host naming APP_ORIGIN (.env.example: localhost:4700).
+            body=$(curl -fsS -H 'Host: localhost:4700' http://127.0.0.1:4710/api/health || true)
             if echo "$body" | grep -q '"database":"up"'; then echo "$body"; exit 0; fi
             sleep 1
           done

@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from 'zod/mini'
 
 // The API answer is external data: validate it before use.
 const healthReportSchema = z.object({
@@ -9,7 +9,7 @@ const healthReportSchema = z.object({
 })
 
 // Same envelope as apps/api/src/envelope.ts.
-const apiErrorSchema = z.object({ code: z.string(), details: z.unknown().optional() })
+const apiErrorSchema = z.object({ code: z.string(), details: z.optional(z.unknown()) })
 
 const healthEnvelopeSchema = z.discriminatedUnion('success', [
   z.object({ success: z.literal(true), data: healthReportSchema, error: z.null() }),

@@ -1,21 +1,81 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
+import { authRoutes, type AuthDeps } from './auth/routes.ts'
+import { ServiceBusyError } from './auth/password.ts'
+import {
+  connectionFailureOf,
+  dbErrorContext,
+  INVALID_ARGUMENT,
+  QUERY_CANCELED,
+  sqlstateOf,
+} from './db-error.ts'
 import { fail, ok } from './envelope.ts'
+import { authBodyLimit, originAndTypeGuard, securityHeaders } from './guards.ts'
 import { checkHealth, type HealthDeps } from './health.ts'
+import { routeOf } from './route-label.ts'
 
-export type AppDeps = HealthDeps
+export type { AuthDeps } from './auth/routes.ts'
 
+export interface AppDeps extends HealthDeps {
+  readonly auth: AuthDeps
+}
+
+const AUTH_PREFIX = '/api/auth/'
+
+const SAFE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
+
+function serviceBusy(c: Context): Response {
+  c.header('Retry-After', '1')
+  return c.json(fail('service_busy'), 503)
+}
+
+/**
+ * The API. No request-logging middleware (decision 0010 §9): the logger never sees a request,
+ * its body, headers or cookies; only the route pattern, status, error code and user id are
+ * written (never the raw path or query, which the client chooses).
+ */
 export function createApp(deps: AppDeps): Hono {
+  const { logger } = deps
   const app = new Hono()
 
+  // Every response, 404s and paths outside /api included.
+  app.use(
+    '*',
+    securityHeaders((path) => path.startsWith(AUTH_PREFIX)),
+  )
+  app.use('/api/*', originAndTypeGuard(deps.auth.appOrigin, logger))
+  app.use(`${AUTH_PREFIX}*`, authBodyLimit())
+
   app.get('/api/health', async (c) => c.json(ok(await checkHealth(deps))))
+  app.route('/api/auth', authRoutes(deps.auth, logger))
 
   app.notFound((c) => c.json(fail('not_found'), 404))
 
   app.onError((error, c) => {
-    deps.logger.error('unhandled request error', {
-      path: c.req.path,
-      error: error.message,
-    })
+    const route = routeOf(c)
+    if (error instanceof ServiceBusyError) {
+      logger.warn('password hashing busy', { route, status: 503 })
+      return serviceBusy(c)
+    }
+    const unreachable = connectionFailureOf(error)
+    if (unreachable !== undefined) {
+      logger.warn('database unreachable', { route, ...dbErrorContext(unreachable), status: 503 })
+      return serviceBusy(c)
+    }
+    // Only the error class: a database message or detail can quote parameter values, and a
+    // parse error can quote the request body.
+    const context = { route, ...dbErrorContext(error) }
+    const sqlstate = sqlstateOf(error)
+    if (sqlstate === INVALID_ARGUMENT) {
+      logger.warn('database rejected an argument', { ...context, status: 400 })
+      // Should not happen after validation; the request is refused without guessing a field.
+      return c.json(fail('invalid_request'), 400)
+    }
+    if (sqlstate === QUERY_CANCELED) {
+      logger.warn('database statement timed out', { ...context, status: 503 })
+      return serviceBusy(c)
+    }
+    const name = SAFE_NAME.test(error.name) ? error.name : 'Error'
+    logger.error('unhandled request error', { ...context, error: name, status: 500 })
     return c.json(fail('internal_error'), 500)
   })
 

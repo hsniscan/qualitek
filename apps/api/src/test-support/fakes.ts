@@ -1,0 +1,141 @@
+// Fakes and request helpers for the API tests. Every value is made up (rule 9).
+import { randomUUID } from 'node:crypto'
+import type { Hono } from 'hono'
+import { createApp, type AppDeps, type AuthDeps } from '../app.ts'
+import type { AuthStore, SessionUser } from '../auth/auth-store.ts'
+import { createPasswords, type Argon2Hasher } from '../auth/password.ts'
+import { createLogger, type Logger } from '../logger.ts'
+
+export const TEST_ORIGIN = 'http://127.0.0.1:4700'
+/** The Host header a browser on TEST_ORIGIN sends (through the Vite proxy, unchanged). */
+export const TEST_HOST = '127.0.0.1:4700'
+export const TEST_SECRET = 'test-secret-for-hmac-0123456789-abcdefgh'
+
+export interface CapturedLogger {
+  readonly logger: Logger
+  readonly lines: string[]
+  readonly text: () => string
+}
+
+export function captureLogger(): CapturedLogger {
+  const lines: string[] = []
+  const logger = createLogger({ level: 'debug', write: (line) => lines.push(line) })
+  return { logger, lines, text: () => lines.join('') }
+}
+
+export const silentLogger: Logger = createLogger({ level: 'error', write: () => undefined })
+
+export type SpyHasher = Argon2Hasher & { readonly calls: { password: string; salt: Buffer }[] }
+
+/** A fast deterministic stand-in for argon2id that records its calls (tag depends on input). */
+export function spyHasher(inner?: Argon2Hasher): SpyHasher {
+  const calls: { password: string; salt: Buffer }[] = []
+  const hasher: Argon2Hasher = async (password, salt, params) => {
+    calls.push({ password, salt })
+    if (inner !== undefined) return inner(password, salt, params)
+    const { createHash } = await import('node:crypto')
+    return createHash('sha256').update(salt).update(password).digest()
+  }
+  return Object.assign(hasher, { calls })
+}
+
+/** An AuthStore that answers from a script; unscripted calls throw. */
+export function scriptedStore(over: Partial<AuthStore> = {}): AuthStore {
+  const unexpected = (name: string) => (): Promise<never> =>
+    Promise.reject(new Error(`unexpected store call: ${name}`))
+  return {
+    registerStart: unexpected('registerStart'),
+    register: unexpected('register'),
+    loginStart: unexpected('loginStart'),
+    loginFinish: unexpected('loginFinish'),
+    sessionUser: () => Promise.resolve(null),
+    revokeSession: () => Promise.resolve(),
+    ...over,
+  }
+}
+
+export const someUser = (over: Partial<SessionUser> = {}): SessionUser => ({
+  userId: randomUUID(),
+  email: 'kisi@example.test',
+  displayName: 'Deneme Kişi',
+  locale: 'tr',
+  expiresAt: new Date('2027-01-01T00:00:00Z'),
+  ...over,
+})
+
+export interface TestAppOptions {
+  readonly store?: AuthStore
+  readonly hasher?: Argon2Hasher
+  readonly logger?: Logger
+  readonly auth?: Partial<AuthDeps>
+  readonly hashConcurrency?: number
+}
+
+/** Auth dependencies with fakes: a scripted store and a fast spy hasher. */
+export function testAuthDeps(options: TestAppOptions = {}): AuthDeps {
+  return {
+    store: options.store ?? scriptedStore(),
+    passwords: createPasswords({
+      hasher: options.hasher ?? spyHasher(),
+      concurrency: options.hashConcurrency ?? 2,
+    }),
+    appOrigin: TEST_ORIGIN,
+    secret: TEST_SECRET,
+    trustProxy: false,
+    registrationEnabled: true,
+    ...options.auth,
+  }
+}
+
+export function testApp(options: TestAppOptions = {}): Hono {
+  const deps: AppDeps = {
+    probe: () => Promise.resolve(true),
+    probeTimeoutMs: 50,
+    logger: options.logger ?? silentLogger,
+    now: () => new Date('2026-01-02T03:04:05.000Z'),
+    auth: testAuthDeps(options),
+  }
+  return createApp(deps)
+}
+
+export interface Call {
+  readonly method?: string
+  /** Serialised as JSON unless a string. */
+  readonly body?: unknown
+  readonly headers?: Record<string, string>
+  /** Cookie header value. */
+  readonly cookie?: string
+  /** The socket peer address the request appears to come from. */
+  readonly peer?: string
+  /** Leave out the default Origin header. */
+  readonly noOrigin?: boolean
+  /** Leave out the default Host header (TEST_HOST). */
+  readonly noHost?: boolean
+}
+
+/**
+ * Sends a request as the browser on APP_ORIGIN would (JSON, Origin, Host), unless told otherwise.
+ * app.request() sends no Host header of its own; @hono/node-server passes the client's through.
+ */
+export function call(app: Hono, path: string, c: Call = {}): Promise<Response> {
+  const method = c.method ?? (c.body === undefined ? 'GET' : 'POST')
+  const headers: Record<string, string> = {
+    ...(c.noHost === true ? {} : { host: TEST_HOST }),
+    ...(method === 'GET' ? {} : { 'content-type': 'application/json' }),
+    ...(c.noOrigin === true ? {} : { origin: TEST_ORIGIN }),
+    ...(c.cookie === undefined ? {} : { cookie: c.cookie }),
+    ...c.headers,
+  }
+  const body =
+    c.body === undefined ? undefined : typeof c.body === 'string' ? c.body : JSON.stringify(c.body)
+  const env = { incoming: { socket: { remoteAddress: c.peer ?? '203.0.113.10' } } }
+  return Promise.resolve(
+    app.request(path, { method, headers, ...(body === undefined ? {} : { body }) }, env),
+  )
+}
+
+/** The session cookie's name=value pair from a response, for the next request's Cookie header. */
+export function sessionPair(res: Response): string {
+  const header = res.headers.get('set-cookie') ?? ''
+  return header.split(';')[0] ?? ''
+}

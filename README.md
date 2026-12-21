@@ -20,7 +20,7 @@ pnpm dev
 1. `pnpm install`: bağımlılıkları kurar.
 2. `pnpm db:up`: `.env` yoksa `.env.example` dosyasından oluşturur ve PostgreSQL 18'i Docker Compose ile başlatır; veri tabanı hazır olana kadar bekler.
 3. `pnpm db:migrate`: uygulama rolünü oluşturur ve tabloları kurar (göçler). Tekrar çalıştırmak zararsızdır.
-4. `pnpm dev`: API'yi ve web uygulamasını birlikte başlatır. Tarayıcıda <http://127.0.0.1:4700> adresini açın: "Uygulama çalışıyor." sayfası API'nin ve veri tabanının durumunu gösterir.
+4. `pnpm dev`: API'yi ve web uygulamasını birlikte başlatır. Tarayıcıda <http://localhost:4700> adresini açın: "Uygulama çalışıyor." sayfası API'nin ve veri tabanının durumunu gösterir.
 
 Docker olmadan: ikinci ve üçüncü komutu atlayın. `pnpm dev` de `.env` dosyasını gerekirse oluşturur; sayfa açılır ve veri tabanını "erişilemiyor" gösterir.
 
@@ -30,37 +30,52 @@ Durdurmak için `pnpm dev` penceresinde Ctrl+C; veri tabanını durdurmak için 
 
 Bütün ayarlar depo kökündeki `.env` dosyasından okunur; örnek ve açıklamalar `.env.example` içindedir. `.env` depoya girmez.
 
-| Değişken                                                                      | Varsayılan            | Kim okur        | Ne                                                       |
-| ----------------------------------------------------------------------------- | --------------------- | --------------- | -------------------------------------------------------- |
-| `WEB_PORT`                                                                    | `4700`                | Vite            | Web geliştirme sunucusu                                  |
-| `API_HOST`, `API_PORT`                                                        | `127.0.0.1`, `4710`   | API, Vite       | API sunucusu; Vite `/api` isteklerini buraya yönlendirir |
-| `LOG_LEVEL`                                                                   | `info`                | API             | `debug`, `info`, `warn`, `error`                         |
-| `APP_DB_HOST`, `APP_DB_PORT`, `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD` | `.env.example` içinde | API             | Uygulamanın veri tabanı girişi                           |
-| `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`          | `.env.example` içinde | Compose, göçler | PostgreSQL sunucusu ve tabloların sahibi yönetici hesap  |
+| Değişken                                                                      | Varsayılan              | Kim okur        | Ne                                                                                            |
+| ----------------------------------------------------------------------------- | ----------------------- | --------------- | --------------------------------------------------------------------------------------------- |
+| `WEB_PORT`                                                                    | `4700`                  | Vite            | Web geliştirme sunucusu                                                                       |
+| `API_HOST`, `API_PORT`                                                        | `127.0.0.1`, `4710`     | API, Vite       | API sunucusu; Vite `/api` isteklerini buraya yönlendirir                                      |
+| `LOG_LEVEL`                                                                   | `info`                  | API             | `debug`, `info`, `warn`, `error`                                                              |
+| `APP_DB_HOST`, `APP_DB_PORT`, `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD` | `.env.example` içinde   | API             | Uygulamanın veri tabanı girişi                                                                |
+| `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`          | `.env.example` içinde   | Compose, göçler | PostgreSQL sunucusu ve tabloların sahibi yönetici hesap                                       |
+| `APP_ORIGIN`                                                                  | `http://localhost:4700` | API             | Sitenin tarayıcıda açıldığı adres; oturum çerezi, `Host` ve istek kaynağı denetimi buna bakar |
+| `APP_SECRET`                                                                  | `pnpm env:init` üretir  | API             | Deneme sayacı anahtarı için gizli anahtar (en az 32 karakter)                                 |
+| `TRUST_PROXY`                                                                 | `false`                 | API             | `true` ise istemci adresi `X-Forwarded-For` başlığının en sağındaki değerden okunur           |
+| `HASH_CONCURRENCY`                                                            | `2`                     | API             | Aynı anda hesaplanan parola özeti sayısı (1–16)                                               |
+| `REGISTRATION_ENABLED`                                                        | `true`                  | API             | `false` ise yeni kayıt kapalıdır                                                              |
+| `API_MAX_CONNECTIONS`                                                         | `1000`                  | API             | API'nin aynı anda kabul ettiği en çok bağlantı (1–100000); fazlası hemen kapatılır            |
 
 Uygulama veri tabanına yönetici hesabın adlarıyla değil, kendi `APP_DB_*` değerleriyle bağlanır. `APP_DB_USER` tabloların sahibi olmayan, satır düzeyi güvenliği aşamayan ve hiçbir satırı silemeyen ayrı bir roldür (`CLAUDE.md`, kural 3 ve 4); `pnpm db:migrate` onu `.env` içindeki ad ve parolayla oluşturur. İş 2'den önce oluşturulmuş bir `.env` dosyasında `APP_DB_USER` yönetici hesabı gösterir; `pnpm db:migrate` bu durumda durur. `APP_DB_USER` ve `APP_DB_PASSWORD` satırlarını `.env.example` dosyasındaki gibi güncelleyin.
 
 API açılırken bu değişkenleri denetler; eksik ya da geçersiz olanı adıyla söyleyip durur.
 
+Siteyi tam olarak `APP_ORIGIN` adresiyle açın (geliştirmede <http://localhost:4700>). API `/api` altındaki her isteğin `Host` başlığını `APP_ORIGIN` ile karşılaştırır (DNS yeniden bağlamaya karşı; karar 0010 §5): başka bir adla açılan sayfa, örneğin <http://127.0.0.1:4700>, ya hiç açılmaz (geliştirme sunucusu yalnız `localhost` adını dinler; `localhost` bu makinede IPv6'ya çözülüyorsa 127.0.0.1 bağlantıyı reddeder) ya da açılır ama API'den 403 `origin_rejected` alır, sağlık bilgisi dahil. Vite geliştirme sunucusu `/api` isteklerini tarayıcının `Host` başlığını değiştirmeden API'ye iletir. API'ye doğrudan istek gönderen bir araç (sağlık denetimi, `curl`) `APP_ORIGIN`'in adını ve kapısını `Host` olarak yazmalıdır: `curl -H 'Host: localhost:4700' http://127.0.0.1:4710/api/health`. Üretimde API'nin önündeki vekil sunucu tarayıcının `Host` başlığını olduğu gibi iletmeli ya da `APP_ORIGIN`'deki genel adı yazmalıdır (nginx: `proxy_set_header Host $host;`). Daha önce oluşturulmuş bir `.env` dosyasında `APP_ORIGIN` eski varsayılanı (`http://127.0.0.1:4700`) gösteriyorsa ya bu satırı `http://localhost:4700` yapın ya da siteyi o adresle açın; `pnpm env:init` var olan satırları değiştirmez.
+
+API'nin sunucusu yavaş istemcileri keser: başlıklar 10 saniyede, bütün istek 30 saniyede gelmezse 408 ile kapatır; boşta bekleyen bağlantıyı 5 saniye sonra kapatır; `API_MAX_CONNECTIONS` sayısının ötesindeki bağlantıları hemen kapatır. Daha önce oluşturulmuş bir `.env` dosyasına yeni anahtarları `pnpm env:init` ekler (`pnpm dev`, `pnpm db:up` ve `pnpm db:migrate` de çağırır); var olan satırlara dokunmaz, `APP_SECRET` için rastgele bir değer üretir.
+
+## Giriş
+
+Kullanıcı e-posta ve parolayla kayıt olur ya da giriş yapar; parola `argon2id` ile özetlenir, karşılaştırma veri tabanında yapılır ve tarayıcıya yalnız `HttpOnly` bir oturum çerezi gider (30 gün, 7 gün kullanılmazsa biter). Uç noktalar `/api/auth/*`, deneme sınırları, çerez ve günlük kuralları karar 0010'dadır (`docs/kararlar/0010-kimlik-ve-oturum.md`).
+
 ## Komutlar
 
-| Komut                     | Ne yapar                                                                                                                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pnpm dev`                | API ve web uygulamasını geliştirme kipinde başlatır                                                                                                                            |
-| `pnpm db:up`              | Veri tabanını başlatır (Docker Compose)                                                                                                                                        |
-| `pnpm db:down`            | Veri tabanını durdurur                                                                                                                                                         |
-| `pnpm test`               | Bütün çalışma alanlarının testlerini çalıştırır (Vitest)                                                                                                                       |
-| `pnpm db:migrate`         | Uygulama rolünü oluşturur ya da günceller, bekleyen göçleri uygular (`db/migrations/README.md`); `--database <ad>` başka bir veri tabanına uygular                             |
-| `pnpm test:db`            | Veri tabanı testleri (yalıtım, yalnız ekleme alan geçmiş, yetkiler, göçler); PostgreSQL çalışıyor olmalı, her çalıştırma kendi geçici veri tabanını açıp siler                 |
-| `pnpm lint`               | ESLint                                                                                                                                                                         |
-| `pnpm format`             | Prettier ile biçimlendirir; `pnpm format:check` yalnız denetler                                                                                                                |
-| `pnpm typecheck`          | TypeScript tip denetimi                                                                                                                                                        |
-| `pnpm build`              | Bütün çalışma alanlarını derler                                                                                                                                                |
-| `pnpm check:py`           | Python araçları: paketleri birleştirir, doğrular, bozma testlerini koşar; `python3` ya da `python` hangisi varsa onu kullanır                                                  |
-| `pnpm check:definition`   | TypeScript tanım araçları: üretilen tipler güncel mi, örneği birleştirir, doğrular, her paket klasörünü doğrular                                                               |
-| `pnpm check:parity`       | Python ve TypeScript aynı girdide aynı sonucu veriyor mu: bütün bozma testleri, 60 rastgele şema bozması, birleştirme çıktısı ve birleştirme hata senaryoları (Python gerekir) |
-| `pnpm codegen:definition` | Şema değişince `libs/definition/src/generated/` dosyalarını yeniden üretir                                                                                                     |
-| `pnpm check`              | Yukarıdaki denetimlerin hepsi; sürekli tümleştirme de bunları koşar                                                                                                            |
+| Komut                     | Ne yapar                                                                                                                                                                                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                | API ve web uygulamasını geliştirme kipinde başlatır                                                                                                                                                                                            |
+| `pnpm db:up`              | Veri tabanını başlatır (Docker Compose)                                                                                                                                                                                                        |
+| `pnpm db:down`            | Veri tabanını durdurur                                                                                                                                                                                                                         |
+| `pnpm test`               | Veri tabanı gerektirmeyen testler: bütün çalışma alanları ve `scripts/` (Vitest)                                                                                                                                                               |
+| `pnpm db:migrate`         | Uygulama rolünü oluşturur ya da günceller, bekleyen göçleri uygular (`db/migrations/README.md`); `--database <ad>` başka bir veri tabanına uygular                                                                                             |
+| `pnpm test:db`            | Veri tabanı testleri: önce `db/tests` (yalıtım, geçmiş, yetkiler, göçler, giriş işlevleri), sonra API'nin `*.db.test.ts` dosyaları (kayıt, giriş, oturum); PostgreSQL çalışıyor olmalı, her test dosyası kendi geçici veri tabanını açıp siler |
+| `pnpm env:init`           | `.env` yoksa oluşturur; varsa `.env.example`'daki eksik anahtarları ekler                                                                                                                                                                      |
+| `pnpm lint`               | ESLint                                                                                                                                                                                                                                         |
+| `pnpm format`             | Prettier ile biçimlendirir; `pnpm format:check` yalnız denetler                                                                                                                                                                                |
+| `pnpm typecheck`          | TypeScript tip denetimi                                                                                                                                                                                                                        |
+| `pnpm build`              | Bütün çalışma alanlarını derler                                                                                                                                                                                                                |
+| `pnpm check:py`           | Python araçları: paketleri birleştirir, doğrular, bozma testlerini koşar; `python3` ya da `python` hangisi varsa onu kullanır                                                                                                                  |
+| `pnpm check:definition`   | TypeScript tanım araçları: üretilen tipler güncel mi, örneği birleştirir, doğrular, her paket klasörünü doğrular                                                                                                                               |
+| `pnpm check:parity`       | Python ve TypeScript aynı girdide aynı sonucu veriyor mu: bütün bozma testleri, 60 rastgele şema bozması, birleştirme çıktısı ve birleştirme hata senaryoları (Python gerekir)                                                                 |
+| `pnpm codegen:definition` | Şema değişince `libs/definition/src/generated/` dosyalarını yeniden üretir                                                                                                                                                                     |
+| `pnpm check`              | Yukarıdaki denetimlerin hepsi; sürekli tümleştirme de bunları koşar                                                                                                                                                                            |
 
 Sürekli tümleştirme `.github/workflows/ci.yml` içindedir. Ayrıca Compose veri tabanını başlatıp API'nin onu "up" gördüğünü sınar.
 

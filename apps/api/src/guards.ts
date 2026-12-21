@@ -1,0 +1,79 @@
+// Request guards for /api (decision 0010 §5). There is no CORS middleware anywhere: the browser
+// app is served from APP_ORIGIN and calls the API on the same origin.
+import type { MiddlewareHandler } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { fail } from './envelope.ts'
+import type { Logger } from './logger.ts'
+import { routeOf } from './route-label.ts'
+
+/** Requests that change state; each must prove it comes from APP_ORIGIN. */
+const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/** Largest request body on /api/auth/*. */
+export const AUTH_BODY_LIMIT_BYTES = 8 * 1024
+
+const DEFAULT_PORTS: Readonly<Record<string, string>> = { 'http:': '80', 'https:': '443' }
+
+/**
+ * The Host header values that name APP_ORIGIN, lower case: its host[:port], plus host:80 or
+ * host:443 when the origin uses the scheme's default port (and so carries none).
+ */
+export function expectedHosts(appOrigin: string): ReadonlySet<string> {
+  const url = new URL(appOrigin)
+  const host = url.host.toLowerCase()
+  const defaultPort = DEFAULT_PORTS[url.protocol]
+  return new Set(
+    url.port === '' && defaultPort !== undefined
+      ? [host, `${url.hostname}:${defaultPort}`]
+      : [host],
+  )
+}
+
+/** nosniff and Referrer-Policy on every response; no-store where `noStore` says so. */
+export const securityHeaders =
+  (noStore: (path: string) => boolean): MiddlewareHandler =>
+  async (c, next) => {
+    await next()
+    c.res.headers.set('X-Content-Type-Options', 'nosniff')
+    c.res.headers.set('Referrer-Policy', 'same-origin')
+    if (noStore(c.req.path)) c.res.headers.set('Cache-Control', 'no-store')
+  }
+
+/**
+ * Every /api request, GET included, must carry a Host header naming APP_ORIGIN (letter case and
+ * a default port aside); else 403 origin_rejected. This is the DNS-rebinding defence: a page on
+ * another name that resolves to this server sends its own name as Host. A reverse proxy must pass
+ * the browser's Host through (or set it to the public host).
+ *
+ * A state-changing request then needs:
+ *   1. an `Origin` header, when present, exactly equal to APP_ORIGIN, whatever Sec-Fetch-Site says;
+ *   2. without `Origin`, `Sec-Fetch-Site: same-origin`;
+ * else 403 origin_rejected; and a JSON body type, else 415. Hono's own csrf() is not used: it lets
+ * JSON requests through unchecked.
+ */
+export const originAndTypeGuard = (appOrigin: string, logger: Logger): MiddlewareHandler => {
+  const hosts = expectedHosts(appOrigin)
+  return async (c, next) => {
+    const host = c.req.header('host')
+    const stateChanging = STATE_CHANGING.has(c.req.method)
+    const origin = c.req.header('origin')
+    const hostOk = host !== undefined && hosts.has(host.toLowerCase())
+    const originOk =
+      origin !== undefined ? origin === appOrigin : c.req.header('sec-fetch-site') === 'same-origin'
+    if (!hostOk || (stateChanging && !originOk)) {
+      logger.info('origin rejected', { route: routeOf(c), status: 403 })
+      return c.json(fail('origin_rejected'), 403)
+    }
+    if (!stateChanging) return next()
+    const mediaType = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase()
+    if (mediaType !== 'application/json') return c.json(fail('unsupported_media_type'), 415)
+    return next()
+  }
+}
+
+/** 413 payload_too_large above the limit, whether or not Content-Length is sent. */
+export const authBodyLimit = (): MiddlewareHandler =>
+  bodyLimit({
+    maxSize: AUTH_BODY_LIMIT_BYTES,
+    onError: (c) => c.json(fail('payload_too_large'), 413),
+  })

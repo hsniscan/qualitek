@@ -1,0 +1,92 @@
+// What may be logged about a database (or driver) error: its class only. The message and detail
+// of a PostgreSQL error can quote parameter values (decision 0010 §9), so they are never logged.
+
+/** SQLSTATE of a cancelled statement (statement_timeout). */
+export const QUERY_CANCELED = '57014'
+/** Raised by the login functions for an invalid argument (db/migrations/README.md). */
+export const INVALID_ARGUMENT = 'QK010'
+
+export type DbErrorContext = {
+  readonly sqlstate?: string
+  readonly routine?: string
+  /** For a driver error without a code: which known kind it is (never its message). */
+  readonly kind?: string
+}
+
+const SAFE_CODE = /^[A-Za-z0-9_]{1,32}$/
+
+const field = (error: unknown, name: 'code' | 'routine'): string | undefined => {
+  if (typeof error !== 'object' || error === null || !(name in error)) return undefined
+  const value: unknown = (error as Record<string, unknown>)[name]
+  return typeof value === 'string' && SAFE_CODE.test(value) ? value : undefined
+}
+
+/** Node socket and DNS errors that mean the database cannot be reached. */
+const NODE_CONNECTION_CODES = new Set([
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'ECONNRESET',
+  'EHOSTUNREACH',
+])
+
+/**
+ * SQLSTATEs that mean the database is not there for us right now: invalid_catalog_name (the
+ * database does not exist), admin/crash shutdown and cannot_connect_now, too_many_connections.
+ * The whole class 08 (connection exception) is matched separately.
+ */
+const SQLSTATE_UNAVAILABLE = new Set(['3D000', '57P01', '57P02', '57P03', '53300'])
+
+/**
+ * pg's own connection errors, which carry no code. Matched by their exact text, which is never
+ * logged: only the kind on the right is.
+ */
+const PG_CONNECTION_MESSAGES: Readonly<Record<string, string>> = {
+  'timeout exceeded when trying to connect': 'pg_pool_connect_timeout',
+  'Connection terminated due to connection timeout': 'pg_connect_timeout',
+  'Connection terminated unexpectedly': 'pg_connection_lost',
+}
+
+function pgConnectionKind(error: unknown): string | undefined {
+  if (!(error instanceof Error) || field(error, 'code') !== undefined) return undefined
+  return Object.hasOwn(PG_CONNECTION_MESSAGES, error.message)
+    ? PG_CONNECTION_MESSAGES[error.message]
+    : undefined
+}
+
+/** `{ sqlstate, routine, kind }` of a pg error (or a Node error code such as ECONNREFUSED). */
+export function dbErrorContext(error: unknown): DbErrorContext {
+  const sqlstate = field(error, 'code')
+  const routine = field(error, 'routine')
+  const kind = pgConnectionKind(error)
+  return {
+    ...(sqlstate === undefined ? {} : { sqlstate }),
+    ...(routine === undefined ? {} : { routine }),
+    ...(kind === undefined ? {} : { kind }),
+  }
+}
+
+export const sqlstateOf = (error: unknown): string | undefined => field(error, 'code')
+
+/** How many `cause` links are followed when looking for a connection failure. */
+const MAX_CAUSE_DEPTH = 4
+
+/**
+ * The error itself or the first of its causes that says the database cannot be reached: a Node
+ * socket or DNS error, SQLSTATE class 08, 3D000, 57P01–57P03, 53300, or one of pg's code-less
+ * connection errors; undefined for any other error. Such a request gets 503 service_busy, not 500.
+ */
+export function connectionFailureOf(error: unknown): unknown {
+  let current: unknown = error
+  for (let depth = 0; depth <= MAX_CAUSE_DEPTH && current !== undefined; depth += 1) {
+    const code = field(current, 'code')
+    if (code !== undefined) {
+      if (NODE_CONNECTION_CODES.has(code) || SQLSTATE_UNAVAILABLE.has(code)) return current
+      if (/^08[0-9A-Z]{3}$/.test(code)) return current
+    } else if (pgConnectionKind(current) !== undefined) {
+      return current
+    }
+    current = current instanceof Error ? current.cause : undefined
+  }
+  return undefined
+}

@@ -1,18 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { createApp } from './app.ts'
-import type { DatabaseProbe } from './db-probe.ts'
+import type { DatabaseProbe } from './database.ts'
 import { createLogger } from './logger.ts'
+import { TEST_HOST, testAuthDeps } from './test-support/fakes.ts'
 
 const silentLogger = createLogger({ level: 'error', write: () => undefined })
 
 const fixedClock = (): Date => new Date('2026-01-02T03:04:05.000Z')
 
 function appWith(probe: DatabaseProbe, probeTimeoutMs = 50): ReturnType<typeof createApp> {
-  return createApp({ probe, probeTimeoutMs, logger: silentLogger, now: fixedClock })
+  return createApp({
+    probe,
+    probeTimeoutMs,
+    logger: silentLogger,
+    now: fixedClock,
+    auth: testAuthDeps(),
+  })
 }
 
 async function getHealth(probe: DatabaseProbe, probeTimeoutMs?: number): Promise<Response> {
-  return appWith(probe, probeTimeoutMs).request('/api/health')
+  return appWith(probe, probeTimeoutMs).request('/api/health', { headers: { host: TEST_HOST } })
 }
 
 describe('GET /api/health', () => {
@@ -62,7 +69,9 @@ describe('GET /api/health', () => {
 
 describe('unknown routes', () => {
   it('answer 404 in the standard envelope', async () => {
-    const res = await appWith(() => Promise.resolve(true)).request('/api/nope')
+    const res = await appWith(() => Promise.resolve(true)).request('/api/nope', {
+      headers: { host: TEST_HOST },
+    })
 
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ success: false, data: null, error: { code: 'not_found' } })

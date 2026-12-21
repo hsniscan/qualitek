@@ -42,7 +42,8 @@ Bu değerlerin dışında renk ve yazı boyutu kullanılmaz.
 | --- | --- |
 | Metin | #1B1F24 |
 | İkincil metin | #56606B |
-| Ayraç | #DDE1E6 |
+| Ayraç | #DDE1E6 (ayraçlar ve kart kenarları) |
+| Güçlü kenar | #848D98 (giriş alanı ve ikincil düğme kenarı; beyazda 3,36:1, hafif zeminde 3,08:1) |
 | Yüzey | #FFFFFF |
 | Hafif zemin | #F4F5F7 |
 | Vurgu | #1F4FA8 (yalnız birincil düğme, seçim, etkin sekme ve menü) |

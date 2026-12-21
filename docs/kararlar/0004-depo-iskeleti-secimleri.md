@@ -39,3 +39,4 @@ Durum: **onaylandı** (19 Aralık 2026). İş 0 sırasında verilen ve sonraki b
 
 - Docker Compose dosyası ve sürekli tümleştirme iş akışı yazıldı ama İş 0 sırasında çalıştırılamadı: geliştirme makinesinde Docker kurulu değildi ve depo henüz uzak bir depoya gönderilmemişti. İkisi de ilk fırsatta çalıştırılıp doğrulanmalıdır; İş 2 Docker olmadan başlayamaz.
 - Node 26 etkin uzun destekli sürümdür; makinede 24 kurulu olduğu için 24 sabitlendi.
+- Sorgu katmanı satırı güncellendi: Kysely İş 2'de gelmedi; İş 3a beş giriş işlevini `pg` ile çağırır, Kysely İş 3b ile girer (karar 0010).

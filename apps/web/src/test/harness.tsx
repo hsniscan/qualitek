@@ -1,0 +1,209 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach } from 'vitest'
+import { createApiClient } from '../api/api-client.ts'
+import { createAuthClient } from '../api/auth-client.ts'
+import { App } from '../App.tsx'
+import { fetchHealth } from '../health-client.ts'
+import { pickLocale } from '../messages.ts'
+import { startSession } from '../session/use-auth-session.ts'
+
+// Small DOM harness: React's act() plus a scripted fetch. No extra test library needed.
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+export type Handler = (body: unknown) => Response | Promise<Response>
+
+export const ok =
+  (data: unknown, status = 200): Handler =>
+  () =>
+    new Response(JSON.stringify({ success: true, data, error: null }), { status })
+
+export const fail =
+  (status: number, code: string, details?: unknown): Handler =>
+  () =>
+    new Response(
+      JSON.stringify({
+        success: false,
+        data: null,
+        error: details === undefined ? { code } : { code, details },
+      }),
+      { status },
+    )
+
+export const networkDown: Handler = () => Promise.reject(new TypeError('Failed to fetch'))
+
+/** Never settles: keeps a request in flight. */
+export const hang: Handler = () => new Promise<Response>(() => undefined)
+
+export const user = {
+  id: '0b7c2f7e-1a7b-4d0e-9a51-6a1d1f3c2b10',
+  email: 'deneme@ornek.test',
+  displayName: 'Deneme Kullanıcı',
+  locale: 'tr',
+} as const
+
+export interface Call {
+  readonly key: string
+  readonly body: unknown
+}
+
+export interface FakeApi {
+  readonly fetchFn: typeof fetch
+  readonly calls: Call[]
+  readonly routes: Map<string, Handler>
+  readonly calledWith: (key: string) => readonly Call[]
+}
+
+const healthReport = {
+  status: 'ok',
+  api: 'up',
+  database: 'up',
+  checked_at: '2026-01-02T03:04:05.000Z',
+}
+
+/** Routes keyed "METHOD /path". Defaults: registration on, not signed in, health ok. */
+export function fakeApi(overrides: Readonly<Record<string, Handler>> = {}): FakeApi {
+  const routes = new Map<string, Handler>(
+    Object.entries({
+      'GET /api/auth/options': ok({ registrationEnabled: true }),
+      'GET /api/auth/me': fail(401, 'not_authenticated'),
+      'GET /api/health': ok(healthReport),
+      ...overrides,
+    }),
+  )
+  const calls: Call[] = []
+  const fetchFn: typeof fetch = (input, init) => {
+    const method = init?.method ?? 'GET'
+    const path =
+      typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+    const key = `${method} ${path}`
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+    calls.push({ key, body })
+    const handler = routes.get(key) ?? fail(404, 'not_found')
+    return Promise.resolve(handler(body))
+  }
+  return { fetchFn, calls, routes, calledWith: (key) => calls.filter((c) => c.key === key) }
+}
+
+let container: HTMLDivElement
+let root: Root
+
+export function setupDom(): () => HTMLDivElement {
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+  })
+  afterEach(() => {
+    act(() => {
+      root.unmount()
+    })
+    container.remove()
+    window.history.replaceState(null, '', '/')
+  })
+  return () => container
+}
+
+export async function flush(): Promise<void> {
+  await act(async () => {
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+}
+
+export interface MountOptions {
+  readonly path?: string
+  readonly languages?: readonly string[]
+}
+
+export async function mountApp(api: FakeApi, options: MountOptions = {}): Promise<void> {
+  window.history.replaceState(null, '', options.path ?? '/')
+  const client = createAuthClient(createApiClient({ fetchFn: api.fetchFn }))
+  const boot = startSession(client)
+  await act(async () => {
+    root.render(
+      <App
+        client={client}
+        boot={boot}
+        initialLocale={pickLocale(options.languages ?? ['tr-TR'])}
+        loadHealth={() => fetchHealth(api.fetchFn)}
+      />,
+    )
+    await Promise.resolve()
+  })
+  await flush()
+}
+
+export function input(label: string): HTMLInputElement {
+  const labelElement = [...container.querySelectorAll('label')].find(
+    (element) => element.textContent.trim() === label,
+  )
+  const target = labelElement?.control
+  if (!(target instanceof HTMLInputElement)) throw new Error(`no input labelled "${label}"`)
+  return target
+}
+
+export function button(name: string): HTMLButtonElement {
+  const found = [...container.querySelectorAll('button')].find(
+    (element) => element.textContent.trim() === name || element.getAttribute('aria-label') === name,
+  )
+  if (found === undefined) throw new Error(`no button "${name}"`)
+  return found
+}
+
+export function link(name: string): HTMLAnchorElement | undefined {
+  return [...container.querySelectorAll('a')].find((a) => a.textContent.trim() === name)
+}
+
+export function alertText(): string {
+  return container.querySelector('[role="alert"]')?.textContent.trim() ?? ''
+}
+
+export function heading(): string {
+  return container.querySelector('h1')?.textContent.trim() ?? ''
+}
+
+const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+
+export function type(element: HTMLInputElement, value: string): void {
+  act(() => {
+    valueDescriptor?.set?.call(element, value)
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+export async function click(element: HTMLElement): Promise<void> {
+  act(() => {
+    element.click()
+  })
+  await flush()
+}
+
+export async function submit(form: HTMLFormElement | null): Promise<void> {
+  if (form === null) throw new Error('no form')
+  act(() => {
+    form.requestSubmit()
+  })
+  await flush()
+}
+
+export function form(): HTMLFormElement | null {
+  return container.querySelector('form')
+}
+
+export async function goBack(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    window.addEventListener(
+      'popstate',
+      () => {
+        resolve()
+      },
+      { once: true },
+    )
+    window.history.back()
+  })
+  await flush()
+}

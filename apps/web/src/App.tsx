@@ -1,74 +1,76 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import { useEffect, useMemo, useState, type ReactElement } from 'react'
+import type { AuthClient } from './api/auth-client.ts'
+import { AuthCardSkeleton, AuthLayout } from './auth/AuthLayout.tsx'
+import { LoginPage } from './auth/LoginPage.tsx'
+import { RegisterPage } from './auth/RegisterPage.tsx'
 import type { HealthState } from './health-client.ts'
-import { translate, type Locale, type MessageKey } from './messages.ts'
+import { HomePage } from './home/HomePage.tsx'
+import { translator, type Locale } from './messages.ts'
+import { markAppReady } from './perf.ts'
+import { navigate, resolveRoute, usePath } from './routing/routing.ts'
+import { useAuthSession, type BootResult } from './session/use-auth-session.ts'
 
 export interface AppProps {
-  readonly locale: Locale
+  readonly client: AuthClient
+  /** Started by main.tsx before the first render (see startSession). */
+  readonly boot: Promise<BootResult>
+  /** Browser language; used until someone signs in. */
+  readonly initialLocale: Locale
   readonly loadHealth: () => Promise<HealthState>
 }
 
-type ServiceStatus = 'checking' | 'up' | 'unreachable'
-
-interface ServiceRow {
-  readonly service: 'api' | 'database'
-  readonly labelKey: MessageKey
-  readonly status: ServiceStatus
-}
-
-const STATUS_KEY: Readonly<Record<ServiceStatus, MessageKey>> = {
-  checking: 'status_checking',
-  up: 'status_up',
-  unreachable: 'status_unreachable',
-}
-
-function apiStatus(state: HealthState): ServiceStatus {
-  if (state.kind === 'loading') return 'checking'
-  return state.kind === 'ready' ? 'up' : 'unreachable'
-}
-
-function databaseStatus(state: HealthState): ServiceStatus {
-  if (state.kind === 'loading') return 'checking'
-  return state.kind === 'ready' ? state.report.database : 'unreachable'
-}
-
-export function App({ locale, loadHealth }: AppProps): ReactElement {
-  const [health, setHealth] = useState<HealthState>({ kind: 'loading' })
-  const t = (key: MessageKey): string => translate(locale, key)
+export function App({ client, boot, initialLocale, loadHealth }: AppProps): ReactElement {
+  const session = useAuthSession(client, boot)
+  const path = usePath()
+  const [pageLocale, setPageLocale] = useState<Locale>(initialLocale)
+  const { state } = session
+  const locale = state.kind === 'signedIn' ? state.user.locale : pageLocale
+  const t = useMemo(() => translator(locale), [locale])
+  const route = resolveRoute(path, state.kind)
 
   useEffect(() => {
-    let active = true
-    void loadHealth().then((state) => {
-      if (active) setHealth(state)
-    })
-    return () => {
-      active = false
-    }
-  }, [loadHealth])
+    if (route.path !== null && route.path !== path) navigate(route.path, { replace: true })
+  }, [route.path, path])
 
-  const rows: readonly ServiceRow[] = [
-    { service: 'api', labelKey: 'api_label', status: apiStatus(health) },
-    { service: 'database', labelKey: 'database_label', status: databaseStatus(health) },
-  ]
+  useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
 
+  useEffect(() => {
+    if (route.page !== 'loading') markAppReady()
+  }, [route.page])
+
+  if (state.kind === 'signedIn') {
+    return <HomePage t={t} user={state.user} onSignOut={session.signOut} loadHealth={loadHealth} />
+  }
+
+  const layout = { t, locale, onLocale: setPageLocale } as const
+  if (state.kind === 'loading') {
+    return (
+      <AuthLayout {...layout} busy>
+        <AuthCardSkeleton />
+      </AuthLayout>
+    )
+  }
   return (
-    <main>
-      <h1>{t('app_title')}</h1>
-      <p>{t('app_running')}</p>
-      <h2>{t('health_heading')}</h2>
-      <dl>
-        {rows.map(({ service, labelKey, status }) => (
-          <div key={service} data-service={service} data-status={status}>
-            <dt>{t(labelKey)}</dt>
-            <dd>{t(STATUS_KEY[status])}</dd>
-          </div>
-        ))}
-      </dl>
-      {health.kind === 'ready' && (
-        <p>
-          {t('checked_at_label')}:{' '}
-          <time dateTime={health.report.checked_at}>{health.report.checked_at}</time>
-        </p>
+    <AuthLayout {...layout}>
+      {route.page === 'register' ? (
+        <RegisterPage
+          t={t}
+          client={client}
+          locale={locale}
+          registrationEnabled={session.registrationEnabled}
+          onSignedIn={session.signedIn}
+        />
+      ) : (
+        <LoginPage
+          t={t}
+          client={client}
+          registrationEnabled={session.registrationEnabled}
+          notice={state.notice}
+          onSignedIn={session.signedIn}
+        />
       )}
-    </main>
+    </AuthLayout>
   )
 }

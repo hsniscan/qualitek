@@ -1,9 +1,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { App } from './App.tsx'
-import type { HealthState } from './health-client.ts'
-import { messages, type MessageKey } from './messages.ts'
+import type { HealthState } from '../health-client.ts'
+import { format, messages, type Locale, type MessageKey } from '../messages.ts'
+import { SystemStatus } from './SystemStatus.tsx'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -26,14 +26,18 @@ afterEach(() => {
   container.remove()
 })
 
-async function render(loadHealth: () => Promise<HealthState>): Promise<void> {
+async function render(
+  loadHealth: () => Promise<HealthState>,
+  locale: Locale = 'tr',
+): Promise<void> {
   await act(async () => {
-    root.render(<App locale="tr" loadHealth={loadHealth} />)
+    root.render(<SystemStatus locale={locale} loadHealth={loadHealth} timeZone="UTC" />)
     await Promise.resolve()
   })
 }
 
-const renderWith = (state: HealthState): Promise<void> => render(() => Promise.resolve(state))
+const renderWith = (state: HealthState, locale: Locale = 'tr'): Promise<void> =>
+  render(() => Promise.resolve(state), locale)
 
 interface Row {
   readonly label: string | null | undefined
@@ -60,7 +64,7 @@ const report = {
   checked_at: '2026-01-02T03:04:05.000Z',
 } as const
 
-describe('App', () => {
+describe('SystemStatus', () => {
   it('always says the application is running', async () => {
     await renderWith({ kind: 'api_unreachable' })
 
@@ -112,5 +116,23 @@ describe('App', () => {
       status: 'unreachable',
     })
     expect(container.querySelector('time')).toBeNull()
+  })
+
+  it.each([
+    ['tr', '2 Oca 2026 03:04'],
+    ['en', 'Jan 2, 2026, 3:04 AM'],
+  ] as const)('formats the last check time in the page language (%s)', async (locale, shown) => {
+    await renderWith({ kind: 'ready', report }, locale)
+
+    const time = container.querySelector('time')
+    expect(time?.getAttribute('datetime')).toBe(report.checked_at)
+    expect(time?.textContent).toBe(shown)
+    expect(time?.parentElement?.textContent).toBe(format(locale, 'checked_at', { time: shown }))
+  })
+
+  it('shows the raw value when the check time cannot be read as a date', async () => {
+    await renderWith({ kind: 'ready', report: { ...report, checked_at: 'not a date' } })
+
+    expect(container.querySelector('time')?.textContent).toBe('not a date')
   })
 })

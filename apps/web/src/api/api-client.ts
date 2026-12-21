@@ -1,0 +1,178 @@
+import { z } from 'zod/mini'
+import {
+  isFieldRule,
+  isFormField,
+  isServerErrorCode,
+  type ApiError,
+  type ApiResult,
+  type ErrorCode,
+  type FieldError,
+} from './contract.ts'
+
+// Same envelope as apps/api: { success, data, error }. Every answer is external data: validated.
+const errorEnvelopeSchema = z.object({
+  success: z.literal(false),
+  error: z.object({ code: z.string(), details: z.optional(z.unknown()) }),
+})
+const fieldDetailsSchema = z.object({
+  fields: z.array(z.object({ field: z.string(), rule: z.string() })),
+})
+const retryDetailsSchema = z.object({
+  retryAfterSeconds: z.number().check(z.minimum(0)),
+})
+
+const GATEWAY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
+
+/** An auth call (options, me, login, register, logout) that has not answered by then is given up. */
+export const AUTH_REQUEST_TIMEOUT_MS = 15_000
+
+export type Method = 'GET' | 'POST'
+
+export interface ApiClient {
+  request<T>(
+    method: Method,
+    path: string,
+    dataSchema: z.ZodMiniType<T>,
+    body?: unknown,
+  ): Promise<ApiResult<T>>
+  /** Called whenever any request answers 401 not_authenticated. Returns an unsubscribe. */
+  onUnauthenticated(listener: () => void): () => void
+}
+
+export interface ApiClientOptions {
+  readonly fetchFn?: typeof fetch
+  /** Whole request, headers and body together; ends as network_error. */
+  readonly timeoutMs?: number
+}
+
+const failure = (code: ErrorCode, extra: Partial<ApiError> = {}): ApiResult<never> => ({
+  ok: false,
+  error: { code, fields: [], retryAfterSeconds: null, ...extra },
+})
+
+function fieldErrors(details: unknown): readonly FieldError[] {
+  const parsed = fieldDetailsSchema.safeParse(details)
+  if (!parsed.success) return []
+  return parsed.data.fields.flatMap(({ field, rule }) =>
+    isFormField(field) && isFieldRule(rule) ? [{ field, rule }] : [],
+  )
+}
+
+function toApiError(code: string, details: unknown): ApiResult<never> {
+  if (!isServerErrorCode(code)) return failure('unknown_error')
+  const retry = retryDetailsSchema.safeParse(details)
+  return failure(code, {
+    fields: code === 'validation_failed' ? fieldErrors(details) : [],
+    retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : null,
+  })
+}
+
+function requestInit(method: Method, body: unknown, signal: AbortSignal): RequestInit {
+  const headers: Record<string, string> = { accept: 'application/json' }
+  if (method === 'GET') return { method, credentials: 'same-origin', headers, signal }
+  headers['content-type'] = 'application/json'
+  return { method, credentials: 'same-origin', headers, body: JSON.stringify(body ?? {}), signal }
+}
+
+interface Deadline {
+  readonly signal: AbortSignal
+  /** Settles like `work`, or rejects once the deadline passes. */
+  readonly race: <T>(work: Promise<T>) => Promise<T>
+  readonly clear: () => void
+}
+
+/**
+ * Aborts the fetch when time is up and also stops waiting on our side, so a fetch (or a test
+ * double) that ignores the signal still cannot hold the page.
+ */
+function startDeadline(timeoutMs: number): Deadline {
+  const controller = new AbortController()
+  const expired = new Promise<never>((_resolve, reject) => {
+    controller.signal.addEventListener(
+      'abort',
+      () => {
+        reject(new Error('request timed out'))
+      },
+      { once: true },
+    )
+  })
+  expired.catch(() => undefined)
+  const timer = setTimeout(() => {
+    controller.abort()
+  }, timeoutMs)
+  return {
+    signal: controller.signal,
+    race: (work) => Promise.race([work, expired]),
+    clear: () => {
+      clearTimeout(timer)
+    },
+  }
+}
+
+export function createApiClient({
+  fetchFn = fetch,
+  timeoutMs = AUTH_REQUEST_TIMEOUT_MS,
+}: ApiClientOptions = {}): ApiClient {
+  const listeners = new Set<() => void>()
+
+  async function request<T>(
+    method: Method,
+    path: string,
+    dataSchema: z.ZodMiniType<T>,
+    body?: unknown,
+  ): Promise<ApiResult<T>> {
+    const deadline = startDeadline(timeoutMs)
+    try {
+      return await send(deadline, method, path, dataSchema, body)
+    } finally {
+      deadline.clear()
+    }
+  }
+
+  async function send<T>(
+    deadline: Deadline,
+    method: Method,
+    path: string,
+    dataSchema: z.ZodMiniType<T>,
+    body: unknown,
+  ): Promise<ApiResult<T>> {
+    let response: Response
+    try {
+      response = await deadline.race(fetchFn(path, requestInit(method, body, deadline.signal)))
+    } catch {
+      return failure('network_error')
+    }
+    const unreadable = (): ApiResult<never> =>
+      failure(GATEWAY_STATUSES.has(response.status) ? 'network_error' : 'unknown_error')
+    let payload: unknown
+    try {
+      payload = await deadline.race(response.json() as Promise<unknown>)
+    } catch {
+      // A body cut off by the deadline is a timeout, not an unreadable answer.
+      return deadline.signal.aborted ? failure('network_error') : unreadable()
+    }
+    if (response.ok) {
+      const parsed = z
+        .object({ success: z.literal(true), data: dataSchema, error: z.null() })
+        .safeParse(payload)
+      return parsed.success ? { ok: true, data: parsed.data.data } : failure('unknown_error')
+    }
+    const parsed = errorEnvelopeSchema.safeParse(payload)
+    if (!parsed.success) return unreadable()
+    const result = toApiError(parsed.data.error.code, parsed.data.error.details)
+    if (!result.ok && result.error.code === 'not_authenticated') {
+      for (const listener of [...listeners]) listener()
+    }
+    return result
+  }
+
+  return {
+    request,
+    onUnauthenticated(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}

@@ -1,0 +1,221 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod/mini'
+import { AUTH_REQUEST_TIMEOUT_MS, createApiClient } from './api-client.ts'
+import { createAuthClient } from './auth-client.ts'
+import { startSession } from '../session/use-auth-session.ts'
+
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+const failure = (status: number, code: string, details?: unknown): Response =>
+  json(
+    { success: false, data: null, error: details === undefined ? { code } : { code, details } },
+    status,
+  )
+
+const dataSchema = z.object({ value: z.number() })
+
+describe('createApiClient.request', () => {
+  it('sends same-origin JSON with a content type on POST and returns the data', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() =>
+      Promise.resolve(json({ success: true, data: { value: 1 }, error: null })),
+    )
+    const client = createApiClient({ fetchFn })
+
+    const result = await client.request('POST', '/api/x', dataSchema, { a: ' b ' })
+
+    expect(result).toEqual({ ok: true, data: { value: 1 } })
+    const [path, init] = fetchFn.mock.calls[0] ?? []
+    expect(path).toBe('/api/x')
+    expect(init?.method).toBe('POST')
+    expect(init?.credentials).toBe('same-origin')
+    expect(new Headers(init?.headers).get('content-type')).toBe('application/json')
+    expect(init?.body).toBe('{"a":" b "}')
+  })
+
+  it('sends no body and no content type on GET', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() =>
+      Promise.resolve(json({ success: true, data: { value: 2 }, error: null })),
+    )
+    await createApiClient({ fetchFn }).request('GET', '/api/x', dataSchema)
+    const init = fetchFn.mock.calls[0]?.[1]
+    expect(init?.body).toBeUndefined()
+    expect(new Headers(init?.headers).get('content-type')).toBeNull()
+  })
+
+  it('maps a rejected fetch to network_error', async () => {
+    const client = createApiClient({ fetchFn: () => Promise.reject(new TypeError('down')) })
+    const result = await client.request('GET', '/api/x', dataSchema)
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'network_error', fields: [], retryAfterSeconds: null },
+    })
+  })
+
+  it('maps a non-JSON gateway error to network_error and other non-JSON to unknown_error', async () => {
+    const gateway = createApiClient({
+      fetchFn: () => Promise.resolve(new Response('Bad gateway', { status: 502 })),
+    })
+    const odd = createApiClient({
+      fetchFn: () => Promise.resolve(new Response('<html>', { status: 200 })),
+    })
+    expect(await gateway.request('GET', '/x', dataSchema)).toMatchObject({
+      ok: false,
+      error: { code: 'network_error' },
+    })
+    expect(await odd.request('GET', '/x', dataSchema)).toMatchObject({
+      ok: false,
+      error: { code: 'unknown_error' },
+    })
+  })
+
+  it('maps a success body that does not match the schema to unknown_error', async () => {
+    const client = createApiClient({
+      fetchFn: () => Promise.resolve(json({ success: true, data: { value: 'x' }, error: null })),
+    })
+    expect(await client.request('GET', '/x', dataSchema)).toMatchObject({
+      ok: false,
+      error: { code: 'unknown_error' },
+    })
+  })
+
+  it('maps an unknown error code to unknown_error', async () => {
+    const client = createApiClient({
+      fetchFn: () => Promise.resolve(failure(418, 'teapot')),
+    })
+    expect(await client.request('GET', '/x', dataSchema)).toMatchObject({
+      ok: false,
+      error: { code: 'unknown_error' },
+    })
+  })
+
+  it('keeps known field errors and drops unknown ones', async () => {
+    const client = createApiClient({
+      fetchFn: () =>
+        Promise.resolve(
+          failure(400, 'validation_failed', {
+            fields: [
+              { field: 'email', rule: 'invalid' },
+              { field: 'nickname', rule: 'required' },
+              { field: 'password', rule: 'too_weak' },
+              { field: 'password', rule: 'too_short' },
+            ],
+          }),
+        ),
+    })
+    expect(await client.request('POST', '/x', dataSchema, {})).toEqual({
+      ok: false,
+      error: {
+        code: 'validation_failed',
+        fields: [
+          { field: 'email', rule: 'invalid' },
+          { field: 'password', rule: 'too_short' },
+        ],
+        retryAfterSeconds: null,
+      },
+    })
+  })
+
+  it('reads retryAfterSeconds from too_many_attempts', async () => {
+    const client = createApiClient({
+      fetchFn: () => Promise.resolve(failure(429, 'too_many_attempts', { retryAfterSeconds: 61 })),
+    })
+    expect(await client.request('POST', '/x', dataSchema, {})).toMatchObject({
+      ok: false,
+      error: { code: 'too_many_attempts', retryAfterSeconds: 61 },
+    })
+  })
+
+  it('tells subscribers about not_authenticated and stops after unsubscribe', async () => {
+    const client = createApiClient({
+      fetchFn: () => Promise.resolve(failure(401, 'not_authenticated')),
+    })
+    const listener = vi.fn()
+    const unsubscribe = client.onUnauthenticated(listener)
+
+    await client.request('GET', '/x', dataSchema)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
+    await client.request('GET', '/x', dataSchema)
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('createApiClient timeout', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const networkError = {
+    ok: false,
+    error: { code: 'network_error', fields: [], retryAfterSeconds: null },
+  }
+
+  it('gives up after AUTH_REQUEST_TIMEOUT_MS, aborts the fetch and maps it to network_error', async () => {
+    vi.useFakeTimers()
+    expect(AUTH_REQUEST_TIMEOUT_MS).toBe(15_000)
+    let signal: AbortSignal | null | undefined
+    // A fetch that never settles and ignores the signal: the client must not wait for it.
+    const fetchFn = vi.fn<typeof fetch>((_path, init) => {
+      signal = init?.signal
+      return new Promise<Response>(() => undefined)
+    })
+    const settled = vi.fn()
+    const pending = createApiClient({ fetchFn })
+      .request('GET', '/api/auth/me', dataSchema)
+      .then((result) => {
+        settled()
+        return result
+      })
+
+    await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS - 1)
+    expect(settled).not.toHaveBeenCalled()
+    expect(signal?.aborted).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await pending).toEqual(networkError)
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('also times out when the body never finishes arriving', async () => {
+    vi.useFakeTimers()
+    const stalled = {
+      ok: true,
+      status: 200,
+      json: () => new Promise<unknown>(() => undefined),
+    } as unknown as Response
+    const pending = createApiClient({ fetchFn: () => Promise.resolve(stalled) }).request(
+      'GET',
+      '/x',
+      dataSchema,
+    )
+
+    await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS)
+    expect(await pending).toEqual(networkError)
+  })
+
+  it('clears the timer when the answer arrives in time', async () => {
+    vi.useFakeTimers()
+    const client = createApiClient({
+      fetchFn: () => Promise.resolve(json({ success: true, data: { value: 3 }, error: null })),
+    })
+    expect(await client.request('GET', '/x', dataSchema)).toEqual({ ok: true, data: { value: 3 } })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('ends a hung /me at boot as signed out with the network notice instead of loading forever', async () => {
+    vi.useFakeTimers()
+    const fetchFn: typeof fetch = (path) =>
+      path === '/api/auth/me'
+        ? new Promise<Response>(() => undefined)
+        : Promise.resolve(json({ success: true, data: { registrationEnabled: true }, error: null }))
+    const boot = startSession(createAuthClient(createApiClient({ fetchFn })))
+
+    await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS)
+    expect(await boot).toEqual({
+      state: { kind: 'signedOut', notice: 'network_error' },
+      registrationEnabled: true,
+    })
+  })
+})
