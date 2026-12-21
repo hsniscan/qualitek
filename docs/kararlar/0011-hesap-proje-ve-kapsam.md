@@ -132,6 +132,16 @@ Hesap ve proje açma platform işlemleridir; proje içi geçmiş tabloları (`op
 - Karışık yük altında 20 hesap × 200 projesi olan bir kişinin liste cevabı yaklaşık 720 KB'tır ve geliştirme makinesinde yaklaşık 30 ms sürer; sınırlar yükseltildiğinde sayfalama gelir.
 - Web sayfası bilinmeyen bir durum ya da rol değerini bütün liste için hata sayar; bu yüzden yeni bir durum eklemek önce web'in güncellenmesini gerektirir.
 
+## Sonradan karara bağlananlar
+
+21 Aralık 2026'da proje sahibi firma hesabı üyeliğiyle ilgili üç konuyu karara bağladı. Üçü de İş 3'ün dördüncü parçasında (davet ve üyelik) uygulanır; ayrıntılı tasarım o parçanın karar kaydında yazılır ve kodlanmadan önce denetlenir. Bu parçada (3b) kodda karşılıkları yoktur.
+
+1. **Firma hesabı şirkete aittir.** Kişi şirketten ayrılınca firma hesabındaki üyeliği pasife alınır. Hiçbir satır silinmez; eski kayıtlarda ve onaylarda adı görünmeye devam eder. Bugün `account_member` tablosunda pasife alma sütunu yoktur; dördüncü parça ekler. Proje sahibi iki netleştirmeyi ayrıca onayladı:
+   - Pasife alınan kişi o firma hesabını ve projelerini göremez, ama kullanıcı hesabı kapanmaz; başka firmalarla çalışıyor olabilir.
+   - Firma hesabı üyeliği pasife alınınca o hesabın projelerindeki `project_member` satırları da aynı işlemde pasife alınır. Görünürlük iki ayrı yoldan geldiği için (`app_can_see_project`: hesap sahibi ya da etkin proje üyesi) bu yapılmazsa kişi projeleri görmeye devam ederdi.
+2. **Birden fazla hesap sahibi.** Hesap düzeyinde şimdilik yalnız `owner` kullanılır. Bir firma hesabında birden fazla `owner` olabilir (tablo buna bugün de izin verir) ve sahiplik başka bir üyeye verilebilir. Son hesap sahibi kendini çıkaramaz; başkası da onu çıkaramaz ya da pasife alamaz. Bu kural veri tabanı düzeyinde, eşzamanlı iki isteğe karşı da korunur. Ayrı bir "yönetici" rolü şimdilik eklenmez. Tabloda bugün tanımlı öteki iki hesap rolü (`project_manager`, `member`) hiçbir yolda atanmaz; kapsamları aşağıdaki "Açık kalan" maddesinde durur.
+3. **Davet projeye yapılır.** Birden çok firmayla çalışan kişi her firma için firma hesabı açmaz; projeye davet edilir. Davet edilen kişi `account_member` satırı almaz, yalnız `project_member` satırı alır; görünürlük kuralı (yukarıda "Karar" bölümü, "1. Kim neyi yapar") bunu bugünden destekler.
+
 ## Açık kalan
 
 - `project_manager` hesap rolünün kapsamı (hesap geneli mi, proje bazında mı): İş 4.

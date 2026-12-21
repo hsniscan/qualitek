@@ -2,13 +2,13 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an on açık konu var; hepsi firma hesabı modeliyle ilgili ve aşağıda tek başlık altında duruyor. Önceki kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an yedi açık konu var; hepsi firma hesabı modeliyle ilgili ve aşağıda tek başlık altında duruyor. Önceki kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Firma hesabı modeli (karar bekliyor)
 
-Bu on madde proje sahibinin 21 Aralık 2026'da yazdığı konu ve önerilerdir. Hiçbiri karara bağlanmadı. "Öneri" ve "Soru" satırları proje sahibinindir. "Bugün" satırları kodun ve dokümanların şu anki halini söyler. "Not" ve "En geç" satırları koordinatörün eklediği bilgi ve öneridir. Seçenekler ve beklemenin bedeli, konular tek tek ele alınırken eklenecek.
+Proje sahibi 21 Aralık 2026'da on konu ve öneri yazdı. Üçü (madde 1, 2 ve 6) aynı gün karara bağlandı ve aşağıda "Verilen kararlar" başlığına taşındı; kalan yedisi burada duruyor ve hiçbiri karara bağlanmadı. Maddeler ilk numaralarını korur. "Öneri" ve "Soru" satırları proje sahibinindir. "Bugün" satırları kodun ve dokümanların şu anki halini söyler. "Not" ve "En geç" satırları koordinatörün eklediği bilgi ve öneridir. Seçenekler ve beklemenin bedeli, konular tek tek ele alınırken eklenecek.
 
-Kaynak (madde 1–8): SAP, Procore ve Autodesk Construction Cloud'un firma hesabı yaklaşımlarıyla karşılaştırma (genel bilgi, doğrulanmadı). Madde 9 ve 10 proje sahibinin ikinci notundandır.
+Kaynak (madde 3, 4, 5, 7 ve 8): SAP, Procore ve Autodesk Construction Cloud'un firma hesabı yaklaşımlarıyla karşılaştırma (genel bilgi, doğrulanmadı). Madde 9 ve 10 proje sahibinin ikinci notundandır.
 
 Beşi daha önce verilmiş kararlara dokunur. Bu maddeler karara bağlanana kadar o kararlar geçerlidir.
 
@@ -17,23 +17,7 @@ Beşi daha önce verilmiş kararlara dokunur. Bu maddeler karara bağlanana kada
 - Madde 4: ilk temel kararlardaki gelir modeli (küçük bir abonelik ve üstüne yapay zekâ kullanımı; `docs/kararlar/0001-temel-kararlar.md`).
 - Madde 9 ve 10: ilk temel kararlardaki ödeme kararı (vergiyi ve faturayı bizim adımıza üstlenen bir ödeme sağlayıcısı; aday sağlayıcı `docs/01-mimari.md` içinde yazılı, seçim henüz doğrulanmadı).
 
-Madde 3, 6 ve 10 aynı tür kullanıcıyı (birden çok firmayla çalışan danışman ya da muayeneci) üç ayrı yoldan çözüyor; birlikte karara bağlanmaları gerekir.
-
-### 1. Firma hesabı şirkete aittir
-
-**Öneri.** Firma hesabı kişiye değil şirkete aittir. Kişi şirketten ayrılınca üyeliği pasife alınır; kayıtları silinmez.
-
-**Bugün.** Kayıtlar silinmiyor (projenin "hiçbir satır silinmez" kuralı); tek istisna, kişisel veriyle ilgili yasal silme talebidir. Proje üyeliğinde "etkin" işareti var, ama bugün onu değiştirmenin bir yolu yok; davet parçasında gelecek. Firma hesabı üyeliğinde böyle bir işaret de, üyeliği değiştiren bir ekran da henüz yok.
-
-**En geç.** Davet ve üyelik yönetiminden önce (İş 3'ün dördüncü parçası).
-
-### 2. Birden fazla sahip ve sahipliğin devri
-
-**Öneri.** Bir firma hesabında birden fazla sahip ya da yönetici olabilmeli ve sahiplik devredilebilmeli.
-
-**Bugün.** Veri tabanı birden fazla sahibe izin veriyor ve iki sahipli durum testlerde sınanıyor; ama ikinci sahibi eklemenin ya da sahipliği devretmenin bir ekranı ve sunucu tarafı yok. Firma hesabını açan kişi tek sahip olarak kalıyor.
-
-**En geç.** Davet ve üyelik yönetiminden önce (İş 3'ün dördüncü parçası).
+Madde 3, 7 ve 10, firma dışından gelen ya da birden çok firmayla çalışan kişiyi (danışman, muayeneci, dış katılımcı) ilgilendiriyor. 16. karar (davet projeye yapılır) bu kişinin her firma için ayrı firma hesabı açma ihtiyacını kaldırdı; madde 3, 7 ve 10 buna göre değerlendirilmelidir.
 
 ### 3. Kişi başına firma hesabı sınırı
 
@@ -63,21 +47,13 @@ Madde 3, 6 ve 10 aynı tür kullanıcıyı (birden çok firmayla çalışan dan�
 
 **En geç.** İlk gerçek kullanıcılardan önce.
 
-### 6. Davet akışı
-
-**Öneri.** Birden çok firmayla çalışan kişi her biri için firma hesabı açmaz; her firmanın projesine davet edilir.
-
-**Bugün.** Davetin veri tabanı tablosu hazır, ama davet göndermenin ve kabul etmenin yolu henüz yok; İş 3'ün dördüncü parçası olarak planlı. Görünürlük kuralı bu durumu şimdiden destekliyor: yalnız bir projeye üye olan kişi o projeyi ve firma hesabının adını görür, firma hesabında rolü olmaz.
-
-**En geç.** İş 3'ün dördüncü parçası başlamadan.
-
 ### 7. Dış katılımcı için misafir rolü
 
 **Öneri.** Müşteri, muayene firması ve taşeron gibi dış katılımcılar için projeye sınırlı yetkili bir misafir rolü.
 
 **Bugün.** Hazır paketlerde dış taraflar için roller tanımlı: işveren kalite, işveren devreye alma, üçüncü taraf muayene, taşeron kalite sorumlusu, NDT yüklenicisi ve salt okunur. Bunlardan yalnız taşeron ve NDT yüklenicisi rolleri kendi firmasının kayıtlarıyla sınırlı; ötekiler bütün tarafların kayıtlarını görür. Bu roller bugün yalnız tanımda duruyor: rolleri ve yetkileri uygulayan bölüm henüz yazılmadı (İş 4). Bunların üstüne ayrı bir "misafir" kavramı yok. Bekleme listesindeki "Müşteri ve denetçi görünümü" satırı aynı konuya dokunuyor.
 
-**Not.** Karar verilecek nokta: mevcut roller yeterli mi, yoksa dış katılımcının firma hesabında hiç görünmediği, yalnız davet edildiği projeyi gördüğü ayrı bir üyelik türü mü gerekli.
+**Not.** Dış katılımcının firma hesabında görünmeden yalnız davet edildiği projeyi görmesi 16. kararla çözüldü. Geriye kalan soru rollerin yetkisidir: paketteki dış taraf rolleri yeterli mi, yoksa bunlardan daha dar yetkili ayrı bir "misafir" rolü mü gerekli. Bir de saha sorusu var: üçüncü taraf muayene firması öteki taşeronların kayıtlarını da görmeli mi, yoksa yalnız kendisine atanan işleri mi?
 
 **En geç.** Rollerin ve yetkilerin uygulandığı işten önce (İş 4).
 
@@ -93,9 +69,9 @@ Madde 3, 6 ve 10 aynı tür kullanıcıyı (birden çok firmayla çalışan dan�
 
 **Öneri.** Firma hesabı açılırken unvan ve vergi numarası alınır (fatura için). Sahiplik kişiye değil, devredilebilir bir role bağlıdır; birden fazla sahip olabilir. İleride: alan adı doğrulama (DNS kaydıyla o alan adındaki kullanıcıları firma hesabına bağlama), SSO, ve bütün sahipler ayrılırsa belgeyle hesap kurtarma yolu.
 
-**Bugün.** Firma hesabı açılırken yalnız ad alınıyor. Tabloda ad, fatura e-postası, ülke ve durum alanları var; unvan ve vergi numarası alanı yok. Sahiplik bir rol olarak tutuluyor (madde 2'deki durum).
+**Bugün.** Firma hesabı açılırken yalnız ad alınıyor. Tabloda ad, fatura e-postası, ülke ve durum alanları var; unvan ve vergi numarası alanı yok. Sahiplik bir rol olarak tutuluyor. Bu maddenin "birden fazla sahip olabilir ve sahiplik devredilebilir" kısmı 15. kararla karara bağlandı; açık kalan, unvan ve vergi numarası ile "ileride" sayılan üç konudur.
 
-**Not.** Fatura ödeme sağlayıcısınca kesilecekse unvan ve vergi numarasını bizim saklamamız gerekmeyebilir; bu, ödeme sağlayıcısı seçimiyle birlikte netleşir. Bütün sahipler ayrılırsa hesabın kilitli kalmaması için kurtarma yolunun ne zaman gerektiği ayrıca konuşulmalı; proje sahibi bunu "ileride" olarak yazdı.
+**Not.** Fatura ödeme sağlayıcısınca kesilecekse unvan ve vergi numarasını bizim saklamamız gerekmeyebilir; bu, ödeme sağlayıcısı seçimiyle birlikte netleşir. 15. karardan sonra son hesap sahibi firma hesabından çıkarılamıyor; kurtarma yolunun gerektiği durum, son hesap sahibinin kendi kullanıcı hesabına erişimini yitirmesi ya da kendisine ulaşılamamasıdır. Bunun ne zaman gerektiği ayrıca konuşulmalı; proje sahibi "ileride" olarak yazdı.
 
 **En geç.** Unvan ve vergi numarası Faz 3'teki bakiye ve ödeme işlerinden önce; alan adı doğrulama, SSO ve kurtarma yolu proje sahibinin yazdığı gibi ileride.
 
@@ -133,6 +109,12 @@ Dördü de önerildiği gibi onaylandı. Kayıt: `docs/kararlar/0011-hesap-proje
 11. **Sayı sınırı.** Bir kişi en çok 20 firma hesabı açabilir; bir firma hesabında en çok 200 proje olabilir. Sayılar sonradan yükseltilebilir.
 12. **Firma hesabını kimler açar.** Giriş yapmış herkes açabilir. Bunu kapatan sunucu ayarı ilk müşteri kurulumundan önce eklenir (`docs/bekleme-listesi.md`).
 13. **Adlandırma.** Müşteri hesabına her yerde "Firma hesabı" denir, yalnız "firma" kullanılmaz; projedeki taraflara "Taraf" denir.
+
+Aynı gün, proje sahibinin yazdığı on konudan üçü koordinatörün önerdiği ayrıntılarla onaylandı. Koordinatörün 14. karara eklediği iki netleştirmeyi proje sahibi aynı gün ayrıca onayladı. Kayıt: `docs/kararlar/0011-hesap-proje-ve-kapsam.md`, "Sonradan karara bağlananlar". Üçü de İş 3'ün dördüncü parçasında (davet ve üyelik) uygulanacak; bugün kodda yoklar.
+
+14. **Firma hesabı şirkete aittir.** Kişi şirketten ayrılınca firma hesabındaki üyeliği pasife alınır: o firma hesabını ve projelerini artık göremez. Kendi kullanıcı hesabı kapanmaz, çünkü başka firmalarla çalışıyor olabilir. Firma hesabındaki üyeliği pasife alınan kişinin o firma hesabının projelerindeki üyelikleri de birlikte pasife alınır. Kayıtları silinmez; eski kayıtlarda ve onaylarda adı görünmeye devam eder.
+15. **Birden fazla hesap sahibi.** Firma hesabı düzeyinde şimdilik tek rol kullanılır: "Hesap sahibi". Bir firma hesabında birden fazla hesap sahibi olabilir ve sahiplik başka bir üyeye verilebilir. Son hesap sahibi kendini çıkaramaz; başkası da onu çıkaramaz ya da pasife alamaz, yani firma hesabı sahipsiz kalmaz. Ayrı bir "yönetici" rolü şimdilik eklenmez; ücretlendirmeyle birlikte yeniden ele alınır. Veri tabanında tanımlı öteki iki hesap rolü (proje yöneticisi ve üye) bugün kullanılmıyor; ne işe yarayacakları İş 4'te ele alınır.
+16. **Davet projeye yapılır.** Birden çok firmayla çalışan kişi her firma için firma hesabı açmaz; her firmanın projesine davet edilir. Davet edilen kişi firma hesabında rol almaz, yalnız davet edildiği projeyi görür.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
