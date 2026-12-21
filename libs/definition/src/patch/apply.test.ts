@@ -3,6 +3,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { deepFreeze } from '../json/freeze.ts'
 import type { JsonObject } from '../json/value.ts'
 import { composeSkeletonFile } from '../node/index.ts'
 import { validateDefinition } from '../validate.ts'
@@ -12,14 +13,6 @@ import { applyPatch } from './apply.ts'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const L = { tr: 'Not', en: 'Remark' }
 let base: JsonObject
-
-function deepFreeze<T>(v: T): T {
-  if (typeof v === 'object' && v !== null) {
-    for (const x of Object.values(v)) deepFreeze(x)
-    Object.freeze(v)
-  }
-  return v
-}
 
 beforeAll(() => {
   base = deepFreeze(

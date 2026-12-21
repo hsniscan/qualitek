@@ -4,17 +4,41 @@
 //    verdicts and the sets of reported lines must be equal.
 // 2. The case ids of tools/break_tests.py and of the TypeScript break cases must be the same.
 // 3. Compose output must be byte-identical for the full example, core only and core+welding.
+// 4. Install (decision 0012 §11): the skeleton the server composes (fixed made-up name, packages in catalog order),
+//    replayed as applyPatch(EMPTY_INSTALL_BASE, installPatch(compose(...))), must equal tools/compose.py's output
+//    byte for byte for core; core+welding; core+welding+piping.
 // Usage: node scripts/definition-parity.ts   (exit 1 on any difference)
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { countErrors, renderError, renderProblem, writeJson } from '../libs/definition/src/index.ts'
+import {
+  applyPatch,
+  canonicalPackageSet,
+  catalogOrder,
+  composeProject,
+  countErrors,
+  EMPTY_INSTALL_BASE,
+  installPatch,
+  loadPackage,
+  renderError,
+  renderProblem,
+  writeJson,
+} from '../libs/definition/src/index.ts'
 import type { DefinitionError } from '../libs/definition/src/index.ts'
 import { ComposeError } from '../libs/definition/src/compose/package-load.ts'
 import {
   composeSkeletonFile,
+  readPackageSource,
   readRoleMembers,
   validateDefinitionFile,
   validatePackageFolder,
@@ -140,6 +164,51 @@ function checkCompose(): void {
   }
 }
 
+const PACKAGE_FOLDER = /^[a-z][a-z0-9_]{0,63}$/
+const INSTALL_SETS: readonly (readonly string[])[] = [
+  ['core'],
+  ['core', 'welding'],
+  ['core', 'welding', 'piping'],
+]
+
+/** Catalog order of the package folders the server would load (decision 0012 §1). */
+function catalogIds(packagesDir: string): string[] {
+  const folders = readdirSync(packagesDir).filter(
+    (n) => PACKAGE_FOLDER.test(n) && existsSync(join(packagesDir, n, 'package.json')),
+  )
+  return catalogOrder(folders.map((id) => loadPackage(readPackageSource(packagesDir, id))))
+}
+
+function checkInstall(): void {
+  const packagesDir = join(root, 'packages')
+  const order = catalogIds(packagesDir)
+  for (const set of INSTALL_SETS) {
+    const ids = canonicalPackageSet([...set].reverse(), order)
+    const name = ids.join('+')
+    const skeleton = {
+      project: { name: 'Kurulum eşliği / Install parity', languages: ['tr', 'en'], parties: [] },
+      packages: ids,
+    }
+    const sk = join(work, `install.${name}.project.json`)
+    const out = join(work, `install.${name}.json`)
+    writeFileSync(sk, JSON.stringify(skeleton, null, 2), 'utf8')
+    run(['tools/compose.py', sk, '--packages-dir', packagesDir, '--out', out])
+    const composed = composeProject(
+      skeleton,
+      ids.map((id) => readPackageSource(packagesDir, id)),
+    )
+    const r = applyPatch(EMPTY_INSTALL_BASE, installPatch(composed))
+    if (!r.ok) {
+      fail(`install ${name}: applyPatch failed: ${r.errors.map(renderError).join('; ')}`)
+      continue
+    }
+    const ts = writeJson(r.definition)
+    if (readFileSync(out, 'utf8') === ts)
+      process.stdout.write(`same install ${name} (${String(Buffer.byteLength(ts))} bytes)\n`)
+    else fail(`install ${name}: replayed install patch differs from tools/compose.py`)
+  }
+}
+
 /** Each compose scenario of src/testing/compose-cases.ts, written to disk and composed by both tools. */
 function checkComposeCases(): void {
   for (const c of COMPOSE_CASES) {
@@ -200,6 +269,7 @@ try {
     const cases = checkCases()
     checkCaseIds(cases)
     checkCompose()
+    checkInstall()
   }
   checkComposeCases()
 } finally {

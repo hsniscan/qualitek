@@ -15,8 +15,12 @@ export {
   countErrors,
   patchError,
 } from './errors.ts'
-export type { DefinitionError, DefinitionErrorKind } from './errors.ts'
+export type { DefinitionError, DefinitionErrorKind, DefinitionErrorParams } from './errors.ts'
 export { applyPatch } from './patch/apply.ts'
+export { EMPTY_INSTALL_BASE } from './install/base.ts'
+export { installPatch } from './install/diff.ts'
+export { canonicalPackageSet, catalogOrder } from './install/catalog.ts'
+export { adminRoleKeys } from './install/admin-roles.ts'
 export type {
   ApplyPatchOptions,
   ApplyPatchResult,
@@ -31,6 +35,7 @@ export { parseJson, JsonParseError } from './json/parse.ts'
 export { loadJsonText } from './json/load.ts'
 export type { FileText, LoadResult } from './json/load.ts'
 export { writeJson } from './json/write.ts'
+export { deepFreeze } from './json/freeze.ts'
 export type { JsonArray, JsonObject, JsonPrimitive, JsonValue } from './json/value.ts'
 export { definitionSchemaProblems, packageSchemaProblems } from './schema/schema-errors.ts'
 export type { SchemaProblem } from './schema/schema-errors.ts'
