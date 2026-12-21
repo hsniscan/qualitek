@@ -118,4 +118,5 @@ Aynı gün, proje sahibinin yazdığı on konudan üçü koordinatörün önerdi
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
-- **Kodun bilgisayar dışında saklanması.** Proje şu an yalnız bu bilgisayarda. GitHub'da gizli bir depo açılıp kodun oraya gönderilmesi gerekiyor; böylece hem yedek olur hem de testler her değişiklikte kendiliğinden çalışır. Sonraya bıraktınız (20 Aralık 2026); hazır olduğunuzda birlikte kurulacak.
+- **GitHub hesabında iki adımlı doğrulama.** Kod 21 Aralık 2026'dan beri GitHub'da gizli bir depoda da duruyor; her değişiklikte testler orada kendiliğinden çalışıyor. Deponun kilidi GitHub hesabınızdır: hesapta iki adımlı doğrulamayı açmanız gerekiyor (GitHub'da Settings, sonra "Password and authentication"). Bunu sizin yerinize kimse yapamaz.
+- **Deponun gizli kalması.** Depo "Private" olarak açıldı; herkese açık yapılmamalı.
