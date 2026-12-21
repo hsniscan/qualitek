@@ -59,6 +59,48 @@ export interface AuthForm {
 const rulesOf = (errors: readonly FieldError[]): FieldRules =>
   Object.fromEntries(errors.map(({ field, rule }) => [field, rule]))
 
+/** What the form shows about its last failure. */
+interface Shown {
+  readonly error: ApiError | null
+  readonly alertField: FieldError | null
+  readonly fieldRules: FieldRules
+  readonly fieldCodes: AuthForm['fieldCodes']
+  readonly flagged: FormField | null
+}
+
+const NOTHING: Shown = {
+  error: null,
+  alertField: null,
+  fieldRules: {},
+  fieldCodes: {},
+  flagged: null,
+}
+
+/** Splits a failure into what goes under a field, what goes in the alert, and what gets focus. */
+function describe(
+  order: readonly FormField[],
+  fieldErrors: readonly FieldError[],
+  apiError: ApiError | null,
+): { readonly shown: Shown; readonly focus: FocusTarget } {
+  const own = fieldErrors.filter((e) => order.includes(e.field))
+  const hidden = fieldErrors.find((e) => !order.includes(e.field)) ?? null
+  const target = apiError === null ? undefined : CODE_FIELD[apiError.code]
+  const pointed = target !== undefined && order.includes(target) ? target : undefined
+  const inline = pointed !== undefined && apiError !== null && INLINE_CODES.has(apiError.code)
+  const bad = new Set<FormField>(own.map((e) => e.field))
+  if (pointed !== undefined) bad.add(pointed)
+  return {
+    shown: {
+      error: inline ? null : apiError,
+      alertField: own.length === 0 ? hidden : null,
+      fieldRules: rulesOf(own),
+      fieldCodes: inline ? { [pointed]: apiError.code } : {},
+      flagged: pointed ?? null,
+    },
+    focus: order.find((field) => bad.has(field)) ?? 'alert',
+  }
+}
+
 const without = <V>(
   record: Readonly<Partial<Record<FormField, V>>>,
   field: FormField,
@@ -70,14 +112,17 @@ const without = <V>(
 export function useAuthForm(
   order: readonly FormField[],
   timing: FormTiming = AUTH_TIMING,
+  /** A failure from before this form was on screen (an install started on another page). */
+  initial: ApiError | null = null,
 ): AuthForm {
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<ApiError | null>(null)
-  const [alertField, setAlertField] = useState<FieldError | null>(null)
-  const [fieldRules, setFieldRules] = useState<FieldRules>({})
-  const [fieldCodes, setFieldCodes] = useState<AuthForm['fieldCodes']>({})
-  const [flagged, setFlagged] = useState<FormField | null>(null)
-  const [focusRequest, setFocusRequest] = useState<{ target: FocusTarget } | null>(null)
+  const [start] = useState(() =>
+    initial === null ? null : describe(order, initial.fields, initial),
+  )
+  const [shown, setShown] = useState<Shown>(start?.shown ?? NOTHING)
+  const [focusRequest, setFocusRequest] = useState<{ target: FocusTarget } | null>(
+    start === null ? null : { target: start.focus },
+  )
   const inFlight = useRef(false)
   const fields = useRef(new Map<FormField, HTMLElement>())
   const alertRef = useRef<HTMLDivElement | null>(null)
@@ -100,19 +145,9 @@ export function useAuthForm(
 
   const fail = useCallback(
     (fieldErrors: readonly FieldError[], apiError: ApiError | null) => {
-      const shown = fieldErrors.filter((e) => order.includes(e.field))
-      const hidden = fieldErrors.find((e) => !order.includes(e.field)) ?? null
-      const target = apiError === null ? undefined : CODE_FIELD[apiError.code]
-      const pointed = target !== undefined && order.includes(target) ? target : undefined
-      const inline = pointed !== undefined && apiError !== null && INLINE_CODES.has(apiError.code)
-      const bad = new Set<FormField>(shown.map((e) => e.field))
-      if (pointed !== undefined) bad.add(pointed)
-      setFieldRules(rulesOf(shown))
-      setFieldCodes(inline ? { [pointed]: apiError.code } : {})
-      setFlagged(pointed ?? null)
-      setError(inline ? null : apiError)
-      setAlertField(shown.length === 0 ? hidden : null)
-      setFocusRequest({ target: order.find((field) => bad.has(field)) ?? 'alert' })
+      const described = describe(order, fieldErrors, apiError)
+      setShown(described.shown)
+      setFocusRequest({ target: described.focus })
     },
     [order],
   )
@@ -137,6 +172,8 @@ export function useAuthForm(
       setPending(false)
       timing.done()
       if (result.ok) {
+        // A form that stays on screen (installing on the project page) drops its old message.
+        setShown(NOTHING)
         onSuccess(result.data)
         return
       }
@@ -146,9 +183,12 @@ export function useAuthForm(
   )
 
   const clearField = useCallback((field: FormField) => {
-    setFieldRules((rules) => without(rules, field))
-    setFieldCodes((codes) => without(codes, field))
-    setFlagged((current) => (current === field ? null : current))
+    setShown((current) => ({
+      ...current,
+      fieldRules: without(current.fieldRules, field),
+      fieldCodes: without(current.fieldCodes, field),
+      flagged: current.flagged === field ? null : current.flagged,
+    }))
   }, [])
 
   // One stable ref callback per field, so React does not detach and re-attach on each render.
@@ -164,6 +204,7 @@ export function useAuthForm(
     return callback
   }, [])
 
+  const { error, alertField, fieldRules, fieldCodes, flagged } = shown
   const invalid = new Set<FormField>(Object.keys(fieldRules) as FormField[])
   if (flagged !== null) invalid.add(flagged)
 

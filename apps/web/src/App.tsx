@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from 'react'
 import type { AuthClient, AuthUser } from './api/auth-client.ts'
 import type { ApiError } from './api/contract.ts'
 import type { ProjectsClient } from './api/projects-client.ts'
@@ -13,6 +21,7 @@ import { CreateAccountPage } from './projects/CreateAccountPage.tsx'
 import { CreateBlocked, NewProjectPage } from './projects/NewProjectPage.tsx'
 import { ProjectNotFound, ProjectPage } from './projects/ProjectPage.tsx'
 import { useAccounts } from './projects/use-accounts.ts'
+import type { InstallAttempt } from './projects/use-setup.ts'
 import { navigate, resolveRoute, useLocation, type Page } from './routing/routing.ts'
 import { useAuthSession, type BootResult } from './session/use-auth-session.ts'
 import { AppShell } from './shell/AppShell.tsx'
@@ -161,16 +170,41 @@ interface SignedInProps extends AppProps {
 /** Everything behind sign-in. Mounted only while signed in, so the list goes with the session. */
 function SignedIn({ t, user, page, onSignOut, projects, loadHealth }: SignedInProps): ReactElement {
   const store = useAccounts(projects)
+  const [attempt, setAttempt] = useState<InstallAttempt | null>(null)
+  const forgetAttempt = useCallback(() => {
+    setAttempt(null)
+  }, [])
+  const { locale } = user
   let body: ReactElement
   switch (page.name) {
     case 'accountNew':
       body = <CreateAccountPage t={t} client={projects} onCreated={store.invalidate} />
       break
     case 'projectNew':
-      body = <NewProjectPage t={t} client={projects} store={store} accountId={page.accountId} />
+      body = (
+        <NewProjectPage
+          t={t}
+          locale={locale}
+          client={projects}
+          store={store}
+          accountId={page.accountId}
+          onInstallFailed={setAttempt}
+        />
+      )
       break
     case 'project':
-      body = <ProjectPage t={t} client={projects} projectId={page.projectId} />
+      body = (
+        <ProjectPage
+          key={page.projectId}
+          t={t}
+          locale={locale}
+          client={projects}
+          projectId={page.projectId}
+          attempt={attempt}
+          onAttemptTaken={forgetAttempt}
+          onChanged={store.invalidate}
+        />
+      )
       break
     case 'notFound':
       body =
@@ -184,7 +218,7 @@ function SignedIn({ t, user, page, onSignOut, projects, loadHealth }: SignedInPr
         )
       break
     default:
-      body = <HomePage t={t} locale={user.locale} store={store} loadHealth={loadHealth} />
+      body = <HomePage t={t} locale={locale} store={store} loadHealth={loadHealth} />
   }
   return (
     <AppShell t={t} user={user} onSignOut={onSignOut}>

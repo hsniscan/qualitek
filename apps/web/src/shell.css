@@ -195,8 +195,12 @@
   background: var(--color-pending-bg);
 }
 
-.notice p {
+.notice > p {
   margin: 0;
+}
+
+.notice form {
+  max-width: 480px;
 }
 
 /* ---- Projelerim ---- */
@@ -280,6 +284,91 @@
 }
 
 .list-footer {
+  margin-top: var(--space-4);
+}
+
+/* ---- Ready-made packages ---- */
+.package-list {
+  margin: var(--space-2) 0 var(--space-3);
+  padding: 0;
+  border: var(--line);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  list-style: none;
+}
+
+.package-list > li {
+  padding: var(--space-1) var(--space-3);
+  border-bottom: var(--line);
+}
+
+.package-list > li:last-child {
+  border-bottom: 0;
+}
+
+.package-option .choice-option {
+  font-weight: 600;
+}
+
+.choice-option input[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+/* Under the name: the checkbox (13px) and its gap are kept clear. */
+.package-info {
+  padding-left: 22px;
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.package-info p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0 0 var(--space-1);
+}
+
+.package-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-height: var(--control-height);
+}
+
+.package-name {
+  font-weight: 600;
+}
+
+/* About the height of three packages, so the button does not jump when they arrive. */
+.packages-placeholder {
+  min-height: 160px;
+  margin: var(--space-2) 0 var(--space-3);
+  border: var(--line);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+/* ---- Dialog ---- */
+.dialog {
+  width: calc(100% - 2 * var(--space-4));
+  max-width: 440px;
+  padding: var(--space-6);
+  border: var(--line);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 8px 24px rgb(27 31 36 / 20%);
+}
+
+.dialog::backdrop {
+  background: rgb(27 31 36 / 40%);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
   margin-top: var(--space-4);
 }
 

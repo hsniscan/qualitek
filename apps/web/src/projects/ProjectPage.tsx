@@ -1,18 +1,15 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react'
-import type { ApiError } from '../api/contract.ts'
-import type { ProjectsClient, ProjectView } from '../api/projects-client.ts'
+import { useEffect, useState, type ReactElement } from 'react'
+import type { ProjectsClient } from '../api/projects-client.ts'
 import { ProjectCode } from '../home/AccountSection.tsx'
-import type { Translate } from '../messages.ts'
+import type { Locale, Translate } from '../messages.ts'
 import { markProjectLoaded } from '../perf.ts'
 import { followLink, PATHS } from '../routing/routing.ts'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { LoadError, PageHeader, Placeholder, StatusTag } from '../ui/parts.tsx'
 import { PROJECT_STATUS } from './labels.ts'
-
-type Loaded =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly view: ProjectView }
-  | { readonly kind: 'error'; readonly error: ApiError }
+import { ProjectSetup } from './ProjectSetup.tsx'
+import { useProject, type LoadedProject } from './use-project.ts'
+import type { InstallAttempt, SetupOptions } from './use-setup.ts'
 
 function BackLink({
   t,
@@ -44,13 +41,10 @@ export function ProjectNotFound({ t }: { readonly t: Translate }): ReactElement 
   )
 }
 
-function ProjectSummaryView({
-  t,
-  view,
-}: {
-  readonly t: Translate
-  readonly view: ProjectView
-}): ReactElement {
+function ProjectSummaryView(
+  props: SetupOptions & { readonly t: Translate; readonly locale: Locale },
+): ReactElement {
+  const { t, view } = props
   const { project } = view
   const status = PROJECT_STATUS[project.status]
   useEffect(() => {
@@ -83,12 +77,7 @@ function ProjectSummaryView({
           </dd>
         </div>
       </dl>
-      {project.setupPending ? (
-        <section className="notice" aria-labelledby="setup-pending-heading">
-          <h2 id="setup-pending-heading">{t('project_setup_pending')}</h2>
-          <p>{t('project_setup_pending_help')}</p>
-        </section>
-      ) : null}
+      <ProjectSetup {...props} />
       <BackLink t={t} />
     </>
   )
@@ -96,50 +85,56 @@ function ProjectSummaryView({
 
 export interface ProjectPageProps {
   readonly t: Translate
+  readonly locale: Locale
   readonly client: ProjectsClient
   readonly projectId: string
-}
-
-/** The project's summary page; the application shell (module menu) replaces it later. */
-export function ProjectPage(props: ProjectPageProps): ReactElement {
-  const [attempt, setAttempt] = useState(0)
-  const retry = useCallback(() => {
-    setAttempt((count) => count + 1)
-  }, [])
-  // A new project or a retry starts from a fresh loader, so loading never shows stale data.
-  return <ProjectLoader key={`${props.projectId}:${String(attempt)}`} {...props} onRetry={retry} />
+  /** An installation that failed right after this project was created, if any. */
+  readonly attempt: InstallAttempt | null
+  /** The page has taken the attempt over; it is not shown again on a later visit. */
+  readonly onAttemptTaken: () => void
+  /** The project list may be out of date. */
+  readonly onChanged: () => void
 }
 
 /** The project's name once loaded; until then, or when it cannot be shown, a plain word. */
-function titleOf(t: Translate, loaded: Loaded): string {
+function titleOf(t: Translate, loaded: LoadedProject): string {
   if (loaded.kind === 'ready') return loaded.view.project.name
   if (loaded.kind === 'error' && loaded.error.code === 'not_found') return t('project_not_found')
   return t('project_label')
 }
 
-function ProjectLoader({
-  t,
-  client,
-  projectId,
-  onRetry,
-}: ProjectPageProps & { readonly onRetry: () => void }): ReactElement {
-  const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' })
+/**
+ * The project's summary page; the application shell (module menu) replaces it later. One per
+ * project: App gives it a key, so another project never starts with this one's data.
+ */
+export function ProjectPage(props: ProjectPageProps): ReactElement {
+  const { t, locale, client, projectId, onAttemptTaken, onChanged } = props
+  const { loaded, refresh, retry } = useProject(client, projectId)
+  const [attempt, setAttempt] = useState(() =>
+    props.attempt?.projectId === projectId ? props.attempt : null,
+  )
   useDocumentTitle(documentTitle(t, titleOf(t, loaded)))
 
   useEffect(() => {
-    let active = true
-    void client.get(projectId).then((result) => {
-      if (!active) return
-      setLoaded(
-        result.ok ? { kind: 'ready', view: result.data } : { kind: 'error', error: result.error },
-      )
-    })
-    return () => {
-      active = false
-    }
-  }, [client, projectId])
+    onAttemptTaken()
+  }, [onAttemptTaken])
 
-  if (loaded.kind === 'ready') return <ProjectSummaryView t={t} view={loaded.view} />
+  if (loaded.kind === 'ready') {
+    return (
+      <ProjectSummaryView
+        t={t}
+        locale={locale}
+        client={client}
+        view={loaded.view}
+        refresh={refresh}
+        attempt={attempt}
+        onDone={() => {
+          setAttempt(null)
+        }}
+        onChanged={onChanged}
+      />
+    )
+  }
   if (loaded.kind === 'loading') {
     // The way back is already in place, so a phone user need not wait or scroll for it.
     return (
@@ -152,7 +147,7 @@ function ProjectLoader({
   if (loaded.error.code === 'not_found') return <ProjectNotFound t={t} />
   return (
     <>
-      <LoadError t={t} error={loaded.error} onRetry={onRetry} />
+      <LoadError t={t} error={loaded.error} onRetry={retry} />
       <BackLink t={t} />
     </>
   )

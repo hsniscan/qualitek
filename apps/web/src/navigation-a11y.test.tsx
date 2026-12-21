@@ -5,8 +5,8 @@ import { projectPath } from './routing/routing.ts'
 import {
   PROJECT_1,
   UNKNOWN_ID,
-  access,
   account,
+  installedAnswer,
   projectDetail,
   projectSummary,
 } from './test/fixtures.ts'
@@ -51,7 +51,7 @@ const signedIn = (locale: Locale = 'tr', extra: Readonly<Record<string, Handler>
   fakeApi({
     'GET /api/auth/me': ok({ user: { ...user, locale } }),
     'GET /api/projects': ok({ accounts: [account({ projects: [projectSummary()] })] }),
-    [`GET /api/projects/${PROJECT_1}`]: ok({ project: projectDetail(), access }),
+    [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
     ...extra,
   })
 
@@ -102,7 +102,7 @@ describe('focus on in-app navigation', () => {
     if (row === undefined) throw new Error('no project link')
     await click(row)
     expect(focusedHeading()).toBeNull()
-    await held.release(ok({ project: projectDetail(), access }))
+    await held.release(ok(installedAnswer()))
     expect(focusedHeading()).toBe(projectDetail().name)
   })
 
@@ -120,7 +120,7 @@ describe('focus on in-app navigation', () => {
     act(() => {
       field.focus()
     })
-    await held.release(ok({ project: projectDetail(), access }))
+    await held.release(ok(installedAnswer()))
 
     expect(document.activeElement).toBe(field)
     field.remove()
@@ -172,7 +172,7 @@ describe('tab title', () => {
     })
     expect(document.title).toBe(pageTitle(locale, 'project_label'))
 
-    await held.release(ok({ project: projectDetail(), access }))
+    await held.release(ok(installedAnswer()))
     expect(document.title).toBe(titleOf(locale, projectDetail().name))
   })
 

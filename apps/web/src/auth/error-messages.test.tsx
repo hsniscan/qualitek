@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUTH_FORM_FIELDS, FIELD_RULES, SERVER_ERROR_CODES } from '../api/contract.ts'
+import { AUTH_FIELD_RULES, AUTH_FORM_FIELDS, SERVER_ERROR_CODES } from '../api/contract.ts'
 import { errorKey, fieldErrorKey, LOCALES, messages, type Locale } from '../messages.ts'
 import {
   alertText,
@@ -51,6 +51,18 @@ const statusOf = (code: string): number =>
     conflict: 409,
     code_taken: 409,
     limit_reached: 409,
+    already_installed: 409,
+    install_reverted: 409,
+    install_limit_reached: 409,
+    state_changed: 409,
+    member_inactive: 409,
+    project_archived: 409,
+    already_reverted: 409,
+    install_not_current: 409,
+    install_in_use: 409,
+    revert_limit_reached: 409,
+    install_rejected: 422,
+    rate_limited: 429,
     payload_too_large: 413,
     unsupported_media_type: 415,
     too_many_attempts: 429,
@@ -77,7 +89,7 @@ describe.each(LOCALES)('error messages in %s', (locale) => {
 
   // The register form shows every rule of its own fields; project fields are tested on their pages.
   const pairs = AUTH_FORM_FIELDS.flatMap((field) =>
-    FIELD_RULES.map((rule) => [field, rule] as const),
+    AUTH_FIELD_RULES.map((rule) => [field, rule] as const),
   )
   it.each(pairs)('renders %s / %s under its field', async (field, rule) => {
     await submitRegister(locale, fail(400, 'validation_failed', { fields: [{ field, rule }] }))

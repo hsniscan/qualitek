@@ -8,6 +8,8 @@ import { App } from '../App.tsx'
 import { fetchHealth } from '../health-client.ts'
 import { pickLocale } from '../messages.ts'
 import { startSession } from '../session/use-auth-session.ts'
+import { installDialogDouble } from './dialog-double.ts'
+import { CATALOG } from './fixtures.ts'
 
 // Small DOM harness: React's act() plus a scripted fetch. No extra test library needed.
 
@@ -15,6 +17,7 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+installDialogDouble()
 
 export type Handler = (body: unknown) => Response | Promise<Response>
 
@@ -87,7 +90,8 @@ const healthReport = {
   checked_at: '2026-01-02T03:04:05.000Z',
 }
 
-/** Routes keyed "METHOD /path". Defaults: registration on, not signed in, health ok, no accounts. */
+/** Routes keyed "METHOD /path". Defaults: registration on, not signed in, health ok, no accounts,
+ * the made-up package catalogue. */
 export function fakeApi(overrides: Readonly<Record<string, Handler>> = {}): FakeApi {
   const routes = new Map<string, Handler>(
     Object.entries({
@@ -95,6 +99,7 @@ export function fakeApi(overrides: Readonly<Record<string, Handler>> = {}): Fake
       'GET /api/auth/me': fail(401, 'not_authenticated'),
       'GET /api/health': ok(healthReport),
       'GET /api/projects': ok({ accounts: [] }),
+      'GET /api/packages': ok({ packages: CATALOG }),
       ...overrides,
     }),
   )
@@ -218,6 +223,12 @@ export function alertText(): string {
 export function focusedAlertText(): string | null {
   const active = document.activeElement
   return active?.getAttribute('role') === 'alert' ? active.textContent.trim() : null
+}
+
+/** Text of every element the control points to with aria-describedby: what is read out with it. */
+export function describedBy(control: HTMLElement): string {
+  const ids = (control.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+  return ids.map((id) => document.getElementById(id)?.textContent.trim() ?? '').join(' ')
 }
 
 export function heading(): string {
