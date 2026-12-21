@@ -1,6 +1,12 @@
 import { z } from 'zod/mini'
 import type { ApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
+import {
+  createInstallClient,
+  installedPackageSchema,
+  installStateSchema,
+  type InstallClient,
+} from './install-client.ts'
 
 // Company accounts and projects (decision 0011, section 6). Every answer is checked against
 // these shapes; anything else becomes unknown_error in the API client.
@@ -33,6 +39,10 @@ const projectDetailSchema = z.object({
   ...projectFields,
   accountId: z.string(),
   accountName: z.string(),
+  /** Installed packages in the server's order; empty while setup is pending. */
+  packages: z.array(installedPackageSchema),
+  /** Installations left, whether or not something is installed now. */
+  remainingInstalls: z.number(),
 })
 const accessSchema = z.object({
   accountRole: z.nullable(z.enum(ACCOUNT_ROLES)),
@@ -43,7 +53,11 @@ const accessSchema = z.object({
 const listSchema = z.object({ accounts: z.array(accountSchema) })
 const accountDataSchema = z.object({ account: accountSchema })
 const createdProjectDataSchema = z.object({ project: createdProjectSchema })
-const projectDataSchema = z.object({ project: projectDetailSchema, access: accessSchema })
+const projectDataSchema = z.object({
+  project: projectDetailSchema,
+  access: accessSchema,
+  install: z.nullable(installStateSchema),
+})
 
 export type ProjectSummary = z.infer<typeof projectSummarySchema>
 export type Account = z.infer<typeof accountSchema>
@@ -63,7 +77,7 @@ export interface CreateProjectInput {
   readonly timezone: string
 }
 
-export interface ProjectsClient {
+export interface ProjectsClient extends InstallClient {
   list(): Promise<ApiResult<readonly Account[]>>
   createAccount(input: CreateAccountInput): Promise<ApiResult<Account>>
   createProject(accountId: string, input: CreateProjectInput): Promise<ApiResult<CreatedProject>>
@@ -78,6 +92,7 @@ const segment = encodeURIComponent
 
 export function createProjectsClient(api: ApiClient): ProjectsClient {
   return {
+    ...createInstallClient(api),
     list: async () => pick(await api.request('GET', '/api/projects', listSchema), 'accounts'),
     createAccount: async (input) =>
       pick(await api.request('POST', '/api/accounts', accountDataSchema, input), 'account'),

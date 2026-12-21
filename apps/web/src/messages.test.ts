@@ -62,6 +62,13 @@ describe('messages', () => {
     },
   )
 
+  it('uses the same placeholders in both languages', () => {
+    const names = (text: string): readonly string[] => (text.match(/\{\w+\}/g) ?? []).sort()
+    for (const [key, text] of Object.entries(messages.tr)) {
+      expect(names(messages.en[key as keyof typeof messages.en]), key).toEqual(names(text))
+    }
+  })
+
   it('fills placeholders', () => {
     expect(format('en', 'error_too_many_attempts_other', { minutes: 3 })).toContain('3')
     expect(format('tr', 'error_too_many_attempts_other', { minutes: 3 })).toContain('3')
@@ -143,6 +150,23 @@ describe('wording for company accounts and projects', () => {
     ['project_code_label', 'Proje kodu', 'Project code'],
     ['project_timezone_label', 'Saat dilimi', 'Time zone'],
     ['project_setup_pending', 'Kurulum bekliyor', 'Setup pending'],
+    ['packages_heading', 'Hazır paketler', 'Ready-made packages'],
+    ['packages_installed_heading', 'Kurulu paketler', 'Installed packages'],
+    ['install_submit', 'Paketleri kur', 'Install packages'],
+    ['install_pending', 'Kuruluyor…', 'Installing…'],
+    ['installs_left', 'Kalan kurulum hakkı: {n}', 'Installations left: {n}'],
+    ['revert_open', 'Kurulumu geri al', 'Undo installation'],
+    [
+      'install_last_warning',
+      'Bu projenin son kurulum hakkı: bu hakla yapılan kurulum geri alınamaz. Kurmadan önce paket seçimini denetleyin.',
+      'This is the last installation for this project: once used, it cannot be undone. Check the packages before installing.',
+    ],
+    ['revert_confirm_title', 'Kurulum geri alınsın mı?', 'Undo the installation?'],
+    [
+      'revert_confirm_text',
+      "Proje yeniden 'Kurulum bekliyor' olur ve paketleri yeniden seçebilirsiniz.",
+      "The project returns to 'Setup pending' and you can choose packages again.",
+    ],
     ['project_status_active', 'Etkin', 'Active'],
     ['project_status_archived', 'Arşivlendi', 'Archived'],
     ['account_status_suspended', 'Askıda', 'Suspended'],

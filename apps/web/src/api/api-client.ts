@@ -9,6 +9,7 @@ import {
   type ErrorCode,
   type FieldError,
 } from './contract.ts'
+import { installProblems } from './install-problems.ts'
 
 // Same envelope as apps/api: { success, data, error }. Every answer is external data: validated.
 const errorEnvelopeSchema = z.object({
@@ -67,6 +68,7 @@ function toApiError(code: string, details: unknown): ApiResult<never> {
   return failure(code, {
     fields: code === 'validation_failed' ? fieldErrors(details) : [],
     retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : null,
+    ...(code === 'install_rejected' ? { problems: installProblems(details) } : {}),
   })
 }
 

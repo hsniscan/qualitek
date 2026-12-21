@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { messages } from '../messages.ts'
 import { PERF } from '../perf.ts'
-import { PROJECT_1, access, projectDetail } from '../test/fixtures.ts'
+import {
+  PROJECT_1,
+  access,
+  installedAnswer,
+  memberAccess,
+  pendingAnswer,
+  projectDetail,
+} from '../test/fixtures.ts'
 import {
   alertText,
   button,
@@ -37,7 +44,7 @@ const detail = (term: string): string | undefined =>
 
 describe('project page', () => {
   it('shows the project with its company account, code, time zone and status', async () => {
-    await openProject(ok({ project: projectDetail(), access }))
+    await openProject(ok(installedAnswer()))
 
     expect(heading()).toBe(projectDetail().name)
     expect(detail(tr.company_account_label)).toBe('Örnek Yapı')
@@ -61,7 +68,7 @@ describe('project page', () => {
       )
     }
     expect(before()?.textContent).toBe(tr.back_to_projects)
-    await held.release(ok({ project: projectDetail(), access }))
+    await held.release(ok(installedAnswer()))
 
     expect(heading()).toBe(projectDetail().name)
     expect(before()?.getAttribute('href')).toBe('/')
@@ -71,7 +78,7 @@ describe('project page', () => {
   it('shows a dash when there is no code and the archived status, in English too', async () => {
     const api = fakeApi({
       'GET /api/auth/me': ok({ user: { ...user, locale: 'en' } }),
-      [KEY]: ok({ project: projectDetail({ code: null, status: 'archived' }), access }),
+      [KEY]: ok(installedAnswer({}, { code: null, status: 'archived' })),
     })
     await mountApp(api, { path: `/projects/${PROJECT_1}` })
 
@@ -80,12 +87,12 @@ describe('project page', () => {
     expect(link(en.back_to_projects)?.getAttribute('href')).toBe('/')
   })
 
-  it('shows the setup-pending notice without any action', async () => {
-    await openProject(ok({ project: projectDetail({ setupPending: true }), access }))
+  it('tells someone who is not the account owner whose turn it is', async () => {
+    await openProject(ok({ ...pendingAnswer(), access: memberAccess }))
 
     const notice = getContainer().querySelector('.notice')
     expect(notice?.textContent).toContain(tr.project_setup_pending)
-    expect(notice?.textContent).toContain(tr.project_setup_pending_help)
+    expect(notice?.textContent).toContain(tr.project_setup_waiting)
     expect(notice?.querySelector('button')).toBeNull()
   })
 
@@ -95,7 +102,7 @@ describe('project page', () => {
     await mountApp(api, { path: `/projects/${PROJECT_1}` })
 
     expect(getContainer().querySelector('[aria-busy="true"]')).not.toBeNull()
-    await held.release(ok({ project: projectDetail(), access }))
+    await held.release(ok(installedAnswer()))
     expect(heading()).toBe(projectDetail().name)
   })
 
@@ -110,7 +117,7 @@ describe('project page', () => {
     const api = await openProject(networkDown)
 
     expect(alertText()).toContain(tr.error_network_error)
-    api.routes.set(KEY, ok({ project: projectDetail(), access }))
+    api.routes.set(KEY, ok(installedAnswer()))
     await click(button(tr.retry))
     expect(heading()).toBe(projectDetail().name)
   })
@@ -123,7 +130,7 @@ describe('project page', () => {
 
   it('marks qk:project:loaded when the project is on screen', async () => {
     performance.clearMarks(PERF.projectLoaded)
-    await openProject(ok({ project: projectDetail(), access }))
+    await openProject(ok(installedAnswer()))
 
     expect(performance.getEntriesByName(PERF.projectLoaded)).toHaveLength(1)
   })

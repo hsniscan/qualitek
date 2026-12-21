@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  ACCOUNT_A,
-  PROJECT_1,
-  access,
-  account,
-  projectDetail,
-  projectSummary,
-} from '../test/fixtures.ts'
+import { ACCOUNT_A, PROJECT_1, account, installedAnswer, projectSummary } from '../test/fixtures.ts'
 import { fail, fakeApi, ok, type FakeApi } from '../test/harness.tsx'
 import { createApiClient } from './api-client.ts'
 import { createProjectsClient, type ProjectsClient } from './projects-client.ts'
@@ -66,12 +59,12 @@ describe('projects client', () => {
 
   it('reads one project with its access', async () => {
     const { client } = clientFor({
-      [`GET /api/projects/${PROJECT_1}`]: ok({ project: projectDetail(), access }),
+      [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
     })
 
     expect(await client.get(PROJECT_1)).toEqual({
       ok: true,
-      data: { project: projectDetail(), access },
+      data: installedAnswer(),
     })
   })
 

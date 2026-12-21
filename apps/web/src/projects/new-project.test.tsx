@@ -4,9 +4,10 @@ import { fieldErrorKey, messages } from '../messages.ts'
 import {
   ACCOUNT_A,
   ACCOUNT_B,
+  INSTALL_1,
   PROJECT_1,
-  access,
   account,
+  installedAnswer,
   projectDetail,
 } from '../test/fixtures.ts'
 import {
@@ -50,7 +51,11 @@ async function openForm(answer: Handler, accounts = [account()]): Promise<FakeAp
     'GET /api/auth/me': ok({ user }),
     'GET /api/projects': ok({ accounts }),
     [CREATE]: answer,
-    [`GET /api/projects/${PROJECT_1}`]: ok({ project: projectDetail(), access }),
+    [`POST /api/projects/${PROJECT_1}/install`]: ok(
+      { install: { id: INSTALL_1 }, project: { id: PROJECT_1 } },
+      201,
+    ),
+    [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
   })
   await mountApp(api, { path: PATH })
   return api
@@ -167,7 +172,7 @@ describe('new project page', () => {
     const api = await openForm(ok({ project: projectDetail() }, 201))
     api.routes.set(
       `GET /api/projects/${PROJECT_1}`,
-      ok({ project: projectDetail({ timezone: 'Europe/Kyiv' }), access }),
+      ok(installedAnswer({}, { timezone: 'Europe/Kyiv' })),
     )
 
     choose(select(tr.project_timezone_label), 'UTC')

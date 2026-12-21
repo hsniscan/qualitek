@@ -7,16 +7,26 @@ const SECONDS_PER_MINUTE = 60
 /** A form's own wording for a code whose general message would be vague there (limit_reached). */
 export type ErrorWording = Readonly<Partial<Record<ErrorCode, MessageKey>>>
 
+/** Refusals that may say how long to wait. */
+const WAIT_KEYS: Readonly<
+  Partial<Record<ErrorCode, { readonly one: MessageKey; readonly other: MessageKey }>>
+> = {
+  too_many_attempts: {
+    one: 'error_too_many_attempts_one',
+    other: 'error_too_many_attempts_other',
+  },
+  rate_limited: { one: 'error_rate_limited_one', other: 'error_rate_limited_other' },
+}
+
 export function errorText(
   t: Translate,
   error: Pick<ApiError, 'code' | 'retryAfterSeconds'>,
   wording: ErrorWording = {},
 ): string {
-  if (error.code === 'too_many_attempts' && error.retryAfterSeconds !== null) {
+  const wait = WAIT_KEYS[error.code]
+  if (wait !== undefined && error.retryAfterSeconds !== null) {
     const minutes = Math.max(1, Math.ceil(error.retryAfterSeconds / SECONDS_PER_MINUTE))
-    return t(minutes === 1 ? 'error_too_many_attempts_one' : 'error_too_many_attempts_other', {
-      minutes,
-    })
+    return t(minutes === 1 ? wait.one : wait.other, { minutes })
   }
   return t(wording[error.code] ?? errorKey(error.code))
 }
@@ -38,13 +48,26 @@ export function FormAlert({
   field = null,
   wording,
 }: FormAlertProps): ReactElement {
-  let text: string | null = null
+  let lines: readonly string[] = []
   if (error !== null) {
-    text = field === null ? errorText(t, error, wording) : t(fieldErrorKey(field.field, field.rule))
+    lines = [
+      field === null ? errorText(t, error, wording) : t(fieldErrorKey(field.field, field.rule)),
+    ]
   }
+  return <AlertBox lines={lines} alertRef={alertRef} />
+}
+
+/** The alert itself: one sentence as plain text, several as one line each, none hidden. */
+export function AlertBox({
+  lines,
+  alertRef,
+}: {
+  readonly lines: readonly string[]
+  readonly alertRef?: RefObject<HTMLDivElement | null> | undefined
+}): ReactElement {
   return (
     <div ref={alertRef} role="alert" tabIndex={-1} className="alert">
-      {text}
+      {lines.length <= 1 ? lines[0] : lines.map((line) => <div key={line}>{line}</div>)}
     </div>
   )
 }

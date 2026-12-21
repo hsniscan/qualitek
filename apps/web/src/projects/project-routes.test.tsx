@@ -4,8 +4,8 @@ import {
   ACCOUNT_A,
   PROJECT_1,
   UNKNOWN_ID,
-  access,
   account,
+  installedAnswer,
   projectDetail,
   projectSummary,
 } from '../test/fixtures.ts'
@@ -35,7 +35,7 @@ const signedIn = (extra: Readonly<Record<string, Handler>> = {}): FakeApi =>
   fakeApi({
     'GET /api/auth/me': ok({ user }),
     'GET /api/projects': ok({ accounts: [account({ projects: [projectSummary()] })] }),
-    [`GET /api/projects/${PROJECT_1}`]: ok({ project: projectDetail(), access }),
+    [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
     ...extra,
   })
 
@@ -97,7 +97,7 @@ describe('signed-out deep links', () => {
   it('goes to /login with next and lands on the deep link after sign-in', async () => {
     const api = fakeApi({
       'POST /api/auth/login': ok({ user }),
-      [`GET /api/projects/${PROJECT_1}`]: ok({ project: projectDetail(), access }),
+      [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
     })
     await mountApp(api, { path: `/projects/${PROJECT_1}` })
 

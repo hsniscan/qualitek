@@ -7,6 +7,7 @@ import {
   ACCOUNT_B,
   PROJECT_1,
   access,
+  installState,
   account,
   projectDetail,
   projectSummary,
@@ -103,6 +104,7 @@ describe('one person signs out and another signs in, in the same tab', () => {
       [`GET /api/projects/${PROJECT_1}`]: ok({
         project: projectDetail({ name: projectOfA.name }),
         access,
+        install: installState(),
       }),
       'POST /api/auth/logout': ok(null),
       'POST /api/auth/login': ok({ user: userB }),

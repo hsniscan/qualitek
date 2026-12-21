@@ -94,6 +94,42 @@ const tr = {
     'Bu firma hesabında açılabilecek proje sayısına ulaşıldı. Daha fazlası için destek ile iletişime geçin.',
   project_not_found: 'Proje bulunamadı ya da bu projeye erişiminiz yok.',
 
+  list_separator: ', ',
+  packages_heading: 'Hazır paketler',
+  packages_hint:
+    'Projenin tabloları, adımları ve raporları bu paketlerle gelir. Bir paketi seçince gerektirdikleri de seçilir.',
+  packages_none: 'Şu anda kurulabilecek hazır paket yok. Lütfen bize bildirin.',
+  package_version: 'Sürüm {version}',
+  package_requires: 'Gerektirir: {packages}',
+  package_locked: 'Kaldırılamaz; şunun için gerekli: {packages}.',
+  installs_left: 'Kalan kurulum hakkı: {n}',
+  install_last_warning:
+    'Bu projenin son kurulum hakkı: bu hakla yapılan kurulum geri alınamaz. Kurmadan önce paket seçimini denetleyin.',
+  install_submit: 'Paketleri kur',
+  install_pending: 'Kuruluyor…',
+  install_failed_after_create: 'Proje açıldı, ama paketler kurulamadı.',
+  project_setup_waiting: 'Hesap sahibinin hazır paketleri kurması bekleniyor.',
+  packages_installed_heading: 'Kurulu paketler',
+  revert_open: 'Kurulumu geri al',
+  revert_pending: 'Geri alınıyor…',
+  revert_confirm_title: 'Kurulum geri alınsın mı?',
+  revert_confirm_text: "Proje yeniden 'Kurulum bekliyor' olur ve paketleri yeniden seçebilirsiniz.",
+  revert_confirm_cost:
+    'Paketleri yeniden kurmak bir kurulum hakkı harcar. Kalan kurulum hakkı: {n}.',
+  revert_unavailable:
+    'Bu kurulum şu anda geri alınamıyor. Nedeni projede kayıt, davet ya da taraf bulunması olabilir.',
+  install_forbidden: 'Bunu yalnız firma hesabının sahibi yapabilir.',
+  install_conflict:
+    'Bu istek başka bir işlemle çakıştı. Projenin son durumuna bakıp yeniden deneyin.',
+  install_requirement_missing: '“{package}” paketi “{requires}” paketi olmadan kurulamaz.',
+  install_major_mismatch:
+    '“{package}” paketi “{requires}” paketinin {major} sürümünü istiyor; katalogdaki {found}.',
+  install_id_collision:
+    '“{package}” paketi kurulamadı: “{id}” kimliği ({section}) zaten “{installedBy}” paketinden geliyor.',
+  install_field_collision:
+    '“{package}” paketi “{recordType}” kaydına zaten var olan alanları eklemek istiyor: {fields}.',
+  install_no_admin_role: 'Seçilen paketlerde projeyi yönetebilecek bir rol yok.',
+
   error_validation_failed: 'İşaretli alanları düzeltip yeniden deneyin.',
   error_invalid_request: 'Sunucu isteği okuyamadı. Sayfayı yenileyip yeniden deneyin.',
   error_registration_disabled:
@@ -117,6 +153,22 @@ const tr = {
   error_code_taken: 'Bu proje kodu bu firma hesabında kullanılıyor.',
   error_limit_reached:
     'İzin verilen sayıya ulaşıldığı için yenisi açılamıyor. Daha fazlası için destek ile iletişime geçin.',
+  error_rate_limited: 'Çok sık denediniz. Lütfen biraz sonra yeniden deneyin.',
+  error_rate_limited_one: 'Çok sık denediniz. {minutes} dakika sonra yeniden deneyin.',
+  error_rate_limited_other: 'Çok sık denediniz. {minutes} dakika sonra yeniden deneyin.',
+  error_install_rejected: 'Paketler kurulamadı. Lütfen bize bildirin.',
+  error_already_installed: 'Bu projeye paketler zaten kurulmuş.',
+  error_install_reverted: 'Bu kurulum geri alınmış. Paketleri yeniden seçip kurabilirsiniz.',
+  error_install_limit_reached: 'Bu projeye en çok 5 kez paket kurulabilir.',
+  error_state_changed: 'Proje bu sırada değişti. Son durumuna bakıp yeniden deneyin.',
+  error_member_inactive: 'Bu projedeki üyeliğiniz pasif olduğu için paket kuramazsınız.',
+  error_project_archived: 'Arşivlenmiş projede paket kurulamaz ve kurulum geri alınamaz.',
+  error_already_reverted: 'Bu kurulum zaten geri alınmış.',
+  error_install_not_current:
+    'Bu kurulum artık projenin geçerli kurulumu değil. Projenin son durumuna bakın.',
+  error_install_in_use: 'Projede veri ya da başka üyeler olduğu için kurulum geri alınamaz.',
+  error_revert_limit_reached:
+    'Bu projenin son kurulum hakkı kullanıldı; kurulum geri alınamaz. Farklı paketler gerekiyorsa yeni bir proje açın.',
   error_network_error: 'Sunucuya ulaşılamadı. Bağlantınızı denetleyip yeniden deneyin.',
   error_unknown_error: 'Sunucudan beklenmeyen bir yanıt geldi. Yeniden deneyin.',
 
@@ -150,6 +202,12 @@ const tr = {
     'Proje kodu harf ya da rakamla başlamalı ve yalnız A–Z, 0–9, alt çizgi (_) ve tire (-) içermeli; en çok 20 karakter.',
   field_timezone_required: 'Bir saat dilimi seçin.',
   field_timezone_invalid: 'Bu saat dilimi tanınmıyor. Başka bir saat dilimi seçin.',
+  field_packages_required: 'En az bir paket seçin.',
+  field_packages_invalid: 'Paket seçimi okunamadı. Sayfayı yenileyip paketleri yeniden seçin.',
+  field_packages_duplicate:
+    'Bir paket iki kez seçilmiş görünüyor. Sayfayı yenileyip paketleri yeniden seçin.',
+  field_packages_unknown:
+    'Seçilen paketlerden biri artık sunulmuyor. Sayfayı yenileyip paketleri yeniden seçin.',
   field_generic_invalid: 'Bu alandaki değer kabul edilmedi.',
 } as const
 
@@ -245,6 +303,41 @@ const en: Readonly<Record<MessageKey, string>> = {
     'This company account has reached the number of projects it can have. Contact support if you need more.',
   project_not_found: 'The project was not found, or you do not have access to it.',
 
+  list_separator: ', ',
+  packages_heading: 'Ready-made packages',
+  packages_hint:
+    'The project gets its tables, steps and reports from these packages. Choosing a package also chooses the ones it requires.',
+  packages_none: 'There are no ready-made packages to install right now. Please report this to us.',
+  package_version: 'Version {version}',
+  package_requires: 'Requires: {packages}',
+  package_locked: 'Cannot be removed; needed for: {packages}.',
+  installs_left: 'Installations left: {n}',
+  install_last_warning:
+    'This is the last installation for this project: once used, it cannot be undone. Check the packages before installing.',
+  install_submit: 'Install packages',
+  install_pending: 'Installing…',
+  install_failed_after_create: 'The project was created, but its packages were not installed.',
+  project_setup_waiting: 'Waiting for the account owner to install the ready-made packages.',
+  packages_installed_heading: 'Installed packages',
+  revert_open: 'Undo installation',
+  revert_pending: 'Undoing…',
+  revert_confirm_title: 'Undo the installation?',
+  revert_confirm_text: "The project returns to 'Setup pending' and you can choose packages again.",
+  revert_confirm_cost: 'Installing packages again uses one installation. Installations left: {n}.',
+  revert_unavailable:
+    'This installation cannot be undone right now. The project may already hold records, invitations or parties.',
+  install_forbidden: 'Only the owner of the company account can do this.',
+  install_conflict:
+    'This request clashed with another one. Check how the project looks now and try again.',
+  install_requirement_missing: 'The “{package}” package cannot be installed without “{requires}”.',
+  install_major_mismatch:
+    '“{package}” needs version {major} of “{requires}”; the catalogue has {found}.',
+  install_id_collision:
+    '“{package}” cannot be installed: the id “{id}” ({section}) already comes from “{installedBy}”.',
+  install_field_collision:
+    '“{package}” tries to add fields that already exist on “{recordType}”: {fields}.',
+  install_no_admin_role: 'The selected packages contain no role that can manage the project.',
+
   error_validation_failed: 'Correct the marked fields and try again.',
   error_invalid_request: 'The server could not read the request. Reload the page and try again.',
   error_registration_disabled:
@@ -269,6 +362,25 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_code_taken: 'This project code is already used in this company account.',
   error_limit_reached:
     'The allowed number has been reached, so no more can be created. Contact support if you need more.',
+  error_rate_limited: 'Too many attempts. Please try again a little later.',
+  error_rate_limited_one: 'Too many attempts. Please try again in {minutes} minute.',
+  error_rate_limited_other: 'Too many attempts. Please try again in {minutes} minutes.',
+  error_install_rejected: 'The packages could not be installed. Please report this to us.',
+  error_already_installed: 'Packages are already installed in this project.',
+  error_install_reverted:
+    'This installation was undone. You can choose and install packages again.',
+  error_install_limit_reached: 'Packages can be installed in this project at most 5 times.',
+  error_state_changed: 'The project changed in the meantime. Check how it looks now and try again.',
+  error_member_inactive:
+    'You cannot install packages because your membership in this project is inactive.',
+  error_project_archived: 'Packages cannot be installed or undone in an archived project.',
+  error_already_reverted: 'This installation has already been undone.',
+  error_install_not_current:
+    "This is no longer the project's current installation. Check how the project looks now.",
+  error_install_in_use:
+    'The installation cannot be undone because the project holds data or other members.',
+  error_revert_limit_reached:
+    'This project has used its last installation; it cannot be undone. If you need different packages, create a new project.',
   error_network_error: 'Cannot reach the server. Check your connection and try again.',
   error_unknown_error: 'The server sent an unexpected response. Try again.',
 
@@ -302,6 +414,13 @@ const en: Readonly<Record<MessageKey, string>> = {
     'The project code must start with a letter or digit and contain only A–Z, 0–9, underscore (_) and hyphen (-); at most 20 characters.',
   field_timezone_required: 'Choose a time zone.',
   field_timezone_invalid: 'This time zone is not recognised. Choose another time zone.',
+  field_packages_required: 'Choose at least one package.',
+  field_packages_invalid:
+    'The package choice could not be read. Reload the page and choose the packages again.',
+  field_packages_duplicate:
+    'A package seems to be chosen twice. Reload the page and choose the packages again.',
+  field_packages_unknown:
+    'One of the chosen packages is no longer offered. Reload the page and choose the packages again.',
   field_generic_invalid: 'The value in this field was not accepted.',
 }
 
@@ -339,6 +458,7 @@ const FIELD_KEY_PART = {
   name: 'name',
   code: 'code',
   timezone: 'timezone',
+  packages: 'packages',
 } as const satisfies Record<FormField, string>
 
 const isMessageKey = (key: string): key is MessageKey => Object.hasOwn(tr, key)
