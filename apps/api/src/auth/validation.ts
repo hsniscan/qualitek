@@ -48,11 +48,11 @@ const ruled =
 /** NUL cannot reach PostgreSQL text; a lone surrogate cannot be stored as typed. */
 const unstorable = (value: string): boolean => value.includes('\u0000') || !value.isWellFormed()
 
-const trimAsciiWhitespace = (value: string): string =>
+export const trimAsciiWhitespace = (value: string): string =>
   value.replace(/^[\t\n\v\f\r ]+|[\t\n\v\f\r ]+$/g, '')
 
 /** Same acceptance as auth_email_ok; never lower-cased here (the database compares with lower()). */
-function emailRule(email: string): Rule | null {
+export function emailRule(email: string): Rule | null {
   if (email === '') return 'required'
   if (!/^[!-~]+$/.test(email)) return 'invalid_characters'
   if (email.length > EMAIL_MAX) return 'too_long'

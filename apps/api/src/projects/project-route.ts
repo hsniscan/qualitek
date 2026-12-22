@@ -183,8 +183,11 @@ async function replyOf(
   }
 }
 
-/** Sends an error reply, whether it came from beforeScope or from the handler. */
-function sendError(c: Context<AuthEnv>, reply: ProjectErrorReply): Response {
+/**
+ * Sends an error reply, whether it came from beforeScope or from the handler; also what the account
+ * and invitation routes answer with, which have no project scope (people/).
+ */
+export function sendError(c: Context<AuthEnv>, reply: ProjectErrorReply): Response {
   if (reply.retryAfterSeconds === undefined) {
     return c.json(fail(reply.code, reply.details), reply.status)
   }

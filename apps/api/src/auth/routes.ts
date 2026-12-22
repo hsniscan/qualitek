@@ -1,5 +1,4 @@
 // /api/auth: registration, login, logout and the current user (decision 0010 §8).
-import { getConnInfo } from '@hono/node-server/conninfo'
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { getCookie } from 'hono/cookie'
 import { connectionFailureOf, dbErrorContext, invalidArgumentOf } from '../db-error.ts'
@@ -8,7 +7,7 @@ import type { Logger } from '../logger.ts'
 import { readJsonObject } from '../request-body.ts'
 import { routeOf } from '../route-label.ts'
 import type { AuthStore, RegisterResult, SessionUser } from './auth-store.ts'
-import { addressKey, pickClientAddress } from './client-address.ts'
+import { ipKeyReader, type IpKeyDeps } from './ip-key.ts'
 import type { Passwords } from './password.ts'
 import {
   clearSessionCookie,
@@ -20,16 +19,11 @@ import {
 } from './session-token.ts'
 import { validateLogin, validateRegister, type FieldProblem, type Locale } from './validation.ts'
 
-export interface AuthDeps {
+export interface AuthDeps extends IpKeyDeps {
   readonly store: AuthStore
   readonly passwords: Passwords
   readonly appOrigin: string
-  /** APP_SECRET: the HMAC key of the address throttle key. */
-  readonly secret: string
-  readonly trustProxy: boolean
   readonly registrationEnabled: boolean
-  /** The socket peer's address; by default from @hono/node-server's connection info. */
-  readonly peerAddress?: (c: Context) => string | undefined
 }
 
 /** The signed-in user, as later routes read it from the context. */
@@ -48,14 +42,6 @@ export interface AuthEnv {
      * (decision 0011 §5). Never logged, never sent back.
      */
     tokenHash: Buffer
-  }
-}
-
-const nodePeerAddress = (c: Context): string | undefined => {
-  try {
-    return getConnInfo(c).remote.address
-  } catch {
-    return undefined // not running on @hono/node-server (e.g. app.request in a test)
   }
 }
 
@@ -130,14 +116,9 @@ export function requireSession(
 export function authRoutes(deps: AuthDeps, logger: Logger): Hono<AuthEnv> {
   const { store, passwords } = deps
   const cookie = cookieSettings(deps.appOrigin)
-  const peerAddress = deps.peerAddress ?? nodePeerAddress
+  const ipKey = ipKeyReader(deps)
   const app = new Hono<AuthEnv>()
 
-  const ipKey = (c: Context): Buffer =>
-    addressKey(
-      deps.secret,
-      pickClientAddress(peerAddress(c), c.req.header('x-forwarded-for'), deps.trustProxy),
-    )
   const presented = (c: Context): Buffer | null => tokenHashFromCookie(getCookie(c, cookie.name))
 
   /** The field error for a display name the database refuses; logs the route and field only. */

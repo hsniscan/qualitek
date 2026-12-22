@@ -1,0 +1,303 @@
+// The server's answers through the page's own client (apps/web/src/api): its schemas are what the
+// screens read, and an answer they do not know becomes unknown_error. Imported by path, in a test
+// only, as revert.db.test.ts does with the database tests' lists: neither app depends on the other.
+import { describe, expect, it } from 'vitest'
+import { createApiClient } from '../../../web/src/api/api-client.ts'
+import {
+  ACCOUNT_EVENT_ACTIONS,
+  CLOSED_PREVIEW_STATES as PAGE_PREVIEW_STATES,
+  INVITATION_STATES,
+  isServerErrorCode,
+  PARTY_KINDS as PAGE_PARTY_KINDS,
+  PEOPLE_LEVELS as PAGE_LEVELS,
+  type ApiResult,
+} from '../../../web/src/api/contract.ts'
+import { createInvitationsClient } from '../../../web/src/api/invitations-client.ts'
+import { createPeopleClient } from '../../../web/src/api/people-client.ts'
+import { createProjectsClient, type ProjectView } from '../../../web/src/api/projects-client.ts'
+import { call } from '../test-support/fakes.ts'
+import {
+  ACCOUNT,
+  answering,
+  AT,
+  COOKIE,
+  eventRowOf,
+  INVITATION,
+  INVITED,
+  invitationRowOf,
+  MEMBER,
+  OTHER,
+  PARTY,
+  peopleFixture,
+  personRowOf,
+  previewRowOf,
+  PROJECT,
+  WRITES,
+  type FixtureOptions,
+  type PeopleFixture,
+} from '../test-support/people.ts'
+import { FAILURE_ANSWERS, OUTCOMES, type Failure } from './outcomes.ts'
+import { CLOSED_PREVIEW_STATES, createPgPeopleStore, type Queryable } from './people-store.ts'
+import { PARTY_KINDS, PEOPLE_LEVELS } from './views.ts'
+
+const KEY = Buffer.alloc(32, 9).toString('base64url')
+
+/** The page's clients on an app, as a signed-in browser would use them. */
+function pageOn(f: PeopleFixture): ReturnType<typeof createPeopleClient> &
+  ReturnType<typeof createInvitationsClient> & {
+    readonly project: (id: string) => Promise<ApiResult<ProjectView>>
+  } {
+  const fetchFn: typeof fetch = (path, init) =>
+    call(f.app, path as string, {
+      method: init?.method ?? 'GET',
+      cookie: COOKIE,
+      ...(init?.body === undefined ? {} : { body: init.body as string }),
+    })
+  const api = createApiClient({ fetchFn })
+  return {
+    ...createPeopleClient(api),
+    ...createInvitationsClient(api),
+    project: (id) => createProjectsClient(api).get(id),
+  }
+}
+
+const page = (options: FixtureOptions = {}): ReturnType<typeof pageOn> =>
+  pageOn(peopleFixture(options))
+
+/** The page with the real store on a query that always gives these rows. */
+const pageWithRows = (rows: readonly object[]): ReturnType<typeof pageOn> => {
+  const query = (() => Promise.resolve({ rows })) as unknown as Queryable['query']
+  return page({ people: createPgPeopleStore({ query }) })
+}
+
+const role = { roleKeys: ['sample_role'], partyId: PARTY }
+const party = { name: 'Örnek Taşeron', kind: 'subcontractor' } as const
+
+describe('answers the page can read', () => {
+  it.each<[string, (p: ReturnType<typeof pageOn>) => Promise<ApiResult<unknown>>, string, string]>([
+    ['addParty', (p) => p.addParty(PROJECT, { id: PARTY, ...party }), 'app_party_add', 'created'],
+    [
+      'updateParty',
+      (p) => p.updateParty(PROJECT, { partyId: PARTY, ...party }),
+      'app_party_update',
+      'updated',
+    ],
+    [
+      'invite',
+      (p) => p.invite(PROJECT, { id: INVITATION, email: INVITED, ...role }),
+      'app_invitation_create',
+      'created',
+    ],
+    [
+      'invite again',
+      (p) => p.invite(PROJECT, { id: INVITATION, email: INVITED, ...role }),
+      'app_invitation_create',
+      'replayed',
+    ],
+    [
+      'revokeInvitation',
+      (p) => p.revokeInvitation(PROJECT, INVITATION),
+      'app_invitation_revoke',
+      'revoked',
+    ],
+    [
+      'updateMember',
+      (p) => p.updateMember(PROJECT, { memberId: MEMBER, ...role }),
+      'app_project_member_set',
+      'updated',
+    ],
+    [
+      'deactivateMember',
+      (p) => p.deactivateMember(PROJECT, MEMBER),
+      'app_project_member_deactivate',
+      'deactivated',
+    ],
+    ['joinProject', (p) => p.joinProject(PROJECT, role), 'app_project_join', 'joined'],
+  ])('%s', async (_name, ask, fn, outcome) => {
+    const result = await ask(page({ answers: [answering(fn, outcome)] }))
+    expect(result).toMatchObject({ ok: true })
+  })
+
+  it('the people of a project, whole', async () => {
+    const f = peopleFixture({
+      answers: [
+        {
+          when: /app_project_invitations/,
+          rows: INVITATION_STATES.map((state) => invitationRowOf({ state, email: null })),
+        },
+      ],
+    })
+    const read = await pageOn(f).projectPeople(PROJECT)
+    // What the page read is all the server sent: no field under a name the page does not know.
+    const sent = (await (
+      await call(f.app, `/api/projects/${PROJECT}/people`, { cookie: COOKIE })
+    ).json()) as { data: unknown }
+    expect(read).toEqual({ ok: true, data: sent.data })
+  })
+
+  it.each(['owner', 'manager', null])(
+    'the project page, with the people level %s',
+    async (level) => {
+      const project = {
+        id: PROJECT,
+        account_id: ACCOUNT,
+        name: 'Proje Bir',
+        code: null,
+        timezone: 'UTC',
+        status: 'active',
+        current_definition_id: null,
+        created_at: AT,
+        packages: null,
+        installs: 0,
+        install_id: null,
+        install_created_at: null,
+      }
+      const p = page({
+        people: { projectLevel: () => Promise.resolve(level as 'owner' | 'manager' | null) },
+        answers: [{ when: /from "project"/, rows: [project] }],
+      })
+      expect(await p.project(PROJECT)).toMatchObject({
+        ok: true,
+        data: { access: { peopleLevel: level } },
+      })
+    },
+  )
+
+  it('the people and events of an account, whole', async () => {
+    const actions = ACCOUNT_EVENT_ACTIONS.map((action) => eventRowOf({ action }))
+    const query = ((text: string) =>
+      Promise.resolve({
+        rows: text.includes('app_account_events') ? actions : [personRowOf()],
+      })) as unknown as Queryable['query']
+    const f = peopleFixture({ people: createPgPeopleStore({ query }) })
+    const read = await pageOn(f).accountPeople(ACCOUNT)
+    const sent = (await (
+      await call(f.app, `/api/accounts/${ACCOUNT}/people`, { cookie: COOKIE })
+    ).json()) as { data: unknown }
+    expect(read).toEqual({ ok: true, data: sent.data })
+  })
+
+  it('changes to an account, a preview and an acceptance', async () => {
+    const removed = { outcome: 'removed', projects: 2, invitations: 0 }
+    expect(await pageWithRows([{ outcome: 'added' }]).addOwner(ACCOUNT, OTHER)).toMatchObject({
+      ok: true,
+    })
+    expect(await pageWithRows([removed]).removeOwner(ACCOUNT, OTHER)).toMatchObject({ ok: true })
+    expect(await pageWithRows([removed]).removePerson(ACCOUNT, OTHER)).toEqual({
+      ok: true,
+      data: { projects: 2, invitations: 0 },
+    })
+    expect(await pageWithRows([previewRowOf()]).preview(KEY)).toMatchObject({
+      ok: true,
+      data: { state: 'open', invitation: { maskedEmail: 'd•••@e•••' } },
+    })
+    for (const outcome of CLOSED_PREVIEW_STATES) {
+      expect(await pageWithRows([{ outcome }]).preview(KEY)).toEqual({
+        ok: true,
+        data: { state: outcome, invitation: null },
+      })
+    }
+    const accepted = { outcome: 'accepted', project_id: PROJECT, invitation_id: INVITATION }
+    expect(await pageWithRows([accepted]).accept(KEY)).toEqual({ ok: true, data: PROJECT })
+  })
+})
+
+describe('refusals the page can read', () => {
+  /** Every failure, and a function that can answer it. */
+  const failures = Object.entries(OUTCOMES).flatMap(([fn, { failure }]) =>
+    failure.map((outcome): readonly [string, Failure] => [fn, outcome]),
+  )
+  const inScope = new Map<string, (typeof WRITES)[keyof typeof WRITES]>(
+    Object.values(WRITES).map((route) => [route.fn, route]),
+  )
+  const outside: Readonly<
+    Record<string, (p: ReturnType<typeof pageOn>) => Promise<ApiResult<unknown>>>
+  > = {
+    app_invitation_accept: (p) => p.accept(KEY),
+    app_account_owner_add: (p) => p.addOwner(ACCOUNT, OTHER),
+    app_account_owner_remove: (p) => p.removeOwner(ACCOUNT, OTHER),
+    app_account_person_remove: (p) => p.removePerson(ACCOUNT, OTHER),
+  }
+
+  it.each(failures)('%s: %s', async (fn, outcome) => {
+    const { code, field } = FAILURE_ANSWERS[outcome]
+    expect(isServerErrorCode(code)).toBe(true)
+    const route = inScope.get(fn)
+    let result: ApiResult<unknown>
+    if (route === undefined) {
+      const ask = outside[fn]
+      if (ask === undefined) throw new Error(`no request calls ${fn}`)
+      const row = { outcome, project_id: PROJECT, invitation_id: null, retry_after_seconds: 30 }
+      result = await ask(pageWithRows([row]))
+    } else {
+      const f = peopleFixture({ answers: [answering(fn, outcome)] })
+      const fetchFn: typeof fetch = () =>
+        call(f.app, `/api/projects/${PROJECT}${route.path}`, { body: route.body, cookie: COOKIE })
+      const { z } = await import('zod/mini')
+      result = await createApiClient({ fetchFn }).request('POST', '/', z.unknown(), {})
+    }
+    const alreadyMember = outcome === 'already_member'
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code,
+        fields: field === undefined ? [] : [field],
+        retryAfterSeconds: outcome === 'throttled' ? 30 : null,
+        ...(alreadyMember ? { projectId: fn === 'app_invitation_accept' ? PROJECT : null } : {}),
+      },
+    })
+  })
+
+  it('every field problem of an empty form marks its field on the page', async () => {
+    const f = peopleFixture()
+    const invite = await pageOn(f).invite(PROJECT, {} as never)
+    expect(invite).toMatchObject({
+      error: {
+        code: 'validation_failed',
+        fields: [
+          { field: 'id', rule: 'invalid' },
+          { field: 'email', rule: 'required' },
+          { field: 'roleKeys', rule: 'required' },
+          { field: 'partyId', rule: 'required' },
+        ],
+      },
+    })
+  })
+})
+
+describe('every people answer', () => {
+  const paths = [
+    ['GET', `/api/projects/${PROJECT}/people`],
+    ['GET', `/api/accounts/${ACCOUNT}/people`],
+    ...Object.values(WRITES).map(({ path }) => ['POST', `/api/projects/${PROJECT}${path}`]),
+    ...['owners/add', 'owners/remove', 'people/remove'].map((path) => [
+      'POST',
+      `/api/accounts/${ACCOUNT}/${path}`,
+    ]),
+    ['POST', '/api/invitations/preview'],
+    ['POST', '/api/invitations/accept'],
+  ] satisfies string[][]
+
+  it.each(paths)(
+    '%s %s is never stored: it carries names, addresses or a link',
+    async (method, path) => {
+      const f = peopleFixture({ people: { accountPeople: () => Promise.resolve([]) } })
+      const res = await call(f.app, path, {
+        method,
+        cookie: COOKIE,
+        ...(method === 'GET' ? {} : { body: {} }),
+      })
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(res.headers.get('referrer-policy')).toBe('same-origin')
+    },
+  )
+})
+
+describe('the lists both sides keep', () => {
+  it('are the same', () => {
+    expect(PARTY_KINDS).toEqual(PAGE_PARTY_KINDS)
+    expect(PEOPLE_LEVELS).toEqual(PAGE_LEVELS)
+    expect(CLOSED_PREVIEW_STATES).toEqual(PAGE_PREVIEW_STATES)
+  })
+})
