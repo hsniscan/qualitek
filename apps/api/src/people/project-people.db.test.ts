@@ -13,6 +13,7 @@ import {
   dataOf,
   emailOf,
   invited,
+  inviteTo,
   memberIdOf,
   newMember,
   newParty,
@@ -21,7 +22,6 @@ import {
   peopledProject,
   personOf,
   query,
-  standInForInvitations,
   type Person,
   type Place,
 } from '../test-support/people-db.ts'
@@ -37,7 +37,6 @@ const harness = (): DbHarness => {
 
 beforeAll(async () => {
   h = await createDbHarness()
-  await standInForInvitations(h.db)
   app = h.app({ packages: peoplePackages(), logger: log.logger }).app
 })
 afterAll(async () => {
@@ -92,7 +91,7 @@ async function crew(): Promise<{
 describe('GET .../people', () => {
   it('shows an owner everybody, the parties, the invitations and what each role is', async () => {
     const { place, party, manager, worker } = await crew()
-    const invitation = await invited(harness().db, place, party, { email: 'yeni@example.test' })
+    const { id: invitation } = await inviteTo(place, party, { email: 'yeni@example.test' })
     const people = await dataOf(place.page.projectPeople(place.projectId))
     expect(people.level).toBe('owner')
     const byUser = new Map(people.members.map((m) => [m.userId, m]))
@@ -346,7 +345,7 @@ describe('taking a member out of the project', () => {
     const email = await emailOf(db, worker.user)
     await invited(db, place, party, { email })
     await invited(db, place, party, { by: worker.user })
-    const untouched = await invited(db, place, party)
+    const { id: untouched } = await inviteTo(place, party)
     const memberId = await memberIdOf(place, worker.user)
     const before = await peopleRows(db, place.accountId)
     for (let i = 0; i < 2; i += 1) {

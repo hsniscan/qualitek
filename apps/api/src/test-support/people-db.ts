@@ -113,7 +113,11 @@ export interface Invited {
   readonly by?: TestUser
 }
 
-/** An open invitation, written by the database's owner until its functions are here; its id. */
+/**
+ * An open invitation as a row of its own; its id. For what the route refuses today but could be left
+ * from before: one to somebody who is a member by now, or by somebody without a level any more.
+ * Everywhere else `inviteTo` asks the route.
+ */
 export async function invited(
   db: ScratchDatabase,
   place: OwnedProject,
@@ -130,6 +134,35 @@ export async function invited(
     ],
   ])
   return id
+}
+
+export interface Invite {
+  readonly email?: string
+  readonly roleKeys?: readonly string[]
+  /** Who sends it; the place's owner unless given. */
+  readonly page?: Page
+}
+
+export interface SentInvitation {
+  readonly id: string
+  readonly email: string
+  /** What follows # in the link. */
+  readonly key: string
+  readonly link: string
+  readonly replaced: boolean
+}
+
+/** Invites through the route, as the form does; throws on a refusal. */
+export async function inviteTo(
+  place: Place,
+  partyId: string,
+  { email = uniqueEmail('davetli'), roleKeys = ['sample_viewer'], page = place.page }: Invite = {},
+): Promise<SentInvitation> {
+  const id = randomUUID()
+  const sent = await dataOf(page.invite(place.projectId, { id, email, roleKeys, partyId }))
+  if (sent.link === null) throw new Error('an invitation without a link')
+  const key = sent.link.split('#')[1] ?? ''
+  return { id, email, key, link: sent.link, replaced: sent.replaced }
 }
 
 export const emailOf = async (db: ScratchDatabase, user: TestUser): Promise<string> => {
@@ -173,31 +206,3 @@ export async function peopleRows(
   )
   return Object.fromEntries(tables.map((table, i) => [table, rows[i] ?? []]))
 }
-
-/**
- * The people page also lists invitations, and app_project_invitations comes with 3d-2c. Until then
- * this stands in for it, on the test file's own scratch database only; a database that has the
- * real one keeps it. To be removed with 3d-2c.
- */
-export const standInForInvitations = (db: ScratchDatabase): Promise<void> =>
-  withClient(db.owner, async (owner) => {
-    const { rows } = await owner.query<{ there: boolean }>(
-      `select to_regprocedure('app_project_invitations(bytea, uuid)') is not null as there`,
-    )
-    if (rows[0]?.there === true) return
-    await owner.query(`
-      create function app_project_invitations(p_token_hash bytea, p_project_id uuid)
-      returns table (invitation_id uuid, email text, role_keys text[], party_id uuid, state text,
-                     created_at timestamptz, expires_at timestamptz, can_change boolean)
-      language sql stable security definer set search_path = '' as $fn$
-        select i.id, i.email, i.role_keys, i.party_id,
-               case when i.accepted_at is not null then 'accepted'
-                    when i.revoked_at is not null then 'revoked'
-                    when i.expires_at <= pg_catalog.now() then 'expired' else 'open' end,
-               i.created_at, i.expires_at, i.accepted_at is null and i.revoked_at is null
-          from public.invitation i
-         where i.project_id = p_project_id
-           and public.app_project_people_level(p_token_hash, p_project_id) is not null
-      $fn$;
-      grant execute on function app_project_invitations(bytea, uuid) to qualitek_app_access`)
-  })
