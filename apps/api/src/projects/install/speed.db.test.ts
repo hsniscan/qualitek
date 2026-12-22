@@ -172,8 +172,14 @@ async function fillAnotherProject(own: OwnedProject): Promise<void> {
          from project p cross join generate_series(1, 5000) where p.id = $2`,
     )
     await run(
-      `insert into invitation (account_id, project_id, email, expires_at, created_by)
-       select $1, $2, 'davet' || g || '@example.test', now(), $3 from generate_series(1, 5000) g`,
+      `with p as (
+         insert into party (account_id, project_id, key, name, kind, created_by)
+         values ($1, $2, 'p1', 'Örnek Taraf', 'client', $3) returning id)
+       insert into invitation (account_id, project_id, email, role_keys, party_id, token_hash,
+                               expires_at, created_by)
+       select $1, $2, 'davet' || g || '@example.test', array['sample_role'], p.id,
+              sha256(convert_to('davet' || g, 'UTF8')), now(), $3
+         from p cross join generate_series(1, 5000) g`,
     )
     await owner.query('analyze')
   })

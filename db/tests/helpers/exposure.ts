@@ -55,9 +55,21 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_account_events(p_token_hash bytea, p_account_id uuid)':
     'Hesabın son 50 üyelik olayı: yalnız etkin sahibe; ad ve kimlik döndürür, e-posta ' +
     'döndürmez (karar 0013).',
+  'app_project_people_level(p_token_hash bytea, p_project_id uuid)':
+    'Oturumdaki kişinin projedeki kişi yönetimi düzeyi: owner, manager ya da boş; yazmaz, kilit ' +
+    'almaz (karar 0013).',
+  'app_project_roles(p_token_hash bytea, p_project_id uuid)':
+    'Geçerli tanımdaki roller ve çağıranın hangisini verebileceği: yalnız düzeyi olana; yazmaz, ' +
+    'kilit almaz (karar 0013).',
+  'app_party_add(p_token_hash bytea, p_project_id uuid, p_party_id uuid, p_name text, p_kind text)':
+    'Projeye taraf ekler: yalnız düzeyi olan, yalnız kurulu ve arşivlenmemiş projede; proje ' +
+    'başına 200 sınırı kilit altında; işlem satırı yazar (karar 0013).',
+  'app_party_update(p_token_hash bytea, p_project_id uuid, p_party_id uuid, p_name text, p_kind text)':
+    'Tarafın adını, hiç kullanılmamış tarafın türünü de değiştirir: yalnız düzeyi olan, kendi ' +
+    'projesindeki tarafı; işlem satırı yazar (karar 0013).',
   'qualitek_label_ok(p_value text, p_max integer)':
-    'Ad kuralı; SECURITY DEFINER değil, tablo okumaz, yalnız argümanına bakar. account ve ' +
-    'project ad CHECK kısıtları onu çağırır ve PostgreSQL kısıttaki işlevin EXECUTE yetkisini ' +
+    'Ad kuralı; SECURITY DEFINER değil, tablo okumaz, yalnız argümanına bakar. account, project ' +
+    've party ad CHECK kısıtları onu çağırır ve PostgreSQL kısıttaki işlevin EXECUTE yetkisini ' +
     'yazan rolde arar (karar 0011).',
 }
 

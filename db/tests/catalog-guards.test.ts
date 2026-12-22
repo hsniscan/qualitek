@@ -16,6 +16,7 @@ import { ACCOUNT_FUNCTIONS, LABEL_FUNCTION } from './helpers/accounts.ts'
 import { AUTH_FUNCTIONS } from './helpers/auth.ts'
 import { INSTALL_FUNCTIONS } from './helpers/install.ts'
 import { MEMBERSHIP_FUNCTIONS } from './helpers/membership.ts'
+import { PEOPLE_FUNCTIONS } from './helpers/people.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -45,9 +46,9 @@ async function withProbe<T>(ddl: string, check: () => Promise<T>): Promise<T> {
 const exposure = (): Promise<readonly string[]> => appObjectExposureProblems(owner, appUser)
 
 describe('objects other than tables the application role could use (M4)', () => {
-  it('the allowlist holds the six login functions, the five of 0008, the three of 0009, the three of 0011 and the label rule; nothing else is exposed', async () => {
+  it('the allowlist holds the six login functions, the five of 0008, the three of 0009, the three of 0012, the four of 0014 and the label rule; nothing else is exposed', async () => {
     expect(Object.keys(APP_OBJECT_ALLOWLIST).toSorted()).toEqual(
-      [AUTH_FUNCTIONS, ACCOUNT_FUNCTIONS, INSTALL_FUNCTIONS, MEMBERSHIP_FUNCTIONS]
+      [AUTH_FUNCTIONS, ACCOUNT_FUNCTIONS, INSTALL_FUNCTIONS, MEMBERSHIP_FUNCTIONS, PEOPLE_FUNCTIONS]
         .flatMap((functions) => Object.entries(functions))
         .map(([name, args]) => `${name}(${args})`)
         .concat(LABEL_FUNCTION)
@@ -63,7 +64,13 @@ describe('objects other than tables the application role could use (M4)', () => 
           and not (p.proname = any($1::text[]))
         order by p.proname`,
       [
-        [AUTH_FUNCTIONS, ACCOUNT_FUNCTIONS, INSTALL_FUNCTIONS, MEMBERSHIP_FUNCTIONS]
+        [
+          AUTH_FUNCTIONS,
+          ACCOUNT_FUNCTIONS,
+          INSTALL_FUNCTIONS,
+          MEMBERSHIP_FUNCTIONS,
+          PEOPLE_FUNCTIONS,
+        ]
           .flatMap((functions) => Object.keys(functions))
           .concat('qualitek_label_ok'),
       ],

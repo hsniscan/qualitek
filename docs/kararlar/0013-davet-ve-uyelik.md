@@ -34,7 +34,7 @@ Depoda bugün olanlar (okundu):
 
 **Kimler çıkarılabilir.** Hesapta herhangi bir `account_member` ya da projelerinden birinde herhangi bir `project_member` satırı olan kişi; satır pasif olsa da. Proje yöneticisi ayrılan çalışanı önce projeden çıkarmışsa sahip onu yine listede (pasif işaretli) görür ve firma hesabından çıkarır; `person_removed` olayı yazılmasaydı yönetici kişiyi geri alabilirdi. Böyle bir satırı olmayan kişi `person_not_found`.
 
-**Firma hesabından çıkarılan kişi** (4. iş kararı). `account_member_event` içinde o hesap ve kişi için `person_removed` ve `person_restored` olaylarının sonuncusu `person_removed` ise kişi "çıkarılmış" sayılır (`app_person_is_removed(hesap, kişi)`; olay sırası `seq` ile). Sahiplik olayları (`owner_added`, `owner_removed`) bu durumu değiştirmez. Çıkarılmış kişi için:
+**Firma hesabından çıkarılan kişi** (4. iş kararı). `account_member_event` içinde o hesap ve kişi için `person_removed` ve `person_restored` olaylarının sonuncusu `person_removed` ise kişi "çıkarılmış" sayılır (`app_person_is_removed(kişi, hesap)`; olay sırası `seq` ile). Sahiplik olayları (`owner_added`, `owner_removed`) bu durumu değiştirmez. Çıkarılmış kişi için:
 
 - `manager` üyeliği yeniden etkinleştiremez: `person_removed` (403, "Bu kişiyi hesap sahibi firma hesabından çıkardı. Yalnız hesap sahibi geri alabilir.").
 - `manager`'ın daveti: kişinin **bu projede** pasif üyeliği varsa davet açılırken aynı cevap döner (yönetici onu zaten pasif listede görür). Yoksa davet olağan biçimde açılır, çünkü ret e-postanın kayıtlı olduğunu ele verirdi; kabul edilirken `outdated` ile durur.
@@ -87,7 +87,7 @@ or coalesce(role -> 'manage_users', 'false'::jsonb) is distinct from 'false'::js
 | Kendi rolünü değiştirmek, kendini çıkarmak | Evet | Hayır, `forbidden` |
 | Hesap sahipliğini değiştirmek, firma hesabından çıkarmak | Evet | Hayır |
 
-"Yönetim yetkili üye", rollerinden en az biri geçerli tanımda yönetim yetkili olan üyedir; **pasif satırdaki eski roller de sayılır**. Dokunma kuralı tek yardımcıdadır (`app_member_touchable`) ve dört yerde kullanılır: rol değiştirme, pasife alma, kişinin bu projede satırı varken davet açma, kabul. Aynı yardımcı bir şeye daha bakar: kişinin e-postasına bu projede yönetim yetkili rol taşıyan kullanılabilir bir davet varsa `manager` o kişinin üyeliğine dokunamaz (`role_not_allowed`). Yoksa pasif kişiyi sıradan rolle yeniden etkinleştirerek ya da bir daha "Projeden çıkar" diyerek sahibin yaptığı yönetici davetini sessizce düşürürdü.
+"Yönetim yetkili üye", rollerinden en az biri geçerli tanımda yönetim yetkili olan üyedir; **pasif satırdaki eski roller de sayılır**. Dokunma kuralı tek yardımcıdadır (`app_member_touchable`) ve dört yerde kullanılır: rol değiştirme, pasife alma, kişinin bu projede satırı varken davet açma, kabul. Aynı yardımcı bir şeye daha bakar: kişinin e-postasına bu projede yönetim yetkili rol taşıyan kullanılabilir bir davet varsa `manager` o kişinin üyeliğine dokunamaz (`role_not_allowed`); soru ayrı yardımcıdadır (`app_restricted_invitation_waits(proje, e-posta)`), çünkü davet açılırken adres henüz kimseye ait olmayabilir ve orada doğrudan o sorulur. Yoksa pasif kişiyi sıradan rolle yeniden etkinleştirerek ya da bir daha "Projeden çıkar" diyerek sahibin yaptığı yönetici davetini sessizce düşürürdü.
 
 Bu, "kendi yetkisinden fazlasını verememe" ilkesinin geçici karşılığıdır. Rolleri yetki yetki karşılaştırmak burada yapılamaz: onay yetkisi rolde değil adımın `approve_roles` listesindedir, bu yüzden proje yöneticisi hiçbir zaman "İşveren kalite" rolünün üst kümesi olmaz ve işvereni davet edemezdi. İş 4 bu iki yardımcıyı (`app_people_level`, `app_role_check`) tek yetki katmanına bağlar.
 
@@ -202,23 +202,42 @@ Göç dosyaları adla anılır; numarayı birleştirme sırası verir (numara at
 - `operation`: `kind` listesine `membership` eklenir; yeni sütun `detail jsonb` (güncelleme yetkisi verilmez).
 - **Yetki daraltması:** uygulama rolünden `invitation` ve `party` üzerinde `INSERT` ve bütün `UPDATE`, `project_member` üzerinde `UPDATE (party_id)` geri alınır; `SELECT` kalır. Bu, kapsam içindeki hatalı bir işleyicinin üyelik, davet ve taraf satırını **doğrudan** yazmasını engeller. Tanım üzerinden dolaylı yolu kapatmaz: geçerli tanımı değiştirebilen bir işleyici bir role yönetim yetkisi ekleyerek kişiyi `manager` yapabilir (Bilinen sınırlar ve İş 4 maddesi).
 
-**İşlevler.** Ortak kurallar 0008 ve 0009'daki gibidir: `SECURITY DEFINER`, `set search_path = ''`, tip adları dahil her ad şemalı, `execute` sözcüğü yok, `PUBLIC` kapalı, yalnız `qualitek_app_access`, izin listesine gerekçeyle yazılır, oturum özeti alır, işlemi yapanın kimliğini parametre almaz, geçersiz argüman `QK010`, yazanlarda `READ COMMITTED` dışında `QK012`. Yardımcılar (`app_is_account_owner`, `app_account_owner_lock`, `app_people_level`, `app_role_is_restricted`, `app_role_check`, `app_member_touchable`, `app_person_is_removed`, `app_people_lock`, `app_invitations_withdraw`) uygulamaya kapalıdır.
+**İşlevler.** Ortak kurallar 0008 ve 0009'daki gibidir: `SECURITY DEFINER`, `set search_path = ''`, tip adları dahil her ad şemalı, `execute` sözcüğü yok, `PUBLIC` kapalı, yalnız `qualitek_app_access`, izin listesine gerekçeyle yazılır, oturum özeti alır, işlemi yapanın kimliğini parametre almaz, geçersiz argüman `QK010`, yazanlarda `READ COMMITTED` dışında `QK012`. Yardımcılar (`app_is_account_owner`, `app_account_owner_lock`, `app_people_level`, `app_role_is_restricted`, `app_role_check`, `app_member_touchable`, `app_person_is_removed`, `app_people_lock`, `app_invitations_withdraw` ve 3d-2a'da eklenen `app_definition_roles`, `app_roles_restricted`, `app_restricted_invitation_waits`, `app_people_log`, `app_party_args`) uygulamaya kapalıdır.
+
+**Sonuç sütunları.** Yazan işlevlerde sonucun sütunu `outcome`, sayılar `int4`'tür. Liste ve düzey işlevleri yazmaz, kilit almaz ve `READ ONLY` işlemde çağrılabilir. Yalnız `outcome` döndürmeyen işlevlerin sütunları; sunucu bu adları birebir bekler, eksik ya da başka adlı sütun 500 verir (`apps/api/src/people/`):
+
+| İşlev | Sütunlar |
+| --- | --- |
+| `app_project_people_level` | tek değer (`text`) |
+| `app_project_roles` | `role_key`, `label` (`jsonb`), `party_kind`, `needs_party`, `sees_all`, `restricted`, `assignable` |
+| `app_project_members` | `member_id`, `user_id`, `display_name`, `email`, `role_keys` (`text[]`), `party_id` (boş olabilir), `active`, `is_account_owner`, `person_removed`, `activated_at`, `can_change` |
+| `app_project_invitations` | `invitation_id`, `email` (gizlenmişse boş), `role_keys` (`text[]`), `party_id`, `state` (`open`, `accepted`, `revoked`, `expired`), `created_at`, `expires_at`, `can_change` |
+| `app_invitation_create` | `outcome`, `replaced` (`boolean`; `created` sonucunda boş olamaz) |
+| `app_invitation_preview` | `outcome`, `account_name`, `project_name`, `role_labels` (`jsonb` dizi), `party_name`, `masked_email`, `expires_at`, `timezone`, `retry_after_seconds` (`int4`). `open` dışında yalnız `outcome`, `throttled` ise bir de `retry_after_seconds` dolar |
+| `app_invitation_accept` | `outcome`, `project_id`, `invitation_id`, `retry_after_seconds` (`int4`, `throttled` sonucunda dolar) |
+| `app_account_people` | `user_id`, `display_name`, `email`, `is_owner`, `active`, `person_removed`, `open_invitations` (`int4`), `projects` (`jsonb` dizi; kişinin projesi yoksa boş dizi) |
+| `app_account_events` | `event_id`, `action`, `created_at`, `user_id`, `user_name`, `actor_id`, `actor_name` |
+| `app_account_person_remove` | `outcome`, `projects`, `invitations` (`int4`; `removed` sonucunda dolu) |
+
+- `projects` öğesi: `{ "id", "name", "active", "party": { "id", "name", "kind" } ya da null, "roles": [{ "key", "label" }], "sole_manager" }`. Tanımda artık olmayan rol listede kalır, `label` değeri `null` olur.
+- `role_labels` boş (`null`) öğe içermez: tanımda artık olmayan rol atlanır. Kişi daveti yine görür, kabul edince `outdated` alır.
+- `masked_email` tam olarak bir karakter, üç `•`, `@`, bir karakter, üç `•`: `a•••@o•••`. Başka biçim 500 verir.
 
 | İşlev | Ne yapar | Sonuç (ortak: `not_authenticated`, `not_found`, `forbidden`) |
 | --- | --- | --- |
-| `app_project_people_level(p_token_hash, p_project_id)` | Kişinin düzeyi; yazmaz | `owner`, `manager` ya da boş |
-| `app_project_roles(p_token_hash, p_project_id)` | Geçerli tanımdaki roller: kimlik, etiket, `party_kind`, `needs_party`, `sees_all`, `restricted`, çağıran için `assignable`; düzeyi olmayana satır yok | satırlar |
-| `app_project_members(p_token_hash, p_project_id)` | Üyeler: üyelik ve kullanıcı kimliği, ad, e-posta, roller, taraf, etkin mi, hesap sahibi mi, firma hesabından çıkarılmış mı, `activated_at`, `can_change` (çağıran bu üyeye dokunabilir mi; `app_member_touchable` ile aynı sonuç, bir test karşılaştırır); düzeyi olmayana satır yok. Yönetim yetkili roller bir kez hesaplanıp üyelerle birleştirilir: üye başına yardımcı çağrısı 500 üyede yaklaşık 160 ms ölçüldü ve 200 ms'lik hedefin çoğunu yerdi | satırlar |
+| `app_project_people_level(p_token_hash, p_project_id)` | Kişinin düzeyi; yazmaz | tek değer (`text`): `owner`, `manager` ya da boş |
+| `app_project_roles(p_token_hash, p_project_id)` | Geçerli tanımdaki roller: kimlik, etiket, `party_kind`, `needs_party`, `sees_all`, `restricted`, çağıran için `assignable`; düzeyi olmayana satır yok | satırlar: `role_key`, `label` (`jsonb`), `party_kind`, `needs_party`, `sees_all`, `restricted`, `assignable` |
+| `app_project_members(p_token_hash, p_project_id)` | Üyeler: üyelik ve kullanıcı kimliği, ad, e-posta, roller, taraf, etkin mi, hesap sahibi mi, firma hesabından çıkarılmış mı, `activated_at`, `can_change` (çağıran bu üyeye dokunabilir mi; `app_member_touchable` ile aynı sonuç, bir test karşılaştırır); düzeyi olmayana satır yok. Yönetim yetkili roller bir kez hesaplanıp üyelerle birleştirilir: üye başına yardımcı çağrısı 500 üyede 130 ile 490 ms arasında ölçüldü ve 200 ms'lik hedefi aşardı | satırlar |
 | `app_project_invitations(p_token_hash, p_project_id)` | Açık ve süresi dolmuş davetler ile son 30 günde kapananlar: davet kimliği, e-posta (gizlenmişse boş), roller, taraf, durum, oluşturulma zamanı, son geçerlilik zamanı, `can_change` (çağıran bu daveti geri çekebilir ve yenileyebilir mi: kapanmamış ve e-postası gizlenmemiş davette `owner` için doğru, `manager` için yalnız davet yönetim yetkili rol taşımıyorsa doğru; öteki davetlerde herkes için yanlış, çünkü `invitation_frozen` geri çekmeyi reddederdi; bir test kapanmamış davetlerde `app_invitation_revoke` ile karşılaştırır); `token_hash` döndürmez | satırlar |
-| `app_party_add(p_token_hash, p_project_id, p_party_id, p_name, p_kind)` | Taraf ekler | `created`, `replayed`, `conflict`, `name_taken`, `limit_reached`, `setup_pending`, `project_archived` |
-| `app_party_update(p_token_hash, p_project_id, p_party_id, p_name, p_kind)` | Ad; kullanılmamış tarafta tür de (§4) | `updated`, `name_taken`, `party_in_use`, `project_archived` |
+| `app_party_add(p_token_hash, p_project_id, p_party_id, p_name, p_kind)` | Taraf ekler | yalnız `outcome`: `created`, `replayed`, `conflict`, `name_taken`, `limit_reached`, `setup_pending`, `project_archived` |
+| `app_party_update(p_token_hash, p_project_id, p_party_id, p_name, p_kind)` | Ad; kullanılmamış tarafta tür de (§4) | yalnız `outcome`: `updated`, `name_taken`, `party_in_use`, `project_archived`; bu projede olmayan taraf `not_found` |
 | `app_invitation_create(p_token_hash, p_project_id, p_invitation_id, p_email, p_role_keys, p_party_id, p_invite_token_hash)` | §2, §3 | `created` (ve `replaced`), `replayed`, `conflict`, `already_member`, `person_removed`, `limit_reached`, `setup_pending`, `project_archived`, `app_role_check` sonuçları |
-| `app_invitation_revoke(p_token_hash, p_project_id, p_invitation_id)` | Geri çeker; `manager`, yönetim yetkili rol taşıyan daveti geri çekemez | `revoked`, `closed` |
+| `app_invitation_revoke(p_token_hash, p_project_id, p_invitation_id)` | Geri çeker; `manager`, yönetim yetkili rol taşıyan daveti geri çekemez | `revoked`, `closed`, `role_not_allowed` |
 | `app_invitation_preview(p_invite_key, p_ip_key)` | Oturumsuz. Kullanılabilir davette adlar, rol etiketleri, taraf, maskeli e-posta, son gün, projenin saat dilimi; değilse yalnız durum. Hesabın ve projenin durumuna kabulle aynı biçimde bakar. `throttled` sonucunda bekleme süresini (saniye) de döndürür | `open`, `expired`, `revoked`, `used`, `unavailable`, `project_archived`, `not_found`, `throttled` |
 | `app_invitation_accept(p_token_hash, p_invite_key, p_ip_key)` | Aşağıda. Dönüş sütunları: sonuç, `project_id` (yalnız `accepted`, `replayed`, `already_member`; sonuncusunda API bunu `error.details.projectId` içinde verir, §12), `invitation_id` (yalnız sunucu günlüğü için), bekleme süresi (`throttled`) | `accepted`, `replayed`, `already_member`, `email_mismatch`, `outdated`, `project_archived` ve önizlemedeki durumlar |
 | `app_project_member_set(p_token_hash, p_project_id, p_member_id, p_role_keys, p_party_id)` | Rol ve taraf; pasifse etkinleştirir, o e-postaya açık daveti geri çeker (§7) | `updated`, `person_removed`, `project_archived`, `setup_pending`, `app_role_check` sonuçları |
 | `app_project_join(p_token_hash, p_project_id, p_role_keys, p_party_id)` | Etkin sahip kendi satırını açar ya da etkinleştirir (§7) | `joined`, `already_member`, `project_archived`, `setup_pending`, `app_role_check` sonuçları |
-| `app_project_member_deactivate(p_token_hash, p_project_id, p_member_id)` | §7 | `deactivated` (tekrarda da) |
+| `app_project_member_deactivate(p_token_hash, p_project_id, p_member_id)` | §7 | `deactivated` (tekrarda da), `role_not_allowed` (§3, dokunma kuralı) |
 | `app_account_people(p_token_hash, p_account_id)` | Sahipler ve projelerdeki üyeler, pasif olanlar işaretli: ad, e-posta, sahip mi, etkin mi, firma hesabından çıkarılmış mı, projeleri, taraf ve rolleri (etiketleriyle), kişinin tek yönetim yetkilisi olduğu projeler, `open_invitations` (bu firma hesabının projelerinde ona yapılmış ve onun yaptığı davetlerin sayısı; `app_invitations_withdraw`'un dokunacağı kümeyle aynı, yani kapanmamış ve e-postası gizlenmemiş; iki yönden de sayılan davet bir kez; bir test `app_account_person_remove` sonucuyla karşılaştırır); yalnız sahip | satırlar |
 | `app_account_events(p_token_hash, p_account_id)` | Son 50 hesap olayı: kim, kimi, ne zaman, ne yaptı; yalnız sahip | satırlar |
 | `app_account_owner_add(p_token_hash, p_account_id, p_user_id)` | §8. 3d-2b'de yeniden tanımlanır: kilit altında, etkin sahip denetiminden sonra, firma hesabından çıkarılmış kişiye `person_not_found` döner; kendiliğinden `person_restored` yazmaz | `added` (tekrarda da), `account_inactive`, `person_not_found` |
@@ -256,7 +275,7 @@ Karar 0011 §4 kuralı aynen: önce hesap, sonra proje, sonra üyelik ve davet s
 
 ### 11. İşlem ve geçmiş (kural 5)
 
-- Projeye ait her yazma, aynı işlemde bir `operation` satırı bırakır: `kind = 'membership'`, `actor_id` işlemi yapan (kabulde kabul eden), `record_count = 0`, `source_ref` = `party:<id>`, `invitation:<id>` ya da `project_member:<id>`, `detail` = `{ "action", "before", "after" }` (`role_keys`, `party_id`, `active`). E-posta ve ad `detail`'e yazılmaz. `action`: `party_added`, `party_changed`, `invited`, `invitation_revoked`, `invitation_accepted`, `member_changed`, `member_reactivated`, `member_joined`, `member_deactivated`, `person_removed`. Firma hesabından çıkarmanın bütün projelerdeki satırları `detail.event_id` içinde aynı `account_member_event.id` değerini taşır; yanlış bir çıkarmada hangi projelerin etkilendiği tek yerden bulunur.
+- Projeye ait her yazma, aynı işlemde bir `operation` satırı bırakır: `kind = 'membership'`, `actor_id` işlemi yapan (kabulde kabul eden), `record_count = 0`, `source_ref` = `party:<id>`, `invitation:<id>` ya da `project_member:<id>`, `detail` = `{ "action", "before", "after" }` (üyelik ve davette `role_keys`, `party_id`, `active`; tarafta `name`, `kind`). Kişi adı ve e-posta `detail`'e yazılmaz. Taraf adı yazılır: firma adı kişisel veri değildir, projedeki her üye onu zaten okur, ve kullanılan bir tarafın adı değişince eski kayıtlarda hangi firmanın kastedildiği başka hiçbir yerden bulunamazdı. `action`: `party_added`, `party_changed`, `invited`, `invitation_revoked`, `invitation_accepted`, `member_changed`, `member_reactivated`, `member_joined`, `member_deactivated`, `person_removed`. Firma hesabından çıkarmanın bütün projelerdeki satırları `detail.event_id` içinde aynı `account_member_event.id` değerini taşır; yanlış bir çıkarmada hangi projelerin etkilendiği tek yerden bulunur.
 - `record_change` yazılmaz: kayıt değişmez ve `record_id` boş olamaz (karar 0012 §5 ile aynı okuma).
 - Hesap sahipliği işlemleri platform işlemidir (karar 0011 §8) ve `account_member_event`'e yazılır. `account_member` satırı üzerine yazıldığı için bu tablo olmadan kimin ne zaman sahip olduğu kaybolurdu.
 - `operation` satırlarını proje kapsamındaki her üye okuyabilir. Bugün geçmiş ekranı yoktur; geldiğinde `membership` satırları kişi listesiyle aynı kurala (7. iş kararı) bağlanır (İş 4 maddesi).
@@ -307,6 +326,7 @@ Tekrar gelen oluşturma isteği bağlantıyı veremez, çünkü anahtar saklanma
 | `role_unknown`, `party_required`, `party_unknown`, `party_mismatch` | 400 | `validation_failed` (kural aynı ad; `role_unknown` `roleKeys` alanında, öteki üçü `partyId` alanında) |
 | `name_taken` (taraf) | 409 | `party_name_taken` |
 | `QK010`, `p_email` | 400 | `validation_failed` (alan `email`, kural `invalid`) |
+| `QK010`, `p_name` (taraf adı) | 400 | `validation_failed` (alan `name`, kural `invalid_characters`) |
 | `forbidden`, `role_not_allowed`, `person_removed`, `email_mismatch` | 403 | `forbidden`, `role_not_allowed`, `person_removed`, `invitation_email_mismatch` |
 | `not_found`, `person_not_found` | 404 | `not_found`, `person_not_found` |
 | `conflict`, `already_member`, `limit_reached`, `setup_pending`, `project_archived`, `party_in_use`, `account_inactive`, `last_owner` | 409 | aynı ad |
@@ -318,7 +338,7 @@ Tekrar gelen oluşturma isteği bağlantıyı veremez, çünkü anahtar saklanma
 | Alan | Kurallar |
 | --- | --- |
 | `id` | `invalid` |
-| `name` (taraf) | `required`, `too_long`, `invalid_characters` |
+| `name` (taraf) | `required`, `too_long`, `invalid_characters` (veri tabanının ad kuralına uymayan her ad da: `p_name` için `QK010`) |
 | `kind` | `required`, `invalid` |
 | `email` | `required`, `too_long`, `invalid` |
 | `roleKeys` | `required` (yok ya da boş liste), `invalid` (biçim, yineleme, 10'dan çok), `role_unknown` |
@@ -385,7 +405,7 @@ Veri tabanı (`db/tests`):
 | `apps/api/src/projects/install/revert.db.test.ts`, davet geri almayı engeller (**3d-2a**) | `party_id` boş olamaz, özet zorunlu | Davet uydurma bir taraf ve rastgele özetle eklenir |
 | `apps/api/src/projects/install/speed.db.test.ts`, 5.000 davetlik hazırlık (**3d-2a**) | Rol, taraf ve özet yok | Hazırlık bu üçünü ve benzersiz e-postaları yazar; ölçülen büyüklük aynı kalır |
 
-Uyarlama, testi kıran göçle **aynı parçada** yapılır; 3d-3a'ya bırakılırsa ana dal arada kırık kalır. `revert.db.test.ts` dosyasına 3d-3a da dokunduğu için önce 3d-2a birleşir.
+Uyarlama, testi kıran göçle **aynı parçada** yapılır; 3d-3a'ya bırakılırsa ana dal arada kırık kalır. `revert.db.test.ts` 3d-2a'da uyarlandı, `membership` satırının geri almayı engellemediği de orada sınanır.
 
 API ve ekran: her sonucun HTTP kodu; bağlantının yalnız ilk cevapta geldiği; günlükte anahtar, özet, e-posta olmadığı (`privacy.db.test.ts` kalıbı); önizlemenin tam e-postayı döndürmediği; `/invite` için girişsiz, kayıt sonrası dönüş, yanlış hesap, sayfa yenileme, depolama kapalı durumları; anahtarın adres çubuğunda ve `next` içinde kalmadığı; uçtan uca 1. ölçüt.
 
@@ -441,7 +461,7 @@ API ve ekran: her sonucun HTTP kodu; bağlantının yalnız ilk cevapta geldiği
 | 2 | **3d-2a Tablolar, taraf ve yetki yardımcıları** | `invitation_tables`; yetki daraltması ve kırılan testler; bütün yardımcılar; `app_project_people_level`, `app_project_roles`, `app_party_add`, `app_party_update` |
 | 3 | **3d-2b Üye işlevleri** | `app_project_members`, `app_project_member_set`, `app_project_member_deactivate`, `app_project_join`, `app_account_people`, `app_account_person_remove` |
 | 3 | **3d-2c Davet işlevleri** | `app_invitation_create`, `app_invitation_revoke`, `app_project_invitations`, `app_invitation_preview`, `app_invitation_accept` |
-| 2 | **3d-3 Sunucu** | 3d-3a proje kişileri, taraf ve davet (`ipKey` taşınması ve `INSTALL_TABLE_CLASSES` değişikliği burada); 3d-3b hesap kişileri. Sahte depoyla başlar; veri tabanı testleri 3d-2b ve 3d-2c birleşince eklenir |
+| 2 | **3d-3 Sunucu** | 3d-3a proje kişileri, taraf ve davet (`ipKey` taşınması burada; `INSTALL_TABLE_CLASSES` değişikliği 3d-2a'da yapıldı); 3d-3b hesap kişileri. Sahte depoyla başlar; veri tabanı testleri 3d-2b ve 3d-2c birleşince eklenir |
 | 2 | **3d-4a Kişiler ekranları** | Proje ve firma hesabı kişileri, davet formu; yalnız kendi yeni dosyaları |
 | 2 | **3d-4b Davet sayfası** | `/invite` sayfası, `main.tsx` içinde anahtarın alınması, saklama, gerçek tarayıcı geçmişi denemesi |
 | 4 | **3d-5 Birleştirme** | `peopleLevel` zorunlu yapılır; uçtan uca test, hız ölçümü, dokümanlar, deneme senaryosu |
@@ -452,7 +472,7 @@ API ve ekran: her sonucun HTTP kodu; bağlantının yalnız ilk cevapta geldiği
 - **Ortak veri tabanı dosyaları** (`exposure.ts`, `db/migrations/README.md`): 3d-2b ve 3d-2c yalnız satır ekler; ikinci birleşen çakışmayı çözer.
 - **Göç numarası birleştirme sırasında verilir.** Dalda sıradaki boş numara kullanılır; araya başka göç girdiyse birleştirmeden önce yeniden adlandırılır ve veri tabanı testleri yeniden çalışır. Ana dala girmiş göç yeniden adlandırılmaz.
 
-**Güncellenecek dokümanlar:** `docs/03` satır 72 (taraflar tabloda) ve `docs/04` (sütunlar, işlevler, `operation.kind`, yeni tablo, yetkiler, tablo sayısı); `docs/01` satır 90 (1. iş kararına göre); karar 0008 yetki tablosu notu; karar 0010 satır 177 ve §4 (davet anahtarı); karar 0011 "Sonradan karara bağlananlar" 1 ile 3; karar 0012 §5, §6, D3; `docs/05` İş 3 ölçütleri ve **İş 4'e beş madde**: (1) bir rolün yönetim yetkisini (`definition`, `manage_users`, `ai_spend`) artıran ya da yeni yönetim yetkili rol ekleyen yamayı yalnız hesap sahibi uygular, yoksa proje yöneticisi veremediği yetkiyi bir role ekleyerek verebilir; (2) "tanımı düzenleyebilecek kimse kalmıyorsa" koruması üye çıkarma, rol değiştirme ve firma hesabından çıkarmayı da kapsar; (3) rol kaldırılınca o rolü taşıyan açık davetler de ele alınır; (4) geçmiş ekranında `membership` satırları kişi listesinin görme kuralına bağlanır; (5) `app_people_level` ve `app_role_check` tek yetki katmanına bağlanır; `db/migrations/README.md` (`QK014`, satır 62); `docs/acik-kararlar.md`; `docs/sozluk.md` (davet, taraf, pasif üyelik, hesap sahibi); `CLAUDE.md` "Hazır dosyalar"; `docs/bekleme-listesi.md` (davet e-postası, e-posta doğrulama, kayıt kapalıyken davetle kayıt, toplu davet, projeden kendi isteğiyle ayrılma, taşeronun kendi elemanını davet etmesi; ilk gerçek kullanıcıdan önce: davet e-postasını gizleyen temizlik işi ve davet sayfasının aydınlatma metni); `docs/acik-kararlar.md` "Ertelenenler": kayıt kapalıyken davetle kayıt.
+**Güncellenecek dokümanlar:** `docs/03` satır 72 (taraflar tabloda) ve `docs/04` (sütunlar, işlevler, `operation.kind`, yeni tablo, yetkiler, tablo sayısı); `docs/01` satır 90 (1. iş kararına göre); karar 0008 yetki tablosu notu; karar 0010 satır 177 ve §4 (davet anahtarı); karar 0011 "Sonradan karara bağlananlar" 1 ile 3; karar 0012 §5, §6, D3; `docs/05` İş 3 ölçütleri ve **İş 4'e beş madde**: (1) bir rolün yönetim yetkisini (`definition`, `manage_users`, `ai_spend`) artıran ya da yeni yönetim yetkili rol ekleyen yamayı yalnız hesap sahibi uygular, yoksa proje yöneticisi veremediği yetkiyi bir role ekleyerek verebilir; (2) "tanımı düzenleyebilecek kimse kalmıyorsa" koruması üye çıkarma, rol değiştirme ve firma hesabından çıkarmayı da kapsar; (3) bir rolü kaldıran yama, aynı işlemde o rolü taşıyan üyelikleri (pasif olanlar dahil) ve kapanmamış davetleri de temizler; yoksa rol ileride aynı adla geri gelince eski satır kendiliğinden yetki kazanır (3d-2a denetiminde denendi: düzeyi olmayan kişi `manager` oldu); (4) geçmiş ekranında `membership` satırları kişi listesinin görme kuralına bağlanır; (5) `app_people_level` ve `app_role_check` tek yetki katmanına bağlanır; `db/migrations/README.md` (`QK014`, satır 62); `docs/acik-kararlar.md`; `docs/sozluk.md` (davet, taraf, pasif üyelik, hesap sahibi); `CLAUDE.md` "Hazır dosyalar"; `docs/bekleme-listesi.md` (davet e-postası, e-posta doğrulama, kayıt kapalıyken davetle kayıt, toplu davet, projeden kendi isteğiyle ayrılma, taşeronun kendi elemanını davet etmesi; ilk gerçek kullanıcıdan önce: davet e-postasını gizleyen temizlik işi ve davet sayfasının aydınlatma metni); `docs/acik-kararlar.md` "Ertelenenler": kayıt kapalıyken davetle kayıt.
 
 ## Deneme senaryosu (proje sahibine)
 
@@ -665,3 +685,22 @@ Son düzeltmeler ayrıca denetlenmedi; her parçanın kod denetçisi, o parçayl
 8. `account_member` üzerinde `TRUNCATE` de `QK014` verir.
 
 Göç iki dosyaya bölündü (800 satır sınırı); arada kalınırsa davranış bugünkü gibidir. Ölçüm (4.000 proje, geliştirme makinesi): `app_my_projects` yaklaşık 13 ms, `app_project_access` yaklaşık 1,5 ms; 0010'a göre yavaşlama yok.
+
+## 3d-2a'da netleşenler
+
+3d-2a (`0013_invitation_tables.sql`, `0014_people_rights_parties.sql`) yazılırken tasarımın sessiz kaldığı ya da çeliştiği yerlerde verilen kararlar. Tarafsız denetimden geçti: yüksek bulgu yok; iki orta ve üç düşük bulgu kapatıldı (6., 11. ve 12. madde).
+
+1. **Tarafsız iki yanlı rol.** §3 madde 5 "kimse hem yüklenici hem işveren rolü taşıyamaz" der, ama madde yalnız taraf doluyken çalışırdı; tarafı boş kalabilen tek kişi olan hesap sahibi iki rolü birden alabilirdi. `app_role_check`, taraf boşken farklı türlere ait iki rolü `party_mismatch` ile reddeder (6-B seçeneğinde zaten yazılı olan kural).
+2. **Tanımda artık olmayan rol** yönetim yetkili sayılmaz: "geçerli tanımda yönetim yetkili" ölçütünün karşılığıdır ve o rol bugün hiçbir yetki vermez. Rol aynı adla geri gelirse eski satır yeniden yetki kazanır; bunu İş 4'ün (3) numaralı maddesi kapatır.
+3. **Düzeyi olmayan çağıran** yardımcılarda her zaman reddedilir: `app_member_touchable` `forbidden`, `app_role_check` `role_not_allowed` döner.
+4. **Donmuş satır.** Kapanmış davet, aynı değerleri yeniden yazan güncellemeyi de reddeder; adresi gizlenmiş satır donuktur; açık davetin adresi de değişmez (başka adres başka davettir, `0001`).
+5. **Toplu geri çekme** geri çekilen her davet için ayrı bir `invitation_revoked` işlem satırı yazar; yalnız davetleri etkilenen projenin de geçmişinde iz kalır. Firma hesabından çıkarmada bu satırlar da aynı `event_id` değerini taşır.
+6. **Taraf işlem satırı** ad ve tür taşır (`{ "name", "kind" }`); §11'deki yasak kişi adı ve e-posta içindir. İlk yazımda yalnız tür vardı ve değişen firma adının eskisi hiçbir yerde kalmıyordu (denetim O1).
+7. **Hiçbir şey değiştirmeyen** `app_party_update` çağrısı `updated` döner, işlem satırı yazmaz (3d-1'in 5. maddesiyle aynı).
+8. **Taraf eklemede tekrar istek** öteki bütün denetimlerden önce gelir (davetteki gibi), arşivli projede de.
+9. `party_in_use` sorgusunun `step_point` ve `state_history` bacağı dizinsizdir; yalnız hiç kullanılmamış bir tarafın türü değişirken bütün tablo okunur. Yavaşlarsa dizin eklenir.
+10. PL/pgSQL'de `record` türü `pg_catalog.record` yazılır: yalın adı, çağıranın `record` adlı geçici tablosu gölgeliyordu.
+11. **Bekleyen yönetici daveti adresle sorulur** (denetim O2): `app_restricted_invitation_waits`. `app_member_touchable` kişiyle sorulduğu için henüz kaydolmamış adresteki daveti göremez. `app_invitations_withdraw` hiçbir daveti korumaz; yapan `manager` ise bu soru ondan önce sorulur.
+12. **Yanlış argüman güvenli yöne düşer** (denetim D1, D2): `app_person_is_removed` öteki yardımcılar gibi önce kişiyi alır; `app_member_touchable` bulunmayan projede `forbidden` döner; `app_people_log` bulunmayan projede `QK010` verir, değişiklik işlem satırı olmadan kalamaz.
+
+**3d-2b ve 3d-2c yazarına.** (a) Aynı türde birden çok kimlik alan yardımcılar adlı argümanla çağrılır (`p_user => v_user`); yer değişince hata çıkmaz. `app_invitations_withdraw` içinde `p_sender` davetlerin sahibi, `p_actor` işlemi yapandır. (b) `app_role_check` tanımsız projede `role_unknown` döner; `setup_pending` ondan önce, `app_people_lock`'un `has_definition` sütunundan verilir. (c) `app_member_touchable` listede satır başına çağrılmaz; yalnız projede üyelik satırı olan kişi için sorulur, yoksa hesap sahibi olan bir adres `forbidden` cevabından anlaşılır.

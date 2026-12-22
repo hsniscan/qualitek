@@ -4,6 +4,7 @@
 // (db/tests/helpers/install-classes.ts). Every value is made up (rule 9).
 import { randomUUID } from 'node:crypto'
 import { withClient } from '@qualitek/db/testing'
+import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   INSTALL_CLASSES,
@@ -11,6 +12,7 @@ import {
 } from '../../../../../db/tests/helpers/install-classes.ts'
 import type { InstallClass } from '../../../../../db/tests/helpers/install-classes.ts'
 import { FACTORIES, insertRow } from '../../../../../db/tests/helpers/seed.ts'
+import { tokenHashFromCookie } from '../../auth/session-token.ts'
 import { createDbHarness, type DbHarness } from '../../test-support/db-harness.ts'
 import {
   failure,
@@ -200,12 +202,43 @@ async function addRow(
       userId: own.user.id,
       spareUserIds: [own.user.id],
       definitionVersionId: versionId,
-      // Only so that invitation can be built; its party is left out below.
-      partyId: randomUUID(),
+      // Only an invitation points at it.
+      partyId: table === 'invitation' ? await addParty(owner, own) : randomUUID(),
     })
     const deletedBy = 'deleted_at' in over ? { deleted_by: own.user.id } : {}
     await insertRow(owner, table, { ...row, ...over, ...deletedBy })
   })
+}
+
+/** An invitation always names a party of its project (0013). */
+async function addParty(owner: pg.ClientBase, own: OwnedProject): Promise<string> {
+  const id = randomUUID()
+  await insertRow(owner, 'party', {
+    id,
+    account_id: own.accountId,
+    project_id: own.projectId,
+    key: `p${id}`,
+    name: `Taraf ${id}`,
+    kind: 'client',
+    created_by: own.user.id,
+  })
+  return id
+}
+
+/** The tables whose own query of the undo check finds a row, asked one by one in the scope. */
+async function stoppedBy(own: OwnedProject): Promise<readonly string[]> {
+  const tokenHash = tokenHashFromCookie(own.user.token)
+  if (tokenHash === null) throw new Error('no session')
+  const request = { tokenHash, userId: own.user.id, projectId: own.projectId }
+  const result = await harness().runScope({ ...request, mode: 'read' }, async (tx) => {
+    const found: string[] = []
+    for (const { table, query } of stopQueries(own.projectId)) {
+      if ((await query.execute(tx)).rows[0]?.stops !== false) found.push(table)
+    }
+    return found
+  })
+  if (result === null) throw new Error('no access')
+  return result.value
 }
 
 describe('what stops the undo, table by table', () => {
@@ -213,7 +246,7 @@ describe('what stops the undo, table by table', () => {
     ['a record', 'record', {}],
     ['a deleted record', 'record', { deleted_at: new Date() }],
     ['a party', 'party', {}],
-    ['an invitation', 'invitation', { party_id: null }],
+    ['an invitation', 'invitation', {}],
     ['a sequence counter', 'sequence_counter', {}],
     ['a version not written by an installation', 'definition_version', { version_no: 2 }],
     ['a proposed definition change', 'definition_patch', {}],
@@ -230,7 +263,10 @@ describe('what stops the undo, table by table', () => {
       const own = await ownedProject(app)
       const installId = await installed(app, own, ['base'])
       expect((await viewProject(app, own.user, own.projectId)).install?.canRevert).toBe(true)
+      expect(await stoppedBy(own)).toEqual([])
       await addRow(own, table, over)
+      // The table stops it by itself, also the invitation, whose party stops it first.
+      expect(await stoppedBy(own)).toEqual(table === 'invitation' ? ['party', table] : [table])
       const before = await rowsOf(own.projectId)
       const res = await postRevert(app, own.user, own.projectId, installId)
       expect(res.status).toBe(409)
@@ -269,6 +305,29 @@ describe('what stops the undo, table by table', () => {
     )
     expect((await viewProject(app, own.user, own.projectId)).install?.canRevert).toBe(false)
     const res = await postRevert(app, own.user, own.projectId, installId)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual(failure('install_in_use'))
+  })
+
+  // What taking an owner out of the company account leaves in a project without anything else.
+  it('membership operations stop nothing; another operation next to them still does', async () => {
+    const { app } = harness().app()
+    const own = await ownedProject(app)
+    const installId = await installed(app, own, ['base'])
+    for (let i = 0; i < 2; i += 1) {
+      await addRow(own, 'operation', {
+        kind: 'membership',
+        source_ref: `project_member:${randomUUID()}`,
+        detail: { action: 'person_removed', before: { active: true }, after: { active: false } },
+      })
+    }
+    expect((await viewProject(app, own.user, own.projectId)).install?.canRevert).toBe(true)
+    await reverted(app, own, installId)
+
+    const again = await installed(app, own, ['base'])
+    await addRow(own, 'operation')
+    expect((await viewProject(app, own.user, own.projectId)).install?.canRevert).toBe(false)
+    const res = await postRevert(app, own.user, own.projectId, again)
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual(failure('install_in_use'))
   })

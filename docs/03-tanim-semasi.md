@@ -69,7 +69,7 @@ Bir proje tanımı on dört üst düzey parçadan oluşan tek bir belgedir. Par�
 }
 ```
 
-**Taraflar.** `project.parties` projedeki firmaları ve rollerini sayar (ana yüklenici, taşeron, işveren, üçüncü taraf). Kayıtlar tarafa bağlanır; roller “yalnız kendi tarafının kayıtları” diye kısıtlanabilir.
+**Taraflar.** `project.parties` projedeki firmaları ve rollerini sayar (ana yüklenici, taşeron, işveren, üçüncü taraf). Kayıtlar tarafa bağlanır; roller “yalnız kendi tarafının kayıtları” diye kısıtlanabilir. **Kurulu bir projede geçerli kaynak bu liste değil `party` tablosudur** (karar 0013 §4): sunucu `project.parties` listesini yazmaz ve okumaz, şema alanı zorunlu tuttuğu için boş dizi olarak kalır. Taraf eklemek kural değişikliği değil günlük veridir. `packages/example.project.json` içindeki taraflar yalnız örnek iskelettir.
 
 **Ayarlar.** `project.settings`, kurallarda ve göstergelerde adıyla kullanılan değerlerdir. Mühendisin tercihine bağlı her eşik burada durur ve ayar ekranından değişir; kural ya da gösterge yeniden yazılmaz.
 

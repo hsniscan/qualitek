@@ -22,12 +22,12 @@ const COMMON_IMMUTABLE = ['id', 'account_id', 'project_id', 'created_at', 'creat
 /** Tables the application role cannot touch at all; it reaches them only through functions. */
 const NO_ACCESS = ['account', 'app_user', 'app_session', 'auth_throttle', 'account_member_event']
 /**
- * Tables whose rows only the SECURITY DEFINER functions of 0008 create (decision 0011 §1, §5): no
- * INSERT for the application role. project_member memberships return in 3d through functions.
+ * Tables whose rows only the SECURITY DEFINER functions create (decision 0011 §1, §5; from 0013 on
+ * parties and invitations too, decision 0013 §9): no INSERT for the application role.
  */
-const NO_INSERT = ['project', 'account_member', 'project_member']
-/** Tables the application role may read but never update (0008: account_member). */
-const NO_UPDATE = ['account_member']
+const NO_INSERT = ['project', 'account_member', 'project_member', 'party', 'invitation']
+/** Tables the application role may read but never update (0008: account_member; 0013: the rest). */
+const NO_UPDATE = ['account_member', 'project_member', 'party', 'invitation']
 /** History tables and stored definition versions: SELECT and INSERT only. */
 const APPEND_ONLY = ['record_change', 'record_key_history', 'state_history', 'definition_version']
 /**
@@ -42,9 +42,9 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   account_member: [],
   account_member_event: [],
   project: ['name', 'code', 'timezone', 'current_definition_id', 'status', 'trash_days'],
-  party: ['key', 'name', 'kind'],
-  project_member: ['party_id'],
-  invitation: ['role_keys', 'party_id', 'expires_at', 'accepted_at'],
+  party: [],
+  project_member: [],
+  invitation: [],
   definition_version: [],
   definition_patch: ['result_version_id', 'status', 'impact', 'decided_by', 'decided_at'],
   package: ['key', 'version', 'kind', 'title', 'document'],
@@ -166,7 +166,7 @@ describe('application role', () => {
     expect(failures).toEqual([])
   })
 
-  it('account and app_user grant nothing; project, account_member and project_member take no INSERT; history tables take SELECT and INSERT; no table-wide UPDATE', async () => {
+  it('account and app_user grant nothing; the tables of NO_INSERT take no INSERT; history tables take SELECT and INSERT; no table-wide UPDATE', async () => {
     const r = await owner.query<{
       relname: string
       any_table: boolean
@@ -271,17 +271,18 @@ describe('application role', () => {
 
   it('can still insert rows whose foreign keys point at app_user (and through project, account)', async () => {
     await inSession(app, { accountId: tenant.accountId, projectId: tenant.projectId }, async () => {
-      // party.created_by points at app_user, and the party at its project (and so its account).
-      const row = await buildRow(app, 'party', tenant)
-      expect(await attempt(app, ...insertStatement(app, 'party', row))).toMatchObject({
+      // operation.created_by points at app_user, and the operation at its project (and so its
+      // account).
+      const row = await buildRow(app, 'operation', tenant)
+      expect(await attempt(app, ...insertStatement(app, 'operation', row))).toMatchObject({
         ok: true,
         rowCount: 1,
       })
-      const missing = await buildRow(app, 'party', tenant)
+      const missing = await buildRow(app, 'operation', tenant)
       expect(
         await attempt(
           app,
-          ...insertStatement(app, 'party', { ...missing, created_by: randomUUID() }),
+          ...insertStatement(app, 'operation', { ...missing, created_by: randomUUID() }),
         ),
       ).toMatchObject({ ok: false, code: PG.foreignKeyViolation })
       // From 0008 (İş 3b) account and project memberships are created only by the functions.
@@ -292,10 +293,14 @@ describe('application role', () => {
         [tenant.accountId, tenant.spareUserIds[0], tenant.userId],
       )
       expect(member).toMatchObject({ ok: false, code: PG.insufficientPrivilege })
-      const projectMember = await buildRow(app, 'project_member', tenant)
-      expect(
-        await attempt(app, ...insertStatement(app, 'project_member', projectMember)),
-      ).toMatchObject({ ok: false, code: PG.insufficientPrivilege })
+      // From 0013 (3d-2a) parties and invitations too.
+      for (const table of ['project_member', 'party', 'invitation']) {
+        const closed = await buildRow(app, table, tenant)
+        expect(await attempt(app, ...insertStatement(app, table, closed)), table).toMatchObject({
+          ok: false,
+          code: PG.insufficientPrivilege,
+        })
+      }
     })
   })
 

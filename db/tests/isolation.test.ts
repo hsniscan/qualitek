@@ -73,7 +73,7 @@ describe('catalog check (A1: the test lists the tables itself)', () => {
     expect(await exemptExposureProblems(owner, db.settings.app.user)).toEqual([])
   })
 
-  it('the application role inserts into every project-scoped table except exactly project_member', async () => {
+  it('the application role inserts into every project-scoped table except exactly NO_APP_INSERT', async () => {
     const r = await owner.query<{ relname: string }>(
       `select relname from unnest($1::text[]) as relname
         where not has_table_privilege($2, relname, 'INSERT') order by relname`,
@@ -235,10 +235,11 @@ const ATTACKERS: readonly Attacker[] = [
 
 /**
  * Project-scoped tables the application role may not insert into at all: memberships are written
- * only by the functions of 0008 now and of 3d later (decision 0011 §1). A catalog test below keeps
- * this list exact.
+ * only by functions since 0008 (decision 0011 §1), parties and invitations since 0013 (decision
+ * 0013 §9). The catalog test above keeps this list exact. Their rows come from the owner (seed.ts),
+ * so what B and C see of them is still tested here.
  */
-const NO_APP_INSERT: readonly string[] = ['project_member']
+const NO_APP_INSERT: readonly string[] = ['invitation', 'party', 'project_member']
 
 /** First column the application role may update, or undefined for an append-only table. */
 async function mutableColumn(table: string): Promise<string | undefined> {
@@ -359,10 +360,10 @@ describe('behaviour, every project-scoped table (A1: B and C cannot read, write 
       expect(failures).toEqual([])
     })
 
-    // project_member takes no direct insert since 0008 (decision 0011 §1): even its own rows are
-    // refused, so the control flips for that one table. The isolation of its rows is still shown
-    // above (read, count, update) and by the policy check in the catalog tests.
-    it('can insert its own rows in every table that takes inserts; project_member in none', async () => {
+    // The tables of NO_APP_INSERT take no direct insert: even the session's own rows are refused, so
+    // the control flips for them. The isolation of their rows is still shown above (read, count,
+    // update) and by the policy check in the catalog tests.
+    it('can insert its own rows in every table that takes inserts, and in no other', async () => {
       const t = tenant()
       const failures: string[] = []
       for (const table of projectTables) {
