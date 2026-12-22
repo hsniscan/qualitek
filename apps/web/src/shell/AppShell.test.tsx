@@ -109,6 +109,16 @@ describe('AppShell frame', () => {
     // First in the page: shell.css keeps exactly this one in view on a scrolled page.
     const alert = container.querySelector('main > .alert:first-child')
     expect(alert?.textContent).toBe(translator('tr')('error_network_error'))
+
+    // It belongs to this page: it neither follows the person to the next one nor waits here.
+    act(() => {
+      navigate('/accounts/new')
+    })
+    expect(container.querySelector('.alert')?.textContent ?? '').toBe('')
+    act(() => {
+      navigate('/')
+    })
+    expect(container.querySelector('.alert')?.textContent ?? '').toBe('')
   })
 
   it('moves inside the app from the menu and the product name, without loading the page', () => {

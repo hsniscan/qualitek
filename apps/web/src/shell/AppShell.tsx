@@ -45,6 +45,14 @@ function MainMenu({ t }: { readonly t: Translate }): ReactElement {
 export function AppShell({ t, user, onSignOut, children }: AppShellProps): ReactElement {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
+  // The message stays in view while the page scrolls, so it must not follow the person to the next
+  // page: a new address drops it.
+  const location = useLocation()
+  const [shownAt, setShownAt] = useState(location)
+  if (shownAt !== location) {
+    setShownAt(location)
+    setError(null)
+  }
   const mounted = useRef(true)
 
   useEffect(() => {

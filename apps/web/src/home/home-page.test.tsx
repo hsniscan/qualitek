@@ -149,6 +149,7 @@ describe('home page: Projelerim', () => {
     expect(row?.textContent.replace(/\s+/g, ' ')).toBe(
       `${projectSummary().name} DS-01 Asia/Baku ${tr.project_status_active}`,
     )
+    expect(row?.querySelector('[aria-hidden="true"]:not(svg)')).toBeNull()
   })
 
   it.each([
@@ -258,7 +259,8 @@ describe('home page: Projelerim', () => {
   })
 
   // Far above the caps (3 accounts and 10 projects a user can create): the list also holds what
-  // other firms share with them.
+  // other firms share with them. The limit only catches a list that grows out of hand: jsdom on a
+  // busy machine takes 2 to 4 s, a browser about 0.3 s (decision 0009 is measured there).
   it('renders 20 accounts × 200 projects quickly', async () => {
     const accounts = Array.from({ length: 20 }, (_, a) =>
       account({
@@ -282,8 +284,7 @@ describe('home page: Projelerim', () => {
     const elapsed = performance.now() - started
 
     expect(getContainer().querySelectorAll('li.project-row')).toHaveLength(4000)
-    // jsdom is several times slower than a browser; the browser figure is in the report.
     process.stdout.write(`[perf] 20 × 200 list rendered in ${elapsed.toFixed(0)} ms (jsdom)\n`)
-    expect(elapsed).toBeLessThan(5000)
-  })
+    expect(elapsed).toBeLessThan(15_000)
+  }, 20_000)
 })
