@@ -179,6 +179,27 @@ describe('security headers on every response (L4)', () => {
   })
 })
 
+describe('the limit of a role change (decision 0014 §15)', () => {
+  const CHANGE = '/api/projects/0190a000-0000-7000-8000-0000000000b1/roles/change'
+  const send = (path: string, bytes: number): Promise<Response> =>
+    call(testApp(), path, { body: { pad: 'a'.repeat(bytes - 10) }, cookie: 'qk_session=x' })
+
+  it('is 64 KiB, for that one route', async () => {
+    // Past the limit of the body nobody is signed in: 401 says that the body was let through.
+    expect((await send(CHANGE, 64 * 1024)).status).toBe(401)
+    expect((await send(CHANGE, 64 * 1024 + 1)).status).toBe(413)
+    for (const path of [
+      CHANGE.replace('change', 'revert'),
+      `${CHANGE}/`,
+      `${CHANGE}/more`,
+      '/api/projects/a/b/roles/change',
+      `/x${CHANGE}`.replace('/x/api', '/api/x'),
+    ]) {
+      expect((await send(path, 8 * 1024 + 1)).status, path).toBe(413)
+    }
+  })
+})
+
 describe('log lines name the route pattern, never the raw path or query (L5)', () => {
   it('an unmatched path is logged as "unmatched"', async () => {
     const log = captureLogger()

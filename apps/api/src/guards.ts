@@ -11,6 +11,14 @@ const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /** Largest request body on /api/* (decision 0011 §6; /api/auth/* only until İş 3b). */
 export const API_BODY_LIMIT_BYTES = 8 * 1024
+/**
+ * Largest body of a change of the roles (decision 0014 §15). It carries everything a role gives, field
+ * lists included: a role that names the fields it sees is about 8 KiB for the packages of today, and
+ * with the other lists three times that. With the usual limit such a role could be made by copying and
+ * never be changed again.
+ */
+export const ROLE_CHANGE_BODY_LIMIT_BYTES = 64 * 1024
+const ROLE_CHANGE_PATH = /^\/api\/projects\/[^/]+\/roles\/change$/
 
 const DEFAULT_PORTS: Readonly<Record<string, string>> = { 'http:': '80', 'https:': '443' }
 
@@ -72,8 +80,10 @@ export const originAndTypeGuard = (appOrigin: string, logger: Logger): Middlewar
 }
 
 /** 413 payload_too_large above the limit, whether or not Content-Length is sent. */
-export const apiBodyLimit = (): MiddlewareHandler =>
-  bodyLimit({
-    maxSize: API_BODY_LIMIT_BYTES,
-    onError: (c) => c.json(fail('payload_too_large'), 413),
-  })
+export const apiBodyLimit = (): MiddlewareHandler => {
+  const limitTo = (maxSize: number): MiddlewareHandler =>
+    bodyLimit({ maxSize, onError: (c) => c.json(fail('payload_too_large'), 413) })
+  const usual = limitTo(API_BODY_LIMIT_BYTES)
+  const roleChange = limitTo(ROLE_CHANGE_BODY_LIMIT_BYTES)
+  return (c, next) => (ROLE_CHANGE_PATH.test(c.req.path) ? roleChange : usual)(c, next)
+}

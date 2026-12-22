@@ -2,6 +2,7 @@
 // role, the person who may change roles, and the two places that tell the screen about it (`admin`
 // of app_project_roles, `sole_manager` of app_account_people). The helpers are private: the tests
 // run them as the owner of the database.
+import { readFileSync } from 'node:fs'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { adminRoleKeys } from '../../libs/definition/src/install/admin-roles.ts'
@@ -72,6 +73,22 @@ describe('an administrator role: app_role_is_admin and adminRoleKeys agree', () 
     const document = { roles: { r: role } } as Parameters<typeof adminRoleKeys>[0]
     expect(adminRoleKeys(document)).toEqual(expected ? ['r'] : [])
   })
+})
+
+// The rows isAdminRole and isRestrictedRole read as well: three answers to one question.
+it('app_role_is_admin answers every row of tools/fixtures/role_power.json as written', async () => {
+  const file = new URL('../../tools/fixtures/role_power.json', import.meta.url)
+  const { cases } = JSON.parse(readFileSync(file, 'utf8')) as {
+    cases: readonly { id: string; role: unknown; admin: boolean }[]
+  }
+  expect(cases.length).toBeGreaterThan(30)
+  expect(cases.filter(({ admin }) => admin).length).toBeGreaterThan(1)
+  for (const { id, role, admin } of cases) {
+    const r = await owner.query<{ v: boolean | null }>('select app_role_is_admin($1::jsonb) as v', [
+      JSON.stringify(role),
+    ])
+    expect(r.rows[0]?.v, id).toBe(admin)
+  }
 })
 
 describe('who may change roles (app_definition_editor)', () => {

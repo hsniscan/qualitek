@@ -72,7 +72,7 @@ export const readRoles = async (tx: ScopedDb, caller: Caller): Promise<readonly 
     roleRow,
     await run(
       tx,
-      sql`select role_key, label, party_kind, needs_party, sees_all, restricted, assignable
+      sql`select role_key, label, party_kind, needs_party, sees_all, restricted, assignable, admin
             from public.app_project_roles(${args(caller)})`,
     ),
   )

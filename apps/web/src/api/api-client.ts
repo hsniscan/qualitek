@@ -10,6 +10,7 @@ import {
   type FieldError,
 } from './contract.ts'
 import { installProblems } from './install-problems.ts'
+import { roleRefusal } from './role-refusals.ts'
 
 // Same envelope as apps/api: { success, data, error }. Every answer is external data: validated.
 const errorEnvelopeSchema = z.object({
@@ -78,11 +79,13 @@ function projectIdOf(details: unknown): string | null {
 function toApiError(code: string, details: unknown): ApiResult<never> {
   if (!isServerErrorCode(code)) return failure('unknown_error')
   const retry = retryDetailsSchema.safeParse(details)
+  const refusal = roleRefusal(code, details)
   return failure(code, {
     fields: code === 'validation_failed' ? fieldErrors(details) : [],
     retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : null,
     ...(code === 'install_rejected' ? { problems: installProblems(details) } : {}),
     ...(code === 'already_member' ? { projectId: projectIdOf(details) } : {}),
+    ...(refusal === undefined ? {} : { roleRefusal: refusal }),
   })
 }
 

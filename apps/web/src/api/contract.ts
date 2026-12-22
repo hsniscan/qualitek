@@ -1,6 +1,8 @@
+import type { RoleRefusal } from './role-refusals.ts'
+
 // The HTTP contract shared with apps/api: auth (decision 0010, section 8), company accounts and
 // projects (decision 0011, section 6), package installation (decision 0012, section 7), people and
-// invitations (decision 0013, section 12). Lists, not prose: the messages test iterates them so
+// invitations (decision 0013, section 12), roles (decision 0014, section 15). Lists, not prose: the messages test iterates them so
 // every code and every field/rule pair the server can send has a label in tr and en. The shape of
 // each answer is next to the client that reads it (*-client.ts).
 
@@ -50,6 +52,24 @@ export const SERVER_ERROR_CODES = [
   'invitation_expired',
   'invitation_outdated',
   'invitation_unavailable',
+  // Changing the roles; party_not_allowed and field_read_only come with writing records.
+  'invalid_change',
+  'role_unknown',
+  'party_required',
+  'party_mismatch',
+  'role_escalation',
+  'party_not_allowed',
+  'field_read_only',
+  'definition_changed',
+  'not_latest',
+  'role_in_use',
+  'role_has_duty',
+  'role_name_taken',
+  'role_limit_reached',
+  'no_admin_role',
+  'no_definition_editor',
+  'role_rejected',
+  'role_change_limit_reached',
 ] as const
 
 /** Codes the page produces itself: no response at all, or a response it cannot read. */
@@ -186,6 +206,8 @@ export interface ApiError {
   readonly problems?: readonly InstallProblem[]
   /** Only with already_member: the project the person is in, when the server says which. */
   readonly projectId?: string | null
+  /** Only with a refusal of a role change that says more than its code. */
+  readonly roleRefusal?: RoleRefusal
 }
 
 export type ApiResult<T> =

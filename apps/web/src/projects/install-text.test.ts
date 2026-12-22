@@ -145,8 +145,8 @@ describe('other failures while installing or undoing', () => {
     ],
     [
       'install_not_current',
-      'Bu kurulum artık projenin geçerli kurulumu değil. Projenin son durumuna bakın.',
-      "This is no longer the project's current installation. Check how the project looks now.",
+      'Bu kurulum artık projenin geçerli kurulumu değil. Projede bir rol değiştirildiyse kurulum bir daha geri alınamaz. Projenin son durumuna bakın.',
+      "This is no longer the project's current installation. Once a role of the project has been changed, the installation can no longer be undone. Check how the project looks now.",
     ],
     [
       'project_archived',

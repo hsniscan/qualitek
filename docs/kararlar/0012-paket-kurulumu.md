@@ -278,7 +278,7 @@ Parametreler için `DefinitionError` isteğe bağlı bir `params` alanı (`Reado
   - `revert_limit_reached`: "Bu projenin son kurulum hakkı kullanıldı; kurulum geri alınamaz. Farklı paketler gerekiyorsa yeni bir proje açın." / "This project has used its last installation; it cannot be undone. If you need different packages, create a new project."
   - `state_changed`: "Proje bu sırada değişti. Son durumuna bakıp yeniden deneyin." / "The project changed in the meantime. Check how it looks now and try again."
   - `already_reverted`: "Bu kurulum zaten geri alınmış." / "This installation has already been undone."
-  - `install_not_current`: "Bu kurulum artık projenin geçerli kurulumu değil. Projenin son durumuna bakın." / "This is no longer the project's current installation. Check how the project looks now."
+  - `install_not_current`: "Bu kurulum artık projenin geçerli kurulumu değil. Projede bir rol değiştirildiyse kurulum bir daha geri alınamaz. Projenin son durumuna bakın." / "This is no longer the project's current installation. Once a role of the project has been changed, the installation can no longer be undone. Check how the project looks now." (ortadaki cümle karar 0014 §14 ile eklendi)
   - `project_archived`: "Arşivlenmiş projede paket kurulamaz ve kurulum geri alınamaz." / "Packages cannot be installed or undone in an archived project."
   - `conflict`: "Bu istek başka bir işlemle çakıştı. Projenin son durumuna bakıp yeniden deneyin." / "This request clashed with another one. Check how the project looks now and try again."
   - `member_inactive`: §6'daki ileti.

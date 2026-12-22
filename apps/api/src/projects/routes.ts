@@ -1,6 +1,6 @@
 // Company accounts and projects (decision 0011 §6): the project list, account and project
 // creation, reading one project, and what is registered from other folders: installing its packages
-// (install/) and its people (people/). Every route needs a session.
+// (install/), its roles (roles/) and its people (people/). Every route needs a session.
 import { Hono, type Context } from 'hono'
 import type { AccountRole } from '@qualitek/db/query'
 import type { AuthStore } from '../auth/auth-store.ts'
@@ -29,12 +29,16 @@ import type {
 } from './project-store.ts'
 import { projectRoute, type ScopeRunner } from './project-route.ts'
 import { readProject, type BeforeRead } from './project-view.ts'
+import type { RateLimiter } from '../packages/rate-limit.ts'
+import { createRoleLimiter, roleRoutes } from './roles/routes.ts'
 import { validateAccountCreate, validateProjectCreate, type FieldProblem } from './validation.ts'
 
 export interface ProjectsDeps {
   readonly store: ProjectStore
   /** runInProjectScope on the application's Kysely instance. */
   readonly runScope: ScopeRunner
+  /** The requests one person may send to change roles; the application makes its own when left out. */
+  readonly roleLimiter?: RateLimiter
 }
 
 interface RouteContext {
@@ -223,5 +227,6 @@ export function projectRoutes(
   })
   installRoutes(app, scoped, { store, packages: context.packages, logger })
   projectPeopleRoutes(app, scoped, { appOrigin: context.appOrigin, logger })
+  roleRoutes(app, scoped, { limiter: deps.roleLimiter ?? createRoleLimiter(), logger })
   return app
 }
