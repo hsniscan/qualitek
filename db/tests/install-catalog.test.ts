@@ -1,8 +1,8 @@
 // The guarantees of 0009_package_install.sql that do not depend on a flow (decision 0012 §5, §6):
-// the four functions (one of 0018) and two private routines in the catalog, shadowing by temporary objects, the
-// trigger's settings, and the table classes behind "may this installation be undone" with the
-// foreign keys and indexes they rest on. Each class check is proven by breaking the schema inside
-// a transaction that is rolled back.
+// the four functions (one of 0018) and two private routines in the catalog, shadowing by temporary
+// objects, the trigger's settings, and the table classes behind "may this installation be undone"
+// with the foreign keys and indexes they rest on. Each class check is proven by breaking the schema
+// inside a transaction that is rolled back.
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newAccount, newProject, newUserWithSession } from './helpers/accounts.ts'
