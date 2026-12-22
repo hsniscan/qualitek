@@ -42,6 +42,14 @@ import {
   sibling,
 } from './people-members.ts'
 import { ROLES, memberOf, newParty, partyAdd, partyUpdate } from './people.ts'
+import {
+  activate,
+  currentRoles,
+  definitionLock,
+  without,
+  writeChange,
+  writeUndo,
+} from './role-change.ts'
 import { insertRow } from './seed.ts'
 import { ACTING_ROLES, SUBMITTED_AT, freshStep } from './steps.ts'
 
@@ -269,6 +277,39 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     },
     // The project has members; the locks are the same as those of an undo that goes through.
     outcome: 'in_use',
+    account: 'share',
+    project: 'no key update',
+  },
+  // The role of the person and of both invitations goes away, so all three are written.
+  'a role is taken away': {
+    scope: 'write',
+    functions: ['app_definition_lock', 'app_definition_activate'],
+    act: async (c, { at }) => {
+      const lock = await definitionLock(c, at.boss.token, at.projectId)
+      if (lock.outcome !== 'locked') return lock.outcome
+      const roles = without(await currentRoles(c, at.projectId), 'viewer')
+      const { patchId } = await writeChange(c, at.boss, at, roles)
+      const done = await activate(c, at.boss.token, at.projectId, patchId, 'client_qc')
+      return [done.outcome, done.moved, done.revoked].join(' ')
+    },
+    outcome: 'activated 1 2',
+    account: 'share',
+    project: 'no key update',
+  },
+  'a change of roles is taken back': {
+    scope: 'write',
+    functions: ['app_definition_lock', 'app_definition_activate'],
+    act: async (c, { at }) => {
+      const lock = await definitionLock(c, at.boss.token, at.projectId)
+      if (lock.outcome !== 'locked') return lock.outcome
+      const roles = { ...(await currentRoles(c, at.projectId)), fresh: ROLES.viewer }
+      const change = await writeChange(c, at.boss, at, roles)
+      const first = await activate(c, at.boss.token, at.projectId, change.patchId)
+      const undo = await writeUndo(c, at.boss, at, change)
+      const second = await activate(c, at.boss.token, at.projectId, undo.patchId)
+      return [first.outcome, second.outcome].join(' ')
+    },
+    outcome: 'activated activated',
     account: 'share',
     project: 'no key update',
   },

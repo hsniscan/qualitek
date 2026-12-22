@@ -65,6 +65,7 @@ Yeni hesabın ve projenin kimliğini istemci üretir ve isteğe koyar (form baş
   | --- | --- | --- | --- |
   | Kayıt yazan rota | Hiç | `for share` | `runInProjectScope` (`projectLock: 'share'`) |
   | Taraf, davet açma ve geri çekme, üye değiştirme ve çıkarma, sahibin projeye katılması | `for share` | `for no key update` | `app_people_lock` |
+  | Rol değişikliği ve geri alınması | `for share` | `for no key update` | `app_definition_lock`, içinde `app_people_lock` |
   | Paket kurulumu ve geri alınması | `for share` | `for no key update` | `app_project_install_owner` |
   | Davet kabulü (proje rotası değil) | `for share` | `for no key update`, sonra davet satırı | `app_invitation_accept` |
   | Firma hesabından çıkarma (proje rotası değil) | `for no key update` | Üyeliği ya da daveti kapanan projeler, kimlik sırasıyla, `for no key update` | `app_account_person_remove` |

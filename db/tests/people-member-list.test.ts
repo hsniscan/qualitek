@@ -342,25 +342,26 @@ describe('app_account_people', () => {
     expect(await find(at, person)).toMatchObject({ person_removed: false, active: false })
   })
 
-  it('sole_manager: no other active member of the project has a restricted role', async () => {
+  // With roles that have some power but are no administrator's: role-change-criteria.test.ts.
+  it('sole_manager: no other active member of the project has an administrator role', async () => {
     const at = await installedFirm(app)
     const second = await sibling(app, at)
     const sole = (user: User, projectId = at.projectId): Promise<boolean | undefined> =>
       project(at, user, projectId).then((p) => p?.sole_manager)
     expect(await sole(at.boss)).toBe(true)
-    const editor = await memberOf(app, owner, at, { roles: ['viewer', 'editor'], active: false })
+    const other = await memberOf(app, owner, at, { roles: ['viewer', 'boss'], active: false })
     const plain = await memberOf(app, owner, at, { roles: ['viewer', 'no_such_role'] })
-    expect([await sole(at.boss), await sole(editor), await sole(plain)]).toEqual([
+    expect([await sole(at.boss), await sole(other), await sole(plain)]).toEqual([
       true,
       false,
       false,
     ])
-    await setProjectMemberActive(owner, at.projectId, editor.id, true)
-    expect([await sole(at.boss), await sole(editor)]).toEqual([false, false])
+    await setProjectMemberActive(owner, at.projectId, other.id, true)
+    expect([await sole(at.boss), await sole(other)]).toEqual([false, false])
     // The other project has only the one who installed it.
     expect(await sole(at.boss, second.projectId)).toBe(true)
     await setProjectMemberActive(owner, at.projectId, at.boss.id, false)
-    expect([await sole(at.boss), await sole(editor)]).toEqual([false, true])
+    expect([await sole(at.boss), await sole(other)]).toEqual([false, true])
   })
 
   it('open_invitations: to and by the person, in this account, each once, unclosed ones', async () => {

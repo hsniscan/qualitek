@@ -210,7 +210,7 @@ Göç dosyaları adla anılır; numarayı birleştirme sırası verir (numara at
 | İşlev | Sütunlar |
 | --- | --- |
 | `app_project_people_level` | tek değer (`text`) |
-| `app_project_roles` | `role_key`, `label` (`jsonb`), `party_kind`, `needs_party`, `sees_all`, `restricted`, `assignable` |
+| `app_project_roles` | `role_key`, `label` (`jsonb`), `party_kind`, `needs_party`, `sees_all`, `restricted`, `assignable`; 0020'den beri `admin` (yönetici rolü mü) |
 | `app_project_members` | `member_id`, `user_id`, `display_name`, `email`, `role_keys` (`text[]`), `party_id` (boş olabilir), `active`, `is_account_owner`, `person_removed`, `activated_at`, `can_change` |
 | `app_project_invitations` | `invitation_id`, `email` (gizlenmişse boş), `role_keys` (`text[]`), `party_id`, `state` (`open`, `accepted`, `revoked`, `expired`), `created_at`, `expires_at`, `can_change` |
 | `app_invitation_create` | `outcome`, `replaced` (`boolean`; `created` sonucunda boş olamaz) |
@@ -220,7 +220,7 @@ Göç dosyaları adla anılır; numarayı birleştirme sırası verir (numara at
 | `app_account_events` | `event_id`, `action`, `created_at`, `user_id`, `user_name`, `actor_id`, `actor_name` |
 | `app_account_person_remove` | `outcome`, `projects`, `invitations` (`int4`; `removed` sonucunda dolu) |
 
-- `projects` öğesi: `{ "id", "name", "active", "party": { "id", "name", "kind" } ya da null, "roles": [{ "key", "label" }], "sole_manager" }`. Tanımda artık olmayan rol listede kalır, `label` değeri `null` olur.
+- `projects` öğesi: `{ "id", "name", "active", "party": { "id", "name", "kind" } ya da null, "roles": [{ "key", "label" }], "sole_manager" }`. Tanımda artık olmayan rol listede kalır, `label` değeri `null` olur. `sole_manager`, 0020'den beri yönetim yetkili role değil **yönetici rolüne** bakar (karar 0014 §13): geride yönetici rolü işleyen başka etkin üye yoksa doğrudur; tarafsız üyedeki taraf isteyen rol sayılmaz.
 - `role_labels` boş (`null`) öğe içermez: tanımda artık olmayan rol atlanır. Kişi daveti yine görür, kabul edince `outdated` alır.
 - `masked_email` tam olarak bir karakter, üç `•`, `@`, bir karakter, üç `•`: `a•••@o•••`. Başka biçim 500 verir.
 
@@ -239,7 +239,7 @@ Göç dosyaları adla anılır; numarayı birleştirme sırası verir (numara at
 | `app_project_member_set(p_token_hash, p_project_id, p_member_id, p_role_keys, p_party_id, p_expect_active)` | Rol ve taraf; pasifse etkinleştirir, o e-postaya açık daveti geri çeker (§7). `p_expect_active`: çağıranın üyeyi etkin görüp görmediği; boşsa `QK010` | `updated`, `state_changed` (üyenin durumu görülenden farklı), `person_removed`, `project_archived`, `setup_pending`, `app_role_check` sonuçları |
 | `app_project_join(p_token_hash, p_project_id, p_role_keys, p_party_id)` | Etkin sahip kendi satırını açar ya da etkinleştirir (§7) | `joined`, `already_member`, `project_archived`, `setup_pending`, `app_role_check` sonuçları |
 | `app_project_member_deactivate(p_token_hash, p_project_id, p_member_id)` | §7 | `deactivated` (tekrarda da), `role_not_allowed` (§3, dokunma kuralı) |
-| `app_account_people(p_token_hash, p_account_id)` | Sahipler ve projelerdeki üyeler, pasif olanlar işaretli: ad, e-posta, sahip mi, etkin mi, firma hesabından çıkarılmış mı, projeleri, taraf ve rolleri (etiketleriyle), kişinin tek yönetim yetkilisi olduğu projeler, `open_invitations` (bu firma hesabının projelerinde ona yapılmış ve onun yaptığı davetlerin sayısı; `app_invitations_withdraw`'un dokunacağı kümeyle aynı, yani kapanmamış ve e-postası gizlenmemiş; iki yönden de sayılan davet bir kez; bir test `app_account_person_remove` sonucuyla karşılaştırır); yalnız sahip | satırlar |
+| `app_account_people(p_token_hash, p_account_id)` | Sahipler ve projelerdeki üyeler, pasif olanlar işaretli: ad, e-posta, sahip mi, etkin mi, firma hesabından çıkarılmış mı, projeleri, taraf ve rolleri (etiketleriyle), kişinin tek yöneticisi olduğu projeler (`sole_manager`), `open_invitations` (bu firma hesabının projelerinde ona yapılmış ve onun yaptığı davetlerin sayısı; `app_invitations_withdraw`'un dokunacağı kümeyle aynı, yani kapanmamış ve e-postası gizlenmemiş; iki yönden de sayılan davet bir kez; bir test `app_account_person_remove` sonucuyla karşılaştırır); yalnız sahip | satırlar |
 | `app_account_events(p_token_hash, p_account_id)` | Son 50 hesap olayı: kim, kimi, ne zaman, ne yaptı; yalnız sahip | satırlar |
 | `app_account_owner_add(p_token_hash, p_account_id, p_user_id)` | §8. 3d-2b'de yeniden tanımlanır: kilit altında, etkin sahip denetiminden sonra, firma hesabından çıkarılmış kişiye `person_not_found` döner; kendiliğinden `person_restored` yazmaz | `added` (tekrarda da), `account_inactive`, `person_not_found` |
 | `app_account_owner_remove(p_token_hash, p_account_id, p_user_id)` | §8 | `removed`, `last_owner`, `person_not_found` |
