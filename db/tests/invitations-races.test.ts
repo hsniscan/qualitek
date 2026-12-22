@@ -1,7 +1,7 @@
 // Invitations on two real connections (decision 0013 §9, §10): the lock order, who waits and who
-// does not, and what is asked again after the wait. The functions run as the application role; a
-// step that has no function yet (taking somebody out of the company) is done by the owner under the
-// lock that function will take.
+// does not, and what is asked again after the wait. The functions run as the application role; what
+// no function does (suspending an account, archiving a project, a change made past the functions) is
+// done by the owner under the lock such a change takes.
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -18,11 +18,18 @@ import {
   registered,
   sent,
   storedInvitations,
-  takeOut,
 } from './helpers/invitations.ts'
 import type { Sent } from './helpers/invitations.ts'
-import { backendPid, newFirm, storedEvents, untilWaiting } from './helpers/membership.ts'
+import {
+  addSecondOwner,
+  backendPid,
+  newFirm,
+  ownerRemove,
+  storedEvents,
+  untilWaiting,
+} from './helpers/membership.ts'
 import type { Firm } from './helpers/membership.ts'
+import { memberDeactivate, memberId, personRemove, removed } from './helpers/people-members.ts'
 import {
   ROLES,
   emailOf,
@@ -142,6 +149,50 @@ describe('accepting', () => {
     })
   })
 
+  it('a double click: the state is read before the row, so the second one is never used', async () => {
+    // The first request commits after the second one began to ask for the state and before it got
+    // the answer. The row read afterwards then says who accepted it; a row read before would not,
+    // and the answer would be 'used'. For this test, in this scratch database, the helper waits at
+    // an advisory lock and then answers with the real one, so no timing is involved.
+    const GATE = 20131
+    await owner.query(
+      `alter function app_invitation_state(uuid) rename to app_invitation_state_real;
+       create function app_invitation_state(p_invitation_id uuid) returns text
+       language plpgsql volatile set search_path = '' as $$
+       begin
+         perform pg_catalog.pg_advisory_xact_lock_shared(${String(GATE)});
+         return public.app_invitation_state_real(p_invitation_id);
+       end $$`,
+    )
+    try {
+      const invitation = await send()
+      const user = await registered(app, invitation.email)
+      await withPair(db.app, async (first, second) => {
+        // The holder of the gate passes it itself.
+        await first.query('select pg_advisory_lock($1)', [GATE])
+        await first.query('begin')
+        const { outcome } = await invitationAccept(first, user.token, invitation.h1)
+        expect(outcome).toBe('accepted')
+        const pid = await backendPid(second)
+        const waiting = invitationAccept(second, user.token, invitation.h1)
+        await untilWaiting(owner, pid)
+        const lock = await owner.query(
+          'select locktype from pg_locks where pid = $1 and not granted',
+          [pid],
+        )
+        expect(lock.rows).toEqual([{ locktype: 'advisory' }])
+        await first.query('commit')
+        await first.query('select pg_advisory_unlock($1)', [GATE])
+        expect(await waiting).toMatchObject({ outcome: 'replayed', project_id: at.projectId })
+      })
+    } finally {
+      await owner.query(
+        `drop function app_invitation_state(uuid);
+         alter function app_invitation_state_real(uuid) rename to app_invitation_state`,
+      )
+    }
+  })
+
   it('both clicks at the same time: one accepted, one replayed', async () => {
     const invitation = await send()
     const user = await registered(app, invitation.email)
@@ -216,47 +267,115 @@ describe('accepting', () => {
     expect(answer.outcome).toBe('revoked')
   })
 
-  // What app_account_person_remove (3d-2b) will do, under the account lock it takes first.
-  it('the person is taken out of the company while it waits: revoked, or outdated', async () => {
-    const user = await memberOf(app, owner, at, { roles: ['viewer'], active: false })
-    const invitation = await send({ by: manager.id, email: await emailOf(owner, user) })
-    const removal = (withdraw: boolean) => async (holder: pg.Client) => {
-      await lockAccount(holder)
-      await lockProject(holder)
-      await takeOut(holder, at, user)
-      if (withdraw) {
-        await holder.query(
-          `select app_invitations_withdraw(p_project_ids => array[$1::uuid], p_email => $2,
-             p_sender => $3, p_actor => $4, p_event_id => null)`,
-          [at.projectId, invitation.email, user.id, at.boss.id],
-        )
-      }
+  describe('against the functions that end a membership or an ownership, both ways', () => {
+    /** The person accepts first; the other call waits, and its answer is returned. */
+    const acceptedBefore = <T>(
+      user: User,
+      invitation: Sent,
+      other: (c: pg.Client) => Promise<T>,
+    ): Promise<T> =>
+      after(
+        db.app,
+        async (first) => {
+          const { outcome } = await invitationAccept(first, user.token, invitation.h1)
+          expect(outcome).toBe('accepted')
+        },
+        other,
+      )
+    /** The other call comes first and answers `expected`; what the waiting acceptance answers. */
+    const acceptedAfter = async (
+      user: User,
+      invitation: Sent,
+      other: (c: pg.Client) => Promise<unknown>,
+      expected: unknown,
+    ): Promise<string> => {
+      const answer = await after(
+        db.app,
+        async (first) => {
+          expect(await other(first)).toEqual(expected)
+        },
+        (c) => invitationAccept(c, user.token, invitation.h1),
+      )
+      return answer.outcome
     }
-    const accepting = (c: pg.Client): Promise<{ outcome: string }> =>
-      invitationAccept(c, user.token, invitation.h1)
-    // Even if the removal had left the invitation alone.
-    expect((await after(db.owner, removal(false), accepting)).outcome).toBe('outdated')
-    expect((await after(db.owner, removal(true), accepting)).outcome).toBe('revoked')
-    expect((await membership(owner, at, user))?.active).toBe(false)
-  })
 
-  it('a removal waits for a running acceptance and then sees the member', async () => {
-    const invitation = await send()
-    const user = await registered(app, invitation.email)
-    await withPair(db.owner, async (removing, accepting) => {
-      await accepting.query('begin')
-      const { outcome } = await invitationAccept(accepting, user.token, invitation.h1)
-      expect(outcome).toBe('accepted')
-      await removing.query('begin')
-      const pid = await backendPid(removing)
-      const waiting = lockAccount(removing)
-      await untilWaiting(owner, pid)
-      await accepting.query('commit')
-      await waiting
-      await takeOut(removing, at, user)
-      await removing.query('commit')
+    it('taken out of the company first: revoked, and they stay out', async () => {
+      const user = await memberOf(app, owner, at, { roles: ['viewer'], active: false })
+      const invitation = await send({ email: await emailOf(owner, user) })
+      const removal = (c: pg.Client): Promise<unknown> =>
+        personRemove(c, at.boss.token, at.accountId, user.id)
+      expect(await acceptedAfter(user, invitation, removal, removed(0, 1))).toBe('revoked')
+      expect((await membership(owner, at, user))?.active).toBe(false)
+      expect((await storedEvents(owner, at.accountId)).map((e) => e.action)).toEqual([
+        'person_removed',
+      ])
     })
-    expect((await membership(owner, at, user))?.active).toBe(false)
+
+    it('taken out while it waits, had the invitation been left alone: outdated', async () => {
+      const user = await memberOf(app, owner, at, { roles: ['viewer'], active: false })
+      const invitation = await send({ by: manager.id, email: await emailOf(owner, user) })
+      const answer = await after(
+        db.owner,
+        async (holder) => {
+          await lockAccount(holder)
+          await accountEvent(holder, at, user, 'person_removed')
+        },
+        (c) => invitationAccept(c, user.token, invitation.h1),
+      )
+      expect(answer.outcome).toBe('outdated')
+      expect((await membership(owner, at, user))?.active).toBe(false)
+    })
+
+    it('taken out of the company after: the removal sees the new member and ends it', async () => {
+      const user = await memberOf(app, owner, at, { roles: ['viewer'], active: false })
+      const invitation = await send({ email: await emailOf(owner, user) })
+      const answer = await acceptedBefore(user, invitation, (c) =>
+        personRemove(c, at.boss.token, at.accountId, user.id),
+      )
+      expect(answer).toEqual(removed(1, 0))
+      expect((await membership(owner, at, user))?.active).toBe(false)
+    })
+
+    it('taken out of the project first: revoked; after: the membership ends', async () => {
+      const user = await memberOf(app, owner, at, { roles: ['viewer'], active: false })
+      const id = await memberId(owner, at.projectId, user)
+      const address = await emailOf(owner, user)
+      const ending = (c: pg.Client): Promise<string> =>
+        memberDeactivate(c, manager.token, at.projectId, id)
+      const early = await send({ email: address })
+      expect(await acceptedAfter(user, early, ending, 'deactivated')).toBe('revoked')
+      expect((await membership(owner, at, user))?.active).toBe(false)
+      const late = await send({ email: address })
+      expect(await acceptedBefore(user, late, ending)).toBe('deactivated')
+      expect((await membership(owner, at, user))?.active).toBe(false)
+    })
+
+    it('the sender stops being an owner first: outdated; after: the member stays', async () => {
+      const second = await addSecondOwner(app, owner, at.accountId)
+      const third = await addSecondOwner(app, owner, at.accountId)
+      const ending =
+        (sender: User) =>
+        (c: pg.Client): Promise<unknown> =>
+          ownerRemove(c, at.boss.token, at.accountId, sender.id)
+      const early = await send({ by: second.id })
+      const refused = await registered(app, early.email)
+      const outcome = await acceptedAfter(refused, early, ending(second), { outcome: 'removed' })
+      expect(outcome).toBe('outdated')
+      expect(await membership(owner, at, refused)).toBeUndefined()
+      const late = await send({ by: third.id })
+      const user = await registered(app, late.email)
+      expect(await acceptedBefore(user, late, ending(third))).toEqual({ outcome: 'removed' })
+      expect((await membership(owner, at, user))?.active).toBe(true)
+    })
+
+    it('the sender is taken out of the company first: revoked', async () => {
+      const invitation = await send({ by: manager.id })
+      const user = await registered(app, invitation.email)
+      const removal = (c: pg.Client): Promise<unknown> =>
+        personRemove(c, at.boss.token, at.accountId, manager.id)
+      expect(await acceptedAfter(user, invitation, removal, removed(1, 1))).toBe('revoked')
+      expect(await membership(owner, at, user)).toBeUndefined()
+    })
   })
 
   it.each<[string, string, string]>([

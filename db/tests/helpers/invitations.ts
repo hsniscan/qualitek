@@ -1,6 +1,6 @@
 // Helpers for the invitation function tests (decision 0013, İş 3d-2c). Every value is made up
 // (rule 9). The five functions run as the application role; what no function offers (an expired
-// invitation, somebody taken out of the company before 3d-2b) is written by the owner.
+// invitation) or a test wants without its other effects (takeOut) is written by the owner.
 import { createHash, randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import type { User } from './accounts.ts'
