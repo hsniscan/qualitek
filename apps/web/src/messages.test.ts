@@ -187,13 +187,13 @@ describe('wording for company accounts and projects', () => {
   it.each([
     [
       'account_limit_reached',
-      'Açabileceğiniz firma hesabı sayısına ulaştınız. Daha fazlası için destek ile iletişime geçin.',
-      'You have reached the number of company accounts you can create. Contact support if you need more.',
+      'Açabileceğiniz firma hesabı sayısına ulaştınız.',
+      'You have reached the number of company accounts you can create.',
     ],
     [
       'project_limit_reached',
-      'Bu firma hesabında açılabilecek proje sayısına ulaşıldı. Daha fazlası için destek ile iletişime geçin.',
-      'This company account has reached the number of projects it can have. Contact support if you need more.',
+      'Bu firma hesabında açılabilecek proje sayısına ulaşıldı.',
+      'This company account has reached the number of projects it can have.',
     ],
     [
       'error_conflict',
