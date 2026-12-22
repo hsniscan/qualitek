@@ -1,0 +1,305 @@
+// The paths that lock an account or a project row (decision 0011 §4, the lock table), each as the
+// API walks it: the project scope first where the route has one, then the work inside it. Used to
+// hold any two of them against each other. A path of a new function that locks is added here;
+// scope-deadlocks.test.ts fails for one that is missing. Every value is made up (rule 9).
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { createKysely } from '../../src/kysely.ts'
+import type { Database } from '../../src/kysely.ts'
+import { runInProjectScope } from '../../src/scope.ts'
+import type { ProjectScope } from '../../src/scope.ts'
+import type { ScratchDatabase } from '../../src/testing/scratch.ts'
+import type { Kysely } from 'kysely'
+import { projectCreate } from './accounts.ts'
+import type { User } from './accounts.ts'
+import {
+  install,
+  installLock,
+  installRoles,
+  uninstallRoles,
+  writeInstall,
+  writeRecord,
+  writeRevert,
+} from './install.ts'
+import type { InstallRows } from './install.ts'
+import {
+  invitationAccept,
+  invitationCreate,
+  invitationRevoke,
+  registered,
+  sent,
+} from './invitations.ts'
+import type { Sent } from './invitations.ts'
+import { addSecondOwner, backendPid, newFirm, ownerAdd, ownerRemove } from './membership.ts'
+import type { Firm } from './membership.ts'
+import {
+  memberDeactivate,
+  memberId,
+  memberSet,
+  personRemove,
+  projectJoin,
+} from './people-members.ts'
+import { ROLES, memberOf, newParty, partyAdd, partyUpdate } from './people.ts'
+import { insertRow } from './seed.ts'
+
+/** One installed project in which every path below succeeds. */
+export interface LockScene {
+  readonly at: Firm
+  readonly rows: InstallRows
+  readonly party: string
+  readonly manager: User
+  readonly person: User
+  readonly member: string
+  /** Owns the account and is in no project. */
+  readonly secondOwner: User
+  readonly guest: User
+  readonly toAccept: Sent
+  readonly toRevoke: Sent
+}
+
+export async function lockScene(app: pg.ClientBase, owner: pg.ClientBase): Promise<LockScene> {
+  const at = await newFirm(app)
+  const rows = await install(app, at.boss, at, { schema_version: 1, roles: ROLES })
+  const party = await newParty(app, at, 'client')
+  const person = await memberOf(app, owner, at, { roles: ['viewer'], partyId: party })
+  const toAccept = await sent(owner, at, { partyId: party })
+  return {
+    at,
+    rows,
+    party,
+    person,
+    member: await memberId(owner, at.projectId, person),
+    manager: await memberOf(app, owner, at, { roles: ['lead'] }),
+    secondOwner: await addSecondOwner(app, owner, at.accountId),
+    guest: await registered(app, toAccept.email),
+    toAccept,
+    toRevoke: await sent(owner, at, { partyId: party }),
+  }
+}
+
+/** The strongest lock another connection would meet on a row. */
+export type RowLock = 'none' | 'key share' | 'share' | 'no key update' | 'update'
+
+export interface LockPath {
+  /**
+   * The scope the route opens: `record` locks the project FOR SHARE (a route that writes records),
+   * `write` locks nothing itself, `none` is a call that belongs to no project route.
+   */
+  readonly scope: 'record' | 'write' | 'none'
+  /** The functions of the application role that lock in this path. */
+  readonly functions: readonly string[]
+  readonly act: (client: pg.ClientBase, s: LockScene, scope: ProjectScope | null) => Promise<string>
+  readonly outcome: string
+  /** What is held on the account and the project row once the work is done. */
+  readonly account: RowLock
+  readonly project: RowLock
+}
+
+const people = (name: string, outcome: string, act: LockPath['act']): LockPath => ({
+  scope: 'write',
+  functions: [name],
+  act,
+  outcome,
+  account: 'share',
+  project: 'no key update',
+})
+
+const onAccount = (name: string, outcome: string, act: LockPath['act']): LockPath => ({
+  scope: 'none',
+  functions: [name],
+  act,
+  outcome,
+  account: 'no key update',
+  project: 'none',
+})
+
+export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
+  'a record is written': {
+    scope: 'record',
+    functions: [],
+    act: async (c, { at }, scope) => {
+      const definition = scope?.locked?.definitionVersionId
+      if (typeof definition !== 'string') return 'no definition under the lock'
+      await insertRow(c, 'operation', {
+        account_id: at.accountId,
+        project_id: at.projectId,
+        kind: 'edit',
+        actor_id: at.boss.id,
+        created_by: at.boss.id,
+      })
+      await writeRecord(c, at.boss, at, definition)
+      return 'written'
+    },
+    outcome: 'written',
+    account: 'none',
+    project: 'share',
+  },
+  'a party is added': people('app_party_add', 'created', (c, { at }) =>
+    partyAdd(c, at.boss.token, at.projectId, { name: `Taraf ${randomUUID()}` }),
+  ),
+  'a party is changed': people('app_party_update', 'updated', (c, { at, party }) =>
+    partyUpdate(c, at.boss.token, at.projectId, {
+      id: party,
+      name: `Taraf ${randomUUID()}`,
+      kind: 'client',
+    }),
+  ),
+  'a member is changed': people('app_project_member_set', 'updated', (c, s) =>
+    memberSet(c, s.manager.token, s.at.projectId, s.member, ['client_qc'], s.party),
+  ),
+  'a member is taken out': people('app_project_member_deactivate', 'deactivated', (c, s) =>
+    memberDeactivate(c, s.manager.token, s.at.projectId, s.member),
+  ),
+  'an owner joins': people('app_project_join', 'joined', (c, s) =>
+    projectJoin(c, s.secondOwner.token, s.at.projectId, ['viewer']),
+  ),
+  'an invitation is opened': people('app_invitation_create', 'created', (c, s) =>
+    invitationCreate(c, s.manager.token, s.at.projectId, { partyId: s.party }).then(
+      (r) => r.outcome,
+    ),
+  ),
+  'an invitation is withdrawn': people('app_invitation_revoke', 'revoked', (c, s) =>
+    invitationRevoke(c, s.manager.token, s.at.projectId, s.toRevoke.id),
+  ),
+  'packages are installed': {
+    scope: 'write',
+    functions: ['app_project_install_lock', 'app_project_install_roles'],
+    act: async (c, { at }) => {
+      const lock = await installLock(c, at.boss.token, at.projectId)
+      if (lock.outcome !== 'locked') return lock.outcome
+      const { patchId } = await writeInstall(c, at.boss, at, { roles: ROLES })
+      return (await installRoles(c, at.boss.token, at.projectId, patchId)).outcome
+    },
+    outcome: 'granted',
+    account: 'share',
+    project: 'no key update',
+  },
+  'an installation is undone': {
+    scope: 'write',
+    functions: ['app_project_install_lock', 'app_project_uninstall_roles'],
+    act: async (c, { at, rows }) => {
+      const lock = await installLock(c, at.boss.token, at.projectId)
+      if (lock.outcome !== 'locked') return lock.outcome
+      const revertId = await writeRevert(c, at.boss, at, rows)
+      return (await uninstallRoles(c, at.boss.token, at.projectId, revertId)).outcome
+    },
+    // The project has members; the locks are the same as those of an undo that goes through.
+    outcome: 'in_use',
+    account: 'share',
+    project: 'no key update',
+  },
+  'an invitation is accepted': {
+    scope: 'none',
+    functions: ['app_invitation_accept'],
+    act: (c, s) => invitationAccept(c, s.guest.token, s.toAccept.h1).then((r) => r.outcome),
+    outcome: 'accepted',
+    account: 'share',
+    project: 'no key update',
+  },
+  'a person is taken out of the account': {
+    ...onAccount('app_account_person_remove', 'removed', (c, s) =>
+      personRemove(c, s.at.boss.token, s.at.accountId, s.person.id).then((r) => r.outcome),
+    ),
+    project: 'no key update',
+  },
+  'an owner is added': onAccount('app_account_owner_add', 'added', (c, s) =>
+    ownerAdd(c, s.at.boss.token, s.at.accountId, s.person.id).then((r) => r.outcome),
+  ),
+  'an owner is removed': onAccount('app_account_owner_remove', 'removed', (c, s) =>
+    ownerRemove(c, s.at.boss.token, s.at.accountId, s.secondOwner.id).then((r) => r.outcome),
+  ),
+  'a project is opened': onAccount('app_project_create', 'created', (c, s) =>
+    projectCreate(c, s.at.boss.token, s.at.accountId).then((r) => r.outcome),
+  ),
+}
+
+/** One connection of the application role and the Kysely instance whose scopes run on it. */
+export interface Lane {
+  readonly kysely: Kysely<Database>
+  readonly client: pg.ClientBase
+  readonly pid: number
+  readonly end: () => Promise<void>
+}
+
+export async function openLane(db: ScratchDatabase): Promise<Lane> {
+  // One connection that is never given up: what a scope runs on is `client`.
+  const pool = new pg.Pool({ ...db.appConfig, max: 1, idleTimeoutMillis: 0 })
+  const client = await pool.connect()
+  const pid = await backendPid(client)
+  client.release()
+  return { kysely: createKysely(pool), client, pid, end: () => pool.end() }
+}
+
+/** Ends a walk without keeping what it wrote, so that one scene serves every walk. */
+class Undo extends Error {
+  readonly outcome: string
+  constructor(outcome: string) {
+    super('undone')
+    this.outcome = outcome
+  }
+}
+
+/** A place where a transaction stands until the test lets it go on. */
+export interface Gate {
+  readonly opened: Promise<void>
+  readonly open: () => void
+}
+
+export function gate(): Gate {
+  let open: () => void = () => undefined
+  const opened = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return {
+    opened,
+    open: () => {
+      open()
+    },
+  }
+}
+
+export interface Pauses {
+  /** Awaited inside the scope, before the work. */
+  readonly beforeAct: () => Promise<void>
+  /** Awaited after the work, with everything still locked. */
+  readonly beforeEnd: () => Promise<void>
+}
+
+/** Walks the path in one transaction, undone at its end; its outcome, or the SQLSTATE. */
+export async function walk(
+  lane: Lane,
+  path: LockPath,
+  s: LockScene,
+  pauses: Pauses,
+): Promise<string> {
+  const body = async (scope: ProjectScope | null): Promise<never> => {
+    await pauses.beforeAct()
+    const outcome = await path.act(lane.client, s, scope)
+    await pauses.beforeEnd()
+    throw new Undo(outcome)
+  }
+  const { token, id } = s.at.boss
+  const request = {
+    tokenHash: token,
+    userId: id,
+    projectId: s.at.projectId,
+    mode: 'write',
+  } as const
+  try {
+    if (path.scope === 'none') {
+      await lane.kysely.transaction().execute(() => body(null))
+    } else {
+      await runInProjectScope(
+        lane.kysely,
+        path.scope === 'record' ? { ...request, projectLock: 'share' } : request,
+        (_tx, scope) => body(scope),
+      )
+    }
+    return 'no access'
+  } catch (error) {
+    if (error instanceof Undo) return error.outcome
+    const { code } = error as { code?: unknown }
+    if (typeof code === 'string') return code
+    throw error
+  }
+}
