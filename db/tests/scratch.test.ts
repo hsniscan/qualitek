@@ -38,6 +38,19 @@ describe('test runs that change the roles at the same moment', () => {
     expect(calls).toBe(4)
   })
 
+  it.each(['pg_authid_rolname_index', 'pg_auth_members_role_member_index'])(
+    'are repeated when both create the role on a new server (%s)',
+    async (index) => {
+      let calls = 0
+      await pastRoleCollisions(() => {
+        calls += 1
+        const message = `duplicate key value violates unique constraint "${index}"`
+        return calls < 2 ? Promise.reject(new Error(message)) : Promise.resolve()
+      })
+      expect(calls).toBe(2)
+    },
+  )
+
   it('are given up in the end', async () => {
     await expect(pastRoleCollisions(() => Promise.reject(collision()))).rejects.toThrow(
       'tuple concurrently updated',
