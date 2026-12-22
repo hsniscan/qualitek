@@ -58,6 +58,9 @@ revoke all on function app_account_open_invitations(pg_catalog.uuid) from public
 -- withdrawn, or they would be a member and hold a usable invitation; and somebody who had been
 -- taken out of the company account is taken back ('person_restored'), which only an owner gets as
 -- far as. A membership that is like this already is not written and leaves no operation.
+--
+-- Not for accepting an invitation (0016): there the person who acts and the one who decided are two
+-- people, and the invitation withdrawn here would be the one being accepted.
 create function app_member_activate(p_project_id pg_catalog.uuid, p_user pg_catalog.uuid,
                                     p_role_keys pg_catalog.text[], p_party_id pg_catalog.uuid,
                                     p_actor pg_catalog.uuid, p_action pg_catalog.text)

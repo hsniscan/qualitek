@@ -727,6 +727,8 @@ Göç iki dosyaya bölündü (800 satır sınırı); arada kalınırsa davranı�
 
 Yeni üç yardımcı uygulamaya kapalıdır: `app_member_activate` (üyeliği yazar, daveti geri çeker, gerekiyorsa `person_restored` yazar), `app_member_detail`, `app_account_open_invitations`. Ölçüm (geliştirme makinesi, üç paket büyüklüğünde tanım): 500 üye ve 200 tarafta `app_project_members` 10 ile 17 ms; `app_account_people` 500 kişide 24 ile 39 ms, on projeli ve 5.000 kişili hesapta yaklaşık 230 ms; dokuz projeli ve 400 daveti olan kişinin çıkarılması 96 ms.
 
+**Denetimden İş 4'e kalanlar:** onay satırı, onaylayanın o andaki rolünü ve tarafını taşır; aynı kişi bir kaydın iki ayrı tarafa ait adımlarını onaylayamaz. İşlem geçmişi `created_at` yerine `id` ile sıralanır (eşzamanlı işlemlerde `created_at` sırayı ters gösterebilir). Tarafsız hesap sahibinin belirli bir tarafa ait rol alması `docs/acik-kararlar.md` içinde sorulmuştur.
+
 ## 3d-2c'de netleşenler
 
 3d-2c (`0016_people_invitations.sql`) yazılırken tasarımın sessiz kaldığı yerlerde verilen kararlar.

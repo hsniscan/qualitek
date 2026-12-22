@@ -251,6 +251,16 @@ describe('app_account_people', () => {
   ): Promise<PersonProject | undefined> =>
     (await find(at, user))?.projects.find((p) => p.id === projectId)
 
+  it('somebody who is only in an archived project is listed with it', async () => {
+    const at = await installedFirm(app)
+    const person = await memberOf(app, owner, at, { roles: ['viewer'] })
+    await setProjectStatus(owner, at.projectId, 'archived')
+    const found = (await accountPeople(app, at.boss.token, at.accountId)).find(
+      (p) => p.user_id === person.id,
+    )
+    expect(found).toMatchObject({ active: true, projects: [{ id: at.projectId, active: true }] })
+  })
+
   it('owners and the members of every project, once each, ended ones too; by name', async () => {
     const at = await installedFirm(app)
     const second = await sibling(app, at, 'Aşama İki')
