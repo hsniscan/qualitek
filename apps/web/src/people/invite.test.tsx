@@ -114,9 +114,9 @@ describe('the invitation form', () => {
     // Those for a subcontractor, then the others behind a heading.
     expect(shown).toEqual([
       ['crew', 'reader'],
-      ['lead', 'checker'],
+      ['lead', 'checker', 'inspector'],
     ])
-    expect(text()).toContain('Bu tarafın türüne verilemeyen roller (2)')
+    expect(text()).toContain('Bu tarafın türüne verilemeyen roller (3)')
     expect(getContainer().querySelector<HTMLDetailsElement>('.other-roles')?.open).toBe(false)
     expect(party().options[2]?.textContent).toBe('Deneme Taşeron (Taşeron)')
   })

@@ -22,10 +22,12 @@ import {
   invite,
   memberOf,
   newParty,
+  partyAdd,
   peopleLevel,
   plainRole,
+  projectRoles,
 } from './helpers/people.ts'
-import type { RoleFields } from './helpers/people.ts'
+import type { PartyKind, RoleFields } from './helpers/people.ts'
 import { createScratchDatabase, teardown, withClient } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -86,6 +88,68 @@ describe('the level of a person (app_people_level)', () => {
     })
     const user = await memberOf(app, owner, at, { roles: ['half', 'other'] })
     expect(await levelIn(at, user)).toBeNull()
+  })
+
+  describe('a role that needs a party gives nothing to a member without one', () => {
+    const manage = (party_kind: unknown): RoleFields =>
+      plainRole({ manage_users: true, party_kind })
+
+    it.each<[string, RoleFields, PartyKind, string | null]>([
+      ['the client', manage('client'), 'client', null],
+      ['a subcontractor', manage('subcontractor'), 'subcontractor', null],
+      ['a third party', manage('third_party'), 'third_party', null],
+      ['the main contractor', manage('main_contractor'), 'main_contractor', 'manager'],
+      ['any party', manage('any'), 'client', 'manager'],
+      ['no kind, which means any', manage(undefined), 'client', 'manager'],
+    ])('one for %s', async (_label, role, kind, alone) => {
+      const at = await installedFirm(app, { tried: role, viewer: ROLES.viewer })
+      const roles = ['viewer', 'tried']
+      expect(await levelIn(at, await memberOf(app, owner, at, { roles }))).toBe(alone)
+      const partyId = await newParty(app, at, kind)
+      expect(await levelIn(at, await memberOf(app, owner, at, { roles, partyId }))).toBe('manager')
+    })
+
+    it.each([['joint_venture'], [null]])(
+      'nor does one for a kind nobody knows: %s',
+      async (kind) => {
+        const at = await installedFirm(app, { tried: manage(kind) })
+        expect(await levelIn(at, await memberOf(app, owner, at, { roles: ['tried'] }))).toBeNull()
+      },
+    )
+
+    it('another role of the same person still gives what it gives', async () => {
+      const at = await installedFirm(app, { ...ROLES, client_lead: manage('client') })
+      const user = await memberOf(app, owner, at, { roles: ['client_lead', 'lead'] })
+      expect(await levelIn(at, user)).toBe('manager')
+    })
+
+    it('a row from before the rule: no list, no change, until an owner writes the party', async () => {
+      const at = await installedFirm(app, { ...ROLES, client_lead: manage('client') })
+      // Taken as an owner, who may be without a party; the ownership ended and the row stayed.
+      const user = await memberOf(app, owner, at, { roles: ['client_lead'] })
+      await addAccountMember(owner, at.accountId, user.id, 'owner')
+      expect(await levelIn(at, user)).toBe('owner')
+      await endAccountMember(owner, at.accountId, user.id)
+      expect(await levelIn(at, user)).toBeNull()
+      expect(await projectRoles(app, user.token, at.projectId)).toEqual([])
+      expect(await partyAdd(app, user.token, at.projectId)).toBe('forbidden')
+      // It stays a management role: a manager does not touch who has it.
+      const manager = await memberOf(app, owner, at, { roles: ['lead'] })
+      expect(
+        await one('app_member_touchable($1, $2, $3, $4)', [
+          manager.id,
+          'manager',
+          at.projectId,
+          user.id,
+        ]),
+      ).toBe('forbidden')
+      await owner.query(
+        'update project_member set party_id = $3 where project_id = $1 and user_id = $2',
+        [at.projectId, user.id, await newParty(app, at, 'client')],
+      )
+      expect(await levelIn(at, user)).toBe('manager')
+      expect(await partyAdd(app, user.token, at.projectId)).toBe('created')
+    })
   })
 
   it('owners: active ones only, before the installation too, member or not', async () => {

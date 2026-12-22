@@ -115,12 +115,16 @@ describe('GET .../people', () => {
     expect(people.invitations).toMatchObject([
       { id: invitation, email: 'yeni@example.test', partyId: party, state: 'open' },
     ])
-    const flags = people.roles.map((r) => [r.key, r.partyKind, r.needsParty, r.restricted])
+    const flags = people.roles.map((r) => [
+      ...[r.key, r.partyKind],
+      ...[r.needsParty, r.seesAll, r.restricted],
+    ])
     expect(flags).toEqual([
-      ['sample_admin', 'any', false, true],
-      ['sample_lead', 'any', false, true],
-      ['sample_viewer', 'any', false, false],
-      ['sample_worker', 'subcontractor', true, false],
+      ['sample_admin', 'any', false, true, true],
+      ['sample_client', 'client', true, true, false],
+      ['sample_lead', 'any', false, true, true],
+      ['sample_viewer', 'any', false, true, false],
+      ['sample_worker', 'subcontractor', true, false, false],
     ])
     expect(people.roles.every((r) => r.assignable)).toBe(true)
   })
@@ -132,6 +136,7 @@ describe('GET .../people', () => {
     const changeable = people.members.filter((m) => m.canChange).map((m) => m.userId)
     expect(changeable).toEqual([worker.user.id])
     expect(people.roles.filter((r) => r.assignable).map((r) => r.key)).toEqual([
+      'sample_client',
       'sample_viewer',
       'sample_worker',
     ])
@@ -279,8 +284,17 @@ describe('changing a member', () => {
       const change = { memberId, roleKeys, partyId, expectActive: true }
       await refused(place, () => place.page.updateMember(place.projectId, change), expected)
     }
-    // Only an owner of the account may be without a party.
+    // Only an owner of the account may be without a party, and not with another side's role.
     const own = { memberId: await memberIdOf(place, place.user), partyId: null, expectActive: true }
+    const sided = { ...own, roleKeys: ['sample_client', 'sample_viewer'] }
+    await refused(
+      place,
+      () => place.page.updateMember(place.projectId, sided),
+      field('partyId', 'party_required'),
+    )
+    expect(
+      await place.page.updateMember(place.projectId, { ...sided, partyId: client }),
+    ).toMatchObject({ ok: true, data: { partyId: client } })
     expect(
       await place.page.updateMember(place.projectId, { ...own, roleKeys: ['sample_viewer'] }),
     ).toMatchObject({ ok: true, data: { partyId: null, roleKeys: ['sample_viewer'] } })
@@ -389,11 +403,13 @@ describe('an owner taking a role', () => {
     const input = { roleKeys: ['sample_viewer'], partyId: null }
     const join = (person: Person) => () => person.page.joinProject(place.projectId, input)
     await refused(place, join(manager), refusal('forbidden'))
-    await refused(
-      place,
-      () => colleague.page.joinProject(place.projectId, { ...input, roleKeys: ['sample_worker'] }),
-      field('partyId', 'party_required'),
-    )
+    for (const role of ['sample_worker', 'sample_client']) {
+      await refused(
+        place,
+        () => colleague.page.joinProject(place.projectId, { ...input, roleKeys: [role] }),
+        field('partyId', 'party_required'),
+      )
+    }
     const member = await dataOf(join(colleague)())
     expect(member).toMatchObject({
       userId: colleague.user.id,
@@ -404,6 +420,18 @@ describe('an owner taking a role', () => {
     const { members } = await dataOf(place.page.projectPeople(place.projectId))
     expect(members.find((m) => m.userId === colleague.user.id)).toEqual(member)
     await refused(place, join(colleague), refusal('already_member'))
+  })
+
+  it('takes the role of another side together with its party', async () => {
+    const { place } = await crew()
+    const colleague = personOf(app, await registerUser(app))
+    await joinAccount(harness().db, place.accountId, colleague.user, 'owner')
+    const partyId = await newParty(place, 'client')
+    const input = { roleKeys: ['sample_client'], partyId }
+    expect(await colleague.page.joinProject(place.projectId, input)).toMatchObject({
+      ok: true,
+      data: { ...input, isAccountOwner: true },
+    })
   })
 })
 

@@ -27,6 +27,7 @@ const role = (over: JsonObject): JsonObject => ({
 /** `sample_lead` makes a manager; `sample_admin` is the role an installation gives. */
 const ROLES: JsonObject = {
   sample_admin: role({ definition: 'edit', manage_users: true, ai_spend: true }),
+  sample_client: role({ party_kind: 'client' }),
   sample_lead: role({ manage_users: true }),
   sample_viewer: role({ definition: 'view' }),
   sample_worker: role({ party_kind: 'subcontractor', party_scope: 'own' }),

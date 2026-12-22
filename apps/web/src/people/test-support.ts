@@ -42,6 +42,7 @@ export const REMOVE_OWNER = ofAccount('owners/remove')
 export const REMOVE_PERSON = ofAccount('people/remove')
 
 export const PARTY_SUB = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd2'
+export const PARTY_CLIENT = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd3'
 export const MEMBER_2 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2'
 export const PERSON_2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2'
 export const LINK = 'http://localhost:4700/invite#uydurma'
@@ -54,10 +55,17 @@ export const LEAD = role('lead', 'Şef', { restricted: true, seesAll: true })
 export const CHECKER = role('checker', 'Denetçi', {})
 export const CREW = role('crew', 'Ekip başı', { partyKind: 'subcontractor', needsParty: true })
 export const READER = role('reader', 'Okur', { partyKind: 'any', seesAll: true })
-export const ROLES = [LEAD, CHECKER, CREW, READER]
+/** Of another side, yet it sees everybody's records: it needs a party all the same (karar 45). */
+export const INSPECTOR = role('inspector', 'Gözlemci', {
+  partyKind: 'client',
+  needsParty: true,
+  seesAll: true,
+})
+export const ROLES = [LEAD, CHECKER, CREW, READER, INSPECTOR]
 
 export const mainParty = party()
 export const subParty = party({ id: PARTY_SUB, name: 'Deneme Taşeron', kind: 'subcontractor' })
+export const clientParty = party({ id: PARTY_CLIENT, name: 'Deneme İşveren', kind: 'client' })
 
 export const owner = member({
   id: MEMBER_1,

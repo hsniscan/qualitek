@@ -63,7 +63,7 @@ Durum saklanmaz, sütunlardan hesaplanır: `accepted_at` dolu ise `accepted`; `r
 Yetki düzeyi tek yardımcıda hesaplanır, `app_people_level(kişi, proje)`:
 
 - `owner`: projenin firma hesabının etkin sahibi.
-- `manager`: projenin etkin üyesi ve rollerinden en az biri geçerli tanımda `manage_users` JSON `true` **ve** `party_scope` `"all"` taşıyor.
+- `manager`: projenin etkin üyesi ve rollerinden en az biri geçerli tanımda `manage_users` JSON `true` **ve** `party_scope` `"all"` taşıyor. Taraf isteyen rol, tarafı boş üyede sayılmaz ("4-0'da değişenler").
 - Boş: ikisi de değil. Kişi işlemi yapamaz ve kişi listesini göremez.
 
 Firma hesabı etkin değilse düzey her zaman boştur.
@@ -95,7 +95,7 @@ Bu, "kendi yetkisinden fazlasını verememe" ilkesinin geçici karşılığıdı
 
 1. 1 ile 10 arası, yinelemesiz rol; hepsi projenin **geçerli** tanımında var; yoksa `role_unknown`. Saklanan dizi `collate "C"` ile sıralanır.
 2. Düzey `manager` ve rollerden biri yönetim yetkili ise `role_not_allowed`.
-3. Taraf boşsa: taraf zorunluysa ya da rollerden birinin `party_scope` değeri `"all"` değilse (`is distinct from`, yokluğu da) `party_required`. Böylece `own` rolü ve İş 4'te gelecek her dar kapsam tarafsız verilemez.
+3. Taraf boşsa: taraf zorunluysa ya da rollerden birinin `party_scope` değeri `"all"` değilse (`is distinct from`, yokluğu da) `party_required`. Böylece `own` rolü ve İş 4'te gelecek her dar kapsam tarafsız verilemez. 4-0'dan beri `party_kind` değeri `any` ya da `main_contractor` olmayan rol de taraf ister ("4-0'da değişenler").
 4. Taraf bu projede değilse `party_unknown`.
 5. Her rolün `party_kind` değeri tarafın türüyle aynı ya da `any` olmalı, değilse `party_mismatch`. `party_kind` şemada isteğe bağlıdır; yoksa `any` sayılır.
 
@@ -696,7 +696,7 @@ Göç iki dosyaya bölündü (800 satır sınırı); arada kalınırsa davranı�
 
 3d-2a (`0013_invitation_tables.sql`, `0014_people_rights_parties.sql`) yazılırken tasarımın sessiz kaldığı ya da çeliştiği yerlerde verilen kararlar. Tarafsız denetimden geçti: yüksek bulgu yok; iki orta ve üç düşük bulgu kapatıldı (6., 11. ve 12. madde).
 
-1. **Tarafsız iki yanlı rol.** §3 madde 5 "kimse hem yüklenici hem işveren rolü taşıyamaz" der, ama madde yalnız taraf doluyken çalışırdı; tarafı boş kalabilen tek kişi olan hesap sahibi iki rolü birden alabilirdi. `app_role_check`, taraf boşken farklı türlere ait iki rolü `party_mismatch` ile reddeder (6-B seçeneğinde zaten yazılı olan kural).
+1. **Tarafsız iki yanlı rol** (4-0 değiştirdi: cevap artık `party_required`). §3 madde 5 "kimse hem yüklenici hem işveren rolü taşıyamaz" der, ama madde yalnız taraf doluyken çalışırdı; tarafı boş kalabilen tek kişi olan hesap sahibi iki rolü birden alabilirdi. `app_role_check`, taraf boşken farklı türlere ait iki rolü `party_mismatch` ile reddeder (6-B seçeneğinde zaten yazılı olan kural).
 2. **Tanımda artık olmayan rol** yönetim yetkili sayılmaz: "geçerli tanımda yönetim yetkili" ölçütünün karşılığıdır ve o rol bugün hiçbir yetki vermez. Rol aynı adla geri gelirse eski satır yeniden yetki kazanır; bunu İş 4'ün (3) numaralı maddesi kapatır.
 3. **Düzeyi olmayan çağıran** yardımcılarda her zaman reddedilir: `app_member_touchable` `forbidden`, `app_role_check` `role_not_allowed` döner.
 4. **Donmuş satır.** Kapanmış davet, aynı değerleri yeniden yazan güncellemeyi de reddeder; adresi gizlenmiş satır donuktur; açık davetin adresi de değişmez (başka adres başka davettir, `0001`).
@@ -750,3 +750,14 @@ Yeni üç yardımcı uygulamaya kapalıdır: `app_member_activate` (üyeliği ya
 12. **Önizleme de `READ COMMITTED` ister** (`QK012`): bulunmayan anahtarı sayar, yani yazar.
 13. **Süreler saatle yazılır** (`168 hours`, `720 hours`): PostgreSQL'de "gün" oturumun saat dilimine göre 23 ya da 25 saat olabilir ve o ayar çağıranın elindedir.
 14. **Oturumsuz önizleme** pasif sahip matrisine girmez; testte gerekçesiyle ayrı listededir.
+
+## 4-0'da değişenler
+
+Proje sahibinin 45. kararı (22 Aralık 2026, `docs/acik-kararlar.md`): hesap sahibi, kendine başka bir tarafın rolünü verirken tarafını da seçer. Göç `0017_owner_party.sql`; tasarımı yetki katmanının karar kaydındadır (0014, "Hesap sahibinin tarafı").
+
+1. **Tek ölçüt, `app_role_needs_party(role jsonb)`.** Rol taraf ister: `party_kind` değeri `any` ya da `main_contractor` değilse, ya da `party_scope` değeri `"all"` değilse. `party_kind` yoksa `any` sayılır; tanınmayan değer ve `null` taraf ister. Üç yer bunu sorar, hiçbiri yeniden yazmaz: `app_role_check` (§3, madde 3), `app_project_roles` (`needs_party`) ve `app_people_level`.
+2. **`needs_party` ile `sees_all` artık birbirinin tersi değildir.** İşveren rolü bütün tarafların kayıtlarını görür ve yine de taraf ister.
+3. **Taraf boşken farklı türlere ait iki rol** `party_mismatch` değil `party_required` alır: ikisinden en az biri taraf ister. Taraf seçilince öteki rol yüzünden yine `party_mismatch` olur; kimse iki taraf adına birden davranamaz.
+4. **Ana yüklenicinin rolleri tarafsız kalabilir.** Paketi kuran sahibe yönetici rolü, projede henüz hiç taraf yokken verilir (`app_project_install_roles`). Hazır paketlerdeki yönetici rolünün taraf istemediği testle tutulur. Kurulum işlevi `party_kind` alanına bakmaz: başka bir tarafa ait yönetici rolü taşıyan bir paket yazılırsa, o rol kurana tarafsız verilir ve taraf seçilene kadar yetki vermez (kişi hesap sahibi olduğu için projeyi yine yönetir).
+5. **Var olan tarafsız satırlar değişmez.** Hangi firmanın kastedildiğini göç bilemez. Üye listede tarafsız görünür; taraf isteyen rolü düzey vermez, yani sahipliği biten kişi böyle bir satırla `manager` olmaz ve onun açtığı davet kabulde `outdated` alır. Rol yönetim yetkili sayılmayı sürdürür: proje yöneticisi o kişiye dokunamaz. Satırdaki bir sonraki değişiklik, aynı değerler yeniden gönderilse bile, taraf ister.
+6. **Ekranda ve sunucuda kod değişmedi.** Rol formu sunucunun `needsParty` değerini okur; taraf seçilmeden rol kapalıdır ve nedeni altında yazar, taraf geri alınınca rol seçimden düşer.

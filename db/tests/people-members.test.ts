@@ -323,12 +323,41 @@ describe('app_project_member_set', () => {
     const second = await addSecondOwner(app, owner, at.accountId)
     await addProjectMember(owner, at.projectId, second.id, ['viewer'])
     for (const person of [at.boss, second]) {
-      expect(await set(at.boss, at, person, ['lead', 'client_qc'])).toBe('updated')
+      expect(await set(at.boss, at, person, ['lead', 'main_qc'])).toBe('updated')
+      const row = await memberRow(owner, at.projectId, person)
+      expect(row).toMatchObject({ role_keys: ['lead', 'main_qc'], party_id: null })
+      for (const roles of [['client_qc'], ['lead', 'client_qc'], ['sub_qc']]) {
+        expect(await set(at.boss, at, person, roles), roles.join()).toBe('party_required')
+      }
+      expect(await memberRow(owner, at.projectId, person)).toEqual(row)
+      expect(await set(at.boss, at, person, ['lead', 'client_qc'], at.client)).toBe('updated')
+      expect(await memberRow(owner, at.projectId, person)).toMatchObject({ party_id: at.client })
+      // The party cannot be taken away again while the role stays.
+      expect(await set(at.boss, at, person, ['lead', 'client_qc'])).toBe('party_required')
+      expect(await set(at.boss, at, person, ['lead'])).toBe('updated')
       expect(await memberRow(owner, at.projectId, person)).toMatchObject({ party_id: null })
-      expect(await set(at.boss, at, person, ['sub_qc'])).toBe('party_required')
     }
     await endAccountMember(owner, at.accountId, second.id)
     expect(await set(at.boss, at, second, ['viewer'])).toBe('party_required')
+  })
+
+  it('a row without a party from before the rule stays; its next change asks for the party', async () => {
+    const at = await site()
+    await owner.query(
+      `update project_member set role_keys = array['client_qc'] where project_id = $1 and user_id = $2`,
+      [at.projectId, at.boss.id],
+    )
+    const before = await snapshot(owner, at.accountId)
+    // The same values again are a change like any other: nothing keeps the row as it was.
+    expect(await set(at.boss, at, at.boss, ['client_qc'])).toBe('party_required')
+    expect(await set(at.boss, at, at.boss, ['client_qc', 'viewer'])).toBe('party_required')
+    expect(await snapshot(owner, at.accountId)).toEqual(before)
+    expect(await set(at.boss, at, at.boss, ['client_qc'], at.client)).toBe('updated')
+    expect((await operationsOf(at, at.boss)).at(-1)?.detail).toEqual({
+      action: 'member_changed',
+      before: membership(['client_qc'], null, true),
+      after: membership(['client_qc'], at.client, true),
+    })
   })
 
   it('an owner gives, takes and keeps restricted roles, their own too', async () => {
@@ -592,6 +621,8 @@ describe('app_project_join', () => {
     for (const [roles, partyId] of [
       [['viewer', 'lead'], null],
       [['sub_qc'], at.sub],
+      [['viewer', 'client_qc'], at.client],
+      [['main_qc'], null],
     ] as const) {
       const person = await addSecondOwner(app, owner, at.accountId)
       expect(await projectJoin(app, person.token, at.projectId, roles, partyId)).toBe('joined')
@@ -679,7 +710,10 @@ describe('app_project_join', () => {
     for (const [label, roles, partyId, outcome] of [
       ['no roles', [], null, 'role_unknown'],
       ['a role that needs a party', ['sub_qc'], null, 'party_required'],
-      ['roles for two sides', ['main_qc', 'client_qc'], null, 'party_mismatch'],
+      ['a role of another side', ['client_qc'], null, 'party_required'],
+      ['one with a role for any', ['viewer', 'client_qc'], null, 'party_required'],
+      ['roles for two sides', ['main_qc', 'client_qc'], null, 'party_required'],
+      ['roles for two sides, with a party', ['main_qc', 'client_qc'], at.client, 'party_mismatch'],
       ['a role for another kind', ['sub_qc'], at.client, 'party_mismatch'],
       ['no such party', ['viewer'], randomUUID(), 'party_unknown'],
     ] as const) {

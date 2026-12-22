@@ -40,6 +40,14 @@ async function isRestricted(role: unknown): Promise<boolean | null> {
   return r.rows[0]?.v ?? null
 }
 
+async function needsParty(role: unknown): Promise<boolean | null> {
+  const r = await owner.query<{ v: boolean | null }>(
+    'select app_role_needs_party($1::jsonb) as v',
+    [JSON.stringify(role)],
+  )
+  return r.rows[0]?.v ?? null
+}
+
 interface Check {
   readonly outcome: string
   readonly role_keys: readonly string[] | null
@@ -130,6 +138,38 @@ describe('a restricted role (app_role_is_restricted)', () => {
   })
 })
 
+// Decision 0014, "Hesap sahibinin tarafı" (45): the one criterion behind app_role_check,
+// needs_party of app_project_roles and app_people_level.
+describe('a role that is nothing without a party (app_role_needs_party)', () => {
+  it.each<[string, unknown, boolean]>([
+    ['for any party, sees all', plainRole(), false],
+    ['no party_kind, which means any', plainRole({ party_kind: undefined }), false],
+    ['for the main contractor', plainRole({ party_kind: 'main_contractor' }), false],
+    ['for the client', plainRole({ party_kind: 'client' }), true],
+    ['for a subcontractor', plainRole({ party_kind: 'subcontractor' }), true],
+    ['for a third party', plainRole({ party_kind: 'third_party' }), true],
+    ['a kind of the future', plainRole({ party_kind: 'joint_venture' }), true],
+    ['party_kind "Any"', plainRole({ party_kind: 'Any' }), true],
+    ['party_kind null', plainRole({ party_kind: null }), true],
+    ['party_kind false', plainRole({ party_kind: false }), true],
+    ['party_kind in a list', plainRole({ party_kind: ['any'] }), true],
+    ['sees its own party', plainRole({ party_scope: 'own' }), true],
+    [
+      'for the main contractor, sees its own',
+      plainRole({ party_kind: 'main_contractor', party_scope: 'own' }),
+      true,
+    ],
+    ['party_scope "assigned"', plainRole({ party_scope: 'assigned' }), true],
+    ['party_scope null', plainRole({ party_scope: null }), true],
+    ['no party_scope', plainRole({ party_scope: undefined }), true],
+    ['nothing at all', {}, true],
+    ['null', null, true],
+    ['text', 'viewer', true],
+  ])('%s', async (_label, role, expected) => {
+    expect(await needsParty(role)).toBe(expected)
+  })
+})
+
 describe('the eleven roles of the packages in this repository', () => {
   it('what an owner and a manager see and may give, and to which parties', async () => {
     const roles = packageRoles()
@@ -147,6 +187,14 @@ describe('the eleven roles of the packages in this repository', () => {
     const narrow = names.filter((n) => roles[n]?.['party_scope'] === 'own')
     expect(powerful).toHaveLength(1)
     expect(narrow).toHaveLength(2)
+    // Those of another side than the main contractor; the narrow ones are among them.
+    const sided = names.filter((n) =>
+      ['client', 'subcontractor', 'third_party'].includes(String(roles[n]?.['party_kind'])),
+    )
+    expect(sided).toHaveLength(5)
+    expect(sided).toEqual(expect.arrayContaining(narrow))
+    // An installation gives its role without a party: it must be one that works like that.
+    expect(powerful.filter((n) => sided.includes(n))).toEqual([])
 
     for (const [user, level] of [
       [at.boss, 'owner'],
@@ -161,7 +209,7 @@ describe('the eleven roles of the packages in this repository', () => {
           role_key: key,
           label: roles[key]?.['label'],
           party_kind: roles[key]?.['party_kind'],
-          needs_party: narrow.includes(key),
+          needs_party: sided.includes(key),
           sees_all: !narrow.includes(key),
           restricted: powerful.includes(key),
           assignable: level === 'owner' || !powerful.includes(key),
@@ -174,7 +222,7 @@ describe('the eleven roles of the packages in this repository', () => {
           expect(outcome, `${key}, ${other}`).toBe(kind === 'any' ? 'ok' : 'party_mismatch')
         }
         const alone = await roleCheck(at, [key], null, 'owner', false)
-        expect(alone.outcome, key).toBe(narrow.includes(key) ? 'party_required' : 'ok')
+        expect(alone.outcome, key).toBe(sided.includes(key) ? 'party_required' : 'ok')
       }
     }
   })
@@ -192,6 +240,7 @@ describe('app_project_roles', () => {
       no_kind: plainRole({ party_kind: undefined }),
       assigned: plainRole({ party_scope: 'assigned' }),
       no_scope: plainRole({ party_scope: undefined }),
+      inspector: plainRole({ party_kind: 'third_party' }),
       Upper: plainRole(),
     })
     const manager = await memberOf(app, owner, at, { roles: ['lead'] })
@@ -201,21 +250,48 @@ describe('app_project_roles', () => {
       [manager, 'manager'],
     ] as const) {
       const roles = await projectRoles(app, user.token, at.projectId)
-      expect(roles).toHaveLength(16)
+      expect(roles).toHaveLength(17)
       expect(roles[0]?.role_key).toBe('Upper')
       for (const role of roles) {
         const party = parties[fitting(role.party_kind)]
         const check = await roleCheck(at, [role.role_key], party, level)
         expect(check.outcome, role.role_key).toBe(role.assignable ? 'ok' : 'role_not_allowed')
+        const alone = await roleCheck(at, [role.role_key], null, 'owner', false)
+        expect(alone.outcome, role.role_key).toBe(role.needs_party ? 'party_required' : 'ok')
       }
-      const which = (field: 'restricted' | 'needs_party' | 'assignable'): readonly string[] =>
-        roles.filter((r) => r[field]).map((r) => r.role_key)
+      const which = (
+        field: 'restricted' | 'needs_party' | 'sees_all' | 'assignable',
+      ): readonly string[] => roles.filter((r) => r[field]).map((r) => r.role_key)
       const powerful = ['as_null', 'as_text', 'boss', 'editor', 'lead', 'no_ai', 'no_definition']
       expect(which('restricted')).toEqual(powerful)
-      expect(which('needs_party')).toEqual(['assigned', 'no_scope', 'sub_qc'])
-      expect(roles.every((r) => r.sees_all !== r.needs_party)).toBe(true)
-      expect(which('assignable')).toHaveLength(level === 'owner' ? 16 : 9)
+      const needing = ['assigned', 'client_qc', 'inspector', 'no_scope', 'sub_qc']
+      expect(which('needs_party')).toEqual(needing)
+      // Not the opposite of needs_party: a role of the client sees all and needs its party.
+      const narrow = ['assigned', 'no_scope', 'sub_qc']
+      const all = roles.map((r) => r.role_key)
+      expect(which('sees_all')).toEqual(all.filter((key) => !narrow.includes(key)))
+      expect(which('assignable')).toHaveLength(level === 'owner' ? 17 : 10)
       expect(roles.find((r) => r.role_key === 'no_kind')?.party_kind).toBe('any')
+    }
+  })
+
+  it('a kind nobody knows needs a party, and none fits: such a role is never given', async () => {
+    const at = await installedFirm(app, {
+      odd: plainRole({ party_kind: 'joint_venture' }),
+      null_kind: plainRole({ party_kind: null }),
+    })
+    const parties = await oneOfEach(at)
+    const roles = await projectRoles(app, at.boss.token, at.projectId)
+    expect(roles.map((r) => [r.role_key, r.needs_party, r.sees_all])).toEqual([
+      ['boss', false, true],
+      ['null_kind', true, true],
+      ['odd', true, true],
+    ])
+    for (const role of ['odd', 'null_kind']) {
+      expect(await roleCheck(at, [role], null, 'owner', false)).toEqual(refusal('party_required'))
+      for (const kind of KINDS) {
+        expect(await roleCheck(at, [role], parties[kind]), kind).toEqual(refusal('party_mismatch'))
+      }
     }
   })
 
@@ -249,6 +325,10 @@ describe('app_role_check, rule by rule', () => {
       no_scope: plainRole({ party_scope: undefined }),
       no_kind: plainRole({ party_kind: undefined }),
       null_kind: plainRole({ party_kind: null }),
+      odd_kind: plainRole({ party_kind: 'joint_venture' }),
+      sub_reader: plainRole({ party_kind: 'subcontractor' }),
+      inspector: plainRole({ party_kind: 'third_party' }),
+      client_lead: plainRole({ party_kind: 'client', manage_users: true }),
       qaa: plainRole(),
       qa_lead: plainRole(),
       ...Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`r${String(i)}`, plainRole()])),
@@ -323,6 +403,23 @@ describe('app_role_check, rule by rule', () => {
     expect(await roleCheck(at, ['assigned'], client)).toEqual(accepted('assigned'))
   })
 
+  it('party_required: also for a role of another side, alone or with a role for any', async () => {
+    for (const role of ['client_qc', 'sub_reader', 'inspector', 'odd_kind', 'null_kind']) {
+      for (const roles of [[role], ['viewer', role], [role, 'no_kind'], ['main_qc', role]]) {
+        expect(await roleCheck(at, roles, null, 'owner', false), roles.join()).toEqual(
+          refusal('party_required'),
+        )
+      }
+    }
+    // What the level forbids is still said first.
+    expect(await roleCheck(at, ['client_lead'], null, 'manager', false)).toEqual(
+      refusal('role_not_allowed'),
+    )
+    expect(await roleCheck(at, ['client_qc', 'client_lead'], client)).toEqual(
+      accepted('client_lead', 'client_qc'),
+    )
+  })
+
   it("party_unknown: another project's party, or an id that is no party", async () => {
     expect(await roleCheck(at, ['viewer'], elsewhere)).toEqual(refusal('party_unknown'))
     expect(await roleCheck(at, ['viewer'], at.projectId)).toEqual(refusal('party_unknown'))
@@ -347,8 +444,15 @@ describe('app_role_check, rule by rule', () => {
     expect(await roleCheck(at, ['main_qc', 'viewer'], null, 'owner', false)).toEqual(
       accepted('main_qc', 'viewer'),
     )
+    // The first thing missing is the party; with one, whichever it is, the other role is wrong.
     expect(await roleCheck(at, ['main_qc', 'client_qc'], null, 'owner', false)).toEqual(
-      refusal('party_mismatch'),
+      refusal('party_required'),
     )
+    const main = await newParty(app, at, 'main_contractor')
+    for (const partyId of [client, main]) {
+      expect(await roleCheck(at, ['main_qc', 'client_qc'], partyId, 'owner', false)).toEqual(
+        refusal('party_mismatch'),
+      )
+    }
   })
 })
