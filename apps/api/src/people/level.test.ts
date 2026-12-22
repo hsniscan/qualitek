@@ -1,5 +1,5 @@
-// `access.peopleLevel` on the project page (decision 0013 §12): what the database says, and a page
-// that still opens on a database that does not have the function yet.
+// `access.peopleLevel` on the project page (decision 0013 §12): what the database says, and nothing
+// made up when it cannot be asked.
 import { describe, expect, it } from 'vitest'
 import { call } from '../test-support/fakes.ts'
 import { COOKIE, peopleFixture, PROJECT, ACCOUNT, AT } from '../test-support/people.ts'
@@ -51,23 +51,16 @@ describe('access.peopleLevel', () => {
     expect(f.lines()).toEqual([])
   })
 
-  it('is null, with a warning, while the database has no such function', async () => {
-    const { f, get } = open(refused('42883'))
-    const res = await get()
-    expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ data: { access: { peopleLevel: null } } })
-    expect(f.lines()).toEqual([
-      expect.objectContaining({ level: 'warn', projectId: PROJECT, sqlstate: '42883' }),
-    ])
-    expect(f.log()).not.toContain('gizli')
-  })
-
   it.each([
+    // A function that is not there, or one that calls another that is not.
+    ['42883', 500],
     ['42501', 500],
     ['57014', 503],
     ['ECONNREFUSED', 503],
-  ])('any other failure (%s) is not hidden: %i', async (code, status) => {
-    expect((await open(refused(code)).get()).status).toBe(status)
+  ])('a failure (%s) is not hidden: %i', async (code, status) => {
+    const { f, get } = open(refused(code))
+    expect((await get()).status).toBe(status)
+    expect(f.log()).not.toContain('gizli')
   })
 
   it('a word it does not know is 500', async () => {

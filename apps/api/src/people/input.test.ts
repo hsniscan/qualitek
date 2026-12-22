@@ -22,7 +22,12 @@ const invitation = {
   roleKeys: ['sample_role'],
   partyId: PARTY_ID,
 }
-const change = { memberId: ID, roleKeys: ['sample_role'], partyId: PARTY_ID }
+const change = {
+  memberId: ID,
+  roleKeys: ['sample_role'],
+  partyId: PARTY_ID,
+  expectActive: true,
+}
 
 type Validate = (body: Record<string, unknown>) => { ok: boolean; fields?: readonly unknown[] }
 const without = (body: object, key: string): Record<string, unknown> =>
@@ -181,6 +186,23 @@ describe('roles and party', () => {
       expect(rulesOf(validate, { ...invitation, ...change, partyId: 'x' })).toEqual([
         { field: 'partyId', rule: 'invalid' },
       ])
+    }
+  })
+})
+
+describe('expectActive', () => {
+  it.each([true, false])('%s is passed on as it is', (expectActive) => {
+    expect(validateMemberChange({ ...change, expectActive })).toMatchObject({
+      ok: true,
+      value: { expectActive },
+    })
+  })
+
+  it('must be there and be true or false; nothing is taken for either', () => {
+    const expected = [{ field: 'id', rule: 'invalid' }]
+    expect(rulesOf(validateMemberChange, without(change, 'expectActive'))).toEqual(expected)
+    for (const expectActive of [undefined, null, 0, 1, '', 'true', 'false', [], {}]) {
+      expect(rulesOf(validateMemberChange, { ...change, expectActive })).toEqual(expected)
     }
   })
 })

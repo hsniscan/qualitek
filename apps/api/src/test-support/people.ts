@@ -236,7 +236,7 @@ export const WRITES = {
   },
   updateMember: {
     path: '/members/update',
-    body: { memberId: MEMBER, ...roles },
+    body: { memberId: MEMBER, ...roles, expectActive: true },
     fn: 'app_project_member_set',
   },
   deactivate: {

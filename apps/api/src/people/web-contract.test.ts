@@ -12,9 +12,6 @@ import {
   PEOPLE_LEVELS as PAGE_LEVELS,
   type ApiResult,
 } from '../../../web/src/api/contract.ts'
-import { createInvitationsClient } from '../../../web/src/api/invitations-client.ts'
-import { createPeopleClient } from '../../../web/src/api/people-client.ts'
-import { createProjectsClient, type ProjectView } from '../../../web/src/api/projects-client.ts'
 import { call } from '../test-support/fakes.ts'
 import {
   ACCOUNT,
@@ -34,47 +31,28 @@ import {
   PROJECT,
   WRITES,
   type FixtureOptions,
-  type PeopleFixture,
 } from '../test-support/people.ts'
+import { pageOf, type Page } from '../test-support/web-page.ts'
 import { FAILURE_ANSWERS, OUTCOMES, type Failure } from './outcomes.ts'
 import { CLOSED_PREVIEW_STATES, createPgPeopleStore, type Queryable } from './people-store.ts'
 import { PARTY_KINDS, PEOPLE_LEVELS } from './views.ts'
 
 const KEY = Buffer.alloc(32, 9).toString('base64url')
 
-/** The page's clients on an app, as a signed-in browser would use them. */
-function pageOn(f: PeopleFixture): ReturnType<typeof createPeopleClient> &
-  ReturnType<typeof createInvitationsClient> & {
-    readonly project: (id: string) => Promise<ApiResult<ProjectView>>
-  } {
-  const fetchFn: typeof fetch = (path, init) =>
-    call(f.app, path as string, {
-      method: init?.method ?? 'GET',
-      cookie: COOKIE,
-      ...(init?.body === undefined ? {} : { body: init.body as string }),
-    })
-  const api = createApiClient({ fetchFn })
-  return {
-    ...createPeopleClient(api),
-    ...createInvitationsClient(api),
-    project: (id) => createProjectsClient(api).get(id),
-  }
-}
-
-const page = (options: FixtureOptions = {}): ReturnType<typeof pageOn> =>
-  pageOn(peopleFixture(options))
+const page = (options: FixtureOptions = {}): Page => pageOf(peopleFixture(options).app, COOKIE)
 
 /** The page with the real store on a query that always gives these rows. */
-const pageWithRows = (rows: readonly object[]): ReturnType<typeof pageOn> => {
+const pageWithRows = (rows: readonly object[]): Page => {
   const query = (() => Promise.resolve({ rows })) as unknown as Queryable['query']
   return page({ people: createPgPeopleStore({ query }) })
 }
 
 const role = { roleKeys: ['sample_role'], partyId: PARTY }
+const memberChange = { memberId: MEMBER, ...role, expectActive: true }
 const party = { name: 'Örnek Taşeron', kind: 'subcontractor' } as const
 
 describe('answers the page can read', () => {
-  it.each<[string, (p: ReturnType<typeof pageOn>) => Promise<ApiResult<unknown>>, string, string]>([
+  it.each<[string, (p: Page) => Promise<ApiResult<unknown>>, string, string]>([
     ['addParty', (p) => p.addParty(PROJECT, { id: PARTY, ...party }), 'app_party_add', 'created'],
     [
       'updateParty',
@@ -102,7 +80,7 @@ describe('answers the page can read', () => {
     ],
     [
       'updateMember',
-      (p) => p.updateMember(PROJECT, { memberId: MEMBER, ...role }),
+      (p) => p.updateMember(PROJECT, memberChange),
       'app_project_member_set',
       'updated',
     ],
@@ -127,7 +105,7 @@ describe('answers the page can read', () => {
         },
       ],
     })
-    const read = await pageOn(f).projectPeople(PROJECT)
+    const read = await pageOf(f.app, COOKIE).projectPeople(PROJECT)
     // What the page read is all the server sent: no field under a name the page does not know.
     const sent = (await (
       await call(f.app, `/api/projects/${PROJECT}/people`, { cookie: COOKIE })
@@ -170,7 +148,7 @@ describe('answers the page can read', () => {
         rows: text.includes('app_account_events') ? actions : [personRowOf()],
       })) as unknown as Queryable['query']
     const f = peopleFixture({ people: createPgPeopleStore({ query }) })
-    const read = await pageOn(f).accountPeople(ACCOUNT)
+    const read = await pageOf(f.app, COOKIE).accountPeople(ACCOUNT)
     const sent = (await (
       await call(f.app, `/api/accounts/${ACCOUNT}/people`, { cookie: COOKIE })
     ).json()) as { data: unknown }
@@ -210,9 +188,7 @@ describe('refusals the page can read', () => {
   const inScope = new Map<string, (typeof WRITES)[keyof typeof WRITES]>(
     Object.values(WRITES).map((route) => [route.fn, route]),
   )
-  const outside: Readonly<
-    Record<string, (p: ReturnType<typeof pageOn>) => Promise<ApiResult<unknown>>>
-  > = {
+  const outside: Readonly<Record<string, (p: Page) => Promise<ApiResult<unknown>>>> = {
     app_invitation_accept: (p) => p.accept(KEY),
     app_account_owner_add: (p) => p.addOwner(ACCOUNT, OTHER),
     app_account_owner_remove: (p) => p.removeOwner(ACCOUNT, OTHER),
@@ -250,7 +226,7 @@ describe('refusals the page can read', () => {
 
   it('every field problem of an empty form marks its field on the page', async () => {
     const f = peopleFixture()
-    const invite = await pageOn(f).invite(PROJECT, {} as never)
+    const invite = await pageOf(f.app, COOKIE).invite(PROJECT, {} as never)
     expect(invite).toMatchObject({
       error: {
         code: 'validation_failed',

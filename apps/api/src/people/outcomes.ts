@@ -68,7 +68,14 @@ export const OUTCOMES = {
   },
   app_project_member_set: {
     success: ['updated'],
-    failure: [...COMMON, 'person_removed', 'project_archived', 'setup_pending', ...ROLE_CHECK],
+    failure: [
+      ...COMMON,
+      'project_archived',
+      'setup_pending',
+      'person_removed',
+      'state_changed',
+      ...ROLE_CHECK,
+    ],
   },
   app_project_join: {
     success: ['joined'],
@@ -133,6 +140,7 @@ export const FAILURE_ANSWERS: Readonly<Record<Failure, Answer>> = {
   party_in_use: conflict('party_in_use'),
   account_inactive: conflict('account_inactive'),
   last_owner: conflict('last_owner'),
+  state_changed: conflict('state_changed'),
   closed: conflict('invitation_closed'),
   used: conflict('invitation_used'),
   revoked: conflict('invitation_revoked'),

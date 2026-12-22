@@ -107,8 +107,7 @@ describe('acceptance (İş 3, first criterion): two users, two accounts, three p
           accountRole: 'owner',
           isMember: true,
           roleKeys: [],
-          // null until the migration with app_project_people_level (3d-2a); then only 'owner'.
-          peopleLevel: expect.toBeOneOf([null, 'owner']) as string | null,
+          peopleLevel: 'owner',
         },
         install: null,
       },

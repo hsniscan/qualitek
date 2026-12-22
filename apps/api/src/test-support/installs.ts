@@ -112,13 +112,25 @@ export const joinProject = (
   db: ScratchDatabase,
   { accountId, projectId }: OwnedProject,
   user: TestUser,
-  options: { readonly active?: boolean; readonly roleKeys?: readonly string[] } = {},
+  options: {
+    readonly active?: boolean
+    readonly roleKeys?: readonly string[]
+    readonly partyId?: string | null
+  } = {},
 ): Promise<void> =>
   asOwner(db, [
     [
-      `insert into project_member (account_id, project_id, user_id, role_keys, active, created_by)
-       values ($1, $2, $3, $4, $5, $3)`,
-      [accountId, projectId, user.id, options.roleKeys ?? [], options.active ?? true],
+      `insert into project_member (account_id, project_id, user_id, role_keys, active, party_id,
+                                   created_by)
+       values ($1, $2, $3, $4, $5, $6, $3)`,
+      [
+        accountId,
+        projectId,
+        user.id,
+        options.roleKeys ?? [],
+        options.active ?? true,
+        options.partyId ?? null,
+      ],
     ],
   ])
 
