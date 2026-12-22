@@ -222,20 +222,21 @@ Oku: `docs/kararlar/0002-modul-ve-paket-modeli.md`, `docs/kararlar/0012-paket-ku
 
 - Bir projenin geçerli tanımı firma hesabında adıyla saklanır; yeni proje onunla açılabilir.
 - Yalnız tanım taşınır. Kayıt, kişi, davet, taraf ve geçmiş taşınmaz.
-- Kalıp firma hesabınındır: yalnız o hesabın projelerinde kullanılır. Onu yalnız hesap sahibi görür ve kullanır; hesabın projesine davet edilmiş kişi (taşeron gibi) okuyamaz.
+- Kalıp firma hesabınındır: yalnız o hesabın projelerinde kullanılır. Onu hesap sahibi ve hesabın bir projesinde etkin yönetici rolü taşıyan kişi görür; projeye hesap sahibi uygular, çünkü yeni projeyi o açar. Yönetici rolü taşımayan davetli (taşeron gibi) okuyamaz.
 - Projeye uygulanırken kopyalanır; kalıp ile proje arasında sonradan bağ kalmaz.
-- Kalıp tablosu `project_id` taşımaz; yalıtım kuralından muafiyeti gerekçesiyle yazılır ve yalnız hesap sahibine açılan dar işlevlerle okunur. Kaldırmak `deleted_at` doldurur, satır silinmez (kural 4).
+- Kalıp tablosu `project_id` taşımaz; yalıtım kuralından muafiyeti gerekçesiyle yazılır ve yalnız bu kişilere açılan dar işlevlerle okunur. Kaldırmak `deleted_at` doldurur, satır silinmez (kural 4).
 - Kalıptan tanım yazan yol bugün yoktur ve kendi dar veri tabanı işleviyle gelir (karar 0014 §14): `definition_version.source` listesinde kalıp yoktur, tabanı boş yama ve `app_install_set_definition` yalnız `package_install` kaynağını kabul eder.
 
 Tasarımda karara bağlanacak açık noktalar:
 - **Roller:** iş akışları rollere atıf yaptığı için rolsüz kalıp doğrulayıcıdan geçmez. Soru, projede değiştirilmiş roller mi yoksa paketteki asıl halleri mi taşınır? İlki seçilirse rolleri değiştirmenin kuralları (karar 0014 §12) kalıp için de geçerli olmalıdır.
 - **Paket sahipliği:** kalıptaki parçalar geldikleri paketi `package` ve `module` alanlarında taşır (karar 0002). Firmanın kendi eklediği alan kimin sayılır; paketin sonraki sürümü ve paket kurulumunun geri alınması kalıpla açılan projede nasıl çalışır?
+- **Görme yetkisi:** proje sahibi yetkilerin ayarlanabilir olmasını istiyor; kalıbı görmek roldeki bir yetki olur mu, proje yöneticisi kalıp saklayabilir mi, yönetici rolü başka firmanın kişisine verilmişse ne olur?
 - Aynı adlı kalıp ve kalıbın değiştirilmesi nasıl çalışır; projenin adı gibi projeye özel bilgi kalıptan nasıl ayıklanır?
 
 Kabul (taslak):
 - [ ] Kalıpla açılan projenin tanımı doğrulayıcıdan geçer ve kaynağındaki tablo ve sütunları taşır; geçmeyen kalıp uygulanmaz ve nedeni söylenir.
 - [ ] Yeni projede kaynak projenin hiçbir kaydı, kişisi, daveti, tarafı ve geçmiş satırı yoktur; kalıbın kendisinde de bulunmaz.
-- [ ] Başka firma hesabı kalıbı listede görmez, kimliğini bilse de okuyamaz ve kullanamaz; aynı hesabın projesindeki davetli üye de okuyamaz. İkisi de yalıtım testindedir.
+- [ ] Başka firma hesabı kalıbı listede görmez, kimliğini bilse de okuyamaz ve kullanamaz; aynı hesabın projesindeki, yönetici rolü taşımayan davetli üye de okuyamaz. O hesabın bir projesinde etkin yönetici rolü taşıyan kişi görür, ama projeye uygulayamaz. Hepsi yalıtım testindedir.
 - [ ] Kalıp değişince ya da kaldırılınca onunla açılmış projelerin tanımı değişmez.
 
 ## İş 8: Excel içe ve dışa aktarma
