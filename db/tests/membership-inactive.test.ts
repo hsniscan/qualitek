@@ -3,6 +3,7 @@
 // while they own the account, and after their ownership was ended. Afterwards each must get exactly
 // what somebody who never was in the account gets. The list of functions is read from the
 // allowlist: a new app_* function fails the first test until it has a line in MATRIX.
+import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -29,6 +30,7 @@ import {
   ownerAdd,
   ownerRemove,
 } from './helpers/membership.ts'
+import { partyAdd, partyUpdate, peopleLevel, projectRoles } from './helpers/people.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -41,6 +43,8 @@ interface Scene {
   readonly accountId: string
   readonly shared: string
   readonly other: string
+  /** A party of `shared`, where a package is installed. */
+  readonly party: string
   /** An active owner throughout; so the others are never the last one. */
   readonly boss: User
   /** Opened the account; after the end they are in none of its projects. */
@@ -77,6 +81,14 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_account_owner_add: (p, s) => ownerAdd(app, p.token, s.accountId, s.guest.id),
   app_account_owner_remove: (p, s) => ownerRemove(app, p.token, s.accountId, s.boss.id),
   app_account_events: (p, s) => accountEvents(app, p.token, s.accountId),
+  app_project_people_level: async (p, s) => [
+    await peopleLevel(app, p.token, s.shared),
+    await peopleLevel(app, p.token, s.other),
+  ],
+  app_project_roles: (p, s) => projectRoles(app, p.token, s.shared),
+  app_party_add: (p, s) => partyAdd(app, p.token, s.shared, { name: 'Yeni Taraf' }),
+  app_party_update: (p, s) =>
+    partyUpdate(app, p.token, s.shared, { id: s.party, name: 'Yeni Ad', kind: 'client' }),
 }
 
 /** Asked in a transaction that is rolled back, so no answer changes the next one. */
@@ -102,10 +114,14 @@ beforeAll(async () => {
   owner = await db.owner()
   app = await db.app()
   const { boss: gone, accountId, projectId: shared } = await newFirm(app)
+  await install(app, gone, { accountId, projectId: shared })
+  const party = randomUUID()
+  await partyAdd(app, gone.token, shared, { id: party, name: 'Örnek Taraf', kind: 'client' })
   scene = {
     accountId,
     shared,
     other: await newProject(app, gone, accountId, { name: 'Öteki Proje' }),
+    party,
     gone,
     boss: await addSecondOwner(app, owner, accountId),
     stayed: await addSecondOwner(app, owner, accountId),
@@ -170,6 +186,10 @@ describe('an ended ownership counts in no function', () => {
       app_account_owner_add: { outcome: 'not_found' },
       app_account_owner_remove: { outcome: 'not_found' },
       app_account_events: [],
+      app_project_people_level: [null, null],
+      app_project_roles: [],
+      app_party_add: 'not_found',
+      app_party_update: 'not_found',
     })
     expect(after.guest).toMatchObject({
       app_project_create: 'not_found',
@@ -179,6 +199,10 @@ describe('an ended ownership counts in no function', () => {
       app_project_install_roles: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
       app_project_uninstall_roles: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
       app_account_events: [],
+      app_project_people_level: [null, null],
+      app_project_roles: [],
+      app_party_add: 'forbidden',
+      app_party_update: 'forbidden',
     })
     expect(after.boss).toMatchObject({
       app_project_create: 'created',
@@ -186,6 +210,9 @@ describe('an ended ownership counts in no function', () => {
       app_project_access: [[{ account_role: 'owner' }], [{ account_role: 'owner' }]],
       app_project_install_lock: [{ outcome: 'locked' }, { outcome: 'locked' }],
       app_account_owner_add: { outcome: 'added' },
+      app_project_people_level: ['owner', 'owner'],
+      app_party_add: 'created',
+      app_party_update: 'updated',
     })
   })
 })

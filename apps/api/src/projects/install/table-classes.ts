@@ -49,10 +49,13 @@ export const INSTALL_TABLE_CLASSES: Readonly<Record<string, InstallTableClass>> 
            where o.project_id = ${project}
              and o.source_ref = 'definition_patch:' || t.id::text) <> 1`,
   },
+  // Not a membership operation either (decision 0013 §11): parties, invitations and members who do
+  // not own the account stop the undo in their own tables, while taking an owner out of the company
+  // account leaves an operation here and nothing else.
   operation: {
     kind: 'written',
     stops: (project) => sql`
-      not exists (select 1 from definition_patch p
+      t.kind <> 'membership' and not exists (select 1 from definition_patch p
                    where p.project_id = ${project} and ${isInstallPatch('p')}
                      and t.source_ref = 'definition_patch:' || p.id::text)`,
   },

@@ -1,7 +1,7 @@
 // Builds valid rows for every project-scoped table, following the foreign keys. Table-aware on
 // purpose (test code); the isolation test fails if a table in the catalog has no factory here.
 // All values are made up (rule 9) and no value names a record type of any package (rule 1).
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import type pg from 'pg'
 
 export interface Tenant {
@@ -98,7 +98,12 @@ const base = (t: Parents): Row => ({
  * returns a new valid row with fresh unique values.
  */
 export const FACTORIES: Readonly<Record<string, Factory>> = {
-  party: (_c, t) => ({ ...base(t), key: unique('party'), name: 'Party', kind: 'client' }),
+  party: (_c, t) => ({
+    ...base(t),
+    key: unique('party'),
+    name: unique('Party'),
+    kind: 'client',
+  }),
   definition_version: (_c, t) => ({
     ...base(t),
     version_no: (counter += 1),
@@ -133,6 +138,7 @@ export const FACTORIES: Readonly<Record<string, Factory>> = {
     email: `${unique('invite')}@example.test`,
     role_keys: ['sample_role'],
     party_id: need(t.partyId, 'party'),
+    token_hash: randomBytes(32),
     expires_at: new Date(Date.now() + 7 * 86_400_000),
   }),
   definition_patch: (_c, t) => ({

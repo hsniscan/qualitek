@@ -29,6 +29,7 @@ import type { User } from './helpers/accounts.ts'
 import { AUTH_FUNCTIONS } from './helpers/auth.ts'
 import { INSTALL_FUNCTIONS } from './helpers/install.ts'
 import { MEMBERSHIP_FUNCTIONS } from './helpers/membership.ts'
+import { PEOPLE_FUNCTIONS } from './helpers/people.ts'
 import {
   APP_OBJECT_ALLOWLIST,
   appObjectExposureProblems,
@@ -131,7 +132,7 @@ describe('constraints and privileges as the application role (group 5)', () => {
     })
   })
 
-  it('inside a project scope project_member takes no insert and no update of active or role_keys', async () => {
+  it('inside a project scope project_member takes no insert and no update of any column', async () => {
     await inSession(app, { accountId: a1, projectId: p1 }, async () => {
       const statements: readonly [string, readonly unknown[]][] = [
         [
@@ -141,6 +142,8 @@ describe('constraints and privileges as the application role (group 5)', () => {
         ],
         [`update project_member set role_keys = '{project_admin}' where project_id = $1`, [p1]],
         [`update project_member set active = false where user_id = $1`, [u1.id]],
+        // Until 0013 the one column it could still update (decision 0013 §9).
+        ['update project_member set party_id = party_id where project_id = $1', [p1]],
       ]
       for (const [sql, values] of statements) {
         expect(await attempt(app, sql, values), sql).toMatchObject({
@@ -148,15 +151,10 @@ describe('constraints and privileges as the application role (group 5)', () => {
           code: PG.insufficientPrivilege,
         })
       }
-      // Reading and the one remaining column (party_id) stay as they were.
+      // Reading stays as it was.
       expect(
         (await app.query<{ user_id: string }>('select user_id from project_member')).rows,
       ).toEqual([{ user_id: u1.id }])
-      expect(
-        await attempt(app, 'update project_member set party_id = party_id where project_id = $1', [
-          p1,
-        ]),
-      ).toMatchObject({ ok: true, rowCount: 1 })
     })
     // Nothing above reached the functions: u2 still neither sees nor enters p1.
     expect(await myProjectIds(app, u2.token)).toEqual([p3])
@@ -208,7 +206,7 @@ describe('catalog (group 7)', () => {
     }
   })
 
-  it('the application can execute exactly the six auth functions, these five, the three of 0009, the three of 0012 and the label rule', async () => {
+  it('the application can execute exactly the six auth functions, these five, the three of 0009, the three of 0012, the four of 0014 and the label rule', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -222,6 +220,7 @@ describe('catalog (group 7)', () => {
       ...NEW_FUNCTIONS,
       ...Object.entries(INSTALL_FUNCTIONS).map(([n, a]) => signature(n, a)),
       ...Object.entries(MEMBERSHIP_FUNCTIONS).map(([n, a]) => signature(n, a)),
+      ...Object.entries(PEOPLE_FUNCTIONS).map(([n, a]) => signature(n, a)),
       LABEL_FUNCTION,
     ]
     expect(r.rows.map((row) => row.name)).toEqual(expected.toSorted())

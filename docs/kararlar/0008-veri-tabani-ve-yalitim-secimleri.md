@@ -67,6 +67,8 @@ Uygulama rolü hiçbir tabloda `DELETE` ve `TRUNCATE` yetkisi taşımaz. `record
 
 0008 göçü (İş 3b, 21 Aralık 2026) ile uygulama rolünden `project` üzerinde `INSERT`, `account_member` üzerinde `INSERT` ve `UPDATE`, `project_member` üzerinde `INSERT` ve `active`, `role_keys` sütunlarında `UPDATE` geri alındı: bu satırları artık yalnız hesap ve proje işlevleri açar (karar 0011 §1, §5); `project_member` görünürlük kuralının girdisidir ve 3d'ye kadar kimse eklenemez. Aşağıdaki tabloda `account_member` için `account_role` bu yüzden artık güncellenemez, `project_member` için yalnız `party_id` güncellenebilir; tablo İş 2'deki haliyle bırakıldı, güncel durum `db/tests/privileges.test.ts` içindedir.
 
+0013 göçü (İş 3d-2a, 22 Aralık 2026) ile uygulama rolünden `invitation` ve `party` üzerinde `INSERT` ve bütün `UPDATE`, `project_member` üzerinde kalan son sütunun (`party_id`) `UPDATE` yetkisi geri alındı; üçünde yalnız `SELECT` kalır ve satırları yalnız işlevler yazar (karar 0013 §9). `operation` tablosuna eklenen `detail` sütununa güncelleme yetkisi verilmedi. Aşağıdaki tabloda `party`, `project_member` ve `invitation` satırları bu yüzden artık geçerli değildir; güncel durum yine `db/tests/privileges.test.ts` içindedir.
+
 Uygulama rolünün güncelleyebildiği sütunların tam listesi aşağıdadır; liste dışındaki her sütun güncellenemez (`id`, `account_id`, `project_id`, `created_at`, `created_by` hiçbir tabloda). `db/tests/privileges.test.ts` bu tabloyu katalogla birebir karşılaştırır.
 
 | Tablo | Güncellenebilen sütunlar | Not |
