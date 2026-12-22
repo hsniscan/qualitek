@@ -101,7 +101,7 @@ Oku: `docs/03-tanim-semasi.md` (roller ve yetkiler).
   4. Geçmiş ekranında `membership` satırları kişi listesinin görme kuralına bağlanır; geçmiş `created_at` yerine `id` ile sıralanır.
   5. `app_people_level` ve `app_role_check` tek yetki katmanına bağlanır.
   6. Onay satırı, onaylayanın o andaki rolünü ve tarafını taşır; aynı kişi bir kaydın iki ayrı tarafa ait adımlarını onaylayamaz.
-- **4-4c Yazma sırasında çıkarma ve bekleyen yazma sınırı.** 4-4b'nin denetiminde ölçülen iki sınır (karar 0011, "Bilinen sınırlar") ilk kayıt rotasından (İş 5) önce kapanır: aralıksız yazma sürerken üye çıkarma tamamlanamıyor, kilit bekleyen yazmalar da ortak bağlantı havuzunu doldurup başka firmaları durduruyor. Aday çözümler: proje başına danışma kilidi (denetçinin prototipi) ve proje başına bekleyen yazma sınırı. Tasarımı karar kaydı taslağı olarak yazılır ve kodlanmadan önce denetletilir.
+- **4-4c Yazma sırasında çıkarma ve bekleyen yazma sınırı.** 4-4b'nin denetiminde ölçülen iki sınır (karar 0011, "Bilinen sınırlar") ilk kayıt rotasından (İş 5) önce kapanır: aralıksız yazma sürerken üye çıkarma tamamlanamıyor, kilit bekleyen yazmalar da ortak bağlantı havuzunu doldurup başka firmaları durduruyor. Çözüm karar 0018'dedir: proje başına sıralı danışma kilidi, bağlantı tutmadan bekleyen yazan, değişikliklere ayrılmış bağlantı payı.
 
 Kabul:
 - [ ] Taşeron rolündeki kullanıcı başka firmanın kaydını listede, tekil okumada, aramada ve dışa aktarmada göremez.
@@ -110,8 +110,9 @@ Kabul:
 - [ ] Yetki denetimi olmayan bir uç nokta eklendiğinde bunu yakalayan bir test vardır.
 - [ ] Proje yöneticisi, bir role yönetim yetkisi ekleyen yamayı uygulayamaz; hesap sahibi uygular.
 - [ ] Kaldırılıp aynı adla geri gelen rol, eski üyeye ya da eski davete yetki vermez.
-- [ ] (4-4c, İş 5'ten önce) Dört ayrı kişi aralıksız yazarken (her yazma 200 ms) üye çıkarma en çok 3 denemede ve 15 saniyede biter.
-- [ ] (4-4c, İş 5'ten önce) Kilitli projeye gelen yazmalar başka firmanın okumalarını düşürmez.
+- [x] (4-4c, İş 5'ten önce) Dört ayrı kişi aralıksız yazarken (her yazma 200 ms) üye çıkarma en çok 3 denemede ve 15 saniyede biter.
+- [x] (4-4c, İş 5'ten önce) Kilitli projeye gelen yazmalar başka firmanın okumalarını düşürmez.
+- [x] (4-4c) Aynı projede üç değişiklik durmadan sürerken yazma girer; bir projede yığılan değişiklikler başka firmanın değişikliğini bekletmez (karar 0018; kalan sınır orada, "Sonuçları").
 
 ## 2. aşamanın ekranları: seçim sayfası ve proje kabuğu
 
@@ -147,6 +148,8 @@ Kabul:
 - [ ] Motorun eklediği adım alanlarına kayıt uç noktasından, toplu yamadan ya da içe aktarmadan yazma reddedilir.
 - [ ] Kayıt yazan yol, proje tablosuna yazma kuralına uyar (karar 0011 §4: proje satırı kilitlenir, doğrulama ve `definition_version_id` kilit altında okunan sürümle yapılır); kurulumun geri alınması ve yeniden kurulumla yarışı kendi testiyle sınanır.
 - [ ] Bir kişinin aynı anda en çok bir paket kurulumu ya da geri alma isteği işlenir, fazlası beklemeden reddedilir: kayıt yazanlar proje satırını tutarken bekleyen istekler ortak bağlantı havuzunu dolduramaz (karar 0012, "Bilinen sınırlar").
+- [ ] Bir kaydın satırı kilitliyken o kayda gelen yazmalar bağlantı tutarak uzun beklemez ve başka firmanın okumalarını düşürmez: kısa `lock_timeout` ya da `nowait`, geri al, projenin sırasını bekleyen yazanla aynı bekleyiciyle yeniden dene (`db/src/project-turn.ts`). Kilitlenecek küme büyüyünce baştan başlama kuralı da aynı bekleyiciyi kullanır (karar 0018, "Sonuçları": bugün 30 yazma başka firmanın 60 okumasından 28'ini düşürüyor).
+- [ ] 1.000 kayıtlık toplu yama ve geri alınması süresiyle ölçülür: 5 saniyeye yaklaşan işlem, o projedeki üye değişikliğini düşürür ve yeni yazmaları bekletir (karar 0018).
 - [ ] Çok kayda dokunan iki işlem (toplu yama, yükleme, geri alma) aynı anda ve ters sırayla çalışınca kilitlenmez: var olan kayıtlar kimlik, yeni kayıtlar tür ve anahtar sırasıyla ele alınır; kilitten sonra küme büyürse işlem baştan başlar (karar 0014 §11, "Kayıt satırları").
 - [ ] (ilk kayıt rotasından önce) İşlem listesi yalnız en az bir **görünen alanı** ya da **görünen bağı** değişen işlemi sayar; kayıt sayısı da bu kayıtlardandır. Sınama: yalnız gizli bir alanı değiştiren işlem, o alan kendisine kapalı olan kişinin listesinde yoktur; aynı işlemde görünen bir alan da değiştiyse vardır (karar 0014, "Bilinen sınırlar").
 - [ ] (ilk kayıt rotasından önce) İşlem listesi dar role `actorId` değerini ham vermez: başka firmanın kişisi "başka firmadan bir kişi" olur, kimliği cevapta hiçbir biçimde bulunmaz (karar 0014 §9, "Kişi adı").
@@ -264,6 +267,7 @@ Kabul:
 - [ ] Sorunlu satırlar dosyası her satır için nedeni içerir.
 - [ ] Taşeron kullanıcısı başka firmanın kaydını içe aktarmayla değiştiremez.
 - [ ] Geri alınan yükleme veriyi yükleme öncesi haline döndürür.
+- [ ] Yükleme ve geri alınması projenin sırasını 5 saniyeden uzun tutmaz; süre 5.000 satırla ölçülür. Tutarsa o projede üye değişikliği 503 alır ve yeni yazmalar bekler (karar 0018): yükleme o zaman parçalara bölünür ya da kendi yolunu tasarlar. İlk hız denemesinde 5.000 satır 1,5 saniye sürmüştü (`docs/04`), yani bölme kararı ölçümle verilir.
 
 ### İş 8b: Excel'den tablo kurma
 

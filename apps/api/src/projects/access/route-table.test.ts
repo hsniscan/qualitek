@@ -27,6 +27,7 @@ import {
   type FixtureOptions,
   type PeopleFixture,
 } from '../../test-support/people.ts'
+import { createChangeSlots } from '../change-slots.ts'
 import { PROJECT_ROUTE_PREFIX, projectRoute, registeredRoute, replyOk } from '../project-route.ts'
 import { locksProject, type RouteAccess } from './route-access.ts'
 
@@ -164,6 +165,7 @@ describe('the route table', () => {
     sessions: scriptedStore(),
     cookie: cookieSettings(TEST_ORIGIN),
     runScope: unexpectedScope,
+    changes: createChangeSlots(),
     reader: testReader(),
   }
 

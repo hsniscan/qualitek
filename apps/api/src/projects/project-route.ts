@@ -3,7 +3,9 @@
 // id (404 without touching the database), the other parameters of the address (params), the body
 // (read and validated for write routes), an optional call before the scope (beforeScope), and only
 // then, inside runInProjectScope, the gate and the handler. The scope is not a middleware: Hono
-// catches a handler's error inside, and a middleware would then commit.
+// catches a handler's error inside, and a middleware would then commit. A writing route whose
+// functions lock for themselves waits for a slot before its scope opens (change-slots.ts); one that
+// writes records needs none, its scope waits without a connection (decision 0018).
 //
 // The gate (decision 0014 §11, access/) asks what the route's `access` says before the handler
 // runs; a refusal never calls it. The kind of `access` also decides what the handler gets:
@@ -35,6 +37,7 @@ import { askGate } from './access/gate.ts'
 import {
   checkAccess,
   isRecordKind,
+  locksForItself,
   locksProject,
   type RouteAccess,
   type ScopedAccess,
@@ -268,6 +271,7 @@ export function projectRoute<F, I, B, P>(
   checkSpec(deps, spec)
   const { access, mode } = spec
   const lock = locksProject(access, mode) ? ({ projectLock: 'share' } as const) : {}
+  const changes = locksForItself(access, mode)
   const session = requireSession(deps.sessions, deps.cookie)
   const handler = async (c: Parameters<typeof session>[0]): Promise<Response> => {
     const projectId = parseId(c.req.param('projectId'))
@@ -283,11 +287,11 @@ export function projectRoute<F, I, B, P>(
     if (!isOk(entered)) return sendError(c, entered.reply)
     const before = entered.value
 
-    const reply = await replyOf(
-      deps.runScope,
-      { tokenHash, userId, projectId, mode, ...lock },
-      (tx, scope) => work(deps, spec, tx, scope, { tokenHash, input, before, params }),
-    )
+    const inScope = (): Promise<ProjectReply> =>
+      replyOf(deps.runScope, { tokenHash, userId, projectId, mode, ...lock }, (tx, scope) =>
+        work(deps, spec, tx, scope, { tokenHash, input, before, params }),
+      )
+    const reply = changes ? await deps.changes.run(projectId, inScope) : await inScope()
     if (!isOk(reply)) return sendError(c, reply)
     reply.committed?.()
     return c.json(ok(reply.data), reply.status)

@@ -113,6 +113,10 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_invitation_accept(p_token_hash bytea, p_invite_key bytea, p_ip_key bytea)':
     'Daveti kabul eder: oturumdaki kişinin adresi davetinkiyle aynıysa ve davet eden bugün de ' +
     'davet edebiliyorsa üyelik verir; işlem satırı yazar (karar 0013).',
+  'app_project_lock_key(p_project_id uuid)':
+    'Projenin sıra kilidinin anahtarı: kayıt yazan kapsam kilidi kendisi ister, anahtar tek yerde ' +
+    'hesaplanır; SECURITY DEFINER değil, tablo okumaz, kilit almaz, proje var mı söylemez ' +
+    '(karar 0018).',
   'qualitek_label_ok(p_value text, p_max integer)':
     'Ad kuralı; SECURITY DEFINER değil, tablo okumaz, yalnız argümanına bakar. account, project ' +
     've party ad CHECK kısıtları onu çağırır ve PostgreSQL kısıttaki işlevin EXECUTE yetkisini ' +

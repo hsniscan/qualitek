@@ -4,6 +4,7 @@ import type { ProjectScope, ScopeMode, ScopeRequest, ScopedDb } from '@qualitek/
 import type { AuthStore } from '../auth/auth-store.ts'
 import type { CookieSettings } from '../auth/session-token.ts'
 import type { AccessReader } from './access/access-reader.ts'
+import type { ChangeSlots } from './change-slots.ts'
 import type {
   FoundBy,
   FoundForRecord,
@@ -120,6 +121,8 @@ export interface ProjectRouteDeps {
   readonly sessions: AuthStore
   readonly cookie: CookieSettings
   readonly runScope: ScopeRunner
+  /** One for the whole application: what its changes may take of the connection pool. */
+  readonly changes: ChangeSlots
   /** One for the whole application: it keeps the compiled definitions. */
   readonly reader: AccessReader
 }

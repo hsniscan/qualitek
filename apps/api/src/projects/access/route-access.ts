@@ -122,3 +122,10 @@ export function checkAccess(access: RouteAccess | undefined, mode: ScopeMode): v
  */
 export const locksProject = (access: RouteAccess, mode: ScopeMode): boolean =>
   isRecordKind(access.kind) && mode !== 'read'
+
+/**
+ * Every other writing route: its functions wait for the project in the database, so it may use only
+ * the connections set aside for changes (change-slots.ts, decision 0018 §3).
+ */
+export const locksForItself = (access: RouteAccess, mode: ScopeMode): boolean =>
+  !isRecordKind(access.kind) && mode !== 'read'

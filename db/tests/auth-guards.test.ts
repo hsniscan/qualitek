@@ -25,6 +25,7 @@ import { INSTALL_FUNCTIONS } from './helpers/install.ts'
 import { ROLE_CHANGE_FUNCTIONS } from './helpers/role-change.ts'
 import { MEMBERSHIP_FUNCTIONS } from './helpers/membership.ts'
 import { PEOPLE_FUNCTIONS } from './helpers/people.ts'
+import { TURN_FUNCTIONS } from './helpers/turns.ts'
 import { PG, attempt, createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -299,8 +300,9 @@ describe('the application role reaches the tables only through the functions (gr
   // (accounts-guards.test.ts), from 0009 (İş 3c) and 0018 the four installation functions
   // (install-catalog.test.ts), from 0011 (İş 3d) the three ownership functions
   // (membership-catalog.test.ts), from 0020 (İş 4-5b) the three of a role change
-  // (role-change-catalog.test.ts); nothing else.
-  it('the application role can run exactly the six functions, plus those of 0008, 0009, 0012, 0014, 0018 and 0020', async () => {
+  // (role-change-catalog.test.ts), from 0022 (İş 4-4c) the key of a project's turn
+  // (project-turn.test.ts); nothing else.
+  it('the application role can run exactly the six functions, plus those of 0008, 0009, 0012, 0014, 0018, 0020 and 0022', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -318,6 +320,7 @@ describe('the application role reaches the tables only through the functions (gr
         MEMBERSHIP_FUNCTIONS,
         PEOPLE_FUNCTIONS,
         ROLE_CHANGE_FUNCTIONS,
+        TURN_FUNCTIONS,
       ]
         .flatMap((functions) => Object.entries(functions))
         .map(([name, args]) => `${name}(${args})`)

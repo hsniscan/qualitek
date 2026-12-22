@@ -3,15 +3,17 @@
 // only then is the scope written with set_config(..., true), which ends with the transaction
 // (commit, rollback or a broken connection alike). Never a session-level SET: a pooled connection
 // would carry one request's scope into the next.
-// A route that writes records asks for the project row FOR SHARE (`projectLock`). The lock comes
-// first and who is asking and the current definition are read after it: the paths that change them
-// hold the same row FOR NO KEY UPDATE, so a write either ends before the change or sees it. Such a
+// A route that writes records asks for the project row FOR SHARE (`projectLock`). It waits for its
+// turn first (project-turn.ts, decision 0018), as a rule without a connection. The lock comes
+// before who is asking and the current definition are read: the paths that change them hold the
+// same row FOR NO KEY UPDATE, so a write either ends before the change or sees it. Such a
 // scope locks no account row and calls no function that does, or that locks the project more
 // strongly: that would turn the lock order round. No other route asks for the lock, because their
 // functions lock for themselves, the account row first.
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { sql, type Kysely, type Transaction } from 'kysely'
+import { sql, type Kysely, type RawBuilder, type Transaction } from 'kysely'
 import type { Database } from './kysely.ts'
+import { inTurn, PROJECT_WAIT, type ProjectWait, type TakeTurn } from './project-turn.ts'
 
 declare const scoped: unique symbol
 
@@ -68,8 +70,9 @@ export interface ScopeRequest {
   readonly mode: ScopeMode
   /**
    * `share` for a route that writes records, and only for one (decision 0011 §4): locks the project
-   * row before `fn` until the transaction ends. Needs mode `write`. The wait is one statement, so
-   * the pool's statement_timeout bounds it (then 503 service_busy).
+   * row before `fn` until the transaction ends. Needs mode `write`. The wait for the turn has a
+   * limit (ProjectWait, then ProjectBusyError); a row that is locked by somebody who did not take
+   * the turn is waited for in one statement, which the pool's statement_timeout bounds.
    */
   readonly projectLock?: 'share'
 }
@@ -83,6 +86,9 @@ export class NestedScopeError extends Error {
 }
 
 const openScope = new AsyncLocalStorage<true>()
+
+/** Whether a scope is open in this call chain, that is, whether it may hold a connection. */
+export const insideProjectScope = (): boolean => openScope.getStore() !== undefined
 
 interface AccessRow {
   readonly account_id: unknown
@@ -173,39 +179,51 @@ async function lockAndReadAgain(
   return { ...scope, locked: { definitionVersionId: project.current_definition_id } }
 }
 
+const settingsOf = ({ accountId, projectId }: ProjectScope): RawBuilder<unknown> => sql`
+  pg_catalog.set_config('app.account_id', ${accountId}, true),
+  pg_catalog.set_config('app.project_id', ${projectId}, true)`
+
+const writeSettings: TakeTurn = async (trx, _projectId, settings) => {
+  await sql`select ${settings}`.execute(trx)
+}
+
 /**
  * Runs `fn` inside the project, or returns null (nothing run) when the session may not enter it:
  * the project does not exist, the user cannot see it, its account is not active or the session is
- * no longer valid, all alike. With `projectLock` that is asked before the lock (who may not enter
- * waits for nothing) and again under it. The isolation level is READ COMMITTED whatever the
- * database's default is: at a higher one the second answer would come from the snapshot taken
- * before the wait. `read` makes the transaction READ ONLY. If `fn` throws, the transaction rolls
- * back and the error propagates. Not re-entrant: a call inside an open scope throws
- * NestedScopeError before touching the database.
+ * no longer valid, all alike. With `projectLock` that is asked before the turn and the lock (who
+ * may not enter waits for nothing), at every try, and again under the lock; `wait` changes how long
+ * it waits for the turn. The isolation level is READ COMMITTED whatever the database's default is:
+ * at a higher one the second answer would come from the snapshot taken before the wait. `read` makes
+ * the transaction READ ONLY. If `fn` throws, the transaction rolls back and the error propagates.
+ * `fn` never runs twice. Not re-entrant: a call inside an open scope throws NestedScopeError before
+ * touching the database.
  */
 export async function runInProjectScope<T>(
   db: Kysely<Database>,
   request: ScopeRequest,
   fn: (tx: ScopedDb, scope: ProjectScope) => Promise<T>,
+  wait: Partial<ProjectWait> = {},
 ): Promise<{ readonly value: T } | null> {
-  if (openScope.getStore() !== undefined) throw new NestedScopeError()
+  if (insideProjectScope()) throw new NestedScopeError()
   if (!UUID.test(request.projectId)) throw new Error('runInProjectScope: malformed project id')
-  if (request.projectLock !== undefined && request.mode !== 'write') {
+  const locks = request.projectLock !== undefined
+  if (locks && request.mode !== 'write') {
     throw new Error('runInProjectScope: a read scope cannot lock the project')
   }
   const builder = db.transaction().setIsolationLevel('read committed')
   const transaction = request.mode === 'read' ? builder.setAccessMode('read only') : builder
-  return openScope.run(true, () =>
+  const attempt = (enter: TakeTurn): Promise<{ readonly value: T } | null> =>
     transaction.execute(async (trx) => {
       const entered = await readAccess(trx, request)
       if (entered === null) return null
-      await sql`
-        select pg_catalog.set_config('app.account_id', ${entered.accountId}, true),
-               pg_catalog.set_config('app.project_id', ${entered.projectId}, true)`.execute(trx)
-      const scope =
-        request.projectLock === undefined ? entered : await lockAndReadAgain(trx, request)
+      await enter(trx, entered.projectId, settingsOf(entered))
+      const scope = locks ? await lockAndReadAgain(trx, request) : entered
       if (scope === null) return null
       return { value: await fn(trx as ScopedDb, scope) }
-    }),
+    })
+  return openScope.run(true, () =>
+    locks
+      ? inTurn(request.projectId, { ...PROJECT_WAIT, ...wait }, attempt)
+      : attempt(writeSettings),
   )
 }

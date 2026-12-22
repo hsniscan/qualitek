@@ -17,6 +17,7 @@ import {
   testReader,
   type Call,
 } from '../test-support/fakes.ts'
+import { createChangeSlots } from './change-slots.ts'
 import {
   projectRoute,
   replyNotFound,
@@ -110,7 +111,13 @@ function notesApp(
   const extra = new Hono<AuthEnv>()
   projectRoute<Note, unknown>(
     extra,
-    { sessions, cookie: cookieSettings(TEST_ORIGIN), runScope, reader: testReader() },
+    {
+      sessions,
+      cookie: cookieSettings(TEST_ORIGIN),
+      runScope,
+      changes: createChangeSlots(),
+      reader: testReader(),
+    },
     {
       method: 'post',
       path: '/notes',

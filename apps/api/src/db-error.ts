@@ -46,6 +46,8 @@ const PG_CONNECTION_MESSAGES: Readonly<Record<string, string>> = {
   'Connection terminated due to connection timeout': 'pg_connect_timeout',
   'Connection terminated unexpectedly': 'pg_connection_lost',
   'Client has encountered a connection error and is not queryable': 'pg_connection_lost',
+  // The server is closing: whoever waited without a connection (decision 0018) comes back to this.
+  'Cannot use a pool after calling end on the pool': 'pg_pool_ended',
 }
 
 function pgConnectionKind(error: unknown): string | undefined {

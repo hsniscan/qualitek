@@ -16,6 +16,7 @@ import { readJsonObject } from '../request-body.ts'
 import { createAccessReader } from './access/access-reader.ts'
 import type { ProjectAccess } from './access/route-access.ts'
 import { isAccountOwner } from './account-owner.ts'
+import type { ChangeSlots } from './change-slots.ts'
 import { parseId } from './ids.ts'
 import { installRoutes } from './install/routes.ts'
 import type {
@@ -41,6 +42,7 @@ interface RouteContext {
   readonly appOrigin: string
   readonly packages: PackagesDeps
   readonly people: PeopleStore
+  readonly changes: ChangeSlots
 }
 
 const canCreateProject = (role: AccountRole | null, status: AccountStatus): boolean =>
@@ -127,6 +129,7 @@ export function projectRoutes(
 ): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
   const { store } = deps
+  const { changes } = context
   const cookie = cookieSettings(context.appOrigin)
   const session = requireSession(context.sessions, cookie)
 
@@ -144,7 +147,9 @@ export function projectRoutes(
     if (!input.ok) return validationFailed(c, input.fields)
     const userId = c.get('user').userId
     const called = await withFieldErrors(ACCOUNT_ARGUMENTS, () =>
-      store.createAccount({ tokenHash: c.get('tokenHash'), ...input.value }),
+      changes.run(userId, () =>
+        store.createAccount({ tokenHash: c.get('tokenHash'), ...input.value }),
+      ),
     )
     if (!called.ok) return validationFailed(c, [called.problem])
     const result = called.value
@@ -170,7 +175,9 @@ export function projectRoutes(
     if (!input.ok) return validationFailed(c, input.fields)
     const userId = c.get('user').userId
     const called = await withFieldErrors(PROJECT_ARGUMENTS, () =>
-      store.createProject({ tokenHash: c.get('tokenHash'), accountId, ...input.value }),
+      changes.run(accountId, () =>
+        store.createProject({ tokenHash: c.get('tokenHash'), accountId, ...input.value }),
+      ),
     )
     if (!called.ok) return validationFailed(c, [called.problem])
     const result = called.value
@@ -200,7 +207,7 @@ export function projectRoutes(
   })
 
   const reader = createAccessReader({ logger })
-  const scoped = { sessions: context.sessions, cookie, runScope: deps.runScope, reader }
+  const scoped = { sessions: context.sessions, cookie, runScope: deps.runScope, changes, reader }
 
   projectRoute<undefined, BeforeRead, undefined, ProjectAccess>(app, scoped, {
     method: 'get',

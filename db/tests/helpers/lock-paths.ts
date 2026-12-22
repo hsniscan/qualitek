@@ -1,11 +1,13 @@
-// The paths that lock an account or a project row (decision 0011 §4, the lock table), each as the
-// API walks it: the project scope first where the route has one, then the work inside it. Used to
-// hold any two of them against each other. A path of a new function that locks is added here;
-// scope-deadlocks.test.ts fails for one that is missing. Every value is made up (rule 9).
+// The paths that lock an account or a project row (decision 0011 §4, the lock table) and how each has
+// the turn of the project (decision 0018), as the API walks them: the project scope first where the
+// route has one, then the work inside it. Used to hold any two of them against each other. A path of
+// a new function that locks is added here; scope-deadlocks.test.ts fails for one that is missing.
+// Every value is made up (rule 9).
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { createKysely } from '../../src/kysely.ts'
 import type { Database } from '../../src/kysely.ts'
+import type { ProjectWait } from '../../src/project-turn.ts'
 import { runInProjectScope } from '../../src/scope.ts'
 import type { ProjectScope } from '../../src/scope.ts'
 import type { ScratchDatabase } from '../../src/testing/scratch.ts'
@@ -107,6 +109,9 @@ export async function inSecondProject(
 /** The strongest lock another connection would meet on a row. */
 export type RowLock = 'none' | 'key share' | 'share' | 'no key update' | 'update'
 
+/** How a path has the turn of a project, its advisory lock (decision 0018 §1). */
+export type Turn = 'none' | 'shared' | 'exclusive'
+
 export interface LockPath {
   /**
    * The scope the route opens: `record` locks the project FOR SHARE (a route that writes records),
@@ -120,7 +125,9 @@ export interface LockPath {
   /** What is held on the account and the project row once the work is done. */
   readonly account: RowLock
   readonly project: RowLock
-  /** On the second project of the account the person is in (inSecondProject). */
+  /** Taken before the project row by every path that locks it, or a change could wait for ever. */
+  readonly turn: Turn
+  /** On the second project of the account the person is in (inSecondProject), with its turn. */
   readonly secondProject?: RowLock
 }
 
@@ -131,6 +138,7 @@ const people = (name: string, outcome: string, act: LockPath['act']): LockPath =
   outcome,
   account: 'share',
   project: 'no key update',
+  turn: 'exclusive',
 })
 
 const onAccount = (name: string, outcome: string, act: LockPath['act']): LockPath => ({
@@ -140,6 +148,7 @@ const onAccount = (name: string, outcome: string, act: LockPath['act']): LockPat
   outcome,
   account: 'no key update',
   project: 'none',
+  turn: 'none',
 })
 
 export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
@@ -162,6 +171,7 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     outcome: 'written',
     account: 'none',
     project: 'share',
+    turn: 'shared',
   },
   // As phase 2 will write it: the record is locked first (decision 0014 §11), then a point and a
   // step are approved for the party. The triggers of 0019 ask for both locks again.
@@ -213,6 +223,7 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     outcome: 'approved for client',
     account: 'none',
     project: 'share',
+    turn: 'shared',
   },
   'a party is added': people('app_party_add', 'created', (c, { at }) =>
     partyAdd(c, at.boss.token, at.projectId, { name: `Taraf ${randomUUID()}` }),
@@ -261,6 +272,7 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     outcome: 'invalid_install',
     account: 'share',
     project: 'no key update',
+    turn: 'exclusive',
   },
   'an installation is undone': {
     scope: 'write',
@@ -279,6 +291,7 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     outcome: 'in_use',
     account: 'share',
     project: 'no key update',
+    turn: 'exclusive',
   },
   // The role of the person and of both invitations goes away, so all three are written.
   'a role is taken away': {
@@ -295,6 +308,7 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     outcome: 'activated 1 2',
     account: 'share',
     project: 'no key update',
+    turn: 'exclusive',
   },
   'a change of roles is taken back': {
     scope: 'write',
@@ -312,6 +326,7 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     outcome: 'activated activated',
     account: 'share',
     project: 'no key update',
+    turn: 'exclusive',
   },
   'an invitation is accepted': {
     scope: 'none',
@@ -320,12 +335,14 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     outcome: 'accepted',
     account: 'share',
     project: 'no key update',
+    turn: 'exclusive',
   },
   'a person is taken out of the account': {
     ...onAccount('app_account_person_remove', 'removed', (c, s) =>
       personRemove(c, s.at.boss.token, s.at.accountId, s.person.id).then((r) => r.outcome),
     ),
     project: 'no key update',
+    turn: 'exclusive',
     secondProject: 'no key update',
   },
   'an owner is added': onAccount('app_account_owner_add', 'added', (c, s) =>
@@ -397,6 +414,7 @@ export async function walk(
   path: LockPath,
   s: LockScene,
   pauses: Pauses,
+  wait: Partial<ProjectWait> = {},
 ): Promise<string> {
   const body = async (scope: ProjectScope | null): Promise<never> => {
     await pauses.beforeAct()
@@ -419,6 +437,7 @@ export async function walk(
         lane.kysely,
         path.scope === 'record' ? { ...request, projectLock: 'share' } : request,
         (_tx, scope) => body(scope),
+        wait,
       )
     }
     return 'no access'

@@ -1,3 +1,4 @@
+import { ProjectBusyError } from '@qualitek/db/query'
 import { Hono, type Context } from 'hono'
 import { authRoutes, type AuthDeps } from './auth/routes.ts'
 import { ServiceBusyError } from './auth/password.ts'
@@ -18,6 +19,7 @@ import { accountPeopleRoutes } from './people/account-routes.ts'
 import { invitationRoutes } from './people/invitation-routes.ts'
 import type { PeopleStore } from './people/people-store.ts'
 import { DatabaseContractError } from './people/rows.ts'
+import { ChangesBusyError, createChangeSlots, type ChangeSlots } from './projects/change-slots.ts'
 import { projectRoutes, type ProjectsDeps } from './projects/routes.ts'
 import { routeOf } from './route-label.ts'
 
@@ -32,6 +34,8 @@ export interface AppDeps extends HealthDeps {
   readonly people: PeopleStore
   /** The package catalog, its cache and the install limit, built once at startup. */
   readonly packages: PackagesDeps
+  /** What changes may take of the connection pool; as decided (decision 0018 §3) unless given. */
+  readonly changes?: ChangeSlots
 }
 
 const API_PREFIX = '/api/'
@@ -49,7 +53,7 @@ function serviceBusy(c: Context): Response {
  * written (never the raw path or query, which the client chooses).
  */
 export function createApp(deps: AppDeps): Hono {
-  const { logger } = deps
+  const { logger, changes = createChangeSlots() } = deps
   const app = new Hono()
 
   // Every response, 404s and paths outside /api included; no-store on every /api response.
@@ -65,6 +69,7 @@ export function createApp(deps: AppDeps): Hono {
   const context = { sessions: deps.auth.store, appOrigin: deps.auth.appOrigin }
   const peopleDeps = {
     people: deps.people,
+    changes,
     sessions: deps.auth.store,
     cookie: cookieSettings(deps.auth.appOrigin),
     logger,
@@ -77,7 +82,7 @@ export function createApp(deps: AppDeps): Hono {
     '/',
     projectRoutes(
       deps.projects,
-      { ...context, packages: deps.packages, people: deps.people },
+      { ...context, packages: deps.packages, people: deps.people, changes },
       logger,
     ),
   )
@@ -88,6 +93,11 @@ export function createApp(deps: AppDeps): Hono {
     const route = routeOf(c)
     if (error instanceof ServiceBusyError) {
       logger.warn('password hashing busy', { route, status: 503 })
+      return serviceBusy(c)
+    }
+    if (error instanceof ProjectBusyError || error instanceof ChangesBusyError) {
+      const what = error instanceof ProjectBusyError ? 'project busy' : 'changes busy'
+      logger.warn(what, { route, status: 503 })
       return serviceBusy(c)
     }
     const unreachable = connectionFailureOf(error)

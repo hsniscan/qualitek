@@ -1,0 +1,227 @@
+// Many writes and many changes at once, over HTTP on a real database with the server's pool of ten
+// connections (decision 0018; the acceptance lines of 4-4c in docs/05, İş 4). No answer here depends
+// on how fast the machine is: a request is let go when others have come as far as the test needs,
+// and the one time that is measured has far more room than it takes.
+import { setTimeout as sleep } from 'node:timers/promises'
+import { runInProjectScope } from '@qualitek/db/query'
+import { withClient } from '@qualitek/db/testing'
+import type { Hono } from 'hono'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { tokenHashFromCookie } from '../auth/session-token.ts'
+import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
+import { call } from '../test-support/fakes.ts'
+import { failure } from '../test-support/installs.ts'
+import {
+  memberIdOf,
+  newMember,
+  newParty,
+  peopledProject,
+  query,
+  type Person,
+  type Place,
+} from '../test-support/people-db.ts'
+import { trialApp, writeTo } from '../test-support/trial-app.ts'
+import { CHANGE_SLOTS, createChangeSlots, NestedSlotError } from './change-slots.ts'
+
+let h: DbHarness | undefined
+const harness = (): DbHarness => {
+  if (h === undefined) throw new Error('harness not ready')
+  return h
+}
+beforeAll(async () => {
+  h = await createDbHarness()
+})
+afterAll(async () => {
+  await h?.close()
+})
+
+const records = async (projectId: string): Promise<number> =>
+  (await query(harness().db, 'select 1 as n from record where project_id = $1', [projectId])).length
+
+/** Runs `during` while the project is locked as a change locks it: the turn alone, then the row. */
+const whileChanging = <T>(projectId: string, during: () => Promise<T>): Promise<T> =>
+  withClient(harness().db.owner, async (holder) => {
+    await holder.query('begin')
+    await holder.query('select pg_advisory_xact_lock(app_project_lock_key($1))', [projectId])
+    await holder.query('select 1 from project where id = $1 for no key update', [projectId])
+    const result = await during()
+    await holder.query('commit')
+    return result
+  })
+
+/** Far longer than anything takes: only what will never happen is given up. */
+const GIVE_UP_MS = 20_000
+
+async function until(what: string, is: () => boolean): Promise<void> {
+  const end = performance.now() + GIVE_UP_MS
+  while (!is()) {
+    if (performance.now() > end) throw new Error(`never: ${what}`)
+    await sleep(2)
+  }
+}
+
+const rename = (app: Hono, { projectId, user }: Place, partyId: string): Promise<Response> =>
+  call(app, `/api/projects/${projectId}/parties/update`, {
+    body: { partyId, name: `Taraf ${String(Math.random())}`, kind: 'subcontractor' },
+    cookie: user.cookie,
+  })
+
+const counted = (statuses: readonly number[]): Readonly<Record<string, number>> =>
+  Object.fromEntries([...new Set(statuses)].map((s) => [s, statuses.filter((x) => x === s).length]))
+
+/** What the people of another company do meanwhile: twenty readings at once, all answered. */
+async function othersRead(app: Hono, other: Place): Promise<void> {
+  const answers = await Promise.all(
+    Array.from({ length: 20 }, (_, i) =>
+      call(app, `/api/projects/${other.projectId}${i % 2 === 0 ? '' : '/people'}`, {
+        cookie: other.user.cookie,
+      }),
+    ),
+  )
+  expect(counted(answers.map((res) => res.status))).toEqual({ 200: 20 })
+}
+
+describe('four people write without a pause, 200 ms each', () => {
+  it('one of them is taken out in at most 3 tries and 15 seconds, and writes no more', async () => {
+    let open = 0
+    const app = trialApp(harness(), {
+      whileOpen: async () => {
+        open += 1
+        await sleep(200)
+        open -= 1
+      },
+    })
+    const place = await peopledProject(app)
+    const partyId = await newParty(place)
+    const people: Person[] = []
+    for (let i = 0; i < 4; i += 1) {
+      const roleKeys = ['sample_viewer']
+      people.push(await newMember(app, harness().db, place, { roleKeys, partyId }))
+    }
+    const [leaving] = people
+    if (leaving === undefined) throw new Error('nobody')
+    const memberId = await memberIdOf(place, leaving.user)
+    let on = true
+    const writing = people.map(async ({ user }): Promise<readonly number[]> => {
+      let statuses: readonly number[] = []
+      while (on && statuses.at(-1) !== 404) {
+        statuses = [...statuses, (await writeTo(app, place.projectId, user)).status]
+      }
+      return statuses
+    })
+    try {
+      await until('four writes under way', () => open === 4)
+      const start = performance.now()
+      let tries: readonly number[] = []
+      while (tries.length < 3 && tries.at(-1) !== 200) {
+        const res = await call(app, `/api/projects/${place.projectId}/members/deactivate`, {
+          body: { memberId },
+          cookie: place.user.cookie,
+        })
+        tries = [...tries, res.status]
+      }
+      expect(tries.at(-1)).toBe(200)
+      expect(performance.now() - start).toBeLessThan(15_000)
+      // Their own next write ends their loop.
+      expect((await writing[0])?.at(-1)).toBe(404)
+      // The others go on.
+      await until('writes afterwards', () => open === 3)
+    } finally {
+      on = false
+    }
+    const [mine, ...others] = await Promise.all(writing)
+    expect(Object.keys(counted(others.flat()))).toEqual(['201'])
+    expect(counted(mine ?? [])[404]).toBe(1)
+  })
+})
+
+describe('thirty requests for one locked project', () => {
+  it('writes: another company reads as always, and when it is over all thirty are written', async () => {
+    let refused = 0
+    const app = trialApp(harness(), {
+      wait: { limitMs: 60_000, onBusy: () => (refused += 1) },
+    })
+    const [place, other] = [await peopledProject(app), await peopledProject(app)]
+    const writes = await whileChanging(place.projectId, async () => {
+      const sent = Array.from({ length: 30 }, () => writeTo(app, place.projectId, place.user))
+      // As many refusals as writes: by now they wait, and not one of them on a connection of its own.
+      await until('thirty refusals', () => refused >= 30)
+      await othersRead(app, other)
+      return sent
+    })
+    const answers = await Promise.all(writes)
+    expect(counted(answers.map((res) => res.status))).toEqual({ 201: 30 })
+    expect(await records(place.projectId)).toBe(30)
+  })
+
+  it('changes: another company reads and changes as always; those that found room are made', async () => {
+    // The first change waits in the database, for as long as the test needs.
+    const pool = harness().extraPool({ statementTimeoutMs: 60_000, queryTimeoutMs: 61_000 })
+    const app = trialApp(harness(), { pool, changes: createChangeSlots({ waitMs: 60_000 }) })
+    const [place, other] = [await peopledProject(app), await peopledProject(app)]
+    const [partyId, otherParty] = [await newParty(place), await newParty(other)]
+    const room = 1 + CHANGE_SLOTS.queuePerKey
+    const changes = await whileChanging(place.projectId, async () => {
+      let turnedAway = 0
+      const sent = Array.from({ length: 30 }, async () => {
+        const res = await rename(app, place, partyId)
+        if (res.status === 503) turnedAway += 1
+        return res
+      })
+      await until('the queue is full', () => turnedAway === 30 - room)
+      await othersRead(app, other)
+      // Not behind the thirty: their project is still locked when this answers.
+      expect((await rename(app, other, otherParty)).status).toBe(200)
+      return sent
+    })
+    const answers = await Promise.all(changes)
+    expect(counted(answers.map((res) => res.status))).toEqual({ 200: room, 503: 30 - room })
+    const away = answers.find((res) => res.status === 503)
+    expect(away?.headers.get('retry-after')).toBe('1')
+    expect(await away?.json()).toEqual(failure('service_busy'))
+  })
+})
+
+describe('changes and writes without a pause', () => {
+  it('three who change one project and four who write in it: both go on', async () => {
+    const app = trialApp(harness())
+    const place = await peopledProject(app)
+    const partyId = await newParty(place)
+    const statuses = { changes: [] as number[], writes: [] as number[] }
+    let on = true
+    const loop = async (into: number[], send: () => Promise<Response>): Promise<void> => {
+      while (on) into.push((await send()).status)
+    }
+    const all = [
+      ...[1, 2, 3].map(() => loop(statuses.changes, () => rename(app, place, partyId))),
+      ...[1, 2, 3, 4].map(() =>
+        loop(statuses.writes, () => writeTo(app, place.projectId, place.user)),
+      ),
+    ]
+    try {
+      await until(
+        'twenty of each',
+        () => statuses.changes.length >= 20 && statuses.writes.length >= 20,
+      )
+    } finally {
+      on = false
+      await Promise.all(all)
+    }
+    expect(Object.keys(counted(statuses.changes))).toEqual(['200'])
+    expect(Object.keys(counted(statuses.writes))).toEqual(['201'])
+  })
+
+  it('a slot is not to be had inside a project scope, which may hold a lock and a connection', async () => {
+    const app = trialApp(harness())
+    const { projectId, user } = await peopledProject(app)
+    const tokenHash = tokenHashFromCookie(user.token)
+    if (tokenHash === null) throw new Error('no token')
+    const slots = createChangeSlots()
+    const asked = runInProjectScope(
+      harness().kysely,
+      { tokenHash, userId: user.id, projectId, mode: 'read' },
+      () => slots.run(projectId, () => Promise.resolve('never')),
+    )
+    await expect(asked).rejects.toBeInstanceOf(NestedSlotError)
+  })
+})

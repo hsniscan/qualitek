@@ -134,12 +134,10 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_invitation_accept: senderCounts,
 }
 
-/**
- * Functions of the page of an invitation link: no session, so the answer is the same for everybody.
- * Each needs a reason.
- */
+/** Functions that take no session, so the answer is the same for everybody. Each needs a reason. */
 const WITHOUT_SESSION: Readonly<Record<string, string>> = {
   app_invitation_preview: 'Asked before logging in, with the key of the link (decision 0013 §6).',
+  app_project_lock_key: 'Arithmetic on the id it is given; reads no table (decision 0018 §1).',
 }
 
 /** What accepting an invitation answers when `sender` sent it: the ownership that counts is theirs. */

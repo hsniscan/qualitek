@@ -6,6 +6,7 @@ import { Hono } from 'hono'
 import type { AuthEnv } from '../auth/routes.ts'
 import { cookieSettings } from '../auth/session-token.ts'
 import { createAccessReader } from '../projects/access/access-reader.ts'
+import { createChangeSlots, type ChangeSlots } from '../projects/change-slots.ts'
 import type { RecordRouteDeps, ScopeRunner } from '../projects/project-route.ts'
 import {
   call,
@@ -69,12 +70,15 @@ export interface GateOptions {
   readonly scope?: Partial<ProjectScope>
   /** A runner that forgets the lock it was asked for. */
   readonly forgetsLock?: boolean
+  readonly changes?: ChangeSlots
 }
 
 export function gateFixture(
   register: (app: Hono<AuthEnv>, deps: RecordRouteDeps<TrialRecords>) => void,
-  { asker = ASKERS.admin, scope: over = {}, forgetsLock = false }: GateOptions = {},
+  options: GateOptions = {},
 ): GateFixture {
+  const { asker = ASKERS.admin, scope: over = {}, forgetsLock = false } = options
+  const { changes = createChangeSlots() } = options
   const { tx, statements } = scriptedDb([
     { when: /app_project_people_level/, rows: [{ level: asker.level }] },
     {
@@ -116,6 +120,7 @@ export function gateFixture(
     sessions,
     cookie: cookieSettings(TEST_ORIGIN),
     runScope,
+    changes,
     reader: createAccessReader({ logger: log.logger }),
     records: () => RECORDS,
   })

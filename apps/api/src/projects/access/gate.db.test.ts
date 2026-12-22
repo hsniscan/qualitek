@@ -50,6 +50,7 @@ import {
   sampleRole,
 } from '../../test-support/sample-definition.ts'
 import { trialRecords } from '../../test-support/trial-records.ts'
+import { createChangeSlots } from '../change-slots.ts'
 import { projectRoute, replyOk, type ScopeRunner } from '../project-route.ts'
 
 let h: DbHarness | undefined
@@ -66,7 +67,9 @@ function appOn(pool: pg.Pool = harness().pool, roles?: JsonObject): Hono {
   const extra = new Hono<AuthEnv>()
   const cookie = cookieSettings(TEST_ORIGIN)
   const reader = testReader()
-  const deps = { sessions: harness().store, cookie, runScope, reader, records: trialRecords }
+  const changes = createChangeSlots()
+  const sessions = harness().store
+  const deps = { sessions, cookie, runScope, changes, reader, records: trialRecords }
   projectRoute(extra, deps, {
     method: 'get',
     path: '/test/records',
