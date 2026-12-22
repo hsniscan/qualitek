@@ -1,7 +1,8 @@
 // The HTTP contract shared with apps/api: auth (decision 0010, section 8), company accounts and
-// projects (decision 0011, section 6) and package installation (decision 0012, section 7). Lists,
-// not prose: the messages test iterates them so every code and every field/rule pair the server
-// can send has a label in tr and en.
+// projects (decision 0011, section 6), package installation (decision 0012, section 7), people and
+// invitations (decision 0013, section 12). Lists, not prose: the messages test iterates them so
+// every code and every field/rule pair the server can send has a label in tr and en. The shape of
+// each answer is next to the client that reads it (*-client.ts).
 
 export const SERVER_ERROR_CODES = [
   'validation_failed',
@@ -33,6 +34,22 @@ export const SERVER_ERROR_CODES = [
   'install_not_current',
   'install_in_use',
   'revert_limit_reached',
+  'role_not_allowed',
+  'person_removed',
+  'person_not_found',
+  'party_name_taken',
+  'party_in_use',
+  'already_member',
+  'setup_pending',
+  'account_inactive',
+  'last_owner',
+  'invitation_email_mismatch',
+  'invitation_closed',
+  'invitation_used',
+  'invitation_revoked',
+  'invitation_expired',
+  'invitation_outdated',
+  'invitation_unavailable',
 ] as const
 
 /** Codes the page produces itself: no response at all, or a response it cannot read. */
@@ -44,10 +61,13 @@ export type ErrorCode = ServerErrorCode | (typeof CLIENT_ERROR_CODES)[number]
 export const AUTH_FORM_FIELDS = ['email', 'displayName', 'password', 'locale'] as const
 export const PROJECT_FORM_FIELDS = ['id', 'name', 'code', 'timezone'] as const
 export const INSTALL_FORM_FIELDS = ['packages'] as const
+/** Party and invitation forms; their name and email are the fields above. */
+export const PEOPLE_FORM_FIELDS = ['kind', 'roleKeys', 'partyId'] as const
 export const FORM_FIELDS = [
   ...AUTH_FORM_FIELDS,
   ...PROJECT_FORM_FIELDS,
   ...INSTALL_FORM_FIELDS,
+  ...PEOPLE_FORM_FIELDS,
 ] as const
 export type FormField = (typeof FORM_FIELDS)[number]
 
@@ -58,12 +78,24 @@ export const AUTH_FIELD_RULES = [
   'too_long',
   'invalid_characters',
 ] as const
-export const FIELD_RULES = [...AUTH_FIELD_RULES, 'duplicate', 'unknown'] as const
+/** Whether the chosen roles and party go together (decision 0013, section 3). */
+export const PEOPLE_FIELD_RULES = [
+  'role_unknown',
+  'party_required',
+  'party_unknown',
+  'party_mismatch',
+] as const
+export const FIELD_RULES = [
+  ...AUTH_FIELD_RULES,
+  'duplicate',
+  'unknown',
+  ...PEOPLE_FIELD_RULES,
+] as const
 export type FieldRule = (typeof FIELD_RULES)[number]
 
 /**
  * The rules each field can come back with. The auth fields keep the full set they had in 3a;
- * the others only the pairs decisions 0011 and 0012 list. Any other pair is dropped
+ * the others only the pairs decisions 0011, 0012 and 0013 list. Any other pair is dropped
  * when an answer is read, so it can never reach the screen with a made-up text.
  */
 export const FIELD_RULES_OF: Readonly<Record<FormField, readonly FieldRule[]>> = {
@@ -76,7 +108,42 @@ export const FIELD_RULES_OF: Readonly<Record<FormField, readonly FieldRule[]>> =
   code: ['invalid'],
   timezone: ['required', 'invalid'],
   packages: ['required', 'invalid', 'duplicate', 'unknown'],
+  kind: ['required', 'invalid'],
+  roleKeys: ['required', 'invalid', 'role_unknown'],
+  partyId: ['required', 'invalid', 'party_required', 'party_unknown', 'party_mismatch'],
 }
+
+/** What the person asking may do with the people of a project; null is nothing at all. */
+export const PEOPLE_LEVELS = ['owner', 'manager'] as const
+export type PeopleLevel = (typeof PEOPLE_LEVELS)[number]
+
+export const PARTY_KINDS = ['main_contractor', 'subcontractor', 'client', 'third_party'] as const
+export type PartyKind = (typeof PARTY_KINDS)[number]
+/** The party kind a role is for; 'any' goes with every party. */
+export const ROLE_PARTY_KINDS = [...PARTY_KINDS, 'any'] as const
+
+/** An invitation as the project's own list shows it. */
+export const INVITATION_STATES = ['open', 'accepted', 'revoked', 'expired'] as const
+export type InvitationState = (typeof INVITATION_STATES)[number]
+
+/** The preview's answers, besides 'open', to someone holding the link. */
+export const CLOSED_PREVIEW_STATES = [
+  'expired',
+  'revoked',
+  'used',
+  'unavailable',
+  'project_archived',
+  'not_found',
+] as const
+export type ClosedPreviewState = (typeof CLOSED_PREVIEW_STATES)[number]
+
+export const ACCOUNT_EVENT_ACTIONS = [
+  'owner_added',
+  'owner_removed',
+  'person_removed',
+  'person_restored',
+] as const
+export type AccountEventAction = (typeof ACCOUNT_EVENT_ACTIONS)[number]
 
 export interface FieldError {
   readonly field: FormField
@@ -117,6 +184,8 @@ export interface ApiError {
   readonly retryAfterSeconds: number | null
   /** Only with install_rejected: every reason the page can read. */
   readonly problems?: readonly InstallProblem[]
+  /** Only with already_member: the project the person is in, when the server says which. */
+  readonly projectId?: string | null
 }
 
 export type ApiResult<T> =

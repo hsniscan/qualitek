@@ -2,6 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createApiClient } from './api/api-client.ts'
 import { createAuthClient } from './api/auth-client.ts'
+import { createInvitationsClient } from './api/invitations-client.ts'
+import { createPeopleClient } from './api/people-client.ts'
 import { createProjectsClient } from './api/projects-client.ts'
 import { App } from './App.tsx'
 import { fetchHealth } from './health-client.ts'
@@ -26,6 +28,8 @@ createRoot(rootElement).render(
     <App
       client={client}
       projects={createProjectsClient(api)}
+      people={createPeopleClient(api)}
+      invitations={createInvitationsClient(api)}
       boot={boot}
       initialLocale={locale}
       loadHealth={fetchHealth}

@@ -9,20 +9,31 @@ import {
 } from 'react'
 import type { AuthClient, AuthUser } from './api/auth-client.ts'
 import type { ApiError } from './api/contract.ts'
+import type { InvitationsClient } from './api/invitations-client.ts'
+import type { PeopleClient } from './api/people-client.ts'
 import type { ProjectsClient } from './api/projects-client.ts'
 import { AuthCardSkeleton, AuthLayout } from './auth/AuthLayout.tsx'
 import { LoginPage } from './auth/LoginPage.tsx'
 import { RegisterPage } from './auth/RegisterPage.tsx'
 import type { HealthState } from './health-client.ts'
 import { HomePage } from './home/HomePage.tsx'
+import { InvitePage } from './invite/InvitePage.tsx'
 import { translator, type Locale, type MessageKey, type Translate } from './messages.ts'
+import { AccountPeopleNotFound, AccountPeoplePage } from './people/AccountPeoplePage.tsx'
+import { ProjectPeoplePage } from './people/ProjectPeoplePage.tsx'
 import { markAppReady } from './perf.ts'
 import { CreateAccountPage } from './projects/CreateAccountPage.tsx'
 import { CreateBlocked, NewProjectPage } from './projects/NewProjectPage.tsx'
 import { ProjectNotFound, ProjectPage } from './projects/ProjectPage.tsx'
 import { useAccounts } from './projects/use-accounts.ts'
 import type { InstallAttempt } from './projects/use-setup.ts'
-import { navigate, resolveRoute, useLocation, type Page } from './routing/routing.ts'
+import {
+  navigate,
+  resolveRoute,
+  useLocation,
+  type Page,
+  type SessionKind,
+} from './routing/routing.ts'
 import { useAuthSession, type BootResult } from './session/use-auth-session.ts'
 import { AppShell } from './shell/AppShell.tsx'
 import { documentTitle, useDocumentTitle } from './ui/document-title.ts'
@@ -32,12 +43,20 @@ import { PageHeader } from './ui/parts.tsx'
 export interface AppProps {
   readonly client: AuthClient
   readonly projects: ProjectsClient
+  readonly people: PeopleClient
+  readonly invitations: InvitationsClient
   /** Started by main.tsx before the first render (see startSession). */
   readonly boot: Promise<BootResult>
   /** Browser language; used until someone signs in. */
   readonly initialLocale: Locale
   readonly loadHealth: () => Promise<HealthState>
 }
+
+const NOT_FOUND_TITLE = {
+  project: 'project_not_found',
+  account: 'project_new',
+  accountPeople: 'account_people_not_found',
+} as const satisfies Record<Extract<Page, { name: 'notFound' }>['what'], MessageKey>
 
 /** What the tab title names; null for the session check, undefined where the page sets it. */
 function titleKey(page: Page): MessageKey | null | undefined {
@@ -55,22 +74,32 @@ function titleKey(page: Page): MessageKey | null | undefined {
     case 'projectNew':
       return 'project_new'
     case 'notFound':
-      return page.what === 'project' ? 'project_not_found' : 'project_new'
+      return NOT_FOUND_TITLE[page.what]
+    case 'projectPeople':
+      return 'project_people_heading'
+    case 'accountPeople':
+      return 'account_people_heading'
+    case 'invite':
+      return 'invite_page_heading'
     case 'project':
       return undefined
   }
 }
 
-const pageKey = (page: Page): string => {
+const pageKey = (page: Page, session: SessionKind): string => {
   if (page.name === 'project') return `project:${page.projectId}`
   if (page.name === 'projectNew') return `projectNew:${page.accountId}`
+  if (page.name === 'projectPeople') return `projectPeople:${page.projectId}`
+  if (page.name === 'accountPeople') return `accountPeople:${page.accountId}`
   if (page.name === 'notFound') return `notFound:${page.what}`
+  // Signing out here keeps the address but swaps the whole frame, focused button included.
+  if (page.name === 'invite') return `invite:${session}`
   return page.name
 }
 
 /** Focus to the new page's heading when the page changes; not on the first page shown. */
-function usePageChangeFocus(page: Page): void {
-  const key = pageKey(page)
+function usePageChangeFocus(page: Page, session: SessionKind): void {
+  const key = pageKey(page, session)
   const previous = useRef<string | null>(null)
   // A layout effect: it runs before the new page's own effects, where its heading takes focus.
   useLayoutEffect(() => {
@@ -102,7 +131,7 @@ export function App(props: AppProps): ReactElement {
   }, [locale])
 
   const page = route.page
-  usePageChangeFocus(page)
+  usePageChangeFocus(page, state.kind)
   const title = titleKey(page)
   useDocumentTitle(title === undefined ? null : documentTitle(t, title === null ? null : t(title)))
   useEffect(() => {
@@ -135,29 +164,44 @@ export function App(props: AppProps): ReactElement {
   // The query (?next=…) travels with the links between login and register.
   const queryStart = location.indexOf('?')
   const linkQuery = route.redirect === null && queryStart >= 0 ? location.slice(queryStart) : ''
-  return (
-    <AuthLayout {...layout}>
-      {page.name === 'register' ? (
+  const { registrationEnabled, signedIn } = session
+  let body: ReactElement
+  switch (page.name) {
+    case 'register':
+      body = (
         <RegisterPage
           t={t}
           client={client}
           locale={locale}
-          registrationEnabled={session.registrationEnabled}
-          onSignedIn={session.signedIn}
+          registrationEnabled={registrationEnabled}
+          onSignedIn={signedIn}
           linkQuery={linkQuery}
         />
-      ) : (
+      )
+      break
+    case 'invite':
+      body = (
+        <InvitePage
+          t={t}
+          locale={locale}
+          client={props.invitations}
+          visitor={{ kind: 'signedOut', registrationEnabled, notice: state.notice }}
+        />
+      )
+      break
+    default:
+      body = (
         <LoginPage
           t={t}
           client={client}
-          registrationEnabled={session.registrationEnabled}
+          registrationEnabled={registrationEnabled}
           notice={state.notice}
-          onSignedIn={session.signedIn}
+          onSignedIn={signedIn}
           linkQuery={linkQuery}
         />
-      )}
-    </AuthLayout>
-  )
+      )
+  }
+  return <AuthLayout {...layout}>{body}</AuthLayout>
 }
 
 interface SignedInProps extends AppProps {
@@ -167,8 +211,32 @@ interface SignedInProps extends AppProps {
   readonly onSignOut: () => Promise<ApiError | null>
 }
 
+/** An address whose id cannot be one: said without asking the server. */
+function NotFound({
+  t,
+  what,
+}: {
+  readonly t: Translate
+  readonly what: Extract<Page, { name: 'notFound' }>['what']
+}): ReactElement {
+  switch (what) {
+    case 'project':
+      return <ProjectNotFound t={t} />
+    case 'accountPeople':
+      return <AccountPeopleNotFound t={t} />
+    case 'account':
+      return (
+        <div className="form-page">
+          <PageHeader title={t('project_new')} />
+          <CreateBlocked t={t} />
+        </div>
+      )
+  }
+}
+
 /** Everything behind sign-in. Mounted only while signed in, so the list goes with the session. */
-function SignedIn({ t, user, page, onSignOut, projects, loadHealth }: SignedInProps): ReactElement {
+function SignedIn(props: SignedInProps): ReactElement {
+  const { t, user, page, onSignOut, projects, people, invitations, loadHealth } = props
   const store = useAccounts(projects)
   const [attempt, setAttempt] = useState<InstallAttempt | null>(null)
   const forgetAttempt = useCallback(() => {
@@ -206,16 +274,42 @@ function SignedIn({ t, user, page, onSignOut, projects, loadHealth }: SignedInPr
         />
       )
       break
+    case 'projectPeople':
+      body = (
+        <ProjectPeoplePage
+          key={page.projectId}
+          t={t}
+          user={user}
+          client={people}
+          projects={projects}
+          projectId={page.projectId}
+        />
+      )
+      break
+    case 'accountPeople':
+      body = (
+        <AccountPeoplePage
+          key={page.accountId}
+          t={t}
+          user={user}
+          client={people}
+          store={store}
+          accountId={page.accountId}
+        />
+      )
+      break
+    case 'invite':
+      body = (
+        <InvitePage
+          t={t}
+          locale={locale}
+          client={invitations}
+          visitor={{ kind: 'signedIn', user, onSignOut, onAccepted: store.invalidate }}
+        />
+      )
+      break
     case 'notFound':
-      body =
-        page.what === 'project' ? (
-          <ProjectNotFound t={t} />
-        ) : (
-          <div className="form-page">
-            <PageHeader title={t('project_new')} />
-            <CreateBlocked t={t} />
-          </div>
-        )
+      body = <NotFound t={t} what={page.what} />
       break
     default:
       body = <HomePage t={t} locale={locale} store={store} loadHealth={loadHealth} />

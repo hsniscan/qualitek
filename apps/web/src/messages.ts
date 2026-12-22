@@ -1,6 +1,9 @@
 import type { ErrorCode, FieldRule, FormField } from './api/contract.ts'
+import { inviteEn, inviteTr } from './messages-invite.ts'
+import { peopleEn, peopleTr } from './messages-people.ts'
 
 // Every text the user sees lives here, in Turkish and English. Components never hard-code text.
+// The people and invitation pages have a file each for their own texts; they are read only here.
 // Placeholders are written {name} and filled by format().
 export const LOCALES = ['tr', 'en'] as const
 export type Locale = (typeof LOCALES)[number]
@@ -18,6 +21,7 @@ const tr = {
   checked_at: 'Son denetim: {time}',
 
   loading: 'Yükleniyor…',
+  page_being_prepared: 'Bu sayfa hazırlanıyor.',
   language_switch_label: 'Arayüz dili',
   locale_name_tr: 'Türkçe',
   locale_name_en: 'English',
@@ -91,6 +95,8 @@ const tr = {
   project_setup_pending_help: 'Bu projeye henüz hazır paket kurulmadı.',
   project_limit_reached: 'Bu firma hesabında açılabilecek proje sayısına ulaşıldı.',
   project_not_found: 'Proje bulunamadı ya da bu projeye erişiminiz yok.',
+  party_label: 'Taraf',
+  role_label: 'Rol',
 
   list_separator: ', ',
   packages_heading: 'Hazır paketler',
@@ -166,6 +172,32 @@ const tr = {
   error_install_in_use: 'Projede veri ya da başka üyeler olduğu için kurulum geri alınamaz.',
   error_revert_limit_reached:
     'Bu projenin son kurulum hakkı kullanıldı; kurulum geri alınamaz. Farklı paketler gerekiyorsa yeni bir proje açın.',
+  error_role_not_allowed:
+    'Bu, yönetim yetkisi olan bir rolle ilgili. Yalnız hesap sahibi yapabilir.',
+  error_person_removed:
+    'Bu kişiyi hesap sahibi firma hesabından çıkardı. Yalnız hesap sahibi geri alabilir.',
+  error_person_not_found:
+    'Bu kişinin durumu değişmiş; bu işlem artık yapılamıyor. Sayfayı yenileyin.',
+  error_party_name_taken: 'Bu projede aynı adlı bir taraf var.',
+  error_party_in_use:
+    'Bu taraf projede kullanıldığı için türü değiştirilemez. Başka bir tür gerekiyorsa yeni bir taraf ekleyin.',
+  error_already_member: 'Bu kişi zaten projenin üyesi.',
+  error_setup_pending: 'Önce projeye hazır paket kurulmalı.',
+  error_account_inactive: 'Bu firma hesabı etkin olmadığı için bu işlem yapılamaz.',
+  error_last_owner:
+    'Firma hesabının tek sahibi çıkarılamaz. Önce başka bir kişiyi hesap sahibi yapın.',
+  error_invitation_email_mismatch: 'Bu davet başka bir e-posta adresine yapılmış.',
+  error_invitation_closed:
+    'Bu davet kabul edildiği için geri çekilemez. Kişiyi üyeler listesinden çıkarabilirsiniz.',
+  error_invitation_used:
+    'Bu davet daha önce kabul edilmiş. Bir davet bağlantısı yalnız bir kez kullanılabilir.',
+  error_invitation_revoked:
+    'Bu davet geri çekilmiş. Gerekiyorsa davet eden kişiden yeni bağlantı isteyin.',
+  error_invitation_expired: 'Bu davetin süresi dolmuş. Davet eden kişiden yeni bağlantı isteyin.',
+  error_invitation_outdated:
+    'Davet yapıldıktan sonra projede değişiklik olduğu için bu davet kabul edilemiyor. Davet eden kişiden ya da hesap sahibinden yeni bağlantı isteyin.',
+  error_invitation_unavailable:
+    'Bu davet şu anda kullanılamıyor. Daha sonra yeniden deneyin ya da davet eden kişiye sorun.',
   error_network_error: 'Sunucuya ulaşılamadı. Bağlantınızı denetleyip yeniden deneyin.',
   error_unknown_error: 'Sunucudan beklenmeyen bir yanıt geldi. Yeniden deneyin.',
 
@@ -205,7 +237,23 @@ const tr = {
     'Bir paket iki kez seçilmiş görünüyor. Sayfayı yenileyip paketleri yeniden seçin.',
   field_packages_unknown:
     'Seçilen paketlerden biri artık sunulmuyor. Sayfayı yenileyip paketleri yeniden seçin.',
+  field_kind_required: 'Taraf türünü seçin.',
+  field_kind_invalid: 'Bu taraf türü tanınmıyor. Başka bir tür seçin.',
+  field_role_keys_required: 'En az bir rol seçin.',
+  field_role_keys_invalid: 'Rol seçimi okunamadı. Rolleri yeniden seçin.',
+  field_role_keys_role_unknown:
+    'Seçilen rollerden biri projede artık yok. Sayfayı yenileyip rolleri yeniden seçin.',
+  field_party_id_required: 'Bir taraf seçin.',
+  field_party_id_invalid: 'Taraf seçimi okunamadı. Tarafı yeniden seçin.',
+  field_party_id_party_required: 'Bir taraf seçin.',
+  field_party_id_party_unknown:
+    'Seçilen taraf bu projede yok. Sayfayı yenileyip tarafı yeniden seçin.',
+  field_party_id_party_mismatch:
+    'Seçilen rollerden biri bu tarafın türüne verilemez. Rolü ya da tarafı değiştirin.',
   field_generic_invalid: 'Bu alandaki değer kabul edilmedi.',
+
+  ...peopleTr,
+  ...inviteTr,
 } as const
 
 export type MessageKey = keyof typeof tr
@@ -223,6 +271,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   checked_at: 'Last checked: {time}',
 
   loading: 'Loading…',
+  page_being_prepared: 'This page is being prepared.',
   language_switch_label: 'Interface language',
   locale_name_tr: 'Türkçe',
   locale_name_en: 'English',
@@ -297,6 +346,8 @@ const en: Readonly<Record<MessageKey, string>> = {
   project_setup_pending_help: 'No ready-made package has been installed in this project yet.',
   project_limit_reached: 'This company account has reached the number of projects it can have.',
   project_not_found: 'The project was not found, or you do not have access to it.',
+  party_label: 'Party',
+  role_label: 'Role',
 
   list_separator: ', ',
   packages_heading: 'Ready-made packages',
@@ -375,6 +426,33 @@ const en: Readonly<Record<MessageKey, string>> = {
     'The installation cannot be undone because the project holds data or other members.',
   error_revert_limit_reached:
     'This project has used its last installation; it cannot be undone. If you need different packages, create a new project.',
+  error_role_not_allowed:
+    'This is about a role with management permission. Only the account owner can do it.',
+  error_person_removed:
+    'The account owner removed this person from the company account. Only the account owner can bring them back.',
+  error_person_not_found:
+    'Something changed about this person, so this can no longer be done. Reload the page.',
+  error_party_name_taken: 'This project already has a party with this name.',
+  error_party_in_use:
+    'The type of this party cannot be changed because the party is in use. If you need another type, add a new party.',
+  error_already_member: 'This person is already a member of the project.',
+  error_setup_pending: 'A ready-made package must be installed in the project first.',
+  error_account_inactive: 'This cannot be done because the company account is not active.',
+  error_last_owner:
+    'The only owner of the company account cannot be removed. Make someone else an account owner first.',
+  error_invitation_email_mismatch: 'This invitation was made to another email address.',
+  error_invitation_closed:
+    'This invitation was accepted, so it cannot be withdrawn. You can remove the person in the list of members.',
+  error_invitation_used:
+    'This invitation has already been accepted. An invitation link works only once.',
+  error_invitation_revoked:
+    'This invitation was withdrawn. If you still need one, ask the person who invited you for a new link.',
+  error_invitation_expired:
+    'This invitation has expired. Ask the person who invited you for a new link.',
+  error_invitation_outdated:
+    'This invitation cannot be accepted because the project changed after it was made. Ask the person who invited you, or the account owner, for a new link.',
+  error_invitation_unavailable:
+    'This invitation cannot be used right now. Try again later or ask the person who invited you.',
   error_network_error: 'Cannot reach the server. Check your connection and try again.',
   error_unknown_error: 'The server sent an unexpected response. Try again.',
 
@@ -415,7 +493,23 @@ const en: Readonly<Record<MessageKey, string>> = {
     'A package seems to be chosen twice. Reload the page and choose the packages again.',
   field_packages_unknown:
     'One of the chosen packages is no longer offered. Reload the page and choose the packages again.',
+  field_kind_required: 'Choose the party type.',
+  field_kind_invalid: 'This party type is not recognised. Choose another type.',
+  field_role_keys_required: 'Choose at least one role.',
+  field_role_keys_invalid: 'The role choice could not be read. Choose the roles again.',
+  field_role_keys_role_unknown:
+    'One of the chosen roles is no longer in the project. Reload the page and choose the roles again.',
+  field_party_id_required: 'Choose a party.',
+  field_party_id_invalid: 'The party choice could not be read. Choose the party again.',
+  field_party_id_party_required: 'Choose a party.',
+  field_party_id_party_unknown:
+    'The chosen party is not in this project. Reload the page and choose the party again.',
+  field_party_id_party_mismatch:
+    'One of the chosen roles cannot be given to this type of party. Change the role or the party.',
   field_generic_invalid: 'The value in this field was not accepted.',
+
+  ...peopleEn,
+  ...inviteEn,
 }
 
 export const messages: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { tr, en }
@@ -453,6 +547,9 @@ const FIELD_KEY_PART = {
   code: 'code',
   timezone: 'timezone',
   packages: 'packages',
+  kind: 'kind',
+  roleKeys: 'role_keys',
+  partyId: 'party_id',
 } as const satisfies Record<FormField, string>
 
 const isMessageKey = (key: string): key is MessageKey => Object.hasOwn(tr, key)

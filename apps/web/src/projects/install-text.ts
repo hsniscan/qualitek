@@ -1,6 +1,7 @@
 import type { ApiError, InstallProblem } from '../api/contract.ts'
 import { errorText, type ErrorWording } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
+import { labelText } from '../ui/show.ts'
 
 // Words for installing and undoing (decision 0012, sections 6 and 9).
 
@@ -17,7 +18,8 @@ interface Labelled {
 }
 
 /** A package's label in the interface language; its id when it has none. */
-export const packageLabel = ({ id, label }: Labelled, locale: Locale): string => label[locale] ?? id
+export const packageLabel = ({ id, label }: Labelled, locale: Locale): string =>
+  labelText(label, locale, id)
 
 export type PackageName = (id: string) => string
 

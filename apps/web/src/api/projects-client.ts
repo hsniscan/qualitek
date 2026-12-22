@@ -1,12 +1,13 @@
 import { z } from 'zod/mini'
 import type { ApiClient } from './api-client.ts'
-import type { ApiResult } from './contract.ts'
+import { PEOPLE_LEVELS, type ApiResult } from './contract.ts'
 import {
   createInstallClient,
   installedPackageSchema,
   installStateSchema,
   type InstallClient,
 } from './install-client.ts'
+import { pick } from './pick.ts'
 
 // Company accounts and projects (decision 0011, section 6). Every answer is checked against
 // these shapes; anything else becomes unknown_error in the API client.
@@ -48,6 +49,8 @@ const accessSchema = z.object({
   accountRole: z.nullable(z.enum(ACCOUNT_ROLES)),
   isMember: z.boolean(),
   roleKeys: z.array(z.string()),
+  /** Decision 0013. Null too when the server does not send it yet; required from 3d-5 on. */
+  peopleLevel: z._default(z.nullable(z.enum(PEOPLE_LEVELS)), null),
 })
 
 const listSchema = z.object({ accounts: z.array(accountSchema) })
@@ -82,10 +85,6 @@ export interface ProjectsClient extends InstallClient {
   createAccount(input: CreateAccountInput): Promise<ApiResult<Account>>
   createProject(accountId: string, input: CreateProjectInput): Promise<ApiResult<CreatedProject>>
   get(projectId: string): Promise<ApiResult<ProjectView>>
-}
-
-function pick<T, K extends keyof T>(result: ApiResult<T>, key: K): ApiResult<T[K]> {
-  return result.ok ? { ok: true, data: result.data[key] } : result
 }
 
 const segment = encodeURIComponent

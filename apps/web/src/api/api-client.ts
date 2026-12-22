@@ -19,6 +19,8 @@ const errorEnvelopeSchema = z.object({
 const fieldDetailsSchema = z.object({
   fields: z.array(z.object({ field: z.string(), rule: z.string() })),
 })
+// already_member when accepting an invitation (decision 0013, section 12).
+const projectDetailsSchema = z.object({ projectId: z.guid() })
 const retryDetailsSchema = z.object({
   retryAfterSeconds: z.number().check(z.minimum(0)),
 })
@@ -62,6 +64,11 @@ function fieldErrors(details: unknown): readonly FieldError[] {
   )
 }
 
+function projectIdOf(details: unknown): string | null {
+  const parsed = projectDetailsSchema.safeParse(details)
+  return parsed.success ? parsed.data.projectId : null
+}
+
 function toApiError(code: string, details: unknown): ApiResult<never> {
   if (!isServerErrorCode(code)) return failure('unknown_error')
   const retry = retryDetailsSchema.safeParse(details)
@@ -69,6 +76,7 @@ function toApiError(code: string, details: unknown): ApiResult<never> {
     fields: code === 'validation_failed' ? fieldErrors(details) : [],
     retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : null,
     ...(code === 'install_rejected' ? { problems: installProblems(details) } : {}),
+    ...(code === 'already_member' ? { projectId: projectIdOf(details) } : {}),
   })
 }
 

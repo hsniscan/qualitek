@@ -11,7 +11,7 @@ import { ProjectSetup } from './ProjectSetup.tsx'
 import { useProject, type LoadedProject } from './use-project.ts'
 import type { InstallAttempt, SetupOptions } from './use-setup.ts'
 
-function BackLink({
+export function BackLink({
   t,
   top = false,
 }: {
