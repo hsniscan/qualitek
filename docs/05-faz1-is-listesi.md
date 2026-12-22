@@ -92,7 +92,8 @@ Oku: `docs/03-tanim-semasi.md` (roller ve yetkiler).
 - Tanımdaki rolleri okuyan tek yetki katmanı: modül, kayıt türü (altı eylem), alan (gizli, salt okunur), firma kapsamı.
 - Rol yönetimi ekranı: rol oluştur, kopyala, yeniden adlandır, kaldır; yetkileri tek tek aç ve kapat. Her değişiklik bir tanım yamasıdır.
 - Korumalar: içinde kullanıcı olan rol kaldırılırken kullanıcıların taşınacağı rol sorulur; proje tanımını düzenleyebilecek kimse kalmıyorsa değişiklik uygulanmaz.
-- Üçüncü taraf muayene rolünün yalnız kendisine atanan işleri görmesi (`docs/acik-kararlar.md`, 20. karar) bu işte tasarlanır. Bugün rol bütün tarafların kayıtlarını görür ve şema "atanan işler" diye bir firma kapsamı tanımaz; şema, paket ve doküman birlikte değişir. "Atanan iş"in neyle belirleneceği tasarımda proje sahibine sorulur.
+- Üçüncü taraf muayene rolünün yalnız kendisine atanan işleri görmesi (`docs/acik-kararlar.md`, 20. karar) bu işte tasarlanır. Bugün rol bütün tarafların kayıtlarını görür ve şema "atanan işler" diye bir firma kapsamı tanımaz; şema, paket ve doküman birlikte değişir. İş kendiliğinden atanmış sayılmaz; projenin yetkili kalite ekibi açıkça atar (açık kararlar 38 ve 39; tasarım karar 0014 §7).
+- Proje sahibinin 22 Aralık 2026 kararları (açık kararlar 40 ile 46): WPS ve PQR'ın sahibi, izometride imalat ve montaj taşeronu, NDT firmasının göreceği alanlar, taşeronun NDT raporu, sahibin tarafı. Paketlerin yeni sürümü tek parçada çıkar (karar 0014, parça 4-1b).
 - Davet ve üyelik işinin (karar 0013) bu işe bıraktıkları:
   1. Bir rolün yönetim yetkisini (`definition`, `manage_users`, `ai_spend`) artıran ya da yeni yönetim yetkili rol ekleyen yamayı yalnız hesap sahibi uygular. Yoksa proje yöneticisi, veremediği yetkiyi bir role ekleyerek verebilir.
   2. "Tanımı düzenleyebilecek kimse kalmıyorsa" koruması üye çıkarmayı, rol değiştirmeyi ve firma hesabından çıkarmayı da kapsar.
