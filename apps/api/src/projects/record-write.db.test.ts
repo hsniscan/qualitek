@@ -2,7 +2,7 @@
 // (decision 0011 §4), over HTTP on a real database. No such route exists yet: a trial one, on a test
 // app only, asks runInProjectScope for the project lock as the first real one will. Which of two
 // requests is first is decided by a row lock both run into, never by time. What the scope itself
-// reads and every pair of locking paths are in db/tests/scope-lock.test.ts and scope-deadlocks.test.ts.
+// reads and the locking paths in pairs are in db/tests/scope-lock.test.ts and scope-deadlocks.test.ts.
 import { randomUUID } from 'node:crypto'
 import { createKysely, runInProjectScope, sql } from '@qualitek/db/query'
 import { withClient } from '@qualitek/db/testing'

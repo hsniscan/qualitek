@@ -167,8 +167,9 @@ async function lockAndReadAgain(
  * no longer valid, all alike. With `projectLock` that is asked before the lock (who may not enter
  * waits for nothing) and again under it. The isolation level is READ COMMITTED whatever the
  * database's default is: at a higher one the second answer would come from the snapshot taken
- * before the wait. `read` makes the transaction READ ONLY. If `fn` throws, the transaction rolls back and the error propagates. Not
- * re-entrant: a call inside an open scope throws NestedScopeError before touching the database.
+ * before the wait. `read` makes the transaction READ ONLY. If `fn` throws, the transaction rolls
+ * back and the error propagates. Not re-entrant: a call inside an open scope throws
+ * NestedScopeError before touching the database.
  */
 export async function runInProjectScope<T>(
   db: Kysely<Database>,
