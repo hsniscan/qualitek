@@ -2,8 +2,8 @@ import { memo, type ReactElement } from 'react'
 import type { Account, ProjectSummary } from '../api/projects-client.ts'
 import type { Translate } from '../messages.ts'
 import { ACCOUNT_STATUS, PROJECT_STATUS, ROLE_KEY } from '../projects/labels.ts'
-import { newProjectPath, projectPath } from '../routing/routing.ts'
-import { PlusIcon } from '../ui/icons.tsx'
+import { accountPeoplePath, newProjectPath, projectPath } from '../routing/routing.ts'
+import { PeopleIcon, PlusIcon } from '../ui/icons.tsx'
 import { LinkButton, StatusTag } from '../ui/parts.tsx'
 import { LinkRow, RowList } from '../ui/rows.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
@@ -91,15 +91,22 @@ export const AccountSection = memo(function AccountSection({
         </>
       }
       action={
-        account.canCreateProject ? (
-          <LinkButton
-            kind={main ? 'primary' : 'secondary'}
-            href={newProjectPath(account.id)}
-            icon={<PlusIcon />}
-          >
-            {t('project_new')}
-          </LinkButton>
-        ) : null
+        <span className="account-actions">
+          {account.role === 'owner' ? (
+            <LinkButton kind="secondary" href={accountPeoplePath(account.id)} icon={<PeopleIcon />}>
+              {t('people_open')}
+            </LinkButton>
+          ) : null}
+          {account.canCreateProject ? (
+            <LinkButton
+              kind={main ? 'primary' : 'secondary'}
+              href={newProjectPath(account.id)}
+              icon={<PlusIcon />}
+            >
+              {t('project_new')}
+            </LinkButton>
+          ) : null}
+        </span>
       }
     >
       <AccountBody t={t} account={account} />

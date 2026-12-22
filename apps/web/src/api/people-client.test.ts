@@ -81,10 +81,11 @@ const POSTS: readonly Post[] = [
   },
   {
     path: `${PROJECT}/members/update`,
-    body: { memberId: MEMBER_1, ...role },
+    body: { memberId: MEMBER_1, expectActive: true, ...role },
     answer: { member: member() },
     data: member(),
-    send: (client) => client.updateMember(PROJECT_1, { memberId: MEMBER_1, ...role }),
+    send: (client) =>
+      client.updateMember(PROJECT_1, { memberId: MEMBER_1, expectActive: true, ...role }),
   },
   {
     path: `${PROJECT}/members/deactivate`,

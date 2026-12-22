@@ -119,6 +119,12 @@ export interface InvitationInput {
 
 export interface MemberChange extends RoleChoice {
   readonly memberId: string
+  /**
+   * Whether the member was active when the form was opened. The server refuses with state_changed
+   * when that is no longer so: changing the role of someone who has been removed in the meantime
+   * would let them in again.
+   */
+  readonly expectActive: boolean
 }
 
 export interface ProjectPeopleClient {

@@ -186,7 +186,10 @@ describe('home page: Projelerim', () => {
       ]),
     ).toEqual([
       ['/accounts/new', false],
+      [`/accounts/${PROJECT_1}/people`, false],
+      [`/accounts/${ACCOUNT_A}/people`, false],
       [`/accounts/${ACCOUNT_A}/projects/new`, true],
+      [`/accounts/${ACCOUNT_B}/people`, false],
       [`/accounts/${ACCOUNT_B}/projects/new`, false],
     ])
   })

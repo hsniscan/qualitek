@@ -8,6 +8,7 @@ import {
   accessWithoutLevel,
   account,
   installedAnswer,
+  memberAccess,
   projectDetail,
   projectSummary,
 } from './test/fixtures.ts'
@@ -32,10 +33,10 @@ import {
   type FakeApi,
   type Handler,
 } from './test/harness.tsx'
-import { INVITE_TOKEN } from './test/people-fixtures.ts'
+import { accountPeople, INVITE_TOKEN, projectPeople } from './test/people-fixtures.ts'
 
-// The three pages of decision 0013 before their screens exist: address, title, focus, and that
-// nothing leads to them yet.
+// The three pages of decision 0013 from outside: address, title, focus, and what leads to them.
+// What is on the people pages is tested in people/, the invitation page in invite/.
 
 const tr = messages.tr
 const getContainer = setupDom()
@@ -45,6 +46,8 @@ const signedIn = (extra: Readonly<Record<string, Handler>> = {}): FakeApi =>
     'GET /api/auth/me': ok({ user }),
     'GET /api/projects': ok({ accounts: [account({ projects: [projectSummary()] })] }),
     [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
+    [`GET /api/projects/${PROJECT_1}/people`]: ok(projectPeople()),
+    [`GET /api/accounts/${ACCOUNT_A}/people`]: ok(accountPeople()),
     ...extra,
   })
 
@@ -52,6 +55,12 @@ const focusedHeading = (): string | null => {
   const active = document.activeElement
   return active?.tagName === 'H1' ? active.textContent.trim() : null
 }
+
+/** Every address on screen that leads to one of the three pages. */
+const peopleLinks = (): readonly (string | null)[] =>
+  [...getContainer().querySelectorAll('a')]
+    .map((a) => a.getAttribute('href'))
+    .filter((href) => /people|invite/.test(href ?? ''))
 
 const address = (): string => `${window.location.pathname}${window.location.search}`
 
@@ -66,13 +75,13 @@ async function go(path: string): Promise<void> {
 }
 
 const PAGES = [
-  [projectPeoplePath(PROJECT_1), 'project_people_heading', 'page_being_prepared'],
-  [accountPeoplePath(ACCOUNT_A), 'account_people_heading', 'page_being_prepared'],
+  [projectPeoplePath(PROJECT_1), 'project_people_heading', 'people_members_heading'],
+  [accountPeoplePath(ACCOUNT_A), 'account_people_heading', 'account_people_owners_heading'],
   // Opened without a link: its own tests are in invite/.
   ['/invite', 'invite_page_heading', 'invite_page_no_link'],
 ] as const
 
-describe('the empty pages', () => {
+describe('the pages', () => {
   it.each(PAGES)(
     '%s has its heading, tab title and text in both languages',
     async (path, key, body) => {
@@ -115,13 +124,43 @@ describe('the empty pages', () => {
     expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
   })
 
-  it('are not linked from anywhere yet, also for someone who may manage people', async () => {
-    for (const path of ['/', projectPath(PROJECT_1)]) {
+  it('are linked for someone who may manage people, and the invitation page never', async () => {
+    for (const [path, expected] of [
+      ['/', accountPeoplePath(ACCOUNT_A)],
+      [projectPath(PROJECT_1), projectPeoplePath(PROJECT_1)],
+    ] as const) {
       await mountApp(signedIn(), { path })
-      const targets = [...getContainer().querySelectorAll('a')].map((a) => a.getAttribute('href'))
-      expect(targets).not.toHaveLength(0)
-      expect(targets.filter((href) => /people|invite/.test(href ?? ''))).toEqual([])
+      expect(peopleLinks()).toEqual([expected])
+      expect(link(tr.people_open)?.getAttribute('href')).toBe(expected)
     }
+  })
+
+  it.each([
+    ['a manager', { ...memberAccess, peopleLevel: 'manager' }, [projectPeoplePath(PROJECT_1)]],
+    ['a member', memberAccess, []],
+    ['a server that does not say', accessWithoutLevel, []],
+  ] as const)('are linked from the project as the server says: %s', async (_who, access, links) => {
+    const answer = { ...installedAnswer(), access }
+    await mountApp(signedIn({ [`GET /api/projects/${PROJECT_1}`]: ok(answer) }), {
+      path: projectPath(PROJECT_1),
+    })
+    expect(peopleLinks()).toEqual(links)
+  })
+
+  it.each(['project_manager', 'member', null] as const)(
+    'are not linked from a company account someone is not the owner of: %s',
+    async (role) => {
+      const accounts = [account({ role, canCreateProject: false, projects: [projectSummary()] })]
+      await mountApp(signedIn({ 'GET /api/projects': ok({ accounts }) }), { path: '/' })
+      expect(link(projectSummary().name)).toBeDefined()
+      expect(peopleLinks()).toEqual([])
+    },
+  )
+
+  it('are linked from a suspended company account too: people can still be taken out', async () => {
+    const accounts = [account({ status: 'suspended', canCreateProject: false })]
+    await mountApp(signedIn({ 'GET /api/projects': ok({ accounts }) }), { path: '/' })
+    expect(peopleLinks()).toEqual([accountPeoplePath(ACCOUNT_A)])
   })
 })
 

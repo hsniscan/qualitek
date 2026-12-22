@@ -11,6 +11,9 @@ export const peopleTr = {
   people_open: 'Kişiler',
   people_save: 'Kaydet',
   people_save_pending: 'Kaydediliyor…',
+  people_saved: 'Değişiklik kaydedildi.',
+  people_state_changed:
+    'Bu kişinin durumu siz bakarken değişti. Listeyi denetleyip yeniden deneyin.',
   people_back_to_project: 'Projeye dön',
   people_you: 'Siz',
   people_removed_tag: 'Firma hesabından çıkarıldı',
@@ -22,6 +25,7 @@ export const peopleTr = {
   people_no_party: 'Taraf yok',
   people_inactive_heading: 'Pasif üyeler ({n})',
   people_change_open: 'Rol ve tarafı değiştir',
+  people_change_owner_only: 'Bu üyeliği yalnız hesap sahibi değiştirebilir.',
   people_deactivate_open: 'Projeden çıkar',
   people_deactivate_pending: 'Çıkarılıyor…',
   people_deactivate_confirm_title: '{name} projeden çıkarılsın mı?',
@@ -78,6 +82,7 @@ export const peopleTr = {
   role_needs_party_first: 'Rolleri görmek için önce tarafı seçin.',
   role_blocked_restricted: 'Bu rolü yalnız hesap sahibi verebilir.',
   role_blocked_party_kind: 'Bu rol, seçtiğiniz tarafın türüne verilemez.',
+  role_other_kinds: 'Bu tarafın türüne verilemeyen roller ({n})',
   role_sees_all: 'Bütün tarafların kayıtlarını görür',
   role_sees_all_confirm: 'Bu kişinin bütün tarafların kayıtlarını göreceğini biliyorum.',
   role_sees_all_confirm_required: 'Devam etmek için bu kutuyu işaretleyin.',
@@ -93,11 +98,13 @@ export const peopleTr = {
     'Bu projede bir günde açılabilecek davet sayısına ya da olabilecek kişi sayısına ulaşıldı.',
 
   invite_link_label: 'Davet bağlantısı',
+  invite_link_created: 'Davet oluşturuldu.',
+  invite_link_close: 'Kapat',
   invite_link_note:
     'Bu bağlantı bir daha gösterilmez. Yalnız davet ettiğiniz kişiye gönderin. 7 gün geçerlidir.',
   invite_link_send_hint:
     'Program e-posta göndermez. Bağlantıyı kopyalayıp kendi e-postanızla ya da mesajla gönderin.',
-  invite_link_replaced: 'Bu kişiye daha önce gönderdiğiniz bağlantı artık çalışmaz.',
+  invite_link_replaced: 'Bu adrese daha önce açılan davetin bağlantısı artık çalışmaz.',
   invite_link_copy: 'Kopyala',
   invite_link_copied: 'Bağlantı kopyalandı.',
   invite_link_copy_failed:
@@ -111,6 +118,10 @@ export const peopleTr = {
   account_people_members_heading: 'Projelerdeki kişiler',
   account_people_members_empty: 'Projelerde henüz başka kişi yok.',
   account_people_inactive_heading: 'Hiçbir projede etkin olmayanlar ({n})',
+  account_people_blocked:
+    'Bu firma hesabı etkin değil: yeni hesap sahibi eklenemez. Kişileri yine de çıkarabilirsiniz.',
+  account_people_not_owner_now:
+    'Artık bu firma hesabının sahibi değilsiniz. Projelerdeki üyeliğiniz sürüyor olabilir; Projelerim sayfasından bakın.',
   account_people_projects_label: 'Projeleri',
 
   account_owner_add_open: 'Hesap sahibi yap',
@@ -134,6 +145,7 @@ export const peopleTr = {
     'Kendi sahipliğinizi kaldırıyorsunuz. Bu sayfayı ve üyesi olmadığınız projeleri artık açamazsınız.',
   account_owner_transfer_heading: 'Sahipliği devret',
   account_owner_transfer_step_add: '1. Yeni hesap sahibini ekleyin.',
+  account_owner_transfer_choose: 'Kişi seçin',
   account_owner_transfer_step_remove: '2. Kendi sahipliğinizi kaldırın.',
   account_owner_transfer_hint:
     'İkinci adımı yapmazsanız ikiniz de hesap sahibi kalırsınız. Firma hesabı hiçbir zaman sahipsiz kalmaz.',
@@ -169,6 +181,9 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
   people_open: 'People',
   people_save: 'Save',
   people_save_pending: 'Saving…',
+  people_saved: 'The change was saved.',
+  people_state_changed:
+    'Something changed about this person while you were looking. Check the list and try again.',
   people_back_to_project: 'Back to the project',
   people_you: 'You',
   people_removed_tag: 'Removed from the company account',
@@ -180,6 +195,7 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
   people_no_party: 'No party',
   people_inactive_heading: 'Inactive members ({n})',
   people_change_open: 'Change role and party',
+  people_change_owner_only: 'Only the account owner can change this membership.',
   people_deactivate_open: 'Remove from project',
   people_deactivate_pending: 'Removing…',
   people_deactivate_confirm_title: 'Remove {name} from the project?',
@@ -238,6 +254,7 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
   role_needs_party_first: 'Choose the party first to see the roles.',
   role_blocked_restricted: 'Only the account owner can give this role.',
   role_blocked_party_kind: 'This role cannot be given to the type of party you chose.',
+  role_other_kinds: 'Roles that cannot be given to this type of party ({n})',
   role_sees_all: 'Sees the records of all parties',
   role_sees_all_confirm: 'I know that this person will see the records of all parties.',
   role_sees_all_confirm_required: 'Tick this box to continue.',
@@ -252,11 +269,13 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
     'This project has reached the number of invitations it can send in a day, or the number of people it can have.',
 
   invite_link_label: 'Invitation link',
+  invite_link_created: 'Invitation created.',
+  invite_link_close: 'Close',
   invite_link_note:
     'This link is not shown again. Send it only to the person you invited. It is valid for 7 days.',
   invite_link_send_hint:
     'The program does not send email. Copy the link and send it by your own email or message.',
-  invite_link_replaced: 'The link you sent this person before no longer works.',
+  invite_link_replaced: 'The link of the earlier invitation to this address no longer works.',
   invite_link_copy: 'Copy',
   invite_link_copied: 'Link copied.',
   invite_link_copy_failed:
@@ -271,6 +290,10 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
   account_people_members_heading: 'People in the projects',
   account_people_members_empty: 'There is nobody else in the projects yet.',
   account_people_inactive_heading: 'Not active in any project ({n})',
+  account_people_blocked:
+    'This company account is not active, so no account owner can be added. You can still remove people.',
+  account_people_not_owner_now:
+    'You are no longer an owner of this company account. You may still be a member of its projects; see My projects.',
   account_people_projects_label: 'Projects',
 
   account_owner_add_open: 'Make account owner',
@@ -294,6 +317,7 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
     'You are removing your own ownership. You will no longer be able to open this page or projects you are not a member of.',
   account_owner_transfer_heading: 'Transfer ownership',
   account_owner_transfer_step_add: '1. Add the new account owner.',
+  account_owner_transfer_choose: 'Choose a person',
   account_owner_transfer_step_remove: '2. Remove your own ownership.',
   account_owner_transfer_hint:
     'If you skip the second step, you both stay account owners. The company account is never left without an owner.',

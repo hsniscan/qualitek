@@ -21,7 +21,7 @@ export interface RegisterInput extends LoginInput {
   readonly locale: Locale
 }
 
-function emailError(raw: string): FieldError | null {
+export function emailError(raw: string): FieldError | null {
   const email = trimAsciiSpace(raw)
   if (email === '') return { field: 'email', rule: 'required' }
   const atSigns = email.split('@').length - 1
