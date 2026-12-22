@@ -16,8 +16,9 @@ import {
   install,
   installLock,
   installRoles,
+  setDefinition,
   uninstallRoles,
-  writeInstall,
+  writeInstallRows,
   writeRecord,
   writeRevert,
 } from './install.ts'
@@ -182,20 +183,32 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
   ),
   'packages are installed': {
     scope: 'write',
-    functions: ['app_project_install_lock', 'app_project_install_roles'],
+    functions: [
+      'app_project_install_lock',
+      'app_install_set_definition',
+      'app_project_install_roles',
+    ],
     act: async (c, { at }) => {
       const lock = await installLock(c, at.boss.token, at.projectId)
       if (lock.outcome !== 'locked') return lock.outcome
-      const { patchId } = await writeInstall(c, at.boss, at, { roles: ROLES })
-      return (await installRoles(c, at.boss.token, at.projectId, patchId)).outcome
+      const { patchId } = await writeInstallRows(c, at.boss, at, { roles: ROLES })
+      const outcome = await setDefinition(c, at.boss.token, at.projectId, patchId)
+      await installRoles(c, at.boss.token, at.projectId, patchId)
+      return outcome
     },
-    outcome: 'granted',
+    // The project has a definition; the locks are the same as those of an installation that goes
+    // through, which updates the project's row under the lock it has.
+    outcome: 'invalid_install',
     account: 'share',
     project: 'no key update',
   },
   'an installation is undone': {
     scope: 'write',
-    functions: ['app_project_install_lock', 'app_project_uninstall_roles'],
+    functions: [
+      'app_project_install_lock',
+      'app_install_set_definition',
+      'app_project_uninstall_roles',
+    ],
     act: async (c, { at, rows }) => {
       const lock = await installLock(c, at.boss.token, at.projectId)
       if (lock.outcome !== 'locked') return lock.outcome
