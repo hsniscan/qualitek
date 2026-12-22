@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createEmptyScratchDatabase,
   pastRoleCollisions,
+  settings,
   type ScratchDatabase,
 } from '../src/testing/index.ts'
 
@@ -16,6 +17,25 @@ describe('test runs that change the roles at the same moment', () => {
       return calls < 4 ? Promise.reject(collision()) : Promise.resolve('done')
     })
     expect([result, calls]).toEqual(['done', 4])
+  })
+
+  it('are repeated too while the application role has something open in another database', async () => {
+    let calls = 0
+    const user = settings().app.user
+    await pastRoleCollisions(() => {
+      calls += 1
+      return calls < 3
+        ? Promise.reject(new Error(`the role "${user}" owns objects (table x)`))
+        : Promise.resolve()
+    })
+    expect(calls).toBe(3)
+    // The refusal itself is tested with other roles and comes through at once.
+    const refused = pastRoleCollisions(() => {
+      calls += 1
+      return Promise.reject(new Error('the role "tmp_other" owns objects (table x)'))
+    })
+    await expect(refused).rejects.toThrow('owns objects')
+    expect(calls).toBe(4)
   })
 
   it('are given up in the end', async () => {
