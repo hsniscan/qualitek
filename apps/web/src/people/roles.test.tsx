@@ -406,6 +406,10 @@ describe('a role from before the rule, without the party it needs', () => {
     await start({ ...old, isAccountOwner: false })
     expect(text()).toContain(tr.role_needs_party_first)
     expect(describedBy(party())).toBe(note('Gözlemci'))
+    // Sent without one: the reason joins the note, it does not take its place.
+    await submit(form())
+    expect(describedBy(party())).toContain(note('Gözlemci'))
+    expect(describedBy(party())).toContain('Bir taraf seçin.')
     choose(party(), PARTY_CLIENT)
     expect(roleBox('inspector').checked).toBe(true)
   })
