@@ -34,7 +34,7 @@ Depoda bugün olanlar (okundu):
 
 **Kimler çıkarılabilir.** Hesapta herhangi bir `account_member` ya da projelerinden birinde herhangi bir `project_member` satırı olan kişi; satır pasif olsa da. Proje yöneticisi ayrılan çalışanı önce projeden çıkarmışsa sahip onu yine listede (pasif işaretli) görür ve firma hesabından çıkarır; `person_removed` olayı yazılmasaydı yönetici kişiyi geri alabilirdi. Böyle bir satırı olmayan kişi `person_not_found`.
 
-**Firma hesabından çıkarılan kişi** (4. iş kararı). `account_member_event` içinde o hesap ve kişi için son olay `person_removed` ise kişi "çıkarılmış" sayılır (`app_person_is_removed(hesap, kişi)`; olay sırası `seq` ile). Çıkarılmış kişi için:
+**Firma hesabından çıkarılan kişi** (4. iş kararı). `account_member_event` içinde o hesap ve kişi için `person_removed` ve `person_restored` olaylarının sonuncusu `person_removed` ise kişi "çıkarılmış" sayılır (`app_person_is_removed(hesap, kişi)`; olay sırası `seq` ile). Sahiplik olayları (`owner_added`, `owner_removed`) bu durumu değiştirmez. Çıkarılmış kişi için:
 
 - `manager` üyeliği yeniden etkinleştiremez: `person_removed` (403, "Bu kişiyi hesap sahibi firma hesabından çıkardı. Yalnız hesap sahibi geri alabilir.").
 - `manager`'ın daveti: kişinin **bu projede** pasif üyeliği varsa davet açılırken aynı cevap döner (yönetici onu zaten pasif listede görür). Yoksa davet olağan biçimde açılır, çünkü ret e-postanın kayıtlı olduğunu ele verirdi; kabul edilirken `outdated` ile durur.
@@ -202,7 +202,7 @@ Göç dosyaları adla anılır; numarayı birleştirme sırası verir (numara at
 - `operation`: `kind` listesine `membership` eklenir; yeni sütun `detail jsonb` (güncelleme yetkisi verilmez).
 - **Yetki daraltması:** uygulama rolünden `invitation` ve `party` üzerinde `INSERT` ve bütün `UPDATE`, `project_member` üzerinde `UPDATE (party_id)` geri alınır; `SELECT` kalır. Bu, kapsam içindeki hatalı bir işleyicinin üyelik, davet ve taraf satırını **doğrudan** yazmasını engeller. Tanım üzerinden dolaylı yolu kapatmaz: geçerli tanımı değiştirebilen bir işleyici bir role yönetim yetkisi ekleyerek kişiyi `manager` yapabilir (Bilinen sınırlar ve İş 4 maddesi).
 
-**İşlevler.** Ortak kurallar 0008 ve 0009'daki gibidir: `SECURITY DEFINER`, `set search_path = ''`, tip adları dahil her ad şemalı, `execute` sözcüğü yok, `PUBLIC` kapalı, yalnız `qualitek_app_access`, izin listesine gerekçeyle yazılır, oturum özeti alır, işlemi yapanın kimliğini parametre almaz, geçersiz argüman `QK010`, yazanlarda `READ COMMITTED` dışında `QK012`. Yardımcılar (`app_is_account_owner`, `app_people_level`, `app_role_is_restricted`, `app_role_check`, `app_member_touchable`, `app_person_is_removed`, `app_people_lock`, `app_invitations_withdraw`) uygulamaya kapalıdır.
+**İşlevler.** Ortak kurallar 0008 ve 0009'daki gibidir: `SECURITY DEFINER`, `set search_path = ''`, tip adları dahil her ad şemalı, `execute` sözcüğü yok, `PUBLIC` kapalı, yalnız `qualitek_app_access`, izin listesine gerekçeyle yazılır, oturum özeti alır, işlemi yapanın kimliğini parametre almaz, geçersiz argüman `QK010`, yazanlarda `READ COMMITTED` dışında `QK012`. Yardımcılar (`app_is_account_owner`, `app_account_owner_lock`, `app_people_level`, `app_role_is_restricted`, `app_role_check`, `app_member_touchable`, `app_person_is_removed`, `app_people_lock`, `app_invitations_withdraw`) uygulamaya kapalıdır.
 
 | İşlev | Ne yapar | Sonuç (ortak: `not_authenticated`, `not_found`, `forbidden`) |
 | --- | --- | --- |
@@ -221,7 +221,7 @@ Göç dosyaları adla anılır; numarayı birleştirme sırası verir (numara at
 | `app_project_member_deactivate(p_token_hash, p_project_id, p_member_id)` | §7 | `deactivated` (tekrarda da) |
 | `app_account_people(p_token_hash, p_account_id)` | Sahipler ve projelerdeki üyeler, pasif olanlar işaretli: ad, e-posta, sahip mi, etkin mi, firma hesabından çıkarılmış mı, projeleri, taraf ve rolleri (etiketleriyle), kişinin tek yönetim yetkilisi olduğu projeler, `open_invitations` (bu firma hesabının projelerinde ona yapılmış ve onun yaptığı davetlerin sayısı; `app_invitations_withdraw`'un dokunacağı kümeyle aynı, yani kapanmamış ve e-postası gizlenmemiş; iki yönden de sayılan davet bir kez; bir test `app_account_person_remove` sonucuyla karşılaştırır); yalnız sahip | satırlar |
 | `app_account_events(p_token_hash, p_account_id)` | Son 50 hesap olayı: kim, kimi, ne zaman, ne yaptı; yalnız sahip | satırlar |
-| `app_account_owner_add(p_token_hash, p_account_id, p_user_id)` | §8 | `added` (tekrarda da), `account_inactive`, `person_not_found` |
+| `app_account_owner_add(p_token_hash, p_account_id, p_user_id)` | §8. 3d-2b'de yeniden tanımlanır: kilit altında, etkin sahip denetiminden sonra, firma hesabından çıkarılmış kişiye `person_not_found` döner; kendiliğinden `person_restored` yazmaz | `added` (tekrarda da), `account_inactive`, `person_not_found` |
 | `app_account_owner_remove(p_token_hash, p_account_id, p_user_id)` | §8 | `removed`, `last_owner`, `person_not_found` |
 | `app_account_person_remove(p_token_hash, p_account_id, p_user_id)` | §1, üçüncü işlem | `removed` (ve pasif olan üyelik, geri çekilen davet sayısı), `last_owner`, `person_not_found` |
 
@@ -650,3 +650,18 @@ E-posta gönderme ve doğrulama; toplu davet; projeden kendi isteğiyle ayrılma
 | 2.D6 | Durum, Açık sorular | Kararlar işlendi, satır atıfları karar numarasına çevrildi |
 
 Son düzeltmeler ayrıca denetlenmedi; her parçanın kod denetçisi, o parçayla ilgili satırları bu tablodan başlayarak sınar.
+
+## 3d-1'de netleşenler
+
+3d-1 (`0011_account_membership.sql`, `0012_account_owners.sql`) tarafsız denetimden geçti: yüksek bulgu yok; bir orta ve dört düşük bulgu kapatıldı. Tasarımın sessiz kaldığı yerlerde verilen ve denetçinin onayladığı kararlar:
+
+1. İki yazan sahiplik işlevinin yetki, kilit ve sonuç sırası tek yardımcıdadır: `app_account_owner_lock` (iki geçiş, uygulamaya kapalı). 3d-2b'deki `app_account_person_remove` da onu kullanır.
+2. `app_account_events` yetkisize satır döndürmez. Sunucu yetki kararını olaylardan değil `app_account_people` sonucundan verir (boş liste "olay yok" ile karışır).
+3. Olay satırında kişilerin adı ve kimliği vardır; e-posta ve `seq` yoktur (`seq` bütün hesapların olay sayısını sızdırırdı).
+4. `app_account_owner_remove` ikinci kez çağrılınca `person_not_found` döner; kendini çıkaran sahip `not_found` alır. Ekran ikisini de "zaten yapılmış" gibi karşılar.
+5. Etkin sahibi yeniden eklemek `added` döner, hiçbir şey yazmaz.
+6. Arşivli projedeki etkin üyelik sahip olmaya yeter; yoksa bütün projeleri arşivli bir firma hesabı devredilemezdi.
+7. Kurulum pasif bir üyeliği etkinleştirirken `party_id` yerinde kalır (pratikte boştur).
+8. `account_member` üzerinde `TRUNCATE` de `QK014` verir.
+
+Göç iki dosyaya bölündü (800 satır sınırı); arada kalınırsa davranış bugünkü gibidir. Ölçüm (4.000 proje, geliştirme makinesi): `app_my_projects` yaklaşık 13 ms, `app_project_access` yaklaşık 1,5 ms; 0010'a göre yavaşlama yok.
