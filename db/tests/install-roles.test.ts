@@ -188,19 +188,68 @@ describe('app_project_install_roles', () => {
     })
   })
 
-  it('member_inactive changes nothing, not even the roles of the inactive row', async () => {
+  /** The person's row with its age in relation to the installation that is given. */
+  const memberSince = async (at: Place, user: User, patchId: string): Promise<unknown> =>
+    (
+      await owner.query(
+        `select pm.id, pm.role_keys, pm.party_id, pm.active,
+                pm.activated_at = dp.decided_at as since_install,
+                pm.activated_at = pm.created_at as since_created
+           from project_member pm join definition_patch dp on dp.id = $3
+          where pm.project_id = $1 and pm.user_id = $2`,
+        [at.projectId, user.id, patchId],
+      )
+    ).rows[0]
+
+  it("an owner's inactive membership becomes active again, with the roles, from now on", async () => {
     const at = await place()
-    await setMemberFields(at, `role_keys = '{old_role}', active = false`)
-    const before = await members(owner, at.projectId)
-    await beginScope(app, at)
-    const { patchId } = await writeInstall(app, u1, at)
-    expect(await installRoles(app, u1.token, at.projectId, patchId)).toEqual({
-      outcome: 'member_inactive',
-      role_keys: null,
+    const guest = await newUserWithSession(app)
+    await addProjectMember(owner, at.projectId, guest.id, ['guest_role'])
+    await setProjectMemberActive(owner, at.projectId, guest.id, false)
+    const party = randomUUID()
+    await owner.query(
+      `insert into party (id, account_id, project_id, key, name, kind, created_by)
+       values ($1, $2, $3, 'sample_party', 'Örnek Taraf', 'main_contractor', $4)`,
+      [party, a1, at.projectId, u1.id],
+    )
+    const old = await owner.query<{ id: string }>(
+      `update project_member set role_keys = '{old_role}', active = false, party_id = $3
+        where project_id = $1 and user_id = $2 returning id`,
+      [at.projectId, u1.id, party],
+    )
+    const { patchId, roleKeys } = await install(app, u1, at)
+    expect(roleKeys).toEqual(['sample_admin'])
+    // The same row: its party stays, and it is active since the installation.
+    expect(await memberSince(at, u1, patchId)).toEqual({
+      id: old.rows[0]?.id,
+      role_keys: ['sample_admin'],
+      party_id: party,
+      active: true,
+      since_install: true,
+      since_created: false,
     })
-    // Committed on purpose: the function itself must have changed nothing.
-    await app.query('commit')
-    expect(await members(owner, at.projectId)).toEqual(before)
+    // Nobody else comes back with them.
+    expect((await members(owner, at.projectId)).find((m) => m.user_id === guest.id)).toMatchObject({
+      active: false,
+      role_keys: ['guest_role'],
+    })
+  })
+
+  it('an active membership keeps the time it began; a new one begins with its row', async () => {
+    const at = await place()
+    const first = await install(app, u1, at)
+    expect(await memberSince(at, u1, first.patchId)).toMatchObject({
+      active: true,
+      since_install: false,
+      since_created: true,
+    })
+    await revert(app, u1, at, first)
+    const second = await install(app, co, at)
+    expect(await memberSince(at, co, second.patchId)).toMatchObject({
+      active: true,
+      since_install: true,
+      since_created: true,
+    })
   })
 
   it('invalid_install without a patch of this project written by this call', async () => {

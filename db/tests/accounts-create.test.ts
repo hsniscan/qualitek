@@ -23,6 +23,7 @@ import {
 } from './helpers/accounts.ts'
 import type { User } from './helpers/accounts.ts'
 import { INVALID_ARGUMENT, codeOf, key32 } from './helpers/auth.ts'
+import { addSecondOwner, endAccountMember } from './helpers/membership.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -215,15 +216,22 @@ describe('app_account_create', () => {
   it('a replay needs the creator to be a member still; otherwise conflict, revealing nothing', async () => {
     const user = await newUserWithSession(app)
     const id = await newAccount(app, user, 'Ayrılınan Hesap')
+    // Another owner stays: the last one cannot leave (QK014, 0011).
+    await addSecondOwner(app, owner, id)
+    const again = (): ReturnType<typeof accountCreate> =>
+      accountCreate(app, user.token, 'Ayrılınan Hesap', id)
+    expect((await again()).outcome).toBe('replayed')
+    // Ended, as the functions do it, and then without any row.
+    await endAccountMember(owner, id, user.id)
+    expect(await again()).toEqual({ outcome: 'conflict', ...NULL_ACCOUNT })
     await owner.query('delete from account_member where account_id = $1 and user_id = $2', [
       id,
       user.id,
     ])
-    expect(await accountCreate(app, user.token, 'Ayrılınan Hesap', id)).toEqual({
-      outcome: 'conflict',
-      ...NULL_ACCOUNT,
-    })
-    expect(await count('account_member where account_id = $1', [id])).toBe(0)
+    expect(await again()).toEqual({ outcome: 'conflict', ...NULL_ACCOUNT })
+    expect(
+      await count('account_member where account_id = $1 and user_id = $2', [id, user.id]),
+    ).toBe(0)
   })
 
   it('two concurrent calls with the same id: one created, one replayed', async () => {
@@ -352,7 +360,8 @@ describe('app_project_create', () => {
     const stored = async (id: string): Promise<unknown> => {
       const r = await owner.query<{ project: object; member: object }>(
         `select to_jsonb(p) - 'id' - 'created_at' as project,
-                to_jsonb(m) - 'id' - 'project_id' - 'created_at' as member
+                (to_jsonb(m) - 'id' - 'project_id' - 'created_at')
+                  || jsonb_build_object('activated_at', m.activated_at = m.created_at) as member
            from project p join project_member m on m.project_id = p.id where p.id = $1`,
         [id],
       )

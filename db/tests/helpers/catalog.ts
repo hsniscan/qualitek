@@ -12,6 +12,10 @@ export const EXEMPT_TABLES: Readonly<Record<string, string>> = {
     'yok (password_hash, mfa_secret); İş 3 erişimi dar yollarla açar, mfa_secret doğrudan ' +
     'erişime kapalı kalır.',
   account_member: 'Hesap üyeliği; hesap düzeyinde yalıtılır (app.account_id).',
+  account_member_event:
+    'Hesap üyeliğinin geçmişi (kim, kimi, ne zaman sahip yaptı ya da çıkardı); hesaba aittir, ' +
+    'projeye değil. Yalnız ekleme alır. Uygulama rolünün tabloda ve sırasında hiçbir yetkisi yok; ' +
+    'yalnız hesap işlevleri okur ve yazar (karar 0013).',
   project: 'Projenin kendisi; hesap düzeyinde yalıtılır (app.account_id).',
   package: 'Hazır paket; herkese açık ya da tek hesaba ait, projeye değil.',
   app_session:

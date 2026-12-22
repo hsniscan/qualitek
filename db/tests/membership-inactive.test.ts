@@ -1,0 +1,231 @@
+// An ended account membership counts nowhere (decision 0013 §9, "Pasif sahip matrisi"). Every
+// function of the application that takes a session token is asked twice by the same two people:
+// while they own the account, and after their ownership was ended. Afterwards each must get exactly
+// what somebody who never was in the account gets. The list of functions is read from the
+// allowlist: a new app_* function fails the first test until it has a line in MATRIX.
+import type pg from 'pg'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  accountCreate,
+  addProjectMember,
+  myAccounts,
+  myProjectIds,
+  myProjects,
+  newProject,
+  newUserWithSession,
+  projectAccess,
+  projectCreate,
+  setAccountStatus,
+  setProjectMemberActive,
+} from './helpers/accounts.ts'
+import type { User } from './helpers/accounts.ts'
+import { APP_OBJECT_ALLOWLIST } from './helpers/exposure.ts'
+import { CALLS, install, revert } from './helpers/install.ts'
+import {
+  accountEvents,
+  addSecondOwner,
+  endAccountMember,
+  newFirm,
+  ownerAdd,
+  ownerRemove,
+} from './helpers/membership.ts'
+import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
+import type { ScratchDatabase } from '../src/testing/scratch.ts'
+
+let db: ScratchDatabase
+let owner: pg.Client
+let app: pg.Client
+
+/** One account, its two projects and the people around it. */
+interface Scene {
+  readonly accountId: string
+  readonly shared: string
+  readonly other: string
+  /** An active owner throughout; so the others are never the last one. */
+  readonly boss: User
+  /** Opened the account; after the end they are in none of its projects. */
+  readonly gone: User
+  /** Another owner; after the end they are still an active member of `shared`. */
+  readonly stayed: User
+  /** Never in the account nor in its projects. */
+  readonly stranger: User
+  /** Never in the account, an active member of `shared`. */
+  readonly guest: User
+}
+
+let scene: Scene
+
+type Ask = (person: User, s: Scene) => Promise<unknown>
+
+/** What each function answers a person; ids and names of made-up rows stay out of the answers. */
+const MATRIX: Readonly<Record<string, Ask>> = {
+  app_account_create: (p, s) => accountCreate(app, p.token, 'Yineleme', s.accountId),
+  app_project_create: async (p, s) =>
+    (await projectCreate(app, p.token, s.accountId, { name: 'Deneme' })).outcome,
+  app_my_accounts: (p) => myAccounts(app, p.token),
+  app_my_projects: (p) => myProjects(app, p.token),
+  app_project_access: async (p, s) => [
+    await projectAccess(app, p.token, s.shared),
+    await projectAccess(app, p.token, s.other),
+  ],
+  ...Object.fromEntries(
+    Object.entries(CALLS).map(([name, call]): [string, Ask] => [
+      name,
+      async (p, s) => [await call(app, p.token, s.shared), await call(app, p.token, s.other)],
+    ]),
+  ),
+  app_account_owner_add: (p, s) => ownerAdd(app, p.token, s.accountId, s.guest.id),
+  app_account_owner_remove: (p, s) => ownerRemove(app, p.token, s.accountId, s.boss.id),
+  app_account_events: (p, s) => accountEvents(app, p.token, s.accountId),
+}
+
+/** Asked in a transaction that is rolled back, so no answer changes the next one. */
+async function answers(person: User): Promise<Readonly<Record<string, unknown>>> {
+  const found: Record<string, unknown> = {}
+  for (const [name, ask] of Object.entries(MATRIX)) {
+    await app.query('begin')
+    try {
+      found[name] = await ask(person, scene)
+    } finally {
+      await app.query('rollback')
+    }
+  }
+  return found
+}
+
+type Answers = Awaited<ReturnType<typeof answers>>
+let before: { readonly gone: Answers; readonly stayed: Answers }
+let after: Readonly<Record<'gone' | 'stayed' | 'stranger' | 'guest' | 'boss', Answers>>
+
+beforeAll(async () => {
+  db = await createScratchDatabase()
+  owner = await db.owner()
+  app = await db.app()
+  const { boss: gone, accountId, projectId: shared } = await newFirm(app)
+  scene = {
+    accountId,
+    shared,
+    other: await newProject(app, gone, accountId, { name: 'Öteki Proje' }),
+    gone,
+    boss: await addSecondOwner(app, owner, accountId),
+    stayed: await addSecondOwner(app, owner, accountId),
+    stranger: await newUserWithSession(app),
+    guest: await newUserWithSession(app),
+  }
+  for (const user of [scene.stayed, scene.guest]) await addProjectMember(owner, shared, user.id)
+  // One event, so the event list of an owner is not empty.
+  await owner.query(
+    `insert into account_member_event (account_id, user_id, action, created_by)
+     values ($1, $2, 'owner_added', $3)`,
+    [accountId, scene.boss.id, gone.id],
+  )
+  before = { gone: await answers(gone), stayed: await answers(scene.stayed) }
+
+  for (const { id } of [gone, scene.stayed]) await endAccountMember(owner, accountId, id)
+  for (const project of [shared, scene.other]) {
+    await setProjectMemberActive(owner, project, gone.id, false)
+  }
+  after = {
+    gone: await answers(gone),
+    stayed: await answers(scene.stayed),
+    stranger: await answers(scene.stranger),
+    guest: await answers(scene.guest),
+    boss: await answers(scene.boss),
+  }
+})
+
+afterAll(() => teardown([app, owner], db))
+
+describe('an ended ownership counts in no function', () => {
+  it('every app_* function of the allowlist is in the matrix, and each takes a session', () => {
+    const listed = Object.keys(APP_OBJECT_ALLOWLIST).filter((name) => name.startsWith('app_'))
+    expect(listed.filter((name) => !/^app_\w+\(p_token_hash bytea\b/.test(name))).toEqual([])
+    expect(Object.keys(MATRIX).toSorted()).toEqual(
+      listed.map((name) => name.slice(0, name.indexOf('('))).toSorted(),
+    )
+  })
+
+  it.each(Object.keys(MATRIX))('%s: a former owner in no project is a stranger', (name) => {
+    // Not vacuous: the same question was answered differently while they owned the account.
+    expect(before.gone[name]).not.toEqual(after.stranger[name])
+    expect(after.gone[name]).toEqual(after.stranger[name])
+  })
+
+  it.each(Object.keys(MATRIX))('%s: a former owner in a project is any project member', (name) => {
+    expect(after.stayed[name]).toEqual(after.guest[name])
+  })
+
+  it('what the stranger and the project member get, and what an owner still gets', () => {
+    const none = { name: null, status: null, current_definition_id: null }
+    expect(after.stranger).toMatchObject({
+      app_account_create: { outcome: 'conflict', account_id: null },
+      app_project_create: 'not_found',
+      app_my_accounts: [],
+      app_my_projects: [],
+      app_project_access: [[], []],
+      app_project_install_lock: [
+        { outcome: 'not_found', ...none },
+        { outcome: 'not_found', ...none },
+      ],
+      app_account_owner_add: { outcome: 'not_found' },
+      app_account_owner_remove: { outcome: 'not_found' },
+      app_account_events: [],
+    })
+    expect(after.guest).toMatchObject({
+      app_project_create: 'not_found',
+      app_my_accounts: [{ account_id: scene.accountId, account_role: null }],
+      app_my_projects: [{ project_id: scene.shared }],
+      app_project_access: [[{ account_role: null, is_member: true }], []],
+      app_project_install_roles: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
+      app_project_uninstall_roles: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
+      app_account_events: [],
+    })
+    expect(after.boss).toMatchObject({
+      app_project_create: 'created',
+      app_my_accounts: [{ account_id: scene.accountId, account_role: 'owner' }],
+      app_project_access: [[{ account_role: 'owner' }], [{ account_role: 'owner' }]],
+      app_project_install_lock: [{ outcome: 'locked' }, { outcome: 'locked' }],
+      app_account_owner_add: { outcome: 'added' },
+    })
+  })
+})
+
+describe('the same rule where the matrix does not reach', () => {
+  it('app_can_see_project and the project list agree on former owners', async () => {
+    for (const [user, visible] of [
+      [scene.gone, []],
+      [scene.stayed, [scene.shared]],
+      [scene.boss, [scene.shared, scene.other].toSorted()],
+    ] as const) {
+      const r = await owner.query<{ id: string }>(
+        'select id from project where app_can_see_project($1, id) order by id',
+        [user.id],
+      )
+      expect(r.rows.map((row) => row.id)).toEqual(visible)
+      expect(await myProjectIds(app, user.token)).toEqual(visible)
+    }
+  })
+
+  it('a former owner does not see the account of others once it is suspended', async () => {
+    const at = await newFirm(app)
+    const former = await addSecondOwner(app, owner, at.accountId)
+    await addProjectMember(owner, at.projectId, former.id)
+    await endAccountMember(owner, at.accountId, former.id)
+    await setAccountStatus(owner, at.accountId, 'suspended')
+    expect(await myAccounts(app, former.token)).toEqual([])
+    expect(await myAccounts(app, at.boss.token)).toMatchObject([{ status: 'suspended' }])
+  })
+
+  it('a former owner still in the project stops the undoing of an installation, as anyone would', async () => {
+    const at = await newFirm(app)
+    const former = await addSecondOwner(app, owner, at.accountId)
+    await addProjectMember(owner, at.projectId, former.id)
+    const rows = await install(app, at.boss, at)
+    const { outcome } = await ownerRemove(app, at.boss.token, at.accountId, former.id)
+    expect(outcome).toBe('removed')
+    expect(await revert(app, at.boss, at, rows)).toMatchObject({ outcome: 'in_use' })
+    // Once an owner again, they do not.
+    expect((await ownerAdd(app, at.boss.token, at.accountId, former.id)).outcome).toBe('added')
+    expect(await revert(app, at.boss, at, rows)).toMatchObject({ outcome: 'cleared' })
+  })
+})

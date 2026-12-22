@@ -92,6 +92,8 @@ describe('who may install', () => {
     const plain = harness().app().app
     const own = await ownedProject(plain)
     const { db, projectStore } = harness()
+    // Another owner stays: the database lets nobody take the last one's ownership (QK014).
+    await joinAccount(db, own.accountId, await registerUser(plain), 'owner')
     const { app } = harness().app({
       projects: {
         store: {
@@ -100,8 +102,9 @@ describe('who may install', () => {
             const found = await projectStore.myAccounts(hash)
             await asOwner(db, [
               [
-                "update account_member set account_role = 'member' where account_id = $1",
-                [own.accountId],
+                `update account_member set account_role = 'member'
+                  where account_id = $1 and user_id = $2`,
+                [own.accountId, own.user.id],
               ],
             ])
             return found
@@ -126,17 +129,20 @@ describe('who may install', () => {
     })
   })
 
-  it('an inactive membership: 409, the membership and the project unchanged', async () => {
+  it("an owner's inactive membership: 201, and the membership is active with the roles", async () => {
     const { app } = harness().app()
     const own = await ownedProject(app)
     await asOwner(harness().db, [
       ['update project_member set active = false where project_id = $1', [own.projectId]],
     ])
-    const before = await rowsOf(own.projectId)
+    expect((await rowsOf(own.projectId)).members).toEqual([
+      expect.objectContaining({ active: false, role_keys: [] }),
+    ])
     const res = await postInstall(app, own.user, own.projectId, ['base'])
-    expect(res.status).toBe(409)
-    expect(await res.json()).toEqual(failure('member_inactive'))
-    expect(await rowsOf(own.projectId)).toEqual(before)
+    expect(res.status).toBe(201)
+    const { members } = await rowsOf(own.projectId)
+    expect(members).toEqual([expect.objectContaining({ user_id: own.user.id, active: true })])
+    expect(members[0]?.role_keys).not.toEqual([])
   })
 
   it('an archived project: 409 for installing and undoing', async () => {
