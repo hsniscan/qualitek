@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an altı açık karar var; hepsi roller ve yetkilerle ilgili küçük sorular. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an dokuz açık karar var: altısı roller ve yetkilerle, üçü yeni ekranlarla ilgili küçük sorular. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Roller ve yetkiler
 
@@ -47,6 +47,25 @@ Bilgi olsun diye, karar istemeyen dört şey:
 - Bir projede roller ilk kez değiştirildikten sonra o projenin paket kurulumu geri alınamaz; ekran bunu önceden söyler.
 - Bu işten sonra hazır paketlerin yeni sürümü çıkar. Bugünkü deneme projeleriniz eski kurallarla kalır; yenilerini denemek için yeni bir proje açmanız gerekir.
 
+## Yeni ekranlar
+
+Tasarım: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`. **Beklemenin bedeli:** iş durmaz; cevap gelene kadar önerilen seçenek uygulanır. İlk ikisini sonradan değiştirmek kolaydır. Üçüncüsü hazır paketi değiştirir; paketlerin yeni sürümünden önce cevaplanması iyi olur.
+
+7. **Yalnız bir projesi olan kişi, girişten sonra seçim sayfasını görsün mü?**
+   - A: Evet, herkes önce seçim sayfasını görür ve projesine oradan girer.
+   - B: Hayır, tek projesi olan doğrudan projesine girer.
+   - Önerim: A. Herkes aynı yolu görür; ikinci projeye davet edilince alıştığı ekran değişmez.
+
+8. **Projeye girince ilk hangi sayfa açılsın?**
+   - A: Menüdeki ilk hazır ekran. Önce Weld log olur; gösterge panelleri yapılınca Özet olur.
+   - B: Kişinin o projede en son açtığı sayfa.
+   - Önerim: A. Her girişte aynı yer açılır.
+
+9. **"Kaynakçı ve WPS" ile "Kaynakçı testi" menüde nerede dursun?**
+   - A: Altta, "Ortak" başlığında. Boru, çelik ve tank aynı kaynakçı listesini kullanır.
+   - B: Boru'nun kendi işleri arasında, Weld log'un yanında.
+   - Önerim: A. Projede ikinci bir iş kolu olunca aynı liste iki yerde görünmez.
+
 ## Ertelenenler (şimdi karar beklenmiyor)
 
 Bunlar için şimdi karar gerekmiyor. Her birinin yanında ne zaman yeniden ele alınacağı yazılı; zamanı gelince seçenekleri ve öneriyle birlikte açık karar olarak buraya yazılır.
@@ -90,8 +109,8 @@ Aynı gün, proje sahibinin yazdığı on konudan üçü koordinatörün önerdi
 
 Aynı gün, proje sahibinin yazdığı on konudan kalan yedisi de karara bağlandı. Proje sahibi koordinatörün önerilerini kabul etti; iki konuda kendi kararını yazdı (üçüncü taraf muayene firması yalnız kendisine atanan işleri görür; proje sayısı sınırlanır ve ileride ücretsiz pakette 1 firma hesabı ve 2 proje olur) ve firma hesabı başına proje sınırı için ayrıca sorulduğunda 10'u seçti. Aşağıda "Bugün kodda yok" diye işaretlenenler programda henüz uygulanmıyor.
 
-17. **Sayı sınırları.** Bir kişi en çok 3 firma hesabı açabilir (önce 20'ydi); bir firma hesabında en çok 10 proje olabilir (önce 200'dü). İki sınır da herkes için aynıdır; amaçları kötüye kullanımı frenlemektir. Sınırı istekle artırma yolu şimdi kurulmaz: 16. karardan sonra danışman her firma için ayrı firma hesabı açmıyor; fikir bekleme listesinde duruyor. Bu karar 11. kararı değiştirir. 22 Aralık 2026'da programa geçti (36. karar). Sınır konurken elinde daha fazlası olan kişi ya da firma hesabı hiçbir şey kaybetmez; yalnız sayı sınırın altına inene kadar yenisini açamaz. Kayıt: `docs/kararlar/0011-hesap-proje-ve-kapsam.md`, "Sonradan karara bağlananlar"; istekle artırma `docs/bekleme-listesi.md` içinde.
-18. **Ücretlendirmenin yönü.** Ücret firma hesabına bağlıdır. Ücretsiz bir deneme ve ücretli fiyat paketleri olur; ücretli pakette proje ve kullanıcı sayısı artar. ("Fiyat paketi", projeye kurulan hazır paketle aynı şey değildir; `docs/sozluk.md`.) Kesinleşen tek sayı: ileride ücretsiz pakette 1 firma hesabı ve 2 proje. Öteki sayılar (ücretsiz paketteki kullanıcı sayısı, ücretli paketlerin sınırları, fiyatlar) henüz belli değil; Faz 3'teki bakiye ve ödeme işlerinden önce belirlenir. Paketler geldiğinde sınırlar programa sabit sayı olarak yazılmaz, firma hesabının paketinden okunur; o güne kadar 17. karardaki sınırlar herkes için geçerlidir. Kayıt: `docs/01-mimari.md`, "Yapay zekâ dışındaki ücretler"; sınırlarla ilgili kısmı `docs/kararlar/0011-hesap-proje-ve-kapsam.md`, "Sonradan karara bağlananlar".
+17. **Sayı sınırları.** (Kişi başına firma hesabı sayısı değişti: 50. kararla 1 oldu. Firma hesabı başına 10 proje geçerlidir.) Bir kişi en çok 3 firma hesabı açabilir (önce 20'ydi); bir firma hesabında en çok 10 proje olabilir (önce 200'dü). İki sınır da herkes için aynıdır; amaçları kötüye kullanımı frenlemektir. Sınırı istekle artırma yolu şimdi kurulmaz: 16. karardan sonra danışman her firma için ayrı firma hesabı açmıyor; fikir bekleme listesinde duruyor. Bu karar 11. kararı değiştirir. 22 Aralık 2026'da programa geçti (36. karar). Sınır konurken elinde daha fazlası olan kişi ya da firma hesabı hiçbir şey kaybetmez; yalnız sayı sınırın altına inene kadar yenisini açamaz. Kayıt: `docs/kararlar/0011-hesap-proje-ve-kapsam.md`, "Sonradan karara bağlananlar"; istekle artırma `docs/bekleme-listesi.md` içinde.
+18. **Ücretlendirmenin yönü.** (Bir kısmı değişti: "1 firma hesabı" artık yalnız ücretsiz paketin değil, herkesin sınırıdır; 50. karar. Ücretsiz pakette 2 proje kararı geçerlidir.) Ücret firma hesabına bağlıdır. Ücretsiz bir deneme ve ücretli fiyat paketleri olur; ücretli pakette proje ve kullanıcı sayısı artar. ("Fiyat paketi", projeye kurulan hazır paketle aynı şey değildir; `docs/sozluk.md`.) Kesinleşen tek sayı: ileride ücretsiz pakette 1 firma hesabı ve 2 proje. Öteki sayılar (ücretsiz paketteki kullanıcı sayısı, ücretli paketlerin sınırları, fiyatlar) henüz belli değil; Faz 3'teki bakiye ve ödeme işlerinden önce belirlenir. Paketler geldiğinde sınırlar programa sabit sayı olarak yazılmaz, firma hesabının paketinden okunur; o güne kadar 17. karardaki sınırlar herkes için geçerlidir. Kayıt: `docs/01-mimari.md`, "Yapay zekâ dışındaki ücretler"; sınırlarla ilgili kısmı `docs/kararlar/0011-hesap-proje-ve-kapsam.md`, "Sonradan karara bağlananlar".
 19. **Firma hesabını kim açar.** Pilot dönemde (ürünün seçilmiş ilk kullanıcılarla denendiği dönem) yalnız sizin izin verdiğiniz kişiler firma hesabı açabilir. Ürün oturunca herkese açık kayıt ve ücretsiz deneme açılır. Bu karar 12. kararı değiştirir. **Bugün kodda yok:** giriş yapan herkes firma hesabı açabiliyor. İznin nasıl tutulacağı henüz tasarlanmadı; güvenliği etkilediği için önce tasarımı yazılıp tarafsız denetimden geçer, sonra kodlanır; en geç ilk gerçek kullanıcılardan önce. Kayıt: `docs/kararlar/0011-hesap-proje-ve-kapsam.md`, "Sonradan karara bağlananlar"; `docs/bekleme-listesi.md`.
 20. **Dış katılımcı.** Ayrı bir "misafir" türü yapılmaz. Müşteri, muayene firması ya da taşeron gibi dış katılımcı projeye davet edilir (16. karar) ve hazır paketteki dış taraf rollerinden birini alır. Saha kararınız: üçüncü taraf muayene firması öteki tarafların kayıtlarını görmez, yalnız kendisine atanan işleri görür. **Bugün:** paketteki "Üçüncü taraf muayene" rolü bütün tarafların kayıtlarını görecek biçimde tanımlı. Tanımın kuralları da yalnız iki görme kapsamı biliyor: "kendi tarafının kayıtları" ve "bütün tarafların kayıtları"; "kendisine atanan işler" diye bir kapsam yok. Bu yüzden değişiklik rollerin ve yetkilerin uygulandığı işte (İş 4) tasarlanır; tanım kuralları, doküman ve paket aynı işte birlikte değişir. Bir işin "kendisine atanmış" sayılmasının neye bakılarak belirleneceği (örneğin muayene çağrısı mı, adım ataması mı, başka bir şey mi) bir saha sorusudur; İş 4 tasarlanırken size sorulacak. Kayıt: `docs/kararlar/0011-hesap-proje-ve-kapsam.md`, "Sonradan karara bağlananlar"; `docs/05-faz1-is-listesi.md`, İş 4.
 21. **Şirketin kendi giriş sistemiyle giriş (SSO).** İleride. Kayıt: `docs/bekleme-listesi.md`.
@@ -120,7 +139,7 @@ Davet ve üyelikle ilgili dokuz karar önerildiği gibi (hepsi A) onaylandı. 28
 33. **Davet edilen herkesin firması yazılır.** İlk davetten önce kendi firmanızı da eklersiniz. "Salt okunur" rolü kime verilirse bütün firmaların kayıtlarını görür; ekran uyarır.
 34. **Projedeki kişileri hesap sahibi ve proje yöneticisi görür.** Taşeron, öteki taşeronun ekibini görmez.
 35. **Katılmayan davetlinin e-postası 90 gün sonra gizlenir.** Davetin yapıldığı bilgisi kalır. Hukuki yönü danışmana sorulacak.
-36. **Yeni sayı sınırları programa geçti.** 17. karardaki 3 firma hesabı ve 10 proje sınırı, davet işinden önce ayrı küçük bir parça olarak uygulandı. Sınıra takılan kişi yalnız sınıra ulaştığını görür; "destek ile iletişime geçin" cümlesi kaldırıldı, çünkü sınırı istekle artırma yolu henüz yok.
+36. **Yeni sayı sınırları programa geçti.** (Firma hesabı sınırı ve iletisi 50. kararla değişti.) 17. karardaki 3 firma hesabı ve 10 proje sınırı, davet işinden önce ayrı küçük bir parça olarak uygulandı. Sınıra takılan kişi yalnız sınıra ulaştığını görür; "destek ile iletişime geçin" cümlesi kaldırıldı, çünkü sınırı istekle artırma yolu henüz yok.
 37. **Bir kişi aynı projede tek firma adına çalışır.** Saha cevabınız: kişi aynı anda iki firmada çalışmaz. Davet tasarımı buna göre yazılıdır; kişinin projede tek firması olur. Kişi firma değiştirirse üyeliğindeki firma ve rol değiştirilir.
 
 Aşağıdaki dokuz karar rollerin ve yetkilerin uygulandığı işte (İş 4) hazır paketlere ve programa yazılacak. **Bugün kodda yoklar** (44. karardaki düğme ve 45. karar hariç); çoğunun sonucunu kayıt tabloları gelince göreceksiniz. Kayıt: `docs/kararlar/0014-yetki-katmani.md`.
@@ -134,6 +153,14 @@ Aşağıdaki dokuz karar rollerin ve yetkilerin uygulandığı işte (İş 4) ha
 44. **Projede görevi olmayan hesap sahibi** her şeyi görür, dışa aktarır, kişileri ve rolleri yönetir; kayıt değiştirmek için önce kendine rol verir. Bunun düğmesi programda var.
 45. **Hesap sahibi, kendine başka bir tarafın rolünü verirken tarafını da seçer.** İşveren, taşeron ya da üçüncü taraf rolü tarafsız alınamaz. Önceden tarafsız alınmış rol silinmez, ama taraf seçilene kadar yetki vermez. Ana yüklenicinin rollerinde ve her tarafa verilebilen rollerde (örneğin "Salt okunur") taraf seçmek gerekmez. **Bu karar programda.** Kayıt: `docs/kararlar/0013-davet-ve-uyelik.md`, "4-0'da değişenler".
 46. **Kaynak başka taşerona geçince yeni taşeron bütün geçmişi görür.** Eski taşeronun kişileri "başka firmadan bir kişi" diye görünür. Eski taşeron kaydı artık göremez.
+
+Aynı gün iş sırası ve yeni ekranlarla ilgili beş karar verildi. **Bugün kodda yoklar** (51. karar hariç; o bir çalışma kuralıdır). Ekranlar kodlanmadan önce taslakları size gösterilir. 48, 49 ve 50'nin kaydı: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`.
+
+47. **İşlerin sırası.** Beş aşama: (1) roller ve yetkiler, (2) projenin içi ve kayıt tabloları, (3) Excel ve yedek, (4) muayene ve raporlar, (5) yapay zekâ. 3D görünüm ve müşterinin kendi sunucusuna kurulum sonra gelir. İkinci aşama bitince size yeniden sorulacak: yapay zekânın ilk halini öne alalım mı? Kayıt: yalnız bu dosya. (İlk üç aşama `docs/05-faz1-is-listesi.md` içindeki İş 4 ile İş 10'dur; dördüncüsü Faz 2, beşincisi Faz 3. `docs/01-mimari.md` içindeki yedi aşamalı geliştirme süreci başka bir şeydir.)
+48. **Önce seçim sayfası, sonra projenin menüsü.** Girişten sonra firma hesabının ve projelerin seçildiği bir sayfa açılır; bu sayfada sol menü yoktur. "Firmamın projeleri" ile "Davet edildiğim projeler" ayrı durur. Sol menü projeye girince açılır: üstte proje ve iş kolu değiştirici, altında o iş kolunun bölümleri, sonra "Ortak", en altta kişiler ve davet, roller, proje ayarları. Kişi yalnız rolüne açık bölümleri görür. İlk kez giren kişiye iki yol gösterilir: "Şirketim için başlatıyorum" ve "Davet bekliyorum". ("Firmamın projeleri" başlığı 13. kararın tek istisnasıdır; başka her yerde "Firma hesabı" denir.)
+49. **Firma hesabının kendi sayfası olur.** Hesabın adı, projeleri ve kişileri tek sayfada görünür. Kişi davet etme düğmesi burada, projenin yanında da bulunur.
+50. **Kişi başına en çok bir firma hesabı.** Önce üçtü; bu karar 17. kararı değiştirir. Elinde daha fazlası olan kişi hiçbir şey kaybetmez, yalnız yenisini açamaz. İkinci bir şirketi olanın hesabını biz açarız. Bunun düzeneği henüz yok; 19. karardaki izinle birlikte tasarlanır, en geç ilk gerçek kullanıcılardan önce. Başka bir firmanın projesinde çalışmak için firma hesabı gerekmez, davet yeter (16. karar).
+51. **Denetimin sıklığı.** Yetki, güvenlik ve veri işlerinde sıkı düzen sürer: önce tasarım denetlenir, sonra yazılan denetlenir, düzeltme yeniden denetlenir. Riski az işte (ekran, metin, test, doküman) her adımda yalnız ilgili testler çalışır; bütün testler ve tarafsız denetim parça bitince bir kez yapılır. Kayıt: `CLAUDE.md`, "Çalışma biçimi".
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
