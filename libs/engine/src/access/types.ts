@@ -1,0 +1,168 @@
+/** The words of the access layer (decision 0014 §1, §2, §6). Types only, apart from the list of actions. */
+import type { AccessStep } from '@qualitek/definition'
+import type { RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
+
+export const RECORD_ACTIONS = [
+  'read',
+  'create',
+  'update',
+  'delete',
+  'export',
+  'import',
+  'assign',
+] as const
+export type RecordAction = (typeof RECORD_ACTIONS)[number]
+
+export type DefinitionLevel = 'none' | 'view' | 'edit'
+/** The answer of the database function app_project_people_level; never worked out here. */
+export type PeopleLevel = 'owner' | 'manager' | null
+
+/** Where a person stands in a project; every value comes from the project scope of the request. */
+export interface AccessPerson {
+  readonly accountOwner: boolean
+  /** Whether the membership is active; the roles of an ended one do not count. */
+  readonly isMember: boolean
+  readonly roleKeys: readonly string[]
+  readonly partyId: string | null
+  readonly people: PeopleLevel
+}
+
+// ----------------------------------------------------------------------------- which records
+/** One step from a record to a linked one. Reverse: `field` belongs to the record type the step arrives at. */
+export interface LinkStep {
+  readonly from: string
+  readonly field: string
+  readonly reverse: boolean
+  readonly to: string
+}
+
+/**
+ * Whose the reached record must be: the party of its first (`owner`) or second party field, or the party it is
+ * assigned to.
+ */
+export type Holder = 'owner' | 'second' | 'assigned'
+
+/** Fields that cannot be split: seen only when every record reached by `link` is the holder's, and there is one. */
+export interface Whole {
+  readonly fields: readonly string[]
+  /** `fields` with their parts and everything worked out from them: what closes when the condition fails. */
+  readonly closes: ReadonlySet<string>
+  readonly link: readonly LinkStep[]
+  readonly holder: Holder
+}
+
+/**
+ * A way a record is open to a narrow role. The row filter turns each into SQL; `partyId` of the permit is the party.
+ *   owner     party_field is the party                 (record.party_id)
+ *   second    party_access.field is the party          (record.second_party_id)
+ *   creator   the party opened it                      (record.created_party_id)
+ *   assigned  the record is assigned to the party
+ *   shared    the owner is a party of one of the kinds
+ *   via       a linked record is the party's or assigned to it
+ */
+export type Way =
+  | { readonly kind: 'owner' | 'second' | 'creator' | 'assigned' }
+  | { readonly kind: 'shared'; readonly ownerKinds: readonly string[] }
+  | {
+      readonly kind: 'via'
+      readonly link: readonly LinkStep[]
+      readonly holder: Holder
+      readonly whole?: Whole
+    }
+
+/** Every record, or those one of the ways opens (never empty). */
+export type Reach = 'all' | readonly Way[]
+
+// ----------------------------------------------------------------------------- what a role gives on a record type
+/** What one role gives for one action on one record type. Permits are never merged: each keeps its own fields. */
+export interface Permit {
+  /** Null: the rights of the account owner, which no role gives. */
+  readonly role: string | null
+  readonly reach: Reach
+  /** Set whenever `reach` is a list. */
+  readonly partyId: string | null
+  /** Paths as in a role's field list; a container is in it when any of its parts is. */
+  readonly visible: ReadonlySet<string>
+  /**
+   * Empty unless the action writes fields (create, update, import). A group or table is in it only when every part of
+   * it is.
+   */
+  readonly writable: ReadonlySet<string>
+}
+
+// ----------------------------------------------------------------------------- the answer for one person
+/** A role of the person that gave nothing; the caller logs it as a warning. */
+export interface IgnoredRole {
+  readonly role: string
+  readonly reason: 'unknown' | 'broken' | 'party_missing'
+}
+
+export interface Access {
+  readonly definition: DefinitionLevel
+  /** One role has definition "edit", manage_users and party_scope "all" together, or the person owns the account. */
+  readonly manageRoles: boolean
+  readonly people: PeopleLevel
+  readonly modules: ReadonlySet<string>
+  /** Null when not permitted, also for a record type that does not exist. Asked again, the same object. */
+  readonly record: <A extends RecordAction>(type: string, action: A) => RecordGrant<A> | null
+  /** For the links of a record that is read, or of one that is exported. */
+  readonly reference: {
+    (type: string): ReferenceGrant<'read'> | null
+    <A extends SeeAction>(type: string, action: A): ReferenceGrant<A> | null
+  }
+  readonly ignoredRoles: readonly IgnoredRole[]
+  /** For the other parts of the layer. */
+  readonly compiled: CompiledAccess
+}
+
+// ----------------------------------------------------------------------------- a definition version, compiled
+/** Something in the definition that gives less than it says; the caller logs it as an error. */
+export type AccessProblem =
+  | { readonly kind: 'role_broken'; readonly role: string; readonly reason: string }
+  /** The role names a module or record type that does not exist ('modules.x', 'records.x'); the rest of it works. */
+  | { readonly kind: 'role_unknown_name'; readonly role: string; readonly path: string }
+  | { readonly kind: 'path_unresolved'; readonly type: string; readonly path: string }
+  | { readonly kind: 'dependency_unresolved'; readonly type: string; readonly path: string }
+
+/** What a role gives on one record type, before the party of a person is known. */
+export interface RoleRecord {
+  readonly actions: ReadonlySet<RecordAction>
+  readonly hasModule: boolean
+  readonly visible: ReadonlySet<string>
+  readonly writable: ReadonlySet<string>
+  readonly reach: (action: RecordAction) => Reach
+}
+
+export interface CompiledRole {
+  readonly needsParty: boolean
+  readonly definition: DefinitionLevel
+  readonly managesRoles: boolean
+  readonly modules: ReadonlySet<string>
+  readonly records: ReadonlyMap<string, RoleRecord>
+}
+
+export interface CompiledType {
+  readonly key: readonly string[]
+  readonly partyField: string | undefined
+  readonly secondField: string | undefined
+  readonly fields: ReadonlyMap<string, CompiledField>
+  readonly allPaths: ReadonlySet<string>
+}
+
+export interface CompiledField {
+  readonly path: string
+  readonly kind: 'value' | 'group' | 'link' | 'table'
+  readonly to: string | undefined
+  readonly items: ReadonlySet<string>
+  readonly inner: ReadonlyMap<string, CompiledField>
+}
+
+/** A definition version as the access layer reads it. Shared by every request: never changed after compileAccess. */
+export interface CompiledAccess {
+  readonly modules: ReadonlySet<string>
+  /** Null: the role exists but is broken. */
+  readonly roles: ReadonlyMap<string, CompiledRole | null>
+  readonly types: ReadonlyMap<string, CompiledType>
+  readonly steps: (type: string, path: string) => readonly AccessStep[] | undefined
+  readonly problems: readonly AccessProblem[]
+}

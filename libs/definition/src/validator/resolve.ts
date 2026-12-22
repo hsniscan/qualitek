@@ -243,9 +243,14 @@ export function tryResolve(v: State, where: string, rt: RtArg, path: string): Re
 }
 
 /** resolve() without notes or errors; undefined on failure. */
-export function quietResolve(v: State, rt: RtArg, path: string): Resolved | undefined {
+export function quietResolve(
+  v: State,
+  rt: RtArg,
+  path: string,
+  opts: Omit<ResolveOptions, 'where'> = {},
+): Resolved | undefined {
   try {
-    return resolve(v, rt, path)
+    return resolve(v, rt, path, opts)
   } catch (e) {
     if (e instanceof ResolveError) return undefined
     throw e

@@ -1,0 +1,113 @@
+/**
+ * The write check of an existing record (decision 0014 §3, §5, §6 "Firma alanını yazma", §10). Pure: the caller reads
+ * the record under its lock and passes what decides. The same role must give the action and the field, on the record as
+ * it is and as it will be. Forms of a workflow step have their own rule and do not come here.
+ */
+import { partyOf, writtenPaths } from './changes.ts'
+import type { Changes } from './changes.ts'
+import { refuse, refuseFields } from './refusal.ts'
+import type { FieldRefusal, Refusal } from './refusal.ts'
+import type { RowMarks } from './row-marks.ts'
+import { rowViews } from './row-view.ts'
+import type { Access, CompiledType, Permit, RecordAction } from './types.ts'
+
+/** Whose the record is: the party columns of the row and whether it is assigned to the person's party. */
+export interface RecordParties {
+  readonly owner: string | null
+  readonly second: string | null
+  readonly creator: string | null
+  readonly assigned: boolean
+}
+
+export interface WriteTarget {
+  /** The marks of the row for the read grant. */
+  readonly marks: RowMarks<'read'>
+  readonly parties: RecordParties
+}
+
+export type WriteCheck = { readonly ok: true } | Refusal
+
+const OK = { ok: true } as const
+
+/** Whether a permit that writes covers a record of these parties. */
+function covers({ reach, partyId }: Permit, parties: RecordParties): boolean {
+  if (reach === 'all') return true
+  if (partyId === null) return false
+  return reach.some(({ kind }) => {
+    if (kind === 'assigned') return parties.assigned
+    // linked and shared records are only read
+    return kind !== 'via' && kind !== 'shared' && parties[kind] === partyId
+  })
+}
+
+function partiesAfter(type: CompiledType, before: RecordParties, changes: Changes): RecordParties {
+  const after = (field: string | undefined, now: string | null): string | null =>
+    field !== undefined && Object.hasOwn(changes, field) ? partyOf(changes[field]) : now
+  return {
+    ...before,
+    owner: after(type.partyField, before.owner),
+    second: after(type.secondField, before.second),
+  }
+}
+
+/** A narrow role never gives a record away; it chooses the second party only on its own records. */
+function mayMove(permit: Permit, type: CompiledType, path: string, before: RecordParties): boolean {
+  if (permit.reach === 'all') return true
+  if (path === type.partyField) return false
+  return path !== type.secondField || before.owner === permit.partyId
+}
+
+interface OpenRow {
+  readonly shows: (path: string) => boolean
+  readonly permits: readonly Permit[]
+}
+
+/** What the person sees of the row and the permits of the action that cover it, or the refusal. */
+function openRow(
+  access: Access,
+  typeId: string,
+  action: RecordAction,
+  target: WriteTarget,
+): OpenRow | Refusal {
+  const read = access.record(typeId, 'read')
+  const view = read && rowViews(read)(target.marks)
+  if (view === null) return refuse('not_found')
+  const grant = access.record(typeId, action)
+  const permits = grant?.permits.filter((permit) => covers(permit, target.parties)) ?? []
+  return permits.length === 0 ? refuse('forbidden') : { shows: view.shows, permits }
+}
+
+export function checkUpdate(
+  access: Access,
+  typeId: string,
+  target: WriteTarget,
+  changes: Changes,
+): WriteCheck {
+  const type = access.compiled.types.get(typeId)
+  if (type === undefined) return refuse('not_found')
+  const row = openRow(access, typeId, 'update', target)
+  if ('ok' in row) return row
+  const after = partiesAfter(type, target.parties, changes)
+  const refused = writtenPaths(type, changes).flatMap((path): FieldRefusal[] => {
+    if (!row.shows(path)) return [{ path, code: 'unknown_field' }]
+    const may = row.permits.some(
+      (permit) =>
+        permit.writable.has(path) &&
+        covers(permit, after) &&
+        mayMove(permit, type, path, target.parties),
+    )
+    return may ? [] : [{ path, code: 'field_read_only' }]
+  })
+  return refuseFields(refused) ?? OK
+}
+
+/** Deleting (and bringing back) or assigning one record. */
+export function checkRecordAction(
+  access: Access,
+  typeId: string,
+  action: 'delete' | 'assign',
+  target: WriteTarget,
+): WriteCheck {
+  const row = openRow(access, typeId, action, target)
+  return 'ok' in row ? row : OK
+}

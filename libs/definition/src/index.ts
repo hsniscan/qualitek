@@ -6,6 +6,13 @@ export { validateDefinition, crossReferenceErrors, SKIPPED_MESSAGE } from './val
 export type { ValidateOptions } from './validate.ts'
 export { visibilityDependencies } from './validator/visibility.ts'
 export type { FieldDependencies, FieldKey, VisibilityDependencies } from './validator/visibility.ts'
+export { accessModel } from './validator/access-model.ts'
+export type {
+  AccessField,
+  AccessModel,
+  AccessRecordType,
+  AccessStep,
+} from './validator/access-model.ts'
 export { composeProject, checkSkeleton } from './compose/compose.ts'
 export { ComposeError, loadPackage, HEADER_FILE } from './compose/package-load.ts'
 export type { Package, PackageSource } from './compose/package-load.ts'

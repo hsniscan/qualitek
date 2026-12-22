@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./node": "./src/node/index.ts"
+    "./json": "./src/json/value.ts",
+    "./node": "./src/node/index.ts",
+    "./testing": "./src/testing/access-fixtures.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
