@@ -291,6 +291,7 @@ describe('a restricted role offered to an address (app_restricted_invitation_wai
     const id = await invite(owner, at, { email, roles: ['viewer', 'lead'], partyId })
     expect(await waits(at, email)).toBe(true)
     expect(await waits(at, email.toUpperCase())).toBe(true)
+    expect(await waits(at, `  ${email} `)).toBe(true)
     expect(await waits(at, 'baska@example.test')).toBe(false)
     expect(await waits(at, null)).toBe(false)
     expect(await waits(elsewhere, email)).toBe(false)
