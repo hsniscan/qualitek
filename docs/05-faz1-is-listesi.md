@@ -184,6 +184,7 @@ Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 55): firmalar 
 Oku: `docs/kararlar/0006-tanim-yamasi-bicimi.md`, karar 0014 §12 ile §14 (tanımı kim, hangi yolla değiştirir), `docs/03-tanim-semasi.md` (görünümler).
 
 - **Proje için:** `definition: "edit"` yetkisi olan kişi tabloya sütun (alan) ekler, sütunun adını (yalnız etiketini) değiştirir, kullanılmayanı kaldırır. Her değişiklik karar 0006 biçiminde bir tanım yamasıdır ve yeni tanım sürümü oluşturur; etkisi önceden gösterilir ve geri alınabilir.
+- **Yalnız sütun değil:** seçenek listesine madde ekleme (örnek: yeni bağlantı tipi) ve tekrarlanan alan grubuna alan ekleme (örnek: bağlantının her tarafı için çap ve schedule) da bu işin içindedir. İncelenen ikinci firma düzeni bunlar olmadan kurulamaz.
 - **Kaldırmak arşive almaktır** (`docs/03`, "Veriyi koruyan kurallar"): sütun ekranlardan kalkar, bilgisi arşivde kalır, sonradan geri getirilebilir. Şemada bugün alanın arşiv işareti yoktur; şema, doküman ve doğrulayıcı bu işte birlikte değişir (kural 2). Alanın kimliğini sunucu üretir ve kimlik bir daha kullanılmaz; yoksa eski veri başka anlamlı yeni bir sütunda belirirdi.
 - **Kişi için:** herkes kendi ekranında sütun gizler ve sırasını değiştirir. Bu bir görünüm tercihidir: yalnız o kişinindir, tanımı değiştirmez, yetki sayılmaz. Sunucuda tutulursa yeni bir proje tablosudur: `account_id` ve `project_id` taşır, yalıtım testine girer ve kurulumun geri alınmasını engellemeyen sınıfla kaydedilir.
 - Geçerli tanımı yazan yol kendi dar veri tabanı işleviyle gelir (karar 0014 §14); rol değişikliğinin ve kurulumun işlevleri bunun için kullanılmaz.
@@ -193,6 +194,7 @@ Oku: `docs/kararlar/0006-tanim-yamasi-bicimi.md`, karar 0014 §12 ile §14 (tan�
 Kabul (taslak):
 - [ ] Eklenen sütun kod değişmeden tabloda görünür ve doldurulur; adı değişen sütunun verisi ve bağlantıları yerinde kalır.
 - [ ] Değişiklik uygulanmadan önce etkisi gösterilir (hangi tablolar, kaç dolu kayıt, yeni sütunu hangi rollerin göreceği; dış taraf rolleri ayrıca belirtilir); uygulanınca yeni sürüm oluşur ve tek adımda geri alınır.
+- [ ] Seçenek listesine eklenen madde ve alan grubuna eklenen alan da aynı yoldan geçer; kullanılmış seçenek kaldırılınca eski kayıtlardaki değer okunur kalır.
 - [ ] Dolu bir sütun kaldırılınca kayıtlardaki veri silinmez; araya başka tanım değişiklikleri girmiş olsa da sütun arşivden geri getirilir ve değerler yerindedir.
 - [ ] Kaldırılmış alanın kimliği yeni bir alana verilemez.
 - [ ] Hiçbir rolün var olan yetkisi değişmez (`accessDiff` ile sınanır); role ya da onay listesine dokunan yama bu yoldan reddedilir.
@@ -247,9 +249,14 @@ Oku: `docs/03-tanim-semasi.md` (içe aktarma), `docs/02-gereksinim-listesi.md` (
 - İçe aktarma dört aşamada: yükle, analiz et, sonucu göster, onayla yaz. Satırlar yeni, değişen, değişmeyen ve sorunlu olarak ayrılır; sorunlu satırlar nedeniyle birlikte ayrı Excel olarak geri verilir.
 - Eşleştirme tanımdaki `imports` parçasından okunur; eski anahtarlar da denenir.
 - Yükleme kaydı tutulur; yükleme bütün olarak geri alınır.
+- İki satırlı başlık (grup ve sütun adı, birleşik hücre) okunur: aynı sütun adı birden çok grupta geçebilir.
+- Değer eşlemesi: dosyadaki yazım ("Acc.", "ACC.", "ACCEPTED") seçenekle bir kez eşlenir ve sonraki yüklemeler için saklanır. Yüzdenin 25 ve 0,25 yazımı ayırt edilir; `-` ve `N/A` gibi boş yerine yazılan değerlerin ne sayılacağı sorulur.
 
 Kabul:
 - [ ] 5.000 satırlık dosya yüklenir; satır sayıları analiz ekranıyla ve veri tabanıyla tutar.
+- [ ] 100.000 satır ve 100 sütunluk uydurma dosyayla ilk yükleme yapılır (incelenen gerçek düzenlerden biri 70.000 satırı geçiyor). Süre ve bellek ölçülür; proje bu sırada başkalarının kayıt girmesine kapanmaz.
+- [ ] Dosyada yinelenen kaynak numarası sorunlu satır olarak gösterilir, sessizce üstüne yazılmaz.
+- [ ] Hatalı hücre (`#N/A`, sınır dışı tarih, tarih yerine metin) satır ve sütunuyla söylenir; öteki satırlar yüklenir.
 - [ ] Aynı dosya ikinci kez yüklendiğinde hepsi "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz.
 - [ ] Sorunlu satırlar dosyası her satır için nedeni içerir.
 - [ ] Taşeron kullanıcısı başka firmanın kaydını içe aktarmayla değiştiremez.
@@ -260,6 +267,7 @@ Kabul:
 Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 57). İş 8 ile aynı aşamada, onun ve İş 6b'nin üstüne yapılır. Ayrıntılı tasarım kendi karar kaydında yazılır ve kodlanmadan önce denetlenir; aşağıdaki ölçütler taslaktır.
 
 - Yüklenen dosyada karşılığı olmayan sütunlar için program yeni alan önerir: ad ve tahmini tip. Kişi öneriyi düzeltir, onaylar ya da atlar.
+- Öneride sütunun grubu da kullanılır ("Tamirden sonra RT, rapor no" gibi); yalnız sütun adı alınsaydı birçok sütun aynı adı taşırdı.
 - Onay, "Tabloyu düzenle" (İş 6b) ile aynı tanım yamasını aynı yoldan üretir; ikinci bir tanım yazma yolu açılmaz.
 - Yapay zekâ kullanılmaz. Tip, hücre değerlerine bakan basit kurallarla tahmin edilir; emin olunamayan sütun metin önerilir.
 - Alan ekleme ile veri yazma ayrı işlemlerdir.

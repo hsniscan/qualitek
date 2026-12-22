@@ -155,6 +155,10 @@ Aynı gün üç iş eklendi: firmaların kendi düzenlerini yapay zekâyı bekle
 56. **Firma kalıbı.** Bir projede kurduğunuz düzeni firma hesabınızda adıyla saklarsınız; yeni projeyi onunla açabilirsiniz. Yalnız düzen taşınır; kayıtlar, kişiler, davetler, taraflar ve geçmiş taşınmaz. Kalıbı hesap sahibi ve proje yöneticisi görür; yeni projeyi hesap sahibi açtığı için projeye uygulayan da odur. Başka firma da, projeye davet ettiğiniz taşeron da göremez. Kimin göreceği ileride roldeki bir yetkiyle ayarlanabilir olmalıdır. Kalıp sonradan değişirse eski projeler değişmez. İkinci aşamanın sonunda, "Tabloyu düzenle"den sonra yapılır. Kayıt: `docs/05`, İş 7b.
 57. **Excel'den tablo kurma.** Yüklediğiniz dosyada programda karşılığı olmayan sütunlar varsa program onlar için yeni sütun önerir (sütun başlığını ad olarak alır, türünü tahmin eder); yetkili kişi düzeltebilir ve onaylarsa eklenir. Yetkisi olmayan kişiye bu sütunlar yalnız bildirilir. Yapay zekâ kullanmaz. Sütun eklemek ile veriyi yüklemek ayrı ayrı geri alınır: yükleme geri alınınca sütun kalır, istenirse ayrıca kaldırılır. Üçüncü aşamada, Excel yüklemesiyle birlikte yapılır. Kayıt: `docs/05`, İş 8b.
 
+23 Aralık 2026'da proje sahibi iki firmanın gerçek weld log düzenini gösterdi. Dosyalar onun bilgisayarındadır ve depoya girmez (kural 9); buradaki maddeler yalnız düzenlerin farkından çıktı.
+
+58. **Flanşlı ve dişli bağlantılar weld log'da, kaynaklarla aynı tabloda durur.** Kaynak adedine ve inç-dia hesabına katılmazlar. Hazır pakette bugün bu bağlantı tipleri yoktur; paketlerin yeni sürümüyle (karar 0014, parça 4-1b) eklenir. O sürümde ölçüler bağlantı tipine bakmalıdır: bugün `joint` her satırı 1 sayar. Kayıt: `docs/05`, İş 6b ve İş 8.
+
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
 - **GitHub hesabında iki adımlı doğrulama.** Kod 21 Aralık 2026'dan beri GitHub'da gizli bir depoda da duruyor; her değişiklikte testler orada kendiliğinden çalışıyor. Deponun kilidi GitHub hesabınızdır: hesapta iki adımlı doğrulamayı açmanız gerekiyor (GitHub'da Settings, sonra "Password and authentication"). Bunu sizin yerinize kimse yapamaz.
