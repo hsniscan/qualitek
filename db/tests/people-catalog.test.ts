@@ -1,5 +1,5 @@
 // What 0013_invitation_tables.sql and 0014_people_rights_parties.sql promise whatever the flow
-// (decision 0013 §9): the routines in the catalog, invalid arguments, the isolation level, and that
+// (decision 0013 §9; the invitation functions in invitations-catalog.test.ts): the routines in the catalog, invalid arguments, the isolation level, and that
 // temporary objects of the caller change no result.
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
@@ -139,6 +139,43 @@ describe('the routines in the catalog', () => {
         args: args['app_account_person_remove'],
         volatility: 'v',
         result: 'TABLE(outcome text, projects integer, invitations integer)',
+      },
+      app_invitation_create: {
+        ...own,
+        args: args['app_invitation_create'],
+        volatility: 'v',
+        result: 'TABLE(outcome text, replaced boolean)',
+      },
+      app_invitation_revoke: {
+        ...own,
+        args: args['app_invitation_revoke'],
+        volatility: 'v',
+        result: 'TABLE(outcome text)',
+      },
+      app_project_invitations: {
+        ...own,
+        args: args['app_project_invitations'],
+        volatility: 's',
+        result:
+          'TABLE(invitation_id uuid, email text, role_keys text[], party_id uuid, state text, ' +
+          'created_at timestamp with time zone, expires_at timestamp with time zone, ' +
+          'can_change boolean)',
+      },
+      app_invitation_preview: {
+        ...own,
+        args: args['app_invitation_preview'],
+        volatility: 'v',
+        result:
+          'TABLE(outcome text, account_name text, project_name text, role_labels jsonb, ' +
+          'party_name text, masked_email text, expires_at timestamp with time zone, ' +
+          'timezone text, retry_after_seconds integer)',
+      },
+      app_invitation_accept: {
+        ...own,
+        args: args['app_invitation_accept'],
+        volatility: 'v',
+        result:
+          'TABLE(outcome text, project_id uuid, invitation_id uuid, retry_after_seconds integer)',
       },
     })
     for (const [name, a] of Object.entries(args)) {

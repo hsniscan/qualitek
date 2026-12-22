@@ -726,3 +726,22 @@ Göç iki dosyaya bölündü (800 satır sınırı); arada kalınırsa davranı�
 12. **Listeler** ada, sonra kimliğe göre sıralıdır. `app_account_people` `active` değeri yalnız etkin sahip ya da etkin proje üyesi için doğrudur (§12).
 
 Yeni üç yardımcı uygulamaya kapalıdır: `app_member_activate` (üyeliği yazar, daveti geri çeker, gerekiyorsa `person_restored` yazar), `app_member_detail`, `app_account_open_invitations`. Ölçüm (geliştirme makinesi, üç paket büyüklüğünde tanım): 500 üye ve 200 tarafta `app_project_members` 10 ile 17 ms; `app_account_people` 500 kişide 24 ile 39 ms, on projeli ve 5.000 kişili hesapta yaklaşık 230 ms; dokuz projeli ve 400 daveti olan kişinin çıkarılması 96 ms.
+
+## 3d-2c'de netleşenler
+
+3d-2c (`0016_people_invitations.sql`) yazılırken tasarımın sessiz kaldığı yerlerde verilen kararlar.
+
+1. **Davet açmada denetim sırası.** Tekrar istek, `project_archived`, `setup_pending`, `app_role_check`, sonra adresin kendisi (`already_member`; yöneticide `person_removed`, `app_member_touchable`, `app_restricted_invitation_waits`), en sonda sayı sınırları. Firma hesabından çıkarılmış ve eski rolü yönetim yetkili olan kişide `person_removed`, `forbidden`'dan önce gelir: nedeni o söyler.
+2. **500 sınırında yenilenen davet sayılmaz.** Yoksa tam sınırdaki projede kimsenin bağlantısı yenilenemezdi. Günlük 100 sınırında yenileme sayılır (§9).
+3. **Aynı kimlik ya da aynı anahtar özeti** iki projede aynı anda kullanılırsa `conflict` döner ve o sırada geri çekilen eski davet de geri gelir; kişi elinde hiçbir geçerli bağlantı olmadan kalmaz.
+4. **Adresi gizlenmiş davetin geri çekilmesi** `closed` döner (satır donuktur); listede `can_change` de yanlıştır.
+5. **Süresi dolmuş yönetici daveti:** proje yöneticisi onu geri çekemez (`role_not_allowed`, `can_change` yanlış), ama aynı adrese yeni davet açarsa eskisi kapanır (§2). İkisi de tasarımda yazılıdır; burada yan yana anılır.
+6. **Kabulde kilitsiz ret.** `unavailable` ve `project_archived` de ilk, kilitsiz geçişte cevaplanır; sıra değişmez (durum, adres, hesap, proje) ve kilit altında hepsi yeniden sorulur. Adresi uymayan kişi, hesap askıdayken de `email_mismatch` alır.
+7. **`replayed`** yalnız üyeliğin etkin olmasına bakar; hesap askıdaysa ya da proje arşivliyse de döner. Kişi zaten üyedir ve proje kimliğini bilir.
+8. **`already_member` daveti kapatmaz.** Tasarım kapatılacağını söylemez; davet süresi dolana, geri çekilene ya da kişinin üyeliği değişene kadar (§7) listede açık görünür.
+9. **`person_restored` olayını yapan** olarak davet eden hesap sahibi yazılır, kabul eden kişi değil: kişiyi geri alan karar onundur. Aynı kişi iki projeye ait iki sahip davetini aynı anda kabul ederse iki olay satırı oluşabilir; ikisi de aynı sonucu söyler.
+10. **Hesap sahibi olan kişi**, üyesi olmadığı projeye yöneticinin davetini kabul edebilir. Kendi satırını kendisi açmış olur; davet açılırken de bu kişi ötekilerden ayrılmaz (ret, adresin bir sahibe ait olduğunu söylerdi).
+11. **Kabul işlemi tek `operation` satırıdır** (`invitation:<id>`); `before` dönen üyede eski rolleri, tarafı ve `active: false` değerini taşır, yeni üyede boştur. Davetin kendi satırlarında (`invited`, `invitation_revoked`) `active` yoktur: davetin böyle bir alanı yoktur.
+12. **Önizleme de `READ COMMITTED` ister** (`QK012`): bulunmayan anahtarı sayar, yani yazar.
+13. **Süreler saatle yazılır** (`168 hours`, `720 hours`): PostgreSQL'de "gün" oturumun saat dilimine göre 23 ya da 25 saat olabilir ve o ayar çağıranın elindedir.
+14. **Oturumsuz önizleme** pasif sahip matrisine girmez; testte gerekçesiyle ayrı listededir.

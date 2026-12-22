@@ -53,7 +53,7 @@ export const email = (label = 'user'): string => `${label}.${randomUUID().slice(
 
 /** A counter, named the way the functions derive it. */
 export type CounterKey =
-  | { readonly purpose: 'register' | 'login_ip'; readonly key: Buffer }
+  | { readonly purpose: 'register' | 'login_ip' | 'invite_miss'; readonly key: Buffer }
   | { readonly purpose: 'login_pair'; readonly email: string | null; readonly ip: Buffer }
   | { readonly purpose: 'login_email'; readonly email: string | null }
 

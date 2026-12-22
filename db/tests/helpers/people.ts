@@ -10,7 +10,7 @@ import { install } from './install.ts'
 import { newFirm } from './membership.ts'
 import type { Firm } from './membership.ts'
 
-/** The functions of 0014 and 0015 the application role may run, with their identity arguments. */
+/** The people functions the application role may run, with their identity arguments. */
 export const PEOPLE_FUNCTIONS: Readonly<Record<string, string>> = {
   app_project_people_level: 'p_token_hash bytea, p_project_id uuid',
   app_project_roles: 'p_token_hash bytea, p_project_id uuid',
@@ -25,9 +25,16 @@ export const PEOPLE_FUNCTIONS: Readonly<Record<string, string>> = {
   app_project_join: 'p_token_hash bytea, p_project_id uuid, p_role_keys text[], p_party_id uuid',
   app_account_people: 'p_token_hash bytea, p_account_id uuid',
   app_account_person_remove: 'p_token_hash bytea, p_account_id uuid, p_user_id uuid',
+  app_invitation_create:
+    'p_token_hash bytea, p_project_id uuid, p_invitation_id uuid, p_email text, ' +
+    'p_role_keys text[], p_party_id uuid, p_invite_token_hash bytea',
+  app_invitation_revoke: 'p_token_hash bytea, p_project_id uuid, p_invitation_id uuid',
+  app_project_invitations: 'p_token_hash bytea, p_project_id uuid',
+  app_invitation_preview: 'p_invite_key bytea, p_ip_key bytea',
+  app_invitation_accept: 'p_token_hash bytea, p_invite_key bytea, p_ip_key bytea',
 }
 
-/** Private routines of 0013 to 0015: neither the application nor PUBLIC may run them. */
+/** The private people routines: neither the application nor PUBLIC may run them. */
 export const PEOPLE_HELPERS: Readonly<Record<string, string>> = {
   invitation_frozen: '',
   app_definition_roles: 'p_project_id uuid',
@@ -51,6 +58,8 @@ export const PEOPLE_HELPERS: Readonly<Record<string, string>> = {
   app_member_activate:
     'p_project_id uuid, p_user uuid, p_role_keys text[], p_party_id uuid, p_actor uuid, ' +
     'p_action text',
+  app_invitation_state: 'p_invitation_id uuid',
+  app_invitation_miss: 'p_ip_key bytea',
 }
 
 export type RoleFields = Readonly<Record<string, unknown>>
@@ -220,9 +229,11 @@ export interface InvitationFields {
   readonly by?: string
   /** How long from now it stays usable; negative for an expired one. */
   readonly expiresIn?: string
+  /** What the table keeps of the key; random when nobody will use it. */
+  readonly tokenHash?: Buffer
 }
 
-/** An invitation written by the owner; the functions that open them come with 3d-2c. */
+/** An invitation written by the owner, past the rules of app_invitation_create. */
 export async function invite(owner: pg.ClientBase, at: Firm, f: InvitationFields): Promise<string> {
   const id = randomUUID()
   await owner.query(
@@ -236,7 +247,7 @@ export async function invite(owner: pg.ClientBase, at: Firm, f: InvitationFields
       f.email,
       f.roles ?? ['viewer'],
       f.partyId,
-      randomBytes(32),
+      f.tokenHash ?? randomBytes(32),
       f.expiresIn ?? '7 days',
       f.by ?? at.boss.id,
     ],
