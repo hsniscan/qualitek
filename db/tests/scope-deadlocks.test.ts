@@ -1,10 +1,20 @@
-// Any two paths that lock an account or a project row, at the same moment, never lock each other
-// out (decision 0011 §4, the lock table): what each of them holds, and every pair of them on two
-// connections, in both orders. The order is made with locks and barriers, never with time.
+// Two paths that lock an account or a project row, at the same moment, never lock each other out
+// (decision 0011 §4, the lock table): what each of them holds, and pairs of them on two connections,
+// in both orders. The order is made with locks and barriers, never with time.
+// Not every pair: what two paths do to each other follows from the locks they hold, so each path
+// meets one path of every kind of locking there is, and itself. A new path adds pairs with the
+// kinds, not with all the others.
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { codeOf } from './helpers/auth.ts'
-import { LOCK_PATHS, gate, lockScene, openLane, walk } from './helpers/lock-paths.ts'
+import {
+  LOCK_PATHS,
+  gate,
+  inSecondProject,
+  lockScene,
+  openLane,
+  walk,
+} from './helpers/lock-paths.ts'
 import type { Gate, Lane, LockPath, LockScene, RowLock } from './helpers/lock-paths.ts'
 import { LOCK_NOT_AVAILABLE } from './helpers/people-members.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
@@ -15,6 +25,8 @@ let owner: pg.Client
 let holder: pg.Client
 let lanes: readonly [Lane, Lane] | undefined
 let scene: LockScene
+/** The same people in another project of the same account. */
+let second: LockScene
 
 const lane = (i: 0 | 1): Lane => {
   if (lanes === undefined) throw new Error('lanes not ready')
@@ -27,6 +39,7 @@ beforeAll(async () => {
   holder = await db.owner()
   const app = await db.app()
   scene = await lockScene(app, owner)
+  second = await inSecondProject(app, owner, scene)
   await app.end()
   lanes = [await openLane(db), await openLane(db)]
 })
@@ -37,6 +50,14 @@ afterAll(async () => {
 })
 
 const PATHS: readonly (readonly [string, LockPath])[] = Object.entries(LOCK_PATHS)
+
+/** A path and the project it is walked in. */
+interface Step {
+  readonly path: LockPath
+  readonly at: LockScene
+}
+
+const here = (path: LockPath): Step => ({ path, at: scene })
 
 /** One path under way: where it has come to, and the gates it stops at. */
 interface Walk {
@@ -59,14 +80,14 @@ afterEach(async () => {
   underWay = []
 })
 
-function start(l: Lane, path: LockPath): Walk {
+function start(l: Lane, { path, at }: Step): Walk {
   const [act, end] = [gate(), gate()]
   const reached = new Set<string>()
   const pause = (where: 'act' | 'end') => (): Promise<void> => {
     reached.add(where)
     return (where === 'act' ? act : end).opened
   }
-  const result = walk(l, path, scene, {
+  const result = walk(l, path, at, {
     beforeAct: pause('act'),
     beforeEnd: pause('end'),
   }).finally(() => reached.add('over'))
@@ -88,10 +109,10 @@ function start(l: Lane, path: LockPath): Walk {
 }
 
 /** Both open their scopes, then both do their work: what the scope locked meets the function. */
-async function sideBySide(first: LockPath, second: LockPath): Promise<readonly string[]> {
+async function sideBySide(first: Step, next: Step): Promise<readonly string[]> {
   const one = start(lane(0), first)
   await one.standsAt('act')
-  const two = start(lane(1), second)
+  const two = start(lane(1), next)
   await two.standsAt('act')
   one.act.open()
   await one.standsAt('end')
@@ -108,15 +129,15 @@ async function sideBySide(first: LockPath, second: LockPath): Promise<readonly s
  */
 async function behind(
   table: 'account' | 'project',
-  first: LockPath,
-  second: LockPath,
+  id: string,
+  first: Step,
+  next: Step,
 ): Promise<readonly string[]> {
   await holder.query('begin')
-  const id = table === 'account' ? scene.at.accountId : scene.at.projectId
   await holder.query(`select 1 from ${table} where id = $1 for update`, [id])
   const walks: Walk[] = []
-  for (const [i, path] of [first, second].entries()) {
-    const w = start(lane(i === 0 ? 0 : 1), path)
+  for (const [i, step] of [first, next].entries()) {
+    const w = start(lane(i === 0 ? 0 : 1), step)
     walks.push(w)
     w.act.open()
     await w.standsAt('end')
@@ -125,6 +146,22 @@ async function behind(
   for (const w of walks) w.end.open()
   return Promise.all(walks.map((w) => w.result))
 }
+
+/** The locks of a path, as one word: paths with the same word are of one kind. */
+const kindOf = (path: LockPath): string =>
+  [path.account, path.project, path.secondProject ?? 'none'].join(' / ')
+
+/** The first path of every kind. */
+const KINDS: ReadonlySet<LockPath> = new Set(
+  new Map(PATHS.toReversed().map(([, path]) => [kindOf(path), path])).values(),
+)
+
+/** Both orders are in it: each path first with every kind, and every kind first with each path. */
+const PAIRS = PATHS.flatMap(([one, first]) =>
+  PATHS.filter(([, next]) => first === next || KINDS.has(first) || KINDS.has(next)).map(
+    ([two, next]) => [one, two, first, next] as const,
+  ),
+)
 
 describe('what each path holds', () => {
   const STRENGTHS = ['key share', 'share', 'no key update', 'update'] as const
@@ -150,16 +187,17 @@ describe('what each path holds', () => {
   const held = async (): Promise<readonly RowLock[]> => [
     await heldOn('account', scene.at.accountId),
     await heldOn('project', scene.at.projectId),
+    await heldOn('project', second.at.projectId),
   ]
 
   it.each(PATHS)('%s', async (_name, path) => {
-    const w = start(lane(0), path)
+    const w = start(lane(0), here(path))
     await w.standsAt('act')
     // Only a route that writes records comes to its handler with the project locked.
-    expect(await held()).toEqual(['none', path.scope === 'record' ? 'share' : 'none'])
+    expect(await held()).toEqual(['none', path.scope === 'record' ? 'share' : 'none', 'none'])
     w.act.open()
     await w.standsAt('end')
-    expect(await held()).toEqual([path.account, path.project])
+    expect(await held()).toEqual([path.account, path.project, path.secondProject ?? 'none'])
     w.end.open()
     expect(await w.result).toBe(path.outcome)
   })
@@ -180,11 +218,57 @@ describe('what each path holds', () => {
   })
 })
 
-describe.each(PATHS)('no deadlock when %s first', (_first, first) => {
-  it.each(PATHS)('and %s', async (_second, second) => {
-    const both = [first.outcome, second.outcome]
-    expect(await sideBySide(first, second), 'both in their scopes').toEqual(both)
-    expect(await behind('account', first, second), 'behind the account').toEqual(both)
-    expect(await behind('project', first, second), 'behind the project').toEqual(both)
+describe('no deadlock', () => {
+  it('the pairs hold every path with every kind of locking, in both orders', () => {
+    // The table of decision 0011 §4 has four: a record, people and installations, taking a person
+    // out of the account, and the account alone.
+    expect(KINDS.size).toBe(4)
+    for (const [name, path] of PATHS) {
+      for (const kind of KINDS) {
+        for (const [first, next] of [
+          [path, kind],
+          [kind, path],
+        ]) {
+          expect(
+            PAIRS.some(([, , a, b]) => a === first && b === next),
+            name,
+          ).toBe(true)
+        }
+      }
+    }
+  })
+
+  it.each(PAIRS)('%s, and %s', async (_one, _two, first, next) => {
+    const [a, b] = [here(first), here(next)]
+    const both = [first.outcome, next.outcome]
+    const { accountId, projectId } = scene.at
+    expect(await sideBySide(a, b), 'both in their scopes').toEqual(both)
+    expect(await behind('account', accountId, a, b), 'behind the account').toEqual(both)
+    expect(await behind('project', projectId, a, b), 'behind the project').toEqual(both)
+  })
+})
+
+describe('taking a person out of an account, which locks two projects', () => {
+  const removal = 'a person is taken out of the account'
+  const others = ['a record is written', 'a member is taken out', removal]
+
+  it.each(others)('and %s, in either project and either order', async (name) => {
+    const [out, other] = [LOCK_PATHS[removal], LOCK_PATHS[name]]
+    if (out === undefined || other === undefined) throw new Error('no such path')
+    const rows = [
+      ['account', scene.at.accountId],
+      ['project', scene.at.projectId],
+      ['project', second.at.projectId],
+    ] as const
+    for (const at of [scene, second]) {
+      for (const [first, next] of [
+        [here(out), { path: other, at }],
+        [{ path: other, at }, here(out)],
+      ] as const) {
+        const both = [first.path.outcome, next.path.outcome]
+        expect(await sideBySide(first, next)).toEqual(both)
+        for (const [table, id] of rows) expect(await behind(table, id, first, next)).toEqual(both)
+      }
+    }
   })
 })

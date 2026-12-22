@@ -10,7 +10,7 @@ import { runInProjectScope } from '../../src/scope.ts'
 import type { ProjectScope } from '../../src/scope.ts'
 import type { ScratchDatabase } from '../../src/testing/scratch.ts'
 import type { Kysely } from 'kysely'
-import { projectCreate } from './accounts.ts'
+import { addProjectMember, projectCreate } from './accounts.ts'
 import type { User } from './accounts.ts'
 import {
   install,
@@ -38,6 +38,7 @@ import {
   memberSet,
   personRemove,
   projectJoin,
+  sibling,
 } from './people-members.ts'
 import { ROLES, memberOf, newParty, partyAdd, partyUpdate } from './people.ts'
 import { insertRow } from './seed.ts'
@@ -77,6 +78,22 @@ export async function lockScene(app: pg.ClientBase, owner: pg.ClientBase): Promi
   }
 }
 
+/**
+ * The same person and manager in a second project of the account. Taking the person out of the
+ * account then locks both projects.
+ */
+export async function inSecondProject(
+  app: pg.ClientBase,
+  owner: pg.ClientBase,
+  s: LockScene,
+): Promise<LockScene> {
+  const at = await sibling(app, s.at)
+  const party = await newParty(app, at, 'client')
+  await addProjectMember(owner, at.projectId, s.person.id, ['viewer'])
+  await addProjectMember(owner, at.projectId, s.manager.id, ['lead'])
+  return { ...s, at, party, member: await memberId(owner, at.projectId, s.person) }
+}
+
 /** The strongest lock another connection would meet on a row. */
 export type RowLock = 'none' | 'key share' | 'share' | 'no key update' | 'update'
 
@@ -93,6 +110,8 @@ export interface LockPath {
   /** What is held on the account and the project row once the work is done. */
   readonly account: RowLock
   readonly project: RowLock
+  /** On the second project of the account the person is in (inSecondProject). */
+  readonly secondProject?: RowLock
 }
 
 const people = (name: string, outcome: string, act: LockPath['act']): LockPath => ({
@@ -201,6 +220,7 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
       personRemove(c, s.at.boss.token, s.at.accountId, s.person.id).then((r) => r.outcome),
     ),
     project: 'no key update',
+    secondProject: 'no key update',
   },
   'an owner is added': onAccount('app_account_owner_add', 'added', (c, s) =>
     ownerAdd(c, s.at.boss.token, s.at.accountId, s.person.id).then((r) => r.outcome),

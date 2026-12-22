@@ -165,8 +165,9 @@ async function lockAndReadAgain(
  * Runs `fn` inside the project, or returns null (nothing run) when the session may not enter it:
  * the project does not exist, the user cannot see it, its account is not active or the session is
  * no longer valid, all alike. With `projectLock` that is asked before the lock (who may not enter
- * waits for nothing) and again under it. Isolation stays READ COMMITTED; `read` makes the
- * transaction READ ONLY. If `fn` throws, the transaction rolls back and the error propagates. Not
+ * waits for nothing) and again under it. The isolation level is READ COMMITTED whatever the
+ * database's default is: at a higher one the second answer would come from the snapshot taken
+ * before the wait. `read` makes the transaction READ ONLY. If `fn` throws, the transaction rolls back and the error propagates. Not
  * re-entrant: a call inside an open scope throws NestedScopeError before touching the database.
  */
 export async function runInProjectScope<T>(
@@ -179,7 +180,7 @@ export async function runInProjectScope<T>(
   if (request.projectLock !== undefined && request.mode !== 'write') {
     throw new Error('runInProjectScope: a read scope cannot lock the project')
   }
-  const builder = db.transaction()
+  const builder = db.transaction().setIsolationLevel('read committed')
   const transaction = request.mode === 'read' ? builder.setAccessMode('read only') : builder
   return openScope.run(true, () =>
     transaction.execute(async (trx) => {
