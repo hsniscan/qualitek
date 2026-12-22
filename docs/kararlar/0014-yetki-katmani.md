@@ -1,6 +1,6 @@
 # 0014: Yetki katmanı ve rol yönetimi
 
-Durum: tasarım üç tarafsız denetimden geçti (sonuncusu iki ayrı denetçiyle, 22 Aralık 2026) ve bulguların hepsi işlendi; ne değiştiği "Üçüncü denetimden sonra değişenler" tablosundadır. Üçüncü denetimin düzeltmeleri ayrıca denetlenmedi: her parçanın kod denetçisi o tablodan başlar. 4-0, 4-4b ve 4-5a ayrı dallarda yazılıyor; ötekiler kodlanmadı.
+Durum: tasarım dört tarafsız denetimden geçti (son ikisi ikişer denetçiyle, 22 Aralık 2026), bulguların hepsi işlendi ve **kodlanıyor**. Açık yüksek ya da orta bulgu yoktur. Neyin değiştiği sondaki tablolardadır; her parçanın kod denetçisi son iki tablodan başlar.
 
 Büyük saha soruları 22 Aralık 2026'da cevaplandı (`docs/acik-kararlar.md`, 38 ile 46). Altı küçük soru açıktır. Her birinde cevap gelene kadar güvenli yol geçerlidir ve cevap **yalnız paketi** değiştirir, motoru değil ("Açık kalan sorular"). Onları bekleyen tek parça paketlerdir (4-1b).
 
@@ -101,7 +101,7 @@ Görünmeyen tür, modül ya da kayıt var olmayanla **aynı** cevabı alır (40
 - **Gizli** (`hidden_fields`): alan yanıtta hiç yer almaz; adı da, boş değeri de gönderilmez.
 - **Salt okunur:** role `readonly_fields` eklenir. `editable_by` alanın kuralı olarak kalır ("yalnız şu roller yazar"); `readonly_fields` rolün kuralıdır.
 - **Yalnız şunlar görünür** (`visible_fields`): rol, bir türde görünecek alanları tek tek sayar; anahtar ve firma alanı dışındaki her alan gizlidir, **sonradan eklenenler de**. NDT firması için kullanılır (42. karar): gizlenecekler sayılsaydı, başka bir paketin kaynağa eklediği alan kendiliğinden ona açılırdı.
-  - **Motorun alanları da** listede yoksa gizlidir: durum alanı (`inspection_state`), adım alanları (`<adım>_submitted_by`, `_submitted_at`, `_approved_by`, `_approved_at`), `created_at`, `created_by`, `updated_at`, `updated_by`. Yoksa gizlenen kaynak tarihi adım tarihinden okunurdu. Listeye yazılabilirler. `version` her zaman döner: düzenleme onsuz çalışmaz, bilgi taşımaz.
+  - **Motorun alanları da** listede yoksa gizlidir: durum alanı (`inspection_state`), durum zincirinin "kimde" alanı (`held_by`, örneğin `current_holder`), adım alanları (`<adım>_submitted_by`, `_submitted_at`, `_approved_by`, `_approved_at`), `created_at`, `created_by`, `updated_at`, `updated_by`. Yoksa gizlenen kaynak tarihi adım tarihinden okunurdu. Listeye yazılabilirler; motor alanının sahibi, durum, "kimde" ve adım alanlarında akışın modülü, ötekilerde türün modülüdür. `version` her zaman döner: düzenleme onsuz çalışmaz, bilgi taşımaz.
   - `extend_roles` birleşimi: listeyi bir türde yalnız o türe `read` veren paket **açar**, öteki paketler açılmış listeye yalnız ekler; açılmamış türde liste yazmak birleştirme hatasıdır, çünkü var olan geniş yetkiyi daraltırdı. Liste varken aynı türe yazılmış `hidden_fields` hata sayılmaz: listede olmayan alan zaten gizlidir, ikisinde birden geçen alan gizli kalır.
 - Üçü de alan adından başka **`grup`** (grubun tamamı), **`grup.alan`** (her öğede o alan, örneğin `ndt.result`, `sides.material_grade`), **`bağlantı.ek_alan`** ve **`tablo.sütun`** kabul eder. Grup, alan grubunun kimliğidir (`sides`), öğesi (`side_1`) değildir: tek bir öğe (yalnız RT, yalnız birinci taraf) ayrı gizlenemez.
 - **Yazılabilir alan** = görünür, `readonly_fields` içinde değil, `editable_by` yok ya da rolü içeriyor, alanın kendi modülü rolde var, motorun yazdığı alan değil. `editable_by: []` "kimse yazamaz" demektir. **Adım formunun alanları ayrıdır:** adımı gönderen, formdaki alanları adımın rol listesiyle yazar; `update` yetkisi ve alan listesi aranmaz (karar 0007, kural 2). Yoksa kaynakçı testinde "Karar" adımını gönderen muayene firması kararını yazamazdı. Uygulaması Faz 2'dedir.
@@ -151,7 +151,7 @@ Başka bir paketin türüne yol eklemek (`piping` paketinden `welding` paketinin
 | Yol | Anlamı | Okuma | Yazma |
 | --- | --- | --- | --- |
 | `party_field` | Kaydın sahibi firma | Evet | Evet |
-| `field` | İşi alan ikinci firma; tek alandır (§8) | Evet | Evet |
+| `field` | İşi alan ikinci firma; tek alandır (§8). Yalnız `own` kapsamda | Evet | Evet |
 | `via` | Bağlı kayıt bu firmanınsa. Hangi bakımdan: `party` (o türün `party_field` ya da `field` alanının adı) **ya da** `assigned: true` (bağlı kayıt bu firmaya atanmış, §7); ikisinden tam biri. `scopes` **zorunludur** ve yolun hangi kapsamlı rolde çalıştığını sayar; `assigned: true` yalnız `["assigned"]` ile yazılır | Evet | Hayır |
 | Atama | Yalnız `assigned` kapsamda: kayıt bu firmaya açıkça atanmış (§7) | Evet | Evet |
 | `shared` | Kaydın sahibi, türü `owner_kinds` içinde olan bir tarafsa. Açık olduğu **kapsamlar** sayılır | Evet | Hayır |
@@ -159,11 +159,11 @@ Başka bir paketin türüne yol eklemek (`piping` paketinden `welding` paketinin
 
 - **`link` bir ya da iki adımdır**, açılan kayıttan dışarıya doğru. Adım ya kaydın kendi bağlantı alanıdır (`welds`) ya da kendisine bakan alandır (`ndt_request.welds`); ikinci adım birincinin vardığı kayıttan başlar. Hiçbir yol kendiliğinden uzamaz.
 - **`scopes` neden var.** NDT firması ile muayene firması aynı türdendir (`third_party`), ve bir firma projede iki işi birden yapabilir. Yol kapsam saymasaydı, NDT için gönderilen kaynaklar aynı firmanın muayene rolüne atama olmadan açılırdı; yanlış firmaya yapılan bir atama da rakibin raporunu NDT rolüne açardı.
-- **`whole`, bölünemeyen alan içindir** (dosya): sayılan alanlar, bu yolla açılan kayıtta yalnız `link` ile varılan **bütün** kayıtlar aynı firmanınsa (ya da ona atanmışsa) görünür. `link` ayrıca yazılır, çünkü test paketi belgesi kaynağa doğrudan bağlı değildir. Varılan kayıt yoksa alan kapalıdır.
+- **`whole`, bölünemeyen alan içindir** (dosya): sayılan alanlar, bu yolla açılan kayıtta yalnız `link` ile varılan **bütün** kayıtlar aynı firmanınsa (ya da ona atanmışsa) görünür. `link` ayrıca yazılır, çünkü test paketi belgesi kaynağa doğrudan bağlı değildir. Varılan kayıt yoksa alan kapalıdır. **Aynı kaydı birden çok yol açıyorsa** yollar birleşir: satırı açan yollardan en az birinde `whole` yoksa ya da şartı sağlanıyorsa alan görünür, yoksa kapalıdır (§2: hiçbir izin ötekinin verdiğini geri alamaz).
 - **Yolu ekleyen paket.** Bir türün yolu, o paketin gerektirmediği bir türe bakamaz (karar 0002). Kaynaktan geçen yollar bu yüzden `piping` paketindedir ve `extend_record_types` ile eklenir: satır `fields`, `party_access` ya da ikisini taşır; `party_access` içinde yalnız `via` olabilir ve yalnız eklenir. Birleştirilmiş tanımda eklenen her `via` öğesi kendi `module` değerini taşır. Sahiplik denetimi `link`, `party` ve `whole` içindeki tür ve alanları da izler.
 - **Yalnız `core` ve `welding` kurulu projede de** tanım geçerli olmalıdır: `qualification`, kaynakçı testinden geçen kendi yolunu `welding` içinde taşır. Sunucu açılışta her paketi gerektirdikleriyle birlikte doğrular ve biri düşerse açılmaz.
 - `via` alanı adıyla yazılmasaydı, A taşeronuna kesilmiş bir talebe konan B'nin kaynağı A'ya bütün satırıyla açılırdı: `via` role değil türe bağlıdır ve A da talebi görür.
-- Yollar yalnız hangi satırlar sorusudur; rolün modül ve eylem yetkisi yine gerekir. Dar kapsamlı rol tarafsız verilmez; verilmiş olsa bile hiçbir kayıt görünmez. **Firması boş kayıt dar role hiçbir yoldan ortak sayılmaz.** `assigned` kapsamlı rol kendi firmasının sahibi olduğu kaydı da görür (sorumlusu olduğu punch, firmasının yazdığı NDT raporu); başkasının atanmamış işini görmez.
+- Yollar yalnız hangi satırlar sorusudur; rolün modül ve eylem yetkisi yine gerekir. Dar kapsamlı rol tarafsız verilmez; verilmiş olsa bile hiçbir kayıt görünmez. **Firması boş kayıt dar role hiçbir yoldan ortak sayılmaz.** `assigned` kapsamlı rol, firmasının sahibi olduğu (`party_field`) kaydı da görür: sorumlusu olduğu punch, firmasının yazdığı NDT raporu. `field` onun için **sayılmaz**: işi alan ikinci firma olmak atanmak değildir. Sayılsaydı, NDT ve muayene işini birlikte yapan firmanın muayene kişisi, firmasına NDT için verilmiş kaynakçı testini atama olmadan görürdü. `role_scope_undefined` da aynı ayrımı izler.
 - **Varsayılan ret doğrulayıcıdadır:** dar kapsamlı bir rol, kendi kapsamına hiçbir yol açmayan bir türde yetki taşıyorsa tanım geçersizdir (`role_scope_undefined`); "bizim açtığımız" yol sayılmaz, atanabilir olmak (`assignable`, §7) yol sayılır.
 - Tanımda `party_field` ya da `party_access.field` değişirse var olan satırların firma sütunu eskir ve kapsam yanlış satırı açar. Bugün bunu yapan yol yoktur; ilk yapan iş (tanım düzenleme, paket yükseltme) sütunları **aynı işlemde** yeniden doldurur ya da değişikliği reddeder.
 - **Firması yazılmamış kayıt söylenir.** Dar bir role açılması gereken kayıt, firması boş kaldığı için sessizce kaybolabilir: kaynak listesindeki üç "talep aç" düğmesi NDT firmasını doldurmaz, talep hiç görülmezdi. `party_field` ya da `party_access.field` taşıyan **her** türde, tür adı geçmeden: (a) liste "Firması yazılmamış" süzgecini ve sayısını sunar; (b) kayıt açan işlem (form, düğme, yapıştırma, yükleme) bu alanlardan biri boş kaldıysa cevapta söyler ve ekran uyarır; (c) durum zinciri olan türde uyarı kayıt ilerletilirken yinelenir. Engellemez. Motor işi İş 5 ve 6'dadır.
@@ -235,7 +235,7 @@ NDT firmasının `ndt_request` üzerindeki `update` yetkisi kalkar: yöntemi ve 
 
 ### 7. Üçüncü taraf: "atanan iş" ve atama
 
-Yeni kapsam değeri **`assigned`**: kendi firmasının kaydı (`party_field`, `field`), bizim açtıklarımız, **atama**, ve `scopes` içinde `assigned` yazan yollar. Değer 20. ve 38. kararların karşılığıdır. Kişi işlevleri ona hazırdır: `app_role_check`, kapsamı `"all"` olmayan her rolde taraf ister (3d testleri `assigned` değerini de sınar), yani üçüncü taraf rolü o günden sonra firmasız verilemez.
+Yeni kapsam değeri **`assigned`**: kendi firmasının kaydı (yalnız `party_field`; `field` sayılmaz, §6), bizim açtıklarımız, **atama**, ve `scopes` içinde `assigned` yazan yollar. Değer 20. ve 38. kararların karşılığıdır. Kişi işlevleri ona hazırdır: `app_role_check`, kapsamı `"all"` olmayan her rolde taraf ister (3d testleri `assigned` değerini de sınar), yani üçüncü taraf rolü o günden sonra firmasız verilemez.
 
 **38. karar.** İşi muayene firmasına projenin yetkili kalite ekibi atar; atanmayan iş hiç görünmez. İş kendiliğinden atanmış sayılmaz: ne bir muayene çağrısından, ne bir sütunun dolmasından. Yetkili bir kişi atamayı **açık bir işlem olarak** yapar.
 
@@ -288,14 +288,17 @@ Yeni kapsam değeri **`assigned`**: kendi firmasının kaydı (`party_field`, `f
    - `second_party_id`, `party_access.field` değerinin **türetilmiş kopyasıdır** (`party_id` gibi). `data` kaynaktır, sütun kapsamın okuduğu yerdir. İkisini **tek bir yazıcı işlev** yazar; açma, güncelleme, içe aktarma, geri alma, çöpten dönme ve yedekten yükleme ondan geçer. Ayrışmayı bulan sorgu testte ve yedekten yüklemede çalışır. Göç, güncelleme yetkisini bu sütun için açıkça verir (`grant update (second_party_id)`).
    - `created_party_id`, kaydı açanın o günkü firmasıdır. **Türetilmiş değil, kaynak veridir**: yeniden üretilemez, bir kez yazılır, güncelleme yetkisi yoktur, yedek biçimine girer (İş 9). Bugünkü üyelikten hesaplanmaz: ana yükleniciden muayene firmasına geçen biri, eski kayıtlarını yeni firmasına açardı. Otomatik kuralın açtığı kayıtta (Faz 2) boş kalır.
    - İki sütun da `party` tablosuna yabancı anahtar taşır. Aynı göç `app_party_update` işlevini de yeniden tanımlar: "taraf kullanımda mı" sorusu iki yeni sütuna da bakar (bugün beş sütuna bakar; `db/tests/people-parties.test.ts` listeyi katalogla karşılaştırır ve eksik kalırsa düşer). Yoksa yalnız ikinci firma olarak yazılmış bir tarafın türü değişebilirdi.
-5. **Tek yeni dizin `record_change (operation_id)`'dir** (4-3a göçü): işlem listesi onsuz çalışmıyor. `record` üzerine kapsam için dizin gerekmez. `data ->> 'alan'` ifade dizini çare değildir: satır güvenliği açıkken eşitlik ve aralıkta kullanılmadığı ölçüldü (`docs/04`, "Hız").
+5. **Liste ve kapsam için tek yeni dizin `record_change (operation_id)`'dir** (4-3a göçü): işlem listesi onsuz çalışmıyor. `record` üzerine kapsam için dizin gerekmez. `data ->> 'alan'` ifade dizini çare değildir: satır güvenliği açıkken eşitlik ve aralıkta kullanılmadığı ölçüldü (`docs/04`, "Hız").
+6. **Bağdan süzme ve sıralamada önce görünen hedeflerin kümesi hesaplanır**, kaynak ona karşı yine `(... in (...)) is true` biçimiyle aranır. §9'daki "bağdan geçen değer" kuralı satır başına yazılırsa WPS'e göre sıralama 2,7 saniye sürüyor, önce küme hesaplanınca 0,5.
+7. **İşlem listesi iki aşamalıdır.** Önce en yeni 1.000 işleme tek tek bakılır: "değiştirdiği kayıtlardan biri kapsamda mı". 50 satır dolmazsa sorgu, görünen kayıtların kümesi önceden hesaplanarak yinelenir. Yalnız birinci biçim, az kaydı olan firmada bütün geçmişi satır satır gezer (yeni katılan taşeronun ilk günü: 25 saniye); yalnız ikincisi, çok kaydı olanda gereksiz pahalıdır.
 
 ```sql
 where r.project_id = $1 and r.type = $2 and r.deleted_at is null
   and (r.id in (
     select o.id from record o                              -- party_field ve field
      where o.project_id = $1 and o.type = $2 and o.deleted_at is null
-       and (o.party_id = $3 or o.second_party_id = $3)     -- assigned: or o.created_party_id = $3
+       and (o.party_id = $3 or o.second_party_id = $3)     -- own
+       -- assigned: and (o.party_id = $3 or o.created_party_id = $3)
     union
     select l.to_id from record s                           -- via, bir adım, karşı kaydın alanı
       join record_link l on l.from_id = s.id and l.project_id = $1
@@ -319,13 +322,23 @@ where r.project_id = $1 and r.type = $2 and r.deleted_at is null
 - `whole` satır kümesini değiştirmez: yalnız gösterilecek satırlar için "kapsam dışında bir hedefi var mı" sorusu sorulur ve sonucu bir mantıksal sütunla döner.
 - Düz bağlantıda (`ndt_report.welds`) uçlar yer değiştirir: firması bilinen kaynaktan (`to_id`) rapora (`from_id`) gidilir. `record_link_to_field` dizini buna uyar.
 - Kapsam `all` ise koşul eklenmez; izin yoksa sorgu çalışmaz. Birden çok izinde her iznin kimlik kümesi ayrı yazılır; satır kümelerden birindeyse gelir, hangilerinde olduğu izin başına bir mantıksal sütunla döner (§2). Tanımdan gelen her ad parametredir.
-- **İşlem listesi** işlemlerden başlar, yeniden eskiye: her işlem için "değiştirdiği kayıtlardan biri kapsamda mı" sorulur ve 50 işlem bulununca durulur. Görünen bütün kayıtların kümesi önceden hesaplanmaz.
 
-**Kabul ölçütü (4-3a, 4-3b).** 100.000 kaynak, satır güvenliği açık, uygulama rolü, beş koşunun ortancası, veri tabanı süresi: ilk 100 satır, **iki alan süzgeciyle** ilk 100 satır, toplam sayı ve tekil okuma, tablodaki her kapsamda **750 ms'nin altındadır**; işlem listesinin ilk 50'si de. Sınır, karar 0009'daki 1 saniyelik liste hedefinden sunucu ve ağ payı düşülerek konmuştur; önceki 500 ms iki izinli kişide ve 56.000 kaynaklı firmada tutmuyordu (611 ve 544 ms). Tutmazsa ilk adım `(project_id, type, party_id)` dizinidir, sonra süzülen alanlara ifade istatistiği (tek başına güvenilmez: alan listesi tanıma bağlıdır).
+**Kabul ölçütü (4-3a, 4-3b).** 100.000 kaynak, satır güvenliği açık, uygulama rolü, beş koşunun ortancası, veri tabanı süresi:
 
-**Ölçülenler** (üçüncü denetim; PostgreSQL 18.7, 16 göç, satır güvenliği açık, uygulama rolü; 100.000 kaynak, satır başına 108 alan, 5.000 izometri, 20.000 spool, 5.000 talep, 5.000 rapor, 769.600 bağ, 31.000 atama, 1 milyon geçmiş satırı; tek kullanıcı, veri bellekte; ms):
+| Ne | Sınır |
+| --- | --- |
+| Tek izinli kişi, tablodaki her kapsam: ilk 100, **iki alan süzgeciyle** ilk 100, sayı, tekil | 750 ms |
+| Bağdan geçen değerle (WPS numarası) süzme ve sayımı; aynı değere göre sıralama | 750 ms |
+| İşlem listesinin ilk 50'si, her kapsamda; **hiç görünen işlemi olmayan firma** dahil | 750 ms |
+| İki izinli kişi (bir firmanın iki dar rolü), iki alan süzgeciyle | 1.200 ms |
 
-| Süzülmüş kaynak listesi, ilk 100 (alan ve tarih aralığı) | Düz `in` | `(...) is true` |
+750 ms, karar 0009'daki 1 saniyelik liste hedefinden sunucu ve ağ payı düşülerek konmuştur. İki izinli kişi seyrektir ve bilinen sınırdır; işaretleri sonradan hesaplamak daha yavaş çıktı. Tutmazsa ilk adım `(project_id, type, party_id)` dizinidir, sonra süzülen alanlara ifade istatistiği (tek başına güvenilmez: alan listesi tanıma bağlıdır).
+
+**Ölçülenler** (üçüncü ve dördüncü denetim; PostgreSQL 18.7, 16 göç, satır güvenliği açık, uygulama rolü; 100.000 kaynak, satır başına 108 alan, 5.000 izometri, 20.000 spool, 5.000 talep, 5.000 rapor, 769.600 bağ, 31.000 atama, 50.000 işlem, 1 milyon geçmiş satırı; tek kullanıcı, veri bellekte; ms).
+
+Neden `is true` (üçüncü denetim; ilk 100, alan ve tarih aralığı süzgeci):
+
+| Kapsam | Düz `in` | `(...) is true` |
 | --- | --- | --- |
 | Taşeron, 25.000 | 4.257 | 257 |
 | NDT firması, 56.000 | 73.934 | 544 |
@@ -333,26 +346,48 @@ where r.project_id = $1 and r.type = $2 and r.deleted_at is null
 | Atama, 1.000 | 42 | 146 |
 | Atama, 30.000 | 209 | 284 |
 
-| Kapsam (`is true`) | Görünen | İlk 100 | Sayı | Tekil |
-| --- | --- | --- | --- | --- |
-| Kaynak, atama 1.000 | 1.000 | 41 | 122 | 36 |
-| Kaynak, atama 30.000 | 30.000 | 60 | 183 | 63 |
-| İzometri, iki taşeron alanı | 2.189 | 5 | 8 | 4 |
-| Hat, izometriden | 175 | 18 | 17 | 15 |
-| NDT raporu, taşeron | 2.500 | 130 (`whole` ile 187) | 124 | 122 |
-| NDT raporu, atama 30.000 | 4.502 | 213 | 272 | 228 |
-| WPS, taşeron (`shared`) | 80 | 3 | 2 | 2 |
-| WPS, atama 30.000 | 200 | 172 | 159 | 163 |
-| Kaynak, iki izinli kişi | 68.500 | 444 | 611 | |
+Seçilen biçim, `scopes` ve `whole` ile (dördüncü denetim; süzülmüş: iki alan koşulu):
 
-| Çok adımlı yol ve işlem listesi | Önceki biçim | Seçilen biçim |
+| Kapsam | Görünen | İlk 100 | Süzülmüş | Sayı | Tekil |
+| --- | --- | --- | --- | --- | --- |
+| Kaynak, taşeron | 25.000 | 150 | 258 | 230 | 123 |
+| Kaynak, NDT firması | 74.000 | 180 | 580 | 336 | 182 |
+| Kaynak, NDT firması | 2.000 | 61 | 215 | 162 | 46 |
+| Kaynak, atama | 1.000 | 54 | 178 | 179 | 49 |
+| Kaynak, atama | 30.000 | 78 | 362 | 275 | 77 |
+| Kaynak, kaydı olmayan taşeron | 0 | 200 | 145 | 126 | |
+| NDT raporu, taşeron, `whole` | 3.125 | 199 | | 179 | 189 |
+| NDT raporu, atama 30.000, `whole` | 4.750 | 332 | | 319 | 323 |
+| Test paketi belgesi, `whole` iki adım | 750 | 276 | | 37 | 29 |
+| PQR, atama 1.000 / 30.000 | 100 | 16 / 316 | | 15 / 326 | 15 / 320 |
+| Yeterlilik, atama 30.000 | 400 | 341 | | 390 | 352 |
+| Yeterlilik, taşeron | 300 | 4 | | 5 | 3 |
+| Hat, taşeron | 175 | 22 | | 22 | 21 |
+| İki izin (taşeron ve NDT) | 80.500 | | 1.004 | 653 | |
+| İki izin (NDT ve muayene) | | | 1.020 | | |
+
+Adım adım küme, tek birleştirmeye karşı (üçüncü denetim; atama 1.000 / 30.000): PQR 1.930 / 2.118 yerine 17 / 317, yeterlilik 6.752 / 7.486 yerine 26 / 444.
+
+Bağdan geçen değer (dördüncü denetim; 25.000 kaynak):
+
+| Sorgu | Satır başına | Önce görünen hedefler |
 | --- | --- | --- |
-| PQR, atama 1.000 / 30.000 | 1.930 / 2.118 | 17 / 317 |
-| Yeterlilik, atama 1.000 / 30.000 | 6.752 / 7.486 | 26 / 444 |
-| İşlem listesi, taşeron, yalnız kaynak kapsamı | 16.377 (dizinsiz) | 472 |
-| İşlem listesi, muayene, 1.000 atama | 1.300 (dizinsiz) | 30 |
+| WPS numarasına göre süzme, ilk 100 | 297 | 163 |
+| Aynısı, sayı | 2.154 | 268 |
+| WPS'e göre sıralama, ilk 100 | 2.719 | 507 |
 
-**Ölçülmedi:** eşzamanlı yük, soğuk önbellek, derin sayfa, `tp_document` yolu, işlem listesi taşeronun bütün türleriyle (dizinsiz 60 saniyede bitmedi; dizinle denenmedi). Son ikisini 4-3a ölçer. Önceki iki denetimin vazgeçilen biçimleri: `or exists (via)` 150 ile 224 ms, `data ->> 'alan' = firma` 300 ile 347 ms, üçü `or` ile birlikte 1.049 ms (yalnız sayım).
+İşlem listesi, ilk 50 (dördüncü denetim; `operation_id` dizini var; üçüncü denetimin 472 ve 30 ms'si küme biçimiyle ölçülmüştü, bu tabloya yanlış biçimin adıyla girmişti):
+
+| Kişi | Tek tek | Önce küme |
+| --- | --- | --- |
+| Taşeron, bütün türler | 202 | 1.060 |
+| NDT firması, 74.000 kaynak | 148 | 650 |
+| NDT firması, 2.000 kaynak | 632 | 613 |
+| Atama, 30.000 | 21 | 635 |
+| Atama, 1.000 | 64 | 163 |
+| **Kaydı olmayan taşeron** | **25.489** | 433 |
+
+**Ölçülmedi:** işlem listesinin iki aşamalı birleşimi (4-3a ölçer), eşzamanlı yük, soğuk önbellek, derin sayfa. İlk iki denetimin vazgeçilen biçimleri: `or exists (via)` 150 ile 224 ms, `data ->> 'alan' = firma` 300 ile 347 ms, üçü `or` ile birlikte 1.049 ms (yalnız sayım).
 
 ### 9. Nerede uygulanır
 
@@ -490,7 +525,8 @@ Bu tablo denendi: on iki yol, 12 bağlantı, yaklaşık 5.900 işlem, kilitlenme
 **Kayıt satırları.** Kayıt yazanlar projeyi `for share` ile tuttuğu için birbirini beklemez; çakışma kayıt satırlarındadır. İki toplu yama, ya da bir toplu yama ile bir Ctrl+Z, aynı iki kaydı ters sırayla yazınca kilitlendi (denendi). Kural, birden çok kayda dokunan **her** yol için (toplu yama, yükleme, geri alma, toplu atama, toplu onay, arka plan hesabı):
 
 1. Önce dokunulacak bütün kayıt satırları **tek bir kimlik sırasında** kilitlenir: yazılacak satır `for no key update`, geri almada `for update`, bağın hedefi (ve `parent_id`) `for share`. Bir kayıt iki kümede de varsa güçlü kilit alınır. Güçler farklı olsa da sıra birdir; iki ayrı sorgu (önce yazılacaklar, sonra hedefler) sırayı yeniden bozardı. İş 5 bunu küçük bir veri tabanı yardımcısıyla yapar.
-2. **Kilitten sonra yeniden okunur:** kaydın sürümü, hedefin `deleted_at` değeri ve kapsamı. Silinmiş ya da artık görünmeyen hedefe bağ kurulmaz.
+2. **Kilitten sonra yeniden okunur:** kaydın sürümü, hedefin `deleted_at` değeri ve kapsamı. Silinmiş ya da artık görünmeyen hedefe bağ kurulmaz. Bu okuma kilitlenecek kümeyi **büyütürse** (yeni bir hedef, yeni eşleşen bir satır) sonradan kilit eklenmez: sıra bozulurdu. İşlem geri alınır ve büyük kümeyle baştan başlar; en çok üç deneme, sonra 503.
+   - **Yeni kayıtların** kilitlenecek satırı yoktur. İki yükleme aynı yeni numaraları ters sırayla ekleyince benzersiz dizinde kilitlendi (denendi). Yeni kayıtlar ve değişen anahtarlar **tür ve anahtar sırasıyla** yazılır.
 3. Adım, muayene noktası, bağ, atama ve geçmiş satırları bundan sonra yazılır; `operation` satırı da.
 4. Veri tabanındaki tetikleyicinin aldığı kayıt kilidi (§16) yalnız güvencedir. Tek başına yetmez: güncellenen adım satırı tetikleyiciden önce kilitlenir, yani sıra "adım, sonra kayıt" olur ve kurala uymayan bir yolla kilitlenir (denendi).
 
@@ -520,7 +556,7 @@ Denetim yamanın yoluna değil **sonucuna** bakar: `accessDiff(önceki, sonraki)
 
 **Akış:**
 
-1. `{ id, baseVersionId, change, confirmed }`. `confirmed` boştur ya da etki cevabındaki `seen` değerini taşır: rolü taşıyan üyeliklerin ve davetlerin **kimliklerinden** sunucunun hesapladığı özet. Yalnız sayı yetmez: biri çıkıp başkası girince sayı aynı kalır ve görülmeyen kişi taşınırdı. `id` yamanın kimliğidir; bu projede, aynı kişinin aynı **niyetiyle** tekrarı 200, değilse 409 `conflict`. Niyet `impact` içinde saklanır ve onunla karşılaştırılır, çünkü yeni rolün kimliğini sunucu rastgele ürettiği için yamalar aynı çıkmaz. Bu soru öteki bütün denetimlerden, `definition_changed`'den de önce gelir: kaybolan cevabın tekrarı doğru cevabı alır.
+1. `{ id, baseVersionId, change, confirmed }`. `confirmed` boştur ya da etki cevabındaki `seen` değerini taşır: rolü taşıyan üyeliklerin (kimlik ve **etkin mi**) ve davetlerin kimliklerinden sunucunun hesapladığı özet. Etkinlik de girer: pencere açıkken pasif üye etkinleşirse kimlik aynı kalır, ama "temizlenecek" denen kişi taşınırdı. Yalnız sayı yetmez: biri çıkıp başkası girince sayı aynı kalır ve görülmeyen kişi taşınırdı. `id` yamanın kimliğidir; bu projede, aynı kişinin aynı **niyetiyle** tekrarı 200, değilse 409 `conflict`. Niyet `impact` içinde saklanır ve onunla karşılaştırılır, çünkü yeni rolün kimliğini sunucu rastgele ürettiği için yamalar aynı çıkmaz. Bu soru öteki bütün denetimlerden, `definition_changed`'den de önce gelir: kaybolan cevabın tekrarı doğru cevabı alır. Kilit altında, yine en önde, **yinelenir**: çift tıklamada iki istek de yamayı ilk soruda bulamaz ve ikincisi 200 yerine `definition_changed` alırdı (4-6).
 2. Kilitsiz: temel sürüm okunur, yama kurulur, `applyPatch` ve `accessDiff` çalışır.
 3. `confirmed` boşsa hiçbir şey yazılmaz, etki döner: rol ne kazanıyor, ne yitiriyor, kaç üye ve kaç kapanmamış davet onu taşıyor, kaldırmada kaç davet geri çekilecek. Ekran bunu gösterip aynı isteği `seen` değeriyle yollar; ayrı bir önizleme uç noktası yoktur.
 4. Kilit: `app_definition_lock` (hesap `for share`, proje `for no key update`); yetki ve karşılaştırma yinelenir. Proje arşivliyse 409 `project_archived`. Geçerli sürüm `baseVersionId` değilse 409 `definition_changed`: eşzamanlı ikinci değişiklik yeniden yüklenir, kendiliğinden birleştirilmez. Kilit altında yeniden hesaplanan özet `confirmed` ile aynı değilse 409 `state_changed`. 3d'nin dersi budur (`expectActive`): pencere açıkken role biri daha katıldıysa kimsenin görmediği bir sonuç uygulanmaz.
@@ -576,7 +612,7 @@ Rol yönetimi yeni tablo istemez; tek yeni tablo §7'deki `record_assignment`'t�
 | İşlev | Ne yapar |
 | --- | --- |
 | `app_definition_lock(p_token_hash, p_project_id)` | Rol değiştirmenin kapsam içindeki ilk kilidi. Tanımı düzenleme yetkisini kilitsiz sorar (`forbidden`, `not_found`; reddedilen hiçbir satırı kilitlemez), `app_people_lock` ile iki kilidi alır, yetkiyi kilit altında yeniden sorar. `locked` ile düzeyi (`owner`, `manager`), proje durumunu ve geçerli sürümü döndürür; hiçbir şey yazmaz |
-| `app_role_removal(p_token_hash, p_project_id, p_role_key, p_move_to_role)` | Yalnız okur, kilit almaz. Rol kaldırılırsa ne olacağını söyler: taşınacak etkin üye, temizlenecek pasif üye, geri çekilecek davet sayısı ve varsa engel (`role_in_use`, `forbidden`, `role_not_allowed`, `app_role_check` sonuçları). Üyeliklerin ve davetlerin kimliklerini de döndürür (`seen` özeti için). Etki penceresi ve `impact` buradan dolar: uygulama rolü kişilerin e-postasını okuyamadığı için sunucu bu sayıyı kendisi bulamaz. Bir test `app_definition_activate` sonucuyla karşılaştırır (3d'deki `open_invitations` kalıbı) |
+| `app_role_removal(p_token_hash, p_project_id, p_role_key, p_move_to_role)` | Yalnız okur, kilit almaz. Rol kaldırılırsa ne olacağını söyler: taşınacak etkin üye, temizlenecek pasif üye, geri çekilecek davet sayısı ve varsa engel (`role_in_use`, `forbidden`, `role_not_allowed`, `app_role_check` sonuçları). Üyeliklerin kimliğini ve etkinliğini, davetlerin kimliğini de döndürür (`seen` özeti için). Etki penceresi ve `impact` buradan dolar: uygulama rolü kişilerin e-postasını okuyamadığı için sunucu bu sayıyı kendisi bulamaz. Bir test `app_definition_activate` sonucuyla karşılaştırır (3d'deki `open_invitations` kalıbı) |
 | `app_definition_activate(p_token_hash, p_project_id, p_patch_id, p_move_to_role)` | Yalnız **rol değişikliği ve geri alınması**. Tabanı ve sonucu dolu yama ister; ortak koşullar aşağıda. Kaldırılan rolü parametreden değil **iki sürümün farkından** bulur (en çok bir rol; fazlası `invalid_patch`). Sürümü geçerli yapar, sonra §13'teki temizliği yapar; `app_role_check` geçerli tanımı okuduğu için denetim yeni sürüme karşıdır. Taşınan ve temizlenen üye, geri çekilen davet sayısını döndürür; `impact` içindekinden farklıysa işleyici hata döner ve her şey geri alınır. Sonunda **bu değişiklikte kaldırılan** rol, etkin ya da pasif bir üyede ya da kapanmamış ve adresi gizlenmemiş bir davette kalmışsa `roles_orphaned`. Değişiklikle ilgisiz eski bir ölü anahtar aranmaz: yoksa tek bir eski satır bütün rol değişikliklerini kilitlerdi |
 | `app_install_set_definition(p_token_hash, p_project_id, p_patch_id)` | Yalnız **kurulum ve geri alınması**, yalnız hesap sahibi (`app_project_install_owner` ile başlar). Tabanı boş yamada sonucu geçerli yapar, sonucu boş geri almada boşaltır. Rol vermez ve almaz; kurulumda projede rol taşıyan tek bir üyelik (pasif de olsa) varsa `invalid_install`: önceki tanımdan kalmış rol, yeni tanımda aynı adlı rolün yetkisini kendiliğinden kazanırdı |
 
@@ -637,22 +673,26 @@ Uygulama rolünden `project.current_definition_id` üzerinde `UPDATE` geri alın
 | `step_instance` | `decided_role_keys text[]` | Karar verenin, **kararı verirken kullandığı listedeki** rolleri: onay ve rette `approve_roles`, geri almada `revoke_roles`; en az bir |
 | | `decided_party_id` | Karar verenin o andaki tarafı; tarafsız hesap sahibinde boş |
 | | `decided_party_kind` | Tarafın türü; taraf boşsa `main_contractor`. **Onayda hiç boş kalmaz** |
-| `step_point` | `acted_role_keys text[]` | Noktayı kapatanın rolleri; en az bir. Taraf zaten satırdadır (`party_id`) |
+| `step_point` | `attended_by`, `attended_at` | Noktaya kim, ne zaman katıldı (`attended`) |
+| | `acted_role_keys text[]` | Noktayı kapatanın rolleri; en az bir. Taraf zaten satırdadır (`party_id`) |
 | `state_history` | `step_instance_id` | Geçişi doğuran onay; onaysız geçişte boş |
 
 **Kurallar**
 
 - `decided_role_keys` ve `decided_party_kind`, `decided_by` ile aynı anda dolu ya da boştur (`CHECK`). `revoke_roles` ayrıdır, çünkü onayı geri alabilen kişi (proje yöneticisi) onay listesinde olmayabilir; "onay listesindeki rolü" denseydi geri alma satırı yazılamazdı.
 - `decided_party_kind` değerini **tetikleyici** yazar, uygulama değil: tarafın türünü okur, taraf boşsa `main_contractor` koyar. Tarafsız kalabilen tek kişi `any` ya da ana yüklenici rolüyle hareket eden üyedir (45. karar); böylece "tarafı da türü de boş" bir onay oluşamaz ve iki taraf kuralının dışında kalamaz.
-- Güncelleme yetkisi göçte açıkça verilir: `decided_role_keys`, `decided_party_id`, `acted_role_keys`. `decided_party_kind` için verilmez. Yetki yazılmazsa karar `42501` alır (denendi).
+- Güncelleme yetkisi göçte açıkça verilir: `decided_role_keys`, `decided_party_id`, `acted_role_keys`, `attended_by`, `attended_at`. `decided_party_kind` için verilmez. Yetki yazılmazsa karar `42501` alır (denendi).
 - **`step_point` da donar.** `acted_by`, `acted_at`, `acted_role_keys` birlikte dolar ve yalnız nokta kapanınca (`approved` ya da `waived`) doludur; dolunca satır bir daha değişmez (`qualitek_frozen_once_set('acted_at')`). `party_id` değişmez sütun olur (güncelleme yetkisi geri alınır). Bugün onaylı noktanın durumu, tarafı ve kişisi tek deyimle değiştirilebiliyor (denendi).
+- **Katılmak kapatmak değildir.** Tanık noktası `attended` durumunda kalabilir; kimin katıldığı `acted_*` sütunlarına yazılamazdı, çünkü onlar kapanış içindir. `attended_by` ve `attended_at` birlikte dolar, `attended` durumunda zorunludur ve bir kez yazılır (`qualitek_write_once`). "Katıldı, sonra onayladı" akışında ikisi de satırda kalır.
+- **Geçiş yalnız kendi onayını gösterir.** `state_history.step_instance_id`, `0005`'teki geri alma bağının kalıbıyla bileşik yabancı anahtardır: aynı proje, aynı kayıt, aynı akış, `step` = `to_state` ve durumu `approved`. Bir onay en çok bir geçiş doğurur (benzersiz dizin). Yalnız kimlikle bağlansaydı bir kaydın geçişi başka kaydın onaylanmamış adımını gösterebilirdi, ve tablo yalnız ekleme aldığı için yanlış bağ kalıcı olurdu (denendi).
+- **Dizin:** `step_point (step_instance_id)`, aynı göçte. Tetikleyici her onayda noktaları bununla arar; onsuz 200 satırlık toplu onay 300.000 noktada 5 saniye uzuyordu.
 - **Nokta onayı tek başına geri alınmaz.** Yanlışsa adımın onayı geri alınır ve yeni deneme yeni noktalarla açılır.
 - `party` tablosuna yeni yabancı anahtar geldiği için aynı göç `app_party_update` işlevini de günceller; onayda kullanılan tarafın türü böylece değişemez ve `decided_party_kind` eskimez.
 
 **Aynı kişi bir kaydın iki ayrı tarafa ait onayını veremez.** Yeni bir onay (`approved` adım ya da durum, `approved` nokta), kişinin o kayıttaki **geçerli** onaylarıyla karşılaştırılır: tür farklıysa, ya da iki taraf da dolu ve farklıysa reddedilir (`QK015`).
 
 - Geçerli onay: geri alma satırı olmayan `approved` adım ya da durum; denemesi reddedilmemiş ve geri alınmamış `approved` nokta. Ret ve geri alma kural dışıdır ve kendileri engellenmez.
-- Kural tetikleyicidedir (`ENABLE ALWAYS`), çünkü motorun atlaması geri dönülmez bir satır bırakırdı; `separation_of_duty` kısıtıyla aynı gerekçe. Tetikleyici kayıt satırını `for no key update` ile kilitler, böylece aynı anda gelen iki onay birbirini görür; `READ COMMITTED` dışında `QK012`. Bu kilit güvencedir; yazan yol kayıtları önceden, kimlik sırasıyla kilitler (§11, "Kayıt satırları").
+- Kural tetikleyicidedir (`ENABLE ALWAYS`), çünkü motorun atlaması geri dönülmez bir satır bırakırdı; `separation_of_duty` kısıtıyla aynı gerekçe. Tetikleyici kayıt satırını `for no key update` ile kilitler, böylece aynı anda gelen iki onay birbirini görür; `READ COMMITTED` dışında `QK012`, yalnız onay yazılırken: taslak ve gönderimde aranmaz. Bu kilit güvencedir; yazan yol kayıtları önceden, kimlik sırasıyla kilitler (§11, "Kayıt satırları").
 - `app_role_check` bir kişiye aynı anda iki tarafın rolünü vermez. Bu kural **zaman içindeki** değişikliği kapatır: hesap sahibi kendi rolünü ve tarafını değiştirip aynı işi bir de işveren adına onaylayamaz; firma değiştiren kişi (37. karar) eski firmasıyla onayladığı kaydı yeni firmasıyla onaylayamaz.
 - Sütunları `ProjectScope` ve tanımdan doldurmak, ekranda anlaşılır iletiyi göstermek Faz 2'nin işidir.
 
@@ -681,9 +721,9 @@ Uygulama rolünden `project.current_definition_id` üzerinde `UPDATE` geri alın
 | 3. Rolü kaldıran yama üyelikleri ve davetleri temizler (ve 6. ölçüt) | §13 temizlik tablosu, §14 | Kaldır, geri al: etkin üye, pasif üye, kullanılabilir, süresi dolmuş, adresi gizlenmiş davet; hiçbiri rolü kazanmaz, eski bağlantı `invitation_revoked` alır. Aynı adla açılan yeni rol başka kimliktir. Bozma 21, 22, 25 | 4-5b, 4-6 |
 | 4. `membership` satırları kişi listesinin kuralına bağlanır; sıra `id` | §9 "İşlem listesi", "Sıra" | Düzeyi olmayan üye satırı almaz, yönetici ve sahip alır; kilit bekleyen işlemde sıra doğru. Bozma 26 | Süzgeç 4-3a; ekran İş 7 |
 | 5. `app_people_level` ve `app_role_check` tek katmana bağlanır | §1, §11 | Kapı ile işlevin kararı her düzeyde aynı; `isRestrictedRole` ve `adminRoleKeys` SQL karşılıklarıyla aynı | 4-2b, 4-4a, 4-5b |
-| 6. Onay satırı rol ve taraf taşır; iki tarafın adımını aynı kişi onaylayamaz | §16 | Adım ile adım, adım ile durum, adım ile nokta; geri alınmış onaydan sonra serbest; `any` rollü tarafsız sahip; yalnız `revoke_roles` içindeki kişinin geri alması; kapanmış noktanın değişmemesi; eşzamanlı iki onay. Bozma 27, 35, 36 | 4-8; motor Faz 2 |
+| 6. Onay satırı rol ve taraf taşır; iki tarafın adımını aynı kişi onaylayamaz | §16 | Adım ile adım, adım ile durum, adım ile nokta; geri alınmış onaydan sonra serbest; `any` rollü tarafsız sahip; yalnız `revoke_roles` içindeki kişinin geri alması; kapanmış noktanın değişmemesi; katılanın yazılması ve değişmemesi; geçişin başka kaydın ya da onaylanmamış adımın satırını gösterememesi; eşzamanlı iki onay. Bozma 27, 35, 36, 43 | 4-8; motor Faz 2 |
 
-**İş 5'e önerilen ek ölçütler:** atama ve bitirme uç noktası (tekli ve toplu, §7): `assign` yetkisi olmayan 403 alır, atanan firma işi bir sonraki istekte görür, bitince görmez, işlem tek çağrıyla geri alınır ve geçmişte görünür; NDT raporunun dosyası karışık raporda taşerona inmez; izometriye toplu taşeron verme tek işlemdir ve geri alınır; sahibi yazılmamış WPS taşerona görünmez; kişi adlarını veren dar işlev (§9); "Firması yazılmamış" süzgeci ve uyarısı (§6); tamir kaynağında ve test paketinde atama önerisi (§7); anahtarın bir parçası taraf alanı olabilir (Açık kalan sorular, 2); aynı kayıtları ters sırayla yazan iki toplu işlem ve bir geri alma kilitlenmez, silinirken kurulan bağ reddedilir (§11, "Kayıt satırları"); bağdan geçen değer süzmede ve sıralamada da boştur (§9); firma sütunları `data`'dan ayrışmaz; kanarya bütün kayıt rotalarında geçer; yetkisi kapatılan kişi eski işlemini geri alamaz ve görünmeyen satır içeren işlem geri alınmaz; silme yetkisi olmayan kişi kendi açtığı dokunulmamış satırları geri alır, başkası dokunduysa alamaz (§9, dört koşul ayrı ayrı); süren yazma üye çıkarmayla yarışınca reddedilir; bir kişinin aynı anda tek yazma isteği işlenir (yoksa üst üste binen `for share` kilitleri üye çıkarmayı geciktirir). **İş 8'e:** izometrisi kendisine verilmemiş ve spool'u başkasında olan kaynak, taşeronun yüklemesiyle güncellenir. Yetkiye değen öteki ölçütler (adım alanlarına yazma, kilitli hücreler, içe aktarmada taşeron) kendi işlerindedir.
+**İş 5'e önerilen ek ölçütler:** atama ve bitirme uç noktası (tekli ve toplu, §7): `assign` yetkisi olmayan 403 alır, atanan firma işi bir sonraki istekte görür, bitince görmez, işlem tek çağrıyla geri alınır ve geçmişte görünür; NDT raporunun dosyası karışık raporda taşerona inmez; izometriye toplu taşeron verme tek işlemdir ve geri alınır; sahibi yazılmamış WPS taşerona görünmez; kişi adlarını veren dar işlev (§9); "Firması yazılmamış" süzgeci ve uyarısı (§6); tamir kaynağında ve test paketinde atama önerisi (§7); anahtarın bir parçası taraf alanı olabilir (Açık kalan sorular, 2); aynı kayıtları ters sırayla yazan iki toplu işlem ve bir geri alma kilitlenmez, aynı yeni numaraları ters sırayla ekleyen iki yükleme kilitlenmez, silinirken kurulan bağ reddedilir (§11, "Kayıt satırları"); bağdan geçen değer süzmede ve sıralamada da boştur (§9); firma sütunları `data`'dan ayrışmaz; kanarya bütün kayıt rotalarında geçer; yetkisi kapatılan kişi eski işlemini geri alamaz ve görünmeyen satır içeren işlem geri alınmaz; silme yetkisi olmayan kişi kendi açtığı dokunulmamış satırları geri alır, başkası dokunduysa alamaz (§9, dört koşul ayrı ayrı); süren yazma üye çıkarmayla yarışınca reddedilir; bir kişinin aynı anda tek yazma isteği işlenir (yoksa üst üste binen `for share` kilitleri üye çıkarmayı geciktirir). **İş 8'e:** izometrisi kendisine verilmemiş ve spool'u başkasında olan kaynak, taşeronun yüklemesiyle güncellenir. Yetkiye değen öteki ölçütler (adım alanlarına yazma, kilitli hücreler, içe aktarmada taşeron) kendi işlerindedir.
 
 ## Hesap sahibinin tarafı (45. karar)
 
@@ -709,13 +749,13 @@ Hesap sahibi, kendine başka bir tarafın rolünü verirken tarafını da seçme
 - **Paketler (4-1b):** on bir hazır rolün elle yazılmış beklenen tablosu (dar roller §6'dan) gerçek paketlerle; her adım ve kuralda görevli rolün o adımda gereken kaydı görebildiği. 4-2a bunu beklemez.
 - **Hesap (birim, 4-2a):** testin kendi uydurma tanımıyla, gerçek paket adı geçmeden: her kapsam, her yol ve her alan kuralı; iki rollü kişi; tanınmayan ve bozuk rol; hesap sahibi üyeliksiz, pasif, rollü; `definition` ve `manage_users` ayrı rollerde iken yönetici sayılmama; `grup.alan`, `bağlantı.ek_alan`; bulaşma: göstergeden gelen oran, yalnız sayan toplam, çözülemeyen bağımlılık; rol eklemek yetki azaltmaz.
 - **Süzgeç (veri tabanı, satır güvenliği açık):** her kapsam ve yol; A'ya kesilmiş talepte B'nin kaynağı; silinmiş bağ ve silinmiş bağlı kayıt; ikinci adıma geçmeyen `via`; firması boş kişi ve kayıt; firması değişmiş kişinin eski kayıtları; başka proje.
-- **Rol değişikliği:** beş niyet; eşzamanlı iki değişiklik; tekrar istek; on bir rolün her birini kaldırma; hedef rolü zaten taşıyan üye; tarafsız üye; sayısı aynı, kişileri farklı onay; rastgele kimlikli tekrar istek; ilgisiz ölü anahtar varken değişiklik. Yükseltme denemeleri, her biri "geri al" ile de: role yönetim yetkisi ekleme, yeni yönetim yetkili rol, kendi rolünü değiştirme, kendi rolünü bir listeye ekleme, kapsam genişletme, kopyalama, kaldırıp geri getirme, uygulama rolüyle doğrudan yazma; kilit beklerken rolü alınan yönetici; ters yamanın eski belgeyi vermesi; yarıda hata.
+- **Rol değişikliği:** beş niyet; eşzamanlı iki değişiklik; tekrar istek; on bir rolün her birini kaldırma; hedef rolü zaten taşıyan üye; tarafsız üye; sayısı aynı, kişileri farklı onay; pencere açıkken etkinleşen pasif üye; rastgele kimlikli tekrar istek, aynı anda gelen ikisi de (ikisi de başarı alır); ilgisiz ölü anahtar varken değişiklik. Yükseltme denemeleri, her biri "geri al" ile de: role yönetim yetkisi ekleme, yeni yönetim yetkili rol, kendi rolünü değiştirme, kendi rolünü bir listeye ekleme, kapsam genişletme, kopyalama, kaldırıp geri getirme, uygulama rolüyle doğrudan yazma; kilit beklerken rolü alınan yönetici; ters yamanın eski belgeyi vermesi; yarıda hata.
 - **Kurulum:** 3c'nin API davranış testleri yeni işlem sırasıyla değişmeden geçer. Geçerli tanımı uygulama rolüyle doğrudan güncelleyen veri tabanı testleri (`db/tests/install-roles.test.ts`, `db/tests/helpers/install.ts`) yeni işlevi çağırır; anlamları ve beklentileri korunur, ret koşulları tablosunun her hücresi ayrı sınanır.
 - **NDT raporu ve taşeron:** bütün kaynakları A'nınsa rapor ve dosya A'ya açılır; A'nın ve B'nin kaynağı varsa ikisi de raporu ve kendi satırını görür, dosya ikisine de kapalıdır (alan yanıtta yoktur, geçmişte ve dışa aktarmada da yoktur, dosya adresi 404 verir); yalnız B'ninki olan rapor A'ya 404. Test paketinin dosyaları aynı üç durumla. Kaynak başka firmaya geçince, silinince, rapordan çıkınca her üç sonuç yeniden denenir. NDT firması ve kalite mühendisi karışık raporun dosyasını açar. Rapordan öteki kaynağa, onun talebine ve WPS'ine geçilemez.
 - **WPS ve PQR:** ana yüklenicinin belgesi iki taşerona da açık; A'nın belgesi B'ye 404 (bağlantı hücresi, seçme kutusu, arama, geçmiş, dışa aktarma ayrı ayrı); sahibi boş belge hiçbir taşerona açılmaz; sahibi değişince eski taşerondan kapanır; projede iki ana yüklenici tarafı varken de çalışır; NDT firması hiç görmez.
 - **İzometri ve hat:** yalnız imalat, yalnız montaj, ikisi aynı firma, iki ayrı firma; kaynağı girilmemiş izometri açılır; verilmemiş izometri 404, ama kaynağın numarası okunur; hat iki yoldan da açılır, tek izometrisi başkasına verilince kapanır; hattın toplamları yanıtta yoktur; toplu verme tek işlemle geri alınır.
 - **NDT firması:** kaynağın dönen alanları, motorun alanları dahil, elle yazılmış listeyle birebir aynıdır; kaynağa yeni alan ekleyen bir paketle de aynı kalır.
-- **İki işi yapan firma:** aynı firmanın NDT rolündeki ve muayene rolündeki iki kişisi; biri talepteki kaynağı, öteki yalnız atananı görür; NDT firmasına yanlışlıkla atanan kaynak ona rakibinin raporunu açmaz.
+- **İki işi yapan firma:** aynı firmanın NDT rolündeki ve muayene rolündeki iki kişisi; biri talepteki kaynağı ve NDT için verilen kaynakçı testini, öteki yalnız atananı görür; NDT firmasına yanlışlıkla atanan kaynak ona rakibinin raporunu açmaz.
 - **Bağdan geçen değer:** görünmeyen WPS'in numarasıyla süzme, sıralama ve arama boş sonuç verir; noktalı sütun boş döner (kanarya).
 - **Atama (§7):** `assign` olmadan ret; atanabilir olmayan tür, atanabilir olmayan taraf türü ve başka projenin tarafı ret; kendisine atanmış kaydı başkasına atayamama; iki firmaya atama ve birinin ötekini görmemesi; bitirme, yeniden atama; atanmamış kayıt 404; atanan kaynakla açılanlar tablosunun her satırı, atanmamış kaynağın aynı türdeki kaydı kapalıyken; aynı WPS iki kaynağa bağlıyken birinin ataması bitince açık kalması; üçüncü adıma geçilmemesi; ikinci firması olan türde de çalışır; muayene noktası ya da dolu bir firma alanı tek başına işi açmaz.
 - **Temizlik:** eşleme tablosunun 3. satırı; `app_role_removal` sayıları `app_definition_activate` ile aynı; 500 üyeli rolün taşınması 1 saniyenin altında.
@@ -768,6 +808,9 @@ Hesap sahibi, kendine başka bir tarafın rolünü verirken tarafını da seçme
 40. `visible_fields` motorun alanlarını açık bırakır.
 41. `welding`, kaynağa bakan yolu kendi içinde taşır (yalnız iki paketle birleştirme düşer).
 42. Okuyan rota rolleri ve sürümü iki sorguda okur; kayıt rotası arşivli projede yazar.
+43. `attended` kişisiz yazılır; `state_history` başka kaydın ya da onaylanmamış adımın satırını gösterir.
+44. `assigned` kapsam `field` yolunu sayar; iki yoldan birinin `whole` şartı ötekini kapatır.
+45. İşlem listesi yalnız tek tek biçimle, bağdan sıralama satır başına yazılır (hız testi düşer).
 
 ## Parçalar ve sıra
 
@@ -782,7 +825,7 @@ Her parça ayrı dalda biter ve yazmayan bir ajana denetletilir. Proje sahibinin
 | **4-8 Onay satırı** | §16'nın tamamı, `app_party_update` | Yok | Var |
 | **4-2a Yetki hesabı** | `compileAccess`, `effectiveAccess`, izdüşüm (motor alanları, bağdan geçen değer), yazma denetimi; uydurma tanımla | 4-1a | |
 | **4-2b Rol değişikliğinin hesabı** | Beş niyetten yama, `accessDiff`, `isRestrictedRole`, kopyalama ve kaldırma kuralları; veri tabanı ve HTTP bilmez | 4-2a | |
-| **4-3a Süzgeç** | `row-filter.ts` (kayıt ve işlem listesi; `via`, `shared`, `whole`, bağdan geçen değer); iki sütun, `record_change (operation_id)` dizini, `app_party_update`; kanarya; **§8'deki hız ölçütü** | 4-2a, 4-8 | Var |
+| **4-3a Süzgeç** | `row-filter.ts` (kayıt listesi, iki aşamalı işlem listesi; `via`, `shared`, `whole`, bağdan geçen değer); iki sütun, `record_change (operation_id)` dizini, `app_party_update`; kanarya; **§8'deki hız ölçütü** | 4-2a, 4-8 | Var |
 | **4-3b Atama tablosu** | `record_assignment`, süzgecin atama yolu, atama yetkisinin hesabı, hız ölçütü; uç nokta ve toplu atama İş 5'te, ekranı İş 6'da | 4-3a | Var |
 | **4-4a Uç nokta kapısı** | `projectRoute.access` ve `params`, on bir rotanın bildirimi, tanımsız ve arşivli proje, rota tablosu testi, önbellek; `app_project_access`'e sürüm sütunu | 4-2a, 4-4b | Var |
 | **4-5b Rol değişikliği, veri tabanı** | `app_definition_lock`, `app_role_removal`, `app_definition_activate`, kapalı yardımcılar, `admin` sütunu ve `sole_manager` ölçütü | 4-0, 4-5a | Var |
@@ -795,7 +838,9 @@ Her parça ayrı dalda biter ve yazmayan bir ajana denetletilir. Proje sahibinin
 - Rol: `readonly_fields`, `visible_fields`, dört yol biçimi (§5); `party_scope: "assigned"`; `assign` eylemi; tanımda `package` isteğe bağlı. `role_extension` ilk ikisini de taşır; `visible_fields` birleşim kuralı (§5).
 - Kayıt türü: `party_access` (`field`, `via`, `shared`, `assignable`), `via` öğesinde `link` (1 ya da 2 adım), `party` ya da `assigned`, zorunlu `scopes`, isteğe bağlı `whole` (§6).
 - `record_type_extension`: `fields` isteğe bağlı, `party_access.via`; ikisinden en az biri. Birleştirmede eklenen `via` öğesine `module` yazılır.
-- Doğrulayıcı: yoldaki tür, bağlantı ve firma alanları vardır ve doğru türdedir; adımlar birbirini izler; `assigned: true` yalnız `["assigned"]`; `assignable` olmayan türde `assign` hatadır; `whole` alanları türündür; üç alan listesinin yolları vardır; `read` olmadan öteki eylem hatadır; anahtar ve firma alanı gizlenemez. Sahiplik denetimi `via` ve `whole` içini de izler.
+- Doğrulayıcı: yoldaki tür, bağlantı ve firma alanları vardır ve doğru türdedir; adımlar birbirini izler; `assigned: true` yalnız `["assigned"]`; `assignable` olmayan türde `assign` hatadır; `assigned: true` yazan `via` ve `whole` yolunun vardığı tür `assignable` taşır (yoksa hiç açılmayacak bir yol, yol sayılırdı); `whole` içinde de `party` ile `assigned`'dan tam biri vardır, `link` ve `party` denetimi `via` ile aynıdır, alanlar türündür; `party_access.field` firma tipindedir ve `party_field`'dan farklıdır; `shared` için `party_field` zorunludur; `scopes`, `owner_kinds`, `assignable` boş olamaz; zorunlu ve varsayılansız alan, `create` yetkisi olan role gizli ya da salt okunur olamaz (`visible_fields` dışında bırakmak da gizlemektir); üç alan listesinin yolları vardır; `read` olmadan öteki eylem hatadır; anahtar ve firma alanı gizlenemez. Sahiplik denetimi `via` ve `whole` içini de izler.
+- Üç alan listesi grup yollarını ve motor alanlarını da tanır; motor alanının sahibi §5'teki gibi bulunur (bugünkü `hidden_field_problems` yalnız düz alanlara bakar). `visible_fields` içinde yazılı, ama gizli bir alandan hesaplandığı için bulaşmayla gizlenen alan söylenir: "görünür yazılmış, ama gizli şu alandan hesaplanıyor."
+- Şemada `party` ya da `assigned` için `oneOf`, "`fields` ya da `party_access`" için `anyOf` kullanılır; TypeScript şema doğrulayıcısı `dependentRequired` ve `patternProperties` bilmez.
 - `role_scope_undefined` ayrı bir işlev olarak yazılır ve sınanır, ama olağan doğrulamaya 4-1b'de bağlanır: bugünkü paketler onu geçemez.
 - `visibilityDependencies`; üretilen tipler; Python ve TypeScript aynı sonuç; üç kümenin ayrı ayrı doğrulanması. Kilitli paketler değişmeden geçerli kalır.
 
@@ -812,7 +857,7 @@ Değişiklik `packages/_build` çıktısını, `tools/break_tests.py` beklentile
 
 **Sıra:**
 
-1. Yazılıyor: 4-0, 4-4b, 4-5a. **Bugün başlayabilir:** 4-1a, 4-8.
+1. Yazılıyor: 4-0, 4-4b, 4-5a. 4-1a ve 4-8 de başladı.
 2. 4-1a bitince 4-2a; 4-0 ve 4-5a bitince 4-5b.
 3. 4-2a bitince aynı anda 4-2b, 4-3a (4-8 de bitmişse), 4-4a (4-4b de bitmişse); cevaplar geldiyse 4-1b.
 4. 4-3b, 4-6; sonra 4-7.
@@ -884,6 +929,8 @@ Kayıt uç noktaları ve atamanın uç noktası (İş 5); atanan işi firma içi
 - Rapordan sonradan çıkarılan kaynağın sonucu eski dosyada durabilir: "bütün kaynaklar kendisinin mi" sorusu canlı bağlara bakar. Raporu düzelten NDT firması dosyayı da yeniler.
 - Taşeron, test paketindeki başka firmanın açık punch'ını sayıda görür, listede görmez: "A kategorisi açık punch var" der, hangisi olduğunu ana yüklenici söyler (Açık kalan sorular, 6).
 - Aynı firma hem NDT hem muayene yapıyorsa, muayene rolündeki kişisi firmasının kendi yazdığı NDT raporlarını atama olmadan da görür.
+- Bir firmanın iki dar rolünü birden taşıyan kişide iki alanla süzülmüş liste 1 saniyeyi biraz aşabilir (§8).
+- **Yedekten yükleme sırası (İş 9).** "İki taraf" tetikleyicisi yüklemede de çalışır. Ana yüklenici adına onay, geri alma, sonra işveren adına onay geçerli bir geçmiştir, ama satırlar başka sırayla yüklenince `QK015` alır (denendi). Adım ve nokta satırları karar zamanı sırasıyla yüklenir; eşit zamanda geri alma öndedir.
 - Muayene firması, tamir kaynağı ayrıca atanana kadar tamiri görmez; ekran yalnız önerir.
 - Bir izometride en çok iki taşeron vardır (imalat, montaj). Üçüncü taşeronun kaynağı görünür, izometrisi görünmez. Gerekirse atama tablosu taşeronları da taşıyacak biçimde genişletilir.
 - İzometrideki toplam sayılar öteki taşeronun kaynaklarını da içerir.
@@ -1082,3 +1129,25 @@ Bütün bulgular kabul edildi. N1'de denetçinin ölçütü daraltılarak kesinl
 | B-D8 | NDT firmasına kupon ve sorumlusu olduğu uygunsuzluk (§6, 4-1b) | |
 | B-D9 | Ölçüt 750 ms (§8) | |
 | B-D10 | `assign` hangi pakette, `analysis` hangi rollerde sayıldı; `assignable` olmayan türde `assign` hatadır (4-1a, 4-1b) | |
+
+## Dördüncü denetimden sonra değişenler
+
+İki dar yeniden denetim, 22 Aralık 2026: "A" onay satırı, kilit ve rol değişikliği (1 orta, 6 düşük), "B" kapsam ve hız (2 orta, 6 düşük). Üçüncü denetimin bulgularından açık kalan yüksek ya da orta yoktur; kısmen kapananların ucu aşağıdaki satırlardadır. Hepsi kabul edildi.
+
+| Bulgu | Ne yapıldı | Parça |
+| --- | --- | --- |
+| A-N1 | `attended_by`, `attended_at`: katılmak kapatmaktan ayrı (§16) | 4-8 |
+| A-N2 | `state_history.step_instance_id` bileşik yabancı anahtar; bir onay tek geçiş (§16) | 4-8 |
+| A-N3 | `step_point (step_instance_id)` dizini (§16) | 4-8 |
+| A-N4 | Yeni kayıtlar tür ve anahtar sırasıyla; küme büyürse baştan (§11) | İş 5 ölçütü |
+| A-N5 | `seen` özetine etkinlik de girer (§13, §14) | 4-5b |
+| A-N6 | Tekrar sorusu kilit altında yinelenir (§13) | 4-6 |
+| A-N7 | Yedekten yükleme karar zamanı sırasıyla (Bilinen sınırlar) | İş 9 ölçütü |
+| B-N1 | Eksik doğrulayıcı kuralları ("4-1a'nın kapsamı") | 4-1a |
+| B-N2 (üçüncü denetim B-D1'in ucu) | "Kimde" alanı ve motor alanının sahibi (§5) | 4-1a |
+| B-N3 | Listede yazılı ama bulaşmayla gizlenen alan söylenir | 4-1a |
+| B-N4 (B-O2'nin ucu) | İki aşamalı işlem listesi; yanlış adla yazılmış ölçüm düzeltildi (§8) | 4-3a |
+| B-N5 | Bağdan süzme ve sıralamada önce hedef kümesi (§8, 6. kural) | 4-3a |
+| B-N6 (B-D9'un ucu) | İki izinli kişi ölçütte ayrı satır, 1.200 ms (§8) | 4-3a |
+| B-N7 | `assigned` kapsamda `field` sayılmaz (§6, §7) | 4-1a, 4-2a |
+| B-N8 | Aynı kaydı açan yollar birleşir; `whole` taşımayan ya da şartı sağlanan bir yol yeter (§6) | 4-2a |
