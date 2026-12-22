@@ -1,7 +1,10 @@
 // The project scope of a route that writes records (decision 0011 §4): it locks the project row FOR
 // SHARE and only then reads who is asking and what the current definition is. On real connections:
-// the change commits while the scope waits for its lock, or waits for the write. The scope runs as
-// the application role; the owner only prepares, reads and makes the changes no function makes.
+// the change commits while the scope waits for its turn or its lock, or waits for the write. The
+// scope runs as the application role; the owner only prepares, reads and makes the changes no
+// function makes. Those lock the row alone, without the turn of the project (decision 0018): what
+// the scope reads is right with the row lock by itself. The turn has its own tests in
+// project-turn.test.ts.
 import { sql } from 'kysely'
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -68,19 +71,32 @@ const request = (at: Firm, by: User): ScopeRequest => ({
   projectLock: 'share',
 })
 
+interface WriteOptions {
+  /** Awaited after the work, with the transaction open. */
+  readonly beforeEnd?: () => Promise<void>
+  /** Called when the write was refused its turn and waits in memory. */
+  readonly onBusy?: () => void
+}
+
 /** A route that writes one record: the scope it saw, or null when it was not let in. */
 const write = async (
   at: Firm,
   by: User,
   l: Lane = lane(writer),
-  beforeEnd: () => Promise<void> = () => Promise.resolve(),
+  { beforeEnd, onBusy }: WriteOptions = {},
 ): Promise<ProjectScope | null> => {
-  const result = await runInProjectScope(l.kysely, request(at, by), async (_tx, scope) => {
-    const definition = scope.locked?.definitionVersionId
-    if (typeof definition === 'string') await writeRecord(l.client, by, at, definition)
-    await beforeEnd()
-    return scope
-  })
+  const result = await runInProjectScope(
+    l.kysely,
+    request(at, by),
+    async (_tx, scope) => {
+      const definition = scope.locked?.definitionVersionId
+      if (typeof definition === 'string') await writeRecord(l.client, by, at, definition)
+      await beforeEnd?.()
+      return scope
+    },
+    // Far longer than any test: what ends a wait here is the other transaction, never the clock.
+    { limitMs: 60_000, ...(onBusy === undefined ? {} : { onBusy }) },
+  )
   return result?.value ?? null
 }
 
@@ -91,7 +107,11 @@ const records = async (at: Firm): Promise<number> => {
 
 type Change = (client: pg.Client, s: LockScene) => Promise<unknown>
 
-/** The change is made and not committed; the write begins and waits for it; then it commits. */
+/**
+ * The change is made and not committed; the write begins and waits for it; then it commits. Behind a
+ * function of the application the write is refused its turn and waits in memory; behind the owner's
+ * row lock it has the turn and waits for the row.
+ */
 async function writeBehind(
   s: LockScene,
   by: User,
@@ -102,8 +122,13 @@ async function writeBehind(
   return withClient(first, async (changer) => {
     await changer.query('begin')
     await change(changer, s)
-    const waiting = write(s.at, by, l)
-    await untilWaiting(owner, l.pid)
+    let refused = false
+    const waiting = write(s.at, by, l, {
+      onBusy: () => {
+        refused = true
+      },
+    })
+    await untilWaiting(owner, l.pid, () => refused)
     await changer.query('commit')
     return waiting
   })
@@ -262,8 +287,9 @@ describe('the change was there first: the scope waits and then reads it', () => 
       expect(await installLock(reverter, at.boss.token, at.projectId)).toMatchObject({
         outcome: 'locked',
       })
-      const waiting = write(at, at.boss)
-      await untilWaiting(owner, lane(writer).pid)
+      const refused = gate()
+      const waiting = write(at, at.boss, lane(writer), { onBusy: refused.open })
+      await refused.opened
       const revertId = await writeRevert(reverter, at.boss, at, rows)
       expect(await uninstallRoles(reverter, at.boss.token, at.projectId, revertId)).toMatchObject({
         outcome: 'cleared',
@@ -294,9 +320,11 @@ afterEach(() => {
 async function openWrite(at: Firm, by: User, l: Lane): Promise<OpenWrite> {
   const [worked, held] = [gate(), gate()]
   holding = [...holding, held]
-  const result = write(at, by, l, () => {
-    worked.open()
-    return held.opened
+  const result = write(at, by, l, {
+    beforeEnd: () => {
+      worked.open()
+      return held.opened
+    },
   })
   await Promise.race([worked.opened, result])
   return {
@@ -323,16 +351,16 @@ describe('the write was there first', () => {
     expect(await write(at, person)).toBeNull()
   })
 
-  it('a person whose writes overlap is taken out in the first gap; the next write is refused', async () => {
+  it('a person whose writes overlap is taken out after those under way; the next write is refused', async () => {
     const s = await lockScene(app, owner)
     const { at, person } = s
     await withClient(db.app, async (manager) => {
       const pid = await backendPid(manager)
       const first = await openWrite(at, person, lane(writer))
+      // A write does not wait for another write.
+      const second = await openWrite(at, person, lane(other))
       const removal = memberDeactivate(manager, s.manager.token, at.projectId, s.member)
       await untilWaiting(owner, pid)
-      // A write waits neither for another write nor for somebody who waits for one.
-      const second = await openWrite(at, person, lane(other))
       expect(await first.finish()).not.toBeNull()
       // So the removal waits for the second one now: nobody is taken out under a write.
       await untilWaiting(owner, pid)
@@ -343,6 +371,27 @@ describe('the write was there first', () => {
     expect(await records(at)).toBe(2)
     expect(await write(at, person)).toBeNull()
     expect(await records(at)).toBe(2)
+  })
+
+  // Before decision 0018 this write went past the removal, which then had to wait for it too: with
+  // writes that never stop, nobody was ever taken out.
+  it('a write that comes while a removal waits does not go past it: refused, and then the person is out', async () => {
+    const s = await lockScene(app, owner)
+    const { at, person } = s
+    await withClient(db.app, async (manager) => {
+      const pid = await backendPid(manager)
+      const first = await openWrite(at, person, lane(writer))
+      const removal = memberDeactivate(manager, s.manager.token, at.projectId, s.member)
+      await untilWaiting(owner, pid)
+      const refused = gate()
+      const second = write(at, person, lane(other), { onBusy: refused.open })
+      await refused.opened
+      expect((await memberRow(owner, at.projectId, person)).active).toBe(true)
+      expect(await first.finish()).not.toBeNull()
+      expect(await removal).toBe('deactivated')
+      expect(await second).toBeNull()
+    })
+    expect(await records(at)).toBe(1)
   })
 
   it('undoing the installation waits for it and then finds the record', async () => {
@@ -371,8 +420,9 @@ describe('who does not lock and does not wait', () => {
     const stranger = await newUserWithSession(app)
     await withClient(db.owner, async (holder) => {
       await holder.query('begin')
+      await holder.query('select pg_advisory_xact_lock(app_project_lock_key($1))', [s.at.projectId])
       await holder.query('select 1 from project where id = $1 for update', [s.at.projectId])
-      // Answered while the row is locked: a scope that waited would never come back.
+      // Answered while both are locked: a scope that waited would never come back.
       expect(await write(s.at, stranger)).toBeNull()
       await holder.query('rollback')
     })

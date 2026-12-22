@@ -446,6 +446,12 @@ const inOrder = <A, B>(
     return Promise.all([a, b])
   })
 
+/**
+ * One server lets the changes of one person, and of one project, into the database one after the
+ * other (decision 0018 §3). Two that must meet there come through two servers.
+ */
+const secondServer = (): Hono => harness().app({ packages: peoplePackages() }).app
+
 describe('at the same moment', () => {
   it('accepting and being taken out of the company account: outside in either order', async () => {
     for (const acceptFirst of [true, false]) {
@@ -500,9 +506,9 @@ describe('at the same moment', () => {
     const email = uniqueEmail()
     const { key } = await inviteTo(at, party, { email })
     const guest = await registered(email)
-    const accept = (): Promise<Response> =>
-      call(app, '/api/invitations/accept', { body: { token: key }, cookie: guest.user.cookie })
-    const answers = await inOrder('project', at.projectId, accept, accept)
+    const accept = (server: Hono) => (): Promise<Response> =>
+      call(server, '/api/invitations/accept', { body: { token: key }, cookie: guest.user.cookie })
+    const answers = await inOrder('project', at.projectId, accept(app), accept(secondServer()))
     expect(answers.map((r) => r.status)).toEqual([201, 200])
     for (const res of answers)
       expect(await res.json()).toMatchObject({ data: { projectId: at.projectId } })
@@ -512,8 +518,14 @@ describe('at the same moment', () => {
   it('two invitations to one address: one link works', async () => {
     const { at, party } = await place()
     const email = uniqueEmail()
-    const invite = (): ReturnType<typeof inviteTo> => inviteTo(at, party, { email })
-    const [first, second] = await inOrder('project', at.projectId, invite, invite)
+    const invite = (server: Hono) => (): ReturnType<typeof inviteTo> =>
+      inviteTo(at, party, { email, page: pageOf(server, at.user.cookie) })
+    const [first, second] = await inOrder(
+      'project',
+      at.projectId,
+      invite(app),
+      invite(secondServer()),
+    )
     expect([first.replaced, second.replaced]).toEqual([false, true])
     const states = await Promise.all(
       [first, second].map(async ({ key }) => (await dataOf(signedOut().preview(key))).state),

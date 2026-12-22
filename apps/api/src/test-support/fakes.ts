@@ -13,6 +13,7 @@ import { createPasswords, type Argon2Hasher } from '../auth/password.ts'
 import { createLogger, type Logger } from '../logger.ts'
 import type { PeopleStore } from '../people/people-store.ts'
 import { createAccessReader, type AccessReader } from '../projects/access/access-reader.ts'
+import type { ChangeSlots } from '../projects/change-slots.ts'
 import type { ScopeRunner } from '../projects/project-route.ts'
 import type { ProjectStore } from '../projects/project-store.ts'
 import { testPackagesDeps } from './packages.ts'
@@ -124,6 +125,7 @@ export interface TestAppOptions {
   readonly projects?: Partial<ProjectsDeps>
   readonly people?: Partial<PeopleStore>
   readonly packages?: Partial<PackagesDeps>
+  readonly changes?: ChangeSlots
   readonly hashConcurrency?: number
 }
 
@@ -160,6 +162,7 @@ export function testApp(options: TestAppOptions = {}): Hono {
     projects: testProjectsDeps(options.projects),
     people: scriptedPeopleStore(options.people),
     packages: testPackagesDeps(options.packages),
+    ...(options.changes === undefined ? {} : { changes: options.changes }),
   }
   return createApp(deps)
 }

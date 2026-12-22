@@ -3,6 +3,7 @@
 import type { ProjectScope } from '@qualitek/db/query'
 import type { Hono } from 'hono'
 import type { PeopleStore } from '../people/people-store.ts'
+import type { ChangeSlots } from '../projects/change-slots.ts'
 import type { ScopeRunner } from '../projects/project-route.ts'
 import {
   call,
@@ -169,6 +170,7 @@ export interface FixtureOptions {
   /** Asked before LISTS. */
   readonly answers?: readonly ScriptedAnswer[]
   readonly people?: Partial<PeopleStore>
+  readonly changes?: ChangeSlots
   readonly signedIn?: boolean
   /** The work is done, then the commit fails. */
   readonly commitFails?: boolean
@@ -221,6 +223,7 @@ export function peopleFixture(options: FixtureOptions = {}): PeopleFixture {
     }),
     logger: log.logger,
     people: options.people ?? {},
+    ...(options.changes === undefined ? {} : { changes: options.changes }),
     projects: {
       runScope,
       store: scriptedProjectStore({

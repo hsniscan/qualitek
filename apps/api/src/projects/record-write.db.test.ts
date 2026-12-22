@@ -1,32 +1,28 @@
 // A route that writes records, against the routes that change who may write and what is installed
 // (decision 0011 §4), over HTTP on a real database. No such route exists yet: a trial one, on a test
-// app only, is registered as the first real one will be, and its kind makes the scope lock. Which of two
-// requests is first is decided by a row lock both run into, never by time. What the scope itself
-// reads and the locking paths in pairs are in db/tests/scope-lock.test.ts and scope-deadlocks.test.ts.
-import { createKysely, runInProjectScope } from '@qualitek/db/query'
+// app only, is registered as the first real one will be (test-support/trial-app.ts), and its kind
+// makes the scope lock. Which of two requests is first is decided by a lock both run into, never by
+// time. What the scope itself reads and the locking paths in pairs are in db/tests/scope-lock.test.ts
+// and scope-deadlocks.test.ts; many writes and many changes at once are in write-order.db.test.ts.
+import type { ProjectWait } from '@qualitek/db/query'
 import { withClient } from '@qualitek/db/testing'
-import { Hono } from 'hono'
+import type { Hono } from 'hono'
 import type pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { AuthEnv } from '../auth/routes.ts'
-import { cookieSettings } from '../auth/session-token.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
-import { TEST_ORIGIN, call, testReader } from '../test-support/fakes.ts'
+import { call } from '../test-support/fakes.ts'
 import { failure, installed, ownedProject, postRevert } from '../test-support/installs.ts'
 import {
   memberIdOf,
   newMember,
   newParty,
   peopledProject,
-  peoplePackages,
   query,
   type Person,
   type Place,
 } from '../test-support/people-db.ts'
 import type { TestUser } from '../test-support/projects.ts'
-import { SAMPLE_TYPE } from '../test-support/sample-definition.ts'
-import { trialRecords, type TrialRecords } from '../test-support/trial-records.ts'
-import { projectRoute, replyOk, type RecordRouteSpec, type ScopeRunner } from './project-route.ts'
+import { trialApp, writeTo } from '../test-support/trial-app.ts'
 
 let h: DbHarness | undefined
 const harness = (): DbHarness => {
@@ -44,39 +40,32 @@ afterAll(async () => {
 
 /** Awaited by the trial route after its work, inside its transaction. */
 let whileOpen: () => Promise<void>
+/** Whether a write of this test was refused its turn and waits for it in memory. */
+let refused: boolean
 beforeEach(() => {
   whileOpen = () => Promise.resolve()
+  refused = false
 })
 
-/** Writes one record under the definition the gate read with the project locked. */
-const trial: RecordRouteSpec<TrialRecords, undefined, undefined, undefined, 'create'> = {
-  method: 'post',
-  path: '/test/records',
-  mode: 'write',
-  access: { kind: 'record', action: 'create', type: () => SAMPLE_TYPE },
-  validate: () => ({ ok: true, value: undefined }),
-  handler: async ({ records, grant, scope }) => {
-    await records.insert(grant)
-    await whileOpen()
-    return replyOk({ roleKeys: scope.roleKeys }, 201)
-  },
-}
+/**
+ * The app with the trial route. A write that is refused its turn waits in memory for as long as it
+ * takes and never in the database, so that `untilWaiting` can count everybody who is held up.
+ */
+const appOn = (pool: pg.Pool = harness().pool, wait: Partial<ProjectWait> = {}): Hono =>
+  trialApp(harness(), {
+    pool,
+    whileOpen: () => whileOpen(),
+    wait: {
+      limitMs: 60_000,
+      queueAfterMs: 60_000,
+      onBusy: () => {
+        refused = true
+      },
+      ...wait,
+    },
+  })
 
-/** The app with the trial route; all its project scopes run on `pool`. */
-function appOn(pool: pg.Pool = harness().pool): Hono {
-  const kysely = createKysely(pool)
-  const runScope: ScopeRunner = (request, fn) => runInProjectScope(kysely, request, fn)
-  const { app } = harness().app({ packages: peoplePackages(), projects: { runScope } })
-  const extra = new Hono<AuthEnv>()
-  const cookie = cookieSettings(TEST_ORIGIN)
-  const deps = { sessions: harness().store, cookie, runScope, reader: testReader() }
-  projectRoute(extra, { ...deps, records: trialRecords }, trial)
-  app.route('/', extra)
-  return app
-}
-
-const write = (app: Hono, projectId: string, user: TestUser): Promise<Response> =>
-  call(app, `/api/projects/${projectId}/test/records`, { body: {}, cookie: user.cookie })
+const write = writeTo
 
 const deactivate = (app: Hono, place: Place, memberId: string): Promise<Response> =>
   call(app, `/api/projects/${place.projectId}/members/deactivate`, {
@@ -96,7 +85,7 @@ const isActive = async (projectId: string, user: TestUser): Promise<boolean | un
     )
   )[0]?.active
 
-/** Until this many statements in the scratch database wait for a row. */
+/** Until this many requests are held up: statements that wait for a lock, and a refused write. */
 async function untilWaiting(count: number): Promise<void> {
   for (let i = 0; i < 200; i += 1) {
     const [row] = await query<{ n: number }>(
@@ -104,16 +93,25 @@ async function untilWaiting(count: number): Promise<void> {
       `select count(*)::int as n from pg_stat_activity
         where datname = current_database() and wait_event_type = 'Lock'`,
     )
-    if (row?.n === count) return
+    if (row !== undefined && row.n + (refused ? 1 : 0) === count) return
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
   throw new Error(`never ${String(count)} waiting`)
 }
 
-/** Runs `during` while the project row is locked as the paths that change the project lock it. */
-const whileLocked = <T>(projectId: string, during: () => Promise<T>): Promise<T> =>
+/**
+ * Runs `during` while the project row is locked, and with `turn` as the paths that change the
+ * project lock it. Without it both a write and a change get as far as the row.
+ */
+const whileLocked = <T>(
+  projectId: string,
+  during: () => Promise<T>,
+  { turn = false } = {},
+): Promise<T> =>
   withClient(harness().db.owner, async (holder) => {
     await holder.query('begin')
+    if (turn)
+      await holder.query('select pg_advisory_xact_lock(app_project_lock_key($1))', [projectId])
     await holder.query('select 1 from project where id = $1 for no key update', [projectId])
     const result = await during()
     await holder.query('commit')
@@ -262,6 +260,26 @@ describe('the wait has an end', () => {
     })
     expect([ran, await records(place.projectId)]).toEqual([0, 0])
     // The same connection: nothing of the refused request is left on it.
+    expect((await write(impatient, place.projectId, guest.user)).status).toBe(201)
+  })
+
+  it('a write behind a change that stays: the same, from memory', async () => {
+    const { place, guest } = await scene()
+    let ran = 0
+    whileOpen = () => {
+      ran += 1
+      return Promise.resolve()
+    }
+    const pool = harness().extraPool({ max: 1 })
+    const impatient = appOn(pool, { limitMs: 200 })
+    await whileLocked(
+      place.projectId,
+      async () => {
+        expect(await answer(await write(impatient, place.projectId, guest.user))).toEqual(busy)
+      },
+      { turn: true },
+    )
+    expect([refused, ran, await records(place.projectId)]).toEqual([true, 0, 0])
     expect((await write(impatient, place.projectId, guest.user)).status).toBe(201)
   })
 

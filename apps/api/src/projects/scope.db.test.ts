@@ -26,6 +26,7 @@ import {
   registerUser,
   type TestUser,
 } from '../test-support/projects.ts'
+import { createChangeSlots } from './change-slots.ts'
 import { projectRoute, replyOk, type ProjectRouteSpec, type ScopeRunner } from './project-route.ts'
 
 let h: DbHarness | undefined
@@ -81,7 +82,8 @@ function appWithRoutes(
   const { app } = harness().app({ projects: { runScope } })
   const extra = new Hono<AuthEnv>()
   const cookie = cookieSettings(TEST_ORIGIN)
-  const deps = { sessions: harness().store, cookie, runScope, reader: testReader() }
+  const changes = createChangeSlots()
+  const deps = { sessions: harness().store, cookie, runScope, changes, reader: testReader() }
   for (const spec of specs) projectRoute(extra, deps, spec)
   app.route('/', extra)
   return app

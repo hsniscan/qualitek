@@ -10,6 +10,7 @@ import { requireSession, type AuthEnv } from '../auth/routes.ts'
 import type { CookieSettings } from '../auth/session-token.ts'
 import { fail, ok } from '../envelope.ts'
 import type { Logger } from '../logger.ts'
+import type { ChangeSlots } from '../projects/change-slots.ts'
 import { sendError } from '../projects/project-route.ts'
 import { readJsonObject } from '../request-body.ts'
 import { routeOf } from '../route-label.ts'
@@ -19,6 +20,7 @@ import type { AcceptResult, PeopleStore } from './people-store.ts'
 
 export interface InvitationDeps {
   readonly people: PeopleStore
+  readonly changes: ChangeSlots
   readonly address: IpKeyDeps
   readonly sessions: AuthStore
   readonly cookie: CookieSettings
@@ -27,7 +29,7 @@ export interface InvitationDeps {
 
 /** The routes of this file, mounted by createApp at '/api/invitations'. */
 export function invitationRoutes(deps: InvitationDeps): Hono<AuthEnv> {
-  const { people, logger } = deps
+  const { people, changes, logger } = deps
   const app = new Hono<AuthEnv>()
   const ipKey = ipKeyReader(deps.address)
 
@@ -63,11 +65,9 @@ export function invitationRoutes(deps: InvitationDeps): Hono<AuthEnv> {
     if (body === null) return c.json(fail('invalid_request'), 400)
     const inviteKey = inviteKeyHash(body['token'])
     if (inviteKey === null) return sendError(c, failureReply('not_found'))
-    const result = await people.acceptInvitation({
-      tokenHash: c.get('tokenHash'),
-      inviteKey,
-      ipKey: ipKey(c),
-    })
+    // The project is not known before the invitation is read, so the slot is the person's.
+    const args = { tokenHash: c.get('tokenHash'), inviteKey, ipKey: ipKey(c) }
+    const result = await changes.run(c.get('user').userId, () => people.acceptInvitation(args))
     if (!result.ok) return refused(c, result)
     const { outcome, projectId, invitationId } = result
     logger.info(`invitation ${outcome}`, {

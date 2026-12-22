@@ -7,6 +7,7 @@ import type { CookieSettings } from '../auth/session-token.ts'
 import { fail, ok } from '../envelope.ts'
 import type { Logger } from '../logger.ts'
 import { isAccountOwner } from '../projects/account-owner.ts'
+import type { ChangeSlots } from '../projects/change-slots.ts'
 import { parseId } from '../projects/ids.ts'
 import { sendError } from '../projects/project-route.ts'
 import type { ProjectStore } from '../projects/project-store.ts'
@@ -18,6 +19,7 @@ import type { AccountTarget, PeopleStore } from './people-store.ts'
 export interface AccountPeopleDeps {
   readonly people: PeopleStore
   readonly projects: Pick<ProjectStore, 'myAccounts'>
+  readonly changes: ChangeSlots
   readonly sessions: AuthStore
   readonly cookie: CookieSettings
   readonly logger: Logger
@@ -29,7 +31,7 @@ const PEOPLE_PATH = '/api/accounts/:accountId/people'
 
 /** The routes of this file, mounted by createApp at '/'. */
 export function accountPeopleRoutes(deps: AccountPeopleDeps): Hono<AuthEnv> {
-  const { people, projects, logger } = deps
+  const { people, projects, changes, logger } = deps
   const app = new Hono<AuthEnv>()
   const session = requireSession(deps.sessions, deps.cookie)
   const refuse = (c: Context<AuthEnv>, outcome: Failure): Response =>
@@ -65,7 +67,8 @@ export function accountPeopleRoutes(deps: AccountPeopleDeps): Hono<AuthEnv> {
       const input = validateUserId(body)
       if (!input.ok) return c.json(fail('validation_failed', { fields: input.fields }), 400)
       const { userId } = input.value
-      const result = await work({ tokenHash: c.get('tokenHash'), accountId, userId })
+      const target = { tokenHash: c.get('tokenHash'), accountId, userId }
+      const result = await changes.run(accountId, () => work(target))
       if (!result.ok) return refuse(c, result.outcome)
       logger.info(message, { userId: c.get('user').userId, accountId, targetUserId: userId })
       return c.json(ok(result.data))

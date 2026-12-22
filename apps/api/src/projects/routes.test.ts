@@ -14,6 +14,7 @@ import {
   testReader,
   type TestAppOptions,
 } from '../test-support/fakes.ts'
+import { createChangeSlots } from './change-slots.ts'
 import {
   isProjectRouteHandler,
   projectRoute,
@@ -631,6 +632,7 @@ describe('projectRoute', () => {
     sessions: signedIn,
     cookie: { name: 'qk_session', secure: false } as const,
     runScope: (() => Promise.resolve(null)) as ScopeRunner,
+    changes: createChangeSlots(),
     reader: testReader(),
   }
 

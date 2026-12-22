@@ -1,5 +1,6 @@
 // Two paths that lock an account or a project row, at the same moment, never lock each other out
-// (decision 0011 §4, the lock table): what each of them holds, and pairs of them on two connections,
+// (decision 0011 §4, the lock table; decision 0018 for the turn of the project, which comes between
+// the two rows): what each of them holds, and pairs of them on two connections,
 // in both orders. The order is made with locks and barriers, never with time.
 // Not every pair: on these two rows, what two paths do to each other follows from the locks they
 // hold, so each path meets one path of every kind of locking there is, and itself. A new path adds
@@ -17,7 +18,8 @@ import {
   openLane,
   walk,
 } from './helpers/lock-paths.ts'
-import type { Gate, Lane, LockPath, LockScene, RowLock } from './helpers/lock-paths.ts'
+import type { Gate, Lane, LockPath, LockScene, RowLock, Turn } from './helpers/lock-paths.ts'
+import { turnsOf } from './helpers/turns.ts'
 import { LOCK_NOT_AVAILABLE } from './helpers/people-members.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
@@ -66,7 +68,7 @@ interface Walk {
   readonly result: Promise<string>
   readonly act: Gate
   readonly end: Gate
-  /** Resolves when it stands at that gate, waits for a row lock or is over. */
+  /** Resolves when it stands at that gate, waits for a lock, was refused the turn or is over. */
   readonly standsAt: (where: 'act' | 'end') => Promise<void>
 }
 
@@ -89,13 +91,18 @@ function start(l: Lane, { path, at }: Step): Walk {
     reached.add(where)
     return (where === 'act' ? act : end).opened
   }
-  const result = walk(l, path, at, {
-    beforeAct: pause('act'),
-    beforeEnd: pause('end'),
-  }).finally(() => reached.add('over'))
+  // A write waits for its turn in the database from the first moment: in memory it holds nothing and
+  // could lock nobody out. Of two writes on one project the second has no place and asks again.
+  const result = walk(
+    l,
+    path,
+    at,
+    { beforeAct: pause('act'), beforeEnd: pause('end') },
+    { limitMs: 60_000, queueAfterMs: 0, onBusy: () => reached.add('refused') },
+  ).finally(() => reached.add('over'))
   const standsAt = async (where: 'act' | 'end'): Promise<void> => {
     for (let i = 0; i < 2000; i += 1) {
-      if (reached.has(where) || reached.has('over')) return
+      if (reached.has(where) || reached.has('refused') || reached.has('over')) return
       const r = await owner.query<{ waiting: boolean }>(
         `select wait_event_type = 'Lock' as waiting from pg_stat_activity where pid = $1`,
         [l.pid],
@@ -125,18 +132,21 @@ async function sideBySide(first: Step, next: Step): Promise<readonly string[]> {
   return Promise.all([one.result, two.result])
 }
 
+/** What two walks are stopped at: a row, or the turn of a project. */
+type Stop = 'account' | 'project' | 'turn'
+const STOP: Readonly<Record<Stop, string>> = {
+  account: 'select 1 from account where id = $1 for update',
+  project: 'select 1 from project where id = $1 for update',
+  turn: 'select pg_advisory_xact_lock(app_project_lock_key($1))',
+}
+
 /**
- * Both run into the same locked row, in this order, and are let go together: whichever lock comes
- * after that row is taken while the other one is on its way.
+ * Both run into the same lock, in this order, and are let go together: whichever lock comes after
+ * that one is taken while the other walk is on its way.
  */
-async function behind(
-  table: 'account' | 'project',
-  id: string,
-  first: Step,
-  next: Step,
-): Promise<readonly string[]> {
+async function behind(stop: Stop, id: string, first: Step, next: Step): Promise<readonly string[]> {
   await holder.query('begin')
-  await holder.query(`select 1 from ${table} where id = $1 for update`, [id])
+  await holder.query(STOP[stop], [id])
   const walks: Walk[] = []
   for (const [i, step] of [first, next].entries()) {
     const w = start(lane(i === 0 ? 0 : 1), step)
@@ -151,7 +161,7 @@ async function behind(
 
 /** The locks of a path, as one word: paths with the same word are of one kind. */
 const kindOf = (path: LockPath): string =>
-  [path.account, path.project, path.secondProject ?? 'none'].join(' / ')
+  [path.account, path.turn, path.project, path.secondProject ?? 'none'].join(' / ')
 
 /** The first path of every kind. */
 const KINDS: ReadonlySet<LockPath> = new Set(
@@ -186,23 +196,44 @@ const heldOn = async (table: 'account' | 'project', id: string): Promise<RowLock
   return 'none'
 }
 
+/** The turns a path has, by project; one that has none has no other advisory lock either. */
+const turnsBy = (turn: Turn, inSecond: Turn = 'none'): Readonly<Record<string, Turn>> => ({
+  ...(turn === 'none' ? {} : { [scene.at.projectId]: turn }),
+  ...(inSecond === 'none' ? {} : { [second.at.projectId]: inSecond }),
+})
+
 describe('what each path holds', () => {
   const held = async (): Promise<readonly RowLock[]> => [
     await heldOn('account', scene.at.accountId),
     await heldOn('project', scene.at.projectId),
     await heldOn('project', second.at.projectId),
   ]
+  const turns = (): Promise<Readonly<Record<string, string>>> =>
+    turnsOf(owner, lane(0).pid, [scene.at.projectId, second.at.projectId])
 
   it.each(PATHS)('%s', async (_name, path) => {
     const w = start(lane(0), here(path))
     await w.standsAt('act')
     // Only a route that writes records comes to its handler with the project locked.
     expect(await held()).toEqual(['none', path.scope === 'record' ? 'share' : 'none', 'none'])
+    expect(await turns()).toEqual(turnsBy(path.scope === 'record' ? 'shared' : 'none'))
     w.act.open()
     await w.standsAt('end')
     expect(await held()).toEqual([path.account, path.project, path.secondProject ?? 'none'])
+    // The turn of every project whose row is locked, and no other.
+    const inSecond = path.secondProject === undefined ? 'none' : path.turn
+    expect(await turns()).toEqual(turnsBy(path.turn, inSecond))
     w.end.open()
     expect(await w.result).toBe(path.outcome)
+    // It ends with the transaction: the next request on this connection does not have it.
+    expect(await turns()).toEqual({})
+  })
+
+  it('whoever locks the project row has the turn, alone for a change', () => {
+    for (const [name, path] of PATHS) {
+      const turn = { none: 'none', share: 'shared', 'no key update': 'exclusive' } as const
+      expect(path.turn, name).toBe(turn[path.project as keyof typeof turn])
+    }
   })
 
   it('every function of the application role that can lock has its path', async () => {
@@ -223,6 +254,24 @@ describe('what each path holds', () => {
 
 // Two paths that both have the project's row first cannot meet in another order on what is below it.
 describe('waiting for the project, a path holds nothing below it', () => {
+  it.each(PATHS.filter(([, path]) => path.turn !== 'none'))(
+    '%s: waiting for the turn, not the project row either',
+    async (_name, path) => {
+      const { projectId } = scene.at
+      await holder.query('begin')
+      await holder.query(STOP.turn, [projectId])
+      const w = start(lane(0), here(path))
+      w.act.open()
+      await w.standsAt('end')
+      const free = await holder.query('select 1 from project where id = $1 for update nowait', [
+        projectId,
+      ])
+      expect(free.rowCount).toBe(1)
+      await holder.query('rollback')
+      w.end.open()
+      expect(await w.result).toBe(path.outcome)
+    },
+  )
   const BELOW = ['party', 'invitation', 'project_member'] as const
 
   it.each(PATHS.filter(([, path]) => path.project !== 'none'))('%s', async (_name, path) => {
@@ -273,6 +322,7 @@ describe('no deadlock', () => {
     const { accountId, projectId } = scene.at
     expect(await sideBySide(a, b), 'both in their scopes').toEqual(both)
     expect(await behind('account', accountId, a, b), 'behind the account').toEqual(both)
+    expect(await behind('turn', projectId, a, b), 'behind the turn').toEqual(both)
     expect(await behind('project', projectId, a, b), 'behind the project').toEqual(both)
   })
 })
@@ -284,10 +334,12 @@ describe('taking a person out of an account, which locks two projects', () => {
   it.each(others)('and %s, in either project and either order', async (name) => {
     const [out, other] = [LOCK_PATHS[removal], LOCK_PATHS[name]]
     if (out === undefined || other === undefined) throw new Error('no such path')
-    const rows = [
+    const locks = [
       ['account', scene.at.accountId],
       ['project', scene.at.projectId],
       ['project', second.at.projectId],
+      ['turn', scene.at.projectId],
+      ['turn', second.at.projectId],
     ] as const
     for (const at of [scene, second]) {
       for (const [first, next] of [
@@ -296,7 +348,7 @@ describe('taking a person out of an account, which locks two projects', () => {
       ] as const) {
         const both = [first.path.outcome, next.path.outcome]
         expect(await sideBySide(first, next)).toEqual(both)
-        for (const [table, id] of rows) expect(await behind(table, id, first, next)).toEqual(both)
+        for (const [stop, id] of locks) expect(await behind(stop, id, first, next)).toEqual(both)
       }
     }
   })
@@ -326,6 +378,7 @@ describe('packages that go through', () => {
       path.account,
       path.project,
     ])
+    expect(await turnsOf(owner, lane(0).pid, [projectId])).toEqual({ [projectId]: path.turn })
     w.end.open()
     expect(await w.result).toBe(outcome)
   })

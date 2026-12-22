@@ -12,6 +12,7 @@ import type { AuthDeps } from '../auth/routes.ts'
 import { createDatabase, DEFAULT_POOL_OPTIONS, type PoolOptions } from '../database.ts'
 import type { Logger } from '../logger.ts'
 import { createPgPeopleStore, type PeopleStore } from '../people/people-store.ts'
+import type { ChangeSlots } from '../projects/change-slots.ts'
 import type { ScopeRunner } from '../projects/project-route.ts'
 import { createPgProjectStore, type ProjectStore } from '../projects/project-store.ts'
 import { TEST_ORIGIN, TEST_SECRET, silentLogger, spyHasher, type SpyHasher } from './fakes.ts'
@@ -42,6 +43,7 @@ export interface HarnessAppOptions {
   readonly people?: Partial<PeopleStore>
   /** The small made-up catalog unless a test gives another one. */
   readonly packages?: PackagesDeps
+  readonly changes?: ChangeSlots
 }
 
 export async function createDbHarness(): Promise<DbHarness> {
@@ -89,6 +91,7 @@ export async function createDbHarness(): Promise<DbHarness> {
         projects: { store: projectStore, runScope, ...options.projects },
         people: { ...peopleStore, ...options.people },
         packages: options.packages ?? testPackagesDeps(),
+        ...(options.changes === undefined ? {} : { changes: options.changes }),
       })
       return { app, hasher }
     },

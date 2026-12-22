@@ -171,9 +171,17 @@ export async function backendPid(client: pg.ClientBase): Promise<number> {
   return r.rows[0]?.pid ?? -1
 }
 
-/** Returns once the backend waits for a lock (never a fixed sleep); fails if it never does. */
-export async function untilWaiting(owner: pg.ClientBase, pid: number): Promise<void> {
+/**
+ * Returns once the backend waits for a lock (never a fixed sleep), or `held` says that it waits
+ * somewhere else; fails if it never does.
+ */
+export async function untilWaiting(
+  owner: pg.ClientBase,
+  pid: number,
+  held: () => boolean = () => false,
+): Promise<void> {
   for (let i = 0; i < 200; i += 1) {
+    if (held()) return
     const r = await owner.query<{ waiting: boolean }>(
       `select wait_event_type = 'Lock' as waiting from pg_stat_activity where pid = $1`,
       [pid],
