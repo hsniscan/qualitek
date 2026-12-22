@@ -63,8 +63,7 @@ const tr = {
   account_create_pending: 'Firma hesabı oluşturuluyor…',
   account_name_label: 'Firma hesabı adı',
   account_name_hint: 'Şirketinizin ya da ekibinizin adı.',
-  account_limit_reached:
-    'Açabileceğiniz firma hesabı sayısına ulaştınız. Daha fazlası için destek ile iletişime geçin.',
+  account_limit_reached: 'Açabileceğiniz firma hesabı sayısına ulaştınız.',
   account_role_owner: 'Hesap sahibi',
   account_role_project_manager: 'Proje yöneticisi',
   account_role_member: 'Üye',
@@ -90,8 +89,7 @@ const tr = {
   project_status_archived: 'Arşivlendi',
   project_setup_pending: 'Kurulum bekliyor',
   project_setup_pending_help: 'Bu projeye henüz hazır paket kurulmadı.',
-  project_limit_reached:
-    'Bu firma hesabında açılabilecek proje sayısına ulaşıldı. Daha fazlası için destek ile iletişime geçin.',
+  project_limit_reached: 'Bu firma hesabında açılabilecek proje sayısına ulaşıldı.',
   project_not_found: 'Proje bulunamadı ya da bu projeye erişiminiz yok.',
 
   list_separator: ', ',
@@ -151,8 +149,7 @@ const tr = {
   error_forbidden: 'Bu işlem için yetkiniz yok.',
   error_conflict: 'Bu form artık gönderilemiyor. Sayfayı yenileyip yeniden deneyin.',
   error_code_taken: 'Bu proje kodu bu firma hesabında kullanılıyor.',
-  error_limit_reached:
-    'İzin verilen sayıya ulaşıldığı için yenisi açılamıyor. Daha fazlası için destek ile iletişime geçin.',
+  error_limit_reached: 'İzin verilen sayıya ulaşıldığı için yenisi açılamıyor.',
   error_rate_limited: 'Çok sık denediniz. Lütfen biraz sonra yeniden deneyin.',
   error_rate_limited_one: 'Çok sık denediniz. {minutes} dakika sonra yeniden deneyin.',
   error_rate_limited_other: 'Çok sık denediniz. {minutes} dakika sonra yeniden deneyin.',
@@ -272,8 +269,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   account_create_pending: 'Creating company account…',
   account_name_label: 'Company account name',
   account_name_hint: 'The name of your business or team.',
-  account_limit_reached:
-    'You have reached the number of company accounts you can create. Contact support if you need more.',
+  account_limit_reached: 'You have reached the number of company accounts you can create.',
   account_role_owner: 'Account owner',
   account_role_project_manager: 'Project manager',
   account_role_member: 'Member',
@@ -299,8 +295,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   project_status_archived: 'Archived',
   project_setup_pending: 'Setup pending',
   project_setup_pending_help: 'No ready-made package has been installed in this project yet.',
-  project_limit_reached:
-    'This company account has reached the number of projects it can have. Contact support if you need more.',
+  project_limit_reached: 'This company account has reached the number of projects it can have.',
   project_not_found: 'The project was not found, or you do not have access to it.',
 
   list_separator: ', ',
@@ -360,8 +355,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_forbidden: 'You do not have permission for this action.',
   error_conflict: 'This form can no longer be submitted. Reload the page and try again.',
   error_code_taken: 'This project code is already used in this company account.',
-  error_limit_reached:
-    'The allowed number has been reached, so no more can be created. Contact support if you need more.',
+  error_limit_reached: 'The allowed number has been reached, so no more can be created.',
   error_rate_limited: 'Too many attempts. Please try again a little later.',
   error_rate_limited_one: 'Too many attempts. Please try again in {minutes} minute.',
   error_rate_limited_other: 'Too many attempts. Please try again in {minutes} minutes.',
