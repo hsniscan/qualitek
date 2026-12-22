@@ -25,7 +25,10 @@ const crew = projectRole({
   seesAll: false,
 })
 const reader = projectRole({ key: 'reader', partyKind: 'any', seesAll: true })
-const people = projectPeople({ parties, roles: [plain, boss, crew, reader], members: [] })
+// A role of another side: it sees everything and needs its party all the same.
+const watcher = projectRole({ key: 'watcher', partyKind: 'client', needsParty: true })
+const roles = [plain, boss, crew, reader, watcher]
+const people = projectPeople({ parties, roles, members: [] })
 
 describe('blockedBy', () => {
   it.each([
@@ -35,6 +38,9 @@ describe('blockedBy', () => {
     [crew, sub, null],
     [crew, null, 'needs_party'],
     [plain, null, null],
+    [watcher, null, 'needs_party'],
+    [watcher, client, null],
+    [watcher, main, 'party_kind'],
     [{ ...plain, assignable: false }, main, 'restricted'],
     [{ ...plain, assignable: false }, sub, 'restricted'],
   ] as const)('%#', (role, chosen, reason) => {
@@ -54,6 +60,13 @@ describe('possible', () => {
       roleKeys: ['plain'],
     })
     expect(possible(people, { partyId: 'gone', roleKeys: ['crew', 'plain'] })).toEqual({
+      partyId: null,
+      roleKeys: ['plain'],
+    })
+  })
+
+  it('drops a role that needs a party when there is none, whatever it sees', () => {
+    expect(possible(people, { partyId: null, roleKeys: ['watcher', 'plain'] })).toEqual({
       partyId: null,
       roleKeys: ['plain'],
     })

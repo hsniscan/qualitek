@@ -1,6 +1,6 @@
 // Helpers for the tests of parties, invitations and who manages the people of a project (decision
 // 0013, İş 3d-2a). Every value is made up (rule 9), role ids included: the functions find a role by
-// its fields, never by its id (rule 1). The private helpers of 0014 are called as the owner, the
+// its fields, never by its id (rule 1). The private helpers of 0014 and 0017 are called as the owner, the
 // four functions as the application role.
 import { randomBytes, randomUUID } from 'node:crypto'
 import type pg from 'pg'
@@ -39,6 +39,7 @@ export const PEOPLE_HELPERS: Readonly<Record<string, string>> = {
   invitation_frozen: '',
   app_definition_roles: 'p_project_id uuid',
   app_role_is_restricted: 'p_role jsonb',
+  app_role_needs_party: 'p_role jsonb',
   app_roles_restricted: 'p_project_id uuid, p_role_keys text[]',
   app_people_level: 'p_user uuid, p_project_id uuid',
   app_person_is_removed: 'p_user uuid, p_account uuid',

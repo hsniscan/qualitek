@@ -304,6 +304,20 @@ describe('outdated: the sender could not open it any more', () => {
     expect((await accept(user, invitation)).outcome).toBe('accepted')
   })
 
+  it('a manager whose role needs a party and who has none, a row from before the rule', async () => {
+    const lead = plainRole({ party_kind: 'client', manage_users: true })
+    await setRoles(owner, at, { ...ROLES, client_lead: lead })
+    const former = await memberOf(app, owner, at, { roles: ['client_lead'] })
+    const invitation = await send({ by: former.id })
+    const user = await registered(app, invitation.email)
+    await outdated(invitation, user)
+    await owner.query('update project_member set party_id = $1 where user_id = $2', [
+      client,
+      former.id,
+    ])
+    expect((await accept(user, invitation)).outcome).toBe('accepted')
+  })
+
   it('an owner who is none any more; one who still manages the project gives what a manager may', async () => {
     const second = await addSecondOwner(app, owner, at.accountId)
     const plain = await send({ by: second.id })

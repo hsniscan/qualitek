@@ -26,14 +26,17 @@ import {
   bodies,
   buttonIn,
   CHANGE_MEMBER,
+  clientParty,
   dialog,
   expand,
   focusedText,
   hasButton,
   JOIN,
+  mainParty,
   openDialog,
   openProjectPeople,
   owner,
+  PARTY_CLIENT,
   PARTY_SUB,
   people,
   PEOPLE,
@@ -41,6 +44,7 @@ import {
   row,
   said,
   second,
+  subParty,
 } from './test-support.ts'
 
 // Role and party of a member, coming back to the project, and the owner's own role (decision
@@ -359,6 +363,59 @@ describe('a role for the owner', () => {
     expect(bodies(api, JOIN)).toEqual([{ roleKeys: ['checker'], partyId: null }])
     expect(hasButton(getContainer(), tr.people_join_open)).toBe(false)
     expect(focusedText()).toBe(tr.people_members_heading)
+  })
+
+  it.each([
+    ['crew', PARTY_SUB],
+    ['inspector', PARTY_CLIENT],
+  ])('of another side is closed until its party is chosen: %s', async (key, partyId) => {
+    const api = await openProjectPeople({
+      people: people({ members: [second], parties: [mainParty, subParty, clientParty] }),
+      routes: { [JOIN]: ok({ member: { ...owner, roleKeys: [key], partyId } }) },
+    })
+    await click(button(tr.people_join_open))
+    const closed = async (): Promise<void> => {
+      expect(party().value).toBe('')
+      expect(roleBox(key).getAttribute('aria-disabled')).toBe('true')
+      expect(describedBy(roleBox(key))).toContain(tr.field_party_id_party_required)
+      await click(roleBox(key))
+      expect(roleBox(key).checked).toBe(false)
+    }
+    await closed()
+    await submit(form())
+    expect(api.calledWith(JOIN)).toHaveLength(0)
+
+    choose(party(), partyId)
+    expect(roleBox(key).getAttribute('aria-disabled')).toBe('false')
+    await click(roleBox(key))
+    expect(roleBox(key).checked).toBe(true)
+    // Without the party the role is gone from the choice again.
+    choose(party(), '')
+    await closed()
+    choose(party(), partyId)
+    await click(roleBox(key))
+    await submit(form())
+    expect(bodies(api, JOIN)).toEqual([{ roleKeys: [key], partyId }])
+  })
+
+  it('from before the rule, without a party, is not kept by saving: the party comes first', async () => {
+    const old = { ...owner, roleKeys: ['inspector'] }
+    const api = await openProjectPeople({
+      people: people({ members: [old, second], parties: [mainParty, clientParty] }),
+      routes: { [CHANGE_MEMBER]: ok({ member: { ...old, partyId: PARTY_CLIENT } }) },
+    })
+    expect(row(user.displayName).textContent).toContain('Gözlemci')
+    await click(buttonIn(row(user.displayName), tr.people_change_open))
+    expect(roleBox('inspector').checked).toBe(false)
+    expect(describedBy(roleBox('inspector'))).toContain(tr.field_party_id_party_required)
+    await submit(form())
+    expect(api.calledWith(CHANGE_MEMBER)).toHaveLength(0)
+    choose(party(), PARTY_CLIENT)
+    await click(roleBox('inspector'))
+    await submit(form())
+    expect(bodies(api, CHANGE_MEMBER)).toEqual([
+      { memberId: old.id, expectActive: true, roleKeys: ['inspector'], partyId: PARTY_CLIENT },
+    ])
   })
 
   it.each([
