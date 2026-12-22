@@ -53,6 +53,8 @@ async function timed(work: () => Promise<void>): Promise<number> {
 
 const WANTED = 5
 const MAX_RUNS = 60
+/** Above this share of idle processor time the machine is quiet. */
+const QUIET = 0.5
 
 /** The processor time of the whole machine so far. */
 function processorTime(): { readonly idle: number; readonly all: number } {
@@ -66,6 +68,10 @@ function processorTime(): { readonly idle: number; readonly all: number } {
 interface Measured {
   /** The slowest of the five fastest runs. */
   readonly ms: number
+  /** The share of the runs over the limit. */
+  readonly slowShare: number
+  /** The machine had room, so slow runs are the code's own. */
+  readonly quiet: boolean
   /** The times and how busy the machine was; shown when the limit is not met. */
   readonly note: string
 }
@@ -98,7 +104,14 @@ async function fastestFive(
     `${what}: five fastest of ${String(times.length)} runs, ms: ${shown}; ` +
     `idle processor time ${(idle * 100).toFixed(0)} %`
   process.stdout.write(`${note}\n`)
-  return { ms, note }
+  const slowShare = times.filter((t) => t >= limitMs).length / times.length
+  return { ms, slowShare, quiet: idle > QUIET, note }
+}
+
+/** Five runs under the limit; on a quiet machine most of all runs too, or the code is slow at times. */
+function expectWithin(measured: Measured, limitMs: number): void {
+  expect(measured.ms, measured.note).toBeLessThan(limitMs)
+  if (measured.quiet) expect(measured.slowShare, measured.note).toBeLessThan(0.5)
 }
 
 describe('installing (decision 0012 §10)', () => {
@@ -125,7 +138,7 @@ describe('installing (decision 0012 §10)', () => {
         })
       },
     )
-    expect(measured.ms, measured.note).toBeLessThan(500)
+    expectWithin(measured, 500)
   })
 })
 
@@ -166,13 +179,16 @@ async function fillAnotherProject(own: OwnedProject): Promise<void> {
   })
 }
 
-/** The plan of every query of the undo check, run in the project's scope as the application role. */
+/** The text and the plan of every query of the undo check, in the project's scope. */
 async function plans(own: OwnedProject): Promise<Readonly<Record<string, string>>> {
   const tokenHash = tokenHashFromCookie(own.user.token)
   if (tokenHash === null) throw new Error('no session')
   const read = async (tx: ScopedDb): Promise<Readonly<Record<string, string>>> => {
     const found: Record<string, string> = {}
     for (const { table, query } of stopQueries(own.projectId)) {
+      // The project's id is a parameter in subqueries too. A plan that reads the whole table is
+      // chosen only now and then, so the plans below would not show it every time.
+      expect(query.compile(tx).sql, table).not.toMatch(/=\s*\w+\."?project_id/)
       const plan = await sql<{ readonly 'QUERY PLAN': string }>`explain ${query}`.execute(tx)
       found[table] = plan.rows.map((r) => r['QUERY PLAN']).join('\n')
     }
@@ -231,7 +247,7 @@ describe('reading an installed project next to a large one (decision 0012 §10)'
         expect(view.install?.canRevert).toBe(true)
       }),
     )
-    expect(measured.ms, measured.note).toBeLessThan(100)
+    expectWithin(measured, 100)
   })
 
   it('reads only its own rows', async () => {
