@@ -155,7 +155,9 @@ describe('project page', () => {
   it('says it cannot tell a missing project from one without access on 404', async () => {
     await openProject(fail(404, 'not_found'))
 
-    expect(heading()).toBe(tr.project_not_found)
+    expect(heading()).toBe(tr.project_label)
+    expect(document.title).toBe(`${tr.project_label} – ${tr.app_title}`)
+    expect(alertText()).toBe(tr.project_not_found)
     expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
   })
 

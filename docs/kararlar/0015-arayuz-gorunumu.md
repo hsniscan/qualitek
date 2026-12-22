@@ -65,6 +65,7 @@ Seçenek resimlerindeki giriş kenarı (`#BFC7D8`) kullanılmaz: beyazda 3:1'in 
 - **Firma hesabı bölümü:** başlık şeridi (ad, rol, "Yeni proje"), altında proje satırları. Satır ad, kod, saat dilimi ve durum taşır; satırın tamamı tıklanır ama bağlantı proje adıdır (ekran okuyucu her satırda bir bağlantı duyar).
 - **Boş değer** ("—") yerine alan boş bırakılmaz ve çizgi de konmaz: listede hiç yazılmaz, proje bilgilerinde "Belirtilmemiş" yazar.
 - **Bağlantılar** altı çizili değildir; yalnız cümle içindeki bağlantı altı çizili kalır (yalnız renkle ayrılan bağlantı fark edilmez).
+- **Satırda yinelenen işlemler** ("Projeden çıkar", "Geri çek" gibi) çerçevesiz düğmedir: yalnız vurgu renginde yazı, üzerine gelince hafif vurgu zemini; yüksekliği öteki düğmelerle aynıdır. Her satırda çerçeve, adları boğardı. Yüksek karşıtlık kipinde kenar çizilir. Kullanılamayan düğme yerinde soluk durur ve nedeni yanında yazar.
 - **Durum** her zaman yazıyla söylenir; renk ve nokta yalnız yineler.
 - **Giriş ve kayıt:** lacivert zeminde ortada tek yuvarlak kart.
 - **Simgeler** satır içi SVG'dir, simge kitaplığı eklenmez; yazısı olmayan düğmenin adı `aria-label` ile verilir.

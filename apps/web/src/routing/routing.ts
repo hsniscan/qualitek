@@ -169,8 +169,15 @@ function signedInPage(pathname: string): Page | null {
   return null
 }
 
-/** The page for an address ("/path?query") and, when the address is wrong, where to move it. */
-export function resolveRoute(location: string, session: SessionKind): Route {
+/**
+ * The page for an address ("/path?query") and, when the address is wrong, where to move it.
+ * `forgetPlace`: signed out by choice, so signing in does not lead back to where they were.
+ */
+export function resolveRoute(
+  location: string,
+  session: SessionKind,
+  { forgetPlace = false }: { readonly forgetPlace?: boolean } = {},
+): Route {
   if (session === 'loading') return { page: { name: 'loading' }, redirect: null }
   const url = new URL(location, BASE)
   const { pathname } = url
@@ -178,7 +185,7 @@ export function resolveRoute(location: string, session: SessionKind): Route {
     const open = SIGNED_OUT_PAGES.get(pathname)
     if (open !== undefined) return { page: open, redirect: null }
     const back = `${pathname}${url.search}`
-    const redirect = back === PATHS.home ? PATHS.login : withNext(PATHS.login, back)
+    const redirect = forgetPlace || back === PATHS.home ? PATHS.login : withNext(PATHS.login, back)
     return { page: { name: 'login' }, redirect }
   }
   if (pathname === PATHS.login || pathname === PATHS.register) {

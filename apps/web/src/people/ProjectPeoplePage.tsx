@@ -2,11 +2,10 @@ import type { ReactElement } from 'react'
 import type { AuthUser } from '../api/auth-client.ts'
 import type { ProjectPeopleClient } from '../api/project-people-client.ts'
 import type { ProjectsClient } from '../api/projects-client.ts'
-import { FormAlert } from '../auth/FormAlert.tsx'
+import { AlertBox, FormAlert } from '../auth/FormAlert.tsx'
 import type { Translate } from '../messages.ts'
 import { BackLink } from '../projects/ProjectPage.tsx'
 import { followLink, projectPath } from '../routing/routing.ts'
-import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { ChevronLeftIcon, PlusIcon } from '../ui/icons.tsx'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { openerId, PAGE_BLOCKED } from './editor.ts'
@@ -52,23 +51,23 @@ export function ProjectPeoplePage(props: ProjectPeoplePageProps): ReactElement {
   const { loaded, retry } = store
   const actions = useProjectPeopleActions(t, client, projectId, store)
   const missing = loaded.kind === 'error' && loaded.error.code === 'not_found'
-  useDocumentTitle(missing ? documentTitle(t, t('project_not_found')) : null)
 
-  let body: ReactElement | null = null
+  let body: ReactElement
   if (loaded.kind === 'loading') body = <Placeholder t={t} className="list-placeholder" />
   else if (loaded.kind === 'ready') {
     body = <ProjectPeopleView t={t} user={user} data={loaded.data} actions={actions} />
   } else if (loaded.error.code === 'forbidden') {
     // Asking again cannot help someone who may not see the people of this project.
     body = <FormAlert t={t} error={loaded.error} />
-  } else if (!missing) body = <LoadError t={t} error={loaded.error} onRetry={retry} />
+  } else if (missing) body = <AlertBox lines={[t('project_not_found')]} />
+  else body = <LoadError t={t} error={loaded.error} onRetry={retry} />
 
   // The heading keeps its place in every state, and with it the focus.
   return (
     <>
       {missing ? <BackLink t={t} top /> : <BackToProject t={t} projectId={projectId} />}
       <PageHeader
-        title={t(missing ? 'project_not_found' : 'project_people_heading')}
+        title={t('project_people_heading')}
         action={
           loaded.kind === 'ready' && actions.editor !== 'invite' ? (
             <ActionButton

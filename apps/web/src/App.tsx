@@ -52,10 +52,11 @@ export interface AppProps {
   readonly loadHealth: () => Promise<HealthState>
 }
 
+/** Short names, as in the tab of the page itself; the page says in a sentence what is wrong. */
 const NOT_FOUND_TITLE = {
-  project: 'project_not_found',
+  project: 'project_label',
   account: 'project_new',
-  accountPeople: 'account_people_not_found',
+  accountPeople: 'account_people_heading',
 } as const satisfies Record<Extract<Page, { name: 'notFound' }>['what'], MessageKey>
 
 /** What the tab title names; null for the session check, undefined where the page sets it. */
@@ -118,7 +119,8 @@ export function App(props: AppProps): ReactElement {
   const { state } = session
   const locale = state.kind === 'signedIn' ? state.user.locale : pageLocale
   const t = useMemo(() => translator(locale), [locale])
-  const route = resolveRoute(location, state.kind)
+  const forgetPlace = state.kind === 'signedOut' && state.byChoice === true
+  const route = resolveRoute(location, state.kind, { forgetPlace })
 
   useEffect(() => {
     if (route.redirect !== null && route.redirect !== location) {

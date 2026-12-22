@@ -160,7 +160,9 @@ describe('taking someone out of the company account', () => {
     await ask()
     api.routes.set(ACCOUNT_PEOPLE, fail(403, 'forbidden'))
     await confirm()
-    expect(getContainer().querySelector('h1')?.textContent).toBe(tr.account_people_not_found)
+    expect(getContainer().querySelector('h1')?.textContent).toBe(tr.account_people_heading)
+    expect(alertText()).toBe(tr.account_people_not_found)
+    expect(text()).not.toContain('Saha Kişisi')
   })
 })
 

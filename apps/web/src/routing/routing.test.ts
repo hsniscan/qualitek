@@ -71,6 +71,17 @@ describe('resolveRoute when signed out', () => {
     })
   })
 
+  it('leaves the place out for someone who signed out by choice', () => {
+    for (const path of [`/projects/${PROJECT_1}?tab=a`, '/', '/no/such/page']) {
+      expect(resolveRoute(path, 'signedOut', { forgetPlace: true }), path).toEqual({
+        page: { name: 'login' },
+        redirect: '/login',
+      })
+    }
+    // The invitation page is not a place of theirs: it stays.
+    expect(resolveRoute('/invite', 'signedOut', { forgetPlace: true }).redirect).toBeNull()
+  })
+
   it('sends / to plain /login: home is where login goes anyway', () => {
     expect(resolveRoute('/', 'signedOut')).toEqual({ page: { name: 'login' }, redirect: '/login' })
   })

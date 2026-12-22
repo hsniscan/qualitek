@@ -13,6 +13,7 @@ import { useRequestId } from '../projects/form-support.ts'
 import {
   INVITATIONS_HEADING,
   INVITE_LINK_HEADING,
+  lostPerson,
   memberEditor,
   MEMBERS_HEADING,
   openerId,
@@ -84,7 +85,7 @@ export function useProjectPeopleActions(
   const [editor, setEditor] = useState<Editor | null>(null)
   // The same for an answer that arrives later: which form is open then.
   const openNow = useRef<Editor | null>(null)
-  const [question, ask] = useState<ProjectQuestion | null>(null)
+  const [question, setQuestion] = useState<ProjectQuestion | null>(null)
   const [created, setCreated] = useState<CreatedInvitation | null>(null)
   const [renewing, setRenewing] = useState<string | null>(null)
   const action = usePageAction()
@@ -103,6 +104,19 @@ export function useProjectPeopleActions(
   const leave = (from: Editor): void => {
     if (openNow.current === from) change(null)
   }
+
+  /** The page has said that this form is gone; the next thing someone does ends that. */
+  const forgetLost = useCallback((): void => {
+    if (lostPerson(openNow.current, newest()?.people.members ?? []) !== null) change(null)
+  }, [newest, change])
+
+  const ask = useCallback(
+    (next: ProjectQuestion | null) => {
+      forgetLost()
+      setQuestion(next)
+    },
+    [forgetLost],
+  )
 
   const open = useCallback(
     (next: Editor) => {
@@ -130,7 +144,7 @@ export function useProjectPeopleActions(
     say(null)
     const result = await work
     // Before the answer is shown: an open dialog would keep focus away from it.
-    if (from === undefined) ask(null)
+    if (from === undefined) setQuestion(null)
     else report(result, from, isOver?.())
     if (result.ok) {
       if (from !== undefined) {
@@ -170,6 +184,7 @@ export function useProjectPeopleActions(
 
   const renew = ({ id, email, roleKeys, partyId }: Invitation): void => {
     if (email === null || action.pending) return
+    forgetLost()
     setRenewing(id)
     void action
       .run(async () => {

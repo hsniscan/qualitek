@@ -20,6 +20,7 @@ import {
   buttonIn,
   CHANGE_MEMBER,
   DEACTIVATE,
+  expand,
   INVITE,
   LINK,
   openDialog,
@@ -125,5 +126,65 @@ describe('an open form', () => {
     await click(buttonIn(row(owner.displayName), tr.people_deactivate_open))
     await held.release(ok({ member: second }))
     expect(openDialog().textContent).toContain(owner.email)
+  })
+})
+
+describe('an open form whose person is not in that list any more', () => {
+  const LOST = `${NAME} adlı kişinin durumu siz bakarken değişti; açık form kapandı. Listeyi denetleyin.`
+  const gone = { ...second, active: false }
+  const revoke = async (): Promise<void> => {
+    await click(button(tr.people_invitation_revoke))
+    await click(buttonIn(openDialog(), tr.people_invitation_revoke))
+  }
+
+  it('goes, and the page says whose it was; it does not turn into another form', async () => {
+    const api = await openProjectPeople({ people: list, routes: { [REVOKE]: ok(null) } })
+    await click(buttonIn(row(NAME), tr.people_change_open))
+    api.routes.set(PEOPLE, ok({ ...list, members: [owner, gone] }))
+    await revoke()
+    expect(said()).toBe(tr.people_saved)
+    expect(alertText()).toBe(LOST)
+    expand('Pasif üyeler (1)')
+    expect(row(NAME).querySelector('form')).toBeNull()
+
+    // The next thing someone does ends the message.
+    await click(buttonIn(row(NAME), tr.people_reactivate_open))
+    expect(alertText()).toBe('')
+    expect(row(NAME).querySelector('form')).not.toBeNull()
+  })
+
+  it('goes the other way too: the form of someone who has come back', async () => {
+    const before = { ...list, members: [owner, gone] }
+    const api = await openProjectPeople({ people: before, routes: { [REVOKE]: ok(null) } })
+    expand('Pasif üyeler (1)')
+    await click(buttonIn(row(NAME), tr.people_reactivate_open))
+    api.routes.set(PEOPLE, ok(list))
+    await revoke()
+    expect(alertText()).toBe(LOST)
+    expect(row(NAME).querySelector('form')).toBeNull()
+    await click(buttonIn(row(NAME), tr.people_deactivate_open))
+    expect(alertText()).toBe('')
+  })
+
+  it('is said after a new link too, whose list arrives on its own', async () => {
+    const api = await openProjectPeople({ people: list, routes: { [INVITE]: renewed } })
+    await click(buttonIn(row(NAME), tr.people_change_open))
+    api.routes.set(PEOPLE, ok({ ...list, members: [owner, gone] }))
+    await click(button(tr.people_invitation_renew))
+    expect(alertText()).toBe(LOST)
+  })
+
+  it('is not said about the form that did it', async () => {
+    const before = { ...list, members: [owner, gone] }
+    const api = await openProjectPeople({
+      people: before,
+      routes: { [CHANGE_MEMBER]: ok({ member: second }) },
+    })
+    expand('Pasif üyeler (1)')
+    await click(buttonIn(row(NAME), tr.people_reactivate_open))
+    api.routes.set(PEOPLE, ok(list))
+    await submit(form())
+    expect(alertText()).toBe('')
+    expect(said()).toBe(tr.people_saved)
   })
 })
