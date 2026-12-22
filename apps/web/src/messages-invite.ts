@@ -19,7 +19,8 @@ export const inviteTr = {
     'Davetin yapıldığı adres: {email}. Çıkış yapıp o adresle giriş yapın, sonra daveti kabul edin.',
   invite_page_already_member: 'Zaten bu projedesiniz.',
   invite_page_open_project: 'Projeye git',
-  invite_page_no_link: 'Davet bağlantısı eksik. Size gönderilen bağlantıyı yeniden açın.',
+  invite_page_no_link:
+    'Açık bir davet yok. Davet bağlantınız varsa yeniden açın. Projeye zaten katıldıysanız projelerinize gidin.',
   invite_page_not_found:
     'Bu davet bulunamadı. Bağlantıyı eksiksiz açtığınızdan emin olun ya da davet eden kişiden yeni bağlantı isteyin.',
 } as const
@@ -40,7 +41,8 @@ export const inviteEn: Readonly<Record<keyof typeof inviteTr, string>> = {
     'The invitation was made to {email}. Sign out, sign in with that address, then accept the invitation.',
   invite_page_already_member: 'You are already in this project.',
   invite_page_open_project: 'Go to the project',
-  invite_page_no_link: 'The invitation link is incomplete. Open the link you were sent again.',
+  invite_page_no_link:
+    'There is no open invitation. If you have an invitation link, open it again. If you have already joined the project, go to your projects.',
   invite_page_not_found:
     'This invitation was not found. Make sure you opened the whole link, or ask the person who invited you for a new one.',
 }

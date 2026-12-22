@@ -66,24 +66,30 @@ async function go(path: string): Promise<void> {
 }
 
 const PAGES = [
-  [projectPeoplePath(PROJECT_1), 'project_people_heading'],
-  [accountPeoplePath(ACCOUNT_A), 'account_people_heading'],
-  ['/invite', 'invite_page_heading'],
+  [projectPeoplePath(PROJECT_1), 'project_people_heading', 'page_being_prepared'],
+  [accountPeoplePath(ACCOUNT_A), 'account_people_heading', 'page_being_prepared'],
+  // Opened without a link: its own tests are in invite/.
+  ['/invite', 'invite_page_heading', 'invite_page_no_link'],
 ] as const
 
 describe('the empty pages', () => {
-  it.each(PAGES)('%s has its heading, tab title and text in both languages', async (path, key) => {
-    for (const locale of ['tr', 'en'] as const) {
-      await mountApp(signedIn({ 'GET /api/auth/me': ok({ user: { ...user, locale } }) }), { path })
+  it.each(PAGES)(
+    '%s has its heading, tab title and text in both languages',
+    async (path, key, body) => {
+      for (const locale of ['tr', 'en'] as const) {
+        await mountApp(signedIn({ 'GET /api/auth/me': ok({ user: { ...user, locale } }) }), {
+          path,
+        })
 
-      expect(address()).toBe(path)
-      expect(getContainer().querySelectorAll('main')).toHaveLength(1)
-      expect(getContainer().querySelectorAll('h1')).toHaveLength(1)
-      expect(heading()).toBe(messages[locale][key])
-      expect(document.title).toBe(titleOf(locale, key))
-      expect(getContainer().textContent).toContain(messages[locale].page_being_prepared)
-    }
-  })
+        expect(address()).toBe(path)
+        expect(getContainer().querySelectorAll('main')).toHaveLength(1)
+        expect(getContainer().querySelectorAll('h1')).toHaveLength(1)
+        expect(heading()).toBe(messages[locale][key])
+        expect(document.title).toBe(titleOf(locale, key))
+        expect(getContainer().textContent).toContain(messages[locale][body])
+      }
+    },
+  )
 
   it.each(PAGES)('%s takes focus on its heading only when moved to', async (path, key) => {
     await mountApp(signedIn(), { path })

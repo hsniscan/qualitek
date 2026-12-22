@@ -7,13 +7,18 @@ import { createPeopleClient } from './api/people-client.ts'
 import { createProjectsClient } from './api/projects-client.ts'
 import { App } from './App.tsx'
 import { fetchHealth } from './health-client.ts'
+import { startInviteLink } from './invite/invite-link.ts'
 import { pickLocale } from './messages.ts'
 import { startSession } from './session/use-auth-session.ts'
 import './styles.css'
 import './shell.css'
+import './styles/invite.css'
 
 const rootElement = document.getElementById('root')
 if (rootElement === null) throw new Error('#root element missing from index.html')
+
+// First of all: the key of an invitation link leaves the address before any request is made.
+startInviteLink()
 
 // Ask who is signed in before React renders: the reserved card paints while /me is in flight.
 const api = createApiClient()

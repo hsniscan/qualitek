@@ -143,7 +143,7 @@ Gerekçe: `record.party_id`, `step_point.party_id`, `state_history.held_by_party
 3. Girişsiz kişiye "Giriş yap" ve "Hesap oluştur" düğmeleri çıkar (`/login?next=/invite`, `/register?next=/invite`). Kayıt oturum açtığı için kişi aynı sayfaya döner.
 4. Girişli kişiye kendi e-postası ve "Daveti kabul et" düğmesi çıkar. Kabul hiçbir zaman kendiliğinden yapılmaz.
 5. E-posta uyuşmazsa: "Bu davet başka bir e-posta adresine yapılmış" iletisi, maskeli adres ve "Çıkış yap". Çıkış anahtarı silmez; kişi doğru hesapla girip devam eder.
-6. Başarıda, geri çekilmiş, kullanılmış, süresi dolmuş ya da bulunamayan davette anahtar silinir. `unavailable` ve `project_archived` geçici olabileceği için silmez; sayfa "Bu davet şu anda kullanılamıyor" der. Başarıda proje sayfasına gidilir. Kişi zaten etkin üyeyse (`already_member`) anahtar silinir, sayfa "Zaten bu projedesiniz." der ve cevapta proje kimliği varsa projeye giden bağlantıyı gösterir (§12).
+6. Başarıda, geri çekilmiş, kullanılmış, süresi dolmuş ya da bulunamayan davette anahtar silinir. `unavailable` ve `project_archived` geçici olabileceği için silmez; sayfa "Bu davet şu anda kullanılamıyor" der. `outdated` da silmez: davet edenin yetkisi geri gelirse aynı bağlantı yeniden çalışır. Biçimi bozuk (kopuk) bağlantı adresten yine silinir ve sekmedeki eski anahtarı düşürür; yoksa sayfa, kişinin açtığından başka bir daveti gösterirdi. Başarıda proje sayfasına gidilir. Kişi zaten etkin üyeyse (`already_member`) anahtar silinir, sayfa "Zaten bu projedesiniz." der ve cevapta proje kimliği varsa projeye giden bağlantıyı gösterir (§12).
 
 `REGISTRATION_ENABLED=false` ise kullanıcı hesabı olmayan kişi kaydolamaz; sayfa bunu söyler (Bilinen sınırlar).
 
@@ -526,6 +526,7 @@ E-posta gönderme ve doğrulama; toplu davet; projeden kendi isteğiyle ayrılma
 - Çıkarıldığı anda süren bir istek tamamlanır; sonrakiler reddedilir.
 - Davet edenin yetkisi rol değişikliğiyle kalkarsa davet listede açık görünür, kabul edilince `invitation_outdated` verir.
 - Kayıt kapalı sunucuda hesabı olmayan kişi daveti kabul edemez.
+- Davet bağlantısının tamamı tarayıcıda kalır: Chrome ve Edge'in genel geçmişinde ve oturum geri yükleme dosyalarında durduğu görüldü (22 Aralık 2026; Firefox ve Safari denenmedi), sayfa bunu silemez. `#` işareti `%23` yazılmış bağlantı çalışır, ama anahtar ilk sayfa isteğinde ve ardından gelen JS ve CSS isteklerinin `Referer` başlığında kendi sunucumuza gider; vekil sunucu günlüğünde `/invite%23` ile başlayan yol ve `Referer` maskelenmelidir. Kalan koruma tek kullanım, 7 gün ve e-posta eşleşmesidir.
 - Ayrılan kişinin açtığı firma hesapları kendi sayı sınırından sayılmayı sürdürür (`account.created_by`).
 
 ## Ne ters gidebilir
