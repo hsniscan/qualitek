@@ -20,7 +20,7 @@ let tables: readonly string[]
 /** Columns no table lets the application role update. */
 const COMMON_IMMUTABLE = ['id', 'account_id', 'project_id', 'created_at', 'created_by']
 /** Tables the application role cannot touch at all; it reaches them only through functions. */
-const NO_ACCESS = ['account', 'app_user', 'app_session', 'auth_throttle']
+const NO_ACCESS = ['account', 'app_user', 'app_session', 'auth_throttle', 'account_member_event']
 /**
  * Tables whose rows only the SECURITY DEFINER functions of 0008 create (decision 0011 §1, §5): no
  * INSERT for the application role. project_member memberships return in 3d through functions.
@@ -40,6 +40,7 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   app_session: [],
   auth_throttle: [],
   account_member: [],
+  account_member_event: [],
   project: ['name', 'code', 'timezone', 'current_definition_id', 'status', 'trash_days'],
   party: ['key', 'name', 'kind'],
   project_member: ['party_id'],

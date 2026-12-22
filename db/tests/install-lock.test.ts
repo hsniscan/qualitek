@@ -34,6 +34,7 @@ import {
   writeRevert,
 } from './helpers/install.ts'
 import type { InstallCall, LockResult, Place } from './helpers/install.ts'
+import { addSecondOwner } from './helpers/membership.ts'
 import { createScratchDatabase, teardown, withClient } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -266,16 +267,21 @@ describe('the lock order: the account row first, then the project row', () => {
 
   const ROLE_TAKEN = `update account_member set account_role = 'member'
                        where account_id = $1 and user_id = $2`
+  const ENDED = `update account_member set active = false, ended_at = now(), ended_by = $2
+                  where account_id = $1 and user_id = $2`
   const SUSPENDED = `update account set status = 'suspended'
                       where id = $1 and created_by = $2`
 
   describe.each([
     ['the ownership is taken away', ROLE_TAKEN, 'forbidden'],
+    ['the ownership is ended', ENDED, 'not_found'],
     ['the account is suspended', SUSPENDED, 'not_found'],
   ])('%s while the call waits', (_label, change, outcome) => {
     it.each(FUNCTIONS)(`%s answers ${outcome}`, async (_name, call) => {
       const user = await newUserWithSession(app)
       const account = await newAccount(app, user)
+      // Another owner stays: nobody can take the last one's ownership (QK014, 0011).
+      await addSecondOwner(app, owner, account)
       const at = await place(user, account)
       await withHolder(async (holder, client) => {
         await holder.query('begin')

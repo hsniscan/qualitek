@@ -191,4 +191,6 @@ export const PG = {
   frozenRow: 'QK002',
   writeOnce: 'QK003',
   installRule: 'QK013',
+  /** The last active owner of an account cannot be taken away (0011). */
+  lastOwner: 'QK014',
 } as const

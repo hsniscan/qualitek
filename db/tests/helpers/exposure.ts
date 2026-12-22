@@ -46,6 +46,15 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_project_uninstall_roles(p_token_hash bytea, p_project_id uuid, p_revert_patch_id uuid)':
     'Kurulum geri alınırken projedeki bütün rol atamalarını boşaltır: yalnız hesabın sahibi, ' +
     'aynı işlemde kendi yazdığı geri alma yamasıyla (karar 0012).',
+  'app_account_owner_add(p_token_hash bytea, p_account_id uuid, p_user_id uuid)':
+    'Hesap sahibi ekler: yalnız etkin hesabın etkin sahibi, yalnız hesabın bir projesinde etkin ' +
+    'üye olan kişiyi; hesap satırının kilidi altında, olayını yazar (karar 0013).',
+  'app_account_owner_remove(p_token_hash bytea, p_account_id uuid, p_user_id uuid)':
+    'Sahipliği kaldırır (satır pasif olur): yalnız etkin sahip; son sahip kalır; hesap satırının ' +
+    'kilidi altında, olayını yazar (karar 0013).',
+  'app_account_events(p_token_hash bytea, p_account_id uuid)':
+    'Hesabın son 50 üyelik olayı: yalnız etkin sahibe; ad ve kimlik döndürür, e-posta ' +
+    'döndürmez (karar 0013).',
   'qualitek_label_ok(p_value text, p_max integer)':
     'Ad kuralı; SECURITY DEFINER değil, tablo okumaz, yalnız argümanına bakar. account ve ' +
     'project ad CHECK kısıtları onu çağırır ve PostgreSQL kısıttaki işlevin EXECUTE yetkisini ' +

@@ -19,11 +19,11 @@ Sütun adları İngilizcedir. Her tabloda bulunan ortak sütunlar (`id`, `accoun
 
 ## Genel düzen
 
-Veri tabanı sekiz grupta 39 tablodan oluşur (aşağıdaki tablonun satırları: 9 + 3 + 5 + 3 + 2 + 6 + 6 + 5; göç çalıştırıcısının `schema_migration` tablosu sayılmaz). İlk grup platformun tamamına aittir; diğer yedi grubun her satırı bir projeye bağlıdır.
+Veri tabanı sekiz grupta 40 tablodan oluşur (aşağıdaki tablonun satırları: 10 + 3 + 5 + 3 + 2 + 6 + 6 + 5; göç çalıştırıcısının `schema_migration` tablosu sayılmaz). İlk grup platformun tamamına aittir; diğer yedi grubun her satırı bir projeye bağlıdır.
 
 | Grup | Tablolar | Ne için |
 | --- | --- | --- |
-| Platform | `account`, `app_user`, `app_session`, `auth_throttle`, `account_member`, `project`, `party`, `project_member`, `invitation` | Kim, hangi hesapta, hangi projede, hangi rolle; giriş oturumları ve deneme sayaçları |
+| Platform | `account`, `app_user`, `app_session`, `auth_throttle`, `account_member`, `account_member_event`, `project`, `party`, `project_member`, `invitation` | Kim, hangi hesapta, hangi projede, hangi rolle; giriş oturumları ve deneme sayaçları |
 | Tanım | `definition_version`, `definition_patch`, `package` | Proje tanımı, geçmişi ve hazır paketler |
 | Kayıt | `record`, `record_link`, `record_row`, `record_key_history`, `sequence_counter` | Müşterinin bütün verisi |
 | İş akışı | `step_instance`, `step_point`, `state_history` | Gönderimler, onaylar, retler, durum geçişleri |
@@ -42,13 +42,14 @@ Platform tabloları hesapları, kullanıcıları ve projeleri tutar. Bir kullan�
 | `app_user` | `email`, `display_name`, `locale`, `password_hash`, `mfa_secret`, `last_login_at` | Kişi; hesaptan bağımsızdır |
 | `app_session` | `user_id`, `token_hash`, `expires_at`, `last_seen_at`, `revoked_at` | Giriş oturumu; anahtarın yalnız SHA-256 özeti durur, çıkış `revoked_at` yazar |
 | `auth_throttle` | `key_hash`, `window_started_at`, `attempts` | Kayıt ve yanlış giriş sayaçları; anahtar amaçla birlikte yeniden özetlenir |
-| `account_member` | `account_id`, `user_id`, `account_role` | Hesap rolü: sahip, proje yöneticisi, üye |
+| `account_member` | `account_id`, `user_id`, `account_role`, `active`, `ended_at`, `ended_by` | Hesap rolü: sahip, proje yöneticisi, üye. Üyelik bitince satır pasif olur; `ended_at` ve `ended_by` ne zaman ve kimin bitirdiğini söyler. Pasif satır hiçbir yerde üyelik sayılmaz |
+| `account_member_event` | `seq`, `account_id`, `user_id`, `action`, `created_by` | Hesap üyeliğinin geçmişi, yalnız ekleme: kim (`created_by`), kimi (`user_id`), ne yaptı. `action`: sahip yapıldı, sahiplik kaldırıldı, firma hesabından çıkarıldı, geri alındı. Sıra `seq` ile okunur |
 | `project` | `account_id`, `name`, `code`, `timezone`, `current_definition_id`, `status`, `trash_days` | Proje; geçerli tanım sürümünü gösterir |
 | `party` | `project_id`, `key`, `name`, `kind` | Projedeki firma: ana yüklenici, taşeron, işveren, üçüncü taraf |
-| `project_member` | `project_id`, `user_id`, `role_keys`, `party_id`, `active` | Kullanıcının projedeki rolleri ve bağlı olduğu firma |
+| `project_member` | `project_id`, `user_id`, `role_keys`, `party_id`, `active`, `activated_at` | Kullanıcının projedeki rolleri ve bağlı olduğu firma. `activated_at` şimdiki üyeliğin başladığı zamandır; pasif satır yeniden etkinleşince yenilenir |
 | `invitation` | `project_id`, `email`, `role_keys`, `party_id`, `expires_at`, `accepted_at` | Davet |
 
-**Giriş işlevleri.** Uygulama kullanıcısı `account`, `app_user`, `app_session` ve `auth_throttle` üzerinde hiçbir yetki taşımaz; bu tablolara yalnız altı `SECURITY DEFINER` işlevle ulaşır (göç `0007_auth.sql`, ayrıntı `docs/kararlar/0010-kimlik-ve-oturum.md`):
+**Giriş işlevleri.** Uygulama kullanıcısı `account`, `app_user`, `app_session` ve `auth_throttle` üzerinde hiçbir yetki taşımaz; giriş için bu tablolara yalnız altı `SECURITY DEFINER` işlevle ulaşır (göç `0007_auth.sql`, ayrıntı `docs/kararlar/0010-kimlik-ve-oturum.md`):
 
 - `auth_register_start(p_ip_key)`: yazmaz; adres anahtarının kayıt sayacı doluysa (saatte 10) kilit süresini, değilse 0 döndürür. Sunucu parola özetini hesaplamadan önce sorar; sınırı yine `auth_register` uygular.
 - `auth_register(p_email, p_display_name, p_locale, p_password_phc, p_token_hash, p_ip_key, p_presented_token_hash)`: girdiyi doğrular, adres anahtarı başına saatte 10 kayıt, kullanıcıyı açar, sunulan eski oturumu kapatır ve ilk oturumu açar.
@@ -76,8 +77,14 @@ Hesap ve proje adı `qualitek_label_ok(ad, 120)` kuralına uyar ve kenarında AS
 **Paket kurulumu işlevleri.** Paket kurma ve kurulumu geri alma projenin kapsamı içinde yapılır; uygulama kullanıcısının yapamadığı iki iş (hesap satırını kilitlemek, üyelerin rollerini yazmak) için üç `SECURITY DEFINER` işlev vardır (göç `0009_package_install.sql`, ayrıntı `docs/kararlar/0012-paket-kurulumu.md` §6). Üçü de yalnız etkin firma hesabının sahibi için çalışır; ortak sonuçları `not_authenticated`, `not_found` (proje yok, hesap etkin değil ya da kişi hesabın üyesi değil; üçü aynı cevap) ve `forbidden` (üye ama sahip değil). Denetim önce kilitsiz, sonra iki satırın kilidi altında yapılır: ilkinde reddedilen kişi hiçbir satırı kilitlemez; yetkisi kilit beklerken değiştiği için ancak ikincisinde reddedilen kişi kilitleri işlemi geri alınana kadar tutar. Geçersiz girdi `QK010`, `READ COMMITTED` dışındaki düzey `QK012`:
 
 - `app_project_install_lock(p_token_hash, p_project_id)`: kurulumun ve geri almanın ilk adımı; önce hesap satırını (`for share`), sonra proje satırını (`for no key update`) kilitler ve projenin adını, durumunu ve geçerli tanımını döndürür (`locked`). Hiçbir şey yazmaz.
-- `app_project_install_roles(p_token_hash, p_project_id, p_install_patch_id)`: kurulumu yapan kişiye, saklanan tanımdaki yönetici rollerini verir (`granted` ve rol listesi). Yönetici rolü adıyla değil alanlarıyla bulunur: `definition` `"edit"`, `manage_users` `true`, `party_scope` `"all"`. Yalnız aynı işlemde aynı kişinin yazdığı kurulum yamasıyla çalışır; değilse `invalid_install`. Öteki sonuçlar: `no_admin_role`, `member_inactive`.
+- `app_project_install_roles(p_token_hash, p_project_id, p_install_patch_id)`: kurulumu yapan kişiye, saklanan tanımdaki yönetici rollerini verir (`granted` ve rol listesi). Yönetici rolü adıyla değil alanlarıyla bulunur: `definition` `"edit"`, `manage_users` `true`, `party_scope` `"all"`. Yalnız aynı işlemde aynı kişinin yazdığı kurulum yamasıyla çalışır; değilse `invalid_install`. Kişinin projedeki üyeliği pasifse satır rollerle birlikte etkinleşir (0011; önce `member_inactive` dönüyordu). Öteki sonuç: `no_admin_role`.
 - `app_project_uninstall_roles(p_token_hash, p_project_id, p_revert_patch_id)`: kurulum geri alınırken projedeki bütün üyeliklerin rollerini boşaltır, satırlar kalır (`cleared` ve boşaltılan satır sayısı). Yalnız aynı işlemde aynı kişinin yazdığı geri alma yamasıyla ve projenin geçerli tanımı boşken çalışır; değilse `invalid_revert`. Firma hesabının sahibi olmayan etkin bir üye varsa `in_use`.
+
+**Hesap sahipliği.** Bir firma hesabının birden çok sahibi olabilir ve her zaman en az bir etkin sahibi vardır (göçler `0011_account_membership.sql` ve `0012_account_owners.sql`, ayrıntı `docs/kararlar/0013-davet-ve-uyelik.md` §8). Son etkin sahibi götüren her deyimi, tablo sahibi için de, `account_member_last_owner` tetikleyicisi `QK014` ile reddeder. Üç `SECURITY DEFINER` işlev vardır; ikisi yazar ve hesap satırının kilidi altında, yalnız `READ COMMITTED` işlemde çalışır (`QK012`). Yazanların ortak sonuçları: `not_authenticated`, `not_found` (hesap yok ya da kişi hesabın etkin üyesi değil) ve `forbidden` (üye ama sahip değil):
+
+- `app_account_owner_add(p_token_hash, p_account_id, p_user_id)`: hesabın en az bir projesinde etkin üye olan kişiyi sahip yapar (`added`, tekrarda da); kişinin eski hesap üyeliği satırı varsa o satır kullanılır. Hesap etkin değilse `account_inactive`; kişi hiçbir projede etkin üye değilse `person_not_found`.
+- `app_account_owner_remove(p_token_hash, p_account_id, p_user_id)`: sahipliği bitirir (`removed`), kişinin projelerdeki üyelikleri kalır; hesap askıda ya da kapalıyken de çalışır. Başka etkin sahip yoksa `last_owner`; kişi etkin sahip değilse `person_not_found`.
+- `app_account_events(p_token_hash, p_account_id)`: hesabın son 50 üyelik olayı, yeniden eskiye; yalnız etkin sahibe, başkasına satır yok.
 
 **Rol tanımı burada değildir.** Roller proje tanımının parçasıdır; `project_member.role_keys` yalnız rol kimliklerini tutar. Proje yöneticisi rol ekleyip çıkardığında değişen şey tanımdır. Bir rol kaldırılırken, o rolü taşıyan üyelerin satırları aynı işlemde yeni role taşınır.
 

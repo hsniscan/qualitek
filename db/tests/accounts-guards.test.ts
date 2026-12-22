@@ -28,6 +28,7 @@ import {
 import type { User } from './helpers/accounts.ts'
 import { AUTH_FUNCTIONS } from './helpers/auth.ts'
 import { INSTALL_FUNCTIONS } from './helpers/install.ts'
+import { MEMBERSHIP_FUNCTIONS } from './helpers/membership.ts'
 import {
   APP_OBJECT_ALLOWLIST,
   appObjectExposureProblems,
@@ -207,7 +208,7 @@ describe('catalog (group 7)', () => {
     }
   })
 
-  it('the application can execute exactly the six auth functions, these five, the three of 0009 and the label rule', async () => {
+  it('the application can execute exactly the six auth functions, these five, the three of 0009, the three of 0012 and the label rule', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -220,6 +221,7 @@ describe('catalog (group 7)', () => {
       ...Object.entries(AUTH_FUNCTIONS).map(([n, a]) => signature(n, a)),
       ...NEW_FUNCTIONS,
       ...Object.entries(INSTALL_FUNCTIONS).map(([n, a]) => signature(n, a)),
+      ...Object.entries(MEMBERSHIP_FUNCTIONS).map(([n, a]) => signature(n, a)),
       LABEL_FUNCTION,
     ]
     expect(r.rows.map((row) => row.name)).toEqual(expected.toSorted())
