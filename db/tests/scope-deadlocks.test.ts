@@ -8,6 +8,7 @@
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { codeOf } from './helpers/auth.ts'
+import { pointAt } from './helpers/install.ts'
 import {
   LOCK_PATHS,
   gate,
@@ -164,27 +165,28 @@ const PAIRS = PATHS.flatMap(([one, first]) =>
   ),
 )
 
+const STRENGTHS = ['key share', 'share', 'no key update', 'update'] as const
+/** The lock that is held, told from the weakest one that is refused. */
+const HELD: Readonly<Record<(typeof STRENGTHS)[number], RowLock>> = {
+  'key share': 'update',
+  share: 'no key update',
+  'no key update': 'share',
+  update: 'key share',
+}
+const heldOn = async (table: 'account' | 'project', id: string): Promise<RowLock> => {
+  for (const strength of STRENGTHS) {
+    const code = await codeOf(
+      holder,
+      `select 1 from ${table} where id = $1 for ${strength} nowait`,
+      [id],
+    )
+    if (code === LOCK_NOT_AVAILABLE) return HELD[strength]
+    if (code !== 'ok') throw new Error(`probe: ${code}`)
+  }
+  return 'none'
+}
+
 describe('what each path holds', () => {
-  const STRENGTHS = ['key share', 'share', 'no key update', 'update'] as const
-  /** The lock that is held, told from the weakest one that is refused. */
-  const HELD: Readonly<Record<(typeof STRENGTHS)[number], RowLock>> = {
-    'key share': 'update',
-    share: 'no key update',
-    'no key update': 'share',
-    update: 'key share',
-  }
-  const heldOn = async (table: 'account' | 'project', id: string): Promise<RowLock> => {
-    for (const strength of STRENGTHS) {
-      const code = await codeOf(
-        holder,
-        `select 1 from ${table} where id = $1 for ${strength} nowait`,
-        [id],
-      )
-      if (code === LOCK_NOT_AVAILABLE) return HELD[strength]
-      if (code !== 'ok') throw new Error(`probe: ${code}`)
-    }
-    return 'none'
-  }
   const held = async (): Promise<readonly RowLock[]> => [
     await heldOn('account', scene.at.accountId),
     await heldOn('project', scene.at.projectId),
@@ -297,5 +299,34 @@ describe('taking a person out of an account, which locks two projects', () => {
         for (const [table, id] of rows) expect(await behind(table, id, first, next)).toEqual(both)
       }
     }
+  })
+})
+
+// The scene above has a definition and members, so the two package paths end in a refusal there.
+describe('packages that go through', () => {
+  it.each([
+    ['packages are installed', `role_keys = '{}'`, 'activated'],
+    ['an installation is undone', 'active = (user_id = $2)', 'cleared'],
+  ])('%s: the same locks', async (name, members, outcome) => {
+    const path = LOCK_PATHS[name]
+    if (path === undefined) throw new Error('no such path')
+    const app = await db.app()
+    const at = await lockScene(app, owner)
+    await app.end()
+    const { accountId, projectId, boss } = at.at
+    await owner.query(
+      `update project_member set ${members} where project_id = $1 and $2::uuid is not null`,
+      [projectId, boss.id],
+    )
+    if (outcome === 'activated') await pointAt(owner, at.at, null)
+    const w = start(lane(0), { path, at })
+    w.act.open()
+    await w.standsAt('end')
+    expect([await heldOn('account', accountId), await heldOn('project', projectId)]).toEqual([
+      path.account,
+      path.project,
+    ])
+    w.end.open()
+    expect(await w.result).toBe(outcome)
   })
 })

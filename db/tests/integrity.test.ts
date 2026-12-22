@@ -7,6 +7,7 @@ import { PG, attempt, createScratchDatabase, inSession, teardown } from '../src/
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 import { buildRow, insertStatement, newUser, seedTenant } from './helpers/seed.ts'
 import type { Row, Tenant } from './helpers/seed.ts'
+import { ACTING_ROLES } from './helpers/steps.ts'
 
 let db: ScratchDatabase
 let owner: pg.Client
@@ -95,6 +96,7 @@ describe('step_instance separation of duty', () => {
         status: 'approved',
         decided_by: b.userId,
         decided_at: new Date(),
+        decided_role_keys: ACTING_ROLES,
       }
       expect(await insertAsB('step_instance', same)).toMatchObject({
         ok: false,
@@ -116,7 +118,7 @@ describe('step_instance separation of duty', () => {
         await attempt(
           app,
           `update step_instance set decided_by = submitted_by, decided_at = now(),
-                  status = 'approved' where id = $1`,
+                  decided_role_keys = '{sample_approver}', status = 'approved' where id = $1`,
           [id],
         ),
       ).toMatchObject({ ok: false, code: PG.checkViolation })

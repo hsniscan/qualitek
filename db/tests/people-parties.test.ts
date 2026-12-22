@@ -30,6 +30,7 @@ import {
 import type { PartyArgs, PartyCall } from './helpers/people.ts'
 import { buildRow, insertRow, seedTenant } from './helpers/seed.ts'
 import type { Row, Tenant } from './helpers/seed.ts'
+import { ACTING_ROLES, SUBMITTED_AT } from './helpers/steps.ts'
 import { createScratchDatabase, teardown, withClient } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -322,10 +323,20 @@ describe('app_party_update', () => {
         { child: 'project_member', column: 'party_id' },
         { child: 'record', column: 'party_id' },
         { child: 'state_history', column: 'held_by_party_id' },
+        { child: 'step_instance', column: 'decided_party_id' },
         { child: 'step_point', column: 'party_id' },
       ])
+      // Only a decision names the party it was made for (0019).
+      const decided = {
+        status: 'approved',
+        submitted_at: SUBMITTED_AT,
+        decided_by: t.userId,
+        decided_at: new Date(),
+        decided_role_keys: ACTING_ROLES,
+      }
       for (const { child, column } of r.rows) {
-        expect(await tried(child, column), child).toEqual(['party_in_use', 'updated'])
+        const over = child === 'step_instance' ? decided : {}
+        expect(await tried(child, column, over), child).toEqual(['party_in_use', 'updated'])
       }
     })
 

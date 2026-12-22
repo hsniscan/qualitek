@@ -43,6 +43,7 @@ import {
 } from './people-members.ts'
 import { ROLES, memberOf, newParty, partyAdd, partyUpdate } from './people.ts'
 import { insertRow } from './seed.ts'
+import { ACTING_ROLES, SUBMITTED_AT, freshStep } from './steps.ts'
 
 /** One installed project in which every path below succeeds. */
 export interface LockScene {
@@ -151,6 +152,57 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
       return 'written'
     },
     outcome: 'written',
+    account: 'none',
+    project: 'share',
+  },
+  // As phase 2 will write it: the record is locked first (decision 0014 §11), then a point and a
+  // step are approved for the party. The triggers of 0019 ask for both locks again.
+  'an approval is written': {
+    scope: 'record',
+    functions: [],
+    act: async (c, { at, party }, scope) => {
+      const definition = scope?.locked?.definitionVersionId
+      if (typeof definition !== 'string') return 'no definition under the lock'
+      const base = {
+        account_id: at.accountId,
+        project_id: at.projectId,
+        created_by: at.boss.id,
+      }
+      await insertRow(c, 'operation', { ...base, kind: 'edit', actor_id: at.boss.id })
+      const recordId = await writeRecord(c, at.boss, at, definition)
+      await c.query('select 1 from record where id = $1 for no key update', [recordId])
+      const stepId = randomUUID()
+      await insertRow(c, 'step_instance', {
+        ...base,
+        id: stepId,
+        record_id: recordId,
+        workflow: 'sample_workflow',
+        step: freshStep(),
+        status: 'submitted',
+        submitted_by: at.boss.id,
+        submitted_at: SUBMITTED_AT,
+      })
+      await insertRow(c, 'step_point', {
+        ...base,
+        id: randomUUID(),
+        step_instance_id: stepId,
+        party_id: party,
+        point_type: 'hold',
+        status: 'approved',
+        acted_by: at.boss.id,
+        acted_at: new Date(),
+        acted_role_keys: ACTING_ROLES,
+      })
+      const approved = await c.query<{ kind: string }>(
+        `update step_instance
+            set status = 'approved', decided_by = $2, decided_at = now(),
+                decided_role_keys = $3, decided_party_id = $4
+          where id = $1 returning decided_party_kind as kind`,
+        [stepId, at.boss.id, ACTING_ROLES, party],
+      )
+      return `approved for ${approved.rows[0]?.kind ?? 'nobody'}`
+    },
+    outcome: 'approved for client',
     account: 'none',
     project: 'share',
   },

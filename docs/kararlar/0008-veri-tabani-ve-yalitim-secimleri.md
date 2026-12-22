@@ -89,8 +89,8 @@ Uygulama rolünün güncelleyebildiği sütunların tam listesi aşağıdadır; 
 | `record_link` | `position`, `through`, `deleted_at`, `deleted_by` | `from_id`, `field`, `to_id` değişmez: bağ yeniden yönlendirilmez; kaldırma `deleted_at` ve `deleted_by` ile, geri getirilebilir |
 | `record_row` | `field`, `row_key`, `position`, `data`, `within_tolerance` | `record_id` değişmez |
 | `sequence_counter` | `sequence_key`, `next_value` | |
-| `step_instance` | `status`, `form_data`, `submitted_at`, `decided_by`, `decided_at`, `reject_cause`, `reject_note`, `due_at`, `operation_id` | `submitted_at` bir kez yazılır; `decided_at` dolunca satır donar (tetikleyiciler); `revokes_step_instance_id` ve türetilmiş `revokes_status` değişmez: geri alma satırı eklenirken yazılır |
-| `step_point` | `party_id`, `point_type`, `status`, `acted_by`, `acted_at`, `note` | `step_instance_id` değişmez |
+| `step_instance` | `status`, `form_data`, `submitted_at`, `decided_by`, `decided_at`, `reject_cause`, `reject_note`, `due_at`, `operation_id`; 0019'den beri `decided_role_keys`, `decided_party_id` | `decided_party_kind` değerini tetikleyici yazar (0019); `submitted_at` bir kez yazılır; `decided_at` dolunca satır donar (tetikleyiciler); `revokes_step_instance_id` ve türetilmiş `revokes_status` değişmez: geri alma satırı eklenirken yazılır |
+| `step_point` | `point_type`, `status`, `acted_by`, `acted_at`, `note`; 0019'den beri `acted_role_keys`, `attended_by`, `attended_at` | `step_instance_id` ve 0019'den beri `party_id` değişmez; nokta kapanınca satır donar (tetikleyici, 0019) |
 | `record_change`, `record_key_history`, `state_history` | yok | geçmiş tabloları: yalnız `SELECT` ve `INSERT` |
 
 ### 7. Testler gerçek PostgreSQL'de

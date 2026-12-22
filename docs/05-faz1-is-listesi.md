@@ -200,12 +200,13 @@ Oku: `docs/04-veri-tabani-semasi.md` (yedek paketi biçimi).
 
 - Projenin tamamını açık biçimde tek dosyaya çıkarma ve bu dosyadan yeni projeye geri yükleme.
 - Geri yükleme, yüklenen tanımı geçerli yapmak için kendi dar veri tabanı işlevini getirir: karar 0014'ten sonra uygulama rolü geçerli tanımı doğrudan değiştiremez.
+- Rolü ve tarafı yazılmamış eski karar satırları (onay satırı göçünden önce) `INSERT` ile yüklenemez; kısıt gevşetilmeden nasıl taşınacakları bu işte kararlaştırılır (`db/migrations/README.md`, `NOT VALID` maddesi).
 
 Kabul:
 - [ ] Yedeklenip yeni projeye yüklenen proje, kayıt sayıları, bağlantılar ve geçmiş bakımından özgünüyle aynıdır (otomatik karşılaştırma testi).
 - [ ] Bozulmuş ya da eksik paket yüklenmez ve nedeni söylenir.
 - [ ] Geri yükleme mevcut bir projenin üstüne yazmaz.
-- [ ] Onayı geri alınıp sonra başka taraf adına yeniden onaylanmış kayıt yedekten yüklenir: adım ve nokta satırları karar zamanı sırasıyla, eşit zamanda geri alma önde yazılır (karar 0014, "Bilinen sınırlar").
+- [ ] Onayı geri alınıp sonra başka taraf adına yeniden onaylanmış kayıt yedekten yüklenir; noktası onaylandıktan sonra reddedilmiş deneme de. Deneme önce `submitted` olarak eklenir, sonra noktaları, en son kararı güncellemeyle yazılır; denemeler arasında karar zamanı sırası geçerlidir, eşit zamanda geri alma öndedir (karar 0014, "Bilinen sınırlar").
 
 ## İş 10: Faz 1 kabulü
 
