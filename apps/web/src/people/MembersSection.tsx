@@ -3,7 +3,7 @@ import type { Member } from '../api/project-people-client.ts'
 import { RowList } from '../ui/rows.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
 import { formatDay } from '../ui/show.ts'
-import { leavesNoManager, NO_CHOICE } from './choice.ts'
+import { idleRoles, leavesNoManager, NO_CHOICE } from './choice.ts'
 import { formIdOf, memberEditor, MEMBERS_HEADING, openerId, PAGE_BLOCKED } from './editor.ts'
 import { MemberRow } from './MemberRow.tsx'
 import { ActionButton, Collapsed, Count } from './parts.tsx'
@@ -45,6 +45,12 @@ function Rows({
   ...props
 }: ProjectSectionProps & { readonly members: readonly Member[] }): ReactElement {
   const { t, locale, user, data, names, blocked, actions } = props
+  const partyText = (member: Member): string => {
+    const idle = idleRoles(data.people, member)
+    return idle.length === 0
+      ? names.party(member.partyId)
+      : t('people_no_party_idle', { roles: names.roles(idle) })
+  }
   return (
     <RowList>
       {members.map((member) => (
@@ -55,7 +61,7 @@ function Rows({
           own={member.userId === user.id}
           level={data.people.level}
           roles={names.roles(member.roleKeys)}
-          party={names.party(member.partyId)}
+          party={partyText(member)}
           since={formatDay(member.activatedAt, locale, data.project.timezone)}
           blocked={blocked}
           onOpen={actions.open}

@@ -6,6 +6,8 @@ import {
   checkChoice,
   daysLeft,
   hasChoice,
+  heldByParty,
+  idleRoles,
   leavesNoManager,
   possible,
   toggled,
@@ -77,6 +79,31 @@ describe('possible', () => {
       'reader',
     ])
   })
+})
+
+describe('heldByParty', () => {
+  it.each([
+    ['no party', null, ['crew', 'watcher']],
+    ['a party the project no longer has', 'gone', ['crew', 'watcher']],
+    ['a party of another kind', 'sub', ['plain', 'watcher']],
+    ['the party of one of them', 'client', ['plain', 'crew']],
+  ])('the roles that %s keeps from being chosen', (_label, partyId, held) => {
+    const roleKeys = ['watcher', 'crew', 'reader', 'plain', 'no_such_role']
+    expect(heldByParty(people, { partyId, roleKeys })).toEqual(held)
+  })
+
+  it('says nothing of a role this person may not give at all', () => {
+    const closed = { ...people, roles: roles.map((role) => ({ ...role, assignable: false })) }
+    expect(heldByParty(closed, { partyId: null, roleKeys: ['watcher'] })).toEqual([])
+  })
+})
+
+it('idleRoles: what gives nothing to an active member without a party', () => {
+  const roleKeys = ['watcher', 'reader', 'crew']
+  const old = member({ partyId: null, roleKeys })
+  expect(idleRoles(people, old)).toEqual(['crew', 'watcher'])
+  expect(idleRoles(people, { ...old, partyId: 'client' })).toEqual([])
+  expect(idleRoles(people, { ...old, active: false })).toEqual([])
 })
 
 it('toggled takes a role in and out without touching the choice it was given', () => {

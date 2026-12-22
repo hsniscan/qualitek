@@ -25,6 +25,7 @@ export const peopleTr = {
   people_members_empty: 'Bu projede henüz üye yok.',
   people_member_since: '{date} tarihinden beri üye',
   people_no_party: 'Taraf yok',
+  people_no_party_idle: 'Taraf yok. Taraf seçilene kadar yetki vermeyen rol: {roles}',
   people_inactive_heading: 'Pasif üyeler ({n})',
   people_change_open: 'Rol ve tarafı değiştir',
   people_change_owner_only: 'Bu üyeliği yalnız hesap sahibi değiştirebilir.',
@@ -82,6 +83,9 @@ export const peopleTr = {
   party_limit_reached: 'Bu projede eklenebilecek taraf sayısına ulaşıldı.',
 
   role_needs_party_first: 'Rolleri görmek için önce tarafı seçin.',
+  role_no_party_yet: 'Önce projeye bir taraf ekleyin.',
+  role_held_by_party:
+    'Tarafı eksik ya da uygun olmadığı için işaretli gelmeyen rol: {roles}. Uygun tarafı seçince işaretlenir.',
   role_blocked_restricted: 'Bu rolü yalnız hesap sahibi verebilir.',
   role_blocked_party_kind: 'Bu rol, seçtiğiniz tarafın türüne verilemez.',
   role_other_kinds: 'Bu tarafın türüne verilemeyen roller ({n})',
@@ -197,6 +201,7 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
   people_members_empty: 'This project has no members yet.',
   people_member_since: 'Member since {date}',
   people_no_party: 'No party',
+  people_no_party_idle: 'No party. Gives no rights until one is chosen: {roles}',
   people_inactive_heading: 'Inactive members ({n})',
   people_change_open: 'Change role and party',
   people_change_owner_only: 'Only the account owner can change this membership.',
@@ -256,6 +261,9 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
   party_limit_reached: 'This project has reached the number of parties it can have.',
 
   role_needs_party_first: 'Choose the party first to see the roles.',
+  role_no_party_yet: 'Add a party to the project first.',
+  role_held_by_party:
+    'Not ticked because the party is missing or does not fit: {roles}. Choosing a party that fits ticks it.',
   role_blocked_restricted: 'Only the account owner can give this role.',
   role_blocked_party_kind: 'This role cannot be given to the type of party you chose.',
   role_other_kinds: 'Roles that cannot be given to this type of party ({n})',

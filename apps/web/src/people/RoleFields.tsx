@@ -21,15 +21,19 @@ export interface RoleFieldsProps {
   readonly consent: SeeAllConsent
   readonly form: AuthForm
   readonly autoFocus?: boolean
+  /** Names of the roles that wait for a party that fits (useRoleChoice). */
+  readonly held?: string
   /** Between the party and the roles: adding a party that is not in the list. */
   readonly children?: ReactNode
 }
 
 /** First the party, then the roles that go with it (decision 0013, section 13). */
 export function RoleFields(props: RoleFieldsProps): ReactElement {
-  const { t, people, choice, onChoice, partyOptional, form } = props
+  const { t, people, choice, onChoice, partyOptional, form, held = '' } = props
+  const heldId = held === '' ? null : `${props.formId}-held`
   return (
     <>
+      {heldId === null ? null : <p id={heldId}>{t('role_held_by_party', { roles: held })}</p>}
       <SelectField
         t={t}
         formId={props.formId}
@@ -50,6 +54,7 @@ export function RoleFields(props: RoleFieldsProps): ReactElement {
         invalid={form.invalid.has('partyId')}
         inputRef={form.fieldRef}
         autoFocus={props.autoFocus ?? false}
+        describedBy={heldId}
       />
       {props.children}
       <RoleOptions {...props} />
@@ -64,6 +69,8 @@ function RoleOptions(props: RoleFieldsProps): ReactElement {
   const rule = form.fieldRules.roleKeys
   const errorId = `${formId}-roleKeys-error`
   const waiting = party === null && !partyOptional
+  // With children the form itself can add a party; otherwise it is done elsewhere on the page.
+  const addFirst = people.parties.length === 0 && props.children === undefined
   const fitting = people.roles.filter((role) => suits(role, party))
   const others = people.roles.filter((role) => !suits(role, party))
   // The first box takes the focus when no role was chosen.
@@ -85,7 +92,9 @@ function RoleOptions(props: RoleFieldsProps): ReactElement {
   return (
     <fieldset className="field choice">
       <legend>{t('role_label')}</legend>
-      {waiting ? <p className="field-hint">{t('role_needs_party_first')}</p> : null}
+      {waiting ? (
+        <p className="field-hint">{t(addFirst ? 'role_no_party_yet' : 'role_needs_party_first')}</p>
+      ) : null}
       {waiting || fitting.length === 0 ? null : list(fitting)}
       {waiting || others.length === 0 ? null : (
         <details className="other-roles" open={fitting.length === 0}>
@@ -107,6 +116,9 @@ const BLOCKED_KEY: Readonly<Record<Blocked, MessageKey>> = {
   party_kind: 'role_blocked_party_kind',
   needs_party: 'field_party_id_party_required',
 }
+
+const blockedKey = (blocked: Blocked, { parties }: ProjectPeople): MessageKey =>
+  blocked === 'needs_party' && parties.length === 0 ? 'role_no_party_yet' : BLOCKED_KEY[blocked]
 
 interface RoleOptionProps extends RoleFieldsProps {
   readonly role: ProjectRole
@@ -148,7 +160,7 @@ function RoleOption(props: RoleOptionProps): ReactElement {
       {informed ? (
         <div id={infoId} className="package-info">
           {seesAll ? <p>{t('role_sees_all')}</p> : null}{' '}
-          {blocked === null ? null : <p>{t(BLOCKED_KEY[blocked])}</p>}
+          {blocked === null ? null : <p>{t(blockedKey(blocked, props.people))}</p>}
         </div>
       ) : null}
     </li>
