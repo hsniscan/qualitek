@@ -26,7 +26,10 @@ const ASKED_ONE_BY_ONE = 200
 /** Of the newest, only so many that the changes to ask stay under this: one import has as many as a week of work. */
 const CHANGES_ASKED = 5_000
 /** Up to so many visible records their changes are fetched; with more, the operations are walked from the newest. */
-const FETCHED_RECORDS = 10_000
+export const FETCHED_RECORDS = 10_000
+
+const MAX_PAGE = 1_000
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu
 
 export interface OperationViewer {
   readonly access: Access
@@ -38,6 +41,7 @@ export interface OperationViewer {
 }
 
 export interface OperationPage {
+  /** 1 to 1,000. */
   readonly limit: number
   /** The id of the last operation of the page before. */
   readonly before?: string | undefined
@@ -202,12 +206,21 @@ const listed = (o: OperationRow): ListedOperation => ({
   records: o.records,
 })
 
+/** The route answers a wrong page before it comes here; what reaches the database is asked again all the same. */
+function checkPage({ limit, before }: OperationPage): void {
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE)
+    throw new RangeError(`operation list: a page has 1 to ${String(MAX_PAGE)} operations`)
+  if (before !== undefined && before.match(UUID) === null)
+    throw new RangeError('operation list: `before` is not the id of an operation')
+}
+
 export async function listOperations(
   tx: ScopedDb,
   viewer: OperationViewer,
   page: OperationPage,
   at: InProject,
 ): Promise<readonly ListedOperation[]> {
+  checkPage(page)
   // Compiling these large statements takes longer than running them; ends with the transaction.
   await sql`select pg_catalog.set_config('jit', 'off', true)`.execute(tx)
   const { since, hasOlder } = await newestOf(tx, page.before, at)

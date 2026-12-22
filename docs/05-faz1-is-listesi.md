@@ -148,6 +148,9 @@ Kabul:
 - [ ] Kayıt yazan yol, proje tablosuna yazma kuralına uyar (karar 0011 §4: proje satırı kilitlenir, doğrulama ve `definition_version_id` kilit altında okunan sürümle yapılır); kurulumun geri alınması ve yeniden kurulumla yarışı kendi testiyle sınanır.
 - [ ] Bir kişinin aynı anda en çok bir paket kurulumu ya da geri alma isteği işlenir, fazlası beklemeden reddedilir: kayıt yazanlar proje satırını tutarken bekleyen istekler ortak bağlantı havuzunu dolduramaz (karar 0012, "Bilinen sınırlar").
 - [ ] Çok kayda dokunan iki işlem (toplu yama, yükleme, geri alma) aynı anda ve ters sırayla çalışınca kilitlenmez: var olan kayıtlar kimlik, yeni kayıtlar tür ve anahtar sırasıyla ele alınır; kilitten sonra küme büyürse işlem baştan başlar (karar 0014 §11, "Kayıt satırları").
+- [ ] (ilk kayıt rotasından önce) İşlem listesi yalnız en az bir **görünen alanı** ya da **görünen bağı** değişen işlemi sayar; kayıt sayısı da bu kayıtlardandır. Sınama: yalnız gizli bir alanı değiştiren işlem, o alan kendisine kapalı olan kişinin listesinde yoktur; aynı işlemde görünen bir alan da değiştiyse vardır (karar 0014, "Bilinen sınırlar").
+- [ ] (ilk kayıt rotasından önce) İşlem listesi dar role `actorId` değerini ham vermez: başka firmanın kişisi "başka firmadan bir kişi" olur, kimliği cevapta hiçbir biçimde bulunmaz (karar 0014 §9, "Kişi adı").
+- [ ] Kayıt silen işlem, o kaydı silinmişken de görebilen kişinin (`delete` yetkisi ve kapsamı olan) işlem listesinde görünür ve oradan geri alınır; yetkisi olmayanın listesinde görünmez. Bugün kimsede görünmez (karar 0014, "Bilinen sınırlar").
 
 ## İş 6: Tablo ekranı
 

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { queryPath, rowFilter, valueQuery } from '../src/index.ts'
-import type { Access } from '../src/index.ts'
+import type { Access, RowFilter } from '../src/index.ts'
 import { RecordGrant } from '../src/access/grant.ts'
 import { access, TYPES } from './db/definition.ts'
 import type { TypeName } from './db/definition.ts'
@@ -30,6 +30,8 @@ const flat = (text: string): string => text.replaceAll(/\s+/gu, ' ').trim()
 const covers = (who: Access, type: TypeName): string =>
   flat(textOf(filterOf(who, type).covers('r')).text)
 const own = access(['near'])
+/** The first parameter of the column. */
+const stampOf = (filter: RowFilter): unknown => textOf(filter.marks('r')).values[0]
 
 describe('the condition of a list', () => {
   it('looks the row up in one union of sets, "is true", and joins no way with "or"', () => {
@@ -96,24 +98,62 @@ describe('a person without a party', () => {
     expect(permits).toHaveLength(1)
     const filter = rowFilter(new RecordGrant('doc', 'read', permits), AT)
     expect(textOf(filter.covers('r')).text).toMatch(/ and false$/u)
-    expect(textOf(filter.marks('r')).text).toMatch(/then array\[false\]::boolean\[\] end$/u)
+    expect(textOf(filter.marks('r')).text).toMatch(/then array\[false\]::boolean\[\] end\)$/u)
   })
 })
 
 describe('the marks read back', () => {
+  const grant = own.record('sheet', 'read')
+  if (grant === null) throw new Error('no grant')
+  /** What the database sends for the column of a filter: its stamp, then the answers. */
+  const sent = (filter: RowFilter, answers: unknown): unknown => [stampOf(filter), answers]
+
   it('must be those of the filter', () => {
-    const { marksOf } = filterOf(own, 'sheet')
-    for (const value of [undefined, true, [], [true], [true, null, 'x'], [true, null, null, null]])
-      expect(() => marksOf(value), JSON.stringify(value)).toThrow('not the marks of this filter')
-    const grant = own.record('sheet', 'read')
-    if (grant === null) throw new Error('no grant')
-    expect(marksOf([null, false, true]).of(grant)).toEqual([
+    const filter = rowFilter(grant, AT)
+    const wrong = [undefined, true, [], [true], [true, null, 'x'], [true, null, null, null]]
+    for (const value of [...wrong, null, [true, null, null]])
+      expect(() => filter.marksOf(value), JSON.stringify(value)).toThrow(
+        'not the marks of this filter',
+      )
+    for (const answers of [...wrong, 'x'])
+      expect(() => filter.marksOf(sent(filter, answers)), JSON.stringify(answers)).toThrow(
+        'not the marks of this filter',
+      )
+    expect(filter.marksOf(sent(filter, [null, false, true])).of(grant)).toEqual([
       [
         { way: 1, whole: false },
         { way: 2, whole: true },
       ],
     ])
-    expect(marksOf(null).of(grant)).toEqual([false])
+    expect(filter.marksOf(sent(filter, null)).of(grant)).toEqual([false])
+  })
+
+  it('carry the stamp of their filter, also those of one made with the same grant', () => {
+    const [one, other] = [rowFilter(grant, AT), rowFilter(grant, AT)]
+    expect(stampOf(one)).not.toBe(stampOf(other))
+    expect(() => one.marksOf(sent(other, [true, null, null]))).toThrow('not the marks')
+    // a parameter: the text of the statement stays the same for every request
+    expect(textOf(one.marks('r')).text).toBe(textOf(other.marks('r')).text)
+    // every column of one filter carries the same
+    expect(stampOf(one)).toBe(stampOf(one))
+  })
+
+  it('of a row that is not there cover nothing, whatever the permits', () => {
+    const all = access(['all']).record('sheet', 'read')
+    if (all === null) throw new Error('no grant')
+    const filter = rowFilter(all, AT)
+    expect(filter.marksOf(sent(filter, null)).of(all)).toEqual([false])
+    expect(filter.marksOf(sent(filter, [])).of(all)).toEqual([true])
+  })
+})
+
+describe('a grant made by hand', () => {
+  it('is no grant when it runs either', () => {
+    const real = own.record('job', 'read')
+    const permit = { role: null, reach: 'all', partyId: null, visible: new Set(['note']) }
+    const forged = { type: 'job', action: 'read', permits: [{ ...permit, writable: new Set() }] }
+    for (const grant of [forged, Object.assign({}, real, forged), Object.create(real), null])
+      expect(() => rowFilter(grant as RecordGrant, AT)).toThrow('not a grant')
   })
 })
 
@@ -145,20 +185,71 @@ describe('a value read through links', () => {
 })
 
 describe('the party columns', () => {
-  const PARTY_COLUMNS = ['second_party_id', 'created_party_id']
+  const COLUMNS = ['second_party_id', 'created_party_id']
+  /** Other tables have a column of this name too; `partyId` is a name of the language and says nothing. */
+  const SHARED = 'party_id'
+  const FOLDERS = [...['db/src', 'libs/definition/src', 'libs/engine/src'], ...['apps/api/src']]
+  const WRITER = 'libs/engine/src/records/party-columns.ts'
+
+  const sources = FOLDERS.flatMap((folder) =>
+    readdirSync(join(ROOT, folder), { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+      .map((f) => `${folder}/${f.replaceAll('\\', '/')}`),
+  ).map((file) => ({ file, text: readFileSync(join(ROOT, file), 'utf8') }))
+  const naming = (find: (text: string) => boolean): string[] =>
+    sources.filter(({ text }) => find(text)).map(({ file }) => file)
+  /** The helpers of the tests of the server add members and invitations. */
+  const isRunning = (file: string): boolean => !file.includes('/test-support/')
+
+  const namesColumn = (text: string): boolean =>
+    sourceWords(text).some((word) => COLUMNS.includes(word))
+  const namesShared = (text: string): boolean =>
+    sourceWords(text, { camelCase: false }).includes(SHARED)
+  /** In the text of a statement or by the query builder, and with the table of the records handed over by name. */
+  const writesRecords = (text: string): boolean =>
+    /\b(?:update|into)\s+(?:only\s+)?(?:public\.)?"?record"?(?![\w"])/iu.test(text) ||
+    /\b(?:updateTable|insertInto|replaceInto|mergeInto)\(\s*['"`](?:public\.)?record\b/u.test(text)
+
+  it('are looked for in every folder that sends statements', () => {
+    for (const folder of FOLDERS)
+      expect(sources.filter(({ file }) => file.startsWith(folder)).length).toBeGreaterThan(3)
+  })
 
   it('are named only by the row filter and by the one function that writes them', () => {
-    const files = (...folder: string[]): string[] =>
-      readdirSync(join(ROOT, ...folder), { recursive: true, encoding: 'utf8' })
-        .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
-        .map((f) => [...folder, f.replaceAll('\\', '/')].join('/'))
-    const naming = [...files('libs', 'engine', 'src'), ...files('apps', 'api', 'src')].filter((f) =>
-      sourceWords(readFileSync(join(ROOT, f), 'utf8')).some((word) => PARTY_COLUMNS.includes(word)),
-    )
-    expect(naming.sort()).toEqual([
+    expect(naming(namesColumn).sort()).toEqual([
       'libs/engine/src/access/sql-parts.ts',
       'libs/engine/src/access/way-sets.ts',
-      'libs/engine/src/records/party-columns.ts',
+      WRITER,
     ])
+  })
+
+  it('the first one as well, but for the files that read the party of a member', () => {
+    expect(naming(namesShared).filter(isRunning).sort()).toEqual([
+      'apps/api/src/people/project-people-sql.ts',
+      'apps/api/src/people/views.ts',
+      'db/src/scope.ts',
+      'libs/engine/src/access/sql-parts.ts',
+      'libs/engine/src/access/way-sets.ts',
+      WRITER,
+    ])
+  })
+
+  it('no other file that names one of them writes a record', () => {
+    const both = naming((text) => (namesColumn(text) || namesShared(text)) && writesRecords(text))
+    expect(both).toEqual([WRITER])
+  })
+
+  it.each([
+    ['sql`update record set party_id = ${x} where id = ${y}`', true, true],
+    ['sql`UPDATE public.record r\n set data = $1`', false, true],
+    ["db.updateTable('record').set({ party_id: x })", true, true],
+    ["db.insertInto('record').values({ id })", false, true],
+    ['sql`insert into "record" (id, party_id) values ($1, $2)`', true, true],
+    ['sql`insert into record_link (id) values ($1)`', false, false],
+    ['// update record set party_id\nconst x = member.partyId', false, null],
+  ] as const)('the search finds it in %s', (text, named, written) => {
+    expect(namesShared(text)).toBe(named)
+    // a comment about it is found as well; only a file that also names a column counts
+    if (written !== null) expect(writesRecords(text)).toBe(written)
   })
 })

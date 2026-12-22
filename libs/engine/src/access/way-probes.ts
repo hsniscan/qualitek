@@ -18,7 +18,9 @@ export function opens(alias: string, way: Way, partyId: string, at: InProject): 
   const { from, where, last } = walk(alias, way.link, at, 'live')
   const held = heldBy(last, way.holder, partyId)
   if (held === null) return NEVER
-  return sql<boolean>`exists (select 1 from ${from} where ${where} and ${held})`
+  // `offset 0` changes no answer: without it the database may work out everything the way opens and look the row up in
+  // that, which for a page of a hundred rows takes longer than the list itself (rule 8)
+  return sql<boolean>`exists (select 1 from ${from} where ${where} and ${held} offset 0)`
 }
 
 /** Whether every record the link reaches is the holder's, and there is one. */

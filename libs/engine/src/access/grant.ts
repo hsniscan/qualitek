@@ -21,6 +21,11 @@ abstract class Grant<A extends GrantAction = GrantAction> {
     this.#permits = permits
   }
 
+  /** Whether effectiveAccess made it: asks for the private field, which no copy and no object made by hand has. */
+  static isGrant(value: unknown): value is Grant {
+    return typeof value === 'object' && value !== null && #permits in value
+  }
+
   get type(): string {
     return this.#type
   }
@@ -33,6 +38,11 @@ abstract class Grant<A extends GrantAction = GrantAction> {
   }
 }
 export type { Grant }
+
+/** For code that turns a grant into rows: what the compiler was talked out of is stopped here. */
+export function requireGrant(value: unknown): void {
+  if (!Grant.isGrant(value)) throw new Error('access: not a grant')
+}
 
 /** Permission for one action on a record type. Every function that reads or writes records asks for one. */
 export class RecordGrant<A extends RecordAction = RecordAction> extends Grant<A> {}

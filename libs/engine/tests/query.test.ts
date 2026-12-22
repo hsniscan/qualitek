@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { compileAccess, effectiveAccess, queryPath } from '../src/index.ts'
 import type { Access, QueryStep } from '../src/index.ts'
-import { as, change, DEFINITION, person, role } from './support.ts'
+import { as, change, DEFINITION, owner, person, role } from './support.ts'
 
 const query = (
   access: Access,
@@ -70,10 +70,25 @@ describe('queryPath', () => {
 
   it('a path that ends on a link is asked by the key of the target', () => {
     expect(steps(as('sub'), 'job', 'doc')).toEqual(['job.doc sub', 'doc.(key) sub'])
-    expect(steps(as('sub'), 'person', 'last_doc')).toEqual(['person.last_doc sub', 'doc.(key) sub'])
     // lab reads no persons: every value is empty
     expect(steps(as('lab'), 'job', 'crew')).toEqual(['job.crew lab', 'person.(key) nobody'])
     expect(steps(as('lab'), 'job', 'crew.name')).toBeNull()
+  })
+
+  // İş 5 says where the value of such a rollup is kept; until then a filter by it would find no record at all, and one
+  // for the empty ones every record
+  it('a rollup whose value is a link is refused, alone and on the way to a field', () => {
+    for (const access of [as('sub'), as('boss'), owner])
+      for (const [type, path] of [
+        ['person', 'last_doc'],
+        ['person', 'last_doc.title'],
+        ['person', 'last_doc[0]'],
+        ['job', 'crew.last_doc'],
+        ['job', 'crew[0].last_doc.title'],
+      ] as const)
+        expect(steps(access, type, path), path).toBeNull()
+    // the links themselves are asked as before
+    expect(steps(as('sub'), 'job', 'crew.name')).toEqual(['job.crew sub', 'person.name sub'])
   })
 
   it('narrows the target to the permits that show the field', () => {

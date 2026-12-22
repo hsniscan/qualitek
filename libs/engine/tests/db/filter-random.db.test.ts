@@ -42,8 +42,8 @@ function marksByHand(
 ): PermitMark[] {
   const rules = rulesOf(world, me)[grant.type as TypeName]
   return grant.permits.map(({ reach, role }) => {
-    if (reach === 'all') return true
     if (r.type !== grant.type || r.deleted) return false
+    if (reach === 'all') return true
     const scope = role === 'far' ? 'assigned' : 'own'
     const opened = rules[scope](r).filter((way): way is Opened => way !== false)
     if (opened.length === 0) return false

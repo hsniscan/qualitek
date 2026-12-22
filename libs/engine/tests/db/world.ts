@@ -73,6 +73,8 @@ export interface TestDatabase {
   ) => Promise<void>
   /** In the scope of the project, as the application role; commits. */
   readonly inScope: <T>(world: World, work: (tx: ScopedDb) => Promise<T>) => Promise<T>
+  /** The same statement as the owner of the tables, whom no row level security stops; without a scope. */
+  readonly asOwner: <T>(work: (tx: ScopedDb) => Promise<T>) => Promise<T>
   readonly close: () => Promise<void>
 }
 
@@ -167,6 +169,8 @@ export async function openTestDatabase(): Promise<TestDatabase> {
   const owner = await scratch.owner()
   const pool = new pg.Pool({ ...scratch.appConfig, max: 1 })
   const kysely = createKysely(pool)
+  const ownerPool = new pg.Pool({ ...scratch.ownerConfig, max: 1 })
+  const ownerKysely = createKysely(ownerPool)
   return {
     owner,
     project: (parties) => newProject(owner, parties),
@@ -178,8 +182,10 @@ export async function openTestDatabase(): Promise<TestDatabase> {
         // runInProjectScope wants a session; here the scope is the one written above
         return work(tx as unknown as ScopedDb)
       }),
+    asOwner: (work) => ownerKysely.transaction().execute((tx) => work(tx as unknown as ScopedDb)),
     close: async () => {
       await pool.end()
+      await ownerPool.end()
       await owner.end()
       await scratch.drop()
     },

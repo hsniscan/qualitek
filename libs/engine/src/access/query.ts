@@ -2,6 +2,7 @@
  * What a list may be filtered, sorted and searched by (decision 0014 §9, §10). The order of the rows gives a value
  * away as surely as the value itself, so a field that is not seen on every row answers like an unknown one.
  */
+import type { AccessStep } from '@qualitek/definition'
 import { fieldAt } from './fields.ts'
 import type { Grant, RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
 import type { Access, Permit } from './types.ts'
@@ -28,6 +29,15 @@ function alwaysShows({ visible, reach }: Permit, path: string): boolean {
   return !reach.some((way) => way.kind === 'via' && way.whole?.closes.has(path) === true)
 }
 
+/**
+ * A rollup whose value is a link: it does not stand among the links, so nothing would be found by it and every row
+ * would count as empty. How it is kept comes with İş 5; the row filter then learns to read it and this goes.
+ */
+function isWorkedOutLink({ compiled }: Access, { type, path }: AccessStep): boolean {
+  const field = fieldAt(compiled.types.get(type), path)
+  return field?.kind === 'link' && field.engineWritten
+}
+
 /** One permit for every record is enough; otherwise each must show the field on its own rows. */
 function onEveryRow({ permits }: Grant, path: string): boolean {
   const shows = permits.map((permit) => alwaysShows(permit, path))
@@ -47,7 +57,9 @@ export function queryPath<A extends SeeAction>(
   path: string,
 ): readonly QueryStep[] | null {
   const linked = (type: string): ReferenceGrant | null => access.reference(type, grant.action)
-  const [first, ...rest] = access.compiled.steps(grant.type, path) ?? []
+  const asked = access.compiled.steps(grant.type, path) ?? []
+  const [first, ...rest] = asked
+  if (asked.some((step) => isWorkedOutLink(access, step))) return null
   if (first === undefined || !onEveryRow(grant, first.path)) return null
   const steps: QueryStep[] = [{ ...first, grant }]
   for (const step of rest) {
