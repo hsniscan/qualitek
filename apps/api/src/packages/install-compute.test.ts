@@ -18,6 +18,7 @@ import {
 import { loadCatalog, type PackageCatalog } from './catalog.ts'
 import {
   computeInstall,
+  replay,
   withProjectName,
   type InstallEntry,
   type InstallOutcome,
@@ -118,6 +119,25 @@ describe('withProjectName', () => {
   })
 })
 
+describe('a patch that does not give the definition', () => {
+  it('is a server fault: it applies but gives something else, or does not apply', () => {
+    const { definition, patch } = entryOf(SETS[0])
+    expect(replay(definition, patch)).toMatchObject({ kind: 'replayed' })
+    const renamed = patch.ops.map((op) =>
+      op.path === '/project/name' ? { ...op, value: 'x' } : op,
+    )
+    expect(replay(definition, { ops: renamed })).toEqual({
+      kind: 'internal',
+      reason: 'patch_differs',
+    })
+    const refused = [...patch.ops, { op: 'remove', path: '/modules/no_such_module' } as const]
+    expect(replay(definition, { ops: refused })).toEqual({
+      kind: 'internal',
+      reason: 'patch_refused',
+    })
+  })
+})
+
 describe('sets that cannot be installed', () => {
   it('names every missing requirement', () => {
     expect(problemsOf(computeInstall(real, ['piping']))).toEqual([
@@ -181,7 +201,16 @@ describe('sets that cannot be installed', () => {
   })
 
   it('an unexpected error is a server fault, given as a result', () => {
-    expect(computeInstall(real, ['not_there'])).toEqual({ kind: 'internal', reason: 'Error' })
+    expect(computeInstall(real, ['not_there'])).toEqual({
+      kind: 'internal',
+      reason: 'Error',
+      trace: {
+        message: 'package id is not in the catalog',
+        at: expect.arrayContaining([
+          expect.stringMatching(/catalogPackage .*catalog\.ts:\d+/) as string,
+        ]) as string[],
+      },
+    })
   })
 })
 

@@ -391,6 +391,7 @@ describe('POST /api/accounts/:accountId/projects', () => {
         Promise.resolve(
           outcome === 'replayed' ? { outcome, project: stored } : { outcome: outcome },
         ),
+      myProjects: () => Promise.resolve([{ ...stored, hasDefinition: false }]),
     })
     const res = await call(app, `/api/accounts/${A1}/projects`, {
       body: projectBody,
@@ -398,6 +399,19 @@ describe('POST /api/accounts/:accountId/projects', () => {
     })
     expect(res.status).toBe(status)
     if (code !== undefined) expect(await json(res)).toEqual(failure(code))
+  })
+
+  it('a repeated creation of a project that is not visible any more answers 404', async () => {
+    const { app } = appWith({
+      createProject: () => Promise.resolve({ outcome: 'replayed', project: stored }),
+      myProjects: () => Promise.resolve([]),
+    })
+    const res = await call(app, `/api/accounts/${A1}/projects`, {
+      body: projectBody,
+      cookie: COOKIE,
+    })
+    expect(res.status).toBe(404)
+    expect(await json(res)).toEqual(failure('not_found'))
   })
 
   it('a body without the code key is accepted and passes code null', async () => {

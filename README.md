@@ -77,9 +77,9 @@ Proje içindeki her uç nokta `/api/projects/:projectId/...` biçimindedir ve ya
 
 ## Hazır paketler ve kurulum
 
-Sunucu `packages/` klasörünü açılışta bir kez okur (karar 0012, `docs/kararlar/0012-paket-kurulumu.md`). Her paketin içeriğinin özeti `packages/catalog.lock.json` içindeki satırla aynı olmalıdır; her paket gerektirdikleriyle birleştirilip doğrulanır. Biri tutmazsa sunucu açılmaz ve paketin adını, sürümünü yazar.
+Sunucu `packages/` klasörünü açılışta bir kez okur (karar 0012, `docs/kararlar/0012-paket-kurulumu.md`). Her paketin içeriğinin özeti `packages/catalog.lock.json` içindeki satırla aynı olmalıdır; her paket gerektirdikleriyle birleştirilip doğrulanır. Biri tutmazsa sunucu açılmaz ve paketin adını, sürümünü yazar. `packages/` altındaki her klasör bir paket olmalıdır (ad `a-z`, `0-9` ve `_`; içinde `package.json`); `_` ya da `.` ile başlayanlar sayılmaz.
 
-Bir paketi değiştirdiğinizde `pnpm packages:lock` çalıştırın. Komut özeti yeniden yazar; sürüm ana dalda zaten kilitliyse durur, o zaman `packages/<id>/package.json` içindeki sürümü artırın. `pnpm check:packages` aynı şeyi denetler ve ana dalla karşılaştırır; `origin/main` yoksa düşer, önce `git fetch origin main` çalıştırın.
+Bir paketi değiştirdiğinizde `pnpm packages:lock` çalıştırın. Komut özeti yeniden yazar; sürüm ana dalda zaten kilitliyse durur, o zaman `packages/<id>/package.json` içindeki sürümü artırın. `pnpm check:packages` aynı şeyi denetler ve ana dalla karşılaştırır; `origin/main` yoksa düşer, önce `git fetch origin main` çalıştırın. Ana dal sizin dalınızdan ilerideyse "önce ana dalı alın" der: `git merge origin/main`.
 
 Kurulum isteğinin sırası: gövde denetimi; kişi başına saatte 20 istek sınırı (kurma ve geri alma birlikte; aşılırsa 429 ve `Retry-After`); proje görünüyor mu (404), kişi hesap sahibi mi (403); paketlerin birleştirilmiş hali önbellekten (kurulamıyorsa 422 `install_rejected` ve nedenleri); sonra tek veri tabanı işleminde kilit, denetimler, tanım sürümü, yama, işlem satırı ve en son kurana yönetici rolü. Kilit 5 saniyede alınamazsa 503 döner, hiçbir şey yazılmaz.
 

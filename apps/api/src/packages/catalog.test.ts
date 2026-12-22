@@ -110,6 +110,17 @@ describe('loadCatalog', () => {
     expect(() => loadCatalog(folder.dir)).toThrow(message)
   })
 
+  it('refuses a folder that cannot be a package, and a locked package without a folder', () => {
+    writeSamples()
+    folder.write('my-pack', samplePackage('beta'))
+    expect(() => loadCatalog(folder.dir)).toThrow(CatalogError)
+    expect(() => loadCatalog(folder.dir)).toThrow(/my-pack/)
+    rmSync(join(folder.dir, 'my-pack'), { recursive: true })
+    rmSync(join(folder.dir, 'beta'), { recursive: true })
+    expect(() => loadCatalog(folder.dir)).toThrow(CatalogError)
+    expect(() => loadCatalog(folder.dir)).toThrow(/beta/)
+  })
+
   it('refuses a folder that is missing or has no package', () => {
     expect(() => loadCatalog(join(folder.dir, 'none'))).toThrow(CatalogError)
     expect(() => loadCatalog(folder.dir)).toThrow(CatalogError)

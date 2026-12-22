@@ -12,6 +12,7 @@ import {
   lockedDigest,
   packageDigest,
   packageFolders,
+  packagesWithoutFolder,
   parseCatalogLock,
   readPackageSource,
 } from '../libs/definition/src/node/index.ts'
@@ -23,6 +24,7 @@ export const MAIN_REF = 'origin/main'
 /** The lock file's path in the repository, as git names it. */
 export const LOCK_PATH = `packages/${CATALOG_LOCK_FILE}`
 export const FETCH_HINT = 'git fetch origin main'
+const MERGE_HINT = `git merge ${MAIN_REF}`
 
 export interface PackageVersion {
   readonly id: string
@@ -40,6 +42,16 @@ export type MainLock =
 export function repositoryRoot(): string {
   const { values } = parseArgs({ options: { root: { type: 'string' } } })
   return values.root ?? join(dirname(fileURLToPath(import.meta.url)), '..')
+}
+
+/** Runs a script's body; a problem with the files is a message and exit code 1, not a crash. */
+export function runScript(body: () => void): void {
+  try {
+    body()
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+    process.exit(1)
+  }
 }
 
 /** Every package of <root>/packages with its version and digest today. */
@@ -159,20 +171,32 @@ export function lockProblems(
         '`pnpm packages:lock` çalıştırın / the digest is missing from the lock file or differs; ' +
         'run `pnpm packages:lock`',
     )
+  const folders = packages.map((p) => p.id)
+  const gone = packagesWithoutFolder(own, folders).map(
+    (id) =>
+      `${id}: ${LOCK_PATH} içinde var ama packages/${id} klasörü yok / in the lock file but its ` +
+      'folder is missing',
+  )
   if (main.state === 'unreadable') {
     return [
       ...unlocked,
+      ...gone,
       `ana dal okunamadı (${main.reason}); önce \`${FETCH_HINT}\` çalıştırın / the main branch ` +
         `cannot be read; run \`${FETCH_HINT}\` first`,
     ]
   }
-  const changed = lockRows(main.state === 'read' ? main.lock : {})
-    .filter((row) => lockedDigest(own, row.id, row.version) !== row.digest)
-    .map(
-      (row) =>
-        `${row.id}@${row.version}: ana dalda kilitli satır değişmiş ya da silinmiş; paketin ` +
-        'sürümünü artırın / a row locked on the main branch changed or is gone; raise the ' +
-        "package's version",
-    )
-  return [...unlocked, ...changed]
+  const published = lockRows(main.state === 'read' ? main.lock : {})
+  const changed = published.flatMap((row) => {
+    const locked = lockedDigest(own, row.id, row.version)
+    if (locked === row.digest) return []
+    const name = `${row.id}@${row.version}`
+    // Not here at all: usually main moved on after this branch was cut.
+    return locked === undefined
+      ? `${name}: ana dalda kilitli, bu dalda yok; önce ana dalı alın: \`${MERGE_HINT}\` (satır ` +
+          'burada silindiyse `pnpm packages:lock` geri getirir) / locked on the main branch, not ' +
+          `here; take the main branch first: \`${MERGE_HINT}\``
+      : `${name}: ana dalda kilitli satır bu dalda değişmiş; paketin sürümünü artırın / a row ` +
+          "locked on the main branch changed here; raise the package's version"
+  })
+  return [...unlocked, ...gone, ...changed]
 }

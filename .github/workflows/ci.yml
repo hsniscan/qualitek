@@ -53,9 +53,14 @@ jobs:
       - run: pnpm run check:definition
       - run: pnpm run check:parity
       # The checkout above has only the last commit; check:packages compares the lock file with the
-      # one on main (decision 0012 §1). On a push to main it compares main with itself: the pull
-      # request run is the guarantee.
-      - run: git fetch --no-tags --depth=1 origin main
+      # one on main (decision 0012 §1). A pull request fetches main. On a push the pushed commit is
+      # main: fetching could bring a later one, and this commit would fail for rows it cannot have.
+      - name: Fetch main for the lock file comparison
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags --depth=1 origin main
+      - name: Compare a pushed main with itself
+        if: github.event_name == 'push'
+        run: git update-ref refs/remotes/origin/main "$GITHUB_SHA"
       - run: pnpm run check:packages
 
   compose-smoke:

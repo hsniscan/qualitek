@@ -21,7 +21,7 @@ import {
   viewProject,
 } from '../../test-support/installs.ts'
 import { testPackagesDeps } from '../../test-support/packages.ts'
-import { asOwner, newProject, registerUser } from '../../test-support/projects.ts'
+import { asOwner, newProject, postProject, registerUser } from '../../test-support/projects.ts'
 import type { ScopeRunner } from '../project-route.ts'
 import { INSTALL_LIMIT } from './install-sql.ts'
 
@@ -236,6 +236,29 @@ describe('the same request again, and two at once', () => {
     await installed(app, own, ['base'])
     const again = await postInstall(app, own.user, own.projectId, ['base'], id)
     expect(await again.json()).toEqual(failure('install_reverted'))
+  })
+})
+
+describe('repeating the request that created the project', () => {
+  it('answers whether the project is installed now, not that it never was', async () => {
+    const { app } = harness().app()
+    const own = await ownedProject(app)
+    const again = async (): Promise<unknown> => {
+      const res = await postProject(app, own.user, own.accountId, {
+        id: own.projectId,
+        name: 'Kurulum Proje',
+        code: null,
+        timezone: 'Europe/Istanbul',
+      })
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { data: { project: { setupPending: boolean } } }).data.project
+        .setupPending
+    }
+    expect(await again()).toBe(true)
+    const installId = await installed(app, own, ['base'])
+    expect(await again()).toBe(false)
+    await reverted(app, own, installId)
+    expect(await again()).toBe(true)
   })
 })
 

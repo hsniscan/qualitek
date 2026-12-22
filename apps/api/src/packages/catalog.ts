@@ -17,6 +17,7 @@ import {
   lockedDigest,
   packageDigest,
   packageFolders,
+  packagesWithoutFolder,
   parseCatalogLock,
   readPackageSource,
   type CatalogLock,
@@ -60,8 +61,11 @@ function readPackages(dir: string): readonly { source: PackageSource; pkg: Packa
   let ids: readonly string[]
   try {
     ids = packageFolders(dir)
-  } catch {
-    throw new CatalogError(`Paket klasörü okunamadı / packages folder cannot be read: ${dir}`)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new CatalogError(
+      `Paket klasörü okunamadı / packages folder cannot be read: ${dir}: ${reason}`,
+    )
   }
   if (ids.length === 0) {
     throw new CatalogError(`Paket klasöründe paket yok / no package in the folder: ${dir}`)
@@ -109,6 +113,13 @@ export function loadCatalog(dir: string = DEFAULT_PACKAGES_DIR): PackageCatalog 
   const packages = readPackages(dir)
   const lock = readLock(dir)
   const order = catalogOrder(packages.map((p) => p.pkg))
+  const gone = packagesWithoutFolder(lock, order)
+  if (gone.length > 0) {
+    throw new CatalogError(
+      `${CATALOG_LOCK_FILE} içinde olup klasörü olmayan paket / package in the lock file without ` +
+        `a folder: ${gone.join(', ')}`,
+    )
+  }
   const rank = new Map(order.map((id, i) => [id, i]))
   const place = (id: string): number => rank.get(id) ?? order.length
   const loaded = packages.map(({ source, pkg }): CatalogPackage => {

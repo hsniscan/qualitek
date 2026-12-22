@@ -60,7 +60,9 @@ function refused(
   actor: Actor,
   outcome: Exclude<InstallOutcome, { kind: 'ready' }>,
 ): ProjectErrorReply {
-  if (outcome.kind === 'internal') return replyBroken(logger, actor, outcome.reason)
+  if (outcome.kind === 'internal') {
+    return replyBroken(logger, actor, outcome.reason, outcome.trace)
+  }
   logger.warn('package install rejected', {
     userId: actor.userId,
     projectId: actor.projectId,

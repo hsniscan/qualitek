@@ -123,6 +123,15 @@ describe('the same undo again, and ids used for something else', () => {
          update project set current_definition_id = v.id from v where project.id = $2`,
         [own.accountId, own.projectId, own.user.id],
       ],
+      // The change is a patch too: applied, but on top of the installation's version.
+      [
+        `insert into definition_patch (account_id, project_id, base_version_id, result_version_id,
+                                       patch, status, decided_by, decided_at, created_by)
+         select $1, $2, i.result_version_id, p.current_definition_id, '{"ops": []}', 'applied',
+                $3, now(), $3
+           from project p join definition_patch i on i.id = $4 where p.id = $2`,
+        [own.accountId, own.projectId, own.user.id, installId],
+      ],
     ])
     const res = await postRevert(app, own.user, own.projectId, installId)
     expect(res.status).toBe(409)
@@ -230,6 +239,26 @@ describe('what stops the undo, table by table', () => {
       expect((await viewProject(app, own.user, own.projectId)).install?.canRevert).toBe(false)
     },
   )
+
+  it.each([
+    ['a second operation naming the installation', 'definition_change', 0],
+    ['a second operation naming an earlier undo', 'revert', 1],
+  ])('%s: 409 and canRevert false, never 500', async (_name, kind, earlier) => {
+    const { app } = harness().app()
+    const own = await ownedProject(app)
+    let named = await installed(app, own, ['base'])
+    let current = named
+    if (earlier === 1) {
+      named = await reverted(app, own, named)
+      current = await installed(app, own, ['base'])
+    }
+    await addRow(own, 'operation', { kind, source_ref: `definition_patch:${named}` })
+    const view = await viewProject(app, own.user, own.projectId)
+    expect(view.install?.canRevert).toBe(false)
+    const res = await postRevert(app, own.user, own.projectId, current)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual(failure('install_in_use'))
+  })
 
   it('rows of another project stop nothing', async () => {
     const { app } = harness().app()

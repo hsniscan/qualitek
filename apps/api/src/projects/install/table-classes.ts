@@ -12,31 +12,49 @@ export type InstallTableClass =
   /** Cannot have a row without a row of `parent` in the same project, so it is not queried. */
   | { readonly kind: 'dependent'; readonly parent: string }
   /**
-   * The installation writes rows here itself. `stops` is the SQL condition (on alias t) of a row
+   * The installation writes rows here itself. `stops` gives the SQL condition (on alias t) of a row
    * that did not come from an installation or its undoing; null when the check is made elsewhere.
    */
-  | { readonly kind: 'written'; readonly stops: string | null }
+  | { readonly kind: 'written'; readonly stops: StopCondition | null }
+
+/**
+ * Takes the project's id for its subqueries. They must name it themselves: with `t.project_id` the
+ * planner does not know which project it is, guesses from the average one and may read the whole
+ * table.
+ */
+type StopCondition = (project: RawBuilder<unknown>) => RawBuilder<unknown>
 
 const root: InstallTableClass = { kind: 'root' }
 const under = (parent: string): InstallTableClass => ({ kind: 'dependent', parent })
 
 /** A definition_patch row that installs packages or undoes an installation. */
-const isInstallPatch = (alias: string): string =>
-  `(${alias}.base_version_id is null and ${alias}.status = 'applied'` +
-  ` or ${alias}.status = 'reverted' and ${alias}.result_version_id is null)`
+const isInstallPatch = (alias: 't' | 'p'): RawBuilder<unknown> => sql`
+  (${sql.ref(`${alias}.base_version_id`)} is null and ${sql.ref(`${alias}.status`)} = 'applied'
+   or ${sql.ref(`${alias}.status`)} = 'reverted'
+      and ${sql.ref(`${alias}.result_version_id`)} is null)`
 
 export const INSTALL_TABLE_CLASSES: Readonly<Record<string, InstallTableClass>> = {
   record: root,
   party: root,
   invitation: root,
   sequence_counter: root,
-  definition_version: { kind: 'written', stops: `t.source <> 'package_install'` },
-  definition_patch: { kind: 'written', stops: `not ${isInstallPatch('t')}` },
+  definition_version: { kind: 'written', stops: () => sql`t.source <> 'package_install'` },
+  // Also a patch that does not have exactly one operation of its own (rule 5): the undo has to point
+  // at the installation's one operation, so without it neither `canRevert` nor the undo says yes.
+  definition_patch: {
+    kind: 'written',
+    stops: (project) => sql`
+      not ${isInstallPatch('t')}
+      or (select count(*) from operation o
+           where o.project_id = ${project}
+             and o.source_ref = 'definition_patch:' || t.id::text) <> 1`,
+  },
   operation: {
     kind: 'written',
-    stops:
-      'not exists (select 1 from definition_patch p where p.project_id = t.project_id' +
-      ` and ${isInstallPatch('p')} and t.source_ref = 'definition_patch:' || p.id::text)`,
+    stops: (project) => sql`
+      not exists (select 1 from definition_patch p
+                   where p.project_id = ${project} and ${isInstallPatch('p')}
+                     and t.source_ref = 'definition_patch:' || p.id::text)`,
   },
   // Active members who do not own the account: app_project_uninstall_roles refuses them (`in_use`),
   // because a handler inside the scope does not read account_member (decision 0011 §4).
@@ -53,11 +71,13 @@ export const INSTALL_TABLE_CLASSES: Readonly<Record<string, InstallTableClass>> 
 type Stops = RawBuilder<{ readonly stops: boolean }>
 
 /** The text comes from the constant above only; the project id is a parameter. */
-const stopQuery = (table: string, projectId: string, condition: string | null): Stops =>
-  sql<{ readonly stops: boolean }>`
+function stopQuery(table: string, projectId: string, stops: StopCondition | null): Stops {
+  const project = sql`${projectId}::uuid`
+  const condition = stops === null ? sql`` : sql`and (${stops(project)})`
+  return sql<{ readonly stops: boolean }>`
     select exists (select 1 from ${sql.table(table)} t
-                    where t.project_id = ${projectId}::uuid
-                      ${sql.raw(condition === null ? '' : `and (${condition})`)}) as stops`
+                    where t.project_id = ${project} ${condition}) as stops`
+}
 
 export interface StopQuery {
   readonly table: string
