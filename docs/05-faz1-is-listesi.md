@@ -147,6 +147,8 @@ Oku: `docs/03-tanim-semasi.md` (görünümler ve toplu düzenleme), ekran taslak
 - Süzgeç dizinlerinin satır güvenliği açıkken gerçekten kullanıldığı `EXPLAIN` ile sınanır: bugünkü ifade dizinleri yalnız sıralamada kullanılıyor. Ölçüm ve seçenekler `docs/04-veri-tabani-semasi.md`, "Hız".
 - Toplu düzenleme davranışlarının tamamı.
 
+Uçtan uca testler gerçek tarayıcıda koşan takıma eklenir (`e2e/`, `pnpm test:e2e`; kurallar `docs/kararlar/0016-tarayici-testleri.md`).
+
 Kabul (her biri otomatik uçtan uca testle):
 - [ ] Hücrede düzenleme; Enter aşağı, Tab sağa geçer.
 - [ ] Fareyle ve Shift ile hücre aralığı seçimi; tüm satır ve tüm sütun seçimi.
@@ -209,6 +211,6 @@ Kabul:
 - Uydurma veriyle baştan sona senaryo: hesap aç, boru paketiyle (ve gerektirdiği `core` ve `welding` paketleriyle) proje aç, bir taşeron kullanıcısı davet et, 5.000 kaynağı Excel'den yükle, tabloda 200 hücreyi Ctrl+D ile doldur, geri al, bir kaynağın numarasını değiştir, eski numarayla ara, Excel'e aktar, yedek al, yeni projeye geri yükle.
 
 Kabul:
-- [ ] Senaryo otomatik uçtan uca test olarak geçer.
+- [ ] Senaryo otomatik uçtan uca test olarak geçer (`e2e/`, `pnpm test:e2e`; kurallar `docs/kararlar/0016-tarayici-testleri.md`).
 - [ ] Kullanıcı aynı senaryoyu elle yürütmek için bir sayfalık kılavuz alır.
 - [ ] Bilinen eksikler ve Faz 2'ye devredilenler listelenmiştir.

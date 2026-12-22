@@ -1,0 +1,118 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from '../src/fixtures.ts'
+import { person } from '../src/people.ts'
+import {
+  alert,
+  box,
+  button,
+  card,
+  confirm,
+  expectPage,
+  expectPath,
+  expectSignedInAs,
+  link,
+  press,
+  registerOnScreen,
+  row,
+} from '../src/screens.ts'
+
+test.use({ installationName: 'setup' })
+
+const PACKAGES = ['Ortak', 'Kaynak', 'Boru'] as const
+
+/** Starts from nothing selected, then selects "Boru" alone: what it needs must come with it. */
+async function choosePipingOnly(page: Page): Promise<void> {
+  for (const name of ['Boru', 'Kaynak', 'Ortak']) await press(page, name)
+  for (const name of PACKAGES) await expect(box(page, name)).not.toBeChecked()
+  await press(page, 'Boru')
+  for (const name of PACKAGES) await expect(box(page, name)).toBeChecked()
+  // Held by the package that needs it, and the page says by which.
+  await expect(box(page, 'Kaynak')).toBeDisabled()
+  await expect(box(page, 'Kaynak')).toHaveAccessibleDescription(/Kaldırılamaz.*Boru/)
+}
+
+async function expectInstalled(page: Page, left: number): Promise<void> {
+  const installed = card(page, 'Kurulu paketler')
+  await expect(installed.getByRole('listitem')).toHaveCount(PACKAGES.length)
+  for (const name of PACKAGES) await expect(row(installed, name)).toContainText('Sürüm')
+  await expect(installed).toContainText(`Kalan kurulum hakkı: ${String(left)}`)
+}
+
+test('a new person opens a company account and a project, and undoes and repeats the installation', async ({
+  visitor,
+}) => {
+  const { page } = await visitor()
+  const owner = person('Deneme Sahibi')
+
+  await test.step('register', async () => {
+    await page.goto('/')
+    await expectPage(page, 'Giriş yap')
+    await expectPath(page, '/login')
+    await link(page, 'Hesap oluştur').click()
+    await registerOnScreen(page, owner, owner.email)
+    await expectPage(page, 'Projelerim')
+    await expectPath(page, '/')
+    await expectSignedInAs(page, owner)
+  })
+
+  await test.step('company account', async () => {
+    await expect(page.getByText('Henüz bir firma hesabınız yok.')).toBeVisible()
+    await link(page, 'Firma hesabı oluştur').click()
+    await expectPage(page, 'Firma hesabı oluştur')
+    await page.getByRole('textbox', { name: 'Firma hesabı adı' }).fill('Örnek Yapı')
+    await button(page, 'Firma hesabı oluştur').click()
+    await expect(card(page, 'Örnek Yapı')).toContainText('Hesap sahibi')
+  })
+
+  await test.step('project with the ready packages', async () => {
+    await link(card(page, 'Örnek Yapı'), 'Yeni proje').click()
+    await expectPage(page, 'Yeni proje')
+    await page.getByRole('textbox', { name: 'Proje adı' }).fill('Boru Hattı')
+    await page.getByRole('textbox', { name: 'Proje kodu' }).fill('bh-01')
+    await expect(page.getByRole('combobox', { name: 'Saat dilimi' })).toHaveValue('Europe/Istanbul')
+    await choosePipingOnly(page)
+    await button(page, 'Proje oluştur').click()
+    await expectPage(page, 'Boru Hattı')
+    await expect(page.getByText('BH-01', { exact: true })).toBeVisible()
+    await expectInstalled(page, 4)
+  })
+
+  await test.step('undo the installation', async () => {
+    await button(page, 'Kurulumu geri al').click()
+    await confirm(page, 'Kurulum geri alınsın mı?', 'Kurulumu geri al')
+    await expect(card(page, 'Kurulum bekliyor')).toContainText('Kalan kurulum hakkı: 4')
+    await expect(card(page, 'Kurulu paketler')).toBeHidden()
+  })
+
+  await test.step('install again', async () => {
+    await choosePipingOnly(page)
+    await button(page, 'Paketleri kur').click()
+    await expectInstalled(page, 3)
+    await page.reload()
+    await expectInstalled(page, 3)
+  })
+
+  await test.step('the list knows it', async () => {
+    await link(page, 'Projelerime dön').click()
+    const project = row(card(page, 'Örnek Yapı'), 'Boru Hattı')
+    await expect(project).toContainText('Etkin')
+    await expect(project).not.toContainText('Kurulum bekliyor')
+  })
+})
+
+test('a project that does not exist is said in the page, not in its heading or title', async ({
+  visitor,
+}) => {
+  const { page, expectRefusal } = await visitor()
+  const someone = person('Deneme Kişisi')
+  expectRefusal('404 GET /api/projects/:id')
+  await page.goto('/register')
+  await registerOnScreen(page, someone, someone.email)
+  await expectPage(page, 'Projelerim')
+
+  await page.goto('/projects/00000000-0000-4000-8000-000000000000')
+
+  await expect(alert(page, 'Proje bulunamadı ya da bu projeye erişiminiz yok.')).toBeVisible()
+  await expectPage(page, 'Proje')
+  await expect(page.getByRole('heading')).toHaveCount(1)
+})

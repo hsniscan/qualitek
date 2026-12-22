@@ -1,0 +1,159 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from '../src/fixtures.ts'
+import { person } from '../src/people.ts'
+import { addParty, invite, openProject, register, type Project } from '../src/requests.ts'
+import {
+  box,
+  button,
+  card,
+  expectPage,
+  heading,
+  linkField,
+  row,
+  SUBCONTRACTOR_ROLE,
+} from '../src/screens.ts'
+import type { Visitor } from '../src/visitor.ts'
+
+// Rules that hold on every page. Console errors, exceptions and answers of 500 or more are
+// watched in every test (src/visitor.ts); here the pages are walked one after another.
+
+test.use({ installationName: 'every-page' })
+
+interface Stop {
+  readonly path: string
+  readonly tr: string
+  readonly en: string
+}
+
+const OUTSIDE: readonly Stop[] = [
+  { path: '/login', tr: 'Giriş yap', en: 'Sign in' },
+  { path: '/register', tr: 'Hesap oluştur', en: 'Create account' },
+  { path: '/invite', tr: 'Proje daveti', en: 'Project invitation' },
+]
+
+const inside = ({ accountId, projectId, name }: Project): readonly Stop[] => [
+  { path: '/', tr: 'Projelerim', en: 'My projects' },
+  { path: '/accounts/new', tr: 'Firma hesabı oluştur', en: 'Create company account' },
+  { path: `/accounts/${accountId}/projects/new`, tr: 'Yeni proje', en: 'New project' },
+  { path: `/projects/${projectId}`, tr: name, en: name },
+  { path: `/projects/${projectId}/people`, tr: 'Projedeki kişiler', en: 'People in the project' },
+  {
+    path: `/accounts/${accountId}/people`,
+    tr: 'Firma hesabındaki kişiler',
+    en: 'People in the company account',
+  },
+]
+
+/** Everything on the page has come: what is still loading says so to a screen reader too. */
+const settled = (page: Page): Promise<void> =>
+  expect(page.locator('[aria-busy=true]')).toHaveCount(0)
+
+/** Long names, a party and an open invitation, so that the pages have something on them. */
+async function fullProject(owner: Visitor): Promise<Project> {
+  const project = await openProject(owner, {
+    account: 'Uzun Adli Ornek Yapi ve Endustri Insaat Taahhut',
+    project: 'Rafineri Genisletme Birinci Etap Boru Hatlari',
+  })
+  const partyId = await addParty(owner, project, 'Ornek Borulama ve Montaj', 'subcontractor')
+  const { email } = person('Kimse')
+  await invite(owner, project, email, { partyId, roleKeys: ['subcon_quality'] })
+  return project
+}
+
+test('every page speaks English to someone who chose English', async ({ visitor }) => {
+  const owner = await visitor()
+  const { page } = owner
+  const someone = person('Test Owner')
+  await page.goto('/login')
+  await button(page, 'English').click()
+  await expect(heading(page, 'Sign in')).toBeVisible()
+  await page.getByRole('link', { name: 'Create account' }).click()
+  await expectPage(page, 'Create account')
+  await expect(page.getByRole('radio', { name: 'English' })).toBeChecked()
+  await page.getByRole('textbox', { name: 'Full name' }).fill(someone.name)
+  await page.getByRole('textbox', { name: 'Email' }).fill(someone.email)
+  await someone.password.use((value) => page.getByLabel('Password', { exact: true }).fill(value))
+  await button(page, 'Create account').click()
+  await expectPage(page, 'My projects')
+
+  // Every page is opened anew: the language comes from the account, not from what was on screen.
+  for (const { path, en } of inside(await fullProject(owner))) {
+    await page.goto(path)
+    await expectPage(page, en)
+    await settled(page)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    // The names made up above have no Turkish letter: one here is a text left in Turkish.
+    expect(await page.locator('body').innerText(), path).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/)
+  }
+})
+
+/** What reaches over the right edge, and by how much the page can be moved sideways. */
+const overflowOf = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => {
+    const width = document.documentElement.clientWidth
+    const wide = [...document.querySelectorAll('main *, header *')].filter((element) => {
+      const { right, width: own } = element.getBoundingClientRect()
+      return own > 1 && right > width + 1
+    })
+    const moves = document.documentElement.scrollWidth - width
+    return [
+      ...(moves > 0 ? [`the page moves sideways by ${String(moves)} px`] : []),
+      ...wide.map((element) => `${element.tagName} ${element.textContent.slice(0, 40)}`),
+    ]
+  })
+
+test('nothing reaches over the edge of a phone', async ({ visitor }) => {
+  const phone = { viewport: { width: 375, height: 812 }, hasTouch: true }
+  const guest = await visitor(phone)
+  const owner = await visitor(phone)
+  await register(owner, person('Uzunca Adli Soyadli Deneme Kisisi'))
+  const stops = [
+    ...OUTSIDE.map((stop) => ({ ...stop, page: guest.page })),
+    ...inside(await fullProject(owner)).map((stop) => ({ ...stop, page: owner.page })),
+  ]
+  for (const { page, path, tr } of stops) {
+    await page.goto(path)
+    await expectPage(page, tr)
+    await settled(page)
+    expect(await overflowOf(page), path).toEqual([])
+  }
+})
+
+test('an invitation can be made with the keyboard alone', async ({ visitor }) => {
+  const owner = await visitor()
+  const { page } = owner
+  await register(owner, person('Klavye Kullanan'))
+  const project = await openProject(owner, { account: 'Klavye Yapı', project: 'Klavye Projesi' })
+  await addParty(owner, project, 'Örnek Taşeron', 'subcontractor')
+  const { email } = person('Klavyeyle Davetli')
+  await page.goto(`/projects/${project.projectId}/people`)
+  await expect(card(page, 'Üyeler')).toBeVisible()
+  const { keyboard } = page
+
+  /** Goes on with Tab until the wanted element has the focus; a trap or a gap ends in a fault. */
+  const tabTo = async (target: ReturnType<typeof button>): Promise<void> => {
+    for (let presses = 0; presses < 25; presses += 1) {
+      if (await target.evaluate((element) => element === document.activeElement)) return
+      await keyboard.press('Tab')
+    }
+    await expect(target).toBeFocused()
+  }
+
+  await tabTo(button(page, 'Davet et'))
+  await keyboard.press('Enter')
+  const form = card(page, 'Projeye davet et')
+  await expect(form.getByRole('textbox', { name: 'E-posta' })).toBeFocused()
+  await keyboard.type(email)
+  const party = form.getByRole('combobox', { name: 'Taraf' })
+  await tabTo(party)
+  await keyboard.press('ArrowDown')
+  await expect(party.getByRole('option', { selected: true })).toHaveText('Örnek Taşeron (Taşeron)')
+  await tabTo(box(page, SUBCONTRACTOR_ROLE))
+  await keyboard.press('Space')
+  await expect(box(page, SUBCONTRACTOR_ROLE)).toBeChecked()
+  await keyboard.press('Enter')
+
+  await expect(linkField(page)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Davet bağlantısı' })).toBeFocused()
+  await expect(row(card(page, 'Açık davetler'), email)).toBeVisible()
+})

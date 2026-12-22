@@ -63,6 +63,50 @@ jobs:
         run: git update-ref refs/remotes/origin/main "$GITHUB_SHA"
       - run: pnpm run check:packages
 
+  browser-tests:
+    # The whole product in a real browser (decision 0016). Next to `check`, not after it: the
+    # result does not wait for it, and it does not make the run longer.
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: qualitek
+          POSTGRES_PASSWORD: change-me-local-only
+          POSTGRES_DB: qualitek
+        ports:
+          - 54320:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U qualitek -d qualitek"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Uses the Chrome that the runner image brings; no browser is downloaded.
+      - run: pnpm run test:e2e
+      # A trace records what was typed, so it holds the passwords and invitation keys of the run.
+      # They were made up for it and their database is gone, but nothing keeps them longer than
+      # looking into the fault takes: only after a failure, and for three days.
+      - name: Keep the traces of the failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-traces
+          path: |
+            e2e/dist/test-results
+            e2e/dist/logs
+          if-no-files-found: ignore
+          retention-days: 3
+
   compose-smoke:
     # Starts the Compose database, migrates it (creates the application role) and checks that the
     # API, connected as that role, reports the database as up.
