@@ -16,6 +16,14 @@ import { tokenHashFromCookie } from '../../auth/session-token.ts'
 import { createDbHarness, type DbHarness } from '../../test-support/db-harness.ts'
 import { call } from '../../test-support/fakes.ts'
 import {
+  dataOf,
+  memberIdOf,
+  newMember,
+  peoplePackages,
+  peopledProject,
+  personOf,
+} from '../../test-support/people-db.ts'
+import {
   failure,
   installed,
   joinAccount,
@@ -184,6 +192,75 @@ describe('members', () => {
     expect((await viewProject(app, own.user, own.projectId)).install?.canRevert).toBe(true)
     await reverted(app, own, installId)
     expect((await rowsOf(own.projectId)).members.map((m) => m.role_keys)).toEqual([[], []])
+  })
+})
+
+/**
+ * app_install_set_definition refuses to put a definition in force while a membership carries a role
+ * (decision 0014 §14). No way through the product leaves one behind: here roles are given, and
+ * people leave with theirs, by the routes, and every next installation goes through.
+ */
+describe('installing again in a project whose memberships had roles', () => {
+  const rolesOf = async (own: OwnedProject): Promise<Readonly<Record<string, unknown>>> =>
+    Object.fromEntries(
+      (await rowsOf(own.projectId)).members.map((m) => [m.user_id, [m.active, m.role_keys]]),
+    )
+
+  it('an owner who left with their role comes back by installing; the others stay as they are', async () => {
+    const { app } = harness().app({ packages: peoplePackages() })
+    const place = await peopledProject(app)
+    const { projectId, user } = place
+    const first = (await viewProject(app, user, projectId)).install?.id ?? ''
+    // A colleague who owns the account too joins; somebody else worked here and left.
+    const colleague = personOf(app, await registerUser(app))
+    await joinAccount(harness().db, place.accountId, colleague.user, 'owner')
+    await dataOf(
+      colleague.page.joinProject(projectId, { roleKeys: ['sample_admin'], partyId: null }),
+    )
+    const worker = await newMember(app, harness().db, place, { roleKeys: ['sample_viewer'] })
+    for (const gone of [worker.user, user]) {
+      await dataOf(colleague.page.deactivateMember(projectId, await memberIdOf(place, gone)))
+    }
+    // Taking somebody out leaves the roles in their row.
+    expect(await rolesOf(place)).toEqual({
+      [user.id]: [false, ['sample_admin']],
+      [colleague.user.id]: [true, ['sample_admin']],
+      [worker.user.id]: [false, ['sample_viewer']],
+    })
+
+    await reverted(app, { ...place, user: colleague.user }, first)
+    expect(await rolesOf(place)).toEqual({
+      [user.id]: [false, []],
+      [colleague.user.id]: [true, []],
+      [worker.user.id]: [false, []],
+    })
+
+    await installed(app, place, ['base'])
+    expect(await rolesOf(place)).toEqual({
+      [user.id]: [true, ['sample_admin']],
+      [colleague.user.id]: [true, []],
+      [worker.user.id]: [false, []],
+    })
+  })
+
+  it('roles cannot be given while the project has no definition, so none waits for the next one', async () => {
+    const { app } = harness().app({ packages: peoplePackages() })
+    const place = await peopledProject(app)
+    const { projectId, user, page } = place
+    const memberId = await memberIdOf(place, user)
+    await reverted(app, place, (await viewProject(app, user, projectId)).install?.id ?? '')
+    const colleague = personOf(app, await registerUser(app))
+    await joinAccount(harness().db, place.accountId, colleague.user, 'owner')
+    const roles = { roleKeys: ['sample_admin'], partyId: null }
+    for (const answer of [
+      await colleague.page.joinProject(projectId, roles),
+      await page.updateMember(projectId, { memberId, ...roles, expectActive: true }),
+    ]) {
+      expect(answer).toMatchObject({ ok: false, error: { code: 'setup_pending' } })
+    }
+    expect(await rolesOf(place)).toEqual({ [user.id]: [true, []] })
+    await installed(app, place, ['base'])
+    expect(await rolesOf(place)).toEqual({ [user.id]: [true, ['sample_admin']] })
   })
 })
 

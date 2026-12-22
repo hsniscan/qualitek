@@ -6,8 +6,12 @@ import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import type { User } from './accounts.ts'
 
-/** The three functions of 0009 the application role may run, with their identity arguments. */
+/**
+ * The functions of an installation the application role may run, with their identity arguments:
+ * three of 0009 and app_install_set_definition of 0018.
+ */
 export const INSTALL_FUNCTIONS: Readonly<Record<string, string>> = {
+  app_install_set_definition: 'p_token_hash bytea, p_project_id uuid, p_patch_id uuid',
   app_project_install_lock: 'p_token_hash bytea, p_project_id uuid',
   app_project_install_roles: 'p_token_hash bytea, p_project_id uuid, p_install_patch_id uuid',
   app_project_uninstall_roles: 'p_token_hash bytea, p_project_id uuid, p_revert_patch_id uuid',
@@ -88,14 +92,32 @@ export const uninstallRoles = (
     patchId,
   ])
 
+/** What app_install_set_definition answers. */
+export const setDefinition = async (
+  client: pg.ClientBase,
+  token: Buffer | null,
+  projectId: string | null,
+  patchId: string | null,
+): Promise<string> =>
+  (
+    await oneRow<{ outcome: string }>(
+      client,
+      'select * from app_install_set_definition($1, $2, $3)',
+      [token, projectId, patchId],
+    )
+  ).outcome
+
 export type InstallCall = (
   client: pg.ClientBase,
   token: Buffer | null,
   projectId: string | null,
 ) => Promise<{ readonly outcome: string }>
 
-/** The three functions by name, called alike with an unknown patch (for the rules they share). */
+/** The four functions by name, called alike with an unknown patch (for the rules they share). */
 export const CALLS: Readonly<Record<string, InstallCall>> = {
+  app_install_set_definition: async (c, t, p) => ({
+    outcome: await setDefinition(c, t, p, randomUUID()),
+  }),
   app_project_install_lock: installLock,
   app_project_install_roles: (c, t, p) => installRoles(c, t, p, randomUUID()),
   app_project_uninstall_roles: (c, t, p) => uninstallRoles(c, t, p, randomUUID()),
@@ -121,10 +143,11 @@ export interface InstallRows {
 }
 
 /**
- * Writes the rows of an installation (version, patch, operation, current definition). decidedAt
- * (a timestamptz as text) replaces the transaction's own now() for the tests that forge it.
+ * Writes the rows of an installation (version, patch, operation); the project's current definition
+ * stays as it is. decidedAt (a timestamptz as text) replaces the transaction's own now() for the
+ * tests that forge it.
  */
-export async function writeInstall(
+export async function writeInstallRows(
   client: pg.ClientBase,
   user: User,
   at: Place,
@@ -153,15 +176,25 @@ export async function writeInstall(
      values ($1, $2, 'definition_change', $3, $4, $3)`,
     [at.accountId, at.projectId, user.id, `definition_patch:${patchId}`],
   )
-  await client.query('update project set current_definition_id = $1 where id = $2', [
-    version.id,
-    at.projectId,
-  ])
   return { patchId, versionId: version.id }
 }
 
-/** Writes the rows of a revert (empty current definition, revert patch, operation). */
-export async function writeRevert(
+/** Everything of an installation but the roles: its rows, then the definition put in force. */
+export async function writeInstall(
+  client: pg.ClientBase,
+  user: User,
+  at: Place,
+  document: unknown = SAMPLE_DOCUMENT,
+  decidedAt: string | null = null,
+): Promise<InstallRows> {
+  const rows = await writeInstallRows(client, user, at, document, decidedAt)
+  const outcome = await setDefinition(client, user.token, at.projectId, rows.patchId)
+  if (outcome !== 'activated') throw new Error(`set definition: ${outcome}`)
+  return rows
+}
+
+/** Writes the rows of a revert (revert patch, operation); the current definition stays. */
+export async function writeRevertRows(
   client: pg.ClientBase,
   user: User,
   at: Place,
@@ -169,9 +202,6 @@ export async function writeRevert(
   decidedAt: string | null = null,
 ): Promise<string> {
   const revertId = randomUUID()
-  await client.query('update project set current_definition_id = null where id = $1', [
-    at.projectId,
-  ])
   await client.query(
     `insert into definition_patch (id, account_id, project_id, base_version_id, patch, status,
                                    reverts_patch_id, decided_by, decided_at, created_by)
@@ -193,6 +223,35 @@ export async function writeRevert(
     ],
   )
   return revertId
+}
+
+/** Everything of a revert but the roles: its rows, then the definition emptied. */
+export async function writeRevert(
+  client: pg.ClientBase,
+  user: User,
+  at: Place,
+  install: InstallRows,
+  decidedAt: string | null = null,
+): Promise<string> {
+  const revertId = await writeRevertRows(client, user, at, install, decidedAt)
+  const outcome = await setDefinition(client, user.token, at.projectId, revertId)
+  if (outcome !== 'emptied') throw new Error(`empty definition: ${outcome}`)
+  return revertId
+}
+
+/**
+ * Points the project at a version, or at none, as the database owner: a state no function of an
+ * installation makes. The application role is refused (0018).
+ */
+export async function pointAt(
+  owner: pg.ClientBase,
+  at: Place,
+  versionId: string | null,
+): Promise<void> {
+  await owner.query('update project set current_definition_id = $1 where id = $2', [
+    versionId,
+    at.projectId,
+  ])
 }
 
 /**
@@ -226,18 +285,23 @@ export async function writeRecord(
   )
 }
 
-/** A whole installation in its own committed transaction; fails the test if it is refused. */
+/**
+ * A whole installation in its own committed transaction; fails the test if it is refused.
+ * beforeRoles runs once the definition is in force and the roles are not given yet.
+ */
 export async function install(
   client: pg.ClientBase,
   user: User,
   at: Place,
   document: unknown = SAMPLE_DOCUMENT,
+  beforeRoles: () => Promise<unknown> = () => Promise.resolve(),
 ): Promise<InstallRows & { readonly roleKeys: string[] | null }> {
   await beginScope(client, at)
   try {
     const lock = await installLock(client, user.token, at.projectId)
     if (lock.outcome !== 'locked') throw new Error(`lock: ${lock.outcome}`)
     const rows = await writeInstall(client, user, at, document)
+    await beforeRoles()
     const granted = await installRoles(client, user.token, at.projectId, rows.patchId)
     if (granted.outcome !== 'granted') throw new Error(`install: ${granted.outcome}`)
     await client.query('commit')

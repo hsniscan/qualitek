@@ -1,7 +1,7 @@
 // Who may install or undo packages and which rows that locks (decision 0012 §6). The three
-// functions of 0009 share one two-pass check: decided first without a lock, then again under the
-// account row (FOR SHARE) and, after it, the project row (FOR NO KEY UPDATE). Every race runs on
-// two or more real connections.
+// functions of 0009 and app_install_set_definition of 0018 share one two-pass check: decided first
+// without a lock, then again under the account row (FOR SHARE) and, after it, the project row (FOR
+// NO KEY UPDATE). Every race runs on two or more real connections.
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -28,6 +28,7 @@ import {
   installRoles,
   members,
   revert,
+  setDefinition,
   uninstallRoles,
   writeInstall,
   writeRecord,
@@ -125,7 +126,7 @@ const withTwo = (body: Pair): Promise<void> => withPair(db.app, body)
 /** The first connection is the owner's: it changes what no application function changes yet. */
 const withHolder = (body: Pair): Promise<void> => withPair(db.owner, body)
 
-describe('who may call (the three functions alike)', () => {
+describe('who may call (the four functions alike)', () => {
   it.each(FUNCTIONS)('%s: every refusal, with nothing locked or changed', async (_name, call) => {
     const at = await place()
     const manager = await newUserWithSession(app)
@@ -155,7 +156,10 @@ describe('who may call (the three functions alike)', () => {
         const { outcome: answer, ...rest } = await call(client, token, projectId)
         expect(answer, label).toBe(outcome)
         // Nothing but the outcome is told.
-        expect(new Set(Object.values(rest)), label).toEqual(new Set([null]))
+        expect(
+          Object.entries(rest).filter(([, value]) => value !== null),
+          label,
+        ).toEqual([])
         // Asked while the caller's transaction is still open.
         expect(await locks(at), label).toEqual(['free', 'free'])
         await client.query('rollback')
@@ -492,7 +496,7 @@ describe('a revert against a path that writes to a project table (decision 0011 
 })
 
 describe('arguments and isolation level', () => {
-  it('QK010 names the argument, never its value, for the three functions', async () => {
+  it('QK010 names the argument, never its value, for the four functions', async () => {
     const { projectId } = await place()
     const bad = Buffer.from('kisa')
     const patchId = randomUUID()
@@ -504,6 +508,10 @@ describe('arguments and isolation level', () => {
       [() => installRoles(app, bad, projectId, patchId), 'p_token_hash'],
       [() => installRoles(app, u1.token, null, patchId), 'p_project_id'],
       [() => installRoles(app, u1.token, projectId, null), 'p_install_patch_id'],
+      [() => setDefinition(app, null, projectId, patchId), 'p_token_hash'],
+      [() => setDefinition(app, bad, projectId, patchId), 'p_token_hash'],
+      [() => setDefinition(app, u1.token, null, patchId), 'p_project_id'],
+      [() => setDefinition(app, u1.token, projectId, null), 'p_patch_id'],
       [() => uninstallRoles(app, null, projectId, patchId), 'p_token_hash'],
       [() => uninstallRoles(app, bad, projectId, patchId), 'p_token_hash'],
       [() => uninstallRoles(app, u1.token, null, patchId), 'p_project_id'],

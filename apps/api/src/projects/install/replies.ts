@@ -49,7 +49,7 @@ export function replyBroken(
   return { ok: false, status: 500, code: 'internal_error' }
 }
 
-/** The answer to an outcome of the three database functions other than the one hoped for. */
+/** The answer to an outcome of the four database functions other than the one hoped for. */
 export function outcomeReply(logger: Logger, actor: Actor, outcome: string): ProjectErrorReply {
   switch (outcome) {
     case 'not_authenticated':

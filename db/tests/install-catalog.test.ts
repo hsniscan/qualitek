@@ -1,5 +1,5 @@
 // The guarantees of 0009_package_install.sql that do not depend on a flow (decision 0012 §5, §6):
-// the three functions and two private routines in the catalog, shadowing by temporary objects, the
+// the four functions (one of 0018) and two private routines in the catalog, shadowing by temporary objects, the
 // trigger's settings, and the table classes behind "may this installation be undone" with the
 // foreign keys and indexes they rest on. Each class check is proven by breaking the schema inside
 // a transaction that is rolled back.
@@ -66,9 +66,10 @@ async function routines(names: readonly string[]): Promise<readonly RoutineFacts
 
 const shared = { config: ['search_path=""'], volatility: 'v', pub: false }
 
-describe('the routines of 0009 in the catalog', () => {
-  it('the three functions: SECURITY DEFINER, VOLATILE, allowlisted, documented results', async () => {
+describe('the routines of 0009 and 0018 in the catalog', () => {
+  it('the four functions: SECURITY DEFINER, VOLATILE, allowlisted, documented results', async () => {
     const outputs: Readonly<Record<string, readonly string[]>> = {
+      app_install_set_definition: ['outcome'],
       app_project_install_lock: ['outcome', 'name', 'status', 'current_definition_id'],
       app_project_install_roles: ['outcome', 'role_keys'],
       app_project_uninstall_roles: ['outcome', 'roles_cleared'],

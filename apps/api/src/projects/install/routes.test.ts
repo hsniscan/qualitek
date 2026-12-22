@@ -79,7 +79,7 @@ const installing = (...first: readonly ScriptedAnswer[]): readonly ScriptedAnswe
   { when: /^insert into definition_version/, rows: [{ id: VERSION }] },
   { when: /^insert into definition_patch/, rows: [{ created_at: AT }] },
   { when: /^insert into operation/ },
-  { when: /^update "project"/, rowCount: 1 },
+  { when: /app_install_set_definition/, rows: [{ outcome: 'activated' }] },
   {
     when: /app_project_install_roles/,
     rows: [{ outcome: 'granted', roleKeys: ['sample_admin'] }],
@@ -103,7 +103,7 @@ const undoing = (...first: readonly ScriptedAnswer[]): readonly ScriptedAnswer[]
     },
     { when: /^select count\(\*\)::int as n from definition_patch/, rows: [{ n: 1 }] },
     { when: /^select exists \(select 1 from "/, rows: [{ stops: false }] },
-    { when: /^update "project"/, rowCount: 1 },
+    { when: /app_install_set_definition/, rows: [{ outcome: 'emptied' }] },
     { when: /^select count\(\*\)::int as n from project_member/, rows: [{ n: 1 }] },
     { when: /^insert into definition_patch/, rows: [{ id: REVERT_ID }] },
     { when: /^select id from operation/, rows: [{ id: VERSION }] },
@@ -494,6 +494,7 @@ describe('an unexpected error while a set is computed', () => {
 
 describe('the outcomes of the database functions', () => {
   const locks = { when: /app_project_install_lock/ }
+  const sets = { when: /app_install_set_definition/ }
   const grants = { when: /app_project_install_roles/ }
   const clears = { when: /app_project_uninstall_roles/ }
   const outcome = (name: string): object => ({
@@ -505,11 +506,17 @@ describe('the outcomes of the database functions', () => {
     rolesCleared: null,
   })
 
-  it.each<['install' | 'revert', 'lock' | 'roles', string, number, string]>([
+  it.each<['install' | 'revert', 'lock' | 'definition' | 'roles', string, number, string]>([
     ['install', 'lock', 'not_authenticated', 401, 'not_authenticated'],
     ['install', 'lock', 'not_found', 404, 'not_found'],
     ['install', 'lock', 'forbidden', 403, 'forbidden'],
     ['install', 'lock', 'a_new_word', 500, 'internal_error'],
+    ['install', 'definition', 'not_authenticated', 401, 'not_authenticated'],
+    ['install', 'definition', 'not_found', 404, 'not_found'],
+    ['install', 'definition', 'forbidden', 403, 'forbidden'],
+    ['install', 'definition', 'invalid_install', 500, 'internal_error'],
+    // The answer to the other request: the patch was not the one meant.
+    ['install', 'definition', 'emptied', 500, 'internal_error'],
     ['install', 'roles', 'not_authenticated', 401, 'not_authenticated'],
     ['install', 'roles', 'not_found', 404, 'not_found'],
     ['install', 'roles', 'forbidden', 403, 'forbidden'],
@@ -519,14 +526,20 @@ describe('the outcomes of the database functions', () => {
     ['revert', 'lock', 'not_authenticated', 401, 'not_authenticated'],
     ['revert', 'lock', 'not_found', 404, 'not_found'],
     ['revert', 'lock', 'forbidden', 403, 'forbidden'],
+    ['revert', 'definition', 'not_authenticated', 401, 'not_authenticated'],
+    ['revert', 'definition', 'not_found', 404, 'not_found'],
+    ['revert', 'definition', 'forbidden', 403, 'forbidden'],
+    ['revert', 'definition', 'invalid_revert', 500, 'internal_error'],
+    ['revert', 'definition', 'activated', 500, 'internal_error'],
     ['revert', 'roles', 'not_authenticated', 401, 'not_authenticated'],
     ['revert', 'roles', 'not_found', 404, 'not_found'],
     ['revert', 'roles', 'forbidden', 403, 'forbidden'],
     ['revert', 'roles', 'in_use', 409, 'install_in_use'],
     ['revert', 'roles', 'invalid_revert', 500, 'internal_error'],
   ])('%s, %s answering %s: %i %s, rolled back', async (route, step, name, status, code) => {
+    const roles = route === 'install' ? grants : clears
     const answer = {
-      ...(step === 'lock' ? locks : route === 'install' ? grants : clears),
+      ...{ lock: locks, definition: sets, roles }[step],
       rows: [outcome(name)],
     }
     const f = fixture({ answers: route === 'install' ? installing(answer) : undoing(answer) })
@@ -541,6 +554,8 @@ describe('the outcomes of the database functions', () => {
         : [],
     )
     expect(f.lines().some((l) => l['level'] === 'info')).toBe(false)
+    // Nothing more is asked of the database after a refusal.
+    expect(f.statements.at(-1)).toMatch(answer.when)
   })
 
   it.each([[['other_role']], [['sample_admin', 'other_role']], [[]], [null]])(
@@ -579,8 +594,8 @@ describe('the order of the writes', () => {
   const steps = (f: Fixture): string[] =>
     f.statements.map(
       (s) =>
-        /app_project_\w+/.exec(s)?.[0] ??
-        /^(insert into \w+|update "project")/.exec(s)?.[0] ??
+        /app_(?:project|install)_\w+/.exec(s)?.[0] ??
+        /^(insert into \w+|update "?\w+)/.exec(s)?.[0] ??
         /^select exists \(select 1 from "(\w+)"/.exec(s)?.[1] ??
         'read',
     )
@@ -595,7 +610,7 @@ describe('the order of the writes', () => {
       'insert into definition_version',
       'insert into definition_patch',
       'insert into operation',
-      'update "project"',
+      'app_install_set_definition',
       'app_project_install_roles',
       'read',
     ])
@@ -616,11 +631,11 @@ describe('the order of the writes', () => {
       'definition_version',
       'definition_patch',
       'operation',
-      'update "project"',
       'read',
       'insert into definition_patch',
       'read',
       'insert into operation',
+      'app_install_set_definition',
       'app_project_uninstall_roles',
       'read',
     ])

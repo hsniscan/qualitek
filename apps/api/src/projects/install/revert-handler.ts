@@ -18,7 +18,7 @@ import {
   insertRevertPatch,
   isInstall,
   lockProject,
-  setCurrentDefinition,
+  setDefinition,
   type StoredPatch,
 } from './install-sql.ts'
 import { conflict, outcomeReply, replyBroken, replyForbidden } from './replies.ts'
@@ -54,8 +54,6 @@ async function write(
 ): Promise<ProjectReply> {
   const { tx, scope, deps, input, before } = request
   const { projectId, userId } = scope
-  // Emptied before app_project_uninstall_roles, which works only without a current definition.
-  await setCurrentDefinition(tx, projectId, null)
   // The revert row is frozen once written, so the number is counted before the roles go.
   const rolesCleared = await countRoleHolders(tx, projectId)
   const inserted = await insertRevertPatch(tx, scope, {
@@ -68,6 +66,9 @@ async function write(
   if (!inserted) return conflict('conflict')
   await insertRevertOperation(tx, scope, input.id, install.id)
 
+  // Emptied before app_project_uninstall_roles, which works only without a current definition.
+  const set = await setDefinition(tx, before.tokenHash, projectId, input.id)
+  if (set !== 'emptied') return outcomeReply(deps.logger, scope, set)
   const cleared = await clearRoles(tx, before.tokenHash, projectId, input.id)
   if (cleared.outcome !== 'cleared') return outcomeReply(deps.logger, scope, cleared.outcome)
   if (cleared.rolesCleared !== rolesCleared) return replyBroken(deps.logger, scope, 'roles_differ')

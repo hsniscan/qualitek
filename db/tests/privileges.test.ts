@@ -41,7 +41,8 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   auth_throttle: [],
   account_member: [],
   account_member_event: [],
-  project: ['name', 'code', 'timezone', 'current_definition_id', 'status', 'trash_days'],
+  // current_definition_id is written by app_install_set_definition only (0018).
+  project: ['name', 'code', 'timezone', 'status', 'trash_days'],
   party: [],
   project_member: [],
   invitation: [],
