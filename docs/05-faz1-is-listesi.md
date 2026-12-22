@@ -101,6 +101,7 @@ Oku: `docs/03-tanim-semasi.md` (roller ve yetkiler).
   4. Geçmiş ekranında `membership` satırları kişi listesinin görme kuralına bağlanır; geçmiş `created_at` yerine `id` ile sıralanır.
   5. `app_people_level` ve `app_role_check` tek yetki katmanına bağlanır.
   6. Onay satırı, onaylayanın o andaki rolünü ve tarafını taşır; aynı kişi bir kaydın iki ayrı tarafa ait adımlarını onaylayamaz.
+- **4-4c Yazma sırasında çıkarma ve bekleyen yazma sınırı.** 4-4b'nin denetiminde ölçülen iki sınır (karar 0011, "Bilinen sınırlar") ilk kayıt rotasından (İş 5) önce kapanır: aralıksız yazma sürerken üye çıkarma tamamlanamıyor, kilit bekleyen yazmalar da ortak bağlantı havuzunu doldurup başka firmaları durduruyor. Aday çözümler: proje başına danışma kilidi (denetçinin prototipi) ve proje başına bekleyen yazma sınırı. Tasarımı karar kaydı taslağı olarak yazılır ve kodlanmadan önce denetletilir.
 
 Kabul:
 - [ ] Taşeron rolündeki kullanıcı başka firmanın kaydını listede, tekil okumada, aramada ve dışa aktarmada göremez.
@@ -109,6 +110,8 @@ Kabul:
 - [ ] Yetki denetimi olmayan bir uç nokta eklendiğinde bunu yakalayan bir test vardır.
 - [ ] Proje yöneticisi, bir role yönetim yetkisi ekleyen yamayı uygulayamaz; hesap sahibi uygular.
 - [ ] Kaldırılıp aynı adla geri gelen rol, eski üyeye ya da eski davete yetki vermez.
+- [ ] (4-4c, İş 5'ten önce) Dört ayrı kişi aralıksız yazarken (her yazma 200 ms) üye çıkarma en çok 3 denemede ve 15 saniyede biter.
+- [ ] (4-4c, İş 5'ten önce) Kilitli projeye gelen yazmalar başka firmanın okumalarını düşürmez.
 
 ## İş 5: Kayıt çekirdeği
 

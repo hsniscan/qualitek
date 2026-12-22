@@ -2,9 +2,10 @@
 // SHARE and only then reads who is asking and what the current definition is. On real connections:
 // the change commits while the scope waits for its lock, or waits for the write. The scope runs as
 // the application role; the owner only prepares, reads and makes the changes no function makes.
+import { sql } from 'kysely'
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { newUserWithSession } from './helpers/accounts.ts'
+import { addAccountMember, newUserWithSession } from './helpers/accounts.ts'
 import type { User } from './helpers/accounts.ts'
 import {
   beginScope,
@@ -20,8 +21,14 @@ import { gate, lockScene, openLane } from './helpers/lock-paths.ts'
 import type { Gate, Lane, LockScene } from './helpers/lock-paths.ts'
 import { backendPid, newFirm, untilWaiting } from './helpers/membership.ts'
 import type { Firm } from './helpers/membership.ts'
-import { memberDeactivate, memberRow, memberSet, personRemove } from './helpers/people-members.ts'
-import { ROLES } from './helpers/people.ts'
+import {
+  memberDeactivate,
+  memberId,
+  memberRow,
+  memberSet,
+  personRemove,
+} from './helpers/people-members.ts'
+import { ROLES, newParty } from './helpers/people.ts'
 import { createKysely } from '../src/kysely.ts'
 import { runInProjectScope } from '../src/scope.ts'
 import type { ProjectScope, ScopeRequest } from '../src/scope.ts'
@@ -90,12 +97,13 @@ async function writeBehind(
   by: User,
   first: () => Promise<pg.Client>,
   change: Change,
+  l: Lane = lane(writer),
 ): Promise<ProjectScope | null> {
   return withClient(first, async (changer) => {
     await changer.query('begin')
     await change(changer, s)
-    const waiting = write(s.at, by)
-    await untilWaiting(owner, lane(writer).pid)
+    const waiting = write(s.at, by, l)
+    await untilWaiting(owner, l.pid)
     await changer.query('commit')
     return waiting
   })
@@ -150,17 +158,75 @@ describe('the change was there first: the scope waits and then reads it', () => 
     expect(await records(s.at)).toBe(1)
   })
 
-  it('other roles: the write goes on with what the person has now', async () => {
+  it('other roles and another party: the write goes on with what the person has now', async () => {
     const s = await lockScene(app, owner)
+    const moved = await newParty(app, s.at, 'client')
     const before = await write(s.at, s.person)
     expect(before).toMatchObject({ roleKeys: ['viewer'], partyId: s.party })
     const after = await writeBehind(s, s.person, db.app, async (c) => {
       const { token } = s.manager
-      expect(await memberSet(c, token, s.at.projectId, s.member, ['client_qc'], s.party)).toBe(
+      expect(await memberSet(c, token, s.at.projectId, s.member, ['client_qc'], moved)).toBe(
         'updated',
       )
     })
-    expect(after).toMatchObject({ roleKeys: ['client_qc'], partyId: s.party, isMember: true })
+    expect(after).toMatchObject({ roleKeys: ['client_qc'], partyId: moved, isMember: true })
+  })
+
+  it('an owner who was a member too: an owner still, a member no more', async () => {
+    const s = await lockScene(app, owner)
+    const { boss, projectId } = s.at
+    const member = await memberId(owner, projectId, boss)
+    expect(await write(s.at, boss)).toMatchObject({ accountRole: 'owner', isMember: true })
+    const after = await writeBehind(s, boss, db.app, async (c) => {
+      expect(await memberDeactivate(c, s.secondOwner.token, projectId, member)).toBe('deactivated')
+    })
+    expect(after).toMatchObject({ accountRole: 'owner', isMember: false, roleKeys: [] })
+  })
+
+  it('a member who becomes an owner: both', async () => {
+    const s = await lockScene(app, owner)
+    expect(await write(s.at, s.person)).toMatchObject({ accountRole: null, isMember: true })
+    const after = await writeBehind(s, s.person, db.owner, async (c) => {
+      // No path that makes an owner locks the project; the scope would not wait for one.
+      await lockRow(c, s)
+      await addAccountMember(c, s.at.accountId, s.person.id, 'owner')
+    })
+    expect(after).toMatchObject({ accountRole: 'owner', isMember: true, roleKeys: ['viewer'] })
+  })
+
+  it('in a database whose own isolation level is a higher one: just the same', async () => {
+    const s = await lockScene(app, owner)
+    const name = owner.escapeIdentifier(db.name)
+    await owner.query(
+      `alter database ${name} set default_transaction_isolation = 'repeatable read'`,
+    )
+    const strict = await openLane(db)
+    await owner.query(`alter database ${name} reset default_transaction_isolation`)
+    try {
+      // Control: a transaction that does not say its level gets the higher one here.
+      const plain = await strict.client.query<{ level: string }>(
+        `select current_setting('transaction_isolation') as level`,
+      )
+      expect(plain.rows[0]?.level).toBe('repeatable read')
+      const out = GONE[0]?.[2]
+      if (out === undefined) throw new Error('no change')
+      expect(await writeBehind(s, s.person, db.app, out, strict)).toBeNull()
+      expect(await records(s.at)).toBe(0)
+      const { tokenHash, userId, projectId } = request(s.at, s.at.boss)
+      for (const mode of ['read', 'write'] as const) {
+        const result = await runInProjectScope(
+          strict.kysely,
+          { tokenHash, userId, projectId, mode },
+          (tx) =>
+            sql<{
+              level: string
+            }>`select current_setting('transaction_isolation') as level`.execute(tx),
+        )
+        expect(result?.value.rows[0]?.level, mode).toBe('read committed')
+      }
+    } finally {
+      await strict.end()
+    }
   })
 
   it('another version is current: the write gets that one', async () => {
