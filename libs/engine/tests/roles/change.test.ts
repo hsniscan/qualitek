@@ -110,6 +110,27 @@ describe('the shape of a change', () => {
   })
 })
 
+describe('the languages of the project', () => {
+  const extra = { ...names('Reader'), de: 'Leser' }
+  it.each<[string, RoleChange, string[]]>([
+    [
+      'a new role',
+      create({ label: extra, description: { fr: 'x', ...extra } }),
+      ['label/de', 'description/fr', 'description/de'],
+    ],
+    ['a copy', { kind: 'copy', from: 'clerk', label: extra }, ['label/de']],
+    ['another name', { kind: 'rename', role: 'clerk', label: extra }, ['label/de']],
+    [
+      'no description, in another one',
+      { kind: 'rename', role: 'clerk', label: names('N'), description: { de: '' } },
+      ['description/de'],
+    ],
+  ])('are the only ones: %s', (_name, change, at) => {
+    const wrong = at.map((place) => ({ at: place, rule: 'unknown_language' }))
+    expect(refusal('invalid_change', change).problems).toEqual(wrong)
+  })
+})
+
 describe('making a role', () => {
   it('adds one that belongs to no package, under the id of the caller', () => {
     const made = accepted(create({ description: names('d') }))

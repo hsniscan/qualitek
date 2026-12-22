@@ -121,7 +121,7 @@ function allRights(
   const role = get(get(definition, 'roles'), id)
   if (role === undefined) return { role, scope: undefined, rights: new Map() }
   const { modules = [], records = [] } = compiled.roles.get(id) ?? {}
-  const rights = [
+  const all = (): Right[] => [
     ...powers(role),
     ...[...modules].map((module): Right => ({ kind: 'module', module })),
     ...[...records].flatMap(([type, record]) => recordRights(type, record)),
@@ -129,7 +129,15 @@ function allRights(
       .filter(({ roles }) => roles.includes(id))
       .map(({ kind, at }): Right => ({ kind: 'list', list: kind, at })),
   ]
-  return { role, scope: get(role, 'party_scope'), rights: rightSet(rights) }
+  let made: Rights | undefined
+  return {
+    role,
+    scope: get(role, 'party_scope'),
+    // some thousand lines for each role: worked out when somebody asks for them, not to look at the role
+    get rights() {
+      return (made ??= rightSet(all()))
+    },
+  }
 }
 
 export function roleVersion(definition: JsonObject): RoleVersion {

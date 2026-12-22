@@ -7,7 +7,7 @@
 //   5. the version, the patch and the operation are written and the database puts them in force.
 // Every answer but success is an error reply, so projectRoute rolls back whatever was written: the
 // function undoes only its own work, and a patch row that stayed would say that a change happened.
-import { checkRoleRights, type RolePlan } from '@qualitek/engine'
+import { checkRoleRights, undoOf, type RolePlan } from '@qualitek/engine'
 import type { JsonObject } from '@qualitek/definition'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import type { Logger } from '../../logger.ts'
@@ -26,6 +26,7 @@ import {
 } from './change-sql.ts'
 import { NOBODY, readHolders, readNames, readRemoval, type Holders } from './holders.ts'
 import type { RoleFailure } from './outcomes.ts'
+import { personOf } from './person.ts'
 import { effectData, failureReply, refusalReply, UNCHANGED } from './replies.ts'
 import { seenOf } from './seen.ts'
 
@@ -143,6 +144,13 @@ async function holdersOf(
   return failureReply(found.outcome === 'role_unknown' ? stale : found.outcome)
 }
 
+/** The word for what this request shows, or would show now. */
+const seenIn = (
+  { revertsId, intent }: RoleWork,
+  { plan, baseId }: Prepared,
+  holders: Holders,
+): string => seenOf(holders, plan.effect.dropped, { baseId, revertsId, intent })
+
 async function answerEffect(
   request: RoleRequest,
   work: RoleWork,
@@ -153,8 +161,12 @@ async function answerEffect(
   const { holders } = found
   const { definition, newRole, plan } = prepared
   const names = await readNames(request.tx, callerOf(request), holders.problem?.members ?? [])
-  const seen = seenOf(holders, plan.effect.dropped)
-  return replyOk(effectData({ definition, effect: plan.effect, newRole, holders, seen, names }))
+  const seen = seenIn(work, prepared, holders)
+  const ownerOnlyUndo =
+    work.revertsId === null &&
+    checkRoleRights(undoOf(plan.comparison), personOf(request.scope)) !== null
+  const { effect } = plan
+  return replyOk(effectData({ definition, effect, newRole, holders, seen, names, ownerOnlyUndo }))
 }
 
 /** A broken agreement with the database, or a fault of this server: 500, with ids in the log. */
@@ -183,7 +195,7 @@ async function checkLocked(
   const found = await holdersOf(request, prepared, work.stale)
   if (!isOk(found)) return found
   const { holders } = found
-  if (seenOf(holders, prepared.plan.effect.dropped) !== request.confirmed) {
+  if (seenIn(work, prepared, holders) !== request.confirmed) {
     return failureReply('state_changed')
   }
   if (holders.problem === null) return found

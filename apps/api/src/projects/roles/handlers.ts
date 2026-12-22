@@ -3,24 +3,15 @@
 import { randomBytes } from 'node:crypto'
 import { jsonEqual, type JsonValue } from '@qualitek/definition'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
-import { planRoleChange, planRoleRevert, type AccessPerson } from '@qualitek/engine'
+import { planRoleChange, planRoleRevert } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
-import { isAccountOwner } from '../account-owner.ts'
 import type { ProjectReply } from '../project-reply.ts'
 import type { Entered, EnteredChange } from './before-scope.ts'
 import { findChange, isRoleChange, readDocument } from './change-sql.ts'
 import { changeRoles, type RoleRequest, type RoleWork } from './flow.ts'
 import type { ChangeInput, RevertInput } from './input.ts'
+import { personOf } from './person.ts'
 import { failureReply, refusalReply } from './replies.ts'
-
-/** The person as the scope found them; asked again under the lock. */
-export const personOf = (scope: ProjectScope): AccessPerson => ({
-  accountOwner: isAccountOwner(scope.accountRole),
-  isMember: scope.isMember,
-  roleKeys: scope.roleKeys,
-  partyId: scope.partyId,
-  people: null,
-})
 
 /**
  * The id of a new role. Never from the request and never one that says anything: a role made again

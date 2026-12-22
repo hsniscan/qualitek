@@ -3,6 +3,7 @@
  * takes, and why it is refused. Pure, like the access layer it stands on: members, invitations, locks and versions are
  * the business of the caller.
  */
+export { MAX_CHANGE_DEPTH, MAX_CHANGE_KEY, MAX_CHANGE_KEYS, MAX_CHANGE_PARTS } from './bounds.ts'
 export { GRANT_KEYS, MAX_DESCRIPTION, MAX_LABEL, parseRoleChange } from './change.ts'
 export type {
   ChangeGrants,
@@ -15,7 +16,7 @@ export type {
   RoleGrants,
 } from './change.ts'
 export { isRestrictedRole } from './criteria.ts'
-export { accessDiff } from './diff.ts'
+export { accessDiff, undoOf } from './diff.ts'
 export type { RoleComparison, RoleDiff, RoleScope } from './diff.ts'
 export type { RoleEffect } from './effect.ts'
 export type { RolePlan } from './finish.ts'

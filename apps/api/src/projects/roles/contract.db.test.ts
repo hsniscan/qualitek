@@ -26,6 +26,7 @@ import {
   names,
   takenBack,
 } from '../../test-support/role-projects.ts'
+import { MAX_PROBLEMS } from './replies.ts'
 
 let h: DbHarness | undefined
 const harness = (): DbHarness => {
@@ -102,6 +103,57 @@ describe('the page reads all that is sent', () => {
       await status(`${path}/revert`, { ...undo, confirmed: back.seen }),
       await status(`${path}/revert`, { ...undo, confirmed: back.seen }),
     ]).toEqual([201, 200])
+  })
+
+  it('a body made to keep the server busy gets a short 400, whoever sends it and wherever to', async () => {
+    const log = captureLogger()
+    const { app } = harness().app({ packages: definitionPackages(), logger: log.logger })
+    const [own, other] = [await peopledProject(app), await peopledProject(app)]
+    const { baseVersionId } = await asking(own.page, own.projectId, CREATE)
+    const grants = JSON.stringify(CREATE.grants)
+    const list = (items: string): string =>
+      `{"kind":"grants","role":"clerk","grants":${grants.slice(0, -1)},"modules":[${items}]}}`
+    // Each just under the 64 KiB of the route.
+    const words = Array.from({ length: 10_500 }, (_, i) => `"${i.toString(36).padStart(3, 'a')}"`)
+    const changes = [
+      list(words.join(',')),
+      list(Array.from({ length: 31_000 }, () => '1').join(',')),
+      list(`${'['.repeat(30_000)}${']'.repeat(30_000)}`),
+      '['.repeat(30_000) + ']'.repeat(30_000),
+    ]
+    for (const projectId of [own.projectId, other.projectId, randomUUID()]) {
+      for (const change of changes) {
+        const body = `{"id":"${randomUUID()}","baseVersionId":"${baseVersionId}","change":${change}}`
+        const res = await call(app, `/api/projects/${projectId}/roles/change`, {
+          body,
+          cookie: own.user.cookie,
+        })
+        const text = await res.text()
+        expect(res.status, text.slice(0, 200)).toBe(400)
+        expect(JSON.parse(text)).toMatchObject({ error: { code: 'invalid_change' } })
+        expect(text.length).toBeLessThan(300)
+      }
+    }
+    expect(log.text()).not.toContain('"level":"error"')
+  })
+
+  it('the names nobody knows, as many as fit, are not all told', async () => {
+    const { app } = harness().app({ packages: definitionPackages() })
+    const { page, projectId, user } = await peopledProject(app)
+    const modules = Array.from({ length: 4000 }, (_, i) => `no_${String(i)}`)
+    const input = await asking(page, projectId, grantsChange('clerk', { modules }))
+    const res = await call(app, `/api/projects/${projectId}/roles/change`, {
+      body: input,
+      cookie: user.cookie,
+    })
+    const text = await res.text()
+    expect([res.status, JSON.parse(text)]).toMatchObject([
+      422,
+      { error: { code: 'role_rejected' } },
+    ])
+    const { error } = JSON.parse(text) as { error: { details: { problems: unknown[] } } }
+    expect(error.details.problems).toHaveLength(MAX_PROBLEMS)
+    expect(text.length).toBeLessThan(10_000)
   })
 
   it('the field problems are those of the ids', async () => {

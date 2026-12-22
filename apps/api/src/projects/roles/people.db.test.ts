@@ -280,6 +280,74 @@ describe('what the person was not shown is not done', () => {
   })
 })
 
+describe('an agreement is to one change', () => {
+  it('another role to move to is another change: nobody gets a role that was not shown', async () => {
+    const place = await newPlace()
+    const person = await member(place, ['helper'])
+    const { agreement } = await shownTo(place, { ...MOVE, move_to: 'viewer' })
+    const rows = await rowsOf(place)
+    const other = { ...agreement, change: { ...MOVE, move_to: 'root' } as RoleChange }
+    expect(await codeOf(place.page.changeRole(place.projectId, other))).toBe('state_changed')
+    expect(await rowsOf(place)).toBe(rows)
+    expect(await codeOf(place.page.changeRole(place.projectId, agreement))).toBe('ok')
+    expect(await rolesOf(harness().db, place, person)).toEqual(['viewer'])
+  })
+
+  it('of a role nobody has as well, whose people are always the same: none', async () => {
+    const place = await newPlace()
+    const { page, projectId } = place
+    const { agreement } = await shownTo(place, {
+      ...{ kind: 'rename', role: 'linker', label: names('Harmless') },
+    })
+    const rows = await rowsOf(place)
+    const power: RoleChange = { ...CREATE, grants: { ...CREATE.grants, manage_users: true } }
+    for (const change of [power, grantsChange('linker', { ai_spend: true })]) {
+      expect(await codeOf(page.changeRole(projectId, { ...agreement, change }))).toBe(
+        'state_changed',
+      )
+    }
+    expect(await rowsOf(place)).toBe(rows)
+    // The parts of the change in another order are the same change.
+    const turned = Object.fromEntries(Object.entries(agreement.change).toReversed()) as RoleChange
+    expect(await codeOf(page.changeRole(projectId, { ...agreement, change: turned }))).toBe('ok')
+  })
+
+  it('on another definition it is shown again', async () => {
+    const place = await newPlace()
+    const { page, projectId } = place
+    const change: RoleChange = { kind: 'rename', role: 'linker', label: names('Harmless') }
+    const { agreement } = await shownTo(place, change)
+    await changed(page, projectId, grantsChange('linker', { ai_spend: true }))
+    const { baseVersionId } = await asking(page, projectId, change)
+    expect(await codeOf(page.changeRole(projectId, { ...agreement, baseVersionId }))).toBe(
+      'state_changed',
+    )
+  })
+
+  it('to taking one change back is none to taking back another, nor to a change', async () => {
+    const place = await newPlace()
+    const { page, projectId } = place
+    const shownBack = async (patchId: string): Promise<string> => {
+      const input = { id: randomUUID(), patchId, confirmed: null }
+      return effectOf(await dataOf(page.revertRoleChange(projectId, input))).seen
+    }
+    const first = await changed(page, projectId, CREATE)
+    const seen = await shownBack(first.id)
+    await takenBack(page, projectId, first.id)
+    const second = await changed(page, projectId, CREATE)
+    const undo = { id: randomUUID(), patchId: second.id }
+    expect(await codeOf(page.revertRoleChange(projectId, { ...undo, confirmed: seen }))).toBe(
+      'state_changed',
+    )
+    const mine = await shownBack(second.id)
+    const input = await asking(page, projectId, { kind: 'remove', role: second.role })
+    expect(await codeOf(page.changeRole(projectId, { ...input, confirmed: mine }))).toBe(
+      'state_changed',
+    )
+    expect(await codeOf(page.revertRoleChange(projectId, { ...undo, confirmed: mine }))).toBe('ok')
+  })
+})
+
 describe('taking back a new role that people have by now', () => {
   it('waits until its active members are moved; the inactive and the invited lose it', async () => {
     const place = await newPlace()

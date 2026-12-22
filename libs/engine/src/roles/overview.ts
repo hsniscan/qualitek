@@ -8,6 +8,8 @@ import type { JsonObject } from '@qualitek/definition'
 import { RECORD_ACTIONS } from '../access/types.ts'
 import type { AccessPerson, RecordAction } from '../access/index.ts'
 import type { FieldsByType } from './change.ts'
+import { compareVersions } from './diff.ts'
+import type { RoleComparison } from './diff.ts'
 import { addToList, setRole } from './edit.ts'
 import { giveableRights, refuseTarget } from './permission.ts'
 import type { RoleRefusal } from './refusal.ts'
@@ -28,6 +30,8 @@ export interface RoleOverview {
   readonly refuses: (person: AccessPerson, role: string) => RoleRefusal | null
   /** What a role can have and this person cannot give, in short; nothing for the account owner. */
   readonly cannotGive: (person: AccessPerson) => readonly Right[]
+  /** Going back to the definition the last change was made from, for checkRoleRights: who may take the change back. */
+  readonly undoTo: (previous: JsonObject) => RoleComparison
 }
 
 /** No role has this id: it is none. */
@@ -68,6 +72,7 @@ export function roleOverview(definition: JsonObject): RoleOverview {
     startsHidden: startingHidden(definition),
     warnings: roleWarnings(definition),
     refuses: (person, role) => refuseTarget(version, person, role),
+    undoTo: (previous) => compareVersions(version, roleVersion(previous)),
     cannotGive: (person) => {
       const giveable = giveableRights(version, person)
       if (giveable === null) return []

@@ -228,4 +228,14 @@ describe('the limits', () => {
     const root = await newMember(app, harness().db, place, { roleKeys: ['root'] })
     expect(await codeOf(root.page.changeRole(projectId, input))).toBe('role_unknown')
   })
+
+  it('a request that is no change of roles is one of the sixty, in a project of others too', async () => {
+    const [{ page }, { projectId }] = [await newPlace(), await newPlace()]
+    const wrong = { kind: 'remove' } as RoleChange
+    const input = { id: randomUUID(), baseVersionId: randomUUID(), change: wrong, confirmed: null }
+    for (let i = 0; i < ROLE_REQUEST_LIMIT; i += 1) {
+      expect(await codeOf(page.changeRole(projectId, input))).toBe('invalid_change')
+    }
+    expect(await codeOf(page.changeRole(projectId, input))).toBe('rate_limited')
+  })
 })

@@ -4,6 +4,7 @@
  * invited and what is true under the lock is asked by the caller; checkRoleRights answers it again there.
  */
 import type { JsonObject } from '@qualitek/definition'
+import { get, keys, strings } from '@qualitek/definition/json'
 import type { AccessPerson } from '../access/index.ts'
 import type { CopyRole, CreateRole, RoleChange } from './change.ts'
 import { copyRole } from './copy.ts'
@@ -43,6 +44,21 @@ function refuseMove(
   return !owner && isRestrictedRole(target) ? { code: 'role_not_allowed', role: move_to } : null
 }
 
+/** The names of a role are in the languages of the project and in no other: nobody would ever see that one. */
+function refuseLanguage(before: RoleVersion, change: RoleChange): RoleRefusal | null {
+  const languages = strings(get(get(before.definition, 'project'), 'languages'))
+  const texts = ['label', 'description'].flatMap((part) =>
+    keys(get(change as unknown as JsonObject, part)).map((language) => ({ part, language })),
+  )
+  const wrong = texts.filter(({ language }) => !languages.includes(language))
+  if (wrong.length === 0) return null
+  const problems = wrong.map(({ part, language }) => ({
+    at: `${part}/${language}`,
+    rule: 'unknown_language',
+  }))
+  return { code: 'invalid_change', problems }
+}
+
 function refuseBefore(
   before: RoleVersion,
   change: RoleChange,
@@ -56,6 +72,8 @@ function refuseBefore(
     return { code: 'role_unknown', role: named }
   const untouchable = refuseTarget(before, person, target)
   if (untouchable !== null) return untouchable
+  const foreign = refuseLanguage(before, change)
+  if (foreign !== null) return foreign
   if (change.kind === 'create' || change.kind === 'copy') return refuseNew(before, change)
   if (change.kind === 'remove') return refuseMove(before, change, person.accountOwner)
   if (change.kind !== 'rename') return null

@@ -16,7 +16,12 @@ import {
   RECORD_ACTIONS,
   ROLE_LIST_KINDS,
 } from '../../../../web/src/api/role-parts.ts'
-import { RECORD_ACTIONS as ENGINE_ACTIONS, ROLE_LISTS, type Right } from '@qualitek/engine'
+import {
+  RECORD_ACTIONS as ENGINE_ACTIONS,
+  ROLE_LISTS,
+  type Right,
+  type RoleRefusal,
+} from '@qualitek/engine'
 import { DatabaseContractError } from '../../people/rows.ts'
 import { ROLES_DEFINITION } from '../../test-support/role-projects.ts'
 import { catalogOf, BUILT_IN } from './catalog.ts'
@@ -24,8 +29,8 @@ import { NOBODY, type Holders } from './holders.ts'
 import { validateChange, validateRoleRevert } from './input.ts'
 import { fieldNode, labelOf, labelsAt } from './labels.ts'
 import { FAILURE_ANSWERS, OUTCOMES, readOutcome } from './outcomes.ts'
-import { failureReply } from './replies.ts'
-import { isSeen, seenOf } from './seen.ts'
+import { failureReply, MAX_PROBLEMS, refusalReply } from './replies.ts'
+import { isSeen, seenOf, type Asked } from './seen.ts'
 
 const ID = '0190a000-0000-7000-8000-0000000000b1'
 const OTHER = '0190a000-0000-7000-8000-0000000000b2'
@@ -129,26 +134,85 @@ describe('the word for what was shown', () => {
   const holders = (over: Partial<Holders>): Holders => ({ ...NOBODY, ...over })
   const one = { id: ID, active: true }
   const two = { id: OTHER, active: true }
+  const ASKED: Asked = {
+    baseId: ID,
+    revertsId: null,
+    intent: { change: { kind: 'remove', role: 'x', move_to: 'y' } },
+  }
+  const seen = (of: Holders, dropped: readonly Right[], asked: Asked = ASKED): string =>
+    seenOf(of, dropped, asked)
 
   it('is the same for the same people in any order, and another one for any other', () => {
-    const base = seenOf(holders({ members: [one, two], invitations: [ID, OTHER] }), [])
+    const base = seen(holders({ members: [one, two], invitations: [ID, OTHER] }), [])
     expect(isSeen(base)).toBe(true)
-    expect(seenOf(holders({ members: [two, one], invitations: [OTHER, ID] }), [])).toBe(base)
+    expect(seen(holders({ members: [two, one], invitations: [OTHER, ID] }), [])).toBe(base)
     // What only follows from them, or is told otherwise, is not in it.
     expect(
-      seenOf(holders({ members: [one, two], invitations: [ID, OTHER], moved: 2, revoked: 2 }), []),
+      seen(holders({ members: [one, two], invitations: [ID, OTHER], moved: 2, revoked: 2 }), []),
     ).toBe(base)
     const dropped: Right = { kind: 'module', module: 'x' }
     const others = [
-      seenOf(holders({ members: [one, two], invitations: [ID] }), []),
-      seenOf(holders({ members: [one], invitations: [ID, OTHER] }), []),
-      seenOf(holders({ members: [one, { ...two, active: false }], invitations: [ID, OTHER] }), []),
-      seenOf(holders({ members: [one, two], invitations: [ID, OTHER] }), [dropped]),
-      seenOf(NOBODY, []),
-      seenOf(holders({ invitations: [ID] }), []),
-      seenOf(holders({ members: [one] }), []),
+      seen(holders({ members: [one, two], invitations: [ID] }), []),
+      seen(holders({ members: [one], invitations: [ID, OTHER] }), []),
+      seen(holders({ members: [one, { ...two, active: false }], invitations: [ID, OTHER] }), []),
+      seen(holders({ members: [one, two], invitations: [ID, OTHER] }), [dropped]),
+      seen(NOBODY, []),
+      seen(holders({ invitations: [ID] }), []),
+      seen(holders({ members: [one] }), []),
     ]
     expect(new Set([base, ...others]).size).toBe(others.length + 1)
+  })
+
+  it('is of what was asked for: the same people with another change are not the same', () => {
+    const to = (change: object): Asked => ({ ...ASKED, intent: { change } as Asked['intent'] })
+    const all = [
+      seen(NOBODY, []),
+      seen(NOBODY, [], to({ kind: 'remove', role: 'x', move_to: 'z' })),
+      seen(NOBODY, [], to({ kind: 'remove', role: 'x' })),
+      seen(NOBODY, [], to({ kind: 'rename', role: 'x', move_to: 'y' })),
+      seen(NOBODY, [], { ...ASKED, baseId: OTHER }),
+      seen(NOBODY, [], { ...ASKED, intent: {} }),
+      seen(NOBODY, [], { ...ASKED, intent: {}, revertsId: ID }),
+      seen(NOBODY, [], { ...ASKED, intent: {}, revertsId: OTHER }),
+    ]
+    expect(new Set(all).size).toBe(all.length)
+    // The same change, its parts in another order.
+    expect(seen(NOBODY, [], to({ move_to: 'y', role: 'x', kind: 'remove' }))).toBe(all[0])
+  })
+})
+
+describe('a refusal', () => {
+  const NEW = 'role_0123456789ab'
+  const many = Array.from({ length: 3 * MAX_PROBLEMS }, (_, i) => i)
+  const problemsOf = (refusal: RoleRefusal): readonly Record<string, unknown>[] =>
+    refusalReply(refusal, ROLES_DEFINITION, NEW).details?.['problems'] as []
+
+  it('names some of the problems, not one for every word of the request', () => {
+    const wrong = many.map((i) => ({ at: `grants/modules/${String(i)}`, rule: 'type' }))
+    expect(problemsOf({ code: 'invalid_change', problems: wrong })).toEqual(
+      wrong.slice(0, MAX_PROBLEMS),
+    )
+    const rejected = many.map((i) => ({
+      code: 'unknown_module',
+      where: `roles.clerk.m${String(i)}`,
+    }))
+    const told = problemsOf({ code: 'role_rejected', problems: rejected })
+    expect(told.map(({ where }) => where)).toEqual(
+      rejected.slice(0, MAX_PROBLEMS).map(({ where }) => where),
+    )
+  })
+
+  it('has a word for the new role instead of the id that was tried', () => {
+    const where = [`roles.${NEW}.hidden_fields.job`, `$.roles.${NEW}.label`, 'roles.clerk.label']
+    const problems = where.map((place) => ({ code: 'x', where: place }))
+    const told = problemsOf({ code: 'role_rejected', problems })
+    expect(told.map((one) => one['where'])).toEqual([
+      ...['roles.<new>.hidden_fields.job', '$.roles.<new>.label', 'roles.clerk.label'],
+    ])
+    expect(told[0]?.['labels']).toEqual([{ tr: 'jobs record', en: 'jobs record' }])
+    // Without a new role nothing is taken for one.
+    const reply = refusalReply({ code: 'role_rejected', problems }, ROLES_DEFINITION)
+    expect((reply.details?.['problems'] as typeof problems).map((one) => one.where)).toEqual(where)
   })
 })
 

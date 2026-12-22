@@ -6,6 +6,7 @@ import { adminRoleKeys, type JsonObject, type JsonValue } from '@qualitek/defini
 import { entries, get, strings } from '@qualitek/definition/json'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import {
+  checkRoleRights,
   GRANT_KEYS,
   isRestrictedRole,
   MAX_DESCRIPTION,
@@ -25,10 +26,10 @@ import {
   type StoredChange,
   type StoredImpact,
 } from './change-sql.ts'
-import { personOf } from './handlers.ts'
 import { countHolders, readNameOfUser, type HolderCount } from './holders.ts'
 import { labelOf, type Label } from './labels.ts'
 import type { Overviews, VersionView } from './overviews.ts'
+import { personOf } from './person.ts'
 import { dutiesView, rightsView } from './replies.ts'
 
 const NOBODY: HolderCount = { active: 0, inactive: 0, invitations: 0 }
@@ -44,7 +45,7 @@ function rolesView(
   return entries(get(definition, 'roles')).map(([id, role]) => {
     const refusal = overview.refuses(person, id)
     const restricted = isRestrictedRole(role)
-    const { cannot_open: cannotOpen = {}, held = [] } = overview.warnings[id] ?? {}
+    const warnings = overview.warnings[id]
     return {
       id,
       label: labelOf(role),
@@ -60,9 +61,9 @@ function rolesView(
       refusal:
         refusal === null ? null : refusal.code === 'role_escalation' ? refusal.reason : 'forbidden',
       assignable: manages && (person.accountOwner || !restricted),
-      cannotOpen,
-      held: dutiesView(definition, held),
-      onlyAdmin: admins.length === 1 && admins.includes(id),
+      cannotOpen: warnings?.cannot_open ?? {},
+      held: dutiesView(definition, warnings?.held ?? []),
+      onlyAdmin: warnings?.no_admin_role === true,
       people: counts === null ? null : (counts.get(id) ?? NOBODY),
     }
   })
@@ -95,14 +96,33 @@ interface Asking {
   readonly scope: ProjectScope
   readonly caller: Caller
   readonly manages: boolean
+  readonly overviews: Overviews
+}
+
+/** Who can take the change back now, as far as the roles say it; its people are asked for the effect. */
+async function whoUndoes(
+  { tx, scope, manages, overviews }: Asking,
+  view: VersionView,
+  writer: StoredChange,
+): Promise<{ readonly canRevert: boolean; readonly ownerOnlyUndo: boolean }> {
+  if (!manages || scope.projectStatus !== 'active' || !isRoleChange(writer)) {
+    return { canRevert: false, ownerOnlyUndo: false }
+  }
+  const person = personOf(scope)
+  const way = person.accountOwner
+    ? null
+    : await overviews.undoTo(tx, scope.projectId, view, writer.baseId)
+  const canRevert = way === null || checkRoleRights(way, person) === null
+  return { canRevert, ownerOnlyUndo: !canRevert }
 }
 
 /** The change that wrote the definition in force; null for an installation. */
 async function lastChange(
-  { tx, scope, caller, manages }: Asking,
-  definition: JsonObject,
+  asking: Asking,
+  view: VersionView,
   writer: StoredChange,
 ): Promise<object | null> {
+  const { tx, scope, caller, manages } = asking
   const { impact, decidedBy } = writer
   if (impact === null) return null
   const isMe = decidedBy === scope.userId
@@ -110,13 +130,13 @@ async function lastChange(
     id: writer.id,
     action: impact.action,
     role: impact.role,
-    label: await labelOfChanged(tx, scope.projectId, definition, writer, impact),
+    label: await labelOfChanged(tx, scope.projectId, view.definition, writer, impact),
     at: writer.at.toISOString(),
     by:
       !manages || decidedBy === null
         ? null
         : { isMe, name: await readNameOfUser(tx, caller, decidedBy) },
-    canRevert: manages && scope.projectStatus === 'active' && isRoleChange(writer),
+    ...(await whoUndoes(asking, view, writer)),
   }
 }
 
@@ -143,7 +163,7 @@ export const rolesHandler =
     const person = personOf(scope)
     const writer = await findWriter(tx, projectId, versionId)
     const counts = manages ? await countHolders(tx, projectId) : null
-    const asking = { tx, scope, caller: { tokenHash, projectId }, manages }
+    const asking = { tx, scope, caller: { tokenHash, projectId }, manages, overviews }
     return replyOk({
       versionId,
       projectStatus: scope.projectStatus,
@@ -152,7 +172,7 @@ export const rolesHandler =
       limits: { roles: MAX_ROLES, label: MAX_LABEL, description: MAX_DESCRIPTION },
       // The first change of the roles ends that the installation can be taken back, for good.
       endsInstallUndo: writer?.baseId === null,
-      lastChange: writer === undefined ? null : await lastChange(asking, definition, writer),
+      lastChange: writer === undefined ? null : await lastChange(asking, view, writer),
       modules: catalog.modules,
       types: catalog.types,
       startsHidden: overview.startsHidden,
