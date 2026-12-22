@@ -206,11 +206,62 @@ export type RecordType = {
   readonly key?: IdList
   readonly key_history?: boolean
   readonly party_field?: Id
+  readonly party_access?: PartyAccess
   /** parent record type; engine adds 'parent' link and 'children' reverse */
   readonly parent?: Id
   readonly fields: Readonly<Record<string, Field>>
   readonly field_groups?: Readonly<Record<string, FieldGroup>>
   readonly measures?: Readonly<Record<string, number | Id>>
+}
+
+/** A field in a role's or a path's field list (decision 0014): field, group (all of it), group.field (that field in every item), link.extra field or table.column. A field group is named by its id, not by an item. 'id' and 'version' are always returned and never listed. */
+export type FieldRef = string
+
+export type FieldRefList = readonly FieldRef[]
+
+export type PartyKindList = readonly (
+  'main_contractor' | 'subcontractor' | 'client' | 'third_party'
+)[]
+
+export type NarrowScopeList = readonly ('own' | 'assigned')[]
+
+/** Which records of this record type a narrow role reaches besides those of party_field (decision 0014). */
+export type PartyAccess = {
+  /** A second party field: the record is also this party's (read and write), for the 'own' scope only. */
+  readonly field?: Id
+  /** Read-only paths: the record is open because a linked record is this party's or is assigned to it. */
+  readonly via?: readonly ViaPath[]
+  /** Records whose owner (party_field) is a party of one of these kinds are readable in these scopes. */
+  readonly shared?: {
+    readonly scopes: NarrowScopeList
+    readonly owner_kinds: PartyKindList
+  }
+  /** Records can be assigned to parties of these kinds; needed for the 'assign' action and for 'assigned' paths that end here. */
+  readonly assignable?: PartyKindList
+}
+
+/** One or two steps outwards from the record. A step is a link field of the record reached so far, or record_type.link_field for the records that link to it. Only declared link fields; nothing is followed beyond the last step. */
+export type ViaLink = readonly string[]
+
+export type ViaPath = {
+  /** Set only when a module other than the record type's module added the path (extend_record_types). Absent: the path belongs to the record type's module. */
+  readonly module?: ModuleRef
+  readonly link: ViaLink
+  /** party_field or party_access.field of the reached record type: the reached record is this party's. On a path open to 'assigned' only the party_field. */
+  readonly party?: Id
+  /** The reached record is assigned to this party (its record type is assignable). */
+  readonly assigned?: true
+  /** The party scopes this path works in; an 'assigned' path only in ['assigned']. */
+  readonly scopes: NarrowScopeList
+  /** Fields that cannot be split (files): on a record opened by this path they are visible only when every record reached by this link is this party's (or assigned to it), and at least one is reached. */
+  readonly whole?: {
+    readonly fields: FieldRefList
+    readonly link: ViaLink
+    /** party_field or party_access.field of the reached record type: the reached record is this party's. On a path open to 'assigned' only the party_field. */
+    readonly party?: Id
+    /** The reached record is assigned to this party (its record type is assignable). */
+    readonly assigned?: true
+  }
 }
 
 export type FieldGroup = {
@@ -745,17 +796,26 @@ export type SceneLayer = {
 
 export type Role = {
   readonly label: Label
-  /** Roles belong to a package, not a module. Parts may reference roles of their own package or of packages their package requires. */
-  readonly package: PackageRef
+  /** Roles belong to a package, not a module. Parts may reference roles of their own package or of packages their package requires. Absent: a role made in the project (decision 0014); a role in a package file must name its package. */
+  readonly package?: PackageRef
   readonly description?: Label
   /** PROPOSED: the 'Taraf' column of the role table */
   readonly party_kind?: 'main_contractor' | 'subcontractor' | 'client' | 'third_party' | 'any'
-  readonly party_scope: 'own' | 'all'
+  /** Which records the role reaches (decision 0014): own = records whose party_field or party_access.field is its party, and the paths open to 'own'; assigned = records whose party_field is its party, records assigned to its party or opened by it, and the paths open to 'assigned' (party_access.field does not count); all = every record. */
+  readonly party_scope: 'own' | 'assigned' | 'all'
   readonly modules: IdList
   readonly records: Readonly<
-    Record<string, readonly ('read' | 'create' | 'update' | 'delete' | 'export' | 'import')[]>
+    Record<
+      string,
+      readonly ('read' | 'create' | 'update' | 'delete' | 'export' | 'import' | 'assign')[]
+    >
   >
-  readonly hidden_fields?: Readonly<Record<string, IdList>>
+  /** record type -> fields the role never sees. Key and party fields cannot be hidden; 'id' and 'version' are always returned and never listed. */
+  readonly hidden_fields?: Readonly<Record<string, FieldRefList>>
+  /** record type -> fields the role sees but does not write (decision 0014). */
+  readonly readonly_fields?: Readonly<Record<string, FieldRefList>>
+  /** record type -> the only fields the role sees besides the key and party fields (decision 0014). 'id' and 'version' are always returned and never listed. The other engine fields (state, step fields, created_at, ...) and fields added later are hidden unless listed; a field also in hidden_fields stays hidden. */
+  readonly visible_fields?: Readonly<Record<string, FieldRefList>>
   readonly definition: 'none' | 'view' | 'edit'
   readonly ai_spend: boolean
   /** PROPOSED: user & role management screen */

@@ -7,6 +7,9 @@
 // 4. Install (decision 0012 §11): the skeleton the server composes (fixed made-up name, packages in catalog order),
 //    replayed as applyPatch(EMPTY_INSTALL_BASE, installPatch(compose(...))), must equal tools/compose.py's output
 //    byte for byte for core; core+welding; core+welding+piping.
+// 5. Party access (decision 0014): the cases of tools/fixtures/access_cases.json and the packages with these rules
+//    written in (tools/access_tests.py) go through 1; the field dependency map (tools/visibility.py) must be equal for
+//    every definition composed there and for the map cases, and both tools must compose those package folders to the same bytes.
 // Usage: node scripts/definition-parity.ts   (exit 1 on any difference)
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -24,13 +27,15 @@ import {
   loadPackage,
   renderError,
   renderProblem,
+  visibilityDependencies,
   writeJson,
 } from '../libs/definition/src/index.ts'
-import type { DefinitionError } from '../libs/definition/src/index.ts'
+import type { DefinitionError, JsonObject, ValidateOptions } from '../libs/definition/src/index.ts'
 import { ComposeError } from '../libs/definition/src/compose/package-load.ts'
 import {
   composeSkeletonFile,
   packageFolders,
+  readJsonFile,
   readPackageSource,
   readRoleMembers,
   validateDefinitionFile,
@@ -71,11 +76,11 @@ interface Case {
 
 function tsValidate(args: readonly string[]): DefinitionError[] {
   const membersAt = args.indexOf('--role-members')
-  let options = {}
+  let options: ValidateOptions = { roleScopes: args.includes('--role-scopes') }
   if (membersAt >= 0) {
     const m = readRoleMembers(args[membersAt + 1] ?? '')
     if ('kind' in m) return [m as DefinitionError]
-    options = { roleMembers: m }
+    options = { ...options, roleMembers: m }
   }
   const pkgAt = args.indexOf('--package')
   if (pkgAt >= 0) return validatePackageFolder(args[pkgAt + 1] ?? '', options)
@@ -112,7 +117,11 @@ function checkCases(): Case[] {
 }
 
 function checkCaseIds(cases: readonly Case[]): void {
-  const py = new Set(cases.filter((c) => c.kind !== 'fuzz' && c.id !== 'example').map((c) => c.id))
+  const py = new Set(
+    cases
+      .filter((c) => c.kind !== 'fuzz' && c.kind !== 'access' && c.id !== 'example') // 'access' ids come from one file
+      .map((c) => c.id),
+  )
   const ts = new Set(ALL_CASE_IDS)
   const onlyPy = [...py].filter((id) => !ts.has(id))
   const onlyTs = [...ts].filter((id) => !py.has(id))
@@ -154,6 +163,45 @@ function checkCompose(): void {
     if (py === ts)
       process.stdout.write(`same compose ${name} (${String(Buffer.byteLength(ts))} bytes)\n`)
     else fail(`compose ${name}: output differs from tools/compose.py`)
+  }
+}
+
+/** The field dependency map of the example, of the composed 'access' definitions and of the map cases. */
+function checkVisibility(cases: readonly Case[]): void {
+  const files = cases.filter((c) => /^(example|today_|ok_role_scopes$|m_)/.test(c.id))
+  for (const c of files) {
+    const file = c.args[0] ?? ''
+    const d = readJsonFile(file)
+    if (!d.ok) throw new Error(`${file}: ${d.message}`)
+    const ts = visibilityDependencies(d.value as JsonObject)
+    const count = Object.values(ts).reduce((n, fields) => n + Object.keys(fields).length, 0)
+    // compared as text: both sides write the same order
+    const py = JSON.stringify(JSON.parse(run(['tools/visibility.py', file]).stdout))
+    if (py === JSON.stringify(ts) && count > 0)
+      process.stdout.write(`same visibility ${c.id} (${String(count)} fields)\n`)
+    else fail(`visibility ${c.id}: the map differs from tools/visibility.py`)
+  }
+}
+
+/** Paths and field lists added across packages: the folders tools/access_tests.py wrote, composed by both tools. */
+function checkAccessCompose(): void {
+  const folders = [
+    { folder: 'access', sets: [['base'], ['base', 'extra']] },
+    { folder: 'access_example', sets: INSTALL_SETS },
+  ]
+  for (const { folder, sets } of folders) {
+    const packagesDir = join(work, folder)
+    for (const ids of sets) {
+      const name = `${folder} ${ids.join('+')}`
+      const sk = join(work, `${folder}.${ids.join('+')}.project.json`)
+      const out = join(work, `${folder}.${ids.join('+')}.composed.json`)
+      writeFileSync(sk, JSON.stringify(skeletonFor(ids)), 'utf8')
+      run(['tools/compose.py', sk, '--packages-dir', packagesDir, '--out', out])
+      const ts = writeJson(composeSkeletonFile(sk, { packagesDir }))
+      if (readFileSync(out, 'utf8') === ts)
+        process.stdout.write(`same compose ${name} (${String(Buffer.byteLength(ts))} bytes)\n`)
+      else fail(`compose ${name}: output differs from tools/compose.py`)
+    }
   }
 }
 
@@ -259,8 +307,10 @@ try {
   if (process.env['PARITY_ONLY'] !== 'compose-cases') {
     const cases = checkCases()
     checkCaseIds(cases)
+    checkVisibility(cases)
     checkCompose()
     checkInstall()
+    checkAccessCompose()
   }
   checkComposeCases()
 } finally {

@@ -6,15 +6,16 @@ Validator.note(); this module records those notes and adds the id references tha
 up directly (option lists, workflows, views, metrics, templates, imports, rules, groupings, scene sources)
 by walking each part's own keys. With both, it checks:
 
-1. ownership: every part names an existing module; modules and roles name an installed package; menu entries
-   are grid/queue/dashboard/matrix/scene views owned by the module; a field carrying 'module' names a module
-   other than its record type's, which requires the record type's module;
+1. ownership: every part names an existing module; modules and roles name an installed package (a role without
+   'package' was made in the project, decision 0014); menu entries are grid/queue/dashboard/matrix/scene views owned
+   by the module; a field or party access path carrying 'module' names a module other than its record type's, which
+   requires the record type's module;
 2. the reference rule, without exceptions: a part (or a field with its own module) references only its own module
-   or modules in its module's 'requires'. A view's 'extensions' entries are checked as parts of their own module;
+   or modules in its module's 'requires'; a party access path is a part of its own. A view's 'extensions' entries are checked as parts of their own module;
 3. module 'requires': ids exist and point only within the package or toward a package the package requires;
    project.packages requires are installed, major versions match and are acyclic;
 4. roles: parts reference roles of their own package or of a required package. Role grants (modules, records,
-   hidden_fields) belong to their target and are not direction-checked (existence is checked by the base validator);
+   field lists) belong to their target and are not direction-checked (existence is checked by the base validator);
 5. duplicate ids in every list of objects with an 'id', and ids with whitespace or a control character (id_checks.py).
 """
 from __future__ import annotations
@@ -23,8 +24,9 @@ import re
 from typing import Any, Iterable, Iterator
 
 from id_checks import bad_id_message, bad_ids, duplicate_ids
-from parts import Part, iter_parts, part_where
-from validate import Validator, actor_fields
+from engine_fields import workflow_field_module
+from parts import INNER_PARTS, Part, iter_parts, part_where
+from validate import Validator
 
 Ref = tuple  # ('rt', X) | ('field', rt, key) | ('step', step_id) | (kind, id) for the other kinds below
 MENU_VIEW_TYPES = ("grid", "queue", "dashboard", "matrix", "scene")
@@ -65,6 +67,8 @@ def where_to_part(where: str) -> Part | None:
     if s[0] == "record_types":
         if len(s) >= 4 and s[2] in ("fields", "field_groups"):
             return ("field", s[1], s[3])
+        if len(s) >= 5 and s[2] == "party_access" and s[3] == "via":
+            return ("via", s[1], int(s[4]))
         return ("record_types", s[1])
     if s[0] == "workflows" and s[1] == "inspection_plans":
         return ("inspection_plans", int(s[2])) if len(s) > 2 and s[2].isdigit() else None
@@ -99,7 +103,7 @@ def direct_field_refs(part: Part, sub: dict) -> Iterator[Ref]:
     """Field names the base checks look up directly on a known record type (not through resolve())."""
     if part[0] == "record_types":
         rt = part[1]
-        names = list(sub.get("key", [])) + [sub.get("party_field")] + \
+        names = list(sub.get("key", [])) + [sub.get("party_field"), sub.get("party_access", {}).get("field")] + \
             [v for v in sub.get("measures", {}).values() if isinstance(v, str)]
         yield from (("field", rt, f) for f in names if f)
     elif part[0] == "rules":
@@ -127,9 +131,9 @@ def rule_field_refs(rule: dict) -> Iterator[Ref]:
 class OwnershipValidator(Validator):
     """Validator plus the decision-0002 ownership, reference-rule, requires and role checks."""
 
-    def __init__(self, d: dict, role_members: dict[str, int] | None = None):
+    def __init__(self, d: dict, role_members: dict[str, int] | None = None, role_scopes: bool = False):
         self.noted: list[tuple[str, Ref]] = []
-        super().__init__(d, role_members)
+        super().__init__(d, role_members, role_scopes)
         self.modules: dict = d.get("modules", {})
         self.packages: dict = d.get("project", {}).get("packages", {})
         self.part_module: dict[Part, str | None] = self.build_part_modules()
@@ -158,6 +162,8 @@ class OwnershipValidator(Validator):
         for part, sub in iter_parts(self.d):
             if part[0] == "field":
                 out[part] = self.field_module(part[1], part[2])
+            elif part[0] == "via":
+                out[part] = sub.get("module", self.rt_module(part[1]))
             else:
                 out[part] = sub.get("module") if isinstance(sub, dict) else None
         return out
@@ -172,14 +178,7 @@ class OwnershipValidator(Validator):
         fd = r.get("fields", {}).get(key)
         if fd is not None:
             return fd.get("module", r.get("module"))
-        for wf in self.workflows.values():
-            if wf.get("record_type") != rt:
-                continue
-            if key in (wf.get("state_field"), (wf.get("held_by") or {}).get("field")):
-                return wf.get("module")
-            if wf.get("kind", "inspection") == "inspection" and key in {n for n, _ in actor_fields(wf)}:
-                return wf.get("module")
-        return r.get("module")  # field group or engine field
+        return workflow_field_module(self.workflows, rt, key) or r.get("module")  # else field group or engine field
 
     def target_module(self, ref: Ref) -> str | None:
         if ref[0] == "field":
@@ -224,13 +223,13 @@ class OwnershipValidator(Validator):
             if m.get("package") not in self.packages:
                 self.err(f"modules.{mid}.package", f"module '{mid}' names package '{m.get('package')}', which is not in project.packages")
         for rid, r in self.roles.items():
-            if r.get("package") not in self.packages:
+            if "package" in r and r["package"] not in self.packages:
                 self.err(f"roles.{rid}.package", f"role '{rid}' names package '{r.get('package')}', which is not in project.packages")
         for part, sub in iter_parts(self.d):
             self.check_part_owner(part, sub)
 
     def check_part_owner(self, part: Part, sub: Any) -> None:
-        if part[0] != "field":
+        if part[0] not in INNER_PARTS:
             mod = sub.get("module") if isinstance(sub, dict) else None
             if mod not in self.modules:
                 self.err(f"{part_where(part)}.module", f"part names unknown module '{mod}'")
@@ -238,15 +237,15 @@ class OwnershipValidator(Validator):
         mod = sub.get("module") if isinstance(sub, dict) else None
         if mod is None:
             return
-        rt_mod = self.rt_module(part[1])
+        rt_mod, what = self.rt_module(part[1]), "field" if part[0] == "field" else "path"
         if mod not in self.modules:
-            self.err(f"{part_where(part)}.module", f"field names unknown module '{mod}'")
+            self.err(f"{part_where(part)}.module", f"{what} names unknown module '{mod}'")
         elif mod == rt_mod:
             self.err(f"{part_where(part)}.module",
-                     f"field names its own record type's module '{mod}'; only a field added by another module carries 'module'")
+                     f"{what} names its own record type's module '{mod}'; only a {what} added by another module carries 'module'")
         elif mod != rt_mod and rt_mod not in self.modules[mod].get("requires", []):
             self.err(f"{part_where(part)}.module",
-                     f"field added by module '{mod}' to record type '{part[1]}' of module '{rt_mod}', which '{mod}' does not require")
+                     f"{what} added by module '{mod}' to record type '{part[1]}' of module '{rt_mod}', which '{mod}' does not require")
 
     def check_menus(self) -> None:
         for mid, m in self.modules.items():

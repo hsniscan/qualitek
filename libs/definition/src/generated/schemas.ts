@@ -429,6 +429,7 @@ export const definitionSchema: JsonObject = {
         key: { $ref: '#/$defs/id_list' },
         key_history: { type: 'boolean' },
         party_field: { $ref: '#/$defs/id' },
+        party_access: { $ref: '#/$defs/party_access' },
         parent: {
           $ref: '#/$defs/id',
           description: "parent record type; engine adds 'parent' link and 'children' reverse",
@@ -449,6 +450,121 @@ export const definitionSchema: JsonObject = {
           additionalProperties: { oneOf: [{ type: 'number' }, { $ref: '#/$defs/id' }] },
         },
       },
+      additionalProperties: false,
+    },
+    field_ref: {
+      description:
+        "A field in a role's or a path's field list (decision 0014): field, group (all of it), group.field (that field in every item), link.extra field or table.column. A field group is named by its id, not by an item. 'id' and 'version' are always returned and never listed.",
+      type: 'string',
+      pattern: '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$',
+    },
+    field_ref_list: { type: 'array', items: { $ref: '#/$defs/field_ref' }, uniqueItems: true },
+    party_kind_list: {
+      type: 'array',
+      minItems: 1,
+      uniqueItems: true,
+      items: { enum: ['main_contractor', 'subcontractor', 'client', 'third_party'] },
+    },
+    narrow_scope_list: {
+      type: 'array',
+      minItems: 1,
+      uniqueItems: true,
+      items: { enum: ['own', 'assigned'] },
+    },
+    party_access: {
+      description:
+        'Which records of this record type a narrow role reaches besides those of party_field (decision 0014).',
+      type: 'object',
+      minProperties: 1,
+      properties: {
+        field: {
+          $ref: '#/$defs/id',
+          description:
+            "A second party field: the record is also this party's (read and write), for the 'own' scope only.",
+        },
+        via: {
+          description:
+            "Read-only paths: the record is open because a linked record is this party's or is assigned to it.",
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/$defs/via_path' },
+        },
+        shared: {
+          description:
+            'Records whose owner (party_field) is a party of one of these kinds are readable in these scopes.',
+          type: 'object',
+          required: ['scopes', 'owner_kinds'],
+          properties: {
+            scopes: { $ref: '#/$defs/narrow_scope_list' },
+            owner_kinds: { $ref: '#/$defs/party_kind_list' },
+          },
+          additionalProperties: false,
+        },
+        assignable: {
+          $ref: '#/$defs/party_kind_list',
+          description:
+            "Records can be assigned to parties of these kinds; needed for the 'assign' action and for 'assigned' paths that end here.",
+        },
+      },
+      additionalProperties: false,
+    },
+    via_link: {
+      description:
+        'One or two steps outwards from the record. A step is a link field of the record reached so far, or record_type.link_field for the records that link to it. Only declared link fields; nothing is followed beyond the last step.',
+      type: 'array',
+      minItems: 1,
+      maxItems: 2,
+      items: { type: 'string', pattern: '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$' },
+    },
+    via_path: {
+      type: 'object',
+      required: ['link', 'scopes'],
+      properties: {
+        module: {
+          $ref: '#/$defs/module_ref',
+          description:
+            "Set only when a module other than the record type's module added the path (extend_record_types). Absent: the path belongs to the record type's module.",
+        },
+        link: { $ref: '#/$defs/via_link' },
+        party: {
+          $ref: '#/$defs/id',
+          description:
+            "party_field or party_access.field of the reached record type: the reached record is this party's. On a path open to 'assigned' only the party_field.",
+        },
+        assigned: {
+          const: true,
+          description:
+            'The reached record is assigned to this party (its record type is assignable).',
+        },
+        scopes: {
+          $ref: '#/$defs/narrow_scope_list',
+          description:
+            "The party scopes this path works in; an 'assigned' path only in ['assigned'].",
+        },
+        whole: {
+          description:
+            "Fields that cannot be split (files): on a record opened by this path they are visible only when every record reached by this link is this party's (or assigned to it), and at least one is reached.",
+          type: 'object',
+          required: ['fields', 'link'],
+          properties: {
+            fields: { $ref: '#/$defs/field_ref_list', minItems: 1 },
+            link: { $ref: '#/$defs/via_link' },
+            party: {
+              $ref: '#/$defs/id',
+              description:
+                "party_field or party_access.field of the reached record type: the reached record is this party's. On a path open to 'assigned' only the party_field.",
+            },
+            assigned: {
+              const: true,
+              description:
+                'The reached record is assigned to this party (its record type is assignable).',
+            },
+          },
+          oneOf: [{ required: ['party'] }, { required: ['assigned'] }],
+          additionalProperties: false,
+        },
+      },
+      oneOf: [{ required: ['party'] }, { required: ['assigned'] }],
       additionalProperties: false,
     },
     field_group: {
@@ -1570,20 +1686,24 @@ export const definitionSchema: JsonObject = {
     },
     role: {
       type: 'object',
-      required: ['label', 'package', 'party_scope', 'modules', 'records', 'definition', 'ai_spend'],
+      required: ['label', 'party_scope', 'modules', 'records', 'definition', 'ai_spend'],
       properties: {
         label: { $ref: '#/$defs/label' },
         package: {
           $ref: '#/$defs/package_ref',
           description:
-            'Roles belong to a package, not a module. Parts may reference roles of their own package or of packages their package requires.',
+            'Roles belong to a package, not a module. Parts may reference roles of their own package or of packages their package requires. Absent: a role made in the project (decision 0014); a role in a package file must name its package.',
         },
         description: { $ref: '#/$defs/label' },
         party_kind: {
           enum: ['main_contractor', 'subcontractor', 'client', 'third_party', 'any'],
           description: "PROPOSED: the 'Taraf' column of the role table",
         },
-        party_scope: { enum: ['own', 'all'] },
+        party_scope: {
+          enum: ['own', 'assigned', 'all'],
+          description:
+            "Which records the role reaches (decision 0014): own = records whose party_field or party_access.field is its party, and the paths open to 'own'; assigned = records whose party_field is its party, records assigned to its party or opened by it, and the paths open to 'assigned' (party_access.field does not count); all = every record.",
+        },
         modules: { $ref: '#/$defs/id_list' },
         records: {
           type: 'object',
@@ -1591,13 +1711,28 @@ export const definitionSchema: JsonObject = {
           additionalProperties: {
             type: 'array',
             uniqueItems: true,
-            items: { enum: ['read', 'create', 'update', 'delete', 'export', 'import'] },
+            items: { enum: ['read', 'create', 'update', 'delete', 'export', 'import', 'assign'] },
           },
         },
         hidden_fields: {
+          description:
+            "record type -> fields the role never sees. Key and party fields cannot be hidden; 'id' and 'version' are always returned and never listed.",
           type: 'object',
           propertyNames: { $ref: '#/$defs/id' },
-          additionalProperties: { $ref: '#/$defs/id_list' },
+          additionalProperties: { $ref: '#/$defs/field_ref_list' },
+        },
+        readonly_fields: {
+          description: 'record type -> fields the role sees but does not write (decision 0014).',
+          type: 'object',
+          propertyNames: { $ref: '#/$defs/id' },
+          additionalProperties: { $ref: '#/$defs/field_ref_list' },
+        },
+        visible_fields: {
+          description:
+            "record type -> the only fields the role sees besides the key and party fields (decision 0014). 'id' and 'version' are always returned and never listed. The other engine fields (state, step fields, created_at, ...) and fields added later are hidden unless listed; a field also in hidden_fields stays hidden.",
+          type: 'object',
+          propertyNames: { $ref: '#/$defs/id' },
+          additionalProperties: { $ref: '#/$defs/field_ref_list' },
         },
         definition: { enum: ['none', 'view', 'edit'] },
         ai_spend: { type: 'boolean' },
@@ -1856,7 +1991,7 @@ export const packageSchema: JsonObject = {
     roles: {
       description: "Roles this package proposes. Each role names this package in 'package'.",
       $ref: '#/$defs/map_of',
-      additionalProperties: { $ref: 'definition.schema.json#/$defs/role' },
+      additionalProperties: { $ref: 'definition.schema.json#/$defs/role', required: ['package'] },
     },
     extend_roles: { type: 'array', items: { $ref: '#/$defs/role_extension' } },
   },
@@ -1881,20 +2016,36 @@ export const packageSchema: JsonObject = {
     },
     record_type_extension: {
       description:
-        "Adds fields to a record type of a module the extending module requires. Additions only: an existing field cannot be changed or removed. At install every added field gets module = this entry's module; add_to_views records the fields in each named view's 'extensions' list (drawn as trailing grid columns, or one form/detail section labelled with the module); add_to_filters (grid views, each also listed in add_to_views) records them as filters too. The view's own content is not changed.",
+        "Adds fields, party access paths or both to a record type of a module the extending module requires. Additions only: an existing field or path cannot be changed or removed. At install every added field and path gets module = this entry's module; add_to_views records the fields in each named view's 'extensions' list (drawn as trailing grid columns, or one form/detail section labelled with the module); add_to_filters (grid views, each also listed in add_to_views) records them as filters too. The view's own content is not changed.",
       type: 'object',
-      required: ['record_type', 'module', 'fields'],
+      required: ['record_type', 'module'],
+      anyOf: [{ required: ['fields'] }, { required: ['party_access'] }],
       properties: {
         record_type: { $ref: 'definition.schema.json#/$defs/id' },
         module: {
           $ref: 'definition.schema.json#/$defs/module_ref',
-          description: 'Owner of the added fields; must be a module of the extending package.',
+          description:
+            'Owner of the added fields and paths; must be a module of the extending package.',
         },
         fields: {
           type: 'object',
           minProperties: 1,
           propertyNames: { $ref: 'definition.schema.json#/$defs/id' },
           additionalProperties: { $ref: 'definition.schema.json#/$defs/field' },
+        },
+        party_access: {
+          description:
+            "Paths appended to the record type's party_access.via (decision 0014). Nothing else of party_access can be extended.",
+          type: 'object',
+          required: ['via'],
+          properties: {
+            via: {
+              type: 'array',
+              minItems: 1,
+              items: { $ref: 'definition.schema.json#/$defs/via_path' },
+            },
+          },
+          additionalProperties: false,
         },
         add_to_views: { $ref: 'definition.schema.json#/$defs/id_list' },
         add_to_filters: {
@@ -1906,7 +2057,7 @@ export const packageSchema: JsonObject = {
     },
     role_extension: {
       description:
-        "Adds grants to a role of a required package, only for this package's own modules, record types and fields. It cannot narrow an existing grant; hidden_fields may name only fields this package adds or owns.",
+        "Adds grants to a role of a required package, only for this package's own modules, record types and fields. It cannot narrow an existing grant; the field lists may name only fields this package adds or owns. visible_fields: only the package that gives the role its read on a record type opens the list; other packages add their own fields to an open list.",
       type: 'object',
       required: ['role'],
       minProperties: 2,
@@ -1915,6 +2066,8 @@ export const packageSchema: JsonObject = {
         modules: { $ref: 'definition.schema.json#/$defs/role/properties/modules' },
         records: { $ref: 'definition.schema.json#/$defs/role/properties/records' },
         hidden_fields: { $ref: 'definition.schema.json#/$defs/role/properties/hidden_fields' },
+        readonly_fields: { $ref: 'definition.schema.json#/$defs/role/properties/readonly_fields' },
+        visible_fields: { $ref: 'definition.schema.json#/$defs/role/properties/visible_fields' },
       },
       additionalProperties: false,
     },

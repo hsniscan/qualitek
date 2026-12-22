@@ -7,11 +7,11 @@
 import { listOfStrings, pyStr, sortedStrings } from '../json/py.ts'
 import { arr, entries, get, has, isObject, isString, keys, obj, strings } from '../json/value.ts'
 import type { JsonObject, JsonValue } from '../json/value.ts'
-import { actorFields } from '../validator/model.ts'
+import { workflowFieldModule } from '../validator/model.ts'
 import { err } from '../validator/state.ts'
 import type { Ref as NoteRef, State } from '../validator/state.ts'
 import { badIdMessage, badIds, duplicateIds } from './id-checks.ts'
-import { iterParts, partKey, partWhere } from './parts.ts'
+import { isInnerPart, iterParts, partKey, partWhere } from './parts.ts'
 import type { Part } from './parts.ts'
 
 /** A reference: [kind, ...ids]; kinds are those of the notes plus the id kinds below and 'step'. */
@@ -91,6 +91,7 @@ export function whereToPart(where: string): Part | undefined {
   const [a, b, c, d] = s
   if (a === undefined || b === undefined) return undefined
   if (a === 'record_types') {
+    if (c === 'party_access' && d === 'via' && s[4] !== undefined) return ['via', b, Number(s[4])]
     return s.length >= 4 && (c === 'fields' || c === 'field_groups')
       ? ['field', b, d ?? '']
       : ['record_types', b]
@@ -134,6 +135,7 @@ function directFieldRefs(part: Part, sub: JsonValue): Ref[] {
     const names: JsonValue[] = [
       ...arr(get(sub, 'key')),
       get(sub, 'party_field') ?? null,
+      get(get(sub, 'party_access'), 'field') ?? null,
       ...Object.values(obj(get(sub, 'measures'))).filter(isString),
     ]
     for (const f of names)
@@ -211,9 +213,11 @@ class Ownership {
       const m =
         part[0] === 'field'
           ? this.fieldModule(String(part[1]), String(part[2]))
-          : isObject(sub)
-            ? get(sub, 'module')
-            : undefined
+          : part[0] === 'via'
+            ? (get(sub, 'module') ?? this.rtModule(String(part[1])))
+            : isObject(sub)
+              ? get(sub, 'module')
+              : undefined
       this.partModule.set(partKey(part), m)
     }
   }
@@ -228,15 +232,8 @@ class Ownership {
     const fd = get(get(r, 'fields'), key)
     if (fd !== undefined && fd !== null)
       return has(fd, 'module') ? get(fd, 'module') : get(r, 'module')
-    for (const wf of Object.values(this.v.workflows)) {
-      if (get(wf, 'record_type') !== rt) continue
-      const hbField = get(obj(get(wf, 'held_by')), 'field')
-      if (key === get(wf, 'state_field') || key === hbField) return get(wf, 'module')
-      const kind = get(wf, 'kind') ?? 'inspection'
-      if (kind === 'inspection' && actorFields(wf).some(([n]) => n === key))
-        return get(wf, 'module')
-    }
-    return get(r, 'module')
+    // else a field group or an engine field of every record type
+    return workflowFieldModule(this.v.workflows, rt, key) ?? get(r, 'module')
   }
 
   targetModule(ref: Ref): JsonValue | undefined {
@@ -351,6 +348,7 @@ class Ownership {
     }
     for (const [rid, r] of entries(this.v.roles)) {
       const pkg = get(r, 'package')
+      if (pkg === undefined) continue // made in the project (decision 0014)
       if (!(isString(pkg) && has(this.packages, pkg))) {
         err(
           this.v,
@@ -366,28 +364,29 @@ class Ownership {
   checkPartOwner(part: Part, sub: JsonValue): void {
     const mod = isObject(sub) ? get(sub, 'module') : undefined
     const w = `${partWhere(part)}.module`
-    if (part[0] !== 'field') {
+    if (!isInnerPart(part)) {
       if (!(isString(mod) && has(this.modules, mod)))
         err(this.v, w, 'part_unknown_module', `part names unknown module '${pyStr(mod)}'`)
       return
     }
     if (mod === undefined || mod === null) return
     const rtMod = this.rtModule(String(part[1]))
+    const [kind, what] = part[0] === 'via' ? ['via', 'path'] : ['field', 'field']
     if (!(isString(mod) && has(this.modules, mod))) {
-      err(this.v, w, 'field_unknown_module', `field names unknown module '${pyStr(mod)}'`)
+      err(this.v, w, `${kind}_unknown_module`, `${what} names unknown module '${pyStr(mod)}'`)
     } else if (mod === rtMod) {
       err(
         this.v,
         w,
-        'field_names_own_module',
-        `field names its own record type's module '${mod}'; only a field added by another module carries 'module'`,
+        `${kind}_names_own_module`,
+        `${what} names its own record type's module '${mod}'; only a ${what} added by another module carries 'module'`,
       )
     } else if (!this.moduleRequires(mod).includes(rtMod ?? null)) {
       err(
         this.v,
         w,
-        'field_module_missing_requires',
-        `field added by module '${mod}' to record type '${String(part[1])}' of module '${pyStr(rtMod)}', which '${mod}' does not require`,
+        `${kind}_module_missing_requires`,
+        `${what} added by module '${mod}' to record type '${String(part[1])}' of module '${pyStr(rtMod)}', which '${mod}' does not require`,
       )
     }
   }

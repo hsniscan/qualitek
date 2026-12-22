@@ -15,6 +15,7 @@ import { checkLabels } from './validator/expressions.ts'
 import { checkMetrics } from './validator/metrics.ts'
 import { createState } from './validator/model.ts'
 import type { ValidateOptions } from './validator/model.ts'
+import { checkPartyAccess, checkRoleScopes } from './validator/party-access.ts'
 import {
   checkDataSources,
   checkModules,
@@ -42,6 +43,7 @@ export function crossReferenceErrors(
   checkProject(v)
   checkOptionLists(v)
   checkRecordTypes(v)
+  checkPartyAccess(v)
   checkDerivedCycles(v)
   checkModules(v)
   checkWorkflows(v)
@@ -56,6 +58,7 @@ export function crossReferenceErrors(
   checkDataSources(v)
   checkRoleAccess(v)
   checkSeparationOfDuty(v)
+  if (options.roleScopes === true) checkRoleScopes(v)
   checkLabels(v, v.d)
   checkOwnership(v)
   return [...v.errors]
@@ -63,6 +66,7 @@ export function crossReferenceErrors(
 
 /**
  * Validate a project definition. Returns every problem; an empty list means valid.
+ * `options.roleScopes` adds the default-deny rule for narrow roles (validator/party-access.ts).
  * `options.roleMembers` makes the separation-of-duty check exact (see validator/role-access.ts); counts that are
  * not non-negative integers give one 'load.role_members' error instead of being used.
  */

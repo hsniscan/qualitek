@@ -1,10 +1,10 @@
 /** Record types and their fields (port of check_field / check_record_types / check_derived_cycles). */
 import { compareStr, listOfStrings, pyStr, sortedStrings, truthy } from '../json/py.ts'
-import { arr, entries, get, has, isObject, isString, keys, obj } from '../json/value.ts'
+import { arr, entries, get, has, isArray, isObject, isString, keys, obj } from '../json/value.ts'
 import type { JsonObject, Maybe } from '../json/value.ts'
 import { checkCondition, checkGroupCondition, checkRoleList, checkSetting } from './conditions.ts'
 import { checkExpression } from './expressions.ts'
-import { BUILTIN_RECORD_TYPES, optionIds } from './model.ts'
+import { BUILTIN_RECORD_TYPES, optionIds, RESERVED_NAMES } from './model.ts'
 import { checkRollup } from './rollups.ts'
 import { depKey, err, parseDepKey } from './state.ts'
 import type { DepKey, Group, State } from './state.ts'
@@ -15,6 +15,13 @@ function knownList(v: State, id: Maybe): id is string {
   return isString(id) && has(v.options, id)
 }
 
+/** Blank text, an empty list or an empty object: written, but it leaves the field without a value. */
+function isEmptyDefault(x: Maybe): boolean {
+  if (isString(x)) return /^\s*$/.test(x)
+  return (isArray(x) || isObject(x)) && !truthy(x)
+}
+
+/** `inner`: the field is a table column or an extra field of a link. */
 export function checkField(
   v: State,
   where: string,
@@ -22,10 +29,16 @@ export function checkField(
   fv: Maybe,
   rt: string,
   group?: NamedGroup,
+  inner = false,
 ): void {
   const f = obj(fv)
   const t = get(f, 'type')
+  if (inner || group !== undefined) checkNotContainer(v, where, f)
   if (!has(f, 'label')) err(v, where, 'field_without_label', 'field has no label')
+  if (get(f, 'required') === true && isEmptyDefault(get(f, 'default'))) {
+    const message = 'a required field cannot have an empty default'
+    err(v, where, 'required_empty_default', message)
+  }
   checkRoleList(v, `${where}.editable_by`, get(f, 'editable_by'))
   checkOnlyFor(v, where, f, group)
   if (truthy(get(f, 'visible_when'))) {
@@ -41,6 +54,15 @@ export function checkField(
   else if (t === 'table') checkTable(v, where, f, rt)
   const dflt = get(f, 'default')
   if (isString(dflt) && dflt.startsWith('settings.')) checkSetting(v, where, dflt)
+}
+
+/** No field list and no dependency map can name what is inside such a field, so it could not be hidden. */
+function checkNotContainer(v: State, where: string, f: JsonObject): void {
+  const type = get(f, 'type')
+  if (type !== 'table' && !(type === 'link' && truthy(get(f, 'through')))) return
+  const message =
+    "a field inside a field group, a table or a link's 'through' cannot be a table or carry 'through' fields"
+  err(v, where, 'nested_container', message)
 }
 
 function checkOnlyFor(v: State, where: string, f: JsonObject, group: NamedGroup | undefined): void {
@@ -91,7 +113,7 @@ function checkLink(v: State, where: string, f: JsonObject, rt: string): void {
   for (const [tn, tf] of entries(get(f, 'through'))) {
     if (!truthy(get(f, 'many')))
       err(v, where, 'link_through_without_many', "'through' needs many: true")
-    checkField(v, `${where}.through.${tn}`, tn, tf, rt)
+    checkField(v, `${where}.through.${tn}`, tn, tf, rt, undefined, true)
   }
 }
 
@@ -104,7 +126,10 @@ function checkComputed(
   group?: NamedGroup,
 ): void {
   const deps = new Set<DepKey>()
-  checkExpression(v, `${where}.formula`, get(f, 'formula'), rt, deps)
+  for (const ref of checkExpression(v, `${where}.formula`, get(f, 'formula'), rt, deps)) {
+    if (!(isString(ref) && has(v.metrics, ref)))
+      err(v, `${where}.formula`, 'unknown_metric', `unknown metric '${pyStr(ref)}'`)
+  }
   v.dep.set(depKey(rt, group !== undefined ? `${group.name}.${fname}` : fname), deps)
   const options = get(f, 'options')
   if (truthy(options) && !knownList(v, options)) {
@@ -127,7 +152,7 @@ function checkComputed(
 
 function checkTable(v: State, where: string, f: JsonObject, rt: string): void {
   for (const [cn, cf] of entries(get(f, 'columns')))
-    checkField(v, `${where}.columns.${cn}`, cn, cf, rt)
+    checkField(v, `${where}.columns.${cn}`, cn, cf, rt, undefined, true)
   const rows = get(f, 'rows')
   if (isObject(rows) && !knownList(v, get(rows, 'over'))) {
     err(
@@ -153,10 +178,20 @@ export function checkRecordTypes(v: State): void {
     const w = `record_types.${name}`
     if (Object.hasOwn(BUILTIN_RECORD_TYPES, name))
       err(v, w, 'reserved_record_type', 'name is reserved for a built-in record type')
+    checkReservedNames(v, w, rt)
     for (const [fname, f] of entries(get(rt, 'fields')))
       checkField(v, `${w}.fields.${fname}`, fname, f, name)
     checkFieldGroups(v, w, name, obj(rt))
     checkRecordTypeKeys(v, w, name, obj(rt))
+  }
+}
+
+function checkReservedNames(v: State, w: string, rt: Maybe): void {
+  for (const part of ['fields', 'field_groups']) {
+    for (const name of keys(get(rt, part)).filter((x) => RESERVED_NAMES.has(x))) {
+      const message = `'${name}' is a name of the engine and must not be declared`
+      err(v, `${w}.${part}.${name}`, 'reserved_field_name', message)
+    }
   }
 }
 
@@ -170,6 +205,14 @@ function checkFieldGroups(v: State, w: string, name: string, rt: JsonObject): vo
     if (!has(gd, 'label')) err(v, wg, 'field_group_without_label', 'field group has no label')
     const group = v.groups.get(name)?.get(g)
     if (group === undefined) continue
+    if (Object.hasOwn(v.rts.get(name)?.fields ?? {}, g)) {
+      err(
+        v,
+        wg,
+        'group_named_like_field',
+        `field group '${g}' has the same id as a field of '${name}'`,
+      )
+    }
     const declared = new Set(keys(get(rt, 'fields')))
     const clash = sortedStrings([...group.items].filter((i) => declared.has(i)))
     if (clash.length > 0) {

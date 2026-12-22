@@ -55,7 +55,7 @@
     },
     "roles": {
       "description": "Roles this package proposes. Each role names this package in 'package'.",
-      "$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/role"}
+      "$ref": "#/$defs/map_of", "additionalProperties": {"$ref": "definition.schema.json#/$defs/role", "required": ["package"]}
     },
     "extend_roles": {"type": "array", "items": {"$ref": "#/$defs/role_extension"}}
   },
@@ -82,20 +82,30 @@
       "additionalProperties": false
     },
     "record_type_extension": {
-      "description": "Adds fields to a record type of a module the extending module requires. Additions only: an existing field cannot be changed or removed. At install every added field gets module = this entry's module; add_to_views records the fields in each named view's 'extensions' list (drawn as trailing grid columns, or one form/detail section labelled with the module); add_to_filters (grid views, each also listed in add_to_views) records them as filters too. The view's own content is not changed.",
+      "description": "Adds fields, party access paths or both to a record type of a module the extending module requires. Additions only: an existing field or path cannot be changed or removed. At install every added field and path gets module = this entry's module; add_to_views records the fields in each named view's 'extensions' list (drawn as trailing grid columns, or one form/detail section labelled with the module); add_to_filters (grid views, each also listed in add_to_views) records them as filters too. The view's own content is not changed.",
       "type": "object",
-      "required": ["record_type", "module", "fields"],
+      "required": ["record_type", "module"],
+      "anyOf": [{"required": ["fields"]}, {"required": ["party_access"]}],
       "properties": {
         "record_type": {"$ref": "definition.schema.json#/$defs/id"},
         "module": {
           "$ref": "definition.schema.json#/$defs/module_ref",
-          "description": "Owner of the added fields; must be a module of the extending package."
+          "description": "Owner of the added fields and paths; must be a module of the extending package."
         },
         "fields": {
           "type": "object",
           "minProperties": 1,
           "propertyNames": {"$ref": "definition.schema.json#/$defs/id"},
           "additionalProperties": {"$ref": "definition.schema.json#/$defs/field"}
+        },
+        "party_access": {
+          "description": "Paths appended to the record type's party_access.via (decision 0014). Nothing else of party_access can be extended.",
+          "type": "object",
+          "required": ["via"],
+          "properties": {
+            "via": {"type": "array", "minItems": 1, "items": {"$ref": "definition.schema.json#/$defs/via_path"}}
+          },
+          "additionalProperties": false
         },
         "add_to_views": {"$ref": "definition.schema.json#/$defs/id_list"},
         "add_to_filters": {
@@ -106,7 +116,7 @@
       "additionalProperties": false
     },
     "role_extension": {
-      "description": "Adds grants to a role of a required package, only for this package's own modules, record types and fields. It cannot narrow an existing grant; hidden_fields may name only fields this package adds or owns.",
+      "description": "Adds grants to a role of a required package, only for this package's own modules, record types and fields. It cannot narrow an existing grant; the field lists may name only fields this package adds or owns. visible_fields: only the package that gives the role its read on a record type opens the list; other packages add their own fields to an open list.",
       "type": "object",
       "required": ["role"],
       "minProperties": 2,
@@ -114,7 +124,9 @@
         "role": {"$ref": "definition.schema.json#/$defs/id"},
         "modules": {"$ref": "definition.schema.json#/$defs/role/properties/modules"},
         "records": {"$ref": "definition.schema.json#/$defs/role/properties/records"},
-        "hidden_fields": {"$ref": "definition.schema.json#/$defs/role/properties/hidden_fields"}
+        "hidden_fields": {"$ref": "definition.schema.json#/$defs/role/properties/hidden_fields"},
+        "readonly_fields": {"$ref": "definition.schema.json#/$defs/role/properties/readonly_fields"},
+        "visible_fields": {"$ref": "definition.schema.json#/$defs/role/properties/visible_fields"}
       },
       "additionalProperties": false
     }

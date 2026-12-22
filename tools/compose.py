@@ -13,9 +13,9 @@ lists: concatenated) and the merged package is validated against that schema.
 
 Composition: check package requires (missing package, wrong major version, cycle -> error),
 copy every package's parts into the definition (id collision -> error), then apply
-extend_record_types (added fields get 'module'; for add_to_views / add_to_filters the view gets an
-'extensions' entry {module, fields, filters}; the view's own content is never changed) and
-extend_roles (grants are only added), and record project.packages.
+extend_record_types (added fields and party access paths get 'module'; for add_to_views / add_to_filters the view
+gets an 'extensions' entry {module, fields, filters}; the view's own content is never changed) and
+extend_roles (grants are only added; see visible_list_problems for visible_fields), and record project.packages.
 The output (default packages/_build/<name>.definition.json) is derived, never edited by hand.
 Exit code 0 on success, 1 on any error.
 """
@@ -35,7 +35,9 @@ try:
 except ImportError:  # pragma: no cover
     sys.exit("jsonschema >= 4.18 is required: pip install jsonschema")
 
-from parts import iter_parts
+from engine_fields import ALWAYS_RETURNED, ENGINE_FIELDS, workflow_field_module
+from parts import INNER_PARTS, iter_parts
+from role_fields import FIELD_LISTS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -224,7 +226,7 @@ def check_package(pid: str, pkg: dict[str, Any]) -> list[str]:
         if m["package"] != pid:
             problems.append(f"package '{pid}': module '{mid}' names package '{m['package']}'")
     for part_id, part in iter_parts(pkg):
-        if part_id[0] != "field" and part.get("module") not in mods:
+        if part_id[0] not in INNER_PARTS and part.get("module") not in mods:
             problems.append(f"package '{pid}': {part_id[0]}.{part_id[1]} names module '{part.get('module')}', not a module of this package")
     for rid, role in pkg.get("roles", {}).items():
         if role["package"] != pid:
@@ -381,10 +383,29 @@ def view_extension(view: dict, module: str, fields: list[str], filters: list[str
     return {**view, "extensions": entries + [entry]}
 
 
+def paths_with_module(paths: list[dict], module: str) -> list[dict]:
+    """Copies of added party access paths carrying the module that added them (decision 0014)."""
+    return [{"module": module, **{k: copy.deepcopy(v) for k, v in p.items() if k != "module"}} for p in paths]
+
+
+def extended_record_type(r: dict, ext: dict) -> dict:
+    """New record type with the extension's fields and paths appended."""
+    mid, out = ext["module"], r
+    if "fields" in ext:
+        out = {**out, "fields": {**r["fields"], **{f: field_with_module(fd, mid) for f, fd in ext["fields"].items()}}}
+    if "party_access" in ext:
+        access = r.get("party_access", {})
+        via = list(access.get("via", [])) + paths_with_module(ext["party_access"]["via"], mid)
+        out = {**out, "party_access": {**access, "via": via}}
+    return out
+
+
 def add_fields_to_views(w: str, views: dict, ext: dict) -> tuple[dict, list[str]]:
     """Return new views with the extension recorded in each named view's 'extensions' list."""
-    out, problems, fields = dict(views), [], list(ext["fields"])
+    out, problems, fields = dict(views), [], list(ext.get("fields", {}))
     in_views, in_filters = ext.get("add_to_views", []), ext.get("add_to_filters", [])
+    if not fields and (in_views or in_filters):
+        return out, [f"{w}: add_to_views and add_to_filters need 'fields'"]
     for vid in [v for v in in_filters if v not in in_views]:
         problems.append(f"{w}: add_to_filters view '{vid}' must also be listed in add_to_views")
     for vid in in_views:
@@ -420,12 +441,11 @@ def apply_record_extensions(defn: dict, pkg: Package) -> tuple[dict, list[str]]:
         if rt_module not in defn["modules"][mid].get("requires", []):
             problems.append(f"{w}: module '{mid}' extends '{rt}' of module '{rt_module}' without requiring it")
         existing = set(rts[rt].get("fields", {})) | set(rts[rt].get("field_groups", {}))
-        clash = sorted(set(ext["fields"]) & existing)
+        clash = sorted(set(ext.get("fields", {})) & existing)
         if clash:
             problems.append(f"{w}: fields {clash} already exist on '{rt}' (extensions may only add)")
             continue
-        new_fields = {**rts[rt]["fields"], **{f: field_with_module(fd, mid) for f, fd in ext["fields"].items()}}
-        rts[rt] = {**rts[rt], "fields": new_fields}
+        rts[rt] = extended_record_type(rts[rt], ext)
         views, more = add_fields_to_views(w, views, ext)
         problems += more
     return {**defn, "record_types": rts, "views": views}, problems
@@ -433,7 +453,7 @@ def apply_record_extensions(defn: dict, pkg: Package) -> tuple[dict, list[str]]:
 
 def apply_role_extensions(defn: dict, pkg: Package) -> tuple[dict, list[str]]:
     problems = []
-    roles = dict(defn["roles"])
+    roles, before = dict(defn["roles"]), defn["roles"]  # before: the roles without this package's grants
     own_modules = pkg.module_ids
     own_rts = {rt for rt, r in defn["record_types"].items() if r["module"] in own_modules}
     requires = set(pkg.header.get("requires", {}))
@@ -452,25 +472,55 @@ def apply_role_extensions(defn: dict, pkg: Package) -> tuple[dict, list[str]]:
             problems.append(f"{w}: modules {bad_m} are not modules of '{pkg.id}'")
         if bad_r:
             problems.append(f"{w}: records {bad_r} are not record types of '{pkg.id}'")
-        problems += hidden_field_problems(w, defn, ext.get("hidden_fields", {}), own_modules)
+        for name in FIELD_LISTS:
+            problems += owned_field_problems(w, defn, name, ext.get(name, {}), own_modules)
+        problems += visible_list_problems(w, before[ext["role"]], role, ext)
         if bad_m or bad_r:
             continue
         roles[ext["role"]] = extend_role(role, ext)
     return {**defn, "roles": roles}, problems
 
 
-def hidden_field_problems(w: str, defn: dict, hidden: dict, own_modules: set[str]) -> list[str]:
+def field_path_module(defn: dict, rt: str, path: str) -> str | None:
+    """Module that owns the field a role's field list names (the head of the path), or None when it is unknown.
+    State, held_by and step fields belong to their workflow's module, the other engine fields and field groups to the
+    record type's. The inner part of the path is checked by the validator (role_fields.py)."""
+    r, head = defn["record_types"][rt], path.split(".")[0]
+    if head in r["fields"]:
+        return r["fields"][head].get("module", r["module"])
+    if head in r.get("field_groups", {}) or head in ENGINE_FIELDS or head in ALWAYS_RETURNED:
+        return r["module"]
+    return workflow_field_module(defn["workflows"], rt, head)
+
+
+FIELD_LIST_WORD = {"hidden_fields": "hidden", "readonly_fields": "read-only", "visible_fields": "visible"}
+
+
+def owned_field_problems(w: str, defn: dict, name: str, lists: dict, own_modules: set[str]) -> list[str]:
     out = []
-    for rt, fields in hidden.items():
-        r = defn["record_types"].get(rt)
-        if r is None:
-            out.append(f"{w}: hidden_fields names unknown record type '{rt}'")
+    for rt, fields in lists.items():
+        if rt not in defn["record_types"]:
+            out.append(f"{w}: {name} names unknown record type '{rt}'")
             continue
         for f in fields:
-            fd = r["fields"].get(f)
-            owner = (fd or {}).get("module", r["module"])
-            if fd is None or owner not in own_modules:
-                out.append(f"{w}: hidden field '{rt}.{f}' is not a field owned by this package")
+            if field_path_module(defn, rt, f) not in own_modules:
+                out.append(f"{w}: {FIELD_LIST_WORD[name]} field '{rt}.{f}' is not a field owned by this package")
+    return out
+
+
+def visible_list_problems(w: str, before: dict, role: dict, ext: dict) -> list[str]:
+    """visible_fields hides everything it does not list, so opening it on a record type the role already reads would
+    take a grant away: only the package that gives the role its 'read' opens the list, others add to an open one."""
+    out = []
+    for rt in ext.get("visible_fields", {}):
+        if rt in role.get("visible_fields", {}):
+            continue
+        granted = role.get("records", {}).get(rt, []) + ext.get("records", {}).get(rt, [])
+        if "read" in before.get("records", {}).get(rt, []):
+            out.append(f"{w}: visible_fields for '{rt}' would narrow the 'read' that role '{ext['role']}' already has")
+        elif "read" not in granted:
+            out.append(f"{w}: visible_fields for '{rt}' opens a list, but this package gives role '{ext['role']}' "
+                       f"no 'read' on it")
     return out
 
 
@@ -480,11 +530,12 @@ def extend_role(role: dict, ext: dict) -> dict:
     for rt, perms in ext.get("records", {}).items():
         records[rt] = records.get(rt, []) + [p for p in perms if p not in records.get(rt, [])]
     out = {**role, "modules": modules, "records": records}
-    if ext.get("hidden_fields"):
-        hidden = {k: list(v) for k, v in role.get("hidden_fields", {}).items()}
-        for rt, fl in ext["hidden_fields"].items():
-            hidden[rt] = hidden.get(rt, []) + [f for f in fl if f not in hidden.get(rt, [])]
-        out["hidden_fields"] = hidden
+    for name in FIELD_LISTS:
+        if ext.get(name):
+            merged = {k: list(v) for k, v in role.get(name, {}).items()}
+            for rt, fl in ext[name].items():
+                merged[rt] = merged.get(rt, []) + [f for f in fl if f not in merged.get(rt, [])]
+            out[name] = merged
     return out
 
 

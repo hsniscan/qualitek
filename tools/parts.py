@@ -8,17 +8,31 @@ from __future__ import annotations
 
 from typing import Any, Iterator
 
-Part = tuple  # ('views', id) | ('field', rt, field) | ('record_types', rt) | ('inspection_plans', index) | ...
+Part = tuple  # ('views', id) | ('field', rt, field) | ('via', rt, index) | ('record_types', rt) | ('inspection_plans', index) | ...
 
 MAP_SECTIONS = ("option_lists", "metrics", "views", "imports", "templates")
 ID_LIST_SECTIONS = ("rules", "schedules", "data_sources")
 PROJECT_SECTIONS = ("settings", "groupings", "lists")
 
 
+INNER_PARTS = ("field", "via")  # parts of a record type: 'module' only when another module added them
+
+
+def own_content(r: dict) -> dict:
+    """A record type without the parts that have their own owner."""
+    out = {k: v for k, v in r.items() if k not in ("fields", "field_groups")}
+    if "party_access" in out:
+        out["party_access"] = {k: v for k, v in out["party_access"].items() if k != "via"}
+    return out
+
+
 def iter_parts(d: dict) -> Iterator[tuple[Part, Any]]:
-    """Every ownable part with its subtree; fields and field groups come separately from their record type."""
+    """Every ownable part with its subtree; fields, field groups and party access paths come separately from their
+    record type."""
     for rt, r in d.get("record_types", {}).items():
-        yield ("record_types", rt), {k: v for k, v in r.items() if k not in ("fields", "field_groups")}
+        yield ("record_types", rt), own_content(r)
+        for i, path in enumerate(r.get("party_access", {}).get("via", [])):
+            yield ("via", rt, i), path
         for name in ("fields", "field_groups"):
             for f, fd in r.get(name, {}).items():
                 yield ("field", rt, f), fd
@@ -47,6 +61,8 @@ def part_where(part: Part) -> str:
     """Location string of a part, in the validator's 'section.id' style."""
     if part[0] == "field":
         return f"record_types.{part[1]}.fields.{part[2]}"
+    if part[0] == "via":
+        return f"record_types.{part[1]}.party_access.via[{part[2]}]"
     if part[0] == "inspection_plans":
         return f"workflows.inspection_plans[{part[1]}]"
     if part[0] in PROJECT_SECTIONS:

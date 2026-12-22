@@ -1,0 +1,1184 @@
+{
+ "$comment": "Two made-up packages for the party access and role field rules (decision 0014, part 4-1a). Used by tools/access_tests.py and libs/definition. No name here has a meaning to the engine.",
+ "packages": {
+  "base": {
+   "package.json": {
+    "package": {
+     "id": "base",
+     "version": "1.0.0",
+     "label": {
+      "tr": "base",
+      "en": "base"
+     },
+     "kind": "discipline",
+     "requires": {}
+    },
+    "roles": {
+     "boss": {
+      "label": {
+       "tr": "role",
+       "en": "role"
+      },
+      "package": "base",
+      "party_kind": "main_contractor",
+      "party_scope": "all",
+      "modules": [
+       "jobs",
+       "papers"
+      ],
+      "records": {
+       "job": [
+        "read",
+        "create",
+        "update",
+        "delete",
+        "export",
+        "import",
+        "assign"
+       ],
+       "call": [
+        "read",
+        "create",
+        "update"
+       ],
+       "sheet": [
+        "read",
+        "create",
+        "update"
+       ],
+       "person": [
+        "read",
+        "create",
+        "update"
+       ],
+       "card": [
+        "read",
+        "create",
+        "update"
+       ],
+       "doc": [
+        "read",
+        "create",
+        "update"
+       ],
+       "proof": [
+        "read",
+        "create",
+        "update"
+       ]
+      },
+      "definition": "edit",
+      "ai_spend": false
+     },
+     "sub": {
+      "label": {
+       "tr": "role",
+       "en": "role"
+      },
+      "package": "base",
+      "party_kind": "subcontractor",
+      "party_scope": "own",
+      "modules": [
+       "jobs",
+       "papers"
+      ],
+      "records": {
+       "job": [
+        "read",
+        "update"
+       ],
+       "call": [
+        "read"
+       ],
+       "sheet": [
+        "read"
+       ],
+       "person": [
+        "read"
+       ],
+       "card": [
+        "read"
+       ],
+       "doc": [
+        "read"
+       ]
+      },
+      "hidden_fields": {
+       "job": [
+        "cost",
+        "crew.hours"
+       ]
+      },
+      "readonly_fields": {
+       "job": [
+        "note",
+        "checks.result",
+        "readings"
+       ]
+      },
+      "definition": "none",
+      "ai_spend": false
+     },
+     "lab": {
+      "label": {
+       "tr": "role",
+       "en": "role"
+      },
+      "package": "base",
+      "party_kind": "third_party",
+      "party_scope": "own",
+      "modules": [
+       "jobs"
+      ],
+      "records": {
+       "job": [
+        "read"
+       ],
+       "call": [
+        "read"
+       ],
+       "sheet": [
+        "read",
+        "create",
+        "update"
+       ]
+      },
+      "visible_fields": {
+       "job": [
+        "note",
+        "checks.result",
+        "crew.remark",
+        "readings.value"
+       ]
+      },
+      "definition": "none",
+      "ai_spend": false
+     },
+     "checker": {
+      "label": {
+       "tr": "role",
+       "en": "role"
+      },
+      "package": "base",
+      "party_kind": "third_party",
+      "party_scope": "assigned",
+      "modules": [
+       "jobs",
+       "papers"
+      ],
+      "records": {
+       "job": [
+        "read"
+       ],
+       "sheet": [
+        "read"
+       ],
+       "doc": [
+        "read"
+       ],
+       "proof": [
+        "read"
+       ]
+      },
+      "definition": "none",
+      "ai_spend": false
+     }
+    }
+   },
+   "jobs.json": {
+    "modules": {
+     "jobs": {
+      "label": {
+       "tr": "Jobs",
+       "en": "Jobs"
+      },
+      "package": "base",
+      "order": 1,
+      "requires": [
+       "papers"
+      ],
+      "menu": []
+     }
+    },
+    "option_lists": {
+     "check_kinds": {
+      "module": "jobs",
+      "label": {
+       "tr": "Kinds",
+       "en": "Kinds"
+      },
+      "items": [
+       {
+        "id": "k1",
+        "label": {
+         "tr": "k1",
+         "en": "k1"
+        }
+       },
+       {
+        "id": "k2",
+        "label": {
+         "tr": "k2",
+         "en": "k2"
+        }
+       }
+      ]
+     }
+    },
+    "record_types": {
+     "job": {
+      "label": {
+       "tr": "jobs record",
+       "en": "jobs record"
+      },
+      "module": "jobs",
+      "key": [
+       "job_no"
+      ],
+      "party_field": "owner",
+      "party_access": {
+       "assignable": [
+        "third_party"
+       ],
+       "via": [
+        {
+         "link": [
+          "call.jobs"
+         ],
+         "party": "receiver",
+         "scopes": [
+          "own"
+         ]
+        }
+       ]
+      },
+      "fields": {
+       "job_no": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        },
+        "required": true
+       },
+       "owner": {
+        "type": "party",
+        "label": {
+         "tr": "party",
+         "en": "party"
+        },
+        "required": true
+       },
+       "note": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        }
+       },
+       "cost": {
+        "type": "number",
+        "label": {
+         "tr": "number",
+         "en": "number"
+        }
+       },
+       "done": {
+        "type": "boolean",
+        "label": {
+         "tr": "boolean",
+         "en": "boolean"
+        }
+       },
+       "doc": {
+        "type": "link",
+        "label": {
+         "tr": "link",
+         "en": "link"
+        },
+        "to": "doc"
+       },
+       "origin": {
+        "type": "link",
+        "label": {
+         "tr": "link",
+         "en": "link"
+        },
+        "to": "job"
+       },
+       "crew": {
+        "type": "link",
+        "label": {
+         "tr": "link",
+         "en": "link"
+        },
+        "to": "person",
+        "many": true,
+        "through": {
+         "hours": {
+          "type": "number",
+          "label": {
+           "tr": "number",
+           "en": "number"
+          }
+         },
+         "remark": {
+          "type": "text",
+          "label": {
+           "tr": "text",
+           "en": "text"
+          },
+          "required": true
+         }
+        }
+       },
+       "readings": {
+        "type": "table",
+        "label": {
+         "tr": "table",
+         "en": "table"
+        },
+        "rows": "free",
+        "columns": {
+         "point": {
+          "type": "text",
+          "label": {
+           "tr": "text",
+           "en": "text"
+          },
+          "required": true
+         },
+         "value": {
+          "type": "number",
+          "label": {
+           "tr": "number",
+           "en": "number"
+          }
+         }
+        }
+       },
+       "double_cost": {
+        "type": "computed",
+        "label": {
+         "tr": "computed",
+         "en": "computed"
+        },
+        "formula": {
+         "op": "mul",
+         "args": [
+          "cost",
+          2
+         ]
+        }
+       },
+       "cost_note": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        },
+        "visible_when": {
+         "field": "double_cost",
+         "gt": 0
+        }
+       },
+       "call_count": {
+        "type": "rollup",
+        "label": {
+         "tr": "rollup",
+         "en": "rollup"
+        },
+        "from": "call.jobs",
+        "aggregate": "count"
+       },
+       "last_outcome": {
+        "type": "rollup",
+        "label": {
+         "tr": "rollup",
+         "en": "rollup"
+        },
+        "from": "sheet.jobs",
+        "aggregate": "latest",
+        "field": "link.outcome",
+        "order_by": "sheet_date"
+       },
+       "origin_owner": {
+        "type": "computed",
+        "label": {
+         "tr": "computed",
+         "en": "computed"
+        },
+        "formula": {
+         "cases": [
+          {
+           "when": {
+            "field": "origin.doc.title",
+            "is_not": null
+           },
+           "value": "origin.job_no"
+          },
+          {
+           "otherwise": true,
+           "value": 1
+          }
+         ]
+        }
+       }
+      },
+      "field_groups": {
+       "checks": {
+        "label": {
+         "tr": "Checks",
+         "en": "Checks"
+        },
+        "repeat_over": "check_kinds",
+        "fields": {
+         "result": {
+          "type": "text",
+          "label": {
+           "tr": "text",
+           "en": "text"
+          }
+         },
+         "reason": {
+          "type": "text",
+          "label": {
+           "tr": "text",
+           "en": "text"
+          },
+          "visible_when": {
+           "field": "result",
+           "is": "bad"
+          }
+         },
+         "sheet_no": {
+          "type": "rollup",
+          "label": {
+           "tr": "rollup",
+           "en": "rollup"
+          },
+          "from": "sheet.jobs",
+          "where": {
+           "field": "kind",
+           "is": "{method}"
+          },
+          "aggregate": "latest",
+          "field": "sheet_no"
+         }
+        }
+       }
+      },
+      "measures": {
+       "cost": "cost",
+       "piece": 1
+      }
+     },
+     "call": {
+      "label": {
+       "tr": "jobs record",
+       "en": "jobs record"
+      },
+      "module": "jobs",
+      "key": [
+       "call_no"
+      ],
+      "party_field": "sender",
+      "party_access": {
+       "field": "receiver"
+      },
+      "fields": {
+       "call_no": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        },
+        "required": true
+       },
+       "sender": {
+        "type": "party",
+        "label": {
+         "tr": "party",
+         "en": "party"
+        },
+        "required": true
+       },
+       "receiver": {
+        "type": "party",
+        "label": {
+         "tr": "party",
+         "en": "party"
+        }
+       },
+       "jobs": {
+        "type": "link",
+        "label": {
+         "tr": "link",
+         "en": "link"
+        },
+        "to": "job",
+        "many": true
+       }
+      }
+     },
+     "sheet": {
+      "label": {
+       "tr": "jobs record",
+       "en": "jobs record"
+      },
+      "module": "jobs",
+      "key": [
+       "sheet_no"
+      ],
+      "party_field": "author",
+      "party_access": {
+       "via": [
+        {
+         "link": [
+          "jobs"
+         ],
+         "party": "owner",
+         "scopes": [
+          "own"
+         ],
+         "whole": {
+          "fields": [
+           "scan"
+          ],
+          "link": [
+           "jobs"
+          ],
+          "party": "owner"
+         }
+        },
+        {
+         "link": [
+          "jobs"
+         ],
+         "assigned": true,
+         "scopes": [
+          "assigned"
+         ],
+         "whole": {
+          "fields": [
+           "scan"
+          ],
+          "link": [
+           "jobs"
+          ],
+          "assigned": true
+         }
+        }
+       ]
+      },
+      "fields": {
+       "sheet_no": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        },
+        "required": true
+       },
+       "author": {
+        "type": "party",
+        "label": {
+         "tr": "party",
+         "en": "party"
+        },
+        "required": true
+       },
+       "sheet_date": {
+        "type": "date",
+        "label": {
+         "tr": "date",
+         "en": "date"
+        },
+        "required": true
+       },
+       "kind": {
+        "type": "choice",
+        "label": {
+         "tr": "choice",
+         "en": "choice"
+        },
+        "options": "check_kinds"
+       },
+       "jobs": {
+        "type": "link",
+        "label": {
+         "tr": "link",
+         "en": "link"
+        },
+        "to": "job",
+        "many": true,
+        "through": {
+         "outcome": {
+          "type": "text",
+          "label": {
+           "tr": "text",
+           "en": "text"
+          }
+         }
+        }
+       },
+       "scan": {
+        "type": "file",
+        "label": {
+         "tr": "file",
+         "en": "file"
+        }
+       }
+      }
+     },
+     "person": {
+      "label": {
+       "tr": "jobs record",
+       "en": "jobs record"
+      },
+      "module": "jobs",
+      "key": [
+       "name"
+      ],
+      "party_field": "employer",
+      "fields": {
+       "name": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        },
+        "required": true
+       },
+       "employer": {
+        "type": "party",
+        "label": {
+         "tr": "party",
+         "en": "party"
+        },
+        "required": true
+       },
+       "job_count": {
+        "type": "rollup",
+        "label": {
+         "tr": "rollup",
+         "en": "rollup"
+        },
+        "from": "job.crew",
+        "aggregate": "count"
+       },
+       "cost_sum": {
+        "type": "rollup",
+        "label": {
+         "tr": "rollup",
+         "en": "rollup"
+        },
+        "from": "job.crew",
+        "aggregate": "sum",
+        "measure": "cost"
+       },
+       "done_rate": {
+        "type": "rollup",
+        "label": {
+         "tr": "rollup",
+         "en": "rollup"
+        },
+        "metric": "job_done_rate",
+        "by": "job.crew"
+       },
+       "level": {
+        "type": "computed",
+        "label": {
+         "tr": "computed",
+         "en": "computed"
+        },
+        "formula": {
+         "op": "add",
+         "args": [
+          "done_rate",
+          1
+         ]
+        }
+       },
+       "valid_cards": {
+        "type": "rollup",
+        "label": {
+         "tr": "rollup",
+         "en": "rollup"
+        },
+        "from": "card.person",
+        "where": {
+         "field": "valid",
+         "is": true
+        },
+        "aggregate": "count"
+       }
+      }
+     },
+     "card": {
+      "label": {
+       "tr": "jobs record",
+       "en": "jobs record"
+      },
+      "module": "jobs",
+      "key": [
+       "card_no"
+      ],
+      "party_access": {
+       "via": [
+        {
+         "link": [
+          "person"
+         ],
+         "party": "employer",
+         "scopes": [
+          "own"
+         ]
+        }
+       ]
+      },
+      "fields": {
+       "card_no": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        },
+        "required": true
+       },
+       "person": {
+        "type": "link",
+        "label": {
+         "tr": "link",
+         "en": "link"
+        },
+        "to": "person",
+        "required": true
+       },
+       "valid": {
+        "type": "boolean",
+        "label": {
+         "tr": "boolean",
+         "en": "boolean"
+        }
+       }
+      }
+     }
+    },
+    "workflows": {
+     "job_flow": {
+      "label": {
+       "tr": "Job flow",
+       "en": "Job flow"
+      },
+      "module": "jobs",
+      "record_type": "job",
+      "kind": "inspection",
+      "state_field": "job_state",
+      "steps": [
+       {
+        "id": "open",
+        "label": {
+         "tr": "Open",
+         "en": "Open"
+        },
+        "submit_roles": [
+         "boss"
+        ],
+        "approve_roles": [
+         "boss"
+        ]
+       }
+      ]
+     },
+     "call_flow": {
+      "label": {
+       "tr": "call flow",
+       "en": "call flow"
+      },
+      "module": "jobs",
+      "record_type": "call",
+      "kind": "status",
+      "state_field": "call_state",
+      "submit_roles": [
+       "boss"
+      ],
+      "states": [
+       "open",
+       "closed"
+      ],
+      "held_by": {
+       "field": "call_holder",
+       "options": "check_kinds"
+      }
+     }
+    },
+    "metrics": {
+     "job_done_rate": {
+      "module": "jobs",
+      "label": {
+       "tr": "Done rate",
+       "en": "Done rate"
+      },
+      "record_type": "job",
+      "where": {
+       "field": "note",
+       "is_not": null
+      },
+      "ratio": {
+       "num": {
+        "count": {
+         "field": "done",
+         "is": true
+        }
+       },
+       "den": {
+        "measure": "cost"
+       }
+      },
+      "group_by": [
+       "owner"
+      ]
+     }
+    }
+   },
+   "papers.json": {
+    "modules": {
+     "papers": {
+      "label": {
+       "tr": "Papers",
+       "en": "Papers"
+      },
+      "package": "base",
+      "order": 2,
+      "requires": [
+       "jobs"
+      ],
+      "menu": []
+     }
+    },
+    "record_types": {
+     "doc": {
+      "label": {
+       "tr": "papers record",
+       "en": "papers record"
+      },
+      "module": "papers",
+      "key": [
+       "doc_no"
+      ],
+      "party_field": "holder",
+      "party_access": {
+       "shared": {
+        "scopes": [
+         "own"
+        ],
+        "owner_kinds": [
+         "main_contractor"
+        ]
+       },
+       "via": [
+        {
+         "link": [
+          "job.doc"
+         ],
+         "assigned": true,
+         "scopes": [
+          "assigned"
+         ]
+        }
+       ]
+      },
+      "fields": {
+       "doc_no": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        },
+        "required": true
+       },
+       "title": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        }
+       },
+       "holder": {
+        "type": "party",
+        "label": {
+         "tr": "party",
+         "en": "party"
+        }
+       },
+       "proofs": {
+        "type": "link",
+        "label": {
+         "tr": "link",
+         "en": "link"
+        },
+        "to": "proof",
+        "many": true
+       }
+      }
+     },
+     "proof": {
+      "label": {
+       "tr": "papers record",
+       "en": "papers record"
+      },
+      "module": "papers",
+      "key": [
+       "proof_no"
+      ],
+      "party_access": {
+       "via": [
+        {
+         "link": [
+          "doc.proofs",
+          "job.doc"
+         ],
+         "assigned": true,
+         "scopes": [
+          "assigned"
+         ]
+        }
+       ]
+      },
+      "fields": {
+       "proof_no": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        },
+        "required": true
+       }
+      }
+     }
+    }
+   }
+  },
+  "extra": {
+   "package.json": {
+    "package": {
+     "id": "extra",
+     "version": "1.0.0",
+     "label": {
+      "tr": "extra",
+      "en": "extra"
+     },
+     "kind": "discipline",
+     "requires": {
+      "base": "1"
+     }
+    },
+    "roles": {},
+    "extend_roles": [
+     {
+      "role": "boss",
+      "modules": [
+       "site"
+      ],
+      "records": {
+       "spot": [
+        "read",
+        "create",
+        "update",
+        "assign"
+       ]
+      }
+     },
+     {
+      "role": "sub",
+      "modules": [
+       "site"
+      ],
+      "records": {
+       "spot": [
+        "read"
+       ]
+      },
+      "hidden_fields": {
+       "spot": [
+        "place"
+       ]
+      },
+      "readonly_fields": {
+       "card": [
+        "site_note"
+       ]
+      }
+     },
+     {
+      "role": "lab",
+      "modules": [
+       "site"
+      ],
+      "records": {
+       "spot": [
+        "read"
+       ]
+      },
+      "visible_fields": {
+       "spot": [
+        "person",
+        "created_at",
+        "spot_state",
+        "spot_holder"
+       ]
+      }
+     },
+     {
+      "role": "checker",
+      "modules": [
+       "site"
+      ],
+      "records": {
+       "spot": [
+        "read"
+       ]
+      }
+     }
+    ]
+   },
+   "site.json": {
+    "modules": {
+     "site": {
+      "label": {
+       "tr": "Site",
+       "en": "Site"
+      },
+      "package": "extra",
+      "order": 1,
+      "requires": [
+       "jobs",
+       "papers"
+      ],
+      "menu": []
+     }
+    },
+    "record_types": {
+     "spot": {
+      "label": {
+       "tr": "site record",
+       "en": "site record"
+      },
+      "module": "site",
+      "key": [
+       "spot_no"
+      ],
+      "party_field": "owner",
+      "party_access": {
+       "assignable": [
+        "third_party"
+       ]
+      },
+      "fields": {
+       "spot_no": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        },
+        "required": true
+       },
+       "owner": {
+        "type": "party",
+        "label": {
+         "tr": "party",
+         "en": "party"
+        }
+       },
+       "place": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        }
+       },
+       "person": {
+        "type": "link",
+        "label": {
+         "tr": "link",
+         "en": "link"
+        },
+        "to": "person"
+       }
+      }
+     }
+    },
+    "extend_record_types": [
+     {
+      "record_type": "person",
+      "module": "site",
+      "party_access": {
+       "via": [
+        {
+         "link": [
+          "spot.person"
+         ],
+         "assigned": true,
+         "scopes": [
+          "assigned"
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "record_type": "card",
+      "module": "site",
+      "fields": {
+       "site_note": {
+        "type": "text",
+        "label": {
+         "tr": "text",
+         "en": "text"
+        }
+       }
+      },
+      "party_access": {
+       "via": [
+        {
+         "link": [
+          "person",
+          "spot.person"
+         ],
+         "assigned": true,
+         "scopes": [
+          "assigned"
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "workflows": {
+     "spot_flow": {
+      "label": {
+       "tr": "spot flow",
+       "en": "spot flow"
+      },
+      "module": "site",
+      "record_type": "spot",
+      "kind": "status",
+      "state_field": "spot_state",
+      "submit_roles": [
+       "boss"
+      ],
+      "states": [
+       "open",
+       "closed"
+      ],
+      "held_by": {
+       "field": "spot_holder",
+       "options": "check_kinds"
+      }
+     }
+    }
+   }
+  }
+ }
+}

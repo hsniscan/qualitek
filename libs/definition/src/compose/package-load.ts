@@ -9,7 +9,7 @@ import type { FileText } from '../json/load.ts'
 import { listOfStrings, pyStr, sortedStrings } from '../json/py.ts'
 import { arr, entries, get, has, isObject, keys, obj } from '../json/value.ts'
 import type { JsonObject, JsonValue } from '../json/value.ts'
-import { iterParts } from '../ownership/parts.ts'
+import { isInnerPart, iterParts } from '../ownership/parts.ts'
 import { packageSchemaProblems } from '../schema/schema-errors.ts'
 
 export const HEADER_FILE = 'package.json'
@@ -213,7 +213,7 @@ function checkPackage(pid: string, pkg: JsonObject): DefinitionError[] {
   }
   for (const { part, sub } of iterParts(pkg)) {
     const mod = get(sub, 'module')
-    if (part[0] !== 'field' && !(typeof mod === 'string' && mods.has(mod))) {
+    if (!isInnerPart(part) && !(typeof mod === 'string' && mods.has(mod))) {
       problems.push(
         packageProblem(
           'package.part_other_module',

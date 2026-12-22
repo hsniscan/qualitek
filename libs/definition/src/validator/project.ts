@@ -4,8 +4,10 @@ import { arr, entries, get, has, isString, obj } from '../json/value.ts'
 import type { JsonValue } from '../json/value.ts'
 import { checkCondition, checkRecipients, checkRoleList, checkSetting } from './conditions.ts'
 import { optionIds } from './model.ts'
+import { checkRoleFields } from './role-fields.ts'
 import { err } from './state.ts'
 import type { State } from './state.ts'
+import { checkVisibility } from './visibility-checks.ts'
 
 function hasDuplicates(xs: readonly JsonValue[]): boolean {
   const seen = new Set<string>()
@@ -113,19 +115,9 @@ export function checkRoles(v: State): void {
       if (!v.rts.has(rt))
         err(v, `${w}.records`, 'unknown_record_type', `unknown record type '${rt}'`)
     }
-    for (const [rt, fl] of entries(get(r, 'hidden_fields'))) {
-      const model = v.rts.get(rt)
-      if (model === undefined) {
-        err(v, `${w}.hidden_fields`, 'unknown_record_type', `unknown record type '${rt}'`)
-        continue
-      }
-      for (const f of arr(fl)) {
-        if (!(isString(f) && Object.hasOwn(model.fields, f))) {
-          err(v, `${w}.hidden_fields.${rt}`, 'unknown_field', `unknown field '${pyStr(f)}'`)
-        }
-      }
-    }
   }
+  checkRoleFields(v)
+  checkVisibility(v)
 }
 
 export function checkSchedules(v: State): void {
