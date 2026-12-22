@@ -75,6 +75,7 @@ export const roleRowOf = (over: Row = {}): Row => ({
   sees_all: true,
   restricted: false,
   assignable: true,
+  admin: false,
   ...over,
 })
 

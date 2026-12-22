@@ -82,6 +82,7 @@ describe('GET /api/projects/:projectId/people', () => {
           seesAll: true,
           restricted: false,
           assignable: true,
+          admin: false,
         },
       ],
     })

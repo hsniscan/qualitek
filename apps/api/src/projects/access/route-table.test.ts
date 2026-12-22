@@ -28,6 +28,7 @@ import {
   type PeopleFixture,
 } from '../../test-support/people.ts'
 import { createChangeSlots } from '../change-slots.ts'
+import { sampleDefinition } from '../../test-support/sample-definition.ts'
 import { PROJECT_ROUTE_PREFIX, projectRoute, registeredRoute, replyOk } from '../project-route.ts'
 import { locksProject, type RouteAccess } from './route-access.ts'
 
@@ -76,6 +77,9 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /members/update': write('people manager'),
   'POST /members/deactivate': write('people manager'),
   'POST /members/join': write('people owner'),
+  'GET /roles': read('definition view'),
+  'POST /roles/change': write('roles'),
+  'POST /roles/revert': write('roles'),
 }
 
 const BY_FUNCTION = 'Works outside any project; its database function asks who is calling.'
@@ -235,7 +239,12 @@ describe('the route table', () => {
   })
 })
 
-type Person = 'member without a role' | 'narrow member' | 'manager' | 'owner without a role'
+type Person =
+  | 'member without a role'
+  | 'narrow member'
+  | 'manager'
+  | 'manager of the roles'
+  | 'owner without a role'
 
 /**
  * What the database says of each; the account list still calls everybody an owner, so that the check
@@ -248,18 +257,38 @@ const PEOPLE: Readonly<Record<Person, FixtureOptions & { readonly level: string 
     scope: { accountRole: null, roleKeys: ['sample_worker'], partyId: PARTY },
   },
   manager: { level: 'manager', scope: { accountRole: null, roleKeys: ['sample_lead'] } },
+  // To manage people is not to change the roles: that takes one role with all three rights (§12).
+  'manager of the roles': {
+    level: 'manager',
+    scope: { accountRole: null, roleKeys: ['sample_admin'] },
+  },
   'owner without a role': { level: 'owner', scope: { accountRole: 'owner', isMember: false } },
 }
 
 const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
-  project: ['member without a role', 'narrow member', 'manager', 'owner without a role'],
+  project: [
+    'member without a role',
+    'narrow member',
+    'manager',
+    'manager of the roles',
+    'owner without a role',
+  ],
   account_owner: ['owner without a role'],
-  'people manager': ['manager', 'owner without a role'],
+  'people manager': ['manager', 'manager of the roles', 'owner without a role'],
   'people owner': ['owner without a role'],
+  'definition view': ['manager of the roles', 'owner without a role'],
+  roles: ['manager of the roles', 'owner without a role'],
 }
 
 const INSTALL = { id: INVITATION, packages: ['base'] }
 const REVERT = { id: INVITATION, installId: PARTY }
+const ROLE_CHANGE = {
+  id: INVITATION,
+  baseVersionId: VERSION,
+  change: { kind: 'remove', role: 'sample_worker' },
+  confirmed: null,
+}
+const ROLE_REVERT = { id: INVITATION, patchId: PARTY, confirmed: null }
 
 /** A good request for each row and the first statement of its handler. */
 const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> = {
@@ -267,6 +296,9 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'POST /install': [INSTALL, 'app_project_install_lock'],
   'POST /install/revert': [REVERT, 'app_project_install_lock'],
   'GET /people': [undefined, 'app_project_roles'],
+  'GET /roles': [undefined, 'p.result_version_id = $2::uuid'],
+  'POST /roles/change': [ROLE_CHANGE, `p.id = $2::uuid`],
+  'POST /roles/revert': [{ ...ROLE_REVERT, id: PARTY }, `p.id = $2::uuid`],
   ...Object.fromEntries(
     Object.values(WRITES).map(({ path, body, fn }) => [`POST ${path}`, [body, `public.${fn}(`]]),
   ),
@@ -278,6 +310,13 @@ const projectRow = {
   ...{ installs: 0, install_id: null, install_created_at: null },
 }
 
+/** The question of the gate for a route of the kind `definition` or `roles`. */
+const DOCUMENT = /^select document from definition_version/
+const usedPatch = {
+  ...{ id: PARTY, created_at: new Date(0), decided_by: PARTY, status: 'applied', impact: null },
+  ...{ base_version_id: null, result_version_id: VERSION, reverts_patch_id: null },
+}
+
 function fixtureOf(person: Person): PeopleFixture {
   const { level, ...options } = PEOPLE[person]
   return peopleFixture({
@@ -286,6 +325,11 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /app_project_people_level/, rows: [{ level }] },
       { when: /from "project"/, rows: [projectRow] },
       { when: /app_project_install_lock/, rows: [{ outcome: 'not_found' }] },
+      { when: DOCUMENT, rows: [{ document: sampleDefinition() }] },
+      // The id was used by somebody else, so a role route answers at once.
+      { when: /p\.id = \$2::uuid/, rows: [usedPatch] },
+      { when: /from definition_patch p/, rows: [] },
+      { when: /from project_member m/, rows: [] },
       ...Object.values(WRITES).map(({ fn }) => answering(fn, 'not_found')),
     ],
   })
@@ -297,8 +341,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, ALLOWED[access]?.includes(person) === true] as const,
     ),
   )
-  it('covers eleven routes and four people', () => {
-    expect(cases).toHaveLength(44)
+  it('covers fourteen routes and five people', () => {
+    expect(cases).toHaveLength(70)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -321,7 +365,9 @@ describe('who gets through the gate', () => {
     expect(await res.json()).toEqual(failure('forbidden'))
     expect(f.rollbacks()).toBe(1)
     // Nothing but the question of the gate itself ran.
-    expect(f.statements.filter((s) => !s.includes('app_project_people_level'))).toEqual([])
+    const asked = (s: string): boolean => s.includes('app_project_people_level') || DOCUMENT.test(s)
+    expect(f.statements.filter((s) => !asked(s))).toEqual([])
+    expect(f.statements.filter((s) => DOCUMENT.test(s)).length).toBeLessThanOrEqual(1)
   })
 
   it('asks for the level once, before the function of a write', async () => {

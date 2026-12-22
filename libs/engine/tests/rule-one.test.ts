@@ -38,6 +38,7 @@ const API_WORDS: Reasons = {
   closed: ACCOUNT,
   close: PLATFORM,
   date: PLATFORM,
+  description: 'a part of a role in the definition',
   email: 'of a user',
   file: 'a word in a message about the lock file',
   kind: 'which variant of a type of the server it is',

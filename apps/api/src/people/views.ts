@@ -82,6 +82,8 @@ export const roleRow = z
     sees_all: z.boolean(),
     restricted: z.boolean(),
     assignable: z.boolean(),
+    /** Whoever has it may change the roles (app_role_is_admin, decision 0014 §13). */
+    admin: z.boolean(),
   })
   .transform((row) => ({
     key: row.role_key,
@@ -91,6 +93,7 @@ export const roleRow = z
     seesAll: row.sees_all,
     restricted: row.restricted,
     assignable: row.assignable,
+    admin: row.admin,
   }))
 export type ProjectRole = z.output<typeof roleRow>
 

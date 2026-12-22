@@ -1,9 +1,10 @@
 import type { ErrorCode, FieldRule, FormField } from './api/contract.ts'
 import { inviteEn, inviteTr } from './messages-invite.ts'
 import { peopleEn, peopleTr } from './messages-people.ts'
+import { rolesEn, rolesTr } from './messages-roles.ts'
 
 // Every text the user sees lives here, in Turkish and English. Components never hard-code text.
-// The people and invitation pages have a file each for their own texts; they are read only here.
+// The people, invitation and role pages have a file each for their own texts; they are read only here.
 // Placeholders are written {name} and filled by format().
 export const LOCALES = ['tr', 'en'] as const
 export type Locale = (typeof LOCALES)[number]
@@ -167,7 +168,7 @@ const tr = {
   error_project_archived: 'Arşivlenmiş projede paket kurulamaz ve kurulum geri alınamaz.',
   error_already_reverted: 'Bu kurulum zaten geri alınmış.',
   error_install_not_current:
-    'Bu kurulum artık projenin geçerli kurulumu değil. Projenin son durumuna bakın.',
+    'Bu kurulum artık projenin geçerli kurulumu değil. Projede bir rol değiştirildiyse kurulum bir daha geri alınamaz. Projenin son durumuna bakın.',
   error_install_in_use: 'Projede veri ya da başka üyeler olduğu için kurulum geri alınamaz.',
   error_revert_limit_reached:
     'Bu projenin son kurulum hakkı kullanıldı; kurulum geri alınamaz. Farklı paketler gerekiyorsa yeni bir proje açın.',
@@ -197,6 +198,30 @@ const tr = {
     'Davet yapıldıktan sonra projede değişiklik olduğu için bu davet kabul edilemiyor. Davet eden kişiden ya da hesap sahibinden yeni bağlantı isteyin.',
   error_invitation_unavailable:
     'Bu davet şu anda kullanılamıyor. Daha sonra yeniden deneyin ya da davet eden kişiye sorun.',
+  error_invalid_change: 'Rol formu okunamadı. Sayfayı yenileyip yeniden deneyin.',
+  error_role_unknown: 'Bu rol projede artık yok. Sayfayı yenileyin.',
+  error_party_required: 'Bu kişinin tarafı seçilmemiş. Önce “Kişiler” sayfasında tarafını seçin.',
+  error_party_mismatch:
+    'Seçilen rol bu kişinin tarafının türüne verilemez. Başka bir rol seçin ya da önce kişinin tarafını değiştirin.',
+  error_role_escalation:
+    'Bu değişikliği yalnız hesap sahibi yapabilir: yönetim yetkisi olan bir role ya da kendi rolünüze dokunamaz, sizde olmayan yetkiyi veremezsiniz.',
+  error_party_not_allowed: 'Bu kaydı bu taraf adına yazamazsınız.',
+  error_field_read_only: 'Bu alanlardan birini değiştirme yetkiniz yok.',
+  error_definition_changed:
+    'Roller siz bakarken değişti; değişikliğiniz kaydedilmedi. Güncel rollere bakıp yeniden yapın.',
+  error_not_latest: 'Yalnız son rol değişikliği geri alınabilir. Rollerin son durumuna bakın.',
+  error_role_in_use: 'Bu rol etkin üyelerde. Önce hangi role taşınacaklarını seçin.',
+  error_role_has_duty:
+    'Bu rol, yerine kimsenin olmadığı bir görevde ya da bir muayene noktasında kullanıldığı için kaldırılamaz.',
+  error_role_name_taken: 'Bu projede aynı adlı bir rol var. Başka bir ad verin.',
+  error_role_limit_reached: 'Bu projede açılabilecek rol sayısına ulaşıldı.',
+  error_no_admin_role: 'Projede rolleri yönetebilen en az bir rol kalmalı.',
+  error_no_definition_editor:
+    'Bu değişiklikten sonra projede rolleri yönetebilen üye kalmazdı. Önce başka bir üyeye bu yetkiyi taşıyan bir rol verin.',
+  error_role_rejected:
+    'Rol bu haliyle kaydedilemiyor: bir adımda görevli olan rolün o adımdaki kaydı görmesi gerekir ya da rolün alanları birbiriyle uyuşmuyor.',
+  error_role_change_limit_reached:
+    'Bu projede bir günde yapılabilecek rol değişikliği sayısına ulaşıldı. Yarın yeniden deneyin. Son değişikliği yine geri alabilirsiniz.',
   error_network_error: 'Sunucuya ulaşılamadı. Bağlantınızı denetleyip yeniden deneyin.',
   error_unknown_error: 'Sunucudan beklenmeyen bir yanıt geldi. Yeniden deneyin.',
 
@@ -253,6 +278,7 @@ const tr = {
 
   ...peopleTr,
   ...inviteTr,
+  ...rolesTr,
 } as const
 
 export type MessageKey = keyof typeof tr
@@ -419,7 +445,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_project_archived: 'Packages cannot be installed or undone in an archived project.',
   error_already_reverted: 'This installation has already been undone.',
   error_install_not_current:
-    "This is no longer the project's current installation. Check how the project looks now.",
+    "This is no longer the project's current installation. Once a role of the project has been changed, the installation can no longer be undone. Check how the project looks now.",
   error_install_in_use:
     'The installation cannot be undone because the project holds data or other members.',
   error_revert_limit_reached:
@@ -451,6 +477,30 @@ const en: Readonly<Record<MessageKey, string>> = {
     'This invitation cannot be accepted because the project changed after it was made. Ask the person who invited you, or the account owner, for a new link.',
   error_invitation_unavailable:
     'This invitation cannot be used right now. Try again later or ask the person who invited you.',
+  error_invalid_change: 'The role form could not be read. Reload the page and try again.',
+  error_role_unknown: 'The project no longer has this role. Reload the page.',
+  error_party_required: 'No party is chosen for this person. Choose it on the “People” page first.',
+  error_party_mismatch:
+    'The chosen role cannot be given for the type of this person’s party. Choose another role, or change the party of the person first.',
+  error_role_escalation:
+    'Only the account owner can make this change: you cannot touch a role with management permission or a role of your own, or give a permission you do not have.',
+  error_party_not_allowed: 'You cannot write this record for this party.',
+  error_field_read_only: 'You do not have permission to change one of these fields.',
+  error_definition_changed:
+    'The roles changed while you were looking; your change was not saved. Check the current roles and make it again.',
+  error_not_latest: 'Only the last role change can be undone. Check how the roles look now.',
+  error_role_in_use: 'Active members have this role. Choose which role they move to first.',
+  error_role_has_duty:
+    'This role cannot be removed because it has a duty nobody else has, or an inspection point.',
+  error_role_name_taken: 'This project already has a role with this name. Choose another name.',
+  error_role_limit_reached: 'This project has reached the number of roles it can have.',
+  error_no_admin_role: 'The project must keep at least one role that can manage the roles.',
+  error_no_definition_editor:
+    'After this change no member of the project could manage the roles. Give another member a role with this permission first.',
+  error_role_rejected:
+    'The role cannot be saved like this: a role with a duty in a step must see the record of that step, or the fields of the role do not go together.',
+  error_role_change_limit_reached:
+    'This project has reached the number of role changes for one day. Try again tomorrow. You can still undo the last change.',
   error_network_error: 'Cannot reach the server. Check your connection and try again.',
   error_unknown_error: 'The server sent an unexpected response. Try again.',
 
@@ -508,6 +558,7 @@ const en: Readonly<Record<MessageKey, string>> = {
 
   ...peopleEn,
   ...inviteEn,
+  ...rolesEn,
 }
 
 export const messages: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { tr, en }
