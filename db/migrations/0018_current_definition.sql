@@ -20,9 +20,10 @@ revoke update (current_definition_id) on project from qualitek_app_access;
 -- decided by the caller in this transaction (decided_at = now()). Then, in an active project:
 --
 --   installing: the project has no current definition, the patch is applied and has no base version,
---               its result is a package_install version of the project without a parent, and no
---               membership, active or not, carries a role. Roles left over from an earlier
---               definition would gain the rights the new one gives a role of the same name.
+--               its result is a package_install version of the project without a parent, no patch
+--               undoes it yet (undone once, it could never be undone again), and no membership,
+--               active or not, carries a role. Roles left over from an earlier definition would gain
+--               the rights the new one gives a role of the same name.
 --   undoing:    the patch is reverted, has no result version (so the trigger of 0009 made sure it
 --               undoes an installation), and its base is the current definition.
 --
@@ -82,6 +83,8 @@ begin
                          and v.project_id = p_project_id
                          and v.source = 'package_install'
                          and v.parent_id is null)
+       or exists (select 1 from public.definition_patch as r
+                   where r.reverts_patch_id = p_patch_id and r.project_id = p_project_id)
        or exists (select 1 from public.project_member as pm
                    where pm.project_id = p_project_id
                      and pg_catalog.cardinality(pm.role_keys) > 0) then

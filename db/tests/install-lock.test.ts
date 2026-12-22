@@ -31,6 +31,7 @@ import {
   setDefinition,
   uninstallRoles,
   writeInstall,
+  writeInstallRows,
   writeRecord,
   writeRevert,
 } from './helpers/install.ts'
@@ -300,6 +301,38 @@ describe('the lock order: the account row first, then the project row', () => {
       })
     })
   })
+
+  it.each([
+    ['got a definition', 'current_definition_id = $2'],
+    ['was archived', `status = 'archived', current_definition_id = nullif($2::uuid, $2::uuid)`],
+  ])(
+    'app_install_set_definition reads the project under its lock: one that %s meanwhile is refused',
+    async (_label, change) => {
+      const at = await place()
+      const other = await owner.query<{ id: string }>(
+        `insert into definition_version (account_id, project_id, version_no, schema_version,
+                                         document, source, created_by)
+         values ($1, $2, 1, '1', '{}', 'package_install', $3) returning id`,
+        [at.accountId, at.projectId, u1.id],
+      )
+      await withHolder(async (holder, client) => {
+        await holder.query('begin')
+        await holder.query('select 1 from project where id = $1 for no key update', [at.projectId])
+        const pid = await pidOf(client)
+        // Without app_project_install_lock first, so the function's own lock is what it waits for.
+        await beginScope(client, at)
+        const { patchId } = await writeInstallRows(client, u1, at)
+        const waiting = setDefinition(client, u1.token, at.projectId, patchId)
+        await untilWaiting(pid)
+        await holder.query(`update project set ${change} where id = $1`, [
+          at.projectId,
+          other.rows[0]?.id,
+        ])
+        await holder.query('commit')
+        expect(await waiting).toBe('invalid_install')
+      })
+    },
+  )
 
   it('after the call a path that changes a role or the status waits for the installation', async () => {
     const at = await place()

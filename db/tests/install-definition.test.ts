@@ -24,7 +24,9 @@ import {
   pointAt,
   revert,
   setDefinition,
+  writeInstall,
   writeInstallRows,
+  writeRevert,
   writeRevertRows,
 } from './helpers/install.ts'
 import type { InstallRows, Place } from './helpers/install.ts'
@@ -210,12 +212,49 @@ describe('putting the definition of an installation in force', () => {
 
   it('the project has a definition already: invalid_install, whatever wrote it', async () => {
     const { at, rows } = await installedPlace()
+    // Otherwise the roles of the installation would be what refuses the next one.
+    await owner.query(`update project_member set role_keys = '{}' where project_id = $1`, [
+      at.projectId,
+    ])
     const again = (): Promise<Tried> =>
       inScope(at, async () => tryIt(app, at, (await writeInstallRows(app, u1, at)).patchId))
     expect(await again()).toEqual(REFUSED_INSTALL)
     // Also when the definition is a later one, with roles changed on the screen.
     await pointAt(owner, at, await screenVersion(owner, at, rows.versionId))
     expect(await again()).toEqual(REFUSED_INSTALL)
+    // Nothing else stands in the way.
+    await pointAt(owner, at, null)
+    expect(await again()).toEqual(ACTIVATED)
+  })
+
+  it('the patch was undone already, even in this transaction: invalid_install', async () => {
+    const at = await place()
+    const answers = await inScope(at, async () => {
+      const rows = await writeInstall(app, u1, at)
+      const revertId = await writeRevert(app, u1, at, rows)
+      // Put in force again it could never be undone: a patch is undone once.
+      const again = await tryIt(app, at, rows.patchId)
+      // The undo of one installation is no obstacle to the next one.
+      const next = await writeInstallRows(app, u1, at)
+      return [again, await tryIt(app, at, revertId), await tryIt(app, at, next.patchId)]
+    })
+    expect(answers).toEqual([REFUSED_INSTALL, REFUSED_REVERT, ACTIVATED])
+  })
+
+  it('the caller wrote the patch and another owner decided it: only the other one may', async () => {
+    const at = await place()
+    const answers = await inScope(at, async () => {
+      const { versionId } = await writeInstallRows(app, u1, at)
+      const id = randomUUID()
+      await app.query(
+        `insert into definition_patch (id, account_id, project_id, result_version_id, patch, status,
+                                       decided_by, decided_at, created_by)
+         values ($1, $2, $3, $4, '{"ops": []}', 'applied', $5, now(), $6)`,
+        [id, at.accountId, at.projectId, versionId, co.id, u1.id],
+      )
+      return [await tryIt(app, at, id), await tryIt(app, at, id, co)]
+    })
+    expect(answers).toEqual([REFUSED_INSTALL, ACTIVATED])
   })
 
   it('the patch has a base version: invalid_install while the project has no definition', async () => {
@@ -317,6 +356,17 @@ describe('putting the definition of an installation in force', () => {
     const attempted = (): Promise<Tried> =>
       inScope(at, async () => tryIt(app, at, (await writeInstallRows(app, u1, at)).patchId))
     await addProjectMember(owner, at.projectId, left.id, ['sample_admin'])
+    // With a party; a person without one is in the next test.
+    const party = randomUUID()
+    await owner.query(
+      `insert into party (id, account_id, project_id, key, name, kind, created_by)
+       values ($1, $2, $3, 'sample_party', 'Örnek Taraf', 'subcontractor', $4)`,
+      [party, at.accountId, at.projectId, u1.id],
+    )
+    await owner.query('update project_member set party_id = $1 where user_id = $2', [
+      party,
+      left.id,
+    ])
     expect(await attempted()).toEqual(REFUSED_INSTALL)
     await setProjectMemberActive(owner, at.projectId, left.id, false)
     expect(await attempted()).toEqual(REFUSED_INSTALL)

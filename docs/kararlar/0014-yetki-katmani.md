@@ -631,6 +631,8 @@ Kapalı yardımcılar: `app_role_is_admin(p_role)`; `app_definition_editor(p_use
 | Geçerli tanım | Yamanın tabanı | **Boş** | Yamanın tabanı |
 | Yamanın biçimi | Taban ve sonuç dolu, `applied` ya da `reverted` | Taban boş, `applied` | Sonuç boş, `reverted` |
 | Sonuç sürümü | Bu projede, `parent_id` = taban, `source` `screen` ya da `revert` | Bu projede, `parent_id` boş, `source = 'package_install'` | Yok |
+| Yama daha önce geri alınmamış (onu gösteren `reverts_patch_id` satırı yok) | | Evet | |
+| Projede rol taşıyan üyelik yok, pasif de olsa | | Evet | |
 | Çağıran | Sahip ya da yönetici rolü taşıyan (`app_definition_editor`) | Yalnız sahip | Yalnız sahip |
 | Çağıran sahip değilse | İki sürümden birinde yönetim yetkili olan roller ve kendi taşıdığı roller iki sürümde birebir aynı; değilse `forbidden` | | |
 | Ret | `invalid_patch` | `invalid_install` | `invalid_revert` |
