@@ -1,8 +1,10 @@
 /**
- * @qualitek/engine: the engine library. Today the access layer and the change of roles (decision 0014); records follow in
- * İş 5.
+ * @qualitek/engine: the engine library: the access layer, the change of roles (decision 0014) and the first of the
+ * records (İş 5).
  */
 export * from './access/index.ts'
 export * from './roles/index.ts'
+export { creatingParty, findPartyMismatches, writePartyColumns } from './records/party-columns.ts'
+export type { PartyMismatch } from './records/party-columns.ts'
 
 export const LIBRARY_NAME = '@qualitek/engine'

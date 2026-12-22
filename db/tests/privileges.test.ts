@@ -63,6 +63,8 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
     'updated_by',
     'deleted_at',
     'deleted_by',
+    // created_party_id is missing on purpose: it is given once, with the row (0022).
+    'second_party_id',
   ],
   record_link: ['position', 'through', 'deleted_at', 'deleted_by'],
   record_row: ['field', 'row_key', 'position', 'data', 'within_tolerance'],

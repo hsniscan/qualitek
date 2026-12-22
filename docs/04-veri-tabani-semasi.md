@@ -150,7 +150,9 @@ create table record (
   project_id     uuid not null,
   type           text not null,             -- tanımdaki kayıt türü kimliği: 'weld'
   key            text not null,             -- anahtar alanların birleşimi: 'FG-...-P0608|SP02|W01'
-  party_id       uuid,                      -- kaydın ait olduğu firma
+  party_id       uuid,                      -- kaydın ait olduğu firma; data'daki alanın kopyası
+  second_party_id uuid,                     -- işi alan ikinci firma; data'daki alanın kopyası
+  created_party_id uuid,                    -- kaydı açanın o günkü firması; bir kez yazılır
   parent_id      uuid references record,    -- üst kayıt (ekipman ve parçası)
   data           jsonb not null default '{}',  -- kullanıcının girdiği alanlar
   derived        jsonb not null default '{}',  -- hesaplanan ve toplanan değerler
@@ -170,6 +172,8 @@ create table record (
 | `record_row` | `record_id`, `field`, `row_key`, `position`, `data` (JSON), `within_tolerance` | `table` tipindeki alanların okuma satırları |
 | `record_key_history` | `record_id`, `old_key`, `changed_at`, `operation_id` | Eski anahtarlar; arama bunları da tarar |
 | `sequence_counter` | `project_id`, `sequence_key`, `next_value` | Otomatik numaralar; kilitle artırılır, boşluk bırakmaz |
+
+**Üç firma sütunu** (göç `0022_record_parties.sql`, karar 0014 §8). Kimin hangi kaydı gördüğü `data`'dan değil bu sütunlardan okunur. İlk ikisi `data` içindeki firma alanlarının kopyasıdır ve motordaki tek işlev yazar (`writePartyColumns`); `findPartyMismatches` ayrışanı bulur. `created_party_id` kaynaktır: yeniden üretilemez, `INSERT` ile bir kez yazılır, uygulama rolü güncelleyemez ve yedeğe girer (İş 9). 0022'den önce açılmış kayıtta boştur.
 
 **Neden bağlantılar ayrı tabloda.** Bağlantı JSON içinde dursaydı “bu kaynağa bağlı talepler” sorusu bütün talepleri taramayı gerektirirdi. Ayrı tabloda her iki yön de dizinle bulunur ve bağlı kaydın fiziksel olarak silinmesi veri tabanı düzeyinde engellenir (yabancı anahtar). Kaldırılmış bağlar geçmiştir: iki yönün dizinleri yalnız canlı bağları (`deleted_at` boş) tutar. Bir kaydın `deleted_at` ile silinmesi bağlarını kendiliğinden kaldırmaz; bunu motor yapar.
 
@@ -344,6 +348,7 @@ Esnek JSON sütununun bedeli hızdır; üç önlem bunu karşılar. Hedef ölçe
 | `record_link (to_id, field)` ve `(from_id, field)`, kaldırılmamış bağlar için | Bağlantıların iki yönü |
 | `record_key_history (project_id, old_key)` | Eski numarayla arama |
 | `record_change (record_id, changed_at)` | Kayıt geçmişi |
+| `record_change (operation_id)` | İşlem listesi: bir işlem hangi kayıtları değiştirdi (0022). Onsuz liste 16 ile 60 saniye sürüyordu |
 | `invitation (project_id, lower(email))` benzersiz ve `invitation (created_by)`, kapanmamış davetler için | Projede adres başına tek kapanmamış davet; ayrılan kişiye yapılmış ve onun yaptığı davetleri bulma (0013) |
 | `step_instance (record_id, workflow, step, attempt_no)`, `step_point (step_instance_id)` | Kaydın adımları ve noktaları; "bir kayıt, bir taraf" kuralı her onayda bunlardan okur. 100.000 kayıt ve 300.000 noktada onay başına yaklaşık 30 milisaniyeyi 1 milisaniyenin altına indirdi (0019) |
 | `invitation (project_id)`, `definition_patch (project_id)`, `operation (project_id)` | "Kurulum geri alınabilir mi" sorusu: projede kurulum dışında satır var mı (0009, karar 0012 §5). Öteki sorgulanan tabloların proje kimliğiyle başlayan dizini zaten vardır |
@@ -365,6 +370,8 @@ Bir saniyelik hedef (karar 0009) tek kullanıcıda dizinsiz de tutuyor; eşzaman
 - **`LEAKPROOF` işaretli okuma işlevi** ve onun üzerinden dizin: `plpgsql` ile yazılınca eşitlik 0,07 ms, aralık 1,3 ms; `SQL` diliyle yazılınca açılıp `->>` olur ve çalışmaz. Oluşturmak süper kullanıcı ister, yönetilen veri tabanı hizmetlerinde olmayabilir; işlev hiçbir değerde hata vermemelidir.
 
 Bir süzgeç dizininin gerçekten kullanıldığı, satır güvenliği açık ve uygulama rolüyle `EXPLAIN` ile sınanır; koşulun `Index Cond` içinde görünmesi gerekir, dizin adının planda geçmesi yetmez.
+
+**Kapsamlı liste (4-3a).** Dar kapsamlı kişinin listesi, sayısı, bağdan süzme ve sıralaması ve işlem listesi, gerçek paketlerin tanımıyla ve satır güvenliği açık ölçüldü: 750 ms sınırının (iki izinde 1.200 ms) altındadır. Yazım kuralları ve tablo karar 0014 §8'dedir; ölçüm `node bench/access/run.ts` ile yinelenir (kendi geçici veri tabanını açar ve siler, yaklaşık üç dakika).
 
 **Toplanan değerler.** Tanımdan bir bağımlılık haritası çıkarılır: hangi alan değişince hangi kaydın hangi toplamı yenilenir. Değişiklik yazıldığında etkilenen toplamlar iş kuyruğuna girer ve saniyeler içinde `derived` sütununa yazılır. Toplu işlemlerde aynı kayıt için tek yenileme yapılır.
 
