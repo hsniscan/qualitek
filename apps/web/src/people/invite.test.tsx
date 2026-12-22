@@ -121,6 +121,13 @@ describe('the invitation form', () => {
     expect(party().options[2]?.textContent).toBe('Deneme Taşeron (Taşeron)')
   })
 
+  it('keeps its own words without a party in the project: one is added right there', async () => {
+    await openForm({}, people({ parties: [] }))
+    expect(text()).toContain(tr.role_needs_party_first)
+    expect(text()).not.toContain(tr.role_no_party_yet)
+    expect(hasButton(form() ?? document, tr.party_add)).toBe(true)
+  })
+
   it('opens the list of the others when no role goes with the party', async () => {
     const roles = ROLES.filter((role) => role.key === 'crew')
     await openForm({}, people({ roles }))

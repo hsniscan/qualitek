@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ProjectPeople } from '../api/project-people-client.ts'
 import { messages } from '../messages.ts'
 import { UNKNOWN_ID } from '../test/fixtures.ts'
 import {
@@ -333,6 +334,97 @@ describe('making someone a member again', () => {
   })
 })
 
+describe('a role from before the rule, without the party it needs', () => {
+  const old = { ...owner, roleKeys: ['reader', 'inspector'] }
+  const parties = [mainParty, subParty, clientParty]
+  const note = (names: string): string => tr.role_held_by_party.replace('{roles}', names)
+  const start = async (who = old, over: Partial<ProjectPeople> = {}): Promise<FakeApi> => {
+    const api = await openProjectPeople({
+      people: people({ members: [who, second], parties, ...over }),
+      routes: { [CHANGE_MEMBER]: ok({ member: { ...who, partyId: PARTY_CLIENT } }) },
+    })
+    await click(buttonIn(row(user.displayName), tr.people_change_open))
+    return api
+  }
+
+  it('is named in the list and in the form, there with why it is not ticked', async () => {
+    await start()
+    expect(row(user.displayName).textContent).toContain(
+      'Taraf yok. Taraf seçilene kadar yetki vermeyen rol: Gözlemci',
+    )
+    expect(row(NAME).textContent).not.toContain('yetki vermeyen')
+    expect(roleBox('reader').checked).toBe(true)
+    expect(roleBox('inspector').checked).toBe(false)
+    // Focus is on the party when the form opens, so it is read out with it.
+    expect(document.activeElement).toBe(party())
+    expect(describedBy(party())).toBe(note('Gözlemci'))
+  })
+
+  it('is ticked again once its party is chosen, and goes with the rest', async () => {
+    const api = await start()
+    // Another party does not bring it back, and what the line says stays true.
+    choose(party(), PARTY_1)
+    expect(roleBox('inspector').checked).toBe(false)
+    expect(text()).toContain(note('Gözlemci'))
+    choose(party(), PARTY_CLIENT)
+    expect(roleBox('inspector').checked).toBe(true)
+    expect(roleBox('reader').checked).toBe(true)
+    expect(text()).not.toContain(note('Gözlemci'))
+    // Back to none: the same as at the start.
+    choose(party(), '')
+    expect(roleBox('inspector').checked).toBe(false)
+    expect(text()).toContain(note('Gözlemci'))
+    choose(party(), PARTY_CLIENT)
+    await submit(form())
+    expect(bodies(api, CHANGE_MEMBER)).toEqual([
+      {
+        ...{ memberId: old.id, expectActive: true },
+        ...{ roleKeys: ['reader', 'inspector'], partyId: PARTY_CLIENT },
+      },
+    ])
+  })
+
+  it('stays out once it was taken out by hand', async () => {
+    await start()
+    choose(party(), PARTY_CLIENT)
+    await click(roleBox('inspector'))
+    choose(party(), PARTY_1)
+    expect(text()).not.toContain(note('Gözlemci'))
+    choose(party(), PARTY_CLIENT)
+    expect(roleBox('inspector').checked).toBe(false)
+    expect(roleBox('reader').checked).toBe(true)
+  })
+
+  it('alone is not saved without a party', async () => {
+    const api = await start({ ...old, roleKeys: ['inspector'] })
+    await submit(form())
+    expect(text()).toContain(tr.field_role_keys_required)
+    expect(api.calledWith(CHANGE_MEMBER)).toHaveLength(0)
+  })
+
+  it('of someone who no longer owns the account: said before any role is shown', async () => {
+    await start({ ...old, isAccountOwner: false })
+    expect(text()).toContain(tr.role_needs_party_first)
+    expect(describedBy(party())).toBe(note('Gözlemci'))
+    choose(party(), PARTY_CLIENT)
+    expect(roleBox('inspector').checked).toBe(true)
+  })
+
+  it('and no party in the project: says to add one, not to choose', async () => {
+    await start({ ...old, isAccountOwner: false }, { parties: [] })
+    expect(text()).toContain(tr.role_no_party_yet)
+    expect(text()).not.toContain(tr.role_needs_party_first)
+  })
+
+  it('says nothing on a member whose roles go with their party', async () => {
+    await start()
+    await click(buttonIn(row(NAME), tr.people_change_open))
+    choose(party(), PARTY_SUB)
+    expect(roleBox('checker').checked).toBe(false)
+    expect(text()).not.toContain(note('Denetçi'))
+  })
+})
+
 describe('a role for the owner', () => {
   const joined = { ...owner, roleKeys: ['checker'] }
   const start = async (answer: Handler): Promise<FakeApi> => {
@@ -398,24 +490,19 @@ describe('a role for the owner', () => {
     expect(bodies(api, JOIN)).toEqual([{ roleKeys: [key], partyId }])
   })
 
-  it('from before the rule, without a party, is not kept by saving: the party comes first', async () => {
-    const old = { ...owner, roleKeys: ['inspector'] }
-    const api = await openProjectPeople({
-      people: people({ members: [old, second], parties: [mainParty, clientParty] }),
-      routes: { [CHANGE_MEMBER]: ok({ member: { ...old, partyId: PARTY_CLIENT } }) },
-    })
-    expect(row(user.displayName).textContent).toContain('Gözlemci')
-    await click(buttonIn(row(user.displayName), tr.people_change_open))
-    expect(roleBox('inspector').checked).toBe(false)
-    expect(describedBy(roleBox('inspector'))).toContain(tr.field_party_id_party_required)
-    await submit(form())
-    expect(api.calledWith(CHANGE_MEMBER)).toHaveLength(0)
-    choose(party(), PARTY_CLIENT)
-    await click(roleBox('inspector'))
-    await submit(form())
-    expect(bodies(api, CHANGE_MEMBER)).toEqual([
-      { memberId: old.id, expectActive: true, roleKeys: ['inspector'], partyId: PARTY_CLIENT },
-    ])
+  it.each([
+    ['tr', 'Önce projeye bir taraf ekleyin.'],
+    ['en', 'Add a party to the project first.'],
+  ] as const)('says to add a party where the project has none (%s)', async (locale, words) => {
+    await openProjectPeople({ locale, people: people({ members: [], parties: [] }) })
+    await click(button(messages[locale].people_join_open))
+    for (const key of ['crew', 'inspector']) {
+      expect(roleBox(key).getAttribute('aria-disabled')).toBe('true')
+      expect(describedBy(roleBox(key)), key).toContain(words)
+      expect(describedBy(roleBox(key)), key).not.toContain(
+        messages[locale].field_party_id_party_required,
+      )
+    }
   })
 
   it.each([

@@ -7,6 +7,7 @@ import type { Locale, MessageKey, Translate } from '../messages.ts'
 import { FORM_TIMING } from '../projects/form-support.ts'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import { PROJECT_PEOPLE_WORDING } from './labels.ts'
+import { projectNames } from './names.ts'
 import { PersonLine, type PersonLineProps } from './parts.tsx'
 import { RoleFields } from './RoleFields.tsx'
 import { hasErrors, showErrors } from './show-errors.ts'
@@ -37,7 +38,11 @@ export interface RoleFormProps {
 export function RoleForm(props: RoleFormProps): ReactElement {
   const { t, locale, formId, people, partyOptional, hint, leavesNoManager, onSend } = props
   const form = useAuthForm(ORDER, FORM_TIMING)
-  const { choice, setChoice, consent, check } = useRoleChoice(people, props.initial, partyOptional)
+  const { choice, setChoice, held, consent, check } = useRoleChoice(
+    people,
+    props.initial,
+    partyOptional,
+  )
   const [asking, setAsking] = useState(false)
   const submitKey = form.pending ? props.submitting : props.submit
 
@@ -89,6 +94,7 @@ export function RoleForm(props: RoleFormProps): ReactElement {
         onChoice={setChoice}
         partyOptional={partyOptional}
         consent={consent}
+        held={projectNames(people, t, locale).roles(held)}
         form={form}
         autoFocus
       />

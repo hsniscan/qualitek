@@ -183,6 +183,20 @@ describe('wording of decision 0013', () => {
     expect(messages.tr.error_invitation_unavailable).toMatch(/^Bu davet şu anda kullanılamıyor\./)
   })
 
+  it('says what to do about a role that waits for its party (karar 45)', () => {
+    expect(messages.tr.role_no_party_yet).toBe('Önce projeye bir taraf ekleyin.')
+    expect(messages.en.role_no_party_yet).toBe('Add a party to the project first.')
+    expect(messages.tr.role_held_by_party).toBe(
+      'Tarafı eksik ya da uygun olmadığı için işaretli gelmeyen rol: {roles}. Uygun tarafı seçince işaretlenir.',
+    )
+    expect(messages.en.role_held_by_party).toBe(
+      'Not ticked because the party is missing or does not fit: {roles}. Choosing a party that fits ticks it.',
+    )
+    expect(messages.en.people_no_party_idle).toBe(
+      'No party. Gives no rights until one is chosen: {roles}',
+    )
+  })
+
   it('says "taraf" where a role sees the records of everyone (decision 13)', () => {
     expect(messages.tr.role_sees_all).toBe('Bütün tarafların kayıtlarını görür')
     expect(messages.en.role_sees_all).toBe('Sees the records of all parties')

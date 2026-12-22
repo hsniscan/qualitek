@@ -40,6 +40,31 @@ export function possible(people: ProjectPeople, choice: RoleChoice): RoleChoice 
   }
 }
 
+const keysOf = (
+  people: ProjectPeople,
+  roleKeys: readonly string[],
+  which: (role: ProjectRole) => boolean,
+): readonly string[] =>
+  people.roles.filter((role) => roleKeys.includes(role.key) && which(role)).map((role) => role.key)
+
+/**
+ * The roles of a choice that `possible` leaves out only because of the party: it is missing, or of
+ * another kind. A membership from before decision 45 can be like that.
+ */
+export function heldByParty(people: ProjectPeople, choice: RoleChoice): readonly string[] {
+  const party = partyOf(people.parties, choice.partyId)
+  return keysOf(people, choice.roleKeys, (role) => {
+    const reason = blockedBy(role, party)
+    return reason === 'party_kind' || reason === 'needs_party'
+  })
+}
+
+/** The roles that give this member nothing, because they have no party (app_role_needs_party). */
+export const idleRoles = (people: ProjectPeople, member: Member): readonly string[] =>
+  member.active && member.partyId === null
+    ? keysOf(people, member.roleKeys, (role) => role.needsParty)
+    : []
+
 export const toggled = (choice: RoleChoice, key: string): RoleChoice => ({
   ...choice,
   roleKeys: choice.roleKeys.includes(key)

@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import type { FieldRule, FormField } from '../api/contract.ts'
 import { fieldErrorKey, type Translate } from '../messages.ts'
+import { idList } from './parts.tsx'
 
 export interface SelectFieldProps {
   readonly t: Translate
@@ -16,6 +17,8 @@ export interface SelectFieldProps {
   readonly invalid: boolean
   readonly inputRef: (field: FormField) => (element: HTMLElement | null) => void
   readonly autoFocus?: boolean
+  /** Something said above the field that belongs to it. */
+  readonly describedBy?: string | null
 }
 
 /** A list to choose one from, next to TextField. */
@@ -37,7 +40,7 @@ export function SelectField(props: SelectFieldProps): ReactElement {
             onValue(event.target.value)
           }}
           aria-invalid={invalid}
-          aria-describedby={rule === undefined ? undefined : errorId}
+          aria-describedby={idList(props.describedBy, rule === undefined ? null : errorId)}
         >
           <option value="">{empty}</option>
           {options.map((option) => (
