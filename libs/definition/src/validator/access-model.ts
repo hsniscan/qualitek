@@ -7,7 +7,14 @@ import { entries, get, has, isObject, isString, strings } from '../json/value.ts
 import type { JsonObject, Maybe } from '../json/value.ts'
 import { createState, ENGINE_FIELDS, innerFields, recordTypeDef } from './model.ts'
 import { GROUP_ITEM, quietResolve } from './resolve.ts'
-import { blockingList, DERIVED_TYPES, hidingList, pathProblem } from './role-fields.ts'
+import {
+  blockingList,
+  DERIVED_TYPES,
+  hidingList,
+  pathProblem,
+  requiredPaths,
+} from './role-fields.ts'
+import type { RequiredPath } from './role-fields.ts'
 import { valueDef } from './rollups.ts'
 import type { FieldDef, State } from './state.ts'
 import { visibilityOf } from './visibility.ts'
@@ -43,6 +50,8 @@ export interface AccessRecordType {
   readonly partyField: string | undefined
   readonly secondField: string | undefined
   readonly fields: ReadonlyMap<string, AccessField>
+  /** Fields that must have a value and get none by themselves. */
+  readonly required: readonly RequiredPath[]
 }
 
 /** One field a view path reads. */
@@ -159,6 +168,7 @@ function recordTypeOf(v: State, rt: string): AccessRecordType {
     partyField: text(get(rtDef, 'party_field')),
     secondField: text(get(get(rtDef, 'party_access'), 'field')),
     fields: new Map([...groups, ...plain]),
+    required: requiredPaths(rtDef),
   }
 }
 

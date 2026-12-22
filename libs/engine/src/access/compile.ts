@@ -7,6 +7,7 @@ import type { AccessField, AccessModel, AccessRecordType } from '@qualitek/defin
 import { arr, entries, get, keys, strings } from '@qualitek/definition/json'
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { innerPaths, pathsOf, visiblePaths } from './hiding.ts'
+import { laterFields } from './later.ts'
 import { roleNeedsParty, roleProblem } from './role.ts'
 import type {
   AccessProblem,
@@ -97,6 +98,10 @@ function roleRecord(ctx: Context, role: RoleOf, type: string, actions: JsonValue
     hasModule: recordType.module !== undefined && role.modules.has(recordType.module),
     visible,
     writable: writablePaths(model, type, role, visible),
+    later: laterFields(model, type, role.def, {
+      visible,
+      writes: (field) => writes(role.id, role.modules, field),
+    }),
     reach: (action) => (open === null ? 'all' : reachFor(open ?? [], action)),
   }
 }

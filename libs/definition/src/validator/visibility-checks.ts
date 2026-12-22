@@ -60,6 +60,7 @@ function checkListed(v: State, rid: string, role: Maybe, deps: VisibilityDepende
         `roles.${rid}.visible_fields.${rt}`,
         `visible_field_${reason.code}`,
         `'${path}' is listed but stays hidden from role '${rid}': ${reason.text}`,
+        { field: path },
       )
     }
   }
@@ -77,6 +78,7 @@ function checkFixed(v: State, rid: string, role: Maybe, deps: VisibilityDependen
         `roles.${rid}.records.${rt}`,
         `fixed_field_${reason.code}`,
         `'${path}' is a key or party field of '${rt}', always visible to role '${rid}', but ${reason.text}`,
+        { field: path },
       )
     }
   }

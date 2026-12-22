@@ -57,6 +57,15 @@ export function definitionSchemaProblems(d: JsonValue, isFloat = false): SchemaP
   return report(schemaErrors(REGISTRY, DEFINITION_SCHEMA_ID, d, isFloat))
 }
 
+/**
+ * Problems of a value against a schema of the caller, which can point into the two others by their address
+ * ('definition.schema.json#/$defs/label'). It needs an '$id' next to theirs.
+ */
+export function schemaProblems(schema: JsonObject, value: JsonValue): SchemaProblem[] {
+  const id = pyStr(schema['$id'])
+  return report(schemaErrors(new Map([...REGISTRY, [id, schema]]), id, value))
+}
+
 /** Problems of a merged package object against schema/package.schema.json. */
 export function packageSchemaProblems(p: JsonValue): SchemaProblem[] {
   return report(schemaErrors(REGISTRY, PACKAGE_SCHEMA_ID, p))
