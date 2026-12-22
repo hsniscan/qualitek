@@ -595,7 +595,7 @@ Yöneticinin veremeyeceği yetkiler kopyadan düşer ve etkide sayılır. Bu yü
 
 İkinci satırda gerçek bir çıkmaz doğamaz: her firma hesabının etkin bir sahibi vardır (`QK014`) ve sahip rol taşımadan da tanımı düzenler. Bir test, projede yönetici rolü taşıyan tek kişi üç yolun her biriyle gittikten sonra sahibin rol değiştirebildiğini sınar.
 
-3d'nin uyarısı bugün **yönetim yetkili** role bakar (`app_account_people` içindeki `sole_manager`, ekrandaki `leavesNoManager`). Roller düzenlenmeye başlayınca bu yetmez: geride yalnız `ai_spend` taşıyan biri kalırsa uyarı çıkmazdı, oysa tanımı düzenleyecek üye kalmamıştır. 4-5b ölçütü yönetici rolüne çevirir (`app_role_is_admin`; `app_project_roles` yeni bir `admin` sütunu döndürür, `sole_manager` aynı adla yeni ölçütü kullanır), 4-7 ekranı ona bağlar.
+3d'nin uyarısı bugün **yönetim yetkili** role bakar (`app_account_people` içindeki `sole_manager`, ekrandaki `leavesNoManager`). Roller düzenlenmeye başlayınca bu yetmez: geride yalnız `ai_spend` taşıyan biri kalırsa uyarı çıkmazdı, oysa tanımı düzenleyecek üye kalmamıştır. 4-5b ölçütü yönetici rolüne çevirir (`app_role_is_admin`; `app_project_roles` yeni bir `admin` sütunu döndürür, `sole_manager` aynı adla yeni ölçütü kullanır), 4-7 ekranı ona bağlar. İki yerde de taraf isteyen rol, tarafı boş üyede sayılmaz (`app_role_needs_party`; ekranda `needsParty` ve boş taraf): o üyenin rolü yetki vermez, yani geride kalan yönetici değildir.
 
 **Geri alma.** Yalnız geçerli sürümü yazan, yani **son** rol değişikliği geri alınır (409 `not_latest`); eski sürüm yeni sürüm olarak yazılır (`source = 'revert'`, `reverts_patch_id`). Yama satırına gerçek ters yama yazılır: değişen her yerin eski değeri; `applyPatch` sonucu eski belgeyi vermelidir.
 
