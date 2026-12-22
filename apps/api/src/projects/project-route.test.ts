@@ -541,7 +541,7 @@ describe('GET /api/projects/:projectId through the new signature', () => {
           packages: [],
           remainingInstalls: 5,
         },
-        access: { accountRole: 'owner', isMember: true, roleKeys: [] },
+        access: { accountRole: 'owner', isMember: true, roleKeys: [], peopleLevel: null },
         install: null,
       },
     })

@@ -9,6 +9,7 @@ import {
   type ScopedDb,
 } from '@qualitek/db/query'
 import type { PackageCatalog } from '../packages/catalog.ts'
+import type { PeopleLevel } from '../people/views.ts'
 import { isAccountOwner } from './account-owner.ts'
 import { INSTALL_LIMIT } from './install/install-sql.ts'
 import { holdsOtherRows } from './install/table-classes.ts'
@@ -140,6 +141,13 @@ async function canRevert(tx: ScopedDb, scope: ProjectScope, state: ProjectState)
   return !(await holdsOtherRows(tx, scope.projectId))
 }
 
+/** What GET /api/projects/:projectId reads before the scope opens. */
+export interface BeforeRead {
+  readonly accounts: readonly MyAccount[]
+  /** What the person may do with the project's people; null for nothing (decision 0013). */
+  readonly peopleLevel: PeopleLevel | null
+}
+
 /** GET /api/projects/:projectId: the project through the scope, its account's name before it. */
 export const readProject =
   (catalog: PackageCatalog) =>
@@ -147,7 +155,7 @@ export const readProject =
     tx: ScopedDb,
     scope: ProjectScope,
     _input: undefined,
-    accounts: readonly MyAccount[],
+    { accounts, peopleLevel }: BeforeRead,
   ): Promise<ProjectReply> => {
     const account = accounts.find((a) => a.id === scope.accountId)
     // Either is missing only when access changed between the two calls: answered as no access.
@@ -161,6 +169,7 @@ export const readProject =
         accountRole: scope.accountRole,
         isMember: scope.isMember,
         roleKeys: scope.roleKeys,
+        peopleLevel,
       },
       install:
         install === null

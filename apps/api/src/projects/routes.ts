@@ -1,15 +1,18 @@
 // Company accounts and projects (decision 0011 §6): the project list, account and project
-// creation, reading one project, and (install/) installing its packages. Every route needs a
-// session.
+// creation, reading one project, and what is registered from other folders: installing its packages
+// (install/) and its people (people/). Every route needs a session.
 import { Hono, type Context } from 'hono'
 import type { AccountRole } from '@qualitek/db/query'
 import type { AuthStore } from '../auth/auth-store.ts'
 import { requireSession, type AuthEnv } from '../auth/routes.ts'
 import { cookieSettings } from '../auth/session-token.ts'
-import { invalidArgumentOf } from '../db-error.ts'
 import { fail, ok } from '../envelope.ts'
+import { withFieldErrors } from '../field-errors.ts'
 import type { Logger } from '../logger.ts'
 import type { PackagesDeps } from '../packages/setup.ts'
+import { peopleLevelIfKnown } from '../people/level.ts'
+import type { PeopleStore } from '../people/people-store.ts'
+import { projectPeopleRoutes } from '../people/project-routes.ts'
 import { readJsonObject } from '../request-body.ts'
 import { isAccountOwner } from './account-owner.ts'
 import { parseId } from './ids.ts'
@@ -23,7 +26,7 @@ import type {
   StoredProject,
 } from './project-store.ts'
 import { projectRoute, type ScopeRunner } from './project-route.ts'
-import { readProject } from './project-view.ts'
+import { readProject, type BeforeRead } from './project-view.ts'
 import { validateAccountCreate, validateProjectCreate, type FieldProblem } from './validation.ts'
 
 export interface ProjectsDeps {
@@ -36,6 +39,7 @@ interface RouteContext {
   readonly sessions: AuthStore
   readonly appOrigin: string
   readonly packages: PackagesDeps
+  readonly people: PeopleStore
 }
 
 const canCreateProject = (role: AccountRole | null, status: AccountStatus): boolean =>
@@ -100,28 +104,8 @@ const validationFailed = (c: Context, fields: readonly FieldProblem[]): Response
 
 const notFound = (c: Context): Response => c.json(fail('not_found'), 404)
 
-/**
- * Runs a creation call; a QK010 naming an argument that maps to a body field becomes that field's
- * error (`invalid`; `invalid_characters` for a name, which is never `invalid`). Any other error is thrown on: an unmapped QK010 answers 400 invalid_request
- * in app.onError, as in 3a.
- */
-async function withFieldErrors<T>(
-  fields: Readonly<Record<string, FieldProblem>>,
-  call: () => Promise<T>,
-): Promise<
-  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problem: FieldProblem }
-> {
-  try {
-    return { ok: true, value: await call() }
-  } catch (error) {
-    const argument = invalidArgumentOf(error)
-    const problem = argument === undefined ? undefined : fields[argument]
-    if (problem === undefined) throw error
-    return { ok: false, problem }
-  }
-}
-
 const ID_INVALID: FieldProblem = { field: 'id', rule: 'invalid' }
+// A name is never `invalid` (decision 0011 §6).
 const NAME_INVALID: FieldProblem = { field: 'name', rule: 'invalid_characters' }
 const ACCOUNT_ARGUMENTS: Readonly<Record<string, FieldProblem>> = {
   p_account_id: ID_INVALID,
@@ -216,13 +200,18 @@ export function projectRoutes(
 
   const scoped = { sessions: context.sessions, cookie, runScope: deps.runScope }
 
-  projectRoute<undefined, readonly MyAccount[]>(app, scoped, {
+  projectRoute<undefined, BeforeRead>(app, scoped, {
     method: 'get',
     path: '',
     mode: 'read',
-    beforeScope: async ({ tokenHash }) => ({ ok: true, value: await store.myAccounts(tokenHash) }),
+    beforeScope: async ({ tokenHash, projectId }) => {
+      const accounts = await store.myAccounts(tokenHash)
+      const level = await peopleLevelIfKnown(context.people, logger, tokenHash, projectId)
+      return { ok: true, value: { accounts, peopleLevel: level } }
+    },
     handler: readProject(context.packages.catalog),
   })
   installRoutes(app, scoped, { store, packages: context.packages, logger })
+  projectPeopleRoutes(app, scoped, { appOrigin: context.appOrigin, logger })
   return app
 }

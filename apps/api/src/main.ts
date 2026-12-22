@@ -7,6 +7,7 @@ import { dbErrorContext } from './db-error.ts'
 import { parseEnv } from './env.ts'
 import { createLogger } from './logger.ts'
 import { preparePackages } from './packages/setup.ts'
+import { createPgPeopleStore } from './people/people-store.ts'
 import { createPgProjectStore } from './projects/project-store.ts'
 import { DEFAULT_SERVER_LIMITS, startServer, type StartedServer } from './server.ts'
 import { prepareStartup } from './startup.ts'
@@ -67,6 +68,7 @@ async function main(): Promise<void> {
       store: createPgProjectStore(database.pool),
       runScope: (request, fn) => runInProjectScope(kysely, request, fn),
     },
+    people: createPgPeopleStore(database.pool),
     packages: packages.deps,
   })
 

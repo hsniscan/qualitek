@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { authRoutes, type AuthDeps } from './auth/routes.ts'
 import { ServiceBusyError } from './auth/password.ts'
+import { cookieSettings } from './auth/session-token.ts'
 import {
   connectionFailureOf,
   dbErrorContext,
@@ -13,6 +14,10 @@ import { apiBodyLimit, originAndTypeGuard, securityHeaders } from './guards.ts'
 import { checkHealth, type HealthDeps } from './health.ts'
 import { packageRoutes } from './packages/routes.ts'
 import type { PackagesDeps } from './packages/setup.ts'
+import { accountPeopleRoutes } from './people/account-routes.ts'
+import { invitationRoutes } from './people/invitation-routes.ts'
+import type { PeopleStore } from './people/people-store.ts'
+import { DatabaseContractError } from './people/rows.ts'
 import { projectRoutes, type ProjectsDeps } from './projects/routes.ts'
 import { routeOf } from './route-label.ts'
 
@@ -23,6 +28,8 @@ export type { ProjectsDeps } from './projects/routes.ts'
 export interface AppDeps extends HealthDeps {
   readonly auth: AuthDeps
   readonly projects: ProjectsDeps
+  /** The people of accounts and projects, and invitations (decision 0013). */
+  readonly people: PeopleStore
   /** The package catalog, its cache and the install limit, built once at startup. */
   readonly packages: PackagesDeps
 }
@@ -56,9 +63,24 @@ export function createApp(deps: AppDeps): Hono {
   app.get('/api/health', async (c) => c.json(ok(await checkHealth(deps))))
   app.route('/api/auth', authRoutes(deps.auth, logger))
   const context = { sessions: deps.auth.store, appOrigin: deps.auth.appOrigin }
+  const peopleDeps = {
+    people: deps.people,
+    sessions: deps.auth.store,
+    cookie: cookieSettings(deps.auth.appOrigin),
+    logger,
+  }
+  app.route('/api/invitations', invitationRoutes({ ...peopleDeps, address: deps.auth }))
+  app.route('/', accountPeopleRoutes({ ...peopleDeps, projects: deps.projects.store }))
   app.route('/', packageRoutes(deps.packages.catalog, context))
   // Routes under /api/projects/:projectId only through projectRoute (projects/project-route.ts).
-  app.route('/', projectRoutes(deps.projects, { ...context, packages: deps.packages }, logger))
+  app.route(
+    '/',
+    projectRoutes(
+      deps.projects,
+      { ...context, packages: deps.packages, people: deps.people },
+      logger,
+    ),
+  )
 
   app.notFound((c) => c.json(fail('not_found'), 404))
 
@@ -87,7 +109,10 @@ export function createApp(deps: AppDeps): Hono {
       return serviceBusy(c)
     }
     const name = SAFE_NAME.test(error.name) ? error.name : 'Error'
-    logger.error('unhandled request error', { ...context, error: name, status: 500 })
+    // Which function broke its contract, and where: a page reads several, so the route is not enough.
+    const broken =
+      error instanceof DatabaseContractError ? { function: error.fn, returned: error.what } : {}
+    logger.error('unhandled request error', { ...context, error: name, ...broken, status: 500 })
     return c.json(fail('internal_error'), 500)
   })
 

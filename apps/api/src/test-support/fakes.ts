@@ -11,6 +11,7 @@ import {
 import type { AuthStore, SessionUser } from '../auth/auth-store.ts'
 import { createPasswords, type Argon2Hasher } from '../auth/password.ts'
 import { createLogger, type Logger } from '../logger.ts'
+import type { PeopleStore } from '../people/people-store.ts'
 import type { ScopeRunner } from '../projects/project-route.ts'
 import type { ProjectStore } from '../projects/project-store.ts'
 import { testPackagesDeps } from './packages.ts'
@@ -78,6 +79,26 @@ export function scriptedProjectStore(over: Partial<ProjectStore> = {}): ProjectS
   }
 }
 
+/**
+ * A PeopleStore that answers from a script; unscripted calls throw, except the level, which every
+ * project page asks: null (nothing) unless a test says otherwise.
+ */
+export function scriptedPeopleStore(over: Partial<PeopleStore> = {}): PeopleStore {
+  const unexpected = (name: string) => (): Promise<never> =>
+    Promise.reject(new Error(`unexpected people store call: ${name}`))
+  return {
+    projectLevel: () => Promise.resolve(null),
+    accountPeople: unexpected('accountPeople'),
+    accountEvents: unexpected('accountEvents'),
+    addOwner: unexpected('addOwner'),
+    removeOwner: unexpected('removeOwner'),
+    removePerson: unexpected('removePerson'),
+    previewInvitation: unexpected('previewInvitation'),
+    acceptInvitation: unexpected('acceptInvitation'),
+    ...over,
+  }
+}
+
 /** A scope runner that must not be reached. */
 export const unexpectedScope: ScopeRunner = () =>
   Promise.reject(new Error('unexpected runInProjectScope call'))
@@ -97,6 +118,7 @@ export interface TestAppOptions {
   readonly logger?: Logger
   readonly auth?: Partial<AuthDeps>
   readonly projects?: Partial<ProjectsDeps>
+  readonly people?: Partial<PeopleStore>
   readonly packages?: Partial<PackagesDeps>
   readonly hashConcurrency?: number
 }
@@ -132,6 +154,7 @@ export function testApp(options: TestAppOptions = {}): Hono {
     now: () => new Date('2026-01-02T03:04:05.000Z'),
     auth: testAuthDeps(options),
     projects: testProjectsDeps(options.projects),
+    people: scriptedPeopleStore(options.people),
     packages: testPackagesDeps(options.packages),
   }
   return createApp(deps)

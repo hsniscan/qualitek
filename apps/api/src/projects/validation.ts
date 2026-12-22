@@ -18,7 +18,16 @@ import { parseId } from './ids.ts'
 export const RULES = ['required', 'invalid', 'too_long', 'invalid_characters'] as const
 export type Rule = (typeof RULES)[number]
 
-export type Field = 'id' | 'name' | 'code' | 'timezone'
+export type Field =
+  | 'id'
+  | 'name'
+  | 'code'
+  | 'timezone'
+  // People and invitations (decision 0013 §12, people/input.ts).
+  | 'kind'
+  | 'email'
+  | 'roleKeys'
+  | 'partyId'
 
 export interface FieldProblem {
   readonly field: Field
@@ -54,7 +63,7 @@ const unstorable = (value: string): boolean => value.includes('\u0000') || !valu
  * `invalid_characters`: decision 0011 §6 lists only required, too_long and invalid_characters for
  * names.
  */
-const labelRule =
+export const labelRule =
   (max: number) =>
   (name: string): Rule | null => {
     if (unstorable(name)) return 'invalid_characters'

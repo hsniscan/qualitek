@@ -1,0 +1,200 @@
+// The people of one project (decision 0013 §12): the list, parties, invitations and memberships.
+// Every route is registered with projectRoute. Who may do what is decided by the database
+// functions alone (rule 6); a handler only turns their outcome into an answer. The log says which
+// operation, by whom, on which id: never an address, a name, the link or its key.
+import type { Hono } from 'hono'
+import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
+import type { AuthEnv } from '../auth/routes.ts'
+import { withFieldErrors } from '../field-errors.ts'
+import type { Logger } from '../logger.ts'
+import {
+  projectRoute,
+  replyOk,
+  type BeforeScope,
+  type ProjectErrorReply,
+  type ProjectReply,
+  type ProjectRouteDeps,
+  type Validated,
+} from '../projects/project-route.ts'
+import type { FieldProblem } from '../projects/validation.ts'
+import {
+  validateInvitation,
+  validateInvitationId,
+  validateMemberChange,
+  validateMemberId,
+  validateParty,
+  validatePartyChange,
+  validateRoleChoice,
+} from './input.ts'
+import { inviteLink, newInviteKey } from './invite-key.ts'
+import { failureReply } from './outcomes.ts'
+import {
+  addParty,
+  createInvitation,
+  deactivateMember,
+  joinProject,
+  readInvitation,
+  readInvitations,
+  readLevel,
+  readMember,
+  readMembers,
+  readParties,
+  readParty,
+  readRoles,
+  revokeInvitation,
+  setMember,
+  updateParty,
+  type Caller,
+} from './project-people-sql.ts'
+
+export interface ProjectPeopleDeps {
+  readonly appOrigin: string
+  readonly logger: Logger
+}
+
+interface Before {
+  readonly tokenHash: Buffer
+}
+
+/** The database functions find the user from the session themselves (decision 0013 §12). */
+const passTokenHash = <I>(): BeforeScope<I, Before> => {
+  return ({ tokenHash }) => Promise.resolve({ ok: true, value: { tokenHash } })
+}
+
+const NAME_REFUSED: FieldProblem = { field: 'name', rule: 'invalid_characters' }
+const EMAIL_REFUSED: FieldProblem = { field: 'email', rule: 'invalid' }
+
+/** The transaction is over after a refused argument; the error answer rolls it back. */
+const fieldReply = (problem: FieldProblem): ProjectErrorReply => ({
+  ok: false,
+  status: 400,
+  code: 'validation_failed',
+  details: { fields: [problem] },
+})
+
+const forbidden = failureReply('forbidden')
+
+async function people(tx: ScopedDb, caller: Caller): Promise<ProjectReply> {
+  const level = await readLevel(tx, caller)
+  if (level === null) return forbidden
+  const roles = await readRoles(tx, caller)
+  const members = await readMembers(tx, caller)
+  const invitations = await readInvitations(tx, caller)
+  // Last: parties are never deleted, so every party named above is in this list.
+  const parties = await readParties(tx, caller.projectId)
+  return replyOk({ level, members, invitations, parties, roles })
+}
+
+/** One request's handler: the session and project as the database functions take them. */
+type Work<I> = (
+  tx: ScopedDb,
+  caller: Caller,
+  input: I,
+  scope: ProjectScope,
+) => Promise<ProjectReply>
+
+export function projectPeopleRoutes(
+  app: Hono<AuthEnv>,
+  scoped: ProjectRouteDeps,
+  { appOrigin, logger }: ProjectPeopleDeps,
+): void {
+  const write = <I>(
+    path: string,
+    validate: (body: Record<string, unknown>) => Validated<I>,
+    work: Work<I>,
+  ): void => {
+    projectRoute<I, Before>(app, scoped, {
+      method: 'post',
+      path,
+      mode: 'write',
+      validate,
+      beforeScope: passTokenHash<I>(),
+      handler: (tx, scope, input, { tokenHash }) =>
+        work(tx, { tokenHash, projectId: scope.projectId }, input, scope),
+    })
+  }
+  /** The log line of finished work; runs after the commit. */
+  const done =
+    (message: string, scope: ProjectScope, target: Readonly<Record<string, string>>) =>
+    (): void => {
+      logger.info(message, { userId: scope.userId, projectId: scope.projectId, ...target })
+    }
+
+  projectRoute<undefined, Before>(app, scoped, {
+    method: 'get',
+    path: '/people',
+    mode: 'read',
+    beforeScope: passTokenHash<undefined>(),
+    handler: (tx, scope, _input, { tokenHash }) =>
+      people(tx, { tokenHash, projectId: scope.projectId }),
+  })
+
+  write('/parties', validateParty, async (tx, caller, input, scope) => {
+    const called = await withFieldErrors({ p_name: NAME_REFUSED }, () =>
+      addParty(tx, caller, input),
+    )
+    if (!called.ok) return fieldReply(called.problem)
+    const result = called.value
+    if (!result.ok) return failureReply(result.outcome)
+    const party = await readParty(tx, caller.projectId, input.id)
+    const status = result.outcome === 'created' ? 201 : 200
+    return replyOk({ party }, status, done(`party ${result.outcome}`, scope, { partyId: input.id }))
+  })
+
+  write('/parties/update', validatePartyChange, async (tx, caller, input, scope) => {
+    const called = await withFieldErrors({ p_name: NAME_REFUSED }, () =>
+      updateParty(tx, caller, input),
+    )
+    if (!called.ok) return fieldReply(called.problem)
+    if (!called.value.ok) return failureReply(called.value.outcome)
+    const party = await readParty(tx, caller.projectId, input.partyId)
+    return replyOk({ party }, 200, done('party updated', scope, { partyId: input.partyId }))
+  })
+
+  write('/invitations', validateInvitation, async (tx, caller, input, scope) => {
+    const key = newInviteKey()
+    const called = await withFieldErrors({ p_email: EMAIL_REFUSED }, () =>
+      createInvitation(tx, caller, input, key.tokenHash),
+    )
+    if (!called.ok) return fieldReply(called.problem)
+    const result = called.value
+    if (!result.ok) return failureReply(result.outcome)
+    const created = result.outcome === 'created'
+    const invitation = await readInvitation(tx, caller, input.id)
+    // Only the first answer has the link: the key is stored nowhere, and a repeated request made
+    // a new one that opens nothing.
+    const link = created ? inviteLink(appOrigin, key) : null
+    return replyOk(
+      { invitation, link, replaced: result.replaced },
+      created ? 201 : 200,
+      done(`invitation ${result.outcome}`, scope, { invitationId: input.id }),
+    )
+  })
+
+  write('/invitations/revoke', validateInvitationId, async (tx, caller, input, scope) => {
+    const result = await revokeInvitation(tx, caller, input.invitationId)
+    if (!result.ok) return failureReply(result.outcome)
+    return replyOk(null, 200, done('invitation revoked', scope, input))
+  })
+
+  write('/members/update', validateMemberChange, async (tx, caller, input, scope) => {
+    const result = await setMember(tx, caller, input)
+    if (!result.ok) return failureReply(result.outcome)
+    const { memberId } = input
+    const member = await readMember(tx, caller, { memberId })
+    return replyOk({ member }, 200, done('member updated', scope, { memberId }))
+  })
+
+  write('/members/deactivate', validateMemberId, async (tx, caller, input, scope) => {
+    const result = await deactivateMember(tx, caller, input.memberId)
+    if (!result.ok) return failureReply(result.outcome)
+    return replyOk(null, 200, done('member deactivated', scope, input))
+  })
+
+  write('/members/join', validateRoleChoice, async (tx, caller, input, scope) => {
+    const result = await joinProject(tx, caller, input)
+    if (!result.ok) return failureReply(result.outcome)
+    const member = await readMember(tx, caller, { userId: scope.userId })
+    return replyOk({ member }, 200, done('member joined', scope, { memberId: member.id }))
+  })
+}
