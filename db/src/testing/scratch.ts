@@ -58,11 +58,14 @@ const ROLE_WAIT_MS = 150
 /**
  * Two runs changed the same role at once (PostgreSQL has no code of its own for it), or the real
  * application role has a temporary table open in another run's database: the runner counts what
- * the role owns on the whole server. A test of that refusal uses a throwaway role.
+ * the role owns on the whole server. A test of that refusal uses a throwaway role. And on a new
+ * server two runs can both find no role and both create it, or both add it to the group.
  */
 const isRoleCollision = (error: unknown): boolean =>
   error instanceof Error &&
   (error.message === 'tuple concurrently updated' ||
+    /unique constraint "pg_auth(id|_members)_/.test(error.message) ||
+    /^role "[^"]+" already exists$/.test(error.message) ||
     (error.message.includes('owns objects') && error.message.includes(settings().app.user)))
 
 /**
