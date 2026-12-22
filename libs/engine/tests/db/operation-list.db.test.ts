@@ -3,11 +3,16 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { effectiveAccess, listOperations } from '../../src/index.ts'
+import { sql } from '@qualitek/db/query'
+import type { ScopedDb } from '@qualitek/db/query'
+import { effectiveAccess, listOperations, rowFilter } from '../../src/index.ts'
 import type { Access, ListedOperation, OperationPage, PeopleLevel } from '../../src/index.ts'
 import { access, COMPILED } from './definition.ts'
+import { FETCHED_RECORDS } from '../../src/access/operation-list.ts'
 import { person } from '../support.ts'
-import { openTestDatabase, record } from './world.ts'
+import { addOperations as writeOperations } from './operations.ts'
+import type { TestOperation } from './operations.ts'
+import { openTestDatabase, record, rowsOf } from './world.ts'
 import type { TestDatabase, TestRecord, World } from './world.ts'
 
 let db: TestDatabase
@@ -16,48 +21,14 @@ beforeAll(async () => {
 })
 afterAll(() => db.close())
 
-interface Operation {
-  readonly id: string
-  readonly kind: string
-  readonly changes: readonly TestRecord[]
-  readonly reverts?: string
-}
-
 /** The project at hand, from 1: an id belongs to one operation of the whole database. */
 let projects = 0
 /** Ids in the order they are made: the n-th of a project is newer than every one before it. */
 const idAt = (n: number): string =>
   `0190a000-${String(projects).padStart(4, '0')}-7000-8000-${String(n).padStart(12, '0')}`
 
-async function addOperations(world: World, all: readonly Operation[]): Promise<void> {
-  const { accountId, projectId, userId } = world
-  const place = [accountId, projectId, userId]
-  await db.owner.query(
-    `insert into operation (id, account_id, project_id, kind, actor_id, created_by, reverts_operation_id, detail,
-                            created_at, started_at)
-     select id, $1, $2, kind, $3, $3, undone, '{"action":"party_added"}',
-            now() - n * interval '1 minute', now() - n * interval '1 minute'
-       from unnest($4::uuid[], $5::text[], $6::uuid[]) with ordinality u (id, kind, undone, n)`,
-    [
-      ...place,
-      all.map(({ id }) => id),
-      all.map(({ kind }) => kind),
-      all.map((o) => o.reverts ?? null),
-    ],
-  )
-  // two fields of every record: a record is counted once
-  const changes = all.flatMap(({ id, changes: records }) =>
-    records.flatMap((r) => [
-      [id, r.id, 'note'],
-      [id, r.id, 'cost'],
-    ]),
-  )
-  await db.owner.query(
-    `insert into record_change (account_id, project_id, created_by, operation_id, record_id, path)
-     select $1, $2, $3, * from unnest($4::uuid[], $5::uuid[], $6::text[])`,
-    [...place, ...[0, 1, 2].map((i) => changes.map((change) => change[i]))],
-  )
-}
+const addOperations = (world: World, all: readonly TestOperation[]): Promise<void> =>
+  writeOperations(db.owner, world, all)
 
 async function project(): Promise<{
   world: World
@@ -164,12 +135,126 @@ describe('who sees which operation', () => {
     expect(ids(await list(world, boss))).toEqual([4, 3, 2, 1].map(idAt))
   })
 
+  it.each([
+    ['of those asked one by one', 0],
+    ['of the older ones', 200],
+  ])('a type the person does not read, beside one they do: %s', async (_name, newer) => {
+    const { world, us, ours } = await project()
+    const card = record('sheet', { party: us, created: us })
+    await db.add(world, [card])
+    await addOperations(world, [
+      { id: idAt(1), kind: 'edit', changes: [card] },
+      { id: idAt(2), kind: 'bulk_edit', changes: [ours, card] },
+      { id: idAt(3), kind: 'revert', changes: [card], reverts: idAt(1) },
+      ...Array.from({ length: newer }, (_v, i) => i + 4).map((n) => ({
+        ...{ id: idAt(n), kind: 'edit', changes: [] },
+      })),
+    ])
+    const told = async (roles: readonly string[], partyId: string | null): Promise<unknown> =>
+      (await list(world, access(roles, { partyId }))).map(({ id, records }) => [id, records])
+    expect(await told(['near'], us)).toEqual([
+      [idAt(3), 1],
+      [idAt(2), 2],
+      [idAt(1), 1],
+    ])
+    // one role with its own records, one that sees all of the types it reads
+    expect(await told(['near_jobs'], us)).toEqual([[idAt(2), 1]])
+    expect(await told(['all_jobs'], null)).toEqual([[idAt(2), 1]])
+  })
+
+  it('the statement stays in the project by itself, not only by the policy of the tables', async () => {
+    const add = async (): Promise<World & { us: string }> => {
+      const { world, us, ours } = await project()
+      const older = Array.from({ length: 200 }, (_v, i) => i + 5)
+      await addOperations(world, [
+        { id: idAt(1), kind: 'edit', changes: [ours] },
+        { id: idAt(2), kind: 'membership', changes: [] },
+        { id: idAt(3), kind: 'definition_change', changes: [] },
+        { id: idAt(4), kind: 'revert', changes: [], reverts: idAt(3) },
+        ...older.map((n) => ({
+          id: idAt(n),
+          kind: n % 50 === 0 ? 'membership' : 'edit',
+          changes: [],
+        })),
+      ])
+      return { ...world, us }
+    }
+    const [first, second] = [await add(), await add()]
+    for (const world of [first, second]) {
+      const who = { access: access(['near'], { partyId: world.us }), people: 'owner' } as const
+      const viewer = { ...who, access: { ...who.access, definition: 'view' as const } }
+      const ask = (tx: ScopedDb): Promise<readonly ListedOperation[]> =>
+        listOperations(tx, viewer, { limit: 50 }, world)
+      const seen = await db.inScope(world, ask)
+      expect(seen).toHaveLength(8)
+      expect(await db.asOwner(ask)).toEqual(seen)
+    }
+  })
+
   it('a kind that is not known is shown to nobody', async () => {
     const { world, ours } = await project()
     await db.owner.query('alter table operation drop constraint operation_kind_check')
     await addOperations(world, [{ id: idAt(1), kind: 'something_new', changes: [ours] }])
     const boss = effectiveAccess(COMPILED, person([], { accountOwner: true, isMember: false }))
     expect(await list(world, boss, 'owner')).toEqual([])
+  })
+})
+
+describe('a page that cannot be asked', () => {
+  it.each([
+    ...[0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 1_001].map((limit) => ({ limit })),
+    { limit: '5' as unknown as number },
+    ...['', 'abc', `${idAt(1)} `, `{${idAt(1)}}`].map((before) => ({ limit: 5, before })),
+  ])('%j is refused before the database is asked', async (page) => {
+    const nobody = undefined as unknown as ScopedDb
+    const viewer = { access: access(['near']), people: null }
+    const at = { projectId: randomUUID() }
+    await expect(listOperations(nobody, viewer, page, at)).rejects.toThrow(RangeError)
+  })
+})
+
+describe('whoever sees more records than are fetched', () => {
+  it('is given the same: only operations on a record they see, and the number of those', async () => {
+    const { world, us, ours, theirs, gone } = await project()
+    // with `ours` one more than are fetched, so the operations are walked
+    const more = Array.from({ length: FETCHED_RECORDS }, () => record('job', { party: us }))
+    await db.add(world, more)
+    const [second, third] = more as [TestRecord, TestRecord]
+    const changesOf = (n: number): readonly TestRecord[] => {
+      if (n > 60) return n % 2 === 0 ? [theirs] : []
+      if (n % 10 === 0) return [ours, theirs, second, third, gone]
+      if (n % 10 === 5) return [third]
+      return n % 10 === 6 ? [gone] : [theirs]
+    }
+    const operations = Array.from({ length: 260 }, (_v, i) => i + 1).map((n) => ({
+      ...{ id: idAt(n), kind: 'edit', changes: changesOf(n) },
+    }))
+    await addOperations(world, operations)
+    const near = access(['near'], { partyId: us })
+    const visible = await db.inScope(world, async (tx) => {
+      const grant = near.record('job', 'read')
+      if (grant === null) throw new Error('no grant')
+      const { covers } = rowFilter(grant, world)
+      return rowsOf<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from record r where ${covers('r')}`,
+      )
+    })
+    expect(visible).toEqual([{ n: FETCHED_RECORDS + 1 }])
+    const expected = [60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5].map((n) => [
+      idAt(n),
+      n % 10 === 0 ? 3 : 1,
+    ])
+    const told = async (page: OperationPage): Promise<unknown> =>
+      (await list(world, near, null, page)).map(({ id, records }) => [id, records])
+    expect(await told({ limit: 50 })).toEqual(expected)
+    expect(await told({ limit: 4, before: idAt(50) })).toEqual(expected.slice(3, 7))
+    // one record fewer and they are fetched: the other way, the same answer
+    await db.owner.query('update record set deleted_at = now(), deleted_by = $2 where id = $1', [
+      more.at(-1)?.id,
+      world.userId,
+    ])
+    expect(await told({ limit: 50 })).toEqual(expected)
   })
 })
 

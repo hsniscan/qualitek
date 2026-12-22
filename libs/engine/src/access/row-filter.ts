@@ -12,6 +12,7 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { RawBuilder } from '@qualitek/db/query'
+import { requireGrant } from './grant.ts'
 import type { Grant, GrantAction } from './grant.ts'
 import { rowMarks } from './row-marks.ts'
 import type { PermitMark, RowMarks } from './row-marks.ts'
@@ -22,7 +23,10 @@ import { holds, opens } from './way-probes.ts'
 import { waySets } from './way-sets.ts'
 
 /** The answers for one row in the order of the questions; null: a way that did not open it, or a row not asked. */
-export type MarkColumn = readonly (boolean | null)[] | null
+type Answers = readonly (boolean | null)[] | null
+
+/** What stands in the column: the stamp of the filter that made it, and the answers. */
+export type MarkColumn = readonly [stamp: number, answers: Answers]
 
 export interface RowFilter<A extends GrantAction = GrantAction> {
   readonly grant: Grant<A>
@@ -32,7 +36,10 @@ export interface RowFilter<A extends GrantAction = GrantAction> {
   readonly covers: (alias: string) => Condition
   /** One column; `alias` is a row of `record` with its id, type, project, party columns and deleted_at. */
   readonly marks: (alias: string) => RawBuilder<MarkColumn>
-  /** The value of that column, read back. */
+  /**
+   * The value of that column, read back. That of any other filter is an error, also of one made with the same grant: in
+   * a row that carries the marks of a list and of its links side by side, make a filter for each of them.
+   */
   readonly marksOf: (value: unknown) => RowMarks<A>
 }
 
@@ -66,10 +73,13 @@ function askedOf({ perWay, ways, partyId }: Questions, alias: string, at: InProj
   })
 }
 
-/** What the answers of one permit say; none of them is asked when it covers everything. */
-function markOf(questions: Questions | null, answers: MarkColumn): PermitMark {
-  if (questions === null) return true
+/**
+ * What the answers of one permit say; none of them is asked when it covers everything. A row without answers is deleted
+ * or of another type: no permit covers it, not even one for every record.
+ */
+function markOf(questions: Questions | null, answers: Answers): PermitMark {
   if (answers === null) return false
+  if (questions === null) return true
   if (!questions.perWay) return answers[0] === true
   const opened = answers.flatMap((whole, way) => (whole === null ? [] : [{ way, whole }]))
   return opened.length === 0 ? false : opened
@@ -110,14 +120,17 @@ export function coversRow(grant: Grant, alias: string, at: InProject): Condition
   )
 }
 
-const isMarkColumn = (value: unknown, length: number): value is MarkColumn =>
+const isAnswers = (value: unknown, length: number): value is Answers =>
   value === null ||
   (Array.isArray(value) &&
     value.length === length &&
     value.every((v) => v === null || typeof v === 'boolean'))
 
+/** Never the same twice while the process runs, and nothing else reads the column of a statement it sent. */
+let stamps = 0
+
 /** The marks out of the answers, which stand one after the other in the order of the permits. */
-function readAnswers(value: MarkColumn, questions: readonly (Questions | null)[]): PermitMark[] {
+function readAnswers(value: Answers, questions: readonly (Questions | null)[]): PermitMark[] {
   let start = 0
   return questions.map((asked) => {
     const answers = value === null ? null : value.slice(start, start + countOf(asked))
@@ -127,6 +140,9 @@ function readAnswers(value: MarkColumn, questions: readonly (Questions | null)[]
 }
 
 export function rowFilter<A extends GrantAction>(grant: Grant<A>, at: InProject): RowFilter<A> {
+  requireGrant(grant)
+  stamps += 1
+  const stamp = stamps
   const questions = grant.permits.map(questionsOf)
   const length = questions.reduce((sum, q) => sum + countOf(q), 0)
   const scope = inScope(grant, at)
@@ -137,11 +153,14 @@ export function rowFilter<A extends GrantAction>(grant: Grant<A>, at: InProject)
     covers: (alias) => both(exists(alias), scope(alias)),
     marks: (alias) => {
       const answers = questions.flatMap((q) => (q === null ? [] : askedOf(q, alias, at)))
-      return sql<MarkColumn>`case when ${exists(alias)} then array[${sql.join(answers)}]::boolean[] end`
+      return sql<MarkColumn>`jsonb_build_array(${stamp}::int8,
+        case when ${exists(alias)} then array[${sql.join(answers)}]::boolean[] end)`
     },
     marksOf: (value) => {
-      if (!isMarkColumn(value, length)) throw new Error('row filter: not the marks of this filter')
-      return rowMarks(grant, readAnswers(value, questions))
+      const [made, answers, ...more] = Array.isArray(value) ? (value as readonly unknown[]) : []
+      if (made !== stamp || more.length > 0 || !isAnswers(answers, length))
+        throw new Error('row filter: not the marks of this filter')
+      return rowMarks(grant, readAnswers(answers, questions))
     },
   }
 }

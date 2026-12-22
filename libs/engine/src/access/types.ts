@@ -162,6 +162,8 @@ export interface CompiledType {
 export interface CompiledField {
   readonly path: string
   readonly kind: 'value' | 'group' | 'link' | 'table'
+  /** Of a link: it is worked out (a rollup) and not stored as links. */
+  readonly engineWritten: boolean
   readonly to: string | undefined
   readonly items: ReadonlySet<string>
   readonly inner: ReadonlyMap<string, CompiledField>

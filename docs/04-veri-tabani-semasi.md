@@ -371,7 +371,7 @@ Bir saniyelik hedef (karar 0009) tek kullanıcıda dizinsiz de tutuyor; eşzaman
 
 Bir süzgeç dizininin gerçekten kullanıldığı, satır güvenliği açık ve uygulama rolüyle `EXPLAIN` ile sınanır; koşulun `Index Cond` içinde görünmesi gerekir, dizin adının planda geçmesi yetmez.
 
-**Kapsamlı liste (4-3a).** Dar kapsamlı kişinin listesi, sayısı, bağdan süzme ve sıralaması ve işlem listesi, gerçek paketlerin tanımıyla ve satır güvenliği açık ölçüldü: 750 ms sınırının (iki izinde 1.200 ms) altındadır. Yazım kuralları ve tablo karar 0014 §8'dedir; ölçüm `node bench/access/run.ts` ile yinelenir (kendi geçici veri tabanını açar ve siler, yaklaşık üç dakika).
+**Kapsamlı liste (4-3a).** Dar kapsamlı kişinin listesi, sayısı, bağdan süzme ve sıralaması ve işlem listesi, gerçek paketlerin tanımıyla ve satır güvenliği açık ölçüldü: 750 ms sınırının (iki izinde 1.200 ms) altındadır. Tek istisna, 10.000'den çok kaydı görüp hiçbirinin işlemi olmayan kişinin işlem listesidir (yüklü makinede yaklaşık 1,1 saniye); hazır rollerde böyle kişi yoktur. Yazım kuralları ve tablo karar 0014 §8'dedir; ölçüm `node bench/access/run.ts` ile yinelenir (kendi geçici veri tabanını açar ve siler, yaklaşık üç dakika).
 
 **Toplanan değerler.** Tanımdan bir bağımlılık haritası çıkarılır: hangi alan değişince hangi kaydın hangi toplamı yenilenir. Değişiklik yazıldığında etkilenen toplamlar iş kuyruğuna girer ve saniyeler içinde `derived` sütununa yazılır. Toplu işlemlerde aynı kayıt için tek yenileme yapılır.
 

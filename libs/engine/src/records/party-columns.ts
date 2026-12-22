@@ -50,10 +50,16 @@ export interface PartyMismatch {
   readonly type: string
 }
 
+/** Whether a column is not what writePartyColumns makes of the data; data that is no id is found, not an error. */
+const differs = (column: RawBuilder<unknown>, value: RawBuilder<unknown>): RawBuilder<boolean> =>
+  sql<boolean>`case when ${value} is null then ${column} is not null
+                    when pg_input_is_valid(${value}, 'uuid') then ${column} is distinct from (${value})::uuid
+                    else true end`
+
 /**
  * The records whose columns do not say what their data does, deleted ones too: none, unless something wrote past
  * writePartyColumns or the party field of a type changed under its records. Run by the tests and after a backup is
- * loaded. Compared as text, so data that is no id is found instead of ending the query.
+ * loaded.
  */
 export async function findPartyMismatches(
   tx: ScopedDb,
@@ -64,8 +70,8 @@ export async function findPartyMismatches(
   const { rows } = await sql<PartyMismatch>`
     select r.id, r.type from record r left join ${fieldsByType(compiled)} on f.type = r.type
      where r.project_id = ${projectId}::uuid
-       and (r.party_id::text is distinct from lower(r.data ->> f.first)
-            or r.second_party_id::text is distinct from lower(r.data ->> f.second))
+       and (${differs(sql`r.party_id`, sql`r.data ->> f.first`)}
+            or ${differs(sql`r.second_party_id`, sql`r.data ->> f.second`)})
      order by r.id limit ${limit}`.execute(tx)
   return rows
 }

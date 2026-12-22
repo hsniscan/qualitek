@@ -13,6 +13,8 @@ export type TypeName = (typeof TYPES)[number]
 
 const reads = Object.fromEntries(TYPES.map((type) => [type, ['read', 'export']]))
 
+const readsJobs = { job: reads['job'], call: reads['call'] }
+
 export const FILTER_DEFINITION = change(
   DEFINITION,
   { at: ['record_types', 'card', 'fields', 'scan'], set: { type: 'file', label } },
@@ -53,6 +55,9 @@ export const FILTER_DEFINITION = change(
     at: ['roles', 'all'],
     set: role({ records: reads, hidden_fields: { job: ['cost'], card: ['scan'] } }),
   },
+  // read jobs and calls and nothing of the other types
+  { at: ['roles', 'near_jobs'], set: role({ party_scope: 'own', records: readsJobs }) },
+  { at: ['roles', 'all_jobs'], set: role({ records: readsJobs }) },
 )
 
 export const COMPILED: CompiledAccess = compileAccess(FILTER_DEFINITION)

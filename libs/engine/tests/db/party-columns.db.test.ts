@@ -120,6 +120,23 @@ describe('findPartyMismatches', () => {
     expect(some).toHaveLength(2)
   })
 
+  it('an id written another way is the same id, and what the database does not read as one is not', async () => {
+    const plain = one.replaceAll('-', '')
+    const same = [plain, `{${one}}`, `{${plain}}`, one.toUpperCase()].map((owner) =>
+      record('job', { data: { owner } }),
+    )
+    await db.add(world, same)
+    await write(...same)
+    for (const job of same) expect(await columns(job)).toMatchObject({ party_id: one })
+    expect(await mismatches()).toEqual([])
+    const wrong = ['', ` ${one}`, `{${one}`, { id: one }, [one], 7, true, `{${two}}`].map((owner) =>
+      record('job', { data: { owner }, party: one }),
+    )
+    const empty = record('job', { data: { owner: null } })
+    await db.add(world, [...wrong, empty])
+    expect(await mismatches()).toEqual(wrong.map(({ id }) => id).sort())
+  })
+
   it('a definition without record types: every party column is one too many', async () => {
     const left = record('job', { party: one })
     await db.add(world, [left, record('job')])

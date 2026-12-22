@@ -74,6 +74,18 @@ describe('the sets are worked out once', () => {
     expect(plan).not.toMatch(/Semi Join|Join Filter: \(?r\.id/u)
   })
 
+  it('and the marks are asked of the rows that are given, not worked out as a set once more', async () => {
+    const grant = near.record('job', 'read')
+    if (grant === null) throw new Error('no grant')
+    const rows = rowFilter(grant, world)
+    // without a filter the database expects many rows and would hash everything the ways open for a page of them
+    const plan = await planOf(
+      sql`select r.id, ${rows.marks('r')} as marks from record r where ${rows.covers('r')} order by r.key limit 100`,
+    )
+    expect(subplans(plan), plan).toEqual({ hashed: 1, repeated: [] })
+    expect(plan).toMatch(/EXISTS\(SubPlan \d+\)/u)
+  })
+
   it('for a value read through a link', async () => {
     const grant = near.record('job', 'read')
     const steps = grant && queryPath(near, grant, 'doc.title')

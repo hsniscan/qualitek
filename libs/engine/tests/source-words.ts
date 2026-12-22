@@ -28,12 +28,14 @@ function namesProperty(node: ts.Identifier): boolean {
 const asId = (name: string): string =>
   name.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`)
 
-export function sourceWords(text: string): string[] {
+/** With `camelCase` false a name of the language stays as it is written: `partyId` is not `party_id`. */
+export function sourceWords(text: string, { camelCase = true } = {}): string[] {
   const words: string[] = []
   const walk = (node: ts.Node): void => {
     if (isText(node) && !isModulePath(node))
       words.push(...(node.text.match(/[A-Za-z][A-Za-z0-9_]*/gu) ?? []))
-    if (ts.isIdentifier(node) && namesProperty(node)) words.push(asId(node.text))
+    if (ts.isIdentifier(node) && namesProperty(node))
+      words.push(camelCase ? asId(node.text) : node.text)
     ts.forEachChild(node, walk)
   }
   // with parents: what a name means depends on where it stands

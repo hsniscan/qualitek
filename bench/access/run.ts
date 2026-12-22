@@ -35,7 +35,9 @@ interface Result {
   readonly limit: number
 }
 
-const pg = createRequire(new URL('../../libs/engine/package.json', import.meta.url))('pg') as typeof import('pg')
+const pg = createRequire(new URL('../../libs/engine/package.json', import.meta.url))('pg') as {
+  readonly Pool: new (config: object) => Parameters<typeof createKysely>[0]
+}
 const definition = readRealDefinition({ example: true })
 const roles = definition['roles'] as Record<string, object>
 /** Sees welds and nothing else: with many of them and no operation on any, the whole history is walked in vain. */

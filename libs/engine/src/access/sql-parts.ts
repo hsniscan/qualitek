@@ -63,6 +63,6 @@ export const inSet = (value: Fragment, ids: Fragment): Condition =>
 
 export const NO_IDS: Fragment = sql`select null::uuid where false`
 
-/** One select out of many; none gives no row. */
+/** One select out of many; none gives no row. Not `union all`: with it the list of operations took 3 seconds at times. */
 export const union = (sets: readonly Fragment[]): Fragment =>
   sets.length === 0 ? NO_IDS : sql`${sql.join(sets, sql` union `)}`

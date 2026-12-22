@@ -4,7 +4,10 @@
  * the same rows. The record types are those of the ready packages with the party access of tools/fixtures/access_example.json.
  */
 import { randomUUID } from 'node:crypto'
-import type pg from 'pg'
+import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
+
+/** pg is a dependency of the packages, not of the root this folder belongs to. */
+type Client = Awaited<ReturnType<ScratchDatabase['owner']>>
 
 export const WELDS = 100_000
 const OPERATIONS = 50_000
@@ -157,7 +160,7 @@ const LINKS: readonly Link[] = [
 
 const quoted = (text: string): string => `'${text}'`
 
-async function loadRecords(client: pg.ClientBase, at: Loaded, version: string, user: string): Promise<void> {
+async function loadRecords(client: Client, at: Loaded, version: string, user: string): Promise<void> {
   for (const k of KINDS) {
     const [party, second, created] = [k.party, k.second, k.created ?? quoted(PARTY.main)]
     await client.query(`
@@ -181,7 +184,7 @@ async function loadRecords(client: pg.ClientBase, at: Loaded, version: string, u
  * first tenth, those of subIdle and subFew in none. The tenth newest operation is an import of 5,000 welds, five
  * fields each, so it stands on the first page of everybody who sees one of them.
  */
-async function loadHistory(client: pg.ClientBase, at: Loaded, user: string): Promise<void> {
+async function loadHistory(client: Client, at: Loaded, user: string): Promise<void> {
   await client.query(`
     insert into operation (id, account_id, project_id, kind, actor_id, created_by)
     select ('0190a000-' || substr(lpad(to_hex(n), 12, '0'), 1, 4) || '-7000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
@@ -209,7 +212,7 @@ async function loadHistory(client: pg.ClientBase, at: Loaded, user: string): Pro
 }
 
 /** Fills a freshly migrated database, as its owner. */
-export async function load(client: pg.ClientBase): Promise<Loaded> {
+export async function load(client: Client): Promise<Loaded> {
   const [accountId, projectId, user, version] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
   const at = { accountId, projectId }
   await client.query(FUNCTIONS)
