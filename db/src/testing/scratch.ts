@@ -220,7 +220,13 @@ export const PG = {
   appendOnly: 'QK001',
   frozenRow: 'QK002',
   writeOnce: 'QK003',
+  /** The answer needs a snapshot taken after a lock: READ COMMITTED only. */
+  readCommittedRequired: 'QK012',
   installRule: 'QK013',
   /** The last active owner of an account cannot be taken away (0011). */
   lastOwner: 'QK014',
+  /** One person approves one record for one party (0019). */
+  twoParties: 'QK015',
+  /** The point's attempt was rejected or revoked (0019). */
+  closedAttempt: 'QK016',
 } as const

@@ -275,7 +275,7 @@ export async function writeRecord(
   user: User,
   at: Place,
   definitionId: string,
-): Promise<void> {
+): Promise<string> {
   const id = randomUUID()
   await client.query(
     `insert into record (id, account_id, project_id, type, key, definition_version_id, created_by,
@@ -283,6 +283,7 @@ export async function writeRecord(
      values ($1, $2, $3, 'sample_type', $4, $5, $6, $6)`,
     [id, at.accountId, at.projectId, `key_${id}`, definitionId, user.id],
   )
+  return id
 }
 
 /**

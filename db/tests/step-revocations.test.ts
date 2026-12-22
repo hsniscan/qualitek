@@ -11,6 +11,7 @@ import { PG, attempt, createScratchDatabase, inSession, teardown } from '../src/
 import type { Outcome, ScratchDatabase } from '../src/testing/scratch.ts'
 import { buildRow, insertStatement, newUser, seedTenant } from './helpers/seed.ts'
 import type { Row, Tenant } from './helpers/seed.ts'
+import { ACTING_ROLES } from './helpers/steps.ts'
 
 let db: ScratchDatabase
 let owner: pg.Client
@@ -54,6 +55,9 @@ const update = (sql: string, values: readonly unknown[]): Promise<Outcome> =>
 /** A day ago: decisions written with now() or new Date() come after it (decided_at >= submitted_at). */
 const SUBMITTED_AT = new Date(Date.now() - 86_400_000)
 
+/** Every decision carries the roles it was made with (0019; step-decided-as.test.ts). */
+const ROLES = `decided_role_keys = '{sample_approver}'`
+
 const submitted = (step: string): Row => ({
   step,
   status: 'submitted',
@@ -65,6 +69,7 @@ const decided = (step: string, status: string, by = y): Row => ({
   status,
   decided_by: by,
   decided_at: new Date(),
+  decided_role_keys: ACTING_ROLES,
 })
 
 /** The revoke row for an approved row: the same attempt, decided by `by`. */
@@ -79,6 +84,7 @@ const revokeOf = (approved: Row, by = y): Row => ({
   status: 'revoked',
   decided_by: by,
   decided_at: new Date(),
+  decided_role_keys: ACTING_ROLES,
   revokes_step_instance_id: approved['id'],
 })
 
@@ -105,10 +111,10 @@ describe('one decision per attempt', () => {
       const other = await insertStep(submitted(step))
       expect(other).toMatchObject(done)
       expect(
-        await update(`status = 'rejected', decided_by = $2, decided_at = now() where id = $1`, [
-          other.id,
-          y,
-        ]),
+        await update(
+          `status = 'rejected', decided_by = $2, decided_at = now(), ${ROLES} where id = $1`,
+          [other.id, y],
+        ),
       ).toMatchObject(duplicate)
     })
   })
@@ -131,11 +137,10 @@ describe('a decision never predates its submission', () => {
       ).toMatchObject(refusedByCheck)
       const row = await insertStep(submitted(freshStep()))
       expect(
-        await update(`status = 'approved', decided_by = $2, decided_at = $3 where id = $1`, [
-          row.id,
-          y,
-          early,
-        ]),
+        await update(
+          `status = 'approved', decided_by = $2, decided_at = $3, ${ROLES} where id = $1`,
+          [row.id, y, early],
+        ),
       ).toMatchObject(refusedByCheck)
     })
   })
@@ -164,10 +169,10 @@ describe('revocation', () => {
     await asTenant(async () => {
       const row = await insertStep(submitted(freshStep()))
       expect(
-        await update(`status = 'revoked', decided_by = $2, decided_at = now() where id = $1`, [
-          row.id,
-          y,
-        ]),
+        await update(
+          `status = 'revoked', decided_by = $2, decided_at = now(), ${ROLES} where id = $1`,
+          [row.id, y],
+        ),
       ).toMatchObject(refusedByCheck)
       expect(
         await update('revokes_step_instance_id = $2 where id = $1', [row.id, row.id]),
@@ -253,10 +258,10 @@ describe('revocation', () => {
       expect(await insertStep(revokeOf(approved))).toMatchObject(done)
       const next = await insertStep({ ...submitted(step), attempt_no: 2 })
       expect(
-        await update(`status = 'approved', decided_by = $2, decided_at = now() where id = $1`, [
-          next.id,
-          y,
-        ]),
+        await update(
+          `status = 'approved', decided_by = $2, decided_at = now(), ${ROLES} where id = $1`,
+          [next.id, y],
+        ),
       ).toMatchObject(done)
     })
   })

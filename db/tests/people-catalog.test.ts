@@ -308,6 +308,7 @@ describe("the caller's temporary tables and types", () => {
          create temp table invitation (project_id uuid, party_id uuid);
          create temp table record (project_id uuid, party_id uuid);
          create temp table step_point (project_id uuid, party_id uuid);
+         create temp table step_instance (project_id uuid, decided_party_id uuid);
          create temp table state_history (project_id uuid, held_by_party_id uuid);
          create temp table operation (id uuid);
          create temp table app_user (id uuid, email text);

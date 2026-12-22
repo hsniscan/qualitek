@@ -10,6 +10,7 @@ import { PG, attempt, createScratchDatabase, inSession, teardown } from '../src/
 import type { Outcome, ScratchDatabase } from '../src/testing/scratch.ts'
 import { buildRow, insertStatement, newUser, seedTenant } from './helpers/seed.ts'
 import type { Row, Tenant } from './helpers/seed.ts'
+import { ACTING_ROLES } from './helpers/steps.ts'
 
 let db: ScratchDatabase
 let owner: pg.Client
@@ -48,12 +49,15 @@ const refusedByCheck = { ok: false, code: PG.checkViolation }
 
 /** A day ago, so a decision written with now() or new Date() comes after it. */
 const SUBMITTED_AT = new Date(Date.now() - 86_400_000)
+/** Every decision carries the roles it was made with (0019; step-decided-as.test.ts). */
+const ROLES = `decided_role_keys = '{sample_approver}'`
 const submitted = (): Row => ({ status: 'submitted', submitted_by: x, submitted_at: SUBMITTED_AT })
 const decided = (status: string, by: string): Row => ({
   ...submitted(),
   status,
   decided_by: by,
   decided_at: new Date(),
+  decided_role_keys: ACTING_ROLES,
 })
 
 describe('reproduced holes are closed', () => {
@@ -79,10 +83,10 @@ describe('reproduced holes are closed', () => {
       // By the submitter: separation of duty; by someone else: no submitted_at.
       for (const by of [x, y]) {
         expect(
-          await update(`status = 'approved', decided_by = $2, decided_at = now() where id = $1`, [
-            draft.id,
-            by,
-          ]),
+          await update(
+            `status = 'approved', decided_by = $2, decided_at = now(), ${ROLES} where id = $1`,
+            [draft.id, by],
+          ),
           by,
         ).toMatchObject(refusedByCheck)
       }
@@ -96,10 +100,10 @@ describe('reproduced holes are closed', () => {
       ).toMatchObject(refusedByCheck)
       const row = await insertStep({ separation_of_duty: true, ...submitted() })
       expect(
-        await update(`status = 'approved', decided_by = $2, decided_at = now() where id = $1`, [
-          row.id,
-          x,
-        ]),
+        await update(
+          `status = 'approved', decided_by = $2, decided_at = now(), ${ROLES} where id = $1`,
+          [row.id, x],
+        ),
       ).toMatchObject(refusedByCheck)
     })
   })
@@ -162,15 +166,18 @@ describe('status and decision columns agree (CHECK constraints)', () => {
     ['approved without a decision', (): Row => ({ ...submitted(), status: 'approved' })],
     [
       'a decision on a submitted row',
-      (): Row => ({ ...submitted(), decided_by: y, decided_at: new Date() }),
+      (): Row => ({ ...decided('approved', y), status: 'submitted' }),
     ],
     ['a decider without a time', (): Row => ({ ...decided('approved', y), decided_at: null })],
-    ['a time without a decider', (): Row => ({ ...decided('rejected', y), decided_by: null })],
+    [
+      'a time without a decider',
+      (): Row => ({ ...decided('rejected', y), decided_by: null, decided_role_keys: null }),
+    ],
     ['submitted without submitted_at', (): Row => ({ ...submitted(), submitted_at: null })],
     ['a draft with submitted_at', (): Row => ({ status: 'draft', submitted_at: new Date() })],
     [
       'a draft with a decision',
-      (): Row => ({ status: 'draft', decided_by: y, decided_at: new Date() }),
+      (): Row => ({ ...decided('approved', y), status: 'draft', submitted_at: null }),
     ],
     ['revoked without a decision', (): Row => ({ ...submitted(), status: 'revoked' })],
   ])('refuses %s', async (_label, overrides) => {
@@ -199,10 +206,10 @@ describe('the legitimate flow', () => {
         await update(`status = 'submitted', submitted_at = now() where id = $1`, [row.id]),
       ).toMatchObject({ ok: true, rowCount: 1 })
       expect(
-        await update(`status = 'approved', decided_by = $2, decided_at = now() where id = $1`, [
-          row.id,
-          y,
-        ]),
+        await update(
+          `status = 'approved', decided_by = $2, decided_at = now(), ${ROLES} where id = $1`,
+          [row.id, y],
+        ),
       ).toMatchObject({ ok: true, rowCount: 1 })
       expect(await update(`due_at = now() where id = $1`, [row.id])).toMatchObject(frozen)
     })
@@ -214,17 +221,17 @@ describe('the legitimate flow', () => {
       expect(
         await update(
           `status = 'rejected', decided_by = $2, decided_at = now(), reject_cause = 'sample_cause',
-           reject_note = 'note' where id = $1`,
+           reject_note = 'note', ${ROLES} where id = $1`,
           [first.id, y],
         ),
       ).toMatchObject({ ok: true, rowCount: 1 })
       const second = await insertStep({ separation_of_duty: true, attempt_no: 2, ...submitted() })
       expect(second.ok).toBe(true)
       expect(
-        await update(`status = 'approved', decided_by = $2, decided_at = now() where id = $1`, [
-          second.id,
-          y,
-        ]),
+        await update(
+          `status = 'approved', decided_by = $2, decided_at = now(), ${ROLES} where id = $1`,
+          [second.id, y],
+        ),
       ).toMatchObject({ ok: true, rowCount: 1 })
       const rows = await app.query<{ attempt_no: number; status: string }>(
         'select attempt_no, status from step_instance where id = any($1::uuid[]) order by attempt_no',

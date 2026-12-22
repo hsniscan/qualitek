@@ -78,8 +78,20 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
     'reject_note',
     'due_at',
     'operation_id',
+    // decided_party_kind is missing on purpose: the trigger writes it (0019).
+    'decided_role_keys',
+    'decided_party_id',
   ],
-  step_point: ['party_id', 'point_type', 'status', 'acted_by', 'acted_at', 'note'],
+  step_point: [
+    'point_type',
+    'status',
+    'acted_by',
+    'acted_at',
+    'note',
+    'acted_role_keys',
+    'attended_by',
+    'attended_at',
+  ],
   state_history: [],
   record_change: [],
 }

@@ -129,6 +129,8 @@ describe('step_instance', () => {
         ['update step_instance set record_id = $2 where id = $1', [id, tenant.otherRecordId]],
         [`update step_instance set workflow = 'other' where id = $1`, [id]],
         [`update step_instance set step = 'other' where id = $1`, [id]],
+        // The trigger writes it from the party (0019).
+        [`update step_instance set decided_party_kind = 'client' where id = $1`, [id]],
         ['update step_instance set attempt_no = 9 where id = $1', [id]],
       ] as const) {
         expect(await attempt(app, sql, values), sql).toMatchObject(refused)
@@ -136,7 +138,9 @@ describe('step_instance', () => {
       // A decision by someone else is the legitimate update.
       const decision = await attempt(
         app,
-        `update step_instance set decided_by = $2, decided_at = now(), status = 'approved'
+        `update step_instance
+            set decided_by = $2, decided_at = now(), decided_role_keys = '{sample_approver}',
+                decided_party_id = null, status = 'approved'
           where id = $1`,
         [id, otherUser],
       )
@@ -151,6 +155,7 @@ describe('history tables take no UPDATE at all', () => {
       for (const [table, column] of [
         ['record_key_history', 'old_key'],
         ['state_history', 'note'],
+        ['state_history', 'step_instance_id'],
         ['record_change', 'path'],
       ] as const) {
         const outcome = await attempt(
@@ -158,7 +163,7 @@ describe('history tables take no UPDATE at all', () => {
           `update ${table} set ${column} = ${column} where id = $1`,
           [tenant.rows[table]],
         )
-        expect(outcome, table).toMatchObject(refused)
+        expect(outcome, `${table}.${column}`).toMatchObject(refused)
       }
     })
   })
@@ -174,6 +179,7 @@ describe('rows are not repointed (L3)', () => {
           'update step_point set step_instance_id = step_instance_id where id = $1',
           [r['step_point']],
         ],
+        ['update step_point set party_id = party_id where id = $1', [r['step_point']]],
         ['update record_row set record_id = $2 where id = $1', [r['record_row'], tenant.recordId]],
         ['update record_link set from_id = $2 where id = $1', [r['record_link'], tenant.recordId]],
         ['update record_link set to_id = $2 where id = $1', [r['record_link'], tenant.recordId]],
