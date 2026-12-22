@@ -760,7 +760,7 @@ Hesap sahibi, kendine başka bir tarafın rolünü verirken tarafını da seçme
 - **Atama (§7):** `assign` olmadan ret; atanabilir olmayan tür, atanabilir olmayan taraf türü ve başka projenin tarafı ret; kendisine atanmış kaydı başkasına atayamama; iki firmaya atama ve birinin ötekini görmemesi; bitirme, yeniden atama; atanmamış kayıt 404; atanan kaynakla açılanlar tablosunun her satırı, atanmamış kaynağın aynı türdeki kaydı kapalıyken; aynı WPS iki kaynağa bağlıyken birinin ataması bitince açık kalması; üçüncü adıma geçilmemesi; ikinci firması olan türde de çalışır; muayene noktası ya da dolu bir firma alanı tek başına işi açmaz.
 - **Temizlik:** eşleme tablosunun 3. satırı; `app_role_removal` sayıları `app_definition_activate` ile aynı; 500 üyeli rolün taşınması 1 saniyenin altında.
 - **Yarış:** üye çıkarma ve rol kapatma ile yazma (İş 4'te deneme rotasıyla); sürekli yazan kişinin çıkarılması (dört bağlantıdan art arda 200 ms'lik yazmalar sürerken en çok üç denemede ve 15 saniyede çıkar, sonraki yazması reddedilir; bu yarış 4-4b'nin kilidiyle geçmiyor, çözümü ve testi ayrı parçadadır: 4-4c, `docs/05` İş 4 ve karar 0011 "Bilinen sınırlar"); rol kaldırma ile davet kabulü, üyeye rol verme ve firma hesabından çıkarma (iki sıra); onay penceresi açıkken role üye katılması (`state_changed`).
-- **Kilitlenme:** "Kilit sırası" tablosundaki yollar ikişer ikişer, iki bağlantıdan ve iki başlangıç sırasıyla çalıştırılır; hiçbiri `40P01` vermez. Her rota türünün aldığı kilit ayrıca tek tek sınanır. 4-4b tabloyu var olan yollarla kurar, 4-5b kendi satırını ekler. İki kayıt yazan çiftler İş 5'tedir.
+- **Kilitlenme:** "Kilit sırası" tablosundaki her yol kendisiyle ve her kilit türünün bir temsilcisiyle, iki bağlantıdan ve iki başlangıç sırasıyla çalıştırılır; hiçbiri `40P01` vermez. Projeyi kilitleyen her yolun, proje satırını beklerken taraf, davet ve üye satırlarından hiçbirini tutmadığı ayrıca sınanır. Her rota türünün aldığı kilit ayrıca tek tek sınanır. 4-4b tabloyu var olan yollarla kurar, 4-5b kendi satırını ekler. İki kayıt yazan çiftler İş 5'tedir.
 - **Var olan testlerden kırılacaklar.** 4-5a: `db/tests/definition-tables.test.ts` ("the project pointed at it": artık reddedildiği sınanır), `privileges.test.ts` (sütun listesi), `install-roles.test.ts`, `helpers/install.ts` ve onu kullananlar, `apps/api/src/projects/install/routes.test.ts` (`update "project"` beklentileri). 4-5b: `app_project_roles` sütunlarını sayan testler. 4-8: `step-decisions.test.ts`, `step-revocations.test.ts`, `integrity.test.ts`, `privileges.test.ts`, `column-privileges.test.ts` ve `helpers/seed.ts` (karar taşıyan satırlara rol yazılır, `step_point.party_id` güncellenemez). 4-3a, 4-3b ve 4-8: `people-parties.test.ts` (yabancı anahtar listesi). 4-3b: yeni tabloyu isteyen katalog, yalıtım ve kurulum sınıfı testleri. Hiçbir test silinmez, beklenti gevşetilmez.
 - **Şema (4-1a):** her yeni kural için bozma testi, Python ve TypeScript aynı sonuç; `extend_roles` ile gelen `readonly_fields` ve `visible_fields`; `extend_record_types` ile gelen yol, `fields` olmadan da. Üç küme ayrı ayrı birleştirilip doğrulanır: `core`; `core` ve `welding`; üçü.
 
@@ -820,6 +820,7 @@ Her parça ayrı dalda biter ve yazmayan bir ajana denetletilir. Proje sahibinin
 | --- | --- | --- | --- |
 | **4-0 Sahibin tarafı** | `app_role_needs_party`, `app_role_check`, `app_project_roles`, `app_people_level` ("Hesap sahibinin tarafı") | Yazılıyor | Var |
 | **4-4b Yazma kilidi** | `runInProjectScope` içinde `for share` ve yeniden okuma; kilitlenme ve yarış testleri | Yazılıyor | |
+| **4-4c Kilidin yük altındaki sınırları** | Sürekli yazma sürerken üye çıkarma beklemesin; kilitli projeye gelen yazmalar başka firmayı durdurmasın (`docs/05` İş 4, karar 0011 "Bilinen sınırlar"). İş 5'in ilk kayıt rotasından önce biter | 4-5b | Var |
 | **4-5a Geçerli tanımı kim yazar** | `app_install_set_definition`, sütun yetkisinin geri alınması, kurulumun yeni sırası. Göç ile sunucu **birlikte** yayımlanır: eski sunucu yeni şemada paket kuramaz | Yazılıyor | Var |
 | **4-1a Şema ve doğrulayıcı** | Aşağıda | Yok | |
 | **4-8 Onay satırı** | §16'nın tamamı, `app_party_update` | Yok | Var |
@@ -860,7 +861,7 @@ Değişiklik `packages/_build` çıktısını, `tools/break_tests.py` beklentile
 1. Yazılıyor: 4-0, 4-4b, 4-5a. 4-1a ve 4-8 de başladı.
 2. 4-1a bitince 4-2a; 4-0 ve 4-5a bitince 4-5b.
 3. 4-2a bitince aynı anda 4-2b, 4-3a (4-8 de bitmişse), 4-4a (4-4b de bitmişse); cevaplar geldiyse 4-1b.
-4. 4-3b, 4-6; sonra 4-7.
+4. 4-3b, 4-6; sonra 4-7. 4-4c, 4-5b ile aynı kilit işlevlerine dokunduğu için ondan sonra, İş 5'ten önce.
 
 En uzun zincir: 4-1a, 4-2a, 4-2b, 4-6, 4-7.
 

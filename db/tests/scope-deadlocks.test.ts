@@ -1,9 +1,10 @@
 // Two paths that lock an account or a project row, at the same moment, never lock each other out
 // (decision 0011 §4, the lock table): what each of them holds, and pairs of them on two connections,
 // in both orders. The order is made with locks and barriers, never with time.
-// Not every pair: what two paths do to each other follows from the locks they hold, so each path
-// meets one path of every kind of locking there is, and itself. A new path adds pairs with the
-// kinds, not with all the others.
+// Not every pair: on these two rows, what two paths do to each other follows from the locks they
+// hold, so each path meets one path of every kind of locking there is, and itself. A new path adds
+// pairs with the kinds, not with all the others. The rows below a project (parties, invitations,
+// members) are not in the kinds; for them each path is shown to lock none before the project's.
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { codeOf } from './helpers/auth.ts'
@@ -215,6 +216,32 @@ describe('what each path holds', () => {
     expect(r.rows.map((row) => row.name).toSorted()).toEqual(
       [...new Set([...walked, ...others])].toSorted(),
     )
+  })
+})
+
+// Two paths that both have the project's row first cannot meet in another order on what is below it.
+describe('waiting for the project, a path holds nothing below it', () => {
+  const BELOW = ['party', 'invitation', 'project_member'] as const
+
+  it.each(PATHS.filter(([, path]) => path.project !== 'none'))('%s', async (_name, path) => {
+    const { projectId } = scene.at
+    await holder.query('begin')
+    await holder.query('select 1 from project where id = $1 for update', [projectId])
+    const w = start(lane(0), here(path))
+    w.act.open()
+    await w.standsAt('end')
+    for (const table of BELOW) {
+      const all = await holder.query(`select id from ${table} where project_id = $1`, [projectId])
+      const free = await holder.query(
+        `select id from ${table} where project_id = $1 for update skip locked`,
+        [projectId],
+      )
+      expect(all.rowCount, table).toBeGreaterThan(0)
+      expect(free.rowCount, table).toBe(all.rowCount)
+    }
+    await holder.query('rollback')
+    w.end.open()
+    expect(await w.result).toBe(path.outcome)
   })
 })
 
