@@ -72,6 +72,7 @@ const bodies = (api: FakeApi, key: string): readonly Body[] =>
   api.calledWith(key).map((call) => call.body as Body)
 
 const text = (): string => getContainer().textContent
+const textOf = (element: Element): string => element.textContent
 const dialog = (): HTMLDialogElement | null => getContainer().querySelector('dialog')
 const findButton = (name: string): HTMLButtonElement | undefined =>
   [...getContainer().querySelectorAll('button')].find((b) => b.textContent.trim() === name)
@@ -457,7 +458,11 @@ describe('undoing an installation', () => {
     await undo()
 
     expect(dialog()).toBeNull()
-    expect(alertText()).toBe(tr.error_install_in_use)
+    // With what may be behind it: the button cannot know about members (decision 0013).
+    expect([...getContainer().querySelectorAll('[role="alert"] > div')].map(textOf)).toEqual([
+      tr.error_install_in_use,
+      tr.people_revert_blocked_hint,
+    ])
     expect(focusedAlertText()).toBe(alertText())
     expect(text()).toContain(tr.packages_installed_heading)
   })

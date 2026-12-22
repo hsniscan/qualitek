@@ -8,6 +8,16 @@ import type { MessageKey } from '../messages.ts'
 export const PROJECT_PEOPLE_WORDING: ErrorWording = {
   project_archived: 'people_project_archived',
   not_found: 'project_not_found',
+  conflict: 'install_conflict',
+  state_changed: 'people_state_changed',
+}
+export const INVITE_WORDING: ErrorWording = {
+  ...PROJECT_PEOPLE_WORDING,
+  limit_reached: 'invite_form_limit_reached',
+}
+export const PARTY_WORDING: ErrorWording = {
+  ...PROJECT_PEOPLE_WORDING,
+  limit_reached: 'party_limit_reached',
 }
 
 export const PARTY_KIND_KEY: Readonly<Record<PartyKind, MessageKey>> = {

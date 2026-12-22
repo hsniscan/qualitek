@@ -21,7 +21,6 @@ const tr = {
   checked_at: 'Son denetim: {time}',
 
   loading: 'Yükleniyor…',
-  page_being_prepared: 'Bu sayfa hazırlanıyor.',
   language_switch_label: 'Arayüz dili',
   locale_name_tr: 'Türkçe',
   locale_name_en: 'English',
@@ -271,7 +270,6 @@ const en: Readonly<Record<MessageKey, string>> = {
   checked_at: 'Last checked: {time}',
 
   loading: 'Loading…',
-  page_being_prepared: 'This page is being prepared.',
   language_switch_label: 'Interface language',
   locale_name_tr: 'Türkçe',
   locale_name_en: 'English',

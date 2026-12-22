@@ -40,7 +40,11 @@ export function ProjectSetup(props: ProjectSetupProps): ReactElement {
 
   // The form this came from knew the packages already: no ids on screen while the list loads.
   const names = packageNames([...(attempt?.offered ?? []), ...catalog.offered], locale)
-  const lines = errorLines(t, form, (error) => installErrorLines(t, error, names))
+  const lines = [
+    ...errorLines(t, form, (error) => installErrorLines(t, error, names)),
+    // The undo button does not know about members (decision 0013, "Bilinen sınırlar").
+    ...(form.error?.code === 'install_in_use' ? [t('people_revert_blocked_hint')] : []),
+  ]
   // Coming from the new project form: say first that the project itself is there.
   const afterCreate = waiting && form.error !== null && form.error === setup.arrival
 

@@ -7,6 +7,7 @@ export const PERF = {
   appReady: 'qk:app:ready',
   projectsLoaded: 'qk:projects:loaded',
   projectLoaded: 'qk:project:loaded',
+  peopleLoaded: 'qk:people:loaded',
   formSubmit: 'qk:form:submit',
   formDone: 'qk:form:done',
   formMeasure: 'qk:form',
@@ -42,6 +43,11 @@ export function markProjectsLoaded(): void {
 /** A project page is on screen with its data. */
 export function markProjectLoaded(): void {
   mark(PERF.projectLoaded)
+}
+
+/** The people of a project or a company account are on screen. */
+export function markPeopleLoaded(): void {
+  mark(PERF.peopleLoaded)
 }
 
 /** Click on submit in the company account and project forms. */
