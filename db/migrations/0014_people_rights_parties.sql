@@ -123,7 +123,7 @@ $fn$;
 revoke all on function app_person_is_removed(pg_catalog.uuid, pg_catalog.uuid) from public;
 
 -- Whether a usable invitation (neither closed nor expired) with a restricted role waits for this
--- address in the project. p_email is trimmed, as it is stored. Asked by address and not by person:
+-- address in the project; spaces around it do not matter. Asked by address and not by person:
 -- the address may belong to nobody yet. A function that opens an invitation for a manager asks this
 -- itself before it withdraws the old one ('role_not_allowed'); app_member_touchable asks it for
 -- somebody who has an account.
@@ -135,7 +135,7 @@ set search_path = ''
 as $fn$
   select exists (select 1 from public.invitation as i
                   where i.project_id = p_project_id
-                    and pg_catalog.lower(i.email) = pg_catalog.lower(p_email)
+                    and pg_catalog.lower(i.email) = pg_catalog.lower(pg_catalog.btrim(p_email))
                     and i.accepted_at is null
                     and i.revoked_at is null
                     and i.expires_at > pg_catalog.now()
