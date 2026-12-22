@@ -3,7 +3,7 @@
 import type { JsonObject } from '@qualitek/definition'
 import type { FixtureOp } from '@qualitek/definition/testing'
 import { describe, expect, it } from 'vitest'
-import { roleWarnings } from '../../src/index.ts'
+import { planRoleRevert, roleWarnings } from '../../src/index.ts'
 import type { FieldsByType, RoleChange } from '../../src/index.ts'
 import { change as edit, readRealDefinition } from '../support.ts'
 import {
@@ -13,6 +13,7 @@ import {
   names,
   NEW,
   OWNER,
+  plan,
   refusal,
   roleOf,
   ROLES_DEFINITION,
@@ -95,6 +96,39 @@ describe('fields that open', () => {
     })
   })
 
+  it('to the only role that hid them, by its own change', () => {
+    expect(opens(grants('viewer', { hidden_fields: undefined }))).toEqual({ job: ['note'] })
+  })
+
+  it('on more records, when the scope grows: everything of them the role sees', () => {
+    const narrow = (party_scope: string): JsonObject =>
+      withRole('helper', { party_scope, hidden_fields: { job: ['cost'] } })
+    const scope = (before: string, after: string): FieldsByType =>
+      opens(change('helper', { party_scope: after }, narrow(before)), narrow(before))
+    const seen = { job: ['crew.hours', 'note'] }
+    expect(scope('own', 'all')).toEqual(seen)
+    expect(scope('assigned', 'all')).toEqual(seen)
+    // each of the two reaches records the other does not
+    expect(scope('own', 'assigned')).toEqual(seen)
+    expect(scope('all', 'own')).toEqual({})
+    // the document of a welder: of every company, where it was of its own; hidden it stays hidden
+    const all = (from: JsonObject): FieldsByType =>
+      opens(change('subcon_quality', { party_scope: 'all' }, from), from)
+    const shown = edit(REAL, { at: ['roles', 'subcon_quality', 'hidden_fields'], remove: true })
+    expect(all(shown)).toEqual({ welder: ['id_document'] })
+    expect(all(REAL)).toEqual({})
+  })
+
+  it('by part when the role saw the rest of the container', () => {
+    const from = edit(
+      ROLES_DEFINITION,
+      { at: ['roles', 'viewer', 'hidden_fields'], set: { job: ['checks'] } },
+      { at: ['roles', 'helper', 'hidden_fields'], set: { job: ['checks.result', 'checks.by'] } },
+    )
+    const asked = change('helper', { hidden_fields: { job: ['checks.result'] } }, from)
+    expect(opens(asked, from)).toEqual({ job: ['checks.by'] })
+  })
+
   it('by container, or by part when not all of it opens', () => {
     const containers = { job: ['checks', 'crew', 'readings'] }
     const from = edit(
@@ -115,6 +149,7 @@ describe('fields that open', () => {
 
 describe('a role that cannot open records', () => {
   // the date of a request has a list of writers the project manager is not in (until part 4-1b)
+  // the welds of an NDT report must be there, each with its result: every role that opens reports writes both
   it('of the packages is the project manager, for NDT requests', () => {
     const some = Object.entries(roleWarnings(REAL)).filter(
       ([, { cannot_open }]) => Object.keys(cannot_open).length > 0,
@@ -142,6 +177,20 @@ describe('a role that cannot open records', () => {
     expect(of(required(...inGroup), writers(...inGroup))).toEqual({ job: ['checks.reason'] })
   })
 
+  it('for want of a part of a link that must be there', () => {
+    const part = writers('fields', 'crew', 'through', 'remark')
+    expect(of(part)).toEqual({})
+    expect(of(part, required('fields', 'crew'))).toEqual({ job: ['crew.remark'] })
+    // a part that may stay empty keeps nobody
+    const hours = writers('fields', 'crew', 'through', 'hours')
+    expect(of(hours, required('fields', 'crew'))).toEqual({})
+    // the container by itself when the role does not write that either
+    const crew = writers('fields', 'crew')
+    expect(of(part, crew, required('fields', 'crew'))).toEqual({ job: ['crew'] })
+    const point = writers('fields', 'readings', 'columns', 'point')
+    expect(of(point, required('fields', 'readings'))).toEqual({ job: ['readings'] })
+  })
+
   it('not for want of a part of a row, or of a type it may not open', () => {
     expect(of(writers('fields', 'readings', 'columns', 'point'))).toEqual({})
     const may = { at: ['roles', 'clerk', 'records', 'job'], set: ['read', 'update'] }
@@ -152,6 +201,9 @@ describe('a role that cannot open records', () => {
     const own = { at: ['roles', 'clerk', 'party_scope'], set: 'own' }
     expect(of(writers('fields', 'owner'))).toEqual({ job: ['owner'] })
     expect(of(writers('fields', 'owner'), own)).toEqual({})
+    // one that opens records for others too names the owner itself
+    const assigned = { at: ['roles', 'clerk', 'party_scope'], set: 'assigned' }
+    expect(of(writers('fields', 'owner'), assigned)).toEqual({ job: ['owner'] })
   })
 
   it('is told with the change', () => {
@@ -202,6 +254,37 @@ describe('a list a role cannot leave', () => {
       reason: 'last_role',
     })
     expect(accepted(grants('clerk', { ai_spend: true })).effect.filled).toEqual([])
+  })
+
+  it('is not one of who is told: a role goes in and out of it', () => {
+    const at = '/rules/late_job/do/0/notify/to'
+    const gone = accepted({ kind: 'remove', role: 'helper' })
+    expect(gone.effect.emptied).toEqual([{ kind: 'notify', at }])
+    const back = planRoleRevert(gone.definition, ROLES_DEFINITION, OWNER)
+    expect(back).toMatchObject({ ok: true, role: 'helper', effect: { filled: [] } })
+  })
+})
+
+describe('the last role that manages the others', () => {
+  const ONE = edit(ROLES_DEFINITION, { at: ['roles', 'root'], remove: true })
+  const last = (from: JsonObject): string[] =>
+    Object.entries(roleWarnings(from)).flatMap(([role, w]) => (w.no_admin_role ? [role] : []))
+
+  it('is known beforehand', () => {
+    expect(last(ROLES_DEFINITION)).toEqual([])
+    expect(last(ONE)).toEqual(['chief'])
+    expect(last(REAL)).toEqual(['project_manager'])
+  })
+
+  it.each([
+    ['of the packages', REAL],
+    ['made up', ONE],
+  ])('so that nothing else keeps a role from being removed: %s', (_name, from) => {
+    for (const [role, { held, no_admin_role }] of Object.entries(roleWarnings(from))) {
+      const made = plan({ kind: 'remove', role }, OWNER, from)
+      const told = held.length > 0 ? 'role_has_duty' : no_admin_role ? 'no_admin_role' : 'accepted'
+      expect(made.ok ? 'accepted' : made.code, role).toBe(told)
+    }
   })
 })
 

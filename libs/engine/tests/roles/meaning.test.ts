@@ -84,6 +84,18 @@ describe('a request that changes nothing', () => {
     60_000,
   )
 
+  it('beside an empty list that is written: it stays', () => {
+    const lists = { hidden_fields: {}, readonly_fields: {}, visible_fields: {} }
+    const from = edit(ROLES_DEFINITION, {
+      at: ['roles', 'clerk'],
+      set: { ...roleOf(ROLES_DEFINITION, 'clerk'), ...lists },
+    })
+    const all = grantsOf('clerk')
+    expect(paths(accepted(grants('clerk', all), OWNER, from))).toEqual([])
+    const made = accepted(grants('clerk', { ...all, ai_spend: true }), OWNER, from)
+    expect(paths(made)).toEqual(['replace /roles/clerk/ai_spend'])
+  })
+
   it('and a version that says the same is taken back with nothing to do', () => {
     const other = edit(ROLES_DEFINITION, {
       at: ['roles', 'clerk', 'records'],

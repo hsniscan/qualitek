@@ -24,9 +24,14 @@ function told(
 
 /**
  * Of a type the role reads: what it sees now and did not. Of one it does not read: what its lists hid and do not any
- * more, for it is open as soon as somebody lets the role read the type.
+ * more, for it is open as soon as somebody lets the role read the type. `wider`: the role reaches records it did not
+ * (RoleDiff); what it saw before it did not see on those.
  */
-export function opensHidden(before: RoleVersion, after: RoleVersion, role: string): FieldsByType {
+export function opensHidden(
+  before: RoleVersion,
+  after: RoleVersion,
+  { role, wider }: { readonly role: string; readonly wider: boolean },
+): FieldsByType {
   const [was, is] = [before, after].map(({ compiled }) => compiled.roles.get(role)?.records)
   const [old, now] = [before, after].map(({ definition }) => get(get(definition, 'roles'), role))
   if (now === undefined) return {}
@@ -39,7 +44,7 @@ export function opensHidden(before: RoleVersion, after: RoleVersion, role: strin
     const reads = read?.hasModule === true && read.actions.has('read')
     const opened = (path: string): boolean =>
       reads
-        ? sees(is, type, path) && !sees(was, type, path)
+        ? sees(is, type, path) && (wider || !sees(was, type, path))
         : old !== undefined &&
           before.model().hides(old, type, path) &&
           !after.model().hides(now, type, path)

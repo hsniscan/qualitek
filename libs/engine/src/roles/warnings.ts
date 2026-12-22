@@ -2,6 +2,7 @@
  * What a screen says about a role before anybody presses anything (decision 0014 §5, §13): that it cannot open a record
  * though it may, and what keeps it from being removed.
  */
+import { adminRoleKeys } from '@qualitek/definition'
 import { get } from '@qualitek/definition/json'
 import type { JsonObject } from '@qualitek/definition'
 import type { FieldsByType } from './change.ts'
@@ -40,9 +41,13 @@ export function cannotOpen(
     const { actions, hasModule, writable } = record
     if (!hasModule || !actions.has('read') || !actions.has('create')) return []
     const fields = model().recordTypes.get(type)
-    const missing = (fields?.required ?? [])
-      // a part of a link or a table is asked for only when a row is made
-      .filter(({ path, container }) => container === undefined && !writable.has(path))
+    const required = fields?.required ?? []
+    // a part of a link or a table is asked for only when a row is made: always, when there must be one
+    const asked = (container: string | undefined): boolean =>
+      container === undefined ||
+      (writable.has(container) && required.some(({ path }) => path === container))
+    const missing = required
+      .filter(({ path, container }) => asked(container) && !writable.has(path))
       .map(({ path }) => path)
       .filter((path) => !(own && path === fields?.partyField))
     return missing.length > 0 ? [[type, missing] as const] : []
@@ -55,15 +60,25 @@ export interface RoleWarnings {
   readonly cannot_open: FieldsByType
   /** Lists the role cannot leave: it is not removed, and does not go out of one of them. */
   readonly held: readonly HeldDuty[]
+  /**
+   * The only role that manages the others: it is not removed and keeps that power, whatever lists it is in. Named like
+   * the refusal.
+   */
+  readonly no_admin_role: boolean
 }
 
 /** For every role of the definition. */
 export function roleWarnings(definition: JsonObject): Readonly<Record<string, RoleWarnings>> {
   const version = roleVersion(definition)
+  const [admin, ...others] = adminRoleKeys(definition)
   return Object.fromEntries(
     roleIds(version).map((role) => [
       role,
-      { cannot_open: cannotOpen(version, role), held: heldDuties(role, version.places) },
+      {
+        cannot_open: cannotOpen(version, role),
+        held: heldDuties(role, version.places),
+        no_admin_role: role === admin && others.length === 0,
+      },
     ]),
   )
 }
