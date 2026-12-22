@@ -17,8 +17,12 @@ const ENGINE_WORDS: Reasons = {
   action: 'what a grant is for',
   actions: 'what a role may do with a record type',
   active: 'the roles that count',
+  change: 'what is asked for, and what happens to a role',
   closed: 'fields left out on one row',
+  description: 'a part of a role in the schema',
+  inspection_plans: 'the key the schema keeps among the workflows',
   kind: 'which variant of a type of the engine it is',
+  scope: 'which records a role reaches',
   value: 'one kind of field',
 }
 const ACCOUNT = 'the state of an account, a membership or an invitation'

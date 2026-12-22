@@ -8,7 +8,8 @@ export type DefinitionErrorKind = 'load' | 'schema' | 'ref' | 'package' | 'patch
 /**
  * Machine-readable parameters of a problem, for a UI that builds its own message in two languages (decision 0012
  * §7). Only the compose problems requirement_missing, major_mismatch, id_collision and extension_field_exists
- * carry them; the values are package, record type and part ids, never user data. The message is never parsed.
+ * carry them, and as `field` the problems of a role's field lists (decision 0014 §15); the values are package, record
+ * type, field and part ids, never user data. The message is never parsed.
  */
 export type DefinitionErrorParams = Readonly<Record<string, string | readonly string[]>>
 

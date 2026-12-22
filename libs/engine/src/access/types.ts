@@ -124,12 +124,22 @@ export type AccessProblem =
   | { readonly kind: 'path_unresolved'; readonly type: string; readonly path: string }
   | { readonly kind: 'dependency_unresolved'; readonly type: string; readonly path: string }
 
+/**
+ * Where a field added later is open to the role by itself: null for the record type, a path for the parts of that group,
+ * table or link. Of a link without extra fields the link itself says it.
+ */
+export interface LaterFields {
+  readonly seen: ReadonlySet<string | null>
+  readonly written: ReadonlySet<string | null>
+}
+
 /** What a role gives on one record type, before the party of a person is known. */
 export interface RoleRecord {
   readonly actions: ReadonlySet<RecordAction>
   readonly hasModule: boolean
   readonly visible: ReadonlySet<string>
   readonly writable: ReadonlySet<string>
+  readonly later: LaterFields
   readonly reach: (action: RecordAction) => Reach
 }
 

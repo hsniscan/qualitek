@@ -3,7 +3,7 @@
  * built from it, and the accumulators (errors, the derived-field dependency graph, the reference notes used by the
  * ownership checks). The definition is never changed; only the run's own accumulators grow.
  */
-import type { DefinitionError } from '../errors.ts'
+import type { DefinitionError, DefinitionErrorParams } from '../errors.ts'
 import type { JsonObject, JsonValue } from '../json/value.ts'
 
 /** A field definition as the validator sees it: a definition field or one the engine adds. */
@@ -66,9 +66,16 @@ export function parseDepKey(k: DepKey): [string, string] {
   return JSON.parse(k) as [string, string]
 }
 
-/** Record a cross-reference error. */
-export function err(v: State, where: string, code: string, message: string): void {
-  v.errors.push({ kind: 'ref', where, code, message })
+/** Record a cross-reference error; `params` name what the place alone does not. */
+export function err(
+  v: State,
+  where: string,
+  code: string,
+  message: string,
+  params?: DefinitionErrorParams,
+): void {
+  const problem: DefinitionError = { kind: 'ref', where, code, message }
+  v.errors.push(params === undefined ? problem : { ...problem, params })
 }
 
 /** Record a resolved reference for the ownership checks. */

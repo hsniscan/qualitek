@@ -136,6 +136,16 @@ describe('a restricted role (app_role_is_restricted)', () => {
   ])('%s', async (_label, role, expected) => {
     expect(await isRestricted(role)).toBe(expected)
   })
+
+  // The same rows are read by isRestrictedRole of libs/engine: two answers to one question.
+  it('answers every row the role changes of the engine answer', async () => {
+    const file = new URL('../../tools/fixtures/role_power.json', import.meta.url)
+    const { cases } = JSON.parse(readFileSync(file, 'utf8')) as {
+      cases: readonly { id: string; role: unknown; restricted: boolean }[]
+    }
+    expect(cases.length).toBeGreaterThan(30)
+    for (const c of cases) expect(await isRestricted(c.role), c.id).toBe(c.restricted)
+  })
 })
 
 // Decision 0014, "Hesap sahibinin tarafı" (45): the one criterion behind app_role_check,

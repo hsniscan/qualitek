@@ -61,17 +61,18 @@ export function checkFieldList(
   for (const p of strings(paths)) {
     if (ALWAYS_RETURNED.includes(p)) {
       const message = `'${p}' is always returned and cannot be listed`
-      err(v, where, 'always_returned_field_listed', message)
+      err(v, where, 'always_returned_field_listed', message, { field: p })
       continue
     }
     const problem = pathProblem(v, rt, p)
-    if (problem !== undefined) err(v, where, ...problem)
+    if (problem !== undefined) err(v, where, ...problem, { field: p })
     else if (hides && fixed.has(p)) {
       err(
         v,
         where,
         'key_or_party_field_hidden',
         `'${p}' is a key or party field of '${rt}' and cannot be hidden`,
+        { field: p },
       )
     }
   }
@@ -119,14 +120,14 @@ function needsValue(f: Maybe): boolean {
   return get(f, 'required') === true && missing && !DERIVED_TYPES.includes(pyStr(get(f, 'type')))
 }
 
-interface RequiredPath {
+export interface RequiredPath {
   readonly path: string
   /** Link or table that must be writable for the path to matter: without it no such row is made. */
   readonly container?: string
 }
 
 /** Every required field without a default. */
-function requiredPaths(rtDef: Maybe): RequiredPath[] {
+export function requiredPaths(rtDef: Maybe): RequiredPath[] {
   const inner = (name: string, fields: Maybe): string[] =>
     entries(fields).flatMap(([s, f]) => (needsValue(f) ? [`${name}.${s}`] : []))
   return [
@@ -155,6 +156,7 @@ function checkCreate(v: State, rid: string, role: Maybe, rt: string): void {
       `roles.${rid}.${name}.${rt}`,
       'required_field_not_writable',
       `role '${rid}' may create '${rt}' records, but the required field '${path}' ${state} ${name}`,
+      { field: path },
     )
   }
 }
