@@ -306,7 +306,19 @@ const SUCCESSES: readonly Success[] = [
     outcome: 'updated',
     status: 200,
     data: { member },
-    sent: [MEMBER, ['sample_role', 'second_role'], PARTY],
+    sent: [MEMBER, ['sample_role', 'second_role'], PARTY, true],
+    readBack: memberBack('member_id', MEMBER),
+  },
+  {
+    name: 'a member active again, without a party',
+    route: {
+      ...WRITES.updateMember,
+      body: { ...WRITES.updateMember.body, partyId: null, expectActive: false },
+    },
+    outcome: 'updated',
+    status: 200,
+    data: { member },
+    sent: [MEMBER, ['sample_role'], null, false],
     readBack: memberBack('member_id', MEMBER),
   },
   {
@@ -370,7 +382,7 @@ describe('what a write sends and answers when it succeeds', () => {
     expect(f.parameters[0]?.slice(2)).toEqual([PARTY, 'Örnek Taşeron', 'subcontractor'])
     const g = peopleFixture({ answers: [answering('app_project_member_set', 'updated')] })
     await send(g, WRITES.updateMember, { roleKeys: ['b_role', 'a_role'], partyId: null })
-    expect(g.parameters[0]?.slice(2)).toEqual([MEMBER, ['b_role', 'a_role'], null])
+    expect(g.parameters[0]?.slice(2)).toEqual([MEMBER, ['b_role', 'a_role'], null, true])
     // The member is read back by the membership's id; an owner who joins, by the user's.
     expect(g.parameters[1]?.at(-1)).toBe(MEMBER)
     const h = peopleFixture({ answers: [answering('app_project_join', 'joined')] })
@@ -505,7 +517,7 @@ const REFUSALS: readonly (readonly [
       ...COMMON,
       ...ROLE_CHECK,
       ...PERSON_REMOVED,
-      ...conflicts('project_archived', 'setup_pending'),
+      ...conflicts('project_archived', 'setup_pending', 'state_changed'),
     },
   ],
   [WRITES.deactivate, { ...COMMON, role_not_allowed: [403, failure('role_not_allowed')] }],

@@ -1,0 +1,32 @@
+// The page's own clients (apps/web/src/api) on an app: what a signed-in browser would send, and only
+// what its schemas can read back. Imported by path, for tests only, as revert.db.test.ts does with
+// the database tests' lists: neither app depends on the other.
+import type { Env, Hono } from 'hono'
+import { createApiClient } from '../../../web/src/api/api-client.ts'
+import type { ApiResult } from '../../../web/src/api/contract.ts'
+import {
+  createInvitationsClient,
+  type InvitationsClient,
+} from '../../../web/src/api/invitations-client.ts'
+import { createPeopleClient, type PeopleClient } from '../../../web/src/api/people-client.ts'
+import { createProjectsClient, type ProjectView } from '../../../web/src/api/projects-client.ts'
+import { call } from './fakes.ts'
+
+export interface Page extends PeopleClient, InvitationsClient {
+  readonly project: (projectId: string) => Promise<ApiResult<ProjectView>>
+}
+
+export function pageOf<E extends Env>(app: Hono<E>, cookie: string): Page {
+  const fetchFn: typeof fetch = (path, init) =>
+    call(app, path as string, {
+      method: init?.method ?? 'GET',
+      cookie,
+      ...(init?.body === undefined ? {} : { body: init.body as string }),
+    })
+  const api = createApiClient({ fetchFn })
+  return {
+    ...createPeopleClient(api),
+    ...createInvitationsClient(api),
+    project: (projectId) => createProjectsClient(api).get(projectId),
+  }
+}

@@ -200,12 +200,13 @@ export const revokeInvitation = (
 export const setMember = (
   tx: ScopedDb,
   caller: Caller,
-  { memberId, roleKeys, partyId }: MemberChange,
+  { memberId, roleKeys, partyId, expectActive }: MemberChange,
 ): Promise<OutcomeResult<'app_project_member_set'>> =>
   outcomeOf(
     tx,
     'app_project_member_set',
-    sql`${args(caller)}, ${memberId}::uuid, ${roleArray(roleKeys)}, ${partyId}::uuid`,
+    sql`${args(caller)}, ${memberId}::uuid, ${roleArray(roleKeys)}, ${partyId}::uuid,
+        ${expectActive}`,
   )
 
 export const joinProject = (

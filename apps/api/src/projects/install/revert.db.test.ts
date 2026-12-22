@@ -14,6 +14,7 @@ import type { InstallClass } from '../../../../../db/tests/helpers/install-class
 import { FACTORIES, insertRow } from '../../../../../db/tests/helpers/seed.ts'
 import { tokenHashFromCookie } from '../../auth/session-token.ts'
 import { createDbHarness, type DbHarness } from '../../test-support/db-harness.ts'
+import { call } from '../../test-support/fakes.ts'
 import {
   failure,
   installed,
@@ -330,6 +331,35 @@ describe('what stops the undo, table by table', () => {
     const res = await postRevert(app, own.user, own.projectId, again)
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual(failure('install_in_use'))
+  })
+
+  // The whole way through the routes: a former owner in the project stops the undo, and taking them
+  // out of the company account frees it, whatever operations that leaves (decision 0013 §11).
+  it('an owner who gave up the ownership stops it until they are taken out of the account', async () => {
+    const { app } = harness().app()
+    const own = await ownedProject(app)
+    const installId = await installed(app, own, ['base'])
+    const colleague = await registerUser(app)
+    await joinAccount(harness().db, own.accountId, colleague, 'owner')
+    await joinProject(harness().db, own, colleague, { roleKeys: ['sample_admin'] })
+    const change = async (path: string): Promise<number> =>
+      (
+        await call(app, `/api/accounts/${own.accountId}/${path}`, {
+          body: { userId: colleague.id },
+          cookie: own.user.cookie,
+        })
+      ).status
+
+    expect(await change('owners/remove')).toBe(200)
+    const stopped = await postRevert(app, own.user, own.projectId, installId)
+    expect(stopped.status).toBe(409)
+    expect(await stopped.json()).toEqual(failure('install_in_use'))
+
+    expect(await change('people/remove')).toBe(200)
+    const { operations } = await rowsOf(own.projectId)
+    expect(operations.filter((o) => o.kind === 'membership')).toHaveLength(1)
+    expect((await viewProject(app, own.user, own.projectId)).install?.canRevert).toBe(true)
+    await reverted(app, own, installId)
   })
 
   it('rows of another project stop nothing', async () => {

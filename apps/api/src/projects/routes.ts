@@ -10,7 +10,6 @@ import { fail, ok } from '../envelope.ts'
 import { withFieldErrors } from '../field-errors.ts'
 import type { Logger } from '../logger.ts'
 import type { PackagesDeps } from '../packages/setup.ts'
-import { peopleLevelIfKnown } from '../people/level.ts'
 import type { PeopleStore } from '../people/people-store.ts'
 import { projectPeopleRoutes } from '../people/project-routes.ts'
 import { readJsonObject } from '../request-body.ts'
@@ -206,8 +205,8 @@ export function projectRoutes(
     mode: 'read',
     beforeScope: async ({ tokenHash, projectId }) => {
       const accounts = await store.myAccounts(tokenHash)
-      const level = await peopleLevelIfKnown(context.people, logger, tokenHash, projectId)
-      return { ok: true, value: { accounts, peopleLevel: level } }
+      const peopleLevel = await context.people.projectLevel(tokenHash, projectId)
+      return { ok: true, value: { accounts, peopleLevel } }
     },
     handler: readProject(context.packages.catalog),
   })

@@ -38,7 +38,11 @@ export const TEST_CATALOG: PackageCatalog = {
 const ADMIN_ROLE = { definition: 'edit', manage_users: true, party_scope: 'all' }
 
 /** What installing `ids` would write: a definition shaped like a real one, not a valid one. */
-export function fakeEntry(ids: readonly string[], sizeBytes = 1000): InstallEntry {
+export function fakeEntry(
+  ids: readonly string[],
+  sizeBytes = 1000,
+  roles: JsonObject = { sample_admin: ADMIN_ROLE },
+): InstallEntry {
   const base = EMPTY_INSTALL_BASE['project'] as JsonObject
   const packages = Object.fromEntries(
     ids.map((id) => [id, { version: '1.0.0', kind: 'discipline', label: { tr: id, en: id } }]),
@@ -46,7 +50,7 @@ export function fakeEntry(ids: readonly string[], sizeBytes = 1000): InstallEntr
   const definition: JsonObject = {
     ...EMPTY_INSTALL_BASE,
     project: { ...base, name: PLACEHOLDER_NAME, languages: ['tr', 'en'], packages },
-    roles: { sample_admin: ADMIN_ROLE },
+    roles,
   }
   return {
     definition,

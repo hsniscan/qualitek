@@ -43,6 +43,15 @@ const partyIdOrNone: FieldReader<string | null> = {
   read: (value) => (value === null ? { value: null } : partyId.read(value)),
 }
 
+/**
+ * How the page saw the member. Not a field of the form, so a page that leaves it out hears of it as
+ * of the ids it sends by itself.
+ */
+const seenActive: FieldReader<boolean> = {
+  field: 'id',
+  read: (value) => (typeof value === 'boolean' ? { value } : { rule: 'invalid' }),
+}
+
 const partyName: FieldReader<string> = {
   field: 'name',
   read: (value) => {
@@ -136,6 +145,11 @@ export interface RoleChoice {
 
 export interface MemberChange extends RoleChoice {
   readonly memberId: string
+  /**
+   * Whether the page showed the member as active. When that is no longer so nothing is written: a
+   * form left open would otherwise let somebody in again who was removed in the meantime (§7).
+   */
+  readonly expectActive: boolean
 }
 
 export const validateParty = bodyOf<PartyInput>({ id, name: partyName, kind: partyKind })
@@ -150,6 +164,7 @@ export const validateMemberChange = bodyOf<MemberChange>({
   memberId: id,
   roleKeys,
   partyId: partyIdOrNone,
+  expectActive: seenActive,
 })
 export const validateMemberId = bodyOf<{ readonly memberId: string }>({ memberId: id })
 export const validateRoleChoice = bodyOf<RoleChoice>({ roleKeys, partyId: partyIdOrNone })
