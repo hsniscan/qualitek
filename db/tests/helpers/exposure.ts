@@ -40,6 +40,9 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_project_install_lock(p_token_hash bytea, p_project_id uuid)':
     'Kurulum ve geri almanın kapsam içindeki ilk adımı: yalnız etkin hesabın sahibi; önce hesap, ' +
     'sonra proje satırını kilitler, hiçbir şey yazmaz (karar 0012).',
+  'app_install_set_definition(p_token_hash bytea, p_project_id uuid, p_patch_id uuid)':
+    'Kurulumun tanımını geçerli yapar, geri almada boşaltır; geçerli tanımı yazan tek yol: yalnız ' +
+    'hesabın sahibi, aynı işlemde kendi yazdığı yamayla, rol dağıtmaz (karar 0014).',
   'app_project_install_roles(p_token_hash bytea, p_project_id uuid, p_install_patch_id uuid)':
     'Kurana paketin yönetici rollerini verir: roller saklı tanımdan bulunur; yalnız hesabın ' +
     'sahibi, aynı işlemde kendi yazdığı kurulum yamasıyla (karar 0012).',

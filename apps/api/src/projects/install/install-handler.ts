@@ -18,7 +18,7 @@ import {
   insertVersion,
   isInstall,
   lockProject,
-  setCurrentDefinition,
+  setDefinition,
   type StoredPatch,
 } from './install-sql.ts'
 import { conflict, outcomeReply, replyBroken, replyForbidden } from './replies.ts'
@@ -77,7 +77,8 @@ async function write(
   // Not in this project (looked up under the lock), so the id belongs to a patch elsewhere.
   if (createdAt === null) return conflict('conflict')
   await insertInstallOperation(tx, scope, input.id)
-  await setCurrentDefinition(tx, scope.projectId, versionId)
+  const set = await setDefinition(tx, before.tokenHash, scope.projectId, input.id)
+  if (set !== 'activated') return outcomeReply(logger, scope, set)
 
   const roles = await grantRoles(tx, before.tokenHash, scope.projectId, input.id)
   if (roles.outcome !== 'granted') return outcomeReply(logger, scope, roles.outcome)

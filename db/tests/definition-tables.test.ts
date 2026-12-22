@@ -94,15 +94,17 @@ describe('definition_version is insert-only for the application', () => {
     })
   })
 
-  it('a new version can be added and the project pointed at it', async () => {
+  it('a new version can be added, but the project can be pointed at it only by a function', async () => {
     await asTenant(async () => {
       const id = await newVersion()
-      const outcome = await attempt(
-        app,
-        'update project set current_definition_id = $1 where id = $2',
-        [id, tenant.projectId],
-      )
-      expect(outcome).toMatchObject(done)
+      const pointAt = 'update project set current_definition_id = $1 where id = $2'
+      // Nor emptied, nor written again as it is (0018, decision 0014 §14).
+      for (const version of [id, null, tenant.definitionVersionId]) {
+        expect(await attempt(app, pointAt, [version, tenant.projectId])).toMatchObject(refused)
+      }
+      // The other columns of the row stay writable, so the refusal is about this one.
+      const rename = 'update project set name = name where id = $1'
+      expect(await attempt(app, rename, [tenant.projectId])).toMatchObject(done)
     })
   })
 

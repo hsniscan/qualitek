@@ -23,11 +23,15 @@ import {
   installLock,
   installRoles,
   members,
+  pointAt,
   revert,
   role,
+  setDefinition,
   uninstallRoles,
   writeInstall,
+  writeInstallRows,
   writeRevert,
+  writeRevertRows,
 } from './helpers/install.ts'
 import type {
   InstallRolesResult,
@@ -70,6 +74,12 @@ const place = async (): Promise<Place> => ({
 
 /** Runs body in the project's scope as the application role, then rolls back. */
 const inScope = <T>(at: Place, body: () => Promise<T>): Promise<T> => inSession(app, at, body)
+
+/**
+ * The same as the database owner: for a current definition no function of an installation would
+ * set. The functions run with the owner's rights whoever calls them, so they answer alike.
+ */
+const asDbOwner = <T>(at: Place, body: () => Promise<T>): Promise<T> => inSession(owner, at, body)
 
 const setMemberFields = (at: Place, set: string): Promise<pg.QueryResult> =>
   owner.query(`update project_member set ${set} where project_id = $1`, [at.projectId])
@@ -156,9 +166,11 @@ describe('app_project_install_roles', () => {
   it('replaces the roles of an active membership and leaves the other members alone', async () => {
     const at = await place()
     const guest = await newUserWithSession(app)
-    await setMemberFields(at, `role_keys = '{old_role,older_role}'`)
-    await addProjectMember(owner, at.projectId, guest.id, ['guest_role'])
-    await install(app, u1, at)
+    // Given only now: the definition is not put in force while anybody carries a role (0018).
+    await install(app, u1, at, SAMPLE_DOCUMENT, async () => {
+      await setMemberFields(at, `role_keys = '{old_role,older_role}'`)
+      await addProjectMember(owner, at.projectId, guest.id, ['guest_role'])
+    })
     const roles = Object.fromEntries(
       (await members(owner, at.projectId)).map((m) => [m.user_id, m.role_keys]),
     )
@@ -204,7 +216,7 @@ describe('app_project_install_roles', () => {
   it("an owner's inactive membership becomes active again, with the roles, from now on", async () => {
     const at = await place()
     const guest = await newUserWithSession(app)
-    await addProjectMember(owner, at.projectId, guest.id, ['guest_role'])
+    await addProjectMember(owner, at.projectId, guest.id)
     await setProjectMemberActive(owner, at.projectId, guest.id, false)
     const party = randomUUID()
     await owner.query(
@@ -213,11 +225,18 @@ describe('app_project_install_roles', () => {
       [party, a1, at.projectId, u1.id],
     )
     const old = await owner.query<{ id: string }>(
-      `update project_member set role_keys = '{old_role}', active = false, party_id = $3
+      `update project_member set active = false, party_id = $3
         where project_id = $1 and user_id = $2 returning id`,
       [at.projectId, u1.id, party],
     )
-    const { patchId, roleKeys } = await install(app, u1, at)
+    const { patchId, roleKeys } = await install(app, u1, at, SAMPLE_DOCUMENT, () =>
+      owner.query(
+        `update project_member set role_keys = case user_id when $2 then '{old_role}'::text[]
+                                                            else '{guest_role}' end
+          where project_id = $1`,
+        [at.projectId, u1.id],
+      ),
+    )
     expect(roleKeys).toEqual(['sample_admin'])
     // The same row: its party stays, and it is active since the installation.
     expect(await memberSince(at, u1, patchId)).toEqual({
@@ -291,14 +310,12 @@ describe('app_project_install_roles', () => {
 
   it('invalid_install when the result is not the current definition', async () => {
     const at = await place()
-    const pointAt = 'update project set current_definition_id = $1 where id = $2'
     const results = await inScope(at, async () => {
-      const first = await writeInstall(app, u1, at)
-      const second = await writeInstall(app, u1, at)
-      const older = await installRoles(app, u1.token, at.projectId, first.patchId)
-      await app.query(pointAt, [null, at.projectId])
+      const first = await writeInstallRows(app, u1, at)
+      const second = await writeInstallRows(app, u1, at)
       const none = await installRoles(app, u1.token, at.projectId, second.patchId)
-      await app.query(pointAt, [second.versionId, at.projectId])
+      expect(await setDefinition(app, u1.token, at.projectId, second.patchId)).toBe('activated')
+      const older = await installRoles(app, u1.token, at.projectId, first.patchId)
       return [older, none, await installRoles(app, u1.token, at.projectId, second.patchId)]
     })
     expect(results.map((r) => r.outcome)).toEqual(['invalid_install', 'invalid_install', 'granted'])
@@ -306,15 +323,15 @@ describe('app_project_install_roles', () => {
 
   it('invalid_install for an ordinary patch of the same transaction, whatever its version', async () => {
     const at = await place()
-    const outcomes = await inScope(at, async () => {
-      const { versionId } = await writeInstall(app, u1, at)
+    const outcomes = await asDbOwner(at, async () => {
+      const { versionId } = await writeInstall(owner, u1, at)
       const answers: InstallRolesResult[] = []
       for (const [no, source] of [
         [2, 'screen'],
         [3, 'package_install'],
       ] as const) {
         // An editor of definitions writes this too; it must never hand out roles.
-        const r = await app.query<{ id: string }>(
+        const r = await owner.query<{ id: string }>(
           `with v as (
              insert into definition_version (account_id, project_id, version_no, schema_version,
                                              document, source, created_by)
@@ -322,20 +339,17 @@ describe('app_project_install_roles', () => {
            select id from v`,
           [a1, at.projectId, no, JSON.stringify(SAMPLE_DOCUMENT), source, u1.id],
         )
-        const result = r.rows[0]?.id
+        const result = r.rows[0]?.id ?? ''
         const patchId = randomUUID()
-        await app.query(
+        await owner.query(
           `insert into definition_patch (id, account_id, project_id, base_version_id,
                                          result_version_id, patch, status, decided_by, decided_at,
                                          created_by)
            values ($1, $2, $3, $4, $5, '{"ops": []}', 'applied', $6, now(), $6)`,
           [patchId, a1, at.projectId, versionId, result, u1.id],
         )
-        await app.query('update project set current_definition_id = $1 where id = $2', [
-          result,
-          at.projectId,
-        ])
-        answers.push(await installRoles(app, u1.token, at.projectId, patchId))
+        await pointAt(owner, at, result)
+        answers.push(await installRoles(owner, u1.token, at.projectId, patchId))
       }
       return answers
     })
@@ -364,16 +378,14 @@ describe('app_project_install_roles', () => {
 })
 
 describe('app_project_uninstall_roles', () => {
-  /** A revert in the project's scope, rolled back; `before` runs between its rows and the call. */
+  /** A revert in the project's scope, rolled back. */
   const tryRevert = (
     at: Place,
     rows: InstallRows,
     caller: User = u1,
-    before: (revertId: string) => Promise<unknown> = () => Promise.resolve(),
   ): Promise<UninstallRolesResult> =>
     inScope(at, async () => {
       const revertId = await writeRevert(app, u1, at, rows)
-      await before(revertId)
       return uninstallRoles(app, caller.token, at.projectId, revertId)
     })
 
@@ -470,9 +482,7 @@ describe('app_project_uninstall_roles', () => {
     await setMemberFields(at, `role_keys = '{kept_role}'`)
     expect(await uninstallRoles(app, u1.token, at.projectId, revertId)).toEqual(INVALID_REVERT)
     const forInstall = await inScope(at, async () => {
-      const { patchId } = await writeInstall(app, u1, at)
-      const clear = 'update project set current_definition_id = null where id = $1'
-      await app.query(clear, [at.projectId])
+      const { patchId } = await writeInstallRows(app, u1, at)
       return uninstallRoles(app, u1.token, at.projectId, patchId)
     })
     expect(forInstall).toEqual(INVALID_REVERT)
@@ -493,18 +503,16 @@ describe('app_project_uninstall_roles', () => {
   it('invalid_revert for a patch rejected in the same transaction', async () => {
     const at = await place()
     const { versionId } = await install(app, u1, at)
-    const result = await inScope(at, async () => {
+    const result = await asDbOwner(at, async () => {
       const patchId = randomUUID()
-      await app.query(
+      await owner.query(
         `insert into definition_patch (id, account_id, project_id, base_version_id, patch, status,
                                        decided_by, decided_at, created_by)
          values ($1, $2, $3, $4, '{"ops": []}', 'rejected', $5, now(), $5)`,
         [patchId, a1, at.projectId, versionId, u1.id],
       )
-      await app.query('update project set current_definition_id = null where id = $1', [
-        at.projectId,
-      ])
-      return uninstallRoles(app, u1.token, at.projectId, patchId)
+      await pointAt(owner, at, null)
+      return uninstallRoles(owner, u1.token, at.projectId, patchId)
     })
     expect(result).toEqual(INVALID_REVERT)
   })
@@ -512,35 +520,33 @@ describe('app_project_uninstall_roles', () => {
   it('invalid_revert while the project still has a current definition', async () => {
     const at = await place()
     const rows = await install(app, u1, at)
-    const pointAt = 'update project set current_definition_id = $1 where id = $2'
-    const result = await tryRevert(at, rows, u1, () =>
-      app.query(pointAt, [rows.versionId, at.projectId]),
-    )
+    const result = await inScope(at, async () => {
+      const revertId = await writeRevertRows(app, u1, at, rows)
+      return uninstallRoles(app, u1.token, at.projectId, revertId)
+    })
     expect(result).toEqual(INVALID_REVERT)
   })
 
   it('invalid_revert for a revert that wrote a new version', async () => {
     const at = await place()
     const rows = await install(app, u1, at)
-    const result = await inScope(at, async () => {
-      const v = await app.query<{ id: string }>(
+    const result = await asDbOwner(at, async () => {
+      const v = await owner.query<{ id: string }>(
         `insert into definition_version (account_id, project_id, version_no, schema_version,
                                          document, source, parent_id, created_by)
          values ($1, $2, 2, '1', '{}', 'revert', $3, $4) returning id`,
         [a1, at.projectId, rows.versionId, u1.id],
       )
       const revertId = randomUUID()
-      await app.query(
+      await owner.query(
         `insert into definition_patch (id, account_id, project_id, base_version_id,
                                        result_version_id, patch, status, reverts_patch_id,
                                        decided_by, decided_at, created_by)
          values ($1, $2, $3, $4, $5, '{"ops": []}', 'reverted', $6, $7, now(), $7)`,
         [revertId, a1, at.projectId, rows.versionId, v.rows[0]?.id, rows.patchId, u1.id],
       )
-      await app.query('update project set current_definition_id = null where id = $1', [
-        at.projectId,
-      ])
-      return uninstallRoles(app, u1.token, at.projectId, revertId)
+      await pointAt(owner, at, null)
+      return uninstallRoles(owner, u1.token, at.projectId, revertId)
     })
     expect(result).toEqual(INVALID_REVERT)
   })

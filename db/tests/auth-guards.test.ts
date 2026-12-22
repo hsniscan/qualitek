@@ -295,10 +295,10 @@ describe('the application role reaches the tables only through the functions (gr
   })
 
   // From 0008 (İş 3b) also the five account and project functions and the pure label rule
-  // (accounts-guards.test.ts), from 0009 (İş 3c) the three installation functions
+  // (accounts-guards.test.ts), from 0009 (İş 3c) and 0018 the four installation functions
   // (install-catalog.test.ts), from 0011 (İş 3d) the three ownership functions
   // (membership-catalog.test.ts); nothing else.
-  it('the application role can run exactly the six functions, plus those of 0008, 0009, 0012 and 0014', async () => {
+  it('the application role can run exactly the six functions, plus those of 0008, 0009, 0012, 0014 and 0018', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace

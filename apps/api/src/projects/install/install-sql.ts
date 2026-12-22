@@ -200,17 +200,22 @@ export async function insertRevertOperation(
             ${sourceRef(patchId)}, ${reverted.id}::uuid, ${scope.userId}::uuid)`.execute(tx)
 }
 
-export async function setCurrentDefinition(
+/**
+ * Puts the definition of the installation patchId in force (`activated`), or empties the project's
+ * current definition when patchId undoes one (`emptied`); any other answer changed nothing. The
+ * application role cannot write project.current_definition_id itself (decision 0014 §14). Called
+ * after the patch's rows and before the roles.
+ */
+export async function setDefinition(
   tx: ScopedDb,
+  tokenHash: Buffer,
   projectId: string,
-  versionId: string | null,
-): Promise<void> {
-  const updated = await tx
-    .updateTable('project')
-    .set({ current_definition_id: versionId })
-    .where('id', '=', projectId)
-    .executeTakeFirst()
-  if (updated.numUpdatedRows !== 1n) throw new Error('the project row was not updated')
+  patchId: string,
+): Promise<string> {
+  const { rows } = await sql<{ readonly outcome: string }>`
+    select outcome from public.app_install_set_definition(
+             ${tokenHash}, ${projectId}::uuid, ${patchId}::uuid)`.execute(tx)
+  return single(rows, 'app_install_set_definition').outcome
 }
 
 /** Memberships, active or not, that carry a role: what app_project_uninstall_roles will empty. */
