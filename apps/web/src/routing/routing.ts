@@ -2,18 +2,27 @@ import { useSyncExternalStore, type MouseEvent } from 'react'
 
 // A path switch on the History API; no routing library (decision 0011, section 7). One table of
 // path patterns for signed-in pages, one rule for signed-out visitors, one guard for `next`.
+// The part of an address after "#" is never read here: an invitation link carries its key there
+// (decision 0013, section 5), and it must not reach `next`, the history state or a log.
 
 export const PATHS = {
   home: '/',
   login: '/login',
   register: '/register',
   accountNew: '/accounts/new',
+  invite: '/invite',
 } as const
 
 export const newProjectPath = (accountId: string): string =>
   `/accounts/${encodeURIComponent(accountId)}/projects/new`
 export const projectPath = (projectId: string): string =>
   `/projects/${encodeURIComponent(projectId)}`
+export const projectPeoplePath = (projectId: string): string => `${projectPath(projectId)}/people`
+export const accountPeoplePath = (accountId: string): string =>
+  `/accounts/${encodeURIComponent(accountId)}/people`
+/** The sign-in or register address that comes back to `next` afterwards. */
+export const withNext = (path: string, next: string): string =>
+  `${path}?next=${encodeURIComponent(next)}`
 
 export type Page =
   | { readonly name: 'loading' }
@@ -23,7 +32,11 @@ export type Page =
   | { readonly name: 'accountNew' }
   | { readonly name: 'projectNew'; readonly accountId: string }
   | { readonly name: 'project'; readonly projectId: string }
-  | { readonly name: 'notFound'; readonly what: 'project' | 'account' }
+  | { readonly name: 'projectPeople'; readonly projectId: string }
+  | { readonly name: 'accountPeople'; readonly accountId: string }
+  /** The one page that is the same address with and without a session. */
+  | { readonly name: 'invite' }
+  | { readonly name: 'notFound'; readonly what: 'project' | 'account' | 'accountPeople' }
 
 export type SessionKind = 'loading' | 'signedOut' | 'signedIn'
 
@@ -81,7 +94,33 @@ const SIGNED_IN_PAGES: readonly (readonly [string, PageOf])[] = [
         : { name: 'project', projectId }
     },
   ],
+  [
+    '/projects/:projectId/people',
+    (params) => {
+      const projectId = id(params, 'projectId')
+      return projectId === null
+        ? { name: 'notFound', what: 'project' }
+        : { name: 'projectPeople', projectId }
+    },
+  ],
+  [
+    '/accounts/:accountId/people',
+    (params) => {
+      const accountId = id(params, 'accountId')
+      return accountId === null
+        ? { name: 'notFound', what: 'accountPeople' }
+        : { name: 'accountPeople', accountId }
+    },
+  ],
+  [PATHS.invite, () => ({ name: 'invite' })],
 ]
+
+/** What a visitor without a session may open; every other address asks them to sign in. */
+const SIGNED_OUT_PAGES: ReadonlyMap<string, Page> = new Map<string, Page>([
+  [PATHS.login, { name: 'login' }],
+  [PATHS.register, { name: 'register' }],
+  [PATHS.invite, { name: 'invite' }],
+])
 
 // Only used to read paths; never contacted.
 const BASE = 'http://qualitek.invalid'
@@ -136,11 +175,10 @@ export function resolveRoute(location: string, session: SessionKind): Route {
   const url = new URL(location, BASE)
   const { pathname } = url
   if (session === 'signedOut') {
-    if (pathname === PATHS.login) return { page: { name: 'login' }, redirect: null }
-    if (pathname === PATHS.register) return { page: { name: 'register' }, redirect: null }
+    const open = SIGNED_OUT_PAGES.get(pathname)
+    if (open !== undefined) return { page: open, redirect: null }
     const back = `${pathname}${url.search}`
-    const redirect =
-      back === PATHS.home ? PATHS.login : `${PATHS.login}?next=${encodeURIComponent(back)}`
+    const redirect = back === PATHS.home ? PATHS.login : withNext(PATHS.login, back)
     return { page: { name: 'login' }, redirect }
   }
   if (pathname === PATHS.login || pathname === PATHS.register) {

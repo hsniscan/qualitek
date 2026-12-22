@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach } from 'vitest'
 import { createApiClient } from '../api/api-client.ts'
 import { createAuthClient } from '../api/auth-client.ts'
+import { createInvitationsClient } from '../api/invitations-client.ts'
+import { createPeopleClient } from '../api/people-client.ts'
 import { createProjectsClient } from '../api/projects-client.ts'
 import { App } from '../App.tsx'
 import { fetchHealth } from '../health-client.ts'
@@ -157,6 +159,8 @@ export async function mountApp(api: FakeApi, options: MountOptions = {}): Promis
       <App
         client={client}
         projects={createProjectsClient(apiClient)}
+        people={createPeopleClient(apiClient)}
+        invitations={createInvitationsClient(apiClient)}
         boot={boot}
         initialLocale={pickLocale(options.languages ?? ['tr-TR'])}
         loadHealth={() => fetchHealth(api.fetchFn)}

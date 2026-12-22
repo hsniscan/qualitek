@@ -72,8 +72,15 @@ export const projectDetail = (
   ...overrides,
 })
 
-export const access = { accountRole: 'owner', isMember: true, roleKeys: [] } as const
-export const memberAccess = { accountRole: 'member', isMember: true, roleKeys: [] } as const
+/** As a server sends it that does not know people levels yet (before 3d-3a). */
+export const accessWithoutLevel = { accountRole: 'owner', isMember: true, roleKeys: [] } as const
+export const access = { ...accessWithoutLevel, peopleLevel: 'owner' } as const
+export const memberAccess = {
+  accountRole: 'member',
+  isMember: true,
+  roleKeys: [],
+  peopleLevel: null,
+} as const
 
 /**
  * A made-up catalogue in catalogue order. "roof" names only "walls": "base" is needed through it,

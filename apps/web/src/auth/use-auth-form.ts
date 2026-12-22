@@ -19,13 +19,14 @@ export type FieldRules = Readonly<Partial<Record<FormField, FieldRule>>>
 const CODE_FIELD: Readonly<Partial<Record<ErrorCode, FormField>>> = {
   email_taken: 'email',
   code_taken: 'code',
+  party_name_taken: 'name',
 }
 
 /**
  * Codes whose message is shown under their field instead of in the alert, when the form has that
  * field: "this code is taken" is about the code the user just typed, and nothing else failed.
  */
-const INLINE_CODES: ReadonlySet<ErrorCode> = new Set(['code_taken'])
+const INLINE_CODES: ReadonlySet<ErrorCode> = new Set(['code_taken', 'party_name_taken'])
 
 type FocusTarget = FormField | 'alert'
 

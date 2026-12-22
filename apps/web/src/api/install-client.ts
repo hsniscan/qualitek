@@ -6,7 +6,7 @@ import type { ApiResult } from './contract.ts'
 // (decision 0012, section 7).
 
 /** Label per language code, as in the package files. */
-const labelSchema = z.record(z.string(), z.string())
+export const labelSchema = z.record(z.string(), z.string())
 
 const catalogPackageSchema = z.object({
   id: z.string(),
