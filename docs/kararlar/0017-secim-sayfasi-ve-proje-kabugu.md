@@ -1,6 +1,8 @@
 # 0017: Seçim sayfası, proje kabuğu ve firma hesabının sayfası
 
-Durum: **taslak** (22 Aralık 2026). Yönü proje sahibi onayladı (`docs/acik-kararlar.md`, 47 ile 51). Ayrıntılar kodlanmadan önce proje sahibine resimle gösterilir ve işi yazmayacak bir ajana denetletilir. Üç küçük saha sorusu açıktır; cevap gelene kadar önerilen seçenek geçerlidir.
+Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı, kodlanmadı** (22 Aralık 2026). İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
+
+Onaylanan resimlerde iş kolu tek iken de açılır liste çizilidir; o çizim iki iş kollu hali gösterir. Tek iş kolunda kural §5'tedir: yalnız adı yazar.
 
 ## Bağlam
 
@@ -26,10 +28,12 @@ Kodda bugün olan (okundu):
 
 | Çerçeve | Nerede | Ne taşır |
 | --- | --- | --- |
-| **Seçim çerçevesi** | `/`, `/accounts/...`, girişli `/invite` | Üstte tek lacivert şerit: ürün adı, kişi, "Çıkış yap". Sol menü yoktur. İçerik en çok 960 piksel ve ortalıdır |
+| **Seçim çerçevesi** | `/`, `/accounts/...`, girişli `/invite`, "proje bulunamadı" | Üstte tek lacivert şerit: ürün adı, kişi, "Çıkış yap". Sol menü yoktur. İçerik en çok 960 piksel ve ortalıdır |
 | **Proje kabuğu** | `/projects/:projectId` ve altı | Solda projenin menüsü, sağda sayfa |
 
 Menüde "Projelerim" öğesi kalmaz. Seçim sayfasına proje değiştiricideki "Bütün projelerim" ve ürün adı götürür.
+
+**Proje okunurken ve okunamazken** kabuk yerinde durur: menüde ürün adı, "Bütün projelerim", kişi ve "Çıkış yap" vardır, modüllerin yeri okunurken yer tutucudur. Okunamazsa sayfada hata ve "Yeniden dene" görünür. Proje yoksa (404) ya da adresteki kimlik bozuksa kabuk çizilmez; bugünkü "proje bulunamadı" iletisi seçim çerçevesinde çıkar.
 
 ### 2. Adresler
 
@@ -38,14 +42,17 @@ Bugünkü adreslerin hepsi yaşar ve aynı işi görür. Yeniler:
 | Adres | Sayfa |
 | --- | --- |
 | `/accounts/:accountId` | Firma hesabının sayfası |
-| `/projects/:projectId/m/:moduleId` | Modül; ilk sekmesi |
+| `/projects/:projectId/m/:moduleId` | Modül; ekranı hazır ilk sekmesi, yoksa ilk sekmesi |
 | `/projects/:projectId/m/:moduleId/:viewId` | Modülün bir sekmesi |
 | `/projects/:projectId/settings` | Proje ayarları: bugün proje sayfasında duran bilgiler, kurulu paketler, "Kurulumu geri al" |
 | `/projects/:projectId/roles` | "Roller" ekranı (İş 4, parça 4-7 ile gelir) |
 | `/projects/:projectId/people/invite` | "Kişiler ve davet", davet formu açık |
 
 - Araya `m` girer, çünkü modül kimlikleri tanımdan gelir ve bir gün `people` ya da `settings` adında bir modül olabilir.
-- `/projects/:projectId` bir giriş adresidir. Kurulum bekliyorsa kurulum ekranını gösterir. Kuruluysa menüdeki **ekranı hazır ilk modüle** geçer (`replace`; geri düğmesi seçim sayfasına döner). Hazır ekran yoksa proje ayarlarına geçer. Kod bir modülün adını bilmez: boru paketinde bu bugün proje ayarları, İş 6'dan sonra Weld log, gösterge panelleri gelince Özet olur.
+- `/projects/:projectId` bir giriş adresidir. Kurulum bekliyorsa kurulum ekranını gösterir. Kuruluysa menüdeki **ekranı hazır ilk modüle** geçer (53. karar; `replace`, geri düğmesi seçim sayfasına döner). Hazır ekran ya da açık modül yoksa proje ayarlarına geçer. Kod bir modülün adını bilmez: bugün herkes için proje ayarları açılır; İş 6'dan sonra çoğu rolde Weld log, NDT firmasında NDT, devreye almada Test paketleri; gösterge panelleri gelince Özet.
+- **Kurulumdan sonra** kurulumu yapan ekran (kurulum ekranı ya da yeni proje formu) kişiyi `replace` ile `/projects/:id/settings` adresine götürür. Orada "Paketler kuruldu. Projenin bölümleri menüde." yazar ve odak "Kurulu paketler" başlığına gider. İleti bellekte taşınır, adrese ve geçmişe yazılmaz. Kurulum yarıda kalırsa bugünkü gibi `/projects/:id` nedeni gösterir.
+- **Kurulum geri alınınca** `replace` ile `/projects/:id`'ye geçilir; kurulum ekranında "Kurulum geri alındı" yazar, odak başlığına gider. Kurulumsuz projede `/m/...` ve `/roles` `/projects/:id`'ye döner; `/settings` ve `/people` açık kalır.
+- **`/people/invite`** formu açık gösterir; ayrı bir sayfa değildir, `/people` ile aynı sayfa anahtarını paylaşır. Yoksa bir kez gösterilen davet bağlantısı adres değişince kaybolurdu. Form kapatılınca ve davet oluşunca `replace` ile `/people`'a geçilir. Arşivli ya da kurulumsuz projede form açılmaz, bugünkü neden yazılır. Kişi listesini göremeyen kişi `/people`'daki ret iletisini görür.
 - Var olmayan ya da kişiye kapalı modül ve sekme aynı cevabı verir: "Bu bölüm bulunamadı ya da bu bölüme erişiminiz yok." Menü yerinde kalır.
 - Yönlendirme kitaplığı eklenmez. Karar 0011 bunu kabuk işine bırakmıştı; adres sayısı on beştir ve proje verisini kabuk bir kez okur, bugünkü desen tablosu yeter.
 
@@ -55,7 +62,9 @@ Bugünkü adreslerin hepsi yaşar ve aynı işi görür. Yeniler:
 - Firmamın projeleri: hesap başına bir kart. Başlığında hesabın adı, "Hesap sahibi", "Firma hesabı" ve "Yeni proje".
 - Davet edildiğim projeler: tek kart; satırda projenin adının yanında onu açan firma hesabı yazar.
 - Satır proje adı, kodu (davetlide firma hesabı) ve durumdan oluşur. Saat dilimi satırdan çıkar, proje ayarlarında durur: proje seçerken işe yaramaz.
-- Altta "Yeni bir davet mi bekliyorsunuz? Davet bağlantısını aç" bağlantısı `/invite` adresine gider.
+- Altta "Yeni bir davet mi bekliyorsunuz? Davet bağlantısını aç" bağlantısı `/invite` adresine gider (yapıştırma kutusuyla birlikte, parça 2-5'te gelir).
+- Onun yanında, `canCreateAccount` doğruysa kısa "Kendi şirketiniz için firma hesabı açın" bağlantısı, değilse §8'deki açıklama durur. Üstteki "Firma hesabı oluştur" düğmesi kalkar.
+- En altta bugünkü kapalı "Sistem durumu" başlığı kalır.
 - Projesi ondan çok olana arama kutusu çıkar; süzme tarayıcıda yapılır.
 
 **Durumlar:**
@@ -64,8 +73,8 @@ Bugünkü adreslerin hepsi yaşar ve aynı işi görür. Yeniler:
 | --- | --- |
 | Hiç hesap ve proje yok (ilk giriş) | İki yol (§4) |
 | Firma hesabı var, projesi yok | Hesap kartı, "Bu firma hesabında henüz proje yok" ve "Yeni proje" |
-| Yalnız davetli | Yalnız "Davet edildiğim projeler"; altta kısa "Kendi şirketiniz için firma hesabı açın" bağlantısı (açabiliyorsa) |
-| Tek proje | Yine seçim sayfası (açık soru 1) |
+| Yalnız davetli | Yalnız "Davet edildiğim projeler" |
+| Tek proje | Yine seçim sayfası (52. karar) |
 | Kurulum bekleyen proje | "Kurulum bekliyor" etiketi. Girince menüde modül yerine "Modüller, hazır paket kurulunca gelir" yazar. Hesap sahibi paketleri seçer, öteki kişi "Hesap sahibinin hazır paketleri kurması bekleniyor" okur |
 | Arşivli proje | Kartın sonunda kapalı "Arşivlenen projeler (n)" başlığında. Girilebilir; menü aynıdır, sayfanın üstünde "Bu proje arşivlendi; kayıtlar okunur, değiştirilemez" şeridi durur. Yazma düğmeleri `project.status` ile gizlenir, çünkü `permissions` projenin durumunu taşımaz (karar 0014 §15) |
 | Askıdaki ya da kapalı firma hesabı | Bugünkü gibi: etiket ve "projeleri gösterilmiyor" |
@@ -77,16 +86,22 @@ Davetle gelen kişi daveti kabul edince bugünkü gibi doğrudan projesine girer
 
 "Hoş geldiniz. Nasıl başlıyorsunuz?" başlığı altında iki kart:
 
-1. **Şirketim için başlatıyorum.** Üç adımlı kısa açıklama ve "Firma hesabı oluştur" düğmesi (`/accounts/new`).
+1. **Şirketim için başlatıyorum.** Üç adımlı kısa açıklama ve "Firma hesabı oluştur" düğmesi (`/accounts/new`). `canCreateAccount` yanlışsa (§8) düğme yoktur; kart nedenini yazar: "Yeni bir firma hesabı açamıyorsunuz. Bir kişi bir firma hesabı açabilir; daha önce açtığınız hesap, artık içinde olmasanız da sayılır. Yeni bir hesap gerekiyorsa bize yazın." Bu, kendi açtığı hesaptan çıkarılan kişinin (29. karar) halidir: listesi boştur, hakkı da yoktur.
 2. **Davet bekliyorum.** Kişinin kendi e-posta adresi ve "Kopyala" (davet bu adrese yapılmazsa kabul edilemez); altında gelen bağlantıyı yapıştırma kutusu ve "Daveti aç".
 
-Seçim saklanmaz ve ötekini kapatmaz; sayfa yalnız kişinin hesabı ya da projesi olana kadar görünür. Aynı ikinci kart anahtarsız `/invite` sayfasında da durur.
+Seçim saklanmaz ve ötekini kapatmaz; sayfa yalnız kişinin hesabı ya da projesi olana kadar görünür. Aynı ikinci kart anahtarsız ya da eksik bağlantıyla açılan `/invite` sayfasında da durur; oturum yoksa yalnız yapıştırma kutusu vardır.
 
 **Program bekleyen davetleri kendiliğinden listelemez.** E-posta adresi doğrulanmıyor (karar 0013 §5); başkasının adresiyle kaydolan biri o kişinin davetini, projenin ve firmanın adını görürdü. Liste, e-posta doğrulamasıyla birlikte yeniden ele alınır.
 
-**Yapıştırılan bağlantı** `invite-link.ts` içinde bugünkü kurallarla okunur: yalnız anahtarın biçimine bakılır, adresin geri kalanı kullanılmaz ve hiçbir yere gidilmez. Anahtar adrese, geçmişe ve günlüğe yazılmaz; kutu okunduktan sonra boşaltılır. Anahtar bulunamazsa bugünkü "Davet bağlantısı eksik" iletisi çıkar.
+**Yapıştırılan bağlantı.** Anahtar bugün `invite-link.ts` dışına yalnız `useInviteLink()` ile çıkar. Kutu onu bir giriş alanına koyduğu için kurallar şunlardır:
 
-19. karardaki izin kuralı gelince birinci kart, izni olmayanda kapalı görünür ve nedenini yazar (§8).
+- **Tek işlev.** Ayrıştırma ve saklama `invite-link.ts` içindeki `openPasted(text): boolean` işlevindedir; kutu metni ona verir ve sonuçtan başka bir şey tutmaz.
+- **Ayrıştırma.** `#`, `%23` ya da `%2523` (genel hali `%(25)*23`) işaretinden hemen sonra gelen, arkasında başka anahtar karakteri (`A-Za-z0-9_-`) olmayan 43 karakter anahtardır; metindeki ilk uyan alınır. Böylece çevresindeki boşluk, satır sonu, nokta, `<…>` ya da "Merhaba, davetiniz: …" gibi sözler sorun olmaz. Yalnız anahtarın kendisi, kısa kalan ya da ortasından bölünmüş bağlantı kabul edilmez.
+- **Adresin geri kalanı kullanılmaz** ve hiçbir yere gidilmez. Başka bir sitenin bağlantısı da yapıştırılabilir: anahtar yalnız kendi sunucumuza sorulur ve kişi "Bu davet bulunamadı" okur. Bu kabul edilmiştir.
+- **Alan** React durumunda tutulmaz (`ref`), `name` taşımaz, bir `<form>` içinde durmaz (Enter tuşu düğmeyle aynı işlevi çağırır), `autocomplete="off"`, `autocapitalize="off"` ve `spellcheck={false}` taşır. `name` olsaydı betik hatasında form gönderimi anahtarı adrese ve günlüğe yazardı; öteki üçü olmadan tarayıcı değeri form geçmişine ya da dış yazım denetimine verebilirdi.
+- **Bulununca** önce kutu boşaltılır, sonra anahtar bağlantıdan gelmiş gibi saklanır ve `/invite` açılır.
+- **Bulunamazsa** kutunun altında bugünkü "Davet bağlantısı eksik" iletisi çıkar; kutu boşalmaz ve sekmede saklı önceki anahtar silinmez. (Adresten gelen eksik bağlantının önceki anahtarı silmesi bugünkü gibi kalır.)
+- **İz testi.** `e2e/src/key-traces.ts` bakılan yerlere "sayfadaki bir alan"ı ekler: bütün `input` ve `textarea` değerleri okunur. Kutudan açılan davette anahtar yalnız `sessionStorage` içindedir. Davet edenin ekranında bağlantı bir kez gösterilirken tek yer o salt okunur alandır; sayfa yenilenince hiçbir yerde kalmaz.
 
 ### 5. Projenin menüsü
 
@@ -94,17 +109,23 @@ Yukarıdan aşağı:
 
 1. Ürün adı.
 2. **Proje değiştirici:** projenin ve firma hesabının adı. Basınca projeler iki grupta listelenir, onundan çoksa arama çıkar, en altta "Bütün projelerim" durur. Seçilen projenin giriş adresine gidilir.
-3. **İş kolu:** kurulu ve kişiye en az bir modülü açık `discipline` paketleri. Bir taneyse yalnız adı yazar, düğme değildir; iki ya da daha çoksa açılır liste olur.
+3. **İş kolu:** kurulu ve kişiye en az bir modülü açık `discipline` paketleri. Hiç yoksa satır çizilmez (örneğin yalnız "Ortak" ve "Kaynak" kurulu proje). Bir taneyse yalnız adı yazar, düğme değildir; iki ya da daha çoksa açılır liste olur.
 4. **Seçili iş kolunun modülleri**, `order` sırasıyla.
-5. **"Ortak"** başlığı ve `shared` paketlerin modülleri. Kişiye açık ortak modül yoksa başlık da yoktur.
+5. **"Ortak"** başlığı ve `shared` paketlerin modülleri. Kişiye açık ortak modül yoksa başlık da yoktur. "Kaynakçı ve WPS" ile "Kaynakçı testi" burada durur (54. karar), çünkü "Kaynak" paketi `shared` türündedir; kodda ayrı kural yoktur.
 6. Çizgi, sonra projenin yönetimi: "Kişiler ve davet", "Roller", "Proje ayarları".
-7. Kişi ve "Çıkış yap".
+7. Kişinin dairesi ve adı (e-postası `title` içinde), yanında "Çıkış yap" simgesi (`aria-label` ve `title` ile).
 
-Menü ekrana sığmazsa yalnız 4 ve 5 kayar; üst ve alt yerinde durur. Bunun için proje menüsünde öğe yüksekliği fareyle 36, dokunmatikte 44 pikseldir: hazır paketlerin on dört modülü 900 piksellik ekrana kaydırmadan sığar.
+**Açık modül yoksa** 4 ile 5'in yerinde "Bu projede size açık bir bölüm yok. Hesap sahibine ya da proje yöneticisine yazın." yazar; aynı cümle, kişinin düştüğü proje ayarlarının başında da durur. Rolü olmayan üye, rolü kaldırılmış kişi ve tarafı seçilmemiş dış rol (45. karar) bu durumdadır.
+
+Menü ekrana sığmazsa yalnız 4 ve 5 kayar; üst ve alt yerinde durur. Bunun için proje menüsünde öğe yüksekliği fareyle 36, dokunmatikte 44 pikseldir: hazır paketlerin on dört modülü 900 piksellik ekrana kaydırmadan sığar. Dokunmatik ekranı olan dizüstünde birincil aygıt fare sayılır ve öğe 36 kalır; WCAG 2.5.8 alt sınırı (24) sağlanır, bu bilinen bir sınırdır.
+
+**Pencere yüksekliği 640 pikselin altındaysa** (küçük dizüstünde büyütme, yatay tutulan telefon) bugünkü gibi bütün menü birlikte kayar; yoksa modüllere bir iki satırlık yer kalırdı. Telefondaki panel de bu kurala uyar.
 
 Modül öğesinde simge yoktur. Tanım simge taşımaz; kodun modül adına göre simge seçmesi 1. kuralı bozardı. Etkin modül zemin rengi ve hardal çubukla gösterilir. Alttaki üç öğe programın sabit parçasıdır ve simgelidir.
 
-Ortak modül açıkken seçili iş kolu değişmez. Bu seçim yalnız sekme açık kaldıkça bellekte tutulur; sayfa yenilenirse açık modülün iş kolu, ortak modüldeyse ilk iş kolu seçilir.
+**Seçili iş kolu açık modülden türer.** Açık modül bir iş kolununsa seçili olan odur. Ortak modülde ve yönetim sayfalarında son seçili iş kolu bellekten okunur; sayfa yenilenince ilk iş kolu seçilir. Listeden iş kolu seçmek o kolun ekranı hazır ilk modülüne, yoksa ilk modülüne götürür; bu olağan bir gezinmedir. Geri düğmesi bir iş kolunun modülüne dönerse iş kolu da geri gelir; ortak modüle ya da yönetim sayfasına dönerse son seçilen iş kolu kalır.
+
+**Klavye.** Proje ve iş kolu listeleri açılır bağlantı listesidir (düğmede `aria-expanded`), seçim kutusu değildir. Esc kapatır ve odağı düğmeye döndürür; dışarı tıklamak ve odağın listeden çıkması da kapatır. Uzun ad kesilir, tam adı `title` ve erişilebilir ad taşır. Modül değişince odak yeni başlığa gider; aynı modülde **sekme değişince odak sekmede kalır**: sayfa anahtarı modüldür, sekme değil.
 
 ### 6. Menünün verisi
 
@@ -128,12 +149,25 @@ Menü sunucudan hazır gelir; ekran yetki hesaplamaz (6. kural).
 }
 ```
 
-- `discipline`, ortak modülde `null` olur. Dizilerin sırası menünün sırasıdır.
-- Ad, sıra, paket ve sekmeler tanımdan; hangi modülün açık olduğu tek yetki katmanından (`effectiveAccess`) gelir. Hesap `libs/engine` içinde tek işlevdedir ve İş 6'daki `viewDefinition` onu kullanır; ikinci bir süzgeç yazılmaz.
-- Kişiye kapalı modülün adı cevapta geçmez. Kaydı kişiye kapalı türde olan sekme (görünümün `record_type` değeri ya da iş akışının kayıt türü) çıkar; sekmesi kalmayan modül de çıkar.
-- `menu` ile `permissions.modules` aynı `Access` nesnesinden üretilir. `menu.modules` onun alt kümesidir; test bunu her hazır rol için denetler.
-- Tanımsız projede `menu` hiç gönderilmez (`permissions` gibi). Web önce isteğe bağlı okur, son parçada zorunlu yapar.
+- `discipline`, ortak modülde `null` olur. Dizilerin sırası menünün sırasıdır: modüller `order` ile, `order` yazılmamışsa sonda, eşitlikte kimlikle; iş kolları bugünkü `packageList` sırasıyla (`project-view.ts`: katalog sırası, sonra kimlik).
+- Ad, sıra, paket ve sekmeler tanımdan; hangi modülün açık olduğu tek yetki katmanından (`effectiveAccess`) gelir. Hesap `libs/engine` içinde tek işlevdedir ve İş 6'daki `viewDefinition` (karar 0014 §9) onu kullanır; ikinci bir süzgeç yazılmaz. Yoksa menüde görünen sekme açılınca "bulunamadı" derdi.
+- Kişiye kapalı modülün adı cevapta geçmez. Modülün içinde bir sekme aşağıdaki tabloya göre gösterilir; sekmesi kalmayan modül de çıkar.
+- `menu` ile `permissions.modules` aynı `Access` nesnesinden üretilir. `menu.modules` onun alt kümesidir; bugünkü paketlerin her hazır rolünde ikisi eşittir (denendi) ve test bunu denetler.
+- Tanımsız projede `menu` hiç gönderilmez (`permissions` gibi); açık modülü olmayan kişide gönderilir ve `modules` boştur. Web 2-4'te isteğe bağlı, 2-5'te zorunlu okur.
 - Tanımın menü parçası, derlenmiş yetkiyle birlikte sürüm kimliğine göre bellekte tutulur; her istekte tanım okunmaz.
+
+**Sekme ne zaman gösterilir:**
+
+| Görünüm | Koşul |
+| --- | --- |
+| `grid`, `queue`, `matrix` | Türü kişiye açık: `access.record(tür, 'read')`. Tür görünümün `record_type` değeri, yoksa iş akışının kayıt türüdür |
+| `dashboard`, `scene` | Parçalarından (göstergenin `record_type`'ı) ya da katmanlarından (`target`) **en az birinin** türü kişiye bağlantıdan da olsa açık: `access.reference(tür)`. Burada `record` istenseydi "İşveren saha ve devreye alma" rolü 3D modülünü ve üç panelini yitirirdi: `weld` türünü bilerek modülsüz okur (karar 0014 §4) |
+| Türü `step_event` olan görünüm ya da parça | `step_event` motorun yerleşik türüdür, yetki modelinde yoktur; yerine olayın iş akışının kayıt türü, görünümün kendi satırındaki soruyla sorulur. İş akışı `where` koşulunun kökünde ya da `all` içinde duran `workflow` değerinden (`is`, `in`) okunur; birden çoksa hepsinin türü açık olmalıdır |
+| Öteki tipler, türü ya da iş akışı çözülemeyen görünüm | Gizlenir. Nedeni, tanım sürümü derlenirken bir kez `error` günlüğüne yazılır |
+
+**Gizli alana dayanan süzgeç.** Kalıcı süzgecinde (`where`) kişinin süzemediği bir alan geçen tablo gösterilmez (karar 0014 §9): her yol `queryPath` ile sorulur, biri `null` ise ya da koşul yola çevrilemiyorsa (`related`) sekme çıkar. **`step_event` görünümünde `where` yolları sorulmaz, yalnız iş akışının durum alanı sorulur:** `workflow` ve `action` kaydın alanı değildir, sorulsaydı sekme herkesten silinirdi. Kuyrukta da durum alanı sorulur. Bugünkü paketlerde bu kuralın çıkardığı sekme yoktur (denendi); 4-1b'de NDT firmasına `visible_fields` gelince önem kazanır, bu yüzden uydurma tanımla sınanır.
+
+Bu kural panoları kapsamaz: göstergesinin süzgeci, kırılımı ya da iş akışının durum alanı gizli olan pano menüde adıyla görünür. Değeri göstermemek panoların işidir (Faz 2) ve onun kabulüne girer (`docs/bekleme-listesi.md`).
 
 Alttaki öğeler cevapta bulunan alanlara bakar:
 
@@ -143,7 +177,7 @@ Alttaki öğeler cevapta bulunan alanlara bakar:
 | Roller | `access.permissions.definition` `none` değil |
 | Proje ayarları | Herkes. Bugün de her üye bu bilgileri görüyor; düğmeleri sunucunun dediği kadar açıktır |
 
-Rol ya da tanım başkası tarafından değişince açık sekmedeki menü eski kalabilir. Koruma ekranda değil sunucudadır: istek 403 ya da 404 alınca proje yeniden okunur ve menü düzelir.
+**Menünün tazelenmesi.** Proje kaydı kabukta tek yerdedir ve sayfalar onu kullanır; bugün projeyi ayrıca okuyan kişi sayfası (`use-project-people.ts`) da ona bağlanır. Kayıt şu dört durumda sessizce yeniden okunur: sekmeye dönünce (oturum denetimiyle aynı anda), bir istek 403 ya da 404 alınca, kurulumdan ve geri almadan sonra, kişi kendi rolünü değiştirince. Yenileme sayfanın kendi isteğini yeniden başlatmaz; yoksa 403 alan sayfa sonsuz döngüye girerdi. Okuma ağ yüzünden düşerse ekrandaki kalır. 404 gelirse kabuk kapanır ve proje listesi `invalidate` edilir. Yalnız ret beklenseydi, modül sayfaları İş 6'ya kadar hiç istek atmadığı için projeden çıkarılan kişi eski menüyü sekmeyi kapatana kadar görürdü. Koruma her durumda sunucudadır.
 
 ### 7. Modül sayfası ve henüz olmayan ekran
 
@@ -151,17 +185,27 @@ Sayfanın üstünde modülün adı ve aynı satırda sekmeleri durur (`docs/07`,
 
 Kayıt tablosu İş 6 ile gelir. O güne kadar menü bütün açık modülleri **gösterir**, ama sayfada veri varmış gibi yapılmaz: "Bu ekran hazırlanıyor. “Weld log” projenizin kurulumunda var, ama programda ekranı henüz yok. Şimdilik burada kayıt görülemez ve girilemez." Örnek satır, boş tablo çerçevesi, tarih ya da çalışmayan düğme çizilmez.
 
-Hangi görünüm **tipinin** (`grid`, `queue`, `dashboard`, `matrix`, `scene`) ekranı olduğunu web'deki tek liste söyler. İş 6 listeye `grid` ekleyince otuz bir tablonun hepsi birden açılır; modül başına kod yazılmaz. "Hazırlanıyor" ile "bu tabloda henüz kayıt yok" ayrı iletilerdir ve karıştırılmaz.
+Hangi görünüm **tipinin** (`grid`, `queue`, `dashboard`, `matrix`, `scene`) ekranı olduğunu web'deki tek liste söyler. İş 6 listeye `grid` ekleyince otuz kayıt tablosunun hepsi birden açılır; modül başına kod yazılmaz. Otuz birinci tablo ("Reddedilen muayeneler") kayıt değil `step_event` listeler ve satırlarını Faz 2'deki adımlar doldurur: menüde `type` değeri `events` gelir ve ekranı ayrı sayılır.
+
+"Hazırlanıyor" ile "bu tabloda henüz kayıt yok" ayrı iletilerdir ve karıştırılmaz. Süzgeci muayene durumuna bakan tablo ("Kaynak gönder" gibi) Faz 2'ye kadar boş kalır; İş 6 orada nedenini yazar (`docs/05`, İş 6).
 
 ### 8. Kişi başına bir firma hesabı
 
-- Sınır 3'ten 1'e iner. Yeni bir göç `app_account_create` işlevini aynı gövdeyle, yalnız sayısı değişerek yeniden tanımlar. Göç numarası dalda sıradaki boş numaradır.
+- Sınır 3'ten 1'e iner. Yeni bir göç `app_account_create` işlevini **0011'deki** gövdesiyle (`0011_account_membership.sql`), yalnız sayısı değişerek yeniden tanımlar. Sınırı anlatan yerler 0010'u gösterir, ama geçerli gövde 0011'dedir; 0010'dan kopyalanırsa pasif üye yeniden `replayed` alırdı. Göç numarası dalda sıradaki boş numaradır (0022 4-3a'nın, 0023 4-4c'nin; büyük olasılıkla 0024).
 - **Sayılan şey değişmez:** kişinin **açtığı** hesaplar (`account.created_by`). Bir hesaba sonradan ortak sahip yapılmak sayılmaz ve engellenmez; yoksa ikinci sahip ekleme (15. karar) bozulurdu.
 - **Fazlası olan bir şey kaybetmez.** Sınır yalnız yeni hesap açılırken okunur. İki ya da üç hesabı olan kişi hepsini kullanır, aynı kimlikli tekrar istek `replayed` alır, yalnız yenisini açamaz. Göç hiçbir satıra dokunmaz.
-- `GET /api/projects` cevabına `canCreateAccount` eklenir. Değeri veri tabanındaki aynı kuraldan gelir (yalnız okuyan küçük bir işlev; sayı ikisinin ortak kullandığı tek yerde durur). Ekran sayı bilmez: değer yanlışsa "Firma hesabı oluştur" yerine açıklama gösterir. İzin kuralı (19. karar) gelince aynı alana bağlanır.
+- `GET /api/projects` cevabına, `accounts` ile yan yana, `canCreateAccount` eklenir. Değeri yalnız okuyan ve kilit almayan yeni `app_account_can_create(p_token_hash)` işlevi verir. Sayı, iki işlevin ortak çağırdığı tek yardımcıda durur (`app_account_cap()`, `immutable`, uygulama rolüne kapalı). Ekran sayı bilmez. İzin kuralı (19. karar) gelince aynı alana bağlanır.
+- Yanıt yalnız bir gösterimdir, kararı oluşturma işlevi kilit altında verir. **`/accounts/new`** listeyi açılışta bir kez sorar: değer yanlışsa form yerine açıklama görünür; liste okunamazsa form açılır, sunucu karar verir. Gönderim başladıktan sonra değer yeniden sorulmaz ve form kalkmaz: yanıtı kaybolan istek aynı kimlikle yinelenip `replayed` alabilmelidir. Yanıt kaybolunca (`network_error`, `unknown_error`) proje listesi de `invalidate` edilir; yoksa açılmış hesap ana sayfada görünmezdi.
 - **İleti:** "Bir kişi bir firma hesabı açabilir. İkinci bir şirketiniz varsa hesabını biz açarız; bize yazın." Başka firmanın projesinde çalışmak için hesap gerekmediği de yazar: "Başka bir firmanın projesine davetle katılırsınız." Yazılacak adres programda yoktur; ilk gerçek kullanıcıdan önce bir iletişim adresi ayarı gerekir.
 
-**İkinci hesabı "bizim açmamız" bugün mümkün değil:** yönetim ekranı ya da komutu yoktur, `app_account_create` yalnız kişinin kendi oturumuyla çalışır ve sınıra takılır. Gereken en küçük şey, kişi başına bir **hak sayısı** ve onu yalnız bizim, yönetici bağlantısıyla değiştirebildiğimiz bir komuttur: hakkı 2 yaparız, kişi hesabı kendisi açar. Aynı düzenek 19. kararı da karşılar (pilotta varsayılan hak 0, izin verilen kişide 1). Bu yüzden ikisi tek tasarımda, ayrı karar kaydıyla yazılır; güvenliği etkilediği için kodlanmadan önce denetlenir. En geç ilk gerçek kullanıcıdan önce.
+**Göçün değişmezleri ve testleri:**
+
+- **Önce göç, sonra sunucu.** Yeni göç eski sunucuyla çalışır; yeni sunucu eski göçle `GET /api/projects`'i herkes için 500 yapar. Web alanı 2-1'de isteğe bağlı okur (yoksa doğru sayar), 2-3'te zorunlu yapar.
+- 2-1 bugünkü ana sayfada "Firma hesabı oluştur" düğmesinin yerine, değer yanlışken aynı açıklamayı koyar (boş durumda da); 2-3 ve 2-5 onu yeni yerlerine taşır.
+- Yeni işlev oturum özeti aldığı için `db/tests/membership-inactive.test.ts` tablosuna ve `exposure.ts` izin listesine girer. O tablodaki "eski sahip yabancıyla aynı cevabı alır" kuralı burada **tasarım gereği tutmaz**: hesabı açıp çıkarılan kişi `false`, yabancı `true` alır, çünkü sayılan üyelik değil açmaktır. Test bu işlev için adıyla ve gerekçesiyle bir istisna taşır; kural öteki işlevlerde aynen kalır.
+- Sınır 1 olunca güncellenecek testler (okuyarak sayıldı): `accounts-create.test.ts` içinde sekiz, `install-lock.test.ts` içinde bir; ikisi sınırdan 2 çıkarır ve eksi sayı üretir. İkinci hesap isteyen test onu yönetici bağlantısıyla ekler. Web'de `messages.test.ts` ileti metnini sabitler; hesap listesi örnekleri yeni alanı alır.
+
+**İkinci hesabı "bizim açmamız" bugün mümkün değil:** yönetim ekranı ya da komutu yoktur, `app_account_create` yalnız kişinin kendi oturumuyla çalışır ve sınıra takılır. Gereken en küçük şey, kişi başına bir **hak sayısı** ve onu yalnız bizim, yönetici bağlantısıyla değiştirebildiğimiz bir komuttur. 50. karardaki "hesabını biz açarız" bu demektir: hakkı 2 yaparız, hesabı kişi kendisi açar. Aynı düzenek 19. kararı da karşılar (pilotta varsayılan hak 0, izin verilen kişide 1). Bu yüzden ikisi tek tasarımda, ayrı karar kaydıyla yazılır; güvenliği etkilediği için kodlanmadan önce denetlenir. En geç ilk gerçek kullanıcıdan önce.
 
 O güne kadar çalışan yol: ikinci şirketten başka bir kişi hesabı açar, bizim kişiyi bir projeye davet eder ve hesap sahibi yapar.
 
@@ -171,7 +215,7 @@ O güne kadar çalışan yol: ikinci şirketten başka bir kişi hesabı açar, 
 
 Yalnız hesap sahibi açar (başkasına `/accounts/:id/people` gibi "bulunamadı ya da yetkiniz yok"). Hesabın adı ve durumu, altında iki bölüm:
 
-- **Projeler:** "Yeni proje"; satırda ad, kod, durum ve bir işlem: kurulu projede "Kişi davet et" (`/projects/:id/people/invite`), kurulum bekleyende "Paketleri kur" (`/projects/:id`), arşivlide işlem yok.
+- **Projeler:** "Yeni proje"; satırda ad, kod, durum ve bir işlem: kurulu projede "Kişi davet et" (`/projects/:id/people/invite`; parça 2-5'e kadar bu yerde "Kişiler" yazar ve `/projects/:id/people` açılır), kurulum bekleyende "Paketleri kur" (`/projects/:id`), arşivlide işlem yok.
 - **Kişiler:** hesap sahipleri ve projelerdeki kişilerden ilk beşi, "Kişileri yönet" ile bugünkü `/accounts/:id/people`. Altında "Yeni kişi bir projeye davet edilerek eklenir" notu (16. karar).
 
 Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve gelmezse yalnız o bölüm hata gösterir. Hesabın adını değiştirme bu işte yoktur: bugün veri tabanında bunun işlevi yok.
@@ -189,7 +233,8 @@ Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve
 
 - Seçim çerçevesi: şerit aynı kalır, kişinin adı gizlenir (dairesi ve "Çıkış yap" kalır). Proje satırında kod ya da firma hesabı adın altına iner.
 - Proje kabuğu: üstte tek satır; solda "Menü" düğmesi, yanında projenin adı, altında firma hesabı ve iş kolu.
-- "Menü" bütün ekranı kaplayan paneli açar: aynı öğeler, aynı sıra, 44 piksel. Bir öğe seçilince, Esc ile ya da kapatma düğmesiyle kapanır; odak panelde kalır, kapanınca düğmeye döner; arkadaki sayfa kaymaz. Telefonun geri düğmesi paneli kapatır, sayfadan çıkarmaz.
+- "Menü" bütün ekranı kaplayan paneli açar: aynı öğeler, aynı sıra, 44 piksel. Bir öğe seçilince (açık sayfanın kendi öğesi de), adres değişince, Esc ile ya da kapatma düğmesiyle kapanır; odak panelde kalır, kapanınca düğmeye, yeni sayfaya geçilince başlığa gider; arkadaki sayfa kaymaz.
+- **Panel geçmişe satır eklemez.** Telefonun geri düğmesi panel açıkken de önceki sayfaya götürür ve panel kapanır. "Geri düğmesi yalnız paneli kapatsın" sözü bu işten çıkarıldı (`docs/bekleme-listesi.md`): bugünkü yönlendirici aynı adreste ikinci bir geçmiş satırını bilmez, satır eklemek geçmişte boş adım bırakır ve Esc'teki eşzamansız `history.back()` gezinmeyle yarışırdı.
 - Kişi ve "Çıkış yap" panelin altındadır.
 - 320 pikselde yatay kaydırma yoktur (karar 0015 §6). Kayıt tablosunun telefondaki hali İş 6'nın konusudur.
 
@@ -197,7 +242,7 @@ Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve
 
 | Hareket | Hedef | Nasıl |
 | --- | --- | --- |
-| Menü ve proje değiştirici açılması, modül seçince başlığın değişmesi | 0,2 sn | Proje bir kez okunur; modüller arasında gezerken istek atılmaz |
+| Menü ve proje değiştirici açılması, modül seçince başlığın değişmesi | 0,2 sn | Proje bir kez okunur; modüller arasında gezerken istek beklenmez. Doğrudan `/projects/...` açıldıysa proje listesi henüz okunmamıştır: değiştirici yine hemen açılır, liste yer tutucuyla gelir |
 | Seçim sayfasından projeye giriş, projeden projeye geçiş | 1 sn | Tek istek; `menu` onun içindedir |
 | Site ilk açılışı | 2,5 sn | Proje kabuğunun kodu ayrı parça olarak yüklenebilir; ölçüm gerektirirse yapılır |
 
@@ -212,28 +257,43 @@ Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve
 | 0015 §4: form ve okuma sayfaları sola yaslanır | Seçim çerçevesinde ortalıdır (solda menü olmadığı için boşluk tek yana yığılırdı); proje kabuğunda sola yaslı kalır |
 | 0015 §3: menü öğesi 44 | Proje menüsünde fareyle 36, dokunmatikte 44 |
 | 0015 §3: menü öğelerinde etkin **simge** hardal | Modülde simge yok; hardal çubuk |
+| 0015 §4: menünün altında kişinin adı, e-postası ve "Çıkış yap" yazısı | Proje kabuğunda e-posta `title` içindedir, "Çıkış yap" adı olan bir simgedir. Seçim çerçevesindeki şeritte yazı kalır |
 | 0015 §4: dar ekranda kişi ve "Çıkış yap" şeritte kalır | Proje kabuğunda "Menü" panelinin altına iner |
 | 0015 §5: proje satırı saat dilimi taşır; "Yeni proje" kart başlığında tek düğme | Saat dilimi satırdan çıkar; başlığa "Firma hesabı" gelir |
 | 0002 §7 ve `docs/07`: sol menüde yalnız modüller | Modüllerin altında, çizgiyle ayrılmış projenin yönetimi (üç öğe) |
+| 0013 §13: "Davet et" düğmesi, "Projedeki kişiler" başlığı | "Kişi davet et" ve "Kişiler ve davet" |
 | `docs/07`: menünün altında bildirimler ve ayarlar | Ayarlar "Proje ayarları" olur; bildirimler kendi işiyle gelir, yeri şimdi çizilmez |
 | `docs/07`: "disiplin seçici" | Ekranda "İş kolu" yazar. Tanımdaki ve koddaki ad (`discipline`) değişmez |
 | 13. karar: yalnız "firma" denmez | Tek istisna, proje sahibinin onayladığı "Firmamın projeleri" başlığıdır. Her yerde "Firma hesabı" kalır |
 | 36. karar: sınırda "destek ile iletişime geçin" denmez, çünkü yolu yok | İleti yeniden bize yönlendirir, çünkü artık ikinci hesabı biz açıyoruz (§8) |
 
-Bu dosya onaylanınca 0015 §4 ve `docs/07` "Gezinme kuralı" aynı işte güncellenir. `docs/sozluk.md` "İş kolu" satırını alır.
+**Güncellenecek dokümanlar.** Her parça kendi satırını kodla birlikte günceller; o güne kadar bu dosya öncelidir.
+
+| Parça | Doküman |
+| --- | --- |
+| 2-1 | `CLAUDE.md` ("kişi başına 3 firma hesabı"), karar 0011 §1, §5, §6, §7 ve "Sonradan karara bağlananlar" 4, `docs/04` (`app_account_create`, yeni işlev), `db/migrations/README.md` |
+| 2-2 | Karar 0014 §15 (`menu`) |
+| 2-3 | Karar 0015 §4 ve §5, karar 0011 §7 |
+| 2-4 | Karar 0015 §3 ve §4, `docs/07` "Gezinme kuralı", karar 0002 §7, karar 0013 §13 (başlık), `docs/sozluk.md` ("İş kolu") |
+| 2-5 | Karar 0013 §5, §6 ve §13 (yapıştırma kutusu, "Kişi davet et") |
 
 ## Kabul ölçütleri
 
 - [ ] Eski adreslerin hepsi (`/`, `/accounts/new`, `/accounts/:id/projects/new`, `/accounts/:id/people`, `/projects/:id`, `/projects/:id/people`, `/invite`) çalışır; girişten sonra `next` ile bunlara dönülür.
 - [ ] Projesi, hesabı ya da ikisi olmayan, yalnız davetli olan, birden çok hesabı olan kişinin her birinde §3 tablosundaki içerik çıkar.
 - [ ] Menüde her hazır rol için yalnız o role açık modüller vardır; kapalı modülün adı cevapta hiç geçmez. Rolsüz hesap sahibi hepsini görür.
+- [ ] §6 tablosunun her satırı sınanır: gösterge paneli ve 3D sahne en az bir parçası açıkken görünür, hiçbiri açık değilken görünmez (hazır paketlerde NDT firmasında "Ceza özeti" yoktur); "Reddedilen muayeneler" kaynağı okuyan ve modülü olan rolde vardır; çözülemeyen görünüm gizlenir ve günlüğe yazılır; süzgeci gizli alana dayanan tablo uydurma tanımda çıkmaz.
+- [ ] Rolsüz üye menünün yerinde ne yapacağını okur ve proje ayarlarına düşer.
 - [ ] Uydurma bir tanımdaki uydurma modül (kodun hiç bilmediği adla) menüde doğru yerde çıkar ve sayfası açılır. Motor ve web kodunda hazır paketlerin modül adı geçmez.
-- [ ] İki `discipline` paketi olan uydurma tanımda iş kolu değişince üst grup değişir, "Ortak" kalır; tek pakette değiştirici düğme değildir.
+- [ ] İki `discipline` paketi olan uydurma tanımda bir iş kolunun modülündeyken ötekisi seçilince o kolun ilk modülü açılır, üst grup değişir, "Ortak" kalır; geri düğmesi ikisini de geri alır. Tek pakette değiştirici düğme değildir, hiç yoksa satır çizilmez.
 - [ ] Ekranı olmayan görünüm "hazırlanıyor" der; sayfada tablo, satır ya da yazma düğmesi yoktur.
-- [ ] Bir firma hesabı açan kişi ikincisini açamaz ve ne yapacağını okur; aynı anda gelen iki istekten biri geçer. Üç hesabı olan kişi üçünü de görür ve kullanır.
-- [ ] Davetli kişi, bağlantıyı yapıştırarak daveti açar; anahtar adreste, geçmişte ve günlükte görünmez (`e2e/src/key-traces.ts`).
+- [ ] Bir firma hesabı açan kişi ikincisini açamaz ve ne yapacağını okur; aynı anda gelen iki istekten biri geçer. Üç hesabı olan kişi üçünü de görür ve kullanır. Kendi açtığı hesaptan çıkarılan kişi açık bir form değil, nedenini görür. Yanıtı kaybolan açma isteği yinelenince hesap bir kez açılır.
+- [ ] Kurulum ve geri alma bitince kişi sonucu okur ve odak kaybolmaz; kurulumsuz projede modül adresi kurulum ekranına döner.
+- [ ] Projeden çıkarılan kişi sekmeye dönünce menü kapanır; rolü değişen kişinin menüsü sekmeye dönünce düzelir.
+- [ ] Davetli kişi, bağlantıyı yapıştırarak daveti açar (çevresinde söz, boşluk ya da nokta varken ve `%23`'lü bağlantıyla da); anahtar adreste, geçmişte, günlükte ve sayfadaki hiçbir alanda kalmaz (`e2e/src/key-traces.ts`). Yanlış metin kutuyu boşaltmaz, saklı anahtarı silmez.
 - [ ] Hesap sahibi seçim sayfasından en çok üç tıklamayla davet formuna ulaşır.
 - [ ] Telefon genişliğinde menü yalnız klavyeyle açılır, gezilir ve kapanır; odak kaybolmaz. 320 pikselde yatay kaydırma yoktur.
+- [ ] 960×470 ve 932×430 pencerede her menü öğesine kaydırarak ve klavyeyle ulaşılır; odaklanan öğe görünür.
 - [ ] §12'deki süreler ölçülmüş ve yazılmıştır.
 
 ## Parçalar ve sırası
@@ -242,36 +302,35 @@ Her parça kendi dalında biter. "Sıkı" olanda yetki ya da veri kuralı vardı
 
 | Sıra | Parça | İçerik | Denetim | Göç |
 | --- | --- | --- | --- | --- |
-| 1 | **2-1 Bir firma hesabı** | Sınır 1, `canCreateAccount`, ileti | Sıkı | Var |
-| 1 | **2-2 Menünün verisi** | `libs/engine` menü işlevi, `menu` alanı, her rol için test, hız ölçümü | Sıkı | Yok |
-| 2 | **2-3 Seçim sayfası** | Seçim çerçevesi, iki bölüm, durumlar; proje sayfaları bu parçada bugünkü haliyle kalır | Olağan | Yok |
-| 3 | **2-4 Proje kabuğu** | Sol menü, yeni adresler, modül sayfası ve "hazırlanıyor", proje ayarları, arşiv şeridi | Olağan | Yok |
-| 4 | **2-5 Değiştirici ve dar ekran** | Proje ve iş kolu değiştirici, telefonda menü paneli | Olağan | Yok |
-| 5 | **2-6 İlk giriş ve davet yolları** | İki yol, yapıştırma kutusu, `/people/invite` | Olağan; anahtara dokunan bölüm sıkı | Yok |
-| 6 | **2-7 Firma hesabı sayfası** | `/accounts/:id` | Olağan | Yok |
+| 1 | **2-1 Bir firma hesabı** | Sınır 1, `canCreateAccount`, ileti, `/accounts/new`'ün kapalı hali (§8) | Sıkı | Var |
+| 1 | **2-2 Menünün verisi** | `libs/engine` menü işlevi, `menu` alanı, her rol için test, hız ölçümü (§6) | Sıkı | Yok |
+| 2 | **2-3 Seçim sayfası ve firma hesabı sayfası** | Seçim çerçevesi, iki bölüm, durumlar, `/accounts/:id` (§3, §9) | Olağan | Yok |
+| 3 | **2-4 Proje kabuğu** | Sol menü, yeni adresler, proje ve iş kolu değiştirici, telefon paneli, modül sayfası ve "hazırlanıyor", proje ayarları, tazeleme, arşiv şeridi (§2, §5, §7, §11) | Olağan | Yok |
+| 4 | **2-5 İlk giriş ve davet yolları** | İki yol, yapıştırma kutusu, `/people/invite` (§4, §10) | Olağan; anahtara dokunan bölüm sıkı | Yok |
 
-- 2-1 ve 2-2 birbirini beklemez. 2-3, 2-1'i; 2-4, 2-2'yi bekler.
-- 2-4 ile 2-5 arasında dar ekran bugünkü üst şeridi kullanır ve modüller orada kaydırılan bir satırdır; ikisi ana koda peş peşe alınır.
+- 2-1 ve 2-2 birbirini beklemez. 2-3, 2-1'i; 2-4, 2-2 ile 2-3'ü; 2-5, 2-4'ü bekler.
+- **Bir parça ana koda alınınca kimse bir bağlantı yitirmez:**
+  - 2-3'te kart başlığındaki "Kişiler" yerini "Firma hesabı"na bırakır; gittiği sayfa aynı parçada gelir ve "Kişileri yönet"i taşır. Proje sayfaları bugünkü kabukla ve bütün bağlantılarıyla kalır.
+  - 2-5'e kadar hesabı ve projesi olmayan kişi bugünkü boş durumu görür; "Davet bağlantısını aç" ve iki yol çizilmez.
+  - 2-4'te proje sayfasının "Kişiler" bağlantısı menüye taşınır; "Projeye dön" kalkar.
+- 2-4 büyük gelirse değiştirici ayrılıp ikinci alınır; o arada menüde "Bütün projelerim" bağlantısı durur. Telefon paneli kabukla birlikte gelir: on dört modül kayan tek satırda durmaz.
 - "Roller" öğesi ekranı gelmeden (4-7) çizilmez.
-- Sonra İş 5 (kayıt çekirdeği; önce 4-4c biter), İş 6 (tablo) ve İş 7. Görünen parçalar öne alındı, çünkü İş 5'in ekranda sonucu yoktur.
+- Tarayıcı testlerinde değişecekler: `every-page.spec.ts` (`/projects/:id` ve kişi sayfasının başlığı), `setup.spec.ts` (kur, geri al, yeniden kur), `invitation.spec.ts` ("Kişiler", "Projeye dön", kart sayısı). Çoğu 2-4'tedir ve onun boyunu bunlar belirler. 2-5'te `key-traces.ts` alanlara da bakınca `invitation.spec.ts` içindeki ilk test değişir: bağlantı ekrandayken "hiçbir yer" yerine yalnız o alan beklenir.
+- Sonra İş 5 (kayıt çekirdeği; önce 4-4c biter), İş 6 (tablo), hemen ardından "Tabloyu düzenle" (İş 6b; 55. karar), İş 7 ve 2. aşamanın sonunda "Firma kalıbı" (İş 7b; 56. karar). Bu ikisinin kapsamı `docs/05` içindedir, bu kararın konusu değildir. Görünen parçalar öne alındı, çünkü İş 5'in ekranda sonucu yoktur.
 - Hak sayısı tasarımı (§8) ayrı karar kaydıdır; bu parçaları bekletmez.
 
-**Deneme senaryosu (2-7'den sonra):** yeni bir kişiyle kaydolun, "Şirketim için başlatıyorum" ile hesabı ve projeyi açın; menüde modülleri, sonra "Kişiler ve davet"i bulun. Gizli pencerede ikinci kişiyle "Davet bekliyorum"dan bağlantıyı yapıştırın. İkinci bir firma hesabı açmayı deneyin: açılmamalı ve nedeni yazmalı.
+**Deneme senaryosu (2-5'ten sonra):** yeni bir kişiyle kaydolun, "Şirketim için başlatıyorum" ile hesabı ve projeyi açın; menüde modülleri, sonra "Kişiler ve davet"i bulun. Gizli pencerede ikinci kişiyle "Davet bekliyorum"dan bağlantıyı yapıştırın. İkinci bir firma hesabı açmayı deneyin: açılmamalı ve nedeni yazmalı.
 
-## Açık saha soruları
+## Kapanan saha soruları
 
-`docs/acik-kararlar.md` içinde 7, 8 ve 9.
-
-1. **Tek projesi olan kişi:** seçim sayfasını görsün (A, öneri) ya da doğrudan projeye girsin (B).
-2. **Projeye girince ilk açılan sayfa:** menüdeki ilk hazır ekran (A, öneri) ya da kişinin o projede en son açtığı sayfa (B).
-3. **"Kaynakçı ve WPS" ile "Kaynakçı testi"nin yeri:** "Ortak" altında (A, öneri) ya da Boru'nun modülleri arasında (B). B seçilirse şemaya, modülün hangi iş kolunda gösterileceğini söyleyen bir alan gerekir; paketlerin yeni sürümüyle (4-1b) birlikte çıkar.
+Proje sahibi 22 Aralık 2026'da resimleri görüp üçünde de öneriyi seçti: tek projesi olan da seçim sayfasını görür (52); projeye girince menüdeki ilk hazır ekran açılır, son açılan sayfa değil (53); "Kaynakçı ve WPS" ile "Kaynakçı testi" "Ortak" altında durur (54). Sonuncusu için şemaya ya da pakete alan eklenmez.
 
 ## Vazgeçilen seçenekler
 
 | Seçenek | Neden değil |
 | --- | --- |
 | Seçim sayfasında da sol menü, içinde projeler | Proje sahibi menünün projenin içinde olmasını istedi; iki menü birbirine benzerdi |
-| Girişten sonra son projeyi açmak | Hangi firmada ve projede olduğunu seçerek girmesi istendi |
+| Girişten sonra son projeyi ya da tek projeyi açmak | Hangi firmada ve projede olduğunu seçerek girmesi istendi; ikinci projeye davet edilince alıştığı ekran değişmez (52. karar) |
 | Menüyü ekranda, ham tanımdan ve `permissions` listesinden kurmak | Tanımın tamamı her kişiye giderdi, kapalı modüllerin adı da görünürdü |
 | Ayrı `GET .../menu` uç noktası | Projeye girişte ikinci istek; ikisi arasında rol değişirse çelişirlerdi |
 | Ekranı olmayan modülü menüde gizlemek | Bugün menü boş kalırdı; kişi kurduğu paketin ne getirdiğini göremezdi |

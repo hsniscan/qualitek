@@ -113,6 +113,16 @@ Kabul:
 - [ ] (4-4c, İş 5'ten önce) Dört ayrı kişi aralıksız yazarken (her yazma 200 ms) üye çıkarma en çok 3 denemede ve 15 saniyede biter.
 - [ ] (4-4c, İş 5'ten önce) Kilitli projeye gelen yazmalar başka firmanın okumalarını düşürmez.
 
+## 2. aşamanın ekranları: seçim sayfası ve proje kabuğu
+
+Oku: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`. İş 4 ile iç içe yürür ve İş 5'ten önce biter; "Roller" ekranını (4-7) beklemez. Kabul ölçütleri karar 0017'nin "Kabul ölçütleri" bölümündedir ve burada yinelenmez; parça, kendisine düşen ölçütler geçince biter.
+
+- [ ] **2-1 Bir firma hesabı:** sınır 1, `canCreateAccount`, ileti (karar 0017 §8). Sıkı denetim, göç var.
+- [ ] **2-2 Menünün verisi:** `GET /api/projects/:projectId` içinde `menu` (§6). Sıkı denetim.
+- [ ] **2-3 Seçim sayfası ve firma hesabı sayfası** (§3, §9). 2-1'i bekler.
+- [ ] **2-4 Proje kabuğu:** menü, proje ve iş kolu değiştirici, telefon paneli, modül sayfası, proje ayarları (§2, §5, §7, §11). 2-2 ile 2-3'ü bekler.
+- [ ] **2-5 İlk giriş ve davet yolları:** iki yol, bağlantıyı yapıştırma, `/people/invite` (§4, §10). 2-4'ü bekler; anahtara dokunan bölümü sıkı denetlenir.
+
 ## İş 5: Kayıt çekirdeği
 
 Oku: `docs/03-tanim-semasi.md` (kayıt türleri ve alanlar, bağlantılar), `docs/04-veri-tabani-semasi.md` (kayıt tabloları, geçmiş).
@@ -147,6 +157,8 @@ Oku: `docs/03-tanim-semasi.md` (görünümler ve toplu düzenleme), ekran taslak
 - Görünümde süzgeç ya da sıralama olarak kullanılan alanlar için dizinlerin arka planda üretilmesi.
 - Süzgeç dizinlerinin satır güvenliği açıkken gerçekten kullanıldığı `EXPLAIN` ile sınanır: bugünkü ifade dizinleri yalnız sıralamada kullanılıyor. Ölçüm ve seçenekler `docs/04-veri-tabani-semasi.md`, "Hız".
 - Toplu düzenleme davranışlarının tamamı.
+- Hangi görünümün kişiye sunulacağını menüyle aynı işlev söyler (karar 0017 §6); ikinci bir süzgeç yazılmaz. Adım olaylarını listeleyen tablo (`step_event`; hazır pakette "Reddedilen muayeneler") kayıt tablosu değildir, Faz 2'ye kalır.
+- Kalıcı süzgeci iş akışının durum alanına bakan tablo, durumlar Faz 2'de dolacağı için boş açılabilir. O tabloda "henüz kayıt yok" yerine nedeni yazar: "Bu liste muayene adımlarıyla dolar; adımlar henüz programda yok."
 
 Uçtan uca testler gerçek tarayıcıda koşan takıma eklenir (`e2e/`, `pnpm test:e2e`; kurallar `docs/kararlar/0016-tarayici-testleri.md`).
 
@@ -165,6 +177,30 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] Motorun doldurduğu adım alanları ve kilitli hücreler düzenlenemez; bunlara yapıştırma ve doldurma yazmaz.
 - [ ] 100.000 kayıtlı projede süzülmüş liste bir saniyenin, 1.000 hücrelik toplu yazma üç saniyenin altındadır (bench betikleriyle ölçülür).
 
+## İş 6b: Tabloyu düzenle
+
+Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 55): firmalar yapay zekâyı beklemeden kendi tablo düzenlerini kurar. İş 6'dan hemen sonra yapılır; yapay zekâ (Faz 3) aynı yolu kullanır. Ayrıntılı tasarım kendi karar kaydında yazılır ve kodlanmadan önce denetlenir; aşağıdaki ölçütler taslaktır.
+
+Oku: `docs/kararlar/0006-tanim-yamasi-bicimi.md`, karar 0014 §12 ile §14 (tanımı kim, hangi yolla değiştirir), `docs/03-tanim-semasi.md` (görünümler).
+
+- **Proje için:** `definition: "edit"` yetkisi olan kişi tabloya sütun (alan) ekler, sütunun adını (yalnız etiketini) değiştirir, kullanılmayanı kaldırır. Her değişiklik karar 0006 biçiminde bir tanım yamasıdır ve yeni tanım sürümü oluşturur; etkisi önceden gösterilir ve geri alınabilir.
+- **Kaldırmak arşive almaktır** (`docs/03`, "Veriyi koruyan kurallar"): sütun ekranlardan kalkar, bilgisi arşivde kalır, sonradan geri getirilebilir. Şemada bugün alanın arşiv işareti yoktur; şema, doküman ve doğrulayıcı bu işte birlikte değişir (kural 2). Alanın kimliğini sunucu üretir ve kimlik bir daha kullanılmaz; yoksa eski veri başka anlamlı yeni bir sütunda belirirdi.
+- **Kişi için:** herkes kendi ekranında sütun gizler ve sırasını değiştirir. Bu bir görünüm tercihidir: yalnız o kişinindir, tanımı değiştirmez, yetki sayılmaz. Sunucuda tutulursa yeni bir proje tablosudur: `account_id` ve `project_id` taşır, yalıtım testine girer ve kurulumun geri alınmasını engellemeyen sınıfla kaydedilir.
+- Geçerli tanımı yazan yol kendi dar veri tabanı işleviyle gelir (karar 0014 §14); rol değişikliğinin ve kurulumun işlevleri bunun için kullanılmaz.
+- Yama yalnız alan ve görünüm yazar; rollere, `editable_by` listelerine ve onay listelerine dokunmaz. `definition: "edit"` taşıyan kişi rolleri yönetme koşullarının (karar 0014 §12) hepsini taşımayabilir.
+- İlk sütun değişikliğinden sonra paket kurulumu geri alınamaz, değişiklik geri alınsa bile; ekran bunu ilk kaydetmeden önce söyler.
+
+Kabul (taslak):
+- [ ] Eklenen sütun kod değişmeden tabloda görünür ve doldurulur; adı değişen sütunun verisi ve bağlantıları yerinde kalır.
+- [ ] Değişiklik uygulanmadan önce etkisi gösterilir (hangi tablolar, kaç dolu kayıt, yeni sütunu hangi rollerin göreceği; dış taraf rolleri ayrıca belirtilir); uygulanınca yeni sürüm oluşur ve tek adımda geri alınır.
+- [ ] Dolu bir sütun kaldırılınca kayıtlardaki veri silinmez; araya başka tanım değişiklikleri girmiş olsa da sütun arşivden geri getirilir ve değerler yerindedir.
+- [ ] Kaldırılmış alanın kimliği yeni bir alana verilemez.
+- [ ] Hiçbir rolün var olan yetkisi değişmez (`accessDiff` ile sınanır); role ya da onay listesine dokunan yama bu yoldan reddedilir.
+- [ ] Paketten gelen, anahtar, zorunlu ya da başka yerde (kural, gösterge, iş akışı, form, rol, içe aktarma) kullanılan alanın kaldırılması denetlenir; izin verilmiyorsa nedeni ve kullanıldığı yer söylenir.
+- [ ] `definition: "edit"` yetkisi olmayan kişinin isteği sunucuda reddedilir.
+- [ ] Başka projelerin tanımı ve tabloları değişmez.
+- [ ] Kişisel gizleme ve sıra başka kimsenin ekranını değiştirmez, tanım sürümü oluşturmaz ve kişiye gizli alanı açmaz: tercihte adı geçen gizli alan yanıtta yine yer almaz.
+
 ## İş 7: Form ve kayıt detayı
 
 Oku: ekran taslakları ("Kayıt detayı").
@@ -177,6 +213,30 @@ Kabul:
 - [ ] Tanıma yeni bir alan eklendiğinde kod değişmeden formda ve detayda görünür.
 - [ ] `visible_when` koşulu sağlanmayan alan gizlenir.
 - [ ] Geçmişteki her satır doğru kullanıcıyı ve zamanı gösterir.
+
+## İş 7b: Firma kalıbı
+
+Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 56). 2. aşamanın son işidir, İş 6b'den sonra yapılır. Ayrıntılı tasarım kendi karar kaydında yazılır ve kodlanmadan önce denetlenir; aşağıdaki ölçütler taslaktır.
+
+Oku: `docs/kararlar/0002-modul-ve-paket-modeli.md`, `docs/kararlar/0012-paket-kurulumu.md`, İş 6b'nin karar kaydı.
+
+- Bir projenin geçerli tanımı firma hesabında adıyla saklanır; yeni proje onunla açılabilir.
+- Yalnız tanım taşınır. Kayıt, kişi, davet, taraf ve geçmiş taşınmaz.
+- Kalıp firma hesabınındır: yalnız o hesabın projelerinde kullanılır. Onu yalnız hesap sahibi görür ve kullanır; hesabın projesine davet edilmiş kişi (taşeron gibi) okuyamaz.
+- Projeye uygulanırken kopyalanır; kalıp ile proje arasında sonradan bağ kalmaz.
+- Kalıp tablosu `project_id` taşımaz; yalıtım kuralından muafiyeti gerekçesiyle yazılır ve yalnız hesap sahibine açılan dar işlevlerle okunur. Kaldırmak `deleted_at` doldurur, satır silinmez (kural 4).
+- Kalıptan tanım yazan yol bugün yoktur ve kendi dar veri tabanı işleviyle gelir (karar 0014 §14): `definition_version.source` listesinde kalıp yoktur, tabanı boş yama ve `app_install_set_definition` yalnız `package_install` kaynağını kabul eder.
+
+Tasarımda karara bağlanacak açık noktalar:
+- **Roller:** iş akışları rollere atıf yaptığı için rolsüz kalıp doğrulayıcıdan geçmez. Soru, projede değiştirilmiş roller mi yoksa paketteki asıl halleri mi taşınır? İlki seçilirse rolleri değiştirmenin kuralları (karar 0014 §12) kalıp için de geçerli olmalıdır.
+- **Paket sahipliği:** kalıptaki parçalar geldikleri paketi `package` ve `module` alanlarında taşır (karar 0002). Firmanın kendi eklediği alan kimin sayılır; paketin sonraki sürümü ve paket kurulumunun geri alınması kalıpla açılan projede nasıl çalışır?
+- Aynı adlı kalıp ve kalıbın değiştirilmesi nasıl çalışır; projenin adı gibi projeye özel bilgi kalıptan nasıl ayıklanır?
+
+Kabul (taslak):
+- [ ] Kalıpla açılan projenin tanımı doğrulayıcıdan geçer ve kaynağındaki tablo ve sütunları taşır; geçmeyen kalıp uygulanmaz ve nedeni söylenir.
+- [ ] Yeni projede kaynak projenin hiçbir kaydı, kişisi, daveti, tarafı ve geçmiş satırı yoktur; kalıbın kendisinde de bulunmaz.
+- [ ] Başka firma hesabı kalıbı listede görmez, kimliğini bilse de okuyamaz ve kullanamaz; aynı hesabın projesindeki davetli üye de okuyamaz. İkisi de yalıtım testindedir.
+- [ ] Kalıp değişince ya da kaldırılınca onunla açılmış projelerin tanımı değişmez.
 
 ## İş 8: Excel içe ve dışa aktarma
 
@@ -193,6 +253,22 @@ Kabul:
 - [ ] Sorunlu satırlar dosyası her satır için nedeni içerir.
 - [ ] Taşeron kullanıcısı başka firmanın kaydını içe aktarmayla değiştiremez.
 - [ ] Geri alınan yükleme veriyi yükleme öncesi haline döndürür.
+
+### İş 8b: Excel'den tablo kurma
+
+Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 57). İş 8 ile aynı aşamada, onun ve İş 6b'nin üstüne yapılır. Ayrıntılı tasarım kendi karar kaydında yazılır ve kodlanmadan önce denetlenir; aşağıdaki ölçütler taslaktır.
+
+- Yüklenen dosyada karşılığı olmayan sütunlar için program yeni alan önerir: ad ve tahmini tip. Kişi öneriyi düzeltir, onaylar ya da atlar.
+- Onay, "Tabloyu düzenle" (İş 6b) ile aynı tanım yamasını aynı yoldan üretir; ikinci bir tanım yazma yolu açılmaz.
+- Yapay zekâ kullanılmaz. Tip, hücre değerlerine bakan basit kurallarla tahmin edilir; emin olunamayan sütun metin önerilir.
+- Alan ekleme ile veri yazma ayrı işlemlerdir.
+
+Kabul (taslak):
+- [ ] Bilinmeyen sütunlu dosyada öneri çıkar; onaydan sonra alan tabloda görünür ve aynı dosyanın verisi ona yazılır. Onay verilmeden tanım değişmez.
+- [ ] `definition: "edit"` yetkisi olmayan yükleyicide bilinmeyen sütun yalnız bildirilir, yeni alan önerilmez; doğrudan gönderilen istek de sunucuda reddedilir.
+- [ ] Yükleme geri alınınca eklenen alan kalır; alan ayrıca, İş 6b'deki gibi kaldırılır ya da eklenmesi geri alınır.
+- [ ] Dosyadaki metin veri sayılır: başlıktaki ya da hücredeki söz tanıma kimlik, koşul ya da formül olarak girmez; formül çalıştırılmaz. Alanın kimliğini sunucu üretir (İş 6b'deki gibi); başlık yalnız etiket olur.
+- [ ] Doğrulayıcı projenin her dilinde etiket ister, Excel başlığı ise tek dildedir: aynı metin bütün dillere yazılır ve kişi onaylamadan önce düzeltebilir.
 
 ## İş 9: Yedek paketi
 

@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an dokuz açık karar var: altısı roller ve yetkilerle, üçü yeni ekranlarla ilgili küçük sorular. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an altı açık karar var; hepsi roller ve yetkilerle ilgili. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Roller ve yetkiler
 
@@ -46,25 +46,6 @@ Bilgi olsun diye, karar istemeyen dört şey:
 - Hazır on bir rolün dokuzu şimdilik kaldırılamaz, çünkü muayene adımlarında görevliler ya da projeyi yöneten tek roldür. Adları ve yetkileri değiştirilebilir; kullanmadığınız rolü kimseye vermemeniz yeter.
 - Bir projede roller ilk kez değiştirildikten sonra o projenin paket kurulumu geri alınamaz; ekran bunu önceden söyler.
 - Bu işten sonra hazır paketlerin yeni sürümü çıkar. Bugünkü deneme projeleriniz eski kurallarla kalır; yenilerini denemek için yeni bir proje açmanız gerekir.
-
-## Yeni ekranlar
-
-Tasarım: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`. **Beklemenin bedeli:** iş durmaz; cevap gelene kadar önerilen seçenek uygulanır. İlk ikisini sonradan değiştirmek kolaydır. Üçüncüsü hazır paketi değiştirir; paketlerin yeni sürümünden önce cevaplanması iyi olur.
-
-7. **Yalnız bir projesi olan kişi, girişten sonra seçim sayfasını görsün mü?**
-   - A: Evet, herkes önce seçim sayfasını görür ve projesine oradan girer.
-   - B: Hayır, tek projesi olan doğrudan projesine girer.
-   - Önerim: A. Herkes aynı yolu görür; ikinci projeye davet edilince alıştığı ekran değişmez.
-
-8. **Projeye girince ilk hangi sayfa açılsın?**
-   - A: Menüdeki ilk hazır ekran. Önce Weld log olur; gösterge panelleri yapılınca Özet olur.
-   - B: Kişinin o projede en son açtığı sayfa.
-   - Önerim: A. Her girişte aynı yer açılır.
-
-9. **"Kaynakçı ve WPS" ile "Kaynakçı testi" menüde nerede dursun?**
-   - A: Altta, "Ortak" başlığında. Boru, çelik ve tank aynı kaynakçı listesini kullanır.
-   - B: Boru'nun kendi işleri arasında, Weld log'un yanında.
-   - Önerim: A. Projede ikinci bir iş kolu olunca aynı liste iki yerde görünmez.
 
 ## Ertelenenler (şimdi karar beklenmiyor)
 
@@ -154,13 +135,25 @@ Aşağıdaki dokuz karar rollerin ve yetkilerin uygulandığı işte (İş 4) ha
 45. **Hesap sahibi, kendine başka bir tarafın rolünü verirken tarafını da seçer.** İşveren, taşeron ya da üçüncü taraf rolü tarafsız alınamaz. Önceden tarafsız alınmış rol silinmez, ama taraf seçilene kadar yetki vermez. Ana yüklenicinin rollerinde ve her tarafa verilebilen rollerde (örneğin "Salt okunur") taraf seçmek gerekmez. **Bu karar programda.** Kayıt: `docs/kararlar/0013-davet-ve-uyelik.md`, "4-0'da değişenler".
 46. **Kaynak başka taşerona geçince yeni taşeron bütün geçmişi görür.** Eski taşeronun kişileri "başka firmadan bir kişi" diye görünür. Eski taşeron kaydı artık göremez.
 
-Aynı gün iş sırası ve yeni ekranlarla ilgili beş karar verildi. **Bugün kodda yoklar** (51. karar hariç; o bir çalışma kuralıdır). Ekranlar kodlanmadan önce taslakları size gösterilir. 48, 49 ve 50'nin kaydı: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`.
+Aynı gün iş sırası ve yeni ekranlarla ilgili beş karar verildi. **Bugün kodda yoklar** (51. karar hariç; o bir çalışma kuralıdır). Ekranların taslakları kodlanmadan önce size gösterildi (52 ile 54). 48, 49 ve 50'nin kaydı: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`.
 
 47. **İşlerin sırası.** Beş aşama: (1) roller ve yetkiler, (2) projenin içi ve kayıt tabloları, (3) Excel ve yedek, (4) muayene ve raporlar, (5) yapay zekâ. 3D görünüm ve müşterinin kendi sunucusuna kurulum sonra gelir. İkinci aşama bitince size yeniden sorulacak: yapay zekânın ilk halini öne alalım mı? Kayıt: yalnız bu dosya. (İlk üç aşama `docs/05-faz1-is-listesi.md` içindeki İş 4 ile İş 10'dur; dördüncüsü Faz 2, beşincisi Faz 3. `docs/01-mimari.md` içindeki yedi aşamalı geliştirme süreci başka bir şeydir.)
 48. **Önce seçim sayfası, sonra projenin menüsü.** Girişten sonra firma hesabının ve projelerin seçildiği bir sayfa açılır; bu sayfada sol menü yoktur. "Firmamın projeleri" ile "Davet edildiğim projeler" ayrı durur. Sol menü projeye girince açılır: üstte proje ve iş kolu değiştirici, altında o iş kolunun bölümleri, sonra "Ortak", en altta kişiler ve davet, roller, proje ayarları. Kişi yalnız rolüne açık bölümleri görür. İlk kez giren kişiye iki yol gösterilir: "Şirketim için başlatıyorum" ve "Davet bekliyorum". ("Firmamın projeleri" başlığı 13. kararın tek istisnasıdır; başka her yerde "Firma hesabı" denir.)
 49. **Firma hesabının kendi sayfası olur.** Hesabın adı, projeleri ve kişileri tek sayfada görünür. Kişi davet etme düğmesi burada, projenin yanında da bulunur.
-50. **Kişi başına en çok bir firma hesabı.** Önce üçtü; bu karar 17. kararı değiştirir. Elinde daha fazlası olan kişi hiçbir şey kaybetmez, yalnız yenisini açamaz. İkinci bir şirketi olanın hesabını biz açarız. Bunun düzeneği henüz yok; 19. karardaki izinle birlikte tasarlanır, en geç ilk gerçek kullanıcılardan önce. Başka bir firmanın projesinde çalışmak için firma hesabı gerekmez, davet yeter (16. karar).
+50. **Kişi başına en çok bir firma hesabı.** Önce üçtü; bu karar 17. kararı değiştirir. Elinde daha fazlası olan kişi hiçbir şey kaybetmez, yalnız yenisini açamaz. İkinci bir şirketi olanın hesabını biz açarız. Bu şu demektir: açma hakkını biz artırırız, hesabı kişi kendi girişiyle kendisi açar. Bunun düzeneği henüz yok; 19. karardaki izinle birlikte tasarlanır, en geç ilk gerçek kullanıcılardan önce. Başka bir firmanın projesinde çalışmak için firma hesabı gerekmez, davet yeter (16. karar).
 51. **Denetimin sıklığı.** Yetki, güvenlik ve veri işlerinde sıkı düzen sürer: önce tasarım denetlenir, sonra yazılan denetlenir, düzeltme yeniden denetlenir. Riski az işte (ekran, metin, test, doküman) her adımda yalnız ilgili testler çalışır; bütün testler ve tarafsız denetim parça bitince bir kez yapılır. Kayıt: `CLAUDE.md`, "Çalışma biçimi".
+
+Aynı gün ekran resimlerini gördünüz ve onayladınız; üç küçük soru da önerildiği gibi (A) kapandı. **Bugün kodda yoklar.** Kayıt: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`.
+
+52. **Tek projesi olan da seçim sayfasını görür.** Herkes girişten sonra aynı sayfayı görür ve projesine oradan girer; ikinci bir projeye davet edilince alıştığı ekran değişmez.
+53. **Projeye girince menüdeki ilk hazır ekran açılır.** Her girişte aynı yer açılır; kişinin en son açtığı sayfa değil. Kayıt tablosu gelene kadar ilk açılan Proje ayarlarıdır. Tablo gelince çoğu kişide Weld log olur; NDT firmasında NDT, devreye almada Test paketleri. Gösterge panelleri yapılınca, onu gören kişide Özet olur.
+54. **"Kaynakçı ve WPS" ile "Kaynakçı testi" menüde "Ortak" altında durur.** Boru, çelik ve tank aynı kaynakçı listesini kullanır; projede ikinci bir iş kolu olunca aynı liste iki yerde görünmez.
+
+Aynı gün üç iş eklendi: firmaların kendi düzenlerini yapay zekâyı beklemeden kurması için. **Bugün kodda yoklar.** Kapsamları ve taslak ölçütleri `docs/05-faz1-is-listesi.md` içindedir; her birinin ayrıntılı tasarımı kendi karar kaydında yazılır ve kodlanmadan önce denetlenir.
+
+55. **"Tabloyu düzenle".** Yetkili kişi projenin tablosuna sütun ekler, sütunun adını değiştirir, kullanılmayanı kaldırır; bu değişikliği projedeki herkes görür ve geri alınabilir. "Kaldırır" şu demektir: sütun ekranlardan kalkar, içindeki bilgi arşivde kalır ve sütun sonradan geri getirilebilir. İlk sütun değişikliğinden sonra paket kurulumu geri alınamaz; ekran bunu önceden söyler. Her kişi ayrıca yalnız kendi ekranı için sütun gizler ve sırasını değiştirir. İkinci aşamada, tablo ekranından hemen sonra yapılır; yapay zekâ (beşinci aşama) sonra aynı altyapıyı kullanır. Kayıt: `docs/05`, İş 6b.
+56. **Firma kalıbı.** Bir projede kurduğunuz düzeni firma hesabınızda adıyla saklarsınız; yeni projeyi onunla açabilirsiniz. Yalnız düzen taşınır; kayıtlar, kişiler, davetler, taraflar ve geçmiş taşınmaz. Kalıbı yalnız hesap sahibi görür ve kullanır; başka firma da, projeye davet ettiğiniz taşeron da göremez. Kalıp sonradan değişirse eski projeler değişmez. İkinci aşamanın sonunda, "Tabloyu düzenle"den sonra yapılır. Kayıt: `docs/05`, İş 7b.
+57. **Excel'den tablo kurma.** Yüklediğiniz dosyada programda karşılığı olmayan sütunlar varsa program onlar için yeni sütun önerir (sütun başlığını ad olarak alır, türünü tahmin eder); yetkili kişi düzeltebilir ve onaylarsa eklenir. Yetkisi olmayan kişiye bu sütunlar yalnız bildirilir. Yapay zekâ kullanmaz. Sütun eklemek ile veriyi yüklemek ayrı ayrı geri alınır: yükleme geri alınınca sütun kalır, istenirse ayrıca kaldırılır. Üçüncü aşamada, Excel yüklemesiyle birlikte yapılır. Kayıt: `docs/05`, İş 8b.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
