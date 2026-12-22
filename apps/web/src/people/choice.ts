@@ -88,21 +88,24 @@ export function checkChoice(choice: RoleChoice, partyOptional: boolean): readonl
   return choice.roleKeys.length === 0 ? [{ field: 'roleKeys', rule: 'required' }] : []
 }
 
-const manages = (people: ProjectPeople, roleKeys: readonly string[]): boolean =>
-  people.roles.some((role) => role.restricted && roleKeys.includes(role.key))
+/** Whether somebody with these roles may change the roles; one that waits for a party gives nothing. */
+const manages = (people: ProjectPeople, { roleKeys, partyId }: RoleChoice): boolean =>
+  people.roles.some(
+    (role) => role.admin && roleKeys.includes(role.key) && !(role.needsParty && partyId === null),
+  )
 
 /**
- * Whether this member is the last active one with management permission and would no longer have
- * it. `roleKeys` are the roles that stay; none when the member leaves.
+ * Whether this member is the last active one who may change the roles (decision 0014, section 13)
+ * and no longer could. `stays` is what they have afterwards; nothing when they leave.
  */
 export function leavesNoManager(
   people: ProjectPeople,
   member: Member,
-  roleKeys: readonly string[] = [],
+  stays: RoleChoice = NO_CHOICE,
 ): boolean {
-  if (!member.active || !manages(people, member.roleKeys) || manages(people, roleKeys)) return false
+  if (!member.active || !manages(people, member) || manages(people, stays)) return false
   return !people.members.some(
-    (other) => other.id !== member.id && other.active && manages(people, other.roleKeys),
+    (other) => other.id !== member.id && other.active && manages(people, other),
   )
 }
 

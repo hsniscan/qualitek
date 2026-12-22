@@ -36,7 +36,14 @@ export function followRequests(
       while (open.size > 0) await nextEnd()
       // An answer can lead to the next request; the page is idle only after it has sent that.
       const idle = await page
-        .evaluate(() => new Promise((resolve) => requestIdleCallback(resolve)))
+        .evaluate(
+          () =>
+            new Promise((resolve) => {
+              // Asked for on a page that draws nothing any more, Chrome may never call back: its
+              // main thread rests and the callback waits. One frame gets it going.
+              requestAnimationFrame(() => requestIdleCallback(resolve))
+            }),
+        )
         .then(
           () => true,
           () => page.isClosed(), // It went to another address meanwhile: ask that one.

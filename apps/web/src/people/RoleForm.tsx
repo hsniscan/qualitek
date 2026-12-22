@@ -28,7 +28,7 @@ export interface RoleFormProps {
   readonly submitting: MessageKey
   /** Whose role it is; named where a question comes first. */
   readonly person?: PersonLineProps['person']
-  /** Whether nobody would be left to manage the project: asked about before sending. */
+  /** Whether nobody would be left who may change the roles: asked about before sending. */
   readonly leavesNoManager?: (choice: RoleChoice) => boolean
   readonly onSend: (choice: RoleChoice) => Promise<ApiResult<unknown>>
   readonly onCancel: () => void

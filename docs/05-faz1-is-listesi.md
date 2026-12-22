@@ -106,7 +106,7 @@ Oku: `docs/03-tanim-semasi.md` (roller ve yetkiler).
 Kabul:
 - [ ] Taşeron rolündeki kullanıcı başka firmanın kaydını listede, tekil okumada, aramada ve dışa aktarmada göremez.
 - [ ] Gizli alan yanıtta hiç yer almaz; salt okunur alana yazma reddedilir.
-- [ ] Rol değişikliği yeni tanım sürümü oluşturur ve geri alınabilir.
+- [x] Rol değişikliği yeni tanım sürümü oluşturur ve geri alınabilir. (Sunucu 4-6, "Roller" ekranı 4-7; `e2e/tests/roles.spec.ts`)
 - [ ] Yetki denetimi olmayan bir uç nokta eklendiğinde bunu yakalayan bir test vardır.
 - [ ] Proje yöneticisi, bir role yönetim yetkisi ekleyen yamayı uygulayamaz; hesap sahibi uygular.
 - [ ] Kaldırılıp aynı adla geri gelen rol, eski üyeye ya da eski davete yetki vermez.

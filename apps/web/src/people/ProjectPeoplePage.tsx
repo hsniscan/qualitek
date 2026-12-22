@@ -24,7 +24,7 @@ export interface ProjectPeoplePageProps {
   readonly projectId: string
 }
 
-function BackToProject({
+export function BackToProject({
   t,
   projectId,
 }: {

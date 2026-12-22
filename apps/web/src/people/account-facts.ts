@@ -22,7 +22,7 @@ export const partyNamesOf = (person: AccountPerson): readonly string[] => [
 export const isFromOutside = (person: AccountPerson): boolean =>
   activeProjects(person).some(({ party }) => party !== null && party.kind !== 'main_contractor')
 
-/** Projects where nobody with management permission is left once this person is out. */
+/** Projects where nobody who may change the roles is left once this person is out. */
 export const projectsWithoutManager = (person: AccountPerson): readonly AccountPersonProject[] =>
   activeProjects(person).filter((project) => project.soleManager)
 

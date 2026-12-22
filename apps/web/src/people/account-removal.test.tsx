@@ -89,7 +89,7 @@ describe('taking someone out of the company account', () => {
     expect(question.textContent).toContain('1 davet geri çekilecek.')
     expect(question.textContent).toContain(tr.account_person_remove_confirm_history)
     expect(question.querySelector('.warning')?.textContent).toBe(
-      'Şu projelerde yönetim yetkisi olan üye kalmayacak: Kuzey Sahası. Bu projeleri yalnız hesap sahipleri yönetebilecek.',
+      'Şu projelerde rolleri değiştirebilen üye kalmayacak: Kuzey Sahası. Oradaki rolleri yalnız hesap sahipleri değiştirebilecek.',
     )
     expect(question.textContent).not.toContain(tr.account_person_remove_confirm_self)
   })

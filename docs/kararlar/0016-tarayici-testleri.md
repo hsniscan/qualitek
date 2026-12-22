@@ -29,7 +29,7 @@ Depoda 3.984 test var, ama ekran, sunucu ve veri tabanını birlikte gerçek tar
 - Sabit bekleme yoktur. Yeniden deneme yoktur (`retries: 0`): ikinci denemede geçen test, araştırılacak bir hatadır.
 - Testin konusu olan her şey ekranda yapılır. Önceden var olması gereken (firma hesabı, proje, davet) gerçek API ile, o kişinin oturumuyla açılır (`e2e/src/requests.ts`).
 - Her testte her sayfa izlenir (`e2e/src/visitor.ts`): konsol hatası, yakalanmamış hata, 500 ve üstü cevap ya da testin beklediğini söylemediği bir ret (4xx) testi düşürür. Beklenen ret tam adıyla yazılır (`404 GET /api/projects/:id`); altındaki bir adresin reddi onun yerine geçmez ve beklenen ret hiç gelmezse test yine düşer.
-- Bir testin sonunda, sorunlar okunmadan önce süren isteklerin bitmesi beklenir (`e2e/src/rest.ts`): son denetimden sonra gelen hatalı cevap da görülür. Beklenen şey süre değil cevaptır; 10 saniyede gelmeyen cevap ayrı bir hatadır.
+- Bir testin sonunda, sorunlar okunmadan önce süren isteklerin bitmesi beklenir (`e2e/src/rest.ts`): son denetimden sonra gelen hatalı cevap da görülür. Sayfanın durduğu, bir kare çizdirildikten sonra sorulur: hiçbir şey çizmeyen sayfada Chrome boş zaman çağrısını hiç yapmayabiliyordu (4-7'de görüldü). Beklenen şey süre değil cevaptır; 10 saniyede gelmeyen cevap ayrı bir hatadır.
 - Kişilerin adresi `.test` ile biter. Bu ad kimseye ait olamaz; e-posta gönderimi eklenince testler yabancı birine yazmaz.
 
 ### 4. Parola ve davet anahtarı
@@ -50,7 +50,8 @@ Ayrı iş (`browser-tests`), öteki işlerle aynı anda koşar. Hiçbir iş onu 
 | `invitation.spec.ts` | İlk taraflar, taşeron rolüyle davet, bağlantının bir kez görünmesi, anahtarın iz bırakmaması; yanlış kişinin reddi, doğru kişinin büyük harfli e-postayla katılması, yalnız o projeyi görmesi |
 | `membership.spec.ts` | Rol değişikliği, firma hesabından çıkarma, projenin kaybolması, kullanılmış bağlantı; tek sahibin çıkarılamaması; hesap sahibinin başka tarafın rolünü ancak o tarafı seçerek alması (karar 0013, "4-0'da değişenler") |
 | `session.spec.ts` | Bilerek çıkıştan sonra giren başka kişinin kendi ana sayfasına inmesi; düşen oturumdan sonra aynı sayfaya dönüş |
-| `every-page.spec.ts` | Ekranda İngilizceyi seçip kaydolan kişiye bütün sayfaların İngilizce açılması, 375 piksel genişlikte taşma, davet formunun yalnız klavyeyle gönderilmesi |
+| `roles.spec.ts` | Rol deneme senaryosunun altı adımı (karar 0014): kopyala ve tek kaydet, geri al, kişiye ver, kaldırırken hedef rol, görevli rolün kaldırılamaması, yöneticiye kilitli görünen rol. Ayrıca başka hedefin özetiyle verilen onayın reddi ve yalnız sahibin geri alabildiği değişiklik |
+| `every-page.spec.ts` | Ekranda İngilizceyi seçip kaydolan kişiye bütün sayfaların İngilizce açılması, 375 piksel genişlikte taşma, rol ekranının 320 pikselde taşmaması ve dokunma boyu, davet formunun yalnız klavyeyle gönderilmesi |
 
 ## Ölçüm
 

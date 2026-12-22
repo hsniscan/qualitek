@@ -50,3 +50,4 @@
 | Kilit beklerken oturumu kapanan kişinin süren tek isteği de reddedilsin | Karar 0014, 4-5b ikinci denetimi: yetki kazandırmaz, çıkıştan önce gönderilmiş istek çıkıştan hemen sonra tamamlanabilir; yapılırsa yeri `app_people_lock` içidir, bütün kişi işlevleri birlikte değişir |
 | Telefonda geri düğmesinin açık menü panelini kapatması | Karar 0017 §11: bugün geri düğmesi önceki sayfaya götürür ve panel kapanır. Paneli geçmişe yazmak, yönlendiricinin aynı adreste ikinci satırı bilmesini ister; sahada istenirse yapılır |
 | Pano, kişiye gizli alana dayanan göstergeyi çizmesin | Karar 0017 §6, ikinci tasarım denetimi: panonun adı menüde görünür kalır, değeri göstermemek panoların işidir. Faz 2'nin kabulüne girer |
+| Kaydedilmemiş rol değişikliği varken sayfadan ayrılırken sorulsun | Karar 0014, 4-7: bugün kutular başka sayfaya geçince kaybolur. Yönlendiricinin gezinmeyi durdurabilmesini ister ve öteki formları da kapsamalıdır |

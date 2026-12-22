@@ -121,7 +121,9 @@ describe('wording', () => {
 })
 
 describe('wording for company accounts and projects', () => {
-  const visible = (table: Readonly<Record<string, string>>): string[] => Object.values(table)
+  // The three reaches of a role are called by decision 0014, section 15: there "firma" is a party.
+  const visible = (table: Readonly<Record<string, string>>): string[] =>
+    Object.entries(table).flatMap(([key, text]) => (key.startsWith('roles_') ? [] : [text]))
 
   it('never says "firma" on its own in Turkish: always "Firma hesabı"', () => {
     for (const label of visible(messages.tr)) {

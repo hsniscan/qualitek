@@ -39,6 +39,7 @@ export const projectRole = (overrides: Partial<ProjectRole> = {}): ProjectRole =
   seesAll: true,
   restricted: false,
   assignable: true,
+  admin: false,
   ...overrides,
 })
 

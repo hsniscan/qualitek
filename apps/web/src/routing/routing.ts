@@ -18,6 +18,7 @@ export const newProjectPath = (accountId: string): string =>
 export const projectPath = (projectId: string): string =>
   `/projects/${encodeURIComponent(projectId)}`
 export const projectPeoplePath = (projectId: string): string => `${projectPath(projectId)}/people`
+export const projectRolesPath = (projectId: string): string => `${projectPath(projectId)}/roles`
 export const accountPeoplePath = (accountId: string): string =>
   `/accounts/${encodeURIComponent(accountId)}/people`
 /** The sign-in or register address that comes back to `next` afterwards. */
@@ -33,6 +34,7 @@ export type Page =
   | { readonly name: 'projectNew'; readonly accountId: string }
   | { readonly name: 'project'; readonly projectId: string }
   | { readonly name: 'projectPeople'; readonly projectId: string }
+  | { readonly name: 'projectRoles'; readonly projectId: string }
   | { readonly name: 'accountPeople'; readonly accountId: string }
   /** The one page that is the same address with and without a session. */
   | { readonly name: 'invite' }
@@ -101,6 +103,15 @@ const SIGNED_IN_PAGES: readonly (readonly [string, PageOf])[] = [
       return projectId === null
         ? { name: 'notFound', what: 'project' }
         : { name: 'projectPeople', projectId }
+    },
+  ],
+  [
+    '/projects/:projectId/roles',
+    (params) => {
+      const projectId = id(params, 'projectId')
+      return projectId === null
+        ? { name: 'notFound', what: 'project' }
+        : { name: 'projectRoles', projectId }
     },
   ],
   [

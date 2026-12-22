@@ -12,6 +12,7 @@ import type { ApiError } from './api/contract.ts'
 import type { InvitationsClient } from './api/invitations-client.ts'
 import type { PeopleClient } from './api/people-client.ts'
 import type { ProjectsClient } from './api/projects-client.ts'
+import type { RolesClient } from './api/roles-client.ts'
 import { AuthCardSkeleton, AuthLayout } from './auth/AuthLayout.tsx'
 import { LoginPage } from './auth/LoginPage.tsx'
 import { RegisterPage } from './auth/RegisterPage.tsx'
@@ -27,6 +28,7 @@ import { CreateBlocked, NewProjectPage } from './projects/NewProjectPage.tsx'
 import { ProjectNotFound, ProjectPage } from './projects/ProjectPage.tsx'
 import { useAccounts } from './projects/use-accounts.ts'
 import type { InstallAttempt } from './projects/use-setup.ts'
+import { RolesPage } from './roles/RolesPage.tsx'
 import {
   navigate,
   resolveRoute,
@@ -44,6 +46,7 @@ export interface AppProps {
   readonly client: AuthClient
   readonly projects: ProjectsClient
   readonly people: PeopleClient
+  readonly roles: RolesClient
   readonly invitations: InvitationsClient
   /** Started by main.tsx before the first render (see startSession). */
   readonly boot: Promise<BootResult>
@@ -78,6 +81,8 @@ function titleKey(page: Page): MessageKey | null | undefined {
       return NOT_FOUND_TITLE[page.what]
     case 'projectPeople':
       return 'project_people_heading'
+    case 'projectRoles':
+      return 'roles_heading'
     case 'accountPeople':
       return 'account_people_heading'
     case 'invite':
@@ -91,6 +96,7 @@ const pageKey = (page: Page, session: SessionKind): string => {
   if (page.name === 'project') return `project:${page.projectId}`
   if (page.name === 'projectNew') return `projectNew:${page.accountId}`
   if (page.name === 'projectPeople') return `projectPeople:${page.projectId}`
+  if (page.name === 'projectRoles') return `projectRoles:${page.projectId}`
   if (page.name === 'accountPeople') return `accountPeople:${page.accountId}`
   if (page.name === 'notFound') return `notFound:${page.what}`
   // Signing out here keeps the address but swaps the whole frame, focused button included.
@@ -243,7 +249,7 @@ function NotFound({
 
 /** Everything behind sign-in. Mounted only while signed in, so the list goes with the session. */
 function SignedIn(props: SignedInProps): ReactElement {
-  const { t, user, page, onSignOut, projects, people, invitations, loadHealth } = props
+  const { t, user, page, onSignOut, projects, people, roles, invitations, loadHealth } = props
   const store = useAccounts(projects)
   const [attempt, setAttempt] = useState<InstallAttempt | null>(null)
   const forgetAttempt = useCallback(() => {
@@ -288,6 +294,18 @@ function SignedIn(props: SignedInProps): ReactElement {
           t={t}
           user={user}
           client={people}
+          projects={projects}
+          projectId={page.projectId}
+        />
+      )
+      break
+    case 'projectRoles':
+      body = (
+        <RolesPage
+          key={page.projectId}
+          t={t}
+          user={user}
+          client={roles}
           projects={projects}
           projectId={page.projectId}
         />

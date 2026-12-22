@@ -31,8 +31,8 @@ const projectRoleSchema = z.object({
   restricted: z.boolean(),
   /** Whether the person asking may give this role. */
   assignable: z.boolean(),
-  /** Whoever has it may change the roles; missing in the answer of an older server. */
-  admin: z.optional(z.boolean()),
+  /** Whoever has it may change the roles. */
+  admin: z.boolean(),
 })
 
 const memberSchema = z.object({
