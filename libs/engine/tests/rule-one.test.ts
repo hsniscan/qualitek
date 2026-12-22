@@ -22,6 +22,7 @@ const ENGINE_WORDS: Reasons = {
   description: 'a part of a role in the schema',
   inspection_plans: 'the key the schema keeps among the workflows',
   kind: 'which variant of a type of the engine it is',
+  position: 'the column that orders the links of a field',
   scope: 'which records a role reaches',
   value: 'one kind of field',
 }

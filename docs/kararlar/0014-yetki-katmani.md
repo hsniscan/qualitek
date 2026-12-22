@@ -41,7 +41,11 @@ Roller tanımda durur ve paketle gelir, ama bugün hiçbir şeyi kısıtlamaz. �
 `libs/engine/src/access/` altında iki bölümdür; bağımlılık yönü `db` ← `engine` ← `api`:
 
 - **Karar bölümü** saftır: tanımı ve kişinin projedeki yerini alır, ne yapabileceğini söyler. Veri tabanı ve HTTP bilmez.
-- **Süzgeç bölümü** (`row-filter.ts`) kararı SQL'e çevirir. Yetki için SQL üreten tek yerdir.
+- **Süzgeç bölümü** (`row-filter.ts` ve yanındakiler) kararı SQL'e çevirir. Yetki için SQL üreten tek yerdir. SQL'i `@qualitek/db/query` içindeki `sql` kurucusuyla yazar; `pg`'ye bağlanmaz. Dört giriş vardır:
+  - `rowFilter(grant, { projectId })`: `covers(r)` (liste, sayı, tekil okuma), `marks(r)` ve `marksOf(değer)` (satır işaretleri), `exists(r)` (bağın hedefi: silinmemiş kayıt; kapsamı `marks` söyler).
+  - `valueQuery(steps, { projectId }, store)`: `queryPath`'in verdiği adımlarla süzme (`some`, `empty`) ve sıralama (`value`). Alanın kayıtta nerede durduğunu `store` söyler (İş 5).
+  - `listOperations(tx, { access, people }, { limit, before }, { projectId })`: işlem listesi.
+  - `writePartyColumns` ve `findPartyMismatches` (`libs/engine/src/records/party-columns.ts`): firma sütunlarının tek yazıcısı ve ayrışma sorgusu (§8, 4. kural). `creatingParty(scope)` açan firmayı verir; değer yalnız `INSERT` ile yazılır.
 
 ```ts
 compileAccess(definition: JsonObject): CompiledAccess          // tanım sürümü başına bir kez
@@ -287,12 +291,17 @@ Yeni kapsam değeri **`assigned`**: kendi firmasının kaydı (yalnız `party_fi
 2. **Küme koşulu `(r.id in (...)) is true` biçimindedir.** Düz `in` ile veri tabanı, `data ->> 'alan'` süzgeçlerinin kaç satır bırakacağını bilmediği için kümeyi her satırla tek tek karşılaştırabiliyor: iki alan süzgeciyle liste 4 ile 74 saniyeye çıktı. `is true` kümeyi bir kez hesaplatıp karma tabloyla aratır. Bedeli küçük kümede yaklaşık 100 ms'dir.
 3. **Çok adımlı yolda her adım ayrı kümedir** ve bilinen uçtan (atama ya da firma) başlar: `= any (array(select distinct ...))`. Tek birleştirme 1,6 ile 7,5 saniye, adım adım küme 17 ile 444 ms sürdü.
 4. **Firma hiçbir zaman `data` içinde aranmaz.** `record`'a iki sütun eklenir; `field` bu yüzden tektir:
-   - `second_party_id`, `party_access.field` değerinin **türetilmiş kopyasıdır** (`party_id` gibi). `data` kaynaktır, sütun kapsamın okuduğu yerdir. İkisini **tek bir yazıcı işlev** yazar; açma, güncelleme, içe aktarma, geri alma, çöpten dönme ve yedekten yükleme ondan geçer. Ayrışmayı bulan sorgu testte ve yedekten yüklemede çalışır. Göç, güncelleme yetkisini bu sütun için açıkça verir (`grant update (second_party_id)`).
+   - `second_party_id`, `party_access.field` değerinin **türetilmiş kopyasıdır** (`party_id` gibi). `data` kaynaktır, sütun kapsamın okuduğu yerdir. İkisini **tek bir yazıcı işlev** yazar (`writePartyColumns`); açma, güncelleme, içe aktarma, geri alma, çöpten dönme ve yedekten yükleme `data` yazıldıktan sonra, aynı işlemde onu çağırır. İşlev değeri çağırandan almaz, yazılmış `data`'dan okur; değişmeyen satırı yazmaz. Ayrışmayı bulan sorgu testte ve yedekten yüklemede çalışır. Göç, güncelleme yetkisini bu sütun için açıkça verir (`grant update (second_party_id)`).
    - `created_party_id`, kaydı açanın o günkü firmasıdır. **Türetilmiş değil, kaynak veridir**: yeniden üretilemez, bir kez yazılır, güncelleme yetkisi yoktur, yedek biçimine girer (İş 9). Bugünkü üyelikten hesaplanmaz: ana yükleniciden muayene firmasına geçen biri, eski kayıtlarını yeni firmasına açardı. Otomatik kuralın açtığı kayıtta (Faz 2) boş kalır.
    - İki sütun da `party` tablosuna yabancı anahtar taşır. Aynı göç `app_party_update` işlevini de yeniden tanımlar: "taraf kullanımda mı" sorusu iki yeni sütuna da bakar (bugün beş sütuna bakar; `db/tests/people-parties.test.ts` listeyi katalogla karşılaştırır ve eksik kalırsa düşer). Yoksa yalnız ikinci firma olarak yazılmış bir tarafın türü değişebilirdi.
 5. **Liste ve kapsam için tek yeni dizin `record_change (operation_id)`'dir** (4-3a göçü): işlem listesi onsuz çalışmıyor. `record` üzerine kapsam için dizin gerekmez. `data ->> 'alan'` ifade dizini çare değildir: satır güvenliği açıkken eşitlik ve aralıkta kullanılmadığı ölçüldü (`docs/04`, "Hız").
-6. **Bağdan süzme ve sıralamada önce görünen hedeflerin kümesi hesaplanır**, kaynak ona karşı yine `(... in (...)) is true` biçimiyle aranır. §9'daki "bağdan geçen değer" kuralı satır başına yazılırsa WPS'e göre sıralama 2,7 saniye sürüyor, önce küme hesaplanınca 0,5.
-7. **İşlem listesi iki aşamalıdır.** Önce en yeni 1.000 işleme tek tek bakılır: "değiştirdiği kayıtlardan biri kapsamda mı". 50 satır dolmazsa sorgu, görünen kayıtların kümesi önceden hesaplanarak yinelenir. Yalnız birinci biçim, az kaydı olan firmada bütün geçmişi satır satır gezer (yeni katılan taşeronun ilk günü: 25 saniye); yalnız ikincisi, çok kaydı olanda gereksiz pahalıdır.
+6. **Bağdan süzme ve sıralamada önce görünen hedeflerin kümesi hesaplanır**, kaynak ona karşı yine `(... in (...)) is true` biçimiyle aranır. Sıralamada değerler satırlarla **birleştirilmez**, bir kez hesaplanıp kimlikle aranır (`jsonb_object_agg`): veri tabanı değerleri az sanınca birleştirme her satırı her değerle karşılaştırıyordu (12 saniye, 4-3a). Çoklu bağda sıra soran yol (`welders[0]`) bütün sıraları tek seferde hesaplar; bağ başına sayınca 14 saniye sürüyordu. §9'daki "bağdan geçen değer" kuralı satır başına yazılırsa WPS'e göre sıralama 2,7 saniye sürüyor, önce küme hesaplanınca 0,5.
+7. **İşlem listesi iki aşamalıdır.** Önce en yeni işlemlere tek tek bakılır: "değiştirdiği kayıtlardan biri kapsamda mı". Sayfa dolmazsa daha eskileri, görünen kayıtların kümesi önceden hesaplanarak sorulur. Yalnız birinci biçim, az kaydı olan firmada bütün geçmişi satır satır gezer (yeni katılan taşeronun ilk günü: 25 saniye); yalnız ikincisi, çok kaydı olanda gereksiz pahalıdır. 4-3a'nın ölçtüğü ve seçtiği:
+   - Birinci aşama en çok **200** işleme (tasarımda 1.000'di) ve toplam 5.000 değişikliğe bakar. 1.000 işlem, hiç kaydı olmayanda tek başına 340 ms sürüyordu; pencerede 5.000 satırlık tek bir yükleme 300 ms ekliyordu.
+   - İkinci aşama birincinin bittiği yerden sürer. Küme 10.000 kayda kadarsa kayıtların değişiklikleri çekilir, büyükse işlemler yeniden eskiye gezilir; hangisinin çalışacağını kümenin gerçek boyu, sorgunun içinde seçer. Tek biçim ya az ya çok kaydı olanda 1 ile 2 saniyeye çıkıyordu.
+   - Sorgu `jit` kapalıyken çalışır (`set_config('jit', 'off', true)`, işlemle biter): derleme, sorgunun kendisinden uzun sürüyordu (390 yerine 140 ms).
+   - Görünen kayıt sayısı, sayfadaki işlemler belli olduktan sonra aynı sorguda hesaplanır.
+8. **Satır işaretleri kümeden değil satırdan sorulur:** yalnız gösterilecek satırlar için, satırdan dışarıya doğru, dizinle. İki biçim (küme ve satır) aynı yolları iki kez yazar; rastgele küçük dünyalarda ikisi, elle yazılmış üçüncü bir hesapla karşılaştırılır (`libs/engine/tests/db/filter-random.db.test.ts`).
 
 ```sql
 where r.project_id = $1 and r.type = $2 and r.deleted_at is null
@@ -321,9 +330,10 @@ where r.project_id = $1 and r.type = $2 and r.deleted_at is null
 
 - Ara adımdaki kayıtların türü ve silinmemiş olması da sorulur (örnekte kısaltıldı).
 - `shared` birleşime bir küme ekler: türü `owner_kinds` içinde olan tarafların kayıtları (`o.party_id in (select p.id from party p where p.project_id = $1 and p.kind = any ($n))`).
-- `whole` satır kümesini değiştirmez: yalnız gösterilecek satırlar için "kapsam dışında bir hedefi var mı" sorusu sorulur ve sonucu bir mantıksal sütunla döner.
+- `whole` satır kümesini değiştirmez: yalnız gösterilecek satırlar için "varılan kayıtların hepsi bu firmanın mı" sorusu sorulur.
 - Düz bağlantıda (`ndt_report.welds`) uçlar yer değiştirir: firması bilinen kaynaktan (`to_id`) rapora (`from_id`) gidilir. `record_link_to_field` dizini buna uyar.
-- Kapsam `all` ise koşul eklenmez; izin yoksa sorgu çalışmaz. Birden çok izinde her iznin kimlik kümesi ayrı yazılır; satır kümelerden birindeyse gelir, hangilerinde olduğu izin başına bir mantıksal sütunla döner (§2). Tanımdan gelen her ad parametredir.
+- Kapsam `all` ise koşul eklenmez; izin yoksa süzgeç kurulamaz. Birden çok izinde bütün yolların kümeleri tek birleşimdedir, iki rolde ortak olan yol bir kez yazılır; satırın hangi izinlere girdiği tek bir `boolean[]` sütunuyla döner (§2). Türünde `whole` olan izin yol yol sorulur: sütun, satırı açan her yolu ve şartının sağlanıp sağlanmadığını taşır. Tanımdan gelen her ad parametredir.
+- `whole` için dışarıya giderken silinmiş kayıtlar da sayılır; bağ yanlış türden bir kayda gidiyorsa şart sağlanmamış sayılır.
 
 **Kabul ölçütü (4-3a, 4-3b).** 100.000 kaynak, satır güvenliği açık, uygulama rolü, beş koşunun ortancası, veri tabanı süresi:
 
@@ -334,7 +344,7 @@ where r.project_id = $1 and r.type = $2 and r.deleted_at is null
 | İşlem listesinin ilk 50'si, her kapsamda; **hiç görünen işlemi olmayan firma** dahil | 750 ms |
 | İki izinli kişi (bir firmanın iki dar rolü), iki alan süzgeciyle | 1.200 ms |
 
-750 ms, karar 0009'daki 1 saniyelik liste hedefinden sunucu ve ağ payı düşülerek konmuştur. İki izinli kişi seyrektir ve bilinen sınırdır; işaretleri sonradan hesaplamak daha yavaş çıktı. Tutmazsa ilk adım `(project_id, type, party_id)` dizinidir, sonra süzülen alanlara ifade istatistiği (tek başına güvenilmez: alan listesi tanıma bağlıdır).
+750 ms, karar 0009'daki 1 saniyelik liste hedefinden sunucu ve ağ payı düşülerek konmuştur. İki izinli kişi seyrektir ve bilinen sınırdır; işaretleri sonradan, kümeleri yeniden hesaplayarak bulmak daha yavaş çıktı (satırdan sormak öyle değil: 8. kural). Tutmazsa ilk adım `(project_id, type, party_id)` dizinidir, sonra süzülen alanlara ifade istatistiği (tek başına güvenilmez: alan listesi tanıma bağlıdır).
 
 **Ölçülenler** (üçüncü ve dördüncü denetim; PostgreSQL 18.7, 16 göç, satır güvenliği açık, uygulama rolü; 100.000 kaynak, satır başına 108 alan, 5.000 izometri, 20.000 spool, 5.000 talep, 5.000 rapor, 769.600 bağ, 31.000 atama, 50.000 işlem, 1 milyon geçmiş satırı; tek kullanıcı, veri bellekte; ms).
 
@@ -389,7 +399,49 @@ Bağdan geçen değer (dördüncü denetim; 25.000 kaynak):
 | Atama, 1.000 | 64 | 163 |
 | **Kaydı olmayan taşeron** | **25.489** | 433 |
 
-**Ölçülmedi:** işlem listesinin iki aşamalı birleşimi (4-3a ölçer), eşzamanlı yük, soğuk önbellek, derin sayfa. İlk iki denetimin vazgeçilen biçimleri: `or exists (via)` 150 ile 224 ms, `data ->> 'alan' = firma` 300 ile 347 ms, üçü `or` ile birlikte 1.049 ms (yalnız sayım).
+**4-3a'nın ölçümü** (22 Aralık 2026; `node bench/access/run.ts`; PostgreSQL 18.7, 22 göç, satır güvenliği açık, uygulama rolü; gerçek paketlerin `access_example.json` ile yazılmış tanımı; 100.000 kaynak, satır başına 108 alan, 48.000 öteki kayıt, 900.000 bağ, 50.000 işlem, 1 milyon geçmiş satırı; tek bağlantı, veri bellekte, beş koşunun ortancası, istemciden ölçülen süre, ms). Ölçüm sürerken aynı makinede başka işler vardı (işlemci yükü yüzde 12 ile 46, sonunda 85). Yüzde 90 yükte alınan tablo da sınırların altındadır. Hiçbir sorgu sınırı aşmadı; `(project_id, type, party_id)` dizini gerekmedi.
+
+| Kapsam | Görünen | İlk 100 | Süzülmüş | Süzülmüş sayı | Sayı | Tekil |
+| --- | --- | --- | --- | --- | --- | --- |
+| Kaynak, taşeron | 19.995 | 53 | 194 | 178 | 122 | 40 |
+| Kaynak, büyük NDT firması | 76.820 | 258 | 373 | 353 | 205 | 108 |
+| Kaynak, küçük NDT firması | 2.018 | 32 | 104 | 103 | 95 | 26 |
+| Kaynak, muayene firması (açtıkları) | 1.000 | 28 | 95 | 94 | 93 | 26 |
+| Kaynak, kaydı olmayan taşeron | 0 | 94 | 93 | 100 | 92 |  |
+| NDT raporu, taşeron, `whole` | 2.383 | 237 |  |  | 116 | 121 |
+| Test paketi belgesi, `whole` iki adım | 762 | 132 |  |  | 44 | 37 |
+| İzometri, taşeron | 2.115 | 4 |  |  | 5 | 3 |
+| Hat, taşeron | 349 | 167 |  |  | 14 | 21 |
+| WPS, taşeron (`shared`) | 113 | 2 |  |  | 2 | 2 |
+| Yeterlilik, taşeron | 296 | 3 |  |  | 2 | 3 |
+| Kaynak, iki izin (NDT ve muayene) | 88.403 | 377 | 362 | 468 | 336 | 262 |
+| Kaynak, iki izin (NDT ve taşeron) | 76.820 | 379 | 404 | 473 | 265 | 151 |
+
+| Bağdan geçen değer | Süzme, ilk 100 | Süzme, sayı | Sıralama, ilk 100 |
+| --- | --- | --- | --- |
+| `wps`, taşeron | 119 | 199 | 571 |
+| `wps`, bütün kayıtları gören | 74 | 150 | 328 |
+| `welders[0]`, taşeron | 419 | 402 | 450 |
+| `welders[0]`, bütün kayıtları gören | 170 | 276 | 389 |
+| `iso.line`, taşeron | 369 | 455 | 523 |
+| `iso.line`, bütün kayıtları gören | 93 | 217 | 308 |
+
+| İşlem listesi, ilk 50 (iki aşama birlikte) | Bulunan | Süre |
+| --- | --- | --- |
+| Taşeron | 50 | 390 |
+| Kaydı olmayan taşeron | 0 | 191 |
+| 20 kaynağı olan taşeron | 10 | 204 |
+| İşi eskide kalmış taşeron | 50 | 301 |
+| 15.000 kaydı görüp hiçbir işlemi göremeyen | 0 | 731 |
+| Büyük NDT firması | 50 | 375 |
+| Küçük NDT firması | 50 | 264 |
+| Muayene firması | 50 | 162 |
+| İki izin (NDT ve muayene) | 50 | 515 |
+| Bütün kayıtları gören | 50 | 235 |
+
+Sınıra en yakın olan, 15.000 kaydı görüp hiçbir işlemini göremeyen kişidir: bütün geçmiş boşuna gezilir ve süre işlem sayısıyla uzar. Hazır rollerde böyle biri yoktur (öteki türlerdeki kayıtlarından işlem bulunur); denemede yalnız kaynağı okuyan uydurma bir rolle kuruldu.
+
+**Ölçülmedi:** atamanın yolları (4-3b), eşzamanlı yük, soğuk önbellek, derin sayfa. İlk iki denetimin vazgeçilen biçimleri: `or exists (via)` 150 ile 224 ms, `data ->> 'alan' = firma` 300 ile 347 ms, üçü `or` ile birlikte 1.049 ms (yalnız sayım).
 
 ### 9. Nerede uygulanır
 
@@ -401,7 +453,7 @@ Bağdan geçen değer (dördüncü denetim; 25.000 kaynak):
 | Bağlı kayıtlar | Hedef kapsamdan geçer; bağ, iki uçtan da ancak **bağın alanı** görünüyorsa listelenir |
 | Geçmiş (`record_change`) | Kaydı gören **bütün** geçmişini görür; kaynak taşeron değiştirdiyse eski dönem de içindedir (46. karar). Gizli alanın satırı çıkmaz. Eski ve yeni değer izdüşümden geçer: görünmeyen bağlı kayıt "görmeye yetkiniz olmayan kayıt" olur, firma adı da öyle. Görünmeyen bağın **ek alan** satırı (sonuç, hata tipi) bütünüyle düşer; yalnız adı gizlenseydi "bir satırın sonucu red oldu" okunurdu. Bağın `record_change` içinde nasıl yazıldığını İş 5 sabitler |
 | Kişi adı | Adım alanlarındaki gönderen ve onaylayan adıyla görünür (14. karar). Dar role başka firmanın kişisi geçmişte, `created_by` ve `updated_by`'da ve `user` alanlarında "başka firmadan bir kişi" olur (34. karar: projedeki kişileri yalnız hesap sahibi ve proje yöneticisi görür). Bugün kişi adı döndüren tek proje işlevi düzey isteyen `app_project_members`'tır ve uygulama rolü `app_user` tablosunu okuyamaz: kayıt cevaplarındaki adlar ve kişi alanının seçme kutusu için İş 5 kendi dar işlevini getirir. O işlev e-posta döndürmez ve dar rolde yalnız kendi firmasının kişilerini verir |
-| İşlem listesi (`operation`) | Kayıt işlemi: en az bir görünen kaydı değiştirenler; sayı görünen kayıtlardan. `kind = 'membership'` (üye, davet, taraf): yalnız `access.people` doluysa, yani kişi listesiyle **aynı** kural (`docs/05`, İş 4, 4. madde). `definition_change` ve onun geri alınması: `definition` en az `view`. Tanınmayan türde satır gösterilmez |
+| İşlem listesi (`operation`) | Kayıt işlemi: en az bir görünen kaydı değiştirenler; sayı görünen kayıtlardan. Silinmiş kayıt görünen sayılmaz, yani yalnız silme yapan işlem bugün kimsede çıkmaz (Bilinen sınırlar). `kind = 'membership'` (üye, davet, taraf): yalnız `access.people` doluysa, yani kişi listesiyle **aynı** kural (`docs/05`, İş 4, 4. madde). `definition_change` ve onun geri alınması: `definition` en az `view`. Tanınmayan türde satır gösterilmez. Süzgeç kişi düzeyini `Access.people` alanından okumaz, açık parametre olarak ister. `summary`, `source_ref` ve toplam `record_count` listeyle dönmez: görünmeyen kaydı anlatabilirler; `detail` yalnız üyelik işleminde döner |
 | Sıra | Geçmiş ve işlem listesi `created_at` ile değil **`id`** ile sıralanır: kimlik satır yazılırken üretilir (`uuidv7()`), `created_at` ise işlemin başlama zamanıdır ve kilit bekleyen işlemde sırayı ters gösterebilir. Bunun doğru olması için **işlem satırı bütün kilitler alındıktan sonra yazılır**; önce yazılan işlem listede önce, kayıtta son görünürdü |
 | Atama (kime, kim, ne zaman) | Kaydı başka yoldan gören ve `assign` ya da `all` kapsamlı `read` taşıyan görür. Atanan firma yalnız kendi atamasını görür; işin başka bir muayene firmasına da atandığını görmez. Geçmişteki `@assigned_party` satırları da aynı kurala uyar |
 | **İşlemi geri alma** (Ctrl+Z, yüklemeyi geri alma) | Aşağıda |
@@ -497,7 +549,7 @@ Kapının reddi, işlevin bugünkü reddiyle aynı cevaptır (403 `forbidden`; `
 
 1. **Derleme ve kayıt anı:** `access` yazılmamış rota derlenmez; tip zorlanırsa `projectRoute` açılışta hata atar (`apps/api/src/projects/access/declare.test.ts`).
 2. **Rota tablosu ve davranış:** test `app.routes` listesini gezer. Ara katmanların tam listesi de beklenir: fazladan biri, rotalardan önce cevap verebilirdi. `/api` altındaki her rota ya `projectRoute` ile kaydedilmiştir ya gerekçeli açık listededir. Her bildirim elle yazılmış beklenen tabloyla karşılaştırılır (`project` ve `records` ayrıca gerekçe ister) ve rolsüz üye, dar kapsamlı üye, yönetici, rolsüz hesap sahibiyle çağrılır; ret gerekende işleyici çağrılmamalıdır. Bildirimsiz bir rota ekleyip testin düştüğü de sınanır (`route-table.test.ts`; her tür için kapı `gate.test.ts`, gerçek veri tabanında `gate.db.test.ts`). Bugün `records` türünde rota yoktur; geldiğinde gerekçesi tabloya yazılır.
-3. **Kanarya:** başka firmanın kayıtlarına ve gizli alanlara işaret metinleri yazılır; dar kapsamlı kişiye dönen her başarı ve hata cevabında aranır. Veri kümesinde A'ya kesilmiş talepte B'nin kaynağı bulunur. İş 4'te süzgeçle, İş 5'ten sonra tablodaki bütün kayıt rotalarıyla çalışır.
+3. **Kanarya** (`libs/engine/tests/db/canary.db.test.ts`): başka firmanın kayıtlarına ve gizli alanlara işaret metinleri yazılır; dar kapsamlı kişiye dönen her başarı ve hata cevabında aranır. Veri kümesinde A'ya kesilmiş talepte B'nin kaynağı bulunur. İş 4'te süzgeçle, İş 5'ten sonra tablodaki bütün kayıt rotalarıyla çalışır.
 
 **Önbellek.** `compileAccess` sonucu tanım **sürümü** kimliğiyle bellekte tutulur (en çok 50; tek sabit, `COMPILED_LIMIT`). Saklanan sürüm değişmediği için eskimez. Önbelleğe kapsam açıldıktan sonra, yalnız geçerli sürüm için bakılır: bir işlemin yeni yazdığı sürüm geri alınabilir, rol değişikliği (4-6) onu bu önbellekten geçirmez. Üç hazır paketin tanımı yaklaşık 10 ms'de derlenir ve bellekte yaklaşık 1 MB tutar (22 Aralık 2026), yani dolu önbellek yaklaşık 50 MB'tır. İlk tasarımdaki 200 kayıt yaklaşık 190 MB tutardı; düşen sürümü yeniden okuyup derlemek yaklaşık 14 ms olduğu için küçük sınır seçildi. Sınır sayıyladır: tanımlar büyürse bellek de büyür. Derlemede bulunan sorunlar her derlemede bir kez `error`, kişinin yetki vermeyen rolleri sürüm, kişi ve rol başına bir kez `warn` günlüğüne yazılır (son 1.000 uyarı hatırlanır; sunucu yeniden açılınca yeniden yazılır); yalnız kimlik biçimindeki metin yazılır, başka her metin yerine `(not an id)` geçer.
 
@@ -939,6 +991,9 @@ Kayıt uç noktaları ve atamanın uç noktası (İş 5); atanan işi firma içi
 - **Kurulu projeler eski tanımla kalır:** yeni kurallar onları geçersiz sayar, rol değişikliği yapılamaz, dar roller eksik görür, `third_party` ise `all` kapsamıyla **geniş görmeyi sürdürür**. Bugün yalnız deneme projesi olduğu varsayıldı; 4-1b ilk gerçek kullanıcıdan önce bitmelidir.
 - **On bir hazır rolün dokuzu kaldırılamaz** (sayıldı): `project_manager` tek yönetici rolüdür; `qc_engineer`, `welding_engineer`, `construction_engineer`, `ndt_contractor`, `client_qc`, `qc_inspector`, `client_commissioning` bir listede tek başınadır; `third_party` yalnız muayene noktası taşır. Adım görevleri düzenlenebilir olunca (Faz 2) çözülür. Kimseye verilmeyen rolün zararı yoktur.
 - Sonradan eklenen alan, onu okuyan her role açılır (§2). Alan ekleme ekranı gelince alana "hassas" işareti o işte değerlendirilir.
+- **Silme işlemi, işlem listesinde görünmez** (4-3a): listede görünen kayıt silinmemiş kayıttır. "Silinenler" listesi `delete` ister (§4); silmeyi bu yetkiyi taşıyana göstermek İş 5'in kararıdır. O güne kadar silmenin geri alınması bu listeden değil çöpten yapılır.
+- Değeri bağ olan toplam (`person.last_doc` gibi) `record_link` içinde durmaz; onun üzerinden süzme ve sıralama bugün boş sonuç verir. Bağlı değerin nerede saklanacağını İş 5 söyler, süzgece o zaman eklenir.
+- Çoklu bağda sıra sorulmadan sıralanınca satırın en küçük değeri alınır ve metin olarak karşılaştırılır.
 - Benzersizlik hatası ve otomatik numaradaki boşluklar, görünmeyen kayıtların varlığını belli eder.
 - Kaydın firması değişince eski firma kaydı göremez olur.
 - Firması yazılmamış ve başka firmadan personel dar role görünmez; taşeron, ana yüklenicinin açtığı punch'ta "açan kişi"yi göremez.
@@ -948,7 +1003,7 @@ Kayıt uç noktaları ve atamanın uç noktası (İş 5); atanan işi firma içi
 - Rapordan sonradan çıkarılan kaynağın sonucu eski dosyada durabilir: "bütün kaynaklar kendisinin mi" sorusu canlı bağlara bakar. Raporu düzelten NDT firması dosyayı da yeniler.
 - Taşeron, test paketindeki başka firmanın açık punch'ını sayıda görür, listede görmez: "A kategorisi açık punch var" der, hangisi olduğunu ana yüklenici söyler (Açık kalan sorular, 6).
 - Aynı firma hem NDT hem muayene yapıyorsa, muayene rolündeki kişisi firmasının kendi yazdığı NDT raporlarını atama olmadan da görür.
-- Bir firmanın iki dar rolünü birden taşıyan kişide iki alanla süzülmüş liste 1 saniyeyi biraz aşabilir (§8).
+- Bir firmanın iki dar rolünü birden taşıyan kişinin listesi tek izinliden yavaştır; sınırı 1.200 ms'dir (§8). 4-3a'da 450 ms'nin altında kaldı; atamanın kümeleriyle 4-3b yeniden ölçer.
 - **Yedekten yükleme sırası (İş 9).** "İki taraf" tetikleyicisi yüklemede de çalışır. Ana yüklenici adına onay, geri alma, sonra işveren adına onay geçerli bir geçmiştir, ama satırlar başka sırayla yüklenince `QK015` alır (denendi). Nokta onaylandıktan sonra denemesi reddedilmiş geçmiş de geçerlidir, ama nokta denemesinden önce yazılırsa `23503`, reddedilmiş denemeden sonra yazılırsa `QK016` alır. Sıra bu yüzden şudur: deneme önce `submitted` olarak eklenir, sonra noktaları, en son denemenin kararı güncellemeyle (`UPDATE`) yazılır; geri alma satırı da noktalardan sonra eklenir. Denemeler arasında kararlar ve nokta onayları karar zamanı sırasıyla yazılır; eşit zamanda geri alma öndedir.
 - Muayene firması, tamir kaynağı ayrıca atanana kadar tamiri görmez; ekran yalnız önerir.
 - Bir izometride en çok iki taşeron vardır (imalat, montaj). Üçüncü taşeronun kaynağı görünür, izometrisi görünmez. Gerekirse atama tablosu taşeronları da taşıyacak biçimde genişletilir.

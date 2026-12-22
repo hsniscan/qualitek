@@ -321,7 +321,9 @@ describe('app_party_update', () => {
       expect(r.rows).toEqual([
         { child: 'invitation', column: 'party_id' },
         { child: 'project_member', column: 'party_id' },
+        { child: 'record', column: 'created_party_id' },
         { child: 'record', column: 'party_id' },
+        { child: 'record', column: 'second_party_id' },
         { child: 'state_history', column: 'held_by_party_id' },
         { child: 'step_instance', column: 'decided_party_id' },
         { child: 'step_point', column: 'party_id' },
@@ -336,7 +338,8 @@ describe('app_party_update', () => {
       }
       for (const { child, column } of r.rows) {
         const over = child === 'step_instance' ? decided : {}
-        expect(await tried(child, column, over), child).toEqual(['party_in_use', 'updated'])
+        const answers = await tried(child, column, over)
+        expect(answers, `${child}.${column}`).toEqual(['party_in_use', 'updated'])
       }
     })
 

@@ -1,7 +1,7 @@
 /**
- * The access layer (decision 0014): the one place that decides who may see and do what in a project. Pure: it reads
- * the definition and the project scope and knows neither the database nor HTTP. The SQL of the row filter is added
- * beside it (part 4-3a).
+ * The access layer (decision 0014): the one place that decides who may see and do what in a project. The decision is
+ * pure: it reads the definition and the project scope and knows neither the database nor HTTP. The row filter beside it
+ * (row-filter.ts, linked-values.ts, operation-list.ts) turns the decision into SQL and is the only place that does.
  */
 export type { Changes } from './changes.ts'
 export { compileAccess } from './compile.ts'
@@ -9,6 +9,8 @@ export { checkCreate } from './create.ts'
 export type { CreateCheck } from './create.ts'
 export { askRecord, effectiveAccess } from './effective.ts'
 export type { Grant, GrantAction, RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
+export { listOperations } from './operation-list.ts'
+export type { ListedOperation, OperationPage, OperationViewer } from './operation-list.ts'
 export { createProjector } from './project.ts'
 export type {
   LinkCell,
@@ -23,6 +25,10 @@ export { queryPath } from './query.ts'
 export type { QueryStep } from './query.ts'
 export type { FieldRefusal, FieldRefusalCode, Refusal } from './refusal.ts'
 export { roleNeedsParty } from './role.ts'
+export { valueQuery } from './linked-values.ts'
+export type { RecordStore, TextValue, ValueQuery } from './linked-values.ts'
+export { rowFilter } from './row-filter.ts'
+export type { MarkColumn, RowFilter } from './row-filter.ts'
 export { rowMarks } from './row-marks.ts'
 export type { OpenedWay, PermitMark, RowMarks } from './row-marks.ts'
 export { rowViews } from './row-view.ts'

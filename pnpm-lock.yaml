@@ -126,9 +126,19 @@ importers:
 
   libs/engine:
     dependencies:
+      '@qualitek/db':
+        specifier: workspace:*
+        version: link:../../db
       '@qualitek/definition':
         specifier: workspace:*
         version: link:../definition
+    devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
 
 packages:
 
