@@ -330,14 +330,30 @@ Esnek JSON sütununun bedeli hızdır; üç önlem bunu karşılar. Hedef ölçe
 | `record (project_id, type, key)` benzersiz, silinmemişler için | Anahtarla bulma ve içe aktarmada eşleştirme |
 | `record (project_id, type, updated_at)` | Liste ve değişenleri çekme |
 | `record` `data` sütununda genel JSON dizini | Eşitlik süzgeçleri. Hız denemesinin sonucuna göre kurulmadı (İş 2) |
-| Alan bazında ifade dizinleri | Sıralama ve aralık süzgeçleri (tarih, sayı). Tanımdan üretimi İş 6'dadır |
+| Alan bazında ifade dizinleri (`data ->> 'alan'`) | **Yalnız sıralama.** Satır güvenliği açıkken eşitlik ve aralık süzgecinde kullanılmaz (aşağıda). Tanımdan üretimi İş 6'dadır |
 | `record_link (to_id, field)` ve `(from_id, field)`, kaldırılmamış bağlar için | Bağlantıların iki yönü |
 | `record_key_history (project_id, old_key)` | Eski numarayla arama |
 | `record_change (record_id, changed_at)` | Kayıt geçmişi |
 | `invitation (project_id, lower(email))` benzersiz ve `invitation (created_by)`, kapanmamış davetler için | Projede adres başına tek kapanmamış davet; ayrılan kişiye yapılmış ve onun yaptığı davetleri bulma (0013) |
 | `invitation (project_id)`, `definition_patch (project_id)`, `operation (project_id)` | "Kurulum geri alınabilir mi" sorusu: projede kurulum dışında satır var mı (0009, karar 0012 §5). Öteki sorgulanan tabloların proje kimliğiyle başlayan dizini zaten vardır |
 
-Alan bazındaki dizinler tanımdan türetilir: bir görünümde süzgeç ya da sıralama olarak kullanılan alan için motor dizini arka planda oluşturur, kullanılmayanı kaldırır. Bu, tanım değişikliğinin veri tabanına dokunduğu tek yerdir ve veriyi değiştirmez.
+Alan bazındaki dizinler tanımdan türetilir: bir görünümde süzgeç ya da sıralama olarak kullanılan alan için motor dizini arka planda oluşturur, kullanılmayanı kaldırır. Bu, tanım değişikliğinin veri tabanına dokunduğu tek yerdir ve veriyi değiştirmez. Süzgeç için dizinin nasıl kurulacağı açıktır (İş 6).
+
+**İfade dizini ve satır güvenliği (22 Aralık 2026).** PostgreSQL, satır kuralı varken "sızdırmaz" (`LEAKPROOF`) işaretli olmayan bir işlevi kuraldan önce çalıştırmaz; dizin koşulu da böyle sayılır. `->>`, `numeric` karşılaştırmaları ve `@>` işaretli değildir; metin, `uuid`, tarih ve tam sayı karşılaştırmaları işaretlidir. Bu yüzden gerçek sütunlarda sorun yoktur, `data` içindeki alanda vardır. Ölçüm (PostgreSQL 18.7, satır güvenliği açık, tablo sahibi olmayan rol, 100.000 kaynak, tek kullanıcı, dizin `(project_id, type, (data ->> 'alan'))`):
+
+| Sorgu | Dizin | Süre |
+| --- | --- | --- |
+| Sıralama, ilk 100 satır | Kullanıldı | 1,5 ms |
+| Eşitlik | Kullanılmadı, sıralı tarama | 149 ms |
+| Aralık | Kullanılmadı, sıralı tarama | 195 ms |
+| Aralık ve aynı alana göre sıralama | Yalnız sıra için | 1,1 ms; aranan satırlar sıranın öbür ucundaysa 348 ms |
+
+Bir saniyelik hedef (karar 0009) tek kullanıcıda dizinsiz de tutuyor; eşzamanlı yük ölçülmedi. Yetmezse iki çare vardır, karar İş 6'nın tasarımındadır:
+
+- **Gerçek sütun:** süzülen değer `record` üzerinde ayrı bir sütunda durur (denemede 0,09 ms). Alan başına sütun, tanım değişince tablo değişikliği demektir; yalnız motorun bildiği birkaç değer için uygundur (karar 0014'teki firma sütunları gibi).
+- **`LEAKPROOF` işaretli okuma işlevi** ve onun üzerinden dizin: `plpgsql` ile yazılınca eşitlik 0,07 ms, aralık 1,3 ms; `SQL` diliyle yazılınca açılıp `->>` olur ve çalışmaz. Oluşturmak süper kullanıcı ister, yönetilen veri tabanı hizmetlerinde olmayabilir; işlev hiçbir değerde hata vermemelidir.
+
+Bir süzgeç dizininin gerçekten kullanıldığı, satır güvenliği açık ve uygulama rolüyle `EXPLAIN` ile sınanır; koşulun `Index Cond` içinde görünmesi gerekir, dizin adının planda geçmesi yetmez.
 
 **Toplanan değerler.** Tanımdan bir bağımlılık haritası çıkarılır: hangi alan değişince hangi kaydın hangi toplamı yenilenir. Değişiklik yazıldığında etkilenen toplamlar iş kuyruğuna girer ve saniyeler içinde `derived` sütununa yazılır. Toplu işlemlerde aynı kayıt için tek yenileme yapılır.
 
@@ -366,7 +382,7 @@ Alan bazındaki dizinler tanımdan türetilir: bir görünümde süzgeç ya da s
 Kabul ölçütlerinin ikisi de karşılandı: süzülmüş liste bir saniyenin, 1.000 hücrelik toplu yazma üç saniyenin altında. Deneme dört şey öğretti:
 
 - **Genel JSON dizini pahalı.** 5.000 satırlık yazmanın yaklaşık 600 milisaniyesi bu dizinin bakımına gidiyor ve dizin tek başına 87 MB tutuyor; süzülmüş listede ise belirgin kazanç sağlamadı. Kaldırılıp yalnız alan bazında dizinlerle devam edilmesi değerlendirilecek.
-- **Alan bazında dizinler seçici olmalı.** Aralık ve sıralama sorgusunu 280 milisaniyeden 2 milisaniyeye indirdi. 15 dizine kadar yazma süresi değişmedi, 30 dizinde yaklaşık yüzde 50 arttı.
+- **Alan bazında dizinler seçici olmalı.** Aralık ve sıralama sorgusunu 280 milisaniyeden 2 milisaniyeye indirdi; kazanç sıralamadandır, aralık dizinde aranmaz (yukarıda, "İfade dizini ve satır güvenliği"). 15 dizine kadar yazma süresi değişmedi, 30 dizinde yaklaşık yüzde 50 arttı.
 - **Göstergeler tam tarama yapıyor.** Haftalık üretim gibi göstergeler dizinden yararlanmadı; yarım saniye kabul edilebilir, ancak panoların önbellek ve günlük özetle beslenmesi gerektiğini doğruluyor.
 - **Yalıtım her tabloda açık olmalı.** Denemede kural yalnız kayıt tablosuna yazılmıştı; başka projenin oturumu bağlantı ve geçmiş tablolarındaki satırları sayabildi. Kuralın proje verisi taşıyan bütün tablolarda açık olduğunu sınayan otomatik test zorunludur.
 

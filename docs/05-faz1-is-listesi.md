@@ -121,6 +121,7 @@ Oku: `docs/03-tanim-semasi.md` (kayıt türleri ve alanlar, bağlantılar), `doc
 - Eşzamanlı düzenleme denetimi (`version`).
 - Her yazma bir işlem ve alan değişikliği satırları üretir; işlem geri alınabilir.
 - Toplu yama uç noktası: tek istekte çok kayıt, tek işlem.
+- Geçmiş satırı (`record_change`), kaydın bu işlemde açıldığını ve değeri kişinin mi motorun mu yazdığını da taşır. Geçmiş sonradan değiştirilemediği için ilk kayıt yazılmadan önce eklenmelidir; kişinin kendi açtığı satırı geri alabilmesi buna bakar (karar 0014).
 
 Kabul:
 - [ ] Tanımda olmayan alan ya da yanlış tipte değer reddedilir ve hangi alan olduğu söylenir.
@@ -138,6 +139,7 @@ Oku: `docs/03-tanim-semasi.md` (görünümler ve toplu düzenleme), ekran taslak
 
 - Tanımdaki `grid` görünümünden üretilen tablo: sütunlar, dondurulmuş sütunlar, süzgeçler, kayıtlı süzgeçler, sıralama. Süzme ve sıralama sunucuda; yalnız görünen satırlar çizilir.
 - Görünümde süzgeç ya da sıralama olarak kullanılan alanlar için dizinlerin arka planda üretilmesi.
+- Süzgeç dizinlerinin satır güvenliği açıkken gerçekten kullanıldığı `EXPLAIN` ile sınanır: bugünkü ifade dizinleri yalnız sıralamada kullanılıyor. Ölçüm ve seçenekler `docs/04-veri-tabani-semasi.md`, "Hız".
 - Toplu düzenleme davranışlarının tamamı.
 
 Kabul (her biri otomatik uçtan uca testle):
@@ -189,6 +191,7 @@ Kabul:
 Oku: `docs/04-veri-tabani-semasi.md` (yedek paketi biçimi).
 
 - Projenin tamamını açık biçimde tek dosyaya çıkarma ve bu dosyadan yeni projeye geri yükleme.
+- Geri yükleme, yüklenen tanımı geçerli yapmak için kendi dar veri tabanı işlevini getirir: karar 0014'ten sonra uygulama rolü geçerli tanımı doğrudan değiştiremez.
 
 Kabul:
 - [ ] Yedeklenip yeni projeye yüklenen proje, kayıt sayıları, bağlantılar ve geçmiş bakımından özgünüyle aynıdır (otomatik karşılaştırma testi).
