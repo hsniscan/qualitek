@@ -41,7 +41,7 @@ Uygulama rolü `app_user`, `account`, `app_session` ve `auth_throttle` üzerinde
 
 - `set search_path = ''`; her nesne şemasıyla yazılır (`public.app_user`, `pg_catalog.now()`). Bu, uygulama rolünün aynı adla geçici tablo oluşturup işlevi kandırmasını engeller (denetimde denendi ve doğrulandı).
 - Tip adları da şemasıyla yazılır (`pg_catalog.bytea`): boş arama yolunda bile PostgreSQL tip adını önce çağıranın geçici şemasında arar (uygulama sırasında denendi).
-- Sayaç anahtarları amaçla birlikte özetlenerek saklanır (`register`, `login_pair`, `login_email`, `login_ip`); uygulama aynı adres özetini kayıt ve giriş için gönderse de sayaçlar karışmaz.
+- Sayaç anahtarları amaçla birlikte özetlenerek saklanır (`register`, `login_pair`, `login_email`, `login_ip`; karar 0013 ile `invite_miss`); uygulama aynı adres özetini kayıt, giriş ve davet için gönderse de sayaçlar karışmaz.
 - Dinamik SQL (`execute`) yoktur.
 - `PUBLIC` çalıştıramaz; yalnız uygulama grubu çalıştırır.
 - Her işlev kendi girdisini yeniden doğrular.
@@ -86,6 +86,7 @@ Hiçbir işlev kullanıcıları listelemez, tam parola özetini, oturum özetini
   - E-posta ve adres çifti: 15 dakikada 5 deneme; başarıda sıfırlanır. Sıradan saldırıyı bu durdurur.
   - Yalnız e-posta: saatte 100 deneme; başarıda sıfırlanır. Bu sayaç, her denemede farklı adres anahtarı gönderilerek çift sayacının atlanmasını durdurur. Sınır bilerek yüksektir: tek bir adresten gelen saldırgan çift sayacı yüzünden saatte en çok 20 deneme yapabildiği için bu sayaçla bir kullanıcıyı kilitleyemez; kilitlemek için çok sayıda adresten kesintisiz saldırı gerekir (beş adres her saatin yaklaşık 15 dakikasını, yirmi ve üzeri adres tamamını kilitler).
   - Adres: 15 dakikada 100 yanlış deneme.
+- Davet bağlantısının beşinci bir sayacı vardır (`invite_miss`, karar 0013 §5): adres başına 15 dakikada 30 bulunmayan anahtar. Yalnız davet bulunamayınca sayılır, geçerli bağlantıyı durdurmaz ve ret cevabıyla birlikte kalıcı olur.
 - İlk tasarımda çift anahtarını çağıran gönderiyordu; tarafsız denetim, bağlantıyı ele geçiren birinin her denemede anahtarı değiştirerek sınırı tümüyle atlayabildiğini gösterdi.
 - Adres anahtarı sunucuda, yalnız sunucu ortamında duran bir gizli anahtarla (`APP_SECRET`) HMAC-SHA256 olarak hesaplanır; veri tabanını okuyabilen biri başka bir adresin anahtarını üretip o adresi kilitleyemez.
 - Bilinmeyen e-posta da aynı sayaçtan geçer, aynı yanıtı (`invalid_credentials`) ve yaklaşık aynı süreyi alır: sabit bir sahte tuzla özet hesaplanır.

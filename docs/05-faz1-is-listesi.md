@@ -80,10 +80,10 @@ Kabul:
 - [x] Gerektirdiği paket seçilmeden kurulmak istenen paket (örneğin `core` olmadan `piping`) reddedilir ve nedeni söylenir.
 - [x] Projede zaten bulunan bir kimliği taşıyan paket kurulmaz ve çakışan kimlik söylenir. (3c'de aynı kurulumdaki paketler arasında sınandı; kurulu projeye paket eklemede yeniden sınanır.)
 - [x] Parola düz metin olarak hiçbir yerde saklanmaz ve günlüklere yazılmaz.
-- [ ] Hesap sahibi bir kişiyi davet eder; kullanıcı hesabı olmayan kişi bağlantıyla kaydolur, kabul eder ve yalnız o projeyi görür.
-- [ ] Kullanılmış, geri çekilmiş, süresi dolmuş ya da başka e-postaya ait davet bağlantısı üyelik vermez ve nedeni söylenir.
-- [ ] Firma hesabından çıkarılan kişi o hesabın hiçbir projesine giremez; başka hesaptaki projeleri etkilenmez; hiçbir satır silinmez.
-- [ ] Son hesap sahibi hiçbir yoldan çıkarılamaz.
+- [x] Hesap sahibi bir kişiyi davet eder; kullanıcı hesabı olmayan kişi bağlantıyla kaydolur, kabul eder ve yalnız o projeyi görür.
+- [x] Kullanılmış, geri çekilmiş, süresi dolmuş ya da başka e-postaya ait davet bağlantısı üyelik vermez ve nedeni söylenir.
+- [x] Firma hesabından çıkarılan kişi o hesabın hiçbir projesine giremez; başka hesaptaki projeleri etkilenmez; hiçbir satır silinmez.
+- [x] Son hesap sahibi hiçbir yoldan çıkarılamaz.
 
 ## İş 4: Yetki katmanı ve rol yönetimi
 

@@ -13,6 +13,7 @@ import {
   dataOf,
   emailOf,
   invited,
+  inviteTo,
   newMember,
   newParty,
   peoplePackages,
@@ -211,7 +212,7 @@ describe('acceptance 3: somebody taken out of the company account', () => {
     await invited(db, place, party, { email: email.toUpperCase() })
     await invited(db, place, party, { by: worker.user })
     await invited(db, archived, archivedParty, { email, by: worker.user })
-    const unrelated = await invited(db, place, party)
+    const { id: unrelated } = await inviteTo(place, party)
     const elsewhereParty = await newParty(elsewhere)
     const kept = await invited(db, elsewhere, elsewhereParty, { by: worker.user })
 

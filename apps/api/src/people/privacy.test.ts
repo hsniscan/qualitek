@@ -1,7 +1,7 @@
 // The invitation key, its two hashes, the link and every address stay out of the logs and out of
 // every failure answer (decision 0013 §5, §12), also when the database's own error quotes them. The
-// session token's hash too. The same on a real database, with every table searched, comes with the
-// functions (privacy.db.test.ts pattern).
+// session token's hash too. The same on a real database, with every table searched, is in
+// privacy.db.test.ts.
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { call, type Call } from '../test-support/fakes.ts'

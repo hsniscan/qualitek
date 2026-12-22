@@ -1,6 +1,6 @@
 // The people of a project through HTTP on a scripted database: every outcome of every function and
-// its answer (decision 0013 §9, §12), what is read and written, and what rolls back. The real
-// functions come with 3d-2; their flows are tested in the *.db.test.ts files then.
+// its answer (decision 0013 §9, §12), what is read and written, and what rolls back. The flows on
+// the real functions are in the *.db.test.ts files of this folder.
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { TEST_ORIGIN, call } from '../test-support/fakes.ts'

@@ -14,9 +14,13 @@ export interface TestUser {
   readonly token: string
 }
 
-export async function registerUser(app: Hono, displayName = 'Deneme Kişi'): Promise<TestUser> {
+export async function registerUser(
+  app: Hono,
+  displayName = 'Deneme Kişi',
+  email = uniqueEmail(),
+): Promise<TestUser> {
   const res = await call(app, '/api/auth/register', {
-    body: { email: uniqueEmail(), displayName, password: 'uzun-bir-parola-123', locale: 'tr' },
+    body: { email, displayName, password: 'uzun-bir-parola-123', locale: 'tr' },
     peer: randomPeer(),
   })
   if (res.status !== 201) throw new Error(`register: ${String(res.status)}`)

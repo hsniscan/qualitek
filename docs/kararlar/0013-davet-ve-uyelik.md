@@ -345,7 +345,7 @@ Tekrar gelen oluşturma isteği bağlantıyı veremez, çünkü anahtar saklanma
 | `roleKeys` | `required` (yok ya da boş liste), `invalid` (biçim, yineleme, 10'dan çok), `role_unknown` |
 | `partyId` | `required`, `invalid`, `party_required`, `party_unknown`, `party_mismatch` |
 
-`memberId`, `invitationId` ve `userId` formda görünmez, ekran kendisi gönderir; biçimi bozuksa alan `id`, kural `invalid` olur. Taraf değiştirmedeki `partyId` de böyledir. Biçimi bozuk davet anahtarı, bulunamayan anahtarla aynı cevabı alır (önizlemede 200 ve `not_found`, kabulde 404) ve veri tabanına sorulmaz.
+`memberId`, `invitationId` ve `userId` formda görünmez, ekran kendisi gönderir; biçimi bozuksa alan `id`, kural `invalid` olur. Taraf değiştirmedeki `partyId` ve üye değiştirmedeki `expectActive` de böyledir (`expectActive` yoksa ya da `true`, `false` dışında bir değerse; sunucu bir değer varsaymaz). Biçimi bozuk davet anahtarı, bulunamayan anahtarla aynı cevabı alır (önizlemede 200 ve `not_found`, kabulde 404) ve veri tabanına sorulmaz.
 
 Önizleme bu tablodaki davet kodlarını kullanmaz: durum 200 cevabının `state` alanındadır; yalnız `throttled` 429 olur. Kabulde `already_member` cevabı kişinin projesini söyler: `error.details` = `{ "projectId": ... }`. Davet açma ve kendine rol verme uçlarının aynı kodu `details` taşımaz. İstemci kimliği okuyamazsa cevabı yine geçerli hata sayar.
 
@@ -522,6 +522,8 @@ E-posta gönderme ve doğrulama; toplu davet; projeden kendi isteğiyle ayrılma
 - Tarafı taşeron olan kişiye bütün firmaları gören rol verilebilir; ekran uyarır, sunucu engellemez (§3).
 - Yanlış "Firma hesabından çıkar" tek tuşla geri alınmaz; her projede üye yeniden etkinleştirilir (eski rol seçili gelir).
 - `canRevert` üyelere bakmaz (karar 0012). Sahipliği bırakıp projede kalan kişi varken "Kurulumu geri al" düğmesi açık görünür, basılınca `install_in_use` (409) alır. 3d-4a bu cevabın iletisine nedenini ekler: projede hesap sahibi olmayan etkin bir üye var.
+- 500 kişi sınırı yalnız davet açarken sorulur (§9). Pasif bir üyeyi yeniden etkinleştirmek toplamı sınırın üstüne çıkarabilir; sınır kötüye kullanım frenidir, kesin bir üst sayı değildir.
+- Hesap sahibi, firma hesabından çıkarılmış birini hiç bulunmadığı bir projeye davet eder ve proje yöneticisi bu daveti yenilerse, yeni bağlantı kabulde `invitation_outdated` verir ve nedeni yöneticiye görünmez. Bilerek böyledir: davet açarken ret, o adresin çıkarılmış birine ait olduğunu söylerdi. Hesap sahibi yeniden davet edince düzelir.
 - Hesapta kurulu proje yoksa ikinci sahip eklenemez, çünkü davet projeye yapılır.
 - Çıkarıldığı anda süren bir istek tamamlanır; sonrakiler reddedilir.
 - Davet edenin yetkisi rol değişikliğiyle kalkarsa davet listede açık görünür, kabul edilince `invitation_outdated` verir.
