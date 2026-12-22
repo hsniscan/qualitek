@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import { createKysely, runInProjectScope } from '@qualitek/db/query'
 import { withClient } from '@qualitek/db/testing'
+import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDbHarness, type DbHarness } from '../../test-support/db-harness.ts'
 import { call, captureLogger } from '../../test-support/fakes.ts'
@@ -372,30 +373,38 @@ describe('the wait for the lock', () => {
     const installId = await installed(plain, own, ['base'])
     const before = await rowsOf(own.projectId)
     const { app } = harness().app({ projects: { runScope: impatient(700) } })
-    let writing = true
-    // Four writers whose short locks overlap, so the row is never free.
-    const writers = [0, 60, 120, 180].map((delayMs) =>
-      withClient(harness().db.owner, async (client) => {
-        await sleep(delayMs)
-        while (writing) {
+    // Two writers hand the row to each other: the next one has its lock before the last one lets go,
+    // so the row is never free, however slow the machine is.
+    await withClient(harness().db.owner, (one) =>
+      withClient(harness().db.owner, async (two) => {
+        const take = async (client: pg.ClientBase): Promise<void> => {
           await client.query('begin')
           await client.query('select 1 from project where id = $1 for share', [own.projectId])
-          await client.query('select pg_sleep(0.25)')
-          await client.query('commit')
+        }
+        await take(one)
+        const state = { writing: true }
+        const turns = (async () => {
+          let [holder, next] = [one, two]
+          while (state.writing) {
+            await sleep(100)
+            await take(next)
+            await holder.query('commit')
+            ;[holder, next] = [next, holder]
+          }
+          await holder.query('commit')
+        })()
+        try {
+          const start = performance.now()
+          const res = await postRevert(app, own.user, own.projectId, installId)
+          expect(performance.now() - start).toBeLessThan(3000)
+          expect(res.status).toBe(503)
+          expect(await rowsOf(own.projectId)).toEqual(before)
+        } finally {
+          state.writing = false
+          await turns
         }
       }),
     )
-    try {
-      await sleep(400)
-      const start = performance.now()
-      const res = await postRevert(app, own.user, own.projectId, installId)
-      expect(performance.now() - start).toBeLessThan(3000)
-      expect(res.status).toBe(503)
-      expect(await rowsOf(own.projectId)).toEqual(before)
-    } finally {
-      writing = false
-      await Promise.all(writers)
-    }
     expect((await postRevert(app, own.user, own.projectId, installId)).status).toBe(201)
   })
 })
