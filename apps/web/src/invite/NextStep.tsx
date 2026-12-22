@@ -87,6 +87,7 @@ export function NextStep(props: NextStepProps): ReactElement | null {
     case 'closed':
       return <WayOn t={t} visitor={visitor} onRetry={view.retry ? onRetry : null} />
     case 'noLink':
+    case 'brokenLink':
       return <WayOn t={t} visitor={visitor} onRetry={null} />
   }
 }

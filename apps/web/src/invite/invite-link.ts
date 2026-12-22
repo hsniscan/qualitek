@@ -22,9 +22,11 @@ export interface InviteLink {
   readonly opened: number
   /** Null when there is no link, it was cut short, or its key is of no more use. */
   readonly token: string | null
+  /** This opening brought a link that was cut short, or changed on its way. */
+  readonly broken: boolean
 }
 
-let link: InviteLink = { opened: 0, token: null }
+let link: InviteLink = { opened: 0, token: null, broken: false }
 const listeners = new Set<() => void>()
 
 function change(next: InviteLink): void {
@@ -76,7 +78,7 @@ function takeFromAddress(): void {
   window.history.replaceState(null, '', PATHS.invite)
   const token = KEY_SHAPE.test(value) ? value : null
   store(token)
-  change({ opened: link.opened + 1, token })
+  change({ opened: link.opened + 1, token, broken: token === null })
 }
 
 /**
@@ -85,7 +87,7 @@ function takeFromAddress(): void {
  * Gives back what stops the listening.
  */
 export function startInviteLink(): () => void {
-  change({ opened: link.opened + 1, token: stored() })
+  change({ opened: link.opened + 1, token: stored(), broken: false })
   takeFromAddress()
   window.addEventListener('hashchange', takeFromAddress)
   return () => {

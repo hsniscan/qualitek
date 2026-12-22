@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import type { InvitationsClient } from '../api/invitations-client.ts'
 import { AlertBox, errorText } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
@@ -24,8 +24,11 @@ export interface InvitePageProps {
  */
 export function InvitePage(props: InvitePageProps): ReactElement {
   const link = useInviteLink()
+  const [first] = useState(link.opened)
   // Keyed by the opening: another link in the same tab starts from nothing.
-  const invitation = <Invitation key={link.opened} link={link} {...props} />
+  const invitation = (
+    <Invitation key={link.opened} link={link} reopened={link.opened !== first} {...props} />
+  )
   // A visitor already stands in the card of the sign-in pages.
   return props.visitor.kind === 'signedOut' ? (
     invitation
@@ -37,6 +40,8 @@ export function InvitePage(props: InvitePageProps): ReactElement {
 /** Why the invitation cannot be shown or accepted as things are; null when nothing is wrong. */
 function problemText(t: Translate, view: InvitationView): string | null {
   switch (view.kind) {
+    case 'brokenLink':
+      return t('invite_page_broken_link')
     case 'failed':
       return errorText(t, view.error, ACCEPT_WORDING)
     case 'closed':
@@ -68,13 +73,19 @@ function statusText(t: Translate, view: InvitationView): string | null {
   }
 }
 
-function Invitation(props: InvitePageProps & { readonly link: InviteLink }): ReactElement {
-  const { t, locale, client, visitor, link } = props
-  const { view, accepting, retry, accept } = useInvitation(client, link.token)
+interface InvitationProps extends InvitePageProps {
+  readonly link: InviteLink
+  /** The link was opened over this page: what was here, and had focus, is gone. */
+  readonly reopened: boolean
+}
+
+function Invitation(props: InvitationProps): ReactElement {
+  const { t, locale, client, visitor, link, reopened } = props
+  const { view, accepting, retry, accept } = useInvitation(client, link)
   const alertRef = useRef<HTMLDivElement>(null)
   const statusRef = useRef<HTMLParagraphElement>(null)
-  // Set when the person pressed something here: the button may be gone when the answer comes.
-  const pressed = useRef(false)
+  // The person did something here and what had focus may be gone: focus goes to what comes of it.
+  const moveFocus = useRef(reopened)
 
   const focusMessage = useCallback((): void => {
     const alert = alertRef.current
@@ -83,8 +94,8 @@ function Invitation(props: InvitePageProps & { readonly link: InviteLink }): Rea
   }, [])
 
   useEffect(() => {
-    if (!pressed.current) return
-    if (view.kind !== 'loading') pressed.current = false
+    if (!moveFocus.current) return
+    if (view.kind !== 'loading') moveFocus.current = false
     focusMessage()
   }, [view, focusMessage])
 
@@ -117,12 +128,12 @@ function Invitation(props: InvitePageProps & { readonly link: InviteLink }): Rea
         view={view}
         accepting={accepting}
         onRetry={() => {
-          pressed.current = true
+          moveFocus.current = true
           retry()
           if (visitor.kind === 'signedOut') void visitor.onRecheck()
         }}
         onAccept={(onAccepted) => {
-          pressed.current = true
+          moveFocus.current = true
           void accept({
             onAccepted,
             onOpenProject: (projectId) => {

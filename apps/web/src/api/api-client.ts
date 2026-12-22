@@ -32,14 +32,20 @@ export const AUTH_REQUEST_TIMEOUT_MS = 15_000
 
 export type Method = 'GET' | 'POST'
 
+export interface RequestOptions {
+  /** The caller deals with 401 not_authenticated itself: onUnauthenticated is not told. */
+  readonly ownUnauthenticated?: boolean
+}
+
 export interface ApiClient {
   request<T>(
     method: Method,
     path: string,
     dataSchema: z.ZodMiniType<T>,
     body?: unknown,
+    options?: RequestOptions,
   ): Promise<ApiResult<T>>
-  /** Called whenever any request answers 401 not_authenticated. Returns an unsubscribe. */
+  /** Called whenever a request answers 401 not_authenticated. Returns an unsubscribe. */
   onUnauthenticated(listener: () => void): () => void
 }
 
@@ -133,13 +139,19 @@ export function createApiClient({
     path: string,
     dataSchema: z.ZodMiniType<T>,
     body?: unknown,
+    { ownUnauthenticated = false }: RequestOptions = {},
   ): Promise<ApiResult<T>> {
     const deadline = startDeadline(timeoutMs)
+    let result: ApiResult<T>
     try {
-      return await send(deadline, method, path, dataSchema, body)
+      result = await send(deadline, method, path, dataSchema, body)
     } finally {
       deadline.clear()
     }
+    if (!ownUnauthenticated && !result.ok && result.error.code === 'not_authenticated') {
+      for (const listener of [...listeners]) listener()
+    }
+    return result
   }
 
   async function send<T>(
@@ -172,11 +184,7 @@ export function createApiClient({
     }
     const parsed = errorEnvelopeSchema.safeParse(payload)
     if (!parsed.success) return unreadable()
-    const result = toApiError(parsed.data.error.code, parsed.data.error.details)
-    if (!result.ok && result.error.code === 'not_authenticated') {
-      for (const listener of [...listeners]) listener()
-    }
-    return result
+    return toApiError(parsed.data.error.code, parsed.data.error.details)
   }
 
   return {

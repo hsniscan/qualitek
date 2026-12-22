@@ -21,6 +21,8 @@ export const inviteTr = {
   invite_page_open_project: 'Projeye git',
   invite_page_no_link:
     'Açık bir davet yok. Davet bağlantınız varsa yeniden açın. Projeye zaten katıldıysanız projelerinize gidin.',
+  invite_page_broken_link:
+    'Davet bağlantısı eksik. Bağlantının tamamını açın ya da davet eden kişiden yeni bağlantı isteyin.',
   invite_page_not_found:
     'Bu davet bulunamadı. Bağlantıyı eksiksiz açtığınızdan emin olun ya da davet eden kişiden yeni bağlantı isteyin.',
 } as const
@@ -43,6 +45,8 @@ export const inviteEn: Readonly<Record<keyof typeof inviteTr, string>> = {
   invite_page_open_project: 'Go to the project',
   invite_page_no_link:
     'There is no open invitation. If you have an invitation link, open it again. If you have already joined the project, go to your projects.',
+  invite_page_broken_link:
+    'The invitation link is incomplete. Open the whole link, or ask the person who invited you for a new one.',
   invite_page_not_found:
     'This invitation was not found. Make sure you opened the whole link, or ask the person who invited you for a new one.',
 }

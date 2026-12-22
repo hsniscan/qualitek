@@ -526,7 +526,7 @@ E-posta gönderme ve doğrulama; toplu davet; projeden kendi isteğiyle ayrılma
 - Çıkarıldığı anda süren bir istek tamamlanır; sonrakiler reddedilir.
 - Davet edenin yetkisi rol değişikliğiyle kalkarsa davet listede açık görünür, kabul edilince `invitation_outdated` verir.
 - Kayıt kapalı sunucuda hesabı olmayan kişi daveti kabul edemez.
-- Davet bağlantısının tamamı tarayıcıda kalır: Chrome ve Edge'in genel geçmişinde ve oturum geri yükleme dosyalarında durduğu görüldü (22 Aralık 2026; Firefox ve Safari denenmedi), sayfa bunu silemez. `#` işareti `%23` yazılmış bağlantı çalışır, ama anahtar ilk sayfa isteğinde ve ardından gelen JS ve CSS isteklerinin `Referer` başlığında kendi sunucumuza gider; vekil sunucu günlüğünde `/invite%23` ile başlayan yol ve `Referer` maskelenmelidir. Kalan koruma tek kullanım, 7 gün ve e-posta eşleşmesidir.
+- Davet bağlantısının tamamı tarayıcıda kalır: Chrome ve Edge'in genel geçmişinde ve oturum geri yükleme dosyalarında durduğu görüldü (22 Aralık 2026; Firefox ve Safari denenmedi), sayfa bunu silemez; ilk adres, sayfa kapanana kadar tarayıcının `performance` kaydında da durur (ileride hata izleme aracı eklenirse bu alan süzülmelidir). `#` işareti `%23` yazılmış bağlantı çalışır, ama anahtar ilk sayfa isteğinde ve ardından gelen JS ve CSS isteklerinin `Referer` başlığında kendi sunucumuza gider; vekil sunucu günlüğünde `/invite%23` ile başlayan yol ve `Referer` maskelenmelidir. Kalan koruma tek kullanım, 7 gün ve e-posta eşleşmesidir.
 - Ayrılan kişinin açtığı firma hesapları kendi sayı sınırından sayılmayı sürdürür (`account.created_by`).
 
 ## Ne ters gidebilir

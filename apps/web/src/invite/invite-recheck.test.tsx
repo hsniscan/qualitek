@@ -9,22 +9,28 @@ import {
   flush,
   focusedAlertText,
   gate,
+  hang,
   heading,
+  input,
   link,
   mountApp,
   networkDown,
   ok,
   setupDom,
+  type,
   user,
 } from '../test/harness.tsx'
 import {
+  ACCEPT,
   follow,
+  memberApi,
   open,
   openLink,
   PREVIEW,
   setupInviteLink,
   signIn,
   storedKey,
+  userB,
   visitorApi,
 } from '../test/invite-support.ts'
 import { INVITE_TOKEN } from '../test/people-fixtures.ts'
@@ -151,6 +157,15 @@ describe('only the session could not be read', () => {
     expect(button(tr.invite_page_accept)).toBeTruthy()
   })
 
+  it('shows the answer about the session without waiting for the options', async () => {
+    const api = visitorApi({ [ME]: networkDown })
+    await openLink(api)
+    api.routes.set(ME, ok({ user }))
+    api.routes.set(OPTIONS, hang)
+    await click(button(tr.retry))
+    expect(button(tr.invite_page_accept)).toBeTruthy()
+  })
+
   it('works on the page without a link too', async () => {
     const api = visitorApi({ [ME]: networkDown })
     await mountApp(api, { path: '/invite' })
@@ -160,6 +175,91 @@ describe('only the session could not be read', () => {
     expect(status()?.textContent).toBe(tr.invite_page_no_link)
     expect(document.activeElement).toBe(status())
   })
+})
+
+describe('an answer about the session from before something newer', () => {
+  const LOGIN = 'POST /api/auth/login'
+  const REGISTER = 'POST /api/auth/register'
+
+  /** "Try again" was pressed, /me has not answered yet, and the person goes to a form. */
+  async function askAndLeave(
+    api: ReturnType<typeof visitorApi>,
+    form: string,
+  ): Promise<ReturnType<typeof gate>> {
+    await openLink(api)
+    const waiting = gate()
+    api.routes.set(ME, waiting.handler)
+    await click(button(tr.retry))
+    await follow(form)
+    return waiting
+  }
+
+  it('does not bring the first person back after the second one has signed out', async () => {
+    const api = memberApi({ [ME]: networkDown, [LOGIN]: ok({ user: userB }) })
+    const waiting = await askAndLeave(api, tr.login_heading)
+    await signIn(userB.email)
+    expect(text()).toContain(userB.displayName)
+    await click(button(tr.sign_out))
+    await waiting.release(ok({ user }))
+
+    expect(text()).not.toContain(user.displayName)
+    expect(text()).not.toContain(user.email)
+    expect(link(tr.login_heading)).toBeTruthy()
+  })
+
+  it('does not either when the second one was found by another recheck', async () => {
+    const api = memberApi({ [ME]: networkDown, [PREVIEW]: networkDown })
+    await openLink(api)
+    const waiting = gate()
+    api.routes.set(ME, waiting.handler)
+    // The page's own button first, then the one by the warning.
+    api.routes.set(PREVIEW, open())
+    await click(button(tr.retry))
+    api.routes.set(ME, ok({ user }))
+    await click(button(tr.retry))
+    await click(button(tr.sign_out))
+    await waiting.release(ok({ user }))
+    expect(text()).not.toContain(user.displayName)
+  })
+
+  it('lets a real 401 end the new session meanwhile', async () => {
+    const api = memberApi({ [ME]: networkDown, [ACCEPT]: NOBODY })
+    const waiting = await askAndLeave(api, tr.login_heading)
+    await signIn(user.email)
+    await click(button(tr.invite_page_accept))
+    expect(alertText()).toBe(tr.error_not_authenticated)
+    expect(text()).not.toContain(user.displayName)
+    await waiting.release(NOBODY)
+    expect(alertText()).toBe(tr.error_not_authenticated)
+  })
+
+  it.each([
+    [LOGIN, tr.login_heading],
+    [REGISTER, tr.register_heading],
+  ])('does not take the form away while %s is on its way', async (request, form) => {
+    const sent = gate()
+    const api = memberApi({ [ME]: networkDown, [request]: sent.handler })
+    const waiting = await askAndLeave(api, form)
+    if (request === REGISTER) type(input(tr.display_name_label), userB.displayName)
+    await signIn(userB.email)
+    await waiting.release(ok({ user }))
+    expect(text()).not.toContain(user.displayName)
+
+    await sent.release(ok({ user: userB }))
+    expect(text()).toContain(userB.displayName)
+    expect(text()).toContain(tr.invite_page_signed_in_as.replace('{email}', userB.email))
+    expect(text()).not.toContain(user.email)
+  })
+})
+
+it('lets a 401 end the session that a recheck found', async () => {
+  const api = visitorApi({ [ME]: networkDown, [ACCEPT]: NOBODY })
+  await openLink(api)
+  api.routes.set(ME, ok({ user }))
+  await click(button(tr.retry))
+  await click(button(tr.invite_page_accept))
+  expect(alertText()).toBe(tr.error_not_authenticated)
+  expect(link(tr.login_heading)).toBeTruthy()
 })
 
 it('does not ask for the session again when it is known, nor drop why it ended', async () => {
