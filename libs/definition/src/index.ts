@@ -46,6 +46,7 @@ export type {
 export { parseJson, JsonParseError } from './json/parse.ts'
 export { loadJsonText } from './json/load.ts'
 export type { FileText, LoadResult } from './json/load.ts'
+export { canonicalJson } from './json/canonical.ts'
 export { writeJson } from './json/write.ts'
 export { deepFreeze } from './json/freeze.ts'
 export type { JsonArray, JsonObject, JsonPrimitive, JsonValue } from './json/value.ts'

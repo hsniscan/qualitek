@@ -4,6 +4,7 @@
  * same messages (Python repr of instances), same `oneOf`/`anyOf` context errors and the same
  * `unevaluatedProperties` evaluation. Unsupported keywords throw, so a schema change cannot be silently ignored.
  */
+import { canonicalJson } from '../json/canonical.ts'
 import { isIntegralFloat } from '../json/float-marks.ts'
 import { compareStr, pyStr, repr, strRepr } from '../json/py.ts'
 import { isArray, isObject } from '../json/value.ts'
@@ -281,8 +282,8 @@ const KEYWORDS: Readonly<Record<string, Keyword>> = {
   },
   uniqueItems: (_ctx, node, u) => {
     if (u !== true || !isArray(node.value)) return []
-    const a = node.value
-    const dup = a.some((x, i) => a.some((y, j) => j > i && jsonEqual(x, y)))
+    // a set, not every item with every other: a list from a request can be long (decision 0014 §15)
+    const dup = new Set(node.value.map(canonicalJson)).size < node.value.length
     return dup ? [err(node, 'uniqueItems', `${show(node)} has non-unique elements`)] : []
   },
   minimum: (_ctx, node, m) =>

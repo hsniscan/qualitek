@@ -40,6 +40,7 @@ const effectAnswer = {
   seen: 'a'.repeat(64),
   effect,
   people: { active: 1, inactive: 0, invitations: 2 },
+  ownerOnlyUndo: false,
   problem: { code: 'role_in_use', people: [{ id: ID, name: 'Birinci Kişi' }] },
 }
 const input: RoleChangeInput = {
@@ -86,6 +87,7 @@ describe('changing the roles', () => {
   it.each<[string, object]>([
     ['a result nobody knows', { ...effectAnswer, result: 'maybe' }],
     ['a right nobody knows', { ...effectAnswer, effect: { ...effect, gained: [{ kind: 'x' }] } }],
+    ['not a word on who can take it back', { ...effectAnswer, ownerOnlyUndo: undefined }],
     ['no word for what is shown', { ...effectAnswer, seen: undefined }],
     ['a problem without a text', { ...effectAnswer, problem: { code: 'x', people: [] } }],
   ])('%s is not shown half-read', async (_name, answer) => {

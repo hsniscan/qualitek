@@ -55,6 +55,10 @@ export function compareVersions(before: RoleVersion, after: RoleVersion): RoleCo
   return { before, after, diffs: roles.flatMap((role) => diffOf(before, after, role)) }
 }
 
+/** What taking the change back would be, before it is made: the same two definitions the other way round. */
+export const undoOf = ({ before, after }: RoleComparison): RoleComparison =>
+  compareVersions(after, before)
+
 export function accessDiff(before: JsonObject, after: JsonObject): readonly RoleDiff[] {
   return compareVersions(roleVersion(before), roleVersion(after)).diffs
 }

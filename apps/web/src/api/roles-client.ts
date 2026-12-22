@@ -139,7 +139,10 @@ const rolesSchema = z.object({
       at: z.string(),
       /** `name` null: not somebody the people page shows. */
       by: z.nullable(z.object({ isMe: z.boolean(), name: z.nullable(z.string()) })),
+      /** By the person asking. */
       canRevert: z.boolean(),
+      /** Not by the person asking, who manages the roles, but by the owner of the account. */
+      ownerOnlyUndo: z.boolean(),
     }),
   ),
   modules: z.array(z.object({ id: z.string(), label: nullableLabel })),
@@ -184,6 +187,8 @@ const answerSchema = z.discriminatedUnion('result', [
     effect: effectSchema,
     /** Who has the role; when it goes away: who is moved, who only loses it, what is withdrawn. */
     people: countsSchema,
+    /** Once it is made the person asking cannot take it back; only the owner of the account can. */
+    ownerOnlyUndo: z.boolean(),
     /** What would be answered if the person agreed now. */
     problem: z.nullable(
       z.object({ code: z.enum(SERVER_ERROR_CODES), people: z.array(blockedPersonSchema) }),

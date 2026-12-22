@@ -1,10 +1,12 @@
 // What a screen is told before anybody presses anything (decision 0014 §12, §15): it must say of each role and right what
 // the change itself would answer, or a box is open that is refused, or closed that is not.
 import { describe, expect, it } from 'vitest'
-import { roleOverview } from '../../src/index.ts'
+import { checkRoleRights, planRoleRevert, roleOverview, undoOf } from '../../src/index.ts'
 import type { AccessPerson, RecordAction, RoleChange, RoleGrants } from '../../src/index.ts'
 import { change, person, readRealDefinition } from '../support.ts'
 import {
+  accepted,
+  grants,
   grantsOf,
   lines,
   manager,
@@ -116,6 +118,46 @@ describe('what a person cannot give', () => {
     expect(lines(narrow)).toEqual(lines(overview.cannotGive(manager())))
     const wide = overview.cannotGive(manager('chief', 'viewer'))
     expect(lines(wide)).not.toContain('record job export true')
+  })
+})
+
+describe('what a person cannot give, in the lists', () => {
+  it('has those of who can be chosen in a person field, as those of who writes', () => {
+    // the chief can be chosen as who looked, not as who signed
+    const told = lines(overview.cannotGive(manager()))
+    const people = told.filter((x) => x.startsWith('list person '))
+    expect(people).toEqual(['list person /record_types/job/fields/signed_by/roles'])
+    const both = lines(overview.cannotGive(manager('chief', 'clerk')))
+    expect(both.filter((x) => x.startsWith('list person '))).toEqual([])
+  })
+})
+
+describe('whether the person could take a change back', () => {
+  const CHANGES: readonly (readonly [string, AccessPerson, RoleChange, string | null])[] = [
+    // his duties in a flow come back with him, and the chief has none of them
+    ['a role gone', manager(), { kind: 'remove', role: 'helper' }, 'missing_rights'],
+    ['a role out of a list', manager(), grants('clerk', {}, { doc: ['title'] }), 'missing_rights'],
+    ['more of a role', manager(), grants('helper', { definition: 'view' }), null],
+    ['a name', manager(), { kind: 'rename', role: 'helper', label: names('Hand') }, null],
+    ['a copy', manager(), { kind: 'copy', from: 'clerk', label: names('Copy') }, null],
+    ['less power', OWNER, grants('root', { ai_spend: false }), 'restricted_role'],
+    ['another role of his', OWNER, grants('chief', { ai_spend: false }), 'restricted_role'],
+    ['a narrower scope', OWNER, grants('viewer', { party_scope: 'own' }), 'missing_rights'],
+  ]
+  it.each(CHANGES)('%s: said before it is made, afterwards and when it is asked for', (...of) => {
+    const [, by, change, reason] = of
+    const { comparison, definition } = accepted(change, by)
+    for (const person of [manager(), OWNER]) {
+      const before = checkRoleRights(undoOf(comparison), person)
+      const after = checkRoleRights(roleOverview(definition).undoTo(ROLES_DEFINITION), person)
+      const made = planRoleRevert(definition, ROLES_DEFINITION, person)
+      expect(before === null ? { ok: true } : { ok: false, ...before }).toEqual(
+        made.ok ? { ok: true } : made,
+      )
+      expect(after).toEqual(before)
+      if (person === OWNER || reason === null) expect(before).toBeNull()
+      else expect(before).toMatchObject({ code: 'role_escalation', reason })
+    }
   })
 })
 

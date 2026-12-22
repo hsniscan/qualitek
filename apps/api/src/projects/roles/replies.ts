@@ -46,6 +46,11 @@ export const dutiesView = <T extends RoleDuty | HeldDuty>(
   duties: readonly T[],
 ): readonly Placed<T>[] => duties.map((duty) => placed(definition)(duty))
 
+/** Problems told of one request: there can be one for every word of it, and nobody reads them all. */
+export const MAX_PROBLEMS = 20
+/** Stands in an address for the role that is being made; no id is written like this. */
+const NEW_ROLE = '<new>'
+
 /**
  * `newRole`: the id made for this request; nobody can use it and the next request has another one,
  * so it is not told.
@@ -53,12 +58,14 @@ export const dutiesView = <T extends RoleDuty | HeldDuty>(
 function refusalDetails(
   refusal: RoleRefusal,
   definition: JsonObject,
-  newRole: string,
+  newRole: string | undefined,
 ): Details | undefined {
   const known = (role: string): string | null => (role === newRole ? null : role)
+  const told = (where: string): string =>
+    newRole === undefined ? where : where.replaceAll(newRole, NEW_ROLE)
   switch (refusal.code) {
     case 'invalid_change':
-      return { problems: refusal.problems }
+      return { problems: refusal.problems.slice(0, MAX_PROBLEMS) }
     case 'role_unknown':
     case 'role_not_allowed':
     case 'role_name_taken':
@@ -73,9 +80,9 @@ function refusalDetails(
       return { role: known(refusal.role), places: dutiesView(definition, refusal.places) }
     case 'role_rejected':
       return {
-        problems: refusal.problems.map(({ code, where }) => ({
+        problems: refusal.problems.slice(0, MAX_PROBLEMS).map(({ code, where }) => ({
           code,
-          where,
+          where: told(where),
           labels: labelsAt(definition, where),
         })),
       }
@@ -89,7 +96,7 @@ function refusalDetails(
 export function refusalReply(
   refusal: RoleRefusal,
   definition: JsonObject,
-  newRole = '',
+  newRole?: string,
 ): ProjectErrorReply {
   const details = refusalDetails(refusal, definition, newRole)
   return failureReply(refusal.code, details === undefined ? {} : { details })
@@ -128,6 +135,8 @@ export interface Shown {
   readonly seen: string
   /** Those the problem is about. */
   readonly names: readonly NamedMember[]
+  /** Once it is made this person cannot take it back, and the owner of the account can. */
+  readonly ownerOnlyUndo: boolean
 }
 
 /** 200 without an agreement: what the change would do. Nothing is written. */
@@ -138,11 +147,13 @@ export const effectData = ({
   holders,
   seen,
   names,
+  ownerOnlyUndo,
 }: Shown): Details => ({
   result: 'effect',
   seen,
   effect: effectView(definition, effect, newRole),
   people: peopleOf(holders),
+  ownerOnlyUndo,
   problem:
     holders.problem === null
       ? null

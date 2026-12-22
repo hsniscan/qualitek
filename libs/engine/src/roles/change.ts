@@ -6,6 +6,7 @@
 import { schemaProblems } from '@qualitek/definition'
 import type { Id, JsonObject, JsonValue, Label, Role } from '@qualitek/definition'
 import { get, isObject } from '@qualitek/definition/json'
+import { excessOf } from './bounds.ts'
 import type { Refused } from './refusal.ts'
 import { refused } from './refusal.ts'
 
@@ -131,6 +132,8 @@ const isKind = (kind: JsonValue | undefined): kind is RoleChange['kind'] =>
 export function parseRoleChange(
   input: JsonValue,
 ): { readonly ok: true; readonly change: RoleChange } | Refused {
+  const excess = excessOf(input)
+  if (excess !== null) return invalid('$', excess)
   const kind = get(input, 'kind')
   if (!isObject(input)) return invalid('$', 'type')
   if (!isKind(kind)) return invalid('kind', 'enum')

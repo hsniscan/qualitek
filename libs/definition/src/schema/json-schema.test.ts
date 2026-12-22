@@ -55,6 +55,41 @@ describe('keywords', () => {
     expect(errs({ propertyNames: { pattern: '^a' } }, { b: 1 })).toEqual(["|pattern|'b' does not match '^a'"])
   })
 
+  it('uniqueItems: what counts as the same, in any order of keys', () => {
+    const same = (...items: JsonValue[]): boolean => errs({ uniqueItems: true }, items).length > 0
+    expect(same({ a: 1, b: [2] }, { b: [2], a: 1 })).toBe(true)
+    expect(same('x', 1, null, 'x')).toBe(true)
+    expect(same([[]], [[]])).toBe(true)
+    expect(same(0, -0)).toBe(true)
+    // each pair looks alike when it is written down carelessly
+    const pairs: [JsonValue, JsonValue][] = [
+      [1, '1'], [null, 'null'], [true, 'true'], [false, 0], [[1], '[1]'], [{}, '{}'], [{}, []], [[1, 2], ['1,2']],
+      [['a', 'b'], ['a","b']], [{ a: 1 }, { a: '1' }], [{ a: 1, b: 2 }, { a: { b: 2 } }], [[Infinity], [null]], [[[1], 2], [[1, 2]]],
+    ]
+    for (const [a, b] of pairs) {
+      expect(same(a, b), JSON.stringify([a, b])).toBe(false)
+      expect(same([a], [b]), JSON.stringify([[a], [b]])).toBe(false)
+      expect(same({ k: a }, { k: b }), JSON.stringify([{ k: a }, { k: b }])).toBe(false)
+    }
+  })
+
+  it('uniqueItems reads each item a few times, however many there are', () => {
+    const reads = (count: number, item: (i: number) => JsonValue): number => {
+      let n = 0
+      const list = new Proxy(Array.from({ length: count }, (_, i) => item(i)), {
+        get: (target, key, self): unknown => {
+          if (typeof key === 'string' && /^\d+$/.test(key)) n += 1
+          return Reflect.get(target, key, self)
+        },
+      })
+      expect(errs({ uniqueItems: true }, list)).toEqual([])
+      return n
+    }
+    for (const item of [String, (i: number): JsonValue => [i], (i: number): JsonValue => ({ i })]) {
+      expect(reads(1000, item)).toBeLessThanOrEqual(4 * 1000)
+    }
+  })
+
   it('combinators, conditionals, booleans and references', () => {
     expect(errs({ anyOf: [{ type: 'string' }, { minimum: 5 }] }, 3)).toEqual(['|anyOf|3 is not valid under any of the given schemas'])
     expect(errs({ anyOf: [{ type: 'string' }, { minimum: 1 }] }, 3)).toEqual([])
