@@ -73,6 +73,7 @@ describe('taking the key out of the address', () => {
       expect(address(), link).toBe('/invite')
       expect(storedKey(), link).toBeNull()
       expect(current().token, link).toBeNull()
+      expect(current().broken, link).toBe(true)
     }
   })
 
@@ -81,6 +82,13 @@ describe('taking the key out of the address', () => {
     startAt('/invite#kopuk')
     expect(storedKey()).toBeNull()
     expect(current().token).toBeNull()
+  })
+
+  it('does not call a page opened without a link broken', () => {
+    startAt('/invite')
+    expect(current()).toMatchObject({ token: null, broken: false })
+    startAt(`/invite#${INVITE_TOKEN}`)
+    expect(current().broken).toBe(false)
   })
 
   it.each(['/invite', '/invite#', '/', '/login?next=%2Finvite'])(
@@ -136,7 +144,7 @@ describe('forgetting the key', () => {
       forgetInviteKey(INVITE_TOKEN)
     })
     expect(storedKey()).toBeNull()
-    expect(current()).toEqual({ opened, token: null })
+    expect(current()).toEqual({ opened, token: null, broken: false })
   })
 
   it('leaves a newer link alone', () => {

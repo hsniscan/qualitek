@@ -280,11 +280,21 @@ describe('reload, back and other tabs', () => {
     expect(button(tr.invite_page_accept)).toBeTruthy()
   })
 
-  it('shows no earlier invitation when a broken link is opened over it', async () => {
+  it('says so, with focus on it, when a broken link is opened over the invitation', async () => {
     await openLink(memberApi())
+    expect(document.activeElement).toBe(document.body)
+    button(tr.invite_page_accept).focus()
     await openOver('/invite#kopuk')
-    expect(text()).toContain(tr.invite_page_no_link)
+    expect(focusedAlertText()).toBe(tr.invite_page_broken_link)
+    expect(text()).not.toContain(tr.invite_page_no_link)
     expect(() => button(tr.invite_page_accept)).toThrow()
     expect(address()).toBe('/invite')
+  })
+
+  it('moves focus to the invitation of another link opened over it', async () => {
+    await openLink(memberApi())
+    button(tr.invite_page_accept).focus()
+    await openOver(`/invite#${OTHER_TOKEN}`)
+    expect(document.activeElement?.textContent).toBe(tr.invite_page_intro)
   })
 })

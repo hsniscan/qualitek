@@ -7,14 +7,16 @@ import type {
 } from '../api/invitations-client.ts'
 import type { MessageKey } from '../messages.ts'
 import { ACCEPT_WORDING, PREVIEW_STATE_KEY } from './labels.ts'
-import { forgetInviteKey } from './invite-link.ts'
+import { forgetInviteKey, type InviteLink } from './invite-link.ts'
 
 // What is known about the invitation behind a key, and accepting it (decision 0013, section 6).
 
 export type InvitationView =
   | { readonly kind: 'loading' }
-  /** No key: the page was opened without a link, or with one cut short. */
+  /** No key: the page was opened without a link, or its key is of no more use. */
   | { readonly kind: 'noLink' }
+  /** The link was cut short: opening the same one again does not help. */
+  | { readonly kind: 'brokenLink' }
   /** It could not be read this time; the key is kept. */
   | { readonly kind: 'failed'; readonly error: ApiError }
   /** `error`: why accepting did not go through, when trying again may help. */
@@ -100,13 +102,15 @@ export interface InvitationStore {
   readonly accept: (options: AcceptOptions) => Promise<void>
 }
 
-export function useInvitation(
-  client: InvitationsClient,
-  linkToken: string | null,
-): InvitationStore {
+function atFirst({ token, broken }: InviteLink): InvitationView {
+  if (token !== null) return { kind: 'loading' }
+  return { kind: broken ? 'brokenLink' : 'noLink' }
+}
+
+export function useInvitation(client: InvitationsClient, link: InviteLink): InvitationStore {
   // The key this page was opened with: what is on screen stays after the key is forgotten.
-  const [token] = useState(linkToken)
-  const [view, setView] = useState<InvitationView>({ kind: token === null ? 'noLink' : 'loading' })
+  const [token] = useState(link.token)
+  const [view, setView] = useState<InvitationView>(() => atFirst(link))
   const [reads, setReads] = useState(0)
   const [accepting, setAccepting] = useState(false)
   // A ref, not the state: a double click arrives before the button is drawn as disabled.

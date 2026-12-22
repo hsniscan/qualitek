@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AuthClient, AuthUser } from '../api/auth-client.ts'
 import type { ApiError, ApiResult, ErrorCode } from '../api/contract.ts'
 
@@ -39,6 +39,8 @@ export async function startSession(client: AuthClient): Promise<BootResult> {
 export interface Session {
   readonly state: SessionState
   readonly registrationEnabled: boolean
+  /** The client for the sign-in and register forms: what they send outdates a recheck(). */
+  readonly formClient: AuthClient
   readonly signedIn: (user: AuthUser) => void
   /** Returns the error when the server could not end the session; the user stays signed in. */
   readonly signOut: () => Promise<ApiError | null>
@@ -64,15 +66,28 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
     }
   }, [boot])
 
-  // How many recheck() calls wait for /me. Each was sent without a session, so its 401 says nothing
-  // about a sign-in that went through meanwhile.
-  const rechecks = useRef(0)
+  // Counts what may change whose session the cookie is: a sign-in or registration, from the moment
+  // it is sent, and a sign-out. An answer of recheck() from before the last of them is out of date.
+  const changes = useRef(0)
+  const formClient = useMemo<AuthClient>(
+    () => ({
+      ...client,
+      login: (input) => {
+        changes.current += 1
+        return client.login(input)
+      },
+      register: (input) => {
+        changes.current += 1
+        return client.register(input)
+      },
+    }),
+    [client],
+  )
 
   // Any 401 not_authenticated from any later call ends the session on screen.
   useEffect(
     () =>
       client.onUnauthenticated(() => {
-        if (rechecks.current > 0) return
         setState((previous) =>
           previous.kind === 'signedIn'
             ? { kind: 'signedOut', notice: 'not_authenticated' }
@@ -116,6 +131,7 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
   const signOut = useCallback(async (): Promise<ApiError | null> => {
     const result = await client.logout()
     if (!result.ok && result.error.code !== 'not_authenticated') return result.error
+    changes.current += 1
     setState(SIGNED_OUT)
     return null
   }, [client])
@@ -123,15 +139,15 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
   const unread = state.kind === 'signedOut' && isSessionUnread(state.notice)
   const recheck = useCallback(async (): Promise<void> => {
     if (!unread) return
-    rechecks.current += 1
-    const asked = client.me().finally(() => {
-      rechecks.current -= 1
+    const asked = changes.current
+    void client.options().then((options) => {
+      if (options.ok) setRegistrationEnabled(options.data.registrationEnabled)
     })
-    const [me, options] = await Promise.all([asked, client.options()])
-    if (options.ok) setRegistrationEnabled(options.data.registrationEnabled)
-    // Someone may have signed in on the page meanwhile: that is newer than this answer.
+    // Its 401 is an answer to this question only: it must not end a newer session.
+    const me = await client.me({ ownUnauthenticated: true })
+    if (asked !== changes.current) return
     setState((previous) => (previous.kind === 'signedOut' ? stateOf(me) : previous))
   }, [client, unread])
 
-  return { state, registrationEnabled, signedIn, signOut, recheck }
+  return { state, registrationEnabled, formClient, signedIn, signOut, recheck }
 }

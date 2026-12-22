@@ -249,11 +249,17 @@ describe('without a link', () => {
     expect(api.calledWith(PREVIEW)).toHaveLength(0)
   })
 
-  it('says the same about a link that was cut short', async () => {
+  it.each(LOCALES)('says of a link cut short that a new one is needed: %s', async (locale) => {
     const api = visitorApi()
-    await openLink(api, { token: INVITE_TOKEN.slice(0, 30) })
-    expect(status()?.textContent).toBe(tr.invite_page_no_link)
-    expect(alertText()).toBe('')
+    await openLink(api, { token: INVITE_TOKEN.slice(0, 30), languages: LANGUAGES[locale] })
+    expect(alertText()).toBe(
+      {
+        tr: 'Davet bağlantısı eksik. Bağlantının tamamını açın ya da davet eden kişiden yeni bağlantı isteyin.',
+        en: 'The invitation link is incomplete. Open the whole link, or ask the person who invited you for a new one.',
+      }[locale],
+    )
+    expect(status()?.textContent).toBe('')
+    expect(actions()).toEqual([messages[locale].login_heading])
     expect(api.calledWith(PREVIEW)).toHaveLength(0)
   })
 })
