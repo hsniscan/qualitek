@@ -3,7 +3,6 @@
 // installation's patch and the memberships stay (rule 4). Refused once the project holds anything
 // the installation did not write, and on the project's last installation.
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
-import { isAccountOwner } from '../account-owner.ts'
 import { replyNotFound, replyOk, type ProjectReply } from '../project-route.ts'
 import { readProjectState } from '../project-view.ts'
 import type { Entered, InstallDeps } from './before-scope.ts'
@@ -21,7 +20,7 @@ import {
   setDefinition,
   type StoredPatch,
 } from './install-sql.ts'
-import { conflict, outcomeReply, replyBroken, replyForbidden } from './replies.ts'
+import { conflict, outcomeReply, replyBroken } from './replies.ts'
 import { holdsOtherRows } from './table-classes.ts'
 
 /** One request inside its scope. */
@@ -93,7 +92,6 @@ export const revertHandler =
     before: Entered,
   ): Promise<ProjectReply> => {
     const { projectId } = scope
-    if (!isAccountOwner(scope.accountRole)) return replyForbidden
     const lock = await lockProject(tx, before.tokenHash, projectId)
     if (!lock.locked) return outcomeReply(deps.logger, scope, lock.outcome)
     if (lock.status !== 'active') return conflict('project_archived')

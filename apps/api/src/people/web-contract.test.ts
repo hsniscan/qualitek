@@ -1,6 +1,7 @@
 // The server's answers through the page's own client (apps/web/src/api): its schemas are what the
 // screens read, and an answer they do not know becomes unknown_error. Imported by path, in a test
 // only, as revert.db.test.ts does with the database tests' lists: neither app depends on the other.
+import type { DefinitionLevel } from '@qualitek/engine'
 import { describe, expect, it } from 'vitest'
 import { createApiClient } from '../../../web/src/api/api-client.ts'
 import {
@@ -12,6 +13,7 @@ import {
   PEOPLE_LEVELS as PAGE_LEVELS,
   type ApiResult,
 } from '../../../web/src/api/contract.ts'
+import { DEFINITION_LEVELS as PAGE_DEFINITION_LEVELS } from '../../../web/src/api/projects-client.ts'
 import { call } from '../test-support/fakes.ts'
 import {
   ACCOUNT,
@@ -32,6 +34,7 @@ import {
   WRITES,
   type FixtureOptions,
 } from '../test-support/people.ts'
+import { SAMPLE_AREA, SAMPLE_TYPE, sampleDefinition } from '../test-support/sample-definition.ts'
 import { pageOf, type Page } from '../test-support/web-page.ts'
 import { FAILURE_ANSWERS, OUTCOMES, type Failure } from './outcomes.ts'
 import { CLOSED_PREVIEW_STATES, createPgPeopleStore, type Queryable } from './people-store.ts'
@@ -140,6 +143,51 @@ describe('answers the page can read', () => {
       })
     },
   )
+
+  it('the permissions on the project page, as the server sends them', async () => {
+    const project = {
+      ...{ id: PROJECT, account_id: ACCOUNT, name: 'Proje Bir', code: null, timezone: 'UTC' },
+      ...{ status: 'active', current_definition_id: null, created_at: AT, packages: null },
+      ...{ installs: 0, install_id: null, install_created_at: null },
+    }
+    const answers = [
+      { when: /from "project"/, rows: [project] },
+      {
+        when: /^select document from definition_version/,
+        rows: [{ document: sampleDefinition() }],
+      },
+    ]
+    const permissions = {
+      definition: 'edit',
+      manageRoles: true,
+      modules: [SAMPLE_AREA],
+      actions: { [SAMPLE_TYPE]: ['read', 'export'] },
+    }
+    expect(await page({ answers }).project(PROJECT)).toMatchObject({
+      ok: true,
+      data: { access: { permissions } },
+    })
+    // In an archived project too: they are the rights of the roles, and that nothing can be written
+    // there now is what the status says (decision 0014 §15).
+    const archived = await page({
+      answers: [
+        { when: /from "project"/, rows: [{ ...project, status: 'archived' }] },
+        ...answers.slice(1),
+      ],
+      scope: { projectStatus: 'archived' },
+    }).project(PROJECT)
+    expect(archived).toMatchObject({
+      ok: true,
+      data: { project: { status: 'archived' }, access: { permissions } },
+    })
+    // Before anything is installed there is nothing to permit, and the page is told nothing.
+    const empty = await page({
+      answers,
+      scope: { hasDefinition: false, definitionVersionId: null },
+    }).project(PROJECT)
+    expect(empty.ok && 'permissions' in empty.data.access).toBe(false)
+    expect(empty.ok).toBe(true)
+  })
 
   it('the people and events of an account, whole', async () => {
     const actions = ACCOUNT_EVENT_ACTIONS.map((action) => eventRowOf({ action }))
@@ -274,6 +322,8 @@ describe('the lists both sides keep', () => {
   it('are the same', () => {
     expect(PARTY_KINDS).toEqual(PAGE_PARTY_KINDS)
     expect(PEOPLE_LEVELS).toEqual(PAGE_LEVELS)
+    const levels: Readonly<Record<DefinitionLevel, true>> = { none: true, view: true, edit: true }
+    expect(Object.keys(levels)).toEqual(PAGE_DEFINITION_LEVELS)
     expect(CLOSED_PREVIEW_STATES).toEqual(PAGE_PREVIEW_STATES)
   })
 })

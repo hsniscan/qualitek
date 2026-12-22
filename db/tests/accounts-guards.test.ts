@@ -230,6 +230,20 @@ describe('catalog (group 7)', () => {
     expect(await appObjectExposureProblems(owner, appUser)).toEqual([])
   })
 
+  it('PUBLIC may run none of the five, one that a later migration made again included', async () => {
+    const r = await owner.query<{ proname: string; pub: boolean }>(
+      `select proname, has_function_privilege('public', oid, 'EXECUTE') as pub from pg_proc
+        where pronamespace = 'public'::regnamespace and proname = any($1::text[])
+        order by proname`,
+      [Object.keys(ACCOUNT_FUNCTIONS)],
+    )
+    expect(r.rows).toEqual(
+      Object.keys(ACCOUNT_FUNCTIONS)
+        .toSorted()
+        .map((proname) => ({ proname, pub: false })),
+    )
+  })
+
   it('the helpers are not SECURITY DEFINER and neither the application nor PUBLIC may run them', async () => {
     const r = await owner.query<{
       proname: string
@@ -329,6 +343,7 @@ describe('catalog (group 7)', () => {
         'party_id',
         'project_status',
         'has_definition',
+        'current_definition_id',
       ],
     })
     for (const column of r.rows.flatMap((row) => row.outputs)) {

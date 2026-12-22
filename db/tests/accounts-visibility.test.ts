@@ -195,6 +195,7 @@ describe('app_project_access (decision 0011 §5)', () => {
         party_id: null,
         project_status: 'active',
         has_definition: false,
+        current_definition_id: null,
       },
     ])
     await setProjectMemberActive(owner, p1, u1.id, false)
@@ -216,6 +217,7 @@ describe('app_project_access (decision 0011 §5)', () => {
           party_id: null,
           project_status: 'active',
           has_definition: false,
+          current_definition_id: null,
         },
       ])
     } finally {
@@ -249,6 +251,7 @@ describe('app_project_access (decision 0011 §5)', () => {
         'party_id',
         'project_status',
         'has_definition',
+        'current_definition_id',
       ])
     }
     // Control: the same sessions see the project while valid.

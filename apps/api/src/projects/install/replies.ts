@@ -1,7 +1,7 @@
 // Error answers of installing and undoing (decision 0012 §6, §7).
 import type { ErrorTrace } from '../../error-trace.ts'
 import type { Logger } from '../../logger.ts'
-import { replyNotFound, type ProjectErrorReply } from '../project-route.ts'
+import { replyForbidden, replyNotFound, type ProjectErrorReply } from '../project-reply.ts'
 
 export type ConflictCode =
   | 'already_installed'
@@ -21,8 +21,6 @@ export const conflict = (code: ConflictCode): ProjectErrorReply => ({
   status: 409,
   code,
 })
-
-export const replyForbidden: ProjectErrorReply = { ok: false, status: 403, code: 'forbidden' }
 
 export interface Actor {
   readonly userId: string

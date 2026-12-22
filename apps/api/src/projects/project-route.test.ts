@@ -14,6 +14,7 @@ import {
   someUser,
   TEST_ORIGIN,
   testApp,
+  testReader,
   type Call,
 } from '../test-support/fakes.ts'
 import {
@@ -44,6 +45,7 @@ const SCOPE: ProjectScope = {
   partyId: null,
   projectStatus: 'active',
   hasDefinition: false,
+  definitionVersionId: null,
 }
 
 interface Note {
@@ -108,11 +110,12 @@ function notesApp(
   const extra = new Hono<AuthEnv>()
   projectRoute<Note, unknown>(
     extra,
-    { sessions, cookie: cookieSettings(TEST_ORIGIN), runScope },
+    { sessions, cookie: cookieSettings(TEST_ORIGIN), runScope, reader: testReader() },
     {
       method: 'post',
       path: '/notes',
       mode: 'write',
+      access: { kind: 'account_owner' },
       validate: (body) => {
         steps.push('validate')
         return typeof body['text'] === 'string'

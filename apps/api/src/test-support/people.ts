@@ -23,6 +23,7 @@ export const PROJECT = '0190a000-0000-7000-8000-0000000000b1'
 export const PARTY = '0190a000-0000-7000-8000-0000000000c1'
 export const MEMBER = '0190a000-0000-7000-8000-0000000000d1'
 export const INVITATION = '0190a000-0000-7000-8000-0000000000f1'
+export const VERSION = '0190a000-0000-7000-8000-0000000000f3'
 export const EVENT = '0190a000-0000-7000-8000-0000000000f2'
 export const INVITED = 'davetli@example.test'
 export const AT = new Date('2026-12-22T10:00:00.000Z')
@@ -119,21 +120,45 @@ export const previewRowOf = (over: Row = {}): Row => ({
   ...over,
 })
 
-/** What reads the page's lists; every function of decision 0013 §9 that returns rows. */
+/** The question the gate of a people route asks before the handler (decision 0014 §11). */
+const LEVEL = /app_project_people_level/
+
+/**
+ * What reads the page's lists: every function of decision 0013 §9 that returns rows; and the
+ * definition the project page works the permissions out from.
+ */
 export const LISTS: readonly ScriptedAnswer[] = [
-  { when: /app_project_people_level/, rows: [{ level: 'owner' }] },
+  { when: LEVEL, rows: [{ level: 'owner' }] },
+  { when: /^select document from definition_version/, rows: [{ document: {} }] },
   { when: /app_project_roles/, rows: [roleRowOf()] },
   { when: /app_project_members/, rows: [memberRowOf()] },
   { when: /app_project_invitations/, rows: [invitationRowOf()] },
   { when: /^select id, name, kind from party/, rows: [partyRowOf()] },
 ]
 
+/** The project in the person's own list, as installing looks it up. */
+const listedProject = {
+  id: PROJECT,
+  accountId: ACCOUNT,
+  name: 'Proje Bir',
+  code: null,
+  timezone: 'UTC',
+  status: 'active',
+  hasDefinition: true,
+  createdAt: AT,
+} as const
+
 export interface PeopleFixture {
   readonly app: Hono
-  /** Statements inside the scope, in order. */
+  /**
+   * Statements inside the scope, in order. Those of a writing route begin after the gate, whose one
+   * question is in `gate`: what the tests of a write look at is the handler's work.
+   */
   readonly statements: readonly string[]
   /** The parameters of the same statements. */
   readonly parameters: readonly (readonly unknown[])[]
+  /** What the gate of each writing request asked, in order. */
+  readonly gate: readonly string[]
   readonly modes: readonly string[]
   readonly rollbacks: () => number
   readonly log: () => string
@@ -148,6 +173,8 @@ export interface FixtureOptions {
   /** The work is done, then the commit fails. */
   readonly commitFails?: boolean
   readonly role?: 'owner' | 'project_manager' | 'member' | null
+  /** What the scope says otherwise than the account list, whose role is `role`. */
+  readonly scope?: Partial<ProjectScope>
 }
 
 /** The API with a session (unless told otherwise) and one project, on a scripted database. */
@@ -164,11 +191,20 @@ export function peopleFixture(options: FixtureOptions = {}): PeopleFixture {
     partyId: null,
     projectStatus: 'active',
     hasDefinition: true,
+    definitionVersionId: VERSION,
+    ...options.scope,
   }
+  /** Where the first statement of each writing request stands. */
+  const writesFrom: number[] = []
+  const isGate = (_value: unknown, i: number): boolean =>
+    writesFrom.includes(i) && LEVEL.test(statements[i] ?? '')
+  const handlers = <T>(values: readonly T[]): readonly T[] =>
+    values.filter((value, i) => !isGate(value, i))
   const modes: string[] = []
   let rollbacks = 0
   const runScope: ScopeRunner = async (request, fn) => {
     modes.push(request.mode)
+    if (request.mode === 'write') writesFrom.push(statements.length)
     try {
       const value = await fn(tx, scope)
       if (options.commitFails === true) throw new Error('commit failed')
@@ -190,13 +226,21 @@ export function peopleFixture(options: FixtureOptions = {}): PeopleFixture {
       store: scriptedProjectStore({
         myAccounts: () =>
           Promise.resolve([{ id: ACCOUNT, name: 'Örnek Firma', status: 'active', role }]),
+        myProjects: () => Promise.resolve([listedProject]),
       }),
     },
   })
   return {
     app,
-    statements,
-    parameters,
+    get statements() {
+      return handlers(statements)
+    },
+    get parameters() {
+      return handlers(parameters)
+    },
+    get gate() {
+      return statements.filter(isGate)
+    },
     modes,
     rollbacks: () => rollbacks,
     log: log.text,

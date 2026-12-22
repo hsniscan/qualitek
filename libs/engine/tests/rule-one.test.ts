@@ -27,6 +27,7 @@ const API_WORDS: Reasons = {
   accept: 'the route that accepts an invitation',
   accepted: ACCOUNT,
   action: 'what was done to a membership',
+  actions: 'what a person may do with a record type',
   active: ACCOUNT,
   change: 'a word in the placeholder of the secret',
   closed: ACCOUNT,

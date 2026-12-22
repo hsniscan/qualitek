@@ -37,11 +37,15 @@ export const TEST_CATALOG: PackageCatalog = {
 /** A role with the three fields that make an admin role; its id is made up. */
 const ADMIN_ROLE = { definition: 'edit', manage_users: true, party_scope: 'all' }
 
-/** What installing `ids` would write: a definition shaped like a real one, not a valid one. */
+/**
+ * What installing `ids` would write: a definition shaped like a real one, not a valid one. `parts`
+ * are parts of the definition besides the roles.
+ */
 export function fakeEntry(
   ids: readonly string[],
   sizeBytes = 1000,
   roles: JsonObject = { sample_admin: ADMIN_ROLE },
+  parts: JsonObject = {},
 ): InstallEntry {
   const base = EMPTY_INSTALL_BASE['project'] as JsonObject
   const packages = Object.fromEntries(
@@ -49,6 +53,7 @@ export function fakeEntry(
   )
   const definition: JsonObject = {
     ...EMPTY_INSTALL_BASE,
+    ...parts,
     project: { ...base, name: PLACEHOLDER_NAME, languages: ['tr', 'en'], packages },
     roles,
   }

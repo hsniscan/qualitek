@@ -1,0 +1,62 @@
+// The definition of the tests that need roles which really permit something: one module with one
+// record type that belongs to a party. Every id is made up (rule 9), and shaped like a real one.
+import type { JsonObject } from '@qualitek/definition'
+import { fakeEntry } from './packages.ts'
+
+export const SAMPLE_AREA = 'sample_area'
+export const SAMPLE_TYPE = 'sample_type'
+
+const label = { tr: 'Örnek', en: 'Sample' }
+
+export const sampleRole = (over: JsonObject = {}): JsonObject => ({
+  label: { tr: 'Örnek rol', en: 'Sample role' },
+  definition: 'none',
+  manage_users: false,
+  ai_spend: false,
+  party_kind: 'any',
+  party_scope: 'all',
+  modules: [SAMPLE_AREA],
+  records: { [SAMPLE_TYPE]: ['read', 'create'] },
+  ...over,
+})
+
+/**
+ * `sample_lead` makes a manager; `sample_admin` is the role an installation gives. Each reads and
+ * opens records, but `sample_client` only reads them.
+ */
+export const SAMPLE_ROLES: JsonObject = {
+  sample_admin: sampleRole({ definition: 'edit', manage_users: true, ai_spend: true }),
+  sample_client: sampleRole({ party_kind: 'client', records: { [SAMPLE_TYPE]: ['read'] } }),
+  sample_lead: sampleRole({ manage_users: true }),
+  sample_viewer: sampleRole({ definition: 'view' }),
+  sample_worker: sampleRole({ party_kind: 'subcontractor', party_scope: 'own' }),
+}
+
+/**
+ * One more role, which changes the definition and manages nobody: to change roles takes both, as
+ * `sample_admin` has them.
+ */
+export const ROLES_WITH_EDITOR: JsonObject = {
+  ...SAMPLE_ROLES,
+  sample_editor: sampleRole({ definition: 'edit' }),
+}
+
+/** The parts of the definition besides the roles. */
+export const SAMPLE_PARTS: JsonObject = {
+  modules: { [SAMPLE_AREA]: { label, order: 1, menu: [] } },
+  record_types: {
+    [SAMPLE_TYPE]: {
+      label,
+      module: SAMPLE_AREA,
+      key: ['sample_no'],
+      party_field: 'sample_owner',
+      fields: {
+        sample_no: { type: 'text', label, required: true },
+        sample_owner: { type: 'party', label },
+      },
+    },
+  },
+}
+
+export const sampleDefinition = (roles: JsonObject = SAMPLE_ROLES): JsonObject =>
+  fakeEntry(['base'], 1000, roles, SAMPLE_PARTS).definition

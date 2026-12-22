@@ -232,6 +232,7 @@ export interface Access {
   readonly party_id: string | null
   readonly project_status: string
   readonly has_definition: boolean
+  readonly current_definition_id: string | null
 }
 
 export async function projectAccess(

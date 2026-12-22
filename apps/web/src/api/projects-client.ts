@@ -45,12 +45,26 @@ const projectDetailSchema = z.object({
   /** Installations left, whether or not something is installed now. */
   remainingInstalls: z.number(),
 })
+/** Whether the person may see or change the project's definition. */
+export const DEFINITION_LEVELS = ['none', 'view', 'edit'] as const
+
+/** Decision 0014, section 15. No screen reads it yet, so an action this page does not know is let be. */
+const permissionsSchema = z.object({
+  definition: z.enum(DEFINITION_LEVELS),
+  manageRoles: z.boolean(),
+  modules: z.array(z.string()),
+  /** What may be done, for each record type that is open to the person. */
+  actions: z.record(z.string(), z.array(z.string())),
+})
+
 const accessSchema = z.object({
   accountRole: z.nullable(z.enum(ACCOUNT_ROLES)),
   isMember: z.boolean(),
   roleKeys: z.array(z.string()),
   /** Decision 0013: what the person may do with the people of the project; null is nothing. */
   peopleLevel: z.nullable(z.enum(PEOPLE_LEVELS)),
+  /** Missing while setup is pending, and in the answer of a server from before decision 0014. */
+  permissions: z.optional(permissionsSchema),
 })
 
 const listSchema = z.object({ accounts: z.array(accountSchema) })

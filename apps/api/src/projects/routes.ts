@@ -13,6 +13,8 @@ import type { PackagesDeps } from '../packages/setup.ts'
 import type { PeopleStore } from '../people/people-store.ts'
 import { projectPeopleRoutes } from '../people/project-routes.ts'
 import { readJsonObject } from '../request-body.ts'
+import { createAccessReader } from './access/access-reader.ts'
+import type { ProjectAccess } from './access/route-access.ts'
 import { isAccountOwner } from './account-owner.ts'
 import { parseId } from './ids.ts'
 import { installRoutes } from './install/routes.ts'
@@ -197,12 +199,14 @@ export function projectRoutes(
     }
   })
 
-  const scoped = { sessions: context.sessions, cookie, runScope: deps.runScope }
+  const reader = createAccessReader({ logger })
+  const scoped = { sessions: context.sessions, cookie, runScope: deps.runScope, reader }
 
-  projectRoute<undefined, BeforeRead>(app, scoped, {
+  projectRoute<undefined, BeforeRead, undefined, ProjectAccess>(app, scoped, {
     method: 'get',
     path: '',
     mode: 'read',
+    access: { kind: 'project' },
     beforeScope: async ({ tokenHash, projectId }) => {
       const accounts = await store.myAccounts(tokenHash)
       const peopleLevel = await context.people.projectLevel(tokenHash, projectId)
