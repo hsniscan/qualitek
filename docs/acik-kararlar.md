@@ -2,35 +2,43 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an dört açık karar var; hepsi roller ve yetkilerle ilgili küçük sorular ve hiçbiri yazılım işini durdurmuyor. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an altı açık karar var; hepsi roller ve yetkilerle ilgili küçük sorular. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Roller ve yetkiler
 
-Tasarım: `docs/kararlar/0014-yetki-katmani.md` (taslak). Büyük soruların hepsini cevapladınız (38 ile 46). Aşağıdakiler o cevaplardan doğdu.
+Tasarım: `docs/kararlar/0014-yetki-katmani.md`. Büyük soruların hepsini cevapladınız (38 ile 46); aşağıdakiler o cevaplardan doğdu.
 
-1. **Bir NDT raporunda birden çok taşeronun kaynağı varsa, rapor dosyasını taşeronlar açabilsin mi?** Taşeron raporu açabilir dediniz, ama öteki taşeronların işini göremez de dediniz. Rapor dosyası ikiye bölünemez: açılırsa hepsinin sonucu görünür.
-   - A: Kapalı kalsın. Taşeron programda yalnız kendi kaynaklarının sonucunu görür. Raporun tamamı kendisininse dosyayı açar.
-   - B: Açılsın. Öteki taşeronların sonucunu da görür.
+**Beklemenin bedeli hepsinde aynı:** programın yazımı durmaz, ama hazır paketlerin yeni sürümü altı cevap birlikte gelince çıkar. Cevap gelene kadar tasarım en kapalı yolu izler; her soruda bu yol A'dır.
+
+1. **Bir NDT raporunda birden çok taşeronun kaynağı varsa, rapor dosyasını taşeronlar açabilsin mi?** Dosya bölünemez: açılırsa hepsinin sonucu görünür.
+   - A: Kapalı kalsın. Taşeron kendi kaynaklarının sonucunu programda yine görür; rapor tamamen kendisininse dosyayı açar.
+   - B: Açılsın.
    - Önerim: A.
-   - Beklemenin bedeli: yok; cevap gelene kadar A çalışır.
 
-2. **İki firmanın WPS'i aynı numarayı taşıyabilir mi?** Örneğin iki taşeronun da kendi "WPS-001"i olabilir mi?
-   - A: Hayır, projede her WPS numarası bir kez kullanılır.
-   - B: Evet, her firmanın kendi numaralaması var. Program numarayı firmayla birlikte ayırt eder.
-   - Önerim: Sahada karşılaşıyorsanız B, yoksa A. PQR için de aynı kural geçerli olur.
-   - Beklemenin bedeli: cevap gelene kadar A çalışır. Programa ilk WPS'ler girilmeden önce karar verilmeli; sonradan değiştirmek zahmetlidir.
+2. **İki firmanın WPS'i aynı numarayı taşıyabilir mi?** Örneğin iki taşeronun da kendi "WPS-001"i olabilir mi? PQR için de aynı kural geçerli olur.
+   - A: Hayır, her numara projede bir kez kullanılır.
+   - B: Evet, program numarayı firmayla birlikte ayırt eder.
+   - Önerim: Sahada karşılaşıyorsanız B, yoksa A. Sonradan değiştirmek zahmetlidir.
 
 3. **Taşeronun kendi WPS ve PQR'ını programa kim girsin?**
-   - A: Ana yüklenicinin kaynak mühendisi. Belgeler tek elden, denetlenerek girer.
-   - B: Taşeron kendisi girsin.
+   - A: Ana yüklenicinin kaynak mühendisi.
+   - B: Taşeronun kendisi.
    - Önerim: A.
-   - Beklemenin bedeli: yok; cevap gelene kadar A çalışır, sonradan değiştirmek kolaydır.
 
-4. **Sahada montaj yapan taşeron, atölyede başka bir taşeronun hazırladığı spool'u listede görsün mü?** Montaj için hangi spool'un hazır olduğunu bilmesi gerekebilir. Spool'un kaynakları ve muayene sonuçları her durumda kapalı kalır.
-   - A: Hayır. Hazır olanı ana yüklenici söyler. "Öteki taşeronun işini görmez" kararınıza tam uyar.
-   - B: Evet, yalnız kendisine verilen izometrilerin spool'larını; numarasını ve ne kadarının bittiğini görür.
-   - Önerim: B, çünkü montaj ekibi spool'u teslim almadan işe başlayamaz.
-   - Beklemenin bedeli: yok; cevap gelene kadar A çalışır.
+4. **Sahada montaj yapan taşeron, atölyede başka bir taşeronun hazırladığı spool'u görsün mü?** Kaynakları ve muayene sonuçları her durumda kapalı kalır.
+   - A: Hayır. Hazır olanı ana yüklenici söyler.
+   - B: Evet, yalnız kendisine verilen izometrilerin spool'larını: numarasını ve ne kadarının bittiğini.
+   - Önerim: B. Montaj ekibi hangi spool'un hazır olduğunu bilmeden işe başlayamaz.
+
+5. **Muayene firması, kendisine atanan kaynağın izometrisini ve NDT rapor dosyasını açsın mı?** Bir raporda çoğu zaman ona atanmamış kaynaklar da bulunur.
+   - A: İzometri kapalı. Rapor dosyası yalnız içindeki bütün kaynaklar ona atanmışsa açılır; bu nadiren olur. Atanan kaynağın sonucunu programda yine görür.
+   - B: İkisi de açılsın. Rapor dosyasında atanmamış kaynakların sonucu da görünür.
+   - Önerim: B. Muayeneci sahada çizimle çalışır ve raporu görmeden onay vermek istemez.
+
+6. **Bir test paketinde başka taşeronların da kaynağı varsa, paketin sahibi olan taşeron paketin bütün dosyasını ve öteki firmaların açık punch'larını görsün mü?** Paket dosyasının içinde kaynak listesi, izometriler ve NDT raporları vardır.
+   - A: Hayır. Dosya kapalıdır; kaç açık punch olduğunu görür, hangileri olduğunu görmez.
+   - B: Evet, paketin tamamını görür.
+   - Önerim: 1. soruya ne dediyseniz o. Farklı cevap verilirse biri ötekinin kapattığını açar.
 
 Bilgi olsun diye, karar istemeyen dört şey:
 
@@ -118,7 +126,7 @@ Davet ve üyelikle ilgili dokuz karar önerildiği gibi (hepsi A) onaylandı. 28
 Aşağıdaki dokuz karar rollerin ve yetkilerin uygulandığı işte (İş 4) hazır paketlere ve programa yazılacak. **Bugün kodda yoklar** (44. karardaki düğme hariç); çoğunun sonucunu kayıt tabloları gelince göreceksiniz. Kayıt: `docs/kararlar/0014-yetki-katmani.md`.
 
 38. **Muayene firmasına işi projenin kalite ekibi atar.** Atama açık bir işlemdir: yetkili kişi kaynağı, test paketini ya da kaynakçı testini seçip firmaya atar, isterse toplu. Kimin ne zaman atadığı geçmişte görünür, yanlış atama geri alınır. Atanmayan işi firma hiç görmez. Hazır rollerde bu yetki "Kalite mühendisi" ve "Proje yöneticisi"ndedir; "Roller" ekranından değiştirilebilir. Firmanın işi kendi inspektörlerine bölmesi yoktur: atanan işi firmanın bütün kişileri görür. (20. kararın açık kalan sorusu böyle kapandı.)
-39. **Atanan kaynakla birlikte açılanlar.** Kaynağın Weld Log bilgisi, WPS'i, PQR'ı, kaynakçısının belgesi ve NDT raporu; yalnız o işe ait olanlar.
+39. **Atanan kaynakla birlikte açılanlar.** Kaynağın Weld Log bilgisi, WPS'i, PQR'ı, kaynakçısının belgesi ve NDT raporu; yalnız o işe ait olanlar. İki sınır yukarıdaki 5. soruda duruyor: raporda atanmamış kaynak da varsa dosya, cevabınıza kadar kapalıdır; izometri de açılmaz.
 40. **WPS ve PQR'ın sahibi vardır.** Ana firmanın WPS ve PQR'larını bütün taşeronlar görür. Bir taşeronun kendi WPS ve PQR'ını yalnız o taşeron, ana firma ve işveren görür; muayene firması ancak kendisine atanan işteyse. Belgeye "Sahibi" alanı eklenir ve doldurulması zorunludur; sahibi yazılmamış belge taşeronlara gösterilmez.
 41. **Taşeron öteki taşeronların işini görmez; izometriye taşeron yazılır.** İzometride iki yer olur: "İmalat taşeronu (atölye)" ve "Montaj taşeronu (saha)"; aynı firma da olabilir. Tabloda toplu verilir. Taşeron kendisine verilen izometriyi, kaynağı girilmeden önce de görür. Hatta ayrıca taşeron yazılmaz: taşeron, izometrisi kendisine verilmiş hatları görür.
 42. **NDT firması yalnız kendisine gönderilen talepleri görür.** Talepteki kaynaktan çap, kalınlık, malzeme, boru sınıfı, kaynak tipi ve yer görünür; kaynakçının adı ve öteki sonuçlar görünmez. Kaynak numarasını ve taşeronun adını da görür.
