@@ -291,7 +291,8 @@ describe('a project waiting for its packages', () => {
     const api = await open(ok(pendingAnswer()), { [INSTALL]: fail(404, 'not_found') })
     api.routes.set(PROJECT, fail(404, 'not_found'))
     await submit(form())
-    expect(heading()).toBe(tr.project_not_found)
+    expect(heading()).toBe(tr.project_label)
+    expect(alertText()).toBe(tr.project_not_found)
   })
 
   it('offers a retry when the package list cannot be loaded', async () => {

@@ -15,6 +15,8 @@ export const peopleTr = {
   people_state_changed:
     'Bu kişinin durumu siz bakarken değişti. Listeyi denetleyip yeniden deneyin.',
   people_back_to_project: 'Projeye dön',
+  people_form_lost:
+    '{name} adlı kişinin durumu siz bakarken değişti; açık form kapandı. Listeyi denetleyin.',
   people_you: 'Siz',
   people_removed_tag: 'Firma hesabından çıkarıldı',
 
@@ -185,6 +187,8 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
   people_state_changed:
     'Something changed about this person while you were looking. Check the list and try again.',
   people_back_to_project: 'Back to the project',
+  people_form_lost:
+    'Something changed about {name} while you were looking, so the open form was closed. Check the list.',
   people_you: 'You',
   people_removed_tag: 'Removed from the company account',
 

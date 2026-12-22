@@ -111,16 +111,19 @@ describe('the pages', () => {
 
   it('moves focus from one not-found page to another', async () => {
     await mountApp(signedIn(), { path: '/projects/12345/people' })
-    expect(heading()).toBe(tr.project_not_found)
+    expect(heading()).toBe(tr.project_label)
+    expect(alertText()).toBe(tr.project_not_found)
     await go('/accounts/xyz/people')
-    expect(focusedHeading()).toBe(tr.account_people_not_found)
+    expect(focusedHeading()).toBe(tr.account_people_heading)
   })
 
   it('says one thing for a missing company account and one without access', async () => {
     await mountApp(signedIn(), { path: '/accounts/xyz/people' })
 
-    expect(heading()).toBe(tr.account_people_not_found)
-    expect(document.title).toBe(titleOf('tr', 'account_people_not_found'))
+    // A name in the tab and the heading; what is wrong is a sentence of its own.
+    expect(heading()).toBe(tr.account_people_heading)
+    expect(document.title).toBe(titleOf('tr', 'account_people_heading'))
+    expect(alertText()).toBe(tr.account_people_not_found)
     expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
   })
 

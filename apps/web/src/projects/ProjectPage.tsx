@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import type { ProjectsClient } from '../api/projects-client.ts'
+import { AlertBox } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { markProjectLoaded } from '../perf.ts'
 import { followLink, PATHS, projectPeoplePath } from '../routing/routing.ts'
@@ -37,7 +38,8 @@ export function BackLink({
 export function ProjectNotFound({ t }: { readonly t: Translate }): ReactElement {
   return (
     <>
-      <PageHeader title={t('project_not_found')} />
+      <PageHeader title={t('project_label')} />
+      <AlertBox lines={[t('project_not_found')]} />
       <BackLink t={t} />
     </>
   )
@@ -101,7 +103,6 @@ export interface ProjectPageProps {
 /** The project's name once loaded; until then, or when it cannot be shown, a plain word. */
 function titleOf(t: Translate, loaded: LoadedProject): string {
   if (loaded.kind === 'ready') return loaded.view.project.name
-  if (loaded.kind === 'error' && loaded.error.code === 'not_found') return t('project_not_found')
   return t('project_label')
 }
 

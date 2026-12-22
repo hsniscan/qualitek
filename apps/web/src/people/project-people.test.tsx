@@ -100,10 +100,10 @@ describe('the page', () => {
 
   it('says one thing for a missing project and one without access', async () => {
     await openProjectPeople({ routes: { [PEOPLE]: fail(404, 'not_found') } })
-    expect(heading()).toBe(tr.project_not_found)
-    expect(document.title).toContain(tr.project_not_found)
+    expect(heading()).toBe(tr.project_people_heading)
+    expect(document.title).toBe(`${tr.project_people_heading} – ${tr.app_title}`)
+    expect(alertText()).toBe(tr.project_not_found)
     expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
-    expect(alertText()).toBe('')
   })
 
   it('tells a member who may not see the people so, without a retry', async () => {
@@ -384,7 +384,9 @@ describe('taking someone out of the project', () => {
     await ask('İkinci Kişi')
     api.routes.set(PEOPLE, fail(404, 'not_found'))
     await confirm()
-    expect(heading()).toBe(tr.project_not_found)
+    expect(heading()).toBe(tr.project_people_heading)
+    expect(alertText()).toBe(tr.project_not_found)
+    expect(text()).not.toContain('İkinci Kişi')
     expect(dialog()).toBeNull()
   })
 

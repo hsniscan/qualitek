@@ -13,20 +13,26 @@ import {
   projectSummary,
 } from '../test/fixtures.ts'
 import {
+  alertText,
   button,
   click,
   fail,
   fakeApi,
   flush,
   form,
+  gate,
   heading,
   input,
+  link,
   mountApp,
+  networkDown,
   ok,
   setupDom,
   submit,
   type,
   user,
+  type FakeApi,
+  type Handler,
 } from '../test/harness.tsx'
 
 // Two people in one browser tab: nothing loaded for the first may reach the second.
@@ -131,7 +137,110 @@ describe('one person signs out and another signs in, in the same tab', () => {
     expect(api.calledWith('GET /api/projects')).toHaveLength(2)
 
     await go(projectPath(PROJECT_1))
-    expect(heading()).toBe(tr.project_not_found)
+    expect(heading()).toBe(tr.project_label)
+    expect(alertText()).toBe(tr.project_not_found)
     expectNothingOfA()
+  })
+})
+
+describe('where the next person at this computer lands', () => {
+  const PLACE = projectPath(PROJECT_1)
+  const projectOf = ok({
+    project: projectDetail({ name: projectOfA.name }),
+    access,
+    install: installState(),
+  })
+  const open = async (logout: Handler): Promise<FakeApi> => {
+    const api = fakeApi({
+      'GET /api/auth/me': ok({ user }),
+      'GET /api/projects': ok(listOfA),
+      [`GET /api${PLACE}`]: projectOf,
+      'POST /api/auth/logout': logout,
+      'POST /api/auth/login': ok({ user: userB }),
+    })
+    await mountApp(api, { path: PLACE })
+    expect(heading()).toBe(projectOfA.name)
+    return api
+  }
+  const address = (): string => `${window.location.pathname}${window.location.search}`
+  const signInAsB = async (api: FakeApi): Promise<void> => {
+    api.routes.set('GET /api/projects', ok(listOfB))
+    api.routes.set(`GET /api${PLACE}`, fail(404, 'not_found'))
+    type(input(tr.email_label), userB.email)
+    type(input(tr.password_label), 'uzun-bir-deneme-parolasi')
+    await submit(form())
+  }
+  const endSession = async (api: FakeApi): Promise<void> => {
+    api.routes.set('GET /api/auth/me', fail(401, 'not_authenticated'))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await flush()
+  }
+
+  it('is home after someone signed out: not on the page of the one before', async () => {
+    const api = await open(ok(null))
+    await click(button(tr.sign_out))
+    expect(address()).toBe('/login')
+
+    await signInAsB(api)
+    expect(address()).toBe('/')
+    expect(text()).toContain('İkinci Firma')
+    expect(alertText()).toBe('')
+  })
+
+  it('is not on an older page either, by way of the back button', async () => {
+    await open(ok(null))
+    await go('/')
+    await click(button(tr.sign_out))
+    await go(PLACE)
+    expect(address()).toBe('/login')
+  })
+
+  it('is not carried to the register page', async () => {
+    await open(ok(null))
+    await click(button(tr.sign_out))
+    expect(link(tr.login_register_link)?.getAttribute('href')).toBe('/register')
+  })
+
+  it('is home when the session turns out to be over while signing out', async () => {
+    await open(fail(401, 'not_authenticated'))
+    await click(button(tr.sign_out))
+    expect(address()).toBe('/login')
+    expect(alertText()).toBe('')
+  })
+
+  it('is home when another request says it first', async () => {
+    const held = gate()
+    const api = await open(held.handler)
+    await click(button(tr.sign_out))
+    await endSession(api)
+    expect(address()).toBe('/login')
+    await held.release(ok(null))
+    expect(address()).toBe('/login')
+  })
+
+  it('is the same page when the session ended by itself', async () => {
+    const api = await open(ok(null))
+    await endSession(api)
+    expect(address()).toBe(`/login?next=${encodeURIComponent(PLACE)}`)
+    expect(alertText()).toBe(tr.error_not_authenticated)
+  })
+
+  it('is the same page when signing out had failed before that', async () => {
+    const api = await open(networkDown)
+    await click(button(tr.sign_out))
+    expect(heading()).toBe(projectOfA.name)
+    await endSession(api)
+    expect(address()).toBe(`/login?next=${encodeURIComponent(PLACE)}`)
+  })
+
+  it('is remembered again for whoever signs in next', async () => {
+    const api = await open(ok(null))
+    await click(button(tr.sign_out))
+    await signInAsB(api)
+    await go('/accounts/new')
+    await endSession(api)
+    expect(address()).toBe(`/login?next=${encodeURIComponent('/accounts/new')}`)
   })
 })

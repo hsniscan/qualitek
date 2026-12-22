@@ -159,7 +159,7 @@ describe('tab title', () => {
     ['tr', '/accounts/new', 'account_create'],
     ['en', '/accounts/new', 'account_create'],
     ['tr', `/accounts/${UNKNOWN_ID}/projects/new`, 'project_new'],
-    ['en', '/projects/not-a-uuid', 'project_not_found'],
+    ['en', '/projects/not-a-uuid', 'project_label'],
   ] as const)('names the signed-in page in %s at %s', async (locale, path, key) => {
     await mountApp(signedIn(locale), { path })
     expect(document.title).toBe(pageTitle(locale, key))

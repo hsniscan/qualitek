@@ -200,6 +200,21 @@ describe('someone whose place changed while the form was open', () => {
     expect(focusedAlertText()).toBe(alertText())
   })
 
+  it('is saved all the same when they came back with exactly this role', async () => {
+    const back = { ...second, active: false }
+    const api = await openProjectPeople({
+      people: people({ members: [owner, back] }),
+      routes: { [CHANGE_MEMBER]: REFUSED },
+    })
+    expand('Pasif üyeler (1)')
+    await click(buttonIn(row(NAME), tr.people_reactivate_open))
+    api.routes.set(PEOPLE, ok(people({ members: [owner, second] })))
+    await submit(form())
+    expect(alertText()).toBe('')
+    expect(said()).toBe(tr.people_saved)
+    expect(savedRows()).toEqual([NAME])
+  })
+
   it('who came back meanwhile keeps the role the other one gave', async () => {
     const api = await openProjectPeople({
       people: people({ members: [owner, { ...second, active: false }] }),

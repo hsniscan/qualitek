@@ -1,10 +1,10 @@
 import { useEffect, useMemo, type ReactElement } from 'react'
 import type { AuthUser } from '../api/auth-client.ts'
 import type { CreatedInvitation } from '../api/project-people-client.ts'
-import { FormAlert } from '../auth/FormAlert.tsx'
+import { AlertBox, FormAlert } from '../auth/FormAlert.tsx'
 import type { Translate } from '../messages.ts'
 import { markPeopleLoaded } from '../perf.ts'
-import { PAGE_BLOCKED } from './editor.ts'
+import { lostPerson, PAGE_BLOCKED } from './editor.ts'
 import { InvitationsSection } from './InvitationsSection.tsx'
 import { InviteForm } from './InviteForm.tsx'
 import { InviteLink } from './InviteLink.tsx'
@@ -48,6 +48,7 @@ export function ProjectPeopleView(props: ProjectPeopleViewProps): ReactElement {
   const { people, project } = data
   const { locale } = user
   const { action, editor } = actions
+  const lost = lostPerson(editor, people.members)
   const created = shownLink(data, actions)
   const { roles, parties, invitations } = people
   const names = useMemo(
@@ -80,6 +81,7 @@ export function ProjectPeopleView(props: ProjectPeopleViewProps): ReactElement {
         alertRef={action.alertRef}
         wording={INVITE_WORDING}
       />
+      <AlertBox lines={lost === null ? [] : [t('people_form_lost', { name: lost.displayName })]} />
       {created === null ? null : (
         <InviteLink
           t={t}

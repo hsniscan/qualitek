@@ -4,7 +4,15 @@ import type { ApiError, ApiResult, ErrorCode } from '../api/contract.ts'
 
 export type SessionState =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'signedOut'; readonly notice: ErrorCode | null }
+  | {
+      readonly kind: 'signedOut'
+      readonly notice: ErrorCode | null
+      /**
+       * They pressed "sign out": where they were is theirs. The next person at this computer must
+       * not be led there. Kept until someone signs in, so the back button does not either.
+       */
+      readonly byChoice?: true
+    }
   | { readonly kind: 'signedIn'; readonly user: AuthUser }
 
 export interface BootResult {
@@ -48,7 +56,7 @@ export interface Session {
   readonly recheck: () => Promise<void>
 }
 
-const SIGNED_OUT: SessionState = { kind: 'signedOut', notice: null }
+const LEFT: SessionState = { kind: 'signedOut', notice: null, byChoice: true }
 
 export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): Session {
   const [state, setState] = useState<SessionState>({ kind: 'loading' })
@@ -84,14 +92,19 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
     [client],
   )
 
+  // A sign-out is on its way: whichever answer says first that the session is over, it was chosen.
+  const leaving = useRef(false)
+
   // Any 401 not_authenticated from any later call ends the session on screen.
   useEffect(
     () =>
       client.onUnauthenticated(() => {
         setState((previous) =>
-          previous.kind === 'signedIn'
-            ? { kind: 'signedOut', notice: 'not_authenticated' }
-            : previous,
+          previous.kind !== 'signedIn'
+            ? previous
+            : leaving.current
+              ? LEFT
+              : { kind: 'signedOut', notice: 'not_authenticated' },
         )
       }),
     [client],
@@ -129,10 +142,12 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
   }, [])
 
   const signOut = useCallback(async (): Promise<ApiError | null> => {
+    leaving.current = true
     const result = await client.logout()
+    leaving.current = false
     if (!result.ok && result.error.code !== 'not_authenticated') return result.error
     changes.current += 1
-    setState(SIGNED_OUT)
+    setState(LEFT)
     return null
   }, [client])
 

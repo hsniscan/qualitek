@@ -1,15 +1,25 @@
+import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { AccountPeople, AccountPerson } from '../api/account-people-client.ts'
 import { messages } from '../messages.ts'
-import { projectPeoplePath } from '../routing/routing.ts'
-import { ACCOUNT_A, PROJECT_2, UNKNOWN_ID } from '../test/fixtures.ts'
+import { navigate, projectPath, projectPeoplePath } from '../routing/routing.ts'
+import {
+  ACCOUNT_A,
+  installedAnswer,
+  PROJECT_1,
+  PROJECT_2,
+  projectDetail,
+  UNKNOWN_ID,
+} from '../test/fixtures.ts'
 import {
   alertText,
   button,
   click,
   describedBy,
   fail,
+  flush,
   focusedAlertText,
+  gate,
   heading,
   link,
   networkDown,
@@ -175,9 +185,9 @@ describe('the page', () => {
     [403, 'forbidden'],
   ] as const)('is closed to everyone but owners: %d %s', async (status, code) => {
     await open(list(me), { [ACCOUNT_PEOPLE]: fail(status, code) })
-    expect(heading()).toBe(tr.account_people_not_found)
-    expect(document.title).toContain(tr.account_people_not_found)
-    expect(alertText()).toBe('')
+    expect(heading()).toBe(tr.account_people_heading)
+    expect(document.title).toBe(`${tr.account_people_heading} – ${tr.app_title}`)
+    expect(alertText()).toBe(tr.account_people_not_found)
     expect(link(tr.back_to_projects)).toBeDefined()
   })
 
@@ -370,6 +380,34 @@ describe('giving up one’s own place', () => {
     expect(text()).toContain(tr.accounts_empty_title)
   })
 
+  it.each(kinds)(
+    '%s: does not fetch them home from another page',
+    async (label, key, _self, data) => {
+      const held = gate()
+      const api = await open(list(me, partner), {
+        [key]: held.handler,
+        [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
+      })
+      await ask(user.displayName, label)
+      await confirm(label)
+      act(() => {
+        navigate(projectPath(PROJECT_1))
+      })
+      await flush()
+      const before = api.calledWith(HOME).length
+      await held.release(ok(data))
+      expect(window.location.pathname).toBe(projectPath(PROJECT_1))
+      expect(heading()).toBe(projectDetail().name)
+
+      // The list at home is read again all the same.
+      act(() => {
+        navigate('/')
+      })
+      await flush()
+      expect(api.calledWith(HOME)).toHaveLength(before + 1)
+    },
+  )
+
   const closedToThem = [
     [404, 'not_found'],
     [403, 'forbidden'],
@@ -392,7 +430,7 @@ describe('giving up one’s own place', () => {
     await confirm(tr.account_person_remove_open)
     expect(alertText()).toBe(tr.account_people_not_owner_now)
     expect(focusedAlertText()).toBe(alertText())
-    expect(heading()).toBe(tr.account_people_not_found)
+    expect(heading()).toBe(tr.account_people_heading)
     expect(text()).not.toContain('Ortak Kişi')
     expect(said()).toBe('')
     expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')

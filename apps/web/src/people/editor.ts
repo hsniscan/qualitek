@@ -14,6 +14,17 @@ export const memberEditor = ({
   readonly active: boolean
 }): Editor => (active ? `member-${id}` : `back-${id}`)
 
+/**
+ * The person whose form has gone from the page: the list was read again for something else, and
+ * they have left the project, or come back, since the form was opened. Null while nothing is lost.
+ */
+export function lostPerson<Person extends { readonly id: string; readonly active: boolean }>(
+  editor: Editor | null,
+  members: readonly Person[],
+): Person | null {
+  return members.find(({ id, active }) => memberEditor({ id, active: !active }) === editor) ?? null
+}
+
 /** The id of the button that opens it. */
 export const openerId = (editor: Editor): string => `open-${editor}`
 
