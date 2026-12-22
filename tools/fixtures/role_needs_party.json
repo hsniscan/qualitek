@@ -1,0 +1,28 @@
+{
+ "$comment": "Whether a role gives nothing to a person without a party (decision 0014, §2 \"Tarafsız kişi\"; karar 45). One table, two implementations: roleNeedsParty (libs/engine/src/access/role.ts) and the database function app_role_needs_party. Both must answer every row as written.",
+ "cases": [
+  {"id": "any_party_sees_all", "role": {"party_kind": "any", "party_scope": "all"}, "needs_party": false},
+  {"id": "no_party_kind_means_any", "role": {"party_scope": "all"}, "needs_party": false},
+  {"id": "main_contractor", "role": {"party_kind": "main_contractor", "party_scope": "all"}, "needs_party": false},
+  {"id": "client", "role": {"party_kind": "client", "party_scope": "all"}, "needs_party": true},
+  {"id": "subcontractor", "role": {"party_kind": "subcontractor", "party_scope": "all"}, "needs_party": true},
+  {"id": "third_party", "role": {"party_kind": "third_party", "party_scope": "all"}, "needs_party": true},
+  {"id": "kind_of_the_future", "role": {"party_kind": "joint_venture", "party_scope": "all"}, "needs_party": true},
+  {"id": "kind_wrong_case", "role": {"party_kind": "Any", "party_scope": "all"}, "needs_party": true},
+  {"id": "kind_empty_text", "role": {"party_kind": "", "party_scope": "all"}, "needs_party": true},
+  {"id": "kind_null", "role": {"party_kind": null, "party_scope": "all"}, "needs_party": true},
+  {"id": "kind_false", "role": {"party_kind": false, "party_scope": "all"}, "needs_party": true},
+  {"id": "kind_in_a_list", "role": {"party_kind": ["any"], "party_scope": "all"}, "needs_party": true},
+  {"id": "sees_its_own", "role": {"party_kind": "any", "party_scope": "own"}, "needs_party": true},
+  {"id": "main_contractor_sees_its_own", "role": {"party_kind": "main_contractor", "party_scope": "own"}, "needs_party": true},
+  {"id": "sees_assigned", "role": {"party_kind": "any", "party_scope": "assigned"}, "needs_party": true},
+  {"id": "scope_wrong_case", "role": {"party_kind": "any", "party_scope": "ALL"}, "needs_party": true},
+  {"id": "scope_in_a_list", "role": {"party_kind": "any", "party_scope": ["all"]}, "needs_party": true},
+  {"id": "scope_null", "role": {"party_kind": "any", "party_scope": null}, "needs_party": true},
+  {"id": "no_scope", "role": {"party_kind": "any"}, "needs_party": true},
+  {"id": "empty_role", "role": {}, "needs_party": true},
+  {"id": "null_role", "role": null, "needs_party": true},
+  {"id": "role_is_text", "role": "viewer", "needs_party": true},
+  {"id": "role_is_a_list", "role": ["any", "all"], "needs_party": true}
+ ]
+}

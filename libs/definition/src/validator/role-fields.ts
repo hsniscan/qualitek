@@ -14,7 +14,7 @@ import type { State } from './state.ts'
 
 export const FIELD_LISTS = ['hidden_fields', 'readonly_fields', 'visible_fields'] as const
 /** Written by the engine, never by a person. */
-const DERIVED_TYPES = ['computed', 'rollup', 'sequence']
+export const DERIVED_TYPES = ['computed', 'rollup', 'sequence']
 
 /** Fields every role that sees the record sees: id, version, the key and the party fields. */
 export function fixedFields(rtDef: Maybe): Set<string> {
@@ -22,7 +22,11 @@ export function fixedFields(rtDef: Maybe): Set<string> {
 }
 
 /** Why `path` names no field of record type rt (code and message), or undefined when it does. */
-function pathProblem(v: State, rt: string, path: string): readonly [string, string] | undefined {
+export function pathProblem(
+  v: State,
+  rt: string,
+  path: string,
+): readonly [string, string] | undefined {
   const [head = '', sub] = path.split('.')
   const fields = v.rts.get(rt)?.fields ?? {}
   const groups = v.groups.get(rt)
@@ -99,7 +103,12 @@ export function hidingList(
 }
 
 /** The role's list that keeps it from writing `path`, or undefined. */
-function blockingList(role: Maybe, rt: string, rtDef: Maybe, path: string): ListName | undefined {
+export function blockingList(
+  role: Maybe,
+  rt: string,
+  rtDef: Maybe,
+  path: string,
+): ListName | undefined {
   const hidden = hidingList(role, rt, rtDef, path)
   if (hidden !== undefined) return hidden
   return covers(listed(role, 'readonly_fields', rt), path) ? 'readonly_fields' : undefined

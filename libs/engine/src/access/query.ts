@@ -1,0 +1,62 @@
+/**
+ * What a list may be filtered, sorted and searched by (decision 0014 §9, §10). The order of the rows gives a value
+ * away as surely as the value itself, so a field that is not seen on every row answers like an unknown one.
+ */
+import { fieldAt } from './fields.ts'
+import type { Grant, RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
+import type { Access, Permit } from './types.ts'
+
+export interface QueryStep {
+  readonly type: string
+  /** As in a role's field list; null: the key of the linked record. */
+  readonly path: string | null
+  /** The item of the group whose value is asked; null outside a group. */
+  readonly item: string | null
+  /** The place asked in a link to many, from 0; null: every linked record. */
+  readonly index: number | null
+  /**
+   * First step: the grant of the list. Afterwards the permits that show the field on the linked record: a target none
+   * of them covers counts as an empty value. Null: no target is ever seen, every value is empty.
+   */
+  readonly grant: Grant | null
+}
+
+/** Whether the permit shows the field on every row it covers: on none of them a `whole` can close it. */
+function alwaysShows({ visible, reach }: Permit, path: string): boolean {
+  if (!visible.has(path)) return false
+  if (reach === 'all') return true
+  return !reach.some((way) => way.kind === 'via' && way.whole?.closes.has(path) === true)
+}
+
+/** One permit for every record is enough; otherwise each must show the field on its own rows. */
+function onEveryRow({ permits }: Grant, path: string): boolean {
+  const shows = permits.map((permit) => alwaysShows(permit, path))
+  return (
+    shows.every(Boolean) || permits.some(({ reach }, i) => reach === 'all' && shows[i] === true)
+  )
+}
+
+/**
+ * The fields a path reads, one step for every record on the way, each with the grant that decides on which records it
+ * counts; null when the answer is unknown_field. `grant` is that of the list: what is exported is not filtered by what
+ * only another role reads.
+ */
+export function queryPath<A extends SeeAction>(
+  access: Access,
+  grant: RecordGrant<A>,
+  path: string,
+): readonly QueryStep[] | null {
+  const linked = (type: string): ReferenceGrant | null => access.reference(type, grant.action)
+  const [first, ...rest] = access.compiled.steps(grant.type, path) ?? []
+  if (first === undefined || !onEveryRow(grant, first.path)) return null
+  const steps: QueryStep[] = [{ ...first, grant }]
+  for (const step of rest) {
+    const target = linked(step.type)?.only((permit) => alwaysShows(permit, step.path)) ?? null
+    if (target === null) return null
+    steps.push({ ...step, grant: target })
+  }
+  const last = rest.at(-1) ?? first
+  const target = fieldAt(access.compiled.types.get(last.type), last.path)?.to
+  if (target === undefined) return steps
+  return [...steps, { type: target, path: null, item: null, index: null, grant: linked(target) }]
+}

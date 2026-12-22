@@ -1,0 +1,198 @@
+/**
+ * effectiveAccess: what one person may do in a project, worked out anew for every request (decision 0014 §2). A right
+ * is given by one role alone or by the ownership of the account; no role takes away what another gives.
+ */
+import { RecordGrant, ReferenceGrant } from './grant.ts'
+import type { SeeAction } from './grant.ts'
+import { isSubset } from './sets.ts'
+import type {
+  Access,
+  AccessPerson,
+  CompiledAccess,
+  CompiledRole,
+  CompiledType,
+  DefinitionLevel,
+  IgnoredRole,
+  Permit,
+  RecordAction,
+  RoleRecord,
+} from './types.ts'
+
+const OWNER_ACTIONS: readonly RecordAction[] = ['read', 'export']
+const FIELD_ACTIONS: readonly RecordAction[] = ['create', 'update', 'import']
+/** They open new records: a permit for one party also says whose the record becomes, so none stands in for it. */
+const OPENING_ACTIONS: readonly RecordAction[] = ['create', 'import']
+const LEVELS: readonly DefinitionLevel[] = ['none', 'view', 'edit']
+const NO_PATHS: ReadonlySet<string> = new Set()
+
+type ActiveRole = readonly [id: string, role: CompiledRole]
+
+interface Roles {
+  readonly active: readonly ActiveRole[]
+  readonly ignored: readonly IgnoredRole[]
+}
+
+function rolesOf(compiled: CompiledAccess, person: AccessPerson): Roles {
+  const ids = person.isMember ? [...new Set(person.roleKeys)].sort() : []
+  const active: ActiveRole[] = []
+  const ignored: IgnoredRole[] = []
+  for (const id of ids) {
+    const role = compiled.roles.get(id)
+    if (role === undefined) ignored.push({ role: id, reason: 'unknown' })
+    else if (role === null) ignored.push({ role: id, reason: 'broken' })
+    else if (role.needsParty && person.partyId === null)
+      ignored.push({ role: id, reason: 'party_missing' })
+    else active.push([id, role])
+  }
+  return { active, ignored }
+}
+
+const ownerPermit = (type: CompiledType): Permit => ({
+  role: null,
+  reach: 'all',
+  partyId: null,
+  visible: type.allPaths,
+  writable: NO_PATHS,
+})
+
+/** Whether `wide` gives everything `permit` does, on every record. */
+function contains(wide: Permit, permit: Permit): boolean {
+  return (
+    wide.reach === 'all' &&
+    isSubset(permit.visible, wide.visible) &&
+    isSubset(permit.writable, wide.writable)
+  )
+}
+
+/**
+ * Without the permits another one contains: each permit left is one more set of ids for the row filter. Of two that
+ * contain each other the first stays.
+ */
+function reduced(permits: readonly Permit[]): readonly Permit[] {
+  return permits.filter(
+    (p, i) => !permits.some((q, j) => j !== i && contains(q, p) && (j < i || !contains(p, q))),
+  )
+}
+
+/** What a role gives on a record type for the question asked, or null. */
+type Give = (record: RoleRecord) => Pick<Permit, 'reach' | 'visible' | 'writable'> | null
+
+const giveAction =
+  (action: RecordAction): Give =>
+  ({ hasModule, actions, reach, visible, writable }) =>
+    hasModule && actions.has(action)
+      ? {
+          reach: reach(action),
+          visible,
+          writable: FIELD_ACTIONS.includes(action) ? writable : NO_PATHS,
+        }
+      : null
+
+/**
+ * Without the module of the type a linked record shows only its key (decision 0014 §4). In an export so does one of a
+ * type the same role may not export: what it reads and what another role exports are not put together (§2).
+ */
+const giveReference =
+  (key: readonly string[], action: SeeAction): Give =>
+  ({ hasModule, actions, reach, visible }) => ({
+    reach: reach('read'),
+    visible:
+      hasModule && actions.has(action) ? visible : new Set(key.filter((k) => visible.has(k))),
+    writable: NO_PATHS,
+  })
+
+function rolePermits(
+  { active, partyId }: { active: readonly ActiveRole[]; partyId: string | null },
+  type: string,
+  give: Give,
+): readonly Permit[] {
+  return active.flatMap(([id, role]): Permit[] => {
+    const record = role.records.get(type)
+    // the other actions mean nothing on a record that cannot be read
+    const given = record?.actions.has('read') === true ? give(record) : null
+    if (given === null || given.reach.length === 0) return []
+    return [{ role: id, partyId: given.reach === 'all' ? null : partyId, ...given }]
+  })
+}
+
+/** `make` once per key: the answer does not change while a request runs. */
+function memo<K extends string, T>(make: (key: K) => T): (key: K) => T {
+  const made = new Map<K, T>()
+  return (key) => {
+    if (!made.has(key)) made.set(key, make(key))
+    return made.get(key) as T
+  }
+}
+
+type Grants = Pick<Access, 'record' | 'reference'>
+
+function grantsOf(
+  compiled: CompiledAccess,
+  person: AccessPerson,
+  active: readonly ActiveRole[],
+): Grants {
+  const from = { active, partyId: person.partyId }
+  const permits = (
+    typeId: string,
+    owner: boolean,
+    give: (type: CompiledType) => Give,
+    action: RecordAction,
+  ): readonly Permit[] | null => {
+    const type = compiled.types.get(typeId)
+    if (type === undefined) return null
+    const given = rolePermits(from, typeId, give(type))
+    const every = owner ? [ownerPermit(type), ...given] : given
+    const all = OPENING_ACTIONS.includes(action) ? every : reduced(every)
+    return all.length > 0 ? all : null
+  }
+  const records = memo((action: RecordAction) => {
+    const owner = person.accountOwner && OWNER_ACTIONS.includes(action)
+    return memo((type: string) => {
+      const all = permits(type, owner, () => giveAction(action), action)
+      return all && new RecordGrant(type, action, all)
+    })
+  })
+  const references = memo((action: SeeAction) =>
+    memo((type: string) => {
+      const give = ({ key }: CompiledType): Give => giveReference(key, action)
+      const all = permits(type, person.accountOwner, give, action)
+      return all && new ReferenceGrant(type, `reference_${action}`, all)
+    }),
+  )
+  return {
+    // a grant is kept under the action it was made for
+    record: <A extends RecordAction>(type: string, action: A) =>
+      records(action)(type) as RecordGrant<A> | null,
+    reference: <A extends SeeAction>(type: string, action?: A) =>
+      references(action ?? 'read')(type) as ReferenceGrant<A> | null,
+  }
+}
+
+export function effectiveAccess(compiled: CompiledAccess, person: AccessPerson): Access {
+  const { accountOwner } = person
+  const { active, ignored } = rolesOf(compiled, person)
+  const roles = active.map(([, role]) => role)
+  const level = Math.max(0, ...roles.map((role) => LEVELS.indexOf(role.definition)))
+  return Object.freeze({
+    definition: accountOwner ? 'edit' : (LEVELS[level] ?? 'none'),
+    manageRoles: accountOwner || roles.some((role) => role.managesRoles),
+    people: person.people,
+    modules: new Set([
+      ...(accountOwner ? compiled.modules : []),
+      ...roles.flatMap((role) => [...role.modules]),
+    ]),
+    ...grantsOf(compiled, person, active),
+    ignoredRoles: ignored,
+    compiled,
+  })
+}
+
+/** The grant, or why there is none: what the person does not see does not exist (decision 0014 §3). */
+export function askRecord<A extends RecordAction>(
+  access: Access,
+  type: string,
+  action: A,
+): RecordGrant<A> | { readonly code: 'not_found' | 'forbidden' } {
+  if (access.record(type, 'read') === null) return { code: 'not_found' }
+  return access.record(type, action) ?? { code: 'forbidden' }
+}

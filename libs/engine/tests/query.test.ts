@@ -1,0 +1,171 @@
+// Which fields a list may be filtered, sorted and searched by (decision 0014 §9, §10): a field not seen on every row
+// answers like one that does not exist, and a value read through a link carries the scope of its target.
+import { describe, expect, it } from 'vitest'
+import { compileAccess, effectiveAccess, queryPath } from '../src/index.ts'
+import type { Access, QueryStep } from '../src/index.ts'
+import { as, change, DEFINITION, person, role } from './support.ts'
+
+const query = (
+  access: Access,
+  type: string,
+  path: string,
+  action: 'read' | 'export' = 'read',
+): readonly QueryStep[] | null => {
+  const grant = access.record(type, action)
+  return grant && queryPath(access, grant, path)
+}
+
+/** type.path and the roles whose permits show it; the key of a linked record has no path. */
+function steps(access: Access, type: string, path: string): string[] | null {
+  const found = query(access, type, path)
+  if (found === null) return null
+  return found.map((s) => {
+    const roles = s.grant?.permits.map((p) => p.role).join('+') ?? 'nobody'
+    return `${s.type}.${s.path ?? '(key)'} ${roles}`
+  })
+}
+
+describe('queryPath', () => {
+  it('a field of the record itself', () => {
+    expect(steps(as('sub'), 'job', 'note')).toEqual(['job.note sub'])
+    expect(steps(as('sub'), 'job', 'job_state')).toEqual(['job.job_state sub'])
+    expect(steps(as('sub'), 'job', 'job_state.label')).toEqual(['job.job_state sub'])
+    expect(steps(as('sub'), 'job', 'k1.result')).toEqual(['job.checks.result sub'])
+  })
+
+  it('a hidden field, a field that spreads from one and an unknown name answer alike', () => {
+    for (const path of ['cost', 'double_cost', 'ghost', 'k9.result', 'constructor', '', 'note.x'])
+      expect(steps(as('sub'), 'job', path), path).toBeNull()
+    expect(steps(as('lab'), 'job', 'created_at')).toBeNull()
+    expect(steps(as('sub'), 'proof', 'proof_no')).toBeNull()
+    expect(steps(as('linker'), 'job', 'job_no')).toBeNull()
+  })
+
+  it('needs the field in every permit, unless one that sees all records shows it', () => {
+    // maker (own) shows note, viewer (all) does not: on other rows the order would give it away
+    expect(steps(as('viewer', 'maker'), 'job', 'note')).toBeNull()
+    expect(steps(as('viewer', 'maker'), 'job', 'cost')).toEqual(['job.cost maker+viewer'])
+    // sub (own) hides cost, viewer (all) shows it on every row
+    expect(steps(as('viewer', 'sub'), 'job', 'cost')).toEqual(['job.cost sub+viewer'])
+  })
+
+  it('a field some rows close is not offered to a narrow role', () => {
+    expect(steps(as('sub'), 'sheet', 'scan')).toBeNull()
+    expect(steps(as('sub'), 'sheet', 'sheet_no')).toEqual(['sheet.sheet_no sub'])
+    expect(steps(as('boss'), 'sheet', 'scan')).toEqual(['sheet.scan boss'])
+    // maker reads sheets through the same path; viewer sees them all
+    expect(steps(as('sub', 'viewer'), 'sheet', 'scan')).toEqual(['sheet.scan viewer'])
+  })
+
+  it('a value through a link carries the grant of the target', () => {
+    expect(steps(as('sub'), 'job', 'doc.title')).toEqual(['job.doc sub', 'doc.title sub'])
+    expect(steps(as('sub'), 'job', 'crew[0].name')).toEqual(['job.crew sub', 'person.name sub'])
+    expect(steps(as('sub'), 'sheet', 'jobs.doc.title')).toEqual([
+      'sheet.jobs sub',
+      'job.doc sub',
+      'doc.title sub',
+    ])
+    expect(steps(as('sub'), 'sheet', 'jobs.cost')).toBeNull()
+  })
+
+  it('a path that ends on a link is asked by the key of the target', () => {
+    expect(steps(as('sub'), 'job', 'doc')).toEqual(['job.doc sub', 'doc.(key) sub'])
+    expect(steps(as('sub'), 'person', 'last_doc')).toEqual(['person.last_doc sub', 'doc.(key) sub'])
+    // lab reads no persons: every value is empty
+    expect(steps(as('lab'), 'job', 'crew')).toEqual(['job.crew lab', 'person.(key) nobody'])
+    expect(steps(as('lab'), 'job', 'crew.name')).toBeNull()
+  })
+
+  it('narrows the target to the permits that show the field', () => {
+    const compiled = compileAccess(
+      change(
+        DEFINITION,
+        {
+          at: ['roles', 'shows'],
+          set: role({ party_scope: 'own', records: { job: ['read'], doc: ['read'] } }),
+        },
+        {
+          at: ['roles', 'hides'],
+          set: role({
+            records: { job: ['read'], doc: ['read'] },
+            hidden_fields: { doc: ['title'] },
+          }),
+        },
+      ),
+    )
+    const access = effectiveAccess(compiled, person(['shows', 'hides']))
+    expect(steps(access, 'job', 'doc.title')).toEqual(['job.doc hides+shows', 'doc.title shows'])
+    expect(steps(access, 'job', 'doc')).toEqual(['job.doc hides+shows', 'doc.(key) hides+shows'])
+    expect(steps(access, 'doc', 'title')).toBeNull()
+  })
+
+  it('keeps a step for every record of a link to its own type', () => {
+    expect(steps(as('sub'), 'job', 'origin.origin.note')).toEqual([
+      'job.origin sub',
+      'job.origin sub',
+      'job.note sub',
+    ])
+    expect(steps(as('sub'), 'job', 'origin.origin')).toEqual([
+      'job.origin sub',
+      'job.origin sub',
+      'job.(key) sub',
+    ])
+    expect(steps(as('sub'), 'job', 'origin.origin.cost')).toBeNull()
+  })
+
+  it('says which item and which place of a list is asked', () => {
+    const places = (path: string): unknown =>
+      query(as('boss'), 'job', path)?.map((s) => [s.path, s.item, s.index])
+    expect(places('k1.result')).toEqual([['checks.result', 'k1', null]])
+    expect(places('k2.result')).toEqual([['checks.result', 'k2', null]])
+    expect(places('crew[1].name')).toEqual([
+      ['crew', null, 1],
+      ['name', null, null],
+    ])
+    expect(places('crew[0]')).toEqual([
+      ['crew', null, 0],
+      [null, null, null],
+    ])
+    expect(places('k1.by')).toEqual([
+      ['checks.by', 'k1', null],
+      [null, null, null],
+    ])
+    expect(places('{method}.result')).toBeUndefined()
+  })
+
+  it('an export is asked by the permits of the export, on the linked records too', () => {
+    const records = { job: ['read', 'export'], doc: ['read'] }
+    const compiled = compileAccess(
+      change(
+        DEFINITION,
+        {
+          at: ['roles', 'seer'],
+          set: role({ records: { job: ['read'], doc: ['read', 'export'] } }),
+        },
+        { at: ['roles', 'taker'], set: role({ records, hidden_fields: { job: ['cost'] } }) },
+      ),
+    )
+    const access = effectiveAccess(compiled, person(['seer', 'taker']))
+    expect(query(access, 'job', 'cost')).toHaveLength(1)
+    expect(query(access, 'job', 'cost', 'export')).toBeNull()
+    expect(query(access, 'job', 'note', 'export')?.[0]?.grant?.permits.map((p) => p.role)).toEqual([
+      'taker',
+    ])
+    // the cost of the origin is read by seer, who exports no jobs
+    expect(query(access, 'job', 'origin.cost')).toHaveLength(2)
+    expect(query(access, 'job', 'origin.cost', 'export')).toBeNull()
+    expect(query(access, 'job', 'doc.title', 'export')).toHaveLength(2)
+    const taker = effectiveAccess(compiled, person(['taker']))
+    expect(query(taker, 'job', 'doc.title')).toHaveLength(2)
+    expect(query(taker, 'job', 'doc.title', 'export')).toBeNull()
+    expect(query(taker, 'job', 'doc', 'export')).toHaveLength(2)
+    // the key at the end is asked with the marks of the export as well
+    const key = query(access, 'job', 'doc', 'export')?.at(-1)
+    expect(key?.grant).toBe(access.reference('doc', 'export'))
+  })
+
+  it('does not walk a link backwards', () => {
+    expect(steps(as('boss'), 'job', 'call.jobs')).toBeNull()
+    expect(steps(as('boss'), 'job', 'call.jobs.call_no')).toBeNull()
+  })
+})

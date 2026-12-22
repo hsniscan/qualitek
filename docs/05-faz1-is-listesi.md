@@ -129,6 +129,7 @@ Oku: `docs/03-tanim-semasi.md` (kayıt türleri ve alanlar, bağlantılar), `doc
 
 Kabul:
 - [ ] Tanımda olmayan alan ya da yanlış tipte değer reddedilir ve hangi alan olduğu söylenir.
+- [ ] Bağ değeri katı biçimde okunur: bilinmeyen anahtar ve nesne olmayan `through` reddedilir. Yetki denetimi ek alanları yalnız `through` içinde arar; başka yere yazılmış ek alan sessizce geçmemelidir (karar 0014 §10).
 - [ ] Anahtarı değişen kaynağa bağlı kayıtlar bağlı kalır; eski anahtarla arama kaydı bulur.
 - [ ] 1.000 kayıtlık toplu yama tek işlem olarak yazılır ve tek çağrıyla geri alınır; arada başka biri tarafından değiştirilmiş alanlar geri almada atlanır ve listelenir.
 - [ ] İki kullanıcı aynı kaydı aynı sürümden değiştirirse ikincisi reddedilir.

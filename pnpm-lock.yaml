@@ -121,7 +121,11 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(vitest@5.1.2)
 
-  libs/engine: {}
+  libs/engine:
+    dependencies:
+      '@qualitek/definition':
+        specifier: workspace:*
+        version: link:../definition
 
 packages:
 

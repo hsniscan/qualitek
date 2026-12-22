@@ -168,6 +168,16 @@ describe('a role that is nothing without a party (app_role_needs_party)', () => 
   ])('%s', async (_label, role, expected) => {
     expect(await needsParty(role)).toBe(expected)
   })
+
+  // The same rows are read by roleNeedsParty of libs/engine: two answers to one question.
+  it('answers every row the access layer answers', async () => {
+    const file = new URL('../../tools/fixtures/role_needs_party.json', import.meta.url)
+    const { cases } = JSON.parse(readFileSync(file, 'utf8')) as {
+      cases: readonly { id: string; role: unknown; needs_party: boolean }[]
+    }
+    expect(cases.length).toBeGreaterThan(20)
+    for (const c of cases) expect(await needsParty(c.role), c.id).toBe(c.needs_party)
+  })
 })
 
 describe('the eleven roles of the packages in this repository', () => {
