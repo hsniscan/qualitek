@@ -69,7 +69,7 @@ async function routines(
 const shared = { config: ['search_path=""'], pub: false }
 
 describe('the routines in the catalog', () => {
-  it('the four functions: SECURITY DEFINER, allowlisted, the results the API reads', async () => {
+  it('the functions: SECURITY DEFINER, allowlisted, the results the API reads', async () => {
     const own = { ...shared, definer: true, app: true }
     const args = PEOPLE_FUNCTIONS
     expect(await routines(Object.keys(args))).toEqual({
@@ -99,11 +99,54 @@ describe('the routines in the catalog', () => {
         volatility: 'v',
         result: 'TABLE(outcome text)',
       },
+      app_project_members: {
+        ...own,
+        args: args['app_project_members'],
+        volatility: 's',
+        result:
+          'TABLE(member_id uuid, user_id uuid, display_name text, email text, role_keys text[], ' +
+          'party_id uuid, active boolean, is_account_owner boolean, person_removed boolean, ' +
+          'activated_at timestamp with time zone, can_change boolean)',
+      },
+      app_project_member_set: {
+        ...own,
+        args: args['app_project_member_set'],
+        volatility: 'v',
+        result: 'TABLE(outcome text)',
+      },
+      app_project_member_deactivate: {
+        ...own,
+        args: args['app_project_member_deactivate'],
+        volatility: 'v',
+        result: 'TABLE(outcome text)',
+      },
+      app_project_join: {
+        ...own,
+        args: args['app_project_join'],
+        volatility: 'v',
+        result: 'TABLE(outcome text)',
+      },
+      app_account_people: {
+        ...own,
+        args: args['app_account_people'],
+        volatility: 's',
+        result:
+          'TABLE(user_id uuid, display_name text, email text, is_owner boolean, active boolean, ' +
+          'person_removed boolean, open_invitations integer, projects jsonb)',
+      },
+      app_account_person_remove: {
+        ...own,
+        args: args['app_account_person_remove'],
+        volatility: 'v',
+        result: 'TABLE(outcome text, projects integer, invitations integer)',
+      },
     })
     for (const [name, a] of Object.entries(args)) {
       expect(APP_OBJECT_ALLOWLIST[`${name}(${a})`], name).toBeTruthy()
-      // The person acting comes from the session, never from an argument.
-      expect(a, name).not.toMatch(/user|actor|level/)
+      // The person acting comes from the session, never from an argument. p_user_id of a removal is
+      // the person acted on.
+      const acted = name === 'app_account_person_remove' ? a.replace('p_user_id uuid', '') : a
+      expect(acted, name).not.toMatch(/user|actor|level/)
     }
     expect(await appObjectExposureProblems(owner, appUser)).toEqual([])
   })

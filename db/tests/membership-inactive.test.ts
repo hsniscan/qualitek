@@ -31,6 +31,16 @@ import {
   ownerRemove,
 } from './helpers/membership.ts'
 import { partyAdd, partyUpdate, peopleLevel, projectRoles } from './helpers/people.ts'
+import {
+  accountPeople,
+  memberDeactivate,
+  memberId,
+  memberSet,
+  personRemove,
+  projectJoin,
+  projectMembers,
+  refused,
+} from './helpers/people-members.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -55,6 +65,8 @@ interface Scene {
   readonly stranger: User
   /** Never in the account, an active member of `shared`. */
   readonly guest: User
+  /** The membership of somebody else in `shared`, which an owner can change. */
+  readonly member: string
 }
 
 let scene: Scene
@@ -89,6 +101,13 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_party_add: (p, s) => partyAdd(app, p.token, s.shared, { name: 'Yeni Taraf' }),
   app_party_update: (p, s) =>
     partyUpdate(app, p.token, s.shared, { id: s.party, name: 'Yeni Ad', kind: 'client' }),
+  app_project_members: (p, s) => projectMembers(app, p.token, s.shared),
+  app_project_member_set: (p, s) =>
+    memberSet(app, p.token, s.shared, s.member, ['sample_viewer'], s.party),
+  app_project_member_deactivate: (p, s) => memberDeactivate(app, p.token, s.shared, s.member),
+  app_project_join: (p, s) => projectJoin(app, p.token, s.other, ['sample_viewer']),
+  app_account_people: (p, s) => accountPeople(app, p.token, s.accountId),
+  app_account_person_remove: (p, s) => personRemove(app, p.token, s.accountId, s.guest.id),
 }
 
 /** Asked in a transaction that is rolled back, so no answer changes the next one. */
@@ -117,6 +136,8 @@ beforeAll(async () => {
   await install(app, gone, { accountId, projectId: shared })
   const party = randomUUID()
   await partyAdd(app, gone.token, shared, { id: party, name: 'Örnek Taraf', kind: 'client' })
+  const colleague = await newUserWithSession(app)
+  await addProjectMember(owner, shared, colleague.id, ['sample_viewer'])
   scene = {
     accountId,
     shared,
@@ -127,6 +148,7 @@ beforeAll(async () => {
     stayed: await addSecondOwner(app, owner, accountId),
     stranger: await newUserWithSession(app),
     guest: await newUserWithSession(app),
+    member: await memberId(owner, shared, colleague),
   }
   for (const user of [scene.stayed, scene.guest]) await addProjectMember(owner, shared, user.id)
   // One event, so the event list of an owner is not empty.
@@ -190,6 +212,12 @@ describe('an ended ownership counts in no function', () => {
       app_project_roles: [],
       app_party_add: 'not_found',
       app_party_update: 'not_found',
+      app_project_members: [],
+      app_project_member_set: 'not_found',
+      app_project_member_deactivate: 'not_found',
+      app_project_join: 'not_found',
+      app_account_people: [],
+      app_account_person_remove: refused('not_found'),
     })
     expect(after.guest).toMatchObject({
       app_project_create: 'not_found',
@@ -203,6 +231,12 @@ describe('an ended ownership counts in no function', () => {
       app_project_roles: [],
       app_party_add: 'forbidden',
       app_party_update: 'forbidden',
+      app_project_members: [],
+      app_project_member_set: 'forbidden',
+      app_project_member_deactivate: 'forbidden',
+      app_project_join: 'not_found',
+      app_account_people: [],
+      app_account_person_remove: refused('not_found'),
     })
     expect(after.boss).toMatchObject({
       app_project_create: 'created',
@@ -213,6 +247,10 @@ describe('an ended ownership counts in no function', () => {
       app_project_people_level: ['owner', 'owner'],
       app_party_add: 'created',
       app_party_update: 'updated',
+      app_project_member_set: 'updated',
+      app_project_member_deactivate: 'deactivated',
+      app_project_join: 'setup_pending',
+      app_account_person_remove: { outcome: 'removed', projects: 1 },
     })
   })
 })
