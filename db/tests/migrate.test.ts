@@ -9,7 +9,6 @@ import {
   DEFAULT_MIGRATIONS_DIR,
   MigrationError,
   checksum,
-  migrate,
   orderMigrationNames,
   pendingMigrations,
   readMigrations,
@@ -17,16 +16,24 @@ import {
 import { transactionControlStatements } from '../src/sql-scan.ts'
 import { createEmptyScratchDatabase, withClient, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
+import { migrate } from './helpers/shared-roles.ts'
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const MIGRATION_FILES = readdirSync(DEFAULT_MIGRATIONS_DIR).filter((f) => f.endsWith('.sql'))
 
-function runCli(database: string): { status: number | null; stdout: string; stderr: string } {
+/** Again when another test run on this server was changing the roles at the same moment. */
+function runCli(
+  database: string,
+  attempts = 10,
+): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync(
     process.execPath,
     ['--env-file-if-exists=.env', 'scripts/db-migrate.ts', '--database', database],
     { cwd: REPO_ROOT, encoding: 'utf8' },
   )
+  if (attempts > 1 && result.stderr.includes('tuple concurrently updated')) {
+    return runCli(database, attempts - 1)
+  }
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
