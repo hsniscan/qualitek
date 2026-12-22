@@ -2,61 +2,35 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an yedi açık karar var: hemen aşağıdaki bir tanesi ve sıradaki işin (roller ve yetkiler) altı sorusu. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
-
-## Açık karar
-
-**Hesap sahibi, projede kendine işveren ya da taşeron rolü verirken firmasını da seçsin mi?** Bugün firma seçmeden bu rolleri alabiliyor. Kendi gönderdiği işi yine onaylayamaz, ama kendi çalışanının işini işveren adına onaylayabilir ve kayıtta hangi firma adına onayladığı boş kalır.
-
-- A: Evet, seçsin. Rolü yine alabilir, ama listede ve geçmişte hangi firma adına davrandığı görünür (öneri).
-- B: Bu rolleri hiç alamasın.
-- C: Bugünkü gibi kalsın.
-- Beklemenin bedeli: yok; roller kayıtlara İş 4'te uygulanmaya başlayacak. En geç o işten önce karar verilmeli.
+Şu an dört açık karar var; hepsi roller ve yetkilerle ilgili küçük sorular ve hiçbiri yazılım işini durdurmuyor. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Roller ve yetkiler
 
-Tasarım: `docs/kararlar/0014-yetki-katmani.md` (taslak).
+Tasarım: `docs/kararlar/0014-yetki-katmani.md` (taslak). Büyük soruların hepsini cevapladınız (38 ile 46). Aşağıdakiler o cevaplardan doğdu.
 
-Bu işte program "kim neyi görür, neyi değiştirir" kuralını uygulamaya başlayacak. Altı sorum var; hepsi saha düzeniyle ilgili. En önemlisi birincisi.
-
-1. **Üçüncü taraf muayene firması hangi işi "kendisine atanmış" saysın, ve o işle birlikte neleri görsün?** Bu firmanın yalnız kendisine atanan işleri göreceğine karar vermiştiniz. Programın bunu neye bakarak anlayacağını siz söylemelisiniz.
-   - A: Muayeneye çağrıldığı işler. Firma bir adıma tanık ya da durma noktası için davet edilince o iş ona açılır. Çağrılar programa muayene onaylarıyla birlikte, ikinci aşamada gelecek. Çağrı unutulursa iş görünmez.
-   - B: Kayda adı yazılan işler. Kaynak ya da test paketi satırında "Muayene firması" sütunu olur; kalite mühendisi doldurur, tabloda toplu doldurabilir. Daha erken çalışır, ama boş kalan iş görünmez.
-   - Önerim: Sahada düzenli muayene çağrısı yapılıyorsa A, yapılmıyorsa B. Sizde başka türlü yürüyorsa (görev verilerek, ya da muayene planında yazdığı için) onu yazın.
-   - İkinci yarısı: Bir kaynak bu firmaya açılınca onun WPS'i, kaynakçının belgesi ve NDT raporu da açılsın mı? Hangilerini istediğinizi yazın. Kendiliğinden açılmazlar. Önerim: üçü de, yalnız o işe ait olanlar. A seçilirse bunlar da çağrılarla birlikte ikinci aşamada gelir.
-   - Beklemenin bedeli: Öteki işler durmaz. Cevap gelene kadar firma yalnız sorumlusu olduğu ya da kendi açtığı uygunsuzluk, punch ve benzeri kayıtları görür.
-
-2. **Taşeron WPS, hat ve izometri kayıtlarına bakabilsin mi?** Bu kayıtlarda firma yazmaz. Hazır rolde taşeron izometriyi açamıyor, yalnız numarasını görüyor.
-   - A: Evet, hepsini açıp baksın, değiştiremesin. Çizimi ve WPS'i programdan görür.
-   - B: Yalnız kendi kaynaklarının geçtiklerini açsın. Öteki taşeronun işi görünmez, ama henüz kaynağı girilmemiş bir izometriyi de göremez.
-   - Önerim: A. Bu cevap yalnız taşeron içindir; muayene firması bütün listeleri görmez.
-   - Beklemenin bedeli: Hazır paketlerdeki roller tamamlanamaz.
-
-3. **NDT firması, kendisine gönderilen talepteki kaynağın hangi bilgilerini görsün?** NDT firması yalnız kendisine gönderilen talepleri görecek. Soru, o taleplerdeki kaynaklar.
-   - A: Film çekmek için gerekenler: çap, kalınlık, malzeme ve boru sınıfı, kaynak tipi, yer. Kaynakçının adı ve öteki muayene sonuçları görünmez, hiçbir şeyi değiştiremez.
-   - B: Yalnız kaynak numarası. Gerekli ölçüleri talep yazısında ya da ayrıca siz verirsiniz.
-   - İkisinde de NDT firması kaynağın hangi taşerona ait olduğunu görür.
-   - Önerim: A. Listede eksik ya da fazla olan varsa yazın.
-   - Beklemenin bedeli: 2. soruyla aynı. Hazır paketteki rol bugün yanlış kurulu; olduğu gibi kalırsa bu firma kendisine gönderilen talebi bile göremez.
-
-4. **Taşeron, NDT raporunun kendisini açabilsin mi?** Bir raporda birden çok taşeronun kaynağı varsa rapor dosyası hepsinin sonucunu gösterir; program dosyanın bir bölümünü gizleyemez.
-   - A: Hayır. Kendi kaynağının sonucunu, rapor numarasını ve hatayı Weld Log satırında görür. (Bu sütunlar NDT raporlarıyla birlikte ikinci aşamada dolacak.)
-   - B: Evet. Ama aynı rapordaki öteki taşeronların sonucunu da görür.
-   - Önerim: A. Sizde her rapor tek taşerona kesiliyorsa B'yi seçin, sakıncası kalmaz.
-   - Beklemenin bedeli: 2. soruyla aynı.
-
-5. **Projede görevi olmayan hesap sahibi kayıtları değiştirebilsin mi?** Hesap sahibi bütün projeleri zaten görüyor ve yönetiyor. Soru, kaynak ya da punch gibi kayıtları değiştirmesi.
-   - A: Görsün, dışa aktarsın, kişileri ve rolleri yönetsin; kayıt değiştirecekse önce bir düğmeyle kendine projede rol versin. Kimin hangi görevle değiştirdiği belli olur. Paketi kuran kişi bu rolü zaten alır.
-   - B: Rol almadan her kaydı değiştirebilsin. Daha hızlıdır, ama geçmişte projede görevi olmayan birinin değişikliği görünür.
-   - İkisinde de muayene onaylamak için rol gerekir.
+1. **Bir NDT raporunda birden çok taşeronun kaynağı varsa, rapor dosyasını taşeronlar açabilsin mi?** Taşeron raporu açabilir dediniz, ama öteki taşeronların işini göremez de dediniz. Rapor dosyası ikiye bölünemez: açılırsa hepsinin sonucu görünür.
+   - A: Kapalı kalsın. Taşeron programda yalnız kendi kaynaklarının sonucunu görür. Raporun tamamı kendisininse dosyayı açar.
+   - B: Açılsın. Öteki taşeronların sonucunu da görür.
    - Önerim: A.
-   - Beklemenin bedeli: Yok; sonradan değiştirmek kolaydır.
+   - Beklemenin bedeli: yok; cevap gelene kadar A çalışır.
 
-6. **Bir kaynak başka taşerona geçince, yeni taşeron eski dönemin geçmişini görsün mü?** Geçmiş: kim, ne zaman, neyi değiştirdi. Eski taşeron o kaydı artık göremez.
-   - A: Evet, hepsini görsün. Kaynağın başına ne geldiği tek yerde durur. Ne yapıldığını ve tarihini görür, ama eski taşeronun kişileri adlarıyla değil "başka firmadan bir kişi" diye görünür (projedeki kişileri kimin göreceği sorusuna A dediyseniz).
-   - B: Yalnız kendisine geçtikten sonrasını görsün. Eski taşeronun yaptıkları gizli kalır, ama yeni taşeron eski bir hatanın kaynağını programdan bulamaz.
+2. **İki firmanın WPS'i aynı numarayı taşıyabilir mi?** Örneğin iki taşeronun da kendi "WPS-001"i olabilir mi?
+   - A: Hayır, projede her WPS numarası bir kez kullanılır.
+   - B: Evet, her firmanın kendi numaralaması var. Program numarayı firmayla birlikte ayırt eder.
+   - Önerim: Sahada karşılaşıyorsanız B, yoksa A. PQR için de aynı kural geçerli olur.
+   - Beklemenin bedeli: cevap gelene kadar A çalışır. Programa ilk WPS'ler girilmeden önce karar verilmeli; sonradan değiştirmek zahmetlidir.
+
+3. **Taşeronun kendi WPS ve PQR'ını programa kim girsin?**
+   - A: Ana yüklenicinin kaynak mühendisi. Belgeler tek elden, denetlenerek girer.
+   - B: Taşeron kendisi girsin.
    - Önerim: A.
-   - Beklemenin bedeli: Yok; geçmiş ekranı gelene kadar vakit var.
+   - Beklemenin bedeli: yok; cevap gelene kadar A çalışır, sonradan değiştirmek kolaydır.
+
+4. **Sahada montaj yapan taşeron, atölyede başka bir taşeronun hazırladığı spool'u listede görsün mü?** Montaj için hangi spool'un hazır olduğunu bilmesi gerekebilir. Spool'un kaynakları ve muayene sonuçları her durumda kapalı kalır.
+   - A: Hayır. Hazır olanı ana yüklenici söyler. "Öteki taşeronun işini görmez" kararınıza tam uyar.
+   - B: Evet, yalnız kendisine verilen izometrilerin spool'larını; numarasını ve ne kadarının bittiğini görür.
+   - Önerim: B, çünkü montaj ekibi spool'u teslim almadan işe başlayamaz.
+   - Beklemenin bedeli: yok; cevap gelene kadar A çalışır.
 
 Bilgi olsun diye, karar istemeyen dört şey:
 
@@ -74,7 +48,6 @@ Bunlar için şimdi karar gerekmiyor. Her birinin yanında ne zaman yeniden ele 
 - **Bireysel ya da kurumsal firma hesabı ayrımı** (23. karar): Faz 3'te, fiyat paketi olarak.
 - **Firma hesabı açma izninin nasıl tutulacağı** (19. karar): en geç ilk gerçek kullanıcılardan önce; önce tasarımı yazılıp denetlenir.
 - **Kayıt kapalıyken davetle kayıt:** kayıt ayarla kapatılmışsa kullanıcı hesabı olmayan davetli kaydolabilsin mi. Tasarım bugün "hayır" sayıyor; pilotta kayıt açık olduğu için acelesi yok. Kaydı kapalı ilk kurulumdan önce.
-- **"Kendisine atanan iş" neye bakılarak belirlenir** (20. karar): rollerin ve yetkilerin uygulandığı iş (İş 4) tasarlanırken size saha sorusu olarak sorulacak.
 
 ## Verilen kararlar
 
@@ -129,7 +102,7 @@ Aynı gün, hazır paketlerin projeye kurulmasıyla ilgili üç karar önerildi�
 
 ### 22 Aralık 2026
 
-Davet ve üyelikle ilgili dokuz karar önerildiği gibi (hepsi A) onaylandı. 28 ile 35 arası İş 3'ün dördüncü parçasında (3d) uygulandı; 35. karardaki gizleme işi henüz yazılmadı, ilk gerçek kullanıcıdan önce yazılacak (`docs/bekleme-listesi.md`). Kayıt: `docs/kararlar/0013-davet-ve-uyelik.md`, "Proje sahibinin onayladığı iş kararları". Aynı gün bir saha sorusu da cevaplandı (37).
+Davet ve üyelikle ilgili dokuz karar önerildiği gibi (hepsi A) onaylandı. 28 ile 35 arası İş 3'ün dördüncü parçasında (3d) uygulandı; 35. karardaki gizleme işi henüz yazılmadı, ilk gerçek kullanıcıdan önce yazılacak (`docs/bekleme-listesi.md`). Kayıt: `docs/kararlar/0013-davet-ve-uyelik.md`, "Proje sahibinin onayladığı iş kararları". Aynı gün bir saha sorusu (37) ve roller ve yetkilerle ilgili bütün sorular (38 ile 46) da cevaplandı.
 
 28. **Projeye kişiyi kim davet eder ve çıkarır.** Hesap sahibi ve o projenin "Proje yöneticisi". Proje yöneticisi başka bir proje yöneticisi atayamaz, hesap sahibine dokunamaz.
 29. **Hesap sahibi öteki hesap sahibini çıkarabilir.** Firma hesabını açan kişi de buna dahildir. Kimin kimi çıkardığı öteki sahiplere görünür. Son hesap sahibi çıkarılamaz (15. karar).
@@ -141,6 +114,18 @@ Davet ve üyelikle ilgili dokuz karar önerildiği gibi (hepsi A) onaylandı. 28
 35. **Katılmayan davetlinin e-postası 90 gün sonra gizlenir.** Davetin yapıldığı bilgisi kalır. Hukuki yönü danışmana sorulacak.
 36. **Yeni sayı sınırları programa geçti.** 17. karardaki 3 firma hesabı ve 10 proje sınırı, davet işinden önce ayrı küçük bir parça olarak uygulandı. Sınıra takılan kişi yalnız sınıra ulaştığını görür; "destek ile iletişime geçin" cümlesi kaldırıldı, çünkü sınırı istekle artırma yolu henüz yok.
 37. **Bir kişi aynı projede tek firma adına çalışır.** Saha cevabınız: kişi aynı anda iki firmada çalışmaz. Davet tasarımı buna göre yazılıdır; kişinin projede tek firması olur. Kişi firma değiştirirse üyeliğindeki firma ve rol değiştirilir.
+
+Aşağıdaki dokuz karar rollerin ve yetkilerin uygulandığı işte (İş 4) hazır paketlere ve programa yazılacak. **Bugün kodda yoklar** (44. karardaki düğme hariç); çoğunun sonucunu kayıt tabloları gelince göreceksiniz. Kayıt: `docs/kararlar/0014-yetki-katmani.md`.
+
+38. **Muayene firmasına işi projenin kalite ekibi atar.** Atama açık bir işlemdir: yetkili kişi kaynağı, test paketini ya da kaynakçı testini seçip firmaya atar, isterse toplu. Kimin ne zaman atadığı geçmişte görünür, yanlış atama geri alınır. Atanmayan işi firma hiç görmez. Hazır rollerde bu yetki "Kalite mühendisi" ve "Proje yöneticisi"ndedir; "Roller" ekranından değiştirilebilir. Firmanın işi kendi inspektörlerine bölmesi yoktur: atanan işi firmanın bütün kişileri görür. (20. kararın açık kalan sorusu böyle kapandı.)
+39. **Atanan kaynakla birlikte açılanlar.** Kaynağın Weld Log bilgisi, WPS'i, PQR'ı, kaynakçısının belgesi ve NDT raporu; yalnız o işe ait olanlar.
+40. **WPS ve PQR'ın sahibi vardır.** Ana firmanın WPS ve PQR'larını bütün taşeronlar görür. Bir taşeronun kendi WPS ve PQR'ını yalnız o taşeron, ana firma ve işveren görür; muayene firması ancak kendisine atanan işteyse. Belgeye "Sahibi" alanı eklenir ve doldurulması zorunludur; sahibi yazılmamış belge taşeronlara gösterilmez.
+41. **Taşeron öteki taşeronların işini görmez; izometriye taşeron yazılır.** İzometride iki yer olur: "İmalat taşeronu (atölye)" ve "Montaj taşeronu (saha)"; aynı firma da olabilir. Tabloda toplu verilir. Taşeron kendisine verilen izometriyi, kaynağı girilmeden önce de görür. Hatta ayrıca taşeron yazılmaz: taşeron, izometrisi kendisine verilmiş hatları görür.
+42. **NDT firması yalnız kendisine gönderilen talepleri görür.** Talepteki kaynaktan çap, kalınlık, malzeme, boru sınıfı, kaynak tipi ve yer görünür; kaynakçının adı ve öteki sonuçlar görünmez. Kaynak numarasını ve taşeronun adını da görür.
+43. **Taşeron, NDT raporunu açabilir.** İçinde kendi kaynağı olan raporu görür, değiştiremez. Raporda başka taşeronun kaynağı da varsa dosyanın açılıp açılmayacağı yukarıdaki 1. sorudur; cevap gelene kadar dosya kapalıdır, kendi kaynaklarının sonucunu yine görür.
+44. **Projede görevi olmayan hesap sahibi** her şeyi görür, dışa aktarır, kişileri ve rolleri yönetir; kayıt değiştirmek için önce kendine rol verir. Bunun düğmesi programda var.
+45. **Hesap sahibi, kendine başka bir tarafın rolünü verirken tarafını da seçer.** İşveren, taşeron ya da üçüncü taraf rolü tarafsız alınamaz. Önceden tarafsız alınmış rol silinmez, ama taraf seçilene kadar yetki vermez.
+46. **Kaynak başka taşerona geçince yeni taşeron bütün geçmişi görür.** Eski taşeronun kişileri "başka firmadan bir kişi" diye görünür. Eski taşeron kaydı artık göremez.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
