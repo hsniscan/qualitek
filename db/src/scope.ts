@@ -3,6 +3,12 @@
 // only then is the scope written with set_config(..., true), which ends with the transaction
 // (commit, rollback or a broken connection alike). Never a session-level SET: a pooled connection
 // would carry one request's scope into the next.
+// A route that writes records asks for the project row FOR SHARE (`projectLock`). The lock comes
+// first and who is asking and the current definition are read after it: the paths that change them
+// hold the same row FOR NO KEY UPDATE, so a write either ends before the change or sees it. Such a
+// scope locks no account row and calls no function that does, or that locks the project more
+// strongly: that would turn the lock order round. No other route asks for the lock, because their
+// functions lock for themselves, the account row first.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import type { Database } from './kysely.ts'
@@ -21,6 +27,12 @@ export type AccountRole = (typeof ACCOUNT_ROLES)[number]
 export const PROJECT_STATUSES = ['active', 'archived'] as const
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
 
+/** What was read under the lock of a scope that asked for `projectLock`. */
+export interface LockedProject {
+  /** The version a record is validated against and written with; null: nothing may be written. */
+  readonly definitionVersionId: string | null
+}
+
 /** Who is working in which project, as app_project_access answered inside the transaction. */
 export interface ProjectScope {
   readonly userId: string
@@ -34,6 +46,8 @@ export interface ProjectScope {
   readonly partyId: string | null
   readonly projectStatus: ProjectStatus
   readonly hasDefinition: boolean
+  /** Only in a scope that asked for `projectLock`; everything above was read under it too. */
+  readonly locked?: LockedProject
 }
 
 export type ScopeMode = 'read' | 'write'
@@ -47,6 +61,12 @@ export interface ScopeRequest {
   readonly projectId: string
   /** `read` runs the transaction READ ONLY. */
   readonly mode: ScopeMode
+  /**
+   * `share` for a route that writes records, and only for one (decision 0011 §4): locks the project
+   * row before `fn` until the transaction ends. Needs mode `write`. The wait is one statement, so
+   * the pool's statement_timeout bounds it (then 503 service_busy).
+   */
+  readonly projectLock?: 'share'
 }
 
 /** Thrown when runInProjectScope is called while a scope is already open in the same call chain. */
@@ -109,12 +129,45 @@ function scopeOf(row: AccessRow, request: ScopeRequest): ProjectScope {
   }
 }
 
+/** Asks in a statement of its own, so the answer is as new as the moment it is asked. */
+async function readAccess(
+  trx: Transaction<Database>,
+  request: ScopeRequest,
+): Promise<ProjectScope | null> {
+  const access = await sql<AccessRow>`
+    select account_id, account_role, is_member, role_keys, party_id, project_status,
+           has_definition
+      from public.app_project_access(${request.tokenHash}, ${request.projectId}::uuid)`.execute(trx)
+  if (access.rows.length > 1) throw broken('more than one row')
+  const row = access.rows[0]
+  return row === undefined ? null : scopeOf(row, request)
+}
+
+/** Locks the project row and then asks everything again: what came before the wait may be old. */
+async function lockAndReadAgain(
+  trx: Transaction<Database>,
+  request: ScopeRequest,
+): Promise<ProjectScope | null> {
+  // After a wait this statement returns the row as the change it waited for left it.
+  const project = await trx
+    .selectFrom('project')
+    .select('current_definition_id')
+    .where('id', '=', request.projectId)
+    .forShare()
+    .executeTakeFirst()
+  if (project === undefined) return null
+  const scope = await readAccess(trx, request)
+  if (scope === null) return null
+  return { ...scope, locked: { definitionVersionId: project.current_definition_id } }
+}
+
 /**
  * Runs `fn` inside the project, or returns null (nothing run) when the session may not enter it:
  * the project does not exist, the user cannot see it, its account is not active or the session is
- * no longer valid, all alike. Isolation stays READ COMMITTED; `read` makes the transaction READ
- * ONLY. If `fn` throws, the transaction rolls back and the error propagates. Not re-entrant: a call
- * inside an open scope throws NestedScopeError before touching the database.
+ * no longer valid, all alike. With `projectLock` that is asked before the lock (who may not enter
+ * waits for nothing) and again under it. Isolation stays READ COMMITTED; `read` makes the
+ * transaction READ ONLY. If `fn` throws, the transaction rolls back and the error propagates. Not
+ * re-entrant: a call inside an open scope throws NestedScopeError before touching the database.
  */
 export async function runInProjectScope<T>(
   db: Kysely<Database>,
@@ -123,23 +176,21 @@ export async function runInProjectScope<T>(
 ): Promise<{ readonly value: T } | null> {
   if (openScope.getStore() !== undefined) throw new NestedScopeError()
   if (!UUID.test(request.projectId)) throw new Error('runInProjectScope: malformed project id')
+  if (request.projectLock !== undefined && request.mode !== 'write') {
+    throw new Error('runInProjectScope: a read scope cannot lock the project')
+  }
   const builder = db.transaction()
   const transaction = request.mode === 'read' ? builder.setAccessMode('read only') : builder
   return openScope.run(true, () =>
     transaction.execute(async (trx) => {
-      const access = await sql<AccessRow>`
-        select account_id, account_role, is_member, role_keys, party_id, project_status,
-               has_definition
-          from public.app_project_access(${request.tokenHash}, ${request.projectId}::uuid)`.execute(
-        trx,
-      )
-      if (access.rows.length > 1) throw broken('more than one row')
-      const row = access.rows[0]
-      if (row === undefined) return null
-      const scope = scopeOf(row, request)
+      const entered = await readAccess(trx, request)
+      if (entered === null) return null
       await sql`
-        select pg_catalog.set_config('app.account_id', ${scope.accountId}, true),
-               pg_catalog.set_config('app.project_id', ${scope.projectId}, true)`.execute(trx)
+        select pg_catalog.set_config('app.account_id', ${entered.accountId}, true),
+               pg_catalog.set_config('app.project_id', ${entered.projectId}, true)`.execute(trx)
+      const scope =
+        request.projectLock === undefined ? entered : await lockAndReadAgain(trx, request)
+      if (scope === null) return null
       return { value: await fn(trx as ScopedDb, scope) }
     }),
   )

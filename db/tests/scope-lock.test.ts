@@ -1,0 +1,339 @@
+// The project scope of a route that writes records (decision 0011 §4): it locks the project row FOR
+// SHARE and only then reads who is asking and what the current definition is. On real connections:
+// the change commits while the scope waits for its lock, or waits for the write. The scope runs as
+// the application role; the owner only prepares, reads and makes the changes no function makes.
+import type pg from 'pg'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { newUserWithSession } from './helpers/accounts.ts'
+import type { User } from './helpers/accounts.ts'
+import {
+  beginScope,
+  install,
+  installLock,
+  uninstallRoles,
+  writeRecord,
+  writeRevert,
+} from './helpers/install.ts'
+import type { InstallRows } from './helpers/install.ts'
+import { setRoles } from './helpers/invitations.ts'
+import { gate, lockScene, openLane } from './helpers/lock-paths.ts'
+import type { Gate, Lane, LockScene } from './helpers/lock-paths.ts'
+import { backendPid, newFirm, untilWaiting } from './helpers/membership.ts'
+import type { Firm } from './helpers/membership.ts'
+import { memberDeactivate, memberRow, memberSet, personRemove } from './helpers/people-members.ts'
+import { ROLES } from './helpers/people.ts'
+import { createKysely } from '../src/kysely.ts'
+import { runInProjectScope } from '../src/scope.ts'
+import type { ProjectScope, ScopeRequest } from '../src/scope.ts'
+import { createScratchDatabase, teardown, withClient } from '../src/testing/scratch.ts'
+import type { ScratchDatabase } from '../src/testing/scratch.ts'
+
+let db: ScratchDatabase
+let owner: pg.Client
+let app: pg.Client
+let writer: Lane | undefined
+let other: Lane | undefined
+
+beforeAll(async () => {
+  db = await createScratchDatabase()
+  owner = await db.owner()
+  app = await db.app()
+  writer = await openLane(db)
+  other = await openLane(db)
+})
+
+afterAll(async () => {
+  await writer?.end()
+  await other?.end()
+  await teardown([app, owner], db)
+})
+
+const lane = (l: Lane | undefined): Lane => {
+  if (l === undefined) throw new Error('lane not ready')
+  return l
+}
+
+const request = (at: Firm, by: User): ScopeRequest => ({
+  tokenHash: by.token,
+  userId: by.id,
+  projectId: at.projectId,
+  mode: 'write',
+  projectLock: 'share',
+})
+
+/** A route that writes one record: the scope it saw, or null when it was not let in. */
+const write = async (
+  at: Firm,
+  by: User,
+  l: Lane = lane(writer),
+  beforeEnd: () => Promise<void> = () => Promise.resolve(),
+): Promise<ProjectScope | null> => {
+  const result = await runInProjectScope(l.kysely, request(at, by), async (_tx, scope) => {
+    const definition = scope.locked?.definitionVersionId
+    if (typeof definition === 'string') await writeRecord(l.client, by, at, definition)
+    await beforeEnd()
+    return scope
+  })
+  return result?.value ?? null
+}
+
+const records = async (at: Firm): Promise<number> => {
+  const r = await owner.query('select 1 from record where project_id = $1', [at.projectId])
+  return r.rowCount ?? 0
+}
+
+type Change = (client: pg.Client, s: LockScene) => Promise<unknown>
+
+/** The change is made and not committed; the write begins and waits for it; then it commits. */
+async function writeBehind(
+  s: LockScene,
+  by: User,
+  first: () => Promise<pg.Client>,
+  change: Change,
+): Promise<ProjectScope | null> {
+  return withClient(first, async (changer) => {
+    await changer.query('begin')
+    await change(changer, s)
+    const waiting = write(s.at, by)
+    await untilWaiting(owner, lane(writer).pid)
+    await changer.query('commit')
+    return waiting
+  })
+}
+
+const lockRow = (client: pg.Client, s: LockScene): Promise<unknown> =>
+  client.query('select 1 from project where id = $1 for no key update', [s.at.projectId])
+
+describe('the change was there first: the scope waits and then reads it', () => {
+  const GONE: readonly (readonly [string, 'app' | 'owner', Change])[] = [
+    [
+      'taken out of the project',
+      'app',
+      async (c, s) => {
+        expect(await memberDeactivate(c, s.manager.token, s.at.projectId, s.member)).toBe(
+          'deactivated',
+        )
+      },
+    ],
+    [
+      'taken out of the company account',
+      'app',
+      async (c, s) => {
+        expect(await personRemove(c, s.at.boss.token, s.at.accountId, s.person.id)).toMatchObject({
+          outcome: 'removed',
+        })
+      },
+    ],
+    [
+      'the session is ended',
+      'owner',
+      async (c, s) => {
+        await lockRow(c, s)
+        await c.query('update app_session set revoked_at = now() where user_id = $1', [s.person.id])
+      },
+    ],
+    [
+      'the company account is suspended',
+      'owner',
+      async (c, s) => {
+        await lockRow(c, s)
+        await c.query(`update account set status = 'suspended' where id = $1`, [s.at.accountId])
+      },
+    ],
+  ]
+
+  it.each(GONE)('%s: nothing runs, nothing is written', async (_name, who, change) => {
+    const s = await lockScene(app, owner)
+    // Control: the same person writes before.
+    expect(await write(s.at, s.person)).not.toBeNull()
+    expect(await writeBehind(s, s.person, db[who], change)).toBeNull()
+    expect(await records(s.at)).toBe(1)
+  })
+
+  it('other roles: the write goes on with what the person has now', async () => {
+    const s = await lockScene(app, owner)
+    const before = await write(s.at, s.person)
+    expect(before).toMatchObject({ roleKeys: ['viewer'], partyId: s.party })
+    const after = await writeBehind(s, s.person, db.app, async (c) => {
+      const { token } = s.manager
+      expect(await memberSet(c, token, s.at.projectId, s.member, ['client_qc'], s.party)).toBe(
+        'updated',
+      )
+    })
+    expect(after).toMatchObject({ roleKeys: ['client_qc'], partyId: s.party, isMember: true })
+  })
+
+  it('another version is current: the write gets that one', async () => {
+    const s = await lockScene(app, owner)
+    const scope = await writeBehind(s, s.person, db.owner, async (c) => {
+      await lockRow(c, s)
+      await setRoles(c, s.at, ROLES)
+    })
+    const now = await owner.query<{ id: string }>(
+      'select current_definition_id as id from project where id = $1',
+      [s.at.projectId],
+    )
+    expect(now.rows[0]?.id).not.toBe(s.rows.versionId)
+    expect(scope).toMatchObject({
+      hasDefinition: true,
+      locked: { definitionVersionId: now.rows[0]?.id },
+    })
+  })
+
+  it('the project is archived: the scope says so', async () => {
+    const s = await lockScene(app, owner)
+    const scope = await writeBehind(s, s.person, db.owner, (c) =>
+      c.query(`update project set status = 'archived' where id = $1`, [s.at.projectId]),
+    )
+    expect(scope).toMatchObject({ projectStatus: 'archived' })
+  })
+
+  it('the installation is undone: no definition, and no record is left in the project', async () => {
+    const at = await newFirm(app)
+    const rows: InstallRows = await install(app, at.boss, at, { roles: ROLES })
+    await withClient(db.app, async (reverter) => {
+      await beginScope(reverter, at)
+      expect(await installLock(reverter, at.boss.token, at.projectId)).toMatchObject({
+        outcome: 'locked',
+      })
+      const waiting = write(at, at.boss)
+      await untilWaiting(owner, lane(writer).pid)
+      const revertId = await writeRevert(reverter, at.boss, at, rows)
+      expect(await uninstallRoles(reverter, at.boss.token, at.projectId, revertId)).toMatchObject({
+        outcome: 'cleared',
+      })
+      await reverter.query('commit')
+      expect(await waiting).toMatchObject({
+        hasDefinition: false,
+        roleKeys: [],
+        locked: { definitionVersionId: null },
+      })
+    })
+    expect(await records(at)).toBe(0)
+  })
+})
+
+/** A write that has done its work and keeps its transaction open. */
+interface OpenWrite {
+  readonly finish: () => Promise<ProjectScope | null>
+}
+
+/** What the open writes wait for; let go after every test, so a failed one keeps no connection. */
+let holding: readonly Gate[] = []
+afterEach(() => {
+  for (const held of holding) held.open()
+  holding = []
+})
+
+async function openWrite(at: Firm, by: User, l: Lane): Promise<OpenWrite> {
+  const [worked, held] = [gate(), gate()]
+  holding = [...holding, held]
+  const result = write(at, by, l, () => {
+    worked.open()
+    return held.opened
+  })
+  await Promise.race([worked.opened, result])
+  return {
+    finish: () => {
+      held.open()
+      return result
+    },
+  }
+}
+
+describe('the write was there first', () => {
+  it('taking the person out waits for it and then ends the membership', async () => {
+    const s = await lockScene(app, owner)
+    const { at, person } = s
+    await withClient(db.app, async (manager) => {
+      const pid = await backendPid(manager)
+      const open = await openWrite(at, person, lane(writer))
+      const removal = memberDeactivate(manager, s.manager.token, at.projectId, s.member)
+      await untilWaiting(owner, pid)
+      expect(await open.finish()).toMatchObject({ isMember: true })
+      expect(await removal).toBe('deactivated')
+    })
+    expect(await records(at)).toBe(1)
+    expect(await write(at, person)).toBeNull()
+  })
+
+  it('a person whose writes overlap is taken out in the first gap; the next write is refused', async () => {
+    const s = await lockScene(app, owner)
+    const { at, person } = s
+    await withClient(db.app, async (manager) => {
+      const pid = await backendPid(manager)
+      const first = await openWrite(at, person, lane(writer))
+      const removal = memberDeactivate(manager, s.manager.token, at.projectId, s.member)
+      await untilWaiting(owner, pid)
+      // A write waits neither for another write nor for somebody who waits for one.
+      const second = await openWrite(at, person, lane(other))
+      expect(await first.finish()).not.toBeNull()
+      // So the removal waits for the second one now: nobody is taken out under a write.
+      await untilWaiting(owner, pid)
+      expect((await memberRow(owner, at.projectId, person)).active).toBe(true)
+      expect(await second.finish()).not.toBeNull()
+      expect(await removal).toBe('deactivated')
+    })
+    expect(await records(at)).toBe(2)
+    expect(await write(at, person)).toBeNull()
+    expect(await records(at)).toBe(2)
+  })
+
+  it('undoing the installation waits for it and then finds the record', async () => {
+    const s = await lockScene(app, owner)
+    const { at } = s
+    await withClient(db.app, async (reverter) => {
+      const pid = await backendPid(reverter)
+      const open = await openWrite(at, at.boss, lane(writer))
+      await beginScope(reverter, at)
+      const lock = installLock(reverter, at.boss.token, at.projectId)
+      await untilWaiting(owner, pid)
+      await open.finish()
+      expect(await lock).toMatchObject({ outcome: 'locked' })
+      const seen = await reverter.query('select 1 from record where project_id = $1', [
+        at.projectId,
+      ])
+      expect(seen.rowCount).toBe(1)
+      await reverter.query('rollback')
+    })
+  })
+})
+
+describe('who does not lock and does not wait', () => {
+  it('somebody who may not enter is refused before the lock', async () => {
+    const s = await lockScene(app, owner)
+    const stranger = await newUserWithSession(app)
+    await withClient(db.owner, async (holder) => {
+      await holder.query('begin')
+      await holder.query('select 1 from project where id = $1 for update', [s.at.projectId])
+      // Answered while the row is locked: a scope that waited would never come back.
+      expect(await write(s.at, stranger)).toBeNull()
+      await holder.query('rollback')
+    })
+  })
+
+  it('a scope that does not ask for the lock says that it holds none', async () => {
+    const s = await lockScene(app, owner)
+    const { tokenHash, userId, projectId } = request(s.at, s.person)
+    for (const mode of ['read', 'write'] as const) {
+      const result = await runInProjectScope(
+        lane(writer).kysely,
+        { tokenHash, userId, projectId, mode },
+        (_tx, scope) => Promise.resolve(scope),
+      )
+      expect(result?.value).toMatchObject({ hasDefinition: true })
+      expect(result?.value).not.toHaveProperty('locked')
+    }
+  })
+
+  it('a read scope cannot ask for it: refused before the database is touched', async () => {
+    const s = await lockScene(app, owner)
+    const connect = (): Promise<never> => Promise.reject(new Error('the database was touched'))
+    const untouched = createKysely({ connect } as unknown as pg.Pool)
+    await expect(
+      runInProjectScope(untouched, { ...request(s.at, s.person), mode: 'read' }, () =>
+        Promise.resolve(1),
+      ),
+    ).rejects.toThrow('a read scope cannot lock the project')
+  })
+})
