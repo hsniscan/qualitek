@@ -133,7 +133,8 @@ describe('app_account_events', () => {
     await withClient(db.app, async (early) => {
       // This transaction, and with it now(), starts before the removal below.
       await early.query('begin')
-      await early.query('select now()')
+      // A Date has whole milliseconds: without the wait both times can fall into the same one.
+      await early.query('select now(), pg_sleep(0.02)')
       const { outcome } = await ownerRemove(app, at.boss.token, at.accountId, person.id)
       expect(outcome).toBe('removed')
       const again = await ownerAdd(early, at.boss.token, at.accountId, person.id)
