@@ -1,5 +1,7 @@
 # Ekran taslakları
 
+**Görünüm 22 Aralık 2026'da değişti** (`docs/kararlar/0015-arayuz-gorunumu.md`): renkler, yazı, köşeler ve menünün yeri oradan okunur. Aşağıdaki taslaklar ekranların **içeriği ve düzeni** için geçerlidir, görünümleri için değil.
+
 Geçerli taslaklar Claude'daki "Qualitek ekran taslakları v2" tasarım tuvalindedir:
 https://claude.ai/artifact/RnrBxp86eA5GuJmzWSN7KK
 
@@ -25,38 +27,18 @@ Ekranlar tek tek çizim değil, bir sistemdir: bir kabuk, görünüm tipi başı
 
 ## Gezinme kuralı (karar 0002)
 
-- Üst çubuk: ürün işareti, proje seçici, disiplin seçici (kurulu `discipline` paketleri), bildirimler, ayarlar, kullanıcı.
-- Sol menü: yalnız modüller, iki grup halinde. Üstte seçili disiplinin modülleri, altta "Ortak" başlığıyla `shared` paketlerin modülleri. Alt menü olmaz.
+- Üst çubuk yoktur (karar 0015). Sol menünün başında ürün işareti, proje seçici ve disiplin seçici (kurulu `discipline` paketleri), altında kullanıcı, bildirimler ve ayarlar durur.
+- Sol menünün ortası: yalnız modüller, iki grup halinde. Üstte seçili disiplinin modülleri, altta "Ortak" başlığıyla `shared` paketlerin modülleri. Alt menü olmaz.
 - Modülün görünümleri her zaman sayfa içinde sekmedir. Sığmayan sekmeler "Diğer" düğmesinin altına girer; etkin sekme her zaman görünür kalır.
 - Menüde olmayan görünümler (formlar, detaylar) başka görünümlerden açılır.
 
 ## Sayfa düzeni
 
-Üst çubuk ile içerik arasında en çok iki satır bulunur: modül başlığı ve sekmeler, sonra tek araç çubuğu (solda arama, süzgeçler ve kayıtlı süzgeçler; sağda işlemler). İçeriğin altında en çok bir durum satırı vardır (sayılar, seçim bilgisi, sayfalama). Toplu seçim gibi durumlar yeni satır eklemez, araç çubuğunun yerini alır. Geçici bildirim içeriğin üstünde belirir.
+Sayfanın üstü ile içerik arasında en çok iki satır bulunur: modül başlığı ve sekmeler, sonra tek araç çubuğu (solda arama, süzgeçler ve kayıtlı süzgeçler; sağda işlemler). İçeriğin altında en çok bir durum satırı vardır (sayılar, seçim bilgisi, sayfalama). Toplu seçim gibi durumlar yeni satır eklemez, araç çubuğunun yerini alır. Geçici bildirim içeriğin üstünde belirir.
 
 ## Ölçüler
 
-Bu değerlerin dışında renk ve yazı boyutu kullanılmaz.
-
-| Ad | Değer |
-| --- | --- |
-| Metin | #1B1F24 |
-| İkincil metin | #56606B |
-| Ayraç | #DDE1E6 (ayraçlar ve kart kenarları) |
-| Güçlü kenar | #848D98 (giriş alanı ve ikincil düğme kenarı; beyazda 3,36:1, hafif zeminde 3,08:1) |
-| Yüzey | #FFFFFF |
-| Hafif zemin | #F4F5F7 |
-| Vurgu | #1F4FA8 (yalnız birincil düğme, seçim, etkin sekme ve menü) |
-| Hafif vurgu | #EAF0FA |
-| Tamam | #1E6B3E, zemin #E6F4EC |
-| Bekliyor | #7A4A00, zemin #FFF1D6 |
-| Ret ya da hata | #B42318, zemin #FDECEA |
-| Başlamadı | #4A535E, zemin #EEF0F2 |
-
-- Yazı tipi Inter; dört boyut: 12, 13 (gövde ve tablo), 15 (bölüm), 20 (sayfa başlığı).
-- 4 piksellik aralık ızgarası; çubuklar 48, satır, düğme ve giriş 32, telefonda dokunma hedefi 44 piksel; köşe yarıçapı 4.
-- 1 piksellik ayraçlar; gradyan ve süsleme yok; gölge yalnız üstte açılan pencerelerde.
-- Sayılar sağa hizalı. Durum yalnız renkle değil, her zaman etiketle gösterilir.
+Renkler, yazı boyutları, aralıklar, köşeler ve yükseklikler `docs/kararlar/0015-arayuz-gorunumu.md` içindedir; onların dışında değer kullanılmaz. Sayılar sağa hizalıdır. Durum yalnız renkle değil, her zaman etiketle gösterilir.
 
 ## Hız hedefleri (karar 0009)
 
@@ -64,7 +46,7 @@ Her ekran şu sürelerle ölçülür: tıklamaya tepki 0,2 saniyenin, ekran geç
 
 ## Ortak bileşenler
 
-Kabuk üç bileşendir: üst çubuk, modül menüsü, modül başlığı ve sekmeler. Bunlara araç çubuğu, durum satırı ve durum etiketi eklenir. Tablo, bölüm kartı ve diyalog ortak stil sınıflarıdır. Kodda bunlar birer React bileşeni olur; ekranlar bileşenleri kopyalamaz, kullanır.
+Kabuk üç bileşendir: menü (kullanıcıyla birlikte), sayfa, modül başlığı ve sekmeler. Bunlara araç çubuğu, durum satırı ve durum etiketi eklenir. Tablo, bölüm kartı ve diyalog ortak stil sınıflarıdır. Kodda bunlar birer React bileşeni olur; ekranlar bileşenleri kopyalamaz, kullanır.
 
 ## Taslaklardan çıkan şema bulguları
 

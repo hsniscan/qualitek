@@ -103,7 +103,7 @@ Bir proje tanımı on dört üst düzey parçadan oluşan tek bir belgedir. Par�
 
 Form ve detay görünümleri menüye giremez; bunlar da bir modüle aittir ve başka görünümlerden açılır. Birden çok disiplinin kullandığı kayıt türleri (kaynakçı, WPS, uygunsuzluk, görev) `shared` türündeki paketlerin (`core`, `welding`) modüllerinde durur.
 
-**Gezinme.** Üst çubukta kurulu `discipline` paketleri seçilir. Sol menüde yalnız modüller vardır, iki grup halinde: üstte seçili disiplinin modülleri, altta "Ortak" başlığıyla `shared` paketlerin modülleri. Modülün görünümleri her zaman sayfa içinde sekmedir.
+**Gezinme.** Kurulu `discipline` paketleri sol menünün başındaki disiplin seçiciden seçilir. Menüde yalnız modüller vardır, iki grup halinde: üstte seçili disiplinin modülleri, altta "Ortak" başlığıyla `shared` paketlerin modülleri. Modülün görünümleri her zaman sayfa içinde sekmedir.
 
 ## Paketler
 
@@ -128,7 +128,7 @@ Paket, kurulabilen ve sürüm taşıyan birimdir; bir ya da birkaç modül içer
 | --- | --- |
 | `id` | Paket kimliği |
 | `version` | Paket sürümü |
-| `kind` | `discipline`: üst çubuktaki disiplin seçicide görünür. `shared`: her disiplinde sol menünün "Ortak" grubunda görünür |
+| `kind` | `discipline`: sol menünün başındaki disiplin seçicide görünür. `shared`: her disiplinde sol menünün "Ortak" grubunda görünür |
 | `requires` | Bu paketin kurulabilmesi için projede bulunması gereken paketler ve ana sürümleri. Paketler arası bağımlılık döngüsüzdür |
 
 Paketin önerdiği ayarlar, alıcı listeleri, gruplamalar ve roller paketle gelir. Her paket kendi rollerini önerir; bir rol tek bir pakete aittir ve `package` alanında onu taşır. Bir rol, ona atıf yapan en alttaki pakette durmak zorundadır.

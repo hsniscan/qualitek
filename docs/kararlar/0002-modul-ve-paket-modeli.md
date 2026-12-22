@@ -40,7 +40,7 @@ Paket bir proje tanımı değildir: `project` parçası yoktur, yerine bir başl
 }
 ```
 
-- `kind` iki değerden biridir: `discipline` (üst çubuktaki disiplin seçicide görünür) ya da `shared` (her disiplinde "Ortak" grubunda görünür). Modüldeki `discipline` alanı kalkar; modül `package` alanıyla paketine bağlanır.
+- `kind` iki değerden biridir: `discipline` (disiplin seçicide görünür; seçicinin yeri karar 0015 ile sol menünün başıdır) ya da `shared` (her disiplinde "Ortak" grubunda görünür). Modüldeki `discipline` alanı kalkar; modül `package` alanıyla paketine bağlanır.
 - `requires` kurulumda denetlenir: gereken paket projede yoksa kurulum reddedilir. Paketler arası bağımlılık döngüsüzdür.
 - Paketin önerdiği ayarlar, alıcı listeleri, gruplamalar ve roller paketle gelir ve kurulumda proje tanımına eklenir.
 - Proje tanımı kurulu paketleri `project.packages` altında kimlik ve sürümle kaydeder.
@@ -102,7 +102,7 @@ Paketin yeni sürümünü kurulu bir projeye taşımak bu kararın kapsamında d
 
 ### 7. Gezinme
 
-- Üst çubuk: kurulu `discipline` paketleri.
+- Disiplin seçici: kurulu `discipline` paketleri (karar 0015: üst çubuk kalktı, seçici sol menünün başında).
 - Sol menü: yalnız modüller, iki grup halinde. Üstte seçili disiplinin modülleri, altta "Ortak" başlığıyla `shared` paketlerin modülleri.
 - Modülün görünümleri her zaman sayfa içinde sekmedir. Sol menüde alt menü olmaz; şemadaki alt menü nesnesi kaldırılır ve `menu` düz bir görünüm listesi olur.
 - Menüde olmayan görünümler (formlar, detaylar) yine bir modüle aittir ve başka görünümlerden açılır.
