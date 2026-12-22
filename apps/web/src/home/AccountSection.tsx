@@ -2,27 +2,36 @@ import { memo, type ReactElement } from 'react'
 import type { Account, ProjectSummary } from '../api/projects-client.ts'
 import type { Translate } from '../messages.ts'
 import { ACCOUNT_STATUS, PROJECT_STATUS, ROLE_KEY } from '../projects/labels.ts'
-import { followLink, newProjectPath, projectPath } from '../routing/routing.ts'
+import { newProjectPath, projectPath } from '../routing/routing.ts'
+import { PlusIcon } from '../ui/icons.tsx'
 import { LinkButton, StatusTag } from '../ui/parts.tsx'
+import { LinkRow, RowList } from '../ui/rows.tsx'
+import { SectionCard } from '../ui/SectionCard.tsx'
 
 export interface AccountSectionProps {
   readonly t: Translate
   readonly account: Account
+  /** Its "new project" button is the main one on the page. */
+  readonly main?: boolean
 }
 
-/** The project code, or a dash that screen readers hear as "no code". */
-export function ProjectCode({
+/** "Etkin" only when there is nothing more to say: an archived or a waiting project says that. */
+function ProjectTags({
   t,
-  code,
+  project,
 }: {
   readonly t: Translate
-  readonly code: string | null
+  readonly project: ProjectSummary
 }): ReactElement {
-  if (code !== null) return <span className="project-code">{code}</span>
+  const status = PROJECT_STATUS[project.status]
   return (
-    <span className="project-code muted">
-      <span aria-hidden="true">{t('code_missing_mark')}</span>
-      <span className="visually-hidden">{t('code_missing')}</span>
+    <span className="project-tags">
+      {project.status === 'active' && project.setupPending ? null : (
+        <StatusTag tone={status.tone}>{t(status.key)}</StatusTag>
+      )}
+      {project.setupPending ? (
+        <StatusTag tone="pending">{t('project_setup_pending')}</StatusTag>
+      ) : null}
     </span>
   )
 }
@@ -35,39 +44,25 @@ function ProjectRow({
   readonly project: ProjectSummary
 }): ReactElement {
   return (
-    <li className="project-row">
-      <a
-        className="project-name"
-        href={projectPath(project.id)}
-        title={project.name}
-        onClick={followLink}
-      >
-        {project.name}
-      </a>
-      <ProjectCode t={t} code={project.code} />
-      <span className="project-tags">
-        {project.status === 'archived' ? (
-          <StatusTag tone={PROJECT_STATUS.archived.tone}>
-            {t(PROJECT_STATUS.archived.key)}
-          </StatusTag>
-        ) : null}
-        {project.setupPending ? (
-          <StatusTag tone="pending">{t('project_setup_pending')}</StatusTag>
-        ) : null}
-      </span>
-    </li>
+    <LinkRow className="project-row" href={projectPath(project.id)} name={project.name}>
+      {project.code === null ? null : <span className="project-code">{project.code}</span>}{' '}
+      <span className="project-zone">{project.timezone}</span>{' '}
+      <ProjectTags t={t} project={project} />
+    </LinkRow>
   )
 }
 
 function AccountBody({ t, account }: AccountSectionProps): ReactElement {
-  if (account.status !== 'active') return <p className="muted">{t('account_inactive')}</p>
-  if (account.projects.length === 0) return <p className="muted">{t('account_projects_empty')}</p>
+  if (account.status !== 'active') return <p className="card-note">{t('account_inactive')}</p>
+  if (account.projects.length === 0) {
+    return <p className="card-note">{t('account_projects_empty')}</p>
+  }
   return (
-    <ul className="project-list">
+    <RowList>
       {account.projects.map((project) => (
         <ProjectRow key={project.id} t={t} project={project} />
       ))}
-    </ul>
+    </RowList>
   )
 }
 
@@ -75,28 +70,39 @@ function AccountBody({ t, account }: AccountSectionProps): ReactElement {
 export const AccountSection = memo(function AccountSection({
   t,
   account,
+  main = false,
 }: AccountSectionProps): ReactElement {
-  const headingId = `account-${account.id}`
   const status = ACCOUNT_STATUS[account.status]
+  const headingId = `account-${account.id}`
   return (
-    <section className="account-section" data-account={account.id} aria-labelledby={headingId}>
-      <div className="section-header">
-        <div className="section-title">
-          <h2 id={headingId}>{account.name}</h2>
+    <SectionCard
+      header="strip"
+      data-account={account.id}
+      headingId={headingId}
+      title={account.name}
+      aside={
+        <>
           {account.role === null ? null : (
             <span className="role-label">{t(ROLE_KEY[account.role])}</span>
           )}
           {account.status === 'active' ? null : (
             <StatusTag tone={status.tone}>{t(status.key)}</StatusTag>
           )}
-        </div>
-        {account.canCreateProject ? (
-          <LinkButton kind="secondary" href={newProjectPath(account.id)}>
+        </>
+      }
+      action={
+        account.canCreateProject ? (
+          <LinkButton
+            kind={main ? 'primary' : 'secondary'}
+            href={newProjectPath(account.id)}
+            icon={<PlusIcon />}
+          >
             {t('project_new')}
           </LinkButton>
-        ) : null}
-      </div>
+        ) : null
+      }
+    >
       <AccountBody t={t} account={account} />
-    </section>
+    </SectionCard>
   )
 })

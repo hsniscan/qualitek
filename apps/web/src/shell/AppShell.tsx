@@ -3,7 +3,10 @@ import type { AuthUser } from '../api/auth-client.ts'
 import type { ApiError } from '../api/contract.ts'
 import { FormAlert } from '../auth/FormAlert.tsx'
 import type { Translate } from '../messages.ts'
-import { followLink, PATHS } from '../routing/routing.ts'
+import { followLink, PATHS, resolveRoute, useLocation } from '../routing/routing.ts'
+import { BrandMark } from '../ui/BrandMark.tsx'
+import { GridIcon } from '../ui/icons.tsx'
+import { initials } from './initials.ts'
 
 export interface AppShellProps {
   readonly t: Translate
@@ -12,9 +15,32 @@ export interface AppShellProps {
   readonly children?: ReactNode
 }
 
+/** The main menu. Modules join it with their own job (decision 0015, section 4). */
+function MainMenu({ t }: { readonly t: Translate }): ReactElement {
+  const { page } = resolveRoute(useLocation(), 'signedIn')
+  return (
+    <nav className="menu" aria-label={t('main_menu_label')}>
+      <ul>
+        <li>
+          <a
+            className="menu-item"
+            href={PATHS.home}
+            aria-current={page.name === 'home' ? 'page' : undefined}
+            onClick={followLink}
+          >
+            <GridIcon />
+            {t('projects_heading')}
+          </a>
+        </li>
+      </ul>
+    </nav>
+  )
+}
+
 /**
- * The signed-in frame: top bar (product, name, email, sign out) and the page below it. The
- * module menu of the application shell job replaces this later.
+ * The signed-in shell (decision 0015, section 4): a navy frame with the product name, the menu,
+ * the person and sign-out, and the page in it. The frame is a column on the left on a wide screen
+ * and one row on top on a narrow one; the order in the document is the same for both.
  */
 export function AppShell({ t, user, onSignOut, children }: AppShellProps): ReactElement {
   const [pending, setPending] = useState(false)
@@ -42,11 +68,16 @@ export function AppShell({ t, user, onSignOut, children }: AppShellProps): React
 
   return (
     <div className="app-shell">
-      <header className="top-bar">
+      <header className="frame">
         <a className="brand" href={PATHS.home} onClick={followLink}>
-          {t('app_title')}
+          <BrandMark />
+          <span className="brand-name">{t('app_title')}</span>
         </a>
+        <MainMenu t={t} />
         <div className="account" aria-label={t('account_label')} role="group">
+          <span className="avatar" aria-hidden="true">
+            {initials(user.displayName, user.locale)}
+          </span>
           <span className="account-name" title={user.displayName}>
             {user.displayName}
           </span>
@@ -55,7 +86,7 @@ export function AppShell({ t, user, onSignOut, children }: AppShellProps): React
           </span>
           <button
             type="button"
-            className="button-secondary"
+            className="button-frame"
             disabled={pending}
             onClick={() => {
               void signOut()

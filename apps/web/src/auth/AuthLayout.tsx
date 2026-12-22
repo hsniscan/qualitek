@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
 import { LOCALES, type Locale, type MessageKey, type Translate } from '../messages.ts'
+import { BrandMark } from '../ui/BrandMark.tsx'
 
 const LOCALE_NAME: Readonly<Record<Locale, MessageKey>> = {
   tr: 'locale_name_tr',
@@ -25,7 +26,10 @@ export function AuthLayout({
 }: AuthLayoutProps): ReactElement {
   return (
     <main className="auth-page">
-      <p className="auth-brand">{t('app_title')}</p>
+      <p className="brand auth-brand">
+        <BrandMark />
+        <span>{t('app_title')}</span>
+      </p>
       <section className="auth-card" aria-busy={busy}>
         {children}
       </section>

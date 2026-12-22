@@ -1,0 +1,405 @@
+/* What belongs to one page or to pages in general; cards and rows are in cards.css. */
+
+/* ---- Page parts (ui/parts.tsx) ---- */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  /* The height of a button: one that appears after loading does not move the page. */
+  min-height: var(--control-height);
+  margin-bottom: var(--space-5);
+}
+
+.page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.page-header h1 {
+  margin: 0;
+  min-width: 0;
+}
+
+.page-status {
+  display: flex;
+}
+
+/* Links that stand alone: their place says what they are, and a finger can hit them. */
+.back-link a,
+.form-actions > a,
+.empty-state > a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.back-link a:hover,
+.form-actions > a:hover,
+.empty-state > a:hover {
+  text-decoration: underline;
+}
+
+/* The arrow's own blank edge lies outside the text column. */
+.back-link .icon {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+.back-link {
+  margin: 0;
+}
+
+/* Its height is for the finger; the page starts no lower for it. */
+.back-link-top {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-1);
+}
+
+/* Reserved space while loading: same order of height as what arrives. */
+.list-placeholder,
+.page-placeholder::after,
+.form-placeholder {
+  display: block;
+  min-height: 240px;
+  border: var(--line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+/* The header strip of the first account is already in its place. */
+.list-placeholder {
+  overflow: clip;
+}
+
+.list-placeholder::before {
+  display: block;
+  height: calc(var(--control-height) + 2 * var(--space-3));
+  border-bottom: var(--line);
+  background: var(--color-subtle);
+  content: '';
+}
+
+/* A project: a bar where its name will be, then the card in its own place. */
+.page-placeholder::before {
+  display: block;
+  width: min(280px, 60%);
+  height: calc(var(--control-height) - var(--space-3));
+  margin: calc(var(--space-3) / 2) 0 calc(var(--space-5) + var(--space-3) / 2);
+  border-radius: var(--radius-tag);
+  background: var(--color-neutral-bg);
+  content: '';
+}
+
+.page-placeholder::after {
+  content: '';
+}
+
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.load-error .alert {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+.empty-state {
+  padding: var(--space-6);
+  border: var(--line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+/* ---- Projelerim ---- */
+.role-label {
+  color: var(--color-text-2);
+}
+
+.project-code,
+.project-zone {
+  overflow-wrap: anywhere;
+}
+
+/* A narrow card: the name, and one line under it. A long time zone is cut there (the project's
+   own page has it in full); on the narrowest phones the status takes a line of its own. */
+@container (width < 680px) {
+  .project-row {
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .project-row .link-row-cells {
+    gap: var(--space-1) var(--space-3);
+    font-size: var(--text-sm);
+  }
+}
+
+@container (340px <= width < 680px) {
+  .project-row .link-row-cells {
+    flex-wrap: nowrap;
+  }
+
+  /* Two labels (archived while waiting) do not fit beside the rest. */
+  .project-row .link-row-cells:has(.tag + .tag) {
+    flex-wrap: wrap;
+  }
+
+  .project-code,
+  .project-tags {
+    flex: none;
+  }
+
+  .project-code {
+    max-width: 50%;
+  }
+
+  .project-code,
+  .project-zone {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+@container (width < 340px) {
+  .project-tags {
+    flex-basis: 100%;
+  }
+}
+
+.project-code {
+  font-variant-numeric: tabular-nums;
+}
+
+.project-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* A wide card: one line per project in fixed columns. A missing code leaves its column empty. */
+@container (width >= 680px) {
+  .project-row {
+    grid-template-columns: minmax(0, 1fr) 96px 136px 140px 20px;
+  }
+
+  .project-row .link-row-cells {
+    display: contents;
+  }
+
+  .project-code,
+  .project-zone,
+  .project-tags {
+    grid-row: 1;
+    color: var(--color-text-2);
+  }
+
+  .project-code {
+    grid-column: 2;
+  }
+
+  .project-zone {
+    grid-column: 3;
+  }
+
+  .project-tags {
+    grid-column: 4;
+  }
+
+  .project-row .link-row-go {
+    grid-row: 1;
+    grid-column: 5;
+  }
+}
+
+/* ---- System status ---- */
+.system-details {
+  margin-top: var(--space-8);
+  color: var(--color-text-2);
+}
+
+.system-details summary {
+  min-height: var(--control-height);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.panel {
+  padding: var(--space-5);
+  border: var(--line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.status-list {
+  margin: 0 0 var(--space-3);
+}
+
+.status-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: var(--line);
+}
+
+.status-list dt {
+  color: var(--color-text-2);
+}
+
+.status-list dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.status-list [data-status='up'] dd {
+  color: var(--color-ok);
+}
+
+.status-list [data-status='unreachable'] dd {
+  color: var(--color-error);
+}
+
+/* ---- Forms ---- */
+.form-page,
+.notice form {
+  max-width: 520px;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+}
+
+/* Which account the form is about: a line of its own, not a part of the first field. */
+.form-page > .muted {
+  margin-bottom: var(--space-5);
+}
+
+/* Read before pressing the button under it. */
+.warning {
+  color: var(--color-pending);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---- Ready-made packages: each one a card to press ---- */
+.package-options {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.package-option {
+  position: relative;
+  padding: var(--space-3) var(--space-4);
+  border: var(--line);
+  border-radius: var(--radius-inner);
+  background: var(--color-surface);
+  transition: background-color 120ms;
+}
+
+.package-option:hover {
+  background: var(--color-subtle);
+}
+
+.package-option:has(input:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+}
+
+.package-option .choice-option {
+  gap: var(--space-3);
+  min-height: var(--space-6);
+  font-weight: var(--weight-bold);
+}
+
+.package-option input {
+  width: 20px;
+  height: 20px;
+  /* For the focus ring: the box itself is the browser's. */
+  border-radius: var(--space-1);
+}
+
+/* The label covers its card, so a press anywhere on it counts. */
+.package-option .choice-option::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.package-option:has(input[aria-disabled='true']) .choice-option,
+.package-option input[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+/* Under the name: the checkbox and its gap are kept clear. */
+.package-info {
+  padding-left: calc(20px + var(--space-3));
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.package-info p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0;
+}
+
+/* About the height of three packages, so the button does not jump when they arrive. */
+.packages-placeholder {
+  min-height: 264px;
+  margin: var(--space-3) 0 0;
+  border: var(--line);
+  border-radius: var(--radius-inner);
+  background: var(--color-surface);
+}
+
+.choice > .load-error,
+.choice > .alert {
+  margin: var(--space-3) 0 0;
+}
+
+/* ---- Dialog ---- */
+.dialog {
+  width: calc(100% - 2 * var(--space-4));
+  max-width: 440px;
+  padding: var(--space-6);
+  border: var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-frame) 24%, transparent);
+}
+
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--color-frame) 40%, transparent);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+/* System colours replace backgrounds: the chosen package and the row to open keep an edge. */
+@media (forced-colors: active) {
+  .package-option:has(input:checked) {
+    border-color: Highlight;
+  }
+}

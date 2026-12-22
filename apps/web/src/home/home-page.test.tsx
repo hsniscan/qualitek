@@ -120,7 +120,9 @@ describe('home page: Projelerim', () => {
     const rows = [...(zeta?.querySelectorAll('li') ?? [])]
     expect(rows.map((row) => row.querySelector('a')?.textContent)).toEqual(['Kuzey', 'Güney'])
     expect(rows[0]?.textContent).toContain(tr.project_setup_pending)
-    expect(rows[0]?.textContent).toContain(tr.code_missing)
+    // No code: nothing is written in its place, no dash either (decision 0015, section 5).
+    expect(rows[0]?.querySelector('.project-code')).toBeNull()
+    expect(rows[0]?.textContent).not.toMatch(/[—–]|Belirtilmemiş/)
     expect(rows[0]?.textContent).not.toContain(tr.project_status_archived)
     expect(rows[1]?.textContent).toContain(tr.project_status_archived)
     expect(rows[1]?.textContent).toContain('DS-01')
@@ -129,8 +131,73 @@ describe('home page: Projelerim', () => {
     expect(alfa?.textContent).not.toContain(tr.account_role_owner)
     expect(beta?.textContent).toContain(tr.account_status_closed)
     expect(link(tr.project_new)).toBeUndefined()
-    // A second way to create an account stays below the list.
+    // A second way to create an account stays beside the page's heading.
     expect(link(tr.account_create)?.className).toContain('button-secondary')
+    expect(link(tr.account_create)?.closest('.page-header')?.querySelector('h1')).not.toBeNull()
+  })
+
+  it('has one link in a row, the project name, and says the rest as text', async () => {
+    const { mounted } = mountHome(
+      ok({ accounts: [account({ projects: [projectSummary({ timezone: 'Asia/Baku' })] })] }),
+    )
+    await mounted
+
+    const row = getContainer().querySelector('li.project-row')
+    const links = [...(row?.querySelectorAll('a, button, [tabindex], [role]') ?? [])]
+    expect(links.map((element) => element.textContent)).toEqual([projectSummary().name])
+    expect(links[0]?.getAttribute('href')).toBe(`/projects/${PROJECT_1}`)
+    expect(row?.textContent.replace(/\s+/g, ' ')).toBe(
+      `${projectSummary().name} DS-01 Asia/Baku ${tr.project_status_active}`,
+    )
+  })
+
+  it.each([
+    [{}, ['Etkin']],
+    [{ setupPending: true }, ['Kurulum bekliyor']],
+    [{ status: 'archived' }, ['Arşivlendi']],
+    [{ status: 'archived', setupPending: true }, ['Arşivlendi', 'Kurulum bekliyor']],
+  ] as const)('labels a project with %j as %j', async (overrides, labels) => {
+    const { mounted } = mountHome(
+      ok({ accounts: [account({ projects: [projectSummary(overrides)] })] }),
+    )
+    await mounted
+    const tags = [...getContainer().querySelectorAll('.project-tags .tag')]
+    expect(tags.map((tag) => tag.textContent)).toEqual(labels)
+  })
+
+  it('has one main button: the first account where a project can be opened', async () => {
+    const { mounted } = mountHome(
+      ok({
+        accounts: [
+          account({ id: PROJECT_1, status: 'suspended', canCreateProject: false }),
+          account({ id: ACCOUNT_A }),
+          account({ id: ACCOUNT_B }),
+        ],
+      }),
+    )
+    await mounted
+
+    const buttons = [...getContainer().querySelectorAll('main a[class*="button-"]')]
+    expect(
+      buttons.map((element) => [
+        element.getAttribute('href'),
+        element.className.includes('button-primary'),
+      ]),
+    ).toEqual([
+      ['/accounts/new', false],
+      [`/accounts/${ACCOUNT_A}/projects/new`, true],
+      [`/accounts/${ACCOUNT_B}/projects/new`, false],
+    ])
+  })
+
+  it('does not offer a second account button before the list is there, or beside the first', async () => {
+    const held = gate()
+    const { mounted } = mountHome(held.handler)
+    await mounted
+    expect(link(tr.account_create)).toBeUndefined()
+    await held.release(ok({ accounts: [] }))
+    const offers = [...getContainer().querySelectorAll('a[href="/accounts/new"]')]
+    expect(offers).toHaveLength(1)
   })
 
   it('keeps long names readable with a title attribute', async () => {

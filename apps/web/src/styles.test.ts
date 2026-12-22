@@ -1,14 +1,66 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { parseCss } from './test/css.ts'
 
-// WCAG 1.4.11: the edge of a form control needs 3:1 against what is around it.
+// Decision 0015, section 6. WCAG 1.4.3: text needs 4.5:1; WCAG 1.4.11: the edge of a form control
+// and the focus ring need 3:1 against what is around them.
 // Read from disk: Vitest hands CSS imports to tests as empty strings.
-const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8')
+const here = dirname(fileURLToPath(import.meta.url))
+const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '')
+const read = (name: string): string => withoutComments(readFileSync(join(here, name), 'utf8'))
+
+const tokens = read('styles.css')
+const sheets: ReadonlyMap<string, string> = new Map(
+  [
+    'shell.css',
+    ...readdirSync(join(here, 'styles'))
+      .filter((name) => name.endsWith('.css'))
+      .map((name) => `styles/${name}`),
+  ].map((name) => [name, read(name)]),
+)
+const css = [...sheets.values()].join('\n')
+const rules = parseCss(css)
+
+/** What a property is set to by every rule with exactly this selector, in order. */
+const values = (selector: string, property: string, media: string | null = null): string[] =>
+  rules
+    .filter((item) => item.selectors.includes(selector) && item.media === media)
+    .flatMap((item) => item.declarations.get(property) ?? [])
+
+// The table of decision 0015, section 1, by the variable each value has here.
+const PALETTE: Readonly<Record<string, string>> = {
+  'color-frame': '#16223E',
+  'color-frame-active': '#2A3E68',
+  'color-frame-text': '#FFFFFF',
+  'color-frame-text-2': '#C2CCE2',
+  'color-frame-text-3': '#9DAAC8',
+  'color-frame-border': '#6F80A8',
+  'color-frame-accent': '#F2BC57',
+  'color-page': '#FBFCFE',
+  'color-surface': '#FFFFFF',
+  'color-subtle': '#F5F7FB',
+  'color-text': '#141E33',
+  'color-text-2': '#535F78',
+  'color-border': '#E3E7F0',
+  'color-border-strong': '#7C87A0',
+  'color-accent': '#2A52BE',
+  'color-accent-hover': '#2347A6',
+  'color-accent-subtle': '#E8EDFB',
+  'color-selected': '#EDF2FF',
+  'color-ok': '#17603C',
+  'color-ok-bg': '#DFF3E8',
+  'color-pending': '#764600',
+  'color-pending-bg': '#FFEECB',
+  'color-error': '#A3242B',
+  'color-error-bg': '#FCE4E4',
+  'color-neutral': '#4B566E',
+  'color-neutral-bg': '#ECEEF4',
+}
 
 function token(name: string): string {
-  const match = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)
+  const match = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(tokens)
   if (match?.[1] === undefined) throw new Error(`no token --${name}`)
   return match[1]
 }
@@ -31,9 +83,49 @@ function contrast(a: string, b: string): number {
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05)
 }
 
+/** Every block whose selector list ends with this selector, joined. */
+const rule = (selector: string): string =>
+  [...css.matchAll(new RegExp(`${selector.replace(/[.[\]()*:]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g'))]
+    .map((match) => match[1] ?? '')
+    .join('\n')
+
+/** What stands inside every "@media (…)" block with this condition, up to its own closing brace. */
+function media(condition: string): string {
+  const blocks: string[] = []
+  const opening = `@media (${condition}) {`
+  for (let at = css.indexOf(opening); at >= 0; at = css.indexOf(opening, at + 1)) {
+    let depth = 1
+    let end = at + opening.length
+    while (depth > 0 && end < css.length) {
+      if (css[end] === '{') depth += 1
+      if (css[end] === '}') depth -= 1
+      end += 1
+    }
+    blocks.push(css.slice(at + opening.length, end - 1))
+  }
+  return blocks.join('\n')
+}
+
 describe('colour tokens', () => {
   it('computes the WCAG ratio correctly', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5)
+  })
+
+  it('are exactly the table of decision 0015', () => {
+    const found = [...tokens.matchAll(/--(color-[\w-]+):\s*(#[0-9a-f]+)/gi)].map(
+      (match) => [match[1] ?? '', (match[2] ?? '').toUpperCase()] as const,
+    )
+    expect(found.length).toBe(Object.keys(PALETTE).length)
+    expect(Object.fromEntries(found)).toEqual(PALETTE)
+
+    const decision = readFileSync(
+      join(here, '../../../docs/kararlar/0015-arayuz-gorunumu.md'),
+      'utf8',
+    )
+    const section = decision.slice(decision.indexOf('### 1. '), decision.indexOf('### 2. '))
+    const table = section.split('\n').filter((line) => line.startsWith('|'))
+    const written = new Set(table.join('\n').match(/#[0-9A-F]{6}/g))
+    expect([...new Set(Object.values(PALETTE))].sort()).toEqual([...written].sort())
   })
 
   it('gives form control edges at least 3:1 on the surface and on the subtle background', () => {
@@ -43,11 +135,6 @@ describe('colour tokens', () => {
   })
 
   it('draws inputs and secondary buttons with the strong border', () => {
-    // Every block whose selector list ends with this selector, joined.
-    const rule = (selector: string): string =>
-      [...css.matchAll(new RegExp(`${selector.replace(/[.[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g'))]
-        .map((match) => match[1] ?? '')
-        .join('\n')
     expect(rule('.input-row input')).toContain('var(--color-border-strong)')
     expect(rule('.button-secondary')).toContain('var(--color-border-strong)')
   })
@@ -57,9 +144,307 @@ describe('colour tokens', () => {
       ['color-pending', 'color-pending-bg'],
       ['color-neutral', 'color-neutral-bg'],
       ['color-ok', 'color-ok-bg'],
+      ['color-error', 'color-error-bg'],
       ['color-text-2', 'color-subtle'],
     ] as const) {
       expect(contrast(token(text), token(background)), text).toBeGreaterThanOrEqual(4.5)
     }
+  })
+
+  it.each([
+    // The frame.
+    ['color-frame-text', 'color-frame'],
+    ['color-frame-text-2', 'color-frame'],
+    ['color-frame-text-3', 'color-frame'],
+    ['color-frame-text', 'color-frame-active'],
+    ['color-frame-text-2', 'color-frame-active'],
+    ['color-frame', 'color-frame-accent'],
+    // The page: text and links on everything they can stand on.
+    ...[
+      'color-page',
+      'color-surface',
+      'color-subtle',
+      'color-selected',
+      'color-pending-bg',
+    ].flatMap((background) => [
+      ['color-text', background] as const,
+      ['color-text-2', background] as const,
+      ['color-accent', background] as const,
+    ]),
+    ['color-accent', 'color-accent-subtle'],
+    ['color-text', 'color-accent-subtle'],
+    ['color-surface', 'color-accent'],
+    ['color-surface', 'color-accent-hover'],
+    // Messages without their own background: field errors, the system status.
+    ['color-error', 'color-surface'],
+    ['color-error', 'color-page'],
+    ['color-error', 'color-pending-bg'],
+    ['color-ok', 'color-surface'],
+    ['color-pending', 'color-surface'],
+  ] as const)('gives the text %s at least 4.5:1 on %s', (text, background) => {
+    expect(contrast(token(text), token(background))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each([
+    // Edges of inputs and buttons.
+    ['color-border-strong', 'color-surface'],
+    ['color-border-strong', 'color-page'],
+    ['color-border-strong', 'color-subtle'],
+    ['color-border-strong', 'color-pending-bg'],
+    ['color-error', 'color-surface'],
+    ['color-frame-border', 'color-frame'],
+    // The focus ring: blue on the page, mustard in the frame.
+    ['color-accent', 'color-page'],
+    ['color-accent', 'color-surface'],
+    ['color-accent', 'color-subtle'],
+    ['color-accent', 'color-selected'],
+    ['color-accent', 'color-pending-bg'],
+    ['color-frame-accent', 'color-frame'],
+    ['color-frame-accent', 'color-frame-active'],
+  ] as const)('gives the edge, ring or icon %s at least 3:1 on %s', (edge, background) => {
+    expect(contrast(token(edge), token(background))).toBeGreaterThanOrEqual(3)
+  })
+
+  it('keeps every colour in the tokens: no other sheet names one', () => {
+    for (const [name, text] of sheets) {
+      expect(text.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(/gi), name).toBeNull()
+    }
+  })
+
+  // Names too ("grey"): whatever a colour property holds is a variable, a keyword without a
+  // colour of its own, or in high contrast mode a system colour.
+  it('sets every colour from a variable', () => {
+    const SYSTEM = /^(?:CanvasText|Canvas|LinkText|Highlight|ButtonBorder)$/
+    const PLAIN = /^(?:var\(--(?:color|focus-color|line)[\w-]*\)|transparent|currentcolor|inherit)$/
+    const MIX = /color-mix\(in srgb, var\(--color-frame\) \d+%, transparent\)/g
+    // The parts of a shorthand that are not a colour.
+    const SHAPE = /^(?:-?[\d.]+(?:px|%)?|solid|calc\(.*\))$/
+    const isColour =
+      /(?:^|-)color$|^(?:background|border(?:-(?:top|right|bottom|left))?|outline|box-shadow|fill|stroke)$/
+    let checked = 0
+    for (const { selectors, media, declarations } of rules) {
+      for (const [property, list] of declarations) {
+        if (!isColour.test(property)) continue
+        for (const value of list) {
+          for (const part of value.replace(MIX, '').trim().split(/\s+/).filter(Boolean)) {
+            checked += 1
+            const ok =
+              PLAIN.test(part) ||
+              SHAPE.test(part) ||
+              (media?.includes('forced-colors') === true && SYSTEM.test(part))
+            expect(ok, `${selectors.join(', ')} { ${property}: ${value} }`).toBe(true)
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(50)
+  })
+
+  // The pairs above say which colours may stand on which; these say who wears them.
+  it.each([
+    ['.muted', 'color', 'color-text-2'],
+    ['.field-hint', 'color', 'color-text-2'],
+    ['.field-error', 'color', 'color-error'],
+    ['a', 'color', 'color-accent'],
+    ['body', 'color', 'color-text'],
+    ['.frame', 'color', 'color-frame-text'],
+    ['.brand', 'color', 'color-frame-text'],
+    ['.menu-item', 'color', 'color-frame-text-2'],
+    ['.menu-item[aria-current]', 'color', 'color-frame-text'],
+    ['.menu-item[aria-current]', 'background', 'color-frame-active'],
+    ['.menu-item:hover', 'background', 'color-frame-active'],
+    ['.locale-switch button', 'color', 'color-frame-text-2'],
+    ['.locale-switch button:hover', 'background', 'color-frame-active'],
+    ['.account-email', 'color', 'color-frame-text-2'],
+    ['.button-frame', 'color', 'color-frame-text'],
+    ['.button-frame', 'border-color', 'color-frame-border'],
+    ['.button-frame:hover', 'background', 'color-frame-active'],
+    ['.button-primary', 'color', 'color-surface'],
+    ['.button-primary', 'background', 'color-accent'],
+    ['.button-primary:hover', 'background', 'color-accent-hover'],
+    ['.button-secondary:hover', 'background', 'color-subtle'],
+    ['body', 'background', 'color-frame'],
+    ['.content', 'background', 'color-page'],
+    ['.auth-card', 'background', 'color-surface'],
+    ['.card', 'background', 'color-surface'],
+    ['.card-strip > .card-header', 'background', 'color-subtle'],
+    ['.card-note', 'color', 'color-text-2'],
+    ['.link-row:hover', 'background', 'color-subtle'],
+    ['.link-row-name', 'color', 'color-text'],
+    ['.link-row-cells', 'color', 'color-text-2'],
+    ['.item-row-detail', 'color', 'color-text-2'],
+    ['.info-list dt', 'color', 'color-text-2'],
+    ['.info-missing', 'color', 'color-text-2'],
+    ['.icon-tile-accent', 'color', 'color-accent'],
+    ['.icon-tile-accent', 'background', 'color-accent-subtle'],
+    ['.icon-tile-pending', 'color', 'color-pending'],
+    ['.icon-tile-pending', 'background', 'color-pending-bg'],
+    ['.package-option:has(input:checked)', 'background', 'color-selected'],
+    ['.package-info', 'color', 'color-text-2'],
+    ['.warning', 'color', 'color-pending'],
+  ] as const)('gives %s the %s %s', (selector, property, variable) => {
+    expect(values(selector, property).at(-1)).toBe(`var(--${variable})`)
+  })
+
+  it.each(['ok', 'pending', 'error', 'neutral'] as const)(
+    'has a status label in tone %s',
+    (tone) => {
+      expect(values(`.tag-${tone}`, 'color')).toEqual([`var(--color-${tone})`])
+      expect(values(`.tag-${tone}`, 'background')).toEqual([`var(--color-${tone}-bg)`])
+    },
+  )
+})
+
+describe('layout the browser alone can show, held to its rules', () => {
+  const WIDE = '@media (width >= 900px)'
+
+  it('keeps sign-out on screen at every width', () => {
+    const buttons = rules.filter(({ selectors }) =>
+      selectors.some((selector) => /\.button-frame\b|\.account(?![\w-])/.test(selector)),
+    )
+    expect(buttons.length).toBeGreaterThan(3)
+    for (const { selectors, declarations } of buttons) {
+      const name = selectors.join(', ')
+      expect(declarations.get('display') ?? [], name).not.toContain('none')
+      expect(declarations.has('visibility'), name).toBe(false)
+    }
+  })
+
+  it('moves the menu to the side at 900 pixels, together with the narrow sizes', () => {
+    expect(values('.app-shell', 'grid-template-columns', WIDE)).toEqual([
+      'var(--menu-width) minmax(0, 1fr)',
+    ])
+    expect(tokens).toMatch(/@media \(width < 900px\)/)
+    const widths = new Set(css.match(/@media \(width >= \d+px\)/g))
+    expect([...widths]).toEqual([WIDE])
+  })
+
+  it('lets a low window scroll the frame, and keeps a failed sign-out in view', () => {
+    expect(values('.frame', 'overflow-y', WIDE)).toEqual(['auto'])
+    expect(values('.content > .alert:first-child', 'position', WIDE)).toEqual(['sticky'])
+  })
+
+  it('cuts long names and emails instead of widening the frame', () => {
+    for (const selector of ['.account-name', '.account-email']) {
+      expect(values(selector, 'overflow'), selector).toEqual(['hidden'])
+      expect(values(selector, 'text-overflow'), selector).toEqual(['ellipsis'])
+      expect(values(selector, 'min-width'), selector).toEqual(['0'])
+    }
+  })
+
+  it('leaves the product name to screen readers where only its sign fits', () => {
+    const narrow = rules.filter(({ selectors }) => selectors.includes('.frame .brand-name'))
+    expect(narrow).toHaveLength(1)
+    expect(narrow[0]?.declarations.has('display')).toBe(false)
+    expect(narrow[0]?.declarations.get('clip-path')).toEqual(['inset(50%)'])
+  })
+
+  it('stops pages to read at the reading width', () => {
+    expect(values(':where(.content > *)', 'max-width')).toEqual(['var(--reading-width)'])
+  })
+
+  it('makes a whole row, and a whole package card, one thing to press', () => {
+    for (const [box, cover] of [
+      ['.link-row', '.link-row-name::after'],
+      ['.package-option', '.package-option .choice-option::after'],
+    ] as const) {
+      expect(values(box, 'position'), box).toEqual(['relative'])
+      expect(values(cover, 'position'), cover).toEqual(['absolute'])
+      expect(values(cover, 'inset'), cover).toEqual(['0'])
+    }
+    expect(values('.link-row', 'min-height')).toEqual(['60px'])
+  })
+
+  it('gives the links that stand alone the height of a button', () => {
+    for (const selector of ['.back-link a', '.form-actions > a', '.empty-state > a']) {
+      expect(values(selector, 'min-height'), selector).toEqual(['var(--control-height)'])
+    }
+  })
+
+  it('keeps yellow to labels and small signs: no card is filled with it', () => {
+    const filled = rules.filter(({ declarations }) =>
+      ['background', 'background-color'].some((property) =>
+        declarations.get(property)?.some((value) => value.includes('--color-pending-bg')),
+      ),
+    )
+    expect(filled.flatMap(({ selectors }) => selectors).sort()).toEqual([
+      '.icon-tile-pending',
+      '.tag-pending',
+    ])
+  })
+
+  it('gives a shadow to the dialog only', () => {
+    const shadowed = rules.filter(({ declarations }) => declarations.has('box-shadow'))
+    expect(shadowed.flatMap(({ selectors }) => selectors)).toEqual(['.dialog'])
+  })
+
+  it('never asks for the thin weight', () => {
+    expect(tokens).toMatch(/--weight-body: 500/)
+    expect(values('body', 'font')[0]).toMatch(/^var\(--weight-body\)/)
+    const weights = rules
+      .filter(({ selectors }) => !selectors.includes('@font-face'))
+      .flatMap(({ declarations }) => declarations.get('font-weight') ?? [])
+    expect(weights.length).toBeGreaterThan(5)
+    for (const weight of weights) expect(weight).toMatch(/^var\(--weight-(?:body|semibold|bold)\)$/)
+    // The stand-in has a face, with its own measures, for every weight in use.
+    const faces = rules.filter(
+      ({ selectors, declarations }) =>
+        selectors.includes('@font-face') &&
+        declarations.get('font-family')?.[0] === "'Manrope Fallback'",
+    )
+    expect(faces.flatMap((face) => face.declarations.get('font-weight') ?? [])).toEqual([
+      '500',
+      '600',
+      '700',
+    ])
+  })
+})
+
+describe('focus', () => {
+  it('draws the ring as an outline in the colour of the place it is in', () => {
+    expect(rule(':focus-visible')).toContain('outline: 3px solid var(--focus-color)')
+    expect(tokens).toContain('--focus-color: var(--color-accent)')
+    expect(rule('.auth-card')).toContain('--focus-color: var(--color-accent)')
+    expect(rule('.frame')).toContain('--focus-color: var(--color-frame-accent)')
+    expect(rule('.auth-page')).toContain('--focus-color: var(--color-frame-accent)')
+  })
+
+  it('is never taken away', () => {
+    expect(`${tokens}\n${css}`).not.toMatch(/outline(?:-style|-width)?:\s*(?:none|0)\b/)
+    for (const { selectors, declarations } of rules) {
+      const colours = [
+        ...(declarations.get('outline-color') ?? []),
+        ...(declarations.get('outline') ?? []).map((value) => value.split(' ').at(-1) ?? ''),
+      ]
+      for (const colour of colours) {
+        expect(colour, selectors.join(', ')).toMatch(/^(?:var\(--focus-color\)|Highlight)$/)
+      }
+    }
+  })
+})
+
+describe('settings of the person', () => {
+  it('turns transitions off when less motion is asked for', () => {
+    const block = media('prefers-reduced-motion: reduce')
+    expect(block).toMatch(/\*,\s*\*::before,\s*\*::after\s*\{/)
+    expect(block).toContain('transition: none !important')
+    expect(block).toContain('animation: none !important')
+  })
+
+  it('keeps edges and the current choice visible in high contrast mode', () => {
+    const block = media('forced-colors: active')
+    expect(block).toMatch(/\.content \{\s*border: 1px solid CanvasText/)
+    expect(block).toMatch(/\.menu-item\[aria-current\] \{\s*border-color: Highlight/)
+    expect(block).toMatch(
+      /\.locale-switch button\[aria-pressed='true'\] \{\s*border-color: Highlight/,
+    )
+    // Backgrounds go in this mode; these transparent edges are drawn instead.
+    for (const selector of ['.tag', '.avatar', '.menu-item']) {
+      expect(rule(selector), selector).toContain('border: 1px solid transparent')
+    }
+  })
+
+  it('gives touch screens taller controls', () => {
+    expect(tokens).toMatch(/@media \(pointer: coarse\) \{\s*:root \{\s*--control-height: 44px/)
   })
 })

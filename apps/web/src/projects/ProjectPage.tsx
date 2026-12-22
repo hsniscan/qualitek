@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import type { ProjectsClient } from '../api/projects-client.ts'
-import { ProjectCode } from '../home/AccountSection.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { markProjectLoaded } from '../perf.ts'
 import { followLink, PATHS } from '../routing/routing.ts'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
+import { ChevronLeftIcon } from '../ui/icons.tsx'
+import { InfoList } from '../ui/InfoList.tsx'
 import { LoadError, PageHeader, Placeholder, StatusTag } from '../ui/parts.tsx'
 import { PROJECT_STATUS } from './labels.ts'
 import { ProjectSetup } from './ProjectSetup.tsx'
@@ -22,6 +23,7 @@ export function BackLink({
   return (
     <p className={top ? 'back-link back-link-top' : 'back-link'}>
       <a href={PATHS.home} onClick={followLink}>
+        <ChevronLeftIcon />
         {t('back_to_projects')}
       </a>
     </p>
@@ -54,31 +56,24 @@ function ProjectSummaryView(
   return (
     <>
       <BackLink t={t} top />
-      <PageHeader title={project.name} />
-      <dl className="detail-list">
-        <div>
-          <dt>{t('company_account_label')}</dt>
-          <dd>{project.accountName}</dd>
-        </div>
-        <div>
-          <dt>{t('project_code_label')}</dt>
-          <dd>
-            <ProjectCode t={t} code={project.code} />
-          </dd>
-        </div>
-        <div>
-          <dt>{t('project_timezone_label')}</dt>
-          <dd>{project.timezone}</dd>
-        </div>
-        <div>
-          <dt>{t('project_status_label')}</dt>
-          <dd>
+      <PageHeader
+        title={project.name}
+        status={
+          <span className="page-status">
+            <span className="visually-hidden">{t('project_status_label')}</span>{' '}
             <StatusTag tone={status.tone}>{t(status.key)}</StatusTag>
-          </dd>
-        </div>
-      </dl>
+          </span>
+        }
+      />
+      <InfoList
+        t={t}
+        items={[
+          { term: t('company_account_label'), value: project.accountName },
+          { term: t('project_code_label'), value: project.code },
+          { term: t('project_timezone_label'), value: project.timezone },
+        ]}
+      />
       <ProjectSetup {...props} />
-      <BackLink t={t} />
     </>
   )
 }
@@ -147,8 +142,8 @@ export function ProjectPage(props: ProjectPageProps): ReactElement {
   if (loaded.error.code === 'not_found') return <ProjectNotFound t={t} />
   return (
     <>
+      <BackLink t={t} top />
       <LoadError t={t} error={loaded.error} onRetry={retry} />
-      <BackLink t={t} />
     </>
   )
 }

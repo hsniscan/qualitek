@@ -5,6 +5,9 @@ import { AlertBox } from '../auth/FormAlert.tsx'
 import type { AuthForm } from '../auth/use-auth-form.ts'
 import { fieldErrorKey, type Locale, type MessageKey, type Translate } from '../messages.ts'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
+import { ClockIcon, PackageIcon, UndoIcon } from '../ui/icons.tsx'
+import { IconTile, ItemRow, RowList } from '../ui/rows.tsx'
+import { SectionCard } from '../ui/SectionCard.tsx'
 import { installErrorLines, packageLabel, packageNames } from './install-text.ts'
 import { effectiveSelection, packagesToSend } from './package-selection.ts'
 import { PackagePicker } from './PackagePicker.tsx'
@@ -48,10 +51,17 @@ export function ProjectSetup(props: ProjectSetupProps): ReactElement {
         alertRef={form.alertRef}
       />
       {waiting ? (
-        <section className="notice" aria-labelledby="setup-pending-heading">
-          <h2 id="setup-pending-heading" ref={headingRef} tabIndex={-1}>
-            {t('project_setup_pending')}
-          </h2>
+        <SectionCard
+          className="notice"
+          headingId="setup-pending-heading"
+          headingRef={headingRef}
+          title={t('project_setup_pending')}
+          icon={
+            <IconTile tone="pending">
+              <ClockIcon />
+            </IconTile>
+          }
+        >
           {canChoose ? (
             <InstallForm
               t={t}
@@ -65,7 +75,7 @@ export function ProjectSetup(props: ProjectSetupProps): ReactElement {
           ) : (
             <p>{t(pendingKey(owner, project.status))}</p>
           )}
-        </section>
+        </SectionCard>
       ) : (
         <InstalledSection
           t={t}
@@ -147,8 +157,12 @@ function InstallForm(props: InstallFormProps): ReactElement {
         invalid={form.invalid.has('packages')}
         inputRef={form.fieldRef}
       />
-      <p>{t('installs_left', { n: left })}</p>
-      {last ? <p id={LAST_ID}>{t('install_last_warning')}</p> : null}
+      <p className="muted">{t('installs_left', { n: left })}</p>
+      {last ? (
+        <p id={LAST_ID} className="warning">
+          {t('install_last_warning')}
+        </p>
+      ) : null}
       <div className="form-actions">
         <button
           type="submit"
@@ -181,25 +195,36 @@ interface InstalledSectionProps {
 function InstalledSection(props: InstalledSectionProps): ReactElement {
   const { t, locale, headingRef, packages, install, owner } = props
   return (
-    <section className="panel" aria-labelledby="packages-installed-heading">
-      <h2 id="packages-installed-heading" ref={headingRef} tabIndex={-1}>
-        {t('packages_installed_heading')}
-      </h2>
-      <ul className="package-list">
+    <SectionCard
+      headingId="packages-installed-heading"
+      headingRef={headingRef}
+      title={t('packages_installed_heading')}
+    >
+      <RowList className="package-list">
         {packages.map((item) => (
-          <li key={item.id} className="package-row">
-            <span className="package-name">{packageLabel(item, locale)}</span>{' '}
-            <span className="muted">{t('package_version', { version: item.version })}</span>
-          </li>
+          <ItemRow
+            key={item.id}
+            icon={
+              <IconTile>
+                <PackageIcon />
+              </IconTile>
+            }
+            name={packageLabel(item, locale)}
+            aside={
+              <span className="item-row-detail">
+                {t('package_version', { version: item.version })}
+              </span>
+            }
+          />
         ))}
-      </ul>
+      </RowList>
       {owner && install !== null ? (
-        <>
-          <p>{t('installs_left', { n: install.remainingInstalls })}</p>
+        <div className="card-footer">
+          <p className="muted">{t('installs_left', { n: install.remainingInstalls })}</p>
           <RevertControl {...props} install={install} />
-        </>
+        </div>
       ) : null}
-    </section>
+    </SectionCard>
   )
 }
 
@@ -219,18 +244,19 @@ function RevertControl(
 ): ReactElement {
   const { t, install, archived, pending, confirming, onConfirming, onRevert } = props
   const blocked = blockedKey(install, archived)
-  if (blocked !== null) return <p className="muted">{t(blocked)}</p>
+  if (blocked !== null) return <p className="card-footer-note">{t(blocked)}</p>
   return (
     <>
       <button
         type="button"
-        className="button-secondary"
+        className="button-secondary button-link"
         // Not `disabled`: focus comes back here when the browser closes the question by itself.
         aria-disabled={pending}
         onClick={() => {
           if (!pending) onConfirming(true)
         }}
       >
+        <UndoIcon />
         {t(pending ? 'revert_pending' : 'revert_open')}
       </button>
       {confirming ? (
@@ -248,7 +274,9 @@ function RevertControl(
         >
           <p>{t('revert_confirm_text')}</p>
           <p>{t('revert_confirm_cost', { n: install.remainingInstalls })}</p>
-          {install.remainingInstalls === 1 ? <p>{t('install_last_warning')}</p> : null}
+          {install.remainingInstalls === 1 ? (
+            <p className="warning">{t('install_last_warning')}</p>
+          ) : null}
         </ConfirmDialog>
       ) : null}
     </>

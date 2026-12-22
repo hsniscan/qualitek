@@ -49,6 +49,7 @@ const tr = {
   register_login_link: 'Giriş yap',
   register_disabled: 'Bu kurulumda yeni hesap açılamıyor. Hesap için sistem yöneticinize başvurun.',
 
+  main_menu_label: 'Ana menü',
   account_label: 'Hesap',
   sign_out: 'Çıkış yap',
   sign_out_pending: 'Çıkış yapılıyor…',
@@ -57,8 +58,7 @@ const tr = {
   retry: 'Yeniden dene',
   cancel: 'Vazgeç',
   back_to_projects: 'Projelerime dön',
-  code_missing: 'Kod yok',
-  code_missing_mark: '—',
+  not_specified: 'Belirtilmemiş',
   accounts_empty_title: 'Henüz bir firma hesabınız yok.',
   accounts_empty_text:
     'Projeler bir firma hesabının altında açılır. Başlamak için firma hesabınızı oluşturun.',
@@ -300,6 +300,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   register_disabled:
     'New accounts cannot be created on this installation. Ask your system administrator for an account.',
 
+  main_menu_label: 'Main menu',
   account_label: 'Account',
   sign_out: 'Sign out',
   sign_out_pending: 'Signing out…',
@@ -308,8 +309,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   retry: 'Try again',
   cancel: 'Cancel',
   back_to_projects: 'Back to My projects',
-  code_missing: 'No code',
-  code_missing_mark: '—',
+  not_specified: 'Not specified',
   accounts_empty_title: 'You do not have a company account yet.',
   accounts_empty_text:
     'Projects are created under a company account. Create your company account to get started.',

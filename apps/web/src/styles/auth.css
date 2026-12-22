@@ -1,0 +1,93 @@
+/* Sign-in and register: one rounded card on the navy frame. */
+.auth-page {
+  --focus-color: var(--color-frame-accent);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+  /* A fixed distance from the top, not centred: the card must not jump when an error appears. */
+  padding: max(var(--space-6), 10vh) var(--space-4) var(--space-6);
+}
+
+.auth-brand {
+  margin: 0 0 var(--space-6);
+}
+
+.auth-card {
+  --focus-color: var(--color-accent);
+
+  width: 100%;
+  max-width: 420px;
+  min-height: 320px;
+  padding: var(--space-8);
+  border: 1px solid var(--color-surface);
+  border-radius: var(--radius-page);
+  background: var(--color-surface);
+}
+
+/* About the height of the sign-in form, so the card does not grow when the session is known. */
+.auth-skeleton {
+  min-height: 325px;
+}
+
+.auth-switch {
+  margin: var(--space-5) 0 0;
+  padding-top: var(--space-5);
+  border-top: var(--line);
+  color: var(--color-text-2);
+}
+
+.locale-switch {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+}
+
+.locale-switch button {
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-frame-text-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+.locale-switch button:hover {
+  background: var(--color-frame-active);
+  color: var(--color-frame-text);
+}
+
+.locale-switch button[aria-pressed='true'] {
+  background: var(--color-frame-active);
+  color: var(--color-frame-text);
+  font-weight: var(--weight-semibold);
+}
+
+@media (width <= 480px) {
+  .auth-page {
+    padding-top: var(--space-6);
+  }
+
+  .auth-card {
+    padding: var(--space-6) var(--space-5);
+  }
+}
+
+@media (forced-colors: active) {
+  .locale-switch button {
+    border-color: ButtonBorder;
+  }
+
+  .locale-switch button[aria-pressed='true'] {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+  }
+
+  .locale-switch button[aria-pressed='true']:focus-visible {
+    outline: 3px solid Highlight;
+  }
+}
