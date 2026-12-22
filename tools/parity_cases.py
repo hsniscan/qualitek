@@ -4,13 +4,14 @@ TypeScript parity check (scripts/definition-parity.ts).
 
 Usage: python3 tools/parity_cases.py <out_dir>
 Writes <out_dir>/manifest.json: [{id, kind, args, exit, lines}], where args are the validate.py arguments
-(definition file or --package folder, optional --role-members), exit its exit code and lines the reported errors
+(definition file or --package folder, optional --role-members or --role-scopes), exit its exit code and lines the reported errors
 (without the leading '  - '). Runs validate.main() in-process, so the output is exactly the CLI's.
 """
 from __future__ import annotations
 
 import contextlib, copy, io, json, os, random, shutil, subprocess, sys
 
+import access_tests
 import break_tests as bt
 import validate
 
@@ -71,6 +72,11 @@ def package_cases(tmp: str) -> list[dict]:
     return out
 
 
+def access_cases(tmp: str) -> list[dict]:
+    cases = access_tests.access_cases(tmp, bt.PACKAGES) + access_tests.map_cases(tmp)
+    return [{"id": c["id"], "kind": "access", "args": c["args"]} for c in cases]
+
+
 def paths(node, prefix=()):
     """Every (container path, key) in a JSON value, in document order."""
     if isinstance(node, dict):
@@ -122,7 +128,7 @@ def main() -> None:
     with open(bt.PKG, encoding="utf-8") as fh:
         base = json.load(fh)
     cases = [{"id": "example", "kind": "positive", "args": [os.path.abspath(bt.PKG)]}]
-    cases += definition_cases(base, tmp) + raw_cases(tmp) + package_cases(tmp) + fuzz_cases(base, tmp)
+    cases += definition_cases(base, tmp) + raw_cases(tmp) + package_cases(tmp) + access_cases(tmp) + fuzz_cases(base, tmp)
     for case in cases:
         case["exit"], case["lines"] = run_validate(case["args"])
     write_json(os.path.join(tmp, "manifest.json"), cases)

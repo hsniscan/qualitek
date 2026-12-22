@@ -3,6 +3,7 @@
 import type {
   DataSource,
   Field,
+  FieldRefList,
   Grouping,
   Id,
   IdList,
@@ -24,6 +25,7 @@ import type {
   Semver,
   Setting,
   Template,
+  ViaPath,
   View,
   Workflow,
 } from './definition-types.ts'
@@ -72,23 +74,32 @@ export type Header = {
   readonly requires: Readonly<Record<string, string>>
 }
 
-/** Adds fields to a record type of a module the extending module requires. Additions only: an existing field cannot be changed or removed. At install every added field gets module = this entry's module; add_to_views records the fields in each named view's 'extensions' list (drawn as trailing grid columns, or one form/detail section labelled with the module); add_to_filters (grid views, each also listed in add_to_views) records them as filters too. The view's own content is not changed. */
+/** Adds fields, party access paths or both to a record type of a module the extending module requires. Additions only: an existing field or path cannot be changed or removed. At install every added field and path gets module = this entry's module; add_to_views records the fields in each named view's 'extensions' list (drawn as trailing grid columns, or one form/detail section labelled with the module); add_to_filters (grid views, each also listed in add_to_views) records them as filters too. The view's own content is not changed. */
 export type RecordTypeExtension = {
   readonly record_type: Id
-  /** Owner of the added fields; must be a module of the extending package. */
+  /** Owner of the added fields and paths; must be a module of the extending package. */
   readonly module: ModuleRef
-  readonly fields: Readonly<Record<string, Field>>
+  readonly fields?: Readonly<Record<string, Field>>
+  /** Paths appended to the record type's party_access.via (decision 0014). Nothing else of party_access can be extended. */
+  readonly party_access?: {
+    readonly via: readonly ViaPath[]
+  }
   readonly add_to_views?: IdList
   /** Grid views whose 'filters' the added fields are appended to. */
   readonly add_to_filters?: IdList
 }
 
-/** Adds grants to a role of a required package, only for this package's own modules, record types and fields. It cannot narrow an existing grant; hidden_fields may name only fields this package adds or owns. */
+/** Adds grants to a role of a required package, only for this package's own modules, record types and fields. It cannot narrow an existing grant; the field lists may name only fields this package adds or owns. visible_fields: only the package that gives the role its read on a record type opens the list; other packages add their own fields to an open list. */
 export type RoleExtension = {
   readonly role: Id
   readonly modules?: IdList
   readonly records?: Readonly<
-    Record<string, readonly ('read' | 'create' | 'update' | 'delete' | 'export' | 'import')[]>
+    Record<
+      string,
+      readonly ('read' | 'create' | 'update' | 'delete' | 'export' | 'import' | 'assign')[]
+    >
   >
-  readonly hidden_fields?: Readonly<Record<string, IdList>>
+  readonly hidden_fields?: Readonly<Record<string, FieldRefList>>
+  readonly readonly_fields?: Readonly<Record<string, FieldRefList>>
+  readonly visible_fields?: Readonly<Record<string, FieldRefList>>
 }

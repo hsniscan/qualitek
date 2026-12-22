@@ -3,11 +3,14 @@
 with the intended check (asserted on the error message, not only on the exit code).
 
 Definition breaks mutate packages/_build/example.definition.json (composed first with tools/compose.py).
-Package breaks mutate a temporary copy of packages/ and run validate.py --package on it."""
+Package breaks mutate a temporary copy of packages/ and run validate.py --package on it.
+The cases of the party access and role field rules are in access_tests.py."""
 from __future__ import annotations
 
 import copy, json, os, shutil, subprocess, sys, tempfile
 from typing import Callable
+
+from access_tests import run_access_cases
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKAGES = os.path.join(HERE, "..", "packages")
@@ -667,6 +670,7 @@ def main() -> None:
         ok &= run_raw_breaks(tmp)
         ok &= run_package_breaks(tmp)
         ok &= run_positive(base, tmp)
+        ok &= run_access_cases(tmp, PACKAGES, run_validate, show)
     sys.exit(0 if ok else 1)
 
 

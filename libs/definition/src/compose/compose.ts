@@ -1,8 +1,9 @@
 /**
  * Compose one flat project definition from a project skeleton and packages (port of tools/compose.py, decision
  * 0002): package requires (missing, major version, cycle), parts copied in dependency order (id collision is an
- * error), extend_record_types (added fields get 'module'; views named in add_to_views / add_to_filters get an
- * 'extensions' entry), extend_roles (grants only added), project.packages. Pure: packages come as PackageSource.
+ * error), extend_record_types (added fields and party access paths get 'module'; views named in add_to_views /
+ * add_to_filters get an 'extensions' entry), extend_roles (role-extensions.ts), project.packages. Pure: packages come
+ * as PackageSource.
  */
 import { packageProblem } from '../errors.ts'
 import type { DefinitionError } from '../errors.ts'
@@ -13,6 +14,7 @@ import { arr, entries, get, has, isObject, isString, keys, obj } from '../json/v
 import type { JsonArray, JsonObject, JsonValue } from '../json/value.ts'
 import { ComposeError, loadPackage } from './package-load.ts'
 import type { Package, PackageSource } from './package-load.ts'
+import { applyRoleExtensions } from './role-extensions.ts'
 
 const PROJECT_MAPS = ['settings', 'groupings', 'lists']
 const DEFINITION_MAPS = [
@@ -280,6 +282,30 @@ function fieldWithModule(field: JsonValue, module: string): JsonObject {
   return out
 }
 
+/** New record type with the extension's fields and party access paths appended, each naming the adding module. */
+function extendedRecordType(r: JsonObject, ext: JsonObject, module: string): JsonObject {
+  let out = r
+  if (has(ext, 'fields')) {
+    const added = Object.fromEntries(
+      entries(ext['fields']).map(([f, fd]) => [f, fieldWithModule(fd, module)]),
+    )
+    const fields = { ...obj(r['fields']), ...added }
+    copyFloatMarks(obj(r['fields']), fields)
+    out = withKeys(out, { fields })
+  }
+  if (has(ext, 'party_access')) {
+    const access = obj(r['party_access'])
+    const added = arr(get(ext['party_access'], 'via')).map((path) => ({
+      module,
+      ...pick(deepCopy(obj(path)), (k) => k !== 'module'),
+    }))
+    out = withKeys(out, {
+      party_access: { ...access, via: [...arr(access['via']), ...added] },
+    })
+  }
+  return out
+}
+
 function viewExtension(
   view: JsonObject,
   module: string,
@@ -309,6 +335,10 @@ function addFieldsToViews(
   const fields = keys(ext['fields'])
   const inViews = arr(ext['add_to_views'])
   const inFilters = arr(ext['add_to_filters'])
+  if (fields.length === 0 && (inViews.length > 0 || inFilters.length > 0)) {
+    const message = "add_to_views and add_to_filters need 'fields'"
+    return [out, [packageProblem('package.extension_views_without_fields', w, message)]]
+  }
   for (const vid of inFilters.filter((x) => !inViews.includes(x))) {
     problems.push(
       packageProblem(
@@ -423,143 +453,12 @@ function applyRecordExtensions(defn: Defn, pkg: Package): [Defn, DefinitionError
       )
       return
     }
-    const added = Object.fromEntries(
-      entries(ext['fields']).map(([f, fd]) => [f, fieldWithModule(fd, mid)]),
-    )
-    const newFields = { ...obj(get(rts[rt], 'fields')), ...added }
-    copyFloatMarks(obj(get(rts[rt], 'fields')), newFields)
-    rts[rt] = withKeys(obj(rts[rt]), { fields: newFields })
+    rts[rt] = extendedRecordType(obj(rts[rt]), ext, mid)
     const [nextViews, more] = addFieldsToViews(w, views, ext)
     views = nextViews
     problems.push(...more)
   })
   return [{ ...defn, record_types: rts, views }, problems]
-}
-
-function hiddenFieldProblems(
-  w: string,
-  defn: Defn,
-  hidden: JsonValue | undefined,
-  own: ReadonlySet<string>,
-): DefinitionError[] {
-  const out: DefinitionError[] = []
-  for (const [rt, fields] of entries(hidden)) {
-    const r = get(defn['record_types'], rt)
-    if (r === undefined || r === null) {
-      out.push(
-        packageProblem(
-          'package.hidden_unknown_record_type',
-          w,
-          `hidden_fields names unknown record type '${rt}'`,
-        ),
-      )
-      continue
-    }
-    for (const f of arr(fields)) {
-      const fd = isString(f) ? get(get(r, 'fields'), f) : undefined
-      const ownerModule =
-        fd !== undefined && fd !== null && has(fd, 'module') ? get(fd, 'module') : get(r, 'module')
-      if (fd === undefined || fd === null || !(isString(ownerModule) && own.has(ownerModule))) {
-        out.push(
-          packageProblem(
-            'package.hidden_field_not_owned',
-            w,
-            `hidden field '${rt}.${pyStr(f)}' is not a field owned by this package`,
-          ),
-        )
-      }
-    }
-  }
-  return out
-}
-
-function appendNew(base: JsonValue | undefined, more: JsonValue | undefined): JsonValue[] {
-  const list = [...arr(base)]
-  return [...list, ...arr(more).filter((x) => !list.includes(x))]
-}
-
-function extendRole(role: JsonObject, ext: JsonObject): JsonObject {
-  const records: Record<string, JsonValue> = Object.fromEntries(
-    entries(role['records']).map(([k, x]) => [k, [...arr(x)]]),
-  )
-  for (const [rt, perms] of entries(ext['records'])) records[rt] = appendNew(records[rt], perms)
-  const changes: Record<string, JsonValue> = {
-    modules: appendNew(role['modules'], ext['modules']),
-    records,
-  }
-  if (truthy(ext['hidden_fields'])) {
-    const hidden: Record<string, JsonValue> = Object.fromEntries(
-      entries(role['hidden_fields']).map(([k, x]) => [k, [...arr(x)]]),
-    )
-    for (const [rt, fl] of entries(ext['hidden_fields'])) hidden[rt] = appendNew(hidden[rt], fl)
-    changes['hidden_fields'] = hidden
-  }
-  return withKeys(role, changes)
-}
-
-function applyRoleExtensions(defn: Defn, pkg: Package): [Defn, DefinitionError[]] {
-  const problems: DefinitionError[] = []
-  const roles: Record<string, JsonValue> = { ...obj(defn['roles']) }
-  const own = new Set(keys(pkg.content['modules']))
-  const ownRts = new Set(
-    entries(defn['record_types'])
-      .filter(([, r]) => own.has(pyStr(get(r, 'module'))))
-      .map(([rt]) => rt),
-  )
-  const requires = new Set(keys(get(header(pkg), 'requires')))
-  for (const [i, extValue] of arr(pkg.content['extend_roles']).entries()) {
-    const ext = obj(extValue)
-    const rid = pyStr(ext['role'])
-    const w = `package '${pkg.id}': extend_roles[${String(i)}] (${rid})`
-    const role = has(roles, rid) ? roles[rid] : undefined
-    if (role === undefined || role === null) {
-      problems.push(
-        packageProblem('package.role_extension_unknown_role', w, 'role is not installed'),
-      )
-      continue
-    }
-    const rolePkg = get(role, 'package')
-    if (!(isString(rolePkg) && requires.has(rolePkg))) {
-      problems.push(
-        packageProblem(
-          'package.role_extension_not_required',
-          w,
-          `role belongs to package '${pyStr(rolePkg)}', which '${pkg.id}' does not require`,
-        ),
-      )
-      continue
-    }
-    const badM = sortedStrings(
-      arr(ext['modules'])
-        .map(pyStr)
-        .filter((m) => !own.has(m)),
-      true,
-    )
-    const badR = sortedStrings(
-      keys(ext['records']).filter((r) => !ownRts.has(r)),
-      true,
-    )
-    if (badM.length > 0)
-      problems.push(
-        packageProblem(
-          'package.role_extension_foreign_modules',
-          w,
-          `modules ${listOfStrings(badM)} are not modules of '${pkg.id}'`,
-        ),
-      )
-    if (badR.length > 0)
-      problems.push(
-        packageProblem(
-          'package.role_extension_foreign_records',
-          w,
-          `records ${listOfStrings(badR)} are not record types of '${pkg.id}'`,
-        ),
-      )
-    problems.push(...hiddenFieldProblems(w, defn, ext['hidden_fields'], own))
-    if (badM.length > 0 || badR.length > 0) continue
-    roles[rid] = extendRole(obj(role), ext)
-  }
-  return [{ ...defn, roles }, problems]
 }
 
 function finish(defn: Defn): JsonObject {

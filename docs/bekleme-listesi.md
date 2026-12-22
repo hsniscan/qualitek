@@ -43,3 +43,7 @@
 | Toplu davet | Karar 0013; bugün davetler tek tek açılır |
 | Projeden kendi isteğiyle ayrılma | Karar 0013; bugün kişiyi hesap sahibi ya da proje yöneticisi çıkarır |
 | Taşeronun kendi elemanını davet etmesi | Karar 0013; bugün yalnız hesap sahibi ve proje yöneticisi davet eder |
+| Doğrulayıcı, rolün okuyamadığı türe yazılmış `visible_fields` listesini söylesin | Karar 0014, 4-1a denetimi: satır ölüdür, bugün susarak geçer; sızıntı değildir |
+| Doğrulayıcı, `editable_by` listesinde olup aynı alanı gizli ya da salt okunur olan rolü söylesin | Karar 0014, 4-1a denetimi: iki satır çelişir, bugün dar olan sessizce geçerlidir; sızıntı değildir |
+| Doğrulayıcı, `{method}` ile yazılan alan birden çok alan grubunda varsa hata versin | Karar 0014, 4-1a ikinci denetimi: bugün ilk grup seçilir ve bulaşma haritası öteki grubu görmez; hazır paketlerde ad çakışması yok |
+| Adım olaylarını (`step_event`) okuyan alan, durum alanı gizli olan rolden de gizlensin | Karar 0014, 4-1a ikinci denetimi: böyle bir koşul gizli durumu söyler, haritada yalnız `step_event` görünür; bugün hazır paketlerde böyle alan yok, yetki hesabı (4-2a) ile birlikte ele alınır |

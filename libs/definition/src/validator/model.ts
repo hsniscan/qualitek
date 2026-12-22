@@ -6,7 +6,7 @@
 import type { DefinitionError } from '../errors.ts'
 import { pyStr, truthy } from '../json/py.ts'
 import { arr, entries, get, has, isObject, isString, obj, str } from '../json/value.ts'
-import type { JsonObject, JsonValue } from '../json/value.ts'
+import type { JsonObject, JsonValue, Maybe } from '../json/value.ts'
 import { err } from './state.ts'
 import type { FieldDef, Group, RecordModel, State } from './state.ts'
 
@@ -17,6 +17,22 @@ export const ENGINE_FIELDS: Readonly<Record<string, FieldDef>> = {
   updated_at: { type: 'datetime' },
   updated_by: { type: 'user' },
 }
+
+/**
+ * Returned with every record a role sees: linking, writing and the conflict check need them, and they tell nothing. No
+ * field list of a role or a path names them (decision 0014 §5).
+ */
+export const ALWAYS_RETURNED: readonly string[] = ['id', 'version']
+
+/**
+ * Names no field, field group, state field or held_by field may take. A workflow is checked for the rest of its names.
+ */
+export const RESERVED_NAMES: ReadonlySet<string> = new Set([
+  ...Object.keys(ENGINE_FIELDS),
+  ...ALWAYS_RETURNED,
+  'parent',
+  'children',
+])
 
 export const BUILTIN_RECORD_TYPES: Readonly<Record<string, Readonly<Record<string, FieldDef>>>> = {
   step_event: {
@@ -33,7 +49,41 @@ export const BUILTIN_RECORD_TYPES: Readonly<Record<string, Readonly<Record<strin
   },
 }
 
+/** Module of the workflow that adds field `name` (state, held_by, step actor) to record type rt, if any. */
+export function workflowFieldModule(workflows: Maybe, rt: string, name: string): Maybe {
+  for (const [wid, wf] of entries(workflows)) {
+    if (wid === 'inspection_plans' || get(wf, 'record_type') !== rt) continue
+    if (name === get(wf, 'state_field') || name === get(get(wf, 'held_by'), 'field'))
+      return get(wf, 'module')
+    const inspection = (get(wf, 'kind') ?? 'inspection') === 'inspection'
+    if (inspection && actorFields(wf).some(([n]) => n === name)) return get(wf, 'module')
+  }
+  return undefined
+}
+
+/** The definition of a declared record type (undefined for a built-in or unknown one). */
+export function recordTypeDef(v: State, rt: string): Maybe {
+  return get(get(v.d, 'record_types'), rt)
+}
+
+/** The party fields that decide whose record it is: party_field, then party_access.field. */
+export function partyFields(rtDef: Maybe): string[] {
+  return [get(rtDef, 'party_field'), get(get(rtDef, 'party_access'), 'field')].filter(isString)
+}
+
+/** Extra fields of a link or columns of a table (empty for every other field). */
+export function innerFields(f: Maybe): JsonObject {
+  const type = get(f, 'type')
+  if (type === 'link') return obj(get(f, 'through'))
+  return type === 'table' ? obj(get(f, 'columns')) : {}
+}
+
 export interface ValidateOptions {
+  /**
+   * Also report narrow roles with permissions on record types nothing opens to them ('role_scope_undefined', see
+   * party-access.ts). Off by default until the packages pass it (decision 0014, part 4-1b).
+   */
+  readonly roleScopes?: boolean
   /** Member count per role id, for the exact separation-of-duty check (see role-access.ts). */
   readonly roleMembers?: Readonly<Record<string, number>>
 }
@@ -132,6 +182,7 @@ function addWorkflowFields(v: State): void {
     const model = rt === undefined ? undefined : v.rts.get(rt)
     if (rt === undefined || model === undefined) continue
     const sf = get(wf, 'state_field')
+    checkEngineNames(v, wid, str(sf), str(get(get(wf, 'held_by'), 'field')))
     if (truthy(sf) && isString(sf)) {
       if (has(declaredFields(v, rt), sf)) {
         err(
@@ -146,9 +197,39 @@ function addWorkflowFields(v: State): void {
     const hb = get(wf, 'held_by')
     const hbField = get(hb, 'field')
     if (truthy(hb) && truthy(hbField) && isString(hbField)) {
+      if (has(declaredFields(v, rt), hbField)) {
+        err(
+          v,
+          `workflows.${wid}.held_by`,
+          'engine_holder_field_declared',
+          `'${hbField}' is engine-managed and must not be declared in record_types.${rt}.fields`,
+        )
+      }
       model.fields[hbField] = { type: 'choice', options: get(hb, 'options') ?? null, _engine: true }
     }
     if ((get(wf, 'kind') ?? 'inspection') === 'inspection') addActorFields(v, wid, wf, rt, model)
+  }
+}
+
+/** A state or held_by field named like a field that is always returned could not be hidden from any role. */
+function checkEngineNames(
+  v: State,
+  wid: string,
+  state: string | undefined,
+  holder: string | undefined,
+): void {
+  const w = `workflows.${wid}`
+  if (state !== undefined && RESERVED_NAMES.has(state)) {
+    const message = `'${state}' is a name of the engine and cannot be the state_field`
+    err(v, `${w}.state_field`, 'reserved_field_name', message)
+  }
+  if (holder === undefined) return
+  if (RESERVED_NAMES.has(holder)) {
+    const message = `'${holder}' is a name of the engine and cannot be the held_by field`
+    err(v, `${w}.held_by`, 'reserved_field_name', message)
+  } else if (holder === state) {
+    const message = `'${holder}' is also the state_field of the workflow`
+    err(v, `${w}.held_by`, 'engine_holder_is_state_field', message)
   }
 }
 

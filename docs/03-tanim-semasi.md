@@ -149,8 +149,8 @@ Paketin önerdiği ayarlar, alıcı listeleri, gruplamalar ve roller paketle gel
 
 | Yapı | Biçim | Ne yapar |
 | --- | --- | --- |
-| `extend_record_types` | Liste: `{ record_type, module, fields, add_to_views, add_to_filters }` | Kayıt türüne alan ekler. Var olan alan değiştirilemez ya da kaldırılamaz. `module`, eklenen alanların sahibi olan modüldür ve ekleyen paketin modülü olmak zorundadır. `add_to_views`, eklenen alanların ekleneceği görünümleri sayar: tabloda sonda sütun, formda ve detayda modül etiketli bölüm. İsteğe bağlı `add_to_filters`, alanların süzgeç olarak da ekleneceği tablo görünümlerini sayar |
-| `extend_roles` | Liste: `{ role, modules, records, hidden_fields }` | Role yalnız eklenen paketin kendi modülleri ve kayıt türleri için yetki ekler. Var olan yetkiyi daraltamaz |
+| `extend_record_types` | Liste: `{ record_type, module, fields, party_access, add_to_views, add_to_filters }`; `fields` ya da `party_access`'ten en az biri | Kayıt türüne alan ve firma kapsamı yolu ekler. Var olan alan ya da yol değiştirilemez, kaldırılamaz. `module`, eklenenlerin sahibi olan modüldür ve ekleyen paketin modülü olmak zorundadır. `party_access` içinde yalnız `via` olabilir; yollar türün listesinin sonuna eklenir ve her biri birleştirilmiş tanımda ekleyen modülü `module` alanında taşır ("Firma kapsamı"). `add_to_views`, eklenen alanların ekleneceği görünümleri sayar: tabloda sonda sütun, formda ve detayda modül etiketli bölüm. İsteğe bağlı `add_to_filters`, alanların süzgeç olarak da ekleneceği tablo görünümlerini sayar |
+| `extend_roles` | Liste: `{ role, modules, records, hidden_fields, readonly_fields, visible_fields }` | Role yalnız eklenen paketin kendi modülleri, kayıt türleri ve alanları için yetki ekler. Var olan yetkiyi daraltamaz: `visible_fields` listesini bir türde yalnız role o türün `read` yetkisini veren paket açar, ötekiler açılmış listeye kendi alanlarını ekler. Motorun alanı da listeye yazılabilir; durum, "kimde" (`held_by`) ve adım alanlarının sahibi akışın modülü, ötekilerin sahibi türün modülüdür |
 
 Boru paketi NCR'ye izometri ve kaynak bağlantılarını böyle ekler; `core` boruya atıf yapmaz.
 
@@ -158,7 +158,7 @@ Boru paketi NCR'ye izometri ve kaynak bağlantılarını böyle ekler; `core` bo
 
 **Eklemeyle taşınamayan görünüm.** Ekleme yalnız sütun, bölüm ve süzgeç ekler. İçeriğinin çoğu başka paketin verisine dayanan görünüm o pakete aittir: kaynakçı kartı `piping`'dedir, çünkü kartları weld log göstergeleridir.
 
-**Alan düzeyinde sahiplik.** Başka modülün eklediği alan kendi `module` alanını taşır. `module` taşımayan alan kayıt türünün modülüne aittir.
+**Alan düzeyinde sahiplik.** Başka modülün eklediği alan kendi `module` alanını taşır. `module` taşımayan alan kayıt türünün modülüne aittir. Firma kapsamının yolları (`party_access.via`) da böyledir: başka modülün eklediği yol kendi `module` değerini taşır ve kendi modülünün atıf kuralına uyar.
 
 **Atıf kuralı.** Bir parça yalnız kendi modülündeki ya da modülünün `requires` listesindeki modüllerin parçalarına atıf yapabilir. Alan için kendi modülü esas alınır. Doğrulayıcı bu kuralı denetler.
 
@@ -167,7 +167,7 @@ Boru paketi NCR'ye izometri ve kaynak bağlantılarını böyle ekler; `core` bo
 - Ayar ve seçim listesi atıfları da bu kurala tabidir: sahibi olan modül gerektirilen modüller arasında olmalıdır.
 - Rol modüle değil pakete aittir ve tek bir `package` alanı taşır. Bir parça, kendi paketinin ya da paketinin gerektirdiği paketlerin rollerine atıf yapabilir.
 - Paket `requires` değeri ana sürüm numarasıdır: `"core": "1"`, 1.x.y sürümlerinin hepsini kabul eder.
-- Roldeki bir yetki (modül, kayıt türü, gizli alan) role değil hedefine aittir ve atıf kuralına tabi değildir. Rol, kurulu her modül için yetki taşıyabilir; proje yöneticisi rol ekranından her modül için yetki verebilir. Modül çıkarılınca o modüle ve kayıt türlerine verilmiş yetkiler de çıkar.
+- Roldeki bir yetki (modül, kayıt türü, alan listesi) role değil hedefine aittir ve atıf kuralına tabi değildir. Rol, kurulu her modül için yetki taşıyabilir; proje yöneticisi rol ekranından her modül için yetki verebilir. Modül çıkarılınca o modüle ve kayıt türlerine verilmiş yetkiler de çıkar.
 
 **Modül ve paket işlemleri**
 
@@ -259,6 +259,47 @@ Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visib
 **Ölçüler.** `measures`, bu kayıt türünün ilerleme ve toplam hesaplarında sayılabilecek büyüklüklerini adlandırır: adet, inch-dia, tonaj, metraj. Göstergeler ve 3D ilerleme bu adları kullanır.
 
 **Üst kayıt.** Bir kayıt türü `parent` alanıyla kendi türünden ya da başka türden bir üst kayda bağlanabilir (ekipman ve parçaları, tank ve levhaları). Üst kayıt zorunlu değildir; skid üzerindeki tek parça ekipmanın alt kaydı olmaz.
+
+**Firma kapsamı.** `party_field` kaydın sahibi firmayı söyler. Dar kapsamlı bir rolün (`party_scope: "own"` ya da `"assigned"`) bunun dışında hangi kayıtlara ulaştığı `party_access` içinde yazılır (karar 0014, §6 ve §7):
+
+```json
+"ndt_report": {
+  "party_field": "ndt_company",
+  "party_access": {
+    "via": [
+      { "link": ["welds"], "party": "company", "scopes": ["own"],
+        "whole": { "fields": ["report_file"], "link": ["welds"], "party": "company" } },
+      { "link": ["welds"], "assigned": true, "scopes": ["assigned"] }
+    ]
+  }
+}
+```
+
+| Özellik | Anlamı |
+| --- | --- |
+| `field` | İkinci firma alanı: kayıt o firmanındır da (okur ve yazar). Yalnız `own` kapsamda; ikinci firma olmak atanmış olmak değildir |
+| `via` | Yalnız okutan yollar. `link` bir ya da iki adımdır: ya varılan kaydın kendi bağlantı alanı (`welds`) ya da ona bakan alan (`weld.wps`). Varılan kayıt bu firmanınsa (`party`: o türün `party_field` ya da `party_access.field` alanı) ya da bu firmaya atanmışsa (`assigned: true`) kayıt açılır; ikisinden tam biri yazılır. `scopes` yolun hangi kapsamlarda çalıştığını sayar ve zorunludur. `assigned: true` yolu yalnız `["assigned"]` alır. `scopes` içinde `assigned` geçen yolda `party` (`whole` içindeki de) yalnız o türün `party_field` alanı olabilir: ikinci firma olmak atanmak değildir |
+| `via` içinde `whole` | Bölünemeyen alanlar (dosya): bu yolla açılan kayıtta yalnız kendi `link`'iyle varılan **bütün** kayıtlar bu firmanınsa ya da ona atanmışsa görünür. Varılan kayıt yoksa alan kapalıdır. Aynı kaydı birden çok yol açıyorsa birinde `whole` olmaması ya da şartının sağlanması yeter; hiçbirinde sağlanmıyorsa kapalıdır |
+| `shared` | Sahibi (`party_field`), türü `owner_kinds` içinde olan bir tarafsa kayıt sayılan kapsamlarda okunur |
+| `assignable` | Kaydın atanabileceği taraf türleri. `assign` yetkisi ve `assigned: true` yolu ancak böyle bir türde anlamlıdır |
+
+Adım yalnız bildirilmiş `link` alanı olabilir: değeri bağ olan toplam ve `parent` bağı adım sayılmaz.
+
+**İki adımlı yol** açılan kayıttan dışarıya doğru yazılır ve ikinci adım birincinin vardığı kayıttan başlar. Örnekte açılan kayıt PQR'dır: ona bakan WPS'e (`wps.pqrs`), oradan o WPS'e bakan kaynağa (`weld.wps`) gidilir; kaynak firmaya atanmışsa PQR açılır. Yol, başka paketin türüne `extend_record_types` ile eklenir, çünkü `welding` paketi `piping`'deki kaynağa bakamaz:
+
+```json
+"extend_record_types": [
+  { "record_type": "pqr", "module": "weld_log",
+    "party_access": { "via": [
+      { "link": ["wps.pqrs", "weld.wps"], "assigned": true, "scopes": ["assigned"] }] } }
+]
+```
+
+**`whole` ile kapanan alandan alan türetilmez.** Kapalı dosya, onu toplayan, hesaba katan ya da `visible_when` koşulunda okuyan başka bir alandan görünürdü; böyle alan hatadır. Tablonun bir sütunu kapanıyorsa tablonun bütününü toplayan alan da öyledir.
+
+**Motorun adları.** `id`, `version`, `created_at`, `created_by`, `updated_at`, `updated_by`, `parent` ve `children` adıyla alan ya da alan grubu bildirilemez. Durum, "kimde" ve adım alanlarının adları da motorundur. İş akışının `state_field` ve `held_by.field` adları bu sekizinden biri olamaz ve birbiriyle aynı olamaz: `version` adını alan durum her role döner, hiçbir rolden gizlenemezdi.
+
+**Kap içinde kap olmaz.** Alan grubunun, tablonun ve bağlantının `through` parçasının içindeki alan tablo ya da `through` taşıyan bağlantı olamaz; ek alansız bağlantı olabilir. Alan listeleri en çok iki parçalı yol yazdığı için daha içteki alan gizlenemez, gizli bir değerden hesaplansa da anlaşılmazdı.
 
 **Seçim listeleri.** `option_lists` her öğe için kimlik, etiket, sıra ve isteğe bağlı renk tutar. Öğe silinmez, pasife alınır; eski kayıtlar bozulmaz.
 
@@ -664,7 +705,34 @@ Rol, projeye özel bir yetki kümesidir ve dört düzeyde yazılır: modül, kay
 }
 ```
 
-`party_scope: "own"` rolü yalnız kendi firmasının kayıtlarıyla sınırlar. İş akışı adımı yetkileri rolde değil, adımın `submit_roles` ve `approve_roles` listelerinde durur.
+`party_scope: "own"` rolü yalnız kendi firmasının kayıtlarıyla sınırlar; `"assigned"` rolü kendi firmasının kayıtlarına ek olarak yalnız ona atanan işi görür; `"all"` bütün kayıtları. Hangi kaydın kime açıldığı kayıt türünün `party_access` parçasındadır ("Firma kapsamı"). İş akışı adımı yetkileri rolde değil, adımın `submit_roles` ve `approve_roles` listelerinde durur.
+
+**Eylemler** (`records`): okuma, oluşturma, düzenleme, silme, dışa aktarma, içe aktarma ve atama (`assign`). `read` olmadan öteki eylem hatadır; `assign` yalnız `party_access.assignable` yazan türde olur.
+
+**Alan listeleri.** Rol, kayıt türü başına üç liste taşıyabilir (karar 0014, §5):
+
+| Liste | Anlamı |
+| --- | --- |
+| `hidden_fields` | Rol bu alanları hiç görmez |
+| `readonly_fields` | Görür, yazamaz. Alanın kendi kuralı olan `editable_by` ayrıca geçerlidir |
+| `visible_fields` | Rol bu türde yalnız bunları görür. Anahtar ve firma alanları her zaman görünür; motorun öteki alanları (durum, "kimde", adım alanları, `created_at`, `created_by`, `updated_at`, `updated_by`) ve sonradan eklenen alanlar listede yoksa gizlidir. İki listede birden geçen alan gizli kalır |
+
+`id` ve `version` her zaman döner: gizlenemez ve hiçbir listeye yazılmaz. `id` olmadan bağ kurulamaz, `version` olmadan eşzamanlı değişiklik fark edilemez; ikisi de bilgi taşımaz.
+
+Üçü de (ve `whole.fields`) aynı dört yazımı kabul eder: alan (`note`), alan grubunun tamamı (`sides`), grubun bir alanı (`sides.material_grade`), bağlantının ek alanı ya da tablonun sütunu (`welds.result`, `readings.value`). Grup kendi kimliğiyle yazılır, öğesiyle (`side_1`) değil. Bir yol içindekileri de kapsar. `visible_fields` içinde yalnız iç yol yazılmışsa grup, bağlantı ya da tablo yalnız o parçasıyla görünür.
+
+Doğrulayıcı şunları hata sayar:
+
+- olmayan yol; listeye yazılmış `id` ya da `version`; gizlenen anahtar ya da firma alanı;
+- `create` yetkisi olan role gizli, listesinin dışında ya da salt okunur kalan zorunlu ve varsayılansız alan. `own` kapsamlı rolde `party_field` bunun dışındadır: motor onu kişinin firmasıyla doldurur, rol yazmaz. Boş metin, yalnız boşluktan oluşan metin, boş liste ve boş nesne zorunlu alanın varsayılanı olamaz;
+- `visible_fields` içinde yazılı olup gizli bir alandan hesaplandığı için gizli kalan alan. Neye bağlı olduğu izlenemeyen alan da gizli kalır ve söylenir;
+- türü okuyan role gizli bir alandan türeyen (ya da `visible_when` koşulunda ona bakan) anahtar ya da firma alanı: her zaman göründüğü için gizli alanı açık ederdi.
+
+Bir alanın hangi alanlardan hesaplandığını `visibilityDependencies` (`libs/definition`, karşılığı `tools/visibility.py`) sonuna kadar izleyerek verir: formül, koşul, toplamın bağı, alanı, süzgeci, sırası, ölçüsü ve göstergesinin okuduğu alanlar (göstergenin formülündeki koşul ve yollar dahil). Bağlantının ek alanı ve tablonun sütunu, kabının `visible_when` koşulunun okuduklarını da taşır.
+
+**Varsayılan ret.** Dar kapsamlı rol, kendi kapsamına hiçbir şeyin açmadığı bir türde yetki taşıyamaz (`role_scope_undefined`). `party_field`, kapsamı sayan bir yol, `own` için `party_access.field`, `assigned` için `assignable` açar. Kural bugün ayrıca istenince çalışır (`validate.py --role-scopes`, `validateDefinition(d, { roleScopes: true })`); paketler 4-1b'de uyunca olağan doğrulamaya girer.
+
+**Projede açılan rol** `package` taşımaz; paket dosyasındaki rolde `package` zorunludur.
 
 **Roller sabit değildir.** Aşağıdaki liste yalnızca başlangıç önerisidir. Proje yöneticisi bir rol yönetimi ekranından yeni rol oluşturur, mevcut rolü kopyalar, adını değiştirir, kaldırır ve dört düzeydeki her yetkiyi tek tek açıp kapatır. Bu işlemler tanım değişikliğidir: yapay zekâ gerektirmez, bakiye harcamaz, sürüm olarak saklanır ve geri alınabilir. İki koruma vardır: bir adımı onaylayabilecek hiçbir rol kalmıyorsa değişiklik uygulanmaz, ve içinde kullanıcı bulunan bir rol kaldırılmadan önce kullanıcıların hangi role taşınacağı sorulur.
 
@@ -688,7 +756,7 @@ Rol, projeye özel bir yetki kümesidir ve dört düzeyde yazılır: modül, kay
 
 - Gönderen kişi aynı kaydı onaylayamaz.
 - Taşeron rolleri yalnız kendi firmasının kayıtlarını görür; başka firmaların kaynakçıları ve kayıtları gizlidir.
-- İşveren ve üçüncü taraf rolleri yalnız muayene planında kendilerine durma ya da tanık noktası verilmiş adımları onaylar; diğerlerini görür.
+- İşveren ve üçüncü taraf rolleri yalnız muayene planında kendilerine durma ya da tanık noktası verilmiş adımları onaylar. İşveren öteki kayıtları da görür; üçüncü taraf yalnız kendi firmasının kayıtlarını ve kendisine atanan işi görür (`party_scope: "assigned"`, "Firma kapsamı").
 - Onay silinmez, gerekçeyle geri alınır.
 - Proje tanımını değiştirmek ve yapay zekâ bakiyesi harcamak ayrı iki yetkidir; varsayılan olarak yalnız proje yöneticisindedir. Kullanım kişi bazında raporlanır.
 
@@ -925,6 +993,17 @@ Boru paketinin tamamı bu şemayla yazıldı ve yazım 47 belirsizlik ile 17 ifa
 | Gönderen ve onaylayan | Oturumdaki hesaptan gelir, elle yazılmaz ya da seçilmez. Motor her adım için dört salt okunur alan ekler (`<adım>_submitted_by`, `_submitted_at`, `_approved_by`, `_approved_at`); aynı adla alan tanımlamak hatadır |
 | Disiplin adı | Boru paketinin etiketi "Boru" / "Piping" |
 | Doğrulayıcı | `frozen` ve `summary` denetimleri ile adım formunun modül denetimi, her biri için bozma testiyle; ayrıca motorun eklediği adım alanlarıyla ad çakışması hata verir |
+
+## Yetki katmanından gelen düzeltmeler (karar 0014)
+
+22 Aralık 2026, parça 4-1a. Şema, iki doğrulayıcı ve iki birleştirici bu yapıları tanır; hazır paketler bunları 4-1b'de kullanmaya başlar. `packages/` kopyasına yazılmış örnek `tools/fixtures/access_example.json` içindedir.
+
+| Konu | Karar |
+| --- | --- |
+| Rol | `readonly_fields`, `visible_fields`, dört yol yazımı, `party_scope: "assigned"`, `assign` eylemi, isteğe bağlı `package` ("Roller ve yetkiler") |
+| Kayıt türü | `party_access`: `field`, `via`, `shared`, `assignable` ("Kayıt türleri ve alanlar", "Firma kapsamı") |
+| Ekleme | `extend_record_types` yol da ekler, `fields` isteğe bağlıdır; `extend_roles` üç alan listesini de taşır ("Paketler") |
+| Doğrulayıcı | Yol, alan listesi, eylem ve sahiplik kuralları, gizli ya da `whole` ile kapanan alandan türeyen alanlar, motorun ayrılmış adları; her biri için bozma testi (`tools/fixtures/access_cases.json`, iki dil aynı dosyayı okur). Alan grubunun kimliği türün bir alanıyla aynı olamaz, çünkü alan listesinde hangisinin yazıldığı anlaşılmazdı |
 
 ## Doğrulama ve sürümleme
 

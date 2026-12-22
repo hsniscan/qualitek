@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate a Qualitek project definition.
 
-Usage: python3 validate.py <definition.json> [--schema <schema.json>]
+Usage: python3 validate.py <definition.json> [--schema <schema.json>] [--role-members <file>] [--role-scopes]
        python3 validate.py --package packages/<id>   (package folder + closure of its requires)
 
 1. JSON Schema (draft 2020-12) validation.
@@ -11,7 +11,10 @@ Usage: python3 validate.py <definition.json> [--schema <schema.json>]
    sources, 'link.<through field>' and 'count_distinct' fields, '{method}' as a
    group-item value; rollup/computed cycles; rule trigger cycles; workflow role coverage;
    menu entries; bilingual labels; value types in conditions (tools/value_types.py); role access
-   to modules and records, and separation of duty (tools/role_access.py; exact with --role-members).
+   to modules and records, and separation of duty (tools/role_access.py; exact with --role-members);
+   field lists and actions of roles (tools/role_fields.py), hidden fields given away by fields worked out from
+   them (tools/visibility_checks.py), names of the engine (tools/engine_fields.py), party access of record types (tools/party_access.py;
+   with --role-scopes also the default-deny rule for narrow roles).
 3. Decision 0002 (tools/ownership.py): module/package ownership, the module reference
    rule, module requires direction, role references. --package first composes the
    folder with its required packages using tools/compose.py.
@@ -19,8 +22,12 @@ Exit code 0 when no errors, 1 otherwise.
 """
 import argparse, json, os, re, sys
 
+from engine_fields import ENGINE_FIELDS, RESERVED_NAMES, actor_fields
+from party_access import check_party_access, check_role_scopes
 from role_access import check_role_access, check_separation_of_duty
+from role_fields import check_role_fields
 from value_types import check_value_types
+from visibility_checks import check_visibility
 
 try:
     from jsonschema import Draft202012Validator
@@ -30,10 +37,6 @@ except ImportError:  # pragma: no cover
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SCHEMA = os.path.normpath(os.path.join(HERE, "..", "schema", "definition.schema.json"))
 
-ENGINE_FIELDS = {  # added by the engine to every record type
-    "id": {"type": "text"}, "created_at": {"type": "datetime"}, "created_by": {"type": "user"},
-    "updated_at": {"type": "datetime"}, "updated_by": {"type": "user"},
-}
 BUILTIN_RECORD_TYPES = {  # engine-provided record types (decision: step events are queryable)
     "step_event": {"label": {"tr": "Adım olayı", "en": "Step event"}, "fields": {
         "workflow": {"type": "text"}, "step": {"type": "text"}, "record": {"type": "text"},
@@ -46,6 +49,7 @@ REF_ROOTS = ("settings.", "this.", "source.", "item.", "lookup.", "link.")
 DATA_AGGS = {"sum", "min", "max", "avg", "latest", "previous"}
 VALUE_AGGS = {"min", "max", "latest", "previous"}  # the rollup's value is one value of its 'field' (same type)
 GROUP_ITEM = "{method}"
+BLANK = re.compile(r"[ \t\n\v\f\r\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*")  # same set as \s in JavaScript
 ORDERABLE_TYPES = {"date", "datetime", "number", "sequence"}  # rollup order_by  # placeholder for the current item of a field group
 
 
@@ -63,24 +67,19 @@ class Ctx:
         return c
 
 
-def actor_fields(wf):
-    """(name, type) of the engine actor fields an inspection workflow adds (decision 0003 §6)."""
-    out = []
-    for s in wf.get("steps", []):
-        sid = s.get("id")
-        out += [(f"{sid}_submitted_by", "user"), (f"{sid}_submitted_at", "datetime")]
-        if s.get("approve_roles"):
-            out += [(f"{sid}_approved_by", "user"), (f"{sid}_approved_at", "datetime")]
-    return out
-
-
 def is_actor(fdef):
     return bool(fdef) and bool(fdef.get("_engine_actor"))
 
 
+def is_empty_default(x):
+    """Blank text, an empty list or an empty object: written, but it leaves the field without a value."""
+    return x == [] or x == {} or (isinstance(x, str) and BLANK.fullmatch(x) is not None)
+
+
 class Validator:
-    def __init__(self, d, role_members=None):
+    def __init__(self, d, role_members=None, role_scopes=False):
         self.d = d
+        self.role_scopes = role_scopes  # also run the separate default-deny rule (party_access.check_role_scopes)
         self.role_members = role_members  # optional {role id: member count} for the exact separation-of-duty check
         self.errors = []
         self.langs = d.get("project", {}).get("languages", ["tr", "en"])
@@ -125,6 +124,8 @@ class Validator:
             if rt not in self.rts:
                 continue
             sf = wf.get("state_field")
+            hb = wf.get("held_by")
+            self.check_engine_names(wid, sf, (hb or {}).get("field"))
             if sf:
                 if sf in self.d["record_types"].get(rt, {}).get("fields", {}):
                     self.err(f"workflows.{wid}.state_field", f"'{sf}' is engine-managed and must not be declared in record_types.{rt}.fields")
@@ -136,8 +137,9 @@ class Validator:
                         for st in ("pending", "approved", "rejected"):
                             vals.add(f"{s.get('id')}:{st}")
                 self.rts[rt]["fields"][sf] = {"type": "_state", "values": vals, "workflow": wid}
-            hb = wf.get("held_by")
             if hb and hb.get("field"):
+                if hb["field"] in self.d["record_types"].get(rt, {}).get("fields", {}):
+                    self.err(f"workflows.{wid}.held_by", f"'{hb['field']}' is engine-managed and must not be declared in record_types.{rt}.fields")
                 self.rts[rt]["fields"][hb["field"]] = {"type": "choice", "options": hb.get("options"), "_engine": True}
             if wf.get("kind", "inspection") == "inspection":
                 self.add_actor_fields(wid, wf, rt)
@@ -145,6 +147,16 @@ class Validator:
         for name, rt in self.d.get("record_types", {}).items():
             if rt.get("parent") in self.rts:
                 self.rts[rt["parent"]].setdefault("children_of", []).append(name)
+
+    def check_engine_names(self, wid, state, holder):
+        """A state or held_by field named like a field that is always returned could not be hidden from any role."""
+        w = f"workflows.{wid}"
+        if state in RESERVED_NAMES:
+            self.err(f"{w}.state_field", f"'{state}' is a name of the engine and cannot be the state_field")
+        if holder in RESERVED_NAMES:
+            self.err(f"{w}.held_by", f"'{holder}' is a name of the engine and cannot be the held_by field")
+        elif holder and holder == state:
+            self.err(f"{w}.held_by", f"'{holder}' is also the state_field of the workflow")
 
     def add_actor_fields(self, wid, wf, rt):
         """Decision 0003 §6: per inspection step the engine adds read-only <step>_submitted_by/_at and,
@@ -456,10 +468,16 @@ class Validator:
                 self.check_labels(v, f"{path}[{i}]")
 
     # ------------------------------------------------------------ fields
-    def check_field(self, where, fname, f, rt, group=None):
+    def check_field(self, where, fname, f, rt, group=None, inner=False):
+        """inner: the field is a table column or an extra field of a link."""
         t = f.get("type")
+        if (inner or group is not None) and (t == "table" or (t == "link" and f.get("through"))):
+            # no field list and no dependency map can name what is inside it, so it could not be hidden
+            self.err(where, "a field inside a field group, a table or a link's 'through' cannot be a table or carry 'through' fields")
         if "label" not in f:
             self.err(where, "field has no label")
+        if f.get("required") is True and is_empty_default(f.get("default")):
+            self.err(where, "a required field cannot have an empty default")
         self.check_role_list(f"{where}.editable_by", f.get("editable_by"))
         if group is not None and f.get("only_for"):
             bad = set(f["only_for"]) - group["items"]
@@ -487,12 +505,14 @@ class Validator:
             for tn, tf in f.get("through", {}).items():
                 if not f.get("many"):
                     self.err(where, "'through' needs many: true")
-                self.check_field(f"{where}.through.{tn}", tn, tf, rt)
+                self.check_field(f"{where}.through.{tn}", tn, tf, rt, inner=True)
         elif t == "user":
             self.check_role_list(f"{where}.roles", f.get("roles"))
         elif t == "computed":
             deps = set()
-            self.check_expression(f"{where}.formula", f.get("formula"), rt, deps)
+            for ref in self.check_expression(f"{where}.formula", f.get("formula"), rt, deps):
+                if ref not in self.metrics:
+                    self.err(f"{where}.formula", f"unknown metric '{ref}'")
             self.dep[(rt, f"{group['name']}.{fname}" if isinstance(group, dict) else fname)] = deps
             if f.get("options") and f["options"] not in self.options:
                 self.err(where, f"unknown option list '{f['options']}'")
@@ -505,7 +525,7 @@ class Validator:
             self.check_rollup(where, fname, f, rt, group.get("name") if isinstance(group, dict) else None)
         elif t == "table":
             for cn, cf in f.get("columns", {}).items():
-                self.check_field(f"{where}.columns.{cn}", cn, cf, rt)
+                self.check_field(f"{where}.columns.{cn}", cn, cf, rt, inner=True)
             rows = f.get("rows")
             if isinstance(rows, dict) and rows.get("over") not in self.options:
                 self.err(where, f"table rows over unknown option list '{rows.get('over')}'")
@@ -699,6 +719,10 @@ class Validator:
             w = f"record_types.{name}"
             if name in BUILTIN_RECORD_TYPES:
                 self.err(w, "name is reserved for a built-in record type")
+            for part in ("fields", "field_groups"):
+                for x in rt.get(part, {}):
+                    if x in RESERVED_NAMES:
+                        self.err(f"{w}.{part}.{x}", f"'{x}' is a name of the engine and must not be declared")
             for fname, f in rt.get("fields", {}).items():
                 self.check_field(f"{w}.fields.{fname}", fname, f, name)
             for g, gd in rt.get("field_groups", {}).items():
@@ -707,6 +731,8 @@ class Validator:
                     continue
                 if "label" not in gd:
                     self.err(f"{w}.field_groups.{g}", "field group has no label")
+                if g in self.rts[name]["fields"]:
+                    self.err(f"{w}.field_groups.{g}", f"field group '{g}' has the same id as a field of '{name}'")
                 clash = self.groups[name][g]["items"] & set(rt.get("fields", {}))
                 if clash:
                     self.err(f"{w}.field_groups.{g}", f"option ids collide with field names: {sorted(clash)}")
@@ -1318,13 +1344,8 @@ class Validator:
             for rt in r.get("records", {}):
                 if rt not in self.rts:
                     self.err(f"{w}.records", f"unknown record type '{rt}'")
-            for rt, fl in r.get("hidden_fields", {}).items():
-                if rt not in self.rts:
-                    self.err(f"{w}.hidden_fields", f"unknown record type '{rt}'")
-                    continue
-                for f in fl:
-                    if f not in self.rts[rt]["fields"]:
-                        self.err(f"{w}.hidden_fields.{rt}", f"unknown field '{f}'")
+        check_role_fields(self)
+        check_visibility(self)
 
     def check_schedules(self):
         ids = [s.get("id") for s in self.d.get("schedules", [])]
@@ -1379,6 +1400,7 @@ class Validator:
         self.check_project()
         self.check_option_lists()
         self.check_record_types()
+        check_party_access(self)
         self.check_derived_cycles()
         self.check_modules()
         self.check_workflows()
@@ -1393,6 +1415,8 @@ class Validator:
         self.check_data_sources()
         check_role_access(self)
         check_separation_of_duty(self, self.role_members)
+        if self.role_scopes:
+            check_role_scopes(self)
         self.check_labels(self.d)
         return self.errors
 
@@ -1433,14 +1457,15 @@ def schema_errors(schema, d):
     return out
 
 
-def validate_definition(schema, d, role_members=None):
+def validate_definition(schema, d, role_members=None, role_scopes=False):
     """Schema errors, then (only if the schema passes) cross-reference and ownership errors.
-    role_members: optional {role id: member count} for the exact separation-of-duty check."""
+    role_members: optional {role id: member count} for the exact separation-of-duty check.
+    role_scopes: also report narrow roles with permissions on record types nothing opens to them."""
     from ownership import OwnershipValidator  # decision 0002 checks (module, package, reference rule, roles)
     errors = schema_errors(schema, d)
     if errors:
         return errors + ["[info] cross-reference checks skipped until the schema errors are fixed"]
-    return [f"[ref] {x}" for x in OwnershipValidator(d, role_members).run()]
+    return [f"[ref] {x}" for x in OwnershipValidator(d, role_members, role_scopes).run()]
 
 
 def load_role_members(path):
@@ -1486,6 +1511,8 @@ def main():
     ap.add_argument("--package", help="package folder, e.g. packages/core: validated with the closure of its requires")
     ap.add_argument("--schema", default=DEFAULT_SCHEMA)
     ap.add_argument("--role-members", help="JSON object {role id: member count} for the exact separation-of-duty check")
+    ap.add_argument("--role-scopes", action="store_true",
+                    help="also check that every narrow role reaches the record types it has permissions on (decision 0014)")
     a = ap.parse_args()
     if bool(a.definition) == bool(a.package):
         ap.error("give either a definition file or --package <folder>")
@@ -1494,14 +1521,14 @@ def main():
         members = load_role_members(a.role_members) if a.role_members else None
         if a.package:
             d, problems = compose_package(a.package)
-            errors = problems if d is None else validate_definition(schema, d, members)
+            errors = problems if d is None else validate_definition(schema, d, members, a.role_scopes)
             sys.exit(report(f"package {a.package}", errors))
         d = load_json(a.definition)
     except LoadError as e:
         sys.exit(report(a.package or a.definition, [f"[load] {e}"]))
     if not isinstance(d, dict):
         sys.exit(report(a.definition, ["[load] top level must be a JSON object"]))
-    sys.exit(report(a.definition, validate_definition(schema, d, members)))
+    sys.exit(report(a.definition, validate_definition(schema, d, members, a.role_scopes)))
 
 
 if __name__ == "__main__":

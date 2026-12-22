@@ -4,6 +4,8 @@
  */
 export { validateDefinition, crossReferenceErrors, SKIPPED_MESSAGE } from './validate.ts'
 export type { ValidateOptions } from './validate.ts'
+export { visibilityDependencies } from './validator/visibility.ts'
+export type { FieldDependencies, FieldKey, VisibilityDependencies } from './validator/visibility.ts'
 export { composeProject, checkSkeleton } from './compose/compose.ts'
 export { ComposeError, loadPackage, HEADER_FILE } from './compose/package-load.ts'
 export type { Package, PackageSource } from './compose/package-load.ts'

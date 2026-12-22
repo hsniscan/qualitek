@@ -1,0 +1,77 @@
+{
+ "$comment": "Party access written into a copy of the real packages, the way part 4-1b of decision 0014 will. A test example only: the packages themselves are not changed by it, and the choices still open in the decision are not settled here. Ops as in access_cases.json.",
+ "files": {
+  "core/package.json": [
+   {"at": ["roles", "third_party", "party_scope"], "set": "assigned"}
+  ],
+  "core/tasks.json": [
+   {"at": ["record_types", "staff", "party_field"], "set": "company"}
+  ],
+  "welding/welding_resources.json": [
+   {"at": ["record_types", "wps", "fields", "owner"], "set": {"type": "party", "label": {"tr": "Sahibi", "en": "Owner"}, "required": true}},
+   {"at": ["record_types", "wps", "party_field"], "set": "owner"},
+   {"at": ["record_types", "wps", "party_access"], "set": {"shared": {"scopes": ["own"], "owner_kinds": ["main_contractor"]}, "via": [{"link": ["wpqt_request.wps"], "assigned": true, "scopes": ["assigned"]}]}},
+   {"at": ["views", "wps_grid", "columns"], "append": "owner"},
+   {"at": ["record_types", "pqr", "fields", "owner"], "set": {"type": "party", "label": {"tr": "Sahibi", "en": "Owner"}, "required": true}},
+   {"at": ["record_types", "pqr", "party_field"], "set": "owner"},
+   {"at": ["record_types", "pqr", "party_access"], "set": {"shared": {"scopes": ["own"], "owner_kinds": ["main_contractor"]}, "via": [{"link": ["wps.pqrs", "wpqt_request.wps"], "assigned": true, "scopes": ["assigned"]}]}},
+   {"at": ["views", "pqr_grid", "columns"], "append": "owner"},
+   {"at": ["record_types", "welder", "party_access"], "set": {"via": [{"link": ["wpqt_request.welder"], "assigned": true, "scopes": ["assigned"]}]}}
+  ],
+  "welding/wpqt.json": [
+   {"at": ["record_types", "wpqt_request", "fields", "ndt_company"], "set": {"type": "party", "label": {"tr": "NDT firması", "en": "NDT company"}}},
+   {"at": ["record_types", "wpqt_request", "party_access"], "set": {"field": "ndt_company", "assignable": ["third_party"]}},
+   {"at": ["record_types", "wpqt_result", "party_field"], "set": "lab"},
+   {"at": ["record_types", "wpqt_result", "party_access"], "set": {"via": [{"link": ["request"], "assigned": true, "scopes": ["assigned"]}]}},
+   {"at": ["record_types", "wpqt_coupon", "party_access"], "set": {"via": [{"link": ["request"], "party": "ndt_company", "scopes": ["own"]}, {"link": ["request"], "assigned": true, "scopes": ["assigned"]}]}},
+   {"at": ["record_types", "qualification", "party_access"], "set": {"via": [{"link": ["welder"], "party": "company", "scopes": ["own"]}, {"link": ["wpqt_request"], "assigned": true, "scopes": ["assigned"]}]}}
+  ],
+  "welding/package.json": [
+   {"at": ["extend_roles", {"role": "subcon_quality"}, "modules"], "append": "wpqt"},
+   {"at": ["extend_roles", {"role": "subcon_quality"}, "records", "pqr"], "set": ["read"]},
+   {"at": ["extend_roles", {"role": "subcon_quality"}, "records", "qualification"], "set": ["read"]},
+   {"at": ["roles", "ndt_contractor", "records", "wpqt_coupon"], "set": ["read"]},
+   {"at": ["roles", "ndt_contractor", "records", "ncr"], "set": ["read"]},
+   {"at": ["roles", "ndt_contractor", "modules"], "append": "ncr"},
+   {"at": ["extend_roles", {"role": "third_party"}, "visible_fields"], "set": {"welder": ["welder_no", "name", "status", "qualified_wps", "next_qualification_expiry", "days_to_expiry", "valid_qualifications"]}},
+   {"at": ["extend_roles", {"role": "qc_engineer"}, "records", "wpqt_request"], "append": "assign"},
+   {"at": ["extend_roles", {"role": "project_manager"}, "records", "wpqt_request"], "append": "assign"}
+  ],
+  "piping/isometrics.json": [
+   {"at": ["record_types", "isometric", "fields", "fabrication_company"], "set": {"type": "party", "label": {"tr": "İmalat taşeronu (atölye)", "en": "Fabrication subcontractor (shop)"}}},
+   {"at": ["record_types", "isometric", "fields", "erection_company"], "set": {"type": "party", "label": {"tr": "Montaj taşeronu (saha)", "en": "Erection subcontractor (field)"}}},
+   {"at": ["record_types", "isometric", "party_field"], "set": "fabrication_company"},
+   {"at": ["record_types", "isometric", "party_access"], "set": {"field": "erection_company"}},
+   {"at": ["views", "iso_grid", "columns"], "append": "fabrication_company"},
+   {"at": ["views", "iso_grid", "columns"], "append": "erection_company"}
+  ],
+  "piping/weld_log.json": [
+   {"at": ["record_types", "line", "party_access"], "set": {"via": [{"link": ["isometric.line"], "party": "fabrication_company", "scopes": ["own"]}, {"link": ["isometric.line"], "party": "erection_company", "scopes": ["own"]}]}},
+   {"at": ["record_types", "weld", "party_access"], "set": {"assignable": ["third_party"], "via": [{"link": ["ndt_request.welds"], "party": "ndt_company", "scopes": ["own"]}]}},
+   {"at": ["extend_record_types"], "append": {"record_type": "wps", "module": "weld_log", "party_access": {"via": [{"link": ["weld.wps"], "assigned": true, "scopes": ["assigned"]}]}}},
+   {"at": ["extend_record_types"], "append": {"record_type": "pqr", "module": "weld_log", "party_access": {"via": [{"link": ["wps.pqrs", "weld.wps"], "assigned": true, "scopes": ["assigned"]}]}}},
+   {"at": ["extend_record_types"], "append": {"record_type": "welder", "module": "weld_log", "party_access": {"via": [{"link": ["weld.welders"], "assigned": true, "scopes": ["assigned"]}]}}},
+   {"at": ["extend_record_types"], "append": {"record_type": "qualification", "module": "weld_log", "party_access": {"via": [{"link": ["welder", "weld.welders"], "assigned": true, "scopes": ["assigned"]}]}}}
+  ],
+  "piping/ndt.json": [
+   {"at": ["record_types", "ndt_request", "party_access"], "set": {"field": "ndt_company"}},
+   {"at": ["record_types", "ndt_report", "party_access"], "set": {"via": [{"link": ["welds"], "party": "company", "scopes": ["own"], "whole": {"fields": ["report_file"], "link": ["welds"], "party": "company"}}, {"link": ["welds"], "assigned": true, "scopes": ["assigned"], "whole": {"fields": ["report_file"], "link": ["welds"], "assigned": true}}]}}
+  ],
+  "piping/test_packages.json": [
+   {"at": ["record_types", "test_package", "party_access"], "set": {"assignable": ["third_party"]}},
+   {"at": ["record_types", "tp_document", "party_access"], "set": {"via": [{"link": ["test_package"], "party": "company", "scopes": ["own"], "whole": {"fields": ["generated_file", "signed_file"], "link": ["test_package", "weld.test_package"], "party": "company"}}]}}
+  ],
+  "piping/package.json": [
+   {"at": ["extend_roles", {"role": "subcon_quality"}, "modules"], "append": "isometrics"},
+   {"at": ["extend_roles", {"role": "subcon_quality"}, "hidden_fields"], "set": {"line": ["weld_count", "progress_percent"]}},
+   {"at": ["extend_roles", {"role": "ndt_contractor"}, "modules"], "append": "weld_log"},
+   {"at": ["extend_roles", {"role": "ndt_contractor"}, "records", "ndt_request"], "set": ["read"]},
+   {"at": ["extend_roles", {"role": "ndt_contractor"}, "visible_fields"], "set": {"weld": ["size_inch", "thickness_mm", "sides.material_grade", "piping_class", "weld_type", "area", "location"]}},
+   {"at": ["extend_roles", {"role": "third_party"}, "records", "ndt_request"], "remove": true},
+   {"at": ["extend_roles", {"role": "qc_engineer"}, "records", "weld"], "append": "assign"},
+   {"at": ["extend_roles", {"role": "qc_engineer"}, "records", "test_package"], "append": "assign"},
+   {"at": ["extend_roles", {"role": "project_manager"}, "records", "weld"], "append": "assign"},
+   {"at": ["extend_roles", {"role": "project_manager"}, "records", "test_package"], "append": "assign"}
+  ]
+ }
+}
