@@ -167,11 +167,27 @@ describe('an open form whose person is not in that list any more', () => {
   })
 
   it('is said after a new link too, whose list arrives on its own', async () => {
-    const api = await openProjectPeople({ people: list, routes: { [INVITE]: renewed } })
-    await click(buttonIn(row(NAME), tr.people_change_open))
-    api.routes.set(PEOPLE, ok({ ...list, members: [owner, gone] }))
+    const held = gate()
+    const api = await openProjectPeople({ people: list, routes: { [INVITE]: held.handler } })
     await click(button(tr.people_invitation_renew))
+    await click(buttonIn(row(NAME), tr.people_change_open))
+    select(tr.party_label).focus()
+    const reading = gate()
+    api.routes.set(PEOPLE, reading.handler)
+    await held.release(renewed)
+    // The link is here and leaves the cursor in the form; the list comes later.
+    expect(document.activeElement).toBe(select(tr.party_label))
+    await reading.release(ok({ ...list, members: [owner, gone] }))
     expect(alertText()).toBe(LOST)
+    // The cursor was in the form that is gone.
+    expect(document.activeElement?.textContent).toBe(LOST)
+
+    // Asking for another link is the next thing someone does.
+    const next = gate()
+    api.routes.set(INVITE, next.handler)
+    await click(button(tr.people_invitation_renew))
+    expect(alertText()).toBe('')
+    await next.release(renewed)
   })
 
   it('is not said about the form that did it', async () => {

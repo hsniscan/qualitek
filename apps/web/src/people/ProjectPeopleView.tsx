@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, type ReactElement } from 'react'
 import type { AuthUser } from '../api/auth-client.ts'
 import type { CreatedInvitation } from '../api/project-people-client.ts'
 import { AlertBox, FormAlert } from '../auth/FormAlert.tsx'
@@ -49,6 +49,13 @@ export function ProjectPeopleView(props: ProjectPeopleViewProps): ReactElement {
   const { locale } = user
   const { action, editor } = actions
   const lost = lostPerson(editor, people.members)
+  const lostId = lost?.id ?? null
+  const lostRef = useRef<HTMLDivElement>(null)
+  // The form took the cursor with it: whoever was in it goes on from the message, not from the top.
+  // Somebody who is elsewhere on the page stays there; an alert is read out by itself.
+  useEffect(() => {
+    if (lostId !== null && document.activeElement === document.body) lostRef.current?.focus()
+  }, [lostId])
   const created = shownLink(data, actions)
   const { roles, parties, invitations } = people
   const names = useMemo(
@@ -81,7 +88,10 @@ export function ProjectPeopleView(props: ProjectPeopleViewProps): ReactElement {
         alertRef={action.alertRef}
         wording={INVITE_WORDING}
       />
-      <AlertBox lines={lost === null ? [] : [t('people_form_lost', { name: lost.displayName })]} />
+      <AlertBox
+        lines={lost === null ? [] : [t('people_form_lost', { name: lost.displayName })]}
+        alertRef={lostRef}
+      />
       {created === null ? null : (
         <InviteLink
           t={t}
