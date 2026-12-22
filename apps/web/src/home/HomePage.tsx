@@ -5,6 +5,7 @@ import type { Locale, Translate } from '../messages.ts'
 import { markProjectsLoaded } from '../perf.ts'
 import type { AccountsStore } from '../projects/use-accounts.ts'
 import { PATHS } from '../routing/routing.ts'
+import { PlusIcon } from '../ui/icons.tsx'
 import { LinkButton, LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { AccountSection } from './AccountSection.tsx'
 import { SystemStatus } from './SystemStatus.tsx'
@@ -21,7 +22,7 @@ function EmptyState({ t }: { readonly t: Translate }): ReactElement {
     <div className="empty-state">
       <h2>{t('accounts_empty_title')}</h2>
       <p className="muted">{t('accounts_empty_text')}</p>
-      <LinkButton kind="primary" href={PATHS.accountNew}>
+      <LinkButton kind="primary" href={PATHS.accountNew} icon={<PlusIcon />}>
         {t('account_create')}
       </LinkButton>
     </div>
@@ -40,16 +41,13 @@ function AccountList({
   }, [accounts])
 
   if (accounts.length === 0) return <EmptyState t={t} />
+  // One blue button on the page: the first account where a project can be opened.
+  const main = accounts.find(({ canCreateProject }) => canCreateProject)
   return (
     <>
       {accounts.map((account) => (
-        <AccountSection key={account.id} t={t} account={account} />
+        <AccountSection key={account.id} t={t} account={account} main={account === main} />
       ))}
-      <p className="list-footer">
-        <LinkButton kind="secondary" href={PATHS.accountNew}>
-          {t('account_create')}
-        </LinkButton>
-      </p>
     </>
   )
 }
@@ -67,9 +65,20 @@ export function HomePage({ t, locale, store, loadHealth }: HomePageProps): React
   else if (state.kind === 'error') body = <LoadError t={t} error={state.error} onRetry={reload} />
   else body = <Placeholder t={t} className="list-placeholder" />
 
+  // Without an account the empty state has this button, with an explanation.
+  const hasAccounts = state.kind === 'ready' && state.accounts.length > 0
   return (
     <>
-      <PageHeader title={t('projects_heading')} />
+      <PageHeader
+        title={t('projects_heading')}
+        action={
+          hasAccounts ? (
+            <LinkButton kind="secondary" href={PATHS.accountNew} icon={<PlusIcon />}>
+              {t('account_create')}
+            </LinkButton>
+          ) : null
+        }
+      />
       {body}
       <details className="system-details">
         <summary>{t('health_heading')}</summary>

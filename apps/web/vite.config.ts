@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
-import { loadEnv } from 'vite'
+import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 const DEFAULT_WEB_PORT = 4700
@@ -12,6 +13,22 @@ const envDir = fileURLToPath(new URL('../..', import.meta.url))
 function portFrom(value: string | undefined, fallback: number): number {
   const parsed = Number(value)
   return Number.isInteger(parsed) && parsed > 0 && parsed < 65536 ? parsed : fallback
+}
+
+/** The Open Font License asks for its text to travel with every copy of the font. */
+function fontLicence(): Plugin {
+  return {
+    name: 'qualitek:font-licence',
+    apply: 'build',
+    generateBundle() {
+      const text = fileURLToPath(import.meta.resolve('@fontsource-variable/manrope/LICENSE'))
+      this.emitFile({
+        type: 'asset',
+        fileName: 'licenses/manrope-OFL.txt',
+        source: readFileSync(text, 'utf8'),
+      })
+    },
+  }
 }
 
 export default defineConfig(({ mode }) => {
@@ -32,7 +49,7 @@ export default defineConfig(({ mode }) => {
   }
   return {
     envDir,
-    plugins: [react()],
+    plugins: [react(), fontLicence()],
     server,
     preview: server,
     test: { environment: 'jsdom' },

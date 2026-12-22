@@ -10,20 +10,25 @@ import { PageHeading } from './page-heading.tsx'
 
 export interface PageHeaderProps {
   readonly title: string
+  /** Beside the title: a status label. */
+  readonly status?: ReactNode
   /** One action on the right (wraps under the title on a narrow screen). */
   readonly action?: ReactNode
 }
 
-export function PageHeader({ title, action }: PageHeaderProps): ReactElement {
+export function PageHeader({ title, status, action }: PageHeaderProps): ReactElement {
   return (
     <div className="page-header">
-      <PageHeading>{title}</PageHeading>
+      <div className="page-title">
+        <PageHeading>{title}</PageHeading>
+        {status}
+      </div>
       {action}
     </div>
   )
 }
 
-export type Tone = 'neutral' | 'pending' | 'ok'
+export type Tone = 'neutral' | 'pending' | 'ok' | 'error'
 
 /** Status is always a word; the colour only repeats it (docs/07 "Ölçüler"). */
 export function StatusTag({
@@ -40,14 +45,17 @@ export function StatusTag({
 export interface LinkButtonProps {
   readonly href: string
   readonly kind: 'primary' | 'secondary'
+  /** Before the text, from ui/icons.tsx. */
+  readonly icon?: ReactNode
   readonly children: ReactNode
 }
 
 /** Navigation that looks like a button: it moves to another page, so it stays a link. */
-export function LinkButton({ href, kind, children }: LinkButtonProps): ReactElement {
+export function LinkButton({ href, kind, icon, children }: LinkButtonProps): ReactElement {
   const className = `button-${kind} button-link`
   return (
     <a href={href} className={className} onClick={followLink}>
+      {icon}
       {children}
     </a>
   )

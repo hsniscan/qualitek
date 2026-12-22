@@ -42,6 +42,15 @@ const detail = (term: string): string | undefined =>
   [...getContainer().querySelectorAll('dt')].find((dt) => dt.textContent === term)
     ?.nextElementSibling?.textContent ?? undefined
 
+/** The status beside the project's name: its label and what a screen reader hears before it. */
+const status = (): { said: string | undefined; tag: string | undefined } => {
+  const place = getContainer().querySelector('h1')?.nextElementSibling
+  return {
+    said: place?.textContent.trim(),
+    tag: place?.querySelector('.tag')?.textContent,
+  }
+}
+
 describe('project page', () => {
   it('shows the project with its company account, code, time zone and status', async () => {
     await openProject(ok(installedAnswer()))
@@ -50,7 +59,10 @@ describe('project page', () => {
     expect(detail(tr.company_account_label)).toBe('Örnek Yapı')
     expect(detail(tr.project_code_label)).toBe('DS-01')
     expect(detail(tr.project_timezone_label)).toBe('Europe/Istanbul')
-    expect(detail(tr.project_status_label)).toBe(tr.project_status_active)
+    expect(status()).toEqual({
+      said: `${tr.project_status_label} ${tr.project_status_active}`,
+      tag: tr.project_status_active,
+    })
     expect(getContainer().textContent).not.toContain(tr.project_setup_pending)
     expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
   })
@@ -72,18 +84,21 @@ describe('project page', () => {
 
     expect(heading()).toBe(projectDetail().name)
     expect(before()?.getAttribute('href')).toBe('/')
-    expect(getContainer().querySelectorAll('.back-link a')).toHaveLength(2)
+    // One way back, not a second one at the bottom (decision 0015, T2).
+    expect(getContainer().querySelectorAll('.back-link a')).toHaveLength(1)
   })
 
-  it('shows a dash when there is no code and the archived status, in English too', async () => {
+  it('says that there is no code, and the archived status, in English too', async () => {
     const api = fakeApi({
       'GET /api/auth/me': ok({ user: { ...user, locale: 'en' } }),
       [KEY]: ok(installedAnswer({}, { code: null, status: 'archived' })),
     })
     await mountApp(api, { path: `/projects/${PROJECT_1}` })
 
-    expect(detail(en.project_code_label)).toContain(en.code_missing)
-    expect(detail(en.project_status_label)).toBe(en.project_status_archived)
+    expect(detail(en.project_code_label)).toBe(en.not_specified)
+    expect(en.not_specified).toBe('Not specified')
+    expect(getContainer().querySelector('main')?.textContent).not.toMatch(/[—–]/)
+    expect(status().tag).toBe(en.project_status_archived)
     expect(link(en.back_to_projects)?.getAttribute('href')).toBe('/')
   })
 
@@ -94,6 +109,37 @@ describe('project page', () => {
     expect(notice?.textContent).toContain(tr.project_setup_pending)
     expect(notice?.textContent).toContain(tr.project_setup_waiting)
     expect(notice?.querySelector('button')).toBeNull()
+  })
+
+  it('marks a waiting project with one small yellow sign, not a yellow card', async () => {
+    await openProject(ok(pendingAnswer()))
+
+    const notice = getContainer().querySelector('.notice')
+    expect(notice?.className).toContain('card')
+    expect(notice?.querySelectorAll('[class*="pending"]')).toHaveLength(1)
+    expect(notice?.querySelector('.icon-tile-pending svg')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    )
+    const heading = notice?.querySelector('h2')
+    expect(notice?.getAttribute('aria-labelledby')).toBe(heading?.id)
+  })
+
+  it('puts the undo button after the count it uses, in the document as on screen', async () => {
+    await openProject(ok(installedAnswer()))
+
+    const footer = getContainer().querySelector('.card-footer')
+    expect([...(footer?.children ?? [])].map((element) => element.textContent)).toEqual([
+      'Kalan kurulum hakkı: 4',
+      tr.revert_open,
+    ])
+  })
+
+  it('keeps the way back in place when the project cannot be read', async () => {
+    await openProject(networkDown)
+    const back = link(tr.back_to_projects)
+    const retry = button(tr.retry)
+    expect(back?.compareDocumentPosition(retry)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(getContainer().querySelectorAll('.back-link a')).toHaveLength(1)
   })
 
   it('reserves the page while loading', async () => {

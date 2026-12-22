@@ -1,0 +1,93 @@
+/* Elements without a class, focus, and the reduced-motion setting. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--color-frame);
+  color: var(--color-text);
+  /* A name without spaces breaks instead of widening the page. */
+  overflow-wrap: break-word;
+  font: var(--weight-body) var(--text-md) / 1.5 var(--font);
+}
+
+h1 {
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: 1.35;
+}
+
+p {
+  margin: 0 0 var(--space-3);
+}
+
+/* A link is told apart by its place; only one inside a sentence needs the underline too. */
+a {
+  color: var(--color-accent);
+  text-decoration: none;
+  text-underline-offset: 3px;
+  /* Shapes the focus ring. */
+  border-radius: var(--radius-tag);
+}
+
+a:hover,
+p a {
+  text-decoration: underline;
+}
+
+/* An outline, not a shadow: it stays visible in high contrast mode. */
+:focus-visible {
+  outline: 3px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.muted {
+  color: var(--color-text-2);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

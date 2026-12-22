@@ -37,7 +37,7 @@ export function PackagePicker(props: PackagePickerProps): ReactElement {
         <AlertBox lines={[t('packages_none')]} />
       ) : null}
       {offered.length > 0 ? (
-        <ul className="package-list">
+        <ul className="package-options">
           {offered.map((item, index) => (
             <PackageOption
               key={item.id}
