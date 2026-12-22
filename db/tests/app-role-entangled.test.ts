@@ -6,9 +6,10 @@
 import { randomBytes } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { APP_ACCESS_ROLE, ensureAppRoles } from '../src/app-role.ts'
+import { APP_ACCESS_ROLE } from '../src/app-role.ts'
 import { ConfigError } from '../src/config.ts'
 import { roleTracker, snapshotRole } from './helpers/roles.ts'
+import { ensureAppRoles } from './helpers/shared-roles.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 

@@ -22,7 +22,8 @@ import {
   ownerRemove,
   storedEvents,
 } from './helpers/membership.ts'
-import { DEFAULT_MIGRATIONS_DIR, migrate } from '../src/migrator.ts'
+import { DEFAULT_MIGRATIONS_DIR } from '../src/migrator.ts'
+import { migrate } from './helpers/shared-roles.ts'
 import {
   PG,
   attempt,
