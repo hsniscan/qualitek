@@ -10,16 +10,24 @@ import { install } from './install.ts'
 import { newFirm } from './membership.ts'
 import type { Firm } from './membership.ts'
 
-/** The four functions of 0014 the application role may run, with their identity arguments. */
+/** The functions of 0014 and 0015 the application role may run, with their identity arguments. */
 export const PEOPLE_FUNCTIONS: Readonly<Record<string, string>> = {
   app_project_people_level: 'p_token_hash bytea, p_project_id uuid',
   app_project_roles: 'p_token_hash bytea, p_project_id uuid',
   app_party_add: 'p_token_hash bytea, p_project_id uuid, p_party_id uuid, p_name text, p_kind text',
   app_party_update:
     'p_token_hash bytea, p_project_id uuid, p_party_id uuid, p_name text, p_kind text',
+  app_project_members: 'p_token_hash bytea, p_project_id uuid',
+  app_project_member_set:
+    'p_token_hash bytea, p_project_id uuid, p_member_id uuid, p_role_keys text[], ' +
+    'p_party_id uuid, p_expect_active boolean',
+  app_project_member_deactivate: 'p_token_hash bytea, p_project_id uuid, p_member_id uuid',
+  app_project_join: 'p_token_hash bytea, p_project_id uuid, p_role_keys text[], p_party_id uuid',
+  app_account_people: 'p_token_hash bytea, p_account_id uuid',
+  app_account_person_remove: 'p_token_hash bytea, p_account_id uuid, p_user_id uuid',
 }
 
-/** Private routines of 0013 and 0014: neither the application nor PUBLIC may run them. */
+/** Private routines of 0013 to 0015: neither the application nor PUBLIC may run them. */
 export const PEOPLE_HELPERS: Readonly<Record<string, string>> = {
   invitation_frozen: '',
   app_definition_roles: 'p_project_id uuid',
@@ -38,6 +46,11 @@ export const PEOPLE_HELPERS: Readonly<Record<string, string>> = {
   app_invitations_withdraw:
     'p_project_ids uuid[], p_email text, p_sender uuid, p_actor uuid, p_event_id uuid',
   app_party_args: 'p_name text, p_kind text',
+  app_member_detail: 'p_role_keys text[], p_party_id uuid, p_active boolean',
+  app_account_open_invitations: 'p_account uuid',
+  app_member_activate:
+    'p_project_id uuid, p_user uuid, p_role_keys text[], p_party_id uuid, p_actor uuid, ' +
+    'p_action text',
 }
 
 export type RoleFields = Readonly<Record<string, unknown>>

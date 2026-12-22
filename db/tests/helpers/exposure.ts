@@ -67,6 +67,24 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_party_update(p_token_hash bytea, p_project_id uuid, p_party_id uuid, p_name text, p_kind text)':
     'Tarafın adını, hiç kullanılmamış tarafın türünü de değiştirir: yalnız düzeyi olan, kendi ' +
     'projesindeki tarafı; işlem satırı yazar (karar 0013).',
+  'app_project_members(p_token_hash bytea, p_project_id uuid)':
+    'Projenin üyeleri, pasif olanlar da: ad, e-posta, rol, taraf; yalnız düzeyi olana; yazmaz, ' +
+    'kilit almaz (karar 0013).',
+  'app_project_member_set(p_token_hash bytea, p_project_id uuid, p_member_id uuid, p_role_keys text[], p_party_id uuid, p_expect_active boolean)':
+    'Üyenin rolünü ve tarafını yazar, pasif üyeyi etkinleştirir: yalnız düzeyi olan, dokunma ve ' +
+    'rol kurallarıyla, üye çağıranın gördüğü durumdaysa; işlem satırı yazar (karar 0013).',
+  'app_project_member_deactivate(p_token_hash bytea, p_project_id uuid, p_member_id uuid)':
+    'Kişiyi projeden çıkarır (satır pasif olur) ve bu projedeki açık davetlerini geri çeker: ' +
+    'yalnız düzeyi olan; işlem satırı yazar (karar 0013).',
+  'app_project_join(p_token_hash bytea, p_project_id uuid, p_role_keys text[], p_party_id uuid)':
+    'Etkin hesap sahibi projede kendine rol verir; başka kişi alamaz; işlem satırı yazar ' +
+    '(karar 0013).',
+  'app_account_people(p_token_hash bytea, p_account_id uuid)':
+    'Firma hesabının kişileri, projeleri ve rolleriyle: yalnız etkin sahibe; yazmaz, kilit ' +
+    'almaz (karar 0013).',
+  'app_account_person_remove(p_token_hash bytea, p_account_id uuid, p_user_id uuid)':
+    'Kişiyi firma hesabından çıkarır: yalnız etkin sahip, yalnız kendi hesabının projelerinde; ' +
+    'son sahip kalır; olay ve işlem satırları yazar (karar 0013).',
   'qualitek_label_ok(p_value text, p_max integer)':
     'Ad kuralı; SECURITY DEFINER değil, tablo okumaz, yalnız argümanına bakar. account, project ' +
     've party ad CHECK kısıtları onu çağırır ve PostgreSQL kısıttaki işlevin EXECUTE yetkisini ' +
