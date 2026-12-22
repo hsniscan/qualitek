@@ -1,7 +1,7 @@
 // Copying a role (decision 0014 §13): what goes with it, what stays, and what is left out for a manager.
 import type { JsonObject } from '@qualitek/definition'
 import { describe, expect, it } from 'vitest'
-import { accessDiff, isRestrictedRole } from '../../src/index.ts'
+import { accessDiff, compileAccess, isRestrictedRole } from '../../src/index.ts'
 import type { RoleChange, RolePlan } from '../../src/index.ts'
 import { change as edit } from '../support.ts'
 import {
@@ -189,6 +189,27 @@ describe('a copy made by a manager', () => {
     expect(role(made)['hidden_fields']).toBeUndefined()
     expect(lines(made.effect.dropped)).toContain('record job export true')
     expect(lines(made.effect.dropped)).not.toContain('field job read note')
+  })
+
+  it('exports nothing of a type where he would see a later field but not in a file', () => {
+    // the viewer reads everything and exports nothing; the chief exports the fields of today
+    const job = compileAccess(ROLES_DEFINITION).types.get('job')
+    const today = [...(job?.fields.keys() ?? [])].filter((p) => !['id', 'version'].includes(p))
+    const from = edit(
+      ROLES_DEFINITION,
+      { at: ['roles', 'linker', 'modules'], set: ['jobs'] },
+      { at: ['roles', 'linker', 'records'], set: { job: ['read', 'export'] } },
+      { at: ['roles', 'viewer', 'records', 'job'], set: ['read'] },
+      { at: ['roles', 'viewer', 'hidden_fields'], remove: true },
+      { at: ['roles', 'chief', 'records', 'job'], set: ['read', 'export'] },
+      { at: ['roles', 'chief', 'hidden_fields'], remove: true },
+      { at: ['roles', 'chief', 'readonly_fields'], remove: true },
+      { at: ['roles', 'chief', 'visible_fields'], set: { job: today } },
+    )
+    const made = accepted(copy('linker'), manager('chief', 'viewer'), from)
+    expect(role(made)['records']).toEqual({ job: ['read'] })
+    expect(role(made)['visible_fields']).toBeUndefined()
+    expect(lines(made.effect.dropped)).toEqual(['record job export true'])
   })
 
   it('closes a container he does not see or write for the parts it gets later', () => {

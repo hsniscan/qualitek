@@ -29,14 +29,18 @@ export interface RoleEffect {
   readonly starts_hidden: FieldsByType
   /**
    * Fields that would start hidden in a new role and that this change opens, or stops hiding on a type the role does not
-   * read yet. It is not refused; the person should know.
+   * read yet. With a wider scope all of them the role sees: it did not on those records. It is not refused; the person
+   * should know.
    */
   readonly opens_hidden: FieldsByType
   /** Record types the role may open records of but cannot, with the fields that keep it from that; after the change. */
   readonly cannot_open: FieldsByType
   /** Lists of who is told that nobody is in any more. */
   readonly emptied: readonly RoleDuty[]
-  /** Lists where nobody could write that have the role now: it cannot go out again while it is alone there. */
+  /**
+   * Lists where nobody could write that have the role now: it cannot go out again while it is alone there. Not those of
+   * who is told, which it can leave.
+   */
   readonly filled: readonly RoleDuty[]
 }
 
@@ -70,10 +74,10 @@ export function roleEffect(
     dropped: inShort(extra.dropped ?? []),
     duties_left: extra.duties_left ?? [],
     starts_hidden: extra.starts_hidden ?? {},
-    opens_hidden: role === null ? {} : opensHidden(before, after, role),
+    opens_hidden: role === null ? {} : opensHidden(before, after, { role, wider }),
     cannot_open: role === null ? {} : cannotOpen(after, role),
     emptied: emptied(before, after),
-    filled: emptied(after, before),
+    filled: emptied(after, before).filter(({ kind }) => kind !== 'notify'),
   }
 }
 
