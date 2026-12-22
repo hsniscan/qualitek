@@ -5,8 +5,8 @@ import { createApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
 import { createProjectsClient, type ProjectView } from './projects-client.ts'
 
-// access.peopleLevel (decision 0013, section 12): the server starts sending it after this page
-// can read it, so an answer without it is a normal answer.
+// access.peopleLevel (decision 0013, section 12). An answer without it is refused: taken for null,
+// it would only make the button to the people page disappear, and nobody would know why.
 
 const read = (access: unknown): Promise<ApiResult<ProjectView>> => {
   const { fetchFn } = fakeApi({
@@ -16,12 +16,9 @@ const read = (access: unknown): Promise<ApiResult<ProjectView>> => {
 }
 
 describe('access.peopleLevel', () => {
-  it('is null when the server does not send it, and the rest is read as before', async () => {
+  it('has to be there', async () => {
     const result = await read(accessWithoutLevel)
-    expect(result.ok ? result.data.access : result.error).toEqual({
-      ...accessWithoutLevel,
-      peopleLevel: null,
-    })
+    expect(result.ok ? null : result.error.code).toBe('unknown_error')
   })
 
   it.each(['owner', 'manager', null] as const)('reads %j', async (peopleLevel) => {

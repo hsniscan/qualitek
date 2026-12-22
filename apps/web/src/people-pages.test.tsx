@@ -5,11 +5,9 @@ import { accountPeoplePath, navigate, projectPath, projectPeoplePath } from './r
 import {
   ACCOUNT_A,
   PROJECT_1,
-  accessWithoutLevel,
   account,
   installedAnswer,
   memberAccess,
-  projectDetail,
   projectSummary,
 } from './test/fixtures.ts'
 import {
@@ -141,7 +139,6 @@ describe('the pages', () => {
   it.each([
     ['a manager', { ...memberAccess, peopleLevel: 'manager' }, [projectPeoplePath(PROJECT_1)]],
     ['a member', memberAccess, []],
-    ['a server that does not say', accessWithoutLevel, []],
   ] as const)('are linked from the project as the server says: %s', async (_who, access, links) => {
     const answer = { ...installedAnswer(), access }
     await mountApp(signedIn({ [`GET /api/projects/${PROJECT_1}`]: ok(answer) }), {
@@ -164,18 +161,6 @@ describe('the pages', () => {
     const accounts = [account({ status: 'suspended', canCreateProject: false })]
     await mountApp(signedIn({ 'GET /api/projects': ok({ accounts }) }), { path: '/' })
     expect(peopleLinks()).toEqual([accountPeoplePath(ACCOUNT_A)])
-  })
-})
-
-describe('the project page while the server does not send peopleLevel', () => {
-  it('opens as before', async () => {
-    const answer = { ...installedAnswer(), access: accessWithoutLevel }
-    await mountApp(signedIn({ [`GET /api/projects/${PROJECT_1}`]: ok(answer) }), {
-      path: projectPath(PROJECT_1),
-    })
-
-    expect(heading()).toBe(projectDetail().name)
-    expect(alertText()).toBe('')
   })
 })
 
