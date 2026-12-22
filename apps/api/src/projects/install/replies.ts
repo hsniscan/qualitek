@@ -1,4 +1,5 @@
 // Error answers of installing and undoing (decision 0012 §6, §7).
+import type { ErrorTrace } from '../../error-trace.ts'
 import type { Logger } from '../../logger.ts'
 import { replyNotFound, type ProjectErrorReply } from '../project-route.ts'
 
@@ -30,13 +31,20 @@ export interface Actor {
 
 /**
  * A broken agreement between this API and the database, or a fault of the server's own: logged at
- * `error` with ids and a fixed word saying what broke, answered with 500; everything rolls back.
+ * `error` with ids and a fixed word saying what broke (and, for an unexpected error, where in the
+ * code), answered with 500; everything rolls back.
  */
-export function replyBroken(logger: Logger, actor: Actor, reason: string): ProjectErrorReply {
+export function replyBroken(
+  logger: Logger,
+  actor: Actor,
+  reason: string,
+  trace?: ErrorTrace,
+): ProjectErrorReply {
   logger.error('package install broken', {
     userId: actor.userId,
     projectId: actor.projectId,
     reason,
+    ...(trace === undefined ? {} : { trace }),
   })
   return { ok: false, status: 500, code: 'internal_error' }
 }

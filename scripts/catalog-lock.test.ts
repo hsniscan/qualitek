@@ -124,6 +124,40 @@ describe('check:packages', () => {
     expect(removed.out).toContain('sample@1.0.0')
   })
 
+  it('tells a branch that is behind main to take main, not to raise a version', () => {
+    run('packages-lock')
+    publish()
+    const pushed = git(repo, 'rev-parse', 'HEAD')
+    writePackage('1.0.1', 'next')
+    run('packages-lock')
+    publish()
+    git(repo, 'checkout', '--quiet', '--detach', pushed)
+    const behind = run('check-packages')
+    expect(behind.status).toBe(1)
+    expect(behind.out).toContain('sample@1.0.1')
+    expect(behind.out).toContain('git merge origin/main')
+    expect(behind.out).not.toContain('raise the package')
+    // What the workflow does on a push: the pushed commit is main, whatever came after it.
+    git(repo, 'update-ref', 'refs/remotes/origin/main', pushed)
+    expect(run('check-packages')).toMatchObject({ status: 0 })
+  })
+
+  it('fails on a folder that cannot be a package and on a locked package without a folder', () => {
+    run('packages-lock')
+    publish()
+    mkdirSync(join(repo, 'packages', 'my-pack'))
+    const odd = run('check-packages')
+    expect(odd.status).toBe(1)
+    expect(odd.out).toContain('my-pack')
+    // A message, not a crash.
+    expect(odd.out).not.toContain('    at ')
+    rmSync(join(repo, 'packages', 'my-pack'), { recursive: true })
+    rmSync(join(repo, 'packages', 'sample'), { recursive: true })
+    const gone = run('check-packages')
+    expect(gone.status).toBe(1)
+    expect(gone.out).toMatch(/sample: .*folder/)
+  })
+
   it('works after the shallow fetch the workflow runs', () => {
     run('packages-lock')
     git(repo, 'add', '-A')

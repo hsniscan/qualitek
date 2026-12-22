@@ -117,6 +117,7 @@ Kabul:
 - [ ] Silinen kayıt çöp kutusunda görünür ve geri getirilebilir.
 - [ ] Motorun eklediği adım alanlarına kayıt uç noktasından, toplu yamadan ya da içe aktarmadan yazma reddedilir.
 - [ ] Kayıt yazan yol, proje tablosuna yazma kuralına uyar (karar 0011 §4: proje satırı kilitlenir, doğrulama ve `definition_version_id` kilit altında okunan sürümle yapılır); kurulumun geri alınması ve yeniden kurulumla yarışı kendi testiyle sınanır.
+- [ ] Bir kişinin aynı anda en çok bir paket kurulumu ya da geri alma isteği işlenir, fazlası beklemeden reddedilir: kayıt yazanlar proje satırını tutarken bekleyen istekler ortak bağlantı havuzunu dolduramaz (karar 0012, "Bilinen sınırlar").
 
 ## İş 6: Tablo ekranı
 

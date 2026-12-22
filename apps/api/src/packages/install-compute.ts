@@ -17,6 +17,7 @@ import {
   type JsonObject,
   type PatchImpact,
 } from '@qualitek/definition'
+import { traceOf, type ErrorTrace } from '../error-trace.ts'
 import { catalogPackage, type PackageCatalog } from './catalog.ts'
 import { rejectionOf, type InstallProblem, type Rejection } from './install-problems.ts'
 
@@ -44,11 +45,20 @@ export interface InstallEntry {
   readonly sizeBytes: number
 }
 
+type Rejected = { readonly kind: 'rejected' } & Rejection
+
+/**
+ * The server's own fault (the patch does not reproduce the definition, or an unexpected error, with
+ * its trace); answered with 500.
+ */
+interface Internal {
+  readonly kind: 'internal'
+  readonly reason: string
+  readonly trace?: ErrorTrace
+}
+
 export type InstallOutcome =
-  | { readonly kind: 'ready'; readonly entry: InstallEntry }
-  | ({ readonly kind: 'rejected' } & Rejection)
-  /** The server's own fault (the patch does not reproduce the definition); answered with 500. */
-  | { readonly kind: 'internal'; readonly reason: string }
+  { readonly kind: 'ready'; readonly entry: InstallEntry } | Rejected | Internal
 
 /** The one skeleton the server composes with (decision 0012 §3). */
 const serverSkeleton = (ids: readonly string[]): JsonObject => ({
@@ -56,10 +66,30 @@ const serverSkeleton = (ids: readonly string[]): JsonObject => ({
   packages: [...ids],
 })
 
-const rejected = (errors: readonly DefinitionError[]): InstallOutcome => ({
+const rejected = (errors: readonly DefinitionError[]): Rejected => ({
   kind: 'rejected',
   ...rejectionOf(errors.filter((e) => e.kind !== 'info')),
 })
+
+/**
+ * Applies the patch to the empty base, validating the result, and compares it with the definition
+ * it was made from: what is stored must be reproducible from the stored patch (decision 0012 §4).
+ */
+export function replay(
+  definition: JsonObject,
+  patch: DefinitionPatch,
+): { readonly kind: 'replayed'; readonly impact: PatchImpact } | Rejected | Internal {
+  const applied = applyPatch(EMPTY_INSTALL_BASE, patch)
+  if (!applied.ok) {
+    // A problem of the patch itself is ours; a problem of the definition is the packages'.
+    return applied.errors.some((e) => e.kind === 'patch')
+      ? { kind: 'internal', reason: 'patch_refused' }
+      : rejected(applied.errors)
+  }
+  return isDeepStrictEqual(applied.definition, definition)
+    ? { kind: 'replayed', impact: applied.impact }
+    : { kind: 'internal', reason: 'patch_differs' }
+}
 
 function outcomeOf(catalog: PackageCatalog, ids: readonly string[]): InstallOutcome {
   const packages = ids.map((id) => catalogPackage(catalog, id))
@@ -74,16 +104,8 @@ function outcomeOf(catalog: PackageCatalog, ids: readonly string[]): InstallOutc
     throw error
   }
   const patch = installPatch(definition)
-  const applied = applyPatch(EMPTY_INSTALL_BASE, patch)
-  if (!applied.ok) {
-    // A problem of the patch itself is ours; a problem of the definition is the packages'.
-    return applied.errors.some((e) => e.kind === 'patch')
-      ? { kind: 'internal', reason: 'patch_refused' }
-      : rejected(applied.errors)
-  }
-  if (!isDeepStrictEqual(applied.definition, definition)) {
-    return { kind: 'internal', reason: 'patch_differs' }
-  }
+  const replayed = replay(definition, patch)
+  if (replayed.kind !== 'replayed') return replayed
 
   const adminRoles = adminRoleKeys(definition)
   const sizeBytes = Buffer.byteLength(writeJson(definition), 'utf8')
@@ -97,7 +119,7 @@ function outcomeOf(catalog: PackageCatalog, ids: readonly string[]): InstallOutc
     entry: deepFreeze({
       definition,
       patch,
-      impact: applied.impact,
+      impact: replayed.impact,
       adminRoles,
       packages: packages.map(({ id, version, sha256 }) => ({ id, version, sha256 })),
       sizeBytes,
@@ -114,7 +136,8 @@ export function computeInstall(catalog: PackageCatalog, ids: readonly string[]):
   try {
     return outcomeOf(catalog, ids)
   } catch (error) {
-    return { kind: 'internal', reason: error instanceof Error ? error.name : 'unknown' }
+    const reason = error instanceof Error ? error.name : 'unknown'
+    return { kind: 'internal', reason, trace: traceOf(error) }
   }
 }
 

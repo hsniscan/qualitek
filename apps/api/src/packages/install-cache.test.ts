@@ -33,6 +33,14 @@ describe('createInstallCache', () => {
     expect(sets).toEqual(['a,b'])
   })
 
+  it('a set of the startup check is not computed again by the first request', () => {
+    const { compute, sets } = countingCompute()
+    const cache = createInstallCache({ compute })
+    const pinned = cache.pin(['a', 'b'])
+    expect(cache.resolve(['a', 'b'])).toBe(pinned)
+    expect(sets).toEqual(['a,b'])
+  })
+
   it('evicts the least recently used definition when their total passes 8 MiB', () => {
     const { compute, sets } = countingCompute(sized(2 * MIB))
     const cache = createInstallCache({ compute })

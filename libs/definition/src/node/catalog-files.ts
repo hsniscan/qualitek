@@ -3,12 +3,12 @@
  * file that records the digest of every published package version. Shared by the API's catalog loader and by
  * scripts/packages-lock.ts and scripts/check-packages.ts.
  */
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { HEADER_FILE } from '../compose/package-load.ts'
 import { sortedStrings } from '../json/py.ts'
 
-/** A package folder's name; `_build` and any file with an extension fall outside it. */
+/** A package folder's name. */
 const PACKAGE_FOLDER = /^[a-z][a-z0-9_]{0,63}$/
 
 /** The lock file, directly under the packages folder. */
@@ -17,13 +17,35 @@ export const CATALOG_LOCK_FILE = 'catalog.lock.json'
 /** Package id -> version -> digest (packageDigest). */
 export type CatalogLock = Readonly<Record<string, Readonly<Record<string, string>>>>
 
-/** The ids of the packages in `packagesDir` (folders with a package.json), in code point order. */
+/** A folder that is not meant as a package: generated output (`_build`) or a tool's own (`.idea`). */
+const OTHER_FOLDER = /^[_.]/
+
+/**
+ * The ids of the packages in `packagesDir`, in code point order. Files are not packages; every
+ * folder but those starting with `_` or `.` has to be one. Throws an Error naming the folders that
+ * cannot be (a name outside the pattern, or no package.json) instead of leaving them out.
+ */
 export function packageFolders(packagesDir: string): string[] {
-  const names = readdirSync(packagesDir).filter(
-    (name) => PACKAGE_FOLDER.test(name) && existsSync(join(packagesDir, name, HEADER_FILE)),
+  const folders = sortedStrings(
+    readdirSync(packagesDir).filter(
+      (name) => !OTHER_FOLDER.test(name) && statSync(join(packagesDir, name)).isDirectory(),
+    ),
   )
-  return sortedStrings(names)
+  const odd = folders.filter(
+    (name) => !PACKAGE_FOLDER.test(name) || !existsSync(join(packagesDir, name, HEADER_FILE)),
+  )
+  if (odd.length > 0) {
+    throw new Error(
+      `paket olamayan klasör (ad a-z, 0-9 ve _ olmalı, içinde ${HEADER_FILE} bulunmalı) / not a ` +
+        `package folder (name of a-z, 0-9 and _, with a ${HEADER_FILE}): ${odd.join(', ')}`,
+    )
+  }
+  return folders
 }
+
+/** Packages the lock file has although their folder is not among `ids`. */
+export const packagesWithoutFolder = (lock: CatalogLock, ids: readonly string[]): string[] =>
+  Object.keys(lock).filter((id) => !ids.includes(id))
 
 /** The locked digest of a package version, or undefined. Own keys only: `constructor` is a valid package id. */
 export function lockedDigest(lock: CatalogLock, id: string, version: string): string | undefined {

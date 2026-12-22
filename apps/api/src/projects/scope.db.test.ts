@@ -381,6 +381,46 @@ describe('a connection killed in the middle of a request', () => {
   })
 })
 
+describe('a connection lost between two statements of a request', () => {
+  it('answers 503, writes nothing and the next request works', async () => {
+    const pool = harness().extraPool({ max: 1 })
+    let kill = true
+    const app = appWithRoutes(runnerOn(pool), [
+      {
+        method: 'post',
+        path: '/test/lost',
+        mode: 'write',
+        validate: () => ({ ok: true, value: undefined }),
+        handler: async (tx, scope) => {
+          const rename = tx.updateTable('project').set({ name: 'Yarım' })
+          await rename.where('id', '=', scope.projectId).execute()
+          if (kill) {
+            const r = await sql<{ pid: number }>`select pg_catalog.pg_backend_pid() as pid`.execute(
+              tx,
+            )
+            await withClient(harness().db.owner, (owner) =>
+              owner.query('select pg_terminate_backend($1)', [r.rows[0]?.pid]),
+            )
+            // The connection notices while no statement is running.
+            await new Promise((resolve) => setTimeout(resolve, 200))
+          }
+          await sql`select 1`.execute(tx)
+          return { ok: false, status: 409, code: 'conflict' }
+        },
+      },
+    ])
+    const send = (): Promise<Response> =>
+      call(app, `/api/projects/${p1}/test/lost`, { body: {}, cookie: user.cookie })
+    const before = await projectName(p1)
+    const lost = await send()
+    expect(lost.status).toBe(503)
+    expect(await lost.json()).toMatchObject({ error: { code: 'service_busy' } })
+    expect(await projectName(p1)).toBe(before)
+    kill = false
+    expect((await send()).status).toBe(409)
+  })
+})
+
 describe('scopes do not nest', () => {
   const request = (): ScopeRequest => ({
     tokenHash: tokenHashOf(user),

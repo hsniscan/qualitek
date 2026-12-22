@@ -80,8 +80,9 @@ const createdAccount = (a: StoredAccount): object => ({
   },
 })
 
-// A project has no definition until its package is installed (3c); creation never adds one.
-const createdProject = (p: StoredProject): object => ({
+// A new project has no definition: installing its packages is a request of its own (decision 0012
+// §2). A repeated creation finds the project as it is now, which may be installed.
+const createdProject = (p: StoredProject, setupPending: boolean): object => ({
   project: {
     id: p.id,
     accountId: p.accountId,
@@ -89,7 +90,7 @@ const createdProject = (p: StoredProject): object => ({
     code: p.code,
     timezone: p.timezone,
     status: p.status,
-    setupPending: true,
+    setupPending,
     createdAt: p.createdAt.toISOString(),
   },
 })
@@ -190,9 +191,16 @@ export function projectRoutes(
     const result = called.value
     switch (result.outcome) {
       case 'created':
-      case 'replayed':
-        logger.info(`project ${result.outcome}`, { userId, projectId: result.project.id })
-        return c.json(ok(createdProject(result.project)), result.outcome === 'created' ? 201 : 200)
+        logger.info('project created', { userId, projectId: result.project.id })
+        return c.json(ok(createdProject(result.project, true)), 201)
+      case 'replayed': {
+        const projects = await store.myProjects(c.get('tokenHash'))
+        const current = projects.find((p) => p.id === result.project.id)
+        // Missing only when access changed between the two calls: answered as no access.
+        if (current === undefined) return notFound(c)
+        logger.info('project replayed', { userId, projectId: result.project.id })
+        return c.json(ok(createdProject(result.project, !current.hasDefinition)), 200)
+      }
       case 'not_authenticated':
         return c.json(fail('not_authenticated'), 401)
       case 'forbidden':

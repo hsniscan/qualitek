@@ -28,7 +28,10 @@ export interface CheckedSet {
 const STILL_VALID: ReadonlySet<string> = new Set(['no_admin_role', 'definition_too_large'])
 
 function broken(outcome: InstallOutcome): string | undefined {
-  if (outcome.kind === 'internal') return outcome.reason
+  if (outcome.kind === 'internal') {
+    const { reason, trace } = outcome
+    return [reason, ...(trace === undefined ? [] : [trace.message, ...trace.at])].join('\n    ')
+  }
   if (outcome.kind === 'ready') return undefined
   const problems = outcome.problems.filter((p) => !STILL_VALID.has(p.code))
   if (problems.length === 0) return undefined

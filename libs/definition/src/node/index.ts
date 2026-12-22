@@ -24,6 +24,7 @@ export {
   CATALOG_LOCK_FILE,
   lockedDigest,
   packageFolders,
+  packagesWithoutFolder,
   parseCatalogLock,
 } from './catalog-files.ts'
 export type { CatalogLock } from './catalog-files.ts'

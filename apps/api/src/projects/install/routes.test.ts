@@ -7,8 +7,10 @@ import type { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import type { PackagesDeps } from '../../app.ts'
 import { createInstallCache } from '../../packages/install-cache.ts'
+import type { SessionUser } from '../../auth/auth-store.ts'
 import type { InstallOutcome } from '../../packages/install-compute.ts'
 import { createRateLimiter } from '../../packages/rate-limit.ts'
+import { traceOf } from '../../error-trace.ts'
 import {
   call,
   captureLogger,
@@ -122,6 +124,7 @@ interface Options {
   readonly scopeRole?: AccountRole | null
   readonly hasDefinition?: boolean
   readonly visible?: boolean
+  readonly user?: SessionUser
 }
 
 interface Fixture {
@@ -135,9 +138,10 @@ interface Fixture {
 function fixture(options: Options = {}): Fixture {
   const calls: string[] = []
   const role = options.role === undefined ? 'owner' : options.role
+  const user = options.user ?? USER
   const { tx, statements } = scriptedDb(options.answers ?? installing())
   const scope: ProjectScope = {
-    userId: USER.userId,
+    userId: user.userId,
     accountId: ACCOUNT,
     projectId: PROJECT,
     accountRole: options.scopeRole === undefined ? role : options.scopeRole,
@@ -159,7 +163,7 @@ function fixture(options: Options = {}): Fixture {
   }
   const log = captureLogger()
   const app = testApp({
-    store: scriptedStore({ sessionUser: () => Promise.resolve(USER) }),
+    store: scriptedStore({ sessionUser: () => Promise.resolve(user) }),
     logger: log.logger,
     packages: testPackagesDeps(options.packages),
     projects: {
@@ -342,6 +346,20 @@ describe('before the scope', () => {
     expect((await install(f)).status).toBe(404)
   })
 
+  it('the limit is per person: two projects of one person share it, two people in one project do not', async () => {
+    const limiter = createRateLimiter({ now: () => 0, limit: 2 })
+    const first = fixture({ visible: false, packages: { limiter } })
+    const second = fixture({ visible: false, packages: { limiter }, user: someUser() })
+    const other = `/api/projects/${ACCOUNT}/install`
+    const send = async (f: Fixture, path: string): Promise<number> =>
+      (await post(f, path, { id: INSTALL_ID, packages: ['base'] })).status
+    expect(await send(first, INSTALL)).toBe(404)
+    expect(await send(first, other)).toBe(404)
+    expect([await send(first, INSTALL), await send(first, other)]).toEqual([429, 429])
+    expect([await send(second, INSTALL), await send(second, INSTALL)]).toEqual([404, 404])
+    expect(await send(second, INSTALL)).toBe(429)
+  })
+
   it('a refused body does not count towards the limit', async () => {
     const f = fixture({
       visible: false,
@@ -451,6 +469,26 @@ describe('a set that cannot be installed', () => {
         }),
       ),
     )
+  })
+})
+
+describe('an unexpected error while a set is computed', () => {
+  it('is logged with what broke and where, without quoted values, and only answered with 500', async () => {
+    const trace = traceOf(new TypeError("Cannot read 'gizli' of x"))
+    const { compute } = countingCompute(() => ({ kind: 'internal', reason: 'TypeError', trace }))
+    const f = fixture({ packages: { installs: createInstallCache({ compute }) } })
+    const res = await install(f)
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual(failure('internal_error'))
+    const line = f.lines()[0]
+    expect(line).toMatchObject({
+      level: 'error',
+      message: 'package install broken',
+      reason: 'TypeError',
+      trace: { message: 'Cannot read …' },
+    })
+    expect(JSON.stringify(line)).toContain('routes.test.ts:')
+    expect(JSON.stringify(line)).not.toContain('gizli')
   })
 })
 

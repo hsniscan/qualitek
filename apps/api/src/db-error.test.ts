@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { invalidArgumentOf } from './db-error.ts'
+import { connectionFailureOf, invalidArgumentOf } from './db-error.ts'
 
 const qk010 = (message: string): Error => Object.assign(new Error(message), { code: 'QK010' })
+
+describe('connectionFailureOf', () => {
+  it.each([
+    'Connection terminated unexpectedly',
+    'Client has encountered a connection error and is not queryable',
+  ])('knows the driver error without a code: %j', (message) => {
+    const error = new Error(message)
+    expect(connectionFailureOf(error)).toBe(error)
+    expect(connectionFailureOf(new Error(`${message}.`))).toBeUndefined()
+  })
+})
 
 describe('invalidArgumentOf', () => {
   it.each([
