@@ -2,7 +2,16 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an açık karar yok. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an bir açık karar var, hemen aşağıda. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+
+## Açık karar
+
+**Hesap sahibi, projede kendine işveren ya da taşeron rolü verirken firmasını da seçsin mi?** Bugün firma seçmeden bu rolleri alabiliyor. Kendi gönderdiği işi yine onaylayamaz, ama kendi çalışanının işini işveren adına onaylayabilir ve kayıtta hangi firma adına onayladığı boş kalır.
+
+- A: Evet, seçsin. Rolü yine alabilir, ama listede ve geçmişte hangi firma adına davrandığı görünür (öneri).
+- B: Bu rolleri hiç alamasın.
+- C: Bugünkü gibi kalsın.
+- Beklemenin bedeli: yok; roller kayıtlara İş 4'te uygulanmaya başlayacak. En geç o işten önce karar verilmeli.
 
 ## Ertelenenler (şimdi karar beklenmiyor)
 
