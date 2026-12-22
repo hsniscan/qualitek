@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an bir açık karar var, hemen aşağıda. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an yedi açık karar var: hemen aşağıdaki bir tanesi ve sıradaki işin (roller ve yetkiler) altı sorusu. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Açık karar
 
@@ -12,6 +12,58 @@ Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: 
 - B: Bu rolleri hiç alamasın.
 - C: Bugünkü gibi kalsın.
 - Beklemenin bedeli: yok; roller kayıtlara İş 4'te uygulanmaya başlayacak. En geç o işten önce karar verilmeli.
+
+## Roller ve yetkiler
+
+Tasarım: `docs/kararlar/0014-yetki-katmani.md` (taslak).
+
+Bu işte program "kim neyi görür, neyi değiştirir" kuralını uygulamaya başlayacak. Altı sorum var; hepsi saha düzeniyle ilgili. En önemlisi birincisi.
+
+1. **Üçüncü taraf muayene firması hangi işi "kendisine atanmış" saysın, ve o işle birlikte neleri görsün?** Bu firmanın yalnız kendisine atanan işleri göreceğine karar vermiştiniz. Programın bunu neye bakarak anlayacağını siz söylemelisiniz.
+   - A: Muayeneye çağrıldığı işler. Firma bir adıma tanık ya da durma noktası için davet edilince o iş ona açılır. Çağrılar programa muayene onaylarıyla birlikte, ikinci aşamada gelecek. Çağrı unutulursa iş görünmez.
+   - B: Kayda adı yazılan işler. Kaynak ya da test paketi satırında "Muayene firması" sütunu olur; kalite mühendisi doldurur, tabloda toplu doldurabilir. Daha erken çalışır, ama boş kalan iş görünmez.
+   - Önerim: Sahada düzenli muayene çağrısı yapılıyorsa A, yapılmıyorsa B. Sizde başka türlü yürüyorsa (görev verilerek, ya da muayene planında yazdığı için) onu yazın.
+   - İkinci yarısı: Bir kaynak bu firmaya açılınca onun WPS'i, kaynakçının belgesi ve NDT raporu da açılsın mı? Hangilerini istediğinizi yazın. Kendiliğinden açılmazlar. Önerim: üçü de, yalnız o işe ait olanlar. A seçilirse bunlar da çağrılarla birlikte ikinci aşamada gelir.
+   - Beklemenin bedeli: Öteki işler durmaz. Cevap gelene kadar firma yalnız sorumlusu olduğu ya da kendi açtığı uygunsuzluk, punch ve benzeri kayıtları görür.
+
+2. **Taşeron WPS, hat ve izometri kayıtlarına bakabilsin mi?** Bu kayıtlarda firma yazmaz. Hazır rolde taşeron izometriyi açamıyor, yalnız numarasını görüyor.
+   - A: Evet, hepsini açıp baksın, değiştiremesin. Çizimi ve WPS'i programdan görür.
+   - B: Yalnız kendi kaynaklarının geçtiklerini açsın. Öteki taşeronun işi görünmez, ama henüz kaynağı girilmemiş bir izometriyi de göremez.
+   - Önerim: A. Bu cevap yalnız taşeron içindir; muayene firması bütün listeleri görmez.
+   - Beklemenin bedeli: Hazır paketlerdeki roller tamamlanamaz.
+
+3. **NDT firması, kendisine gönderilen talepteki kaynağın hangi bilgilerini görsün?** NDT firması yalnız kendisine gönderilen talepleri görecek. Soru, o taleplerdeki kaynaklar.
+   - A: Film çekmek için gerekenler: çap, kalınlık, malzeme ve boru sınıfı, kaynak tipi, yer. Kaynakçının adı ve öteki muayene sonuçları görünmez, hiçbir şeyi değiştiremez.
+   - B: Yalnız kaynak numarası. Gerekli ölçüleri talep yazısında ya da ayrıca siz verirsiniz.
+   - İkisinde de NDT firması kaynağın hangi taşerona ait olduğunu görür.
+   - Önerim: A. Listede eksik ya da fazla olan varsa yazın.
+   - Beklemenin bedeli: 2. soruyla aynı. Hazır paketteki rol bugün yanlış kurulu; olduğu gibi kalırsa bu firma kendisine gönderilen talebi bile göremez.
+
+4. **Taşeron, NDT raporunun kendisini açabilsin mi?** Bir raporda birden çok taşeronun kaynağı varsa rapor dosyası hepsinin sonucunu gösterir; program dosyanın bir bölümünü gizleyemez.
+   - A: Hayır. Kendi kaynağının sonucunu, rapor numarasını ve hatayı Weld Log satırında görür. (Bu sütunlar NDT raporlarıyla birlikte ikinci aşamada dolacak.)
+   - B: Evet. Ama aynı rapordaki öteki taşeronların sonucunu da görür.
+   - Önerim: A. Sizde her rapor tek taşerona kesiliyorsa B'yi seçin, sakıncası kalmaz.
+   - Beklemenin bedeli: 2. soruyla aynı.
+
+5. **Projede görevi olmayan hesap sahibi kayıtları değiştirebilsin mi?** Hesap sahibi bütün projeleri zaten görüyor ve yönetiyor. Soru, kaynak ya da punch gibi kayıtları değiştirmesi.
+   - A: Görsün, dışa aktarsın, kişileri ve rolleri yönetsin; kayıt değiştirecekse önce bir düğmeyle kendine projede rol versin. Kimin hangi görevle değiştirdiği belli olur. Paketi kuran kişi bu rolü zaten alır.
+   - B: Rol almadan her kaydı değiştirebilsin. Daha hızlıdır, ama geçmişte projede görevi olmayan birinin değişikliği görünür.
+   - İkisinde de muayene onaylamak için rol gerekir.
+   - Önerim: A.
+   - Beklemenin bedeli: Yok; sonradan değiştirmek kolaydır.
+
+6. **Bir kaynak başka taşerona geçince, yeni taşeron eski dönemin geçmişini görsün mü?** Geçmiş: kim, ne zaman, neyi değiştirdi. Eski taşeron o kaydı artık göremez.
+   - A: Evet, hepsini görsün. Kaynağın başına ne geldiği tek yerde durur. Ne yapıldığını ve tarihini görür, ama eski taşeronun kişileri adlarıyla değil "başka firmadan bir kişi" diye görünür (projedeki kişileri kimin göreceği sorusuna A dediyseniz).
+   - B: Yalnız kendisine geçtikten sonrasını görsün. Eski taşeronun yaptıkları gizli kalır, ama yeni taşeron eski bir hatanın kaynağını programdan bulamaz.
+   - Önerim: A.
+   - Beklemenin bedeli: Yok; geçmiş ekranı gelene kadar vakit var.
+
+Bilgi olsun diye, karar istemeyen dört şey:
+
+- Taşeronun başka firmanın kaydını görmediğini kendiniz ancak kayıt tabloları gelince deneyebilirsiniz; bu işin sonunda göreceğiniz şey "Roller" ekranıdır.
+- Hazır on bir rolün dokuzu şimdilik kaldırılamaz, çünkü muayene adımlarında görevliler ya da projeyi yöneten tek roldür. Adları ve yetkileri değiştirilebilir; kullanmadığınız rolü kimseye vermemeniz yeter.
+- Bir projede roller ilk kez değiştirildikten sonra o projenin paket kurulumu geri alınamaz; ekran bunu önceden söyler.
+- Bu işten sonra hazır paketlerin yeni sürümü çıkar. Bugünkü deneme projeleriniz eski kurallarla kalır; yenilerini denemek için yeni bir proje açmanız gerekir.
 
 ## Ertelenenler (şimdi karar beklenmiyor)
 
