@@ -41,8 +41,19 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
     'Kurulum ve geri almanın kapsam içindeki ilk adımı: yalnız etkin hesabın sahibi; önce hesap, ' +
     'sonra proje satırını kilitler, hiçbir şey yazmaz (karar 0012).',
   'app_install_set_definition(p_token_hash bytea, p_project_id uuid, p_patch_id uuid)':
-    'Kurulumun tanımını geçerli yapar, geri almada boşaltır; geçerli tanımı yazan tek yol: yalnız ' +
-    'hesabın sahibi, aynı işlemde kendi yazdığı yamayla, rol dağıtmaz (karar 0014).',
+    'Kurulumun tanımını geçerli yapar, geri almada boşaltır: yalnız hesabın sahibi, aynı işlemde ' +
+    'kendi yazdığı yamayla, rol dağıtmaz (karar 0014).',
+  'app_definition_lock(p_token_hash bytea, p_project_id uuid)':
+    'Rol değişikliğinin kapsam içindeki ilk adımı: yalnız hesabın sahibi ya da yönetici rolü ' +
+    'taşıyan üye; önce hesap, sonra proje satırını kilitler, hiçbir şey yazmaz (karar 0014).',
+  'app_role_removal(p_token_hash bytea, p_project_id uuid, p_role_key text, p_move_to_role text)':
+    'Rol kaldırılırsa ne olur: taşınacak ve temizlenecek üyelikler, geri çekilecek davetler ve ' +
+    'engel; yalnız rolleri değiştirebilene; kimlik döndürür, ad ve e-posta döndürmez; yazmaz, ' +
+    'kilit almaz (karar 0014).',
+  'app_definition_activate(p_token_hash bytea, p_project_id uuid, p_patch_id uuid, p_move_to_role text)':
+    'Rol değişikliğinin ya da geri alınmasının tanımını geçerli yapar, kaldırılan rolün üyelerini ' +
+    've davetlerini düzeltir: aynı işlemde kendi yazdığı yamayla; yönetici, yönetim yetkili role ' +
+    've kendi rolüne dokunamaz (karar 0014).',
   'app_project_install_roles(p_token_hash bytea, p_project_id uuid, p_install_patch_id uuid)':
     'Kurana paketin yönetici rollerini verir: roller saklı tanımdan bulunur; yalnız hesabın ' +
     'sahibi, aynı işlemde kendi yazdığı kurulum yamasıyla (karar 0012).',
@@ -62,8 +73,8 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
     'Oturumdaki kişinin projedeki kişi yönetimi düzeyi: owner, manager ya da boş; yazmaz, kilit ' +
     'almaz (karar 0013).',
   'app_project_roles(p_token_hash bytea, p_project_id uuid)':
-    'Geçerli tanımdaki roller ve çağıranın hangisini verebileceği: yalnız düzeyi olana; yazmaz, ' +
-    'kilit almaz (karar 0013).',
+    'Geçerli tanımdaki roller, çağıranın hangisini verebileceği ve hangisinin yönetici rolü ' +
+    'olduğu: yalnız düzeyi olana; yazmaz, kilit almaz (karar 0013, 0014).',
   'app_party_add(p_token_hash bytea, p_project_id uuid, p_party_id uuid, p_name text, p_kind text)':
     'Projeye taraf ekler: yalnız düzeyi olan, yalnız kurulu ve arşivlenmemiş projede; proje ' +
     'başına 200 sınırı kilit altında; işlem satırı yazar (karar 0013).',

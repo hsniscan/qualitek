@@ -211,6 +211,7 @@ export interface ProjectRole {
   readonly sees_all: boolean
   readonly restricted: boolean
   readonly assignable: boolean
+  readonly admin: boolean
 }
 
 export async function projectRoles(

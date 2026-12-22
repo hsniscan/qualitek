@@ -48,6 +48,7 @@ import {
   projectMembers,
   refused,
 } from './helpers/people-members.ts'
+import { activate, definitionLock, roleRemoval } from './helpers/role-change.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -104,6 +105,10 @@ const MATRIX: Readonly<Record<string, Ask>> = {
       async (p, s) => [await call(app, p.token, s.shared), await call(app, p.token, s.other)],
     ]),
   ),
+  app_definition_lock: async (p, s) => (await definitionLock(app, p.token, s.shared)).outcome,
+  app_role_removal: (p, s) => roleRemoval(app, p.token, s.shared, ROLE),
+  app_definition_activate: async (p, s) =>
+    (await activate(app, p.token, s.shared, randomUUID())).outcome,
   app_account_owner_add: (p, s) => ownerAdd(app, p.token, s.accountId, s.guest.id),
   app_account_owner_remove: (p, s) => ownerRemove(app, p.token, s.accountId, s.boss.id),
   app_account_events: (p, s) => accountEvents(app, p.token, s.accountId),
@@ -253,6 +258,9 @@ describe('an ended ownership counts in no function', () => {
         { outcome: 'not_found', ...none },
       ],
       app_install_set_definition: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
+      app_definition_lock: 'not_found',
+      app_role_removal: { outcome: 'not_found', members: null, invitations: null },
+      app_definition_activate: 'not_found',
       app_account_owner_add: { outcome: 'not_found' },
       app_account_owner_remove: { outcome: 'not_found' },
       app_account_events: [],
@@ -279,6 +287,9 @@ describe('an ended ownership counts in no function', () => {
       app_install_set_definition: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
       app_project_install_roles: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
       app_project_uninstall_roles: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
+      app_definition_lock: 'forbidden',
+      app_role_removal: { outcome: 'forbidden', members: null, invitations: null },
+      app_definition_activate: 'forbidden',
       app_account_events: [],
       app_project_people_level: [null, null],
       app_project_roles: [],
@@ -302,6 +313,9 @@ describe('an ended ownership counts in no function', () => {
       app_project_install_lock: [{ outcome: 'locked' }, { outcome: 'locked' }],
       // Past the check of the person; the patch does not exist.
       app_install_set_definition: [{ outcome: 'invalid_revert' }, { outcome: 'invalid_install' }],
+      app_definition_lock: 'locked',
+      app_role_removal: { outcome: 'ok', problem: 'role_in_use' },
+      app_definition_activate: 'invalid_patch',
       app_account_owner_add: { outcome: 'added' },
       app_project_people_level: ['owner', 'owner'],
       app_party_add: 'created',

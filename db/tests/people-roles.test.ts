@@ -223,6 +223,8 @@ describe('the eleven roles of the packages in this repository', () => {
           sees_all: !narrow.includes(key),
           restricted: powerful.includes(key),
           assignable: level === 'owner' || !powerful.includes(key),
+          // In these packages the one role with power is the administrator's (role-change-criteria).
+          admin: powerful.includes(key),
         })
         const check = await roleCheck(at, [key], parties[fitting(kind)], level)
         expect(check.outcome === 'ok', key).toBe(role.assignable)

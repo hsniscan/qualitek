@@ -85,7 +85,7 @@ describe('the routines in the catalog', () => {
         volatility: 's',
         result:
           'TABLE(role_key text, label jsonb, party_kind text, needs_party boolean, ' +
-          'sees_all boolean, restricted boolean, assignable boolean)',
+          'sees_all boolean, restricted boolean, assignable boolean, admin boolean)',
       },
       app_party_add: {
         ...own,
