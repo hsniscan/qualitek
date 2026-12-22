@@ -19,6 +19,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && pnpm -r run typecheck",
     "test": "pnpm -r run test && vitest run --dir scripts",
     "test:db": "node scripts/ensure-env.ts && pnpm --filter @qualitek/db run test:db && pnpm --filter @qualitek/api run test:db",
+    "test:e2e": "node scripts/ensure-env.ts && pnpm --filter @qualitek/e2e run test:e2e",
     "build": "pnpm -r run build",
     "check:py": "node scripts/check-py.ts",
     "codegen:definition": "node scripts/definition-codegen.ts",

@@ -1,0 +1,102 @@
+import { randomUUID } from 'node:crypto'
+import type { Person } from './people.ts'
+import { Secret } from './secret.ts'
+import type { Visitor } from './visitor.ts'
+
+// What a test needs to be there already, made through the real API as the person themselves: with
+// their session cookie and the Origin header a browser sends. What a test is about is done on
+// the screen instead.
+
+interface Envelope {
+  readonly data: Record<string, unknown> | null
+}
+
+async function post(
+  { page, context }: Visitor,
+  path: string,
+  data: object,
+): Promise<Record<string, unknown>> {
+  const { origin } = new URL(page.url())
+  const response = await context.request.post(`${origin}${path}`, { data, headers: { origin } })
+  if (!response.ok()) {
+    throw new Error(`${String(response.status())} POST ${path}: ${await response.text()}`)
+  }
+  return ((await response.json()) as Envelope).data ?? {}
+}
+
+/** The visitor must have a page of the site open: its address says where the site is. */
+export async function register(visitor: Visitor, { name, email, password }: Person): Promise<void> {
+  await visitor.page.goto('/')
+  const rest = { displayName: name, email, locale: 'tr' }
+  await password.use((value) => post(visitor, '/api/auth/register', { ...rest, password: value }))
+}
+
+export interface Project {
+  readonly accountId: string
+  readonly projectId: string
+  readonly name: string
+}
+
+/** A company account with one project in it, with the ready packages installed. */
+export async function openProject(
+  owner: Visitor,
+  names: { readonly account: string; readonly project: string },
+): Promise<Project> {
+  const accountId = randomUUID()
+  const projectId = randomUUID()
+  await post(owner, '/api/accounts', { id: accountId, name: names.account })
+  await post(owner, `/api/accounts/${accountId}/projects`, {
+    id: projectId,
+    name: names.project,
+    code: null,
+    timezone: 'Europe/Istanbul',
+  })
+  const packages = ['core', 'welding', 'piping']
+  await post(owner, `/api/projects/${projectId}/install`, { id: randomUUID(), packages })
+  return { accountId, projectId, name: names.project }
+}
+
+export async function addParty(
+  owner: Visitor,
+  { projectId }: Project,
+  name: string,
+  kind: 'main_contractor' | 'subcontractor',
+): Promise<string> {
+  const id = randomUUID()
+  await post(owner, `/api/projects/${projectId}/parties`, { id, name, kind })
+  return id
+}
+
+/** The key of the invitation link: what stands after "#". */
+export const keyOf = (link: string): Secret => new Secret(link.slice(link.indexOf('#') + 1))
+
+export async function invite(
+  owner: Visitor,
+  { projectId }: Project,
+  email: string,
+  choice: { readonly partyId: string; readonly roleKeys: readonly string[] },
+): Promise<Secret> {
+  const path = `/api/projects/${projectId}/invitations`
+  const { link } = await post(owner, path, { id: randomUUID(), email, ...choice })
+  return keyOf(String(link))
+}
+
+export async function accept(visitor: Visitor, key: Secret): Promise<void> {
+  await key.use((token) => post(visitor, '/api/invitations/accept', { token }))
+}
+
+/** Ends the session on the server from somewhere else; this browser still has its cookie. */
+export async function endSession(visitor: Visitor): Promise<void> {
+  const { origin } = new URL(visitor.page.url())
+  const cookies = await visitor.context.cookies()
+  const response = await fetch(`${origin}/api/auth/logout`, {
+    method: 'POST',
+    headers: {
+      origin,
+      'content-type': 'application/json',
+      cookie: cookies.map(({ name, value }) => `${name}=${value}`).join('; '),
+    },
+    body: '{}',
+  })
+  if (!response.ok) throw new Error(`${String(response.status)} POST /api/auth/logout`)
+}
