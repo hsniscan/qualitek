@@ -85,6 +85,20 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_account_person_remove(p_token_hash bytea, p_account_id uuid, p_user_id uuid)':
     'Kişiyi firma hesabından çıkarır: yalnız etkin sahip, yalnız kendi hesabının projelerinde; ' +
     'son sahip kalır; olay ve işlem satırları yazar (karar 0013).',
+  'app_invitation_create(p_token_hash bytea, p_project_id uuid, p_invitation_id uuid, p_email text, p_role_keys text[], p_party_id uuid, p_invite_token_hash bytea)':
+    'Davet açar, aynı adresteki eskisini geri çeker: yalnız düzeyi olan; rol, taraf, kişi ve sayı ' +
+    'kuralları kilit altında; adresin kayıtlı olup olmadığını söylemez (karar 0013).',
+  'app_invitation_revoke(p_token_hash bytea, p_project_id uuid, p_invitation_id uuid)':
+    'Kendi projesindeki daveti geri çeker: yalnız düzeyi olan; işlem satırı yazar (karar 0013).',
+  'app_project_invitations(p_token_hash bytea, p_project_id uuid)':
+    'Projenin davetleri: yalnız düzeyi olana; anahtar özetini döndürmez; yazmaz, kilit almaz ' +
+    '(karar 0013).',
+  'app_invitation_preview(p_invite_key bytea, p_ip_key bytea)':
+    'Davet sayfası, oturumsuz: yalnız bağlantının anahtarını bilene, adres maskeli; bulunmayan ' +
+    'anahtarı istemci adresi başına sayar (karar 0013).',
+  'app_invitation_accept(p_token_hash bytea, p_invite_key bytea, p_ip_key bytea)':
+    'Daveti kabul eder: oturumdaki kişinin adresi davetinkiyle aynıysa ve davet eden bugün de ' +
+    'davet edebiliyorsa üyelik verir; işlem satırı yazar (karar 0013).',
   'qualitek_label_ok(p_value text, p_max integer)':
     'Ad kuralı; SECURITY DEFINER değil, tablo okumaz, yalnız argümanına bakar. account, project ' +
     've party ad CHECK kısıtları onu çağırır ve PostgreSQL kısıttaki işlevin EXECUTE yetkisini ' +

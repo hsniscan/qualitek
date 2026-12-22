@@ -23,6 +23,13 @@ import type { User } from './helpers/accounts.ts'
 import { APP_OBJECT_ALLOWLIST } from './helpers/exposure.ts'
 import { CALLS, install, revert } from './helpers/install.ts'
 import {
+  invitationAccept,
+  invitationCreate,
+  invitationRevoke,
+  projectInvitations,
+  sent,
+} from './helpers/invitations.ts'
+import {
   accountEvents,
   addSecondOwner,
   endAccountMember,
@@ -30,7 +37,7 @@ import {
   ownerAdd,
   ownerRemove,
 } from './helpers/membership.ts'
-import { partyAdd, partyUpdate, peopleLevel, projectRoles } from './helpers/people.ts'
+import { emailOf, partyAdd, partyUpdate, peopleLevel, projectRoles } from './helpers/people.ts'
 import {
   accountPeople,
   memberDeactivate,
@@ -67,9 +74,16 @@ interface Scene {
   readonly guest: User
   /** The membership of somebody else in `shared`, which an owner can change. */
   readonly member: string
+  /** Never in the account; everybody asked about sends them an invitation to `shared`. */
+  readonly invitee: User
+  /** An open invitation to `shared`. */
+  readonly invitation: string
 }
 
 let scene: Scene
+
+/** An ordinary role of the installed definition (helpers/install.ts). */
+const ROLE = 'sample_viewer'
 
 type Ask = (person: User, s: Scene) => Promise<unknown>
 
@@ -108,6 +122,33 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_project_join: (p, s) => projectJoin(app, p.token, s.other, ['sample_viewer']),
   app_account_people: (p, s) => accountPeople(app, p.token, s.accountId),
   app_account_person_remove: (p, s) => personRemove(app, p.token, s.accountId, s.guest.id),
+  app_invitation_create: (p, s) =>
+    invitationCreate(app, p.token, s.shared, { roles: [ROLE], partyId: s.party }),
+  app_invitation_revoke: (p, s) => invitationRevoke(app, p.token, s.shared, s.invitation),
+  app_project_invitations: (p, s) => projectInvitations(app, p.token, s.shared),
+  app_invitation_accept: senderCounts,
+}
+
+/**
+ * Functions of the page of an invitation link: no session, so the answer is the same for everybody.
+ * Each needs a reason.
+ */
+const WITHOUT_SESSION: Readonly<Record<string, string>> = {
+  app_invitation_preview: 'Asked before logging in, with the key of the link (decision 0013 §6).',
+}
+
+/** What accepting an invitation answers when `sender` sent it: the ownership that counts is theirs. */
+async function senderCounts(sender: User, s: Scene): Promise<string> {
+  const email = await emailOf(owner, s.invitee)
+  await owner.query(
+    `update invitation set revoked_at = now(), revoked_by = created_by
+      where project_id = $1 and email = $2 and revoked_at is null`,
+    [s.shared, email],
+  )
+  const place = { boss: s.boss, accountId: s.accountId, projectId: s.shared }
+  const from = { email, roles: [ROLE], partyId: s.party, by: sender.id }
+  const { h1 } = await sent(owner, place, from)
+  return (await invitationAccept(app, s.invitee.token, h1)).outcome
 }
 
 /** Asked in a transaction that is rolled back, so no answer changes the next one. */
@@ -138,17 +179,21 @@ beforeAll(async () => {
   await partyAdd(app, gone.token, shared, { id: party, name: 'Örnek Taraf', kind: 'client' })
   const colleague = await newUserWithSession(app)
   await addProjectMember(owner, shared, colleague.id, ['sample_viewer'])
+  const boss = await addSecondOwner(app, owner, accountId)
+  const place = { boss, accountId, projectId: shared }
   scene = {
     accountId,
     shared,
     other: await newProject(app, gone, accountId, { name: 'Öteki Proje' }),
     party,
     gone,
-    boss: await addSecondOwner(app, owner, accountId),
+    boss,
     stayed: await addSecondOwner(app, owner, accountId),
     stranger: await newUserWithSession(app),
     guest: await newUserWithSession(app),
     member: await memberId(owner, shared, colleague),
+    invitee: await newUserWithSession(app),
+    invitation: (await sent(owner, place, { roles: [ROLE], partyId: party })).id,
   }
   for (const user of [scene.stayed, scene.guest]) await addProjectMember(owner, shared, user.id)
   // One event, so the event list of an owner is not empty.
@@ -176,7 +221,9 @@ afterAll(() => teardown([app, owner], db))
 
 describe('an ended ownership counts in no function', () => {
   it('every app_* function of the allowlist is in the matrix, and each takes a session', () => {
-    const listed = Object.keys(APP_OBJECT_ALLOWLIST).filter((name) => name.startsWith('app_'))
+    const listed = Object.keys(APP_OBJECT_ALLOWLIST)
+      .filter((name) => name.startsWith('app_'))
+      .filter((name) => !(name.slice(0, name.indexOf('(')) in WITHOUT_SESSION))
     expect(listed.filter((name) => !/^app_\w+\(p_token_hash bytea\b/.test(name))).toEqual([])
     expect(Object.keys(MATRIX).toSorted()).toEqual(
       listed.map((name) => name.slice(0, name.indexOf('('))).toSorted(),
@@ -218,6 +265,10 @@ describe('an ended ownership counts in no function', () => {
       app_project_join: 'not_found',
       app_account_people: [],
       app_account_person_remove: refused('not_found'),
+      app_invitation_create: { outcome: 'not_found' },
+      app_invitation_revoke: 'not_found',
+      app_project_invitations: [],
+      app_invitation_accept: 'outdated',
     })
     expect(after.guest).toMatchObject({
       app_project_create: 'not_found',
@@ -237,6 +288,10 @@ describe('an ended ownership counts in no function', () => {
       app_project_join: 'not_found',
       app_account_people: [],
       app_account_person_remove: refused('not_found'),
+      app_invitation_create: { outcome: 'forbidden' },
+      app_invitation_revoke: 'forbidden',
+      app_project_invitations: [],
+      app_invitation_accept: 'outdated',
     })
     expect(after.boss).toMatchObject({
       app_project_create: 'created',
@@ -251,6 +306,9 @@ describe('an ended ownership counts in no function', () => {
       app_project_member_deactivate: 'deactivated',
       app_project_join: 'setup_pending',
       app_account_person_remove: { outcome: 'removed', projects: 1 },
+      app_invitation_create: { outcome: 'created' },
+      app_invitation_revoke: 'revoked',
+      app_invitation_accept: 'accepted',
     })
   })
 })
