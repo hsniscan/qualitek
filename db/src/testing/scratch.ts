@@ -55,9 +55,15 @@ async function onMaintenance(owner: OwnerSettings, sql: string): Promise<void> {
 const ROLE_ATTEMPTS = 20
 const ROLE_WAIT_MS = 150
 
-/** Two runs changed the same role at once. PostgreSQL has no code of its own for it. */
+/**
+ * Two runs changed the same role at once (PostgreSQL has no code of its own for it), or the real
+ * application role has a temporary table open in another run's database: the runner counts what
+ * the role owns on the whole server. A test of that refusal uses a throwaway role.
+ */
 const isRoleCollision = (error: unknown): boolean =>
-  error instanceof Error && error.message === 'tuple concurrently updated'
+  error instanceof Error &&
+  (error.message === 'tuple concurrently updated' ||
+    (error.message.includes('owns objects') && error.message.includes(settings().app.user)))
 
 /**
  * Roles belong to the whole server, so another test run on it can be changing them at the same
