@@ -65,6 +65,19 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Rol | role | Bir kişinin projede neleri yapabileceğini belirleyen yetki seti. |
 | Toplanan değer | rollup | Başka kayıtlardan kendiliğinden hesaplanan alan (örneğin kaynağın son RT sonucu). |
 
+## Kişiler ve davet
+
+| Terim | İngilizcesi | Ne demek |
+| --- | --- | --- |
+| Firma hesabı | company account | Müşterinin programdaki hesabı; projeler bunun altında açılır. |
+| Hesap sahibi | account owner | Firma hesabını yöneten kişi: bütün projeleri görür ve yönetir, kişileri davet eder ve çıkarır. Birden fazla olabilir, hiçbir zaman sıfır olmaz. |
+| Sahipliği devretme | ownership transfer | Önce yeni bir hesap sahibi eklemek, sonra kendi sahipliğini bırakmak. |
+| Taraf | party | Projede yer alan ana yüklenici, taşeron, işveren ya da muayene kuruluşu. Firma hesabıyla karıştırılmamalı. |
+| Davet | invitation | Bir kişiye projede rol ve taraf veren çağrı. Bağlantısı bir kez kullanılır, 7 gün geçerlidir ve yalnız davetin yapıldığı e-posta adresiyle kabul edilir. |
+| Üyelik | membership | Bir kişinin bir projedeki yeri: rolü ve tarafı. |
+| Pasif üyelik | inactive membership | Projeden çıkarılan kişinin kapatılmış üyeliği. Satır silinmez; kişi projeye giremez ama eski kayıtlarda adı kalır, gerekirse yeniden etkinleştirilir. |
+| Yönetim yetkisi olan rol | role with management permission | Projenin kurallarını değiştirebilen, kişi yönetebilen ya da yapay zekâ harcaması yapabilen rol. Yalnız hesap sahibi verir. |
+
 ## Veri tabanı ve güvenlik
 
 | Terim | İngilizcesi | Ne demek |

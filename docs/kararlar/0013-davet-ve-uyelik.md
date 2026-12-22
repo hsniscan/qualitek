@@ -101,7 +101,7 @@ Bu, "kendi yetkisinden fazlasını verememe" ilkesinin geçici karşılığıdı
 
 5. madde sayesinde bir kişi aynı projede hem yüklenici hem işveren rolü taşıyamaz. Bir kişi aynı tarafın birden çok rolünü taşıyabilir (kalite mühendisi ve kaynak mühendisi gibi). Bir kişi aynı projede iki firma adına çalışamaz; satırı tek taraf taşır.
 
-**5. madde her şeyi kapatmaz.** `read_only` rolü `party_kind: "any"` ve `party_scope: "all"` taşır: tarafı taşeron olan kişiye verilirse bütün firmaların kayıtlarını görür. Bu bir yasak değil, uyarı konusudur (yönetici bunu bilerek isteyebilir). `app_project_roles` her rol için `sees_all` döndürür; ekran `sees_all` olan rolün yanında "Bütün firmaların kayıtlarını görür" yazar ve tarafın türü `main_contractor` ya da `client` değilse ayrı bir onay kutusu ister.
+**5. madde her şeyi kapatmaz.** `read_only` rolü `party_kind: "any"` ve `party_scope: "all"` taşır: tarafı taşeron olan kişiye verilirse bütün tarafların kayıtlarını görür. Bu bir yasak değil, uyarı konusudur (yönetici bunu bilerek isteyebilir). `app_project_roles` her rol için `sees_all` döndürür; ekran `sees_all` olan rolün yanında "Bütün tarafların kayıtlarını görür" yazar ve tarafın türü `main_contractor` ya da `client` değilse ayrı bir onay kutusu ister.
 
 Ekranın rol listesi ve "verilebilir mi" bilgisi TypeScript'te yeniden hesaplanmaz; `app_project_roles` aynı yardımcılarla döndürür (kural 6).
 
@@ -138,12 +138,12 @@ Gerekçe: `record.party_id`, `step_point.party_id`, `state_history.held_by_party
 
 `/invite` hem girişli hem girişsiz açılan bir sayfadır.
 
-1. Sayfa ilk çizimden önce (`main.tsx`) `#` sonrasını okur, `^[A-Za-z0-9_-]{43}$` ise `sessionStorage`'a (`qk_invite`; depolama kapalıysa bellekte) koyar ve adresten siler (`replaceState`). Aynı sekmede yeni bağlantı açılırsa `hashchange` ile aynısı yapılır. `replaceState` sekmenin geçmişini temizler; tarayıcının genel geçmişinde ilk adresin kalıp kalmadığı 3d-4b'de Chrome, Edge, Firefox ve Safari'de elle denenir, kalıyorsa Bilinen sınırlar'a yazılır.
+1. Sayfa ilk çizimden önce (`main.tsx`) `#` sonrasını okur, `^[A-Za-z0-9_-]{43}$` ise `sessionStorage`'a (`qk_invite`; depolama kapalıysa bellekte) koyar ve adresten siler (`replaceState`). Aynı sekmede yeni bağlantı açılırsa `hashchange` ile aynısı yapılır. `replaceState` sekmenin geçmişini temizler; tarayıcının genel geçmişinde ilk adresin kalıp kalmadığı 3d-4b'de Chrome, Edge, Firefox ve Safari'de elle denenir, kalıyorsa Bilinen sınırlar'a yazılır. Aynı elle deneme listesinde `#` işaretinin `%23` yazıldığı bağlantı da vardır (`/invite%23<anahtar>`; bazı ileti programları işareti böyle değiştirebilir): anahtar o zaman yolun parçası olur, sunucu günlüğüne ve `next` değerine girer, kişi de girişten sonra nedeni söylenmeden ana sayfaya düşer. Yaygın ileti programlarının bağlantıyı bozup bozmadığına bakılır; bozan varsa çözümü koordinatöre bildirilir.
 2. `POST /api/invitations/preview` ile firma hesabı, proje, roller, taraf, maskeli e-posta ve son gün gösterilir.
-3. Girişsiz kişiye "Giriş yap" ve "Kayıt ol" düğmeleri çıkar (`/login?next=/invite`, `/register?next=/invite`). Kayıt oturum açtığı için kişi aynı sayfaya döner.
+3. Girişsiz kişiye "Giriş yap" ve "Hesap oluştur" düğmeleri çıkar (`/login?next=/invite`, `/register?next=/invite`). Kayıt oturum açtığı için kişi aynı sayfaya döner.
 4. Girişli kişiye kendi e-postası ve "Daveti kabul et" düğmesi çıkar. Kabul hiçbir zaman kendiliğinden yapılmaz.
 5. E-posta uyuşmazsa: "Bu davet başka bir e-posta adresine yapılmış" iletisi, maskeli adres ve "Çıkış yap". Çıkış anahtarı silmez; kişi doğru hesapla girip devam eder.
-6. Başarıda, geri çekilmiş, kullanılmış, süresi dolmuş ya da bulunamayan davette anahtar silinir. `unavailable` ve `project_archived` geçici olabileceği için silmez; sayfa "Bu davet şu anda kullanılamıyor" der. Başarıda proje sayfasına gidilir.
+6. Başarıda, geri çekilmiş, kullanılmış, süresi dolmuş ya da bulunamayan davette anahtar silinir. `unavailable` ve `project_archived` geçici olabileceği için silmez; sayfa "Bu davet şu anda kullanılamıyor" der. Başarıda proje sayfasına gidilir. Kişi zaten etkin üyeyse (`already_member`) anahtar silinir, sayfa "Zaten bu projedesiniz." der ve cevapta proje kimliği varsa projeye giden bağlantıyı gösterir (§12).
 
 `REGISTRATION_ENABLED=false` ise kullanıcı hesabı olmayan kişi kaydolamaz; sayfa bunu söyler (Bilinen sınırlar).
 
@@ -209,17 +209,17 @@ Göç dosyaları adla anılır; numarayı birleştirme sırası verir (numara at
 | `app_project_people_level(p_token_hash, p_project_id)` | Kişinin düzeyi; yazmaz | `owner`, `manager` ya da boş |
 | `app_project_roles(p_token_hash, p_project_id)` | Geçerli tanımdaki roller: kimlik, etiket, `party_kind`, `needs_party`, `sees_all`, `restricted`, çağıran için `assignable`; düzeyi olmayana satır yok | satırlar |
 | `app_project_members(p_token_hash, p_project_id)` | Üyeler: üyelik ve kullanıcı kimliği, ad, e-posta, roller, taraf, etkin mi, hesap sahibi mi, firma hesabından çıkarılmış mı, `activated_at`, `can_change` (çağıran bu üyeye dokunabilir mi; `app_member_touchable` ile aynı sonuç, bir test karşılaştırır); düzeyi olmayana satır yok. Yönetim yetkili roller bir kez hesaplanıp üyelerle birleştirilir: üye başına yardımcı çağrısı 500 üyede yaklaşık 160 ms ölçüldü ve 200 ms'lik hedefin çoğunu yerdi | satırlar |
-| `app_project_invitations(p_token_hash, p_project_id)` | Açık ve süresi dolmuş davetler ile son 30 günde kapananlar; `token_hash` döndürmez | satırlar |
+| `app_project_invitations(p_token_hash, p_project_id)` | Açık ve süresi dolmuş davetler ile son 30 günde kapananlar: davet kimliği, e-posta (gizlenmişse boş), roller, taraf, durum, oluşturulma zamanı, son geçerlilik zamanı, `can_change` (çağıran bu daveti geri çekebilir ve yenileyebilir mi: kapanmamış ve e-postası gizlenmemiş davette `owner` için doğru, `manager` için yalnız davet yönetim yetkili rol taşımıyorsa doğru; öteki davetlerde herkes için yanlış, çünkü `invitation_frozen` geri çekmeyi reddederdi; bir test kapanmamış davetlerde `app_invitation_revoke` ile karşılaştırır); `token_hash` döndürmez | satırlar |
 | `app_party_add(p_token_hash, p_project_id, p_party_id, p_name, p_kind)` | Taraf ekler | `created`, `replayed`, `conflict`, `name_taken`, `limit_reached`, `setup_pending`, `project_archived` |
 | `app_party_update(p_token_hash, p_project_id, p_party_id, p_name, p_kind)` | Ad; kullanılmamış tarafta tür de (§4) | `updated`, `name_taken`, `party_in_use`, `project_archived` |
 | `app_invitation_create(p_token_hash, p_project_id, p_invitation_id, p_email, p_role_keys, p_party_id, p_invite_token_hash)` | §2, §3 | `created` (ve `replaced`), `replayed`, `conflict`, `already_member`, `person_removed`, `limit_reached`, `setup_pending`, `project_archived`, `app_role_check` sonuçları |
 | `app_invitation_revoke(p_token_hash, p_project_id, p_invitation_id)` | Geri çeker; `manager`, yönetim yetkili rol taşıyan daveti geri çekemez | `revoked`, `closed` |
-| `app_invitation_preview(p_invite_key, p_ip_key)` | Oturumsuz. Kullanılabilir davette adlar, rol etiketleri, taraf, maskeli e-posta, son gün; değilse yalnız durum. Hesabın ve projenin durumuna kabulle aynı biçimde bakar. `throttled` sonucunda bekleme süresini (saniye) de döndürür | `open`, `expired`, `revoked`, `used`, `unavailable`, `project_archived`, `not_found`, `throttled` |
-| `app_invitation_accept(p_token_hash, p_invite_key, p_ip_key)` | Aşağıda. Dönüş sütunları: sonuç, `project_id` (yalnız `accepted`, `replayed`, `already_member`), `invitation_id` (yalnız sunucu günlüğü için), bekleme süresi (`throttled`) | `accepted`, `replayed`, `already_member`, `email_mismatch`, `outdated`, `project_archived` ve önizlemedeki durumlar |
+| `app_invitation_preview(p_invite_key, p_ip_key)` | Oturumsuz. Kullanılabilir davette adlar, rol etiketleri, taraf, maskeli e-posta, son gün, projenin saat dilimi; değilse yalnız durum. Hesabın ve projenin durumuna kabulle aynı biçimde bakar. `throttled` sonucunda bekleme süresini (saniye) de döndürür | `open`, `expired`, `revoked`, `used`, `unavailable`, `project_archived`, `not_found`, `throttled` |
+| `app_invitation_accept(p_token_hash, p_invite_key, p_ip_key)` | Aşağıda. Dönüş sütunları: sonuç, `project_id` (yalnız `accepted`, `replayed`, `already_member`; sonuncusunda API bunu `error.details.projectId` içinde verir, §12), `invitation_id` (yalnız sunucu günlüğü için), bekleme süresi (`throttled`) | `accepted`, `replayed`, `already_member`, `email_mismatch`, `outdated`, `project_archived` ve önizlemedeki durumlar |
 | `app_project_member_set(p_token_hash, p_project_id, p_member_id, p_role_keys, p_party_id)` | Rol ve taraf; pasifse etkinleştirir, o e-postaya açık daveti geri çeker (§7) | `updated`, `person_removed`, `project_archived`, `setup_pending`, `app_role_check` sonuçları |
 | `app_project_join(p_token_hash, p_project_id, p_role_keys, p_party_id)` | Etkin sahip kendi satırını açar ya da etkinleştirir (§7) | `joined`, `already_member`, `project_archived`, `setup_pending`, `app_role_check` sonuçları |
 | `app_project_member_deactivate(p_token_hash, p_project_id, p_member_id)` | §7 | `deactivated` (tekrarda da) |
-| `app_account_people(p_token_hash, p_account_id)` | Sahipler ve projelerdeki üyeler, pasif olanlar işaretli: ad, e-posta, sahip mi, etkin mi, firma hesabından çıkarılmış mı, projeleri, taraf ve rolleri, kişinin tek yönetim yetkilisi olduğu projeler; yalnız sahip | satırlar |
+| `app_account_people(p_token_hash, p_account_id)` | Sahipler ve projelerdeki üyeler, pasif olanlar işaretli: ad, e-posta, sahip mi, etkin mi, firma hesabından çıkarılmış mı, projeleri, taraf ve rolleri (etiketleriyle), kişinin tek yönetim yetkilisi olduğu projeler, `open_invitations` (bu firma hesabının projelerinde ona yapılmış ve onun yaptığı davetlerin sayısı; `app_invitations_withdraw`'un dokunacağı kümeyle aynı, yani kapanmamış ve e-postası gizlenmemiş; iki yönden de sayılan davet bir kez; bir test `app_account_person_remove` sonucuyla karşılaştırır); yalnız sahip | satırlar |
 | `app_account_events(p_token_hash, p_account_id)` | Son 50 hesap olayı: kim, kimi, ne zaman, ne yaptı; yalnız sahip | satırlar |
 | `app_account_owner_add(p_token_hash, p_account_id, p_user_id)` | §8 | `added` (tekrarda da), `account_inactive`, `person_not_found` |
 | `app_account_owner_remove(p_token_hash, p_account_id, p_user_id)` | §8 | `removed`, `last_owner`, `person_not_found` |
@@ -270,26 +270,41 @@ Proje içindekiler `projectRoute` ile kaydedilir; hedef kimlikler gövdededir (`
 | Uç nokta | İstek | Başarı |
 | --- | --- | --- |
 | `GET /api/projects/:projectId` (genişler) | | `access.peopleLevel`: `owner`, `manager`, `null` |
-| `GET /api/projects/:projectId/people` | | 200 `{ level, members, invitations, parties, roles }`; `roles`: `{ key, label, partyKind, needsParty, seesAll, restricted, assignable }` (`app_project_roles`) |
+| `GET /api/projects/:projectId/people` | | 200 `{ level, members, invitations, parties, roles }` |
 | `POST .../parties` | `{ id, name, kind }` | 201, tekrar 200 `{ party }` |
 | `POST .../parties/update` | `{ partyId, name, kind }` | 200 `{ party }` |
-| `POST .../invitations` | `{ id, email, roleKeys, partyId }` | 201 `{ invitation, link, replaced }`; tekrar 200, `link: null` |
-| `POST .../invitations/revoke` | `{ invitationId }` | 200 |
+| `POST .../invitations` | `{ id, email, roleKeys, partyId }` | 201 `{ invitation, link, replaced }`; tekrar 200, `link: null`, `replaced: false` |
+| `POST .../invitations/revoke` | `{ invitationId }` | 200 `data: null` |
 | `POST .../members/update` | `{ memberId, roleKeys, partyId }` | 200 `{ member }` |
-| `POST .../members/deactivate` | `{ memberId }` | 200 |
+| `POST .../members/deactivate` | `{ memberId }` | 200 `data: null` |
 | `POST .../members/join` | `{ roleKeys, partyId }` | 200 `{ member }` |
 | `GET /api/accounts/:accountId/people` | | 200 `{ people, events }` |
-| `POST /api/accounts/:accountId/owners/add` | `{ userId }` | 200 |
-| `POST /api/accounts/:accountId/owners/remove` | `{ userId }` | 200 |
+| `POST /api/accounts/:accountId/owners/add` | `{ userId }` | 200 `data: null` |
+| `POST /api/accounts/:accountId/owners/remove` | `{ userId }` | 200 `data: null` |
 | `POST /api/accounts/:accountId/people/remove` | `{ userId }` | 200 `{ projects, invitations }` (sayılar) |
-| `POST /api/invitations/preview` | `{ token }`, oturumsuz | 200 `{ state, invitation \| null }` |
+| `POST /api/invitations/preview` | `{ token }`, oturumsuz | 200 `{ state, invitation }`; bulunamayan anahtar da 200, `state: "not_found"` |
 | `POST /api/invitations/accept` | `{ token }` | 201, tekrar 200 `{ projectId }` |
+
+**Cevap alanları.** Ekranların istemcisi (`apps/web/src/api/`) bu adları birebir bekler; eksik ya da başka adlı bir alan bütün cevabı `unknown_error` yapar. Boş olabilen alan yazılmıştır ve cevapta `null` olarak bulunur, hiç gönderilmemesi olmaz. Zamanlar ISO 8601, etiketler `{ "tr": ..., "en": ... }` biçimindedir. İstemcinin tanımadığı fazla alan zararsızdır.
+
+| Nesne | Alanlar |
+| --- | --- |
+| Üye (`members[]`, `member`) | `id`, `userId`, `displayName`, `email`, `roleKeys`, `partyId` (boş olabilir), `active`, `isAccountOwner`, `personRemoved`, `activatedAt`, `canChange` |
+| Davet (`invitations[]`, `invitation`) | `id`, `email` (gizlenmişse `null`), `roleKeys`, `partyId`, `state` (`open`, `accepted`, `revoked`, `expired`), `createdAt`, `expiresAt`, `canChange` |
+| Taraf (`parties[]`, `party`) | `id`, `name`, `kind` |
+| Rol (`roles[]`; `app_project_roles`) | `key`, `label`, `partyKind` (dört tür ya da `any`), `needsParty`, `seesAll`, `restricted`, `assignable` |
+| Oluşturulan davet | `invitation`, `link` (tekrarda `null`), `replaced` (doğru ya da yanlış: aynı adrese eski bir davet geri çekildi mi) |
+| Hesaptaki kişi (`people[]`) | `userId`, `displayName`, `email`, `isOwner`, `active` (etkin sahip ya da en az bir projede etkin üye), `personRemoved`, `openInvitations` (sayı), `projects[]` |
+| Kişinin projesi (`people[].projects[]`) | `id`, `name`, `active` (üyelik etkin mi), `party` (taraf nesnesi ya da `null`), `roles` (`{ key, label }` listesi), `soleManager` |
+| Hesap olayı (`events[]`, yeniden eskiye) | `id`, `action` (§9'daki dört değer), `createdAt`, `actorName` (yapan), `personName` (kime yapıldı) |
+| Önizleme | `state` (`open`, `expired`, `revoked`, `used`, `unavailable`, `project_archived`, `not_found`), `invitation` |
+| Önizlemedeki davet (`state` `open` ise; ötekilerde `invitation: null`) | `accountName`, `projectName`, `roleLabels` (etiket listesi), `partyName`, `maskedEmail`, `expiresAt`, `timezone` (projenin saat dilimi; "Son gün" onunla yazılır, yoksa davetlide bir gün farklı görünebilirdi) |
 
 Tekrar gelen oluşturma isteği bağlantıyı veremez, çünkü anahtar saklanmaz; ekran "Davet açıldı ama bağlantı gösterilemedi, yeni bağlantı oluşturun" der.
 
 | Sonuç | HTTP | Kod |
 | --- | --- | --- |
-| `role_unknown`, `party_required`, `party_unknown`, `party_mismatch` | 400 | `validation_failed` (alan `roleKeys` ya da `partyId`, kural aynı ad) |
+| `role_unknown`, `party_required`, `party_unknown`, `party_mismatch` | 400 | `validation_failed` (kural aynı ad; `role_unknown` `roleKeys` alanında, öteki üçü `partyId` alanında) |
 | `name_taken` (taraf) | 409 | `party_name_taken` |
 | `QK010`, `p_email` | 400 | `validation_failed` (alan `email`, kural `invalid`) |
 | `forbidden`, `role_not_allowed`, `person_removed`, `email_mismatch` | 403 | `forbidden`, `role_not_allowed`, `person_removed`, `invitation_email_mismatch` |
@@ -298,16 +313,31 @@ Tekrar gelen oluşturma isteği bağlantıyı veremez, çünkü anahtar saklanma
 | `closed`, `used`, `revoked`, `expired`, `outdated`, `unavailable` | 409 | `invitation_closed`, `invitation_used`, `invitation_revoked`, `invitation_expired`, `invitation_outdated`, `invitation_unavailable` |
 | `throttled` | 429 | `too_many_attempts` ve `Retry-After` |
 
+**İstek gövdesinin denetimi** (400 `validation_failed`). İstemci yalnız şu alan ve kural çiftlerini tanır; başka çift ekranda hiçbir alanı işaretlemez, bu yüzden sunucu başkasını göndermez:
+
+| Alan | Kurallar |
+| --- | --- |
+| `id` | `invalid` |
+| `name` (taraf) | `required`, `too_long`, `invalid_characters` |
+| `kind` | `required`, `invalid` |
+| `email` | `required`, `too_long`, `invalid` |
+| `roleKeys` | `required` (yok ya da boş liste), `invalid` (biçim, yineleme, 10'dan çok), `role_unknown` |
+| `partyId` | `required`, `invalid`, `party_required`, `party_unknown`, `party_mismatch` |
+
+`memberId`, `invitationId` ve `userId` formda görünmez, ekran kendisi gönderir; biçimi bozuksa alan `id`, kural `invalid` olur. Taraf değiştirmedeki `partyId` de böyledir. Biçimi bozuk davet anahtarı, bulunamayan anahtarla aynı cevabı alır (önizlemede 200 ve `not_found`, kabulde 404) ve veri tabanına sorulmaz.
+
+Önizleme bu tablodaki davet kodlarını kullanmaz: durum 200 cevabının `state` alanındadır; yalnız `throttled` 429 olur. Kabulde `already_member` cevabı kişinin projesini söyler: `error.details` = `{ "projectId": ... }`. Davet açma ve kendine rol verme uçlarının aynı kodu `details` taşımaz. İstemci kimliği okuyamazsa cevabı yine geçerli hata sayar.
+
 `QK014` işlevlerden geçerken görülmemelidir; görülürse 500 ve `error` günlüğü. Günlük: işlem adı, `userId`, `projectId` ya da `accountId`, hedef kimliği; e-posta, bağlantı, anahtar ve özet yazılmaz.
 
 ### 13. Ekranlar
 
-- **Proje sayfası → "Kişiler"** (`/projects/:id/people`; düğme yalnız `peopleLevel` doluysa): üyeler (ad, e-posta, rol, taraf, üyeliğin başladığı gün, "Hesap sahibi" etiketi), açık davetler (kalan gün; "Yeni bağlantı oluştur", "Geri çek"), taraflar. Pasif üyeler kapalı bir başlıktadır; firma hesabından çıkarılmış olan işaretlidir ve yöneticide "Yeniden etkinleştir" kapalıdır. Projede rolü olmayan hesap sahibine "Bu projede kendime rol ver" görünür.
-- **Davet formu:** e-posta, taraf (listede yoksa aynı formda "Taraf ekle"), rol. Önce taraf seçilir; roller tarafın türüne göre süzülür, verilemeyecek rol nedeniyle birlikte kapalı görünür. Bütün firmaları gören rolün yanında bu yazar; tarafın türü ana yüklenici ya da işveren değilse onay kutusu istenir (§3). Projede hiç taraf ve davet yoksa: "İlk tarafı eklediğinizde paket kurulumu artık geri alınamaz."
+- **Proje sayfası → "Kişiler"** (`/projects/:id/people`; düğme yalnız `peopleLevel` doluysa): üyeler (ad, e-posta, rol, taraf, üyeliğin başladığı gün, "Hesap sahibi" etiketi), açık davetler (kalan gün ya da "Süresi doldu"; "Yeni bağlantı oluştur", "Geri çek"), taraflar. Davetin düğmeleri yalnız `canChange` doğruysa açıktır; arşivli projede "Yeni bağlantı oluştur" ayrıca kapalıdır ("Geri çek" açık kalır, §7). Son 30 günde kapanan davetler (kabul edilen, geri çekilen) ayrı, kapalı bir başlıktadır ve durumlarıyla yazılır. Pasif üyeler kapalı bir başlıktadır; firma hesabından çıkarılmış olan işaretlidir ve yöneticide "Yeniden etkinleştir" kapalıdır. Projede rolü olmayan hesap sahibine "Bu projede kendime rol ver" görünür.
+- **Davet formu:** e-posta, taraf (listede yoksa aynı formda "Taraf ekle"), rol. Önce taraf seçilir; roller tarafın türüne göre süzülür, verilemeyecek rol nedeniyle birlikte kapalı görünür. Bütün tarafların kayıtlarını gören rolün yanında bu yazar; tarafın türü ana yüklenici ya da işveren değilse onay kutusu istenir (§3). Projede hiç taraf ve davet yoksa: "İlk tarafı eklediğinizde paket kurulumu artık geri alınamaz."
 - **Bağlantı kutusu:** salt okunur alan, "Kopyala", "Bu bağlantı bir daha gösterilmez. Yalnız davet ettiğiniz kişiye gönderin. 7 gün geçerlidir." Pano erişimi yalnız `https` ve `localhost`'ta olduğu için kopyalama olmazsa metin seçili bırakılır.
 - **Davet sayfası** `/invite` (§6). Yönlendiriciye girişli ve girişsiz ortak ilk sayfa olarak eklenir.
 - **Firma hesabı → "Kişiler"** (`/accounts/:id/people`, yalnız sahip): hesap sahipleri ve projelerdeki kişiler; hiçbir projede etkin olmayanlar kapalı bir başlıktadır ve onlarda da "Firma hesabından çıkar" çalışır (zaten çıkarılmışsa bunu yazar); "Hesap sahibi yap", "Sahipliği kaldır", "Firma hesabından çıkar". Son sahipte iki düğme kapalıdır ve nedeni yazar. Altta "Son değişiklikler": hesap olayları.
-- Onay pencereleri sonucu sayar: "3 projedeki üyeliği kapanacak, 1 açık daveti geri çekilecek. Eski kayıtlarda adı kalır." Sahip yaparken kişinin e-postası ve tarafı gösterilir; tarafı ana yüklenici değilse ayrıca uyarılır; pencere "Bu kişi bütün projeleri yönetir ve sizi de çıkarabilir" der. Projede başka yönetim yetkilisi kalmıyorsa bu da yazar. Kişi kendini çıkarıyorsa erişimini kaybedeceği yazar.
+- Onay pencereleri sonucu sayar: "3 projedeki üyeliği kapanacak. Ona yapılmış ya da onun yaptığı 1 davet geri çekilecek. Eski kayıtlarda adı kalır." Davet sayısı `openInvitations` alanından gelir; 0 ise o cümle hiç yazılmaz. Sahip yaparken kişinin e-postası ve tarafı gösterilir; tarafı ana yüklenici değilse ayrıca uyarılır; pencere "Bu kişi bütün projeleri yönetir ve sizi de çıkarabilir" der. Projede başka yönetim yetkilisi kalmıyorsa bu da yazar. Kişi kendini çıkarıyorsa erişimini kaybedeceği yazar.
 - Bütün metinler `messages.ts` içinde tr ve en; "Taraf" ve "Firma hesabı" sözleri karıştırılmaz (13. karar).
 
 ### 14. Hız (karar 0009)
@@ -427,7 +457,7 @@ API ve ekran: her sonucun HTTP kodu; bağlantının yalnız ilk cevapta geldiği
 ## Deneme senaryosu (proje sahibine)
 
 1. Projenizde "Kişiler"e girin (ilk taraf ya da davetten sonra bu projede paket kurulumu geri alınamaz; deneme projesi kullanın). "Davet et"e tıklayın, "Taraf ekle" ile uydurma bir taşeron ekleyin, "Taşeron kalite sorumlusu" rolünü seçin, uydurma bir e-posta yazın.
-2. Çıkan bağlantıyı kopyalayın ve gizli pencerede açın. "Kayıt ol" deyip aynı e-postayla kaydolun, daveti kabul edin. Yeni kişinin yalnız bu projeyi gördüğüne bakın.
+2. Çıkan bağlantıyı kopyalayın ve gizli pencerede açın. "Hesap oluştur" deyip aynı e-postayla hesap açın, daveti kabul edin. Yeni kişinin yalnız bu projeyi gördüğüne bakın.
 3. Aynı bağlantıyı yeniden açın: kullanılmış olduğunu söylemeli.
 4. Firma hesabınızın "Kişiler" sayfasında kendi yanınızdaki "Sahipliği kaldır" düğmesinin kapalı olduğunu ve nedenini görün.
 5. Yeni kişiyi "Firma hesabından çıkar". Gizli pencereyi yenileyin: proje artık görünmemeli.
