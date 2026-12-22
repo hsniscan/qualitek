@@ -133,6 +133,7 @@ Kabul:
 - [ ] Motorun eklediği adım alanlarına kayıt uç noktasından, toplu yamadan ya da içe aktarmadan yazma reddedilir.
 - [ ] Kayıt yazan yol, proje tablosuna yazma kuralına uyar (karar 0011 §4: proje satırı kilitlenir, doğrulama ve `definition_version_id` kilit altında okunan sürümle yapılır); kurulumun geri alınması ve yeniden kurulumla yarışı kendi testiyle sınanır.
 - [ ] Bir kişinin aynı anda en çok bir paket kurulumu ya da geri alma isteği işlenir, fazlası beklemeden reddedilir: kayıt yazanlar proje satırını tutarken bekleyen istekler ortak bağlantı havuzunu dolduramaz (karar 0012, "Bilinen sınırlar").
+- [ ] Çok kayda dokunan iki işlem (toplu yama, yükleme, geri alma) aynı anda ve ters sırayla çalışınca kilitlenmez: var olan kayıtlar kimlik, yeni kayıtlar tür ve anahtar sırasıyla ele alınır; kilitten sonra küme büyürse işlem baştan başlar (karar 0014 §11, "Kayıt satırları").
 
 ## İş 6: Tablo ekranı
 
@@ -198,6 +199,7 @@ Kabul:
 - [ ] Yedeklenip yeni projeye yüklenen proje, kayıt sayıları, bağlantılar ve geçmiş bakımından özgünüyle aynıdır (otomatik karşılaştırma testi).
 - [ ] Bozulmuş ya da eksik paket yüklenmez ve nedeni söylenir.
 - [ ] Geri yükleme mevcut bir projenin üstüne yazmaz.
+- [ ] Onayı geri alınıp sonra başka taraf adına yeniden onaylanmış kayıt yedekten yüklenir: adım ve nokta satırları karar zamanı sırasıyla, eşit zamanda geri alma önde yazılır (karar 0014, "Bilinen sınırlar").
 
 ## İş 10: Faz 1 kabulü
 
