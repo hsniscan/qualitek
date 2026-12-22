@@ -95,7 +95,7 @@ Seçenek resimlerindeki giriş kenarı (`#BFC7D8`) kullanılmaz: beyazda 3:1'in 
 ## Uygulama parçaları
 
 1. **T1:** değişkenler, yazı tipi, ortak bileşenler, kabuk, giriş ve kayıt ekranları.
-2. **T2:** ana sayfa, firma hesabı ve proje formları, paket seçimi, proje sayfası, geri alma penceresi.
+2. **T2:** ana sayfa, firma hesabı ve proje formları, paket seçimi, proje sayfası, geri alma penceresi. İki yer değişikliği: "Firma hesabı oluştur" listenin altından sayfa başlığının yanına taşınır; proje sayfasının altındaki ikinci "Projelerime dön" bağlantısı kalkar, üstteki kalır.
 3. "Kişiler" ve davet ekranları (karar 0013, 3d-4a ve 3d-4b) doğrudan bu görünümle yazılır.
 
 Metinler ve işlevler değişmez; istisna yalnız yukarıda yazılı "Belirtilmemiş" ve menünün erişilebilir adıdır.
