@@ -104,7 +104,7 @@ export type BeforeScope<I, B> = (ctx: {
 
 **C. Kapsam içinde (yazma işlemi, tek veri tabanı işlemi; ağır hesap yok).**
 
-1. `isAccountOwner(scope.accountRole)` yanlışsa 403 `forbidden` (§6).
+1. `isAccountOwner(scope.accountRole)` yanlışsa 403 `forbidden` (§6). 4-4a'dan beri bunu işleyici değil, ondan önce kapı sorar (`access: { kind: 'account_owner' }`, karar 0014 §11); geri almada da öyledir.
 2. Kilitler `app_project_install_lock(tokenHash, projectId)` ile alınır (§6): önce hesap satırı `for share`, sonra proje satırı `for no key update` (kilit sırası kuralı, §6). İşlev projenin adını, durumunu ve `current_definition_id` değerini kilit altında döndürür; sonucu §6'daki tabloya göre HTTP cevabına döner. Proje etkin değilse (`archived`) 409 `project_archived`.
 3. **Tekrar mı?** Bu projede `definition_patch.id = id` olan satır varsa: kuran aynı kişiyse, satır bir kurulumsa (`base_version_id` boş, `status = 'applied'`) ve `impact.packages` kimlikleri istenen kümeyle (katalog sırasıyla) aynıysa: kurulum hâlâ geçerli tanımsa 200 ve bugünkü durum (`replayed`), geri alınmışsa 409 `install_reverted`. Öteki her durumda 409 `conflict`. Kimlik başka bir projede kullanılmışsa ekleme birincil anahtarda düşer; bu da 409 `conflict` olarak döner (`on conflict do nothing`, ardından okuma).
 4. `current_definition_id` doluysa 409 `already_installed`. Boşsa ve `beforeScope`'tan değer gelmediyse (B.4'teki yarış) 409 `state_changed`.

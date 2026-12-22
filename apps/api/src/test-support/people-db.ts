@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { withClient, type ScratchDatabase } from '@qualitek/db/testing'
 import type { JsonObject } from '@qualitek/definition'
 import type { Hono } from 'hono'
+import type pg from 'pg'
 import type { PackagesDeps } from '../app.ts'
 import { createInstallCache } from '../packages/install-cache.ts'
 import type { PartyKind } from '../people/views.ts'
@@ -12,32 +13,14 @@ import { uniqueEmail } from './db-harness.ts'
 import { installed, joinProject, ownedProject, type OwnedProject } from './installs.ts'
 import { fakeEntry, testPackagesDeps } from './packages.ts'
 import { asOwner, registerUser, type TestUser } from './projects.ts'
+import { SAMPLE_PARTS, SAMPLE_ROLES, sampleDefinition } from './sample-definition.ts'
 import { pageOf, type Page } from './web-page.ts'
 
-const role = (over: JsonObject): JsonObject => ({
-  label: { tr: 'Örnek rol', en: 'Sample role' },
-  definition: 'none',
-  manage_users: false,
-  ai_spend: false,
-  party_kind: 'any',
-  party_scope: 'all',
-  ...over,
-})
-
-/** `sample_lead` makes a manager; `sample_admin` is the role an installation gives. */
-const ROLES: JsonObject = {
-  sample_admin: role({ definition: 'edit', manage_users: true, ai_spend: true }),
-  sample_client: role({ party_kind: 'client' }),
-  sample_lead: role({ manage_users: true }),
-  sample_viewer: role({ definition: 'view' }),
-  sample_worker: role({ party_kind: 'subcontractor', party_scope: 'own' }),
-}
-
-/** The small catalog, whose packages bring the roles above. */
-export const peoplePackages = (): PackagesDeps =>
+/** The small catalog, whose packages bring the roles of sample-definition.ts. */
+export const peoplePackages = (roles: JsonObject = SAMPLE_ROLES): PackagesDeps =>
   testPackagesDeps({
     installs: createInstallCache({
-      compute: (ids) => ({ kind: 'ready', entry: fakeEntry(ids, 1000, ROLES) }),
+      compute: (ids) => ({ kind: 'ready', entry: fakeEntry(ids, 1000, roles, SAMPLE_PARTS) }),
     }),
   })
 
@@ -56,7 +39,7 @@ export const personOf = (app: Hono, user: TestUser): Person => ({
   page: pageOf(app, user.cookie),
 })
 
-/** A new owner, their account and a project with the roles above installed. */
+/** A new owner, their account and a project with those roles installed. */
 export async function peopledProject(app: Hono): Promise<Place> {
   const own = await ownedProject(app)
   await installed(app, own, ['base'])
@@ -106,6 +89,27 @@ export async function memberIdOf(place: Place, user: TestUser): Promise<string> 
   const found = members.find((m) => m.userId === user.id)
   if (found === undefined) throw new Error('not in the project')
   return found.id
+}
+
+/**
+ * Makes these the roles of the project, in a new version, as changing the roles will (İş 4-6): a
+ * function of its own writes it then, today only the owner of the database can.
+ */
+export async function setRoles(
+  client: pg.ClientBase,
+  { projectId, accountId, user }: OwnedProject,
+  roles: JsonObject,
+): Promise<void> {
+  await client.query(
+    `with v as (
+       insert into definition_version (account_id, project_id, version_no, schema_version,
+                                       document, source, parent_id, created_by)
+       select $2, $1, max(version_no) + 1, '1', $3::jsonb, 'screen',
+              (select current_definition_id from project where id = $1), $4
+         from definition_version where project_id = $1 returning id)
+     update project set current_definition_id = v.id from v where project.id = $1`,
+    [projectId, accountId, JSON.stringify(sampleDefinition(roles)), user.id],
+  )
 }
 
 export interface Invited {

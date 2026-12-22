@@ -1,11 +1,19 @@
 // Routes inside a project (decision 0011 §4). Every route under /api/projects/:projectId is
 // registered with projectRoute, which does, in this order: the session (requireSession), the path
-// id (404 without touching the database), the body (read and validated for write routes), an
-// optional call before the scope (beforeScope), and only then the handler inside
-// runInProjectScope. A handler receives the scoped transaction, the scope, the validated input and
-// what beforeScope returned: never the context, the pool or the unscoped Kysely instance. The
-// scope is not a middleware: Hono catches a handler's error inside, and a middleware would then
-// commit.
+// id (404 without touching the database), the other parameters of the address (params), the body
+// (read and validated for write routes), an optional call before the scope (beforeScope), and only
+// then, inside runInProjectScope, the gate and the handler. The scope is not a middleware: Hono
+// catches a handler's error inside, and a middleware would then commit.
+//
+// The gate (decision 0014 §11, access/) asks what the route's `access` says before the handler
+// runs; a refusal never calls it. The kind of `access` also decides what the handler gets:
+//   - most kinds: the scoped transaction, the scope, the validated input, what beforeScope returned
+//     and what the gate found out, with the parameters of the address;
+//   - `record` and `records`: one object with the permission and the record functions, which ask for
+//     it. No transaction and no session hash, so it can call nothing that locks the project more
+//     strongly than the scope did, and nothing that forgets to ask.
+// No handler gets the context, the pool or the unscoped Kysely instance.
+//
 // beforeScope makes only session-filtered store calls, in-memory counter checks and pure
 // computation on data already in memory (decision 0012 §3a). It writes nothing to the database and
 // runs no SQL on the project's data; the project id it receives is only well formed, access to it
@@ -18,117 +26,63 @@
 // everything the handler wrote back and is still sent to the client; a thrown error rolls back
 // too and answers 500.
 import type { Context, Hono } from 'hono'
-import type { ClientErrorStatusCode, ServerErrorStatusCode } from 'hono/utils/http-status'
+import type { RecordAction } from '@qualitek/engine'
 import type { ProjectScope, ScopeMode, ScopeRequest, ScopedDb } from '@qualitek/db/query'
-import type { AuthStore } from '../auth/auth-store.ts'
 import { requireSession, type AuthEnv } from '../auth/routes.ts'
-import type { CookieSettings } from '../auth/session-token.ts'
-import { fail, ok } from '../envelope.ts'
+import { ok } from '../envelope.ts'
 import { readJsonObject } from '../request-body.ts'
+import { askGate } from './access/gate.ts'
+import {
+  checkAccess,
+  isRecordKind,
+  locksProject,
+  type RouteAccess,
+  type ScopedAccess,
+} from './access/route-access.ts'
 import { parseId } from './ids.ts'
+import {
+  isOk,
+  replyNotFound,
+  sendError,
+  type ProjectErrorReply,
+  type ProjectReply,
+} from './project-reply.ts'
+import { hasPathParams, rawParams } from './route-params.ts'
+import type {
+  AnySpec,
+  BeforeContext,
+  BeforeResult,
+  NeedsParams,
+  ProjectMethod,
+  ProjectRouteDeps,
+  ProjectRouteSpec,
+  RecordRouteDeps,
+  RecordRouteSpec,
+  RecordsRouteSpec,
+  ScopeRunner,
+} from './route-spec.ts'
 
-/** runInProjectScope bound to the application's Kysely instance (or a fake in unit tests). */
-export type ScopeRunner = <T>(
-  request: ScopeRequest,
-  fn: (tx: ScopedDb, scope: ProjectScope) => Promise<T>,
-) => Promise<{ readonly value: T } | null>
-
-/** What a project handler answers: data with a success status, or an error code. */
-export type ProjectReply =
-  | {
-      readonly ok: true
-      readonly status: 200 | 201
-      readonly data: unknown
-      /**
-       * Called once, after the transaction has committed and before the answer is sent; for the log
-       * line that says the work is done. A handler that logged it itself could report work whose
-       * commit then failed.
-       */
-      readonly committed?: () => void
-    }
-  | {
-      readonly ok: false
-      readonly status: ClientErrorStatusCode | ServerErrorStatusCode
-      readonly code: string
-      readonly details?: Readonly<Record<string, unknown>>
-      /**
-       * Sent as the Retry-After header and as `details.retryAfterSeconds`, the same whole number of
-       * seconds in both: rounded up, at least 1.
-       */
-      readonly retryAfterSeconds?: number
-    }
-
-export const replyOk = (
-  data: unknown,
-  status: 200 | 201 = 200,
-  committed?: () => void,
-): ProjectReply => ({
-  ok: true,
-  status,
-  data,
-  ...(committed === undefined ? {} : { committed }),
-})
-
-/** An error answer: the only kind of reply that may skip the scope or roll it back. */
-export type ProjectErrorReply = ProjectReply & { readonly ok: false }
-
-/** Answered the same way as a project the session may not enter. */
-export const replyNotFound: ProjectErrorReply = { ok: false, status: 404, code: 'not_found' }
-
-export type Validated<I> =
-  | { readonly ok: true; readonly value: I }
-  | { readonly ok: false; readonly fields: readonly unknown[] }
-
-/**
- * Runs before the scope, outside any transaction, for what cannot or should not be done inside it
- * (the application role cannot read `account`; heavy work must not hold a connection). `input` is
- * the validated body (undefined without `validate`). `ok: true` opens the scope and hands `value`
- * to the handler; `ok: false` sends the error reply as it is and the scope never opens. See the
- * file comment for what may be called here.
- */
-export type BeforeScope<I, B> = (ctx: {
-  readonly tokenHash: Buffer
-  readonly userId: string
-  readonly projectId: string
-  readonly input: I
-}) => Promise<
-  | { readonly ok: true; readonly value: B }
-  | { readonly ok: false; readonly reply: ProjectErrorReply }
->
-
-export type ProjectMethod = 'get' | 'post' | 'put' | 'patch' | 'delete'
-
-export interface ProjectRouteSpec<I, B> {
-  readonly method: ProjectMethod
-  /** The path below /api/projects/:projectId: '' or starting with '/'. */
-  readonly path: string
-  readonly mode: ScopeMode
-  /** Required for every method but get: validates the JSON body before the scope opens. */
-  readonly validate?: (body: Record<string, unknown>) => Validated<I>
-  readonly beforeScope?: BeforeScope<I, B>
-  readonly handler: (
-    tx: ScopedDb,
-    scope: ProjectScope,
-    input: I,
-    before: B,
-  ) => Promise<ProjectReply>
-}
-
-export interface ProjectRouteDeps {
-  /** Resolves the session (requireSession). */
-  readonly sessions: AuthStore
-  readonly cookie: CookieSettings
-  readonly runScope: ScopeRunner
-}
+export * from './project-reply.ts'
+export type * from './route-spec.ts'
 
 export const PROJECT_ROUTE_PREFIX = '/api/projects/:projectId'
 
+/** A route as it was registered; for the route-table test. */
+export interface RegisteredRoute {
+  readonly mode: ScopeMode
+  readonly access: RouteAccess
+}
+
 /** Every function projectRoute registered; the route-table test checks against it. */
-const registered = new WeakSet<object>()
+const registered = new WeakMap<object, RegisteredRoute>()
+
+/** What a route handler was registered with, or undefined when projectRoute did not register it. */
+export const registeredRoute = (handler: unknown): RegisteredRoute | undefined =>
+  typeof handler === 'function' ? registered.get(handler) : undefined
 
 /** Whether a route handler was registered by projectRoute. */
 export const isProjectRouteHandler = (handler: unknown): boolean =>
-  typeof handler === 'function' && registered.has(handler)
+  registeredRoute(handler) !== undefined
 
 const METHODS: Readonly<Record<ProjectMethod, string>> = {
   get: 'GET',
@@ -150,14 +104,6 @@ class RollbackReply extends Error {
     this.reply = reply
   }
 }
-
-/**
- * Fail closed: only an ok that is exactly true counts as success. A truthy value that is not (a
- * cast, untyped data) must neither open the scope nor commit what the handler wrote.
- */
-const isOk = <T extends { readonly ok: unknown }>(
-  reply: T,
-): reply is Extract<T, { readonly ok: true }> => reply.ok === true
 
 /** The handler's reply; an error reply is thrown so the transaction rolls back. */
 async function committedOnlyOnSuccess(run: () => Promise<ProjectReply>): Promise<ProjectReply> {
@@ -183,64 +129,170 @@ async function replyOf(
   }
 }
 
-/**
- * Sends an error reply, whether it came from beforeScope or from the handler; also what the account
- * and invitation routes answer with, which have no project scope (people/).
- */
-export function sendError(c: Context<AuthEnv>, reply: ProjectErrorReply): Response {
-  if (reply.retryAfterSeconds === undefined) {
-    return c.json(fail(reply.code, reply.details), reply.status)
-  }
-  const retryAfterSeconds = Math.max(1, Math.ceil(reply.retryAfterSeconds))
-  c.header('Retry-After', String(retryAfterSeconds))
-  return c.json(fail(reply.code, { ...reply.details, retryAfterSeconds }), reply.status)
+const isRecordSpec = <F, I, B, P>(
+  spec: AnySpec<F, I, B, P>,
+): spec is RecordRouteSpec<F, I, B, P, RecordAction> | RecordsRouteSpec<F, I, B, P> =>
+  isRecordKind(spec.access.kind)
+
+type Deps<F> = ProjectRouteDeps & Partial<RecordRouteDeps<F>>
+
+const nothingBefore = <B>(): Awaited<BeforeResult<B>> => ({ ok: true, value: undefined as B })
+
+/** What the client sent, checked. */
+interface Sent<I, P> {
+  readonly ok: true
+  readonly input: I
+  readonly params: P
 }
 
-/** Registers one route under /api/projects/:projectId; see the file comment for the order. */
-export function projectRoute<I = undefined, B = undefined>(
-  app: Hono<AuthEnv>,
-  deps: ProjectRouteDeps,
-  spec: ProjectRouteSpec<I, B>,
-): void {
+/** Everything known of a request when its scope opens. */
+interface Known<I, B, P> extends Omit<Sent<I, P>, 'ok'> {
+  readonly tokenHash: Buffer
+  readonly before: B
+}
+
+const badRequest = (
+  code: 'invalid_request' | 'validation_failed',
+  details?: Readonly<Record<string, unknown>>,
+): ProjectErrorReply => ({
+  ok: false,
+  status: 400,
+  code,
+  ...(details === undefined ? {} : { details }),
+})
+
+/** The parameters of the address and then the body, each as its validation returned it. */
+async function readRequest<F, I, B, P>(
+  c: Context<AuthEnv>,
+  spec: AnySpec<F, I, B, P>,
+): Promise<Sent<I, P> | ProjectErrorReply> {
+  let params = undefined as P
+  if (spec.params !== undefined) {
+    const checked = spec.params(rawParams(c))
+    if (!isOk(checked)) return badRequest('validation_failed', { fields: checked.fields })
+    params = checked.value
+  }
+  if (spec.validate === undefined) return { ok: true, params, input: undefined as I }
+  const body = await readJsonObject(c)
+  if (body === null) return badRequest('invalid_request')
+  const checked = spec.validate(body)
+  if (!isOk(checked)) return badRequest('validation_failed', { fields: checked.fields })
+  return { ok: true, params, input: checked.value }
+}
+
+/** Before a record route the session hash is left out: the handler could get it from there. */
+async function runBefore<F, I, B, P>(
+  spec: AnySpec<F, I, B, P>,
+  context: BeforeContext<I, P>,
+  tokenHash: Buffer,
+): BeforeResult<B> {
+  if (isRecordSpec(spec)) {
+    return spec.beforeScope === undefined ? nothingBefore<B>() : spec.beforeScope(context)
+  }
+  return spec.beforeScope === undefined
+    ? nothingBefore<B>()
+    : spec.beforeScope({ ...context, tokenHash })
+}
+
+/** The gate and then the handler, in the scope. */
+async function work<F, I, B, P>(
+  deps: Deps<F>,
+  spec: AnySpec<F, I, B, P>,
+  tx: ScopedDb,
+  scope: ProjectScope,
+  { tokenHash, input, before, params }: Known<I, B, P>,
+): Promise<ProjectReply> {
+  const writes = spec.mode !== 'read'
+  const { reader } = deps
+  const asked = await askGate(spec.access, { tx, scope, tokenHash, input, params, writes, reader })
+  if (!isOk(asked)) return asked.reply
+  if (!isRecordSpec(spec)) {
+    return spec.handler(tx, scope, input, before, { ...asked.found, params })
+  }
+  if (deps.records === undefined) throw new Error('projectRoute: no record functions')
+  const records = deps.records(tx, scope)
+  // What was found follows from the kind of the access (FoundForRecord), which the types of
+  // projectRoute tie to the handler; the union of all kinds does not show it any more.
+  return spec.handler({ ...asked.found, scope, records, input, before, params } as never)
+}
+
+/** What the types say already, for a spec whose type was forced; stops the server from starting. */
+function checkSpec<F, I, B, P>(deps: Deps<F>, spec: AnySpec<F, I, B, P>): void {
   if (spec.path !== '' && !spec.path.startsWith('/')) {
     throw new Error('projectRoute: the path must be empty or start with /')
   }
   if (spec.method !== 'get' && spec.validate === undefined) {
     throw new Error('projectRoute: a write method needs validate')
   }
+  if (hasPathParams(spec.path) && spec.params === undefined) {
+    throw new Error('projectRoute: a :name in the path needs params')
+  }
+  checkAccess(spec.access, spec.mode)
+  if (isRecordSpec(spec) && deps.records === undefined) {
+    throw new Error('projectRoute: a record route needs the record functions')
+  }
+}
+
+/** Registers one route under /api/projects/:projectId; see the file comment for the order. */
+export function projectRoute<
+  I = undefined,
+  B = undefined,
+  P = undefined,
+  A extends ScopedAccess = ScopedAccess,
+>(
+  app: Hono<AuthEnv>,
+  deps: ProjectRouteDeps,
+  spec: ProjectRouteSpec<I, B, P, A> & NeedsParams<P>,
+): void
+export function projectRoute<
+  F,
+  I = undefined,
+  B = undefined,
+  P = undefined,
+  X extends RecordAction = RecordAction,
+>(
+  app: Hono<AuthEnv>,
+  deps: RecordRouteDeps<F>,
+  spec: RecordRouteSpec<F, I, B, P, X> & NeedsParams<P>,
+): void
+export function projectRoute<F, I = undefined, B = undefined, P = undefined>(
+  app: Hono<AuthEnv>,
+  deps: RecordRouteDeps<F>,
+  spec: RecordsRouteSpec<F, I, B, P> & NeedsParams<P>,
+): void
+export function projectRoute<F, I, B, P>(
+  app: Hono<AuthEnv>,
+  deps: Deps<F>,
+  spec: AnySpec<F, I, B, P>,
+): void {
+  checkSpec(deps, spec)
+  const { access, mode } = spec
+  const lock = locksProject(access, mode) ? ({ projectLock: 'share' } as const) : {}
   const session = requireSession(deps.sessions, deps.cookie)
   const handler = async (c: Parameters<typeof session>[0]): Promise<Response> => {
     const projectId = parseId(c.req.param('projectId'))
-    if (projectId === null) return c.json(fail('not_found'), 404)
-
-    let input = undefined as I
-    if (spec.validate !== undefined) {
-      const body = await readJsonObject(c)
-      if (body === null) return c.json(fail('invalid_request'), 400)
-      const validated = spec.validate(body)
-      if (!validated.ok) return c.json(fail('validation_failed', { fields: validated.fields }), 400)
-      input = validated.value
-    }
+    if (projectId === null) return sendError(c, replyNotFound)
+    const sent = await readRequest(c, spec)
+    if (!isOk(sent)) return sendError(c, sent)
+    const { input, params } = sent
 
     const tokenHash = c.get('tokenHash')
     const userId = c.get('user').userId
-    let before = undefined as B
-    if (spec.beforeScope !== undefined) {
-      const result = await spec.beforeScope({ tokenHash, userId, projectId, input })
-      if (!isOk(result)) return sendError(c, result.reply)
-      before = result.value
-    }
+    const context = { userId, projectId, input, ...(spec.params === undefined ? {} : { params }) }
+    const entered = await runBefore(spec, context, tokenHash)
+    if (!isOk(entered)) return sendError(c, entered.reply)
+    const before = entered.value
 
     const reply = await replyOf(
       deps.runScope,
-      { tokenHash, userId, projectId, mode: spec.mode },
-      (tx, scope) => spec.handler(tx, scope, input, before),
+      { tokenHash, userId, projectId, mode, ...lock },
+      (tx, scope) => work(deps, spec, tx, scope, { tokenHash, input, before, params }),
     )
     if (!isOk(reply)) return sendError(c, reply)
     reply.committed?.()
     return c.json(ok(reply.data), reply.status)
   }
-  registered.add(session)
-  registered.add(handler)
+  registered.set(session, { mode, access })
+  registered.set(handler, { mode, access })
   app.on(METHODS[spec.method], `${PROJECT_ROUTE_PREFIX}${spec.path}`, session, handler)
 }

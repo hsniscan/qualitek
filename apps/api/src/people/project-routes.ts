@@ -1,12 +1,15 @@
 // The people of one project (decision 0013 §12): the list, parties, invitations and memberships.
-// Every route is registered with projectRoute. Who may do what is decided by the database
-// functions alone (rule 6); a handler only turns their outcome into an answer. The log says which
-// operation, by whom, on which id: never an address, a name, the link or its key.
+// Every route is registered with projectRoute, whose gate asks the person's level first (decision
+// 0014 §11). That is only an early answer: who may do what is decided by the database functions
+// alone (rule 6), which ask again under their lock; a handler only turns their outcome into an
+// answer. The log says which operation, by whom, on which id: never an address, a name, the link or
+// its key.
 import type { Hono } from 'hono'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import type { AuthEnv } from '../auth/routes.ts'
 import { withFieldErrors } from '../field-errors.ts'
 import type { Logger } from '../logger.ts'
+import type { PeopleAccess } from '../projects/access/route-access.ts'
 import {
   projectRoute,
   replyOk,
@@ -35,7 +38,6 @@ import {
   joinProject,
   readInvitation,
   readInvitations,
-  readLevel,
   readMember,
   readMembers,
   readParties,
@@ -46,6 +48,7 @@ import {
   updateParty,
   type Caller,
 } from './project-people-sql.ts'
+import type { PeopleLevel } from './views.ts'
 
 export interface ProjectPeopleDeps {
   readonly appOrigin: string
@@ -72,11 +75,7 @@ const fieldReply = (problem: FieldProblem): ProjectErrorReply => ({
   details: { fields: [problem] },
 })
 
-const forbidden = failureReply('forbidden')
-
-async function people(tx: ScopedDb, caller: Caller): Promise<ProjectReply> {
-  const level = await readLevel(tx, caller)
-  if (level === null) return forbidden
+async function people(tx: ScopedDb, caller: Caller, level: PeopleLevel): Promise<ProjectReply> {
   const roles = await readRoles(tx, caller)
   const members = await readMembers(tx, caller)
   const invitations = await readInvitations(tx, caller)
@@ -100,6 +99,7 @@ export function projectPeopleRoutes(
 ): void {
   const write = <I>(
     path: string,
+    level: PeopleLevel,
     validate: (body: Record<string, unknown>) => Validated<I>,
     work: Work<I>,
   ): void => {
@@ -107,6 +107,7 @@ export function projectPeopleRoutes(
       method: 'post',
       path,
       mode: 'write',
+      access: { kind: 'people', level },
       validate,
       beforeScope: passTokenHash<I>(),
       handler: (tx, scope, input, { tokenHash }) =>
@@ -120,16 +121,17 @@ export function projectPeopleRoutes(
       logger.info(message, { userId: scope.userId, projectId: scope.projectId, ...target })
     }
 
-  projectRoute<undefined, Before>(app, scoped, {
+  projectRoute<undefined, Before, undefined, PeopleAccess>(app, scoped, {
     method: 'get',
     path: '/people',
     mode: 'read',
+    access: { kind: 'people', level: 'manager' },
     beforeScope: passTokenHash<undefined>(),
-    handler: (tx, scope, _input, { tokenHash }) =>
-      people(tx, { tokenHash, projectId: scope.projectId }),
+    handler: (tx, scope, _input, { tokenHash }, { level }) =>
+      people(tx, { tokenHash, projectId: scope.projectId }, level),
   })
 
-  write('/parties', validateParty, async (tx, caller, input, scope) => {
+  write('/parties', 'manager', validateParty, async (tx, caller, input, scope) => {
     const called = await withFieldErrors({ p_name: NAME_REFUSED }, () =>
       addParty(tx, caller, input),
     )
@@ -141,7 +143,7 @@ export function projectPeopleRoutes(
     return replyOk({ party }, status, done(`party ${result.outcome}`, scope, { partyId: input.id }))
   })
 
-  write('/parties/update', validatePartyChange, async (tx, caller, input, scope) => {
+  write('/parties/update', 'manager', validatePartyChange, async (tx, caller, input, scope) => {
     const called = await withFieldErrors({ p_name: NAME_REFUSED }, () =>
       updateParty(tx, caller, input),
     )
@@ -151,7 +153,7 @@ export function projectPeopleRoutes(
     return replyOk({ party }, 200, done('party updated', scope, { partyId: input.partyId }))
   })
 
-  write('/invitations', validateInvitation, async (tx, caller, input, scope) => {
+  write('/invitations', 'manager', validateInvitation, async (tx, caller, input, scope) => {
     const key = newInviteKey()
     const called = await withFieldErrors({ p_email: EMAIL_REFUSED }, () =>
       createInvitation(tx, caller, input, key.tokenHash),
@@ -171,13 +173,18 @@ export function projectPeopleRoutes(
     )
   })
 
-  write('/invitations/revoke', validateInvitationId, async (tx, caller, input, scope) => {
-    const result = await revokeInvitation(tx, caller, input.invitationId)
-    if (!result.ok) return failureReply(result.outcome)
-    return replyOk(null, 200, done('invitation revoked', scope, input))
-  })
+  write(
+    '/invitations/revoke',
+    'manager',
+    validateInvitationId,
+    async (tx, caller, input, scope) => {
+      const result = await revokeInvitation(tx, caller, input.invitationId)
+      if (!result.ok) return failureReply(result.outcome)
+      return replyOk(null, 200, done('invitation revoked', scope, input))
+    },
+  )
 
-  write('/members/update', validateMemberChange, async (tx, caller, input, scope) => {
+  write('/members/update', 'manager', validateMemberChange, async (tx, caller, input, scope) => {
     const result = await setMember(tx, caller, input)
     if (!result.ok) return failureReply(result.outcome)
     const { memberId } = input
@@ -185,13 +192,13 @@ export function projectPeopleRoutes(
     return replyOk({ member }, 200, done('member updated', scope, { memberId }))
   })
 
-  write('/members/deactivate', validateMemberId, async (tx, caller, input, scope) => {
+  write('/members/deactivate', 'manager', validateMemberId, async (tx, caller, input, scope) => {
     const result = await deactivateMember(tx, caller, input.memberId)
     if (!result.ok) return failureReply(result.outcome)
     return replyOk(null, 200, done('member deactivated', scope, input))
   })
 
-  write('/members/join', validateRoleChoice, async (tx, caller, input, scope) => {
+  write('/members/join', 'owner', validateRoleChoice, async (tx, caller, input, scope) => {
     const result = await joinProject(tx, caller, input)
     if (!result.ok) return failureReply(result.outcome)
     const member = await readMember(tx, caller, { userId: scope.userId })

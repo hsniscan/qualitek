@@ -15,6 +15,7 @@
   "dependencies": {
     "@qualitek/db": "workspace:*",
     "@qualitek/definition": "workspace:*",
+    "@qualitek/engine": "workspace:*",
     "@hono/node-server": "2.1.13",
     "hono": "5.0.3",
     "pg": "8.23.1",

@@ -46,6 +46,11 @@ export interface ProjectScope {
   readonly partyId: string | null
   readonly projectStatus: ProjectStatus
   readonly hasDefinition: boolean
+  /**
+   * The current definition, read in the same row as the roles: rights are worked out from the two
+   * together (decision 0014 §11). Null while nothing is installed.
+   */
+  readonly definitionVersionId: string | null
   /** Only in a scope that asked for `projectLock`; everything above was read under it too. */
   readonly locked?: LockedProject
 }
@@ -87,6 +92,7 @@ interface AccessRow {
   readonly party_id: unknown
   readonly project_status: unknown
   readonly has_definition: unknown
+  readonly current_definition_id: unknown
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -115,6 +121,11 @@ function scopeOf(row: AccessRow, request: ScopeRequest): ProjectScope {
   if (partyId !== null && (typeof partyId !== 'string' || !UUID.test(partyId))) {
     throw broken('a malformed party id')
   }
+  const versionId = row.current_definition_id
+  if (versionId !== null && (typeof versionId !== 'string' || !UUID.test(versionId))) {
+    throw broken('a malformed definition version id')
+  }
+  if (row.has_definition !== (versionId !== null)) throw broken('two answers about the definition')
   return {
     userId: request.userId,
     accountId: row.account_id,
@@ -126,6 +137,7 @@ function scopeOf(row: AccessRow, request: ScopeRequest): ProjectScope {
     partyId,
     projectStatus: oneOf(PROJECT_STATUSES, row.project_status, 'project status'),
     hasDefinition: row.has_definition,
+    definitionVersionId: versionId,
   }
 }
 
@@ -136,7 +148,7 @@ async function readAccess(
 ): Promise<ProjectScope | null> {
   const access = await sql<AccessRow>`
     select account_id, account_role, is_member, role_keys, party_id, project_status,
-           has_definition
+           has_definition, current_definition_id
       from public.app_project_access(${request.tokenHash}, ${request.projectId}::uuid)`.execute(trx)
   if (access.rows.length > 1) throw broken('more than one row')
   const row = access.rows[0]

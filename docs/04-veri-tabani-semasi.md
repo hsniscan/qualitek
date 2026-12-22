@@ -71,7 +71,7 @@ Deneme sayaçları (`auth_throttle`); e-postaya bağlı anahtarları veri taban�
 - `app_project_create(p_token_hash, p_project_id, p_account_id, p_name, p_code, p_timezone)`: yalnız etkin hesabın sahibi; hesap başına en çok 10 proje (0010; önce 200'dü); açanı rolsüz proje üyesi yapar.
 - `app_my_accounts(p_token_hash)`: kişinin üyesi olduğu hesaplar ve görebildiği projelerin hesapları.
 - `app_my_projects(p_token_hash)`: görünürlük kuralına göre projeler (hesap sahibi bütün projeleri, öteki kişi etkin üyesi olduklarını; hesap etkin olmalı).
-- `app_project_access(p_token_hash, p_project_id)`: kapsam sorusu; erişim yoksa satır yok.
+- `app_project_access(p_token_hash, p_project_id)`: kapsam sorusu; erişim yoksa satır yok. Rolleri ve geçerli tanımın sürümünü (`current_definition_id`) tek satırda verir (karar 0014 §11).
 
 Hesap ve proje adı `qualitek_label_ok(ad, 120)` kuralına uyar ve kenarında ASCII boşluk taşımaz (`CHECK`); proje kodu boş ya da `^[A-Z0-9][A-Z0-9_-]{0,19}$` ve hesap içinde benzersizdir. Dizinler: `project (account_id, code)` benzersiz (kodu olanlar), `project (account_id)`, `account (created_by)` (kişi başına hesap sınırının sayımı), `account_member (user_id)`, `project_member (user_id)` (etkin olanlar). İki oluşturma işlevi yalnız `READ COMMITTED` işlemde çalışır, başka düzeyde `QK012` ile durur (sınır sayımı kilit altında güncel satırları okumalıdır).
 

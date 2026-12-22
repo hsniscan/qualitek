@@ -17,7 +17,7 @@ import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AuthEnv } from '../auth/routes.ts'
 import { cookieSettings, tokenHashFromCookie } from '../auth/session-token.ts'
-import { TEST_ORIGIN, call } from '../test-support/fakes.ts'
+import { TEST_ORIGIN, call, testReader } from '../test-support/fakes.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
 import {
   asOwner,
@@ -80,7 +80,8 @@ function appWithRoutes(
 ): Hono {
   const { app } = harness().app({ projects: { runScope } })
   const extra = new Hono<AuthEnv>()
-  const deps = { sessions: harness().store, cookie: cookieSettings(TEST_ORIGIN), runScope }
+  const cookie = cookieSettings(TEST_ORIGIN)
+  const deps = { sessions: harness().store, cookie, runScope, reader: testReader() }
   for (const spec of specs) projectRoute(extra, deps, spec)
   app.route('/', extra)
   return app
@@ -107,6 +108,7 @@ const probe = (other: () => string): ProjectRouteSpec<undefined, undefined> => (
   method: 'get',
   path: '/test/probe',
   mode: 'read',
+  access: { kind: 'project' },
   handler: async (tx, scope) => {
     await sql`select pg_catalog.pg_sleep(0.002)`.execute(tx)
     const settings = await sql<{ p: string; a: string; ro: string; iso: string }>`
@@ -142,6 +144,7 @@ const writeThenThrow: ProjectRouteSpec<{ name: string }, undefined> = {
   method: 'post',
   path: '/test/write-then-throw',
   mode: 'write',
+  access: { kind: 'account_owner' },
   validate: (body) =>
     typeof body['name'] === 'string'
       ? { ok: true, value: { name: body['name'] } }
@@ -161,6 +164,7 @@ const readThatWrites: ProjectRouteSpec<undefined, undefined> = {
   method: 'get',
   path: '/test/read-that-writes',
   mode: 'read',
+  access: { kind: 'project' },
   handler: async (tx, scope) => {
     await tx
       .updateTable('project')
@@ -223,6 +227,7 @@ describe('a handler sees only its own project', () => {
         method: 'post',
         path: '/test/mode',
         mode: 'write',
+        access: { kind: 'account_owner' },
         validate: () => ({ ok: true, value: undefined }),
         handler: async (tx) => {
           const r = await sql<{ ro: string; iso: string }>`
@@ -265,6 +270,7 @@ describe('a failed handler leaves nothing behind', () => {
       method: 'post',
       path: '/test/write-then-reply',
       mode: 'write',
+      access: { kind: 'account_owner' },
       validate: (body) =>
         typeof body['name'] === 'string' && typeof body['reply'] === 'string'
           ? { ok: true, value: { name: body['name'], reply: body['reply'] } }
@@ -357,6 +363,7 @@ describe('a connection killed in the middle of a request', () => {
         method: 'get',
         path: '/test/slow',
         mode: 'read',
+        access: { kind: 'project' },
         handler: async (tx) => {
           const r = await sql<{ pid: number }>`select pg_catalog.pg_backend_pid() as pid`.execute(
             tx,
@@ -390,6 +397,7 @@ describe('a connection lost between two statements of a request', () => {
         method: 'post',
         path: '/test/lost',
         mode: 'write',
+        access: { kind: 'account_owner' },
         validate: () => ({ ok: true, value: undefined }),
         handler: async (tx, scope) => {
           const rename = tx.updateTable('project').set({ name: 'Yarım' })
@@ -457,6 +465,7 @@ describe('scopes do not nest', () => {
         method: 'get',
         path: '/test/nested',
         mode: 'read',
+        access: { kind: 'project' },
         handler: async (_tx, scope) => {
           await runScope(
             {

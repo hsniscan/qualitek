@@ -44,6 +44,9 @@ importers:
       '@qualitek/definition':
         specifier: workspace:*
         version: link:../../libs/definition
+      '@qualitek/engine':
+        specifier: workspace:*
+        version: link:../../libs/engine
       hono:
         specifier: 5.0.3
         version: 5.0.3

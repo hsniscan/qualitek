@@ -11,6 +11,7 @@ import {
   scriptedStore,
   someUser,
   testApp,
+  testReader,
   type TestAppOptions,
 } from '../test-support/fakes.ts'
 import {
@@ -630,6 +631,7 @@ describe('projectRoute', () => {
     sessions: signedIn,
     cookie: { name: 'qk_session', secure: false } as const,
     runScope: (() => Promise.resolve(null)) as ScopeRunner,
+    reader: testReader(),
   }
 
   it('refuses a write route without validation and a path not starting with /', () => {
@@ -639,6 +641,7 @@ describe('projectRoute', () => {
         method: 'post',
         path: '/x',
         mode: 'write',
+        access: { kind: 'account_owner' },
         handler: () => Promise.reject(new Error('never')),
       })
     }).toThrow('validate')
@@ -647,6 +650,7 @@ describe('projectRoute', () => {
         method: 'get',
         path: 'x',
         mode: 'read',
+        access: { kind: 'project' },
         handler: () => Promise.reject(new Error('never')),
       })
     }).toThrow('path')
@@ -662,6 +666,7 @@ describe('projectRoute', () => {
         method: 'post',
         path: '/notes',
         mode: 'write',
+        access: { kind: 'account_owner' },
         validate: (body) =>
           typeof body['text'] === 'string'
             ? { ok: true, value: body['text'] }
@@ -694,6 +699,7 @@ describe('projectRoute', () => {
       partyId: null,
       projectStatus: 'active',
       hasDefinition: false,
+      definitionVersionId: null,
     } as const
     const runScope: ScopeRunner = async (_request, fn) => ({
       value: await fn({} as never, scope),
@@ -705,6 +711,7 @@ describe('projectRoute', () => {
         method: 'get',
         path: '/ok',
         mode: 'read',
+        access: { kind: 'project' },
         handler: (_tx, s) =>
           Promise.resolve({ ok: true, status: 200, data: { project: s.projectId } }),
       },
@@ -716,6 +723,7 @@ describe('projectRoute', () => {
         method: 'get',
         path: '/no',
         mode: 'read',
+        access: { kind: 'project' },
         handler: () =>
           Promise.resolve({ ok: false, status: 409, code: 'conflict', details: { n: 1 } }),
       },

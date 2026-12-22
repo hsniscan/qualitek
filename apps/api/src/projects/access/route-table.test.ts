@@ -1,0 +1,332 @@
+// The route table (decision 0014 §11): every route of the server, by hand, against what is really
+// registered. A new route fails here until somebody writes it down: inside a project with who may
+// call it, outside one with the reason why it has no gate. Then each row is called by four kinds of
+// people, and a refusal must not reach the handler.
+import { Hono } from 'hono'
+import { describe, expect, it } from 'vitest'
+import type { AuthEnv } from '../../auth/routes.ts'
+import { cookieSettings } from '../../auth/session-token.ts'
+import {
+  call,
+  scriptedStore,
+  TEST_ORIGIN,
+  testApp,
+  testReader,
+  unexpectedScope,
+} from '../../test-support/fakes.ts'
+import { failure } from '../../test-support/installs.ts'
+import {
+  answering,
+  COOKIE,
+  INVITATION,
+  inProject,
+  PARTY,
+  peopleFixture,
+  VERSION,
+  WRITES,
+  type FixtureOptions,
+  type PeopleFixture,
+} from '../../test-support/people.ts'
+import { PROJECT_ROUTE_PREFIX, projectRoute, registeredRoute, replyOk } from '../project-route.ts'
+import { locksProject, type RouteAccess } from './route-access.ts'
+
+/** Who may call a route, as the table writes it. */
+const inWords = (access: RouteAccess): string => {
+  switch (access.kind) {
+    case 'people':
+    case 'definition':
+      return `${access.kind} ${access.level}`
+    case 'record':
+      return `record ${access.action}`
+    default:
+      return access.kind
+  }
+}
+
+interface Row {
+  readonly access: string
+  readonly mode: 'read' | 'write'
+  /** Only a route that writes records locks the project in its scope (decision 0011 §4). */
+  readonly locks: boolean
+  /** Required for the kinds that ask nothing (project) or leave the asking to the handler (records). */
+  readonly reason?: string
+}
+
+const read = (access: string, reason?: string): Row => ({
+  access,
+  mode: 'read',
+  locks: false,
+  ...(reason === undefined ? {} : { reason }),
+})
+const write = (access: string): Row => ({ access, mode: 'write', locks: false })
+
+const INSIDE: Readonly<Record<string, Row>> = {
+  'GET ': read(
+    'project',
+    'The summary every member may see: name, state, packages, and what this person may do.',
+  ),
+  'POST /install': write('account_owner'),
+  'POST /install/revert': write('account_owner'),
+  'GET /people': read('people manager'),
+  'POST /parties': write('people manager'),
+  'POST /parties/update': write('people manager'),
+  'POST /invitations': write('people manager'),
+  'POST /invitations/revoke': write('people manager'),
+  'POST /members/update': write('people manager'),
+  'POST /members/deactivate': write('people manager'),
+  'POST /members/join': write('people owner'),
+}
+
+const BY_FUNCTION = 'Works outside any project; its database function asks who is calling.'
+
+/** Routes without a gate, each with the reason. */
+const OUTSIDE: Readonly<Record<string, string>> = {
+  'GET /api/health': 'Says only whether the server and the database answer.',
+  'GET /api/auth/options': 'What the sign-in page needs before anybody has signed in.',
+  'POST /api/auth/register': 'Before there is a session.',
+  'POST /api/auth/login': 'Before there is a session.',
+  'POST /api/auth/logout': 'Ends the session it is called with.',
+  'GET /api/auth/me': 'The person themselves.',
+  'POST /api/invitations/preview': 'Whoever has the link; the key in it is the permission.',
+  'POST /api/invitations/accept': 'The invited person, who is not in the project yet.',
+  'GET /api/accounts/:accountId/people': BY_FUNCTION,
+  'POST /api/accounts/:accountId/owners/add': BY_FUNCTION,
+  'POST /api/accounts/:accountId/owners/remove': BY_FUNCTION,
+  'POST /api/accounts/:accountId/people/remove': BY_FUNCTION,
+  'GET /api/packages': 'The catalog, the same for everybody who has signed in.',
+  'GET /api/projects': 'The accounts and projects of the person, as the database lists them.',
+  'POST /api/accounts': 'Everybody who has signed in may open a company account.',
+  'POST /api/accounts/:accountId/projects': BY_FUNCTION,
+}
+
+/**
+ * The middlewares of app.ts, each as often as it is there: the headers, then the check of origin and
+ * type and the limit of the body. One more could answer a request before any route sees it.
+ */
+const MIDDLEWARE = ['ALL /*', 'ALL /api/*', 'ALL /api/*']
+
+const isInside = (path: string): boolean =>
+  path === PROJECT_ROUTE_PREFIX || path.startsWith(`${PROJECT_ROUTE_PREFIX}/`)
+
+/** What is wrong with the routes of an application, a line each; none when the tables fit. */
+function problemsOf(app: Hono): readonly string[] {
+  const seen = new Set<string>()
+  const problems = app.routes.flatMap(({ method, path, handler }) => {
+    const name = `${method} ${path}`
+    if (MIDDLEWARE.includes(name)) return []
+    if (!isInside(path)) {
+      seen.add(name)
+      return Object.hasOwn(OUTSIDE, name) ? [] : [`${name}: not listed as a route without a gate`]
+    }
+    const key = `${method} ${path.slice(PROJECT_ROUTE_PREFIX.length)}`
+    seen.add(key)
+    const route = registeredRoute(handler)
+    if (route === undefined) return [`${name}: not registered with projectRoute`]
+    const row = Object.hasOwn(INSIDE, key) ? INSIDE[key] : undefined
+    if (row === undefined) return [`${name}: not in the table`]
+    const { access, mode } = route
+    const is = `${inWords(access)}, ${mode}, locks: ${String(locksProject(access, mode))}`
+    const expected = `${row.access}, ${row.mode}, locks: ${String(row.locks)}`
+    if (is !== expected) return [`${name}: ${is}; the table says ${expected}`]
+    const needsReason = access.kind === 'project' || access.kind === 'records'
+    return needsReason && row.reason === undefined ? [`${name}: needs a reason`] : []
+  })
+  const middleware = app.routes
+    .map(({ method, path }) => `${method} ${path}`)
+    .filter((name) => MIDDLEWARE.includes(name))
+    .join(', ')
+  const layers =
+    middleware === MIDDLEWARE.join(', ') ? [] : [`the middlewares are: ${middleware || 'none'}`]
+  const gone = [...Object.keys(INSIDE), ...Object.keys(OUTSIDE)].filter((name) => !seen.has(name))
+  return [
+    ...new Set([
+      ...layers,
+      ...problems,
+      ...gone.map((name) => `${name}: in a table and not registered`),
+    ]),
+  ]
+}
+
+describe('the route table', () => {
+  it('fits the routes of the server', () => {
+    expect(problemsOf(testApp())).toEqual([])
+  })
+
+  /** The server with more routes, as somebody who forgot the table would leave it. */
+  const withMore = (more: (app: Hono<AuthEnv>) => void): Hono => {
+    const app = testApp()
+    const extra = new Hono<AuthEnv>()
+    more(extra)
+    app.route('/', extra)
+    return app
+  }
+  const deps = {
+    sessions: scriptedStore(),
+    cookie: cookieSettings(TEST_ORIGIN),
+    runScope: unexpectedScope,
+    reader: testReader(),
+  }
+
+  it.each<[string, string, (app: Hono<AuthEnv>) => void]>([
+    [
+      'inside a project, past projectRoute',
+      `GET ${PROJECT_ROUTE_PREFIX}/raw: not registered with projectRoute`,
+      (app) => app.get(`${PROJECT_ROUTE_PREFIX}/raw`, (c) => c.text('x')),
+    ],
+    [
+      'inside a project, for every method',
+      `ALL ${PROJECT_ROUTE_PREFIX}/raw: not registered with projectRoute`,
+      (app) => app.all(`${PROJECT_ROUTE_PREFIX}/raw`, (c) => c.text('x')),
+    ],
+    [
+      'before every route, as a middleware that may answer itself',
+      'the middlewares are: ALL /*, ALL /api/*, ALL /api/*, ALL /api/*',
+      (app) => app.use('/api/*', (c) => Promise.resolve(c.text('x'))),
+    ],
+    [
+      'before a route that is in the table',
+      `GET ${PROJECT_ROUTE_PREFIX}/people: not registered with projectRoute`,
+      (app) => app.get(`${PROJECT_ROUTE_PREFIX}/people`, (c) => c.text('x')),
+    ],
+    [
+      'open to everyone in the project',
+      `GET ${PROJECT_ROUTE_PREFIX}/all: not in the table`,
+      (app) => {
+        projectRoute(app, deps, {
+          method: 'get',
+          path: '/all',
+          mode: 'read',
+          access: { kind: 'project' },
+          handler: () => Promise.resolve(replyOk(null)),
+        })
+      },
+    ],
+    [
+      'outside a project',
+      'POST /api/reports: not listed as a route without a gate',
+      (app) => app.post('/api/reports', (c) => c.text('x')),
+    ],
+  ])('a new route %s fails the check', (_name, problem, more) => {
+    expect(problemsOf(withMore(more))).toEqual([problem])
+  })
+
+  it('a declaration other than the one in the table fails the check', () => {
+    const app = withMore((extra) => {
+      projectRoute(extra, deps, {
+        method: 'get',
+        path: '/people',
+        mode: 'read',
+        access: { kind: 'project' },
+        handler: () => Promise.resolve(replyOk(null)),
+      })
+    })
+    expect(problemsOf(app)).toEqual([
+      `GET ${PROJECT_ROUTE_PREFIX}/people: project, read, locks: false; ` +
+        'the table says people manager, read, locks: false',
+    ])
+  })
+
+  it('a route that is gone fails the check', () => {
+    const missing = problemsOf(new Hono())
+    expect(missing).toHaveLength(1 + Object.keys(INSIDE).length + Object.keys(OUTSIDE).length)
+    expect(missing[0]).toBe('the middlewares are: none')
+  })
+})
+
+type Person = 'member without a role' | 'narrow member' | 'manager' | 'owner without a role'
+
+/**
+ * What the database says of each; the account list still calls everybody an owner, so that the check
+ * before the scope of an installation lets them through to the gate.
+ */
+const PEOPLE: Readonly<Record<Person, FixtureOptions & { readonly level: string | null }>> = {
+  'member without a role': { level: null, scope: { accountRole: null } },
+  'narrow member': {
+    level: null,
+    scope: { accountRole: null, roleKeys: ['sample_worker'], partyId: PARTY },
+  },
+  manager: { level: 'manager', scope: { accountRole: null, roleKeys: ['sample_lead'] } },
+  'owner without a role': { level: 'owner', scope: { accountRole: 'owner', isMember: false } },
+}
+
+const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
+  project: ['member without a role', 'narrow member', 'manager', 'owner without a role'],
+  account_owner: ['owner without a role'],
+  'people manager': ['manager', 'owner without a role'],
+  'people owner': ['owner without a role'],
+}
+
+const INSTALL = { id: INVITATION, packages: ['base'] }
+const REVERT = { id: INVITATION, installId: PARTY }
+
+/** A good request for each row and the first statement of its handler. */
+const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> = {
+  'GET ': [undefined, 'from "project"'],
+  'POST /install': [INSTALL, 'app_project_install_lock'],
+  'POST /install/revert': [REVERT, 'app_project_install_lock'],
+  'GET /people': [undefined, 'app_project_roles'],
+  ...Object.fromEntries(
+    Object.values(WRITES).map(({ path, body, fn }) => [`POST ${path}`, [body, `public.${fn}(`]]),
+  ),
+}
+
+const projectRow = {
+  ...{ id: PARTY, account_id: PARTY, name: 'Proje Bir', code: null, timezone: 'UTC' },
+  ...{ status: 'active', current_definition_id: VERSION, created_at: new Date(0), packages: null },
+  ...{ installs: 0, install_id: null, install_created_at: null },
+}
+
+function fixtureOf(person: Person): PeopleFixture {
+  const { level, ...options } = PEOPLE[person]
+  return peopleFixture({
+    ...options,
+    answers: [
+      { when: /app_project_people_level/, rows: [{ level }] },
+      { when: /from "project"/, rows: [projectRow] },
+      { when: /app_project_install_lock/, rows: [{ outcome: 'not_found' }] },
+      ...Object.values(WRITES).map(({ fn }) => answering(fn, 'not_found')),
+    ],
+  })
+}
+
+describe('who gets through the gate', () => {
+  const cases = Object.entries(INSIDE).flatMap(([route, { access }]) =>
+    (Object.keys(PEOPLE) as Person[]).map(
+      (person) => [route, person, ALLOWED[access]?.includes(person) === true] as const,
+    ),
+  )
+  it('covers eleven routes and four people', () => {
+    expect(cases).toHaveLength(44)
+    expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
+  })
+
+  it.each(cases)('%s, %s: %s', async (route, person, allowed) => {
+    const [method = '', path = ''] = route.split(' ')
+    const [body, first] = REQUESTS[route] ?? [undefined, 'no request']
+    const f = fixtureOf(person)
+    const res = await call(f.app, inProject(path), {
+      method,
+      cookie: COOKIE,
+      ...(body === undefined ? {} : { body }),
+    })
+    const work = f.statements.filter((s) => s.includes(first))
+    if (allowed) {
+      expect(res.status).not.toBe(403)
+      expect(work).toHaveLength(1)
+      return
+    }
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual(failure('forbidden'))
+    expect(f.rollbacks()).toBe(1)
+    // Nothing but the question of the gate itself ran.
+    expect(f.statements.filter((s) => !s.includes('app_project_people_level'))).toEqual([])
+  })
+
+  it('asks for the level once, before the function of a write', async () => {
+    const f = fixtureOf('manager')
+    await call(f.app, inProject('/parties'), { body: WRITES.addParty.body, cookie: COOKIE })
+    expect(f.gate).toEqual([
+      'select l.level from public.app_project_people_level($1, $2::uuid) as l(level)',
+    ])
+  })
+})

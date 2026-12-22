@@ -12,6 +12,7 @@ import type { AuthStore, SessionUser } from '../auth/auth-store.ts'
 import { createPasswords, type Argon2Hasher } from '../auth/password.ts'
 import { createLogger, type Logger } from '../logger.ts'
 import type { PeopleStore } from '../people/people-store.ts'
+import { createAccessReader, type AccessReader } from '../projects/access/access-reader.ts'
 import type { ScopeRunner } from '../projects/project-route.ts'
 import type { ProjectStore } from '../projects/project-store.ts'
 import { testPackagesDeps } from './packages.ts'
@@ -98,6 +99,9 @@ export function scriptedPeopleStore(over: Partial<PeopleStore> = {}): PeopleStor
     ...over,
   }
 }
+
+/** For routes a test registers itself; the application makes its own. */
+export const testReader = (): AccessReader => createAccessReader({ logger: silentLogger })
 
 /** A scope runner that must not be reached. */
 export const unexpectedScope: ScopeRunner = () =>

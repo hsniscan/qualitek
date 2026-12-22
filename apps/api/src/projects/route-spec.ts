@@ -1,0 +1,139 @@
+// The parts of a project route (project-route.ts): what its author writes and what its handler gets.
+import type { RecordAction } from '@qualitek/engine'
+import type { ProjectScope, ScopeMode, ScopeRequest, ScopedDb } from '@qualitek/db/query'
+import type { AuthStore } from '../auth/auth-store.ts'
+import type { CookieSettings } from '../auth/session-token.ts'
+import type { AccessReader } from './access/access-reader.ts'
+import type {
+  FoundBy,
+  FoundForRecord,
+  FoundForRecords,
+  RecordAccess,
+  RecordsAccess,
+  ScopedAccess,
+} from './access/route-access.ts'
+import type { ProjectErrorReply, ProjectReply } from './project-reply.ts'
+import type { RawParams } from './route-params.ts'
+
+/** runInProjectScope bound to the application's Kysely instance (or a fake in unit tests). */
+export type ScopeRunner = <T>(
+  request: ScopeRequest,
+  fn: (tx: ScopedDb, scope: ProjectScope) => Promise<T>,
+) => Promise<{ readonly value: T } | null>
+
+export type Validated<I> =
+  | { readonly ok: true; readonly value: I }
+  | { readonly ok: false; readonly fields: readonly unknown[] }
+
+/** What beforeScope is told. `params` is there only when the route has any. */
+export interface BeforeContext<I, P> {
+  readonly userId: string
+  readonly projectId: string
+  readonly input: I
+  readonly params?: P
+}
+
+export type BeforeResult<B> = Promise<
+  | { readonly ok: true; readonly value: B }
+  | { readonly ok: false; readonly reply: ProjectErrorReply }
+>
+
+/**
+ * Runs before the scope, outside any transaction, for what cannot or should not be done inside it
+ * (the application role cannot read `account`; heavy work must not hold a connection). `input` is
+ * the validated body (undefined without `validate`). `ok: true` opens the scope and hands `value`
+ * to the handler; `ok: false` sends the error reply as it is and the scope never opens. See
+ * project-route.ts for what may be called here.
+ */
+export type BeforeScope<I, B, P = undefined> = (
+  ctx: BeforeContext<I, P> & { readonly tokenHash: Buffer },
+) => BeforeResult<B>
+
+/** The same before a record route: without the session hash, which it could hand to the handler. */
+export type BeforeRecords<I, B, P = undefined> = (ctx: BeforeContext<I, P>) => BeforeResult<B>
+
+export type ProjectMethod = 'get' | 'post' | 'put' | 'patch' | 'delete'
+
+interface RouteSpec<I, P> {
+  readonly method: ProjectMethod
+  /** The path below /api/projects/:projectId: '' or starting with '/'. */
+  readonly path: string
+  readonly mode: ScopeMode
+  /** Required when the path has a `:name` of its own: validates it and the query. */
+  readonly params?: (raw: RawParams) => Validated<P>
+  /** Required for every method but get: validates the JSON body before the scope opens. */
+  readonly validate?: (body: Record<string, unknown>) => Validated<I>
+}
+
+/**
+ * Whoever promises the handler parameters of a type also says how they are checked. Beside the spec
+ * in the signatures of projectRoute, because P is found out from `params` itself.
+ */
+export type NeedsParams<P> = [P] extends [undefined]
+  ? unknown
+  : { readonly params: (raw: RawParams) => Validated<P> }
+
+/** A route whose handler works with the project's transaction. */
+export interface ProjectRouteSpec<
+  I,
+  B,
+  P = undefined,
+  A extends ScopedAccess = ScopedAccess,
+> extends RouteSpec<I, P> {
+  /** Who may call it; asked before the handler. */
+  readonly access: A
+  readonly beforeScope?: BeforeScope<I, B, P>
+  readonly handler: (
+    tx: ScopedDb,
+    scope: ProjectScope,
+    input: I,
+    before: B,
+    asked: FoundBy<A> & { readonly params: P },
+  ) => Promise<ProjectReply>
+}
+
+/** Everything a record handler gets. `records` are the functions of RecordRouteDeps. */
+export interface RecordWork<F, I, B, P> extends FoundForRecords {
+  readonly scope: ProjectScope
+  readonly records: F
+  readonly input: I
+  readonly before: B
+  readonly params: P
+}
+
+/** A route on one record type: the gate asks for its grant and hands it over. */
+export interface RecordRouteSpec<F, I, B, P, X extends RecordAction> extends RouteSpec<I, P> {
+  readonly access: RecordAccess<I, P, X>
+  readonly beforeScope?: BeforeRecords<I, B, P>
+  readonly handler: (work: RecordWork<F, I, B, P> & FoundForRecord<X>) => Promise<ProjectReply>
+}
+
+/** A route on record types only the handler finds out: it asks `access` for each grant itself. */
+export interface RecordsRouteSpec<F, I, B, P> extends RouteSpec<I, P> {
+  readonly access: RecordsAccess
+  readonly beforeScope?: BeforeRecords<I, B, P>
+  readonly handler: (work: RecordWork<F, I, B, P>) => Promise<ProjectReply>
+}
+
+export interface ProjectRouteDeps {
+  /** Resolves the session (requireSession). */
+  readonly sessions: AuthStore
+  readonly cookie: CookieSettings
+  readonly runScope: ScopeRunner
+  /** One for the whole application: it keeps the compiled definitions. */
+  readonly reader: AccessReader
+}
+
+export interface RecordRouteDeps<F> extends ProjectRouteDeps {
+  /**
+   * Binds the record functions to the transaction of one request. Each of them asks for a
+   * RecordGrant, and none hands the transaction on.
+   */
+  readonly records: (tx: ScopedDb, scope: ProjectScope) => F
+}
+
+/** A spec of any kind; which handler it has follows from the kind of its access. */
+export type AnySpec<F, I, B, P> =
+  | ProjectRouteSpec<I, B, P>
+  | RecordRouteSpec<F, I, B, P, RecordAction>
+  | RecordsRouteSpec<F, I, B, P>

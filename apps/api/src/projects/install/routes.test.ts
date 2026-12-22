@@ -150,6 +150,7 @@ function fixture(options: Options = {}): Fixture {
     partyId: null,
     projectStatus: 'active',
     hasDefinition: options.hasDefinition === true,
+    definitionVersionId: options.hasDefinition === true ? VERSION : null,
   }
   let rollbacks = 0
   const runScope: ScopeRunner = async (_request, fn) => {

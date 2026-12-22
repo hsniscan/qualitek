@@ -10,6 +10,8 @@ import {
 } from '@qualitek/db/query'
 import type { PackageCatalog } from '../packages/catalog.ts'
 import type { PeopleLevel } from '../people/views.ts'
+import type { Access } from '@qualitek/engine'
+import { permissionsOf } from './access/permissions.ts'
 import { isAccountOwner } from './account-owner.ts'
 import { INSTALL_LIMIT } from './install/install-sql.ts'
 import { holdsOtherRows } from './install/table-classes.ts'
@@ -156,6 +158,7 @@ export const readProject =
     scope: ProjectScope,
     _input: undefined,
     { accounts, peopleLevel }: BeforeRead,
+    { access }: { readonly access: Access | null },
   ): Promise<ProjectReply> => {
     const account = accounts.find((a) => a.id === scope.accountId)
     // Either is missing only when access changed between the two calls: answered as no access.
@@ -170,6 +173,8 @@ export const readProject =
         isMember: scope.isMember,
         roleKeys: scope.roleKeys,
         peopleLevel,
+        // Left out while the project has no definition: there is nothing yet to permit.
+        ...(access === null ? {} : { permissions: permissionsOf(access) }),
       },
       install:
         install === null

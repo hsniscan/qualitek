@@ -1,10 +1,9 @@
 // A route that writes records, against the routes that change who may write and what is installed
 // (decision 0011 §4), over HTTP on a real database. No such route exists yet: a trial one, on a test
-// app only, asks runInProjectScope for the project lock as the first real one will. Which of two
+// app only, is registered as the first real one will be, and its kind makes the scope lock. Which of two
 // requests is first is decided by a row lock both run into, never by time. What the scope itself
 // reads and the locking paths in pairs are in db/tests/scope-lock.test.ts and scope-deadlocks.test.ts.
-import { randomUUID } from 'node:crypto'
-import { createKysely, runInProjectScope, sql } from '@qualitek/db/query'
+import { createKysely, runInProjectScope } from '@qualitek/db/query'
 import { withClient } from '@qualitek/db/testing'
 import { Hono } from 'hono'
 import type pg from 'pg'
@@ -12,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { AuthEnv } from '../auth/routes.ts'
 import { cookieSettings } from '../auth/session-token.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
-import { TEST_ORIGIN, call } from '../test-support/fakes.ts'
+import { TEST_ORIGIN, call, testReader } from '../test-support/fakes.ts'
 import { failure, installed, ownedProject, postRevert } from '../test-support/installs.ts'
 import {
   memberIdOf,
@@ -25,7 +24,9 @@ import {
   type Place,
 } from '../test-support/people-db.ts'
 import type { TestUser } from '../test-support/projects.ts'
-import { projectRoute, replyOk, type ProjectRouteSpec, type ScopeRunner } from './project-route.ts'
+import { SAMPLE_TYPE } from '../test-support/sample-definition.ts'
+import { trialRecords, type TrialRecords } from '../test-support/trial-records.ts'
+import { projectRoute, replyOk, type RecordRouteSpec, type ScopeRunner } from './project-route.ts'
 
 let h: DbHarness | undefined
 const harness = (): DbHarness => {
@@ -47,29 +48,15 @@ beforeEach(() => {
   whileOpen = () => Promise.resolve()
 })
 
-/** Writes one record under the definition the scope read with the project locked. */
-const trial: ProjectRouteSpec<undefined, undefined> = {
+/** Writes one record under the definition the gate read with the project locked. */
+const trial: RecordRouteSpec<TrialRecords, undefined, undefined, undefined, 'create'> = {
   method: 'post',
   path: '/test/records',
   mode: 'write',
+  access: { kind: 'record', action: 'create', type: () => SAMPLE_TYPE },
   validate: () => ({ ok: true, value: undefined }),
-  handler: async (tx, scope) => {
-    if (scope.locked === undefined) throw new Error('the project is not locked')
-    if (scope.projectStatus !== 'active') {
-      return { ok: false, status: 409, code: 'project_archived' }
-    }
-    const { definitionVersionId } = scope.locked
-    if (definitionVersionId === null) return { ok: false, status: 409, code: 'setup_pending' }
-    const id = randomUUID()
-    await sql`
-      insert into operation (account_id, project_id, kind, actor_id, created_by)
-      values (${scope.accountId}, ${scope.projectId}, 'edit', ${scope.userId}, ${scope.userId})
-    `.execute(tx)
-    await sql`
-      insert into record (id, account_id, project_id, type, key, definition_version_id,
-                          created_by, updated_by)
-      values (${id}, ${scope.accountId}, ${scope.projectId}, 'sample_type', ${id},
-              ${definitionVersionId}, ${scope.userId}, ${scope.userId})`.execute(tx)
+  handler: async ({ records, grant, scope }) => {
+    await records.insert(grant)
     await whileOpen()
     return replyOk({ roleKeys: scope.roleKeys }, 201)
   },
@@ -81,10 +68,9 @@ function appOn(pool: pg.Pool = harness().pool): Hono {
   const runScope: ScopeRunner = (request, fn) => runInProjectScope(kysely, request, fn)
   const { app } = harness().app({ packages: peoplePackages(), projects: { runScope } })
   const extra = new Hono<AuthEnv>()
-  const locking: ScopeRunner = (request, fn) =>
-    runInProjectScope(kysely, { ...request, projectLock: 'share' }, fn)
-  const deps = { sessions: harness().store, cookie: cookieSettings(TEST_ORIGIN) }
-  projectRoute(extra, { ...deps, runScope: locking }, trial)
+  const cookie = cookieSettings(TEST_ORIGIN)
+  const deps = { sessions: harness().store, cookie, runScope, reader: testReader() }
+  projectRoute(extra, { ...deps, records: trialRecords }, trial)
   app.route('/', extra)
   return app
 }

@@ -1,9 +1,9 @@
 // POST /api/projects/:projectId/install inside the scope (decision 0012 §3 C). One transaction, no
 // heavy work: lock, decide under the lock, write the version, the patch and the operation, make the
 // version current, and give the caller the admin roles last. Any answer but success undoes it all.
+// That the caller owns the account was asked by the gate; the lock asks it again under the lock.
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import { withProjectName, type InstallEntry } from '../../packages/install-compute.ts'
-import { isAccountOwner } from '../account-owner.ts'
 import { replyNotFound, replyOk, type ProjectReply } from '../project-route.ts'
 import { readProjectState } from '../project-view.ts'
 import type { EnteredInstall, InstallDeps } from './before-scope.ts'
@@ -21,7 +21,7 @@ import {
   setDefinition,
   type StoredPatch,
 } from './install-sql.ts'
-import { conflict, outcomeReply, replyBroken, replyForbidden } from './replies.ts'
+import { conflict, outcomeReply, replyBroken } from './replies.ts'
 
 const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((id) => b.includes(id))
@@ -104,7 +104,6 @@ export const installHandler =
     input: InstallInput,
     before: EnteredInstall,
   ): Promise<ProjectReply> => {
-    if (!isAccountOwner(scope.accountRole)) return replyForbidden
     const lock = await lockProject(tx, before.tokenHash, scope.projectId)
     if (!lock.locked) return outcomeReply(deps.logger, scope, lock.outcome)
     if (lock.status !== 'active') return conflict('project_archived')

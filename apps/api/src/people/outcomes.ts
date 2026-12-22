@@ -2,7 +2,7 @@
 // (§12). FAILURE_ANSWERS must have a line for each failure listed here and no other: a missing or a
 // spare one does not compile. A word not listed for its function is a broken contract (500).
 import { z } from 'zod'
-import type { ProjectErrorReply } from '../projects/project-route.ts'
+import type { ProjectErrorReply } from '../projects/project-reply.ts'
 import type { Field } from '../projects/validation.ts'
 import { DatabaseContractError, readRow } from './rows.ts'
 
