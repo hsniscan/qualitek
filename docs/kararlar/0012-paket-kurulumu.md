@@ -1,6 +1,6 @@
 # 0012: Paket kurulumu ve geri alınması
 
-Durum: onaylandı, uygulanıyor (21 Aralık 2026). İş 3'ün üçüncü parçası (3c) bu tasarımla yazılıyor. İki tarafsız denetimin bulguları işlendi; değişenler sondaki "Birinci denetimden sonra değişenler" ve "İkinci denetimden sonra değişenler" tablolarındadır. Üç iş kararını proje sahibi 21 Aralık 2026'da önerilen seçenekle (A) onayladı (aşağıda).
+Durum: onaylandı (21 Aralık 2026), uygulandı (22 Aralık 2026). İş 3'ün üçüncü parçası (3c) bu tasarımla yazıldı. İki tarafsız denetimin bulguları işlendi; değişenler sondaki "Birinci denetimden sonra değişenler" ve "İkinci denetimden sonra değişenler" tablolarındadır. Üç iş kararını proje sahibi 21 Aralık 2026'da önerilen seçenekle (A) onayladı (aşağıda).
 
 ## Bağlam
 
