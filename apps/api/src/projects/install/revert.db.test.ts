@@ -260,6 +260,19 @@ describe('what stops the undo, table by table', () => {
     expect(await res.json()).toEqual(failure('install_in_use'))
   })
 
+  it('an installation whose operation is missing: 409 and canRevert false, never 500', async () => {
+    const { app } = harness().app()
+    const own = await ownedProject(app)
+    const installId = await installed(app, own, ['base'])
+    await withClient(harness().db.owner, (owner) =>
+      owner.query('delete from operation where project_id = $1', [own.projectId]),
+    )
+    expect((await viewProject(app, own.user, own.projectId)).install?.canRevert).toBe(false)
+    const res = await postRevert(app, own.user, own.projectId, installId)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual(failure('install_in_use'))
+  })
+
   it('rows of another project stop nothing', async () => {
     const { app } = harness().app()
     const busy = await ownedProject(app)

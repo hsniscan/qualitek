@@ -1,7 +1,7 @@
 // pnpm packages:lock and pnpm check:packages (decision 0012 §1), run as real commands on temporary
 // git repositories with one small made-up package (rule 9). This repository is never touched.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -206,6 +206,29 @@ describe('packages:lock', () => {
     expect(second?.['1.0.1']).not.toBe(first)
     expect(second?.['1.0.0']).toBe(published)
     expect(run('check-packages').status).toBe(0)
+  })
+
+  it('forgets a package renamed before it was published, and keeps a published one', () => {
+    run('packages-lock')
+    publish()
+    const draft = join(repo, 'packages', 'draft')
+    cpSync(join(repo, 'packages', 'sample'), draft, { recursive: true })
+    for (const file of ['package.json', 'ma.json']) {
+      const text = readFileSync(join(draft, file), 'utf8')
+      writeFileSync(join(draft, file), text.replaceAll('"sample"', '"draft"'))
+    }
+    expect(run('packages-lock').status).toBe(0)
+    expect(Object.keys(readLockFile())).toEqual(['draft', 'sample'])
+    rmSync(draft, { recursive: true })
+    expect(run('check-packages').out).toContain('packages:lock')
+    expect(run('packages-lock').status).toBe(0)
+    expect(Object.keys(readLockFile())).toEqual(['sample'])
+    expect(run('check-packages').status).toBe(0)
+    // Published: the row stays, and the check says so.
+    rmSync(join(repo, 'packages', 'sample'), { recursive: true })
+    run('packages-lock')
+    expect(Object.keys(readLockFile())).toEqual(['sample'])
+    expect(run('check-packages').status).toBe(1)
   })
 
   it('rewrites no existing row when the main branch cannot be read, and says why', () => {

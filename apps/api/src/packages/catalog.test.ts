@@ -110,6 +110,17 @@ describe('loadCatalog', () => {
     expect(() => loadCatalog(folder.dir)).toThrow(message)
   })
 
+  it('says where in the code an unexpected error of the startup check came from', () => {
+    writeSamples()
+    const deps = packagesDeps(loadCatalog(folder.dir))
+    const trace = { message: 'failed', at: ['compose compose.ts:1:2'] }
+    const broken = { kind: 'internal', reason: 'TypeError', trace } as const
+    const installs = { ...deps.installs, pin: () => broken }
+    const check = (): unknown => checkCatalog({ ...deps, installs })
+    expect(check).toThrow(CatalogError)
+    expect(check).toThrow(/TypeError\s+failed\s+compose compose\.ts:1:2/)
+  })
+
   it('refuses a folder that cannot be a package, and a locked package without a folder', () => {
     writeSamples()
     folder.write('my-pack', samplePackage('beta'))

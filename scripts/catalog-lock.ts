@@ -140,8 +140,9 @@ export type LockUpdate =
 
 /**
  * The lock file after adding the packages as they are now. Rows of the main branch are never
- * rewritten (and come back if this branch lost them); rows only this branch has are. When the main
- * branch cannot be read, no existing row is rewritten.
+ * rewritten (and come back if this branch lost them); rows only this branch has are, and they go when
+ * their package's folder is gone (renamed or deleted before it was published). When the main branch
+ * cannot be read, no existing row is rewritten or taken out.
  */
 export function updatedLock(
   own: CatalogLock,
@@ -154,7 +155,9 @@ export function updatedLock(
     return locked !== undefined && locked !== p.digest
   })
   if (refused.length > 0) return { ok: false, refused }
-  return { ok: true, text: lockText([...lockRows(own), ...packages, ...lockRows(published)]) }
+  const folders = new Set(packages.map((p) => p.id))
+  const kept = lockRows(own).filter((row) => folders.has(row.id))
+  return { ok: true, text: lockText([...kept, ...packages, ...lockRows(published)]) }
 }
 
 /** What check:packages reports; empty when everything is in order. */
@@ -174,8 +177,10 @@ export function lockProblems(
   const folders = packages.map((p) => p.id)
   const gone = packagesWithoutFolder(own, folders).map(
     (id) =>
-      `${id}: ${LOCK_PATH} içinde var ama packages/${id} klasörü yok / in the lock file but its ` +
-      'folder is missing',
+      `${id}: ${LOCK_PATH} içinde var ama packages/${id} klasörü yok; paket yayımlanmadıysa ` +
+      '`pnpm packages:lock` satırı siler, yayımlandıysa klasörü geri getirin / in the lock file but ' +
+      'its folder is missing; `pnpm packages:lock` removes the row of an unpublished package, a ' +
+      'published one needs its folder back',
   )
   if (main.state === 'unreadable') {
     return [
