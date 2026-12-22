@@ -164,7 +164,7 @@ export function App(props: AppProps): ReactElement {
   // The query (?next=…) travels with the links between login and register.
   const queryStart = location.indexOf('?')
   const linkQuery = route.redirect === null && queryStart >= 0 ? location.slice(queryStart) : ''
-  const { registrationEnabled, signedIn } = session
+  const { registrationEnabled, signedIn, recheck } = session
   let body: ReactElement
   switch (page.name) {
     case 'register':
@@ -185,7 +185,12 @@ export function App(props: AppProps): ReactElement {
           t={t}
           locale={locale}
           client={props.invitations}
-          visitor={{ kind: 'signedOut', registrationEnabled, notice: state.notice }}
+          visitor={{
+            kind: 'signedOut',
+            registrationEnabled,
+            notice: state.notice,
+            onRecheck: recheck,
+          }}
         />
       )
       break

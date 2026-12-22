@@ -1,0 +1,65 @@
+/* The page behind an invitation link (invite/): in the sign-in card for a visitor, in one card in
+   the middle of the page for someone signed in. */
+.invite-card {
+  max-width: 480px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.invite-status {
+  margin: 0 0 var(--space-4);
+}
+
+/* Always in the page, so a screen reader hears what it comes to say. */
+.invite-status:empty {
+  display: none;
+}
+
+/* Belongs to the notice over it. */
+.invite-recheck {
+  margin: 0 0 var(--space-5);
+}
+
+/* One fact a line. The terms share a column; on a phone each stands over its value. */
+.invite-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 0 0 var(--space-5);
+  border-bottom: var(--line);
+}
+
+.invite-facts > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: 0 var(--space-5);
+  padding: var(--space-3) 0;
+  border-top: var(--line);
+}
+
+.invite-facts dt {
+  color: var(--color-text-2);
+}
+
+.invite-facts dd {
+  margin: 0;
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+
+/* Side by side where both fit, else one under the other; each as wide as its share. */
+.invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.invite-actions > * {
+  flex: 1 1 140px;
+}
+
+@media (width < 600px) {
+  .invite-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
