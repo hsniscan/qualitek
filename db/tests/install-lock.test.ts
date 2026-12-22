@@ -13,6 +13,7 @@ import {
   newAccount,
   newProject,
   newUserWithSession,
+  projectRow,
   setAccountStatus,
   setProjectStatus,
 } from './helpers/accounts.ts'
@@ -61,7 +62,7 @@ const FUNCTIONS: [string, InstallCall][] = Object.entries(CALLS)
 
 const place = async (user: User = u1, accountId: string = a1): Promise<Place> => ({
   accountId,
-  projectId: await newProject(app, user, accountId),
+  projectId: await projectRow(owner, user.id, accountId),
 })
 
 /** 'ok', or the SQLSTATE and message the promise was rejected with. */
@@ -192,7 +193,7 @@ describe('who may call (the three functions alike)', () => {
 
 describe('app_project_install_lock', () => {
   it('returns the name, the status and the current definition; writes nothing', async () => {
-    const projectId = await newProject(app, u1, a1, { name: 'Kilitli Proje' })
+    const projectId = await projectRow(owner, u1.id, a1, 'Kilitli Proje')
     const at = { accountId: a1, projectId }
     const facts = { outcome: 'locked', name: 'Kilitli Proje' }
     const before = await members(owner, projectId)
@@ -460,7 +461,8 @@ describe('a revert against a path that writes to a project table (decision 0011 
   })
 
   it('a writer, a revert and a new project of the same account queue up without a deadlock', async () => {
-    const at = await place()
+    const account = await newAccount(app, u1)
+    const at = await place(u1, account)
     const { versionId } = await install(app, u1, at)
     await withTwo(async (writer, reverter) => {
       await withClient(db.app, async (opener) => {
@@ -471,7 +473,7 @@ describe('a revert against a path that writes to a project table (decision 0011 
         // waits for the account row. The writer takes no account row, so nothing waits in a circle.
         const lock = enterRevert(reverter, at)
         await untilWaiting(reverterPid)
-        const opened = newProject(opener, u1, a1)
+        const opened = newProject(opener, u1, account)
         await untilWaiting(openerPid)
         await writeRecord(writer, u1, at, versionId)
         await writer.query('commit')

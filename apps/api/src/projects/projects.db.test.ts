@@ -250,17 +250,17 @@ describe('creating accounts and projects', () => {
     expect(sameCode.status).toBe(409)
     expect(await sameCode.json()).toEqual(failure('code_taken'))
 
-    // 200 projects in the account (p1 and 199 more) and 20 accounts created by the user (a1 and
-    // 19 more), made by the owner.
+    // 10 projects in the account (p1 and 9 more) and 3 accounts created by the user (a1 and 2
+    // more), made by the owner.
     await asOwner(harness().db, [
       [
         `insert into project (account_id, name, timezone, created_by)
-         select $1, 'Doldurma ' || g, 'UTC', $2 from generate_series(1, 199) g`,
+         select $1, 'Doldurma ' || g, 'UTC', $2 from generate_series(1, 9) g`,
         [a1, u1.id],
       ],
       [
         `insert into account (name, created_by)
-         select 'Doldurma ' || g, $1 from generate_series(1, 19) g`,
+         select 'Doldurma ' || g, $1 from generate_series(1, 2) g`,
         [u1.id],
       ],
     ])
@@ -565,15 +565,20 @@ const median = (values: readonly number[]): number => {
   return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN
 }
 
-describe('speed (decision 0011 §7: 20 accounts with 200 projects each)', () => {
-  it('lists 4000 projects and reads one quickly', async () => {
+// The caps (3 accounts, 10 projects) bound what one user creates, not what they see: other firms'
+// accounts and projects come on top. The second size keeps the old, much larger list measured.
+describe.each([
+  { accountCount: 3, projectCount: 10 },
+  { accountCount: 20, projectCount: 200 },
+])('speed (decision 0011 §7): $accountCount × $projectCount', ({ accountCount, projectCount }) => {
+  it('lists the projects and reads one quickly', async () => {
     const { app } = harness().app()
     const user = await registerUser(app)
     await asOwner(harness().db, [
       [
         `with a as (
            insert into account (name, created_by)
-           select 'Hız Firma ' || lpad(g::text, 2, '0'), $1 from generate_series(1, 20) g
+           select 'Hız Firma ' || lpad(g::text, 2, '0'), $1 from generate_series(1, $2) g
            returning id
          ), m as (
            insert into account_member (account_id, user_id, account_role, created_by)
@@ -581,15 +586,15 @@ describe('speed (decision 0011 §7: 20 accounts with 200 projects each)', () => 
          )
          insert into project (account_id, name, code, timezone, created_by)
          select a.id, 'Hız Proje ' || lpad(g::text, 3, '0'), 'H' || g, 'Europe/Istanbul', $1
-           from a cross join generate_series(1, 200) g`,
-        [user.id],
+           from a cross join generate_series(1, $3) g`,
+        [user.id, accountCount, projectCount],
       ],
       ['analyze', []],
     ])
     const accounts = await listProjects(app, user)
-    expect(accounts).toHaveLength(20)
-    expect(accounts.every((a) => a.projects.length === 200)).toBe(true)
-    const someProject = accounts[7]?.projects[42]?.id ?? ''
+    expect(accounts).toHaveLength(accountCount)
+    expect(accounts.every((a) => a.projects.length === projectCount)).toBe(true)
+    const someProject = accounts.at(-1)?.projects.at(-1)?.id ?? ''
 
     const list = await timings(5, async () => {
       const res = await call(app, '/api/projects', { cookie: user.cookie })
@@ -602,7 +607,7 @@ describe('speed (decision 0011 §7: 20 accounts with 200 projects each)', () => 
       await res.arrayBuffer()
     })
     process.stdout.write(
-      `GET /api/projects (20 x 200): median ${median(list).toFixed(1)} ms ` +
+      `GET /api/projects (${String(accountCount)} x ${String(projectCount)}): median ${median(list).toFixed(1)} ms ` +
         `[${list.map((t) => t.toFixed(1)).join(', ')}]\n` +
         `GET /api/projects/:id: median ${median(read).toFixed(1)} ms ` +
         `[${read.map((t) => t.toFixed(1)).join(', ')}]\n`,

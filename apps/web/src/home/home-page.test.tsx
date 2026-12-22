@@ -190,6 +190,8 @@ describe('home page: Projelerim', () => {
     expect(performance.getEntriesByName(PERF.projectsLoaded)).toHaveLength(1)
   })
 
+  // Far above the caps (3 accounts and 10 projects a user can create): the list also holds what
+  // other firms share with them.
   it('renders 20 accounts × 200 projects quickly', async () => {
     const accounts = Array.from({ length: 20 }, (_, a) =>
       account({
