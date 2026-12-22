@@ -72,14 +72,29 @@ export const projectDetail = (
   ...overrides,
 })
 
+/** What an account owner may do in a project with packages. */
+export const permissions = {
+  definition: 'edit',
+  manageRoles: true,
+  modules: ['sample_area'],
+  actions: { sample_type: ['read'] },
+} as const
+export const noPermissions = { definition: 'none', manageRoles: false, modules: [], actions: {} }
+
 /** Not a whole answer: for the test that peopleLevel has to be there. */
-export const accessWithoutLevel = { accountRole: 'owner', isMember: true, roleKeys: [] } as const
+export const accessWithoutLevel = {
+  accountRole: 'owner',
+  isMember: true,
+  roleKeys: [],
+  permissions,
+} as const
 export const access = { ...accessWithoutLevel, peopleLevel: 'owner' } as const
 export const memberAccess = {
   accountRole: 'member',
   isMember: true,
   roleKeys: [],
   peopleLevel: null,
+  permissions: noPermissions,
 } as const
 
 /**

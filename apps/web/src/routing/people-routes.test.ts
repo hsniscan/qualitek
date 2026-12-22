@@ -6,13 +6,15 @@ import {
   accountPeoplePath,
   navigate,
   projectPeoplePath,
+  projectRolesPath,
   resolveRoute,
   safeNext,
   withNext,
 } from './routing.ts'
 
-describe('people pages', () => {
-  it('have the addresses of decision 0013', () => {
+describe('people and role pages', () => {
+  it('have the addresses of decisions 0013 and 0017', () => {
+    expect(projectRolesPath(PROJECT_1)).toBe(`/projects/${PROJECT_1}/roles`)
     expect(projectPeoplePath(PROJECT_1)).toBe(`/projects/${PROJECT_1}/people`)
     expect(accountPeoplePath(ACCOUNT_A)).toBe(`/accounts/${ACCOUNT_A}/people`)
     expect(PATHS.invite).toBe('/invite')
@@ -20,6 +22,7 @@ describe('people pages', () => {
 
   it.each([
     [projectPeoplePath(PROJECT_1), { name: 'projectPeople', projectId: PROJECT_1 }],
+    [projectRolesPath(PROJECT_1), { name: 'projectRoles', projectId: PROJECT_1 }],
     [accountPeoplePath(ACCOUNT_A), { name: 'accountPeople', accountId: ACCOUNT_A }],
   ])('%s renders its page when signed in', (path, page) => {
     expect(resolveRoute(path, 'signedIn')).toEqual({ page, redirect: null })
@@ -27,22 +30,24 @@ describe('people pages', () => {
 
   it.each([
     ['/projects/12345/people', { name: 'notFound', what: 'project' }],
+    ['/projects/12345/roles', { name: 'notFound', what: 'project' }],
     ['/accounts/xyz/people', { name: 'notFound', what: 'accountPeople' }],
     ['/accounts/new/people', { name: 'notFound', what: 'accountPeople' }],
   ])('%s with a malformed id is a not-found page', (path, page) => {
     expect(resolveRoute(path, 'signedIn')).toEqual({ page, redirect: null })
   })
 
-  it.each([projectPeoplePath(PROJECT_1), accountPeoplePath(ACCOUNT_A)])(
-    'sends a signed-out visitor of %s to sign in and back',
-    (path) => {
-      expect(resolveRoute(path, 'signedOut')).toEqual({
-        page: { name: 'login' },
-        redirect: `/login?next=${encodeURIComponent(path)}`,
-      })
-      expect(resolveRoute(withNext(PATHS.login, path), 'signedIn').redirect).toBe(path)
-    },
-  )
+  it.each([
+    projectPeoplePath(PROJECT_1),
+    projectRolesPath(PROJECT_1),
+    accountPeoplePath(ACCOUNT_A),
+  ])('sends a signed-out visitor of %s to sign in and back', (path) => {
+    expect(resolveRoute(path, 'signedOut')).toEqual({
+      page: { name: 'login' },
+      redirect: `/login?next=${encodeURIComponent(path)}`,
+    })
+    expect(resolveRoute(withNext(PATHS.login, path), 'signedIn').redirect).toBe(path)
+  })
 })
 
 describe('/invite', () => {

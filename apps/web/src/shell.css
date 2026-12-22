@@ -2,6 +2,7 @@
 @import './styles/cards.css';
 @import './styles/pages.css';
 @import './styles/people.css';
+@import './styles/roles.css';
 
 /* ---- Narrow screen first: the frame is one row on top ---- */
 .app-shell {

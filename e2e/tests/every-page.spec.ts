@@ -37,6 +37,7 @@ const inside = ({ accountId, projectId, name }: Project): readonly Stop[] => [
   { path: `/accounts/${accountId}/projects/new`, tr: 'Yeni proje', en: 'New project' },
   { path: `/projects/${projectId}`, tr: name, en: name },
   { path: `/projects/${projectId}/people`, tr: 'Projedeki kişiler', en: 'People in the project' },
+  { path: `/projects/${projectId}/roles`, tr: 'Roller', en: 'Roles' },
   {
     path: `/accounts/${accountId}/people`,
     tr: 'Firma hesabındaki kişiler',
@@ -117,6 +118,34 @@ test('nothing reaches over the edge of a phone', async ({ visitor }) => {
     await settled(page)
     expect(await overflowOf(page), path).toEqual([])
   }
+})
+
+test('a role with all its boxes fits the narrowest phone, each big enough for a finger', async ({
+  visitor,
+}) => {
+  const owner = await visitor({ viewport: { width: 320, height: 640 }, hasTouch: true })
+  const { page } = owner
+  await register(owner, person('Dar Ekran Sahibi'))
+  const project = await openProject(owner, { account: 'Dar Yapı', project: 'Dar Proje' })
+  await page.goto(`/projects/${project.projectId}/roles`)
+  await page.getByRole('button', { name: /^Kalite mühendisi / }).click()
+  const role = card(page, 'Kalite mühendisi')
+  // The list gives its place to the role; the way back is there.
+  await expect(role.getByRole('heading', { name: 'Kalite mühendisi' })).toBeFocused()
+  await role.getByRole('button', { name: /^Weld log: tablolar/ }).click()
+  await role.getByRole('button', { name: /^Kaynak Alanlar/ }).click()
+  await expect(box(page, 'RT kategorisi: değiştirme')).toBeChecked()
+  expect(await overflowOf(page)).toEqual([])
+  const low = await role
+    .locator('label:has(input), button')
+    .evaluateAll((all) =>
+      all
+        .filter((one) => one.getBoundingClientRect().height < 44)
+        .map(({ textContent }) => textContent),
+    )
+  expect(low).toEqual([])
+  await button(role, 'Bütün roller').click()
+  await expect(page.getByRole('button', { name: /^Kalite mühendisi / })).toBeFocused()
 })
 
 test('an invitation can be made with the keyboard alone', async ({ visitor }) => {

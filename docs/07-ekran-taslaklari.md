@@ -24,6 +24,7 @@ Ekranlar tek tek çizim değil, bir sistemdir: bir kabuk, görünüm tipi başı
 | 6 | Gözlem / NCR: aynı tablo şablonu ortak modülde, başka modülün eklediği sütunlarla | `grid` | İş 6 |
 | 7 | Tanım düzenleme: yapay zekâ önerisi | | Faz 3 |
 | 8 | Telefon: fit-up gönder | `form` (telefon) | Faz 2 |
+| 9 | Roller: solda roller, sağda seçili rolün kutuları (telefonda biri görünür) | Taslaksız yazıldı; düzeni karar 0014 §15 | İş 4 |
 
 ## Gezinme kuralı (karar 0002)
 

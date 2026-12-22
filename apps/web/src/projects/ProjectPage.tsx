@@ -3,9 +3,9 @@ import type { ProjectsClient } from '../api/projects-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { markProjectLoaded } from '../perf.ts'
-import { followLink, PATHS, projectPeoplePath } from '../routing/routing.ts'
+import { followLink, PATHS, projectPeoplePath, projectRolesPath } from '../routing/routing.ts'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
-import { ChevronLeftIcon, PeopleIcon } from '../ui/icons.tsx'
+import { ChevronLeftIcon, KeyIcon, PeopleIcon } from '../ui/icons.tsx'
 import { InfoList } from '../ui/InfoList.tsx'
 import { LinkButton, LoadError, PageHeader, Placeholder, StatusTag } from '../ui/parts.tsx'
 import { PROJECT_STATUS } from './labels.ts'
@@ -67,11 +67,23 @@ function ProjectSummaryView(
           </span>
         }
         action={
-          access.peopleLevel === null ? null : (
-            <LinkButton kind="secondary" href={projectPeoplePath(project.id)} icon={<PeopleIcon />}>
-              {t('people_open')}
-            </LinkButton>
-          )
+          <div className="account-actions">
+            {access.peopleLevel === null ? null : (
+              <LinkButton
+                kind="secondary"
+                href={projectPeoplePath(project.id)}
+                icon={<PeopleIcon />}
+              >
+                {t('people_open')}
+              </LinkButton>
+            )}
+            {/* Missing while setup is pending: there are no roles before the packages. */}
+            {(access.permissions?.definition ?? 'none') === 'none' ? null : (
+              <LinkButton kind="secondary" href={projectRolesPath(project.id)} icon={<KeyIcon />}>
+                {t('roles_open')}
+              </LinkButton>
+            )}
+          </div>
         }
       />
       <InfoList

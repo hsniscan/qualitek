@@ -1,0 +1,546 @@
+/* The "Roles" page (decision 0014, section 15): a list of roles beside the boxes of the one that is
+   open. Cards are in cards.css, quiet buttons and notes in people.css. */
+
+/* ---- Notes ---- */
+.role-hint {
+  margin: 0;
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.role-note {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color-subtle);
+}
+
+.role-note > :last-child {
+  margin-bottom: 0;
+}
+
+#roles-waiting {
+  margin-bottom: var(--space-5);
+}
+
+.last-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.last-change > p {
+  flex: 1 1 240px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.last-change-owner {
+  display: block;
+}
+
+.role-alert > p {
+  margin: 0;
+}
+
+.role-alert > .effect-lines {
+  margin-top: var(--space-2);
+}
+
+/* ---- The list and the role: beside each other where both fit, else one at a time ---- */
+.roles {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.roles[data-inside='false'] > .roles-open,
+.roles[data-inside='true'] > .roles-list {
+  display: none;
+}
+
+.role-items {
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+}
+
+.role-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.role-item:hover {
+  background: var(--color-subtle);
+}
+
+.role-item-name {
+  flex: 1 1 100%;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.role-item-detail {
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.role-panel {
+  margin: 0;
+}
+
+.role-panel > h2 {
+  overflow-wrap: anywhere;
+}
+
+.roles-back {
+  margin: calc(-1 * var(--space-3)) 0 var(--space-2) calc(-1 * var(--space-3));
+}
+
+@media (width >= 900px) {
+  .roles {
+    grid-template-columns: 232px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .roles[data-inside] > .roles-list,
+  .roles[data-inside] > .roles-open {
+    display: block;
+  }
+
+  .roles-list {
+    position: sticky;
+    top: var(--space-4);
+  }
+
+  .role-item[aria-current] {
+    background: var(--color-accent-subtle);
+  }
+
+  .role-item[aria-current] .role-item-name {
+    color: var(--color-accent);
+  }
+
+  .roles-back {
+    display: none;
+  }
+}
+
+/* ---- One role ---- */
+.role-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--space-3));
+}
+
+.role-panel .info-list {
+  padding: var(--space-4);
+  border-radius: var(--radius-inner);
+  background: var(--color-subtle);
+  gap: var(--space-4);
+}
+
+.role-panel .info-list dd {
+  font-weight: var(--weight-semibold);
+}
+
+.role-rename {
+  margin-bottom: var(--space-5);
+}
+
+.role-languages {
+  margin: 0 0 var(--space-4);
+}
+
+.role-part {
+  min-width: 0;
+  margin: 0 0 var(--space-5);
+  padding: var(--space-5) 0 0;
+  border: 0;
+  border-top: var(--line);
+}
+
+/* A legend sits on the border of its fieldset unless it floats. */
+.role-part > legend {
+  float: left;
+  width: 100%;
+}
+
+.role-part > legend + * {
+  clear: both;
+}
+
+.role-part > legend,
+.role-part > h3,
+.effect-part > h3 {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+/* ---- Boxes ---- */
+.right-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 0 var(--space-3);
+}
+
+.role-part > .right-boxes {
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+}
+
+.right-box,
+.right-radio {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-height);
+  cursor: pointer;
+}
+
+.right-box > span,
+.right-radio > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.right-radio .role-hint {
+  display: block;
+}
+
+.right-box input,
+.right-radio input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.right-box-closed,
+.right-box-closed input {
+  cursor: not-allowed;
+}
+
+.right-box-closed {
+  color: var(--color-text-2);
+}
+
+.right-box-closed input {
+  opacity: 0.5;
+}
+
+/* ---- Modules ---- */
+.role-search {
+  max-width: 420px;
+  margin-bottom: var(--space-3);
+}
+
+.role-search > .role-hint:not(:empty) {
+  margin-top: var(--space-1);
+}
+
+.bulk {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  border: var(--line);
+  border-radius: var(--radius-inner);
+  background: var(--color-subtle);
+}
+
+.modules,
+.field-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.module {
+  border-top: var(--line);
+}
+
+.module:first-child {
+  border-top: 0;
+}
+
+.module-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.module-head > .right-box {
+  /* On the narrowest phones the count goes under the name instead of breaking it. */
+  flex: 1 1 130px;
+  font-weight: var(--weight-semibold);
+}
+
+.module-head > .disclosure {
+  flex: none;
+}
+
+.module-summary {
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.module > .role-hint {
+  padding-bottom: var(--space-2);
+}
+
+.disclosure {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.disclosure:hover {
+  background: var(--color-accent-subtle);
+}
+
+.disclosure .icon {
+  width: 16px;
+  height: 16px;
+  transition: transform 120ms;
+}
+
+.disclosure[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+
+.module-body {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border: var(--line);
+  border-radius: var(--radius-inner);
+}
+
+.type + .type {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--line);
+}
+
+.type-name {
+  font-weight: var(--weight-bold);
+}
+
+.type > .disclosure {
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.field-count {
+  color: var(--color-text-2);
+  font-weight: var(--weight-body);
+}
+
+/* ---- Fields: a name and two columns of boxes ---- */
+.fields {
+  --field-column: 84px;
+
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.field-head,
+.field-row {
+  display: flex;
+  align-items: center;
+}
+
+.field-head {
+  justify-content: flex-end;
+  margin-top: var(--space-2);
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.field-head > span,
+.field-row > .right-box,
+.field-row > span:empty {
+  flex: none;
+  width: var(--field-column);
+}
+
+.field-head > span {
+  text-align: center;
+}
+
+.field-row {
+  border-top: var(--line);
+}
+
+.field-row > .right-box {
+  justify-content: center;
+}
+
+.field-name {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: var(--space-1) 0;
+  overflow-wrap: anywhere;
+}
+
+.field-name > .role-hint {
+  display: block;
+}
+
+.field-list .field-list .field-name {
+  padding-left: var(--space-4);
+}
+
+/* ---- Saving ---- */
+.save-bar {
+  position: sticky;
+  bottom: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-control);
+  background: var(--color-selected);
+}
+
+.save-bar > p {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.save-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ---- The summary ---- */
+.dialog-wide {
+  max-width: 600px;
+}
+
+.effect p {
+  margin: 0 0 var(--space-3);
+}
+
+.effect-part {
+  margin: 0 0 var(--space-4);
+  padding-top: var(--space-3);
+  border-top: var(--line);
+}
+
+.effect-part > .role-hint {
+  margin: var(--space-2) 0 0;
+}
+
+.effect-problem {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-control);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.effect-problem > :last-child {
+  margin-bottom: 0;
+}
+
+.effect-people {
+  margin: 0 0 var(--space-4);
+  padding-left: var(--space-5);
+}
+
+.effect-lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.effect-lines dt {
+  font-weight: var(--weight-semibold);
+}
+
+/* One after the other on the line, as in a sentence. */
+.effect-lines dd {
+  display: inline;
+  margin: 0;
+}
+
+.effect-lines dd:not(:last-child)::after {
+  content: ', ';
+}
+
+.other-roles > .effect-lines {
+  padding: var(--space-1) 0 var(--space-3);
+}
+
+/* The buttons stay in sight under a long summary. */
+.dialog-wide > .dialog-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--space-6));
+  margin: var(--space-5) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
+  padding: var(--space-4) var(--space-6);
+  border-top: var(--line);
+  background: var(--color-surface);
+}
+
+@media (width < 600px) {
+  .fields {
+    --field-column: 72px;
+  }
+
+  .module-body {
+    padding-right: var(--space-3);
+    padding-left: var(--space-3);
+  }
+
+  .right-boxes {
+    grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  }
+}
+
+/* System colours replace backgrounds: the role that is open keeps an edge. */
+@media (forced-colors: active) {
+  .role-item[aria-current] {
+    border-color: Highlight;
+  }
+
+  .disclosure {
+    border-color: ButtonBorder;
+  }
+}

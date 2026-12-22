@@ -7,6 +7,10 @@ export interface ConfirmDialogProps {
   readonly cancelLabel: string
   /** The confirmed action is running (confirmLabel says so): buttons and Escape wait for it. */
   readonly pending: boolean
+  /** The element that says why it cannot be confirmed now. */
+  readonly closedBy?: string | null
+  /** More to read than a question. */
+  readonly wide?: boolean
   readonly onConfirm: () => void
   readonly onCancel: () => void
 }
@@ -18,8 +22,10 @@ export interface ConfirmDialogProps {
  */
 export function ConfirmDialog(props: ConfirmDialogProps): ReactElement {
   const { title, children, confirmLabel, cancelLabel, pending, onConfirm, onCancel } = props
+  const { closedBy = null, wide = false } = props
   const dialogRef = useRef<HTMLDialogElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const confirmClass = `button-primary button-link${closedBy === null ? '' : ' button-closed'}`
   const titleId = useId()
   const textId = useId()
 
@@ -39,7 +45,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactElement {
   return (
     <dialog
       ref={dialogRef}
-      className="dialog"
+      className={wide ? 'dialog dialog-wide' : 'dialog'}
       aria-labelledby={titleId}
       aria-describedby={textId}
       onCancel={(event) => {
@@ -59,11 +65,12 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactElement {
       <div className="dialog-actions">
         <button
           type="button"
-          className="button-primary button-link"
+          className={confirmClass}
           // Not `disabled`: the pressed button would lose focus, and the dialog with it.
-          aria-disabled={pending}
+          aria-disabled={pending || closedBy !== null}
+          aria-describedby={closedBy ?? undefined}
           onClick={() => {
-            if (!pending) onConfirm()
+            if (!pending && closedBy === null) onConfirm()
           }}
         >
           {confirmLabel}

@@ -48,6 +48,11 @@ export const PeopleIcon = (): ReactElement => (
   <Icon path="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />
 )
 
+/** A key: what a role opens. */
+export const KeyIcon = (): ReactElement => (
+  <Icon path="M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12l9-9M16 7l3 3" />
+)
+
 /** A clock: waiting for someone. */
 export const ClockIcon = (): ReactElement => (
   <Icon path="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2" />

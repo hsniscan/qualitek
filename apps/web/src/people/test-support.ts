@@ -51,7 +51,7 @@ const role = (key: string, tr: string, overrides: Partial<ProjectRole>): Project
   projectRole({ key, label: { tr, en: `${tr} (en)` }, seesAll: false, ...overrides })
 
 /** One role of every sort the page treats differently. */
-export const LEAD = role('lead', 'Şef', { restricted: true, seesAll: true })
+export const LEAD = role('lead', 'Şef', { restricted: true, admin: true, seesAll: true })
 export const CHECKER = role('checker', 'Denetçi', {})
 export const CREW = role('crew', 'Ekip başı', { partyKind: 'subcontractor', needsParty: true })
 export const READER = role('reader', 'Okur', { partyKind: 'any', seesAll: true })

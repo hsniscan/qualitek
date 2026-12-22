@@ -19,7 +19,10 @@ const client = party({ id: 'client', kind: 'client' })
 const third = party({ id: 'third', kind: 'third_party' })
 const parties = [main, sub, client, third]
 const plain = projectRole({ key: 'plain', seesAll: false })
-const boss = projectRole({ key: 'boss', restricted: true })
+const boss = projectRole({ key: 'boss', restricted: true, admin: true })
+// It invites people, or spends on AI, and still does not change the roles.
+const host = projectRole({ key: 'host', restricted: true })
+const outside = projectRole({ key: 'outside', admin: true, needsParty: true })
 const crew = projectRole({
   key: 'crew',
   partyKind: 'subcontractor',
@@ -29,7 +32,7 @@ const crew = projectRole({
 const reader = projectRole({ key: 'reader', partyKind: 'any', seesAll: true })
 // A role of another side: it sees everything and needs its party all the same.
 const watcher = projectRole({ key: 'watcher', partyKind: 'client', needsParty: true })
-const roles = [plain, boss, crew, reader, watcher]
+const roles = [plain, boss, crew, reader, watcher, host, outside]
 const people = projectPeople({ parties, roles, members: [] })
 
 describe('blockedBy', () => {
@@ -140,7 +143,7 @@ describe('leavesNoManager', () => {
   const other = member({ id: 'other', roleKeys: ['boss'] })
   const withMembers = (...members: (typeof one)[]): typeof people => ({ ...people, members })
 
-  it('is about the last active member with a management role', () => {
+  it('is about the last active member who may change the roles', () => {
     expect(leavesNoManager(withMembers(one), one)).toBe(true)
     expect(leavesNoManager(withMembers(one, other), one)).toBe(false)
     expect(leavesNoManager(withMembers(one, { ...other, active: false }), one)).toBe(true)
@@ -150,10 +153,27 @@ describe('leavesNoManager', () => {
   it('says nothing about someone who has no such role, or keeps one', () => {
     const plainMember = member({ id: 'one', roleKeys: ['plain'] })
     expect(leavesNoManager(withMembers(plainMember), plainMember)).toBe(false)
-    expect(leavesNoManager(withMembers(one), one, ['boss'])).toBe(false)
-    expect(leavesNoManager(withMembers(one), one, ['plain'])).toBe(true)
+    expect(leavesNoManager(withMembers(one), one, { ...one, roleKeys: ['boss'] })).toBe(false)
+    expect(leavesNoManager(withMembers(one), one, { ...one, roleKeys: ['plain'] })).toBe(true)
     const gone = { ...one, active: false }
     expect(leavesNoManager(withMembers(gone), gone)).toBe(false)
+  })
+
+  it('does not count management permission of another sort', () => {
+    const inviting = { ...other, roleKeys: ['host'] }
+    expect(leavesNoManager(withMembers(one, inviting), one)).toBe(true)
+    expect(leavesNoManager(withMembers(inviting), inviting)).toBe(false)
+    expect(leavesNoManager(withMembers(one), one, { ...one, roleKeys: ['host'] })).toBe(true)
+  })
+
+  it('does not count a role that waits for a party, as the server does not', () => {
+    const waiting = { ...other, roleKeys: ['outside'], partyId: null }
+    expect(leavesNoManager(withMembers(one, waiting), one)).toBe(true)
+    expect(leavesNoManager(withMembers(one, { ...waiting, partyId: 'sub' }), one)).toBe(false)
+    expect(leavesNoManager(withMembers(waiting), waiting)).toBe(false)
+    const stays = { roleKeys: ['outside'], partyId: null }
+    expect(leavesNoManager(withMembers(one), one, stays)).toBe(true)
+    expect(leavesNoManager(withMembers(one), one, { ...stays, partyId: 'sub' })).toBe(false)
   })
 })
 

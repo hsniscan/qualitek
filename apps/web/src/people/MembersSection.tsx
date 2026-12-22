@@ -100,7 +100,7 @@ function MemberForm({
       submit={active ? 'people_save' : 'people_reactivate_open'}
       submitting={active ? 'people_save_pending' : 'people_reactivate_pending'}
       person={member}
-      leavesNoManager={({ roleKeys }) => leavesNoManager(people, member, roleKeys)}
+      leavesNoManager={(choice) => leavesNoManager(people, member, choice)}
       onSend={(choice) => actions.changeMember(member, choice)}
       onCancel={() => {
         actions.close(editor)

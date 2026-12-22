@@ -37,7 +37,7 @@ export const peopleTr = {
   people_deactivate_confirm_owner:
     'Bu kişi hesap sahibi olduğu için projeyi görmeyi ve yönetmeyi sürdürür. Yalnız projedeki rolü kapanır.',
   people_last_manager_warning:
-    'Bundan sonra bu projede yönetim yetkisi olan üye kalmayacak. Projeyi yalnız hesap sahipleri yönetebilecek.',
+    'Bundan sonra bu projede rolleri değiştirebilen üye kalmayacak. Rolleri yalnız hesap sahipleri değiştirebilecek.',
   people_reactivate_open: 'Yeniden etkinleştir',
   people_reactivate_pending: 'Etkinleştiriliyor…',
   people_reactivate_hint:
@@ -169,7 +169,7 @@ export const peopleTr = {
   account_person_remove_confirm_history:
     'Eski kayıtlarda adı kalır. Yalnız hesap sahibi geri alabilir; her projede ayrı ayrı yeniden etkinleştirilir.',
   account_person_remove_confirm_last_manager:
-    'Şu projelerde yönetim yetkisi olan üye kalmayacak: {projects}. Bu projeleri yalnız hesap sahipleri yönetebilecek.',
+    'Şu projelerde rolleri değiştirebilen üye kalmayacak: {projects}. Oradaki rolleri yalnız hesap sahipleri değiştirebilecek.',
   account_person_remove_confirm_self:
     'Kendinizi çıkarıyorsunuz. Bu firma hesabına ve bütün projelerine erişiminizi kaybedeceksiniz.',
   account_person_remove_done:
@@ -213,7 +213,7 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
   people_deactivate_confirm_owner:
     'This person is an account owner, so they can still see and manage the project. Only their project role ends.',
   people_last_manager_warning:
-    'After this, no member of this project will have management permission. Only account owners will be able to manage it.',
+    'After this, no member of this project will be able to change the roles. Only account owners will.',
   people_reactivate_open: 'Make active again',
   people_reactivate_pending: 'Making active…',
   people_reactivate_hint:
@@ -346,7 +346,7 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
   account_person_remove_confirm_history:
     'Their name stays on past records. Only an account owner can bring them back, one project at a time.',
   account_person_remove_confirm_last_manager:
-    'No member with management permission will be left in: {projects}. Only account owners will be able to manage these projects.',
+    'No member who can change the roles will be left in: {projects}. Only account owners will be able to change them there.',
   account_person_remove_confirm_self:
     'You are removing yourself. You will lose access to this company account and all of its projects.',
   account_person_remove_done:
