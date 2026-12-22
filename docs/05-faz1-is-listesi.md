@@ -93,12 +93,21 @@ Oku: `docs/03-tanim-semasi.md` (roller ve yetkiler).
 - Rol yönetimi ekranı: rol oluştur, kopyala, yeniden adlandır, kaldır; yetkileri tek tek aç ve kapat. Her değişiklik bir tanım yamasıdır.
 - Korumalar: içinde kullanıcı olan rol kaldırılırken kullanıcıların taşınacağı rol sorulur; proje tanımını düzenleyebilecek kimse kalmıyorsa değişiklik uygulanmaz.
 - Üçüncü taraf muayene rolünün yalnız kendisine atanan işleri görmesi (`docs/acik-kararlar.md`, 20. karar) bu işte tasarlanır. Bugün rol bütün tarafların kayıtlarını görür ve şema "atanan işler" diye bir firma kapsamı tanımaz; şema, paket ve doküman birlikte değişir. "Atanan iş"in neyle belirleneceği tasarımda proje sahibine sorulur.
+- Davet ve üyelik işinin (karar 0013) bu işe bıraktıkları:
+  1. Bir rolün yönetim yetkisini (`definition`, `manage_users`, `ai_spend`) artıran ya da yeni yönetim yetkili rol ekleyen yamayı yalnız hesap sahibi uygular. Yoksa proje yöneticisi, veremediği yetkiyi bir role ekleyerek verebilir.
+  2. "Tanımı düzenleyebilecek kimse kalmıyorsa" koruması üye çıkarmayı, rol değiştirmeyi ve firma hesabından çıkarmayı da kapsar.
+  3. Bir rolü kaldıran yama, aynı işlemde o rolü taşıyan üyelikleri (pasif olanlar dahil) ve kapanmamış davetleri de temizler. Yoksa rol aynı adla geri gelince eski satır kendiliğinden yetki kazanır.
+  4. Geçmiş ekranında `membership` satırları kişi listesinin görme kuralına bağlanır; geçmiş `created_at` yerine `id` ile sıralanır.
+  5. `app_people_level` ve `app_role_check` tek yetki katmanına bağlanır.
+  6. Onay satırı, onaylayanın o andaki rolünü ve tarafını taşır; aynı kişi bir kaydın iki ayrı tarafa ait adımlarını onaylayamaz.
 
 Kabul:
 - [ ] Taşeron rolündeki kullanıcı başka firmanın kaydını listede, tekil okumada, aramada ve dışa aktarmada göremez.
 - [ ] Gizli alan yanıtta hiç yer almaz; salt okunur alana yazma reddedilir.
 - [ ] Rol değişikliği yeni tanım sürümü oluşturur ve geri alınabilir.
 - [ ] Yetki denetimi olmayan bir uç nokta eklendiğinde bunu yakalayan bir test vardır.
+- [ ] Proje yöneticisi, bir role yönetim yetkisi ekleyen yamayı uygulayamaz; hesap sahibi uygular.
+- [ ] Kaldırılıp aynı adla geri gelen rol, eski üyeye ya da eski davete yetki vermez.
 
 ## İş 5: Kayıt çekirdeği
 

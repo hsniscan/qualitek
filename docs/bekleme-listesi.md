@@ -36,3 +36,10 @@
 | Kişi ya da firma hesabı başına istekle sınır artırma | 21 Aralık 2026, açık kararlar 17: şimdilik sınırlar herkes için aynı; fiyat paketleri gelince sınırlar paketten okunur (açık kararlar 18) |
 | Veri tabanı imajının (`postgres`) güvenlik taraması, düzenli yenilenmesi ve taramanın otomatik denetime eklenmesi | 21 Aralık 2026'da Docker Scout resmî `postgres:18` imajında 142 bilinen açık raporladı; bulgular imajın içindeki hazır parçalardan, bizim koddan değil; gerçek kullanıcılardan önce ele alınır |
 | Bir sekmede çıkış yapılınca öteki açık sekmelerin de çıkışı bilmesi | 22 Aralık 2026, 3d denemesi: bilerek çıkışta sonraki kişiye önceki sayfa taşınmaz; aynı tarayıcıda ikinci bir sekme açıksa o sekme çıkışı "oturum düştü" sayar ve adresi taşır. Sekmeler arası haberleşme ister |
+| Katılmayan davetlinin e-postasını 90 gün sonra gizleyen temizlik işi | Karar 0013 §2 ve açık kararlar 35; ilk gerçek kullanıcıdan önce. Hukuki yönü danışmana sorulacak |
+| Davet sayfasının kısa aydınlatma metni | Karar 0013 §2; ilk gerçek kullanıcıdan önce, metni proje sahibinin danışmanı verir |
+| Davetin e-postayla kendiliğinden gönderilmesi ve e-posta doğrulaması | Karar 0013 §5 ve açık kararlar 30; e-posta altyapısıyla gelir. Doğrulama, davet bağlantısını ele geçirenin davetlinin yerine girmesini kapatır |
+| Kayıt kapalıyken davetle kayıt | Karar 0013 ve açık kararlar, "Ertelenenler" |
+| Toplu davet | Karar 0013; bugün davetler tek tek açılır |
+| Projeden kendi isteğiyle ayrılma | Karar 0013; bugün kişiyi hesap sahibi ya da proje yöneticisi çıkarır |
+| Taşeronun kendi elemanını davet etmesi | Karar 0013; bugün yalnız hesap sahibi ve proje yöneticisi davet eder |

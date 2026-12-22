@@ -1,6 +1,6 @@
 # 0013: Davet ve üyelik
 
-Durum: taslak; iki tarafsız denetimden geçti (22 Aralık 2026) ve ikisinin bulguları işlendi. Yalnız metin düzeltmesi gerektiren ikinci denetimin hükmü: kodlamaya başlanabilir. İş 3'ün dördüncü parçası (3d) bu tasarımla yazılır. Neyin değiştiği sondaki iki tabloda. Sekiz iş kararını proje sahibi 22 Aralık 2026'da önerilen A seçenekleriyle onayladı (aşağıda; `docs/acik-kararlar.md` 28 ile 35); taslak A'ya göre yazılıdır. Saha sorusu da aynı gün cevaplandı: bir kişi aynı projede iki firma adına çalışmaz (37. karar), yani `project_member` satırı tek taraf taşır.
+Durum: kabul edildi ve uygulandı (İş 3d, 22 Aralık 2026). Tasarım kodlanmadan önce iki tarafsız denetimden geçti ve ikisinin bulguları işlendi; yazılan her parça ayrıca denetlendi. Neyin değiştiği sondaki iki tabloda. Sekiz iş kararını proje sahibi 22 Aralık 2026'da önerilen A seçenekleriyle onayladı (aşağıda; `docs/acik-kararlar.md` 28 ile 35); metin A'ya göre yazılıdır. Saha sorusu da aynı gün cevaplandı: bir kişi aynı projede iki firma adına çalışmaz (37. karar), yani `project_member` satırı tek taraf taşır.
 
 ## Bağlam
 

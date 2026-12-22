@@ -49,8 +49,8 @@ const accessSchema = z.object({
   accountRole: z.nullable(z.enum(ACCOUNT_ROLES)),
   isMember: z.boolean(),
   roleKeys: z.array(z.string()),
-  /** Decision 0013. Null too when the server does not send it yet; required from 3d-5 on. */
-  peopleLevel: z._default(z.nullable(z.enum(PEOPLE_LEVELS)), null),
+  /** Decision 0013: what the person may do with the people of the project; null is nothing. */
+  peopleLevel: z.nullable(z.enum(PEOPLE_LEVELS)),
 })
 
 const listSchema = z.object({ accounts: z.array(accountSchema) })

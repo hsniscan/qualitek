@@ -87,8 +87,8 @@ Yapı üç katmanlıdır: hesap (müşteri firma), proje ve kullanıcı. Bakiye 
 
 **Hesap düzeyinde üç sabit rol vardır**
 
-- Hesap sahibi: bakiye yükler, proje açar ve siler, kullanıcı davet eder.
-- Proje yöneticisi: bir projenin tanımını değiştirir ve yapay zekâ ile düzenleme yapar.
+- Hesap sahibi: bakiye yükler, proje açar ve siler, her projeye kişi davet eder ve çıkarır.
+- Proje yöneticisi: bir projenin tanımını değiştirir, yapay zekâ ile düzenleme yapar ve o projeye kişi davet eder; başka bir proje yöneticisi atayamaz (karar 0013).
 - Üye: yalnızca kendisine verilen proje rolleriyle çalışır.
 
 Tanımı değiştirme yetkisi ayrı tutulur, çünkü yapay zekâ ile yapılan her düzenleme bakiye harcar ve bütün proje kullanıcılarını etkiler.

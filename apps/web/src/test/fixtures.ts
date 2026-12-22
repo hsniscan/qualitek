@@ -72,7 +72,7 @@ export const projectDetail = (
   ...overrides,
 })
 
-/** As a server sends it that does not know people levels yet (before 3d-3a). */
+/** Not a whole answer: for the test that peopleLevel has to be there. */
 export const accessWithoutLevel = { accountRole: 'owner', isMember: true, roleKeys: [] } as const
 export const access = { ...accessWithoutLevel, peopleLevel: 'owner' } as const
 export const memberAccess = {

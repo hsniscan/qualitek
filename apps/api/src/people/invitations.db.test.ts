@@ -2,7 +2,7 @@
 // application role (decision 0013 §2, §5, §6), with acceptance lines 1 and 2 of İş 3: an invited
 // person without an account registers, accepts and sees that project only; a link that is used,
 // withdrawn, too old or made for another address gives no membership and says why. Every rule on its
-// own is in db/tests/people-invit*.test.ts.
+// own is in db/tests/invitations-*.test.ts.
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { withClient } from '@qualitek/db/testing'
 import type { Hono } from 'hono'
