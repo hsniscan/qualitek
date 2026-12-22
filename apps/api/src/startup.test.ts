@@ -52,7 +52,9 @@ describe('prepareStartup', () => {
   })
 })
 
-describe('main.ts at startup', () => {
+// Each test starts the real program once or twice, about a second each on an idle machine. What it
+// prints is under test, not how long it takes, so a busy machine gets time.
+describe('main.ts at startup', { timeout: 30_000 }, () => {
   it('exits 1 naming APP_ORIGIN and APP_SECRET, never their values, when they are missing or bad', () => {
     const missing = runMain({ ...ENV, APP_ORIGIN: '', APP_SECRET: '' })
     const bad = runMain({
