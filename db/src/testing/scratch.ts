@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 import pg from 'pg'
@@ -51,6 +52,29 @@ async function onMaintenance(owner: OwnerSettings, sql: string): Promise<void> {
   }
 }
 
+const ROLE_ATTEMPTS = 20
+const ROLE_WAIT_MS = 150
+
+/** Two runs changed the same role at once. PostgreSQL has no code of its own for it. */
+const isRoleCollision = (error: unknown): boolean =>
+  error instanceof Error && error.message === 'tuple concurrently updated'
+
+/**
+ * Roles belong to the whole server, so another test run on it can be changing them at the same
+ * moment; the runner's own lock covers one database only. Repeating is safe: applied migrations
+ * are skipped. Every other error is the caller's.
+ */
+export async function pastRoleCollisions<T>(work: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await work()
+    } catch (error) {
+      if (!isRoleCollision(error) || attempt >= ROLE_ATTEMPTS) throw error
+      await sleep(Math.random() * ROLE_WAIT_MS)
+    }
+  }
+}
+
 export interface ScratchDatabase {
   readonly name: string
   readonly settings: Settings
@@ -82,7 +106,7 @@ export async function createEmptyScratchDatabase(): Promise<ScratchDatabase> {
     appConfig,
     owner: () => connect(ownerConfig),
     app: () => connect(appConfig),
-    migrate: () => migrate({ owner: ownerConfig, app: s.app }),
+    migrate: () => pastRoleCollisions(() => migrate({ owner: ownerConfig, app: s.app })),
     drop: () => onMaintenance(s.owner, `drop database if exists ${name} with (force)`),
   }
 }

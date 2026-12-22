@@ -1,0 +1,47 @@
+// The scratch databases themselves: several test runs share one server, and with it the roles.
+import { describe, expect, it } from 'vitest'
+import {
+  createEmptyScratchDatabase,
+  pastRoleCollisions,
+  type ScratchDatabase,
+} from '../src/testing/index.ts'
+
+const collision = (): Error => new Error('tuple concurrently updated')
+
+describe('test runs that change the roles at the same moment', () => {
+  it('are repeated until one goes through', async () => {
+    let calls = 0
+    const result = await pastRoleCollisions(() => {
+      calls += 1
+      return calls < 4 ? Promise.reject(collision()) : Promise.resolve('done')
+    })
+    expect([result, calls]).toEqual(['done', 4])
+  })
+
+  it('are given up in the end', async () => {
+    await expect(pastRoleCollisions(() => Promise.reject(collision()))).rejects.toThrow(
+      'tuple concurrently updated',
+    )
+  })
+
+  it('do not hide any other error', async () => {
+    let calls = 0
+    const failing = pastRoleCollisions(() => {
+      calls += 1
+      return Promise.reject(new Error('relation "x" does not exist'))
+    })
+    await expect(failing).rejects.toThrow('relation "x" does not exist')
+    expect(calls).toBe(1)
+  })
+
+  it('all end with a migrated database', async () => {
+    const made: ScratchDatabase[] = []
+    try {
+      for (let i = 0; i < 8; i += 1) made.push(await createEmptyScratchDatabase())
+      const results = await Promise.all(made.map((db) => db.migrate()))
+      expect(new Set(results.map((result) => JSON.stringify(result))).size).toBe(1)
+    } finally {
+      for (const db of made) await db.drop()
+    }
+  })
+})
