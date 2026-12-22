@@ -35,9 +35,9 @@ export const OWNER_CANNOT_BYPASS = 'QK011'
  */
 export const READ_COMMITTED_REQUIRED = 'QK012'
 
-/** Caps written in the migration (decision 0011 §1). */
-export const ACCOUNTS_PER_USER = 20
-export const PROJECTS_PER_ACCOUNT = 200
+/** Caps written in 0010 (decision 0011, "Sonradan karara bağlananlar" 4). */
+export const ACCOUNTS_PER_USER = 3
+export const PROJECTS_PER_ACCOUNT = 10
 
 export interface User {
   readonly id: string
@@ -159,6 +159,29 @@ export async function newProject(
   const r = await projectCreate(client, user.token, accountId, a)
   if (r.outcome !== 'created' || r.project_id === null) throw new Error(`project: ${r.outcome}`)
   return r.project_id
+}
+
+/**
+ * The rows app_project_create writes (a test compares the two), inserted by the owner: for test
+ * files that need more projects in one account than the cap allows.
+ */
+export async function projectRow(
+  owner: pg.ClientBase,
+  userId: string,
+  accountId: string,
+  name = 'Örnek Proje',
+): Promise<string> {
+  const id = randomUUID()
+  await owner.query(
+    `with p as (
+       insert into project (id, account_id, name, timezone, created_by)
+       values ($1, $2, $3, 'Europe/Istanbul', $4)
+     )
+     insert into project_member (account_id, project_id, user_id, role_keys, created_by)
+     values ($2, $1, $4, '{}', $4)`,
+    [id, accountId, name, userId],
+  )
+  return id
 }
 
 export interface MyAccount {

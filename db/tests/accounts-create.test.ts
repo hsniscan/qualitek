@@ -11,10 +11,14 @@ import {
   accountCreate,
   addAccountMember,
   extraSession,
+  myAccounts,
+  myProjects,
   newAccount,
   newProject,
   newUserWithSession,
+  projectAccess,
   projectCreate,
+  projectRow,
   setAccountStatus,
 } from './helpers/accounts.ts'
 import type { User } from './helpers/accounts.ts'
@@ -177,7 +181,7 @@ describe('app_account_create', () => {
 
   it('N+5 concurrent calls with different ids create exactly up to the cap', async () => {
     const user = await newUserWithSession(app)
-    const room = 3
+    const room = 2
     await fillAccounts(user, ACCOUNTS_PER_USER - room)
     const outcomes = await parallel(room + 5, (client) =>
       accountCreate(client, user.token).then((r) => r.outcome),
@@ -185,6 +189,27 @@ describe('app_account_create', () => {
     expect(outcomes.filter((o) => o === 'created')).toHaveLength(room)
     expect(outcomes.filter((o) => o === 'limit_reached')).toHaveLength(5)
     expect(await count('account where created_by = $1', [user.id])).toBe(ACCOUNTS_PER_USER)
+  })
+
+  it('a user already above the cap keeps every account and opens no new one', async () => {
+    const user = await newUserWithSession(app)
+    const id = await newAccount(app, user, 'Eski Hesap')
+    await fillAccounts(user, ACCOUNTS_PER_USER + 1)
+    expect(await accountCreate(app, user.token, 'Eski Hesap', id)).toMatchObject({
+      outcome: 'replayed',
+      account_id: id,
+    })
+    await newProject(app, user, id)
+    expect((await myAccounts(app, user.token)).map((a) => a.account_id)).toContain(id)
+    expect((await accountCreate(app, user.token)).outcome).toBe('limit_reached')
+    expect(await count('account where created_by = $1', [user.id])).toBe(ACCOUNTS_PER_USER + 2)
+  })
+
+  it('every account the user created counts, whatever its status', async () => {
+    const user = await newUserWithSession(app)
+    await fillAccounts(user, ACCOUNTS_PER_USER)
+    await owner.query(`update account set status = 'closed' where created_by = $1`, [user.id])
+    expect((await accountCreate(app, user.token)).outcome).toBe('limit_reached')
   })
 
   it('a replay needs the creator to be a member still; otherwise conflict, revealing nothing', async () => {
@@ -319,6 +344,24 @@ describe('app_project_create', () => {
         created_by: owner1.id,
       },
     ])
+  })
+
+  it('the test helper projectRow writes the same rows', async () => {
+    const user = await newUserWithSession(app)
+    const account = await newAccount(app, user)
+    const stored = async (id: string): Promise<unknown> => {
+      const r = await owner.query<{ project: object; member: object }>(
+        `select to_jsonb(p) - 'id' - 'created_at' as project,
+                to_jsonb(m) - 'id' - 'project_id' - 'created_at' as member
+           from project p join project_member m on m.project_id = p.id where p.id = $1`,
+        [id],
+      )
+      expect(r.rows).toHaveLength(1)
+      return r.rows[0]
+    }
+    expect(await stored(await projectRow(owner, user.id, account))).toEqual(
+      await stored(await newProject(app, user, account)),
+    )
   })
 
   it('a project without a code is created; codes are optional', async () => {
@@ -483,6 +526,33 @@ describe('app_project_create', () => {
     expect(outcomes.filter((o) => o === 'created')).toHaveLength(room)
     expect(outcomes.filter((o) => o === 'limit_reached')).toHaveLength(5)
     expect(await count('project where account_id = $1', [busy])).toBe(PROJECTS_PER_ACCOUNT)
+  })
+
+  it('every project of the account counts, archived ones and other owners too', async () => {
+    const first = await newUserWithSession(app)
+    const second = await newUserWithSession(app)
+    const account = await newAccount(app, first)
+    await addAccountMember(owner, account, second.id, 'owner')
+    await fillProjects(first, account, PROJECTS_PER_ACCOUNT)
+    expect((await projectCreate(app, second.token, account)).outcome).toBe('limit_reached')
+    await owner.query(`update project set status = 'archived' where account_id = $1`, [account])
+    expect((await projectCreate(app, first.token, account)).outcome).toBe('limit_reached')
+  })
+
+  it('an account already above the cap keeps every project and opens no new one', async () => {
+    const user = await newUserWithSession(app)
+    const account = await newAccount(app, user)
+    const id = await newProject(app, user, account, { name: 'Eski Proje' })
+    await fillProjects(user, account, PROJECTS_PER_ACCOUNT + 1)
+    expect(await projectCreate(app, user.token, account, { id })).toMatchObject({
+      outcome: 'replayed',
+      project_id: id,
+      name: 'Eski Proje',
+    })
+    expect(await myProjects(app, user.token)).toHaveLength(PROJECTS_PER_ACCOUNT + 2)
+    expect(await projectAccess(app, user.token, id)).toHaveLength(1)
+    expect((await projectCreate(app, user.token, account)).outcome).toBe('limit_reached')
+    expect(await count('project where account_id = $1', [account])).toBe(PROJECTS_PER_ACCOUNT + 2)
   })
 
   it('QK010 for bad ids, names, codes and time zones; nothing written', async () => {

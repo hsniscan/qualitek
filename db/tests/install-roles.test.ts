@@ -11,8 +11,8 @@ import {
   addAccountMember,
   addProjectMember,
   newAccount,
-  newProject,
   newUserWithSession,
+  projectRow,
   setProjectMemberActive,
 } from './helpers/accounts.ts'
 import type { User } from './helpers/accounts.ts'
@@ -65,7 +65,7 @@ afterAll(() => teardown([app, owner], db))
 
 const place = async (): Promise<Place> => ({
   accountId: a1,
-  projectId: await newProject(app, u1, a1),
+  projectId: await projectRow(owner, u1.id, a1),
 })
 
 /** Runs body in the project's scope as the application role, then rolls back. */
