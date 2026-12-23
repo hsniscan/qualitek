@@ -55,7 +55,9 @@ const change = async (over: Row, before: Json, after: Json): Promise<Outcome> =>
 const constraintOf = ({ message }: Outcome): string =>
   /constraint "(\w+)"/.exec(message ?? '')?.[1] ?? 'none'
 
-const LINK_VALUE = '{"id": "a", "position": 0}'
+const [TARGET, PARTY] = [randomUUID(), randomUUID()]
+const LINK_VALUE = JSON.stringify({ id: TARGET, position: 0 })
+const PARTY_VALUE = JSON.stringify(PARTY)
 
 describe('a change says what it is about', () => {
   it('the type of its record: there is no change without one, and none is filled in', async () => {
@@ -122,12 +124,17 @@ describe('a change says what it is about', () => {
     })
   })
 
-  it('a link it names is one of the same project', async () => {
+  it('a link it names is one of its own record', async () => {
     await asTenant(async () => {
-      const of = (link_id: unknown): Promise<Outcome> => change({ link_id }, LINK_VALUE, null)
+      const of = (link_id: unknown, record_id = tenant.recordId): Promise<Outcome> =>
+        change({ link_id, record_id }, LINK_VALUE, null)
       expect(await of(tenant.rows['record_link'])).toMatchObject(done)
       for (const other of [sibling.rows['record_link'], randomUUID()])
         expect(await of(other)).toMatchObject(refused(PG.foreignKeyViolation))
+      // the record the link points at: the change belongs to the one it starts from
+      expect(await of(tenant.rows['record_link'], tenant.otherRecordId)).toMatchObject(
+        refused(PG.foreignKeyViolation),
+      )
     })
   })
 
@@ -149,7 +156,8 @@ describe('a change says what it is about', () => {
 
 /** Of a table row or an assignment. */
 const ROW = randomUUID()
-const rowValue = (id: string): string => JSON.stringify({ id, position: 1 })
+const rowValue = (id: string, position = 1): string => JSON.stringify({ id, position })
+const linkValue = (over: object): string => JSON.stringify({ id: TARGET, position: 0, ...over })
 
 describe('what stands beside a path, and its values', () => {
   /** A place: the path, the item, and whether a link is named too. */
@@ -164,15 +172,16 @@ describe('what stands beside a path, and its values', () => {
     ['opened', ['@created'], null, 'true'],
     ['deleted', ['@deleted'], 'false', 'true'],
     ['brought back', ['@deleted'], 'true', 'false'],
-    ['given to a party', ['@assigned_party', ROW], null, '"p"'],
-    ['the assignment ended', ['@assigned_party', ROW], '"p"', null],
+    ['given to a party', ['@assigned_party', ROW], null, PARTY_VALUE],
+    ['the assignment ended', ['@assigned_party', ROW], PARTY_VALUE, null],
     ['a link added', ['crew', null, 'link'], null, LINK_VALUE],
     ['a link gone', ['crew', null, 'link'], LINK_VALUE, null],
-    ['a link moved', ['crew', null, 'link'], LINK_VALUE, LINK_VALUE],
+    ['a link moved', ['crew', null, 'link'], LINK_VALUE, linkValue({ position: 2 })],
     ['an extra field of a link', ['crew.share', null, 'link'], null, '5'],
     ['a link of a group', ['tests.paper', 'k1', 'link'], null, LINK_VALUE],
     ['a table row added', ['readings', ROW], null, rowValue(ROW)],
     ['a table row gone', ['readings', ROW], rowValue(ROW), null],
+    ['a table row moved', ['readings', ROW], rowValue(ROW), rowValue(ROW, 2)],
     ['a cell', ['readings.share', ROW], '1', '2'],
   ])('%s', async (_what, place, before, after) => {
     await asTenant(async () => {
@@ -181,35 +190,55 @@ describe('what stands beside a path, and its values', () => {
   })
 
   const PLACE = 'record_change_place'
+  const WHOM = 'record_change_party'
   const MEMBER = 'record_change_member'
+  const CHANGED = 'record_change_changed'
   it.each<[string, Place, Json, Json, string]>([
-    ['opened, without a value', ['@created'], null, null, PLACE],
+    ['opened, without a value', ['@created'], null, null, CHANGED],
     ['opened: false', ['@created'], null, 'false', PLACE],
     ['opened, with an old value', ['@created'], 'false', 'true', PLACE],
     ['opened, with an item', ['@created', ROW], null, 'true', PLACE],
     ['opened, with a link', ['@created', null, 'link'], null, 'true', PLACE],
     ['deleted, without the old value', ['@deleted'], null, 'true', PLACE],
     ['deleted, without the new value', ['@deleted'], 'false', null, PLACE],
-    ['deleted twice', ['@deleted'], 'true', 'true', PLACE],
+    ['deleted twice', ['@deleted'], 'true', 'true', CHANGED],
     ['deleted, with an item', ['@deleted', ROW], 'false', 'true', PLACE],
     ['deleted, with a link', ['@deleted', null, 'link'], 'false', 'true', PLACE],
-    ['given, and nobody knows which one', ['@assigned_party'], null, '"p"', PLACE],
-    ['given, named by the party', ['@assigned_party', 'firm'], null, '"p"', PLACE],
-    ['given from one to another', ['@assigned_party', ROW], '"p"', '"q"', PLACE],
-    ['given to nobody', ['@assigned_party', ROW], null, null, PLACE],
-    ['given, with a link', ['@assigned_party', ROW, 'link'], null, '"p"', PLACE],
+    ['given, and nobody knows which one', ['@assigned_party'], null, PARTY_VALUE, PLACE],
+    ['given, named by the party', ['@assigned_party', 'firm'], null, PARTY_VALUE, PLACE],
+    ['given from one to another', ['@assigned_party', ROW], PARTY_VALUE, `"${ROW}"`, PLACE],
+    ['given to a number', ['@assigned_party', ROW], null, '5', WHOM],
+    ['given to a name', ['@assigned_party', ROW], null, '"Firma"', WHOM],
+    ['given to a list', ['@assigned_party', ROW], `["${PARTY}"]`, null, WHOM],
+    ['given to nobody', ['@assigned_party', ROW], null, null, CHANGED],
+    ['given, with a link', ['@assigned_party', ROW, 'link'], null, PARTY_VALUE, PLACE],
     ['a part of nothing that is named', ['tests.share'], '1', '2', PLACE],
     ['a cell named by its text key', ['readings.share', 'K1'], '1', '2', PLACE],
     ['a cell of half an id', ['readings.share', ROW.slice(1)], '1', '2', PLACE],
     ['a link in a group named by a row', ['tests.paper', ROW, 'link'], null, LINK_VALUE, PLACE],
-    ['a table row named by its key', ['readings', 'k1'], null, rowValue('k1'), PLACE],
+    ['a table row named by its key', ['readings', 'k1'], null, rowValue('k1'), MEMBER],
     ['a table row that is a link', ['readings', ROW, 'link'], null, rowValue(ROW), PLACE],
     ['a new row that names another', ['readings', ROW], null, rowValue(randomUUID()), MEMBER],
     ['a gone row that names another', ['readings', ROW], rowValue(randomUUID()), null, MEMBER],
     ['a table row without its place', ['readings', ROW], null, `{"id": "${ROW}"}`, MEMBER],
-    ['a table row without a value', ['readings', ROW], null, null, MEMBER],
-    ['a link without a value', ['crew', null, 'link'], null, null, MEMBER],
-    ['a link that says only whom', ['crew', null, 'link'], null, '{"id": "a"}', MEMBER],
+    ['a table row without a value', ['readings', ROW], null, null, CHANGED],
+    ['a table row that is nobody', ['readings', ROW], null, '{"id": null, "position": 1}', MEMBER],
+    ['a table row in words', ['readings', ROW], null, `{"id": "${ROW}", "position": "1"}`, MEMBER],
+    ['a table row that became another', ['readings', ROW], rowValue(ROW), rowValue(TARGET), MEMBER],
+    ['a link without a value', ['crew', null, 'link'], null, null, CHANGED],
+    ['a link to nobody', ['crew', null, 'link'], null, '{"id": null, "position": null}', MEMBER],
+    ['a link to nobody, at a place', ['crew', null, 'link'], null, linkValue({ id: null }), MEMBER],
+    ['a link to a key', ['crew', null, 'link'], null, linkValue({ id: 'ISO-1' }), MEMBER],
+    ['a link at no place', ['crew', null, 'link'], linkValue({ position: null }), null, MEMBER],
+    ['a list of the two words', ['crew', null, 'link'], null, '["id", "position"]', MEMBER],
+    ['a row that is a list', ['readings', ROW], null, '["id", "position"]', MEMBER],
+    ['a link that says only whom', ['crew', null, 'link'], null, `{"id": "${TARGET}"}`, MEMBER],
+    ['a link moved to another', ['crew', null, 'link'], LINK_VALUE, linkValue({ id: ROW }), MEMBER],
+    ['a field that did not change', ['mark_no'], '"a"', '"a"', CHANGED],
+    ['a field empty before and after', ['mark_no'], null, null, CHANGED],
+    ['the same number written otherwise', ['mark_no'], '1.0', '1', CHANGED],
+    ['a field of a group that did not change', ['tests.share', 'k1'], '1', '1', CHANGED],
+    ['a cell that did not change', ['readings.share', ROW], null, null, CHANGED],
     ['a link with a plain value', ['crew', null, 'link'], '"a"', LINK_VALUE, MEMBER],
     ['a link of a group with a plain value', ['tests.paper', 'k1', 'link'], null, '5', MEMBER],
   ])('not %s', async (_what, place, before, after, constraint) => {
@@ -328,7 +357,7 @@ describe('the order of the changes', () => {
     })
   })
 
-  it('the owner may give one, to load a backup, but not one the record has', async () => {
+  it('only the owner can give one, and not one the record has', async () => {
     await owner.query('begin')
     try {
       const row = async (seq: number): Promise<Outcome> => {
@@ -341,6 +370,14 @@ describe('the order of the changes', () => {
     } finally {
       await owner.query('rollback')
     }
+  })
+
+  it('one number at a time: a session with some in store would give an older one later', async () => {
+    const { rows } = await owner.query(
+      `select seqcache::int as cache, seqincrement::int as step, seqcycle as cycle
+         from pg_sequence where seqrelid = 'record_change_seq_seq'::regclass`,
+    )
+    expect(rows).toEqual([{ cache: 1, step: 1, cycle: false }])
   })
 
   it('has its index, by record, in place of the one by time', async () => {
@@ -405,6 +442,50 @@ describe('an operation', () => {
       expect(constraintOf(again)).toBe('operation_reverted_once')
       const redo = await add('operation', { ...undo, reverts_operation_id: undoing.id })
       expect(redo.outcome).toMatchObject(done)
+    })
+  })
+
+  it('says what it undoes when it is an undoing, and only then', async () => {
+    await asTenant(async () => {
+      const first = await add('operation', {})
+      const itself = randomUUID()
+      for (const over of [
+        { kind: 'revert' },
+        { kind: 'edit', reverts_operation_id: first.id },
+        { kind: 'membership', reverts_operation_id: first.id },
+        { id: itself, kind: 'revert', reverts_operation_id: itself },
+      ]) {
+        const { outcome } = await add('operation', over)
+        expect(outcome, JSON.stringify(over)).toMatchObject(refused(PG.checkViolation))
+        expect(constraintOf(outcome)).toBe('operation_undoes')
+      }
+    })
+  })
+
+  it('names the version of the definition its records were written under: one of the project', async () => {
+    await asTenant(async () => {
+      for (const definition_version_id of [tenant.definitionVersionId, null])
+        expect((await add('operation', { definition_version_id })).outcome).toMatchObject(done)
+      for (const definition_version_id of [sibling.definitionVersionId, randomUUID()])
+        expect((await add('operation', { definition_version_id })).outcome).toMatchObject(
+          refused(PG.foreignKeyViolation),
+        )
+    })
+  })
+
+  it('on people or on the definition names no company', async () => {
+    await asTenant(async () => {
+      for (const kind of ['membership', 'definition_change']) {
+        const { outcome } = await add('operation', { kind, actor_party_id: tenant.partyId })
+        expect(outcome, kind).toMatchObject(refused(PG.checkViolation))
+        expect(constraintOf(outcome)).toBe('operation_party_of_records')
+        expect((await add('operation', { kind })).outcome).toMatchObject(done)
+      }
+      for (const kind of ['bulk_edit', 'import', 'rule_apply'])
+        expect(
+          (await add('operation', { kind, actor_party_id: tenant.partyId })).outcome,
+          kind,
+        ).toMatchObject(done)
     })
   })
 

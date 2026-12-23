@@ -366,7 +366,16 @@ describe('what stops the undo, table by table', () => {
       named = await reverted(app, own, named)
       current = await installed(app, own, ['base'])
     }
-    await addRow(own, 'operation', { kind, source_ref: `definition_patch:${named}` })
+    const undone = await withClient(harness().db.owner, (owner) =>
+      owner.query<{ id: string }>(
+        `select id from operation where project_id = $1 and source_ref = $2`,
+        [own.projectId, `definition_patch:${named}`],
+      ),
+    )
+    await addRow(own, 'operation', {
+      ...{ kind, source_ref: `definition_patch:${named}` },
+      ...(kind === 'revert' ? { reverts_operation_id: undone.rows[0]?.id } : {}),
+    })
     const view = await viewProject(app, own.user, own.projectId)
     expect(view.install?.canRevert).toBe(false)
     const res = await postRevert(app, own.user, own.projectId, current)

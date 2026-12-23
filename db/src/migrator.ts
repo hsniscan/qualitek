@@ -149,6 +149,28 @@ async function readApplied(client: pg.ClientBase): Promise<ReadonlyMap<string, s
   return new Map(result.rows.map((row) => [row.name, row.sha256]))
 }
 
+/** Whose rows hold a password hash, a key, a session or an address: what an error says of them stays out. */
+const SECRET_TABLES: readonly string[] = ['app_user', 'app_session', 'auth_throttle', 'invitation']
+/** Not null and check violations: their detail is the whole row, whatever stands in it. */
+const WHOLE_ROW_CODES: readonly string[] = ['23502', '23514']
+
+/**
+ * What the runner tells its operator: the message, and on lines of their own the detail (which two
+ * keys are the same) and the hint (what to do). It is the output of the owner's account, on a
+ * terminal or in the log of an installation, so values of other columns and of the tables above are
+ * left out of it.
+ */
+export function describeFailure(error: unknown): string {
+  if (!(error instanceof Error)) return String(error)
+  const { code = '', table = '', detail, hint } = error as Partial<pg.DatabaseError>
+  const tellsRow = WHOLE_ROW_CODES.includes(code) || SECRET_TABLES.includes(table)
+  return [
+    error.message,
+    ...(detail === undefined || tellsRow ? [] : [`ayrıntı / detail: ${detail}`]),
+    ...(hint === undefined ? [] : [`ipucu / hint: ${hint}`]),
+  ].join('\n')
+}
+
 async function applyOne(client: pg.ClientBase, file: MigrationFile): Promise<void> {
   try {
     await client.query('begin')
@@ -161,8 +183,7 @@ async function applyOne(client: pg.ClientBase, file: MigrationFile): Promise<voi
     await client.query('commit')
   } catch (error) {
     await client.query('rollback').catch(() => undefined)
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new MigrationError(`${file.name} uygulanamadı / failed: ${reason}`)
+    throw new MigrationError(`${file.name} uygulanamadı / failed: ${describeFailure(error)}`)
   }
 }
 

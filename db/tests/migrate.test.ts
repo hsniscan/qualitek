@@ -196,6 +196,49 @@ describe('migrations on an empty database (A4)', () => {
     }
   })
 
+  it('a failure says which value and what to do, and never what stands in a secret row', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'qualitek-migrations-'))
+    const name = `${String(MIGRATION_FILES.length + 1).padStart(4, '0')}_fails.sql`
+    const failure = async (sql: string): Promise<string> => {
+      writeFileSync(join(dir, name), sql)
+      return migrate({ owner: db.ownerConfig, app: db.settings.app, migrationsDir: dir }).then(
+        () => 'applied',
+        (error: unknown) => (error as Error).message,
+      )
+    }
+    const user = (email: string): string =>
+      `insert into app_user (email, display_name, password_hash)
+       values ('${email}', 'Kişi', 'MADE-UP-HASH');`
+    try {
+      cpSync(DEFAULT_MIGRATIONS_DIR, dir, { recursive: true })
+      const same = await failure(
+        `create table fails (number text); insert into fails values ('W01'), ('W01');
+         create unique index fails_once on fails (number);`,
+      )
+      expect(same).toMatch(/fails_once[^\n]*\nayrıntı \/ detail: Key \(number\)=\(W01\)/)
+      const told = await failure(
+        `do $$ begin raise exception 'stopped' using detail = 'why', hint = 'what to do'; end $$;`,
+      )
+      expect(told).toMatch(/: stopped\nayrıntı \/ detail: why\nipucu \/ hint: what to do$/)
+      // the address of a person, and a whole row
+      const twice = await failure(user('gizli@example.test') + user('gizli@example.test'))
+      expect(twice).toMatch(/app_user_email_key/)
+      expect(twice).not.toMatch(/gizli|detail/)
+      const row = await failure(
+        `create table fails (secret text, n int not null); insert into fails values ('MADE-UP', null);`,
+      )
+      expect(row).toMatch(/null value in column "n"/)
+      expect(row).not.toMatch(/MADE-UP|detail/)
+      const check = await failure(
+        `create table fails (secret text, n int check (n > 0)); insert into fails values ('MADE-UP', 0);`,
+      )
+      expect(check).toMatch(/fails_n_check/)
+      expect(check).not.toMatch(/MADE-UP|detail/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('stops when an applied file was changed afterwards', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'qualitek-migrations-'))
     try {

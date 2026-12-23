@@ -37,7 +37,7 @@ async function insert(table: string, overrides: Row): Promise<string> {
 const refused = { ok: false, code: PG.insufficientPrivilege }
 
 describe('operation', () => {
-  it('kind, actor_id, started_at, reverts_operation_id, source_ref, request_id and actor_party_id cannot be rewritten', async () => {
+  it('kind, actor_id, started_at, reverts_operation_id, source_ref, request_id, actor_party_id and definition_version_id cannot be rewritten', async () => {
     await asTenant(async () => {
       const id = tenant.operationId
       for (const [sql, values] of [
@@ -49,6 +49,11 @@ describe('operation', () => {
         ['update operation set request_id = id where id = $1', [id]],
         ['update operation set actor_party_id = $2 where id = $1', [id, tenant.partyId]],
         ['update operation set actor_party_id = null where id = $1', [id]],
+        [
+          'update operation set definition_version_id = $2 where id = $1',
+          [id, tenant.definitionVersionId],
+        ],
+        ['update operation set definition_version_id = null where id = $1', [id]],
       ] as const) {
         expect(await attempt(app, sql, values), sql).toMatchObject(refused)
       }

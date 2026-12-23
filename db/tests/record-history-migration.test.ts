@@ -91,7 +91,9 @@ it('stops where the history holds a change, says so, and changes nothing', async
     await seedTenant(owner)
     const [shape, rows] = [await shapeOf(owner), await rowsOf(owner, 'record_change')]
     expect(rows).toHaveLength(1)
-    await expect(apply()).rejects.toThrow(/0026: record_change içinde satır var/)
+    await expect(apply()).rejects.toThrow(
+      /0026: record_change içinde satır var[\s\S]*\nipucu \/ hint: Karar 0019 §5/,
+    )
     expect(await shapeOf(owner)).toEqual(shape)
     expect(await rowsOf(owner, 'record_change')).toEqual(rows)
     const applied = await owner.query('select 1 from schema_migration where name = $1', [NAME])
@@ -132,12 +134,15 @@ describe('without a change in the history', () => {
       const triggers = SHAPE[6] ?? ''
       const before = (await owner.query(triggers)).rows
       await apply()
-      expect(await rowsOf(owner, 'operation', 'request_id actor_party_id')).toEqual(operations)
+      expect(
+        await rowsOf(owner, 'operation', 'request_id actor_party_id definition_version_id'),
+      ).toEqual(operations)
       expect(await rowsOf(owner, 'record_link')).toEqual(links)
       expect(await rowsOf(owner, 'record_row', 'deleted_at deleted_by')).toEqual(tableRows)
       const { rows } = await owner.query<Row>(
         `select (select count(*)::int from operation
-                  where request_id is not null or actor_party_id is not null) as made_up,
+                  where request_id is not null or actor_party_id is not null
+                     or definition_version_id is not null) as made_up,
                 (select count(*)::int from record_row where deleted_at is null) as live,
                 (select array_agg(key order by key_match) from record) as keys,
                 (select array_agg(key_match order by key_match) from record) as matches`,
@@ -158,7 +163,10 @@ describe('without a change in the history', () => {
         await owner.query('update record set key = $2 where id = $1', [id, key])
       }
       const shape = await shapeOf(owner)
-      await expect(apply()).rejects.toThrow(/record_key_match_live/)
+      await expect(apply()).rejects.toThrow(
+        // which two, or nobody could put it right
+        /record_key_match_live[\s\S]*\nayrıntı \/ detail: Key \(project_id, type, key_match\)=\(.*, w01\)/,
+      )
       expect(await shapeOf(owner)).toEqual(shape)
     })
   })
