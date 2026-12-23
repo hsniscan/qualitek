@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { compileAccess, effectiveAccess, queryPath, RECORD_ACTIONS } from '../src/index.ts'
 import type { Access, LinkStep, Way } from '../src/index.ts'
 import type { JsonObject } from '@qualitek/definition'
-import { person, readRealDefinition } from './support.ts'
+import { change, DEFINITION, person, readRealDefinition } from './support.ts'
 
 const definition = readRealDefinition()
 const compiled = compileAccess(definition)
@@ -303,6 +303,20 @@ function wayText(way: Way): string {
   return `${linksOf(link)} = ${holder} (closed: ${closed})`
 }
 
+/** To which kinds of party the work of a record is given (karar 38); of any other type it cannot be. */
+const GIVEN_TO: Readonly<Record<string, readonly string[]>> = {
+  weld: ['third_party'],
+  test_package: ['third_party'],
+  wpqt_request: ['third_party'],
+}
+
+describe('work that is assigned', () => {
+  it('goes to an inspection company alone, and is of these three types', () => {
+    const found = types.map((t) => [t, compiled.types.get(t)?.assignable ?? []] as const)
+    expect(Object.fromEntries(found.filter(([, kinds]) => kinds.length > 0))).toEqual(GIVEN_TO)
+  })
+})
+
 describe('the records of the narrow roles', () => {
   it.each(Object.entries(WAYS))('%s', (role, expected) => {
     const access = as(role)
@@ -321,45 +335,60 @@ const DUTY_MEETS_READING = [
   ['punch_closure', 'subcon_quality', 'test_package = owner'],
 ]
 
-describe('a duty in a workflow and records that are only read', () => {
-  const list = (v: unknown): readonly JsonObject[] => (Array.isArray(v) ? (v as JsonObject[]) : [])
-  const texts = (v: unknown): readonly string[] => (Array.isArray(v) ? (v as string[]) : [])
-  /** Every role named by a step, a state, a point, a plan or the workflow itself. */
-  function onDuty(id: string, workflow: JsonObject): ReadonlySet<string> {
-    const plans = list((definition['workflows'] as JsonObject)['inspection_plans'])
+const list = (v: unknown): readonly JsonObject[] => (Array.isArray(v) ? (v as JsonObject[]) : [])
+const texts = (v: unknown): readonly string[] => (Array.isArray(v) ? (v as string[]) : [])
+
+/** Every role named by a step, a state, a transition, a point, a plan or the workflow itself, per workflow. */
+function duties(from: JsonObject): readonly (readonly [id: string, type: string, role: string])[] {
+  const { inspection_plans: plans, ...workflows } = from['workflows'] as Record<string, JsonObject>
+  return Object.entries(workflows).flatMap(([id, workflow]) => {
+    const planned = list(plans)
       .filter((plan) => plan['workflow'] === id)
       .flatMap((plan) => Object.values(plan['steps'] as Record<string, JsonObject>))
-    const places = [workflow, ...list(workflow['steps']), ...list(workflow['states']), ...plans]
-    return new Set(
-      places.flatMap((place) => [
-        ...['submit_roles', 'approve_roles', 'revoke_roles'].flatMap((name) => texts(place[name])),
-        ...Object.keys((place['points'] ?? {}) as object),
-      ]),
-    )
-  }
+    const parts = ['steps', 'states', 'transitions'].flatMap((part) => list(workflow[part]))
+    const roles = [workflow, ...parts, ...planned].flatMap((place) => [
+      ...['submit_roles', 'approve_roles', 'revoke_roles', 'roles'].flatMap((k) => texts(place[k])),
+      ...Object.keys((place['points'] ?? {}) as object),
+    ])
+    return [...new Set(roles)].map((role) => [id, workflow['record_type'] as string, role] as const)
+  })
+}
 
+/** Where a role has a duty and a way by which it only reads such records. */
+function dutiesOnOthers(from: JsonObject): readonly (readonly string[])[] {
+  const of = compileAccess(from)
+  return duties(from).flatMap(([id, type, role]) => {
+    const reach = effectiveAccess(of, person([role])).record(type, 'read')?.permits[0]?.reach
+    const ways = reach === undefined || reach === 'all' ? [] : reach
+    return ways
+      .filter(({ kind }) => kind === 'via' || kind === 'shared')
+      .map((way) => [id, role, wayText(way)])
+  })
+}
+
+describe('a duty in a workflow and records that are only read', () => {
   it('meet in these two places: checkStep keeps the role to its own work there', () => {
-    const workflows = Object.entries(definition['workflows'] as Record<string, JsonObject>).filter(
-      ([id]) => id !== 'inspection_plans',
-    )
-    expect(workflows.length).toBeGreaterThan(7)
-    const met = workflows.flatMap(([id, workflow]) =>
-      [...onDuty(id, workflow)].flatMap((role) => {
-        const reach = as(role).record(workflow['record_type'] as string, 'read')?.permits[0]?.reach
-        const ways = reach === undefined || reach === 'all' ? [] : reach
-        return ways
-          .filter(({ kind }) => kind === 'via' || kind === 'shared')
-          .map((way) => [id, role, wayText(way)])
-      }),
-    )
-    expect(met.sort()).toEqual([...DUTY_MEETS_READING].sort())
+    expect(new Set(duties(definition).map(([id]) => id)).size).toBeGreaterThan(7)
+    expect(dutiesOnOthers(definition).toSorted()).toEqual([...DUTY_MEETS_READING].sort())
   })
 
   it('nobody with a duty is without records of their own there: the rule stops no one', () => {
-    for (const [id, workflow] of Object.entries(
-      definition['workflows'] as Record<string, JsonObject>,
-    ).filter(([name]) => name !== 'inspection_plans'))
-      for (const role of onDuty(id, workflow))
-        expect(as(role).step(workflow['record_type'] as string), `${id} ${role}`).not.toBeNull()
+    for (const [id, type, role] of duties(definition))
+      expect(as(role).step(type), `${id} ${role}`).not.toBeNull()
+  })
+
+  it('is found wherever a duty is written, for a transition too (made up)', () => {
+    const call = ['workflows', 'call_flow']
+    // the state chain is put on jobs, which the role also reads through a call sent to it
+    const onJobs = change(DEFINITION, { at: [...call, 'record_type'], set: 'job' })
+    const met = ['call_flow', 'sub', 'call.jobs = second']
+    expect(dutiesOnOthers(onJobs)).not.toContainEqual(met)
+    const roles = ['sub']
+    for (const op of [
+      { at: [...call, 'transitions'], set: [{ from: 'open', to: 'closed', roles }] },
+      { at: [...call, 'states'], set: ['open', { id: 'closed', approve_roles: roles }] },
+      { at: [...call, 'submit_roles'], set: roles },
+    ])
+      expect(dutiesOnOthers(change(onJobs, op)), op.at.join('.')).toContainEqual(met)
   })
 })
