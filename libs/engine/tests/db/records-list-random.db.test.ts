@@ -3,11 +3,27 @@
 // same order. What the person may know is worked out in list-world.ts, without the code under test.
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { clockAt, evaluate, fieldAtPath, readFilter } from '../../src/index.ts'
+import {
+  clockAt,
+  compileAccess,
+  compileRecords,
+  evaluate,
+  fieldAtPath,
+  readFilter,
+} from '../../src/index.ts'
 import type { Condition, FilterField } from '../../src/index.ts'
 import type { JsonValue } from '@qualitek/definition'
-import { count, list, LIST_MODELS, listAccess, rowsOfPage, valuesIn } from './list-world.ts'
+import {
+  count,
+  list,
+  LIST_DEFINITION,
+  LIST_MODELS,
+  listAccess,
+  rowsOfPage,
+  valuesIn,
+} from './list-world.ts'
 import type { Known, Lister, Me } from './list-world.ts'
+import { change } from '../support.ts'
 import { random } from './random-world.ts'
 import type { Random } from './random-world.ts'
 import { addPeople, nameParty, setPeople } from './read-world.ts'
@@ -237,4 +253,146 @@ describe('a filter gives the records evaluate says', () => {
     expect(totals.some).toBeGreaterThan(60)
     expect(totals.refused).toBeGreaterThan(50)
   })
+})
+
+const SETTINGS: Readonly<Record<string, JsonValue>> = {
+  marks: ['paso', '100', 'a_b'],
+  colours: ['red', 'old'],
+  times: ['2026-03-28T21:00:00.000Z', '2026-03-29'],
+  nothing: [],
+  mark: 'PASO',
+  day: '2026-03-29',
+  limit: 5,
+  sure: true,
+}
+/** What a setting stands for, written out. */
+function writtenOut(op: string, name: string): JsonValue {
+  const value = SETTINGS[name] ?? null
+  if (op !== 'in') return value
+  // a list with nothing in it is no value
+  return Array.isArray(value) && value.length === 0 ? [null] : value
+}
+
+/** A filter with settings in the place of some values, and the same one with their values written out. */
+function withSettings(next: Random, filter: object): readonly [object, object] {
+  const pick = picker(next)
+  const [[op, inner] = ['', null]] = Object.entries(filter).filter(([name]) => name !== 'field')
+  if (op === 'not') {
+    const [a, b] = withSettings(next, inner as object)
+    return [{ not: a }, { not: b }]
+  }
+  if (op === 'all' || op === 'any') {
+    const parts = (inner as readonly object[]).map((one) => withSettings(next, one))
+    return [{ [op]: parts.map(([a]) => a) }, { [op]: parts.map(([, b]) => b) }]
+  }
+  if (next() < 0.3) return [filter, filter]
+  const names = Object.keys(SETTINGS).filter((n) => Array.isArray(SETTINGS[n]) === (op === 'in'))
+  const name = pick(names)
+  return [
+    { ...filter, [op]: `settings.${name}` },
+    { ...filter, [op]: writtenOut(op, name) },
+  ]
+}
+
+const label = { tr: 'x', en: 'x' }
+const VIEWS = 120
+
+/** Tables with a random filter of their own: `s…` with settings, `w…` the same one written out. */
+function tablesOf(
+  next: Random,
+  pools: Pools,
+  timeZone: string,
+): { readonly definition: typeof LIST_DEFINITION; readonly wheres: readonly object[] } {
+  const open = (path: string): FilterField | null => {
+    const found = fieldAtPath(LIST_MODELS, 'thing', path)
+    return found && { ...found, linked: true }
+  }
+  const pairs = Array.from({ length: VIEWS * 4 }, () => filterOf(next, pools))
+    // the validator refuses what a person is refused: the order of texts and the like
+    .filter((filter) => readFilter(filter, open, timeZone).ok)
+    .slice(0, VIEWS)
+    .map((filter) => withSettings(next, filter))
+  const view = (where: object): object => ({
+    ...{ type: 'grid', module: 'jobs', record_type: 'thing', label, columns: [], edit: 'none' },
+    where,
+  })
+  const ids = pairs.flatMap((_pair, n) => [`s${String(n)}`, `w${String(n)}`])
+  return {
+    wheres: pairs.map(([where]) => where),
+    definition: change(
+      LIST_DEFINITION,
+      { at: ['modules', 'jobs', 'label'], set: label },
+      { at: ['modules', 'jobs', 'menu'], set: ids },
+      ...pairs.flatMap(([a, b], n) => [
+        { at: ['views', `s${String(n)}`], set: view(a) },
+        { at: ['views', `w${String(n)}`], set: view(b) },
+      ]),
+      ...Object.entries(SETTINGS).map(([name, value]) => ({
+        at: ['project', 'settings', name],
+        set: { label, type: 'text', value },
+      })),
+    ),
+  }
+}
+
+it('the filter of a table gives the records evaluate says, a setting being its value', async () => {
+  const totals = { asked: 0, hidden: 0, some: 0 }
+  for (let seed = 1; seed <= WORLDS; seed += 1) {
+    const next = random(seed * 104_729)
+    const [us, them, me] = [randomUUID(), randomUUID(), randomUUID()]
+    const world: World = await db.project([us, them].map((id) => ({ id, kind: 'subcontractor' })))
+    const timeZone = ZONES[seed % ZONES.length] ?? 'UTC'
+    await db.owner.query('update project set timezone = $2 where id = $1', [
+      world.projectId,
+      timeZone,
+    ])
+    const known = worldOf(next, us, them, me)
+    await addPeople(db.owner, world, known.people)
+    await db.add(world, known.records, known.links)
+    await setPeople(db.owner, known.hands)
+    await db.owner.query('update record set created_at = $2 where project_id = $1', [
+      world.projectId,
+      '2026-03-29T01:00:00.123456Z',
+    ])
+    const pools = {
+      parties: [us, them],
+      people: known.people.map(({ id }) => id),
+      records: known.records.map(({ id }) => id),
+    }
+    const { definition, wheres } = tablesOf(next, pools, timeZone)
+    const compiled = compileAccess(definition)
+    const models = compileRecords(definition)
+    const access = listAccess(['all_things'], { partyId: us }, compiled)
+    const who: Lister = { access, userId: me, models }
+    const { sees, read } = valuesIn(known, { id: me, us: null })
+    const things = known.records.filter((r) => r.type === 'thing' && sees(r))
+    const clock = clockAt(new Date(), timeZone)
+    await db.inScope(world, async (tx) => {
+      for (const [n, where] of wheres.entries()) {
+        const text = `${String(seed)} ${JSON.stringify(where)}`
+        const written = models.views.get(`w${String(n)}`) as Condition
+        const page = await list(tx, world, who, { view: `s${String(n)}` })
+        const counted = await count(tx, world, who, { view: `s${String(n)}` })
+        if (!page.ok) {
+          // a word beside a moment is no moment: nobody is offered the table
+          expect(page, text).toEqual({ ok: false, code: 'not_found' })
+          expect(counted, text).toEqual(page)
+          expect(JSON.stringify(written), text).toContain('"unknown"')
+          totals.hidden += 1
+          continue
+        }
+        const expected = things
+          .filter((r) => evaluate(written, { read: read(r), clock }) === true)
+          .map(({ id }) => id)
+        const ids = page.rows.map(({ id }) => id)
+        expect(ids.toSorted(), text).toEqual(expected.toSorted())
+        expect(counted, text).toEqual({ ok: true, count: expected.length })
+        totals.asked += 1
+        if (expected.length > 0 && expected.length < things.length) totals.some += 1
+      }
+    })
+  }
+  expect(totals.asked).toBeGreaterThan(150)
+  expect(totals.some).toBeGreaterThan(80)
+  expect(totals.hidden).toBeGreaterThan(5)
 })

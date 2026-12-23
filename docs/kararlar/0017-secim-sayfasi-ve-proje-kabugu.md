@@ -359,7 +359,7 @@ Tasarımın sustuğu yerlerde seçilen:
 - Panonun ya da sahnenin çözülemeyen tek parçası sekmeyi kapatmaz, ama günlüğe yazılır; hiçbiri çözülemezse sekme de gizlenir ve yazılır.
 - Adı olmayan modül ve sekme gizlenir ve günlüğe yazılır (`no_name`): web adsız parçayı okuyamaz ve proje sayfası bütünüyle açılmazdı. Doğrulayıcı böyle bir tanımı geçirmez; kural eski ya da elle bozulmuş tanım içindir.
 - Matriste satır ve sütun alanı sorulmaz, yalnız tür sorulur (tablodaki gibi). Eksen alanı kişiye gizliyse matris menüde görünür; onu boş ya da kapalı çizmek matris ekranının işidir (`docs/bekleme-listesi.md`).
-- Süzgecini hiç kimsenin soramayacağı tablo herkesten gizlenir ve günlüğe yazılır (`unreadable_filter`): bilinmeyen alan, başka kayıtlara bakan koşul (`related`) ve değeri bağ olan toplam (İş 5'e kadar süzülemez). Gösterilseydi açılınca süzgeci uygulanamazdı.
+- Süzgecini hiç kimsenin soramayacağı tablo herkesten gizlenir ve günlüğe yazılır (`unreadable_filter`): bilinmeyen alan, başka kayıtlara bakan koşul (`related`), değeri bağ olan toplam (İş 5'e kadar süzülemez) ve listenin SQL'e çeviremediği koşul (`this.x`, `each`, `shares`, saat dilimsiz an; motorda `isListable`). Gösterilseydi açılınca süzgeci uygulanamazdı.
 
 **Deneme senaryosu (2-1):** programı güncelledikten sonra önce `pnpm db:migrate` çalıştırın; yoksa "Projelerim" herkeste hata verir. Yeni bir kişiyle kaydolun, "Firma hesabı oluştur" ile hesabınızı açın: düğme kalkmalı, listenin altında bir kişinin en çok bir firma hesabı açabildiği yazmalı. Adres satırına `/accounts/new` yazın: form yerine nedeni görünmeli. Bugün birden çok hesabı olan bir kişiyle girin: hepsi yerinde durmalı, yalnız düğme olmamalı.
 

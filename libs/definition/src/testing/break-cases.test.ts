@@ -93,12 +93,17 @@ describe('case list', () => {
     const source = (name: string): string =>
       readFileSync(join(ROOT, 'tools', name), 'utf8').replace(/\r\n/g, '\n')
     const [py, tables] = [source('break_tests.py'), source('break_rule_table.py')]
+    const lists = source('break_lists.py')
     const block = (name: string, text = py): string => {
       const start = text.indexOf(`${name}:`)
       return text.slice(start, text.indexOf('\n}', start))
     }
-    const definition = `${block('DEF_EXPECT')}\n${block('RULE_TABLE_EXPECT', tables)}`
-    const defIds = [...definition.matchAll(/(?:^ {4}|, )(\w+): "/gm)].map((m) => m[1])
+    const definition = [
+      block('DEF_EXPECT'),
+      block('RULE_TABLE_EXPECT', tables),
+      block('LIST_EXPECT', lists),
+    ].join('\n')
+    const defIds = [...definition.matchAll(/(?:^ {4}|, )(\w+): f?"/gm)].map((m) => m[1])
     const rawIds = [...block('RAW_EXPECT').matchAll(/^ {4}"(\w+)": /gm)].map((m) => m[1])
     const pkgIds = [...block('PKG_EXPECT').matchAll(/^ {4}(\w+): /gm)].map((m) => m[1])
     const positive = (/^POSITIVE = \[([^\]]*)\]/m.exec(py)?.[1] ?? '')

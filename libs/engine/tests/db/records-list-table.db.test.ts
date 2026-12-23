@@ -24,6 +24,15 @@ const VIEWS = {
   every_thing: table(),
   heavy: table({ field: 'weight', gte: 'settings.heavy_from' }),
   late: table({ all: [{ field: 'day', lt: 'today' }, { not: { field: 'weight', is: null } }] }),
+  // a setting that is a list stands for each of its values
+  named: table({ field: 'mark', in: 'settings.names' }),
+  not_named: table({ not: { field: 'mark', in: 'settings.names' } }),
+  named_in_none: table({ field: 'mark', in: 'settings.no_names' }),
+  after_a_number: table({ field: 'moment', gt: 'settings.heavy_from' }),
+  as_heavy_as_a_name: table({ field: 'weight', in: 'settings.names' }),
+  of_itself: table({ field: 'weight', is: 'this.weight' }),
+  on_today: table({ field: 'day', is: 'today' }),
+  within_today: table({ field: 'moment', is: 'today' }),
   since_today: table({ field: 'moment', gte: 'today' }),
   secrets: table({ field: 'secret', is: null }),
   boxes: table(undefined, 'box'),
@@ -35,6 +44,11 @@ const DEFINITION = change(
   { at: ['modules', 'jobs', 'label'], set: label },
   { at: ['modules', 'jobs', 'menu'], set: Object.keys(VIEWS) },
   { at: ['project', 'settings', 'heavy_from'], set: { label, type: 'number', value: 10 } },
+  {
+    at: ['project', 'settings', 'names'],
+    set: { label, type: 'text_list', value: ['bir', 'iki'] },
+  },
+  { at: ['project', 'settings', 'no_names'], set: { label, type: 'text_list', value: [] } },
   {
     at: ['roles', 'blind'],
     set: role({ records: { thing: ['read'] }, hidden_fields: { thing: ['secret'] } }),
@@ -59,8 +73,8 @@ const thing = (key: string, data: object): ReturnType<typeof record> =>
 beforeEach(async () => {
   world = await db.project([])
   await db.add(world, [
-    thing('HAFİF', { weight: 5, day: day(-3), moment: `${day(-3)}T10:00:00.000Z` }),
-    thing('AĞIR', { weight: 20, day: day(3), moment: `${day(3)}T10:00:00.000Z` }),
+    thing('HAFİF', { mark: 'bir', weight: 5, day: day(-3), moment: `${day(-3)}T10:00:00.000Z` }),
+    thing('AĞIR', { mark: 'üç', weight: 20, day: day(3), moment: `${day(3)}T10:00:00.000Z` }),
     thing('BOŞ', { day: day(-3), secret: 'x' }),
   ])
 })
@@ -96,6 +110,13 @@ describe('the rows of a table', () => {
     ['heavy', ['AĞIR']],
     ['late', ['HAFİF']],
     ['since_today', ['AĞIR']],
+    ['named', ['HAFİF']],
+    ['not_named', ['AĞIR', 'BOŞ']],
+    // nothing in the list is no value: as in evaluate
+    ['named_in_none', ['BOŞ']],
+    // of another type: equal to nothing, and no error of the database
+    ['after_a_number', []],
+    ['as_heavy_as_a_name', []],
   ])('%s: %j', async (view, keys) => {
     const found = await asked({ view })
     expect(typeof found === 'string' ? found : found.toSorted()).toEqual(keys)
@@ -118,6 +139,7 @@ describe('the rows of a table', () => {
     ['every object has it', { view: 'constructor' }, ['every']],
     ['it is in no menu', { view: 'unlisted' }, ['every']],
     ['it is of other records', { view: 'boxes' }, ['every']],
+    ['its filter cannot be asked of a list', { view: 'of_itself' }, ['every']],
     ['it filters by what is hidden', { view: 'secrets' }, ['blind']],
   ])('is not_found where %s', async (_why, request, roles) => {
     expect(await asked(request, roles)).toBe('not_found')
@@ -132,9 +154,37 @@ it('today is a day in the project: without its zone the table is refused, others
   expect(await asked({ view: 'heavy' })).toEqual(['AĞIR'])
 })
 
+// Twenty-six hours apart: at every moment it is another day in one of them than in the other, and than in UTC in one.
+it.each([
+  ['Pacific/Kiritimati', '+14:00'],
+  ['Etc/GMT+12', '-12:00'],
+])('today is the day it is in the project: %s', async (timeZone, offset) => {
+  await db.owner.query('update project set timezone = $2 where id = $1', [
+    world.projectId,
+    timeZone,
+  ])
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone })
+  const begins = Date.parse(`${today}T00:00:00.000${offset}`)
+  const next = begins + 86_400_000
+  const at = (ms: number): object => ({
+    // the day of the wall there, and the moment itself
+    day: new Date(ms).toLocaleDateString('sv-SE', { timeZone }),
+    moment: new Date(ms).toISOString(),
+  })
+  await db.add(world, [
+    thing('DÜN', at(begins - 1)),
+    thing('BUGÜN BAŞI', at(begins)),
+    thing('BUGÜN SONU', at(next - 1)),
+    thing('YARIN', at(next)),
+  ])
+  for (const view of ['on_today', 'within_today'])
+    expect(await asked({ view })).toEqual(['BUGÜN BAŞI', 'BUGÜN SONU'])
+})
+
 it('only the views with a filter have a condition, and it is not changed by anybody', () => {
   expect([...models.views.keys()].filter((id) => Object.hasOwn(VIEWS, id)).toSorted()).toEqual([
-    ...['heavy', 'late', 'secrets', 'since_today'],
+    ...['after_a_number', 'as_heavy_as_a_name', 'heavy', 'late', 'named', 'named_in_none'],
+    ...['not_named', 'of_itself', 'on_today', 'secrets', 'since_today', 'within_today'],
   ])
   expect(Object.isFrozen(models.views.get('heavy'))).toBe(true)
 })

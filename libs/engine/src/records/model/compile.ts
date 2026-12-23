@@ -8,10 +8,9 @@ import { entries, get, keys, obj, strings } from '@qualitek/definition/json'
 import { compileField, compilePart, defsOf, optionsOf } from './compile-field.ts'
 import type { FieldContext, FieldProblem } from './compile-field.ts'
 import { compileKeys } from './compile-key.ts'
-import { compileCondition } from './condition.ts'
 import type { Condition } from './condition.ts'
 import { deepClosed, frozenMap } from './frozen.ts'
-import { pathTypes } from './read-as.ts'
+import { conditionReader, pathTypes } from './read-as.ts'
 import type {
   CompiledRecords,
   GroupField,
@@ -118,15 +117,13 @@ function notReady(
 function viewConditions(
   definition: JsonObject,
   model: AccessModel,
-  settings: JsonObject,
 ): ReadonlyMap<string, Condition> {
-  const asOf = pathTypes(definition, model)
+  const conditionOf = conditionReader(definition, model)
   return frozenMap(
     entries(get(definition, 'views')).flatMap(([id, view]): [string, Condition][] => {
       const [type, where] = [get(view, 'record_type'), get(view, 'where')]
       if (typeof type !== 'string' || where === undefined || !model.recordTypes.has(type)) return []
-      const place = { settings, siblings: new Set<string>(), asOf: asOf(type, null) }
-      return [[id, compileCondition(where, place)]]
+      return [[id, conditionOf(type, where)]]
     }),
   )
 }
@@ -177,7 +174,7 @@ export function compileRecords(
     types: frozenMap(models),
     keyOrder: compiled.order,
     keyUses: compiled.uses,
-    views: viewConditions(definition, model, shared.settings),
+    views: viewConditions(definition, model),
     problems,
   })
 }

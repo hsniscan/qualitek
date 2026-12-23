@@ -3,7 +3,9 @@
  * layer: the modules in their order, and for each tab what has to be open to the person who asks. menu.ts asks it.
  */
 import { arr, entries, get, isObject, isString, strings } from '@qualitek/definition/json'
-import type { JsonObject, JsonValue } from '@qualitek/definition'
+import type { AccessModel, JsonObject, JsonValue } from '@qualitek/definition'
+import { isListable } from '../records/model/condition.ts'
+import { conditionReader } from '../records/model/read-as.ts'
 import { conditionPaths, filteredWorkflows } from './menu-filter.ts'
 import { askedSteps } from './query.ts'
 import type { CompiledAccess } from './types.ts'
@@ -79,6 +81,7 @@ const STEP_EVENT = 'step_event'
 interface Context {
   readonly definition: JsonObject
   readonly compiled: Pick<CompiledAccess, 'types' | 'steps'>
+  readonly conditionOf: ReturnType<typeof conditionReader>
 }
 
 type Needs = readonly ViewNeed[] | ViewFault
@@ -132,7 +135,11 @@ function listNeeds(ctx: Context, view: JsonValue): Needs {
   const paths = where === undefined ? [] : conditionPaths(where)
   if (paths === null) return 'unreadable_filter'
   const state = isQueue ? [get(workflow, 'state_field')] : []
-  return oneNeed(need(ctx, type ?? get(workflow, 'record_type'), [...paths, ...state]))
+  const listed = type ?? get(workflow, 'record_type')
+  const found = need(ctx, listed, [...paths, ...state])
+  if (isString(found) || where === undefined) return oneNeed(found)
+  // every opening of the table would end in an error
+  return isListable(ctx.conditionOf(found.type, where)) ? [found] : 'unreadable_filter'
 }
 
 function metricNeeds(ctx: Context, part: JsonValue): Needs {
@@ -227,9 +234,10 @@ function byOrder([a, left]: [string, JsonValue], [b, right]: [string, JsonValue]
 
 export function compileMenu(
   definition: JsonObject,
+  model: AccessModel,
   compiled: Context['compiled'],
 ): { readonly menu: CompiledMenu; readonly problems: readonly MenuProblem[] } {
-  const ctx: Context = { definition, compiled }
+  const ctx: Context = { definition, compiled, conditionOf: conditionReader(definition, model) }
   const packages = entries(get(get(definition, 'project'), 'packages'))
   const disciplines = new Map(
     packages.flatMap(([id, p]) =>

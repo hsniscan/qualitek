@@ -6,7 +6,7 @@
  */
 import { GROUP_ITEM } from '@qualitek/definition'
 import type { JsonObject, JsonValue } from '@qualitek/definition'
-import { arr, get, has, isObject } from '@qualitek/definition/json'
+import { arr, get, has, isArray, isObject } from '@qualitek/definition/json'
 import { checkDay, checkMoment } from './times.ts'
 import type { ReadAs } from './types.ts'
 
@@ -15,7 +15,7 @@ export type FieldOp = (typeof FIELD_OPS)[number]
 
 /** What a value is compared with. */
 export type Operand =
-  /** Null: "no value"; an array only where a setting is a list. */
+  /** Null: "no value". Never a list: each value of one stands on its own (operandsOf). */
   | { readonly is: 'fixed'; readonly value: JsonValue }
   /** A day beside a moment: the moment counts as the day it falls on in the project. */
   | { readonly is: 'day'; readonly value: string }
@@ -75,6 +75,15 @@ function operand(value: JsonValue, as: ReadAs, { settings, asOf }: ConditionPlac
   return fixed(value, as)
 }
 
+/** A setting that is a list stands for each of its values; one with nothing in it has no value. */
+function operandsOf(value: JsonValue, as: ReadAs, place: ConditionPlace): readonly Operand[] {
+  const one = operand(value, as, place)
+  if (one.is !== 'fixed' || !isArray(one.value)) return [one]
+  return one.value.length === 0
+    ? [{ is: 'fixed', value: null }]
+    : one.value.map((each) => fixed(each, as))
+}
+
 function fieldCondition(c: JsonObject, place: ConditionPlace): Condition {
   const ops = FIELD_OPS.filter((op) => has(c, op))
   const [op] = ops
@@ -86,7 +95,7 @@ function fieldCondition(c: JsonObject, place: ConditionPlace): Condition {
   const value = get(c, op) ?? null
   // a list of values, or the setting that is one
   const values = op === 'in' && Array.isArray(value) ? arr(value) : [value]
-  return { op, path, as, to: values.map((x) => operand(x, as, place)) }
+  return { op, path, as, to: values.flatMap((x) => operandsOf(x, as, place)) }
 }
 
 /** The condition of a definition that has passed the validator; what this engine cannot decide is 'unknown'. */
@@ -97,4 +106,23 @@ export function compileCondition(c: JsonValue, place: ConditionPlace): Condition
   }
   if (has(c, 'not')) return { op: 'not', of: compileCondition(get(c, 'not') ?? null, place) }
   return fieldCondition(c, place)
+}
+
+/**
+ * Whether a list can filter by it (condition-sql.ts). It has no SQL yet for a question over other records or the fields
+ * of the same one, and nobody knows which moment is meant by one without a zone. The validator refuses such a filter of
+ * a view (list-conditions.ts there); a project keeps the definition it was installed with.
+ */
+export function isListable(c: Condition): boolean {
+  switch (c.op) {
+    case 'unknown':
+      return false
+    case 'not':
+      return isListable(c.of)
+    case 'all':
+    case 'any':
+      return c.of.every(isListable)
+    default:
+      return c.to.every(({ is }) => is !== 'unknown' && is !== 'field')
+  }
 }

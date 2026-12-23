@@ -126,6 +126,20 @@ describe('createApiClient.request', () => {
     })
   })
 
+  it.each([
+    ['4', 4],
+    ['soon', null],
+    [null, null],
+  ])('reads how long to wait from the header %j of a busy server', async (said, expected) => {
+    const busy = failure(503, 'service_busy')
+    if (said !== null) busy.headers.set('Retry-After', said)
+    const client = createApiClient({ fetchFn: () => Promise.resolve(busy) })
+    expect(await client.request('POST', '/x', dataSchema, {})).toMatchObject({
+      ok: false,
+      error: { code: 'service_busy', retryAfterSeconds: expected },
+    })
+  })
+
   it('tells subscribers about not_authenticated and stops after unsubscribe', async () => {
     const client = createApiClient({
       fetchFn: () => Promise.resolve(failure(401, 'not_authenticated')),

@@ -1,7 +1,9 @@
 /** What a condition or a filter compares the value of a field as (decision 0019 §1). */
 import { GROUP_ITEM } from '@qualitek/definition'
 import type { AccessField, AccessModel, JsonObject, JsonValue } from '@qualitek/definition'
-import { get, has } from '@qualitek/definition/json'
+import { get, has, obj } from '@qualitek/definition/json'
+import { compileCondition } from './condition.ts'
+import type { Condition } from './condition.ts'
 import type { ReadAs } from './types.ts'
 
 /** By the type of the value (AccessField.type); anything else is compared as it comes. */
@@ -60,4 +62,15 @@ export function pathTypes(
     if (path.endsWith('.label') && !last.path.endsWith('label')) return 'text'
     return part === undefined ? fieldAs(last.type, null, head) : fieldAs(last.type, head, part)
   }
+}
+
+/** Reads the conditions a view asks of the records of a type: its own filter and the ready ones (decision 0021 §3). */
+export function conditionReader(
+  definition: JsonObject,
+  model: AccessModel,
+): (type: string, where: JsonValue) => Condition {
+  const asOf = pathTypes(definition, model)
+  const settings = obj(get(get(definition, 'project'), 'settings'))
+  return (type, where) =>
+    compileCondition(where, { settings, siblings: new Set(), asOf: asOf(type, null) })
 }

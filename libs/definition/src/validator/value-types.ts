@@ -53,7 +53,7 @@ function fullmatch(re: RegExp, s: string): boolean {
   return re.test(s) && !s.endsWith('\n')
 }
 
-function literalProblem(x: Maybe, kind: Kind): string | undefined {
+export function literalProblem(x: Maybe, kind: Kind): string | undefined {
   if (x === null || x === undefined) return undefined
   if (typeof x === 'boolean') {
     return kind === 'boolean'

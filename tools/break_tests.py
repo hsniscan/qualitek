@@ -4,13 +4,15 @@ with the intended check (asserted on the error message, not only on the exit cod
 
 Definition breaks mutate packages/_build/example.definition.json (composed first with tools/compose.py).
 Package breaks mutate a temporary copy of packages/ and run validate.py --package on it.
-The cases of the party access and role field rules are in access_tests.py, those of rule tables in break_rule_table.py."""
+The cases of the party access and role field rules are in access_tests.py, those of rule tables in break_rule_table.py,
+those of what a list can be filtered by in break_lists.py."""
 from __future__ import annotations
 
 import copy, json, os, shutil, subprocess, sys, tempfile
 from typing import Callable
 
 from access_tests import run_access_cases
+from break_lists import LIST_EXPECT, ok_list_filters
 from break_rule_table import RULE_TABLE_EXPECT, ok_rule_table
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -704,7 +706,8 @@ def ok_sod_members(d):  # positive: the same step with two qc engineers
     return "punch raise with two qc engineers and one member in every other role"
 
 
-POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots, ok_places, ok_view_description, ok_rule_table]
+POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots, ok_places, ok_view_description, ok_rule_table,
+            ok_list_filters]
 
 DEF_EXPECT: dict[Callable, str] = {
     b1: "textt", b2: "piping_klass", b3: "no existing role can approve", b4: "cyclic rollup", b5: "weld_log_grid_v2",
@@ -815,6 +818,7 @@ DEF_EXPECT: dict[Callable, str] = {
     l31_import_leading_zero: "imports/subcon_weld_update/columns/WELDER 1: 'welders[00]' does not match",
     l20_place_in_role_list: "roles/read_only/hidden_fields/weld/0: 'welders[0]' does not match",
     **RULE_TABLE_EXPECT,
+    **LIST_EXPECT,
 }
 
 # role member counts passed with --role-members (exact separation-of-duty check)

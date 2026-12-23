@@ -62,6 +62,20 @@ export function withPage(pages: Pages, page: number, { rows }: RowPage, sight: S
   return new Map(near)
 }
 
+/**
+ * What may stay of the pages once the list is known to be shorter, `total` rows long: some of the rows that were read
+ * are gone and the rest have moved up, nobody knows which. Only what is on screen stays, until it is read again, and
+ * nothing past the end.
+ */
+export function pagesAfterLoss(pages: Pages, sight: Sight, total: number): Pages {
+  const inSight = pagesInSight(sight)
+  return new Map(
+    [...pages]
+      .filter(([page]) => inSight.includes(page) && page * PAGE_ROWS < total)
+      .map(([page, rows]) => [page, rows.slice(0, total - page * PAGE_ROWS)] as const),
+  )
+}
+
 /** Where a record stands among the rows that have been read; null when it is not among them. */
 export function placeOf(pages: Pages, id: string): number | null {
   for (const [page, rows] of pages) {

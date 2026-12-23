@@ -40,6 +40,7 @@ const MENU: MenuFixture = {
       { id: 'lift_events', type: 'events', label: named('Asansör olayları'), description: ABOUT },
       { id: 'lift_list', type: 'grid', label: named('Asansör listesi'), description: ABOUT },
       { id: 'lift_plain', type: 'grid', label: named('Asansör kaydı') },
+      { id: 'lift_other', type: 'grid', label: named('Eski asansörler'), description: ABOUT },
     ]),
   ],
 }
@@ -130,6 +131,15 @@ describe('a table of records', () => {
     expect(api.calls.filter(({ key }) => /views|records/.test(key))).toEqual([])
   })
 
+  it('shows that it is reading until its rows are there', async () => {
+    const rows = gate()
+    await open({ [ROWS]: rows.handler })
+    expect(main().querySelector('.grid-progress')).not.toBeNull()
+    await rows.release(page([lift(1)]))
+    expect(cells()).toEqual(['A1', 'kat 1'])
+    expect(main().querySelector('.grid-progress')).toBeNull()
+  })
+
   it('another tab is another table: nothing of the one before is left', async () => {
     const other = gate()
     const api = await open({})
@@ -153,6 +163,16 @@ describe('what the section is for', () => {
     act(() => {
       about.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
+    expect(main().querySelector('.module-info .popover')).toBeNull()
+  })
+
+  it('closes with its tab: the next one is about something else', async () => {
+    const api = await open({})
+    await click(button(tr.module_about))
+    expect(main().querySelector('.module-info .popover')).not.toBeNull()
+    api.routes.set(VIEW.replace('lift_list', 'lift_other'), ok(view({ id: 'lift_other' })))
+    await go(at('m/lifts/lift_other'))
+    expect(button(tr.module_about).getAttribute('aria-expanded')).toBe('false')
     expect(main().querySelector('.module-info .popover')).toBeNull()
   })
 
@@ -239,6 +259,20 @@ describe('rights that changed', () => {
     })
     expect(cells()).toEqual(['A2'])
     expect(status()).toBe('1 kayıt')
+  })
+
+  it('may change again once rows were there: that is another change, and is read anew too', async () => {
+    const late = gate()
+    const api = await open({
+      [VIEW]: inTurn(ok(view()), ok(view({ stamp: 'second' })), ok(view({ stamp: 'third' }))),
+      [ROWS]: inTurn(page([], 'second'), page([lift(1)], 'second'), page([lift(3)], 'third')),
+      [COUNT]: inTurn(count(1, 'second'), late.handler, count(1, 'third')),
+    })
+    expect(cells()).toEqual(['A1', 'kat 1'])
+    await late.release(count(1, 'third'))
+    expect(alertText()).toBe('')
+    expect(cells()).toEqual(['A3', 'kat 3'])
+    expect(api.calledWith(VIEW)).toHaveLength(3)
   })
 
   it('that never agree are said, not asked for without end', async () => {

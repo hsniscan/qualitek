@@ -139,8 +139,6 @@ describe('a hidden field', () => {
       'in one of two parts',
       { any: [{ field: 'note', is: 'x' }, { not: { field: 'cost', gt: 1 } }] },
     ],
-    ['only as the value another is compared with', { field: 'note', is: 'this.cost' }],
-    ['as one of several values', { field: 'note', in: ['x', 'this.cost'] }],
   ])('takes a filter that names it %s', (_name, where) => {
     const saved_filters = [{ label: named('mixed'), where }]
     const closed = hiding({ job: ['cost'] })

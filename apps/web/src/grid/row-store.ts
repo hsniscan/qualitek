@@ -2,6 +2,7 @@ import {
   nextPage,
   PAGE_ROWS,
   pageOf,
+  pagesAfterLoss,
   placeOf,
   rowIn,
   totalAfter,
@@ -147,7 +148,14 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     }
     const known = state.end ?? (state.counted === false ? null : state.counted)
     const total = totalAfter(known, page, answer)
-    change({ pages, old, end: total === state.counted ? state.end : total })
+    const end = total === state.counted ? state.end : total
+    if (total === null || known === null || total >= known) {
+      change({ pages, old, end })
+      return
+    }
+    const kept = pagesAfterLoss(pages, sight ?? TOP, total)
+    const others = [...kept.keys()].filter((other) => other !== page)
+    change({ pages: new Map([...kept, [page, answer.rows]]), old: new Set(others), end: total })
   }
 
   /** `beyond`: a page that was asked for and had nothing; the list ends before it, whatever the count says. */
@@ -157,10 +165,17 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     const counted = await answerOf(source.count)
     if (mine !== counting) return
     isEndLost = false
-    // A page that was read since has said where the list ends.
-    const limit = beyond === undefined ? null : beyond * PAGE_ROWS
-    const end = limit === null ? state.end : counted !== null && counted <= limit ? null : limit
-    change({ counted: counted ?? false, end })
+    if (beyond === undefined) change({ counted: counted ?? false })
+    else {
+      // A page that was read has said where the list ends at the latest.
+      const limit = beyond * PAGE_ROWS
+      const total = Math.min(counted ?? limit, limit)
+      const kept = pagesAfterLoss(state.pages, sight ?? TOP, total)
+      // The empty page stays: without a page nothing would be known of the list.
+      const pages = new Map([...kept, [beyond, []] as const])
+      const end = total === counted ? null : limit
+      change({ counted: counted ?? false, end, pages, old: new Set(pages.keys()) })
+    }
     void ask()
   }
 

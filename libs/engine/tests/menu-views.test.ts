@@ -5,6 +5,7 @@ import type { JsonObject } from '@qualitek/definition'
 import type { FixtureOp } from '@qualitek/definition/testing'
 import { compileAccess, effectiveAccess, menuOf } from '../src/index.ts'
 import type { AccessPerson } from '../src/index.ts'
+import { conditionPaths } from '../src/access/menu-filter.ts'
 import { change, DEFINITION, person, role } from './support.ts'
 
 const label = { tr: 'x', en: 'x' }
@@ -21,6 +22,8 @@ const SPOT_EVENTS = { field: 'workflow', is: 'spot_flow' }
 
 const BASE = change(
   DEFINITION,
+  { at: ['project', 'settings', 'site_codes'], set: { label, type: 'text_list', value: ['a'] } },
+  { at: ['project', 'settings', 'one_code'], set: { label, type: 'text', value: 'a' } },
   { at: ['metrics', 'jobs_all'], set: metric('job') },
   { at: ['metrics', 'spots_all'], set: metric('spot') },
   { at: ['metrics', 'job_events'], set: metric('step_event', JOB_EVENTS) },
@@ -189,8 +192,8 @@ describe('a filter that is always on', () => {
 
   it('on open fields closes nothing', () => {
     expect(filtered(done)).toEqual(WHO)
-    expect(filtered({ field: 'site_code', is: 'settings.anything' })).toEqual(WHO)
-    expect(filtered({ field: 'site_code', in: 'settings.anything' })).toEqual(WHO)
+    expect(filtered({ field: 'site_code', is: 'settings.one_code' })).toEqual(WHO)
+    expect(filtered({ field: 'site_code', in: 'settings.site_codes' })).toEqual(WHO)
     expect(filtered({ field: 'created_at', lt: 'today' })).toEqual(WHO)
     expect(filtered({ field: 'job_state', in: [null, 'open:approved'] })).toEqual(WHO)
   })
@@ -209,19 +212,27 @@ describe('a filter that is always on', () => {
     ['all', { all: [done, note] }],
     ['not', { not: note }],
     ['deep inside', { all: [done, { any: [done, { not: { all: [note] } }] }] }],
-    ['as the value it is compared with', { field: 'site_code', is: 'this.note' }],
-    ['as one of the values', { field: 'site_code', in: ['a', 'this.note'] }],
   ])('wherever it is written: %s', (_name, where) => {
     expect(filtered(where)).toEqual(['owner', 'boss', 'sub', 'boss+viewer'])
   })
 
-  it.each<[string, object]>([
-    ['by path', { field: 'origin.note', is: 'a' }],
-    ['by each', { each: 'origin', field: 'note', is: 'a' }],
-    ['compared', { each: 'origin', field: 'site_code', is: 'item.note' }],
-  ])('on a linked record: %s', (_name, where) => {
+  it('on a linked record', () => {
     // a linked job without a note to see counts as empty, so two roles do not close it (query.ts)
-    expect(filtered(where)).toEqual(['owner', 'boss', 'sub', 'boss+viewer', 'sub+viewer'])
+    const who = ['owner', 'boss', 'sub', 'boss+viewer', 'sub+viewer']
+    expect(filtered({ field: 'origin.note', is: 'a' })).toEqual(who)
+  })
+
+  it.each<[string, JsonObject, readonly string[]]>([
+    ['compared with', { field: 'site_code', is: 'this.note' }, ['site_code', 'note']],
+    ['one of the values', { field: 'site_code', in: ['a', 'this.note'] }, ['site_code', 'note']],
+    ['by each', { each: 'origin', field: 'note', is: 'a' }, ['origin.note']],
+    [
+      ...(['by each, compared'] as const),
+      { each: 'origin', field: 'site_code', is: 'item.note' },
+      ['origin.site_code', 'origin.note'],
+    ],
+  ])('no list runs it yet, and all it reads is known: %s', (_name, where, paths) => {
+    expect(conditionPaths(where)).toEqual(paths)
   })
 
   it('through a link asks the linked type too', () => {
@@ -295,6 +306,21 @@ describe('what cannot be worked out', () => {
       grid({ where: { field: 'note', is: 'source.note' } }),
       'unreadable_filter',
     ],
+    // the list has no SQL for these, and would end in an error each time it is opened
+    ...(
+      [
+        ['by another field of the record', { field: 'note', is: 'this.site_code' }],
+        ['by several, one a field', { not: { field: 'note', in: ['a', 'this.site_code'] } }],
+        ['by the record itself', { field: 'origin', is: 'this' }],
+        ['by each linked record', { all: [{ each: 'origin', field: 'note', is: 'a' }] }],
+        ['by what two lists share', { field: 'crew', shares: 'this.crew' }],
+        ['by a moment without a zone', { field: 'created_at', gt: '2026-01-01T10:00:00' }],
+        ['by a setting that is not there', { field: 'note', is: 'settings.nope' }],
+      ] as const
+    ).map(
+      ([name, where]) =>
+        [`a filter ${name}`, grid({ where }), 'unreadable_filter'] as [string, object, string],
+    ),
     ['a filter that says nothing', grid({ where: {} }), 'unreadable_filter'],
     ['a filter that is null', grid({ where: null }), 'unreadable_filter'],
     ['a view of another module', grid({ module: 'jobs' }), 'other_module'],

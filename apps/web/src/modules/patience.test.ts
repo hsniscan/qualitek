@@ -110,3 +110,17 @@ it('a table that was left is asked for no more, and its last answer is nobody’
   await pass(60_000)
   expect([one.asked(), one.result()]).toEqual([1, null])
 })
+
+it('an answer that comes after the table was left is nobody’s either', async () => {
+  let isOpen = true
+  let answer: (result: ApiResult<string>) => void = () => undefined
+  const ask = (): Promise<ApiResult<string>> =>
+    new Promise((resolve) => {
+      answer = resolve
+    })
+  const asked = askPatiently(ask, () => isOpen)
+  await pass(0)
+  isOpen = false
+  answer(fine)
+  expect(await asked).toBeNull()
+})

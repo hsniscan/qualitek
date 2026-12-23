@@ -596,6 +596,8 @@ Anahtar sırası `key` alanlarının yazıldığı sıradır ve parça parça ka
 
 **Koşul dili.** Koşullar küçük ve kapalı bir sözlükle yazılır: `is`, `is_not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains`, `shares`, `all`, `any`, `not`. Serbest kod yazılamaz; bu, yapay zekânın ürettiği her kuralın otomatik denetlenebilmesini sağlar.
 
+**Tablonun süzgeci daha azını sorar.** Bir tablonun `where` koşulu ve hazır süzgeçleri (`saved_filters`) alanı yalnız sabit değerle, ayarla ya da `today` ile karşılaştırır: `this.x`, `each`, `shares`, `related` ve saat dilimi yazılmamış tarih-saat (`2026-01-01T10:00:00`; doğrusu `2026-01-01T10:00:00Z` ya da yalnız gün) orada reddedilir (karar 0021, "Bilinen sınırlar"). Kurallarda ve toplanan değerlerde hepsi yazılabilir.
+
 ## Göstergeler
 
 Gösterge, adı olan ve tek yerde tanımlanan bir hesaptır. Panolar, raporlar, kayıt kartları ve 3D katmanları göstergeyi adıyla çağırır; aynı sayı her yerde aynı çıkar (QA-3).

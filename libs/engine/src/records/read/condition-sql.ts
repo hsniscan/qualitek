@@ -10,7 +10,9 @@ import { ALWAYS, both, either, NEVER } from '../../access/sql-parts.ts'
 import type { Condition as SqlCondition, Fragment } from '../../access/sql-parts.ts'
 import type { Condition, FieldOp, Operand } from '../model/condition.ts'
 import { FROM, foldKey, TO } from '../model/fold.ts'
+import { rowId } from '../model/ids.ts'
 import { JOINERS, withoutJoiners } from '../model/text.ts'
+import { checkMoment } from '../model/times.ts'
 import type { ReadAs } from '../model/types.ts'
 
 type Value = RawBuilder<unknown>
@@ -33,13 +35,35 @@ const TYPES: Readonly<Partial<Record<Exclude<ReadAs, null>, string>>> = {
   number: 'numeric',
 }
 
-/** A person writes constants. `today` of a view has its day by now (onDay); no
- * view of the ready packages compares two fields of a row (`this.x`), and a list of one that does is an error. */
+/** A person writes constants. `today` of a view has its day by now (onDay), and a view whose filter asks for more than
+ * constants is offered to nobody (isListable). */
 function knownOnly(to: readonly Operand[]): readonly Known[] {
   return to.map((operand) => {
     if (operand.is === 'fixed' || operand.is === 'day') return operand
     throw new Error(`condition: '${operand.is}' is no constant`)
   })
+}
+
+/**
+ * Whether a value of the field can be this one. A person's filter has been asked already; what a definition writes may
+ * be of another type (a number beside a moment), which is equal to nothing, as in evaluate, and no error of the database.
+ */
+function isOf(as: ReadAs, value: JsonValue): boolean {
+  switch (as) {
+    case null:
+      return false
+    case 'any':
+      return value !== null && typeof value !== 'object'
+    case 'number':
+    case 'boolean':
+      return typeof value === as
+    case 'datetime':
+      return typeof value === 'string' && checkMoment(value) === value
+    case 'link':
+      return value !== null && rowId(value) === value
+    default:
+      return typeof value === 'string'
+  }
 }
 
 const parameter = (value: JsonValue): string =>
@@ -55,7 +79,7 @@ function sidesOf(
 ): (value: Value) => SqlCondition {
   const type = TYPES[as ?? 'any'] ?? 'text'
   const days = to.filter(({ is }) => is === 'day')
-  const rest = to.filter(({ is, value }) => is === 'fixed' && value !== null)
+  const rest = to.filter(({ is, value }) => is === 'fixed' && isOf(as, value))
   return (value) =>
     either([
       ...(rest.length === 0 ? [] : [test(value, listed(rest, type))]),
@@ -93,6 +117,7 @@ export const foldedText = (text: Fragment): Fragment =>
 
 function hasPart(to: readonly Known[]): (value: Value) => SqlCondition {
   const parts = to
+    .filter(({ value }) => isOf('text', value))
     .map(({ value }) => foldKey(withoutJoiners(parameter(value))))
     // to look for nothing finds nothing
     .filter((part) => part !== '')
