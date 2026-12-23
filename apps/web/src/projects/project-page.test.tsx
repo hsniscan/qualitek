@@ -199,6 +199,38 @@ describe('while the project is read, and when it cannot be', () => {
     },
   )
 
+  it('leads the focus on to the page that comes after a retry, also when that fails first', async () => {
+    const api = await openProject(networkDown, { path: SETTINGS })
+    const retry = async (): Promise<void> => {
+      button(tr.retry).focus()
+      await click(button(tr.retry))
+    }
+    await retry()
+    expect(document.activeElement).toBe(getContainer().querySelector('h1'))
+    expect(heading()).toBe(tr.project_label)
+    api.routes.set(KEY, ok(installedAnswer()))
+    await retry()
+    expect(heading()).toBe(tr.settings_heading)
+    expect(document.activeElement).toBe(getContainer().querySelector('h1'))
+  })
+
+  it.each(['m/tiles', 'people', 'roles', 'settings'])(
+    'is called the same in the tab and on the page at /%s',
+    async (rest) => {
+      const held = gate()
+      const api = await openProject(held.handler, { path: `${projectPath(PROJECT_1)}/${rest}` })
+      // Before it is read nobody knows whether the section is there.
+      expect(document.title).not.toContain(tr.module_label)
+      await held.release(networkDown)
+      expect(heading()).toBe(tr.project_label)
+      expect(document.title).toBe(`${tr.project_label} – ${tr.app_title}`)
+      api.routes.set(KEY, ok(installedAnswer()))
+      await click(button(tr.retry))
+      expect(document.title).toBe(`${heading()} – ${tr.app_title}`)
+      expect(heading()).not.toBe(tr.project_label)
+    },
+  )
+
   it('treats an unexpected answer as unknown_error', async () => {
     await openProject(ok({ project: { id: PROJECT_1 }, access }))
 

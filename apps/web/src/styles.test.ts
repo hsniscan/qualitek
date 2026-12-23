@@ -345,6 +345,16 @@ describe('layout the browser alone can show, held to its rules', () => {
     expect(values('.content > .alert:first-child', 'position', WIDE)).toEqual(['sticky'])
   })
 
+  // A phone may cut the list exactly between two lines: nothing else would say that there is more.
+  it('fades the last line of a menu that goes on below, where the browser can tell', () => {
+    const CAN = '@supports (animation-timeline: scroll())'
+    expect(values('.menu-modules', 'animation', CAN)).toEqual(['more-below linear both'])
+    expect(values('.menu-modules', 'animation-timeline', CAN)).toEqual(['scroll(self)'])
+    // The focus is brought above the part that fades.
+    expect(values('.menu-modules', 'scroll-padding-bottom', CAN)).toEqual(['28px'])
+    expect(css).toMatch(/@keyframes more-below \{[^@]*100% \{\s*mask-image: none;/)
+  })
+
   it('cuts long names and emails instead of widening the frame', () => {
     for (const selector of [
       '.account-name',

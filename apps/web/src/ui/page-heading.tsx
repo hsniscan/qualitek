@@ -20,9 +20,15 @@ export function cancelHeadingFocus(): void {
 /**
  * The focused element is about to leave the page together with what it stands in (a retry button):
  * focus goes to the heading of its place, which stays, or to the page's; where there is none yet,
- * to the one that comes.
+ * to the one that comes. In a list that opens from a button it goes to that button: anywhere else it
+ * would close the list, and behind the menu of a phone it could not even arrive.
  */
 export function leaveFocusAtHeading(leaving: Element): void {
+  const opener = leaving.closest('.popover')?.previousElementSibling
+  if (opener instanceof HTMLElement) {
+    opener.focus()
+    return
+  }
   const place = leaving.closest('section[aria-labelledby], fieldset')
   const headingId = place?.getAttribute('aria-labelledby') ?? null
   const heading =

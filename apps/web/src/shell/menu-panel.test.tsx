@@ -1,10 +1,19 @@
 import { act } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { messages } from '../messages.ts'
 import { projectPath } from '../routing/routing.ts'
 import { installedAnswer, PROJECT_1, projectDetail } from '../test/fixtures.ts'
-import { button, click, goBack, networkDown, setupDom } from '../test/harness.tsx'
-import { at, go, menuLines, openShell, SETTINGS, TWO_LINES, withMenu } from './test-support.ts'
+import { button, click, fail, gate, goBack, networkDown, ok, setupDom } from '../test/harness.tsx'
+import {
+  at,
+  go,
+  HOME,
+  menuLines,
+  openShell,
+  SETTINGS,
+  TWO_LINES,
+  withMenu,
+} from './test-support.ts'
 
 // The menu on a phone (decision 0017, section 11): a row on top, and a panel over the whole screen.
 // Which of the two menus is seen is a matter of the style sheet; both are in the document here.
@@ -124,6 +133,52 @@ describe('the panel', () => {
     expect(escape.defaultPrevented).toBe(true)
     expect(list.getAttribute('aria-expanded')).toBe('false')
     expect(panel()?.open).toBe(true)
+  })
+
+  it('keeps the list of projects open, and the focus in the panel, when it is read again', async () => {
+    const held = gate()
+    const api = await openShell(installedAnswer(), {
+      routes: { [HOME]: fail(503, 'service_busy') },
+    })
+    await openPanel()
+    const list = inPanel(`Proje değiştir: ${projectDetail().name}, Örnek Yapı`)
+    await click(list)
+    api.routes.set(HOME, held.handler)
+    const retry = inPanel(tr.retry)
+    retry.focus()
+    await click(retry)
+    expect(list.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(list)
+    await held.release(ok({ canCreateAccount: false, accounts: [] }))
+    expect(list.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  // A tablet turned on its side: the panel would be out of sight and still hold the page.
+  it('closes when the window becomes wide enough for the menu beside the page', async () => {
+    const watchers = new Set<() => void>()
+    const wide = {
+      matches: false,
+      addEventListener: (_type: string, watcher: () => void) => watchers.add(watcher),
+      removeEventListener: (_type: string, watcher: () => void) => watchers.delete(watcher),
+    }
+    vi.stubGlobal('matchMedia', () => wide)
+    try {
+      await openShell(installedAnswer())
+      await openPanel()
+      const change = (matches: boolean): void => {
+        wide.matches = matches
+        act(() => {
+          for (const watcher of [...watchers]) watcher()
+        })
+      }
+      change(false)
+      expect(panel()?.open).toBe(true)
+      change(true)
+      expect(panel()).toBeNull()
+      expect(watchers.size).toBe(0)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('says in the panel why signing out did not work', async () => {

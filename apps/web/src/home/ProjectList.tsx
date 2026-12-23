@@ -8,9 +8,10 @@ import { followLink, PATHS } from '../routing/routing.ts'
 import { PlusIcon } from '../ui/icons.tsx'
 import { LinkButton } from '../ui/parts.tsx'
 import { AccountSection } from './AccountSection.tsx'
-import { countProjects, needsSearch, projectFinder } from './find-projects.ts'
+import { countProjects, projectFinder } from './find-projects.ts'
 import { ProjectSearch } from './ProjectSearch.tsx'
 import { SharedProjects } from './SharedProjects.tsx'
+import { useSearchOffered } from './use-search-offered.ts'
 
 function EmptyState({ t }: { readonly t: Translate }): ReactElement {
   return (
@@ -83,7 +84,7 @@ export function ProjectList({
   }, [accounts])
 
   // Without the field nothing may be left out: nobody could see why.
-  const withSearch = needsSearch(accounts)
+  const withSearch = useSearchOffered(accounts)
   // A letter is on screen at once; a list of thousands may follow a moment later.
   const wanted = useDeferredValue(withSearch ? query : '')
   const find = useMemo(() => projectFinder(accounts, locale), [accounts, locale])

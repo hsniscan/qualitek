@@ -90,7 +90,8 @@ describe('another person signs in while this tab is open', () => {
     expect(text()).toContain(userB.displayName)
     expect(text()).toContain('İkinci Firma')
     expectNothingOfA()
-    expect(api.calledWith('GET /api/projects')).toHaveLength(2)
+    // The first person's, the same once more on the way back to the tab, and the second person's.
+    expect(api.calledWith('GET /api/projects')).toHaveLength(3)
   })
 
   it('keeps the loaded list when the check answers the same person', async () => {
@@ -103,7 +104,8 @@ describe('another person signs in while this tab is open', () => {
     await flush()
 
     expect(text()).toContain('Birinci Firma')
-    expect(api.calledWith('GET /api/projects')).toHaveLength(1)
+    // Read again without a sign (decision 0017, section 6).
+    expect(api.calledWith('GET /api/projects')).toHaveLength(2)
   })
 })
 

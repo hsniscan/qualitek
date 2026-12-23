@@ -50,7 +50,7 @@ Seçenek resimlerindeki giriş kenarı (`#BFC7D8`) kullanılmaz: beyazda 3:1'in 
 - 4 piksellik aralık ızgarası; etiketin içindeki nokta aralığı (6) ayrıktır.
 - Köşeler: sayfa ve giriş kartı 24, pencere 18, kart 14 ile 16, düğme, giriş ve menü öğesi 10, durum etiketi 8. Dar ekranda sayfanın ve giriş kartının köşesi 18.
 - Düğme ve giriş yüksekliği 40, dokunmatik ekranda 44; menü öğesi 44, projenin menüsünde fareyle 36 (karar 0017 §5: on dört modül 900 piksellik pencereye sığar); tablo satırı 40; proje satırı en az 60.
-- Gölge yalnız sayfanın üstünde açılan pencerede ve listede. Kartlar gölgeyle değil ince çizgiyle ayrılır. Gradyan yok.
+- Gölge yalnız sayfanın üstünde açılan pencerede ve listede. Kartlar gölgeyle değil ince çizgiyle ayrılır. Süs için gradyan yok; tek istisna, altında başka bölüm kalan menünün solan son satırıdır (karar 0017, 2-4 notları).
 
 ### 4. Kabuk
 

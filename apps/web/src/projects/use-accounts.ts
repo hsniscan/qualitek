@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiError } from '../api/contract.ts'
 import type { AccountList, ProjectsClient } from '../api/projects-client.ts'
+import { useTabReturn } from '../ui/use-tab-return.ts'
 
 // The signed-in person's company accounts and projects, held while they are signed in. Pages ask
 // with ensure(); the list is fetched once and again only after invalidate() (a create) or a
-// retry. No global state library: App owns one of these and passes it down.
+// retry. A list that has been read is read again without a sign when the person comes back to the tab
+// (decision 0017, section 6): they may have been let into a project meanwhile. No global state library: App owns one of these and passes it down.
 
 export type AccountsState =
   | { readonly kind: 'idle' }
@@ -26,10 +28,12 @@ const IDLE: AccountsState = { kind: 'idle' }
 
 export function useAccounts(client: ProjectsClient): AccountsStore {
   const [state, setState] = useState<AccountsState>(IDLE)
-  // The kind is also kept in a ref, so two ensure() calls in one render start one request.
-  const kind = useRef<AccountsState['kind']>('idle')
+  // Also kept in a ref, so two ensure() calls in one render start one request.
+  const now = useRef<AccountsState>(IDLE)
   // Each request has a number; only the latest one may write its answer.
   const latest = useRef(0)
+  /** The number of the last renewal that has no answer yet. */
+  const renewing = useRef(0)
   const mounted = useRef(true)
 
   useEffect(() => {
@@ -40,7 +44,7 @@ export function useAccounts(client: ProjectsClient): AccountsStore {
   }, [])
 
   const update = useCallback((next: AccountsState) => {
-    kind.current = next.kind
+    now.current = next
     setState(next)
   }, [])
 
@@ -55,13 +59,28 @@ export function useAccounts(client: ProjectsClient): AccountsStore {
   }, [client, update])
 
   const ensure = useCallback(() => {
-    if (kind.current === 'idle') reload()
+    if (now.current.kind === 'idle') reload()
   }, [reload])
 
   const invalidate = useCallback(() => {
     latest.current += 1
     update(IDLE)
   }, [update])
+
+  const renew = useCallback(() => {
+    if (now.current.kind !== 'ready' || renewing.current === latest.current) return
+    latest.current += 1
+    const request = latest.current
+    renewing.current = request
+    void client.list().then((result) => {
+      if (renewing.current === request) renewing.current = 0
+      if (!mounted.current || request !== latest.current || !result.ok) return
+      const next: AccountsState = { kind: 'ready', ...result.data }
+      // Mostly nothing has changed, and thousands of rows need not be drawn again.
+      if (JSON.stringify(next) !== JSON.stringify(now.current)) update(next)
+    })
+  }, [client, update])
+  useTabReturn(renew)
 
   return { state, ensure, reload, invalidate }
 }

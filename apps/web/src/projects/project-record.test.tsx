@@ -119,7 +119,8 @@ describe('coming back to the tab', () => {
     expect(document.activeElement).toBe(getContainer().querySelector('h1'))
 
     await click(link(tr.back_to_projects) ?? button('none'))
-    expect(count(api, HOME)).toBe(2)
+    // Before, on the way back to the tab, and because the project is gone.
+    expect(count(api, HOME)).toBe(3)
     expect(link(projectSummary().name)).toBeUndefined()
   })
 

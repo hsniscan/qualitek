@@ -129,7 +129,10 @@ describe('without anything to open', () => {
   it('says that the modules come with the packages while there are none', async () => {
     const answer = { ...pendingAnswer(), access: { ...memberAccess, permissions: undefined } }
     await openShell(ok(answer))
-    expect(menuLines()).toEqual([tr.menu_setup_pending, tr.settings_heading])
+    expect(menuLines()).toEqual([
+      'Projenin bölümleri, hazır paket kurulunca gelir.',
+      tr.settings_heading,
+    ])
   })
 })
 

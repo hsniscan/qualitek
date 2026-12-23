@@ -122,6 +122,29 @@ describe('the list', () => {
     expect(words('li')).toHaveLength(3)
   })
 
+  it.each(['the mouse', 'the keyboard'])(
+    'stays open, with the focus on its button, when it is read again with %s',
+    async (way) => {
+      const api = await openList(networkDown)
+      const held = gate()
+      api.routes.set(HOME, held.handler)
+      const retry = button(tr.retry)
+      retry.focus()
+      // The keyboard presses it with a click alone; the button is gone before that has ended.
+      if (way === 'the mouse') {
+        act(() => {
+          retry.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+        })
+      }
+      await click(retry)
+      expect(popover()?.querySelector('[aria-busy="true"]')).not.toBeNull()
+      expect(document.activeElement).toBe(opener())
+      await held.release(list(own))
+      expect(words('li')).toHaveLength(3)
+      expect(document.activeElement).toBe(opener())
+    },
+  )
+
   it('shows nothing of an account whose projects are closed', async () => {
     await openList(list(own, { ...shared, status: 'suspended' }))
     expect(words('.popover-group')).toEqual(['Örnek Yapı'])

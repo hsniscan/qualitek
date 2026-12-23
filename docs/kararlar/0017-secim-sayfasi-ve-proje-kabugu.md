@@ -1,6 +1,6 @@
 # 0017: Seçim sayfası, proje kabuğu ve firma hesabının sayfası
 
-Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1 ile 2-4 arası kodlandı (23 Aralık 2026; ilk üçü tarafsız denetimden geçti), 2-5 kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
+Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1 ile 2-4 arası kodlandı (23 Aralık 2026) ve tarafsız denetimden geçti, 2-5 kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
 
 Onaylanan resimlerde iş kolu tek iken de açılır liste çizilidir; o çizim iki iş kollu hali gösterir. Tek iş kolunda kural §5'tedir: yalnız adı yazar.
 
@@ -75,7 +75,7 @@ Bugünkü adreslerin hepsi yaşar ve aynı işi görür. Yeniler:
 | Firma hesabı var, projesi yok | Hesap kartı, "Bu firma hesabında henüz proje yok" ve "Yeni proje" |
 | Yalnız davetli | Yalnız "Davet edildiğim projeler" |
 | Tek proje | Yine seçim sayfası (52. karar) |
-| Kurulum bekleyen proje | "Kurulum bekliyor" etiketi. Girince menüde modül yerine "Modüller, hazır paket kurulunca gelir" yazar. Hesap sahibi paketleri seçer, öteki kişi "Hesap sahibinin hazır paketleri kurması bekleniyor" okur |
+| Kurulum bekleyen proje | "Kurulum bekliyor" etiketi. Girince menüde modül yerine "Projenin bölümleri, hazır paket kurulunca gelir" yazar. Hesap sahibi paketleri seçer, öteki kişi "Hesap sahibinin hazır paketleri kurması bekleniyor" okur |
 | Arşivli proje | Kartın sonunda kapalı "Arşivlenen projeler (n)" başlığında. Girilebilir; menü aynıdır, sayfanın üstünde "Bu proje arşivlendi; kayıtlar okunur, değiştirilemez" şeridi durur. Yazma düğmeleri `project.status` ile gizlenir, çünkü `permissions` projenin durumunu taşımaz (karar 0014 §15) |
 | Askıdaki ya da kapalı firma hesabı | Sahibine bugünkü gibi: etiket ve "projeleri gösterilmiyor". Davetliye sunucu bu hesabı hiç göndermez; projesi listeden düşer (2-3 notları) |
 | Birden çok firma hesabının sahibi | Hesap başına bir kart, hepsi "Firmamın projeleri" altında |
@@ -361,7 +361,7 @@ Tasarımın sustuğu yerlerde seçilen:
 - Birden çok projede olan kişinin yanında projelerin adı değil sayısı yazar ("3 proje"). Beşten çok kişi varsa listede olmayanların sayısı yazılır.
 - Davet eden firma hesabı askıya alınır ya da kapanırsa sunucu o hesabı ve projelerini davetliye göndermez (`app_my_accounts`); proje listesinden sessizce düşer. Başka projesi olmayan davetli boş durumu görür. Boş durum bu yüzden davet edilene ayrıca seslenir: firma hesabı açması gerekmediğini ve göremediği proje için davet edene sorması gerektiğini söyler; yoksa tek hesap açma hakkını boşuna harcardı. Nedenin kendisini söylemek sunucu işidir (`docs/bekleme-listesi.md`). 2-5 boş durumu yeniden çizerken bu cümleyi korur.
 - Arama metni projeye girip dönünce durur; sayfa yenilenince silinir. "Yeni proje"den vazgeçen, firma hesabının sayfasından geldiyse oraya döner. "Yeniden dene"ye basınca odak bölümün ya da sayfanın başlığına geçer (bütün sayfalarda).
-- **2-4'e kalan soru:** açık duran sekmede proje listesi tazelenmez. Hesap sahibi yapılan ya da yeni projeye alınan kişi, sayfayı yenileyene kadar eski listeyi görür. §6'daki sessiz tazeleme yalnız proje kaydını kapsar; seçim listesinin de (sekmeye dönünce) kapsama girip girmeyeceği 2-4'te karara bağlanır.
+- **Açık duran sekmede proje listesi de tazelenir** (2-4'te karara bağlandı): kişi sekmeye dönünce liste, §6'daki proje kaydı gibi sessizce yeniden okunur. Başka yerde davete katılan ya da hesap sahibi yapılan kişi sayfayı yenilemeden görür. Yalnız daha önce okunmuş liste sorulur, aynı anda tek istek gider, ağ hatasında ekrandaki kalır. Yazılmakta olan arama ve odak bozulmaz: liste kısalsa da arama kutusu, sayfa açık kaldıkça yerinde durur.
 - Web `canCreateAccount` alanını artık zorunlu okur (§8).
 - Kart başlığı tek satıra sığmayan telefonda (320 piksel) iki düğme alt alta durur.
 
@@ -389,6 +389,9 @@ Tasarımın sustuğu yerlerde seçilen:
 - **Değiştiricide** kendi hesaplarının projeleri hesabın adı altında, ötekiler "Davet edildiğim projeler" altında ve firma hesabının adıyla durur. Arşivlenenler grubun sonundadır; yalnız olağan dışı durum ("Arşivlendi", "Kurulum bekliyor") yazar.
 - **Telefonda ve alçak pencerede açılan liste menünün içinde yer açar**, üstüne binmez. Dışarı dokunuş listeyi dokunuş bitince kapatır; başında kapatsaydı altındaki öğeler parmağın altından kayar, başka modül açılırdı.
 - **Menü sığmazsa** açık modül kendiliğinden görünür yere kayar (sayfa yenilenince ve geri düğmesinde).
+- **Menünün altında başka bölüm varsa** görünen son satır solar, sona gelince solma kalkar. Telefon menüyü tam iki satırın arasından kesebilir; o zaman aşağıda bölüm olduğu anlaşılmıyordu. Destekleyen tarayıcıda çalışır, ötekinde ve "hareketi azalt" ayarında menü eskisi gibi görünür.
+- **Kurulum yarıda kalınca da** yeni proje formu geçmişte kalmaz (`replace`); geri düğmesiyle dönülüp yeniden gönderilseydi ikinci proje açılırdı.
+- **"Yeniden dene"** açılan bir listenin içindeyse odak listenin düğmesine geçer ve liste açık kalır; proje okunamadıysa odak, gelen sayfanın başlığına geçer. Okunamayan projede sekme de başlık da "Proje" der.
 - Açık modülü kapanan kişi (rolü değişti) aynı "bulunamadı" iletisini okur; menü düzelmiş olarak yerinde durur.
 
 Süreler (derlenmiş web, gerçek sunucu ve veri tabanı, geliştirme makinesinde Chrome, yedi denemenin ortancası; basıştan sonucun çizildiği kareye kadar). Parantez içi, işlemci dört kat yavaşlatılmışken:
