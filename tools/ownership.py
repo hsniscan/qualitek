@@ -24,6 +24,7 @@ import re
 from typing import Any, Iterable, Iterator
 
 from id_checks import bad_id_message, bad_ids, duplicate_ids
+from lookups import match_field, row_fields
 from engine_fields import workflow_field_module
 from parts import INNER_PARTS, Part, iter_parts, part_where
 from validate import Validator
@@ -115,9 +116,9 @@ def direct_field_refs(part: Part, sub: dict) -> Iterator[Ref]:
 def rule_field_refs(rule: dict) -> Iterator[Ref]:
     rt = rule.get("record_type")
     lookup = rule.get("lookup") or {}
-    for f in lookup.get("match", []):
-        yield ("field", rt, f)
-        yield ("field", lookup.get("table"), f)
+    for m in lookup.get("match", []):
+        yield ("field", rt, match_field(m))
+        yield from (("field", lookup.get("table"), f) for f in row_fields(m))
     if rule.get("exception_field"):
         yield ("field", rt, rule["exception_field"])
     for a in rule.get("do", []):

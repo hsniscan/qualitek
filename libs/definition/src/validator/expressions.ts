@@ -54,9 +54,12 @@ export function checkExpression(
   return mrefs
 }
 
-const LABEL_KEYS = new Set(['label', 'message', 'help', 'description'])
+const LABEL_KEYS = new Set([
+  ...['label', 'message', 'help', 'description'],
+  ...['short', 'empty_label', 'empty'],
+])
 
-function checkLabel(v: State, where: string, label: JsonValue): void {
+export function checkLabel(v: State, where: string, label: JsonValue): void {
   const missing = arr(v.langs).filter((l) => !(isString(l) && has(label, l)))
   if (missing.length > 0)
     err(v, where, 'label_missing_language', `missing label language(s) ${repr(missing)}`)

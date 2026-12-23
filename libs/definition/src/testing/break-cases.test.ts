@@ -90,12 +90,15 @@ describe('package-folder cases (tools/break_tests.py PKG_EXPECT)', () => {
 
 describe('case list', () => {
   it('holds the same ids as tools/break_tests.py', () => {
-    const py = readFileSync(join(ROOT, 'tools', 'break_tests.py'), 'utf8').replace(/\r\n/g, '\n')
-    const block = (name: string): string => {
-      const start = py.indexOf(`${name}:`)
-      return py.slice(start, py.indexOf('\n}', start))
+    const source = (name: string): string =>
+      readFileSync(join(ROOT, 'tools', name), 'utf8').replace(/\r\n/g, '\n')
+    const [py, tables] = [source('break_tests.py'), source('break_rule_table.py')]
+    const block = (name: string, text = py): string => {
+      const start = text.indexOf(`${name}:`)
+      return text.slice(start, text.indexOf('\n}', start))
     }
-    const defIds = [...block('DEF_EXPECT').matchAll(/(?:^ {4}|, )(\w+): "/gm)].map((m) => m[1])
+    const definition = `${block('DEF_EXPECT')}\n${block('RULE_TABLE_EXPECT', tables)}`
+    const defIds = [...definition.matchAll(/(?:^ {4}|, )(\w+): "/gm)].map((m) => m[1])
     const rawIds = [...block('RAW_EXPECT').matchAll(/^ {4}"(\w+)": /gm)].map((m) => m[1])
     const pkgIds = [...block('PKG_EXPECT').matchAll(/^ {4}(\w+): /gm)].map((m) => m[1])
     const positive = (/^POSITIVE = \[([^\]]*)\]/m.exec(py)?.[1] ?? '')

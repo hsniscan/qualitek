@@ -20,7 +20,14 @@ interface Site {
   readonly is: 'ids' | 'keys'
 }
 
-const isId = (node: JsonValue | undefined): boolean => node !== undefined && defOf(node) === 'id'
+/** An id, or a choice of forms one of which is an id. */
+function isId(node: JsonValue | undefined): boolean {
+  if (node === undefined) return false
+  const def = defOf(node)
+  if (def === 'id') return true
+  const forms = def === undefined ? node : defs[def]
+  return ['oneOf', 'anyOf'].some((key) => arr(get(forms, key)).some((one) => defOf(one) === 'id'))
+}
 
 /** A field holds fields and a condition conditions, without end. Fields in a field are as deep as the validator goes. */
 const tooDeep = (def: string, inside: readonly string[]): boolean =>
@@ -62,7 +69,8 @@ const OTHER: Readonly<Record<string, string>> = {
   'modules/*/menu': 'views',
   'record_types/*/key': 'fields',
   'workflows/*/steps/*/requires': 'steps',
-  'rules/*/lookup/match': 'columns of a table',
+  'workflows/*/states': 'states',
+  'rules/*/lookup/match': 'fields',
   'views/*/imports': 'imports',
   'views/*/actions': 'actions',
   'views/*/layers': 'layers',
