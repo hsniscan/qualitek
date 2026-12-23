@@ -31,7 +31,9 @@ import { useAccounts } from './projects/use-accounts.ts'
 import type { InstallAttempt } from './projects/use-setup.ts'
 import { RolesPage } from './roles/RolesPage.tsx'
 import {
+  accountPath,
   navigate,
+  PATHS,
   resolveRoute,
   useLocation,
   type Page,
@@ -264,6 +266,17 @@ const inProject = (page: Page): boolean =>
   page.name === 'projectRoles' ||
   (page.name === 'notFound' && page.what === 'project')
 
+/** The page the person was on before this one; null on the first. */
+function usePageBefore(page: Page): Page | null {
+  const [visit, setVisit] = useState<{ readonly now: Page; readonly before: Page | null }>({
+    now: page,
+    before: null,
+  })
+  if (pageKey(visit.now, 'signedIn') === pageKey(page, 'signedIn')) return visit.before
+  setVisit({ now: page, before: visit.now })
+  return visit.now
+}
+
 /** Everything behind sign-in. Mounted only while signed in, so the list goes with the session. */
 function SignedIn(props: SignedInProps): ReactElement {
   const { t, user, page, onSignOut, projects, people, roles, invitations, loadHealth } = props
@@ -272,6 +285,8 @@ function SignedIn(props: SignedInProps): ReactElement {
   const forgetAttempt = useCallback(() => {
     setAttempt(null)
   }, [])
+  const [query, setQuery] = useState('')
+  const from = usePageBefore(page)
   const { locale } = user
   let body: ReactElement
   switch (page.name) {
@@ -286,6 +301,11 @@ function SignedIn(props: SignedInProps): ReactElement {
           client={projects}
           store={store}
           accountId={page.accountId}
+          cancelTo={
+            from?.name === 'account' && from.accountId === page.accountId
+              ? accountPath(page.accountId)
+              : PATHS.home
+          }
           onInstallFailed={setAttempt}
         />
       )
@@ -366,7 +386,16 @@ function SignedIn(props: SignedInProps): ReactElement {
       body = <NotFound t={t} what={page.what} />
       break
     default:
-      body = <HomePage t={t} locale={locale} store={store} loadHealth={loadHealth} />
+      body = (
+        <HomePage
+          t={t}
+          locale={locale}
+          store={store}
+          query={query}
+          onQuery={setQuery}
+          loadHealth={loadHealth}
+        />
+      )
   }
   const Frame = inProject(page) ? AppShell : SelectionFrame
   return (

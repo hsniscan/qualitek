@@ -2,15 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { messages } from '../messages.ts'
 import { ACCOUNT_B, account, projectSummary, type AccountFixture } from '../test/fixtures.ts'
 import {
+  click,
   fakeApi,
   flush,
+  form,
   gate,
+  goBack,
   input,
+  link,
   mountApp,
   ok,
   setupDom,
+  submit,
   type,
   user,
+  type FakeApi,
 } from '../test/harness.tsx'
 import { rowsOf, section } from './test-support.ts'
 
@@ -37,12 +43,13 @@ const shared = account({
   projects: [project(100, 'Çizim Ofisi'), project(101, 'Eski Liman', true)],
 })
 
-async function openHome(accounts: readonly AccountFixture[]): Promise<void> {
+async function openHome(accounts: readonly AccountFixture[]): Promise<FakeApi> {
   const api = fakeApi({
     'GET /api/auth/me': ok({ user }),
-    'GET /api/projects': ok({ canCreateAccount: false, accounts }),
+    'GET /api/projects': ok({ canCreateAccount: true, accounts }),
   })
   await mountApp(api, { path: '/' })
+  return api
 }
 
 const field = (): HTMLInputElement | null =>
@@ -104,6 +111,35 @@ describe('finding a project', () => {
     expect(said()).toBe('')
     expect(rowsOf(getContainer())).toHaveLength(10)
     expect(getContainer().querySelectorAll('details.collapsed')).toHaveLength(1)
+  })
+})
+
+describe('what was searched for', () => {
+  it('is still there after a look at a project', async () => {
+    await openHome([own(9), shared])
+    await search('liman')
+    const found = link('Eski Liman')
+    if (found === undefined) throw new Error('not found')
+    await click(found)
+    expect(field()).toBeNull()
+    await goBack()
+    expect(field()?.value).toBe('liman')
+    expect(rowsOf(getContainer())).toHaveLength(1)
+  })
+
+  it('hides nothing once the list is too short for a search', async () => {
+    const api = await openHome([own(9), shared])
+    await search('liman')
+    api.routes.set('GET /api/projects', ok({ canCreateAccount: true, accounts: [own(3)] }))
+    // Creating an account reads the list again.
+    api.routes.set('POST /api/accounts', ok({ account: own(3) }))
+    const create = link(tr.selection_account_create)
+    if (create === undefined) throw new Error('no way to the form')
+    await click(create)
+    type(input(tr.account_name_label), 'Örnek')
+    await submit(form())
+    expect(field()).toBeNull()
+    expect(rowsOf(getContainer())).toHaveLength(3)
   })
 })
 

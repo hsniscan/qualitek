@@ -13,10 +13,10 @@ test.use({ installationName: 'selection' })
 const OWN = { account: 'Örnek Montaj', project: 'Deneme Terminali' }
 
 /** Somebody with a company account of their own who was also invited to a project of another. */
-async function ownerAndGuest(visitor: Visitor, host: Visitor): Promise<void> {
+async function ownerAndGuest(visitor: Visitor, host: Visitor, names = OWN): Promise<void> {
   const someone = person('Ayşe Örnek')
   await register(visitor, someone)
-  await openProject(visitor, OWN)
+  await openProject(visitor, names)
   await register(host, person('Başka Sahip'))
   const other = await openProject(host, {
     account: 'Deneme Endüstri',
@@ -112,7 +112,9 @@ test('both pages fit the narrowest phone, and a finger can press everything on t
 }) => {
   const someone = await visitor({ viewport: { width: 320, height: 640 }, hasTouch: true })
   const { page } = someone
-  await ownerAndGuest(someone, await visitor())
+  // One word without a place to break, as long as a name may be.
+  const long = 'Uzunadlıörnekyapı'.repeat(7)
+  await ownerAndGuest(someone, await visitor(), { account: `${long}H`, project: `${long}P` })
   const check = async (what: string): Promise<void> => {
     await expect(page.locator('[aria-busy=true]')).toHaveCount(0)
     expect(await overflowOf(page), what).toEqual([])

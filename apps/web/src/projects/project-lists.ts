@@ -5,18 +5,20 @@ import type { Account, ProjectSummary } from '../api/projects-client.ts'
 export interface AccountGroups {
   /** The person owns the company account. */
   readonly own: readonly Account[]
-  /** Somebody else's: the person was invited to its projects. */
+  /** Somebody else's, with a project the person was invited to. */
   readonly shared: readonly Account[]
 }
-
-export const groupAccounts = (accounts: readonly Account[]): AccountGroups => ({
-  own: accounts.filter(({ role }) => role === 'owner'),
-  shared: accounts.filter(({ role }) => role !== 'owner'),
-})
 
 /** The projects an account shows: none unless it is active. */
 export const shownProjects = ({ status, projects }: Account): readonly ProjectSummary[] =>
   status === 'active' ? projects : []
+
+export const groupAccounts = (accounts: readonly Account[]): AccountGroups => ({
+  own: accounts.filter(({ role }) => role === 'owner'),
+  shared: accounts.filter(
+    (account) => account.role !== 'owner' && shownProjects(account).length > 0,
+  ),
+})
 
 export interface ProjectLists<T> {
   readonly current: readonly T[]

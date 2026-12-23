@@ -360,6 +360,12 @@ describe('layout the browser alone can show, held to its rules', () => {
     expect(values('.selection-page > .form-page', 'margin')).toEqual(['0 auto'])
   })
 
+  it('stacks a project of an account before its columns leave the name no room', () => {
+    const WIDE_CARD = '@container (width >= 760px)'
+    expect(values('.account-project', 'grid-template-columns', WIDE_CARD)).toHaveLength(1)
+    expect(values('.account-project', 'grid-template-columns')).toEqual(['minmax(0, 1fr) auto'])
+  })
+
   it('gives the links of the account page and of the note the height of a finger', () => {
     expect(values('.account-project-name', 'position')).toEqual(['relative'])
     expect(values('.account-project-name::after', 'inset')).toEqual(['calc(-1 * var(--space-3)) 0'])

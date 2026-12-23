@@ -1,6 +1,6 @@
 # 0017: Seçim sayfası, proje kabuğu ve firma hesabının sayfası
 
-Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1, 2-2 ve 2-3 kodlandı (23 Aralık 2026; ilk ikisi tarafsız denetimden geçti), ötekiler kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
+Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1, 2-2 ve 2-3 kodlandı (23 Aralık 2026, tarafsız denetimden geçtiler), ötekiler kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
 
 Onaylanan resimlerde iş kolu tek iken de açılır liste çizilidir; o çizim iki iş kollu hali gösterir. Tek iş kolunda kural §5'tedir: yalnız adı yazar.
 
@@ -77,7 +77,7 @@ Bugünkü adreslerin hepsi yaşar ve aynı işi görür. Yeniler:
 | Tek proje | Yine seçim sayfası (52. karar) |
 | Kurulum bekleyen proje | "Kurulum bekliyor" etiketi. Girince menüde modül yerine "Modüller, hazır paket kurulunca gelir" yazar. Hesap sahibi paketleri seçer, öteki kişi "Hesap sahibinin hazır paketleri kurması bekleniyor" okur |
 | Arşivli proje | Kartın sonunda kapalı "Arşivlenen projeler (n)" başlığında. Girilebilir; menü aynıdır, sayfanın üstünde "Bu proje arşivlendi; kayıtlar okunur, değiştirilemez" şeridi durur. Yazma düğmeleri `project.status` ile gizlenir, çünkü `permissions` projenin durumunu taşımaz (karar 0014 §15) |
-| Askıdaki ya da kapalı firma hesabı | Bugünkü gibi: etiket ve "projeleri gösterilmiyor" |
+| Askıdaki ya da kapalı firma hesabı | Sahibine bugünkü gibi: etiket ve "projeleri gösterilmiyor". Davetliye sunucu bu hesabı hiç göndermez; projesi listeden düşer (2-3 notları) |
 | Birden çok firma hesabının sahibi | Hesap başına bir kart, hepsi "Firmamın projeleri" altında |
 
 Davetle gelen kişi daveti kabul edince bugünkü gibi doğrudan projesine girer; seçim sayfasından geçmez.
@@ -359,7 +359,9 @@ Tasarımın sustuğu yerlerde seçilen:
 - Seçim çerçevesi `apps/web/src/shell/SelectionFrame.tsx` içindedir. `/projects/...` altı, "proje bulunamadı" dahil, 2-4'e kadar bugünkü menülü çerçevede kalır; ikisi 2-4'te birlikte değişir.
 - "Firma hesabındaki kişiler" sayfasının üstteki bağlantısı artık bir basamak yukarıya, firma hesabının sayfasına döner. Sayfa kişiye kapalıysa "Projelerim"e döner.
 - Birden çok projede olan kişinin yanında projelerin adı değil sayısı yazar ("3 proje"). Beşten çok kişi varsa listede olmayanların sayısı yazılır.
-- Davet edildiği hesap askıda olan ya da o hesapta açık projesi kalmamış üye, kartın sonunda hesabın adını ve nedenini okur.
+- Davet eden firma hesabı askıya alınır ya da kapanırsa sunucu o hesabı ve projelerini davetliye göndermez (`app_my_accounts`); proje listesinden sessizce düşer. Başka projesi olmayan davetli boş durumu görür. Boş durum bu yüzden davet edilene ayrıca seslenir: firma hesabı açması gerekmediğini ve göremediği proje için davet edene sorması gerektiğini söyler; yoksa tek hesap açma hakkını boşuna harcardı. Nedenin kendisini söylemek sunucu işidir (`docs/bekleme-listesi.md`). 2-5 boş durumu yeniden çizerken bu cümleyi korur.
+- Arama metni projeye girip dönünce durur; sayfa yenilenince silinir. "Yeni proje"den vazgeçen, firma hesabının sayfasından geldiyse oraya döner. "Yeniden dene"ye basınca odak bölümün ya da sayfanın başlığına geçer (bütün sayfalarda).
+- **2-4'e kalan soru:** açık duran sekmede proje listesi tazelenmez. Hesap sahibi yapılan ya da yeni projeye alınan kişi, sayfayı yenileyene kadar eski listeyi görür. §6'daki sessiz tazeleme yalnız proje kaydını kapsar; seçim listesinin de (sekmeye dönünce) kapsama girip girmeyeceği 2-4'te karara bağlanır.
 - Web `canCreateAccount` alanını artık zorunlu okur (§8).
 - Kart başlığı tek satıra sığmayan telefonda (320 piksel) iki düğme alt alta durur.
 

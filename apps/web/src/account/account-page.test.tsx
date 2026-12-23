@@ -166,8 +166,34 @@ describe('its projects', () => {
     await open({ accounts: list(account()) })
     expect(text()).toContain(tr.account_projects_empty)
     expect(link(tr.project_new)?.className).toContain('button-primary')
-    // There is no row to point at.
     expect(text()).toContain(tr.account_page_new_person)
+  })
+
+  it.each([
+    ['none', []],
+    ['one that waits for its packages', [projectSummary({ setupPending: true })]],
+    ['an archived one', [projectSummary({ status: 'archived' })]],
+  ] as const)('with %s there is no “Kişiler” to point at', async (_what, projects) => {
+    await open({ accounts: list({ ...full, projects }) })
+    expect(link(tr.people_open)).toBeUndefined()
+    expect(text()).toContain(tr.account_page_new_person)
+    expect(text()).not.toContain('yukarıda projenin yanındaki')
+  })
+
+  it('are where giving up on a new one leads back to; from “Projelerim” that is there', async () => {
+    await open()
+    const press = async (name: string): Promise<void> => {
+      const target = link(name)
+      if (target === undefined) throw new Error(`no link ${name}`)
+      await click(target)
+    }
+    await press(tr.project_new)
+    await press(tr.cancel)
+    expect(window.location.pathname).toBe(accountPath(ACCOUNT_A))
+    await press(tr.back_to_projects)
+    await press(tr.project_new)
+    await press(tr.cancel)
+    expect(window.location.pathname).toBe('/')
   })
 
   it.each([
@@ -244,6 +270,8 @@ describe('its people', () => {
     await click(button(tr.retry))
     expect(alertText()).toBe('')
     expect(personRows()).toHaveLength(1)
+    // The button is gone; the focus stays at the part it was in.
+    expect(document.activeElement?.textContent).toBe(tr.account_page_people_heading)
     expect(api.calledWith(LIST)).toHaveLength(1)
   })
 })
@@ -273,10 +301,14 @@ describe('is closed to everyone but an owner', () => {
     [404, 'not_found'],
     [403, 'forbidden'],
   ])('somebody whose ownership ended meanwhile (%d %s)', async (status, code) => {
-    // Read again, the list does not have the account any more.
-    const answers = [list(full), list()]
+    const second = gate()
+    const answers = [list(full), second.handler]
     const accounts: Handler = (body) => (answers.shift() ?? hang)(body)
     const api = await open({ accounts, people: fail(status, code) })
+    // At once: not only when the list, read again, does not have the account any more.
+    expect(api.calledWith(LIST)).toHaveLength(2)
+    expectClosed()
+    await second.release(list())
     expectClosed()
     const home = link(tr.back_to_projects)
     if (home === undefined) throw new Error('no way home')
@@ -291,5 +323,7 @@ describe('is closed to everyone but an owner', () => {
     api.routes.set(LIST, list(full))
     await click(button(tr.retry))
     expect(heading()).toBe('Örnek Montaj')
+    // There was no heading to go to before: the one that came has the focus.
+    expect(document.activeElement).toBe(getContainer().querySelector('h1'))
   })
 })
