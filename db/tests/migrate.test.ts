@@ -12,6 +12,7 @@ import {
   orderMigrationNames,
   pendingMigrations,
   readMigrations,
+  SECRET_TABLES,
 } from '../src/migrator.ts'
 import { transactionControlStatements } from '../src/sql-scan.ts'
 import { createEmptyScratchDatabase, withClient, teardown } from '../src/testing/scratch.ts'
@@ -237,6 +238,17 @@ describe('migrations on an empty database (A4)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('knows every table with a column for an address, a hash or a secret', async () => {
+    const { rows } = await withClient(db.owner, (c) =>
+      c.query<{ name: string }>(
+        `select distinct table_name as name from information_schema.columns
+          where table_schema = 'public' and column_name ~ '(mail|hash|secret|token|password)'
+          order by 1`,
+      ),
+    )
+    expect(rows.map(({ name }) => name)).toEqual(SECRET_TABLES.toSorted())
   })
 
   it('stops when an applied file was changed afterwards', async () => {

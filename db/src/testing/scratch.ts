@@ -232,4 +232,6 @@ export const PG = {
   twoParties: 'QK015',
   /** The point's attempt was rejected or revoked (0019). */
   closedAttempt: 'QK016',
+  /** A change that is not about its own record, or whose operation names no version (0026). */
+  notOfTheRecord: 'QK020',
 } as const

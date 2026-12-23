@@ -25,9 +25,45 @@ beforeAll(async () => {
   app = await db.app()
   tenant = await seedTenant(owner)
   sibling = await seedTenant(owner, tenant)
+  await changeable()
 })
 
 afterAll(() => teardown([app, owner], db))
+
+/** What the changes below are about: rows of the tenant with these ids, and one of each of another record. */
+const [ROW, TARGET, PARTY, GIVEN] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+const [LINK, GROUP_LINK] = [randomUUID(), randomUUID()]
+const [THEIR_ROW, THEIR_LINK, THEIR_WORK] = [randomUUID(), randomUUID(), randomUUID()]
+/** Taken out and ended: a change tells of them as of any other. */
+const [GONE_ROW, GONE_LINK, ENDED] = [randomUUID(), randomUUID(), randomUUID()]
+
+async function changeable(): Promise<void> {
+  const [record, other] = [tenant.recordId, tenant.otherRecordId]
+  const gone = { deleted_at: new Date(), deleted_by: tenant.userId }
+  const insert = async (table: string, over: Row): Promise<unknown> =>
+    insertRow(owner, table, { ...(await buildRow(owner, table, tenant)), ...over })
+  await insert('record', { id: TARGET })
+  await insert('party', { id: PARTY })
+  for (const row of [
+    { id: LINK, from_id: record, field: 'crew', to_id: TARGET },
+    { id: GONE_LINK, from_id: record, field: 'crew', to_id: TARGET, ...gone },
+    { id: GROUP_LINK, from_id: record, field: 'paper', to_id: TARGET },
+    { id: THEIR_LINK, from_id: other, field: 'crew', to_id: TARGET },
+  ])
+    await insert('record_link', row)
+  for (const row of [
+    { id: ROW, record_id: record },
+    { id: GONE_ROW, record_id: record, ...gone },
+    { id: THEIR_ROW, record_id: other },
+  ])
+    await insert('record_row', { ...row, field: 'readings' })
+  for (const row of [
+    { id: GIVEN, record_id: record, deleted_at: null, deleted_by: null },
+    { id: ENDED, record_id: record, ...gone },
+    { id: THEIR_WORK, record_id: other, deleted_at: null, deleted_by: null },
+  ])
+    await insert('record_assignment', { ...row, party_id: PARTY })
+}
 
 const asTenant = <T>(body: () => Promise<T>): Promise<T> =>
   inSession(app, { accountId: tenant.accountId, projectId: tenant.projectId }, body)
@@ -55,7 +91,6 @@ const change = async (over: Row, before: Json, after: Json): Promise<Outcome> =>
 const constraintOf = ({ message }: Outcome): string =>
   /constraint "(\w+)"/.exec(message ?? '')?.[1] ?? 'none'
 
-const [TARGET, PARTY] = [randomUUID(), randomUUID()]
 const LINK_VALUE = JSON.stringify({ id: TARGET, position: 0 })
 const PARTY_VALUE = JSON.stringify(PARTY)
 
@@ -127,62 +162,72 @@ describe('a change says what it is about', () => {
   it('a link it names is one of its own record', async () => {
     await asTenant(async () => {
       const of = (link_id: unknown, record_id = tenant.recordId): Promise<Outcome> =>
-        change({ link_id, record_id }, LINK_VALUE, null)
-      expect(await of(tenant.rows['record_link'])).toMatchObject(done)
-      for (const other of [sibling.rows['record_link'], randomUUID()])
+        change({ path: 'crew', link_id, record_id }, LINK_VALUE, null)
+      expect(await of(LINK)).toMatchObject(done)
+      for (const other of [THEIR_LINK, sibling.rows['record_link'], randomUUID()])
         expect(await of(other)).toMatchObject(refused(PG.foreignKeyViolation))
       // the record the link points at: the change belongs to the one it starts from
-      expect(await of(tenant.rows['record_link'], tenant.otherRecordId)).toMatchObject(
-        refused(PG.foreignKeyViolation),
-      )
+      expect(await of(LINK, TARGET)).toMatchObject(refused(PG.foreignKeyViolation))
     })
   })
 
-  it('an empty value is SQL null and never JSON null; false, 0 and empty text are values', async () => {
+  it('an empty value is SQL null and nothing else; false, 0 and what has something in it are values', async () => {
     await asTenant(async () => {
-      for (const [before, after] of [
-        ['null', '1'],
-        ['1', 'null'],
-      ] as const) {
-        const outcome = await change({}, before, after)
-        expect(outcome).toMatchObject(refused(PG.checkViolation))
-        expect(constraintOf(outcome)).toBe('record_change_empty')
-      }
-      for (const value of ['false', '0', '""', '{"from":null}'])
-        expect(await change({}, value, null)).toMatchObject(done)
+      for (const empty of ['null', '""', '[]', '{}', ' [ ] '])
+        for (const [before, after] of [
+          [empty, '1'],
+          ['1', empty],
+        ] as const) {
+          const outcome = await change({}, before, after)
+          expect(outcome, empty).toMatchObject(refused(PG.checkViolation))
+          expect(constraintOf(outcome), empty).toBe('record_change_empty')
+        }
+      for (const value of ['false', '0', '" "', '[""]', '[null]', '{"from":null}'])
+        for (const [before, after] of [
+          [value, null],
+          [null, value],
+        ] as const)
+          expect(await change({}, before, after), value).toMatchObject(done)
     })
   })
 })
 
-/** Of a table row or an assignment. */
-const ROW = randomUUID()
 const rowValue = (id: string, position = 1): string => JSON.stringify({ id, position })
 const linkValue = (over: object): string => JSON.stringify({ id: TARGET, position: 0, ...over })
 
 describe('what stands beside a path, and its values', () => {
   /** A place: the path, the item, and whether a link is named too. */
-  type Place = readonly [path: string, item?: string | null, linked?: 'link']
+  type Place = readonly [path: string, item?: string | null, linked?: 'link' | 'gone']
+  const linkOf = (path: string, linked: Place[2]): string | null => {
+    if (linked === undefined) return null
+    if (linked === 'gone') return GONE_LINK
+    return path.startsWith('tests.') ? GROUP_LINK : LINK
+  }
   const over = ([path, item = null, linked]: Place): Row => ({
     path,
     item,
-    link_id: linked === undefined ? null : tenant.rows['record_link'],
+    link_id: linkOf(path, linked),
   })
 
   it.each<[string, Place, Json, Json]>([
     ['opened', ['@created'], null, 'true'],
     ['deleted', ['@deleted'], 'false', 'true'],
     ['brought back', ['@deleted'], 'true', 'false'],
-    ['given to a party', ['@assigned_party', ROW], null, PARTY_VALUE],
-    ['the assignment ended', ['@assigned_party', ROW], PARTY_VALUE, null],
+    ['given to a party', ['@assigned_party', GIVEN], null, PARTY_VALUE],
+    ['the assignment ended', ['@assigned_party', ENDED], PARTY_VALUE, null],
     ['a link added', ['crew', null, 'link'], null, LINK_VALUE],
-    ['a link gone', ['crew', null, 'link'], LINK_VALUE, null],
+    ['a link gone', ['crew', null, 'gone'], LINK_VALUE, null],
+    ['a link brought back', ['crew', null, 'link'], null, linkValue({ position: 7 })],
     ['a link moved', ['crew', null, 'link'], LINK_VALUE, linkValue({ position: 2 })],
     ['an extra field of a link', ['crew.share', null, 'link'], null, '5'],
+    ['an extra field of a link that is gone', ['crew.share', null, 'gone'], '5', '6'],
+    ['an extra field that names a record', ['crew.share', null, 'link'], null, rowValue(ROW)],
     ['a link of a group', ['tests.paper', 'k1', 'link'], null, LINK_VALUE],
     ['a table row added', ['readings', ROW], null, rowValue(ROW)],
-    ['a table row gone', ['readings', ROW], rowValue(ROW), null],
+    ['a table row gone', ['readings', GONE_ROW], rowValue(GONE_ROW), null],
     ['a table row moved', ['readings', ROW], rowValue(ROW), rowValue(ROW, 2)],
     ['a cell', ['readings.share', ROW], '1', '2'],
+    ['a cell of a row that is gone', ['readings.share', GONE_ROW], '1', null],
   ])('%s', async (_what, place, before, after) => {
     await asTenant(async () => {
       expect(await change(over(place), before, after)).toMatchObject(done)
@@ -229,6 +274,21 @@ describe('what stands beside a path, and its values', () => {
     ['a link to nobody', ['crew', null, 'link'], null, '{"id": null, "position": null}', MEMBER],
     ['a link to nobody, at a place', ['crew', null, 'link'], null, linkValue({ id: null }), MEMBER],
     ['a link to a key', ['crew', null, 'link'], null, linkValue({ id: 'ISO-1' }), MEMBER],
+    [
+      'a link before the first place',
+      ['crew', null, 'link'],
+      null,
+      linkValue({ position: -1 }),
+      MEMBER,
+    ],
+    [
+      'a link between two places',
+      ['crew', null, 'link'],
+      null,
+      linkValue({ position: 1.5 }),
+      MEMBER,
+    ],
+    ['a row between two', ['readings', ROW], rowValue(ROW, 0.5), rowValue(ROW, 1), MEMBER],
     ['a link at no place', ['crew', null, 'link'], linkValue({ position: null }), null, MEMBER],
     ['a list of the two words', ['crew', null, 'link'], null, '["id", "position"]', MEMBER],
     ['a row that is a list', ['readings', ROW], null, '["id", "position"]', MEMBER],
@@ -246,6 +306,239 @@ describe('what stands beside a path, and its values', () => {
       const outcome = await change(over(place), before, after)
       expect(outcome).toMatchObject(refused(PG.checkViolation))
       expect(constraintOf(outcome)).toBe(constraint)
+    })
+  })
+})
+
+// What stands in other rows, asked by a trigger of all rows of a statement together.
+describe('a change is about its own record', () => {
+  const VALID = (): readonly (readonly [Row, Json, Json])[] => {
+    const at = (path: string, item: string | null = null, link_id: string | null = null): Row => ({
+      ...{ path, item, link_id },
+    })
+    const added = [
+      ...['"a"', '0', 'false', '1.25', '["x", "y"]', '{"from": 1, "to": 2}', '"2026-12-23"'].map(
+        (value) => [at('mark_no'), value] as const,
+      ),
+      [at('tests.share', 'k1'), '5'],
+      [at('readings.share', ROW), '"x"'],
+      [at('crew', null, LINK), LINK_VALUE],
+      [at('crew.share', null, LINK), '"root"'],
+      [at('tests.paper', 'k1', GROUP_LINK), LINK_VALUE],
+      [at('readings', ROW), rowValue(ROW)],
+      [at('@assigned_party', GIVEN), PARTY_VALUE],
+    ] as const
+    return [
+      // added, taken away, and taken away by the engine
+      ...added.flatMap(([place, value]) => [
+        [place, null, value] as const,
+        [place, value, null] as const,
+        [{ ...place, by_engine: true }, value, null] as const,
+      ]),
+      [at('crew', null, LINK), LINK_VALUE, linkValue({ position: 3 })],
+      [at('crew.share', null, LINK), '"a"', '"b"'],
+      [at('tests.paper', 'k1', GROUP_LINK), LINK_VALUE, linkValue({ position: 1 })],
+      [at('readings', ROW), rowValue(ROW, 0), rowValue(ROW, 2)],
+      [at('@created'), null, 'true'],
+      [at('@deleted'), 'false', 'true'],
+      [{ ...at('@deleted'), by_engine: true }, 'true', 'false'],
+    ]
+  }
+
+  /** All in one statement: the trigger is asked once. */
+  async function together(rows: readonly (readonly [Row, Json, Json])[]): Promise<Outcome> {
+    const base = await buildRow(app, 'record_change', tenant)
+    const all = rows.map(([over, old_value, new_value]) => ({
+      ...{ ...base, by_engine: false, ...over, old_value, new_value },
+      id: randomUUID(),
+    }))
+    return attempt(
+      app,
+      `insert into record_change (id, account_id, project_id, created_by, operation_id, record_id, record_type,
+                                  path, item, link_id, old_value, new_value, by_engine)
+       select id, account_id, project_id, created_by, operation_id, record_id, record_type,
+              path, item, link_id, old_value, new_value, by_engine
+         from jsonb_populate_recordset(null::record_change, $1::jsonb)`,
+      [
+        JSON.stringify(all).replaceAll(
+          /"(old|new)_value":("(?:[^"\\]|\\.)*")/gu,
+          (_all, side: string, text: string) => `"${side}_value":${JSON.parse(text) as string}`,
+        ),
+      ],
+    )
+  }
+
+  it('the 49 valid forms, one by one and in one statement', async () => {
+    const valid = VALID()
+    expect(valid).toHaveLength(49)
+    await asTenant(async () => {
+      for (const [over, before, after] of valid)
+        expect(
+          await change(over, before, after),
+          JSON.stringify([over, before, after]),
+        ).toMatchObject(done)
+      expect(await together(valid)).toMatchObject({ ok: true, rowCount: 49 })
+    })
+  })
+
+  const WRONG: readonly (readonly [string, RegExp, () => Row, Json, Json])[] = [
+    [
+      ...(['a table row of another record', /not a table row/] as const),
+      () => ({ path: 'readings', item: THEIR_ROW }),
+      ...([null, rowValue(THEIR_ROW)] as const),
+    ],
+    [
+      ...(['a cell of a row of another record', /not a table row/] as const),
+      () => ({ path: 'readings.share', item: THEIR_ROW }),
+      ...(['1', '2'] as const),
+    ],
+    [
+      ...(['a row that is not there', /not a table row/] as const),
+      () => ({ path: 'readings.share', item: randomUUID() }),
+      ...(['1', '2'] as const),
+    ],
+    [
+      ...(['a row of another table', /not a table row/] as const),
+      () => ({ path: 'others.share', item: ROW }),
+      ...(['1', '2'] as const),
+    ],
+    [
+      ...(['the work given of another record', /not an assignment/] as const),
+      () => ({ path: '@assigned_party', item: THEIR_WORK }),
+      ...([null, PARTY_VALUE] as const),
+    ],
+    [
+      ...(['work that was not given', /not an assignment/] as const),
+      () => ({ path: '@assigned_party', item: randomUUID() }),
+      ...([null, PARTY_VALUE] as const),
+    ],
+    [
+      ...(['work given to another party', /not an assignment/] as const),
+      () => ({ path: '@assigned_party', item: GIVEN }),
+      ...([null, `"${randomUUID()}"`] as const),
+    ],
+    [
+      ...(['a link to another record than the one it says', /not a link/] as const),
+      () => ({ path: 'crew', link_id: LINK }),
+      ...([null, `{"id": "${ROW}", "position": 0}`] as const),
+    ],
+    [
+      ...(['a link of a group to another record', /not a link/] as const),
+      () => ({ path: 'tests.paper', item: 'k1', link_id: GROUP_LINK }),
+      ...([`{"id": "${ROW}", "position": 0}`, null] as const),
+    ],
+    [
+      ...(['a link of another field', /not a link/] as const),
+      () => ({ path: 'staff', link_id: LINK }),
+      ...([null, LINK_VALUE] as const),
+    ],
+    [
+      ...(['an extra field of a link of another field', /not a link/] as const),
+      () => ({ path: 'staff.share', link_id: LINK }),
+      ...([null, '5'] as const),
+    ],
+    [
+      ...(['a type that is not that of the record', /not the type/] as const),
+      () => ({ record_type: 'other_type' }),
+      ...(['1', '2'] as const),
+    ],
+    [
+      ...(['no type', /not the type/] as const),
+      () => ({ record_type: '' }),
+      ...(['1', '2'] as const),
+    ],
+  ]
+
+  it.each(WRONG)(
+    'not %s, alone or between right ones',
+    async (_what, says, over, before, after) => {
+      await asTenant(async () => {
+        const wrong = {
+          ok: false,
+          code: PG.notOfTheRecord,
+          message: expect.stringMatching(says) as string,
+        }
+        expect(await change(over(), before, after)).toMatchObject(wrong)
+        const [first, ...rest] = VALID()
+        if (first === undefined) throw new Error('no valid form')
+        expect(await together([first, [over(), before, after], ...rest])).toMatchObject(wrong)
+      })
+    },
+  )
+
+  it('and its operation names the version of the definition', async () => {
+    await asTenant(async () => {
+      const { id } = await add('operation', { definition_version_id: null })
+      expect(await change({ operation_id: id }, '1', '2')).toMatchObject({
+        ok: false,
+        code: PG.notOfTheRecord,
+        message: expect.stringMatching(/no version/) as string,
+      })
+    })
+  })
+
+  it('what the row names may be written in the same statement', async () => {
+    await asTenant(async () => {
+      const [row, change] = [
+        await buildRow(app, 'record_row', tenant),
+        await buildRow(app, 'record_change', tenant),
+      ]
+      const [id, record] = [String(row['id']), tenant.recordId]
+      const place = [tenant.accountId, tenant.projectId, tenant.userId]
+      const outcome = await attempt(
+        app,
+        `with made as (
+           insert into record_row (id, account_id, project_id, created_by, record_id, field, row_key)
+           values ($4, $1, $2, $3, $5, 'readings', 'new') returning id, record_id)
+         insert into record_change (account_id, project_id, created_by, operation_id, record_id, record_type,
+                                    path, item, new_value)
+         select $1, $2, $3, $6, record_id, 'sample_type', 'readings', id::text,
+                jsonb_build_object('id', id, 'position', 0) from made`,
+        [...place, id, record, change['operation_id']],
+      )
+      expect(outcome).toMatchObject(done)
+    })
+  })
+
+  it('finds each row by its key, also with row level security on', async () => {
+    await asTenant(async () => {
+      // tables this small are read whole when they may be; a plan kept from before would not count
+      await app.query('discard plans')
+      await app.query('set local enable_seqscan = off')
+      const read = async (): Promise<unknown> =>
+        (
+          await app.query(
+            `select relname, seq_scan::int as whole, idx_scan > 0 as by_key from pg_stat_xact_user_tables
+              where relname in ('operation', 'record', 'record_row', 'record_assignment', 'record_link')
+              order by relname`,
+          )
+        ).rows
+      const before = (await read()) as { whole: number }[]
+      expect(await together(VALID())).toMatchObject({ ok: true })
+      expect(await read()).toEqual(
+        ['operation', 'record', 'record_assignment', 'record_link', 'record_row'].map(
+          (relname, i) => ({ relname, whole: before[i]?.whole ?? 0, by_key: true }),
+        ),
+      )
+    })
+  })
+
+  it('is asked as the caller: the trigger is no way to learn of another project', async () => {
+    const { rows } = await owner.query(
+      `select p.prosecdef as definer, p.proconfig as config, t.tgenabled as enabled,
+              has_function_privilege($1, p.oid, 'EXECUTE') as app
+         from pg_trigger t join pg_proc p on p.oid = t.tgfoid where t.tgname = 'record_change_belongs'`,
+      [db.settings.app.user],
+    )
+    expect(rows).toEqual([{ definer: false, config: ['search_path=""'], enabled: 'A', app: false }])
+    await asTenant(async () => {
+      // a row that is there, in another project, and one that is nowhere: the same answer
+      const answer = (item: unknown): Promise<Outcome> =>
+        change({ path: 'readings.share', item }, '1', '2')
+      const there = await answer(sibling.rows['record_row'])
+      const nowhere = await answer(randomUUID())
+      expect(there).toMatchObject({ ok: false, code: PG.notOfTheRecord })
+      expect(there.message).toBe(nowhere.message)
     })
   })
 })

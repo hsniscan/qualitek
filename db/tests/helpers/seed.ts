@@ -111,7 +111,12 @@ export const FACTORIES: Readonly<Record<string, Factory>> = {
     document: { sample: true },
     source: 'screen',
   }),
-  operation: (_c, t) => ({ ...base(t), kind: 'edit', actor_id: t.userId }),
+  operation: (_c, t) => ({
+    ...base(t),
+    kind: 'edit',
+    actor_id: t.userId,
+    definition_version_id: need(t.definitionVersionId, 'definition_version'),
+  }),
   record: (_c, t) => ({
     ...base(t),
     type: 'sample_type',
@@ -210,6 +215,7 @@ async function tableExists(client: pg.ClientBase, table: string): Promise<boolea
 /** Columns of a later migration: a test that stops before it seeds the row without them. */
 const LATER_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   record_change: ['record_type'],
+  operation: ['definition_version_id'],
 }
 
 async function withoutLaterColumns(client: pg.ClientBase, table: string, row: Row): Promise<Row> {

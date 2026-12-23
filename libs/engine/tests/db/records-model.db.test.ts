@@ -73,7 +73,9 @@ describe('qualitek_fold and foldKey', () => {
 })
 
 /** A record with a link to another one, a table row and an assignment, and the operation that changes them. */
-async function changeable(tx: ScopedDb): Promise<Ids & { recordId: string; operationId: string }> {
+async function changeable(
+  tx: ScopedDb,
+): Promise<Ids & { recordId: string; operationId: string; otherId: string; partyId: string }> {
   const { accountId, projectId, userId, definitionVersionId } = world
   const at = sql`${accountId}::uuid, ${projectId}::uuid`
   const [recordId, otherId, partyId] = [randomUUID(), randomUUID(), randomUUID()]
@@ -92,10 +94,10 @@ async function changeable(tx: ScopedDb): Promise<Ids & { recordId: string; opera
     return row.id
   }
   return {
-    recordId,
+    ...{ recordId, otherId, partyId },
     operationId: await added(
-      sql`insert into operation (account_id, project_id, kind, actor_id, created_by)
-          values (${at}, 'edit', ${userId}::uuid, ${userId}::uuid)`,
+      sql`insert into operation (account_id, project_id, kind, actor_id, created_by, definition_version_id)
+          values (${at}, 'edit', ${userId}::uuid, ${userId}::uuid, ${definitionVersionId}::uuid)`,
     ),
     linkId: await added(
       sql`insert into record_link (account_id, project_id, from_id, field, to_id, created_by)
@@ -113,7 +115,10 @@ async function changeable(tx: ScopedDb): Promise<Ids & { recordId: string; opera
 }
 
 /** Old and new value of a change at this place. */
-const valuesOf = (place: ChangePlace): readonly [unknown, unknown] => {
+const valuesOf = (
+  place: ChangePlace,
+  { otherId, partyId }: { readonly otherId: string; readonly partyId: string },
+): readonly [unknown, unknown] => {
   switch (place.at) {
     case 'created':
       return [null, true]
@@ -121,11 +126,11 @@ const valuesOf = (place: ChangePlace): readonly [unknown, unknown] => {
       return [false, true]
     case 'link':
     case 'groupLink':
-      return [null, { id: randomUUID(), position: 0 }]
+      return [null, { id: otherId, position: 0 }]
     case 'row':
       return [null, { id: place.rowId, position: 0 }]
     case 'assignment':
-      return [null, randomUUID()]
+      return [null, partyId]
     default:
       return [null, 'a']
   }
@@ -174,7 +179,7 @@ describe('where a change happened, in the database', () => {
     await undone(async (tx) => {
       const ids = await changeable(tx)
       for (const [place] of places(ids)) {
-        const row = await insert(tx, ids, writeChange(place), valuesOf(place))
+        const row = await insert(tx, ids, writeChange(place), valuesOf(place, ids))
         expect(row, place.at).toEqual(writeChange(place))
         expect(readChange(row as ChangeColumns), place.at).toEqual(place)
       }

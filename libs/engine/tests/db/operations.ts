@@ -17,16 +17,16 @@ const DETAIL = '{"action":"party_added"}'
  */
 export async function addOperations(
   owner: pg.Client,
-  { accountId, projectId, userId }: World,
+  { accountId, projectId, userId, definitionVersionId }: World,
   all: readonly TestOperation[],
 ): Promise<void> {
   const place = [accountId, projectId, userId]
   const told = all.map(({ changes }) => changes.map(({ id }) => id).join(' '))
   await owner.query(
     `insert into operation (id, account_id, project_id, kind, actor_id, created_by, reverts_operation_id, detail,
-                            summary, source_ref, record_count, created_at, started_at)
+                            summary, source_ref, record_count, created_at, started_at, definition_version_id)
      select id, $1, $2, kind, $3, $3, undone, $4, told, told, 0,
-            now() - n * interval '1 minute', now() - n * interval '1 minute'
+            now() - n * interval '1 minute', now() - n * interval '1 minute', $9
        from unnest($5::uuid[], $6::text[], $7::uuid[], $8::text[]) with ordinality u (id, kind, undone, told, n)`,
     [
       ...[...place, DETAIL],
@@ -34,6 +34,7 @@ export async function addOperations(
       all.map(({ kind }) => kind),
       all.map(({ reverts }) => reverts ?? null),
       told,
+      definitionVersionId,
     ],
   )
   const changes = all.flatMap(({ id, changes: records }) =>

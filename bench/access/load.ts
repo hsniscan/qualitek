@@ -203,13 +203,14 @@ async function loadRecords(client: Client, at: Loaded, version: string, user: st
  * first tenth, those of subIdle and subFew in none. The tenth newest operation is an import of 5,000 welds, five
  * fields each, so it stands on the first page of everybody who sees one of them.
  */
-async function loadHistory(client: Client, at: Loaded, user: string): Promise<void> {
+async function loadHistory(client: Client, at: Loaded, version: string, user: string): Promise<void> {
   await client.query(`
-    insert into operation (id, account_id, project_id, kind, actor_id, created_by)
+    insert into operation (id, account_id, project_id, kind, actor_id, created_by, definition_version_id)
     select ('0190a000-' || substr(lpad(to_hex(n), 12, '0'), 1, 4) || '-7000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
            '${at.accountId}', '${at.projectId}',
            case when n % 200 = 0 then 'membership' when n % 5000 = 1 then 'definition_change' else 'bulk_edit' end,
-           '${user}', '${user}' from generate_series(1, ${String(OPERATIONS)}) n`)
+           '${user}', '${user}', case when n % 200 <> 0 and n % 5000 <> 1 then '${version}'::uuid end
+      from generate_series(1, ${String(OPERATIONS)}) n`)
   const old = `n <= ${String(OPERATIONS / 10)}`
   await client.query(`
     insert into record_change (account_id, project_id, operation_id, record_id, record_type, path, old_value, new_value, created_by)
@@ -261,7 +262,7 @@ export async function load(client: Client): Promise<Loaded> {
     )
   }
   await loadRecords(client, at, version, user)
-  await loadHistory(client, at, user)
+  await loadHistory(client, at, version, user)
   await client.query('commit')
   await client.query('vacuum analyze')
   return at

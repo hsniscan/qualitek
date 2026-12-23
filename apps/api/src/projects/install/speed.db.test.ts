@@ -154,15 +154,18 @@ async function fillAnotherProject(own: OwnedProject): Promise<void> {
          from project p cross join generate_series(1, 2000) g where p.id = $2`,
     )
     await run(
-      `insert into operation (account_id, project_id, kind, actor_id, created_by)
-       select $1, $2, 'edit', $3, $3 from generate_series(1, 200000)`,
+      `insert into operation (account_id, project_id, kind, actor_id, created_by,
+                              definition_version_id)
+       select $1, $2, 'edit', $3, $3, p.current_definition_id
+         from project p cross join generate_series(1, 200000) where p.id = $2`,
     )
     // One change per operation, spread over the records.
     await run(
       `insert into record_change (account_id, project_id, operation_id, record_id, record_type,
                                   path, new_value, created_by)
        select $1, $2, o.id, r.id, 'sample_type', 'sample_field', '1', $3
-         from (select id, row_number() over () % 2000 as n from operation where project_id = $2) o
+         from (select id, row_number() over () % 2000 as n from operation
+                where project_id = $2 and kind = 'edit') o
          join (select id, row_number() over () % 2000 as n from record where project_id = $2) r
            on r.n = o.n`,
     )

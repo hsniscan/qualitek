@@ -67,7 +67,8 @@ alter table record_change
     or path in ('@created', '@deleted', '@assigned_party')),
   -- An empty value is written in one way only, as SQL null: undoing compares values.
   add constraint record_change_empty check (
-    old_value is distinct from 'null'::jsonb and new_value is distinct from 'null'::jsonb),
+    (old_value is null or old_value not in ('null'::jsonb, '""'::jsonb, '[]'::jsonb, '{}'::jsonb))
+    and (new_value is null or new_value not in ('null'::jsonb, '""'::jsonb, '[]'::jsonb, '{}'::jsonb))),
   -- What stands beside each kind of path:
   --   a mark             its values are fixed; only an assignment has an item, its row, and the party
   --                      on one side: given, or ended
@@ -97,16 +98,18 @@ alter table record_change
     end, false)),
   -- A link or a table row that was added, went or was moved: { id, position }, with one side empty
   -- unless it was moved; then it is the same one on both. The id is that of the linked record, or of
-  -- the table row: its item again.
+  -- the table row: its item again. The position counts from zero.
   add constraint record_change_member check (
     case
       when path like '@%' or (item is null and link_id is null)
            or (path like '%.%' and (item is null or link_id is null)) then true
       else (old_value is null or coalesce(
               jsonb_typeof(old_value) = 'object' and jsonb_typeof(old_value -> 'position') = 'number'
+              and old_value ->> 'position' ~ '^(0|[1-9][0-9]*)$'
               and old_value ->> 'id' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', false))
            and (new_value is null or coalesce(
               jsonb_typeof(new_value) = 'object' and jsonb_typeof(new_value -> 'position') = 'number'
+              and new_value ->> 'position' ~ '^(0|[1-9][0-9]*)$'
               and new_value ->> 'id' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', false))
            and coalesce(old_value ->> 'id' = new_value ->> 'id', true)
            and (link_id is not null or coalesce(old_value ->> 'id', new_value ->> 'id') = item)
@@ -119,16 +122,102 @@ alter table record_change
   -- A row that says nothing changed would be counted and undone as if something had.
   add constraint record_change_changed check (old_value is distinct from new_value);
 
+-- What a check cannot ask, because it stands in other rows: that a change is about its own record. Once
+-- for each statement, of all its rows together. Whoever undoes a change is asked for the record it
+-- names; a table row or an assignment of another record would be changed with that right. Deleted
+-- rows and ended assignments count: taking them out is a change too. So the rows a change names are
+-- written before it, the changes last (decision 0019 §4).
+--
+-- It runs as whoever writes, under row level security: what is not in the project of the scope is not
+-- there for it, and a change that names it is refused.
+--
+-- Every row is looked up by its key in a subquery of its own, never joined: the plan of a trigger is
+-- kept for the connection, and a join planned for an import of 40,000 changes read the whole table
+-- of records for the next change of one cell (30 ms instead of 2). And item is made an id before the
+-- lookup (offset 0 keeps it there): row level security uses no index for a condition that casts text,
+-- and 5,000 changes of table rows read all table rows 5,000 times.
+create function record_change_belongs() returns trigger
+language plpgsql volatile security invoker
+set search_path = ''
+as $fn$
+declare
+  v_wrong pg_catalog.text;
+begin
+  if exists (
+    select 1
+      from (select distinct n.project_id, n.operation_id from new_rows as n) as n
+     where (select o.definition_version_id from public.operation as o
+             where o.id = n.operation_id and o.project_id = n.project_id) is null) then
+    v_wrong := 'its operation names no version of the definition';
+  elsif exists (
+    select 1
+      from (select distinct n.project_id, n.record_id, n.record_type from new_rows as n) as n
+     where (select r.type from public.record as r
+             where r.id = n.record_id and r.project_id = n.project_id)
+           is distinct from n.record_type) then
+    v_wrong := 'record_type is not the type of the record';
+  elsif exists (
+    -- a table row and its cells: the only items with a hyphen beside an assignment
+    select 1
+      from (select r.project_id, r.record_id, r.path,
+                   case when r.item like '%-%' then r.item::pg_catalog.uuid end as row_id
+              from new_rows as r where r.path <> '@assigned_party' offset 0) as n
+     where n.row_id is not null
+       and (select w.field from public.record_row as w
+             where w.id = n.row_id and w.record_id = n.record_id and w.project_id = n.project_id)
+           is distinct from pg_catalog.split_part(n.path, '.', 1)) then
+    v_wrong := 'item is not a table row of this field of the record';
+  elsif exists (
+    select 1
+      from (select r.project_id, r.record_id, coalesce(r.old_value, r.new_value) as party,
+                   case when r.path = '@assigned_party' then r.item::pg_catalog.uuid end as given_id
+              from new_rows as r where r.path = '@assigned_party' offset 0) as n
+     where (select a.party_id::pg_catalog.text from public.record_assignment as a
+             where a.id = n.given_id and a.record_id = n.record_id and a.project_id = n.project_id)
+           is distinct from n.party operator(pg_catalog.#>>) '{}') then
+    v_wrong := 'item is not an assignment of the record to this party';
+  elsif exists (
+    -- The foreign key asked whose link it is. The value of an extra field is no { id, position }.
+    -- Which field a link of a group is kept under is not written here: only its target is asked.
+    select 1
+      from new_rows as n
+     where case when n.link_id is not null then
+             (select (n.item is not null or l.field = pg_catalog.split_part(n.path, '.', 1))
+                     and ((n.item is null and n.path like '%.%')
+                          or l.to_id::pg_catalog.text
+                             = coalesce(n.old_value, n.new_value) operator(pg_catalog.->>) 'id')
+                from public.record_link as l
+               where l.id = n.link_id and l.project_id = n.project_id)
+             is not true
+           else false end) then
+    v_wrong := 'link_id is not a link of this field to the record in the value';
+  end if;
+  if v_wrong is not null then
+    raise exception 'record_change: %', v_wrong using errcode = 'QK020';
+  end if;
+  return null;
+end
+$fn$;
+
+revoke all on function record_change_belongs() from public;
+
+create trigger record_change_belongs
+  after insert on record_change
+  referencing new table as new_rows
+  for each statement execute function record_change_belongs();
+alter table record_change enable always trigger record_change_belongs;
+
 -- 3. An operation is asked for once (request_id is made by the client: the same request again gets
 -- the answer of the first) and undone at most once. actor_party_id is the company the person worked
 -- for that day, as record.created_party_id is: today's membership may say another one.
 -- definition_version_id is the version the records were written under: it says what a value meant that
 -- day (the label of an option, the type of a field), and record.definition_version_id is overwritten by
--- the next write. All four are given with the INSERT; the application may update none of them. An empty actor_party_id means on an
--- operation on records that the person had no party, on every other kind that it was not asked:
--- those never fill it. An empty definition_version_id means that the operation wrote no record: a
--- change of the definition names its versions in its patch. The rows that are there today are all of
--- the second sort and stay empty.
+-- the next write. All four are given with the INSERT; the application may update none of
+-- them. An empty actor_party_id means on an operation on records that the person had no party, on
+-- every other kind that it was not asked: those never fill it. An empty definition_version_id means
+-- that the operation wrote no record (record_change_belongs refuses a change of such a one): a change
+-- of the definition names its versions in its patch. The rows that are there today are all of the
+-- second sort and stay empty.
 alter table operation
   add column request_id uuid,
   add column actor_party_id uuid,
