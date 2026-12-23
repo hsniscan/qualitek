@@ -71,6 +71,9 @@ const required = (missing: readonly Missing[]): readonly Problem[] =>
     isFile ? [] : [{ ...errorAt(place, 'required'), ...(unseen ? { unseen } : {}) }],
   )
 
+/** Nothing else is a yes: a promise of one, slipped past the types, would let everything through. */
+const isYes = (answer: unknown): boolean => answer === true
+
 export interface WriteAnswers {
   /** The party the rights give a new record (`checkCreate().owner`); null: none. Of no use for one that is there. */
   readonly owner: string | null
@@ -111,7 +114,7 @@ export class OpenWrite {
     const checked = { ...this.#checked, after: { ...this.#checked.after, ...party } }
     const isThere = ({ place }: Missing): boolean => Object.hasOwn(party, place.path)
     const missing = checked.missing.filter((one) => !isThere(one))
-    const no = checked.questions.filter((question) => !holds(question))
+    const no = checked.questions.filter((question) => !isYes(holds(question)))
     const problems = [
       ...no.flatMap(({ place, code }) => (code === null ? [] : [errorAt(place, code)])),
       ...required(askedFor(checked, [...missing, ...no.flatMap((q) => q.missing)], null)),

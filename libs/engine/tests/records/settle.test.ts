@@ -47,6 +47,18 @@ describe('an open write', () => {
   })
 })
 
+describe('an answer that is not yes', () => {
+  it('is no, also a promise of one that slipped past the types', () => {
+    const checked = create({ maker: id(1) })
+    for (const answer of [undefined, null, 1, 'yes', {}, Promise.resolve(true)]) {
+      const holds = (() => answer) as unknown as WriteAnswers['holds']
+      expect(told(settleWrite(openOf(checked), { owner: null, holds }))).toEqual([
+        'maker: party_unknown',
+      ])
+    }
+  })
+})
+
 describe('what only the links that are there can tell', () => {
   const no = (checked: ReturnType<typeof create>, of: Question['of']): string[] =>
     told(settleWrite(openOf(checked), { owner: null, holds: (q) => q.of !== of }))

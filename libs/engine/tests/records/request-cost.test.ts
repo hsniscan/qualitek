@@ -6,7 +6,8 @@ import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LIMITS } from '../../src/index.ts'
 import { ROOT } from '../support.ts'
-import { create, told, write } from './made-up.ts'
+import { recordReader } from '../../src/records/model/reader.ts'
+import { create, f, thingWith, told, write } from './made-up.ts'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -103,6 +104,33 @@ describe('the length of a text', () => {
         create({ size: `\n  ${inside} \n`, remark: `${' \n'.repeat(400)}x${' \n'.repeat(400)}` }),
       ),
     ).toEqual([])
+  })
+})
+
+describe('the values that are wrong', () => {
+  it('are gone through once, however many fields ask about them', () => {
+    // each of these fields asks about a value of the record; none may look through all errors for it
+    const when = { required: true, visible_when: { field: 'day', is: null } }
+    const names = Array.from({ length: 50 }, (_, i) => `asks_${String(i)}`)
+    const model = thingWith(Object.fromEntries(names.map((name) => [name, f('text', when)])))
+    const looked = { times: 0 }
+    const wrong = Array.from({ length: 200 }, (_, i) => ({
+      get path() {
+        looked.times += 1
+        return `x${String(i)}`
+      },
+      code: 'unknown_field' as const,
+    }))
+    const reader = recordReader({
+      model,
+      data: {},
+      links: new Map(),
+      isNew: true,
+      wrong,
+      awaited: null,
+    })
+    for (const name of names) expect(reader(null)(name)).toBeUndefined()
+    expect(looked.times).toBeLessThanOrEqual(2 * wrong.length)
   })
 })
 

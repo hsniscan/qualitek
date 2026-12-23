@@ -38,14 +38,15 @@ function linkValue(
 /** `item`: the item of the group the condition stands in. */
 export function recordReader(record: RecordAsWritten): (item: string | null) => ReadValue {
   const { model, data, wrong, awaited } = record
-  const isWrong = (path: string, item: string | null): boolean =>
-    wrong.some((e) => e.path === path && (e.item ?? null) === item)
+  // looked up for every condition of every row, so the errors are gone through once
+  const placed = (path: string, item: string | null): string => `${path}\n${item ?? ''}`
+  const wrongPlaces = new Set(wrong.map(({ path, item }) => placed(path, item ?? null)))
   return (current) => (asked) => {
     const path = current === null ? asked : asked.replace(GROUP_ITEM, current)
     const found = ownField(model, path)
     if (found === null || found.index !== null) return UNKNOWN
     const { field, item } = found
-    if (field.path === awaited || isWrong(field.path, item)) return UNKNOWN
+    if (field.path === awaited || wrongPlaces.has(placed(field.path, item))) return UNKNOWN
     if (field.type === 'closed' || field.type === 'table' || field.type === 'group') return UNKNOWN
     if (field.type === 'link') return linkValue(record, field.path, field)
     const [head = '', part = ''] = field.path.split('.')

@@ -57,11 +57,14 @@ const ONE: Lengths = new Set([1])
 interface MeasuredPart {
   readonly part: KeyPart
   readonly lengths: Lengths
-  /** With its head left out it may be as long as another one with it. */
-  readonly isMixed: boolean
 }
+const varies = ({ lengths }: MeasuredPart): boolean => lengths.size > 1
 
-/** `before`: the parts to the left of it. */
+/**
+ * `before`: the parts to the left of it. A head is left out only in the first part whose length varies by that, and
+ * only of a target that always gives the same number of parts: a second one is written whole, so that the key can still
+ * be read back.
+ */
 function measured(
   { type, at }: { readonly type: TypeWithKey; readonly at: number },
   as: KeyPart['as'],
@@ -73,7 +76,8 @@ function measured(
 ): MeasuredPart {
   const field = type.keyFields[at] ?? ''
   const whole = as === 'link' ? (lengths.get(targetOf(type, field) ?? '') ?? ONE) : ONE
-  const repeats = repeatsOf(types, type, at)
+  const mayVary = whole.size === 1 && !before.some(varies)
+  const repeats = mayVary ? repeatsOf(types, type, at) : null
   const heads = repeats === null ? [] : [...(before[repeats]?.lengths ?? [])]
   const without = heads.flatMap((head) => [...whole].map((n) => n - head)).filter((n) => n > 0)
   return {
@@ -84,7 +88,6 @@ function measured(
       empties: Math.min(...(without.length > 0 ? without : whole)),
     }),
     lengths: new Set([...whole, ...without]),
-    isMixed: without.some((n) => whole.has(n)),
   }
 }
 
@@ -93,7 +96,7 @@ interface MeasuredKey {
   readonly lengths: Lengths
   /**
    * Nothing in a key says where a part ends, and it is kept for ever. It can be read back while at most one of its parts
-   * gives now more, now fewer, and that one never the same number for two reasons.
+   * gives now more, now fewer.
    */
   readonly isAmbiguous: boolean
 }
@@ -114,7 +117,7 @@ function keyOf(
   return {
     parts: Object.freeze(parts.map(({ part }) => part)),
     lengths: sums,
-    isAmbiguous: parts.filter((p) => p.lengths.size > 1).length > 1 || parts.some((p) => p.isMixed),
+    isAmbiguous: parts.filter(varies).length > 1,
   }
 }
 

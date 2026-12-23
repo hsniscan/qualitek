@@ -54,12 +54,22 @@ export interface Problem extends FieldError {
   readonly unseen?: true
 }
 
-export interface WriteRefused {
-  readonly ok: false
+export class WriteRefused {
+  readonly ok = false
   /** For the answer. */
   readonly errors: readonly FieldError[]
+  /** Private: a copy of this object, or its JSON, goes to the person and must not name such a field. */
+  readonly #unseen: readonly Place[]
+
+  constructor(errors: readonly FieldError[], unseen: readonly Place[]) {
+    this.errors = errors
+    this.#unseen = unseen
+  }
+
   /** For the log and never for the answer: fields the person does not see that keep the record from being written. */
-  readonly unseen: readonly Place[]
+  forLog(): readonly Place[] {
+    return this.#unseen
+  }
 }
 
 const placeOf = ({ path, item, index }: Problem): Place => ({
@@ -77,7 +87,7 @@ export function refusal(problems: readonly Problem[]): WriteRefused {
   const hidden = problems.filter(({ unseen }) => unseen === true).map(placeOf)
   const errors: readonly FieldError[] =
     seen.length > 0 ? seen.slice(0, LIMITS.errors) : [{ path: '', code: 'closed_to_you' }]
-  return { ok: false, errors, unseen: hidden }
+  return new WriteRefused(errors, hidden)
 }
 
 const NAME = /^[a-z][a-z0-9_]{0,63}$/u
