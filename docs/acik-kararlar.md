@@ -152,6 +152,16 @@ Aynı gün kalan dokuz açık soruyu cevapladınız. **Bugün kodda yoklar.** 61
 68. **İletişim adresi, şirketin alan adıyla ayrı bir destek adresi olur.** Adresi siz açacaksınız ("Sizin yapmanız gerekenler"). O zamana kadar ekranda adres yazmaz. Kayıt: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md` §8.
 69. **Flanşlı bağlantının tork kaydı olur, dişli bağlantı muayene istemez.** İkisi de fit-up ve kaynak muayenesinden geçmez. Flanşta sıkma tarihi, tork değeri ve sıkan kişi girilir; kontrol eden, kaydı gönderen kişidir. Dişli bağlantı yalnız listede durur. İkisi de kaynak adedine ve inç-dia hesabına katılmaz (58. karar).
 
+Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kayıt: `docs/kararlar/0025-kaynakci-kimligi.md`.
+
+105. **Kimlik numarası gelmemiş kaynakçı da yazılabilir;** bilgisi "eksik" görünür, sonra tamamlanır. Kimlik gelmeden proje numarası (K-014 gibi) verilmez, firma kodu ve atölye numarasından geçici numara taşır (A/014 gibi). "TC'siz kaynakçı eklenemez" sözünüzün yerini bu aldı. Kimlik TC, yabancı kimlik ya da pasaport numarasıdır ve projede tek kişiye aittir.
+106. **Eski liste yüklenirken proje numarası kimlik olmadan da kabul edilir.** Program kaç kaynakçının kimliğinin eksik olduğunu söyler.
+107. **Aday kaynakçı deneme numarasını (T001) kimliğinden önce alabilir, ama proje kaynağına yazılamaz.** Testi geçip kimliği girilince proje numarası atanır.
+108. **Taşeron kendi kaynakçısını geçici numarayla ekler.** Adı, firma numarasını ve kimliği yalnız eklerken yazar; sonraki düzeltmeyi kaynak mühendisi yapar. Son cümle bizim önerimizdir: yoksa numarası verilmiş bir kaynakçı sonradan başka bir kişiye çevrilebilirdi.
+109. **Aynı kişinin iki kaydı birleştirilebilir.** Geçici numarayla yazılmış kişinin zaten numarası olduğu anlaşılırsa bütün kaynakları tek kayıtta toplanır. Bunu kaynak mühendisi ya da proje yöneticisi yapar.
+110. **Program projenin ortasında da alınabilir.** Eski weld log'u proje yöneticisi de kaynak mühendisi de Excel'den yükler. Atölye ya da taşeron sonradan katılınca kendi eski kayıtlarını görür. Weld log ileride Excel'e de aktarılır.
+111. **İleride: QR kodlu kaynakçı kartı.** Kredi kartı boyutunda; telefonla taranınca kaynakçının profili ve sertifikası açılır. Bugün yapılmaz, tasarım onu engellemez.
+
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
 - **GitHub hesabında iki adımlı doğrulama.** Kod 21 Aralık 2026'dan beri GitHub'da gizli bir depoda da duruyor; her değişiklikte testler orada kendiliğinden çalışıyor. Deponun kilidi GitHub hesabınızdır: hesapta iki adımlı doğrulamayı açmanız gerekiyor (GitHub'da Settings, sonra "Password and authentication"). Bunu sizin yerinize kimse yapamaz.
