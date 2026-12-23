@@ -69,8 +69,8 @@ describe('what the section is for', () => {
     ...TWO_LINES,
     modules: [
       menuModule('lifts', 'Asansörler', 'tower', [
-        { id: 'lift_list', type: 'grid', label: named('Asansör listesi'), description: ABOUT },
-        { id: 'lift_log', type: 'grid', label: named('Asansör kaydı') },
+        { id: 'lift_list', type: 'queue', label: named('Asansör listesi'), description: ABOUT },
+        { id: 'lift_log', type: 'queue', label: named('Asansör kaydı') },
       ]),
     ],
   }
@@ -161,7 +161,7 @@ describe('what is not there, or closed to the person', () => {
 describe('tabs that do not fit', () => {
   const views = ['Bir', 'İki', 'Üç', 'Dört'].map((name, n) => ({
     id: `v${String(n + 1)}`,
-    type: 'grid',
+    type: 'queue',
     label: named(name),
   }))
   const module = menuModule('wide', 'Geniş', null, views)

@@ -177,13 +177,19 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
 }
 
 /** Null: the person has no such table, whether there is none or it is not offered. */
+export function offeredTable(access: Access, viewId: string): CompiledTable | null {
+  const table = access.compiled.tables.get(viewId)
+  return table === undefined || offeredView(access, viewId) === null ? null : table
+}
+
+/** Null: as above. */
 export function viewDefinition(
   access: Access,
   viewId: string,
   runs: Runs = RUNS,
 ): OfferedTable | null {
-  const table = access.compiled.tables.get(viewId)
-  if (table === undefined || offeredView(access, viewId) === null) return null
+  const table = offeredTable(access, viewId)
+  if (table === null) return null
   const grant = access.record(table.recordType, 'read')
   return grant === null ? null : { view: definitionOf({ access, grant, runs }, table), grant }
 }

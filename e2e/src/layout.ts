@@ -2,11 +2,16 @@ import type { Page } from '@playwright/test'
 
 // What only a browser can say about a page: what does not fit, and what is too small to press.
 
-/** What reaches over the right edge, and by how much the page can be moved sideways. */
+/**
+ * What reaches over the right edge, and by how much the page can be moved sideways. What a box that
+ * scrolls by itself has in it, as the record table, is moved there and not with the page.
+ */
 export const overflowOf = (page: Page): Promise<readonly string[]> =>
   page.evaluate(() => {
     const width = document.documentElement.clientWidth
+    const scrollers = [...document.querySelectorAll('.grid-scroller')]
     const wide = [...document.querySelectorAll('main *, header *')].filter((element) => {
+      if (scrollers.some((one) => one !== element && one.contains(element))) return false
       const { right, width: own } = element.getBoundingClientRect()
       return own > 1 && right > width + 1
     })

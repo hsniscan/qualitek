@@ -17,24 +17,24 @@ export interface GridColumn {
   readonly name: Label
   readonly type: string
   /** The heading over this column and its neighbours of the same id. */
-  readonly top?: { readonly id: string; readonly label: Label }
+  readonly top?: { readonly id: string; readonly label: Label } | undefined
   /** Stays at the left while the table scrolls sideways. */
-  readonly frozen?: boolean
-  readonly unit?: string
+  readonly frozen?: boolean | undefined
+  readonly unit?: string | undefined
   /** The option list the values of a choice come from. */
-  readonly list?: string
+  readonly list?: string | undefined
   /** Only in a group that opens folded: whether the column is seen while it is. */
-  readonly summary?: boolean
-  readonly sort?: boolean
-  readonly filter?: boolean
-  readonly later?: Later
+  readonly summary?: boolean | undefined
+  readonly sort?: boolean | undefined
+  readonly filter?: boolean | undefined
+  readonly later?: Later | undefined
 }
 
 export interface GridOption {
   readonly id: string
   readonly label: Label
   /** Free text of the definition; the ones the program knows become a tag. */
-  readonly color?: string
+  readonly color?: string | undefined
 }
 
 export interface GridView {
@@ -65,8 +65,8 @@ export interface RowPage {
   readonly hasMore: boolean
 }
 
-/** Null: it could not be read; trying again may help. */
+/** Null: it could not be read; trying again may help. 'busy': the server had no place for the question. */
 export interface RowSource {
-  readonly rows: (range: RowRange) => Promise<RowPage | null>
+  readonly rows: (range: RowRange) => Promise<RowPage | 'busy' | null>
   readonly count: () => Promise<number | null>
 }

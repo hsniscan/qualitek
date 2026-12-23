@@ -86,13 +86,19 @@ function projectIdOf(details: unknown): string | null {
   return parsed.success ? parsed.data.projectId : null
 }
 
-function toApiError(code: string, details: unknown): ApiResult<never> {
+/** Whole seconds; the server says nothing else in it. */
+function retryAfterOf({ headers }: Response): number | null {
+  const said = headers.get('retry-after')
+  return said !== null && /^\d{1,6}$/.test(said) ? Number(said) : null
+}
+
+function toApiError(code: string, details: unknown, response: Response): ApiResult<never> {
   if (!isServerErrorCode(code)) return failure('unknown_error')
   const retry = retryDetailsSchema.safeParse(details)
   const refusal = roleRefusal(code, details)
   return failure(code, {
     fields: code === 'validation_failed' ? fieldErrors(details) : [],
-    retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : null,
+    retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : retryAfterOf(response),
     ...(code === 'install_rejected' ? { problems: installProblems(details) } : {}),
     ...(code === 'already_member' ? { projectId: projectIdOf(details) } : {}),
     ...(refusal === undefined ? {} : { roleRefusal: refusal }),
@@ -202,7 +208,7 @@ export function createApiClient({
     if (REFUSED_STATUSES.has(response.status) || REFUSED_CODES.has(code)) {
       for (const listener of [...refusalListeners]) listener(path)
     }
-    return toApiError(code, details)
+    return toApiError(code, details, response)
   }
 
   return {

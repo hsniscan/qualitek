@@ -173,7 +173,8 @@ function JumpList(props: ColumnJumpProps & { readonly onLeave: () => void }): Re
                 }}
               >
                 <span className="popover-item-text">
-                  {labelText(name === null ? column.name : column.label, locale, column.path)}
+                  {/* With its upper heading: that of the list is out of sight as soon as one scrolls. */}
+                  {labelText(column.name, locale, column.path)}
                   {column.summary === false && folded.has(group) ? (
                     <span className="popover-item-detail">{t('grid_jump_folded')}</span>
                   ) : null}

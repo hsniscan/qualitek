@@ -82,9 +82,9 @@ test('own and invited projects stand apart, and every old way still leads where 
 
   await test.step('to a project of one’s own, a new one, and one of somebody else', async () => {
     for (const [name, title] of [
-      [OWN.project, 'Proje ayarları'],
+      [OWN.project, 'Weld log'],
       ['Yeni proje', 'Yeni proje'],
-      ['Numune Depolama Sahası', 'Proje ayarları'],
+      ['Numune Depolama Sahası', 'Weld log'],
     ] as const) {
       await page.goto('/')
       await link(page, name).click()

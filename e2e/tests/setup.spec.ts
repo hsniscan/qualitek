@@ -103,6 +103,8 @@ test('a new person opens a company account and a project, and undoes and repeats
     await page.goBack()
     await expectPage(page, 'Projelerim')
     await link(card(page, 'Örnek Yapı'), 'Boru Hattı').click()
+    await expectPage(page, 'Weld log')
+    await link(menu(page), 'Proje ayarları').click()
     await expectPage(page, 'Proje ayarları')
     // Said once, to whoever was brought here by the installation.
     await expect(page.getByText(INSTALLED)).toBeHidden()

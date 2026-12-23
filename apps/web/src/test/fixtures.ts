@@ -207,12 +207,15 @@ export const named = (tr: string): Readonly<Record<string, string>> => ({ tr, en
 
 type ViewOf = Omit<MenuViewFixture, 'description'> & Partial<MenuViewFixture>
 
-/** A made-up module; with one list by its own name unless told otherwise, and no word what it is for. */
+/**
+ * A made-up module; with one list by its own name unless told otherwise, and no word what it is for. The
+ * list is of a type without a screen, so that what is around a module can be looked at by itself.
+ */
 export const menuModule = (
   id: string,
   name: string,
   discipline: string | null,
-  views: readonly ViewOf[] = [{ id: `${id}_list`, type: 'grid', label: named(name) }],
+  views: readonly ViewOf[] = [{ id: `${id}_list`, type: 'queue', label: named(name) }],
 ): MenuModuleFixture => ({
   ...{ id, discipline, label: named(name) },
   views: views.map((view) => ({ description: null, ...view })),
@@ -223,7 +226,7 @@ export const MENU: MenuFixture = {
   disciplines: [{ id: 'roof', label: named('Çatı') }],
   modules: [
     menuModule('tiles', 'Kiremitler', 'roof', [
-      { id: 'tile_list', type: 'grid', label: named('Kiremit listesi') },
+      { id: 'tile_list', type: 'queue', label: named('Kiremit listesi') },
       { id: 'tile_board', type: 'dashboard', label: named('Kiremit özeti') },
     ]),
     menuModule('gutters', 'Oluklar', 'roof'),

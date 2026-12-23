@@ -33,7 +33,8 @@ const TYPES: Readonly<Partial<Record<Exclude<ReadAs, null>, string>>> = {
   number: 'numeric',
 }
 
-/** A person writes constants. What a view says of its own (`this.x`, `today`) is put in their place before (6-1c). */
+/** A person writes constants. `today` of a view has its day by now (onDay); no
+ * view of the ready packages compares two fields of a row (`this.x`), and a list of one that does is an error. */
 function knownOnly(to: readonly Operand[]): readonly Known[] {
   return to.map((operand) => {
     if (operand.is === 'fixed' || operand.is === 'day') return operand
@@ -145,7 +146,25 @@ export function conditionSql(c: Condition, fields: ConditionFields): (row: strin
   }
 }
 
-/** Whether the answer hangs on which day it is somewhere: a day beside a moment. */
+/** The condition of a view with the day it is on the site in the place of `today`. */
+export function onDay(c: Condition, today: string): Condition {
+  switch (c.op) {
+    case 'unknown':
+      return c
+    case 'not':
+      return { op: 'not', of: onDay(c.of, today) }
+    case 'all':
+    case 'any':
+      return { op: c.op, of: c.of.map((one) => onDay(one, today)) }
+    default: {
+      const day: Operand =
+        c.as === 'datetime' ? { is: 'day', value: today } : { is: 'fixed', value: today }
+      return { ...c, to: c.to.map((one) => (one.is === 'today' ? day : one)) }
+    }
+  }
+}
+
+/** Whether the answer hangs on which day it is somewhere: today, or a day beside a moment. */
 export function asksDay(c: Condition): boolean {
   switch (c.op) {
     case 'unknown':
@@ -156,6 +175,6 @@ export function asksDay(c: Condition): boolean {
     case 'any':
       return c.of.some(asksDay)
     default:
-      return c.to.some(({ is }) => is === 'day')
+      return c.to.some(({ is }) => is === 'day' || is === 'today')
   }
 }

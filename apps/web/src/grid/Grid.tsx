@@ -79,7 +79,7 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
   const input = useGridInput({ ...props, cells, inSight, total, focus })
 
   // Empty lines say that something is coming; a white page would say that there is nothing.
-  const isUnread = total === 0 && seen.counted === null && !seen.failed
+  const isUnread = total === 0 && seen.counted === null && seen.failed === false
   const { drawn } = inSight
   return (
     <div

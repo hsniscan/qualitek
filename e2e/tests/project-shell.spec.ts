@@ -74,25 +74,26 @@ test('the menu shows what is open to each person, and a closed section looks lik
   await test.step('the owner sees everything, and gets from module to module', async () => {
     const { page } = owner
     await page.goto(base)
-    await expectPage(page, 'Proje ayarları')
-    await expectPath(page, `${base}/settings`)
+    await expectPage(page, 'Weld log')
+    await expectPath(page, `${base}/m/weld_log`)
     expect(await menuNames(page)).toEqual([...PIPING, ...SHARED, ...PAGES])
     // One line of work: its name, and nothing to press.
     await expect(page.getByText('İş kolu', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: /İş kolu/ })).toHaveCount(0)
 
     const asked = owner.asked().length
-    for (const name of ['Weld log', 'NDT', 'Welder and WPS']) {
+    for (const name of ['Isometrics', 'NDT', 'Welder and WPS']) {
       await link(menu(page), name).click()
       await expectPage(page, name)
       await expect(heading(page, name)).toBeFocused()
       await expect(link(menu(page), name)).toHaveAttribute('aria-current', 'page')
-      await expect(card(page, 'Bu ekran hazırlanıyor')).toContainText(
-        'ama programda ekranı henüz yok',
-      )
-      await expect(page.getByRole('table')).toHaveCount(0)
+      // Its records in a table; before there are any, what the section is for.
+      await expect(page.getByRole('grid')).toBeVisible()
+      await expect(page.locator('main')).toContainText('Bu tabloda henüz kayıt yok.')
     }
-    expect(owner.asked().length, 'requests on the way between modules').toBe(asked)
+    // For each the definition of its table, the rows and their number: the project is not read again.
+    const between = owner.asked().slice(asked)
+    expect(between.filter((url) => !/\/(?:views|records)\//.test(url))).toEqual([])
     await page.goBack()
     await expectPage(page, 'NDT')
   })
@@ -103,9 +104,11 @@ test('the menu shows what is open to each person, and a closed section looks lik
     await link(tabs, 'NDT reports').click()
     await expectPath(page, `${base}/m/ndt/ndt_reports_grid`)
     await expect(link(tabs, 'NDT reports')).toBeFocused()
-    await expect(card(page, 'Bu ekran hazırlanıyor')).toContainText('“NDT reports”')
+    await expect(page.getByRole('grid', { name: 'NDT reports' })).toBeVisible()
+    await link(tabs, 'NDT backlog').click()
+    await expect(card(page, 'Bu ekran hazırlanıyor')).toContainText('“NDT backlog”')
     // What the section is for stands above it, open.
-    const about = page.getByText(/^NDT raporlarının listesi\./)
+    const about = page.locator('.module-about')
     await expect(about).toBeVisible()
     const [top, below] = [
       await about.boundingBox(),
@@ -130,7 +133,7 @@ test('the menu shows what is open to each person, and a closed section looks lik
     const { page } = guest
     await joined(owner, project, guest, 'subcon_quality')
     await page.goto(base)
-    await expectPage(page, 'Proje ayarları')
+    await expectPage(page, 'Weld log')
     expect(await menuNames(page)).toEqual([
       ...['Weld log', 'Site inspections', 'Isometrics', 'NDT', 'Test packages', 'Punch list'],
       ...['Observation / NCR', 'Welder and WPS', 'Welder qualification test', 'Proje ayarları'],
@@ -149,7 +152,7 @@ test('the menu shows what is open to each person, and a closed section looks lik
     const { page } = guest
     await joined(owner, project, guest, 'read_only')
     await page.goto(base)
-    await expectPage(page, 'Proje ayarları')
+    await expectPage(page, 'Weld log')
     await expect(menu(page).getByRole('link')).not.toHaveCount(0)
     // Every module, and of the pages of the project only its settings.
     expect(await menuNames(page)).toEqual([...PIPING, ...SHARED, 'Proje ayarları'])

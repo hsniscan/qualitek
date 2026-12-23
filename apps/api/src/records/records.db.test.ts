@@ -399,6 +399,53 @@ describe('the weld log', () => {
       expect(await refusal(sub, 'weld/query', body)).toEqual([400, failure('unknown_field')])
   })
 
+  it('has the filter of its table, which nobody can leave out', async () => {
+    const { tag } = await made()
+    await add({
+      ...{ type: 'weld', key: `ISO-${tag}-1||W09`, party: parties.us, by: sub },
+      data: { weld_no: 'W09', company: parties.us, rt_category: 'penalty' },
+    })
+    const noes = async (view: string, more: object = {}): Promise<readonly unknown[]> => {
+      const asked = { view, search: tag, columns: ['weld_no'], ...more }
+      const { rows } = await list(sub, asked)
+      expect(await count(sub, { view, search: tag, ...more })).toBe(rows.length)
+      return rows.map(({ values }) => values['weld_no'])
+    }
+    expect((await noes('weld_log_grid')).toSorted()).toEqual(['W01', 'W02', 'W09'])
+    expect(await noes('penalty_welds_grid')).toEqual(['W09'])
+    const others = { filter: { field: 'weld_no', is: 'W01' } }
+    expect(await noes('penalty_welds_grid', others)).toEqual([])
+    // the steps do not run yet: no weld is at one, so the list of those not sent has them all
+    expect((await noes('fitup_submit_grid')).toSorted()).toEqual(['W01', 'W02', 'W09'])
+    expect(await noes('weld_submit_grid')).toEqual([])
+  })
+
+  it('has no rows for a table of other records, of steps or of nobody', async () => {
+    for (const view of ['spool_grid', 'rejected_inspections_grid', 'first_rt_grid_', 'toString'])
+      for (const path of ['weld/query', 'weld/count'])
+        expect([view, await refusal(inspector, path, { view })]).toEqual([
+          ...[view, [404, failure('not_found')]],
+        ])
+  })
+
+  it('comes compressed to whoever takes it so, and the number does not', async () => {
+    const { tag } = await made()
+    const send = (path: string, headers: Record<string, string>): Promise<Response> =>
+      call(app, `/api/projects/${place.projectId}/records/weld/${path}`, {
+        ...{ cookie: inspector.user.cookie, headers },
+        body: { search: tag },
+      })
+    const gzip = { 'accept-encoding': 'gzip, deflate, br' }
+    const packed = await send('query', gzip)
+    expect(packed.headers.get('content-encoding')).toBe('gzip')
+    expect(packed.headers.get('cache-control')).toBe('no-store')
+    const body = packed.body?.pipeThrough(new DecompressionStream('gzip'))
+    const plain = await send('query', {})
+    expect(plain.headers.get('content-encoding')).toBeNull()
+    expect(await new Response(body).json()).toEqual(await plain.json())
+    expect((await send('count', gzip)).headers.get('content-encoding')).toBeNull()
+  })
+
   it('says that a day cannot be told in a zone nobody knows', async () => {
     const zone = (name: string): Promise<unknown> =>
       asOwner(harness().db, [

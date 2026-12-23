@@ -207,5 +207,7 @@ export interface CompiledRecords {
   readonly keyOrder: readonly string[]
   /** Type -> the types whose key goes through a link to it. */
   readonly keyUses: ReadonlyMap<string, readonly KeyUse[]>
+  /** View -> the condition its rows always meet; only of the views that have one. */
+  readonly views: ReadonlyMap<string, Condition>
   readonly problems: readonly RecordProblem[]
 }

@@ -6,7 +6,9 @@ import { createAuthClient } from '../api/auth-client.ts'
 import { createInvitationsClient } from '../api/invitations-client.ts'
 import { createPeopleClient } from '../api/people-client.ts'
 import { createProjectsClient } from '../api/projects-client.ts'
+import { createRecordsClient } from '../api/records-client.ts'
 import { createRolesClient } from '../api/roles-client.ts'
+import { createViewsClient } from '../api/views-client.ts'
 import { App } from '../App.tsx'
 import { fetchHealth } from '../health-client.ts'
 import { pickLocale } from '../messages.ts'
@@ -162,6 +164,8 @@ export async function mountApp(api: FakeApi, options: MountOptions = {}): Promis
         projects={createProjectsClient(apiClient)}
         people={createPeopleClient(apiClient)}
         roles={createRolesClient(apiClient)}
+        views={createViewsClient(apiClient)}
+        records={createRecordsClient(apiClient)}
         invitations={createInvitationsClient(apiClient)}
         boot={boot}
         initialLocale={pickLocale(options.languages ?? ['tr-TR'])}

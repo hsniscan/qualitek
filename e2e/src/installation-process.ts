@@ -5,12 +5,18 @@ import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createScratchDatabase, type ScratchDatabase } from '@qualitek/db/testing'
 import { DATABASE_DIR, WEB_BUILD_VARIABLE } from './paths.ts'
+import { writeRecords, type MadeRecords } from './records.ts'
 import { startApi, startWeb, stop, twoFreePorts, untilReady, type Server } from './servers.ts'
 
 /** What the installation says to the worker that started it. */
 export type InstallationMessage =
   | { readonly kind: 'ready'; readonly origin: string }
   | { readonly kind: 'failed'; readonly message: string }
+  /** The answer to `records`; null: they are there. */
+  | { readonly kind: 'written'; readonly error: string | null }
+
+/** What the worker asks of it. */
+export type InstallationRequest = 'close' | { readonly records: MadeRecords }
 
 const label = process.argv[2] ?? 'installation'
 let database: ScratchDatabase | undefined
@@ -59,14 +65,29 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.on(signal, () => void close(0))
 }
 process.on('disconnect', () => void close(0))
-process.on('message', () => void close(0))
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
+async function write(records: MadeRecords): Promise<string | null> {
+  if (database === undefined) return 'the installation has no database'
+  return writeRecords(database, records).then(() => null, messageOf)
+}
+
+process.on('message', (request: InstallationRequest) => {
+  if (request === 'close') void close(0)
+  else {
+    void write(request.records).then((error) => {
+      say({ kind: 'written', error })
+    })
+  }
+})
 
 opening.then(
   (origin) => {
     say({ kind: 'ready', origin })
   },
   (error: unknown) => {
-    say({ kind: 'failed', message: error instanceof Error ? error.message : String(error) })
+    say({ kind: 'failed', message: messageOf(error) })
     void close(1)
   },
 )

@@ -65,12 +65,32 @@ describe('every table in the menu', () => {
     return views.filter(({ type }) => type === 'grid').map(({ id }) => id)
   }
 
+  /** What the page asks for when it opens one: every column of it, in its own order. */
+  const opens = async (person: Pick<Person, 'page'>, id: string): Promise<void> => {
+    const { stamp, recordType, columns, sort } = await tableOf(person, id)
+    const page = await person.page.records(place.projectId, recordType, {
+      view: id,
+      columns: columns.map(({ path }) => path),
+      sort: sort.map(({ path, desc = false }) => ({ field: path, desc })),
+    })
+    const count = await person.page.recordCount(place.projectId, recordType, { view: id })
+    expect([id, page]).toEqual([
+      id,
+      { ok: true, data: { rows: expect.any(Array) as unknown, hasMore: false, stamp } },
+    ])
+    expect([id, count]).toEqual([
+      id,
+      { ok: true, data: { count: expect.any(Number) as unknown, stamp } },
+    ])
+  }
+
   it('opens for the owner of the account, thirty of them', async () => {
     const grids = await gridsOf(place)
     expect(grids).toHaveLength(30)
     for (const id of grids) {
       const table = await tableOf(place, id)
       expect([id, table.id, table.columns.length > 1]).toEqual([id, id, true])
+      await opens(place, id)
     }
   })
 
@@ -79,7 +99,7 @@ describe('every table in the menu', () => {
     const person = await newMember(app, harness().db, place, { roleKeys: [role], partyId })
     const [own, all] = [await gridsOf(person), await gridsOf(place)]
     expect(own.length).toBeGreaterThan(3)
-    for (const id of own) expect((await tableOf(person, id)).id).toBe(id)
+    for (const id of own) await opens(person, id)
     const none = await ask(person, 'no_such_table')
     expect([none.status, await none.json()]).toEqual([404, failure('not_found')])
     for (const id of all.filter((one) => !own.includes(one))) {

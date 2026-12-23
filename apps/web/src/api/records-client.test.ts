@@ -56,8 +56,8 @@ describe('a page of records', () => {
 
   it('is read as it was sent, and so is their number', async () => {
     const { fetchFn } = fakeApi({
-      [`${under}/query`]: ok({ rows: [row, { ...record, key: null }], hasMore: true }),
-      [`${under}/count`]: ok({ count: 12 }),
+      [`${under}/query`]: ok({ rows: [row, { ...record, key: null }], hasMore: true, stamp: 's' }),
+      [`${under}/count`]: ok({ count: 12, stamp: 's' }),
     })
     const client = createRecordsClient(createApiClient({ fetchFn }))
     const asked = { columns: ['sample_no'], filter: { field: 'sample_no', is: 'S-1' }, limit: 2 }
@@ -65,18 +65,22 @@ describe('a page of records', () => {
     expect(page.ok ? page.data : page.error).toEqual({
       rows: [row, { ...record, key: null }],
       hasMore: true,
+      stamp: 's',
     })
     const count = await client.recordCount(PROJECT_1, 'sample_thing', { search: 'S' })
-    expect(count.ok ? count.data : count.error).toEqual({ count: 12 })
+    expect(count.ok ? count.data : count.error).toEqual({ count: 12, stamp: 's' })
   })
 
-  it.each([[{ rows: [row] }], [{ rows: [{ id: ID }], hasMore: false }], [{ rows: null }]])(
-    'that is not whole is refused: %j',
-    async (sent) => {
-      const { fetchFn } = fakeApi({ [`${under}/query`]: ok(sent) })
-      const client = createRecordsClient(createApiClient({ fetchFn }))
-      const page = await client.records(PROJECT_1, 'sample_thing', {})
-      expect(page.ok ? null : page.error.code).toBe('unknown_error')
-    },
-  )
+  it.each([
+    [{ rows: [row], stamp: 's' }],
+    [{ rows: [{ id: ID }], hasMore: false, stamp: 's' }],
+    [{ rows: null, hasMore: false, stamp: 's' }],
+    // Nobody could tell whether these rows belong to the table on screen.
+    [{ rows: [row], hasMore: false }],
+  ])('that is not whole is refused: %j', async (sent) => {
+    const { fetchFn } = fakeApi({ [`${under}/query`]: ok(sent) })
+    const client = createRecordsClient(createApiClient({ fetchFn }))
+    const page = await client.records(PROJECT_1, 'sample_thing', {})
+    expect(page.ok ? null : page.error.code).toBe('unknown_error')
+  })
 })

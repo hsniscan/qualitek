@@ -67,6 +67,7 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 
 ```json
 {
+  "view": "weld_log_grid",
   "columns": ["iso", "iso.revision", "weld_no", "side_1.heat_no", "welders"],
   "filter": { "all": [{ "field": "area", "in": ["a1", "a2"] }, { "field": "weld_date", "is": null }] },
   "search": "w01",
@@ -79,6 +80,7 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 
 Sütun, süzgeç ve sıralamada **görünüm yolu** yazılır: grupta öğe ve alan (`rt.result`, `side_1.heat_no`), grubun kimliği yazılmaz. Tanımdaki sütunlar, süzgeçler ve `queryPath` böyledir. Grubun kimliğiyle yazım 400 `unknown_field` alır.
 
+- `view`: satırların istendiği tablo, isteğe bağlı (karar 0021 §3). Tablonun kendi süzgeci her zaman eklenir; tablo kişide yoksa ya da başka türünse 404.
 - `columns`: en çok 200 yol. Boş ya da yok: yalnız `id`, `version`, `key`. Kişiye kapalı ya da olmayan yol bütün isteği 400 `unknown_field` ile reddeder; sütun listesini `viewDefinition` (İş 6) zaten süzer.
 - `sort`: en çok 3 alan; sonuna her zaman `id` eklenir, sıra kesindir. Yazılmazsa anahtar. Boş değer her iki yönde sondadır.
 - `search`: anahtarda ve türde `key_history: true` ise eski anahtarlarda geçen metin (büyük küçük harf ve Türkçe harf farkı yok sayılır). Eskiyle bulunan satır `oldKey` taşır. Hiçbir işaretin özel anlamı yoktur: "W_1" yalnız kendisini bulur. Numara okunduğu gibi de aranır ("ISO-1 / SP01"). Anahtardaki taraf parçası aranmaz: ekranda görünen ad orada yazmaz, eski anahtardaki firma da kişiye söylenmiyor olabilir. Anahtarsız türde arama hiçbir şey bulmaz.
@@ -994,7 +996,7 @@ Rota 1 ve 2. Kod: `libs/engine/src/records/read/`: `list-records.ts` (iki aşama
 - **Saat dilimi** yalnız süzgeçte bir an bir günle karşılaştırılıyorsa okunur. Dilimi veri tabanı ya da Node tanımıyorsa 409 `time_zone_unknown`; günlüğe yalnız projenin kimliği yazılır.
 - **Hesaplanan, durum ve adım alanı** Faz 2'ye kadar süzgeçte boştur, sıralamada yok sayılır; 400 vermez. Faz 2 `derived` ve `state` sütunlarını `stored-sql.ts` içinde okutur.
 - **Sıralanamayan ve süzülemeyen tipler tek listededir** (6-1a denetiminin ölçütü): liste de tablo tanımı da `access/view-definition.ts` içindeki `UNSORTED` ve `UNFILTERED` listelerini sorar; yolun tanımdaki tipini ikisine de `CompiledAccess.typeAt` (`access/path-type.ts`), görünürlüğünü `showsSteps` (`access/query.ts`) söyler. `tests/records-list-views.test.ts` hazır paketlerin her rolüne verilen her tablonun her sütununu listeye sorar: `sort` ve `filter` taşıyan kabul edilir, taşımayan reddedilir. Aynı soru HTTP üzerinden, gerçek veri tabanında, iki kişiyle `records.db.test.ts` içindedir.
-- **Görünümün kendi koşulu** (`where`, hazır süzgeçler) burada çalışmaz: `conditionSql` atıf ve `today` görünce hata verir. 6-1c-1 onları sabit değere çevirip aynı işleve verir.
+- **Görünümün kendi koşulu** (`where`, hazır süzgeçler) burada çalışmaz: `conditionSql` atıf ve `today` görünce hata verir. 6-1c-1 ayar atıflarını ve `today`'i sabit değere çevirip aynı işleve verir: gövdenin `view` alanı tablonun `where` koşulunu ekler, liste ve sayı cevabı görüş damgasını (`stamp`) taşır (karar 0021 §3). `this.x` hâlâ hata verir.
 - **Numara sırasında `ISO-12`'nin kaynakları `ISO-1`'inkilerden önce gelir** (denendi, veri tabanının dili `en_US.utf8`): anahtarın parçalarını ayıran `|`, rakamlardan sonra sıralanır. Bir izometrinin kaynakları yine bir arada kalır. Weld log kendi sırasını (`iso`, `weld_no`) kullandığı için etkilenmez.
 
 **Hız.** Üç şey belirledi; ikisinin süresi planla bulundu:

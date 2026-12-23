@@ -14,6 +14,7 @@ import {
   type RowsRequest,
   type SingleRecord,
 } from '@qualitek/engine'
+import { readStamp } from '../projects/access/view-stamp.ts'
 import type { RecordRouteDeps } from '../projects/project-route.ts'
 
 export interface RecordFunctions {
@@ -23,6 +24,8 @@ export interface RecordFunctions {
   readonly list: (grants: ListGrants, request: ListRequest) => Promise<RecordPage | ListRefused>
   /** How many the same filter gives. */
   readonly count: (grants: ListGrants, request: RowsRequest) => Promise<RecordCount | ListRefused>
+  /** Of the rights the answer was given with; the definition of a table has the same (decision 0021 §3). */
+  readonly stamp: () => Promise<string>
 }
 
 export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
@@ -35,5 +38,6 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     one: (grant, id) => readRecord(tx, reader, grant, id),
     list: (grants, request) => listRecords(tx, reader, grants, request),
     count: (grants, request) => countRecords(tx, reader, grants, request),
+    stamp: () => readStamp(tx, scope),
   }
 }

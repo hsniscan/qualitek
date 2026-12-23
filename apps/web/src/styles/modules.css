@@ -7,15 +7,23 @@
   border-bottom: var(--line);
 }
 
-.module-title h1 {
+.module-name {
+  position: relative;
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: var(--space-1);
   max-width: 100%;
-  margin: 0;
   padding-bottom: var(--space-1);
 }
 
+.module-name h1 {
+  min-width: 0;
+  margin: 0;
+}
+
 /* Alone in the row the name needs the room the tabs would have had. */
-.module-title h1:last-child {
+.module-name:last-child {
   padding-bottom: 10px;
 }
 
@@ -117,6 +125,72 @@
   width: min(300px, 100%);
 }
 
+/* What the section is for, behind its "i"; the box hangs from the name, not from the button, so that it
+   stays on a phone. */
+.module-info-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-2);
+  cursor: pointer;
+}
+
+.module-info-button .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.module-info-button:hover,
+.module-info-button[aria-expanded='true'] {
+  color: var(--color-accent);
+}
+
+.module-info .popover {
+  z-index: 3;
+  width: min(420px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-4);
+}
+
+.module-info .popover p {
+  margin: 0;
+}
+
+/* Why the rows of a table are not yet what it is for. */
+.table-note {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+  max-width: none;
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color-subtle);
+}
+
+.table-note .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--color-pending);
+}
+
+.table-note p {
+  max-width: 90ch;
+  margin: 0;
+}
+
+.table-placeholder {
+  min-height: 60vh;
+}
+
 /* What the section is for: a line or two that is easy to read. */
 .module-about {
   max-width: 640px;
@@ -142,7 +216,7 @@
     gap: var(--space-4);
   }
 
-  .module-title h1 {
+  .module-name {
     flex: 0 1 auto;
     max-width: 60%;
     padding-bottom: 10px;

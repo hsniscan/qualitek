@@ -20,6 +20,7 @@ export const gridTr = {
   grid_no_rows: 'Bu tabloda henüz kayıt yok.',
   grid_failed: 'Satırlar okunamadı.',
   grid_failed_further: 'Sonraki satırlar okunamadı.',
+  grid_busy: 'Sunucu şu an yoğun.',
 
   grid_later: 'Henüz dolmuyor',
   grid_later_text:
@@ -61,6 +62,7 @@ export const gridEn: Readonly<Record<keyof typeof gridTr, string>> = {
   grid_no_rows: 'There are no records in this table yet.',
   grid_failed: 'The rows could not be read.',
   grid_failed_further: 'The next rows could not be read.',
+  grid_busy: 'The server is busy right now.',
 
   grid_later: 'Not filled in yet',
   grid_later_text:

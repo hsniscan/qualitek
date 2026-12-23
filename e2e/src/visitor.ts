@@ -19,6 +19,8 @@ export interface Visitor {
    * compared, and one that never came is a problem too.
    */
   readonly expectRefusal: (name: string) => void
+  /** Lets answers of "busy" (503) through: the page is to deal with them without a word. */
+  readonly mayBeBusy: () => void
   /** Waits for the answers that are still on their way, then says what went wrong. */
   readonly problems: () => Promise<readonly string[]>
   /** Everything the pages wrote to the console, of any kind. It may hold a secret: never show it. */
@@ -38,12 +40,14 @@ export async function watch(context: BrowserContext): Promise<Visitor> {
   const expected: string[] = []
   const refusals: string[] = []
   const faults: string[] = []
+  let isBusyAllowed = false
   const said: string[] = []
   const asked: string[] = []
   const rest = followRequests(context, page, nameOf)
   context.on('request', (request) => asked.push(request.url()))
   context.on('response', (response) => {
     const name = `${String(response.status())} ${nameOf(response.request())}`
+    if (response.status() === 503 && isBusyAllowed) return
     if (response.status() >= 500) faults.push(name)
     else if (response.status() >= 400) refusals.push(name)
   })
@@ -60,6 +64,9 @@ export async function watch(context: BrowserContext): Promise<Visitor> {
     context,
     expectRefusal: (name) => {
       expected.push(name)
+    },
+    mayBeBusy: () => {
+      isBusyAllowed = true
     },
     problems: async () => {
       const unanswered = await rest()

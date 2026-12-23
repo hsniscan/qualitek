@@ -5,7 +5,9 @@ import { createAuthClient } from './api/auth-client.ts'
 import { createInvitationsClient } from './api/invitations-client.ts'
 import { createPeopleClient } from './api/people-client.ts'
 import { createProjectsClient } from './api/projects-client.ts'
+import { createRecordsClient } from './api/records-client.ts'
 import { createRolesClient } from './api/roles-client.ts'
+import { createViewsClient } from './api/views-client.ts'
 import { App } from './App.tsx'
 import { fetchHealth } from './health-client.ts'
 import { startInviteLink } from './invite/invite-link.ts'
@@ -36,6 +38,8 @@ createRoot(rootElement).render(
       projects={createProjectsClient(api)}
       people={createPeopleClient(api)}
       roles={createRolesClient(api)}
+      views={createViewsClient(api)}
+      records={createRecordsClient(api)}
       invitations={createInvitationsClient(api)}
       boot={boot}
       initialLocale={locale}

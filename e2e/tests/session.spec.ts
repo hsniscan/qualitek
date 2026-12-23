@@ -30,7 +30,7 @@ test('after signing out by choice the next person lands on their own home page',
   await register(shared, first)
   const { projectId } = await openProject(shared, { account: 'Oturum Yapı', project: PROJECT })
   await page.goto(`/projects/${projectId}`)
-  await expectPage(page, 'Proje ayarları')
+  await expectPage(page, 'Weld log')
   await expectProject(page, PROJECT)
 
   await signOut(page)

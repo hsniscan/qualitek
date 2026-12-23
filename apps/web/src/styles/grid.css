@@ -318,6 +318,61 @@
 }
 
 /* ---- Around the table ---- */
+
+/* Rows are on their way: said only after a second (decision 0009). */
+.grid-progress {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 3px;
+  overflow: hidden;
+  opacity: 0;
+  animation: grid-progress-shown 0s linear 1s forwards;
+}
+
+.grid-progress::before {
+  display: block;
+  width: 30%;
+  height: 100%;
+  background: var(--color-accent);
+  animation: grid-progress-runs 1.4s ease-in-out infinite;
+  content: '';
+}
+
+@keyframes grid-progress-shown {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes grid-progress-runs {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(340%);
+  }
+}
+
+/* It stands still, and still waits its second: base.css turns every animation off. */
+@media (prefers-reduced-motion: reduce) {
+  .grid-progress {
+    animation: grid-progress-shown 0s linear 1s forwards !important;
+  }
+
+  .grid-progress::before {
+    width: 100%;
+  }
+}
+
+.grid-about {
+  max-width: 60ch;
+  color: var(--color-text-2);
+}
+
 .grid-message {
   position: absolute;
   top: 96px;
@@ -326,6 +381,7 @@
   display: grid;
   gap: var(--space-3);
   justify-items: start;
+  max-width: calc(100% - 2 * var(--space-5));
   margin: 0;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border-strong);
@@ -433,7 +489,7 @@
 }
 
 /* Belongs to what is under it, as the filters will. */
-.module-title:has(+ .grid-panel) {
+.module-title:has(+ :is(.grid-panel, .table-note)) {
   margin-bottom: var(--space-3);
 }
 

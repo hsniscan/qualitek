@@ -109,7 +109,8 @@ export function recordRoutes(
       if (grants === null) return replyForbidden
       const page = await work.records.list(grants, work.input)
       if (!page.ok) return refused(work.scope.projectId, page)
-      return replyOk({ rows: page.rows, hasMore: page.hasMore })
+      const stamp = await work.records.stamp()
+      return replyOk({ rows: page.rows, hasMore: page.hasMore, stamp })
     },
   })
   projectRoute<RecordFunctions, CountInput, undefined, OneType, 'read'>(app, deps, {
@@ -124,7 +125,8 @@ export function recordRoutes(
       const grants = grantsOf(work)
       if (grants === null) return replyForbidden
       const counted = await work.records.count(grants, work.input)
-      return counted.ok ? replyOk({ count: counted.count }) : refused(work.scope.projectId, counted)
+      if (!counted.ok) return refused(work.scope.projectId, counted)
+      return replyOk({ count: counted.count, stamp: await work.records.stamp() })
     },
   })
 }

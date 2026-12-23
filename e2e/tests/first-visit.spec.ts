@@ -104,7 +104,7 @@ test('one person starts for their company and invites, the other pastes the link
     expect(await placesWithKey(guest, key), 'places that hold the key').toEqual([])
 
     await button(theirs, 'Daveti kabul et').click()
-    await expectPage(theirs, 'Proje ayarları')
+    await expectPage(theirs, 'Weld log')
     await expectProject(theirs, 'Deneme Terminali')
     expect(await placesWithKey(guest, key), 'places that hold the key').toEqual([])
     await theirs.goBack()

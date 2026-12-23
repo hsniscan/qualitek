@@ -29,12 +29,15 @@ export interface GridPanelProps {
   readonly source: RowSource
   /** At the start of the row over the table: search and filters. */
   readonly tools?: ReactNode
+  /** What the table is for: said where it has no rows yet. */
+  readonly about?: string | null
 }
 
 const NOTHING: ReadonlySet<string> = new Set()
 
 /** A record table with what stands around it: the way to a column over it, where one is under it. */
-export function GridPanel({ t, locale, view, source, tools }: GridPanelProps): ReactElement {
+export function GridPanel(props: GridPanelProps): ReactElement {
+  const { t, locale, view, source, tools, about = null } = props
   const { columns, lists } = view
   const context = useMemo<CellContext>(() => ({ t, locale, lists }), [t, locale, lists])
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -101,16 +104,23 @@ export function GridPanel({ t, locale, view, source, tools }: GridPanelProps): R
           onJump={onJump}
         />
         <LaterNote {...{ context, layout, room, now }} />
-        {seen.failed && now?.isMissing !== false ? (
+        {/* Seen only when it takes long: see grid.css. */}
+        {seen.failed === false && now?.isMissing !== false ? (
+          <div className="grid-progress" aria-hidden="true" />
+        ) : null}
+        {seen.failed !== false && now?.isMissing !== false ? (
           <div role="alert" className="grid-message">
-            <p>{t('grid_failed')}</p>
+            <p>{t(seen.failed === 'busy' ? 'grid_busy' : 'grid_failed')}</p>
             <button type="button" className="button-secondary" onClick={store.retry}>
               {t('retry')}
             </button>
           </div>
         ) : null}
-        {!seen.failed && !seen.stale && seen.counted !== null && seen.total === 0 ? (
-          <p className="grid-message">{t('grid_no_rows')}</p>
+        {seen.failed === false && !seen.stale && seen.counted !== null && seen.total === 0 ? (
+          <div className="grid-message">
+            <p>{t('grid_no_rows')}</p>
+            {about === null ? null : <p className="grid-about">{about}</p>}
+          </div>
         ) : null}
       </div>
       <StatusRow {...{ context, layout, seen, now, onAside }} onRetry={store.retry} />

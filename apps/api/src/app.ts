@@ -1,5 +1,6 @@
 import { ProjectBusyError } from '@qualitek/db/query'
 import { Hono, type Context } from 'hono'
+import { compress } from 'hono/compress'
 import { authRoutes, type AuthDeps } from './auth/routes.ts'
 import { ServiceBusyError } from './auth/password.ts'
 import { cookieSettings } from './auth/session-token.ts'
@@ -42,6 +43,9 @@ export interface AppDeps extends HealthDeps {
 
 const API_PREFIX = '/api/'
 
+/** A page of a table: a hundred rows of ninety fields are some 300 KB, and a tenth of it compressed (decision 0021 §3). */
+const RECORD_PAGES = '/api/projects/:projectId/records/:type/query'
+
 const SAFE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
 
 function serviceBusy(c: Context): Response {
@@ -65,6 +69,7 @@ export function createApp(deps: AppDeps): Hono {
   )
   app.use('/api/*', originAndTypeGuard(deps.auth.appOrigin, logger))
   app.use('/api/*', apiBodyLimit())
+  app.use(RECORD_PAGES, compress())
 
   app.get('/api/health', async (c) => c.json(ok(await checkHealth(deps))))
   app.route('/api/auth', authRoutes(deps.auth, logger))

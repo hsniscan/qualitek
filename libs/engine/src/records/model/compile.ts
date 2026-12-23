@@ -4,10 +4,12 @@
  */
 import { accessModel } from '@qualitek/definition'
 import type { AccessModel, AccessRecordType, JsonObject, JsonValue } from '@qualitek/definition'
-import { get, keys, obj, strings } from '@qualitek/definition/json'
+import { entries, get, keys, obj, strings } from '@qualitek/definition/json'
 import { compileField, compilePart, defsOf, optionsOf } from './compile-field.ts'
 import type { FieldContext, FieldProblem } from './compile-field.ts'
 import { compileKeys } from './compile-key.ts'
+import { compileCondition } from './condition.ts'
+import type { Condition } from './condition.ts'
 import { deepClosed, frozenMap } from './frozen.ts'
 import { pathTypes } from './read-as.ts'
 import type {
@@ -112,6 +114,23 @@ function notReady(
   }, new Set(own))
 }
 
+/** The own filter of every view (`where`): the list of its rows has it whatever is asked for (decision 0021 §3). */
+function viewConditions(
+  definition: JsonObject,
+  model: AccessModel,
+  settings: JsonObject,
+): ReadonlyMap<string, Condition> {
+  const asOf = pathTypes(definition, model)
+  return frozenMap(
+    entries(get(definition, 'views')).flatMap(([id, view]): [string, Condition][] => {
+      const [type, where] = [get(view, 'record_type'), get(view, 'where')]
+      if (typeof type !== 'string' || where === undefined || !model.recordTypes.has(type)) return []
+      const place = { settings, siblings: new Set<string>(), asOf: asOf(type, null) }
+      return [[id, compileCondition(where, place)]]
+    }),
+  )
+}
+
 export function compileRecords(
   source: JsonObject,
   model: AccessModel = accessModel(source),
@@ -158,6 +177,7 @@ export function compileRecords(
     types: frozenMap(models),
     keyOrder: compiled.order,
     keyUses: compiled.uses,
+    views: viewConditions(definition, model, shared.settings),
     problems,
   })
 }

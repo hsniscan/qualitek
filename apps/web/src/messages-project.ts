@@ -2,7 +2,7 @@
 // project (decision 0017). Part of messages.ts, which is the only place that reads this file. The
 // start of a key names its place:
 //   menu_       the menu, its two switchers and the row that stands for it on a phone
-//   module_     the page of a module
+//   module_     the page of a module; table_ what stands over a table in it
 //   settings_   the project settings; start_ the page a project without packages opens with
 
 export const projectTr = {
@@ -21,9 +21,16 @@ export const projectTr = {
   module_not_found: 'Bu bölüm bulunamadı ya da bu bölüme erişiminiz yok.',
   module_tabs_label: '“{module}” sekmeleri',
   module_tabs_more: 'Diğer',
+  module_about: 'Bu bölüm ne işe yarar',
   module_waiting_title: 'Bu ekran hazırlanıyor',
   module_waiting_text:
     '“{name}” projenizin kurulumunda var, ama programda ekranı henüz yok. Şimdilik burada kayıt görülemez ve girilemez.',
+
+  table_waits_steps:
+    'Bu liste muayene adımlarına göre süzülür. Adımlar henüz programda yok; liste şimdilik doğru ayrılmaz.',
+  table_waits_rules:
+    'Bu kurallar henüz uygulanmıyor. Girdikleriniz saklanır; kurallar çalışmaya başlayınca kullanılır.',
+  table_applies_to: 'Uygulanacağı kayıt: {names}',
 
   settings_heading: 'Proje ayarları',
   settings_installed: 'Paketler kuruldu. Projenin bölümleri menüde.',
@@ -47,9 +54,16 @@ export const projectEn: Readonly<Record<keyof typeof projectTr, string>> = {
   module_not_found: 'This section was not found, or you do not have access to it.',
   module_tabs_label: 'Tabs of “{module}”',
   module_tabs_more: 'More',
+  module_about: 'What this section is for',
   module_waiting_title: 'This screen is being prepared',
   module_waiting_text:
     '“{name}” is part of your project’s installation, but the program does not have its screen yet. For now, records can be neither seen nor entered here.',
+
+  table_waits_steps:
+    'This list is filtered by the inspection steps. They are not in the program yet; for now the list is not sorted out correctly.',
+  table_waits_rules:
+    'These rules are not applied yet. What you enter is kept, and is used once the rules run.',
+  table_applies_to: 'Applies to: {names}',
 
   settings_heading: 'Project settings',
   settings_installed: 'The packages are installed. The sections of the project are in the menu.',

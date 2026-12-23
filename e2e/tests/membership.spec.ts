@@ -35,7 +35,7 @@ test('the owner changes a role and removes the person, who loses the project at 
   const key = await invite(owner, project, member.email, choice)
   await accept(guest, key)
   await guest.page.goto(`/projects/${project.projectId}`)
-  await expectPage(guest.page, 'Proje ayarları')
+  await expectPage(guest.page, 'Weld log')
   await expectProject(guest.page, PROJECT)
 
   await test.step('change the role', async () => {
