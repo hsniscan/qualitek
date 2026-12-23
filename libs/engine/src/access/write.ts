@@ -9,21 +9,16 @@ import type { RecordGrant } from './grant.ts'
 import { refuse, refuseFields } from './refusal.ts'
 import type { FieldRefusal, Refusal } from './refusal.ts'
 import type { RowMarks } from './row-marks.ts'
+import type { RecordParties, RowParties, WriteAction } from './row-parties.ts'
 import { rowViews } from './row-view.ts'
-import type { Access, CompiledType, Permit, RecordAction } from './types.ts'
+import type { Access, CompiledType, Permit } from './types.ts'
 
-/** Whose the record is: the party columns of the row and whether it is assigned to the person's party. */
-export interface RecordParties {
-  readonly owner: string | null
-  readonly second: string | null
-  readonly creator: string | null
-  readonly assigned: boolean
-}
-
-export interface WriteTarget {
+/** The record as it is now: what the row filter says of it, both for the same row. */
+export interface WriteTarget<A extends WriteAction = WriteAction> {
   /** The marks of the row for the read grant. */
   readonly marks: RowMarks<'read'>
-  readonly parties: RecordParties
+  /** Asked for the grant of the write. */
+  readonly parties: RowParties<A>
 }
 
 export type WriteCheck = { readonly ok: true } | Refusal
@@ -61,41 +56,46 @@ function mayMove(permit: Permit, type: CompiledType, path: string, before: Recor
 interface OpenRow {
   readonly shows: (path: string) => boolean
   readonly permits: readonly Permit[]
+  readonly parties: RecordParties
 }
 
 /** What the person sees of the row and the permits of the action that cover it, or the refusal. */
-function openRow(
+function openRow<A extends WriteAction>(
   access: Access,
   typeId: string,
-  action: RecordAction,
-  target: WriteTarget,
+  action: A,
+  target: WriteTarget<A>,
 ): OpenRow | Refusal {
+  if (target.marks.id !== target.parties.id)
+    throw new Error('access: the marks and the parties of two records')
   const read = access.record(typeId, 'read')
   const view = read && rowViews(read)(target.marks)
   if (view === null) return refuse('not_found')
   const grant = access.record(typeId, action)
-  const permits = grant?.permits.filter((permit) => covers(permit, target.parties)) ?? []
-  return permits.length === 0 ? refuse('forbidden') : { shows: view.shows, permits }
+  if (grant === null) return refuse('forbidden')
+  const parties = target.parties.of(grant)
+  const permits = grant.permits.filter((permit) => covers(permit, parties))
+  return permits.length === 0 ? refuse('forbidden') : { shows: view.shows, permits, parties }
 }
 
 export function checkUpdate(
   access: Access,
   typeId: string,
-  target: WriteTarget,
+  target: WriteTarget<'update'>,
   changes: Changes,
 ): WriteCheck {
   const type = access.compiled.types.get(typeId)
   if (type === undefined) return refuse('not_found')
   const row = openRow(access, typeId, 'update', target)
   if ('ok' in row) return row
-  const after = partiesAfter(type, target.parties, changes)
+  const after = partiesAfter(type, row.parties, changes)
   const refused = writtenPaths(type, changes).flatMap((path): FieldRefusal[] => {
     if (!row.shows(path)) return [{ path, code: 'unknown_field' }]
     const may = row.permits.some(
       (permit) =>
         permit.writable.has(path) &&
         covers(permit, after) &&
-        mayMove(permit, type, path, target.parties),
+        mayMove(permit, type, path, row.parties),
     )
     return may ? [] : [{ path, code: 'field_read_only' }]
   })
@@ -107,7 +107,7 @@ export function checkRecordAction(
   access: Access,
   typeId: string,
   action: 'delete',
-  target: WriteTarget,
+  target: WriteTarget<'delete'>,
 ): WriteCheck {
   const row = openRow(access, typeId, action, target)
   return 'ok' in row ? row : OK
@@ -120,7 +120,7 @@ export function checkRecordAction(
 export function checkEndAssignment(
   access: Access,
   grant: RecordGrant<'assign'>,
-  target: WriteTarget,
+  target: WriteTarget<'assign'>,
 ): WriteCheck {
   if (access.record(grant.type, 'assign') !== grant)
     throw new Error('access: a grant of another person')
@@ -135,7 +135,7 @@ export function checkEndAssignment(
 export function checkAssign(
   access: Access,
   grant: RecordGrant<'assign'>,
-  target: WriteTarget,
+  target: WriteTarget<'assign'>,
   partyKind: string | null,
 ): WriteCheck {
   const record = checkEndAssignment(access, grant, target)

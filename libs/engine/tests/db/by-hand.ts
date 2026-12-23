@@ -71,7 +71,11 @@ export function rulesOf(
   return {
     job: {
       own: (r) => [owner(r), opened(1, alive('call', from(r, 'call', 'jobs')).some(second))],
-      assigned: orGiven,
+      assigned: (r) => [
+        ...orGiven(r),
+        opened(3, alive('job', to(r, 'origin')).some(given)),
+        opened(4, alive('job', from(r, 'job', 'origin')).some(given)),
+      ],
     },
     // it has a second party, which is not being given the work
     call: { own: (r) => [owner(r), opened(1, second(r))], assigned: orGiven },
@@ -119,7 +123,11 @@ export function rulesOf(
     },
     doc: {
       own: (r) => [owner(r), opened(1, shared(r))],
-      assigned: (r) => [...ownerOrCreator(r), opened(2, hasGivenJob(r))],
+      assigned: (r) => [
+        ...ownerOrCreator(r),
+        opened(2, hasGivenJob(r)),
+        opened(3, alive('job', from(r, 'job', 'draft')).some(given)),
+      ],
     },
     proof: {
       own: (r) => {

@@ -4,6 +4,7 @@
  * (row-filter.ts, linked-values.ts, operation-list.ts) turns the decision into SQL and is the only place that does.
  */
 export { assignmentFilter, recordParties } from './assignments.ts'
+export type { PartyFilter } from './assignments.ts'
 export type { Changes } from './changes.ts'
 export { compileAccess } from './compile.ts'
 export { checkCreate } from './create.ts'
@@ -32,6 +33,8 @@ export { rowFilter } from './row-filter.ts'
 export type { MarkColumn, RowFilter } from './row-filter.ts'
 export { rowMarks } from './row-marks.ts'
 export type { OpenedWay, PermitMark, RowMarks } from './row-marks.ts'
+export { rowParties } from './row-parties.ts'
+export type { RecordParties, RowParties, WriteAction } from './row-parties.ts'
 export { rowViews } from './row-view.ts'
 export type { RowView } from './row-view.ts'
 export { RECORD_ACTIONS } from './types.ts'
@@ -52,4 +55,4 @@ export type {
   Whole,
 } from './types.ts'
 export { checkAssign, checkEndAssignment, checkRecordAction, checkUpdate } from './write.ts'
-export type { RecordParties, WriteCheck, WriteTarget } from './write.ts'
+export type { WriteCheck, WriteTarget } from './write.ts'

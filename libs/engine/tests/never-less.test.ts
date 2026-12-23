@@ -11,6 +11,7 @@ import {
   compileAccess,
   effectiveAccess,
   rowMarks,
+  rowParties,
   rowViews,
 } from '../src/index.ts'
 import type {
@@ -21,6 +22,8 @@ import type {
   RowMarks,
   SeeAction,
   Way,
+  WriteAction,
+  WriteTarget,
 } from '../src/index.ts'
 import { change, DEFINITION, person, role, THEM, US } from './support.ts'
 
@@ -28,6 +31,7 @@ const DEFINITIONS = 150
 const FIELDS = ['note', 'cost', 'done', 'crew', 'crew.hours', 'readings', 'checks.result', 'fee']
 const ACTIONS = ['create', 'update', 'delete', 'export', 'assign']
 const PARTIES = [US, THEM, null]
+const ID = 'job-1'
 
 /** The same numbers in every run, between 0 and 1. */
 function numbers(seed: number): () => number {
@@ -72,7 +76,7 @@ function marksOf<A extends SeeAction>(grant: RecordGrant<A>, job: Job): RowMarks
     if (reach === 'all') return true
     return reach.flatMap((way, i) => (opened(way, job, partyId) ? [{ way: i, whole: true }] : []))
   })
-  return rowMarks(grant, marks)
+  return rowMarks(grant, marks, ID)
 }
 
 function seen(access: Access, action: SeeAction, job: Job): string[] {
@@ -92,16 +96,21 @@ const text = (change: object): string => JSON.stringify(change)
 function rightsOn(access: Access, job: Job): string[] {
   const read = access.record('job', 'read')
   if (read === null) return []
-  const target = { marks: marksOf(read, job), parties: job.parties }
+  const marks = marksOf(read, job)
+  const at = <A extends WriteAction>(action: A): WriteTarget<A> | null => {
+    const grant = access.record('job', action)
+    return grant && { marks, parties: rowParties(grant, job.parties, ID) }
+  }
+  const [update, remove, give] = [at('update'), at('delete'), at('assign')]
   const assign = access.record('job', 'assign')
   return [
     ...seen(access, 'read', job),
     ...seen(access, 'export', job),
-    ...CHANGES.filter((c) => checkUpdate(access, 'job', target, c).ok).map(
+    ...CHANGES.filter((c) => update && checkUpdate(access, 'job', update, c).ok).map(
       (c) => `update ${text(c)}`,
     ),
-    ...(checkRecordAction(access, 'job', 'delete', target).ok ? ['delete'] : []),
-    ...(assign && checkAssign(access, assign, target, 'third_party').ok ? ['assign'] : []),
+    ...(remove && checkRecordAction(access, 'job', 'delete', remove).ok ? ['delete'] : []),
+    ...(assign && give && checkAssign(access, assign, give, 'third_party').ok ? ['assign'] : []),
   ]
 }
 

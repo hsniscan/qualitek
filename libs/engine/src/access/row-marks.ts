@@ -22,10 +22,13 @@ export type PermitMark = boolean | readonly OpenedWay[]
 export class RowMarks<A extends GrantAction = GrantAction> {
   readonly #grant: Grant<A>
   readonly #marks: readonly (PermitMark | undefined)[]
+  /** The id of the row; whoever reads the marks for a record asks whether it is the same. */
+  readonly id: string
 
-  constructor(grant: Grant<A>, marks: readonly (PermitMark | undefined)[]) {
+  constructor(grant: Grant<A>, marks: readonly (PermitMark | undefined)[], id: string) {
     this.#grant = grant
     this.#marks = marks
+    this.id = id
   }
 
   /** One mark per permit of the grant, in its order. A missing mark covers nothing. */
@@ -36,10 +39,11 @@ export class RowMarks<A extends GrantAction = GrantAction> {
   }
 }
 
-/** The marks of a row, one per permit of the grant the row filter was asked with. */
+/** The marks of the row `id`, one per permit of the grant the row filter was asked with. */
 export function rowMarks<A extends GrantAction>(
   grant: Grant<A>,
   marks: readonly (PermitMark | undefined)[],
+  id: string,
 ): RowMarks<A> {
-  return new RowMarks(grant, marks)
+  return new RowMarks(grant, marks, id)
 }

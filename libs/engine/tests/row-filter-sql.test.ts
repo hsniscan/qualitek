@@ -109,14 +109,14 @@ describe('the condition of a list', () => {
     const { queries, ids } = coveredIds(grants, AT)
     const text = [...queries, ids].map((part) => flat(textOf(part).text)).join(' ')
     const held = /"s"\."id" = any|s\.id = any \(array\( ?select given\.record_id/gu
-    // the jobs given: for sheets, documents and proofs; the spots given: for persons and cards
+    // the jobs given: for sheets, proofs, documents (two links) and other jobs (both ways); the spots given: for persons and cards
     expect(text.match(held)).toHaveLength(2)
     expect(
       grants
         .map((g) => flat(textOf(rowFilter(g, AT).covers('r')).text))
         .join(' ')
         .match(held),
-    ).toHaveLength(5)
+    ).toHaveLength(8)
     // a set stands after those it reads, and none is made in vain
     queries.forEach((query, i) => {
       const own = flat(textOf(query).text)

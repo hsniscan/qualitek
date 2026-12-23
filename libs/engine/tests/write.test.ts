@@ -9,8 +9,9 @@ import {
   checkUpdate,
   compileAccess,
   effectiveAccess,
+  rowParties,
 } from '../src/index.ts'
-import type { Access, Changes, RecordGrant, RecordParties, WriteTarget } from '../src/index.ts'
+import type { Access, Changes, RecordGrant, RecordParties } from '../src/index.ts'
 import {
   as,
   change,
@@ -18,10 +19,10 @@ import {
   EXTRA_IN_GROUP,
   owner,
   person,
-  readMarks,
   role,
   THEM,
   US,
+  writeTarget,
 } from './support.ts'
 import type { Marks } from './support.ts'
 
@@ -37,13 +38,8 @@ const target = (parties: Partial<RecordParties>, marks: Marks = [true]): At => (
 const OURS = target({ owner: US })
 const THEIRS = target({ owner: THEM })
 
-const markedFor = (access: Access, type: string, { marks, parties }: At): WriteTarget => ({
-  marks: readMarks(access, type, marks),
-  parties,
-})
-
 const update = (access: Access, changes: Changes, at = OURS, type = 'job'): unknown => {
-  const r = checkUpdate(access, type, markedFor(access, type, at), changes)
+  const r = checkUpdate(access, type, writeTarget(access, [type, 'update'], at), changes)
   return r.ok ? 'ok' : [r.code, ...r.fields.map((f) => f.path)]
 }
 
@@ -97,7 +93,7 @@ describe('update: the refusals and their order', () => {
   it('names every refused field, and answers unknown_field when one is unknown', () => {
     const changes = { note: 'x', cost: 1, done: true, ghost: 1 }
     const access = as('sub')
-    const r = checkUpdate(access, 'job', markedFor(access, 'job', OURS), changes)
+    const r = checkUpdate(access, 'job', writeTarget(access, ['job', 'update'], OURS), changes)
     expect(r).toEqual({
       ok: false,
       code: 'unknown_field',
@@ -498,7 +494,7 @@ describe('create', () => {
 
 describe('deleting one record', () => {
   const remove = (access: Access, at: At): unknown => {
-    const r = checkRecordAction(access, 'job', 'delete', markedFor(access, 'job', at))
+    const r = checkRecordAction(access, 'job', 'delete', writeTarget(access, ['job', 'delete'], at))
     return r.ok ? 'ok' : r.code
   }
 
@@ -517,7 +513,7 @@ describe('giving work to a party and ending it (§7)', () => {
     return grant
   }
   const both = (access: Access, at: At, kind: string | null = 'third_party'): unknown => {
-    const [grant, marked] = [grantFor(access), markedFor(access, 'job', at)]
+    const [grant, marked] = [grantFor(access), writeTarget(access, ['job', 'assign'], at)]
     return [
       checkAssign(access, grant, marked, kind),
       checkEndAssignment(access, grant, marked),
@@ -584,8 +580,53 @@ describe('giving work to a party and ending it (§7)', () => {
 
   it('a grant of another person is an error, not an answer', () => {
     const [us, them] = [as('maker'), as('boss')]
-    const marked = markedFor(us, 'job', THEIRS)
+    const marked = writeTarget(us, ['job', 'assign'], THEIRS)
     expect(() => checkAssign(us, grantFor(them), marked, 'third_party')).toThrow('another person')
     expect(() => checkEndAssignment(us, grantFor(them), marked)).toThrow('another person')
+  })
+})
+
+describe('the marks and the parties of a write', () => {
+  // given to us and nothing more, beside one of our own
+  const given = target({ owner: THEM, assigned: true })
+  const auditor = as('auditor')
+  const assign = auditor.record('job', 'assign')
+  const update = auditor.record('job', 'update')
+  if (assign === null || update === null) throw new Error('no grant')
+
+  it('must be of one record: mixed up they would let a company pass its work on', () => {
+    const [one, other] = [
+      writeTarget(auditor, ['job', 'assign'], given, 'given'),
+      writeTarget(auditor, ['job', 'assign'], OURS, 'ours'),
+    ]
+    const code = (at: typeof one): unknown => {
+      const r = checkAssign(auditor, assign, at, 'third_party')
+      return r.ok ? 'ok' : r.code
+    }
+    expect([code(one), code(other)]).toEqual(['forbidden', 'ok'])
+    for (const mixed of [
+      { marks: one.marks, parties: other.parties },
+      { marks: other.marks, parties: one.parties },
+    ]) {
+      expect(() => code(mixed)).toThrow('of two records')
+      expect(() => checkEndAssignment(auditor, assign, mixed)).toThrow('of two records')
+    }
+    const [mine, theirs] = ['ours', 'given'].map((id) =>
+      writeTarget(auditor, ['job', 'update'], OURS, id),
+    )
+    if (mine === undefined || theirs === undefined) throw new Error('two')
+    const mixed = { marks: theirs.marks, parties: mine.parties }
+    expect(() => checkUpdate(auditor, 'job', mixed, { note: 'x' })).toThrow('of two records')
+  })
+
+  it('the parties must be those asked for this action', () => {
+    const { marks } = writeTarget(auditor, ['job', 'assign'], OURS)
+    const asked = { marks, parties: rowParties(assign, OURS.parties, 'r-1') }
+    // @ts-expect-error the parties for an assignment are not those of a change
+    expect(() => checkUpdate(auditor, 'job', asked, { note: 'x' })).toThrow('another grant')
+    const boss = as('boss').record('job', 'assign')
+    if (boss === null) throw new Error('no grant')
+    const ofBoss = { marks, parties: rowParties(boss, OURS.parties, 'r-1') }
+    expect(() => checkAssign(auditor, assign, ofBoss, 'third_party')).toThrow('another grant')
   })
 })

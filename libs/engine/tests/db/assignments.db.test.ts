@@ -14,7 +14,7 @@ import {
   recordParties,
   rowFilter,
 } from '../../src/index.ts'
-import type { Access, RecordGrant, RecordParties } from '../../src/index.ts'
+import type { Access, RecordGrant } from '../../src/index.ts'
 import { rulesOf } from './by-hand.ts'
 import type { NarrowScope, SmallWorld } from './by-hand.ts'
 import { access, ASSIGNABLE, TYPES } from './definition.ts'
@@ -92,7 +92,7 @@ function byHand(world: SmallWorld, me: string, { reads, gives }: Person): ByHand
 interface Row {
   readonly id: string
   readonly marks: unknown
-  readonly parties: RecordParties
+  readonly parties: unknown
 }
 
 /** The records of the type that may be assigned, by the checks of a write. */
@@ -101,14 +101,44 @@ async function givable(tx: ScopedDb, who: Access, world: World, type: TypeName):
   if (read === null || grant === null) return []
   const rows = rowFilter(read, world)
   const parties = recordParties(grant, world)
-  const query = sql`select r.id, ${rows.marks('r')} as marks, ${parties('r')} as parties from record r
+  const query = sql`select r.id, ${rows.marks('r')} as marks, ${parties.parties('r')} as parties from record r
                      where r.type = ${type} order by r.id`
   const found = await rowsOf<Row>(tx, query)
   return found.flatMap(({ id, marks, parties: ofRow }) => {
-    const target = { marks: rows.marksOf(marks, id), parties: ofRow }
+    const target = { marks: rows.marksOf(marks, id), parties: parties.partiesOf(ofRow, id) }
     const ends = checkEndAssignment(who, grant, target)
     expect(checkAssign(who, grant, target, 'third_party')).toEqual(ends)
     return ends.ok ? [id] : []
+  })
+}
+
+/** The records of the type that may be changed, and as well deleted. */
+async function writable(
+  tx: ScopedDb,
+  who: Access,
+  world: World,
+  type: TypeName,
+): Promise<string[]> {
+  const [read, update, remove] = [
+    who.record(type, 'read'),
+    who.record(type, 'update'),
+    who.record(type, 'delete'),
+  ]
+  // a type with ways of the other kind only has no grant to write
+  if (read === null || update === null || remove === null) return []
+  const rows = rowFilter(read, world)
+  const [changed, deleted] = [recordParties(update, world), recordParties(remove, world)]
+  const query = sql`select r.id, ${rows.marks('r')} as marks, ${changed.parties('r')} as parties,
+                           ${deleted.parties('r')} as deleted
+                      from record r where r.type = ${type} order by r.id`
+  const found = await rowsOf<Row & { readonly deleted: unknown }>(tx, query)
+  return found.flatMap((row) => {
+    const { id } = row
+    const marks = rows.marksOf(row.marks, id)
+    const may = checkUpdate(who, type, { marks, parties: changed.partiesOf(row.parties, id) }, {})
+    const mayDelete = { marks, parties: deleted.partiesOf(row.deleted, id) }
+    expect(checkRecordAction(who, type, 'delete', mayDelete)).toEqual(may)
+    return may.ok ? [id] : []
   })
 }
 
@@ -177,23 +207,7 @@ describe('work given to a party is written by it like its own, as worked out by 
       const who = access([role], { partyId: small.us })
       const rules = rulesOf(small, small.us)
       for (const type of TYPES) {
-        const [read, update] = [who.record(type, 'read'), who.record(type, 'update')]
-        if (read === null) throw new Error('no grant')
-        const rows = rowFilter(read, world)
-        // a type with ways of the other kind only has no grant to write
-        const parties = update && recordParties(update, world)('r')
-        const query = sql`select r.id, ${rows.marks('r')} as marks, ${parties ?? sql`null`} as parties
-                            from record r where r.type = ${type} order by r.id`
-        const found = await db.inScope(world, (tx) => rowsOf<Row>(tx, query))
-        const written = found.flatMap(({ id, marks, parties: ofRow }) => {
-          const target = { marks: rows.marksOf(marks, id), parties: ofRow }
-          const [changed, deleted] = [
-            checkUpdate(who, type, target, {}),
-            checkRecordAction(who, type, 'delete', target),
-          ]
-          expect(changed).toEqual(deleted)
-          return changed.ok ? [id] : []
-        })
+        const written = await db.inScope(world, (tx) => writable(tx, who, world, type))
         const given = (r: TestRecord): boolean =>
           scope === 'assigned' &&
           ASSIGNABLE.some((t) => t === type) &&
@@ -234,4 +248,47 @@ it('two companies are given one record: neither is told of the other, who gives 
   expect(await toldTo(access(['all'], { partyId: null }))).toEqual(both)
   // the owner of the record that gives no work is not told to whom it went
   expect(await toldTo(access(['near'], { partyId: main }))).toEqual([])
+})
+
+describe('what belongs to another row or another person is an error, not an answer', () => {
+  const [us, them] = [randomUUID(), randomUUID()]
+  const [given, ours] = [record('job', { party: them }), record('job', { party: us })] as const
+  const [auditor, other] = [us, them].map((partyId) => access(['far_gives'], { partyId })) as [
+    Access,
+    Access,
+  ]
+  const grantOf = <A extends 'read' | 'assign'>(who: Access, action: A): RecordGrant<A> => {
+    const grant = who.record('job', action)
+    if (grant === null) throw new Error('no grant')
+    return grant
+  }
+  let world: World
+  beforeAll(async () => {
+    world = await db.project([us, them].map((id) => ({ id, kind: 'third_party' })))
+    await db.add(world, [given, ours], [], [assignment(given, us), assignment(given, them)])
+  })
+
+  it('the parties of a record', async () => {
+    const [assign, again] = [1, 2].map(() => recordParties(grantOf(auditor, 'assign'), world)) as [
+      ReturnType<typeof recordParties<'assign'>>,
+      ReturnType<typeof recordParties<'assign'>>,
+    ]
+    const query = sql`select r.id, ${assign.parties('r')} as parties from record r where r.type = 'job'`
+    const found = await db.inScope(world, (tx) => rowsOf<Row>(tx, query))
+    const of = ({ id }: TestRecord): unknown => found.find((row) => row.id === id)?.parties
+    expect(() => assign.partiesOf(of(given), given.id)).not.toThrow()
+    expect(() => assign.partiesOf(of(ours), given.id)).toThrow('of this row')
+    expect(() => again.partiesOf(of(given), given.id)).toThrow('of this filter')
+    for (const value of [null, {}, [], 'x', [1, given.id, null]])
+      expect(() => assign.partiesOf(value, given.id), JSON.stringify(value)).toThrow('row filter')
+  })
+
+  it('the grant for the list of assignments', () => {
+    const [read, foreign] = [grantOf(auditor, 'read'), grantOf(other, 'read')]
+    const byHand: unknown = { type: read.type, action: read.action, permits: read.permits }
+    const forged = Object.create(read) as RecordGrant<'read'>
+    for (const grant of [foreign, forged, byHand as RecordGrant<'read'>])
+      expect(() => assignmentFilter(auditor, grant, world)).toThrow(/grant/u)
+    expect(() => assignmentFilter(auditor, read, world)).not.toThrow()
+  })
 })

@@ -45,7 +45,7 @@ Roller tanımda durur ve paketle gelir, ama bugün hiçbir şeyi kısıtlamaz. �
   - `rowFilter(grant, { projectId })`: `covers(r)` (liste, sayı, tekil okuma), `marks(r)` ve `marksOf(değer, kimlik)` (satır işaretleri), `exists(r)` (bağın hedefi: silinmemiş kayıt; kapsamı `marks` söyler).
   - `valueQuery(steps, { projectId }, store)`: `queryPath`'in verdiği adımlarla süzme (`some`, `empty`) ve sıralama (`value`). Alanın kayıtta nerede durduğunu `store` söyler (İş 5).
   - `listOperations(tx, { access, people }, { limit, before }, { projectId })`: işlem listesi.
-  - `recordParties(grant, { projectId })` ve `assignmentFilter(access, grant, { projectId })` (`assignments.ts`, §7): yazma denetiminin sorduğu "kayıt kimin, kişinin firmasına atanmış mı" ve "bu atama bu kişiye söylenir mi".
+  - `recordParties(grant, { projectId })` (`parties(r)` ve `partiesOf(değer, kimlik)`) ve `assignmentFilter(access, grant, { projectId })` (`assignments.ts`, §7): yazma denetiminin sorduğu "kayıt kimin, kişinin firmasına atanmış mı" ve "bu atama bu kişiye söylenir mi".
   - `writePartyColumns` ve `findPartyMismatches` (`libs/engine/src/records/party-columns.ts`): firma sütunlarının tek yazıcısı ve ayrışma sorgusu (§8, 4. kural). `creatingParty(scope)` açan firmayı verir; değer yalnız `INSERT` ile yazılır.
 
 ```ts
@@ -64,7 +64,7 @@ interface Access {
 }
 ```
 
-Kayıt okuyan ve yazan her işlev (İş 5) `RecordGrant` ister. Bu markalı tip yalnız burada üretilir; yetki sorulmadan kayıt işlevi çağırmak derlenmez. Motor hiçbir modül, tür, alan ya da rol adı bilmez (kural 1): bir test paketlerin kimliklerini `libs/engine/src` ve `apps/api/src` içindeki metin sabitlerinde arar. Ekran yetki hesaplamaz, sunucunun gönderdiği özete göre gizler (kural 6). İzin, özel alanlı bir sınıfın nesnesidir: elle yazılamaz, kopyası izin sayılmaz ve hangi eylem için verildiği tipinde yazar. Süzgecin satır işaretleri de üretildikleri izne bağlıdır; başka eylemin işareti derlenmez, başka türün ya da kişinin işareti çalışırken hata verir. Veri tabanından dönen sütun da böyledir: içinde onu üreten süzgecin damgası ve satırın kimliği vardır; `marksOf` başka süzgecin sütununu (başka kişinin, türün, eylemin, aynı izinle kurulmuş ikinci süzgecin) ve başka satırınkini reddeder. Bir satırda listenin ve birkaç bağın işareti yan yana döner; **her sütun için ayrı süzgeç kurulur**; satırları sırayla eşleyip karıştıran kodda da hata çıkar. `rowFilter` elle yapılmış ya da kopyalanmış izni de çalışırken reddeder. Rolde yazılı ama tanımda olmayan modül ve kayıt türü yetki vermez, `problems` listesinde bildirilir. Kural 1 testi metinlerden başka nesne anahtarlarını, nokta ile erişimi ve şablon içindeki kodu da arar; gerekçeli küçük bir istisna listesi vardır.
+Kayıt okuyan ve yazan her işlev (İş 5) `RecordGrant` ister. Bu markalı tip yalnız burada üretilir; yetki sorulmadan kayıt işlevi çağırmak derlenmez. Motor hiçbir modül, tür, alan ya da rol adı bilmez (kural 1): bir test paketlerin kimliklerini `libs/engine/src` ve `apps/api/src` içindeki metin sabitlerinde arar. Ekran yetki hesaplamaz, sunucunun gönderdiği özete göre gizler (kural 6). İzin, özel alanlı bir sınıfın nesnesidir: elle yazılamaz, kopyası izin sayılmaz ve hangi eylem için verildiği tipinde yazar. Süzgecin satır işaretleri de üretildikleri izne bağlıdır; başka eylemin işareti derlenmez, başka türün ya da kişinin işareti çalışırken hata verir. Veri tabanından dönen sütun da böyledir: içinde onu üreten süzgecin damgası ve satırın kimliği vardır; `marksOf` başka süzgecin sütununu (başka kişinin, türün, eylemin, aynı izinle kurulmuş ikinci süzgecin) ve başka satırınkini reddeder. Bir satırda listenin ve birkaç bağın işareti yan yana döner; **her sütun için ayrı süzgeç kurulur**; satırları sırayla eşleyip karıştıran kodda da hata çıkar. Yazmanın sorduğu firmalar (`recordParties`) aynı biçimde damga ve kimlik taşır. Kimlik okunan işarette ve firmalarda **saklanır**: izdüşüm işaretin kendi satırından, yazma denetimi işaret ile firmaların aynı kayıttan olduğunu sorar, değilse hata verir. Yoksa bize yalnız atanmış kaydın işaretiyle bizim olan kaydın firmaları yan yana gelince, firma kendisine atanan işi başkasına atayabilirdi (denendi). `rowFilter` elle yapılmış ya da kopyalanmış izni de çalışırken reddeder. Rolde yazılı ama tanımda olmayan modül ve kayıt türü yetki vermez, `problems` listesinde bildirilir. Kural 1 testi metinlerden başka nesne anahtarlarını, nokta ile erişimi ve şablon içindeki kodu da arar; gerekçeli küçük bir istisna listesi vardır.
 
 **Kişi yönetimi katmana nasıl bağlanır** (`docs/05`, İş 4, 5. madde). Üyelik, davet ve taraf satırlarını yazan işlevler yetkiyi kilit altında sormak zorundadır; bu yüzden ölçüt SQL'de **kalır** ve TypeScript'e kopyalanmaz. Bağ iki yerdedir:
 
@@ -264,6 +264,7 @@ Yeni kapsam değeri **`assigned`**: kendi firmasının kaydı (yalnız `party_fi
 - `assignable` yazmayan türde `assign` hiçbir rolde yetki vermez; doğrulayıcının reddettiği böyle bir rol tanıma girmiş olsa da.
 - **Kayıt kilitlendikten sonra okunur.** Atama başka bir tablodadır: kilidi bekleyen `select ... for update` deyimi kayıt satırını tazeler, atama satırını tazelemez ve bitmiş atamayı canlı görür (denendi; ayrı deyim doğru görüyor). Bu yüzden `recordParties` ve satır işaretleri, kilitleyen deyimden **sonra, ayrı bir deyimde** sorulur (§11, "Kayıt satırları", 2) ve atayan ya da bitiren yol da kaydın satırını kilitler. Yoksa işi az önce geri alınmış firmanın bekleyen yazması geçerdi.
 - **Kime söylenir** (§9): `assignmentFilter` bir koşuldur, liste işlevi değildir. Hangi sütunların okunacağı, kişi adlarının dar role nasıl verileceği (§9, "Kişi adı") ve geçmişteki `@assigned_party` değerinin biçimi İş 5'tedir; koşul canlı satır için de geçmişteki değer için de çalışır.
+- **Silinen kaydın ataması canlı kalır.** Kayıt çöpteyken atama onu firmaya açmaz; geri getirilince iş, atandığı firmaya yeniden açılır. Bilerek böyledir: silmek atamayı bitirmek değildir ve geri getirme kaydı silinmeden önceki haline döndürür. Firmadan alınacaksa atama ayrıca bitirilir.
 - Biten atama satırı, `record_link` gibi, `deleted_at` boşaltılarak geri getirilebilir ya da yeni satır eklenir; veri tabanı ikisini de kabul eder, aynı anda ikinci bir canlı satırı kabul etmez (`23505`). Bitirmenin geri alınmasında yeni satır eklemek daha doğrudur: eski satır bitireni ve zamanı taşımayı sürdürür. Seçimi İş 5 yazar.
 
 **Firma içi dağıtım yoktur.** Kapsam firma düzeyindedir: atanan işi firmanın bu projedeki bütün kişileri görür. İşi inspektörlere bölmek istenmedi.
@@ -499,9 +500,25 @@ Sınırı yalnız son satır aştı. Süresi, 50.000 işlemin her biri için de�
 | 15.000 kaydı görüp hiçbir işlemi göremeyen | 750 | 1.136 / 1.304 |
 
 - Atamanın her liste, sayı ve tekil okuması iki koşuda da sınırın altındadır. 1.000 kaydın atama denetimi (işaret ve firmalar) 87 / 54 ms, atamalarının okunması 29 / 18 ms.
-- **Sınırı aşanlar:** 30.000 işi olan firmada bağdan sıralama ve (yalnız ikinci koşuda) `welders[0]` ile süzmenin sayısı; iki izinli kişinin işlem listesi; bilinen istisna (15.000 kayıt, işlem yok). İkinci koşuda atamayla ilgisi olmayan iki sorgu da aştı (büyük NDT firmasının iki süzgeçli sayısı 970, `iso.line` sıralaması 781), yani aşımın bir bölümü yüktür. Sakin makinede bir koşu daha gerekir.
+- **Sınırı aşanlar:** 30.000 işi olan firmada bağdan sıralama ve (yalnız ikinci koşuda) `welders[0]` ile süzmenin sayısı; iki izinli kişinin işlem listesi; bilinen istisna (15.000 kayıt, işlem yok). İkinci koşuda atamayla ilgisi olmayan iki sorgu da aştı (büyük NDT firmasının iki süzgeçli sayısı 970, `iso.line` sıralaması 781), yani aşımın bir bölümü yüktür (aşağıda, "Denetimin koşusu").
 - İşlem listesi atamayla önce 1.375 ms (tek izin) ve 2.647 ms (iki izin) sürdü: her tür, aynı 30.000 işi baştan hesaplıyordu. İki değişiklik 30.000'i sınırın altına indirdi: birden çok yolun geçtiği küme bir kez hesaplanır (`sharedSets`, `with ... as materialized`), ve ara kayıtların varlığı bağ başına değil kayıt başına sorulur (3. kural). İki izinli kişi 102.000 kayıt görür (kaynakların yüzde 91'i); süresi kümenin boyundandır.
 - İşaret sütununa satırın kimliğini eklemenin hıza etkisi ölçülemeyecek kadar küçüktür: 21'er koşunun ortancası 100 ve 1.000 satırda, dört kapsamda en çok 1,4 ms fazla, çoğunda daha az; satır başına 39 bayt.
+
+**Denetimin koşusu** (23 Aralık 2026; aynı betik ve veri, görece sakin an: işlemci yüzde 28 ile 53, veri tabanında başka iş yok). Yukarıdaki tablodan yalnız üç sorgu sınırı aşıyor; ilk ikisi yüzde 3 ve 6 ile.
+
+| Sorgu | Sınır | Süre |
+| --- | --- | --- |
+| Atamanın bütün liste, sayı ve tekil sorguları | 750 | en çok 297 |
+| Kaynak, büyük NDT firması: iki süzgeç, ilk 100 | 750 | 571 |
+| Kaynak, iki izin (NDT ve muayene): iki süzgeç, ilk 100 | 1.200 | 681 |
+| Bağdan `wps`, atama 30.000: sıralama | 750 | 608 |
+| Bağdan `welders[0]`, atama 30.000: süzme, sayı | 750 | 594 |
+| Bağdan `welders[0]`, atama 30.000: sıralama | 750 | **774** |
+| İşlem listesi, atama 30.000 | 750 | 575 |
+| İşlem listesi, iki izin (NDT ve muayene) | 1.200 | **1.272** |
+| İşlem listesi, 15.000 kaydı görüp hiçbir işlemi göremeyen (bilinen) | 750 | **914** |
+
+Üçü için kod değiştirilmedi: kalan süre 30.000 ile 102.000 kaydın kendisini gezmektir, kolay bir kazanç görülmedi. İzlemesi İş 5'in ölçütündedir (`docs/05`).
 
 **Ölçülmedi:** eşzamanlı yük, soğuk önbellek, derin sayfa. İlk iki denetimin vazgeçilen biçimleri: `or exists (via)` 150 ile 224 ms, `data ->> 'alan' = firma` 300 ile 347 ms, üçü `or` ile birlikte 1.049 ms (yalnız sayım).
 
@@ -1091,7 +1108,7 @@ Kayıt uç noktaları ve atamanın uç noktası (İş 5); atanan işi firma içi
 - Rapordan sonradan çıkarılan kaynağın sonucu eski dosyada durabilir: "bütün kaynaklar kendisinin mi" sorusu canlı bağlara bakar. Raporu düzelten NDT firması dosyayı da yeniler.
 - Taşeron, test paketindeki başka firmanın açık punch'ını sayıda görür, listede görmez: "A kategorisi açık punch var" der, hangisi olduğunu ana yüklenici söyler (Açık kalan sorular, 6).
 - Aynı firma hem NDT hem muayene yapıyorsa, muayene rolündeki kişisi firmasının kendi yazdığı NDT raporlarını atama olmadan da görür.
-- Bir firmanın iki dar rolünü birden taşıyan kişinin listesi tek izinliden yavaştır; sınırı 1.200 ms'dir (§8). Atamalarla (4-3b) listesi yüklü makinede en çok 871 ms sürdü. **İşlem listesi sınırı aşıyor:** 102.000 kayıt gören böyle bir kişide yaklaşık 1,6 saniye (yük yüzde 70). Hazır rollerle bu, aynı firmanın hem büyük NDT işini yapması hem 30.000 kaynağa atanması ve iki işi tek kişinin yürütmesi demektir. İşlem listesinin rotasını yazan iş (İş 5) sakin makinede yeniden ölçer.
+- Bir firmanın iki dar rolünü birden taşıyan kişinin listesi tek izinliden yavaştır; sınırı 1.200 ms'dir (§8). Atamalarla (4-3b) listesi yüklü makinede en çok 871 ms sürdü. **İşlem listesi sınırı biraz aşıyor:** 102.000 kayıt gören böyle bir kişide görece sakin makinede 1.272 ms, yüklüde yaklaşık 1,7 saniye. Hazır rollerle bu, aynı firmanın hem büyük NDT işini yapması hem 30.000 kaynağa atanması ve iki işi tek kişinin yürütmesi demektir.
 - **Yedekten yükleme sırası (İş 9).** "İki taraf" tetikleyicisi yüklemede de çalışır. Ana yüklenici adına onay, geri alma, sonra işveren adına onay geçerli bir geçmiştir, ama satırlar başka sırayla yüklenince `QK015` alır (denendi). Nokta onaylandıktan sonra denemesi reddedilmiş geçmiş de geçerlidir, ama nokta denemesinden önce yazılırsa `23503`, reddedilmiş denemeden sonra yazılırsa `QK016` alır. Sıra bu yüzden şudur: deneme önce `submitted` olarak eklenir, sonra noktaları, en son denemenin kararı güncellemeyle (`UPDATE`) yazılır; geri alma satırı da noktalardan sonra eklenir. Denemeler arasında kararlar ve nokta onayları karar zamanı sırasıyla yazılır; eşit zamanda geri alma öndedir.
 - Muayene firması, tamir kaynağı ayrıca atanana kadar tamiri görmez; ekran yalnız önerir.
 - Bir izometride en çok iki taşeron vardır (imalat, montaj). Üçüncü taşeronun kaynağı görünür, izometrisi görünmez. Gerekirse atama tablosu taşeronları da taşıyacak biçimde genişletilir.

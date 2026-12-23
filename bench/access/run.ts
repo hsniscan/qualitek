@@ -160,7 +160,7 @@ try {
   const thousand = sql`r.type = 'weld' and r.key > 'weld-050000' and r.key <= 'weld-051000'`
   await measure(
     'Atama denetimi, 1.000 kayıt',
-    rowsOf(sql`select r.id, ${rowFilter(read, at).marks('r')} as marks, ${recordParties(assign, at)('r')} as parties
+    rowsOf(sql`select r.id, ${rowFilter(read, at).marks('r')} as marks, ${recordParties(assign, at).parties('r')} as parties
                  from record r where r.project_id = ${at.projectId}::uuid and ${thousand}`),
   )
   await measure(
