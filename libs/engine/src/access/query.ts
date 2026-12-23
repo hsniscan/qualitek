@@ -64,6 +64,31 @@ function onEveryRow({ permits }: Grant, path: string): boolean {
 }
 
 /**
+ * Whether a value can come through on at least one row: there is a permit that shows it on some records, and one for
+ * every record on the way. Less than a filter asks: a row on which it is closed says so itself (`closed`).
+ */
+export function showsSteps<A extends SeeAction>(
+  access: Access,
+  grant: RecordGrant<A>,
+  steps: readonly AccessStep[],
+): boolean {
+  return (
+    steps.length > 0 &&
+    steps.every(({ type, path: name }, i) => {
+      const on = i === 0 ? grant : access.reference(type, grant.action)
+      return on?.permits.some(({ visible }) => visible.has(name)) === true
+    })
+  )
+}
+
+/** Whether a list may have the path as a column. One nobody knows and one the person never sees are the same answer. */
+export const isShown = <A extends SeeAction>(
+  access: Access,
+  grant: RecordGrant<A>,
+  path: string,
+): boolean => showsSteps(access, grant, access.compiled.steps(grant.type, path) ?? [])
+
+/**
  * The fields a path reads, one step for every record on the way, each with the grant that decides on which records it
  * counts; null when the answer is unknown_field. `grant` is that of the list: what is exported is not filtered by what
  * only another role reads.

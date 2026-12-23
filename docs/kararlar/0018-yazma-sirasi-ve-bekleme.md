@@ -43,7 +43,7 @@ Satır kilidinin yanına, ondan **önce** alınan bir danışma kilidi (advisory
 - **İşlem düzeyindedir** (`pg_advisory_xact_lock`), işlemle birlikte biter; oturum düzeyindeki biçimi kullanılmaz, çünkü havuzdaki bağlantı kilidi sonraki isteğe taşırdı.
 - **Satır kilitleri kalır.** Doğruluk onlara dayanır; danışma kilidi yalnız sırayı verir. Onu almayı unutan bir yol yarış açmaz, yalnız açlığa döner. `0019`'un tetikleyicileri de satır kilidini kullanmayı sürdürür.
 - **Aynı işlemde ikinci kez istemek beklemez** (`app_definition_lock`, sonra `app_definition_activate`). Yükseltme yine yasaktır: paylaşımlı kilidi tutan kayıt rotası değiştiren işlev çağıramaz (karar 0014 §11, 2. kural).
-- Her kilit ayrı deyimdir; kilitten sonraki yeniden okuma bugünkü gibi yeni görüntüyle yapılır (`READ COMMITTED`, `QK012`).
+- Her kilit ayrı deyimdir; kilitten sonraki yeniden okuma bugünkü gibi yeni görüntüyle yapılır (`READ COMMITTED`, `QK012`). Yalnız okuyan kapsam kilit almaz ve tek görüntüden okur (`REPEATABLE READ`, karar 0019 §7).
 - **Birden çok projeyi kilitleyen çıkarma, beklemeleri toplar.** Kilitler sırayla beklenir: süre, proje başına o an süren bir yazma kadardır ve toplamı deyim sınırına (5 saniye) sığmalıdır. Denetimde 10 projede ikişer yazanla ölçüldü: 200 ms'lik yazmada 1,1 ile 1,6 sn, 500 ms'de 2,6 ile 3,8 sn, 1 saniyelik yazmada üç denemenin üçü de süre aşımıyla (503) bitti.
 
 Dört işlev tek göçte (`0023_project_turn.sql`) son hallerinden yeniden tanımlanır; kilit satırları dışında gövdeleri değişmez. Bu dört işlevi yeniden yazan başka bir göç aynı anda yazılmaz.

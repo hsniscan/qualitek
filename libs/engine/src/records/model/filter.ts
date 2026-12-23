@@ -15,8 +15,10 @@ import { checkDay, checkMoment } from './times.ts'
 
 export interface FilterField {
   readonly field: RecordField
-  /** Reached through a link. */
+  /** A link, or reached through one: each such condition reads the links of every record. */
   readonly linked: boolean
+  /** The person sees the field and may not ask for it: what it says of a row is not said of the row alone. */
+  readonly closed?: boolean
 }
 
 export type FilterCode = 'invalid_filter' | 'unknown_field' | 'not_filterable'
@@ -32,7 +34,7 @@ type Read = Part | { readonly code: FilterCode; readonly path?: string }
 const INVALID = { code: 'invalid_filter' } as const
 
 /** Null: the field is compared with nothing but "no value". */
-function readAsOf(field: RecordField): ReadAs {
+export function comparedAs(field: RecordField): ReadAs {
   switch (field.type) {
     case 'closed':
       return field.readAs
@@ -127,8 +129,9 @@ function readField(
   if (typeof path !== 'string' || known === undefined || more.length > 0) return INVALID
   const found = path.length > LIMITS.path ? null : fieldOf(path)
   if (found === null) return { code: 'unknown_field' }
-  const as = readAsOf(found.field)
-  if (isWhole(found.field) || !fits(known, as)) return { code: 'not_filterable', path }
+  const as = comparedAs(found.field)
+  if (found.closed === true || isWhole(found.field) || !fits(known, as))
+    return { code: 'not_filterable', path }
   const values = readValues(known, as, rest[known])
   if (values === null) return { ...INVALID, path }
   const to = values.map((value) => operandOf(as, value))

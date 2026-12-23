@@ -6,8 +6,9 @@
  * The twin of qualitek_fold (db/migrations/0026_record_core.sql), which makes record.key_match: a letter changed here
  * is changed there too. Both answer tests/fixtures/fold.json and are held against each other on every character.
  */
-const FROM = 'İIıÇĞÖŞÜABCDEFGHJKLMNOPQRSTUVWXYZ' + '\u2010\u2011\u2012\u2013\u2014\u2015\u2212'
-const TO = 'iiiçğöşüabcdefghjklmnopqrstuvwxyz' + '-------'
+export const FROM =
+  'İIıÇĞÖŞÜABCDEFGHJKLMNOPQRSTUVWXYZ' + '\u2010\u2011\u2012\u2013\u2014\u2015\u2212'
+export const TO = 'iiiçğöşüabcdefghjklmnopqrstuvwxyz' + '-------'
 /** None of them is a surrogate pair, so a place in one text is the same place in the other. */
 const FOLDED: ReadonlyMap<string, string> = new Map(
   Array.from(FROM, (letter, i) => [letter, TO.charAt(i)]),

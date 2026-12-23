@@ -5,7 +5,7 @@ import { createApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
 import { createRecordsClient, type ReadRecord } from './records-client.ts'
 
-// The answer of GET .../records/:type/:id (decision 0019, section 1).
+// The answers of .../records/:type (decision 0019, section 1).
 
 const ID = '0190a000-0000-7000-8000-0000000000aa'
 const record = {
@@ -48,4 +48,35 @@ describe('a record', () => {
     const result = await read(sent)
     expect(result.ok ? null : result.error.code).toBe('unknown_error')
   })
+})
+
+describe('a page of records', () => {
+  const under = `POST /api/projects/${PROJECT_1}/records/sample_thing`
+  const row = { ...record, oldKey: ['S-0', { other: true }] }
+
+  it('is read as it was sent, and so is their number', async () => {
+    const { fetchFn } = fakeApi({
+      [`${under}/query`]: ok({ rows: [row, { ...record, key: null }], hasMore: true }),
+      [`${under}/count`]: ok({ count: 12 }),
+    })
+    const client = createRecordsClient(createApiClient({ fetchFn }))
+    const asked = { columns: ['sample_no'], filter: { field: 'sample_no', is: 'S-1' }, limit: 2 }
+    const page = await client.records(PROJECT_1, 'sample_thing', asked)
+    expect(page.ok ? page.data : page.error).toEqual({
+      rows: [row, { ...record, key: null }],
+      hasMore: true,
+    })
+    const count = await client.recordCount(PROJECT_1, 'sample_thing', { search: 'S' })
+    expect(count.ok ? count.data : count.error).toEqual({ count: 12 })
+  })
+
+  it.each([[{ rows: [row] }], [{ rows: [{ id: ID }], hasMore: false }], [{ rows: null }]])(
+    'that is not whole is refused: %j',
+    async (sent) => {
+      const { fetchFn } = fakeApi({ [`${under}/query`]: ok(sent) })
+      const client = createRecordsClient(createApiClient({ fetchFn }))
+      const page = await client.records(PROJECT_1, 'sample_thing', {})
+      expect(page.ok ? null : page.error.code).toBe('unknown_error')
+    },
+  )
 })

@@ -46,8 +46,9 @@ export interface HarnessAppOptions {
   readonly changes?: ChangeSlots
 }
 
-export async function createDbHarness(): Promise<DbHarness> {
-  const db = await createScratchDatabase()
+/** `scratch`: a migrated database that is there already (bench/records/http.ts); close() drops it as well. */
+export async function createDbHarness(scratch?: ScratchDatabase): Promise<DbHarness> {
+  const db = scratch ?? (await createScratchDatabase())
   const pools: pg.Pool[] = []
   const extraPool = (options: Partial<PoolOptions> = {}): pg.Pool => {
     const { pool } = createDatabase(db.appConfig, silentLogger, {

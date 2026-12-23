@@ -6,7 +6,7 @@
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
-import { rowFilter } from './row-filter.ts'
+import { binFilter, rowFilter } from './row-filter.ts'
 import type { RowMarks } from './row-marks.ts'
 import { rowViews } from './row-view.ts'
 import { both, inProject, isLive } from './sql-parts.ts'
@@ -20,6 +20,13 @@ export interface MarkedRow<T, M> {
   readonly marks: M
 }
 
+/** The records a list is about: those that are there, or with `bin` the deleted ones. */
+export interface RowsAsked {
+  readonly ids: readonly string[]
+  readonly columns: Fragment
+  readonly bin?: RecordGrant<'delete'> | undefined
+}
+
 /**
  * Those of the records that the grant covers, in no order. `columns` are of the record `r`. The marks are asked from
  * each row outwards: for the rows of a page that is faster than the whole set of what the person sees.
@@ -27,19 +34,24 @@ export interface MarkedRow<T, M> {
 export async function markedRows<T extends { readonly id: string }, A extends SeeAction>(
   tx: ScopedDb,
   grant: RecordGrant<A>,
-  { ids, columns }: { readonly ids: readonly string[]; readonly columns: Fragment },
+  { ids, columns, bin }: RowsAsked,
   at: InProject,
 ): Promise<readonly MarkedRow<T, RowMarks<A>>[]> {
-  const filter = rowFilter(grant, at)
+  const filter = bin === undefined ? rowFilter(grant, at) : binFilter(bin, grant, at)
+  // the marks say who may see the row, but not who may delete it
+  const isAsked = bin === undefined ? filter.exists('r') : filter.covers('r')
   const { rows } = await sql<T & { readonly [MARKS]: unknown }>`
     select ${columns}, ${filter.marks('r')} as ${sql.id(MARKS)} from record r
-     where r.id = any (${ids}::uuid[]) and ${filter.exists('r')}`.execute(tx)
+     where r.id = any (${ids}::uuid[]) and ${isAsked}`.execute(tx)
   const viewOf = rowViews(grant)
   return rows.flatMap((row) => {
     const marks = filter.marksOf(row[MARKS], row.id)
     return viewOf(marks) === null ? [] : [{ row, marks }]
   })
 }
+
+/** So many records at most are read as one is; for more it pays to work a set out for their targets. */
+const FEW = 50
 
 /** What every row of a link says of the record it points to. */
 export interface TargetRow {
@@ -66,7 +78,10 @@ export async function markedTargets<T, A extends SeeAction>(
   at: InProject,
 ): Promise<readonly MarkedRow<T & TargetRow, RowMarks<`reference_${A}`> | null>[]> {
   const filters = new Map([...grants].map(([type, grant]) => [type, rowFilter(grant, at)]))
-  const cases = [...filters].map(([type, filter]) => sql`when ${type} then ${filter.marks('t')}`)
+  const many = asked.from.length > FEW ? 'many' : 'few'
+  const cases = [...filters].map(
+    ([type, filter]) => sql`when ${type} then ${filter.marks('t', many)}`,
+  )
   const marks = cases.length === 0 ? sql`null` : sql`case t.type ${sql.join(cases, sql` `)} end`
   const { rows } = await sql<T & TargetRow & { readonly [MARKS]: unknown }>`
     with l as materialized (

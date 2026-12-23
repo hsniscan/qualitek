@@ -60,3 +60,21 @@ export function tamperedPool(pool: pg.Pool, change: (text: string, rows: Rows) =
   }
   return { connect } as unknown as pg.Pool
 }
+
+/** A pool that calls `after` with the text of every statement, once its answer is there, and waits for it. */
+export function pausingPool(pool: pg.Pool, after: (text: string) => Promise<unknown>): pg.Pool {
+  const connect = async (): Promise<unknown> => {
+    const client = await pool.connect()
+    return {
+      query: async (text: string, values?: unknown[]) => {
+        const result = await client.query(text, values)
+        await after(text)
+        return result
+      },
+      release: () => {
+        client.release()
+      },
+    }
+  }
+  return { connect } as unknown as pg.Pool
+}

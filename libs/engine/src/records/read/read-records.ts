@@ -5,19 +5,18 @@
  * A raw row stays inside: the rows are marked by the filter of the person's grant (marked-rows.ts), who is named in them
  * is translated (people-of-records.ts), and what comes out is what the projection lets through (access/project.ts).
  */
-import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { RecordGrant } from '../../access/grant.ts'
-import { seesOtherParties, tellPeople } from '../../access/people-of-records.ts'
+import { tellPeople } from '../../access/people-of-records.ts'
 import type { PersonAsked } from '../../access/people-of-records.ts'
 import { createProjector } from '../../access/project.ts'
 import type { RowValues } from '../../access/project.ts'
-import { inProject } from '../../access/sql-parts.ts'
 import { Told } from '../../access/told.ts'
 import { loadRecords } from './load.ts'
 import type { MarkedRecord, RecordReader } from './load.ts'
-import { partiesInKey, shownKey, shownOldKey } from './names.ts'
+import { partiesInKey, shownKey } from './names.ts'
 import type { OldKey } from './names.ts'
+import { previousKeys } from './old-keys.ts'
 import { partiesBy } from './parties.ts'
 import { partiesInLinks, shapeValues } from './shape.ts'
 import { recordValues } from './values.ts'
@@ -92,7 +91,8 @@ async function teller(
 /**
  * Those of the records that the grant covers, each once and in the order of `ids`; one that is not seen, not there or
  * of another type is left out and nobody is told why. `fields`: paths of a view; whoever takes them from a request asks
- * queryPath first, since a path nobody knows is an error here and one the person does not see is just not in the answer.
+ * isShown first, since a path nobody knows is an error here and one the person does not see is just not in the answer.
+ * `bin`: the deleted ones instead, of those the person may delete; their links ended with them.
  */
 export async function readRecords(
   tx: ScopedDb,
@@ -100,11 +100,12 @@ export async function readRecords(
   grant: RecordGrant<'read'>,
   ids: readonly string[],
   fields: ReadFields = 'all',
+  bin?: RecordGrant<'delete'>,
 ): Promise<readonly ReadRecord[]> {
   const { access, models, at } = reader
   const { type } = grant
   const wanted = wantedFields(access, grant, fields)
-  const loaded = await loadRecords(tx, reader, grant, { ids, wanted })
+  const loaded = await loadRecords(tx, reader, grant, { ids, wanted, bin })
   if (loaded.length === 0) return []
   const tell = await teller(tx, reader, loaded)
   const project = createProjector(access, grant)
@@ -124,25 +125,6 @@ export async function readRecords(
     key: shownKey(models.types.get(type), key, parties),
     values: shapeValues(reader, type, values, parties),
   }))
-}
-
-/** The earlier keys of a record, the newest first, each once and without the one it has now. */
-async function previousKeys(
-  tx: ScopedDb,
-  { access, at }: RecordReader,
-  grant: RecordGrant<'read'>,
-  id: string,
-): Promise<readonly OldKey[]> {
-  const { rows } = await sql<{ old_key: string }>`
-    select h.old_key from record_key_history h join record r on r.id = h.record_id
-     where h.record_id = ${id}::uuid and ${inProject('h', at)} and h.old_key <> r.key
-     group by h.old_key order by max(h.changed_at) desc, max(h.id::text) desc`.execute(tx)
-  const keys = rows.map(({ old_key }) => old_key)
-  const parties = await partiesBy(tx, 'key', keys.flatMap(partiesInKey), at)
-  const seesAll = seesOtherParties(access, grant.type)
-  const isTold = (partyId: string): boolean =>
-    seesAll || grant.permits.some((permit) => permit.partyId === partyId)
-  return keys.map((key) => shownOldKey(key, parties, isTold))
 }
 
 /** One record with every field; null when the person does not see it or there is none. */

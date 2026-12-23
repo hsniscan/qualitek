@@ -3,8 +3,14 @@
 // that nothing of what is closed is anywhere in the answer.
 import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
+import { createKysely, runInProjectScope } from '@qualitek/db/query'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { ReadRecord, RecordCell } from '../../../web/src/api/records-client.ts'
+import type {
+  PageAsked,
+  ReadRecord,
+  RecordCell,
+  RecordPage,
+} from '../../../web/src/api/records-client.ts'
 import { loadCatalog } from '../packages/catalog.ts'
 import { packagesDeps } from '../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
@@ -20,6 +26,7 @@ import {
   type Place,
 } from '../test-support/people-db.ts'
 import { asOwner } from '../test-support/projects.ts'
+import { pausingPool } from '../test-support/waiting.ts'
 
 let h: DbHarness | undefined
 const harness = (): DbHarness => {
@@ -203,5 +210,259 @@ describe('a WPS whose owner was put right', () => {
     expect(JSON.stringify(narrow)).not.toContain(them?.name)
     const wide = await one(inspector, 'wps', wps)
     expect(wide.previousKeys).toEqual([['WPS-001', them?.name]])
+  })
+})
+
+describe('the weld log', () => {
+  const list = (who: Pick<Person, 'page'>, asked: PageAsked): Promise<RecordPage> =>
+    dataOf(who.page.records(place.projectId, 'weld', asked))
+  const count = async (who: Pick<Person, 'page'>, asked: PageAsked): Promise<number> =>
+    (await dataOf(who.page.recordCount(place.projectId, 'weld', asked))).count
+  const refusal = async (
+    who: Pick<Person, 'user'>,
+    path: string,
+    body: object,
+  ): Promise<unknown> => {
+    const res = await call(app, `/api/projects/${place.projectId}/records/${path}`, {
+      ...{ cookie: who.user.cookie, body },
+    })
+    return [res.status, await res.json()]
+  }
+
+  /** Two welds of ours and one of the rival on two isometrics; one more of ours in the bin. */
+  const made = async (): Promise<{ readonly tag: string; readonly gone: string }> => {
+    const tag = randomUUID().slice(0, 8).toUpperCase()
+    const isos = await Promise.all(
+      ['1', '2'].map((n) =>
+        add({
+          type: 'isometric',
+          key: `ISO-${tag}-${n}`,
+          party: parties.us,
+          data: { revision: n },
+        }),
+      ),
+    )
+    const weld = async (no: string, iso: number, party: string, size: number): Promise<string> => {
+      const id = await add({
+        ...{ type: 'weld', key: `ISO-${tag}-${String(iso + 1)}||${no}`, party },
+        by: party === parties.us ? sub : rival,
+        data: { weld_no: no, size_inch: size, company: party, weld_date: '2026-12-23' },
+      })
+      await link(id, 'iso', isos[iso] ?? '')
+      return id
+    }
+    await weld('W02', 0, parties.us, 6)
+    await weld('W01', 1, parties.us, 10)
+    await weld('W03', 0, parties.them, 8)
+    const gone = await weld('W04', 0, parties.us, 2)
+    await asOwner(harness().db, [
+      [
+        'update record_link set deleted_at = now(), deleted_by = created_by where from_id = $1',
+        [gone],
+      ],
+      ['update record set deleted_at = now(), deleted_by = created_by where id = $1', [gone]],
+    ])
+    return { tag, gone }
+  }
+
+  it('comes in its own order, with the columns of its links and nothing of another company', async () => {
+    const { tag } = await made()
+    const asked = {
+      columns: ['iso', 'iso.revision', 'weld_no', 'size_inch', 'company', 'created_by'],
+      sort: [{ field: 'iso' }, { field: 'weld_no' }],
+      search: tag,
+    }
+    const { rows, hasMore } = await list(sub, asked)
+    expect(hasMore).toBe(false)
+    expect(rows).toMatchObject([
+      {
+        key: `ISO-${tag}-1 / W02`,
+        values: {
+          iso: { items: [{ label: `ISO-${tag}-1`, values: { revision: '1' } }] },
+          ...{ weld_no: 'W02', size_inch: 6, company: { id: parties.us } },
+          created_by: { id: sub.user.id },
+        },
+      },
+      { key: `ISO-${tag}-2 / W01` },
+    ])
+    expect(await count(sub, { search: tag })).toBe(2)
+    const all = await list(inspector, asked)
+    expect(all.rows.map(({ values }) => values['weld_no'])).toEqual(['W02', 'W03', 'W01'])
+    // by number, not by letter
+    const bySize = {
+      search: tag,
+      sort: [{ field: 'size_inch', desc: true }],
+      columns: ['size_inch'],
+    }
+    const sizes = (await list(inspector, bySize)).rows.map(({ values }) => values['size_inch'])
+    expect(sizes).toEqual([10, 8, 6])
+  })
+
+  it('is filtered by what the person sees alone', async () => {
+    const { tag } = await made()
+    const theirs = { field: 'company', is: parties.them }
+    const byRival = { field: 'created_by', is: rival.user.id }
+    for (const filter of [theirs, byRival]) {
+      expect((await list(sub, { search: tag, filter })).rows).toEqual([])
+      expect(await count(sub, { search: tag, filter })).toBe(0)
+      expect(await count(inspector, { search: tag, filter })).toBe(1)
+    }
+    const text = JSON.stringify(
+      await list(sub, { search: tag, columns: ['created_by', 'updated_by'] }),
+    )
+    for (const word of [rival.user.id, 'W03']) expect(text).not.toContain(word)
+  })
+
+  it('gives the bin to whoever may delete, and says no to the others', async () => {
+    const { tag, gone } = await made()
+    // the owner of the account does everything
+    const bin = await list(place, { search: tag, deleted: true, columns: ['iso', 'weld_no'] })
+    expect(bin.rows).toMatchObject([{ id: gone, values: { weld_no: 'W04', iso: { items: [] } } }])
+    expect(await count(place, { search: tag, deleted: true })).toBe(1)
+    expect(await count(place, { search: tag })).toBe(3)
+    for (const path of ['weld/query', 'weld/count'])
+      expect(await refusal(inspector, path, { deleted: true })).toEqual([403, failure('forbidden')])
+  })
+
+  it.each([
+    ['the owner', () => place],
+    ['a subcontractor', () => sub],
+  ])(
+    'takes whatever a table of the menu says it may show, sort or filter: %s',
+    async (_, whose) => {
+      const { page } = whose()
+      const { menu } = await dataOf(page.project(place.projectId))
+      const tables = (menu?.modules ?? []).flatMap(({ views }) =>
+        views.filter(({ type }) => type === 'grid'),
+      )
+      let asked = 0
+      for (const { id } of tables) {
+        const { recordType, columns, others = [] } = await dataOf(page.view(place.projectId, id))
+        const all = [...columns, ...others]
+        const take = (n: number, may: 'sort' | 'filter'): readonly string[][] => {
+          const paths = all.filter((column) => column[may] === true).map(({ path }) => path)
+          return paths.flatMap((_path, i) => (i % n === 0 ? [paths.slice(i, i + n)] : []))
+        }
+        const requests: readonly PageAsked[] = [
+          { columns: all.map(({ path }) => path) },
+          ...take(3, 'sort').map((paths) => ({ sort: paths.map((field) => ({ field })) })),
+          ...take(10, 'filter').map((paths) => ({
+            filter: { any: paths.map((field) => ({ field, is: null })) },
+          })),
+        ]
+        for (const request of requests) {
+          const answer = await page.records(place.projectId, recordType, request)
+          expect(answer, `${id}: ${JSON.stringify(request)}`).toMatchObject({ ok: true })
+          asked += 1
+        }
+      }
+      expect(asked).toBeGreaterThan(20)
+    },
+  )
+
+  it('refuses a question with a code, and one about nothing the person knows without its name', async () => {
+    const ask = (body: object): Promise<unknown> => refusal(sub, 'weld/query', body)
+    expect(await ask({ filter: { field: 'no_such_field', is: 1 } })).toEqual([
+      ...[400, failure('unknown_field')],
+    ])
+    expect(await ask({ columns: ['no_such_field'] })).toEqual([400, failure('unknown_field')])
+    expect(await ask({ sort: [{ field: 'created_by' }] })).toEqual([
+      ...[400, failure('not_sortable', { path: 'created_by' })],
+    ])
+    expect(await ask({ filter: { field: 'updated_by', is: null } })).toEqual([
+      ...[400, failure('not_filterable', { path: 'updated_by' })],
+    ])
+    expect(await ask({ filter: { field: 'size_inch', is: 'altı' } })).toEqual([
+      ...[400, failure('invalid_filter', { path: 'size_inch' })],
+    ])
+    const none = [404, failure('not_found')]
+    expect(await refusal(sub, 'no_such_type/query', {})).toEqual(none)
+    expect(await refusal(await ownedProject(app), 'weld/query', {})).toEqual(none)
+  })
+
+  it('says that a day cannot be told in a zone nobody knows', async () => {
+    const zone = (name: string): Promise<unknown> =>
+      asOwner(harness().db, [
+        ['update project set timezone = $2 where id = $1', [place.projectId, name]],
+      ])
+    const filter = { field: 'created_at', gte: '2026-12-23' }
+    expect(await count(inspector, { filter })).toBeGreaterThan(0)
+    await zone('Nowhere/Town')
+    try {
+      expect(await refusal(sub, 'weld/count', { filter })).toEqual([
+        409,
+        failure('time_zone_unknown'),
+      ])
+      expect((await list(sub, {})).rows.length).toBeGreaterThan(0)
+    } finally {
+      await zone('Europe/Istanbul')
+    }
+  })
+})
+
+describe('a record that goes to another company while it is read', () => {
+  /** Reads over a pool that lets the change in after the first statement that finds the record. */
+  async function whileRead(
+    path: string,
+    body: object | undefined,
+    change: () => Promise<unknown>,
+  ): Promise<unknown> {
+    let isChanged = false
+    const pool = pausingPool(harness().pool, async (text) => {
+      if (isChanged || !text.includes('from record r')) return
+      isChanged = true
+      await change()
+    })
+    const kysely = createKysely(pool)
+    const { app: slow } = harness().app({
+      packages: packagesDeps(loadCatalog()),
+      projects: { runScope: (request, fn) => runInProjectScope(kysely, request, fn) },
+    })
+    const res = await call(slow, `/api/projects/${place.projectId}/records/${path}`, {
+      cookie: sub.user.cookie,
+      ...(body === undefined ? {} : { body }),
+    })
+    expect(isChanged).toBe(true)
+    expect(res.status).toBe(200)
+    return ((await res.json()) as { data: unknown }).data
+  }
+
+  it('is given as it was before, whole: nothing that came with the change is in the answer', async () => {
+    const tag = randomUUID().slice(0, 8)
+    const before = await add({ type: 'isometric', key: `ÖNCE-${tag}`, party: parties.us })
+    const later = await add({ type: 'isometric', key: `SONRA-${tag}`, party: parties.us })
+    const weld = await add({
+      ...{ type: 'weld', key: `ÖNCE-${tag}||W01`, party: parties.us, data: { weld_no: 'W01' } },
+    })
+    await link(weld, 'iso', before)
+    const taken = async (): Promise<void> => {
+      await asOwner(harness().db, [
+        [
+          'update record_link set deleted_at = now(), deleted_by = created_by where from_id = $1',
+          [weld],
+        ],
+        ['update record set party_id = $2 where id = $1', [weld, parties.them]],
+      ])
+      await link(weld, 'iso', later)
+    }
+    const iso = (given: unknown): readonly string[] =>
+      cell(given as ReadRecord, 'iso').items.map(({ id }) => id)
+    const single = await whileRead(`weld/${weld}`, undefined, taken)
+    expect(iso(single)).toEqual([before])
+    // the next question is about the record as it is now
+    expect((await ask(sub, `weld/${weld}`)).status).toBe(404)
+
+    await asOwner(harness().db, [
+      [
+        'update record_link set deleted_at = now(), deleted_by = created_by where to_id = $1',
+        [later],
+      ],
+      ['update record set party_id = $2 where id = $1', [weld, parties.us]],
+    ])
+    await link(weld, 'iso', before)
+    const body = { search: tag, columns: ['iso', 'weld_no'] }
+    const { rows } = (await whileRead('weld/query', body, taken)) as RecordPage
+    expect(rows.map((row) => iso(row))).toEqual([[before]])
+    expect((await dataOf(sub.page.records(place.projectId, 'weld', body))).rows).toEqual([])
   })
 })

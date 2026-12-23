@@ -200,6 +200,19 @@ describe('the limit of a role change (decision 0014 §15)', () => {
   })
 })
 
+it('the limit of a question about records is 64 KiB (decision 0019 §1)', async () => {
+  const records = '/api/projects/0190a000-0000-7000-8000-0000000000b1/records/sample_thing'
+  const send = async (path: string, bytes: number): Promise<number> =>
+    (await call(testApp(), path, { body: { pad: 'a'.repeat(bytes - 10) }, cookie: 'qk_session=x' }))
+      .status
+  for (const name of ['query', 'count']) {
+    expect(await send(`${records}/${name}`, 64 * 1024)).toBe(401)
+    expect(await send(`${records}/${name}`, 64 * 1024 + 1)).toBe(413)
+  }
+  for (const path of [records, `${records}/query/more`, `${records}/queries`])
+    expect(await send(path, 8 * 1024 + 1), path).toBe(413)
+})
+
 describe('log lines name the route pattern, never the raw path or query (L5)', () => {
   it('an unmatched path is logged as "unmatched"', async () => {
     const log = captureLogger()

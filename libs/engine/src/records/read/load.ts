@@ -8,7 +8,7 @@ import { sql } from '@qualitek/db/query'
 import type { RawBuilder, ScopedDb } from '@qualitek/db/query'
 import type { RecordGrant, ReferenceGrant } from '../../access/grant.ts'
 import { markedRows, markedTargets } from '../../access/marked-rows.ts'
-import type { MarkedRow, TargetRow } from '../../access/marked-rows.ts'
+import type { MarkedRow, RowsAsked, TargetRow } from '../../access/marked-rows.ts'
 import type { RowMarks } from '../../access/row-marks.ts'
 import { rowViews } from '../../access/row-view.ts'
 import { inProject, isLive } from '../../access/sql-parts.ts'
@@ -260,11 +260,17 @@ export async function loadRecords(
   tx: ScopedDb,
   reader: RecordReader,
   grant: RecordGrant<'read'>,
-  { ids, wanted }: { readonly ids: readonly string[]; readonly wanted: Wanted },
+  {
+    ids,
+    wanted,
+    bin,
+  }: Pick<RowsAsked, 'ids' | 'bin'> & {
+    readonly wanted: Wanted
+  },
 ): Promise<readonly MarkedRecord[]> {
   if (ids.length === 0) return []
   const columns = storedColumns('r')
-  const rows = await markedRows<StoredRecord, 'read'>(tx, grant, { ids, columns }, reader.at)
+  const rows = await markedRows<StoredRecord, 'read'>(tx, grant, { ids, columns, bin }, reader.at)
   const byId = new Map(rows.map((one) => [one.row.id, one]))
   const seen = [...new Set(ids)].flatMap((id) => byId.get(id) ?? [])
   const asked = seen.map(({ row }) => ({ stored: row, wanted }))

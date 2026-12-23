@@ -28,6 +28,8 @@ interface LinkRow extends Row {
 /** Fields of the tests are kept as they are named, in `data`. */
 export const STORE: RecordStore = {
   value: (alias, step) => sql<string | null>`${sql.ref(`${alias}.data`)} ->> ${step.path}`,
+  linked: (alias) => sql<string | null>`${sql.ref(`${alias}.key`)}`,
+  type: sql`text`,
   linkField: (step) => step.path,
 }
 

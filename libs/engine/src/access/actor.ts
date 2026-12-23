@@ -57,16 +57,27 @@ const seesAll = (grants: readonly RecordGrant[]): boolean =>
 const companyOf = (grants: readonly RecordGrant[]): string | null =>
   grants.flatMap(({ permits }) => permits).find(({ partyId }) => partyId !== null)?.partyId ?? null
 
+export interface Circle {
+  /** Whether everybody is told to them by name. */
+  readonly everybody: boolean
+  /** Otherwise whose work is: that of their own company, beside their own; null: they are of none. */
+  readonly partyId: string | null
+}
+
+/** Whom the person is told of. Also asked by the filters (people-in-sql.ts): a list must not say more than its cells. */
+export function circleOf({ access, seesPeople }: Omit<Asker, 'userId'>): Circle {
+  const grants = readGrants(access)
+  return { everybody: seesPeople || seesAll(grants), partyId: companyOf(grants) }
+}
+
 /**
  * For what may be about records of several types, such as an operation. Anybody but the two above is told of themselves
  * and of who worked for their own company; of work for no company they are told that it was somebody else.
  */
 export function actorFor({ access, userId, seesPeople }: Asker): (done: Done) => Actor {
-  const grants = readGrants(access)
-  const everybody = seesPeople || seesAll(grants)
-  const company = companyOf(grants)
+  const { everybody, partyId } = circleOf({ access, seesPeople })
   return (done) => {
-    const own = done.userId === userId || (company !== null && done.partyId === company)
+    const own = done.userId === userId || (partyId !== null && done.partyId === partyId)
     return everybody || own ? new NameablePerson(done.userId) : OTHER
   }
 }

@@ -198,9 +198,12 @@ const writeSettings: TakeTurn = async (trx, _projectId, settings) => {
  * the project does not exist, the user cannot see it, its account is not active or the session is
  * no longer valid, all alike. With `projectLock` that is asked before the turn and the lock (who
  * may not enter waits for nothing), at every try, and again under the lock; `wait` changes how long
- * it waits for the turn. The isolation level is READ COMMITTED whatever the database's default is:
- * at a higher one the second answer would come from the snapshot taken before the wait. `read` makes
- * the transaction READ ONLY. If `fn` throws, the transaction rolls back and the error propagates.
+ * it waits for the turn. A scope that writes is READ COMMITTED whatever the database's default is: at
+ * a higher level the second answer would come from the snapshot taken before the wait, and what
+ * another writer has just committed would not be seen under its lock. `read` makes the transaction
+ * REPEATABLE READ and READ ONLY: an answer is put together from several statements, and a record that
+ * goes to another company between two of them must not be half in it (decision 0019 §7). It locks
+ * nothing and can fail on nothing. If `fn` throws, the transaction rolls back and the error propagates.
  * `fn` never runs twice. Not re-entrant: a call inside an open scope throws NestedScopeError before
  * touching the database.
  */
@@ -216,8 +219,10 @@ export async function runInProjectScope<T>(
   if (locks && request.mode !== 'write') {
     throw new Error('runInProjectScope: a read scope cannot lock the project')
   }
-  const builder = db.transaction().setIsolationLevel('read committed')
-  const transaction = request.mode === 'read' ? builder.setAccessMode('read only') : builder
+  const transaction =
+    request.mode === 'read'
+      ? db.transaction().setIsolationLevel('repeatable read').setAccessMode('read only')
+      : db.transaction().setIsolationLevel('read committed')
   const attempt = (enter: TakeTurn): Promise<{ readonly value: T } | null> =>
     transaction.execute(async (trx) => {
       const entered = await readAccess(trx, request)

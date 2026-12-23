@@ -31,6 +31,7 @@ const flat = (text: string): string => text.replaceAll(/\s+/gu, ' ').trim()
 const covers = (who: Access, type: TypeName): string =>
   flat(textOf(filterOf(who, type).covers('r')).text)
 const own = access(['near'])
+const HUBS = ['own job', 'both job']
 /** The first parameter of the column. */
 const stampOf = (filter: RowFilter): unknown => textOf(filter.marks('r')).values[0]
 
@@ -171,6 +172,20 @@ describe('a person without a party', () => {
   })
 })
 
+it('for a page of rows the way back over one link is a set, every other way is asked of the row', () => {
+  const text = (who: Access, type: string, asked: 'few' | 'many'): string =>
+    flat(textOf(filterOf(who, type).marks('r', asked)).text)
+  const changed = PEOPLE.flatMap(([name, who]) =>
+    TYPES.filter((type) => text(who, type, 'many') !== text(who, type, 'few')).map(
+      (type) => `${name} ${type}`,
+    ),
+  )
+  // by the ways of db/definition.ts: a link of another type that points here, and its owner
+  expect(changed).toEqual(HUBS)
+  for (const type of TYPES) expect(text(own, type, 'few')).not.toMatch(/"r"."id" in \(/u)
+  expect(text(own, 'job', 'many')).toMatch(/"r"."id" in \( select "l"."to_id" from record s join/u)
+})
+
 describe('the marks read back', () => {
   const grant = own.record('sheet', 'read')
   if (grant === null) throw new Error('no grant')
@@ -258,7 +273,7 @@ describe('a value read through links', () => {
     expect(flat(textOf(some('r', (v) => v as never)).text)).toMatch(
       /^\("r"."id" in \(.*\)\) is true$/u,
     )
-    expect(flat(textOf(value('r')).text)).toMatch(/^\( select jsonb_object_agg/u)
+    expect(flat(textOf(value('r')).text)).toMatch(/^\(\( select jsonb_object_agg/u)
   })
 
   it('the place in a list is worked out for all records at once', () => {
@@ -299,14 +314,18 @@ describe('the party columns', () => {
       expect(sources.filter(({ file }) => file.startsWith(folder)).length).toBeGreaterThan(3)
   })
 
-  /** Reads for whom a record was opened, to say who opened it: no right hangs on it. */
+  /** These ask for whom a record was opened, to say who opened it and to find it by them: no right hangs on it. */
   const READER = 'libs/engine/src/records/read/load.ts'
+  const FINDER = 'libs/engine/src/access/people-in-sql.ts'
+  const ROWS_OF_A_LIST = 'libs/engine/src/records/read/list-fields.ts'
 
   it('are named only by the row filter, the one function that writes them and the one that reads', () => {
     expect(naming(namesColumn).sort()).toEqual([
+      FINDER,
       'libs/engine/src/access/sql-parts.ts',
       'libs/engine/src/access/way-sets.ts',
       WRITER,
+      ROWS_OF_A_LIST,
       READER,
     ])
   })

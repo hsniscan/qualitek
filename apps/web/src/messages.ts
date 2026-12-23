@@ -237,6 +237,13 @@ const tr = {
     'Bu firma hesabında kısa sürede çok proje silindiği için şimdi yeni proje açılamıyor. {days} gün sonra yeniden deneyin ya da silinen bir projeyi geri açın.',
   error_trash_full_other:
     'Bu firma hesabında kısa sürede çok proje silindiği için şimdi yeni proje açılamıyor. {days} gün sonra yeniden deneyin ya da silinen bir projeyi geri açın.',
+  error_unknown_field:
+    'Tabloda artık kullanılamayan bir alan var. Sayfayı yenileyip yeniden deneyin.',
+  error_not_sortable: 'Bu alana göre sıralama yapılamaz.',
+  error_not_filterable: 'Bu alana göre süzme yapılamaz.',
+  error_invalid_filter: 'Süzgeç okunamadı. Süzgeci temizleyip yeniden deneyin.',
+  error_time_zone_unknown:
+    'Projenin saat dilimi tanınmadığı için güne göre süzme yapılamıyor. Destek ekibine bildirin.',
   error_network_error: 'Sunucuya ulaşılamadı. Bağlantınızı denetleyip yeniden deneyin.',
   error_unknown_error: 'Sunucudan beklenmeyen bir yanıt geldi. Yeniden deneyin.',
 
@@ -533,6 +540,13 @@ const en: Readonly<Record<MessageKey, string>> = {
     'Many projects were deleted in this company account in a short time, so no new one can be created now. Try again in {days} day, or restore a deleted project.',
   error_trash_full_other:
     'Many projects were deleted in this company account in a short time, so no new one can be created now. Try again in {days} days, or restore a deleted project.',
+  error_unknown_field:
+    'The table has a field that can no longer be used. Reload the page and try again.',
+  error_not_sortable: 'The table cannot be sorted by this field.',
+  error_not_filterable: 'The table cannot be filtered by this field.',
+  error_invalid_filter: 'The filter could not be read. Clear it and try again.',
+  error_time_zone_unknown:
+    'Filtering by day does not work because the time zone of the project is not recognised. Tell the support team.',
   error_network_error: 'Cannot reach the server. Check your connection and try again.',
   error_unknown_error: 'The server sent an unexpected response. Try again.',
 

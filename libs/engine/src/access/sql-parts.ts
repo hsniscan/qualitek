@@ -38,6 +38,9 @@ export const ofType = (alias: string, type: string): Condition =>
 export const isLive = (alias: string): Condition =>
   sql<boolean>`${column(alias, 'deleted_at')} is null`
 
+export const isDeleted = (alias: string): Condition =>
+  sql<boolean>`${column(alias, 'deleted_at')} is not null`
+
 /** A record of the type that is not deleted, whoever may see it. */
 export const existing = (alias: string, type: string, at: InProject): Condition =>
   both(inProject(alias, at), ofType(alias, type), isLive(alias))

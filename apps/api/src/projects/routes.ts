@@ -266,7 +266,7 @@ export function projectRoutes(
   installRoutes(app, scoped, { store, packages: context.packages, logger })
   projectPeopleRoutes(app, scoped, { appOrigin: context.appOrigin, logger })
   viewRoutes(app, scoped)
-  recordRoutes(app, scoped)
+  recordRoutes(app, scoped, { logger })
   roleRoutes(app, scoped, { limiter: deps.roleLimiter ?? createRoleLimiter(), logger })
   return app
 }

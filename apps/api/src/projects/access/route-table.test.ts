@@ -88,6 +88,8 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /roles/revert': write('roles'),
   'GET /views/:viewId': read('view'),
   'GET /records/:type/:id': read('record read'),
+  'POST /records/:type/query': read('record read'),
+  'POST /records/:type/count': read('record read'),
 }
 
 const BY_FUNCTION = 'Works outside any project; its database function asks who is calling.'
@@ -318,6 +320,8 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   // nothing is read for it but what the gate asks
   'GET /views/:viewId': [undefined, 'from definition_version'],
   'GET /records/:type/:id': [undefined, 'from record r'],
+  'POST /records/:type/query': [{}, 'from record r'],
+  'POST /records/:type/count': [{}, 'from record r'],
   'POST /roles/change': [ROLE_CHANGE, `p.id = $2::uuid`],
   'POST /roles/revert': [{ ...ROLE_REVERT, id: PARTY }, `p.id = $2::uuid`],
   ...Object.fromEntries(
@@ -364,8 +368,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, ALLOWED[access]?.includes(person) === true] as const,
     ),
   )
-  it('covers sixteen routes and five people', () => {
-    expect(cases).toHaveLength(80)
+  it('covers eighteen routes and five people', () => {
+    expect(cases).toHaveLength(90)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

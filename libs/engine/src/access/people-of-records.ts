@@ -13,7 +13,7 @@ import { actorFor, nameableId } from './actor.ts'
 import type { Actor, Done } from './actor.ts'
 import { personNames } from './person-names.ts'
 import { both, inProject } from './sql-parts.ts'
-import type { InProject } from './sql-parts.ts'
+import type { Fragment, InProject } from './sql-parts.ts'
 import { Told } from './told.ts'
 import type { Access } from './types.ts'
 
@@ -34,6 +34,11 @@ export interface Reader {
 /** Whether the person sees the records of every company of the type, and so knows who works for each (§7). */
 export const seesOtherParties = ({ record }: Access, type: string): boolean =>
   record(type, 'read')?.permits.some(({ reach }) => reach === 'all') === true
+
+/** The ids, as texts, of whoever is or was last a member for the company: the same question asked by a filter. */
+export const membersFor = (partyId: string, at: InProject): Fragment => sql`
+  select m.user_id::text from project_member m
+   where ${inProject('m', at)} and m.party_id = ${partyId}::uuid`
 
 async function membershipParties(
   tx: ScopedDb,

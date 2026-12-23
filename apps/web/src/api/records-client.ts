@@ -45,6 +45,8 @@ export interface RecordTableRow {
   readonly values: Readonly<Record<string, unknown>>
 }
 
+const keyPartSchema = z.union([z.string(), z.object({ other: z.literal(true) })])
+
 const recordSchema = z.object({
   id: z.string(),
   version: z.number(),
@@ -57,26 +59,58 @@ const recordSchema = z.object({
    * The keys it had before, the newest first, each in its parts. A part may be a company that is not
    * told: the page writes that in its own language.
    */
-  previousKeys: z.optional(
-    z.array(z.array(z.union([z.string(), z.object({ other: z.literal(true) })]))),
-  ),
+  previousKeys: z.optional(z.array(z.array(keyPartSchema))),
 })
 export type ReadRecord = z.infer<typeof recordSchema>
+
+const rowSchema = z.object({
+  ...recordSchema.shape,
+  /** The earlier key the row was found by, in its parts, when today's has not the text that was looked for. */
+  oldKey: z.optional(z.array(keyPartSchema)),
+})
+const pageSchema = z.object({ rows: z.array(rowSchema), hasMore: z.boolean() })
+export type ListedRecord = z.infer<typeof rowSchema>
+export type RecordPage = z.infer<typeof pageSchema>
+const countSchema = z.object({ count: z.number() })
+
+/** Which records: all the person sees, unless a filter or a part of the number says less. */
+export interface RowsAsked {
+  /** Conditions as a view writes them, with constants for values. */
+  readonly filter?: object
+  readonly search?: string
+  /** The records in the bin instead. */
+  readonly deleted?: boolean
+}
+export interface PageAsked extends RowsAsked {
+  /** Paths of a view. */
+  readonly columns?: readonly string[]
+  readonly sort?: readonly { readonly field: string; readonly desc?: boolean }[]
+  readonly offset?: number
+  /** At most 200. */
+  readonly limit?: number
+}
 
 export interface RecordsClient {
   /** not_found: this person does not see it, or there is none. */
   record(projectId: string, type: string, id: string): Promise<ApiResult<ReadRecord>>
+  records(projectId: string, type: string, asked: PageAsked): Promise<ApiResult<RecordPage>>
+  recordCount(
+    projectId: string,
+    type: string,
+    asked: RowsAsked,
+  ): Promise<ApiResult<{ readonly count: number }>>
 }
 
 const segment = encodeURIComponent
 
 export function createRecordsClient(api: ApiClient): RecordsClient {
+  const under = (projectId: string, type: string, rest: string): string =>
+    `/api/projects/${segment(projectId)}/records/${segment(type)}/${segment(rest)}`
   return {
-    record: (projectId, type, id) =>
-      api.request(
-        'GET',
-        `/api/projects/${segment(projectId)}/records/${segment(type)}/${segment(id)}`,
-        recordSchema,
-      ),
+    record: (projectId, type, id) => api.request('GET', under(projectId, type, id), recordSchema),
+    records: (projectId, type, asked) =>
+      api.request('POST', under(projectId, type, 'query'), pageSchema, asked),
+    recordCount: (projectId, type, asked) =>
+      api.request('POST', under(projectId, type, 'count'), countSchema, asked),
   }
 }
