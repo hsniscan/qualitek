@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an yedi açık karar var: altısı roller ve yetkilerle, biri iletişim adresiyle ilgili. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an on açık karar var: altısı roller ve yetkilerle, biri iletişim adresiyle, üçü kayıt tablolarıyla ilgili. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Roller ve yetkiler
 
@@ -54,6 +54,31 @@ Bilgi olsun diye, karar istemeyen dört şey:
    - B: Şimdilik sizin adresiniz. Hemen hazırdır, ama ekranda herkese görünür ve sonra değişmesi gerekir.
    - Önerim: A.
    - Beklemenin bedeli: bugün yok, programın yazımı durmaz. En geç ilk gerçek kullanıcıdan önce gerekir.
+
+## Kayıt tabloları
+
+Tasarım: `docs/kararlar/0019-kayit-cekirdegi.md`. Üçü de sahada nasıl olduğuna bağlıdır. Programın yazımı cevabı beklemez; cevap gelene kadar geçerli olan yol her soruda yazılı.
+
+8. **İzometri, çizim dosyası yüklenmeden programa girilebilsin mi?** Hazır pakette izometrinin çizimi zorunlu görünüyor. Kaynaklar da izometriye bağlı olduğu için, çizim beklenirse kaynak listesi de yüklenemez.
+   - A: Evet. İzometri numarası ve revizyonuyla açılır; çizimi eksik olanlar listelenir ve sonra yüklenir.
+   - B: Hayır. Çizimi olmayan izometri açılamaz. Excel'den izometri ve kaynak yüklemek için önce bütün çizimlerin yüklenmesi gerekir.
+   - Önerim: A.
+   - Cevaba kadar: A. Dosya yükleme henüz programda yok; B ancak o gelince uygulanabilir.
+   - Beklemenin bedeli: bugün yok. En geç dosya yükleme yapılırken gerekir.
+
+9. **Bir kaynakta aynı kaynakçı iki kez yazılabilir mi?** Weld log'da "1. kaynakçı", "2. kaynakçı" diye sıralar var. Kökü ve kapağı aynı kişi, araları başkası yaptıysa o kişi iki sıraya da yazılıyor mu?
+   - A: Evet, yazılıyor. Program sırayı korur, aynı kişi iki sırada durabilir. Kaynakçının kaynak sayısında o kaynak yine bir kez sayılır.
+   - B: Hayır, her kaynakçı bir kez yazılır. İkinci kez yazılırsa program hata verir.
+   - Önerim: Eski listelerinizde böyle satırlar varsa A; yoksa B, çünkü yanlışlıkla iki kez yazmayı yakalar.
+   - Cevaba kadar: B.
+   - Beklemenin bedeli: en geç Excel yüklemesi yapılırken gerekir; yoksa böyle satırlar "sorunlu" çıkar.
+
+10. **Kaynak numarasında büyük ve küçük harf farkı önemli mi?** Aynı izometri ve spool'da "W01A" ile "W01a" iki ayrı kaynak olabilir mi?
+    - A: Hayır, aynı kaynaktır. Biri varken öteki açılmaz, program "bu numara kullanılıyor" der. Kural bütün numaralar için geçerli olur (izometri, spool, WPS).
+    - B: Evet, iki ayrı kaynak olabilir.
+    - Önerim: A. Yazım farkından doğan çift kayıt böyle önlenir.
+    - Cevaba kadar: A. Sonradan B'ye geçmek kolaydır; tersi, çift kayıtları elle ayıklamayı gerektirir.
+    - Beklemenin bedeli: yok.
 
 ## Ertelenenler (şimdi karar beklenmiyor)
 
