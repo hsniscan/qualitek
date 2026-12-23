@@ -100,7 +100,9 @@ test('the menu shows what is open to each person, and a closed section looks lik
     await expect(card(page, 'Bu ekran hazırlanıyor')).toContainText('“NDT raporları”')
     await button(tabs, 'Diğer').click()
     const last = tabs.getByRole('link').last()
-    const name = await last.innerText()
+    // Not its innerText: that is empty until the row was drawn once (content-visibility in popover.css).
+    const name = (await last.textContent()) ?? ''
+    expect(name).not.toBe('')
     await last.click()
     await expect(link(tabs, name)).toBeFocused()
     await expect(link(tabs, name)).toHaveAttribute('aria-current', 'page')
