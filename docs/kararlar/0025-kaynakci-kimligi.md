@@ -5,7 +5,7 @@ Durum: **taslak; tasarım denetimi kapandı** (23 Aralık 2026). İlk hali proje
 ## Hangi paket sürümünde ne var
 
 - **`welding` 1.2.0:** `id_document` kalkar, isteğe bağlı `company_no` ("Firma numarası") gelir. Anahtar `welder_no`'dur ve zorunludur: geçici numara (§3) sonraki sürümle geldiği için 1.2.0'da numarasız kaynakçı açılamaz. Otomatik sicil (`registration_no`) ve 5-0b'nin `show` özelliği kaynakçıda kullanılmaz.
-- **Sonraki sürüm** (ilk gerçek proje ondan sonra açılır): `identity_type` (TC kimlik, Türkiye'nin verdiği yabancı kimlik, pasaport) ve `identity_no`, ikisi de **isteğe bağlı**; `welder_employment`; şema ekleri `unique`, `checked_as`, `needs`, `fallback`, `key_reuse`, `also_known_by`, `accepts`, `within`. `status` ve `name` zorunlu olmaktan çıkar, `status` varsayılanı kalkar: bekleyen kaynakçıda ikisi de bilinmeyebilir.
+- **Sonraki sürüm** (ilk gerçek proje ondan sonra açılır): `identity_type` (TC kimlik, Türkiye'nin verdiği yabancı kimlik, pasaport) ve `identity_no`, ikisi de **isteğe bağlı**; `welder_employment`; şema ekleri `unique`, `checked_as`, `needs`, `fallback`, `key_reuse`, `also_known_by`, `accepts`, `within`. `status` ve `name` zorunlu olmaktan çıkar, `status` varsayılanı kalkar: bekleyen kaynakçıda ikisi de bilinmeyebilir. `welder_status` listesine `rejected`, `welding` paketine aday listesi eklenir (§3).
 
 ## Bağlam
 
@@ -13,7 +13,7 @@ Proje sahibinin sözleri ve cevapları (23 Aralık 2026). "Müşteri" ve "işver
 
 - Kaynakçı TC kimlik, yabancı kimlik ya da pasaport numarası olmadan kalıcı olarak eklenemez. Aynı adlı iki kişi aynı numarayı almasın, çıkıp dönen kişi yeni numara almasın.
 - İki numara vardır: çalıştığı firmanın verdiği **firma numarası** ve ana firmanın kaynak mühendisinin atadığı, projede eşsiz **proje numarası**. Weld log'da proje numarası görünür. Taşeron numara atamaz.
-- Aday T001 gibi bir deneme numarası alır, geçince proje numarası atanır.
+- Aday T001 gibi bir deneme numarası alır, geçince proje numarası atanır. Numara, kaynakçı testi oluşturulurken kendiliğinden verilebilir; aday listesi projenin onaylı welder listesinden ayrıdır.
 - Ayrılmış kaynakçının ayrılış tarihinden sonraya kaynağı yazılamaz. Geç girilen ayrılış tarihinden sonra kaynağı varsa tarih reddedilir, kaynaklar gösterilir.
 - Kimlik belgesinin PDF'i yüklenmez. Sertifikaları ana firma ve işverenin personeli zaten görür; ek koruma istenmez.
 - Kaynakçının verisi ya da performansı başka firmalarla **paylaşılmaz**; yalnız gelecek fikri olarak durur (`docs/bekleme-listesi.md`). Kimlik numarası zorunluluğu kalır.
@@ -28,6 +28,8 @@ Yani kimliği gelmemiş kaynakçı **bilgisi bekleyen** olarak yazılır; tek te
 Bugün `welder_no` eşsizliği yalnız silinmemiş kayıtlar arasındadır; silinen ya da düzeltilen numara başkasına verilebilir. Kurulu proje paketin yeni sürümüne geçemez.
 
 ## Karar
+
+Ekran adları: Türkçe ekranda sektör terimleri İngilizcedir (Welder, Welder no, Weld date, Rejected); bu belgedeki "kaynakçı" ve "proje numarası" ekranda "Welder" ve "Welder no" yazar.
 
 ### 1. Kimlik numarası olağan bir alandır
 
@@ -60,12 +62,12 @@ Firması ve firma numarasıyla açılır (Atölye A, 014); adı, kimliği, serti
 **Geçici numara.** Anahtar hep doludur: `welder_no` boş bırakılırsa motor onu yazar.
 
 ```json
-"welder_no": { "type": "text", "required": true, "fallback": "{company.code}/{company_no}", "needs": { "field": "identity_no", "unless": { "field": "status", "in": ["candidate", "left"] } } }
+"welder_no": { "type": "text", "required": true, "fallback": [{ "when": { "field": "status", "in": ["candidate", "rejected"] }, "sequence": "T{000}", "temporary": true }, "{company.code}/{company_no}"], "needs": { "field": "identity_no", "unless": { "field": "status", "in": ["candidate", "rejected", "left"] } } }
 ```
 
-- `needs` kimliği iki yerde ister. Durumu aday ya da ayrılmış olanda ikisi de sorulmaz (`unless`): aday T001'i kimliğinden önce alır, ayrılış kimlik beklemez.
+- `needs` kimliği iki yerde ister. Durumu aday, `rejected` ya da ayrılmış olanda ikisi de sorulmaz (`unless`): aday T001'i kimliğinden önce alır, ayrılış kimlik beklemez.
   1. Boş ya da geçici numaranın yerine **elle** proje numarası yazılırken.
-  2. Durum, aday ve ayrılmış **dışında bir değere (boş dahil)** geçerken; numara motorun verdiği geçici numaraysa sorulmaz. Yalnız "aday aktif yapılırken" sorulsaydı, ayrılmış yapıp K-052 yazan ya da adayın durumunu boşaltan kişi kimliği atlardı.
+  2. Durum, bu üçünün **dışında bir değere (boş dahil)** geçerken; numara `A/014` gibi firma numarasından doğan geçici numaraysa sorulmaz. Adaylık biterken yeni değer ne olursa olsun sorulur. Yalnız "aday aktif yapılırken" sorulsaydı, ayrılmış yapıp K-052 yazan ya da adayın durumunu boşaltan kişi kimliği atlardı.
 - Verilmiş numaranın düzeltilmesi, yükleme, geri alma ve birleştirme kimlik beklemez.
 - **Yükleme:** listedeki K-014 kimliksiz de kabul edilir (`needs` içe aktarmada uyarıdır); "kimliği eksik" sayısı önizlemede söylenir. Eski weld log'u **proje yöneticisi de kaynak mühendisi de** yükler, kaynakçı numaraları dahil: `welder_no` ikisine de açıktır (`welding` 1.2.0). Kaynak mühendisine `weld`, `spool`, `isometric` ve `line` türlerinde `create` ve `import` verilir. Yalnız içe aktarmanın tanıdığı gizli bir hak seçilmedi: "Roller" ekranında görünmezdi. Değişiklik `piping` 1.4.0'a girer (o sürüm kapanmışsa sonrakine); 0014 ve 0020'nin rol tabloları ile `ready-roles.test.ts` o parçada güncellenir. Listede yeni firma varsa onu yine kişi yönetimi yetkisi olan açar.
 - `A/014` eğik çizgi taşır: bakınca geçici olduğu belli olur, `K-014` ile karışmaz. İki atölyenin 014'ü `A/014` ve `B/014`'tür. Aynı firmada numara yeni bir kişiye verildiyse ikincisi `A/014-2` olur.
@@ -80,12 +82,20 @@ Firması ve firma numarasıyla açılır (Atölye A, 014); adı, kimliği, serti
 
 **Başka işlerde.** Kaynağı NDT'de, sayımlarda ve performansta olağan sayılır. Yetkinlik denetimi (Faz 2) kimliği boş kaynakçıda "bilinmiyor" der ve uyarır, "yetkisiz" deyip durdurmaz. Dönemi olmadığı için ayrılış kuralı susar.
 
-**Aday proje kaynağına yazılamaz**; önce proje numarası verilir. Aday, `status` değeri "Aday" olandır; numaranın biçimine bakılmaz. Bilgisi bekleyen atölye kaynakçısının (`A/014`) durumu **boştur**, bu yüzden aday değildir ve yazılır.
+**Aday (welder candidate).** Aday, `status` değeri `candidate` ya da `rejected` olandır; numaranın biçimine bakılmaz. Bilgisi bekleyen atölye kaynakçısının (`A/014`) durumu **boştur**, bu yüzden aday değildir ve kaynağa yazılır.
 
-- Bağ alanına genel bir koşul yazılır, yazıcı onu her yolda (hücre, form, toplu, Excel) sorar: `"accepts": { "not": { "field": "status", "is": "candidate" } }`; uymayan `target_not_accepted` alır. Kaynakçı testi ve yeterlilik bağı bu koşulu taşımaz.
-- Yalnız **yeni** bağda sorulur. Geri almada ya da çöpten dönüşte dirilen bağ ve birleştirmede taşınan bağ da yenidir: kaynağı olan `A/014`, durumu aday olan kayda katılamaz. Tersi de kapalıdır: kaynağı olan kaynakçının durumu "Aday" yapılamaz.
+- **Aynı tür, iki liste.** Ayrı tür seçilmedi: test ve sertifika kaydı tek bir türe bağlanır, ayrı türde aday geçince kimliği, testleri ve sertifikası yeni kayda taşınmak zorunda kalırdı. "Welders" görünümü adayları dışarıda bırakır (`where`: durum `candidate` ve `rejected` değil; boş olan kalır), "Welder candidates" yalnız onları gösterir. Welder sayan göstergeler de aynı koşulu taşır.
+- **Aday, testiyle birlikte açılır.** `wpqt_request.welder` bugün de zorunlu bağdır. Test formunda "Yeni aday" denince ad ve firma yazılır; aday ile test **tek işlemde** açılır, T001'i motor verir. Var olan aday (ikinci deneme) ve numaralı kaynakçı (yeni bir WPS için) da seçilebilir.
+- **Deneme numarası:** `fallback` listesinin ilk satırı. Sayaç otomatik numaranınkidir (karar 0019 §3, satırı kilitlenir), kullanılmış numarayı atlar; aynı anda açılan iki test iki ayrı numara alır. Kalıp proje ayarıdır (varsayılan `T{000}`). Kişi elle de yazabilir; aynı numara iki kez verilemez.
+- **Geçince:** testin "Welder no" adımı ya da listedeki "Numara ver" düğmesi K-052'yi ve `active` durumunu tek işlemde yazar; kimlik burada zorunludur. Kişi "Welders" listesine geçer; testleri ve sertifikası aynı kayda bağlı kalır, T001 eski numarasıdır ve aramada onu bulur. Adaylık **yalnız yeni numarayla** biter (`temporary`): durumu değiştirip T001'i bırakan yazma `key_required` alır, yoksa "ayrılmış" yapılan aday onaylı listeye ve kaynağa girerdi.
+- **Kalınca:** karar `fail` ise `candidate` olan kişi `rejected` olur ("Rejected") ve aday listesinde durur. Yeni test açılırsa aynı T001 ile yeniden `candidate` olur. Numaralı kaynakçının kaldığı ek test durumunu ve numarasını **değiştirmez**; bugünkü `wpqt_assign_site_no` kuralına da "yalnız adaysa" koşulu eklenir. Kurallar Faz 2'de çalışır, o güne kadar durum elle yazılır.
+
+**Aday proje kaynağına yazılamaz.**
+
+- Bağ alanına genel bir koşul yazılır: `"accepts": { "not": { "field": "status", "in": ["candidate", "rejected"] } }`. İki listeye ayırmak onu gereksiz kılmaz: numara elle ve Excel'den de yazılır. Seçim kutusu koşula uymayanı **hiç göstermez**; numarası yazılırsa her yolda (hücre, form, toplu, Excel) `target_not_accepted` döner ve nedeni söylenir. Test ve yeterlilik bağı bu koşulu taşımaz.
+- Yalnız **yeni** bağda sorulur. Geri almada ya da çöpten dönüşte dirilen bağ ve birleştirmede taşınan bağ da yenidir: kaynağı olan `A/014`, aday olan kayda katılamaz. Tersi de kapalıdır: kaynağı olan kaynakçı aday yapılamaz.
 - **Yarış:** koşulun okuduğu alanı (`status`) değiştiren yazma kaynakçıyı `for update` ile kilitler ve bağlara kilitten sonra bakar; bağı yazan `for key share` alır ve durumu kilitten sonra okur (§5'teki sıra). Olağan alan yazmasının kilidi (`for no key update`) yetmez: ikisi birbirini beklemez, ikisi de geçerdi.
-- Eski listede T001'li kaynak satırı sorunlu gösterilir, öteki satırlar yüklenir. T001 programda henüz yoksa durumunu dosya söylemez: önizlemede tanınmayan her kaynakçının yanında "aday" kutusu durur; proje ayarındaki deneme numarası kalıbına (varsayılan `T{000}`) uyanlarda işaretli gelir, kişi değiştirebilir.
+- **Excel'de "aday" kutusu yoktur.** Weld log yüklemesi aday açmaz: programdaki adayın numarası ya da deneme numarası kalıbına uyan tanınmayan numara geçen satır "deneme numarası, welder no yazın" diye sorunlu gösterilir, öteki satırlar yüklenir. Kalıp firmanın gerçek numaralarıyla çakışıyorsa proje ayarından değiştirilir. Eski aday listesi "Welder candidates" sayfasından yüklenir; orada her satır adaydır.
 
 **İki kaydın birleştirilmesi.** Kimlik gelince kişinin zaten K-014 olduğu anlaşılabilir. "Kayıtları birleştir", **kimliği boş** kaydı (geçici numaralı, T001'li ya da listeden yüklenmiş) ötekine katar:
 
@@ -154,10 +164,10 @@ Seçenek, mod ya da ileti ayarı yoktur; uymayan **reddedilir** (`outside_period
 | --- | --- | --- |
 | K-0 | `id_document` kalkar, `company_no` gelir; anahtar `welder_no` olur, kaynak mühendisi ve proje yöneticisi yazar | `welding` 1.2.0 |
 | K-1 | `unique` ve dizini, `checked_as`, kimlik alanları | 5-4a ile; silme ve geri alma yarısı 5-4b |
-| K-2 | `record_key_owner`, benzer yazım, `also_known_by`; `party.code`, `fallback`, `needs`, `accepts` | 5-4b'den sonra |
+| K-2 | `record_key_owner`, benzer yazım, `also_known_by`; `party.code`, `fallback`, `needs`, `accepts`; aday listesi | 5-4b'den sonra |
 | K-2b | Birleştirme | K-2 ve 5-5'ten (geri alma) sonra. **Sıkı** |
 | K-3 | `welder_employment`, `within` | 5-4b'den sonra. **Sıkı** |
-| Ekran ve Excel | Hücreden ekleme, "Eksik bilgi", öneri, birleştirme, ayrılış ve yeni dönem düğmeleri; yükleme | İş 7, İş 8 |
+| Ekran ve Excel | Hücreden ekleme, testle birlikte aday açma, "Numara ver", "Eksik bilgi", öneri, birleştirme, ayrılış ve yeni dönem düğmeleri; yükleme | İş 7, İş 8 |
 
 İlk tabloyu hiçbiri beklemez. K-1 ile K-3, yeni alanları taşıyan paket sürümüyle birlikte **ilk gerçek projeden önce** biter: kurulu proje yeni sürüme geçemez, iki kişiye verilmiş numaranın kaynakları sonradan ayrılamaz.
 
@@ -169,7 +179,8 @@ Seçenek, mod ya da ileti ayarı yoktur; uymayan **reddedilir** (`outside_period
 - Aynı kimlik iki firma hesabında girilir: ötekinde hiçbir cevap değişmez.
 - Metin iki ayrı kişiye uyunca hücre ve Excel seçmez.
 - Kimliksiz kayda numara hücrede, formda ve toplu düzenlemede yazılamaz; adayda ve yüklemede yazılır. Aday hiçbir yoldan kaynağa yazılamaz, durumu boş `A/014` yazılır. Kimliksiz aday aktif yapılamaz, durumu da boşaltılamaz; ayrılmış yapılıp numara verilen kimliksiz kişi geri aktif edilemez. Kimliksiz K-014'ün ayrılışı yazılır ve numarası düzeltilir. Taşeron başka firmaya kaynakçı açamaz, açtığının adını, firma numarasını ve kimliğini sonradan değiştiremez.
-- Biri kaynakçıyı kaynağa yazarken öteki durumunu "Aday" yapar: yalnız biri geçer.
+- Biri kaynakçıyı kaynağa yazarken öteki durumunu aday yapar: yalnız biri geçer.
+- Aynı anda açılan iki test iki ayrı deneme numarası alır; elle yazılmış T004 atlanır. Aday "Welders" listesinde, kaynağın seçim kutusunda ve sayımlarda yoktur; `A/014` vardır. T001'i bırakmadan durumu değiştirilemez. Geçince testleri aynı kayıttadır ve T001 ile bulunur; numaralı kaynakçının kaldığı test durumunu değiştirmez.
 - Birleştirme, araya giren kaynak yazmasıyla aynı anda çalışır: boşalan kayda giden canlı bağ kalmaz. Geri alınınca her bağ yerine döner. İki firma da kendi kaynağının kaynakçısını görmeyi sürdürür; ertesi günün kaynağı yazılır.
 - Kimlik numarası günlükte, hata iletisinde, arka plan işinin verisinde ve adreste aranır; bulunmaz.
 - Depoda gerçek ya da geçerli kimlik numarası durmaz; sınama değeri çalışırken üretilir.
@@ -185,6 +196,7 @@ Seçenek, mod ya da ileti ayarı yoktur; uymayan **reddedilir** (`outside_period
 | Kullanılmış numarayı geçmişten aramak | Yarışta numara başkasına geçiyor (denendi) |
 | Kimliği gelene kadar kaynakçıyı hücreye düz metin yazmak | Kaynak kimseye bağlanmaz; sonra hangi "014" olduğu tek tek aranır |
 | Numarayı boş bırakabilmek | Anahtarsız kayıt hücrede, aramada ve Excel'de gösterilemez |
+| Aday için ayrı kayıt türü | Geçince kimlik, test ve sertifika yeni kayda taşınırdı; test iki ayrı türe bağlanmak zorunda kalırdı |
 | Aday için ayrı numara alanı | Hücrede hangisinin yazacağı ve aramanın nereye bakacağı belirsiz |
 | Firma numarasını anahtar yapmak | İki firmada aynı olabilir, boş kalabilir, firma değişince değişir |
 
