@@ -212,11 +212,16 @@ describe('answers the page can read', () => {
     const grid = (module: string): object => ({
       ...{ type: 'grid', record_type: SAMPLE_TYPE, label: LABEL, module },
     })
+    // one tab says what it is for, the other does not
+    const about = { tr: 'Üstteki liste.', en: 'The list on top.' }
     const definition = {
       ...sampleDefinition({ ...SAMPLE_ROLES, sample_reader: sampleRole({ modules: ['area_a'] }) }),
       project: { packages },
       modules: { area_a: area('top', 1), closed_area: area('base', 2) },
-      views: { top_grid: grid('area_a'), base_grid: grid('closed_area') },
+      views: {
+        top_grid: { ...grid('area_a'), description: about },
+        base_grid: grid('closed_area'),
+      },
       record_types: {
         [SAMPLE_TYPE]: { label: LABEL, module: 'area_a', key: [], fields: {} },
       },
@@ -236,7 +241,9 @@ describe('answers the page can read', () => {
     })
     const shown = (id: string, of: string): object => ({
       ...{ id, discipline: of, label: LABEL },
-      views: [{ id: `${of}_grid`, type: 'grid', label: LABEL }],
+      views: [
+        { id: `${of}_grid`, type: 'grid', label: LABEL, description: of === 'top' ? about : null },
+      ],
     })
 
     // The lines of work stand as the packages of the project do: top before base, by the catalog.

@@ -2,7 +2,7 @@
   "modules": {
     "test_packages": {
       "label": {
-        "tr": "Test paketleri",
+        "tr": "Test packages",
         "en": "Test packages"
       },
       "package": "piping",
@@ -26,14 +26,14 @@
     "test_types": {
       "module": "test_packages",
       "label": {
-        "tr": "Test tipi",
+        "tr": "Test type",
         "en": "Test type"
       },
       "items": [
         {
           "id": "hydrostatic",
           "label": {
-            "tr": "Hidrostatik",
+            "tr": "Hydrostatic",
             "en": "Hydrostatic"
           },
           "order": 1
@@ -41,7 +41,7 @@
         {
           "id": "pneumatic",
           "label": {
-            "tr": "Pnömatik",
+            "tr": "Pneumatic",
             "en": "Pneumatic"
           },
           "order": 2
@@ -49,7 +49,7 @@
         {
           "id": "in_service",
           "label": {
-            "tr": "Servis kaçak testi",
+            "tr": "In-service leak test",
             "en": "In-service leak test"
           },
           "order": 3
@@ -59,7 +59,7 @@
     "ped_categories": {
       "module": "test_packages",
       "label": {
-        "tr": "PED kategorisi",
+        "tr": "PED category",
         "en": "PED category"
       },
       "items": [
@@ -74,7 +74,7 @@
         {
           "id": "cat_i",
           "label": {
-            "tr": "Kategori I",
+            "tr": "Category I",
             "en": "Category I"
           },
           "order": 2
@@ -82,7 +82,7 @@
         {
           "id": "cat_ii",
           "label": {
-            "tr": "Kategori II",
+            "tr": "Category II",
             "en": "Category II"
           },
           "order": 3
@@ -90,7 +90,7 @@
         {
           "id": "cat_iii",
           "label": {
-            "tr": "Kategori III",
+            "tr": "Category III",
             "en": "Category III"
           },
           "order": 4
@@ -98,7 +98,7 @@
         {
           "id": "cat_iv",
           "label": {
-            "tr": "Kategori IV",
+            "tr": "Category IV",
             "en": "Category IV"
           },
           "order": 5
@@ -108,14 +108,14 @@
     "package_holders": {
       "module": "test_packages",
       "label": {
-        "tr": "Paketin bulunduğu taraf",
+        "tr": "Package held by",
         "en": "Package held by"
       },
       "items": [
         {
           "id": "contractor_qc",
           "label": {
-            "tr": "Yüklenici kalite",
+            "tr": "Ana firma kalite",
             "en": "Contractor QC"
           },
           "order": 1
@@ -123,7 +123,7 @@
         {
           "id": "contractor_construction",
           "label": {
-            "tr": "Yüklenici inşaat",
+            "tr": "Ana firma inşaat",
             "en": "Contractor construction"
           },
           "order": 2
@@ -149,14 +149,14 @@
     "tp_document_types": {
       "module": "test_packages",
       "label": {
-        "tr": "Paket doküman türü",
+        "tr": "Package document type",
         "en": "Package document type"
       },
       "items": [
         {
           "id": "cover",
           "label": {
-            "tr": "Kapak",
+            "tr": "Cover",
             "en": "Cover"
           },
           "order": 1
@@ -164,7 +164,7 @@
         {
           "id": "weld_list",
           "label": {
-            "tr": "Kaynak listesi",
+            "tr": "Weld list",
             "en": "Weld list"
           },
           "order": 2
@@ -172,7 +172,7 @@
         {
           "id": "line_check",
           "label": {
-            "tr": "Hat kontrol formu",
+            "tr": "Line check form",
             "en": "Line check form"
           },
           "order": 3
@@ -180,7 +180,7 @@
         {
           "id": "test_report",
           "label": {
-            "tr": "Test raporu",
+            "tr": "Test report",
             "en": "Test report"
           },
           "order": 4
@@ -188,7 +188,7 @@
         {
           "id": "reinstatement",
           "label": {
-            "tr": "Yeniden devreye alma formu",
+            "tr": "Reinstatement form",
             "en": "Reinstatement form"
           },
           "order": 5
@@ -196,7 +196,7 @@
         {
           "id": "other",
           "label": {
-            "tr": "Diğer",
+            "tr": "Other",
             "en": "Other"
           },
           "order": 6
@@ -208,7 +208,7 @@
     "test_package": {
       "module": "test_packages",
       "label": {
-        "tr": "Test paketi",
+        "tr": "Test package",
         "en": "Test package"
       },
       "key": [
@@ -224,7 +224,7 @@
         "tp_no": {
           "type": "text",
           "label": {
-            "tr": "Paket no",
+            "tr": "Package no",
             "en": "Package no"
           },
           "required": true
@@ -239,21 +239,21 @@
         "system": {
           "type": "text",
           "label": {
-            "tr": "Sistem",
+            "tr": "System",
             "en": "System"
           }
         },
         "subsystem": {
           "type": "text",
           "label": {
-            "tr": "Alt sistem",
+            "tr": "Subsystem",
             "en": "Subsystem"
           }
         },
         "fluid_code": {
           "type": "choice",
           "label": {
-            "tr": "Akışkan",
+            "tr": "Fluid",
             "en": "Fluid"
           },
           "options": "fluid_codes"
@@ -261,7 +261,7 @@
         "piping_class": {
           "type": "choice",
           "label": {
-            "tr": "Boru sınıfı",
+            "tr": "Piping class",
             "en": "Piping class"
           },
           "options": "piping_classes"
@@ -269,7 +269,7 @@
         "ped_category": {
           "type": "choice",
           "label": {
-            "tr": "PED kategorisi",
+            "tr": "PED category",
             "en": "PED category"
           },
           "options": "ped_categories"
@@ -277,7 +277,7 @@
         "test_type": {
           "type": "choice",
           "label": {
-            "tr": "Test tipi",
+            "tr": "Test type",
             "en": "Test type"
           },
           "options": "test_types"
@@ -285,7 +285,7 @@
         "test_pressure_bar": {
           "type": "number",
           "label": {
-            "tr": "Test basıncı",
+            "tr": "Test pressure",
             "en": "Test pressure"
           },
           "unit": "bar(g)",
@@ -294,21 +294,21 @@
         "test_release_date": {
           "type": "date",
           "label": {
-            "tr": "Teste serbest bırakma tarihi",
+            "tr": "Test release date",
             "en": "Test release date"
           }
         },
         "test_date": {
           "type": "date",
           "label": {
-            "tr": "Test tarihi",
+            "tr": "Test date",
             "en": "Test date"
           }
         },
         "weld_total": {
           "type": "rollup",
           "label": {
-            "tr": "Kaynak sayısı",
+            "tr": "Weld count",
             "en": "Weld count"
           },
           "from": "weld.test_package",
@@ -317,7 +317,7 @@
         "weld_done": {
           "type": "rollup",
           "label": {
-            "tr": "Tamamlanan kaynak",
+            "tr": "Welds completed",
             "en": "Welds completed"
           },
           "from": "weld.test_package",
@@ -330,7 +330,7 @@
         "open_punch_a": {
           "type": "rollup",
           "label": {
-            "tr": "Açık A punch",
+            "tr": "Open A punch",
             "en": "Open A punch"
           },
           "from": "punch_item.test_package",
@@ -355,7 +355,7 @@
         "open_punch_b": {
           "type": "rollup",
           "label": {
-            "tr": "Açık B punch",
+            "tr": "Open B punch",
             "en": "Open B punch"
           },
           "from": "punch_item.test_package",
@@ -380,7 +380,7 @@
         "open_punch_c": {
           "type": "rollup",
           "label": {
-            "tr": "Açık C punch",
+            "tr": "Open C punch",
             "en": "Open C punch"
           },
           "from": "punch_item.test_package",
@@ -406,7 +406,7 @@
       "field_groups": {
         "ndt_progress": {
           "label": {
-            "tr": "NDT tamamlanma",
+            "tr": "NDT completion",
             "en": "NDT completion"
           },
           "repeat_over": "ndt_methods",
@@ -414,7 +414,7 @@
             "required_count": {
               "type": "rollup",
               "label": {
-                "tr": "Gereken",
+                "tr": "Required",
                 "en": "Required"
               },
               "from": "weld.test_package",
@@ -427,7 +427,7 @@
             "done_count": {
               "type": "rollup",
               "label": {
-                "tr": "Kabul",
+                "tr": "Accepted",
                 "en": "Accepted"
               },
               "from": "weld.test_package",
@@ -444,7 +444,7 @@
     "tp_document": {
       "module": "test_packages",
       "label": {
-        "tr": "Paket dokümanı",
+        "tr": "Package document",
         "en": "Package document"
       },
       "party_access": {
@@ -464,7 +464,7 @@
         "test_package": {
           "type": "link",
           "label": {
-            "tr": "Test paketi",
+            "tr": "Test package",
             "en": "Test package"
           },
           "to": "test_package",
@@ -473,7 +473,7 @@
         "document_type": {
           "type": "choice",
           "label": {
-            "tr": "Doküman türü",
+            "tr": "Document type",
             "en": "Document type"
           },
           "options": "tp_document_types",
@@ -482,14 +482,14 @@
         "generated_file": {
           "type": "file",
           "label": {
-            "tr": "Üretilen dosya",
+            "tr": "Generated file",
             "en": "Generated file"
           }
         },
         "signed_file": {
           "type": "file",
           "label": {
-            "tr": "İmzalı tarama",
+            "tr": "Signed scan",
             "en": "Signed scan"
           },
           "accept": [
@@ -499,7 +499,7 @@
         "signed": {
           "type": "boolean",
           "label": {
-            "tr": "İmzalandı",
+            "tr": "Signed",
             "en": "Signed"
           },
           "default": false
@@ -511,7 +511,7 @@
     "test_package_status": {
       "module": "test_packages",
       "label": {
-        "tr": "Test paketi durum zinciri",
+        "tr": "Test package status chain",
         "en": "Test package status chain"
       },
       "record_type": "test_package",
@@ -521,7 +521,7 @@
         {
           "id": "not_received",
           "label": {
-            "tr": "Alınmadı",
+            "tr": "Not received",
             "en": "Not received"
           },
           "tone": "none"
@@ -529,7 +529,7 @@
         {
           "id": "drawing_correction_required",
           "label": {
-            "tr": "Çizim düzeltmesi gerekli",
+            "tr": "Drawing correction required",
             "en": "Drawing correction required"
           },
           "tone": "wait"
@@ -537,7 +537,7 @@
         {
           "id": "waiting_welding_ndt",
           "label": {
-            "tr": "Kaynak ve NDT bekleniyor",
+            "tr": "Waiting for welding and NDT",
             "en": "Waiting for welding and NDT"
           },
           "tone": "wait"
@@ -545,7 +545,7 @@
         {
           "id": "waiting_internal_line_check",
           "label": {
-            "tr": "İç hat kontrolü bekleniyor",
+            "tr": "Waiting for internal line check",
             "en": "Waiting for internal line check"
           },
           "tone": "wait"
@@ -553,7 +553,7 @@
         {
           "id": "internal_line_check_done",
           "label": {
-            "tr": "İç hat kontrolü tamam",
+            "tr": "Internal line check done",
             "en": "Internal line check done"
           },
           "tone": "wait",
@@ -564,7 +564,7 @@
         {
           "id": "official_line_check_done",
           "label": {
-            "tr": "Resmi hat kontrolü tamam",
+            "tr": "Official line check done",
             "en": "Official line check done"
           },
           "tone": "wait",
@@ -576,7 +576,7 @@
         {
           "id": "test_released",
           "label": {
-            "tr": "Teste serbest",
+            "tr": "Released for test",
             "en": "Released for test"
           },
           "tone": "wait",
@@ -590,7 +590,7 @@
         {
           "id": "test_completed",
           "label": {
-            "tr": "Test tamam",
+            "tr": "Test completed",
             "en": "Test completed"
           },
           "tone": "wait",
@@ -604,7 +604,7 @@
         {
           "id": "blowing_completed",
           "label": {
-            "tr": "Üfleme tamam",
+            "tr": "Blowing completed",
             "en": "Blowing completed"
           },
           "tone": "wait",
@@ -615,7 +615,7 @@
         {
           "id": "reinstatement_completed",
           "label": {
-            "tr": "Yeniden devreye alma tamam",
+            "tr": "Reinstatement completed",
             "en": "Reinstatement completed"
           },
           "tone": "done",
@@ -658,7 +658,7 @@
     "tp_count": {
       "module": "test_packages",
       "label": {
-        "tr": "Test paketi sayısı",
+        "tr": "Test package count",
         "en": "Test package count"
       },
       "record_type": "test_package",
@@ -675,8 +675,12 @@
       "module": "test_packages",
       "type": "grid",
       "label": {
-        "tr": "Test paketleri",
+        "tr": "Test packages",
         "en": "Test packages"
+      },
+      "description": {
+        "tr": "Test paketlerinin listesi. Her satırda paketin numarası, sistemi, akışkanı, boru sınıfı, test türü ve test basıncı vardır.",
+        "en": "The list of test packages. Each row has the package number, system, fluid, piping class, type of test and test pressure."
       },
       "record_type": "test_package",
       "columns": [
@@ -715,7 +719,7 @@
       "module": "test_packages",
       "type": "detail",
       "label": {
-        "tr": "Test paketi kartı",
+        "tr": "Test package card",
         "en": "Test package card"
       },
       "record_type": "test_package",
@@ -727,7 +731,7 @@
       "sections": [
         {
           "label": {
-            "tr": "Kaynaklar",
+            "tr": "Welds",
             "en": "Welds"
           },
           "fields": [
@@ -745,7 +749,7 @@
         },
         {
           "label": {
-            "tr": "Dokümanlar",
+            "tr": "Documents",
             "en": "Documents"
           },
           "fields": [
@@ -758,8 +762,12 @@
       "module": "test_packages",
       "type": "grid",
       "label": {
-        "tr": "Paket dokümanları",
+        "tr": "Package documents",
         "en": "Package documents"
+      },
+      "description": {
+        "tr": "Test paketlerine konan belgeler. Her satırda belgenin türü, dosyası, imzalı taraması ve imzalanıp imzalanmadığı vardır.",
+        "en": "The documents that go into the test packages. Each row has the document type, its file, the signed scan and whether it is signed."
       },
       "record_type": "tp_document",
       "columns": [
@@ -778,8 +786,12 @@
       "module": "test_packages",
       "type": "dashboard",
       "label": {
-        "tr": "Test paketi özeti",
+        "tr": "Test package summary",
         "en": "Test package summary"
+      },
+      "description": {
+        "tr": "Test paketlerinin sayısı: hangi durumda kaç paket olduğu, alt sisteme ve paketi elinde tutan tarafa göre.",
+        "en": "The number of test packages: how many are in each status, by subsystem and by the party that holds them."
       },
       "parts": [
         {
@@ -804,8 +816,12 @@
       "module": "test_packages",
       "type": "matrix",
       "label": {
-        "tr": "Durum ve taraf dağılımı",
+        "tr": "Status by holder",
         "en": "Status by holder"
+      },
+      "description": {
+        "tr": "Hangi durumda ve hangi tarafta kaç test paketi beklediğini gösteren tablo. Satırda paketin durumu, sütunda paketi elinde tutan taraf vardır.",
+        "en": "A table of how many test packages wait in which status and with whom. Rows are the package status, columns the party that holds it."
       },
       "record_type": "test_package",
       "rows": "package_state",
@@ -817,7 +833,7 @@
     "tp_cover": {
       "module": "test_packages",
       "label": {
-        "tr": "Test paketi kapağı",
+        "tr": "Test package cover",
         "en": "Test package cover"
       },
       "file": "templates/tp_cover.docx",
@@ -838,7 +854,7 @@
     "tp_weld_list": {
       "module": "test_packages",
       "label": {
-        "tr": "Test paketi kaynak listesi",
+        "tr": "Test package weld list",
         "en": "Test package weld list"
       },
       "file": "templates/tp_weld_list.xlsx",
@@ -873,7 +889,7 @@
     "tp_punch_list": {
       "module": "test_packages",
       "label": {
-        "tr": "Paket punch listesi",
+        "tr": "Package punch list",
         "en": "Package punch list"
       },
       "file": "templates/tp_punch_list.xlsx",
@@ -935,7 +951,7 @@
     "test_package_dossier": {
       "module": "test_packages",
       "label": {
-        "tr": "Test paketi dosyası",
+        "tr": "Test package dossier",
         "en": "Test package dossier"
       },
       "scope": "bundle",

@@ -1,7 +1,7 @@
 {
   "package": {
     "id": "core",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "label": {
       "tr": "Ortak",
       "en": "Common"
@@ -122,13 +122,13 @@
       "ai_spend": false,
       "manage_users": false,
       "description": {
-        "tr": "Yüklenici tarafının onay yetkilisi",
+        "tr": "Ana firmanın onay yetkilisi",
         "en": "Approval authority of the contractor"
       }
     },
     "qc_inspector": {
       "label": {
-        "tr": "İnspektör",
+        "tr": "Inspector",
         "en": "Inspector"
       },
       "package": "core",
@@ -337,7 +337,7 @@
     },
     "third_party": {
       "label": {
-        "tr": "Üçüncü taraf muayene",
+        "tr": "Üçüncü taraf inspection",
         "en": "Third-party inspection"
       },
       "package": "core",

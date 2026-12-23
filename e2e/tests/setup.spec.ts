@@ -20,17 +20,17 @@ import {
 
 test.use({ installationName: 'setup' })
 
-const PACKAGES = ['Ortak', 'Kaynak', 'Boru'] as const
+const PACKAGES = ['Ortak', 'Welding', 'Piping'] as const
 
-/** Starts from nothing selected, then selects "Boru" alone: what it needs must come with it. */
+/** Starts from nothing selected, then selects "Piping" alone: what it needs must come with it. */
 async function choosePipingOnly(page: Page): Promise<void> {
-  for (const name of ['Boru', 'Kaynak', 'Ortak']) await press(page, name)
+  for (const name of ['Piping', 'Welding', 'Ortak']) await press(page, name)
   for (const name of PACKAGES) await expect(box(page, name)).not.toBeChecked()
-  await press(page, 'Boru')
+  await press(page, 'Piping')
   for (const name of PACKAGES) await expect(box(page, name)).toBeChecked()
   // Held by the package that needs it, and the page says by which.
-  await expect(box(page, 'Kaynak')).toBeDisabled()
-  await expect(box(page, 'Kaynak')).toHaveAccessibleDescription(/Kaldırılamaz.*Boru/)
+  await expect(box(page, 'Welding')).toBeDisabled()
+  await expect(box(page, 'Welding')).toHaveAccessibleDescription(/Kaldırılamaz.*Piping/)
 }
 
 const INSTALLED = 'Paketler kuruldu. Projenin bölümleri menüde.'

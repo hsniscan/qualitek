@@ -215,7 +215,7 @@ class Validator:
             m = re.fullmatch(r"(.+)\[(\d+)\]", raw)
             seg = m.group(1) if m else raw
             fields = self.rts[cur]["fields"]
-            if m and seg not in fields and (seg == "children" or self.is_group_item(cur, seg)):
+            if m and seg not in fields and (seg == "children" or seg in self.rts or self.is_group_item(cur, seg)):
                 raise ValueError(f"index [{m.group(2)}] used on '{seg}' which is not a many-link")
             if seg in fields:
                 fdef, owner, key = fields[seg], cur, seg
@@ -583,6 +583,14 @@ class Validator:
                     for g, n in zip(groups, names)]
             for name in repeated(full):
                 self.err(f"{where}.slot_labels", f"two places are called '{name}'")
+        for i in range(1, len(names)):
+            pair = [n.get("group") for n in names[i - 1:i + 1]]
+            if any(g is None or any(lang not in g for lang in self.langs) for g in pair):
+                continue
+            one = [lang for lang in self.langs if pair[0][lang] == pair[1][lang]]
+            two = [lang for lang in self.langs if lang not in one]
+            if one and two:
+                self.err(f"{where}.slot_labels", f"places {i} and {i + 1} are in one group in '{one[0]}' and in two in '{two[0]}'")
 
     def check_group_condition(self, where, c, rt, group):
         """Conditions inside a field group: bare names refer to sibling group fields."""
@@ -1301,6 +1309,7 @@ class Validator:
                     self.err(f"{w}.columns['{col}']", f"cannot import into derived field '{p}'")
                 elif res and is_actor(res[0]):
                     self.err(f"{w}.columns['{col}']", f"cannot import into engine actor field '{p}' (read-only, derived from step events)")
+            self.check_places_once(f"{w}.columns", list(im.get("columns", {}).values()))
             for m in im.get("match", []):
                 if m not in im.get("columns", {}).values():
                     self.err(f"{w}.match", f"match field '{m}' is not mapped from any column")

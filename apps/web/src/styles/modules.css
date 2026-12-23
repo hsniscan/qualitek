@@ -117,6 +117,12 @@
   width: min(300px, 100%);
 }
 
+/* What the section is for: a line or two that is easy to read. */
+.module-about {
+  max-width: 640px;
+  margin: 0 0 var(--space-5);
+}
+
 /* The place of a screen that is still to come. */
 .module-waiting {
   display: grid;

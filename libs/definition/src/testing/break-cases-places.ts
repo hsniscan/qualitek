@@ -148,15 +148,14 @@ const WRONG_PLACES: readonly DefinitionCase[] = [
   },
   {
     id: 'l12_place_frozen',
-    description: 'weld_log_grid freezes the first welder but shows only the whole field',
+    description: 'weld_submit_grid freezes the first welder but shows only the whole field',
     apply: (d) => {
-      list(d, GRID_COLUMNS).push('welders')
-      list(d, 'views.weld_log_grid.frozen').push('welders[0]')
+      list(d, 'views.weld_submit_grid.frozen').push('welders[0]')
     },
     expect: e(
       'frozen_not_a_column',
-      'views.weld_log_grid.frozen',
-      "views.weld_log_grid.frozen: frozen column 'welders[0]' is not in the view's columns",
+      'views.weld_submit_grid.frozen',
+      "views.weld_submit_grid.frozen: frozen column 'welders[0]' is not in the view's columns",
     ),
   },
   {
@@ -307,7 +306,117 @@ const NAMES_OF_PLACES: readonly DefinitionCase[] = [
   },
 ]
 
+const IMPORT = 'imports.subcon_weld_update.columns'
+const LABELS = `${WELD}.welders.slot_labels`
+
+/** Found by the audit of 5-0b: where the two validators said different things, or nothing. */
+const AUDITED: readonly DefinitionCase[] = [
+  {
+    id: 'l24_place_of_reverse_hop',
+    description:
+      'iso_grid names a place among the welds that point at the isometric; they are in no order',
+    apply: (d) => list(d, 'views.iso_grid.columns').push('weld[0].iso.weld_no'),
+    expect: e(
+      'path.index_on_single_value',
+      'views.iso_grid.columns',
+      "views.iso_grid.columns: index [0] used on 'weld' which is not a many-link",
+    ),
+  },
+  {
+    id: 'l25_place_of_children',
+    description: 'task_grid names a place among the children of a task; they are in no order',
+    apply: (d) => {
+      at(d, 'record_types.task')['parent'] = 'task'
+      list(d, 'views.task_grid.columns').push('children[0].title')
+    },
+    expect: e(
+      'path.index_on_single_value',
+      'views.task_grid.columns',
+      "views.task_grid.columns: index [0] used on 'children' which is not a many-link",
+    ),
+  },
+  {
+    id: 'l26_slot_labels_same_name_in_english',
+    description: 'the first and the last place of weld.welders have the same name, only in English',
+    apply: (d) => {
+      nameWelders(d, [...namesOf(1, 2, 3), { label: { tr: '4. sira', en: 'Place 1' } }])
+    },
+    expect: e('slot_labels_same_name', LABELS, `${LABELS}: two places are called 'Place 1'`),
+  },
+  {
+    id: 'l27_slot_group_split_in_english',
+    description:
+      'two groups of weld.welders have the same name in English, with another group between them',
+    apply: (d) => {
+      nameWelders(
+        d,
+        namesOf(1, 2, 3, 4).map((name, i) => ({
+          group: { tr: 'ABCD'.charAt(i), en: ['Root', 'Fill', 'Root', 'Cap'][i] },
+          ...name,
+        })),
+      )
+    },
+    expect: e(
+      'slot_group_split',
+      LABELS,
+      `${LABELS}: the places of group 'Root' are not side by side`,
+    ),
+  },
+  {
+    id: 'l28_slot_groups_differ',
+    description:
+      'four places are in two groups in Turkish and, by the same word, in one in English',
+    apply: (d) => {
+      const names = namesOf(1, 2, 3, 4)
+      nameWelders(
+        d,
+        names.map((name, i) => ({ group: { tr: i < 2 ? 'Kok' : 'Kapak', en: 'Root' }, ...name })),
+      )
+    },
+    expect: e(
+      'slot_groups_differ',
+      LABELS,
+      `${LABELS}: places 2 and 3 are in one group in 'en' and in two in 'tr'`,
+    ),
+  },
+  {
+    id: 'l29_import_place_twice',
+    description: 'subcon_weld_update writes the first welder from two columns',
+    apply: (d) => {
+      at(d, IMPORT)['WELDER 4'] = 'welders[0]'
+    },
+    expect: e('place_twice', IMPORT, `${IMPORT}: place 'welders[0]' is listed twice`),
+  },
+  {
+    id: 'l30_import_place_beside_whole',
+    description:
+      'subcon_weld_update writes all welders from one column and each of them from another',
+    apply: (d) => {
+      at(d, IMPORT)['WELDERS'] = 'welders'
+    },
+    expect: e(
+      'place_beside_whole',
+      IMPORT,
+      `${IMPORT}: 'welders' is listed both as a whole and by place ('welders[0]')`,
+    ),
+  },
+  {
+    id: 'l31_import_leading_zero',
+    description:
+      'subcon_weld_update writes a place with two digits, so the same place would have two names',
+    apply: (d) => {
+      at(d, IMPORT)['WELDER 1'] = 'welders[00]'
+    },
+    expect: e(
+      'schema.pattern',
+      'imports/subcon_weld_update/columns/WELDER 1',
+      "imports/subcon_weld_update/columns/WELDER 1: 'welders[00]' does not match",
+    ),
+  },
+]
+
 export const PLACE_CASES: readonly DefinitionCase[] = [
+  ...AUDITED,
   ...WITHOUT_PLACES,
   ...WRONG_PLACES,
   ...NAMES_OF_PLACES,
@@ -342,8 +451,11 @@ export const okPlaces = (d: Obj): void => {
     frozen: ['weld_no', 'fitters[0]'],
     sort: ['-fitters[0]', 'welders[3].welder_no', 'iso'],
   })
-  // beside welders[0].welder_no, which is only read
-  list(d, 'views.weld_log_grid.columns').push('welders')
+  Object.assign(at(d, 'views.weld_log_grid'), {
+    // past the link a place is only read
+    columns: ['iso', 'welders', 'welders[0].welder_no'],
+    frozen: ['iso'],
+  })
   list(d, 'views.weld_form.sections.1.fields').push('fitters[0]', 'fitters[1]')
   list(d, 'views.weld_detail.header').push('welders[0]')
   list(d, 'views.weld_detail.sections.0.fields').push('welders[0].name')

@@ -132,8 +132,13 @@ describe('a project installed with an earlier version of the packages', () => {
     expect(more).toEqual([])
     expect(welders(document)).toMatchObject({ many: true, max: 4 })
     expect(welders(document)).not.toHaveProperty('slots')
-    // the page of the roles too
+    // nor do its tabs say what they are for: the packages said it later
     const { page } = personOf(now, own.user)
+    const { menu } = await dataOf(page.project(own.projectId))
+    const tabs = menu?.modules.flatMap(({ views }) => views) ?? []
+    expect(tabs.length).toBeGreaterThan(40)
+    expect(tabs.filter(({ description }) => description !== null)).toEqual([])
+    // the page of the roles too
     const { roles, outdated } = await dataOf(page.projectRoles(own.projectId))
     expect(roles).toHaveLength(11)
     // which says beforehand that nothing can be changed there

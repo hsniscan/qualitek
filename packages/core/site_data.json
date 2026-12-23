@@ -16,14 +16,14 @@
     "areas": {
       "module": "site_data",
       "label": {
-        "tr": "Alanlar",
+        "tr": "Areas",
         "en": "Areas"
       },
       "items": [
         {
           "id": "area_01",
           "label": {
-            "tr": "Alan 01",
+            "tr": "Area 01",
             "en": "Area 01"
           },
           "order": 1
@@ -31,7 +31,7 @@
         {
           "id": "area_02",
           "label": {
-            "tr": "Alan 02",
+            "tr": "Area 02",
             "en": "Area 02"
           },
           "order": 2
@@ -39,7 +39,7 @@
         {
           "id": "area_03",
           "label": {
-            "tr": "Alan 03",
+            "tr": "Area 03",
             "en": "Area 03"
           },
           "order": 3
@@ -121,6 +121,10 @@
       "label": {
         "tr": "Hava durumu",
         "en": "Weather"
+      },
+      "description": {
+        "tr": "Sahanın günlük hava kaydı: en düşük ve en yüksek sıcaklık, rüzgâr, yağış ve nem.",
+        "en": "The daily weather record of the site: lowest and highest temperature, wind, rain and humidity."
       },
       "record_type": "weather_day",
       "columns": [

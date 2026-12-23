@@ -227,7 +227,7 @@ Başka bir paketin türüne yol eklemek (`piping` paketinden `welding` paketinin
 | `test_package` | Kendisinin | Yetkisi yok | Atanan |
 | `tp_document` | Kendi paketinin; dosyalar yalnız paketin bütün kaynakları kendisininse | Yetkisi yok | Yetkisi yok |
 | `wps`, `pqr` | Kendisinin ve ana yüklenicinin | Yetkisi yok | Atanan kaynağın, atanan testin |
-| `welder` | Kendisinin | Yetkisi yok | Atanan kaynağın, atanan testin; yalnız kimlik ve yeterlilik bilgisi (`visible_fields`): öteki işlerinden gelen toplamlar ve kimlik belgesi gizli |
+| `welder` | Kendisinin | Yetkisi yok | Atanan kaynağın, atanan testin; yalnız kimlik ve yeterlilik bilgisi (`visible_fields`): öteki işlerinden gelen toplamlar gizli (kimlik belgesi alanı `welding` 1.2.0'da kalktı) |
 | `qualification` | Kendi kaynakçısının | Yetkisi yok | Atanan kaynağın kaynakçısının, atanan testin |
 | `wpqt_request` | Yetkisi yok | Yeni "NDT firması" alanıyla kendisine verilen | Atanan |
 | `wpqt_result` | Yetkisi yok | Kendi girdiği (`party_field: "lab"`) | Atanan testin |
@@ -706,7 +706,7 @@ Rolün kimliğini **sunucu** üretir (`role_` ve 12 rastgele onaltılık hane); 
 
 **Kopyalama** yetkileri ve kaynağın bulunduğu `editable_by` listelerini kopyalar; yoksa kopya "İnspektör" talep tarihini yazamaz ve NDT talebi açamazdı. Kişi alanlarının seçilebilir rol listelerine de eklenir. Rol ekranında `editable_by` taşıyan alanın kutusu aynı listeye yazar; dolu bir liste buradan da boşaltılamaz (409 `role_has_duty`). Ret her yeri nedeniyle söyler (`last_role`: listede başka rol yok; `inspection_point`) ve ekran aynı yerleri önceden bilir (`roleWarnings`, `held`); projedeki son yönetici rolünü de ayrı bir işaretle söyler (`no_admin_role`, kaldırmanın ret koduyla aynı ad). Kimsenin yazamadığı alana (`editable_by: []`) konan rol o listeden bir daha tek başına çıkamaz; etki bunu konurken söyler (`filled`; bildirim listesi sayılmaz, rol ondan çıkabilir). Adım görevleri kopyalanmaz; onları düzenleme Faz 2'dedir. Yönetim yetkili rolü yönetici de kopyalayabilir; kopya yönetim yetkisi taşımaz. Kişi alanının rol listesine yönetici ancak kendisi o listedeyse kopyayı ekler. Bildirim listeleri ve kaynağın açıklaması kopyalanmaz; kopyalanmayan görev yerleri etkide sayılır.
 
-Yöneticinin veremeyeceği yetkiler kopyadan düşer ve etkide sayılır. Bu yüzden 4-1b, `project_manager`'ı `ndt_request.request_date` listesine ekler. Öteki dört liste (`welder_no`, `rt_category`, `cancel_flag`, `scope_exception_reason`) bilerek değişmez: bunlar kaynak ve kalite mühendisinin kararıdır, hiçbiri zorunlu değildir, kopya yeni kayıt açabilir. Onları içeren kopyayı hesap sahibi yapar.
+Yöneticinin veremeyeceği yetkiler kopyadan düşer ve etkide sayılır. Bu yüzden 4-1b, `project_manager`'ı `ndt_request.request_date` listesine ekler. `welder_no` listesine de 1.2.0'da eklendi: alan zorunlu anahtar olunca onu yazamayan rol kaynakçı açamazdı. Öteki üç liste (`rt_category`, `cancel_flag`, `scope_exception_reason`) bilerek değişmez: bunlar kaynak ve kalite mühendisinin kararıdır, hiçbiri zorunlu değildir, kopya yeni kayıt açabilir. Onları içeren kopyayı hesap sahibi yapar.
 
 **Kaldırma:**
 

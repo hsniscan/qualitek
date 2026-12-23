@@ -39,7 +39,6 @@ const HELD: Readonly<Record<string, readonly string[] | null>> = {
   ],
   qc_inspector: ['submit /workflows/wpqt/steps/visual/submit_roles'],
   welding_engineer: [
-    'edit /record_types/welder/fields/welder_no/editable_by',
     'person /record_types/qualification/fields/scope_approved_by/roles',
     'submit /workflows/wpqt/steps/request/submit_roles',
     'submit /workflows/wpqt/steps/test_weld/submit_roles',
@@ -122,7 +121,6 @@ describe('copying a ready role', () => {
 
   // lists the project manager is not in (§13: on purpose)
   const LISTS = {
-    welder_no: 'edit /record_types/welder/fields/welder_no/editable_by',
     rt: 'edit /record_types/weld/fields/rt_category/editable_by',
     cancel: 'edit /record_types/weld/fields/cancel_flag/editable_by',
     exception: 'edit /record_types/weld/fields/scope_exception_reason/editable_by',
@@ -130,7 +128,7 @@ describe('copying a ready role', () => {
   }
   const DROPPED: Readonly<Record<string, readonly string[]>> = {
     qc_engineer: [LISTS.rt, LISTS.cancel, LISTS.exception],
-    welding_engineer: [LISTS.welder_no, LISTS.rt, LISTS.exception, LISTS.approver],
+    welding_engineer: [LISTS.rt, LISTS.exception, LISTS.approver],
     construction_engineer: [LISTS.cancel],
   }
 

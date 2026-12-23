@@ -109,3 +109,41 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Yedek | backup | Verinin başka bir yerde saklanan kopyası. |
 | Bilinen açık | known vulnerability (CVE) | Bir yazılım parçasında bulunup herkese duyurulmuş güvenlik zayıflığı. Güvenlik taraması, kullanılan parçalarda bunları arar. |
 | Alan adı doğrulama | domain verification | Bir şirketin kendi alan adının (örneğin e-posta adreslerindeki @ sonrası) gerçekten ona ait olduğunu, alan adı ayarlarına eklenen bir kayıtla kanıtlaması. |
+
+## Ekranda nasıl yazılır
+
+Proje sahibinin 23 Aralık 2026 kararı (`docs/acik-kararlar.md`, 106): sahada İngilizce söylenen terim, Türkçe ekranda **ad ve başlık** olarak İngilizce yazılır. **Cümle düz Türkçedir.** İkisi karışmaz.
+
+- **Ad ve başlık İngilizcedir:** tablo, sayfa, sütun, sütun grubu, adım, durum ve seçenek adları. Bütünüyle İngilizce yazılır: "Weld date"; "Weld tarihi" değil.
+- **Cümle Türkçedir:** uyarı, hata, onay sorusu, yardım metni, bölüm açıklaması. "Kaynakçının sertifikası bitti." İngilizce terim cümlede Türkçe ek almaz: "Welder'ın", "weld'in" yazılmaz.
+- **Düğme ve eylem de Türkçedir:** "İzometri yükle", "Seçili kaynaklardan NDT talebi aç".
+- **Sahada Türkçe cümlede de söylenen adlar cümlede durur:** fit-up, spool, punch, heat no, weld log, WPS, PQR, NDT, RT, VT.
+- **Cümle bir sütunu adıyla anıyorsa** adı tırnakla ve eksiz yazılır: "Weld date" sütunu boş olamaz.
+- **Kararsız kalınan ad İngilizce yazılır.**
+
+| Adda yazılan | Adda yazılmayan (cümlede yazılan) |
+| --- | --- |
+| Weld, Weld date, Weld no, Weld type | Kaynak, Kaynak tarihi |
+| Welder, Welder no, Welder qualification test | Kaynakçı, Kaynakçı testi |
+| Welding process, Base material, Filler metal, Consumable | Kaynak yöntemi, Ana malzeme, Dolgu, Sarf malzeme |
+| Inspection, Visual inspection, Fit-up inspection, Inspection plan (ITP) | Muayene, Gözle muayene, Denetim |
+| Repair, Penalty, Accept, Reject, Reject rate | Tamir, Ceza, Kabul, Ret, Ret oranı |
+| Defect, Defect type, Defect length | Hata, Hata tipi |
+| Isometric, Line, Piping class, Fluid, Spool, Drawing, Revision | İzometri, Hat, Boru sınıfı, Akışkan, Çizim |
+| Diameter, Thickness, Position, Heat no | Çap, Et kalınlığı, Pozisyon, Isı no |
+| Test package, Test pressure, Punch, Punch list | Test paketi, Test basıncı |
+| Qualification, Certificate no, Calibration date | Yeterlilik, Sertifika no |
+| Request, Report no, Report date (NDT sütunlarında) | Talep, Rapor no |
+| Observation / NCR, Corrective action | Gözlem, Uygunsuzluk, Düzeltici faaliyet |
+| Root, Cap (altında Welder 1, Welder 2) | Kök, Kapak |
+| Shop, Field, Fabrication, Erection | Atölye, Saha (kaynağın yeri), İmalat, Montaj |
+
+**Adda da Türkçe kalanlar**
+
+| Yazılan | Not |
+| --- | --- |
+| NDT oranı | Proje sahibinin verdiği ad |
+| Kalite mühendisi, Kaynak mühendisi, İmalat ve saha mühendisi, Proje yöneticisi | Görev adları. "Inspector" İngilizcedir |
+| Firma, Taşeron, Ana firma, İşveren, Üçüncü taraf, NDT firması | |
+| Tarih, Not, Açıklama, Ad soyad, Uyruk, Durum, Tür, Sahibi | Günlük kelimeler, tek başlarına |
+| Görevler, personel, hava durumu, analiz bölümleri | İçlerindeki terim İngilizcedir ("Welder monitoring") |

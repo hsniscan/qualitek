@@ -137,7 +137,7 @@ describe('the menu of the ready roles', () => {
 
   it('has one line of work, and the welders among the shared modules (54. karar)', () => {
     const { disciplines, modules } = menuOf(of([], OWNER), ORDER)
-    expect(disciplines).toEqual([{ id: 'piping', label: { tr: 'Boru', en: 'Piping' } }])
+    expect(disciplines).toEqual([{ id: 'piping', label: { tr: 'Piping', en: 'Piping' } }])
     const shared = modules.filter(({ discipline }) => discipline === null).map(({ id }) => id)
     expect(shared).toEqual(['ncr', 'welding_resources', 'wpqt', 'tasks', 'site_data', 'analysis'])
   })

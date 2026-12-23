@@ -234,7 +234,7 @@ export const rolesTr = {
   roles_duty_approve: 'Onaylama',
   roles_duty_revoke: 'Onayı geri alma',
   roles_duty_move: 'Durum değiştirme',
-  roles_duty_point: 'Muayene noktası',
+  roles_duty_point: 'Inspection point',
   roles_duty_import: 'İçe aktarmayı onaylama',
   roles_duty_notify: 'Bildirim alma',
 

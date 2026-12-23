@@ -8,6 +8,7 @@ import { at, e, LABEL, list } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj, PackageCase, RawCase } from './break-case-helpers.ts'
 import { LIMIT_CASES, POSITIVE_CASES, ROLLUP_CASES } from './break-cases-checks.ts'
 import { OWNERSHIP_CASES, VIEW_CASES } from './break-cases-ownership.ts'
+import { DESCRIPTION_CASES } from './break-cases-descriptions.ts'
 import { PLACE_CASES } from './break-cases-places.ts'
 import { SLOT_CASES } from './break-cases-slots.ts'
 
@@ -21,6 +22,7 @@ export const DEFINITION_CASES: readonly DefinitionCase[] = [
   ...LIMIT_CASES,
   ...SLOT_CASES,
   ...PLACE_CASES,
+  ...DESCRIPTION_CASES,
 ]
 
 // ----------------------------------------------------------------------------- raw-file cases
@@ -110,7 +112,7 @@ export const PACKAGE_CASES: readonly PackageCase[] = [
   },
   {
     id: 'p5',
-    description: 'piping requires core 2, core is 1.1.0',
+    description: 'piping requires core 2, core is 1.2.0',
     pid: 'piping',
     file: 'piping/package.json',
     change: editJson((d) => {
@@ -119,7 +121,7 @@ export const PACKAGE_CASES: readonly PackageCase[] = [
     expect: e(
       'package.major_mismatch',
       '',
-      "package 'piping' requires 'core' major version 2, found 1.1.0",
+      "package 'piping' requires 'core' major version 2, found 1.2.0",
     ),
   },
   {

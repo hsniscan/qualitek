@@ -3,6 +3,7 @@ import { pyStr, truthy } from '../json/py.ts'
 import { arr, get, has, isString } from '../json/value.ts'
 import type { JsonObject } from '../json/value.ts'
 import { placeNames } from '../place-names.ts'
+import type { PlaceName, PlaceText } from '../place-names.ts'
 import { err } from './state.ts'
 import type { State } from './state.ts'
 
@@ -39,6 +40,26 @@ function checkSlotLabels(v: State, where: string, f: JsonObject): void {
     for (const name of repeated(names.map(({ full }) => full[lang])))
       err(v, `${where}.slot_labels`, 'slot_labels_same_name', `two places are called '${name}'`)
   }
+  names.slice(1).forEach((name, i) => {
+    checkSameGroups(v, `${where}.slot_labels`, i + 1, [names[i], name])
+  })
+}
+
+/** Two groups that one language calls the same would stand under one heading there, and under two elsewhere. */
+function checkSameGroups(
+  v: State,
+  where: string,
+  place: number,
+  pair: readonly (PlaceName | undefined)[],
+): void {
+  const langs = arr(v.langs).filter(isString)
+  const [left, right] = pair.map((name) => name?.group ?? {}) as [PlaceText, PlaceText]
+  if (langs.some((lang) => left[lang] === undefined || right[lang] === undefined)) return
+  const one = langs.find((lang) => left[lang] === right[lang])
+  const two = langs.find((lang) => left[lang] !== right[lang])
+  if (one === undefined || two === undefined) return
+  const message = `places ${String(place)} and ${String(place + 1)} are in one group in '${one}' and in two in '${two}'`
+  err(v, where, 'slot_groups_differ', message)
 }
 
 /** Every text that stands in the list more than once, each of them once. */

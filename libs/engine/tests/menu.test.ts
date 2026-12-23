@@ -79,6 +79,38 @@ const menu = (roles: readonly string[], more: Partial<AccessPerson> = {}, order 
   menuOf(effectiveAccess(COMPILED, person(roles, more)), order)
 const ids = (all: readonly { readonly id: string }[]): string[] => all.map(({ id }) => id)
 
+describe('what a tab is for', () => {
+  const told = (description: unknown): unknown => {
+    const { modules } = menuIn(
+      change(PROJECT, { at: ['views', 'spot_grid', 'description'], set: description }),
+    )
+    return modules.flatMap(({ views }) => views).find(({ id }) => id === 'spot_grid')
+  }
+
+  it('comes with it as the definition says', () => {
+    expect(told(label('where work goes on'))).toMatchObject({
+      description: label('where work goes on'),
+    })
+  })
+
+  // a project installed before the packages said it, or a text the page could not read: the tab stays
+  it.each([[null], [{}], ['text'], [{ tr: 'x', en: null }]])('%j is none', (written) => {
+    expect(told(written)).toMatchObject({ id: 'spot_grid', description: null })
+  })
+
+  it('is not told of a tab that is closed', () => {
+    const secret = label('of the closed tab')
+    const compiled = compileAccess(
+      change(PROJECT, { at: ['views', 'proof_grid', 'description'], set: secret }),
+    )
+    const shown = (roles: readonly string[]): string =>
+      JSON.stringify(menuOf(effectiveAccess(compiled, person(roles)), ORDER))
+    expect(shown(['everything'])).toContain('of the closed tab')
+    // the module is among theirs, the records of the tab are not
+    expect(shown(['locked_out'])).not.toContain('of the closed tab')
+  })
+})
+
 describe('the menu', () => {
   it('has every module with its tabs, in the order of the menu, whole', () => {
     expect(COMPILED.problems).toEqual([])
@@ -91,28 +123,34 @@ describe('the menu', () => {
         {
           ...{ id: 'jobs', discipline: 'base', label: label('jobs') },
           views: [
-            { id: 'job_queue', type: 'queue', label: label('view of jobs') },
-            { id: 'job_grid', type: 'grid', label: label('view of jobs') },
+            { id: 'job_queue', type: 'queue', label: label('view of jobs'), description: null },
+            { id: 'job_grid', type: 'grid', label: label('view of jobs'), description: null },
           ],
         },
         {
           ...{ id: 'site', discipline: 'extra', label: label('site') },
-          views: [{ id: 'spot_grid', type: 'grid', label: label('view of site') }],
+          views: [
+            { id: 'spot_grid', type: 'grid', label: label('view of site'), description: null },
+          ],
         },
         {
           ...{ id: 'zebra', discipline: null, label: label('zebra') },
-          views: [{ id: 'doc_grid_z', type: 'grid', label: label('view of zebra') }],
+          views: [
+            { id: 'doc_grid_z', type: 'grid', label: label('view of zebra'), description: null },
+          ],
         },
         {
           ...{ id: 'papers', discipline: 'base', label: label('papers') },
           views: [
-            { id: 'doc_grid', type: 'grid', label: label('view of papers') },
-            { id: 'proof_grid', type: 'grid', label: label('view of papers') },
+            { id: 'doc_grid', type: 'grid', label: label('view of papers'), description: null },
+            { id: 'proof_grid', type: 'grid', label: label('view of papers'), description: null },
           ],
         },
         {
           ...{ id: 'aside', discipline: null, label: label('aside') },
-          views: [{ id: 'doc_grid_a', type: 'grid', label: label('view of aside') }],
+          views: [
+            { id: 'doc_grid_a', type: 'grid', label: label('view of aside'), description: null },
+          ],
         },
       ],
     })
@@ -192,12 +230,14 @@ describe('the menu', () => {
   it('carries only what the menu needs', () => {
     const [first] = menu([], OWNER).modules
     expect(Object.keys(first ?? {}).sort()).toEqual(['discipline', 'id', 'label', 'views'])
-    expect(Object.keys(first?.views[0] ?? {}).sort()).toEqual(['id', 'label', 'type'])
+    expect(Object.keys(first?.views[0] ?? {}).sort()).toEqual([
+      ...['description', 'id', 'label', 'type'],
+    ])
   })
 })
 
 describe('what is closed', () => {
-  /** The real packages with every module, view and package named so that it is found again. */
+  /** The real packages with every module, view and package, and what a view is for, named so that it is found again. */
   const REAL = readRealDefinition()
   const named = (part: string, ...path: string[]): FixtureOp[] => {
     const all = path.reduce<unknown>((at, key) => (at as Record<string, unknown>)[key], REAL)
@@ -211,6 +251,10 @@ describe('what is closed', () => {
     ...named('module', 'modules'),
     ...named('view', 'views'),
     ...named('package', 'project', 'packages'),
+    ...named('view', 'views').map(({ at, ...told }) => ({
+      ...{ at: [...at.slice(0, -1), 'description'] },
+      ...told,
+    })),
   )
   const compiled = compileAccess(marked)
   const modules = marked['modules'] as Record<string, { readonly menu: readonly string[] }>

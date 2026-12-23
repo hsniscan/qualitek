@@ -21,6 +21,8 @@ export interface CompiledView {
   /** As in the definition, but for a table of step events: 'events'. */
   readonly type: string
   readonly label: JsonValue
+  /** What the section is for, or null. */
+  readonly description: JsonValue
   /**
    * How its types have to be open: as a list, filtered by its fields, or at least as the target of a link (decision
    * 0014 §4), where no field is asked.
@@ -83,8 +85,12 @@ type Question = Pick<CompiledView, 'ask' | 'anyOf'>
 
 /** The page refuses an answer in which a name is no text, so a part without one would take the whole page with it. */
 function hasName(part: Maybe): boolean {
-  const names = entries(get(part, 'label'))
-  return names.length > 0 && names.every(([, name]) => isString(name))
+  return isText(get(part, 'label'))
+}
+
+function isText(label: Maybe): boolean {
+  const texts = entries(label)
+  return texts.length > 0 && texts.every(([, text]) => isString(text))
 }
 
 const partOf = ({ definition }: Context, part: string, id: Maybe): Maybe =>
@@ -182,7 +188,10 @@ function viewOf(ctx: Context, module: string, id: string): CompiledView | ViewFa
   const question = questionOf(ctx, view)
   if (isString(question)) return question
   const type = get(view, 'record_type') === STEP_EVENT ? 'events' : (get(view, 'type') as string)
-  return { id, type, label: get(view, 'label') ?? null, ...question }
+  // a tab is not hidden for want of a description
+  const written = get(view, 'description')
+  const description = isText(written) ? (written ?? null) : null
+  return { id, type, label: get(view, 'label') ?? null, description, ...question }
 }
 
 /** What is told about a tab: that it is hidden, and which of its parts open nothing. */

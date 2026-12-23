@@ -331,9 +331,11 @@ Doğrulayıcının kuralları (iki dilde aynı):
 | Yalnız kayıt türünün kendi bağlantı alanında (eklenen alan dahil) yazılır; alan grubunun, tablonun ve `through` parçasının içinde yazılamaz | Oradaki alanın yerini gösteren bir yol yazılamaz |
 | Yalnız `true` yazılır | Yeri olmayan alan özelliği hiç taşımaz |
 | `alan[i]` içinde `i`, `max` değerinden küçüktür | Olmayan yer |
-| Alan grubunun öğesi ve `children` yer numarası almaz (`rt[0].result`) | Orada sayılacak bağlantı yoktur |
+| Alan grubunun öğesi, `children` ve ters geçiş yer numarası almaz (`rt[0].result`, `weld[0].iso`) | Orada sayılacak bağlantı yoktur |
 | `slot_labels` yalnız `slots` ile yazılır, sayısı `max` kadardır, iki yer aynı adı taşımaz | Adsız ya da ayırt edilemeyen yer |
-| `slot_labels` içinde aynı `group` yan yana durur | Araya başka yer girince başlık bölünürdü |
+| `slot_labels` içinde aynı `group` yan yana durur; yan yana iki yer ya bütün dillerde aynı gruptadır ya hiçbirinde | Araya başka yer girince başlık bölünürdü; "Kök" ile "Kapak"ın ikisi de İngilizcede "Root" olsaydı dört sütun tek başlık altında toplanırdı |
+
+**Bağın hücresi.** Bir bağ, hedefini anahtarıyla gösterir ve yazılan metin hedefin anahtarında aranır (karar 0019). Bu yüzden bir türün anahtarı sahada söylenen numara olmalıdır: kaynakçının anahtarı `welder_no` alanıdır ve hücrede "K-014" yazar. `welders[0]` bağın kendisidir, hücresi yazılır; ötesini okuyan sütun (`welders[0].name`) yalnız okunur.
 
 **Yerlerin adları.** `slot_labels`, her yerin adını sırasıyla verir. `group` isteğe bağlıdır ve başlığı iki katlı yapar:
 
@@ -353,7 +355,7 @@ Doğrulayıcının kuralları (iki dilde aynı):
 - Tek satırlık yerde (form alanı, süzgeç, Excel başlığı, geçmiş, ekran okuyucu) birleşik ad yazılır: "Kök, 1. kaynakçı". Birleştirmeyi yalnız `placeNames` yapar (`libs/definition/src/place-names.ts`); üst başlığı, alt başlığı ve birleşik adı o verir.
 - Adlar alanındır, görünümde yinelenmez: sütun tanımında yalnız `welders[0]` yazar, tablo başlığı ve grubu alandan okur.
 - **Üst başlık yalnız yan yana duran sütunları kaplar:** aynı alanın, aynı grubun, tabloda birbirini izleyen sütunları. Aralarına başka bir sütun girerse, biri dondurulup öteki kalırsa ya da kişi sütunun yerini değiştirirse üst başlık her parçanın üstünde yeniden yazılır; araya giren sütunun üstüne uzamaz. İki ayrı alanın aynı adlı grupları birleşmez.
-- Bağlantının ötesinden okunan sütun (`welders[0].welder_no`) da yerin adını taşır. Bir görünümde aynı yerin birden çok sütunu varsa her birine okunan alanın adı eklenir ("1. kaynakçı, Ad soyad").
+- Bağlantının ötesinden okunan sütun (`welders[0].name`) da yerin adını taşır. Bir görünümde aynı yerin birden çok sütunu varsa her birine okunan alanın adı eklenir ("1. kaynakçı, Ad soyad").
 
 **Tek yerin gösterilmesi.** `alan[i]` ve `alan[i].sonrası` şuralarda yazılır:
 
@@ -367,7 +369,7 @@ Doğrulayıcının kuralları (iki dilde aynı):
 | Göstergenin `group_by` listesi | Pano da aynı yazımı kullanır |
 
 - **Yalnız `slots` taşıyan alanda.** Sırasız bağlantıda `alan[i]` kalanların i. öğesidir: baştaki çıkarılınca "birinci" başlığının altında ikinci kişi görünürdü.
-- **Yazılan listede her yer bir kez durur:** tablonun sütunlarında, formun bütün bölümlerinde ve `editable` listesinde aynı yer iki kez ya da hem alanın bütünü (`welders`) hem bir yeri (`welders[1]`) yazılamaz; aynı değer iki kutudan girilirdi. Bağlantının ötesinden okunan sütun (`welders[1].name`) girilmez, bu kurala girmez.
+- **Yazılan listede her yer bir kez durur:** tablonun sütunlarında, formun bütün bölümlerinde, `editable` listesinde ve içe aktarmanın sütunlarında aynı yer iki kez ya da hem alanın bütünü (`welders`) hem bir yeri (`welders[1]`) yazılamaz; aynı değer iki kutudan girilirdi. Bağlantının ötesinden okunan sütun (`welders[1].name`) girilmez, bu kurala girmez.
 - Numara baştaki sıfırsız yazılır (`welders[0]`, `welders[00]` değil).
 - `welders` ile kırılım kaynağı kişi başına böler; `welders[0]` ile kırılım yalnız o yerdeki kişiye göre. İkisi ayrı sorudur ve ikincisinin toplamı, kaynağı bir kez sayar.
 - **Yetki alanın bütünündedir.** Rolün alan listeleri yer numarası almaz. Sütun, sıralama, süzgeç ve kırılım sorulurken numara atılır ve alanın kendisi sorulur: `welders` gizliyse dört yer de, `welder` türünün bir alanı kapalıysa o alanı okuyan dört sütun da yoktur.
@@ -620,6 +622,22 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
 }
 ```
 
+**Bölümün açıklaması.** Görünüm isteğe bağlı bir `description` taşır: o bölümde ne görüldüğünü ve ne yapıldığını söyleyen bir ya da iki kısa cümle. Projenin bütün dillerinde yazılır, her dilde en çok 300 karakterdir ve boş olamaz.
+
+```json
+"weld_log_grid": {
+  "label": { "tr": "Weld log", "en": "Weld log" },
+  "description": {
+    "tr": "Projedeki kaynakların listesi. Her satırda bir kaynak vardır: izometrisi, çapı, kaynakçıları, muayene ve NDT sonuçları.",
+    "en": "The list of the welds in the project. Each row is one weld: its isometric, diameter, welders, inspection and NDT results."
+  }
+}
+```
+
+- Menü cevabıyla gelir; kapalı bölümün açıklaması da gelmez. Yazılmamışsa ekran yalnız onu göstermez, bölüm gizlenmez.
+- Hazır paketlerde menüdeki her görünümün açıklaması vardır; açıklamasız görünüm eklenirse test düşer (`libs/engine/tests/ready-packages.test.ts`).
+- Metin sahadaki kaliteciye yazılır. Tabloyu, içine yazılan sütunlarla anlatır. Adımların, kuralların ya da hesabın sonradan getireceği bir şeyi bugün oluyormuş gibi söylemez. "Bütün kayıtlar" demez: dar rol aynı metni okur, ama yalnız kendi kayıtlarını görür.
+
 **Dondurulan sütunlar.** `frozen` bir sütun listesidir. Listedeki her öğe `columns` içinde bulunmak zorundadır; motor bu sütunları listedeki sırayla en solda çizer ve yatay kaydırmada sabit tutar. Varsayılan kural: bir tablonun dondurulan sütunları kayıt türünün `key` alanlarıdır; kaydın anahtarı her zaman görünür kalır.
 
 **Sıralı bağın yerleri.** `welders[0]` tek bir yerin sütunudur; başlığı iki katlı olabilir ("Kök" altında "1. kaynakçı"). Kurallar "Sıralı yer" başlığındadır.
@@ -769,7 +787,7 @@ Rol, projeye özel bir yetki kümesidir ve dört düzeyde yazılır: modül, kay
     "party_scope": "own",
     "modules": ["weld_log", "inspections", "punch", "ncr"],
     "records": { "weld": ["read", "update"], "punch_item": ["read", "create", "update"] },
-    "hidden_fields": { "welder": ["id_document"] },
+    "hidden_fields": { "line": ["weld_count", "progress_percent"] },
     "definition": "none", "ai_spend": false
   }
 }
@@ -880,7 +898,7 @@ Mevcut sitenin her modülü şemanın parçalarıyla kurulabiliyor; aşağıdaki
 
 ## Kaynakçı testi akışı önerisi
 
-Kaynakçı testi, talepten saha kaynakçı numarasının verilmesine kadar sekiz adımlı bir akıştır. Mevcut sitede yoktur; aşağıdaki öneri sahadaki yaygın düzene dayanır ve 18 Aralık 2026’da onaylandı.
+Kaynakçı testi, talepten kaynakçı numarasının verilmesine kadar sekiz adımlı bir akıştır. Mevcut sitede yoktur; aşağıdaki öneri sahadaki yaygın düzene dayanır ve 18 Aralık 2026’da onaylandı.
 
 | No | Adım | Kim | Kaydedilen | Sonraki durum |
 | --- | --- | --- | --- | --- |
@@ -891,7 +909,7 @@ Kaynakçı testi, talepten saha kaynakçı numarasının verilmesine kadar sekiz
 | 5 | NDT ve mekanik test | NDT firması girer, kalite mühendisi onaylar | Yöntem, rapor numarası, sonuç, rapor dosyası | Sonuç bekleniyor |
 | 6 | Karar | Test eden ya da üçüncü taraf | Başarılı ya da başarısız | Başarılı ya da başarısız |
 | 7 | Sertifika | Kaynak mühendisi yükler, kalite mühendisi onaylar | Sertifika numarası, kapsam, tarih, dosya | Sertifikalı |
-| 8 | Saha numarası | Kaynak mühendisi atar | Saha kaynakçı numarası | Aktif |
+| 8 | Kaynakçı numarası | Kaynak mühendisi atar | Kaynakçı numarası (adaylıktaki deneme numarasının yerine geçer) | Aktif |
 
 **Kayıt türleri.** Test talebi, test kuponu, test sonucu, yeterlilik (sertifika), kaynakçı ve test eden. Bir kaynakçının birden çok yeterliliği olur; her yeterlilik kendi kapsamını ve bitiş tarihini taşır.
 
@@ -905,7 +923,7 @@ Kaynakçı testi, talepten saha kaynakçı numarasının verilmesine kadar sekiz
 
 | Denetim | Sonuç |
 | --- | --- |
-| Kaynakçı aktif ve saha numarası var | Engeller |
+| Kaynakçı aktif | Engeller |
 | Yeterlilik süresi dolmamış ve süreklilik bozulmamış | Engeller |
 | Yöntem, malzeme grubu ve pozisyon kapsam içinde | Engeller |
 | Kalınlık ve çap kapsam içinde | Engeller; mühendis gerekçeyle istisna açabilir |

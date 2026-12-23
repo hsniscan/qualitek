@@ -15,7 +15,7 @@ const read = (menu: unknown, answer = installedAnswer()): Promise<ApiResult<Proj
 }
 
 const label = { tr: 'Örnek', en: 'Sample' }
-const view = { id: 'sample_view', type: 'grid', label }
+const view = { id: 'sample_view', type: 'grid', label, description: label }
 const module = { id: 'sample_area', discipline: 'sample_line', label, views: [view] }
 const menu = { disciplines: [{ id: 'sample_line', label }], modules: [module] }
 
@@ -35,6 +35,10 @@ describe('the menu', () => {
       'with a kind of view of tomorrow',
       { ...menu, modules: [{ ...module, views: [{ ...view, type: 'chart' }] }] },
     ],
+    [
+      'with a view that does not say what it is for',
+      { ...menu, modules: [{ ...module, views: [{ ...view, description: null }] }] },
+    ],
     ['empty', { disciplines: [], modules: [] }],
   ])('is read as it was sent: %s', async (_name, sent) => {
     const result = await read(sent)
@@ -47,6 +51,10 @@ describe('the menu', () => {
     [
       'a module without its line of work',
       { ...menu, modules: [{ ...module, discipline: undefined }] },
+    ],
+    [
+      'a view that leaves out whether it says what it is for',
+      { ...menu, modules: [{ ...module, views: [{ ...view, description: undefined }] }] },
     ],
     [
       'a view without a name',

@@ -159,6 +159,7 @@ export interface MenuViewFixture {
   readonly id: string
   readonly type: string
   readonly label: Readonly<Record<string, string>>
+  readonly description: Readonly<Record<string, string>> | null
 }
 
 export interface MenuModuleFixture {
@@ -179,13 +180,18 @@ export interface MenuFixture {
 /** A made-up name in both languages: "Kule" is "Kule (en)" in English. */
 export const named = (tr: string): Readonly<Record<string, string>> => ({ tr, en: `${tr} (en)` })
 
-/** A made-up module; with one list by its own name unless told otherwise. */
+type ViewOf = Omit<MenuViewFixture, 'description'> & Partial<MenuViewFixture>
+
+/** A made-up module; with one list by its own name unless told otherwise, and no word what it is for. */
 export const menuModule = (
   id: string,
   name: string,
   discipline: string | null,
-  views: readonly MenuViewFixture[] = [{ id: `${id}_list`, type: 'grid', label: named(name) }],
-): MenuModuleFixture => ({ id, discipline, label: named(name), views })
+  views: readonly ViewOf[] = [{ id: `${id}_list`, type: 'grid', label: named(name) }],
+): MenuModuleFixture => ({
+  ...{ id, discipline, label: named(name) },
+  views: views.map((view) => ({ description: null, ...view })),
+})
 
 /** What the packages of CATALOG bring: one line of work with two modules, and a shared one. */
 export const MENU: MenuFixture = {

@@ -2,7 +2,7 @@
   "modules": {
     "isometrics": {
       "label": {
-        "tr": "İzometriler",
+        "tr": "Isometrics",
         "en": "Isometrics"
       },
       "package": "piping",
@@ -24,14 +24,14 @@
     "shop_field": {
       "module": "isometrics",
       "label": {
-        "tr": "Atölye / saha",
+        "tr": "Shop / field",
         "en": "Shop / field"
       },
       "items": [
         {
           "id": "shop",
           "label": {
-            "tr": "Atölye",
+            "tr": "Shop",
             "en": "Shop"
           },
           "order": 1
@@ -39,7 +39,7 @@
         {
           "id": "field",
           "label": {
-            "tr": "Saha",
+            "tr": "Field",
             "en": "Field"
           },
           "order": 2
@@ -49,14 +49,14 @@
     "punch_reject_causes": {
       "module": "isometrics",
       "label": {
-        "tr": "Punch ret nedenleri",
+        "tr": "Punch reject causes",
         "en": "Punch reject causes"
       },
       "items": [
         {
           "id": "duplicate",
           "label": {
-            "tr": "Mükerrer",
+            "tr": "Duplicate",
             "en": "Duplicate"
           },
           "order": 1
@@ -64,7 +64,7 @@
         {
           "id": "not_valid",
           "label": {
-            "tr": "Geçerli değil",
+            "tr": "Not valid",
             "en": "Not valid"
           },
           "order": 2
@@ -72,7 +72,7 @@
         {
           "id": "insufficient_info",
           "label": {
-            "tr": "Bilgi yetersiz",
+            "tr": "Insufficient information",
             "en": "Insufficient information"
           },
           "order": 3
@@ -80,7 +80,7 @@
         {
           "id": "not_fixed",
           "label": {
-            "tr": "Giderilmemiş",
+            "tr": "Not fixed",
             "en": "Not fixed"
           },
           "order": 4
@@ -88,7 +88,7 @@
         {
           "id": "other",
           "label": {
-            "tr": "Diğer",
+            "tr": "Other",
             "en": "Other"
           },
           "order": 5
@@ -98,14 +98,14 @@
     "iso_status": {
       "module": "isometrics",
       "label": {
-        "tr": "İzometri durumu",
+        "tr": "Isometric status",
         "en": "Isometric status"
       },
       "items": [
         {
           "id": "draft",
           "label": {
-            "tr": "Taslak",
+            "tr": "Draft",
             "en": "Draft"
           },
           "order": 1
@@ -113,7 +113,7 @@
         {
           "id": "in_review",
           "label": {
-            "tr": "İncelemede",
+            "tr": "In review",
             "en": "In review"
           },
           "order": 2
@@ -121,7 +121,7 @@
         {
           "id": "applied",
           "label": {
-            "tr": "Uygulandı",
+            "tr": "Applied",
             "en": "Applied"
           },
           "order": 3,
@@ -132,14 +132,14 @@
     "draft_changes": {
       "module": "isometrics",
       "label": {
-        "tr": "Revizyon farkı",
+        "tr": "Revision change",
         "en": "Revision change"
       },
       "items": [
         {
           "id": "added",
           "label": {
-            "tr": "Eklendi",
+            "tr": "Added",
             "en": "Added"
           },
           "order": 1
@@ -147,7 +147,7 @@
         {
           "id": "removed",
           "label": {
-            "tr": "Silindi",
+            "tr": "Removed",
             "en": "Removed"
           },
           "order": 2
@@ -155,7 +155,7 @@
         {
           "id": "renumbered",
           "label": {
-            "tr": "Numarası değişti",
+            "tr": "Renumbered",
             "en": "Renumbered"
           },
           "order": 3
@@ -163,7 +163,7 @@
         {
           "id": "changed",
           "label": {
-            "tr": "Değişti",
+            "tr": "Changed",
             "en": "Changed"
           },
           "order": 4
@@ -171,7 +171,7 @@
         {
           "id": "unchanged",
           "label": {
-            "tr": "Değişmedi",
+            "tr": "Unchanged",
             "en": "Unchanged"
           },
           "order": 5
@@ -183,7 +183,7 @@
     "isometric": {
       "module": "isometrics",
       "label": {
-        "tr": "İzometri",
+        "tr": "Isometric",
         "en": "Isometric"
       },
       "key": [
@@ -216,7 +216,7 @@
         "revision": {
           "type": "text",
           "label": {
-            "tr": "Revizyon",
+            "tr": "Revision",
             "en": "Revision"
           },
           "required": true
@@ -224,7 +224,7 @@
         "line": {
           "type": "link",
           "label": {
-            "tr": "Hat",
+            "tr": "Line",
             "en": "Line"
           },
           "to": "line"
@@ -232,7 +232,7 @@
         "area": {
           "type": "choice",
           "label": {
-            "tr": "Alan",
+            "tr": "Area",
             "en": "Area"
           },
           "options": "areas"
@@ -240,21 +240,21 @@
         "fabrication_company": {
           "type": "party",
           "label": {
-            "tr": "İmalat taşeronu (atölye)",
+            "tr": "Taşeron (fabrication, shop)",
             "en": "Fabrication subcontractor (shop)"
           }
         },
         "erection_company": {
           "type": "party",
           "label": {
-            "tr": "Montaj taşeronu (saha)",
+            "tr": "Taşeron (erection, field)",
             "en": "Erection subcontractor (field)"
           }
         },
         "fluid_code": {
           "type": "choice",
           "label": {
-            "tr": "Akışkan kodu",
+            "tr": "Fluid code",
             "en": "Fluid code"
           },
           "options": "fluid_codes"
@@ -262,7 +262,7 @@
         "piping_class": {
           "type": "choice",
           "label": {
-            "tr": "Boru sınıfı",
+            "tr": "Piping class",
             "en": "Piping class"
           },
           "options": "piping_classes"
@@ -270,7 +270,7 @@
         "size_inch": {
           "type": "number",
           "label": {
-            "tr": "Çap",
+            "tr": "Diameter",
             "en": "Diameter"
           },
           "unit": "in",
@@ -279,7 +279,7 @@
         "drawing": {
           "type": "file",
           "label": {
-            "tr": "Çizim",
+            "tr": "Drawing",
             "en": "Drawing"
           },
           "accept": [
@@ -289,14 +289,14 @@
         "uploaded_by": {
           "type": "user",
           "label": {
-            "tr": "Yükleyen",
+            "tr": "Uploaded by",
             "en": "Uploaded by"
           }
         },
         "weld_count": {
           "type": "rollup",
           "label": {
-            "tr": "Weld log kaynak sayısı",
+            "tr": "Weld log weld count",
             "en": "Weld log weld count"
           },
           "from": "weld.iso",
@@ -305,7 +305,7 @@
         "draft_count": {
           "type": "rollup",
           "label": {
-            "tr": "Çizimdeki kaynak sayısı",
+            "tr": "Welds on drawing",
             "en": "Welds on drawing"
           },
           "from": "iso_weld_draft.isometric",
@@ -314,7 +314,7 @@
         "matched_count": {
           "type": "rollup",
           "label": {
-            "tr": "Eşleşen kaynak",
+            "tr": "Matched welds",
             "en": "Matched welds"
           },
           "from": "iso_weld_draft.isometric",
@@ -327,7 +327,7 @@
         "unmatched_count": {
           "type": "rollup",
           "label": {
-            "tr": "Eşleşmeyen kaynak",
+            "tr": "Unmatched welds",
             "en": "Unmatched welds"
           },
           "from": "iso_weld_draft.isometric",
@@ -386,14 +386,14 @@
     "iso_weld_draft": {
       "module": "isometrics",
       "label": {
-        "tr": "Çıkarılan kaynak taslağı",
+        "tr": "Extracted weld draft",
         "en": "Extracted weld draft"
       },
       "fields": {
         "isometric": {
           "type": "link",
           "label": {
-            "tr": "İzometri",
+            "tr": "Isometric",
             "en": "Isometric"
           },
           "to": "isometric",
@@ -409,7 +409,7 @@
         "weld_no": {
           "type": "text",
           "label": {
-            "tr": "Kaynak no",
+            "tr": "Weld no",
             "en": "Weld no"
           },
           "required": true
@@ -417,7 +417,7 @@
         "size_inch": {
           "type": "number",
           "label": {
-            "tr": "Çap",
+            "tr": "Diameter",
             "en": "Diameter"
           },
           "unit": "in",
@@ -426,7 +426,7 @@
         "weld_type": {
           "type": "choice",
           "label": {
-            "tr": "Kaynak tipi",
+            "tr": "Weld type",
             "en": "Weld type"
           },
           "options": "weld_types"
@@ -434,7 +434,7 @@
         "location": {
           "type": "choice",
           "label": {
-            "tr": "Atölye / saha",
+            "tr": "Shop / field",
             "en": "Shop / field"
           },
           "options": "shop_field"
@@ -442,14 +442,14 @@
         "material": {
           "type": "text",
           "label": {
-            "tr": "Malzeme",
+            "tr": "Material",
             "en": "Material"
           }
         },
         "thickness_mm": {
           "type": "number",
           "label": {
-            "tr": "Et kalınlığı",
+            "tr": "Thickness",
             "en": "Thickness"
           },
           "unit": "mm",
@@ -458,7 +458,7 @@
         "ndt_percent": {
           "type": "number",
           "label": {
-            "tr": "NDT yüzdesi",
+            "tr": "NDT oranı",
             "en": "NDT percent"
           },
           "unit": "%"
@@ -466,7 +466,7 @@
         "change": {
           "type": "choice",
           "label": {
-            "tr": "Revizyon farkı",
+            "tr": "Revision change",
             "en": "Revision change"
           },
           "options": "draft_changes"
@@ -474,14 +474,14 @@
         "previous_weld_no": {
           "type": "text",
           "label": {
-            "tr": "Önceki kaynak no",
+            "tr": "Previous weld no",
             "en": "Previous weld no"
           }
         },
         "matched_weld": {
           "type": "link",
           "label": {
-            "tr": "Eşleşen kaynak",
+            "tr": "Matched weld",
             "en": "Matched weld"
           },
           "to": "weld"
@@ -497,7 +497,7 @@
         "line": {
           "type": "link",
           "label": {
-            "tr": "Hat",
+            "tr": "Line",
             "en": "Line"
           },
           "to": "line"
@@ -505,7 +505,7 @@
         "iso": {
           "type": "link",
           "label": {
-            "tr": "İzometri",
+            "tr": "Isometric",
             "en": "Isometric"
           },
           "to": "isometric"
@@ -521,7 +521,7 @@
     "iso_processing": {
       "module": "isometrics",
       "label": {
-        "tr": "İzometri çıkar, incele, uygula",
+        "tr": "Isometric extract, review, apply",
         "en": "Isometric extract, review, apply"
       },
       "record_type": "isometric",
@@ -530,7 +530,7 @@
         {
           "id": "extract",
           "label": {
-            "tr": "Çıkar",
+            "tr": "Extract",
             "en": "Extract"
           },
           "submit_roles": [
@@ -546,7 +546,7 @@
         {
           "id": "review",
           "label": {
-            "tr": "İncele",
+            "tr": "Review",
             "en": "Review"
           },
           "submit_roles": [
@@ -568,7 +568,7 @@
         {
           "id": "apply",
           "label": {
-            "tr": "Weld log'a uygula",
+            "tr": "Apply to weld log",
             "en": "Apply to weld log"
           },
           "submit_roles": [
@@ -593,7 +593,7 @@
       "id": "iso_revision_change_notify",
       "module": "isometrics",
       "label": {
-        "tr": "Revizyon farkı bildirimi",
+        "tr": "Revision change notice",
         "en": "Revision change notice"
       },
       "on": [
@@ -627,7 +627,7 @@
       "id": "check_drawing_present",
       "module": "isometrics",
       "label": {
-        "tr": "Çizimsiz veri çıkarma denetimi",
+        "tr": "Drawing needed for extraction",
         "en": "Drawing needed for extraction"
       },
       "on": [
@@ -649,7 +649,7 @@
     "iso_unmatched_welds": {
       "module": "isometrics",
       "label": {
-        "tr": "Eşleşmeyen kaynak",
+        "tr": "Unmatched welds",
         "en": "Unmatched welds"
       },
       "record_type": "iso_weld_draft",
@@ -673,7 +673,7 @@
     "iso_matched_welds": {
       "module": "isometrics",
       "label": {
-        "tr": "Eşleşen kaynak",
+        "tr": "Matched welds",
         "en": "Matched welds"
       },
       "record_type": "iso_weld_draft",
@@ -692,8 +692,12 @@
       "module": "isometrics",
       "type": "grid",
       "label": {
-        "tr": "İzometriler",
+        "tr": "Isometrics",
         "en": "Isometrics"
+      },
+      "description": {
+        "tr": "İzometrilerin listesi. Her satırda bir izometri vardır: numarası, revizyonu, hattı, bölgesi, imalat ve montaj firması ve çizim dosyası.",
+        "en": "The list of isometrics. Each row is one isometric: its number, revision, line, area, fabrication and erection company, and the drawing file."
       },
       "record_type": "isometric",
       "columns": [
@@ -722,7 +726,7 @@
       "saved_filters": [
         {
           "label": {
-            "tr": "Çizimi eksik",
+            "tr": "Drawing missing",
             "en": "Drawing missing"
           },
           "where": {
@@ -739,8 +743,12 @@
       "module": "isometrics",
       "type": "grid",
       "label": {
-        "tr": "Çıkarılan kaynaklar",
+        "tr": "Extracted welds",
         "en": "Extracted welds"
+      },
+      "description": {
+        "tr": "İzometriden çıkarılan kaynakların taslağı. Weld log'a yazılmadan önce numara, çap, tip ve malzeme burada kontrol edilir, weld log'daki kaynakla eşleştirilir.",
+        "en": "The draft of the welds taken from an isometric. Check number, diameter, type and material here and match them with the weld log before they are written to it."
       },
       "record_type": "iso_weld_draft",
       "columns": [
@@ -770,8 +778,12 @@
       "module": "isometrics",
       "type": "queue",
       "label": {
-        "tr": "İzometri incelemesi",
+        "tr": "Isometric review",
         "en": "Isometric review"
+      },
+      "description": {
+        "tr": "İncelenmeyi bekleyen izometriler. Kaynak taslağı kontrol edilen izometri buradan onaylanır ya da geri gönderilir.",
+        "en": "Isometrics waiting for review. Once the draft of its welds is checked, an isometric is approved or sent back from here."
       },
       "workflow": "iso_processing",
       "step": "review",
@@ -793,7 +805,7 @@
       "sections": [
         {
           "label": {
-            "tr": "Çizim",
+            "tr": "Drawing",
             "en": "Drawing"
           },
           "fields": [
@@ -818,7 +830,7 @@
       "sections": [
         {
           "label": {
-            "tr": "Başlık",
+            "tr": "Header",
             "en": "Header"
           },
           "fields": [
@@ -832,7 +844,7 @@
         },
         {
           "label": {
-            "tr": "Kaynaklar",
+            "tr": "Welds",
             "en": "Welds"
           },
           "fields": [
@@ -845,7 +857,7 @@
       "module": "isometrics",
       "type": "form",
       "label": {
-        "tr": "Weld log'a uygula",
+        "tr": "Apply to weld log",
         "en": "Apply to weld log"
       },
       "record_type": "isometric",

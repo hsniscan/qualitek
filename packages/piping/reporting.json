@@ -30,6 +30,10 @@
         "tr": "Gösterge paneli",
         "en": "Dashboard"
       },
+      "description": {
+        "tr": "Projenin genel ilerlemesi: toplam kapsam, kaynatılan ve kalan iş, adet ve inç-dia olarak. RT'de yapılan, kabul edilen, reddedilen ve bekleyen adetler firma firma görülür.",
+        "en": "The overall progress of the project: total scope, what is welded and what is left, in joints and inch-dia. RT done, accepted, rejected and waiting is shown company by company."
+      },
       "parts": [
         {
           "kind": "number",
@@ -127,6 +131,10 @@
         "tr": "Verimlilik",
         "en": "Productivity"
       },
+      "description": {
+        "tr": "Kaynakçıların ne kadar iş çıkardığı: kaynak adedi, inç-dia, günlük ortalama ve ortalama çap. Aktif kaynakçı sayısı firmaya ve kategoriye göre görülür.",
+        "en": "How much the welders produce: joints, inch-dia, daily average and average diameter. The number of active welders is shown by company and category."
+      },
       "parts": [
         {
           "kind": "table",
@@ -201,8 +209,12 @@
       "module": "reporting",
       "type": "dashboard",
       "label": {
-        "tr": "Ret oranı",
+        "tr": "Reject rate",
         "en": "Rejection rate"
+      },
+      "description": {
+        "tr": "RT'den dönen kaynakların oranı: firmaya, kaynakçıya, çapa, haftaya ve atölye ya da saha oluşuna göre. En sık hangi hata tipinin çıktığına ve tamir oranına buradan bakılır.",
+        "en": "The share of welds rejected by RT: by company, welder, diameter, week, and shop or field. Look here for the most common defect types and the repair rate."
       },
       "parts": [
         {
@@ -280,6 +292,10 @@
       "label": {
         "tr": "Kalite raporu",
         "en": "QA report"
+      },
+      "description": {
+        "tr": "Kalite durumunun tek sayfalık özeti: RT ret oranı, bekleyen RT, NDT yöntemlerinin kabul ve ret adetleri, test paketlerinin durumu. Toplantıya ve rapora bu sayfayla hazırlanılır.",
+        "en": "The state of quality on one page: RT reject rate, RT still waiting, accepted and rejected counts of the NDT methods, status of the test packages. Use it to prepare for meetings and reports."
       },
       "parts": [
         {
@@ -449,7 +465,7 @@
       "id": "weekly_improvement",
       "module": "reporting",
       "label": {
-        "tr": "Haftalık süreç iyileştirme analizi",
+        "tr": "Weekly process improvement analysis",
         "en": "Weekly process improvement analysis"
       },
       "at": "mon 08:00",

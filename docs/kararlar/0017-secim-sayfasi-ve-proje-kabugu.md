@@ -144,7 +144,9 @@ Menü sunucudan hazır gelir; ekran yetki hesaplamaz (6. kural).
         "id": "weld_log",
         "discipline": "piping",
         "label": { "tr": "Weld log", "en": "Weld log" },
-        "views": [{ "id": "weld_log_grid", "type": "grid", "label": { "tr": "…", "en": "…" } }]
+        "views": [
+          { "id": "weld_log_grid", "type": "grid", "label": { "tr": "…", "en": "…" }, "description": { "tr": "…", "en": "…" } }
+        ]
       }
     ]
   }
@@ -152,6 +154,7 @@ Menü sunucudan hazır gelir; ekran yetki hesaplamaz (6. kural).
 ```
 
 - `discipline`, ortak modülde `null` olur. Dizilerin sırası menünün sırasıdır: modüller `order` ile, `order` yazılmamışsa sonda, eşitlikte kimlikle; iş kolları bugünkü `packageList` sırasıyla (`project-view.ts`: katalog sırası, sonra kimlik).
+- `description`, bölümün ne işe yaradığıdır (92. karar, `docs/03`); onu taşımayan paketle kurulmuş projede `null` olur, bölüm yine gösterilir.
 - Ad, sıra, paket ve sekmeler tanımdan; hangi modülün açık olduğu tek yetki katmanından (`effectiveAccess`) gelir. Hesap `libs/engine` içinde tek işlevdedir ve İş 6'daki `viewDefinition` (karar 0014 §9) onu kullanır; ikinci bir süzgeç yazılmaz. Yoksa menüde görünen sekme açılınca "bulunamadı" derdi.
 - Kişiye kapalı modülün adı cevapta geçmez. Modülün içinde bir sekme aşağıdaki tabloya göre gösterilir; sekmesi kalmayan modül de çıkar.
 - `menu` ile `permissions.modules` aynı `Access` nesnesinden üretilir. `menu.modules` onun alt kümesidir; bugünkü paketlerin her hazır rolünde ikisi eşittir (denendi) ve test bunu denetler.
@@ -188,6 +191,8 @@ Alttaki öğeler cevapta bulunan alanlara bakar:
 Sayfanın üstünde modülün adı ve aynı satırda sekmeleri durur (`docs/07`, "Sayfa düzeni"). Sığmayan sekmeler "Diğer" düğmesine girer.
 
 Kayıt tablosu İş 6 ile gelir. O güne kadar menü bütün açık modülleri **gösterir**, ama sayfada veri varmış gibi yapılmaz: "Bu ekran hazırlanıyor. “Weld log” projenizin kurulumunda var, ama programda ekranı henüz yok. Şimdilik burada kayıt görülemez ve girilemez." Örnek satır, boş tablo çerçevesi, tarih ya da çalışmayan düğme çizilmez.
+
+Bu iletinin üstünde bölümün açıklaması açık durur (92. karar): kişi, ekran gelmeden orada ne olacağını okur. Önce açıklama, sonra ekranın durumu yazar. Açıklaması olmayan bölümde yalnız ileti vardır. Ekranı hazır olan bölümde açıklamanın yeri karar 0021'dedir.
 
 Hangi görünüm **tipinin** (`grid`, `queue`, `dashboard`, `matrix`, `scene`) ekranı olduğunu web'deki tek liste söyler. İş 6 listeye `grid` ekleyince otuz kayıt tablosunun hepsi birden açılır; modül başına kod yazılmaz. Otuz birinci tablo ("Reddedilen muayeneler") kayıt değil `step_event` listeler ve satırlarını Faz 2'deki adımlar doldurur: menüde `type` değeri `events` gelir ve ekranı ayrı sayılır.
 
@@ -416,7 +421,7 @@ Süreler (derlenmiş web, gerçek sunucu ve veri tabanı, geliştirme makinesind
 **Deneme senaryosu (2-4):**
 
 1. "Projelerim"den kurulu bir projeye girin. Solda projenin menüsü açılmalı; ilk sayfa "Proje ayarları" olmalı (tablolar gelince Weld log olacak).
-2. "Weld log"a, sonra "NDT"ye basın. Başlık ve sekmeler değişmeli, sayfada "Bu ekran hazırlanıyor" yazmalı. "NDT"de "Diğer"den bir sekme seçin: seçtiğiniz sekme sıraya geçmeli. Tarayıcının geri düğmesi önceki sekmeye ve modüle dönmeli.
+2. "Weld log"a, sonra "NDT"ye basın. Başlık ve sekmeler değişmeli, sayfada önce bölümün ne işe yaradığı, altında "Bu ekran hazırlanıyor" yazmalı (açıklama yalnız 23 Aralık 2026'dan sonra kurulan projelerde vardır). "NDT"de "Diğer"den bir sekme seçin: seçtiğiniz sekme sıraya geçmeli. Tarayıcının geri düğmesi önceki sekmeye ve modüle dönmeli.
 3. Menünün üstündeki proje adına basın, başka bir proje seçin; sonra "Bütün projelerim" ile çıkın.
 4. Yeni bir deneme projesi açın. "Paketler kuruldu. Projenin bölümleri menüde." yazmalı. "Kurulumu geri al"a basın: menüde modüller gitmeli, "Kurulum geri alındı." yazmalı. Yeniden kurun.
 5. Taşeron olarak davet ettiğiniz ikinci kişiyle gizli pencerede girin: menüde yalnız kendine açık bölümler olmalı, "Kişiler ve davet" olmamalı. İlk pencerede o kişiyi projeden çıkarın, gizli pencereye dönün: menü kapanmalı ve nedeni yazmalı.

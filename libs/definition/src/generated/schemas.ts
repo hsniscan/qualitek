@@ -89,7 +89,7 @@ export const definitionSchema: JsonObject = {
         'Field path: field, link traversal (a.b), field-group item (rt.result), group placeholder ({method}.x), index (welders[0]), reverse hop (record_type.link_field).',
       type: 'string',
       pattern:
-        '^(\\{method\\}|[a-z][a-z0-9_]*)(\\[[0-9]+\\])?(\\.(\\{method\\}|[a-z][a-z0-9_]*)(\\[[0-9]+\\])?)*$',
+        '^(\\{method\\}|[a-z][a-z0-9_]*)(\\[(0|[1-9][0-9]*)\\])?(\\.(\\{method\\}|[a-z][a-z0-9_]*)(\\[(0|[1-9][0-9]*)\\])?)*$',
     },
     setting_ref: { type: 'string', pattern: '^settings\\.[a-z][a-z0-9_]*$' },
     label: {
@@ -1335,11 +1335,20 @@ export const definitionSchema: JsonObject = {
         { if: { properties: { type: { const: 'plan' } } }, then: { $ref: '#/$defs/view_plan' } },
       ],
     },
+    view_description: {
+      description:
+        'What the section is for, in one or two short sentences: what is seen there and what is done. At most 300 characters in each language of the project.',
+      type: 'object',
+      propertyNames: { pattern: '^[a-z]{2}$' },
+      additionalProperties: { type: 'string', minLength: 1, maxLength: 300 },
+      minProperties: 1,
+    },
     view_common: {
       type: 'object',
       properties: {
         type: { type: 'string' },
         label: { $ref: '#/$defs/label' },
+        description: { $ref: '#/$defs/view_description' },
         module: { $ref: '#/$defs/module_ref' },
         extensions: {
           description:

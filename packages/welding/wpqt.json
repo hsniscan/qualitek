@@ -2,7 +2,7 @@
   "modules": {
     "wpqt": {
       "label": {
-        "tr": "Kaynakçı testi",
+        "tr": "Welder qualification test",
         "en": "Welder qualification test"
       },
       "package": "welding",
@@ -22,14 +22,14 @@
     "pass_fail": {
       "module": "wpqt",
       "label": {
-        "tr": "Başarılı / başarısız",
+        "tr": "Pass / fail",
         "en": "Pass / fail"
       },
       "items": [
         {
           "id": "pass",
           "label": {
-            "tr": "Başarılı",
+            "tr": "Pass",
             "en": "Pass"
           },
           "order": 1,
@@ -38,7 +38,7 @@
         {
           "id": "fail",
           "label": {
-            "tr": "Başarısız",
+            "tr": "Fail",
             "en": "Fail"
           },
           "order": 2,
@@ -49,7 +49,7 @@
     "weld_positions": {
       "module": "wpqt",
       "label": {
-        "tr": "Kaynak pozisyonları",
+        "tr": "Welding positions",
         "en": "Welding positions"
       },
       "items": [
@@ -114,14 +114,14 @@
     "qualification_status": {
       "module": "wpqt",
       "label": {
-        "tr": "Yeterlilik durumu",
+        "tr": "Qualification status",
         "en": "Qualification status"
       },
       "items": [
         {
           "id": "valid",
           "label": {
-            "tr": "Geçerli",
+            "tr": "Valid",
             "en": "Valid"
           },
           "order": 1,
@@ -130,7 +130,7 @@
         {
           "id": "suspended",
           "label": {
-            "tr": "Askıda",
+            "tr": "Suspended",
             "en": "Suspended"
           },
           "order": 2,
@@ -139,7 +139,7 @@
         {
           "id": "expired",
           "label": {
-            "tr": "Süresi doldu",
+            "tr": "Expired",
             "en": "Expired"
           },
           "order": 3,
@@ -150,7 +150,7 @@
     "qualification_standards": {
       "module": "wpqt",
       "label": {
-        "tr": "Yeterlilik standardı",
+        "tr": "Qualification standard",
         "en": "Qualification standard"
       },
       "items": [
@@ -175,7 +175,7 @@
     "wpqt_test_methods": {
       "module": "wpqt",
       "label": {
-        "tr": "Kaynakçı testi muayeneleri",
+        "tr": "Welder test examinations",
         "en": "Welder test examinations"
       },
       "items": [
@@ -198,7 +198,7 @@
         {
           "id": "bend",
           "label": {
-            "tr": "Eğme",
+            "tr": "Bend",
             "en": "Bend"
           },
           "order": 3
@@ -206,7 +206,7 @@
         {
           "id": "macro",
           "label": {
-            "tr": "Makro",
+            "tr": "Macro",
             "en": "Macro"
           },
           "order": 4
@@ -214,7 +214,7 @@
         {
           "id": "fracture",
           "label": {
-            "tr": "Kırma",
+            "tr": "Fracture",
             "en": "Fracture"
           },
           "order": 5
@@ -224,14 +224,14 @@
     "wpqt_status": {
       "module": "wpqt",
       "label": {
-        "tr": "Kaynakçı testi durumu",
+        "tr": "Welder test status",
         "en": "Welder test status"
       },
       "items": [
         {
           "id": "requested",
           "label": {
-            "tr": "Talep edildi",
+            "tr": "Requested",
             "en": "Requested"
           },
           "order": 1
@@ -239,7 +239,7 @@
         {
           "id": "planned",
           "label": {
-            "tr": "Planlandı",
+            "tr": "Planned",
             "en": "Planned"
           },
           "order": 2
@@ -247,7 +247,7 @@
         {
           "id": "welded",
           "label": {
-            "tr": "Kaynak yapıldı",
+            "tr": "Welded",
             "en": "Welded"
           },
           "order": 3
@@ -255,7 +255,7 @@
         {
           "id": "results_pending",
           "label": {
-            "tr": "Sonuç bekleniyor",
+            "tr": "Results pending",
             "en": "Results pending"
           },
           "order": 4
@@ -263,7 +263,7 @@
         {
           "id": "passed",
           "label": {
-            "tr": "Başarılı",
+            "tr": "Passed",
             "en": "Passed"
           },
           "order": 5,
@@ -272,7 +272,7 @@
         {
           "id": "failed",
           "label": {
-            "tr": "Başarısız",
+            "tr": "Failed",
             "en": "Failed"
           },
           "order": 6,
@@ -281,7 +281,7 @@
         {
           "id": "certified",
           "label": {
-            "tr": "Sertifikalı",
+            "tr": "Certified",
             "en": "Certified"
           },
           "order": 7,
@@ -290,7 +290,7 @@
         {
           "id": "active",
           "label": {
-            "tr": "Aktif",
+            "tr": "Active",
             "en": "Active"
           },
           "order": 8,
@@ -301,14 +301,14 @@
     "tester_types": {
       "module": "wpqt",
       "label": {
-        "tr": "Test eden türü",
+        "tr": "Examiner type",
         "en": "Examiner type"
       },
       "items": [
         {
           "id": "internal",
           "label": {
-            "tr": "Kurum içi",
+            "tr": "Internal",
             "en": "Internal"
           },
           "order": 1
@@ -328,7 +328,7 @@
     "wpqt_request": {
       "module": "wpqt",
       "label": {
-        "tr": "Kaynakçı testi talebi",
+        "tr": "Welder qualification test request",
         "en": "Welder qualification test request"
       },
       "key": [
@@ -345,7 +345,7 @@
         "request_no": {
           "type": "sequence",
           "label": {
-            "tr": "Talep no",
+            "tr": "Request no",
             "en": "Request no"
           },
           "pattern": "WPQT-{0000}"
@@ -353,7 +353,7 @@
         "welder": {
           "type": "link",
           "label": {
-            "tr": "Kaynakçı",
+            "tr": "Welder",
             "en": "Welder"
           },
           "to": "welder",
@@ -370,7 +370,7 @@
         "standard": {
           "type": "choice",
           "label": {
-            "tr": "Standart",
+            "tr": "Standard",
             "en": "Standard"
           },
           "options": "qualification_standards",
@@ -387,7 +387,7 @@
         "process": {
           "type": "choice",
           "label": {
-            "tr": "Yöntem",
+            "tr": "Process",
             "en": "Process"
           },
           "options": "welding_processes",
@@ -397,7 +397,7 @@
         "material_group": {
           "type": "choice",
           "label": {
-            "tr": "Malzeme grubu",
+            "tr": "Material group",
             "en": "Material group"
           },
           "options": "material_groups"
@@ -405,7 +405,7 @@
         "thickness_mm": {
           "type": "number",
           "label": {
-            "tr": "Kalınlık",
+            "tr": "Thickness",
             "en": "Thickness"
           },
           "unit": "mm"
@@ -413,7 +413,7 @@
         "diameter_inch": {
           "type": "number",
           "label": {
-            "tr": "Çap",
+            "tr": "Diameter",
             "en": "Diameter"
           },
           "unit": "in"
@@ -421,7 +421,7 @@
         "position": {
           "type": "choice",
           "label": {
-            "tr": "Pozisyon",
+            "tr": "Position",
             "en": "Position"
           },
           "options": "weld_positions",
@@ -430,7 +430,7 @@
         "previous_request": {
           "type": "link",
           "label": {
-            "tr": "Önceki deneme",
+            "tr": "Previous attempt",
             "en": "Previous attempt"
           },
           "to": "wpqt_request"
@@ -438,7 +438,7 @@
         "tester": {
           "type": "link",
           "label": {
-            "tr": "Test eden",
+            "tr": "Examiner",
             "en": "Examiner"
           },
           "to": "tester"
@@ -453,14 +453,14 @@
         "planned_date": {
           "type": "date",
           "label": {
-            "tr": "Planlanan tarih",
+            "tr": "Planned date",
             "en": "Planned date"
           }
         },
         "vt_result": {
           "type": "choice",
           "label": {
-            "tr": "Gözle muayene sonucu",
+            "tr": "Visual examination result",
             "en": "Visual examination result"
           },
           "options": "pass_fail"
@@ -468,14 +468,14 @@
         "vt_date": {
           "type": "date",
           "label": {
-            "tr": "Gözle muayene tarihi",
+            "tr": "Visual examination date",
             "en": "Visual examination date"
           }
         },
         "decision": {
           "type": "choice",
           "label": {
-            "tr": "Karar",
+            "tr": "Decision",
             "en": "Decision"
           },
           "options": "pass_fail"
@@ -483,35 +483,35 @@
         "decision_date": {
           "type": "date",
           "label": {
-            "tr": "Karar tarihi",
+            "tr": "Decision date",
             "en": "Decision date"
           }
         },
         "cert_no": {
           "type": "text",
           "label": {
-            "tr": "Sertifika no",
+            "tr": "Certificate no",
             "en": "Certificate no"
           }
         },
         "cert_date": {
           "type": "date",
           "label": {
-            "tr": "Sertifika tarihi",
+            "tr": "Certificate date",
             "en": "Certificate date"
           }
         },
         "cert_expiry_date": {
           "type": "date",
           "label": {
-            "tr": "Sertifika bitişi",
+            "tr": "Certificate expiry",
             "en": "Certificate expiry"
           }
         },
         "certificate": {
           "type": "file",
           "label": {
-            "tr": "Sertifika",
+            "tr": "Certificate",
             "en": "Certificate"
           },
           "accept": [
@@ -521,14 +521,14 @@
         "assigned_welder_no": {
           "type": "text",
           "label": {
-            "tr": "Atanan saha numarası",
-            "en": "Assigned site stamp no"
+            "tr": "Assigned welder no",
+            "en": "Assigned welder no"
           }
         },
         "result_count": {
           "type": "rollup",
           "label": {
-            "tr": "Test sonucu sayısı",
+            "tr": "Test results",
             "en": "Test results"
           },
           "from": "wpqt_result.request",
@@ -537,7 +537,7 @@
         "failed_results": {
           "type": "rollup",
           "label": {
-            "tr": "Başarısız sonuç",
+            "tr": "Failed results",
             "en": "Failed results"
           },
           "from": "wpqt_result.request",
@@ -631,7 +631,7 @@
     "wpqt_coupon": {
       "module": "wpqt",
       "label": {
-        "tr": "Test kuponu",
+        "tr": "Test coupon",
         "en": "Test coupon"
       },
       "key": [
@@ -663,7 +663,7 @@
         "request": {
           "type": "link",
           "label": {
-            "tr": "Test talebi",
+            "tr": "Test request",
             "en": "Test request"
           },
           "to": "wpqt_request",
@@ -672,7 +672,7 @@
         "coupon_no": {
           "type": "text",
           "label": {
-            "tr": "Kupon no",
+            "tr": "Coupon no",
             "en": "Coupon no"
           },
           "required": true
@@ -680,14 +680,14 @@
         "test_weld_date": {
           "type": "date",
           "label": {
-            "tr": "Kaynak tarihi",
+            "tr": "Weld date",
             "en": "Weld date"
           }
         },
         "parameters": {
           "type": "table",
           "label": {
-            "tr": "Kaynak parametreleri",
+            "tr": "Welding parameters",
             "en": "Welding parameters"
           },
           "rows": "free",
@@ -695,14 +695,14 @@
             "pass_no": {
               "type": "text",
               "label": {
-                "tr": "Paso",
+                "tr": "Pass",
                 "en": "Pass"
               }
             },
             "current_a": {
               "type": "number",
               "label": {
-                "tr": "Akım",
+                "tr": "Current",
                 "en": "Current"
               },
               "unit": "A"
@@ -710,7 +710,7 @@
             "voltage_v": {
               "type": "number",
               "label": {
-                "tr": "Gerilim",
+                "tr": "Voltage",
                 "en": "Voltage"
               },
               "unit": "V"
@@ -718,7 +718,7 @@
             "travel_speed": {
               "type": "number",
               "label": {
-                "tr": "İlerleme hızı",
+                "tr": "Travel speed",
                 "en": "Travel speed"
               },
               "unit": "mm/min"
@@ -726,7 +726,7 @@
             "heat_input": {
               "type": "number",
               "label": {
-                "tr": "Isı girdisi",
+                "tr": "Heat input",
                 "en": "Heat input"
               },
               "unit": "kJ/mm",
@@ -747,7 +747,7 @@
     "wpqt_result": {
       "module": "wpqt",
       "label": {
-        "tr": "Test sonucu",
+        "tr": "Test result",
         "en": "Test result"
       },
       "party_field": "lab",
@@ -768,7 +768,7 @@
         "request": {
           "type": "link",
           "label": {
-            "tr": "Test talebi",
+            "tr": "Test request",
             "en": "Test request"
           },
           "to": "wpqt_request",
@@ -777,7 +777,7 @@
         "method": {
           "type": "choice",
           "label": {
-            "tr": "Muayene",
+            "tr": "Examination",
             "en": "Examination"
           },
           "options": "wpqt_test_methods",
@@ -786,14 +786,14 @@
         "report_no": {
           "type": "text",
           "label": {
-            "tr": "Rapor no",
+            "tr": "Report no",
             "en": "Report no"
           }
         },
         "result": {
           "type": "choice",
           "label": {
-            "tr": "Sonuç",
+            "tr": "Result",
             "en": "Result"
           },
           "options": "pass_fail",
@@ -802,7 +802,7 @@
         "report_file": {
           "type": "file",
           "label": {
-            "tr": "Rapor dosyası",
+            "tr": "Report file",
             "en": "Report file"
           },
           "accept": [
@@ -812,7 +812,7 @@
         "lab": {
           "type": "party",
           "label": {
-            "tr": "Kuruluş",
+            "tr": "Laboratory",
             "en": "Laboratory"
           }
         }
@@ -821,7 +821,7 @@
     "qualification": {
       "module": "wpqt",
       "label": {
-        "tr": "Yeterlilik (sertifika)",
+        "tr": "Qualification (certificate)",
         "en": "Qualification (certificate)"
       },
       "key": [
@@ -853,7 +853,7 @@
         "cert_no": {
           "type": "text",
           "label": {
-            "tr": "Sertifika no",
+            "tr": "Certificate no",
             "en": "Certificate no"
           },
           "required": true
@@ -861,7 +861,7 @@
         "welder": {
           "type": "link",
           "label": {
-            "tr": "Kaynakçı",
+            "tr": "Welder",
             "en": "Welder"
           },
           "to": "welder",
@@ -870,7 +870,7 @@
         "wpqt_request": {
           "type": "link",
           "label": {
-            "tr": "Test talebi",
+            "tr": "Test request",
             "en": "Test request"
           },
           "to": "wpqt_request"
@@ -878,7 +878,7 @@
         "standard": {
           "type": "choice",
           "label": {
-            "tr": "Standart",
+            "tr": "Standard",
             "en": "Standard"
           },
           "options": "qualification_standards"
@@ -886,7 +886,7 @@
         "processes": {
           "type": "choice",
           "label": {
-            "tr": "Yöntemler",
+            "tr": "Processes",
             "en": "Processes"
           },
           "options": "welding_processes",
@@ -896,7 +896,7 @@
         "material_groups": {
           "type": "choice",
           "label": {
-            "tr": "Malzeme grupları",
+            "tr": "Material groups",
             "en": "Material groups"
           },
           "options": "material_groups",
@@ -905,7 +905,7 @@
         "positions": {
           "type": "choice",
           "label": {
-            "tr": "Pozisyonlar",
+            "tr": "Positions",
             "en": "Positions"
           },
           "options": "weld_positions",
@@ -914,7 +914,7 @@
         "filler_types": {
           "type": "choice",
           "label": {
-            "tr": "Dolgu türleri",
+            "tr": "Filler types",
             "en": "Filler types"
           },
           "options": "filler_types",
@@ -923,7 +923,7 @@
         "thickness_min_mm": {
           "type": "number",
           "label": {
-            "tr": "Kalınlık en az",
+            "tr": "Thickness min",
             "en": "Thickness min"
           },
           "unit": "mm"
@@ -931,7 +931,7 @@
         "thickness_max_mm": {
           "type": "number",
           "label": {
-            "tr": "Kalınlık en çok",
+            "tr": "Thickness max",
             "en": "Thickness max"
           },
           "unit": "mm"
@@ -939,7 +939,7 @@
         "dia_min_inch": {
           "type": "number",
           "label": {
-            "tr": "Çap en az",
+            "tr": "Diameter min",
             "en": "Diameter min"
           },
           "unit": "in"
@@ -947,7 +947,7 @@
         "dia_max_inch": {
           "type": "number",
           "label": {
-            "tr": "Çap en çok",
+            "tr": "Diameter max",
             "en": "Diameter max"
           },
           "unit": "in"
@@ -955,7 +955,7 @@
         "cert_date": {
           "type": "date",
           "label": {
-            "tr": "Sertifika tarihi",
+            "tr": "Certificate date",
             "en": "Certificate date"
           },
           "required": true
@@ -963,7 +963,7 @@
         "expiry_date": {
           "type": "date",
           "label": {
-            "tr": "Bitiş tarihi",
+            "tr": "Expiry date",
             "en": "Expiry date"
           },
           "required": true
@@ -971,7 +971,7 @@
         "suspended": {
           "type": "boolean",
           "label": {
-            "tr": "Askıya alındı",
+            "tr": "Suspended",
             "en": "Suspended"
           },
           "default": false
@@ -979,7 +979,7 @@
         "scope_approved_by": {
           "type": "user",
           "label": {
-            "tr": "Kapsamı onaylayan",
+            "tr": "Scope approved by",
             "en": "Scope approved by"
           },
           "roles": [
@@ -989,7 +989,7 @@
         "certificate": {
           "type": "file",
           "label": {
-            "tr": "Sertifika",
+            "tr": "Certificate",
             "en": "Certificate"
           },
           "accept": [
@@ -1031,7 +1031,7 @@
     "tester": {
       "module": "wpqt",
       "label": {
-        "tr": "Test eden",
+        "tr": "Examiner",
         "en": "Examiner"
       },
       "key": [
@@ -1049,7 +1049,7 @@
         "organisation": {
           "type": "party",
           "label": {
-            "tr": "Kuruluş",
+            "tr": "Organisation",
             "en": "Organisation"
           }
         },
@@ -1065,14 +1065,14 @@
         "accreditation_no": {
           "type": "text",
           "label": {
-            "tr": "Akreditasyon / yetki no",
+            "tr": "Accreditation no",
             "en": "Accreditation no"
           }
         },
         "certificate": {
           "type": "file",
           "label": {
-            "tr": "Yetki belgesi",
+            "tr": "Authorisation document",
             "en": "Authorisation document"
           },
           "accept": [
@@ -1086,7 +1086,7 @@
     "wpqt": {
       "module": "wpqt",
       "label": {
-        "tr": "Kaynakçı testi (WPQT)",
+        "tr": "Welder qualification test (WPQT)",
         "en": "Welder qualification test (WPQT)"
       },
       "record_type": "wpqt_request",
@@ -1095,7 +1095,7 @@
         {
           "id": "request",
           "label": {
-            "tr": "Talep",
+            "tr": "Request",
             "en": "Request"
           },
           "submit_roles": [
@@ -1106,7 +1106,7 @@
         {
           "id": "planning",
           "label": {
-            "tr": "Onay ve planlama",
+            "tr": "Approval and planning",
             "en": "Approval and planning"
           },
           "submit_roles": [
@@ -1123,7 +1123,7 @@
         {
           "id": "test_weld",
           "label": {
-            "tr": "Test kaynağı",
+            "tr": "Test weld",
             "en": "Test weld"
           },
           "submit_roles": [
@@ -1140,7 +1140,7 @@
         {
           "id": "visual",
           "label": {
-            "tr": "Gözle muayene",
+            "tr": "Visual examination",
             "en": "Visual examination"
           },
           "submit_roles": [
@@ -1154,7 +1154,7 @@
         {
           "id": "ndt_mech",
           "label": {
-            "tr": "NDT ve mekanik test",
+            "tr": "NDT and mechanical testing",
             "en": "NDT and mechanical testing"
           },
           "submit_roles": [
@@ -1176,7 +1176,7 @@
         {
           "id": "decision",
           "label": {
-            "tr": "Karar",
+            "tr": "Decision",
             "en": "Decision"
           },
           "submit_roles": [
@@ -1191,7 +1191,7 @@
         {
           "id": "certificate",
           "label": {
-            "tr": "Sertifika",
+            "tr": "Certificate",
             "en": "Certificate"
           },
           "submit_roles": [
@@ -1213,8 +1213,8 @@
         {
           "id": "site_number",
           "label": {
-            "tr": "Saha numarası",
-            "en": "Site stamp number"
+            "tr": "Welder number",
+            "en": "Welder number"
           },
           "submit_roles": [
             "welding_engineer"
@@ -1236,7 +1236,7 @@
       "id": "wpqt_create_qualification",
       "module": "wpqt",
       "label": {
-        "tr": "Sertifikadan yeterlilik kaydı aç",
+        "tr": "Create qualification from certificate",
         "en": "Create qualification from certificate"
       },
       "on": [
@@ -1265,8 +1265,8 @@
       "id": "wpqt_assign_site_no",
       "module": "wpqt",
       "label": {
-        "tr": "Saha kaynakçı numarasını ata",
-        "en": "Assign site stamp number"
+        "tr": "Assign welder number",
+        "en": "Assign welder number"
       },
       "on": [
         "step:site_number:submit"
@@ -1289,8 +1289,12 @@
       "module": "wpqt",
       "type": "grid",
       "label": {
-        "tr": "Kaynakçı testleri",
+        "tr": "Welder tests",
         "en": "Welder tests"
+      },
+      "description": {
+        "tr": "Kaynakçı testlerinin listesi. Her satırda hangi kaynakçının hangi standart, yöntem ve pozisyonda sınandığı, test edeni, planlanan tarihi ve kararı vardır.",
+        "en": "The list of welder tests. Each row has the welder, the standard, process and position tested, the examiner, the planned date and the decision."
       },
       "record_type": "wpqt_request",
       "columns": [
@@ -1321,8 +1325,12 @@
       "module": "wpqt",
       "type": "grid",
       "label": {
-        "tr": "Yeterlilikler",
+        "tr": "Qualifications",
         "en": "Qualifications"
+      },
+      "description": {
+        "tr": "Kaynakçıların yeterlilik belgeleri. Her satırda belgenin hangi yöntem, malzeme, pozisyon, kalınlık ve çapta geçerli olduğu ve ne zaman bittiği vardır.",
+        "en": "The qualification certificates of the welders. Each row has the process, material, position, thickness and diameter the certificate covers, and when it expires."
       },
       "record_type": "qualification",
       "columns": [
@@ -1355,8 +1363,12 @@
       "module": "wpqt",
       "type": "grid",
       "label": {
-        "tr": "Test edenler",
+        "tr": "Examiners",
         "en": "Examiners"
+      },
+      "description": {
+        "tr": "Kaynakçı testini yapan kişiler. Her satırda adı, kuruluşu ve akreditasyon numarası vardır.",
+        "en": "The people who carry out the welder tests. Each row has the name, organisation and accreditation number."
       },
       "record_type": "tester",
       "columns": [
@@ -1377,14 +1389,14 @@
       "module": "wpqt",
       "type": "form",
       "label": {
-        "tr": "Test talebi",
+        "tr": "Test request",
         "en": "Test request"
       },
       "record_type": "wpqt_request",
       "sections": [
         {
           "label": {
-            "tr": "Talep",
+            "tr": "Request",
             "en": "Request"
           },
           "fields": [
@@ -1406,7 +1418,7 @@
       "module": "wpqt",
       "type": "form",
       "label": {
-        "tr": "Onay ve planlama",
+        "tr": "Approval and planning",
         "en": "Approval and planning"
       },
       "record_type": "wpqt_request",
@@ -1428,14 +1440,14 @@
       "module": "wpqt",
       "type": "form",
       "label": {
-        "tr": "Test kaynağı",
+        "tr": "Test weld",
         "en": "Test weld"
       },
       "record_type": "wpqt_request",
       "sections": [
         {
           "label": {
-            "tr": "Kupon",
+            "tr": "Coupon",
             "en": "Coupon"
           },
           "fields": [
@@ -1448,14 +1460,14 @@
       "module": "wpqt",
       "type": "form",
       "label": {
-        "tr": "Gözle muayene",
+        "tr": "Visual examination",
         "en": "Visual examination"
       },
       "record_type": "wpqt_request",
       "sections": [
         {
           "label": {
-            "tr": "Sonuç",
+            "tr": "Result",
             "en": "Result"
           },
           "fields": [
@@ -1469,14 +1481,14 @@
       "module": "wpqt",
       "type": "form",
       "label": {
-        "tr": "NDT ve mekanik test",
+        "tr": "NDT and mechanical tests",
         "en": "NDT and mechanical tests"
       },
       "record_type": "wpqt_request",
       "sections": [
         {
           "label": {
-            "tr": "Sonuçlar",
+            "tr": "Results",
             "en": "Results"
           },
           "fields": [
@@ -1489,14 +1501,14 @@
       "module": "wpqt",
       "type": "form",
       "label": {
-        "tr": "Karar",
+        "tr": "Decision",
         "en": "Decision"
       },
       "record_type": "wpqt_request",
       "sections": [
         {
           "label": {
-            "tr": "Karar",
+            "tr": "Decision",
             "en": "Decision"
           },
           "fields": [
@@ -1510,14 +1522,14 @@
       "module": "wpqt",
       "type": "form",
       "label": {
-        "tr": "Sertifika",
+        "tr": "Certificate",
         "en": "Certificate"
       },
       "record_type": "wpqt_request",
       "sections": [
         {
           "label": {
-            "tr": "Sertifika",
+            "tr": "Certificate",
             "en": "Certificate"
           },
           "fields": [
@@ -1533,14 +1545,14 @@
       "module": "wpqt",
       "type": "form",
       "label": {
-        "tr": "Saha numarası",
-        "en": "Site stamp number"
+        "tr": "Welder number",
+        "en": "Welder number"
       },
       "record_type": "wpqt_request",
       "sections": [
         {
           "label": {
-            "tr": "Numara",
+            "tr": "Number",
             "en": "Number"
           },
           "fields": [

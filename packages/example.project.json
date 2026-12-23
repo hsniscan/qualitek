@@ -10,7 +10,7 @@
       {
         "id": "main_contractor",
         "label": {
-          "tr": "Ana yüklenici",
+          "tr": "Ana firma",
           "en": "Main contractor"
         },
         "kind": "main_contractor"
@@ -42,7 +42,7 @@
       {
         "id": "inspection_body_a",
         "label": {
-          "tr": "Üçüncü taraf muayene kuruluşu A",
+          "tr": "Üçüncü taraf inspection A",
           "en": "Third-party inspection body A"
         },
         "kind": "third_party"

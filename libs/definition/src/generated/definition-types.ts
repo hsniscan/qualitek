@@ -626,9 +626,13 @@ export type View =
   | (ViewScene & { readonly type: 'scene' })
   | (ViewPlan & { readonly type: 'plan' })
 
+/** What the section is for, in one or two short sentences: what is seen there and what is done. At most 300 characters in each language of the project. */
+export type ViewDescription = Readonly<Record<string, string>>
+
 export type ViewCommon = {
   readonly type?: string
   readonly label?: Label
+  readonly description?: ViewDescription
   readonly module?: ModuleRef
   /** Fields other modules added to this view (compose writes them from extend_record_types add_to_views / add_to_filters). Kept apart from the view's own content: the engine draws them as trailing columns (grid) or one section per module labelled with the module (form, detail); 'filters' only on grids. Removing a module removes its entries. */
   readonly extensions?: readonly ViewExtension[]

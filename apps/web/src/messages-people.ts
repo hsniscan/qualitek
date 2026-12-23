@@ -67,16 +67,16 @@ export const peopleTr = {
 
   party_list_heading: 'Taraflar',
   party_list_empty: 'Bu projeye henüz taraf eklenmedi.',
-  party_hint: 'Projede yer alan ana yüklenici, taşeron, işveren ya da muayene kuruluşu.',
+  party_hint: 'Projede yer alan ana firma, taşeron, işveren ya da muayene kuruluşu.',
   party_first_warning: 'İlk tarafı eklediğinizde paket kurulumu artık geri alınamaz.',
   party_add: 'Taraf ekle',
   party_add_pending: 'Taraf ekleniyor…',
   party_name_label: 'Taraf adı',
   party_kind_label: 'Taraf türü',
-  party_kind_main_contractor: 'Ana yüklenici',
+  party_kind_main_contractor: 'Ana firma',
   party_kind_subcontractor: 'Taşeron',
   party_kind_client: 'İşveren',
-  party_kind_third_party: 'Üçüncü taraf muayene',
+  party_kind_third_party: 'Üçüncü taraf inspection',
   party_change_open: 'Tarafı değiştir',
   party_limit_reached: 'Bu projede eklenebilecek taraf sayısına ulaşıldı.',
 
@@ -136,7 +136,7 @@ export const peopleTr = {
   account_owner_add_confirm_person: 'E-posta: {email}. Taraf: {parties}.',
   account_owner_add_confirm_text: 'Bu kişi bütün projeleri yönetir ve sizi de çıkarabilir.',
   account_owner_add_confirm_outside:
-    'Dikkat: Bu kişinin tarafı ana yüklenici değil. Hesap sahibi olursa bütün projelerinizi görür.',
+    'Dikkat: Bu kişinin tarafı ana firma değil. Hesap sahibi olursa bütün projelerinizi görür.',
   account_owner_remove_open: 'Sahipliği kaldır',
   account_owner_remove_pending: 'Sahiplik kaldırılıyor…',
   account_owner_remove_confirm_title: '{name} hesap sahipliğinden çıkarılsın mı?',

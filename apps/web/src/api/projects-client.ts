@@ -78,7 +78,15 @@ const menuSchema = z.object({
       discipline: z.nullable(z.string()),
       label: labelSchema,
       /** A type this page does not know is let be: it has no screen here yet. */
-      views: z.array(z.object({ id: z.string(), type: z.string(), label: labelSchema })),
+      views: z.array(
+        z.object({
+          id: z.string(),
+          type: z.string(),
+          label: labelSchema,
+          /** What the section is for; null in a project whose packages do not say it yet. */
+          description: z.nullable(labelSchema),
+        }),
+      ),
     }),
   ),
 })
@@ -121,6 +129,7 @@ export interface MenuView {
   readonly id: string
   readonly type: string
   readonly label: Label
+  readonly description: Label | null
 }
 export interface MenuModule {
   readonly id: string
