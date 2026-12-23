@@ -118,13 +118,10 @@ describe('a link to many', () => {
     expect((await ask(owner, 'crew', { sorted: true }))?.slice(0, 2)).toEqual(['J2', 'J3'])
   })
 
-  it('with a place only that one: a hidden record keeps its place, a removed link has none', async () => {
-    expect(await ask(near, 'crew[0]', { is: 'P1' })).toEqual(['J3'])
-    expect(await ask(near, 'crew[1]', { is: 'P1' })).toEqual(['J2'])
-    expect(await ask(near, 'crew[0]', { empty: true })).toContain('J2')
-    expect(await ask(owner, 'crew[0]', { is: 'P0' })).toEqual(['J2'])
-    expect(await ask(owner, 'crew[2]', { startsWith: '' })).toEqual([])
-    expect((await ask(near, 'crew[1]', { sorted: true }))?.[0]).toBe('J2')
+  it('has no place to ask for: that of P1 in J2 would tell of the hidden one before it', async () => {
+    for (const who of [near, owner])
+      for (const path of ['crew[0]', 'crew[1]', 'crew[1].name'])
+        expect(await ask(who, path, { empty: true }), path).toBeNull()
   })
 })
 
@@ -170,7 +167,7 @@ describe('steps that end where nobody may look', () => {
   it('no grant for the target: every value is empty', async () => {
     const grant = near.record('job', 'read')
     if (grant === null) throw new Error('no grant')
-    const at = { item: null, index: null, slots: false }
+    const at = { item: null, index: null }
     const steps: QueryStep[] = [
       { type: 'job', path: 'doc', ...at, grant },
       { type: 'doc', path: null, ...at, grant: null },

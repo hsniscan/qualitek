@@ -9,6 +9,7 @@ import { RecordGrant } from '../src/access/grant.ts'
 import { coveredSets } from '../src/access/row-filter.ts'
 import { access, TYPES } from './db/definition.ts'
 import type { TypeName } from './db/definition.ts'
+import { access as readAccess } from './db/read-world.ts'
 import { STORE } from './db/reader.ts'
 import { textOf } from './db/world.ts'
 import { sourceWords } from './source-words.ts'
@@ -257,15 +258,16 @@ describe('a grant made by hand', () => {
 })
 
 describe('a value read through links', () => {
+  const reader = readAccess(['near'])
   const query = (path: string): ReturnType<typeof valueQuery> => {
-    const grant = own.record('job', 'read')
-    const steps = grant && queryPath(own, grant, path)
+    const grant = reader.record('job', 'read')
+    const steps = grant && queryPath(reader, grant, path)
     if (steps === null) throw new Error('unknown field')
     return valueQuery(steps, AT, STORE)
   }
 
   it('is looked up in a set, asked of no row on its own', () => {
-    const { some, empty, value } = query('crew[1].name')
+    const { some, empty, value } = query('places[1].name')
     for (const part of [some('r', (v) => v as never), empty('r'), value('r')]) {
       const text = flat(textOf(part).text)
       expect(text.match(/"r"\./gu), text).toHaveLength(1)
@@ -276,10 +278,10 @@ describe('a value read through links', () => {
     expect(flat(textOf(value('r')).text)).toMatch(/^\(\( select jsonb_object_agg/u)
   })
 
-  it('the place in a list is worked out for all records at once', () => {
-    const text = textOf(query('crew[1].name').empty('r')).text
-    expect(text).toContain('array_agg')
-    expect(text).not.toMatch(/count\(/u)
+  it('the place is the number the link says, never counted among the others', () => {
+    const text = textOf(query('places[1].name').empty('r')).text
+    expect(text).toMatch(/k\.position = \$\d+/u)
+    expect(text).not.toMatch(/array_agg|count\(|order by/u)
   })
 })
 

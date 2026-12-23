@@ -322,7 +322,7 @@ Bağlantı her zaman iki yönlüdür ve toplanan değer bir bağlantı üzerinde
 - Yer sayısı `max`, yerlerin numarası 0 ile `max - 1` arasıdır. `alan[i]` i numaralı yerdeki kayıttır: `welders[0]` birinci sıra, `welders[3]` dördüncü sıradır. Yer boşsa değer de boştur; **boş yer kapanmaz**, sonraki sıradaki onun yerine geçmez.
 - Bir yerde tek kayıt durur; aynı kayıt birden çok yerde durabilir.
 - `slots` olmayan çoklu bağlantıda `alan[i]`, bağlı kayıtların sıradaki i. öğesidir: baştaki çıkarılınca ötekiler öne kayar, aynı kayıt iki kez bağlanamaz (bağın ek alanı yoksa).
-- `alan[i]` ve `alan[i].sonrası`; koşulda, süzgeçte ve içe aktarma sütununda her çoklu bağlantıda yazılır. **Gösterilen, sıralanan ve kırılım yapılan yerde** (aşağıdaki "Tek yerin gösterilmesi") yalnız `slots` taşıyan alanda yazılır.
+- `alan[i]` ve `alan[i].sonrası`; koşulda, süzgeçte ve içe aktarma sütununda her çoklu bağlantıda yazılır. **Gösterilen, sıralanan ve kırılım yapılan yerde** (aşağıdaki "Tek yerin gösterilmesi") yalnız `slots` taşıyan alanda yazılır. Kişinin süzgeci ve bir görünümün hazır süzgeci de onu yalnız orada sorabilir: sırasız bağda numara, kişinin görmediği bağları da sayardı (karar 0019, "5-3b-1'in notları").
 - `shares` ve `each` yerlere değil bağlı kayıtlara bakar.
 
 Doğrulayıcının kuralları (iki dilde aynı):

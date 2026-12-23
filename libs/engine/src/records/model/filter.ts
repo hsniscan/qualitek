@@ -10,7 +10,7 @@ import type { Condition, FieldOp, Operand } from './condition.ts'
 import { rowId } from './ids.ts'
 import { LIMITS } from './limits.ts'
 import type { ReadAs, RecordField } from './types.ts'
-import { cleanText, isLonger, withoutJoiners } from './text.ts'
+import { cleanText, isLonger, isStorable, withoutJoiners } from './text.ts'
 import { checkDay, checkMoment } from './times.ts'
 
 export interface FilterField {
@@ -64,7 +64,7 @@ function fits(op: FieldOp, as: ReadAs): boolean {
 }
 
 const isShort = (raw: unknown): raw is string =>
-  typeof raw === 'string' && !isLonger(raw, LIMITS.text)
+  typeof raw === 'string' && !isLonger(raw, LIMITS.text) && isStorable(raw)
 
 const REFERENCE = /^(?:settings|this)\./u
 

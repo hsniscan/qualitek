@@ -4,16 +4,19 @@
 // has said yes. That the statements run too is held over HTTP (apps/api/src/records/records.db.test.ts).
 import { describe, expect, it } from 'vitest'
 import type { ScopedDb } from '@qualitek/db/query'
+import { accessModel } from '@qualitek/definition'
 import type { JsonObject } from '@qualitek/definition'
 import {
   compileAccess,
   compileRecords,
   effectiveAccess,
+  LIMITS,
   listRecords,
   viewDefinition,
 } from '../src/index.ts'
 import type { CompiledAccess, CompiledRecords, ListRequest } from '../src/index.ts'
 import type { Runs } from '../src/access/readiness.ts'
+import { fieldAtStep } from '../src/access/path-type.ts'
 import { queryPath } from '../src/access/query.ts'
 import { person, readRealDefinition } from './support.ts'
 import { JOB_VIEW, withJobView } from './view-fixture.ts'
@@ -90,5 +93,41 @@ describe('what a table shows, sorts and filters by the list takes, and no more',
     for (const one of ['updated_by not_sortable', 'updated_by not_filterable'])
       expect([...refused]).toContain(one)
     expect([...refused]).toContain('readings not_filterable')
+  })
+})
+
+describe('the paths of the ready packages', () => {
+  const definition = readRealDefinition()
+  const model = accessModel(definition)
+  /** Every text of the definition that may be a path of more than one name, or name a place. */
+  const written = new Set(
+    Array.from(
+      JSON.stringify(definition).matchAll(/"-?([a-z][a-z0-9_[\]]*(?:\.[a-z0-9_[\]]+)*)"/gu),
+      ([, path = '']) => path,
+    ),
+  )
+  const paths = [...model.recordTypes.keys()].flatMap((type) =>
+    [...written]
+      .filter((path) => /[.[]/u.test(path))
+      .flatMap((path) => {
+        const steps = model.steps(type, path)
+        return steps === undefined || steps.length === 0 ? [] : [{ type, path, steps }]
+      }),
+  )
+
+  it('can all be asked for: none is too long, and none names a place that has no number', () => {
+    const { compiled } = DEFINITIONS['the ready packages']
+    expect(paths.map(({ path }) => path)).toContain('welders[0]')
+    const lost = paths.filter(({ type, path }) => compiled.steps(type, path) === undefined)
+    expect(lost.map(({ type, path }) => `${type}.${path}`)).toEqual([])
+  })
+
+  it('leave at least one link to spare', () => {
+    const links = paths.map(
+      ({ steps }) => steps.filter((step) => fieldAtStep(model, step)?.kind === 'link').length,
+    )
+    const longest = Math.max(...links)
+    expect(longest).toBeGreaterThan(0)
+    expect(longest + 1).toBeLessThanOrEqual(LIMITS.pathLinks)
   })
 })

@@ -3,6 +3,7 @@
  * list asks by it what may be sorted and filtered (UNSORTED and UNFILTERED, view-definition.ts): one answer for both.
  */
 import type { AccessField, AccessModel, AccessStep } from '@qualitek/definition'
+import { LIMITS } from '../records/model/limits.ts'
 
 export function fieldAtStep(
   { recordTypes }: AccessModel,
@@ -11,6 +12,24 @@ export function fieldAtStep(
   const [head = '', part] = path.split('.')
   const field = recordTypes.get(type)?.fields.get(head)
   return part === undefined ? field : field?.inner.get(part)
+}
+
+/**
+ * The paths of the model that can be asked for; to everybody the others are what a path that does not exist is.
+ *
+ *  - A place ('welds[5]') only of a link whose places are numbered (`slots`). In another the links are counted, and the
+ *    place of one the person sees would tell how many they do not see stand before it.
+ *  - Through no more than LIMITS.pathLinks links: each is one more level in the statement, and a type that is linked to
+ *    itself has paths of any length.
+ */
+export function pathsToAsk(model: AccessModel): AccessModel['steps'] {
+  return (type, path) => {
+    const steps = model.steps(type, path)
+    if (steps === undefined) return undefined
+    const links = steps.filter((step) => fieldAtStep(model, step)?.kind === 'link')
+    const isCounted = links.some((step) => step.index !== null && !fieldAtStep(model, step)?.slots)
+    return isCounted || links.length > LIMITS.pathLinks ? undefined : steps
+  }
 }
 
 /** The type as the schema calls it; what is counted or added up is a number. */

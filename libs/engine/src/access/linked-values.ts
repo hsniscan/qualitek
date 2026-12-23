@@ -54,19 +54,14 @@ function fieldValue<T>(
 }
 
 /**
- * The links of a field as (from_id, to_id); with `index` only the one in that place of its record, from 0. A link to a
- * record that is not seen keeps its place. Where the places are numbered the link says its own: when the first one is
- * emptied, the second does not become the first. Otherwise the links are counted. The places of all records are then
- * worked out at once and not compared in a condition: how many rows one leaves the database cannot guess, and a wrong
- * guess takes seconds.
+ * The links of a field as (from_id, to_id); with `index` only the one in that place of its record, from 0. The link says
+ * its place itself: when the first one is emptied, the second does not become the first. Only a link whose places are
+ * numbered is asked for one (pathsToAsk, path-type.ts).
  */
-function linksOf(field: string, { index, slots }: QueryStep, at: InProject): Fragment {
+function linksOf(field: string, { index }: QueryStep, at: InProject): Fragment {
   const links = sql`from record_link k where ${liveLink('k', field, at)}`
   if (index === null) return sql`select k.from_id, k.to_id ${links}`
-  if (slots) return sql`select k.from_id, k.to_id ${links} and k.position = ${index}`
-  return sql`
-    select k.from_id, (array_agg(k.to_id order by k.position, k.id))[${index + 1}::int] as to_id
-      ${links} group by k.from_id`
+  return sql`select k.from_id, k.to_id ${links} and k.position = ${index}`
 }
 
 /**

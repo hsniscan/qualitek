@@ -5,6 +5,8 @@ export const LIMITS = {
   longText: 10_000,
   key: 500,
   path: 200,
+  /** Links a path goes through or ends at. The longest in the ready packages has two. */
+  pathLinks: 4,
   /** A text may come with this many times its length in white space around it; more is not even cleaned. */
   untrimmed: 4,
   /** A number stays below this, on both sides of zero: JSON and the language keep every whole number up to there. */

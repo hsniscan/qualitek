@@ -9,7 +9,7 @@ import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { innerPaths, pathsOf, visiblePaths } from './hiding.ts'
 import { laterFields } from './later.ts'
 import { compileMenu } from './menu-compile.ts'
-import { pathTypes } from './path-type.ts'
+import { pathsToAsk, pathTypes } from './path-type.ts'
 import { roleNeedsParty, roleProblem } from './role.ts'
 import type {
   AccessProblem,
@@ -161,19 +161,20 @@ export function compileAccess(source: JsonObject): CompiledAccess {
         : [{ kind: 'role_broken', role: id, reason }]
     return { id, problems, role: reason === undefined ? compileRole(ctx, id, def) : null }
   })
+  const asked: AccessModel = { ...model, steps: pathsToAsk(model) }
   const read = {
     types: new Map(
       types.map(([t, recordType]) => [t, compileType(recordType, ways.get(t)?.assignable ?? [])]),
     ),
-    steps: model.steps,
+    steps: asked.steps,
   }
   const { menu, problems } = compileMenu(definition, read)
-  const views = compileTables(definition, model, menu)
+  const views = compileTables(definition, asked, menu)
   return Object.freeze({
     modules,
     roles: new Map(roles.map((r) => [r.id, r.role])),
     ...read,
-    typeAt: pathTypes(model),
+    typeAt: pathTypes(asked),
     menu,
     tables: views.tables,
     problems: [

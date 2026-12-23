@@ -1,8 +1,9 @@
 // Which fields a list may be filtered, sorted and searched by (decision 0014 §9, §10): a field not seen on every row
 // answers like one that does not exist, and a value read through a link carries the scope of its target.
 import { describe, expect, it } from 'vitest'
-import { compileAccess, effectiveAccess, queryPath } from '../src/index.ts'
+import { compileAccess, effectiveAccess, LIMITS, queryPath } from '../src/index.ts'
 import type { Access, QueryStep } from '../src/index.ts'
+import { isShown } from '../src/access/query.ts'
 import { as, change, DEFINITION, owner, person, role } from './support.ts'
 
 const query = (
@@ -24,6 +25,11 @@ function steps(access: Access, type: string, path: string): string[] | null {
     return `${s.type}.${s.path ?? '(key)'} ${roles}`
   })
 }
+
+const NUMBERED = { at: ['record_types', 'job', 'fields', 'crew', 'slots'], set: true }
+const PLACES = compileAccess(change(DEFINITION, NUMBERED))
+/** The same people where the places of the crew are numbered. */
+const inPlaces = (roleKey: string): Access => effectiveAccess(PLACES, person([roleKey]))
 
 describe('queryPath', () => {
   it('a field of the record itself', () => {
@@ -59,7 +65,10 @@ describe('queryPath', () => {
 
   it('a value through a link carries the grant of the target', () => {
     expect(steps(as('sub'), 'job', 'doc.title')).toEqual(['job.doc sub', 'doc.title sub'])
-    expect(steps(as('sub'), 'job', 'crew[0].name')).toEqual(['job.crew sub', 'person.name sub'])
+    expect(steps(inPlaces('sub'), 'job', 'crew[0].name')).toEqual([
+      'job.crew sub',
+      'person.name sub',
+    ])
     expect(steps(as('sub'), 'sheet', 'jobs.doc.title')).toEqual([
       'sheet.jobs sub',
       'job.doc sub',
@@ -128,9 +137,41 @@ describe('queryPath', () => {
     expect(steps(as('sub'), 'job', 'origin.origin.cost')).toBeNull()
   })
 
+  // counted among all the links, the place of one that is seen would say how many are not (audit of 5-3b-1)
+  it('a place of a link without numbers is asked by nobody, and is no column either', () => {
+    for (const access of [as('sub'), as('boss'), owner]) {
+      const grant = access.record('job', 'read')
+      const sheets = access.record('sheet', 'read')
+      if (grant === null || sheets === null) throw new Error('no grant')
+      for (const path of ['crew[0]', 'crew[5]', 'crew[0].name', 'origin.crew[0].name']) {
+        expect(steps(access, 'job', path), path).toBeNull()
+        expect(isShown(access, grant, path), path).toBe(false)
+        expect(access.compiled.typeAt('job', path), path).toBeUndefined()
+      }
+      expect(isShown(access, sheets, 'jobs[1]')).toBe(false)
+      expect(isShown(access, grant, 'crew.name')).toBe(true)
+    }
+  })
+
+  it('a path goes through four links and no further', () => {
+    const through = (links: number, rest = ''): string =>
+      `${Array.from({ length: links }, () => 'origin').join('.')}${rest}`
+    expect(LIMITS.pathLinks).toBe(4)
+    for (const access of [as('sub'), owner]) {
+      const grant = access.record('job', 'read')
+      if (grant === null) throw new Error('no grant')
+      for (const rest of ['', '.note']) {
+        expect(steps(access, 'job', through(4, rest))).toHaveLength(5)
+        expect(isShown(access, grant, through(4, rest))).toBe(true)
+        expect(steps(access, 'job', through(5, rest))).toBeNull()
+        expect(isShown(access, grant, through(5, rest))).toBe(false)
+      }
+    }
+  })
+
   it('says which item and which place of a list is asked', () => {
     const places = (path: string): unknown =>
-      query(as('boss'), 'job', path)?.map((s) => [s.path, s.item, s.index])
+      query(inPlaces('boss'), 'job', path)?.map((s) => [s.path, s.item, s.index])
     expect(places('k1.result')).toEqual([['checks.result', 'k1', null]])
     expect(places('k2.result')).toEqual([['checks.result', 'k2', null]])
     expect(places('crew[1].name')).toEqual([
@@ -154,6 +195,7 @@ describe('queryPath', () => {
     const compiled = compileAccess(
       change(
         DEFINITION,
+        NUMBERED,
         { at: ['roles', 'blind'], set: role({ records, hidden_fields: { job: ['crew'] } }) },
         { at: ['roles', 'nameless'], set: role({ records, hidden_fields: { person: ['name'] } }) },
       ),
@@ -167,8 +209,11 @@ describe('queryPath', () => {
     expect(steps(nameless, 'job', 'crew[0]')).toHaveLength(2)
     expect(steps(nameless, 'job', 'crew[0].name')).toBeNull()
     // the lab sees the field and no person: neither a place nor what is in it says more than the whole field
-    expect(steps(as('lab'), 'job', 'crew[1]')).toEqual(['job.crew lab', 'person.(key) nobody'])
-    expect(steps(as('lab'), 'job', 'crew[1].name')).toBeNull()
+    expect(steps(inPlaces('lab'), 'job', 'crew[1]')).toEqual([
+      'job.crew lab',
+      'person.(key) nobody',
+    ])
+    expect(steps(inPlaces('lab'), 'job', 'crew[1].name')).toBeNull()
   })
 
   it('an export is asked by the permits of the export, on the linked records too', () => {

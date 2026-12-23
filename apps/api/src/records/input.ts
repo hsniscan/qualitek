@@ -1,7 +1,7 @@
 // The bodies of the list and of its number (decision 0019 §1): their form and how much they may ask
 // for. Whether a field may be asked for, and what a filter says, only the engine knows: it answers
 // with a code of its own (outcomes.ts).
-import type { ListRequest } from '@qualitek/engine'
+import { isStorable, type ListRequest } from '@qualitek/engine'
 import { z } from 'zod'
 import type { Validated } from '../projects/project-route.ts'
 
@@ -30,7 +30,8 @@ const wholeNumber = (min: number, max: number): z.ZodNumber => z.number().int().
 
 const COUNTED = {
   filter: z.unknown().optional(),
-  search: z.string().max(LIST_LIMITS.search).optional(),
+  // a text the database cannot hold stands in no number, and asking it would be an error there
+  search: z.string().max(LIST_LIMITS.search).refine(isStorable).optional(),
   deleted: z.boolean().default(false),
 }
 // Strict: a mistyped `filter` would otherwise give every record, and nobody would see that it did.
