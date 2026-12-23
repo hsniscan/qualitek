@@ -1,5 +1,6 @@
 // The HTTP layer of accounts and projects with a scripted store and a fake scope runner. The same
 // flows against a real database are in projects.db.test.ts and scope.db.test.ts.
+import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import type { ScopeRequest } from '@qualitek/db/query'
@@ -61,6 +62,10 @@ function recorder(over: Partial<ProjectStore> = {}): { store: ProjectStore; rec:
     myProjects: (hash) => {
       rec.calls.push('myProjects')
       return inner.myProjects(hash)
+    },
+    canCreateAccount: (hash) => {
+      rec.calls.push('canCreateAccount')
+      return inner.canCreateAccount(hash)
     },
   }
   return { store, rec }
@@ -124,6 +129,7 @@ describe('every route needs a session', () => {
 describe('GET /api/projects', () => {
   it('joins the two lists by account in the database order and skips an orphan project', async () => {
     const { app, rec } = appWith({
+      canCreateAccount: () => Promise.resolve(true),
       myAccounts: () =>
         Promise.resolve([
           { id: A2, name: 'Zeta', status: 'suspended', role: 'owner' },
@@ -159,6 +165,7 @@ describe('GET /api/projects', () => {
       success: true,
       error: null,
       data: {
+        canCreateAccount: true,
         accounts: [
           {
             id: A2,
@@ -189,8 +196,26 @@ describe('GET /api/projects', () => {
         ],
       },
     })
-    expect(rec.calls).toEqual(['myAccounts', 'myProjects'])
+    expect(rec.calls).toEqual(['canCreateAccount', 'myAccounts', 'myProjects'])
   })
+
+  it.each([true, false])(
+    'says whether the person can create an account as the database answers it: %s',
+    async (answer) => {
+      const asked: Buffer[] = []
+      const { app } = appWith({
+        canCreateAccount: (hash) => {
+          asked.push(hash)
+          return Promise.resolve(answer)
+        },
+        myAccounts: () => Promise.resolve([]),
+        myProjects: () => Promise.resolve([]),
+      })
+      const res = await call(app, '/api/projects', { cookie: COOKIE })
+      expect(await json(res)).toMatchObject({ data: { canCreateAccount: answer, accounts: [] } })
+      expect(asked).toEqual([createHash('sha256').update(Buffer.from(TOKEN, 'base64url')).digest()])
+    },
+  )
 
   it('a status or role outside the documented sets is a 500, never passed on', async () => {
     const { createPgProjectStore } = await import('./project-store.ts')
@@ -204,6 +229,7 @@ describe('GET /api/projects', () => {
     ] as const) {
       const store = createPgProjectStore(rows(status, role) as never)
       const { app } = appWith({
+        canCreateAccount: () => Promise.resolve(true),
         myAccounts: store.myAccounts,
         myProjects: () => Promise.resolve([]),
       })
@@ -215,6 +241,7 @@ describe('GET /api/projects', () => {
 
   it('an owner of an active account may create projects', async () => {
     const { app } = appWith({
+      canCreateAccount: () => Promise.resolve(false),
       myAccounts: () => Promise.resolve([{ id: A1, name: 'A', status: 'active', role: 'owner' }]),
       myProjects: () => Promise.resolve([]),
     })

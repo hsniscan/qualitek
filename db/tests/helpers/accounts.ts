@@ -5,7 +5,10 @@ import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { key32, register } from './auth.ts'
 
-/** The five functions of 0008 the application role may run, with their identity arguments. */
+/**
+ * The five functions of 0008 and the one of 0025 the application role may run, with their identity
+ * arguments.
+ */
 export const ACCOUNT_FUNCTIONS: Readonly<Record<string, string>> = {
   app_account_create: 'p_token_hash bytea, p_account_id uuid, p_name text',
   app_project_create:
@@ -14,12 +17,14 @@ export const ACCOUNT_FUNCTIONS: Readonly<Record<string, string>> = {
   app_my_accounts: 'p_token_hash bytea',
   app_my_projects: 'p_token_hash bytea',
   app_project_access: 'p_token_hash bytea, p_project_id uuid',
+  app_account_can_create: 'p_token_hash bytea',
 }
 
-/** Private helpers of 0008: neither the application nor PUBLIC may run them. */
+/** Private helpers of 0008 and 0025: neither the application nor PUBLIC may run them. */
 export const ACCOUNT_HELPERS: Readonly<Record<string, string>> = {
   app_session_user_id: 'p_token_hash bytea',
   app_can_see_project: 'p_user uuid, p_project_id uuid',
+  app_account_cap: '',
 }
 
 /** The pure label rule of 0008: the application may run it (CHECK constraints call it). */
@@ -35,8 +40,9 @@ export const OWNER_CANNOT_BYPASS = 'QK011'
  */
 export const READ_COMMITTED_REQUIRED = 'QK012'
 
-/** Caps written in 0010 (decision 0011, "Sonradan karara bağlananlar" 4). */
-export const ACCOUNTS_PER_USER = 3
+/** The cap of app_account_cap (0025, decision 0017 §8); it was 3 in 0010. */
+export const ACCOUNTS_PER_USER = 1
+/** The cap written in 0010 (decision 0011, "Sonradan karara bağlananlar" 4). */
 export const PROJECTS_PER_ACCOUNT = 10
 
 export interface User {
@@ -108,6 +114,41 @@ export async function newAccount(
   const r = await accountCreate(client, user.token, name)
   if (r.outcome !== 'created' || r.account_id === null) throw new Error(`account: ${r.outcome}`)
   return r.account_id
+}
+
+/**
+ * The rows app_account_create writes (a test compares the two), inserted by the owner: for tests in
+ * which one person has more accounts than the cap allows.
+ */
+export async function accountRow(
+  owner: pg.ClientBase,
+  userId: string,
+  name = 'Örnek Firma Hesabı',
+): Promise<string> {
+  const id = randomUUID()
+  await owner.query(
+    `with a as (insert into account (id, name, created_by) values ($1, $2, $3))
+     insert into account_member (account_id, user_id, account_role, created_by)
+     values ($1, $3, 'owner', $3)`,
+    [id, name, userId],
+  )
+  return id
+}
+
+/** What the page is told: whether the person could create an account now (0025). */
+export async function canCreateAccount(
+  client: pg.ClientBase,
+  token: Buffer | null,
+): Promise<boolean | null> {
+  const r = await client.query<{ answer: boolean | null }>(
+    'select app_account_can_create($1) as answer',
+    [token],
+  )
+  const row = r.rows[0]
+  if (r.rows.length !== 1 || row === undefined) {
+    throw new Error('app_account_can_create: not one row')
+  }
+  return row.answer
 }
 
 export interface ProjectArgs {

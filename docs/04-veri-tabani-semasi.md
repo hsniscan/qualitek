@@ -65,9 +65,10 @@ Deneme sayaçları (`auth_throttle`); e-postaya bağlı anahtarları veri taban�
 - `login_ip`: adres anahtarı, 15 dakikada 100 yanlış deneme.
 - `invite_miss`: adres anahtarı, 15 dakikada 30 bulunmayan davet anahtarı (0016). Yalnız davet bulunamayınca sayılır ve bakılır; geçerli bağlantıyı durdurmaz.
 
-**Hesap ve proje işlevleri.** Firma hesabı ve proje açma, listeleme ve projeye girme sorusu beş `SECURITY DEFINER` işlevle yapılır (göç `0008_accounts_projects.sql`, ayrıntı `docs/kararlar/0011-hesap-proje-ve-kapsam.md`). Hepsi oturum özetini alır, kullanıcıyı kendisi bulur; geçersiz girdi `QK010` ile reddedilir:
+**Hesap ve proje işlevleri.** Firma hesabı ve proje açma, listeleme ve projeye girme sorusu altı `SECURITY DEFINER` işlevle yapılır (göç `0008_accounts_projects.sql`; `app_account_can_create` `0025_one_account_per_user.sql`; ayrıntı `docs/kararlar/0011-hesap-proje-ve-kapsam.md`). Hepsi oturum özetini alır, kullanıcıyı kendisi bulur; geçersiz girdi `QK010` ile reddedilir:
 
-- `app_account_create(p_token_hash, p_account_id, p_name)`: hesabı ve sahibin üyelik satırını açar; kişi başına en çok 3 hesap (göç `0010_account_project_caps.sql`; önce 20'ydi); aynı kimlikle tekrar `replayed` ya da `conflict`.
+- `app_account_create(p_token_hash, p_account_id, p_name)`: hesabı ve sahibin üyelik satırını açar; kişi başına en çok 1 hesap (göç `0025_one_account_per_user.sql`, sayı uygulamaya kapalı `app_account_cap` işlevinde; 0010'da 3'tü); açtığı her hesap sayılır, ortak sahiplik sayılmaz; aynı kimlikle tekrar `replayed` ya da `conflict`.
+- `app_account_can_create(p_token_hash)`: kişi şimdi hesap açabilir mi, evet ya da hayır; yalnız ekran için, yazmaz ve kilit almaz (karar 0017 §8).
 - `app_project_create(p_token_hash, p_project_id, p_account_id, p_name, p_code, p_timezone)`: yalnız etkin hesabın sahibi; hesap başına en çok 10 proje (0010; önce 200'dü); açanı rolsüz proje üyesi yapar.
 - `app_my_accounts(p_token_hash)`: kişinin üyesi olduğu hesaplar ve görebildiği projelerin hesapları.
 - `app_my_projects(p_token_hash)`: görünürlük kuralına göre projeler (hesap sahibi bütün projeleri, öteki kişi etkin üyesi olduklarını; hesap etkin olmalı).

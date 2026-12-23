@@ -186,7 +186,7 @@ describe('constraints and privileges as the application role (group 5)', () => {
 })
 
 describe('catalog (group 7)', () => {
-  it('the five functions are allowlisted with their exact identity arguments', async () => {
+  it('the six functions are allowlisted with their exact identity arguments', async () => {
     for (const name of NEW_FUNCTIONS) expect(APP_OBJECT_ALLOWLIST[name], name).toBeTruthy()
     expect(APP_OBJECT_ALLOWLIST[LABEL_FUNCTION]).toBeTruthy()
     const r = await owner.query<{
@@ -208,7 +208,7 @@ describe('catalog (group 7)', () => {
     }
   })
 
-  it('the application can execute exactly the six auth functions, these five, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023 and the label rule', async () => {
+  it('the application can execute exactly the six auth functions, these six, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023 and the label rule', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -232,7 +232,7 @@ describe('catalog (group 7)', () => {
     expect(await appObjectExposureProblems(owner, appUser)).toEqual([])
   })
 
-  it('PUBLIC may run none of the five, one that a later migration made again included', async () => {
+  it('PUBLIC may run none of the six, one that a later migration made again included', async () => {
     const r = await owner.query<{ proname: string; pub: boolean }>(
       `select proname, has_function_privilege('public', oid, 'EXECUTE') as pub from pg_proc
         where pronamespace = 'public'::regnamespace and proname = any($1::text[])
@@ -271,7 +271,8 @@ describe('catalog (group 7)', () => {
           definer: false,
           app: false,
           pub: false,
-          vol: 's',
+          // The cap is a number written in its function; the others read tables.
+          vol: proname === 'app_account_cap' ? 'i' : 's',
         })),
     )
     const label = await owner.query<{ definer: boolean; pub: boolean; vol: string }>(
@@ -289,7 +290,7 @@ describe('catalog (group 7)', () => {
         where pronamespace = 'public'::regnamespace and proname = any($1::text[])`,
       [[...Object.keys(ACCOUNT_FUNCTIONS), ...Object.keys(ACCOUNT_HELPERS), 'qualitek_label_ok']],
     )
-    expect(r.rows).toHaveLength(8)
+    expect(r.rows).toHaveLength(10)
   })
 
   it('the writers are VOLATILE, the readers STABLE', async () => {
@@ -304,6 +305,7 @@ describe('catalog (group 7)', () => {
       app_my_accounts: 's',
       app_my_projects: 's',
       app_project_access: 's',
+      app_account_can_create: 's',
     })
   })
 
@@ -347,6 +349,8 @@ describe('catalog (group 7)', () => {
         'has_definition',
         'current_definition_id',
       ],
+      // One boolean, no columns.
+      app_account_can_create: [],
     })
     for (const column of r.rows.flatMap((row) => row.outputs)) {
       expect(column).not.toMatch(/password|mfa|token|hash|email/)

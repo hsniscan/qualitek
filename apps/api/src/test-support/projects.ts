@@ -93,8 +93,17 @@ export interface ListedAccount {
   }[]
 }
 
-export async function listProjects(app: Hono, user: TestUser): Promise<readonly ListedAccount[]> {
+interface ProjectList {
+  readonly canCreateAccount: boolean
+  readonly accounts: readonly ListedAccount[]
+}
+
+/** The whole answer of GET /api/projects. */
+export async function projectList(app: Hono, user: TestUser): Promise<ProjectList> {
   const res = await call(app, '/api/projects', { cookie: user.cookie })
   if (res.status !== 200) throw new Error(`list: ${String(res.status)}`)
-  return ((await res.json()) as { data: { accounts: ListedAccount[] } }).data.accounts
+  return ((await res.json()) as { data: ProjectList }).data
 }
+
+export const listProjects = async (app: Hono, user: TestUser): Promise<readonly ListedAccount[]> =>
+  (await projectList(app, user)).accounts

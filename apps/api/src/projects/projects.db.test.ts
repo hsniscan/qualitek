@@ -9,6 +9,7 @@ import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
 import {
   asOwner,
   listProjects,
+  projectList,
   newAccount,
   newProject,
   postAccount,
@@ -255,18 +256,13 @@ describe('creating accounts and projects', () => {
     expect(sameCode.status).toBe(409)
     expect(await sameCode.json()).toEqual(failure('code_taken'))
 
-    // 10 projects in the account (p1 and 9 more) and 3 accounts created by the user (a1 and 2
-    // more), made by the owner.
+    // 10 projects in the account (p1 and 9 more, made by the owner); a1 is the one account a
+    // person can create.
     await asOwner(harness().db, [
       [
         `insert into project (account_id, name, timezone, created_by)
          select $1, 'Doldurma ' || g, 'UTC', $2 from generate_series(1, 9) g`,
         [a1, u1.id],
-      ],
-      [
-        `insert into account (name, created_by)
-         select 'Doldurma ' || g, $1 from generate_series(1, 2) g`,
-        [u1.id],
       ],
     ])
     const fullAccount = await postProject(app, u1, a1, {
@@ -280,6 +276,51 @@ describe('creating accounts and projects', () => {
     const fullUser = await postAccount(app, u1, { id: randomUUID(), name: 'Fazla Firma' })
     expect(fullUser.status).toBe(409)
     expect(await fullUser.json()).toEqual(failure('limit_reached'))
+  })
+
+  it('one account per person: the list says so, and a repeated request still finds it', async () => {
+    const { app } = harness().app()
+    const user = await registerUser(app)
+    expect(await projectList(app, user)).toEqual({ canCreateAccount: true, accounts: [] })
+
+    // Two forms at once: one account is made, and the other form is told why there is no second.
+    const bodies = ['Bir', 'İki'].map((name) => ({ id: randomUUID(), name }))
+    const answers = await Promise.all(bodies.map((body) => postAccount(app, user, body)))
+    expect(answers.map((res) => res.status).toSorted()).toEqual([201, 409])
+    const made = bodies[answers.findIndex((res) => res.status === 201)] ?? { id: '', name: '' }
+    const refused = answers.find((res) => res.status === 409)
+    expect(await refused?.json()).toEqual(failure('limit_reached'))
+    expect(await projectList(app, user)).toMatchObject({
+      canCreateAccount: false,
+      accounts: [{ id: made.id, name: made.name, role: 'owner' }],
+    })
+
+    // The answer was lost and the same form is sent again: the same account, not a refusal.
+    const again = await postAccount(app, user, made)
+    expect(again.status).toBe(200)
+    expect(await again.json()).toMatchObject({ data: { account: { id: made.id } } })
+    expect((await postAccount(app, user, { id: randomUUID(), name: 'Üç' })).status).toBe(409)
+    expect((await projectList(app, user)).accounts).toHaveLength(1)
+  })
+
+  it('an account of somebody else, shared or owned, leaves the right to create one', async () => {
+    const { app } = harness().app()
+    const boss = await registerUser(app)
+    const partner = await registerUser(app)
+    const accountId = await newAccount(app, boss, 'Ortak Firma')
+    await asOwner(harness().db, [
+      [
+        `insert into account_member (account_id, user_id, account_role, created_by)
+         values ($1, $2, 'owner', $3)`,
+        [accountId, partner.id, boss.id],
+      ],
+    ])
+    expect(await projectList(app, partner)).toMatchObject({
+      canCreateAccount: true,
+      accounts: [{ id: accountId, role: 'owner' }],
+    })
+    await newAccount(app, partner, 'Kendi Firması')
+    expect((await projectList(app, partner)).canCreateAccount).toBe(false)
   })
 
   it('validates every field and rule; the database decides which time zones exist', async () => {
@@ -573,7 +614,8 @@ const median = (values: readonly number[]): number => {
 // The caps (3 accounts, 10 projects) bound what one user creates, not what they see: other firms'
 // accounts and projects come on top. The second size keeps the old, much larger list measured.
 describe.each([
-  { accountCount: 3, projectCount: 10 },
+  // What one person can create; then far more, which is what other accounts can share with them.
+  { accountCount: 1, projectCount: 10 },
   { accountCount: 20, projectCount: 200 },
 ])('speed (decision 0011 §7): $accountCount × $projectCount', ({ accountCount, projectCount }) => {
   it('lists the projects and reads one quickly', async () => {

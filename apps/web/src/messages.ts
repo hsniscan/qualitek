@@ -67,7 +67,11 @@ const tr = {
   account_create_pending: 'Firma hesabı oluşturuluyor…',
   account_name_label: 'Firma hesabı adı',
   account_name_hint: 'Şirketinizin ya da ekibinizin adı.',
-  account_limit_reached: 'Açabileceğiniz firma hesabı sayısına ulaştınız.',
+  account_limit_title: 'Yeni bir firma hesabı açamıyorsunuz.',
+  account_limit_reached:
+    'Bir kişi bir firma hesabı açabilir. İkinci bir şirketiniz varsa hesabını biz açarız; bize yazın. Başka bir firma hesabının projesine davetle katılırsınız.',
+  account_limit_used:
+    'Bir kişi bir firma hesabı açabilir; daha önce açtığınız hesap, artık içinde olmasanız da sayılır. Yeni bir hesap gerekiyorsa bize yazın. Başka bir firma hesabının projesine davetle katılırsınız.',
   account_role_owner: 'Hesap sahibi',
   account_role_project_manager: 'Proje yöneticisi',
   account_role_member: 'Üye',
@@ -342,7 +346,11 @@ const en: Readonly<Record<MessageKey, string>> = {
   account_create_pending: 'Creating company account…',
   account_name_label: 'Company account name',
   account_name_hint: 'The name of your business or team.',
-  account_limit_reached: 'You have reached the number of company accounts you can create.',
+  account_limit_title: 'You cannot create a new company account.',
+  account_limit_reached:
+    'A person can create one company account. If you have a second business, we open its account for you; write to us. You join the projects of another company account by invitation.',
+  account_limit_used:
+    'A person can create one company account; the one you created before counts even if you are no longer in it. If you need a new account, write to us. You join the projects of another company account by invitation.',
   account_role_owner: 'Account owner',
   account_role_project_manager: 'Project manager',
   account_role_member: 'Member',

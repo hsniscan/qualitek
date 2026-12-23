@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiError } from '../api/contract.ts'
-import type { Account, ProjectsClient } from '../api/projects-client.ts'
+import type { AccountList, ProjectsClient } from '../api/projects-client.ts'
 
 // The signed-in person's company accounts and projects, held while they are signed in. Pages ask
 // with ensure(); the list is fetched once and again only after invalidate() (a create) or a
@@ -9,7 +9,7 @@ import type { Account, ProjectsClient } from '../api/projects-client.ts'
 export type AccountsState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly accounts: readonly Account[] }
+  | ({ readonly kind: 'ready' } & AccountList)
   | { readonly kind: 'error'; readonly error: ApiError }
 
 export interface AccountsStore {
@@ -50,11 +50,7 @@ export function useAccounts(client: ProjectsClient): AccountsStore {
     update({ kind: 'loading' })
     void client.list().then((result) => {
       if (!mounted.current || request !== latest.current) return
-      update(
-        result.ok
-          ? { kind: 'ready', accounts: result.data }
-          : { kind: 'error', error: result.error },
-      )
+      update(result.ok ? { kind: 'ready', ...result.data } : { kind: 'error', error: result.error })
     })
   }, [client, update])
 
