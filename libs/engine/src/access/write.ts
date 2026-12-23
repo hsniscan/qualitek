@@ -117,7 +117,7 @@ export function checkRecordAction(
 
 /**
  * Sending, approving, taking back or closing a step, a state or a party point (decision 0020 §7; 0007, 2). `roles` is
- * the list the definition gives for it: submit_roles, approve_roles, revoke_roles or the role of the point. One role
+ * the list the definition gives for it: submit_roles, approve_roles, revoke_roles, the roles of a transition or the role of the point. One role
  * of the person has to be in the list and have the record as its own work: a record that is only read, through a link or
  * as a shared one, is nobody's work here, and halves of two roles are not put together.
  *

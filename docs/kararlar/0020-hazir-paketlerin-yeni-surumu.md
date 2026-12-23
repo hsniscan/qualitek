@@ -209,7 +209,7 @@ Bu tanım da geçici bir kopyada yazıldı: 40 gösterge, 16 toplam ve kurallarl
 
 | Tür | Taşeron kalite (`own`) | NDT firması (`own`) | Üçüncü taraf (`assigned`) |
 | --- | --- | --- | --- |
-| `weld` | Kendisinin; **NDT firması olarak yazıldığı talepteki kaynaklar, bütün alanlarıyla (okur)** | Kendisine gönderilen taleptekiler, sayılı alanlar | Atanan |
+| `weld` | Kendisinin; **NDT firması olarak yazıldığı talepteki kaynaklar, bütün alanlarıyla (okur)** | Kendisine gönderilen taleptekiler ve kendi firması adına yazılmış olan, sayılı alanlar | Atanan |
 | `isometric` | Kendisine verilen (imalat ya da montaj) | Yetkisi yok | **Atanan kaynağın; sayılı alanlar ve çizim** |
 | `line` | Verilen izometrilerin hatları; toplamlar gizli | Yetkisi yok | Yetkisi yok |
 | `spool` | Kendisinin; **montajı kendisine verilen izometrinin, numara ve imalat yüzdesiyle** | Yetkisi yok | Yetkisi yok |
@@ -222,7 +222,7 @@ Bu tanım da geçici bir kopyada yazıldı: 40 gösterge, 16 toplam ve kurallarl
 | `wpqt_result` | Yetkisi yok | Kendi girdiği | Atanan testin |
 | `wpqt_coupon` | Yetkisi yok | Kendisine verilen testin | Atanan testin |
 | `ndt_request` | Kendisinin; NDT firması olarak yazıldığı | Kendisine gönderilen | Yetkisi yok |
-| `ndt_report` | İçinde kendi kaynağı olan, NDT firması olarak yazdığı; **dosya açık** | Kendisinin | İçinde atanan kaynak olan; **dosya açık** |
+| `ndt_report` | İçinde kendi kaynağı olan, NDT firması olarak yazdığı; **dosya açık** | Kendisinin; içinde kendi firması adına yazılmış kaynak olan | İçinde atanan kaynak olan; **dosya açık** |
 | `ncr` | Sorumlusu olduğu | Sorumlusu olduğu (okur) | Sorumlusu olduğu, açtığı |
 | `punch_item` | Sorumlusu olduğu (yazar); **kendi paketinin bütün punch'ları (okur)** | Yetkisi yok | Sorumlusu olduğu, açtığı |
 | `staff` | Kendi firmasınınki, yalnız bağdan | Yetkisi yok | Yetkisi yok |
@@ -283,9 +283,10 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 | --- | --- | --- | --- |
 | 5-0 | Yalnız `slots` (karar 0019) | `piping` 1.1.0 | |
 | **4-1b Yetki** | 0014'ün 4-1b listesi ve bu kararın §1 ile §6, §8'i; `checkStep` ve çakışma listesi (§7, 2); `role_scope_undefined` açılır; elle yazılan tablolar, örnek dosya, ölçüm | `core` 1.1.0, `welding` 1.1.0, `piping` **1.2.0** | 5-0 |
-| **4-1c Bağlantı tipleri ve tork** | §9 | `piping` **1.3.0** | 4-1b |
+| **5-0b Kaynakçı sıraları** | Kaynakçı sıralarının tabloda ayrı sütunları | `piping` **1.3.0** | 4-1b |
+| **4-1c Bağlantı tipleri ve tork** | §9 | `piping` **1.4.0** | 4-1b, 5-0b |
 
-- **Neden iki parça ve iki sürüm.** Karar 0019 §10 ikisini tek sürüme (1.2.0) koymuştu. Yetki sıkı denetim ister ve yaklaşık on beş gösterge değişikliğiyle aynı parçada denetlenirse biri ötekini gizler. Ana dala girmiş sürümün içeriği değişemediği için ikisi iki sürüm numarası alır; bunun bir bedeli yoktur.
+- **Neden iki parça ve iki sürüm.** Karar 0019 §10 ikisini tek sürüme (1.2.0) koymuştu. Yetki sıkı denetim ister ve yaklaşık on beş gösterge değişikliğiyle aynı parçada denetlenirse biri ötekini gizler. Ana dala girmiş sürümün içeriği değişemediği için ikisi iki sürüm numarası alır; bunun bir bedeli yoktur. 1.3.0, sonradan araya giren 5-0b'nindir.
 - `requires` ana sürüme baktığı için değişmez (`"core": "1"`). Anahtarı değişen `wps` ve `pqr` türünün eski anahtarla yazılmış kaydı yoktur: kurulu projeler eski tanımla kalır ve hiçbirinde kayıt yoktur.
 - **Kurulu projeler yükselmez.** İkisi de 5-3a'dan önce ana koda girmelidir ki proje sahibinin ilk tablosu (6a) son paketlerle açılsın; yoksa üç kez yeni deneme projesi açması gerekir. İkisi de İş 5'in parçalarını bekletmez.
 - **Güncellenecek dokümanlar:** `docs/03` (akış planlarının birleşmesi, WPS'te sahip, rol tablosu), `docs/06`, `CLAUDE.md` (`role_scope_undefined`, `access_example.json`), `docs/sozluk.md` (tork). 0014, 0019, `docs/05` ve `docs/acik-kararlar.md` bu taslakla birlikte güncellendi.
@@ -340,6 +341,7 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 - Yeniden sıkılan flanşın eski torku yalnız geçmiştedir.
 - Spool'un kaynak sayısı montaj taşeronuna kapalıdır, ama izometrideki toplam kaynak sayısını görür (0014 §6). Tek spool'lu izometride ikisi aynı sayıdır.
 - Kendi NDT'sini yapan taşeron, NDT firması olarak yazıldığı karışık talepteki rakip kaynağı görür ("Beklenen tablolar").
+- Yalnız `core` 1.0.0 kurulu projede ekranın "rolleri artık değiştirilemiyor" sözü tam doğru değildir: orada tek sorun taşeronun "personel" yetkisidir ve onu kapatan değişiklik kuralı geçerdi, ama ekran onu da kapatır. Öteki kurulumlarda iki rol birden uymadığı için söz doğrudur. Yalnız deneme projelerini ilgilendirir.
 - Yedekteki ya da eski projedeki 1.0.0 tanımı muayene firmasını geniş görmeyi sürdürür (0014, "Bilinen sınırlar").
 
 ## Açık nokta
