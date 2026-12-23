@@ -2,8 +2,11 @@
 // their own scope, a field closed on this row says so, and what the definition does not know never leaves.
 import { describe, expect, it } from 'vitest'
 import { rowMarks } from '../src/access/row-marks.ts'
-import { compileAccess, createProjector, effectiveAccess, rowViews } from '../src/index.ts'
-import type { Access, LinkCell, ProjectedRecord, RecordRow } from '../src/index.ts'
+import { createProjector } from '../src/access/project.ts'
+import type { ProjectedRecord, RecordRow } from '../src/access/project.ts'
+import { Told } from '../src/access/told.ts'
+import { compileAccess, effectiveAccess, rowViews } from '../src/index.ts'
+import type { Access, LinkCell } from '../src/index.ts'
 import {
   as,
   change,
@@ -32,21 +35,21 @@ const JOB: RecordRow = {
   key: 'J-1',
   values: {
     job_no: 'J-1',
-    owner: US,
+    owner: new Told({ id: US, name: 'Us' }),
     note: 'seen by most',
     cost: 100,
     double_cost: 200,
     cost_note: 'dear',
     done: null,
-    created_by: 'user-1',
+    created_by: new Told({ other: true }),
     job_state: 'open:pending',
     checks: {
       k1: { result: 'bad', reason: 'crack', sheet_no: 'S-1' },
       k2: { result: 'ok', sheet_no: null },
     },
     readings: [
-      { point: 'a', value: 1 },
-      { point: 'b', value: 2 },
+      { row: 'r1', values: { point: 'a', value: 1 } },
+      { row: 'r2', values: { point: 'b', value: 2 } },
     ],
     crew: [
       linked('p-1', 'Person 1', ALL, { through: { hours: 8, remark: 'day' } }),
@@ -62,6 +65,7 @@ type See = 'read' | 'export'
 const TARGETS: Readonly<Record<string, string>> = {
   crew: 'person',
   by: 'person',
+  places: 'person',
   doc: 'doc',
   last_doc: 'doc',
   origin: 'job',
@@ -71,11 +75,11 @@ const TARGETS: Readonly<Record<string, string>> = {
 function bound(access: Access, row: RecordRow, action: See = 'read'): RecordRow {
   const bind = (v: unknown, name: string): unknown => {
     if (Array.isArray(v)) return v.map((x) => bind(x, name))
-    if (typeof v !== 'object' || v === null) return v
+    if (typeof v !== 'object' || v === null || v instanceof Told) return v
     const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bind(x, k)]))
     const grant = access.reference(TARGETS[name] ?? '', action)
     const { marks, id = '' } = v as { marks?: Marks; id?: string }
-    return marks === undefined || grant === null
+    return marks === undefined || (marks as unknown) === null || grant === null
       ? out
       : { ...out, marks: rowMarks(grant, marks, id) }
   }
@@ -122,10 +126,13 @@ describe('fields', () => {
     const { values } = project(as('lab')) ?? { values: {} }
     expect(values).toEqual({
       job_no: 'J-1',
-      owner: US,
+      owner: { id: US, name: 'Us' },
       note: 'seen by most',
       checks: { k1: { result: 'bad' }, k2: { result: 'ok' } },
-      readings: [{ value: 1 }, { value: 2 }],
+      readings: [
+        { row: 'r1', values: { value: 1 } },
+        { row: 'r2', values: { value: 2 } },
+      ],
       crew: { items: [], hasHidden: true }, // lab may not read persons at all
     })
   })
@@ -138,11 +145,16 @@ describe('fields', () => {
     const values = {
       checks: { k1: { result: 'ok', more: 'SECRET' }, gone: { result: 'SECRET' }, k2: 'SECRET' },
       readings: { value: 'SECRET' },
+      owner: 'SECRET',
+      created_by: { id: 'SECRET', name: 'SECRET' },
       crew: 'SECRET',
       doc: [{ id: 'd-9', key: 'SECRET' }],
     }
     expect(project(as('boss'), { ...JOB, values })?.values).toEqual({
       checks: { k1: { result: 'ok' } },
+      // whoever they are, nobody has said that they may be told
+      owner: null,
+      created_by: null,
       crew: { items: [], hasHidden: true },
       doc: { items: [], hasHidden: true },
     })
@@ -272,12 +284,15 @@ describe('a field named id', () => {
     const crew = [linked('p-1', 'P', ALL, { through: { id: 't' }, values: { id: 'x', name: 'N' } })]
     const values = {
       id: 'x',
-      readings: [{ id: 'c', point: 'p' }],
+      readings: [
+        { row: 'r1', values: { id: 'c', point: 'p' } },
+        { id: 'c', point: 'no row' },
+      ],
       crew,
       checks: { k1: { id: 'g' } },
     }
     expect(project(access, { ...JOB, values })?.values).toEqual({
-      readings: [{ id: 'c', point: 'p' }],
+      readings: [{ row: 'r1', values: { id: 'c', point: 'p' } }],
       crew: {
         items: [{ id: 'p-1', key: 'P', through: { id: 't' }, values: { name: 'N' } }],
         hasHidden: false,
@@ -307,17 +322,21 @@ describe('linked records', () => {
   })
 
   it('gives a value read through a link only when the target shows it', () => {
-    const doc = [linked('d-1', 'D-1', ALL, { values: { title: 'Title', holder: US, x: 'SECRET' } })]
+    const doc = [
+      linked('d-1', 'D-1', ALL, {
+        values: { title: 'Title', holder: new Told({ id: US, name: 'Us' }), x: 'SECRET' },
+      }),
+    ]
     const row = { ...JOB, values: { doc } }
     const item = { id: 'd-1', key: 'D-1' }
     expect(project(as('sub'), row)?.values['doc']).toEqual({
-      items: [{ ...item, values: { title: 'Title', holder: US } }],
+      items: [{ ...item, values: { title: 'Title', holder: { id: US, name: 'Us' } } }],
       hasHidden: false,
     })
     const d = change(DEFINITION, { at: ['roles', 'sub', 'hidden_fields', 'doc'], set: ['title'] })
     const access = effectiveAccess(compileAccess(d), person(['sub']))
     expect(project(access, row)?.values['doc']).toEqual({
-      items: [{ ...item, values: { holder: US } }],
+      items: [{ ...item, values: { holder: { id: US, name: 'Us' } } }],
       hasHidden: false,
     })
   })
@@ -356,6 +375,53 @@ describe('linked records', () => {
         },
       },
     })
+  })
+})
+
+describe('a link says of itself', () => {
+  const places = { type: 'link', label: { tr: 'x', en: 'x' }, to: 'person' }
+  const compiled = compileAccess(
+    change(DEFINITION, {
+      at: ['record_types', 'job', 'fields', 'places'],
+      set: { ...places, many: true, max: 4, slots: true },
+    }),
+  )
+  const of = (role: string): Access => effectiveAccess(compiled, person([role]))
+  const cellOf = (access: Access, field: string, rows: readonly object[]): unknown =>
+    project(access, { ...JOB, values: { [field]: rows } })?.values[field]
+  const seen = { link: 'l-1', slot: 1 }
+  const shut = { link: 'l-2', slot: 2 }
+
+  it('its own id, the number of its place, and which places are taken by what is not shown', () => {
+    const rows = [linked('p-1', 'P1', ALL, seen), linked('p-2', 'P2', [false], shut)]
+    expect(cellOf(of('sub'), 'places', rows)).toEqual({
+      items: [{ ...seen, id: 'p-1', key: 'P1' }],
+      ...{ hasHidden: true, hiddenSlots: [2] },
+    })
+    // of a link without places none are told, whatever the row says
+    expect(cellOf(of('sub'), 'crew', rows)).toEqual({
+      items: [{ ...seen, id: 'p-1', key: 'P1' }],
+      hasHidden: true,
+    })
+  })
+
+  it('that its record was deleted, to nobody but those who see all of them', () => {
+    const rows = [linked('p-2', 'P2', [false], { deleted: true })]
+    expect(cellOf(of('sub'), 'crew', rows)).toEqual({ items: [], hasHidden: true })
+    expect(cellOf(of('boss'), 'crew', rows)).toEqual({
+      ...{ items: [], hasHidden: false, hasDeleted: true },
+    })
+    expect(cellOf(of('lab'), 'crew', rows)).toEqual({ items: [], hasHidden: true })
+    // one that is there and not seen beside it is still said to be there
+    const both = [...rows, { id: 'p-3', key: 'P3', marks: null }]
+    expect(cellOf(of('boss'), 'crew', both)).toEqual({
+      ...{ items: [], hasHidden: true, hasDeleted: true },
+    })
+  })
+
+  it('nothing while nobody works it out', () => {
+    const row = { ...JOB, values: { last_doc: null } }
+    expect(project(as('boss'), row, ALL, 'person')?.values).toEqual({ last_doc: null })
   })
 })
 

@@ -588,7 +588,7 @@ Sınırı yalnız son satır aştı. Süresi, 50.000 işlemin her biri için de�
 | Benzersizlik hatası, içe aktarmada eşleşme | İleti görünen ve görünmeyen kayıtta aynıdır ("bu numara kullanılıyor"); kayıt kimliği yalnız görünüyorsa eklenir |
 | Tahmin edilen kimliğe bağ kurma | Hedef görünmüyorsa "bulunamadı" |
 | Bağ yazılırken gizli ya da salt okunur ek alanı birlikte gönderme | Bağın değerindeki her ek alan `bağlantı.ek_alan` olarak ayrıca sorulur: gizliyse `unknown_field`, salt okunursa `field_read_only`. Denetim ek alanı yalnız `through` nesnesinde arar; bu yüzden bağ değerini okuyan yol (İş 5) bilinmeyen anahtarı ve nesne olmayan `through` değerini reddeder |
-| Çoklu bağlantıyı kaydetme, "bağlı olduğu için silinemez" | Bağlar ekle ve çıkar olarak yazılır; görünmeyen bağ için yalnız `hasHidden: true` |
+| Çoklu bağlantıyı kaydetme, "bağlı olduğu için silinemez" | Bağlar ekle ve çıkar olarak yazılır; görünmeyen bağ için yalnız `hasHidden: true`. **Bilinçli istisna:** yerleri numaralı bağda (`slots`) görünmeyenlerin yer numaraları söylenir (`hiddenSlots`, karar 0019 §1); yoksa dolu yer boş görünür ve üstüne yazılırdı. Kim olduğu yine söylenmez |
 | Eşzamanlı düzenleme çakışması | Fark izdüşümden geçer; kayıt artık görünmüyorsa 404 |
 
 Yazmada kapsam iki kez sorulur: önceki ve sonraki hal, ikisi de iznin kapsamında olmalıdır.

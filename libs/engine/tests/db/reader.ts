@@ -1,11 +1,15 @@
 /**
- * Reads records the way the record functions of İş 5 will: the row filter, the links with the marks of their targets,
- * the projection. Everything a person is given goes through here, so a test can look for what must not be in it.
+ * Reads records with the parts of the access layer alone: the row filter, the links with the marks of their targets,
+ * the projection. The values are put into the row as they stand, whatever their field is, so that a test can look for
+ * what must not come out. The record functions themselves (records/read) have their own tests, records-read*.
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
-import { createProjector, queryPath, rowFilter, valueQuery } from '../../src/index.ts'
-import type { Access, ProjectedRecord, RecordStore } from '../../src/index.ts'
+import { createProjector } from '../../src/access/project.ts'
+import type { ProjectedRecord } from '../../src/access/project.ts'
+import { Told } from '../../src/access/told.ts'
+import { queryPath, rowFilter, valueQuery } from '../../src/index.ts'
+import type { Access, RecordStore } from '../../src/index.ts'
 import { rowsOf } from './world.ts'
 import type { Json, World } from './world.ts'
 
@@ -25,6 +29,21 @@ interface LinkRow extends Row {
 export const STORE: RecordStore = {
   value: (alias, step) => sql<string | null>`${sql.ref(`${alias}.data`)} ->> ${step.path}`,
   linkField: (step) => step.path,
+}
+
+/** A person and a party as they are told: named after the text that stands in the field, for a test to look for. */
+function valuesOf(access: Access, type: string, data: Json): Json {
+  const fields = access.compiled.types.get(type)?.fields
+  const isId = (name: string): boolean => {
+    const holds = fields?.get(name)?.holds
+    return holds === 'person' || holds === 'party'
+  }
+  return Object.fromEntries(
+    Object.entries(data).map(([name, value]) => [
+      name,
+      isId(name) && typeof value === 'string' ? new Told({ id: value, name: value }) : value,
+    ]),
+  )
 }
 
 async function linkValues(
@@ -49,8 +68,13 @@ async function linkValues(
   const cells = rows.map(({ from_id, through, id, key, data, marks }) => ({
     from_id,
     cell: {
-      ...{ id, key, values: data, ...(through === null ? {} : { through }) },
-      ...(targets === null ? {} : { marks: targets.marksOf(marks, id) }),
+      ...{
+        id,
+        key,
+        values: valuesOf(access, field.to, data),
+        ...(through === null ? {} : { through }),
+      },
+      marks: targets === null ? null : targets.marksOf(marks, id),
     },
   }))
   return new Map(
@@ -82,7 +106,7 @@ export async function readRecords(
   const project = createProjector(access, grant)
   return rows.flatMap(({ id, key, version, data, marks }) => {
     const linked = Object.fromEntries([...links].map(([name, all]) => [name, all.get(id) ?? []]))
-    const row = { id, key, version, values: { ...data, ...linked } }
+    const row = { id, key, version, values: { ...valuesOf(access, type, data), ...linked } }
     return project(row, filter.marksOf(marks, id)) ?? []
   })
 }

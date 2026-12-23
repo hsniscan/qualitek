@@ -107,6 +107,9 @@ Cevap:
 - Noktalı sütunun değeri bağın öğesindedir (`iso.items[0].values.revision`). `label`, aynı satırda zaten görünen anahtar parçası atılmış kısa addır (§3): spool hücresi "ISO-1 / SP01" değil "SP01" gösterir.
 - Kişi değeri `{ "id", "name" }`, başka firmanın kişisi `{ "other": true }`. Taraf değeri `{ "id", "name" }`.
 - `closed`: yalnız bu satırda kapalı alanlar (`whole`, karar 0014 §6).
+- Tablo alanı satırlarını sırayla verir: `[{ "row": "<anahtar>", "values": { … } }]`. Anahtar ayrı durur, çünkü bir sütunun adı da `row` olabilir.
+- Bağın hedefi silinmişse hücre `hasDeleted: true` taşır, ama yalnız o türün **bütün** kayıtlarını gören kişide. Dar kişide aynı bağ `hasHidden`'dır: görmediği kaydın silindiğini öğrenmez. Türü alanınkinden başka olan hedef herkeste `hasHidden`'dır.
+- Tekil okuma `key_history: true` olan türde `previousKeys` verir: eski anahtarlar yeniden eskiye, her biri parçalarıyla (`["WPS-001", { "other": true }]`). "Başka firma" sözünü ekran kendi dilinde yazar.
 - Sıralı bağda (§2, "Sıralı yer") öğe `slot` numarasını, hücre görünmeyenlerin yerlerini (`hiddenSlots`) taşır.
 - Çöp kutusunda (`deleted: true`) kaydın bağları bitmiştir: bağ sütunları ve bağ süzgeçleri boştur. Ekran anahtarı ve düz alanları gösterir.
 - 5-4b'den sonra satır, kişinin **bu satırda** yazabildiği alanları da taşır: `can: { delete, assign, writable }`. `writable`, cevabın başındaki `writableSets` dizisinin sıra numarasıdır (aynı küme her satırda yinelenmez).
@@ -653,11 +656,12 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | Liste, Weld log'un kendi sırası (`iso`, `weld_no`), baştan / 50.000. satırdan | 750 | en çok 376 / 427; iki izinde 368 / 410 | 5-3b |
 | Aynı sayfa, bağları ve adlarıyla, HTTP | 1.000 (karar 0009) | ölçülmedi | 5-3b |
 | Liste, bir alana göre sıralı | 750 | en çok 509 | 5-3b |
-| Sayfanın bağları ve hedefleri (listeye eklenir) | | 35 | 5-3a |
+| Sayfanın bağları ve hedefleri (listeye eklenir) | | 35 (prototip); 5-3a: 130 ile 630 (aşağıda) | 5-3a |
 | 50 koşullu, 10'u bağdan süzgeç | 750 | 15 bağ koşulu 304, 50'si 881 | 5-3b |
 | Sayı | 750 | en çok 221 | 5-3b |
-| 200 satırlık sayfada kişi ve taraf çevirisi, `updated_by` için geçmişten firma bulma dahil (listeye eklenir) | 100 | ölçülmedi | 5-3a |
-| Tekil okuma, seçenek kutusu | 300 | ölçülmedi | 5-3a, 5-3b |
+| 200 satırlık sayfada kişi ve taraf çevirisi, `updated_by` için geçmişten firma bulma dahil (listeye eklenir) | 100 | 0 ile 48 | 5-3a |
+| Tekil okuma | 300 | 10 ile 27 | 5-3a |
+| Seçenek kutusu | 300 | ölçülmedi | 5-3b |
 | Numara araması, az eşleşen | 300 | 41 ile 98 | 5-3b |
 | **Numara araması, yaygın numara ve onu az gören kişi (yedek yol)** | 300 | **304 ile 2.269, açık sınır** (§1) | 5-3b |
 | Dört kişi üçer okuma yaparken başka firmanın küçük isteği, HTTP | 200 | 135 | 5-3b |
@@ -696,7 +700,20 @@ Sınırlar ve sorgu bugün değişmez. İşlem listesinin rotası 5-5'te gelir; 
 
 **İki istisna** öngörülmüştü ve `docs/05`'in "ya sınırın altına iner ya da nedeni karara yazılır" ölçütü böyle kapanır. İki izinli kişi 102.000 kayıt görür (kaynakların yüzde 91'i); süre o kümenin kendisini gezmektir, alan süzgecinin payı 87 ms'dir. Böyle biri, aynı firmanın hem büyük NDT işini yapması hem 30.000 kaynağa atanması ve ikisini tek kişinin yürütmesiyle oluşur; liste prototipte 1,5 saniyenin altındaydı (yüklü makinede 5-1b'nin koduyla 2,3). Öteki kişi hazır rollerde yoktur ve 5-1b'de sınırın altına indi. Deyim sınırına (5 saniye) ikisi de uzaktır.
 
-`updated_by` pahalı çıkarsa listede bütün dar kişilere "başka firmadan bir kişi" yerine boş döner ve doğrusu tekil okumada verilir; ya da türetilmiş bir sütun sonradan eklenir. İkisi de 5-1a'nın göçünü etkilemez.
+**5-3a'nın ölçtüğü** (23 Aralık 2026; `node bench/records/run.ts`; aynı veri, 300 kişi eklenmiş; tek bağlantı, yedi koşunun ortancası, istemciden). 200 kaynağın Weld log'daki bütün sütunları (93 yol, altı türe giden bağlar), kişi ve taraf adlarıyla:
+
+| Kişi | Yalnız düz alanlar | Kişi ve taraf çevirisi (eklenir) | Bütün sütunlar |
+| --- | --- | --- | --- |
+| Taşeron, izometri sırasıyla (tablonun kendi sırası) | 37 | 28 | **196** |
+| Taşeron, projeye dağılmış 200 kaynak | 38 | 30 | **694** |
+| Bütün kayıtları gören | 42 | 0 | 182 |
+| Büyük NDT firması | 50 | 48 | 159 |
+| İki izin (NDT ve muayene) | 48 | 42 | 211 |
+
+- Dağılmış sayfada sürenin üçte ikisi **hat** sütunudur: taşeronun bir hattı görüp görmediği, o hattın bütün izometrilerine bakılarak bulunur ve bir hattın yaklaşık 290 bağı vardır. İşaret önce her bağ için ayrı soruluyordu (1.254 ms); artık her **hedef** için bir kez sorulur. Başka bir alana göre sıralanmış uzun listede bu süre, 5-3b'nin kimlik sorgusuna eklenir: o parça toplamı ölçer, 1 saniyeyi (karar 0009) geçerse hat kümesi baştan hesaplanır.
+- `updated_by` pahalı çıkmadı; listede de doğrusu verilir.
+
+`updated_by` pahalı çıksaydı listede bütün dar kişilere "başka firmadan bir kişi" yerine boş dönecek, doğrusu tekil okumada verilecekti; gerek kalmadı.
 
 Ölçüm `node bench/records/run.ts` ile yinelenir. Bir yazma 2 saniyeyi geçerse İş 5'in "boşalan yer anahtara göre de verilir" ölçütü (karar 0018, "Sonuçları") kodlanır; ölçülen süreler bunu bugün gerektirmiyor ve karar bu cümledir.
 
@@ -897,7 +914,9 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 - Seçim ve taraf parçalı anahtarda arama, etiketi ya da firma adını bulmaz.
 - Çöp kutusu süresizdir (`trash_days` uygulanmaz).
 - **Ayara bağlı varsayılan:** doğrulayıcı `"default": "settings.<ad>"` yazımını kabul eder, motor ise yalnız sabit değer çalıştırdığı için o tür `type_not_ready` olur: geçerli görünen tanımla kayıt yazılamaz. Hazır pakette yoktur. İş 6b kullanıcıya varsayılan yazdırmadan önce ikisini bir yapar.
-- Saat dilimi adını veri tabanı da Node da bilmelidir. PostgreSQL'in tanıyıp Node'un tanımadığı bir adla açılmış projede `clockAt` hata verir; 5-3a bunu kapsamı açarken sınar.
+- **Saat dilimi adını veri tabanı da Node da bilmelidir.** Bugünkü sürümlerde PostgreSQL'in tanıyıp Node'un tanımadığı üç ad vardır (`localtime`, `posixrules`, `Factory`); proje açma artık Node'un tanımadığı adı reddeder. Yine de böyle bir projede (dilim sonradan doğrudan değiştirilmişse ya da Node'un listesi değişmişse) kayıt **okunur**: okuma güne bakmaz. Güne bakan istek (gün süzgeci, tarih denetimi) `clockAt` hatasını yakalayıp 409 `time_zone_unknown` döndürür ve günlüğe yazar; sessizce başka bir dilim kullanmak yanlış gün yazardı. Bunu ilk kullanan parçalar (5-3b, 5-4a) kodlar.
+- **Kişi alanı metne çevrilirse** (İş 6b) eski kişi kimlikleri metin olarak görünürdü: saklanan değerin kimlik olduğu artık bilinmez. 6b bu tip değişikliğini engeller ya da değerleri temizler.
+- Sırasız çoklu bağda `alan[i]` sütunu istenirse cevap bütün bağları verir, sırayı ekran sayar; görünmeyen bağ sayılmadığı için ekran yanılabilir. Hazır pakette yer numarası yalnız sıralı bağda (`slots`) kullanılır.
 - `requestId` aynı, içeriği farklı ikinci istek ilkinin cevabını alır.
 - Kişi başına istek sınırı süreç başınadır (karar 0018 ile aynı).
 
@@ -924,6 +943,19 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 Taslağın öteki iki sorusu, proje sahibinin verdiği iki örnek düzenle kapandı: aynı kaynakçı birden çok sırada yazılabilir (59. karar, §2 "Sıralı yer"); yalnız harf büyüklüğüyle ayrılan numara aynıdır (60. karar, §3).
 
 Flanş yalnız tork kaydı ister, dişli bağlantı muayene istemez (69. karar; karar 0020 §9).
+
+## 5-3a'nın notları (23 Aralık 2026)
+
+Kod: `libs/engine/src/records/read/` (tek yol `readRecords(kimlikler, alanlar)`, tekil hali `readRecord`), `records/model/stored.ts` (saklanan değerin bugünkü tipiyle okunması), `access/marked-rows.ts` (işaretli satır), `access/people-of-records.ts` (kimin adı söylenir), `access/person-names.ts` (ad işlevinin tek yeri), `access/told.ts`; sunucuda `apps/api/src/records/`; web tipi `apps/web/src/api/records-client.ts`.
+
+- **Kimliğin yerine geçen değer bir nesnedir** (`Told`), yalnız iki dosya üretir (test sayar). İzdüşüm kişi ve taraf alanında ondan başkasını vermez: çevirmeyi unutan kod ham kimlik değil boş değer verir. §7'nin "çevirici ister" sözü böyle karşılandı.
+- **Yetki satırdan sorulur**, kümeden değil: `readRecords` az sayıda kayıt içindir. Listenin süzgeci ve sayısı yine `covers` ile küme kullanır (5-3b).
+- **`jit` her proje kapsamında kapanır**, yalnız kayıt rotalarında değil: ayrı bir seçenek unutulabilirdi, öteki rotaların da ona ihtiyacı yoktur.
+- **Kısa ad** (`label`) yalnız tek kayıtlı bağların yanında kısalır. Yanında birden çok kayıt varsa hangisinin altında olduğu anlaşılmazdı.
+- **Olmayan kişi.** Projede hiç bulunmamış birinin kimliği bir alanda duruyorsa (bozuk veri) geniş kişide boş, dar kişide "başka firmadan" görünür.
+- **`alan[i]`** sıralı bağda süzgeçte ve sıralamada `position = i`'dir; ilk sıra boşalınca ikinci öne geçmez.
+- `compileRecords`, `compileAccess` ile aynı anda çalışır ve aynı yetkiye bağlı tutulur (`AccessReader.models`). Kaydı yazılamayan tür sürüm başına bir kez `error` olarak günlüğe düşer, yalnız kimlikler ve nedenle.
+- Dosya alanı 5-7'ye kadar `null` döner.
 
 ## Denetimlerden sonra değişenler
 

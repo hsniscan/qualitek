@@ -29,6 +29,7 @@ import {
 } from '../../test-support/people.ts'
 import { createChangeSlots } from '../change-slots.ts'
 import {
+  SAMPLE_TYPE,
   SAMPLE_VIEW,
   sampleDefinition,
   UNLISTED_VIEW,
@@ -86,6 +87,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /roles/change': write('roles'),
   'POST /roles/revert': write('roles'),
   'GET /views/:viewId': read('view'),
+  'GET /records/:type/:id': read('record read'),
 }
 
 const BY_FUNCTION = 'Works outside any project; its database function asks who is calling.'
@@ -285,10 +287,14 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
   'definition view': ['manager of the roles', 'owner without a role'],
   roles: ['manager of the roles', 'owner without a role'],
   view: ['narrow member', 'manager', 'manager of the roles', 'owner without a role'],
+  'record read': ['narrow member', 'manager', 'manager of the roles', 'owner without a role'],
 }
 
-/** What a refusal says: a table the person does not have does not exist. */
-const REFUSED: Readonly<Record<string, readonly [number, string]>> = { view: [404, 'not_found'] }
+/** What a refusal says: a table the person does not have, or a type they do not read, does not exist. */
+const REFUSED: Readonly<Record<string, readonly [number, string]>> = {
+  view: [404, 'not_found'],
+  'record read': [404, 'not_found'],
+}
 
 const INSTALL = { id: INVITATION, packages: ['base'] }
 const REVERT = { id: INVITATION, installId: PARTY }
@@ -309,6 +315,7 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'GET /roles': [undefined, 'p.result_version_id = $2::uuid'],
   // nothing is read for it but what the gate asks
   'GET /views/:viewId': [undefined, 'from definition_version'],
+  'GET /records/:type/:id': [undefined, 'from record r'],
   'POST /roles/change': [ROLE_CHANGE, `p.id = $2::uuid`],
   'POST /roles/revert': [{ ...ROLE_REVERT, id: PARTY }, `p.id = $2::uuid`],
   ...Object.fromEntries(
@@ -343,6 +350,7 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /p\.id = \$2::uuid/, rows: [usedPatch] },
       { when: /from definition_patch p/, rows: [] },
       { when: /from project_member m/, rows: [] },
+      { when: /from record r/, rows: [] },
       ...Object.values(WRITES).map(({ fn }) => answering(fn, 'not_found')),
     ],
   })
@@ -354,8 +362,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, ALLOWED[access]?.includes(person) === true] as const,
     ),
   )
-  it('covers fifteen routes and five people', () => {
-    expect(cases).toHaveLength(75)
+  it('covers sixteen routes and five people', () => {
+    expect(cases).toHaveLength(80)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -363,7 +371,11 @@ describe('who gets through the gate', () => {
     const [method = '', path = ''] = route.split(' ')
     const [body, first] = REQUESTS[route] ?? [undefined, 'no request']
     const f = fixtureOf(person)
-    const res = await call(f.app, inProject(path.replace(':viewId', SAMPLE_VIEW)), {
+    const address = path
+      .replace(':viewId', SAMPLE_VIEW)
+      .replace(':type', SAMPLE_TYPE)
+      .replace(':id', INVITATION)
+    const res = await call(f.app, inProject(address), {
       method,
       cookie: COOKIE,
       ...(body === undefined ? {} : { body }),

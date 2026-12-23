@@ -52,6 +52,7 @@ const scopeOf = (over: Partial<ProjectScope> = {}): ProjectScope => ({
 
 interface Fixture {
   readonly read: ReturnType<typeof createAccessReader>['read']
+  readonly models: ReturnType<typeof createAccessReader>['models']
   readonly tx: ScopedDb
   readonly parameters: readonly (readonly unknown[])[]
   readonly compiled: readonly JsonObject[]
@@ -69,14 +70,14 @@ function fixture(document: unknown = sampleDefinition(), limit?: number): Fixtur
     return compileAccess(definition)
   }
   const log = captureLogger()
-  const { read } = createAccessReader({
+  const { read, models } = createAccessReader({
     logger: log.logger,
     compile,
     ...(limit === undefined ? {} : { limit }),
   })
   const lines = (): readonly Record<string, unknown>[] =>
     log.lines.map((line) => JSON.parse(line) as Record<string, unknown>)
-  return { read, tx, parameters, compiled, lines, text: log.text }
+  return { read, models, tx, parameters, compiled, lines, text: log.text }
 }
 
 describe('the rights come from the scope', () => {
@@ -193,6 +194,58 @@ describe('what is kept', () => {
     await expect(read(tx, scopeOf())).rejects.toThrow('definition_version returned')
     await expect(read(tx, scopeOf())).rejects.toThrow('definition_version returned')
     expect(statements).toHaveLength(2)
+  })
+})
+
+describe('the record types of the version', () => {
+  it('are kept beside the rights and given for them', async () => {
+    const { read, models, tx, parameters } = fixture()
+    const [one, other] = [await read(tx, scopeOf()), await read(tx, scopeOf({ roleKeys: [] }))]
+    if (one === null || other === null) throw new Error('no rights')
+    expect(models(one).types.get(SAMPLE_TYPE)).toMatchObject({ id: SAMPLE_TYPE, ready: true })
+    // the same object for everybody who works with the version
+    expect(models(other)).toBe(models(one))
+    const next = await read(tx, scopeOf({ definitionVersionId: V2 }))
+    expect(next && models(next)).not.toBe(models(one))
+    expect(parameters).toHaveLength(2)
+  })
+
+  it('stay with rights that are still in use when the version is forgotten', async () => {
+    const { read, models, tx } = fixture(sampleDefinition(), 1)
+    const first = await read(tx, scopeOf())
+    await read(tx, scopeOf({ definitionVersionId: V2 }))
+    expect(first && models(first).types.has(SAMPLE_TYPE)).toBe(true)
+  })
+
+  it('are never those of rights another reader worked out', async () => {
+    const [mine, theirs] = [fixture(), fixture()]
+    const rights = await theirs.read(theirs.tx, scopeOf())
+    if (rights === null) throw new Error('no rights')
+    expect(() => mine.models(rights)).toThrow('not worked out here')
+  })
+
+  it('that cannot be written: one error for the version, with ids and the reason', async () => {
+    const definition = sampleDefinition()
+    const types = definition['record_types'] as Record<string, { fields: object }>
+    const sample = types[SAMPLE_TYPE] ?? { fields: {} }
+    const odd = { type: 'text', pattern: '(', label: { tr: 'Gizli Ad', en: 'x' } }
+    const { read, tx, lines, text } = fixture({
+      ...definition,
+      record_types: {
+        ...types,
+        [SAMPLE_TYPE]: { ...sample, fields: { ...sample.fields, odd } },
+      },
+    })
+    await read(tx, scopeOf())
+    await read(tx, scopeOf())
+    expect(lines()).toMatchObject([
+      {
+        ...{ level: 'error', message: 'record types that are not as they should be' },
+        ...{ projectId: PROJECT, definitionVersionId: V1, count: 1 },
+        problems: [{ type: SAMPLE_TYPE, path: 'odd', reason: 'pattern' }],
+      },
+    ])
+    expect(text()).not.toContain('Gizli')
   })
 })
 

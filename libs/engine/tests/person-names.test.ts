@@ -1,6 +1,6 @@
 // The names of people (decision 0019 §7). app_project_person_names gives the name of anybody of the project: whose name
 // may be shown to whom is decided by the access layer before it is asked. One file calls it, so that nobody can go
-// around that decision, and what the file takes is what only the decision makes (the wrapper comes with İş 5-3a).
+// around that decision, and what the file takes is what only the decision makes.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -25,8 +25,7 @@ it('finds the name in one piece and in several', () => {
   expect(names(`const a = 'app_project_people'`)).toBe(false)
 })
 
-/** Those of 5-3a: one file of the engine. Until it is there, none. */
-const CALLER: readonly string[] = []
+const CALLER: readonly string[] = ['libs/engine/src/access/person-names.ts']
 
 it('one file at most names the function that gives them', () => {
   const files = FOLDERS.flatMap((folder) =>

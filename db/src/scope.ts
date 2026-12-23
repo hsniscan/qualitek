@@ -179,9 +179,15 @@ async function lockAndReadAgain(
   return { ...scope, locked: { definitionVersionId: project.current_definition_id } }
 }
 
+/**
+ * With them the compilation of statements is turned off until the transaction ends: those that read
+ * records are large, and compiling one took up to a hundred times as long as running it (decision
+ * 0019 §1). In the same statement, so it costs no round trip and no route can forget it.
+ */
 const settingsOf = ({ accountId, projectId }: ProjectScope): RawBuilder<unknown> => sql`
   pg_catalog.set_config('app.account_id', ${accountId}, true),
-  pg_catalog.set_config('app.project_id', ${projectId}, true)`
+  pg_catalog.set_config('app.project_id', ${projectId}, true),
+  pg_catalog.set_config('jit', 'off', true)`
 
 const writeSettings: TakeTurn = async (trx, _projectId, settings) => {
   await sql`select ${settings}`.execute(trx)

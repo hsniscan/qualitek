@@ -40,6 +40,8 @@ export interface AccessField {
   readonly stateField: string | undefined
   /** Record type a link points to. */
   readonly to: string | undefined
+  /** Of a link: its places are numbered, and an empty one stays empty. */
+  readonly slots: boolean
   /** Type of the value: that of the field a rollup keeps a value of, '_state' for a state; undefined for a group. */
   readonly type: string | undefined
   /** The option list its value is one of, also when the value is kept or worked out from other records. */
@@ -136,6 +138,7 @@ function fieldOf(v: State, place: Place, f: FieldDef): AccessField {
     editableBy: has(f, 'editable_by') ? strings(get(f, 'editable_by')) : undefined,
     stateField: stateFieldOf(v, place, f),
     to: kind === 'link' ? text(get(value ?? undefined, 'to')) : undefined,
+    slots: get(f, 'type') === 'link' && get(f, 'slots') === true,
     type: text(get(value ?? undefined, 'type')),
     options: text(get(f, 'options')) ?? text(get(value ?? undefined, 'options')),
     unit: text(get(f, 'unit')) ?? text(get(value ?? undefined, 'unit')),
@@ -170,6 +173,7 @@ function recordTypeOf(v: State, rt: string): AccessRecordType {
       editableBy: undefined,
       stateField: undefined,
       to: undefined,
+      slots: false,
       type: undefined,
       options: undefined,
       unit: undefined,

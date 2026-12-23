@@ -299,11 +299,15 @@ describe('the party columns', () => {
       expect(sources.filter(({ file }) => file.startsWith(folder)).length).toBeGreaterThan(3)
   })
 
-  it('are named only by the row filter and by the one function that writes them', () => {
+  /** Reads for whom a record was opened, to say who opened it: no right hangs on it. */
+  const READER = 'libs/engine/src/records/read/load.ts'
+
+  it('are named only by the row filter, the one function that writes them and the one that reads', () => {
     expect(naming(namesColumn).sort()).toEqual([
       'libs/engine/src/access/sql-parts.ts',
       'libs/engine/src/access/way-sets.ts',
       WRITER,
+      READER,
     ])
   })
 
@@ -314,6 +318,8 @@ describe('the party columns', () => {
       // the party of the person who changes a role, asked again under the lock
       'apps/api/src/projects/roles/change-sql.ts',
       'db/src/scope.ts',
+      // the party of the last membership of somebody a record names
+      'libs/engine/src/access/people-of-records.ts',
       'libs/engine/src/access/sql-parts.ts',
       'libs/engine/src/access/way-sets.ts',
       WRITER,

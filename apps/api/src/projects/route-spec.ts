@@ -1,5 +1,5 @@
 // The parts of a project route (project-route.ts): what its author writes and what its handler gets.
-import type { RecordAction } from '@qualitek/engine'
+import type { CompiledRecords, RecordAction } from '@qualitek/engine'
 import type { ProjectScope, ScopeMode, ScopeRequest, ScopedDb } from '@qualitek/db/query'
 import type { AuthStore } from '../auth/auth-store.ts'
 import type { CookieSettings } from '../auth/session-token.ts'
@@ -151,12 +151,17 @@ export interface ProjectRouteDeps {
   readonly reader: AccessReader
 }
 
+/** What the record functions work with beside the transaction: the rights and the record types. */
+export interface RecordKnowledge extends FoundForRecords {
+  readonly models: CompiledRecords
+}
+
 export interface RecordRouteDeps<F> extends ProjectRouteDeps {
   /**
    * Binds the record functions to the transaction of one request. Each of them asks for a
    * RecordGrant, and none hands the transaction on.
    */
-  readonly records: (tx: ScopedDb, scope: ProjectScope) => F
+  readonly records: (tx: ScopedDb, scope: ProjectScope, known: RecordKnowledge) => F
 }
 
 /** A spec of any kind; which handler it has follows from the kind of its access. */

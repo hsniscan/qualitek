@@ -16,6 +16,11 @@ export interface QueryStep {
   /** The place asked in a link to many, from 0; null: every linked record. */
   readonly index: number | null
   /**
+   * The places of the link are numbered: `index` is the number of one, whatever stands in the others. Otherwise it
+   * counts the links in their order.
+   */
+  readonly slots: boolean
+  /**
    * First step: the grant of the list. Afterwards the permits that show the field on the linked record: a target none
    * of them covers counts as an empty value. Null: no target is ever seen, every value is empty.
    */
@@ -69,16 +74,21 @@ export function queryPath<A extends SeeAction>(
   path: string,
 ): readonly QueryStep[] | null {
   const linked = (type: string): ReferenceGrant | null => access.reference(type, grant.action)
+  const slotsOf = ({ type, path: name }: AccessStep): boolean =>
+    fieldAt(access.compiled.types.get(type), name)?.slots === true
   const [first, ...rest] = askedSteps(access.compiled, grant.type, path) ?? []
   if (first === undefined || !onEveryRow(grant, first.path)) return null
-  const steps: QueryStep[] = [{ ...first, grant }]
+  const steps: QueryStep[] = [{ ...first, slots: slotsOf(first), grant }]
   for (const step of rest) {
     const target = linked(step.type)?.only((permit) => alwaysShows(permit, step.path)) ?? null
     if (target === null) return null
-    steps.push({ ...step, grant: target })
+    steps.push({ ...step, slots: slotsOf(step), grant: target })
   }
   const last = rest.at(-1) ?? first
   const target = fieldAt(access.compiled.types.get(last.type), last.path)?.to
   if (target === undefined) return steps
-  return [...steps, { type: target, path: null, item: null, index: null, grant: linked(target) }]
+  return [
+    ...steps,
+    { type: target, path: null, item: null, index: null, slots: false, grant: linked(target) },
+  ]
 }

@@ -42,6 +42,7 @@ import {
   isRecordKind,
   locksForItself,
   locksProject,
+  type FoundForRecords,
   type RouteAccess,
   type ScopedAccess,
 } from './access/route-access.ts'
@@ -222,10 +223,11 @@ async function work<F, I, B, P>(
     return spec.handler(tx, scope, input, before, { ...asked.found, params })
   }
   if (deps.records === undefined) throw new Error('projectRoute: no record functions')
-  const records = deps.records(tx, scope)
   // What was found follows from the kind of the access (FoundForRecord), which the types of
   // projectRoute tie to the handler; the union of all kinds does not show it any more.
-  return spec.handler({ ...asked.found, scope, records, input, before, params } as never)
+  const found = asked.found as FoundForRecords
+  const records = deps.records(tx, scope, { ...found, models: reader.models(found.access) })
+  return spec.handler({ ...found, scope, records, input, before, params } as never)
 }
 
 /** What the types say already, for a spec whose type was forced; stops the server from starting. */

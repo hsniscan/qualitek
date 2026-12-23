@@ -4,6 +4,7 @@
  * package is used (rule 1).
  */
 import type { JsonObject } from '@qualitek/definition'
+import type { FixtureOp } from '@qualitek/definition/testing'
 import { checkWrite, clockAt, compileRecords, settleWrite } from '../../src/index.ts'
 import type {
   CheckedWrite,
@@ -111,15 +112,16 @@ const PART = {
 
 const SETTING = { label, module: 'jobs', type: 'number', value: 5 }
 
-export const RECORDS: JsonObject = change(
-  DEFINITION,
+/** What makes the types of this file out of the definition of the access tests, or of one made from it. */
+export const MADE_UP: readonly FixtureOp[] = [
   { at: ['option_lists', 'colours'], set: COLOURS },
   { at: ['option_lists', 'sides'], set: SIDES },
   { at: ['project', 'settings', 'some_limit'], set: SETTING },
   { at: ['record_types', 'box'], set: BOX },
   { at: ['record_types', 'part'], set: PART },
   { at: ['record_types', 'thing'], set: THING },
-)
+]
+export const RECORDS: JsonObject = change(DEFINITION, ...MADE_UP)
 
 export const compiled: CompiledRecords = compileRecords(RECORDS)
 

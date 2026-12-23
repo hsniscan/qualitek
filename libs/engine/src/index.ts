@@ -9,6 +9,11 @@ export { ANSWER_FORM, UNFILTERED, UNSORTED, viewDefinition } from './access/view
 export type { OfferedTable, ViewColumn, ViewDefinition } from './access/view-definition.ts'
 export * from './roles/index.ts'
 export * from './records/model/index.ts'
+export { readRecord, readRecords } from './records/read/read-records.ts'
+export type { ReadRecord, RecordReader, SingleRecord } from './records/read/read-records.ts'
+export type { ReadCell, ReadLink } from './records/read/shape.ts'
+export type { OldKey, OldKeyPart } from './records/read/names.ts'
+export type { ReadFields } from './records/read/wanted.ts'
 export { creatingParty, findPartyMismatches, writePartyColumns } from './records/party-columns.ts'
 export type { PartyMismatch } from './records/party-columns.ts'
 
