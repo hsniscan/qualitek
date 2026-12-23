@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import type { ApiResult, FormField } from '../api/contract.ts'
-import type { Account, AccountList, ProjectsClient } from '../api/projects-client.ts'
+import type { Account, ProjectsClient } from '../api/projects-client.ts'
 import { FormAlert, type ErrorWording } from '../auth/FormAlert.tsx'
 import { TextField } from '../auth/TextField.tsx'
 import { useAuthForm } from '../auth/use-auth-form.ts'
@@ -22,14 +22,14 @@ export interface CreateAccountPageProps {
   readonly store: AccountsStore
 }
 
-/** 'open' shows the form; a list is that of somebody who can create no account. */
-type Entry = 'open' | AccountList
+/** Whether the page shows the form or the reason why there is none. */
+type Entry = 'open' | 'closed'
 
 /** Null while the list is on its way. Unread, it does not stand in the way: the server decides. */
 function entryOf(state: AccountsState): Entry | null {
   if (state.kind === 'error') return 'open'
   if (state.kind !== 'ready') return null
-  return state.canCreateAccount ? 'open' : state
+  return state.canCreateAccount ? 'open' : 'closed'
 }
 
 /**
@@ -53,7 +53,7 @@ export function CreateAccountPage({ t, client, store }: CreateAccountPageProps):
     body = <CreateAccountForm t={t} client={client} onAnswered={invalidate} />
   } else {
     body = (
-      <AccountLimit t={t} accounts={entry.accounts}>
+      <AccountLimit t={t}>
         <a href={PATHS.home} onClick={followLink}>
           {t('back_to_projects')}
         </a>

@@ -9,8 +9,8 @@ import { catalogOf, type Catalog } from './catalog.ts'
 import { readDocument } from './change-sql.ts'
 
 /**
- * Versions kept: as many as one person can open projects of his own (3 accounts of 10), so going
- * through them in a round works each out once. With the three ready packages about 2.8 MB each, and
+ * Versions kept: three times as many as one person can open projects of his own (1 account of 10), so
+ * going through them in a round works each out once, for a few people at the same time. With the three ready packages about 2.8 MB each, and
  * 4.6 MB with 50 roles, the most a project has: 140 MB at worst.
  */
 export const OVERVIEW_LIMIT = 30

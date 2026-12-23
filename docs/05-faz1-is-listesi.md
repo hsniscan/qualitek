@@ -107,9 +107,9 @@ Kabul:
 - [ ] Taşeron rolündeki kullanıcı başka firmanın kaydını listede, tekil okumada, aramada ve dışa aktarmada göremez.
 - [ ] Gizli alan yanıtta hiç yer almaz; salt okunur alana yazma reddedilir.
 - [x] Rol değişikliği yeni tanım sürümü oluşturur ve geri alınabilir. (Sunucu 4-6, "Roller" ekranı 4-7; `e2e/tests/roles.spec.ts`)
-- [ ] Yetki denetimi olmayan bir uç nokta eklendiğinde bunu yakalayan bir test vardır.
-- [ ] Proje yöneticisi, bir role yönetim yetkisi ekleyen yamayı uygulayamaz; hesap sahibi uygular.
-- [ ] Kaldırılıp aynı adla geri gelen rol, eski üyeye ya da eski davete yetki vermez.
+- [x] Yetki denetimi olmayan bir uç nokta eklendiğinde bunu yakalayan bir test vardır. (4-4a; `apps/api/src/projects/access/route-table.test.ts`)
+- [x] Proje yöneticisi, bir role yönetim yetkisi ekleyen yamayı uygulayamaz; hesap sahibi uygular. (4-5b ve 4-6; `apps/api/src/projects/roles/rights.db.test.ts`, `db/tests/role-change-rights.test.ts`)
+- [x] Kaldırılıp aynı adla geri gelen rol, eski üyeye ya da eski davete yetki vermez. (4-5b ve 4-6; `apps/api/src/projects/roles/people.db.test.ts`, `db/tests/role-change-cleanup.test.ts`)
 - [x] (4-4c, İş 5'ten önce) Dört ayrı kişi aralıksız yazarken (her yazma 200 ms) üye çıkarma en çok 3 denemede ve 15 saniyede biter.
 - [x] (4-4c, İş 5'ten önce) Kilitli projeye gelen yazmalar başka firmanın okumalarını düşürmez.
 - [x] (4-4c) Aynı projede üç değişiklik durmadan sürerken yazma girer; bir projede yığılan değişiklikler başka firmanın değişikliğini bekletmez (karar 0018; kalan sınır orada, "Sonuçları").
@@ -119,7 +119,7 @@ Kabul:
 
 Oku: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`. İş 4 ile iç içe yürür ve İş 5'ten önce biter; "Roller" ekranını (4-7) beklemez. Kabul ölçütleri karar 0017'nin "Kabul ölçütleri" bölümündedir ve burada yinelenmez; parça, kendisine düşen ölçütler geçince biter.
 
-- [ ] **2-1 Bir firma hesabı:** sınır 1, `canCreateAccount`, ileti (karar 0017 §8). Sıkı denetim, göç var. Kodlandı (23 Aralık 2026, göç `0025_one_account_per_user.sql`); tarafsız denetim bekliyor.
+- [x] **2-1 Bir firma hesabı:** sınır 1, `canCreateAccount`, ileti (karar 0017 §8). Sıkı denetim, göç var. Kodlandı (23 Aralık 2026, göç `0025_one_account_per_user.sql`); tarafsız denetimden geçti.
 - [ ] **2-2 Menünün verisi:** `GET /api/projects/:projectId` içinde `menu` (§6). Sıkı denetim.
 - [ ] **2-3 Seçim sayfası ve firma hesabı sayfası** (§3, §9). 2-1'i bekler.
 - [ ] **2-4 Proje kabuğu:** menü, proje ve iş kolu değiştirici, telefon paneli, modül sayfası, proje ayarları (§2, §5, §7, §11). 2-2 ile 2-3'ü bekler.
