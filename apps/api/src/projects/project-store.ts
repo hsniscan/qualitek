@@ -1,6 +1,6 @@
-// The account and project functions (0008_accounts_projects.sql, app_account_can_create of 0025) that
-// run outside a project scope, called with parameterised queries only. Each call is its own autocommit statement on the
-// shared pool, never part of a wider transaction: the two creation functions refuse to run outside
+// The account and project functions (0008_accounts_projects.sql, app_account_can_create of 0025, the
+// deletion of 0028) that run outside a project scope, called with parameterised queries only. Each call is its own autocommit statement on the
+// shared pool, never part of a wider transaction: the writing functions refuse to run outside
 // READ COMMITTED (QK012) and must not join a caller's transaction. A row that breaks a function's
 // contract throws (the request then answers 500), never guessed into a result.
 import {
@@ -46,6 +46,27 @@ export type ProjectCreateResult =
         | 'not_found'
         | 'not_authenticated'
     }
+  /** Too many projects were deleted lately; there is room again after this time. */
+  | { readonly outcome: 'trash_full'; readonly retryAfterSeconds: number }
+
+/** Answered by both functions of 0028; nothing was written. */
+export const TRASH_FAILURES = [
+  'not_authenticated',
+  'not_found',
+  'forbidden',
+  'account_inactive',
+] as const
+export const DELETE_FAILURES = [...TRASH_FAILURES, 'name_mismatch'] as const
+export const RESTORE_FAILURES = [...TRASH_FAILURES, 'expired', 'limit_reached'] as const
+
+export type ProjectDeleteResult =
+  | { readonly outcome: 'deleted'; readonly restoreUntil: Date }
+  | { readonly outcome: (typeof DELETE_FAILURES)[number] }
+
+export type ProjectRestoreResult =
+  /** `codeDropped`: its code belongs to another project by now, so it is open without one. */
+  | { readonly outcome: 'restored'; readonly codeDropped: boolean }
+  | { readonly outcome: (typeof RESTORE_FAILURES)[number] }
 
 export interface MyAccount {
   readonly id: string
@@ -66,6 +87,19 @@ export interface MyProject {
   readonly createdAt: Date
 }
 
+/** A deleted project the person is told about while it can still be opened again. */
+export interface MyDeletedProject {
+  readonly id: string
+  readonly accountId: string
+  /** The account is not in myAccounts for whoever saw it through this project only. */
+  readonly accountName: string
+  readonly name: string
+  readonly code: string | null
+  readonly timezone: string
+  readonly restoreUntil: Date
+  readonly canRestore: boolean
+}
+
 export interface AccountCreateArgs {
   readonly tokenHash: Buffer
   readonly id: string
@@ -81,13 +115,28 @@ export interface ProjectCreateArgs {
   readonly timezone: string
 }
 
+export interface ProjectTrashArgs {
+  readonly tokenHash: Buffer
+  readonly accountId: string
+  readonly projectId: string
+}
+
+export interface ProjectDeleteArgs extends ProjectTrashArgs {
+  /** The name of the project as the person wrote it; the database compares. */
+  readonly name: string
+}
+
 export interface ProjectStore {
   readonly createAccount: (args: AccountCreateArgs) => Promise<AccountCreateResult>
   readonly createProject: (args: ProjectCreateArgs) => Promise<ProjectCreateResult>
+  readonly deleteProject: (args: ProjectDeleteArgs) => Promise<ProjectDeleteResult>
+  readonly restoreProject: (args: ProjectTrashArgs) => Promise<ProjectRestoreResult>
   /** Ordered by name, then id, as the database orders them. Empty for an invalid session. */
   readonly myAccounts: (tokenHash: Buffer) => Promise<readonly MyAccount[]>
   /** Ordered by name, then id, as the database orders them. Empty for an invalid session. */
   readonly myProjects: (tokenHash: Buffer) => Promise<readonly MyProject[]>
+  /** The one that goes first comes first. Empty for an invalid session. */
+  readonly myDeletedProjects: (tokenHash: Buffer) => Promise<readonly MyDeletedProject[]>
   /** For the page only: createAccount decides again. False for an invalid session. */
   readonly canCreateAccount: (tokenHash: Buffer) => Promise<boolean>
 }
@@ -105,6 +154,8 @@ interface Reader {
   readonly id: (column: string) => string
   readonly flag: (column: string) => boolean
   readonly time: (column: string) => Date
+  /** A whole number of seconds, at least 1. */
+  readonly seconds: (column: string) => number
   readonly oneOf: <T extends string>(column: string, values: readonly T[]) => T
 }
 
@@ -132,6 +183,11 @@ function reader(fn: string, row: Row): Reader {
     time: (column: string): Date => {
       const value = row[column]
       if (!(value instanceof Date) || Number.isNaN(value.getTime())) throw broken(column)
+      return value
+    },
+    seconds: (column: string): number => {
+      const value = row[column]
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) throw broken(column)
       return value
     },
     oneOf: <T extends string>(column: string, values: readonly T[]): T => {
@@ -188,6 +244,9 @@ function projectCreateResult(row: Row, args: ProjectCreateArgs): ProjectCreateRe
   const r = reader(fn, row)
   const failure = PROJECT_FAILURES.find((outcome) => outcome === row['outcome'])
   if (failure !== undefined) return { outcome: failure }
+  if (row['outcome'] === 'trash_full') {
+    return { outcome: 'trash_full', retryAfterSeconds: r.seconds('retry_after_seconds') }
+  }
   const outcome = r.oneOf('outcome', STORED)
   return {
     outcome,
@@ -201,6 +260,34 @@ function projectCreateResult(row: Row, args: ProjectCreateArgs): ProjectCreateRe
       status: r.oneOf('status', PROJECT_STATUSES),
       createdAt: r.time('created_at'),
     },
+  }
+}
+
+function projectDeleteResult(row: Row): ProjectDeleteResult {
+  const r = reader('app_project_delete', row)
+  const failure = DELETE_FAILURES.find((outcome) => outcome === row['outcome'])
+  if (failure !== undefined) return { outcome: failure }
+  return { outcome: r.oneOf('outcome', ['deleted']), restoreUntil: r.time('restore_until') }
+}
+
+function projectRestoreResult(row: Row): ProjectRestoreResult {
+  const r = reader('app_project_restore', row)
+  const failure = RESTORE_FAILURES.find((outcome) => outcome === row['outcome'])
+  if (failure !== undefined) return { outcome: failure }
+  return { outcome: r.oneOf('outcome', ['restored']), codeDropped: r.flag('code_dropped') }
+}
+
+function myDeletedProject(row: Row): MyDeletedProject {
+  const r = reader('app_my_deleted_projects', row)
+  return {
+    id: r.id('project_id'),
+    accountId: r.id('account_id'),
+    accountName: r.text('account_name'),
+    name: r.text('name'),
+    code: r.nullableText('code'),
+    timezone: r.text('timezone'),
+    restoreUntil: r.time('restore_until'),
+    canRestore: r.flag('can_restore'),
   }
 }
 
@@ -240,11 +327,27 @@ export function createPgProjectStore(db: Queryable): ProjectStore {
 
     createProject: async (args) => {
       const { rows } = await db.query<Row>(
-        'select outcome, project_id, name, code, timezone, status, created_at ' +
+        'select outcome, project_id, name, code, timezone, status, created_at, retry_after_seconds ' +
           'from public.app_project_create($1, $2, $3, $4, $5, $6)',
         [args.tokenHash, args.id, args.accountId, args.name, args.code, args.timezone],
       )
       return projectCreateResult(single(rows, 'app_project_create'), args)
+    },
+
+    deleteProject: async (args) => {
+      const { rows } = await db.query<Row>(
+        'select outcome, restore_until from public.app_project_delete($1, $2, $3, $4)',
+        [args.tokenHash, args.accountId, args.projectId, args.name],
+      )
+      return projectDeleteResult(single(rows, 'app_project_delete'))
+    },
+
+    restoreProject: async (args) => {
+      const { rows } = await db.query<Row>(
+        'select outcome, code_dropped from public.app_project_restore($1, $2, $3)',
+        [args.tokenHash, args.accountId, args.projectId],
+      )
+      return projectRestoreResult(single(rows, 'app_project_restore'))
     },
 
     myAccounts: async (tokenHash) => {
@@ -262,6 +365,15 @@ export function createPgProjectStore(db: Queryable): ProjectStore {
         [tokenHash],
       )
       return rows.map(myProject)
+    },
+
+    myDeletedProjects: async (tokenHash) => {
+      const { rows } = await db.query<Row>(
+        'select project_id, account_id, account_name, name, code, timezone, restore_until, ' +
+          'can_restore from public.app_my_deleted_projects($1)',
+        [tokenHash],
+      )
+      return rows.map(myDeletedProject)
     },
 
     canCreateAccount: async (tokenHash) => {

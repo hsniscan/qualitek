@@ -46,7 +46,7 @@ const shared = account({
 async function openHome(accounts: readonly AccountFixture[]): Promise<FakeApi> {
   const api = fakeApi({
     'GET /api/auth/me': ok({ user }),
-    'GET /api/projects': ok({ canCreateAccount: true, accounts }),
+    'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts }),
   })
   await mountApp(api, { path: '/' })
   return api
@@ -130,7 +130,10 @@ describe('what was searched for', () => {
   it('hides nothing once the list is too short for a search', async () => {
     const api = await openHome([own(9), shared])
     await search('liman')
-    api.routes.set('GET /api/projects', ok({ canCreateAccount: true, accounts: [own(3)] }))
+    api.routes.set(
+      'GET /api/projects',
+      ok({ canCreateAccount: true, deletedProjects: [], accounts: [own(3)] }),
+    )
     // Creating an account reads the list again.
     api.routes.set('POST /api/accounts', ok({ account: own(3) }))
     const create = link(tr.selection_account_create)
@@ -165,7 +168,7 @@ describe('a list of thousands', () => {
     const held = gate()
     const api = fakeApi({ 'GET /api/auth/me': ok({ user }), 'GET /api/projects': held.handler })
     await mountApp(api, { path: '/' })
-    await held.release(ok({ canCreateAccount: false, accounts: many }))
+    await held.release(ok({ canCreateAccount: false, deletedProjects: [], accounts: many }))
     expect(rowsOf(getContainer())).toHaveLength(4000)
     await search('proje 19-199')
     expect(rowsOf(getContainer())).toHaveLength(1)

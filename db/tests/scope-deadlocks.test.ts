@@ -298,9 +298,9 @@ describe('waiting for the project, a path holds nothing below it', () => {
 
 describe('no deadlock', () => {
   it('the pairs hold every path with every kind of locking, in both orders', () => {
-    // The table of decision 0011 §4 has four: a record, people and installations, taking a person
-    // out of the account, and the account alone.
-    expect(KINDS.size).toBe(4)
+    // The table of decision 0011 §4 has five: a record, people and installations, taking a person
+    // out of the account, deleting a project and opening it again, and the account alone.
+    expect(KINDS.size).toBe(5)
     for (const [name, path] of PATHS) {
       for (const kind of KINDS) {
         for (const [first, next] of [

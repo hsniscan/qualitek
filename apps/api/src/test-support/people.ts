@@ -95,6 +95,7 @@ export const personRowOf = (over: Row = {}): Row => ({
       active: true,
       party: partyRowOf(),
       roles: [{ key: 'sample_role', label: LABEL }],
+      deleted: false,
       sole_manager: true,
     },
   ],

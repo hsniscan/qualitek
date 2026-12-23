@@ -1,7 +1,7 @@
 // Which requests need a slot for a change, and what a request is told when its turn or its slot did
 // not come (decision 0018). Every route that writes is in the table by hand, beside the route table
 // of access/route-table.test.ts: a new one fails here until somebody says what it locks. For one
-// more route inside a project that is one line: its path and `inProject` with a body it accepts.
+// more route inside a project that is one line, in test-support/project-bodies.ts.
 import { ProjectBusyError } from '@qualitek/db/query'
 import type { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
@@ -11,7 +11,6 @@ import { failure } from '../test-support/installs.ts'
 import {
   ACCOUNT,
   COOKIE,
-  INVITATION,
   OTHER,
   PARTY,
   peopleFixture,
@@ -20,6 +19,7 @@ import {
   USER,
   WRITES,
 } from '../test-support/people.ts'
+import { PROJECT_BODIES } from '../test-support/project-bodies.ts'
 import { SAMPLE_TYPE } from '../test-support/sample-definition.ts'
 import { ChangesBusyError, type ChangeOf, type ChangeSlots } from './change-slots.ts'
 import { projectRoute, replyOk } from './project-route.ts'
@@ -31,33 +31,24 @@ interface Row {
 }
 
 const target = { userId: OTHER }
-const inProject = (body: object): Row => ({ key: PROJECT, body })
 const onAccount = (body: object): Row => ({ key: ACCOUNT, body })
 const byPerson = (body: object): Row => ({ key: USER.userId, body })
 
 const LOCKING: Readonly<Record<string, Row>> = {
   ...Object.fromEntries(
-    Object.values(WRITES).map(({ path, body }) => [
+    Object.entries(PROJECT_BODIES).map(([path, body]) => [
       `/api/projects/:projectId${path}`,
-      inProject(body),
+      { key: PROJECT, body },
     ]),
   ),
-  '/api/projects/:projectId/install': inProject({ id: INVITATION, packages: ['base'] }),
-  '/api/projects/:projectId/install/revert': inProject({ id: INVITATION, installId: PARTY }),
-  // Asking for the effect and confirming it are the same route: both need a slot.
-  '/api/projects/:projectId/roles/change': inProject({
-    ...{ id: INVITATION, baseVersionId: PARTY, confirmed: null },
-    change: { kind: 'rename', role: 'clerk', label: { tr: 'Masa', en: 'Desk' } },
-  }),
-  '/api/projects/:projectId/roles/revert': inProject({
-    ...{ id: INVITATION, patchId: PARTY, confirmed: null },
-  }),
   '/api/accounts/:accountId/owners/add': onAccount(target),
   '/api/accounts/:accountId/owners/remove': onAccount(target),
   '/api/accounts/:accountId/people/remove': onAccount(target),
   '/api/accounts/:accountId/projects': onAccount({
     ...{ id: PARTY, name: 'Yeni Proje', code: null, timezone: 'UTC' },
   }),
+  '/api/accounts/:accountId/projects/:projectId/delete': onAccount({ name: 'Proje' }),
+  '/api/accounts/:accountId/projects/:projectId/restore': onAccount({}),
   '/api/accounts': byPerson({ id: PARTY, name: 'Yeni Firma' }),
   '/api/invitations/accept': byPerson({ token: TOKEN }),
 }

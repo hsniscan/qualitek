@@ -79,6 +79,7 @@ describe('GET /api/accounts/:accountId/people', () => {
                 active: true,
                 party: { id: PARTY, name: 'Örnek Taşeron', kind: 'subcontractor' },
                 roles: [{ key: 'sample_role', label: { tr: 'Örnek rol', en: 'Sample role' } }],
+                deleted: false,
                 soleManager: true,
               },
             ],

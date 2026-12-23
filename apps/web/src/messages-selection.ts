@@ -4,6 +4,8 @@
 //   selection_       the list of projects
 //   welcome_         the same page for somebody without an account and a project
 //   account_page_    the page of one company account
+//   project_delete_  the question before a project is deleted (decision 0026)
+//   deleted_         the list of the deleted ones, on both pages
 
 export const selectionTr = {
   selection_own_heading: 'Firmamın projeleri',
@@ -44,6 +46,34 @@ export const selectionTr = {
   account_page_new_person: 'Yeni kişi bir projeye davet edilerek eklenir.',
   account_page_new_person_where:
     'Yeni kişi bir projeye davet edilerek eklenir: yukarıda projenin yanındaki “{action}”.',
+
+  project_delete: 'Sil',
+  project_delete_title: '“{name}” projesi silinsin mi?',
+  project_delete_code: 'Kod: {code}.',
+  project_delete_created: 'Açıldığı gün: {day}.',
+  project_delete_people: 'Projede {people} kişi var.',
+  project_delete_crowd: 'Projede {people} kişi ve {parties} firma var.',
+  project_delete_closes: 'Silinen proje herkese kapanır.',
+  project_delete_records: 'Öteki tarafların bu projeye girdiği kayıtlar da silinir.',
+  project_delete_kept: '30 gün içinde geri açabilirsiniz. Sonra kalıcı olarak silinir.',
+  project_delete_name_label: 'Silmek için projenin adını yazın',
+  project_delete_name_hint: 'Ad aynı yazılınca “Projeyi sil” düğmesi açılır.',
+  project_delete_confirm: 'Projeyi sil',
+  project_delete_pending: 'Siliniyor…',
+  project_delete_done: '“{name}” silindi. Geri açmak için son gün: {when}.',
+  project_deleted_tag: 'Silindi',
+
+  deleted_projects_heading: 'Silinen projeler',
+  deleted_projects_note: 'Geri açılan proje kişileri, rolleri ve kayıtlarıyla olduğu gibi döner.',
+  deleted_project_until: 'Geri açmak için son gün: {when}. Sonra kalıcı olarak silinir.',
+  deleted_project_by_owner:
+    'Bu projeyi hesap sahibi sildi. {day} gününden sonra kalıcı olarak silinir.',
+  project_restore: 'Geri aç',
+  project_restore_done: '“{name}” geri açıldı.',
+  project_restore_done_without_code:
+    '“{name}” geri açıldı. {code} kodunu bu arada başka bir proje aldığı için bu proje kodsuz açıldı.',
+  project_restore_no_room:
+    'Bu firma hesabında açılabilecek proje sayısına ulaşıldı. Geri açmak için önce başka bir projeyi silin.',
 } as const
 
 export const selectionEn: Readonly<Record<keyof typeof selectionTr, string>> = {
@@ -85,4 +115,33 @@ export const selectionEn: Readonly<Record<keyof typeof selectionTr, string>> = {
   account_page_new_person: 'A new person is added by inviting them to a project.',
   account_page_new_person_where:
     'A new person is added by inviting them to a project: “{action}” beside the project above.',
+
+  project_delete: 'Delete',
+  project_delete_title: 'Delete the project “{name}”?',
+  project_delete_code: 'Code: {code}.',
+  project_delete_created: 'Created on: {day}.',
+  project_delete_people: 'People in the project: {people}.',
+  project_delete_crowd: 'People in the project: {people}. Parties: {parties}.',
+  project_delete_closes: 'A deleted project is closed to everybody.',
+  project_delete_records: 'Records entered by the other parties are deleted too.',
+  project_delete_kept: 'You can restore it within 30 days. After that it is deleted for good.',
+  project_delete_name_label: 'Type the name of the project to delete it',
+  project_delete_name_hint: '“Delete project” opens once the name is the same.',
+  project_delete_confirm: 'Delete project',
+  project_delete_pending: 'Deleting…',
+  project_delete_done: '“{name}” was deleted. You can restore it until {when}.',
+  project_deleted_tag: 'Deleted',
+
+  deleted_projects_heading: 'Deleted projects',
+  deleted_projects_note:
+    'A restored project comes back as it was, with its people, roles and records.',
+  deleted_project_until: 'You can restore it until {when}. After that it is deleted for good.',
+  deleted_project_by_owner:
+    'The account owner deleted this project. It is deleted for good after {day}.',
+  project_restore: 'Restore',
+  project_restore_done: '“{name}” was restored.',
+  project_restore_done_without_code:
+    '“{name}” was restored without a code: another project has taken the code {code} meanwhile.',
+  project_restore_no_room:
+    'This company account has reached the number of projects it can have. Delete another project first.',
 }

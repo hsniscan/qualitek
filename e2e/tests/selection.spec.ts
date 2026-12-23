@@ -179,10 +179,11 @@ test('a project is chosen with the keyboard alone, in the order it is read', asy
   await expect(heading(page, OWN.account)).toBeFocused()
 
   await expect(row(card(page, 'Kişiler'), 'Bütün projeler')).toBeVisible()
-  expect(await tabThrough(page, 4)).toEqual([
+  expect(await tabThrough(page, 5)).toEqual([
     'Yeni proje',
     OWN.project,
     'Kişi davet et',
+    'Sil',
     'Kişileri yönet',
   ])
   await page.goBack()

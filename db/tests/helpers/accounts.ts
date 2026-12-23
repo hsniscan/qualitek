@@ -6,8 +6,8 @@ import type pg from 'pg'
 import { key32, register } from './auth.ts'
 
 /**
- * The five functions of 0008 and the one of 0025 the application role may run, with their identity
- * arguments.
+ * The five functions of 0008, the one of 0025 and the three of 0028 the application role may run, with
+ * their identity arguments.
  */
 export const ACCOUNT_FUNCTIONS: Readonly<Record<string, string>> = {
   app_account_create: 'p_token_hash bytea, p_account_id uuid, p_name text',
@@ -18,14 +18,20 @@ export const ACCOUNT_FUNCTIONS: Readonly<Record<string, string>> = {
   app_my_projects: 'p_token_hash bytea',
   app_project_access: 'p_token_hash bytea, p_project_id uuid',
   app_account_can_create: 'p_token_hash bytea',
+  app_project_delete: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid, p_name text',
+  app_project_restore: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid',
+  app_my_deleted_projects: 'p_token_hash bytea',
 }
 
-/** Private helpers of 0008 and 0027: neither the application nor PUBLIC may run them. */
+/** Private helpers of 0008, 0027 and 0028: neither the application nor PUBLIC may run them. */
 export const ACCOUNT_HELPERS: Readonly<Record<string, string>> = {
   app_session_user_id: 'p_token_hash bytea',
   app_can_see_project: 'p_user uuid, p_project_id uuid',
   app_account_cap: 'p_user uuid',
   app_project_cap: 'p_account uuid',
+  app_project_restore_until: 'p_deleted_at timestamp with time zone',
+  app_name_as_read: 'p_name text',
+  app_project_trash_lock: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid',
 }
 
 /** The pure label rule of 0008: the application may run it (CHECK constraints call it). */
@@ -167,6 +173,7 @@ export interface ProjectResult {
   readonly timezone: string | null
   readonly status: string | null
   readonly created_at: Date | null
+  readonly retry_after_seconds: number | null
 }
 
 export async function projectCreate(
@@ -343,4 +350,80 @@ export async function setProjectStatus(
   status: 'active' | 'archived',
 ): Promise<void> {
   await owner.query('update project set status = $2 where id = $1', [projectId, status])
+}
+
+export interface Deletion {
+  readonly outcome: string
+  readonly restore_until: Date | null
+}
+
+/** Deletes a project as an owner does, with the name written on the page. */
+export async function projectDelete(
+  client: pg.ClientBase,
+  token: Buffer | null,
+  accountId: string | null,
+  projectId: string | null,
+  name: string | null = 'Örnek Proje',
+): Promise<Deletion> {
+  const r = await client.query<Deletion>('select * from app_project_delete($1, $2, $3, $4)', [
+    token,
+    accountId,
+    projectId,
+    name,
+  ])
+  const row = r.rows[0]
+  if (r.rows.length !== 1 || row === undefined) throw new Error('app_project_delete: not one row')
+  return row
+}
+
+export interface Restoration {
+  readonly outcome: string
+  readonly code_dropped: boolean | null
+}
+
+export async function projectRestore(
+  client: pg.ClientBase,
+  token: Buffer | null,
+  accountId: string | null,
+  projectId: string | null,
+): Promise<Restoration> {
+  const r = await client.query<Restoration>('select * from app_project_restore($1, $2, $3)', [
+    token,
+    accountId,
+    projectId,
+  ])
+  const row = r.rows[0]
+  if (r.rows.length !== 1 || row === undefined) throw new Error('app_project_restore: not one row')
+  return row
+}
+
+export interface DeletedProject {
+  readonly project_id: string
+  readonly account_id: string
+  readonly account_name: string
+  readonly name: string
+  readonly code: string | null
+  readonly timezone: string
+  readonly restore_until: Date
+  readonly can_restore: boolean
+}
+
+export async function myDeletedProjects(
+  client: pg.ClientBase,
+  token: Buffer | null,
+): Promise<readonly DeletedProject[]> {
+  return (await client.query<DeletedProject>('select * from app_my_deleted_projects($1)', [token]))
+    .rows
+}
+
+/** Deleted by its creator this long ago, written by the owner of the tables. */
+export async function deletedAgo(
+  owner: pg.ClientBase,
+  projectId: string,
+  ago: string,
+): Promise<void> {
+  await owner.query(
+    `update project set deleted_at = now() - $2::interval, deleted_by = created_by where id = $1`,
+    [projectId, ago],
+  )
 }

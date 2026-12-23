@@ -46,6 +46,7 @@ async function open(path: string, signOut: Handler = hang, name?: string): Promi
     'GET /api/auth/me': ok({ user: me }),
     'GET /api/projects': ok({
       canCreateAccount: true,
+      deletedProjects: [],
       accounts: [account({ projects: [projectSummary()] })],
     }),
     [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),

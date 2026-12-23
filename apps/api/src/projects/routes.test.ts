@@ -31,6 +31,7 @@ const A1 = '0190a000-0000-7000-8000-0000000000a1'
 const A2 = '0190a000-0000-7000-8000-0000000000a2'
 const P1 = '0190a000-0000-7000-8000-0000000000b1'
 const P2 = '0190a000-0000-7000-8000-0000000000b2'
+const P3 = '0190a000-0000-7000-8000-0000000000b3'
 const AT = new Date('2026-12-21T10:00:00.000Z')
 const MALFORMED = ['proje', `${P1}x`, P1.replace(/-/g, ''), '%20', `${P1.slice(0, -1)}g`]
 
@@ -62,6 +63,18 @@ function recorder(over: Partial<ProjectStore> = {}): { store: ProjectStore; rec:
     myProjects: (hash) => {
       rec.calls.push('myProjects')
       return inner.myProjects(hash)
+    },
+    myDeletedProjects: (hash) => {
+      rec.calls.push('myDeletedProjects')
+      return inner.myDeletedProjects(hash)
+    },
+    deleteProject: (args) => {
+      rec.calls.push('deleteProject')
+      return inner.deleteProject(args)
+    },
+    restoreProject: (args) => {
+      rec.calls.push('restoreProject')
+      return inner.restoreProject(args)
     },
     canCreateAccount: (hash) => {
       rec.calls.push('canCreateAccount')
@@ -106,6 +119,8 @@ describe('every route needs a session', () => {
     ['GET', '/api/projects', undefined],
     ['POST', '/api/accounts', accountBody],
     ['POST', `/api/accounts/${A1}/projects`, projectBody],
+    ['POST', `/api/accounts/${A1}/projects/${P1}/delete`, { name: 'Proje Bir' }],
+    ['POST', `/api/accounts/${A1}/projects/${P1}/restore`, {}],
     ['GET', `/api/projects/${P1}`, undefined],
     ['POST', `/api/projects/${P1}/install`, installBody],
     ['POST', `/api/projects/${P1}/install/revert`, revertBody],
@@ -157,6 +172,30 @@ describe('GET /api/projects', () => {
             hasDefinition: false,
             createdAt: AT,
           },
+          // Deleted between the two calls: it is in the list of the deleted ones only.
+          {
+            id: P3,
+            accountId: A1,
+            name: 'Silinen',
+            code: null,
+            timezone: 'UTC',
+            status: 'active',
+            hasDefinition: true,
+            createdAt: AT,
+          },
+        ]),
+      myDeletedProjects: () =>
+        Promise.resolve([
+          {
+            id: P3,
+            accountId: A1,
+            accountName: 'Alfa',
+            name: 'Silinen',
+            code: null,
+            timezone: 'UTC',
+            restoreUntil: AT,
+            canRestore: false,
+          },
         ]),
     })
     const res = await call(app, '/api/projects', { cookie: COOKIE })
@@ -194,9 +233,21 @@ describe('GET /api/projects', () => {
             ],
           },
         ],
+        deletedProjects: [
+          {
+            id: P3,
+            accountId: A1,
+            accountName: 'Alfa',
+            name: 'Silinen',
+            code: null,
+            timezone: 'UTC',
+            restoreUntil: '2026-12-21T10:00:00.000Z',
+            canRestore: false,
+          },
+        ],
       },
     })
-    expect(rec.calls).toEqual(['canCreateAccount', 'myAccounts', 'myProjects'])
+    expect(rec.calls).toEqual(['canCreateAccount', 'myAccounts', 'myProjects', 'myDeletedProjects'])
   })
 
   it.each([true, false])(
@@ -210,6 +261,7 @@ describe('GET /api/projects', () => {
         },
         myAccounts: () => Promise.resolve([]),
         myProjects: () => Promise.resolve([]),
+        myDeletedProjects: () => Promise.resolve([]),
       })
       const res = await call(app, '/api/projects', { cookie: COOKIE })
       expect(await json(res)).toMatchObject({ data: { canCreateAccount: answer, accounts: [] } })
@@ -232,6 +284,7 @@ describe('GET /api/projects', () => {
         canCreateAccount: () => Promise.resolve(true),
         myAccounts: store.myAccounts,
         myProjects: () => Promise.resolve([]),
+        myDeletedProjects: () => Promise.resolve([]),
       })
       const res = await call(app, '/api/projects', { cookie: COOKIE })
       expect(res.status).toBe(500)
@@ -244,6 +297,7 @@ describe('GET /api/projects', () => {
       canCreateAccount: () => Promise.resolve(false),
       myAccounts: () => Promise.resolve([{ id: A1, name: 'A', status: 'active', role: 'owner' }]),
       myProjects: () => Promise.resolve([]),
+      myDeletedProjects: () => Promise.resolve([]),
     })
     const body = (await json(await call(app, '/api/projects', { cookie: COOKIE }))) as {
       data: { accounts: { canCreateProject: boolean }[] }
@@ -430,10 +484,21 @@ describe('POST /api/accounts/:accountId/projects', () => {
     if (code !== undefined) expect(await json(res)).toEqual(failure(code))
   })
 
+  it('trash_full answers 409 with the time after which there is room', async () => {
+    const { app } = appWith({
+      createProject: () => Promise.resolve({ outcome: 'trash_full', retryAfterSeconds: 7200 }),
+    })
+    const path = `/api/accounts/${A1}/projects`
+    const res = await call(app, path, { body: projectBody, cookie: COOKIE })
+    expect([res.status, res.headers.get('retry-after')]).toEqual([409, '7200'])
+    expect(await json(res)).toEqual(failure('trash_full', { retryAfterSeconds: 7200 }))
+  })
+
   it('a repeated creation of a project that is not visible any more answers 404', async () => {
     const { app } = appWith({
       createProject: () => Promise.resolve({ outcome: 'replayed', project: stored }),
       myProjects: () => Promise.resolve([]),
+      myDeletedProjects: () => Promise.resolve([]),
     })
     const res = await call(app, `/api/accounts/${A1}/projects`, {
       body: projectBody,
@@ -605,6 +670,8 @@ describe('guards and headers on the new routes', () => {
     ['GET', '/api/projects', undefined],
     ['POST', '/api/accounts', accountBody],
     ['POST', `/api/accounts/${A1}/projects`, projectBody],
+    ['POST', `/api/accounts/${A1}/projects/${P1}/delete`, { name: 'Proje Bir' }],
+    ['POST', `/api/accounts/${A1}/projects/${P1}/restore`, {}],
     ['GET', `/api/projects/${P1}`, undefined],
     ['POST', `/api/projects/${P1}/install`, installBody],
     ['POST', `/api/projects/${P1}/install/revert`, revertBody],
@@ -617,8 +684,11 @@ describe('guards and headers on the new routes', () => {
       const { app } = appWith({
         myAccounts: () => Promise.resolve([]),
         myProjects: () => Promise.resolve([]),
+        myDeletedProjects: () => Promise.resolve([]),
         createAccount: () => Promise.resolve({ outcome: 'conflict' }),
         createProject: () => Promise.resolve({ outcome: 'conflict' }),
+        deleteProject: () => Promise.resolve({ outcome: 'forbidden' }),
+        restoreProject: () => Promise.resolve({ outcome: 'forbidden' }),
       })
       const res = await call(app, path, {
         method,

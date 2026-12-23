@@ -60,7 +60,7 @@ async function open(at = FORM, routes: Readonly<Record<string, Handler>> = {}): 
   const accounts = [account({ projects: [projectSummary()] })]
   const api = fakeApi({
     'GET /api/auth/me': ok({ user }),
-    'GET /api/projects': ok({ canCreateAccount: false, accounts }),
+    'GET /api/projects': ok({ canCreateAccount: false, deletedProjects: [], accounts }),
     [`GET /api/accounts/${ACCOUNT_A}/people`]: ok(accountPeople()),
     [PROJECT]: ok(installedAnswer()),
     [PEOPLE]: ok(people()),

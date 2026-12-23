@@ -53,7 +53,7 @@ const shared = account({
   projects: [projectSummary({ id: PROJECT_2, name: 'Numune Sahası', code: null })],
 })
 const list = (...accounts: readonly AccountFixture[]): Handler =>
-  ok({ canCreateAccount: false, accounts })
+  ok({ canCreateAccount: false, deletedProjects: [], accounts })
 
 const opener = (): HTMLButtonElement =>
   button(format('tr', 'menu_project_button', { project: here.name, account: own.name }))

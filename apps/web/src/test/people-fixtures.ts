@@ -88,6 +88,7 @@ export const accountPersonProject = (
   active: true,
   party: party(),
   roles: [{ key: 'site_lead', label: { tr: 'Saha sorumlusu', en: 'Site lead' } }],
+  deleted: false,
   soleManager: false,
   ...overrides,
 })

@@ -12,10 +12,12 @@ const accountPersonProjectSchema = z.object({
   name: z.string(),
   /** Whether this person's membership in the project is active. */
   active: z.boolean(),
+  /** A deleted project: who leaves the company account leaves it too, but it opens nowhere. */
+  deleted: z.boolean(),
   party: z.nullable(partySchema),
   /** Labels come with the roles: every project has a definition of its own. */
   roles: z.array(z.object({ key: z.string(), label: labelSchema })),
-  /** The only active member of the project who may manage it. */
+  /** The only active member of the project who may manage it; never in a deleted one. */
   soleManager: z.boolean(),
 })
 
@@ -24,7 +26,7 @@ const accountPersonSchema = z.object({
   displayName: z.string(),
   email: z.string(),
   isOwner: z.boolean(),
-  /** An owner, or an active member of at least one project. */
+  /** An owner, or an active member of at least one project that is not deleted. */
   active: z.boolean(),
   personRemoved: z.boolean(),
   /** Invitations made to or by this person that removing them would withdraw. */

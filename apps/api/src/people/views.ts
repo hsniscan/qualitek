@@ -111,6 +111,8 @@ const personProject = z
     id: uuid,
     name: z.string(),
     active: z.boolean(),
+    /** In the trash (decision 0026): taking the person out ends their membership there too. */
+    deleted: z.boolean(),
     party: partyRow.nullable(),
     roles: z.array(heldRole),
     sole_manager: z.boolean(),
@@ -119,6 +121,7 @@ const personProject = z
     id: project.id,
     name: project.name,
     active: project.active,
+    deleted: project.deleted,
     party: project.party,
     roles: project.roles,
     soleManager: project.sole_manager,

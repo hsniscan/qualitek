@@ -97,6 +97,7 @@ describe('coming back to the tab', () => {
     const list = (names: readonly string[]): ReturnType<typeof ok> =>
       ok({
         canCreateAccount: false,
+        deletedProjects: [],
         accounts: names.length === 0 ? [] : [account({ projects: [projectSummary()] })],
       })
     const api = await openShell(installedAnswer(), {

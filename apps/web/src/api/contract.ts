@@ -2,7 +2,8 @@ import type { RoleRefusal } from './role-refusals.ts'
 
 // The HTTP contract shared with apps/api: auth (decision 0010, section 8), company accounts and
 // projects (decision 0011, section 6), package installation (decision 0012, section 7), people and
-// invitations (decision 0013, section 12), roles (decision 0014, section 15). Lists, not prose: the messages test iterates them so
+// invitations (decision 0013, section 12), roles (decision 0014, section 15), deleted projects
+// (decision 0026). Lists, not prose: the messages test iterates them so
 // every code and every field/rule pair the server can send has a label in tr and en. The shape of
 // each answer is next to the client that reads it (*-client.ts).
 
@@ -52,6 +53,10 @@ export const SERVER_ERROR_CODES = [
   'invitation_expired',
   'invitation_outdated',
   'invitation_unavailable',
+  // Deleting a project and opening it again (decision 0026, section 2).
+  'name_mismatch',
+  'project_restore_expired',
+  'trash_full',
   // Changing the roles; party_not_allowed and field_read_only come with writing records.
   'invalid_change',
   'role_unknown',

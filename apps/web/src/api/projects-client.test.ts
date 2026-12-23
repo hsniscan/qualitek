@@ -19,12 +19,16 @@ const clientFor = (
   return { api, client: createProjectsClient(createApiClient({ fetchFn: api.fetchFn })) }
 }
 
-const list = (accounts: readonly unknown[]): object => ({ canCreateAccount: true, accounts })
+const list = (accounts: readonly unknown[]): object => ({
+  canCreateAccount: true,
+  deletedProjects: [],
+  accounts,
+})
 
 describe('projects client', () => {
   it('reads the account list', async () => {
     const accounts = [account({ projects: [projectSummary()] })]
-    const data = { accounts, canCreateAccount: true }
+    const data = { accounts, canCreateAccount: true, deletedProjects: [] }
     const { client } = clientFor({ 'GET /api/projects': ok(data) })
 
     expect(await client.list()).toEqual({ ok: true, data })
@@ -32,12 +36,12 @@ describe('projects client', () => {
 
   it.each([true, false])('reads whether an account can be created: %s', async (answer) => {
     const { client } = clientFor({
-      'GET /api/projects': ok({ canCreateAccount: answer, accounts: [] }),
+      'GET /api/projects': ok({ canCreateAccount: answer, deletedProjects: [], accounts: [] }),
     })
 
     expect(await client.list()).toEqual({
       ok: true,
-      data: { accounts: [], canCreateAccount: answer },
+      data: { accounts: [], canCreateAccount: answer, deletedProjects: [] },
     })
   })
 
@@ -45,9 +49,14 @@ describe('projects client', () => {
     ['an unknown account status', list([account({ status: 'deleted' as 'active' })])],
     ['an unknown role', list([account({ role: 'admin' as 'owner' })])],
     ['a missing project field', list([account({ projects: [{ id: PROJECT_1 } as never] })])],
-    ['no accounts key', { items: [], canCreateAccount: true }],
-    ['nothing about creating an account', { accounts: [] }],
-    ['an answer about creating that is no boolean', { accounts: [], canCreateAccount: 'no' }],
+    ['no accounts key', { items: [], canCreateAccount: true, deletedProjects: [] }],
+    ['nothing about creating an account', { accounts: [], deletedProjects: [] }],
+    [
+      'an answer about creating that is no boolean',
+      { accounts: [], deletedProjects: [], canCreateAccount: 'no' },
+    ],
+    // Taken for "none", nobody would be told that their project was deleted.
+    ['nothing about deleted projects', { accounts: [], canCreateAccount: true }],
   ])('turns %s into unknown_error', async (_name, data) => {
     const { client } = clientFor({ 'GET /api/projects': ok(data) })
 

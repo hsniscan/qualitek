@@ -406,6 +406,15 @@
   }
 }
 
+/* Deleted projects: rows to read inside a card whose rows reach its edges. */
+.deleted-projects > .item-row {
+  padding: var(--space-3) var(--space-5);
+}
+
+.deleted-account::after {
+  content: ' ·';
+}
+
 @media (width < 600px) {
   /* The name first, then both buttons over the whole width. */
   .account-card .card-title {
@@ -425,6 +434,7 @@
     flex-basis: 80px;
   }
 
+  .deleted-projects > .item-row,
   .account-project {
     padding-right: var(--space-4);
     padding-left: var(--space-4);

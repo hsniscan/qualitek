@@ -1,8 +1,10 @@
 import type { ReactElement } from 'react'
 import type { Account, ProjectSummary } from '../api/projects-client.ts'
 import type { Translate } from '../messages.ts'
+import { ActionButton } from '../people/parts.tsx'
 import { shownProjects, splitArchived } from '../projects/project-lists.ts'
 import { ProjectTags } from '../projects/ProjectTags.tsx'
+import { projectNameId } from '../projects/use-project-trash.ts'
 import { followLink, newProjectPath, projectInvitePath, projectPath } from '../routing/routing.ts'
 import { Collapsed } from '../ui/Collapsed.tsx'
 import { PlusIcon } from '../ui/icons.tsx'
@@ -13,12 +15,13 @@ import { SectionCard } from '../ui/SectionCard.tsx'
 interface RowProps {
   readonly t: Translate
   readonly project: ProjectSummary
+  readonly onDelete: (project: ProjectSummary) => void
 }
 
 /** The one thing to do next; an archived project has none. */
-function NextStep({ t, project }: RowProps): ReactElement | null {
+function NextStep({ t, project }: Omit<RowProps, 'onDelete'>): ReactElement | null {
   if (project.status === 'archived') return null
-  const about = nameId(project)
+  const about = projectNameId(project.id)
   return project.setupPending ? (
     <LinkButton kind="quiet" href={projectPath(project.id)} about={about}>
       {t('install_submit')}
@@ -30,14 +33,12 @@ function NextStep({ t, project }: RowProps): ReactElement | null {
   )
 }
 
-const nameId = ({ id }: ProjectSummary): string => `project-${id}-name`
-
-function ProjectItem({ t, project }: RowProps): ReactElement {
+function ProjectItem({ t, project, onDelete }: RowProps): ReactElement {
   const { id, name, code } = project
   return (
     <li className="account-project">
       <a
-        id={nameId(project)}
+        id={projectNameId(id)}
         className="account-project-name"
         href={projectPath(id)}
         onClick={followLink}
@@ -47,13 +48,22 @@ function ProjectItem({ t, project }: RowProps): ReactElement {
       {code === null ? null : <span className="project-detail">{code}</span>}{' '}
       <ProjectTags t={t} project={project} />{' '}
       <span className="account-project-action">
-        <NextStep t={t} project={project} />
+        <NextStep t={t} project={project} />{' '}
+        <ActionButton
+          kind="quiet"
+          about={projectNameId(id)}
+          onPress={() => {
+            onDelete(project)
+          }}
+        >
+          {t('project_delete')}
+        </ActionButton>
       </span>
     </li>
   )
 }
 
-function Body({ t, account }: AccountProjectsProps): ReactElement {
+function Body({ t, account, onDelete }: AccountProjectsProps): ReactElement {
   if (account.status !== 'active') return <p className="card-note">{t('account_inactive')}</p>
   const { current, archived } = splitArchived(shownProjects(account), (project) => project)
   if (current.length + archived.length === 0) {
@@ -62,7 +72,7 @@ function Body({ t, account }: AccountProjectsProps): ReactElement {
   const rows = (list: readonly ProjectSummary[]): ReactElement => (
     <RowList>
       {list.map((project) => (
-        <ProjectItem key={project.id} t={t} project={project} />
+        <ProjectItem key={project.id} t={t} project={project} onDelete={onDelete} />
       ))}
     </RowList>
   )
@@ -81,10 +91,13 @@ function Body({ t, account }: AccountProjectsProps): ReactElement {
 export interface AccountProjectsProps {
   readonly t: Translate
   readonly account: Account
+  /** Asks about it first. */
+  readonly onDelete: (project: ProjectSummary) => void
 }
 
 /** The projects of a company account, each with what is to be done with it next. */
-export function AccountProjects({ t, account }: AccountProjectsProps): ReactElement {
+export function AccountProjects(props: AccountProjectsProps): ReactElement {
+  const { t, account } = props
   return (
     <SectionCard
       header="strip"
@@ -99,7 +112,7 @@ export function AccountProjects({ t, account }: AccountProjectsProps): ReactElem
         ) : null
       }
     >
-      <Body t={t} account={account} />
+      <Body {...props} />
     </SectionCard>
   )
 }

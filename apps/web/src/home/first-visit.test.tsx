@@ -23,7 +23,7 @@ const tr = messages.tr
 const getContainer = setupDom()
 const LIST = 'GET /api/projects'
 const list = (canCreateAccount: boolean, ...accounts: readonly AccountFixture[]): Handler =>
-  ok({ canCreateAccount, accounts })
+  ok({ canCreateAccount, deletedProjects: [], accounts })
 /** Nothing of it is open to them: the project they had joined is gone from the list. */
 const empty = account({ id: ACCOUNT_B, role: 'member', canCreateProject: false, projects: [] })
 

@@ -15,6 +15,7 @@ import {
   OWNER_CANNOT_BYPASS,
   addAccountMember,
   addProjectMember,
+  deletedAgo,
   myAccounts,
   myProjectIds,
   newAccount,
@@ -273,7 +274,8 @@ describe('catalog (group 7)', () => {
           definer: false,
           app: false,
           pub: false,
-          vol: 's',
+          // The one takes locks, the other is arithmetic on its argument.
+          vol: { app_project_trash_lock: 'v', app_name_as_read: 'i' }[proname] ?? 's',
         })),
     )
     const label = await owner.query<{ definer: boolean; pub: boolean; vol: string }>(
@@ -291,7 +293,7 @@ describe('catalog (group 7)', () => {
         where pronamespace = 'public'::regnamespace and proname = any($1::text[])`,
       [[...Object.keys(ACCOUNT_FUNCTIONS), ...Object.keys(ACCOUNT_HELPERS), 'qualitek_label_ok']],
     )
-    expect(r.rows).toHaveLength(11)
+    expect(r.rows).toHaveLength(17)
   })
 
   it('the writers are VOLATILE, the readers STABLE', async () => {
@@ -307,6 +309,9 @@ describe('catalog (group 7)', () => {
       app_my_projects: 's',
       app_project_access: 's',
       app_account_can_create: 's',
+      app_project_delete: 'v',
+      app_project_restore: 'v',
+      app_my_deleted_projects: 's',
     })
   })
 
@@ -328,6 +333,7 @@ describe('catalog (group 7)', () => {
         'timezone',
         'status',
         'created_at',
+        'retry_after_seconds',
       ],
       app_my_accounts: ['account_id', 'name', 'status', 'account_role'],
       app_my_projects: [
@@ -350,6 +356,19 @@ describe('catalog (group 7)', () => {
         'has_definition',
         'current_definition_id',
       ],
+      app_project_delete: ['outcome', 'restore_until'],
+      app_project_restore: ['outcome', 'code_dropped'],
+      // Not who deleted it, nor how many people were in it.
+      app_my_deleted_projects: [
+        'project_id',
+        'account_id',
+        'account_name',
+        'name',
+        'code',
+        'timezone',
+        'restore_until',
+        'can_restore',
+      ],
       // One boolean, no columns.
       app_account_can_create: [],
     })
@@ -367,7 +386,8 @@ describe('catalog (group 7)', () => {
           'id uuid, name text, billing_email text, country text, status text, created_at timestamptz, created_by uuid',
         project:
           'id uuid, account_id uuid, name text, code text, timezone text, current_definition_id uuid, ' +
-          'status text, trash_days int, created_at timestamptz, created_by uuid',
+          'status text, trash_days int, created_at timestamptz, created_by uuid, ' +
+          'deleted_at timestamptz, deleted_by uuid',
         account_member:
           'id uuid, account_id uuid, user_id uuid, account_role text, created_at timestamptz, created_by uuid',
         project_member:
@@ -483,6 +503,10 @@ describe('app_my_projects returns exactly the predicate app_can_see_project (no 
     await newProject(app, u6, a4)
     await setAccountStatus(owner, a4, 'suspended')
     await addProjectMember(owner, p3, u1.id)
+    // Deleted, with its owners and a member.
+    const p6 = await newProject(app, u3, a3)
+    await addProjectMember(owner, p6, u6.id)
+    await deletedAgo(owner, p6, '1 minute')
 
     const projects = (await owner.query<{ id: string }>('select id from project')).rows.map(
       (r) => r.id,
@@ -524,7 +548,7 @@ describe('app_my_projects returns exactly the predicate app_can_see_project (no 
     expect(indexes.rows.map((r) => r.indexdef)).toEqual([
       'CREATE INDEX account_created_by_idx ON public.account USING btree (created_by)',
       'CREATE INDEX account_member_user_idx ON public.account_member USING btree (user_id)',
-      'CREATE UNIQUE INDEX project_account_code_key ON public.project USING btree (account_id, code) WHERE (code IS NOT NULL)',
+      'CREATE UNIQUE INDEX project_account_code_key ON public.project USING btree (account_id, code) WHERE ((code IS NOT NULL) AND (deleted_at IS NULL))',
       'CREATE INDEX project_account_idx ON public.project USING btree (account_id)',
       'CREATE INDEX project_member_user_idx ON public.project_member USING btree (user_id) WHERE active',
     ])

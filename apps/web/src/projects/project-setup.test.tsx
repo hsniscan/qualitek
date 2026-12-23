@@ -509,6 +509,7 @@ describe('undoing an installation', () => {
     const list = (setupPending: boolean): Handler =>
       ok({
         canCreateAccount: true,
+        deletedProjects: [],
         accounts: [account({ projects: [projectSummary({ setupPending })] })],
       })
     const api = fakeApi({

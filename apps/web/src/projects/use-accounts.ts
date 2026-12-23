@@ -20,6 +20,11 @@ export interface AccountsStore {
   readonly ensure: () => void
   /** Loads the list again (retry after an error). */
   readonly reload: () => void
+  /**
+   * Reads the list again after something was changed on the page, which keeps showing what it has
+   * meanwhile. If it cannot be read, the page says so: what it shows is known to be out of date.
+   */
+  readonly refresh: () => Promise<void>
   /** Forgets the list; the next ensure() loads it again. */
   readonly invalidate: () => void
 }
@@ -62,6 +67,14 @@ export function useAccounts(client: ProjectsClient): AccountsStore {
     if (now.current.kind === 'idle') reload()
   }, [reload])
 
+  const refresh = useCallback(async (): Promise<void> => {
+    latest.current += 1
+    const request = latest.current
+    const result = await client.list()
+    if (!mounted.current || request !== latest.current) return
+    update(result.ok ? { kind: 'ready', ...result.data } : { kind: 'error', error: result.error })
+  }, [client, update])
+
   const invalidate = useCallback(() => {
     latest.current += 1
     update(IDLE)
@@ -82,5 +95,5 @@ export function useAccounts(client: ProjectsClient): AccountsStore {
   }, [client, update])
   useTabReturn(renew)
 
-  return { state, ensure, reload, invalidate }
+  return { state, ensure, reload, refresh, invalidate }
 }

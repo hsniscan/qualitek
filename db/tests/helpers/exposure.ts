@@ -34,6 +34,15 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_project_create(p_token_hash bytea, p_project_id uuid, p_account_id uuid, p_name text, p_code text, p_timezone text)':
     'Proje açar: yalnız etkin hesabın sahibi; hesap başına 10 sınırı kilit altında; açanı üye ' +
     'yapar (karar 0011).',
+  'app_project_delete(p_token_hash bytea, p_account_id uuid, p_project_id uuid, p_name text)':
+    'Projeyi siler (gizler, satır silmez): yalnız etkin hesabın sahibi, projenin adını yazarak; ' +
+    'hesap ve proje satırının kilidi altında (karar 0026).',
+  'app_project_restore(p_token_hash bytea, p_account_id uuid, p_project_id uuid)':
+    'Silinen projeyi geri açar: yalnız etkin hesabın sahibi, 720 saat içinde, proje sınırı kilit ' +
+    'altında (karar 0026).',
+  'app_my_deleted_projects(p_token_hash bytea)':
+    'Oturumdaki kişinin silinmiş projeleri, geri açılabildikleri sürece: hesap sahibine ve etkin ' +
+    'üyeye; silen kişiyi söylemez, yazmaz (karar 0026).',
   'app_my_accounts(p_token_hash bytea)':
     'Oturumdaki kişinin hesapları: üyelikleri ve görebildiği projelerin hesapları (karar 0011).',
   'app_my_projects(p_token_hash bytea)':
