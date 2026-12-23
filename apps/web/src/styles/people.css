@@ -60,7 +60,7 @@
   background: transparent;
 }
 
-/* "Kişiler" and "Yeni proje" beside a company account. */
+/* Buttons beside each other in a header. */
 .account-actions {
   display: flex;
   flex-wrap: wrap;
@@ -227,7 +227,8 @@
   transform: rotate(45deg);
 }
 
-.collapsed h3 {
+.collapsed h3,
+.collapsed h4 {
   margin: 0;
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);

@@ -226,7 +226,7 @@ test('a project manager meets locked roles, and what only the owner undoes (step
   const member = person('Deneme Yöneticisi')
   await register(guest, member)
   const projectId = await openRoles(owner)
-  const project = { projectId, accountId: '', name: 'Rol Projesi' }
+  const project = { projectId, accountId: '', account: '', name: 'Rol Projesi' }
   const partyId = await addParty(owner, project, 'Örnek Ana Yüklenici', 'main_contractor')
   const choice = { partyId, roleKeys: ['read_only'] }
   await accept(guest, await invite(owner, project, member.email, choice))

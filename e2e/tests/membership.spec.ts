@@ -57,7 +57,10 @@ test('the owner changes a role and removes the person, who loses the project at 
   await test.step('remove from the company account', async () => {
     const { page } = owner
     await page.goto('/')
-    await link(card(page, ACCOUNT), 'Kişiler').click()
+    await link(card(page, ACCOUNT), 'Firma hesabı').click()
+    await expectPage(page, ACCOUNT)
+    await expect(row(card(page, 'Kişiler'), member.email)).toContainText('Salt okunur')
+    await link(page, 'Kişileri yönet').click()
     await expectPage(page, 'Firma hesabındaki kişiler')
     const theirs = row(card(page, 'Projelerdeki kişiler'), member.email)
     await button(theirs, 'Firma hesabından çıkar').click()

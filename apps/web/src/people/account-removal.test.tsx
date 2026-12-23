@@ -129,7 +129,9 @@ describe('taking someone out of the company account', () => {
 
     expect(bodies(api, REMOVE_PERSON)).toEqual([{ userId: PERSON_2 }])
     expect(said()).toBe('Kişi çıkarıldı. Kapanan üyelik: 2. Geri çekilen davet: 1.')
-    expect(getContainer().querySelector('main > [role="status"]')?.className).toBe('people-said')
+    expect(getContainer().querySelector('.selection-page > [role="status"]')?.className).toBe(
+      'people-said',
+    )
     expect(focusedText()).toBe(tr.account_people_members_heading)
     expect(text()).toContain('Hiçbir projede etkin olmayanlar (1)')
   })

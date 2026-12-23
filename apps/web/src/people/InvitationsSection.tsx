@@ -1,13 +1,14 @@
 import { useRef, type ReactElement } from 'react'
 import type { Invitation } from '../api/project-people-client.ts'
 import type { Translate } from '../messages.ts'
+import { Collapsed } from '../ui/Collapsed.tsx'
 import { StatusTag, type Tone } from '../ui/parts.tsx'
 import { RowList } from '../ui/rows.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
 import { daysLeft } from './choice.ts'
 import { INVITATIONS_HEADING, PAGE_BLOCKED } from './editor.ts'
 import { INVITATION_STATE_KEY } from './labels.ts'
-import { ActionButton, Collapsed, Count, idList, PersonRow } from './parts.tsx'
+import { ActionButton, Count, idList, PersonRow } from './parts.tsx'
 import type { ProjectSectionProps } from './project-section.ts'
 
 const TONE: Readonly<Record<Invitation['state'], Tone>> = {

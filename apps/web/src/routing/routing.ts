@@ -13,14 +13,15 @@ export const PATHS = {
   invite: '/invite',
 } as const
 
-export const newProjectPath = (accountId: string): string =>
-  `/accounts/${encodeURIComponent(accountId)}/projects/new`
 export const projectPath = (projectId: string): string =>
   `/projects/${encodeURIComponent(projectId)}`
 export const projectPeoplePath = (projectId: string): string => `${projectPath(projectId)}/people`
 export const projectRolesPath = (projectId: string): string => `${projectPath(projectId)}/roles`
-export const accountPeoplePath = (accountId: string): string =>
-  `/accounts/${encodeURIComponent(accountId)}/people`
+export const accountPath = (accountId: string): string =>
+  `/accounts/${encodeURIComponent(accountId)}`
+export const newProjectPath = (accountId: string): string =>
+  `${accountPath(accountId)}/projects/new`
+export const accountPeoplePath = (accountId: string): string => `${accountPath(accountId)}/people`
 /** The sign-in or register address that comes back to `next` afterwards. */
 export const withNext = (path: string, next: string): string =>
   `${path}?next=${encodeURIComponent(next)}`
@@ -35,10 +36,14 @@ export type Page =
   | { readonly name: 'project'; readonly projectId: string }
   | { readonly name: 'projectPeople'; readonly projectId: string }
   | { readonly name: 'projectRoles'; readonly projectId: string }
+  | { readonly name: 'account'; readonly accountId: string }
   | { readonly name: 'accountPeople'; readonly accountId: string }
   /** The one page that is the same address with and without a session. */
   | { readonly name: 'invite' }
-  | { readonly name: 'notFound'; readonly what: 'project' | 'account' | 'accountPeople' }
+  | {
+      readonly name: 'notFound'
+      readonly what: 'project' | 'projectNew' | 'account' | 'accountPeople'
+    }
 
 export type SessionKind = 'loading' | 'signedOut' | 'signedIn'
 
@@ -83,8 +88,17 @@ const SIGNED_IN_PAGES: readonly (readonly [string, PageOf])[] = [
     (params) => {
       const accountId = id(params, 'accountId')
       return accountId === null
-        ? { name: 'notFound', what: 'account' }
+        ? { name: 'notFound', what: 'projectNew' }
         : { name: 'projectNew', accountId }
+    },
+  ],
+  [
+    '/accounts/:accountId',
+    (params) => {
+      const accountId = id(params, 'accountId')
+      return accountId === null
+        ? { name: 'notFound', what: 'account' }
+        : { name: 'account', accountId }
     },
   ],
   [

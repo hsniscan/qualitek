@@ -25,9 +25,11 @@ Ekranlar tek tek çizim değil, bir sistemdir: bir kabuk, görünüm tipi başı
 | 7 | Tanım düzenleme: yapay zekâ önerisi | | Faz 3 |
 | 8 | Telefon: fit-up gönder | `form` (telefon) | Faz 2 |
 | 9 | Roller: solda roller, sağda seçili rolün kutuları (telefonda biri görünür) | Taslaksız yazıldı; düzeni karar 0014 §15 | İş 4 |
+| 10 | Projelerim ve firma hesabının sayfası | Tanımdan gelmez; düzeni karar 0017 §3 ve §9 | 2-3 |
 
 ## Gezinme kuralı (karar 0002)
 
+- Bu kural projenin içi içindir. Proje seçilmeden önceki sayfalarda ("Projelerim", firma hesabı) menü yoktur; üstte ürün adını, kişiyi ve "Çıkış yap"ı taşıyan bir şerit durur (karar 0017 §1).
 - Üst çubuk yoktur (karar 0015). Sol menünün başında ürün işareti, proje seçici ve disiplin seçici (kurulu `discipline` paketleri), altında kullanıcı, bildirimler ve ayarlar durur.
 - Sol menünün ortası: yalnız modüller, iki grup halinde. Üstte seçili disiplinin modülleri, altta "Ortak" başlığıyla `shared` paketlerin modülleri. Alt menü olmaz.
 - Modülün görünümleri her zaman sayfa içinde sekmedir. Sığmayan sekmeler "Diğer" düğmesinin altına girer; etkin sekme her zaman görünür kalır.

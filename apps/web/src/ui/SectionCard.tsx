@@ -4,9 +4,11 @@ export interface SectionCardProps {
   /** Id of the heading, unique on the page; the section is named by it. */
   readonly headingId: string
   readonly title: ReactNode
+  /** 3 for a card inside a part of the page that has a heading of its own. */
+  readonly level?: 2 | 3
   /** Beside the title: a role, a status label. */
   readonly aside?: ReactNode
-  /** On the right of the header: one button or link. */
+  /** On the right of the header: buttons or links. */
   readonly action?: ReactNode
   /** Before the title: an IconTile. */
   readonly icon?: ReactNode
@@ -25,6 +27,7 @@ export interface SectionCardProps {
 /** A white card with a heading: one company account, the packages of a project, its people. */
 export function SectionCard(props: SectionCardProps): ReactElement {
   const { headingId, title, aside, action, icon, headingRef, header = 'plain', children } = props
+  const Heading = props.level === 3 ? 'h3' : 'h2'
   return (
     <section
       className={['card', `card-${header}`, props.className].filter(Boolean).join(' ')}
@@ -34,9 +37,13 @@ export function SectionCard(props: SectionCardProps): ReactElement {
       <div className="card-header">
         {icon}
         <div className="card-title">
-          <h2 id={headingId} ref={headingRef} tabIndex={headingRef === undefined ? undefined : -1}>
+          <Heading
+            id={headingId}
+            ref={headingRef}
+            tabIndex={headingRef === undefined ? undefined : -1}
+          >
             {title}
-          </h2>
+          </Heading>
           {aside}
         </div>
         {action}

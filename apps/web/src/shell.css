@@ -1,8 +1,10 @@
-/* The signed-in shell (decision 0015, section 4): navy frame, menu, page. Tokens: styles.css. */
+/* The shell of the pages of a project (decision 0015, section 4): navy frame, menu, page. The frame
+   of the pages before a project is chosen is in styles/selection.css. Tokens: styles.css. */
 @import './styles/cards.css';
 @import './styles/pages.css';
 @import './styles/people.css';
 @import './styles/roles.css';
+@import './styles/selection.css';
 
 /* ---- Narrow screen first: the frame is one row on top ---- */
 .app-shell {

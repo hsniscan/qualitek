@@ -85,8 +85,7 @@ const menuSchema = z.object({
 
 const listSchema = z.object({
   accounts: z.array(accountSchema),
-  /** Missing in the answer of a server from before decision 0017, section 8. */
-  canCreateAccount: z.optional(z.boolean()),
+  canCreateAccount: z.boolean(),
 })
 const accountDataSchema = z.object({ account: accountSchema })
 const createdProjectDataSchema = z.object({ project: createdProjectSchema })
@@ -138,12 +137,7 @@ const segment = encodeURIComponent
 export function createProjectsClient(api: ApiClient): ProjectsClient {
   return {
     ...createInstallClient(api),
-    list: async () => {
-      const answer = await api.request('GET', '/api/projects', listSchema)
-      if (!answer.ok) return answer
-      const { accounts, canCreateAccount = true } = answer.data
-      return { ok: true, data: { accounts, canCreateAccount } }
-    },
+    list: () => api.request('GET', '/api/projects', listSchema),
     createAccount: async (input) =>
       pick(await api.request('POST', '/api/accounts', accountDataSchema, input), 'account'),
     createProject: async (accountId, input) =>

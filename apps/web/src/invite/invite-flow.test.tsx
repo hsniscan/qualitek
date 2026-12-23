@@ -108,13 +108,16 @@ describe('from the link to the project', () => {
   )
 
   it('loads the project list again, which was loaded before the invitation', async () => {
-    const api = memberApi({ ...accepted, 'GET /api/projects': ok({ accounts: [] }) })
+    const api = memberApi({
+      ...accepted,
+      'GET /api/projects': ok({ canCreateAccount: true, accounts: [] }),
+    })
     startAt(`/invite#${INVITE_TOKEN}`)
     await mountApp(api, { path: '/' })
     expect(api.calledWith('GET /api/projects')).toHaveLength(1)
     await go('/invite')
     const joined = account({ name: 'Yeni Gelinen Hesap', projects: [projectSummary()] })
-    api.routes.set('GET /api/projects', ok({ accounts: [joined] }))
+    api.routes.set('GET /api/projects', ok({ canCreateAccount: true, accounts: [joined] }))
     await click(button(tr.invite_page_accept))
     await go('/')
     expect(api.calledWith('GET /api/projects')).toHaveLength(2)

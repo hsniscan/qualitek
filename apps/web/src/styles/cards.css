@@ -49,9 +49,21 @@
   min-width: 0;
 }
 
-.card-title h2 {
+.card-title h2,
+.card-title h3 {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* A card in a part with a heading of its own; it looks like every other card. */
+.card-title h3 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: 1.35;
+}
+
+.role-label {
+  color: var(--color-text-2);
 }
 
 /* One sentence instead of rows. */
@@ -60,6 +72,10 @@
   padding: var(--space-5);
   border-top: var(--line);
   color: var(--color-text-2);
+}
+
+.card-note > :last-child {
+  margin-bottom: 0;
 }
 
 /* Under the rows: a sentence on the left, one button on the right; a note takes its own line. */

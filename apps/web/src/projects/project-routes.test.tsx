@@ -34,7 +34,10 @@ const getContainer = setupDom()
 const signedIn = (extra: Readonly<Record<string, Handler>> = {}): FakeApi =>
   fakeApi({
     'GET /api/auth/me': ok({ user }),
-    'GET /api/projects': ok({ accounts: [account({ projects: [projectSummary()] })] }),
+    'GET /api/projects': ok({
+      canCreateAccount: true,
+      accounts: [account({ projects: [projectSummary()] })],
+    }),
     [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
     ...extra,
   })
