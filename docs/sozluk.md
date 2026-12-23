@@ -73,6 +73,7 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Hesap sahibi | account owner | Firma hesabını yöneten kişi: bütün projeleri görür ve yönetir, kişileri davet eder ve çıkarır. Birden fazla olabilir, hiçbir zaman sıfır olmaz. |
 | Sahipliği devretme | ownership transfer | Önce yeni bir hesap sahibi eklemek, sonra kendi sahipliğini bırakmak. |
 | Taraf | party | Projede yer alan ana yüklenici, taşeron, işveren ya da muayene kuruluşu. Firma hesabıyla karıştırılmamalı. |
+| İş atama | assignment | Projenin yetkili kişisinin bir kaydı (örneğin bir kaynağı) muayene firmasına vermesi. Firma yalnız kendisine atanan işi ve o işin belgelerini görür. Atama bitirilince iş firmaya kapanır; kimin ne zaman atadığı ve bitirdiği silinmez. |
 | Davet | invitation | Bir kişiye projede rol ve taraf veren çağrı. Bağlantısı bir kez kullanılır, 7 gün geçerlidir ve yalnız davetin yapıldığı e-posta adresiyle kabul edilir. |
 | Üyelik | membership | Bir kişinin bir projedeki yeri: rolü ve tarafı. |
 | Pasif üyelik | inactive membership | Projeden çıkarılan kişinin kapatılmış üyeliği. Satır silinmez; kişi projeye giremez ama eski kayıtlarda adı kalır, gerekirse yeniden etkinleştirilir. |

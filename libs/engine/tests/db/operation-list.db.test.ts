@@ -323,7 +323,7 @@ describe('a long history', () => {
       const [top, rest] = listing as [string, string]
       expect(top).toMatch(/o\.id >= \$\d+::uuid/u)
       expect(top).toContain('case x.type when')
-      expect(rest).toContain('with s as materialized (select array(')
+      expect(rest).toMatch(/(?:with|,) s as materialized \(select array\(/u)
       // the size of the set chooses the way: neither suits both somebody with ten records and one with thousands
       expect(rest.match(/cardinality\(s\.ids\) <= /gu)).toHaveLength(2)
       expect(rest).toMatch(/c\.record_id = any \(\(select s\.ids from s\)::uuid\[\]\)/u)

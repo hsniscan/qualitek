@@ -152,6 +152,14 @@ export const FACTORIES: Readonly<Record<string, Factory>> = {
     field: 'sample_link',
     to_id: need(t.otherRecordId, 'record'),
   }),
+  // Ended: a record is assigned to a party once at a time, and a new row has to fit beside the seeded one.
+  record_assignment: (_c, t) => ({
+    ...base(t),
+    record_id: need(t.recordId, 'record'),
+    party_id: need(t.partyId, 'party'),
+    deleted_at: new Date(),
+    deleted_by: t.userId,
+  }),
   record_row: (_c, t) => ({
     ...base(t),
     record_id: need(t.recordId, 'record'),
@@ -191,6 +199,11 @@ export const FACTORIES: Readonly<Record<string, Factory>> = {
 async function setSession(client: pg.ClientBase, t: Parents): Promise<void> {
   await client.query(`select set_config('app.account_id', $1, true)`, [t.accountId])
   await client.query(`select set_config('app.project_id', $1, true)`, [t.projectId])
+}
+
+async function tableExists(client: pg.ClientBase, table: string): Promise<boolean> {
+  const sql = 'select to_regclass($1) is not null as there'
+  return (await client.query<{ there: boolean }>(sql, [table])).rows[0]?.there === true
 }
 
 async function seedAccount(
@@ -257,6 +270,8 @@ export async function seedTenant(owner: pg.ClientBase, sameAccountAs?: Tenant): 
     }
     let current: Parents = { accountId, projectId, userId, packageId, spareUserIds }
     for (const [table, factory] of Object.entries(FACTORIES)) {
+      // a test may stop the migrations before the one that makes the table
+      if (!(await tableExists(owner, table))) continue
       const row = await factory(owner, current)
       await insertRow(owner, table, row)
       const id = String(row['id'])

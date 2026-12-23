@@ -324,6 +324,7 @@ describe('app_party_update', () => {
         { child: 'record', column: 'created_party_id' },
         { child: 'record', column: 'party_id' },
         { child: 'record', column: 'second_party_id' },
+        { child: 'record_assignment', column: 'party_id' },
         { child: 'state_history', column: 'held_by_party_id' },
         { child: 'step_instance', column: 'decided_party_id' },
         { child: 'step_point', column: 'party_id' },
@@ -337,7 +338,8 @@ describe('app_party_update', () => {
         decided_role_keys: ACTING_ROLES,
       }
       for (const { child, column } of r.rows) {
-        const over = child === 'step_instance' ? decided : {}
+        const live = { deleted_at: null, deleted_by: null }
+        const over = { step_instance: decided, record_assignment: live }[child] ?? {}
         const answers = await tried(child, column, over)
         expect(answers, `${child}.${column}`).toEqual(['party_in_use', 'updated'])
       }
@@ -351,6 +353,7 @@ describe('app_party_update', () => {
         () => ({ revoked_at: new Date(), revoked_by: t.userId }),
       ],
       ['a deleted record', 'record', () => ({ deleted_at: new Date(), deleted_by: t.userId })],
+      ['an ended assignment', 'record_assignment', () => ({})],
     ])('%s counts too', async (_label, table, over) => {
       expect(await tried(table, 'party_id', over())).toEqual(['party_in_use', 'updated'])
     })

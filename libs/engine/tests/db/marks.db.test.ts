@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sql } from '@qualitek/db/query'
-import { createProjector, rowFilter } from '../../src/index.ts'
+import { createProjector, rowFilter, rowViews } from '../../src/index.ts'
 import type { Access, Grant, RecordGrant, RowFilter } from '../../src/index.ts'
 import { access } from './definition.ts'
 import { openTestDatabase, record, rowsOf } from './world.ts'
@@ -57,7 +57,7 @@ describe('the marks of another filter', () => {
     const grant = grantOf(us, 'job')
     const filter = rowFilter(grant, world)
     const marks = await marksFrom(rowFilter(other(), world), row())
-    expect(() => filter.marksOf(marks)).toThrow('not the marks of this filter')
+    expect(() => filter.marksOf(marks, row().id)).toThrow('not the marks of this filter')
   })
 
   it('its own show the row, and hide the row of somebody else', async () => {
@@ -67,11 +67,24 @@ describe('the marks of another filter', () => {
     const given = async ({ id, key, data, ...r }: TestRecord): Promise<unknown> =>
       project(
         { id, key, version: 1, values: data },
-        filter.marksOf(await marksFrom(filter, { id, key, data, ...r })),
+        filter.marksOf(await marksFrom(filter, { id, key, data, ...r }), id),
       )
     expect(await given(ours)).toMatchObject({ id: ours.id, values: { note: 'ours' } })
     expect(await given(theirs)).toBeNull()
   })
+})
+
+it('the marks of another row are an error too, whichever of the two is seen', async () => {
+  const filter = rowFilter(grantOf(us, 'job'), world)
+  for (const [from, to] of [
+    [ours, theirs],
+    [theirs, ours],
+    [ours, gone],
+  ] as const) {
+    const marks = await marksFrom(filter, from)
+    expect(() => filter.marksOf(marks, to.id)).toThrow('not the marks of this row')
+    expect(() => filter.marksOf(marks, from.id)).not.toThrow()
+  }
 })
 
 describe('a row that is deleted or of another type', () => {
@@ -84,9 +97,13 @@ describe('a row that is deleted or of another type', () => {
     const grant = grantOf(who(), 'job')
     const filter = rowFilter(grant, world)
     const nothing = grant.permits.map(() => false)
-    for (const row of [gone, doc])
-      expect(filter.marksOf(await marksFrom(filter, row)).of(grant)).toEqual(nothing)
-    const covered = filter.marksOf(await marksFrom(filter, ours)).of(grant)
+    for (const row of [gone, doc]) {
+      const marks = filter.marksOf(await marksFrom(filter, row), row.id)
+      expect(marks.of(grant)).toEqual(nothing)
+      // nor is it given, or open to a write, by a query that forgot to leave it out
+      expect(rowViews(grant)(marks)).toBeNull()
+    }
+    const covered = filter.marksOf(await marksFrom(filter, ours), ours.id).of(grant)
     expect(covered.some((mark) => mark !== false)).toBe(true)
   })
 })

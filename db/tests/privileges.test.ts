@@ -67,6 +67,8 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
     'second_party_id',
   ],
   record_link: ['position', 'through', 'deleted_at', 'deleted_by'],
+  // record_id and party_id are missing on purpose: another party is another assignment (0024).
+  record_assignment: ['deleted_at', 'deleted_by'],
   record_row: ['field', 'row_key', 'position', 'data', 'within_tolerance'],
   record_key_history: [],
   sequence_counter: ['sequence_key', 'next_value'],

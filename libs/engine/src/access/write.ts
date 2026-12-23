@@ -5,6 +5,7 @@
  */
 import { partyOf, writtenPaths } from './changes.ts'
 import type { Changes } from './changes.ts'
+import type { RecordGrant } from './grant.ts'
 import { refuse, refuseFields } from './refusal.ts'
 import type { FieldRefusal, Refusal } from './refusal.ts'
 import type { RowMarks } from './row-marks.ts'
@@ -101,13 +102,44 @@ export function checkUpdate(
   return refuseFields(refused) ?? OK
 }
 
-/** Deleting (and bringing back) or assigning one record. */
+/** Deleting (and bringing back) one record. */
 export function checkRecordAction(
   access: Access,
   typeId: string,
-  action: 'delete' | 'assign',
+  action: 'delete',
   target: WriteTarget,
 ): WriteCheck {
   const row = openRow(access, typeId, action, target)
   return 'ok' in row ? row : OK
+}
+
+/**
+ * Ending an assignment of the record, or undoing one (decision 0014 §7, §9). Asked of the record alone: work given to a
+ * party whose kind may no longer have it can still be taken back.
+ */
+export function checkEndAssignment(
+  access: Access,
+  grant: RecordGrant<'assign'>,
+  target: WriteTarget,
+): WriteCheck {
+  if (access.record(grant.type, 'assign') !== grant)
+    throw new Error('access: a grant of another person')
+  const row = openRow(access, grant.type, 'assign', target)
+  return 'ok' in row ? row : OK
+}
+
+/**
+ * Giving the record to a party. `partyKind` is read from the parties of the project; null: it has no such party. That
+ * and a kind the type does not name get one answer, so a party of another project cannot be told from none.
+ */
+export function checkAssign(
+  access: Access,
+  grant: RecordGrant<'assign'>,
+  target: WriteTarget,
+  partyKind: string | null,
+): WriteCheck {
+  const record = checkEndAssignment(access, grant, target)
+  if (!record.ok) return record
+  const kinds = access.compiled.types.get(grant.type)?.assignable ?? []
+  return partyKind !== null && kinds.includes(partyKind) ? record : refuse('party_not_allowed')
 }

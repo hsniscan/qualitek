@@ -2,13 +2,15 @@
 // action and the field, both states of the record in scope, and who may move a record to another party.
 import { describe, expect, it } from 'vitest'
 import {
+  checkAssign,
   checkCreate,
+  checkEndAssignment,
   checkRecordAction,
   checkUpdate,
   compileAccess,
   effectiveAccess,
 } from '../src/index.ts'
-import type { Access, Changes, RecordParties, WriteTarget } from '../src/index.ts'
+import type { Access, Changes, RecordGrant, RecordParties, WriteTarget } from '../src/index.ts'
 import {
   as,
   change,
@@ -494,18 +496,96 @@ describe('create', () => {
   })
 })
 
-describe('the other actions on one record', () => {
-  const act = (access: Access, action: 'delete' | 'assign', at: At): unknown => {
-    const r = checkRecordAction(access, 'job', action, markedFor(access, 'job', at))
+describe('deleting one record', () => {
+  const remove = (access: Access, at: At): unknown => {
+    const r = checkRecordAction(access, 'job', 'delete', markedFor(access, 'job', at))
     return r.ok ? 'ok' : r.code
   }
 
-  it('deletes and assigns only what it reaches without a path', () => {
-    expect(act(as('maker'), 'delete', OURS)).toBe('ok')
-    expect(act(as('maker'), 'delete', THEIRS)).toBe('forbidden')
-    expect(act(as('maker'), 'delete', target({ owner: US }, [false]))).toBe('not_found')
-    expect(act(as('auditor'), 'assign', target({ creator: US }))).toBe('ok')
-    expect(act(as('auditor'), 'assign', target({ assigned: true }))).toBe('forbidden')
-    expect(act(as('auditor'), 'delete', OURS)).toBe('forbidden')
+  it('is for what the role reaches without a path', () => {
+    expect(remove(as('maker'), OURS)).toBe('ok')
+    expect(remove(as('maker'), THEIRS)).toBe('forbidden')
+    expect(remove(as('maker'), target({ owner: US }, [false]))).toBe('not_found')
+    expect(remove(as('auditor'), OURS)).toBe('forbidden')
+  })
+})
+
+describe('giving work to a party and ending it (§7)', () => {
+  const grantFor = (access: Access, type = 'job'): RecordGrant<'assign'> => {
+    const grant = access.record(type, 'assign')
+    if (grant === null) throw new Error('no grant')
+    return grant
+  }
+  const both = (access: Access, at: At, kind: string | null = 'third_party'): unknown => {
+    const [grant, marked] = [grantFor(access), markedFor(access, 'job', at)]
+    return [
+      checkAssign(access, grant, marked, kind),
+      checkEndAssignment(access, grant, marked),
+    ].map((r) => (r.ok ? 'ok' : [r.code, ...r.fields]))
+  }
+  const refused = (code: string): string[][] => [[code], [code]]
+
+  it('is for the owner of the record and for who opened it, and for who sees all of them', () => {
+    expect(both(as('maker'), OURS)).toEqual(['ok', 'ok'])
+    expect(both(as('auditor'), OURS)).toEqual(['ok', 'ok'])
+    expect(both(as('auditor'), target({ creator: US }))).toEqual(['ok', 'ok'])
+    expect(both(as('boss'), THEIRS)).toEqual(['ok', 'ok'])
+    // opening it means nothing in the own scope
+    expect(both(as('maker'), target({ creator: US }))).toEqual(refused('forbidden'))
+  })
+
+  it('who was given the work, or sees it through another record, does not pass it on', () => {
+    expect(both(as('auditor'), target({ assigned: true }))).toEqual(refused('forbidden'))
+    // the mark of the call the job is on
+    const through = target({ owner: THEM }, [[{ way: 1, whole: true }]])
+    expect(both(as('maker'), through)).toEqual(refused('forbidden'))
+    expect(both(as('auditor'), target({ owner: US, assigned: true }))).toEqual(['ok', 'ok'])
+  })
+
+  it('a record that is not seen is not found, whatever the party', () => {
+    const unseen = target({ owner: US }, [false])
+    expect(both(as('maker'), unseen)).toEqual(refused('not_found'))
+    expect(both(as('maker'), unseen, null)).toEqual(refused('not_found'))
+    expect(both(as('maker'), THEIRS, 'client')).toEqual(refused('forbidden'))
+  })
+
+  it('goes to a kind of party the type names, and is ended whatever the kind', () => {
+    for (const kind of ['subcontractor', 'client', 'main_contractor', 'ghost', '', null])
+      expect(both(as('boss'), OURS, kind), String(kind)).toEqual([['party_not_allowed'], 'ok'])
+  })
+
+  it('needs the action itself: no other one stands in for it', () => {
+    const actions = ['read', 'create', 'update', 'delete', 'export', 'import']
+    const compiled = compileAccess(
+      change(DEFINITION, { at: ['roles', 'rest'], set: role({ records: { job: actions } }) }),
+    )
+    expect(effectiveAccess(compiled, person(['rest'])).record('job', 'assign')).toBeNull()
+    expect(owner.record('job', 'assign')).toBeNull()
+  })
+
+  it('the action gives nothing on a type that cannot be assigned', () => {
+    const records = { doc: ['read', 'assign'], job: ['read', 'assign'] }
+    const roles = ['all', 'own', 'assigned'].map((scope) => ({
+      at: ['roles', scope],
+      set: role({ party_scope: scope, records }),
+    }))
+    const at = ['record_types', 'job', 'party_access', 'assignable']
+    const [now, without] = [
+      change(DEFINITION, ...roles),
+      change(DEFINITION, ...roles, { at, set: [] }),
+    ]
+    for (const scope of ['all', 'own', 'assigned']) {
+      const as = (d: typeof now): Access => effectiveAccess(compileAccess(d), person([scope]))
+      expect(as(now).record('job', 'assign'), scope).not.toBeNull()
+      expect(as(now).record('doc', 'assign'), scope).toBeNull()
+      expect(as(without).record('job', 'assign'), scope).toBeNull()
+    }
+  })
+
+  it('a grant of another person is an error, not an answer', () => {
+    const [us, them] = [as('maker'), as('boss')]
+    const marked = markedFor(us, 'job', THEIRS)
+    expect(() => checkAssign(us, grantFor(them), marked, 'third_party')).toThrow('another person')
+    expect(() => checkEndAssignment(us, grantFor(them), marked)).toThrow('another person')
   })
 })

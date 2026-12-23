@@ -155,6 +155,8 @@ export interface CompiledType {
   readonly key: readonly string[]
   readonly partyField: string | undefined
   readonly secondField: string | undefined
+  /** The kinds of party a record can be assigned to; empty: it cannot be. */
+  readonly assignable: readonly string[]
   readonly fields: ReadonlyMap<string, CompiledField>
   readonly allPaths: ReadonlySet<string>
 }

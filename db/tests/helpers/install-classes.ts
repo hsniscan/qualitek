@@ -27,6 +27,7 @@ export const INSTALL_CLASSES: Readonly<Record<string, InstallClass>> = {
   operation: written,
   project_member: written,
   record_link: under('record'),
+  record_assignment: under('record'),
   record_row: under('record'),
   record_key_history: under('record'),
   step_instance: under('record'),

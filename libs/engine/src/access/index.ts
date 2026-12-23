@@ -3,6 +3,7 @@
  * pure: it reads the definition and the project scope and knows neither the database nor HTTP. The row filter beside it
  * (row-filter.ts, linked-values.ts, operation-list.ts) turns the decision into SQL and is the only place that does.
  */
+export { assignmentFilter, recordParties } from './assignments.ts'
 export type { Changes } from './changes.ts'
 export { compileAccess } from './compile.ts'
 export { checkCreate } from './create.ts'
@@ -50,5 +51,5 @@ export type {
   Way,
   Whole,
 } from './types.ts'
-export { checkRecordAction, checkUpdate } from './write.ts'
+export { checkAssign, checkEndAssignment, checkRecordAction, checkUpdate } from './write.ts'
 export type { RecordParties, WriteCheck, WriteTarget } from './write.ts'

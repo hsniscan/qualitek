@@ -13,12 +13,26 @@ export type TypeName = (typeof TYPES)[number]
 
 const reads = Object.fromEntries(TYPES.map((type) => [type, ['read', 'export']]))
 
+export const ASSIGNABLE = ['job', 'call', 'spot', 'person'] as const satisfies readonly TypeName[]
+const gives = Object.fromEntries(
+  TYPES.map((type) => [
+    type,
+    (ASSIGNABLE as readonly string[]).includes(type) ? ['read', 'assign'] : ['read'],
+  ]),
+)
+
+const writes = Object.fromEntries(TYPES.map((type) => [type, ['read', 'update', 'delete']]))
+
 const readsJobs = { job: reads['job'], call: reads['call'] }
 
 export const FILTER_DEFINITION = change(
   DEFINITION,
   { at: ['record_types', 'card', 'fields', 'scan'], set: { type: 'file', label } },
   { at: ['record_types', 'person', 'fields', 'photo'], set: { type: 'file', label } },
+  // call: a type with a second party that can be assigned too
+  { at: ['record_types', 'call', 'party_access', 'assignable'], set: ['third_party'] },
+  // person: one that is seen through given work and can be given itself
+  { at: ['record_types', 'person', 'party_access', 'assignable'], set: ['third_party'] },
   // sheet, own: owner 0, jobs 1 (whole), jobs.doc 2: two steps forwards, without a condition
   { at: via('sheet'), append: { link: ['jobs', 'doc'], party: 'holder', scopes: ['own'] } },
   // card, own: person 0, person and job 1; assigned: creator 0, an assignment 1, person and job 2
@@ -55,6 +69,13 @@ export const FILTER_DEFINITION = change(
     at: ['roles', 'all'],
     set: role({ records: reads, hidden_fields: { job: ['cost'], card: ['scan'] } }),
   },
+  // give work, each within its scope
+  { at: ['roles', 'near_gives'], set: role({ party_scope: 'own', records: gives }) },
+  { at: ['roles', 'far_gives'], set: role({ party_scope: 'assigned', records: gives }) },
+  { at: ['roles', 'all_gives'], set: role({ records: gives }) },
+  // change and delete, each within its scope
+  { at: ['roles', 'near_writes'], set: role({ party_scope: 'own', records: writes }) },
+  { at: ['roles', 'far_writes'], set: role({ party_scope: 'assigned', records: writes }) },
   // read jobs and calls and nothing of the other types
   { at: ['roles', 'near_jobs'], set: role({ party_scope: 'own', records: readsJobs }) },
   { at: ['roles', 'all_jobs'], set: role({ records: readsJobs }) },

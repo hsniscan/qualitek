@@ -50,7 +50,7 @@ async function linkValues(
     from_id,
     cell: {
       ...{ id, key, values: data, ...(through === null ? {} : { through }) },
-      ...(targets === null ? {} : { marks: targets.marksOf(marks) }),
+      ...(targets === null ? {} : { marks: targets.marksOf(marks, id) }),
     },
   }))
   return new Map(
@@ -83,7 +83,7 @@ export async function readRecords(
   return rows.flatMap(({ id, key, version, data, marks }) => {
     const linked = Object.fromEntries([...links].map(([name, all]) => [name, all.get(id) ?? []]))
     const row = { id, key, version, values: { ...data, ...linked } }
-    return project(row, filter.marksOf(marks)) ?? []
+    return project(row, filter.marksOf(marks, id)) ?? []
   })
 }
 

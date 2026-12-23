@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { TYPES } from './definition.ts'
 import type { TypeName } from './definition.ts'
 import type { SmallWorld } from './by-hand.ts'
-import { link, record } from './world.ts'
+import { assignment, link, record } from './world.ts'
 
 export type Random = () => number
 
@@ -58,5 +58,12 @@ export function randomWorld(next: Random): SmallWorld & { readonly us: string } 
     { id: them, kind: 'subcontractor' },
     { id: main, kind: 'main_contractor' },
   ]
-  return { parties, records, links, us }
+  // work is given of every type, as nothing in the tables forbids; an ended one stands alone or beside a live one
+  const assignments = records.flatMap((r) =>
+    [us, them, main].flatMap((to) => [
+      ...(next() < 0.25 ? [assignment(r, to)] : []),
+      ...(next() < 0.15 ? [assignment(r, to, { deleted: true })] : []),
+    ]),
+  )
+  return { parties, records, links, assignments, us }
 }

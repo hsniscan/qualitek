@@ -4,6 +4,7 @@
 // row that is seen (§9).
 import { expect, it } from 'vitest'
 import {
+  checkAssign,
   checkCreate,
   checkRecordAction,
   checkUpdate,
@@ -92,15 +93,15 @@ function rightsOn(access: Access, job: Job): string[] {
   const read = access.record('job', 'read')
   if (read === null) return []
   const target = { marks: marksOf(read, job), parties: job.parties }
+  const assign = access.record('job', 'assign')
   return [
     ...seen(access, 'read', job),
     ...seen(access, 'export', job),
     ...CHANGES.filter((c) => checkUpdate(access, 'job', target, c).ok).map(
       (c) => `update ${text(c)}`,
     ),
-    ...(['delete', 'assign'] as const).filter(
-      (a) => checkRecordAction(access, 'job', a, target).ok,
-    ),
+    ...(checkRecordAction(access, 'job', 'delete', target).ok ? ['delete'] : []),
+    ...(assign && checkAssign(access, assign, target, 'third_party').ok ? ['assign'] : []),
   ]
 }
 

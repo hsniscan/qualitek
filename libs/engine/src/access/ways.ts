@@ -87,6 +87,8 @@ const throughSecond = (way: Way): boolean =>
   way.kind === 'via' && (way.holder === 'second' || way.whole?.holder === 'second')
 
 export interface TypeWays {
+  /** The kinds of party a record of the type can be assigned to. */
+  readonly assignable: readonly string[]
   readonly own: readonly Way[]
   readonly assigned: readonly Way[]
   readonly problems: readonly AccessProblem[]
@@ -97,7 +99,7 @@ export function waysOf(model: AccessModel, type: string, partyAccess: Maybe): Ty
   const { partyField, secondField } = model.recordTypes.get(type) ?? {}
   const owner: Way[] = partyField === undefined ? [] : [{ kind: 'owner' }]
   const second: Way[] = secondField === undefined ? [] : [{ kind: 'second' }]
-  const assignable = arr(get(partyAccess, 'assignable')).length > 0
+  const assignable = strings(get(partyAccess, 'assignable'))
   const shared = get(partyAccess, 'shared')
   const paths = arr(get(partyAccess, 'via')).map((node, i) => {
     const written = strings(get(node, 'scopes'))
@@ -115,12 +117,13 @@ export function waysOf(model: AccessModel, type: string, partyAccess: Maybe): Ty
     ),
   ]
   return {
+    assignable,
     own: [...owner, ...second, ...openTo('own')],
     // nor does its own second party field open a record to it
     assigned: [
       ...owner,
       { kind: 'creator' },
-      ...(assignable ? [{ kind: 'assigned' as const }] : []),
+      ...(assignable.length > 0 ? [{ kind: 'assigned' as const }] : []),
       ...openTo('assigned'),
     ],
     problems: paths.flatMap(({ broken, where }) =>

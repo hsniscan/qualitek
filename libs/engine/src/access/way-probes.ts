@@ -14,10 +14,9 @@ export function opens(alias: string, way: Way, partyId: string, at: InProject): 
   const name = partyColumn(way)
   if (name !== undefined) return isParty(alias, name, partyId)
   if (way.kind === 'shared') return sharedOwner(alias, way, at)
-  if (way.kind !== 'via') return NEVER
+  if (way.kind !== 'via') return heldBy(alias, 'assigned', partyId, at)
   const { from, where, last } = walk(alias, way.link, at, 'live')
-  const held = heldBy(last, way.holder, partyId)
-  if (held === null) return NEVER
+  const held = heldBy(last, way.holder, partyId, at)
   // `offset 0` changes no answer: without it the database may work out everything the way opens and look the row up in
   // that, which for a page of a hundred rows takes longer than the list itself (rule 8)
   return sql<boolean>`exists (select 1 from ${from} where ${where} and ${held} offset 0)`
@@ -31,9 +30,9 @@ export function holds(
   at: InProject,
 ): Condition {
   const { from, where, last } = walk(alias, link, at, 'any')
-  const held = heldBy(last, holder, partyId)
+  const held = heldBy(last, holder, partyId, at)
   const type = link.at(-1)?.to
-  if (held === null || type === undefined) return NEVER
+  if (type === undefined) return NEVER
   return sql<boolean>`coalesce((
     select bool_and((${ofType(last, type)} and ${held}) is true) from ${from} where ${where}), false)`
 }

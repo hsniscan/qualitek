@@ -32,6 +32,13 @@ export interface TestLink {
   readonly deleted: boolean
 }
 
+/** Work given to a party. */
+export interface TestAssignment {
+  readonly record: string
+  readonly party: string
+  readonly deleted: boolean
+}
+
 export interface TestParty {
   readonly id: string
   readonly kind: string
@@ -55,6 +62,12 @@ export const link = (
   ...more,
 })
 
+export const assignment = (
+  { id }: TestRecord,
+  party: string,
+  more: Partial<TestAssignment> = {},
+): TestAssignment => ({ record: id, party, deleted: false, ...more })
+
 export interface World {
   readonly accountId: string
   readonly projectId: string
@@ -70,6 +83,7 @@ export interface TestDatabase {
     world: World,
     records: readonly TestRecord[],
     links?: readonly TestLink[],
+    assignments?: readonly TestAssignment[],
   ) => Promise<void>
   /** In the scope of the project, as the application role; commits. */
   readonly inScope: <T>(world: World, work: (tx: ScopedDb) => Promise<T>) => Promise<T>
@@ -135,12 +149,17 @@ const LINK_COLUMNS = {
                       deleted_at, deleted_by)`,
   types: ['uuid', 'uuid', 'uuid', 'text', 'uuid', 'int', 'jsonb', 'uuid', 'timestamptz', 'uuid'],
 }
+const ASSIGNMENT_COLUMNS = {
+  into: `record_assignment (account_id, project_id, record_id, party_id, created_by, deleted_at, deleted_by)`,
+  types: ['uuid', 'uuid', 'uuid', 'uuid', 'uuid', 'timestamptz', 'uuid'],
+}
 
 async function add(
   client: pg.Client,
   { accountId, projectId, userId, definitionVersionId }: World,
   records: readonly TestRecord[],
   links: readonly TestLink[],
+  assignments: readonly TestAssignment[],
 ): Promise<void> {
   const now = new Date()
   const gone = (deleted: boolean): unknown[] => (deleted ? [now, userId] : [null, null])
@@ -162,6 +181,14 @@ async function add(
       ...[l.through === null ? null : JSON.stringify(l.through), userId, ...gone(l.deleted)],
     ]),
   )
+  await insertAll(
+    client,
+    ASSIGNMENT_COLUMNS.into,
+    ASSIGNMENT_COLUMNS.types,
+    assignments.map((a) => [
+      ...[accountId, projectId, a.record, a.party, userId, ...gone(a.deleted)],
+    ]),
+  )
 }
 
 export async function openTestDatabase(): Promise<TestDatabase> {
@@ -174,7 +201,8 @@ export async function openTestDatabase(): Promise<TestDatabase> {
   return {
     owner,
     project: (parties) => newProject(owner, parties),
-    add: (world, records, links = []) => add(owner, world, records, links),
+    add: (world, records, links = [], assignments = []) =>
+      add(owner, world, records, links, assignments),
     inScope: ({ accountId, projectId }, work) =>
       kysely.transaction().execute(async (tx) => {
         await sql`select set_config('app.account_id', ${accountId}, true),
