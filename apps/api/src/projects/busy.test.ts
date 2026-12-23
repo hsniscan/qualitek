@@ -44,6 +44,14 @@ const LOCKING: Readonly<Record<string, Row>> = {
   ),
   '/api/projects/:projectId/install': inProject({ id: INVITATION, packages: ['base'] }),
   '/api/projects/:projectId/install/revert': inProject({ id: INVITATION, installId: PARTY }),
+  // Asking for the effect and confirming it are the same route: both need a slot.
+  '/api/projects/:projectId/roles/change': inProject({
+    ...{ id: INVITATION, baseVersionId: PARTY, confirmed: null },
+    change: { kind: 'rename', role: 'clerk', label: { tr: 'Masa', en: 'Desk' } },
+  }),
+  '/api/projects/:projectId/roles/revert': inProject({
+    ...{ id: INVITATION, patchId: PARTY, confirmed: null },
+  }),
   '/api/accounts/:accountId/owners/add': onAccount(target),
   '/api/accounts/:accountId/owners/remove': onAccount(target),
   '/api/accounts/:accountId/people/remove': onAccount(target),
