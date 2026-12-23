@@ -59,8 +59,8 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 
 - Kimlikler küçük harfli UUID'dir; biçimi bozuk olan 400, bulunmayan ve görünmeyen 404.
 - Her yazan gövdede `requestId` (istemcinin ürettiği UUID) zorunludur ve `operation.request_id` olarak saklanır. Aynı kişinin aynı `requestId` ile gelen ikinci isteği yeniden çalışmaz: `replayed: true`, ilk işlemin kimliği ve değiştirdiği görünen kayıtların bugünkü sürümleri döner. Cevabı kaybolan bir yazma böylece "başkası değiştirdi" diye reddedilmez. İşlemin kendi kimliği istemciden alınmaz: işlem listesi `id` sırasına dayanır (karar 0014 §9).
-- Gövde sınırı: toplu yazma 2 MiB, öteki kayıt rotaları 64 KiB (`guards.ts`, bugün 8 KiB). Ayrıca iç sınırlar: §4, "Sınırlar".
-- Bir kişinin aynı anda en çok 3 okuma, 3 tekli yazma ve 1 toplu yazma, geri alma ya da atama isteği yürür (`atOnce`); fazlası beklemeden 503 `service_busy`. Okuma sınırı ölçümle seçildi: altışar okuma yapan dört kişi başka firmanın küçük isteğini 3 ms'den ortanca 700 ms'ye çıkardı, üçer okumayla 135. Tablo ekranı yazmalarını sıraya koyar ve kaydırırken aynı anda tek liste isteği yürütür, eskisini bırakır (İş 6).
+- Gövde sınırı: toplu yazma 2 MiB, öteki kayıt rotaları 64 KiB (`guards.ts`). Toplu yazmanın gövdesi oturum ve kişi sınırı sorulmadan okunmaz; uzunluğu yazılmamışsa okunurken ölçülür ve sınırı geçince 413 döner. Ayrıca iç sınırlar: §4, "Sınırlar".
+- Bir kişinin aynı anda en çok 3 okuma, 3 tekli yazma ve 1 toplu yazma, geri alma ya da atama isteği yürür (`atOnce`, gövdeden önce sorulur); fazlası beklemeden 503 `service_busy`. Herkesin toplu yazması birlikte en çok 4'tür, fazlası bellekte bekler (karar 0018 §4). Okuma sınırı ölçümle seçildi: altışar okuma yapan dört kişi başka firmanın küçük isteğini 3 ms'den ortanca 700 ms'ye çıkardı, üçer okumayla 135. Tablo ekranı yazmalarını sıraya koyar ve kaydırırken aynı anda tek liste isteği yürütür, eskisini bırakır (İş 6).
 - **`jit` kapalıdır:** kayıt rotasının kapsamı onu, kapsam ayarlarıyla aynı deyimde kapatır; işlemle biter, fazladan gidiş geliş yoktur. Açıkken izin verilen sınırlar içindeki tek bir süzgeç (50 bağ koşulu) 95 saniye sürdü, kapalıyken 0,9.
 
 #### Liste ve sayı
@@ -184,6 +184,7 @@ Toplu cevap: `{ "operationId", "written": [{ "id", "version" }], "skipped": [{ "
 | 409 | `record_deleted`, `not_deleted`, `target_deleted` | Çöpteki kayda yazma; canlı kaydı geri getirme; geri getirilen kaydın zorunlu ya da anahtar bağının hedefi silinmiş |
 | 409 | `already_reverted`, `not_revertible` | Geri alma |
 | 409 | `person_changed` | İstek başka biri adına gönderilmiş (5-4a'nın notları) |
+| 409 | `request_taken` | Tekli açma: bu `requestId` ile daha önce başka bir kayıt yazılmış; gönderilen kayıt yazılmadı |
 | 409 | `already_assigned` | Tekli atama; topluda satır kodudur |
 | 409 | `type_not_ready`, `too_many_dependents`, `setup_pending`, `project_archived` | Tür çalıştırılamıyor; zincir sınırı (§3); kapının cevapları |
 | 413 | `payload_too_large` | |
@@ -403,7 +404,9 @@ Denendi: 14 parçalı 6 yükleme, aynı anda toplu yama, izometri adı değişti
 
 **Sınırlar:** toplu yazmada 1.000 kayıt, toplam 20.000 değer, bağ alanı başına 500 değişiklik; atamada 1.000 kayıt; geri almada 10.000 kayıt (içe aktarma sınırını İş 8 koyar).
 
-**Gidiş geliş sayısı kayıt sayısına bağlı değildir.** Kapsam 5, onay 1. Yalnız sıradan alan değiştiren toplu yazma 9 deyimdir (istek kilidi, tekrar, küme, kilit, kayıtlar, taraf ve kişiler, işlem, güncelleme ve firma sütunları, geçmiş), bağ, anahtar ve sayaçla en çok 18. Satır başına sorgu atan kod testte düşer (deyim sayısı sayılır).
+**Saklanan sorgu planı.** Veri tabanı, yazılan her satır için sorduğu denetimin (yabancı anahtar, `record_change_belongs`) planını bağlantı boyunca saklar. Tablolar küçükken yapılan plan, tablo büyüyünce de her satır için bütün tabloyu ya da projenin bütün kayıtlarını okur; yeni bir projenin üçüncü, dördüncü bin kaydı 5 saniyelik sınıra çarpıyordu. Bu yüzden kayıt yazan kapsam işe başlamadan saklı planları bırakır (`discard plans`, `db/src/scope.ts`). Yalnız `enable_seqscan` kapatmak yetmez: denendi, bu kez projenin dizini baştan sona okundu. Testi okunan satırı sayar, süreyi değil (`records-write-plans.db.test.ts`).
+
+**Gidiş geliş sayısı kayıt sayısına bağlı değildir.** Kapsam 6 (sonuncusu saklı planları bırakır), onay 1. Yalnız sıradan alan değiştiren toplu yazma 9 deyimdir (istek kilidi, tekrar, küme, kilit, kayıtlar, taraf ve kişiler, işlem, güncelleme ve firma sütunları, geçmiş), bağ, anahtar ve sayaçla en çok 18. Satır başına sorgu atan kod testte düşer (deyim sayısı sayılır).
 
 ### 5. Geçmişin biçimi
 
@@ -925,7 +928,7 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 
 ## 5-4a'nın notları (23 Aralık 2026)
 
-Kod: `libs/engine/src/records/write/`; yeniden başlatma `db/src/project-turn.ts` (karar 0018 §2); rotalar 6 ve 7 `apps/api/src/records/write-*.ts`, sonuçların HTTP karşılığı tek tabloda (`write-outcomes.ts`). Örnek veri: `pnpm demo:records <proje kodu>`.
+Kod: `libs/engine/src/records/write/`; yeniden başlatma `db/src/project-turn.ts` (karar 0018 §2); rotalar 6 ve 7 `apps/api/src/records/write-*.ts`, sonuçların HTTP karşılığı tek tabloda (`write-outcomes.ts`). Örnek veri: `pnpm demo:records <proje kodu> --yes`.
 
 - **Kimin adına.** Yazan her gövde `person` taşır: isteği gönderen ekranın bildiği kişi. Oturumdaki kişi değilse hiçbir şey yazılmaz: 409 `person_changed`. Tekrar istek aranmadan **önce** sorulur. Değer yetki vermez, günlüğe ve iletiye yazılmaz (karar 0024 §4).
 - **Bağlar birbiriyle uyuşur.** Tekli bir bağın hedefinin anahtarı bir bağla başlıyorsa ve kaydın aynı türe giden başka bir tekli bağı varsa ikisi aynı kaydı göstermelidir: ISO-2'nin spool'u ISO-1'in kaynağına yazılamaz (`link_mismatch`, iki alanın yoluyla). İkisinden biri boşsa sorulmaz. Kilit altında, aynı istekte açılan kayıtlar için de sorulur. Değiştirme, bağımlılar, geri getirme ve geri alma 5-4b ile 5-5'tedir (karar 0024 §7).
@@ -934,11 +937,12 @@ Kod: `libs/engine/src/records/write/`; yeniden başlatma `db/src/project-turn.ts
 - **Sayacın ilk satırı** hazırlıkta eklenir: yoksa ilk iki yazan aynı numarayı alırdı. Hazırlığın yazdığı tek şeydir. Otomatik numaralı türde aynı anda tek kişi kayıt açar, ötekiler sırasını bekler.
 - **Sıra.** Yeni kayıtlar tür ve katlanmış anahtar sırasıyla eklenir: aynı numaraları ters sırayla yazan dört istekten biri yazar, ötekiler `key_taken` alır.
 - **Anahtar değişimi kilidi kendiliğinden almaz.** `key_match` dizini kısmi olduğu için yalın `update` yalnız `for no key update` alır ve bağ kuranı durdurmaz: anahtarı değiştiren 5-4b yolu satırı önce `for update` ile kilitlemek zorundadır.
+- **Aynı istek kimliğiyle başka kayıt** tekli açmada 409 `request_taken` alır; toplu yol onu `notWritten` ile söyler.
 - **Cevap.** Tekli açma `record` ile okuma işlevinin cevabını verir; istek `columns` taşırsa yalnız o sütunları (kapalı ya da olmayan sütun yazmayı reddettirmez, cevapta yoktur). Toplu tekrarın cevabı yazılan kayıtların bugünkü halini `records`, ötekileri `notWritten` ile taşır. `key_taken` ayrıntısındaki `record`, numarayı taşıyan kayıttır (`id`, `key`); kişi görmüyorsa yoktur.
 - **Kapalı alan yüzünden yazılamayan kayıt** cevapta yalnız `closed_to_you` alır. Alanın yolu günlüğe yazılır (değer yok); `OpenWrite.questions[].missing` cevaba, hataya ve iletiye girmez.
 - **Toplu istekte bugün yalnız `create` vardır**; `update` ve `delete` 5-4b'ye kadar 400 alır. Rota türü `records`'tur, hakkı işleyici sorar.
 - **Kurulum:** bir kişinin aynı anda tek kurulum ya da geri alma isteği yürür, ikincisi beklemeden 503 alır.
-- **Örnek veri betiği** yalnız bu bilgisayardaki veri tabanında ve kaynağı olmayan projede çalışır. Kayıtları yazıcıyla açar; doğrudan SQL ile yalnız projeyi ve kişiyi bulur ve o kişi adına bir saatlik oturum açıp iş bitince kapatır. Projenin paket sürümünde olmayan ya da kişinin yazamadığı alanı atlar.
+- **Örnek veri betiği** yalnız bu bilgisayardaki veri tabanında ve kaynağı olmayan projede çalışır. Önce firma hesabının ve projenin adını gösterir; ancak `--yes` ile yazar. Yarıda kalan çalıştırma tamamlanamaz (kayıtlar silinmez), betik bunu söyler ve yeni proje ister. Kayıtları yazıcıyla açar; doğrudan SQL ile yalnız projeyi ve kişiyi bulur ve o kişi adına bir saatlik oturum açıp iş bitince kapatır. Projenin paket sürümünde olmayan ya da kişinin yazamadığı alanı atlar.
 - **Sınır.** Toplu istekte 20.000 değer, 1.000 satırda satır başına 20 değer demektir (bağın kimliği ve sırası ayrı ayrı sayılır). Ekran daha geniş yapıştırmayı böler (İş 6).
 
 ## Bulunan çelişki ve boşluklar

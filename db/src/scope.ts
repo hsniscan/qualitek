@@ -180,6 +180,19 @@ async function lockAndReadAgain(
 }
 
 /**
+ * Before records are written. The checks the database makes for each row that is written (foreign keys,
+ * record_change_belongs) keep their plan for the connection. One made while the tables were small reads
+ * the whole table, or everything of the project, for every row, long after they have grown: the third or
+ * fourth thousand records of a new project ran into the time limit (decision 0019 §4, "Sınırlar"). Made
+ * again they are planned for the size the tables have now. Neither setting would do: without
+ * enable_seqscan the index of the project is read from end to end instead, and plan_cache_mode plans
+ * anew for each row.
+ */
+async function planAnew(trx: Transaction<Database>): Promise<void> {
+  await sql`discard plans`.execute(trx)
+}
+
+/**
  * With them the compilation of statements is turned off until the transaction ends: those that read
  * records are large, and compiling one took up to a hundred times as long as running it (decision
  * 0019 §1). In the same statement, so it costs no round trip and no route can forget it.
@@ -231,6 +244,7 @@ export async function runInProjectScope<T>(
       await enter(trx, entered.projectId, settingsOf(entered))
       const scope = locks ? await lockAndReadAgain(trx, request) : entered
       if (scope === null) return null
+      if (locks) await planAnew(trx)
       return { value: await fn(trx as ScopedDb, scope) }
     })
   return openScope.run(true, () =>

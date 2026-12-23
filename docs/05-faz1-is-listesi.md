@@ -305,6 +305,7 @@ Kabul:
 - [ ] Aynı dosya ikinci kez yüklendiğinde hepsi "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz.
 - [ ] Sorunlu satırlar dosyası her satır için nedeni içerir.
 - [ ] Taşeron kullanıcısı başka firmanın kaydını içe aktarmayla değiştiremez.
+- [ ] Otomatik numaralı türe eski numaralar yüklenince numara sayacı yüklenen en büyük numaranın önüne geçer; geride kalırsa o türde her yeni kayıt `key_taken` alır ve sayaç hiç ilerlemez (5-4a denetimi, D3).
 - [ ] Geri alınan yükleme veriyi yükleme öncesi haline döndürür. İş 5'in geri alması 10.000 kayıtla sınırlıdır; 70.000 satırlık yüklemeyi parçalar halinde geri alan yol bu iştedir (karar 0019 §4). Bir işlem yalnız bir kez geri alınabildiği için parçalar **tek** `revert` işlemini sürdürür: `resumeOperation` bugün yalnız `import` kabul eder, bu iş onu `revert` için de açar.
 - [ ] Yarım kalan yükleme (bağlantı koptu, sunucu kapandı) işlem listesinde ve yükleme ekranında yarım olarak görünür, bitmiş gibi değil; aynı kişi kaldığı yerden sürdürür ya da geri alır. Tekrar gelen parça ikinci kez yazılmaz.
 - [ ] Yükleyen kişi projeden çıkarılırsa ya da firması değişirse yükleme sürdürülemez; yetkili başka kişi yazılan bölümü geri alabilir.

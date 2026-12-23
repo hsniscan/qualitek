@@ -1,6 +1,7 @@
 // HTTP server limits (L1): a client that sends its headers or its body too slowly is cut off,
 // and connections past the limit are refused. Run on a real socket with short limits; the
 // defaults are checked by value.
+import { randomUUID } from 'node:crypto'
 import { connect, type Socket } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -11,7 +12,7 @@ import {
   type ServerLimits,
   type StartedServer,
 } from './server.ts'
-import { testApp } from './test-support/fakes.ts'
+import { scriptedStore, someUser, TEST_HOST, TEST_ORIGIN, testApp } from './test-support/fakes.ts'
 
 let started: StartedServer | undefined
 
@@ -28,8 +29,8 @@ const SHORT: ServerLimits = {
   maxConnections: 1000,
 }
 
-async function start(limits: ServerLimits): Promise<number> {
-  started = await startServer(testApp(), { hostname: '127.0.0.1', port: 0, limits })
+async function start(limits: ServerLimits, app = testApp()): Promise<number> {
+  started = await startServer(app, { hostname: '127.0.0.1', port: 0, limits })
   return (started.server.address() as AddressInfo).port
 }
 
@@ -108,6 +109,35 @@ describe('server limits', () => {
     const outcome = await slowClient(port, [head, ...Array.from({ length: 30 }, () => ' ')], 150)
     expect(outcome.closedAfterMs).toBeGreaterThanOrEqual(SHORT.requestTimeoutMs - 50)
     expect(outcome.closedAfterMs).toBeLessThan(2500)
+  })
+
+  describe('a large body that says no length', () => {
+    const LONG: ServerLimits = { ...SHORT, requestTimeoutMs: 4000 }
+    const headOf = (more: readonly string[] = []): string =>
+      [
+        `POST /api/projects/${randomUUID()}/records/thing/batch HTTP/1.1`,
+        ...[`Host: ${TEST_HOST}`, `Origin: ${TEST_ORIGIN}`, 'Content-Type: application/json'],
+        ...['Transfer-Encoding: chunked', ...more, '', ''],
+      ].join('\r\n')
+    const mib = 1024 * 1024
+    const PIECE = `${mib.toString(16)}\r\n${'x'.repeat(mib)}\r\n`
+
+    it('of a stranger is answered before any of it came', async () => {
+      const { reply, closedAfterMs } = await slowClient(await start(LONG), [headOf()], 0)
+      expect(reply).toMatch(/^HTTP\/1\.1 401 /)
+      expect(closedAfterMs).toBeLessThan(2000)
+    })
+
+    it('that goes past the limit is answered although it never ends', async () => {
+      const store = scriptedStore({ sessionUser: () => Promise.resolve(someUser()) })
+      const port = await start(LONG, testApp({ store }))
+      const cookie = `Cookie: qk_session=${'A'.repeat(43)}`
+      const sent = [headOf([cookie]), PIECE, PIECE, PIECE]
+      const { reply, closedAfterMs } = await slowClient(port, sent, 5)
+      expect(reply).toMatch(/^HTTP\/1\.1 413 /)
+      expect(reply).toContain('payload_too_large')
+      expect(closedAfterMs).toBeLessThan(3000)
+    })
   })
 
   it('refuses connections beyond maxConnections', async () => {

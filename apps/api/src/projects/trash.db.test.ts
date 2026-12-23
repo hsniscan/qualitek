@@ -162,6 +162,8 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/query': () => '/records/weld/query',
   '/records/:type/count': () => '/records/weld/count',
+  '/records/:type/create': () => '/records/weld/create',
+  '/records/:type/batch': () => '/records/weld/batch',
 }
 
 function exampleOf(path: string, sample: Sample): string {
@@ -197,8 +199,15 @@ describe('every route inside a deleted project', () => {
       .map(({ method, path }) => ({ method, path: path.slice(PROJECT_ROUTE_PREFIX.length) }))
     const unique = [...new Map(routes.map((r) => [`${r.method} ${r.path}`, r])).values()]
     const writing = unique.filter(({ method }) => method !== 'GET').map(({ path }) => path)
+    // The bodies that open a record name the person who sends them.
+    const opening = { requestId: randomUUID(), person: place.user.id }
+    const newRecord = { id: randomUUID(), values: { weld_no: 'W02' } }
+    const openingBodies = {
+      '/records/:type/create': { ...opening, ...newRecord },
+      '/records/:type/batch': { ...opening, items: [{ op: 'create', ...newRecord }] },
+    }
     expect(writing.toSorted()).toEqual(
-      Object.keys({ ...PROJECT_BODIES, ...ASKING_BODIES }).toSorted(),
+      Object.keys({ ...PROJECT_BODIES, ...ASKING_BODIES, ...openingBodies }).toSorted(),
     )
     expect(unique.length).toBeGreaterThan(writing.length)
     const paths = unique.map(({ path }) => path)
@@ -208,6 +217,7 @@ describe('every route inside a deleted project', () => {
     const bodies = {
       ...PROJECT_BODIES,
       ...ASKING_BODIES,
+      ...openingBodies,
       '/install': { ...PROJECT_BODIES['/install'], packages: ['core'] },
     }
     const ask = async (route: (typeof unique)[number], id: string): Promise<unknown> => {

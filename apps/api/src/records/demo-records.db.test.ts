@@ -1,12 +1,16 @@
 // The sample weld log (scripts/demo-records.ts) on a real database and the repository's packages: every
 // record of it is written by the server's own writer, and it is written into an empty project only.
+import { randomUUID } from 'node:crypto'
 import { withClient } from '@qualitek/db/testing'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { DemoRefused, fillWithDemo, type Filled } from '../../../../scripts/demo/fill.ts'
+import { fillWithDemo, opened, type Filled } from '../../../../scripts/demo/fill.ts'
+import { DemoRefused } from '../../../../scripts/demo/options.ts'
+import { demoWeldLog } from '../../../../scripts/demo/weld-log.ts'
 import { loadCatalog } from '../packages/catalog.ts'
 import { packagesDeps } from '../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
+import { call } from '../test-support/fakes.ts'
 import { installed, ownedProject, type OwnedProject } from '../test-support/installs.ts'
 import { personOf, query } from '../test-support/people-db.ts'
 
@@ -27,10 +31,58 @@ afterAll(async () => {
   await h?.close()
 })
 
-const fill = (code: string): Promise<Filled> =>
+const TODAY = new Date('2026-12-23T09:00:00Z')
+const fill = (code: string, confirmed = true): Promise<Filled> =>
   withClient(harness().db.owner, (owner) =>
-    fillWithDemo(owner, harness().kysely, code, new Date('2026-12-23T09:00:00Z')),
+    fillWithDemo(owner, harness().kysely, { code, confirmed }, TODAY),
   )
+const recordsOf = (projectId: string): Promise<readonly object[]> =>
+  query(harness().db, 'select id from record where project_id = $1', [projectId])
+
+it('without a yes it says which project of which company account that is, and writes nothing', async () => {
+  const [names] = await query<{ project: string; account: string }>(
+    harness().db,
+    'select p.name as project, a.name as account from project p join account a on a.id = p.account_id where p.id = $1',
+    [own.projectId],
+  )
+  // the script writes companies and a session of the person before the first record
+  const rows = (): Promise<readonly object[]> =>
+    query(
+      harness().db,
+      `select (select count(*) from party where project_id = $1)::int as parties,
+              (select count(*) from app_session)::int as sessions,
+              (select count(*) from operation where project_id = $1)::int as operations`,
+      [own.projectId],
+    )
+  const untouched = await rows()
+  const told = await fill(own.projectId, false).catch((error: unknown) => error)
+  expect(told).toBeInstanceOf(DemoRefused)
+  for (const word of [names?.project, names?.account, '--yes'])
+    expect(String(told)).toContain(word ?? 'no such project')
+  expect(await recordsOf(own.projectId)).toEqual([])
+  expect(await rows()).toEqual(untouched)
+})
+
+it('only an id that is taken is told as a run that was cut off; any other failure stays itself', async () => {
+  const other = new Error('something else')
+  await expect(opened(Promise.reject(other))).rejects.toBe(other)
+})
+
+it('where a run was cut off the next one says so, and that the project cannot be filled', async () => {
+  const half = await ownedProject(app)
+  await installed(app, half, ['core', 'welding', 'piping'])
+  const [party, person] = [randomUUID(), half.user.id]
+  const parties = { main: party, subcontractors: [party, party, party] } as const
+  const [first] = demoWeldLog(half.projectId, parties, TODAY)
+  const body = {
+    ...{ requestId: randomUUID(), person, id: first?.records[0]?.id },
+    values: { line_no: 'L-1' },
+  }
+  const path = `/api/projects/${half.projectId}/records/line/create`
+  expect((await call(app, path, { body, cookie: half.user.cookie })).status).toBe(201)
+  await expect(fill(half.projectId)).rejects.toThrow(/yarıda kalmış.*yeni bir proje/u)
+  expect(await recordsOf(half.projectId)).toHaveLength(1)
+})
 
 it('three subcontractors, forty drawings and three thousand welds, all through the writer', async () => {
   const { written } = await fill(own.projectId)

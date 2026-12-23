@@ -69,9 +69,16 @@ interface RouteSpec<I, P> {
   readonly validate?: (body: Record<string, unknown>) => Validated<I>
   /**
    * For a route whose work keeps the main thread busy: how many requests of one person run at the same
-   * time. Asked before beforeScope; one more gets 503 service_busy at once.
+   * time. Asked before the body is read; one more gets 503 service_busy at once.
    */
   readonly atOnce?: AtOnce
+  /**
+   * For a route whose work takes a connection for long: how many requests of all people together run at
+   * the same time. One more waits in memory, without a connection, and gets 503 service_busy when its
+   * turn does not come. Asked when the body is there and checked, so that nobody keeps a place by
+   * sending slowly. Not for a route that asks for a slot of `changes` as well: one request has one.
+   */
+  readonly inAll?: ChangeSlots
 }
 
 /**

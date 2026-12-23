@@ -147,6 +147,30 @@ describe('the operation', () => {
     expect(kind).toEqual([{ kind: 'edit' }])
   })
 
+  it('and its records say the version the project has now, not the one it began with', async () => {
+    const old = await there(row('box', { box_no: '1' }))
+    const [next] = await query<{ id: string }>(
+      `insert into definition_version (account_id, project_id, version_no, schema_version, document, parent_id,
+                                       source, created_by)
+       select account_id, project_id, 2, schema_version, document, id, 'screen', created_by
+         from definition_version where id = $1 returning id`,
+      at.versionId,
+    )
+    await query(
+      'update project set current_definition_id = $1 where id = $2',
+      next?.id,
+      at.projectId,
+    )
+    const { written, operationId } = writtenOf(await open([row('box', { box_no: '2' })]))
+    const [asked] = await query(
+      `select (select definition_version_id from operation where id = $1) as operation,
+              (select definition_version_id from record where id = $2) as record,
+              (select definition_version_id from record where id = $3) as before`,
+      ...[operationId, written[0], old[0]],
+    )
+    expect(asked).toEqual({ operation: next?.id, record: next?.id, before: at.versionId })
+  })
+
   it('is not there when nothing is written, and no number is spent', async () => {
     const created = await open([row('ticket', {}), row('ticket', { title: 'x', nobody: 1 })])
     expect(created).toMatchObject({ operationId: null, written: [], warnings: [] })
@@ -288,6 +312,20 @@ describe('whom and what a record may name', () => {
         fields: [{ path: 'box', code: 'link_not_found' }],
       })),
     )
+  })
+
+  it('a record of another type is no target, though the person sees it or opens it beside', async () => {
+    const [part = ''] = await there(row('part', { part_no: '1' }))
+    const beside = row('part', { part_no: '2' })
+    const things = [part, beside.id].map((id, i) =>
+      row('thing', { mark: `M${String(i)}`, box: { id } }),
+    )
+    const created = await open([beside, ...things])
+    expect(writtenOf(created).written).toEqual([beside.id])
+    expect(refusalsOf(created)).toEqual([
+      'validation_failed box:link_not_found',
+      'validation_failed box:link_not_found',
+    ])
   })
 
   it('a narrow role opens for its own company, and is told so when it names another', async () => {
