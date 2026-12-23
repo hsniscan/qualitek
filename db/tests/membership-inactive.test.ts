@@ -152,6 +152,12 @@ const BY_CREATION: Readonly<Record<string, string>> = {
 /** Functions that take no session, so the answer is the same for everybody. Each needs a reason. */
 const WITHOUT_SESSION: Readonly<Record<string, string>> = {
   app_invitation_preview: 'Asked before logging in, with the key of the link (decision 0013 §6).',
+  app_lock_records:
+    'Locks records of the project the scope is in, under row level security, as the caller; the ' +
+    'scope asked who is calling (decision 0019 §4).',
+  app_project_person_names:
+    'The names of the people of the project the scope is in; the record functions are given no ' +
+    'session (decision 0014 §11, 0019 §7).',
   app_project_lock_key: 'Arithmetic on the id it is given; reads no table (decision 0018 §1).',
 }
 

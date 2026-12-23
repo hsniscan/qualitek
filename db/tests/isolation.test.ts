@@ -76,7 +76,7 @@ describe('catalog check (A1: the test lists the tables itself)', () => {
   it('the application role inserts into every project-scoped table except exactly NO_APP_INSERT', async () => {
     const r = await owner.query<{ relname: string }>(
       `select relname from unnest($1::text[]) as relname
-        where not has_table_privilege($2, relname, 'INSERT') order by relname`,
+        where not has_any_column_privilege($2, relname, 'INSERT') order by relname`,
       [projectTables, db.settings.app.user],
     )
     expect(r.rows.map((row) => row.relname)).toEqual(NO_APP_INSERT)

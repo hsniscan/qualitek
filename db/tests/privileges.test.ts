@@ -28,6 +28,11 @@ const NO_ACCESS = ['account', 'app_user', 'app_session', 'auth_throttle', 'accou
 const NO_INSERT = ['project', 'account_member', 'project_member', 'party', 'invitation']
 /** Tables the application role may read but never update (0008: account_member; 0013: the rest). */
 const NO_UPDATE = ['account_member', 'project_member', 'party', 'invitation']
+/**
+ * Tables that take an INSERT of the columns named in the grant only (0026): the order of the history
+ * is given by the database. Which columns those are is in record-history.test.ts.
+ */
+const INSERT_BY_COLUMN = ['record_change']
 /** History tables and stored definition versions: SELECT and INSERT only. */
 const APPEND_ONLY = ['record_change', 'record_key_history', 'state_history', 'definition_version']
 /**
@@ -49,6 +54,7 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   definition_version: [],
   definition_patch: ['result_version_id', 'status', 'impact', 'decided_by', 'decided_at'],
   package: ['key', 'version', 'kind', 'title', 'document'],
+  // request_id and actor_party_id are missing on purpose: given once, with the row (0026).
   operation: ['summary', 'record_count'],
   record: [
     'key',
@@ -63,13 +69,15 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
     'updated_by',
     'deleted_at',
     'deleted_by',
-    // created_party_id is missing on purpose: it is given once, with the row (0022).
+    // created_party_id is missing on purpose: it is given once, with the row (0022). key_match is
+    // worked out by the database (0026).
     'second_party_id',
   ],
   record_link: ['position', 'through', 'deleted_at', 'deleted_by'],
   // record_id and party_id are missing on purpose: another party is another assignment (0024).
   record_assignment: ['deleted_at', 'deleted_by'],
-  record_row: ['field', 'row_key', 'position', 'data', 'within_tolerance'],
+  // field and row_key are missing on purpose: the history names the row and reads them there (0026).
+  record_row: ['position', 'data', 'within_tolerance', 'deleted_at', 'deleted_by'],
   record_key_history: [],
   sequence_counter: ['sequence_key', 'next_value'],
   step_instance: [
@@ -183,13 +191,14 @@ describe('application role', () => {
     expect(failures).toEqual([])
   })
 
-  it('account and app_user grant nothing; the tables of NO_INSERT take no INSERT; history tables take SELECT and INSERT; no table-wide UPDATE', async () => {
+  it('account and app_user grant nothing; the tables of NO_INSERT take no INSERT; history tables take SELECT and INSERT, record_change by column; no table-wide UPDATE', async () => {
     const r = await owner.query<{
       relname: string
       any_table: boolean
       any_column: boolean
       s: boolean
       i: boolean
+      i_column: boolean
       u_table: boolean
       u_column: boolean
     }>(
@@ -199,6 +208,7 @@ describe('application role', () => {
               has_any_column_privilege($2, relname, 'SELECT, INSERT, UPDATE, REFERENCES') as any_column,
               has_table_privilege($2, relname, 'SELECT') as s,
               has_table_privilege($2, relname, 'INSERT') as i,
+              has_any_column_privilege($2, relname, 'INSERT') as i_column,
               has_table_privilege($2, relname, 'UPDATE') as u_table,
               has_any_column_privilege($2, relname, 'UPDATE') as u_column
          from unnest($1::text[]) as relname`,
@@ -212,6 +222,7 @@ describe('application role', () => {
             any_column: false,
             s: false,
             i: false,
+            i_column: false,
             u_table: false,
             u_column: false,
           }
@@ -219,7 +230,8 @@ describe('application role', () => {
             any_table: true,
             any_column: true,
             s: true,
-            i: !NO_INSERT.includes(row.relname),
+            i: !NO_INSERT.includes(row.relname) && !INSERT_BY_COLUMN.includes(row.relname),
+            i_column: !NO_INSERT.includes(row.relname),
             u_table: false,
             u_column: !APPEND_ONLY.includes(row.relname) && !NO_UPDATE.includes(row.relname),
           }

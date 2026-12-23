@@ -190,6 +190,7 @@ export const FACTORIES: Readonly<Record<string, Factory>> = {
     ...base(t),
     operation_id: need(t.operationId, 'operation'),
     record_id: need(t.recordId, 'record'),
+    record_type: 'sample_type',
     path: 'sample_field',
     old_value: null,
     new_value: { value: 1 },
@@ -204,6 +205,23 @@ async function setSession(client: pg.ClientBase, t: Parents): Promise<void> {
 async function tableExists(client: pg.ClientBase, table: string): Promise<boolean> {
   const sql = 'select to_regclass($1) is not null as there'
   return (await client.query<{ there: boolean }>(sql, [table])).rows[0]?.there === true
+}
+
+/** Columns of a later migration: a test that stops before it seeds the row without them. */
+const LATER_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  record_change: ['record_type'],
+}
+
+async function withoutLaterColumns(client: pg.ClientBase, table: string, row: Row): Promise<Row> {
+  const later = LATER_COLUMNS[table]
+  if (later === undefined) return row
+  const { rows } = await client.query<{ name: string }>(
+    `select attname::text as name from pg_attribute
+      where attrelid = $1::regclass and attname = any ($2::text[])`,
+    [table, later],
+  )
+  const missing = later.filter((name) => !rows.some((r) => r.name === name))
+  return Object.fromEntries(Object.entries(row).filter(([name]) => !missing.includes(name)))
 }
 
 async function seedAccount(
@@ -272,7 +290,7 @@ export async function seedTenant(owner: pg.ClientBase, sameAccountAs?: Tenant): 
     for (const [table, factory] of Object.entries(FACTORIES)) {
       // a test may stop the migrations before the one that makes the table
       if (!(await tableExists(owner, table))) continue
-      const row = await factory(owner, current)
+      const row = await withoutLaterColumns(owner, table, await factory(owner, current))
       await insertRow(owner, table, row)
       const id = String(row['id'])
       rows[table] = id

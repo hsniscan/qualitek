@@ -1,0 +1,75 @@
+{
+  "$comment": "Read by the tests of both twins: foldKey (libs/engine/src/records/model/fold.ts) and qualitek_fold (db/migrations/0026_record_core.sql).",
+  "cases": [
+    {
+      "name": "Turkish and English i",
+      "text": "\u0130I\u0131i",
+      "folded": "iiii"
+    },
+    {
+      "name": "other Turkish capitals",
+      "text": "\u00c7\u011e\u00d6\u015e\u00dc\u00e7\u011f\u00f6\u015f\u00fc",
+      "folded": "\u00e7\u011f\u00f6\u015f\u00fc\u00e7\u011f\u00f6\u015f\u00fc"
+    },
+    {
+      "name": "ASCII capitals and digits",
+      "text": "ABCDEFGHJKLMNOPQRSTUVWXYZ0189",
+      "folded": "abcdefghjklmnopqrstuvwxyz0189"
+    },
+    {
+      "name": "a key of several parts",
+      "text": "ISO-12|SP01|W07",
+      "folded": "iso-12|sp01|w07"
+    },
+    {
+      "name": "escapes and the sign of a party",
+      "text": "@Firma\\|A\\\\B",
+      "folded": "@firma\\|a\\\\b"
+    },
+    {
+      "name": "every dash",
+      "text": "a\u2010b\u2011c\u2012d\u2013e\u2014f\u2015g\u2212h-i",
+      "folded": "a-b-c-d-e-f-g-h-i"
+    },
+    {
+      "name": "soft hyphen and wide hyphen stay",
+      "text": "a\u00adb\uff0dc",
+      "folded": "a\u00adb\uff0dc"
+    },
+    {
+      "name": "white space stays",
+      "text": "W 1\u00a0 2\t3\u2003",
+      "folded": "w 1\u00a0 2\t3\u2003"
+    },
+    {
+      "name": "invisible characters stay",
+      "text": "W\u200b1\ufeff\u2060",
+      "folded": "w\u200b1\ufeff\u2060"
+    },
+    {
+      "name": "small i with a dot above written apart",
+      "text": "I\u0307i\u0307",
+      "folded": "i\u0307i\u0307"
+    },
+    {
+      "name": "other languages stay",
+      "text": "\u00c2\u00ce\u00db\u00c9\u1e9e\u03a3\u0416",
+      "folded": "\u00c2\u00ce\u00db\u00c9\u1e9e\u03a3\u0416"
+    },
+    {
+      "name": "beyond the first plane",
+      "text": "\ud83d\ude00A\ud801\udc00",
+      "folded": "\ud83d\ude00a\ud801\udc00"
+    },
+    {
+      "name": "underscore, percent and quote",
+      "text": "A_B%C'\"",
+      "folded": "a_b%c'\""
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "folded": ""
+    }
+  ]
+}

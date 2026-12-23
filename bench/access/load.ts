@@ -212,21 +212,22 @@ async function loadHistory(client: Client, at: Loaded, user: string): Promise<vo
            '${user}', '${user}' from generate_series(1, ${String(OPERATIONS)}) n`)
   const old = `n <= ${String(OPERATIONS / 10)}`
   await client.query(`
-    insert into record_change (account_id, project_id, operation_id, record_id, path, old_value, new_value, created_by)
+    insert into record_change (account_id, project_id, operation_id, record_id, record_type, path, old_value, new_value, created_by)
     select '${at.accountId}', '${at.projectId}',
            ('0190a000-' || substr(lpad(to_hex(n), 12, '0'), 1, 4) || '-7000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
            case when j = 1 and n % 10 = 0 then pg_temp.rid('n', 1 + pg_temp.pick(n, 70, 5000))
                 when j = 2 and n % 10 = 0 then pg_temp.rid('i', 1 + pg_temp.pick(n, 71, 5000))
                 when ${old} and j <= 4 then pg_temp.rid('w', 21 + pg_temp.pick(n * 100 + j, 72, 5000))
                 else pg_temp.rid('w', 20021 + pg_temp.pick(n * 100 + j, 73, ${String(WELDS - 20_020)})) end,
+           case when j = 1 and n % 10 = 0 then 'ndt_report' when j = 2 and n % 10 = 0 then 'isometric' else 'weld' end,
            'x' || (1 + j % 40), to_jsonb('old' || j), to_jsonb('new' || n), '${user}'
       from generate_series(1, ${String(OPERATIONS)}) n, generate_series(1, ${String(CHANGES_PER_OPERATION)}) j
      where n % 200 <> 0 and n % 5000 <> 1`)
   await client.query(`
-    insert into record_change (account_id, project_id, operation_id, record_id, path, new_value, created_by)
+    insert into record_change (account_id, project_id, operation_id, record_id, record_type, path, new_value, created_by)
     select '${at.accountId}', '${at.projectId}',
            (select id from operation where project_id = '${at.projectId}' order by id desc offset 9 limit 1),
-           pg_temp.rid('w', 20021 + g), 'x' || f, to_jsonb(g), '${user}'
+           pg_temp.rid('w', 20021 + g), 'weld', 'x' || f, to_jsonb(g), '${user}'
       from generate_series(1, 5000) g, generate_series(1, 5) f`)
 }
 

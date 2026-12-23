@@ -31,6 +31,7 @@ import { INSTALL_FUNCTIONS } from './helpers/install.ts'
 import { ROLE_CHANGE_FUNCTIONS } from './helpers/role-change.ts'
 import { MEMBERSHIP_FUNCTIONS } from './helpers/membership.ts'
 import { PEOPLE_FUNCTIONS } from './helpers/people.ts'
+import { RECORD_FUNCTIONS } from './helpers/records.ts'
 import { TURN_FUNCTIONS } from './helpers/turns.ts'
 import {
   APP_OBJECT_ALLOWLIST,
@@ -208,7 +209,7 @@ describe('catalog (group 7)', () => {
     }
   })
 
-  it('the application can execute exactly the six auth functions, these six, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023 and the label rule', async () => {
+  it('the application can execute exactly the six auth functions, these six, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023, the three of 0026 and the label rule', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -225,6 +226,7 @@ describe('catalog (group 7)', () => {
       ...Object.entries(MEMBERSHIP_FUNCTIONS).map(([n, a]) => signature(n, a)),
       ...Object.entries(PEOPLE_FUNCTIONS).map(([n, a]) => signature(n, a)),
       ...Object.entries(TURN_FUNCTIONS).map(([n, a]) => signature(n, a)),
+      ...Object.entries(RECORD_FUNCTIONS).map(([n, a]) => signature(n, a)),
       LABEL_FUNCTION,
     ]
     expect(r.rows.map((row) => row.name)).toEqual(expected.toSorted())
