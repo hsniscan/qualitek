@@ -1,6 +1,6 @@
 # 0017: Seçim sayfası, proje kabuğu ve firma hesabının sayfası
 
-Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1 kodlandı (23 Aralık 2026, tarafsız denetimden geçti), ötekiler kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
+Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1 ve 2-2 kodlandı (23 Aralık 2026, tarafsız denetimden geçtiler), ötekiler kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
 
 Onaylanan resimlerde iş kolu tek iken de açılır liste çizilidir; o çizim iki iş kollu hali gösterir. Tek iş kolunda kural §5'tedir: yalnız adı yazar.
 
@@ -153,7 +153,7 @@ Menü sunucudan hazır gelir; ekran yetki hesaplamaz (6. kural).
 - Ad, sıra, paket ve sekmeler tanımdan; hangi modülün açık olduğu tek yetki katmanından (`effectiveAccess`) gelir. Hesap `libs/engine` içinde tek işlevdedir ve İş 6'daki `viewDefinition` (karar 0014 §9) onu kullanır; ikinci bir süzgeç yazılmaz. Yoksa menüde görünen sekme açılınca "bulunamadı" derdi.
 - Kişiye kapalı modülün adı cevapta geçmez. Modülün içinde bir sekme aşağıdaki tabloya göre gösterilir; sekmesi kalmayan modül de çıkar.
 - `menu` ile `permissions.modules` aynı `Access` nesnesinden üretilir. `menu.modules` onun alt kümesidir; bugünkü paketlerin her hazır rolünde ikisi eşittir (denendi) ve test bunu denetler.
-- Tanımsız projede `menu` hiç gönderilmez (`permissions` gibi); açık modülü olmayan kişide gönderilir ve `modules` boştur. Web 2-4'te isteğe bağlı, 2-5'te zorunlu okur.
+- Tanımsız projede `menu` hiç gönderilmez (`permissions` gibi); açık modülü olmayan kişide gönderilir ve `modules` boştur. Web alanı 2-2'den beri isteğe bağlı okur, 2-5'te zorunlu okur.
 - Tanımın menü parçası, derlenmiş yetkiyle birlikte sürüm kimliğine göre bellekte tutulur; her istekte tanım okunmaz.
 
 **Sekme ne zaman gösterilir:**
@@ -166,6 +166,8 @@ Menü sunucudan hazır gelir; ekran yetki hesaplamaz (6. kural).
 | Öteki tipler, türü ya da iş akışı çözülemeyen görünüm | Gizlenir. Nedeni, tanım sürümü derlenirken bir kez `error` günlüğüne yazılır |
 
 **Gizli alana dayanan süzgeç.** Kalıcı süzgecinde (`where`) kişinin süzemediği bir alan geçen tablo gösterilmez (karar 0014 §9): her yol `queryPath` ile sorulur, biri `null` ise ya da koşul yola çevrilemiyorsa (`related`) sekme çıkar. **`step_event` görünümünde `where` yolları sorulmaz, yalnız iş akışının durum alanı sorulur:** `workflow` ve `action` kaydın alanı değildir, sorulsaydı sekme herkesten silinirdi. Kuyrukta da durum alanı sorulur. Bugünkü paketlerde bu kuralın çıkardığı sekme yoktur (denendi); 4-1b'de NDT firmasına `visible_fields` gelince önem kazanır, bu yüzden uydurma tanımla sınanır.
+
+Yolu olan her şey sorulur: `any`, `all` ve `not` içindekiler, alanın karşılaştırıldığı başka alan (`this.x`) ve bağlı kayıtta aranan (`each`; yol `bağ.alan` olur). Hiç kimsenin süzemeyeceği alan ya da kaydı olmayan bir değer (`source.x`) geçen sekme herkesten gizlenir ve günlüğe yazılır.
 
 Bu kural panoları kapsamaz: göstergesinin süzgeci, kırılımı ya da iş akışının durum alanı gizli olan pano menüde adıyla görünür. Değeri göstermemek panoların işidir (Faz 2) ve onun kabulüne girer (`docs/bekleme-listesi.md`).
 
@@ -281,8 +283,8 @@ Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve
 
 - [ ] Eski adreslerin hepsi (`/`, `/accounts/new`, `/accounts/:id/projects/new`, `/accounts/:id/people`, `/projects/:id`, `/projects/:id/people`, `/invite`) çalışır; girişten sonra `next` ile bunlara dönülür.
 - [ ] Projesi, hesabı ya da ikisi olmayan, yalnız davetli olan, birden çok hesabı olan kişinin her birinde §3 tablosundaki içerik çıkar.
-- [ ] Menüde her hazır rol için yalnız o role açık modüller vardır; kapalı modülün adı cevapta hiç geçmez. Rolsüz hesap sahibi hepsini görür.
-- [ ] §6 tablosunun her satırı sınanır: gösterge paneli ve 3D sahne en az bir parçası açıkken görünür, hiçbiri açık değilken görünmez (hazır paketlerde NDT firmasında "Ceza özeti" yoktur); "Reddedilen muayeneler" kaynağı okuyan ve modülü olan rolde vardır; çözülemeyen görünüm gizlenir ve günlüğe yazılır; süzgeci gizli alana dayanan tablo uydurma tanımda çıkmaz.
+- [x] (2-2) Menüde her hazır rol için yalnız o role açık modüller vardır; kapalı modülün adı cevapta hiç geçmez. Rolsüz hesap sahibi hepsini görür.
+- [x] (2-2) §6 tablosunun her satırı sınanır: gösterge paneli ve 3D sahne en az bir parçası açıkken görünür, hiçbiri açık değilken görünmez (hazır paketlerde NDT firmasında "Ceza özeti" yoktur); "Reddedilen muayeneler" kaynağı okuyan ve modülü olan rolde vardır; çözülemeyen görünüm gizlenir ve günlüğe yazılır; süzgeci gizli alana dayanan tablo uydurma tanımda çıkmaz.
 - [ ] Rolsüz üye menünün yerinde ne yapacağını okur ve proje ayarlarına düşer.
 - [ ] Uydurma bir tanımdaki uydurma modül (kodun hiç bilmediği adla) menüde doğru yerde çıkar ve sayfası açılır. Motor ve web kodunda hazır paketlerin modül adı geçmez.
 - [ ] İki `discipline` paketi olan uydurma tanımda bir iş kolunun modülündeyken ötekisi seçilince o kolun ilk modülü açılır, üst grup değişir, "Ortak" kalır; geri düğmesi ikisini de geri alır. Tek pakette değiştirici düğme değildir, hiç yoksa satır çizilmez.
@@ -318,6 +320,35 @@ Her parça kendi dalında biter. "Sıkı" olanda yetki ya da veri kuralı vardı
 - Tarayıcı testlerinde değişecekler: `every-page.spec.ts` (`/projects/:id` ve kişi sayfasının başlığı), `setup.spec.ts` (kur, geri al, yeniden kur), `invitation.spec.ts` ("Kişiler", "Projeye dön", kart sayısı). Çoğu 2-4'tedir ve onun boyunu bunlar belirler. 2-5'te `key-traces.ts` alanlara da bakınca `invitation.spec.ts` içindeki ilk test değişir: bağlantı ekrandayken "hiçbir yer" yerine yalnız o alan beklenir.
 - Sonra İş 5 (kayıt çekirdeği; önce 4-4c biter), İş 6 (tablo), hemen ardından "Tabloyu düzenle" (İş 6b; 55. karar), İş 7 ve 2. aşamanın sonunda "Firma kalıbı" (İş 7b; 56. karar). Bu ikisinin kapsamı `docs/05` içindedir, bu kararın konusu değildir. Görünen parçalar öne alındı, çünkü İş 5'in ekranda sonucu yoktur.
 - Hak sayısı tasarımı (§8) ayrı karar kaydıdır; bu parçaları bekletmez.
+
+**2-2'nin notları (23 Aralık 2026).** Kod: `libs/engine/src/access/menu.ts` (`menuOf`: kişinin menüsü), `menu-compile.ts` (tanım sürümü başına bir kez, `compileAccess` içinde), `menu-filter.ts` (süzgecin okuduğu yollar). Her hazır rolün beklenen menüsü elle yazılmıştır: `libs/engine/tests/ready-roles-menu.test.ts`.
+
+| Rol | Modül / sekme |
+| --- | --- |
+| Hesap sahibi (rolsüz) | 14 / 50 |
+| Proje yöneticisi, kalite mühendisi, kaynak mühendisi, imalat ve saha mühendisi, işveren kalite, salt okunur | 13 / 49 |
+| İnspektör | 10 / 43 |
+| Üçüncü taraf muayene | 8 / 28 |
+| Taşeron kalite sorumlusu | 7 / 24 |
+| İşveren saha ve devreye alma | 4 / 12 |
+| NDT firması | 2 / 4 |
+| Rolsüz üye; tarafı seçilmemiş dış rol | 0 / 0 |
+
+Hız: `GET /api/projects/:projectId`, üç hazır paket kurulu, gerçek HTTP ve veri tabanı, eski ve yeni kod dönüşümlü dört tur; her turda beş isteğin ortancası (hedef 200 ms):
+
+| Kim | Önce | Sonra | Sunucu açıldıktan sonraki ilk istek, önce ve sonra |
+| --- | --- | --- | --- |
+| Hesap sahibi | 11,5 ile 14,0 ms | 10,6 ile 11,7 ms | 40 ile 45 ms; 41 ile 46 ms |
+| Taşeron | 7,6 ile 9,9 ms | 7,8 ile 9,2 ms | 26 ile 29 ms; 26 ile 28 ms |
+
+Fark ölçüm gürültüsünün içindedir. Menünün kendisi istek başına yaklaşık 0,04 ms, sürüm başına (derlerken) 0,2 ms tutar; cevap hesap sahibinde 2,8 KB'tan 8,9 KB'a çıkar.
+
+Tasarımın sustuğu yerlerde seçilen:
+
+- Paketi `project.packages` içinde bulunmayan modül "Ortak" sayılır (`discipline: null`). Doğrulayıcı böyle bir tanımı zaten geçirmez.
+- Başka modülün görünümünü gösteren sekme gizlenir ve günlüğe yazılır: adı kapalı bir modülü ele verebilirdi. Bunu da doğrulayıcı reddeder.
+- Panonun ya da sahnenin çözülemeyen tek parçası sekmeyi kapatmaz ve günlüğe yazılmaz; hiçbiri çözülemezse sekme gizlenir ve yazılır.
+- Matriste satır ve sütun alanı sorulmaz, yalnız tür sorulur (tablodaki gibi). Eksen alanı kişiye gizliyse matris menüde görünür; onu boş ya da kapalı çizmek matris ekranının işidir.
 
 **Deneme senaryosu (2-1):** programı güncelledikten sonra önce `pnpm db:migrate` çalıştırın; yoksa "Projelerim" herkeste hata verir. Yeni bir kişiyle kaydolun, "Firma hesabı oluştur" ile hesabınızı açın: düğme kalkmalı, listenin altında bir kişinin en çok bir firma hesabı açabildiği yazmalı. Adres satırına `/accounts/new` yazın: form yerine nedeni görünmeli. Bugün birden çok hesabı olan bir kişiyle girin: hepsi yerinde durmalı, yalnız düğme olmamalı.
 

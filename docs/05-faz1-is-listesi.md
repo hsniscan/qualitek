@@ -120,7 +120,7 @@ Kabul:
 Oku: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`. İş 4 ile iç içe yürür ve İş 5'ten önce biter; "Roller" ekranını (4-7) beklemez. Kabul ölçütleri karar 0017'nin "Kabul ölçütleri" bölümündedir ve burada yinelenmez; parça, kendisine düşen ölçütler geçince biter.
 
 - [x] **2-1 Bir firma hesabı:** sınır 1, `canCreateAccount`, ileti (karar 0017 §8). Sıkı denetim, göç var. Kodlandı (23 Aralık 2026, göç `0025_one_account_per_user.sql`); tarafsız denetimden geçti.
-- [ ] **2-2 Menünün verisi:** `GET /api/projects/:projectId` içinde `menu` (§6). Sıkı denetim.
+- [x] **2-2 Menünün verisi:** `GET /api/projects/:projectId` içinde `menu` (§6). Sıkı denetim. Ekranı 2-4'te gelir; hız ve rol tablosu karar 0017'de, "2-2'nin notları".
 - [ ] **2-3 Seçim sayfası ve firma hesabı sayfası** (§3, §9). 2-1'i bekler.
 - [ ] **2-4 Proje kabuğu:** menü, proje ve iş kolu değiştirici, telefon paneli, modül sayfası, proje ayarları (§2, §5, §7, §11). 2-2 ile 2-3'ü bekler.
 - [ ] **2-5 İlk giriş ve davet yolları:** iki yol, bağlantıyı yapıştırma, `/people/invite` (§4, §10). 2-4'ü bekler; anahtara dokunan bölümü sıkı denetlenir.

@@ -31,15 +31,23 @@ import {
   personRowOf,
   previewRowOf,
   PROJECT,
+  VERSION,
   WRITES,
   type FixtureOptions,
 } from '../test-support/people.ts'
-import { SAMPLE_AREA, SAMPLE_TYPE, sampleDefinition } from '../test-support/sample-definition.ts'
+import {
+  SAMPLE_AREA,
+  SAMPLE_ROLES,
+  SAMPLE_TYPE,
+  sampleDefinition,
+  sampleRole,
+} from '../test-support/sample-definition.ts'
 import { pageOf, type Page } from '../test-support/web-page.ts'
 import { FAILURE_ANSWERS, OUTCOMES, type Failure } from './outcomes.ts'
 import { CLOSED_PREVIEW_STATES, createPgPeopleStore, type Queryable } from './people-store.ts'
 import { PARTY_KINDS, PEOPLE_LEVELS } from './views.ts'
 
+const LABEL = { tr: 'Örnek', en: 'Sample' }
 const KEY = Buffer.alloc(32, 9).toString('base64url')
 
 const page = (options: FixtureOptions = {}): Page => pageOf(peopleFixture(options).app, COOKIE)
@@ -187,6 +195,100 @@ describe('answers the page can read', () => {
     }).project(PROJECT)
     expect(empty.ok && 'permissions' in empty.data.access).toBe(false)
     expect(empty.ok).toBe(true)
+  })
+
+  it('the menu on the project page, as the server sends it', async () => {
+    const packages = {
+      top: { version: '1.0.0', kind: 'discipline', label: LABEL },
+      base: { version: '1.0.0', kind: 'discipline', label: LABEL },
+    }
+    const area = (of: string, order: number): object => ({
+      ...{ label: LABEL, package: of, order },
+      menu: [`${of}_grid`],
+    })
+    const grid = (module: string): object => ({
+      ...{ type: 'grid', record_type: SAMPLE_TYPE, label: LABEL, module },
+    })
+    const definition = {
+      ...sampleDefinition({ ...SAMPLE_ROLES, sample_reader: sampleRole({ modules: ['area_a'] }) }),
+      project: { packages },
+      modules: { area_a: area('top', 1), closed_area: area('base', 2) },
+      views: { top_grid: grid('area_a'), base_grid: grid('closed_area') },
+      record_types: {
+        [SAMPLE_TYPE]: { label: LABEL, module: 'area_a', key: [], fields: {} },
+      },
+    }
+    const project = {
+      ...{ id: PROJECT, account_id: ACCOUNT, name: 'Proje Bir', code: null, timezone: 'UTC' },
+      ...{ status: 'active', current_definition_id: VERSION, created_at: AT, packages },
+      ...{ installs: 1, install_id: null, install_created_at: null },
+    }
+    const ask = (scope: FixtureOptions['scope'], status = 'active'): FixtureOptions => ({
+      answers: [
+        { when: /from "project"/, rows: [{ ...project, status }] },
+        { when: /^select document from definition_version/, rows: [{ document: definition }] },
+      ],
+      scope: { accountRole: null, ...scope },
+    })
+    const shown = (id: string, of: string): object => ({
+      ...{ id, discipline: of, label: LABEL },
+      views: [{ id: `${of}_grid`, type: 'grid', label: LABEL }],
+    })
+
+    // The lines of work stand as the packages of the project do: base before top, by the catalog.
+    const owner = await page(ask({ accountRole: 'owner' })).project(PROJECT)
+    expect(owner.ok ? owner.data.project.packages.map(({ id }) => id) : owner).toEqual([
+      'base',
+      'top',
+    ])
+    expect(owner).toMatchObject({
+      ok: true,
+      data: {
+        menu: {
+          disciplines: [
+            { id: 'base', label: LABEL },
+            { id: 'top', label: LABEL },
+          ],
+          modules: [shown('area_a', 'top'), shown('closed_area', 'base')],
+        },
+      },
+    })
+
+    const reader = { roleKeys: ['sample_reader'] }
+    const menu = {
+      disciplines: [{ id: 'top', label: LABEL }],
+      modules: [shown('area_a', 'top')],
+    }
+    // What the page read is all the server sent, and nothing in the whole answer names the rest.
+    const fixture = peopleFixture(ask(reader))
+    const text = await (
+      await call(fixture.app, `/api/projects/${PROJECT}`, { cookie: COOKIE })
+    ).text()
+    expect((JSON.parse(text) as { data: { menu: unknown } }).data.menu).toEqual(menu)
+    expect(text).not.toContain('closed_area')
+    expect(text).not.toContain('base_grid')
+    // An archived project is read as before.
+    const archived = await page(ask({ ...reader, projectStatus: 'archived' }, 'archived')).project(
+      PROJECT,
+    )
+    expect(archived).toMatchObject({
+      ok: true,
+      data: { project: { status: 'archived' }, menu },
+    })
+    // Somebody without a role gets an empty menu; a project without packages none.
+    const nobody = await page(ask({ roleKeys: [] })).project(PROJECT)
+    expect(nobody.ok ? nobody.data.menu : nobody).toEqual({ disciplines: [], modules: [] })
+    const pending = await page({
+      answers: [
+        {
+          when: /from "project"/,
+          rows: [{ ...project, current_definition_id: null, packages: null }],
+        },
+      ],
+      scope: { hasDefinition: false, definitionVersionId: null },
+    }).project(PROJECT)
+    expect(pending.ok).toBe(true)
+    expect(pending.ok && 'menu' in pending.data).toBe(false)
   })
 
   it('the people and events of an account, whole', async () => {

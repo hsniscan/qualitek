@@ -5,6 +5,7 @@ import {
   createInstallClient,
   installedPackageSchema,
   installStateSchema,
+  labelSchema,
   type InstallClient,
 } from './install-client.ts'
 import { pick } from './pick.ts'
@@ -67,6 +68,21 @@ const accessSchema = z.object({
   permissions: z.optional(permissionsSchema),
 })
 
+/** Decision 0017, section 6: what is open to the person, in the order in which it is shown. */
+const menuSchema = z.object({
+  disciplines: z.array(z.object({ id: z.string(), label: labelSchema })),
+  modules: z.array(
+    z.object({
+      id: z.string(),
+      /** The line of work it belongs to; null for a module they all share. */
+      discipline: z.nullable(z.string()),
+      label: labelSchema,
+      /** A type this page does not know is let be: it has no screen here yet. */
+      views: z.array(z.object({ id: z.string(), type: z.string(), label: labelSchema })),
+    }),
+  ),
+})
+
 const listSchema = z.object({
   accounts: z.array(accountSchema),
   /** Missing in the answer of a server from before decision 0017, section 8. */
@@ -79,6 +95,8 @@ const projectDataSchema = z
     project: projectDetailSchema,
     access: accessSchema,
     install: z.nullable(installStateSchema),
+    /** Missing while setup is pending; no screen reads it yet. */
+    menu: z.optional(menuSchema),
   })
   // Taken for "nothing is allowed", a missing answer would only make buttons disappear.
   .check(
