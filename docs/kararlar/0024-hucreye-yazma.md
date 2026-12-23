@@ -96,7 +96,7 @@ Vurgulu ilk satır Enter ile yazılsaydı "K-01" yazan kişi, liste yetişmişse
 
 Kaynakçıda proje numarası tek kişiye aittir (proje sahibi, 23 Aralık 2026). Yazılan metin bir kişinin proje numarası, başka birinin firma numarası olabilir; o zaman iki kişi de gösterilir, program seçmez (karar 0025).
 
-- **Ayrılmış ve aday kaynakçı.** Kural karar 0025'tedir, burada yalnız söylenişi vardır. Aday kaynakçı listede "Aday" etiketiyle durur; kaynağa yazılırsa **uyarı** çıkar, reddedilmez, çünkü test sonucu geç gelebilir: "T001 aday: kaynakçı numarası henüz verilmedi." Ayrılmış kaynakçı listede "Ayrıldı 12.11.2026" etiketiyle durur ve yazılabilir; kaynak tarihi ayrıldığı günden sonraysa hücre **reddedilir**: "K-011 12.11.2026'da ayrıldı, kaynak tarihi 15.11.2026."
+- **Ayrılmış ve aday kaynakçı.** Kural karar 0025'tedir, burada yalnız söylenişi vardır. Aday kaynakçı (T001) kaynağa yazılamaz (proje sahibi, 23 Aralık 2026): hücre **reddedilir**, "T001 aday: proje numarası verilmeden kaynağa yazılamaz." Listede "Aday" etiketiyle durur, seçilemez; böylece kişi neden bulamadığını görür. Geçici numaralı atölye kaynakçısı (A/014) aday değildir, yazılır. Ayrılmış kaynakçı listede "Ayrıldı 12.11.2026" etiketiyle durur ve yazılabilir; kaynak tarihi ayrıldığı günden sonraysa hücre **reddedilir**: "K-011 12.11.2026'da ayrıldı, kaynak tarihi 15.11.2026."
   - Hata, **son yazılan** hücrede çıkar: önce kaynakçı sonra tarih yazıldıysa tarihte. Yeni satırda ikisi birden gittiği için ikisi de işaretlenir.
   - Kaynak tarihi boşken ayrılmış kaynakçı yazılır; tarih yazılınca sorulur.
   - 0025'in hatası alanın yerini, kodu ve iletideki değerleri (numara, gün) taşımalıdır; gün kişiye kapalıysa yalnız "bu kaynakçı kaynak tarihinde çalışmıyordu" yazar.
@@ -324,7 +324,7 @@ Eski sürümle kurulmuş projede `show` yoktur: kaynakçı sicil numarasıyla g�
 | Soru | Cevap | Nerede |
 | --- | --- | --- |
 | Kaynakçı numarası tek kişiye mi ait | Evet, projede eşsizdir; numarayı ana firmanın kaynak mühendisi verir. Aday kaynakçı deneme numarası (T001) taşır, geçince kaynakçı numarası alır | §3; kuralı karar 0025 |
-| Ayrılmış ya da aday kaynakçı yazılırsa | Ayrılmış yazılabilir, ama kaynak tarihi ayrılma tarihinden sonra olamaz: ret. Aday yazılır, uyarı çıkar (varsayılan, cevap bekliyor) | §3; kuralı karar 0025 |
+| Ayrılmış ya da aday kaynakçı yazılırsa | Ayrılmış yazılabilir, ama kaynak tarihi ayrılma tarihinden sonra olamaz: ret. Aday yazılamaz: ret | §3; kuralı karar 0025 |
 | Çap nasıl yazılır | `3/4` diye yazılabilir, kayda 0,75 geçer. `3/8` ayrıca söylenmedi: üç basamak tutulur | §2 |
 
 ## Bekleyen sorular
