@@ -213,7 +213,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 
 **Tazeleme** (6-1c-2). Sekmeye dönünce sayı ve görünen sayfalar sessizce yeniden okunur, ötekiler atılır; kaydırma yeri, etkin hücre (kayıt kimliğiyle) ve açık kutular kalır. Hata olursa ekrandaki kalır. Durum satırında "Okunma: 12.41" ve "Yenile" vardır, çünkü sekmeden hiç ayrılmayan kişi başkasının girdiğini görmez. Kendiliğinden dakikada bir okuma yoktur.
 
-**Yetki ya da tanım değişirse.** Görünümün tanımı, liste ve sayı cevapları aynı **görüş damgasını** taşır (`stamp`): proje, kişi, geçerli tanım sürümü, kişinin rolleri, tarafı ve tarafın türü, hesap sahipliği; hepsinin SHA-256 özeti. Ekran anlamını bilmez, yalnız eşitliğe bakar. Tek işlev üretir ve kapsamın zaten okuduğu değerlerden hesaplar.
+**Yetki ya da tanım değişirse.** Görünümün tanımı, liste ve sayı cevapları aynı **görüş damgasını** taşır (`stamp`): proje, kişi, geçerli tanım sürümü, kişinin rolleri, tarafı ve tarafın türü, hesap sahipliği; bir de programın kendisi: hangi parçaların çalıştığı (`RUNS`) ve cevabın biçim sayısı (`ANSWER_FORM`). Hepsinin SHA-256 özeti. Ekran anlamını bilmez, yalnız eşitliğe bakar. Tek işlev üretir ve kapsamın zaten okuduğu değerlerden hesaplar.
 
 - Ekrandakinden farklı damga gelirse o cevap yazılmaz: `viewDefinition` yeniden istenir, **bellekteki bütün sayfalar atılır** ve tablo yeniden okunur. Yalnız tanım sürümü taşınsaydı rolü ya da tarafı değişen kişide sürüm aynı kalır, daralan kapsamın eski satırları ekranda dururdu.
 - 400 `unknown_field` da aynı yola girer; art arda ikinci kez gelirse hata gösterilir.
@@ -246,7 +246,7 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
 - `label` tablo başlığında, `name` tek başına anıldığı her yerde yazar (ekran okuyucu, durum satırı, "Sütuna git", süzgeç). `summary` yalnız daraltılmış açılan grupta yazılır: daraltılmışken görünen sütun `true`, öteki `false` taşır.
 - Gizli sütun listede **yoktur**; altında görünen sütun kalmayan üst başlık da çıkmaz. Kaç sütunun gizlendiği söylenmez.
 - Süzgeç ve sıralama `queryPath` ile sorulur; `saved_filters` içinde kapalı alan geçen öğe hiç gönderilmez (adı bile gizli alanı anlatabilir: "RT bekleyenler").
-- `lists` yalnız görünen sütunların listelerini taşır. Seçeneğin tanımdaki `color` değeri varsa o da gider: "Kabul" ve "Ret" etiketinin rengi oradan gelir, ekran seçenek kimliğine bakmaz. Bilinen renkler `green`, `red`, `yellow`, `orange`, `amber`, `gray`; başkası renksiz yazılır.
+- `lists` yalnız görünen sütunların listelerini, o sütunların sırasıyla taşır. Seçeneğin tanımdaki `color` değeri varsa o da gider: "Kabul" ve "Ret" etiketinin rengi oradan gelir, ekran seçenek kimliğine bakmaz. Bilinen renkler `green`, `red`, `yellow`, `orange`, `amber`, `gray`; başkası renksiz yazılır.
 - `others` (6-1a'da eklendi): `filters` ya da `sort` içinde adı geçen, ama tabloda sütunu olmayan alanlar, sütunla aynı biçimde. Ekran süzgeç kutusunun adını, tipini ve listesini buradan okur; o alanı ayrıca sormaz. Böyle alan yoksa hiç gönderilmez.
 - `appliesTo` (6-1a'da eklendi): `waits` değeri `rules` iken kuralların doldurduğu kayıt türlerinin tanımdaki adları (`[{ "tr": "Kaynak" }]`). Kişinin okumadığı tür yazılmaz; hiçbiri kalmazsa alan gönderilmez, uyarı yine durur.
 - İkisi de `columns` ile aynı görünürlük sorusundan geçer: kişiye kapalı alanın ve türün adı orada da geçmez, listenin eksildiği de söylenmez. Sınayan: gizli alanlı rolün cevabı, o alan hiç yazılmamış görünümün cevabıyla harfi harfine aynıdır (`libs/engine/tests/view-hidden.test.ts`).
@@ -373,6 +373,7 @@ Her parça kendi dalında biter. "Sıkı": yetki ya da veri; tasarım, tarafsız
 - [ ] Rolü ya da tarafı değişen kişide sonraki cevapla bütün eski sayfalar atılır, kapanan sütun kalkar, açılan gelir; eski damgalı cevap ekrana yazılmaz.
 - [ ] İki sekme aynı anda açılınca ikisi de dolar; 503 kişiye hata olarak görünmez, üçüncü yinelemeden sonra söylenir.
 - [ ] `view` kalıcı süzgeci sunucuda uygular; istemci onu kaldıramaz; başka türün görünümü 404.
+- [ ] Menüde `events` tipiyle gelen tablo (`rejected_inspections_grid`) kayıt tablosu değildir: `views` rotası ona bilerek 404 verir. Ekran onu bu rotayla açmaz, "Bu ekran hazırlanıyor" sayfasında bırakır.
 
 **6-1c-2**
 - [ ] Süzgeç değeri ve arama metni adreste, istek adresinde ve sunucu günlüğünde yoktur; sayfa yenilenince durur; başka kişi girince okunmaz.
@@ -468,6 +469,7 @@ Açık soru yoktur.
 - Yavaş makinede çok hızlı kaydırırken satırlar geç dolar; boş çizgiler görünür, ekran donmaz.
 - Prototip yalnız Chrome'da ve fareyle ölçüldü. Firefox, Safari, gerçek telefon ve ekran okuyucu 6-1b'de denenir.
 - Yazdırma tablodan yapılmaz; Excel ve resmî şablon çıktısı onun yeridir.
+- **Yalnız kuralın doldurduğu listelerde uyarı yoktur:** "Ceza kaynakları", "İlk üretim RT'leri" ve ceza atamaları, kurallar çalışana kadar (Faz 2) elle doldurulmadıkça boştur ve boşlukları "ceza yok" diye okunabilir. Kaydı bir kuralın açacağı tanımdan bugünkü ölçütle anlaşılmıyor: `waits`, kuralın **okuduğu** tabloyu tanır, doldurduğunu değil.
 
 ## Bu karar onaylanınca güncellenecekler
 
@@ -483,6 +485,9 @@ Kod: `libs/engine/src/access/view-compile.ts` (tanım sürümü başına bir kez
 - **Motorun eklediği alanların adı** ("şu anki hali", "Kaydı açan") tanımda yoktur; sözcükleri motordadır ve "Roller" sayfasıyla aynıdır.
 - Durum sütununun tipi `state`tir ve listesi yoktur; değerleri Faz 2'de adımlarla gelir. Tipi tanımda yazmayan hesaplanan alanın tipi `computed`tır.
 - Koşulunda birden çok neden varsa `waits` için `steps` önce gelir.
+- **`ANSWER_FORM`** (`view-definition.ts`), aynı tanım ve aynı yetki eskisinden başka bir cevap verince bir artırılır: cevaba yeni alan, kimin neyi gördüğüne yeni kural. `RUNS` damgaya kendiliğinden girer. Açık duran sekme böylece program değişince yeniden sorar.
+- **Çözülemeyen parça** (sütun, süzgeç, sıralama, koşulu okunamayan hazır süzgeç) kişiye söylenmez; `compileAccess().problems` listesine `view_part_unresolved` olarak girer ve menününkiler gibi tanım sürümü başına bir kez `error` günlüğüne düşer. Doğrulayıcı bugün böyle tanımı reddediyor, ama kurulu proje eski tanımla kalır.
+- **Sıralanamayan ve süzülemeyen tipler** `UNSORTED` ve `UNFILTERED` listelerindedir; liste rotası (5-3b) aynı listeyi kullanır.
 - **Süre** (başka işler de koşan geliştirme makinesi, geçici veri tabanı, 200 istek): Weld log'un tanımı ortanca 28 ms, yüzde 95'i 51 ms; sunucu yeni açılmışken ilk istek 62 ile 94 ms. Cevap 25 bin harf, sıkıştırılınca 3,4 bin. Hesabın kendisi 1 ile 2 ms'dir. Tanım sürümü başına derleme, tablolar için 5 ms uzadı (toplam yaklaşık 30 ms).
 
 ## Denetimden sonra değişenler
@@ -503,6 +508,16 @@ Kod: `libs/engine/src/access/view-compile.ts` (tanım sürümü başına bir kez
 | D7 | §2, §3 | "Aslı: W04", "Okunma: 12.41" |
 
 Katılmadığımız bulgu yoktur. O2'ye bir ek yapıldı: kurulu projeler eski tanımla kaldığı için yalnız şemaya `id` eklemek yetmezdi.
+
+**6-1a'nın kod denetimi** (23 Aralık 2026; yüksek bulgu yok):
+
+| Bulgu | Değişen |
+| --- | --- |
+| T1 | Üç bozmaya test: hazır süzgecin bütün yolları, `this.` değeri, bağın ötesinde kaynağı bilinmeyen kişi |
+| O1 | Damgaya `RUNS` ve `ANSWER_FORM` girdi |
+| D1 | `lists` görünen sütunların sırasıyla gelir; "kapalı alan" ile "hiç olmayan alan" cevabı rastgele tanımlarla harfi harfine karşılaştırılır (`libs/engine/tests/view-random.test.ts`) |
+| D2 | Çözülemeyen parçalar günlüğe düşer |
+| D3, D4 | "Bilinen sınırlar" ve 6-1c-1 ölçütü |
 
 ## 6-1b'nin notları
 

@@ -57,6 +57,7 @@ export type ViewFault =
   | 'unknown_record_type'
   | 'unknown_workflow'
   | 'unreadable_filter'
+  | 'unknown_field'
   | 'nothing_to_show'
 
 // types, not interfaces: the caller lists what is in them for the log

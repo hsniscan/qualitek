@@ -147,7 +147,8 @@ describe('the columns', () => {
   })
 
   it('leave out a value nobody knows the source of', () => {
-    const holds = change(withJobView({ columns: ['job_no', 'who'], frozen: [] }), {
+    const columns = ['job_no', 'who', 'origin.who', 'origin.note']
+    const holds = change(withJobView({ columns, frozen: [] }), {
       at: ['record_types', 'job', 'fields', 'who'],
       set: { type: 'computed', label: named('who'), formula: { op: 'max', args: ['ghost'] } },
     })
@@ -158,6 +159,8 @@ describe('the columns', () => {
     // the two parts agree: what the projection never gives has no column
     expect(seen.includes('who')).toBe(field?.holds !== 'unresolved')
     expect(field?.holds).toBe('unresolved')
+    // nor past a link
+    expect(seen).toEqual(['job_no', 'origin.note'])
   })
 })
 
@@ -233,6 +236,71 @@ describe('the ready filters', () => {
     expect(ids([dear, dear])).toEqual([first])
     // the condition itself is not sent
     expect(JSON.stringify(shown(BASE).saved)).not.toContain('where')
+  })
+})
+
+describe('what the definition says and nobody gets', () => {
+  const problemsOf = (view: object): readonly unknown[] => compileAccess(withJobView(view)).problems
+  const lost = (part: string, reason: string): object => ({
+    ...{ kind: 'view_part_unresolved', module: 'jobs', view: 'job_table' },
+    ...{ part, reason },
+  })
+  const field = (part: string): object => lost(part, 'unknown_field')
+
+  it('is nothing in a definition that holds together', () => {
+    expect(compileAccess(BASE).problems).toEqual([])
+    expect(compileAccess(readRealDefinition()).problems).toEqual([])
+  })
+
+  it('is told of a column, also of a group and of what another module added', () => {
+    const columns = [
+      ...['job_no', 'nope', 'doc.nope', 'workers[1].nope', 'k1.nope', 3],
+      ...['group:nope', 'group:checks:k9', { group: 'none', summary: [] }],
+      { group: 'checks', summary: ['result', 'gone'] },
+    ]
+    const extensions = [{ module: 'site', fields: ['pace', 'added'], filters: ['asked'] }]
+    const view = { columns, extensions }
+    expect(problemsOf(view)).toEqual([
+      // a place has no id of its own: the field is named without it
+      ...['nope', 'doc.nope', 'workers.nope', 'k1.nope'].map((path) => field(`columns: ${path}`)),
+      ...[field('columns'), field('columns: nope'), field('columns: checks.k9')],
+      ...[field('columns: none'), field('columns: checks.gone'), field('columns: added')],
+      field('filters: asked'),
+    ])
+    // the person is told nothing, and has the rest
+    const seen = shown(withJobView(view))
+    expect(paths(seen).filter((path) => !path.startsWith('k'))).toEqual(['job_no', 'pace'])
+    expect(JSON.stringify(seen)).not.toMatch(/nope|none|gone|added|asked/)
+  })
+
+  it('is told of a filter and of an order', () => {
+    const view = { filters: ['cost', 'nope', 'pace'], sort: ['-gone', 'job_no'] }
+    expect(problemsOf(view)).toEqual([field('filters: nope'), field('sort: gone')])
+    expect(shown(withJobView(view))).toMatchObject({
+      ...{ filters: ['cost', 'pace'], sort: [{ path: 'job_no' }] },
+    })
+  })
+
+  it('is told of a ready filter whose condition cannot be read, by its id', () => {
+    const [dear] = JOB_VIEW.saved_filters
+    const saved_filters = [
+      { id: 'of_others', label: named('a'), where: { related: 'doc', where: {} } },
+      { id: 'of_nothing', label: named('b'), where: { field: 'nope', is: 1 } },
+      { id: 'half', label: named('c'), where: { any: [dear.where, { field: 'nope', is: 1 }] } },
+      { label: named('d') },
+      dear,
+    ]
+    const problems = problemsOf({ saved_filters })
+    expect(problems.slice(0, 3)).toEqual(
+      ['of_others', 'of_nothing', 'half'].map((id) =>
+        lost(`saved_filters: ${id}`, 'unreadable_filter'),
+      ),
+    )
+    expect(problems).toHaveLength(4)
+    expect(problems[3]).toMatchObject({
+      part: expect.stringMatching(/^saved_filters: f_[0-9a-f]{12}$/) as unknown,
+    })
+    expect(shown(withJobView({ saved_filters })).saved).toHaveLength(1)
   })
 })
 

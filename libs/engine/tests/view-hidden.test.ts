@@ -125,6 +125,32 @@ describe('a hidden field', () => {
     expect(all.every(({ id }) => /^f_[0-9a-f]{12}$/.test(id))).toBe(true)
   })
 
+  it.each<[string, object]>([
+    [
+      'beside others that are open',
+      {
+        all: [
+          { field: 'cost', gt: 1 },
+          { field: 'note', is: 'x' },
+        ],
+      },
+    ],
+    [
+      'in one of two parts',
+      { any: [{ field: 'note', is: 'x' }, { not: { field: 'cost', gt: 1 } }] },
+    ],
+    ['only as the value another is compared with', { field: 'note', is: 'this.cost' }],
+    ['as one of several values', { field: 'note', in: ['x', 'this.cost'] }],
+  ])('takes a filter that names it %s', (_name, where) => {
+    const saved_filters = [{ label: named('mixed'), where }]
+    const closed = hiding({ job: ['cost'] })
+    expect(shown(withJobView({ saved_filters })).saved).toHaveLength(1)
+    expect(shown(withJobView({ saved_filters }, closed)).saved).toEqual([])
+    // the filter of the table itself: then the table goes
+    expect(viewOf(withJobView({ where }))).not.toBeNull()
+    expect(viewOf(withJobView({ where }, closed))).toBeNull()
+  })
+
   it('that no list names leaves the answer as it is', () => {
     const whole = shown(BASE)
     expect(shown(withJobView({}, hiding({ job: ['job_seq'] })))).toEqual(whole)
