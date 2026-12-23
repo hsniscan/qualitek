@@ -1,4 +1,4 @@
-// How the packages write in Turkish (106. karar). A name (of a table, column, step, state or option) keeps the terms of
+// How the packages write in Turkish (113. karar). A name (of a table, column, step, state or option) keeps the terms of
 // the trade in English, as they are said on site. A sentence is plain Turkish, and so is what a button does: an English
 // term never takes a Turkish ending there. Neither may slip back.
 import { describe, expect, it } from 'vitest'
