@@ -1,5 +1,6 @@
 import type { FieldError, JsonObject } from '@qualitek/engine/records'
 import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { Locale } from '../messages.ts'
 import { useRequestId } from '../projects/form-support.ts'
 import {
@@ -12,6 +13,8 @@ import {
   type ReadDraft,
 } from './draft.ts'
 import type { Draft, Entry, FormDefinition } from './types.ts'
+import { useAfterPress } from './use-after-press.ts'
+import { isOutcomeUnknown } from './value-reader.ts'
 
 /** What goes to the server; who asks, and which columns the answer shows, the page adds. */
 export interface NewRecord {
@@ -28,6 +31,9 @@ export interface NewRecord {
 export type SaveResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly code: string; readonly fields?: readonly FieldError[] }
+
+/** Of the attempts so far: the answer of one was lost, or one turned out to have been saved after all. */
+export type Unsettled = 'unknown' | 'stored'
 
 export type SaveRecord = (record: NewRecord) => Promise<SaveResult>
 
@@ -56,7 +62,9 @@ export interface RecordForm {
   readonly entered: Entered
   readonly read: ReadDraft
   readonly pending: boolean
+  /** The window was emptied after a save, and nothing has been typed since. */
   readonly justSaved: boolean
+  readonly unsettled: Unsettled | null
   readonly unfolded: ReadonlySet<number>
   readonly focus: FocusOn | null
   /** What is said to be wrong with a field now. */
@@ -77,15 +85,17 @@ export function useRecordForm(
   locale: Locale,
   form: FormDefinition,
   save: SaveRecord,
-  onClose: () => void,
+  onClose: (mayBeSaved: boolean) => void,
 ): RecordForm {
   const [entered, setEntered] = useState(NOTHING)
   const [pending, setPending] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
+  const [unsettled, setUnsettled] = useState<Unsettled | null>(null)
   const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set())
   const [focus, setFocus] = useState<FocusOn | null>(null)
   const recordId = useRequestId()
   const requestId = useRequestId()
+  const afterPress = useAfterPress()
   // Not the state: a second press can come before it is drawn.
   const running = useRef(false)
   const { draft, left, tried, refused } = entered
@@ -109,12 +119,15 @@ export function useRecordForm(
     // the values are marked only if they stand here
     const failure = fields.length > 0 && here.length === 0 ? 'not_saved' : code
     setEntered((last) => ({ ...last, refused: new Map(here), failure }))
+    // it stays so: a later refusal says nothing about the attempt before it
+    if (code === 'id_taken') setUnsettled('stored')
+    else if (isOutcomeUnknown(code)) setUnsettled('unknown')
     showProblems(here.map(([key]) => key))
   }
 
   const send = async (then: 'close' | 'next'): Promise<void> => {
-    if (running.current) return
-    setJustSaved(false)
+    // A second press, or a key held down: the one before it was saved, and there is nothing new yet.
+    if (running.current || justSaved) return
     if (!isReady(read)) {
       setEntered((last) => ({ ...last, tried: true, failure: null }))
       showProblems(read.problems.keys(), read.saysNothing ? sectionOfOne(form) : -1)
@@ -127,26 +140,34 @@ export function useRecordForm(
     const result = await save({
       requestId: requestId.current(JSON.stringify(values)),
       ...{ id: recordId.current(), values },
-    }).catch((): SaveResult => ({ ok: false, code: 'not_saved' }))
-    running.current = false
-    setPending(false)
+    }).catch((): SaveResult => ({ ok: false, code: 'unknown_error' }))
     if (!result.ok) {
+      running.current = false
+      setPending(false)
       refuse(result.code, result.fields)
       return
     }
     requestId.renew()
     recordId.renew()
+    // Still running: until the page has taken the window away, nothing more is sent from it.
     if (then === 'close') {
-      onClose()
+      onClose(false)
       return
     }
-    setEntered(NOTHING)
-    setJustSaved(true)
-    setFocus({ at: 'start' })
+    // At once: a press before it is drawn would send what is saved already, as another record.
+    flushSync(() => {
+      setEntered(NOTHING)
+      setPending(false)
+      setUnsettled(null)
+      setJustSaved(true)
+      setFocus({ at: 'start' })
+    })
+    running.current = false
   }
 
   return {
-    ...{ entered, read, pending, justSaved, unfolded, focus, send },
+    ...{ entered, read, pending, justSaved, unsettled },
+    ...{ unfolded, focus, send },
     isDirty: isDirty(draft),
     problemOf: (key) =>
       refused.get(key) ?? (tried || left.has(key) ? (read.problems.get(key) ?? null) : null),
@@ -164,9 +185,11 @@ export function useRecordForm(
       }))
     },
     leave: (key) => {
-      setEntered((last) =>
-        last.left.has(key) ? last : { ...last, left: new Set([...last.left, key]) },
-      )
+      afterPress(() => {
+        setEntered((last) =>
+          last.left.has(key) ? last : { ...last, left: new Set([...last.left, key]) },
+        )
+      })
     },
     unfold: (index) => {
       setUnfolded((open) => new Set([...open, index]))

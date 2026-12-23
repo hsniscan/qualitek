@@ -17,11 +17,14 @@ export const formTr = {
   several: 'birden çok seçilebilir',
   none_chosen: 'Seçilmedi',
   not_here: 'Bu alan burada henüz doldurulamıyor.',
+  needed: 'zorunlu',
   reads: '{record} şöyle okunur',
+  reads_not: '{record} bu haliyle kaydedilemez',
   reads_waits: 'Cümle, yazılanlar düzelince burada görünür.',
 
   range_reversed: 'En az yazılan, en çok yazılandan büyük olamaz.',
   one_needed: 'En az bir değer yazın.',
+  not_from_here: 'Bu kayıt bu pencereden kaydedilemiyor. Proje yöneticinize haber verin.',
   required: 'Bu alan boş bırakılamaz.',
   dash_is_not_empty: 'Boş bırakmak için çizgi yazmayın; kutuyu boşaltın.',
   other_unit: 'Bu alanın birimi: {unit}. Sayıyı bu birimle yazın.',
@@ -30,12 +33,18 @@ export const formTr = {
   not_accepted: 'Bu değer kabul edilmedi.',
 
   not_saved: 'Kaydedilemedi. Yazdıklarınız duruyor; yeniden deneyin.',
+  outcome_unknown:
+    'Sunucudan cevap alınamadı; kaydedilip kaydedilmediği bilinmiyor. Yeniden kaydedin: aynı kayıt ikinci kez açılmaz.',
   id_taken:
     'Önceki denemeniz kaydedilmiş. Sonra değiştirdikleriniz kaydedilmedi; pencereyi kapatıp tabloya bakın.',
 
   leave_title: 'Kaydetmeden kapatılsın mı?',
   leave_text: 'Yazdıklarınız kaydedilmedi. Kapatırsanız silinir.',
   leave: 'Kaydetmeden kapat',
+  leave_unknown_title: 'Pencere kapatılsın mı?',
+  leave_unknown_text:
+    'Yazdıklarınızın kaydedilip kaydedilmediği bilinmiyor. Kapatırsanız, yeniden yazmadan önce tabloya bakın.',
+  leave_unknown: 'Kapat',
   stay: 'Yazmaya dön',
 } as const
 
@@ -48,17 +57,20 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
   saved_next: 'Saved. You can fill in another one.',
   cancel: 'Cancel',
 
-  from: 'At least',
-  to: 'at most',
+  from: 'Min',
+  to: 'max',
   unit_inch: 'inch',
   several: 'more than one can be chosen',
   none_chosen: 'None chosen',
   not_here: 'This field cannot be filled in here yet.',
+  needed: 'required',
   reads: '{record} reads',
+  reads_not: '{record} cannot be saved as it is',
   reads_waits: 'The sentence appears here once what is typed is corrected.',
 
-  range_reversed: 'The least cannot be larger than the most.',
+  range_reversed: 'The minimum cannot be larger than the maximum.',
   one_needed: 'Fill in at least one value.',
+  not_from_here: 'This record cannot be saved from this window. Tell your project administrator.',
   required: 'This field cannot be left empty.',
   dash_is_not_empty: 'Do not type a dash to leave it empty; clear the box.',
   other_unit: 'The unit of this field: {unit}. Type the number in this unit.',
@@ -67,12 +79,18 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
   not_accepted: 'This value was not accepted.',
 
   not_saved: 'It could not be saved. What you typed is still here; try again.',
+  outcome_unknown:
+    'There was no answer from the server; it is not known whether this was saved. Save again: the same record is not added twice.',
   id_taken:
     'Your earlier attempt was saved. What you changed after it was not; close the window and look at the table.',
 
   leave_title: 'Close without saving?',
   leave_text: 'What you typed is not saved. It is lost if you close.',
   leave: 'Close without saving',
+  leave_unknown_title: 'Close the window?',
+  leave_unknown_text:
+    'It is not known whether what you typed was saved. If you close, look at the table before you type it again.',
+  leave_unknown: 'Close',
   stay: 'Keep writing',
 }
 

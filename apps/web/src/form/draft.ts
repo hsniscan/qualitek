@@ -120,10 +120,14 @@ export function canSay(form: FormDefinition): boolean {
   return form.sentence?.paths.every((path) => seen.has(path)) === true
 }
 
-/** Null: there is nothing to say, or something is typed that cannot be said. */
-export function sayDraft(form: FormDefinition, { said }: ReadDraft, lang: Locale): string | null {
+/** Null: there is nothing to say, or what is typed cannot be said; ends the wrong way round would read as a rule. */
+export function sayDraft(
+  form: FormDefinition,
+  { said, reversed }: ReadDraft,
+  lang: Locale,
+): string | null {
   const seen = new Set(fieldsOf(form).map(({ path }) => path))
-  if (form.sentence === null) return null
+  if (form.sentence === null || reversed.size > 0) return null
   return sentenceOf(form.sentence, said, { lang, sees: (path) => seen.has(path) })
 }
 

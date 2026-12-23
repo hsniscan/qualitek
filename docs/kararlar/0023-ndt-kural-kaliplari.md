@@ -38,7 +38,7 @@ Satırın solunda **hangi kaynaklar**, sağında **her yöntemin oranı** durur.
 ### 2. İki kural uyunca, hiçbiri uymayınca
 
 - **Her yöntemde yüksek oran geçer.** Bir kural yalnız VT %100, öteki yalnız RT %10 diyorsa kaynak ikisini de alır. İkisi de RT yazıyorsa yükseği alınır ve kaynağın grubu o kuraldır; oranlar eşitse küçük numara.
-- Pencere, ortak kaynağı olabilecek kuralları yazarken söyler, engellemez. En azı en çoğundan büyük olan ya da hiç oranı olmayan kural pencereden kaydedilmez; tablodan ya da Excel'den böyle girilmişse satırda uyarı durur.
+- Pencere, ortak kaynağı olabilecek kuralları yazarken söyler, engellemez. Bu söz öteki kuralların satırlarını ister; pencere sayfaya bağlanırken gelir, bugünkü pencerede yoktur. En azı en çoğundan büyük olan ya da hiç oranı olmayan kural pencereden kaydedilmez; tablodan ya da Excel'den böyle girilmişse satırda uyarı durur.
 - **Kural uymayan** yöntemde NDT oranı **boş** kalır, 0 yazılmaz. Weld log'da "Kuralı olmayan kaynaklar" hazır süzgeci onları toplar. VT ayrıdır: kural yoksa %100 kalır (0022 §7).
 - RT, UT ve PAUT'un birbirinin yerine geçmesi kuralı değil **sayımı** etkiler; 0022'deki gibi kalır.
 
@@ -127,6 +127,7 @@ Her biri bir testle ve bir bozmayla kapanır.
 | N7 | Her yöntemin yükseği geçer, grup numarası onu veren kuraldır; boş oran başkasını ezmez, 0 bir orandır | NK-4 |
 | N8 | Elle yazılmış oran değişmez; uygulama tek işlemdir, geri alınınca oran ve kural numarası birlikte döner | NK-4 |
 | N9 | Dar kapsamlı rol, uygulamadan öteki firmanın kaynak sayısını öğrenemez | NK-4 |
+| N10 | Kişiye kapalı alanın yolu ve adı form cevabında hiçbir yerde geçmez: bölümlerde, `ranges` ve `oneOf` içinde yoktur; cümle böyle bir alanı söyleyebiliyorsa sunucu `sentence: null` gönderir | NK-2, sunucu |
 
 ## Cevaplanan sorular
 

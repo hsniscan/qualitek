@@ -61,6 +61,11 @@ export interface FormRange {
   readonly to: string
 }
 
+/**
+ * As one person is given it. A path that is closed to the person is nowhere in it: not in a section, not in `ranges`
+ * or `oneOf`, and `sentence` is null when it could say one. The answer of the server is read by whoever looks at it,
+ * so leaving something out only on the screen would tell its name.
+ */
 export interface FormDefinition {
   readonly recordType: string
   /** What one such record is called. */
@@ -71,7 +76,7 @@ export interface FormDefinition {
   readonly ranges: readonly FormRange[]
   /** Paths of the values the rules take from such a record: one without any of them says nothing. Empty: no such rule. */
   readonly oneOf: readonly string[]
-  /** 'reads_as' of the view; null: it has none. */
+  /** 'reads_as' of the view; null: it has none, or could say a field that is closed to the person. */
   readonly sentence: Sentence | null
 }
 

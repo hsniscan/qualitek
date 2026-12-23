@@ -1,7 +1,8 @@
 /* The window a record is added in (form/; decision 0023, section 3): the heading and what is said and
    pressed stay in sight, the fields between them scroll. On a phone it takes the whole screen. */
 .form-dialog {
-  max-width: 616px;
+  /* Two ranges side by side, each box with room for "1 15/16". */
+  max-width: 700px;
   max-height: calc(100dvh - 2 * var(--space-4));
   padding: 0;
   overflow: hidden;
@@ -144,32 +145,52 @@
 
 .form-side {
   color: var(--color-text-2);
+  font-size: var(--text-sm);
 }
 
 .form-numbers {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   gap: var(--space-3) var(--space-2);
 }
 
+/* The frame is around the box and its unit, so the number has all the room the unit leaves it. */
 .form-number {
   display: flex;
   align-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
 }
 
 .form-number input {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--control-height) - 2px);
+  padding: 0 var(--space-1) 0 10px;
+  border: 0;
+  background: transparent;
   font-weight: var(--weight-semibold);
 }
 
-.form-number:has(.form-unit) input {
-  padding-right: 48px;
+.form-number:has(input[aria-invalid='true']) {
+  border-color: var(--color-error);
+}
+
+.form-number:has(input:focus-visible) {
+  border-color: var(--focus-color);
+  outline: 2px solid var(--focus-color);
+}
+
+.form-number input:focus-visible {
+  outline: 0;
 }
 
 .form-unit {
-  position: absolute;
-  right: var(--space-3);
+  flex: none;
+  padding-right: 10px;
   color: var(--color-text-2);
-  pointer-events: none;
+  cursor: text;
 }
 
 .form-narrow {
@@ -260,11 +281,13 @@
 }
 
 .form-reads {
+  max-height: min(30dvh, 160px);
   margin-top: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-accent-subtle);
   border-radius: var(--radius-control);
   background: var(--color-selected);
+  overflow-y: auto;
 }
 
 .form-reads > p {
@@ -299,6 +322,13 @@
   grid-area: save;
   width: auto;
   margin-right: var(--space-5);
+}
+
+/* Narrower than the window is meant to be: a range has the whole line. */
+@media (width < 732px) {
+  .form-block:has(.form-range) {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (width < 600px) {
@@ -345,26 +375,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .form-block:has(.form-range) {
-    grid-column: 1 / -1;
-  }
-
   /* The word stands in the box, beside the unit; the one before it is only heard. */
   .form-narrow {
     display: inline;
-  }
-
-  .form-side {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .form-end .form-number:has(.form-unit) input {
-    padding-right: 92px;
   }
 
   .form-chip {
@@ -381,6 +394,28 @@
   }
 }
 
+@media (360px <= width < 600px) {
+  .form-side {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* The smallest phones: no room in the box for the word, so it stands over it. */
+@media (width < 360px) {
+  .form-end {
+    display: block;
+  }
+
+  .form-narrow {
+    display: none;
+  }
+}
+
 /* A phone on its side, or with its keyboard up: nothing stays in sight, all of it scrolls. */
 @media (height < 480px) {
   .form-dialog {
@@ -394,6 +429,10 @@
 
   .form-body {
     overflow: visible;
+  }
+
+  .form-reads {
+    max-height: none;
   }
 }
 

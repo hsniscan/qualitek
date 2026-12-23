@@ -117,8 +117,16 @@ describe('the example', () => {
       'Örnek: 3/4, 1 1/2 ya da 0,75',
       'Example: 3/4, 1 1/2 or 0.75',
     ],
-    ['ambiguous_number', NUMBER, 'Örnek: 1250 ya da 1,25', 'Example: 1250 or 1.25'],
-    ['ambiguous_number', { ...NUMBER, decimals: 0 }, 'Örnek: 1250', 'Example: 1250'],
+    [
+      'ambiguous_number',
+      { ...NUMBER, max: 1250 },
+      'Örnek: 1250 ya da 1,25',
+      'Example: 1250 or 1.25',
+    ],
+    ['ambiguous_number', { ...NUMBER, max: 1250, decimals: 0 }, 'Örnek: 1250', 'Example: 1250'],
+    // up to 100: a thousand is refused in turn
+    ['ambiguous_number', NUMBER, 'Örnek: 1,25', 'Example: 1.25'],
+    ['ambiguous_number', { ...NUMBER, decimals: 0 }, 'Örnek: 12', 'Example: 12'],
     ['other_unit', { ...NUMBER, unit: 'mm' }, 'Örnek: 7,11', 'Example: 7.11'],
     ['other_unit', INCH, 'Örnek: 3/4, 1 1/2 ya da 0,75', 'Example: 3/4, 1 1/2 or 0.75'],
     [

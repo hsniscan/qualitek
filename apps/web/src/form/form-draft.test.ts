@@ -7,6 +7,7 @@ import { canSay, isReady, readDraft, sayDraft } from './draft.ts'
 import { formMessages } from './messages-form.ts'
 import { problemText } from './problem-text.ts'
 import type { Draft } from './types.ts'
+import { saveText } from './value-reader.ts'
 
 const ROAD = 'rates.percent[road]'
 const AIR = 'rates.percent[air]'
@@ -115,6 +116,11 @@ describe('the sentence', () => {
     expect(said({ [ROAD]: '10' })).toBe('Bütün paketlerde: KR %10')
   })
 
+  it('is not said of ends the wrong way round: it would read as a rule', () => {
+    expect(said({ width_min: '6', width_max: '2', [ROAD]: '10' })).toBeNull()
+    expect(said({ width_min: '2', width_max: '6', [ROAD]: '10' })).toContain('2 ile 6 inç arasında')
+  })
+
   it.each(['shapes', 'width_max', 'rates.percent'])(
     'has no place at all for one who does not see %s',
     (path) => {
@@ -167,6 +173,27 @@ describe('the texts', () => {
       'Bu iki ayrı sayı olarak okunabilir. Binleri ayırmadan yazın. Örnek: 1250 ya da 1,25',
     )
   })
+
+  it('gives no example that is refused in turn', () => {
+    const rule = { type: 'number', required: false, unit: '%', max: 100 }
+    expect(problemText('ambiguous_number', rule, 'tr')).toMatch(/Örnek: 1,25$/u)
+    expect(problemText('ambiguous_number', { ...rule, decimals: 0 }, 'tr')).toMatch(/Örnek: 12$/u)
+  })
+
+  it('says of a refusal that stays what it is, not to try again', () => {
+    expect(saveText('key_taken', 'tr')).toBe('Bu numara kullanılıyor.')
+    expect(saveText('type_not_ready', 'tr')).toContain('şimdilik yazılamaz')
+    expect(saveText('project_archived', 'tr')).toBe('Proje arşivlenmiş; artık yazılamaz.')
+    expect(saveText('something_new', 'tr')).toBe(formMessages.tr.not_saved)
+  })
+
+  it.each(['network_error', 'unknown_error', 'internal_error'])(
+    'does not say that nothing was saved after %s',
+    (code) => {
+      expect(saveText(code, 'tr')).toBe(formMessages.tr.outcome_unknown)
+      expect(saveText(code, 'en')).toBe(formMessages.en.outcome_unknown)
+    },
+  )
 
   it('never speaks of a cell, a column or a key of the table', () => {
     const rules = [
