@@ -8,7 +8,8 @@ import {
   type ReactNode,
 } from 'react'
 import type { Account, ProjectSummary } from '../api/projects-client.ts'
-import { countProjects, needsSearch, projectFinder } from '../home/find-projects.ts'
+import { countProjects, projectFinder } from '../home/find-projects.ts'
+import { useSearchOffered } from '../home/use-search-offered.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { groupAccounts, shownProjects, splitArchived } from '../projects/project-lists.ts'
 import { ProjectTags } from '../projects/ProjectTags.tsx'
@@ -95,10 +96,11 @@ function Projects({ t, locale, accounts, projectId }: ListProps): ReactElement {
   const find = useMemo(() => projectFinder(accounts, locale), [accounts, locale])
   const found = useMemo(() => find(wanted), [find, wanted])
   const { own, shared } = groupAccounts(found ?? accounts)
+  const withSearch = useSearchOffered(accounts)
   const count = found === null ? null : countProjects(found)
   return (
     <>
-      {needsSearch(accounts) ? (
+      {withSearch ? (
         <div className="input-row" role="search">
           <input
             type="search"

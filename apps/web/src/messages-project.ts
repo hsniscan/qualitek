@@ -14,7 +14,7 @@ export const projectTr = {
   menu_discipline_button: 'İş kolu: {name}',
   menu_shared: 'Ortak',
   menu_empty: 'Bu projede size açık bir bölüm yok. Hesap sahibine ya da proje yöneticisine yazın.',
-  menu_setup_pending: 'Modüller, hazır paket kurulunca gelir.',
+  menu_setup_pending: 'Projenin bölümleri, hazır paket kurulunca gelir.',
   menu_project_archived: 'Bu proje arşivlendi; kayıtlar okunur, değiştirilemez.',
 
   module_label: 'Bölüm',
@@ -40,7 +40,7 @@ export const projectEn: Readonly<Record<keyof typeof projectTr, string>> = {
   menu_shared: 'Shared',
   menu_empty:
     'No section of this project is open to you. Write to the account owner or a project manager.',
-  menu_setup_pending: 'The modules come with the ready-made package.',
+  menu_setup_pending: 'The sections of the project come with the ready-made package.',
   menu_project_archived: 'This project is archived; its records can be read, not changed.',
 
   module_label: 'Section',

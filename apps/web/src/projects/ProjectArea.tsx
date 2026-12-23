@@ -54,6 +54,8 @@ function titleOf({ t, user, page }: ProjectAreaProps, view: ProjectView | null):
     case 'project':
       return view?.project.name ?? t('project_label')
     case 'projectModule': {
+      // Not read yet: whether there is such a section is not known.
+      if (view === null) return t('project_label')
       const module = openModule(view, page.moduleId)
       const isThere =
         module !== undefined &&
@@ -101,7 +103,15 @@ function Body(
     return (
       <>
         <PageHeader title={t('project_label')} />
-        <LoadError t={t} error={loaded.error} onRetry={retry} />
+        <LoadError
+          t={t}
+          error={loaded.error}
+          onRetry={() => {
+            // The heading here leaves too: the one of the page that comes takes the focus on.
+            requestHeadingFocus()
+            retry()
+          }}
+        />
       </>
     )
   }
@@ -149,7 +159,9 @@ export function ProjectArea(props: ProjectAreaProps): ReactElement {
   const view = loaded.kind === 'ready' ? loaded.view : null
   const gone = loaded.kind === 'error' && loaded.error.code === 'not_found'
   const discipline = useDiscipline(view, page)
-  useDocumentTitle(documentTitle(t, gone ? t('project_label') : titleOf(props, view)))
+  useDocumentTitle(
+    documentTitle(t, loaded.kind === 'error' ? t('project_label') : titleOf(props, view)),
+  )
 
   const isRead = view !== null
   const [wasRead, setWasRead] = useState(false)

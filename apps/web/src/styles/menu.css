@@ -125,6 +125,28 @@ button.pick:hover,
   scrollbar-color: var(--color-frame-border) transparent;
 }
 
+/* The last line fades while the menu goes on below it: a phone may cut the list exactly between two
+   lines. A browser that cannot tell where the list stands shows it as it is. */
+@supports (animation-timeline: scroll()) {
+  .menu-modules {
+    /* What has the focus is brought above the part that fades. */
+    scroll-padding-bottom: 28px;
+    animation: more-below linear both;
+    animation-timeline: scroll(self);
+  }
+}
+
+@keyframes more-below {
+  0%,
+  95% {
+    mask-image: linear-gradient(var(--color-frame) calc(100% - 32px), transparent);
+  }
+
+  100% {
+    mask-image: none;
+  }
+}
+
 .menu-management {
   flex: none;
   margin-top: var(--space-2);

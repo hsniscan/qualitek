@@ -55,6 +55,8 @@ export function Disclosure(props: DisclosureProps): ReactElement {
       if (
         type === 'click' &&
         target instanceof Node &&
+        // What was pressed inside may be gone by now (a retry button), and is not outside for that.
+        target.isConnected &&
         rootRef.current?.contains(target) !== true
       ) {
         setOpen(false)

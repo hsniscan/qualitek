@@ -149,14 +149,15 @@ function NewProjectForm({
       [...checkProject({ name, code, timezone }), ...checkPackages(packages)],
       () => create(packages),
       ({ projectId, attempt }) => {
-        // The project is there either way; its page shows why the packages are not.
+        // The project is there either way; its page shows why the packages are not. The form is no
+        // step to come back to: sent again, it would open a second project.
         invalidate()
         if (attempt === null) {
           onArrive({ kind: 'installed', projectId })
           moveOn(projectSettingsPath(projectId))
         } else {
           onArrive({ kind: 'installFailed', projectId, attempt })
-          navigate(projectPath(projectId))
+          navigate(projectPath(projectId), { replace: true })
         }
       },
     )

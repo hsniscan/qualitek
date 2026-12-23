@@ -116,7 +116,7 @@ test('a new person opens a company account and a project, and undoes and repeats
     expect(new URL(page.url()).pathname).toMatch(/^\/projects\/[0-9a-f-]{36}$/)
     await expect(page.getByRole('status').filter({ hasText: 'Kurulum geri alındı.' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Kurulum bekliyor' })).toBeFocused()
-    await expect(menu(page)).toContainText('Modüller, hazır paket kurulunca gelir.')
+    await expect(menu(page)).toContainText('Projenin bölümleri, hazır paket kurulunca gelir.')
   })
 
   await test.step('without packages a module leads here, the settings and the people stay open', async () => {

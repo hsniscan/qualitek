@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiError, ApiResult } from '../api/contract.ts'
 import type { ProjectsClient, ProjectView } from '../api/projects-client.ts'
+import { useTabReturn } from '../ui/use-tab-return.ts'
 
 export type LoadedProject =
   | { readonly kind: 'loading' }
@@ -75,17 +76,8 @@ export function useProject(client: ProjectsClient, projectId: string): ProjectSt
     }
   }, [read])
 
-  useEffect(() => {
-    const onVisible = (): void => {
-      if (document.visibilityState === 'visible') renew()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    const stop = client.onRefused(projectId, renew)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisible)
-      stop()
-    }
-  }, [client, projectId, renew])
+  useTabReturn(renew)
+  useEffect(() => client.onRefused(projectId, renew), [client, projectId, renew])
 
   const retry = useCallback((): void => {
     setLoaded(LOADING)

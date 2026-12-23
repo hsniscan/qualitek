@@ -219,6 +219,7 @@ describe('creating the project and installing its packages', () => {
 
   it('goes on to the project when only the installation failed, and retries the same one', async () => {
     const api = await openForm({ [INSTALL]: networkDown, [PROJECT]: ok(pendingAnswer()) })
+    const steps = window.history.length
     await click(input('Çatı'))
 
     await createProject()
@@ -229,6 +230,8 @@ describe('creating the project and installing its packages', () => {
     expect(focusedAlertText()).toBe(alertText())
     // The choice made in the form is still there.
     expect(checked()).toEqual(['Zemin', 'Duvar'])
+    // The form is no step to come back to: sent again, it would open a second project.
+    expect(window.history.length).toBe(steps)
 
     api.routes.set(INSTALL, installed)
     api.routes.set(PROJECT, ok(installedAnswer()))

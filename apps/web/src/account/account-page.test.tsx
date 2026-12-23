@@ -1,8 +1,9 @@
+import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { AccountPerson } from '../api/account-people-client.ts'
 import { openArchived, rowsOf, section } from '../home/test-support.ts'
 import { messages, type Locale } from '../messages.ts'
-import { accountPath } from '../routing/routing.ts'
+import { accountPath, navigate, newProjectPath } from '../routing/routing.ts'
 import {
   ACCOUNT_A,
   ACCOUNT_B,
@@ -20,6 +21,7 @@ import {
   describedBy,
   fail,
   fakeApi,
+  flush,
   gate,
   hang,
   heading,
@@ -194,6 +196,16 @@ describe('its projects', () => {
     await press(tr.project_new)
     await press(tr.cancel)
     expect(window.location.pathname).toBe('/')
+  })
+
+  it('are not where giving up leads to for somebody who came from another account', async () => {
+    const other = account({ id: ACCOUNT_B, name: 'Öteki Montaj' })
+    await open({ accounts: list(full, other), path: accountPath(ACCOUNT_B) })
+    act(() => {
+      navigate(newProjectPath(ACCOUNT_A))
+    })
+    await flush()
+    expect(link(tr.cancel)?.getAttribute('href')).toBe('/')
   })
 
   it.each([

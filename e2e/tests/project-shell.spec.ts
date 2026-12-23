@@ -190,7 +190,9 @@ test('another project is chosen in the menu, by pointer and by keyboard', async 
   const opener = page.getByRole('button', { name: `Proje değiştir: ${NAMES.project}, ` })
   await opener.press('Enter')
   await expect(opener).toHaveAttribute('aria-expanded', 'true')
+  // The way out is there at once; the projects may come a moment later.
   await expect(link(page, 'Bütün projelerim')).toBeVisible()
+  await expect(link(page, NAMES.project)).toBeVisible()
   await page.keyboard.press('Tab')
   await expect(link(page, NAMES.project)).toBeFocused()
   await page.keyboard.press('Escape')
@@ -264,6 +266,15 @@ test('on a phone the menu is opened, walked through and closed with the keyboard
   await expect(menu(page)).toHaveCount(0)
 
   await keyboard.press('Enter')
+  // The menu goes on below its last line in sight, and says so until its end is there.
+  const modules = page.locator('.menu-panel .menu-modules')
+  const fade = (): Promise<string> =>
+    modules.evaluate((one) => getComputedStyle(one).getPropertyValue('mask-image'))
+  await expect.poll(fade).toContain('gradient')
+  await modules.evaluate((one) => {
+    one.scrollTop = one.scrollHeight
+  })
+  await expect.poll(fade).toBe('none')
   await link(menu(page), 'Weld log').press('Enter')
   await expectPage(page, 'Weld log')
   await expect(heading(page, 'Weld log')).toBeFocused()
@@ -275,6 +286,14 @@ test('on a phone the menu is opened, walked through and closed with the keyboard
   await page.goBack()
   await expectPage(page, 'NDT')
   await expect(menu(page)).toHaveCount(0)
+
+  // Turned on its side a tablet has room for the menu: the panel must not hold the page unseen.
+  await opener.press('Enter')
+  await expect(page.locator('.menu-panel')).toBeVisible()
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await expect(page.locator('.menu-panel')).toHaveCount(0)
+  await link(menu(page), 'Weld log').click()
+  await expectPage(page, 'Weld log')
 })
 
 test('the narrowest phone: nothing over the edge, everything big enough for a finger', async ({
