@@ -12,12 +12,14 @@ import { dataOf, peopledProject, personOf, type Place } from '../../test-support
 import {
   asking,
   changed,
+  codeOf,
   definitionPackages,
   effectOf,
   names,
 } from '../../test-support/role-projects.ts'
 import { tamperedPool, whileWaiting } from '../../test-support/waiting.ts'
 import type { Page } from '../../test-support/web-page.ts'
+import { ROLE_REQUEST_LIMIT, ROLE_REQUESTS_AT_ONCE } from './routes.ts'
 
 let h: DbHarness | undefined
 const harness = (): DbHarness => {
@@ -93,6 +95,63 @@ describe('the lock', () => {
     asked()
     await dataOf(page.revertRoleChange(projectId, { ...undo, confirmed: back.seen }))
     expect(asked()).toEqual([DOCUMENT, DOCUMENT, LOCK])
+  })
+})
+
+describe('requests of one person at the same time', () => {
+  it('are three, both routes together; one more is refused at once and costs nothing', async () => {
+    const place = await newPlace()
+    const { page, projectId } = place
+    const input = await asking(page, projectId, RENAME)
+    const { seen } = effectOf(await dataOf(page.changeRole(projectId, input)))
+    const agreement = { ...input, confirmed: seen }
+    const undo = { id: randomUUID(), patchId: randomUUID(), confirmed: null }
+    const wrong = { ...input, change: { kind: 'remove' } as RoleChange }
+    const other = await newPlace()
+    const answers = await whileWaiting(
+      harness().db,
+      projectId,
+      () =>
+        Array.from({ length: ROLE_REQUESTS_AT_ONCE }, () => page.changeRole(projectId, agreement)),
+      async () => {
+        // More than the hour has: none of them is counted, and the shape is not looked at.
+        for (let i = 0; i < ROLE_REQUEST_LIMIT; i += 1) {
+          expect(await codeOf(page.changeRole(projectId, wrong))).toBe('service_busy')
+        }
+        expect(await codeOf(page.revertRoleChange(projectId, undo))).toBe('service_busy')
+        // Reading is not one of them, and nobody else is held up.
+        expect(await codeOf(page.projectRoles(projectId))).toBe('ok')
+        const theirs = await asking(other.page, other.projectId, RENAME)
+        expect(await codeOf(other.page.changeRole(other.projectId, theirs))).toBe('ok')
+      },
+    )
+    expect(answers.map((answer) => answer.ok)).toEqual([true, true, true])
+  })
+
+  it('give their place back however they end', async () => {
+    const { page, projectId } = await newPlace()
+    const input = await asking(page, projectId, RENAME)
+    const undo = { id: randomUUID(), patchId: randomUUID(), confirmed: null }
+    const wrong = { ...input, change: { kind: 'remove' } as RoleChange }
+    for (let i = 0; i <= ROLE_REQUESTS_AT_ONCE; i += 1) {
+      expect(await codeOf(page.changeRole(projectId, wrong))).toBe('invalid_change')
+      expect(await codeOf(page.revertRoleChange(projectId, undo))).toBe('not_found')
+      expect(await codeOf(page.changeRole(randomUUID(), input))).toBe('not_found')
+      expect(await codeOf(page.changeRole(projectId, input))).toBe('ok')
+    }
+  })
+
+  it('and when the work throws', async () => {
+    const { page, projectId, user } = await newPlace()
+    const input = await asking(page, projectId, RENAME)
+    const broken = harness().app({
+      packages: definitionPackages(),
+      projects: { runScope: () => Promise.reject(new Error('gone')) },
+    })
+    for (let i = 0; i <= ROLE_REQUESTS_AT_ONCE; i += 1) {
+      const answer = personOf(broken.app, user).page.changeRole(projectId, input)
+      expect(await codeOf(answer)).toBe('internal_error')
+    }
   })
 })
 

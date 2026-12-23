@@ -5,6 +5,7 @@ import type { AuthStore } from '../auth/auth-store.ts'
 import type { CookieSettings } from '../auth/session-token.ts'
 import type { AccessReader } from './access/access-reader.ts'
 import type { ChangeSlots } from './change-slots.ts'
+import type { AtOnce } from './at-once.ts'
 import type {
   FoundBy,
   FoundForRecord,
@@ -64,6 +65,11 @@ interface RouteSpec<I, P> {
   readonly params?: (raw: RawParams) => Validated<P>
   /** Required for every method but get: validates the JSON body before the scope opens. */
   readonly validate?: (body: Record<string, unknown>) => Validated<I>
+  /**
+   * For a route whose work keeps the main thread busy: how many requests of one person run at the same
+   * time. Asked before beforeScope; one more gets 503 service_busy at once.
+   */
+  readonly atOnce?: AtOnce
 }
 
 /**

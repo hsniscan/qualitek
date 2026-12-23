@@ -1,11 +1,12 @@
 // Routes inside a project (decision 0011 §4). Every route under /api/projects/:projectId is
 // registered with projectRoute, which does, in this order: the session (requireSession), the path
 // id (404 without touching the database), the other parameters of the address (params), the body
-// (read and validated for write routes), an optional call before the scope (beforeScope), and only
-// then, inside runInProjectScope, the gate and the handler. The scope is not a middleware: Hono
-// catches a handler's error inside, and a middleware would then commit. A writing route whose
-// functions lock for themselves waits for a slot before its scope opens (change-slots.ts); one that
-// writes records needs none, its scope waits without a connection (decision 0018).
+// (read and validated for write routes), how many requests of the person run already (atOnce, where
+// the route has it), an optional call before the scope (beforeScope), and only then, inside
+// runInProjectScope, the gate and the handler. The scope is not a middleware: Hono catches a
+// handler's error inside, and a middleware would then commit. A writing route whose functions lock
+// for themselves waits for a slot before its scope opens (change-slots.ts); one that writes records
+// needs none, its scope waits without a connection (decision 0018).
 //
 // The gate (decision 0014 §11, access/) asks what the route's `access` says before the handler
 // runs; a refusal never calls it. The kind of `access` also decides what the handler gets:
@@ -154,6 +155,9 @@ interface Known<I, B, P> extends Omit<Sent<I, P>, 'ok'> {
   readonly before: B
 }
 
+/** The person has as many requests on this route as it works on at the same time. */
+const replyBusy: ProjectErrorReply = { ok: false, status: 503, code: 'service_busy' }
+
 const badRequest = (
   code: 'invalid_request' | 'validation_failed',
   details?: Readonly<Record<string, unknown>>,
@@ -273,13 +277,12 @@ export function projectRoute<F, I, B, P>(
   const lock = locksProject(access, mode) ? ({ projectLock: 'share' } as const) : {}
   const changes = locksForItself(access, mode)
   const session = requireSession(deps.sessions, deps.cookie)
-  const handler = async (c: Parameters<typeof session>[0]): Promise<Response> => {
-    const projectId = parseId(c.req.param('projectId'))
-    if (projectId === null) return sendError(c, replyNotFound)
-    const sent = await readRequest(c, spec)
-    if (!isOk(sent)) return sendError(c, sent)
-    const { input, params } = sent
-
+  /** From what comes before the scope to the answer. */
+  const answer = async (
+    c: Context<AuthEnv>,
+    projectId: string,
+    { input, params }: Sent<I, P>,
+  ): Promise<Response> => {
     const tokenHash = c.get('tokenHash')
     const userId = c.get('user').userId
     const context = { userId, projectId, input, ...(spec.params === undefined ? {} : { params }) }
@@ -296,6 +299,20 @@ export function projectRoute<F, I, B, P>(
     if (!isOk(reply)) return sendError(c, reply)
     reply.committed?.()
     return c.json(ok(reply.data), reply.status)
+  }
+  const handler = async (c: Parameters<typeof session>[0]): Promise<Response> => {
+    const projectId = parseId(c.req.param('projectId'))
+    if (projectId === null) return sendError(c, replyNotFound)
+    const sent = await readRequest(c, spec)
+    if (!isOk(sent)) return sendError(c, sent)
+    if (spec.atOnce === undefined) return answer(c, projectId, sent)
+    const leave = spec.atOnce.enter(c.get('user').userId)
+    if (leave === null) return sendError(c, replyBusy)
+    try {
+      return await answer(c, projectId, sent)
+    } finally {
+      leave()
+    }
   }
   registered.set(session, { mode, access })
   registered.set(handler, { mode, access })
