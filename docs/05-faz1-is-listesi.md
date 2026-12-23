@@ -264,7 +264,7 @@ Kabul (taslak):
 
 Oku: `docs/03-tanim-semasi.md` (içe aktarma), `docs/02-gereksinim-listesi.md` (WL-4 ila WL-7).
 
-- Dışa aktarma: tablodaki süzülmüş kayıtlar Excel'e.
+- Dışa aktarma: tablodaki süzülmüş kayıtlar Excel'e. Parça 6-6 olarak yapılır (karar 0021); ölçütleri aşağıda "(6-6)" ile başlar.
 - İçe aktarma dört aşamada: yükle, analiz et, sonucu göster, onayla yaz. Satırlar yeni, değişen, değişmeyen ve sorunlu olarak ayrılır; sorunlu satırlar nedeniyle birlikte ayrı Excel olarak geri verilir.
 - Eşleştirme tanımdaki `imports` parçasından okunur; eski anahtarlar da denenir.
 - Yükleme kaydı tutulur; yükleme bütün olarak geri alınır.
@@ -272,6 +272,8 @@ Oku: `docs/03-tanim-semasi.md` (içe aktarma), `docs/02-gereksinim-listesi.md` (
 - Aynı numaralı iki WPS (62. karar): dosyada yalnız numara yazıyorsa ve birden çok görünen WPS uyuyorsa program seçmez; adayları gösterir, kişi kaynağın firmasına göre bir kez seçer ve seçim saklanır (karar 0020 §2). PQR için de öyle.
 - WPS ya da PQR yüklemesinde sahip, dosyada sütunu yoksa bütün satırlar için bir kez seçilir; seçilmeden yazılmaz. Seçilen ana yükleniciyse "Bu belgeleri bütün taşeronlar görecek" onayı istenir. Var olan belgenin sahibini ana yükleniciye çeviren satırlar analiz ekranında ayrıca sayılır (karar 0020 §3).
 - Değer eşlemesi: dosyadaki yazım ("Acc.", "ACC.", "ACCEPTED") seçenekle bir kez eşlenir ve sonraki yüklemeler için saklanır. Yüzdenin 25 ve 0,25 yazımı ayırt edilir; `-` ve `N/A` gibi boş yerine yazılan değerlerin ne sayılacağı sorulur.
+- Program projenin ortasında da alınabilir: ilk dosyada firmalar, kaynakçılar, hatlar, izometriler ve spool'lar henüz programda yoktur. Önizleme tanınmayanları tür tür listeler ve **tek onayla** açar; onaylanmayanın satırları sorunlu kalır. Bugün `weld_log_import` kaynak tarihi, WPS ve kaynakçı sütunlarını taşımaz: bu iş onları tek dosyada okunur yapar.
+- Firma projede kişisi olmadan da taraf olarak bulunur; atölye ya da taşeron sonradan davet edilince kayıtları baştan ona bağlıdır.
 
 Kabul:
 - [ ] 5.000 satırlık dosya yüklenir; satır sayıları analiz ekranıyla ve veri tabanıyla tutar.
@@ -287,6 +289,16 @@ Kabul:
 - [ ] Yükleme sürerken projenin tanımı değişirse (rol değişikliği dahil) sonraki parça yazılmaz ve kişiye nedeni söylenir (`definition_changed`); yazılan bölüm geri alınabilir, kalan satırlar yeni yükleme olarak yeni tanımla denetlenir (karar 0019 §4).
 - [ ] Aralıksız süren yükleme sırasında istenen geri alma yüklemenin bitmesini beklemez: parçalar arasında araya girer ve kalan parçalar yazılmaz.
 - [ ] Yükleme ve geri alınması projenin sırasını 5 saniyeden uzun tutmaz; süre 5.000 satırla ölçülür. Tutarsa o projede üye değişikliği 503 alır ve yeni yazmalar bekler (karar 0018): yükleme o zaman parçalara bölünür ya da kendi yolunu tasarlar. İlk hız denemesinde 5.000 satır 1,5 saniye sürmüştü (`docs/04`), yani bölme kararı ölçümle verilir.
+
+- [ ] Dosyadaki tanınmayan firma önizlemede satır sayısıyla listelenir; kişi türünü (taşeron, üçüncü taraf) seçip tek onayla taraf olarak açar ya da var olan bir tarafla eşler. Tarafı yalnız kişi yönetimi yetkisi olan açabilir (karar 0013); olmayana "firmayı yönetici eklemeli" yazar, satırlar sorunlu kalır. Yükleme geri alınınca açılan taraf kalır.
+- [ ] Aynı firmanın iki yazımı ("ABC Boru", "ABC BORU LTD.") kendiliğinden birleştirilmez: harf ve boşluk farkı eşit sayılır, ötesi benzer adla önerilir, kişi bir kez eşler ve eşleme sonraki yüklemeler için saklanır.
+- [ ] Firma kayıtları yüklendikten **sonra** davet edilen taşeron kişisi, ilk girişinde o güne kadarki kendi kaynaklarını ve kaynakçılarını listede, sayıda ve aramada görür; başka firmanınkini görmez.
+- [ ] Tanınmayan kaynakçı firmasıyla ve dosyadaki numarasıyla listelenir. Numara yazma hakkı olan kişide sütun "proje numarası" ise o numarayla, "firma numarası" ise geçici numarayla açılır ve kimliği eksik işaretlenir (karar 0025 §3). Aynı firma ve numara dosyada kaç satırda geçerse geçsin bir kaynakçı açılır; firması da yeniyse önce firma açılır.
+- [ ] Kaynakçısı, kaynak tarihi ve WPS'i dolu 30.000 satırlık weld log, içinde yalnız kod listeleri olan bir projeye tek dosyayla yüklenir; kaynak, kaynakçı ve firma sayıları dosyayla tutar.
+- [ ] (6-6) Gidiş dönüş: dışa aktarılan weld log hiç değiştirilmeden yüklenince bütün satırlar "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz; ana firma ve taşeron rolüyle, geçici numaralı kaynakçı, boş kaynakçı sırası, 0,75 inç, tarih ve seçim değerleriyle ayrı ayrı sınanır.
+- [ ] (6-6) Dosya her satırda kaydın kimliğini ve sürümünü taşıyan bir sütunla çıkar; yüklemede satır önce onunla, yoksa numarayla (eski numara dahil) bulunur. Dışa aktarmadan sonra kaynak numarası değişmiş ya da iki kaynağın numarası yer değiştirmiş olsa da doğru kayıt güncellenir. Başka projenin kimliği yok sayılır.
+- [ ] (6-6) Dışa aktarmadan sonra programda değişmiş kayıt, dosyadaki eski değerle sessizce ezilmez: satır "arada değişmiş" diye iki değeriyle listelenir, kişi seçer.
+- [ ] (6-6) Kişinin göremediği değer dosyada boş değil "görmeye yetkiniz yok" yazar; yüklemede bu hücre atlanır, değeri silmez. Dolu alanın boş hücresi alanı ancak kişi "boş hücreler silsin" derse boşaltır.
 
 ### İş 8b: Excel'den tablo kurma
 

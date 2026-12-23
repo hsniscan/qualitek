@@ -11,7 +11,7 @@ Durum: **taslak** (23 Aralık 2026). İlk hali denetlendi, sonra proje sahibinin
 
 Proje sahibinin sözleri ve cevapları (23 Aralık 2026). "Müşteri" ve "işveren" derken **ana firmayı** (ana yüklenici) kasteder.
 
-- Kaynakçı TC kimlik, yabancı kimlik ya da pasaport numarası olmadan eklenemez. Aynı adlı iki kişi aynı numarayı almasın, çıkıp dönen kişi yeni numara almasın.
+- Kaynakçı TC kimlik, yabancı kimlik ya da pasaport numarası olmadan kalıcı olarak eklenemez. Aynı adlı iki kişi aynı numarayı almasın, çıkıp dönen kişi yeni numara almasın.
 - İki numara vardır: çalıştığı firmanın verdiği **firma numarası** ve ana firmanın kaynak mühendisinin atadığı, projede eşsiz **proje numarası**. Weld log'da proje numarası görünür. Taşeron numara atamaz.
 - Aday T001 gibi bir deneme numarası alır, geçince proje numarası atanır.
 - Ayrılmış kaynakçının ayrılış tarihinden sonraya kaynağı yazılamaz. Geç girilen ayrılış tarihinden sonra kaynağı varsa tarih reddedilir, kaynaklar gösterilir.
@@ -19,7 +19,11 @@ Proje sahibinin sözleri ve cevapları (23 Aralık 2026). "Müşteri" ve "işver
 - İleride kaynakçının performansı projeler arasında izlenip ana firmalara sunulacaktır.
 - **Proje numarası olmayan atölye kaynakçısı kaynağa başlayabilir:** weld log verileri de kaynakçı sertifikaları da gecikmeli gelebilir.
 
-Son söz ile "kimliksiz eklenemez" birlikte şöyle okundu (proje sahibine teyit ettiriliyor): kimliği gelmemiş kaynakçı **bilgisi bekleyen** olarak yazılabilir, ama kimlik gelmeden **proje numarası alamaz**. Taşeronun kendi kaynakçısını böyle ekleyebilmesi de soruluyor; varsayılan evet.
+- Eski liste yüklenirken proje numarası kimlik olmadan da kabul edilir; kaynakçı "kimliği eksik" kalır, sonra tamamlanır. Aday T001'i kimliğinden önce alabilir.
+- Taşeron kendi kaynakçısını geçici numarayla ekleyebilir.
+- Atölye ya da taşeron programa sonradan katılabilir, ana firma programı projenin ortasında alabilir; weld log Excel'den yüklenir, ileride dışa da aktarılır.
+
+Yani kimliği gelmemiş kaynakçı **bilgisi bekleyen** olarak yazılır; tek tek girişte kimlik gelmeden **proje numarası verilmez** (iki istisna §3'te).
 
 Bugün `welder_no` eşsizliği yalnız silinmemiş kayıtlar arasındadır; silinen ya da düzeltilen numara başkasına verilebilir. Kurulu proje paketin yeni sürümüne geçemez.
 
@@ -56,10 +60,12 @@ Firması ve firma numarasıyla açılır (Atölye A, 014); adı, kimliği, serti
 **Geçici numara.** Anahtar hep doludur: `welder_no` boş bırakılırsa motor onu yazar.
 
 ```json
-"welder_no": { "type": "text", "required": true, "fallback": "{company.code}/{company_no}", "needs": ["identity_no"] }
+"welder_no": { "type": "text", "required": true, "fallback": "{company.code}/{company_no}", "needs": { "field": "identity_no", "unless": { "field": "status", "is": "candidate" } } }
 ```
 
-- `needs`: numarayı **elle** yazmak için kimlik dolu olmalıdır, deneme numarası (T001) dahil; elle yazılmış numara dururken kimlik boşaltılamaz.
+- `needs`: numarayı **elle** yazmak için kimlik dolu olmalıdır. Numara ya da `status` değişince sorulur, başka alanı düzenlerken sorulmaz. İki istisna:
+  - **Aday** T001'i kimliğinden önce alır. Adaylıktan çıkarken kimlik istenir.
+  - **Yükleme:** numarayı yazma hakkı olan kişinin yüklediği listede K-014 kimliksiz de kabul edilir; satır engellenmez, "kimliği eksik" sayısı önizlemede söylenir. Hakkı olmayanın yüklediği numara yazılmaz.
 - `A/014` eğik çizgi taşır: bakınca geçici olduğu belli olur, `K-014` ile karışmaz. İki atölyenin 014'ü `A/014` ve `B/014`'tür. Aynı firmada numara yeni bir kişiye verildiyse ikincisi `A/014-2` olur.
 - **Firmanın kısa kodu bugün yoktur** (`party.key` anlam taşımaz). `party.code` gelir: projede eşsiz, en çok 6 harf ya da rakam; firma eklenirken program addan önerir, kişi değiştirebilir. Kod sonradan değişirse verilmiş geçici numaralar değişmez.
 - Proje numarası verilince (K-052) `key_history` `A/014`'ü tutar; bağ kimlikle olduğu için bütün kaynaklar kendiliğinden K-052 gösterir.
@@ -70,11 +76,11 @@ Firması ve firma numarasıyla açılır (Atölye A, 014); adı, kimliği, serti
 
 **Başka işlerde.** Kaynağı NDT'de, sayımlarda ve performansta olağan sayılır. Yetkinlik denetimi (Faz 2) kimliği boş kaynakçıda "bilinmiyor" der ve uyarır, "yetkisiz" deyip durdurmaz. Dönemi olmadığı için ayrılış kuralı susar.
 
-**İki kaydın birleştirilmesi.** Kimlik gelince kişinin zaten K-014 olduğu anlaşılabilir. "Kayıtları birleştir" yalnız **geçici numaralı** kaydı ötekine katar:
+**İki kaydın birleştirilmesi.** Kimlik gelince kişinin zaten K-014 olduğu anlaşılabilir. "Kayıtları birleştir", **kimliği boş** kaydı (geçici numaralı, T001'li ya da listeden yüklenmiş) ötekine katar:
 
 1. Ona giden bütün canlı bağlar (kaynak, test, yeterlilik, dönem) aynı sırada ötekine geçer; ikisini de gösteren sırasız bağ bir kez kalır.
-2. `A/014`, §4'teki satırıyla birlikte K-014'ün eski numarası olur ve onu bulmayı sürdürür.
-3. Geçici kayıt silinir. Boş alanlar taşınmaz, dolu olup farklı olanlar onaydan önce gösterilir.
+2. Numarası, §4'teki satırıyla birlikte K-014'ün eski numarası olur ve onu bulmayı sürdürür.
+3. Boşalan kayıt silinir. Boş alanlar taşınmaz, dolu olup farklı olanlar onaydan önce gösterilir.
 
 Tek işlemdir, geçmişe yazılır ve olağan yolla geri alınır; en çok 10.000 bağ. İki türün de kapsamı geniş olan `update` ve `delete` yetkisi ister. Taşınan kaynaklardan biri K-014'ün dönemine uymuyorsa birleştirme reddedilir ve o kaynaklar gösterilir. Motor tür adı bilmez; iş her türde çalışır.
 
@@ -133,7 +139,11 @@ Seçenek, mod ya da ileti ayarı yoktur; uymayan **reddedilir** (`outside_period
 
 ### 6. Excel
 
-Kaynakçı listesi yüklemesi (bugün paketinde yoktur) İş 8 ile gelir. Kimliği boş satır, firma numarası varsa **bilgisi bekleyen** olarak yazılır ve sayısı önizlemede söylenir; o satırdaki proje numarası yazılmaz ve satır nedeniyle listelenir. Weld log'da yalnız `K-014` gibi bir numara varsa ve kimlik elde yoksa, o yazı firma numarası sayılır (`A/K-014`); hücrede yine `K-014` yazınca bulunur. Kimliği hatalı satır yazılmaz.
+Ölçütleri `docs/05`, İş 8'dedir (firma ve kaynakçı açma, gidiş dönüş). Buraya düşen kısmı:
+
+- Kaynakçı listesinde kimliği boş satır yazılır: proje numarası varsa onunla (§3, yükleme), yoksa firma numarasından geçici numarayla. İkisi de yoksa ya da kimliği hatalıysa yazılmaz, listelenir.
+- **Projenin ortasında yükleme:** 30.000 kaynakta kaynakçı en çok birkaç yüzdür; her biri bir kez açılır, satırlar ona bağlanır. Dönemi olmayan kaynakçıda ayrılış kuralı susar. Sonradan ilk dönem eklenirken giriş tarihi boş bırakılabilir ("bilinmiyor"); dolu yazılırsa daha eski kaynakları yüzünden reddedilir (§5).
+- **Firma sonradan katılırsa** 0025'te yapılacak bir şey yoktur: firma, kişisi olmasa da projede taraftır; kaynak ve kaynakçı ona baştan bağlıdır.
 
 ## Parçalar
 
@@ -155,8 +165,8 @@ Kaynakçı listesi yüklemesi (bugün paketinde yoktur) İş 8 ile gelir. Kimli�
 - Rastgele sırayla, birkaç kişiyle yazılan kaynak ve dönemlerden sonra dönemi dışında kaynak yoktur.
 - Aynı kimlik iki firma hesabında girilir: ötekinde hiçbir cevap değişmez.
 - Metin iki ayrı kişiye uyunca hücre ve Excel seçmez.
-- Kimliksiz kayda numara elle, toplu ya da Excel'le yazılamaz. Taşeron başka firmaya kaynakçı açamaz.
-- Birleştirme, araya giren kaynak yazmasıyla aynı anda çalışır: geçici kayda giden canlı bağ kalmaz. Geri alınınca her bağ yerine döner.
+- Kimliksiz kayda numara hücrede, formda ve toplu düzenlemede yazılamaz; adayda ve hakkı olanın yüklemesinde yazılır, hakkı olmayanınkinde yazılmaz. Kimliksiz aday aktif yapılamaz. Taşeron başka firmaya kaynakçı açamaz.
+- Birleştirme, araya giren kaynak yazmasıyla aynı anda çalışır: boşalan kayda giden canlı bağ kalmaz. Geri alınınca her bağ yerine döner.
 - Depoda gerçek ya da geçerli kimlik numarası durmaz; sınama değeri çalışırken üretilir.
 
 **Bozma:** eşsizlik yalnız önce bakılarak sorulur; silinmiş kayıt aranmaz; numara satırı kilitlenmez; geri alınmış bağ iş sayılır; tarih değişince kaynakçı kilitlenmez; kilitten sonra kaynakçılar yeniden okunmaz; birleştirme yalnız görünen bağları taşır; son dönem silinir; ilk dönem eklenirken kaynaklara bakılmaz.
@@ -178,7 +188,7 @@ Kaynakçı listesi yüklemesi (bugün paketinde yoktur) İş 8 ile gelir. Kimli�
 - **Kimlik numarası değişiklik geçmişinde ve yedekte kalır.** Kişi verisinin silinmesini isterse bugünkü geçmiş tablosu buna izin vermez; ayrı bir iş gerekir.
 - "Kullanılmış" yalnız bağa bakar: basılmış ya da dışa aktarılmış, ama işi olmayan numara boşalmış sayılır.
 - Aynı kişi, kimliği gelene kadar iki firmada iki bekleyen kayıt olabilir; bunu ancak kimlik ortaya çıkarır. Pasaportla açılıp sonra TC numarasıyla yeniden açılan kişiyi yalnız ad benzerliği gösterir.
-- Birleştirme yalnız geçici numaralı kayıtta çalışır; ikisi de proje numarası almış iki kayıt elle düzeltilir.
+- Birleştirme yalnız kimliği boş kayıtta çalışır; ikisinin de kimliği doluysa elle düzeltilir.
 
 ## İleride
 
