@@ -40,7 +40,7 @@ export interface TestParty {
 export const record = (type: string, more: Partial<TestRecord> = {}): TestRecord => {
   const id = more.id ?? randomUUID()
   return {
-    ...{ id, type, key: `${type} ${id.slice(0, 8)}`, party: null, second: null, created: null },
+    ...{ id, type, key: `${type} ${id}`, party: null, second: null, created: null },
     ...{ data: {}, deleted: false, ...more },
   }
 }
