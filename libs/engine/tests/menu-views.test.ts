@@ -129,10 +129,25 @@ describe('a tab of numbers or of the site', () => {
     expect(seenBy(dashboard('spot_events'))).toEqual(REACHES_SPOTS)
   })
 
-  it('a part that names nothing opens nothing and closes nothing', () => {
-    const parts = ['ghosts', 'no_metric', 'events_of_nothing', 'jobs_all']
-    expect(seenBy(dashboard(...parts))).toEqual(REACHES_JOBS)
-    expect(seenBy(scene('no_layer', 'job_layer'))).toEqual(REACHES_JOBS)
+  it('a part that names nothing opens nothing and closes nothing, and is told once', () => {
+    const lost = (part: string, reason: string): object => ({
+      ...{ kind: 'view_part_unresolved', module: 'papers', view: 'the_view' },
+      ...{ part, reason },
+    })
+    // the same number may stand in a dashboard more than once
+    const parts = ['ghosts', 'no_metric', 'events_of_nothing', 'jobs_all', 'ghosts']
+    const numbers = see(withView(dashboard(...parts)))
+    expect(PEOPLE.filter(numbers.by)).toEqual(REACHES_JOBS)
+    const unknown = [lost('ghosts', 'unknown_record_type'), lost('no_metric', 'unknown_part')]
+    expect(numbers.problems).toEqual([...unknown, lost('events_of_nothing', 'unknown_workflow')])
+    const site = see(withView(scene('no_layer', 'job_layer')))
+    expect(PEOPLE.filter(site.by)).toEqual(REACHES_JOBS)
+    expect(site.problems).toEqual([lost('no_layer', 'unknown_part')])
+    // when none is left the tab goes, and both are told
+    const none = see(withView(dashboard('ghosts', 'no_metric')))
+    expect(PEOPLE.filter(none.by)).toEqual([])
+    const hidden = { kind: 'view_unresolved', module: 'papers', view: 'the_view' }
+    expect(none.problems).toEqual([{ ...hidden, reason: 'nothing_to_show' }, ...unknown])
   })
 })
 
@@ -257,7 +272,6 @@ describe('what cannot be worked out', () => {
     ['step events of a number too', flow({ in: ['job_flow', 1] }), 'unknown_workflow'],
     ['step events of one that is gone too', flow({ in: ['job_flow', 'x'] }), 'unknown_workflow'],
     ['a matrix of step events', { type: 'matrix', record_type: 'step_event' }, 'unknown_workflow'],
-    ['numbers of nothing', dashboard('ghosts', 'no_metric'), 'nothing_to_show'],
     ['no numbers', dashboard(), 'nothing_to_show'],
     ['no layers', { type: 'scene' }, 'nothing_to_show'],
     ['a filter on no field', grid({ where: { field: 'ghost', is: 1 } }), 'unreadable_filter'],
@@ -284,6 +298,10 @@ describe('what cannot be worked out', () => {
     ['a filter that says nothing', grid({ where: {} }), 'unreadable_filter'],
     ['a filter that is null', grid({ where: null }), 'unreadable_filter'],
     ['a view of another module', grid({ module: 'jobs' }), 'other_module'],
+    ['a view without a name', grid({ label: null }), 'no_name'],
+    ['a view with an empty name', grid({ label: {} }), 'no_name'],
+    ['a view whose name is no text', grid({ label: { tr: 'x', en: null } }), 'no_name'],
+    ['numbers without a name', { ...dashboard('ghosts'), label: null }, 'no_name'],
   ])('%s: hidden from everyone, and told', (_name, view, reason) => {
     const seen = see(withView(view))
     expect(PEOPLE.filter(seen.by)).toEqual([])

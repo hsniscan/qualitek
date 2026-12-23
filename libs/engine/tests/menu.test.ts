@@ -165,6 +165,21 @@ describe('the menu', () => {
     expect(ids(bare.modules)).not.toContain('site')
   })
 
+  it.each([null, {}, 'Site', { tr: 'x', en: 1 }])(
+    'leaves out a module whose name is %j, and tells it',
+    (name) => {
+      const compiled = compileAccess(
+        change(PROJECT, { at: ['modules', 'site', 'label'], set: name }),
+      )
+      const shown = menuOf(effectiveAccess(compiled, person([], OWNER)), ORDER)
+      expect(ids(shown.modules)).toEqual(['jobs', 'zebra', 'papers', 'aside'])
+      expect(ids(shown.disciplines)).toEqual(['base'])
+      expect(compiled.problems).toEqual([
+        { kind: 'module_unresolved', module: 'site', reason: 'no_name' },
+      ])
+    },
+  )
+
   it.each<[string, readonly string[], Partial<AccessPerson>]>([
     ['a member without a role', [], {}],
     ['a role that is gone', ['gone'], {}],

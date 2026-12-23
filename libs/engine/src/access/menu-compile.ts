@@ -45,18 +45,25 @@ export interface CompiledMenu {
   readonly disciplines: ReadonlyMap<string, JsonValue>
 }
 
-/** Why a tab is hidden from everyone. */
+/** Why a tab is hidden from everyone, or a part of it opens nothing. */
 export type ViewFault =
   | 'unknown_view'
   | 'other_module'
+  | 'no_name'
   | 'unknown_type'
+  | 'unknown_part'
   | 'unknown_record_type'
   | 'unknown_workflow'
   | 'unreadable_filter'
   | 'nothing_to_show'
 
-// a type, not an interface: the caller lists its parts for the log
-export type ViewProblem = {
+// types, not interfaces: the caller lists what is in them for the log
+export type MenuProblem =
+  | { readonly kind: 'module_unresolved'; readonly module: string; readonly reason: 'no_name' }
+  | ViewProblem
+  /** One part of a tab that may well be shown for its other parts. */
+  | (Omit<ViewProblem, 'kind'> & { readonly kind: 'view_part_unresolved'; readonly part: string })
+type ViewProblem = {
   readonly kind: 'view_unresolved'
   readonly module: string
   readonly view: string
@@ -73,6 +80,12 @@ interface Context {
 
 type Needs = readonly ViewNeed[] | ViewFault
 type Question = Pick<CompiledView, 'ask' | 'anyOf'>
+
+/** The page refuses an answer in which a name is no text, so a part without one would take the whole page with it. */
+function hasName(part: Maybe): boolean {
+  const names = entries(get(part, 'label'))
+  return names.length > 0 && names.every(([, name]) => isString(name))
+}
 
 const partOf = ({ definition }: Context, part: string, id: Maybe): Maybe =>
   isString(id) ? get(get(definition, part), id) : undefined
@@ -117,18 +130,30 @@ function listNeeds(ctx: Context, view: JsonValue): Needs {
 
 function metricNeeds(ctx: Context, part: JsonValue): Needs {
   const metric = partOf(ctx, 'metrics', get(part, 'metric'))
+  if (metric === undefined) return 'unknown_part'
   if (get(metric, 'record_type') === STEP_EVENT) return eventNeeds(ctx, get(metric, 'where'))
   return oneNeed(need(ctx, get(metric, 'record_type'), []))
 }
 
 function layerNeeds(ctx: Context, id: JsonValue): Needs {
   const layer = arr(get(get(ctx.definition, 'scene'), 'layers')).find((l) => get(l, 'id') === id)
+  if (layer === undefined) return 'unknown_part'
   return oneNeed(need(ctx, get(layer, 'target'), []))
 }
 
+/** What a dashboard or a scene is made of, by the id of the metric or layer; of another view nothing. */
+function partsOf(ctx: Context, view: JsonValue): ReadonlyMap<Maybe, Needs> {
+  const type = get(view, 'type')
+  if (type === 'dashboard')
+    return new Map(arr(get(view, 'parts')).map((p) => [get(p, 'metric'), metricNeeds(ctx, p)]))
+  if (type === 'scene')
+    return new Map(arr(get(view, 'layers')).map((id) => [id, layerNeeds(ctx, id)]))
+  return new Map()
+}
+
 /** One of the parts is enough; a part that names nothing neither opens nor closes the tab. */
-function anyPart(parts: readonly Needs[]): Question | ViewFault {
-  const anyOf = parts.filter((part): part is readonly ViewNeed[] => !isString(part))
+function anyPart(parts: ReadonlyMap<Maybe, Needs>): Question | ViewFault {
+  const anyOf = [...parts.values()].filter((part): part is readonly ViewNeed[] => !isString(part))
   return anyOf.length > 0 ? { ask: 'reference', anyOf } : 'nothing_to_show'
 }
 
@@ -141,9 +166,8 @@ function questionOf(ctx: Context, view: JsonValue): Question | ViewFault {
       return isString(needs) ? needs : { ask: 'record', anyOf: [needs] }
     }
     case 'dashboard':
-      return anyPart(arr(get(view, 'parts')).map((part) => metricNeeds(ctx, part)))
     case 'scene':
-      return anyPart(arr(get(view, 'layers')).map((id) => layerNeeds(ctx, id)))
+      return anyPart(partsOf(ctx, view))
     default:
       return 'unknown_type'
   }
@@ -154,10 +178,32 @@ function viewOf(ctx: Context, module: string, id: string): CompiledView | ViewFa
   if (view === undefined) return 'unknown_view'
   // its name could tell about a module that is closed
   if (get(view, 'module') !== module) return 'other_module'
+  if (!hasName(view)) return 'no_name'
   const question = questionOf(ctx, view)
   if (isString(question)) return question
   const type = get(view, 'record_type') === STEP_EVENT ? 'events' : (get(view, 'type') as string)
   return { id, type, label: get(view, 'label') ?? null, ...question }
+}
+
+/** What is told about a tab: that it is hidden, and which of its parts open nothing. */
+function viewProblems(
+  ctx: Context,
+  at: { readonly module: string; readonly view: string },
+  found: CompiledView | ViewFault,
+): readonly MenuProblem[] {
+  const hidden = isString(found) ? [{ kind: 'view_unresolved' as const, ...at, reason: found }] : []
+  // of a tab hidden for another reason the parts were not asked
+  if (isString(found) && found !== 'nothing_to_show') return hidden
+  const parts = [...partsOf(ctx, partOf(ctx, 'views', at.view) ?? null)]
+  return [
+    ...hidden,
+    ...parts.flatMap(([id, needs]) => {
+      const part = isString(id) ? id : ''
+      return isString(needs)
+        ? [{ kind: 'view_part_unresolved' as const, ...at, part, reason: needs }]
+        : []
+    }),
+  ]
 }
 
 /** One without an order comes last; of the same order, by id: the keys of the definition have no order. */
@@ -172,7 +218,7 @@ function byOrder([a, left]: [string, JsonValue], [b, right]: [string, JsonValue]
 export function compileMenu(
   definition: JsonObject,
   compiled: Context['compiled'],
-): { readonly menu: CompiledMenu; readonly problems: readonly ViewProblem[] } {
+): { readonly menu: CompiledMenu; readonly problems: readonly MenuProblem[] } {
   const ctx: Context = { definition, compiled }
   const packages = entries(get(get(definition, 'project'), 'packages'))
   const disciplines = new Map(
@@ -180,19 +226,22 @@ export function compileMenu(
       isObject(p) && get(p, 'kind') === 'discipline' ? [[id, get(p, 'label') ?? null]] : [],
     ),
   )
-  const problems: ViewProblem[] = []
+  const problems: MenuProblem[] = []
   const modules = entries(get(definition, 'modules'))
     .toSorted(byOrder)
-    .map(([module, def]): CompiledModule => {
+    .flatMap(([module, def]): CompiledModule[] => {
+      if (!hasName(def)) {
+        problems.push({ kind: 'module_unresolved', module, reason: 'no_name' })
+        return []
+      }
       const views = strings(get(def, 'menu')).flatMap((view) => {
         const found = viewOf(ctx, module, view)
-        if (!isString(found)) return [found]
-        problems.push({ kind: 'view_unresolved', module, view, reason: found })
-        return []
+        problems.push(...viewProblems(ctx, { module, view }, found))
+        return isString(found) ? [] : [found]
       })
       const inPackage = get(def, 'package')
       const discipline = isString(inPackage) && disciplines.has(inPackage) ? inPackage : null
-      return { id: module, discipline, label: get(def, 'label') ?? null, views }
+      return [{ id: module, discipline, label: get(def, 'label') ?? null, views }]
     })
   return { menu: { modules, disciplines }, problems }
 }

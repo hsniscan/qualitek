@@ -1,7 +1,7 @@
 /** The words of the access layer (decision 0014 §1, §2, §6). Types only, apart from the list of actions. */
 import type { AccessStep } from '@qualitek/definition'
 import type { RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
-import type { CompiledMenu, ViewProblem } from './menu-compile.ts'
+import type { CompiledMenu, MenuProblem } from './menu-compile.ts'
 
 export const RECORD_ACTIONS = [
   'read',
@@ -124,8 +124,8 @@ export type AccessProblem =
   | { readonly kind: 'role_unknown_name'; readonly role: string; readonly path: string }
   | { readonly kind: 'path_unresolved'; readonly type: string; readonly path: string }
   | { readonly kind: 'dependency_unresolved'; readonly type: string; readonly path: string }
-  /** A tab of a menu that is hidden from everyone. */
-  | ViewProblem
+  /** A module or a tab that is hidden from everyone, or a part that opens nothing. */
+  | MenuProblem
 
 /**
  * Where a field added later is open to the role by itself: null for the record type, a path for the parts of that group,
