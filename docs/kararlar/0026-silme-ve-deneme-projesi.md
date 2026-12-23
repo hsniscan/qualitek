@@ -46,7 +46,7 @@ Bugün hiçbir proje ya da firma hesabı silinemiyor. Deneme için açılan proj
 
 ### 3. Öteki firmalar silmeyi nasıl öğrenir
 
-Projede taşeronlar da veri girmiştir. **Öneri:** üyeler 30 gün boyunca proje listesinin altında bir satır görür: "*Proje adı*: hesap sahibi sildi. 22 Ocak 2027'de kalıcı olarak silinecek." Proje açılmaz, silen kişinin adı yazmaz. Sahip aynı satırda "Geri aç" düğmesini görür. Veri, yeni ve dar bir okuma işlevinden gelir (`app_my_deleted_projects`): silinmiş projede etkin üye olanlar ve hesap sahipleri; hesap kapalı olsa da.
+Projede taşeronlar da veri girmiştir. Üyeler 30 gün boyunca proje listesinin altında bir satır görür: "*Proje adı*: hesap sahibi sildi. 22 Ocak 2027'de kalıcı olarak silinecek." Proje açılmaz, silen kişinin adı yazmaz. Sahip aynı satırda "Geri aç" düğmesini görür. Veri, yeni ve dar bir okuma işlevinden gelir (`app_my_deleted_projects`): silinmiş projede etkin üye olanlar ve hesap sahipleri; hesap kapalı olsa da.
 
 Silme penceresi sahibe önceden söyler: kaç kişi, kaç firma ve kaç kayıt var, "başka firmaların girdiği kayıtlar da silinir". Yedek paketi (İş 9) gelince pencereye "Önce yedeği indir" eklenir.
 
@@ -79,7 +79,7 @@ Yani bütünü yaklaşık 4 dakika; 200.000 kayıtta 5 ile 6 dakika beklenir. So
 
 - **İşaret** `project.demo_sample` sütunudur: boşsa olağan proje, doluysa deneme projesi ve hangi örnek verinin hangi sürümüyle açıldığı (`weld_log.1`). Açılırken bir kez yazılır; olağan proje denemeye, deneme olağan projeye dönmez. Sınırdan düşmenin yolu bu yüzden açılmaz.
 - **Kaç tane:** firma hesabı başına bir canlı deneme projesi. Kişi başına değil: projeyi zaten yalnız hesap sahibi açar. Hesabı olmayan kişi önce firma hesabı açar; hesap yanlışsa §6 ile kapatır.
-- **Davet yok (öneri).** Baştan başlatınca başkasının yazdığı da silinirdi. Davet açma işlevi `demo_project` ile reddeder; ekran düğme yerine nedenini yazar. Örnek firmalar ve welder'lar uydurma satırlardır, gerçek kullanıcı değildir. Hesabın öteki sahipleri projeyi görür.
+- **Davet yok.** Baştan başlatınca başkasının yazdığı da silinirdi. Davet açma işlevi `demo_project` ile reddeder; ekran düğme yerine nedenini yazar. Örnek firmalar ve welder'lar uydurma satırlardır, gerçek kullanıcı değildir. Hesabın öteki sahipleri projeyi görür.
 - **Silme ve "Baştan başlat"** ad istemez, bir onay sorar ("Yaptığınız değişiklikler silinir"), geri dönüşü yoktur. Baştan başlat = eskiyi sil, yenisini aç; adres değişir. Eski satırları kalıcı silme işi sıradaki turda temizler.
 - **Örnek veri** `packages/samples/weld_log/1.json` dosyasıdır: paketler, taraflar, sonra kayıtlar (yaklaşık 12 isometric, 40 spool, 300 weld, 8 welder, 4 WPS). Kod dosyanın biçimini bilir, içindeki türleri bilmez (kural 1). Tamamı uydurmadır, gerçek weld log'dan türetilmez (kural 9). Paket sürümü artınca bir test dosyayı yeni sürümle kurup yazar. Yeni örnek sürümü var olan deneme projesini değiştirmez; "Baştan başlat" en yenisini getirir.
 - **Doldurma** kayıt yazıcısının kendisiyle yapılır, doğrudan SQL ile değil. Sunucu tek istekte sırayla projeyi açar, paketleri kurar, tarafları ve kayıtları yazar. Kimlikler proje kimliğinden türetilir; yarıda kalan istek yinelenince kaldığı yerden sürer.
@@ -162,7 +162,7 @@ S-1 ve S-5 ile güncellenecek dokümanlar: `docs/04` (`project` sütunları, sil
 - E-posta gönderilmediği için silme yalnız ekranda duyurulur; 30 gün girmeyen kişi görmez.
 - Kişinin kendi kullanıcı hesabını silmesi bu kararda yoktur; bekleme listesine yazılmalıdır.
 
-## Proje sahibine sorular
+## Proje sahibinin cevapları (23 Aralık 2026)
 
-1. **Silinen projedeki taşeronlar ne görsün?** (A, öneri) 30 gün boyunca listelerinde "hesap sahibi sildi" notu ve kalıcı silinme günü; proje açılmaz. (B) Hiçbir şey: proje listeden sessizce kalkar.
-2. **Deneme projesine gerçek kişi davet edilebilsin mi?** (A, öneri) Hayır; "Baştan başlat" onun yazdıklarını da silerdi. (B) Evet, uyarıyla.
+1. Silinen projedeki taşeronlar 30 gün boyunca listelerinde "hesap sahibi sildi" notunu ve kalıcı silinme gününü görür; proje açılmaz (§3).
+2. Deneme projesine başka kişi davet edilemez.
