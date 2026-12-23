@@ -125,7 +125,7 @@ const literally = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, 
 function keyIn(text: string): string | null {
   if (text.length > LONGEST_PASTE) return null
   const { protocol, host } = window.location
-  const site = `(?:${literally(protocol)}//|(?<![\\w.@/%-]))${literally(host)}`
+  const site = `(?:${literally(protocol)}//|(?<![^\\s<>()\\[\\]"'“”‘’:;,=*]))${literally(host)}`
   const link = `${site}${PATHS.invite}/?(?:\\?[^\\s#]*)?#([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])`
   return new RegExp(link, 'i').exec(unescaped(text))?.[1] ?? null
 }
@@ -149,6 +149,16 @@ export function forgetInviteKey(token: string): void {
   if (link.token !== token) return
   store(null)
   change({ ...link, token: null })
+}
+
+/**
+ * The invitation is no longer the business of whoever is here (see useInviteGuard). Whatever shows
+ * it starts again from nothing.
+ */
+export function dropInviteLink(): void {
+  if (link.token === null) return
+  store(null)
+  change({ opened: link.opened + 1, token: null, broken: false })
 }
 
 function subscribe(listener: () => void): () => void {

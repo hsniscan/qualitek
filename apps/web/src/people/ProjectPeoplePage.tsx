@@ -30,19 +30,27 @@ export interface ProjectPeoplePageProps {
 /**
  * The address with the form is one page with the address without (decision 0017, section 2): the form
  * opens once somebody can be invited, and when it is gone, sent or given up, the address follows. In
- * place of the old one, so that the back button leads to where the person came from.
+ * place of the old one, so that the back button leads to where the person came from. A project that
+ * was archived meanwhile takes the form away: nothing in it could be sent, and the page says why.
  */
 function useInvitingAddress(
   { inviting, projectId }: Pick<ProjectPeoplePageProps, 'inviting' | 'projectId'>,
-  canInvite: boolean,
-  { editor, open }: Pick<ProjectPeopleActions, 'editor' | 'open'>,
+  project: ProjectView['project'] | null,
+  { editor, open, close }: Pick<ProjectPeopleActions, 'editor' | 'open' | 'close'>,
 ): void {
-  const due = inviting && canInvite
+  const blocked = project !== null && blockedKey(project) !== null
+  const due = inviting && project !== null && !blocked
   useEffect(() => {
     if (due) open('invite')
   }, [due, open])
 
   const isOpen = editor === 'invite'
+  const over = isOpen && blocked
+  useEffect(() => {
+    if (over) close('invite')
+    // `close` is another function at every render; it matters only when the form is over.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over])
   const wasOpen = useRef(false)
   useEffect(() => {
     if (inviting && wasOpen.current && !isOpen) {
@@ -67,7 +75,7 @@ export function ProjectPeoplePage(props: ProjectPeoplePageProps): ReactElement {
     [read, project],
   )
 
-  useInvitingAddress(props, data !== null && blockedKey(data.project) === null, actions)
+  useInvitingAddress(props, data?.project ?? null, actions)
 
   let body: ReactElement
   if (data !== null) {

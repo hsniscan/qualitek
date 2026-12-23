@@ -183,9 +183,10 @@ describe('the wrong account', () => {
     })
     await flush()
 
-    expect(text()).toContain(tr.invite_page_signed_in_as.replace('{email}', userB.email))
+    // Not their invitation, as far as anybody knows: not even what it is (invite-guard.test.tsx).
+    expect(text()).toContain(userB.displayName)
+    expect(text()).toContain(tr.invite_page_no_link)
     expect(alertText()).toBe('')
-    expect(button(tr.invite_page_accept)).toBeTruthy()
     expect(api.calledWith(ACCEPT)).toHaveLength(1)
   })
 })

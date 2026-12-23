@@ -39,6 +39,7 @@
 | Katılmayan davetlinin e-postasını 90 gün sonra gizleyen temizlik işi | Karar 0013 §2 ve açık kararlar 35; ilk gerçek kullanıcıdan önce. Hukuki yönü danışmana sorulacak |
 | Davet sayfasının kısa aydınlatma metni | Karar 0013 §2; ilk gerçek kullanıcıdan önce, metni proje sahibinin danışmanı verir |
 | Davetin e-postayla kendiliğinden gönderilmesi ve e-posta doğrulaması | Karar 0013 §5 ve açık kararlar 30; e-posta altyapısıyla gelir. Doğrulama, davet bağlantısını ele geçirenin davetlinin yerine girmesini kapatır |
+| Proofpoint'in sardığı davet bağlantısı yapıştırma kutusunda da tanınsın | Karar 0017 §4, 2-5 denetimi: bu hizmet `#` yerine `*` ya da `-23` yazar, kutu "bağlantı eksik" der. Bağlantıya tıklayan kişi etkilenmez, hizmet onu kendisi çözer |
 | Kayıt kapalıyken davetle kayıt | Karar 0013 ve açık kararlar, "Ertelenenler" |
 | Toplu davet | Karar 0013; bugün davetler tek tek açılır |
 | Projeden kendi isteğiyle ayrılma | Karar 0013; bugün kişiyi hesap sahibi ya da proje yöneticisi çıkarır |

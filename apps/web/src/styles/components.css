@@ -105,15 +105,33 @@
   padding: 0 var(--space-2);
 }
 
-/* Like a field of one line: of a text with more, one whole line is seen, not two halves. */
+/* As high as a field of one line while it is empty; it grows with the text, up to five lines. */
 .input-row textarea {
-  padding: 0 var(--space-3);
-  overflow: hidden;
+  --line-height: 24px;
+  --around: calc(var(--control-height) - var(--line-height));
+
+  height: auto;
+  min-height: var(--control-height);
+  max-height: calc(5 * var(--line-height) + var(--around));
+  padding-block: calc(var(--around) / 2 - 1px);
+  overflow-y: auto;
   font: inherit;
-  line-height: calc(var(--control-height) - 2px);
-  white-space: pre;
+  line-height: var(--line-height);
+  overflow-wrap: anywhere;
   color: inherit;
   resize: none;
+  field-sizing: content;
+}
+
+/* A browser that cannot do that makes room for all five as soon as there is a text. */
+@supports not (field-sizing: content) {
+  .input-row textarea {
+    height: var(--control-height);
+  }
+
+  .input-row textarea:not(:placeholder-shown) {
+    height: calc(5 * var(--line-height) + var(--around));
+  }
 }
 
 .input-row textarea::placeholder {
