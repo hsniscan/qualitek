@@ -18,6 +18,8 @@ import {
   press,
   registerOnScreen,
   row,
+  signIn,
+  signOut,
   SUBCONTRACTOR_ROLE,
 } from '../src/screens.ts'
 
@@ -153,6 +155,71 @@ test('a visitor pastes the link, signs in, and the key is left nowhere', async (
   expect(await placesWithKey(guest, key), 'places that hold the key').toEqual([])
   await button(page, 'Daveti kabul et').click()
   await expectProject(page, 'Davetli Proje')
+})
+
+test('who signs out leaves no invitation to the next person in the tab', async ({ visitor }) => {
+  const owner = await visitor()
+  await register(owner, person('Davet Eden'))
+  const project = await openProject(owner, { account: 'Davet Eden Yapı', project: 'Davetli Proje' })
+  const partyId = await addParty(owner, project, 'Örnek Taşeron', 'subcontractor')
+  const invited = person('Davetli Taşeron')
+  const key = await invite(owner, project, invited.email, {
+    partyId,
+    roleKeys: ['subcon_quality'],
+  })
+  const shared = await visitor()
+  const { page } = shared
+  const next = person('Sonraki Kişi')
+  await register(shared, next)
+  await register(shared, invited)
+  for (const way of ['followed', 'pasted']) {
+    await page.goto('/invite')
+    if (way === 'followed') await key.use((token) => page.goto(`/invite#${token}`))
+    else {
+      const { origin } = new URL(page.url())
+      await key.use((token) => pasteField(page).fill(`${origin}/invite#${token}`))
+      await button(page, 'Daveti aç').click()
+    }
+    await expect(page.getByRole('status')).toHaveText(OPENED)
+    await link(page, 'Qualitek').click()
+    await expectPage(page, WELCOME)
+    await signOut(page)
+    await signIn(page, next)
+    await expectPage(page, WELCOME)
+    await page.goBack()
+    await page.goto('/invite')
+    await expect(pasteField(page)).toBeVisible()
+    await expect(page.getByText('Davetli Proje')).toBeHidden()
+    expect(await placesWithKey(shared, key), `${way}: places that hold the key`).toEqual([])
+    await signOut(page)
+    await page.goto('/login')
+    await signIn(page, invited)
+    await expectPage(page, WELCOME)
+  }
+})
+
+test('a message that was pasted whole is seen, also with empty lines at its end', async ({
+  visitor,
+}) => {
+  const someone = await visitor()
+  const { page } = someone
+  await register(someone, person('Yapıştıran Kişi'))
+  await page.goto('/')
+  const field = pasteField(page)
+  const open = button(page, 'Daveti aç')
+  const heightOf = async (target: typeof field): Promise<number> =>
+    (await target.boundingBox())?.height ?? 0
+  const low = await heightOf(open)
+  expect(await heightOf(field)).toBe(low)
+
+  await field.focus()
+  await page.keyboard.insertText('Merhaba,\ndavetiniz burada:\nhttps://ornek.test/x\n\n')
+  // All five lines, from the first one on; the button stays as it is.
+  expect(await heightOf(field)).toBeGreaterThanOrEqual(5 * 24)
+  expect(await field.evaluate((box) => box.scrollTop)).toBe(0)
+  expect(await heightOf(open)).toBe(low)
+  await field.fill('')
+  expect(await heightOf(field)).toBe(low)
 })
 
 test('both ways fit the narrowest phone, and a finger can press everything', async ({

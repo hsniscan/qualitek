@@ -177,6 +177,25 @@ describe('where nobody can be invited', () => {
     expect(path()).toBe(FORM)
   })
 
+  it.each([FORM, PAGE])(
+    'the form goes when the project was archived meanwhile, and the reason comes: from %s',
+    async (at) => {
+      const api = await open(at)
+      if (at === PAGE) await click(button(tr.invite_form_open))
+      const steps = window.history.length
+      type(email(), 'yarim@ornek.test')
+      api.routes.set(PROJECT, ok(installedAnswer({}, { status: 'archived' })))
+      await comeBackToTheTab()
+      expect(form()).toBeNull()
+      expect(getContainer().textContent).toContain(tr.people_project_archived)
+      // On the button that says why it is closed, not at the top of the document.
+      expect(focusedText()).toBe(tr.invite_form_open)
+      expect(path()).toBe(PAGE)
+      expect(window.history.length).toBe(steps)
+      expect(api.calledWith(INVITE)).toHaveLength(0)
+    },
+  )
+
   it('somebody who may not see the people reads that', async () => {
     await open(FORM, { [PEOPLE]: fail(403, 'forbidden') })
     expect(form()).toBeNull()

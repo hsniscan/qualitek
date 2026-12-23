@@ -20,6 +20,7 @@ import { RegisterPage } from './auth/RegisterPage.tsx'
 import type { HealthState } from './health-client.ts'
 import { HomePage } from './home/HomePage.tsx'
 import { InvitePage } from './invite/InvitePage.tsx'
+import { useInviteGuard } from './invite/use-invite-guard.ts'
 import { translator, type Locale, type MessageKey, type Translate } from './messages.ts'
 import { AccountPeopleNotFound, AccountPeoplePage } from './people/AccountPeoplePage.tsx'
 import { markAppReady } from './perf.ts'
@@ -131,6 +132,7 @@ export function App(props: AppProps): ReactElement {
   const { state } = session
   const locale = state.kind === 'signedIn' ? state.user.locale : pageLocale
   const t = useMemo(() => translator(locale), [locale])
+  useInviteGuard(state, location)
   const forgetPlace = state.kind === 'signedOut' && state.byChoice === true
   const route = resolveRoute(location, state.kind, { forgetPlace })
 
