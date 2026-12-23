@@ -1373,8 +1373,8 @@
       "id": "ndt_requirement",
       "module": "weld_log",
       "label": {
-        "tr": "NDT percent by line class",
-        "en": "NDT percent by line class"
+        "tr": "NDT rate by line class",
+        "en": "NDT rate by line class"
       },
       "on": [
         "create",

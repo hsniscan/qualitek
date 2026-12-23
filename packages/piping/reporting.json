@@ -31,8 +31,8 @@
         "en": "Dashboard"
       },
       "description": {
-        "tr": "Projenin genel ilerlemesi: toplam kapsam, kaynatılan ve kalan iş, adet ve inç-dia olarak. RT'de yapılan, kabul edilen, reddedilen ve bekleyen adetler firma firma görülür.",
-        "en": "The overall progress of the project: total scope, what is welded and what is left, in joints and inch-dia. RT done, accepted, rejected and waiting is shown company by company."
+        "tr": "Projenin genel ilerlemesi: toplam kapsam, kaynatılan iş ve ilerleme yüzdesi, adet ve inç-dia olarak. RT'de yapılan, kabul edilen, reddedilen ve bekleyen adetler firma firma görülür.",
+        "en": "The overall progress of the project: total scope, what is welded and the progress in percent, in joints and inch-dia. RT done, accepted, rejected and waiting is shown company by company."
       },
       "parts": [
         {
@@ -210,7 +210,7 @@
       "type": "dashboard",
       "label": {
         "tr": "Reject rate",
-        "en": "Rejection rate"
+        "en": "Reject rate"
       },
       "description": {
         "tr": "RT'den dönen kaynakların oranı: firmaya, kaynakçıya, çapa, haftaya ve atölye ya da saha oluşuna göre. En sık hangi hata tipinin çıktığına ve tamir oranına buradan bakılır.",

@@ -1203,8 +1203,8 @@
         "en": "Consumables"
       },
       "description": {
-        "tr": "Elektrot, tel ve toz gibi kaynak sarf malzemeleri. Her satırda markası, sınıfı, parti numarası, sertifikası ve son kullanma tarihi vardır.",
-        "en": "Welding consumables such as electrodes, wire and flux. Each row has the brand, classification, batch number, certificate and expiry date."
+        "tr": "Elektrot, tel ve çubuk gibi kaynak sarf malzemeleri. Her satırda markası, sınıfı, parti numarası, sertifikası ve son kullanma tarihi vardır.",
+        "en": "Welding consumables such as electrodes, wire and rods. Each row has the brand, classification, batch number, certificate and expiry date."
       },
       "record_type": "consumable",
       "columns": [

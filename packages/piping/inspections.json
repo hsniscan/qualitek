@@ -531,8 +531,8 @@
       "module": "inspections",
       "type": "dashboard",
       "label": {
-        "tr": "İnşaat verimliliği",
-        "en": "Construction efficiency"
+        "tr": "Inspection performance",
+        "en": "Inspection performance"
       },
       "description": {
         "tr": "Muayenelerin ne kadarının ilk seferde geçtiği: gönderen inspektöre ve haftaya göre ret oranı, adım adım onay ve ret adetleri.",

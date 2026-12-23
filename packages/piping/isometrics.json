@@ -296,8 +296,8 @@
         "weld_count": {
           "type": "rollup",
           "label": {
-            "tr": "Weld log weld count",
-            "en": "Weld log weld count"
+            "tr": "Welds in weld log",
+            "en": "Welds in weld log"
           },
           "from": "weld.iso",
           "aggregate": "count"
@@ -459,7 +459,7 @@
           "type": "number",
           "label": {
             "tr": "NDT oranı",
-            "en": "NDT percent"
+            "en": "NDT rate"
           },
           "unit": "%"
         },
