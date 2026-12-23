@@ -1,0 +1,22 @@
+/** How much one request may carry (decision 0019 §1, §2, §4). What is over is refused before it is read. */
+export const LIMITS = {
+  /** Characters of a short and of a long text, of a key, and of a path. */
+  text: 500,
+  longText: 10_000,
+  key: 500,
+  path: 200,
+  /** A text may come with this many times its length in white space around it; more is not even cleaned. */
+  untrimmed: 4,
+  /** A number stays below this, on both sides of zero: JSON and the language keep every whole number up to there. */
+  number: 1e15,
+  years: { first: 1900, last: 2200 },
+  /** Changes of the links of one field, rows of a table, places of a link. */
+  links: 500,
+  rows: 200,
+  position: 100_000,
+  /** Errors told of one record. */
+  errors: 50,
+  filter: { depth: 5, conditions: 50, linked: 10, list: 500 },
+  /** Of a request that writes many records; counted by the caller (`WriteValues.count`). */
+  batch: { records: 1000, values: 20_000 },
+} as const

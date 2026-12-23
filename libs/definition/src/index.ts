@@ -13,6 +13,8 @@ export type {
   AccessRecordType,
   AccessStep,
 } from './validator/access-model.ts'
+export type { Holds } from './validator/holds.ts'
+export { GROUP_ITEM } from './validator/resolve.ts'
 export { composeProject, checkSkeleton } from './compose/compose.ts'
 export { ComposeError, loadPackage, HEADER_FILE } from './compose/package-load.ts'
 export type { Package, PackageSource } from './compose/package-load.ts'

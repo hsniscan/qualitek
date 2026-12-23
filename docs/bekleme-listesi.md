@@ -57,3 +57,4 @@
 | Davetli, firma hesabı askıya alınan ya da kapanan projesinin neden görünmediğini okusun | Karar 0017 "2-3 notları", 2-3 denetimi: sunucu (`app_my_accounts`) hesap üyesi olmayana yalnız etkin hesabı döner, proje listeden sessizce düşer. Ekran bugün "sizi davet eden kişiye sorun" der. Askıdaki hesabın davetliye söylenmesi yetki işidir: yeni göç ve sıkı denetim ister |
 | Test paketi teste serbest bırakılırken flanş torku eksikse uyarmak | Karar 0020 §9: tork kaydı 4-1c ile gelir; paketin durum zincirindeki koşul bugün yalnız A punch'a bakar. Faz 2'de sorulur |
 | Yalnız koşula uyan bağlı kayıtlarla yol açmak (örnek: yalnız açık punch) ve yola özel alan listesi | Karar 0020, "Vazgeçilen seçenekler": bugünkü cevaplar gerektirmiyor |
+| Kullanıcının yazdığı düzenli ifade (`pattern`) için güvenlik sınırı | Bugün yalnız hazır paketler yazar. İş 6b bunu kullanıcıya açmadan önce, kötü yazılmış ifadenin sunucuyu oyalayamayacağı bir yol gerekir (karar 0019 §2) |

@@ -5,6 +5,8 @@
  */
 import { entries, get, has, isObject, isString, strings } from '../json/value.ts'
 import type { JsonObject, Maybe } from '../json/value.ts'
+import { holdsOf } from './holds.ts'
+import type { Holds } from './holds.ts'
 import { createState, ENGINE_FIELDS, innerFields, recordTypeDef } from './model.ts'
 import { GROUP_ITEM, quietResolve } from './resolve.ts'
 import {
@@ -38,6 +40,10 @@ export interface AccessField {
   readonly stateField: string | undefined
   /** Record type a link points to. */
   readonly to: string | undefined
+  /** Type of the value: that of the field a rollup keeps a value of, '_state' for a state; undefined for a group. */
+  readonly type: string | undefined
+  /** The value is the id of a person or of a party, also when it is worked out from one (holds.ts). */
+  readonly holds: Holds | undefined
   /** Items of a group. */
   readonly items: ReadonlySet<string>
   /** Fields of a group, extra fields of a link, columns of a table; the parts of a part carry its path. */
@@ -127,6 +133,8 @@ function fieldOf(v: State, place: Place, f: FieldDef): AccessField {
     editableBy: has(f, 'editable_by') ? strings(get(f, 'editable_by')) : undefined,
     stateField: stateFieldOf(v, place, f),
     to: kind === 'link' ? text(get(value ?? undefined, 'to')) : undefined,
+    type: text(get(value ?? undefined, 'type')),
+    holds: holdsOf(v, place.rt, f),
     items: NO_ITEMS,
     inner: inner.length > 0 ? new Map(inner) : NO_FIELDS,
   }
@@ -157,6 +165,8 @@ function recordTypeOf(v: State, rt: string): AccessRecordType {
       editableBy: undefined,
       stateField: undefined,
       to: undefined,
+      type: undefined,
+      holds: undefined,
       items: group.items,
       inner: new Map(inner),
     }

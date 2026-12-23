@@ -213,6 +213,7 @@ Kabul (taslak):
 - [ ] Seçenek listesine eklenen madde ve alan grubuna eklenen alan da aynı yoldan geçer; kullanılmış seçenek kaldırılınca eski kayıtlardaki değer okunur kalır.
 - [ ] Dolu bir sütun kaldırılınca kayıtlardaki veri silinmez; araya başka tanım değişiklikleri girmiş olsa da sütun arşivden geri getirilir ve değerler yerindedir.
 - [ ] Kaldırılmış alanın kimliği yeni bir alana verilemez.
+- [ ] Doğrulayıcının kabul ettiği her varsayılanla kayıt açılabilir: bugün `settings.` ile başlayan varsayılan doğrulayıcıdan geçer ama türü `type_not_ready` yapar (karar 0019, "Bilinen sınırlar"); ya motor ayarı çözer ya da doğrulayıcı reddeder.
 - [ ] Hiçbir rolün var olan yetkisi değişmez (`accessDiff` ile sınanır); role ya da onay listesine dokunan yama bu yoldan reddedilir.
 - [ ] Paketten gelen, anahtar, zorunlu ya da başka yerde (kural, gösterge, iş akışı, form, rol, içe aktarma) kullanılan alanın kaldırılması denetlenir; izin verilmiyorsa nedeni ve kullanıldığı yer söylenir.
 - [ ] `definition: "edit"` yetkisi olmayan kişinin isteği sunucuda reddedilir.
@@ -282,6 +283,7 @@ Kabul:
 - [ ] Geri alınan yükleme veriyi yükleme öncesi haline döndürür. İş 5'in geri alması 10.000 kayıtla sınırlıdır; 70.000 satırlık yüklemeyi parçalar halinde geri alan yol bu iştedir (karar 0019 §4). Bir işlem yalnız bir kez geri alınabildiği için parçalar **tek** `revert` işlemini sürdürür: `resumeOperation` bugün yalnız `import` kabul eder, bu iş onu `revert` için de açar.
 - [ ] Yarım kalan yükleme (bağlantı koptu, sunucu kapandı) işlem listesinde ve yükleme ekranında yarım olarak görünür, bitmiş gibi değil; aynı kişi kaldığı yerden sürdürür ya da geri alır. Tekrar gelen parça ikinci kez yazılmaz.
 - [ ] Yükleyen kişi projeden çıkarılırsa ya da firması değişirse yükleme sürdürülemez; yetkili başka kişi yazılan bölümü geri alabilir.
+- [ ] Yükleme sürerken projenin tanımı değişirse (rol değişikliği dahil) sonraki parça yazılmaz ve kişiye nedeni söylenir (`definition_changed`); yazılan bölüm geri alınabilir, kalan satırlar yeni yükleme olarak yeni tanımla denetlenir (karar 0019 §4).
 - [ ] Aralıksız süren yükleme sırasında istenen geri alma yüklemenin bitmesini beklemez: parçalar arasında araya girer ve kalan parçalar yazılmaz.
 - [ ] Yükleme ve geri alınması projenin sırasını 5 saniyeden uzun tutmaz; süre 5.000 satırla ölçülür. Tutarsa o projede üye değişikliği 503 alır ve yeni yazmalar bekler (karar 0018): yükleme o zaman parçalara bölünür ya da kendi yolunu tasarlar. İlk hız denemesinde 5.000 satır 1,5 saniye sürmüştü (`docs/04`), yani bölme kararı ölçümle verilir.
 

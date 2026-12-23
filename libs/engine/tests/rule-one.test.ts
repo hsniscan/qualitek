@@ -13,19 +13,27 @@ type Reasons = Readonly<Record<string, string>>
  * Plain words a package uses as an id and the source for something of its own. Only words that say nothing about a
  * trade belong here, each with what it is in the source; one that is no longer needed fails the test.
  */
+const FIELD_TYPE = 'a type of field in the schema'
 const ENGINE_WORDS: Reasons = {
   action: 'what a grant is for',
   actions: 'what a role may do with a record type',
   active: 'the roles that count',
   change: 'what is asked for, and what happens to a role',
-  closed: 'fields left out on one row',
+  closed: 'fields left out on one row, and fields nobody writes',
+  date: FIELD_TYPE,
   description: 'a part of a role in the schema',
+  drawing: FIELD_TYPE,
+  file: FIELD_TYPE,
   inspection_plans: 'the key the schema keeps among the workflows',
   kind: 'which variant of a type of the engine it is',
+  location: FIELD_TYPE,
+  name: 'of a field, while its record type is read',
   owner: 'the party a record belongs to, whatever its field is called',
+  percent: 'a way to add up in the schema',
   position: 'the column that orders the links of a field',
   scope: 'which records a role reaches',
   source: 'how a value of a condition begins that reads the record a rule started from',
+  test: 'of a regular expression, a name of JavaScript',
   value: 'one kind of field',
 }
 const ACCOUNT = 'the state of an account, a membership or an invitation'

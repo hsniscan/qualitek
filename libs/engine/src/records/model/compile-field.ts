@@ -1,0 +1,308 @@
+/** One field of a definition as the record functions read it, and what is wrong with it (decision 0019 §2). */
+import type { AccessField, JsonObject, JsonValue } from '@qualitek/definition'
+import { arr, entries, get, has, isObject, strings } from '@qualitek/definition/json'
+import { compileCondition } from './condition.ts'
+import { frozenMap } from './frozen.ts'
+import { LIMITS } from './limits.ts'
+import { readNumberPattern } from './number-pattern.ts'
+import type {
+  ClosedField,
+  LinkField,
+  NotReady,
+  PartFields,
+  ReadAs,
+  RecordField,
+  TableField,
+  ValueField,
+} from './types.ts'
+import { checkValue, isEmpty } from './values.ts'
+
+/** What the fields of a record type are read with. */
+export interface FieldContext {
+  readonly settings: JsonObject
+  readonly optionLists: JsonObject
+  readonly typeIds: ReadonlySet<string>
+  /** Key fields of the record type. */
+  readonly key: readonly string[]
+  /** Names of the fields beside it when the field is in a group; null outside one. */
+  readonly siblings: ReadonlySet<string> | null
+  /** It stands in a link or a table row. */
+  readonly inContainer: boolean
+}
+
+export interface FieldProblem {
+  readonly path: string
+  readonly reason: NotReady
+}
+
+export interface CompiledOne<T> {
+  readonly field: T
+  readonly problems: readonly FieldProblem[]
+}
+
+type Base = Pick<ValueField, 'path' | 'required' | 'visibleWhen'>
+
+const numberOf = (def: JsonValue, key: string): number | null => {
+  const value = get(def, key)
+  return typeof value === 'number' ? value : null
+}
+
+/** An id as the definition writes it; '' where there is none. */
+const textOf = (value: JsonValue | undefined): string => (typeof value === 'string' ? value : '')
+
+const isTrue = (def: JsonValue, key: string): boolean => get(def, key) === true
+
+function baseOf(ctx: FieldContext, path: string, def: JsonValue): Base {
+  const when = get(def, 'visible_when') ?? null
+  const place = { settings: ctx.settings, siblings: ctx.siblings ?? new Set<string>() }
+  const visibleWhen = when === null ? null : compileCondition(when, place)
+  return { path, required: isTrue(def, 'required'), visibleWhen }
+}
+
+const only = <T>(field: T): CompiledOne<T> => ({ field, problems: [] })
+const flawed = <T extends { readonly path: string }>(
+  field: T,
+  reason: NotReady,
+): CompiledOne<T> => ({ field, problems: [{ path: field.path, reason }] })
+
+// ----------------------------------------------------------------------------- fields no request writes
+/** By the type of the value (AccessField.type); anything else is compared as it comes. */
+const READ_AS: Readonly<Record<string, ReadAs>> = {
+  _state: 'choice',
+  boolean: 'boolean',
+  choice: 'choice',
+  date: 'date',
+  datetime: 'datetime',
+  drawing: null,
+  file: null,
+  link: null,
+  location: null,
+  long_text: 'text',
+  number: 'number',
+  party: 'party',
+  photo: null,
+  range: null,
+  sequence: 'text',
+  table: null,
+  text: 'text',
+  user: 'user',
+}
+const NUMERIC = ['count', 'sum', 'avg', 'percent', 'count_distinct']
+
+function readAsOf({ type }: AccessField, def: JsonValue): ReadAs {
+  if (type !== undefined && Object.hasOwn(READ_AS, type)) return READ_AS[type] ?? null
+  if (type === 'computed' && has(def, 'options')) return 'choice'
+  return NUMERIC.includes(textOf(get(def, 'aggregate'))) ? 'number' : 'any'
+}
+
+function closed(
+  access: AccessField,
+  def: JsonValue,
+  code: ClosedField['code'],
+): CompiledOne<ClosedField> {
+  const pattern = get(def, 'type') === 'sequence' ? get(def, 'pattern') : undefined
+  const numbered = typeof pattern === 'string' ? readNumberPattern(pattern) : null
+  const field: ClosedField = {
+    type: 'closed',
+    code,
+    readAs: readAsOf(access, def),
+    numbered,
+    path: access.path,
+    required: false,
+    visibleWhen: null,
+  }
+  return pattern !== undefined && numbered === null ? flawed(field, 'number_pattern') : only(field)
+}
+
+// ----------------------------------------------------------------------------- fields that hold a value
+/** Null: the pattern cannot be read. */
+function regexpOf(def: JsonValue): RegExp | null | undefined {
+  const pattern = get(def, 'pattern')
+  if (typeof pattern !== 'string') return undefined
+  try {
+    return Object.freeze(new RegExp(pattern, 'u'))
+  } catch {
+    // reported by the caller as a problem of the type
+    return null
+  }
+}
+
+function textField(
+  ctx: FieldContext,
+  base: Base,
+  def: JsonValue,
+  type: 'text' | 'long_text',
+): CompiledOne<ValueField> {
+  const pattern = regexpOf(def)
+  const field: ValueField = {
+    ...base,
+    type,
+    max: type === 'text' ? LIMITS.text : LIMITS.longText,
+    inKey: ctx.key.includes(base.path),
+    pattern: pattern ?? null,
+    preset: null,
+  }
+  return pattern === null ? flawed(field, 'pattern') : only(field)
+}
+
+function choiceField(ctx: FieldContext, base: Base, def: JsonValue): CompiledOne<ValueField> {
+  const list = get(ctx.optionLists, textOf(get(def, 'options')))
+  const items = arr(get(list, 'items')).toSorted(
+    (a, b) => (numberOf(a, 'order') ?? 0) - (numberOf(b, 'order') ?? 0),
+  )
+  const options = items.map(
+    (item) => [textOf(get(item, 'id')), get(item, 'active') !== false] as const,
+  )
+  const field: ValueField = {
+    ...base,
+    type: 'choice',
+    many: isTrue(def, 'many'),
+    options: frozenMap(options),
+    preset: null,
+  }
+  return list === undefined ? flawed(field, 'option_list') : only(field)
+}
+
+function valueField(ctx: FieldContext, base: Base, def: JsonValue): CompiledOne<ValueField> | null {
+  const type = get(def, 'type')
+  const decimals = numberOf(def, 'decimals')
+  const preset = null
+  switch (type) {
+    case 'text':
+    case 'long_text':
+      return textField(ctx, base, def, type)
+    case 'number': {
+      const [min, max] = [numberOf(def, 'min'), numberOf(def, 'max')]
+      return only({ ...base, type, min, max, decimals, preset })
+    }
+    case 'date':
+    case 'datetime':
+    case 'boolean':
+    case 'party':
+      return only({ ...base, type, preset })
+    case 'choice':
+      return choiceField(ctx, base, def)
+    case 'user': {
+      const roles = has(def, 'roles') ? Object.freeze(strings(get(def, 'roles'))) : null
+      return only({ ...base, type, roles, preset })
+    }
+    case 'range':
+      return only({ ...base, type, decimals, preset })
+    case 'file':
+    case 'photo':
+      return only({ ...base, type: 'file', many: isTrue(def, 'many'), preset })
+    default:
+      return null
+  }
+}
+
+/** A default is a constant and passes the check of its field; the id of a person or a party is none. */
+function withPreset(made: CompiledOne<ValueField>, def: JsonValue): CompiledOne<ValueField> {
+  const { field, problems } = made
+  const raw = get(def, 'default')
+  if (isEmpty(raw)) return made
+  const checked = checkValue(field, raw, undefined)
+  const isId = field.type === 'party' || field.type === 'user'
+  if ('code' in checked || isId) {
+    // an option taken out of use must not stop everybody from opening records
+    const reason =
+      'code' in checked && checked.code === 'inactive_option' ? 'default_inactive' : 'default'
+    return { field, problems: [...problems, { path: field.path, reason }] }
+  }
+  return { field: { ...field, preset: checked.value }, problems }
+}
+
+// ----------------------------------------------------------------------------- fields with fields inside
+/** The fields inside one: a part of it that cannot be kept is closed, and the rest goes on. */
+function insideOf(
+  ctx: FieldContext,
+  inner: AccessField['inner'],
+  defs: JsonObject,
+): CompiledOne<PartFields> {
+  const made = [...inner].map(
+    ([name, part]) => [name, compilePart({ ...ctx, inContainer: true }, part, defs[name])] as const,
+  )
+  return {
+    field: frozenMap(made.map(([name, { field }]) => [name, field])),
+    problems: made.flatMap(([, { problems }]) => problems),
+  }
+}
+
+function linkField(
+  ctx: FieldContext,
+  access: AccessField,
+  base: Base,
+  def: JsonValue,
+): CompiledOne<LinkField> {
+  const defs = get(def, 'through')
+  const { field: through, problems } = insideOf(ctx, access.inner, isObject(defs) ? defs : {})
+  const field: LinkField = {
+    ...base,
+    type: 'link',
+    to: access.to ?? '',
+    many: isTrue(def, 'many'),
+    max: numberOf(def, 'max'),
+    slots: isTrue(def, 'slots'),
+    through,
+  }
+  const target = ctx.typeIds.has(field.to) ? [] : flawed(field, 'link_target').problems
+  return { field, problems: [...problems, ...target] }
+}
+
+function tableField(
+  ctx: FieldContext,
+  access: AccessField,
+  base: Base,
+  def: JsonValue,
+): CompiledOne<TableField> {
+  const defs = get(def, 'columns')
+  const { field: columns, problems } = insideOf(ctx, access.inner, isObject(defs) ? defs : {})
+  const over = get(get(def, 'rows'), 'over')
+  const list = over === undefined ? undefined : get(ctx.optionLists, textOf(over))
+  const rows =
+    over === undefined
+      ? null
+      : Object.freeze(arr(get(list, 'items')).map((item) => textOf(get(item, 'id'))))
+  const field: TableField = { ...base, type: 'table', rows, columns }
+  const missing = over !== undefined && list === undefined
+  return {
+    field,
+    problems: missing ? [...problems, { path: field.path, reason: 'option_list' }] : problems,
+  }
+}
+
+/** A field inside a group, a link or a table: a link or a table in there cannot be kept. */
+export function compilePart(
+  ctx: FieldContext,
+  access: AccessField,
+  def: JsonValue | undefined,
+): CompiledOne<ValueField | ClosedField> {
+  const known = def ?? {}
+  if (access.engineWritten) {
+    // numbers are counted by record type and field; inside another field nobody counts them
+    const inside = ctx.siblings !== null || ctx.inContainer
+    const counted = inside && get(known, 'type') === 'sequence'
+    return closed(access, known, counted ? 'not_supported' : 'field_read_only')
+  }
+  const made = valueField(ctx, baseOf(ctx, access.path, known), known)
+  return made === null ? closed(access, known, 'not_supported') : withPreset(made, known)
+}
+
+/** A field of the record type itself. `def` undefined: the engine adds it. */
+export function compileField(
+  ctx: FieldContext,
+  access: AccessField,
+  def: JsonValue | undefined,
+): CompiledOne<Exclude<RecordField, { type: 'group' }>> {
+  const type = get(def, 'type')
+  if (def === undefined || access.engineWritten || (type !== 'link' && type !== 'table'))
+    return compilePart(ctx, access, def)
+  const base = baseOf(ctx, access.path, def)
+  const made =
+    type === 'link' ? linkField(ctx, access, base, def) : tableField(ctx, access, base, def)
+  const preset = isEmpty(get(def, 'default')) ? [] : flawed(made.field, 'default').problems
+  return { field: made.field, problems: [...made.problems, ...preset] }
+}
+
+export const defsOf = (def: JsonValue | undefined, key: string): JsonObject =>
+  Object.fromEntries(entries(get(def, key)))

@@ -1,5 +1,5 @@
 /** The words of the access layer (decision 0014 §1, §2, §6). Types only, apart from the list of actions. */
-import type { AccessStep } from '@qualitek/definition'
+import type { AccessStep, Holds } from '@qualitek/definition'
 import type { RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
 import type { CompiledMenu, MenuProblem } from './menu-compile.ts'
 
@@ -176,6 +176,8 @@ export interface CompiledField {
   /** Of a link: it is worked out (a rollup) and not stored as links. */
   readonly engineWritten: boolean
   readonly to: string | undefined
+  /** The value is the id of a person or of a party: nobody is given it as it stands (decision 0019 §7). */
+  readonly holds: Holds | undefined
   readonly items: ReadonlySet<string>
   readonly inner: ReadonlyMap<string, CompiledField>
 }
