@@ -193,6 +193,30 @@ test('a role that is needed stays, and the page says where (step 5)', async ({ v
   await expect(role).toContainText('Fit-up ve kaynak muayenesi › Kaynak muayenesi')
 })
 
+test('a link shows no right to change it where the role does not see its records', async ({
+  visitor,
+}) => {
+  const owner = await visitor()
+  const { page } = owner
+  await openRoles(owner)
+  const role = await openRole(page, 'Üçüncü taraf muayene')
+  await role.getByRole('searchbox').fill('uygunsuzluk')
+  await role.getByRole('button', { name: /^Gözlem \/ uygunsuzluk Alanlar/ }).click()
+  for (const [name, table] of [
+    ['Hat', 'Hat'],
+    ['İzometri', 'İzometri'],
+  ] as const) {
+    const change = box(page, `${name}: değiştirme`)
+    await expect(change).not.toBeChecked()
+    await expect(change).toBeDisabled()
+    await expect(change).toHaveAccessibleDescription(
+      new RegExp(`rol “${table}” tablosunu görmediği için`),
+    )
+  }
+  // Nothing was changed by showing it so.
+  await expect(button(page, 'Kaydet')).toBeHidden()
+})
+
 test('a project manager meets locked roles, and what only the owner undoes (step 6)', async ({
   visitor,
 }) => {

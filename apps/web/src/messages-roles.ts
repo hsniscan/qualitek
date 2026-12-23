@@ -106,6 +106,9 @@ export const rolesTr = {
   roles_field_platform: 'Program yazar',
   roles_field_listed: 'Yalnız seçilen roller değiştirir',
   roles_field_needs_update: 'Önce tablonun “Değiştirme” kutusunu açın',
+  roles_field_needs_target: 'Önce “{type}” tablosunun “{box}” kutusunu açın',
+  roles_field_target_unseen:
+    'Yetkisi kayıtlı, ama rol “{type}” tablosunu görmediği için şimdi değiştiremez; o tablonun “{box}” kutusu açılınca değiştirebilir',
   roles_field_last_writer: 'Bu alanı değiştirebilen tek rol budur; çıkarılamaz.',
   roles_fields_named_hint:
     'Bu tabloda yalnız işaretli alanlar görünür. Sonradan eklenen alan gizli başlar.',
@@ -397,6 +400,9 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
   roles_field_platform: 'Filled in by the program',
   roles_field_listed: 'Changed by chosen roles only',
   roles_field_needs_update: 'Tick “Change” for the table first',
+  roles_field_needs_target: 'Tick “{box}” for “{type}” first',
+  roles_field_target_unseen:
+    'The right is saved, but the role does not see “{type}”, so it cannot change this now; it can once “{box}” is ticked there',
   roles_field_last_writer:
     'This is the only role that can change the field; it cannot be taken out.',
   roles_fields_named_hint:

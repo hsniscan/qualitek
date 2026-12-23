@@ -3,7 +3,9 @@ import { CannotGive, RightBox } from './boxes.tsx'
 import { shareOf, type Share } from './closing.ts'
 import {
   namesWhatIsSeen,
+  hasModule,
   sees,
+  unseenTarget,
   waitsForUpdate,
   withSeen,
   withWritten,
@@ -92,10 +94,40 @@ function shareSeen({ rights, type, field, part }: FieldRowProps): Share {
   return isSeen ? shareOf(seen + 1, field.parts.length + 1) : 'none'
 }
 
+/** What the role can change as things stand, whatever is saved for a link it has no use of. */
 function shareWritten({ rights, type, field, part }: FieldRowProps): Share {
   const own = part === field ? field.parts.filter(({ writers }) => writers !== 'platform') : []
   const all = own.length === 0 ? [part] : own
-  return shareOf(all.filter((one) => writes(rights, type.id, one)).length, all.length)
+  const open = all.filter(
+    (one) => writes(rights, type.id, one) && unseenTarget(rights, field, one) === null,
+  )
+  return shareOf(open.length, all.length)
+}
+
+/** Why the box for writing stays closed whatever the person may give, or what is special about it. */
+function writingNote(
+  props: FieldRowProps,
+  last: boolean,
+): { text: string; closes: boolean } | null {
+  const { t, names, roles, rights, type, field, part } = props
+  if (waitsForUpdate(rights, type.id, part)) {
+    return { text: t('roles_field_needs_update'), closes: true }
+  }
+  const target = unseenTarget(rights, field, part)
+  if (target !== null) {
+    const module = roles.types.find(({ id }) => id === target)?.module ?? null
+    const about = {
+      type: names.type(target),
+      box: t(hasModule(rights, module) ? 'roles_action_read' : 'roles_action_linked'),
+    }
+    const isSaved = writes(rights, type.id, part)
+    return {
+      text: t(isSaved ? 'roles_field_target_unseen' : 'roles_field_needs_target', about),
+      closes: true,
+    }
+  }
+  if (part.writers !== 'listed') return null
+  return { text: t(last ? 'roles_field_last_writer' : 'roles_field_listed'), closes: last }
 }
 
 function FieldRow(props: FieldRowProps): ReactElement {
@@ -103,22 +135,14 @@ function FieldRow(props: FieldRowProps): ReactElement {
   const name = part === field ? names.fieldPart(part) : names.field(type.id, part.path)
   const infoId = `field-${type.id}-${part.path}`
   const written = shareWritten(props)
-  const waits = waitsForUpdate(rights, type.id, part)
   const last = closing.lastWriter(type.id, part.path) && written === 'all'
   // A group whose parts are all filled in by the program has nothing to change either.
   const isPlatform = isFilledIn(part)
+  const note = isPlatform || !canWrite ? null : writingNote(props, last)
   const info = [
     part.alwaysSeen ? t('roles_field_always_seen') : null,
     isPlatform && canWrite ? t('roles_field_platform') : null,
-    part.writers === 'listed' && canWrite
-      ? t(
-          waits
-            ? 'roles_field_needs_update'
-            : last
-              ? 'roles_field_last_writer'
-              : 'roles_field_listed',
-        )
-      : null,
+    note?.text ?? null,
   ].filter((text) => text !== null)
   const about = info.length === 0 ? undefined : infoId
   return (
@@ -150,7 +174,8 @@ function FieldRow(props: FieldRowProps): ReactElement {
           name={t('roles_field_box_written', { field: name })}
           share={written}
           closedBy={
-            closing.all ?? (waits || last ? infoId : closing.writing(type.id, part) ? reason : null)
+            closing.all ??
+            (note?.closes === true ? infoId : closing.writing(type.id, part) ? reason : null)
           }
           describedBy={about}
           onChange={(on) => {

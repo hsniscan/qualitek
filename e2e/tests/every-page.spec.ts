@@ -175,6 +175,36 @@ test('the bar for saving covers nothing that has the focus, on a low phone eithe
   expect(covered.filter((one) => one !== null)).toEqual([])
 })
 
+test('the last of fifty roles is reached without the end of the page', async ({ visitor }) => {
+  const owner = await visitor({ viewport: { width: 1280, height: 720 } })
+  const { page } = owner
+  await register(owner, person('Çok Rollü Sahip'))
+  const project = await openProject(owner, { account: 'Çok Yapı', project: 'Çok Rollü Proje' })
+  await page.route('**/api/projects/*/roles', async (route) => {
+    const answer = await route.fetch()
+    const body = (await answer.json()) as { data: { roles: { id: string }[] } }
+    const { roles } = body.data
+    const more = Array.from({ length: 50 - roles.length }, (_, n) => ({
+      ...roles[0],
+      id: `made_up_${String(n)}`,
+      label: { tr: `Zemin rolü ${String(n + 10)}`, en: `Zemin ${String(n + 10)}` },
+    }))
+    const data = { ...body.data, roles: [...roles, ...more] }
+    await route.fulfill({ response: answer, json: { ...body, data } })
+  })
+  await page.goto(`/projects/${project.projectId}/roles`)
+  const list = page.getByRole('list', { name: 'Projedeki roller' })
+  await expect(list.getByRole('button')).toHaveCount(50)
+  const heights = await list.evaluate((one) => [one.clientHeight, one.scrollHeight] as const)
+  expect(heights[0]).toBeLessThanOrEqual(720)
+  expect(heights[1]).toBeGreaterThan(heights[0])
+  await list.evaluate((one) => {
+    one.scrollIntoView({ block: 'start' })
+    one.scrollTop = one.scrollHeight
+  })
+  await expect(list.getByRole('button').last()).toBeInViewport({ ratio: 1 })
+})
+
 test('an invitation can be made with the keyboard alone', async ({ visitor }) => {
   const owner = await visitor()
   const { page } = owner
