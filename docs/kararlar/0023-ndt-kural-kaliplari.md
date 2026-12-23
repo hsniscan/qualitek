@@ -1,6 +1,6 @@
 # 0023: NDT kural sayfası
 
-Durum: **taslak** (23 Aralık 2026). Proje sahibinin sözüyle sadeleşti: "NDT kuralları kısmını oluştur ama şu anda hazır kurallar olmasın, oluşturulabilir olsun; ileride hazır kuralları ekleriz, şimdi değil."
+Durum: **proje sahibi taslağı onayladı** ("şu an için uygun", 23 Aralık 2026); kodlanıyor. Onun sözüyle sadeleşti: "NDT kuralları kısmını oluştur ama şu anda hazır kurallar olmasın, oluşturulabilir olsun; ileride hazır kuralları ekleriz, şimdi değil."
 
 Belge iki bölümdür: **bugün yapılan** (boş gelen sayfa, elle kural) ve **sonraya kalan** (standartlardan hazır kurallar; araştırması ve tasarımı sondadır). Gruba ait oran, yöntemler ve sayım karar 0022 §7'dedir.
 
@@ -39,7 +39,7 @@ Satırın solunda **hangi kaynaklar**, sağında **her yöntemin oranı** durur.
 
 - **Her yöntemde yüksek oran geçer.** Bir kural yalnız VT %100, öteki yalnız RT %10 diyorsa kaynak ikisini de alır. İkisi de RT yazıyorsa yükseği alınır ve kaynağın grubu o kuraldır; oranlar eşitse küçük numara.
 - Pencere, ortak kaynağı olabilecek kuralları yazarken söyler, engellemez. En azı en çoğundan büyük olan ya da hiç oranı olmayan kural pencereden kaydedilmez; tablodan ya da Excel'den böyle girilmişse satırda uyarı durur.
-- **Kural uymayan** yöntemde NDT oranı **boş** kalır, 0 yazılmaz. Weld log'da "Kuralı olmayan weld'ler" hazır süzgeci onları toplar. VT ayrıdır: kural yoksa %100 kalır (0022 §7).
+- **Kural uymayan** yöntemde NDT oranı **boş** kalır, 0 yazılmaz. Weld log'da "Kuralı olmayan kaynaklar" hazır süzgeci onları toplar. VT ayrıdır: kural yoksa %100 kalır (0022 §7).
 - RT, UT ve PAUT'un birbirinin yerine geçmesi kuralı değil **sayımı** etkiler; 0022'deki gibi kalır.
 
 ### 3. Sayfa
@@ -47,13 +47,13 @@ Satırın solunda **hangi kaynaklar**, sağında **her yöntemin oranı** durur.
 Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-taslak/`, depo dışında).
 
 - **Boş sayfa** ne işe yaradığını iki cümleyle söyler ve "Kural ekle" düğmesini taşır.
-- **Ekleme penceresi:** üstte ölçütler, altında oranlar, en altta kuralın **düz cümlesi**: "BW ve GW weld'lerde, 2 inç ve üstünde: RT %10". Cümle yazdıkça değişir; yanlış seçim burada fark edilir.
+- **Ekleme penceresi:** üstte ölçütler, altında oranlar, en altta kuralın **düz cümlesi**: "BW ve GW kaynaklarında, 2 inç ve üstünde: RT %10". Cümle yazdıkça değişir; yanlış seçim burada fark edilir.
 - "Kaydet ve yenisini ekle" pencereyi boşaltıp açık bırakır. Aynı pencere satırı değiştirmek için de açılır.
 - Telefonda aynı alanlar tam ekrandır; cümle ve "Kaydet" altta durur.
-- Üstteki uyarı ("Bu kurallar henüz weld'lere uygulanmıyor") NK-4 gelince kalkar.
-- **Dil** (proje sahibi, 23 Aralık 2026): Türkçe ekranda sektör terimleri İngilizcedir; düğmeler, açıklama cümleleri ve "NDT oranı" Türkçedir.
+- Üstteki uyarı ("Bu kurallar henüz kaynaklara uygulanmıyor") NK-4 gelince kalkar.
+- **Dil** (proje sahibi, 23 Aralık 2026): sütun, sayfa ve liste adları İngilizcedir (Weld type, Piping class, BW). Cümle, uyarı ve açıklama düz Türkçedir ve içinde Türkçe ek almış İngilizce kelime bulunmaz: "kaynaklarda" yazılır, "weld'lerde" yazılmaz. Pencerenin ilk başlığı "Hangi kaynaklar"dır.
 
-**Motor "NDT" bilmez** (kural 1). Pencere, kayıt türünün `form` görünümüdür. Cümle ve "Hepsi" yazısı tanımdan gelir: alanda `empty_label`; görünümde `reads_as` (her ölçüt için iki dilde kalıp: "{} weld'lerde", "{} inç ve üstünde"), seçenekte kısa ad. Türkçe ek programa bırakılmaz.
+**Motor "NDT" bilmez** (kural 1). Pencere, kayıt türünün `form` görünümüdür. Cümle ve "Hepsi" yazısı tanımdan gelir: alanda `empty_label`; görünümde `reads_as` (her ölçüt için iki dilde kalıp: "{weld_types} kaynaklarında", "{size_min} inç ve üstünde"), seçenekte kısa ad (`short`). Türkçe ek programa bırakılmaz. Cümleyi motordaki tek saf işlev kurar; ekran da sunucu da onu çağırır. Okuyan, cümlenin söyleyebileceği alanlardan birini göremiyorsa cümle hiç kurulmaz: eksik cümle yanlış okunurdu ("Bütün kaynaklarda") ve gizli alanı ele verirdi.
 
 ### 4. Tanım değişiklikleri (`piping` 1.4.0)
 
@@ -70,7 +70,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 - Şemada: `match` biçimleri; `prefer` (her yazılan değer için ayrı sorulur, boş değer aday değildir); `lookup.{method}` yolu; `empty_label`, `reads_as`, seçeneğin kısa adı. İki doğrulayıcı ve `docs/03` ile birlikte.
 - `ndt_rule`: yukarıdaki alanlar; oranlar `ndt_methods` üstünde alan grubu (`rates`), VT ayrı alan; anahtar `rule_no`. `ndt_rule_import` yeni sütunlara göre yazılır. Kuralın `on` listesi her ölçütün değişmesini sayar.
-- **Denendi:** alanlar geçici bir tanımda yazıldı. Kayıt modeli türü yazılabilir buldu, sayfanın tanımı bütün sütunları verdi. Doğrulayıcının itirazı yalnız `ndt_requirement` kuralının `lookup` yazımınaydı; şema eki orada gerekir. `empty_label` ve `reads_as` denenmedi.
+- **Denendi:** alanlar geçici bir tanımda yazıldı. Kayıt modeli türü yazılabilir buldu, sayfanın tanımı bütün sütunları verdi. Doğrulayıcının itirazı yalnız `ndt_requirement` kuralının `lookup` yazımınaydı. Şema eki, `empty_label` ve `reads_as` ile birlikte NK-1'de yazıldı ve uydurma bir kural tablosuyla sınandı; paketin alanları 1.4.0 ile gelir.
 - **Ölçütler 1.5.0'dan 1.4.0'a alınır.** Sonraya bırakılsaydı 1.4.0 ile kurulan projede çap yazılamaz ve sonradan da eklenemezdi: kurulu proje yükselmez.
 
 **Karar 0022'de değişenler:** aralığın alt ucu da **dahildir** ("2 inç ve üstü"; sınırda iki kural uyarsa yüksek oran geçer); kural numarası `NDT-001`; VT için ikinci tanım kuralı gerekmez; ölçütler ve eşleşme 1.4.0'dadır; hazır kurallar hiçbir sürümde değildir.
@@ -102,7 +102,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 - Yalnız `lookup` ile bulduğu değeri yazan kuralları çalıştırır; koşul, adım ve engelleme kuralları Faz 2'de kalır. "Kurallar çalışıyor" bilgisi (`RUNS.rules`) bunun için ikiye ayrılır.
 - **Yeni açılan ya da ölçütü değişen kaynakta** oran aynı işlemde yazılır (`by_engine`).
-- **Kural eklenince, değişince, silinince** duran kaynaklar kendiliğinden değişmez, sorulur: "Bu değişiklik 340 weld'in NDT oranını değiştirir. Uygulansın mı?" Uygulama tek işlemdir ve geri alınır.
+- **Kural eklenince, değişince, silinince** duran kaynaklar kendiliğinden değişmez, sorulur: "340 kaynağın NDT oranı değişecek. Uygulansın mı?" Uygulama tek işlemdir ve geri alınır.
 - Elle ya da Excel'den yazılmış oranın (kural numarası boş) üstüne **yazılmaz**; önizleme onları ayrıca sayar.
 - Önizlemedeki adet bütün projenin adedidir: yalnız kapsamı `all` olan role söylenir.
 - **Sınır:** geri alma bugün 10.000 kayıttır (karar 0019 §4). Daha çok kaynağı değiştiren uygulama İş 8'in parçalı yolunu bekler; o güne kadar reddedilir.
@@ -125,10 +125,12 @@ Her biri bir testle ve bir bozmayla kapanır.
 | N8 | Elle yazılmış oran değişmez; uygulama tek işlemdir, geri alınınca oran ve kural numarası birlikte döner | NK-4 |
 | N9 | Dar kapsamlı rol, uygulamadan öteki firmanın kaynak sayısını öğrenemez | NK-4 |
 
-## Sorular
+## Cevaplanan sorular
 
-1. **Kural satırı resimdeki gibi olsun mu:** solda hangi weld'ler, sağda VT, MT/PT, RT, UT ve PAUT oranları yan yana? *Önerim: evet.* Öteki yol her yöntem için ayrı satırdır; aynı ölçütler tekrar tekrar yazılır.
-2. **Ölçütler yeter mi:** weld type, diameter, wall thickness, piping class, fluid? *Önerim: evet.* 84. kararda anılan hizmet sınıfı ve malzeme hazır kurallarla gelir; o güne kadar piping class aynı işi görür.
+Proje sahibi taslak resimlere baktı ve 23 Aralık 2026'da "şu an için uygun" dedi. Açık soru kalmadı.
+
+1. **Kural satırı resimdeki gibidir:** solda hangi kaynaklar, sağda VT, MT/PT, RT, UT ve PAUT oranları yan yana. Öteki yol her yöntem için ayrı satırdı; aynı ölçütler tekrar tekrar yazılırdı.
+2. **Ölçütler:** weld type, diameter, wall thickness, piping class, fluid. 84. kararda anılan hizmet sınıfı ve malzeme hazır kurallarla gelir; o güne kadar piping class aynı işi görür.
 
 ## Vazgeçilen seçenekler
 
