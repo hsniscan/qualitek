@@ -26,6 +26,8 @@ export const projectTr = {
   module_waiting_text:
     '“{name}” projenizin kurulumunda var, ama programda ekranı henüz yok. Şimdilik burada kayıt görülemez ve girilemez.',
 
+  table_add: 'Kayıt ekle',
+  table_add_failed: 'Pencere açılamadı. Bağlantınızı denetleyip yeniden deneyin.',
   table_waits_steps:
     'Bu liste muayene adımlarına göre süzülür. Adımlar henüz programda yok; liste şimdilik doğru ayrılmaz.',
   table_waits_rules:
@@ -59,6 +61,8 @@ export const projectEn: Readonly<Record<keyof typeof projectTr, string>> = {
   module_waiting_text:
     '“{name}” is part of your project’s installation, but the program does not have its screen yet. For now, records can be neither seen nor entered here.',
 
+  table_add: 'Add a record',
+  table_add_failed: 'The window could not be opened. Check your connection and try again.',
   table_waits_steps:
     'This list is filtered by the inspection steps. They are not in the program yet; for now the list is not sorted out correctly.',
   table_waits_rules:

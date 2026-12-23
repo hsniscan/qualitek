@@ -1,4 +1,4 @@
-import type { Sentence } from '@qualitek/engine/records'
+import type { JsonObject, LookupMatch, Sentence } from '@qualitek/engine/records'
 
 // What the window of a record is drawn from (decision 0023, section 3): the `form` view of a kind of
 // record as one person is given it. A field that is closed to the person is not in it. The window
@@ -78,6 +78,15 @@ export interface FormDefinition {
   readonly oneOf: readonly string[]
   /** 'reads_as' of the view; null: it has none, or could say a field that is closed to the person. */
   readonly sentence: Sentence | null
+  /** How rules look such records up: which others can fit the same record as this one (overlap-text.ts). */
+  readonly lookups: readonly LookupMatch[]
+}
+
+/** A record of this kind that is there already, as far as the rules look at it. */
+export interface OtherRow {
+  readonly id: string
+  readonly key: string | null
+  readonly values: JsonObject
 }
 
 /** What stands in a field: a text as it was typed, or the options that are chosen. */

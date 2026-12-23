@@ -11,6 +11,8 @@ export interface InstallationOptions {
    * without loosening it: a file that needs more people than that is two files.
    */
   readonly installationName: string
+  /** A folder of made-up packages (MADE_UP_PACKAGES) in the place of the ready ones. */
+  readonly packagesFolder: string | null
 }
 
 interface WorkerFixtures extends InstallationOptions {
@@ -25,12 +27,13 @@ interface TestFixtures {
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   installationName: ['', { option: true, scope: 'worker' }],
+  packagesFolder: [null, { option: true, scope: 'worker' }],
   installation: [
-    async ({ installationName }, use) => {
+    async ({ installationName, packagesFolder }, use) => {
       if (installationName === '') {
         throw new Error("Name the file's installation: test.use({ installationName: '…' })")
       }
-      const installation = await openInstallation(installationName)
+      const installation = await openInstallation(installationName, packagesFolder)
       await use(installation)
       await installation.close()
     },

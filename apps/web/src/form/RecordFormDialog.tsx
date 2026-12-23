@@ -14,8 +14,9 @@ import { canSay, sayDraft } from './draft.ts'
 import { FormSections } from './FormSections.tsx'
 import { partId } from './ids.ts'
 import { formText, type FormMessageKey } from './messages-form.ts'
+import { overlapText } from './overlap-text.ts'
 import { reasonText, unplacedText } from './reason.ts'
-import type { FormDefinition } from './types.ts'
+import type { FormDefinition, OtherRow } from './types.ts'
 import { useRecordForm, type FocusOn, type SaveRecord } from './use-record-form.ts'
 import { saveText } from './value-reader.ts'
 
@@ -24,11 +25,14 @@ export interface RecordFormDialogProps {
   readonly form: FormDefinition
   /** Sends one record; the page refreshes what it shows once this says `ok`. */
   readonly save: SaveRecord
+  /** Those of its kind that are there, so that it can be said which of them it meets; none while they are not read. */
+  readonly others?: readonly OtherRow[]
   /** `mayBeSaved`: no `ok` came, but something may stand in the table now: the page looks again. */
   readonly onClose: (mayBeSaved: boolean) => void
 }
 
 const BOXES = 'input, select, textarea, .form-list-button'
+const NO_ROWS: readonly OtherRow[] = []
 const WRONG = '[aria-invalid="true"], .form-list-wrong'
 
 function moveFocus(sheet: HTMLElement, focus: FocusOn): void {
@@ -58,7 +62,7 @@ function ignoreHeldEnter(event: KeyboardEvent): void {
  * What was typed is not lost without a question: not by Escape, not by "Vazgeç", not by a failed save.
  */
 export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
-  const { locale, form, save, onClose } = props
+  const { locale, form, save, others = NO_ROWS, onClose } = props
   const state = useRecordForm(locale, form, save, onClose)
   const { pending, focus, entered, read, isDirty } = state
   const isUnknown = state.unsettled === 'unknown'
@@ -106,6 +110,8 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   const isSaid = canSay(form)
   const reason = reasonText(form, state, locale)
   const sentence = isSaid && reason === null ? sayDraft(form, read, locale) : null
+  const overlap = overlapText(form, { draft: entered.draft, read, others }, locale)
+  const meets = overlap === null ? null : <p className="form-help form-overlap">{overlap}</p>
   const failure =
     entered.failure === null ? unplacedText(form, state, locale) : saveText(entered.failure, locale)
   const saveBy = {
@@ -168,8 +174,11 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
               <p className={sentence === null ? 'form-help' : 'form-sentence'}>
                 {sentence ?? reason ?? say('reads_waits')}
               </p>
+              {meets}
             </div>
-          ) : null}
+          ) : (
+            meets
+          )}
         </div>
         <button
           type="button"

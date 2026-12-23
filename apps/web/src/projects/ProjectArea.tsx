@@ -138,6 +138,7 @@ function Body(
         locale={locale}
         clients={props}
         projectId={projectId}
+        person={user.id}
         module={openModule(view, moduleId)}
         viewId={viewId}
       />

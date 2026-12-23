@@ -25,6 +25,6 @@ export function viewRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps): void {
     mode: 'read',
     access: { kind: 'view', view: ({ params }) => params.viewId },
     params: viewParams,
-    handler: ({ view, stamp }) => Promise.resolve(replyOk({ ...view, stamp })),
+    handler: ({ view, form, stamp }) => Promise.resolve(replyOk({ ...view, form, stamp })),
   })
 }

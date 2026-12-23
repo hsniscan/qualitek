@@ -19,6 +19,8 @@ export type InstallationMessage =
 export type InstallationRequest = 'close' | { readonly records: MadeRecords }
 
 const label = process.argv[2] ?? 'installation'
+/** Empty: the ready packages. */
+const packages = process.argv[3] ?? ''
 let database: ScratchDatabase | undefined
 let servers: readonly Server[] = []
 
@@ -37,7 +39,10 @@ async function open(): Promise<string> {
   const [api, web] = await twoFreePorts()
   const ports = { api, web }
   const origin = `http://localhost:${String(web)}`
-  servers = [startApi(label, database, ports, origin), startWeb(label, build, ports)]
+  servers = [
+    startApi(label, { db: database, ports, origin, packages }),
+    startWeb(label, build, ports),
+  ]
   await untilReady(ports, origin, servers)
   return origin
 }

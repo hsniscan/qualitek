@@ -83,6 +83,37 @@ describe('what a cell says', () => {
   })
 })
 
+describe('an empty value that says something', () => {
+  const zones = {
+    ...treeColumn('species'),
+    ...{ path: 'zones', list: 'zones', emptyLabel: { tr: 'Hepsi', en: 'All' } },
+  }
+  const lists = {
+    zones: [
+      { id: 'n', label: { tr: 'Kuzey (K)', en: 'North (N)' }, short: { tr: 'K', en: 'N' } },
+      { id: 's', label: { tr: 'Güney', en: 'South' } },
+    ],
+  }
+  const at = (zone: unknown, locale: Locale = 'tr', closed: string[] = []): CellView =>
+    cellView({ ...tree(1, { zones: zone }), closed }, zones, { ...context(locale), lists })
+
+  it('is said, for a screen reader too', () => {
+    expect(at(undefined)).toEqual({ kind: 'empty', says: 'Hepsi' })
+    expect(at([], 'en')).toEqual({ kind: 'empty', says: 'All' })
+    expect(cellText(at([]), context())).toBe('Hepsi')
+  })
+
+  it('is not said of a closed one: that would be another rule', () => {
+    expect(at([], 'tr', ['zones'])).toEqual({ kind: 'closed' })
+  })
+
+  it('several options stand by their short names, one that stands alone by its own', () => {
+    expect(at(['n', 's'])).toEqual(value('K, Güney'))
+    expect(at(['n'])).toEqual(value('K'))
+    expect(at('n')).toEqual(value('Kuzey (K)'))
+  })
+})
+
 describe('the places of a link', () => {
   const keeper = (slot: number, no: string): object => ({
     slot,

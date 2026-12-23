@@ -1,7 +1,13 @@
 // The gate of a project route (decision 0014 §11): asked inside the scope, before the handler. A
 // refusal is an error reply, so the handler does not run and the transaction rolls back. What it
 // decides on was read in the scope: for a route that writes records, under the project lock.
-import { askRecord, viewDefinition, type Access, type RecordAction } from '@qualitek/engine'
+import {
+  askRecord,
+  formDefinition,
+  viewDefinition,
+  type Access,
+  type RecordAction,
+} from '@qualitek/engine'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import { readLevel } from '../../people/project-people-sql.ts'
 import { isAccountOwner } from '../account-owner.ts'
@@ -116,8 +122,12 @@ async function askView<I, P>(
   const { access } = asked.found
   const offered = viewDefinition(access, declared.view({ params: request.params }))
   if (offered === null) return refused(replyNotFound)
+  const { recordType, edit } = offered.view
+  // a table that is only read has no way to add to it, nor has an archived project
+  const isWritten = edit !== 'none' && request.scope.projectStatus === 'active'
+  const form = isWritten ? formDefinition(access, request.reader.models(access), recordType) : null
   const stamp = await readStamp(request.tx, request.scope)
-  return passed({ access, ...offered, stamp })
+  return passed({ access, ...offered, form, stamp })
 }
 
 export async function askGate<I, P>(

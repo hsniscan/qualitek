@@ -1,5 +1,7 @@
 import { act } from 'react'
 import { describe, expect, it } from 'vitest'
+import { writeTr } from '../grid/write/messages-write.ts'
+import { messages } from '../messages.ts'
 import { TARIFF, withField } from '../test/form-fixtures.ts'
 import {
   box,
@@ -180,6 +182,26 @@ describe('the question before it closes', () => {
     expect(question()?.textContent).toContain(formTr.leave_text)
     await click(button(formTr.leave))
     expect(onClose).toHaveBeenCalledExactlyOnceWith(mayBeSaved)
+  })
+
+  it('an attempt whose id was used for something else is made again with another one', async () => {
+    server.answers = [refuse('request_taken')]
+    open()
+    type(box('KR'), '10')
+    await click(button('Kaydet'))
+    expect(alert()).toBe(messages.tr.error_request_taken)
+    await click(button('Kaydet'))
+    const [first, second] = server.sent
+    expect(second).toEqual({ ...first, requestId: expect.any(String) as string })
+    expect(second?.requestId).not.toBe(first?.requestId)
+  })
+
+  it('a needed field that is closed to the person is said as such, without its name', async () => {
+    server.answers = [refuse('validation_failed', [{ path: '', code: 'closed_to_you' }])]
+    open()
+    type(box('KR'), '10')
+    await click(button('Kaydet'))
+    expect(alert()).toBe(writeTr.closed_to_you)
   })
 
   it('knows again once an attempt was saved', async () => {

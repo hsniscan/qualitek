@@ -241,6 +241,12 @@ const tr = {
     'Tabloda artık kullanılamayan bir alan var. Sayfayı yenileyip yeniden deneyin.',
   error_not_sortable: 'Bu alana göre sıralama yapılamaz.',
   error_not_filterable: 'Bu alana göre süzme yapılamaz.',
+  error_key_taken: 'Bu numara kullanılıyor.',
+  error_id_taken: 'Bu kayıt daha önce kaydedilmiş. Sayfayı yenileyip tabloya bakın.',
+  error_request_taken:
+    'Kaydedilmedi: bu istek daha önce başka bir kayıt için kullanılmış. Yeniden kaydedin.',
+  error_type_not_ready: 'Bu tablonun tanımında bir sorun var; şimdilik yazılamaz.',
+  error_person_changed: 'Bu sekme kapanan bir oturuma ait. Kaydetmek için yeniden giriş yapın.',
   error_invalid_filter: 'Süzgeç okunamadı. Süzgeci temizleyip yeniden deneyin.',
   error_time_zone_unknown:
     'Projenin saat dilimi tanınmadığı için güne göre süzme yapılamıyor. Destek ekibine bildirin.',
@@ -544,6 +550,13 @@ const en: Readonly<Record<MessageKey, string>> = {
     'The table has a field that can no longer be used. Reload the page and try again.',
   error_not_sortable: 'The table cannot be sorted by this field.',
   error_not_filterable: 'The table cannot be filtered by this field.',
+  error_key_taken: 'This number is in use.',
+  error_id_taken: 'This record was saved before. Reload the page and look at the table.',
+  error_request_taken:
+    'It was not saved: this request was used for another record before. Save again.',
+  error_type_not_ready:
+    'The definition of this table has a problem; nothing can be written for now.',
+  error_person_changed: 'This tab belongs to a session that was closed. Sign in again to save.',
   error_invalid_filter: 'The filter could not be read. Clear it and try again.',
   error_time_zone_unknown:
     'Filtering by day does not work because the time zone of the project is not recognised. Tell the support team.',

@@ -7,6 +7,7 @@ import type { AccessField, AccessModel, AccessRecordType } from '@qualitek/defin
 import { arr, entries, get, keys, strings } from '@qualitek/definition/json'
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { innerPaths, pathsOf, visiblePaths } from './hiding.ts'
+import { compileForms } from './form-compile.ts'
 import { laterFields } from './later.ts'
 import { compileMenu } from './menu-compile.ts'
 import { pathsToAsk, pathTypes } from './path-type.ts'
@@ -177,6 +178,7 @@ export function compileAccess(source: JsonObject): CompiledAccess {
     typeAt: pathTypes(asked),
     menu,
     tables: views.tables,
+    forms: compileForms(definition, model),
     problems: [
       ...roles.flatMap((role) => role.problems),
       ...[...ways.values()].flatMap((w) => w.problems),

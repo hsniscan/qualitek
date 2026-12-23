@@ -301,6 +301,10 @@
   overflow-wrap: anywhere;
 }
 
+.form-foot > .form-overlap {
+  margin: var(--space-3) 0 0;
+}
+
 .form-cancel,
 .form-next,
 .form-save {

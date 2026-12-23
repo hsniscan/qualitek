@@ -1,6 +1,7 @@
-import type { FieldError, JsonObject } from '@qualitek/engine/records'
+import type { JsonObject } from '@qualitek/engine/records'
 import { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import type { RecordFieldError } from '../api/contract.ts'
 import type { Locale } from '../messages.ts'
 import { useRequestId } from '../projects/form-support.ts'
 import {
@@ -30,7 +31,7 @@ export interface NewRecord {
 
 export type SaveResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly code: string; readonly fields?: readonly FieldError[] }
+  | { readonly ok: false; readonly code: string; readonly fields?: readonly RecordFieldError[] }
 
 /** Of the attempts so far: the answer of one was lost, or one turned out to have been saved after all. */
 export type Unsettled = 'unknown' | 'stored'
@@ -111,16 +112,20 @@ export function useRecordForm(
     setFocus({ at: 'problem' })
   }
 
-  const refuse = (code: string, fields: readonly FieldError[] = []): void => {
+  const refuse = (code: string, fields: readonly RecordFieldError[] = []): void => {
     const known = new Set(fieldsOf(form).map(keyOf))
     const here = fields
       .map((field) => [keyOf(field), field.code] as const)
       .filter(([key]) => known.has(key))
+    const isClosed = fields.some((field) => field.code === 'closed_to_you')
     // the values are marked only if they stand here
-    const failure = fields.length > 0 && here.length === 0 ? 'not_saved' : code
+    const notHere = fields.length > 0 && here.length === 0 ? 'not_saved' : code
+    const failure = isClosed ? 'closed_to_you' : notHere
     setEntered((last) => ({ ...last, refused: new Map(here), failure }))
     // it stays so: a later refusal says nothing about the attempt before it
     if (code === 'id_taken') setUnsettled('stored')
+    // the same id would be refused for ever
+    else if (code === 'request_taken') requestId.renew()
     else if (isOutcomeUnknown(code)) setUnsettled('unknown')
     showProblems(here.map(([key]) => key))
   }

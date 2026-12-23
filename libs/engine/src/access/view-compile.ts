@@ -7,14 +7,16 @@
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '@qualitek/definition'
 import type { AccessModel, AccessStep, JsonObject, JsonValue } from '@qualitek/definition'
-import { arr, entries, get, isObject, isString, str, strings } from '@qualitek/definition/json'
+import { arr, get, isObject, isString, str, strings } from '@qualitek/definition/json'
 import { isListable } from '../records/model/condition.ts'
 import { conditionReader } from '../records/model/read-as.ts'
-import { defOf, inOneLine, labelOf, stepNames } from './column-names.ts'
+import { defOf, inOneLine, labelOf, stepNames, textOf } from './column-names.ts'
 import type { Label, StepName } from './column-names.ts'
 import type { CompiledMenu, MenuProblem, ViewFault } from './menu-compile.ts'
 import { conditionPaths } from './menu-filter.ts'
 import { fieldAtStep, typeAtEnd } from './path-type.ts'
+import { listedColumns, optionsOf } from './view-columns.ts'
+import type { Listed, ListOption } from './view-columns.ts'
 import { fieldNeeds, ruleTables } from './readiness.ts'
 import type { Needs } from './readiness.ts'
 
@@ -41,6 +43,8 @@ export interface TableColumn {
   readonly frozen: boolean
   /** The part its value comes from. Of a path the last field: what is worked out leads to no other record. */
   readonly needs: Needs
+  /** What an empty cell says ('All'); null: nothing. Not of a linked record, which may not be there at all. */
+  readonly emptyLabel: Label | null
 }
 
 export interface SavedFilter {
@@ -74,99 +78,12 @@ export interface CompiledTable {
   readonly lists: ReadonlyMap<string, readonly ListOption[]>
 }
 
-export interface ListOption {
-  readonly id: string
-  readonly label: Label
-  readonly active: boolean
-  readonly color?: string
-}
-
 interface Context {
   readonly definition: JsonObject
   readonly model: AccessModel
   readonly nameOf: (step: AccessStep) => StepName
   readonly tables: ReadonlyMap<string, readonly string[]>
   readonly conditionOf: ReturnType<typeof conditionReader>
-}
-
-/** A column as the view lists it, a group taken apart. */
-interface Listed {
-  readonly path: string
-  readonly summary: boolean | null
-  /** Of a column taken out of a group: there is no path to follow. */
-  readonly step?: AccessStep
-}
-
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
-
-function optionsOf(definition: JsonObject, list: string | undefined): readonly ListOption[] {
-  const orderOf = (item: JsonValue): number => {
-    const order = get(item, 'order')
-    return typeof order === 'number' ? order : 0
-  }
-  return arr(get(get(get(definition, 'option_lists'), list ?? ''), 'items'))
-    .toSorted((a, b) => orderOf(a) - orderOf(b))
-    .map((item) => {
-      const color = get(item, 'color')
-      return {
-        id: str(get(item, 'id')) ?? '',
-        label: labelOf(item),
-        active: get(item, 'active') !== false,
-        ...(isString(color) ? { color } : {}),
-      }
-    })
-}
-
-/**
- * The columns of a group: item after item in the order of their list. The fields of a group have no order of their own
- * (the keys of a stored definition have none), so those of the summary come first as they are written, then the others
- * by id.
- */
-function groupColumns(
-  ctx: Context,
-  type: string,
-  group: string,
-  only: string | null,
-  summary: readonly string[] | null,
-): readonly Listed[] {
-  const def = get(get(get(ctx.definition, 'record_types'), type), 'field_groups')
-  const over = get(get(def, group), 'repeat_over')
-  const items = optionsOf(ctx.definition, isString(over) ? over : undefined).map(({ id }) => id)
-  const fields = new Map(entries(get(get(def, group), 'fields')))
-  const first = (summary ?? []).filter((name) => fields.has(name))
-  const rest = [...fields.keys()].filter((name) => !first.includes(name))
-  const names = [...first, ...rest.toSorted(byText)]
-  const isFor = (name: string, item: string): boolean => {
-    const onlyFor = strings(get(fields.get(name), 'only_for'))
-    return onlyFor.length === 0 || onlyFor.includes(item)
-  }
-  return items
-    .filter((item) => only === null || item === only)
-    .flatMap((item) =>
-      names
-        .filter((name) => isFor(name, item))
-        .map((name) => ({
-          path: `${item}.${name}`,
-          summary: summary === null ? null : first.includes(name),
-          step: { type, path: `${group}.${name}`, item, index: null },
-        })),
-    )
-}
-
-function listedColumns(ctx: Context, type: string, view: JsonValue): readonly Listed[] {
-  const own = arr(get(view, 'columns')).flatMap((column): readonly Listed[] => {
-    if (isObject(column)) {
-      const summary = strings(get(column, 'summary'))
-      return groupColumns(ctx, type, str(get(column, 'group')) ?? '', null, summary)
-    }
-    if (!isString(column)) return []
-    if (!column.startsWith('group:')) return [{ path: column, summary: null }]
-    const [, group = '', item] = column.split(':')
-    return groupColumns(ctx, type, group, item ?? null, null)
-  })
-  const added = arr(get(view, 'extensions')).flatMap((one) => strings(get(one, 'fields')))
-  const all = [...own, ...added.map((path) => ({ path, summary: null }))]
-  return [...new Map(all.map((one) => [one.path, one])).values()]
 }
 
 /** Null: the path does not resolve. */
@@ -204,6 +121,7 @@ function columnOf(
     summary,
     frozen,
     needs: fieldNeeds(last, defOf(ctx.definition, steps.at(-1) ?? first)),
+    emptyLabel: rest.length > 0 ? null : textOf(get(defOf(ctx.definition, first), 'empty_label')),
   }
 }
 
@@ -304,7 +222,7 @@ function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
   const type = get(view, 'record_type')
   if (!isString(type) || !ctx.model.recordTypes.has(type)) return null
   const frozen = strings(get(view, 'frozen'))
-  const listed = listedColumns(ctx, type, view)
+  const listed = listedColumns(ctx.definition, type, view)
   const made = (one: Listed): readonly TableColumn[] => {
     const column = columnOf(ctx, type, one, frozen.includes(one.path))
     return column === null ? [] : [column]

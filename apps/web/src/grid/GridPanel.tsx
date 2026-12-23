@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -29,6 +30,12 @@ export interface GridPanelProps {
   readonly source: RowSource
   /** At the start of the row over the table: search and filters. */
   readonly tools?: ReactNode
+  /** At its end: what adds to the table. */
+  readonly actions?: ReactNode
+  /** Under what is said where it has no rows yet. */
+  readonly start?: ReactNode
+  /** Another number: rows were added, and what is on screen is read again. */
+  readonly added?: number
   /** What the table is for: said where it has no rows yet. */
   readonly about?: string | null
 }
@@ -37,7 +44,7 @@ const NOTHING: ReadonlySet<string> = new Set()
 
 /** A record table with what stands around it: the way to a column over it, where one is under it. */
 export function GridPanel(props: GridPanelProps): ReactElement {
-  const { t, locale, view, source, tools, about = null } = props
+  const { t, locale, view, source, tools, actions, start, added = 0, about = null } = props
   const { columns, lists } = view
   const context = useMemo<CellContext>(() => ({ t, locale, lists }), [t, locale, lists])
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -64,6 +71,13 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   const [store, setStore] = useState(() => createRowStore(source))
   if (store.source !== source) setStore(createRowStore(source, store.seen()))
   const seen = useSyncExternalStore(store.subscribe, store.seen)
+
+  const seenAdded = useRef(added)
+  useEffect(() => {
+    if (seenAdded.current === added) return
+    seenAdded.current = added
+    store.refresh()
+  }, [added, store])
 
   const [now, setNow] = useState<GridNow | null>(null)
   const [jumping, setJumping] = useState(false)
@@ -95,6 +109,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
           open={jumping}
           onOpen={setJumping}
         />
+        {actions === undefined ? null : <div className="grid-actions">{actions}</div>}
       </div>
       <div className="grid-frame">
         <Grid
@@ -120,6 +135,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
           <div className="grid-message">
             <p>{t('grid_no_rows')}</p>
             {about === null ? null : <p className="grid-about">{about}</p>}
+            {start}
           </div>
         ) : null}
       </div>

@@ -38,6 +38,11 @@ export const formTr = {
   id_taken:
     'Önceki denemeniz kaydedilmiş. Sonra değiştirdikleriniz kaydedilmedi; pencereyi kapatıp tabloya bakın.',
 
+  overlap: '{others} ile ortak kayıtlar olabilir.',
+  overlap_highest:
+    '{others} ile ortak kayıtlar olabilir. Böyle bir kayıtta her değerin yükseği geçer.',
+  overlap_rows: '{n} satır',
+
   leave_title: 'Kaydetmeden kapatılsın mı?',
   leave_text: 'Yazdıklarınız kaydedilmedi. Kapatırsanız silinir.',
   leave: 'Kaydetmeden kapat',
@@ -83,6 +88,11 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
     'There was no answer from the server; it is not known whether this was saved. Save again: the same record is not added twice.',
   id_taken:
     'Your earlier attempt was saved. What you changed after it was not; close the window and look at the table.',
+
+  overlap: 'Some records may also fit {others}.',
+  overlap_highest:
+    'Some records may also fit {others}. On such a record the higher of each value counts.',
+  overlap_rows: '{n} rows',
 
   leave_title: 'Close without saving?',
   leave_text: 'What you typed is not saved. It is lost if you close.',

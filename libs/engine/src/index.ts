@@ -5,6 +5,8 @@
 export * from './access/index.ts'
 export { RUNS } from './access/readiness.ts'
 export type { Runs } from './access/readiness.ts'
+export { formDefinition } from './access/form-definition.ts'
+export type { FormDefinition } from './access/form-definition.ts'
 export { ANSWER_FORM, UNFILTERED, UNSORTED, viewDefinition } from './access/view-definition.ts'
 export type { OfferedTable, ViewColumn, ViewDefinition } from './access/view-definition.ts'
 export * from './roles/index.ts'

@@ -39,10 +39,11 @@ export interface Project {
   readonly name: string
 }
 
-/** A company account with one project in it, with the ready packages installed. */
+/** A company account with one project in it, with the ready packages installed, or with those named. */
 export async function openProject(
   owner: Visitor,
   names: { readonly account: string; readonly project: string },
+  packages: readonly string[] = ['core', 'welding', 'piping'],
 ): Promise<Project> {
   const accountId = randomUUID()
   const projectId = randomUUID()
@@ -53,7 +54,6 @@ export async function openProject(
     code: null,
     timezone: 'Europe/Istanbul',
   })
-  const packages = ['core', 'welding', 'piping']
   await post(owner, `/api/projects/${projectId}/install`, { id: randomUUID(), packages })
   return { accountId, account: names.account, projectId, name: names.project }
 }

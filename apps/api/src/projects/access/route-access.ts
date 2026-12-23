@@ -1,7 +1,13 @@
 // What a route inside a project says about who may call it (decision 0014 §11). Every route says
 // it: a route without it does not compile, and checkAccess stops the server from starting when the
 // type was forced. The kind also decides the lock of a writing route (locksProject).
-import type { Access, RecordAction, RecordGrant, ViewDefinition } from '@qualitek/engine'
+import type {
+  Access,
+  FormDefinition,
+  RecordAction,
+  RecordGrant,
+  ViewDefinition,
+} from '@qualitek/engine'
 import { RECORD_ACTIONS } from '@qualitek/engine'
 import type { ScopeMode } from '@qualitek/db/query'
 import { PEOPLE_LEVELS, type PeopleLevel } from '../../people/views.ts'
@@ -78,6 +84,8 @@ export interface FoundForRecord<X extends RecordAction> extends FoundForRecords 
 /** What the gate found out for a table: what the person sees of it, and the stamp that goes with it. */
 export interface FoundForView extends FoundForRecord<'read'> {
   readonly view: ViewDefinition
+  /** The form a record of the table is added in; null: this person adds none here (decision 0023 §3). */
+  readonly form: FormDefinition | null
   readonly stamp: string
 }
 

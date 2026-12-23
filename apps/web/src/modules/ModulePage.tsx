@@ -71,6 +71,8 @@ export interface ModulePageProps {
   readonly locale: Locale
   readonly clients: TableClients
   readonly projectId: string
+  /** Who is signed in here: what they save is saved on their behalf. */
+  readonly person: string
   /** Undefined: the menu has no module by the id of the address. */
   readonly module: MenuModule | undefined
   /** The tab of the address; null for the one the module opens with. */
@@ -79,7 +81,7 @@ export interface ModulePageProps {
 
 /** One module: its name and tabs, and the view that is open. The definition says all of it. */
 export function ModulePage(props: ModulePageProps): ReactElement {
-  const { t, locale, clients, projectId, module, viewId } = props
+  const { t, locale, clients, projectId, person, module, viewId } = props
   const view =
     module === undefined || viewId === null
       ? module && firstView(module, hasScreen)
@@ -117,7 +119,7 @@ export function ModulePage(props: ModulePageProps): ReactElement {
       {isReady ? (
         <TableScreen
           key={view.id}
-          {...{ t, locale, clients, projectId, description }}
+          {...{ t, locale, clients, projectId, person, description }}
           viewId={view.id}
         />
       ) : (

@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { useCallback, useState, type ReactElement } from 'react'
 import type { TableView } from '../api/views-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
 import { GridPanel } from '../grid/GridPanel.tsx'
@@ -6,13 +6,16 @@ import type { Locale, Translate } from '../messages.ts'
 import { ClockIcon } from '../ui/icons.tsx'
 import { LoadError, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
-import { useTable, type TableClients } from './use-table.ts'
+import { useAddRecord } from './use-add-record.tsx'
+import { useTable, type LoadedTable, type TableClients } from './use-table.ts'
 
 export interface TableScreenProps {
   readonly t: Translate
   readonly locale: Locale
   readonly clients: TableClients
   readonly projectId: string
+  /** Who is signed in here. */
+  readonly person: string
   readonly viewId: string
   /** What the section is for; null when its package does not say. */
   readonly description: string | null
@@ -23,7 +26,7 @@ export interface TableScreenProps {
  * (decision 0021, section 4). Which records they are, this page does not know.
  */
 export function TableScreen(props: TableScreenProps): ReactElement {
-  const { t, locale, clients, projectId, viewId, description } = props
+  const { t, clients, projectId, viewId, description } = props
   const { loaded, retry } = useTable(clients, projectId, viewId)
   if (loaded.kind === 'loading') return <Placeholder t={t} className="table-placeholder" />
   if (loaded.kind === 'error') {
@@ -34,11 +37,31 @@ export function TableScreen(props: TableScreenProps): ReactElement {
       <LoadError t={t} error={loaded.error} onRetry={retry} />
     )
   }
+  return <ReadyTable {...props} about={description} loaded={loaded} />
+}
+
+interface ReadyTableProps extends TableScreenProps {
+  readonly about: string | null
+  readonly loaded: Extract<LoadedTable, { readonly kind: 'ready' }>
+}
+
+function ReadyTable(props: ReadyTableProps): ReactElement {
+  const { t, locale, clients, projectId, person, about, loaded } = props
   const { view, source } = loaded
+  const [added, setAdded] = useState(0)
+  const onAdded = useCallback(() => {
+    setAdded((times) => times + 1)
+  }, [])
+  const { records } = clients
+  const adding = useAddRecord({ t, locale, records, projectId, person, view }, onAdded)
   return (
     <>
       <WaitsNote {...{ t, locale, view }} />
-      <GridPanel {...{ t, locale, view, source }} about={description} />
+      <GridPanel
+        {...{ t, locale, view, source, about, added }}
+        {...(adding === null ? {} : { actions: adding.action, start: adding.start })}
+      />
+      {adding?.window}
     </>
   )
 }
