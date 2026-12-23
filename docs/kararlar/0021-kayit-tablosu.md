@@ -28,7 +28,7 @@ Okuma yolu karar 0019'dadır (rota 1, 2, 4) ve burada yinelenmez. Bu karar onun 
 | NDT listesi | 53 | 40 |
 | Test paketleri | 29 | 21 |
 | Öteki 27 tablo | en çok 16 | en çok 5 |
-| Weld log, 1.4.0 (`summary` ile / bütün alanlar) | 56 / 103 | 48 |
+| Weld log, 1.4.0 (`summary` ile / bütün alanlar) | 57 / 105 | 49 |
 | **Weld log, 1.5.0** (dokuz yöntem, "Zorunlu" işareti, VT üçlüsü) | **yaklaşık 100** | **yaklaşık 43** |
 
 Son sütun önemlidir. NDT yöntemlerinin talep, rapor, tarih, sonuç ve tamir boyu sütunları raporlardan **toplanan** değerdir ve onları Faz 2 hesaplar (karar 0019 §2). Proje sahibinin ayrıntılı görmek istediği sütunların neredeyse hepsi, tablo ilk açıldığında boş olacaktır; bunu bilerek kabul etti. Tablonun işi boşluğu yanlış okutmamaktır.

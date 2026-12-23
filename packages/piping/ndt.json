@@ -130,6 +130,39 @@
         }
       ]
     },
+    "mt_pt_techniques": {
+      "module": "ndt",
+      "label": {
+        "tr": "MT/PT techniques",
+        "en": "MT/PT techniques"
+      },
+      "items": [
+        {
+          "id": "mt",
+          "label": {
+            "tr": "MT (Magnetic particle)",
+            "en": "MT (Magnetic particle)"
+          },
+          "short": {
+            "tr": "MT",
+            "en": "MT"
+          },
+          "order": 1
+        },
+        {
+          "id": "pt",
+          "label": {
+            "tr": "PT (Liquid penetrant)",
+            "en": "PT (Liquid penetrant)"
+          },
+          "short": {
+            "tr": "PT",
+            "en": "PT"
+          },
+          "order": 2
+        }
+      ]
+    },
     "defect_types": {
       "module": "ndt",
       "label": {
@@ -288,7 +321,7 @@
             "en": "For a branch outlet (LET), the diameter of the branch, not of the run pipe."
           },
           "unit": "in",
-          "decimals": 2,
+          "decimals": 3,
           "min": 0
         },
         "size_max": {
@@ -302,7 +335,7 @@
             "en": "For a branch outlet (LET), the diameter of the branch, not of the run pipe."
           },
           "unit": "in",
-          "decimals": 2,
+          "decimals": 3,
           "min": 0
         },
         "thickness_min": {
@@ -358,8 +391,8 @@
             "en": "VT"
           },
           "help": {
-            "tr": "Kurala uyan her 100 kaynaktan kaçının muayene edileceği. Boş: kural bu yöntem için bir şey söylemez. 0: muayene istenmiyor.",
-            "en": "How many of every 100 welds the rule fits are examined. Empty: the rule says nothing about this method. 0: no examination is asked for."
+            "tr": "Kurala uyan her 100 kaynaktan kaçına uygulanacağı. Boş: kural bu yöntem için bir şey söylemez. 0: istenmiyor.",
+            "en": "How many of every 100 welds the rule fits it is applied to. Empty: the rule says nothing about this method. 0: it is not asked for."
           },
           "unit": "%",
           "min": 0,
@@ -388,8 +421,8 @@
                 "en": "NDT rate"
               },
               "help": {
-                "tr": "Kurala uyan her 100 kaynaktan kaçının muayene edileceği. Boş: kural bu yöntem için bir şey söylemez. 0: muayene istenmiyor.",
-                "en": "How many of every 100 welds the rule fits are examined. Empty: the rule says nothing about this method. 0: no examination is asked for."
+                "tr": "Kurala uyan her 100 kaynaktan kaçına uygulanacağı. Boş: kural bu yöntem için bir şey söylemez. 0: istenmiyor.",
+                "en": "How many of every 100 welds the rule fits it is applied to. Empty: the rule says nothing about this method. 0: it is not asked for."
               },
               "unit": "%",
               "min": 0,
@@ -429,6 +462,22 @@
           },
           "options": "ndt_methods",
           "required": true
+        },
+        "technique": {
+          "type": "choice",
+          "label": {
+            "tr": "Technique",
+            "en": "Technique"
+          },
+          "help": {
+            "tr": "İstenen MT mi, PT mi. Boş bırakılırsa ikisinden biri yapılabilir.",
+            "en": "Which of the two is asked for, MT or PT. Left empty, either may be done."
+          },
+          "options": "mt_pt_techniques",
+          "visible_when": {
+            "field": "method",
+            "is": "mt_pt"
+          }
         },
         "request_type": {
           "type": "choice",
@@ -556,6 +605,22 @@
           },
           "options": "ndt_methods",
           "required": true
+        },
+        "technique": {
+          "type": "choice",
+          "label": {
+            "tr": "Technique",
+            "en": "Technique"
+          },
+          "help": {
+            "tr": "Yapılan MT mi, PT mi.",
+            "en": "Which of the two was done, MT or PT."
+          },
+          "options": "mt_pt_techniques",
+          "visible_when": {
+            "field": "method",
+            "is": "mt_pt"
+          }
         },
         "report_date": {
           "type": "date",
@@ -822,6 +887,10 @@
         {
           "set": "penalty_weld.rt.group_rate",
           "to": 100
+        },
+        {
+          "set": "penalty_weld.rt.group_rule",
+          "to": null
         }
       ]
     },
@@ -910,6 +979,7 @@
       "columns": [
         "request_no",
         "method",
+        "technique",
         "request_type",
         "request_date",
         "company",
@@ -947,6 +1017,7 @@
       "columns": [
         "report_no",
         "method",
+        "technique",
         "report_date",
         "ndt_company",
         "request",
@@ -1451,6 +1522,7 @@
         "{{request_no}}": "request_no",
         "{{date}}": "request_date",
         "{{method}}": "method.label",
+        "{{technique}}": "technique.label",
         "{{company}}": "company"
       },
       "tables": [

@@ -21,15 +21,15 @@ const each = (items: string, fields: string): readonly string[] =>
 const PLAIN = 'group_rate result defect group_rule report report_date request'
 const MEASURED = 'group_rate result defect defect_length_mm defect_type'
 
-/** Everything the weld log has: 103 columns. */
+/** Everything the weld log has: 105 columns. */
 const WHOLE = [
   ...words('company area line iso iso.revision spool weld_no weld_type location size_inch'),
   ...words('thickness_mm piping_class fluid_code'),
   ...each('side_1 side_2', 'heat_no item_code material_grade material_type'),
   ...words('fitup_date weld_date wps'),
   ...[0, 1, 2, 3].map((n) => `welders[${String(n)}]`),
-  ...words('vt_rate vt_result inspection_state'),
-  ...each('mt_pt', PLAIN),
+  ...words('vt_rate vt_rule vt_result inspection_state'),
+  ...each('mt_pt', `${PLAIN} technique`),
   ...each('rt', `${MEASURED} film_no group_rule report report_date request`),
   ...each('ut paut', `${MEASURED} group_rule report report_date request`),
   ...each('pmi ferrite pwht ht', PLAIN),
@@ -61,7 +61,7 @@ const WELD_LOG: Readonly<Record<string, readonly string[] | null>> = {
 describe('the weld log of the ready roles', () => {
   it('is written down for every role', () => {
     expect(Object.keys(WELD_LOG).sort()).toEqual(Object.keys(definition['roles'] as object).sort())
-    expect(WHOLE).toHaveLength(103)
+    expect(WHOLE).toHaveLength(105)
   })
 
   it.each(Object.entries(WELD_LOG))('%s', (role, expected) => {
@@ -76,6 +76,8 @@ describe('the weld log of the ready roles', () => {
         'group_rate',
         'group_rule',
         'vt_rate',
+        'vt_rule',
+        'technique',
         'NDT',
         'acc_rej',
         'Accepted',
@@ -94,10 +96,10 @@ describe('the weld log of the ready roles', () => {
     })
   })
 
-  it('leaves 48 columns empty until the second phase, and offers none of them to a filter', () => {
+  it('leaves 49 columns empty until the second phase, and offers none of them to a filter', () => {
     const table = tableOf('weld_log_grid', 'qc_engineer')
     const later = table?.columns.filter((column) => column.later !== undefined) ?? []
-    expect(later).toHaveLength(48)
+    expect(later).toHaveLength(49)
     expect(later.filter(({ sort, filter }) => sort === true || filter === true)).toEqual([])
     expect(table?.filters).toEqual(['company', 'area', 'weld_date', 'test_package', 'welders'])
     // "Waiting for RT" would call a weld waiting that has its film

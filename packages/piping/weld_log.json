@@ -157,6 +157,10 @@
             "tr": "Other",
             "en": "Other"
           },
+          "short": {
+            "tr": "Diğer",
+            "en": "Other"
+          },
           "order": 6
         }
       ]
@@ -486,13 +490,13 @@
             "en": "For a branch outlet (LET), the diameter of the branch, not of the run pipe."
           },
           "unit": "in",
-          "decimals": 2
+          "decimals": 3
         },
         "thickness_mm": {
           "type": "number",
           "label": {
-            "tr": "Thickness",
-            "en": "Thickness"
+            "tr": "Wall thickness",
+            "en": "Wall thickness"
           },
           "unit": "mm",
           "decimals": 2
@@ -624,6 +628,18 @@
             "qc_engineer",
             "welding_engineer"
           ]
+        },
+        "vt_rule": {
+          "type": "text",
+          "label": {
+            "tr": "VT rule",
+            "en": "VT rule"
+          },
+          "help": {
+            "tr": "Oranın geldiği NDT kuralının numarası. Kuralla birlikte yazılır, elle değiştirilmez. Boşsa oranı bir kural yazmamıştır.",
+            "en": "The number of the NDT rule the rate comes from. It is written with the rate and not by hand. Empty: no rule gave the rate."
+          },
+          "editable_by": []
         },
         "vt_report_no": {
           "type": "text",
@@ -874,6 +890,24 @@
               "aggregate": "latest",
               "field": "report_date",
               "order_by": "report_date"
+            },
+            "technique": {
+              "type": "rollup",
+              "label": {
+                "tr": "Technique",
+                "en": "Technique"
+              },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "technique",
+              "order_by": "report_date",
+              "only_for": [
+                "mt_pt"
+              ]
             },
             "result": {
               "type": "rollup",
@@ -1484,7 +1518,10 @@
         },
         {
           "set": "vt_rate",
-          "to": "lookup.vt_rate"
+          "to": "lookup.vt_rate",
+          "row": {
+            "vt_rule": "rule_no"
+          }
         }
       ],
       "bulk": true
@@ -1537,6 +1574,10 @@
         {
           "set": "rt.group_rate",
           "to": "settings.welder_first_rt_percent"
+        },
+        {
+          "set": "rt.group_rule",
+          "to": null
         }
       ]
     },
@@ -3180,6 +3221,7 @@
         "welders[2]",
         "welders[3]",
         "vt_rate",
+        "vt_rule",
         "vt_result",
         "inspection_state",
         {

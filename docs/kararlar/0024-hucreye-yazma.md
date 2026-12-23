@@ -275,7 +275,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 | S2 | Listede ve yazma cevabında satır başına `can` | 5-4b (planlı) |
 | S3 | Yazma istekleri isteğe bağlı `columns` alır, kaydı **liste biçiminde** döndürür. Kişiye kapanmış sütun yazmayı reddettirmez, yalnız cevapta olmaz | **5-4a, 5-4b** |
 | S4 | `options`: `describe` alanları, listede de `with`; arama hedefin anahtarında (karar 0019), kaynakçıda ayrıca satırdaki firmanın numarasında (karar 0025) | 5-3b'ye ek |
-| S5 | Şema: `describe`, `new_row`; iki doğrulayıcı, `docs/03`, bozma testleri; paketlerde ikisi ve inç alanlarında `decimals: 3` | 6-3a |
+| S5 | Şema: `describe`, `new_row`; iki doğrulayıcı, `docs/03`, bozma testleri; paketlerde ikisi ve inç alanlarında `decimals: 3` (`piping` 1.4.0'da yapıldı) | 6-3a |
 | S6 | `person` ve `person_changed` | **5-4a, 5-4b** (5-5 ve 5-6 da) |
 | S7 | `link_mismatch` | **5-4a, 5-4b** |
 | S8 | Tekrar cevabı kaydın değerlerini getirir | **5-4a, 5-4b** |
