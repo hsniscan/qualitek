@@ -198,7 +198,7 @@ test('a link shows no right to change it where the role does not see its records
   const owner = await visitor()
   const { page } = owner
   await openRoles(owner)
-  const role = await openRole(page, 'Üçüncü taraf inspection')
+  const role = await openRole(page, 'Third-party inspection')
   await role.getByRole('searchbox').fill('observation')
   await role.getByRole('button', { name: /^Observation \/ NCR Alanlar/ }).click()
   const line = box(page, 'Line: değiştirme')

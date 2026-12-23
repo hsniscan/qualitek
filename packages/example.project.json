@@ -42,7 +42,7 @@
       {
         "id": "inspection_body_a",
         "label": {
-          "tr": "Üçüncü taraf inspection A",
+          "tr": "Third-party inspection A",
           "en": "Third-party inspection body A"
         },
         "kind": "third_party"

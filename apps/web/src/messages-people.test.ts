@@ -50,7 +50,7 @@ describe('labels of what the server sends', () => {
       main_contractor: 'Ana firma',
       subcontractor: 'Taşeron',
       client: 'İşveren',
-      third_party: 'Üçüncü taraf inspection',
+      third_party: 'Third-party inspection',
     })
   })
 
