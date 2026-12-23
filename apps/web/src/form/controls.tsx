@@ -67,14 +67,21 @@ export function NumberBox({
         onBlur={props.onLeave}
       />
       {unit === undefined ? null : (
-        <span className="form-unit">
+        // a press on it goes to the box, which does not lose the keyboard for it
+        <label
+          htmlFor={id}
+          className="form-unit"
+          onMouseDown={(event) => {
+            event.preventDefault()
+          }}
+        >
           <span id={unitId}>{unitText(unit, locale)}</span>
           {end === undefined ? null : (
             <span className="form-narrow" aria-hidden="true">
               , {end}
             </span>
           )}
-        </span>
+        </label>
       )}
     </div>
   )
@@ -129,11 +136,11 @@ const toggled = (field: FormField, now: readonly string[], id: string): readonly
     .map((option) => option.id)
     .filter((one) => (one === id ? !now.includes(id) : now.includes(one)))
 
-/** Enter in a box to tick would save the record. */
+/** Enter in a box to tick would save the record. One held down is nobody's press (RecordFormDialog.tsx). */
 function tickOnEnter(event: KeyboardEvent<HTMLInputElement>): void {
   if (event.key !== 'Enter') return
   event.preventDefault()
-  event.currentTarget.click()
+  if (!event.repeat) event.currentTarget.click()
 }
 
 function Tick({
@@ -149,13 +156,16 @@ function Tick({
 }): ReactElement {
   const now = chosen(props.entry)
   const isOn = now.includes(option.id)
+  const whole = labelText(option.label, props.locale, option.id)
   return (
-    <label className={className} title={labelText(option.label, props.locale, option.id)}>
+    <label className={className} title={whole}>
       <input
         type="checkbox"
         checked={isOn}
         aria-invalid={props.invalid}
         aria-disabled={props.readOnly}
+        // read out after the short name, which is all that stands there
+        title={whole === nameOf(option, props.locale) ? undefined : whole}
         onKeyDown={tickOnEnter}
         onChange={() => {
           props.onEntry(toggled(props.field, now, option.id))
@@ -209,6 +219,7 @@ export function OptionList(props: ControlProps): ReactElement {
           aria-labelledby={labelledBy}
           aria-describedby={describedBy}
           aria-invalid={props.invalid}
+          aria-required={field.rule.required}
           aria-disabled={props.readOnly}
           value={now[0] ?? ''}
           onChange={(event) => {

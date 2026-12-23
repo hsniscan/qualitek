@@ -482,8 +482,21 @@ describe('focus', () => {
   })
 
   it('is never taken away', () => {
-    expect(`${tokens}\n${css}`).not.toMatch(/outline(?:-style|-width)?:\s*(?:none|0)\b/)
-    for (const { selectors, declarations } of rules) {
+    // but once: where the frame around a number and its unit draws it instead
+    const framed = '.form-number input:focus-visible'
+    expect(rules.filter(({ selectors }) => selectors.includes(framed))).toHaveLength(1)
+    expect(values('.form-number:has(input:focus-visible)', 'outline')).toEqual([
+      '2px solid var(--focus-color)',
+    ])
+    const others = rules.filter(({ selectors }) => selectors.join() !== framed)
+    const taken = others.filter(({ declarations }) =>
+      ['outline', 'outline-style', 'outline-width'].some((name) =>
+        (declarations.get(name) ?? []).some((value) => /^(?:none|0)\b/.test(value)),
+      ),
+    )
+    expect(taken.flatMap(({ selectors }) => selectors)).toEqual([])
+    expect(tokens).not.toMatch(/outline(?:-style|-width)?:\s*(?:none|0)\b/)
+    for (const { selectors, declarations } of others) {
       const colours = [
         ...(declarations.get('outline-color') ?? []),
         ...(declarations.get('outline') ?? []).map((value) => value.split(' ').at(-1) ?? ''),
@@ -518,6 +531,20 @@ describe('settings of the person', () => {
 
   it('gives touch screens taller controls', () => {
     expect(tokens).toMatch(/@media \(pointer: coarse\) \{\s*:root \{\s*--control-height: 44px/)
+  })
+
+  // Measured in a browser: "1 15/16" was cut to "1 1" beside its unit, and four long names left the
+  // fields of a small phone no room at all.
+  it('gives a number the room its unit leaves, and the sentence of the form no more than its share', () => {
+    expect(values('.form-number input', 'flex')).toEqual(['1'])
+    expect(values('.form-unit', 'flex')).toEqual(['none'])
+    expect(values('.form-unit', 'position')).toEqual([])
+    expect(values('.form-block:has(.form-range)', 'grid-column', '@media (width < 732px)')).toEqual(
+      ['1 / -1'],
+    )
+    expect(values('.form-end', 'display', '@media (width < 360px)')).toEqual(['block'])
+    expect(values('.form-reads', 'max-height')).toEqual(['min(30dvh, 160px)'])
+    expect(values('.form-reads', 'overflow-y')).toEqual(['auto'])
   })
 
   // What it looks like is tried in a browser (bench/grid/run.ts); this keeps the two rules from

@@ -36,15 +36,17 @@ function Wrong({
   )
 }
 
-/** Its name, and beside it what helps. */
+/** Its name, and beside it whether it is needed and what helps. */
 function Name({
   id,
   label,
   help,
+  needed,
   locale,
 }: {
   readonly id: string
   readonly label: string
+  readonly needed: boolean
   readonly help: Label | undefined
   readonly locale: Locale
 }): ReactElement {
@@ -53,6 +55,11 @@ function Name({
       <span id={id} className="form-label">
         {label}
       </span>
+      {needed ? (
+        <span id={partId(id, 'needed')} className="form-help">
+          {formText(locale, 'needed')}
+        </span>
+      ) : null}
       {help === undefined ? null : (
         <span id={partId(id, 'help')} className="form-help">
           {labelText(help, locale, '')}
@@ -102,7 +109,13 @@ function RangeBlock({
   const help = from.help ?? to.help
   return (
     <div role="group" aria-labelledby={id} className="form-block">
-      <Name id={id} label={labelText(range.label, locale, '')} help={help} locale={locale} />
+      <Name
+        id={id}
+        label={labelText(range.label, locale, '')}
+        help={help}
+        needed={from.rule.required || to.rule.required}
+        locale={locale}
+      />
       <div className="form-range">
         {ends.map(({ word, problem, lacks, id: endId, ...control }) => (
           <div key={endId} className="form-end">
@@ -161,6 +174,7 @@ function NumberCell({
         id={id}
         label={labelText(field.label, locale, field.path)}
         help={own === null ? undefined : field.help}
+        needed={field.rule.required}
         locale={locale}
       />
       <NumberBox
@@ -235,6 +249,8 @@ function FieldBlock({
     ...control,
     labelledBy: id,
     describedBy: idList(
+      // a group cannot be said to be needed in any other way
+      field.rule.required ? partId(id, 'needed') : null,
       help === undefined ? null : partId(id, 'help'),
       problem === null ? null : partId(id, 'wrong'),
       lacks,
@@ -247,6 +263,7 @@ function FieldBlock({
         id={id}
         label={labelText(field.label, locale, field.path)}
         help={help}
+        needed={field.rule.required}
         locale={locale}
       />
       {kind === 'chips' ? <Chips {...props} /> : null}

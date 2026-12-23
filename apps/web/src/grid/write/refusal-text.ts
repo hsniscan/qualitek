@@ -133,9 +133,16 @@ function numberExample(code: RefusalCode, rule: CellRule, locale: Locale): strin
   const write = (value: number): string =>
     editText(Number(value.toFixed(Math.min(decimals, 2))), rule, locale)
   const or = (one: string, other: string): string => fill(locale, 'or', { one, other })
-  if (decimals === 0) return write(code === 'ambiguous_number' ? SAMPLE.thousand : SAMPLE.whole)
+  const isThousandTooLarge = rule.max !== undefined && rule.max < SAMPLE.thousand
+  if (decimals === 0) {
+    return write(
+      code === 'ambiguous_number' && !isThousandTooLarge ? SAMPLE.thousand : SAMPLE.whole,
+    )
+  }
   switch (code) {
     case 'ambiguous_number':
+      // one that is refused in turn is no example
+      if (isThousandTooLarge) return write(SAMPLE.small)
       return or(write(SAMPLE.thousand), write(SAMPLE.small))
     case 'improper_fraction':
       return or('1 1/2', write(SAMPLE.mixedInch))

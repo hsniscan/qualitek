@@ -1,99 +1,36 @@
 import { act } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Locale } from '../messages.ts'
+import { describe, expect, it } from 'vitest'
 import { TARIFF, withField, withoutField } from '../test/form-fixtures.ts'
+import {
+  OK,
+  box,
+  button,
+  escape,
+  has,
+  held,
+  onClose,
+  open,
+  question,
+  reads,
+  refuse,
+  server,
+  setupWindow,
+  tick,
+} from '../test/form-window.tsx'
 import { blur, click, describedBy, flush, type } from '../test/harness.tsx'
 import { formTr } from './messages-form.ts'
-import { RecordFormDialog } from './RecordFormDialog.tsx'
-import type { FormDefinition } from './types.ts'
-import type { NewRecord, SaveResult } from './use-record-form.ts'
 
 // The window itself, with a server that is only a function (decision 0023, criteria N1, N2, N4, N5).
 
-let host: HTMLDivElement
-let root: Root
-let sent: NewRecord[]
-let answers: (() => Promise<SaveResult>)[]
-const onClose = vi.fn()
-
-const OK = (): Promise<SaveResult> => Promise.resolve({ ok: true })
-const refuse =
-  (code: string, fields?: Extract<SaveResult, { readonly ok: false }>['fields']) =>
-  (): Promise<SaveResult> =>
-    Promise.resolve({ ok: false, code, ...(fields === undefined ? {} : { fields }) })
-
-const save = (record: NewRecord): Promise<SaveResult> => {
-  sent.push(record)
-  return (answers.shift() ?? OK)()
-}
-
-function open(form: FormDefinition = TARIFF, locale: Locale = 'tr'): void {
-  act(() => {
-    root.render(<RecordFormDialog locale={locale} form={form} save={save} onClose={onClose} />)
-  })
-}
-
-beforeEach(() => {
-  host = document.createElement('div')
-  document.body.append(host)
-  root = createRoot(host)
-  sent = []
-  answers = []
-  onClose.mockReset()
-})
-afterEach(() => {
-  act(() => {
-    root.unmount()
-  })
-  host.remove()
-})
-
-const nameOf = (element: Element): string =>
-  (element.getAttribute('aria-labelledby') ?? '')
-    .split(' ')
-    .map((id) => document.getElementById(id)?.textContent.trim() ?? '')
-    .join(' ')
-
-function box(name: string): HTMLInputElement {
-  const found = [...host.querySelectorAll<HTMLInputElement>('input[type="text"], textarea')].find(
-    (one) => nameOf(one) === name,
-  )
-  if (found === undefined) throw new Error(`no box "${name}"`)
-  return found
-}
-const has = (name: string): boolean =>
-  [...host.querySelectorAll('input[type="text"], textarea')].some((one) => nameOf(one) === name)
-
-function tick(name: string): HTMLInputElement {
-  const label = [...host.querySelectorAll('label')].find((one) => one.textContent.trim() === name)
-  const input = label?.querySelector('input')
-  if (!input) throw new Error(`no option "${name}"`)
-  return input
-}
-function button(name: string): HTMLButtonElement {
-  const found = [...host.querySelectorAll('button')].find((one) =>
-    [one.textContent.trim(), one.getAttribute('aria-label')].includes(name),
-  )
-  if (found === undefined) throw new Error(`no button "${name}"`)
-  return found
-}
-const reads = (): string | undefined =>
-  host.querySelector('.form-reads')?.lastElementChild?.textContent.trim()
-const escape = (dialog: Element | null): void => {
-  act(() => {
-    dialog?.dispatchEvent(new Event('cancel', { cancelable: true }))
-  })
-}
-const question = (): HTMLDialogElement | null => host.querySelector('dialog dialog')
+const host = setupWindow()
 
 describe('what the window shows', () => {
   it('starts empty, on the first field, and suggests nothing (N1)', () => {
     open()
-    expect(host.querySelector('h2')?.textContent).toBe('Tarife ekle')
+    expect(host().querySelector('h2')?.textContent).toBe('Tarife ekle')
     expect(document.activeElement).toBe(tick('KT'))
-    expect(host.querySelectorAll('input:checked')).toHaveLength(0)
-    for (const one of host.querySelectorAll<HTMLInputElement>('input[type="text"]'))
+    expect(host().querySelectorAll('input:checked')).toHaveLength(0)
+    for (const one of host().querySelectorAll<HTMLInputElement>('input[type="text"]'))
       expect(one.value).toBe('')
   })
 
@@ -102,7 +39,7 @@ describe('what the window shows', () => {
     const button_ = button('Region: Hepsi')
     expect(button_.textContent).toBe('Hepsi')
     expect(describedBy(tick('KT').closest('[role="group"]') as HTMLElement)).toMatch(/^Hepsi; /u)
-    expect(host.textContent).not.toContain('Sandık')
+    expect(host().textContent).not.toContain('Sandık')
   })
 
   it('names both ends of a range and its unit for who cannot see how they stand', () => {
@@ -135,8 +72,8 @@ describe('what the window shows', () => {
 
   it('has neither the sentence nor a word about it for who does not see one of its fields', () => {
     open(withoutField(TARIFF, 'regions'))
-    expect(host.querySelector('.form-reads')).toBeNull()
-    expect(host.textContent).not.toContain('okunur')
+    expect(host().querySelector('.form-reads')).toBeNull()
+    expect(host().textContent).not.toContain('okunur')
     expect(button('Kaydet').hasAttribute('aria-describedby')).toBe(false)
   })
 
@@ -152,7 +89,7 @@ describe('what the window shows', () => {
   it('says of a kind of field it cannot write yet that it cannot', () => {
     const rule = { type: 'link', required: false }
     open(withField(TARIFF, { path: 'by', label: { tr: 'Taşıyan' }, rule }))
-    expect(host.textContent).toContain(formTr.not_here)
+    expect(host().textContent).toContain(formTr.not_here)
   })
 })
 
@@ -161,12 +98,13 @@ describe('what is not saved, and why', () => {
     open()
     await click(tick('KT'))
     await click(button('Kaydet'))
-    expect(sent).toEqual([])
-    expect(host.textContent).toContain(formTr.one_needed)
+    expect(server.sent).toEqual([])
+    expect(host().textContent).toContain(formTr.one_needed)
     expect(document.activeElement).toBe(box('KR'))
     expect(describedBy(box('KR'))).toContain(formTr.one_needed)
+    expect(reads()).toBe(formTr.one_needed)
     type(box('KR'), '0')
-    expect(host.textContent).not.toContain(formTr.one_needed)
+    expect(host().textContent).not.toContain(formTr.one_needed)
   })
 
   it('says so wherever those values stand, also where they are folded and are no numbers', async () => {
@@ -178,7 +116,7 @@ describe('what is not saved, and why', () => {
     open({ ...TARIFF, oneOf: ['shapes'], sections: [other, { folded: true, fields }] })
     await click(button('Kaydet'))
     expect(document.activeElement).toBe(tick('KT'))
-    expect(host.textContent).toContain(formTr.one_needed)
+    expect(host().textContent).toContain(formTr.one_needed)
   })
 
   it('refuses ends the wrong way round, once both are left', async () => {
@@ -187,24 +125,30 @@ describe('what is not saved, and why', () => {
     type(box('Width En az'), '6')
     blur(box('Width En az'))
     type(box('Width en çok'), '2')
-    expect(host.textContent).not.toContain(formTr.range_reversed)
+    expect(host().textContent).not.toContain(formTr.range_reversed)
+    // not "between 6 and 2 inches", also not while it is still being typed
+    expect(reads()).toBe(formTr.reads_waits)
     blur(box('Width en çok'))
-    expect(host.textContent).toContain(formTr.range_reversed)
+    expect(reads()).toBe(`Width: ${formTr.range_reversed}`)
+    const heading = host().querySelector('.form-reads')?.firstElementChild
+    expect(heading?.textContent).toBe('Tarife bu haliyle kaydedilemez')
+    expect(describedBy(box('Width En az'))).toContain(formTr.range_reversed)
     await click(button('Kaydet'))
-    expect(sent).toEqual([])
+    expect(server.sent).toEqual([])
     expect(document.activeElement).toBe(box('Width En az'))
   })
 
   it('says what is wrong with a number when it is left, and no sentence meanwhile', async () => {
     open()
     type(box('KR'), '150')
-    expect(host.querySelector('.field-error')).toBeNull()
-    blur(box('KR'))
-    expect(host.querySelector('.field-error')?.textContent).toBe('Sayı en çok 100 olmalı.')
-    expect(box('KR').getAttribute('aria-invalid')).toBe('true')
+    expect(host().querySelector('.field-error')).toBeNull()
     expect(reads()).toBe(formTr.reads_waits)
+    blur(box('KR'))
+    expect(host().querySelector('.field-error')?.textContent).toBe('Sayı en çok 100 olmalı.')
+    expect(box('KR').getAttribute('aria-invalid')).toBe('true')
+    expect(reads()).toBe('KR: Sayı en çok 100 olmalı.')
     await click(button('Kaydet'))
-    expect(sent).toEqual([])
+    expect(server.sent).toEqual([])
   })
 
   it('reads a fraction, and says why it cannot tell what 1.250 is', async () => {
@@ -215,7 +159,7 @@ describe('what is not saved, and why', () => {
     expect(describedBy(box('Width En az'))).toContain('iki ayrı sayı')
     type(box('Width En az'), '3/4')
     await click(button('Kaydet'))
-    expect(sent[0]?.values).toMatchObject({ width_min: 0.75 })
+    expect(server.sent[0]?.values).toMatchObject({ width_min: 0.75 })
   })
 
   it('opens the folded part a needed field stands in', async () => {
@@ -224,7 +168,7 @@ describe('what is not saved, and why', () => {
     type(box('KR'), '10')
     await click(button('Kaydet'))
     expect(document.activeElement).toBe(box('Neden'))
-    expect(host.textContent).toContain(formTr.required)
+    expect(host().textContent).toContain(formTr.required)
   })
 })
 
@@ -234,16 +178,15 @@ describe('saving', () => {
     await click(tick('KT'))
     type(box('KR'), '10')
     await click(button('Kaydet'))
-    expect(sent).toHaveLength(1)
-    expect(sent[0]?.values).toEqual({ shapes: ['box'], rates: { road: { percent: 10 } } })
-    expect(sent[0]?.id).toMatch(/^[0-9a-f-]{36}$/u)
-    expect(sent[0]?.requestId).not.toBe(sent[0]?.id)
+    expect(server.sent).toHaveLength(1)
+    expect(server.sent[0]?.values).toEqual({ shapes: ['box'], rates: { road: { percent: 10 } } })
+    expect(server.sent[0]?.id).toMatch(/^[0-9a-f-]{36}$/u)
+    expect(server.sent[0]?.requestId).not.toBe(server.sent[0]?.id)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('sends one request for two presses, of either button (N5)', async () => {
-    let answer: (result: SaveResult) => void = () => undefined
-    answers = [() => new Promise((resolve) => (answer = resolve))]
+    const { answer } = held()
     open()
     type(box('KR'), '10')
     act(() => {
@@ -252,14 +195,14 @@ describe('saving', () => {
       button('Kaydet ve yenisini ekle').click()
     })
     await flush()
-    const busy = host.querySelector<HTMLButtonElement>('button[type="submit"]')
+    const busy = host().querySelector<HTMLButtonElement>('button[type="submit"]')
     expect(busy?.textContent).toBe(formTr.saving)
     if (busy) await click(busy)
-    expect(sent).toHaveLength(1)
+    expect(server.sent).toHaveLength(1)
     // what is on its way does not change, and the window waits for it
     type(box('KR'), '99')
     expect(box('KR').value).toBe('10')
-    escape(host.querySelector('dialog'))
+    escape(host().querySelector('dialog'))
     expect(onClose).not.toHaveBeenCalled()
     answer({ ok: true })
     await flush()
@@ -267,34 +210,36 @@ describe('saving', () => {
   })
 
   it('tries again with the same ids; changed values are another request about the same record', async () => {
-    answers = [refuse('network_error'), refuse('network_error'), OK]
+    server.answers = [refuse('network_error'), refuse('network_error'), OK]
     open()
     type(box('KR'), '10')
     await click(button('Kaydet'))
-    expect(host.querySelector('.form-foot [role="alert"]')?.textContent).toContain('ulaşılamadı')
+    expect(host().querySelector('.form-foot [role="alert"]')?.textContent).toBe(
+      formTr.outcome_unknown,
+    )
     expect(document.activeElement?.getAttribute('role')).toBe('alert')
     expect(box('KR').value).toBe('10')
     await click(button('Kaydet'))
     type(box('KR'), '20')
     await click(button('Kaydet'))
-    const [first, second, third] = sent
+    const [first, second, third] = server.sent
     expect(second).toEqual(first)
     expect(third?.id).toBe(first?.id)
     expect(third?.requestId).not.toBe(first?.requestId)
   })
 
   it('survives a save that throws', async () => {
-    answers = [() => Promise.reject(new Error('x'))]
+    server.answers = [() => Promise.reject(new Error('x'))]
     open()
     type(box('KR'), '10')
     await click(button('Kaydet'))
-    expect(host.textContent).toContain(formTr.not_saved)
+    expect(host().textContent).toContain(formTr.outcome_unknown)
     await click(button('Kaydet'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('marks the field the server refuses until it is changed', async () => {
-    answers = [
+    server.answers = [
       refuse('validation_failed', [{ path: 'rates.percent', item: 'sea', code: 'too_large' }]),
     ]
     open()
@@ -307,11 +252,11 @@ describe('saving', () => {
   })
 
   it('does not speak of marked fields when the refused one is not here', async () => {
-    answers = [refuse('validation_failed', [{ path: 'hidden', code: 'required' }])]
+    server.answers = [refuse('validation_failed', [{ path: 'hidden', code: 'required' }])]
     open()
     type(box('KR'), '10')
     await click(button('Kaydet'))
-    expect(host.querySelector('.form-foot [role="alert"]')?.textContent).toBe(formTr.not_saved)
+    expect(host().querySelector('.form-foot [role="alert"]')?.textContent).toBe(formTr.not_saved)
   })
 
   it('empties the window for the next one, which is another record', async () => {
@@ -323,13 +268,13 @@ describe('saving', () => {
     expect(box('KR').value).toBe('')
     expect(tick('KT').checked).toBe(false)
     expect(document.activeElement).toBe(tick('KT'))
-    expect(host.querySelector('[role="status"]')?.textContent).toBe(formTr.saved_next)
-    expect(host.querySelector('.field-error')).toBeNull()
+    expect(host().querySelector('[role="status"]')?.textContent).toBe(formTr.saved_next)
+    expect(host().querySelector('.field-error')).toBeNull()
     type(box('KR'), '10')
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('')
+    expect(host().querySelector('[role="status"]')?.textContent).toBe('')
     await click(button('Kaydet'))
-    expect(sent[1]?.id).not.toBe(sent[0]?.id)
-    expect(sent[1]?.requestId).not.toBe(sent[0]?.requestId)
+    expect(server.sent[1]?.id).not.toBe(server.sent[0]?.id)
+    expect(server.sent[1]?.requestId).not.toBe(server.sent[0]?.requestId)
   })
 })
 
@@ -337,7 +282,7 @@ describe('leaving', () => {
   it('closes at once when nothing is typed', async () => {
     open()
     await click(button('Vazgeç'))
-    escape(host.querySelector('dialog'))
+    escape(host().querySelector('dialog'))
     expect(onClose).toHaveBeenCalledTimes(2)
     expect(question()).toBeNull()
   })
@@ -345,7 +290,7 @@ describe('leaving', () => {
   it('asks before what was typed is lost, by the button and by Escape', async () => {
     open()
     type(box('KR'), '10')
-    escape(host.querySelector('dialog'))
+    escape(host().querySelector('dialog'))
     expect(question()?.textContent).toContain(formTr.leave_text)
     await click(button(formTr.stay))
     expect(question()).toBeNull()
@@ -359,7 +304,7 @@ describe('leaving', () => {
   it('opens again and asks when the browser closed it by itself', () => {
     open()
     type(box('KR'), '10')
-    const dialog = host.querySelector('dialog')
+    const dialog = host().querySelector('dialog')
     act(() => {
       dialog?.removeAttribute('open')
       dialog?.dispatchEvent(new Event('close'))
@@ -378,5 +323,5 @@ it('does not save when Enter is pressed on an option: it switches it', () => {
   })
   expect(event.defaultPrevented).toBe(true)
   expect(tick('KT').checked).toBe(true)
-  expect(sent).toEqual([])
+  expect(server.sent).toEqual([])
 })
