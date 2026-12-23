@@ -10,9 +10,11 @@ import type {
   FoundBy,
   FoundForRecord,
   FoundForRecords,
+  FoundForView,
   RecordAccess,
   RecordsAccess,
   ScopedAccess,
+  ViewAccess,
 } from './access/route-access.ts'
 import type { ProjectErrorReply, ProjectReply } from './project-reply.ts'
 import type { RawParams } from './route-params.ts'
@@ -122,6 +124,22 @@ export interface RecordsRouteSpec<F, I, B, P> extends RouteSpec<I, P> {
   readonly handler: (work: RecordWork<F, I, B, P>) => Promise<ProjectReply>
 }
 
+/** What the handler of a table gets: the table as this person has it, and no transaction. */
+export interface ViewWork<P> extends FoundForView {
+  readonly scope: ProjectScope
+  readonly params: P
+}
+
+/** A route on one table of the menu: the gate asks whether the person has it (decision 0021 §4). */
+export interface ViewRouteSpec<P> extends Omit<RouteSpec<undefined, P>, 'validate'> {
+  readonly method: 'get'
+  readonly mode: 'read'
+  readonly validate?: undefined
+  readonly beforeScope?: undefined
+  readonly access: ViewAccess<P>
+  readonly handler: (work: ViewWork<P>) => Promise<ProjectReply>
+}
+
 export interface ProjectRouteDeps {
   /** Resolves the session (requireSession). */
   readonly sessions: AuthStore
@@ -146,3 +164,4 @@ export type AnySpec<F, I, B, P> =
   | ProjectRouteSpec<I, B, P>
   | RecordRouteSpec<F, I, B, P, RecordAction>
   | RecordsRouteSpec<F, I, B, P>
+  | ViewRouteSpec<P>

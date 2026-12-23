@@ -237,6 +237,7 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
   ],
   "lists": { "results": [{ "id": "acc", "label": { "tr": "Kabul" }, "color": "green", "active": true }] },
   "filters": ["company", "area"], "saved": [{ "id": "welded", "label": { "tr": "Kaynatılanlar" } }], "sort": [{ "path": "iso" }],
+  "others": [{ "path": "welders", "label": { "tr": "Kaynakçılar" }, "name": { "tr": "Kaynakçılar" }, "type": "link", "sort": true, "filter": true }],
   "waits": null
 }
 ```
@@ -246,6 +247,10 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
 - Gizli sütun listede **yoktur**; altında görünen sütun kalmayan üst başlık da çıkmaz. Kaç sütunun gizlendiği söylenmez.
 - Süzgeç ve sıralama `queryPath` ile sorulur; `saved_filters` içinde kapalı alan geçen öğe hiç gönderilmez (adı bile gizli alanı anlatabilir: "RT bekleyenler").
 - `lists` yalnız görünen sütunların listelerini taşır. Seçeneğin tanımdaki `color` değeri varsa o da gider: "Kabul" ve "Ret" etiketinin rengi oradan gelir, ekran seçenek kimliğine bakmaz. Bilinen renkler `green`, `red`, `yellow`, `orange`, `amber`, `gray`; başkası renksiz yazılır.
+- `others` (6-1a'da eklendi): `filters` ya da `sort` içinde adı geçen, ama tabloda sütunu olmayan alanlar, sütunla aynı biçimde. Ekran süzgeç kutusunun adını, tipini ve listesini buradan okur; o alanı ayrıca sormaz. Böyle alan yoksa hiç gönderilmez.
+- `appliesTo` (6-1a'da eklendi): `waits` değeri `rules` iken kuralların doldurduğu kayıt türlerinin tanımdaki adları (`[{ "tr": "Kaynak" }]`). Kişinin okumadığı tür yazılmaz; hiçbiri kalmazsa alan gönderilmez, uyarı yine durur.
+- İkisi de `columns` ile aynı görünürlük sorusundan geçer: kişiye kapalı alanın ve türün adı orada da geçmez, listenin eksildiği de söylenmez. Sınayan: gizli alanlı rolün cevabı, o alan hiç yazılmamış görünümün cevabıyla harfi harfine aynıdır (`libs/engine/tests/view-hidden.test.ts`).
+- Aynı yeri okuyan iki sütun varsa ("1. kaynakçı"nın numarası ve adı) başlığa alanın adı eklenir. Sayım **kişinin gördüğü** sütunlardan yapılır; yoksa tek kalan sütunun uzun adı gizli olanı ele verirdi.
 
 **Henüz çalışmayan parçalar.** Faz 1'de üç parça yoktur: hesaplanan ve toplanan değerler, muayene adımları, kurallar. Motor bunları **tanımın kendisinden** anlar; kodda bölüm ya da tür adı yazılmaz ve tanıma bayrak eklenmez (bayrak, program ilerleyince kurulu projelerde yanlış kalırdı). Neyin çalıştığını motordaki tek liste söyler: `RUNS = { computed: false, steps: false, rules: false }` (`libs/engine/src/access/readiness.ts`). Faz 2'nin her parçası kendi satırını açar ve aşağıdaki uyarılar kendiliğinden kalkar.
 
@@ -467,6 +472,18 @@ Açık soru yoktur.
 ## Bu karar onaylanınca güncellenecekler
 
 `docs/05` (İş 6'nın parçaları, 6b'den kişisel düzenin çıkması, İş 8'de dışa aktarmanın yeri, dizin ölçütü), `docs/04` (`view_preference`), `docs/07` (bulgu 13, dar ekran, durum satırı), karar 0019 §1 (`view`, `saved`, `stamp`, `unknown_filter`; `options` içinde `ids`; bırakılmayan liste isteği), karar 0022 (ilk tablonun 1.4.0'ı beklemesi; `saved_filters` öğesine `id`), `docs/03` (hazır süzgecin kimliği), `docs/bekleme-listesi.md` (kişinin kendi süzgecini kaydetmesi, listede olmayan sütunu başlığından süzmek, çok alanla sıralama, "Aslını göster"), `docs/sozluk.md`, `docs/acik-kararlar.md`.
+
+## 6-1a'nın notları (23 Aralık 2026)
+
+Kod: `libs/engine/src/access/view-compile.ts` (tanım sürümü başına bir kez, `compileAccess` içinde), `view-definition.ts` (kişiye göre), `column-names.ts`, `readiness.ts`; sunucuda `apps/api/src/projects/access/view-stamp.ts` (damgayı üreten tek işlev; liste ve sayı rotaları da onu çağırır), `gate.ts` içindeki `view` türü ve `projects/views/routes.ts`; web istemcisi `apps/web/src/api/views-client.ts`.
+
+- **Damga bir küçük sorgu ister.** Kapsam tarafın türünü okumuyor; kapı onu `party` tablosundan ayrıca okur (tarafı olmayan kişide sorgu yoktur). `app_project_access` işlevi türü de döndürürse bu sorgu kalkar; o bir göç ister.
+- **Görünümün işleyicisi bağlantı almaz.** Kapı görünümü, okuma iznini ve damgayı hazır verir. `view` rotası yalnız okur, projeyi kilitlemez.
+- **Grup alanlarının sırası.** Tanım veri tabanında anahtar sırasını tutmaz (karar 0012 §11). Bu yüzden önce `summary` alanları yazıldıkları sırayla, sonra ötekiler kimlik sırasıyla gelir: "Talep", "Rapor", "Tarih" gibi bir iş sırası bugünkü tanımda yazılamıyor.
+- **Motorun eklediği alanların adı** ("şu anki hali", "Kaydı açan") tanımda yoktur; sözcükleri motordadır ve "Roller" sayfasıyla aynıdır.
+- Durum sütununun tipi `state`tir ve listesi yoktur; değerleri Faz 2'de adımlarla gelir. Tipi tanımda yazmayan hesaplanan alanın tipi `computed`tır.
+- Koşulunda birden çok neden varsa `waits` için `steps` önce gelir.
+- **Süre** (başka işler de koşan geliştirme makinesi, geçici veri tabanı, 200 istek): Weld log'un tanımı ortanca 28 ms, yüzde 95'i 51 ms; sunucu yeni açılmışken ilk istek 62 ile 94 ms. Cevap 25 bin harf, sıkıştırılınca 3,4 bin. Hesabın kendisi 1 ile 2 ms'dir. Tanım sürümü başına derleme, tablolar için 5 ms uzadı (toplam yaklaşık 30 ms).
 
 ## Denetimden sonra değişenler
 

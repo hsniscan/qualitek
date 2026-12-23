@@ -33,6 +33,7 @@ const ENGINE_WORDS: Reasons = {
   percent: 'a way to add up in the schema',
   position: 'the column that orders the links of a field',
   scope: 'which records a role reaches',
+  summary: 'what a view shows of a group that opens folded',
   source: 'how a value of a condition begins that reads the record a rule started from',
   test: 'of a regular expression, a name of JavaScript',
   value: 'one kind of field',

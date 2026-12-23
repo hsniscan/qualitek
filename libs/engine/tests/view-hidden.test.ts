@@ -1,0 +1,228 @@
+// What is closed to a person is not told by the table either (decision 0021 §4): the answer is the one of a table that
+// was never written with the closed field. The other table of each case is written by hand.
+import { describe, expect, it } from 'vitest'
+import type { FixtureOp } from '@qualitek/definition/testing'
+import { change, role } from './support.ts'
+import {
+  BASE,
+  hiding,
+  JOB_VIEW,
+  named,
+  OWNER,
+  RULE_FOR_DOCS,
+  RULE_FOR_JOBS,
+  shown,
+  viewOf,
+  withJobView,
+} from './view-fixture.ts'
+
+const without = (...gone: string[]): readonly unknown[] =>
+  JOB_VIEW.columns.filter((column) => typeof column !== 'string' || !gone.includes(column))
+const saved = (...names: string[]): object =>
+  JOB_VIEW.saved_filters.filter(({ label }) => names.some((name) => label.en === `${name} en`))
+const filters = (...gone: string[]): readonly string[] =>
+  JOB_VIEW.filters.filter((path) => !gone.includes(path))
+const cloneGroup = (...names: string[]): FixtureOp[] =>
+  names.map((name) => ({
+    at: ['record_types', 'job', 'field_groups', 'checks', 'fields', name],
+    remove: true,
+  }))
+
+interface Case {
+  readonly hidden: Readonly<Record<string, readonly string[]>>
+  /** The table as it would be written if the field did not exist. */
+  readonly view: object
+  readonly more?: readonly FixtureOp[]
+  /** Names that must be nowhere in the answer. */
+  readonly names: readonly string[]
+}
+
+const NAME_AND_NICK = ['workers[0].name', 'workers[1].name', 'workers[1].nick', 'workers[2].name']
+
+const CASES: Readonly<Record<string, Case>> = {
+  'a column that is filtered, sorted and asked by a ready filter': {
+    hidden: { job: ['cost'] },
+    view: {
+      // what is worked out from it goes with it
+      columns: without('cost', 'double_cost'),
+      filters: filters('cost'),
+      sort: ['secret_order', 'job_no'],
+      saved_filters: saved('noted ones'),
+    },
+    names: ['cost', 'dear ones'],
+  },
+  'a choice with a list only it uses': {
+    hidden: { job: ['mood'] },
+    view: { columns: without('mood'), filters: filters('mood') },
+    names: ['mood', 'glad'],
+  },
+  'a filter that is no column': {
+    hidden: { job: ['pace'] },
+    view: { filters: filters('pace') },
+    names: ['pace', 'slow'],
+  },
+  'an order that is no column': {
+    hidden: { job: ['secret_order'] },
+    view: { sort: ['-cost', 'job_no'] },
+    names: ['secret_order'],
+  },
+  'a link with places': {
+    hidden: { job: ['workers'] },
+    view: { columns: without(...NAME_AND_NICK) },
+    names: ['workers', 'night', 'second', 'nick'],
+  },
+  // with it gone the other column of the place stands alone, and its name must not say that there was one more
+  'a field past a place that another column reads too': {
+    hidden: { person: ['nick'] },
+    view: { columns: without('workers[1].nick') },
+    names: ['nick'],
+  },
+  'a field past a link': {
+    hidden: { doc: ['title'] },
+    view: { columns: without('doc.title') },
+    names: ['title'],
+  },
+  'a field of a group that opens folded': {
+    hidden: { job: ['checks.sheet_no'] },
+    view: {},
+    more: cloneGroup('sheet_no'),
+    names: ['sheet_no'],
+  },
+  'a whole group': {
+    hidden: { job: ['checks'] },
+    view: { columns: JOB_VIEW.columns.filter((column) => typeof column === 'string') },
+    names: ['checks', 'k1', 'result', 'only_first'],
+  },
+  'the state, and who did the steps': {
+    hidden: { job: ['job_state'] },
+    view: { columns: without('job_state', 'open_submitted_by'), filters: filters('job_state') },
+    names: ['job_state', 'open_submitted_by', 'Job flow', 'open ones'],
+  },
+}
+
+describe('a hidden field', () => {
+  it.each(Object.entries(CASES))('%s', (_name, { hidden, view, more = [], names }) => {
+    const answer = shown(withJobView({}, hiding(hidden)))
+    expect(answer).toEqual(shown(withJobView(view, ...more)))
+    // the order of everything too
+    expect(JSON.stringify(answer)).toBe(JSON.stringify(shown(withJobView(view, ...more))))
+    const text = JSON.stringify(answer)
+    expect(names.filter((name) => text.includes(name))).toEqual([])
+  })
+
+  it('is looked for by names that are there when it is open', () => {
+    const open = JSON.stringify(shown(BASE))
+    const told = Object.values(CASES).flatMap(({ names }) => names)
+    // what waits for a later part of the program is told to nobody
+    expect(told.filter((name) => !open.includes(name))).toEqual(['open ones'])
+  })
+
+  it('leaves the ids of the other ready filters as they were', () => {
+    const all = shown(BASE).saved
+    expect(all.map(({ label }) => label['en'])).toEqual(['dear ones en', 'noted ones en'])
+    expect(shown(withJobView({}, hiding({ job: ['cost'] }))).saved).toEqual([all[1]])
+    // no number tells that one is missing
+    expect(all.every(({ id }) => /^f_[0-9a-f]{12}$/.test(id))).toBe(true)
+  })
+
+  it('that no list names leaves the answer as it is', () => {
+    const whole = shown(BASE)
+    expect(shown(withJobView({}, hiding({ job: ['job_seq'] })))).toEqual(whole)
+  })
+})
+
+describe('a record type that is closed', () => {
+  const readsNoDocs = { records: { job: ['read'], spot: ['read'], person: ['read'] } }
+  const closed: FixtureOp = { at: ['roles', 'reader'], set: role(readsNoDocs) }
+
+  it('is not named among those a rule is for, nor that one is left out', () => {
+    const answer = shown(change(BASE, closed), ['reader'], { view: 'rule_table' })
+    const onlyJobs = change(BASE, closed, { at: ['rules'], set: [RULE_FOR_JOBS] })
+    expect(answer).toEqual(shown(onlyJobs, ['reader'], { view: 'rule_table' }))
+    expect(answer.appliesTo).toEqual([named('job')])
+    expect(JSON.stringify(answer)).not.toContain('doc type')
+  })
+
+  it('is not there at all when it is the only one, and the table still says that it waits', () => {
+    const onlyDocs = change(BASE, closed, { at: ['rules'], set: [RULE_FOR_DOCS] })
+    const answer = shown(onlyDocs, ['reader'], { view: 'rule_table' })
+    expect(answer.waits).toBe('rules')
+    expect('appliesTo' in answer).toBe(false)
+  })
+
+  it('takes the columns past a link to it, and the link stays', () => {
+    const paths = shown(change(BASE, closed)).columns.map(({ path }) => path)
+    expect(paths).toContain('doc')
+    expect(paths).not.toContain('doc.title')
+  })
+
+  it('without the module of its type shows of a link only what names the record', () => {
+    const modules = ['site', 'jobs']
+    const past = change(BASE, {
+      at: ['roles', 'reader'],
+      set: role({ modules, records: { job: ['read'], doc: ['read'], person: ['read'] } }),
+    })
+    const paths = shown(past).columns.map(({ path }) => path)
+    expect(paths).not.toContain('doc.title')
+    expect(paths).toContain('workers[0].name')
+  })
+})
+
+describe('a table the person does not have', () => {
+  it.each<[string, string, readonly string[]]>([
+    ['that does not exist', 'no_such_table', ['reader']],
+    ['that is in no menu', 'unlisted', ['reader']],
+    ['of a module the person has not', 'rule_table', ['auditor_of_jobs']],
+    ['of a type the person does not read', 'job_table', ['docs_only']],
+    ['named like something every object has', 'constructor', ['reader']],
+  ])('%s is the same nothing', (_name, view, roles) => {
+    const definition = change(
+      BASE,
+      {
+        at: ['roles', 'auditor_of_jobs'],
+        set: role({ modules: ['jobs'], records: { job: ['read'], spot: ['read'] } }),
+      },
+      { at: ['roles', 'docs_only'], set: role({ records: { doc: ['read'] } }) },
+    )
+    expect(viewOf(definition, roles, { view })).toBeNull()
+  })
+
+  it('is one in a module the person has not, also when its records are open to them', () => {
+    const elsewhere = change(
+      BASE,
+      { at: ['views', 'job_table', 'module'], set: 'site' },
+      { at: ['modules', 'jobs', 'menu'], set: [] },
+      { at: ['modules', 'site', 'menu'], set: ['job_table'] },
+      { at: ['roles', 'of_jobs'], set: role({ modules: ['jobs'], records: { job: ['read'] } }) },
+    )
+    expect(viewOf(elsewhere)).not.toBeNull()
+    expect(viewOf(elsewhere, ['of_jobs'])).toBeNull()
+  })
+
+  it('is one whose own filter gives a hidden field away', () => {
+    const where = { field: 'cost', gt: 10 }
+    expect(viewOf(withJobView({ where }))).not.toBeNull()
+    expect(viewOf(withJobView({ where }, hiding({ job: ['cost'] })))).toBeNull()
+  })
+
+  it('is every table for somebody without a role, and none for the owner of the account', () => {
+    expect(viewOf(BASE, [])).toBeNull()
+    const whole = shown(BASE, [], { person: OWNER })
+    expect(whole.columns).toHaveLength(shown(BASE).columns.length)
+  })
+})
+
+describe('a person with two roles', () => {
+  it('sees a column one of them shows, and is offered no filter that only some rows answer', () => {
+    const definition = change(BASE, hiding({ job: ['mood'] }), {
+      at: ['roles', 'own_jobs'],
+      set: role({ party_scope: 'own', records: { job: ['read'] } }),
+    })
+    const mood = shown(definition, ['reader', 'own_jobs']).columns.find(
+      ({ path }) => path === 'mood',
+    )
+    expect(mood).toBeDefined()
+    expect([mood?.sort, mood?.filter]).toEqual([undefined, undefined])
+    expect(shown(definition, ['reader', 'own_jobs']).filters).not.toContain('mood')
+  })
+})

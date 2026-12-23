@@ -606,6 +606,7 @@ type RouteAccess<I, P> =
   | { kind: 'roles' }
   | { kind: 'record'; action: RecordAction; type: (request: { input: I; params: P }) => string }
   | { kind: 'records' }                              // tür isteğin içinden bilinmiyor: geri alma, genel arama
+  | { kind: 'view'; view: (request: { params: P }) => string } // menüdeki bir tablo; yalnız okur (karar 0021 §4)
 ```
 
 Yetki kapsamın içinde, işleyiciden önce sorulur; ret işleyiciyi çağırmaz ve işlemi geri alır. Kapı bulduğunu işleyiciye verir: `people` düzeyi (`level`), `definition`, `roles`, `project` yetkiyi (`access`; tanımsız projede `project` için boş), `record` izni (`grant`) ve `access`'i. `people` ve `account_owner` tanımı okumaz. `record` ve `records` türündeki işleyici **`ScopedDb` almaz**, yalnız `RecordGrant` isteyen kayıt işlevlerini alır. `records` türünde izni işleyici, `access` nesnesinden her tür için ayrı ister; istemeden kayıt işlevi çağıramaz. Atama uç noktaları (İş 5) `record` türündedir, eylemi `assign`'dır.

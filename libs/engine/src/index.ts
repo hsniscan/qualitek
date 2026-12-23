@@ -3,6 +3,8 @@
  * records (İş 5).
  */
 export * from './access/index.ts'
+export { viewDefinition } from './access/view-definition.ts'
+export type { OfferedTable, ViewColumn, ViewDefinition } from './access/view-definition.ts'
 export * from './roles/index.ts'
 export * from './records/model/index.ts'
 export { creatingParty, findPartyMismatches, writePartyColumns } from './records/party-columns.ts'

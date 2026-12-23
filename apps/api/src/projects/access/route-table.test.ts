@@ -28,7 +28,12 @@ import {
   type PeopleFixture,
 } from '../../test-support/people.ts'
 import { createChangeSlots } from '../change-slots.ts'
-import { sampleDefinition } from '../../test-support/sample-definition.ts'
+import {
+  SAMPLE_VIEW,
+  sampleDefinition,
+  UNLISTED_VIEW,
+  withTables,
+} from '../../test-support/sample-definition.ts'
 import { PROJECT_ROUTE_PREFIX, projectRoute, registeredRoute, replyOk } from '../project-route.ts'
 import { locksProject, type RouteAccess } from './route-access.ts'
 
@@ -80,6 +85,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'GET /roles': read('definition view'),
   'POST /roles/change': write('roles'),
   'POST /roles/revert': write('roles'),
+  'GET /views/:viewId': read('view'),
 }
 
 const BY_FUNCTION = 'Works outside any project; its database function asks who is calling.'
@@ -278,7 +284,11 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
   'people owner': ['owner without a role'],
   'definition view': ['manager of the roles', 'owner without a role'],
   roles: ['manager of the roles', 'owner without a role'],
+  view: ['narrow member', 'manager', 'manager of the roles', 'owner without a role'],
 }
+
+/** What a refusal says: a table the person does not have does not exist. */
+const REFUSED: Readonly<Record<string, readonly [number, string]>> = { view: [404, 'not_found'] }
 
 const INSTALL = { id: INVITATION, packages: ['base'] }
 const REVERT = { id: INVITATION, installId: PARTY }
@@ -297,6 +307,8 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'POST /install/revert': [REVERT, 'app_project_install_lock'],
   'GET /people': [undefined, 'app_project_roles'],
   'GET /roles': [undefined, 'p.result_version_id = $2::uuid'],
+  // nothing is read for it but what the gate asks
+  'GET /views/:viewId': [undefined, 'from definition_version'],
   'POST /roles/change': [ROLE_CHANGE, `p.id = $2::uuid`],
   'POST /roles/revert': [{ ...ROLE_REVERT, id: PARTY }, `p.id = $2::uuid`],
   ...Object.fromEntries(
@@ -325,7 +337,8 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /app_project_people_level/, rows: [{ level }] },
       { when: /from "project"/, rows: [projectRow] },
       { when: /app_project_install_lock/, rows: [{ outcome: 'not_found' }] },
-      { when: DOCUMENT, rows: [{ document: sampleDefinition() }] },
+      { when: DOCUMENT, rows: [{ document: withTables(sampleDefinition()) }] },
+      { when: /select kind from party/, rows: [{ kind: 'subcontractor' }] },
       // The id was used by somebody else, so a role route answers at once.
       { when: /p\.id = \$2::uuid/, rows: [usedPatch] },
       { when: /from definition_patch p/, rows: [] },
@@ -341,8 +354,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, ALLOWED[access]?.includes(person) === true] as const,
     ),
   )
-  it('covers fourteen routes and five people', () => {
-    expect(cases).toHaveLength(70)
+  it('covers fifteen routes and five people', () => {
+    expect(cases).toHaveLength(75)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -350,7 +363,7 @@ describe('who gets through the gate', () => {
     const [method = '', path = ''] = route.split(' ')
     const [body, first] = REQUESTS[route] ?? [undefined, 'no request']
     const f = fixtureOf(person)
-    const res = await call(f.app, inProject(path), {
+    const res = await call(f.app, inProject(path.replace(':viewId', SAMPLE_VIEW)), {
       method,
       cookie: COOKIE,
       ...(body === undefined ? {} : { body }),
@@ -361,13 +374,27 @@ describe('who gets through the gate', () => {
       expect(work).toHaveLength(1)
       return
     }
-    expect(res.status).toBe(403)
-    expect(await res.json()).toEqual(failure('forbidden'))
+    const [status, code] = REFUSED[INSIDE[route]?.access ?? ''] ?? [403, 'forbidden']
+    expect(res.status).toBe(status)
+    expect(await res.json()).toEqual(failure(code))
     expect(f.rollbacks()).toBe(1)
     // Nothing but the question of the gate itself ran.
     const asked = (s: string): boolean => s.includes('app_project_people_level') || DOCUMENT.test(s)
     expect(f.statements.filter((s) => !asked(s))).toEqual([])
     expect(f.statements.filter((s) => DOCUMENT.test(s)).length).toBeLessThanOrEqual(1)
+  })
+
+  it('answers a table that is not offered like one that does not exist', async () => {
+    const ask = async (person: Person, view: string): Promise<readonly unknown[]> => {
+      const f = fixtureOf(person)
+      const res = await call(f.app, inProject(`/views/${view}`), { cookie: COOKIE })
+      return [res.status, await res.text(), f.rollbacks()]
+    }
+    const none = await ask('manager', 'no_such_table')
+    expect(none).toEqual([404, JSON.stringify(failure('not_found')), 1])
+    expect(await ask('manager', UNLISTED_VIEW)).toEqual(none)
+    expect(await ask('member without a role', SAMPLE_VIEW)).toEqual(none)
+    expect(await ask('manager', 'constructor')).toEqual(none)
   })
 
   it('asks for the level once, before the function of a write', async () => {

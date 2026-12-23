@@ -31,6 +31,7 @@ import { projectRoute, type ScopeRunner } from './project-route.ts'
 import { readProject, type BeforeRead } from './project-view.ts'
 import type { RateLimiter } from '../packages/rate-limit.ts'
 import { createRoleLimiter, roleRoutes } from './roles/routes.ts'
+import { viewRoutes } from './views/routes.ts'
 import { validateAccountCreate, validateProjectCreate, type FieldProblem } from './validation.ts'
 
 export interface ProjectsDeps {
@@ -235,6 +236,7 @@ export function projectRoutes(
   })
   installRoutes(app, scoped, { store, packages: context.packages, logger })
   projectPeopleRoutes(app, scoped, { appOrigin: context.appOrigin, logger })
+  viewRoutes(app, scoped)
   roleRoutes(app, scoped, { limiter: deps.roleLimiter ?? createRoleLimiter(), logger })
   return app
 }

@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { PROJECT_1 } from '../test/fixtures.ts'
+import { fakeApi, ok } from '../test/harness.tsx'
+import { createApiClient } from './api-client.ts'
+import type { ApiResult } from './contract.ts'
+import { createViewsClient, type TableView } from './views-client.ts'
+
+// The answer of GET .../views/:viewId (decision 0021, section 4).
+
+const label = { tr: 'Örnek', en: 'Sample' }
+const column = { path: 'sample_no', label, name: label, type: 'text' }
+const table = {
+  ...{ id: 'sample_table', stamp: 'a'.repeat(64), recordType: 'sample', label, edit: 'inline' },
+  columns: [
+    { ...column, frozen: true, sort: true, filter: true },
+    {
+      ...{ ...column, path: 'k1.result', type: 'choice', list: 'results', summary: true },
+      ...{ top: { id: 'checks.k1', label }, later: 'computed', unit: '%' },
+    },
+  ],
+  others: [{ ...column, path: 'sample_owner', type: 'party', filter: true }],
+  lists: { results: [{ id: 'good', label, active: true, color: 'green' }] },
+  filters: ['sample_owner'],
+  saved: [{ id: 'f_0123456789ab', label }],
+  sort: [{ path: 'sample_no', desc: true }],
+  waits: 'rules',
+  appliesTo: [label],
+}
+
+const read = (answer: unknown): Promise<ApiResult<TableView>> => {
+  const { fetchFn } = fakeApi({
+    [`GET /api/projects/${PROJECT_1}/views/sample_table`]: ok(answer),
+  })
+  return createViewsClient(createApiClient({ fetchFn })).view(PROJECT_1, 'sample_table')
+}
+const without = (name: string): object =>
+  Object.fromEntries(Object.entries(table).filter(([key]) => key !== name))
+
+describe('a table', () => {
+  it.each<[string, object]>([
+    ['whole', table],
+    ['without what is only there when it is needed', { ...without('others'), waits: null }],
+    ['without a column', { ...table, columns: [] }],
+  ])('is read as it was sent: %s', async (_name, sent) => {
+    const result = await read(sent)
+    expect(result.ok ? result.data : result.error).toEqual(sent)
+  })
+
+  it.each<[string, unknown]>([
+    ['null', null],
+    // Without it nobody would find out that the rights are others now.
+    ['no stamp', without('stamp')],
+    ['no word on what it waits for', without('waits')],
+    ['a reason to wait nobody knows', { ...table, waits: 'weather' }],
+    ['a column without a name', { ...table, columns: [{ path: 'x', label, type: 'text' }] }],
+    ['a column that waits for nothing known', { ...table, columns: [{ ...column, later: 'x' }] }],
+    ['an option without a word on its use', { ...table, lists: { results: [{ id: 'a', label }] } }],
+  ])('%s is refused', async (_name, sent) => {
+    const result = await read(sent)
+    expect(result.ok ? null : result.error.code).toBe('unknown_error')
+  })
+})

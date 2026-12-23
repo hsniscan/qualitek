@@ -58,5 +58,18 @@ export const SAMPLE_PARTS: JsonObject = {
   },
 }
 
+/** A table in the menu of the one module, and one that is in no menu. */
+export const SAMPLE_VIEW = 'sample_table'
+export const UNLISTED_VIEW = 'sample_unlisted'
+const table = {
+  ...{ type: 'grid', module: SAMPLE_AREA, label, record_type: SAMPLE_TYPE },
+  columns: ['sample_no', 'sample_owner'],
+}
+export const withTables = (definition: JsonObject): JsonObject => ({
+  ...definition,
+  modules: { [SAMPLE_AREA]: { label, order: 1, menu: [SAMPLE_VIEW] } },
+  views: { [SAMPLE_VIEW]: table, [UNLISTED_VIEW]: table },
+})
+
 export const sampleDefinition = (roles: JsonObject = SAMPLE_ROLES): JsonObject =>
   fakeEntry(['base'], 1000, roles, SAMPLE_PARTS).definition

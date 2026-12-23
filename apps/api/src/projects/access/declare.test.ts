@@ -92,6 +92,12 @@ describe('a declaration that cannot be', () => {
       { ...write, access: { kind: 'record', action: 'read', type } },
       'reads with the action read',
     ],
+    ['no way to the view', { ...read, access: { kind: 'view' } }, 'how its view is found'],
+    [
+      'a view, writing',
+      { ...write, access: { kind: 'view', view: () => 'sample_table' } },
+      'a view route only reads',
+    ],
     [
       'create, reading',
       { ...read, access: { kind: 'record', action: 'create', type } },
@@ -160,6 +166,17 @@ describe('a declaration that does not compile', () => {
       beforeScope: ({ tokenHash }) => Promise.resolve({ ok: true, value: tokenHash as Buffer }),
       // @ts-expect-error -- no grant: the handler asks for each
       handler: (work) => Promise.resolve(replyOk(work.grant)),
+    })
+    projectRoute(app, deps, {
+      ...read,
+      access: { kind: 'view', view: ({ params }) => params.id },
+      params: () => ({ ok: true, value: { id: 'sample_table' } }),
+      handler: (work) => {
+        const grant: RecordGrant<'read'> = work.grant
+        // @ts-expect-error -- no transaction
+        const transaction: keyof typeof work = 'tx'
+        return Promise.resolve(replyOk([grant, work.view.columns, work.stamp, transaction]))
+      },
     })
     // @ts-expect-error -- parameters of a type, and nothing that checks them
     projectRoute<undefined, undefined, { x: string }>(app, deps, {

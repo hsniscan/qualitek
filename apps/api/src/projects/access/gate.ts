@@ -1,7 +1,7 @@
 // The gate of a project route (decision 0014 §11): asked inside the scope, before the handler. A
 // refusal is an error reply, so the handler does not run and the transaction rolls back. What it
 // decides on was read in the scope: for a route that writes records, under the project lock.
-import { askRecord, type Access, type RecordAction } from '@qualitek/engine'
+import { askRecord, viewDefinition, type Access, type RecordAction } from '@qualitek/engine'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import { readLevel } from '../../people/project-people-sql.ts'
 import { isAccountOwner } from '../account-owner.ts'
@@ -12,13 +12,16 @@ import type {
   FoundBy,
   FoundForRecord,
   FoundForRecords,
+  FoundForView,
   PeopleAccess,
   RecordAccess,
   RecordsAccess,
   RolesAccess,
   RouteAccess,
   ScopedAccess,
+  ViewAccess,
 } from './route-access.ts'
+import { readStamp } from './view-stamp.ts'
 
 export type Asked<T> =
   | { readonly ok: true; readonly found: T }
@@ -37,7 +40,7 @@ export interface GateRequest<I, P> {
   readonly reader: AccessReader
 }
 
-type Found = FoundBy<ScopedAccess> | FoundForRecords | FoundForRecord<RecordAction>
+type Found = FoundBy<ScopedAccess> | FoundForRecords | FoundForRecord<RecordAction> | FoundForView
 
 const conflict = (code: 'setup_pending' | 'project_archived'): ProjectErrorReply => ({
   ok: false,
@@ -103,6 +106,20 @@ async function askRecords<I, P>(
   return passed({ access, grant })
 }
 
+/** The definition and the stamp come from one scope, so the page can tell that they belong together. */
+async function askView<I, P>(
+  declared: ViewAccess<P>,
+  request: GateRequest<I, P>,
+): Promise<Asked<FoundForView>> {
+  const asked = await readAccess(request)
+  if (!asked.ok) return asked
+  const { access } = asked.found
+  const offered = viewDefinition(access, declared.view({ params: request.params }))
+  if (offered === null) return refused(replyNotFound)
+  const stamp = await readStamp(request.tx, request.scope)
+  return passed({ access, ...offered, stamp })
+}
+
 export async function askGate<I, P>(
   declared: RouteAccess<I, P>,
   request: GateRequest<I, P>,
@@ -120,5 +137,7 @@ export async function askGate<I, P>(
     case 'record':
     case 'records':
       return askRecords(declared, request)
+    case 'view':
+      return askView(declared, request)
   }
 }
