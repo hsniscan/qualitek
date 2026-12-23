@@ -27,7 +27,7 @@ const WHOLE = [
   ...words('thickness_mm piping_class fluid_code'),
   ...each('side_1 side_2', 'heat_no item_code material_grade material_type'),
   ...words('fitup_date weld_date wps'),
-  ...[0, 1, 2, 3].map((n) => `welders[${String(n)}].welder_no`),
+  ...[0, 1, 2, 3].map((n) => `welders[${String(n)}]`),
   ...words('vt_result inspection_state'),
   ...each('pt', PLAIN),
   ...each('rt', `${MEASURED} film_no report report_date request`),
@@ -71,9 +71,9 @@ describe('the weld log of the ready roles', () => {
   it('tells the company that tests nothing of what it does not see', () => {
     const text = JSON.stringify(tableOf('weld_log_grid', 'ndt_contractor'))
     const closed = [
-      ...['welder', 'Kaynakçı', 'Kök', 'Kapak', 'wps', 'WPS', 'Test paketi', 'test_package', 'RT'],
-      ...['requirement_percent', 'NDT', 'acc_rej', 'Kabul', 'rt_categories', 'Ceza', 'heat_no'],
-      ...['cancel', 'İptal', 'Kaynatılanlar', 'inspection', 'fluid', 'Revizyon', 'later'],
+      ...['welder', 'Welder', 'Root', 'Cap', 'wps', 'WPS', 'Test package', 'test_package', 'RT'],
+      ...['requirement_percent', 'NDT', 'acc_rej', 'Accepted', 'rt_categories', 'Penalty'],
+      ...['heat_no', 'cancel', 'Cancel', 'Welded', 'inspection', 'fluid', 'Revision', 'later'],
     ]
     expect(closed.filter((word) => text.includes(word))).toEqual([])
     // and the words are in the table of somebody who sees it all
@@ -92,7 +92,7 @@ describe('the weld log of the ready roles', () => {
     expect(later.filter(({ sort, filter }) => sort === true || filter === true)).toEqual([])
     expect(table?.filters).toEqual(['company', 'area', 'weld_date', 'test_package', 'welders'])
     // "Waiting for RT" would call a weld waiting that has its film
-    expect(table?.saved.map(({ label }) => label['tr'])).toEqual(['Kaynatılanlar'])
+    expect(table?.saved.map(({ label }) => label['tr'])).toEqual(['Welded'])
   })
 
   it('has the welders under "Root" and "Cap", two under each', () => {
@@ -101,7 +101,7 @@ describe('the weld log of the ready roles', () => {
     )
     expect(
       places?.map(({ top, label }) => `${top?.label['tr'] ?? ''}/${label['tr'] ?? ''}`),
-    ).toEqual(['Kök/1. kaynakçı', 'Kök/2. kaynakçı', 'Kapak/1. kaynakçı', 'Kapak/2. kaynakçı'])
+    ).toEqual(['Root/Welder 1', 'Root/Welder 2', 'Cap/Welder 1', 'Cap/Welder 2'])
     expect(new Set(places?.map(({ top }) => top?.id)).size).toBe(2)
   })
 })
@@ -127,9 +127,7 @@ describe('the other tables with closed fields', () => {
 
   it('of a welder show it who it is and what for', () => {
     expect(pathsOf('welder_grid', 'third_party')).toEqual(
-      words(
-        'registration_no welder_no name company status qualified_wps next_qualification_expiry',
-      ),
+      words('welder_no name company status qualified_wps next_qualification_expiry'),
     )
   })
 })
