@@ -133,6 +133,16 @@ Oku: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`. İş 4 ile iç içe 
 - [x] **2-4 Proje kabuğu:** menü, proje ve iş kolu değiştirici, telefon paneli, modül sayfası, proje ayarları (§2, §5, §7, §11). Kodlandı (23 Aralık 2026), tarafsız denetimden geçti; süreler ve deneme senaryosu karar 0017'de.
 - [x] **2-5 İlk giriş ve davet yolları:** iki yol, bağlantıyı yapıştırma, `/people/invite` (§4, §10). Kodlandı (23 Aralık 2026); tarafsız denetimi bekliyor, anahtara dokunan bölümü sıkı denetlenir. Deneme senaryosu karar 0017'de.
 
+## Silme, deneme projesi ve firma hesabını kapatma
+
+Oku: `docs/kararlar/0026-silme-ve-deneme-projesi.md` (taslak). Kabul ölçütleri oradadır ve burada yinelenmez.
+
+- [ ] **S-1 Çöp kutusu:** hesap sahibi projeyi siler, 30 gün içinde geri açar. Sıkı denetim, göç var. İş 5'i beklemez; kişiye özel sınır göçünden (0027) sonra.
+- [ ] **S-2 Firma hesabını kapatma** ve 30 gün içinde geri dönme. Sıkı denetim, göç var. S-1'den sonra.
+- [ ] **S-3 Örnek veri** (`packages/samples/`); `scripts/demo-records.ts` onu okur. 5-4a ile.
+- [ ] **S-4 Deneme projesi** ve "Baştan başlat". S-1, S-3 ve 5-4a'dan sonra; veri 6-1c'nin tablosunda görünür.
+- [ ] **S-5 Kalıcı silme:** ayrı tasarım denetimi ister. Üretimdeki ilk silmeden sonra 30 gün içinde yetişmelidir. `CLAUDE.md` 4. kuralının istisnası bu parçayla yazılır.
+
 ## İş 5: Kayıt çekirdeği
 
 Oku: `docs/03-tanim-semasi.md` (kayıt türleri ve alanlar, bağlantılar), `docs/04-veri-tabani-semasi.md` (kayıt tabloları, geçmiş).
