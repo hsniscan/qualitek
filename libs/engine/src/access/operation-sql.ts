@@ -9,7 +9,7 @@
  */
 import { sql } from '@qualitek/db/query'
 import { ASSIGNED, armsOf } from './change-filter.ts'
-import type { RecordGrant } from './grant.ts'
+import { readGrants } from './read-grants.ts'
 import { both, either, inProject } from './sql-parts.ts'
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
 import type { Access, PeopleLevel } from './types.ts'
@@ -21,9 +21,6 @@ export interface Viewer {
   readonly access: Access
   readonly people: PeopleLevel
 }
-
-export const readGrants = ({ compiled, record }: Access): readonly RecordGrant<'read'>[] =>
-  [...compiled.types.keys()].flatMap((type) => record(type, 'read') ?? [])
 
 /** Type and path of a change in one text: the first question about it, answered without its record. */
 export const keyOf = (type: string, path: string): string => `${type} ${path}`
@@ -75,14 +72,20 @@ const undoesDefinition = (alias: string, at: InProject): Condition => {
      where b.id = ${o}.reverts_operation_id and ${inProject('b', at)} and b.kind = 'definition_change'))`
 }
 
-/** The operations `o` the person sees; `changed` is asked of those on records only. */
-export function shown({ access, people }: Viewer, changed: Condition, at: InProject): Condition {
-  const undoes = undoesDefinition('o', at)
-  const onRecords = sql<boolean>`(o.kind = any(${RECORD_KINDS}::text[])
-    or (o.kind = 'revert' and not ${undoes}))`
+/** The operations of this alias the person sees; `changed` is asked of those on records only. */
+export function shown(
+  { access, people }: Viewer,
+  alias: string,
+  changed: Condition,
+  at: InProject,
+): Condition {
+  const kind = sql`${sql.id(alias)}.kind`
+  const undoes = undoesDefinition(alias, at)
+  const onRecords = sql<boolean>`(${kind} = any(${RECORD_KINDS}::text[])
+    or (${kind} = 'revert' and not ${undoes}))`
   return either([
-    ...(people === null ? [] : [sql<boolean>`o.kind = 'membership'`]),
-    ...(access.definition === 'none' ? [] : [sql<boolean>`o.kind = 'definition_change'`, undoes]),
+    ...(people === null ? [] : [sql<boolean>`${kind} = 'membership'`]),
+    ...(access.definition === 'none' ? [] : [sql<boolean>`${kind} = 'definition_change'`, undoes]),
     both(onRecords, changed),
   ])
 }
@@ -94,9 +97,21 @@ export const operations = (condition: Condition, limit: number, at: InProject): 
 /**
  * The page with what is told of each operation. A record is counted when one of its changes is told. The target of a
  * link is asked last and only for a record that nothing else shows: an import has more links than records.
+ *
+ * `reverts_shown` is the operation that was undone, if the person sees that one too: whoever is told that records were
+ * thrown away again may not be told of the import that made them, and its id tells when that was.
  */
-export const counted = (page: Fragment, stage: Stage, at: InProject): Fragment => sql`
-  select p.*, ${undoesDefinition('p', at)} as of_definition,
+export const counted = (
+  page: Fragment,
+  viewer: Viewer,
+  stage: Stage,
+  at: InProject,
+): Fragment => sql`
+  select p.*,
+         (select back.id from operation back
+           where back.id = p.reverts_operation_id and ${inProject('back', at)}
+             and ${shown(viewer, 'back', isTold(stage, sql`back.id`), at)}) as reverts_shown,
+         ${undoesDefinition('p', at)} as of_definition,
          exists (select 1 from operation u where u.reverts_operation_id = p.id and ${inProject('u', at)}) as undone,
          (select count(*)::int from (
             select c.record_id, bool_or(c.link_id is null) as plain,

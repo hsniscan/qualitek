@@ -16,8 +16,9 @@ import {
   targetFilter,
 } from './change-filter.ts'
 import type { ChangeArm } from './change-filter.ts'
-import { changesOf, changesWhere, hasTarget, KEY, keyOf, readGrants } from './operation-sql.ts'
+import { changesOf, changesWhere, hasTarget, KEY, keyOf } from './operation-sql.ts'
 import type { Stage } from './operation-sql.ts'
+import { readGrants } from './read-grants.ts'
 import { coveredSets, coversAny } from './row-filter.ts'
 import { ALWAYS, both, either, inProject, inSet, NEVER, union } from './sql-parts.ts'
 import type { Condition, Fragment, InProject } from './sql-parts.ts'

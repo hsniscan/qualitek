@@ -4,6 +4,7 @@
  * who came to us from a competitor did the old work for the competitor.
  */
 import type { RecordGrant } from './grant.ts'
+import { readGrants } from './read-grants.ts'
 import type { Access } from './types.ts'
 
 /**
@@ -47,9 +48,6 @@ export interface Asker {
   /** Whether the person sees the list of the people of the project, where all of them are named. */
   readonly seesPeople: boolean
 }
-
-const readGrants = ({ compiled, record }: Access): readonly RecordGrant<'read'>[] =>
-  [...compiled.types.keys()].flatMap((type) => record(type, 'read') ?? [])
 
 /** Whoever sees every record of each type they read has colleagues in every company. */
 const seesAll = (grants: readonly RecordGrant[]): boolean =>

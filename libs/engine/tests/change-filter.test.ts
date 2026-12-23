@@ -47,9 +47,15 @@ describe('the changes are read in a select of their own that ends with "offset 0
       const { queries, stage } = setsOf(who)
       const mine = queries.at(-1) ?? sql``
       const page = sql`select null::uuid as id`
-      for (const part of [mine, isTold(stage, sql`o.id`), counted(page, stage, AT)]) {
+      const viewer = { access: who, people: null }
+      for (const [part, times] of [
+        [mine, 1],
+        [isTold(stage, sql`o.id`), 1],
+        // to count, and whether the operation that was undone is shown
+        [counted(page, viewer, stage, AT), 2],
+      ] as const) {
         const read = readings(flat(part))
-        expect(read, flat(part)).toHaveLength(1)
+        expect(read, flat(part)).toHaveLength(times)
         for (const text of read) {
           expect(text).toMatch(/ offset 0\) c$/u)
           // only what is asked of the change itself: no record, no link

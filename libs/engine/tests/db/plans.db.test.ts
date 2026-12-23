@@ -193,8 +193,8 @@ describe('the list of operations', () => {
 
   const NEWEST = { ...LIMITS, changes: 1_000_000 }
   it.each([
-    ['the newest, asked one by one', { ...NEWEST, oneByOne: 5_000 }, 2],
-    ['the older ones, asked with sets', { ...LIMITS, changes: 0 }, 3],
+    ['the newest, asked one by one', { ...NEWEST, oneByOne: 5_000 }, 3],
+    ['the older ones, asked with sets', { ...LIMITS, changes: 0 }, 4],
   ] as const)(
     'reads the changes by their indexes under large operations: %s',
     async (_name, limits, times) => {

@@ -1,6 +1,7 @@
 /**
- * Whether a person is told of a change, a row of record_change (decision 0019 §8). The list of operations and the
- * history of a record ask here: what one of them does not count, the other must not show.
+ * Whether a person is told of a change, a row of record_change (decision 0019 §8). The list of operations asks here,
+ * and the history of a record will (part 5-5): a change the list does not count is no line of the history either. One
+ * exception stands in the decision: a link to a deleted record, for whoever could see that record.
  *
  *   a field, a part of a group, a table row or a cell: the record is seen, and the field on this record;
  *   a link and its extra fields: the linked record as well. Otherwise a report that also gets the welds of a competitor

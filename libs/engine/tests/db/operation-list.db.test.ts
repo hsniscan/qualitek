@@ -100,6 +100,49 @@ describe('who sees which operation', () => {
     expect(await list(world, access([], { partyId: us }))).toEqual([])
   })
 
+  it.each([
+    ['of those asked one by one', 0],
+    ['of the older ones', 200],
+  ])('an undone operation the person is not shown is not named: %s', async (_name, newer) => {
+    const { world, us, ours, theirs } = await project()
+    // theirs came to us with the undoing of the first; the third is ours on both sides
+    const operations = [
+      { id: idAt(1), kind: 'import', changes: [theirs] },
+      { id: idAt(2), kind: 'revert', changes: [ours, theirs], reverts: idAt(1) },
+      { id: idAt(3), kind: 'edit', changes: [ours] },
+      { id: idAt(4), kind: 'revert', changes: [ours], reverts: idAt(3) },
+      { id: idAt(5), kind: 'definition_change', changes: [] },
+      { id: idAt(6), kind: 'revert', changes: [ours], reverts: idAt(5) },
+      // what an undoing is about decides who sees it, also when it is undone itself
+      { id: idAt(7), kind: 'revert', changes: [ours], reverts: idAt(6) },
+      ...Array.from({ length: newer }, (_v, i) => ({
+        ...{ id: idAt(i + 8), kind: 'edit', changes: [] },
+      })),
+    ]
+    await addOperations(world, operations)
+    const told = async (who: Access): Promise<unknown> =>
+      (await list(world, who)).map(({ id, kind, revertsId }) => [id, kind, revertsId])
+    const near = access(['near'], { partyId: us })
+    const ofRecords = (first: string | null): readonly unknown[] => [
+      [idAt(4), 'revert', idAt(3)],
+      [idAt(3), 'edit', null],
+      [idAt(2), 'revert', first],
+    ]
+    const last = [idAt(7), 'revert', null]
+    expect(await told(near)).toEqual([last, ...ofRecords(null)])
+    const definition = [
+      [idAt(7), 'revert', idAt(6)],
+      [idAt(6), 'revert', idAt(5)],
+      [idAt(5), 'definition_change', null],
+    ]
+    expect(await told({ ...near, definition: 'view' })).toEqual([...definition, ...ofRecords(null)])
+    expect(await told(access(['all'], { partyId: null }))).toEqual([
+      last,
+      ...ofRecords(idAt(1)),
+      [idAt(1), 'import', null],
+    ])
+  })
+
   it('on people: with a level, given apart from the access and never read from it', async () => {
     const { world, us, ours } = await project()
     await addOperations(world, [
@@ -339,10 +382,11 @@ describe('a long history', () => {
       expect(rest).toMatch(
         /\(c\.record_id in \(select unnest\(s\.ids\) from "seen_0" s\)\) is true/u,
       )
-      // wherever changes are read: at the top to ask and to count, below to fetch, to ask and to count
+      // wherever changes are read: at the top to ask and to count, below to fetch, to ask and to count; and in both
+      // whether the operation that was undone is shown
       for (const [text, times] of [
-        [top, 2],
-        [rest, 3],
+        [top, 3],
+        [rest, 4],
       ] as const) {
         const read = text.split('from record_change c where').slice(1)
         expect(read).toHaveLength(times)

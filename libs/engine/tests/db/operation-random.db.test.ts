@@ -100,8 +100,8 @@ beforeAll(async () => {
 }, 240_000)
 afterAll(() => db.close())
 
-const plain = ({ id, records, actor, state }: ListedOperation): ToldOperation => ({
-  ...{ id, records, state },
+const plain = ({ id, records, actor, state, revertsId }: ListedOperation): ToldOperation => ({
+  ...{ id, records, state, revertsId },
   actor: 'other' in actor ? 'other' : nameableId(actor),
 })
 
@@ -165,6 +165,19 @@ describe('what is told is what was worked out by hand', () => {
     },
   )
 })
+
+it.each(['far_writes', 'all_writes'])(
+  '%s is told of undoings of what they are not told of',
+  (role) => {
+    const who = { roles: [role], accountOwner: false, seesPeople: false }
+    const alone = made.flatMap(({ small, me, operations }) => {
+      const undoes = new Map(operations.map(({ id, reverts }) => [id, reverts]))
+      const told = toldByHand(small, operations, { ...who, me: small.us, userId: me }, false)
+      return told.filter(({ id, revertsId }) => undoes.get(id) !== undefined && revertsId === null)
+    })
+    expect(alone.length).toBeGreaterThan(0)
+  },
+)
 
 it('the worlds hold enough of every form, seen and not seen', () => {
   const forms = new Map<string, number>()
