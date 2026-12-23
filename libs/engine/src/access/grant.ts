@@ -48,7 +48,13 @@ export function requireGrant(value: unknown): void {
  * Permission for one action on a record type. Every function that reads or writes records asks for one. 'step' is no
  * action of a role: it is for sending, approving, taking back or closing a step (checkStep).
  */
-export class RecordGrant<A extends RecordAction | 'step' = RecordAction> extends Grant<A> {}
+export class RecordGrant<A extends RecordAction | 'step' = RecordAction> extends Grant<A> {
+  /** The same permission with fewer permits, or null when none is left. */
+  only(keep: (permit: Permit) => boolean): RecordGrant<A> | null {
+    const permits = this.permits.filter(keep)
+    return permits.length > 0 ? new RecordGrant<A>(this.type, this.action, permits) : null
+  }
+}
 
 /**
  * Permission to see records of a type as the target of a link, on the screen or in an export. Without the module of the

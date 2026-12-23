@@ -9,6 +9,18 @@ export interface TestOperation {
   readonly reverts?: string
 }
 
+/** Two fields of every type, seen by each role that has no list for the type. */
+const FIELDS: Readonly<Record<string, readonly [string, string]>> = {
+  job: ['note', 'site_code'],
+  call: ['call_no', 'sender'],
+  sheet: ['sheet_no', 'kind'],
+  person: ['name', 'employer'],
+  card: ['card_no', 'valid'],
+  doc: ['doc_no', 'title'],
+  proof: ['proof_no', 'created_at'],
+  spot: ['spot_no', 'place'],
+}
+
 const DETAIL = '{"action":"party_added"}'
 
 /**
@@ -38,7 +50,7 @@ export async function addOperations(
     ],
   )
   const changes = all.flatMap(({ id, changes: records }) =>
-    records.flatMap((r) => ['note', 'cost'].map((path) => [id, r.id, r.type, path])),
+    records.flatMap((r) => (FIELDS[r.type] ?? []).map((path) => [id, r.id, r.type, path])),
   )
   await owner.query(
     `insert into record_change (account_id, project_id, created_by, operation_id, record_id, record_type, path, new_value)

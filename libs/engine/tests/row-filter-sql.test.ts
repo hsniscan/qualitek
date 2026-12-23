@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { queryPath, rowFilter, valueQuery } from '../src/index.ts'
 import type { Access, RowFilter } from '../src/index.ts'
 import { RecordGrant } from '../src/access/grant.ts'
-import { coveredIds } from '../src/access/row-filter.ts'
+import { coveredSets } from '../src/access/row-filter.ts'
 import { access, TYPES } from './db/definition.ts'
 import type { TypeName } from './db/definition.ts'
 import { STORE } from './db/reader.ts'
@@ -106,8 +106,8 @@ describe('the condition of a list', () => {
 
   it('of all types at once asks for what several ways start from once', () => {
     const grants = TYPES.flatMap((type) => access(['far']).record(type, 'read') ?? [])
-    const { queries, ids } = coveredIds(grants, AT)
-    const text = [...queries, ids].map((part) => flat(textOf(part).text)).join(' ')
+    const { queries, sets } = coveredSets([grants], 10, AT)
+    const text = [...queries, ...sets].map((part) => flat(textOf(part).text)).join(' ')
     const held = /"s"\."id" = any|s\.id = any \(array\( ?select given\.record_id/gu
     // the jobs given: for sheets, proofs, documents (two links) and other jobs (both ways); the spots given: for persons and cards
     expect(text.match(held)).toHaveLength(2)
@@ -120,9 +120,20 @@ describe('the condition of a list', () => {
     // a set stands after those it reads, and none is made in vain
     queries.forEach((query, i) => {
       const own = flat(textOf(query).text)
-      expect(own).toMatch(new RegExp(`^"set_${String(i)}" as materialized \\(`, 'u'))
+      // what several ways start from, then for each type what other rows point to
+      const isShared = own.startsWith('"set_')
+      const place = isShared
+        ? i
+        : i - queries.map(textOf).filter(({ text: t }) => t.startsWith('"set_')).length
+      expect(own).toMatch(
+        new RegExp(
+          `^"${isShared ? 'set' : 'opened'}_${String(place)}"(?: \\(id\\))? as materialized \\(`,
+          'u',
+        ),
+      )
       for (const [, n] of own.slice(10).matchAll(/"set_(\d+)"/gu)) expect(Number(n)).toBeLessThan(i)
-      expect(text.split(`from "set_${String(i)}"`).length, own).toBeGreaterThan(1)
+      const name = `"${isShared ? 'set' : 'opened'}_${String(place)}"`
+      expect(text.split(`from ${name}`).length, own).toBeGreaterThan(1)
     })
   })
 

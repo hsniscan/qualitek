@@ -82,14 +82,15 @@ export function assignmentFilter(
   const all = permits.some(({ reach }) => reach === 'all')
   const gives = access.record(type, 'assign')
   const partyId = partyOf(permits)
+  // the party first: a day's work given to another company is thousands of rows that need no look at their records
   return (record, party) =>
     both(
       existing(record, type, at),
-      coversRow(read, record, at),
       either([
         ...(all ? [ALWAYS] : []),
-        ...(gives === null ? [] : [coversRow(gives, record, at)]),
         ...(partyId === null ? [] : [sql<boolean>`${party} = ${partyId}::uuid`]),
+        ...(gives === null ? [] : [coversRow(gives, record, at)]),
       ]),
+      coversRow(read, record, at),
     )
 }

@@ -24,6 +24,7 @@ export interface TestRecord {
 }
 
 export interface TestLink {
+  readonly id: string
   readonly from: string
   readonly field: string
   readonly to: string
@@ -34,6 +35,7 @@ export interface TestLink {
 
 /** Work given to a party. */
 export interface TestAssignment {
+  readonly id: string
   readonly record: string
   readonly party: string
   readonly deleted: boolean
@@ -58,7 +60,8 @@ export const link = (
   to: TestRecord,
   more: Partial<TestLink> = {},
 ): TestLink => ({
-  ...{ from: from.id, field, to: to.id, position: 0, through: null, deleted: false },
+  ...{ id: randomUUID(), from: from.id, field, to: to.id },
+  ...{ position: 0, through: null, deleted: false },
   ...more,
 })
 
@@ -66,7 +69,7 @@ export const assignment = (
   { id }: TestRecord,
   party: string,
   more: Partial<TestAssignment> = {},
-): TestAssignment => ({ record: id, party, deleted: false, ...more })
+): TestAssignment => ({ id: randomUUID(), record: id, party, deleted: false, ...more })
 
 export interface World {
   readonly accountId: string
@@ -92,7 +95,7 @@ export interface TestDatabase {
   readonly close: () => Promise<void>
 }
 
-async function insertAll(
+export async function insertAll(
   client: pg.Client,
   into: string,
   types: readonly string[],
@@ -145,13 +148,16 @@ const RECORD_COLUMNS = {
   ],
 }
 const LINK_COLUMNS = {
-  into: `record_link (account_id, project_id, from_id, field, to_id, position, through, created_by,
+  into: `record_link (id, account_id, project_id, from_id, field, to_id, position, through, created_by,
                       deleted_at, deleted_by)`,
-  types: ['uuid', 'uuid', 'uuid', 'text', 'uuid', 'int', 'jsonb', 'uuid', 'timestamptz', 'uuid'],
+  types: [
+    ...['uuid', 'uuid', 'uuid', 'uuid', 'text', 'uuid', 'int', 'jsonb', 'uuid', 'timestamptz'],
+    'uuid',
+  ],
 }
 const ASSIGNMENT_COLUMNS = {
-  into: `record_assignment (account_id, project_id, record_id, party_id, created_by, deleted_at, deleted_by)`,
-  types: ['uuid', 'uuid', 'uuid', 'uuid', 'uuid', 'timestamptz', 'uuid'],
+  into: `record_assignment (id, account_id, project_id, record_id, party_id, created_by, deleted_at, deleted_by)`,
+  types: ['uuid', 'uuid', 'uuid', 'uuid', 'uuid', 'uuid', 'timestamptz', 'uuid'],
 }
 
 async function add(
@@ -177,7 +183,7 @@ async function add(
     LINK_COLUMNS.into,
     LINK_COLUMNS.types,
     links.map((l) => [
-      ...[accountId, projectId, l.from, l.field, l.to, l.position],
+      ...[l.id, accountId, projectId, l.from, l.field, l.to, l.position],
       ...[l.through === null ? null : JSON.stringify(l.through), userId, ...gone(l.deleted)],
     ]),
   )
@@ -186,7 +192,7 @@ async function add(
     ASSIGNMENT_COLUMNS.into,
     ASSIGNMENT_COLUMNS.types,
     assignments.map((a) => [
-      ...[accountId, projectId, a.record, a.party, userId, ...gone(a.deleted)],
+      ...[a.id, accountId, projectId, a.record, a.party, userId, ...gone(a.deleted)],
     ]),
   )
 }

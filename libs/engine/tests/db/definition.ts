@@ -84,6 +84,37 @@ export const FILTER_DEFINITION = change(
   // change and delete, each within its scope
   { at: ['roles', 'near_writes'], set: role({ party_scope: 'own', records: writes }) },
   { at: ['roles', 'far_writes'], set: role({ party_scope: 'assigned', records: writes }) },
+  // told of less: lists of what is hidden and of what is shown, and a type seen only as the target of a link
+  {
+    at: ['roles', 'near_blind'],
+    set: role({
+      party_scope: 'own',
+      records: reads,
+      hidden_fields: {
+        job: ['created_at', 'crew', 'readings.value', 'checks.reason'],
+        sheet: ['jobs.outcome', 'created_at'],
+        doc: ['title'],
+      },
+    }),
+  },
+  {
+    at: ['roles', 'far_few'],
+    set: role({
+      party_scope: 'assigned',
+      records: reads,
+      visible_fields: {
+        job: ['note', 'crew.remark', 'checks.result', 'readings.value'],
+        sheet: ['jobs', 'scan'],
+        person: ['photo', 'created_at'],
+        card: ['person'],
+      },
+    }),
+  },
+  {
+    at: ['roles', 'near_site'],
+    set: role({ party_scope: 'own', modules: ['site'], records: reads }),
+  },
+  { at: ['roles', 'all_writes'], set: role({ records: writes }) },
   // read jobs and calls and nothing of the other types
   { at: ['roles', 'near_jobs'], set: role({ party_scope: 'own', records: readsJobs }) },
   { at: ['roles', 'all_jobs'], set: role({ records: readsJobs }) },

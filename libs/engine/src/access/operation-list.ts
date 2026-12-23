@@ -1,43 +1,57 @@
 /**
- * The list of operations as one person may see it (decision 0014 §8 rule 7, §9):
- *   - an operation on records, and the undoing of one: when it changed a record the person sees; the number given is
- *     that of those records;
+ * The list of operations as one person may see it (decision 0014 §8 rule 7, §9; 0019 §8):
+ *   - an operation on records, and the undoing of one: when the person is told of one of its changes (change-filter.ts);
+ *     the number given is that of the records with such a change;
  *   - on members, invitations and parties: for whoever sees the list of people;
  *   - a change of the definition, and the undoing of one: with `definition` at least 'view';
  *   - a kind that is not known here: for nobody.
- * Newest first by id, which is made when the row is written; `created_at` is the start of its transaction.
+ * Newest first by id, which is made when the row is written; `created_at` is the start of its transaction. The page goes
+ * on after the last operation that was given, never after one that was left out: an id tells the time.
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
-import type { RecordGrant } from './grant.ts'
-import { coveredIds, coversRow } from './row-filter.ts'
-import { both, either, inProject, inSet, isLive, NEVER } from './sql-parts.ts'
+import { actorFor } from './actor.ts'
+import type { Actor, Done } from './actor.ts'
+import { changeFilter, targetFilter } from './change-filter.ts'
+import {
+  changesOf,
+  counted,
+  isTold,
+  operations,
+  readGrants,
+  shown,
+  toldKeys,
+} from './operation-sql.ts'
+import type { Stage, Viewer } from './operation-sql.ts'
+import { byType, operationSets } from './operation-sets.ts'
+import type { SetLimits } from './operation-sets.ts'
+import { both, inProject, inSet, NEVER } from './sql-parts.ts'
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
-import type { Access, PeopleLevel } from './types.ts'
 
-/** `revert` is asked apart: what it undoes decides. */
-const RECORD_KINDS = ['edit', 'bulk_edit', 'import', 'rule_apply']
-
-/**
- * The newest operations are asked one by one; most people find a page there. Whoever has little in the project would
- * have the whole history asked that way (25 seconds), so the older ones are asked with the set of visible records.
- */
-const ASKED_ONE_BY_ONE = 200
-/** Of the newest, only so many that the changes to ask stay under this: one import has as many as a week of work. */
-const CHANGES_ASKED = 5_000
-/** Up to so many visible records their changes are fetched; with more, the operations are walked from the newest. */
-export const FETCHED_RECORDS = 10_000
+/** How far each way of asking goes; other values change the time, never the answer. */
+export interface Limits extends SetLimits {
+  /**
+   * The newest operations are asked one by one; most people find a page there. Whoever has little in the project would
+   * have the whole history asked that way (25 seconds), so the older ones are asked with sets of records.
+   */
+  readonly oneByOne: number
+  /** Of the newest, only so many that the changes to ask stay under this: one import has as many as a week of work. */
+  readonly changes: number
+}
+export const LIMITS: Limits = {
+  oneByOne: 200,
+  changes: 5_000,
+  fetched: { records: 20_000, changes: 25_000 },
+  lookedUp: 5_000,
+}
 
 const MAX_PAGE = 1_000
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu
 
-export interface OperationViewer {
-  readonly access: Access
-  /**
-   * The answer of app_project_people_level, asked in the same scope. Not taken from `access.people`, which the gate
-   * leaves empty (decision 0014 §1): members would silently be missing from the list.
-   */
-  readonly people: PeopleLevel
+/** `people`: the answer of app_project_people_level, asked in the same scope and not taken from `access`. */
+export interface OperationViewer extends Viewer {
+  /** Of the scope: whoever did something themselves is told so. */
+  readonly userId: string
 }
 
 export interface OperationPage {
@@ -47,15 +61,19 @@ export interface OperationPage {
   readonly before?: string | undefined
 }
 
+/** `not_revertible`: on people or on the definition, which are taken back elsewhere or not at all. */
+export type OperationState = 'open' | 'reverted' | 'not_revertible'
+
 export interface ListedOperation {
   readonly id: string
   readonly kind: string
-  readonly actorId: string
+  readonly actor: Actor
   readonly startedAt: Date
   readonly revertsId: string | null
+  readonly state: OperationState
   /** Of a change of people only: `{ action, before, after }`. */
   readonly detail: unknown
-  /** Records it changed that the person sees. */
+  /** Records of which the person is told a change. */
   readonly records: number
 }
 
@@ -63,101 +81,68 @@ interface OperationRow {
   readonly id: string
   readonly kind: string
   readonly actor_id: string
+  readonly actor_party_id: string | null
   readonly started_at: Date
   readonly reverts_operation_id: string | null
   readonly detail: unknown
+  readonly of_definition: boolean
+  readonly undone: boolean
   readonly records: number
 }
-
-const readGrants = ({ compiled, record }: Access): readonly RecordGrant[] =>
-  [...compiled.types.keys()].flatMap((type) => record(type, 'read') ?? [])
-
-/** Whether the person sees the record `x`, asked of the row alone. */
-function seesRecord(grants: readonly RecordGrant[], at: InProject): Condition {
-  if (grants.length === 0) return NEVER
-  const cases = grants.map((grant) => sql`when ${grant.type} then ${coversRow(grant, 'x', at)}`)
-  return both(
-    inProject('x', at),
-    isLive('x'),
-    sql<boolean>`case x.type ${sql.join(cases, sql` `)} else false end`,
-  )
-}
-
-const undoesDefinition = (at: InProject): Condition => sql<boolean>`(o.kind = 'revert' and exists (
-  select 1 from operation b
-   where b.id = o.reverts_operation_id and ${inProject('b', at)} and b.kind = 'definition_change'))`
-
-/** The operations `o` the person sees; `changedVisible` is asked of those on records only. */
-function shown(
-  { access, people }: OperationViewer,
-  changedVisible: Condition,
-  at: InProject,
-): Condition {
-  const onRecords = sql<boolean>`(o.kind = any(${RECORD_KINDS}::text[])
-    or (o.kind = 'revert' and not ${undoesDefinition(at)}))`
-  return either([
-    ...(people === null ? [] : [sql<boolean>`o.kind = 'membership'`]),
-    ...(access.definition === 'none'
-      ? []
-      : [sql<boolean>`o.kind = 'definition_change'`, undoesDefinition(at)]),
-    both(onRecords, changedVisible),
-  ])
-}
-
-const operations = (condition: Condition, limit: number, at: InProject): Fragment => sql`
-  select o.id, o.kind, o.actor_id, o.started_at, o.reverts_operation_id, o.detail from operation o
-   where ${inProject('o', at)} and ${condition} order by o.id desc limit ${limit}`
 
 const older = (than: string | undefined): Condition =>
   than === undefined ? sql<boolean>`true` : sql<boolean>`o.id < ${than}::uuid`
 
-/** The page with the number of visible records; `seen` is asked of a record `d` that an operation of it changed. */
-const counted = (page: Fragment, seen: Fragment, at: InProject): Fragment => sql`
-  select p.*, (
-    select count(*)::int from (
-      select distinct c.record_id from record_change c
-       where c.operation_id = p.id and ${inProject('c', at)}) d ${seen}) as records
-    from (${page}) p order by p.id desc`
+/** Each change is asked with the record `x` it is about, from the record outwards. */
+function asked({ access }: Viewer, keys: readonly string[], at: InProject): Stage {
+  const cases = readGrants(access).map(
+    (read) => [read.type, changeFilter(access, read, at).field('c', 'x')] as const,
+  )
+  return {
+    told: (operation) => sql`
+      from ${changesOf(operation, keys, at)}
+        join record x on x.id = c.record_id and ${inProject('x', at)} where ${byType(cases)}`,
+    target: targetFilter(access, at),
+  }
+}
 
-/** The newest operations, back to `since`: each record they changed is asked for itself. */
+/** The newest operations, back to `since`. */
 function newest(
   viewer: OperationViewer,
-  page: OperationPage,
-  since: string,
+  { limit, before }: OperationPage,
+  { since, keys }: { readonly since: string; readonly keys: readonly string[] },
   at: InProject,
 ): Fragment {
-  const seen = seesRecord(readGrants(viewer.access), at)
-  const changed = sql<boolean>`exists (
-    select 1 from record_change c join record x on x.id = c.record_id
-     where c.operation_id = o.id and ${inProject('c', at)} and ${seen})`
-  const range = both(older(page.before), sql<boolean>`o.id >= ${since}::uuid`)
-  const found = operations(both(range, shown(viewer, changed, at)), page.limit, at)
-  return counted(found, sql`join record x on x.id = d.record_id where ${seen}`, at)
+  const stage = asked(viewer, keys, at)
+  const range = both(older(before), sql<boolean>`o.id >= ${since}::uuid`)
+  const page = operations(both(range, shown(viewer, isTold(stage, sql`o.id`), at)), limit, at)
+  return counted(page, stage, at)
 }
 
 /**
- * The operations before `before`, asked with the set of visible records, which is worked out once. Two ways to go from
- * it to the operations, and the size of the set, known only when it is there, says which of them runs.
+ * The operations before `before`. Two ways lead from the sets of records to the operations, and the size of the sets,
+ * known only when they are there, says which of them runs.
  */
-function rest(viewer: OperationViewer, page: OperationPage, at: InProject): Fragment {
-  const { queries, ids } = coveredIds(readGrants(viewer.access), at)
-  const fetched = inSet(
-    sql`o.id`,
-    sql`select c.operation_id from record_change c
-         where ${inProject('c', at)} and c.record_id = any ((select s.ids from s)::uuid[])`,
-  )
-  const inIds = (record: Fragment): Condition => inSet(record, sql`select unnest(s.ids) from s`)
-  const walked = sql<boolean>`exists (
-    select 1 from record_change c
-     where c.operation_id = o.id and ${inProject('c', at)} and ${inIds(sql`c.record_id`)})`
-  const isSmall = sql<boolean>`(select cardinality(s.ids) <= ${FETCHED_RECORDS} from s)`
-  const arm = (gate: Condition, changed: Condition): Fragment =>
-    operations(both(gate, older(page.before), shown(viewer, changed, at)), page.limit, at)
-  const found = sql`(${arm(isSmall, fetched)}) union all (${arm(sql<boolean>`not ${isSmall}`, walked)})`
-  return sql`
-    with ${sql.join([...queries, sql`s as materialized (select array(${ids}) as ids)`])}
-    ${counted(found, sql`where ${inIds(sql`d.record_id`)}`, at)}`
+function rest(
+  viewer: OperationViewer,
+  { limit, before }: OperationPage,
+  { keys, limits }: { readonly keys: readonly string[]; readonly limits: Limits },
+  at: InProject,
+): Fragment {
+  const sets = operationSets(viewer.access, { keys, limits }, at)
+  const arm = (gate: readonly Condition[], changed: Condition): Fragment =>
+    operations(both(...gate, older(before), shown(viewer, changed, at)), limit, at)
+  if (sets === null) return counted(arm([], NEVER), { told: NOTHING, target: () => NEVER }, at)
+  const { queries, isSmall, fetched, stage } = sets
+  const page = sql`
+    (${arm([isSmall], inSet(sql`o.id`, fetched))}) union all
+    (${arm([sql<boolean>`not ${isSmall}`], isTold(stage, sql`o.id`))})`
+  return sql`with ${sql.join([...queries])} ${counted(page, stage, at)}`
 }
+
+/** For whoever reads no type: there may be operations on people or on the definition. */
+const NOTHING: Stage['told'] = () =>
+  sql`from (select null::uuid as record_id, null::uuid as link_id) c where false`
 
 async function rowsOf<T>(tx: ScopedDb, query: Fragment): Promise<readonly T[]> {
   return (await sql<T>`${query}`.execute(tx)).rows
@@ -169,36 +154,53 @@ interface Newest {
   readonly hasOlder: boolean
 }
 
-const changesOf = (operation: Fragment, at: InProject): Fragment => sql`(
-  select count(*)::int from (
-    select 1 from record_change c where ${inProject('c', at)} and c.operation_id = ${operation}
-     limit ${CHANGES_ASKED + 1}) c)`
-
-async function newestOf(tx: ScopedDb, before: string | undefined, at: InProject): Promise<Newest> {
-  const rows = await rowsOf<{ id: string; n: number }>(
+/** Walks from the newest operation and stops at the first with which there are too many changes to ask. */
+async function newestOf(
+  tx: ScopedDb,
+  before: string | undefined,
+  { oneByOne, changes: most }: Limits,
+  at: InProject,
+): Promise<Newest> {
+  const step = (than: Condition): Fragment => sql`
+    select o.id, (select count(*) from (
+                    select 1 from record_change c where ${inProject('c', at)} and c.operation_id = o.id
+                     limit ${most + 1}) c) as changes
+      from (select o.id from operation o where ${inProject('o', at)} and ${than} order by o.id desc limit 1) o`
+  const rows = await rowsOf<{ id: string; fits: boolean }>(
     tx,
-    sql`select o.id, ${changesOf(sql`o.id`, at)} as n from (
-          select o.id from operation o where ${inProject('o', at)} and ${older(before)}
-           order by o.id desc limit ${ASKED_ONE_BY_ONE}) o order by o.id desc`,
+    sql`with recursive near (n, id, changes) as (
+          select 1, o.id, o.changes from (${step(older(before))}) o
+          union all
+          select near.n + 1, o.id, near.changes + o.changes
+            from near, lateral (${step(sql<boolean>`o.id < near.id`)}) o
+           where near.n < ${oneByOne} and near.changes <= ${most})
+        select id, changes <= ${most} as fits from near order by n`,
   )
-  let changes = 0
-  const end = rows.findIndex(({ n }) => (changes += n) > CHANGES_ASKED)
-  const asked = end < 0 ? rows : rows.slice(0, end)
+  const near = rows.filter(({ fits }) => fits)
   return {
-    since: asked.at(-1)?.id ?? null,
-    hasOlder: asked.length < rows.length || rows.length === ASKED_ONE_BY_ONE,
+    since: near.at(-1)?.id ?? null,
+    hasOlder: near.length < rows.length || rows.length === oneByOne,
   }
 }
 
-const listed = (o: OperationRow): ListedOperation => ({
-  id: o.id,
-  kind: o.kind,
-  actorId: o.actor_id,
-  startedAt: o.started_at,
-  revertsId: o.reverts_operation_id,
-  detail: o.kind === 'membership' ? o.detail : null,
-  records: o.records,
-})
+function stateOf({ kind, of_definition, undone }: OperationRow): OperationState {
+  if (kind === 'membership' || kind === 'definition_change' || of_definition)
+    return 'not_revertible'
+  return undone ? 'reverted' : 'open'
+}
+
+const listed =
+  (actor: (done: Done) => Actor) =>
+  (o: OperationRow): ListedOperation => ({
+    id: o.id,
+    kind: o.kind,
+    actor: actor({ userId: o.actor_id, partyId: o.actor_party_id }),
+    startedAt: o.started_at,
+    revertsId: o.reverts_operation_id,
+    state: stateOf(o),
+    detail: o.kind === 'membership' ? o.detail : null,
+    records: o.records,
+  })
 
 /** The route answers a wrong page before it comes here; what reaches the database is asked again all the same. */
 function checkPage({ limit, before }: OperationPage): void {
@@ -208,21 +210,32 @@ function checkPage({ limit, before }: OperationPage): void {
     throw new RangeError('operation list: `before` is not the id of an operation')
 }
 
-export async function listOperations(
+/** `limits` are given by the tests, so that a small project is asked in every way. */
+export async function askOperations(
   tx: ScopedDb,
   viewer: OperationViewer,
   page: OperationPage,
   at: InProject,
+  limits: Limits,
 ): Promise<readonly ListedOperation[]> {
   checkPage(page)
   // Compiling these large statements takes longer than running them; ends with the transaction.
   await sql`select pg_catalog.set_config('jit', 'off', true)`.execute(tx)
-  const { since, hasOlder } = await newestOf(tx, page.before, at)
+  const keys = toldKeys(viewer.access)
+  const { since, hasOlder } = await newestOf(tx, page.before, limits, at)
   const found =
-    since === null ? [] : await rowsOf<OperationRow>(tx, newest(viewer, page, since, at))
+    since === null ? [] : await rowsOf<OperationRow>(tx, newest(viewer, page, { since, keys }, at))
+  const give = listed(actorFor({ ...viewer, seesPeople: viewer.people !== null }))
   const limit = page.limit - found.length
-  if (!hasOlder || limit <= 0) return found.map(listed)
-  const before = since ?? page.before
-  const more = await rowsOf<OperationRow>(tx, rest(viewer, { before, limit }, at))
-  return [...found, ...more].map(listed)
+  if (!hasOlder || limit <= 0) return found.map(give)
+  const next = { limit, before: since ?? page.before }
+  const more = await rowsOf<OperationRow>(tx, rest(viewer, next, { keys, limits }, at))
+  return [...found, ...more].map(give)
 }
+
+export const listOperations = (
+  tx: ScopedDb,
+  viewer: OperationViewer,
+  page: OperationPage,
+  at: InProject,
+): Promise<readonly ListedOperation[]> => askOperations(tx, viewer, page, at, LIMITS)

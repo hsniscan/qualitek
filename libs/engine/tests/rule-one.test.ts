@@ -28,7 +28,7 @@ const ENGINE_WORDS: Reasons = {
   kind: 'which variant of a type of the engine it is',
   location: FIELD_TYPE,
   name: 'of a field, while its record type is read',
-  open: 'a request with questions left',
+  open: 'a request with questions left, an operation that can still be undone, a path seen on every record',
   owner: 'the party a record belongs to, whatever its field is called',
   percent: 'a way to add up in the schema',
   position: 'the column that orders the links of a field',

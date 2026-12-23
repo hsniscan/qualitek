@@ -124,6 +124,43 @@ function viaSet(
      where ${liveLink('l', first.field, at)} and ${farEnd('l', first)} = any (array(${passed(1)}))`
 }
 
+/** What a record says of itself, in one condition on its party columns; null: none of the ways asks that. */
+export function ownCondition(
+  alias: string,
+  ways: readonly Way[],
+  partyId: string,
+): Condition | null {
+  const own = ways.flatMap((way) => {
+    const name = partyColumn(way)
+    return name === undefined ? [] : [isParty(alias, name, partyId)]
+  })
+  return own.length === 0 ? null : either(own)
+}
+
+/** The records of the type that exist and whose owner is of a kind everybody of the scope sees. */
+export const sharedRecords = (
+  type: string,
+  ways: readonly Way[],
+  at: InProject,
+): readonly Fragment[] =>
+  ways.flatMap((way) =>
+    way.kind === 'shared' ? [recordsWhere(type, sharedOwner('o', way, at), at)] : [],
+  )
+
+/** What other rows point to, records of another type and deleted ones among them. */
+export function openedSets(
+  ways: readonly Way[],
+  partyId: string,
+  at: InProject,
+  shared?: SharedSets,
+): readonly Fragment[] {
+  return ways.flatMap((way): Fragment[] => {
+    if (way.kind === 'assigned') return [givenRecords(partyId, at)]
+    const set = way.kind === 'via' ? viaSet(way, partyId, at, shared) : null
+    return set === null ? [] : [set]
+  })
+}
+
 /** One select for each set the ways need; none when no way can open anything. */
 export function waySets(
   type: string,
@@ -132,15 +169,10 @@ export function waySets(
   at: InProject,
   shared?: SharedSets,
 ): readonly Fragment[] {
-  const own = ways.flatMap((way) => {
-    const name = partyColumn(way)
-    return name === undefined ? [] : [isParty('o', name, partyId)]
-  })
-  const others = ways.flatMap((way): Fragment[] => {
-    if (way.kind === 'shared') return [recordsWhere(type, sharedOwner('o', way, at), at)]
-    if (way.kind === 'assigned') return [givenRecords(partyId, at)]
-    const set = way.kind === 'via' ? viaSet(way, partyId, at, shared) : null
-    return set === null ? [] : [set]
-  })
-  return own.length === 0 ? others : [recordsWhere(type, either(own), at), ...others]
+  const own = ownCondition('o', ways, partyId)
+  return [
+    ...(own === null ? [] : [recordsWhere(type, own, at)]),
+    ...sharedRecords(type, ways, at),
+    ...openedSets(ways, partyId, at, shared),
+  ]
 }

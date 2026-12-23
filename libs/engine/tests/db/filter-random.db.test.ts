@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sql } from '@qualitek/db/query'
 import { rowFilter } from '../../src/index.ts'
 import type { Access, PermitMark, RecordGrant, Way } from '../../src/index.ts'
-import { coveredIds } from '../../src/access/row-filter.ts'
+import { coveredSets } from '../../src/access/row-filter.ts'
 import { rulesOf } from './by-hand.ts'
 import type { Opened, SmallWorld } from './by-hand.ts'
 import { access, TYPES } from './definition.ts'
@@ -117,13 +117,16 @@ describe('rows and marks are those worked out by hand', () => {
         ).length
       }
       // asked for every type at once, as the list of operations does
-      const { queries, ids } = coveredIds(
-        TYPES.map((type) => grantOf(who, type)),
-        world,
-      )
-      const asked = queries.length === 0 ? ids : sql`with ${sql.join([...queries])} ${ids}`
-      const all = await db.inScope(world, (tx) => rowsOf<Row>(tx, asked))
-      expect(all.map(({ id }) => id).sort(), `world ${String(seed)}`).toEqual(everySeen.sort())
+      // each record looked up, every record read, and by turns
+      for (const lookedUp of [1_000, -1, 3]) {
+        const grants = TYPES.map((type) => grantOf(who, type))
+        const { queries, sets } = coveredSets([grants], lookedUp, world)
+        const [ids = sql``] = sets
+        const asked = queries.length === 0 ? ids : sql`with ${sql.join([...queries])} ${ids}`
+        const all = await db.inScope(world, (tx) => rowsOf<Row>(tx, asked))
+        const label = `world ${String(seed)}, up to ${String(lookedUp)}`
+        expect(all.map(({ id }) => id).sort(), label).toEqual(everySeen.sort())
+      }
     }
     // the worlds hold enough of each kind to mean something
     expect(totals.seen).toBeGreaterThan(100)

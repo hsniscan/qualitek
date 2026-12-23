@@ -66,7 +66,12 @@ async function operate(
 async function everything(world: World, who: Access): Promise<string> {
   return db.inScope(world, async (tx) => {
     const all: unknown[] = [
-      await listOperations(tx, { access: who, people: null }, { limit: 100 }, world),
+      await listOperations(
+        tx,
+        { access: who, people: null, userId: world.userId },
+        { limit: 100 },
+        world,
+      ),
     ]
     for (const type of TYPES) all.push(await readRecords(tx, world, who, type))
     return JSON.stringify(all)
@@ -103,6 +108,8 @@ describe('nothing of a record that is not seen is in anything a person is given'
         reads.includes(r.type as TypeName) && !r.deleted && openings(r).length > 0
       const who = access(roles, { partyId: small.us })
       const text = await everything(world, who)
+      // who did it is in no answer as an id, not even of the person themselves: a name is put in its place later
+      expect(text.includes(world.userId), `world ${String(seed)}`).toBe(false)
       for (const r of small.records) {
         const label = `world ${String(seed)}, ${r.type} ${r.id}`
         expect(text.includes(operations.get(r.id) ?? 'none'), label).toBe(sees(r))

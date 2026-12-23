@@ -15,14 +15,25 @@ import { requireGrant } from './grant.ts'
 import type { Grant, GrantAction } from './grant.ts'
 import { rowMarks } from './row-marks.ts'
 import type { PermitMark, RowMarks } from './row-marks.ts'
-import { ALWAYS, both, column, either, existing, inSet, NEVER, union } from './sql-parts.ts'
+import {
+  ALWAYS,
+  both,
+  column,
+  either,
+  existing,
+  inProject,
+  inSet,
+  isLive,
+  NEVER,
+  ofType,
+  union,
+} from './sql-parts.ts'
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
 import type { Permit, Way } from './types.ts'
 import { holds, opens } from './way-probes.ts'
 import { stampedColumn } from './stamped.ts'
 import type { Stamped } from './stamped.ts'
-import { sharedSets, waySets } from './way-sets.ts'
-import type { SharedSets } from './way-sets.ts'
+import { openedSets, ownCondition, sharedRecords, sharedSets, waySets } from './way-sets.ts'
 
 /** The answers for one row in the order of the questions; null: a way that did not open it, or a row not asked. */
 type Answers = readonly (boolean | null)[] | null
@@ -102,15 +113,13 @@ function waysByParty({ permits }: Grant): ReadonlyMap<string, readonly Way[]> | 
 }
 
 /** The ids of the records the grant covers, among others of the kind `waySets` names; null: every record. */
-function setsOf(grant: Grant, at: InProject, shared?: SharedSets): readonly Fragment[] | null {
+function setsOf(grant: Grant, at: InProject): readonly Fragment[] | null {
   const parties = waysByParty(grant)
-  return (
-    parties && [...parties].flatMap(([party, ways]) => waySets(grant.type, ways, party, at, shared))
-  )
+  return parties && [...parties].flatMap(([party, ways]) => waySets(grant.type, ways, party, at))
 }
 
-function inScope(grant: Grant, at: InProject, shared?: SharedSets): (alias: string) => Condition {
-  const sets = setsOf(grant, at, shared)
+function inScope(grant: Grant, at: InProject): (alias: string) => Condition {
+  const sets = setsOf(grant, at)
   if (sets === null) return () => ALWAYS
   return sets.length === 0 ? () => NEVER : (alias) => inSet(column(alias, 'id'), union(sets))
 }
@@ -125,26 +134,77 @@ export function coversRow(grant: Grant, alias: string, at: InProject): Condition
 }
 
 /**
- * The ids of every record the grants cover, of several types in one statement; `queries` go into its `with`. The same
- * rows as `covers` of each, but what more than one of them starts from is worked out once.
+ * `coversRow` of a record that may be deleted, of the type of the grant and in the project. Only the record asked for
+ * may be: what a way goes through has to be live, links and records, so a deleted record whose links ended with it is
+ * covered by no way of that kind.
+ *
+ * It says that a deleted record is there, which a list of records must not say to whoever may not delete. It does not
+ * leave this folder, and who calls it is written down in tests/change-filter.test.ts.
  */
-export function coveredIds(
-  grants: readonly Grant[],
+export const coversAny = (grant: Grant, alias: string, at: InProject): Condition =>
+  both(inProject(alias, at), ofType(alias, grant.type), coversRow(grant, alias, at))
+
+/** Every record of these types: read once and in no need of a union, which sorts them or hashes them again. */
+const everySet = (types: readonly string[], at: InProject): Fragment => sql`
+  select r.id from record r
+   where ${inProject('r', at)} and r.type = any(${[...types]}::text[]) and ${isLive('r')}`
+
+/**
+ * The ids of every record each group of grants covers, of several types in one statement; `queries` go into its `with`.
+ * The same rows as `covers` of each grant. But what more than one of them starts from is worked out once, and a record
+ * whose own column says that it is covered is not looked up a second time.
+ *
+ * `lookedUp`: up to so many records of a type are looked up by their ids; for more of them it is faster to read every
+ * record of the type. Another number changes the time, never the answer.
+ */
+export function coveredSets(
+  groups: readonly (readonly Grant[])[],
+  lookedUp: number,
   at: InProject,
-): { readonly queries: readonly Fragment[]; readonly ids: Fragment } {
-  const ways = grants.flatMap((grant) =>
-    [...(waysByParty(grant) ?? [])].flatMap(([party, all]) =>
-      all.map((way) => [way, party] as const),
-    ),
-  )
+): { readonly queries: readonly Fragment[]; readonly sets: readonly Fragment[] } {
+  const ways = groups
+    .flat()
+    .flatMap((grant) =>
+      [...(waysByParty(grant) ?? [])].flatMap(([party, all]) =>
+        all.map((way) => [way, party] as const),
+      ),
+    )
   const shared = sharedSets(ways)
-  const ids = union(
-    grants.map((grant) => {
-      const covered = both(existing('r', grant.type, at), inScope(grant, at, shared)('r'))
-      return sql`select r.id from record r where ${covered}`
-    }),
-  )
-  return { queries: shared.queries(), ids }
+  const opened: Fragment[] = []
+  const narrowSets = ({ type }: Grant, party: string, all: readonly Way[]): Fragment[] => {
+    const live = existing('r', type, at)
+    const own = ownCondition('r', all, party)
+    const others = openedSets(all, party, at, shared)
+    const recordsOf = (...conditions: readonly Condition[]): Fragment =>
+      sql`select r.id from record r where ${both(...conditions)}`
+    if (others.length === 0) return own === null ? [] : [recordsOf(live, own)]
+    // what other rows point to may be deleted or of another type: a few are looked up, for many all records are read,
+    // once for both questions. The size is known when the set is there, and only one of the two runs.
+    const name = sql.id(`opened_${String(opened.length)}`)
+    opened.push(sql`${name} (id) as materialized (${union(others)})`)
+    const ids = sql`select o.id from ${name} o`
+    const isFew = sql<boolean>`(select count(*) from ${name}) <= ${lookedUp}`
+    return [
+      ...(own === null ? [] : [recordsOf(isFew, live, own)]),
+      recordsOf(isFew, live, sql<boolean>`r.id = any (array(${ids}))`),
+      recordsOf(
+        sql<boolean>`not ${isFew}`,
+        live,
+        either([...(own === null ? [] : [own]), inSet(sql`r.id`, ids)]),
+      ),
+    ]
+  }
+  const sets = groups.map((grants) => {
+    const whole = grants.filter((grant) => waysByParty(grant) === null).map(({ type }) => type)
+    const narrow = grants.flatMap((grant) =>
+      [...(waysByParty(grant) ?? [])].flatMap(([party, all]) => [
+        ...narrowSets(grant, party, all),
+        ...sharedRecords(grant.type, all, at),
+      ]),
+    )
+    return union([...(whole.length === 0 ? [] : [everySet(whole, at)]), ...narrow])
+  })
+  return { queries: [...shared.queries(), ...opened], sets }
 }
 
 const isAnswers = (value: unknown, length: number): value is Answers =>
