@@ -66,7 +66,7 @@ Tek projesi silinen taşeronun hesabı da projesi de kalmaz; karşılama ekranı
 
 Veri, yeni ve dar bir okuma işlevinden gelir (`app_my_deleted_projects`): silinmiş projede etkin üye olanlar ve hesap sahipleri; hesap etkinken ve kapalıyken, askıdayken değil; süresi geçmiş proje çıkmaz. Hesabın adını kendisi taşır (`app_my_accounts` o hesabı artık vermez), geri açabilir mi (`can_restore`) söyler; silen kişiyi, kişi sayısını ve sınırı döndürmez. Ayrı uç nokta yoktur: `GET /api/projects` cevabına `deletedProjects` dizisi eklenir, eski sayfa onu atlar.
 
-Silme penceresi sahibe önceden söyler: kaç kişi ve kaç taraf var, "öteki tarafların girdiği kayıtlar da silinir" (ekranda tek başına "firma" denmez, karar 0011). Kayıt sayısı kayıt yazıcısından (5-4a) sonra eklenir; bugün hep sıfır olurdu. Yedek paketi (İş 9) gelince pencereye "Önce yedeği indir" eklenir.
+Silme penceresi sahibe önceden söyler: kaç kişi ve kaç firma var (proje sahibi ve ekip "taraf" değil "firma" der; müşteri hesabına yine "firma hesabı" denir). Kayıt sayısı kayıt yazıcısından (5-4a) sonra eklenir; bugün hep sıfır olurdu. Yedek paketi (İş 9) gelince pencereye "Önce yedeği indir" eklenir.
 
 ### 4. Kalıcı silme ve 4. kural
 
