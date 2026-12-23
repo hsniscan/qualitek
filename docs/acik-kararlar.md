@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an açık karar yok. Son sorular 23 Aralık 2026'da cevaplandı (61 ile 104, 106). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an açık karar yok. Son sorular 23 Aralık 2026'da cevaplandı (61 ile 113). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Bilgi olsun diye (karar istemez)
 
@@ -167,7 +167,7 @@ Aynı gün son sorular da cevaplandı. 70 ile 90'daki ad boru paketinin 1.3.0 s�
 92. **Her bölümde ne işe yaradığını söyleyen kısa bir yazı bulunur.** Ekranı hazırlanan bölümde önce bu yazı, altında "Bu ekran hazırlanıyor" durur. Yazılar hazır paketlerle gelir; eski deneme projelerinizde görünmez, yeni proje açmanız gerekir. Ekranı hazır olan bölümde başlığın yanındaki "i" düğmesiyle açılır (tablo ekranıyla gelir). Kayıt: `docs/03-tanim-semasi.md`, "Bölümün açıklaması"; `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md` §7.
 93. **Kaynakçı numarası projede eşsizdir ve tek kişiye aittir.** İşten çıkıp dönen kaynakçı aynı numarayı alır. Aday kaynakçı deneme numarasıyla (T001 gibi) yazılır, testi geçince kaynakçı numarasını (K-014 gibi) alır; eski numarayla arayan onu yine bulur. Programın verdiği sicil numarası kalktı. Numarayı ana firmanın kaynak mühendisi atar, taşeron veremez. Projeyi yöneten kişi de kaynakçı açabildiği için numarayı yazabilir; bu hak "Roller" ekranından değişir. Kayıt: karar 0025; paketteki hali `docs/06-paket-yazimi-notlari.md`, 43.
 94. **Ayrılmış kaynakçı kaynağa yazılabilir,** ama kaynak tarihi onun ayrılma tarihinden sonra olamaz. Kayıt: karar 0025.
-95. **Uzun vadeli hedef: kaynakçının bütün şantiyelerdeki performansını izlemek ve bunu müşterilere sunmak.** Bunun için kaynakçı kimlik numarasıyla izlenir. Bugün yalnız temeli kurulur. Kişisel veri hukuku için avukata danışılacak. Kayıt: karar 0025.
+95. **Kaynakçının bilgileri ve performansı başka firmalarla paylaşılmaz.** Bütün şantiyelerdeki performansını izleyip müşterilere sunmak yalnız gelecek fikri olarak duruyor; ele alınmadan önce hukuki görüş ister. Kayıt: karar 0025, `docs/bekleme-listesi.md`.
 96. **Çap 3/4 diye yazılabilir,** kayda 0,75 geçer. Kayıt: karar 0024.
 97. **Peş peşe girişte yeni satır hazır gelir:** önceki satırın yer ve boru bilgileri yazılı, numara bir artmış olur. Heat numarası gelmez, elle yazılır. Kayıt: karar 0024.
 98. **Kaynağın izometrisi ile spool'unun izometrisi farklı olamaz.** Önerimizi kabul ettiniz. Kayıt: karar 0024.
@@ -176,7 +176,7 @@ Aynı gün son sorular da cevaplandı. 70 ile 90'daki ad boru paketinin 1.3.0 s�
 102. **İleride sertifika yüklenir ve kaynakçının bilgileri ondan okunur.** Kayıt: karar 0025.
 103. **Geç girilen ayrılış tarihi,** o tarihten sonra yazılmış kaynak varsa reddedilir. Kayıt: karar 0025.
 104. **"Müşteri" ve "işveren" derken ana firmayı kastediyorsunuz.** Programdaki "İşveren" rolü ise ana firmaya işi veren firmadır. Kayıt: karar 0025.
-106. **Sektörün kelimeleri ad ve başlıklarda İngilizce, cümlelerde Türkçedir.** Tablo, sütun, adım, durum ve seçenek adları çevrilmez: Welder, Weld date, Defect type, Reject rate, Test package, Isometric. Uyarı, yardım metni ve bölüm açıklaması düz Türkçedir: "Kaynakçının sertifikası bitti."; "Welder'ın sertifikası bitti" yazılmaz. Fit-up, spool, punch, WPS, NDT gibi sahada zaten böyle söylenenler cümlede de durur. Görev adları (Inspector dışında), firma, taşeron, ana firma ve düğmeler Türkçedir; "NDT oranı" adı Türkçe kalır. Weld log başlıkları "Root" ve "Cap" altında "Welder 1", "Welder 2" oldu (70). Kayıt: `docs/sozluk.md`, "Ekranda nasıl yazılır".
+
 Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kayıt: `docs/kararlar/0025-kaynakci-kimligi.md`.
 
 105. **Kimlik numarası gelmemiş kaynakçı da yazılabilir;** bilgisi "eksik" görünür, sonra tamamlanır. Kimlik gelmeden proje numarası (K-014 gibi) verilmez, firma kodu ve atölye numarasından geçici numara taşır (A/014 gibi). "TC'siz kaynakçı eklenemez" sözünüzün yerini bu aldı. Kimlik TC, yabancı kimlik ya da pasaport numarasıdır ve projede tek kişiye aittir.
@@ -187,9 +187,10 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 110. **Program projenin ortasında da alınabilir.** Eski weld log'u proje yöneticisi de kaynak mühendisi de Excel'den yükler. Atölye ya da taşeron sonradan katılınca kendi eski kayıtlarını görür. Weld log ileride Excel'e de aktarılır.
 111. **İleride: QR kodlu kaynakçı kartı.** Kredi kartı boyutunda; telefonla taranınca kaynakçının profili ve sertifikası açılır. Bugün yapılmaz, tasarım onu engellemez.
 112. **Aday listesi, onaylı welder listesinden ayrı bir sayfadır.** Aday, onaylı listede, seçim kutularında ve sayımlarda görünmez. Testi geçip numarasını alınca onaylı listeye geçer; testleri ve T001 numarası geçmişinde kalır. Kalan aday, aday listesinde "Rejected" olarak durur. Numarası bekleyen atölye kaynakçısı (A/014) aday değildir, onaylı listede "eksik bilgi" ile görünür.
+113. **Sektörün kelimeleri ad ve başlıklarda İngilizce, cümlelerde Türkçedir.** Tablo, sütun, adım, durum ve seçenek adları çevrilmez: Welder, Weld date, Defect type, Reject rate, Test package, Isometric. Uyarı, yardım metni ve bölüm açıklaması düz Türkçedir: "Kaynakçının sertifikası bitti."; "Welder'ın sertifikası bitti" yazılmaz. Fit-up, spool, punch, WPS, NDT gibi sahada zaten böyle söylenenler cümlede de durur. Görev adları (Inspector dışında), firma, taşeron, ana firma ve düğmeler Türkçedir; "NDT oranı" adı Türkçe kalır. Weld log başlıkları "Root" ve "Cap" altında "Welder 1", "Welder 2" oldu (70). Kayıt: `docs/sozluk.md`, "Ekranda nasıl yazılır".
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
 - **GitHub hesabında iki adımlı doğrulama.** Kod 21 Aralık 2026'dan beri GitHub'da gizli bir depoda da duruyor; her değişiklikte testler orada kendiliğinden çalışıyor. Deponun kilidi GitHub hesabınızdır: hesapta iki adımlı doğrulamayı açmanız gerekiyor (GitHub'da Settings, sonra "Password and authentication"). Bunu sizin yerinize kimse yapamaz.
 - **Destek e-posta adresini açmak** (68. karar). Şirketin alan adıyla, örneğin `destek@...`; birden çok kişi okuyabilmeli. Açınca bize yazın, ekrana koyalım. En geç ilk gerçek kullanıcıdan önce gerekir; bugün acelesi yok.
-- **Deponun gizli kalması.** Depo "Private" olarak açıldı; herkese açık yapılmamalı.
+- **Depo herkese açık.** 23 Aralık 2026'da siz açtınız. Gerçek firma, kişi, hat ya da çizim adı ve parola hiçbir dosyaya yazılmaz.

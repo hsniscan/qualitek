@@ -112,7 +112,7 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 
 ## Ekranda nasıl yazılır
 
-Proje sahibinin 23 Aralık 2026 kararı (`docs/acik-kararlar.md`, 106): sahada İngilizce söylenen terim, Türkçe ekranda **ad ve başlık** olarak İngilizce yazılır. **Cümle düz Türkçedir.** İkisi karışmaz.
+Proje sahibinin 23 Aralık 2026 kararı (`docs/acik-kararlar.md`, 113): sahada İngilizce söylenen terim, Türkçe ekranda **ad ve başlık** olarak İngilizce yazılır. **Cümle düz Türkçedir.** İkisi karışmaz.
 
 - **Ad ve başlık İngilizcedir:** tablo, sayfa, sütun, sütun grubu, adım, durum ve seçenek adları. Bütünüyle İngilizce yazılır: "Weld date"; "Weld tarihi" değil.
 - **Cümle Türkçedir:** uyarı, hata, onay sorusu, yardım metni, bölüm açıklaması. "Kaynakçının sertifikası bitti." İngilizce terim cümlede Türkçe ek almaz: "Welder'ın", "weld'in" yazılmaz.
