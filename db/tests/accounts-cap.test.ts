@@ -1,7 +1,7 @@
 // One company account per person (decision 0017 §8): app_account_can_create, which tells the page
 // whether the person can create an account, against app_account_create, which decides. Both read the
 // cap from app_account_cap, the only place it is written. How the cap holds under races is in
-// accounts-create.test.ts.
+// accounts-create.test.ts; a cap of one person (0027) is in accounts-person-limits.test.ts.
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -156,15 +156,15 @@ describe('a request whose answer was lost', () => {
 
 describe('the number is in one place', () => {
   it('app_account_cap says it, and both functions ask there', async () => {
-    const r = await owner.query<{ cap: number }>('select app_account_cap() as cap')
+    const r = await owner.query<{ cap: number }>('select app_account_cap(null) as cap')
     expect(r.rows).toEqual([{ cap: ACCOUNTS_PER_USER }])
     // Raised for one transaction, the cap moves both.
     const user = await creator()
     await owner.query('begin')
     try {
       await owner.query(
-        `create or replace function app_account_cap() returns int4 language sql immutable
-           parallel safe set search_path = '' as 'select 2'`,
+        `create or replace function app_account_cap(p_user uuid) returns int4 language sql stable
+           set search_path = '' as 'select 2'`,
       )
       expect(await canCreateAccount(owner, user.token)).toBe(true)
       expect((await accountCreate(owner, user.token)).outcome).toBe('created')
