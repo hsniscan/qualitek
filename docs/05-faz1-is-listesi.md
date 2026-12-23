@@ -93,7 +93,7 @@ Oku: `docs/03-tanim-semasi.md` (roller ve yetkiler).
 - Rol yönetimi ekranı: rol oluştur, kopyala, yeniden adlandır, kaldır; yetkileri tek tek aç ve kapat. Her değişiklik bir tanım yamasıdır.
 - Korumalar: içinde kullanıcı olan rol kaldırılırken kullanıcıların taşınacağı rol sorulur; proje tanımını düzenleyebilecek kimse kalmıyorsa değişiklik uygulanmaz.
 - Üçüncü taraf muayene rolünün yalnız kendisine atanan işleri görmesi (`docs/acik-kararlar.md`, 20. karar) bu işte tasarlanır. Bugün rol bütün tarafların kayıtlarını görür ve şema "atanan işler" diye bir firma kapsamı tanımaz; şema, paket ve doküman birlikte değişir. İş kendiliğinden atanmış sayılmaz; projenin yetkili kalite ekibi açıkça atar (açık kararlar 38 ve 39; tasarım karar 0014 §7).
-- Proje sahibinin 22 Aralık 2026 kararları (açık kararlar 40 ile 46): WPS ve PQR'ın sahibi, izometride imalat ve montaj taşeronu, NDT firmasının göreceği alanlar, taşeronun NDT raporu, sahibin tarafı. Paketlerin yeni sürümü tek parçada çıkar (karar 0014, parça 4-1b).
+- Proje sahibinin 22 Aralık 2026 kararları (açık kararlar 40 ile 46): WPS ve PQR'ın sahibi, izometride imalat ve montaj taşeronu, NDT firmasının göreceği alanlar, taşeronun NDT raporu, sahibin tarafı. 23 Aralık 2026 cevapları (61 ile 67, 69) da paketlere girer. İki parçadır, tasarımı karar 0020'dedir: 4-1b (yetki, WPS ve PQR anahtarı, çizimsiz izometri) ve 4-1c (flanşlı ve dişli bağlantılar, tork). İkisi de İş 5'in tekil okuma parçasından (5-3a) önce ana koda girmelidir; İş 5'in parçaları onları beklemez.
 - Davet ve üyelik işinin (karar 0013) bu işe bıraktıkları:
   1. Bir rolün yönetim yetkisini (`definition`, `manage_users`, `ai_spend`) artıran ya da yeni yönetim yetkili rol ekleyen yamayı yalnız hesap sahibi uygular. Yoksa proje yöneticisi, veremediği yetkiyi bir role ekleyerek verebilir.
   2. "Tanımı düzenleyebilecek kimse kalmıyorsa" koruması üye çıkarmayı, rol değiştirmeyi ve firma hesabından çıkarmayı da kapsar.
@@ -110,6 +110,10 @@ Kabul:
 - [x] Yetki denetimi olmayan bir uç nokta eklendiğinde bunu yakalayan bir test vardır. (4-4a; `apps/api/src/projects/access/route-table.test.ts`)
 - [x] Proje yöneticisi, bir role yönetim yetkisi ekleyen yamayı uygulayamaz; hesap sahibi uygular. (4-5b ve 4-6; `apps/api/src/projects/roles/rights.db.test.ts`, `db/tests/role-change-rights.test.ts`)
 - [x] Kaldırılıp aynı adla geri gelen rol, eski üyeye ya da eski davete yetki vermez. (4-5b ve 4-6; `apps/api/src/projects/roles/people.db.test.ts`, `db/tests/role-change-cleanup.test.ts`)
+- [ ] (4-1b) Hazır rollerin gördükleri, karar 0020'deki elle yazılmış tablolarla birebir aynıdır; dar kapsamlı her rolün kapsamı tanımlıdır.
+- [ ] (4-1b) Karışık NDT raporunda taşeron dosya alanını görür, öteki taşeronun kaynak ve sonuç kaydını hiçbir cevapta görmez; kendi kaynağı olmayan rapor 404'tür. Muayene firması ve test paketinin sahibi için aynı sınır karar 0020 §5 ve §6'daki gibi sınanır.
+- [ ] (4-1b) Aynı numaralı iki WPS iki firmada açılabilir ve görünen adları firmayı taşır; aynı firmada açılamaz. (Kayıt açma İş 5'te gelir; bu parçada tanım ve anahtar kuralı sınanır.)
+- [ ] (4-1c) Flanşlı ve dişli satırlar hiçbir kaynak ve inç-dia sayımına girmez; fit-up listesinde görünmezler; tork alanları yalnız flanşta çıkar.
 - [x] (4-4c, İş 5'ten önce) Dört ayrı kişi aralıksız yazarken (her yazma 200 ms) üye çıkarma en çok 3 denemede ve 15 saniyede biter.
 - [x] (4-4c, İş 5'ten önce) Kilitli projeye gelen yazmalar başka firmanın okumalarını düşürmez.
 - [x] (4-4c) Aynı projede üç değişiklik durmadan sürerken yazma girer; bir projede yığılan değişiklikler başka firmanın değişikliğini bekletmez (karar 0018; kalan sınır orada, "Sonuçları").
@@ -260,6 +264,7 @@ Oku: `docs/03-tanim-semasi.md` (içe aktarma), `docs/02-gereksinim-listesi.md` (
 - Eşleştirme tanımdaki `imports` parçasından okunur; eski anahtarlar da denenir.
 - Yükleme kaydı tutulur; yükleme bütün olarak geri alınır.
 - İki satırlı başlık (grup ve sütun adı, birleşik hücre) okunur: aynı sütun adı birden çok grupta geçebilir.
+- Aynı numaralı iki WPS (62. karar): dosyada yalnız numara yazıyorsa ve birden çok görünen WPS uyuyorsa program seçmez; adayları gösterir, kişi kaynağın firmasına göre bir kez seçer ve seçim saklanır (karar 0020 §2). PQR için de öyle.
 - Değer eşlemesi: dosyadaki yazım ("Acc.", "ACC.", "ACCEPTED") seçenekle bir kez eşlenir ve sonraki yüklemeler için saklanır. Yüzdenin 25 ve 0,25 yazımı ayırt edilir; `-` ve `N/A` gibi boş yerine yazılan değerlerin ne sayılacağı sorulur.
 
 Kabul:

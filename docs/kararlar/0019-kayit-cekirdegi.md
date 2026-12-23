@@ -131,7 +131,7 @@ Cevap:
 
 - `for: "write"`: alan kişinin yazabildiği bir alan olmalıdır (kayıt iznine göre, `create` ya da `update`), değilse 403 `field_read_only`. `for: "filter"`: alan görünüyorsa yeter.
 - Bağ: hedef türde `access.reference(tür)` kapsamındaki kayıtlar, anahtarıyla. Taraf: yazarken projedeki tarafların adları, süzgeçte dar rolde yalnız kendi firması. Kişi: etkin üyeler, alanın `roles` listesine uyanlar; dar rolde yalnız kendi firması. Seçim listesi tanımdadır, buradan gelmez (`choice` 400 alır).
-- **Metinden kayda:** `{ "field": "spool", "for": "write", "resolve": [{ "text": "SP01", "with": { "iso": "<id>" } }] }`, en çok 1.000 öğe. `with` içindeki kayıt da kişiye görünmelidir, değilse sonuç `missing`'dir. Cevap sırayla `{ "id" }`, `{ "missing": true }` ya da `{ "many": true }`. Metin önce tam anahtarla, sonra aynı satırdaki bağın (`with`) altındaki kısa adla eşlenir; eski numara yalnız tam anahtarda ve tek kayıt bulursa sayılır. Yalnız görünen kayıtlar aranır: görünmeyen de `missing`'dir.
+- **Metinden kayda:** `{ "field": "spool", "for": "write", "resolve": [{ "text": "SP01", "with": { "iso": "<id>" } }] }`, en çok 1.000 öğe. `with` içindeki kayıt da kişiye görünmelidir, değilse sonuç `missing`'dir. Cevap sırayla `{ "id" }`, `{ "missing": true }` ya da `{ "many": true }`. Anahtarında taraf parçası olan türde (WPS, PQR, personel) metin önce görünen adın tamamıyla ("WPS-001 / Deneme Taşeron"), sonra tarafsız parçalarıyla karşılaştırılır; ikincisinde birden çok görünen kayıt uyarsa `many` (karar 0020 §7). Metin önce tam anahtarla, sonra aynı satırdaki bağın (`with`) altındaki kısa adla eşlenir; eski numara yalnız tam anahtarda ve tek kayıt bulursa sayılır. Yalnız görünen kayıtlar aranır: görünmeyen de `missing`'dir.
 
 #### Numara araması
 
@@ -255,7 +255,7 @@ Genel kurallar:
 **Dosya.** Değer yalnız dosya kimliğidir; adı ve boyu `file` satırında durur, adresi hiçbir yerde saklanmaz. Depo, yükleme, indirme, boy ve tür sınırı ayrı bir parçadır (5-7) ve kendi karar kaydını ister. O güne kadar:
 
 - dolu dosya değeri `not_supported` alır, alan cevapta `null` döner;
-- **zorunlu dosya alanı açmayı engellemez**, `file_missing` uyarısı döner. Uygulansaydı izometri, dolayısıyla kaynak açılamazdı. Sonra ne olacağı proje sahibine soruldu ("Açık soru").
+- **zorunlu dosya alanı açmayı engellemez**, `file_missing` uyarısı döner. Uygulansaydı izometri, dolayısıyla kaynak açılamazdı. Proje sahibi izometrinin çizimsiz girilebilmesini istedi (67. karar): 4-1b `isometric.drawing` alanının zorunluluğunu kaldırır. Kural, zorunlu dosya alanı yazan başka paketler için kalır.
 
 **Hesaplanan, toplanan, durum ve adım alanları** Faz 1'de yazılmaz, `null` döner. Yazma isteği nereden gelirse gelsin (tekli, toplu, ileride içe aktarma) aynı denetimden geçer ve `field_read_only` alır; ikinci bir liste yazılmaz.
 
@@ -607,20 +607,7 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 
 **1.1.0 yalnız sıralı yeri taşır** (§2): `weld.welders` alanına `slots: true` yazılır, başka bir şey değişmez. `core` ve `welding` aynı kalır; `requires` yalnız ana sürüme baktığı için uyum bozulmaz.
 
-**58. karar (flanşlı ve dişli bağlantı) 1.2.0'dadır**, yani 4-1b ile birlikte. Kurulu proje yükseltilemediği ve ilk gerçek proje 4-1b'den sonra açılacağı için, 1.1.0'a konan flanş hiçbir gerçek projeye yaramaz, ama 5-2'nin beklediği 5-0'ı uzatırdı. Tipi eklemek iki satırdır; iş, bu satırların kaynak sayılmamasıdır ve **biri olmadan öteki girmez**: sayımlar Faz 2'de çalışacağı için eksiği bugün kimse görmez, ama o sürümle kurulan proje flanşlarını sonra kaynak sayar. 4-1b'nin düzelteceği yerler:
-
-| Yer | Değişen |
-| --- | --- |
-| `joint`, `inch_dia` ölçüleri | Bağlantı tipine bakan hesaplanan alanları gösterir. Şema değişmez: ölçü hesaplanan alanı gösterebiliyor (`length_mm` bugün öyle) |
-| `"count": "*"` yazan göstergeler | Ölçüye ya da tip koşuluna çevrilir: toplam kapsam, kaynatılan, ilerleme, tamir oranı, ortalama çap, günlük ortalama (yaklaşık 9) |
-| Kaynağı sayan toplamlar | `isometric.weld_count`; `spool.weld_count`, `fabrication_percent`; `line.weld_count`, `progress_percent`; `test_package.weld_total`, `weld_done` (7) |
-| `welder.inch_dia` | Ölçüyü değil doğrudan `size_inch` alanını topluyor |
-| `rt_category` | Varsayılanı `process`: flanş satırı RT kategorisi alırdı |
-| `iso_weld_draft` | Aynı tip listesini kullanıyor: çizimdeki flanşlar "eşleşmeyen kaynak" sayımına girerdi |
-| `ndt_request.welds` | Flanş NDT talebine eklenebiliyor |
-| `weld_inspection` akışı | Her satıra fit-up ve kaynak muayenesi adımı verir. Flanşın bu adımlardan geçip geçmediği saha sorusudur (`docs/acik-kararlar.md`, 9); cevapsız "muayenesi eksik" listeleri yanlış çıkar |
-
-Öteki kısaltmaların (soket ve branş çeşitleri) hangilerinin kaynak sayıldığı da saha bilgisidir; "Tabloyu düzenle" (İş 6b) madde eklemeyi getirir.
+**58. karar (flanşlı ve dişli bağlantı) ve tork kaydı (69. karar) ayrı parçadadır:** 4-1c, `piping` 1.3.0. Yetki cevapları 4-1b'dedir (1.2.0). Düzelecek sayım yerlerinin listesi, tork alanları ve hangi adımın hangi tipe uygulandığı karar 0020 §9'dadır. 1.1.0'a konmadılar, çünkü 5-2'nin beklediği 5-0'ı uzatırlardı.
 
 **Kurulu projeler eski sürümle kalır.** Kurulum kopyalamadır ve kurulu projeyi yeni sürüme yükselten yol yoktur (bekleme listesi). Bu şu demektir: 1.0.0 ile kurulmuş bugünkü deneme projelerinde aynı kaynakçı iki sıraya yazılamaz. Kaydı, daveti ve tarafı olmayan, rolleri hiç değişmemiş projede kurulum geri alınıp yeniden yapılabilir; ötekinde yeni proje açılır. Sıralı yer sonradan İş 6b ile de eklenemez, çünkü girilmiş bağların `position` değeri başka anlama gelirdi. Aynı şey 4-1b'de bir kez daha yaşanır: 1.1.0 ile açılan projede muayene firması bütün kayıtları görmeyi sürdürür (karar 0014, "Bilinen sınırlar"). **İlk gerçek proje bu yüzden 4-1b'den sonra açılır**; daha önce gerekirse önce yükseltme yolu tasarlanır.
 
@@ -778,7 +765,7 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 
 ## Bilinen sınırlar
 
-- Dosya yüklenemez; zorunlu çizim denetlenmez (5-7'ye kadar).
+- Dosya yüklenemez (5-7'ye kadar).
 - Anahtar ve metin sıralaması harf harftir: `W10`, `W2`'den önce gelir. Sayıya bakan sıra denendi, ilk sayfayı 2 yerine 144 ms yapıyor ve sonradan eklenebilir; bekleme listesine yazılır.
 - Sayfalar arasında kayıt eklenir ya da silinirse bir satır yinelenebilir ya da atlanabilir.
 - Bir kaydın geçmişi yalnız kendi alanlarını gösterir: kaynağın geçmişinde "NDT raporuna eklendi" yazmaz, raporunkinde yazar.
@@ -800,29 +787,25 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 
 | Nerede | Çelişki ya da boşluk | Taslağın yolu |
 | --- | --- | --- |
-| `piping` ile `docs/05` | Çizim zorunlu dosya, dosya yükleme hiçbir işte yok | §2: engellemez, 5-7; proje sahibine soruldu |
+| `piping` ile `docs/05` | Çizim zorunlu dosya, dosya yükleme hiçbir işte yok | §2: engellemez; 67. kararla zorunluluk paketten kalkar |
 | `docs/04` anahtar örneği ile paketler | Spool'un anahtarı izometriyi de taşıyor, düz birleşim iki kez yazar | §3 yinelenen baş kuralı |
 | `docs/04` "boşluk bırakmaz" ile 0014 "boşluklar" | Biri sayacı, öteki geri alınanı anlatıyor | §2: numara yeniden verilmez |
 | `docs/04` "kullanıcıya sorulur" ile `docs/05` "atlanır ve listelenir" | Geri almada değişmiş alan | `docs/05` geçerli |
 | `docs/03` ile `docs/04` | Eski anahtar yalnız `key_history` ile mi, her zaman mı | Her zaman yazılır, yalnız işaretlide gösterilir |
-| 0014 "açık soru 2" ile `core` | "Anahtarda taraf desteği cevaba bağlı" denmiş; `staff` anahtarında bugün var | §3: her durumda desteklenir |
+| 0014 "açık soru 2" ile `core` | "Anahtarda taraf desteği cevaba bağlı" denmiş; `staff` anahtarında bugün var | §3: desteklenir; WPS ve PQR de kullanır (62. karar) |
 | 0018 "işleyici iki kez çalışmaz" ile 0014 §11 "baştan başlar" | | §4: yalnız kayıt rotasında ve yalnız veri tabanı işi yinelenir |
 | `docs/04`, `trash_days` arşivi | Arşiv durumunun yeri yok | Uygulanmaz, bilinen sınır |
 | 0014 §9 (ad işlevi) ile §11 (işleyici özeti almaz) | Depodaki işlevler özetle çalışır | §7: kapsam ayarına bağlı işlev |
 | Anahtarsız türler | `record.key` zorunlu, dört türün `key` alanı yok | §3: sütunda kimlik, cevapta `null` |
 | `docs/05` kurulum ölçütü ile 0018 | "Beklemeden ret" ile kişi başına 20 bekleyen | `atOnce` 1 |
 
-## Açık soru (proje sahibine)
+## Cevaplanan sorular
 
-`docs/acik-kararlar.md`, 8. Kodlamayı durdurmaz.
-
-| Soru | Cevaba kadar | Başka cevapta değişen |
-| --- | --- | --- |
-| İzometri çizimi yüklenmeden açılabilir mi | Açılır, uyarı verir | "Hayır" ise 5-7 zorunluluğu uygular; Excel yüklemesi çizimsiz izometri açamaz. "Evet" ise pakette `required` kalkar |
+İzometri çizimi yüklenmeden açılır (67. karar, 23 Aralık 2026): bugünkü davranış kalır, zorunluluk paketten kalkar (4-1b). Dosya parçası (5-7) onu uygulamaz.
 
 Taslağın öteki iki sorusu, proje sahibinin verdiği iki örnek düzenle kapandı: aynı kaynakçı birden çok sırada yazılabilir (59. karar, §2 "Sıralı yer"); yalnız harf büyüklüğüyle ayrılan numara aynıdır (60. karar, §3).
 
-Flanşlı ve dişli bağlantının muayeneden geçip geçmediği (`docs/acik-kararlar.md`, 9) bu kararı değil 4-1b'yi bekletir (§10).
+Flanş yalnız tork kaydı ister, dişli bağlantı muayene istemez (69. karar; karar 0020 §9).
 
 ## Denetimlerden sonra değişenler
 
@@ -869,4 +852,4 @@ Dar yeniden bakıştan sonra (23 Aralık 2026). §5'in değişiklikleri 5-1a ile
 | K4 Yaygın numara araması | İlk 20 görünende durulur; yedek yol açık sınırdır | §1, §8 |
 | K5, K6, K7 | Son üyelik satırı; atamayı yapanın firması; `hiddenSlots` bilinçli istisna | §7, "Güncellenecek dokümanlar" |
 | `coversAny` | İki sınır, sabit çağıran listesi, bozma 45 | §7 |
-| §10 | 1.1.0 yalnız `slots`; 58. karar 1.2.0'da | §10 |
+| §10 | 1.1.0 yalnız `slots`; 58. karar sonraki sürümde (karar 0020: 4-1c, 1.3.0) | §10 |
