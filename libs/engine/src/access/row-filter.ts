@@ -12,7 +12,7 @@
 import { sql } from '@qualitek/db/query'
 import type { RawBuilder } from '@qualitek/db/query'
 import { requireGrant } from './grant.ts'
-import type { Grant, GrantAction } from './grant.ts'
+import type { Grant, GrantAction, RecordGrant, SeeAction } from './grant.ts'
 import { rowMarks } from './row-marks.ts'
 import type { PermitMark, RowMarks } from './row-marks.ts'
 import {
@@ -23,6 +23,7 @@ import {
   existing,
   inProject,
   inSet,
+  isDeleted,
   isLive,
   NEVER,
   ofType,
@@ -42,12 +43,18 @@ export type MarkColumn = Stamped<Answers>
 
 export interface RowFilter<A extends GrantAction = GrantAction> {
   readonly grant: Grant<A>
-  /** Records of the type that are not deleted, seen or not: for the targets of a link, which are marked afterwards. */
+  /**
+   * Records of the type that are not deleted, seen or not: for the targets of a link, which are marked afterwards. Of
+   * the filter of the bin (binFilter) those that are deleted.
+   */
   readonly exists: (alias: string) => Condition
   /** The records the person sees. */
   readonly covers: (alias: string) => Condition
-  /** One column; `alias` is a row of `record` with its id, type, project, party columns and deleted_at. */
-  readonly marks: (alias: string) => RawBuilder<MarkColumn>
+  /**
+   * One column; `alias` is a row of `record` with its id, type, project, party columns and deleted_at. `asked`: 'many'
+   * where a page of rows points to these; the answers are the same, only the time is not (isHub).
+   */
+  readonly marks: (alias: string, asked?: 'few' | 'many') => RawBuilder<MarkColumn>
   /**
    * The value of that column, read back. That of any other filter is an error, also of one made with the same grant: in
    * a row that carries the marks of a list and of its links side by side, make a filter for each of them. `id`: that of
@@ -74,10 +81,29 @@ const countOf = (asked: Questions | null): number => {
   return asked.perWay ? asked.ways.length : 1
 }
 
+/**
+ * A way back over one link: hundreds of records can point to the row, and one that is not seen has all of them looked
+ * at. 200 welds stand on 150 lines of 290 isometrics each: that took 380 ms, and the set of the lines a company has
+ * isometrics on takes 15. Not over more links: what an NDT company reaches in two steps are most of the welds.
+ */
+const isHub = (way: Way): boolean =>
+  way.kind === 'via' &&
+  way.link.length === 1 &&
+  way.link[0]?.reverse === true &&
+  way.holder !== 'assigned'
+
 /** A narrow permit without a party (effectiveAccess makes none) opens nothing, not even what is shared. */
-function askedOf({ perWay, ways, partyId }: Questions, alias: string, at: InProject): Fragment[] {
+function askedOf(
+  { perWay, ways, partyId }: Questions,
+  { alias, type, many }: { readonly alias: string; readonly type: string; readonly many: boolean },
+  at: InProject,
+): Fragment[] {
   if (partyId === null) return perWay ? ways.map(() => NEVER) : [NEVER]
-  const opened = ways.map((way) => opens(alias, way, partyId, at))
+  const opened = ways.map((way) =>
+    many && isHub(way)
+      ? inSet(column(alias, 'id'), union(waySets(type, [way], partyId, at)))
+      : opens(alias, way, partyId, at),
+  )
   if (!perWay) return [sql`${either(opened)} is true`]
   return ways.map((way, i) => {
     const whole = way.kind === 'via' ? way.whole : undefined
@@ -223,22 +249,57 @@ function readAnswers(value: Answers, questions: readonly (Questions | null)[]): 
   })
 }
 
-export function rowFilter<A extends GrantAction>(grant: Grant<A>, at: InProject): RowFilter<A> {
-  requireGrant(grant)
+/** Which rows a filter is about, whoever sees them, and which of them the person does. */
+interface Among {
+  readonly exists: (alias: string) => Condition
+  readonly scope: (alias: string) => Condition
+}
+
+function filterAmong<A extends GrantAction>(
+  grant: Grant<A>,
+  at: InProject,
+  { exists, scope }: Among,
+): RowFilter<A> {
   const questions = grant.permits.map(questionsOf)
   const length = questions.reduce((sum, q) => sum + countOf(q), 0)
   const column = stampedColumn('marks', (v): v is Answers => isAnswers(v, length))
-  const scope = inScope(grant, at)
-  const exists = (alias: string): Condition => existing(alias, grant.type, at)
   return {
     grant,
     exists,
     covers: (alias) => both(exists(alias), scope(alias)),
-    marks: (alias) => {
-      const answers = questions.flatMap((q) => (q === null ? [] : askedOf(q, alias, at)))
+    marks: (alias, asks = 'few') => {
+      const row = { alias, type: grant.type, many: asks === 'many' }
+      const answers = questions.flatMap((q) => (q === null ? [] : askedOf(q, row, at)))
       const asked = sql`case when ${exists(alias)} then array[${sql.join(answers)}]::boolean[] end`
       return column.write(alias, asked)
     },
     marksOf: (value, id) => rowMarks(grant, readAnswers(column.read(value, id), questions), id),
   }
+}
+
+export function rowFilter<A extends GrantAction>(grant: Grant<A>, at: InProject): RowFilter<A> {
+  requireGrant(grant)
+  return filterAmong(grant, at, {
+    exists: (alias) => existing(alias, grant.type, at),
+    scope: inScope(grant, at),
+  })
+}
+
+/**
+ * The deleted records of a type (decision 0019 §7), for whoever may delete them: both grants cover the record, and what
+ * is shown of it is what `see` shows. Asked of each row outwards, since the sets hold live records only; no link of a
+ * deleted record is live, so a way through one opens none of them.
+ */
+export function binFilter<A extends SeeAction>(
+  bin: RecordGrant<'delete'>,
+  see: RecordGrant<A>,
+  at: InProject,
+): RowFilter<A> {
+  requireGrant(bin)
+  requireGrant(see)
+  if (bin.type !== see.type) throw new Error('row filter: two grants of different types')
+  return filterAmong(see, at, {
+    exists: (alias) => both(inProject(alias, at), ofType(alias, see.type), isDeleted(alias)),
+    scope: (alias) => both(coversRow(bin, alias, at), coversRow(see, alias, at)),
+  })
 }

@@ -195,6 +195,8 @@ export interface CompiledAccess {
   readonly roles: ReadonlyMap<string, CompiledRole | null>
   readonly types: ReadonlyMap<string, CompiledType>
   readonly steps: (type: string, path: string) => readonly AccessStep[] | undefined
+  /** What the definition calls the value at the end of a path (path-type.ts). */
+  readonly typeAt: (type: string, path: string) => string | undefined
   readonly menu: CompiledMenu
   /** The tables of records of the menu, by the id of their view (view-definition.ts). */
   readonly tables: ReadonlyMap<string, CompiledTable>

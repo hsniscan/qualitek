@@ -57,6 +57,12 @@ export const SERVER_ERROR_CODES = [
   'name_mismatch',
   'project_restore_expired',
   'trash_full',
+  // Asking for records (decision 0019, section 1).
+  'unknown_field',
+  'not_sortable',
+  'not_filterable',
+  'invalid_filter',
+  'time_zone_unknown',
   // Changing the roles; party_not_allowed and field_read_only come with writing records.
   'invalid_change',
   'role_unknown',

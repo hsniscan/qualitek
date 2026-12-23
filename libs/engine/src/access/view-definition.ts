@@ -6,7 +6,7 @@
 import type { Label } from './column-names.ts'
 import type { RecordGrant } from './grant.ts'
 import { offeredView } from './menu.ts'
-import { queryPath } from './query.ts'
+import { queryPath, showsSteps } from './query.ts'
 import { firstMissing, RUNS } from './readiness.ts'
 import type { Runs } from './readiness.ts'
 import type { Access, Permit } from './types.ts'
@@ -86,17 +86,13 @@ interface Person {
   readonly runs: Runs
 }
 
+/** Whether a value can come through on at least one row; what is given to nobody never does. */
+const isShown = ({ access, grant }: Person, { steps, neverGiven }: TableColumn): boolean =>
+  !neverGiven && showsSteps(access, grant, steps)
+
 /** The permits for the step of a path: of the records of the table, then of those they are linked to. */
 const permitsAt = ({ access, grant }: Person, type: string, step: number): readonly Permit[] =>
   step === 0 ? grant.permits : (access.reference(type)?.permits ?? [])
-
-/** Whether a value can come through on at least one row: shown on the record, and on every record on the way. */
-function isShown(person: Person, { steps, neverGiven }: TableColumn): boolean {
-  if (neverGiven) return false
-  return steps.every(({ type, path }, i) =>
-    permitsAt(person, type, i).some(({ visible }) => visible.has(path)),
-  )
-}
 
 const canAsk = ({ access, grant }: Person, path: string): boolean =>
   queryPath(access, grant, path) !== null

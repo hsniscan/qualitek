@@ -64,6 +64,7 @@ const grantOf = (who: Access, type: string): RecordGrant<'read'> => {
 interface Row {
   readonly id: string
   readonly marks: unknown
+  readonly many?: unknown
 }
 
 /** As the superuser that owns the tables, whom no row level security stops. */
@@ -85,7 +86,7 @@ describe('rows and marks are those worked out by hand', () => {
         const grant = grantOf(who, type)
         const rows = rowFilter(grant, world)
         const listed = sql`select r.id from record r where ${rows.covers('r')} order by r.id`
-        const marked = sql`select r.id, ${rows.marks('r')} as marks from record r where r.project_id = ${world.projectId}`
+        const marked = sql`select r.id, ${rows.marks('r')} as marks, ${rows.marks('r', 'many')} as many from record r where r.project_id = ${world.projectId}`
         const [ids, all] = await db.inScope(world, async (tx) => [
           (await rowsOf<Row>(tx, listed)).map(({ id }) => id),
           await rowsOf<Row>(tx, marked),
@@ -102,6 +103,9 @@ describe('rows and marks are those worked out by hand', () => {
         expect(all).toHaveLength(small.records.length)
         for (const { id, marks } of all)
           expect(rows.marksOf(marks, id).of(grant), `${label}, ${id}`).toEqual(byHand.get(id))
+        // asked for many rows some of them are looked up in a set: the same answers
+        for (const { id, many } of all)
+          expect(rows.marksOf(many, id).of(grant), `${label}, ${id}`).toEqual(byHand.get(id))
 
         totals.seen += ids.length
         totals.unseen += small.records.filter((r) => r.type === type).length - ids.length

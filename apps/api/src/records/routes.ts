@@ -1,17 +1,23 @@
 // The records of a project (decision 0019 §1). The gate asks for the right to read the type, the record
 // functions leave out what of a record is closed to the person; nothing is decided here.
+import type { Access, ListGrants, ListRefused, RecordGrant } from '@qualitek/engine'
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/routes.ts'
+import type { Logger } from '../logger.ts'
 import { createAtOnce } from '../projects/at-once.ts'
 import { parseId } from '../projects/ids.ts'
 import {
   projectRoute,
+  replyForbidden,
   replyNotFound,
   replyOk,
+  type ProjectReply,
   type ProjectRouteDeps,
   type Validated,
 } from '../projects/project-route.ts'
 import type { RawParams } from '../projects/route-params.ts'
+import { validateCount, validateList, type CountInput, type ListInput } from './input.ts'
+import { replyRefused } from './outcomes.ts'
 import { recordFunctions, type RecordFunctions } from './record-functions.ts'
 
 /**
@@ -20,13 +26,22 @@ import { recordFunctions, type RecordFunctions } from './record-functions.ts'
  */
 export const READS_AT_ONCE = 3
 
-interface OneRecord {
+interface OneType {
   readonly type: string
+}
+interface OneRecord extends OneType {
   readonly id: string
 }
 
 /** As the schema writes an id. What no definition can hold is no question about this one. */
 const TYPE = /^[a-z][a-z0-9_]{0,63}$/
+
+export function typeParams({ path }: RawParams): Validated<OneType> {
+  const type = path['type'] ?? ''
+  return TYPE.test(type)
+    ? { ok: true, value: { type } }
+    : { ok: false, fields: [{ field: 'type', rule: 'invalid' }] }
+}
 
 export function oneRecordParams({ path }: RawParams): Validated<OneRecord> {
   const [type, id] = [path['type'] ?? '', parseId(path['id'])]
@@ -36,7 +51,37 @@ export function oneRecordParams({ path }: RawParams): Validated<OneRecord> {
   return { ok: false, fields: wrong.map((field) => ({ field, rule: 'invalid' })) }
 }
 
-export function recordRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps): void {
+/** What a handler of a list was given. */
+interface ListWork {
+  readonly access: Access
+  readonly grant: RecordGrant<'read'>
+  readonly input: CountInput
+}
+
+/**
+ * The gate asks a route that reads for `read` alone; the bin is for whoever may also delete. Null: not
+ * for this person.
+ */
+function grantsOf({ access, grant, input }: ListWork): ListGrants | null {
+  if (!input.deleted) return { read: grant }
+  const bin = access.record(grant.type, 'delete')
+  return bin && { read: grant, bin }
+}
+
+export interface RecordsDeps {
+  readonly logger: Logger
+}
+
+export function recordRoutes(
+  app: Hono<AuthEnv>,
+  scoped: ProjectRouteDeps,
+  { logger }: RecordsDeps,
+): void {
+  const refused = (projectId: string, refusal: ListRefused): ProjectReply => {
+    // nothing the person can put right: the project has a zone this server or its database does not know
+    if (refusal.code === 'time_zone_unknown') logger.error('time zone not known', { projectId })
+    return replyRefused(refusal)
+  }
   const deps = { ...scoped, records: recordFunctions }
   const reads = createAtOnce(READS_AT_ONCE)
   projectRoute<RecordFunctions, undefined, undefined, OneRecord, 'read'>(app, deps, {
@@ -49,6 +94,37 @@ export function recordRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps): void
     handler: async ({ records, grant, params }) => {
       const record = await records.one(grant, params.id)
       return record === null ? replyNotFound : replyOk(record)
+    },
+  })
+  projectRoute<RecordFunctions, ListInput, undefined, OneType, 'read'>(app, deps, {
+    method: 'post',
+    path: '/records/:type/query',
+    mode: 'read',
+    access: { kind: 'record', action: 'read', type: ({ params }) => params.type },
+    params: typeParams,
+    validate: validateList,
+    atOnce: reads,
+    handler: async (work) => {
+      const grants = grantsOf(work)
+      if (grants === null) return replyForbidden
+      const page = await work.records.list(grants, work.input)
+      if (!page.ok) return refused(work.scope.projectId, page)
+      return replyOk({ rows: page.rows, hasMore: page.hasMore })
+    },
+  })
+  projectRoute<RecordFunctions, CountInput, undefined, OneType, 'read'>(app, deps, {
+    method: 'post',
+    path: '/records/:type/count',
+    mode: 'read',
+    access: { kind: 'record', action: 'read', type: ({ params }) => params.type },
+    params: typeParams,
+    validate: validateCount,
+    atOnce: reads,
+    handler: async (work) => {
+      const grants = grantsOf(work)
+      if (grants === null) return replyForbidden
+      const counted = await work.records.count(grants, work.input)
+      return counted.ok ? replyOk({ count: counted.count }) : refused(work.scope.projectId, counted)
     },
   })
 }

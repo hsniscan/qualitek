@@ -238,7 +238,11 @@ describe('the change was there first: the scope waits and then reads it', () => 
       expect(await writeBehind(s, s.person, db.app, out, strict)).toBeNull()
       expect(await records(s.at)).toBe(0)
       const { tokenHash, userId, projectId } = request(s.at, s.at.boss)
-      for (const mode of ['read', 'write'] as const) {
+      // one that reads takes everything from one moment (decision 0019 §7); one that writes must not
+      for (const [mode, level] of [
+        ['read', 'repeatable read'],
+        ['write', 'read committed'],
+      ] as const) {
         const result = await runInProjectScope(
           strict.kysely,
           { tokenHash, userId, projectId, mode },
@@ -247,7 +251,7 @@ describe('the change was there first: the scope waits and then reads it', () => 
               level: string
             }>`select current_setting('transaction_isolation') as level`.execute(tx),
         )
-        expect(result?.value.rows[0]?.level, mode).toBe('read committed')
+        expect(result?.value.rows[0]?.level, mode).toBe(level)
       }
     } finally {
       await strict.end()

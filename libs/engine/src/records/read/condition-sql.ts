@@ -1,0 +1,161 @@
+/**
+ * The filter of a person as SQL (decision 0019 §1, §2 "Koşul"): the twin of evaluate (model/evaluate.ts), whose answers
+ * it gives for every record. Each question is answered with true or false and never with null, so that "not" turns it.
+ */
+import { sql } from '@qualitek/db/query'
+import type { RawBuilder } from '@qualitek/db/query'
+import type { JsonValue } from '@qualitek/definition'
+import type { ValueQuery } from '../../access/linked-values.ts'
+import { ALWAYS, both, either, NEVER } from '../../access/sql-parts.ts'
+import type { Condition as SqlCondition, Fragment } from '../../access/sql-parts.ts'
+import type { Condition, FieldOp, Operand } from '../model/condition.ts'
+import { FROM, foldKey, TO } from '../model/fold.ts'
+import { JOINERS, withoutJoiners } from '../model/text.ts'
+import type { ReadAs } from '../model/types.ts'
+
+type Value = RawBuilder<unknown>
+type Asked = Extract<Condition, { path: string }>
+/** What is asked of a value: a constant, or a day that a moment falls on. */
+type Known = Extract<Operand, { is: 'fixed' | 'day' }>
+
+export interface ConditionFields {
+  /** The values of the field a path names; null: no record has any that is shown. */
+  readonly valuesOf: (path: string) => ValueQuery<unknown> | null
+  /** That of the project: a day is one there. */
+  readonly timeZone: string
+}
+
+/** The type a value of the field has in the database, by what it is compared as. */
+const TYPES: Readonly<Partial<Record<Exclude<ReadAs, null>, string>>> = {
+  boolean: 'boolean',
+  datetime: 'timestamptz',
+  link: 'uuid',
+  number: 'numeric',
+}
+
+/** A person writes constants. What a view says of its own (`this.x`, `today`) is put in their place before (6-1c). */
+function knownOnly(to: readonly Operand[]): readonly Known[] {
+  return to.map((operand) => {
+    if (operand.is === 'fixed' || operand.is === 'day') return operand
+    throw new Error(`condition: '${operand.is}' is no constant`)
+  })
+}
+
+const parameter = (value: JsonValue): string =>
+  typeof value === 'string' ? value : JSON.stringify(value)
+const listed = (values: readonly Known[], type: string): Fragment =>
+  sql`${values.map(({ value }) => parameter(value))}::text[]::${sql.raw(type)}[]`
+
+/** `test` is asked of the value and one side of the comparison: of a moment beside a day, of the day it falls on. */
+function sidesOf(
+  { as, to }: Pick<Asked, 'as'> & { readonly to: readonly Known[] },
+  timeZone: string,
+  test: (value: Value, asked: Fragment) => SqlCondition,
+): (value: Value) => SqlCondition {
+  const type = TYPES[as ?? 'any'] ?? 'text'
+  const days = to.filter(({ is }) => is === 'day')
+  const rest = to.filter(({ is, value }) => is === 'fixed' && value !== null)
+  return (value) =>
+    either([
+      ...(rest.length === 0 ? [] : [test(value, listed(rest, type))]),
+      ...(days.length === 0
+        ? []
+        : [test(sql`(${value} at time zone ${timeZone}::text)::date`, listed(days, 'date'))]),
+    ])
+}
+
+const isOneOf =
+  (as: ReadAs) =>
+  (value: Value, asked: Fragment): SqlCondition =>
+    // the options of a field that takes several stand in one array
+    as === 'choice' ? sql<boolean>`${value} && ${asked}` : sql<boolean>`${value} = any (${asked})`
+
+const SIGNS: Readonly<Partial<Record<FieldOp, string>>> = { gt: '>', gte: '>=', lt: '<', lte: '<=' }
+
+const inOrder =
+  (op: FieldOp, as: ReadAs) =>
+  (value: Value, asked: Fragment): SqlCondition => {
+    const sign = sql.raw(SIGNS[op] ?? '=')
+    // a day is kept as a text; its order is that of the characters, whatever the language of the database is
+    return as === 'date'
+      ? sql<boolean>`${value} collate "C" ${sign} any (${asked})`
+      : sql<boolean>`${value} ${sign} any (${asked})`
+  }
+
+/**
+ * As keys are compared, and without the joiners: a letter of `from` that has none beside it in `to` is left out. Written
+ * out and not asked of qualitek_fold: the database cannot take a function with a search_path of its own apart, and
+ * calling it for each of 100,000 records takes longer than the list.
+ */
+export const foldedText = (text: Fragment): Fragment =>
+  sql`translate(${text}, ${sql.lit(FROM + JOINERS)}, ${sql.lit(TO)})`
+
+function hasPart(to: readonly Known[]): (value: Value) => SqlCondition {
+  const parts = to
+    .map(({ value }) => foldKey(withoutJoiners(parameter(value))))
+    // to look for nothing finds nothing
+    .filter((part) => part !== '')
+  return (value) =>
+    either(parts.map((part) => sql<boolean>`strpos(${foldedText(value)}, ${part}::text) > 0`))
+}
+
+function askedOf(c: Asked, { valuesOf, timeZone }: ConditionFields): (row: string) => SqlCondition {
+  const { op, as } = c
+  const values = valuesOf(c.path)
+  const to = knownOnly(c.to)
+  const some = (test: (value: Value) => SqlCondition): ((row: string) => SqlCondition) =>
+    values === null ? () => NEVER : (row) => values.some(row, test)
+  if (op === 'is' || op === 'in' || op === 'is_not') {
+    const asksEmpty = to.some(({ value }) => value === null)
+    const sides = sidesOf({ as, to }, timeZone, isOneOf(as))
+    const hasValues = to.some(({ value }) => value !== null)
+    return (row) => {
+      const empty = values === null ? ALWAYS : values.empty(row)
+      const found = either([
+        ...(asksEmpty ? [empty] : []),
+        ...(hasValues ? [some(sides)(row)] : []),
+      ])
+      return op === 'is_not' ? sql<boolean>`not ${found}` : found
+    }
+  }
+  if (op === 'contains')
+    return some(as === 'text' ? hasPart(to) : sidesOf({ as, to }, timeZone, isOneOf(as)))
+  return some(sidesOf({ as, to }, timeZone, inOrder(op, as)))
+}
+
+/** The condition on a row of `record`. What cannot be told (`unknown`) is not in the filter of a person. */
+export function conditionSql(c: Condition, fields: ConditionFields): (row: string) => SqlCondition {
+  switch (c.op) {
+    case 'unknown':
+      throw new Error('condition: unknown in the filter of a person')
+    case 'not': {
+      const inner = conditionSql(c.of, fields)
+      return (row) => sql<boolean>`not (${inner(row)})`
+    }
+    case 'all':
+    case 'any': {
+      const parts = c.of.map((one) => conditionSql(one, fields))
+      return (row) => {
+        const asked = parts.map((part) => part(row))
+        return c.op === 'any' ? either(asked) : sql<boolean>`(${both(...asked)})`
+      }
+    }
+    default:
+      return askedOf(c, fields)
+  }
+}
+
+/** Whether the answer hangs on which day it is somewhere: a day beside a moment. */
+export function asksDay(c: Condition): boolean {
+  switch (c.op) {
+    case 'unknown':
+      return false
+    case 'not':
+      return asksDay(c.of)
+    case 'all':
+    case 'any':
+      return c.of.some(asksDay)
+    default:
+      return c.to.some(({ is }) => is === 'day')
+  }
+}

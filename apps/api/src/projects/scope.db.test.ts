@@ -211,7 +211,7 @@ describe('a handler sees only its own project', () => {
     expect(body.data).toMatchObject({
       projectSetting: p1,
       readOnly: 'on',
-      isolation: 'read committed',
+      isolation: 'repeatable read',
       projects: [p1],
       parties: [p1],
       otherProjects: 0,
@@ -222,7 +222,7 @@ describe('a handler sees only its own project', () => {
     expect((await get(app, foreign, '/test/probe')).status).toBe(404)
   })
 
-  it('a write route runs READ WRITE, a read route READ ONLY, both READ COMMITTED', async () => {
+  it('a write route runs READ WRITE and READ COMMITTED: under a lock it sees what was there last', async () => {
     const modes: string[] = []
     const app = appWithRoutes(harness().runScope, [
       {

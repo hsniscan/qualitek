@@ -555,4 +555,25 @@ describe('one record', () => {
     ])
     expect(JSON.stringify(narrow)).not.toMatch(/them_co|Rakip|nobody_co/u)
   })
+
+  it('does not say through how many other companies it went', async () => {
+    const thing = record('thing', { key: '@us_co|W1', party: us })
+    await db.add(world, [thing])
+    // the oldest first; between the two of W3 there was one of our own
+    const keys = ['@a_co|W3', '@us_co|W2', '@a_co|W3|', '@b_co|W1', '@them_co|W1', '@c_co|W1']
+    await addKeys(db.owner, world, thing, keys)
+    const other = { other: true }
+    expect((await one(near(), thing))?.previousKeys).toEqual([
+      ...[
+        [other, 'W1'],
+        [other, 'W3'],
+        ['Bizim Firma', 'W2'],
+        [other, 'W3'],
+      ],
+    ])
+    // whoever is told of everybody sees each
+    const wideKeys = (await one(wide(), thing))?.previousKeys ?? []
+    expect(wideKeys).toHaveLength(6)
+    expect(wideKeys).toContainEqual(['Rakip Firma', 'W1'])
+  })
 })

@@ -12,7 +12,8 @@ import type { RecordModel } from './types.ts'
 
 const PARTY = '@'
 
-const escaped = (text: string): string => text.replace(/[\\|]|^@/gu, (c) => `\\${c}`)
+/** A part as it is written into a key. */
+export const escapedPart = (text: string): string => text.replace(/[\\|]|^@/gu, (c) => `\\${c}`)
 
 /** The parts of a stored key, still escaped. */
 export function splitKey(key: string): readonly string[] {
@@ -37,7 +38,7 @@ const isHead = (head: readonly string[], parts: readonly string[]): boolean =>
 /** By what the value is, not by what its field says: a field may have had another type before. */
 function valuePart(value: JsonValue): string {
   if (typeof value === 'number') return plainNumber(value)
-  return escaped(typeof value === 'string' ? value : JSON.stringify(value))
+  return escapedPart(typeof value === 'string' ? value : JSON.stringify(value))
 }
 
 /** The parts each key field gives, and which of them are written. */
@@ -50,7 +51,7 @@ function partsOf(model: RecordModel, source: KeySource): readonly (readonly stri
     const value = source.value(field) ?? null
     if (value === null) return ['']
     const isParty = as === 'party' && typeof value === 'string'
-    return [isParty ? `${PARTY}${escaped(source.partyKey(value))}` : valuePart(value)]
+    return [isParty ? `${PARTY}${escapedPart(source.partyKey(value))}` : valuePart(value)]
   })
   // a record and the one it stands on may both begin with the same third one: that is written once
   return full.map((parts, i) => {
@@ -88,7 +89,8 @@ export const keyParts = (key: string): readonly PlainPart[] =>
     part.startsWith(PARTY) ? { party: plain(part.slice(1)) } : { text: plain(part) },
   )
 
-const BETWEEN = ' / '
+/** Stands between the parts for whoever reads them. */
+export const BETWEEN = ' / '
 
 /** As people read it. `partyName` is asked with `party.key`. A part without a value is not shown. */
 export function showKey(key: string, partyName: (partyKey: string) => string): string {

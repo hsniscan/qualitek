@@ -1,12 +1,28 @@
 // The record functions a route of the kind `record` or `records` works with (decision 0014 §11): bound
 // to the transaction, the person and the definition of one request. Each asks for the grant the gate
 // has found, and none hands the transaction on.
-import { readRecord, type RecordGrant, type SingleRecord } from '@qualitek/engine'
+import {
+  countRecords,
+  listRecords,
+  readRecord,
+  type ListGrants,
+  type ListRefused,
+  type ListRequest,
+  type RecordCount,
+  type RecordGrant,
+  type RecordPage,
+  type RowsRequest,
+  type SingleRecord,
+} from '@qualitek/engine'
 import type { RecordRouteDeps } from '../projects/project-route.ts'
 
 export interface RecordFunctions {
   /** One record with every field the person sees; null when they do not see it or there is none. */
   readonly one: (grant: RecordGrant<'read'>, id: string) => Promise<SingleRecord | null>
+  /** A page of the records of the type; with a grant to delete, of those in the bin. */
+  readonly list: (grants: ListGrants, request: ListRequest) => Promise<RecordPage | ListRefused>
+  /** How many the same filter gives. */
+  readonly count: (grants: ListGrants, request: RowsRequest) => Promise<RecordCount | ListRefused>
 }
 
 export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
@@ -15,5 +31,9 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
   { access, models },
 ) => {
   const reader = { access, models, userId: scope.userId, at: { projectId: scope.projectId } }
-  return { one: (grant, id) => readRecord(tx, reader, grant, id) }
+  return {
+    one: (grant, id) => readRecord(tx, reader, grant, id),
+    list: (grants, request) => listRecords(tx, reader, grants, request),
+    count: (grants, request) => countRecords(tx, reader, grants, request),
+  }
 }

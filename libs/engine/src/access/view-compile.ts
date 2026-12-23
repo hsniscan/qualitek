@@ -6,18 +6,13 @@
  */
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '@qualitek/definition'
-import type {
-  AccessField,
-  AccessModel,
-  AccessStep,
-  JsonObject,
-  JsonValue,
-} from '@qualitek/definition'
+import type { AccessModel, AccessStep, JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, entries, get, isObject, isString, str, strings } from '@qualitek/definition/json'
 import { defOf, inOneLine, labelOf, stepNames } from './column-names.ts'
 import type { Label, StepName } from './column-names.ts'
 import type { CompiledMenu, MenuProblem, ViewFault } from './menu-compile.ts'
 import { conditionPaths } from './menu-filter.ts'
+import { fieldAtStep, typeAtEnd } from './path-type.ts'
 import { fieldNeeds, ruleTables } from './readiness.ts'
 import type { Needs } from './readiness.ts'
 
@@ -119,12 +114,6 @@ function optionsOf(definition: JsonObject, list: string | undefined): readonly L
     })
 }
 
-function fieldOf({ model }: Context, { type, path }: AccessStep): AccessField | undefined {
-  const [head = '', part] = path.split('.')
-  const field = model.recordTypes.get(type)?.fields.get(head)
-  return part === undefined ? field : field?.inner.get(part)
-}
-
 /**
  * The columns of a group: item after item in the order of their list. The fields of a group have no order of their own
  * (the keys of a stored definition have none), so those of the summary come first as they are written, then the others
@@ -177,15 +166,6 @@ function listedColumns(ctx: Context, type: string, view: JsonValue): readonly Li
   return [...new Map(all.map((one) => [one.path, one])).values()]
 }
 
-/** The type as the schema calls it; what is counted or added up is a number. */
-function shownType(field: AccessField): string {
-  if (field.type === 'rollup') return 'number'
-  if (field.type === '_state') return 'state'
-  if (field.type !== 'computed') return field.type ?? 'text'
-  if (field.options !== undefined) return 'choice'
-  return field.unit === undefined ? 'computed' : 'number'
-}
-
 /** Null: the path does not resolve. */
 function columnOf(
   ctx: Context,
@@ -194,7 +174,7 @@ function columnOf(
   frozen: boolean,
 ): TableColumn | null {
   const steps = step === undefined ? (ctx.model.steps(type, path) ?? []) : [step]
-  const fields = steps.map((step) => fieldOf(ctx, step))
+  const fields = steps.map((step) => fieldAtStep(ctx.model, step))
   const last = fields.at(-1)
   const [first, ...rest] = steps
   if (first === undefined || last === undefined || fields.includes(undefined)) return null
@@ -215,7 +195,7 @@ function columnOf(
     longLabel: isPlace ? inOneLine([own.label, further]) : label,
     longName,
     top: own.top !== null && (beyond.length === 0 || isPlace) ? own.top : null,
-    type: path.endsWith('.label') && !last.path.endsWith('label') ? 'text' : shownType(last),
+    type: typeAtEnd(path, last),
     unit: last.unit,
     list: last.options,
     summary,

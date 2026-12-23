@@ -81,8 +81,9 @@ Sütun, süzgeç ve sıralamada **görünüm yolu** yazılır: grupta öğe ve a
 
 - `columns`: en çok 200 yol. Boş ya da yok: yalnız `id`, `version`, `key`. Kişiye kapalı ya da olmayan yol bütün isteği 400 `unknown_field` ile reddeder; sütun listesini `viewDefinition` (İş 6) zaten süzer.
 - `sort`: en çok 3 alan; sonuna her zaman `id` eklenir, sıra kesindir. Yazılmazsa anahtar. Boş değer her iki yönde sondadır.
-- `search`: anahtarda ve türde `key_history: true` ise eski anahtarlarda geçen metin (büyük küçük harf ve Türkçe harf farkı yok sayılır). Eskiyle bulunan satır `oldKey` taşır. `%`, `_` ve `\` kaçırılır: "W_1" yalnız kendisini bulur.
+- `search`: anahtarda ve türde `key_history: true` ise eski anahtarlarda geçen metin (büyük küçük harf ve Türkçe harf farkı yok sayılır). Eskiyle bulunan satır `oldKey` taşır. Hiçbir işaretin özel anlamı yoktur: "W_1" yalnız kendisini bulur. Numara okunduğu gibi de aranır ("ISO-1 / SP01"). Anahtardaki taraf parçası aranmaz: ekranda görünen ad orada yazmaz, eski anahtardaki firma da kişiye söylenmiyor olabilir. Anahtarsız türde arama hiçbir şey bulmaz.
 - **Sayfalama `offset` ve `limit` iledir**, `limit` en çok 200, `offset` en çok 1.000.000. Kaydırma çubuğuyla ortaya atlanabilmesi için imleç (son satırın anahtarı) seçilmedi; ölçülen süre buna izin veriyor (§8). Araya kayıt girince aynı satır iki sayfada gelebilir: ekran satırları `id` ile tekilleştirir.
+- Gövdede tanınmayan ad 400 alır (`validation_failed`, `body`): yanlış yazılmış bir süzgeç adı atlansaydı bütün kayıtlar gelirdi ve kimse fark etmezdi.
 - Sorgu iki aşamalıdır: önce yalnız kimlikler süzülür, sıralanır, sayfalanır; sonra yalnız o sayfanın satırları ve işaretleri okunur. Tek aşamada her satırın bütün `data` değeri sıralamaya girer (50.000. satırda 538 yerine 279 ms).
 
 Cevap:
@@ -328,7 +329,7 @@ Hız (Node 24.13, geliştirme bilgisayarı, hazır üç paket; ortanca, ilk çal
 - En çok 10.000 bağımlı; fazlası `too_many_dependents`. 5.000 bağımlı 0,55 saniye sürdü (§8).
 - Çöpteki bağımlı yeniden hesaplanmaz; geri getirilirken anahtarı baştan hesaplanır.
 
-**Eski anahtar.** Anahtarı değişen **her** kayıt, zincirdekiler dahil, `record_key_history` satırı bırakır; yazılmayan geçmiş sonradan üretilemez. Gösterim ve arama yalnız türde `key_history: true` ise yapılır (`docs/03`). `docs/03` "saklanır" ile `docs/04` "yazılır" arasındaki fark böyle kapanır. Aramada `old_key` kaydın kendisiyle birleştirilir ve olağan süzgeçten geçer; görünmeyen kaydın eski numarası bulunmaz. Eski anahtarın bugün başka kayda ait olması hata değildir, ikisi de döner. **Eski anahtarın firması:** taraf parçası taşıyan eski anahtarda (sahibi düzeltilmiş WPS) dar kişi yalnız kendi firmasının adını görür, ötekinin yerine "başka firma" yazar; tekil okumadaki `previousKeys`, aramanın `oldKey` değeri ve geçmiş aynı işlevden geçer (5-3a, 5-3b, 5-5; karar 0020 §7).
+**Eski anahtar.** Anahtarı değişen **her** kayıt, zincirdekiler dahil, `record_key_history` satırı bırakır; yazılmayan geçmiş sonradan üretilemez. Gösterim ve arama yalnız türde `key_history: true` ise yapılır (`docs/03`). `docs/03` "saklanır" ile `docs/04` "yazılır" arasındaki fark böyle kapanır. Aramada `old_key` kaydın kendisiyle birleştirilir ve olağan süzgeçten geçer; görünmeyen kaydın eski numarası bulunmaz. Eski anahtarın bugün başka kayda ait olması hata değildir, ikisi de döner. **Eski anahtarın firması:** taraf parçası taşıyan eski anahtarda (sahibi düzeltilmiş WPS) dar kişi yalnız kendi firmasının adını görür, ötekinin yerine "başka firma" yazar. Eski numaranın parçaları (izometri, spool) da görünür; yalnız taraf parçası örtülür. Örtülünce aynı görünen yan yana satırlar tek satırdır: arada kaç ayrı firma olduğu anlaşılmaz (5-3a denetimi); tekil okumadaki `previousKeys`, aramanın `oldKey` değeri ve geçmiş aynı işlevden geçer (5-3a, 5-3b, 5-5; karar 0020 §7).
 
 ### 4. Yazma sırası
 
@@ -559,6 +560,7 @@ Yeni yetki kuralı yoktur; katmana, bu işin sorduğu yeni sorular eklenir. Heps
 
 - **Çöp kutusu rotası** `read` bildirir, çünkü kapı `delete` eylemini yalnız yazan rotada kabul eder. İşleyici `delete` iznini `access` nesnesinden ister; `listDeleted` ve `countDeleted` işlevleri `RecordGrant<'delete'>` almadan derlenmez. İzin yoksa 403. `assign-options` aynı kalıptadır: `assign` izni yoksa 403. Kaydı yalnız okuyan taşeron, projedeki muayene firmalarını buradan öğrenmez.
 - **İşaret yanlış kullanılamaz.** Ham satır motorun dışına çıkmaz: okuma işlevleri `ProjectedRecord` döndürür, `RecordRow` dışa verilmez. Süzgeci kuran, sütunu yazan ve okuyan tek yardımcıdır (`markedRows`): çağıran işaret sütununa ad vermez, başka süzgeçle okuyamaz. Bağların hedefleri tek deyimde, tür başına ayrı süzgeçle okunur (`case t.type when …`), okurken süzgeç `t.type` ile seçilir. Kaynak taraması, `libs/engine/src/records` ve `access` dışında kayıt tablosu adı geçen SQL'i yakalar.
+- **Okuma tek görüntüdendir.** Bir cevap birkaç deyimle kurulur; arada kayıt başka firmaya geçerse cevap iki halin karışımı olurdu. Yalnız okuyan kapsam bu yüzden `REPEATABLE READ, READ ONLY` çalışır (`runInProjectScope`); yazan kapsam `READ COMMITTED` kalır, çünkü kilitten sonra en son hali görmelidir (karar 0018, `QK012`). İki bağlantılı test, tekil okumada ve listede.
 - **Yazmada** işaret ve `recordParties` kilitten **sonraki** deyimdedir; `WriteTarget` ikisinin aynı satırdan olduğunu sorar.
 - **Kişi adları.** `app_project_person_names(p_user_ids uuid[])`: `SECURITY DEFINER`, `(user_id, display_name)` döndürür. Yalnız oturumda yazılı projede üyelik satırı olan ya da projenin firma hesabında üyelik satırı olan kişiler. `app.project_id` ile `app.account_id` birlikte sorulur; biri boşsa ya da uyuşmuyorsa hata verir. E-posta döndürmez, en çok 1.000 kimlik alır. Tarafa göre süzmez: "başka firmadan" sorusu o günkü firmaya bakar (aşağıda), işlev bugünkü üyelikle süzseydi bizden ayrılan kişinin bizdeki işleri adsız kalırdı. Hangi adın sorulacağına yetki katmanındaki tek işlev karar verir ve bunu tip zorlar: ad okuyan sarmalayıcı kimlik listesi değil, yalnız o işlevin üretebildiği markalı değeri (`NameablePerson`, `RecordGrant` gibi özel alanlı sınıf) alır. SQL işlevinin adı kaynakta tek dosyada geçer; kaynak taraması ikinci bir yeri yakalar. Karar 0014 §9'un "dar rolde yalnız kendi firmasının kişilerini verir" sözü böyle karşılanır. Öteki `app_*` işlevleri gibi oturum özeti **almaz**: kayıt işleyicisi özeti bilerek görmez (karar 0014 §11). Kapsam ayarı ancak erişim sorulduktan sonra yazıldığı için proje dışına ad veremez; bir proje içindeki her üyelik satırını uygulama rolü bugün de okuyabiliyor, yeni olan yalnız addır. Seçenek değildi: özeti kayıt işlevlerine vermek.
 - **Kim "başka firmadan":** geniş kişi herkesi adıyla görür. Dar kişi kendisini ve kendi firmasının kişilerini görür; ötekiler `{ "other": true }` olur ve **kimlikleri cevaba yazılmaz**. Firma, işin yapıldığı gündeki firmadır; rakipten gelen kişinin eski işleri yeni firmasında adıyla görünmez:
@@ -652,9 +654,9 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 
 | Sorgu | Sınır | Ölçülen | Kapandığı parça |
 | --- | --- | --- | --- |
-| Liste, ilk 100, kimlikler ve işaretler; anahtar sırası | 750 | 2 ile 124 | 5-3b |
+| Liste, ilk 100, kimlikler ve işaretler; anahtar sırası | 750 | 2 ile 124; 5-3b: 8 ile 397 ("5-3b-1'in notları", yüklü makine) | 5-3b |
 | Liste, Weld log'un kendi sırası (`iso`, `weld_no`), baştan / 50.000. satırdan | 750 | en çok 376 / 427; iki izinde 368 / 410 | 5-3b |
-| Aynı sayfa, bağları ve adlarıyla, HTTP | 1.000 (karar 0009) | ölçülmedi | 5-3b |
+| Aynı sayfa, bağları ve adlarıyla, HTTP | 1.000 (karar 0009) | 274 ile 835; iki izinde Weld log sırası 1.331 (yüklü makine) | 5-3b |
 | Liste, bir alana göre sıralı | 750 | en çok 509 | 5-3b |
 | Sayfanın bağları ve hedefleri (listeye eklenir) | | 35 (prototip); 5-3a: 130 ile 630 (aşağıda) | 5-3a |
 | 50 koşullu, 10'u bağdan süzgeç | 750 | 15 bağ koşulu 304, 50'si 881 | 5-3b |
@@ -664,7 +666,7 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | Seçenek kutusu | 300 | ölçülmedi | 5-3b |
 | Numara araması, az eşleşen | 300 | 41 ile 98 | 5-3b |
 | **Numara araması, yaygın numara ve onu az gören kişi (yedek yol)** | 300 | **304 ile 2.269, açık sınır** (§1) | 5-3b |
-| Dört kişi üçer okuma yaparken başka firmanın küçük isteği, HTTP | 200 | 135 | 5-3b |
+| Dört kişi üçer okuma yaparken başka firmanın küçük isteği, HTTP | 200 | 135 (prototip); 5-3b: **1.132, açık sınır** | 5-3b |
 | İşlem listesi, tek izinli her kişi | 750 | 283 ile 715 (prototip); 5-1b'nin kodu yüklü makinede 126 ile 1.166 (aşağıda), **sınır değişmez** | 5-1b; sakin makinede **5-5** |
 | **İşlem listesi, iki izin (NDT ve muayene)** | 1.200 | **1.387, bilinen istisna** (prototip); 5-1b'nin kodu eski kodun 1,33 katı | 5-1b; sakin makinede **5-5** |
 | İşlem listesi, 15.000 kayıt görüp işlemi olmayan | 750 | 1.180 (prototip); 5-1b'de 130, istisna kapandı | 5-1b |
@@ -845,7 +847,7 @@ Yetki ve veri bütünlüğü işidir: her parça ayrı dalda biter, sıkı denet
 | **5-1b İşlem listesinin süzgeci** | `changeFilter`, silinen kayıt, `actor`, ölçüm (§8). Rota değil, motor. "İlk kayıt rotasından önce" ölçütleri burada kapanır | 5-1a | |
 | **5-2 Kayıt modeli** (kodlandı, 23 Aralık 2026) | `compileRecords`, alan denetimi, bağ, sıra ve tablo değerleri, anahtar, bellek içi koşul, süzgeç değeri; `CompiledField.holds`; saf (`libs/engine/src/records/model/`). Kodlanırken kesinleşenler §2'nin sonunda | 5-0 (şema) | |
 | **5-3a Tekil okuma** | **5-3b ile 5-4a'nın ortak temeli:** kapsamda `jit`, `markedRows`, bağ hedefleri, kişi ve taraf çevirisi, `alan[i]`, kısa ad; tek işlev `readRecords(kimlikler)` ve rota 3; kanarya | 5-1b, 5-2 | |
-| **5-3b Liste** | Rota 1, 2, 4, 5; koşulun SQL'i, `binFilter`. **6-1a denetiminden ölçüt:** `not_sortable` ve `not_filterable` cevabı, tablo tanımının kullandığı aynı listeden çıkar (`UNSORTED`, `UNFILTERED`; `@qualitek/engine`), ikinci liste yazılmaz; test, `viewDefinition` cevabında `sort` ya da `filter` taşıyan her sütunu rotaya sorar, hiçbiri 400 almaz | 5-3a | |
+| **5-3b Liste** (5-3b-1: rota 1 ve 2 kodlandı, 23 Aralık 2026; 5-3b-2: rota 4 ve 5) | Rota 1, 2, 4, 5; koşulun SQL'i, `binFilter`. **6-1a denetiminden ölçüt:** `not_sortable` ve `not_filterable` cevabı, tablo tanımının kullandığı aynı listeden çıkar (`UNSORTED`, `UNFILTERED`; `@qualitek/engine`), ikinci liste yazılmaz; test, `viewDefinition` cevabında `sort` ya da `filter` taşıyan her sütunu rotaya sorar, hiçbiri 400 almaz | 5-3a | |
 | **5-4a Açma** | Yazıcının üç parçası (§4), kilit, bekleyici, tekrar istek, sayaç, geçmiş; rota 6 ve 7 (yalnız `create`); örnek veri betiği. Cevabı ve hedefin görünürlüğü `readRecords` iledir. **5-1a denetiminden test ölçütleri:** tarafı olan kişinin yazdığı işlemde `actor_party_id`, her kayıt işleminde `definition_version_id` kilit altında okunan sürümdür (boş kalmasını ve yanlış `record_type`'ı veri tabanı durdurur); `record_type` istekten değil kilitli kayıttan alınır. **5-2 denetiminden:** `holds` tek işlev değil, soru türü başına bir işlev taşıyan nesne olur (unutulan tür derlenmez); `owner` elle verilmez, `checkCreate` ya da `checkUpdate` sonucunun kendisi parametredir (ret almış sonuçla sürdürülemez) | 5-3a (5-3b ile aynı anda) | |
 | **5-4b Değiştirme ve silme** | Rota 7'nin kalanı, 8 ile 10; yazma sırasının tamamı, anahtar zinciri, `can` | 5-3b, 5-4a | |
 | **5-5 Geri alma ve geçmiş** | Rota 11 ile 13. **Geçmişin ölçütü:** karışık NDT raporuna rakibin kaynağı ve sonucu eklenince taşeron raporun geçmişinde o değişikliği, zamanını ve kişisini görmez; rastgele dünyalarda bir kaydın geçmişinde satırı çıkan işlemler, listede o kayıtla sayılanlarla aynıdır (silinmiş hedef dışında, §8). **5-1a denetiminden test ölçütü:** bir işlem bir alanı `a → b → a` yazmışsa geri alma o alanı atlar; "aynı → aynı" satırı veri tabanı reddeder ve istek 500 alırdı. **5-1b'den süre ölçütü:** işlem listesi ve bütün `bench/access` sakin makinede tam ölçülür; tek izinde 750, iki izinde 1.200 ms'yi aşan kalırsa önce sorgu, sonra karar ele alınır (yüklü makinede eski koda oran: büyük NDT firması 1,26, atama 30.000 1,18, bütün kayıtları gören 1,16, iki izin 1,33; taşeron 0,98) | 5-4b | |
@@ -956,6 +958,45 @@ Kod: `libs/engine/src/records/read/` (tek yol `readRecords(kimlikler, alanlar)`,
 - **`alan[i]`** sıralı bağda süzgeçte ve sıralamada `position = i`'dir; ilk sıra boşalınca ikinci öne geçmez.
 - `compileRecords`, `compileAccess` ile aynı anda çalışır ve aynı yetkiye bağlı tutulur (`AccessReader.models`). Kaydı yazılamayan tür sürüm başına bir kez `error` olarak günlüğe düşer, yalnız kimlikler ve nedenle.
 - Dosya alanı 5-7'ye kadar `null` döner.
+
+## 5-3b-1'in notları (23 Aralık 2026)
+
+Rota 1 ve 2. Kod: `libs/engine/src/records/read/`: `list-records.ts` (iki aşama, sayı, retler), `list-fields.ts` (sorulabilen alan ve satırların değerleri), `stored-sql.ts` (`storedValue`'nun SQL'i), `condition-sql.ts` (`evaluate`'in SQL'i), `order-sql.ts`, `search-sql.ts`, `old-keys.ts`; yetki tarafında `access/people-in-sql.ts` (kişiye göre süzme) ve `binFilter`; sunucuda `apps/api/src/records/input.ts` ve `outcomes.ts`.
+
+- **Süzgeç, hücrenin gösterdiğini bulur.** Tanımı değişmiş alanda kalan değer hücrede boşsa süzgeçte ve sıralamada da boştur. Rastgele veride SQL ile `evaluate` karşılaştırılır; `evaluate`'e değeri `storedValue` ile okuyan elle yazılmış okuyucu verir.
+- **`evaluate` bir yerde değişti:** bağların ötesinden gelen birden çok metinde `contains` her metnin içinde arar (eskiden bütününü karşılaştırıyordu). Bellekte o değer zaten "bilinmez"di, bugünkü hiçbir sonuç değişmedi.
+- **Sütun ile süzgeç aynı soruyu sormaz.** Yalnız bazı satırlarda kapalı alan (`whole`) sütun olabilir, satır onu `closed` ile söyler; süzülemez ve sıralanamaz (`unknown_field`), çünkü sıra ve sayı kapalı değeri söylerdi.
+- **`user` alanı** da `created_by` gibidir: dar kişi başka firmanın kişisiyle süzünce boş sonuç alır, o satırlar "boş" değil "bilinen bir kişi değil" sayılır.
+- **Bağdan sayılan koşul:** bağın kendisine sorulan koşul da ("test paketi şu olan") 10 sınırına girer; bedeli aynıdır.
+- **Saat dilimi** yalnız süzgeçte bir an bir günle karşılaştırılıyorsa okunur. Dilimi veri tabanı ya da Node tanımıyorsa 409 `time_zone_unknown`; günlüğe yalnız projenin kimliği yazılır.
+- **Hesaplanan, durum ve adım alanı** Faz 2'ye kadar süzgeçte boştur, sıralamada yok sayılır; 400 vermez. Faz 2 `derived` ve `state` sütunlarını `stored-sql.ts` içinde okutur.
+- **Sıralanamayan ve süzülemeyen tipler tek listededir** (6-1a denetiminin ölçütü): liste de tablo tanımı da `access/view-definition.ts` içindeki `UNSORTED` ve `UNFILTERED` listelerini sorar; yolun tanımdaki tipini ikisine de `CompiledAccess.typeAt` (`access/path-type.ts`), görünürlüğünü `showsSteps` (`access/query.ts`) söyler. `tests/records-list-views.test.ts` hazır paketlerin her rolüne verilen her tablonun her sütununu listeye sorar: `sort` ve `filter` taşıyan kabul edilir, taşımayan reddedilir. Aynı soru HTTP üzerinden, gerçek veri tabanında, iki kişiyle `records.db.test.ts` içindedir.
+- **Görünümün kendi koşulu** (`where`, hazır süzgeçler) burada çalışmaz: `conditionSql` atıf ve `today` görünce hata verir. 6-1c-1 onları sabit değere çevirip aynı işleve verir.
+- **Numara sırasında `ISO-12`'nin kaynakları `ISO-1`'inkilerden önce gelir** (denendi, veri tabanının dili `en_US.utf8`): anahtarın parçalarını ayıran `|`, rakamlardan sonra sıralanır. Bir izometrinin kaynakları yine bir arada kalır. Weld log kendi sırasını (`iso`, `weld_no`) kullandığı için etkilenmez.
+
+**Hız.** Üç şey belirledi; ikisinin süresi planla bulundu:
+
+1. `data` sıkıştırılmış durur ve okunan her alan için bütünüyle açılır (100.000 kayıtta alan başına 400 ms). 50 koşul 5,6 saniye sürdü. Şimdi satır başına bir kez açılır ve her değer bir kez hesaplanır: 0,6 saniye. Tek alan okunuyorsa yerinde bırakılır, çünkü açma adımı veri tabanının işi işçilerine bölmesini engeller (herkesi gören kişide 486'ya 181 ms).
+2. Dağılmış sayfada **hat** sütunu 380 ms sürüyordu. 50'den çok satır okunurken tek bağla geri gidilen yol satırdan değil kümeden sorulur (`marks(…, 'many')`): sayfanın tamamı 1.061'den 493 ms'ye indi. Cevap aynıdır, rastgele dünyalarda ikisi karşılaştırılır.
+3. `qualitek_fold` işlevi satır satır çağrılmaz, aynı harf tablosu deyimin içine yazılır.
+
+Ölçüm (`node bench/records/run.ts`; 100.000 kaynak, 93 sütun ve kişiler; ortanca, ms). **Makine sakin değildi** (işlemci yükü yüzde 57 dolayında): aynı koşuda prototipin deyimi de yeniden ölçüldü ve 5-3b'nin kodu onunla aynı çıktı (Weld log sırasında 381'e 412, 565'e 600, 1.251'e 1.261, 460'a 496); prototip sakin makinede en çok 427 sürmüştü.
+
+| | Taşeron | NDT firması | İki izin | Hepsini gören | Sınır |
+| --- | --- | --- | --- | --- | --- |
+| Gördüğü kaynak | 19.995 | 76.820 | 90.740 | 100.000 | |
+| İlk 100, numara sırası | 73 | 175 | 397 | 8 | 750 |
+| İlk 100, Weld log sırası | 427 | 597 | **1.204 ile 2.013** | 518 | 750 |
+| Bir alana göre sıralı | 280 | 587 | 672 | 189 | 750 |
+| 50 koşul, 10'u bağdan | 425 | **926** | **1.327** | **818** | 750 |
+| Metin arama | 435 | 712 | **1.620** | **802** | 750 |
+| Sayı | 205 | 362 | 512 | 63 | 750 |
+| **HTTP, 200 satır bütün sütunlarıyla**, Weld log sırası | 541 | 625 | **1.331** | 652 | 1.000 |
+| **Aynısı, projeye dağılmış** | 419 | 615 | 835 | 274 | 1.000 |
+
+- **Açık sınır, iki izinli kişi:** aynı firmanın hem NDT işini yapan hem 30.000 kaynağa atanan kişisi. Sürenin yarısı gördüğü 90.740 kaynağın kümesini kurmaktır (yalnız sayı 512); Weld log sırasında aynı hesap izometriler için bir daha yapılır. İşlem listesindeki istisnanın aynısıdır (§8) ve sakin makinede yeniden ölçülür.
+- **Açık sınır, eşzamanlı okuma:** dört kişi üçer sayfa okurken başka firmanın küçük isteği ortanca 1.132 ms sürdü (sınır 200, prototip 135). Hiçbir istek reddedilmedi. Hesapla neden bağlantı sırasıdır: havuzda 10 bağlantı var, 12 okuma onları dolduruyor ve küçük istek bağlantıyı birkaç kez ayrı ayrı bekliyor. Karar ister: okumaların havuzda en çok kaç bağlantı tutacağı (öneri 6; fazlası, yazmalardaki gibi bağlantı tutmadan bellekte bekler).
+- **Açık sınır, veri tabanının paylaşımlı belleği:** eşzamanlı okuma ağırlaşınca (üç koşu birden, 36 okuma) bazı sayfalar 503 değil **500** aldı. Günlükteki kod `53100`, yer `dsm_impl_posix`: PostgreSQL bir sorguyu işçilerine bölerken paylaşımlı bellek ister, Docker kabının varsayılanı 64 MB'tır ve `docker-compose.yml` onu büyütmez. Tek koşuda (12 okuma) bir kez görüldü, bir kez görülmedi. Karar ister. Öneri: kaba `shm_size: 1gb` verilir (kap yeniden kurulur, veri kalır), sunucu bu kodu 503 `service_busy` sayar ve günlüğe `error` olarak yazar; yukarıdaki okuma sınırı da baskıyı azaltır. Yedek seçenek: kapsamda `enable_parallel_hash` kapatılır; süreye etkisi ölçülmedi.
 
 ## Denetimlerden sonra değişenler
 

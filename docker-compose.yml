@@ -6,6 +6,9 @@ services:
   postgres:
     image: postgres:18
     restart: unless-stopped
+    # Paralel sorgular ortak belleği kullanır; Docker'ın 64 MB'lık varsayılanı aynı anda okuyan
+    # birkaç kişide dolar ve okuma hata verir (İş 5-3b).
+    shm_size: 1gb
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER .env içinde tanımlı olmalı}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env içinde tanımlı olmalı}

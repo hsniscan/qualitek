@@ -9,6 +9,7 @@ import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { innerPaths, pathsOf, visiblePaths } from './hiding.ts'
 import { laterFields } from './later.ts'
 import { compileMenu } from './menu-compile.ts'
+import { pathTypes } from './path-type.ts'
 import { roleNeedsParty, roleProblem } from './role.ts'
 import type {
   AccessProblem,
@@ -172,6 +173,7 @@ export function compileAccess(source: JsonObject): CompiledAccess {
     modules,
     roles: new Map(roles.map((r) => [r.id, r.role])),
     ...read,
+    typeAt: pathTypes(model),
     menu,
     tables: views.tables,
     problems: [

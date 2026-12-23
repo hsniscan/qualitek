@@ -22,7 +22,7 @@ import {
   type Person,
   type Place,
 } from '../test-support/people-db.ts'
-import { PROJECT_BODIES } from '../test-support/project-bodies.ts'
+import { ASKING_BODIES, PROJECT_BODIES } from '../test-support/project-bodies.ts'
 import { asOwner, newProject, postProject, registerUser } from '../test-support/projects.ts'
 import { PROJECT_ROUTE_PREFIX } from './project-route.ts'
 
@@ -160,6 +160,8 @@ interface Sample {
 const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/views/:viewId': () => '/views/weld_log_grid',
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
+  '/records/:type/query': () => '/records/weld/query',
+  '/records/:type/count': () => '/records/weld/count',
 }
 
 function exampleOf(path: string, sample: Sample): string {
@@ -195,7 +197,9 @@ describe('every route inside a deleted project', () => {
       .map(({ method, path }) => ({ method, path: path.slice(PROJECT_ROUTE_PREFIX.length) }))
     const unique = [...new Map(routes.map((r) => [`${r.method} ${r.path}`, r])).values()]
     const writing = unique.filter(({ method }) => method !== 'GET').map(({ path }) => path)
-    expect(writing.toSorted()).toEqual(Object.keys(PROJECT_BODIES).toSorted())
+    expect(writing.toSorted()).toEqual(
+      Object.keys({ ...PROJECT_BODIES, ...ASKING_BODIES }).toSorted(),
+    )
     expect(unique.length).toBeGreaterThan(writing.length)
     const paths = unique.map(({ path }) => path)
     expect(Object.keys(ROUTE_EXAMPLES).filter((path) => !paths.includes(path))).toEqual([])
@@ -203,6 +207,7 @@ describe('every route inside a deleted project', () => {
     // The one body that names something of the catalog: the made-up package of the others is not in it.
     const bodies = {
       ...PROJECT_BODIES,
+      ...ASKING_BODIES,
       '/install': { ...PROJECT_BODIES['/install'], packages: ['core'] },
     }
     const ask = async (route: (typeof unique)[number], id: string): Promise<unknown> => {
@@ -216,7 +221,8 @@ describe('every route inside a deleted project', () => {
     }
     const missing = randomUUID()
     // Open, not one of them is a 404: the bodies get as far as the project.
-    for (const route of unique.filter(({ method }) => method === 'GET')) {
+    const reading = unique.filter(({ method, path }) => method === 'GET' || path in ASKING_BODIES)
+    for (const route of reading) {
       expect(await ask(route, place.projectId), route.path).toMatchObject([200, { success: true }])
     }
     await remove(place)

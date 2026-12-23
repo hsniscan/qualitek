@@ -287,8 +287,8 @@ async function loadTop(client: Client, at: Loaded, version: string, user: string
       from (select 25 as n) n, (select * from record_assignment where party_id = '${PARTY.inspectorMany}' limit 3000) a`)
 }
 
-/** Fills a freshly migrated database, as its owner. */
-export async function load(client: Client): Promise<Loaded> {
+/** Fills a freshly migrated database, as its owner. `definition`: that of the project, for whoever reads it from there. */
+export async function load(client: Client, definition: object = {}): Promise<Loaded> {
   const [accountId, projectId, user, version] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
   const at = { accountId, projectId }
   await client.query(FUNCTIONS)
@@ -306,8 +306,8 @@ export async function load(client: Client): Promise<Loaded> {
   ])
   await client.query(
     `insert into definition_version (id, account_id, project_id, version_no, schema_version, document, source, created_by)
-     values ($1, $2, $3, 1, '1', '{}', 'screen', $4)`,
-    [version, accountId, projectId, user],
+     values ($1, $2, $3, 1, '1', $5, 'screen', $4)`,
+    [version, accountId, projectId, user, JSON.stringify(definition)],
   )
   for (const [party, kind] of PARTIES) {
     await client.query(

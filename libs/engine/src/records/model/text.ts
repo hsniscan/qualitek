@@ -22,7 +22,8 @@ const BLANK = /^[\s\u0085]*$/u
  * What joins the parts of an emoji, keeps letters apart, or says how a sign is drawn. Notes are written on a phone, so a
  * free text keeps them; it is compared without them.
  */
-const JOINERS = /\u200c|\u200d|\ufe0e|\ufe0f/gu
+export const JOINERS = '\u200c\u200d\ufe0e\ufe0f'
+const JOINER = new RegExp(Array.from(JOINERS).join('|'), 'gu')
 /** The flag of a part of a country: a black flag, the letters of the part, which nobody sees, and their end. */
 const PART_FLAG = /\u{1f3f4}[\u{e0030}-\u{e0039}\u{e0061}-\u{e007a}]{3,6}\u{e007f}/gu
 /** Control characters, those that only steer the text around them, and halves of a pair, which JSON can carry. */
@@ -42,7 +43,7 @@ export function cleanText(text: string): string {
 }
 
 /** Without what nobody sees in it, for looking a text up. The twin in SQL is `translate` before qualitek_fold. */
-export const withoutJoiners = (text: string): string => text.replace(JOINERS, '')
+export const withoutJoiners = (text: string): string => text.replace(JOINER, '')
 
 function hasInvisible(text: string, { type, inKey, pattern }: TextRules): boolean {
   const lines = type === 'long_text' ? text.replaceAll('\n', '') : text

@@ -13,3 +13,9 @@ export const PROJECT_BODIES: Readonly<Record<string, object>> = {
   },
   '/roles/revert': { id: INVITATION, patchId: PARTY, confirmed: null },
 }
+
+/** The routes that are a POST but only read: what is asked for does not belong in an address. */
+export const ASKING_BODIES: Readonly<Record<string, object>> = {
+  '/records/:type/query': {},
+  '/records/:type/count': {},
+}

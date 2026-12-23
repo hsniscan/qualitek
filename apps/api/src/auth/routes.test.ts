@@ -789,6 +789,8 @@ describe('database unreachable (M3)', () => {
       '57P01',
       '57P02',
       '57P03',
+      '53100',
+      '53200',
       '53300',
     ].map((code) => [`SQLSTATE ${code}`, failure({ code })] as const),
     // pg's own errors without a code: identified, never logged by their message.

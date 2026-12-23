@@ -82,6 +82,8 @@ const INSPECTOR = ['third_party']
 
 const store: RecordStore = {
   value: (alias, step) => sql<string | null>`${sql.ref(`${alias}.data`)} ->> ${step.path}`,
+  linked: (alias) => sql<string | null>`${sql.ref(`${alias}.key`)}`,
+  type: sql`text`,
   linkField: (step) => step.path,
 }
 const TWO_FIELDS = sql`r.data ->> 'area' = 'A3' and r.data ->> 'weld_type' = 'BW'`

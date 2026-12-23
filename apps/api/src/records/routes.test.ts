@@ -45,6 +45,23 @@ describe('the address', () => {
   })
 })
 
+describe('a list', () => {
+  const address = (rest: string): string => inProject(`/records/${rest}`)
+  it.each([
+    ['Sample/query', {}, 'type'],
+    [`${SAMPLE_TYPE}/query`, { limit: 0 }, 'limit'],
+    [`${SAMPLE_TYPE}/count`, { limit: 5 }, 'body'],
+  ])('%s with %j is answered with 400 before the project is opened', async (rest, body, field) => {
+    const f = peopleFixture({})
+    const res = await call(f.app, address(rest), { cookie: COOKIE, body })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual(
+      failure('validation_failed', { fields: [{ field, rule: 'invalid' }] }),
+    )
+    expect(f.statements).toEqual([])
+  })
+})
+
 it('one person reads three at the same time; one more is told so at once', async () => {
   expect(READS_AT_ONCE).toBe(3)
   const f = peopleFixture({
@@ -61,6 +78,11 @@ it('one person reads three at the same time; one more is told so at once', async
     call(f.app, inProject(`/records/${SAMPLE_TYPE}/${ID}`), { cookie: COOKIE })
   const statuses = (await Promise.all([ask(), ask(), ask(), ask()])).map(({ status }) => status)
   expect(statuses.toSorted()).toEqual([404, 404, 404, 503])
+  // a list is one of them as well
+  const list = (): Promise<Response> =>
+    call(f.app, inProject(`/records/${SAMPLE_TYPE}/query`), { cookie: COOKIE, body: {} })
+  const mixed = (await Promise.all([ask(), list(), list(), ask()])).map(({ status }) => status)
+  expect(mixed.filter((status) => status === 503)).toHaveLength(1)
   // the places are given back
   expect((await ask()).status).toBe(404)
 })

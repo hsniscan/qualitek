@@ -31,7 +31,7 @@ export type { QueryStep } from './query.ts'
 export type { FieldRefusal, FieldRefusalCode, Refusal } from './refusal.ts'
 export { roleNeedsParty } from './role.ts'
 export { valueQuery } from './linked-values.ts'
-export type { RecordStore, TextValue, ValueQuery } from './linked-values.ts'
+export type { FieldStep, RecordStore, TextValue, ValueQuery } from './linked-values.ts'
 export { rowFilter } from './row-filter.ts'
 export type { MarkColumn, RowFilter } from './row-filter.ts'
 // what makes them stays inside: marks and parties come from a column with a stamp (stamped.ts), never by hand

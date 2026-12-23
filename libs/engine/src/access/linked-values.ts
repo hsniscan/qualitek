@@ -18,32 +18,38 @@ import { column, inSet } from './sql-parts.ts'
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
 
 export type TextValue = RawBuilder<string | null>
-type FieldStep = QueryStep & { readonly path: string }
+export type FieldStep = QueryStep & { readonly path: string }
 
 /** How the record functions keep a record (İş 5); the access layer knows only the tables. */
-export interface RecordStore {
-  /** The value of a field that is no link, as text, of the record `alias`; for a field of a group see `step.item`. */
-  readonly value: (alias: string, step: FieldStep) => TextValue
+export interface RecordStore<T = string> {
+  /** The value of a field that is no link, of the record `alias`; for a field of a group see `step.item`. */
+  readonly value: (alias: string, step: FieldStep) => RawBuilder<T | null>
+  /** What the record `alias` counts as where a path ends at the link to it: its key, or its id. */
+  readonly linked: (alias: string) => RawBuilder<T | null>
+  /** What the database calls the type of the values. */
+  readonly type: Fragment
   /** record_link.field of a link. */
   readonly linkField: (step: FieldStep) => string
 }
 
-export interface ValueQuery {
+export interface ValueQuery<T = string> {
   /** Whether a value of the row passes the test. An empty value is not tested. */
-  readonly some: (row: string, test: (value: TextValue) => Condition) => Condition
+  readonly some: (row: string, test: (value: RawBuilder<T | null>) => Condition) => Condition
   /** Whether the row has no value that the person sees. */
   readonly empty: (row: string) => Condition
   /**
    * The value to sort by, the lowest one of a row with many; null when it is empty. Worked out once for all rows and
    * looked up, never joined: a join that takes the values for few compares every row with every value.
    */
-  readonly value: (row: string) => TextValue
+  readonly value: (row: string) => RawBuilder<T | null>
 }
 
-const NO_VALUES: Fragment = sql`select null::uuid as id, null::text as value where false`
-
-function fieldValue(alias: string, step: QueryStep, store: RecordStore): TextValue {
-  if (step.path === null) return sql<string | null>`${column(alias, 'key')}`
+function fieldValue<T>(
+  alias: string,
+  step: QueryStep,
+  store: RecordStore<T>,
+): RawBuilder<T | null> {
+  if (step.path === null) return store.linked(alias)
   return store.value(alias, { ...step, path: step.path })
 }
 
@@ -67,13 +73,14 @@ function linksOf(field: string, { index, slots }: QueryStep, at: InProject): Fra
  * (id, value) of the records a step reads, one row for each value that is not empty. `first`: these are the rows of the
  * list, whose own filter is asked beside it.
  */
-function valuesOf(
+function valuesOf<T>(
   [step, ...rest]: readonly QueryStep[],
   at: InProject,
-  store: RecordStore,
+  store: RecordStore<T>,
   first: boolean,
 ): Fragment {
-  if (step === undefined || step.grant === null) return NO_VALUES
+  if (step === undefined || step.grant === null)
+    return sql`select null::uuid as id, null::${store.type} as value where false`
   const seen = rowFilter(step.grant, at)
   if (rest.length === 0 || step.path === null) {
     const value = fieldValue('t', step, store)
@@ -89,11 +96,11 @@ function valuesOf(
 }
 
 /** `steps` as queryPath gives them: never empty, the first one read from the row itself. */
-export function valueQuery(
+export function valueQuery<T>(
   steps: readonly QueryStep[],
   at: InProject,
-  store: RecordStore,
-): ValueQuery {
+  store: RecordStore<T>,
+): ValueQuery<T> {
   const [first] = steps
   if (first === undefined) throw new Error('value query: no steps')
   if (steps.length === 1) {
@@ -108,11 +115,12 @@ export function valueQuery(
     sql`select v.id from (${values}) v where ${condition}`
   return {
     some: (row, test) =>
-      inSet(column(row, 'id'), passing(test(sql<string | null>`${column('v', 'value')}`))),
+      inSet(column(row, 'id'), passing(test(sql<T | null>`${column('v', 'value')}`))),
     empty: (row) => sql<boolean>`not ${inSet(column(row, 'id'), passing(sql<boolean>`true`))}`,
-    value: (row) => sql<string | null>`(
+    // the map holds texts: what comes out of it is put back into the type the values are in order by
+    value: (row) => sql<T | null>`((
       select jsonb_object_agg(v.id, v.value)
         from (select v.id, min(v.value) as value from (${values}) v group by v.id) v)
-      ->> ${column(row, 'id')}::text`,
+      ->> ${column(row, 'id')}::text)::${store.type}`,
   }
 }

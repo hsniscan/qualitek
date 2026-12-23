@@ -11,6 +11,17 @@ export * from './roles/index.ts'
 export * from './records/model/index.ts'
 export { readRecord, readRecords } from './records/read/read-records.ts'
 export type { ReadRecord, RecordReader, SingleRecord } from './records/read/read-records.ts'
+export { countRecords, listRecords } from './records/read/list-records.ts'
+export type {
+  ListedRecord,
+  ListGrants,
+  ListRefused,
+  ListRequest,
+  RecordCount,
+  RecordPage,
+  RowsRequest,
+  SortBy,
+} from './records/read/list-records.ts'
 export type { ReadCell, ReadLink } from './records/read/shape.ts'
 export type { OldKey, OldKeyPart } from './records/read/names.ts'
 export type { ReadFields } from './records/read/wanted.ts'

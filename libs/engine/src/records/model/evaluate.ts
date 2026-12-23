@@ -120,9 +120,12 @@ function order([a, b]: Pair): number | null {
 
 const lookedUp = (text: string): string => foldKey(withoutJoiners(text))
 
-/** Of a text a part, as keys are compared and as if the joiners of an emoji were not there; of the rest the whole. */
+/**
+ * Of a text a part, as keys are compared and as if the joiners of an emoji were not there; of the rest the whole. Of
+ * several values of no known type each is one that was chosen; of several texts, those of linked records, each a text.
+ */
 function contains([value, part]: Pair, as: ReadAs, isMany: boolean): boolean {
-  const isText = (as === 'text' || as === 'any') && !isMany
+  const isText = as === 'text' || (as === 'any' && !isMany)
   if (!isText || typeof value !== 'string' || typeof part !== 'string') return value === part
   const asked = lookedUp(part)
   // to look for nothing finds nothing

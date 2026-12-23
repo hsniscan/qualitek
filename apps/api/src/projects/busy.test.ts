@@ -22,7 +22,7 @@ import {
 import { PROJECT_BODIES } from '../test-support/project-bodies.ts'
 import { SAMPLE_TYPE } from '../test-support/sample-definition.ts'
 import { ChangesBusyError, type ChangeOf, type ChangeSlots } from './change-slots.ts'
-import { projectRoute, replyOk } from './project-route.ts'
+import { projectRoute, registeredRoute, replyOk } from './project-route.ts'
 
 /** The key of the slot a request asks for, always for the person of the session; and a good body. */
 interface Row {
@@ -75,9 +75,15 @@ const addressOf = (path: string): string =>
   path.replace(':projectId', PROJECT).replace(':accountId', ACCOUNT)
 
 describe('a slot for a change', () => {
+  // A route that asks for records is a POST that reads: its filter does not belong in an address.
   const writing = (app: Hono): readonly string[] => [
     ...new Set(
-      app.routes.filter(({ method }) => !['GET', 'ALL'].includes(method)).map(({ path }) => path),
+      app.routes
+        .filter(
+          ({ method, handler }) =>
+            !['GET', 'ALL'].includes(method) && registeredRoute(handler)?.mode !== 'read',
+        )
+        .map(({ path }) => path),
     ),
   ]
 

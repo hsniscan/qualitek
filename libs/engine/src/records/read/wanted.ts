@@ -60,7 +60,7 @@ export function wantedFields(
   }
   const paths = fields.map((path) => {
     const steps = compiled.steps(type, path)
-    // whoever takes paths from a request asks queryPath first and answers unknown_field
+    // whoever takes paths from a request asks isShown first and answers unknown_field
     if (steps === undefined || steps.length === 0)
       throw new RangeError(`read records: no field '${path}' in '${type}'`)
     return steps
