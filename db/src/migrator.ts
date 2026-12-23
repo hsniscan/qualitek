@@ -149,8 +149,17 @@ async function readApplied(client: pg.ClientBase): Promise<ReadonlyMap<string, s
   return new Map(result.rows.map((row) => [row.name, row.sha256]))
 }
 
-/** Whose rows hold a password hash, a key, a session or an address: what an error says of them stays out. */
-const SECRET_TABLES: readonly string[] = ['app_user', 'app_session', 'auth_throttle', 'invitation']
+/**
+ * Whose rows hold a password hash, a key, a session or an address: what an error says of them stays out. The catalog is
+ * asked for tables with such a column that are missing here (db/tests/migrate.test.ts).
+ */
+export const SECRET_TABLES: readonly string[] = [
+  'account',
+  'app_user',
+  'app_session',
+  'auth_throttle',
+  'invitation',
+]
 /** Not null and check violations: their detail is the whole row, whatever stands in it. */
 const WHOLE_ROW_CODES: readonly string[] = ['23502', '23514']
 
