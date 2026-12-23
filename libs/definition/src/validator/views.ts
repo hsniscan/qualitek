@@ -3,6 +3,7 @@ import { listOfStrings, pyStr, sortedStrings, truthy } from '../json/py.ts'
 import { arr, get, has, isObject, isString, obj, strings } from '../json/value.ts'
 import type { JsonObject, JsonValue, Maybe } from '../json/value.ts'
 import { checkCondition } from './conditions.ts'
+import { checkFolded } from './folded.ts'
 import { checkListCondition } from './list-conditions.ts'
 import { isActor } from './model.ts'
 import { checkReadsAs } from './reads-as.ts'
@@ -207,6 +208,7 @@ function checkFormOrDetail(v: State, w: string, view: JsonObject, rt: string, t:
   if (t === 'form') {
     const inputs = arr(get(view, 'sections')).flatMap((s) => arr(get(s, 'fields')))
     checkPlacesOnce(v, `${w}.sections`, inputs)
+    checkFolded(v, w, rt, get(view, 'sections'))
   }
   const sentence = get(view, 'reads_as')
   if (sentence !== undefined) checkReadsAs(v, `${w}.reads_as`, rt, sentence)

@@ -201,7 +201,7 @@ Bu tanım da geçici bir kopyada yazıldı: 40 gösterge, 16 toplam ve kurallarl
 
 **SOB, SOW, TW ve SP** listeye eklenir ve dördü de kaynak sayılır (72. karar): fit-up'tan ve kaynak muayenesinden geçer, adede ve inç-dia hesabına katılır, `non_weld_joint_types` listesine yazılmaz. Açılımlarını bilmiyoruz; etiket iki dilde de kısaltmanın kendisidir, uydurma bir ad yazılmaz. Firma adı "Tabloyu düzenle" (İş 6b) ile değiştirebilir. "Diğer" kalır.
 
-**VT ve NDT sütunları** (73. karar). 1.4.0 weld log tablosunda VT'nin tarihini, rapor numarasını ve sonucunu; her NDT yönteminin oranını, talep numarasını, rapor numarasını, tarihini ve sonucunu; RT, UT ve PAUT'ta hata tipini ve hata ölçülerini ayrı sütun olarak gösterir. Bugün tabloda yalnız `vt_result` ile grubun özeti (oran, sonuç) açıktır, hata tipi ve boyu yalnız RT ve PAUT'ta vardır, yöntem listesinde UT ve MT yoktur.
+**VT ve NDT sütunları** (73. karar). 1.5.0 weld log tablosunda VT'nin tarihini, rapor numarasını ve sonucunu; her NDT yönteminin oranını, talep numarasını, rapor numarasını, tarihini ve sonucunu; RT, UT ve PAUT'ta hata tipini ve hata ölçülerini ayrı sütun olarak gösterir. Bugün tabloda yalnız `vt_result` ile grubun özeti (oran, sonuç) açıktır, hata tipi ve boyu yalnız RT ve PAUT'ta vardır, yöntem listesinde UT ve MT yoktur.
 
 **Hata öğeleri** (74. karar). Bir kaynağın bir yöntemdeki hataları ayrı ayrı girilir: tip, boy ve yer; UT ve PAUT'ta ayrıca yükseklik ve derinlik. Tabloda en büyük hata değil, **bütün hataların toplam tamir boyu** yazar; döküm ayrı açılan ayrıntı bölümündedir. Bugün raporun kaynak satırında yöntem başına tek hata tipi ve tek boy vardır.
 
@@ -302,7 +302,7 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 | 5-0 | Yalnız `slots` (karar 0019) | `piping` 1.1.0 | |
 | **4-1b Yetki** | 0014'ün 4-1b listesi ve bu kararın §1 ile §6, §8'i; `checkStep` ve çakışma listesi (§7, 2); `role_scope_undefined` açılır; elle yazılan tablolar, örnek dosya, ölçüm | `core` 1.1.0, `welding` 1.1.0, `piping` **1.2.0** | 5-0 |
 | **5-0b Kaynakçı sıraları** | Kaynakçı sıralarının tabloda ayrı sütunları; "Kök" ve "Kapak" altında ikişer kaynakçı (70. karar) | `piping` **1.3.0** | 4-1b |
-| **4-1c Bağlantı tipleri ve tork** | §9; ayrıca VT ve NDT sütunları, eksik yöntemler (UT, MT), hata öğeleri; tamir, kesme ve yeniden kaynak satırları: tasarımı karar 0022'de (73 ile 88, 90 ve 91. kararlar) | `piping` **1.4.0** | 4-1b, 5-0b |
+| **4-1c Bağlantı tipleri ve tork** | §9; ayrıca VT ve NDT sütunları, eksik yöntemler (UT, MT), hata öğeleri; tamir, kesme ve yeniden kaynak satırları: tasarımı karar 0022'de (73 ile 88, 90 ve 91. kararlar) | `piping` **1.5.0** (1.4.0 yalnız NDT kurallarıdır, karar 0023) | 4-1b, 5-0b |
 
 - **Neden iki parça ve iki sürüm.** Karar 0019 §10 ikisini tek sürüme (1.2.0) koymuştu. Yetki sıkı denetim ister ve yaklaşık on beş gösterge değişikliğiyle aynı parçada denetlenirse biri ötekini gizler. Ana dala girmiş sürümün içeriği değişemediği için ikisi iki sürüm numarası alır; bunun bir bedeli yoktur. 1.3.0, sonradan araya giren 5-0b'nindir.
 - `requires` ana sürüme baktığı için değişmez (`"core": "1"`). Anahtarı değişen `wps` ve `pqr` türünün eski anahtarla yazılmış kaydı yoktur: kurulu projeler eski tanımla kalır ve hiçbirinde kayıt yoktur.

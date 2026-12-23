@@ -420,7 +420,7 @@
               "from": "weld.test_package",
               "aggregate": "count",
               "where": {
-                "field": "{method}.requirement_percent",
+                "field": "{method}.group_rate",
                 "gt": 0
               }
             },
@@ -876,7 +876,7 @@
             "weld_date",
             "welders",
             "rt.result",
-            "pt.result",
+            "mt_pt.result",
             "pwht.result"
           ]
         }

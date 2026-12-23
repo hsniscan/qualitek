@@ -123,12 +123,14 @@ describe('copying a ready role', () => {
   const LISTS = {
     rt: 'edit /record_types/weld/fields/rt_category/editable_by',
     cancel: 'edit /record_types/weld/fields/cancel_flag/editable_by',
+    rate: 'edit /record_types/weld/field_groups/ndt/fields/group_rate/editable_by',
+    visual: 'edit /record_types/weld/fields/vt_rate/editable_by',
     exception: 'edit /record_types/weld/fields/scope_exception_reason/editable_by',
     approver: 'person /record_types/qualification/fields/scope_approved_by/roles',
   }
   const DROPPED: Readonly<Record<string, readonly string[]>> = {
-    qc_engineer: [LISTS.rt, LISTS.cancel, LISTS.exception],
-    welding_engineer: [LISTS.rt, LISTS.exception, LISTS.approver],
+    qc_engineer: [LISTS.rt, LISTS.cancel, LISTS.exception, LISTS.rate, LISTS.visual],
+    welding_engineer: [LISTS.rt, LISTS.exception, LISTS.approver, LISTS.rate, LISTS.visual],
     construction_engineer: [LISTS.cancel],
   }
 
@@ -138,10 +140,10 @@ describe('copying a ready role', () => {
     if (role === 'project_manager')
       expect(told).toEqual(['ai_spend', 'definition edit', 'manage_users'])
     else expect(told).toEqual((DROPPED[role] ?? []).map((list) => `list ${list}`).sort())
-    // and the fields of those lists
+    // and the fields of those lists; one of a group is a field of every method
     const fields = new Set(
       dropped.flatMap((right) =>
-        right.kind === 'field' ? [`${right.type}/fields/${right.path}`] : [],
+        right.kind === 'field' ? [`/fields/${right.path.split('.').at(-1) ?? ''}/`] : [],
       ),
     )
     const lists = DROPPED[role]?.filter((list) => list.startsWith('edit ')) ?? []

@@ -33,10 +33,14 @@
       },
       "items": [
         {
-          "id": "pt",
+          "id": "mt_pt",
           "label": {
-            "tr": "PT (Liquid penetrant)",
-            "en": "PT (Liquid penetrant)"
+            "tr": "MT/PT (Magnetic particle / liquid penetrant)",
+            "en": "MT/PT (Magnetic particle / liquid penetrant)"
+          },
+          "short": {
+            "tr": "MT/PT",
+            "en": "MT/PT"
           },
           "order": 1
         },
@@ -46,7 +50,23 @@
             "tr": "RT (Radiography)",
             "en": "RT (Radiography)"
           },
+          "short": {
+            "tr": "RT",
+            "en": "RT"
+          },
           "order": 2
+        },
+        {
+          "id": "ut",
+          "label": {
+            "tr": "UT (Ultrasonic testing)",
+            "en": "UT (Ultrasonic testing)"
+          },
+          "short": {
+            "tr": "UT",
+            "en": "UT"
+          },
+          "order": 3
         },
         {
           "id": "paut",
@@ -54,7 +74,11 @@
             "tr": "PAUT (Phased array UT)",
             "en": "PAUT (Phased array UT)"
           },
-          "order": 3
+          "short": {
+            "tr": "PAUT",
+            "en": "PAUT"
+          },
+          "order": 4
         },
         {
           "id": "pmi",
@@ -62,7 +86,11 @@
             "tr": "PMI (Positive material identification)",
             "en": "PMI (Positive material identification)"
           },
-          "order": 4
+          "short": {
+            "tr": "PMI",
+            "en": "PMI"
+          },
+          "order": 5
         },
         {
           "id": "ferrite",
@@ -70,7 +98,11 @@
             "tr": "Ferrite measurement",
             "en": "Ferrite measurement"
           },
-          "order": 5
+          "short": {
+            "tr": "Ferrite",
+            "en": "Ferrite"
+          },
+          "order": 6
         },
         {
           "id": "pwht",
@@ -78,7 +110,11 @@
             "tr": "PWHT (Post-weld heat treatment)",
             "en": "PWHT (Post-weld heat treatment)"
           },
-          "order": 6
+          "short": {
+            "tr": "PWHT",
+            "en": "PWHT"
+          },
+          "order": 7
         },
         {
           "id": "ht",
@@ -86,7 +122,11 @@
             "tr": "HT (Hardness test)",
             "en": "HT (Hardness test)"
           },
-          "order": 7
+          "short": {
+            "tr": "HT",
+            "en": "HT"
+          },
+          "order": 8
         }
       ]
     },
@@ -213,63 +253,148 @@
         "en": "NDT rule"
       },
       "key": [
-        "piping_class",
-        "fluid_code",
-        "weld_type",
-        "method"
+        "rule_no"
       ],
       "fields": {
-        "piping_class": {
+        "rule_no": {
+          "type": "sequence",
+          "label": {
+            "tr": "Rule no",
+            "en": "Rule no"
+          },
+          "pattern": "NDT-{000}"
+        },
+        "weld_types": {
+          "type": "choice",
+          "label": {
+            "tr": "Weld type",
+            "en": "Weld type"
+          },
+          "empty_label": {
+            "tr": "Hepsi",
+            "en": "All"
+          },
+          "options": "weld_types",
+          "many": true
+        },
+        "size_min": {
+          "type": "number",
+          "label": {
+            "tr": "Diameter, min",
+            "en": "Diameter, min"
+          },
+          "help": {
+            "tr": "Branş kaynağında (LET) branşın çapı yazılır, ana borunun değil.",
+            "en": "For a branch outlet (LET), the diameter of the branch, not of the run pipe."
+          },
+          "unit": "in",
+          "decimals": 2,
+          "min": 0
+        },
+        "size_max": {
+          "type": "number",
+          "label": {
+            "tr": "Diameter, max",
+            "en": "Diameter, max"
+          },
+          "help": {
+            "tr": "Branş kaynağında (LET) branşın çapı yazılır, ana borunun değil.",
+            "en": "For a branch outlet (LET), the diameter of the branch, not of the run pipe."
+          },
+          "unit": "in",
+          "decimals": 2,
+          "min": 0
+        },
+        "thickness_min": {
+          "type": "number",
+          "label": {
+            "tr": "Wall thickness, min",
+            "en": "Wall thickness, min"
+          },
+          "unit": "mm",
+          "decimals": 2,
+          "min": 0
+        },
+        "thickness_max": {
+          "type": "number",
+          "label": {
+            "tr": "Wall thickness, max",
+            "en": "Wall thickness, max"
+          },
+          "unit": "mm",
+          "decimals": 2,
+          "min": 0
+        },
+        "piping_classes": {
           "type": "choice",
           "label": {
             "tr": "Piping class",
             "en": "Piping class"
           },
+          "empty_label": {
+            "tr": "Hepsi",
+            "en": "All"
+          },
           "options": "piping_classes",
-          "required": true
+          "many": true
         },
-        "fluid_code": {
+        "fluid_codes": {
           "type": "choice",
           "label": {
-            "tr": "Fluid code",
-            "en": "Fluid code"
+            "tr": "Fluid",
+            "en": "Fluid"
+          },
+          "empty_label": {
+            "tr": "Hepsi",
+            "en": "All"
           },
           "options": "fluid_codes",
-          "required": true
+          "many": true
         },
-        "weld_type": {
-          "type": "choice",
-          "label": {
-            "tr": "Weld type (blank = all)",
-            "en": "Weld type (blank = all)"
-          },
-          "options": "weld_types"
-        },
-        "method": {
-          "type": "choice",
-          "label": {
-            "tr": "Method",
-            "en": "Method"
-          },
-          "options": "ndt_methods",
-          "required": true
-        },
-        "percent": {
+        "vt_rate": {
           "type": "number",
           "label": {
-            "tr": "Percent",
-            "en": "Percent"
+            "tr": "VT",
+            "en": "VT"
+          },
+          "help": {
+            "tr": "Kurala uyan her 100 kaynaktan kaçının muayene edileceği. Boş: kural bu yöntem için bir şey söylemez. 0: muayene istenmiyor.",
+            "en": "How many of every 100 welds the rule fits are examined. Empty: the rule says nothing about this method. 0: no examination is asked for."
           },
           "unit": "%",
           "min": 0,
-          "max": 100,
-          "required": true
+          "max": 100
         },
         "note": {
           "type": "long_text",
           "label": {
             "tr": "Not",
             "en": "Note"
+          }
+        }
+      },
+      "field_groups": {
+        "rates": {
+          "label": {
+            "tr": "NDT oranı",
+            "en": "NDT rate"
+          },
+          "repeat_over": "ndt_methods",
+          "fields": {
+            "percent": {
+              "type": "number",
+              "label": {
+                "tr": "NDT oranı",
+                "en": "NDT rate"
+              },
+              "help": {
+                "tr": "Kurala uyan her 100 kaynaktan kaçının muayene edileceği. Boş: kural bu yöntem için bir şey söylemez. 0: muayene istenmiyor.",
+                "en": "How many of every 100 welds the rule fits are examined. Empty: the rule says nothing about this method. 0: no examination is asked for."
+              },
+              "unit": "%",
+              "min": 0,
+              "max": 100
+            }
           }
         }
       }
@@ -695,7 +820,7 @@
           "to": "penalty"
         },
         {
-          "set": "penalty_weld.rt.requirement_percent",
+          "set": "penalty_weld.rt.group_rate",
           "to": 100
         }
       ]
@@ -884,16 +1009,21 @@
         "en": "NDT rules"
       },
       "description": {
-        "tr": "NDT oranlarının kuralları. Her satır, bir boru sınıfı, akışkan ve kaynak tipi için hangi yöntemin yüzde kaç uygulanacağını söyler.",
-        "en": "The rules for the NDT rates. Each row says which method applies, and at what percentage, for a piping class, fluid and weld type."
+        "tr": "NDT oranlarının kuralları. Her satır, hangi kaynaklarda hangi yöntemin yüzde kaç uygulanacağını söyler. Boş bırakılan ölçüt bütün kaynaklara uyar.",
+        "en": "The rules for the NDT rates. Each row says which welds it is for and at what percentage each method applies. A criterion left empty fits every weld."
       },
       "record_type": "ndt_rule",
       "columns": [
-        "piping_class",
-        "fluid_code",
-        "weld_type",
-        "method",
-        "percent",
+        "rule_no",
+        "weld_types",
+        "size_min",
+        "size_max",
+        "thickness_min",
+        "thickness_max",
+        "piping_classes",
+        "fluid_codes",
+        "vt_rate",
+        "group:rates",
         "note"
       ],
       "edit": "inline",
@@ -905,11 +1035,158 @@
       ],
       "actions": [],
       "frozen": [
-        "piping_class",
-        "fluid_code",
-        "weld_type",
-        "method"
+        "rule_no"
       ]
+    },
+    "ndt_rule_form": {
+      "module": "ndt",
+      "type": "form",
+      "label": {
+        "tr": "Kural ekle",
+        "en": "Add rule"
+      },
+      "description": {
+        "tr": "Boş bırakılan ölçüt bütün kaynaklara uyar. En az bir oran yazılır.",
+        "en": "A criterion left empty fits every weld. At least one rate is needed."
+      },
+      "record_type": "ndt_rule",
+      "sections": [
+        {
+          "label": {
+            "tr": "Hangi kaynaklar",
+            "en": "Which welds"
+          },
+          "fields": [
+            "weld_types",
+            "size_min",
+            "size_max",
+            "thickness_min",
+            "thickness_max",
+            "piping_classes",
+            "fluid_codes"
+          ]
+        },
+        {
+          "label": {
+            "tr": "NDT oranı",
+            "en": "NDT rate"
+          },
+          "fields": [
+            "vt_rate",
+            "mt_pt.percent",
+            "rt.percent",
+            "ut.percent",
+            "paut.percent"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Öteki yöntemler",
+            "en": "Other methods"
+          },
+          "folded": true,
+          "fields": [
+            "pmi.percent",
+            "ferrite.percent",
+            "pwht.percent",
+            "ht.percent"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Not ekle",
+            "en": "Add a note"
+          },
+          "folded": true,
+          "fields": [
+            "note"
+          ]
+        }
+      ],
+      "mobile": true,
+      "reads_as": {
+        "parts": [
+          {
+            "texts": [
+              {
+                "tr": "{weld_types} kaynaklarında",
+                "en": "{weld_types} welds"
+              }
+            ],
+            "empty": {
+              "tr": "Bütün kaynaklarda",
+              "en": "All welds"
+            }
+          },
+          {
+            "texts": [
+              {
+                "tr": "{size_min} ile {size_max} inç arasında",
+                "en": "{size_min} to {size_max} inch"
+              },
+              {
+                "tr": "{size_min} inç ve üstünde",
+                "en": "{size_min} inch and over"
+              },
+              {
+                "tr": "{size_max} inç ve altında",
+                "en": "{size_max} inch and under"
+              }
+            ]
+          },
+          {
+            "texts": [
+              {
+                "tr": "et kalınlığı {thickness_min} ile {thickness_max} mm arasında",
+                "en": "wall thickness {thickness_min} to {thickness_max} mm"
+              },
+              {
+                "tr": "et kalınlığı {thickness_min} mm ve üstünde",
+                "en": "wall thickness {thickness_min} mm and over"
+              },
+              {
+                "tr": "et kalınlığı {thickness_max} mm ve altında",
+                "en": "wall thickness {thickness_max} mm and under"
+              }
+            ]
+          },
+          {
+            "texts": [
+              {
+                "tr": "{piping_classes} boru sınıfında",
+                "en": "piping class {piping_classes}"
+              }
+            ]
+          },
+          {
+            "texts": [
+              {
+                "tr": "{fluid_codes} akışkanında",
+                "en": "fluid {fluid_codes}"
+              }
+            ]
+          }
+        ],
+        "values": [
+          {
+            "texts": [
+              {
+                "tr": "VT %{vt_rate}",
+                "en": "VT {vt_rate}%"
+              }
+            ]
+          },
+          {
+            "group": "rates",
+            "texts": [
+              {
+                "tr": "{item} %{percent}",
+                "en": "{item} {percent}%"
+              }
+            ]
+          }
+        ]
+      }
     },
     "penalty_grid": {
       "module": "ndt",
@@ -1008,8 +1285,8 @@
         "en": "NDT backlog"
       },
       "description": {
-        "tr": "Yapılması gereken ama raporu gelmemiş NDT. RT, PT ve sertlik için gereken, raporlanan ve bekleyen adetler firma firma görülür.",
-        "en": "NDT that is required but not yet reported. Required, reported and waiting counts for RT, PT and hardness, company by company."
+        "tr": "Yapılması gereken ama raporu gelmemiş NDT. RT, MT/PT ve sertlik için gereken, raporlanan ve bekleyen adetler firma firma görülür.",
+        "en": "NDT that is required but not yet reported. Required, reported and waiting counts for RT, MT/PT and hardness, company by company."
       },
       "parts": [
         {
@@ -1043,21 +1320,21 @@
         },
         {
           "kind": "table",
-          "metric": "pt_required",
+          "metric": "mt_pt_required",
           "group_by": [
             "company"
           ]
         },
         {
           "kind": "table",
-          "metric": "pt_reported",
+          "metric": "mt_pt_reported",
           "group_by": [
             "company"
           ]
         },
         {
           "kind": "table",
-          "metric": "pt_backlog",
+          "metric": "mt_pt_backlog",
           "group_by": [
             "company"
           ]
@@ -1136,17 +1413,27 @@
       "record_type": "ndt_rule",
       "mode": "upsert",
       "match": [
-        "piping_class",
-        "fluid_code",
-        "weld_type",
-        "method"
+        "rule_no"
       ],
       "columns": {
-        "PIPING CLASS": "piping_class",
-        "FLUID": "fluid_code",
-        "WELD TYPE": "weld_type",
-        "METHOD": "method",
-        "PERCENT": "percent"
+        "RULE NO": "rule_no",
+        "WELD TYPE": "weld_types",
+        "SIZE MIN (IN)": "size_min",
+        "SIZE MAX (IN)": "size_max",
+        "THK MIN (MM)": "thickness_min",
+        "THK MAX (MM)": "thickness_max",
+        "PIPING CLASS": "piping_classes",
+        "FLUID": "fluid_codes",
+        "VT": "vt_rate",
+        "MT/PT": "mt_pt.percent",
+        "RT": "rt.percent",
+        "UT": "ut.percent",
+        "PAUT": "paut.percent",
+        "PMI": "pmi.percent",
+        "FERRITE": "ferrite.percent",
+        "PWHT": "pwht.percent",
+        "HT": "ht.percent",
+        "NOTE": "note"
       }
     }
   },

@@ -65,9 +65,9 @@ const ENDING = new RegExp(
 
 /** What people are called stays Turkish. */
 const ROLES = ['kaynak mühendisi', 'imalat ve saha mühendisi', 'üçüncü taraf muayene']
-/** What a button, a file to load or a group of rows does is said like a sentence. */
+/** What a button, a file to load or a group of rows does is said like a sentence, and so is what a window asks. */
 const DOES =
-  /\s(?:aç|yükle|kapat|incele|ekleme|aktarma|güncelleme|güncellemesi|göre)$|^Excel'den\s/u
+  /\s(?:aç|yükle|kapat|incele|ekleme|aktarma|güncelleme|güncellemesi|göre)$|^Excel'den\s|^Hangi\s|^Kuralı\s/u
 
 interface Written {
   readonly at: string
@@ -125,8 +125,8 @@ describe('the Turkish of the packages', () => {
   })
 
   it('says NDT oranı, the one name the owner of the project gave in Turkish', () => {
-    const named = all.filter(({ at }) => at.endsWith('requirement_percent.label'))
-    expect(named.map(({ tr }) => tr)).toEqual(['NDT oranı'])
+    const named = all.filter(({ at }) => /\.(?:group_rate|rates|percent)\.label$/u.test(at))
+    expect(named.map(({ tr }) => tr)).toEqual(['NDT oranı', 'NDT oranı', 'NDT oranı'])
   })
 })
 

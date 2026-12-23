@@ -51,7 +51,7 @@ export function addRateTable(d: Obj): Obj {
         { field: 'size_inch', from: 'size_min', to: 'size_max' },
       ],
     },
-    do: [{ set: '{method}.requirement_percent', to: 'lookup.{method}.percent' }],
+    do: [{ set: '{method}.group_rate', to: 'lookup.{method}.percent' }],
   }
   // first: its place does not depend on how many rules the packages have
   list(d, 'rules').unshift(rule)

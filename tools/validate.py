@@ -24,6 +24,7 @@ Exit code 0 when no errors, 1 otherwise.
 import argparse, json, os, re, sys
 
 from engine_fields import ENGINE_FIELDS, RESERVED_NAMES, actor_fields
+from folded import check_folded
 from list_conditions import check_list_condition
 from lookup_writes import check_item_lists, check_prefer, check_row, check_written
 from lookups import check_lookup
@@ -1252,6 +1253,7 @@ class Validator:
                         self.check_not_actor(f"{w}.sections[{i}]", rt, s.get("fields"), "a form input")
                 if t == "form":
                     self.check_places_once(f"{w}.sections", [c for s in v.get("sections", []) for c in s.get("fields", [])])
+                    check_folded(self, w, rt, v.get("sections", []))
                 if v.get("reads_as"):
                     check_reads_as(self, f"{w}.reads_as", rt, v["reads_as"])
                 for c in v.get("cards", []):

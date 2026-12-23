@@ -14,12 +14,12 @@ const compiled = compileAccess(definition)
 const as = (role: string): Access => effectiveAccess(compiled, person([role]))
 
 describe('the versions', () => {
-  it('are the ones of decision 0020, of the places of the welders (0019 §2) and of what each section is for (92)', () => {
+  it('are the ones of decision 0020, of the places of the welders (0019 §2) of what each section is for (92) and of the NDT rules (0023)', () => {
     const packages = Object.entries(at('project', 'packages')) as [string, JsonObject][]
     expect(Object.fromEntries(packages.map(([id, p]) => [id, p['version']]))).toEqual({
       core: '1.2.0',
       welding: '1.2.0',
-      piping: '1.3.0',
+      piping: '1.4.0',
     })
   })
 })
@@ -161,7 +161,7 @@ describe('what each section is for (92)', () => {
 
 describe('the percentage of an NDT method (83, 90)', () => {
   it('is called the NDT rate, and its help says what ten percent means', () => {
-    const field = at('record_types', 'weld', 'field_groups', 'ndt', 'fields', 'requirement_percent')
+    const field = at('record_types', 'weld', 'field_groups', 'ndt', 'fields', 'group_rate')
     expect(field['label']).toEqual({ tr: 'NDT oranı', en: 'NDT rate' })
     expect(field['help']).toEqual({
       tr: "Bu kaynağın ait olduğu gruptan yüzde kaçına muayene yapılacağı. %10, gruptaki 100 kaynağın 10'una demektir.",

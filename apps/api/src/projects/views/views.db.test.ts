@@ -113,16 +113,16 @@ describe('a table', () => {
   it('has its columns in the order of the view, whatever the database makes of the keys', async () => {
     const { columns, saved } = await tableOf(place)
     const paths = columns.map(({ path }) => path)
-    expect(paths).toHaveLength(86)
+    expect(paths).toHaveLength(103)
     expect(paths.slice(0, 7)).toEqual([
       ...['company', 'area', 'line', 'iso', 'iso.revision', 'spool', 'weld_no'],
     ])
     expect(paths.filter((path) => path.startsWith('rt.'))).toEqual([
-      ...['rt.requirement_percent', 'rt.result', 'rt.defect', 'rt.defect_length_mm'],
-      ...['rt.defect_type', 'rt.film_no', 'rt.report', 'rt.report_date', 'rt.request'],
+      ...['rt.group_rate', 'rt.result', 'rt.defect', 'rt.defect_length_mm', 'rt.defect_type'],
+      ...['rt.film_no', 'rt.group_rule', 'rt.report', 'rt.report_date', 'rt.request'],
     ])
     // the id is made from what the filter says, and that is the same after the database
-    expect(saved.map(({ id }) => id)).toEqual(['f_e4d63d75c578'])
+    expect(saved.map(({ id }) => id)).toEqual(['f_e4d63d75c578', 'f_2165ad0992fa'])
   })
 
   it('does not let a person outside the project know that there is one', async () => {

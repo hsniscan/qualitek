@@ -1499,6 +1499,11 @@ export const definitionSchema: JsonObject = {
             required: ['fields'],
             properties: {
               label: { $ref: '#/$defs/label' },
+              folded: {
+                const: true,
+                description:
+                  'Few records need it: a button with the label of the section stands for it until it is pressed, so it has a label, no field that is required, and another section of the form is open.',
+              },
               fields: { type: 'array', minItems: 1, items: { $ref: '#/$defs/column' } },
             },
             additionalProperties: false,

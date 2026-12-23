@@ -347,7 +347,7 @@
         },
         {
           "kind": "table",
-          "metric": "ndt_pt_accepted",
+          "metric": "ndt_mt_pt_accepted",
           "group_by": [
             "company"
           ]
@@ -396,7 +396,7 @@
         },
         {
           "kind": "table",
-          "metric": "ndt_pt_rejected",
+          "metric": "ndt_mt_pt_rejected",
           "group_by": [
             "company"
           ]

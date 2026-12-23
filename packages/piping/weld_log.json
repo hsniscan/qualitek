@@ -97,6 +97,10 @@
             "tr": "Butt weld (BW)",
             "en": "Butt weld (BW)"
           },
+          "short": {
+            "tr": "BW",
+            "en": "BW"
+          },
           "order": 1
         },
         {
@@ -104,6 +108,10 @@
           "label": {
             "tr": "Groove weld (GW)",
             "en": "Groove weld (GW)"
+          },
+          "short": {
+            "tr": "GW",
+            "en": "GW"
           },
           "order": 2
         },
@@ -113,6 +121,10 @@
             "tr": "Fillet weld (FW)",
             "en": "Fillet weld (FW)"
           },
+          "short": {
+            "tr": "FW",
+            "en": "FW"
+          },
           "order": 3
         },
         {
@@ -121,6 +133,10 @@
             "tr": "Socket weld (SW)",
             "en": "Socket weld (SW)"
           },
+          "short": {
+            "tr": "SW",
+            "en": "SW"
+          },
           "order": 4
         },
         {
@@ -128,6 +144,10 @@
           "label": {
             "tr": "Branch outlet (LET)",
             "en": "Branch outlet (LET)"
+          },
+          "short": {
+            "tr": "LET",
+            "en": "LET"
           },
           "order": 5
         },
@@ -461,6 +481,10 @@
             "tr": "Diameter",
             "en": "Diameter"
           },
+          "help": {
+            "tr": "Branş kaynağında (LET) branşın çapı yazılır, ana borunun değil.",
+            "en": "For a branch outlet (LET), the diameter of the branch, not of the run pipe."
+          },
           "unit": "in",
           "decimals": 2
         },
@@ -581,6 +605,25 @@
             "tr": "Weld date",
             "en": "Weld date"
           }
+        },
+        "vt_rate": {
+          "type": "number",
+          "label": {
+            "tr": "VT oranı",
+            "en": "VT rate"
+          },
+          "help": {
+            "tr": "Gözle muayenenin oranı. Bir NDT kuralı başka bir oran yazmadıkça %100 kalır.",
+            "en": "The rate of the visual inspection. It stays 100% unless an NDT rule gives another one."
+          },
+          "unit": "%",
+          "min": 0,
+          "max": 100,
+          "default": 100,
+          "editable_by": [
+            "qc_engineer",
+            "welding_engineer"
+          ]
         },
         "vt_report_no": {
           "type": "text",
@@ -757,7 +800,7 @@
           },
           "repeat_over": "ndt_methods",
           "fields": {
-            "requirement_percent": {
+            "group_rate": {
               "type": "number",
               "label": {
                 "tr": "NDT oranı",
@@ -769,7 +812,23 @@
               },
               "unit": "%",
               "min": 0,
-              "max": 100
+              "max": 100,
+              "editable_by": [
+                "qc_engineer",
+                "welding_engineer"
+              ]
+            },
+            "group_rule": {
+              "type": "text",
+              "label": {
+                "tr": "NDT rule",
+                "en": "NDT rule"
+              },
+              "help": {
+                "tr": "Oranın geldiği NDT kuralının numarası. Kuralla birlikte yazılır, elle değiştirilmez. Boşsa oranı bir kural yazmamıştır.",
+                "en": "The number of the NDT rule the rate comes from. It is written with the rate and not by hand. Empty: no rule gave the rate."
+              },
+              "editable_by": []
             },
             "request": {
               "type": "rollup",
@@ -866,6 +925,7 @@
               "order_by": "report_date",
               "only_for": [
                 "rt",
+                "ut",
                 "paut"
               ],
               "visible_when": {
@@ -891,6 +951,7 @@
               "decimals": 1,
               "only_for": [
                 "rt",
+                "ut",
                 "paut"
               ],
               "visible_when": {
@@ -1373,28 +1434,57 @@
       "id": "ndt_requirement",
       "module": "weld_log",
       "label": {
-        "tr": "NDT rate by line class",
-        "en": "NDT rate by line class"
+        "tr": "NDT rate by NDT rule",
+        "en": "NDT rate by NDT rule"
       },
       "on": [
         "create",
+        "update:weld_type",
+        "update:size_inch",
+        "update:thickness_mm",
         "update:piping_class",
-        "update:fluid_code",
-        "update:weld_type"
+        "update:fluid_code"
       ],
       "record_type": "weld",
       "lookup": {
         "table": "ndt_rule",
+        "prefer": "highest",
         "match": [
-          "piping_class",
-          "fluid_code",
-          "weld_type"
+          {
+            "field": "weld_type",
+            "in": "weld_types"
+          },
+          {
+            "field": "size_inch",
+            "from": "size_min",
+            "to": "size_max"
+          },
+          {
+            "field": "thickness_mm",
+            "from": "thickness_min",
+            "to": "thickness_max"
+          },
+          {
+            "field": "piping_class",
+            "in": "piping_classes"
+          },
+          {
+            "field": "fluid_code",
+            "in": "fluid_codes"
+          }
         ]
       },
       "do": [
         {
-          "set": "{method}.requirement_percent",
-          "to": "lookup.percent"
+          "set": "{method}.group_rate",
+          "to": "lookup.{method}.percent",
+          "row": {
+            "{method}.group_rule": "rule_no"
+          }
+        },
+        {
+          "set": "vt_rate",
+          "to": "lookup.vt_rate"
         }
       ],
       "bulk": true
@@ -1445,7 +1535,7 @@
           "to": "welder_production"
         },
         {
-          "set": "rt.requirement_percent",
+          "set": "rt.group_rate",
           "to": "settings.welder_first_rt_percent"
         }
       ]
@@ -2331,7 +2421,7 @@
             ]
           },
           {
-            "field": "rt.requirement_percent",
+            "field": "rt.group_rate",
             "gte": 100
           },
           {
@@ -2347,15 +2437,15 @@
         "test_package"
       ]
     },
-    "ndt_pt_applied": {
+    "ndt_mt_pt_applied": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Liquid penetrant): applied",
-        "en": "PT (Liquid penetrant): applied"
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): applied",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): applied"
       },
       "record_type": "weld",
       "where": {
-        "field": "pt.result",
+        "field": "mt_pt.result",
         "is_not": null
       },
       "count": "*",
@@ -2364,15 +2454,15 @@
         "week:weld_date"
       ]
     },
-    "ndt_pt_accepted": {
+    "ndt_mt_pt_accepted": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Liquid penetrant): accepted",
-        "en": "PT (Liquid penetrant): accepted"
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): accepted",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): accepted"
       },
       "record_type": "weld",
       "where": {
-        "field": "pt.result",
+        "field": "mt_pt.result",
         "is": "acc"
       },
       "count": "*",
@@ -2381,15 +2471,15 @@
         "week:weld_date"
       ]
     },
-    "ndt_pt_rejected": {
+    "ndt_mt_pt_rejected": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Liquid penetrant): rejected",
-        "en": "PT (Liquid penetrant): rejected"
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): rejected",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): rejected"
       },
       "record_type": "weld",
       "where": {
-        "field": "pt.result",
+        "field": "mt_pt.result",
         "is": "rej"
       },
       "count": "*",
@@ -2704,11 +2794,11 @@
         "week:weld_date"
       ]
     },
-    "pt_required_percent_sum": {
+    "mt_pt_required_percent_sum": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Liquid penetrant): percent sum",
-        "en": "PT (Liquid penetrant): percent sum"
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): percent sum",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): percent sum"
       },
       "record_type": "weld",
       "where": {
@@ -2723,16 +2813,16 @@
           }
         ]
       },
-      "sum": "pt.requirement_percent",
+      "sum": "mt_pt.group_rate",
       "group_by": [
         "company"
       ]
     },
-    "pt_required": {
+    "mt_pt_required": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Liquid penetrant): required count",
-        "en": "PT (Liquid penetrant): required count"
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): required count",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): required count"
       },
       "record_type": "weld",
       "format": "number",
@@ -2746,7 +2836,7 @@
             "op": "div",
             "args": [
               {
-                "metric": "pt_required_percent_sum"
+                "metric": "mt_pt_required_percent_sum"
               },
               100
             ]
@@ -2754,11 +2844,11 @@
         ]
       }
     },
-    "pt_reported": {
+    "mt_pt_reported": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Liquid penetrant): reported count",
-        "en": "PT (Liquid penetrant): reported count"
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): reported count",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): reported count"
       },
       "record_type": "weld",
       "where": {
@@ -2776,7 +2866,7 @@
             ]
           },
           {
-            "field": "pt.result",
+            "field": "mt_pt.result",
             "is_not": null
           }
         ]
@@ -2786,11 +2876,11 @@
         "company"
       ]
     },
-    "pt_backlog": {
+    "mt_pt_backlog": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Liquid penetrant): backlog",
-        "en": "PT (Liquid penetrant): backlog"
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): backlog",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): backlog"
       },
       "record_type": "weld",
       "format": "number",
@@ -2805,10 +2895,10 @@
             "op": "sub",
             "args": [
               {
-                "metric": "pt_required"
+                "metric": "mt_pt_required"
               },
               {
-                "metric": "pt_reported"
+                "metric": "mt_pt_reported"
               }
             ]
           }
@@ -2842,7 +2932,7 @@
           }
         ]
       },
-      "sum": "rt.requirement_percent",
+      "sum": "rt.group_rate",
       "group_by": [
         "company"
       ]
@@ -2961,7 +3051,7 @@
           }
         ]
       },
-      "sum": "ht.requirement_percent",
+      "sum": "ht.group_rate",
       "group_by": [
         "company"
       ]
@@ -3089,12 +3179,13 @@
         "welders[1]",
         "welders[2]",
         "welders[3]",
+        "vt_rate",
         "vt_result",
         "inspection_state",
         {
           "group": "ndt",
           "summary": [
-            "requirement_percent",
+            "group_rate",
             "result"
           ]
         },
@@ -3135,7 +3226,7 @@
           "where": {
             "all": [
               {
-                "field": "rt.requirement_percent",
+                "field": "rt.group_rate",
                 "gt": 0
               },
               {
@@ -3163,6 +3254,48 @@
               {
                 "field": "weld_date",
                 "is_not": null
+              }
+            ]
+          }
+        },
+        {
+          "label": {
+            "tr": "Kuralı olmayan kaynaklar",
+            "en": "Welds without a rule"
+          },
+          "where": {
+            "all": [
+              {
+                "field": "mt_pt.group_rule",
+                "is": null
+              },
+              {
+                "field": "rt.group_rule",
+                "is": null
+              },
+              {
+                "field": "ut.group_rule",
+                "is": null
+              },
+              {
+                "field": "paut.group_rule",
+                "is": null
+              },
+              {
+                "field": "pmi.group_rule",
+                "is": null
+              },
+              {
+                "field": "ferrite.group_rule",
+                "is": null
+              },
+              {
+                "field": "pwht.group_rule",
+                "is": null
+              },
+              {
+                "field": "ht.group_rule",
+                "is": null
               }
             ]
           }
@@ -3487,8 +3620,8 @@
             "vt_result",
             "rt.report",
             "rt.result",
-            "pt.report",
-            "pt.result",
+            "mt_pt.report",
+            "mt_pt.result",
             "pwht.report",
             "ht.result",
             "test_package"

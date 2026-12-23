@@ -181,7 +181,7 @@ export const ROLLUP_CASES: readonly DefinitionCase[] = [
   },
 ]
 
-const SF = 'views.weld_log_grid.saved_filters[2]'
+const SF = 'views.weld_log_grid.saved_filters[3]'
 const ROLE_IDS = [
   'project_manager',
   'qc_engineer',
