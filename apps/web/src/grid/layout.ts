@@ -269,7 +269,9 @@ export function scrollTo(
   const room = Math.max(rowHeight, view.height - HEAD_HEIGHT)
   const top = cell.row < 0 ? view.top : within(view.top, room, above, rowHeight)
   const column = layout.columns[cell.column]
-  if (column === undefined || column.frozen) return { top, left: view.left }
+  if (column === undefined) return { top, left: view.left }
+  // A frozen one is always in sight. Asked for by itself it is the beginning of the row.
+  if (column.frozen) return { top, left: first ? 0 : view.left }
   const across = Math.max(0, view.width - layout.frozenWidth)
   const end = Math.max(0, layout.scrollWidth - across)
   return {

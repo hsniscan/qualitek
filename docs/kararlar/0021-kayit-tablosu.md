@@ -128,7 +128,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 2. **Alt+PageDown ve Alt+PageUp:** bir ekran sağa ve sola (Excel'deki gibi).
 3. Durum satırında **"14–22 / 86 sütun"** ve iki ok düğmesi: aynı hareket, fareyle.
 
-**Fare ve dokunmatik.** Tablo kendi kutusunda kayar; kutu pencerenin altına kadar uzanır, yatay çubuk her zaman ekrandadır. **Pencere 640 pikselden alçaksa** (karar 0017 §5'teki sınır: yatay tutulan telefon, yüzde 200 büyütme) tablo en az altı satır boyunda olur ve sayfa kayar; yoksa yatay telefonda 1,6 satır kalıyordu (ölçüldü). Shift ve tekerlek yana kaydırır (tarayıcının kendisi). `overscroll-behavior` yalnız **yana** `contain` olur: yana kaydırırken tarayıcı önceki sayfaya dönmez, aşağı kaydırma tablonun sonunda sayfaya geçer. Dokunmatikte iki yön aynı anda kayar.
+**Fare ve dokunmatik.** Tablo kendi kutusunda kayar; kutu pencerenin altına kadar uzanır, yatay çubuk her zaman ekrandadır. Tablo pencerede kalan yeri alır, ama altı satırdan kısa olmaz; altı satır sığmıyorsa sayfa pencereden uzun olur ve kayar (yatay telefonda 1,6 satır kalıyordu, ölçüldü). Bunun bir piksel eşiği yoktur: üstteki araçlar ya da süzgeç satırı büyüyünce kural kendiliğinden işler (6-1b denetimi O1; eskiden eşik 640'tı ve 640 ile 700 arasında tablo durum satırının üstüne biniyordu). Shift ve tekerlek yana kaydırır (tarayıcının kendisi). `overscroll-behavior` yalnız **yana** `contain` olur: yana kaydırırken tarayıcı önceki sayfaya dönmez, aşağı kaydırma tablonun sonunda sayfaya geçer. Dokunmatikte iki yön aynı anda kayar.
 
 **Sütun genişliği** tipten ve başlığın uzunluğundan hesaplanır (en az 72, en çok 280 piksel); başlık en çok iki satıra sarar. Kişi kenarından sürükleyerek ya da panelden değiştirir. Sığmayan metin üç noktayla kesilir; tam metin durum satırındadır.
 
@@ -489,7 +489,7 @@ Katılmadığımız bulgu yoktur. O2'ye bir ek yapıldı: kurulu projeler eski t
 
 ## 6-1b'nin notları
 
-`node bench/grid/run.ts` derlenmiş deneme sayfasını bu bilgisayarın Chrome'unda açar: önce sınar (odak, araya kayıt girmesi, son satır, "Sütuna git", ekran okuyucu ağacı, dört dar ya da alçak pencere), sonra ölçer. Koşul: 100.000 satır, 93 sütun, 1440×900, cevap 400 ms. Makine o gün başka işlerle de doluydu; aralık varsa en iyi ve en kötü koşudur.
+`node bench/grid/run.ts` derlenmiş deneme sayfasını bu bilgisayarın Chrome'unda açar: önce sınar (odak, araya kayıt girmesi, son satır, "Sütuna git", ekran okuyucu ağacı, dört dar ya da alçak pencere, 450 ile 844 piksel arasında tablonun durum satırına binmemesi), sonra ölçer. Koşul: 100.000 satır, 93 sütun, 1440×900, cevap 400 ms. Makine o gün başka işlerle de doluydu; aralık varsa en iyi ve en kötü koşudur.
 
 | Ölçü | Olağan | İşlemci dört kat yavaş |
 | --- | --- | --- |
@@ -516,5 +516,12 @@ Sayfa açılışı bütün programın yüklenmesidir; prototipin 28 ms'si yalnı
 - Kayıt okunmadan önce beyaz sayfa değil boş satır çizgileri durur.
 - Bir bakışta en çok 12 liste isteği gider: sunucu aynı kaydı sürekli iki sayfada verirse ekran durmadan istemez; kalan satırlar kişi kaydırınca yeniden istenir.
 - Onaylı resimdeki tamir satırları, "3 hata" bağlantısı, arama, süzgeçler ve "Sütunlar" düğmesi kendi parçalarındadır (6c, 6-1c-2, 6-2).
+
+**Tarafsız denetimin bulguları kapatıldı** (4 orta, 8 düşük; davranışı değiştiren her düzeltmenin sınaması düzeltmesiz düşer, sekizincisi `Grid.tsx` dosyasının bölünmesidir):
+
+- Kapalı bağın arkasındaki değer her tipte, yolun hangi adımında olursa olsun "Kapalı" yazar. Biçimi tanınmayan değer boş görünmez, "Burada gösterilemiyor" yazar; tablo alanı satır sayısını yazar.
+- "Satırlar okunamadı" yalnız görünen yerde eksik varsa tablonun üstünde, kendi zemininde durur; yoksa durum satırında söylenir.
+- `refresh` öncesinde yola çıkan sayfanın ve sayının cevabı yazılmaz; `source` hata fırlatırsa okunamadı sayılır. Sonun ötesinde boş sayfa gelince geriye sayfa sayfa gidilmez, sayı yeniden istenir.
+- Home ve Ctrl+Home tabloyu sola da kaydırır; kaydı silinen hücreden ok tuşu onun yerinden sürer; sütunlar birleşince odak kalır.
 
 **Bilinen:** saniyede 12.000 pikselin (300 satır) sürdüğü kaydırmada satırlar yetişmez, yerlerinde boş çizgiler görünür ve kaydırma durunca dolar: 100'er satırlık sayfa 400 ms'de bir gelince saniyede en çok 250 satır okunur. Beklenen olağan kaydırma bunun dörtte birinin altındadır.

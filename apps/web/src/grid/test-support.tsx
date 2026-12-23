@@ -15,10 +15,35 @@ export const SIZE = { width: 1200, height: 472 }
 let container: HTMLDivElement
 let root: Root
 const size = { ...SIZE }
+/** Told when the size of something changes, as the browser does. */
+const watchers = new Set<() => void>()
+
+/** The window becomes another size, or the text larger. */
+export function resizeGrid(room: Partial<typeof SIZE>): void {
+  Object.assign(size, room)
+  act(() => {
+    for (const watcher of [...watchers]) watcher()
+  })
+}
 
 export function setupGrid(): void {
   beforeEach(() => {
     Object.assign(size, SIZE)
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        readonly #callback: () => void
+        constructor(callback: () => void) {
+          this.#callback = callback
+        }
+        observe(): void {
+          watchers.add(this.#callback)
+        }
+        disconnect(): void {
+          watchers.delete(this.#callback)
+        }
+      },
+    )
     for (const [name, side] of [
       ['clientWidth', 'width'],
       ['clientHeight', 'height'],
@@ -37,6 +62,7 @@ export function setupGrid(): void {
     })
     container.remove()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 }
 

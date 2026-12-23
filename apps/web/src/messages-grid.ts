@@ -15,8 +15,11 @@ export const gridTr = {
   grid_yes: 'Evet',
   grid_no: 'Hayır',
   grid_range: '{from} ile {to} arası',
+  grid_rows_inside: '{n} satır',
+  grid_unshown: 'Burada gösterilemiyor',
   grid_no_rows: 'Bu tabloda henüz kayıt yok.',
   grid_failed: 'Satırlar okunamadı.',
+  grid_failed_further: 'Sonraki satırlar okunamadı.',
 
   grid_later: 'Henüz dolmuyor',
   grid_later_text:
@@ -53,8 +56,11 @@ export const gridEn: Readonly<Record<keyof typeof gridTr, string>> = {
   grid_yes: 'Yes',
   grid_no: 'No',
   grid_range: '{from} to {to}',
+  grid_rows_inside: '{n} rows',
+  grid_unshown: 'Cannot be shown here',
   grid_no_rows: 'There are no records in this table yet.',
   grid_failed: 'The rows could not be read.',
+  grid_failed_further: 'The next rows could not be read.',
 
   grid_later: 'Not filled in yet',
   grid_later_text:

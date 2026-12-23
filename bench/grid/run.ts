@@ -269,6 +269,54 @@ async function checks(): Promise<void> {
     }
     await small.context().close()
   }
+
+  // Where there is room the table fills the window and only the table scrolls.
+  for (const [name, options] of [
+    ['1440×900', DESK],
+    ['a phone (390×844)', PHONE],
+  ] as const) {
+    const full = await open(options, '')
+    const page = await full.evaluate(
+      'document.documentElement.scrollHeight - document.documentElement.clientHeight',
+    )
+    check(`${name}: the page itself does not scroll`, page === 0, String(page))
+    await full.context().close()
+  }
+
+  // Between "too low" and "high enough" nothing may lie over the line under the table. The second row
+  // of tools is what the filters will take.
+  for (const height of [450, 600, 640, 664, 690, 719, 760, 844]) {
+    const low = await open(
+      { viewport: { width: 390, height }, hasTouch: true, isMobile: true },
+      '?rows=500',
+    )
+    for (const tools of [0, 96]) {
+      await low.evaluate(
+        `document.querySelector('.grid-tools').style.paddingBottom = '${tools}px'`,
+      )
+      await low.locator('.grid-row[data-row="1"] .grid-cell').first().click()
+      await frames(low)
+      const under = await low.evaluate(
+        `(() => { const at = (name) => document.querySelector(name).getBoundingClientRect(); const table = at('.grid-scroller'), line = at('.grid-status'); const row = parseFloat(getComputedStyle(document.querySelector('.grid-scroller')).getPropertyValue('--grid-row')); return { over: Math.round(table.bottom - line.top), rows: Math.round(10 * (table.height - 74) / row) / 10, beyond: Math.round(line.bottom + scrollY - document.documentElement.scrollHeight) } })()`,
+      )
+      check(
+        `390×${height}, tools ${tools} px higher: the table ends over its line, with six rows`,
+        under.over <= 0 && under.rows >= 6 && under.beyond <= 0,
+        JSON.stringify(under),
+      )
+    }
+    await low.locator('.grid-jump button').first().click()
+    await frames(low)
+    const list = await low.evaluate(
+      `(() => { const list = document.querySelector('.grid-jump .popover-list'); return { height: list.clientHeight, all: list.scrollHeight, bottom: Math.round(document.querySelector('.grid-jump .popover').getBoundingClientRect().bottom) } })()`,
+    )
+    check(
+      `390×${height}: the list of columns scrolls in itself`,
+      list.height <= 420 && list.all > list.height && (height < 640 || list.bottom <= height),
+      JSON.stringify(list),
+    )
+    await low.context().close()
+  }
 }
 
 async function measures(): Promise<void> {

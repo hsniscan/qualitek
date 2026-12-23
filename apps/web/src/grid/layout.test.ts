@@ -204,6 +204,13 @@ describe('bringing a cell into sight', () => {
     expect(go('last')).toBe(wide.scrollWidth - (700 - wide.frozenWidth))
   })
 
+  it('goes to the beginning of the row for its first column, and nowhere for another frozen one', () => {
+    const go = (first: boolean): number =>
+      scrollTo(wide, small, 40, { row: 30, column: 0 }, first).left
+    expect(go(true)).toBe(0)
+    expect(go(false)).toBe(200)
+  })
+
   it('leaves the rows where they are for a heading', () => {
     expect(at(-1, 'last').top).toBe(1_000)
     expect(at(-1, 'last').left).toBeGreaterThan(200)

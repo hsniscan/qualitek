@@ -527,5 +527,33 @@ describe('settings of the person', () => {
     expect(scroller).toMatch(/min-height: calc\(var\(--grid-head\) \+ 6 \* var\(--grid-row\)/)
     expect(scroller).toContain('overscroll-behavior-x: contain')
     expect(scroller).not.toMatch(/overscroll-behavior(?:-y)?:/)
+    // The table pushes the page longer where it does not fit; a box around it that may be shorter
+    // than what is in it would lay the table over the line under it.
+    for (const box of ['.app-shell:has(.grid-panel)', '.app-shell:has(.grid-panel) .content']) {
+      expect(
+        rules.some(({ selectors }) => selectors.includes(box)),
+        box,
+      ).toBe(true)
+    }
+    const around = [
+      ...['.app-shell:has(.grid-panel)', '.app-shell:has(.grid-panel) .content'],
+      ...['.content:has(> .grid-panel)', '.grid-panel', '.grid-frame'],
+    ]
+    const limits = rules
+      .filter(({ selectors }) => selectors.some((selector) => around.includes(selector)))
+      .flatMap(({ declarations }) =>
+        [...declarations].map(([name, value]) => `${name}: ${value.join(' ')}`),
+      )
+      .filter((line) => /^(?:height|max-height|overflow)|^min-height: 0/.test(line))
+    expect(limits).toEqual([])
+  })
+
+  it('puts a message over the rows on a ground of its own', () => {
+    expect(values('.grid-message', 'background')).toEqual(['var(--color-surface)'])
+  })
+
+  it('no rule for lists that open is stronger than the height of the list of columns', () => {
+    const own = values('.grid-jump .popover .popover-list:last-child', 'max-height')
+    expect(own).toEqual([expect.stringContaining('420px')])
   })
 })

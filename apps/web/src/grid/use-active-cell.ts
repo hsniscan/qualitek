@@ -28,8 +28,8 @@ export interface ActiveCell extends Cell {
 
 export interface ActiveCells {
   readonly active: ActiveCell | null
-  /** The record is no longer in its place, nor in any other that was read. */
-  readonly isGone: boolean
+  /** The record is no longer in its place, nor in any other that was read: where it was. */
+  readonly gone: Cell | null
   readonly goTo: (row: number, column: string, first: boolean) => void
 }
 
@@ -59,22 +59,24 @@ export function useActiveCell(
     if (arrived !== undefined) setHeld({ ...held, record: arrived })
   }
 
-  const found = useMemo((): Pick<ActiveCells, 'active' | 'isGone'> => {
-    if (held === null) return { active: null, isGone: false }
+  const found = useMemo((): Pick<ActiveCells, 'active' | 'gone'> => {
+    if (held === null) return { active: null, gone: null }
     const { record, move, first } = held
     const column = columnPlace(layout, all, held.column)
     if (record === null)
-      return { active: { row: held.row, column, record: undefined, move, first }, isGone: false }
+      return { active: { row: held.row, column, record: undefined, move, first }, gone: null }
     const place = seen.placeOf(record.id)
     if (place !== null) {
       const now = seen.rowAt(place) ?? record
-      return { active: { row: place, column, record: now, move, first }, isGone: false }
+      return { active: { row: place, column, record: now, move, first }, gone: null }
     }
     // Its page was let go: it is where it was. Somebody else in that place, or an end before it,
     // means that it has left.
     const isPastEnd = !seen.stale && seen.counted !== null && held.row >= seen.total
-    if (isPastEnd || seen.rowAt(held.row) !== undefined) return { active: null, isGone: true }
-    return { active: { row: held.row, column, record, move, first }, isGone: false }
+    if (isPastEnd || seen.rowAt(held.row) !== undefined) {
+      return { active: null, gone: { row: held.row, column } }
+    }
+    return { active: { row: held.row, column, record, move, first }, gone: null }
   }, [held, layout, all, seen])
 
   // Remembered, so that it is still known once the page is let go.

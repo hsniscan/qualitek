@@ -64,6 +64,8 @@ describe('what a cell says', () => {
   })
 
   it('gives a result the tag of its colour, and an unknown colour none', () => {
+    const good = tree(1, { care: { water: { result: 'good' } } })
+    expect(show(good, 'water.result')).toEqual(value('Kabul', { tone: 'ok' }))
     const row = tree(1, { care: { water: { result: 'bad' } } })
     expect(show(row, 'water.result')).toEqual(value('Ret', { tone: 'error' }))
     const odd = {
@@ -99,6 +101,74 @@ describe('the places of a link', () => {
   it('that are empty and that are closed do not look alike', () => {
     expect(show(row, 'keepers[1].no')).toEqual({ kind: 'empty' })
     expect(show(row, 'keepers[2].no')).toEqual({ kind: 'closed' })
+  })
+})
+
+describe('through links', () => {
+  const hidden = { items: [], hasHidden: true }
+  const through = (inside: unknown, hasHidden = false): unknown => ({
+    items: [{ link: 'l', id: 'i', key: 'k', label: 'k', values: inside }],
+    hasHidden,
+  })
+  const VALUES: readonly (readonly [string, unknown, string])[] = [
+    ['text', 'kum', 'kum'],
+    ['number', 5, '5'],
+    ['date', '2026-12-03', '03.12.2026'],
+    ['choice', 'oak', 'Meşe'],
+    ['boolean', true, 'Evet'],
+    ['computed', 7, '7'],
+  ]
+
+  it.each(VALUES)(
+    'a %s behind a closed link is closed, on whichever step it is',
+    (type, raw, text) => {
+      const one = column('p.a', 'x', type, { list: 'species' })
+      const two = column('p.q.a', 'x', type, { list: 'species' })
+      const seen = (values: Readonly<Record<string, unknown>>, of: GridColumn): CellView =>
+        cellView(tree(1, values), of, context())
+      expect(seen({ p: hidden }, one)).toEqual({ kind: 'closed' })
+      expect(seen({ p: hidden }, two)).toEqual({ kind: 'closed' })
+      expect(seen({ p: through({ q: hidden }) }, two)).toEqual({ kind: 'closed' })
+      expect(seen({ p: through({ q: through({ a: raw }) }) }, two)).toEqual(value(text))
+      // Some of them seen, some not.
+      expect(seen({ p: through({ a: raw }, true) }, one)).toEqual(value(text, { more: true }))
+      expect(seen({ p: through({ q: through({ a: raw }) }, true) }, two)).toEqual(
+        value(text, { more: true }),
+      )
+      expect(seen({ p: through({ a: null }) }, one)).toEqual({ kind: 'empty' })
+    },
+  )
+
+  it('a choice in a closed place is closed', () => {
+    const row = tree(1, { keepers: { items: [], hasHidden: true, hiddenSlots: [1] } })
+    const kind = (place: number): string =>
+      cellView(row, column(`keepers[${String(place)}].kind`, 'x', 'choice'), context()).kind
+    expect([kind(0), kind(1)]).toEqual(['empty', 'closed'])
+  })
+})
+
+describe('a value of a form that is not known here', () => {
+  it.each([
+    ['table', [{ row: 'a' }, { row: 'b' }], '2 satır'],
+    ['range', { from: 'a', to: 'b' }, 'Burada gösterilemiyor'],
+    ['something', { what: 1 }, 'Burada gösterilemiyor'],
+  ])('%s is not taken for an empty one', (type, raw, text) => {
+    expect(cellView(tree(1, { note: raw }), column('note', 'x', type), context())).toEqual(
+      value(text),
+    )
+  })
+
+  it('an empty table is empty', () => {
+    const view = cellView(tree(1, { note: [] }), column('note', 'x', 'table'), context())
+    expect(view).toEqual({ kind: 'empty' })
+  })
+
+  it('a text that looks like a day is left as it was typed', () => {
+    const day = (type: string): CellView =>
+      cellView(tree(1, { note: '2026-12-03' }), column('note', 'x', type), context())
+    expect(day('text')).toEqual(value('2026-12-03'))
+    expect(day('date')).toEqual(value('03.12.2026'))
+    expect(day('computed')).toEqual(value('03.12.2026'))
   })
 })
 

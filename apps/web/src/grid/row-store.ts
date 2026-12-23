@@ -9,7 +9,7 @@ import {
   type Pages,
   type Sight,
 } from './pages.ts'
-import type { GridRow, RowSource } from './types.ts'
+import type { GridRow, RowPage, RowSource } from './types.ts'
 
 // Reads the rows of one list as the person moves through it. One request at a time, and none is given
 // up on the way: its answer is kept, for a request that was dropped would still hold one of the few
@@ -64,12 +64,20 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   let sight: Sight | null = null
   let asking = false
   let asked = 0
+  /** Goes up with every refresh: an answer to a question from before says what was, not what is. */
+  let turn = 0
+  let counting = 0
+  /** A page beyond the end was asked for: nothing more is until it is known where the list ends. */
+  let isEndLost = false
   let snapshot = seenOf(state)
   const listeners = new Set<() => void>()
 
   function seenOf({ pages, counted, end, failed }: State): RowsSeen {
     if (pages.size === 0 && before !== undefined) return { ...before, stale: true, failed }
-    const read = Math.max(0, ...[...pages].map(([page, rows]) => page * PAGE_ROWS + rows.length))
+    const ends = [...pages].map(([page, { length }]) =>
+      length > 0 ? page * PAGE_ROWS + length : 0,
+    )
+    const read = Math.max(0, ...ends)
     return {
       total:
         end ??
@@ -91,10 +99,19 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   const isRead = (page: number): boolean => state.pages.has(page) && !state.old.has(page)
 
   function wanted(): number | null {
-    if (sight === null || state.failed || asked >= MOST_AT_ONCE) return null
+    if (sight === null || state.failed || isEndLost || asked >= MOST_AT_ONCE) return null
     // Nothing is known of the list yet: it begins at the top, wherever the one before was left.
     if (state.pages.size === 0) return 0
     return nextPage(isRead, sight, snapshot.total)
+  }
+
+  /** Null also when it throws: nothing may be left waiting for an answer that does not come. */
+  async function answerOf<T>(question: () => Promise<T | null>): Promise<T | null> {
+    try {
+      return await question()
+    } catch {
+      return null
+    }
   }
 
   async function ask(): Promise<void> {
@@ -102,24 +119,47 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     if (page === null) return
     asking = true
     asked += 1
-    const answer = await source.rows({ offset: page * PAGE_ROWS, limit: PAGE_ROWS })
+    const mine = turn
+    const answer = await answerOf(() => source.rows({ offset: page * PAGE_ROWS, limit: PAGE_ROWS }))
     asking = false
+    if (mine === turn) take(page, answer)
+    void ask()
+  }
+
+  function take(page: number, answer: RowPage | null): void {
     if (answer === null) {
       change({ failed: true })
       return
     }
+    // Another list begins at its top: where the one before was left is looked at no more.
+    if (state.pages.size === 0 && before !== undefined && sight !== null) {
+      sight = { first: 0, end: sight.end - sight.first, way: 1 }
+    }
     const pages = withPage(state.pages, page, answer, sight ?? TOP)
     const old = new Set([...state.old].filter((other) => other !== page && pages.has(other)))
+    if (page > 0 && answer.rows.length === 0) {
+      // The list became shorter, nobody knows by how much. Going back page by page would take minutes.
+      isEndLost = true
+      change({ pages, old })
+      void count(page)
+      return
+    }
     const known = state.end ?? (state.counted === false ? null : state.counted)
     const total = totalAfter(known, page, answer)
     change({ pages, old, end: total === state.counted ? state.end : total })
-    void ask()
   }
 
-  async function count(): Promise<void> {
-    const counted = await source.count()
+  /** `beyond`: a page that was asked for and had nothing; the list ends before it, whatever the count says. */
+  async function count(beyond?: number): Promise<void> {
+    counting += 1
+    const mine = counting
+    const counted = await answerOf(source.count)
+    if (mine !== counting) return
+    isEndLost = false
     // A page that was read since has said where the list ends.
-    change({ counted: counted ?? false })
+    const limit = beyond === undefined ? null : beyond * PAGE_ROWS
+    const end = limit === null ? state.end : counted !== null && counted <= limit ? null : limit
+    change({ counted: counted ?? false, end })
     void ask()
   }
 
@@ -150,11 +190,14 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     },
     refresh: () => {
       asked = 0
+      turn += 1
+      isEndLost = false
       const { first, end } = sight ?? TOP
       const near = [...state.pages].filter(
         ([page]) => page >= pageOf(first) && page <= pageOf(Math.max(first, end - 1)),
       )
-      change({ pages: new Map(near), old: new Set(near.map(([page]) => page)), end: null })
+      const old = new Set(near.map(([page]) => page))
+      change({ pages: new Map(near), old, end: null, failed: false })
       void ask()
       void count()
     },

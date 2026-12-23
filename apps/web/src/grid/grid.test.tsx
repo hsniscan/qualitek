@@ -1,6 +1,12 @@
 import { act } from 'react'
 import { describe, expect, it } from 'vitest'
-import { fakeRows, tree, TREES } from '../test/grid-fixtures.ts'
+import {
+  fakeRows,
+  tree,
+  TREES,
+  type FakeRows,
+  type FakeRowsOptions,
+} from '../test/grid-fixtures.ts'
 import {
   all,
   answer,
@@ -11,6 +17,7 @@ import {
   openGrid,
   press,
   query,
+  resizeGrid,
   rowAt,
   scrollBy,
   setupGrid,
@@ -223,6 +230,66 @@ describe('the cell somebody stands on', () => {
   })
 })
 
+describe('when the list changes', () => {
+  it('the person goes on looking where they look, not where the cell is', async () => {
+    // The record of row 5 stands in row 450 by the time that page is read.
+    const { rows } = await openGrid({ at: (n) => tree(n === 450 ? 5 : n) })
+    click(cellAt(5, 4))
+    scrollBy({ top: 16_000 })
+    await answer(rows)
+    expect(rowAt(450)?.querySelector('[tabindex="0"]')).toBeTruthy()
+    expect(focusIn()).toBe('A5 · Tür')
+    expect(query('.grid-scroller').scrollTop).toBe(16_000)
+  })
+
+  it.each([
+    ['ArrowDown', 'A21'],
+    ['ArrowUp', 'A19'],
+  ])('%s leads on from the place of a record that has gone', async (key, record) => {
+    const { rows, show } = await openGrid({ total: 50 })
+    scrollBy({ top: 600 })
+    await answer(rows)
+    click(cellAt(20, 4))
+    const shorter: FakeRows = fakeRows({ total: 49, at: (n) => tree(n < 20 ? n : n + 1) })
+    show(shorter)
+    await answer(shorter)
+    press(key)
+    expect(focusIn()).toBe(`${record} · Tür`)
+  })
+})
+
+describe('when rows could not be read', () => {
+  const upTo = (end: number): FakeRowsOptions => ({
+    total: 1_000,
+    rows: (offset, limit) =>
+      offset >= end
+        ? null
+        : { rows: Array.from({ length: limit }, (_, i) => tree(offset + i)), hasMore: true },
+  })
+
+  it('nothing covers the rows that are there: the line under the table says it', async () => {
+    const { rows } = await openGrid(upTo(100))
+    expect(all('.grid-message')).toHaveLength(0)
+    expect(text('.grid-further')).toContain('Sonraki satırlar okunamadı.')
+    // Come to where they are missing, it is said there.
+    scrollBy({ top: 3_800 })
+    await answer(rows)
+    expect(text('.grid-message p')).toBe('Satırlar okunamadı.')
+    expect(all('.grid-further')).toHaveLength(0)
+    scrollBy({ top: 0 })
+    expect(all('.grid-message')).toHaveLength(0)
+    expect(cellAt(0, 2).textContent).toBe('A0')
+  })
+
+  it('it can be tried again from the line too', async () => {
+    const { rows } = await openGrid(upTo(100))
+    const before = rows.asked.length
+    click(query('.grid-further button'))
+    await answer(rows)
+    expect(rows.asked).toHaveLength(before + 1)
+  })
+})
+
 describe('with the keyboard', () => {
   it('is one stop of Tab', async () => {
     await openGrid()
@@ -283,6 +350,22 @@ describe('with the keyboard', () => {
     expect(focusIn()).toMatch(/^A0 · /)
     for (let i = 0; i < 6; i += 1) press('PageUp', { altKey: true })
     expect(query('.grid-scroller').scrollLeft).toBe(0)
+  })
+
+  it('Home brings the beginning of the row into sight; an arrow into a frozen column does not', async () => {
+    await openGrid({ room: { width: 700 } })
+    click(cellAt(0, 3))
+    press('End')
+    const far = query('.grid-scroller').scrollLeft
+    expect(far).toBeGreaterThan(500)
+    press('Home')
+    expect(query('.grid-scroller').scrollLeft).toBe(0)
+    press('End')
+    press('Home', { ctrlKey: true })
+    expect(query('.grid-scroller').scrollLeft).toBe(0)
+    press('End')
+    click(cellAt(0, 1))
+    expect(query('.grid-scroller').scrollLeft).toBe(far)
   })
 
   it('draws the active cell also when the table is scrolled away from its column', async () => {
@@ -436,6 +519,16 @@ describe('on a phone', () => {
     )
     click(key)
     expect(text('.grid-active')).toBe('Koru: Koru 0, Sıra: S1, Ağaç no: A3')
+  })
+
+  it('the focus stays in the table when the frozen columns become one', async () => {
+    await openGrid()
+    click(cellAt(3, 0))
+    resizeGrid({ width: 360 })
+    expect(query('.grid-scroller').classList.contains('is-merged')).toBe(true)
+    expect(document.activeElement).toBe(cellAt(3, 0))
+    press('ArrowDown')
+    expect(document.activeElement).toBe(cellAt(4, 0))
   })
 })
 

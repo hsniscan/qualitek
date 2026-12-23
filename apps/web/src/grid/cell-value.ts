@@ -91,15 +91,30 @@ function rawValue({ values }: GridRow, column: GridColumn): unknown {
   return rest.length === 0 ? value : throughLinks(value, rest)
 }
 
-/** The values of the linked records under a name, for as long as the path goes on. */
-function throughLinks(value: unknown, path: readonly string[]): unknown {
-  if (!isValues(value) || !Array.isArray(value['items'])) return undefined
-  const [name = '', ...rest] = path
-  const found = value['items']
+interface Collected {
+  readonly found: readonly unknown[]
+  /** On any of the links on the way: what is behind it is not told, and that there is something is. */
+  readonly hasHidden: boolean
+}
+
+/** The values of the linked records under a name, through as many links as the path has. */
+function collect(value: unknown, [name = '', ...rest]: readonly string[]): Collected {
+  if (!isValues(value) || !Array.isArray(value['items'])) return { found: [], hasHidden: false }
+  const inside = (value['items'] as readonly unknown[])
     .map((item) => own(own(item, 'values'), name))
     .filter((one) => one !== undefined && one !== null)
-  const hasHidden = value['hasHidden'] === true
-  if (rest.length > 0) return throughLinks(found[0], rest)
+  const further =
+    rest.length > 0
+      ? inside.map((one) => collect(one, rest))
+      : [{ found: inside, hasHidden: false }]
+  return {
+    found: further.flatMap(({ found }) => found),
+    hasHidden: value['hasHidden'] === true || further.some(({ hasHidden }) => hasHidden),
+  }
+}
+
+function throughLinks(value: unknown, path: readonly string[]): unknown {
+  const { found, hasHidden } = collect(value, path)
   return hasHidden || found.length > 1 ? { several: found, hasHidden } : found[0]
 }
 
@@ -125,6 +140,8 @@ function numberText(value: number, locale: Locale, unit: string | undefined): st
   return format.format(style === 'percent' ? value / 100 : value)
 }
 
+/** What is worked out has no type of its own. */
+const DATED: ReadonlySet<string> = new Set(['date', 'computed'])
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 const days = new Map<string, Intl.DateTimeFormat>()
 /** A day belongs to no zone: it is written as it was typed, wherever the reader sits. */
@@ -155,14 +172,27 @@ function momentText(value: string, locale: Locale): string {
   return format.format(date)
 }
 
-function choiceOf(value: unknown, column: GridColumn, { locale, lists }: CellContext): CellView {
+/** `more`: there is something beside it that this person may not see. */
+const valueView = (text: string, hasHidden: boolean, tone?: Tone): CellView => ({
+  kind: 'value',
+  text,
+  ...(tone === undefined ? {} : { tone }),
+  ...(hasHidden ? { more: true } : {}),
+})
+
+function choiceOf(
+  value: unknown,
+  hasHidden: boolean,
+  column: GridColumn,
+  { locale, lists }: CellContext,
+): CellView {
   const options = lists[column.list ?? ''] ?? []
-  const chosen = (Array.isArray(value) ? value : [value]).filter(isText)
-  if (chosen.length === 0) return EMPTY
+  // Of several linked records each may have several.
+  const chosen = [value].flat(2).filter(isText)
+  if (chosen.length === 0) return hasHidden ? CLOSED : EMPTY
   const found = chosen.map((id) => options.find((option) => option.id === id))
   const text = chosen.map((id, at) => labelText(found[at]?.label ?? {}, locale, id)).join(', ')
-  const tone = TONES[(found.length === 1 ? found[0]?.color : undefined) ?? '']
-  return { kind: 'value', text, ...(tone === undefined ? {} : { tone }) }
+  return valueView(text, hasHidden, TONES[(found.length === 1 ? found[0]?.color : undefined) ?? ''])
 }
 
 /** A person, a party or a linked record: by the name the server gave it. */
@@ -176,7 +206,8 @@ function nameOf(value: unknown, { t }: CellContext): string | null {
   return null
 }
 
-function scalarText(value: unknown, column: GridColumn, context: CellContext): string | null {
+/** Never empty: something is there, also where its form is not known here. */
+function scalarText(value: unknown, column: GridColumn, context: CellContext): string {
   const { t, locale } = context
   if (typeof value === 'boolean') return t(value ? 'grid_yes' : 'grid_no')
   if (typeof value === 'number') {
@@ -184,7 +215,8 @@ function scalarText(value: unknown, column: GridColumn, context: CellContext): s
     return column.unit === undefined || column.unit === '%' ? text : `${text} ${column.unit}`
   }
   if (isText(value)) {
-    if (column.type === 'date' || DAY.test(value)) return dayText(value, locale)
+    // A text that looks like a day is a text: what somebody typed is not written another way.
+    if (DATED.has(column.type)) return dayText(value, locale)
     return column.type === 'datetime' ? momentText(value, locale) : value
   }
   const [from, to] = [own(value, 'from'), own(value, 'to')]
@@ -194,7 +226,7 @@ function scalarText(value: unknown, column: GridColumn, context: CellContext): s
       to: numberText(to, locale, undefined),
     })
   }
-  return nameOf(value, context)
+  return nameOf(value, context) ?? t('grid_unshown')
 }
 
 function listView(
@@ -203,12 +235,9 @@ function listView(
   column: GridColumn,
   context: CellContext,
 ): CellView {
-  const text = list
-    .map((one) => scalarText(one, column, context))
-    .filter((one) => one !== null)
-    .join(', ')
+  const text = list.map((one) => scalarText(one, column, context)).join(', ')
   if (text === '') return hasHidden ? CLOSED : EMPTY
-  return { kind: 'value', text, ...(hasHidden ? { more: true } : {}) }
+  return valueView(text, hasHidden)
 }
 
 export function cellView(row: GridRow, column: GridColumn, context: CellContext): CellView {
@@ -216,13 +245,15 @@ export function cellView(row: GridRow, column: GridColumn, context: CellContext)
   const value = rawValue(row, column)
   if (value === undefined || value === null || value === '') return EMPTY
   const several = own(value, 'several') ?? own(value, 'items')
-  if (column.type === 'choice') return choiceOf(several ?? value, column, context)
-  if (Array.isArray(value)) return listView(value, false, column, context)
-  if (Array.isArray(several)) {
-    return listView(several, own(value, 'hasHidden') === true, column, context)
+  const hasHidden = own(value, 'hasHidden') === true
+  if (column.type === 'choice') return choiceOf(several ?? value, hasHidden, column, context)
+  const list = several ?? value
+  if (!Array.isArray(list)) return valueView(scalarText(value, column, context), false)
+  // Rows of a table inside the record: a cell says how many, the page of the record shows them.
+  if (column.type === 'table' && list.length > 0) {
+    return valueView(context.t('grid_rows_inside', { n: list.length }), hasHidden)
   }
-  const text = scalarText(value, column, context)
-  return text === null || text === '' ? EMPTY : { kind: 'value', text }
+  return listView(list, hasHidden, column, context)
 }
 
 /** The same in words, for a screen reader and the line under the table; null: the cell is empty. */
