@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { build, type Rolldown } from 'vite'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { writeTr } from './grid/write/messages-write.ts'
 import { messages } from './messages.ts'
 
 // The production build in memory: what a browser would be handed (decision 0015, sections 2 and 6).
@@ -42,6 +43,15 @@ describe('production build', () => {
     const bytes = fonts.reduce((sum, name) => sum + (files.get(name)?.length ?? 0), 0)
     expect(bytes).toBeGreaterThan(0)
     expect(bytes).toBeLessThanOrEqual(MAX_FONT_BYTES)
+  })
+
+  // They come with the table (decision 0024): nobody waits for them on the first page.
+  it('does not load what reads a cell with the first page', () => {
+    const first = [...text('index.html').matchAll(/(?:src|href)="\/([^"]+\.js)"/g)].map(
+      (match) => match[1] ?? '',
+    )
+    expect(first.length).toBeGreaterThan(0)
+    for (const name of first) expect(text(name), name).not.toContain(writeTr.dash_is_not_empty)
   })
 
   it('shows the system font until Manrope arrives', () => {

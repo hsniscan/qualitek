@@ -3,8 +3,7 @@
  * party or a file exists is not known here: asks.ts.
  */
 import type { JsonValue } from '@qualitek/definition'
-import { jsonEqual } from '@qualitek/definition'
-import { isObject } from '@qualitek/definition/json'
+import { isObject, jsonEqual } from '@qualitek/definition/json'
 import type { FieldCode } from './errors.ts'
 import { rowId } from './ids.ts'
 import { numberProblem, oneZero } from './numbers.ts'

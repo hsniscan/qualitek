@@ -10,7 +10,7 @@ Sunucu tarafı karar 0019'dadır (rota 4 ile 10, sürüm, `requestId`, hata kodl
 
 **Dosyalarda bulunan ve tasarımı belirleyen üç şey:**
 
-1. **Hücrede kaynakçının numarası yazar, anahtarı değil.** Kaynakçının anahtarı otomatik sicildir (`WLD-0001`), sahada anıldığı ad numarasıdır (`K-014`). 5-0b bunu tanımdaki `show` ile kapatır (`docs/03`, "Kaydın sahadaki adı"): sütun bağın kendisidir (`welders[0]`), görünen de aranan da o alandır. Karar 0025 numarayı anahtar yaparsa `show` da gerekmez. Bu karar ikisinden hangisi olduğunu bilmez: "hedefin sahadaki adı" der.
+1. **Hücrede bağlanan kaydın anahtarı yazar, aranan da odur.** Kaynakçının anahtarı proje numarasıdır (`welder_no`, "Kaynakçı no"; aday T001, geçince K-014; eski numara `key_history` ile bulunur), sütun bağın kendisidir (`welders[0]`). Arama karar 0019'un anahtar aramasıdır; tanıma ayrı bir "görünen ad" (`show`) eklenmedi.
 2. **Tarayıcı, alanın kurallarını bilmiyor.** `viewDefinition` sütunun adını ve tipini verir; zorunlu mu, kaç ondalık, yazılabilir mi demez. Ham tanım da gönderilmez (karar 0014 §9). §7 bunu kapatır.
 3. **Kaynak giren herkes izometri açamaz.** Hazır rollerde kaynağı proje yöneticisi, kalite mühendisi, inspektör ve inşaat mühendisi açar; izometri ve spool'u yalnız ilki ile sonuncusu. Olmayan izometriyi kendiliğinden açmak bu yüzden olmaz (§5).
 
@@ -57,8 +57,8 @@ Metinden değere çeviren tek bir saf işlev vardır: `readCell(metin, sütun, d
 | --- | --- | --- |
 | Metin | Olduğu gibi | Kırpma ve yasak karakterler motorundur |
 | Uzun metin | Hücrenin üstünde açılan geniş kutu | Alt+Enter satır atlar |
-| Sayı | `7,11` ve `7.11` ikisi de aynıdır | **Tek ayraç her zaman ondalıktır:** `1.250` bin iki yüz elli değil 1,25'tir. Binlik ayraç yalnız iki ayraç birlikteyse ya da aynı ayraç birden çok kez geçiyorsa anlaşılır (`1.234,5`; `1.234.567`). Birimi yazmak serbesttir (`6 in`, `6"`, `%10`) |
-| Kesir (birimi `in` olan sayı) | `3/4`, `1 1/2`, `1-1/2` | Kayda ondalık geçer: 0,75 ve 1,5; hücrede de öyle görünür. İnç alanlarında üç basamak tutulur ki `3/8` (0,375) ve `1/8` (0,125) kaybolmasın (§7, S5) |
+| Sayı | `7,11` ve `7.11` ikisi de aynıdır | **Tek ayraç her zaman ondalıktır:** `1.250` bin iki yüz elli değil 1,25'tir. Binlik ayraç yalnız iki ayraç birlikteyse ya da aynı ayraç birden çok kez geçiyorsa anlaşılır (`1.234,5`; `1.234.567`). Yalnız `12.000` gibi yazım (Türkçe ekranda noktalı, İngilizcede virgüllü, üç sıfırla biten) sorulur: tablo on iki bini böyle gösterir, tek ayraç kuralı ise 12 okurdu (`ambiguous_number`). Birimi yazmak serbesttir (`6 in`, `6"`, `%10`) |
+| Kesir (birimi `in` olan sayı) | `3/4`, `1 1/2`, `1-1/2` | Kayda ondalık geçer: 0,75 ve 1,5; hücrede de öyle görünür. İnç alanlarında üç basamak tutulur ki `3/8` (0,375) ve `1/8` (0,125) kaybolmasın (§7, S5). Üç basamağa sığmayan kesir (`1/16`) yuvarlanmaz, reddedilir; payı paydasından büyük olan (`11/2`) da: 1 1/2 mi, 5 1/2 mi bilinmez |
 | Tarih | `23.12.2026`, `23/12/26`, `23.12`, `23122026`, `2026-12-23` | Gün her zaman öndedir, iki dilde de. Yıl yazılmazsa **bugüne en yakın** olanı alınır: ocakta yazılan `30.12` geçen yılındır, aralıkta yazılan `15.01` gelecek yılındır. "Bugün" projenin günüdür |
 | Seçim | Yazdıkça süzülen liste; kısaltma ya da ad (`bw`, `alın`) | Yazılanla **tam eşleşen kod ya da ad her zaman öne geçer**; yoksa vurgulu olan Enter ya da Tab ile yazılır. Pasif seçenek çıkmaz, hücrede duran pasif değer kalır. Çoklu seçimde kutular |
 | Evet / hayır | Aynı liste | `e`, `h`, `1`, `0` |
@@ -73,7 +73,7 @@ Metinden değere çeviren tek bir saf işlev vardır: `readCell(metin, sütun, d
 
 ### 3. Bağ hücresi: kaynakçı, izometri, WPS
 
-Hücreye yazılan metin değil, bağlanan kaydın kendisidir: kaynakçının numarası sonradan düzeltilirse bütün kaynaklarda düzelir. Ötesini okuyan sütun (`iso.revision`) yalnız okunur. Hedefin sahadaki adı boşsa hücrede anahtarı yazar; dolu bir sıra boş görünmez (`docs/03`).
+Hücreye yazılan metin değil, bağlanan kaydın kendisidir: kaynakçının numarası sonradan düzeltilirse bütün kaynaklarda düzelir. Ötesini okuyan sütun (`iso.revision`) yalnız okunur. Hücrede bağlanan kaydın anahtarı yazar; dolu bir sıra boş görünmez.
 
 **Enter, yazılanı arar; listeden kendiliğinden seçmez** (taslak 1). Bağ, taraf ve kişi hücresinde listede vurgulu satır **yoktur**:
 
@@ -105,7 +105,7 @@ Kaynakçıda proje numarası tek kişiye aittir (proje sahibi, 23 Aralık 2026).
 - **Bağlı arama bekler:** izometri hücresi aranırken ya da kaydedilirken spool'a yazılan metin, izometrinin sonucunu bekler; izometri reddedilirse o da bekler. Yoksa eski izometrinin SP-01'i bağlanırdı.
 - **Kapalı sıra** (`hiddenSlots`): kişinin görmediği bir kaynakçı duruyordur; hücre "Kapalı" yazar ve kilitlidir.
 
-**İzometri ile spool uyuşmalıdır; kuralı sunucu koyar** (`link_mismatch`, §7). Yalnız ekran sorsaydı yapıştırma, Excel, geri alma ve spool'un kendi izometrisinin değişmesi yakalanmazdı. Ekran bu koddan soru üretir: "SP-01, ISO-1001'indir. Spool boşaltılsın mı?" (Boşalt / Vazgeç); ikisi tek istekte yazılır. Proje sahibi ikisinin ayrı olabildiğini söylerse kural rette değil uyarıda kalır (soru 2).
+**İzometri ile spool uyuşmalıdır; kuralı sunucu koyar** (`link_mismatch`, §7). Yalnız ekran sorsaydı yapıştırma, Excel, geri alma ve spool'un kendi izometrisinin değişmesi yakalanmazdı. Ekran bu koddan soru üretir: "SP-01, ISO-1001'indir. Spool boşaltılsın mı?" (Boşalt / Vazgeç); ikisi tek istekte yazılır.
 
 **WPS'in sahibi.** Sahip sütunu boş gelir. Ana yüklenici seçilince liste "Bu belgeyi bütün taşeronlar görecek" yazar; var olan belgenin sahibi ona çevrilirken onay istenir (karar 0020 §3, `docs/05`). Ekran bunu tanımdaki `party_access.shared` yazımından öğrenir (`write.shares`, §7), WPS adını bilmez.
 
@@ -238,7 +238,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 - `with`: o alana **bağlı** değerler. 26. satırda izometri ISO-1014 yapılınca, kişinin dokunmadığı hat, alan, spool, boru sınıfı, akışkan, çap ve kalınlık boşalır. Yoksa hepsi ISO-1013'ünki olarak kaydolurdu; boru sınıfı NDT oranını belirler ve eğik yazı bunu fark ettirmez.
 - Hatalı değer taşınmaz; aranmakta olan, sonucu gelince taşınır.
 - `next`: sondaki sayının bir fazlası, basamak sayısı korunarak (`W09` sonra `W10`, `W099` sonra `W100`). Sayıyla bitmeyen numarada **ve tamir satırına benzeyen numarada** (`W04R1`; sonekler tanımdaki `derive`'dan, 6c) boş gelir: `W04R2` önermek sahte tamir satırı doğururdu. Öneridir, sunucu dolu numarayı reddeder.
-- Malzeme ve heat numarası, tarih, WPS ve kaynakçı **gelmez**: yanlış taşınan heat numarasını kimse fark etmez (soru 3).
+- Malzeme ve heat numarası, tarih, WPS ve kaynakçı **gelmez**: yanlış taşınan heat numarasını kimse fark etmez.
 - `new_row` yazmayan tabloda satır boş açılır. Kişinin göremediği ya da yazamadığı alan taşınmaz ve cevapta adı geçmez. Kaydı başkalarına açan firma alanı (`shares`) `carry` listesine yazılamaz; doğrulayıcı reddeder.
 - Dar roldeki kişinin firması kendisidir: motor yazar, ekran baştan gösterir ve kilitler (`create.preset`).
 
@@ -273,7 +273,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 | S1 | Yazılabilen sütunda `write`: `{ "field": "sides.heat_no", "item": "side_1", "required": false, "max": 500 }`. Sıralı bağda `"field": "welders", "slot": 0`. Sınırlar motorun derlenmiş alanından: `decimals`, `min`, `max`, `pattern`, `many`, `key` (numaranın parçası), `shares`. Kişi hiçbir kayıtta yazamıyorsa `write` yoktur. Görünümde `create`: `{ "carry", "next", "suffixes", "preset", "missing" }`, yalnız açabilene ve yalnız onun gördüğü alanlarla | 6-3a |
 | S2 | Listede ve yazma cevabında satır başına `can` | 5-4b (planlı) |
 | S3 | Yazma istekleri isteğe bağlı `columns` alır, kaydı **liste biçiminde** döndürür. Kişiye kapanmış sütun yazmayı reddettirmez, yalnız cevapta olmaz | **5-4a, 5-4b** |
-| S4 | `options`: `describe` alanları, listede de `with`; arama hedefin sahadaki adında ve anahtarında | 5-3b'ye ek |
+| S4 | `options`: `describe` alanları, listede de `with`; arama hedefin anahtarında (karar 0019), kaynakçıda ayrıca satırdaki firmanın numarasında (karar 0025) | 5-3b'ye ek |
 | S5 | Şema: `describe`, `new_row`; iki doğrulayıcı, `docs/03`, bozma testleri; paketlerde ikisi ve inç alanlarında `decimals: 3` | 6-3a |
 | S6 | `person` ve `person_changed` | **5-4a, 5-4b** (5-5 ve 5-6 da) |
 | S7 | `link_mismatch` | **5-4a, 5-4b** |
@@ -291,7 +291,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 
 Bozma testleri: `person` sorulmaz ya da tekrar aramasından sonra sorulur; tekrar cevabı yalnız sürüm taşır; `link_mismatch` yalnız tekli yazmada sorulur; bağımlıda sorulmaz; değişmeyen eski uyumsuzluk yazmayı durdurur; kapalı sütun yazmayı 400 ile reddeder ya da adıyla döner.
 
-Eski sürümle kurulmuş projede `show` yoktur: kaynakçı sicil numarasıyla görünür ve aranır. İlk gerçek proje yeni sürümlerden sonra açılmalıdır.
+Eski sürümle kurulmuş projede kaynakçının anahtarı sicil numarasıdır: öyle görünür ve öyle aranır. İlk gerçek proje yeni sürümlerden sonra açılmalıdır.
 
 ### 8. 6-5'i engellememek için
 
@@ -326,16 +326,16 @@ Eski sürümle kurulmuş projede `show` yoktur: kaynakçı sicil numarasıyla g�
 | Kaynakçı numarası tek kişiye mi ait | Evet, projede eşsizdir; numarayı ana firmanın kaynak mühendisi verir. Aday kaynakçı deneme numarası (T001) taşır, geçince kaynakçı numarası alır | §3; kuralı karar 0025 |
 | Ayrılmış ya da aday kaynakçı yazılırsa | Ayrılmış yazılabilir, ama kaynak tarihi ayrılma tarihinden sonra olamaz: ret. Aday yazılamaz: ret | §3; kuralı karar 0025 |
 | Çap nasıl yazılır | `3/4` diye yazılabilir, kayda 0,75 geçer. `3/8` ayrıca söylenmedi: üç basamak tutulur | §2 |
+| Peş peşe girişte önceki satırdan ne gelir | "Önerdiğin gibi ilerle": firma, alan, hat, izometri, spool, tip, atölye/saha, çap, et kalınlığı, boru sınıfı ve akışkan gelir, numara bir artar; heat numarası, tarih, WPS ve kaynakçı gelmez | §5 |
+| Kaynağın izometrisi ile spool'unun izometrisi ayrı olabilir mi | Olamaz, sunucu reddeder (`link_mismatch`). **Bunu ayrıca adıyla onaylamadı;** "önerdiğin gibi ilerle" sözüne dayanır | §3 |
 
-## Bekleyen sorular
+## Varsayılanla ilerlenen sorular
 
-Cevap gelene kadar öneri uygulanır; 6-3b'yi hiçbiri durdurmaz.
+Sorulmadı ya da ayrıca cevaplanmadı; öneri uygulanır, proje sahibi değiştirebilir.
 
-1. **Yeni kaynakları kim, nerede giriyor?** A: ofiste, bilgisayarda; telefonda hücre düzeltilir ve tek tük kaynak eklenir. B: sahada, telefon ya da tabletle de elli kaynak peş peşe girilir. **Öneri A.**
-2. **Bir kaynağın izometrisi ile spool'unun izometrisi ayrı olabilir mi?** Örnek: kaynak ISO-1002'de yazılı, ama bağlı olduğu spool ISO-1001'in. **Öneri: olamaz,** program reddeder. Oluyorsa (örneğin iki izometriyi birleştiren saha kaynağı) yalnız uyarır.
-3. **Peş peşe girişte önceki satırdan ne gelsin?** Örnek: ISO-1013, SP-02, 8 inç, W06'yı kaydettiniz ve Enter'a bastınız. Yeni satırda izometri, spool, çap, kalınlık, boru sınıfı, akışkan, hat, alan, firma, kaynak tipi ve atölye/saha dolu, numara W07 olarak gelir; tarih, WPS, heat numarası ve kaynakçı boş gelir. **Bu liste doğru mu?**
-4. **Listede olmayan izometriyi, kaynağı giren kişi açabilsin mi?** Bugün proje yöneticisi ve inşaat mühendisi açar; kalite mühendisi ve inspektör açamaz. **Öneri: böyle kalsın;** her firma "Roller" ekranından değiştirebilir.
-5. **Kaynak tarihine yarın ya da sonrası yazılırsa uyarsın mı?** **Öneri: uyarsın, engellemesin.** Ayrı küçük bir iştir, 6-3'ü bekletmez.
+1. **Yeni kaynakları kim, nerede giriyor?** Ofiste, bilgisayarda; telefonda hücre düzeltilir ve tek tük kaynak eklenir.
+2. **Listede olmayan izometriyi, kaynağı giren kişi açabilsin mi?** Bugünkü gibi proje yöneticisi ve inşaat mühendisi açar; her firma "Roller" ekranından değiştirebilir.
+3. **Kaynak tarihine yarın ya da sonrası yazılırsa?** Uyarır, engellemez. Ayrı küçük bir iştir, 6-3'ü bekletmez.
 
 Dört resim onaya sunulur: yazarken, hata olunca, yeni kaynak, telefon. Orada sorulacak: yazılamayan hücrelerin açık gri olması uygun mu?
 
@@ -357,38 +357,40 @@ Dört resim onaya sunulur: yazarken, hata olunca, yeni kaynak, telefon. Orada so
 
 | Dosya | Ne |
 | --- | --- |
-| `libs/engine/src/records/model/web.ts`, `package.json` içinde `"./records"` | `checkValue`, `FIELD_CODES`, `FieldCode`, `LIMITS` ve alan tipleri. Veri tabanı ve tanım doğrulayıcısı bu girişten gelmez: `values.ts` bugün `jsonEqual` işlevini doğrulayıcıyı da taşıyan girişten alıyor, hafif girişe (`@qualitek/definition/json`) taşınır |
+| `libs/engine/src/records/model/web.ts`, `package.json` içinde `"./records"` | `checkValue`, `FIELD_CODES`, `LIMITS`, `foldKey`, `cleanText`, `plainNumber` ve alan tipi. Veri tabanı ve tanım doğrulayıcısı bu girişten gelmez (`web-entry.test.ts`): `jsonEqual` hafif girişe (`@qualitek/definition/json`) taşındı |
 | `apps/web/package.json` | `@qualitek/engine` iş alanı bağımlılığı; dışarıdan yeni bağımlılık yoktur |
-| `apps/web/src/grid/write/read-cell.ts` (gerekirse `read-number.ts`, `read-date.ts`) | `readCell(metin, kural, { locale, today })` |
-| `apps/web/src/grid/write/refusal-text.ts`, `messages-write.ts` | §4'teki bütün kodların iki dilde cümlesi |
+| `apps/web/src/grid/write/read-cell.ts` | `readCell(metin, kural, { locale, today, now })`; sayı `read-number.ts`, gün `read-day.ts`, seçenek `match-options.ts`, kural tipi `cell-rule.ts` |
+| `edit-text.ts` | Hücre düzenlemeye açılınca kutuya yazılan metin: okuyucunun tersi, binlik ayraçsız ve birimsiz. Tablonun **gösterdiği** metin (`12.000`) kutuya konmaz |
+| `refusal-text.ts`, `messages-write.ts` | §4'teki bütün kodların iki dilde cümlesi. `messages.ts` içine katılmaz: ilk açılışta yüklenmesin |
 
 ```ts
 type CellRule = {
-  type: string; unit?: string; required: boolean; many?: boolean
+  type: string; unit?: string; required: boolean; many?: boolean; inKey?: boolean
   decimals?: number; min?: number; max?: number; pattern?: string
   options?: readonly { id: string; label: Label; active: boolean }[]
 }
 type ReadCell =
-  | { kind: 'value'; value: JsonValue | null }  // null: boşalt
+  | { kind: 'value'; value: CellValue | null }  // null: boşalt
   | { kind: 'lookup'; text: string }            // bağ, taraf, kişi
-  | { kind: 'refused'; code: FieldCode | 'dash_is_not_empty' | 'ambiguous_option' }
+  | { kind: 'refused'; code: FieldCode | 'dash_is_not_empty' | 'ambiguous_option' | 'ambiguous_number' }
 ```
 
 - Kural nesnesi `viewDefinition` cevabına bağlı değildir (`write` 6-3a'da gelir); testte uydurma kurallarla sınanır.
 - `readCell` değeri üretir ve `checkValue` işlevinden geçirir; `required` boş metinde sorulur.
 - `today` dışarıdan verilir (projenin günü). İşlev saate, ağa ve React'a bakmaz.
-- İleti işlevi `refusalText(kod, { t, locale, column, rule })`: örnek doğru yazımı da verir ("Örnek: 30.11.2026"). Reddedilen değer iletide geçmez. `Record<Kod, MessageKey>` olduğu için eksik kod derlenmez. Karar 0025'in kodları o karar yazılınca eklenir.
+- İleti işlevi `refusalText(kod, { locale, rule, target })`: örnek doğru yazımı da verir ("Örnek: 30.11.2026 ya da 30.11"). Reddedilen değer iletide geçmez. Eksik kod derlenmez. Karar 0025'in kodları o karar yazılınca eklenir.
+- **Boyu:** okuyucu, iletiler ve motorun girişi birlikte 25 KB, sıkıştırılmış 9,1 KB. Bugün hiçbir sayfa çağırmadığı için derlenmiş siteye girmez; 6-3c onu tablo ekranıyla birlikte, ilk açılıştan ayrı yüklemelidir (6-1c-1 tabloyu ayrı parçaya koyar).
 
 **Girmez:** kuyruk, `base`, çakışma, sekme deposu, düzenleyici, tuşlar, `viewDefinition` değişikliği, sunucu.
 
 **Kabul:**
 
-- [ ] §2 tablosunun her satırı iki dilde; `1.250`, `1.234,5`, `1.234.567`, `6"`, `%10`, `1-1/2`, `3/8`, `0/0`; yılsız tarih yıl dönümünde iki yönde; 29 Şubat, 31 Kasım; iki haneli yıl.
-- [ ] Tam eşleşen kod, onunla başlayan ötekinden önce gelir (`bw` ile `bwr`); iki adla eşleşen metin `ambiguous_option` alır, ilki seçilmez.
-- [ ] Rastgele metinde ve bütün tiplerde: sonuç ya `checkValue`'nun kabul ettiği bir değer ya da bir koddur; işlev hata fırlatmaz.
-- [ ] Bir değerin tabloda **gösterilen** metni (6-1b, `cell-value.ts`) okununca aynı değeri verir, iki dilde: F2 ile açıp Enter'a basmak değeri değiştirmez.
-- [ ] Derlenmiş sitede veri tabanı ve tanım doğrulayıcısı kodu yoktur; paket sıkıştırılmış en çok 10 KB büyür.
-- [ ] Bozmalar: tek nokta binlik sayılır; ay öne alınır; yılsız tarih hep bu yıla yazılır; kesir yuvarlanır; `-` sessizce siler; eksik ileti kodu.
+- [x] §2 tablosunun her satırı iki dilde; `1.250`, `1.234,5`, `1.234.567`, `6"`, `%10`, `1-1/2`, `3/8`, `0/0`; yılsız tarih yıl dönümünde iki yönde; 29 Şubat, 31 Kasım; iki haneli yıl.
+- [x] Tam eşleşen kod, onunla başlayan ötekinden önce gelir (`bw` ile `bwr`); iki adla eşleşen metin `ambiguous_option` alır, ilki seçilmez.
+- [x] Rastgele metinde ve bütün tiplerde: sonuç ya sunucunun aynen kabul ettiği bir değer ya da bir koddur; işlev hata fırlatmaz. Rastgele değerde okuyucu ile sunucunun `checkWrite` denetimi aynı kabulü ve aynı reddi verir (`same-as-server.test.ts`).
+- [x] Hücreyi açıp Enter'a basmak değeri değiştirmez, iki dilde: `editText` yazar, `readCell` aynı değeri okur.
+- [x] Motorun girişi veri tabanı ve tanım doğrulayıcısı kodu taşımaz; sıkıştırılmış 10 KB'nin altındadır.
+- [x] Bozmalar: tek nokta binlik sayılır; ay öne alınır; yılsız tarih hep bu yıla yazılır; kesir yuvarlanır; `-` sessizce siler; ileti yanlış sınırı söyler.
 
 ### Kabul ölçütleri
 
@@ -518,17 +520,17 @@ Tuş gecikmesi `bench/grid/run.ts` içinde, 100.000 satır ve 93 sütunda, gerç
 | Y1 | §4 "Bekleyen değer" | `base`, göndermeden önce karşılaştırma; tekrar cevabı değer taşır |
 | Y2 | §4 "Kimin adına", §7 | `person`, `person_changed` |
 | Y3 | §3 | Bağ listesinde kendiliğinden vurgu yok; taslak 1 ve 4 |
-| Y4 | §3, §7 | `link_mismatch` sunucuda, bağımlılarda da; bağlı arama bekler; soru 2 |
+| Y4 | §3, §7 | `link_mismatch` sunucuda, bağımlılarda da; bağlı arama bekler |
 | Y5 | §5 | `carry` içinde `with` |
 | O1 | §4 "Kuyruk" | Yola çıkan gövde donar |
 | O2 | §4 "Okuma yazmayı ezmez" | Yazarken sıra değişmez; sonraki sayfa geriden istenir |
 | O3 | §5 | Onay kuralı, anahtar hücreleri, `next` ve tamir soneki, hatalı değer taşınmaz |
 | O4 | §4 "Yazılan nerede durur" | 12 saat, tek sahip, çıkış sorusu, açık kutu, yalnız metin ve kimlik |
-| O5 | §3 | `show` ile kapandı (`docs/03`): boşsa anahtar görünür |
+| O5 | §3 | Kapandı: hücrede anahtar yazar, anahtar boş olamaz |
 | O6 | §3, §7 | `expects` kaldırıldı; `describe` okuma yetkisi ister; `create` yalnız görünen alanlar |
 | O7 | §4 "Başkası değiştirmişse" | Araya giren söylenir; aynı grup öğesinde sorulur |
 | O8 | §4 "Hangi cevapta ne olur" | Tablo |
-| D1, D2, D4, D5, D6, D7, D8 | §1, §3, §4, §7 | İşlendi; D8 yalnız WPS gibi aynı numaralı kayıtlarda |
+| D1, D2, D4, D5, D6, D7, D8 | §1, §3, §4, §7 | İşlendi; D8 aynı numaralı WPS'lerde ve aynı firma numarasını taşıyan kaynakçılarda |
 | Parçalar | "Parçalar" | 6-3b ikiye bölündü; 5-4a ve 5-4b'ye ölçüt; saf motor girişi |
 
-**Katılmadığımız: D3** (metin birinin sicili, ötekinin numarasıysa `many`). `docs/03` sırayı koydu: önce sahadaki ad, bulunamazsa anahtar. Numara projede eşsiz olduğu için ad tek kişiyi bulur ve kişi hücrede onu yazmıştır; araya "hangisi" sorusu koymak yalnız kimsenin yazmadığı bir numara biçiminde işe yarardı. Karar 0025 numarayı anahtar yaparsa soru bütünüyle kalkar.
+**D3** (metin birinin bir numarası, ötekinin öteki numarasıysa): sıra bellidir, önce proje numarası, bulunamazsa satırdaki firmanın numarası. Aynı adımda iki kişi çıkarsa sorulur (§3).
