@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { messages } from '../messages.ts'
-import { ACCOUNT_B, account, projectSummary, type AccountFixture } from '../test/fixtures.ts'
+import {
+  ACCOUNT_B,
+  account,
+  deletedProject,
+  projectSummary,
+  type AccountFixture,
+  type DeletedProjectFixture,
+} from '../test/fixtures.ts'
 import {
   click,
   fakeApi,
@@ -43,10 +50,13 @@ const shared = account({
   projects: [project(100, 'Çizim Ofisi'), project(101, 'Eski Liman', true)],
 })
 
-async function openHome(accounts: readonly AccountFixture[]): Promise<FakeApi> {
+async function openHome(
+  accounts: readonly AccountFixture[],
+  deletedProjects: readonly DeletedProjectFixture[] = [],
+): Promise<FakeApi> {
   const api = fakeApi({
     'GET /api/auth/me': ok({ user }),
-    'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts }),
+    'GET /api/projects': ok({ canCreateAccount: true, deletedProjects, accounts }),
   })
   await mountApp(api, { path: '/' })
   return api
@@ -111,6 +121,17 @@ describe('finding a project', () => {
     expect(said()).toBe('')
     expect(rowsOf(getContainer())).toHaveLength(10)
     expect(getContainer().querySelectorAll('details.collapsed')).toHaveLength(1)
+  })
+})
+
+describe('the deleted projects', () => {
+  it('are left out while something is searched for', async () => {
+    await openHome([own(20)], [deletedProject()])
+    expect(getContainer().textContent).toContain('Silinen Saha')
+    await search('Saha 1')
+    expect(getContainer().textContent).not.toContain('Silinen Saha')
+    await search('')
+    expect(getContainer().textContent).toContain('Silinen Saha')
   })
 })
 

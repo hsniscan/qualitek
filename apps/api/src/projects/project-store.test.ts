@@ -250,24 +250,24 @@ describe('deleting, opening again and the list of the deleted', () => {
   const until = new Date('2027-01-22T11:05:00.000Z')
 
   it('calls app_project_delete with parameters only and passes the written name as it is', async () => {
-    const db = fakeDb([{ outcome: 'deleted', restore_until: until }])
+    const db = fakeDb([{ outcome: 'deleted', restore_until: until, changed: true }])
     const result = await createPgProjectStore(db).deleteProject({ ...args, name: ' Proje  Bir ' })
-    expect(result).toEqual({ outcome: 'deleted', restoreUntil: until })
+    expect(result).toEqual({ outcome: 'deleted', restoreUntil: until, changed: true })
     expect(db.calls).toEqual([
       {
-        text: 'select outcome, restore_until from public.app_project_delete($1, $2, $3, $4)',
+        text: 'select outcome, restore_until, changed from public.app_project_delete($1, $2, $3, $4)',
         values: [KEY, A, P, ' Proje  Bir '],
       },
     ])
   })
 
   it('calls app_project_restore with parameters only', async () => {
-    const db = fakeDb([{ outcome: 'restored', code_dropped: true }])
+    const db = fakeDb([{ outcome: 'restored', code_dropped: true, changed: false }])
     const result = await createPgProjectStore(db).restoreProject(args)
-    expect(result).toEqual({ outcome: 'restored', codeDropped: true })
+    expect(result).toEqual({ outcome: 'restored', codeDropped: true, changed: false })
     expect(db.calls).toEqual([
       {
-        text: 'select outcome, code_dropped from public.app_project_restore($1, $2, $3)',
+        text: 'select outcome, code_dropped, changed from public.app_project_restore($1, $2, $3)',
         values: [KEY, A, P],
       },
     ])

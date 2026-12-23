@@ -34,6 +34,8 @@ export interface ProjectTrashOptions {
 export const TRASH_WORDING: ErrorWording = { limit_reached: 'project_restore_no_room' }
 
 export const DELETED_HEADING = 'deleted-projects-heading'
+/** Of the card with the projects of a company account. */
+export const ACCOUNT_PROJECTS_HEADING = 'account-projects-heading'
 export const projectNameId = (projectId: string): string => `project-${projectId}-name`
 
 /** Deleting a project and opening it again, from any page that lists them (decision 0026). */
@@ -84,7 +86,8 @@ export function useProjectTrash(options: ProjectTrashOptions): ProjectTrash {
             : t('project_restore_done', { name }),
           shown: true,
         })
-        focusOn(projectNameId(project.id))
+        // An archived one is behind a closed heading and not drawn: then the card it is in.
+        focusOn(projectNameId(project.id), ACCOUNT_PROJECTS_HEADING)
         return result
       })
     },

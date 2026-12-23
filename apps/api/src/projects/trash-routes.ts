@@ -74,8 +74,9 @@ export function projectTrashRoutes(app: Hono<AuthEnv>, deps: TrashDeps): void {
       store.deleteProject(args),
     )
     if (result.outcome !== 'deleted') return sendError(c, DELETE_REFUSALS[result.outcome])
-    // Opening it again clears the row: only the log says who deleted it and who opened it.
-    logger.info('project deleted', { userId, accountId, projectId })
+    // Opening it again clears the row: only the log says who deleted it and who opened it. Somebody
+    // who asked after it was done did neither.
+    if (result.changed) logger.info('project deleted', { userId, accountId, projectId })
     return c.json(ok({ restoreUntil: result.restoreUntil.toISOString() }))
   })
 
@@ -90,7 +91,7 @@ export function projectTrashRoutes(app: Hono<AuthEnv>, deps: TrashDeps): void {
       store.restoreProject(args),
     )
     if (result.outcome !== 'restored') return sendError(c, RESTORE_REFUSALS[result.outcome])
-    logger.info('project restored', { userId, accountId, projectId })
+    if (result.changed) logger.info('project restored', { userId, accountId, projectId })
     return c.json(ok({ codeDropped: result.codeDropped }))
   })
 }

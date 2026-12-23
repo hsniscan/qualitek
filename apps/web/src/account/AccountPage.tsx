@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
 import type { AccountPeopleClient } from '../api/account-people-client.ts'
 import type { AuthUser } from '../api/auth-client.ts'
 import type { Account, DeletedProject } from '../api/projects-client.ts'
@@ -14,6 +14,7 @@ import type { AccountsStore } from '../projects/use-accounts.ts'
 import {
   DELETED_HEADING,
   useProjectTrash,
+  type ProjectTrash,
   type TrashClient,
 } from '../projects/use-project-trash.ts'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
@@ -61,12 +62,20 @@ export function AccountPage(props: AccountPageProps): ReactElement {
   }, [invalidate])
   const owned = !closed && account?.role === 'owner' ? account : null
   useDocumentTitle(documentTitle(t, owned?.name ?? t('company_account_label')))
+  // Held here: what was done is still said when the list cannot be read again afterwards.
+  const renewPeopleRef = useRef<() => void>(() => undefined)
+  const onChanged = useCallback(() => {
+    renewPeopleRef.current()
+  }, [])
+  const { locale } = props.user
+  const trash = useProjectTrash({ t, locale, client: props.projects, store, onChanged })
 
   if (state.kind === 'error') {
     // Also after a project was deleted or opened again: what was here is known to be out of date.
     return (
       <>
         <BackLink t={t} top />
+        <TrashMessages t={t} trash={trash} />
         <LoadError t={t} error={state.error} onRetry={reload} />
       </>
     )
@@ -74,7 +83,9 @@ export function AccountPage(props: AccountPageProps): ReactElement {
   if (owned !== null) {
     const all = state.kind === 'ready' ? state.deletedProjects : []
     const deleted = all.filter((project) => project.accountId === accountId)
-    return <OwnedAccount {...props} {...{ account: owned, deleted, onClosed }} />
+    return (
+      <OwnedAccount {...props} {...{ account: owned, deleted, onClosed, trash, renewPeopleRef }} />
+    )
   }
   if (closed || account !== undefined) return <AccountNotFound t={t} />
   return (
@@ -89,19 +100,23 @@ interface OwnedAccountProps extends AccountPageProps {
   readonly account: Account
   readonly deleted: readonly DeletedProject[]
   readonly onClosed: () => void
+  readonly trash: ProjectTrash
+  /** Set here to what reads the people again. */
+  readonly renewPeopleRef: RefObject<() => void>
 }
 
 function OwnedAccount(props: OwnedAccountProps): ReactElement {
-  const { t, user, client, projects, store, account, deleted, onClosed } = props
+  const { t, user, client, account, deleted, onClosed, trash, renewPeopleRef } = props
   const { locale } = user
   const status = ACCOUNT_STATUS[account.status]
   const load = useCallback(() => client.accountPeople(account.id), [client, account.id])
   const { loaded, refresh, retry } = useLoaded(load)
   // The people say which projects they are in: a deleted one is not one of them.
-  const onChanged = useCallback(() => {
-    void refresh({ keep: true })
-  }, [refresh])
-  const trash = useProjectTrash({ t, locale, client: projects, store, onChanged })
+  useEffect(() => {
+    renewPeopleRef.current = () => {
+      void refresh({ keep: true })
+    }
+  }, [renewPeopleRef, refresh])
   const { asked, ask } = trash
   // Takes the focus once a project has gone there.
   const deletedHeading = useRef<HTMLHeadingElement>(null)

@@ -36,7 +36,7 @@ test('the owner deletes a project and opens it again; a subcontractor reads what
     await expectPage(page, ACCOUNT)
     await button(card(page, 'Projeler'), 'Sil').click()
     const dialog = page.getByRole('dialog', { name: title })
-    await expect(dialog).toContainText('Projede 2 kişi ve 1 taraf var.')
+    await expect(dialog).toContainText('Projede 2 kişi ve 1 firma var.')
     await expect(button(dialog, 'Projeyi sil')).toBeDisabled()
     const field = dialog.getByRole('textbox', { name: 'Silmek için projenin adını yazın' })
     await field.fill('Kuzey')
