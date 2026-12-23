@@ -66,17 +66,23 @@ export const LIST_DEFINITION = change(
 const COMPILED = compileAccess(LIST_DEFINITION)
 export const LIST_MODELS = compileRecords(LIST_DEFINITION)
 
-export const listAccess = (roles: readonly string[], more: Partial<AccessPerson>): Access =>
-  effectiveAccess(COMPILED, person(roles, more))
+export const listAccess = (
+  roles: readonly string[],
+  more: Partial<AccessPerson>,
+  compiled = COMPILED,
+): Access => effectiveAccess(compiled, person(roles, more))
 
 export interface Lister {
   readonly access: Access
   readonly userId: string
+  /** Of another definition than LIST_DEFINITION. */
+  readonly models?: typeof LIST_MODELS
 }
 
-const readerOf = (world: World, { access, userId }: Lister): Parameters<typeof listRecords>[1] => ({
-  ...{ access, userId, models: LIST_MODELS, at: world },
-})
+const readerOf = (
+  world: World,
+  { access, userId, models = LIST_MODELS }: Lister,
+): Parameters<typeof listRecords>[1] => ({ access, userId, models, at: world })
 
 /** `bin`: the deleted records. */
 export function grantsOf(

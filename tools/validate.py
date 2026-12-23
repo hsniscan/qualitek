@@ -10,7 +10,8 @@ Usage: python3 validate.py <definition.json> [--schema <schema.json>] [--role-me
    workflow steps/states, views, templates, metrics, settings, rules; rollup
    sources, 'link.<through field>' and 'count_distinct' fields, '{method}' as a
    group-item value; rollup/computed cycles; rule trigger cycles; workflow role coverage;
-   menu entries; bilingual labels; value types in conditions (tools/value_types.py); role access
+   menu entries; bilingual labels; value types in conditions (tools/value_types.py); what a list can be
+   filtered by (tools/list_conditions.py); role access
    to modules and records, and separation of duty (tools/role_access.py; exact with --role-members);
    field lists and actions of roles (tools/role_fields.py), hidden fields given away by fields worked out from
    them (tools/visibility_checks.py), names of the engine (tools/engine_fields.py), party access of record types and the
@@ -23,6 +24,7 @@ Exit code 0 when no errors, 1 otherwise.
 import argparse, json, os, re, sys
 
 from engine_fields import ENGINE_FIELDS, RESERVED_NAMES, actor_fields
+from list_conditions import check_list_condition
 from lookup_writes import check_item_lists, check_prefer, check_row, check_written
 from lookups import check_lookup
 from party_access import check_party_access, check_role_scopes
@@ -1219,10 +1221,10 @@ class Validator:
                     self.try_resolve(f"{w}.filters", rt, fl)
                 for c in v.get("sort", []):
                     self.try_resolve(f"{w}.sort", rt, c.lstrip("-"), places_only=True)
-                if v.get("where"):
-                    self.check_condition(f"{w}.where", v["where"], rt, Ctx(this=rt))
-                for i, sf in enumerate(v.get("saved_filters", [])):
-                    self.check_condition(f"{w}.saved_filters[{i}]", sf.get("where"), rt, Ctx(this=rt))
+                filters = [(f"{w}.saved_filters[{i}]", sf.get("where")) for i, sf in enumerate(v.get("saved_filters", []))]
+                for fw, cond in [*([(f"{w}.where", v["where"])] if v.get("where") else []), *filters]:
+                    self.check_condition(fw, cond, rt, Ctx(this=rt))
+                    check_list_condition(self, fw, cond, rt)
                 for e in v.get("export", []):
                     if e.startswith("template:"):
                         tp = self.templates.get(e[9:])

@@ -8,6 +8,8 @@ import { createHash } from 'node:crypto'
 import { canonicalJson } from '@qualitek/definition'
 import type { AccessModel, AccessStep, JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, entries, get, isObject, isString, str, strings } from '@qualitek/definition/json'
+import { isListable } from '../records/model/condition.ts'
+import { conditionReader } from '../records/model/read-as.ts'
 import { defOf, inOneLine, labelOf, stepNames } from './column-names.ts'
 import type { Label, StepName } from './column-names.ts'
 import type { CompiledMenu, MenuProblem, ViewFault } from './menu-compile.ts'
@@ -84,6 +86,7 @@ interface Context {
   readonly model: AccessModel
   readonly nameOf: (step: AccessStep) => StepName
   readonly tables: ReadonlyMap<string, readonly string[]>
+  readonly conditionOf: ReturnType<typeof conditionReader>
 }
 
 /** A column as the view lists it, a group taken apart. */
@@ -232,9 +235,11 @@ function savedFilters(
   view: JsonValue,
 ): { readonly saved: readonly SavedFilter[]; readonly unreadable: readonly string[] } {
   const all = arr(get(view, 'saved_filters')).map((item) => {
-    const paths = conditionPaths(get(item, 'where') ?? null)
+    const where = get(item, 'where') ?? null
+    const paths = conditionPaths(where)
     const fields = fieldsAt(ctx, type, paths ?? [])
-    const readable = paths !== null && !fields.includes(null)
+    const runs = isListable(ctx.conditionOf(type, where))
+    const readable = paths !== null && !fields.includes(null) && runs
     const filter = { id: savedId(item), label: labelOf(item), paths: paths ?? [] }
     return { readable, filter: { ...filter, needs: needsOf(fields) } }
   })
@@ -361,6 +366,7 @@ export function compileTables(
     model,
     nameOf: stepNames(definition),
     tables: ruleTables(definition, model),
+    conditionOf: conditionReader(definition, model),
   }
   const grids = modules.flatMap(({ id: module, views }) =>
     views.filter(({ type }) => type === 'grid').map(({ id }) => ({ module, id })),

@@ -2,6 +2,7 @@
 import { at, e, LABEL, list, savedFilter } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj } from './break-case-helpers.ts'
 import { okViewDescription } from './break-cases-descriptions.ts'
+import { okListFilters } from './break-cases-lists.ts'
 import { okPlaces } from './break-cases-places.ts'
 import { okRuleTable } from './break-cases-readings.ts'
 import { okSlots } from './break-cases-slots.ts'
@@ -444,5 +445,10 @@ export const POSITIVE_CASES: readonly DefinitionCase[] = [
     description:
       'rate_lookup finds rows by equal, listed and ranged criteria and prefers the highest rate',
     apply: okRuleTable,
+  },
+  {
+    id: 'ok_list_filters',
+    description: 'ready filters by a moment with its zone, a day, today, a setting that is a list',
+    apply: okListFilters,
   },
 ]

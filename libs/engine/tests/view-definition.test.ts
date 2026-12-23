@@ -291,17 +291,18 @@ describe('what the definition says and nobody gets', () => {
       { id: 'of_others', label: named('a'), where: { related: 'doc', where: {} } },
       { id: 'of_nothing', label: named('b'), where: { field: 'nope', is: 1 } },
       { id: 'half', label: named('c'), where: { any: [dear.where, { field: 'nope', is: 1 }] } },
+      { id: 'of_itself', label: named('e'), where: { field: 'cost', gt: 'this.pace' } },
       { label: named('d') },
       dear,
     ]
     const problems = problemsOf({ saved_filters })
-    expect(problems.slice(0, 3)).toEqual(
-      ['of_others', 'of_nothing', 'half'].map((id) =>
+    expect(problems.slice(0, 4)).toEqual(
+      ['of_others', 'of_nothing', 'half', 'of_itself'].map((id) =>
         lost(`saved_filters: ${id}`, 'unreadable_filter'),
       ),
     )
-    expect(problems).toHaveLength(4)
-    expect(problems[3]).toMatchObject({
+    expect(problems).toHaveLength(5)
+    expect(problems[4]).toMatchObject({
       part: expect.stringMatching(/^saved_filters: f_[0-9a-f]{12}$/) as unknown,
     })
     expect(shown(withJobView({ saved_filters })).saved).toHaveLength(1)

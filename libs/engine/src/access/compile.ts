@@ -168,7 +168,7 @@ export function compileAccess(source: JsonObject): CompiledAccess {
     ),
     steps: asked.steps,
   }
-  const { menu, problems } = compileMenu(definition, read)
+  const { menu, problems } = compileMenu(definition, asked, read)
   const views = compileTables(definition, asked, menu)
   return Object.freeze({
     modules,

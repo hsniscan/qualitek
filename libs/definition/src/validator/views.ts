@@ -3,6 +3,7 @@ import { listOfStrings, pyStr, sortedStrings, truthy } from '../json/py.ts'
 import { arr, get, has, isObject, isString, obj, strings } from '../json/value.ts'
 import type { JsonObject, JsonValue, Maybe } from '../json/value.ts'
 import { checkCondition } from './conditions.ts'
+import { checkListCondition } from './list-conditions.ts'
 import { isActor } from './model.ts'
 import { checkReadsAs } from './reads-as.ts'
 import { resolve, ResolveError, quietResolve, resolveShown, tryResolve } from './resolve.ts'
@@ -139,6 +140,11 @@ export function checkViews(v: State): void {
   }
 }
 
+function checkFilter(v: State, w: string, where: Maybe, rt: string): void {
+  checkCondition(v, w, where, rt, { this: rt })
+  checkListCondition(v, w, where, rt)
+}
+
 function checkGrid(v: State, w: string, view: JsonObject, rt: string): void {
   checkColumns(v, `${w}.columns`, rt, get(view, 'columns'))
   checkPlacesOnce(v, `${w}.columns`, arr(get(view, 'columns')))
@@ -146,10 +152,9 @@ function checkGrid(v: State, w: string, view: JsonObject, rt: string): void {
   for (const fl of arr(get(view, 'filters'))) tryResolve(v, `${w}.filters`, rt, pyStr(fl))
   for (const c of arr(get(view, 'sort')))
     resolveShown(v, `${w}.sort`, rt, pyStr(c).replace(/^-+/, ''))
-  if (truthy(get(view, 'where')))
-    checkCondition(v, `${w}.where`, get(view, 'where'), rt, { this: rt })
+  if (truthy(get(view, 'where'))) checkFilter(v, `${w}.where`, get(view, 'where'), rt)
   arr(get(view, 'saved_filters')).forEach((sf, i) => {
-    checkCondition(v, `${w}.saved_filters[${String(i)}]`, get(sf, 'where'), rt, { this: rt })
+    checkFilter(v, `${w}.saved_filters[${String(i)}]`, get(sf, 'where'), rt)
   })
   for (const e of strings(get(view, 'export'))) {
     if (!e.startsWith('template:')) continue

@@ -79,11 +79,8 @@ function comparedWith(to: Operand, { read, clock }: Surroundings): readonly Comp
       return [{ value: clock.today, is: 'day' }]
     case 'day':
       return [{ value: to.value, is: 'day' }]
-    case 'fixed': {
-      const { value } = to
-      const values = value === null ? [] : isArray(value) ? value : [value]
-      return values.map((one) => ({ value: one, is: 'other' }))
-    }
+    case 'fixed':
+      return to.value === null ? [] : [{ value: to.value, is: 'other' }]
     case 'field': {
       const values = severalOf(read(to.path), to.as)
       return values === UNKNOWN ? null : values.map((value) => ({ value, is: kindOf(to.as) }))

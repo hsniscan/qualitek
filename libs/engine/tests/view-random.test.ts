@@ -51,11 +51,11 @@ interface ReadyFilter {
 }
 
 function readyFilter(next: Random, name: string): ReadyFilter {
-  const [a, b, value] = [pick(next, PATHS), pick(next, PATHS), pick(next, FIELDS.job)]
-  const first = chance(next, 0.3) ? { field: a, is: `this.${value}` } : { field: a, is_not: null }
+  const [a, b] = [pick(next, PATHS), pick(next, PATHS)]
+  const first = chance(next, 0.3) ? { field: a, in: ['x', 'y'] } : { field: a, is_not: null }
   const two = { [pick(next, ['all', 'any'])]: [first, { not: { field: b, is: 'x' } }] }
   const [where, paths] = chance(next, 0.5) ? [first, [a]] : [two, [a, b]]
-  return { label: named(name), where, paths: 'is' in first ? [...paths, value] : paths }
+  return { label: named(name), where, paths }
 }
 
 interface Table {

@@ -158,7 +158,6 @@ describe('value types (known limit a)', () => {
       { field: 'piping_class', in: 'settings.client_hold_piping_classes' },
       { field: 'vt_result', is: ['acc', null] },
       { field: 'weld_no', contains: 'W' },
-      { field: 'fitup_date', lte: 'this.weld_date' },
     ]) {
       expect(lines(filter(where))).toEqual([])
     }

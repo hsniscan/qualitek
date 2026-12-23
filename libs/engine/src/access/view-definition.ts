@@ -57,7 +57,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 1
+export const ANSWER_FORM = 2
 
 /** A table of the menu of this person. */
 export interface OfferedTable {

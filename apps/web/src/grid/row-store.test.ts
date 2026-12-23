@@ -303,6 +303,76 @@ describe('a list that became much shorter', () => {
     expect(rows.asked).toHaveLength(4)
   })
 
+  /** A list some of whose rows were deleted while somebody scrolled: `left` says which are there now. */
+  const shrinking = (): {
+    readonly rows: FakeRows
+    readonly keep: (test: (n: number) => boolean) => void
+    readonly idAt: (row: number) => string | undefined
+  } => {
+    let left = Array.from({ length: 1_000 }, (_, n) => n)
+    const rows = fakeRows({
+      total: 1_000,
+      rows: (offset, limit) => ({
+        rows: left.slice(offset, offset + limit).map((n) => tree(n)),
+        hasMore: offset + limit < left.length,
+      }),
+      count: () => left.length,
+    })
+    return {
+      rows,
+      keep: (test) => {
+        left = left.filter(test)
+      },
+      idAt: (row) => (left[row] === undefined ? undefined : treeId(left[row])),
+    }
+  }
+
+  it('says how many there are, and keeps no row that is gone', async () => {
+    const { rows, keep, idAt } = shrinking()
+    const store = createRowStore(rows)
+    store.look(look(550))
+    await rows.answer()
+    store.look(look(550))
+    await rows.answer()
+    expect(store.seen().rowAt(560)?.id).toBe(treeId(560))
+    keep((n) => n % 2 === 0)
+    store.look(look(980))
+    await rows.answer()
+    expect(store.seen()).toMatchObject({ total: 500, counted: 500 })
+    // where the table scrolls back to, and where the person was before
+    for (const first of [480, 0, 300]) {
+      store.look(look(first))
+      await rows.answer()
+      for (let row = first; row < first + 20; row += 1)
+        expect(store.seen().rowAt(row)?.id).toBe(idAt(row))
+    }
+    expect(store.seen().total).toBe(500)
+    expect([500, 552, 560, 650].map((row) => store.seen().rowAt(row))).toEqual(
+      Array(4).fill(undefined),
+    )
+  })
+
+  it('lets go of what was read before also where a page tells that the list ends in it', async () => {
+    const { rows, keep, idAt } = shrinking()
+    const store = createRowStore(rows)
+    for (const first of [0, 350, 750]) {
+      store.look(look(first))
+      await rows.answer()
+    }
+    keep((n) => n >= 440)
+    store.look(look(510))
+    await rows.answer()
+    expect(store.seen().total).toBe(560)
+    // not even while it is read again
+    expect([5, 355, 755].map((row) => store.seen().rowAt(row))).toEqual(Array(3).fill(undefined))
+    for (const first of [350, 0]) {
+      store.look(look(first))
+      await rows.answer()
+      expect(store.seen().rowAt(first + 5)?.id).toBe(idAt(first + 5))
+    }
+    expect(store.seen().rowAt(755)).toBeUndefined()
+  })
+
   it('ends before the empty page where it cannot be counted, or is counted wrong', async () => {
     for (const again of [null, 30_000]) {
       let isShort = false
