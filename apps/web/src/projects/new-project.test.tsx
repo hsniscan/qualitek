@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fieldErrorKey, messages } from '../messages.ts'
+import { projectSettingsPath } from '../routing/routing.ts'
 import {
   ACCOUNT_A,
   ACCOUNT_B,
@@ -22,6 +23,7 @@ import {
   heading,
   input,
   link,
+  menuProject,
   mountApp,
   networkDown,
   ok,
@@ -162,8 +164,8 @@ describe('new project page', () => {
     const [body] = bodies(api)
     expect(body).toEqual({ id: body?.id, name: 'Kuzey Sahası', code: 'KS-1', timezone: 'UTC' })
     expect(body?.id).toMatch(/^[0-9a-f-]{36}$/)
-    expect(window.location.pathname).toBe(`/projects/${PROJECT_1}`)
-    expect(heading()).toBe(projectDetail().name)
+    expect(window.location.pathname).toBe(projectSettingsPath(PROJECT_1))
+    expect(menuProject()).toBe(projectDetail().name)
     // The list is marked stale, not fetched again until a page shows it.
     expect(api.calledWith('GET /api/projects')).toHaveLength(1)
   })

@@ -18,6 +18,7 @@ import {
   heading,
   input,
   link,
+  menuProject,
   mountApp,
   ok,
   submit,
@@ -47,7 +48,9 @@ describe('signed-in routes', () => {
     ['/', tr.projects_heading],
     ['/accounts/new', tr.account_create],
     [`/accounts/${ACCOUNT_A}/projects/new`, tr.project_new],
-    [`/projects/${PROJECT_1}`, projectDetail().name],
+    [`/projects/${PROJECT_1}/settings`, tr.settings_heading],
+    [`/projects/${PROJECT_1}/m/tiles`, 'Kiremitler'],
+    [`/projects/${PROJECT_1}/m/tiles/tile_board`, 'Kiremitler'],
   ])('%s renders its page and keeps the address', async (path, expected) => {
     await mountApp(signedIn(), { path })
 
@@ -87,9 +90,10 @@ describe('signed-in routes', () => {
     if (projectLink === undefined) throw new Error('no project link')
     expect(projectLink.getAttribute('href')).toBe(`/projects/${PROJECT_1}`)
     await click(projectLink)
-    expect(window.location.pathname).toBe(`/projects/${PROJECT_1}`)
-    expect(heading()).toBe(projectDetail().name)
+    expect(window.location.pathname).toBe(`/projects/${PROJECT_1}/settings`)
+    expect(menuProject()).toBe(projectDetail().name)
 
+    // One step, though the address moved on by itself in between.
     await goBack()
     expect(window.location.pathname).toBe('/')
     expect(heading()).toBe(tr.projects_heading)
@@ -111,8 +115,8 @@ describe('signed-out deep links', () => {
     type(input(tr.password_label), 'correct horse battery')
     await submit(form())
 
-    expect(window.location.pathname).toBe(`/projects/${PROJECT_1}`)
-    expect(heading()).toBe(projectDetail().name)
+    expect(window.location.pathname).toBe(`/projects/${PROJECT_1}/settings`)
+    expect(menuProject()).toBe(projectDetail().name)
   })
 
   it('keeps next when moving from login to register', async () => {

@@ -155,10 +155,56 @@ export const installedProject = (
     ...overrides,
   })
 
+export interface MenuViewFixture {
+  readonly id: string
+  readonly type: string
+  readonly label: Readonly<Record<string, string>>
+}
+
+export interface MenuModuleFixture {
+  readonly id: string
+  readonly discipline: string | null
+  readonly label: Readonly<Record<string, string>>
+  readonly views: readonly MenuViewFixture[]
+}
+
+export interface MenuFixture {
+  readonly disciplines: readonly {
+    readonly id: string
+    readonly label: Readonly<Record<string, string>>
+  }[]
+  readonly modules: readonly MenuModuleFixture[]
+}
+
+/** A made-up name in both languages: "Kule" is "Kule (en)" in English. */
+export const named = (tr: string): Readonly<Record<string, string>> => ({ tr, en: `${tr} (en)` })
+
+/** A made-up module; with one list by its own name unless told otherwise. */
+export const menuModule = (
+  id: string,
+  name: string,
+  discipline: string | null,
+  views: readonly MenuViewFixture[] = [{ id: `${id}_list`, type: 'grid', label: named(name) }],
+): MenuModuleFixture => ({ id, discipline, label: named(name), views })
+
+/** What the packages of CATALOG bring: one line of work with two modules, and a shared one. */
+export const MENU: MenuFixture = {
+  disciplines: [{ id: 'roof', label: named('Çatı') }],
+  modules: [
+    menuModule('tiles', 'Kiremitler', 'roof', [
+      { id: 'tile_list', type: 'grid', label: named('Kiremit listesi') },
+      { id: 'tile_board', type: 'dashboard', label: named('Kiremit özeti') },
+    ]),
+    menuModule('gutters', 'Oluklar', 'roof'),
+    menuModule('visitors', 'Ziyaretçiler', null),
+  ],
+}
+
 export interface ProjectAnswer {
   readonly project: ProjectDetailFixture
   readonly access: typeof access | typeof memberAccess
   readonly install: InstallStateFixture | null
+  readonly menu?: MenuFixture
 }
 
 /** GET /api/projects/:id while setup is pending. */
@@ -176,4 +222,5 @@ export const installedAnswer = (
   project: installedProject(project),
   access,
   install: installState(install),
+  menu: MENU,
 })

@@ -8,6 +8,8 @@ import {
   projectPath,
   projectPeoplePath,
   projectRolesPath,
+  modulePath,
+  projectSettingsPath,
 } from './routing/routing.ts'
 import {
   ACCOUNT_A,
@@ -22,6 +24,7 @@ import {
   form,
   heading,
   input,
+  menuProject,
   mountApp,
   ok,
   setupDom,
@@ -56,9 +59,11 @@ const PAGES = [
   [accountPath(ACCOUNT_A), account().name],
   [newProjectPath(ACCOUNT_A), tr.project_new],
   [accountPeoplePath(ACCOUNT_A), tr.account_people_heading],
-  [projectPath(PROJECT_1), projectDetail().name],
   [projectPeoplePath(PROJECT_1), tr.project_people_heading],
   [projectRolesPath(PROJECT_1), tr.roles_heading],
+  [projectSettingsPath(PROJECT_1), tr.settings_heading],
+  [modulePath(PROJECT_1, 'tiles'), 'Kiremitler'],
+  [modulePath(PROJECT_1, 'tiles', 'tile_board'), 'Kiremitler'],
 ] as const
 
 const address = (): string => `${window.location.pathname}${window.location.search}`
@@ -79,5 +84,25 @@ describe('every address', () => {
     await submit(form())
     expect(address()).toBe(path)
     expect(heading()).toBe(title)
+  })
+
+  // The address of a project leads on to its first page (decision 0017, section 2).
+  it('of a project opens the project', async () => {
+    const path = projectPath(PROJECT_1)
+    await mountApp(fakeApi({ ...routes, 'GET /api/auth/me': ok({ user }) }), { path })
+    expect(address()).toBe(projectSettingsPath(PROJECT_1))
+    expect(menuProject()).toBe(projectDetail().name)
+  })
+
+  it('of a project is where signing in leads back to', async () => {
+    await mountApp(fakeApi({ ...routes, 'POST /api/auth/login': ok({ user }) }), {
+      path: projectPath(PROJECT_1),
+    })
+    expect(address()).toBe(`${PATHS.login}?next=${encodeURIComponent(projectPath(PROJECT_1))}`)
+    type(input(tr.email_label), user.email)
+    type(input(tr.password_label), 'uzun-bir-deneme-parolasi')
+    await submit(form())
+    expect(address()).toBe(projectSettingsPath(PROJECT_1))
+    expect(menuProject()).toBe(projectDetail().name)
   })
 })

@@ -7,6 +7,7 @@ import {
   UNKNOWN_ID,
   account,
   installedAnswer,
+  pendingAnswer,
   projectDetail,
   projectSummary,
 } from './test/fixtures.ts'
@@ -78,7 +79,7 @@ describe('focus on in-app navigation', () => {
     const next = encodeURIComponent(projectPath(PROJECT_1))
     await mountApp(signedIn(), { path: `/login?next=${next}` })
 
-    expect(heading()).toBe(projectDetail().name)
+    expect(heading()).toBe(tr.settings_heading)
     expect(focusedHeading()).toBeNull()
   })
 
@@ -95,7 +96,7 @@ describe('focus on in-app navigation', () => {
     expect(focusedHeading()).toBe(tr.projects_heading)
   })
 
-  it('focuses the project name once the project has loaded', async () => {
+  it('focuses the page a project opens with once the project has loaded', async () => {
     const held = gate()
     await mountApp(signedIn('tr', { [`GET /api/projects/${PROJECT_1}`]: held.handler }), {
       path: '/',
@@ -106,7 +107,7 @@ describe('focus on in-app navigation', () => {
     await click(row)
     expect(focusedHeading()).toBeNull()
     await held.release(ok(installedAnswer()))
-    expect(focusedHeading()).toBe(projectDetail().name)
+    expect(focusedHeading()).toBe(tr.settings_heading)
   })
 
   it('does not take focus from a form field', async () => {
@@ -168,16 +169,19 @@ describe('tab title', () => {
     expect(document.title).toBe(pageTitle(locale, key))
   })
 
-  it.each(['tr', 'en'] as const)('names the project page by the project in %s', async (locale) => {
-    const held = gate()
-    await mountApp(signedIn(locale, { [`GET /api/projects/${PROJECT_1}`]: held.handler }), {
-      path: projectPath(PROJECT_1),
-    })
-    expect(document.title).toBe(pageTitle(locale, 'project_label'))
+  it.each(['tr', 'en'] as const)(
+    'names the page of a waiting project by the project in %s',
+    async (locale) => {
+      const held = gate()
+      await mountApp(signedIn(locale, { [`GET /api/projects/${PROJECT_1}`]: held.handler }), {
+        path: projectPath(PROJECT_1),
+      })
+      expect(document.title).toBe(pageTitle(locale, 'project_label'))
 
-    await held.release(ok(installedAnswer()))
-    expect(document.title).toBe(titleOf(locale, projectDetail().name))
-  })
+      await held.release(ok(pendingAnswer()))
+      expect(document.title).toBe(titleOf(locale, projectDetail().name))
+    },
+  )
 
   it('uses the product name and separator from the messages', () => {
     expect(pageTitle('tr', 'projects_heading')).toBe('Projelerim – Qualitek')

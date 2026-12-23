@@ -49,17 +49,21 @@ Seçenek resimlerindeki giriş kenarı (`#BFC7D8`) kullanılmaz: beyazda 3:1'in 
 
 - 4 piksellik aralık ızgarası; etiketin içindeki nokta aralığı (6) ayrıktır.
 - Köşeler: sayfa ve giriş kartı 24, pencere 18, kart 14 ile 16, düğme, giriş ve menü öğesi 10, durum etiketi 8. Dar ekranda sayfanın ve giriş kartının köşesi 18.
-- Düğme ve giriş yüksekliği 40, dokunmatik ekranda 44; menü öğesi 44; tablo satırı 40; proje satırı en az 60.
-- Gölge yalnız üstte açılan pencerede. Kartlar gölgeyle değil ince çizgiyle ayrılır. Gradyan yok.
+- Düğme ve giriş yüksekliği 40, dokunmatik ekranda 44; menü öğesi 44, projenin menüsünde fareyle 36 (karar 0017 §5: on dört modül 900 piksellik pencereye sığar); tablo satırı 40; proje satırı en az 60.
+- Gölge yalnız sayfanın üstünde açılan pencerede ve listede. Kartlar gölgeyle değil ince çizgiyle ayrılır. Gradyan yok.
 
 ### 4. Kabuk
 
-**Seçim çerçevesi** (karar 0017 §1, parça 2-3): "Projelerim", `/accounts/...` ve oturumlu `/invite` sayfalarında sol menü yoktur. Üstte tek lacivert şerit durur: ürün adı, kişinin dairesi ve adı (e-postası `title` içinde), "Çıkış yap". 900 pikselin altında ad gizlenir, dairesi kalır (ekran okuyucu adı okur); 360'ın altında ürün adının yazısı da gizlenir. İçerik en çok 960 pikseldir ve **ortalıdır**; dar formlar da ortalanır. Aşağıdaki maddeler yalnız projenin içindeki sayfalar içindir ve parça 2-4'te değişir.
+**Seçim çerçevesi** (karar 0017 §1, parça 2-3): "Projelerim", `/accounts/...` ve oturumlu `/invite` sayfalarında sol menü yoktur. Üstte tek lacivert şerit durur: ürün adı, kişinin dairesi ve adı (e-postası `title` içinde), "Çıkış yap". 900 pikselin altında ad gizlenir, dairesi kalır (ekran okuyucu adı okur); 360'ın altında ürün adının yazısı da gizlenir. İçerik en çok 960 pikseldir ve **ortalıdır**; dar formlar da ortalanır.
 
-- Geniş ekranda (en az 900 piksel) solda 228 piksellik menü: üstte ürün adı, projedeyken proje seçici, modüller, "Ortak" başlığı altında ortak modüller; altta kişi (adı, e-postası) ve "Çıkış yap". Bugün menüde yalnız "Projelerim" vardır; proje seçici ve modüller kendi işleriyle gelir, şimdi yer tutucu çizilmez.
-- Dar ekranda menü yukarıda tek satırlık lacivert şerittir; sayfa onun altında yuvarlak üst köşelerle başlar. Kişinin adı ve "Çıkış yap" şeritte kalır; e-posta gizlenir. 600 pikselin altında ürün adının yazısı (işareti kalır, ekran okuyucu adı okur), menü simgesi ve kişi dairesi de gizlenir.
-- Menü öğesi yalnız kendi sayfasında etkin görünür ("Projelerim" yalnız ana sayfada).
-- **Gezinme kuralındaki değişiklik** (karar 0002, `docs/07`): proje ve disiplin seçici üst çubuktan sol menünün başına taşınır, üst çubuk kalkar. Kuralın geri kalanı aynıdır: menüde yalnız modüller, modülün görünümleri sayfa içinde sekme, alt menü yok.
+**Proje kabuğu** (karar 0017 §1, §5, §11, parça 2-4): projenin içindeki sayfalar.
+
+- Geniş ekranda (en az 900 piksel) solda 228 piksellik menü. Yukarıdan aşağı: ürün adı, proje değiştirici, iş kolu (tekse yalnız adı, hiç yoksa satır yok), iş kolunun modülleri, "Ortak" başlığı altında ortak modüller, çizgi, "Kişiler ve davet", "Roller", "Proje ayarları", kişi (e-postası `title` içinde) ve yanında "Çıkış yap" simgesi.
+- Modülün simgesi yoktur, çünkü tanım simge taşımaz; etkin modül zemin rengi ve hardal çubukla gösterilir. Programın kendi üç sayfası simgelidir, etkin olanın simgesi hardaldır.
+- Sığmayan menüde yalnız modüller kayar. Pencere 640 pikselden alçaksa bütün menü birlikte kayar.
+- Dar ekranda menünün yerini tek satırlık lacivert şerit tutar: "Menü" düğmesi, projenin adı, altında firma hesabı ve iş kolu. "Menü" aynı menüyü, öğeleri 44 piksel olarak, bütün ekranı kaplayan panelde açar. Sayfa şeridin altında yuvarlak üst köşelerle başlar.
+- Proje değiştirici, iş kolu listesi ve sığmayan sekmelerin "Diğer"i beyaz, gölgeli bir listede açılır. Telefonda ve alçak pencerede liste menünün içinde yer açar.
+- **Gezinme kuralındaki değişiklik** (karar 0002, `docs/07`): üst çubuk yoktur; menüde modüller ve çizginin altında projenin yönetimi durur, modülün görünümleri sayfa içinde sekmedir, alt menü yoktur.
 - Kayıt tablosu gibi geniş ekranlarda sayfa bütün genişliği kullanır; form ve okuma sayfaları en çok 960 pikseldir ve sola yaslanır.
 
 ### 5. Bileşenler

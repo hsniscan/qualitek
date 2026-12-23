@@ -59,10 +59,10 @@ describe('the way to the page', () => {
     ['edit', true],
     ['view', true],
     ['none', false],
-  ] as const)('is on the project page for somebody who may %s: %s', async (definition, there) => {
+  ] as const)('is in the menu for somebody who may %s: %s', async (definition, there) => {
     const permissions = { definition, manageRoles: false, modules: [], actions: {} }
     await open({ ...memberAccess, permissions })
-    expect(link(tr.roles_open)?.getAttribute('href')).toBe(
+    expect(link(tr.roles_heading)?.getAttribute('href')).toBe(
       there ? `/projects/${PROJECT_1}/roles` : undefined,
     )
   })

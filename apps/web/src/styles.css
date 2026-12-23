@@ -69,6 +69,8 @@
   /* Sizes. */
   --control-height: 40px;
   --menu-item-height: 44px;
+  /* In the menu of a project: fourteen modules fit a 900 pixel window (decision 0017, section 5). */
+  --module-item-height: 36px;
   --menu-width: 228px;
   --reading-width: 960px;
 
@@ -88,5 +90,6 @@
 @media (pointer: coarse) {
   :root {
     --control-height: 44px;
+    --module-item-height: 44px;
   }
 }

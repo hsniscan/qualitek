@@ -137,6 +137,7 @@ describe('colour tokens', () => {
   it('draws inputs and secondary buttons with the strong border', () => {
     expect(rule('.input-row input')).toContain('var(--color-border-strong)')
     expect(rule('.button-secondary')).toContain('var(--color-border-strong)')
+    expect(values('.pick', 'border')).toEqual(['1px solid var(--color-frame-border)'])
   })
 
   it('gives status labels at least 4.5:1 on their own background (text, WCAG 1.4.3)', () => {
@@ -255,7 +256,19 @@ describe('colour tokens', () => {
     ['.menu-item:hover', 'background', 'color-frame-active'],
     ['.locale-switch button', 'color', 'color-frame-text-2'],
     ['.locale-switch button:hover', 'background', 'color-frame-active'],
-    ['.account-email', 'color', 'color-frame-text-2'],
+    ['.menu-group', 'color', 'color-frame-text-3'],
+    ['.menu-note', 'color', 'color-frame-text-2'],
+    ['.bar', 'color', 'color-frame-text'],
+    ['.pick', 'color', 'color-frame-text'],
+    ['.pick-small', 'color', 'color-frame-text-2'],
+    ['.popover', 'background', 'color-surface'],
+    ['.popover-item', 'color', 'color-text'],
+    ['.popover-item[aria-current]', 'color', 'color-accent'],
+    ['.popover-item[aria-current]', 'background', 'color-selected'],
+    ['.tab > a', 'color', 'color-text-2'],
+    ['.tab > a[aria-current]', 'color', 'color-accent'],
+    ['.archived-strip', 'color', 'color-neutral'],
+    ['.archived-strip', 'background', 'color-neutral-bg'],
     ['.strip', 'color', 'color-frame-text'],
     ['.project-detail', 'color', 'color-text-2'],
     ['.page-note', 'color', 'color-text-2'],
@@ -322,24 +335,38 @@ describe('layout the browser alone can show, held to its rules', () => {
     expect([...widths]).toEqual([WIDE])
   })
 
-  it('lets a low window scroll the frame, and keeps a failed sign-out in view', () => {
-    expect(values('.frame', 'overflow-y', WIDE)).toEqual(['auto'])
+  it('scrolls the modules alone, in a low window the whole menu, and keeps a failed sign-out in view', () => {
+    expect(values('.menu-modules', 'overflow-y')).toEqual(['auto'])
+    const LOW = '@media (height < 640px)'
+    for (const whole of ['.frame', '.menu-panel']) {
+      expect(values(whole, 'overflow-y', LOW), whole).toEqual(['auto'])
+    }
+    expect(values('.menu-modules', 'overflow', LOW)).toEqual(['visible'])
     expect(values('.content > .alert:first-child', 'position', WIDE)).toEqual(['sticky'])
   })
 
   it('cuts long names and emails instead of widening the frame', () => {
-    for (const selector of ['.account-name', '.account-email', '.strip-name']) {
+    for (const selector of [
+      '.account-name',
+      '.menu-item-name',
+      '.pick-name',
+      '.pick-small',
+      '.strip-name',
+    ]) {
       expect(values(selector, 'overflow'), selector).toEqual(['hidden'])
       expect(values(selector, 'text-overflow'), selector).toEqual(['ellipsis'])
+    }
+    // Without this a flex child would not become narrower than its text.
+    for (const selector of ['.account-name', '.menu-item-name', '.pick-text', '.strip-name']) {
       expect(values(selector, 'min-width'), selector).toEqual(['0'])
     }
   })
 
-  it('leaves the product name to screen readers where only its sign fits', () => {
-    const narrow = rules.filter(({ selectors }) => selectors.includes('.frame .brand-name'))
-    expect(narrow).toHaveLength(1)
-    expect(narrow[0]?.declarations.has('display')).toBe(false)
-    expect(narrow[0]?.declarations.get('clip-path')).toEqual(['inset(50%)'])
+  it('gives a module the height of the drawings with a mouse, and of a finger everywhere else', () => {
+    expect(tokens).toMatch(/:root \{[^}]*--module-item-height: 36px/)
+    expect(tokens).toMatch(/@media \(pointer: coarse\) \{[^}]*--module-item-height: 44px/)
+    expect(values('.menu-item', 'min-height')).toEqual(['var(--module-item-height)'])
+    expect(values('.menu-panel', '--module-item-height')).toEqual(['var(--menu-item-height)'])
   })
 
   // The circle beside it is for the eye only: without its text the person would have no name here.
@@ -404,9 +431,9 @@ describe('layout the browser alone can show, held to its rules', () => {
     ])
   })
 
-  it('gives a shadow to the dialog only', () => {
+  it('gives a shadow only to what opens over the page', () => {
     const shadowed = rules.filter(({ declarations }) => declarations.has('box-shadow'))
-    expect(shadowed.flatMap(({ selectors }) => selectors)).toEqual(['.dialog'])
+    expect(shadowed.flatMap(({ selectors }) => selectors)).toEqual(['.dialog', '.popover'])
   })
 
   it('never asks for the thin weight', () => {
@@ -436,7 +463,10 @@ describe('focus', () => {
     expect(rule(':focus-visible')).toContain('outline: 3px solid var(--focus-color)')
     expect(tokens).toContain('--focus-color: var(--color-accent)')
     expect(rule('.auth-card')).toContain('--focus-color: var(--color-accent)')
-    expect(rule('.frame')).toContain('--focus-color: var(--color-frame-accent)')
+    for (const place of ['.frame', '.menu-panel[open]', '.bar']) {
+      expect(values(place, '--focus-color'), place).toEqual(['var(--color-frame-accent)'])
+    }
+    expect(values('.popover', '--focus-color')).toEqual(['var(--color-accent)'])
     expect(rule('.strip')).toContain('--focus-color: var(--color-frame-accent)')
     expect(rule('.auth-page')).toContain('--focus-color: var(--color-frame-accent)')
   })

@@ -10,8 +10,10 @@ import {
   card,
   expectPage,
   expectPath,
+  expectProject,
   link,
   linkField,
+  menu,
   press,
   registerOnScreen,
   row,
@@ -70,8 +72,8 @@ test('the first parties and an invitation, whose link is seen once and kept nowh
   await register(owner, person('Davet Eden'))
   const project = await openProject(owner, { account: 'İlk Yapı', project: 'İlk Proje' })
   await page.goto(`/projects/${project.projectId}`)
-  await link(page, 'Kişiler').click()
-  await expectPage(page, 'Projedeki kişiler')
+  await link(menu(page), 'Kişiler ve davet').click()
+  await expectPage(page, 'Kişiler ve davet')
 
   await expect(card(page, 'Taraflar')).toContainText('Bu projeye henüz taraf eklenmedi.')
   await addPartyOnScreen(page, 'Örnek Ana Yüklenici', 'Ana yüklenici')
@@ -100,8 +102,11 @@ test('the first parties and an invitation, whose link is seen once and kept nowh
   await expect(waiting).toBeVisible()
   await expect(card(page, 'Davet bağlantısı')).toBeHidden()
   expect(key.isIn(await page.content()), 'the link is shown again').toBe(false)
-  await link(page, 'Projeye dön').click()
-  await expectPage(page, 'İlk Proje')
+  await expectProject(page, 'İlk Proje')
+  await link(menu(page), 'Proje ayarları').click()
+  await expectPage(page, 'Proje ayarları')
+  // A party and an invitation: the page knows that the installation can no longer be undone.
+  await expect(card(page, 'Kurulu paketler')).toContainText('şu anda geri alınamıyor')
 })
 
 /** An owner with a project, two parties and an open invitation to `invited`. */
@@ -151,16 +156,17 @@ test('the wrong person is refused with the reason; the invited one joins and see
     await expectInvitation(page)
     await expectKeyOnlyInTab(guest, key)
     await button(page, 'Daveti kabul et').click()
-    await expectPage(page, 'Davetli Proje')
+    await expectPage(page, 'Proje ayarları')
+    await expectProject(page, 'Davetli Proje')
     expect(await placesWithKey(guest, key), 'places that hold the key').toEqual([])
   })
 
   await test.step('they see that project and nothing of its people', async () => {
-    const { pathname } = new URL(page.url())
+    const pathname = new URL(page.url()).pathname.replace('/settings', '')
     await expect(card(page, 'Kurulu paketler')).toBeVisible()
-    await expect(link(page, 'Kişiler')).toBeHidden()
+    await expect(link(page, 'Kişiler ve davet')).toBeHidden()
     await expect(button(page, 'Kurulumu geri al')).toBeHidden()
-    await link(page, 'Projelerime dön').click()
+    await link(page, 'Qualitek').click()
     const invitedTo = card(page, 'Davet edildiğim projeler')
     await expect(invitedTo.getByRole('listitem')).toHaveCount(1)
     await expect(row(invitedTo, 'Davetli Proje')).toContainText('Davet Eden Yapı')

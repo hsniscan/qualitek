@@ -7,7 +7,6 @@
 // has its own words here.
 
 export const rolesTr = {
-  roles_open: 'Roller',
   roles_heading: 'Roller',
   roles_list_label: 'Projedeki roller',
   roles_back_to_list: 'Bütün roller',
@@ -250,7 +249,7 @@ export const rolesTr = {
   roles_project_archived: 'Arşivlenmiş projede roller değiştirilemez.',
   roles_forbidden: 'Bu projenin rollerini görme ya da değiştirme yetkiniz yok.',
   roles_party_required:
-    'Taşınacak kişilerden birinin tarafı seçilmemiş. Önce “Kişiler” sayfasında tarafını seçin.',
+    'Taşınacak kişilerden birinin tarafı seçilmemiş. Önce “Kişiler ve davet” sayfasında tarafını seçin.',
   roles_party_mismatch:
     'Seçilen rol, taşınacak kişilerden birinin tarafının türüne verilemez. Başka bir rol seçin.',
   roles_person_removed:
@@ -261,7 +260,7 @@ export const rolesTr = {
     'Sizde olmayan bir yetkiyi veremezsiniz. Aşağıdakileri kapatın ya da hesap sahibinden isteyin.',
   roles_refusal_limit: 'Bir projede en çok {n} rol olabilir.',
   roles_refusal_in_use_revert:
-    'Bu rolü artık taşıyan etkin üyeler var. Önce “Kişiler” sayfasında onları başka bir role alın.',
+    'Bu rolü artık taşıyan etkin üyeler var. Önce “Kişiler ve davet” sayfasında onları başka bir role alın.',
   roles_refusal_forbidden_people:
     'Bu rolü taşıyan bir hesap sahibi ya da yönetim yetkili üye var. Onu yalnız hesap sahibi başka role taşıyabilir.',
   roles_refusal_invited_people:
@@ -300,7 +299,6 @@ export const rolesTr = {
 } as const
 
 export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
-  roles_open: 'Roles',
   roles_heading: 'Roles',
   roles_list_label: 'Roles in the project',
   roles_back_to_list: 'All roles',
@@ -546,7 +544,7 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
   roles_project_archived: 'Roles cannot be changed in an archived project.',
   roles_forbidden: 'You may not see or change the roles of this project.',
   roles_party_required:
-    'No party is chosen for one of the people to move. Choose it on the “People” page first.',
+    'No party is chosen for one of the people to move. Choose it on the “People and invitations” page first.',
   roles_party_mismatch:
     'The chosen role cannot be given for the type of the party of one of the people to move. Choose another role.',
   roles_person_removed:
@@ -558,7 +556,7 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
     'You cannot give a permission you do not have. Close the ones below or ask the account owner.',
   roles_refusal_limit: 'A project can have at most {n} roles.',
   roles_refusal_in_use_revert:
-    'Active members have this role by now. Move them to another role on the “People” page first.',
+    'Active members have this role by now. Move them to another role on the “People and invitations” page first.',
   roles_refusal_forbidden_people:
     'An account owner, or a member with management permission, has this role. Only the account owner can move them to another role.',
   roles_refusal_invited_people:

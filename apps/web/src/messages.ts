@@ -1,6 +1,7 @@
 import type { ErrorCode, FieldRule, FormField } from './api/contract.ts'
 import { inviteEn, inviteTr } from './messages-invite.ts'
 import { peopleEn, peopleTr } from './messages-people.ts'
+import { projectEn, projectTr } from './messages-project.ts'
 import { rolesEn, rolesTr } from './messages-roles.ts'
 import { selectionEn, selectionTr } from './messages-selection.ts'
 
@@ -204,7 +205,8 @@ const tr = {
     'Bu davet şu anda kullanılamıyor. Daha sonra yeniden deneyin ya da davet eden kişiye sorun.',
   error_invalid_change: 'Rol formu okunamadı. Sayfayı yenileyip yeniden deneyin.',
   error_role_unknown: 'Bu rol projede artık yok. Sayfayı yenileyin.',
-  error_party_required: 'Bu kişinin tarafı seçilmemiş. Önce “Kişiler” sayfasında tarafını seçin.',
+  error_party_required:
+    'Bu kişinin tarafı seçilmemiş. Önce “Kişiler ve davet” sayfasında tarafını seçin.',
   error_party_mismatch:
     'Seçilen rol bu kişinin tarafının türüne verilemez. Başka bir rol seçin ya da önce kişinin tarafını değiştirin.',
   error_role_escalation:
@@ -284,6 +286,7 @@ const tr = {
   ...inviteTr,
   ...rolesTr,
   ...selectionTr,
+  ...projectTr,
 } as const
 
 export type MessageKey = keyof typeof tr
@@ -488,7 +491,8 @@ const en: Readonly<Record<MessageKey, string>> = {
     'This invitation cannot be used right now. Try again later or ask the person who invited you.',
   error_invalid_change: 'The role form could not be read. Reload the page and try again.',
   error_role_unknown: 'The project no longer has this role. Reload the page.',
-  error_party_required: 'No party is chosen for this person. Choose it on the “People” page first.',
+  error_party_required:
+    'No party is chosen for this person. Choose it on the “People and invitations” page first.',
   error_party_mismatch:
     'The chosen role cannot be given for the type of this person’s party. Choose another role, or change the party of the person first.',
   error_role_escalation:
@@ -569,6 +573,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...inviteEn,
   ...rolesEn,
   ...selectionEn,
+  ...projectEn,
 }
 
 export const messages: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { tr, en }

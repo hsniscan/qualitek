@@ -17,6 +17,14 @@ export const projectPath = (projectId: string): string =>
   `/projects/${encodeURIComponent(projectId)}`
 export const projectPeoplePath = (projectId: string): string => `${projectPath(projectId)}/people`
 export const projectRolesPath = (projectId: string): string => `${projectPath(projectId)}/roles`
+export const projectSettingsPath = (projectId: string): string =>
+  `${projectPath(projectId)}/settings`
+/**
+ * A module, or one tab of it. The "m" keeps its id, which comes from the definition, apart from the
+ * pages of the program: a module may one day be called "people".
+ */
+export const modulePath = (projectId: string, moduleId: string, viewId?: string): string =>
+  [projectPath(projectId), 'm', moduleId, ...(viewId === undefined ? [] : [viewId])].join('/')
 export const accountPath = (accountId: string): string =>
   `/accounts/${encodeURIComponent(accountId)}`
 export const newProjectPath = (accountId: string): string =>
@@ -33,7 +41,16 @@ export type Page =
   | { readonly name: 'home' }
   | { readonly name: 'accountNew' }
   | { readonly name: 'projectNew'; readonly accountId: string }
+  /** Where a project is entered: it leads on to a page of the project once that is known. */
   | { readonly name: 'project'; readonly projectId: string }
+  | {
+      readonly name: 'projectModule'
+      readonly projectId: string
+      readonly moduleId: string
+      /** Null: the tab the module opens with. */
+      readonly viewId: string | null
+    }
+  | { readonly name: 'projectSettings'; readonly projectId: string }
   | { readonly name: 'projectPeople'; readonly projectId: string }
   | { readonly name: 'projectRoles'; readonly projectId: string }
   | { readonly name: 'account'; readonly accountId: string }
@@ -44,6 +61,10 @@ export type Page =
       readonly name: 'notFound'
       readonly what: 'project' | 'projectNew' | 'account' | 'accountPeople'
     }
+
+/** The pages inside one project: they share its menu (decision 0017, section 1). */
+export type ProjectPage = Extract<Page, { readonly projectId: string }>
+export const isProjectPage = (page: Page): page is ProjectPage => 'projectId' in page
 
 export type SessionKind = 'loading' | 'signedOut' | 'signedIn'
 
@@ -80,6 +101,21 @@ const id = (params: Readonly<Record<string, string>>, name: string): string | nu
   return value !== undefined && UUID.test(value) ? value : null
 }
 
+/** A page of a project; an id that cannot be one is said without asking the server. */
+const inProject =
+  (pageOf: (projectId: string, params: Readonly<Record<string, string>>) => ProjectPage): PageOf =>
+  (params) => {
+    const projectId = id(params, 'projectId')
+    return projectId === null ? { name: 'notFound', what: 'project' } : pageOf(projectId, params)
+  }
+
+const modulePage = inProject((projectId, { moduleId = '', viewId = null }) => ({
+  name: 'projectModule',
+  projectId,
+  moduleId,
+  viewId,
+}))
+
 const SIGNED_IN_PAGES: readonly (readonly [string, PageOf])[] = [
   [PATHS.home, () => ({ name: 'home' })],
   [PATHS.accountNew, () => ({ name: 'accountNew' })],
@@ -101,32 +137,14 @@ const SIGNED_IN_PAGES: readonly (readonly [string, PageOf])[] = [
         : { name: 'account', accountId }
     },
   ],
+  ['/projects/:projectId', inProject((projectId) => ({ name: 'project', projectId }))],
+  ['/projects/:projectId/m/:moduleId', modulePage],
+  ['/projects/:projectId/m/:moduleId/:viewId', modulePage],
+  ['/projects/:projectId/people', inProject((projectId) => ({ name: 'projectPeople', projectId }))],
+  ['/projects/:projectId/roles', inProject((projectId) => ({ name: 'projectRoles', projectId }))],
   [
-    '/projects/:projectId',
-    (params) => {
-      const projectId = id(params, 'projectId')
-      return projectId === null
-        ? { name: 'notFound', what: 'project' }
-        : { name: 'project', projectId }
-    },
-  ],
-  [
-    '/projects/:projectId/people',
-    (params) => {
-      const projectId = id(params, 'projectId')
-      return projectId === null
-        ? { name: 'notFound', what: 'project' }
-        : { name: 'projectPeople', projectId }
-    },
-  ],
-  [
-    '/projects/:projectId/roles',
-    (params) => {
-      const projectId = id(params, 'projectId')
-      return projectId === null
-        ? { name: 'notFound', what: 'project' }
-        : { name: 'projectRoles', projectId }
-    },
+    '/projects/:projectId/settings',
+    inProject((projectId) => ({ name: 'projectSettings', projectId })),
   ],
   [
     '/accounts/:accountId/people',
@@ -235,7 +253,7 @@ function subscribe(onChange: () => void): () => void {
   }
 }
 
-const currentLocation = (): string => `${window.location.pathname}${window.location.search}`
+export const currentLocation = (): string => `${window.location.pathname}${window.location.search}`
 
 /** The address as "/path?query"; re-renders on navigate() and on back/forward. */
 export function useLocation(): string {

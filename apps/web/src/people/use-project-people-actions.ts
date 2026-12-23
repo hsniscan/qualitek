@@ -27,7 +27,7 @@ import {
 } from './project-people-commands.ts'
 import { usePageAction, type PageAction } from './use-page-action.ts'
 import type { LoadedStore } from './use-loaded.ts'
-import type { ProjectPeopleData } from './use-project-people.ts'
+import type { ProjectPeopleRead } from './use-project-people.ts'
 import { usePageVoice, type PageVoice } from './use-page-voice.ts'
 
 /** What is asked before it is done. */
@@ -78,7 +78,7 @@ export function useProjectPeopleActions(
   t: Translate,
   client: ProjectPeopleClient,
   projectId: string,
-  { refresh, newest }: LoadedStore<ProjectPeopleData>,
+  { refresh, newest }: LoadedStore<ProjectPeopleRead>,
 ): ProjectPeopleActions {
   const voice = usePageVoice()
   const { say, focusOn } = voice

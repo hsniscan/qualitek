@@ -1,42 +1,52 @@
-import { useState, type ReactElement, type RefObject } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import type { InstallState } from '../api/install-client.ts'
-import type { ProjectView } from '../api/projects-client.ts'
+import type { ProjectsClient, ProjectView } from '../api/projects-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
 import type { AuthForm } from '../auth/use-auth-form.ts'
 import { fieldErrorKey, type Locale, type MessageKey, type Translate } from '../messages.ts'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import { ClockIcon, PackageIcon, UndoIcon } from '../ui/icons.tsx'
+import { LinkButton } from '../ui/parts.tsx'
 import { IconTile, ItemRow, RowList } from '../ui/rows.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
 import { installErrorLines, packageLabel, packageNames } from './install-text.ts'
 import { effectiveSelection, packagesToSend } from './package-selection.ts'
 import { PackagePicker } from './PackagePicker.tsx'
 import { useCatalog, type Catalog } from './use-packages.ts'
-import { useSetup, type SetupOptions } from './use-setup.ts'
+import type { InstallAttempt, Setup } from './use-setup.ts'
 
 const FORM_ID = 'project-setup'
 const LAST_ID = `${FORM_ID}-last`
+export const SETUP_HEADING = 'setup-pending-heading'
+export const PACKAGES_HEADING = 'packages-installed-heading'
 
-export interface ProjectSetupProps extends SetupOptions {
+export interface ProjectSetupProps {
   readonly t: Translate
   readonly locale: Locale
+  readonly client: ProjectsClient
+  readonly view: ProjectView
+  /** The installation the new project form could not finish, if that is what led here. */
+  readonly attempt: InstallAttempt | null
+  readonly setup: Setup
+  /** Where the packages are chosen, when that is not here. */
+  readonly chooseAt?: string
 }
 
 /**
- * The packages part of the project page (decision 0012, section 9): choosing and installing while
- * setup is pending, the installed list and undoing after that. Showing the controls to the account
- * owner only is a courtesy; the server decides (rule 6).
+ * The packages of a project (decision 0012, section 9): choosing and installing them while setup is
+ * pending, the installed list and undoing after that. Showing the controls to the account owner only
+ * is a courtesy; the server decides (rule 6).
  */
 export function ProjectSetup(props: ProjectSetupProps): ReactElement {
-  const { t, locale, client, view, attempt } = props
+  const { t, locale, client, view, attempt, setup, chooseAt } = props
   const { project, access, install } = view
   const owner = access.accountRole === 'owner'
-  const setup = useSetup(props)
-  const { form, headingRef } = setup
+  const { form } = setup
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const waiting = project.setupPending
   const left = project.remainingInstalls
   const canChoose = waiting && owner && project.status === 'active' && left > 0
-  const catalog = useCatalog(client, canChoose)
+  const catalog = useCatalog(client, canChoose && chooseAt === undefined)
 
   // The form this came from knew the packages already: no ids on screen while the list loads.
   const names = packageNames([...(attempt?.offered ?? []), ...catalog.offered], locale)
@@ -46,7 +56,7 @@ export function ProjectSetup(props: ProjectSetupProps): ReactElement {
     ...(form.error?.code === 'install_in_use' ? [t('people_revert_blocked_hint')] : []),
   ]
   // Coming from the new project form: say first that the project itself is there.
-  const afterCreate = waiting && form.error !== null && form.error === setup.arrival
+  const afterCreate = waiting && form.error !== null && form.error === setup.openedWith
 
   return (
     <>
@@ -57,7 +67,7 @@ export function ProjectSetup(props: ProjectSetupProps): ReactElement {
       {waiting ? (
         <SectionCard
           className="notice"
-          headingId="setup-pending-heading"
+          headingId={SETUP_HEADING}
           headingRef={headingRef}
           title={t('project_setup_pending')}
           icon={
@@ -66,7 +76,14 @@ export function ProjectSetup(props: ProjectSetupProps): ReactElement {
             </IconTile>
           }
         >
-          {canChoose ? (
+          {canChoose && chooseAt !== undefined ? (
+            <>
+              <p>{t('project_setup_pending_help')}</p>
+              <LinkButton kind="secondary" href={chooseAt} icon={<PackageIcon />}>
+                {t('install_submit')}
+              </LinkButton>
+            </>
+          ) : canChoose ? (
             <InstallForm
               t={t}
               locale={locale}
@@ -84,7 +101,6 @@ export function ProjectSetup(props: ProjectSetupProps): ReactElement {
         <InstalledSection
           t={t}
           locale={locale}
-          headingRef={headingRef}
           packages={project.packages}
           install={install}
           owner={owner}
@@ -184,7 +200,6 @@ function InstallForm(props: InstallFormProps): ReactElement {
 interface InstalledSectionProps {
   readonly t: Translate
   readonly locale: Locale
-  readonly headingRef: RefObject<HTMLHeadingElement | null>
   readonly packages: ProjectView['project']['packages']
   /** Null when the project's definition no longer comes from an installation. */
   readonly install: InstallState | null
@@ -197,10 +212,11 @@ interface InstalledSectionProps {
 }
 
 function InstalledSection(props: InstalledSectionProps): ReactElement {
-  const { t, locale, headingRef, packages, install, owner } = props
+  const { t, locale, packages, install, owner } = props
+  const headingRef = useRef<HTMLHeadingElement>(null)
   return (
     <SectionCard
-      headingId="packages-installed-heading"
+      headingId={PACKAGES_HEADING}
       headingRef={headingRef}
       title={t('packages_installed_heading')}
     >

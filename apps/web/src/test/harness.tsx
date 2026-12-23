@@ -241,6 +241,10 @@ export function heading(): string {
   return container.querySelector('h1')?.textContent.trim() ?? ''
 }
 
+/** The project the menu names, whatever page is open in it; '' outside a project. */
+export const menuProject = (): string =>
+  container.querySelector('.frame .pick-name')?.textContent.trim() ?? ''
+
 const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
 
 export function type(element: HTMLInputElement, value: string): void {

@@ -7,6 +7,7 @@ import {
   PROJECT_1,
   PROJECT_2,
   account,
+  installedAnswer,
   projectSummary,
   type AccountFixture,
 } from '../test/fixtures.ts'
@@ -347,7 +348,8 @@ describe('Projelerim: around the list', () => {
 
   it('does not load the list again when coming back home', async () => {
     const api = await openHome(list([mine]))
-    for (const name of ['Kuzey', tr.back_to_projects]) {
+    api.routes.set(`GET /api/projects/${PROJECT_1}`, ok(installedAnswer()))
+    for (const name of ['Kuzey', tr.app_title]) {
       const next = link(name)
       if (next === undefined) throw new Error(`no link ${name}`)
       await click(next)

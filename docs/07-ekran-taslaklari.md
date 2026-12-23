@@ -30,10 +30,11 @@ Ekranlar tek tek çizim değil, bir sistemdir: bir kabuk, görünüm tipi başı
 ## Gezinme kuralı (karar 0002)
 
 - Bu kural projenin içi içindir. Proje seçilmeden önceki sayfalarda ("Projelerim", firma hesabı) menü yoktur; üstte ürün adını, kişiyi ve "Çıkış yap"ı taşıyan bir şerit durur (karar 0017 §1).
-- Üst çubuk yoktur (karar 0015). Sol menünün başında ürün işareti, proje seçici ve disiplin seçici (kurulu `discipline` paketleri), altında kullanıcı, bildirimler ve ayarlar durur.
+- Üst çubuk yoktur (karar 0015). Sol menünün başında ürün işareti, proje değiştirici ve iş kolu (kurulu `discipline` paketleri; tekse yalnız adı), altında projenin yönetimi ("Kişiler ve davet", "Roller", "Proje ayarları") ve kişi durur (karar 0017 §5). Bildirimler kendi işiyle gelir.
 - Sol menünün ortası: yalnız modüller, iki grup halinde. Üstte seçili disiplinin modülleri, altta "Ortak" başlığıyla `shared` paketlerin modülleri. Alt menü olmaz.
-- Modülün görünümleri her zaman sayfa içinde sekmedir. Sığmayan sekmeler "Diğer" düğmesinin altına girer; etkin sekme her zaman görünür kalır.
+- Modülün görünümleri her zaman sayfa içinde sekmedir. Sığmayan sekmeler "Diğer" düğmesinin altına girer; etkin sekme her zaman görünür kalır. Tek görünümü olan modülde sekme çizilmez.
 - Menüde olmayan görünümler (formlar, detaylar) başka görünümlerden açılır.
+- Ekranı henüz yazılmamış görünüm menüde durur; sayfası "Bu ekran hazırlanıyor" der, örnek satır ya da boş tablo çizmez (karar 0017 §7).
 
 ## Sayfa düzeni
 

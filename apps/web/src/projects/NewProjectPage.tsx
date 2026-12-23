@@ -5,7 +5,14 @@ import { FormAlert, type ErrorWording } from '../auth/FormAlert.tsx'
 import { TextField } from '../auth/TextField.tsx'
 import { useAuthForm } from '../auth/use-auth-form.ts'
 import { errorKey, type Locale, type MessageKey, type Translate } from '../messages.ts'
-import { followLink, navigate, PATHS, projectPath } from '../routing/routing.ts'
+import { moveOn } from '../routing/move-on.ts'
+import {
+  followLink,
+  navigate,
+  PATHS,
+  projectPath,
+  projectSettingsPath,
+} from '../routing/routing.ts'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { FORM_TIMING, useFormId } from './form-support.ts'
 import { checkPackages, effectiveSelection, packagesToSend } from './package-selection.ts'
@@ -14,7 +21,7 @@ import { browserTimeZone, TimeZoneField, timeZoneOptions } from './TimeZoneField
 import { useAccount } from './use-account.ts'
 import type { AccountsStore } from './use-accounts.ts'
 import { useCatalog, type Catalog } from './use-packages.ts'
-import type { InstallAttempt } from './use-setup.ts'
+import type { Arrival, InstallAttempt } from './use-setup.ts'
 import { checkProject, codeToSend, normaliseCode } from './validation.ts'
 
 const ORDER: readonly FormField[] = ['name', 'code', 'timezone', 'packages']
@@ -41,8 +48,8 @@ export interface NewProjectPageProps {
   readonly accountId: string
   /** Where giving up leads: the page the person came from. */
   readonly cancelTo: string
-  /** The project was created but its packages were not installed: the project page goes on. */
-  readonly onInstallFailed: (attempt: InstallAttempt) => void
+  /** The project is there; the page it opens with says whether its packages are too. */
+  readonly onArrive: (arrival: Arrival) => void
 }
 
 export function NewProjectPage(props: NewProjectPageProps): ReactElement {
@@ -95,7 +102,7 @@ function NewProjectForm({
   account,
   catalog,
   cancelTo,
-  onInstallFailed,
+  onArrive,
 }: NewProjectFormProps): ReactElement {
   const id = useFormId()
   const installId = useFormId()
@@ -143,9 +150,14 @@ function NewProjectForm({
       () => create(packages),
       ({ projectId, attempt }) => {
         // The project is there either way; its page shows why the packages are not.
-        if (attempt !== null) onInstallFailed(attempt)
         invalidate()
-        navigate(projectPath(projectId))
+        if (attempt === null) {
+          onArrive({ kind: 'installed', projectId })
+          moveOn(projectSettingsPath(projectId))
+        } else {
+          onArrive({ kind: 'installFailed', projectId, attempt })
+          navigate(projectPath(projectId))
+        }
       },
     )
   }

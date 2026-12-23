@@ -22,28 +22,28 @@ import { HomePage } from './home/HomePage.tsx'
 import { InvitePage } from './invite/InvitePage.tsx'
 import { translator, type Locale, type MessageKey, type Translate } from './messages.ts'
 import { AccountPeopleNotFound, AccountPeoplePage } from './people/AccountPeoplePage.tsx'
-import { ProjectPeoplePage } from './people/ProjectPeoplePage.tsx'
 import { markAppReady } from './perf.ts'
 import { CreateAccountPage } from './projects/CreateAccountPage.tsx'
 import { CreateBlocked, NewProjectPage } from './projects/NewProjectPage.tsx'
-import { ProjectNotFound, ProjectPage } from './projects/ProjectPage.tsx'
-import { useAccounts } from './projects/use-accounts.ts'
-import type { InstallAttempt } from './projects/use-setup.ts'
-import { RolesPage } from './roles/RolesPage.tsx'
+import { ProjectArea } from './projects/ProjectArea.tsx'
+import { ProjectNotFound } from './projects/ProjectNotFound.tsx'
+import { useAccounts, type AccountsStore } from './projects/use-accounts.ts'
+import type { Arrival } from './projects/use-setup.ts'
 import {
   accountPath,
+  isProjectPage,
   navigate,
   PATHS,
   resolveRoute,
   useLocation,
   type Page,
+  type ProjectPage,
   type SessionKind,
 } from './routing/routing.ts'
 import { useAuthSession, type BootResult } from './session/use-auth-session.ts'
-import { AppShell } from './shell/AppShell.tsx'
 import { SelectionFrame } from './shell/SelectionFrame.tsx'
 import { documentTitle, useDocumentTitle } from './ui/document-title.ts'
-import { cancelHeadingFocus, requestHeadingFocus } from './ui/page-heading.tsx'
+import { cancelHeadingFocus, requestHeadingFocus, takeKeptFocus } from './ui/page-heading.tsx'
 import { PageHeader } from './ui/parts.tsx'
 
 export interface AppProps {
@@ -84,25 +84,25 @@ function titleKey(page: Page): MessageKey | null | undefined {
       return 'project_new'
     case 'notFound':
       return NOT_FOUND_TITLE[page.what]
-    case 'projectPeople':
-      return 'project_people_heading'
-    case 'projectRoles':
-      return 'roles_heading'
     case 'accountPeople':
       return 'account_people_heading'
     case 'invite':
       return 'invite_page_heading'
     case 'project':
+    case 'projectModule':
+    case 'projectPeople':
+    case 'projectRoles':
+    case 'projectSettings':
     case 'account':
       return undefined
   }
 }
 
 const pageKey = (page: Page, session: SessionKind): string => {
-  if (page.name === 'project') return `project:${page.projectId}`
+  // The tab of a module is not part of it: choosing one leaves the focus where it is.
+  if (page.name === 'projectModule') return `${page.name}:${page.projectId}:${page.moduleId}`
+  if (isProjectPage(page)) return `${page.name}:${page.projectId}`
   if (page.name === 'projectNew') return `projectNew:${page.accountId}`
-  if (page.name === 'projectPeople') return `projectPeople:${page.projectId}`
-  if (page.name === 'projectRoles') return `projectRoles:${page.projectId}`
   if (page.name === 'account') return `account:${page.accountId}`
   if (page.name === 'accountPeople') return `accountPeople:${page.accountId}`
   if (page.name === 'notFound') return `notFound:${page.what}`
@@ -120,7 +120,7 @@ function usePageChangeFocus(page: Page, session: SessionKind): void {
     const before = previous.current
     previous.current = key
     if (before === null) cancelHeadingFocus()
-    else if (before !== key && before !== 'loading') requestHeadingFocus()
+    else if (before !== key && !takeKeptFocus() && before !== 'loading') requestHeadingFocus()
   }, [key])
 }
 
@@ -256,16 +256,6 @@ function NotFound({
   }
 }
 
-/**
- * The pages of one project have the menu; everywhere else a project is still to be chosen
- * (decision 0017, section 1). A wrong address of a project looks like a project that is not there.
- */
-const inProject = (page: Page): boolean =>
-  page.name === 'project' ||
-  page.name === 'projectPeople' ||
-  page.name === 'projectRoles' ||
-  (page.name === 'notFound' && page.what === 'project')
-
 /** The page the person was on before this one; null on the first. */
 function usePageBefore(page: Page): Page | null {
   const [visit, setVisit] = useState<{ readonly now: Page; readonly before: Page | null }>({
@@ -279,22 +269,58 @@ function usePageBefore(page: Page): Page | null {
 
 /** Everything behind sign-in. Mounted only while signed in, so the list goes with the session. */
 function SignedIn(props: SignedInProps): ReactElement {
-  const { t, user, page, onSignOut, projects, people, roles, invitations, loadHealth } = props
+  const { t, user, page, onSignOut, projects, people, roles } = props
   const store = useAccounts(projects)
-  const [attempt, setAttempt] = useState<InstallAttempt | null>(null)
-  const forgetAttempt = useCallback(() => {
-    setAttempt(null)
+  const [arrival, setArrival] = useState<Arrival | null>(null)
+  const forgetArrival = useCallback(() => {
+    setArrival(null)
   }, [])
   const [query, setQuery] = useState('')
   const from = usePageBefore(page)
+  // The pages of one project have its menu around them; everywhere else a project is still to be
+  // chosen (decision 0017, section 1).
+  if (isProjectPage(page)) {
+    return (
+      <ProjectArea
+        key={page.projectId}
+        {...{ t, user, page, projects, people, roles, store, arrival, onSignOut }}
+        onArrive={setArrival}
+        onArrived={forgetArrival}
+      />
+    )
+  }
+  return (
+    <SelectionFrame t={t} user={user} onSignOut={onSignOut}>
+      <SelectionPage
+        {...props}
+        {...{ page, store, from, query }}
+        onArrive={setArrival}
+        onQuery={setQuery}
+      />
+    </SelectionFrame>
+  )
+}
+
+interface SelectionPageProps extends SignedInProps {
+  readonly page: Exclude<Page, ProjectPage>
+  readonly store: AccountsStore
+  readonly onArrive: (arrival: Arrival) => void
+  /** The page the person was on before this one; null on the first. */
+  readonly from: Page | null
+  readonly query: string
+  readonly onQuery: (query: string) => void
+}
+
+/** The pages before a project is chosen. */
+function SelectionPage(props: SelectionPageProps): ReactElement {
+  const { t, user, page, onSignOut, projects, people, invitations, loadHealth, store } = props
+  const { from, query, onQuery } = props
   const { locale } = user
-  let body: ReactElement
   switch (page.name) {
     case 'accountNew':
-      body = <CreateAccountPage t={t} client={projects} store={store} />
-      break
+      return <CreateAccountPage t={t} client={projects} store={store} />
     case 'projectNew':
-      body = (
+      return (
         <NewProjectPage
           t={t}
           locale={locale}
@@ -306,50 +332,11 @@ function SignedIn(props: SignedInProps): ReactElement {
               ? accountPath(page.accountId)
               : PATHS.home
           }
-          onInstallFailed={setAttempt}
+          onArrive={props.onArrive}
         />
       )
-      break
-    case 'project':
-      body = (
-        <ProjectPage
-          key={page.projectId}
-          t={t}
-          locale={locale}
-          client={projects}
-          projectId={page.projectId}
-          attempt={attempt}
-          onAttemptTaken={forgetAttempt}
-          onChanged={store.invalidate}
-        />
-      )
-      break
-    case 'projectPeople':
-      body = (
-        <ProjectPeoplePage
-          key={page.projectId}
-          t={t}
-          user={user}
-          client={people}
-          projects={projects}
-          projectId={page.projectId}
-        />
-      )
-      break
-    case 'projectRoles':
-      body = (
-        <RolesPage
-          key={page.projectId}
-          t={t}
-          user={user}
-          client={roles}
-          projects={projects}
-          projectId={page.projectId}
-        />
-      )
-      break
     case 'account':
-      body = (
+      return (
         <AccountPage
           key={page.accountId}
           t={t}
@@ -359,9 +346,8 @@ function SignedIn(props: SignedInProps): ReactElement {
           accountId={page.accountId}
         />
       )
-      break
     case 'accountPeople':
-      body = (
+      return (
         <AccountPeoplePage
           key={page.accountId}
           t={t}
@@ -371,9 +357,8 @@ function SignedIn(props: SignedInProps): ReactElement {
           accountId={page.accountId}
         />
       )
-      break
     case 'invite':
-      body = (
+      return (
         <InvitePage
           t={t}
           locale={locale}
@@ -381,26 +366,9 @@ function SignedIn(props: SignedInProps): ReactElement {
           visitor={{ kind: 'signedIn', user, onSignOut, onAccepted: store.invalidate }}
         />
       )
-      break
     case 'notFound':
-      body = <NotFound t={t} what={page.what} />
-      break
+      return <NotFound t={t} what={page.what} />
     default:
-      body = (
-        <HomePage
-          t={t}
-          locale={locale}
-          store={store}
-          query={query}
-          onQuery={setQuery}
-          loadHealth={loadHealth}
-        />
-      )
+      return <HomePage {...{ t, locale, store, query, onQuery, loadHealth }} />
   }
-  const Frame = inProject(page) ? AppShell : SelectionFrame
-  return (
-    <Frame t={t} user={user} onSignOut={onSignOut}>
-      {body}
-    </Frame>
-  )
 }

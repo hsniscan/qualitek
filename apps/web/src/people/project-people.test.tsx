@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ProjectPeople } from '../api/project-people-client.ts'
 import { format, messages } from '../messages.ts'
 import { PERF } from '../perf.ts'
-import { PROJECT_1, installedAnswer, projectDetail } from '../test/fixtures.ts'
+import { installedAnswer, projectDetail } from '../test/fixtures.ts'
 import {
   alertText,
   button,
@@ -13,6 +13,7 @@ import {
   gate,
   heading,
   link,
+  menuProject,
   networkDown,
   ok,
   setupDom,
@@ -75,13 +76,13 @@ const asManager = (overrides: Partial<ProjectPeople> = {}): ProjectPeople =>
   })
 
 describe('the page', () => {
-  it('names the project, and leads back to it', async () => {
+  it('stands in the menu of its project', async () => {
     performance.clearMarks(PERF.peopleLoaded)
     await openProjectPeople()
 
     expect(heading()).toBe(tr.project_people_heading)
-    expect(getContainer().querySelector('.people-of')?.textContent).toBe(projectDetail().name)
-    expect(link(tr.people_back_to_project)?.getAttribute('href')).toBe(`/projects/${PROJECT_1}`)
+    expect(menuProject()).toBe(projectDetail().name)
+    expect(link(tr.project_people_heading)?.getAttribute('aria-current')).toBe('page')
     expect(performance.getEntriesByName(PERF.peopleLoaded)).toHaveLength(1)
   })
 
@@ -103,14 +104,14 @@ describe('the page', () => {
     expect(heading()).toBe(tr.project_people_heading)
     expect(document.title).toBe(`${tr.project_people_heading} – ${tr.app_title}`)
     expect(alertText()).toBe(tr.project_not_found)
-    expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
+    expect(link(tr.app_title)?.getAttribute('href')).toBe('/')
   })
 
   it('tells a member who may not see the people so, without a retry', async () => {
     await openProjectPeople({ routes: { [PEOPLE]: fail(403, 'forbidden') } })
     expect(alertText()).toBe(tr.error_forbidden)
     expect(hasButton(getContainer(), tr.retry)).toBe(false)
-    expect(link(tr.people_back_to_project)).toBeDefined()
+    expect(link(tr.settings_heading)).toBeDefined()
   })
 
   it.each([PEOPLE, PROJECT])('offers a retry when %s fails', async (key) => {

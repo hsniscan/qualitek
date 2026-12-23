@@ -1,12 +1,10 @@
 import { useMemo, type ReactElement } from 'react'
 import type { AuthUser } from '../api/auth-client.ts'
-import type { ProjectsClient } from '../api/projects-client.ts'
+import type { ProjectView } from '../api/projects-client.ts'
 import type { RolesClient } from '../api/roles-client.ts'
 import { AlertBox, FormAlert } from '../auth/FormAlert.tsx'
 import type { Translate } from '../messages.ts'
 import { ActionButton, Announcement } from '../people/parts.tsx'
-import { BackToProject } from '../people/ProjectPeoplePage.tsx'
-import { BackLink } from '../projects/ProjectPage.tsx'
 import { PlusIcon } from '../ui/icons.tsx'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { ROLES_WORDING } from './labels.ts'
@@ -20,9 +18,11 @@ export interface RolesPageProps {
   /** The person signed in; their locale is the interface language. */
   readonly user: AuthUser
   readonly client: RolesClient
-  /** For the project's name and time zone, which the roles do not carry. */
-  readonly projects: ProjectsClient
   readonly projectId: string
+  /** From the record of the project; null while that is being read, beside the roles. */
+  readonly project: ProjectView['project'] | null
+  /** Reads the record of the project again, after something was done here. */
+  readonly renewProject: () => void
 }
 
 /**
@@ -30,8 +30,8 @@ export interface RolesPageProps {
  * comes with the answer; the page only closes the boxes (rule 6).
  */
 export function RolesPage(props: RolesPageProps): ReactElement {
-  const { t, user, client, projects, projectId } = props
-  const store = useRoles(client, projects, projectId)
+  const { t, user, client, projectId, project, renewProject } = props
+  const store = useRoles(client, projectId, renewProject)
   const { loaded, retry } = store
   const page = useRolesPage(t, user.locale, client, projectId, store)
   const missing = loaded.kind === 'error' && loaded.error.code === 'not_found'
@@ -44,9 +44,11 @@ export function RolesPage(props: RolesPageProps): ReactElement {
   const roles = shown?.data.roles
 
   let body: ReactElement
-  if (loaded.kind === 'loading') body = <Placeholder t={t} className="list-placeholder" />
-  else if (shown !== null) body = <RolesView t={t} user={user} {...shown} page={page} />
-  else if (loaded.kind === 'error' && !missing) {
+  if (shown !== null && project !== null) {
+    const { timezone } = project
+    body = <RolesView t={t} user={user} {...shown} timeZone={timezone} page={page} />
+  } else if (loaded.kind !== 'error') body = <Placeholder t={t} className="list-placeholder" />
+  else if (!missing) {
     const { error } = loaded
     // Asking again cannot help somebody who may not see the roles, or a project without any.
     body =
@@ -61,7 +63,6 @@ export function RolesPage(props: RolesPageProps): ReactElement {
   const waits = canBegin && page.draft !== null
   return (
     <>
-      {missing ? <BackLink t={t} top /> : <BackToProject t={t} projectId={projectId} />}
       <PageHeader
         title={t('roles_heading')}
         action={
@@ -79,9 +80,6 @@ export function RolesPage(props: RolesPageProps): ReactElement {
           ) : null
         }
       />
-      {missing ? null : (
-        <p className="people-of">{loaded.kind === 'ready' ? loaded.data.project.name : null}</p>
-      )}
       {waits ? (
         <p id={WAITING} className="role-hint">
           {t('roles_new_waiting')}
