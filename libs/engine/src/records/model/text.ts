@@ -54,6 +54,9 @@ function hasInvisible(text: string, { type, inKey, pattern }: TextRules): boolea
   return isBlank(lines.replace(UNSEEN, ''))
 }
 
+/** Whether the database can hold the text: the character U+0000 it refuses, half of a pair is no character to it. */
+export const isStorable = (text: string): boolean => !text.includes('\0') && text.isWellFormed()
+
 /** In characters as the database counts them; a pair is one. */
 export const isLonger = (text: string, max: number): boolean =>
   text.length > max && (text.length > 2 * max || Array.from(text).length > max)

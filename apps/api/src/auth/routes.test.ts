@@ -789,8 +789,6 @@ describe('database unreachable (M3)', () => {
       '57P01',
       '57P02',
       '57P03',
-      '53100',
-      '53200',
       '53300',
     ].map((code) => [`SQLSTATE ${code}`, failure({ code })] as const),
     // pg's own errors without a code: identified, never logged by their message.
@@ -832,6 +830,23 @@ describe('database unreachable (M3)', () => {
         '/api/auth/me',
       ])
       expect(log.text()).not.toMatch(/secret-in|timeout exceeded|Connection terminated|wrapped/)
+    },
+  )
+
+  // a full disk does not go away by trying again: somebody has to see it, and by its own name
+  it.each(['53100', '53200'])(
+    'SQLSTATE %s, no room → 503 too, logged as an error that does not speak of a connection',
+    async (code) => {
+      const log = captureLogger()
+      const store = scriptedStore({ sessionUser: () => Promise.reject(failure({ code })) })
+      const app = testApp({ store, logger: log.logger })
+      const res = await call(app, '/api/auth/me', { cookie: `qk_session=${TOKEN}` })
+      expect(res.status).toBe(503)
+      expect(await res.json()).toMatchObject({ error: { code: 'service_busy' } })
+      expect(log.lines.map((line) => JSON.parse(line) as unknown)).toMatchObject([
+        ...[{ level: 'error', message: 'database out of disk or memory', sqlstate: code }],
+      ])
+      expect(log.text()).not.toMatch(/secret-in|unreachable/)
     },
   )
 

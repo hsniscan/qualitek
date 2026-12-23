@@ -49,6 +49,13 @@ const within = (text: string): string => text.replace(/[\\|]/gu, '\\$&')
 const partsPattern = ([first = '', ...rest]: readonly string[]): string =>
   [within(first), ...rest.map(escapedPart)].map(literally).join('[|]+')
 
+/**
+ * A bar at an end is the one between two parts, typed or cut out with only one of them: 'ISO-1 /' finds 'ISO-1|SP01'
+ * and not 'ISO-10|SP01'.
+ */
+const partsIn = (asked: string): readonly string[] =>
+  asked.replace(/^\/ /u, BETWEEN).replace(/ \/$/u, BETWEEN).split(BETWEEN)
+
 /** Null: nothing is looked for. */
 export function keySearch(models: CompiledRecords, type: string, text: string): KeySearch | null {
   const asked = foldKey(withoutJoiners(cleanText(text))).replace(/ {2,}/gu, ' ')
@@ -57,7 +64,7 @@ export function keySearch(models: CompiledRecords, type: string, text: string): 
   // records without a key are not called by their id
   if (model === undefined || model.key.length === 0)
     return { now: () => NEVER, before: () => NEVER }
-  const parts = asked.split(BETWEEN)
+  const parts = partsIn(asked)
   const isIn = (key: Fragment): Condition => {
     const whole = sql<boolean>`strpos(${key}, ${within(asked)}::text) > 0`
     return parts.length === 1

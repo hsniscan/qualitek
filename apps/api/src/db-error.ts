@@ -33,18 +33,16 @@ const NODE_CONNECTION_CODES = new Set([
 /**
  * SQLSTATEs that mean the database is not there for us right now: invalid_catalog_name (the
  * database does not exist), admin/crash shutdown and cannot_connect_now, too_many_connections.
- * Also what it says when it has no room for one more query (out of shared memory for a parallel
- * query, or of memory): 53100, 53200. The whole class 08 (connection exception) is matched separately.
+ * The whole class 08 (connection exception) is matched separately.
  */
-const SQLSTATE_UNAVAILABLE = new Set([
-  '3D000',
-  '57P01',
-  '57P02',
-  '57P03',
-  '53100',
-  '53200',
-  '53300',
-])
+const SQLSTATE_UNAVAILABLE = new Set(['3D000', '57P01', '57P02', '57P03', '53300'])
+
+/**
+ * It is reached and has no room for the query: disk_full, which is also what it says when a parallel query
+ * finds no shared memory, and out_of_memory. Trying again helps when many asked at once, not when the
+ * disk is full: somebody has to look, so it is logged as an error.
+ */
+const SQLSTATE_NO_ROOM = new Set(['53100', '53200'])
 
 /**
  * pg's own connection errors, which carry no code. Matched by their exact text, which is never
@@ -99,9 +97,9 @@ export function invalidArgumentOf(error: unknown): string | undefined {
 const MAX_CAUSE_DEPTH = 4
 
 /**
- * The error itself or the first of its causes that says the database cannot be reached: a Node
- * socket or DNS error, SQLSTATE class 08, 3D000, 57P01–57P03, 53100, 53200, 53300, or one of pg's code-less
- * connection errors; undefined for any other error. Such a request gets 503 service_busy, not 500.
+ * The error itself or the first of its causes that says the database cannot be reached or has no room: a
+ * Node socket or DNS error, SQLSTATE class 08, 3D000, 57P01–57P03, 53100, 53200, 53300, or one of pg's
+ * code-less connection errors; undefined for any other error. Such a request gets 503 service_busy, not 500.
  */
 export function connectionFailureOf(error: unknown): unknown {
   let current: unknown = error
@@ -109,6 +107,7 @@ export function connectionFailureOf(error: unknown): unknown {
     const code = field(current, 'code')
     if (code !== undefined) {
       if (NODE_CONNECTION_CODES.has(code) || SQLSTATE_UNAVAILABLE.has(code)) return current
+      if (SQLSTATE_NO_ROOM.has(code)) return current
       if (/^08[0-9A-Z]{3}$/.test(code)) return current
     } else if (pgConnectionKind(current) !== undefined) {
       return current
@@ -117,3 +116,7 @@ export function connectionFailureOf(error: unknown): unknown {
   }
   return undefined
 }
+
+/** Of what connectionFailureOf gives: whether the database was reached and had no room for the query. */
+export const isOutOfRoom = (failure: unknown): boolean =>
+  SQLSTATE_NO_ROOM.has(sqlstateOf(failure) ?? '')

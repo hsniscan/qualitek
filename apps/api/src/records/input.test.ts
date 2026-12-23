@@ -42,6 +42,9 @@ describe('a list', () => {
     [{ offset: 1_000_001 }, ['offset']],
     [{ search: 5, deleted: 'true' }, ['search', 'deleted']],
     [{ search: 'a'.repeat(1001) }, ['search']],
+    // the database holds no such text
+    [{ search: 'a\u0000' }, ['search']],
+    [{ search: '\ud800' }, ['search']],
     // read past, it would give every record
     [{ filters: { field: 'a', is: 1 } }, ['body']],
   ])('%j is refused', (body, fields) => {
@@ -61,4 +64,5 @@ it('a number has a filter, a text and the bin, and no pages', () => {
   const body = { filter: { a: 1 }, search: 'x', deleted: true }
   expect(validateCount(body)).toEqual({ ok: true, value: body })
   expect(validateCount({ limit: 5 })).toEqual(wrong('body'))
+  expect(validateCount({ search: '\u0000' })).toEqual(wrong('search'))
 })

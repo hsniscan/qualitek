@@ -375,9 +375,28 @@ describe('the weld log', () => {
     expect(await ask({ filter: { field: 'size_inch', is: 'altı' } })).toEqual([
       ...[400, failure('invalid_filter', { path: 'size_inch' })],
     ])
+    // the welds of a report are not numbered: a place would tell of those of the others before ours
+    for (const rest of ['query', 'count'])
+      expect(
+        await refusal(sub, `ndt_report/${rest}`, { filter: { field: 'welds[5]', is_not: null } }),
+      ).toEqual([400, failure('unknown_field')])
     const none = [404, failure('not_found')]
     expect(await refusal(sub, 'no_such_type/query', {})).toEqual(none)
     expect(await refusal(await ownedProject(app), 'weld/query', {})).toEqual(none)
+  })
+
+  it('refuses a text the database cannot hold, before it is asked', async () => {
+    const invalid = failure('validation_failed', { fields: [{ field: 'search', rule: 'invalid' }] })
+    for (const rest of ['weld/query', 'weld/count']) {
+      const filter = { field: 'weld_no', is: 'a\u0000' }
+      expect(await refusal(sub, rest, { filter })).toEqual([
+        ...[400, failure('invalid_filter', { path: 'weld_no' })],
+      ])
+      expect(await refusal(sub, rest, { search: '\u0000' })).toEqual([400, invalid])
+    }
+    const path = 'a\u0000'
+    for (const body of [{ columns: [path] }, { sort: [{ field: path }] }])
+      expect(await refusal(sub, 'weld/query', body)).toEqual([400, failure('unknown_field')])
   })
 
   it('says that a day cannot be told in a zone nobody knows', async () => {

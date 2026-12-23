@@ -117,7 +117,7 @@ Cevap:
 
 `count` aynı `filter`, `search` ve `deleted` değerlerini alır, `{ "count": n }` döndürür. Ekran onu listeyle birlikte değil, ayrı ister.
 
-**Süzgecin dili** tanımın koşul dilinin alt kümesidir: `all`, `any`, `not` ve alan koşulu (`is`, `is_not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains`). En çok 5 düzey ve 50 koşul, bunların en çok 10'u bağdan geçen yol; `in` içinde en çok 500 değer.
+**Süzgecin dili** tanımın koşul dilinin alt kümesidir: `all`, `any`, `not` ve alan koşulu (`is`, `is_not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains`). En çok 5 düzey ve 50 koşul, bunların en çok 10'u bağdan geçen yol; `in` içinde en çok 500 değer. Bir yol en çok 4 bağdan geçer (`LIMITS.pathLinks`); daha uzunu sütunda, sıralamada ve süzgeçte `unknown_field` alır.
 
 - İstemciden gelen koşulda değerler sabittir; `settings.` ya da `this.` ile başlayan metin (alanın tipi ne olursa olsun), `each`, `shares` ve `related` 400 alır. `today`, `link.x` gibi öteki sözcükler metin alanında yalnız metindir. Görünümün kendi koşulunu (`where`, `saved_filters`) sunucu tanımdan okur (İş 6); aynı işlev atıfları orada çözer.
 - **Değerin yalnız tipi denetlenir**, yazma kuralları değil: pasif seçim öğesi ve projeden ayrılmış kişi geçerli süzgeç değeridir, çünkü eski kayıtlarda dururlar (İş 6b). Dar kişinin başka firmanın kişisiyle süzmesi hata değil boş sonuç verir; "böyle biri var" denmiş olmaz.
@@ -246,7 +246,7 @@ Genel kurallar:
 ```
 
 - `slots: true` yalnız `many: true` ve `max` ile yazılır; doğrulayıcı başka türlüsünü reddeder. `position` sıranın kendisidir: 0 ile `max - 1` arası (`slot_out_of_range`). Aynı sırada tek canlı bağ olur, aynı hedef birden çok sırada durabilir, **boş sıra yerinde kalır**.
-- `alan[i]` her yerde (süzgeç, sıralama, içe aktarma, görünüm) `position = i` olan bağdır. Sırasız çoklu bağda bugünkü anlamı kalır ve **gösterilen yerde yazılamaz** (5-0b): görünüm sütunu, bölüm, sıralama, şablon tablosu ve kırılım yalnız `slots` taşıyan alanın yerini alır. Kurallar `docs/03`, "Tek yerin gösterilmesi".
+- `alan[i]` her yerde (süzgeç, sıralama, içe aktarma, görünüm) `position = i` olan bağdır. Sırasız çoklu bağda yalnız tanımın kurallarında bugünkü anlamı kalır; **kişi onu soramaz** (`unknown_field`, 5-3b-1) ve **gösterilen yerde yazılamaz** (5-0b): görünüm sütunu, bölüm, sıralama, şablon tablosu ve kırılım yalnız `slots` taşıyan alanın yerini alır. Kurallar `docs/03`, "Tek yerin gösterilmesi".
 - Yerlerin adı alandadır (`slot_labels`, isteğe bağlı grup ve ad; 70. karar). Tek satırlık birleşik adı yalnız `placeNames` üretir (`libs/definition`).
 - Hücrede hedefin anahtarı görünür ve yazılan metin orada aranır (`resolve`). Kaynakçının anahtarı bu yüzden sicil değil kaynakçı numarasıdır (93. karar, `welding` 1.2.0).
 - **5-3a bitmeden bu sütunlar ekranda gösterilmez.** Motor `alan[i]` yolunu bugün "kalanların i. öğesi" okur (`linked-values.ts`, `linksOf`); o güne kadar gösterilseydi kök kaynakçısı silinen kaynakta kökün altında kapağın kaynakçısı yazardı.
@@ -918,7 +918,7 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 - **Ayara bağlı varsayılan:** doğrulayıcı `"default": "settings.<ad>"` yazımını kabul eder, motor ise yalnız sabit değer çalıştırdığı için o tür `type_not_ready` olur: geçerli görünen tanımla kayıt yazılamaz. Hazır pakette yoktur. İş 6b kullanıcıya varsayılan yazdırmadan önce ikisini bir yapar.
 - **Saat dilimi adını veri tabanı da Node da bilmelidir.** Bugünkü sürümlerde PostgreSQL'in tanıyıp Node'un tanımadığı üç ad vardır (`localtime`, `posixrules`, `Factory`); proje açma artık Node'un tanımadığı adı reddeder. Yine de böyle bir projede (dilim sonradan doğrudan değiştirilmişse ya da Node'un listesi değişmişse) kayıt **okunur**: okuma güne bakmaz. Güne bakan istek (gün süzgeci, tarih denetimi) `clockAt` hatasını yakalayıp 409 `time_zone_unknown` döndürür ve günlüğe yazar; sessizce başka bir dilim kullanmak yanlış gün yazardı. Bunu ilk kullanan parçalar (5-3b, 5-4a) kodlar.
 - **Kişi alanı metne çevrilirse** (İş 6b) eski kişi kimlikleri metin olarak görünürdü: saklanan değerin kimlik olduğu artık bilinmez. 6b bu tip değişikliğini engeller ya da değerleri temizler.
-- Sırasız çoklu bağda `alan[i]` sütunu istenirse cevap bütün bağları verir, sırayı ekran sayar; görünmeyen bağ sayılmadığı için ekran yanılabilir. Hazır pakette yer numarası yalnız sıralı bağda (`slots`) kullanılır.
+- Projede hiç bulunmamış kişinin ya da projede olmayan tarafın kimliği bir alanda duruyorsa (bozuk veri) geniş kişide hücre boştur, ama süzgeç onu dolu sayar: `is_not: null` satırı bulur.
 - `requestId` aynı, içeriği farklı ikinci istek ilkinin cevabını alır.
 - Kişi başına istek sınırı süreç başınadır (karar 0018 ile aynı).
 
@@ -996,7 +996,14 @@ Rota 1 ve 2. Kod: `libs/engine/src/records/read/`: `list-records.ts` (iki aşama
 
 - **Açık sınır, iki izinli kişi:** aynı firmanın hem NDT işini yapan hem 30.000 kaynağa atanan kişisi. Sürenin yarısı gördüğü 90.740 kaynağın kümesini kurmaktır (yalnız sayı 512); Weld log sırasında aynı hesap izometriler için bir daha yapılır. İşlem listesindeki istisnanın aynısıdır (§8) ve sakin makinede yeniden ölçülür.
 - **Açık sınır, eşzamanlı okuma:** dört kişi üçer sayfa okurken başka firmanın küçük isteği ortanca 1.132 ms sürdü (sınır 200, prototip 135). Hiçbir istek reddedilmedi. Hesapla neden bağlantı sırasıdır: havuzda 10 bağlantı var, 12 okuma onları dolduruyor ve küçük istek bağlantıyı birkaç kez ayrı ayrı bekliyor. Karar ister: okumaların havuzda en çok kaç bağlantı tutacağı (öneri 6; fazlası, yazmalardaki gibi bağlantı tutmadan bellekte bekler).
-- **Açık sınır, veri tabanının paylaşımlı belleği:** eşzamanlı okuma ağırlaşınca (üç koşu birden, 36 okuma) bazı sayfalar 503 değil **500** aldı. Günlükteki kod `53100`, yer `dsm_impl_posix`: PostgreSQL bir sorguyu işçilerine bölerken paylaşımlı bellek ister, Docker kabının varsayılanı 64 MB'tır ve `docker-compose.yml` onu büyütmez. Tek koşuda (12 okuma) bir kez görüldü, bir kez görülmedi. Karar ister. Öneri: kaba `shm_size: 1gb` verilir (kap yeniden kurulur, veri kalır), sunucu bu kodu 503 `service_busy` sayar ve günlüğe `error` olarak yazar; yukarıdaki okuma sınırı da baskıyı azaltır. Yedek seçenek: kapsamda `enable_parallel_hash` kapatılır; süreye etkisi ölçülmedi.
+- **Kapanan sınır, veri tabanının paylaşımlı belleği:** eşzamanlı okuma ağırlaşınca (üç koşu birden, 36 okuma) bazı sayfalar 503 değil **500** aldı. Günlükteki kod `53100`, yer `dsm_impl_posix`: PostgreSQL bir sorguyu işçilerine bölerken paylaşımlı bellek ister, Docker kabının varsayılanı 64 MB'tır. Tek koşuda (12 okuma) bir kez görüldü, bir kez görülmedi. **Yapıldı:** kap `shm_size: 1gb` ile kurulur (`docker-compose.yml`; kap yeniden kurulur, veri kalır). Sunucu `53100` ve `53200` için 503 `service_busy` verir ve günlüğe `error` düzeyinde "database out of disk or memory" yazar: `53100` gerçek "disk doldu" kodudur da, o durumda yeniden denemek işe yaramaz. Yukarıdaki okuma sınırı da baskıyı azaltır. Yedek seçenek: kapsamda `enable_parallel_hash` kapatılır; süreye etkisi ölçülmedi.
+
+**Tarafsız denetimden sonra** (24 Aralık 2026):
+
+- **Yer numarası olmayan bağda `alan[i]` sorulamaz.** Bağlar bütünü içinde sayılıyordu: `welds[5]` süzgecini tutan bir rapor, taşerona kendi kaynağından önce görmediği beş kaynak olduğunu söylüyordu. Artık sütunda, sıralamada, süzgeçte ve sayıda hiç olmayan alanın cevabını alır. Hangi yolun sorulabildiğini tek işlev söyler (`pathsToAsk`, `access/path-type.ts`); tablo tanımı da onu kullanır, böyle bir yolu yazan görünüm parçası kimseye verilmez ve günlüğe düşer. Doğrulayıcı bunu görünüm sütununda zaten reddeder; hazır paketlerde hiç yoktur.
+- **Yolun uzunluğu sınırlıdır.** Kendine bağlanan alan (`repair_of`) yolu 18 bağa uzatabiliyor, tek kayıtlı veri tabanında bile istek saniyeler sürüyordu. Sınır 4 bağdır; hazır paketlerin en uzun yolu 2 bağdır ve bir test bütün yolları tarar.
+- **Veri tabanının tutamadığı metin** (boş karakter `\u0000`, yarım karakter) sorguya gitmeden 400 alır: süzgeçte `invalid_filter`, aramada `validation_failed`.
+- **Aramanın ucundaki `/` iki parçanın arasıdır:** `ISO-1 /`, `ISO-1 / SP01`'i bulur, `ISO-10 / SP01`'i bulmaz.
 
 ## Denetimlerden sonra değişenler
 

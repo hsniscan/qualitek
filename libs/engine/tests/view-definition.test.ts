@@ -276,6 +276,10 @@ describe('what the definition says and nobody gets', () => {
   it('is told of a filter and of an order', () => {
     const view = { filters: ['cost', 'nope', 'pace'], sort: ['-gone', 'job_no'] }
     expect(problemsOf(view)).toEqual([field('filters: nope'), field('sort: gone')])
+    // a place of a link without numbers is asked for by nobody
+    expect(problemsOf({ columns: ['job_no', 'crew[0].name'] })).toEqual([
+      field('columns: crew.name'),
+    ])
     expect(shown(withJobView(view))).toMatchObject({
       ...{ filters: ['cost', 'pace'], sort: [{ path: 'job_no' }] },
     })

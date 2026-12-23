@@ -143,6 +143,8 @@ describe('the order', () => {
     const all = [thing('A', { maker: us }), thing('B', { maker: them }), thing('C')]
     const [a, b] = all as [TestRecord, TestRecord, TestRecord]
     await db.add(world, [one, two, ...all], [link(a, 'box', one), link(b, 'box', two)])
+    // by their keys it would be the other way round
+    await nameParty(db.owner, us, 'a_co', 'Ömer Yapı')
     expect(await both(wide(), 'maker')).toEqual(['B A C', 'A B C'])
     expect(await both(wide(), 'box')).toEqual(['B A C', 'A B C'])
     expect(await both(wide(), 'box.box_no')).toEqual(['B A C', 'A B C'])
@@ -160,6 +162,53 @@ describe('the order', () => {
     await db.add(world, [...targets, ...all], [link(a, 'twin', p), link(b, 'twin', q)])
     const sort = [{ field: 'sure' }, { field: 'twin.weight' }]
     expect((await keys(wide(), { sort })).slice(0, 3)).toEqual(['C', 'B', 'A'])
+  })
+})
+
+describe('a filter finds', () => {
+  const found = async (who: Lister, filter: object): Promise<string> =>
+    (await keys(who, { filter })).join(' ')
+
+  it('a word as it is read, whatever joins its signs', async () => {
+    await db.add(world, [
+      thing('A', { remark: '👷\u200d♂\ufe0f baktı' }),
+      thing('B', { remark: 'x' }),
+    ])
+    for (const part of ['👷♂', '👷\u200d♂', '♂ BAK'])
+      expect(await found(wide(), { field: 'remark', contains: part }), part).toBe('A')
+  })
+
+  it('no day in a year that is not kept: the cell shows none either', async () => {
+    const days = ['1899-12-31', '1900-01-01', '2200-12-31', '2201-01-01']
+    await db.add(
+      world,
+      days.map((day, n) => thing(String.fromCharCode(65 + n), { day })),
+    )
+    expect(await found(wide(), { field: 'day', is_not: null })).toBe('B C')
+    expect(await found(wide(), { field: 'day', is: null })).toBe('A D')
+    const cells = (await rows(wide(), { columns: ['day'] })).map(({ values }) => values['day'])
+    expect(cells).toEqual([null, '1900-01-01', '2200-12-31', null])
+  })
+
+  it('a moment to the thousandth, as it is shown', async () => {
+    const one = thing('A')
+    await db.add(world, [one])
+    await db.owner.query('update record set created_at = $2 where id = $1', [
+      ...[one.id, '2026-03-29T01:00:00.123456Z'],
+    ])
+    const shown = '2026-03-29T01:00:00.123Z'
+    expect((await rows(wide(), { columns: ['created_at'] }))[0]?.values).toEqual({
+      created_at: shown,
+    })
+    expect(await found(wide(), { field: 'created_at', is: shown })).toBe('A')
+    expect(await found(wide(), { field: 'created_at', gt: shown })).toBe('')
+  })
+
+  it('a person of ours who has left', async () => {
+    const gone = randomUUID()
+    await addPeople(db.owner, world, [{ id: gone, name: 'Ayrılan', party: us, active: false }])
+    await db.add(world, [thing('A', { by: gone }), thing('B', { by: rival })])
+    expect(await found(near(), { field: 'by', is: gone })).toBe('A')
   })
 })
 
@@ -189,8 +238,13 @@ describe('what is asked for a field', () => {
       'twin.no_such_field',
       'box.box_no',
       'x'.repeat(201),
+      // the links are not numbered, and the place of one would count those that are not seen
+      ...['others[0]', 'others[1].weight', 'crew[0]', 'twin.friends[0]'],
+      // more links than a path may have
+      ...['twin.twin.twin.twin.twin', 'twin.twin.twin.twin.twin.weight'],
     ])
       expect(await answers(near(), path), path).toEqual(hidden)
+    expect(await answers(wide(), 'others[0].weight')).toEqual(hidden)
     // whoever sees it asks for it
     expect((await answers(wide(), 'secret')).slice(0, 3)).toMatchObject([
       { ok: true },
@@ -339,6 +393,15 @@ describe('a number is looked for', () => {
     ['1 / sp', ['ISO-1 / SP01 / W01']],
     ['ISO-3 / W', ['ISO-3 / W%9']],
     ['ISO / SP01', []],
+    // the bar is typed before what stands after it, and is one
+    ['ISO-1 /', ['ISO-1 / SP01 / W01']],
+    ['ISO-3 / ', ['ISO-3 / W%9']],
+    ['/ SP02', ['ISO-12 / SP02 / W_1']],
+    ['/ sp01 /', ['ISO-1 / SP01 / W01']],
+    ['/ SP', ['ISO-1 / SP01 / W01', 'ISO-12 / SP02 / W_1']],
+    ['P01 /', ['ISO-1 / SP01 / W01']],
+    ['W01 /', []],
+    ['/ ISO-1', []],
     // no sign means anything but itself
     ['_', ['ISO-12 / SP02 / W_1']],
     ['%', ['ISO-3 / W%9']],
@@ -389,6 +452,14 @@ describe('an earlier number', () => {
     expect(await counted(near(), { type: 'scrap' })).toBe(1)
     expect(await counted(near(), { type: 'scrap', search: '0190a000' })).toBe(0)
   })
+})
+
+it('an earlier number is not looked for where the type does not keep it', async () => {
+  const box = record('box', { key: 'T-2', data: { box_no: 'T-2' } })
+  await db.add(world, [box])
+  await addKeys(db.owner, world, box, ['T-1'])
+  expect(await counted(wide(), { type: 'box', search: 'T-1' })).toBe(0)
+  expect(await counted(wide(), { type: 'box', search: 'T-2' })).toBe(1)
 })
 
 describe('the bin', () => {

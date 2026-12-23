@@ -37,5 +37,6 @@ export type {
   RecordModel,
   RecordProblem,
 } from './types.ts'
+export { isStorable } from './text.ts'
 export { checkValue } from './values.ts'
 export type { CheckedValue } from './values.ts'

@@ -5,6 +5,7 @@ import { ServiceBusyError } from './auth/password.ts'
 import { cookieSettings } from './auth/session-token.ts'
 import {
   connectionFailureOf,
+  isOutOfRoom,
   dbErrorContext,
   INVALID_ARGUMENT,
   QUERY_CANCELED,
@@ -102,7 +103,9 @@ export function createApp(deps: AppDeps): Hono {
     }
     const unreachable = connectionFailureOf(error)
     if (unreachable !== undefined) {
-      logger.warn('database unreachable', { route, ...dbErrorContext(unreachable), status: 503 })
+      const context = { route, ...dbErrorContext(unreachable), status: 503 }
+      if (isOutOfRoom(unreachable)) logger.error('database out of disk or memory', context)
+      else logger.warn('database unreachable', context)
       return serviceBusy(c)
     }
     // Only the error class: a database message or detail can quote parameter values, and a
