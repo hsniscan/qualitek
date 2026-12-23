@@ -61,6 +61,7 @@ export const SERVER_ERROR_CODES = [
   'party_not_allowed',
   'field_read_only',
   'definition_changed',
+  'definition_outdated',
   'not_latest',
   'role_in_use',
   'role_has_duty',

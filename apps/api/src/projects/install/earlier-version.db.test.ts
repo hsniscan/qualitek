@@ -133,8 +133,11 @@ describe('a project installed with an earlier version of the packages', () => {
     expect(welders(document)).toMatchObject({ many: true, max: 4 })
     expect(welders(document)).not.toHaveProperty('slots')
     // the page of the roles too
-    const { roles } = await dataOf(personOf(now, own.user).page.projectRoles(own.projectId))
+    const { page } = personOf(now, own.user)
+    const { roles, outdated } = await dataOf(page.projectRoles(own.projectId))
     expect(roles).toHaveLength(11)
+    // which says beforehand that nothing can be changed there
+    expect(outdated).toBe(true)
   })
 
   it('reaches what it reached: the narrow roles less than today, the inspection company everything', async () => {
@@ -161,15 +164,13 @@ describe('a project installed with an earlier version of the packages', () => {
       { kind: 'remove', role: 'read_only' },
     ] as const) {
       const told = await refusalOf(agreed(page, own.projectId, change))
-      expect(told.code, change.kind).toBe('role_rejected')
-      const { rejections = [] } = told.roleRefusal ?? {}
-      expect(new Set(rejections.map(({ code }) => code))).toEqual(new Set(['role_scope_undefined']))
-      // what the validator says of the definition as it is
-      const [document] = await documents(own)
-      const places = validateDefinition(document as JsonObject).map(({ where }) => where)
-      expect(rejections.map(({ where }) => where).sort()).toEqual(places.sort())
-      expect(places.length).toBeGreaterThan(5)
+      expect(told.code, change.kind).toBe('definition_outdated')
+      // the problems of the definition are not theirs who asked: none of them is told
+      expect(told.roleRefusal).toBeUndefined()
     }
+    const [document] = await documents(own)
+    const broken = validateDefinition(document as JsonObject).map(({ code }) => code)
+    expect(new Set(broken)).toEqual(new Set(['role_scope_undefined']))
     expect(await documents(own)).toHaveLength(1)
   })
 
@@ -183,6 +184,29 @@ describe('a project installed with an earlier version of the packages', () => {
     expect(welders(first)).not.toHaveProperty('slots')
     expect(welders(second)).toMatchObject({ many: true, max: 4, slots: true })
     expect(validateDefinition(second as JsonObject)).toEqual([])
+  })
+})
+
+describe('a project installed today', () => {
+  it('is not told so, and a mistake in a role is still named as what it is', async () => {
+    const own = await ownedProject(now)
+    await installed(now, own, ALL)
+    const { page } = personOf(now, own.user)
+    const { roles, outdated } = await dataOf(page.projectRoles(own.projectId))
+    expect(outdated).toBe(false)
+    const role = roles.find(({ id }) => id === 'subcon_quality')
+    if (role === undefined) throw new Error('no such role')
+    // a register that names no company, for a role that sees its own records alone
+    const records = { ...role.grants.records, consumable: ['read' as const] }
+    const told = await refusalOf(
+      agreed(page, own.projectId, {
+        ...{ kind: 'grants', role: role.id, grants: { ...role.grants, records } },
+      }),
+    )
+    expect(told.code).toBe('role_rejected')
+    expect(told.roleRefusal?.rejections).toMatchObject([
+      { code: 'role_scope_undefined', where: 'roles.subcon_quality.records.consumable' },
+    ])
   })
 })
 

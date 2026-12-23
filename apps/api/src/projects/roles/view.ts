@@ -105,7 +105,8 @@ async function whoUndoes(
   view: VersionView,
   writer: StoredChange,
 ): Promise<{ readonly canRevert: boolean; readonly ownerOnlyUndo: boolean }> {
-  if (!manages || scope.projectStatus !== 'active' || !isRoleChange(writer)) {
+  const isClosed = !manages || scope.projectStatus !== 'active' || view.outdated()
+  if (isClosed || !isRoleChange(writer)) {
     return { canRevert: false, ownerOnlyUndo: false }
   }
   const person = personOf(scope)
@@ -168,6 +169,8 @@ export const rolesHandler =
       versionId,
       projectStatus: scope.projectStatus,
       canManage: manages,
+      // Told to those who would change something: no change of these roles goes through.
+      outdated: manages && view.outdated(),
       languages: strings(get(get(definition, 'project'), 'languages')),
       limits: { roles: MAX_ROLES, label: MAX_LABEL, description: MAX_DESCRIPTION },
       // The first change of the roles ends that the installation can be taken back, for good.

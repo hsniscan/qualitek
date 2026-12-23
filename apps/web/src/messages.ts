@@ -215,6 +215,8 @@ const tr = {
   error_field_read_only: 'Bu alanlardan birini değiştirme yetkiniz yok.',
   error_definition_changed:
     'Roller siz bakarken değişti; değişikliğiniz kaydedilmedi. Güncel rollere bakıp yeniden yapın.',
+  error_definition_outdated:
+    'Bu proje hazır paketin eski sürümüyle kurulmuş; rolleri artık değiştirilemiyor. Rolleri değiştirmek için yeni bir proje açın.',
   error_not_latest: 'Yalnız son rol değişikliği geri alınabilir. Rollerin son durumuna bakın.',
   error_role_in_use: 'Bu rol etkin üyelerde. Önce hangi role taşınacaklarını seçin.',
   error_role_has_duty:
@@ -501,6 +503,8 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_field_read_only: 'You do not have permission to change one of these fields.',
   error_definition_changed:
     'The roles changed while you were looking; your change was not saved. Check the current roles and make it again.',
+  error_definition_outdated:
+    'This project was set up with an older version of the ready-made package, so its roles can no longer be changed. To change roles, open a new project.',
   error_not_latest: 'Only the last role change can be undone. Check how the roles look now.',
   error_role_in_use: 'Active members have this role. Choose which role they move to first.',
   error_role_has_duty:

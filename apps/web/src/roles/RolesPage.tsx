@@ -60,6 +60,7 @@ export function RolesPage(props: RolesPageProps): ReactElement {
   } else body = <AlertBox lines={[t('project_not_found')]} />
 
   const canBegin = roles?.canManage === true && page.place !== NEW
+  const isClosed = roles?.projectStatus === 'archived' || roles?.outdated === true
   const waits = canBegin && page.draft !== null
   return (
     <>
@@ -70,7 +71,7 @@ export function RolesPage(props: RolesPageProps): ReactElement {
             <ActionButton
               kind="secondary"
               icon={<PlusIcon />}
-              closedBy={roles.projectStatus === 'archived' ? PAGE_CLOSED : waits ? WAITING : null}
+              closedBy={isClosed ? PAGE_CLOSED : waits ? WAITING : null}
               onPress={() => {
                 page.begin(null)
               }}

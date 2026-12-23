@@ -331,6 +331,24 @@ describe('somebody who only reads', () => {
     expect(dialog()).toBeNull()
   })
 
+  it('and everybody in a project older than the rules, who is told what helps', async () => {
+    const roles = projectRoles({
+      ...{ outdated: true, endsInstallUndo: true, lastChange: lastChange({ canRevert: false }) },
+    })
+    await openRoles({ roles })
+    expect(text()).toContain(tr.error_definition_outdated)
+    for (const name of [tr.roles_new, tr.roles_copy, tr.roles_rename, tr.roles_remove]) {
+      expect(isClosed(button(name))).toBe(true)
+      expect(describedBy(button(name))).toContain(tr.error_definition_outdated)
+    }
+    expect(isClosed(box(tr.roles_scope_own))).toBe(true)
+    // undoing the installation is not offered: a project with records cannot
+    expect(text()).not.toContain(tr.roles_first_change)
+    expect(text()).not.toContain(tr.roles_last_undo)
+    await openRoles({ roles: projectRoles() })
+    expect(text()).not.toContain(tr.error_definition_outdated)
+  })
+
   it('and everybody in an archived project', async () => {
     await openRoles({ roles: projectRoles({ projectStatus: 'archived' }) })
     expect(text()).toContain(tr.roles_project_archived)

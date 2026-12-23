@@ -146,7 +146,7 @@ describe('texts', () => {
     expect(messages.tr).toMatchObject(rolesTr)
     expect(messages.en).toMatchObject(rolesEn)
     const codes = SERVER_ERROR_CODES.slice(SERVER_ERROR_CODES.indexOf('invalid_change'))
-    expect(codes).toHaveLength(17)
+    expect(codes).toHaveLength(18)
     const keys = codes.map((code) => errorKey(code))
     for (const table of [messages.tr, messages.en]) {
       const texts = [...keys.map((key) => table[key]), ...Object.values(rolesTr)]

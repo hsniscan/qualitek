@@ -281,8 +281,14 @@ describe('every way to fail', () => {
       403: ['forbidden', 'person_removed', 'role_escalation', 'role_not_allowed'],
       404: ['not_found'],
       409: [
-        ...['conflict', 'definition_changed', 'no_admin_role', 'no_definition_editor'],
-        ...['not_latest', 'project_archived', 'role_has_duty', 'role_in_use'],
+        ...['conflict', 'definition_changed', 'definition_outdated', 'no_admin_role'],
+        ...[
+          'no_definition_editor',
+          'not_latest',
+          'project_archived',
+          'role_has_duty',
+          'role_in_use',
+        ],
         ...['role_limit_reached', 'role_name_taken', 'state_changed'],
       ],
       422: ['role_rejected'],
