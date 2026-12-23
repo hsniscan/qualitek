@@ -1,6 +1,7 @@
 // The stamp of what a person is shown (decision 0021 §3): every value of theirs that changes what they
 // see changes it, one by one, and nothing else does.
 import type { ProjectScope } from '@qualitek/db/query'
+import { ANSWER_FORM, RUNS } from '@qualitek/engine'
 import { describe, expect, it } from 'vitest'
 import { scriptedDb } from '../../test-support/scripted-db.ts'
 import { readStamp, stampOf } from './view-stamp.ts'
@@ -51,6 +52,19 @@ describe('the stamp', () => {
     ['the project is archived', { projectStatus: 'archived' }],
   ])('stays when %s', (_name, over) => {
     expect(stampOf({ ...SCOPE, ...over }, 'client')).toBe(stamp)
+  })
+
+  it('changes with the program: a part that starts to run, or answers of another form', () => {
+    const today = { form: ANSWER_FORM, runs: RUNS }
+    expect(stampOf(SCOPE, 'client', today)).toBe(stamp)
+    const others = [
+      { ...today, form: ANSWER_FORM + 1 },
+      ...(['computed', 'steps', 'rules'] as const).map((part) => ({
+        ...today,
+        runs: { ...RUNS, [part]: !RUNS[part] },
+      })),
+    ].map((program) => stampOf(SCOPE, 'client', program))
+    expect(new Set([stamp, ...others]).size).toBe(5)
   })
 
   it('does not follow the roles of a membership that has ended', () => {

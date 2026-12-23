@@ -52,14 +52,21 @@ export interface ViewDefinition {
   readonly appliesTo?: readonly Label[]
 }
 
+/**
+ * The form of what a person is shown of a table: its definition, its rows and their number. One more whenever the same
+ * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
+ * It is part of the stamp, so a page that stayed open while the program changed asks again.
+ */
+export const ANSWER_FORM = 1
+
 /** A table of the menu of this person. */
 export interface OfferedTable {
   readonly view: ViewDefinition
   readonly grant: RecordGrant<'read'>
 }
 
-/** The list answers these with not_sortable (decision 0019 §1). */
-const UNSORTED: readonly string[] = [
+/** The list answers these with not_sortable (decision 0019 §1), from this very list: a second one would drift. */
+export const UNSORTED: readonly string[] = [
   'user',
   'file',
   'photo',
@@ -68,8 +75,8 @@ const UNSORTED: readonly string[] = [
   'drawing',
   'location',
 ]
-/** Whole tables and pictures are compared with nothing. */
-const UNFILTERED: readonly string[] = ['table']
+/** Whole tables and pictures are compared with nothing: not_filterable, from this list too. */
+export const UNFILTERED: readonly string[] = ['table']
 /** Who changed a record last may be a person of another side, which the row does not say (decision 0019 §1). */
 const CHANGED_BY = 'updated_by'
 
@@ -147,6 +154,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const filters = table.filters.filter((path) => known.get(path)?.filter === true)
   const used = new Set([...filters, ...sort.map(({ path }) => path)])
   const kept = others.filter(({ path }) => used.has(path))
+  // in the order of what the person sees: that of all columns would tell of a hidden one before them
   const lists = new Set([...columns, ...kept].flatMap(({ list }) => list ?? []))
   const saved = table.saved.filter(
     ({ paths, needs }) =>
@@ -163,7 +171,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     edit: table.edit,
     columns,
     ...(kept.length > 0 ? { others: kept } : {}),
-    lists: Object.fromEntries([...table.lists].filter(([list]) => lists.has(list))),
+    lists: Object.fromEntries([...lists].map((list) => [list, table.lists.get(list) ?? []])),
     filters,
     saved: saved.map(({ id, label }) => ({ id, label })),
     sort: sort.map(({ path, desc }) => ({ path, ...(desc ? { desc } : {}) })),

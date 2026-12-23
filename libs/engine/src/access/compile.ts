@@ -167,17 +167,19 @@ export function compileAccess(source: JsonObject): CompiledAccess {
     steps: model.steps,
   }
   const { menu, problems } = compileMenu(definition, read)
+  const views = compileTables(definition, model, menu)
   return Object.freeze({
     modules,
     roles: new Map(roles.map((r) => [r.id, r.role])),
     ...read,
     menu,
-    tables: compileTables(definition, model, menu),
+    tables: views.tables,
     problems: [
       ...roles.flatMap((role) => role.problems),
       ...[...ways.values()].flatMap((w) => w.problems),
       ...unresolved(model),
       ...problems,
+      ...views.problems,
     ],
   })
 }

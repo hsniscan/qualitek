@@ -3,10 +3,14 @@
 // one means that what it holds was read with rights that are no longer these. It is made here and
 // nowhere else, for the definition of a view as for its rows and their number.
 //
+// It also changes with the program: a part of it that starts to run and another form of the answers
+// change what is shown without a change of the definition.
+//
 // It speaks of the person, not of the rows: a piece of work that is given to them or taken back
 // leaves it as it is.
 import { createHash } from 'node:crypto'
 import { sql, type ProjectScope, type ScopedDb } from '@qualitek/db/query'
+import { ANSWER_FORM, RUNS, type Runs } from '@qualitek/engine'
 import { onlyRow } from '../../people/rows.ts'
 import { isAccountOwner } from '../account-owner.ts'
 
@@ -25,11 +29,23 @@ export type Stamped = Pick<
 const rolesOf = ({ isMember, roleKeys }: Stamped): readonly string[] =>
   isMember ? [...new Set(roleKeys)].toSorted() : []
 
-export function stampOf(who: Stamped, partyKind: string | null): string {
+/** What of the program decides on the answers. */
+export interface Program {
+  readonly form: number
+  readonly runs: Runs
+}
+const PROGRAM: Program = { form: ANSWER_FORM, runs: RUNS }
+
+export function stampOf(
+  who: Stamped,
+  partyKind: string | null,
+  { form, runs }: Program = PROGRAM,
+): string {
   const { projectId, userId, definitionVersionId, partyId, accountRole } = who
   const seen = [
     ...[projectId, userId, definitionVersionId, rolesOf(who)],
     ...[partyId, partyKind, isAccountOwner(accountRole)],
+    ...[form, runs],
   ]
   return createHash('sha256').update(JSON.stringify(seen)).digest('hex')
 }

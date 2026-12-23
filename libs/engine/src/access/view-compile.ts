@@ -1,7 +1,8 @@
 /**
  * The tables of records of the menu, read once per version with the rest of the access layer (decision 0021 §4): every
  * column with its names, and what each filter and list asks. Nothing here depends on who asks; view-definition.ts
- * leaves out what is closed to a person.
+ * leaves out what is closed to a person. What a view names and the definition does not have is in the table for nobody:
+ * the validator refuses that today, but a project keeps the definition it was installed with. It is told to the log.
  */
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '@qualitek/definition'
@@ -15,7 +16,7 @@ import type {
 import { arr, entries, get, isObject, isString, str, strings } from '@qualitek/definition/json'
 import { defOf, inOneLine, labelOf, stepNames } from './column-names.ts'
 import type { Label, StepName } from './column-names.ts'
-import type { CompiledMenu } from './menu-compile.ts'
+import type { CompiledMenu, MenuProblem, ViewFault } from './menu-compile.ts'
 import { conditionPaths } from './menu-filter.ts'
 import { fieldNeeds, ruleTables } from './readiness.ts'
 import type { Needs } from './readiness.ts'
@@ -185,7 +186,7 @@ function shownType(field: AccessField): string {
   return field.unit === undefined ? 'computed' : 'number'
 }
 
-/** Null: the path does not resolve; a definition that passed the validator has none. */
+/** Null: the path does not resolve. */
 function columnOf(
   ctx: Context,
   type: string,
@@ -233,17 +234,35 @@ const savedId = (item: JsonValue): string => {
   return `f_${digest.slice(0, ID_LENGTH)}`
 }
 
-function needsOf(ctx: Context, type: string, paths: readonly string[]): readonly Needs[] {
-  return paths.map((path) => columnOf(ctx, type, { path, summary: null }, false)?.needs ?? null)
-}
+/** Null in the place of a path that does not resolve. */
+const fieldsAt = (
+  ctx: Context,
+  type: string,
+  paths: readonly string[],
+): readonly (TableColumn | null)[] =>
+  paths.map((path) => columnOf(ctx, type, { path, summary: null }, false))
 
-function savedFilters(ctx: Context, type: string, view: JsonValue): readonly SavedFilter[] {
-  const read = arr(get(view, 'saved_filters')).flatMap((item): readonly SavedFilter[] => {
+const needsOf = (fields: readonly (TableColumn | null)[]): readonly Needs[] =>
+  fields.map((field) => field?.needs ?? null)
+
+/** `unreadable`: the ids of those whose condition reads what is not there, or cannot be said as paths. */
+function savedFilters(
+  ctx: Context,
+  type: string,
+  view: JsonValue,
+): { readonly saved: readonly SavedFilter[]; readonly unreadable: readonly string[] } {
+  const all = arr(get(view, 'saved_filters')).map((item) => {
     const paths = conditionPaths(get(item, 'where') ?? null)
-    if (paths === null) return []
-    return [{ id: savedId(item), label: labelOf(item), paths, needs: needsOf(ctx, type, paths) }]
+    const fields = fieldsAt(ctx, type, paths ?? [])
+    const readable = paths !== null && !fields.includes(null)
+    const filter = { id: savedId(item), label: labelOf(item), paths: paths ?? [] }
+    return { readable, filter: { ...filter, needs: needsOf(fields) } }
   })
-  return read.filter(({ id }, i) => read.findIndex((one) => one.id === id) === i)
+  const read = all.filter(({ readable }) => readable).map(({ filter }) => filter)
+  return {
+    saved: read.filter(({ id }, i) => read.findIndex((one) => one.id === id) === i),
+    unreadable: all.filter(({ readable }) => !readable).map(({ filter }) => filter.id),
+  }
 }
 
 const sortFields = (view: JsonValue): readonly SortField[] =>
@@ -252,7 +271,51 @@ const sortFields = (view: JsonValue): readonly SortField[] =>
     return { path: desc ? text.slice(1) : text, desc }
   })
 
-function tableOf(ctx: Context, id: string, view: JsonValue): CompiledTable | null {
+/** A part of a view that names what the definition does not have. */
+interface Lost {
+  readonly part: string
+  readonly reason: ViewFault
+}
+
+/**
+ * `part` as the log writes it: ids, one after the other with dots. A place of a link ('crew[0]') has no id, so the
+ * field is named without it.
+ */
+const lostIn = (list: string, path = ''): Lost => ({
+  part: path === '' ? list : `${list}: ${path.replaceAll(/\[\d+\]/g, '')}`,
+  reason: 'unknown_field',
+})
+
+/** What is wrong with a group among the columns: it, its item or a field of its summary is not there. */
+function lostOfGroup(ctx: Context, type: string, column: JsonValue): readonly Lost[] {
+  const [, name = '', item] = isString(column) ? column.split(':') : ['', str(get(column, 'group'))]
+  const group = get(get(get(get(ctx.definition, 'record_types'), type), 'field_groups'), name)
+  if (group === undefined) return [lostIn('columns', name)]
+  const items = ctx.model.recordTypes.get(type)?.fields.get(name)?.items ?? new Set<string>()
+  if (item !== undefined && !items.has(item)) return [lostIn('columns', `${name}.${item}`)]
+  return strings(get(column, 'summary'))
+    .filter((field) => get(get(group, 'fields'), field) === undefined)
+    .map((field) => lostIn('columns', `${name}.${field}`))
+}
+
+function lostColumns(ctx: Context, type: string, view: JsonValue): readonly Lost[] {
+  const isLost = (path: string): boolean => fieldsAt(ctx, type, [path]).includes(null)
+  const own = arr(get(view, 'columns')).flatMap((column) => {
+    if (isObject(column) || (isString(column) && column.startsWith('group:')))
+      return lostOfGroup(ctx, type, column)
+    if (!isString(column)) return [lostIn('columns')]
+    return isLost(column) ? [lostIn('columns', column)] : []
+  })
+  const added = arr(get(view, 'extensions')).flatMap((one) => strings(get(one, 'fields')))
+  return [...own, ...added.filter(isLost).map((path) => lostIn('columns', path))]
+}
+
+interface Made {
+  readonly table: CompiledTable
+  readonly lost: readonly Lost[]
+}
+
+function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
   const type = get(view, 'record_type')
   if (!isString(type) || !ctx.model.recordTypes.has(type)) return null
   const frozen = strings(get(view, 'frozen'))
@@ -269,10 +332,12 @@ function tableOf(ctx: Context, id: string, view: JsonValue): CompiledTable | nul
   const others = asked
     .filter((path) => !columns.some((column) => column.path === path))
     .flatMap((path) => made({ path, summary: null }))
+  const known = new Set([...columns, ...others].map(({ path }) => path))
   const lists = new Set([...columns, ...others].flatMap(({ list }) => list ?? []))
   const where = get(view, 'where')
   const edit = get(view, 'edit')
-  return {
+  const { saved, unreadable } = savedFilters(ctx, type, view)
+  const table: CompiledTable = {
     id,
     recordType: type,
     label: labelOf(view),
@@ -280,9 +345,9 @@ function tableOf(ctx: Context, id: string, view: JsonValue): CompiledTable | nul
     columns,
     others,
     filters,
-    saved: savedFilters(ctx, type, view),
+    saved,
     sort,
-    needs: where === undefined ? [] : needsOf(ctx, type, conditionPaths(where) ?? []),
+    needs: where === undefined ? [] : needsOf(fieldsAt(ctx, type, conditionPaths(where) ?? [])),
     appliesTo:
       ctx.tables.get(type)?.map((target) => ({
         type: target,
@@ -290,6 +355,16 @@ function tableOf(ctx: Context, id: string, view: JsonValue): CompiledTable | nul
       })) ?? null,
     lists: new Map([...lists].map((list) => [list, optionsOf(ctx.definition, list)])),
   }
+  const lost = [
+    ...lostColumns(ctx, type, view),
+    ...filters.filter((path) => !known.has(path)).map((path) => lostIn('filters', path)),
+    ...sort.filter(({ path }) => !known.has(path)).map(({ path }) => lostIn('sort', path)),
+    ...unreadable.map((one) => ({
+      part: `saved_filters: ${one}`,
+      reason: 'unreadable_filter' as const,
+    })),
+  ]
+  return { table, lost }
 }
 
 /** By id of the view. A table of step events is none of these: its rows are no records. */
@@ -297,17 +372,27 @@ export function compileTables(
   definition: JsonObject,
   model: AccessModel,
   { modules }: CompiledMenu,
-): ReadonlyMap<string, CompiledTable> {
+): {
+  readonly tables: ReadonlyMap<string, CompiledTable>
+  readonly problems: readonly MenuProblem[]
+} {
   const ctx = {
     definition,
     model,
     nameOf: stepNames(definition),
     tables: ruleTables(definition, model),
   }
-  const grids = modules.flatMap(({ views }) => views.filter(({ type }) => type === 'grid'))
-  const made = grids.flatMap(({ id }) => {
-    const table = tableOf(ctx, id, get(get(definition, 'views'), id) ?? null)
-    return table === null ? [] : [[id, table] as const]
+  const grids = modules.flatMap(({ id: module, views }) =>
+    views.filter(({ type }) => type === 'grid').map(({ id }) => ({ module, id })),
+  )
+  const made = grids.flatMap(({ module, id }) => {
+    const found = tableOf(ctx, id, get(get(definition, 'views'), id) ?? null)
+    return found === null ? [] : [{ module, id, ...found }]
   })
-  return new Map(made)
+  return {
+    tables: new Map(made.map(({ id, table }) => [id, table])),
+    problems: made.flatMap(({ module, id, lost }) =>
+      lost.map((one) => ({ kind: 'view_part_unresolved' as const, module, view: id, ...one })),
+    ),
+  }
 }
