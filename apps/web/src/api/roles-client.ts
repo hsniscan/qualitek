@@ -58,6 +58,11 @@ const fieldPart = {
   builtIn: z.nullable(z.enum(BUILT_IN_FIELDS)),
   kind: z.enum(['value', 'group', 'link', 'table']),
   /**
+   * Record type a link points to; null for every other field. A role without `read` on it has no
+   * record to choose there, so it writes no link; the module of the type is not needed.
+   */
+  to: z.nullable(z.string()),
+  /**
    * platform: nobody writes it. listed: only the roles in its own list do; the box writes to
    * editable_fields. role: every role that may change the record.
    */

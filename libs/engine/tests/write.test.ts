@@ -67,6 +67,24 @@ describe('update: the refusals and their order', () => {
       expect(update(as('sub'), { [path]: null }), path).toEqual(['unknown_field', path])
   })
 
+  it('a link is judged by its own field; whether there is a record to choose is asked of its type', () => {
+    const by = (records: object): Access => {
+      const made = change(DEFINITION, { at: ['roles', 'linking'], set: role({ records }) })
+      return effectiveAccess(compileAccess(made), person(['linking']))
+    }
+    const job = ['read', 'update']
+    const cases: readonly (readonly [object, boolean])[] = [
+      [{ job }, false],
+      [{ job, doc: ['read'] }, true],
+    ]
+    for (const [records, chooses] of cases) {
+      const access = by(records)
+      // The path is open either way: who links has to ask for the target as well (reference).
+      expect(update(access, { doc: 'd-1' })).toBe('ok')
+      expect(access.reference('doc') !== null).toBe(chooses)
+    }
+  })
+
   it('a field that is seen but not written is read-only', () => {
     const paths = ['note', 'checks.result', 'readings', 'readings.value', 'fee', 'frozen']
     for (const path of paths.concat('call_count', 'created_at', 'job_state', 'open_approved_by'))
