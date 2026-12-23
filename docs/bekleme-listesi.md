@@ -59,3 +59,4 @@
 | Yalnız koşula uyan bağlı kayıtlarla yol açmak (örnek: yalnız açık punch) ve yola özel alan listesi | Karar 0020, "Vazgeçilen seçenekler": bugünkü cevaplar gerektirmiyor |
 | Kullanıcının yazdığı düzenli ifade (`pattern`) için güvenlik sınırı | Bugün yalnız hazır paketler yazar. İş 6b bunu kullanıcıya açmadan önce, kötü yazılmış ifadenin sunucuyu oyalayamayacağı bir yol gerekir (karar 0019 §2) |
 | Doğrulayıcı, rolün göremediği zorunlu alanı bulaşmayla gizlenende ve varsayılanı pasifleşende de söylesin | Karar 0019, 5-2 denetimi: `required_field_not_writable` yalnız rolün kendi listelerine bakıyor. Böyle rol kayıt açamaz ve nedenini okuyamaz ("bu kaydı siz açamazsınız"); neden yalnız günlüktedir. Kural iki dilde yazılır |
+| İki kez açılmış firmayı (taraf) birleştirmek | Karar 0025, ikinci denetim: aynı firma iki yazımla iki taraf olarak onaylanırsa kayıtlar bugün toplu düzenlemeyle öteki tarafa taşınır, boş kalan taraf listede durur; taraf silinemez |

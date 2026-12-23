@@ -4,7 +4,7 @@ Durum: **taslak** (23 Aralık 2026). İlk hali denetlendi, sonra proje sahibinin
 
 ## Hangi paket sürümünde ne var
 
-- **`welding` 1.2.0:** `id_document` kalkar, isteğe bağlı `company_no` ("Firma numarası") gelir. Başka bir şey girmez.
+- **`welding` 1.2.0:** `id_document` kalkar, isteğe bağlı `company_no` ("Firma numarası") gelir. Anahtar `welder_no`'dur; otomatik sicil (`registration_no`) ve 5-0b'nin `show` özelliği kaynakçıda kullanılmaz.
 - **Sonraki sürüm** (ilk gerçek proje ondan sonra açılır): `identity_type` (TC kimlik, Türkiye'nin verdiği yabancı kimlik, pasaport) ve `identity_no`, ikisi de **isteğe bağlı**; `welder_employment`; şema ekleri `unique`, `checked_as`, `needs`, `fallback`, `key_reuse`, `also_known_by`, `within`. `status` ve `name` zorunlu olmaktan çıkar, `status` varsayılanı kalkar: bekleyen kaynakçıda ikisi de bilinmeyebilir.
 
 ## Bağlam
@@ -31,7 +31,7 @@ Bugün `welder_no` eşsizliği yalnız silinmemiş kayıtlar arasındadır; sili
 
 ### 1. Kimlik numarası olağan bir alandır
 
-- **Projede eşsizdir** (`unique`; yalnız dolu değerler). Karşılaştırma katlanmış yazımla yapılır (`qualitek_fold`; boşluk, tire, nokta ve eğik çizgi atılır). Motor alanın ne olduğunu bilmez: türün `unique` alanlarını tek değere çevirir ve `record.unique_match` sütununa yazar.
+- **Projede eşsizdir** (`unique`; yalnız dolu değerler). Yalnız numaraya bakılır, türüne değil: aynı numara "pasaport" seçilerek ikinci kez girilemez. Karşılaştırma katlanmış yazımla yapılır (`qualitek_fold`; boşluk, tire, nokta ve eğik çizgi atılır). Motor alanın ne olduğunu bilmez: türün `unique` alanlarını tek değere çevirir ve `record.unique_match` sütununa yazar.
 - **Eşsizliği veri tabanı tutar:** `(project_id, type, unique_match)` benzersiz dizini, dolu olanlarda, **silinmiş kayıtlar dahil**. Yalnız önce bakıp sonra yazmak iki kişinin aynı anda açtığı kaydı kaçırırdı. Yarışta `23505`, `key_match`'teki gibi baştan başlatır ve bu kez ön arama bulur.
 - **İleti** `value_taken`. Kişi öteki kaydı görüyorsa numarası ve adı gelir: "Bu kişi kayıtlı: K-014", yanında "Kayıtları birleştir" (§3). Görmüyorsa yalnız "Bu kişi projede kayıtlı, kaynak mühendisine başvurun".
 - **Silinmiş kaynakçının kimliğiyle yeni kayıt açılmaz:** "Bu kişi silinmiş kayıtlarda var, geri getirin". Kişi eski numarasıyla döner. Açılışı geri alınan kayıt (yanlış yükleme) değerini bırakır; yoksa 200 kişilik yükleme geri alınınca aynı dosya yeniden yüklenemezdi.
@@ -60,56 +60,51 @@ Firması ve firma numarasıyla açılır (Atölye A, 014); adı, kimliği, serti
 **Geçici numara.** Anahtar hep doludur: `welder_no` boş bırakılırsa motor onu yazar.
 
 ```json
-"welder_no": { "type": "text", "required": true, "fallback": "{company.code}/{company_no}", "needs": { "field": "identity_no", "unless": { "field": "status", "is": "candidate" } } }
+"welder_no": { "type": "text", "required": true, "fallback": "{company.code}/{company_no}", "needs": { "field": "identity_no", "unless": { "field": "status", "in": ["candidate", "left"] } } }
 ```
 
-- `needs`: numarayı **elle** yazmak için kimlik dolu olmalıdır. Numara ya da `status` değişince sorulur, başka alanı düzenlerken sorulmaz. İki istisna:
-  - **Aday** T001'i kimliğinden önce alır. Adaylıktan çıkarken kimlik istenir.
-  - **Yükleme:** numarayı yazma hakkı olan kişinin yüklediği listede K-014 kimliksiz de kabul edilir; satır engellenmez, "kimliği eksik" sayısı önizlemede söylenir. Hakkı olmayanın yüklediği numara yazılmaz.
+- `needs` kimliği yalnız iki yerde ister: boş ya da geçici numaranın yerine **elle** proje numarası yazılırken, ve aday aktif yapılırken. Durumu aday ya da ayrılmış olanda sorulmaz (`unless`). Numara düzeltme, geri alma ve birleştirme de kimlik beklemez. Aday T001'i kimliğinden önce alır.
+- **Yükleme:** listedeki K-014 kimliksiz de kabul edilir; "kimliği eksik" sayısı önizlemede söylenir. Eski listeyi proje yöneticisi yükler, ama tek tek numara vermek kaynak mühendisinde kalır: içe aktarma eşlemesine `"opens": { "welder": ["welder_no"] }` yazılır ve motor, o eşlemeyle **yeni açılan** kayıtta bu alanı, türde `create` ve `import` hakkı olan yükleyiciye `editable_by` listesine bakmadan yazdırır; var olan kaydın numarasını değiştirtmez. (Kimin yükleyeceği proje sahibine soruluyor.)
 - `A/014` eğik çizgi taşır: bakınca geçici olduğu belli olur, `K-014` ile karışmaz. İki atölyenin 014'ü `A/014` ve `B/014`'tür. Aynı firmada numara yeni bir kişiye verildiyse ikincisi `A/014-2` olur.
-- **Firmanın kısa kodu bugün yoktur** (`party.key` anlam taşımaz). `party.code` gelir: projede eşsiz, en çok 6 harf ya da rakam; firma eklenirken program addan önerir, kişi değiştirebilir. Kod sonradan değişirse verilmiş geçici numaralar değişmez.
+- **Firmanın kısa kodu bugün yoktur** (`party.key` anlam taşımaz). `party.code` gelir: projede eşsiz, en çok 6 harf ya da rakam; program addan üretir, kişi değiştirebilir. O kodla bir numara verildikten sonra değişmez ve başka firmaya verilmez.
 - Proje numarası verilince (K-052) `key_history` `A/014`'ü tutar; bağ kimlikle olduğu için bütün kaynaklar kendiliğinden K-052 gösterir.
 
-**Kim açar.** Kaynak mühendisi ve proje yöneticisi; taşeronun kalite sorumlusu yalnız kendi firması için ve numarasız. Kimlik elindeyse o da yazabilir. Numarayı, `status` değerini ve sonraki tamamlamayı kaynak mühendisi yapar.
+**Kim açar.** Kaynak mühendisi ve proje yöneticisi; taşeronun kalite sorumlusu yalnız kendi firması için ve numarasız. Kendi kaynakçısının adını, firma numarasını ve kimliğini yazar ve düzeltir; numara ve `status` ona kapalıdır. Doğrulayıcının "yazamadığı zorunlu alan" kuralı, `fallback` taşıyan alanı saymaz.
 
 **Nereden açılır.** Hücrede tanınmayan "014" için "Atölye A'nın 014'ü olarak ekle". Excel'de tanınmayan kaynakçılar önizlemede firmasıyla listelenir ve **tek onayla** açılır; onaylanmazsa satırları sorunlu kalır.
 
+**Aynı kişi uyarısı.** Yeni kaynakçı açılırken ya da numara verilirken, kimliği eksik ve adı (ya da firması ile firma numarası) aynı bir kayıt varsa uyarır: "K-014 aynı kişi olabilir", yanında birleştirme. Engellemez.
+
 **Başka işlerde.** Kaynağı NDT'de, sayımlarda ve performansta olağan sayılır. Yetkinlik denetimi (Faz 2) kimliği boş kaynakçıda "bilinmiyor" der ve uyarır, "yetkisiz" deyip durdurmaz. Dönemi olmadığı için ayrılış kuralı susar.
+
+**Aday kaynağa yazılırsa** uyarı çıkar, reddedilmez: test sonucu geç gelebilir (proje sahibine soruluyor; karar 0024 aynı cümleyi kullanır). Durumu boş kaynakçıda uyarı da yoktur.
 
 **İki kaydın birleştirilmesi.** Kimlik gelince kişinin zaten K-014 olduğu anlaşılabilir. "Kayıtları birleştir", **kimliği boş** kaydı (geçici numaralı, T001'li ya da listeden yüklenmiş) ötekine katar:
 
 1. Ona giden bütün canlı bağlar (kaynak, test, yeterlilik, dönem) aynı sırada ötekine geçer; ikisini de gösteren sırasız bağ bir kez kalır.
 2. Numarası, §4'teki satırıyla birlikte K-014'ün eski numarası olur ve onu bulmayı sürdürür.
 3. Boşalan kayıt silinir. Boş alanlar taşınmaz, dolu olup farklı olanlar onaydan önce gösterilir.
+4. **Dönemler yazılır**, yoksa bekleyen kaydın firması kendi kaynağının kaynakçısını göremez olurdu. Her iki firma için, dönemi yoksa, firma numarası ve kaynaklarının ilk ve son tarihiyle bir dönem önerilir; kişi tarihleri görüp onaylar. Örtüşme varsa düzeltmeden birleştirilmez.
 
-Tek işlemdir, geçmişe yazılır ve olağan yolla geri alınır; en çok 10.000 bağ. İki türün de kapsamı geniş olan `update` ve `delete` yetkisi ister. Taşınan kaynaklardan biri K-014'ün dönemine uymuyorsa birleştirme reddedilir ve o kaynaklar gösterilir. Motor tür adı bilmez; iş her türde çalışır.
+- Hak **tek eylemdir** (`merge`) ve yalnız türün bütün kayıtlarını gören kişide çalışır; hazırda kaynak mühendisi ve proje yöneticisi. Taşınan bağların türlerinde ayrıca yetki sorulmaz: onları motor yazar (`by_engine`). Geri almak da yalnız bu hakkı ister.
+- Tek işlemdir, geçmişe yazılır ve olağan yolla geri alınır; en çok 10.000 bağ. Döneme uymayan kaynak kalırsa reddedilir ve gösterilir. Motor tür adı bilmez.
 
 ### 4. Kullanılmış proje numarası başkasına verilmez
 
-Türe `"key_reuse": "never"` gelir. Numara başına **tek satır** tutan küçük bir proje tablosu eklenir: `record_key_owner` (`type`, `key_match`, `record_id`, `taken_at`, `temporary`), `(project_id, type, key_match)` benzersiz.
+Türe `"key_reuse": "never"` gelir. Numara başına **tek satır** tutan küçük bir proje tablosu eklenir: `record_key_owner` (`type`, `key_match`, `record_id`), `(project_id, type, key_match)` benzersiz. Kural üç cümledir:
 
-- Numarayı **alan** kayıt satırı ekler ya da boştaki satırı üstlenir; satır başka kayıttaysa `key_used_before`.
-- Numarayı **bırakan** kayıt (numarası değişen, silinen) aynı işlemde satıra karar verir: o numarayı aldıktan sonra kendisine iş bağlanmışsa (kaynak, test, yeterlilik) satır onda **kalır**, bağlanmamışsa boşalır. Geri alınan işlemin kurduğu bağ sayılmaz.
-- Geçmişe bakıp karar vermek yetmez: denetimde, numara değişirken açılan ikinci kaynakçı 20 denemenin 20'sinde numarayı aldı. Tek satır bunu veri tabanında durdurur.
+- **Verilen numara hep o kişinindir**, numarası değişse de kayıt silinse de. Başkası alamaz (`key_used_before`), kendisi dönebilir. Aday T001'i, bekleyen `A/014`'ü geride bırakınca da böyledir.
+- Numarayı yalnız **geri alma** ve yetkilinin **"numarayı boşalt"** işlemi bırakır. Yanlış yazan Ctrl+Z ya da bunu kullanır.
+- Geçici numara, firma numarası düzelince kendiliğinden bırakılır: o 014 başka birinindir.
 
-| Durum | Numara |
-| --- | --- |
-| Yanlış yazıldı, iş girilmeden düzeltildi | Boşalır |
-| O numarayla iş girildi, sonra düzeltildi | Eski sahibinde kalır |
-| T001 test oldu, K-014 aldı | T001 onda kalır |
-| Geçici numara, firma numarası düzeltildiği için değişti | Boşalır: o 014 başka birinindir |
-| Geçici numara yerini proje numarasına bıraktı | Eski sahibinde kalır |
-| Yanlış açılan kayıt silindi ya da yükleme geri alındı | Boşalır |
-| İşi olan kaynakçı | Silinemez (`record_linked`), "Ayrıldı" olur |
-| Kişi kendi eski numarasına döndü | İzinli |
+Tablo gereklidir: geçmişe bakarak karar verince, numara değişirken açılan ikinci kaynakçı 20 denemenin 20'sinde numarayı aldı.
 
-- Yanlış yüklemede iş bağlanmış bir numarayı, `welder_no` yazabilen kişi nedenini yazarak boşaltabilir; kim ve neden satırda kalır.
 - **Benzer yazım reddedilir:** `K014`, `K-14` ve `K-014` boruda aynıdır. Tire, boşluk ve baştaki sıfırlar atılınca başka bir numaraya eşitse `key_similar`; kişi "yine de" derse ikinci istek geçer.
 - Aday ve kaynakçı aynı numara uzayındadır. Ayrı biçim gerekmez: çakışmayı eşsizlik önler, adaylığı `status` söyler.
 
 ### 5. Çalışma dönemleri
 
-Paketin sonraki sürümüne `welder_employment` ("Çalışma dönemi") gelir: `welder`, `company`, `company_no`, `start_date`, `end_date`. Her giriş ayrı satırdır; dönemler örtüşmez. Karttaki `company`, `company_no` ve `status` bugünkü haldir; "İşten ayrıldı" ve "Yeni dönem" düğmeleri kartı ve dönemi tek işlemde yazar. Eski firma, dönem üzerinden bir yolla kaynakçıyı görmeyi sürdürür; yoksa kendi eski kaynaklarının kaynakçısı kapanırdı.
+Paketin sonraki sürümüne `welder_employment` ("Çalışma dönemi") gelir: `welder`, `company`, `company_no`, `start_date`, `end_date`. Her giriş ayrı satırdır; dönemler örtüşmez. Karttaki `company`, `company_no` ve `status` bugünkü haldir; "İşten ayrıldı" ve "Yeni dönem" düğmeleri kartı ve dönemi tek işlemde yazar. Eski firma, dönem üzerinden bir yolla kaynakçıyı görmeyi sürdürür; yoksa kendi eski kaynaklarının kaynakçısı kapanırdı. Bu yolda kimlik numarası kapalıdır (`whole`); yeni firmanın adı görünür, çünkü firma alanı gizlenemez.
 
 **Kural:** kaynak tarihi, her kaynakçının bir döneminin içinde olmalıdır. İki uç dahildir, boş uç sınırsızdır. Şemada tek satır:
 
@@ -143,7 +138,7 @@ Seçenek, mod ya da ileti ayarı yoktur; uymayan **reddedilir** (`outside_period
 
 - Kaynakçı listesinde kimliği boş satır yazılır: proje numarası varsa onunla (§3, yükleme), yoksa firma numarasından geçici numarayla. İkisi de yoksa ya da kimliği hatalıysa yazılmaz, listelenir.
 - **Projenin ortasında yükleme:** 30.000 kaynakta kaynakçı en çok birkaç yüzdür; her biri bir kez açılır, satırlar ona bağlanır. Dönemi olmayan kaynakçıda ayrılış kuralı susar. Sonradan ilk dönem eklenirken giriş tarihi boş bırakılabilir ("bilinmiyor"); dolu yazılırsa daha eski kaynakları yüzünden reddedilir (§5).
-- **Firma sonradan katılırsa** 0025'te yapılacak bir şey yoktur: firma, kişisi olmasa da projede taraftır; kaynak ve kaynakçı ona baştan bağlıdır.
+- **Firma sonradan katılırsa** bu kararda yapılacak bir şey yoktur: firma, kişisi olmasa da projede taraftır; kaynak ve kaynakçı ona baştan bağlıdır.
 
 ## Parçalar
 
@@ -160,16 +155,17 @@ Seçenek, mod ya da ileti ayarı yoktur; uymayan **reddedilir** (`outside_period
 
 ## Testler
 
-- §4 ve §5'teki tabloların her satırı bir testtir.
+- §4'ün üç cümlesi ve §5'teki tablonun her satırı bir testtir.
 - Aynı kimlikle ve aynı boşalan numarayla aynı anda iki açma: biri yazılır.
 - Rastgele sırayla, birkaç kişiyle yazılan kaynak ve dönemlerden sonra dönemi dışında kaynak yoktur.
 - Aynı kimlik iki firma hesabında girilir: ötekinde hiçbir cevap değişmez.
 - Metin iki ayrı kişiye uyunca hücre ve Excel seçmez.
-- Kimliksiz kayda numara hücrede, formda ve toplu düzenlemede yazılamaz; adayda ve hakkı olanın yüklemesinde yazılır, hakkı olmayanınkinde yazılmaz. Kimliksiz aday aktif yapılamaz. Taşeron başka firmaya kaynakçı açamaz.
-- Birleştirme, araya giren kaynak yazmasıyla aynı anda çalışır: boşalan kayda giden canlı bağ kalmaz. Geri alınınca her bağ yerine döner.
+- Kimliksiz kayda numara hücrede, formda ve toplu düzenlemede yazılamaz; adayda ve `opens` taşıyan yüklemede yazılır, o yükleme var olan numarayı değiştirmez. Kimliksiz aday aktif yapılamaz; kimliksiz K-014'ün ayrılışı yazılır ve numarası düzeltilir. Taşeron başka firmaya kaynakçı açamaz.
+- Birleştirme, araya giren kaynak yazmasıyla aynı anda çalışır: boşalan kayda giden canlı bağ kalmaz. Geri alınınca her bağ yerine döner. İki firma da kendi kaynağının kaynakçısını görmeyi sürdürür.
+- Kimlik numarası günlükte, hata iletisinde, arka plan işinin verisinde ve adreste aranır; bulunmaz.
 - Depoda gerçek ya da geçerli kimlik numarası durmaz; sınama değeri çalışırken üretilir.
 
-**Bozma:** eşsizlik yalnız önce bakılarak sorulur; silinmiş kayıt aranmaz; numara satırı kilitlenmez; geri alınmış bağ iş sayılır; tarih değişince kaynakçı kilitlenmez; kilitten sonra kaynakçılar yeniden okunmaz; birleştirme yalnız görünen bağları taşır; son dönem silinir; ilk dönem eklenirken kaynaklara bakılmaz.
+**Bozma:** eşsizlik yalnız önce bakılarak sorulur; silinmiş kayıt aranmaz; numara satırı kilitlenmez; silinen kaydın numarası boşalır; tarih değişince kaynakçı kilitlenmez; kilitten sonra kaynakçılar yeniden okunmaz; birleştirme yalnız görünen bağları taşır; son dönem silinir; ilk dönem eklenirken kaynaklara bakılmaz.
 
 ## Vazgeçilen seçenekler
 
@@ -185,9 +181,9 @@ Seçenek, mod ya da ileti ayarı yoktur; uymayan **reddedilir** (`outside_period
 
 ## Bilinen sınırlar
 
-- **Kimlik numarası değişiklik geçmişinde ve yedekte kalır.** Kişi verisinin silinmesini isterse bugünkü geçmiş tablosu buna izin vermez; ayrı bir iş gerekir.
-- "Kullanılmış" yalnız bağa bakar: basılmış ya da dışa aktarılmış, ama işi olmayan numara boşalmış sayılır.
-- Aynı kişi, kimliği gelene kadar iki firmada iki bekleyen kayıt olabilir; bunu ancak kimlik ortaya çıkarır. Pasaportla açılıp sonra TC numarasıyla yeniden açılan kişiyi yalnız ad benzerliği gösterir.
+- **Kimlik numarası silinemez.** Durduğu yerler: kaydın kendisi ve `unique_match`, değişiklik geçmişi, yüklenen Excel ve sorunlu satırlar dosyası, sertifika PDF'i, yedekler; bir de dışarı verilmiş dosyalar. Başka yere yazılmaz. Hukuki cevap isterse geçmişte yalnız bu alanın değerini "silindi" yapan dar bir yol **ileride** açılabilir; bugün yapılmaz ve `record_change` koruması kapatılmaz.
+- Taşeron, bir kimlik numarasını deneyerek kişinin projede kayıtlı olduğunu öğrenebilir. Eşsizliğin sonucudur.
+- Aynı kişi, kimliği gelene kadar iki firmada iki bekleyen kayıt olabilir; bunu ancak kimlik ortaya çıkarır. Pasaportla açılıp sonra TC numarasıyla yeniden açılan kişiyi yalnız §3'teki uyarı gösterir.
 - Birleştirme yalnız kimliği boş kayıtta çalışır; ikisinin de kimliği doluysa elle düzeltilir.
 
 ## İleride
