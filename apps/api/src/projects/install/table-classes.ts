@@ -63,6 +63,7 @@ export const INSTALL_TABLE_CLASSES: Readonly<Record<string, InstallTableClass>> 
   // because a handler inside the scope does not read account_member (decision 0011 §4).
   project_member: { kind: 'written', stops: null },
   record_link: under('record'),
+  record_assignment: under('record'),
   record_row: under('record'),
   record_key_history: under('record'),
   step_instance: under('record'),

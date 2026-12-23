@@ -33,9 +33,11 @@ function closedUnder(
   mark: PermitMark | undefined,
   untold: ReadonlySet<string>,
 ): Closed {
+  // a deleted row or one of another type: not even a permit for every record covers it
+  if (mark === false) return null
   if (reach === 'all') return NOTHING
   if (mark === true) return untold
-  if (mark === undefined || mark === false) return null
+  if (mark === undefined) return null
   const [first, ...rest] = mark.flatMap((opened) => {
     const way = reach[opened.way]
     return way === undefined ? [] : [closedBy(way, opened)]

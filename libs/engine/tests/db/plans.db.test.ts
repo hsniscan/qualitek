@@ -8,7 +8,7 @@ import { queryPath, rowFilter, valueQuery } from '../../src/index.ts'
 import type { Access } from '../../src/index.ts'
 import { access } from './definition.ts'
 import { STORE } from './reader.ts'
-import { link, openTestDatabase, record, rowsOf } from './world.ts'
+import { assignment, link, openTestDatabase, record, rowsOf } from './world.ts'
 import type { TestDatabase, World } from './world.ts'
 
 const RECORDS = 2_000
@@ -16,12 +16,14 @@ const RECORDS = 2_000
 let db: TestDatabase
 let world: World
 let near: Access
+let far: Access
 
 beforeAll(async () => {
   db = await openTestDatabase()
   const us = randomUUID()
   world = await db.project([{ id: us, kind: 'subcontractor' }])
   near = access(['near'], { partyId: us })
+  far = access(['far'], { partyId: us })
   const jobs = Array.from({ length: RECORDS }, (_v, i) =>
     record('job', {
       party: i % 2 === 0 ? us : null,
@@ -39,6 +41,7 @@ beforeAll(async () => {
       link(job, 'doc', docs[i % docs.length] ?? job),
       link(calls[i % calls.length] ?? job, 'jobs', job),
     ]),
+    jobs.filter((_job, i) => i % 3 === 0).map((job) => assignment(job, us)),
   )
   await db.owner.query('analyze')
 })
@@ -84,6 +87,25 @@ describe('the sets are worked out once', () => {
     )
     expect(subplans(plan), plan).toEqual({ hashed: 1, repeated: [] })
     expect(plan).toMatch(/EXISTS\(SubPlan \d+\)/u)
+  })
+
+  // the first is given itself, the others through a job: one step and two
+  it.each(['job', 'doc', 'proof'])('of the assignments of a company, for a %s', async (type) => {
+    const grant = far.record(type, 'read')
+    if (grant === null) throw new Error('no grant')
+    const rows = rowFilter(grant, world)
+    const list = (filter: ReturnType<typeof sql>): Promise<string> =>
+      planOf(
+        sql`select r.id, ${rows.marks('r')} as marks from record r where ${rows.covers('r')} and ${filter} order by r.key limit 100`,
+      )
+    for (const filter of [sql`true`, TWO_FILTERS]) {
+      const plan = await list(filter)
+      expect(subplans(plan), plan).toEqual({ hashed: 1, repeated: [] })
+      expect(plan).not.toMatch(/Semi Join|Join Filter: \(?r\.id/u)
+      // the marks look the assignment of the row up
+      expect(plan).toMatch(/EXISTS\(SubPlan \d+\)/u)
+      expect(plan).toMatch(/record_assignment_live\b/u)
+    }
   })
 
   it('for a value read through a link', async () => {

@@ -10,8 +10,8 @@
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { RecordGrant } from './grant.ts'
-import { coversRow, rowFilter } from './row-filter.ts'
-import { both, either, inProject, inSet, isLive, NEVER, union } from './sql-parts.ts'
+import { coveredIds, coversRow } from './row-filter.ts'
+import { both, either, inProject, inSet, isLive, NEVER } from './sql-parts.ts'
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
 import type { Access, PeopleLevel } from './types.ts'
 
@@ -83,12 +83,6 @@ function seesRecord(grants: readonly RecordGrant[], at: InProject): Condition {
   )
 }
 
-/** The ids of every record the person sees. */
-const visibleRecords = (grants: readonly RecordGrant[], at: InProject): Fragment =>
-  union(
-    grants.map((grant) => sql`select r.id from record r where ${rowFilter(grant, at).covers('r')}`),
-  )
-
 const undoesDefinition = (at: InProject): Condition => sql<boolean>`(o.kind = 'revert' and exists (
   select 1 from operation b
    where b.id = o.reverts_operation_id and ${inProject('b', at)} and b.kind = 'definition_change'))`
@@ -146,7 +140,7 @@ function newest(
  * it to the operations, and the size of the set, known only when it is there, says which of them runs.
  */
 function rest(viewer: OperationViewer, page: OperationPage, at: InProject): Fragment {
-  const ids = visibleRecords(readGrants(viewer.access), at)
+  const { queries, ids } = coveredIds(readGrants(viewer.access), at)
   const fetched = inSet(
     sql`o.id`,
     sql`select c.operation_id from record_change c
@@ -161,7 +155,7 @@ function rest(viewer: OperationViewer, page: OperationPage, at: InProject): Frag
     operations(both(gate, older(page.before), shown(viewer, changed, at)), page.limit, at)
   const found = sql`(${arm(isSmall, fetched)}) union all (${arm(sql<boolean>`not ${isSmall}`, walked)})`
   return sql`
-    with s as materialized (select array(${ids}) as ids)
+    with ${sql.join([...queries, sql`s as materialized (select array(${ids}) as ids)`])}
     ${counted(found, sql`where ${inIds(sql`d.record_id`)}`, at)}`
 }
 

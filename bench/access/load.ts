@@ -1,7 +1,7 @@
 /**
  * Made-up data for the speed test of the row filter (decision 0014 §8): 100,000 welds of 108 fields with the records
- * around them (148,000 in all), 900,000 links, 50,000 operations and 1,000,000 changes. Everything is worked out from a running number, so two runs load
- * the same rows. The record types are those of the ready packages with the party access of tools/fixtures/access_example.json.
+ * around them (148,000 in all), 900,000 links, 61,000 live assignments, 50,000 operations and 1,000,000 changes.
+ * Everything is worked out from a running number, so two runs load the same rows. The record types are those of the ready packages with the party access of tools/fixtures/access_example.json.
  */
 import { randomUUID } from 'node:crypto'
 import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
@@ -32,11 +32,14 @@ export const PARTY = {
   subIdle: id(18),
   /** 20 welds, nothing else. */
   subFew: id(17),
-  /** Two NDT companies: about 74,000 and 2,000 welds on their requests. */
+  /** Two NDT companies: about 74,000 and 2,000 welds on their requests. The big one also inspects: 30,000 are given. */
   labBig: id(21),
   labSmall: id(22),
   /** An inspection company: opened 1,000 welds and is responsible for some NCRs. */
   inspector: id(31),
+  /** Two more that were given welds: 1,000 all over the project (and 5,000 more, ended), 30,000 in one stretch. */
+  inspectorFew: id(32),
+  inspectorMany: id(33),
 } as const
 
 const PARTIES: readonly (readonly [string, string])[] = Object.entries(PARTY).map(([name, party]) => [
@@ -158,6 +161,14 @@ const LINKS: readonly Link[] = [
   },
 ]
 
+/** Which welds were given to whom; `ended`: and taken back. */
+const GIVEN: readonly { readonly to: string; readonly welds: string; readonly ended?: true }[] = [
+  { to: PARTY.inspectorFew, welds: 'g % 100 = 3' },
+  { to: PARTY.inspectorFew, welds: 'g % 20 = 1', ended: true },
+  { to: PARTY.inspectorMany, welds: 'g between 20021 and 50020' },
+  { to: PARTY.labBig, welds: 'g % 10 in (1, 4, 8)' },
+]
+
 const quoted = (text: string): string => `'${text}'`
 
 async function loadRecords(client: Client, at: Loaded, version: string, user: string): Promise<void> {
@@ -176,6 +187,13 @@ async function loadRecords(client: Client, at: Loaded, version: string, user: st
       insert into record_link (account_id, project_id, from_id, field, to_id, position, created_by)
       select '${at.accountId}', '${at.projectId}', pg_temp.rid('${from}', x.f), '${field}', pg_temp.rid('${to}', x.t),
              x.p, '${user}' from (${rows}) x (f, t, p)`)
+  }
+  for (const { to, welds, ended } of GIVEN) {
+    await client.query(`
+      insert into record_assignment (account_id, project_id, record_id, party_id, created_by, deleted_at, deleted_by)
+      select '${at.accountId}', '${at.projectId}', pg_temp.rid('w', g), '${to}', '${user}',
+             ${ended ? 'now()' : 'null::timestamptz'}, ${ended ? quoted(user) : 'null'}::uuid
+        from generate_series(1, ${String(WELDS)}) g where ${welds}`)
   }
 }
 

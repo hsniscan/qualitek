@@ -42,20 +42,31 @@ export const isLive = (alias: string): Condition =>
 export const existing = (alias: string, type: string, at: InProject): Condition =>
   both(inProject(alias, at), ofType(alias, type), isLive(alias))
 
-/** The columns of a record that name a party; the row filter never looks for one in `data`. */
+/** The columns that name a party; the row filter never looks for one in `data`. An assignment has the first. */
 export type PartyColumn = 'party_id' | 'second_party_id' | 'created_party_id'
 
 export const isParty = (alias: string, name: PartyColumn, partyId: string): Condition =>
   sql<boolean>`${column(alias, name)} = ${partyId}::uuid`
 
+/** Whether the row of record_assignment gives work to the party now; an ended one gives nothing. */
+const givenTo = (alias: string, partyId: string, at: InProject): Condition =>
+  both(inProject(alias, at), isParty(alias, 'party_id', partyId), isLive(alias))
+
 /**
- * Whether the record is the holder's. Null: it cannot be asked yet, so the way opens nothing. The table of the
- * assignments comes with part 4-3b; its condition belongs here, and its set of ids in way-sets.ts.
+ * Whether the record is the holder's. `offset 0` as in way-probes.ts: a page of rows must not have every assignment of
+ * the party worked out.
  */
-export function heldBy(alias: string, holder: Holder, partyId: string): Condition | null {
-  if (holder === 'assigned') return null
-  return isParty(alias, holder === 'owner' ? 'party_id' : 'second_party_id', partyId)
+export function heldBy(alias: string, holder: Holder, partyId: string, at: InProject): Condition {
+  if (holder !== 'assigned')
+    return isParty(alias, holder === 'owner' ? 'party_id' : 'second_party_id', partyId)
+  return sql<boolean>`exists (
+    select 1 from record_assignment given
+     where given.record_id = ${column(alias, 'id')} and ${givenTo('given', partyId, at)} offset 0)`
 }
+
+/** The ids of what the party was given, of any type and deleted ones too. */
+export const givenRecords = (partyId: string, at: InProject): Fragment => sql`
+  select given.record_id from record_assignment given where ${givenTo('given', partyId, at)}`
 
 /** `ids` is a select of one column. `is true` makes the database work the set out once and look it up (rule 2). */
 export const inSet = (value: Fragment, ids: Fragment): Condition =>

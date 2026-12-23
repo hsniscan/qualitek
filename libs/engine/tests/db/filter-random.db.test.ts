@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sql } from '@qualitek/db/query'
 import { rowFilter } from '../../src/index.ts'
 import type { Access, PermitMark, RecordGrant, Way } from '../../src/index.ts'
+import { coveredIds } from '../../src/access/row-filter.ts'
 import { rulesOf } from './by-hand.ts'
 import type { Opened, SmallWorld } from './by-hand.ts'
 import { access, TYPES } from './definition.ts'
@@ -73,12 +74,13 @@ async function asOwner(query: ReturnType<typeof sql>): Promise<string[]> {
 
 describe('rows and marks are those worked out by hand', () => {
   it.each(PEOPLE)('%s', async (_name, roles, accountOwner) => {
-    const totals = { seen: 0, unseen: 0, closed: 0, whole: 0 }
+    const totals = { seen: 0, unseen: 0, closed: 0, whole: 0, given: 0 }
     for (let seed = 1; seed <= WORLDS; seed += 1) {
       const small = randomWorld(random(seed))
       const world: World = await db.project(small.parties)
-      await db.add(world, small.records, small.links)
+      await db.add(world, small.records, small.links, small.assignments)
       const who = access(roles, { partyId: small.us, accountOwner })
+      const everySeen: string[] = []
       for (const type of TYPES) {
         const grant = grantOf(who, type)
         const rows = rowFilter(grant, world)
@@ -94,11 +96,12 @@ describe('rows and marks are those worked out by hand', () => {
         )
         const expected = small.records.filter((r) => seen(r, grant, byHand.get(r.id) ?? []))
         expect(ids, label).toEqual(expected.map(({ id }) => id).sort())
+        everySeen.push(...ids)
         // the statement itself stays in the project, not only the policy of the tables
         expect(await asOwner(listed), label).toEqual(ids)
         expect(all).toHaveLength(small.records.length)
         for (const { id, marks } of all)
-          expect(rows.marksOf(marks).of(grant), `${label}, ${id}`).toEqual(byHand.get(id))
+          expect(rows.marksOf(marks, id).of(grant), `${label}, ${id}`).toEqual(byHand.get(id))
 
         totals.seen += ids.length
         totals.unseen += small.records.filter((r) => r.type === type).length - ids.length
@@ -107,15 +110,31 @@ describe('rows and marks are those worked out by hand', () => {
           .flatMap((mark) => (typeof mark === 'object' ? mark : []))
         totals.closed += opened.filter(({ whole }) => !whole).length
         totals.whole += opened.filter(({ whole }) => whole).length
+        // rows nothing but an assignment opens
+        const without = { ...small, assignments: [] }
+        totals.given += expected.filter(
+          (r) => !seen(r, grant, marksByHand(grant, r, without, small.us)),
+        ).length
       }
+      // asked for every type at once, as the list of operations does
+      const { queries, ids } = coveredIds(
+        TYPES.map((type) => grantOf(who, type)),
+        world,
+      )
+      const asked = queries.length === 0 ? ids : sql`with ${sql.join([...queries])} ${ids}`
+      const all = await db.inScope(world, (tx) => rowsOf<Row>(tx, asked))
+      expect(all.map(({ id }) => id).sort(), `world ${String(seed)}`).toEqual(everySeen.sort())
     }
     // the worlds hold enough of each kind to mean something
     expect(totals.seen).toBeGreaterThan(100)
     expect(totals.unseen).toBeGreaterThan(100)
-    if (roles.includes('near')) {
-      expect(totals.closed).toBeGreaterThan(50)
-      expect(totals.whole).toBeGreaterThan(50)
+    const [near, far] = [roles.includes('near'), roles.includes('far')]
+    if (near || !accountOwner) {
+      expect(totals.closed).toBeGreaterThan(near ? 50 : 40)
+      expect(totals.whole).toBeGreaterThan(near ? 50 : 40)
     }
+    if (far && !accountOwner) expect(totals.given).toBeGreaterThan(70)
+    else expect(totals.given).toBe(0)
   })
 })
 
@@ -133,7 +152,9 @@ it('a file whose list leads to a record of another type stays closed, even to ou
   const rows = rowFilter(grant, world)
   const query = sql`select r.id, ${rows.marks('r')} as marks from record r where ${rows.covers('r')}`
   const found = await db.inScope(world, (tx) => rowsOf<Row>(tx, query))
-  const marks = new Map(found.map(({ id, marks: value }) => [id, rows.marksOf(value).of(grant)]))
+  const marks = new Map(
+    found.map(({ id, marks: value }) => [id, rows.marksOf(value, id).of(grant)]),
+  )
   expect(marks.get(right.id)).toEqual([[{ way: 1, whole: true }]])
   expect(marks.get(wrong.id)).toEqual([[{ way: 1, whole: false }]])
 })

@@ -12,10 +12,12 @@ import { createKysely, sql } from '../../db/src/query.ts'
 import type { RawBuilder, ScopedDb } from '../../db/src/query.ts'
 import { createScratchDatabase, withClient } from '../../db/src/testing/scratch.ts'
 import {
+  assignmentFilter,
   compileAccess,
   effectiveAccess,
   listOperations,
   queryPath,
+  recordParties,
   rowFilter,
   valueQuery,
 } from '../../libs/engine/src/index.ts'
@@ -42,9 +44,16 @@ const definition = readRealDefinition({ example: true })
 const roles = definition['roles'] as Record<string, object>
 /** Sees welds and nothing else: with many of them and no operation on any, the whole history is walked in vain. */
 const WELDS_ONLY = ['welds_only']
+const onlyWelds = (...actions: string[]): object => ({
+  ...roles['subcon_quality'],
+  records: { weld: actions },
+  hidden_fields: {},
+})
+/** Gives its own welds to others: the ready roles that give work see every record, which asks nothing of a row. */
+const GIVER = ['giver']
 const compiled = compileAccess({
   ...definition,
-  roles: { ...roles, welds_only: { ...roles['subcon_quality'], records: { weld: ['read'] }, hidden_fields: {} } },
+  roles: { ...roles, welds_only: onlyWelds('read'), giver: onlyWelds('read', 'assign') },
 } as typeof definition)
 const as = (roleKeys: readonly string[], partyId: string | null): Access =>
   effectiveAccess(compiled, { accountOwner: false, isMember: true, roleKeys, partyId, people: null })
@@ -129,8 +138,41 @@ try {
   ] as const)
     await lists(name, sub, type)
 
+  for (const [name, party] of [
+    ['atama 1.000', PARTY.inspectorFew],
+    ['atama 30.000', PARTY.inspectorMany],
+  ] as const) {
+    const inspector = as(INSPECTOR, party)
+    for (const [title, type] of [
+      ['Kaynak', 'weld'],
+      ['NDT raporu', 'ndt_report'],
+      ['WPS', 'wps'],
+      ['PQR', 'pqr'],
+      ['Kaynakçı', 'welder'],
+      ['Yeterlilik', 'qualification'],
+    ] as const)
+      await lists(`${title}, ${name}`, inspector, type)
+  }
+  // giving work in bulk: whose each of a thousand records is, and to whom each was given
+  const giver = as(GIVER, PARTY.sub1)
+  const [read, assign] = [giver.record('weld', 'read'), giver.record('weld', 'assign')]
+  if (read === null || assign === null) throw new Error('no grant')
+  const thousand = sql`r.type = 'weld' and r.key > 'weld-050000' and r.key <= 'weld-051000'`
+  await measure(
+    'Atama denetimi, 1.000 kayıt',
+    rowsOf(sql`select r.id, ${rowFilter(read, at).marks('r')} as marks, ${recordParties(assign, at)('r')} as parties
+                 from record r where r.project_id = ${at.projectId}::uuid and ${thousand}`),
+  )
+  await measure(
+    'Atamaları okuma, 1.000 kayıt',
+    rowsOf(sql`select a.record_id, a.party_id from record_assignment a join record r on r.id = a.record_id
+                where a.deleted_at is null and r.project_id = ${at.projectId}::uuid and ${thousand}
+                  and ${assignmentFilter(giver, read, at)('r', sql`a.party_id`)}`),
+  )
+
   for (const [name, access] of [
     ['taşeron', sub],
+    ['atama 30.000', as(INSPECTOR, PARTY.inspectorMany)],
     ['bütün kayıtları gören', as(['qc_engineer'], null)],
   ] as const) {
     const grant = access.record('weld', 'read')
@@ -138,6 +180,8 @@ try {
     const rows = rowFilter(grant, at)
     for (const path of ['wps', 'welders[0]', 'iso.line']) {
       const steps = queryPath(access, grant, path)
+      // the isometric is not open to an inspection company
+      if (steps === null && name.startsWith('atama')) continue
       if (steps === null) throw new Error(`${path}: unknown field`)
       const value = valueQuery(steps, at, store)
       const like = value.some('r', (v) => sql<boolean>`${v} like '%1%'`)
@@ -163,6 +207,8 @@ try {
     ['büyük NDT firması', LAB, PARTY.labBig, ONE_PERMIT],
     ['küçük NDT firması', LAB, PARTY.labSmall, ONE_PERMIT],
     ['muayene firması', INSPECTOR, PARTY.inspector, ONE_PERMIT],
+    ['atama 1.000', INSPECTOR, PARTY.inspectorFew, ONE_PERMIT],
+    ['atama 30.000', INSPECTOR, PARTY.inspectorMany, ONE_PERMIT],
     ['iki izin (NDT ve muayene)', [...LAB, ...INSPECTOR], PARTY.labBig, TWO_PERMITS],
     ['bütün kayıtları gören', ['qc_engineer'], null, ONE_PERMIT],
   ] as const) {

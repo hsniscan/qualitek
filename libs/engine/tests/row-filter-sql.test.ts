@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { queryPath, rowFilter, valueQuery } from '../src/index.ts'
 import type { Access, RowFilter } from '../src/index.ts'
 import { RecordGrant } from '../src/access/grant.ts'
+import { coveredIds } from '../src/access/row-filter.ts'
 import { access, TYPES } from './db/definition.ts'
 import type { TypeName } from './db/definition.ts'
 import { STORE } from './db/reader.ts'
@@ -46,6 +47,9 @@ describe('the condition of a list', () => {
         expect(text.match(/"r"\./gu), label).toHaveLength(4)
       }
     expect(covers(own, 'sheet').match(/ union /gu)).toHaveLength(2)
+    // "union all" gives the same rows and made the list of operations take 3 seconds at times
+    for (const [, who] of PEOPLE)
+      for (const type of TYPES) expect(covers(who, type)).not.toMatch(/union all/iu)
     // two roles of one scope open by the same ways: one set each, not two
     expect(covers(access(['near', 'nearer']), 'sheet')).toBe(covers(own, 'sheet'))
   })
@@ -60,12 +64,66 @@ describe('the condition of a list', () => {
 
   it('walks two steps in sets of their own, never in one join of two links', () => {
     const text = covers(own, 'proof')
-    expect(text.match(/= any \(array\(/gu)).toHaveLength(2)
+    // the links of each step, and the documents between them once each
+    expect(text.match(/= any \(array\(/gu)).toHaveLength(3)
+    expect(text).toMatch(/"m"\."deleted_at" is null and m\.id = any \(array\( select distinct /u)
     expect(text).toContain('select distinct')
     for (const [, who] of PEOPLE)
       for (const type of TYPES)
         for (const select of covers(who, type).split('select '))
           expect(select.match(/record_link/gu)?.length ?? 0, select).toBeLessThan(2)
+  })
+
+  it('asks an assignment for its project, its party and whether it was ended, wherever it reads one', () => {
+    // row level security asks for the project as well, and a party belongs to one: no answer would tell them apart
+    const asked =
+      /^record_assignment given where (?:given\.record_id = "\w+"\."id" and )?"given"\."project_id" = \$\d+::uuid and "given"\."party_id" = \$\d+::uuid and "given"\."deleted_at" is null\b/u
+    let reads = 0
+    for (const [, who] of PEOPLE)
+      for (const type of TYPES) {
+        const filter = filterOf(who, type)
+        for (const part of [filter.covers('r'), filter.marks('r')])
+          for (const rest of flat(textOf(part).text)
+            .split(/(?=record_assignment)/u)
+            .slice(1)) {
+            expect(rest).toMatch(asked)
+            reads += 1
+          }
+      }
+    expect(reads).toBeGreaterThan(20)
+  })
+
+  it('starts from the assignments of the party and asks no record for its own', () => {
+    const far = access(['far'])
+    for (const type of TYPES) {
+      const text = covers(far, type)
+      expect(text, type).not.toMatch(/exists|given\.record_id =/u)
+      if (type === 'job') expect(text).toMatch(/ union select given\.record_id from /u)
+    }
+    // the two steps, the documents between them, the assignments
+    expect(covers(far, 'proof').match(/= any \(array\(/gu)).toHaveLength(4)
+  })
+
+  it('of all types at once asks for what several ways start from once', () => {
+    const grants = TYPES.flatMap((type) => access(['far']).record(type, 'read') ?? [])
+    const { queries, ids } = coveredIds(grants, AT)
+    const text = [...queries, ids].map((part) => flat(textOf(part).text)).join(' ')
+    const held = /"s"\."id" = any|s\.id = any \(array\( ?select given\.record_id/gu
+    // the jobs given: for sheets, documents and proofs; the spots given: for persons and cards
+    expect(text.match(held)).toHaveLength(2)
+    expect(
+      grants
+        .map((g) => flat(textOf(rowFilter(g, AT).covers('r')).text))
+        .join(' ')
+        .match(held),
+    ).toHaveLength(5)
+    // a set stands after those it reads, and none is made in vain
+    queries.forEach((query, i) => {
+      const own = flat(textOf(query).text)
+      expect(own).toMatch(new RegExp(`^"set_${String(i)}" as materialized \\(`, 'u'))
+      for (const [, n] of own.slice(10).matchAll(/"set_(\d+)"/gu)) expect(Number(n)).toBeLessThan(i)
+      expect(text.split(`from "set_${String(i)}"`).length, own).toBeGreaterThan(1)
+    })
   })
 
   it('never looks for a party in the data', () => {
@@ -105,33 +163,48 @@ describe('a person without a party', () => {
 describe('the marks read back', () => {
   const grant = own.record('sheet', 'read')
   if (grant === null) throw new Error('no grant')
-  /** What the database sends for the column of a filter: its stamp, then the answers. */
-  const sent = (filter: RowFilter, answers: unknown): unknown => [stampOf(filter), answers]
+  const ROW = '00000000-0000-4000-8000-000000000001'
+  /** What the database sends for the column of a filter: its stamp, the id of the row, then the answers. */
+  const sent = (filter: RowFilter, answers: unknown): unknown => [stampOf(filter), ROW, answers]
 
   it('must be those of the filter', () => {
     const filter = rowFilter(grant, AT)
     const wrong = [undefined, true, [], [true], [true, null, 'x'], [true, null, null, null]]
     for (const value of [...wrong, null, [true, null, null]])
-      expect(() => filter.marksOf(value), JSON.stringify(value)).toThrow(
+      expect(() => filter.marksOf(value, ROW), JSON.stringify(value)).toThrow(
         'not the marks of this filter',
       )
     for (const answers of [...wrong, 'x'])
-      expect(() => filter.marksOf(sent(filter, answers)), JSON.stringify(answers)).toThrow(
+      expect(() => filter.marksOf(sent(filter, answers), ROW), JSON.stringify(answers)).toThrow(
         'not the marks of this filter',
       )
-    expect(filter.marksOf(sent(filter, [null, false, true])).of(grant)).toEqual([
+    expect(filter.marksOf(sent(filter, [null, false, true]), ROW).of(grant)).toEqual([
       [
         { way: 1, whole: false },
         { way: 2, whole: true },
       ],
     ])
-    expect(filter.marksOf(sent(filter, null)).of(grant)).toEqual([false])
+    expect(filter.marksOf(sent(filter, null), ROW).of(grant)).toEqual([false])
+  })
+
+  it('must be those of the row', () => {
+    const filter = rowFilter(grant, AT)
+    for (const row of [US, '', ROW.slice(1)])
+      expect(() => filter.marksOf(sent(filter, null), row), row).toThrow(
+        'not the marks of this row',
+      )
+    // without the id, as before there was one, or with something behind the answers
+    for (const value of [
+      [stampOf(filter), null],
+      [stampOf(filter), ROW, null, null],
+    ])
+      expect(() => filter.marksOf(value, ROW)).toThrow('not the marks')
   })
 
   it('carry the stamp of their filter, also those of one made with the same grant', () => {
     const [one, other] = [rowFilter(grant, AT), rowFilter(grant, AT)]
     expect(stampOf(one)).not.toBe(stampOf(other))
-    expect(() => one.marksOf(sent(other, [true, null, null]))).toThrow('not the marks')
+    expect(() => one.marksOf(sent(other, [true, null, null]), ROW)).toThrow('not the marks')
     // a parameter: the text of the statement stays the same for every request
     expect(textOf(one.marks('r')).text).toBe(textOf(other.marks('r')).text)
     // every column of one filter carries the same
@@ -142,8 +215,8 @@ describe('the marks read back', () => {
     const all = access(['all']).record('sheet', 'read')
     if (all === null) throw new Error('no grant')
     const filter = rowFilter(all, AT)
-    expect(filter.marksOf(sent(filter, null)).of(all)).toEqual([false])
-    expect(filter.marksOf(sent(filter, [])).of(all)).toEqual([true])
+    expect(filter.marksOf(sent(filter, null), ROW).of(all)).toEqual([false])
+    expect(filter.marksOf(sent(filter, []), ROW).of(all)).toEqual([true])
   })
 })
 

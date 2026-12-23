@@ -184,6 +184,14 @@ describe('rows are not repointed (L3)', () => {
         ['update record_link set from_id = $2 where id = $1', [r['record_link'], tenant.recordId]],
         ['update record_link set to_id = $2 where id = $1', [r['record_link'], tenant.recordId]],
         [`update record_link set field = 'other_link' where id = $1`, [r['record_link']]],
+        [
+          'update record_assignment set record_id = $2 where id = $1',
+          [r['record_assignment'], tenant.otherRecordId],
+        ],
+        [
+          'update record_assignment set party_id = party_id where id = $1',
+          [r['record_assignment']],
+        ],
         [`update invitation set email = 'other@example.test' where id = $1`, [r['invitation']]],
       ]
       for (const [sql, values] of statements) {

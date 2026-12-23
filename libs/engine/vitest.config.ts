@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
     exclude: ['**/*.db.test.ts'],
+    // not a measure of speed: some read the ready packages over and over, which a busy machine takes long over
+    testTimeout: 60_000,
   },
 })

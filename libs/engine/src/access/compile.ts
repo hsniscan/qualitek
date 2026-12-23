@@ -19,7 +19,7 @@ import type {
   RoleRecord,
 } from './types.ts'
 import { reachFor, waysOf } from './ways.ts'
-import type { TypeWays } from './ways.ts'
+import type { NarrowScope, TypeWays } from './ways.ts'
 
 const FIELD_LISTS = ['hidden_fields', 'readonly_fields', 'visible_fields'] as const
 
@@ -92,7 +92,11 @@ function roleRecord(ctx: Context, role: RoleOf, type: string, actions: JsonValue
     keys(get(role.def, 'visible_fields')).length > 0
   const visible = visiblePaths(model, type, (t, p) => model.hides(role.def, t, p), hidesAny)
   const scope = get(role.def, 'party_scope')
-  const open = scope === 'all' ? null : ways.get(type)?.[scope as 'own' | 'assigned']
+  const typeWays = ways.get(type)
+  const open = scope === 'all' ? null : typeWays?.[scope as NarrowScope]
+  // the validator keeps such a role out; nobody gives work of a type that cannot be given
+  const never = (action: RecordAction): boolean =>
+    action === 'assign' && (typeWays?.assignable ?? []).length === 0
   return {
     actions: new Set(strings(actions) as RecordAction[]),
     hasModule: recordType.module !== undefined && role.modules.has(recordType.module),
@@ -102,7 +106,10 @@ function roleRecord(ctx: Context, role: RoleOf, type: string, actions: JsonValue
       visible,
       writes: (field) => writes(role.id, role.modules, field),
     }),
-    reach: (action) => (open === null ? 'all' : reachFor(open ?? [], action)),
+    reach: (action) => {
+      if (never(action)) return []
+      return open === null ? 'all' : reachFor(open ?? [], action)
+    },
   }
 }
 
@@ -121,9 +128,9 @@ function compileRole(ctx: Context, id: string, def: JsonValue): CompiledRole {
   }
 }
 
-function compileType(t: AccessRecordType): CompiledType {
+function compileType(t: AccessRecordType, assignable: readonly string[]): CompiledType {
   const { key, partyField, secondField, fields } = t
-  return { key, partyField, secondField, fields, allPaths: pathsOf(fields) }
+  return { key, partyField, secondField, assignable, fields, allPaths: pathsOf(fields) }
 }
 
 function unresolved(model: AccessModel): AccessProblem[] {
@@ -154,7 +161,9 @@ export function compileAccess(source: JsonObject): CompiledAccess {
   return Object.freeze({
     modules,
     roles: new Map(roles.map((r) => [r.id, r.role])),
-    types: new Map(types.map(([t, recordType]) => [t, compileType(recordType)])),
+    types: new Map(
+      types.map(([t, recordType]) => [t, compileType(recordType, ways.get(t)?.assignable ?? [])]),
+    ),
     steps: model.steps,
     problems: [
       ...roles.flatMap((role) => role.problems),

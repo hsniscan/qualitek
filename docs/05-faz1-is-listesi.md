@@ -155,6 +155,7 @@ Kabul:
 - [ ] Çok kayda dokunan iki işlem (toplu yama, yükleme, geri alma) aynı anda ve ters sırayla çalışınca kilitlenmez: var olan kayıtlar kimlik, yeni kayıtlar tür ve anahtar sırasıyla ele alınır; kilitten sonra küme büyürse işlem baştan başlar (karar 0014 §11, "Kayıt satırları").
 - [ ] (ilk kayıt rotasından önce) İşlem listesi yalnız en az bir **görünen alanı** ya da **görünen bağı** değişen işlemi sayar; kayıt sayısı da bu kayıtlardandır. Sınama: yalnız gizli bir alanı değiştiren işlem, o alan kendisine kapalı olan kişinin listesinde yoktur; aynı işlemde görünen bir alan da değiştiyse vardır (karar 0014, "Bilinen sınırlar").
 - [ ] (ilk kayıt rotasından önce) İşlem listesi dar role `actorId` değerini ham vermez: başka firmanın kişisi "başka firmadan bir kişi" olur, kimliği cevapta hiçbir biçimde bulunmaz (karar 0014 §9, "Kişi adı").
+- [ ] İş atama ve bitirme, tek kayıtta ve toplu: `checkAssign` ve `checkEndAssignment` ile sorulur, `@assigned_party` geçmiş satırı yazar, tek çağrıyla geri alınır; atama listesi ve geçmişteki satır `assignmentFilter` ile süzülür. İşi geri alınan firmanın o sırada kilit bekleyen yazması reddedilir (karar 0014 §7, "4-3b'nin yazdığı").
 - [ ] Kayıt silen işlem, o kaydı silinmişken de görebilen kişinin (`delete` yetkisi ve kapsamı olan) işlem listesinde görünür ve oradan geri alınır; yetkisi olmayanın listesinde görünmez. Bugün kimsede görünmez (karar 0014, "Bilinen sınırlar").
 
 ## İş 6: Tablo ekranı

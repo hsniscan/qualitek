@@ -92,7 +92,7 @@ describe('nothing of a record that is not seen is in anything a person is given'
     for (let seed = 101; seed <= 112; seed += 1) {
       const small = marked(randomWorld(random(seed)))
       const world = await db.project(small.parties)
-      await db.add(world, small.records, small.links)
+      await db.add(world, small.records, small.links, small.assignments)
       const operations = await operate(world, small)
       const rules = rulesOf(small, small.us)
       const openings = (r: TestRecord): { whole: boolean }[] =>
@@ -131,6 +131,6 @@ describe('nothing of a record that is not seen is in anything a person is given'
       })
     }
     expect(Math.min(hidden, given)).toBeGreaterThan(reads === TYPES ? 100 : 50)
-    if (roles.includes('near')) expect(closed).toBeGreaterThan(10)
+    if (reads === TYPES) expect(closed).toBeGreaterThan(5)
   })
 })

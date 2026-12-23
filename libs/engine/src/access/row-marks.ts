@@ -11,7 +11,7 @@ export interface OpenedWay {
 /**
  * What the row filter found for one permit: not covered, covered, or the ways that opened the row. The list is needed
  * where a way of the permit has a `whole`: `true` does not say that the condition holds, so it closes every such field.
- * Not asked when the reach is 'all'.
+ * When the reach is 'all' only `false` says something: the row is deleted or of another type.
  */
 export type PermitMark = boolean | readonly OpenedWay[]
 

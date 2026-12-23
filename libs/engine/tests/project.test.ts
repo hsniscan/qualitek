@@ -176,9 +176,11 @@ describe('rows and permits', () => {
     expect(access.record('job', 'read')?.permits.map((p) => p.role)).toEqual(['maker', 'viewer'])
     expect(project(access, JOB, [true, true])?.values['note']).toBe('seen by most')
     expect('note' in (project(access, JOB, [false, true])?.values ?? {})).toBe(false)
-    // the scope of viewer is 'all': its mark is not asked
-    expect(project(access, JOB, [false, false])?.values['cost']).toBe(100)
+    // the scope of viewer is 'all': without a mark of its own it covers the row
     expect(project(access, JOB, [])?.values['cost']).toBe(100)
+    expect(project(access, JOB, [false, true])?.values['cost']).toBe(100)
+    // the row filter says no to it for one reason: the row is deleted or of another type
+    expect(project(access, JOB, [false, false])).toBeNull()
   })
 
   it('the account owner sees every field', () => {

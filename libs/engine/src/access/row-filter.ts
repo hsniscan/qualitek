@@ -5,10 +5,9 @@
  *
  *   const rows = rowFilter(grant, scope)
  *   select r.*, ${rows.marks('r')} as marks from record r where ${rows.covers('r')} order by r.key limit 100
- *   project(row, rows.marksOf(row.marks))
+ *   project(row, rows.marksOf(row.marks, row.id))
  *
- * No grant, no filter: who may not read the type has nothing to call it with. The ways a record is assigned by open
- * nothing before part 4-3b; their places are heldBy (sql-parts.ts) and waySets (way-sets.ts).
+ * No grant, no filter: who may not read the type has nothing to call it with.
  */
 import { sql } from '@qualitek/db/query'
 import type { RawBuilder } from '@qualitek/db/query'
@@ -20,13 +19,14 @@ import { ALWAYS, both, column, either, existing, inSet, NEVER, union } from './s
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
 import type { Permit, Way } from './types.ts'
 import { holds, opens } from './way-probes.ts'
-import { waySets } from './way-sets.ts'
+import { sharedSets, waySets } from './way-sets.ts'
+import type { SharedSets } from './way-sets.ts'
 
 /** The answers for one row in the order of the questions; null: a way that did not open it, or a row not asked. */
 type Answers = readonly (boolean | null)[] | null
 
-/** What stands in the column: the stamp of the filter that made it, and the answers. */
-export type MarkColumn = readonly [stamp: number, answers: Answers]
+/** What stands in the column: the stamp of the filter that made it, the id of the row, and the answers. */
+export type MarkColumn = readonly [stamp: number, id: string, answers: Answers]
 
 export interface RowFilter<A extends GrantAction = GrantAction> {
   readonly grant: Grant<A>
@@ -38,9 +38,10 @@ export interface RowFilter<A extends GrantAction = GrantAction> {
   readonly marks: (alias: string) => RawBuilder<MarkColumn>
   /**
    * The value of that column, read back. That of any other filter is an error, also of one made with the same grant: in
-   * a row that carries the marks of a list and of its links side by side, make a filter for each of them.
+   * a row that carries the marks of a list and of its links side by side, make a filter for each of them. `id`: that of
+   * the row they are read for, as the database gives it; the marks of another row are an error too.
    */
-  readonly marksOf: (value: unknown) => RowMarks<A>
+  readonly marksOf: (value: unknown, id: string) => RowMarks<A>
 }
 
 /** The conditions of a permit on one row, in the order their answers are read; null: every record is covered. */
@@ -100,13 +101,15 @@ function waysByParty({ permits }: Grant): ReadonlyMap<string, readonly Way[]> | 
 }
 
 /** The ids of the records the grant covers, among others of the kind `waySets` names; null: every record. */
-function setsOf(grant: Grant, at: InProject): readonly Fragment[] | null {
+function setsOf(grant: Grant, at: InProject, shared?: SharedSets): readonly Fragment[] | null {
   const parties = waysByParty(grant)
-  return parties && [...parties].flatMap(([party, ways]) => waySets(grant.type, ways, party, at))
+  return (
+    parties && [...parties].flatMap(([party, ways]) => waySets(grant.type, ways, party, at, shared))
+  )
 }
 
-function inScope(grant: Grant, at: InProject): (alias: string) => Condition {
-  const sets = setsOf(grant, at)
+function inScope(grant: Grant, at: InProject, shared?: SharedSets): (alias: string) => Condition {
+  const sets = setsOf(grant, at, shared)
   if (sets === null) return () => ALWAYS
   return sets.length === 0 ? () => NEVER : (alias) => inSet(column(alias, 'id'), union(sets))
 }
@@ -118,6 +121,29 @@ export function coversRow(grant: Grant, alias: string, at: InProject): Condition
   return either(
     [...parties].flatMap(([party, ways]) => ways.map((way) => opens(alias, way, party, at))),
   )
+}
+
+/**
+ * The ids of every record the grants cover, of several types in one statement; `queries` go into its `with`. The same
+ * rows as `covers` of each, but what more than one of them starts from is worked out once.
+ */
+export function coveredIds(
+  grants: readonly Grant[],
+  at: InProject,
+): { readonly queries: readonly Fragment[]; readonly ids: Fragment } {
+  const ways = grants.flatMap((grant) =>
+    [...(waysByParty(grant) ?? [])].flatMap(([party, all]) =>
+      all.map((way) => [way, party] as const),
+    ),
+  )
+  const shared = sharedSets(ways)
+  const ids = union(
+    grants.map((grant) => {
+      const covered = both(existing('r', grant.type, at), inScope(grant, at, shared)('r'))
+      return sql`select r.id from record r where ${covered}`
+    }),
+  )
+  return { queries: shared.queries(), ids }
 }
 
 const isAnswers = (value: unknown, length: number): value is Answers =>
@@ -153,13 +179,14 @@ export function rowFilter<A extends GrantAction>(grant: Grant<A>, at: InProject)
     covers: (alias) => both(exists(alias), scope(alias)),
     marks: (alias) => {
       const answers = questions.flatMap((q) => (q === null ? [] : askedOf(q, alias, at)))
-      return sql<MarkColumn>`jsonb_build_array(${stamp}::int8,
+      return sql<MarkColumn>`jsonb_build_array(${stamp}::int8, ${column(alias, 'id')},
         case when ${exists(alias)} then array[${sql.join(answers)}]::boolean[] end)`
     },
-    marksOf: (value) => {
-      const [made, answers, ...more] = Array.isArray(value) ? (value as readonly unknown[]) : []
+    marksOf: (value, id) => {
+      const [made, of, answers, ...more] = Array.isArray(value) ? (value as readonly unknown[]) : []
       if (made !== stamp || more.length > 0 || !isAnswers(answers, length))
         throw new Error('row filter: not the marks of this filter')
+      if (of !== id) throw new Error('row filter: not the marks of this row')
       return rowMarks(grant, readAnswers(answers, questions))
     },
   }
