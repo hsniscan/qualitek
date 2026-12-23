@@ -1,5 +1,5 @@
 import { memo, type CSSProperties, type ReactElement, type Ref } from 'react'
-import { cellText, cellView, isRight, type CellContext } from './cell-value.ts'
+import { cellText, cellView, type CellContext } from './cell-value.ts'
 import { CellContent } from './CellContent.tsx'
 import { rowTop, type GridLayout, type PlacedColumn } from './layout.ts'
 import type { GridRow } from './types.ts'
@@ -50,11 +50,7 @@ function Cell(props: CellProps): ReactElement {
       aria-label={active && isEmpty ? t('grid_empty') : undefined}
       tabIndex={active ? 0 : undefined}
       data-column={at}
-      className={[
-        'grid-cell',
-        ...(only !== undefined && isRight(only) ? ['is-right'] : []),
-        ...(isClosed ? ['is-closed'] : []),
-      ].join(' ')}
+      className={isClosed ? 'grid-cell is-closed' : 'grid-cell'}
       style={boxOf(column, before)}
     >
       {only === undefined ? (

@@ -2,7 +2,7 @@ import { memo, type ReactElement, type Ref } from 'react'
 import type { MessageKey } from '../messages.ts'
 import { ClockIcon, MinusIcon, PlusIcon } from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
-import { isRight, type CellContext } from './cell-value.ts'
+import type { CellContext } from './cell-value.ts'
 import type { Band, GridLayout, PlacedColumn } from './layout.ts'
 
 export interface GridHeadProps {
@@ -100,11 +100,7 @@ function Heading(props: HeadingProps): ReactElement {
       aria-describedby={isLate ? noteId : undefined}
       tabIndex={active ? 0 : undefined}
       data-column={at}
-      className={[
-        'grid-heading',
-        ...(band === undefined ? ['is-tall'] : []),
-        ...(only !== undefined && isRight(only) ? ['is-right'] : []),
-      ].join(' ')}
+      className={band === undefined ? 'grid-heading is-tall' : 'grid-heading'}
       style={{ left: column.left, width: column.width }}
     >
       <span className="grid-heading-text">{labels.at(-1)}</span>

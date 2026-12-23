@@ -548,6 +548,20 @@ describe('settings of the person', () => {
     expect(limits).toEqual([])
   })
 
+  // The owner of the project, 23 December 2026: everything written in the table is centred.
+  it('centres what is written in a record table, numbers too', () => {
+    for (const box of ['.grid-cell', '.grid-heading']) {
+      expect(values(box, 'text-align'), box).toEqual(['center'])
+    }
+    for (const box of ['.grid-heading', '.grid-band']) {
+      expect(values(box, 'justify-content'), box).toEqual(['center'])
+    }
+    const aligned = rules
+      .filter(({ selectors }) => selectors.some((selector) => selector.includes('.grid-')))
+      .flatMap(({ declarations }) => declarations.get('text-align') ?? [])
+    expect(new Set(aligned)).toEqual(new Set(['center']))
+  })
+
   it('puts a message over the rows on a ground of its own', () => {
     expect(values('.grid-message', 'background')).toEqual(['var(--color-surface)'])
   })

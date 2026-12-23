@@ -510,7 +510,7 @@ Sayfa açılışı bütün programın yüklenmesidir; prototipin 28 ms'si yalnı
 **Tasarımdan ayrıldığı yerler:**
 
 - Havuz kaldırıldı (§1, 3. kural bunu öngörüyordu).
-- Sayılar sağa hizalıdır (`docs/07`); onaylı resimde sola yaslıydı. Birim hücrede yazar ("34 mm"), resimdeki gibi.
+- Tablodaki her yazı ortalıdır: sütun ve grup adları, hücreler, sayılar da (proje sahibi, 23 Aralık 2026). Grubun adı sütunlarının ortasındadır; sütunların bir bölümü ekran dışına çıkınca görünen yerde kalır. Birim hücrede yazar ("34 mm"), resimdeki gibi.
 - 12 harfe kadar olan başlık bölünmez, uzunu iki satıra sarar.
 - Tip başına ayrı hücre bileşeni yoktur: değeri okuyan işlev (`cell-value.ts`) tiplere, çizen bileşen hallere (boş, kapalı, etiket, metin) göre ayrılır. Düzenleyiciler 6-3'te yanına gelir.
 - Kayıt okunmadan önce beyaz sayfa değil boş satır çizgileri durur.
