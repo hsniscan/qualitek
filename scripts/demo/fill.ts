@@ -1,0 +1,273 @@
+/**
+ * Writes the sample weld log into a project (decision 0019, "Görünen sonuç öne alınır"), with the functions the server
+ * writes with: the person's session, the turn of the project, the rights, the history. Nothing here writes a record by
+ * SQL. The owner of the database is asked only for what has no function: which project and person it is about, and a
+ * session of an hour in the name of that person, which ends with the work.
+ */
+import { randomBytes, randomUUID } from 'node:crypto'
+import { runInProjectScope, sql } from '../../db/src/query.ts'
+import type { Database, Kysely } from '../../db/src/query.ts'
+import {
+  compileAccess,
+  compileRecords,
+  createRecords,
+  effectiveAccess,
+  recordWriter,
+} from '../../libs/engine/src/index.ts'
+import type { Access, CompiledRecords, RecordModel } from '../../libs/engine/src/index.ts'
+import type { JsonObject } from '../../libs/definition/src/index.ts'
+import { DEMO_PARTIES, demoWeldLog } from './weld-log.ts'
+import type { DemoParties, DemoRecord, Values } from './weld-log.ts'
+
+/** What the owner of the database does here; a pg client. */
+export interface Owner {
+  readonly query: (text: string, values: unknown[]) => Promise<{ rows: unknown[] }>
+}
+
+export class DemoRefused extends Error {
+  override readonly name = 'DemoRefused'
+}
+
+const TYPES = ['wps', 'welder', 'line', 'isometric', 'spool', 'weld'] as const
+/** Records of one request: far below what one may carry, so that the others in the project wait for no more. */
+const CHUNK = 400
+
+interface Project {
+  readonly id: string
+  readonly account_id: string
+  readonly document: JsonObject
+  readonly name: string
+}
+
+async function findProject(owner: Owner, code: string): Promise<Project> {
+  const { rows } = await owner.query(
+    `select p.id, p.account_id, p.name, v.document
+       from project p join definition_version v on v.id = p.current_definition_id
+      where (p.code = upper($1) or p.id::text = lower($1)) and p.status = 'active'`,
+    [code],
+  )
+  const [project, ...more] = rows as Project[]
+  if (project === undefined)
+    throw new DemoRefused(
+      `"${code}" kodlu, paketleri kurulmuş bir proje yok / no installed project with this code`,
+    )
+  if (more.length > 0)
+    throw new DemoRefused(
+      `"${code}" kodu birden çok projede var, kodun yerine projenin kimliğini yazın / write the id of the project`,
+    )
+  return project
+}
+
+interface Member {
+  readonly user_id: string
+  readonly role_keys: readonly string[]
+  readonly party_id: string | null
+}
+
+/** Somebody of the project whose roles open every type of the log. */
+async function findWriter(
+  owner: Owner,
+  { id }: Project,
+  mayOpen: (member: Member) => boolean,
+): Promise<Member> {
+  const { rows } = await owner.query(
+    'select user_id, role_keys, party_id from project_member where project_id = $1 and active order by created_at',
+    [id],
+  )
+  const found = (rows as Member[]).find(mayOpen)
+  if (found === undefined)
+    throw new DemoRefused(
+      'Projede bu kayıtların hepsini açabilen bir üye yok (proje yöneticisi rolü yeter) / nobody may open these records',
+    )
+  return found
+}
+
+type Rights = (member: Member) => Access
+const opensAll =
+  (rights: Rights) =>
+  (member: Member): boolean =>
+    TYPES.every(
+      (type) =>
+        rights(member)
+          .record(type, 'create')
+          ?.permits.some(({ reach }) => reach === 'all') === true,
+    )
+
+/** The parties of the log; those that are there from before are used again. */
+async function addParties(
+  db: Kysely<Database>,
+  owner: Owner,
+  { id: projectId }: Project,
+  token: Buffer,
+): Promise<DemoParties> {
+  const party = async (name: string, kind: string): Promise<string> => {
+    const there = await owner.query('select id from party where project_id = $1 and name = $2', [
+      projectId,
+      name,
+    ])
+    const [known] = there.rows as { id: string }[]
+    if (known !== undefined) return known.id
+    const id = randomUUID()
+    const { rows } = await sql<{ outcome: string }>`
+      select outcome from public.app_party_add(${token}, ${projectId}::uuid, ${id}::uuid, ${name}, ${kind})`.execute(
+      db,
+    )
+    const outcome = rows[0]?.outcome
+    if (outcome !== 'created') throw new DemoRefused(`Taraf eklenemedi / party: ${String(outcome)}`)
+    return id
+  }
+  const main = await party(DEMO_PARTIES.main, 'main_contractor')
+  const [a, b, c] = DEMO_PARTIES.subcontractors
+  return {
+    main,
+    subcontractors: [
+      await party(a, 'subcontractor'),
+      await party(b, 'subcontractor'),
+      await party(c, 'subcontractor'),
+    ],
+  }
+}
+
+/**
+ * The values the version of the project has a place for and the person may write: an older package has fewer fields, or
+ * keeps one for another role.
+ */
+export function fitted(
+  model: RecordModel,
+  mayWrite: (path: string) => boolean,
+  values: Values,
+): Values {
+  const fits = ([name, value]: [string, unknown]): [string, unknown][] => {
+    const field = model.fields.get(name)
+    if (field === undefined || field.type === 'closed') return []
+    if (field.type !== 'group' && !mayWrite(field.path)) return []
+    if (field.type === 'group') {
+      const items = Object.entries(value as Record<string, Values>).flatMap(([item, parts]) => {
+        const own = field.items.get(item)?.fields
+        const kept = Object.entries(parts).filter(([part]) => {
+          const path = own?.get(part)?.path
+          return path !== undefined && mayWrite(path)
+        })
+        return kept.length === 0 ? [] : [[item, Object.fromEntries(kept)]]
+      })
+      return [[name, Object.fromEntries(items)]]
+    }
+    if (field.type === 'link' && field.many) {
+      const ids = value as readonly string[]
+      return field.slots
+        ? [[name, { set: ids.map((id, slot) => ({ slot, id })) }]]
+        : [[name, { replace: [...new Set(ids)].map((id) => ({ id })) }]]
+    }
+    if (field.type === 'choice') {
+      const all = Array.isArray(value) ? value : [value]
+      return all.every((one) => field.options.get(String(one)) === true) ? [[name, value]] : []
+    }
+    return [[name, value]]
+  }
+  return Object.fromEntries(Object.entries(values).flatMap(fits))
+}
+
+export interface Filled {
+  readonly project: string
+  /** Type -> how many were written. */
+  readonly written: Readonly<Record<string, number>>
+}
+
+interface Work {
+  readonly db: Kysely<Database>
+  readonly project: Project
+  readonly models: CompiledRecords
+  readonly rights: Rights
+  readonly member: Member
+  readonly token: Buffer
+}
+
+async function writeAll(
+  { db, project, models, rights, member, token }: Work,
+  type: string,
+  records: readonly DemoRecord[],
+): Promise<number> {
+  const userId = member.user_id
+  const model = models.types.get(type)
+  if (model === undefined) throw new DemoRefused(`Projede "${type}" türü yok / no such type`)
+  const permits = rights(member).record(type, 'create')?.permits ?? []
+  const mayWrite = (path: string): boolean => permits.some(({ writable }) => writable.has(path))
+  const rows = records.map(({ id, values }) => ({
+    ...{ type, id, values: fitted(model, mayWrite, values) },
+  }))
+  let written = 0
+  for (let from = 0; from < rows.length; from += CHUNK) {
+    const request = {
+      requestId: randomUUID(),
+      person: userId,
+      rows: rows.slice(from, from + CHUNK),
+    }
+    const done = await runInProjectScope(
+      db,
+      {
+        ...{ tokenHash: token, userId, projectId: project.id },
+        ...({ mode: 'write', projectLock: 'share' } as const),
+      },
+      (tx, scope) => {
+        const access = rights({
+          user_id: userId,
+          role_keys: scope.roleKeys,
+          party_id: scope.partyId,
+        })
+        return createRecords(tx, recordWriter(scope, { access, models }), request)
+      },
+    )
+    const created = done?.value
+    if (created?.outcome !== 'written')
+      throw new DemoRefused(`Yazılamadı / not written: ${created?.outcome ?? 'no access'}`)
+    const [wrong] = created.refused
+    if (wrong !== undefined)
+      throw new DemoRefused(
+        `${type}: ${String(created.refused.length)} kayıt reddedildi / refused: ${wrong.code} ${JSON.stringify(wrong.fields)}`,
+      )
+    written += created.written.length
+  }
+  return written
+}
+
+/** `code`: the code of the project, or its id. Refuses a project that has welds. */
+export async function fillWithDemo(
+  owner: Owner,
+  db: Kysely<Database>,
+  code: string,
+  today: Date,
+): Promise<Filled> {
+  const project = await findProject(owner, code)
+  const compiled = compileAccess(project.document)
+  const models = compileRecords(project.document)
+  const rights: Rights = ({ role_keys: roleKeys, party_id: partyId }) =>
+    effectiveAccess(compiled, {
+      accountOwner: false,
+      isMember: true,
+      roleKeys,
+      partyId,
+      people: null,
+    })
+  const { rows: welds } = await owner.query(
+    `select 1 from record where project_id = $1 and type = 'weld' limit 1`,
+    [project.id],
+  )
+  if (welds.length > 0)
+    throw new DemoRefused('Projede kaynak kaydı var, örnek veri eklenmedi / the project has welds')
+  const member = await findWriter(owner, project, opensAll(rights))
+  const token = randomBytes(32)
+  await owner.query(
+    `insert into app_session (user_id, token_hash, expires_at) values ($1, $2, now() + interval '1 hour')`,
+    [member.user_id, token],
+  )
+  try {
+    const parties = await addParties(db, owner, project, token)
+    const work = { db, project, models, rights, member, token }
+    const written: Record<string, number> = {}
+    for (const { type, records } of demoWeldLog(project.id, parties, today))
+      written[type] = await writeAll(work, type, records)
+    return { project: project.name, written }
+  } finally {
+    await owner.query('update app_session set revoked_at = now() where token_hash = $1', [token])
+  }
+}

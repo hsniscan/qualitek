@@ -321,7 +321,10 @@ describe('the party columns', () => {
   const FINDER = 'libs/engine/src/access/people-in-sql.ts'
   const ROWS_OF_A_LIST = 'libs/engine/src/records/read/list-fields.ts'
 
-  it('are named only by the row filter, the one function that writes them and the one that reads', () => {
+  /** Says for whom a new record is opened, and leaves the other two to the one that writes them. */
+  const OPENER = 'libs/engine/src/records/write/insert-records.ts'
+
+  it('are named only by the row filter, those that write them and the one that reads', () => {
     expect(naming(namesColumn).sort()).toEqual([
       FINDER,
       'libs/engine/src/access/sql-parts.ts',
@@ -329,6 +332,7 @@ describe('the party columns', () => {
       WRITER,
       ROWS_OF_A_LIST,
       READER,
+      OPENER,
     ])
   })
 
@@ -344,12 +348,16 @@ describe('the party columns', () => {
       'libs/engine/src/access/sql-parts.ts',
       'libs/engine/src/access/way-sets.ts',
       WRITER,
+      // the party of a person a new record names
+      'libs/engine/src/records/write/facts.ts',
     ])
   })
 
   it('no other file that names one of them writes a record', () => {
     const both = naming((text) => (namesColumn(text) || namesShared(text)) && writesRecords(text))
-    expect(both).toEqual([WRITER])
+    expect(both).toEqual([WRITER, OPENER])
+    const { text = '' } = sources.find(({ file }) => file === OPENER) ?? {}
+    expect(text).not.toMatch(/\bsecond_party_id\b|(?<!created_)\bparty_id\b/u)
   })
 
   it.each([

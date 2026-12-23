@@ -15,8 +15,10 @@ import type {
   RecordNow,
   WriteRequest,
   OpenWrite,
+  Question,
   Settled,
   SettledWrite,
+  WriteAnswers,
 } from '../../src/index.ts'
 import { change, DEFINITION } from '../support.ts'
 
@@ -184,13 +186,28 @@ export function update(
   return write(changes, { now, ...more })
 }
 
+/** The answers of a test that says yes or no to any question. */
+export const answered = (
+  owner: string | null,
+  holds: (question: Question) => boolean,
+): WriteAnswers => ({
+  rights: { ok: true, owner },
+  answers: {
+    ...{ party: holds, user: holds, link: holds, stands: holds, max: holds, once: holds },
+    kept: holds,
+  },
+})
+
 type Values = Pick<OpenWrite, 'asked' | 'count' | 'questions'> &
   Pick<SettledWrite, 'data' | 'filled' | 'links' | 'tables' | 'missingFiles'>
 /** What is written when every question is answered with yes, and what was asked before that. */
 export function valuesOf(checked: CheckedWrite, owner: string | null = null): Values {
   if (!checked.ok) throw new Error(`refused: ${JSON.stringify(checked.errors)}`)
   const { asked, count, questions } = checked.open
-  const settled = settleWrite(checked.open, { owner, holds: () => true })
+  const settled = settleWrite(
+    checked.open,
+    answered(owner, () => true),
+  )
   if (!settled.ok) throw new Error(`refused: ${JSON.stringify(settled.errors)}`)
   const { data, filled, links, tables, missingFiles } = settled.write
   return { data, filled, links, tables, missingFiles, asked, count, questions }

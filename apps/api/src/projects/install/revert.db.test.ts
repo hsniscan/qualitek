@@ -73,11 +73,12 @@ describe('the same undo again, and ids used for something else', () => {
   })
 
   it('two undos at once: one 201, one 409, one revert row', async () => {
-    const { app } = harness().app()
+    // to two servers: in one of them a person has one running (install/routes.ts)
+    const [app, second] = [harness().app().app, harness().app().app]
     const own = await ownedProject(app)
     const installId = await installed(app, own, ['base'])
     const answers = await Promise.all(
-      [0, 1].map(() => postRevert(app, own.user, own.projectId, installId)),
+      [app, second].map((to) => postRevert(to, own.user, own.projectId, installId)),
     )
     expect(answers.map((r) => r.status).toSorted()).toEqual([201, 409])
     expect((await rowsOf(own.projectId)).patches).toHaveLength(2)

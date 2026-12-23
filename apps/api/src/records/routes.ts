@@ -34,7 +34,7 @@ interface OneRecord extends OneType {
 }
 
 /** As the schema writes an id. What no definition can hold is no question about this one. */
-const TYPE = /^[a-z][a-z0-9_]{0,63}$/
+export const TYPE = /^[a-z][a-z0-9_]{0,63}$/
 
 export function typeParams({ path }: RawParams): Validated<OneType> {
   const type = path['type'] ?? ''

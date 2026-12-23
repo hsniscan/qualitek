@@ -25,7 +25,7 @@ export type { Question } from './questions.ts'
 export { compileSentence, sentenceOf } from './sentence.ts'
 export type { Reader, Sentence } from './sentence.ts'
 export { settleWrite } from './settle.ts'
-export type { OpenWrite, Settled, SettledWrite, WriteAnswers } from './settle.ts'
+export type { Answers, OpenWrite, Settled, SettledWrite, WriteAnswers } from './settle.ts'
 export type { AllRows, TableChange, WrittenRow } from './tables.ts'
 export type {
   CompiledRecords,

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { compileRecords, FIELD_CODES, LIMITS, settleWrite } from '../../src/index.ts'
 import type { CheckedWrite } from '../../src/index.ts'
-import { create, f, id, told, thingWith, thingWithTrue } from './made-up.ts'
+import { answered, create, f, id, told, thingWith, thingWithTrue } from './made-up.ts'
 import { modelOf, RECORDS, update, valuesOf, write } from './made-up.ts'
 import { change } from '../support.ts'
 
@@ -249,7 +249,12 @@ describe('the party a record must have', () => {
   const model = thingWith({ maker: f('party', { required: true }) })
   const settled = (checked: CheckedWrite, owner: string | null): string[] => {
     if (!checked.ok) throw new Error(told(checked).join())
-    return told(settleWrite(checked.open, { owner, holds: () => true }))
+    return told(
+      settleWrite(
+        checked.open,
+        answered(owner, () => true),
+      ),
+    )
   }
 
   it('may come from the rights; only then it is missing', () => {

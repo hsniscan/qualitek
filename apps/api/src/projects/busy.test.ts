@@ -53,8 +53,13 @@ const LOCKING: Readonly<Record<string, Row>> = {
   '/api/invitations/accept': byPerson({ token: TOKEN }),
 }
 
-/** These write too, but no account or project row: nobody waits for them or keeps them waiting. */
+/**
+ * These write too, but no account or project row: nobody waits for them or keeps them waiting. Those that write records
+ * share the turn of the project and wait for it without a connection (decision 0018 §2).
+ */
 const OTHERS = [
+  '/api/projects/:projectId/records/:type/create',
+  '/api/projects/:projectId/records/:type/batch',
   '/api/auth/register',
   '/api/auth/login',
   '/api/auth/logout',

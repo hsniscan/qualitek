@@ -18,9 +18,14 @@ export const API_BODY_LIMIT_BYTES = 8 * 1024
  * never be changed again.
  */
 export const ROLE_CHANGE_BODY_LIMIT_BYTES = 64 * 1024
-/** Largest body that asks for records: a filter may name 500 of them (decision 0019 §1). */
-export const RECORDS_BODY_LIMIT_BYTES = 64 * 1024
-const RECORDS_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/(?:query|count)$/
+/**
+ * Largest body of a request about records (decision 0019 §1), and of one that writes many of them. What
+ * is in it is counted again before any of it is worked on (LIMITS of the engine).
+ */
+export const RECORD_BODY_LIMIT_BYTES = 64 * 1024
+export const RECORD_BATCH_BODY_LIMIT_BYTES = 2 * 1024 * 1024
+const RECORD_PATH = /^\/api\/projects\/[^/]+\/(?:records\/|record-search$)/
+const RECORD_BATCH_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/batch$/
 const ROLE_CHANGE_PATH = /^\/api\/projects\/[^/]+\/roles\/change$/
 
 const DEFAULT_PORTS: Readonly<Record<string, string>> = { 'http:': '80', 'https:': '443' }
@@ -88,9 +93,12 @@ export const apiBodyLimit = (): MiddlewareHandler => {
     bodyLimit({ maxSize, onError: (c) => c.json(fail('payload_too_large'), 413) })
   const usual = limitTo(API_BODY_LIMIT_BYTES)
   const roleChange = limitTo(ROLE_CHANGE_BODY_LIMIT_BYTES)
-  const records = limitTo(RECORDS_BODY_LIMIT_BYTES)
-  return (c, next) => {
-    if (RECORDS_PATH.test(c.req.path)) return records(c, next)
-    return (ROLE_CHANGE_PATH.test(c.req.path) ? roleChange : usual)(c, next)
+  const record = limitTo(RECORD_BODY_LIMIT_BYTES)
+  const recordBatch = limitTo(RECORD_BATCH_BODY_LIMIT_BYTES)
+  const limitOf = (path: string): MiddlewareHandler => {
+    if (RECORD_BATCH_PATH.test(path)) return recordBatch
+    if (RECORD_PATH.test(path)) return record
+    return ROLE_CHANGE_PATH.test(path) ? roleChange : usual
   }
+  return (c, next) => limitOf(c.req.path)(c, next)
 }

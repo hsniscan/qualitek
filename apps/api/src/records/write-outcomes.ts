@@ -1,0 +1,55 @@
+// What the engine says of a write, as the HTTP answer (decision 0019 §1, "Hata kodları"): one table for
+// every route that writes records. A code that is missing here does not compile.
+import type { Created, RowCode, RowRefused } from '@qualitek/engine'
+import type { ProjectErrorReply } from '../projects/project-reply.ts'
+
+const STATUS: Readonly<Record<RowCode, 400 | 403 | 404 | 409>> = {
+  validation_failed: 400,
+  unknown_field: 400,
+  forbidden: 403,
+  field_read_only: 403,
+  party_not_allowed: 403,
+  not_found: 404,
+  key_taken: 409,
+  type_not_ready: 409,
+}
+
+/** The record that has the key already, for whoever sees it. */
+export interface KeyHolder {
+  readonly id: string
+  readonly key: string | null
+}
+export type HolderOf = (refused: RowRefused) => KeyHolder | null
+
+const details = (
+  refused: RowRefused,
+  holder: KeyHolder | null,
+): Readonly<Record<string, unknown>> => ({
+  ...(refused.fields.length === 0 ? {} : { fields: refused.fields }),
+  ...(holder === null ? {} : { record: holder }),
+})
+
+/** Of a request about one record. */
+export function rowError(refused: RowRefused, holderOf: HolderOf): ProjectErrorReply {
+  const more = details(refused, holderOf(refused))
+  return {
+    ...{ ok: false, status: STATUS[refused.code], code: refused.code },
+    ...(Object.keys(more).length === 0 ? {} : { details: more }),
+  }
+}
+
+/** Of a request about many: the others were written. */
+export const skippedRow = (refused: RowRefused, holderOf: HolderOf): object => ({
+  ...{ id: refused.id, code: refused.code, fields: refused.fields },
+  ...details(refused, holderOf(refused)),
+})
+
+type Whole = Exclude<Created['outcome'], 'written' | 'replayed'>
+const WHOLE: Readonly<Record<Whole, ProjectErrorReply>> = {
+  person_changed: { ok: false, status: 409, code: 'person_changed' },
+  time_zone_unknown: { ok: false, status: 409, code: 'time_zone_unknown' },
+  too_large: { ok: false, status: 413, code: 'payload_too_large' },
+}
+export const wholeError = (outcome: Whole): ProjectErrorReply => WHOLE[outcome]
+
+export const ID_TAKEN: ProjectErrorReply = { ok: false, status: 409, code: 'id_taken' }

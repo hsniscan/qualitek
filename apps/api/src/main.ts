@@ -66,7 +66,13 @@ async function main(): Promise<void> {
     },
     projects: {
       store: createPgProjectStore(database.pool),
-      runScope: (request, fn) => runInProjectScope(kysely, request, fn),
+      runScope: (request, fn) =>
+        runInProjectScope(kysely, request, fn, {
+          // Every write locks in one order (decision 0019 §4): two that wait for each other are a mistake.
+          onRestart: (reason) => {
+            if (reason === 'deadlock') logger.error('two writes waited for each other')
+          },
+        }),
     },
     people: createPgPeopleStore(database.pool),
     packages: packages.deps,

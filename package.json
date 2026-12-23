@@ -13,6 +13,7 @@
     "db:down": "node scripts/ensure-env.ts && docker compose down",
     "db:migrate": "node scripts/ensure-env.ts && node --env-file=.env scripts/db-migrate.ts",
     "db:limits": "node scripts/ensure-env.ts && node --env-file=.env scripts/db-limits.ts",
+    "demo:records": "node scripts/ensure-env.ts && node --env-file=.env scripts/demo-records.ts",
     "dev": "node scripts/ensure-env.ts && pnpm --parallel --filter \"./apps/*\" run dev",
     "lint": "node --max-old-space-size=6144 node_modules/eslint/bin/eslint.js .",
     "format": "prettier --write .",
