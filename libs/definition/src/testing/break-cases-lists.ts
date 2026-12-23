@@ -3,7 +3,7 @@ import { at, e, LABEL, savedFilter } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj } from './break-case-helpers.ts'
 
 const VIEW = 'views.weld_log_grid'
-const SAVED = `${VIEW}.saved_filters[2]`
+const SAVED = `${VIEW}.saved_filters[3]`
 const REPORTS = 'views.ndt_reports_grid'
 const LONG = 'welds.repair_of.repair_of.repair_of.repair_of.weld_no'
 const SAME = 'a list cannot compare a field with another one of the same record yet'

@@ -74,7 +74,7 @@ export function weldLog(options: WeldLogOptions): MadeRecords {
         ...(isWelded(n) ? { weld_date: `2026-12-${padded(2 + (n % 20), 2)}` } : {}),
         vt_result: n % 7 === 6 ? 'rej' : 'acc',
         sides: { side_1: { heat_no: `H-${padded(n, 4)}` }, side_2: { heat_no: 'H-9000' } },
-        ndt: { rt: { requirement_percent: 10 }, pt: { requirement_percent: 100 } },
+        ndt: { rt: { group_rate: 10 }, mt_pt: { group_rate: 100 } },
       })
       const spool = spools.find(({ key }) => key.endsWith(spoolNo))
       records.push(weld)

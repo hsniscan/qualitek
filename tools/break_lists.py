@@ -78,7 +78,7 @@ def ok_list_filters(d):  # positive: what a list can be asked, and the same ques
     return "ready filters by a moment with its zone, a day, today, a setting that is a list, a place and linked records"
 
 
-SAVED = "views.weld_log_grid.saved_filters[2]"
+SAVED = "views.weld_log_grid.saved_filters[3]"
 SAME = "a list cannot compare a field with another one of the same record yet"
 NO_MOMENT = "is not a moment a list can filter by"
 LIST_EXPECT: dict[Callable, str] = {
