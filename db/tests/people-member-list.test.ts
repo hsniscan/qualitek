@@ -297,6 +297,7 @@ describe('app_account_people', () => {
           id: second.projectId,
           name: 'Aşama İki',
           active: false,
+          deleted: false,
           party: null,
           roles: [
             { key: 'no_such_role', label: null },
@@ -308,6 +309,7 @@ describe('app_account_people', () => {
           id: at.projectId,
           name: 'Örnek Proje',
           active: true,
+          deleted: false,
           party: party.rows[0],
           roles: [
             { key: 'viewer', label },
