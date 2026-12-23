@@ -8,6 +8,7 @@ import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { RoleChange } from '../../../../web/src/api/roles-client.ts'
 import { createDbHarness, type DbHarness } from '../../test-support/db-harness.ts'
+import { call } from '../../test-support/fakes.ts'
 import { dataOf, peopledProject, personOf, type Place } from '../../test-support/people-db.ts'
 import {
   asking,
@@ -17,6 +18,7 @@ import {
   effectOf,
   names,
 } from '../../test-support/role-projects.ts'
+import { createChangeSlots, type ChangeSlots } from '../change-slots.ts'
 import { tamperedPool, whileWaiting } from '../../test-support/waiting.ts'
 import type { Page } from '../../test-support/web-page.ts'
 import { ROLE_REQUEST_LIMIT, ROLE_REQUESTS_AT_ONCE } from './routes.ts'
@@ -98,34 +100,75 @@ describe('the lock', () => {
   })
 })
 
+/** A server that says when so many changes have asked for a slot: they are under way by then. */
+function countingServer(count: number): {
+  server: Hono
+  allEntered: Promise<void>
+  entered: () => number
+} {
+  const slots = createChangeSlots()
+  let entered = 0
+  let tell = (): void => undefined
+  const allEntered = new Promise<void>((resolve) => {
+    tell = resolve
+  })
+  const changes: ChangeSlots = {
+    run: (of, change) => {
+      entered += 1
+      if (entered === count) tell()
+      return slots.run(of, change)
+    },
+  }
+  return {
+    server: harness().app({ packages: definitionPackages(), changes }).app,
+    allEntered,
+    entered: () => entered,
+  }
+}
+
 describe('requests of one person at the same time', () => {
   it('are three, both routes together; one more is refused at once and costs nothing', async () => {
     const place = await newPlace()
-    const { page, projectId } = place
-    const input = await asking(page, projectId, RENAME)
-    const { seen } = effectOf(await dataOf(page.changeRole(projectId, input)))
-    const agreement = { ...input, confirmed: seen }
+    const { projectId, user } = place
+    const input = await asking(place.page, projectId, RENAME)
+    const { seen } = effectOf(await dataOf(place.page.changeRole(projectId, input)))
+    const { server, allEntered, entered } = countingServer(ROLE_REQUESTS_AT_ONCE)
+    const { page } = personOf(server, user)
+    const send = (): ReturnType<Page['changeRole']> =>
+      page.changeRole(projectId, { ...input, confirmed: seen })
+    const late: ReturnType<Page['changeRole']>[] = []
     const undo = { id: randomUUID(), patchId: randomUUID(), confirmed: null }
     const wrong = { ...input, change: { kind: 'remove' } as RoleChange }
     const other = await newPlace()
     const answers = await whileWaiting(
       harness().db,
       projectId,
-      () =>
-        Array.from({ length: ROLE_REQUESTS_AT_ONCE }, () => page.changeRole(projectId, agreement)),
+      () => [send()],
       async () => {
+        // The others wait in memory: one change of a person is in the database at a time.
+        late.push(...Array.from({ length: ROLE_REQUESTS_AT_ONCE - 1 }, send))
+        await allEntered
         // More than the hour has: none of them is counted, and the shape is not looked at.
         for (let i = 0; i < ROLE_REQUEST_LIMIT; i += 1) {
           expect(await codeOf(page.changeRole(projectId, wrong))).toBe('service_busy')
         }
         expect(await codeOf(page.revertRoleChange(projectId, undo))).toBe('service_busy')
+        // At once: none of them has asked for a slot and waited there.
+        expect(entered()).toBe(ROLE_REQUESTS_AT_ONCE)
+        const res = await call(server, `/api/projects/${projectId}/roles/change`, {
+          body: wrong,
+          cookie: user.cookie,
+        })
+        expect([res.status, res.headers.get('retry-after')]).toEqual([503, '1'])
         // Reading is not one of them, and nobody else is held up.
         expect(await codeOf(page.projectRoles(projectId))).toBe('ok')
         const theirs = await asking(other.page, other.projectId, RENAME)
-        expect(await codeOf(other.page.changeRole(other.projectId, theirs))).toBe('ok')
+        const they = personOf(server, other.user).page
+        expect(await codeOf(they.changeRole(other.projectId, theirs))).toBe('ok')
       },
     )
-    expect(answers.map((answer) => answer.ok)).toEqual([true, true, true])
+    const all = [...answers, ...(await Promise.all(late))]
+    expect(all.map((answer) => answer.ok)).toEqual([true, true, true])
   })
 
   it('give their place back however they end', async () => {
