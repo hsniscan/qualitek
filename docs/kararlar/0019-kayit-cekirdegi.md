@@ -1,6 +1,6 @@
 # 0019: Kayıt çekirdeği
 
-Durum: **iki tasarım denetiminden geçti, bulgular işlendi, dar yeniden bakış bekliyor** (23 Aralık 2026). İş 5 (`docs/05`). Neyin değiştiği sondaki "Denetimlerden sonra değişenler" tablosundadır.
+Durum: **iki tasarım denetiminden ve dar yeniden bakıştan geçti, kodlanabilir** (23 Aralık 2026). İş 5 (`docs/05`). Neyin değiştiği sondaki "Denetimlerden sonra değişenler" tablosundadır. §5'in son hali (geçmişin sıra numarası `seq`, tablo satırının kimliği) parça 5-1a ile gelir; o ana kadar öteki bölümlerle iki noktada ayrışır.
 
 ## Bağlam
 
@@ -117,6 +117,7 @@ Cevap:
 
 - İstemciden gelen koşulda değerler sabittir; `settings.` ve `this.` gibi atıf, `each`, `shares` ve `related` 400 alır. Görünümün kendi koşulunu (`where`, `saved_filters`) sunucu tanımdan okur (İş 6); aynı işlev atıfları orada çözer.
 - **Değerin yalnız tipi denetlenir**, yazma kuralları değil: pasif seçim öğesi ve projeden ayrılmış kişi geçerli süzgeç değeridir, çünkü eski kayıtlarda dururlar (İş 6b). Dar kişinin başka firmanın kişisiyle süzmesi hata değil boş sonuç verir; "böyle biri var" denmiş olmaz.
+- **Süzgeç, gösterimin gizlediğini söylemez.** Dar kişide `created_by` koşulu, kaydı açanın o günkü firması (`created_party_id`) kişinin firmasıysa ya da aranan kişi kendisiyse eşleşir; yoksa rakipten gelen kişinin "başka firmadan" görünen eski kayıtları süzgeçle bulunurdu. Olumsuz koşulda da (`is_not`, `not`) böyle bir satırın değeri "bilinen bir kişi değil" sayılır, boş sayılmaz. `updated_by` dar kişide süzülemez (400 `not_filterable`): firması satırda değil geçmiştedir.
 - `is: null` boş, `is_not: null` dolu; `is_not: x` boş satırı da getirir. `in` içindeki `null` "ya da boş" demektir (hazır `fitup_submit_grid` görünümü `[null, "fitup:rejected"]` yazar).
 - `contains`: metinde geçme; çoklu seçimde öğe kimliği; bağda `{ "id": "…" }`. Bağ alanında `in: [{ "id": "…" }]` de yazılabilir: "test paketi şu olan kaynaklar". Hedef kişiye görünmüyorsa sonuç boştur. Bağlı kayıtların öbür yönden listesi (İş 7) böyle alınır, ayrı uç nokta yoktur.
 - Her yol `queryPath` ile sorulur; `null` ise 400 `unknown_field`. Değer `valueQuery` ile okunur; satır içi `->>` yazan başka kod yoktur.
@@ -137,7 +138,8 @@ Cevap:
 `POST /record-search`: `{ "text": "ISO-12", "limit": 20 }`. Önce anahtarı ya da (`key_history` olan türde) eski anahtarı eşleşen kayıtlar bulunur, yetki yalnız onlara satırdan sorulur (`coversRow`). Tersi, her tür için görünen kümeyi hesaplamak, iki izinli kişide 1 ile 2,3 saniye sürdü; bu biçim 41 ile 98 ms.
 
 - En az 3 karakterde metnin içinde aranır; daha kısasında yalnız tam anahtar eşleşir.
-- Eşleşen 5.000'i geçerse sorgu görünen kümeyle yeniden yazılır. Kesip bırakmak olmaz: denemede görünen kaydı "bulunamadı" diye gösterdi.
+- **Yaygın numara.** `W01` her spool'da yinelenir ve 70.000 satırlık projede binlerce kayda uyar. Bütün eşleşenleri toplamak gerekmez, çünkü yalnız ilk 20 sonuç gösterilir: önce anahtarı tam eşit olanlar, sonra içinde geçenler, ikisi de anahtar sırasıyla; satırlar sırayla sorulur ve 20 görünen bulununca durulur. Kaydın hatırı sayılır bölümünü gören kişi böylece hızlı cevap alır. Cevap `hasMore` taşır; ekran "aramayı daraltın" der.
+- 5.000 eşleşene bakılıp 20 görünen bulunamadıysa sorgu görünen kümeyle yeniden yazılır. Kesip bırakmak olmaz: denemede görünen kaydı "bulunamadı" diye gösterdi. Bu yedek yol yavaştır (ölçülen 304 ile 2.269 ms) ve yaygın bir numarayı arayıp o kayıtların çok azını gören kişide çalışır. **Açık sınırdır:** 5-3b `W01` gibi bir numarayla, dar kapsamlı kişilerle de ölçer; 300 ms tutmazsa süre ve nedeni §8'e yazılır.
 
 #### Yazma istekleri
 
@@ -170,7 +172,7 @@ Toplu cevap: `{ "operationId", "written": [{ "id", "version" }], "skipped": [{ "
 | Durum | Kod | Ne zaman |
 | --- | --- | --- |
 | 400 | `invalid_request`, `validation_failed` | İstek biçimi; `details.fields: [{ path, item?, code, … }]` |
-| 400 | `unknown_field`, `not_sortable`, `invalid_filter` | Süzme, sıralama, sütun |
+| 400 | `unknown_field`, `not_sortable`, `not_filterable`, `invalid_filter` | Süzme, sıralama, sütun |
 | 403 | `forbidden`, `field_read_only`, `party_not_allowed` | Karar 0014 §3 |
 | 404 | `not_found` | Tür, kayıt ya da işlem yok, görünmüyor |
 | 409 | `version_conflict`, `key_taken`, `id_taken` | Çakışma; `key_taken` için §3. `id_taken` topluda da bütün isteği reddeder ve yeniden denenmez: kimliği istemci rastgele üretir, çakışması satır hatası değil istemci hatasıdır |
@@ -243,7 +245,7 @@ Genel kurallar:
 - Dolu sıraya yazmak tekli bağdaki gibidir: eski satır biter, yenisi eklenir. Sıradaki kaynakçı kişiye görünmüyorsa cevap onu `hiddenSlots` ile söyler.
 - **Toplamalar kaydı bir kez sayar.** `weld.welders` üzerinden sayan ya da toplayan her değer ve kırılım (`count`, `sum`, `by`, `group_by`) kaynağı kişi başına bir kez alır; yoksa inç-dia katlanırdı. Yalnız bağın ek alanını (`link.<alan>`) okuyan toplam bağ bağ okur. Hesabı yazan Faz 2'dir, kural `docs/03`'e bu işte girer.
 
-**Tablo.** Serbest satırlı tabloda `{ "add": [{ sütun: değer }], "update": [{ "row", "values" }], "remove": ["<row>"] }`; satır anahtarını (UUID) sunucu üretir. Listeye bağlı tabloda (`rows.over`) satır anahtarı öğe kimliğidir: `{ "set": { "<öğe>": { sütun: değer } } }`. En çok 200 satır. Satır `deleted_at` ile çıkar. Sütunda `link` ve dosya tipi `not_supported`: `record_row` içindeki bağ yabancı anahtarla korunamaz; hazır pakette yoktur. Cevapta satırlar `row` anahtarıyla döner. `tolerance`, `result`, `summary` Faz 2'dedir.
+**Tablo.** Serbest satırlı tabloda `{ "add": [{ sütun: değer }], "update": [{ "row", "values" }], "remove": ["<row>"] }`; satır anahtarını (UUID) sunucu üretir. Listeye bağlı tabloda (`rows.over`) satır anahtarı öğe kimliğidir: `{ "set": { "<öğe>": { sütun: değer } } }`. En çok 200 satır. Satır `deleted_at` ile çıkar. Sütunda `link` ve dosya tipi `not_supported`: `record_row` içindeki bağ yabancı anahtarla korunamaz; hazır pakette yoktur. Aynı nedenle bağın ek alanı (`through`) olan bağ da `not_supported`'tur. Alan grubunun içindeki bağ da: `record_link` satırı hangi öğeye ait olduğunu söyleyemez; geçmişin biçimi ona hazırdır, sütunu onu kullanan ilk pakette eklenir. Cevapta satırlar `row` anahtarıyla döner. `tolerance`, `result`, `summary` Faz 2'dedir.
 
 **Otomatik numara.** Sayaç `sequence_counter` satırıdır, anahtarı `<tür>.<alan>`. Kayıt kilitlerinden sonra, birden çok sayaç varsa anahtar sırasıyla ve beklemeden kilitlenir (`nowait`, §4); toplu açmada gereken adet tek seferde alınır, numaralar istekteki sırayla dağıtılır. `OBS-{0000}` deseni 9999'dan sonra beş haneye çıkar.
 
@@ -336,10 +338,18 @@ Bütün yazmalar (tekli, toplu, silme, geri getirme, geri alma, atama; ileride i
 | İşlev | Ne yapar |
 | --- | --- |
 | `prepareRows(tx, satırlar)` | 3 ile 7. adımlar: kilit, okuma, denetim. Hiçbir şey yazmaz; yazılabilir ve reddedilen satırları döndürür |
-| `openOperation(tx, { kind, requestId, sourceRef, reverts })` | 8. adım. `resumeOperation(tx, kimlik)` var olan bir işleme döner: aynı proje, aynı kişi, `kind` `import`, geri alınmamış; işlem satırını `nowait` kilitler ve kayıt kilitlerinden **önce** çağrılır (geri alma da işlem satırından başlar, sıra aynıdır) |
+| `openOperation(tx, { kind, requestId, sourceRef, reverts })` | 8. adım. `resumeOperation(tx, kimlik)` var olan bir işleme döner: aynı proje, aynı kişi, `kind` `import`, geri alınmamış ve **kişinin bugünkü tarafı `actor_party_id` ile aynı** (değilse `party_changed`, hiçbir şey yazılmaz: sonraki satırlar yanlış firmayla kalırdı ve düzeltilemezdi); işlem satırını `nowait` kilitler ve kayıt kilitlerinden **önce** çağrılır (geri alma da işlem satırından başlar, sıra aynıdır) |
 | `writeRows(tx, işlem, hazırlanan)` | 9. adım. Aynı işlem için birden çok kez, ayrı veri tabanı işlemlerinden de çağrılabilir; `record_count` değerini artırır |
 
-Tekli ve toplu yazma, geri alma ve atama üçünü art arda çağırır. İş 8 parça başına yeni bir kapsam açar. İlk parça: `prepareRows`, `openOperation`, `writeRows`; sonrakiler: `resumeOperation`, `prepareRows`, `writeRows`. Böyle bir işlemin satırları işlem satırından sonra yazılmış olur; kaydın geçmişi değişiklik satırının kimliğiyle sıralandığı için doğru kalır. Yükleme sürerken geri alma, büyük yüklemenin parçalar halinde geri alınması, tekrar gelen parçanın tanınması ve yüklemenin durumunu tutan sütun İş 8'indir: hiçbiri geçmişe sonradan doldurulamayacak bir şey eklemez. `resumeOperation` İş 5'te rotaya bağlanmaz, testle sınanır.
+Tekli ve toplu yazma, geri alma ve atama üçünü art arda çağırır. İş 8 parça başına yeni bir kapsam açar. İlk parça: `prepareRows`, `openOperation`, `writeRows`; sonrakiler: `resumeOperation`, `prepareRows`, `writeRows`. Böyle bir işlemin satırları işlem satırından sonra yazılmış olur; kaydın geçmişi `record_change.seq` ile sıralandığı için doğru kalır. **İş 8'e kalanlar** (ölçütleri `docs/05`'e yazıldı); hiçbiri geçmişe sonradan doldurulamayacak bir şey eklemez:
+
+- **Yarım kalan yükleme:** yazılan parçalar geçerli kayıtlardır, ama işlem listede bitmiş gibi görünür. Yarım kaldığını söyleyen durum gerekir.
+- **Yarım ya da büyük yüklemenin geri alınması:** İş 5'in geri alması 10.000 kayıtla sınırlıdır.
+- **Sürdürecek kişinin ayrılması ya da firma değiştirmesi:** yükleme sürdürülemez. Yetkili başka kişi onu geri alır; başkasına devredilmez.
+- **Sürerken geri alma:** işlem satırını bekler; aralıksız yüklemede üç denemenin ikisi ancak yükleme bitince geçti. Parçalar arasındaki boşluk bunu da çözmelidir.
+- Tekrar gelen parçanın tanınması.
+
+Denendi: 14 parçalı 6 yükleme, aynı anda toplu yama, izometri adı değiştirme, üye çıkarmayla aynı kilidi alan değişiklik ve geri alma; kilitlenme yok, geri alınan yüklemenin sonraki parçası reddedildi. `resumeOperation` İş 5'te rotaya bağlanmaz, testle sınanır.
 
 **Geri getirme** olağan bir `edit` işlemidir. Kayıt ve onu **en son** silen işlemin motorca bitirdiği bağlar geri gelir; anahtarı yeniden hesaplanır, doluysa `key_taken`. Bağın hedefi bu arada silinmişse: bağ zorunluysa ya da anahtardaysa `target_deleted`, değilse bağ gelmez ve cevapta `notRestored` içinde söylenir. `project.trash_days` İş 5'te uygulanmaz: arşiv durumunun sütunu yoktur, çöp kutusu bütün silinenleri gösterir.
 
@@ -405,20 +415,20 @@ Tablolarda bugün satır yoktur; `record_type` varsayılansız eklenir, satır v
 | `@assigned_party` | `checkEndAssignment` (iki yönde de) |
 | `@created` | `delete`; **ya da** işlemi yapan kişinin kendisi, bugün o türde `create` yetkisi ve kaydın dokunulmamış olması. Bu kaydın aynı işlemdeki alan satırları ayrıca sorulmaz: `create` yetkisi olup `update` yetkisi olmayan kişi kendi açtığını geri alabilmelidir |
 
-Kaydın bu arada silinmiş olması yetki değil **değişmişliktir**: o satır `record_deleted` koduyla atlanır. Yoksa 1.000 satırlık bir düzenlemeden sonra başkası tek satır silince bütün işlem nedensiz 403 alırdı.
+Kaydın bu arada silinmiş olması yetki değil **değişmişliktir**: o satır `record_deleted` koduyla atlanır, `delete` yetkisi olmayan kişinin kendi açtığı kayıtta da (4. koşulun "silinmemiş" yarısı budur; 403 yalnız kapsam yarısında çıkar). Yoksa 1.000 satırlık bir düzenlemeden sonra başkası tek satır silince bütün işlem nedensiz 403 alırdı.
 
-**Dokunulmamış** (karar 0014 §9), kilitten sonra, ayrı deyimlerle. `$ids`, bu geri almanın **çöpe atacağı** kayıtlardır: işlemin açtıkları ve işlemin çöpten getirdikleri. `$since`, o kaydın bu işlemdeki `@created` ya da `@deleted` satırının kimliğidir:
+**Dokunulmamış** (karar 0014 §9), kilitten sonra, ayrı deyimlerle. `$op` geri alınan işlemdir. `$ids`, bu geri almanın **çöpe atacağı** kayıtlardır: işlemin açtıkları ve işlemin çöpten getirdikleri. `$since`, o kaydın bu işlemdeki `@created` ya da `@deleted` satırının `seq` değeridir. `$ending`, bu geri almanın bitireceği bağlardır:
 
 ```sql
--- 1. ondan sonra başka bir kişi değiştirmiş mi (atama da değişikliktir)
+-- 1. ondan sonra başka bir kişi, başka bir işlemle değiştirmiş mi (atama da değişikliktir)
 select distinct c.record_id from record_change c
   join operation o on o.id = c.operation_id and o.project_id = $p
-  join rows from (unnest($ids::uuid[]), unnest($since::uuid[])) as s (id, since) on s.id = c.record_id
- where c.project_id = $p and c.id > s.since and o.actor_id <> $me;
+  join rows from (unnest($ids::uuid[]), unnest($since::bigint[])) as s (id, since) on s.id = c.record_id
+ where c.project_id = $p and c.seq > s.since and c.operation_id <> $op and o.actor_id <> $me;
 -- 2. dışarıdan bağlayan canlı kayıt var mı
 select distinct l.to_id from record_link l
  where l.project_id = $p and l.to_id = any ($ids) and l.deleted_at is null
-   and not (l.from_id = any ($ids))
+   and not (l.from_id = any ($ids)) and not (l.id = any ($ending))
 union
 select r.parent_id from record r
  where r.project_id = $p and r.parent_id = any ($ids) and r.deleted_at is null
@@ -428,23 +438,28 @@ select s.record_id from step_instance s where s.project_id = $p and s.record_id 
 union
 select h.record_id from state_history h
  where h.project_id = $p and h.record_id = any ($ids) and h.from_state is not null;
--- 4. silinmemiş ve kapsamda: kayıtların kendi okuması (işaret)
+-- 4. kapsamda ve silinmemiş: kayıtların kendi okuması (coversAny, deleted_at)
 ```
+
+- `c.operation_id <> $op` olmadan, başkasının açtığını geri alan yönetici hiçbir kaydı geri alamazdı: `@created` satırından sonraki alan satırları aynı işlemin ve kaydı açanındır (denendi).
+- `$ending` olmadan, "yeni spool aç, var olan kaynağı ona taşı" işlemi geri alınamazdı: kaynağın bağı "dışarıdan" sayılırdı. O bağın bitmesi başka nedenle atlanırsa `$ending` içinden düşer ve kayıt `linked` olur.
 
 Çöpten getirilen kayıtta 3. koşul yalnız `$since` satırının zamanından sonra eklenen adımlara bakar: kaydın silinmeden önceki adımları geri almaya engel değildir. Kilit `for update` olduğu ve bağ kuran yol hedefi `for key share` istediği için, denetimle silme arasında yeni bağ kurulamaz.
 
 - `delete` yetkisi olmayan kişide koşullardan biri tek kayıtta bile bozuksa bütün işlem 403.
-- `delete` yetkisi olan kişide 1, 2 ve 3 yetki değil **değişmişlik** sayılır: o kayıt silinmez, `changed` ya da `linked` koduyla listelenir. Geri getirmeyi geri almak da budur: kaydı yeniden çöpe atar ve `delete` ister. Yoksa bir Ctrl+Z, başkasının sonradan girdiği bilgiyi çöpe atardı. Kalan kayıt kümedeki başka bir kaydı gösteriyorsa o da kalır; sonuç değişmeyene kadar yinelenir.
+- `delete` yetkisi olan kişide 1, 2 ve 3 yetki değil **değişmişlik** sayılır: o kayıt silinmez, `changed` ya da `linked` koduyla listelenir. Geri getirmeyi geri almak da budur: kaydı yeniden çöpe atar ve `delete` ister. Yoksa bir Ctrl+Z, başkasının sonradan girdiği bilgiyi çöpe atardı.
+- **Atlananlar kümesi, değişmeyene kadar yeniden hesaplanır.** Atlanan her satır ötekileri etkileyebilir: kalan kayıt kümedeki başka bir kaydı gösteriyorsa o da kalır; geri dönmeyen kayda giden bağ dirilmez; dönmeyen anahtar başkasına yer açar ya da kapatır. Bütün sorular geri almadan **sonraki** hale göre sorulur, bugünküne göre değil.
 
 **Değişmiş mi**
 
 - **Alan ve hücre:** bugünkü değer, işlemin yazdığı `new_value` ile aynıysa geri alınır, değilse atlanır (`changed`). Ölçüt zaman ya da kişi değil değerdir: alan işlemin bıraktığı haldeyse, arada değişip dönmüş olsa da geri almanın üstüne yazacağı kimsenin bilgisi yoktur. Kişinin kendi sonraki düzeltmesi de atlanır: silmek onu yok ederdi.
 - Aynı işlem bir alanı bir kez yazar; iki kez yazarsa ilk eski ile son yeni değer alınır.
 - **Tekli bağ** bütündür: bugünkü canlı bağ, işlemin eklediği satırsa (ya da işlem yalnız bitirdiyse hiç bağ yoksa) eskisi `deleted_at` boşaltılarak dirilir, değilse atlanır.
-- **Çoklu bağ** satır satırdır: eklenen satır hâlâ canlı ve ek alanları işlemin bıraktığı gibiyse biter; bitirilen satır dirilir (hedef silinmişse `target_deleted`, `max` aşılacaksa `too_many`).
+- **Çoklu bağ** satır satırdır: eklenen satır hâlâ canlı ve ek alanları işlemin bıraktığı gibiyse biter; bitirilen satır dirilir: hedef geri almadan sonra da silinmiş olacaksa `target_deleted` (aynı geri almada dönen hedef canlı sayılır), `max` aşılacaksa `too_many`, `through` taşımayan sırasız bağda aynı hedef bu arada yeniden eklenmişse `duplicate`.
 - **Sıralı bağ** sıra sıradır; her sıra tekli bağ gibi sorulur.
-- **Silme ve geri getirme:** yalnız kaydın **en son** `@deleted` satırı bu işleme aitse geri alınır, değilse `changed`. Değer karşılaştırması burada yetmez: silinip geri getirilmiş, bağları değişmiş ve yeniden silinmiş kayıtta ilk silmeyi geri almak "hâlâ silinmiş" deyip eski bağları diriltirdi. Geri gelen kayıt §4'teki geri getirme kurallarına uyar; `key_taken`, `target_deleted` satır koduyla atlanır.
+- **Silme ve geri getirme:** yalnız kaydın **en son** (`seq`) `@deleted` satırı bu işleme aitse geri alınır, değilse `changed`. Değer karşılaştırması burada yetmez: silinip geri getirilmiş, bağları değişmiş ve yeniden silinmiş kayıtta ilk silmeyi geri almak "hâlâ silinmiş" deyip eski bağları diriltirdi. Geri gelen kayıt §4'teki geri getirme kurallarına uyar; `key_taken`, `target_deleted` satır koduyla atlanır.
 - **Atama:** geçmiş satırının `item` değeri hangi atama satırı olduğunu söyler. İşlemin atadığı **o satır** canlıysa biter, değilse atlanır: aynı firmaya başkasının sonradan yaptığı atamaya dokunulmaz. Bitirdiği için **yeni satır** eklenir (eski satır bitireni taşımayı sürdürür), o firmaya yeniden atanmışsa atlanır.
+- **`by_engine` geri almada da taşınır.** Motorun silmede bitirdiği bağ dirilirken, ya da geri alınan açmayla birlikte biterken, geri alma işleminin satırı da `by_engine = true` olur; kişinin yazdığı değerin geri dönmesi `false`. Yoksa geri almanın geri alınması, kişinin görmediği alan için yetki isterdi. Satır değişmediği için 5-4b'de baştan doğru yazılır.
 - Tanımda artık olmayan alan `field_gone`, bugünkü kurala uymayan eski değer `invalid` ile atlanır. Pasif seçim öğesi ve ayrılmış kişi uymaz sayılmaz.
 - Anahtar çakışan kayıt bütün alanlarıyla atlanır (`key_taken`): numarası dönmeyip kalan alanları dönseydi satır yarım kalırdı.
 - Her satır atlandıysa işlem yazılmaz: 200, `operationId: null`, `reverted: 0`. İşlem geri alınmış sayılmaz. Bir kısmı geri alınan işlem ikinci kez geri alınamaz.
@@ -458,7 +473,7 @@ Yeni yetki kuralı yoktur; katmana, bu işin sorduğu yeni sorular eklenir. Heps
 | Parça | Ne için |
 | --- | --- |
 | `binFilter(delete izni, read izni)` | Silinmiş kayıtlar: iki izin de kapsamalı. İzdüşüm okuma işaretiyle. Bugünkü süzgeç silinmiş satırı hiç göstermez. Çöp kutusunun listesi ve sayısı, geri getirme ve silmenin geri alınması bunu kullanır |
-| `coversAny(izin)` | Aynı kapsam sorusu, kaydın silinmiş olup olmadığına bakmadan. Yalnız geri alma ve geçmişteki silinmiş hedef sorar; `delete` izni istemez, satırın kendisini göstermez |
+| `coversAny(izin)` | Aynı kapsam sorusu, kaydın silinmiş olup olmadığına bakmadan; `delete` izni istemez, satırın kendisini göstermez. **İki sınırı vardır:** (1) gevşetme yalnız sorulan kayıt içindir, yol üstündeki kayıtlar ve bağlar canlı aranır; (2) yalnız geri alma ve geçmişteki silinmiş hedef sorar. İmzası `coversRow` ile aynıdır ve bir listede kullanılsa çöptekileri `delete` izni olmadan gösterirdi: `access/index.ts` dışına verilmez, çağıranların listesi testte sabittir |
 | `writablePaths(access, tür, hedef)` | Listedeki `can.writable`; `checkUpdate` ile aynı işlevlerden kurulur |
 | `changeFilter(izin)` | "Bu `record_change` satırı bu kişiye görünür mü"; işlem listesi ve geçmiş ortak kullanır |
 | `LinkedRow.link`, `LinkedRecord.link` | Bağ satırının kimliği. Bugün izdüşüm vermiyor; o olmadan aynı hedefe giden iki bağdan biri çıkarılamaz |
@@ -470,7 +485,7 @@ Yeni yetki kuralı yoktur; katmana, bu işin sorduğu yeni sorular eklenir. Heps
 - **Çöp kutusu rotası** `read` bildirir, çünkü kapı `delete` eylemini yalnız yazan rotada kabul eder. İşleyici `delete` iznini `access` nesnesinden ister; `listDeleted` ve `countDeleted` işlevleri `RecordGrant<'delete'>` almadan derlenmez. İzin yoksa 403. `assign-options` aynı kalıptadır: `assign` izni yoksa 403. Kaydı yalnız okuyan taşeron, projedeki muayene firmalarını buradan öğrenmez.
 - **İşaret yanlış kullanılamaz.** Ham satır motorun dışına çıkmaz: okuma işlevleri `ProjectedRecord` döndürür, `RecordRow` dışa verilmez. Süzgeci kuran, sütunu yazan ve okuyan tek yardımcıdır (`markedRows`): çağıran işaret sütununa ad vermez, başka süzgeçle okuyamaz. Bağların hedefleri tek deyimde, tür başına ayrı süzgeçle okunur (`case t.type when …`), okurken süzgeç `t.type` ile seçilir. Kaynak taraması, `libs/engine/src/records` ve `access` dışında kayıt tablosu adı geçen SQL'i yakalar.
 - **Yazmada** işaret ve `recordParties` kilitten **sonraki** deyimdedir; `WriteTarget` ikisinin aynı satırdan olduğunu sorar.
-- **Kişi adları.** `app_project_person_names(p_user_ids uuid[])`: `SECURITY DEFINER`, `(user_id, display_name)` döndürür. Yalnız oturumda yazılı projede üyelik satırı olan ya da projenin firma hesabında üyelik satırı olan kişiler. `app.project_id` ile `app.account_id` birlikte sorulur; biri boşsa ya da uyuşmuyorsa hata verir. E-posta döndürmez, en çok 1.000 kimlik alır. Tarafa göre süzmez: "başka firmadan" sorusu o günkü firmaya bakar (aşağıda), işlev bugünkü üyelikle süzseydi bizden ayrılan kişinin bizdeki işleri adsız kalırdı. Hangi adın sorulacağına yetki katmanındaki tek işlev karar verir. Karar 0014 §9'un "dar rolde yalnız kendi firmasının kişilerini verir" sözü böyle karşılanır. Öteki `app_*` işlevleri gibi oturum özeti **almaz**: kayıt işleyicisi özeti bilerek görmez (karar 0014 §11). Kapsam ayarı ancak erişim sorulduktan sonra yazıldığı için proje dışına ad veremez; bir proje içindeki her üyelik satırını uygulama rolü bugün de okuyabiliyor, yeni olan yalnız addır. Seçenek değildi: özeti kayıt işlevlerine vermek.
+- **Kişi adları.** `app_project_person_names(p_user_ids uuid[])`: `SECURITY DEFINER`, `(user_id, display_name)` döndürür. Yalnız oturumda yazılı projede üyelik satırı olan ya da projenin firma hesabında üyelik satırı olan kişiler. `app.project_id` ile `app.account_id` birlikte sorulur; biri boşsa ya da uyuşmuyorsa hata verir. E-posta döndürmez, en çok 1.000 kimlik alır. Tarafa göre süzmez: "başka firmadan" sorusu o günkü firmaya bakar (aşağıda), işlev bugünkü üyelikle süzseydi bizden ayrılan kişinin bizdeki işleri adsız kalırdı. Hangi adın sorulacağına yetki katmanındaki tek işlev karar verir ve bunu tip zorlar: ad okuyan sarmalayıcı kimlik listesi değil, yalnız o işlevin üretebildiği markalı değeri (`NameablePerson`, `RecordGrant` gibi özel alanlı sınıf) alır. SQL işlevinin adı kaynakta tek dosyada geçer; kaynak taraması ikinci bir yeri yakalar. Karar 0014 §9'un "dar rolde yalnız kendi firmasının kişilerini verir" sözü böyle karşılanır. Öteki `app_*` işlevleri gibi oturum özeti **almaz**: kayıt işleyicisi özeti bilerek görmez (karar 0014 §11). Kapsam ayarı ancak erişim sorulduktan sonra yazıldığı için proje dışına ad veremez; bir proje içindeki her üyelik satırını uygulama rolü bugün de okuyabiliyor, yeni olan yalnız addır. Seçenek değildi: özeti kayıt işlevlerine vermek.
 - **Kim "başka firmadan":** geniş kişi herkesi adıyla görür. Dar kişi kendisini ve kendi firmasının kişilerini görür; ötekiler `{ "other": true }` olur ve **kimlikleri cevaba yazılmaz**. Firma, işin yapıldığı gündeki firmadır; rakipten gelen kişinin eski işleri yeni firmasında adıyla görünmez:
 
   | Nerede | Firma nereden |
@@ -478,10 +493,11 @@ Yeni yetki kuralı yoktur; katmana, bu işin sorduğu yeni sorular eklenir. Heps
   | Geçmiş, işlem listesi | `operation.actor_party_id` |
   | `created_by` | `record.created_party_id` |
   | `updated_by` | Kaydı en son o kişinin değiştirdiği işlemin `actor_party_id` değeri |
-  | `user` tipindeki alan (izometriyi yükleyen gibi) | Kişinin bugünkü üyeliği: alan bir iş değil bir addır, günü yazılı değildir |
+  | Atamayı yapan ve bitiren (`by`) | Geçmişte `item` ile bulunan atama işleminin `actor_party_id` değeri |
+  | `user` tipindeki alan (izometriyi yükleyen gibi) | Kişinin son üyelik satırının tarafı, üyelik bitmiş olsa da; satırı yoksa "başka firmadan". Alan bir iş değil bir addır, günü yazılı değildir |
   | Adım alanlarında gönderen ve onaylayan (Faz 2) | Sorulmaz: herkese adıyla görünür (karar 0014 §9, 14. karar) |
 
-- **Ham kimlik kaçamaz.** `values` alan adlarıyla açık bir nesne olduğu için tip denetimi orada bir şey yakalamaz; denetimde izdüşüm iki kişi kimliğini ham verdi. Bu yüzden izdüşüm `holds` değerine bakar: kişi ve taraf alanlarında çeviriciyi ister, çeviricinin tanımadığı değeri **düşürür**. Markalı tip yalnız `actor` ve `by` gibi sabit yerlerdedir. Kanarya başka firmanın kişi kimliğini her cevapta arar.
+- **Ham kimlik kaçamaz.** `values` alan adlarıyla açık bir nesne olduğu için tip denetimi orada bir şey yakalamaz; denetimde izdüşüm iki kişi kimliğini ham verdi. Bu yüzden izdüşüm `holds` değerine bakar: kişi ve taraf alanlarında çeviriciyi ister, çeviricinin tanımadığı değeri **düşürür**. Markalı tip yalnız `actor` ve `by` gibi sabit yerlerdedir. Geçmişin eski ve yeni değerleri `values` içinde değildir ve ayrı bir işlevde kurulur; onlar da aynı `holds` çeviricisinden geçer, yoksa "yükleyen" alanı değişince ham kimlik oradan çıkardı. Kanarya başka firmanın kişi kimliğini **ve adını** her cevapta arar.
 - **Taraf adları** kayıtta görünür (yazma kutusunda da bütün adlar vardır). Geçmişte dar kişiye başka tarafın adı verilmez: `{ "other": true }` (karar 0014 §9).
 
 Süzme, sıralama ve arama `queryPath` ve `valueQuery` dışında yol açmaz; `RecordStore` bağlaması tek yerdedir: `data`, grup yolu, `derived`, `state` ve motor sütunları.
@@ -497,7 +513,7 @@ Süzme, sıralama ve arama `queryPath` ve `valueQuery` dışında yol açmaz; `R
 
 Kayıt sayısı aynı ölçütle sayılır. Tanımda olmayan yol kimseye görünmez. `actorId` yerine `actor` döner. Birden çok tür olabildiği için ölçüt katıdır: dar kişiye ad ancak kendisi, kendi tarafı ya da kişi düzeyi varsa verilir; okuduğu **her** türde geniş izni olan kişi herkesi görür. `state`: `open`, `reverted`, `not_revertible`. İmleç son dönen işlemin kimliğidir, atlanan bir işleminki değil: kimlik zamanı söyler.
 
-**Geçmiş** (`GET .../history?limit=50&before=<id>`): kaydın görünen değişiklikleri `id` sırasıyla yeniden eskiye, işleme göre gruplu: `{ "operationId", "kind", "actor", "at", "changes": [{ "path", "item", "link", "old", "new", "byEngine" }] }`. Süzgeç SQL'dedir, sonradan ayıklanmaz: ayıklansaydı kısa sayfa ya da imleç gizli bir değişikliğin zamanını söylerdi. Bağın hedefi görünmüyorsa değer `{ "hidden": true }`, hedef silinmişse ve kişi onu silinmeden önce görebilecek durumdaysa anahtarıyla birlikte `{ "deleted": true }`; ek alan satırı görünmeyende hiç çıkmaz. Bir işlem sayfa sınırında bölünebilir; ekran aynı `operationId` olanları birleştirir. Kaydın "önceki numaraları" tekil okumadadır (`previousKeys`).
+**Geçmiş** (`GET .../history?limit=50&before=<id>`): kaydın görünen değişiklikleri `seq` sırasıyla yeniden eskiye, işleme göre gruplu (`id` sunucunun saatine bağlıdır, saat geri alınınca sıra bozulur; `before` yine son dönen satırın `id` değeridir, sunucu `seq` değerini ondan bulur): `{ "operationId", "kind", "actor", "at", "changes": [{ "path", "item", "link", "old", "new", "byEngine" }] }`. Süzgeç SQL'dedir, sonradan ayıklanmaz: ayıklansaydı kısa sayfa ya da imleç gizli bir değişikliğin zamanını söylerdi. Bağın hedefi görünmüyorsa değer `{ "hidden": true }`, hedef silinmişse ve kişi onu silinmeden önce görebilecek durumdaysa anahtarıyla birlikte `{ "deleted": true }`; ek alan satırı görünmeyende hiç çıkmaz. Bir işlem sayfa sınırında bölünebilir; ekran aynı `operationId` olanları birleştirir. Kaydın "önceki numaraları" tekil okumadadır (`previousKeys`).
 
 **Sorgu biçimi.** Alan süzgeci düz bir `and` olarak eklenince ikinci aşama iki kişide 0,8 saniyeden 2,7 ve 1,2'den 4,9 saniyeye, birinci aşama ise geçmişin başında büyük işlemler varken **10 ile 20 saniyeye** çıktı: veri tabanı bütün geçmişi baştan okuyup birleştiriyordu. `record_change` okuyan iç sorgu `offset 0` ile bitince eski plan geri geldi (birinci aşama 57 ms). Kural **üç yerde** de geçerlidir: birinci aşama, ikinci aşama, kayıtları sayan alt sorgu:
 
@@ -551,16 +567,20 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | --- | --- | --- | --- |
 | Liste, ilk 100, kimlikler ve işaretler; anahtar sırası | 750 | 2 ile 124 | 5-3b |
 | Liste, Weld log'un kendi sırası (`iso`, `weld_no`), baştan / 50.000. satırdan | 750 | en çok 376 / 427; iki izinde 368 / 410 | 5-3b |
+| Aynı sayfa, bağları ve adlarıyla, HTTP | 1.000 (karar 0009) | ölçülmedi | 5-3b |
 | Liste, bir alana göre sıralı | 750 | en çok 509 | 5-3b |
 | Sayfanın bağları ve hedefleri (listeye eklenir) | | 35 | 5-3a |
 | 50 koşullu, 10'u bağdan süzgeç | 750 | 15 bağ koşulu 304, 50'si 881 | 5-3b |
 | Sayı | 750 | en çok 221 | 5-3b |
+| 200 satırlık sayfada kişi ve taraf çevirisi, `updated_by` için geçmişten firma bulma dahil (listeye eklenir) | 100 | ölçülmedi | 5-3a |
 | Tekil okuma, seçenek kutusu | 300 | ölçülmedi | 5-3a, 5-3b |
-| Numara araması | 300 | 41 ile 98 | 5-3b |
+| Numara araması, az eşleşen | 300 | 41 ile 98 | 5-3b |
+| **Numara araması, yaygın numara ve onu az gören kişi (yedek yol)** | 300 | **304 ile 2.269, açık sınır** (§1) | 5-3b |
+| Dört kişi üçer okuma yaparken başka firmanın küçük isteği, HTTP | 200 | 135 | 5-3b |
 | İşlem listesi, tek izinli her kişi | 750 | 283 ile 715 | 5-1b |
 | **İşlem listesi, iki izin (NDT ve muayene)** | 1.200 | **1.387, bilinen istisna** | 5-1b |
 | **İşlem listesi, 15.000 kayıt görüp işlemi olmayan** | 750 | **1.180, bilinen istisna** | 5-1b |
-| Kaydın geçmişi | 300 | ölçülmedi | 5-5 |
+| Çok değişmiş tek kaydın geçmişi | 300 | ölçülmedi | 5-5 |
 | 1.000 kayda üçer alan yama | 1.500; HTTP 3.000 | 173 | 5-4b |
 | Aynısının geri alınması | 1.500; HTTP 3.000 | 178 | 5-5 |
 | 1.000 kayıt açma, 40 alan ve 6 bağ | 3.000 | 1.193 | 5-4a |
@@ -568,6 +588,8 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | Tek hücre, HTTP | 200 | ölçülmedi | 5-4b |
 
 **İki istisna kalıyor** ve `docs/05`'in "ya sınırın altına iner ya da nedeni karara yazılır" ölçütü böyle kapanır. İki izinli kişi 102.000 kayıt görür (kaynakların yüzde 91'i); süre o kümenin kendisini gezmektir, alan süzgecinin payı 87 ms'dir. Böyle biri, aynı firmanın hem büyük NDT işini yapması hem 30.000 kaynağa atanması ve ikisini tek kişinin yürütmesiyle oluşur; liste yine 1,5 saniyenin altındadır. Öteki kişi hazır rollerde yoktur. Deyim sınırına (5 saniye) ikisi de uzaktır.
+
+5-1b ölçümünü sekiz kişiyle ve geçmişin başında büyük işlemlerle yapar. `updated_by` pahalı çıkarsa listede bütün dar kişilere "başka firmadan bir kişi" yerine boş döner ve doğrusu tekil okumada verilir; ya da türetilmiş bir sütun sonradan eklenir. İkisi de 5-1a'nın göçünü etkilemez.
 
 Ölçüm `node bench/records/run.ts` ile yinelenir. Bir yazma 2 saniyeyi geçerse İş 5'in "boşalan yer anahtara göre de verilir" ölçütü (karar 0018, "Sonuçları") kodlanır; ölçülen süreler bunu bugün gerektirmiyor ve karar bu cümledir.
 
@@ -583,17 +605,24 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 
 ### 10. Paket sürümü: `piping` 1.1.0
 
-Sıralı yer (§2) paketin değişmesini ister: `weld.welders` alanına `slots: true` yazılır. 4-1b beklenmez; o parça altı saha cevabını bekler ve sonraki sürüm olur (`piping` 1.2.0, `core` ve `welding` 1.1.0). `core` ve `welding` bu işte değişmez; `requires` yalnız ana sürüme baktığı için uyum bozulmaz.
+**1.1.0 yalnız sıralı yeri taşır** (§2): `weld.welders` alanına `slots: true` yazılır, başka bir şey değişmez. `core` ve `welding` aynı kalır; `requires` yalnız ana sürüme baktığı için uyum bozulmaz.
 
-**Flanşlı ve dişli bağlantı (58. karar) aynı sürüme konsun mu? Evet, ama yalnız sayım kuralıyla birlikte.** Tipi eklemek iki satırdır (`fj`, `thd`); iş, bu satırların kaynak sayılmamasıdır:
+**58. karar (flanşlı ve dişli bağlantı) 1.2.0'dadır**, yani 4-1b ile birlikte. Kurulu proje yükseltilemediği ve ilk gerçek proje 4-1b'den sonra açılacağı için, 1.1.0'a konan flanş hiçbir gerçek projeye yaramaz, ama 5-2'nin beklediği 5-0'ı uzatırdı. Tipi eklemek iki satırdır; iş, bu satırların kaynak sayılmamasıdır ve **biri olmadan öteki girmez**: sayımlar Faz 2'de çalışacağı için eksiği bugün kimse görmez, ama o sürümle kurulan proje flanşlarını sonra kaynak sayar. 4-1b'nin düzelteceği yerler:
 
-- Şema değişmez: ölçü, hesaplanan bir alanı gösterebiliyor (`length_mm` bugün öyle). Kaynağa "kaynak sayılır" ve "sayılan çap" hesaplanan alanları eklenir; `joint` ve `inch_dia` ölçüleri onları gösterir.
-- `"count": "*"` yazan göstergeler ve `count` toplayan alanlar ölçüye bakmaz, tek tek çevrilir: `weld_scope_joints`, `welded_joints`, ilerleme, tamir oranı, ortalama çap ve günlük ortalama göstergeleri; `isometric`, `spool`, `line` ve `test_package` üzerindeki kaynak sayıları ve yüzdeler (yaklaşık 9 gösterge, 7 toplam).
-- **Biri olmadan öteki girmez.** Sayımlar Faz 2'de çalışacağı için eksiği bugün kimse görmezdi, ama 1.1.0 ile kurulan proje o tanımla kalır ve Faz 2'de flanşlarını kaynak sayardı.
-- Sayım bölümü uzarsa 1.1.0 yalnız `slots` ile çıkar, 58. karar 1.2.0'a kalır; kaynakçı sırası onu beklemez.
-- Öteki kısaltmalar (soket ve branş çeşitleri) bu işe girmez: hangilerinin kaynak sayıldığı saha bilgisidir; "Tabloyu düzenle" (İş 6b) madde eklemeyi zaten getirir.
+| Yer | Değişen |
+| --- | --- |
+| `joint`, `inch_dia` ölçüleri | Bağlantı tipine bakan hesaplanan alanları gösterir. Şema değişmez: ölçü hesaplanan alanı gösterebiliyor (`length_mm` bugün öyle) |
+| `"count": "*"` yazan göstergeler | Ölçüye ya da tip koşuluna çevrilir: toplam kapsam, kaynatılan, ilerleme, tamir oranı, ortalama çap, günlük ortalama (yaklaşık 9) |
+| Kaynağı sayan toplamlar | `isometric.weld_count`; `spool.weld_count`, `fabrication_percent`; `line.weld_count`, `progress_percent`; `test_package.weld_total`, `weld_done` (7) |
+| `welder.inch_dia` | Ölçüyü değil doğrudan `size_inch` alanını topluyor |
+| `rt_category` | Varsayılanı `process`: flanş satırı RT kategorisi alırdı |
+| `iso_weld_draft` | Aynı tip listesini kullanıyor: çizimdeki flanşlar "eşleşmeyen kaynak" sayımına girerdi |
+| `ndt_request.welds` | Flanş NDT talebine eklenebiliyor |
+| `weld_inspection` akışı | Her satıra fit-up ve kaynak muayenesi adımı verir. Flanşın bu adımlardan geçip geçmediği saha sorusudur (`docs/acik-kararlar.md`, 9); cevapsız "muayenesi eksik" listeleri yanlış çıkar |
 
-**Kurulu projeler 1.0.0 ile kalır.** Kurulum kopyalamadır ve kurulu projeyi yeni sürüme yükselten yol yoktur (bekleme listesi). Bu şu demektir: bugünkü deneme projelerinde aynı kaynakçı iki sıraya yazılamaz ve flanş tipi yoktur. Kaydı, daveti ve tarafı olmayan, rolleri hiç değişmemiş projede kurulum geri alınıp yeniden yapılabilir; ötekinde yeni proje açılır. Sıralı yer sonradan İş 6b ile de eklenemez, çünkü girilmiş bağların `position` değeri başka anlama gelirdi. Aynı şey 4-1b'de bir kez daha yaşanır: 1.1.0 ile açılan projede muayene firması bütün kayıtları görmeyi sürdürür (karar 0014, "Bilinen sınırlar"). **İlk gerçek proje bu yüzden 4-1b'den sonra açılır**; daha önce gerekirse önce yükseltme yolu tasarlanır.
+Öteki kısaltmaların (soket ve branş çeşitleri) hangilerinin kaynak sayıldığı da saha bilgisidir; "Tabloyu düzenle" (İş 6b) madde eklemeyi getirir.
+
+**Kurulu projeler eski sürümle kalır.** Kurulum kopyalamadır ve kurulu projeyi yeni sürüme yükselten yol yoktur (bekleme listesi). Bu şu demektir: 1.0.0 ile kurulmuş bugünkü deneme projelerinde aynı kaynakçı iki sıraya yazılamaz. Kaydı, daveti ve tarafı olmayan, rolleri hiç değişmemiş projede kurulum geri alınıp yeniden yapılabilir; ötekinde yeni proje açılır. Sıralı yer sonradan İş 6b ile de eklenemez, çünkü girilmiş bağların `position` değeri başka anlama gelirdi. Aynı şey 4-1b'de bir kez daha yaşanır: 1.1.0 ile açılan projede muayene firması bütün kayıtları görmeyi sürdürür (karar 0014, "Bilinen sınırlar"). **İlk gerçek proje bu yüzden 4-1b'den sonra açılır**; daha önce gerekirse önce yükseltme yolu tasarlanır.
 
 ## Kabul ölçütlerinin karşılığı
 | `docs/05`, İş 5 | Nerede | Parça |
@@ -676,6 +705,13 @@ Karar 0014'ün İş 5'e önerdiği ek ölçütler de bu parçalara girer: kişi 
 38. İzdüşüm kişi alanını çevirmeden verir; `actor_party_id` bugünkü üyelikten hesaplanır.
 39. `assign-options` atama yetkisi sormaz; süzgeç pasif seçim öğesini reddeder; `in` içindeki `null` yok sayılır.
 40. İşlem listesi, hedefi görünmeyen bağı sayar.
+41. 1\. koşuldan `c.operation_id <> $op`, 2\. koşuldan `$ending` kaldırılır; atlananlar yalnız bir kez hesaplanır (dönen spool'un bağı kaybolur).
+42. Çıkarılan bağ, aynı hedef yeniden eklenmişken dirilir; diriltilen bağın satırı `by_engine = false` yazılır (yinele 403 alır).
+43. Geçmiş `seq` yerine `id` ile sıralanır (saati geri alınmış satırlarla).
+44. `resumeOperation` kişinin tarafını sormaz.
+45. Liste ya da sayı `coversAny` kullanır; `coversAny` yol üstündeki silinmiş kaydı da sayar.
+46. Ad işlevi `NameablePerson` olmadan çağrılır; geçmişin eski değeri çevrilmeden döner; `created_by` süzgeci o günkü firmaya bakmaz.
+47. Numara araması 5.000'de kesilip "bulunamadı" der.
 
 ## Parçalar ve sıra
 
@@ -683,7 +719,7 @@ Yetki ve veri bütünlüğü işidir: her parça ayrı dalda biter, sıkı denet
 
 | Parça | İçerik | Beklediği | Göç |
 | --- | --- | --- | --- |
-| **5-0 Sıralı yer ve paket** | `slots` şemada, `docs/03`'te, iki doğrulayıcıda ve bozma testlerinde birlikte (kural 2); `piping` 1.1.0 (§10): önce `slots`, sonra 58. kararın tipleri ve sayımı; kilit dosyası, hazır rol tablosu ve paket sürümünü yazan testler | | |
+| **5-0 Sıralı yer ve paket** | `slots` şemada, `docs/03`'te, iki doğrulayıcıda ve bozma testlerinde birlikte (kural 2); `piping` 1.1.0 (§10), yalnız `slots`; kilit dosyası ve paket sürümünü yazan testler | | |
 | **5-1a Geçmişin biçimi** | Göç (§5), `path` okuyan ve yazan tek yardımcı, `qualitek_fold`, `app_lock_records`, kişi adları işlevi, `app_party_update`, veri tabanı testleri, `seed.ts` ve `bench/access` uyarlaması | (5-0 ile aynı anda) | Var |
 | **5-1b İşlem listesinin süzgeci** | `changeFilter`, silinen kayıt, `actor`, ölçüm (§8). Rota değil, motor. "İlk kayıt rotasından önce" ölçütleri burada kapanır | 5-1a | |
 | **5-2 Kayıt modeli** | `compileRecords`, alan denetimi, bağ, sıra ve tablo değerleri, anahtar, bellek içi koşul; `CompiledField.holds`; saf | 5-0 (şema) | |
@@ -695,7 +731,7 @@ Yetki ve veri bütünlüğü işidir: her parça ayrı dalda biter, sıkı denet
 | **5-6 Atama** | Rota 14 ile 16, öneriler | 5-4b; geri alması 5-5 | |
 | **5-7 Dosya** | Kendi karar kaydıyla: `file` tablosu, depo, yükleme, indirme, sınırlar. İş 7'nin formundan önce | 5-4b | Var |
 
-Hangi parça hangi bulguyu kapatır (Y: yazma denetimi, O: okuma denetimi):
+Hangi parça hangi bulguyu kapatır (Y: yazma denetimi, O: okuma denetimi; dar yeniden bakışta B: geri alma, R: yükleme, K: okuma):
 
 | Parça | Bulgular |
 | --- | --- |
@@ -703,12 +739,12 @@ Hangi parça hangi bulguyu kapatır (Y: yazma denetimi, O: okuma denetimi):
 | 5-1a | Y-O7, Y-D2, O-O2 (sütun); kilit işlevinin gücü (Y-O2); katlama (Y-D7) |
 | 5-1b | O-Y1, O-O6, O-O2 (kullanımı), O-D1 |
 | 5-2 | Y-Y1 (değer), Y-D7, O-O1, O-O7 (süzgeç değeri), O-D2 |
-| 5-3a | O-Y2, O-O1 (çeviri), Y-Y1 (`alan[i]`), O-D3 |
-| 5-3b | O-O3, O-O5, O-O7, O-D4, O-D5, O-D8, bağ koşulu sınırı (O-Y2) |
-| 5-4a | Y-O1, Y-O2, Y-O6, Y-D1, Y-D3, Y-D5, Y-D6 |
-| 5-4b | Y-Y2, Y-O2, Y-O3, Y-O5 (geri getirme) |
-| 5-5 | Y-O4, Y-O5, Y-O7, Y-D4, O-D7 |
-| 5-6 | O-O4, Y-O7 |
+| 5-3a | O-Y2, O-O1 (çeviri), Y-Y1 (`alan[i]`), O-D3, K1, K5, K7 |
+| 5-3b | O-O3, O-O5, O-O7, O-D4, O-D5, O-D8, bağ koşulu sınırı (O-Y2), K3, K4 |
+| 5-4a | Y-O1, Y-O2, Y-O6, Y-D1, Y-D3, Y-D5, Y-D6, R1 |
+| 5-4b | Y-Y2, Y-O2, Y-O3, Y-O5 (geri getirme), `by_engine` |
+| 5-5 | Y-O4, Y-O5, Y-O7, Y-D4, O-D7, B1 ile B4, K2, `coversAny` |
+| 5-6 | O-O4, Y-O7, K6 |
 
 **Sıra:** 5-0 ile 5-1a aynı anda; sonra 5-1b ile 5-2 aynı anda; 5-3a; 5-3b ile 5-4a aynı anda; 5-4b; 5-5; 5-6; 5-7.
 
@@ -719,7 +755,7 @@ Hangi parça hangi bulguyu kapatır (Y: yazma denetimi, O: okuma denetimi):
 
 Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-4b ve 5-5'i bekler; yeni açılan satırın listede kaçıncı olduğunu söyleyen yol da orada eklenir.
 
-**Güncellenecek dokümanlar:** `docs/03` (5-0: `slots` ve toplamanın kaydı bir kez sayması; anahtar, boş değer, `key_history`), `docs/04` (yeni sütunlar, `path` tablosu, "boşluk bırakmaz", "kullanıcıya sorulur"), `docs/05` (5-0 ve 5-7 satırları; İş 6'ya okuma sırası; İş 8'e eski otomatik numaralar, `resumeOperation`, parçalar arasında boşluk), karar 0011 §4 ve 0018 (yeniden çalışan işlev, bekleme yerinin satır kilitlerine kadar tutulması, istek kilidi), 0014 §9 (kişi adı işlevi), §11 "Kayıt satırları" 1 (yeni kilit güçleri), "Bilinen sınırlar" (`parent`, silme işlemi, değeri bağ olan toplam), `db/migrations/README.md`, `docs/sozluk.md`, `docs/bekleme-listesi.md` (`pattern` sınırı, doğal sıra), `CLAUDE.md`.
+**Güncellenecek dokümanlar:** `docs/03` (5-0: `slots` ve toplamanın kaydı bir kez sayması; anahtar, boş değer, `key_history`), `docs/04` (yeni sütunlar, `path` tablosu, "boşluk bırakmaz", "kullanıcıya sorulur"), `docs/05` (5-0 ve 5-7 satırları; İş 6'ya okuma sırası; İş 8'e eski otomatik numaralar; yarım kalan yüklemenin ölçütleri yazıldı), karar 0014 §10 (`hiddenSlots`: sıralı bağda görünmeyenlerin yeri ve sayısı söylenir, "yalnız `hasHidden`" kuralının bilinçli istisnası; yoksa dolu sıra boş görünür ve üstüne yazılırdı), karar 0011 §4 ve 0018 (yeniden çalışan işlev, bekleme yerinin satır kilitlerine kadar tutulması, istek kilidi), 0014 §9 (kişi adı işlevi), §11 "Kayıt satırları" 1 (yeni kilit güçleri), "Bilinen sınırlar" (`parent`, silme işlemi, değeri bağ olan toplam), `db/migrations/README.md`, `docs/sozluk.md`, `docs/bekleme-listesi.md` (`pattern` sınırı, doğal sıra), `CLAUDE.md`.
 
 ## Vazgeçilen seçenekler
 
@@ -786,9 +822,11 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 
 Taslağın öteki iki sorusu, proje sahibinin verdiği iki örnek düzenle kapandı: aynı kaynakçı birden çok sırada yazılabilir (59. karar, §2 "Sıralı yer"); yalnız harf büyüklüğüyle ayrılan numara aynıdır (60. karar, §3).
 
+Flanşlı ve dişli bağlantının muayeneden geçip geçmediği (`docs/acik-kararlar.md`, 9) bu kararı değil 4-1b'yi bekletir (§10).
+
 ## Denetimlerden sonra değişenler
 
-İki tarafsız denetim (23 Aralık 2026): yazma tarafı 2 Yüksek, 7 Orta, 7 Düşük; okuma tarafı 2 Yüksek, 7 Orta, 9 Düşük. Yazma denetçisi yazıcıyı, okuma denetçisi süzgeçleri kendi prototipiyle denedi. Geri alma prototiplenmedi.
+İki tarafsız denetim (23 Aralık 2026): yazma tarafı 2 Yüksek, 7 Orta, 7 Düşük; okuma tarafı 2 Yüksek, 7 Orta, 9 Düşük. Yazma denetçisi yazıcıyı, okuma denetçisi süzgeçleri kendi prototipiyle denedi. Dar yeniden bakış geri almayı da prototiple denedi: 107 rastgele yazmanın 107'si geri alınınca eski haline döndü; iki süreçte 16 istemciyle 1.179 geri almada yanlış anahtar, ölü uçlu bağ ve kilitlenme çıkmadı.
 
 | Bulgu | Değişen | Yer |
 | --- | --- | --- |
@@ -813,3 +851,22 @@ Taslağın öteki iki sorusu, proje sahibinin verdiği iki örnek düzenle kapan
 | O-O7 Süzgeç değeri | Yalnız tip | §1 |
 | O-D1 ile D8 | Sayı kesilmez; `in` içinde `null`; adım alanlarında ad; çöpte bağ; kaçış; sınırlar; `deleted` işareti; `with` | §1, §7, §8 |
 | O-D9 Anahtar önekiyle sıralama | **Alınmadı:** Weld log'un sırası `iso`, `weld_no`, anahtar ise `iso`, `spool`, `weld_no`; önek değildir, kural bu tabloda hiç çalışmazdı. Süre sınırın yarısındadır. Yalnız sırasız istek ve tam anahtar sırası dizini kullanır | §8 |
+
+Dar yeniden bakıştan sonra (23 Aralık 2026). §5'in değişiklikleri 5-1a ile gelir ve bu tabloda yoktur.
+
+| Bulgu | Değişen | Yer |
+| --- | --- | --- |
+| B1 Yönetici başkasının açtığını geri alamıyor | 1. koşul geri alınan işlemin kendi satırlarını saymaz | §6 |
+| B2 Aynı istekte açılana taşınan bağ "dışarıdan" sayılıyor | `$ending` | §6 |
+| B3 Çıkarılıp yeniden eklenen bağ iki kez duruyor | `duplicate` ile atlanır | §6 |
+| B4 Dönen kayda giden bağ kayboluyor | Sorular geri almadan sonraki hale göre, küme değişmeyene kadar | §6 |
+| O4, O5'ten kalan; `by_engine` | Kendi açtığı silinmiş kayıt atlanır; sıra `seq`; motorun satırı geri almada da motorundur | §6 |
+| R1 Yükleme sürerken firma değişmesi | `party_changed`; yarım kalan yükleme İş 8'de | §4, `docs/05` |
+| `through` içindeki bağ | `not_supported`; alan grubundaki bağ da | §2 |
+| K1 Ad işlevini atlayan kod | `NameablePerson`, kaynak taraması, kanarya adı da arar | §7 |
+| K2 Geçmişteki kişi değeri | Aynı çeviriciden geçer | §7 |
+| K3 `created_by` süzgeci | O günkü firmaya bakar; `updated_by` dar kişide süzülmez | §1 |
+| K4 Yaygın numara araması | İlk 20 görünende durulur; yedek yol açık sınırdır | §1, §8 |
+| K5, K6, K7 | Son üyelik satırı; atamayı yapanın firması; `hiddenSlots` bilinçli istisna | §7, "Güncellenecek dokümanlar" |
+| `coversAny` | İki sınır, sabit çağıran listesi, bozma 45 | §7 |
+| §10 | 1.1.0 yalnız `slots`; 58. karar 1.2.0'da | §10 |
