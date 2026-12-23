@@ -228,7 +228,9 @@ Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım s
 | `drawing` | Çizim alanı (kaynak ağzı, paso) | İlk sürümde yok; tip ayrılmıştır |
 | `location` | Plan ya da 3D sahnede konum | İlk sürümde yok; tip ayrılmıştır |
 
-Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `help`.
+Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `help`, `empty_label`.
+
+**Boş değerin yazısı.** `empty_label`, alanı boş bırakmanın bir anlamı varsa boş hücrede ve boş kutuda ne yazacağını söyler: kural tablosunun boş ölçütünde "Hepsi". Yalnız görünüştür; değer boş kalır, süzgeç ve arama onu boş sayar.
 
 **Anahtar ve eski adlar.** `key`, kaydı insanların tanıdığı alanlardır ve proje içinde benzersizdir. Anahtarda firma alanı da olabilir: WPS ve PQR'ın anahtarı numara ile sahibidir (`["wps_no", "owner"]`), bu yüzden iki firmanın belgesi aynı numarayı taşıyabilir ve görünen ad firmayı da yazar ("WPS-001 / firma adı"; karar 0020 §2). Motor ayrıca her kayda değişmeyen bir iç kimlik verir; bağlantılar bu iç kimliğe yapılır. Bu sayede revizyonda bir kaynağın numarası değiştiğinde bağlı NDT raporları ve muayeneler kopmaz. `key_history: true` ise eski anahtar değerleri kayıtta saklanır, ekranda “önceki numaralar” olarak görünür ve arama eski numarayı da bulur (IS-7).
 
@@ -303,7 +305,7 @@ Adım yalnız bildirilmiş `link` alanı olabilir: değeri bağ olan toplam ve `
 
 **Kap içinde kap olmaz.** Alan grubunun, tablonun ve bağlantının `through` parçasının içindeki alan tablo ya da `through` taşıyan bağlantı olamaz; ek alansız bağlantı olabilir. Alan listeleri en çok iki parçalı yol yazdığı için daha içteki alan gizlenemez, gizli bir değerden hesaplansa da anlaşılmazdı.
 
-**Seçim listeleri.** `option_lists` her öğe için kimlik, etiket, sıra ve isteğe bağlı renk tutar. Öğe silinmez, pasife alınır; eski kayıtlar bozulmaz.
+**Seçim listeleri.** `option_lists` her öğe için kimlik, etiket, sıra ve isteğe bağlı renk ile kısa ad (`short`, örneğin "BW") tutar. Kısa ad cümle içinde ve dar yerde kullanılır; yazılmamışsa etiket kullanılır. Öğe silinmez, pasife alınır; eski kayıtlar bozulmaz.
 
 ## Bağlantılar ve toplanan değerler
 
@@ -527,6 +529,45 @@ Kural, “şu olunca, şu koşulda, şunu yap” cümlesidir. Dört işi görür
 | `check` | Denetim kuralı: koşul sağlanmazsa `block` (engelle) ya da `warn` (uyar) |
 | `bulk` | Mevcut kayıtlara toplu uygulanabilir. Uygulamadan önce etkilenecek kayıt sayısı gösterilir ve işlem tek adımda geri alınır (ND-2) |
 
+**Satırın aranması.** `lookup.match` listesindeki her öğe bir ölçüttür ve hepsi uymalıdır. Üç biçimi vardır:
+
+| Biçim | Uyan satır |
+| --- | --- |
+| `"piping_class"` | İki tarafta aynı adlı alan, aynı değer |
+| `{ "field": "weld_type", "in": "weld_types" }` | Kaydın değeri, satırın çok seçimli alanında seçili |
+| `{ "field": "size_inch", "from": "size_min", "to": "size_max" }` | Kaydın değeri satırdaki iki sınırın arasında. **İki uç da dahildir**; `from` ya da `to` yazılmayabilir |
+
+```json
+"on": ["create", "update:weld_type", "update:size_inch"],
+"lookup": { "table": "rate_rule", "prefer": "highest", "match": [
+  { "field": "weld_type", "in": "weld_types" },
+  { "field": "size_inch", "from": "size_min", "to": "size_max" } ] },
+"do": [ { "set": "{method}.rate", "to": "lookup.{method}.percent", "row": { "{method}.rule": "rule_no" } } ]
+```
+
+- **Satırda boş ölçüt "hepsi" demektir.** Satırda dolu olan ölçüt, kaydın o alanı boşsa uymaz. `match` en az bir ölçüt taşır.
+- **`prefer: "highest"`** birden çok satır uyunca yüksek değeri alır. `in`, `from` ve `to` yazan aramada zorunludur; okunan değer sayı ya da tarih olmalıdır.
+- **`lookup.{method}.<alan>`**, satırın alan grubundaki o anki öğenin değeridir. Yalnız `set` ile yazılır; `set` de aynı öğeyi yazar ve iki grup aynı listenin üstünde yinelenir. Böylece bir satır bütün yöntemlerin oranını yan yana taşır.
+- **Cins.** Karşılaştırılan iki alan aynı cinstendir: aynı seçim listesi, aynı kayıt türüne bağ, aynı birimde sayı. İnç ile mm karşılaştırılmaz. `lookup.` değeri de yalnız kendi cinsinden alana yazılır: yüzde mm alanına, metin sayı alanına yazılamaz. Sıra numarası, metin ve uzun metin birbirine yazılabilir. Hesaplanan alanın cinsi yalnız birimi yazılıysa bilinir.
+- Kayıt açılınca ya da değişince çalışan kural, aradığı her alanın değişmesini `on` içinde sayar (`update` ya da `update:<alan>`); yalnız `create` yazmak yetmez. Sayılmasaydı düzeltilen kayıt eski değerin sonucuyla kalırdı.
+- Tablonun formu `reads_as` taşıyorsa, kuralın baktığı her satır alanı o cümlede geçer. Geçmeseydi dar bir kural "hepsinde" diye okunurdu.
+- `from` ile `to` aynı alan olamaz. İkisinin ters yazılmasını doğrulayıcı anlayamaz; onu paketin eşleşme testi yakalar.
+
+**Hangi satır sayılır.** Yazılan her değer için, yöntem yöntem ayrı sorulur:
+
+1. Adaylar, bütün ölçütleri uyan ve bu değeri dolu olan satırlardır. Silinmiş satır aday olmaz.
+2. Değer sayı ya da tarihse **en yüksek değerli** satır kazanır. `prefer` yazılmamışsa da böyledir: aynı adlı alanla aranırken de bir satır ölçütü boş bıraktığı için iki satır uyabilir.
+3. Değer aynıysa sonuç aynıdır; kazanan, **anahtar sırasında ilk gelen** satırdır. Sırası olmayan değerde (metin, seçim, bağ; yalnız `prefer` yokken) de kazanan odur.
+4. Aday yoksa bu kural o değeri de `row` alanlarını da vermez. Daha önce verdiği değerin ne olacağı kuralı çalıştıran işin (Faz 2) kararıdır; ne yapılırsa ikisine birlikte yapılır.
+
+Anahtar sırası `key` alanlarının yazıldığı sıradır ve parça parça karşılaştırılır: boş parça önce gelir; parçadaki rakam dizileri sayı olarak (K-2, K-10'dan önce), kalan yazı katlanmış haliyle (`qualitek_fold`) ve harflerin kod sırasıyla. Anahtarı olmayan satır sona kalır. Yine eşitse kayıt kimliği küçük olan önce gelir. Sonuç satırların eklenme ya da okunma sırasına bağlı değildir.
+
+**Değeri veren satır (`row`).** `set` işleminin eki: değeri veren satırın başka alanlarını da kayda yazar. Solda kaydın alanı, sağda satırın alanı durur. Örnekte her yöntem, oranını veren kuralın numarasını taşır; RT'nin oranı K-3'ten, PT'ninki K-7'den gelmişse numaralar da öyledir.
+
+- `to` bir `lookup.` değeri olmalıdır. `set` içinde `{method}` varsa soldaki yolda da olur (aynı liste üstünde), yoksa onda da olmaz.
+- `row` alanları değerle birlikte yazılır, birlikte boşalır; değer ile numara ayrı satırlardan gelemez.
+- Soldaki alan da kuralın yazdığı alandır: hesaplanan ya da motorun yazdığı alan olamaz, cinsi satırınkiyle aynıdır, birbirini tetikleyen kurallar aranırken sayılır.
+
 **Atama kuralı.** Ceza kaynağı seçimi gibi işler, adayları süzen ve sıralı ölçütlerle seçen bir `assign` işlemidir. Kullanıcı seçilen adayı elle değiştirebilir; değişiklik işaretlenir (ND-8, ND-9).
 
 ```json
@@ -637,6 +678,33 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
 - Menü cevabıyla gelir; kapalı bölümün açıklaması da gelmez. Yazılmamışsa ekran yalnız onu göstermez, bölüm gizlenmez.
 - Hazır paketlerde menüdeki her görünümün açıklaması vardır; açıklamasız görünüm eklenirse test düşer (`libs/engine/tests/ready-packages.test.ts`).
 - Metin sahadaki kaliteciye yazılır. Tabloyu, içine yazılan sütunlarla anlatır. Adımların, kuralların ya da hesabın sonradan getireceği bir şeyi bugün oluyormuş gibi söylemez. "Bütün kayıtlar" demez: dar rol aynı metni okur, ama yalnız kendi kayıtlarını görür.
+
+**Kaydın cümlesi.** `form` görünümü isteğe bağlı `reads_as` taşır: doldurulan kaydın ne dediğini bir cümleyle söyler. Yanlış seçim cümleyi okurken fark edilir.
+
+```json
+"reads_as": {
+  "parts": [
+    { "texts": [ { "tr": "{weld_types} kaynaklarında", "en": "{weld_types} welds" } ],
+      "empty": { "tr": "Bütün kaynaklarda", "en": "All welds" } },
+    { "texts": [ { "tr": "{size_min} ile {size_max} inç arasında", "en": "{size_min} to {size_max} inch" },
+                 { "tr": "{size_min} inç ve üstünde", "en": "{size_min} inch and over" },
+                 { "tr": "{size_max} inç ve altında", "en": "{size_max} inch and under" } ] } ],
+  "values": [
+    { "group": "rates", "texts": [ { "tr": "{item} %{percent}", "en": "{item} {percent}%" } ] } ]
+}
+```
+
+Okunuşu: "BW ve GW kaynaklarında, 2 inç ve üstünde: RT %10".
+
+- Parçalar virgülle, `values` iki noktadan sonra dizilir. Her parçada, alanlarının hepsi dolu olan **ilk** kalıp kullanılır; parçanın bütün alanları boşsa `empty` yazılır, o da yoksa parça atlanır.
+- **Eksik kalıp olmaz.** Parçanın alanlarından hangileri dolu olursa olsun, tam onları söyleyen bir kalıp vardır: iki uçlu aralık üç kalıp ister (ikisi, yalnız alt, yalnız üst). Yoksa doğrulayıcı reddeder.
+- **Söylenemeyen dolu değer varsa cümle hiç kurulmaz:** listeden çıkmış seçenek ya da yöntem, sayı alanında henüz metin duran değer. Atlansaydı "Bütün kaynaklarda" denir, kural olduğundan geniş okunurdu. Boş değer `null`, boş metin ve boş listedir; 0 bir değerdir.
+- Cümle değerleri denetlemez: ters ya da eşit uçlar ("6 ile 2 inç arasında") ve oranı olmayan kural olduğu gibi okunur. Uyarı pencerenin ve satırın işidir.
+- `group` yazan öğe, alan grubunun her öğesi için yinelenir; `{item}` öğenin adıdır.
+- Türkçe ekler tanımda durur, program ek üretmez. Kalıp bütün proje dillerinde yazılır ve her dilde aynı alanları anar. Projede olmayan bir dildeki kalıp yok sayılır; o dili isteyen kişi cümleyi projenin ilk dilinde okur.
+- Yalnız metin, sayı ve seçim alanları söylenir. Seçimler kısa adıyla, listedeki sırayla ve "ve" ile bağlanarak yazılır. Birimi `in` olan sayı on altıda bire kadar kesirle yazılır (0,75 yerine 3/4, 1,5 yerine 1 1/2), ötekiler dilin ondalık işaretiyle.
+- Kalıplarda adı geçen alanlardan birini göremeyen kişiye cümle gösterilmez.
+- Cümleyi yalnız `compileSentence` ve `sentenceOf` kurar (`libs/engine/src/records/model/sentence.ts`); ekran ve sunucu onu çağırır.
 
 **Dondurulan sütunlar.** `frozen` bir sütun listesidir. Listedeki her öğe `columns` içinde bulunmak zorundadır; motor bu sütunları listedeki sırayla en solda çizer ve yatay kaydırmada sabit tutar. Varsayılan kural: bir tablonun dondurulan sütunları kayıt türünün `key` alanlarıdır; kaydın anahtarı her zaman görünür kalır.
 

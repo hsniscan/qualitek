@@ -4,6 +4,7 @@ import { arr, get, has, isObject, isString, obj, strings } from '../json/value.t
 import type { JsonObject, JsonValue, Maybe } from '../json/value.ts'
 import { checkCondition } from './conditions.ts'
 import { isActor } from './model.ts'
+import { checkReadsAs } from './reads-as.ts'
 import { resolve, ResolveError, quietResolve, resolveShown, tryResolve } from './resolve.ts'
 import type { RtArg } from './resolve.ts'
 import { err, note } from './state.ts'
@@ -202,6 +203,8 @@ function checkFormOrDetail(v: State, w: string, view: JsonObject, rt: string, t:
     const inputs = arr(get(view, 'sections')).flatMap((s) => arr(get(s, 'fields')))
     checkPlacesOnce(v, `${w}.sections`, inputs)
   }
+  const sentence = get(view, 'reads_as')
+  if (sentence !== undefined) checkReadsAs(v, `${w}.reads_as`, rt, sentence)
   for (const c of arr(get(view, 'cards'))) {
     if (!(isString(c) && has(v.metrics, c)))
       err(v, `${w}.cards`, 'unknown_metric', `unknown metric '${pyStr(c)}'`)

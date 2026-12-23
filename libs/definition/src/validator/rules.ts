@@ -3,8 +3,11 @@ import { listOfStrings, pyStr, sortedStrings, truthy } from '../json/py.ts'
 import { arr, entries, get, has, isString, obj } from '../json/value.ts'
 import type { JsonObject, JsonValue } from '../json/value.ts'
 import { checkCondition, checkRecipients, checkSetting, checkValue } from './conditions.ts'
+import { checkItemLists, checkPrefer, checkRow, checkWritten } from './lookup-writes.ts'
+import { checkLookup } from './lookups.ts'
 import { isActor, optionIds } from './model.ts'
 import { tryResolve } from './resolve.ts'
+import type { Resolved } from './resolve.ts'
 import { but, depKey, err } from './state.ts'
 import type { Ctx, DepKey, FieldDef, RecordModel, State } from './state.ts'
 import { workflowStepsFor } from './workflows.ts'
@@ -61,24 +64,8 @@ function checkRule(v: State, r: JsonObject, acc: Acc): void {
       err(v, `${w}.lookup`, 'unknown_rule_table', `unknown rule table '${pyStr(tbl)}'`)
     } else {
       ctx = but(ctx, { lookup: tbl })
-      for (const m of arr(get(lookup, 'match'))) {
-        if (fieldOf(model, m) === undefined) {
-          err(
-            v,
-            `${w}.lookup.match`,
-            'lookup_match_unknown_field',
-            `'${pyStr(m)}' is not a field of '${rt}'`,
-          )
-        }
-        if (fieldOf(table, m) === undefined) {
-          err(
-            v,
-            `${w}.lookup.match`,
-            'lookup_match_unknown_table_field',
-            `'${pyStr(m)}' is not a field of rule table '${tbl}'`,
-          )
-        }
-      }
+      checkLookup(v, w, r, { type: rt, model }, { type: tbl, model: table })
+      checkPrefer(v, w, r, tbl)
     }
   }
   arr(get(r, 'do')).forEach((a, i) => {
@@ -146,7 +133,9 @@ function checkSet(
   const hasMethod =
     (lookupFields !== undefined && Object.hasOwn(lookupFields, 'method')) ||
     Object.hasOwn(model.fields, 'method')
-  if (path.includes('{method}') && !hasMethod) {
+  // each item of the group is written from the same item of the row
+  const itemByItem = checkItemLists(v, wa, a, rt, ctx.lookup)
+  if (!itemByItem && path.includes('{method}') && !hasMethod) {
     err(
       v,
       wa,
@@ -154,23 +143,40 @@ function checkSet(
       "'{method}' used but neither the lookup table nor the record has a 'method' field",
     )
   }
-  const res = tryResolve(v, `${wa}.set`, rt, path)
+  const target = (at: string, to: string, w: string): Resolved | undefined =>
+    checkTarget(v, { w, at }, rt, to, ruleId, acc)
+  const res = target(`${wa}.set`, path, wa)
   const first = obj(fieldOf(model, path.split('.')[0]))
   const through = get(first, 'through')
   const lctx =
     get(first, 'type') === 'link' && truthy(through) ? but(ctx, { link: obj(through) }) : ctx
-  if (res) {
-    acc.sets.set(ruleId, [...(acc.sets.get(ruleId) ?? []), depKey(res.owner, String(res.key))])
-    if (
-      truthy(res.fdef ?? undefined) &&
-      ['rollup', 'computed', 'sequence'].includes(pyStr(get(res.fdef ?? undefined, 'type')))
-    ) {
-      err(v, wa, 'set_derived_field', `cannot set derived field '${path}'`)
-    } else if (isActor(res.fdef)) {
-      err(v, wa, 'set_actor_field', `cannot set engine actor field '${path}'`)
-    }
-  }
   checkValue(v, `${wa}.to`, get(a, 'to'), lctx, res ? res.fdef : null)
+  const to = { path, field: res?.fdef ?? undefined, repeats: true }
+  checkWritten(v, `${wa}.to`, get(a, 'to'), ctx.lookup, to)
+  checkRow(v, wa, a, rt, ctx.lookup, (at, other) => target(at, other, at))
+}
+
+/** A field a rule writes; kept for the rules that trigger each other. */
+function checkTarget(
+  v: State,
+  { w, at }: { readonly w: string; readonly at: string },
+  rt: string,
+  path: string,
+  ruleId: string,
+  acc: Acc,
+): Resolved | undefined {
+  const res = tryResolve(v, at, rt, path)
+  if (!res) return undefined
+  acc.sets.set(ruleId, [...(acc.sets.get(ruleId) ?? []), depKey(res.owner, String(res.key))])
+  if (
+    truthy(res.fdef ?? undefined) &&
+    ['rollup', 'computed', 'sequence'].includes(pyStr(get(res.fdef ?? undefined, 'type')))
+  ) {
+    err(v, w, 'set_derived_field', `cannot set derived field '${path}'`)
+  } else if (isActor(res.fdef)) {
+    err(v, w, 'set_actor_field', `cannot set engine actor field '${path}'`)
+  }
+  return res
 }
 
 function checkCreate(v: State, wa: string, a: JsonObject, rt: string, ctx: Ctx): void {
@@ -183,6 +189,8 @@ function checkCreate(v: State, wa: string, a: JsonObject, rt: string, ctx: Ctx):
   for (const [k, val] of entries(get(a, 'values'))) {
     const res = tryResolve(v, `${wa}.values`, crt, k)
     checkValue(v, `${wa}.values.${k}`, val, ctx, res ? res.fdef : null)
+    const to = { path: k, field: res?.fdef ?? undefined, repeats: false }
+    checkWritten(v, `${wa}.values.${k}`, val, ctx.lookup, to)
   }
   const collect = get(a, 'collect')
   if (truthy(collect)) {
@@ -248,6 +256,8 @@ function checkTask(v: State, wa: string, a: JsonObject, ctx: Ctx): void {
   for (const [k, val] of entries(get(task, 'values'))) {
     const res = tryResolve(v, `${wa}.task.values`, trt, k)
     checkValue(v, `${wa}.task.values.${k}`, val, ctx, res ? res.fdef : null)
+    const to = { path: k, field: res?.fdef ?? undefined, repeats: false }
+    checkWritten(v, `${wa}.task.values.${k}`, val, ctx.lookup, to)
   }
 }
 

@@ -23,7 +23,10 @@ Exit code 0 when no errors, 1 otherwise.
 import argparse, json, os, re, sys
 
 from engine_fields import ENGINE_FIELDS, RESERVED_NAMES, actor_fields
+from lookup_writes import check_item_lists, check_prefer, check_row, check_written
+from lookups import check_lookup
 from party_access import check_party_access, check_role_scopes
+from reads_as import check_reads_as
 from role_access import check_role_access, check_separation_of_duty
 from role_fields import check_role_fields
 from value_types import check_value_types
@@ -471,7 +474,7 @@ class Validator:
     def check_labels(self, node, path="$"):
         if isinstance(node, dict):
             for k, v in node.items():
-                if k in ("label", "message", "help", "description") and isinstance(v, dict) and all(isinstance(x, str) for x in v.values()):
+                if k in ("label", "message", "help", "description", "short", "empty_label", "empty") and isinstance(v, dict) and all(isinstance(x, str) for x in v.values()):
                     self.check_label(f"{path}.{k}", v)
                 elif k == "slot_labels" and isinstance(v, list):
                     for i, x in enumerate(v):
@@ -943,6 +946,17 @@ class Validator:
                 out |= {s.get("id") for s in wf.get("steps", [])}
         return out
 
+    def check_rule_target(self, w, at, rt, path, written):
+        """A field a rule writes. 'written' collects them, for the rules that trigger each other."""
+        res = self.try_resolve(at, rt, path)
+        if res:
+            written.append((res[1], res[2]))
+            if res[0] and res[0].get("type") in ("rollup", "computed", "sequence"):
+                self.err(w, f"cannot set derived field '{path}'")
+            elif is_actor(res[0]):
+                self.err(w, f"cannot set engine actor field '{path}'")
+        return res
+
     def check_rules(self):
         ids = [r.get("id") for r in self.d.get("rules", [])]
         dup = {x for x in ids if ids.count(x) > 1}
@@ -973,27 +987,23 @@ class Validator:
                     self.err(f"{w}.lookup", f"unknown rule table '{tbl}'")
                 else:
                     ctx = ctx.but(lookup=tbl)
-                    for m in r["lookup"].get("match", []):
-                        if m not in self.rts[rt]["fields"]:
-                            self.err(f"{w}.lookup.match", f"'{m}' is not a field of '{rt}'")
-                        if m not in self.rts[tbl]["fields"]:
-                            self.err(f"{w}.lookup.match", f"'{m}' is not a field of rule table '{tbl}'")
+                    check_lookup(self, w, r)
+                    check_prefer(self, w, r)
             for i, a in enumerate(r.get("do", [])):
                 wa = f"{w}.do[{i}]"
                 if "set" in a:
                     path = a["set"]
-                    if "{method}" in path and not (("method" in self.rts.get(ctx.lookup or "", {}).get("fields", {})) or "method" in self.rts[rt]["fields"]):
+                    if check_item_lists(self, wa, a, rt, ctx.lookup):
+                        pass  # each item of the group is written from the same item of the row
+                    elif "{method}" in path and not (("method" in self.rts.get(ctx.lookup or "", {}).get("fields", {})) or "method" in self.rts[rt]["fields"]):
                         self.err(wa, "'{method}' used but neither the lookup table nor the record has a 'method' field")
-                    res = self.try_resolve(f"{wa}.set", rt, path)
+                    written = sets.setdefault(r["id"], [])
+                    res = self.check_rule_target(wa, f"{wa}.set", rt, path, written)
                     first = self.rts[rt]["fields"].get(path.split(".")[0], {})
                     lctx = ctx.but(link=first.get("through")) if first.get("type") == "link" and first.get("through") else ctx
-                    if res:
-                        sets.setdefault(r["id"], []).append((res[1], res[2]))
-                        if res[0] and res[0].get("type") in ("rollup", "computed", "sequence"):
-                            self.err(wa, f"cannot set derived field '{path}'")
-                        elif is_actor(res[0]):
-                            self.err(wa, f"cannot set engine actor field '{path}'")
                     self.check_value(f"{wa}.to", a.get("to"), lctx, res[0] if res else None)
+                    check_written(self, f"{wa}.to", a.get("to"), ctx.lookup, (path, res[0] if res else None), repeats=True)
+                    check_row(self, wa, a, rt, ctx.lookup, lambda at, p: self.check_rule_target(at, at, rt, p, written))
                 elif "create" in a:
                     crt = a["create"]
                     if crt not in self.rts:
@@ -1002,6 +1012,7 @@ class Validator:
                     for k, v in a.get("values", {}).items():
                         res = self.try_resolve(f"{wa}.values", crt, k)
                         self.check_value(f"{wa}.values.{k}", v, ctx, res[0] if res else None)
+                        check_written(self, f"{wa}.values.{k}", v, ctx.lookup, (k, res[0] if res else None))
                     if a.get("collect"):
                         cf = self.rts[crt]["fields"].get(a["collect"], {})
                         if cf.get("type") != "link" or not cf.get("many") or cf.get("to") != rt:
@@ -1035,6 +1046,7 @@ class Validator:
                     for k, v in a["task"].get("values", {}).items():
                         res = self.try_resolve(f"{wa}.task.values", trt, k)
                         self.check_value(f"{wa}.task.values.{k}", v, ctx, res[0] if res else None)
+                        check_written(self, f"{wa}.task.values.{k}", v, ctx.lookup, (k, res[0] if res else None))
             if "check" in r:
                 self.check_condition(f"{w}.check", r["check"], rt, ctx)
                 if isinstance(r.get("else"), str) and r["else"].startswith("settings."):
@@ -1238,6 +1250,8 @@ class Validator:
                         self.check_not_actor(f"{w}.sections[{i}]", rt, s.get("fields"), "a form input")
                 if t == "form":
                     self.check_places_once(f"{w}.sections", [c for s in v.get("sections", []) for c in s.get("fields", [])])
+                if v.get("reads_as"):
+                    check_reads_as(self, f"{w}.reads_as", rt, v["reads_as"])
                 for c in v.get("cards", []):
                     if c not in self.metrics:
                         self.err(f"{w}.cards", f"unknown metric '{c}'")

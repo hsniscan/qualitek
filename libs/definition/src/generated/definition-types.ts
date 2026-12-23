@@ -194,6 +194,8 @@ export type OptionList = {
   readonly items: readonly {
     readonly id: Id
     readonly label: Label
+    /** The option in a sentence ('reads_as') and wherever there is little room. Absent: the label. */
+    readonly short?: Label
     readonly order?: number
     readonly color?: string
     readonly active?: boolean
@@ -296,6 +298,8 @@ export type FieldCommon = {
   readonly visible_when?: Condition
   readonly editable_by?: IdList
   readonly help?: Label
+  /** What is shown in the place of an empty value when leaving the field empty says something ('All' for a criterion of a rule table). */
+  readonly empty_label?: Label
   /** PROPOSED: inside a field group, generate this field only for these option ids */
   readonly only_for?: IdList
   readonly [key: string]: unknown
@@ -485,6 +489,24 @@ export type InspectionPlan = {
   >
 }
 
+/** One criterion of a lookup. A name: the record and the row have the same value in the field of that name. With 'in': the row lists the values that fit. With 'from' and 'to': the row says between which values, both ends belong to it and either can be left out. */
+export type LookupMatch =
+  | Id
+  | {
+      /** field of the record */
+      readonly field: Id
+      /** field of the rule table that holds several values */
+      readonly in: Id
+    }
+  | {
+      /** field of the record */
+      readonly field: Id
+      /** field of the rule table with the lowest value that fits */
+      readonly from?: Id
+      /** field of the rule table with the highest value that fits */
+      readonly to?: Id
+    }
+
 export type Rule = {
   readonly id: Id
   readonly module: ModuleRef
@@ -494,7 +516,10 @@ export type Rule = {
   readonly when?: Condition
   readonly lookup?: {
     readonly table: Id
-    readonly match: IdList
+    /** How a row of the table is found: every entry has to fit. A criterion the row leaves empty fits every record; one the row has does not fit a record that has no value there. */
+    readonly match: readonly LookupMatch[]
+    /** When several rows fit: the highest value, asked for each written value by itself; a row that leaves it empty is not asked. Of rows with the same value the first in the order of their keys counts. Has to be written with 'in', 'from' and 'to'. Several rows can fit without them too, where a row leaves a criterion empty; not written, a number or a date is the highest one and any other value that of the first row. */
+    readonly prefer?: 'highest'
   }
   readonly do?: readonly Action[]
   readonly check?: Condition
@@ -511,6 +536,8 @@ export type Action =
   | {
       readonly set: string
       readonly to: Value
+      /** With a value of the found row in 'to': what else is written of the row that gave the value, as field of the record: field of the row ('{method}.rule': 'rule_no'). Each item of a group has a row of its own. Written and emptied together with the value. */
+      readonly row?: Readonly<Record<string, Id>>
     }
   | {
       readonly create: Id
@@ -668,7 +695,25 @@ export type ViewForm = ViewCommon & {
     readonly fields: readonly Column[]
   }[]
   readonly mobile?: boolean
+  readonly reads_as?: ReadsAs
 }
+
+/** What the record says in one sentence, shown while the form is filled in: the parts, joined by commas; after a colon the values, joined by commas. */
+export type ReadsAs = {
+  readonly parts: readonly {
+    readonly texts: ReadingTexts
+    /** said when no text can be used; absent: nothing */
+    readonly empty?: Readonly<Record<string, string>>
+  }[]
+  readonly values?: readonly {
+    /** A field group: the texts are said for each of its items. Their fields are those of the group, and {item} is the name of the item. */
+    readonly group?: Id
+    readonly texts: ReadingTexts
+  }[]
+}
+
+/** The first text whose fields all have a value is used; whichever fields have one, a text says exactly those. A field stands in braces: '{size_min} inch and over'. A language the project does not have is not said. */
+export type ReadingTexts = readonly Readonly<Record<string, string>>[]
 
 export type ViewDetail = ViewCommon & {
   readonly record_type: Id

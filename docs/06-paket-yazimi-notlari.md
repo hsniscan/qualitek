@@ -45,7 +45,7 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
     - ters geçiş: `weld.test_package` ("kaynağın test_package alanı bu kayda bağlı olan kaynaklar")
 
     Ad çakışırsa kendi alanı önceliklidir. Ters geçiş, spec'teki `from: "kayıt_türü.alan"` gösteriminin genelleştirilmesidir.
-11. **`{method}` yer tutucusu.** Değeri, varsa lookup satırındaki `method` alanından, yoksa kaydın kendi `method` alanından gelir. Grup içindeki bir toplanan değerin `where` koşulunda ise o grubun o anki öğesini gösterir (test paketindeki `ndt_progress`).
+11. **`{method}` yer tutucusu.** Değer `lookup.{method}.x` ise `set` ile birlikte yöntem yöntem açılır: satırdaki RT oranı kaydın RT oranına yazılır (`docs/03`, "Satırın aranması"). Öyle değilse değeri, varsa lookup satırındaki `method` alanından, yoksa kaydın kendi `method` alanından gelir. Grup içindeki bir toplanan değerin `where` koşulunda ise o grubun o anki öğesini gösterir (test paketindeki `ndt_progress`).
 
 **Hesaplanan değerler ve göstergeler**
 

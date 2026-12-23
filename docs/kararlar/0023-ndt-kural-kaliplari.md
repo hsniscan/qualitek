@@ -42,6 +42,8 @@ Satırın solunda **hangi kaynaklar**, sağında **her yöntemin oranı** durur.
 - **Kural uymayan** yöntemde NDT oranı **boş** kalır, 0 yazılmaz. Weld log'da "Kuralı olmayan kaynaklar" hazır süzgeci onları toplar. VT ayrıdır: kural yoksa %100 kalır (0022 §7).
 - RT, UT ve PAUT'un birbirinin yerine geçmesi kuralı değil **sayımı** etkiler; 0022'deki gibi kalır.
 
+**Eşitlikte ve kuralın numarasında** (tanım dilinde kural tablosunun denetimi, 23 Aralık 2026): değer aynıysa sonuç aynıdır, kazanan satır anahtar sırasında ilk gelendir ("küçük numara"). Oranı veren kuralın numarasını `set` işleminin `row` eki yazar: `"row": { "{method}.group_rule": "rule_no" }`. Her yöntem kendi kazananını taşır. Motor alan adını bilemeyeceği için (kural 1) numaranın nereye yazılacağı tanımda durur. Vazgeçilen: numarayı ve gruplamayı 1.4.0'dan sonraya bırakmak; kurulu proje yükselmediği için geç kalınırdı. Kesin kural `docs/03`, "Hangi satır sayılır". Kuralı çalıştıran kod Faz 2'dedir.
+
 ### 3. Sayfa
 
 Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-taslak/`, depo dışında).

@@ -410,6 +410,11 @@ export const definitionSchema: JsonObject = {
             properties: {
               id: { $ref: '#/$defs/id' },
               label: { $ref: '#/$defs/label' },
+              short: {
+                $ref: '#/$defs/label',
+                description:
+                  "The option in a sentence ('reads_as') and wherever there is little room. Absent: the label.",
+              },
               order: { type: 'integer' },
               color: { type: 'string' },
               active: { type: 'boolean', default: true },
@@ -667,6 +672,11 @@ export const definitionSchema: JsonObject = {
         visible_when: { $ref: '#/$defs/condition' },
         editable_by: { $ref: '#/$defs/id_list' },
         help: { $ref: '#/$defs/label' },
+        empty_label: {
+          $ref: '#/$defs/label',
+          description:
+            "What is shown in the place of an empty value when leaving the field empty says something ('All' for a criterion of a rule table).",
+        },
         only_for: {
           $ref: '#/$defs/id_list',
           description:
@@ -1037,6 +1047,42 @@ export const definitionSchema: JsonObject = {
       },
       additionalProperties: false,
     },
+    lookup_match: {
+      description:
+        "One criterion of a lookup. A name: the record and the row have the same value in the field of that name. With 'in': the row lists the values that fit. With 'from' and 'to': the row says between which values, both ends belong to it and either can be left out.",
+      anyOf: [
+        { $ref: '#/$defs/id' },
+        {
+          type: 'object',
+          required: ['field', 'in'],
+          properties: {
+            field: { $ref: '#/$defs/id', description: 'field of the record' },
+            in: {
+              $ref: '#/$defs/id',
+              description: 'field of the rule table that holds several values',
+            },
+          },
+          additionalProperties: false,
+        },
+        {
+          type: 'object',
+          required: ['field'],
+          properties: {
+            field: { $ref: '#/$defs/id', description: 'field of the record' },
+            from: {
+              $ref: '#/$defs/id',
+              description: 'field of the rule table with the lowest value that fits',
+            },
+            to: {
+              $ref: '#/$defs/id',
+              description: 'field of the rule table with the highest value that fits',
+            },
+          },
+          minProperties: 2,
+          additionalProperties: false,
+        },
+      ],
+    },
     rule: {
       type: 'object',
       required: ['id', 'module', 'label', 'on', 'record_type'],
@@ -1058,7 +1104,22 @@ export const definitionSchema: JsonObject = {
         lookup: {
           type: 'object',
           required: ['table', 'match'],
-          properties: { table: { $ref: '#/$defs/id' }, match: { $ref: '#/$defs/id_list' } },
+          properties: {
+            table: { $ref: '#/$defs/id' },
+            match: {
+              description:
+                'How a row of the table is found: every entry has to fit. A criterion the row leaves empty fits every record; one the row has does not fit a record that has no value there.',
+              type: 'array',
+              minItems: 1,
+              items: { $ref: '#/$defs/lookup_match' },
+              uniqueItems: true,
+            },
+            prefer: {
+              const: 'highest',
+              description:
+                "When several rows fit: the highest value, asked for each written value by itself; a row that leaves it empty is not asked. Of rows with the same value the first in the order of their keys counts. Has to be written with 'in', 'from' and 'to'. Several rows can fit without them too, where a row leaves a criterion empty; not written, a number or a date is the highest one and any other value that of the first row.",
+            },
+          },
           additionalProperties: false,
         },
         do: { type: 'array', minItems: 1, items: { $ref: '#/$defs/action' } },
@@ -1087,7 +1148,18 @@ export const definitionSchema: JsonObject = {
       oneOf: [
         {
           required: ['set', 'to'],
-          properties: { set: { type: 'string' }, to: { $ref: '#/$defs/value' } },
+          properties: {
+            set: { type: 'string' },
+            to: { $ref: '#/$defs/value' },
+            row: {
+              description:
+                "With a value of the found row in 'to': what else is written of the row that gave the value, as field of the record: field of the row ('{method}.rule': 'rule_no'). Each item of a group has a row of its own. Written and emptied together with the value.",
+              type: 'object',
+              propertyNames: { $ref: '#/$defs/path' },
+              additionalProperties: { $ref: '#/$defs/id' },
+              minProperties: 1,
+            },
+          },
           additionalProperties: false,
         },
         {
@@ -1433,8 +1505,66 @@ export const definitionSchema: JsonObject = {
           },
         },
         mobile: { type: 'boolean' },
+        reads_as: { $ref: '#/$defs/reads_as' },
       },
       unevaluatedProperties: false,
+    },
+    reads_as: {
+      description:
+        'What the record says in one sentence, shown while the form is filled in: the parts, joined by commas; after a colon the values, joined by commas.',
+      type: 'object',
+      required: ['parts'],
+      properties: {
+        parts: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            required: ['texts'],
+            properties: {
+              texts: { $ref: '#/$defs/reading_texts' },
+              empty: {
+                description: 'said when no text can be used; absent: nothing',
+                type: 'object',
+                propertyNames: { pattern: '^[a-z]{2}$' },
+                additionalProperties: { type: 'string', pattern: '^[^{}]+$' },
+                minProperties: 1,
+              },
+            },
+            additionalProperties: false,
+          },
+        },
+        values: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            required: ['texts'],
+            properties: {
+              group: {
+                $ref: '#/$defs/id',
+                description:
+                  'A field group: the texts are said for each of its items. Their fields are those of the group, and {item} is the name of the item.',
+              },
+              texts: { $ref: '#/$defs/reading_texts' },
+            },
+            additionalProperties: false,
+          },
+        },
+      },
+      additionalProperties: false,
+    },
+    reading_texts: {
+      description:
+        "The first text whose fields all have a value is used; whichever fields have one, a text says exactly those. A field stands in braces: '{size_min} inch and over'. A language the project does not have is not said.",
+      type: 'array',
+      minItems: 1,
+      items: {
+        type: 'object',
+        propertyNames: { pattern: '^[a-z]{2}$' },
+        additionalProperties: { type: 'string', pattern: '^[^{}]*(\\{[a-z][a-z0-9_]*\\}[^{}]*)+$' },
+        minProperties: 1,
+      },
     },
     view_detail: {
       $ref: '#/$defs/view_common',

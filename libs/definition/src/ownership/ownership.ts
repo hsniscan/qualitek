@@ -10,6 +10,7 @@ import type { JsonObject, JsonValue } from '../json/value.ts'
 import { workflowFieldModule } from '../validator/model.ts'
 import { err } from '../validator/state.ts'
 import type { Ref as NoteRef, State } from '../validator/state.ts'
+import { matchField, rowFields } from '../validator/lookups.ts'
 import { badIdMessage, badIds, duplicateIds } from './id-checks.ts'
 import { isInnerPart, iterParts, partKey, partWhere } from './parts.ts'
 import type { Part } from './parts.ts'
@@ -153,8 +154,10 @@ function ruleFieldRefs(rule: JsonObject): Ref[] {
   const out: Ref[] = []
   const rt = pyStr(get(rule, 'record_type'))
   const lookup = obj(get(rule, 'lookup'))
-  for (const f of arr(get(lookup, 'match'))) {
-    out.push(['field', rt, pyStr(f)], ['field', pyStr(get(lookup, 'table')), pyStr(f)])
+  for (const m of arr(get(lookup, 'match'))) {
+    const table = pyStr(get(lookup, 'table'))
+    out.push(['field', rt, matchField(m)])
+    out.push(...rowFields(m).map((f): Ref => ['field', table, f]))
   }
   const ef = get(rule, 'exception_field')
   if (isString(ef) && ef !== '') out.push(['field', rt, ef])
