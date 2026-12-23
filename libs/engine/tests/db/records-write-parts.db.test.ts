@@ -17,7 +17,7 @@ import type {
   Resumed,
 } from '../../src/records/write/index.ts'
 import { brokenRules } from './write-checks.ts'
-import { openWriteDatabase, opening, row, writtenOf } from './write-world.ts'
+import { MODELS, openWriteDatabase, opening, row, writtenOf } from './write-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
 
 let db: WriteDatabase
@@ -142,6 +142,26 @@ async function busyRows(n: number, name: string): Promise<readonly NewRow[]> {
     }),
   )
 }
+
+describe('a type that is not ready', () => {
+  it('is not written, whatever the request says; the others are', async () => {
+    const box = MODELS.types.get('box')
+    if (box === undefined) throw new Error('no box')
+    const types = new Map(MODELS.types).set('box', { ...box, ready: false })
+    const rows = [row('box', { nobody: 1 }), row('ticket', { title: 'x' })]
+    const [refused, written] = await db.write(at, boss, async (tx, writer) => {
+      const prepared = await prepareRows(
+        tx,
+        { ...writer, models: { ...MODELS, types } },
+        rows,
+        CLOCK,
+      )
+      return [prepared.refused, prepared.records.length]
+    })
+    expect(refused.map(({ code, fields }) => [code, fields])).toEqual([['type_not_ready', []]])
+    expect(written).toBe(1)
+  })
+})
 
 describe('the number of statements', () => {
   it('is the same for one record and for three hundred', async () => {

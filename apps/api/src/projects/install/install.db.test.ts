@@ -172,14 +172,17 @@ describe('who may install', () => {
   })
 })
 
+// One person has one installation running in a server (install/routes.ts), so the two come to two
+// servers: only the database keeps them apart.
 describe('the same request again, and two at once', () => {
   it('two different ids at once: one 201, one 409, one version and one patch', async () => {
-    const { app } = harness().app()
+    const [app, second] = [harness().app().app, harness().app().app]
     for (let i = 0; i < 5; i += 1) {
       const own = await ownedProject(app)
-      const answers = await Promise.all(
-        [['base'], ['base', 'middle']].map((p) => postInstall(app, own.user, own.projectId, p)),
-      )
+      const answers = await Promise.all([
+        postInstall(app, own.user, own.projectId, ['base']),
+        postInstall(second, own.user, own.projectId, ['base', 'middle']),
+      ])
       expect(answers.map((r) => r.status).toSorted()).toEqual([201, 409])
       const refused = answers.find((r) => r.status === 409)
       expect(await refused?.json()).toEqual(failure('already_installed'))
@@ -189,12 +192,12 @@ describe('the same request again, and two at once', () => {
   })
 
   it('one id twice at once and again later: 201 and 200s with the same answer, one patch', async () => {
-    const { app } = harness().app()
+    const [app, second] = [harness().app().app, harness().app().app]
     const own = await ownedProject(app)
     const id = randomUUID()
-    const send = (packages: readonly string[]): Promise<Response> =>
-      postInstall(app, own.user, own.projectId, packages, id)
-    const [a, b] = await Promise.all([send(['base', 'middle']), send(['base', 'middle'])])
+    const send = (packages: readonly string[], to = app): Promise<Response> =>
+      postInstall(to, own.user, own.projectId, packages, id)
+    const [a, b] = await Promise.all([send(['base', 'middle']), send(['base', 'middle'], second)])
     expect([a.status, b.status].toSorted()).toEqual([200, 201])
     const first: unknown = await a.json()
     expect(await b.json()).toEqual(first)

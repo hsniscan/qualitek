@@ -5,6 +5,8 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import type { Changes } from '../../access/changes.ts'
+import type { CreateCheck } from '../../access/create.ts'
+import type { WriteCheck } from '../../access/write.ts'
 import type { Clock } from './clock.ts'
 import { changedKeys } from './data.ts'
 import { errorAt, refusal } from './errors.ts'
@@ -74,11 +76,15 @@ const required = (missing: readonly Missing[]): readonly Problem[] =>
 /** Nothing else is a yes: a promise of one, slipped past the types, would let everything through. */
 const isYes = (answer: unknown): boolean => answer === true
 
+/** Yes or no, by the kind of the question: one that is forgotten does not compile. The errors of a "no" are its own. */
+export type Answers = {
+  readonly [K in Question['of']]: (question: Extract<Question, { readonly of: K }>) => boolean
+}
+
 export interface WriteAnswers {
-  /** The party the rights give a new record (`checkCreate().owner`); null: none. Of no use for one that is there. */
-  readonly owner: string | null
-  /** Yes or no to each question; the errors of a "no" stand in it already. */
-  readonly holds: (question: Question) => boolean
+  /** What checkCreate or checkUpdate said, as it is: whoever was refused cannot go on. */
+  readonly rights: Extract<CreateCheck | WriteCheck, { readonly ok: true }>
+  readonly answers: Answers
 }
 
 export class OpenWrite {
@@ -108,7 +114,11 @@ export class OpenWrite {
     return required(askedFor(this.#checked, own, awaited))
   }
 
-  settled({ owner, holds }: WriteAnswers): Settled {
+  settled({ rights, answers }: WriteAnswers): Settled {
+    const owner = 'owner' in rights ? rights.owner : null
+    // the function of a kind takes the questions of that kind, which the compiler does not see through the name
+    const holds = (question: Question): unknown =>
+      (answers[question.of] as (question: Question) => unknown)(question)
     const awaited = awaitedOf(this.#checked)
     const party = owner === null || awaited === null ? {} : { [awaited]: owner }
     const checked = { ...this.#checked, after: { ...this.#checked.after, ...party } }

@@ -5,17 +5,17 @@
 import type { ScopedDb } from '@qualitek/db/query'
 import { checkCreate } from '../../access/create.ts'
 import type { CreateCheck } from '../../access/create.ts'
+import { seesOtherParties } from '../../access/people-of-records.ts'
 import { checkWrite } from '../model/check.ts'
 import type { Clock } from '../model/clock.ts'
 import { errorAt, refusal } from '../model/errors.ts'
 import type { FieldError } from '../model/errors.ts'
 import { targetsOf } from '../model/links.ts'
 import type { Question } from '../model/questions.ts'
-import type { OpenWrite } from '../model/settle.ts'
+import { settleWrite } from '../model/settle.ts'
+import type { Answers, OpenWrite } from '../model/settle.ts'
 import type { RecordModel } from '../model/types.ts'
 import { mismatches } from './agree.ts'
-import { settle } from './answers.ts'
-import type { Answers } from './answers.ts'
 import { baseOf, readFacts } from './facts.ts'
 import type { Facts } from './facts.ts'
 import { buildKeys, giveNumbers, keyHolders, matchOf, numberedFields } from './keys.ts'
@@ -93,8 +93,7 @@ function answersFor(
   type: string,
   { facts, beside }: Known,
 ): Answers {
-  const read = access.record(type, 'read')
-  const seesOthers = read?.permits.some(({ reach }) => reach === 'all') === true
+  const seesOthers = seesOtherParties(access, type)
   return {
     party: ({ id }) => facts.parties.has(id),
     user: ({ id, roles }) => {
@@ -121,7 +120,7 @@ function settledRow(
   { id, model, open, rights }: OpenRow,
   known: Known,
 ): SettledRow | RowRefused {
-  const settled = settle(open, rights, answersFor(writer, model.id, known))
+  const settled = settleWrite(open, { rights, answers: answersFor(writer, model.id, known) })
   return settled.ok ? { id, model, write: settled.write } : refusedValues(id, settled)
 }
 

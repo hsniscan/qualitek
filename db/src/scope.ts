@@ -204,7 +204,8 @@ const writeSettings: TakeTurn = async (trx, _projectId, settings) => {
  * REPEATABLE READ and READ ONLY: an answer is put together from several statements, and a record that
  * goes to another company between two of them must not be half in it (decision 0019 §7). It locks
  * nothing and can fail on nothing. If `fn` throws, the transaction rolls back and the error propagates.
- * `fn` never runs twice. Not re-entrant: a call inside an open scope throws NestedScopeError before
+ * `fn` runs once, unless it throws RestartScope itself (project-turn.ts): then its transaction is rolled
+ * back and everything begins again. Not re-entrant: a call inside an open scope throws NestedScopeError before
  * touching the database.
  */
 export async function runInProjectScope<T>(

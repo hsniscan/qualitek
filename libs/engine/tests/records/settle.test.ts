@@ -3,7 +3,17 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { settleWrite } from '../../src/index.ts'
 import type { OpenWrite, Question, SettledWrite, WriteAnswers } from '../../src/index.ts'
-import { create, f, id, thing, thingWith, thingWithTrue, told, update } from './made-up.ts'
+import {
+  answered,
+  create,
+  f,
+  id,
+  thing,
+  thingWith,
+  thingWithTrue,
+  told,
+  update,
+} from './made-up.ts'
 
 const LINK = id(500)
 const link = (n: number, more: object = {}): object => ({ id: id(n), ...more })
@@ -18,7 +28,7 @@ function openOf(checked: ReturnType<typeof create>): OpenWrite {
 }
 const asked = (checked: ReturnType<typeof create>): string[] =>
   openOf(checked).questions.map(({ of, place }) => `${of} ${place.path}`)
-const YES: WriteAnswers = { owner: null, holds: () => true }
+const YES = answered(null, () => true)
 const change = (raw: object, model = thing): ReturnType<typeof create> =>
   update(raw, { visibleLinks }, { model })
 
@@ -38,12 +48,24 @@ describe('an open write', () => {
   it('every question answered with no is an error in its place', () => {
     const checked = create({ maker: id(1), by: id(2), twin: link(3) })
     expect(asked(checked)).toEqual(['party maker', 'user by', 'link twin'])
-    const none = settleWrite(openOf(checked), { owner: null, holds: () => false })
+    const none = settleWrite(
+      openOf(checked),
+      answered(null, () => false),
+    )
     expect(told(none)).toEqual([
       ...['maker: party_unknown', 'by: user_unknown', 'twin: link_not_found'],
     ])
     const holds = ({ of }: Question): boolean => of !== 'user'
-    expect(told(settleWrite(openOf(checked), { owner: null, holds }))).toEqual(['by: user_unknown'])
+    expect(told(settleWrite(openOf(checked), answered(null, holds)))).toEqual(['by: user_unknown'])
+  })
+})
+
+describe('the answers', () => {
+  it('are those of an allowed write, with one for every kind of question', () => {
+    expectTypeOf<{ ok: false; code: 'forbidden'; fields: [] }>().not.toExtend<
+      WriteAnswers['rights']
+    >()
+    expectTypeOf<Omit<WriteAnswers['answers'], 'kept'>>().not.toExtend<WriteAnswers['answers']>()
   })
 })
 
@@ -51,8 +73,8 @@ describe('an answer that is not yes', () => {
   it('is no, also a promise of one that slipped past the types', () => {
     const checked = create({ maker: id(1) })
     for (const answer of [undefined, null, 1, 'yes', {}, Promise.resolve(true)]) {
-      const holds = (() => answer) as unknown as WriteAnswers['holds']
-      expect(told(settleWrite(openOf(checked), { owner: null, holds }))).toEqual([
+      const holds = (() => answer) as unknown as () => boolean
+      expect(told(settleWrite(openOf(checked), answered(null, holds)))).toEqual([
         'maker: party_unknown',
       ])
     }
@@ -61,7 +83,12 @@ describe('an answer that is not yes', () => {
 
 describe('what only the links that are there can tell', () => {
   const no = (checked: ReturnType<typeof create>, of: Question['of']): string[] =>
-    told(settleWrite(openOf(checked), { owner: null, holds: (q) => q.of !== of }))
+    told(
+      settleWrite(
+        openOf(checked),
+        answered(null, (q) => q.of !== of),
+      ),
+    )
 
   it('how many there are, hidden ones too, and whether one stands twice', () => {
     const add = change({ friends: { add: [link(1)] } })
@@ -96,7 +123,7 @@ describe('what only the links that are there can tell', () => {
       { target: id(8), place: { path: 'crew', index: 1 } },
     ])
     const holds = (q: Question): boolean => q.of !== 'stands' || q.target === id(7)
-    expect(told(settleWrite(openOf(checked), { owner: null, holds }))).toEqual([
+    expect(told(settleWrite(openOf(checked), answered(null, holds)))).toEqual([
       'crew.hours[#1]: required',
     ])
   })
@@ -113,12 +140,26 @@ describe('the party a new record gets', () => {
     const model = thingWith({ code: f('text', when) })
     const open = openOf(create({}, { model }))
     expect(told(settleWrite(open, YES))).toEqual(['code: required'])
-    expect(told(settleWrite(open, { ...YES, owner: id(1) }))).toEqual([])
+    expect(
+      told(
+        settleWrite(
+          open,
+          answered(id(1), () => true),
+        ),
+      ),
+    ).toEqual([])
     const other = thingWith({
       code: f('text', { ...when, visible_when: { field: 'maker', is: id(1) } }),
     })
     const second = openOf(create({}, { model: other }))
-    expect(told(settleWrite(second, { ...YES, owner: id(1) }))).toEqual(['code: required'])
+    expect(
+      told(
+        settleWrite(
+          second,
+          answered(id(1), () => true),
+        ),
+      ),
+    ).toEqual(['code: required'])
   })
 })
 

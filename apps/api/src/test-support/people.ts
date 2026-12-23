@@ -212,7 +212,11 @@ export function peopleFixture(options: FixtureOptions = {}): PeopleFixture {
     modes.push(request.mode)
     if (request.mode === 'write') writesFrom.push(statements.length)
     try {
-      const value = await fn(tx, scope)
+      const locked = { locked: { definitionVersionId: scope.definitionVersionId } }
+      const value = await fn(
+        tx,
+        request.projectLock === undefined ? scope : { ...scope, ...locked },
+      )
       if (options.commitFails === true) throw new Error('commit failed')
       return { value }
     } catch (error) {

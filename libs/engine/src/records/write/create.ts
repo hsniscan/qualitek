@@ -1,6 +1,7 @@
 /** Opens records, one or many, as one operation (decision 0019 §1 "Yazma istekleri", §4). */
 import type { ScopedDb } from '@qualitek/db/query'
 import { clockAt } from '../model/clock.ts'
+import type { Clock } from '../model/clock.ts'
 import { LIMITS } from '../model/limits.ts'
 import { sizeOf } from '../model/size.ts'
 import { openOperation } from './operation.ts'
@@ -30,7 +31,8 @@ export interface RowWarning {
 
 export type Created =
   /** Of the whole request; nothing was written. */
-  | { readonly outcome: 'person_changed' | 'too_large' }
+  /** `time_zone_unknown`: the database has a zone for the project that this server has no clock for. */
+  | { readonly outcome: 'person_changed' | 'too_large' | 'time_zone_unknown' }
   | {
       readonly outcome: 'written'
       /** Null: no record was written, and there is no operation. */
@@ -70,6 +72,16 @@ function warningsOf(record: NewRecord, { access }: RecordWriter): readonly RowWa
   ]
 }
 
+/** Another zone in its place would put a day into the records that is not the one on the site. */
+function clockIn(timeZone: string): Clock | null {
+  try {
+    return clockAt(new Date(), timeZone)
+  } catch (error) {
+    if (error instanceof RangeError) return null
+    throw error
+  }
+}
+
 export async function createRecords(
   tx: ScopedDb,
   writer: RecordWriter,
@@ -86,7 +98,9 @@ export async function createRecords(
       notWritten: rows.map(({ id }) => id).filter((id) => !written.has(id)),
     }
   }
-  const prepared = await prepareRows(tx, writer, rows, clockAt(new Date(), timeZone))
+  const clock = clockIn(timeZone)
+  if (clock === null) return { outcome: 'time_zone_unknown' }
+  const prepared = await prepareRows(tx, writer, rows, clock)
   const { records, refused } = prepared
   if (records.length === 0)
     return { outcome: 'written', operationId: null, written: [], refused, warnings: [] }

@@ -38,6 +38,15 @@ const query = async <T>(text: string, ...values: unknown[]): Promise<readonly T[
 const count = async (table: string): Promise<number> =>
   (await query(`select 1 from ${table} where project_id = $1`, at.projectId)).length
 
+/** What everybody who waits for a lock in this database waits for; other tests run on the same server. */
+const waiting = async (): Promise<readonly string[]> =>
+  (
+    await query<{ what: string }>(
+      `select wait_event as what from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'`,
+    )
+  ).map(({ what }) => what)
+
 async function there(...rows: readonly NewRow[]): Promise<readonly string[]> {
   expect(refusalsOf(await db.write(at, boss, opening(rows)))).toEqual([])
   return rows.map(({ id }) => id)
@@ -189,7 +198,7 @@ describe('the record a new one points to', () => {
       await until('second tries', () => sent.restarts.length >= 3)
       // in memory: whoever asks, and as often as they ask, finds nobody who waits for a lock
       for (let i = 0; i < 60; i += 1) {
-        expect(await query('select 1 from pg_locks where not granted')).toEqual([])
+        expect(await waiting()).toEqual([])
         await sleep(3)
       }
       return sent
@@ -243,16 +252,12 @@ describe('the record a new one points to', () => {
     await other.query('select 1 from record where id = $1 for update', [box])
     const sent = await whileDoing([turn, at.projectId], async () => {
       const one = writing([inBox(box)], { queueAfterMs: 0 })
-      await until('in the line', async () => {
-        const waiting = `select 1 from pg_locks where not granted and locktype = 'advisory'`
-        return (await query(waiting)).length > 0
-      })
+      await until('in the line', async () => (await waiting()).includes('advisory'))
       return one
     })
-    await until('waits for the row', async () => {
-      const waiting = `select 1 from pg_locks where not granted and locktype in ('transactionid', 'tuple')`
-      return (await query(waiting)).length > 0
-    })
+    await until('waits for the row', async () =>
+      (await waiting()).some((what) => what === 'transactionid' || what === 'tuple'),
+    )
     await other.query('commit')
     expect(writtenOf(await sent.result).written).toHaveLength(1)
     expect(sent.restarts).toEqual([])
@@ -261,8 +266,9 @@ describe('the record a new one points to', () => {
   it('and gives the place back when it has its rows, not when it is over', async () => {
     const turn = `select pg_advisory_xact_lock(app_project_lock_key($1))`
     const inLine = async (n: number): Promise<void> => {
-      const waiting = `select 1 from pg_locks where not granted and locktype = 'advisory'`
-      await until(`${String(n)} in the line`, async () => (await query(waiting)).length === n)
+      const line = async (): Promise<number> =>
+        (await waiting()).filter((what) => what === 'advisory').length
+      await until(`${String(n)} in the line`, async () => (await line()) === n)
     }
     const wait = { queueAfterMs: 0 }
     let [isOpen, letGo] = [false, false]

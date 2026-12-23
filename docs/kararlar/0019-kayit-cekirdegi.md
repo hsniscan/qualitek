@@ -925,7 +925,7 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 
 ## 5-4a'nın notları (23 Aralık 2026)
 
-Kod: `libs/engine/src/records/write/`; yeniden başlatma `db/src/project-turn.ts` (karar 0018 §2). Rotalar, cevabın kaydı ve örnek veri betiği 5-3a'nın üstüne gelir.
+Kod: `libs/engine/src/records/write/`; yeniden başlatma `db/src/project-turn.ts` (karar 0018 §2); rotalar 6 ve 7 `apps/api/src/records/write-*.ts`, sonuçların HTTP karşılığı tek tabloda (`write-outcomes.ts`). Örnek veri: `pnpm demo:records <proje kodu>`.
 
 - **Kimin adına.** Yazan her gövde `person` taşır: isteği gönderen ekranın bildiği kişi. Oturumdaki kişi değilse hiçbir şey yazılmaz: 409 `person_changed`. Tekrar istek aranmadan **önce** sorulur. Değer yetki vermez, günlüğe ve iletiye yazılmaz (karar 0024 §4).
 - **Bağlar birbiriyle uyuşur.** Tekli bir bağın hedefinin anahtarı bir bağla başlıyorsa ve kaydın aynı türe giden başka bir tekli bağı varsa ikisi aynı kaydı göstermelidir: ISO-2'nin spool'u ISO-1'in kaynağına yazılamaz (`link_mismatch`, iki alanın yoluyla). İkisinden biri boşsa sorulmaz. Kilit altında, aynı istekte açılan kayıtlar için de sorulur. Değiştirme, bağımlılar, geri getirme ve geri alma 5-4b ile 5-5'tedir (karar 0024 §7).
@@ -934,6 +934,11 @@ Kod: `libs/engine/src/records/write/`; yeniden başlatma `db/src/project-turn.ts
 - **Sayacın ilk satırı** hazırlıkta eklenir: yoksa ilk iki yazan aynı numarayı alırdı. Hazırlığın yazdığı tek şeydir. Otomatik numaralı türde aynı anda tek kişi kayıt açar, ötekiler sırasını bekler.
 - **Sıra.** Yeni kayıtlar tür ve katlanmış anahtar sırasıyla eklenir: aynı numaraları ters sırayla yazan dört istekten biri yazar, ötekiler `key_taken` alır.
 - **Anahtar değişimi kilidi kendiliğinden almaz.** `key_match` dizini kısmi olduğu için yalın `update` yalnız `for no key update` alır ve bağ kuranı durdurmaz: anahtarı değiştiren 5-4b yolu satırı önce `for update` ile kilitlemek zorundadır.
+- **Cevap.** Tekli açma `record` ile okuma işlevinin cevabını verir; istek `columns` taşırsa yalnız o sütunları (kapalı ya da olmayan sütun yazmayı reddettirmez, cevapta yoktur). Toplu tekrarın cevabı yazılan kayıtların bugünkü halini `records`, ötekileri `notWritten` ile taşır. `key_taken` ayrıntısındaki `record`, numarayı taşıyan kayıttır (`id`, `key`); kişi görmüyorsa yoktur.
+- **Kapalı alan yüzünden yazılamayan kayıt** cevapta yalnız `closed_to_you` alır. Alanın yolu günlüğe yazılır (değer yok); `OpenWrite.questions[].missing` cevaba, hataya ve iletiye girmez.
+- **Toplu istekte bugün yalnız `create` vardır**; `update` ve `delete` 5-4b'ye kadar 400 alır. Rota türü `records`'tur, hakkı işleyici sorar.
+- **Kurulum:** bir kişinin aynı anda tek kurulum ya da geri alma isteği yürür, ikincisi beklemeden 503 alır.
+- **Örnek veri betiği** yalnız bu bilgisayardaki veri tabanında ve kaynağı olmayan projede çalışır. Kayıtları yazıcıyla açar; doğrudan SQL ile yalnız projeyi ve kişiyi bulur ve o kişi adına bir saatlik oturum açıp iş bitince kapatır. Projenin paket sürümünde olmayan ya da kişinin yazamadığı alanı atlar.
 - **Sınır.** Toplu istekte 20.000 değer, 1.000 satırda satır başına 20 değer demektir (bağın kimliği ve sırası ayrı ayrı sayılır). Ekran daha geniş yapıştırmayı böler (İş 6).
 
 ## Bulunan çelişki ve boşluklar

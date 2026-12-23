@@ -12,6 +12,7 @@ import { withFieldErrors } from '../field-errors.ts'
 import type { Logger } from '../logger.ts'
 import type { PackagesDeps } from '../packages/setup.ts'
 import { recordRoutes } from '../records/routes.ts'
+import { recordWriteRoutes } from '../records/write-routes.ts'
 import type { PeopleStore } from '../people/people-store.ts'
 import { projectPeopleRoutes } from '../people/project-routes.ts'
 import { readJsonObject } from '../request-body.ts'
@@ -267,6 +268,7 @@ export function projectRoutes(
   projectPeopleRoutes(app, scoped, { appOrigin: context.appOrigin, logger })
   viewRoutes(app, scoped)
   recordRoutes(app, scoped, { logger })
+  recordWriteRoutes(app, scoped, { logger })
   roleRoutes(app, scoped, { limiter: deps.roleLimiter ?? createRoleLimiter(), logger })
   return app
 }

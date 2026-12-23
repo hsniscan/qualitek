@@ -22,6 +22,7 @@ import {
   inProject,
   PARTY,
   peopleFixture,
+  USER,
   VERSION,
   WRITES,
   type FixtureOptions,
@@ -67,6 +68,10 @@ const read = (access: string, reason?: string): Row => ({
   ...(reason === undefined ? {} : { reason }),
 })
 const write = (access: string): Row => ({ access, mode: 'write', locks: false })
+const writeRecords = (access: string, reason?: string): Row => ({
+  ...{ access, mode: 'write', locks: true },
+  ...(reason === undefined ? {} : { reason }),
+})
 
 const INSIDE: Readonly<Record<string, Row>> = {
   'GET ': read(
@@ -90,6 +95,11 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'GET /records/:type/:id': read('record read'),
   'POST /records/:type/query': read('record read'),
   'POST /records/:type/count': read('record read'),
+  'POST /records/:type/create': writeRecords('record create'),
+  'POST /records/:type/batch': writeRecords(
+    'records',
+    'One request may open, change and delete; the handler asks for the right of each.',
+  ),
 }
 
 const BY_FUNCTION = 'Works outside any project; its database function asks who is calling.'
@@ -292,13 +302,16 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
   roles: ['manager of the roles', 'owner without a role'],
   view: ['narrow member', 'manager', 'manager of the roles', 'owner without a role'],
   'record read': ['narrow member', 'manager', 'manager of the roles', 'owner without a role'],
+  'record create': ['narrow member', 'manager', 'manager of the roles'],
+  // no gate: its handler refuses
+  records: ['narrow member', 'manager', 'manager of the roles'],
 }
 
 /** What a refusal says: a table the person does not have, or a type they do not read, does not exist. */
-const REFUSED: Readonly<Record<string, readonly [number, string]>> = {
-  view: [404, 'not_found'],
-  'record read': [404, 'not_found'],
-}
+const refusalOf = (access: string, person: Person): readonly [number, string] =>
+  access === 'view' || (access.startsWith('record') && person !== 'owner without a role')
+    ? [404, 'not_found']
+    : [403, 'forbidden']
 
 const INSTALL = { id: INVITATION, packages: ['base'] }
 const REVERT = { id: INVITATION, installId: PARTY }
@@ -308,6 +321,9 @@ const ROLE_CHANGE = {
   change: { kind: 'remove', role: 'sample_worker' },
   confirmed: null,
 }
+const NEW_RECORD = { id: INVITATION, values: { sample_no: '1' } }
+const OPENING = { requestId: PARTY, person: USER.userId }
+const CLAIMED = 'pg_try_advisory_xact_lock'
 const ROLE_REVERT = { id: INVITATION, patchId: PARTY, confirmed: null }
 
 /** A good request for each row and the first statement of its handler. */
@@ -322,6 +338,8 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'GET /records/:type/:id': [undefined, 'from record r'],
   'POST /records/:type/query': [{}, 'from record r'],
   'POST /records/:type/count': [{}, 'from record r'],
+  'POST /records/:type/create': [{ ...OPENING, ...NEW_RECORD }, CLAIMED],
+  'POST /records/:type/batch': [{ ...OPENING, items: [{ op: 'create', ...NEW_RECORD }] }, CLAIMED],
   'POST /roles/change': [ROLE_CHANGE, `p.id = $2::uuid`],
   'POST /roles/revert': [{ ...ROLE_REVERT, id: PARTY }, `p.id = $2::uuid`],
   ...Object.fromEntries(
@@ -357,6 +375,9 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /from definition_patch p/, rows: [] },
       { when: /from project_member m/, rows: [] },
       { when: /from record r/, rows: [] },
+      // the request came before, so a route that writes records answers at once
+      { when: /pg_try_advisory_xact_lock/, rows: [{ taken: true, time_zone: 'UTC' }] },
+      { when: /o\.request_id = /, rows: [{ id: PARTY, records: [] }] },
       ...Object.values(WRITES).map(({ fn }) => answering(fn, 'not_found')),
     ],
   })
@@ -368,8 +389,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, ALLOWED[access]?.includes(person) === true] as const,
     ),
   )
-  it('covers eighteen routes and five people', () => {
-    expect(cases).toHaveLength(90)
+  it('covers twenty routes and five people', () => {
+    expect(cases).toHaveLength(100)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -392,7 +413,7 @@ describe('who gets through the gate', () => {
       expect(work).toHaveLength(1)
       return
     }
-    const [status, code] = REFUSED[INSIDE[route]?.access ?? ''] ?? [403, 'forbidden']
+    const [status, code] = refusalOf(INSIDE[route]?.access ?? '', person)
     expect(res.status).toBe(status)
     expect(await res.json()).toEqual(failure(code))
     expect(f.rollbacks()).toBe(1)
