@@ -5,7 +5,7 @@ Durum: **taslak** (23 Aralık 2026). İlk hali denetlendi, sonra proje sahibinin
 ## Hangi paket sürümünde ne var
 
 - **`welding` 1.2.0:** `id_document` kalkar, isteğe bağlı `company_no` ("Firma numarası") gelir. Anahtar `welder_no`'dur; otomatik sicil (`registration_no`) ve 5-0b'nin `show` özelliği kaynakçıda kullanılmaz.
-- **Sonraki sürüm** (ilk gerçek proje ondan sonra açılır): `identity_type` (TC kimlik, Türkiye'nin verdiği yabancı kimlik, pasaport) ve `identity_no`, ikisi de **isteğe bağlı**; `welder_employment`; şema ekleri `unique`, `checked_as`, `needs`, `fallback`, `key_reuse`, `also_known_by`, `within`. `status` ve `name` zorunlu olmaktan çıkar, `status` varsayılanı kalkar: bekleyen kaynakçıda ikisi de bilinmeyebilir.
+- **Sonraki sürüm** (ilk gerçek proje ondan sonra açılır): `identity_type` (TC kimlik, Türkiye'nin verdiği yabancı kimlik, pasaport) ve `identity_no`, ikisi de **isteğe bağlı**; `welder_employment`; şema ekleri `unique`, `checked_as`, `needs`, `fallback`, `key_reuse`, `also_known_by`, `accepts`, `within`. `status` ve `name` zorunlu olmaktan çıkar, `status` varsayılanı kalkar: bekleyen kaynakçıda ikisi de bilinmeyebilir.
 
 ## Bağlam
 
@@ -64,7 +64,7 @@ Firması ve firma numarasıyla açılır (Atölye A, 014); adı, kimliği, serti
 ```
 
 - `needs` kimliği yalnız iki yerde ister: boş ya da geçici numaranın yerine **elle** proje numarası yazılırken, ve aday aktif yapılırken. Durumu aday ya da ayrılmış olanda sorulmaz (`unless`). Numara düzeltme, geri alma ve birleştirme de kimlik beklemez. Aday T001'i kimliğinden önce alır.
-- **Yükleme:** listedeki K-014 kimliksiz de kabul edilir; "kimliği eksik" sayısı önizlemede söylenir. Eski listeyi proje yöneticisi yükler, ama tek tek numara vermek kaynak mühendisinde kalır: içe aktarma eşlemesine `"opens": { "welder": ["welder_no"] }` yazılır ve motor, o eşlemeyle **yeni açılan** kayıtta bu alanı, türde `create` ve `import` hakkı olan yükleyiciye `editable_by` listesine bakmadan yazdırır; var olan kaydın numarasını değiştirtmez. (Kimin yükleyeceği proje sahibine soruluyor.)
+- **Yükleme:** listedeki K-014 kimliksiz de kabul edilir (`needs` içe aktarmada uyarıdır); "kimliği eksik" sayısı önizlemede söylenir. Eski weld log'u **proje yöneticisi de kaynak mühendisi de** yükler, kaynakçı numaraları dahil: `welder_no` ikisine de açıktır (`welding` 1.2.0). Kaynak mühendisine `weld`, `spool`, `isometric` ve `line` türlerinde `create` ve `import` verilir. Yalnız içe aktarmanın tanıdığı gizli bir hak seçilmedi: "Roller" ekranında görünmezdi. Değişiklik `piping` 1.4.0'a girer (o sürüm kapanmışsa sonrakine); 0014 ve 0020'nin rol tabloları ile `ready-roles.test.ts` o parçada güncellenir. Listede yeni firma varsa onu yine kişi yönetimi yetkisi olan açar.
 - `A/014` eğik çizgi taşır: bakınca geçici olduğu belli olur, `K-014` ile karışmaz. İki atölyenin 014'ü `A/014` ve `B/014`'tür. Aynı firmada numara yeni bir kişiye verildiyse ikincisi `A/014-2` olur.
 - **Firmanın kısa kodu bugün yoktur** (`party.key` anlam taşımaz). `party.code` gelir: projede eşsiz, en çok 6 harf ya da rakam; program addan üretir, kişi değiştirebilir. O kodla bir numara verildikten sonra değişmez ve başka firmaya verilmez.
 - Proje numarası verilince (K-052) `key_history` `A/014`'ü tutar; bağ kimlikle olduğu için bütün kaynaklar kendiliğinden K-052 gösterir.
@@ -77,7 +77,11 @@ Firması ve firma numarasıyla açılır (Atölye A, 014); adı, kimliği, serti
 
 **Başka işlerde.** Kaynağı NDT'de, sayımlarda ve performansta olağan sayılır. Yetkinlik denetimi (Faz 2) kimliği boş kaynakçıda "bilinmiyor" der ve uyarır, "yetkisiz" deyip durdurmaz. Dönemi olmadığı için ayrılış kuralı susar.
 
-**Aday kaynağa yazılırsa** uyarı çıkar, reddedilmez: test sonucu geç gelebilir (proje sahibine soruluyor; karar 0024 aynı cümleyi kullanır). Durumu boş kaynakçıda uyarı da yoktur.
+**Aday proje kaynağına yazılamaz**; önce proje numarası verilir. Aday, `status` değeri "Aday" olandır; numaranın biçimine bakılmaz. Bilgisi bekleyen atölye kaynakçısının (`A/014`) durumu **boştur**, bu yüzden aday değildir ve yazılır.
+
+- Bağ alanına genel bir koşul yazılır, yazıcı onu her yolda (hücre, form, toplu, Excel) sorar: `"accepts": { "not": { "field": "status", "is": "candidate" } }`; uymayan `target_not_accepted` alır. Kaynakçı testi ve yeterlilik bağı bu koşulu taşımaz.
+- Yalnız **yeni yazılan** bağda sorulur. Tersi de kapalıdır: kaynağı olan kaynakçının durumu "Aday" yapılamaz.
+- Eski listede T001'li kaynak satırı sorunlu gösterilir, öteki satırlar yüklenir. T001 programda henüz yoksa durumunu dosya söylemez: önizlemede tanınmayan her kaynakçının yanında "aday" kutusu durur; proje ayarındaki deneme numarası kalıbına (varsayılan `T{000}`) uyanlarda işaretli gelir, kişi değiştirebilir.
 
 **İki kaydın birleştirilmesi.** Kimlik gelince kişinin zaten K-014 olduğu anlaşılabilir. "Kayıtları birleştir", **kimliği boş** kaydı (geçici numaralı, T001'li ya da listeden yüklenmiş) ötekine katar:
 
@@ -146,7 +150,7 @@ Seçenek, mod ya da ileti ayarı yoktur; uymayan **reddedilir** (`outside_period
 | --- | --- | --- |
 | K-0 | `id_document` kalkar, `company_no` gelir | `welding` 1.2.0 |
 | K-1 | `unique` ve dizini, `checked_as`, kimlik alanları | 5-4a ile; silme ve geri alma yarısı 5-4b |
-| K-2 | `record_key_owner`, benzer yazım, `also_known_by`; `party.code`, `fallback`, `needs` | 5-4b'den sonra |
+| K-2 | `record_key_owner`, benzer yazım, `also_known_by`; `party.code`, `fallback`, `needs`, `accepts` | 5-4b'den sonra |
 | K-2b | Birleştirme | K-2 ve 5-5'ten (geri alma) sonra. **Sıkı** |
 | K-3 | `welder_employment`, `within` | 5-4b'den sonra. **Sıkı** |
 | Ekran ve Excel | Hücreden ekleme, "Eksik bilgi", öneri, birleştirme, ayrılış ve yeni dönem düğmeleri; yükleme | İş 7, İş 8 |
@@ -160,7 +164,7 @@ Seçenek, mod ya da ileti ayarı yoktur; uymayan **reddedilir** (`outside_period
 - Rastgele sırayla, birkaç kişiyle yazılan kaynak ve dönemlerden sonra dönemi dışında kaynak yoktur.
 - Aynı kimlik iki firma hesabında girilir: ötekinde hiçbir cevap değişmez.
 - Metin iki ayrı kişiye uyunca hücre ve Excel seçmez.
-- Kimliksiz kayda numara hücrede, formda ve toplu düzenlemede yazılamaz; adayda ve `opens` taşıyan yüklemede yazılır, o yükleme var olan numarayı değiştirmez. Kimliksiz aday aktif yapılamaz; kimliksiz K-014'ün ayrılışı yazılır ve numarası düzeltilir. Taşeron başka firmaya kaynakçı açamaz.
+- Kimliksiz kayda numara hücrede, formda ve toplu düzenlemede yazılamaz; adayda ve yüklemede yazılır. Aday hiçbir yoldan kaynağa yazılamaz, durumu boş `A/014` yazılır. Kimliksiz aday aktif yapılamaz; kimliksiz K-014'ün ayrılışı yazılır ve numarası düzeltilir. Taşeron başka firmaya kaynakçı açamaz.
 - Birleştirme, araya giren kaynak yazmasıyla aynı anda çalışır: boşalan kayda giden canlı bağ kalmaz. Geri alınınca her bağ yerine döner. İki firma da kendi kaynağının kaynakçısını görmeyi sürdürür.
 - Kimlik numarası günlükte, hata iletisinde, arka plan işinin verisinde ve adreste aranır; bulunmaz.
 - Depoda gerçek ya da geçerli kimlik numarası durmaz; sınama değeri çalışırken üretilir.
