@@ -6,6 +6,7 @@ import { IdTakenError, type Created, type RecordGrant, type RowRefused } from '@
 import type { AuthEnv } from '../auth/routes.ts'
 import type { Logger } from '../logger.ts'
 import { createAtOnce } from '../projects/at-once.ts'
+import { createChangeSlots, type ChangeSlotLimits } from '../projects/change-slots.ts'
 import {
   projectRoute,
   replyForbidden,
@@ -19,11 +20,24 @@ import type { RawParams } from '../projects/route-params.ts'
 import { TYPE } from './routes.ts'
 import { recordWriteFunctions, type RecordWriteFunctions } from './write-functions.ts'
 import { validateBatch, validateCreate, type CreateInput } from './write-input.ts'
-import { ID_TAKEN, rowError, skippedRow, wholeError, type HolderOf } from './write-outcomes.ts'
+import {
+  ID_TAKEN,
+  REQUEST_TAKEN,
+  rowError,
+  skippedRow,
+  wholeError,
+  type HolderOf,
+} from './write-outcomes.ts'
 
 /** Requests of one person that write one record, and that write many, at the same time (decision 0019 §1). */
 export const WRITES_AT_ONCE = 3
 export const BATCHES_AT_ONCE = 1
+/**
+ * Requests of all people together that write many, of the ten connections of the pool; the others wait
+ * in memory (decision 0018 §4). Ten of them left no connection for the other companies. Whatever else
+ * writes many takes one of these too. One of a person waits, because no more than one gets here.
+ */
+export const BATCH_SLOTS: ChangeSlotLimits = { slots: 4, queuePerPerson: 1, waitMs: 5000 }
 
 interface OfType {
   readonly type: string
@@ -62,6 +76,7 @@ export function recordWriteRoutes(
 ): void {
   const deps = { ...scoped, records: recordWriteFunctions }
   const [writes, batches] = [createAtOnce(WRITES_AT_ONCE), createAtOnce(BATCHES_AT_ONCE)]
+  const allBatches = createChangeSlots(BATCH_SLOTS)
 
   const open = async (
     records: RecordWriteFunctions,
@@ -118,8 +133,11 @@ export function recordWriteRoutes(
           if (wrong !== undefined) return rowError(wrong, await holders(records, type, refused))
           return replyOk({ operationId, record: await now(written), warnings }, 201)
         },
-        replayed: async ({ operationId, written }) =>
-          replyOk({ operationId, record: await now(written), warnings: [], replayed: true }),
+        replayed: async ({ operationId, notWritten }) => {
+          if (notWritten.length > 0) return REQUEST_TAKEN
+          const record = await now(input.records.map(({ id }) => id))
+          return replyOk({ operationId, record, warnings: [], replayed: true })
+        },
       })
     },
   })
@@ -133,6 +151,7 @@ export function recordWriteRoutes(
     params: typeParams,
     validate: validateBatch,
     atOnce: batches,
+    inAll: allBatches,
     handler: async ({ records, access, scope, input, params: { type } }) => {
       if (access.record(type, 'read') === null) return replyNotFound
       const grant = access.record(type, 'create')

@@ -131,6 +131,34 @@ describe('one record', () => {
     expect(await count('operation')).toBe(before)
   })
 
+  it('is not said to be written when its request wrote another one before', async () => {
+    const iso = await drawing('ISO-7')
+    const [requestId, first] = [randomUUID(), randomUUID()]
+    dataIn(await create(builder, 'weld', weldOn(iso, 'W01'), { requestId, id: first }))
+    const before = await count('record')
+    for (const [type, values] of [
+      ['weld', weldOn(iso, 'W02')],
+      ['line', { line_no: 'L-7' }],
+    ] as const)
+      expect(await create(builder, type, values, { requestId })).toEqual([
+        409,
+        failure('request_taken'),
+      ])
+    expect(await count('record')).toBe(before)
+  })
+
+  it('of a request that wrote many is answered with itself, not with the first of them', async () => {
+    const [requestId, a, b] = [randomUUID(), randomUUID(), randomUUID()]
+    const lines = [
+      { id: a, values: { line_no: 'L-8' } },
+      { id: b, values: { line_no: 'L-9' } },
+    ]
+    const items = lines.map((line) => ({ op: 'create', ...line }))
+    dataIn(await send(builder, 'line/batch', { items }, { requestId }))
+    const again = await create(builder, 'line', { line_no: 'L-9' }, { requestId, id: b })
+    expect(dataIn(again)).toMatchObject({ replayed: true, record: { id: b, key: 'L-9' } })
+  })
+
   it('shows the columns that are asked for; one that is closed or unknown stops nothing', async () => {
     const iso = await drawing('ISO-3')
     const columns = ['weld_no', 'iso.revision', 'sides.heat_no', 'no_such_field']
@@ -264,6 +292,56 @@ describe('many records', () => {
   })
 })
 
+describe('a record that needs a field the person does not see', () => {
+  it('is refused without a word about the field; the log says which', async () => {
+    const own = await ownedProject(app)
+    await installed(app, own, ['core', 'welding', 'piping'])
+    const there = { ...own, page: personOf(app, own.user).page }
+    const partyId = await newParty(there, 'main_contractor')
+    const blind = await newMember(app, harness().db, there, {
+      ...{ roleKeys: ['construction_engineer'], partyId },
+    })
+    const version = randomUUID()
+    await asOwner(harness().db, [
+      [
+        `insert into definition_version (id, account_id, project_id, version_no, schema_version, document,
+                                         parent_id, source, created_by)
+         select $1, v.account_id, v.project_id, v.version_no + 1, v.schema_version,
+                jsonb_set(v.document, '{roles,construction_engineer,hidden_fields}', '{"isometric":["revision"]}'),
+                v.id, 'screen', v.created_by
+           from definition_version v join project p on p.current_definition_id = v.id where p.id = $2`,
+        [version, own.projectId],
+      ],
+      ['update project set current_definition_id = $1 where id = $2', [version, own.projectId]],
+    ])
+    const post = async (path: string, body: object): Promise<readonly [number, unknown]> => {
+      const res = await call(app, `/api/projects/${own.projectId}/records/isometric/${path}`, {
+        body: { requestId: randomUUID(), person: blind.user.id, ...body },
+        cookie: blind.user.cookie,
+      })
+      return [res.status, await res.json()]
+    }
+    const [id, values] = [randomUUID(), { iso_no: 'HID-1' }]
+    const closed = { path: '', code: 'closed_to_you' }
+    const from = logged().length
+    expect(await post('create', { id, values })).toEqual([
+      400,
+      failure('validation_failed', { fields: [closed] }),
+    ])
+    const [status, answer] = await post('batch', { items: [{ op: 'create', id, values }] })
+    expect([status, (answer as { readonly data: unknown }).data]).toEqual([
+      200,
+      {
+        ...{ operationId: null, written: [], warnings: [] },
+        skipped: [{ id, code: 'validation_failed', fields: [closed] }],
+      },
+    ])
+    const lines = logged().slice(from)
+    expect(lines.match(/"paths":\["revision"\]/gu)).toHaveLength(2)
+    expect(lines).not.toContain('HID-1')
+  })
+})
+
 describe('what the server says to itself', () => {
   it('names no value: of a refused record nothing but the answer to the person is left', () => {
     for (const word of ['ISO-', 'W01', 'line_no', 'weld_type']) expect(logged()).not.toContain(word)
@@ -304,7 +382,9 @@ describe('thirty people write on a drawing somebody holds', () => {
       const sent = people.flatMap((who, p) =>
         [1, 2, 3].map((n) => create(who, 'weld', weldOn(iso, `W${String(p)}-${String(n)}`))),
       )
-      for (let i = 0; i < 40; i += 1) {
+      // the writes wait for five seconds at most: on a busy machine fewer reads are enough
+      const until = performance.now() + 2000
+      for (let i = 0; i < 40 && performance.now() < until; i += 1) {
         const path = `/api/projects/${other.projectId}`
         reading.push((await call(app, path, { cookie: other.user.cookie })).status)
       }

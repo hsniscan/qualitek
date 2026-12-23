@@ -3,6 +3,7 @@
 import type { MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { fail } from './envelope.ts'
+import { BodyTooLargeError } from './request-body.ts'
 import type { Logger } from './logger.ts'
 import { routeOf } from './route-label.ts'
 
@@ -87,6 +88,46 @@ export const originAndTypeGuard = (appOrigin: string, logger: Logger): Middlewar
   }
 }
 
+/**
+ * The limit of a body that is large enough to wait: nobody reads it before the session and the place of
+ * the person are asked for (project-route.ts). One that says it is too long is refused here. One that
+ * says no length is measured by whoever reads it, piece by piece; past the limit no more of it is read
+ * and the reader gets BodyTooLargeError, which app.onError answers.
+ */
+const limitWhenRead = (maxSize: number): MiddlewareHandler => {
+  const measured = (body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> => {
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+    let size = 0
+    return new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          reader ??= body.getReader()
+          const { done, value } = await reader.read()
+          if (done) {
+            controller.close()
+            return
+          }
+          size += value.length
+          // the rest is left where it is: to cancel it would close the connection before the answer
+          if (size > maxSize) controller.error(new BodyTooLargeError())
+          else controller.enqueue(value)
+        },
+      },
+      { highWaterMark: 0 },
+    )
+  }
+  return (c, next) => {
+    const { headers } = c.req.raw
+    if (headers.has('content-length') && !headers.has('transfer-encoding')) {
+      const isTooLong = Number(headers.get('content-length')) > maxSize
+      return isTooLong ? Promise.resolve(c.json(fail('payload_too_large'), 413)) : next()
+    }
+    const { body } = c.req.raw
+    if (body !== null) c.req.raw = new Request(c.req.raw, { body: measured(body), duplex: 'half' })
+    return next()
+  }
+}
+
 /** 413 payload_too_large above the limit, whether or not Content-Length is sent. */
 export const apiBodyLimit = (): MiddlewareHandler => {
   const limitTo = (maxSize: number): MiddlewareHandler =>
@@ -94,7 +135,7 @@ export const apiBodyLimit = (): MiddlewareHandler => {
   const usual = limitTo(API_BODY_LIMIT_BYTES)
   const roleChange = limitTo(ROLE_CHANGE_BODY_LIMIT_BYTES)
   const record = limitTo(RECORD_BODY_LIMIT_BYTES)
-  const recordBatch = limitTo(RECORD_BATCH_BODY_LIMIT_BYTES)
+  const recordBatch = limitWhenRead(RECORD_BATCH_BODY_LIMIT_BYTES)
   const limitOf = (path: string): MiddlewareHandler => {
     if (RECORD_BATCH_PATH.test(path)) return recordBatch
     if (RECORD_PATH.test(path)) return record

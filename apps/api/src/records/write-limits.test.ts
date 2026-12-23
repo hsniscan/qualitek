@@ -1,0 +1,244 @@
+// What a request that writes records may cost before anybody knows that it may (decision 0019 §1, 0018
+// §3): a body that is not read for a stranger, one that is measured while it comes, and how many
+// requests run at the same time. The scope is a fake that lasts as long as the test wants it to.
+import { randomUUID } from 'node:crypto'
+import type { Hono } from 'hono'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { tokenHashFromCookie } from '../auth/session-token.ts'
+import { RECORD_BATCH_BODY_LIMIT_BYTES } from '../guards.ts'
+import type { ScopeRunner } from '../projects/project-route.ts'
+import {
+  call,
+  scriptedStore,
+  someUser,
+  TEST_HOST,
+  TEST_ORIGIN,
+  testApp,
+} from '../test-support/fakes.ts'
+import { failure } from '../test-support/installs.ts'
+import { BATCH_SLOTS, BATCHES_AT_ONCE, WRITES_AT_ONCE } from './write-routes.ts'
+
+const PROJECT = `/api/projects/${randomUUID()}`
+const [BATCH, CREATE] = [`${PROJECT}/records/thing/batch`, `${PROJECT}/records/thing/create`]
+
+interface Somebody {
+  readonly id: string
+  readonly cookie: string
+}
+const PEOPLE: readonly Somebody[] = Array.from({ length: 6 }, (_v, i) => ({
+  id: randomUUID(),
+  cookie: `qk_session=${String.fromCodePoint(65 + i)}${'A'.repeat(42)}`,
+}))
+const [ANN, BEN] = PEOPLE as [Somebody, Somebody]
+const tokenOf = ({ cookie }: Somebody): string =>
+  tokenHashFromCookie(cookie.replace('qk_session=', ''))?.toString('hex') ?? ''
+
+/** Whoever comes into a scope stays there until somebody lets them out; then the project is not found. */
+function limitsApp(): { app: Hono; inside: () => number; letOut: () => void } {
+  let waiting: readonly (() => void)[] = []
+  const runScope: ScopeRunner = () =>
+    new Promise((resolve) => {
+      waiting = [
+        ...waiting,
+        () => {
+          resolve(null)
+        },
+      ]
+    })
+  const sessionUser = (hash: Buffer): Promise<ReturnType<typeof someUser> | null> => {
+    const who = PEOPLE.find((one) => tokenOf(one) === hash.toString('hex'))
+    return Promise.resolve(who === undefined ? null : someUser({ userId: who.id }))
+  }
+  return {
+    app: testApp({ store: scriptedStore({ sessionUser }), projects: { runScope } }),
+    inside: () => waiting.length,
+    letOut: () => {
+      const [first, ...others] = waiting
+      waiting = others
+      first?.()
+    },
+  }
+}
+
+const bodyOf = ({ id: person }: Somebody, path: string): string => {
+  const [requestId, record] = [randomUUID(), { id: randomUUID(), values: {} }]
+  return JSON.stringify(
+    path === BATCH
+      ? { requestId, person, items: [{ op: 'create', ...record }] }
+      : { requestId, person, ...record },
+  )
+}
+const send = (app: Hono, who: Somebody, path = BATCH): Promise<Response> =>
+  call(app, path, { body: bodyOf(who, path), cookie: who.cookie })
+
+/** Until what was sent has gone as far as it can. */
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
+
+interface Told {
+  readonly status: number
+  readonly body: unknown
+}
+const told = async (res: Response | Promise<Response>): Promise<Told> => {
+  const answer = await res
+  return { status: answer.status, body: await answer.json() }
+}
+const BUSY: Told = { status: 503, body: failure('service_busy') }
+
+/** A body that says no length, in pieces that are made when somebody reads them. */
+function pieces(...all: readonly (string | null)[]): {
+  body: ReadableStream<Uint8Array>
+  read: () => number
+} {
+  let read = 0
+  let next = 0
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        const piece = all[Math.min(next, all.length - 1)]
+        if (next >= all.length && piece !== null) {
+          controller.close()
+          return undefined
+        }
+        next += 1
+        // null: nothing comes any more, and the end does not come either
+        if (piece === null || piece === undefined) return new Promise<void>(() => undefined)
+        const bytes = new TextEncoder().encode(piece)
+        read += bytes.length
+        controller.enqueue(bytes)
+        return undefined
+      },
+    },
+    { highWaterMark: 0 },
+  )
+  return { body, read: () => read }
+}
+const stream = (
+  app: Hono,
+  body: ReadableStream<Uint8Array>,
+  { cookie, ...headers }: Readonly<Record<string, string>> = {},
+): Promise<Response> =>
+  Promise.resolve(
+    app.request(BATCH, {
+      ...{ method: 'POST', body, duplex: 'half' },
+      headers: {
+        ...{ 'content-type': 'application/json', origin: TEST_ORIGIN, host: TEST_HOST },
+        ...(cookie === undefined ? {} : { cookie }),
+        ...headers,
+      },
+    }),
+  )
+const MIB = 'x'.repeat(1024 * 1024)
+
+describe('the body of a request that writes many', () => {
+  it('is not read for whoever is not signed in', async () => {
+    const { app, inside } = limitsApp()
+    const { body, read } = pieces(MIB, MIB, MIB, MIB)
+    expect((await stream(app, body)).status).toBe(401)
+    expect([read(), inside()]).toEqual([0, 0])
+  })
+
+  it('nor for a person who has one under way', async () => {
+    const { app, inside, letOut } = limitsApp()
+    const first = send(app, ANN)
+    await settled()
+    expect(inside()).toBe(1)
+    const { body, read } = pieces(MIB, MIB, MIB, MIB)
+    expect(await told(stream(app, body, { cookie: ANN.cookie }))).toEqual(BUSY)
+    expect(read()).toBe(0)
+    letOut()
+    expect((await first).status).toBe(404)
+  })
+
+  it('is measured while it comes, and what is past the limit is not read', async () => {
+    const { app, inside } = limitsApp()
+    const { body, read } = pieces(...Array.from({ length: 8 }, () => MIB))
+    expect(await told(stream(app, body, { cookie: ANN.cookie }))).toEqual({
+      ...{ status: 413, body: failure('payload_too_large') },
+    })
+    expect(read()).toBe(RECORD_BATCH_BODY_LIMIT_BYTES + MIB.length)
+    expect(inside()).toBe(0)
+    // and the place is free again
+    const next = send(app, ANN)
+    await settled()
+    expect(inside()).toBe(1)
+    void next
+  })
+
+  it('that says it is too long is refused without a look at it', async () => {
+    const { app } = limitsApp()
+    const { body, read } = pieces(MIB)
+    const long = { 'content-length': String(RECORD_BATCH_BODY_LIMIT_BYTES + 1) }
+    expect((await stream(app, body, { cookie: ANN.cookie, ...long })).status).toBe(413)
+    expect(read()).toBe(0)
+  })
+
+  it('in pieces and small enough is taken as any other', async () => {
+    const { app, inside } = limitsApp()
+    const whole = bodyOf(ANN, BATCH)
+    void stream(app, pieces(whole.slice(0, 30), whole.slice(30)).body, { cookie: ANN.cookie })
+    await settled()
+    expect(inside()).toBe(1)
+  })
+})
+
+describe('requests at the same time', () => {
+  const [batchers, late] = [PEOPLE.slice(0, BATCH_SLOTS.slots), PEOPLE[BATCH_SLOTS.slots] ?? ANN]
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('of one person: some that write one record, and one that writes many', async () => {
+    expect([WRITES_AT_ONCE, BATCHES_AT_ONCE, BATCH_SLOTS.slots]).toEqual([3, 1, 4])
+    const { app, inside } = limitsApp()
+    for (const path of [CREATE, CREATE, CREATE, BATCH]) void send(app, ANN, path)
+    await settled()
+    expect(inside()).toBe(4)
+    expect(await told(send(app, ANN, CREATE))).toEqual(BUSY)
+    expect(await told(send(app, ANN, BATCH))).toEqual(BUSY)
+    // they are counted for each person
+    for (const path of [CREATE, BATCH]) void send(app, BEN, path)
+    await settled()
+    expect(inside()).toBe(6)
+  })
+
+  it('four that write many, whoever sends them; one more waits outside, until one is over', async () => {
+    const { app, inside, letOut } = limitsApp()
+    const open = batchers.map((who) => send(app, who))
+    await settled()
+    expect(inside()).toBe(4)
+    const fifth = send(app, late)
+    await settled()
+    // no scope, and so no connection
+    expect(inside()).toBe(4)
+    // one record is not many
+    void send(app, late, CREATE)
+    await settled()
+    expect(inside()).toBe(5)
+    letOut()
+    expect((await open[0])?.status).toBe(404)
+    await settled()
+    expect(inside()).toBe(5)
+    for (let i = 0; i < 5; i += 1) letOut()
+    expect((await fifth).status).toBe(404)
+  })
+
+  it('one that waits too long is told so, and has written nothing', async () => {
+    vi.useFakeTimers()
+    const { app, inside } = limitsApp()
+    for (const who of batchers) void send(app, who)
+    await vi.advanceTimersByTimeAsync(1)
+    const fifth = told(send(app, late))
+    await vi.advanceTimersByTimeAsync(BATCH_SLOTS.waitMs)
+    expect(await fifth).toEqual(BUSY)
+    expect(inside()).toBe(4)
+  })
+
+  it('whose body does not come take the place of nobody else', async () => {
+    const { app, inside } = limitsApp()
+    for (const { cookie } of batchers) void stream(app, pieces('{"items":[', null).body, { cookie })
+    await settled()
+    void send(app, late)
+    await settled()
+    expect(inside()).toBe(1)
+  })
+})

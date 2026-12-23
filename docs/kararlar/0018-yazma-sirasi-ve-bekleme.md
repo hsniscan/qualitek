@@ -98,6 +98,12 @@ Değiştiren, sıraya girebilmek için veri tabanında **bekler** ve o sürede b
 
 Sayılar tek sabittedir (`CHANGE_SLOTS`, `PROJECT_WAIT`, `QUEUE_PLACES`). Sınırlar süreç başınadır, çünkü havuz da öyledir. En kötü durumda havuzun 10 bağlantısından 5'i beklemeye gider (3 değişiklik, sırada 2 yazan).
 
+### 4. Toplu yazmanın bağlantı payı (5-4a)
+
+Süreç başına aynı anda en çok **4 toplu yazma** çalışır (`BATCH_SLOTS`, `apps/api/src/records/write-routes.ts`). Fazlası bellekte, bağlantı tutmadan bekler; 5 saniyede sırası gelmezse 503 alır ve hiçbir şey yazılmamıştır. Sıra §3'teki kodla tutulur (`createChangeSlots`, kendi yerleriyle); anahtar kişidir, yani aynı projeye yazanlar birbirini beklemez. Yer, gövde okunup denetlendikten sonra istenir: gövdesini yavaş gönderen başkasının yerini tutamaz. Çok kayıt yazan her yeni yol (5-4b, 5-5, İş 8) aynı yerleri kullanır.
+
+Nedeni: 5-4a denetiminde on kişi aynı anda 1.000'er kaynak yazarken başka firmanın 24 okumasından 6'sı, on dört kişide 31'inden 8'i düştü. Bu sınırla aynı deneme (4, 8, 10 ve 14 kişi) başka testler de koşan makinede 19 kez yinelendi: 18'inde hiçbir okuma düşmedi, okuma ortancası 12 ile 440 ms. Makinenin tıkandığı bir koşuda (8 yazma 10,5 sn) 52 okumanın 12'si düştü; sakin makinede yeniden ölçülmelidir. Sekiz ve daha çok yazandan birkaçı yük altında 503 alabilir.
+
 ## Sonuçları
 
 - Bir değiştiren beklerken o projeye **yeni** yazmalar da bekler. Eskiden geçerlerdi. Bekleme, o an süren en uzun yazma kadardır; değiştiren 5 saniyede vazgeçer.
@@ -108,7 +114,7 @@ Sayılar tek sabittedir (`CHANGE_SLOTS`, `PROJECT_WAIT`, `QUEUE_PLACES`). Sını
 - Değişiklikler hiç durmazken uzun yazmalar 5 saniyelik sınıra yaklaşır. Kod denetiminde 8 kişi 700 ms'lik yazma yaparken yazma ortanca 2,2 sn, en çok 5,1 sn sürdü, düşen olmadı. İş 5'in süre ölçümünde bakılır.
 - Kurulum isteği saatlik 20, rol isteği saatlik 60 hakkından birini yer beklemeden önce harcar (`beforeScope`); yer gelmezse 503 alır ve hak geri verilmez.
 - **Aynı kaydın satırını bekleyen yazmalar havuzu yine doldurur.** Bu parça yalnız proje kilidini bellekte bekletir. Denetimde ölçüldü: tek bir kaydın satırı 3 saniye kilitliyken o kayda gelen 30 yazmanın 20'si bağlantı alamadı, başka firmanın 60 okumasından 28'i düştü. Bugün kayıt satırı kilitleyen rota yoktur; İş 5'in ölçütüne yazıldı: kayıt kilidi de bağlantı tutarak uzun beklemez (kısa `lock_timeout` ya da `nowait`, geri al, aynı bekleyiciyle yeniden dene).
-- Uzun süren çok sayıda **çalışan** (kilit beklemeyen) yazma ya da ağır okuma havuzu yine doldurabilir; kişi başına eşzamanlı istek sınırı yalnız rol rotalarındadır (4-6).
+- Uzun süren çok sayıda **çalışan** ağır okuma ya da tekli yazma havuzu yine doldurabilir; toplu yazmayı §4 sınırlar. Dört kişinin uzun toplu yazması başka firmanın toplu yazmasını bekletir, okumasını ve tekli yazmasını bekletmez.
 - Birden çok sunucu sürecinde sınırlar süreç başına ayrı sayılır. Doğruluk etkilenmez: sırayı veri tabanı verir.
 
 ### Ölçümler

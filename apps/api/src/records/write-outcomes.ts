@@ -53,3 +53,5 @@ const WHOLE: Readonly<Record<Whole, ProjectErrorReply>> = {
 export const wholeError = (outcome: Whole): ProjectErrorReply => WHOLE[outcome]
 
 export const ID_TAKEN: ProjectErrorReply = { ok: false, status: 409, code: 'id_taken' }
+/** The id of the request belongs to one that wrote something else: this record was not written. */
+export const REQUEST_TAKEN: ProjectErrorReply = { ok: false, status: 409, code: 'request_taken' }

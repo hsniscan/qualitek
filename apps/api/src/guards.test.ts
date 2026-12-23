@@ -205,11 +205,15 @@ it('the limit of a question about records is 64 KiB (decision 0019 §1)', async 
   const send = async (path: string, bytes: number): Promise<number> =>
     (await call(testApp(), path, { body: { pad: 'a'.repeat(bytes - 10) }, cookie: 'qk_session=x' }))
       .status
-  for (const name of ['query', 'count']) {
+  for (const name of ['query', 'count', 'create']) {
     expect(await send(`${records}/${name}`, 64 * 1024)).toBe(401)
     expect(await send(`${records}/${name}`, 64 * 1024 + 1)).toBe(413)
   }
-  for (const path of [records, `${records}/query/more`, `${records}/queries`])
+  // a path that only begins like it is about something else
+  for (const path of [
+    records.replace('/records/', '/recordsx/'),
+    records.replace('/records/', '/people/'),
+  ])
     expect(await send(path, 8 * 1024 + 1), path).toBe(413)
 })
 

@@ -24,7 +24,11 @@ export interface NewRecord extends SettledRow {
   readonly key: string
 }
 
+/** Own properties only: a field may be called `constructor`, which every object has. */
+const own = <T>(values: Readonly<Record<string, T>>, field: string): T | null =>
+  Object.hasOwn(values, field) ? (values[field] ?? null) : null
+
 export const valueOf = (
   { write, numbers }: Pick<NewRecord, 'write' | 'numbers'>,
   field: string,
-): JsonValue | null => numbers[field] ?? write.data[field] ?? null
+): JsonValue | null => own(numbers, field) ?? own(write.data, field)

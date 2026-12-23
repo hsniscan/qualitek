@@ -12,20 +12,19 @@ import {
   compileRecords,
   createRecords,
   effectiveAccess,
+  IdTakenError,
   recordWriter,
 } from '../../libs/engine/src/index.ts'
-import type { Access, CompiledRecords, RecordModel } from '../../libs/engine/src/index.ts'
+import type { Access, CompiledRecords, Created, RecordModel } from '../../libs/engine/src/index.ts'
 import type { JsonObject } from '../../libs/definition/src/index.ts'
+import { DemoRefused } from './options.ts'
+import type { DemoOptions } from './options.ts'
 import { DEMO_PARTIES, demoWeldLog } from './weld-log.ts'
 import type { DemoParties, DemoRecord, Values } from './weld-log.ts'
 
 /** What the owner of the database does here; a pg client. */
 export interface Owner {
   readonly query: (text: string, values: unknown[]) => Promise<{ rows: unknown[] }>
-}
-
-export class DemoRefused extends Error {
-  override readonly name = 'DemoRefused'
 }
 
 const TYPES = ['wps', 'welder', 'line', 'isometric', 'spool', 'weld'] as const
@@ -37,12 +36,14 @@ interface Project {
   readonly account_id: string
   readonly document: JsonObject
   readonly name: string
+  readonly account: string
 }
 
 async function findProject(owner: Owner, code: string): Promise<Project> {
   const { rows } = await owner.query(
-    `select p.id, p.account_id, p.name, v.document
-       from project p join definition_version v on v.id = p.current_definition_id
+    `select p.id, p.account_id, p.name, a.name as account, v.document
+       from project p join account a on a.id = p.account_id
+                      join definition_version v on v.id = p.current_definition_id
       where (p.code = upper($1) or p.id::text = lower($1)) and p.status = 'active'`,
     [code],
   )
@@ -167,6 +168,10 @@ export function fitted(
   return Object.fromEntries(Object.entries(values).flatMap(fits))
 }
 
+/** The project with its company account: a code alone may be of somebody else's. */
+const titleOf = ({ name, account }: Project): string =>
+  `Firma hesabı / company account: "${account}", proje / project: "${name}"`
+
 export interface Filled {
   readonly project: string
   /** Type -> how many were written. */
@@ -180,6 +185,21 @@ interface Work {
   readonly rights: Rights
   readonly member: Member
   readonly token: Buffer
+}
+
+/** The ids of the records follow from the project, so those of a run that was cut off are in the way of the next. */
+export async function opened(
+  work: Promise<{ readonly value: Created } | null>,
+): Promise<Created | undefined> {
+  try {
+    return (await work)?.value
+  } catch (error) {
+    if (!(error instanceof IdTakenError)) throw error
+    throw new DemoRefused(
+      'Örnek verinin bir bölümü bu projede zaten var: önceki çalıştırma yarıda kalmış. Kayıtlar silinmediği için kalanı ' +
+        'eklenemez; yeni bir proje açıp onu doldurun / part of the sample is there from a run that was cut off: use a new project',
+    )
+  }
 }
 
 async function writeAll(
@@ -202,22 +222,23 @@ async function writeAll(
       person: userId,
       rows: rows.slice(from, from + CHUNK),
     }
-    const done = await runInProjectScope(
-      db,
-      {
-        ...{ tokenHash: token, userId, projectId: project.id },
-        ...({ mode: 'write', projectLock: 'share' } as const),
-      },
-      (tx, scope) => {
-        const access = rights({
-          user_id: userId,
-          role_keys: scope.roleKeys,
-          party_id: scope.partyId,
-        })
-        return createRecords(tx, recordWriter(scope, { access, models }), request)
-      },
+    const created = await opened(
+      runInProjectScope(
+        db,
+        {
+          ...{ tokenHash: token, userId, projectId: project.id },
+          ...({ mode: 'write', projectLock: 'share' } as const),
+        },
+        (tx, scope) => {
+          const access = rights({
+            user_id: userId,
+            role_keys: scope.roleKeys,
+            party_id: scope.partyId,
+          })
+          return createRecords(tx, recordWriter(scope, { access, models }), request)
+        },
+      ),
     )
-    const created = done?.value
     if (created?.outcome !== 'written')
       throw new DemoRefused(`Yazılamadı / not written: ${created?.outcome ?? 'no access'}`)
     const [wrong] = created.refused
@@ -230,11 +251,11 @@ async function writeAll(
   return written
 }
 
-/** `code`: the code of the project, or its id. Refuses a project that has welds. */
+/** Refuses a project that has welds, and one that was not confirmed; then it says which one it is. */
 export async function fillWithDemo(
   owner: Owner,
   db: Kysely<Database>,
-  code: string,
+  { code, confirmed }: DemoOptions,
   today: Date,
 ): Promise<Filled> {
   const project = await findProject(owner, code)
@@ -255,6 +276,10 @@ export async function fillWithDemo(
   if (welds.length > 0)
     throw new DemoRefused('Projede kaynak kaydı var, örnek veri eklenmedi / the project has welds')
   const member = await findWriter(owner, project, opensAll(rights))
+  if (!confirmed)
+    throw new DemoRefused(
+      `${titleOf(project)}\nBu projeye silinemeyen 3.000'den çok uydurma kayıt yazılacak. Doğru projeyse komutun sonuna --yes ekleyin / add --yes to write`,
+    )
   const token = randomBytes(32)
   await owner.query(
     `insert into app_session (user_id, token_hash, expires_at) values ($1, $2, now() + interval '1 hour')`,
@@ -266,7 +291,7 @@ export async function fillWithDemo(
     const written: Record<string, number> = {}
     for (const { type, records } of demoWeldLog(project.id, parties, today))
       written[type] = await writeAll(work, type, records)
-    return { project: project.name, written }
+    return { project: titleOf(project), written }
   } finally {
     await owner.query('update app_session set revoked_at = now() where token_hash = $1', [token])
   }

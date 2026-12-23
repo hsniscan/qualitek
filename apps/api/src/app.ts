@@ -22,6 +22,7 @@ import type { PeopleStore } from './people/people-store.ts'
 import { DatabaseContractError } from './people/rows.ts'
 import { ChangesBusyError, createChangeSlots, type ChangeSlots } from './projects/change-slots.ts'
 import { projectRoutes, type ProjectsDeps } from './projects/routes.ts'
+import { BodyTooLargeError } from './request-body.ts'
 import { routeOf } from './route-label.ts'
 
 export type { AuthDeps } from './auth/routes.ts'
@@ -91,6 +92,7 @@ export function createApp(deps: AppDeps): Hono {
   app.notFound((c) => c.json(fail('not_found'), 404))
 
   app.onError((error, c) => {
+    if (error instanceof BodyTooLargeError) return c.json(fail('payload_too_large'), 413)
     const route = routeOf(c)
     if (error instanceof ServiceBusyError) {
       logger.warn('password hashing busy', { route, status: 503 })
