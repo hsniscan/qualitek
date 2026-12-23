@@ -48,7 +48,7 @@ async function withProbe<T>(ddl: string, check: () => Promise<T>): Promise<T> {
 const exposure = (): Promise<readonly string[]> => appObjectExposureProblems(owner, appUser)
 
 describe('objects other than tables the application role could use (M4)', () => {
-  it('the allowlist holds the six login functions, the five of 0008, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0022 and the label rule; nothing else is exposed', async () => {
+  it('the allowlist holds the six login functions, the five of 0008, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023 and the label rule; nothing else is exposed', async () => {
     expect(Object.keys(APP_OBJECT_ALLOWLIST).toSorted()).toEqual(
       [
         AUTH_FUNCTIONS,

@@ -1,5 +1,5 @@
 // The turn of a write in its project (decision 0018 §2): a shared advisory lock, taken before the
-// project row. Whoever changes the people, the roles or the packages takes it alone (0022), and it
+// project row. Whoever changes the people, the roles or the packages takes it alone (0023), and it
 // is handed out in the order it was asked for, so a change is never passed by a new write.
 //
 // A write does not wait for it with a connection in its hand. It asks once; when the answer is no,

@@ -46,7 +46,7 @@ Satır kilidinin yanına, ondan **önce** alınan bir danışma kilidi (advisory
 - Her kilit ayrı deyimdir; kilitten sonraki yeniden okuma bugünkü gibi yeni görüntüyle yapılır (`READ COMMITTED`, `QK012`).
 - **Birden çok projeyi kilitleyen çıkarma, beklemeleri toplar.** Kilitler sırayla beklenir: süre, proje başına o an süren bir yazma kadardır ve toplamı deyim sınırına (5 saniye) sığmalıdır. Denetimde 10 projede ikişer yazanla ölçüldü: 200 ms'lik yazmada 1,1 ile 1,6 sn, 500 ms'de 2,6 ile 3,8 sn, 1 saniyelik yazmada üç denemenin üçü de süre aşımıyla (503) bitti.
 
-Dört işlev tek göçte (`0022_project_turn.sql`) son hallerinden yeniden tanımlanır; kilit satırları dışında gövdeleri değişmez. Bu dört işlevi yeniden yazan başka bir göç aynı anda yazılmaz.
+Dört işlev tek göçte (`0023_project_turn.sql`) son hallerinden yeniden tanımlanır; kilit satırları dışında gövdeleri değişmez. Bu dört işlevi yeniden yazan başka bir göç aynı anda yazılmaz.
 
 ### 2. Yazan, bağlantı tutarak beklemez
 
