@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url'
 import { composeFixture, edited, editedFile } from '@qualitek/definition/testing'
 import type { FixtureOp, PackageFiles } from '@qualitek/definition/testing'
 import type { JsonObject } from '@qualitek/definition'
-import { compileAccess, effectiveAccess, rowMarks, rowParties } from '../src/index.ts'
+import { rowMarks } from '../src/access/row-marks.ts'
+import { rowParties } from '../src/access/row-parties.ts'
+import { compileAccess, effectiveAccess } from '../src/index.ts'
 import type {
   Access,
   AccessPerson,
