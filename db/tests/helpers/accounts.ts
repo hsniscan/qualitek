@@ -20,11 +20,12 @@ export const ACCOUNT_FUNCTIONS: Readonly<Record<string, string>> = {
   app_account_can_create: 'p_token_hash bytea',
 }
 
-/** Private helpers of 0008 and 0025: neither the application nor PUBLIC may run them. */
+/** Private helpers of 0008 and 0027: neither the application nor PUBLIC may run them. */
 export const ACCOUNT_HELPERS: Readonly<Record<string, string>> = {
   app_session_user_id: 'p_token_hash bytea',
   app_can_see_project: 'p_user uuid, p_project_id uuid',
-  app_account_cap: '',
+  app_account_cap: 'p_user uuid',
+  app_project_cap: 'p_account uuid',
 }
 
 /** The pure label rule of 0008: the application may run it (CHECK constraints call it). */
@@ -40,9 +41,9 @@ export const OWNER_CANNOT_BYPASS = 'QK011'
  */
 export const READ_COMMITTED_REQUIRED = 'QK012'
 
-/** The cap of app_account_cap (0025, decision 0017 §8); it was 3 in 0010. */
+/** The ordinary cap of app_account_cap (0025, 0027, decision 0017 §8); it was 3 in 0010. */
 export const ACCOUNTS_PER_USER = 1
-/** The cap written in 0010 (decision 0011, "Sonradan karara bağlananlar" 4). */
+/** The ordinary cap of app_project_cap (0010, 0027; decision 0011, "Sonradan karara bağlananlar" 4). */
 export const PROJECTS_PER_ACCOUNT = 10
 
 export interface User {

@@ -273,8 +273,7 @@ describe('catalog (group 7)', () => {
           definer: false,
           app: false,
           pub: false,
-          // The cap is a number written in its function; the others read tables.
-          vol: proname === 'app_account_cap' ? 'i' : 's',
+          vol: 's',
         })),
     )
     const label = await owner.query<{ definer: boolean; pub: boolean; vol: string }>(
@@ -292,7 +291,7 @@ describe('catalog (group 7)', () => {
         where pronamespace = 'public'::regnamespace and proname = any($1::text[])`,
       [[...Object.keys(ACCOUNT_FUNCTIONS), ...Object.keys(ACCOUNT_HELPERS), 'qualitek_label_ok']],
     )
-    expect(r.rows).toHaveLength(10)
+    expect(r.rows).toHaveLength(11)
   })
 
   it('the writers are VOLATILE, the readers STABLE', async () => {
