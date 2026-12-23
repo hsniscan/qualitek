@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { CHECKER_ROLE, CREW_ROLE, DOC, ITEM, NOTE, projectRoles } from '../test/roles-fixtures.ts'
+import {
+  CHECKER_ROLE,
+  CREW_ROLE,
+  DOC,
+  field,
+  ITEM,
+  NOTE,
+  part,
+  projectRoles,
+} from '../test/roles-fixtures.ts'
 import {
   actionsOf,
   countFields,
@@ -8,6 +17,7 @@ import {
   pathsOf,
   rightsOf,
   sees,
+  unseenTarget,
   waitsForUpdate,
   withAction,
   withModule,
@@ -155,5 +165,27 @@ describe('actions and modules', () => {
     const title = fieldOf('title')
     const both = withWritten(narrow, 'doc', title, { part: title, on: false })
     expect(countFields(both, DOC)).toEqual({ hidden: 2, readOnly: 1 })
+  })
+})
+
+describe('a link to records the role does not see', () => {
+  const inside = part('about.pages', 'Sayfa')
+  const about = field('about', 'İlgili not', { kind: 'link', to: 'note', parts: [inside] })
+  const blind = withAction(checker, NOTE, 'read', false)
+
+  it('is known by its target, for what is kept with the link as well', () => {
+    expect(unseenTarget(blind, about, about)).toBe('note')
+    expect(unseenTarget(blind, about, inside)).toBe('note')
+    expect(unseenTarget(checker, about, about)).toBeNull()
+    expect(unseenTarget(blind, fieldOf('title'), fieldOf('title'))).toBeNull()
+  })
+
+  it('needs seeing them alone, not the module they are in', () => {
+    const closed = withModule(checker, 'store', false)
+    expect(unseenTarget(closed, about, about)).toBeNull()
+  })
+
+  it('keeps the right that is saved', () => {
+    expect(writes(blind, 'doc', about)).toBe(true)
   })
 })

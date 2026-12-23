@@ -123,6 +123,16 @@ export function writes(rights: Rights, type: string, field: FieldPart): boolean 
 export const waitsForUpdate = (rights: Rights, type: string, { writers }: FieldPart): boolean =>
   writers === 'listed' && !actionsOf(rights, type).includes('update')
 
+/**
+ * The table a link points to, when the role does not see its records: there is nothing to choose then,
+ * and nothing of the link can be changed. The right itself stays as it is saved; it counts again as
+ * soon as the records are seen, for which their module is not needed (decision 0014, section 15).
+ */
+export function unseenTarget(rights: Rights, field: Field, part: FieldPart): string | null {
+  const target = part.to ?? field.to
+  return target === null || actionsOf(rights, target).includes('read') ? null : target
+}
+
 export function withWritten(
   rights: Rights,
   type: string,

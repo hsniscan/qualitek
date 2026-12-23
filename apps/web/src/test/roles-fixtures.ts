@@ -20,6 +20,7 @@ export const part = (path: string, tr: string, over: Partial<Part> = {}): Part =
   label: label(tr),
   builtIn: null,
   kind: 'value',
+  to: null,
   writers: 'role',
   alwaysSeen: false,
   parts: [],
