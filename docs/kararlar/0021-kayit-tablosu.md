@@ -20,7 +20,7 @@ Okuma yolu karar 0019'dadır (rota 1, 2, 4) ve burada yinelenmez. Bu karar onun 
 - NDT sütunlarını raporlardan dolduran hesap **öne alınmaz**, Faz 2'de kalır. Sütunlar yerinde durur, neden boş oldukları başlıkta yazar.
 - NDT oranlarının kural sayfası ayarlanabilir olmalıdır (karar 0022 §7). Kurallar Faz 2'ye kadar uygulanmaz; sayfa bunu üstünde söyler (§4, "Henüz çalışmayan parçalar").
 
-**Sayılarla paket.** `piping` 1.3.0 taslağından sayıldı; son satır karar 0022'nin (1.4.0) sütun listesinden hesaplandı:
+**Sayılarla paket.** `piping` 1.3.0 taslağından sayıldı; 1.4.0 satırı paketten sayıldı (24 Aralık 2026); son satır karar 0022'nin (1.5.0) sütun listesinden hesaplandı:
 
 | Tablo | Sütun | Faz 1'de boş kalan |
 | --- | --- | --- |
@@ -28,7 +28,8 @@ Okuma yolu karar 0019'dadır (rota 1, 2, 4) ve burada yinelenmez. Bu karar onun 
 | NDT listesi | 53 | 40 |
 | Test paketleri | 29 | 21 |
 | Öteki 27 tablo | en çok 16 | en çok 5 |
-| **Weld log, 1.4.0** (dokuz yöntem, "Zorunlu" işareti, VT üçlüsü) | **yaklaşık 100** | **yaklaşık 43** |
+| Weld log, 1.4.0 (`summary` ile / bütün alanlar) | 56 / 103 | 48 |
+| **Weld log, 1.5.0** (dokuz yöntem, "Zorunlu" işareti, VT üçlüsü) | **yaklaşık 100** | **yaklaşık 43** |
 
 Son sütun önemlidir. NDT yöntemlerinin talep, rapor, tarih, sonuç ve tamir boyu sütunları raporlardan **toplanan** değerdir ve onları Faz 2 hesaplar (karar 0019 §2). Proje sahibinin ayrıntılı görmek istediği sütunların neredeyse hepsi, tablo ilk açıldığında boş olacaktır; bunu bilerek kabul etti. Tablonun işi boşluğu yanlış okutmamaktır.
 
@@ -118,7 +119,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 
 **İki katlı başlık.** Üst başlık alan grubunun öğesinden ("RT", "1. taraf") ve bağın yer adlarından ("Kök") gelir; birleşik adı yalnız `placeNames` ve onun grup karşılığı üretir. Üst başlık, kapladığı sütunlar ekrandayken dondurulmuş bölümün hemen sağında **durur**, sütunlarıyla birlikte kayıp gitmez. Prototipte denendi (`kayarken.png`). Üst başlık yalnız yan yana duran sütunları kaplar (`docs/03`, "Yerlerin adları").
 
-**Gözle muayene (VT)** tanımda grup değil, üç düz alandır. Üst başlığını ve NDT sütunlarının açık gelmesini karar 0022 §9 (1.4.0) getirir: görünümde `{ "heading": …, "columns": [{ "field", "short" }] }` biçimi ve weld log'da `summary` yerine bütün alanlar. Tablo onu da aynı üst başlık olarak çizer: üst başlığın altında kısa ad ("Rapor no"), sütun tek başına anıldığında tam ad ("Gözle muayene rapor no").
+**Gözle muayene (VT)** tanımda grup değil, üç düz alandır. Üst başlığını ve NDT sütunlarının açık gelmesini karar 0022 §9 (1.5.0) getirir: görünümde `{ "heading": …, "columns": [{ "field", "short" }] }` biçimi ve weld log'da `summary` yerine bütün alanlar. Tablo onu da aynı üst başlık olarak çizer: üst başlığın altında kısa ad ("Rapor no"), sütun tek başına anıldığında tam ad ("Gözle muayene rapor no").
 
 **`summary` yazan grup daraltılmış açılır** (karar 0003); üst başlığındaki düğme bütün alanlarını açar ve kapatır. İlk tablo 1.3.0 ile açıldığı için NDT yöntemleri orada böyledir: her yöntemde oran ve sonuç, basınca kalanı. Açık ya da kapalı oluşu kişisel düzende durur (6-2). **Bir sütunu gizlemek başka sütun açmaz:** kişi daraltılmış grubun özet alanlarının hepsini gizlerse grup daraltılmış kalır ve tabloda görünmez; panelden (ya da "Sütuna git" ile) açılır.
 

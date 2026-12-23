@@ -17,21 +17,21 @@ const words = (text: string): readonly string[] => text.split(' ')
 const each = (items: string, fields: string): readonly string[] =>
   words(items).flatMap((item) => words(fields).map((field) => `${item}.${field}`))
 
-// the summary (percent, result) first, then by id
-const PLAIN = 'requirement_percent result defect report report_date request'
-const MEASURED = 'requirement_percent result defect defect_length_mm defect_type'
+// the summary (rate, result) first, then by id
+const PLAIN = 'group_rate result defect group_rule report report_date request'
+const MEASURED = 'group_rate result defect defect_length_mm defect_type'
 
-/** Everything the weld log has: 86 columns. */
+/** Everything the weld log has: 103 columns. */
 const WHOLE = [
   ...words('company area line iso iso.revision spool weld_no weld_type location size_inch'),
   ...words('thickness_mm piping_class fluid_code'),
   ...each('side_1 side_2', 'heat_no item_code material_grade material_type'),
   ...words('fitup_date weld_date wps'),
   ...[0, 1, 2, 3].map((n) => `welders[${String(n)}]`),
-  ...words('vt_result inspection_state'),
-  ...each('pt', PLAIN),
-  ...each('rt', `${MEASURED} film_no report report_date request`),
-  ...each('paut', `${MEASURED} report report_date request`),
+  ...words('vt_rate vt_result inspection_state'),
+  ...each('mt_pt', PLAIN),
+  ...each('rt', `${MEASURED} film_no group_rule report report_date request`),
+  ...each('ut paut', `${MEASURED} group_rule report report_date request`),
   ...each('pmi ferrite pwht ht', PLAIN),
   ...words('rt_category test_package test_package.test_release_date test_package.test_date'),
   ...words('noi_no noi_date noi_result cancel_flag cancel_reason'),
@@ -61,7 +61,7 @@ const WELD_LOG: Readonly<Record<string, readonly string[] | null>> = {
 describe('the weld log of the ready roles', () => {
   it('is written down for every role', () => {
     expect(Object.keys(WELD_LOG).sort()).toEqual(Object.keys(definition['roles'] as object).sort())
-    expect(WHOLE).toHaveLength(86)
+    expect(WHOLE).toHaveLength(103)
   })
 
   it.each(Object.entries(WELD_LOG))('%s', (role, expected) => {
@@ -72,7 +72,16 @@ describe('the weld log of the ready roles', () => {
     const text = JSON.stringify(tableOf('weld_log_grid', 'ndt_contractor'))
     const closed = [
       ...['welder', 'Welder', 'Root', 'Cap', 'wps', 'WPS', 'Test package', 'test_package', 'RT'],
-      ...['requirement_percent', 'NDT', 'acc_rej', 'Accepted', 'rt_categories', 'Penalty'],
+      ...[
+        'group_rate',
+        'group_rule',
+        'vt_rate',
+        'NDT',
+        'acc_rej',
+        'Accepted',
+        'rt_categories',
+        'Penalty',
+      ],
       ...['heat_no', 'cancel', 'Cancel', 'Welded', 'inspection', 'fluid', 'Revision', 'later'],
     ]
     expect(closed.filter((word) => text.includes(word))).toEqual([])
@@ -85,14 +94,16 @@ describe('the weld log of the ready roles', () => {
     })
   })
 
-  it('leaves 41 columns empty until the second phase, and offers none of them to a filter', () => {
+  it('leaves 48 columns empty until the second phase, and offers none of them to a filter', () => {
     const table = tableOf('weld_log_grid', 'qc_engineer')
     const later = table?.columns.filter((column) => column.later !== undefined) ?? []
-    expect(later).toHaveLength(41)
+    expect(later).toHaveLength(48)
     expect(later.filter(({ sort, filter }) => sort === true || filter === true)).toEqual([])
     expect(table?.filters).toEqual(['company', 'area', 'weld_date', 'test_package', 'welders'])
     // "Waiting for RT" would call a weld waiting that has its film
-    expect(table?.saved.map(({ label }) => label['tr'])).toEqual(['Welded'])
+    expect(table?.saved.map(({ label }) => label['tr'])).toEqual([
+      ...['Welded', 'Kuralı olmayan kaynaklar'],
+    ])
   })
 
   it('has the welders under "Root" and "Cap", two under each', () => {

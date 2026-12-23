@@ -129,7 +129,7 @@ const ROW_CASES: readonly DefinitionCase[] = [
     [
       'row_item_only_in_one',
       `${ROW}.cancel_reason`,
-      "'{method}.requirement_percent' and 'cancel_reason' have to name '{method}' both or neither",
+      "'{method}.group_rate' and 'cancel_reason' have to name '{method}' both or neither",
     ],
   ),
   writeCase(
@@ -185,11 +185,11 @@ const ROW_CASES: readonly DefinitionCase[] = [
   ),
   writeCase(
     ['w8_row_target_is_set', 'rate_lookup writes the rate twice'],
-    withRow({ '{method}.requirement_percent': 'visual' }),
+    withRow({ '{method}.group_rate': 'visual' }),
     [
       'row_target_is_set',
-      `${ROW}.{method}.requirement_percent`,
-      "'{method}.requirement_percent' is written by 'set'",
+      `${ROW}.{method}.group_rate`,
+      "'{method}.group_rate' is written by 'set'",
     ],
   ),
   {

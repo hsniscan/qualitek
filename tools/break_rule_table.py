@@ -1,5 +1,6 @@
 """Break cases of rule tables: how a rule finds and writes rows of one, and the sentence that says a row (decision 0023
-§3 to §5). break_tests.py runs them; the TypeScript cases are in libs/definition/src/testing/."""
+§3 to §5), and the sections of its form that come folded. break_tests.py runs them; the TypeScript cases are in
+libs/definition/src/testing/."""
 from __future__ import annotations
 
 from typing import Callable
@@ -27,7 +28,7 @@ def rate_table(d):
         "on": ["create", "update:weld_type", "update:size_inch"],
         "lookup": {"table": "rate_rule", "prefer": "highest", "match": [
             {"field": "weld_type", "in": "types"}, {"field": "size_inch", "from": "size_min", "to": "size_max"}]},
-        "do": [{"set": "{method}.requirement_percent", "to": "lookup.{method}.percent"}]}
+        "do": [{"set": "{method}.group_rate", "to": "lookup.{method}.percent"}]}
     d["rules"].insert(0, rule)  # first: its place does not depend on how many rules the packages have
     reads_as = {
         "parts": [
@@ -264,7 +265,7 @@ def w7_row_derived_target(d):
 
 
 def w8_row_target_is_set(d):
-    with_row(d, {"{method}.requirement_percent": "visual"})
+    with_row(d, {"{method}.group_rate": "visual"})
     return "rate_lookup writes the rate twice"
 
 
@@ -364,7 +365,44 @@ def u16_reads_as_group_field(d):
     return "rate_rule_form has no text for a method with a note and no rate"
 
 
-def ok_rule_table(d):  # positive: all three ways to match, a short name, a sentence without values, a language of nobody
+def f1_folded_without_label(d):  # decision 0023 §3: sections that come folded
+    rate_table(d)
+    sections(d).append({"folded": True, "fields": ["remark"]})
+    return "rate_rule_form folds a section whose button would say nothing"
+
+
+def f2_folded_required(d):
+    rate_table(d)[0]["remark"]["required"] = True
+    sections(d).append({"label": LABEL, "folded": True, "fields": ["remark"]})
+    return "rate_rule_form folds away a field that is required"
+
+
+def f3_folded_required_group(d):
+    rate_table(d)
+    d["record_types"]["rate_rule"]["field_groups"]["rates"]["fields"]["percent"]["required"] = True
+    sections(d)[0]["fields"].pop()
+    sections(d).append({"label": LABEL, "folded": True, "fields": ["group:rates"]})
+    return "rate_rule_form folds away a group with a required field"
+
+
+def f4_folded_all(d):
+    rate_table(d)
+    sections(d)[0].update(label=LABEL, folded=True)
+    return "rate_rule_form has only folded sections"
+
+
+def f5_folded_false(d):
+    rate_table(d)
+    sections(d)[0]["folded"] = False
+    return "a section of rate_rule_form says folded: false"
+
+
+def sections(d) -> list[dict]:
+    return d["views"]["rate_rule_form"]["sections"]
+
+
+# positive: all three ways to match, a short name, a sentence without values, a language of nobody, a folded section
+def ok_rule_table(d):
     rule = with_row(d, {"{method}.rule": "rule_no"})
     fields, reads_as = d["record_types"]["rate_rule"]["fields"], d["views"]["rate_rule_form"]["reads_as"]
     d["option_lists"]["weld_types"]["items"][0]["short"] = {"tr": "BW", "en": "BW"}
@@ -376,6 +414,7 @@ def ok_rule_table(d):  # positive: all three ways to match, a short name, a sent
     rule["do"].append({"set": "visual_rate", "to": "lookup.visual", "row": {"visual_rule": "rule_no"}})
     reads_as["parts"] += [{"texts": [{"tr": "{scope}", "en": "{scope}", "de": "{kind}"}]},
                           {"texts": [{"tr": "{wall_min} mm ve ustunde", "en": "{wall_min} mm and over"}]}]
+    sections(d).append({"label": LABEL, "folded": True, "fields": ["remark"]})
     d["views"]["rate_rule_short"] = {**d["views"]["rate_rule_form"], "reads_as": {"parts": reads_as["parts"]}}
     return "rate_lookup finds rows by equal, listed and ranged criteria and prefers the highest rate, with its rule"
 
@@ -426,16 +465,21 @@ RULE_TABLE_EXPECT: dict[Callable, str] = {
     q30_lookup_write_type: "rules.rate_lookup.do[0].to: 'lookup.remark' (text) cannot be written into 'size_inch' (number in 'in')",
     q31_lookup_write_several: "rules.rate_lookup.do[1].to: 'lookup.types' holds several values and cannot be written into 'weld_type', which holds one",
     w1_row_without_value: "rules.rate_lookup.do[0].row: needs a value of the row in 'to' ('lookup.<field>')",
-    w2_row_item_only_in_value: "rules.rate_lookup.do[0].row.cancel_reason: '{method}.requirement_percent' and 'cancel_reason' have to name '{method}' both or neither",
+    w2_row_item_only_in_value: "rules.rate_lookup.do[0].row.cancel_reason: '{method}.group_rate' and 'cancel_reason' have to name '{method}' both or neither",
     w3_row_item_lists: "rules.rate_lookup.do[0].row.{method}.rule_no: 'set' repeats over 'ndt_methods', '{method}.rule_no' over 'joint_sides'",
     w4_row_kind: "rules.rate_lookup.do[0].row.{method}.rule: 'visual' (number in '%') cannot be written into '{method}.rule' (text)",
     w5_row_unknown_row_field: "rules.rate_lookup.do[0].row.{method}.rule: 'rule_noo' is not a field of 'rate_rule' (path 'rule_noo')",
     w6_row_unknown_target: "rules.rate_lookup.do[0].row.{method}.rulee: no field-group field 'rulee' for item '{method}' in record type 'weld'",
     w7_row_derived_target: "rules.rate_lookup.do[0].row.{method}.result: cannot set derived field '{method}.result'",
-    w8_row_target_is_set: "rules.rate_lookup.do[0].row.{method}.requirement_percent: '{method}.requirement_percent' is written by 'set'",
+    w8_row_target_is_set: "rules.rate_lookup.do[0].row.{method}.group_rate: '{method}.group_rate' is written by 'set'",
     w9_row_empty: "do/0/row: {} should be non-empty",
     w10_row_cycle: "rules trigger each other in a cycle",
     u14_reads_as_one_end: "views.rate_rule_form.reads_as.parts[1]: no text says exactly 'size_max'; a record with a value only there could not be said",
     u15_reads_as_both_ends: "views.rate_rule_form.reads_as.parts[1]: no text says exactly 'size_min', 'size_max'; a record with a value only there could not be said",
     u16_reads_as_group_field: "views.rate_rule_form.reads_as.values[1]: no text says exactly 'note'; a record with a value only there could not be said",
+    f1_folded_without_label: "views.rate_rule_form.sections[1]: a folded section needs a label; its button says it",
+    f2_folded_required: "views.rate_rule_form.sections[1]: 'remark' is required and cannot be folded away",
+    f3_folded_required_group: "views.rate_rule_form.sections[1]: 'percent' is required and cannot be folded away",
+    f4_folded_all: "views.rate_rule_form.sections: every section is folded; one has to be open",
+    f5_folded_false: "sections/0/folded: True was expected",
 }

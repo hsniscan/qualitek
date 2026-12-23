@@ -116,9 +116,9 @@ NDT modülü altı sayfadır ve şu zinciri yönetir: kural gereken yüzdeyi bel
 
 | Kimlik | Sayfa | Gereksinim |
 | --- | --- | --- |
-| ND-1 | NDT Rules Panel | Kural, boru sınıfı ve akışkan kodu birleşimi için bir NDT yöntemi ve yüzdesi tanımlar; isteğe bağlı olarak kaynak tipine göre daraltılır (BW, FW, SW, LET ve diğerleri). |
+| ND-1 | NDT Rules Panel | Kural, hangi kaynaklarda her NDT yönteminin yüzde kaç uygulanacağını tanımlar. Ölçütleri isteğe bağlıdır: kaynak tipi, çap ve et kalınlığı aralığı, boru sınıfı, akışkan; boş ölçüt bütün kaynaklara uyar (karar 0023). |
 | ND-2 | NDT Rules Panel | Kurallar yeni eklenen kaynağa otomatik uygulanır; mevcut kaynaklara kural bazında toplu uygulanır ve etkilenen kaynak sayısı gösterilir. |
-| ND-3 | NDT Backlog | Bekleyen iş RT, PT ve HT için ayrı sekmelerde hesaplanır: firma bazında gereken yüzde, kaynatılan adet, raporlanan adet, yukarı yuvarlanmış gereken adet ve fark. |
+| ND-3 | NDT Backlog | Bekleyen iş RT, MT/PT ve HT için ayrı sekmelerde hesaplanır: firma bazında gereken yüzde, kaynatılan adet, raporlanan adet, yukarı yuvarlanmış gereken adet ve fark. |
 | ND-4 | NDT Backlog | RT bekleyen işi dört kategoriye ayrılır: kaynakçı üretim RT’si, ceza, tamir ve süreç. Süreç, şartname ve prosedürün istediği yüzdedir (örneğin %10). Kaynakçı üretim RT’si her kaynakçının ilk kaynaklarına yapılan %100 kontroldür ve süreç yüzdesine sayılmaz. Her kaynak için test paketi, paket durumu ve bekleme nedeni görünür. |
 | ND-5 | NDT Requests | Talep bir yöntem için bir grup kaynağı toplar. Dört açma yolu vardır: bekleyen işten otomatik, elle, ceza talebi ve üretim kaynağı talebi. |
 | ND-6 | NDT Requests | Talep listesi numara, yöntem, tarih, kaynak sayısı ve durum gösterir; talebin kaynakları görüntülenir ve talep tarihi düzeltilebilir. |

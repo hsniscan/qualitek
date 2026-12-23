@@ -6,7 +6,7 @@ Belge iki bölümdür: **bugün yapılan** (boş gelen sayfa, elle kural) ve **s
 
 ## Bugün paketlerde ne var
 
-Boru paketi 1.3.0'da sayfa ve tablo vardır (`ndt_rules_grid`, `ndt_rule`) ve boş gelir. Bugünkü haliyle istenen kural yazılamaz:
+Bu bölüm 1.3.0'ı anlatır; 1.4.0 §4'tedir. Boru paketi 1.3.0'da sayfa ve tablo vardır (`ndt_rules_grid`, `ndt_rule`) ve boş gelir. O haliyle istenen kural yazılamaz:
 
 - Boru sınıfı ve akışkan **zorunlu** ve tek seçimlidir: "bütün sınıflarda" denemez.
 - Kaynak tipi tek seçimlidir: "BW ve GW" iki satır olur ve iki ayrı grup sayılır.
@@ -69,6 +69,8 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 ### 4. Tanım değişiklikleri (`piping` 1.4.0)
 
+**1.4.0 yalnız bu bölümdür** (24 Aralık 2026). Karar 0022'nin muayene ayrıntısı, "Zorunlu" işareti, flanş, tork, tamir ve sayım işleri 1.5.0'dadır.
+
 ```json
 "lookup": { "table": "ndt_rule", "prefer": "highest", "match": [
   { "field": "weld_type",    "in": "weld_types" },
@@ -76,13 +78,21 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
   { "field": "thickness_mm", "from": "thickness_min", "to": "thickness_max" },
   { "field": "piping_class", "in": "piping_classes" },
   { "field": "fluid_code",   "in": "fluid_codes" } ] },
-"do": [ { "set": "{method}.group_rate", "to": "lookup.{method}.percent" },
+"do": [ { "set": "{method}.group_rate", "to": "lookup.{method}.percent",
+          "row": { "{method}.group_rule": "rule_no" } },
         { "set": "vt_rate", "to": "lookup.vt_rate" } ]
 ```
 
 - Şemada: `match` biçimleri; `prefer` (her yazılan değer için ayrı sorulur, boş değer aday değildir); `lookup.{method}` yolu; `empty_label`, `reads_as`, seçeneğin kısa adı. İki doğrulayıcı ve `docs/03` ile birlikte.
 - `ndt_rule`: yukarıdaki alanlar; oranlar `ndt_methods` üstünde alan grubu (`rates`), VT ayrı alan; anahtar `rule_no`. `ndt_rule_import` yeni sütunlara göre yazılır. Kuralın `on` listesi her ölçütün değişmesini sayar.
 - **Denendi:** alanlar geçici bir tanımda yazıldı. Kayıt modeli türü yazılabilir buldu, sayfanın tanımı bütün sütunları verdi. Doğrulayıcının itirazı yalnız `ndt_requirement` kuralının `lookup` yazımınaydı. Şema eki, `empty_label` ve `reads_as` ile birlikte NK-1'de yazıldı ve uydurma bir kural tablosuyla sınandı; paketin alanları 1.4.0 ile gelir.
+- **1.4.0'da yazılan** (24 Aralık 2026):
+  - `ndt_methods`: `pt` yerine `mt_pt`, yeni `ut`; sıra pencereninkidir (MT/PT, RT, UT, PAUT, PMI, ferrit, ısıl işlem, sertlik) ve her yöntemin kısa adı vardır. Kaynak tiplerinin de kısa adı vardır.
+  - Kaynakta `requirement_percent` yerine `group_rate`, yanında `group_rule`, ayrıca `vt_rate` (varsayılan 100). İki oranı kalite ve kaynak mühendisi yazar; kuralın numarasını hiç kimse elle yazmaz (`editable_by: []`).
+  - **LET'te çap:** ayrı alan yoktur. Kaynağın `size_inch` alanı LET'te branşın çapıdır; bunu alanın ve kuraldaki iki ucun yardım metni söyler.
+  - **"Kuralı olmayan kaynaklar":** hiçbir yöntemde kural numarası olmayan kaynaklar. VT ayrı olduğu için sayılmaz.
+  - `ndt_rule_form`: ölçütler ve ilk beş yöntem açık; "Öteki yöntemler" ve "Not ekle" katlı gelir (`folded`; kuralları `docs/03`, "Katlı gelen bölüm").
+  - **Ters aralık ve "en az bir oran"** ayrıca yazılmaz: `lookup` içindeki `from` ile `to` ve `do` içinde okunan `lookup.` değerleri zaten söyler. İkinci kez denetim kuralı olarak yazılsaydı iki yer birbirinden ayrılabilirdi.
 - **Ölçütler 1.5.0'dan 1.4.0'a alınır.** Sonraya bırakılsaydı 1.4.0 ile kurulan projede çap yazılamaz ve sonradan da eklenemezdi: kurulu proje yükselmez.
 
 **Karar 0022'de değişenler:** aralığın alt ucu da **dahildir** ("2 inç ve üstü"; sınırda iki kural uyarsa yüksek oran geçer); kural numarası `NDT-001`; VT için ikinci tanım kuralı gerekmez; ölçütler ve eşleşme 1.4.0'dadır; hazır kurallar hiçbir sürümde değildir.
@@ -91,7 +101,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 | Parça | İçerik | Beklediği |
 | --- | --- | --- |
-| **NK-1 Tanım** | §4: şema, iki doğrulayıcı, 1.4.0'ın kural bölümü | 4-1c-a; 1.4.0'ın geri kalanıyla aynı sürüm |
+| **NK-1 Tanım** | §4: şema, iki doğrulayıcı; `piping` 1.4.0 (yalnız kurallar) | Yok; 4-1c 1.5.0'a kaldı |
 | **NK-2 Sayfa ve ekleme** | Boş ve dolu sayfa, ekleme penceresi, cümle, telefon | NK-1, 6-1c-1 (o da 5-3b ve 5-4a'yı bekler); 6-3a'dan yalnız "bu alanı kim yazar" bilgisi (S1) |
 | **NK-3 Değiştirme, silme, geri alma** | Aynı pencere; satır menüsü | NK-2, 5-4b; geri alma 5-5 |
 | **NK-4 Oranı kaynağa yaz** | Aşağıda | NK-1, 6-1c-1, 5-4b, 5-5 |

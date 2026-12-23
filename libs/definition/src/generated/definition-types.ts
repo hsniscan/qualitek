@@ -692,6 +692,8 @@ export type ViewForm = ViewCommon & {
   readonly record_type: Id
   readonly sections: readonly {
     readonly label?: Label
+    /** Few records need it: a button with the label of the section stands for it until it is pressed, so it has a label, no field that is required, and another section of the form is open. */
+    readonly folded?: true
     readonly fields: readonly Column[]
   }[]
   readonly mobile?: boolean

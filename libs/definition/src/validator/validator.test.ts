@@ -165,24 +165,24 @@ describe('value types (known limit a)', () => {
 
   it('reports mismatches with the field type', () => {
     expect(lines(filter({ field: 'created_at', gte: 'yesterday' }))).toEqual([
-      "[ref] views.weld_log_grid.saved_filters[2].gte: text value 'yesterday' is not a date or date-time (ISO 8601)",
+      "[ref] views.weld_log_grid.saved_filters[3].gte: text value 'yesterday' is not a date or date-time (ISO 8601)",
     ])
     expect(lines(filter({ field: 'size_inch', is: 'today' }))).toEqual([
-      "[ref] views.weld_log_grid.saved_filters[2].is: 'today' does not match the field's type (number)",
+      "[ref] views.weld_log_grid.saved_filters[3].is: 'today' does not match the field's type (number)",
     ])
     expect(lines(filter({ field: 'is_repair', is: 1 }))).toEqual([
-      "[ref] views.weld_log_grid.saved_filters[2].is: number value does not match the field's type (boolean)",
+      "[ref] views.weld_log_grid.saved_filters[3].is: number value does not match the field's type (boolean)",
     ])
     expect(lines(filter({ field: 'weld_no', is: true }))).toEqual([
-      "[ref] views.weld_log_grid.saved_filters[2].is: boolean value does not match the field's type (text)",
+      "[ref] views.weld_log_grid.saved_filters[3].is: boolean value does not match the field's type (text)",
     ])
     expect(
       lines(filter({ field: 'size_inch', in: 'settings.client_hold_piping_classes' })),
     ).toEqual([
-      "[ref] views.weld_log_grid.saved_filters[2].in: setting of type 'text_list' does not match the field's type (number) with 'in'",
+      "[ref] views.weld_log_grid.saved_filters[3].in: setting of type 'text_list' does not match the field's type (number) with 'in'",
     ])
     expect(lines(filter({ field: 'size_inch', in: 'settings.continuity_days' }))).toEqual([
-      "[ref] views.weld_log_grid.saved_filters[2].in: setting of type 'integer' does not match the field's type (number) with 'in'",
+      "[ref] views.weld_log_grid.saved_filters[3].in: setting of type 'integer' does not match the field's type (number) with 'in'",
     ])
   })
 })

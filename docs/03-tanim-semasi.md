@@ -234,14 +234,14 @@ Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visib
 
 **Anahtar ve eski adlar.** `key`, kaydı insanların tanıdığı alanlardır ve proje içinde benzersizdir. Anahtarda firma alanı da olabilir: WPS ve PQR'ın anahtarı numara ile sahibidir (`["wps_no", "owner"]`), bu yüzden iki firmanın belgesi aynı numarayı taşıyabilir ve görünen ad firmayı da yazar ("WPS-001 / firma adı"; karar 0020 §2). Motor ayrıca her kayda değişmeyen bir iç kimlik verir; bağlantılar bu iç kimliğe yapılır. Bu sayede revizyonda bir kaynağın numarası değiştiğinde bağlı NDT raporları ve muayeneler kopmaz. `key_history: true` ise eski anahtar değerleri kayıtta saklanır, ekranda “önceki numaralar” olarak görünür ve arama eski numarayı da bulur (IS-7).
 
-**Alan grubu.** Aynı alanların bir listenin her öğesi için yinelenmesi tek kez tanımlanır. Aşağıdaki tanım, NDT yöntemleri listesindeki her yöntem için altı alan üretir (`rt.requirement_percent`, `pt.report` gibi). Listeye yeni bir yöntem eklemek, o yöntemin altı alanını kendiliğinden ekler. NDT oranı (`requirement_percent`: kaynağın ait olduğu gruptan yüzde kaçına muayene yapılacağı) kayıtta saklanır; talep, rapor ve sonuç ise NDT talebi ile raporundan toplanan değerlerdir (sonraki bölüm): ilişki yalnız talep ve raporda durur.
+**Alan grubu.** Aynı alanların bir listenin her öğesi için yinelenmesi tek kez tanımlanır. Aşağıdaki tanım, NDT yöntemleri listesindeki her yöntem için altı alan üretir (`rt.group_rate`, `mt_pt.report` gibi). Listeye yeni bir yöntem eklemek, o yöntemin altı alanını kendiliğinden ekler. NDT oranı (`group_rate`: kaynağın ait olduğu gruptan yüzde kaçına muayene yapılacağı) kayıtta saklanır; talep, rapor ve sonuç ise NDT talebi ile raporundan toplanan değerlerdir (sonraki bölüm): ilişki yalnız talep ve raporda durur.
 
 ```json
 "field_groups": {
   "ndt": {
     "repeat_over": "ndt_methods",
     "fields": {
-      "requirement_percent": { "type": "number", "unit": "%" },
+      "group_rate":  { "type": "number", "unit": "%" },
       "request":     { "type": "rollup", "from": "ndt_request.welds", "where": { "field": "method", "is": "{method}" },
                        "aggregate": "latest", "field": "request_no", "order_by": "request_date" },
       "report":      { "type": "rollup", "from": "ndt_report.welds", "where": { "field": "method", "is": "{method}" },
@@ -511,11 +511,13 @@ Kural, “şu olunca, şu koşulda, şunu yap” cümlesidir. Dört işi görür
 ```json
 "rules": [
   { "id": "ndt_requirement",
-    "label": { "tr": "Hat sınıfına göre NDT yüzdesi" },
-    "on": ["create", "update:piping_class", "update:fluid_code"],
+    "label": { "tr": "NDT rate by NDT rule" },
+    "on": ["create", "update:weld_type", "update:size_inch"],
     "record_type": "weld",
-    "lookup": { "table": "ndt_rule", "match": ["piping_class", "fluid_code", "weld_type"] },
-    "do": [ { "set": "{method}.requirement_percent", "to": "lookup.percent" } ],
+    "lookup": { "table": "ndt_rule", "prefer": "highest", "match": [
+      { "field": "weld_type", "in": "weld_types" },
+      { "field": "size_inch", "from": "size_min", "to": "size_max" } ] },
+    "do": [ { "set": "{method}.group_rate", "to": "lookup.{method}.percent", "row": { "{method}.group_rule": "rule_no" } } ],
     "bulk": true }
 ]
 ```
@@ -551,6 +553,7 @@ Kural, “şu olunca, şu koşulda, şunu yap” cümlesidir. Dört işi görür
 - **Cins.** Karşılaştırılan iki alan aynı cinstendir: aynı seçim listesi, aynı kayıt türüne bağ, aynı birimde sayı. İnç ile mm karşılaştırılmaz. `lookup.` değeri de yalnız kendi cinsinden alana yazılır: yüzde mm alanına, metin sayı alanına yazılamaz. Sıra numarası, metin ve uzun metin birbirine yazılabilir. Hesaplanan alanın cinsi yalnız birimi yazılıysa bilinir.
 - Kayıt açılınca ya da değişince çalışan kural, aradığı her alanın değişmesini `on` içinde sayar (`update` ya da `update:<alan>`); yalnız `create` yazmak yetmez. Sayılmasaydı düzeltilen kayıt eski değerin sonucuyla kalırdı.
 - Tablonun formu `reads_as` taşıyorsa, kuralın baktığı her satır alanı o cümlede geçer. Geçmeseydi dar bir kural "hepsinde" diye okunurdu.
+- **Tablonun formu iki denetimini buradan alır**, ayrıca yazılmaz: `from` ile `to` bir aralığın iki ucudur ve ters olamaz; `do` içinde `lookup.` ile okunan değerlerden en az biri dolu olmalıdır, yoksa satır hiçbir şey söylemez.
 - `from` ile `to` aynı alan olamaz. İkisinin ters yazılmasını doğrulayıcı anlayamaz; onu paketin eşleşme testi yakalar.
 
 **Hangi satır sayılır.** Yazılan her değer için, yöntem yöntem ayrı sorulur:
@@ -655,7 +658,7 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
     "type": "grid",
     "record_type": "weld",
     "columns": ["iso", "spool_no", "weld_no", "weld_type", "size_inch",
-                { "group": "ndt", "summary": ["requirement_percent", "result"] }, "test_package"],
+                { "group": "ndt", "summary": ["group_rate", "result"] }, "test_package"],
     "frozen": ["iso", "spool_no", "weld_no"],
     "filters": ["company", "area", "weld_date", "inspection_state"],
     "saved_filters": [ { "label": { "tr": "RT bekleyenler" }, "where": { … } } ],
@@ -708,6 +711,19 @@ Okunuşu: "BW ve GW kaynaklarında, 2 inç ve üstünde: RT %10".
 - Kalıplarda adı geçen alanlardan birini göremeyen kişiye cümle gösterilmez.
 - Cümleyi yalnız `compileSentence` ve `sentenceOf` kurar (`libs/engine/src/records/model/sentence.ts`); ekran ve sunucu onu çağırır.
 
+**Katlı gelen bölüm.** `form` görünümünün bölümü isteğe bağlı `"folded": true` taşır. Az kaydın gerek duyduğu alanlar içindir: bölümün yerinde, üstünde bölümün etiketi yazan bir düğme durur; basınca bölüm açılır.
+
+```json
+"sections": [
+  { "label": { "tr": "Hangi kaynaklar", "en": "Which welds" }, "fields": ["weld_types", "size_min", "size_max"] },
+  { "label": { "tr": "Not ekle", "en": "Add a note" }, "folded": true, "fields": ["note"] }
+]
+```
+
+- Katlı bölümün etiketi zorunludur, çünkü düğmenin yazısı odur.
+- Katlı bölümde zorunlu alan olamaz: açmayan kişi kaydedemez, nedenini de göremezdi.
+- En az bir bölüm açık gelir. Katlı gelmeyen bölümde `folded` hiç yazılmaz (`false` reddedilir).
+
 **Dondurulan sütunlar.** `frozen` bir sütun listesidir. Listedeki her öğe `columns` içinde bulunmak zorundadır; motor bu sütunları listedeki sırayla en solda çizer ve yatay kaydırmada sabit tutar. Varsayılan kural: bir tablonun dondurulan sütunları kayıt türünün `key` alanlarıdır; kaydın anahtarı her zaman görünür kalır.
 
 **Sıralı bağın yerleri.** `welders[0]` tek bir yerin sütunudur; başlığı iki katlı olabilir ("Kök" altında "1. kaynakçı"). Kurallar "Sıralı yer" başlığındadır.
@@ -715,7 +731,7 @@ Okunuşu: "BW ve GW kaynaklarında, 2 inç ve üstünde: RT %10".
 **Alan grubu sütunu.** Sütun listesinde bir alan grubu iki biçimde yazılır:
 
 - `"group:ndt"`: grubun bütün öğeleri ve bütün alanları.
-- `{ "group": "ndt", "summary": ["requirement_percent", "result"] }`: grup daraltılmışken her öğe için yalnız `summary` alanları görünür; kullanıcı grup başlığından genişletince bütün alanlar açılır.
+- `{ "group": "ndt", "summary": ["group_rate", "result"] }`: grup daraltılmışken her öğe için yalnız `summary` alanları görünür; kullanıcı grup başlığından genişletince bütün alanlar açılır.
 
 Tablo, `summary` tanımlı grupları daraltılmış açar. Genişletme durumu tanımda değil, kullanıcının tercihinde saklanır. `summary` alanları grubun alanları olmak zorundadır. Yöntem eklendikçe grup yine kendiliğinden büyür; `summary` yalnız gösterimi daraltır.
 
