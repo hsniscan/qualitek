@@ -156,30 +156,21 @@ describe('Projelerim: the list', () => {
   it.each([
     ['suspended', tr.account_status_suspended],
     ['closed', tr.account_status_closed],
-  ] as const)('says that a %s account shows no projects, own or not', async (status, label) => {
-    await openHome(
-      list([
-        { ...mine, status, canCreateProject: false },
-        { ...theirs, role: 'member', status },
-      ]),
-    )
+  ] as const)('says that an own %s account shows no projects', async (status, label) => {
+    await openHome(list([{ ...mine, status, canCreateProject: false }]))
     const own = section('Örnek Montaj')
-    const shared = section(tr.selection_shared_heading)
-    expect(shared.textContent).toContain('Deneme Endüstri')
-    for (const place of [own, shared]) {
-      expect(place.textContent).toContain(label)
-      expect(place.textContent).toContain(tr.account_inactive)
-      expect(rowsOf(place)).toEqual([])
-    }
+    expect(own.textContent).toContain(label)
+    expect(own.textContent).toContain(tr.account_inactive)
+    expect(rowsOf(own)).toEqual([])
     // The people of the account can still be reached through its page.
     expect(link(tr.company_account_label)).toBeDefined()
   })
 
-  it('does not leave out an account that has no project for the person', async () => {
-    await openHome(list([{ ...theirs, role: 'member', projects: [] }]))
-    const shared = section(tr.selection_shared_heading)
-    expect(shared.textContent).toContain('Deneme Endüstri')
-    expect(shared.textContent).toContain(tr.selection_shared_none)
+  // Today the server leaves such an account out for everybody but its owner.
+  it('has no invited part without a project to open in it', async () => {
+    const closed = { ...theirs, status: 'suspended', role: 'member' } as const
+    await openHome(list([mine, closed]))
+    expect(headings()).toEqual(['h1 Projelerim', 'h2 Firmamın projeleri', 'h3 Örnek Montaj'])
   })
 })
 
@@ -257,7 +248,6 @@ describe('Projelerim: archived projects', () => {
     const only = [archived(PROJECT_1, 'Eski')]
     await openHome(list([account({ projects: only }), { ...theirs, projects: only }]))
     expect(text()).not.toContain(tr.account_projects_empty)
-    expect(text()).not.toContain(tr.selection_shared_none)
     expect(getContainer().querySelectorAll('details.collapsed')).toHaveLength(2)
   })
 })
@@ -275,6 +265,24 @@ describe('Projelerim: an account of one’s own', () => {
     expect(getContainer().querySelector(form)?.className).toContain('button-primary')
     // The two ways of the first visit come with their own job (decision 0017, part 2-5).
     expect(headings()).toEqual(['h1 Projelerim', `h2 ${tr.accounts_empty_title}`])
+  })
+
+  // Whose host's account is suspended has nothing in the list (decision 0017, "2-3 notları"): they
+  // must not spend the one account they may open on it.
+  it.each([
+    ['nothing', []],
+    ['an account without a project for them', [{ ...theirs, role: 'member', projects: [] }]],
+  ] as const)('is not urged on somebody invited, who sees %s', async (_what, accounts) => {
+    for (const locale of ['tr', 'en'] as const) {
+      await openHome(list(accounts), locale)
+      const words = messages[locale]
+      const said = text()
+      expect(said).toContain(words.selection_empty_invited)
+      // Read before the button is reached.
+      expect(said.indexOf(words.selection_empty_invited)).toBeLessThan(
+        said.lastIndexOf(words.account_create),
+      )
+    }
   })
 
   it('is offered under the list, not beside the heading, to somebody who may open one', async () => {
@@ -308,6 +316,7 @@ describe('Projelerim: an account of one’s own', () => {
     expect(waysToForm()).toEqual([])
     expect(text()).toContain(tr.account_limit_title)
     expect(text()).toContain(tr.account_limit_reached)
+    expect(text()).toContain(tr.selection_empty_invited)
     expect(text()).not.toContain(tr.accounts_empty_text)
   })
 })
@@ -322,6 +331,8 @@ describe('Projelerim: around the list', () => {
 
     expect(alertText()).toBe('')
     expect(accountCards()).toHaveLength(1)
+    // The button is gone; the focus has not gone with it.
+    expect(document.activeElement).toBe(getContainer().querySelector('h1'))
     expect(api.calledWith('GET /api/projects')).toHaveLength(2)
   })
 

@@ -3,7 +3,7 @@ import type { ApiError } from '../api/contract.ts'
 import { errorText } from '../auth/FormAlert.tsx'
 import type { Translate } from '../messages.ts'
 import { followLink } from '../routing/routing.ts'
-import { PageHeading } from './page-heading.tsx'
+import { leaveFocusAtHeading, PageHeading } from './page-heading.tsx'
 
 // Small shared pieces of the signed-in pages (docs/07 "Ortak bileşenler"): page header, status
 // label, link that looks like a button, reserved loading block, load error with retry.
@@ -91,7 +91,14 @@ export function LoadError({ t, error, onRetry }: LoadErrorProps): ReactElement {
       <div role="alert" className="alert">
         {errorText(t, error)}
       </div>
-      <button type="button" className="button-secondary" onClick={onRetry}>
+      <button
+        type="button"
+        className="button-secondary"
+        onClick={(event) => {
+          leaveFocusAtHeading(event.currentTarget)
+          onRetry()
+        }}
+      >
         {t('retry')}
       </button>
     </div>

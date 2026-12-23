@@ -10,11 +10,15 @@ export interface HomePageProps {
   readonly t: Translate
   readonly locale: Locale
   readonly store: AccountsStore
+  /** What is searched for in the list; it outlives this page. */
+  readonly query: string
+  readonly onQuery: (query: string) => void
   readonly loadHealth: () => Promise<HealthState>
 }
 
 /** "Projelerim": where a person chooses what to work in (decision 0017, section 3). */
-export function HomePage({ t, locale, store, loadHealth }: HomePageProps): ReactElement {
+export function HomePage(props: HomePageProps): ReactElement {
+  const { t, locale, store, query, onQuery, loadHealth } = props
   const { state, ensure, reload } = store
 
   useEffect(() => {
@@ -25,7 +29,14 @@ export function HomePage({ t, locale, store, loadHealth }: HomePageProps): React
   if (state.kind === 'ready') {
     const { accounts, canCreateAccount } = state
     body = (
-      <ProjectList t={t} locale={locale} accounts={accounts} canCreateAccount={canCreateAccount} />
+      <ProjectList
+        t={t}
+        locale={locale}
+        accounts={accounts}
+        canCreateAccount={canCreateAccount}
+        query={query}
+        onQuery={onQuery}
+      />
     )
   } else if (state.kind === 'error') body = <LoadError t={t} error={state.error} onRetry={reload} />
   else body = <Placeholder t={t} className="list-placeholder" />

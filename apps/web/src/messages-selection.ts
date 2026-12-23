@@ -7,7 +7,8 @@
 export const selectionTr = {
   selection_own_heading: 'Firmamın projeleri',
   selection_shared_heading: 'Davet edildiğim projeler',
-  selection_shared_none: 'Bu firma hesabında size açık proje yok.',
+  selection_empty_invited:
+    'Bir projeye davet edildiyseniz firma hesabı açmanız gerekmez: davet bağlantınızı açın. Katıldığınız proje burada görünmüyorsa şu an size açık değildir; sizi davet eden kişiye sorun.',
   selection_archived: 'Arşivlenen projeler ({n})',
   selection_search_label: 'Proje ara',
   selection_search_hint: 'Projenin adını, kodunu ya da firma hesabını yazın.',
@@ -33,7 +34,8 @@ export const selectionTr = {
 export const selectionEn: Readonly<Record<keyof typeof selectionTr, string>> = {
   selection_own_heading: 'Projects of my company account',
   selection_shared_heading: 'Projects I was invited to',
-  selection_shared_none: 'No project of this company account is open to you.',
+  selection_empty_invited:
+    'If you were invited to a project, you do not need a company account: open your invitation link. If a project you joined is not shown here, it is not open to you at the moment; ask the person who invited you.',
   selection_archived: 'Archived projects ({n})',
   selection_search_label: 'Find a project',
   selection_search_hint: 'Type the name or code of the project, or its company account.',

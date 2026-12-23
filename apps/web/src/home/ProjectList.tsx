@@ -1,11 +1,4 @@
-import {
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactElement,
-  type ReactNode,
-} from 'react'
+import { useDeferredValue, useEffect, useMemo, type ReactElement, type ReactNode } from 'react'
 import type { AccountList } from '../api/projects-client.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { markProjectsLoaded } from '../perf.ts'
@@ -24,6 +17,7 @@ function EmptyState({ t }: { readonly t: Translate }): ReactElement {
     <div className="empty-state">
       <h2>{t('accounts_empty_title')}</h2>
       <p className="muted">{t('accounts_empty_text')}</p>
+      <p className="muted">{t('selection_empty_invited')}</p>
       <LinkButton kind="primary" href={PATHS.accountNew} icon={<PlusIcon />}>
         {t('account_create')}
       </LinkButton>
@@ -70,6 +64,9 @@ function OwnAccountNote({
 export interface ProjectListProps extends AccountList {
   readonly t: Translate
   readonly locale: Locale
+  /** What is searched for; kept outside, so that it is still there after a look at a project. */
+  readonly query: string
+  readonly onQuery: (query: string) => void
 }
 
 /** The person's own company accounts, then the projects of others (decision 0017, section 3). */
@@ -78,31 +75,40 @@ export function ProjectList({
   locale,
   accounts,
   canCreateAccount,
+  query,
+  onQuery,
 }: ProjectListProps): ReactElement {
   useEffect(() => {
     markProjectsLoaded()
   }, [accounts])
 
-  const [query, setQuery] = useState('')
+  // Without the field nothing may be left out: nobody could see why.
+  const withSearch = needsSearch(accounts)
   // A letter is on screen at once; a list of thousands may follow a moment later.
-  const wanted = useDeferredValue(query)
+  const wanted = useDeferredValue(withSearch ? query : '')
   const find = useMemo(() => projectFinder(accounts, locale), [accounts, locale])
   const found = useMemo(() => find(wanted), [find, wanted])
   const searching = found !== null
   const { own, shared } = useMemo(() => groupAccounts(found ?? accounts), [found, accounts])
 
-  if (accounts.length === 0) {
-    return canCreateAccount ? <EmptyState t={t} /> : <AccountLimit t={t} />
+  if (!searching && own.length + shared.length === 0) {
+    return canCreateAccount ? (
+      <EmptyState t={t} />
+    ) : (
+      <AccountLimit t={t}>
+        <p className="muted">{t('selection_empty_invited')}</p>
+      </AccountLimit>
+    )
   }
   // One blue button on the page: the first account where a project can be opened.
   const main = own.find(({ canCreateProject }) => canCreateProject)
   return (
     <>
-      {needsSearch(accounts) ? (
+      {withSearch ? (
         <ProjectSearch
           t={t}
           query={query}
-          onQuery={setQuery}
+          onQuery={onQuery}
           found={found === null ? null : countProjects(found)}
         />
       ) : null}

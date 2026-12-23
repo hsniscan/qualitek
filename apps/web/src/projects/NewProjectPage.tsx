@@ -39,6 +39,8 @@ export interface NewProjectPageProps {
   readonly client: ProjectsClient
   readonly store: AccountsStore
   readonly accountId: string
+  /** Where giving up leads: the page the person came from. */
+  readonly cancelTo: string
   /** The project was created but its packages were not installed: the project page goes on. */
   readonly onInstallFailed: (attempt: InstallAttempt) => void
 }
@@ -92,6 +94,7 @@ function NewProjectForm({
   store,
   account,
   catalog,
+  cancelTo,
   onInstallFailed,
 }: NewProjectFormProps): ReactElement {
   const id = useFormId()
@@ -221,7 +224,7 @@ function NewProjectForm({
           >
             {t(submitKey(form.pending, installing))}
           </button>
-          <a href={PATHS.home} onClick={followLink}>
+          <a href={cancelTo} onClick={followLink}>
             {t('cancel')}
           </a>
         </div>
