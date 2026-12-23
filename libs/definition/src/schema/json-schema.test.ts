@@ -1,8 +1,9 @@
 // The schema validator must reproduce python-jsonschema's error stream (messages, order, oneOf/anyOf context).
 import { describe, expect, it } from 'vitest'
 import { parseJson } from '../json/parse.ts'
+import { jsonEqual } from '../json/value.ts'
 import type { JsonObject, JsonValue } from '../json/value.ts'
-import { jsonEqual, schemaErrors, UnsupportedSchemaError } from './json-schema.ts'
+import { schemaErrors, UnsupportedSchemaError } from './json-schema.ts'
 import { definitionSchemaProblems, packageSchemaProblems } from './schema-errors.ts'
 
 const ID = 'https://example.test/a.json'

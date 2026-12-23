@@ -13,9 +13,8 @@
  */
 import { definitionSchema } from '../generated/schemas.ts'
 import { compareStr, sortedStrings } from '../json/py.ts'
-import { get, has, isArray } from '../json/value.ts'
+import { get, has, isArray, jsonEqual } from '../json/value.ts'
 import type { JsonValue } from '../json/value.ts'
-import { jsonEqual } from '../schema/json-schema.ts'
 import { idOf } from './arrays.ts'
 import { parsePath } from './pointer.ts'
 import type { PatchChange, PatchImpact, PatchImpactPart, PatchOp } from './types.ts'

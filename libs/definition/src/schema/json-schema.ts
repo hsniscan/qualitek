@@ -7,7 +7,7 @@
 import { canonicalJson } from '../json/canonical.ts'
 import { isIntegralFloat } from '../json/float-marks.ts'
 import { compareStr, pyStr, repr, strRepr } from '../json/py.ts'
-import { isArray, isObject } from '../json/value.ts'
+import { isArray, isObject, jsonEqual } from '../json/value.ts'
 import type { JsonArray, JsonObject, JsonValue } from '../json/value.ts'
 
 export type PathItem = string | number
@@ -73,22 +73,7 @@ function show(node: Node): string {
   return repr(node.value, node.asFloat)
 }
 
-// ----------------------------------------------------------------------------- equality and types
-export function jsonEqual(a: JsonValue, b: JsonValue): boolean {
-  if (a === b) return true
-  if (isArray(a) && isArray(b)) {
-    return a.length === b.length && a.every((x, i) => jsonEqual(x, b[i] as JsonValue))
-  }
-  if (isObject(a) && isObject(b)) {
-    const ka = Object.keys(a)
-    return (
-      ka.length === Object.keys(b).length &&
-      ka.every((k) => Object.hasOwn(b, k) && jsonEqual(a[k] as JsonValue, b[k] as JsonValue))
-    )
-  }
-  return false
-}
-
+// ----------------------------------------------------------------------------- types
 function isType(v: JsonValue, type: string): boolean {
   switch (type) {
     case 'object':

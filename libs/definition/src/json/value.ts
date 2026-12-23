@@ -67,3 +67,19 @@ export function keys(o: Maybe): string[] {
 export function entries(o: Maybe): [string, JsonValue][] {
   return isObject(o) ? Object.entries(o) : []
 }
+
+/** Whether two values are one: the order of the keys of an object says nothing, true is not 1. */
+export function jsonEqual(a: JsonValue, b: JsonValue): boolean {
+  if (a === b) return true
+  if (isArray(a) && isArray(b)) {
+    return a.length === b.length && a.every((x, i) => jsonEqual(x, b[i] as JsonValue))
+  }
+  if (isObject(a) && isObject(b)) {
+    const ka = Object.keys(a)
+    return (
+      ka.length === Object.keys(b).length &&
+      ka.every((k) => Object.hasOwn(b, k) && jsonEqual(a[k] as JsonValue, b[k] as JsonValue))
+    )
+  }
+  return false
+}

@@ -53,13 +53,13 @@ export type { FileText, LoadResult } from './json/load.ts'
 export { canonicalJson } from './json/canonical.ts'
 export { writeJson } from './json/write.ts'
 export { deepFreeze } from './json/freeze.ts'
+export { jsonEqual } from './json/value.ts'
 export type { JsonArray, JsonObject, JsonPrimitive, JsonValue } from './json/value.ts'
 export {
   definitionSchemaProblems,
   packageSchemaProblems,
   schemaProblems,
 } from './schema/schema-errors.ts'
-export { jsonEqual } from './schema/json-schema.ts'
 export type { SchemaProblem } from './schema/schema-errors.ts'
 export type * from './generated/definition-types.ts'
 export type { PackageFile } from './generated/package-types.ts'
