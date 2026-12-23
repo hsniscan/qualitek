@@ -22,7 +22,7 @@ Bu yüzden basınç sınıfı kural ölçütü **olmaz**. Boru sınıfının kod
 
 ## Araştırmanın sonucu
 
-"Hacimsel" RT ya da UT, "yüzey" MT ya da PT demektir. Güven: **A** birbirinden bağımsız güçlü kaynaklar aynı şeyi söylüyor; **B** en az iki ikincil kaynak aynı şeyi söylüyor; **C** çelişiyor ya da tek kaynak. **C kalıba girmez**, "standarttan bakılacak" listesinde kalır.
+"Hacimsel" RT ya da UT, "yüzey" MT ya da PT demektir (programda tek yöntem, "MT/PT": karar 0022 §7). Güven: **A** birbirinden bağımsız güçlü kaynaklar aynı şeyi söylüyor; **B** en az iki ikincil kaynak aynı şeyi söylüyor; **C** çelişiyor ya da tek kaynak. **C kalıba girmez**, "standarttan bakılacak" listesinde kalır.
 
 **ASME B31.3** (kaynaklar 2022 baskısını anlatıyor; 2024 baskısı da yayımlandı)
 
@@ -147,8 +147,7 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
     "label": { "tr": "ASME B31.3 (2022)" },
     "note": { "tr": "Başlangıç içindir; projenin şartnamesi önce gelir." },
     "choices": {
-      "volumetric": { "label": { "tr": "Hacimsel muayene" }, "field": "method", "options": ["rt", "ut", "paut"], "default": "rt" },
-      "surface":    { "label": { "tr": "Yüzey muayenesi" },  "field": "method", "options": ["pt", "mt"], "default": "pt" }
+      "volumetric": { "label": { "tr": "Hacimsel muayene" }, "field": "method", "options": ["rt", "ut", "paut"], "default": "rt" }
     },
     "items": [
       { "id": "normal_butt",
@@ -163,7 +162,8 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
 }
 ```
 
-- **Yöntem sorulur.** Standartlar "RT ya da UT", "MT ya da PT" der; kural tek yöntem taşır. Kalıp eklenirken kişi hangisini kullandığını bir kez seçer.
+- **Hacimsel yöntem sorulur.** Standartlar "RT ya da UT" der, kural tek yöntem taşır: kalıp eklenirken kişi RT, UT ya da PAUT'tan hangisini kullandığını bir kez seçer. Yüzey muayenesi sorulmaz, MT/PT programda zaten tek yöntemdir.
+- **VT satırı kalıpta yoktur:** kaynağın VT oranı %100 varsayılanla gelir. Daha azını isteyen proje sayfaya bir VT kuralı ekler.
 - **`open_points`** eklenmeyen satırlardır: pencerede ve kural sayfasında "standarttan bakılacak" diye görünür. Oran uydurulmaz, %0 da yazılmaz: karşılığı olmayan kaynak "Kuralı olmayan kaynaklar" süzgecinde kalır.
 - Aynı nedenle %0 satırları yalnız standardın ek NDT istemediği doğrulanmış yerlerde vardır. %0 "muayene istenmiyor", boş "kural yok" demektir.
 - Baskı yılı kimliğin parçasıdır. Yeni baskı **yeni bir kalıptır**; eskisi kalır, kurulu projede hiçbir kural kendiliğinden değişmez.
@@ -267,7 +267,6 @@ Yetki ve bütünlükle ilgili her cümlenin ölçütü; her biri bir testle ve b
 ## Bilinen sınırlar
 
 - Oranlar ikincil kaynaklardan derlendi; B31.1 ve B31.3 bölümü standardın kendisiyle karşılaştırılmadı.
-- Bir projede hem RT hem UT kullanılıyorsa "RT ya da UT %5" tek kuralla söylenemez: iki yöntemin çekimi ayrı sayılır.
+- Bir projede hem RT hem UT kullanılıyorsa kural birine yazılır; ötekiyle çekilen, raporda "yerine" işaretlenirse sayılır (karar 0022 §7).
 - Kaynakçı başına en az bir örnek alınması, ret çıkınca iki ek kaynak çekilmesi gibi örnekleme koşulları kuralda yoktur. Her iki standart ailesinde de vardır; ayrı bir iştir.
-- Gözle muayene oranı kural değildir: program her kaynağı gözle muayeneden geçirir.
 - Hizmet sınıfı kaynakta boşsa hiçbir kalıp satırı uymaz; kaynak "Kuralı olmayan" listesinde çıkar.
