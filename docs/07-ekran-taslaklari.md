@@ -42,7 +42,7 @@ Sayfanın üstü ile içerik arasında en çok iki satır bulunur: modül başl�
 
 ## Ölçüler
 
-Renkler, yazı boyutları, aralıklar, köşeler ve yükseklikler `docs/kararlar/0015-arayuz-gorunumu.md` içindedir; onların dışında değer kullanılmaz. Sayılar sağa hizalıdır. Durum yalnız renkle değil, her zaman etiketle gösterilir.
+Renkler, yazı boyutları, aralıklar, köşeler ve yükseklikler `docs/kararlar/0015-arayuz-gorunumu.md` içindedir; onların dışında değer kullanılmaz. Kayıt tablosunda her yazı ortalıdır; öteki listelerde sayılar sağa hizalıdır. Durum yalnız renkle değil, her zaman etiketle gösterilir.
 
 ## Hız hedefleri (karar 0009)
 

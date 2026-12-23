@@ -25,9 +25,6 @@ export interface CellContext {
   readonly lists: Readonly<Record<string, readonly GridOption[]>>
 }
 
-/** Numbers stand under each other by their last digit (docs/07). */
-export const isRight = ({ type }: GridColumn): boolean => type === 'number'
-
 const EMPTY: CellView = { kind: 'empty' }
 const CLOSED: CellView = { kind: 'closed' }
 

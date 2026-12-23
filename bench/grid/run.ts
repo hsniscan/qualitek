@@ -184,17 +184,36 @@ async function checks(): Promise<void> {
   await page.keyboard.press('Control+Home')
   await page.waitForTimeout(500)
 
-  // The heading of a group stays for as long as one of its columns is in sight.
+  // The name of a group is in the middle of its columns, and whole in sight while they are cut off.
+  const groups = (): Promise<
+    { name: string; fits: boolean; cut: boolean; whole: boolean; seen: boolean; off: number }[]
+  > =>
+    page.evaluate(
+      `(() => { const b = document.querySelector('.grid-scroller').getBoundingClientRect(); const from = b.left + document.querySelector('.grid-frozen').offsetWidth; return [...document.querySelectorAll('.grid-head-rest .grid-band')].map((band) => { const all = band.getBoundingClientRect(), name = band.querySelector('.grid-band-name').getBoundingClientRect(); return { name: band.innerText.trim(), fits: all.right - from >= name.width, cut: all.left < from && all.right > from, whole: all.left >= from && all.right <= b.right, seen: name.left >= from - 2, off: Math.abs((all.left + all.right - name.left - name.right) / 2) } }) })()`,
+    )
+  const whole: Awaited<ReturnType<typeof groups>> = []
+  for (let left = 0; left <= 4000; left += 500) {
+    await onTable(page, `table.scrollLeft = ${String(left)}`)
+    await frames(page)
+    whole.push(...(await groups()).filter((group) => group.whole))
+  }
+  check(
+    'the name of a group stands in the middle of its columns',
+    whole.length > 0 && whole.every(({ off }) => off < 1.5),
+    JSON.stringify(whole.map(({ name, off }) => [name, off])),
+  )
   await onTable(page, 'table.scrollLeft = 3000')
   await frames(page)
-  const heading = await page.evaluate(
-    `(() => { const b = document.querySelector('.grid-scroller').getBoundingClientRect(); const f = document.querySelector('.grid-frozen').offsetWidth; const names = [...document.querySelectorAll('.grid-head-rest .grid-band-name')].map((n) => [n.innerText.trim(), n.getBoundingClientRect().left - b.left - f]); return names.filter(([, x]) => x > -1).sort((a, b) => a[1] - b[1])[0] })()`,
-  )
+  const cut = (await groups()).filter((group) => group.cut && group.fits)
   check(
-    'the name of the group stands beside the frozen columns',
-    heading !== undefined && heading[1] < 3,
-    String(heading),
+    'the name of a group that is cut off stays in sight',
+    cut.length > 0 && cut.every(({ seen }) => seen),
+    JSON.stringify(cut.map(({ name }) => name)),
   )
+  const sides = await page.evaluate(
+    `[...document.querySelectorAll('.grid-row .grid-cell, .grid-heading')].filter((e) => getComputedStyle(e).textAlign !== 'center').map((e) => e.className)`,
+  )
+  check('every cell and heading is centred', sides.length === 0, JSON.stringify(sides.slice(0, 3)))
   const frozen = await page.evaluate(
     `document.querySelector('.grid-row .grid-frozen').getBoundingClientRect().left - document.querySelector('.grid-scroller').getBoundingClientRect().left`,
   )
