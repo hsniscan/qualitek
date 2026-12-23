@@ -230,7 +230,7 @@ Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım s
 
 Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `help`.
 
-**Anahtar ve eski adlar.** `key`, kaydı insanların tanıdığı alanlardır ve proje içinde benzersizdir. Motor ayrıca her kayda değişmeyen bir iç kimlik verir; bağlantılar bu iç kimliğe yapılır. Bu sayede revizyonda bir kaynağın numarası değiştiğinde bağlı NDT raporları ve muayeneler kopmaz. `key_history: true` ise eski anahtar değerleri kayıtta saklanır, ekranda “önceki numaralar” olarak görünür ve arama eski numarayı da bulur (IS-7).
+**Anahtar ve eski adlar.** `key`, kaydı insanların tanıdığı alanlardır ve proje içinde benzersizdir. Anahtarda firma alanı da olabilir: WPS ve PQR'ın anahtarı numara ile sahibidir (`["wps_no", "owner"]`), bu yüzden iki firmanın belgesi aynı numarayı taşıyabilir ve görünen ad firmayı da yazar ("WPS-001 / firma adı"; karar 0020 §2). Motor ayrıca her kayda değişmeyen bir iç kimlik verir; bağlantılar bu iç kimliğe yapılır. Bu sayede revizyonda bir kaynağın numarası değiştiğinde bağlı NDT raporları ve muayeneler kopmaz. `key_history: true` ise eski anahtar değerleri kayıtta saklanır, ekranda “önceki numaralar” olarak görünür ve arama eski numarayı da bulur (IS-7).
 
 **Alan grubu.** Aynı alanların bir listenin her öğesi için yinelenmesi tek kez tanımlanır. Aşağıdaki tanım, NDT yöntemleri listesindeki her yöntem için altı alan üretir (`rt.requirement_percent`, `pt.report` gibi). Listeye yeni bir yöntem eklemek, o yöntemin altı alanını kendiliğinden ekler. Gereken yüzde kayıtta saklanır; talep, rapor ve sonuç ise NDT talebi ile raporundan toplanan değerlerdir (sonraki bölüm): ilişki yalnız talep ve raporda durur.
 
@@ -274,6 +274,8 @@ Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visib
   }
 }
 ```
+
+Örnek, dosyaları kapalı tutan sıkı biçimdir. Hazır paketlerde NDT raporunun ve test paketi belgesinin dosyası açıktır (kararlar 61, 65, 66); `whole` yalnız montaj taşeronunun gördüğü spool'da kullanılır (karar 0020 §4).
 
 | Özellik | Anlamı |
 | --- | --- |
@@ -730,7 +732,7 @@ Rol, projeye özel bir yetki kümesidir ve dört düzeyde yazılır: modül, kay
 }
 ```
 
-`party_scope: "own"` rolü yalnız kendi firmasının kayıtlarıyla sınırlar; `"assigned"` rolü kendi firmasının kayıtlarına ek olarak yalnız ona atanan işi görür; `"all"` bütün kayıtları. Hangi kaydın kime açıldığı kayıt türünün `party_access` parçasındadır ("Firma kapsamı"). İş akışı adımı yetkileri rolde değil, adımın `submit_roles` ve `approve_roles` listelerinde durur.
+`party_scope: "own"` rolü yalnız kendi firmasının kayıtlarıyla sınırlar; `"assigned"` rolü kendi firmasının kayıtlarına ek olarak yalnız ona atanan işi görür; `"all"` bütün kayıtları. Hangi kaydın kime açıldığı kayıt türünün `party_access` parçasındadır ("Firma kapsamı"). İş akışı adımı yetkileri rolde değil, adımın `submit_roles` ve `approve_roles` listelerinde durur. Dar kapsamlı rol adımı yalnız kendi işi olan kayıtta gönderir: sahibi, ikinci firması, açanı ya da kendisine atanan. Bağdan (`via`) ya da ortaklıktan (`shared`) okuduğu kayıtta gönderemez (karar 0007 kural 2 eki; motorda `checkStep`).
 
 **Eylemler** (`records`): okuma, oluşturma, düzenleme, silme, dışa aktarma, içe aktarma ve atama (`assign`). `read` olmadan öteki eylem hatadır; `assign` yalnız `party_access.assignable` yazan türde olur.
 
@@ -755,7 +757,7 @@ Doğrulayıcı şunları hata sayar:
 
 Bir alanın hangi alanlardan hesaplandığını `visibilityDependencies` (`libs/definition`, karşılığı `tools/visibility.py`) sonuna kadar izleyerek verir: formül, koşul, toplamın bağı, alanı, süzgeci, sırası, ölçüsü ve göstergesinin okuduğu alanlar (göstergenin formülündeki koşul ve yollar dahil). Bağlantının ek alanı ve tablonun sütunu, kabının `visible_when` koşulunun okuduklarını da taşır.
 
-**Varsayılan ret.** Dar kapsamlı rol, kendi kapsamına hiçbir şeyin açmadığı bir türde yetki taşıyamaz (`role_scope_undefined`). `party_field`, kapsamı sayan bir yol, `own` için `party_access.field`, `assigned` için `assignable` açar. Kural bugün ayrıca istenince çalışır (`validate.py --role-scopes`, `validateDefinition(d, { roleScopes: true })`); paketler 4-1b'de uyunca olağan doğrulamaya girer.
+**Varsayılan ret.** Dar kapsamlı rol, kendi kapsamına hiçbir şeyin açmadığı bir türde yetki taşıyamaz (`role_scope_undefined`). `party_field`, kapsamı sayan bir yol, `own` için `party_access.field`, `assigned` için `assignable` açar. Kural olağan doğrulamanın parçasıdır (4-1b). Hazır paketlerin `core` 1.0.0, `welding` 1.0.0 ve `piping` 1.1.0 dahil önceki sürümleri ona uymaz: onlarla kurulmuş proje açılır, ama tanımını değiştiren hiçbir istek (rol değişikliği dahil) kabul edilmez.
 
 **Projede açılan rol** `package` taşımaz; paket dosyasındaki rolde `package` zorunludur.
 
@@ -770,17 +772,17 @@ Bir alanın hangi alanlardan hesaplandığını `visibilityDependencies` (`libs/
 | İnspektör | Yüklenici | Fit-up ve gözle muayeneyi gönderir, NDT talebi açar |
 | Kaynak mühendisi | Yüklenici | WPS, PQR, kaynakçı sicili ve kaynakçı testleri |
 | İmalat ve saha mühendisi | Yüklenici | Weld log, izometri, test paketi hazırlığı |
-| Taşeron kalite sorumlusu | Taşeron | Yalnız kendi firmasının kayıtlarını görür ve girer |
-| NDT firması | Üçüncü taraf | NDT raporu girer |
+| Taşeron kalite sorumlusu | Taşeron | Kendi firmasının kayıtlarını görür ve girer; kendisine verilen izometriyi, montajını yapacağı spool'u, kaynağının bulunduğu NDT raporunu ve kendi test paketinin tamamını okur |
+| NDT firması | Üçüncü taraf | Kendisine gönderilen talepleri görür, NDT raporu girer |
 | İşveren kalite | İşveren | Durma ve tanık noktalarını, uygunsuzluk ve punch kapanışını onaylar |
-| Üçüncü taraf muayene | Üçüncü taraf | Tanık ve durma noktaları, kaynakçı testi şahitliği |
+| Üçüncü taraf muayene | Üçüncü taraf | Yalnız kendisine atanan işi ve onun belgelerini görür; tanık ve durma noktaları, kaynakçı testi şahitliği |
 | İşveren saha ve devreye alma | İşveren | Test paketi ve punch kabulü |
 | Salt okunur | Herhangi | Yönetim ve denetçi |
 
 **Varsayılan kurallar**
 
 - Gönderen kişi aynı kaydı onaylayamaz.
-- Taşeron rolleri yalnız kendi firmasının kayıtlarını görür; başka firmaların kaynakçıları ve kayıtları gizlidir.
+- Taşeron rolleri kendi firmasının kayıtlarını görür; başka firmaların kaynakçıları ve kaynakları gizlidir. Başka firmanın kaydını yalnız okuyarak gördüğü yerler karar 0020'de tek tek yazılıdır.
 - İşveren ve üçüncü taraf rolleri yalnız muayene planında kendilerine durma ya da tanık noktası verilmiş adımları onaylar. İşveren öteki kayıtları da görür; üçüncü taraf yalnız kendi firmasının kayıtlarını ve kendisine atanan işi görür (`party_scope: "assigned"`, "Firma kapsamı").
 - Onay silinmez, gerekçeyle geri alınır.
 - Proje tanımını değiştirmek ve yapay zekâ bakiyesi harcamak ayrı iki yetkidir; varsayılan olarak yalnız proje yöneticisindedir. Kullanım kişi bazında raporlanır.
@@ -1021,7 +1023,7 @@ Boru paketinin tamamı bu şemayla yazıldı ve yazım 47 belirsizlik ile 17 ifa
 
 ## Yetki katmanından gelen düzeltmeler (karar 0014)
 
-22 Aralık 2026, parça 4-1a. Şema, iki doğrulayıcı ve iki birleştirici bu yapıları tanır; hazır paketler bunları 4-1b'de kullanmaya başlar. `packages/` kopyasına yazılmış örnek `tools/fixtures/access_example.json` içindedir.
+22 Aralık 2026, parça 4-1a. Şema, iki doğrulayıcı ve iki birleştirici bu yapıları tanır; hazır paketler 23 Aralık 2026'dan beri kullanır (4-1b; `core` ve `welding` 1.1.0, `piping` 1.2.0; içerik karar 0020). Dosyaları kapalı tutan sıkı biçimin örneği `tools/fixtures/access_example.json` içindedir.
 
 | Konu | Karar |
 | --- | --- |

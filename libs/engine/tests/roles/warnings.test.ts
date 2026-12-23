@@ -148,15 +148,12 @@ describe('fields that open', () => {
 })
 
 describe('a role that cannot open records', () => {
-  // the date of a request has a list of writers the project manager is not in (until part 4-1b)
   // the welds of an NDT report must be there, each with its result: every role that opens reports writes both
-  it('of the packages is the project manager, for NDT requests', () => {
+  it('is none of the packages', () => {
     const some = Object.entries(roleWarnings(REAL)).filter(
       ([, { cannot_open }]) => Object.keys(cannot_open).length > 0,
     )
-    expect(some.map(([role, { cannot_open }]) => [role, cannot_open])).toEqual([
-      ['project_manager', { ndt_request: ['request_date'] }],
-    ])
+    expect(some.map(([role, { cannot_open }]) => [role, cannot_open])).toEqual([])
   })
 
   const of = (...ops: FixtureOp[]): FieldsByType =>

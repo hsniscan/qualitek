@@ -269,6 +269,19 @@
         "registration_no"
       ],
       "party_field": "company",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "wpqt_request.welder"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      },
       "fields": {
         "registration_no": {
           "type": "sequence",
@@ -400,9 +413,32 @@
         "en": "WPS"
       },
       "key": [
-        "wps_no"
+        "wps_no",
+        "owner"
       ],
       "key_history": true,
+      "party_field": "owner",
+      "party_access": {
+        "shared": {
+          "scopes": [
+            "own"
+          ],
+          "owner_kinds": [
+            "main_contractor"
+          ]
+        },
+        "via": [
+          {
+            "link": [
+              "wpqt_request.wps"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      },
       "fields": {
         "wps_no": {
           "type": "text",
@@ -411,6 +447,18 @@
             "en": "WPS no"
           },
           "required": true
+        },
+        "owner": {
+          "type": "party",
+          "label": {
+            "tr": "Sahibi",
+            "en": "Owner"
+          },
+          "required": true,
+          "help": {
+            "tr": "Belgenin firması. Ana yüklenicinin belgesini bütün taşeronlar görür; taşeronunkini yalnız kendisi.",
+            "en": "The company the document belongs to. Every subcontractor sees the main contractor's; a subcontractor's own is seen by it alone."
+          }
         },
         "revision": {
           "type": "text",
@@ -553,8 +601,32 @@
         "en": "PQR"
       },
       "key": [
-        "pqr_no"
+        "pqr_no",
+        "owner"
       ],
+      "party_field": "owner",
+      "party_access": {
+        "shared": {
+          "scopes": [
+            "own"
+          ],
+          "owner_kinds": [
+            "main_contractor"
+          ]
+        },
+        "via": [
+          {
+            "link": [
+              "wps.pqrs",
+              "wpqt_request.wps"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      },
       "fields": {
         "pqr_no": {
           "type": "text",
@@ -563,6 +635,18 @@
             "en": "PQR no"
           },
           "required": true
+        },
+        "owner": {
+          "type": "party",
+          "label": {
+            "tr": "Sahibi",
+            "en": "Owner"
+          },
+          "required": true,
+          "help": {
+            "tr": "Belgenin firması. Ana yüklenicinin belgesini bütün taşeronlar görür; taşeronunkini yalnız kendisi.",
+            "en": "The company the document belongs to. Every subcontractor sees the main contractor's; a subcontractor's own is seen by it alone."
+          }
         },
         "process": {
           "type": "choice",
@@ -1030,6 +1114,7 @@
       "record_type": "wps",
       "columns": [
         "wps_no",
+        "owner",
         "revision",
         "process",
         "base_material",
@@ -1050,7 +1135,8 @@
         "xlsx"
       ],
       "frozen": [
-        "wps_no"
+        "wps_no",
+        "owner"
       ]
     },
     "wps_matrix": {
@@ -1075,6 +1161,7 @@
       "record_type": "pqr",
       "columns": [
         "pqr_no",
+        "owner",
         "process",
         "material_group",
         "thickness_tested_mm",
@@ -1088,7 +1175,8 @@
         "xlsx"
       ],
       "frozen": [
-        "pqr_no"
+        "pqr_no",
+        "owner"
       ]
     },
     "consumable_grid": {

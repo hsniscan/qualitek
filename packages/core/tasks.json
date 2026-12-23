@@ -327,6 +327,7 @@
         "name",
         "company"
       ],
+      "party_field": "company",
       "fields": {
         "name": {
           "type": "text",

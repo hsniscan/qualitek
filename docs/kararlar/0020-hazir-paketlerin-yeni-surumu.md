@@ -1,6 +1,6 @@
 # 0020: Hazır paketlerin yeni sürümü (4-1b ve 4-1c)
 
-Durum: **tarafsız tasarım denetiminden geçti, bulgular işlendi** (23 Aralık 2026). Denetçi önerilen tanımı gerçek motorla 40 rastgele dünyada iki ayrı hesapla karşılaştırdı; sızıntı ve yüksek bulgu çıkmadı. Neyin değiştiği sondadır.
+Durum: **tarafsız tasarım denetiminden geçti, bulgular işlendi** (23 Aralık 2026). Denetçi önerilen tanımı gerçek motorla 40 rastgele dünyada iki ayrı hesapla karşılaştırdı; sızıntı ve yüksek bulgu çıkmadı. Neyin değiştiği sondadır. **4-1b yazıldı** (aynı gün; "4-1b'nin yazdığı"), kod denetimi bekliyor; 4-1c yazılmadı.
 
 ## Bağlam
 
@@ -289,6 +289,32 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 - `requires` ana sürüme baktığı için değişmez (`"core": "1"`). Anahtarı değişen `wps` ve `pqr` türünün eski anahtarla yazılmış kaydı yoktur: kurulu projeler eski tanımla kalır ve hiçbirinde kayıt yoktur.
 - **Kurulu projeler yükselmez.** İkisi de 5-3a'dan önce ana koda girmelidir ki proje sahibinin ilk tablosu (6a) son paketlerle açılsın; yoksa üç kez yeni deneme projesi açması gerekir. İkisi de İş 5'in parçalarını bekletmez.
 - **Güncellenecek dokümanlar:** `docs/03` (akış planlarının birleşmesi, WPS'te sahip, rol tablosu), `docs/06`, `CLAUDE.md` (`role_scope_undefined`, `access_example.json`), `docs/sozluk.md` (tork). 0014, 0019, `docs/05` ve `docs/acik-kararlar.md` bu taslakla birlikte güncellendi.
+
+## 4-1b'nin yazdığı
+
+- **İzometrinin atama yolu** (§5) türün kendi `party_access` parçasındadır, `extend_record_types` ile eklenmez: `isometrics` modülü `weld_log` modülünü zaten gerektirir.
+- **Çizimsiz veri çıkarma** (§8): `isometrics` modülünde `check_drawing_present` kuralı. Kurulum kopyalama olduğu için kural şimdiden pakettedir, Faz 2'de çalışır.
+- **`access.step(tür)`** kişinin türü okuyan her rolü için ayrı bir izin satırı taşır, birbirini kapsayan roller birleştirilmez: adım listesi rol adıyla sorulur. Bütün kayıtları gören ama listede olmayan rol, listedeki dar rolün yerine geçmez. Hiçbir rolün o türde işi yoksa izin yoktur; çağıran bunu, kaydı görüyorsa `forbidden` sayar.
+- **`role_scope_undefined`** olağan doğrulamadadır, `--role-scopes` ve `roleScopes` seçenekleri kalktı. Eski sürümle kurulmuş projenin ne yaşadığı karar 0014, "Bilinen sınırlar" içindedir. "Roller" ekranında kuralın kendi cümlesi vardır; eski projede o cümle, kişinin değiştirmediği rollerin tablolarını sayar.
+- **Yan etki:** muayene firması izometriyi okuduğu için, açtığı uygunsuzluğun "İzometri" alanını artık doldurabilir. Yalnız gördüğü izometriyi seçer ve bu bağ kimseye kayıt açmaz: hiçbir yol uygunsuzluktan geçmez.
+- **Bağımsız hesap:** bu kararın cümleleri `libs/engine/tests/db/packages-by-hand.ts` içinde elle yazıldı ve altı kişide, on iki rastgele projede (üç taşeron, bir NDT ve bir muayene firması, silinmiş kayıt, kaldırılmış bağ, bitmiş atama) motorla karşılaştırılır: satır, kapanan alan, bağ hücresi, bağdan süzme, görünmeyen kaydın kimliği ve değeri, düzenleme ve adım hakkı.
+
+**Hız** (23 Aralık 2026; `node bench/access/run.ts`, 100.000 kaynak, PostgreSQL 18, ortanca ms). Makinede başka işler vardı, ölçüm bitince işlemci yükü yüzde 25'ti. Hiçbir ortanca sınırı aşmadı.
+
+| Sorgu | Görünen | İlk 100 | Sayı | Tekil | Sınır |
+| --- | --- | --- | --- | --- | --- |
+| Montaj taşeronunun spool listesi (`whole`) | 8.649 | 43 | 44 | 35 | 750 |
+| Taşeronun punch listesi | 2.115 | 34 | 35 | 28 | 750 |
+| Taşeronun NDT raporları, dosya açık / kapalı biçim | 2.383 | 96 / 107 | 90 / 101 | 88 / 101 | 750 |
+| İzometri, 1.000 işi olan muayene firması | 50 | 12 | 10 | 8 | 750 |
+| İzometri, 30.000 işi olan muayene firması | 5.000 | 93 | 100 | 97 | 750 |
+
+| İşlem listesi, ilk 50 | Ortanca | En uzun | Sınır |
+| --- | --- | --- | --- |
+| Taşeron | 453 | 474 | 750 |
+| 30.000 işi olan muayene firması | 514 | 557 | 750 |
+| İki izin (NDT ve muayene) | 1.057 | 1.281 | 1.200 |
+| 15.000 kaydı görüp hiçbir işlemi göremeyen | 695 | 714 | 750 |
 
 ## Vazgeçilen seçenekler
 

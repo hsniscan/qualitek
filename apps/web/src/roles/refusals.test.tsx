@@ -193,6 +193,7 @@ describe('role_rejected, code by code', () => {
     ],
     ['action_without_read', 'roles.<new>.records.doc', tr.roles_rejected_without_read],
     ['assign_not_assignable', 'roles.<new>.records.item', tr.roles_rejected_not_assignable],
+    ['role_scope_undefined', 'roles.<new>.records.item', tr.roles_rejected_no_scope],
     [
       'key_or_party_field_hidden',
       'roles.<new>.hidden_fields.doc.doc_no',

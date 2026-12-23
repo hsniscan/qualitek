@@ -9,6 +9,7 @@ import {
   checkAssign,
   checkCreate,
   checkRecordAction,
+  checkStep,
   checkUpdate,
   compileAccess,
   effectiveAccess,
@@ -25,12 +26,13 @@ import type {
   WriteAction,
   WriteTarget,
 } from '../src/index.ts'
-import { change, DEFINITION, person, role, THEM, US } from './support.ts'
+import { change, DEFINITION, person, role, THEM, US, writeGrant } from './support.ts'
 
 const DEFINITIONS = 150
 const FIELDS = ['note', 'cost', 'done', 'crew', 'crew.hours', 'readings', 'checks.result', 'fee']
 const ACTIONS = ['create', 'update', 'delete', 'export', 'assign']
 const PARTIES = [US, THEM, null]
+const ROLES = ['r1', 'r2', 'r3']
 const ID = 'job-1'
 
 /** The same numbers in every run, between 0 and 1. */
@@ -98,11 +100,12 @@ function rightsOn(access: Access, job: Job): string[] {
   if (read === null) return []
   const marks = marksOf(read, job)
   const at = <A extends WriteAction>(action: A): WriteTarget<A> | null => {
-    const grant = access.record('job', action)
+    const grant = writeGrant(access, 'job', action)
     return grant && { marks, parties: rowParties(grant, job.parties, ID) }
   }
   const [update, remove, give] = [at('update'), at('delete'), at('assign')]
   const assign = access.record('job', 'assign')
+  const [step, sent] = [access.step('job'), at('step')]
   return [
     ...seen(access, 'read', job),
     ...seen(access, 'export', job),
@@ -111,6 +114,9 @@ function rightsOn(access: Access, job: Job): string[] {
     ),
     ...(remove && checkRecordAction(access, 'job', 'delete', remove).ok ? ['delete'] : []),
     ...(assign && give && checkAssign(access, assign, give, 'third_party').ok ? ['assign'] : []),
+    ...ROLES.filter((role) => step && sent && checkStep(access, step, [role], sent).ok).map(
+      (role) => `step of ${role}`,
+    ),
   ]
 }
 
@@ -174,6 +180,6 @@ it('a role more is never a right less', () => {
   expect(lost.slice(0, 3)).toEqual([])
   // the draw reached every kind of right
   expect([...reached].sort()).toEqual(
-    ['assign', 'create', 'delete', 'export', 'read', 'update'].sort(),
+    ['assign', 'create', 'delete', 'export', 'read', 'step', 'update'].sort(),
   )
 })

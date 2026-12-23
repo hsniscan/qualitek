@@ -106,6 +106,12 @@ export interface Access {
   readonly modules: ReadonlySet<string>
   /** Null when not permitted, also for a record type that does not exist. Asked again, the same object. */
   readonly record: <A extends RecordAction>(type: string, action: A) => RecordGrant<A> | null
+  /**
+   * For a step, a state or a party point of the workflow of a record type (decision 0020 §7): one permit for every role
+   * that reads the type, on the records that are its own work, whether or not it has `update`. The ownership of the
+   * account gives none. Null when no role reads the type or none of them has work in it.
+   */
+  readonly step: (type: string) => RecordGrant<'step'> | null
   /** For the links of a record that is read, or of one that is exported. */
   readonly reference: {
     (type: string): ReferenceGrant<'read'> | null

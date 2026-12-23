@@ -215,6 +215,11 @@
         "tp_no"
       ],
       "party_field": "company",
+      "party_access": {
+        "assignable": [
+          "third_party"
+        ]
+      },
       "fields": {
         "tp_no": {
           "type": "text",
@@ -441,6 +446,19 @@
       "label": {
         "tr": "Paket dokümanı",
         "en": "Package document"
+      },
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "test_package"
+            ],
+            "party": "company",
+            "scopes": [
+              "own"
+            ]
+          }
+        ]
       },
       "fields": {
         "test_package": {

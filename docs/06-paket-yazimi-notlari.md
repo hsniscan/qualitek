@@ -125,6 +125,12 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
     - Anahtar, otomatik verilen sicil numarasıdır. Saha numarası WPQT'nin 8. adımında atanır ve o zamana kadar boş kalır.
     - "Nitelikli, devam ediyor, tamamlandı, diskalifiye" durumu, ilk üç üretim kaynağının RT sonuçlarından hesaplanır.
     - *`piping` 1.1.0 (23 Aralık 2026):* `weld.welders` alanı `slots` taşır; dört sıranın her biri kendi yerinde durur ve aynı kaynakçı birden çok sıraya yazılabilir (karar 0019 §2, §10). 1.0.0 ile kurulmuş projeler 1.0.0 ile kalır; yükseltme yolu yoktur. Flanşlı ve dişli bağlantı bu sürümde yoktur.
+    - *`core` 1.1.0, `welding` 1.1.0, `piping` 1.2.0 (23 Aralık 2026, karar 0020):* firma kapsamları paketlere girdi. Kısaca:
+      - WPS ve PQR'ın zorunlu "Sahibi" alanı vardır, **varsayılanı yoktur** ve anahtarın parçasıdır.
+      - İzometride imalat ve montaj taşeronu yazılır; çizim zorunlu değildir, "Çizimi eksik" süzgeci vardır, çizimsiz izometriden veri çıkarma engellenir (`check_drawing_present`, Faz 2'de işler).
+      - Kaynakçı testinde NDT firması seçilir ("Planlama" formu).
+      - Kaynak, test paketi ve kaynakçı testi muayene firmasına atanabilir (`assignable`); atama yetkisi kalite mühendisi ve proje yöneticisindedir.
+      - Kaynaktan geçen yollar `piping` paketindedir, çünkü `welding` kaynağı bilmez.
 44. **RT kategorisi** (`rt_category`: süreç, kaynakçı üretimi, ceza, tamir). Bekleyen işin dört kategorisini ve "ceza ile üretim kaynakları süreç yüzdesine sayılmaz" kuralını (ND-4, ND-9) bu alan taşıyor. Ceza ve üretim kaynakları için gereken yüzde 100'e çekilir.
 45. **Kişi listeleri.** Punch'ı açan ve sorumlu kişi ile görev atananı, TP-8 ve TS-4'teki ayrıca yönetilen listelere uyması için kullanıcı değil `staff` kaydıdır.
 46. **WPQT adım rolleri.** Spec'teki "Kim" sütununda yalnız "Test eden" ve "Üçüncü taraf" var; bunlar rollere eşlendi:
@@ -175,6 +181,8 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
 | Şablonlar | 9 (biri paket çıktı) |
 | Roller | 11 |
 | Diğer | 13 modül, 46 seçim listesi, 20 ayar, 7 içe aktarma, 9 zamanlanmış iş, 4 sahne katmanı, 1 dış veri kaynağı |
+
+> Tablo ilk sürümün sayılarıdır; sonraki sürümlerde güncellenmedi.
 
 ## Doğrulayıcının bilinen sınırları
 

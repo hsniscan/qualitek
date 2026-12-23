@@ -7,9 +7,9 @@ not stored as record links. The path ends on a record type that must be this par
 party_access.field) or assignable ('assigned'). 'whole' walks its own link from the same record. On a path open to the
 'assigned' scope 'party' names the party_field only: being the second party of a record is not being assigned to it.
 
-check_role_scopes is the separate default-deny rule (role_scope_undefined): a role with a narrow party_scope has no
-permission on a record type nothing opens to that scope. It runs only when asked for (validate.py --role-scopes);
-part 4-1b makes it a regular check, because the packages before that part do not pass it.
+check_role_scopes is the default-deny rule (role_scope_undefined): a role with a narrow party_scope has no
+permission on a record type nothing opens to that scope. The packages published before part 4-1b do not pass it: a project
+installed with them stays readable, but a change of its definition is refused.
 """
 from __future__ import annotations
 

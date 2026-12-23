@@ -376,7 +376,7 @@ export const OWNERSHIP_CASES: readonly DefinitionCase[] = [
     },
     expect: e(
       'bad_id_chars',
-      'rules[29]',
+      'rules[30]',
       "id 'zz_copy\\n' contains whitespace or a control character",
     ),
   },

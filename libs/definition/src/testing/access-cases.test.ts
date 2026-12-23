@@ -1,6 +1,6 @@
 // The party access and role field rules (decision 0014, part 4-1a): every shared break case with its stable code and
-// location, what composition writes, the default-deny rule, the dependency map, and the rules written into a copy of
-// the real packages in each set they are installed in.
+// location, what composition writes, the default-deny rule, the dependency map, and the real packages in each set they
+// are installed in, as they are and in the stricter form of tools/fixtures/access_example.json.
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,9 +35,7 @@ const change = (...ops: FixtureOp[]): JsonObject => edited(base, ops) as JsonObj
 
 describe('definition cases (tools/fixtures/access_cases.json)', () => {
   it.each(CASES.definition.map((c) => [c.id, c] as const))('%s', (_id, c) => {
-    const errors = validateDefinition(edited(base, c.ops) as JsonValue, {
-      roleScopes: c.role_scopes === true,
-    })
+    const errors = validateDefinition(edited(base, c.ops) as JsonValue)
     if (c.expect === null) {
       expect(errors.map(renderError)).toEqual([])
       return
@@ -139,7 +137,7 @@ describe('composition', () => {
 
   it('is valid with the base package alone', () => {
     const d = composeFixture(PACKAGES, ['base'])
-    expect(validateDefinition(d, { roleScopes: true }).map(renderError)).toEqual([])
+    expect(validateDefinition(d).map(renderError)).toEqual([])
   })
 })
 
@@ -295,10 +293,10 @@ describe('the real packages', () => {
   })
 
   it.each(sets.map((s) => [s.join('+'), s] as const))(
-    '%s passes with the rules written in, default deny included',
+    '%s passes with its files closed as in the example',
     (_n, set) => {
       const d = composeFixture(example, set)
-      expect(validateDefinition(d, { roleScopes: true }).map(renderError)).toEqual([])
+      expect(validateDefinition(d).map(renderError)).toEqual([])
     },
   )
 

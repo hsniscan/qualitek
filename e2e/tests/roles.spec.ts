@@ -203,17 +203,12 @@ test('a link shows no right to change it where the role does not see its records
   const role = await openRole(page, 'Üçüncü taraf muayene')
   await role.getByRole('searchbox').fill('uygunsuzluk')
   await role.getByRole('button', { name: /^Gözlem \/ uygunsuzluk Alanlar/ }).click()
-  for (const [name, table] of [
-    ['Hat', 'Hat'],
-    ['İzometri', 'İzometri'],
-  ] as const) {
-    const change = box(page, `${name}: değiştirme`)
-    await expect(change).not.toBeChecked()
-    await expect(change).toBeDisabled()
-    await expect(change).toHaveAccessibleDescription(
-      new RegExp(`rol “${table}” tablosunu görmediği için`),
-    )
-  }
+  const line = box(page, 'Hat: değiştirme')
+  await expect(line).not.toBeChecked()
+  await expect(line).toBeDisabled()
+  await expect(line).toHaveAccessibleDescription(/rol “Hat” tablosunu görmediği için/)
+  // the isometric of an assigned weld is open to it, so it can name one
+  await expect(box(page, 'İzometri: değiştirme')).toBeChecked()
   // Nothing was changed by showing it so.
   await expect(button(page, 'Kaydet')).toBeHidden()
 })

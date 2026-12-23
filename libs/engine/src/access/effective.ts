@@ -88,6 +88,10 @@ const giveAction =
         }
       : null
 
+/** Seeing the type is enough for a step (decision 0007, 2), but only the ways that write make a record one's own work. */
+const giveStep: Give = ({ hasModule, reach, visible }) =>
+  hasModule ? { reach: reach('update'), visible, writable: NO_PATHS } : null
+
 /**
  * Without the module of the type a linked record shows only its key (decision 0014 §4). In an export so does one of a
  * type the same role may not export: what it reads and what another role exports are not put together (§2).
@@ -124,7 +128,7 @@ function memo<K extends string, T>(make: (key: K) => T): (key: K) => T {
   }
 }
 
-type Grants = Pick<Access, 'record' | 'reference'>
+type Grants = Pick<Access, 'record' | 'step' | 'reference'>
 
 function grantsOf(
   compiled: CompiledAccess,
@@ -152,6 +156,11 @@ function grantsOf(
       return all && new RecordGrant(type, action, all)
     })
   })
+  const steps = memo((type: string) => {
+    // every role stays: who may send a step is asked of each by its name
+    const all = compiled.types.has(type) ? rolePermits(from, type, giveStep) : []
+    return all.length > 0 ? new RecordGrant(type, 'step' as const, all) : null
+  })
   const references = memo((action: SeeAction) =>
     memo((type: string) => {
       const give = ({ key }: CompiledType): Give => giveReference(key, action)
@@ -163,6 +172,7 @@ function grantsOf(
     // a grant is kept under the action it was made for
     record: <A extends RecordAction>(type: string, action: A) =>
       records(action)(type) as RecordGrant<A> | null,
+    step: steps,
     reference: <A extends SeeAction>(type: string, action?: A) =>
       references(action ?? 'read')(type) as ReferenceGrant<A> | null,
   }

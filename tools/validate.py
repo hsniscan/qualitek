@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate a Qualitek project definition.
 
-Usage: python3 validate.py <definition.json> [--schema <schema.json>] [--role-members <file>] [--role-scopes]
+Usage: python3 validate.py <definition.json> [--schema <schema.json>] [--role-members <file>]
        python3 validate.py --package packages/<id>   (package folder + closure of its requires)
 
 1. JSON Schema (draft 2020-12) validation.
@@ -13,8 +13,8 @@ Usage: python3 validate.py <definition.json> [--schema <schema.json>] [--role-me
    menu entries; bilingual labels; value types in conditions (tools/value_types.py); role access
    to modules and records, and separation of duty (tools/role_access.py; exact with --role-members);
    field lists and actions of roles (tools/role_fields.py), hidden fields given away by fields worked out from
-   them (tools/visibility_checks.py), names of the engine (tools/engine_fields.py), party access of record types (tools/party_access.py;
-   with --role-scopes also the default-deny rule for narrow roles).
+   them (tools/visibility_checks.py), names of the engine (tools/engine_fields.py), party access of record types and the
+   default-deny rule for narrow roles (tools/party_access.py).
 3. Decision 0002 (tools/ownership.py): module/package ownership, the module reference
    rule, module requires direction, role references. --package first composes the
    folder with its required packages using tools/compose.py.
@@ -77,9 +77,8 @@ def is_empty_default(x):
 
 
 class Validator:
-    def __init__(self, d, role_members=None, role_scopes=False):
+    def __init__(self, d, role_members=None):
         self.d = d
-        self.role_scopes = role_scopes  # also run the separate default-deny rule (party_access.check_role_scopes)
         self.role_members = role_members  # optional {role id: member count} for the exact separation-of-duty check
         self.errors = []
         self.langs = d.get("project", {}).get("languages", ["tr", "en"])
@@ -1424,8 +1423,7 @@ class Validator:
         self.check_data_sources()
         check_role_access(self)
         check_separation_of_duty(self, self.role_members)
-        if self.role_scopes:
-            check_role_scopes(self)
+        check_role_scopes(self)
         self.check_labels(self.d)
         return self.errors
 
@@ -1466,15 +1464,14 @@ def schema_errors(schema, d):
     return out
 
 
-def validate_definition(schema, d, role_members=None, role_scopes=False):
+def validate_definition(schema, d, role_members=None):
     """Schema errors, then (only if the schema passes) cross-reference and ownership errors.
-    role_members: optional {role id: member count} for the exact separation-of-duty check.
-    role_scopes: also report narrow roles with permissions on record types nothing opens to them."""
+    role_members: optional {role id: member count} for the exact separation-of-duty check."""
     from ownership import OwnershipValidator  # decision 0002 checks (module, package, reference rule, roles)
     errors = schema_errors(schema, d)
     if errors:
         return errors + ["[info] cross-reference checks skipped until the schema errors are fixed"]
-    return [f"[ref] {x}" for x in OwnershipValidator(d, role_members, role_scopes).run()]
+    return [f"[ref] {x}" for x in OwnershipValidator(d, role_members).run()]
 
 
 def load_role_members(path):
@@ -1520,8 +1517,6 @@ def main():
     ap.add_argument("--package", help="package folder, e.g. packages/core: validated with the closure of its requires")
     ap.add_argument("--schema", default=DEFAULT_SCHEMA)
     ap.add_argument("--role-members", help="JSON object {role id: member count} for the exact separation-of-duty check")
-    ap.add_argument("--role-scopes", action="store_true",
-                    help="also check that every narrow role reaches the record types it has permissions on (decision 0014)")
     a = ap.parse_args()
     if bool(a.definition) == bool(a.package):
         ap.error("give either a definition file or --package <folder>")
@@ -1530,14 +1525,14 @@ def main():
         members = load_role_members(a.role_members) if a.role_members else None
         if a.package:
             d, problems = compose_package(a.package)
-            errors = problems if d is None else validate_definition(schema, d, members, a.role_scopes)
+            errors = problems if d is None else validate_definition(schema, d, members)
             sys.exit(report(f"package {a.package}", errors))
         d = load_json(a.definition)
     except LoadError as e:
         sys.exit(report(a.package or a.definition, [f"[load] {e}"]))
     if not isinstance(d, dict):
         sys.exit(report(a.definition, ["[load] top level must be a JSON object"]))
-    sys.exit(report(a.definition, validate_definition(schema, d, members, a.role_scopes)))
+    sys.exit(report(a.definition, validate_definition(schema, d, members)))
 
 
 if __name__ == "__main__":

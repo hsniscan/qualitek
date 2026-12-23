@@ -15,6 +15,7 @@ import type {
   Access,
   AccessPerson,
   PermitMark,
+  RecordGrant,
   RecordParties,
   RowMarks,
   WriteAction,
@@ -165,6 +166,14 @@ export function readMarks(
   return rowMarks(grant, marks, id)
 }
 
+/** The grant a write asks for; that of a step is no action of a role. */
+export const writeGrant = <A extends WriteAction>(
+  access: Access,
+  type: string,
+  action: A,
+): RecordGrant<A> | null =>
+  (action === 'step' ? access.step(type) : access.record(type, action)) as RecordGrant<A> | null
+
 /**
  * The record `id` as a write finds it, for the grant of the action. Without the action nothing is asked of its parties;
  * those of somebody who has it stand in for them.
@@ -175,12 +184,15 @@ export function writeTarget<A extends WriteAction>(
   { marks, parties }: { readonly marks: Marks; readonly parties: RecordParties },
   id = 'r-1',
 ): WriteTarget<A> {
-  const grant = access.record(type, action) ?? as('boss').record('job', action)
+  const grant = writeGrant(access, type, action) ?? writeGrant(as('boss'), 'job', action)
   if (grant === null) throw new Error('the boss does everything with jobs')
   return { marks: readMarks(access, type, marks, id), parties: rowParties(grant, parties, id) }
 }
 
-/** The three packages of the repository composed; with `example`, as part 4-1b will write party access into them. */
+/**
+ * The three packages of the repository composed; with `example`, in the stricter form that keeps the files of mixed
+ * reports and test packages closed (tools/fixtures/access_example.json).
+ */
 export function readRealDefinition(options: { example?: boolean } = {}): JsonObject {
   const ids = ['core', 'welding', 'piping']
   const real: PackageFiles = Object.fromEntries(

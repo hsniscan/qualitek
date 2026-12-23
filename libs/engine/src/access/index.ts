@@ -55,5 +55,11 @@ export type {
   Way,
   Whole,
 } from './types.ts'
-export { checkAssign, checkEndAssignment, checkRecordAction, checkUpdate } from './write.ts'
+export {
+  checkAssign,
+  checkEndAssignment,
+  checkRecordAction,
+  checkStep,
+  checkUpdate,
+} from './write.ts'
 export type { WriteCheck, WriteTarget } from './write.ts'

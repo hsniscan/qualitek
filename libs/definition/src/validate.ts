@@ -58,7 +58,7 @@ export function crossReferenceErrors(
   checkDataSources(v)
   checkRoleAccess(v)
   checkSeparationOfDuty(v)
-  if (options.roleScopes === true) checkRoleScopes(v)
+  checkRoleScopes(v)
   checkLabels(v, v.d)
   checkOwnership(v)
   return [...v.errors]
@@ -66,7 +66,6 @@ export function crossReferenceErrors(
 
 /**
  * Validate a project definition. Returns every problem; an empty list means valid.
- * `options.roleScopes` adds the default-deny rule for narrow roles (validator/party-access.ts).
  * `options.roleMembers` makes the separation-of-duty check exact (see validator/role-access.ts); counts that are
  * not non-negative integers give one 'load.role_members' error instead of being used.
  */

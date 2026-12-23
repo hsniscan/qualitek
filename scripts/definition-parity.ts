@@ -76,7 +76,7 @@ interface Case {
 
 function tsValidate(args: readonly string[]): DefinitionError[] {
   const membersAt = args.indexOf('--role-members')
-  let options: ValidateOptions = { roleScopes: args.includes('--role-scopes') }
+  let options: ValidateOptions = {}
   if (membersAt >= 0) {
     const m = readRoleMembers(args[membersAt + 1] ?? '')
     if ('kind' in m) return [m as DefinitionError]

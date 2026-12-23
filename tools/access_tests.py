@@ -1,8 +1,8 @@
 """Break cases, positive cases and fixtures of the party access and role field rules (decision 0014, part 4-1a).
 
 The rules are tried on two made-up packages (fixtures/access_packages.json), so nothing here depends on a real package;
-the cases (fixtures/access_cases.json) are shared with the TypeScript tests. fixtures/access_example.json then writes the
-rules into a copy of the real packages, the way part 4-1b will. Run by break_tests.py.
+the cases (fixtures/access_cases.json) are shared with the TypeScript tests. fixtures/access_example.json writes a
+stricter form of three paths into a copy of the real packages (decision 0020). Run by break_tests.py.
 """
 from __future__ import annotations
 
@@ -81,10 +81,6 @@ def composed(root: str, ids: tuple[str, ...]) -> dict:
 
 
 # ----------------------------------------------------------------------------- cases for validate.py
-def scope_args(case: dict) -> list[str]:
-    return ["--role-scopes"] if case.get("role_scopes") else []
-
-
 def access_cases(tmp: str, packages: str) -> list[dict]:
     """[{id, description, args, needle}] with the files written under tmp; needle None: must pass."""
     out, root = [], os.path.join(tmp, "access")
@@ -94,7 +90,7 @@ def access_cases(tmp: str, packages: str) -> list[dict]:
     for c in cases["definition"]:
         path = os.path.join(tmp, f"{c['id']}.json")
         write(path, edited(base, c["ops"]))
-        out.append({**c, "args": [path, *scope_args(c)], "needle": (c["expect"] or {}).get("needle")})
+        out.append({**c, "args": [path], "needle": (c["expect"] or {}).get("needle")})
     for c in cases["package"]:
         folder = os.path.join(tmp, c["id"])
         write_packages(folder)
@@ -118,20 +114,19 @@ def map_cases(tmp: str) -> list[dict]:
 
 
 def example_cases(tmp: str, packages: str) -> list[dict]:
-    """The real packages in the form of part 4-1b: each set they are installed in passes, default deny included.
-    Today's packages pass without that rule only."""
+    """The real packages, as they are and with the example written in: each set they are installed in passes."""
     root, out = os.path.join(tmp, "access_example"), []
     write_example(packages, root)
     for ids in PACKAGE_SETS:
         name = "+".join(ids)
         path = os.path.join(tmp, f"example_{name}.json")
         write(path, composed(root, ids))
-        out.append({"id": f"example_{name}", "description": f"{name} with party access written in",
-                    "args": [path, "--role-scopes"], "needle": None})
+        out.append({"id": f"example_{name}", "description": f"{name} with the files closed as in access_example.json",
+                    "args": [path], "needle": None})
         now = os.path.join(tmp, f"today_{name}.json")
         write(now, composed(packages, ids))
-        out.append({"id": f"today_{name}", "description": f"{name} as it is today, with the default-deny rule",
-                    "args": [now, "--role-scopes"], "needle": "but nothing opens"})
+        out.append({"id": f"today_{name}", "description": f"{name} as it is",
+                    "args": [now], "needle": None})
     return out
 
 

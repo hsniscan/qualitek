@@ -1,7 +1,7 @@
 {
   "package": {
     "id": "piping",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "label": {
       "tr": "Boru",
       "en": "Piping"
@@ -78,7 +78,8 @@
           "update",
           "delete",
           "export",
-          "import"
+          "import",
+          "assign"
         ],
         "spool": [
           "read",
@@ -150,7 +151,8 @@
           "update",
           "delete",
           "export",
-          "import"
+          "import",
+          "assign"
         ],
         "punch_item": [
           "read",
@@ -189,7 +191,8 @@
           "update",
           "delete",
           "export",
-          "import"
+          "import",
+          "assign"
         ],
         "spool": [
           "read",
@@ -241,7 +244,8 @@
           "read",
           "create",
           "update",
-          "export"
+          "export",
+          "assign"
         ],
         "punch_item": [
           "read",
@@ -487,7 +491,8 @@
         "inspections",
         "ndt",
         "punch",
-        "test_packages"
+        "test_packages",
+        "isometrics"
       ],
       "records": {
         "weld": [
@@ -522,17 +527,23 @@
         "tp_document": [
           "read"
         ]
+      },
+      "hidden_fields": {
+        "line": [
+          "weld_count",
+          "progress_percent"
+        ]
       }
     },
     {
       "role": "ndt_contractor",
       "modules": [
-        "ndt"
+        "ndt",
+        "weld_log"
       ],
       "records": {
         "ndt_request": [
-          "read",
-          "update"
+          "read"
         ],
         "ndt_report": [
           "read",
@@ -542,6 +553,17 @@
         ],
         "weld": [
           "read"
+        ]
+      },
+      "visible_fields": {
+        "weld": [
+          "size_inch",
+          "thickness_mm",
+          "sides.material_grade",
+          "piping_class",
+          "weld_type",
+          "area",
+          "location"
         ]
       }
     },
@@ -616,13 +638,11 @@
         "inspections",
         "ndt",
         "test_packages",
-        "punch"
+        "punch",
+        "isometrics"
       ],
       "records": {
         "weld": [
-          "read"
-        ],
-        "ndt_request": [
           "read"
         ],
         "ndt_report": [
@@ -635,6 +655,19 @@
           "read",
           "create",
           "update"
+        ],
+        "isometric": [
+          "read"
+        ]
+      },
+      "visible_fields": {
+        "isometric": [
+          "revision",
+          "area",
+          "fluid_code",
+          "piping_class",
+          "size_inch",
+          "drawing"
         ]
       }
     },

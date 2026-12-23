@@ -110,10 +110,10 @@ Kabul:
 - [x] Yetki denetimi olmayan bir uç nokta eklendiğinde bunu yakalayan bir test vardır. (4-4a; `apps/api/src/projects/access/route-table.test.ts`)
 - [x] Proje yöneticisi, bir role yönetim yetkisi ekleyen yamayı uygulayamaz; hesap sahibi uygular. (4-5b ve 4-6; `apps/api/src/projects/roles/rights.db.test.ts`, `db/tests/role-change-rights.test.ts`)
 - [x] Kaldırılıp aynı adla geri gelen rol, eski üyeye ya da eski davete yetki vermez. (4-5b ve 4-6; `apps/api/src/projects/roles/people.db.test.ts`, `db/tests/role-change-cleanup.test.ts`)
-- [ ] (4-1b) Hazır rollerin gördükleri, karar 0020'deki elle yazılmış tablolarla birebir aynıdır; dar kapsamlı her rolün kapsamı tanımlıdır.
-- [ ] (4-1b) Karışık NDT raporunda taşeron dosya alanını görür, öteki taşeronun kaynak ve sonuç kaydını hiçbir cevapta görmez; kendi kaynağı olmayan rapor 404'tür. Muayene firması ve test paketinin sahibi için aynı sınır karar 0020 §5 ve §6'daki gibi sınanır.
-- [ ] (4-1b) Aynı numaralı iki WPS iki firmada açılabilir ve görünen adları firmayı taşır; aynı firmada açılamaz. (Kayıt açma İş 5'te gelir; bu parçada tanım ve anahtar kuralı sınanır.)
-- [ ] (4-1b) Dar rolün adım hakkı `checkStep` ile yalnız kendi işi olan kayıttadır; bağdan okunan kayıtta reddedilir. Görevli dar rolün yalnız okuyabildiği akışların elle listesi paketlerden hesaplananla aynıdır (karar 0020 §7).
+- [x] (4-1b) Hazır rollerin gördükleri, karar 0020'deki elle yazılmış tablolarla birebir aynıdır; dar kapsamlı her rolün kapsamı tanımlıdır. (`libs/engine/tests/ready-roles.test.ts`, `ready-roles-menu.test.ts`, `tests/db/packages-random.db.test.ts`)
+- [x] (4-1b; `libs/engine/tests/db/packages-opened.db.test.ts`) Karışık NDT raporunda taşeron dosya alanını görür, öteki taşeronun kaynak ve sonuç kaydını hiçbir cevapta görmez; kendi kaynağı olmayan rapor 404'tür. Muayene firması ve test paketinin sahibi için aynı sınır karar 0020 §5 ve §6'daki gibi sınanır.
+- [x] (4-1b; tanım ve anahtar: `libs/engine/tests/ready-packages.test.ts`) Aynı numaralı iki WPS iki firmada açılabilir ve görünen adları firmayı taşır; aynı firmada açılamaz. (Kayıt açma İş 5'te gelir; bu parçada tanım ve anahtar kuralı sınanır.)
+- [x] (4-1b; `libs/engine/tests/step.test.ts`, `ready-roles.test.ts`) Dar rolün adım hakkı `checkStep` ile yalnız kendi işi olan kayıttadır; bağdan okunan kayıtta reddedilir. Görevli dar rolün yalnız okuyabildiği akışların elle listesi paketlerden hesaplananla aynıdır (karar 0020 §7).
 - [ ] (4-1c) Flanşlı ve dişli satırlar hiçbir kaynak ve inç-dia sayımına girmez; fit-up listesinde görünmezler; tork alanları yalnız flanşta çıkar.
 - [x] (4-4c, İş 5'ten önce) Dört ayrı kişi aralıksız yazarken (her yazma 200 ms) üye çıkarma en çok 3 denemede ve 15 saniyede biter.
 - [x] (4-4c, İş 5'ten önce) Kilitli projeye gelen yazmalar başka firmanın okumalarını düşürmez.

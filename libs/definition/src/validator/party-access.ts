@@ -165,8 +165,8 @@ function opens(v: State, rt: string, scope: string): boolean {
 }
 
 /**
- * Default deny: a role with a narrow party_scope has no permission on a record type nothing opens to that scope. Runs
- * only with the option `roleScopes`; part 4-1b makes it a regular check, because the packages before it do not pass.
+ * Default deny: a role with a narrow party_scope has no permission on a record type nothing opens to that scope. The
+ * packages published before part 4-1b do not pass: a project installed with them can be read, not changed.
  */
 export function checkRoleScopes(v: State): void {
   for (const [rid, role] of entries(v.roles)) {
