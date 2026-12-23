@@ -25,6 +25,7 @@ Weld log bugün VT'nin yalnız sonucunu, NDT'nin yalnız oranını ve sonucunu g
 15. %10 **bütün projenin** kaynaklarından sayılır, taşeron ayrımı yoktur. Oran boru sınıfına, basınç sınıfına ve benzerlerine göre değişir; bu oranlar ayarlanabilen bir kural sayfasında durur.
 16. Test paketinin NDT'si, paketteki iş bitince tamamdır: zorunlu muayeneler kabul edilmiş ve açık ret kalmamış. Grubun açığı yalnız uyarıdır.
 17. NDT sütunlarını raporlardan dolduran hesap öne alınmaz, Faz 2'de kalır.
+18. Ekranda "grup oranı" değil **"NDT oranı"** yazar. VT, RT, UT ve PAUT'un her birinin kendi oranı vardır; birbirinin yerine geçen iki yüzey muayenesinin oranı **tektir**. (Sözünde "MT VT" geçiyor; MT ile PT varsayıldı, kendisine soruluyor.)
 
 ## Karar
 
@@ -51,7 +52,7 @@ Neden zincir: sahada aynı bağlantının işleri art arda yapılır. W04 redded
   "states": { "continued": { "tr": "Devamı var" }, "replaced": { "tr": "Kesildi" } },
   "follow": ["iso", "spool", "line", "area", "test_package", "cancel_flag", "cancel_reason"],
   "copy": ["scope", "company", "weld_type", "location", "piping_class", "fluid_code", "size_inch",
-           "thickness_mm", "service_class", "material_band", "position", "sides", "ndt.group_rate", "ndt.group_rule"],
+           "thickness_mm", "service_class", "material_band", "vt_rate", "position", "sides", "ndt.group_rate", "ndt.group_rule"],
   "kinds": [
     { "id": "repair", "label": { "tr": "Tamir" }, "suffix": "R", "number_from": "base",
       "when": <reddedilmiş>,
@@ -216,10 +217,10 @@ W04, R1, R2, C1 zincirinde sayılan satır C1'dir. C1'in kaynak tarihi boşken b
 | `rt_reject_rate`, `welder.rt_tested`, `first_rt_count`, `first_rt_accepted`, `first_rt_rejected`; `welder_first_production_rt` kuralının sayımı | **`whole_weld`**. `joint_unit` olsaydı reddedilip kesilen kaynak ret oranından silinirdi: en kötü kaynaklar istatistikten düşerdi. Tamirin reddi bugünkü gibi orana girmez |
 | `weld_length_mm` | `whole_weld` ile çarpılır (boy üzerinden ret oranının paydası) |
 | `repair_rate` | Payda: kaynatılmış `whole_weld`. Pay: içlerinden ardında tamir açılmış olanlar (yeni toplam `repair_count`, `derived_from` bağından). Bugün tamir satırını sayıyor ve onu **tamiri yapan** kaynakçıya yazıyor; doğrusu tamire yol açandır |
-| `ndt_<yöntem>_applied`, `_accepted`, `_rejected` (9 yöntem, 27 gösterge) | `weld_row`: tamirin filmi de yapılmış bir muayenedir |
+| `ndt_<yöntem>_applied`, `_accepted`, `_rejected` (8 yöntem, 24 gösterge) | `weld_row`: tamirin filmi de yapılmış bir muayenedir |
 | `welder.last_weld_date` | `weld_row`: tamir kaynağı da sürekliliği korur |
 | `ndt_request.weld_count`, `reported_count`; talebe ve rapora yalnız kaynak alan iki kural | `weld_row` |
-| `pt_`, `rt_`, `ht_required_percent_sum`, `_required`, `_reported`, `_backlog` | `in_lot`, kural başına ve bütün projede (§7). `weld_row` olsaydı tamir satırı gruba ikinci kez girerdi: 100 kaynak ve 20 tamirde 10 yerine 12 |
+| `mt_pt_`, `rt_`, `ht_required_percent_sum`, `_required`, `_reported`, `_backlog`; aynıları `ut_`, `paut_` ve `vt_` için | `in_lot`, kural başına ve bütün projede (§7). `weld_row` olsaydı tamir satırı gruba ikinci kez girerdi: 100 kaynak ve 20 tamirde 10 yerine 12 |
 | `rt_backlog_by_category` | Yalnız **zorunlu** muayeneler: `weld_row`, hali `last`, iptal değil, zorunlu, sonuç boş (§7). **Süreç kategorisi burada sayılmaz**, yoksa oranı %100 olan kaynak hem burada hem grup açığında çıkardı |
 | `test_package.ndt_progress` | `weld_row`, hali `last`, **iptal değil**; gerekene zorunlular ve reddi duranlar girer (§7). Bağlantının son haline bakar: W04 ret, R1 kabul ise tamamdır; yalnız W04'e bakılsaydı paket hiç tamamlanmazdı |
 | `rt_`, `ut_`, `paut_defect_distribution` | `weld_defect` satırları, yalnız sonucu "Ret" olan kaynağın son raporundan (§8) |
@@ -246,16 +247,16 @@ Proje sahibinin düzeltmesi (8. karar): %10 RT, o gruptaki 100 kaynaktan 10'unun
 
 | Yer | Bugün | %10'luk grupta sonucu | Düzeltme |
 | --- | --- | --- | --- |
-| Weld log sütunu "Gereken yüzde" | Kaynağın yanında %10 | "Bu kaynağın %10'u çekilecek" diye okunur | "Grup oranı"; yanında ayrı "Zorunlu" sütunu |
+| Weld log sütunu "Gereken yüzde" | Kaynağın yanında %10 | "Bu kaynağın %10'u çekilecek" diye okunur | "NDT oranı"; yanında ayrı "Zorunlu" sütunu |
 | Hazır süzgeç "RT bekleyenler" | Oranı 0'dan büyük, sonucu boş | **Yanlış:** çekilmeyecek 90 kaynak da "bekliyor" görünür | Zorunlu ya da talebe girmiş olup sonucu boş olanlar |
 | Test paketi "NDT tamamlanma: Gereken" (`ndt_progress.required_count`; `tp_grid` gösterir) | Oranı 0'dan büyük kaynakları sayar | **Yanlış:** 20 kaynaklı pakette "Gereken 20, Kabul 2"; paket hiç tamamlanmaz | Zorunlu olanlar ve reddi duranlar (aşağıda) |
 | `rt_backlog_by_category` (ND-4) | Oranı 100 ve üstü olanlar | Ceza ve üretim doğru, çünkü onlara 100 yazılır; süreç satırı hep boş | Zorunlular kategoriyle; süreç satırı **grup açığından** gelir |
-| Bekleyen iş (ND-3): `pt_`, `rt_`, `ht_required_percent_sum`, `_required`, `_backlog`; ana pano ve kalite raporu da bunu gösterir | Oranların firma toplamı / 100, yukarı yuvarlanır | Anlamı doğru, **hesabı yanlış olabilir:** bir grubun fazlası ötekinin açığını kapatır (aşağıdaki örnek) | Kural kural, firma ayrımı olmadan hesaplanır, sonra toplanır |
+| Bekleyen iş (ND-3): `pt_` (yeni adıyla `mt_pt_`), `rt_`, `ht_required_percent_sum`, `_required`, `_backlog`; ana pano ve kalite raporu da bunu gösterir | Oranların firma toplamı / 100, yukarı yuvarlanır | Anlamı doğru, **hesabı yanlış olabilir:** bir grubun fazlası ötekinin açığını kapatır (aşağıdaki örnek) | Kural kural, firma ayrımı olmadan hesaplanır, sonra toplanır |
 | Aynı hesap, PT ve HT | Kategoriye bakmaz | Tamir satırı da %10 ekler, grubu şişirir | `in_lot` |
 | `welder_first_production_rt`, `penalty_mark_weld` kuralları | Orana 100 yazar | Kaynağın grubunun gerçek oranı silinir | Zorunlu işaretini yazar, orana dokunmaz |
 | `welder_first_rt_percent` ayarı (%100) | Üretim kaynağının "yüzdesi" | Anlamsız: çekilen kaynağın tamamı çekilir | Kalkar |
-| `ndt_rule.percent` ("Yüzde") | Kural tablosu | Doğru, adı belirsiz | "Grup oranı"; sayfa ve ölçütler aşağıda |
-| `iso_weld_draft.ndt_percent` ("NDT yüzdesi") | Çizimden okunan | Çizimdeki de grup oranıdır | "Çizimdeki grup oranı" |
+| `ndt_rule.percent` ("Yüzde") | Kural tablosu | Doğru, adı belirsiz | "NDT oranı"; sayfa ve ölçütler aşağıda |
+| `iso_weld_draft.ndt_percent` ("NDT yüzdesi") | Çizimden okunan | Çizimdeki de grubun oranıdır | "Çizimdeki NDT oranı" |
 | `ndt_requirement` kuralı | Grubun oranını her kaynağa yazar; toplu uygulanınca elle yazılmış %100'ü ezer | Saklamak doğru | Oranla birlikte hangi kuraldan geldiğini de yazar; zorunluluk ayrı alanda olduğu için ezilecek bir şey kalmaz |
 | `create_ndt_request` (bekleyen işten talep, ND-5) | Kişi satır seçer | Süzgeç yanlış olduğu için yanlış satırlardan seçer | Grup açığından açılır, aday listesi aşağıda |
 | `ndt_<yöntem>_applied`, `_accepted`, `_rejected`; `<yöntem>_reported`; `ndt_progress.done_count`; `rt_reject_rate`; ceza sayıları; NDT raporu ve talebi | Orana bakmaz | Doğru | Oran yüzünden değişmez (sayım koşulları §6) |
@@ -264,14 +265,37 @@ Proje sahibinin düzeltmesi (8. karar): %10 RT, o gruptaki 100 kaynaktan 10'unun
 
 | Alan | Etiket | Anlamı |
 | --- | --- | --- |
-| `group_rate` (eski `requirement_percent`) | Grup oranı | Yardım metni: "Projede aynı NDT kuralına uyan her 100 kaynaktan kaçının bu yöntemle muayene edileceği. Kaynağın kendisinin ne kadarının muayene edileceği değildir." |
+| `group_rate` (eski `requirement_percent`) | NDT oranı | Yardım metni: "Projede aynı NDT kuralına uyan her 100 kaynaktan kaçının bu yöntemle muayene edileceği. Kaynağın kendisinin ne kadarının muayene edileceği değildir." |
 | `group_rule` | NDT kuralı | Oranın geldiği kuralın numarası (`K-012`). **Grup budur:** aynı kuraldan oran almış kaynaklar. Yalnız kural yazar. Bağ değil metindir, çünkü alan grubunda bağ yazılamıyor (karar 0019 §2) |
 | `mandatory` | Zorunlu | Evet ya da hayır: **bu kaynak** mutlaka muayene edilir. Tamir ve kesmede açılırken, cezada ve ilk üretim kaynağında kural yazar; kalite ve kaynak mühendisi elle de işaretler |
-| `must_test` | (hesaplanan) | `mandatory` **ya da** grup oranı 100 **ya da aslının o yöntemdeki sonucu "Ret"** (`derived_from.{method}.result`). "Zorunlu" sayan her koşul buna bakar |
+| `must_test` | (hesaplanan) | `mandatory` **ya da** NDT oranı 100 **ya da aslının o yöntemdeki sonucu "Ret"** (`derived_from.{method}.result`). "Zorunlu" sayan her koşul buna bakar |
 
 `group_rate` ve `mandatory` alanlarını yalnız kalite mühendisi ve kaynak mühendisi yazar (`editable_by`, `rt_category` gibi). Bugün kısıt yoktur: kaynağını düzenleyebilen taşeron kendi oranını değiştirebiliyor.
 
 **Aslının reddi neden formülde:** Faz 1'de program NDT reddini bilmez; PT'den ret alan soketin R1'inde işareti kişi koyar. Unutursa R1 zorunlu görünmez, W04 da artık son satır değildir ve paket eksik muayeneyle "tamam" olurdu. Formül bunu Faz 2'de hesap gelince kendiliğinden yakalar; reddedilmiş kaynak "başka neden" ile açılmışsa da yakalar. RT'nin BW ve GW'de ayrıca zorunlu oluşu işaretten gelir; onu unutmuş ya da kaçırmış satırlar için hazır süzgeç: "Aslı reddedilmiş, başka nedenle açılmış".
+
+**Hangi muayenenin oranı nerede durur** (18. karar). Dördü de kişinin girdiği alanlardır ve **1.4.0**'dadır; hesapları 1.5.0'da:
+
+| Muayene | Oranı | Weld log'da başlık |
+| --- | --- | --- |
+| VT | Kendi alanı `vt_rate`, varsayılanı **%100** | "Gözle muayene (VT)": NDT oranı, zorunlu, tarih, rapor no, sonuç |
+| RT, UT, PAUT | Her birinin kendi `group_rate` alanı | Her biri ayrı başlık |
+| MT ve PT | **Tek oran**, tek zorunlu işareti, tek sonuç | Tek başlık "MT/PT": NDT oranı, zorunlu, talep, rapor, tarih, **yapılan** (MT ya da PT), sonuç |
+| PMI, ferrit, ısıl işlem, sertlik | Kendi alanı | Ayrı başlıklar |
+
+- **MT/PT listede tek yöntemdir:** `ndt_methods` içindeki `pt` yerine `mt_pt` gelir, ayrıca `mt` eklenmez. Hangisinin yapıldığı talepte (isteğe bağlı) ve raporda (`technique`) yazar. Motor "MT", "PT" ya da "ortak gerek" bilmez, şema değişmez; oran, zorunluluk, bekleyen iş, test paketi, tamir ve kural sayfası kendiliğinden doğru çalışır.
+  - **Ret sonrası:** PT'den ret alan kaynağın tamiri MT ile kapanabilir; gerek birdir, son rapor geçer.
+  - Aynı kaynağa ikisi de yapılırsa weld log son raporu gösterir, öteki raporlar listesindedir. Eski dosyadaki ayrı PT ve MT sütunları Excel'de bu tek yönteme eşlenir, yöntemin adı `technique` olur.
+- **VT neden ayrı durur:** raporu NDT firmasından gelmez, kaynak muayenesi adımında elle girilir; öteki yöntemlerin sonucu raporlardan toplanır. Alanları (`vt_rate`, `vt_mandatory`) bu yüzden grubun dışındadır, başlıkta birlikte görünürler.
+  - **%100 önerisi:** B31.1 ve EN 13480'de gözle muayene bütün kaynaklara istenir; B31.3'te kaynaklar en az %5 ile %100 arasında çelişiyor. Program zaten her kaynağı kaynak muayenesi adımına gönderir.
+  - **Zorunluluk:** oranı 100 olan ya da `vt_mandatory` işaretli kaynak. R, C ve RW'de oran kopyalanır; tamir yeniden gözle muayene edilir.
+  - **Bekleyen iş:** listesi bugünkü "Kaynak muayenesine gönder" listesidir. NDT sayfasında yalnız oranı 100'den az olan projede grup açığı görünür.
+  - **Test paketi:** `vt_required` ve `vt_done` toplamları eklenir (1.5.0); VT'si zorunlu olup kabul edilmemiş kaynak paketi açık tutar.
+- **RT, UT ve PAUT birbirinin yerine nasıl geçer:** her birinin oranı ayrıdır, kendiliğinden hiçbiri ötekini karşılamaz. RT yerine PAUT kabul edilen durumda raporda **"Hangi muayenenin yerine"** (`in_place_of`) seçilir: PAUT raporu "RT yerine" ise kaynağın RT sonucu olarak da toplanır. RT oranı, R ve C'nin zorunlu RT'si, test paketi ve grup açığı böylece karşılanır; ayrı bir ayar gerekmez.
+  - Alanı yalnız kalite ve kaynak mühendisi yazar: NDT firması kendi raporunu zorunlu RT yerine sayamaz.
+  - Standartların "RT ya da UT" sözü kalıpta yöntem seçerek karşılanır (karar 0023).
+
+Tek yöntemli MT/PT, `technique`, `in_place_of` ve VT alanları geçici bir kopyada yazıldı: TypeScript doğrulayıcısından hatasız geçti.
 
 **Zorunluluk neden `rt_category` alanından okunmuyor** (denetçinin önerisi): kategori yalnız RT'nindir, UT ya da PT'den reddedilen kaynağın tamirini söyleyemez; ayrıca PT'den reddedilmiş bir soket kaynağının tamiri "Tamir" kategorisindedir ama RT'si zorunlu değildir (14. karar). Kategori işin **nedeni**, `mandatory` **borcudur**. Ayrı düşmesinler diye, RT'nin zorunlu olduğu tiplerde kategori süreç dışına çevrilince işareti kural koyar (Faz 2).
 
@@ -281,7 +305,7 @@ Kimliğin değişmesi bilerekdir: `requirement_percent` okuyan her koşul tek te
 
 | Satır | Zorunlu yöntem | Gruba sayılır mı |
 | --- | --- | --- |
-| R, C; alın ve oluk kaynağı | **RT**, ve reddeden yöntem (UT, PAUT, PT, MT) | Hayır |
+| R, C; alın ve oluk kaynağı | **RT**, ve reddeden yöntem (UT, PAUT, MT/PT) | Hayır |
 | R, C; öteki tipler | Yalnız reddeden yöntem | Hayır |
 | RW, ret nedeniyle | C gibi | Hayır |
 | RW, başka neden | Yok; oran işler (10. karar) | Evet, aslının yerine |
@@ -313,7 +337,7 @@ Kimliğin değişmesi bilerekdir: `requirement_percent` okuyan her koşul tek te
 - **Kim görür:** gereken, açık ve paketteki "kuralın açığı var" uyarısı yalnız kapsamı `all` olan role gösterilir. "NDT bekleyen iş" sayfası bugün taşeronun, NDT firmasının ve muayene firmasının menüsündedir: bütün projenin sayısı onlara öteki firmanın iş hacmini söylerdi, kendi kapsamlarıyla hesaplanan sayı ise yanlış olurdu. Dar rol aynı sayfada yalnız **kendi** kaynatılan, çekilen ve zorunlu bekleyen adedini görür. Bu, `per` taşıyan her göstergenin genel kuralıdır ve sunucu uygular; ekran yalnız gizler.
 - **ND-3 ile çelişir:** istek listesi gerekeni ve farkı "firma bazında" istiyordu. Karar onun yerine geçer: gereken ve açık firmaya bölünmez, firma kırılımında yalnız kaynatılan ve çekilen adet bilgi olarak görünür. Ana pano, kalite raporu ve bekleyen iş sayfasındaki firma kırılımlı `_required` ve `_backlog` parçaları buna göre değişir.
 - **Şema eki:** göstergeye `per`: `"per": ["rt.group_rule"]`. Hesap (`formula`) her kural için ayrı yapılır, sonra **toplanır**; kırılım yalnız `per` alanlarıyla yapılabilir. Olmadan "her grubun açığını bul, sonra topla" yazılamıyor. `per` alanları bileşen göstergelerin kırılımlarında bulunmalıdır; doğrulayıcı denetler.
-- `rt_`, `pt_`, `ht_required` ve `_backlog` bunu taşır. "NDT bekleyen iş" sayfasına kural satırlı bir tablo eklenir: kural, oran, kaynatılan, gereken, çekilen, açık.
+- `_required` ve `_backlog` taşıyan her yöntem (`mt_pt_`, `rt_`, `ut_`, `paut_`, `ht_`, `vt_`) bunu taşır. "NDT bekleyen iş" sayfasına kural satırlı bir tablo eklenir: kural, oran, kaynatılan, gereken, çekilen, açık.
 - Oranı elle girilmiş, kuralı boş kaynaklar o tabloda tek bir "Kuralsız" satırında toplanır ve öyle görünür.
 - **Aday listesi (Faz 2):** açığı olan grup açılınca kaynatılmış, sonucu ve talebi olmayan, gruba sayılan kaynaklar gelir; firması yazar. **Program seçmez;** hangi kaynağın çekileceği mühendisindir. Kaynak talebe girince satırında "Zorunlu" yazmaz, talep numarası yazar.
 
@@ -330,6 +354,7 @@ Kimliğin değişmesi bilerekdir: `requirement_percent` okuyan her koşul tek te
 
 - **Şema:** `lookup.match` öğesi üç biçim alır: alan adı (eşit); `{ "field": "weld_type", "in": "weld_types" }` (kuralda çok seçimli); `{ "field": "size_inch", "above": "size_above", "up_to": "size_up_to" }` (aralık; **alt uç hariç, üst uç dahil**, "4 inçten büyük", "19 mm ve altı"). Bitişik aralıklar böylece çakışmaz.
 - `prefer` öteki iki yolu da yazabilir: `["most_specific", { "highest": "percent" }]` (ayrıntılı olan) ve `[{ "lowest": "order" }]` (elle sıra). Firma isterse değiştirir.
+- **VT'nin kuralı da aynı sayfadadır:** kuralın yöntem listesinde "VT" vardır. Oranı grubun dışındaki `vt_rate` alanına yazıldığı için ikinci bir tanım kuralı gerekir; ikisi satırları `lookup.where` ile ayırır (`method is vt`). VT kuralı yoksa varsayılan %100 kalır.
 - Kuralın `on` listesi her ölçütün değişmesini saymalıdır (`update:size_inch` gibi), yoksa çapı düzeltilen kaynak eski oranıyla kalır; doğrulayıcı denetler. Motor "NDT" bilmez: bu, her kural tablosunun eşleşme biçimidir.
 - **Yeni ölçüt:** firma, kaynağa ve kurala aynı sütunu ekler ve "ölçüt olsun" der. Bu, `lookup.match` listesine bir öğe ekleyen tanım yamasıdır; İş 6b'nin kapsamına alınması ayrıca kararlaştırılır.
 
@@ -376,8 +401,8 @@ Seçilmeyenler: rapor bağının ek alanı (bağ başına tek hata taşır; ayn�
 
 Faz 2 kuralına bırakılmaz, 5-10 yazar. Tür 1.5.0'dadır; hata girişi zaten İş 7'yi bekler.
 
-- Rapor bağında `result`, `film_no` ve serbest metin `defect` kalır (PT, MT ve öteki yöntemlerin açıklaması). `defect_type`, `defect_length_mm`, `defect_location` kalkar.
-- **Toplam tamir boyu** (`ndt.defect_length_mm`) hesaplanır: o kaynağın, o yöntemdeki **son raporunun** hatalarının boy toplamı. Yanında hata sayısı (`defect_count`). İkisi yalnız RT, UT ve PAUT'ta vardır (`only_for`). Son rapor koşulu bugünkü koşul diliyle yazılır (`report.report_no` ile `this.{method}.report` karşılaştırması); filmi yeniden çekilen kaynağın iki raporu toplanmaz. **Yalnız sonuç "Ret" ise toplanır:** kabul sınırı içindeki hata da yazılabildiği için, koşul olmasaydı boy üzerinden ret oranının payı ve dağılım şişerdi. Bu tür, toplamlar, sayım alanları ve tamir planı geçici bir kopyada yazıldı; TypeScript doğrulayıcısı yalnız `reporting` modülünde düzeltilecek yerleri buldu (ret panosunun iki parçası ve `requires` listesine `ndt`). "Ret" koşulu, zorunluluk ve 1.4.0'ın sayım formülleri de (kısaltılmış halleriyle) aynı yolla denendi, sonuç aynı. Python doğrulayıcısı, `party_from`, `per` ve `derive` şeması denenmedi.
+- Rapor bağında `result`, `film_no` ve serbest metin `defect` kalır (MT/PT ve öteki yöntemlerin açıklaması). `defect_type`, `defect_length_mm`, `defect_location` kalkar.
+- **Toplam tamir boyu** (`ndt.defect_length_mm`) hesaplanır: o kaynağın, o yöntemdeki **son raporunun** hatalarının boy toplamı. Yanında hata sayısı (`defect_count`). İkisi yalnız RT, UT ve PAUT'ta vardır (`only_for`). Son rapor koşulu bugünkü koşul diliyle yazılır (`report.report_no` ile `this.{method}.report` karşılaştırması); filmi yeniden çekilen kaynağın iki raporu toplanmaz. Başka yöntemin yerine sayılan rapor da (`in_place_of`) kapsanır. **Yalnız sonuç "Ret" ise toplanır:** kabul sınırı içindeki hata da yazılabildiği için, koşul olmasaydı boy üzerinden ret oranının payı ve dağılım şişerdi. Bu tür, toplamlar, sayım alanları ve tamir planı geçici bir kopyada yazıldı; TypeScript doğrulayıcısı yalnız `reporting` modülünde düzeltilecek yerleri buldu (ret panosunun iki parçası ve `requires` listesine `ndt`). "Ret" koşulu, zorunluluk ve 1.4.0'ın sayım formülleri de (kısaltılmış halleriyle) aynı yolla denendi, sonuç aynı. Python doğrulayıcısı, `party_from`, `per` ve `derive` şeması denenmedi.
 - Elle yazılan ayrı bir toplam yoktur: dökümle tutmayan ikinci bir sayı olurdu. Onarılan yer hatadan uzunsa boy, onarılacak boy olarak girilir.
 - Dağılım göstergeleri hataları sayar: `rt_`, `ut_`, `paut_defect_distribution` bu türden, `defect_type` ve hafta kırılımıyla, aynı iki koşulla (son rapor, "Ret"). Bugün kaynak başına tek hata sayıyorlardı.
 - **Kurallar (Faz 2):** hatanın kaynağı raporun kaynaklarından biri olmalıdır; hatası olan kaynak rapordan çıkarılamaz; RT, UT ya da PAUT'ta "Ret" yazılıp hata girilmemişse uyarılır; "Kabul" yazılıp hata girilmişse engellenmez (kabul sınırı içindeki hata da yazılabilir).
@@ -406,9 +431,9 @@ Kimin okuduğu, açtığı ve düzenlediği rapordakiyle aynıdır; tek fark sil
 
 ### 9. Tabloda VT ve NDT
 
-- `ndt_methods` listesine `ut` ve `mt` eklenir; alan grubu ve test paketinin ilerlemesi onlarla genişler (1.4.0). İki yöntemin altı göstergesi 1.5.0'dadır.
-- `weld_log_grid` içinde kısaltılmış grup (`{ "group": "ndt", "summary": [...] }`) yerine bütün alanlar yazılır: grup oranı, zorunlu, talep, rapor, tarih, sonuç; RT, UT ve PAUT'ta toplam tamir boyu (1.4.0'da bugünkü tanımıyla, zaten boş) ve hata sayısı (1.5.0). Film numarası ve açıklama ayrıntıdadır.
-- **VT başlığı.** Taslak resimde VT'nin üç sütunu "Gözle muayene (VT)" altındadır. `slot_labels` yalnız sıralı bağın yerleri içindir; düz alanlar için görünüm sütununa küçük bir biçim eklenir: `{ "heading": { "tr": "Gözle muayene (VT)" }, "columns": [{ "field": "vt_date", "short": { "tr": "Tarih" } }, …] }`. **Kısa ad** (`short`, isteğe bağlı) yalnız üst başlığın altında yazılır: "Gözle muayene (VT)" altında "Rapor no". Sütun tek başına anıldığında (sütun listesi, süzgeç, ekran okuyucu, Excel başlığı) alanın tam adı kullanılır; kısa ad oraya sızarsa hangi rapor olduğu bilinmez. Düz metin sütun da yazılabilir; aynı başlık altında iki kısa ad aynı olamaz. Dondurma, süzgeç ve yetki sütunların kendisine bakar. VT'yi NDT yöntemi yapmak seçilmedi: raporu NDT firmasından gelmez, kaynak muayenesinin adımında girilir.
+- `ndt_methods` listesine `ut` eklenir, `pt` yerine `mt_pt` gelir (sekiz yöntem); alan grubu ve test paketinin ilerlemesi onlarla genişler (1.4.0). UT göstergeleri 1.5.0'dadır.
+- `weld_log_grid` içinde kısaltılmış grup (`{ "group": "ndt", "summary": [...] }`) yerine bütün alanlar yazılır: NDT oranı, zorunlu, talep, rapor, tarih, sonuç; RT, UT ve PAUT'ta toplam tamir boyu (1.4.0'da bugünkü tanımıyla, zaten boş) ve hata sayısı (1.5.0). Film numarası ve açıklama ayrıntıdadır.
+- **VT başlığı.** VT'nin sütunları (NDT oranı, zorunlu, tarih, rapor no, sonuç) "Gözle muayene (VT)" altındadır. `slot_labels` yalnız sıralı bağın yerleri içindir; düz alanlar için görünüm sütununa küçük bir biçim eklenir: `{ "heading": { "tr": "Gözle muayene (VT)" }, "columns": [{ "field": "vt_date", "short": { "tr": "Tarih" } }, …] }`. **Kısa ad** (`short`, isteğe bağlı) yalnız üst başlığın altında yazılır: "Gözle muayene (VT)" altında "Rapor no". Sütun tek başına anıldığında (sütun listesi, süzgeç, ekran okuyucu, Excel başlığı) alanın tam adı kullanılır; kısa ad oraya sızarsa hangi rapor olduğu bilinmez. Düz metin sütun da yazılabilir; aynı başlık altında iki kısa ad aynı olamaz. Dondurma, süzgeç ve yetki sütunların kendisine bakar. VT'yi NDT yöntemi yapmak seçilmedi: raporu NDT firmasından gelmez, kaynak muayenesinin adımında girilir.
 - (1.5.0) Weld log'a "Satır türü" ve "Satırın hali" sütunları ve süzgeçleri eklenir. Hazır süzgeç: "Kaynak adedi" (kaynak sayılan tip, tamir değil, kesilmemiş); Faz 1'de de doğru sayar, çünkü hesaplanan alana değil saklananlara bakar.
 - "RT bekleyenler" süzgeci orana bakmayı bırakır; adı kalır. 1.4.0'da: "Zorunlu" işaretli ya da oranı 100, kaynatılmış, sonucu yok. 1.5.0'da talebe girenler eklenir.
 - Yaklaşık 60 NDT sütunu çıkar. Dokuz yöntemin hepsi her projede kullanılmaz: kişi kendi ekranında gizler, firma İş 6b ile kaldırır.
@@ -418,7 +443,7 @@ Kimin okuduğu, açtığı ve düzenlediği rapordakiyle aynıdır; tek fark sil
 | Konu | Karar |
 | --- | --- |
 | **RT kategorisi** | R, C ve ret nedeniyle açılan RW `repair` ("Tamir") kategorisiyle açılır; ND-4'ün "tamir" beklemesi bunlardır. Başka nedenle açılan RW `process` ile. Üretim RT'si kuralı (`welder_first_production_rt`) yalnız satır türü boş ya da bu ikinci RW olan kaynakta çalışır |
-| **NDT** | Grup oranı kopyalanır; R, C ve ret nedeniyle açılan RW'de RT ve reddeden yöntem zorunlu işaretlenir, gruba sayılmazlar (§7) |
+| **NDT** | NDT oranı kopyalanır; R, C ve ret nedeniyle açılan RW'de RT ve reddeden yöntem zorunlu işaretlenir, gruba sayılmazlar (§7) |
 | **Ceza** (9. karar) | İlk kaynağın ve C1'in reddi iki ceza doğurur, tamirin reddi doğurmaz. RW1'in reddi C1 gibidir: ikisi de baştan yapılmış kaynaktır. Aday koşuluna `joint_unit` ve "satır türü boş ya da yeniden kaynak (başka neden)" eklenir: o RW olağan bir üretim kaynağıdır ve adaydır; R, C ve ret nedeniyle açılan RW aday değildir. Reddedilen ceza kaynağının tamirinde ceza izi asıl kaynakta kalır |
 | **Muayene adımları** | Kesme ve yeniden kaynak iki adımdan da geçer. Tamirde fit-up uygulanmaz (yeni plan `repair_rows`; 11. karar). İki listenin koşulu değişir: `fitup_submit_grid` tamiri dışarıda bırakır; `weld_submit_grid` "fit-up onaylı ya da kaynağı reddedilmiş" yanında **"tamir ve adımı başlamamış"** satırı da listeler, yoksa R1 hiçbir listede çıkmaz ve gönderilemezdi. `requires: ["fitup"]` için `docs/03`'e yazılır: **planın uygulamadığı adım aranmaz** |
 | **Test paketi** | `follow`: kaynak pakete girince ya da çıkınca zinciri de girer çıkar. `tp_weld_list` ve resmi weld log tamir satırlarını da basar |
@@ -457,14 +482,14 @@ Eski weld log'larda R, C ve RW satırları zaten vardır ve dosyada yalnız numa
 | Hataların girilmesi ve dökümü | Rapor türüyle birlikte evet | |
 | Toplam tamir boyu, NDT sonucu, kayıt içi adetler | Boş görünür | Evet |
 | Göstergeler, grup açığı, muayene planı, ceza | Boş görünür | Evet |
-| Grup oranı ve "Zorunlu" işareti | Elle ya da Excel'le girilir; BW ve GW'de R ve C açılırken RT işareti konur | Oranı kural yazar (§7) |
+| NDT oranı ve "Zorunlu" işareti | Elle ya da Excel'le girilir; BW ve GW'de R ve C açılırken RT işareti konur | Oranı kural yazar (§7) |
 
 ### Hangisi hangi parçada gerçekten görünür
 
 | Ne | Parça | Toplama hesabını bekler mi |
 | --- | --- | --- |
 | VT tarihi, rapor no, sonuç | 1.4.0 ile tabloda, 6-3'te yazılır | Hayır, düz alanlardır |
-| Grup oranı, "Zorunlu" işareti | 1.4.0, 6-3 | Hayır |
+| NDT oranı (VT dahil), "Zorunlu" işareti | 1.4.0, 6-3 | Hayır |
 | Yeni satır (R1, C1, RW1), numara, hal | 6c | Hayır |
 | Hataların girilmesi | 1.5.0, 5-10 ve İş 7: raporun formunda; hataların kendi listesinden de (`weld_defect_grid`) | Hayır, ama raporun kendisi gerekir |
 | Hataların dökümü (satır altında açılan) | 6c; hatalar girilince dolar | Hayır, hata kayıtlarının listesidir |
@@ -484,9 +509,9 @@ Eski weld log'larda R, C ve RW satırları zaten vardır ve dosyada yalnız numa
 
 | Yer | Değişen |
 | --- | --- |
-| `schema/definition.schema.json` | **1.4.0 için yalnız** görünüm sütununda `{ heading, columns }` ve içindeki sütunda `{ field, short }`; hazır süzgeç öğesinde (`saved_filters`) `id`. **1.5.0 için:** göstergede `per`; kuralda `lookup.match` biçimleri ve `prefer`; kayıt türünde `party_from`; kayıt kalıpları (karar 0023); `record_types.<tür>.derive`; rol eylemi `derive`; kural olayı `derive` |
+| `schema/definition.schema.json` | **1.4.0 için yalnız** görünüm sütununda `{ heading, columns }` ve içindeki sütunda `{ field, short }`; hazır süzgeç öğesinde (`saved_filters`) `id`. **1.5.0 için:** göstergede `per`; kuralda `lookup.match` biçimleri, `prefer` ve `where`; kayıt türünde `party_from`; kayıt kalıpları (karar 0023); `record_types.<tür>.derive`; rol eylemi `derive`; kural olayı `derive` |
 | İki doğrulayıcı ve bozma testleri, 1.4.0 | Başlık içindeki sütun bir kez geçer, alanı vardır; aynı başlıkta kısa adlar ayrı; başlık iç içe geçmez; hazır süzgecin `id` değeri vardır ve görünümde tektir |
-| İki doğrulayıcı ve bozma testleri, 1.5.0 (kurallar) | `per` alanları bileşenlerin kırılımında ve kırılım yalnız `per` içinden; eşleşen alanların tipi ve listesi aynı, `in` çok seçimli, aralık uçları sayı; `prefer` alanları kural tablosunda ve sayı; her ölçüt kuralın `on` listesinde; `party_from` zorunlu tekli bağdır, hedef türün `party_field` alanı vardır ve hedefin kendisi `party_from` taşımaz |
+| İki doğrulayıcı ve bozma testleri, 1.5.0 (kurallar) | `per` alanları bileşenlerin kırılımında ve kırılım yalnız `per` içinden; eşleşen alanların tipi ve listesi aynı, `in` çok seçimli, aralık uçları sayı; `prefer` alanları kural tablosunda ve sayı; `lookup.where` kural tablosunun alanlarına bakar; her ölçüt kuralın `on` listesinde; `party_from` zorunlu tekli bağdır, hedef türün `party_field` alanı vardır ve hedefin kendisi `party_from` taşımaz |
 | İki doğrulayıcı ve bozma testleri, 1.5.0 (türetme) | Numara alanı metin ve anahtarda; beş alanın adı bildirilmemiş ve ayrılmış değil; `follow`, `copy`, `set` yolları var, yazılabilir ve birbirini dışlar; **anahtarın öteki alanları `follow` içinde**; zorunlu her alan kopyalanır ya da doldurulur; sonek rakamla bitmez, aynı soneki taşıyan türlerin `number_from` ve `replaces` değerleri aynı; koşullar tür denetiminden geçer ve **`derive` taşıyan role açıktır**; `states` iki değeri de adlandırır; anılan her `fact` vardır ve ek yalnız `any` listesine olur; `reason_field` uzun metin; `derive` eylemi yalnız `derive` taşıyan türde |
 | `libs/definition` | Türetme alanları modele eklenir (`model.ts`), gizlilik bağımlılığı: `state` ve `kind` zinciri açık eder, `number_field` gibi değerlendirilir |
 | `libs/engine/src/access` | `RECORD_ACTIONS`, `checkDerive`, satıra bağlı yazılabilir alanlar |
@@ -504,7 +529,7 @@ Eski weld log'larda R, C ve RW satırları zaten vardır ve dosyada yalnız numa
 | **4-1c-b Paket 1.4.0** | Aşağıdaki kapsam listesi | 4-1c-a |
 | **4-1c-c Kural eşleşmesi, kalıplar, sahibi bağdan gelen kayıt** | `per`, `lookup.match`, `prefer`, `party_from`, kayıt kalıpları (0023); iki doğrulayıcı | 4-1c-a |
 | **4-1c-d Türetme şeması ve hak** | `derive` özelliği, eylemi ve olayı, iki doğrulayıcı, `checkDerive`, "Roller" ekranındaki kutu. Yetki işidir: sıkı denetim | 4-1c-a |
-| **4-1c-e Paket 1.5.0** | Bir dalda dört işleme: (1) sayım alanları ve gösterge koşulları (§6), UT ve MT göstergeleri; (2) NDT kurallarının ölçütleri, kalıplar, `must_test`, `in_lot`, grup açığı; (3) `weld_defect`; (4) türetme, rol hakları, `open_rows`, `repair_rows` planı ve iki muayene listesi, ceza ve üretim koşulları. `is_repair` ve `repair_of` kalkar | 4-1c-b, 4-1c-c, 4-1c-d |
+| **4-1c-e Paket 1.5.0** | Bir dalda dört işleme: (1) sayım alanları ve gösterge koşulları (§6), UT ve VT göstergeleri, paketin VT toplamları; (2) NDT kurallarının ölçütleri, kalıplar, `must_test`, `in_lot`, grup açığı; (3) `weld_defect`; (4) türetme, rol hakları, `open_rows`, `repair_rows` planı ve iki muayene listesi, ceza ve üretim koşulları. `is_repair` ve `repair_of` kalkar | 4-1c-b, 4-1c-c, 4-1c-d |
 | **5-10 Sahibi bağdan gelen kayıt** | `party_from` yazma, geri alma ve çöpten dönüşte | 5-4b, 5-5, 4-1c-c |
 | **5-8 Türetme** | `planDerive`, iki rota, zincir, sıralama ve dizini (göç), geri alma; ölçüm | 5-4b, 5-5, 4-1c-d |
 | **6c Ekran** | §12 | 5-8, 4-1c-e, 6-3 |
@@ -520,9 +545,10 @@ Eski weld log'larda R, C ve RW satırları zaten vardır ve dosyada yalnız numa
 **4-1c-b kapsamı (`piping` 1.4.0).**
 
 - **Bağlantı tipleri ve tork** (0020 §9): `fj`, `thd`; `non_weld_joint_types` ve `torque_joint_types` ayarları; tork alanları, `torque` adımı, iki plan, üç görünüm, `fitup_submit_grid` koşulu, `ndt_requirement` ve `create_ndt_request` tip koşulu, `rt_category` görünürlüğü. 0020'nin **sayım** tablosu 1.5.0'dadır.
-- **Yöntemler:** `ut`, `mt`; `only_for` listelerine `ut`.
-- **Oran:** `requirement_percent` alanı `group_rate` olur (etiketi 1.3.0'da zaten "Grup oranı" oldu; burada kimlik ve yardım metni değişir); `mandatory` ("Zorunlu") eklenir; ikisini yalnız kalite ve kaynak mühendisi yazar. `penalty_mark_weld` ve `welder_first_production_rt` orana 100 yazmak yerine `rt.mandatory` yazar; `welder_first_rt_percent` ayarı kalkar. `ndt_progress.required_count` ve `rt_backlog_by_category` "Zorunlu ya da oranı 100"e bakar. Üç toplam göstergesinde yalnız ad değişir.
-- **Sütunlar:** weld log'da VT başlığı, dokuz yöntemin bütün sütunları, tork tarihi; "RT bekleyenler" süzgeci; her hazır süzgece `id`. `ndt_rule.percent` ve `iso_weld_draft.ndt_percent` etiketleri.
+- **Yöntemler:** `ut` eklenir, `pt` yerine `mt_pt` ("MT/PT") gelir ve `pt_` ile başlayan göstergelerin adı değişir; `only_for` listelerine `ut`. Talep ve raporda `technique` (MT ya da PT) ve `in_place_of` ("Hangi muayenenin yerine"; yalnız kalite ve kaynak mühendisi yazar); kaynaktaki toplamların koşulu `in_place_of` alanını da sayar.
+- **VT:** `vt_rate` (varsayılan 100) ve `vt_mandatory`.
+- **Oran:** `requirement_percent` alanı `group_rate` olur (etiketi "NDT oranı", yardım metniyle); `mandatory` ("Zorunlu") eklenir; ikisini ve VT'ninkileri yalnız kalite ve kaynak mühendisi yazar. `penalty_mark_weld` ve `welder_first_production_rt` orana 100 yazmak yerine `rt.mandatory` yazar; `welder_first_rt_percent` ayarı kalkar. `ndt_progress.required_count` ve `rt_backlog_by_category` "Zorunlu ya da oranı 100"e bakar. Üç toplam göstergesinde yalnız ad değişir.
+- **Sütunlar:** weld log'da VT başlığı, sekiz yöntemin bütün sütunları, tork tarihi; "RT bekleyenler" süzgeci; her hazır süzgece `id`. `ndt_rule.percent` ve `iso_weld_draft.ndt_percent` etiketleri.
 - **Testler:** rol tabloları (yeni alanların kime kapalı olduğu), menü tablosu, kilit dosyası.
 - **Bu sürümde yoktur:** `weld_defect`, sayım alanları, `per`, kural ölçütleri, kalıplar, türetme.
 
@@ -553,7 +579,7 @@ Bu kararın yetki ve veri bütünlüğüyle ilgili her cümlesi burada bir ölç
 
 | No | Ölçüt | Yer | Parça |
 | --- | --- | --- | --- |
-| Y1 | Oran ve "Zorunlu" alanına taşeron, NDT ve muayene firması, inspektör yazamaz: tekli, toplu ve içe aktarmada `field_read_only` | §7 | 4-1c-b, 5-4b |
+| Y1 | Oran ve "Zorunlu" alanına (VT'ninkiler dahil) ve raporun "yerine" alanına taşeron, NDT ve muayene firması, inspektör yazamaz: tekli, toplu ve içe aktarmada `field_read_only` | §7 | 4-1c-b, 5-4b |
 | Y2 | Başlık içine konmuş kapalı alan, düz sütundaki gibi hiç gösterilmez; başlığı da tek başına kalmaz | §9 | 4-1c-a, 6-1a |
 | Y3 | `derive` hakkı: sahibi, ikinci firma, açan ve `all` geçer; `via`, `shared`, atanan, başka firma geçmez; `create` yetmez ve gerekmez | §3 | 4-1c-d, 5-8 |
 | Y4 | `derive` taşıyan rol, koşulların okuduğu her alanı görür; görmüyorsa tanım reddedilir | §3 | 4-1c-d |
@@ -574,6 +600,8 @@ Bu kararın yetki ve veri bütünlüğüyle ilgili her cümlesi burada bir ölç
 | V7 | Ret kayıtlıyken "başka neden", ret yokken Tamir ve Kesme açılamaz; nedensiz RW açılamaz; bilinmiyorsa hepsi açıktır | §1 | 5-8 |
 | V8 | `derived` bütünüyle silinip yeniden kurulunca aynı değer çıkar | §1 | 5-8, Faz 2 |
 | V9 | Muayenesi yinelenmemiş tamir paketi "tamam" göstermez, işaret unutulmuş olsa da | §7 | Faz 2 |
+| V10 | "RT yerine" yazan PAUT raporu RT gereğini karşılar, yazmayan karşılamaz; işaret kaldırılınca gerek yeniden açılır | §7 | 4-1c-b, Faz 2 |
+| V11 | MT/PT'de son rapor geçer: PT reddinden sonra MT kabulü gereği kapatır | §7 | Faz 2 |
 
 ## Verilen cevaplar
 
@@ -594,6 +622,7 @@ Sorulan soruların hepsi 23 Aralık 2026'da kapandı:
 | NDT sütunlarının hesabı öne alınsın mı | Hayır | 17 |
 | Ret yokken Tamir (R1) da açılabilsin mi | Hayır: "Ret yoksa RW"; nedeni zorunlu, RT'si grubun oranına uyar | 7, 10 |
 | İki NDT kuralı uyarsa hangisi | Yüksek oran (ona söylenen varsayılan) | §7 |
+| Oranın adı ve hangi muayenelerde olduğu | "NDT oranı"; VT, RT, UT, PAUT ayrı, MT/PT tek (MT/PT olduğu soruluyor) | 18 |
 | Basınç sınıfı kural ölçütü mü | Zorunlu değil; standartlar ona bakmadığı için ölçüt olmadı | 0023 |
 
 Ona sorulmadan yazılan üç yorum: ret varken RW seçilebilir ve C gibi muayene edilir (§1); RW1'in reddi C1 gibi ceza doğurur; başka nedenle açılan RW ceza adayıdır (§10).
@@ -630,7 +659,8 @@ Bu kararda açık soru kalmadı. NDT kurallarının soruları karar 0023'tedir.
 - `row_kind`, NDT firmasına kaynağın tamir olduğunu söyler; numara zaten söylüyor.
 - C1 başka taşerona verilince ilk taşeronun adedi bir düşer, ötekininki bir artar.
 - Kaynak tarihi boş olan kaynaktan da satır açılabilir: tarihi eksik girilmiş eski kayıtlar engellenmesin diye koşul konmadı.
-- Projede RT yerine PAUT ya da UT kullanılıyorsa R ve C'de yine RT istenir; mühendis işareti değiştirir. "Zorunlu yöntem"in ayar olması bekleme listesine yazılmalıdır.
+- Projede RT yerine PAUT ya da UT kullanılıyorsa R ve C'de yine RT istenir; mühendis raporda "RT yerine" der ve gerek kapanır. RT'nin adet göstergeleri o raporu da sayar.
+- VT oranını 100'den az yazan projede de kaynak muayenesi adımı her kaynak için açılır; muayene edilmeyen kaynak "gönderilmedi" kalır, engel olmaz.
 - 1.3.0 ve öncesiyle kurulu projede oran eski anlamıyla kalır. 1.4.0 ve öncesinde satır açılamaz, tamir `is_repair` işaretiyle elle gösterilir.
 - Grubun bütün proje olması, bir taşeronun hiç çekilmemesine izin verir; bekleyen iş sayfasındaki firma kırılımı bunu gösterir, engellemez.
 - Faz 2'ye kadar kural sayfası yazılır ama uygulanmaz; oran sütunu Excel'den ya da elle gelir ve kurala uyup uymadığı denetlenmez.
@@ -667,5 +697,5 @@ Bu kararda açık soru kalmadı. NDT kurallarının soruları karar 0023'tedir.
 | B5 İptal sayımda kalıyor | `joint_unit` ve `ndt_progress` iptali sorar | §6 |
 | B6 Ret yokken tamir | Soruldu: "Ret yoksa RW" | §1 |
 | B7 İki kez sayılan süreç kaynağı | Kategori göstergesi süreci saymaz | §6 |
-| B8 "Zorunlu yöntem" ayarı | Bekleme listesine | "Bilinen sınırlar" |
+| B8 "Zorunlu yöntem" ayarı | Gerekmedi: raporda "Hangi muayenenin yerine" | §7 |
 | 1.4.0'ın boyu, iki kuralda öncelik | Küçültüldü; `prefer` tanımda | "Parçalar ve sıra", §7 |
