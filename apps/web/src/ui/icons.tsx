@@ -64,6 +64,11 @@ export const SlidersIcon = (): ReactElement => (
   <Icon path="M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0 3 3 0 0 0-6 0zM5 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0z" />
 )
 
+/** An "i" in a circle: what this is. */
+export const InfoIcon = (): ReactElement => (
+  <Icon path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.5v.01" />
+)
+
 /** A clock: waiting for someone. */
 export const ClockIcon = (): ReactElement => (
   <Icon path="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2" />

@@ -368,12 +368,12 @@ Her parça kendi dalında biter. "Sıkı": yetki ya da veri; tasarım, tarafsız
 - [x] Kodda alan, tür ya da paket kimliği geçmez (`rule-one.test.ts`).
 
 **6-1c-1**
-- [ ] Otuz kayıt tablosunun hepsi açılır; adıma bakan tablo ve kural tablosu uyarısını satır varken de taşır; `later` sütunu nedenini söyler.
-- [ ] Taşeron yalnız kendi satırlarını ve sayısını görür; kapalı hücre "Kapalı" yazar, boş görünmez.
-- [ ] Rolü ya da tarafı değişen kişide sonraki cevapla bütün eski sayfalar atılır, kapanan sütun kalkar, açılan gelir; eski damgalı cevap ekrana yazılmaz.
-- [ ] İki sekme aynı anda açılınca ikisi de dolar; 503 kişiye hata olarak görünmez, üçüncü yinelemeden sonra söylenir.
-- [ ] `view` kalıcı süzgeci sunucuda uygular; istemci onu kaldıramaz; başka türün görünümü 404.
-- [ ] Menüde `events` tipiyle gelen tablo (`rejected_inspections_grid`) kayıt tablosu değildir: `views` rotası ona bilerek 404 verir. Ekran onu bu rotayla açmaz, "Bu ekran hazırlanıyor" sayfasında bırakır.
+- [x] Otuz kayıt tablosunun hepsi açılır; adıma bakan tablo ve kural tablosu uyarısını satır varken de taşır; `later` sütunu nedenini söyler.
+- [x] Taşeron yalnız kendi satırlarını ve sayısını görür; kapalı hücre "Kapalı" yazar, boş görünmez.
+- [x] Rolü ya da tarafı değişen kişide sonraki cevapla bütün eski sayfalar atılır, kapanan sütun kalkar, açılan gelir; eski damgalı cevap ekrana yazılmaz.
+- [x] İki sekme aynı anda açılınca ikisi de dolar; 503 kişiye hata olarak görünmez, üçüncü yinelemeden sonra söylenir.
+- [x] `view` kalıcı süzgeci sunucuda uygular; istemci onu kaldıramaz; başka türün görünümü 404.
+- [x] Menüde `events` tipiyle gelen tablo (`rejected_inspections_grid`) kayıt tablosu değildir: `views` rotası ona bilerek 404 verir. Ekran onu bu rotayla açmaz, "Bu ekran hazırlanıyor" sayfasında bırakır.
 
 **6-1c-2**
 - [ ] Süzgeç değeri ve arama metni adreste, istek adresinde ve sunucu günlüğünde yoktur; sayfa yenilenince durur; başka kişi girince okunmaz.
@@ -418,9 +418,9 @@ Derlenmiş web, gerçek sunucu, `large` veri, geliştirme makinesi; parantez iç
 
 | Hareket | Sınır | Bilinen | Parça |
 | --- | --- | --- | --- |
-| Modülden tabloya: ilk satırlar ekranda | 1 sn (2) | sunucuda en çok 509 ms + çizim 29 ms | 6-1c-1 |
+| Modülden tabloya: ilk satırlar ekranda | 1 sn (2) | ortanca 805 ms (830); "6-1c-1'in notları" | 6-1c-1 |
 | Süzme, sıralama, arama: yeni satırlar | 1 sn | aynı | 6-1c-2 |
-| Sayı | 1 sn | sunucuda en çok 221 ms | 6-1c-1 |
+| Sayı | 1 sn | ortanca 185 ile 243 ms | 6-1c-1 |
 | Hücre seçme, grubu açma, "Sütuna git" | 0,2 sn | atlama 5 ms (24) | 6-1b |
 | 3.000 piksel/sn kaydırma: karelerin yüzde 95'i | 17 ms (50) | 7 ile 15 ms (25 ile 49) | 6-1b |
 | Aynısında satırsız görülen kare | %0 (%5) | %0 (%0) | 6-1b |
@@ -468,6 +468,7 @@ Açık soru yoktur.
 - Tarayıcının kendi "sayfada bul"u (Ctrl+F) yalnız çizili satırları bulur; ekran bunu arama kutusunun açıklamasında söyler.
 - Yavaş makinede çok hızlı kaydırırken satırlar geç dolar; boş çizgiler görünür, ekran donmaz.
 - Prototip yalnız Chrome'da ve fareyle ölçüldü. Firefox, Safari, gerçek telefon ve ekran okuyucu 6-1b'de denenir.
+- Tablonun kendi süzgecinde iki alanı karşılaştıran koşul (`this.x`) henüz çalışmaz: liste 500 verir, süzülmemiş satır göstermez. Hazır paketlerde böyle tablo yoktur.
 - Yazdırma tablodan yapılmaz; Excel ve resmî şablon çıktısı onun yeridir.
 - **Yalnız kuralın doldurduğu listelerde uyarı yoktur:** "Ceza kaynakları", "İlk üretim RT'leri" ve ceza atamaları, kurallar çalışana kadar (Faz 2) elle doldurulmadıkça boştur ve boşlukları "ceza yok" diye okunabilir. Kaydı bir kuralın açacağı tanımdan bugünkü ölçütle anlaşılmıyor: `waits`, kuralın **okuduğu** tabloyu tanır, doldurduğunu değil.
 
@@ -557,3 +558,28 @@ Sayfa açılışı bütün programın yüklenmesidir; prototipin 28 ms'si yalnı
 - Home ve Ctrl+Home tabloyu sola da kaydırır; kaydı silinen hücreden ok tuşu onun yerinden sürer; sütunlar birleşince odak kalır.
 
 **Bilinen:** saniyede 12.000 pikselin (300 satır) sürdüğü kaydırmada satırlar yetişmez, yerlerinde boş çizgiler görünür ve kaydırma durunca dolar: 100'er satırlık sayfa 400 ms'de bir gelince saniyede en çok 250 satır okunur. Beklenen olağan kaydırma bunun dörtte birinin altındadır.
+
+## 6-1c-1'in notları (23 Aralık 2026)
+
+Kod: ekranda `apps/web/src/modules/` (`TableScreen.tsx`, `use-table.ts` tanımı okur ve damga değişince baştan başlar, `table-source.ts` satır ve sayıyı ister, `patience.ts` 503'ü bekler); sunucuda rota 1 ve 2'nin `view` alanı ve iki cevabın `stamp` değeri; motorda tablonun kendi süzgeci `CompiledRecords.views` (sürüm başına bir kez derlenir), `list-records.ts` onu kişinin süzgeciyle "ve" yapar.
+
+- **Damga farklı gelince** tablo o anda ekrandan kalkar ve tanımdan başlar; açık gruplar ve kaydırma yeri de gider. Yeniden okunan tanımla ilk satırlar da uymazsa hata yazar, sonsuza kadar sormaz. `unknown_field`, `not_sortable`, `not_found` ve `forbidden` da bu yola girer.
+- **`view` başka türün, olmayan, menüde sunulmayan ya da adım olaylarının tablosuysa** cevap aynıdır: 404. `saved` 6-1c-2'dedir.
+- **Tablonun koşulundaki `today`** projenin saat dilimindeki gündür; ayar atıfları sabit değere çevrilir.
+- **Proje artık ekranı olan ilk bölümle açılır** (karar 0017 §2): hazır paketlerde "Weld log". Paketi yeni kuran kişi yine ayarlara gelir.
+- **"Sütuna git" listesinde** sütun üst başlığıyla yazar ("RT (Radiography), Result"): aynı ad birçok grupta vardır ve listenin grup başlığı kaydırınca görünmez olur.
+- **Uyarı kutusu sarı değildir:** sarı zemin yalnız etiketlere ve küçük işaretlere ayrılmıştır (`styles.test.ts` korur); rengi saat simgesi taşır.
+- **Sıkıştırma** yalnız liste rotasındadır (`app.ts`).
+- **Tarayıcı testinin satırlarını** tabloların sahibi yazar (`e2e/src/records.ts`), çünkü kayıt açan rota (5-4a) bu dalda yoktur. Rota gelince `requests.ts` içine taşınır. Örnek veri betiği 5-4a ile gelir.
+
+Ölçüm: derlenmiş web ve sunucu, bu bilgisayarın Chrome'u, 1440×900; menüde "Weld log"a basmaktan ilk satırların çizilmesine kadar, dokuzar kez, ms. 86 sütun, uydurma satırlar. Makine başka işlerle de doluydu.
+
+| | Satır, ortanca (en az ile en çok) | Sayı, ortanca | İşlemci dört kat yavaş: satır |
+| --- | --- | --- | --- |
+| 5.000 kaynak, hepsini gören | 191 ve 235 (iki koşu; 142 ile 309) | 74 | ölçülmedi |
+| 100.000 kaynak, hepsini gören | 805 (599 ile 1.113) | 185 | 830 (785 ile 997) |
+| 100.000 kaynak, 20.000'ini gören taşeron | 417 (361 ile 528) | 243 | 802 (665 ile 929) |
+
+100 satırlık cevap sıkıştırılmış 13 KB'tır (uydurma satırların çoğu birbirine benzer; gerçekte daha büyük olur). 100.000 kayıtta dokuz açılışın biri 1 saniyeyi geçti; sakin makinede yeniden ölçülmelidir.
+
+Açık kalan: NVDA ile dinleme ve Firefox denemesi. İkisi de bu makinede kurulu değildir.

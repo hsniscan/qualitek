@@ -10,6 +10,7 @@ export const PERF = {
   projectLoaded: 'qk:project:loaded',
   peopleLoaded: 'qk:people:loaded',
   rolesLoaded: 'qk:roles:loaded',
+  tableLoaded: 'qk:table:loaded',
   formSubmit: 'qk:form:submit',
   formDone: 'qk:form:done',
   formMeasure: 'qk:form',
@@ -60,6 +61,11 @@ export function markPeopleLoaded(): void {
 /** The roles of a project are on screen. */
 export function markRolesLoaded(): void {
   mark(PERF.rolesLoaded)
+}
+
+/** The first rows of a table are there; they are on screen one drawing later. */
+export function markTableLoaded(): void {
+  mark(PERF.tableLoaded)
 }
 
 /** Click on submit in the company account and project forms. */

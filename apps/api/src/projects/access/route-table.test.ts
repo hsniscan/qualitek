@@ -128,9 +128,13 @@ const OUTSIDE: Readonly<Record<string, string>> = {
 
 /**
  * The middlewares of app.ts, each as often as it is there: the headers, then the check of origin and
- * type and the limit of the body. One more could answer a request before any route sees it.
+ * type and the limit of the body. One more could answer a request before any route sees it. The last
+ * one only compresses the answer of the lists (decision 0021 §3).
  */
-const MIDDLEWARE = ['ALL /*', 'ALL /api/*', 'ALL /api/*']
+const MIDDLEWARE = [
+  ...['ALL /*', 'ALL /api/*', 'ALL /api/*'],
+  'ALL /api/projects/:projectId/records/:type/query',
+]
 
 const isInside = (path: string): boolean =>
   path === PROJECT_ROUTE_PREFIX || path.startsWith(`${PROJECT_ROUTE_PREFIX}/`)
@@ -208,7 +212,7 @@ describe('the route table', () => {
     ],
     [
       'before every route, as a middleware that may answer itself',
-      'the middlewares are: ALL /*, ALL /api/*, ALL /api/*, ALL /api/*',
+      `the middlewares are: ${[...MIDDLEWARE, 'ALL /api/*'].join(', ')}`,
       (app) => app.use('/api/*', (c) => Promise.resolve(c.text('x'))),
     ],
     [

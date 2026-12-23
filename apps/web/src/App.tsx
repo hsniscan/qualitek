@@ -13,7 +13,9 @@ import type { ApiError } from './api/contract.ts'
 import type { InvitationsClient } from './api/invitations-client.ts'
 import type { PeopleClient } from './api/people-client.ts'
 import type { ProjectsClient } from './api/projects-client.ts'
+import type { RecordsClient } from './api/records-client.ts'
 import type { RolesClient } from './api/roles-client.ts'
+import type { ViewsClient } from './api/views-client.ts'
 import { AuthCardSkeleton, AuthLayout } from './auth/AuthLayout.tsx'
 import { LoginPage } from './auth/LoginPage.tsx'
 import { RegisterPage } from './auth/RegisterPage.tsx'
@@ -52,6 +54,8 @@ export interface AppProps {
   readonly projects: ProjectsClient
   readonly people: PeopleClient
   readonly roles: RolesClient
+  readonly views: ViewsClient
+  readonly records: RecordsClient
   readonly invitations: InvitationsClient
   /** Started by main.tsx before the first render (see startSession). */
   readonly boot: Promise<BootResult>
@@ -270,7 +274,7 @@ function usePageBefore(page: Page): Page | null {
 
 /** Everything behind sign-in. Mounted only while signed in, so the list goes with the session. */
 function SignedIn(props: SignedInProps): ReactElement {
-  const { t, user, page, onSignOut, projects, people, roles } = props
+  const { t, user, page, onSignOut, projects, people, roles, views, records } = props
   const store = useAccounts(projects)
   const [arrival, setArrival] = useState<Arrival | null>(null)
   const forgetArrival = useCallback(() => {
@@ -284,7 +288,7 @@ function SignedIn(props: SignedInProps): ReactElement {
     return (
       <ProjectArea
         key={page.projectId}
-        {...{ t, user, page, projects, people, roles, store, arrival, onSignOut }}
+        {...{ t, user, page, projects, people, roles, views, records, store, arrival, onSignOut }}
         onArrive={setArrival}
         onArrived={forgetArrival}
       />

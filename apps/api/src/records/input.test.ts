@@ -22,6 +22,7 @@ describe('a list', () => {
       // what a filter says is read by the engine
       filter: { anything: ['x'] },
       search: 'w01',
+      view: 'v'.repeat(LIST_LIMITS.view),
       sort: [{ field: 'a' }, { field: 'b', desc: true }, { field: 'c', desc: false }],
       ...{ offset: LIST_LIMITS.offset, limit: LIST_LIMITS.limit, deleted: true },
     }
@@ -45,6 +46,8 @@ describe('a list', () => {
     // the database holds no such text
     [{ search: 'a\u0000' }, ['search']],
     [{ search: '\ud800' }, ['search']],
+    [{ view: 'v'.repeat(65) }, ['view']],
+    [{ view: null }, ['view']],
     // read past, it would give every record
     [{ filters: { field: 'a', is: 1 } }, ['body']],
   ])('%j is refused', (body, fields) => {
@@ -60,8 +63,8 @@ describe('a list', () => {
   })
 })
 
-it('a number has a filter, a text and the bin, and no pages', () => {
-  const body = { filter: { a: 1 }, search: 'x', deleted: true }
+it('a number has a filter, a text, a table and the bin, and no pages', () => {
+  const body = { filter: { a: 1 }, search: 'x', view: 'a_table', deleted: true }
   expect(validateCount(body)).toEqual({ ok: true, value: body })
   expect(validateCount({ limit: 5 })).toEqual(wrong('body'))
   expect(validateCount({ search: '\u0000' })).toEqual(wrong('search'))

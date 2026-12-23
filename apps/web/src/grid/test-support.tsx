@@ -26,7 +26,8 @@ export function resizeGrid(room: Partial<typeof SIZE>): void {
   })
 }
 
-export function setupGrid(): void {
+/** Gives every table of the tests its size; also for a page with a table in it. */
+export function layOutGrids(): void {
   beforeEach(() => {
     Object.assign(size, SIZE)
     vi.stubGlobal(
@@ -52,6 +53,16 @@ export function setupGrid(): void {
         return this.classList.contains('grid-scroller') ? size[side] : 0
       })
     }
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+}
+
+export function setupGrid(): void {
+  layOutGrids()
+  beforeEach(() => {
     container = document.createElement('div')
     document.body.append(container)
     root = createRoot(container)
@@ -61,8 +72,6 @@ export function setupGrid(): void {
       root.unmount()
     })
     container.remove()
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
   })
 }
 

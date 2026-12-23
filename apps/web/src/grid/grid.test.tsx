@@ -459,7 +459,8 @@ describe('the way to a column', () => {
     await openGrid()
     click(query('.grid-jump button'))
     type('sulama tarih')
-    expect(text('.grid-jump-item[aria-selected="true"]')).toContain('kapalı grupta')
+    // "Tarih" alone stands under more than one heading, and the heading scrolls out of sight.
+    expect(text('.grid-jump-item[aria-selected="true"]')).toBe('Sulama, Tarihkapalı grupta')
     press('Enter')
     expect(focusIn()).toBe('A0 · Sulama, Tarih')
   })

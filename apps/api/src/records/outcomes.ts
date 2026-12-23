@@ -6,6 +6,7 @@ import type { ProjectErrorReply } from '../projects/project-route.ts'
 export type RecordRefusal = ListRefused['code']
 
 export const REFUSED: Readonly<Record<RecordRefusal, ProjectErrorReply['status']>> = {
+  not_found: 404,
   unknown_field: 400,
   not_sortable: 400,
   not_filterable: 400,

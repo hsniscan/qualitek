@@ -80,9 +80,9 @@ export function StatusRow(props: StatusRowProps): ReactElement {
         {countText(context, seen)}
       </p>
       {/* Nothing is missing on screen yet: that it will be is no reason to cover the rows. */}
-      {seen.failed && now?.isMissing === false ? (
+      {seen.failed !== false && now?.isMissing === false ? (
         <div className="grid-further" role="alert">
-          {t('grid_failed_further')}
+          {t(seen.failed === 'busy' ? 'grid_busy' : 'grid_failed_further')}
           <button type="button" className="button-quiet" onClick={onRetry}>
             {t('retry')}
           </button>

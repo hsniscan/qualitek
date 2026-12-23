@@ -160,13 +160,14 @@ test('the wrong person is refused with the reason; the invited one joins and see
     await expectInvitation(page)
     await expectKeyOnlyInTab(guest, key)
     await button(page, 'Daveti kabul et').click()
-    await expectPage(page, 'Proje ayarları')
+    await expectPage(page, 'Weld log')
     await expectProject(page, 'Davetli Proje')
     expect(await placesWithKey(guest, key), 'places that hold the key').toEqual([])
   })
 
   await test.step('they see that project and nothing of its people', async () => {
-    const pathname = new URL(page.url()).pathname.replace('/settings', '')
+    const pathname = new URL(page.url()).pathname.replace('/m/weld_log', '')
+    await link(menu(page), 'Proje ayarları').click()
     await expect(card(page, 'Kurulu paketler')).toBeVisible()
     await expect(link(page, 'Kişiler ve davet')).toBeHidden()
     await expect(button(page, 'Kurulumu geri al')).toBeHidden()

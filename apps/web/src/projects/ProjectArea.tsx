@@ -3,7 +3,9 @@ import type { AuthUser } from '../api/auth-client.ts'
 import type { ApiError } from '../api/contract.ts'
 import type { PeopleClient } from '../api/people-client.ts'
 import type { MenuModule, ProjectsClient, ProjectView } from '../api/projects-client.ts'
+import type { RecordsClient } from '../api/records-client.ts'
 import type { RolesClient } from '../api/roles-client.ts'
+import type { ViewsClient } from '../api/views-client.ts'
 import type { Translate } from '../messages.ts'
 import { ModulePage } from '../modules/ModulePage.tsx'
 import { ProjectPeoplePage } from '../people/ProjectPeoplePage.tsx'
@@ -32,6 +34,8 @@ export interface ProjectAreaProps {
   readonly projects: ProjectsClient
   readonly people: PeopleClient
   readonly roles: RolesClient
+  readonly views: ViewsClient
+  readonly records: RecordsClient
   readonly store: AccountsStore
   readonly arrival: Arrival | null
   readonly onArrive: (arrival: Arrival) => void
@@ -132,6 +136,7 @@ function Body(
         key={moduleId}
         t={t}
         locale={locale}
+        clients={props}
         projectId={projectId}
         module={openModule(view, moduleId)}
         viewId={viewId}

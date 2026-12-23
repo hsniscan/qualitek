@@ -24,7 +24,8 @@ export interface RowsSeen {
   readonly placeOf: (id: string) => number | null
   /** These are the rows of the list before; the first ones of this list are on their way. */
   readonly stale: boolean
-  readonly failed: boolean
+  /** 'busy': the server was, however often it was asked. */
+  readonly failed: boolean | 'busy'
 }
 
 export interface RowStore {
@@ -47,7 +48,7 @@ interface State {
   readonly counted: number | null | false
   /** By the pages that were read; it wins over the count. */
   readonly end: number | null
-  readonly failed: boolean
+  readonly failed: RowsSeen['failed']
 }
 
 const EMPTY: State = { pages: new Map(), old: new Set(), counted: null, end: null, failed: false }
@@ -99,7 +100,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   const isRead = (page: number): boolean => state.pages.has(page) && !state.old.has(page)
 
   function wanted(): number | null {
-    if (sight === null || state.failed || isEndLost || asked >= MOST_AT_ONCE) return null
+    if (sight === null || state.failed !== false || isEndLost || asked >= MOST_AT_ONCE) return null
     // Nothing is known of the list yet: it begins at the top, wherever the one before was left.
     if (state.pages.size === 0) return 0
     return nextPage(isRead, sight, snapshot.total)
@@ -126,9 +127,9 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     void ask()
   }
 
-  function take(page: number, answer: RowPage | null): void {
-    if (answer === null) {
-      change({ failed: true })
+  function take(page: number, answer: RowPage | 'busy' | null): void {
+    if (answer === null || answer === 'busy') {
+      change({ failed: answer ?? true })
       return
     }
     // Another list begins at its top: where the one before was left is looked at no more.

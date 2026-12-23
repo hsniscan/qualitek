@@ -1,0 +1,140 @@
+// The rows of one table (decision 0021 §3, `view`): what the table always filters by holds for them whatever else is
+// asked, for the page as for the number, and a table that is not the person's, or not of these records, is not there.
+import { randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  compileAccess,
+  compileRecords,
+  countRecords,
+  effectiveAccess,
+  listRecords,
+} from '../../src/index.ts'
+import type { ListRefused, ListRequest } from '../../src/index.ts'
+import { change, person, role } from '../support.ts'
+import { LIST_DEFINITION, rowsOfPage } from './list-world.ts'
+import { record, openTestDatabase } from './world.ts'
+import type { TestDatabase, World } from './world.ts'
+
+const label = { tr: 'x', en: 'x' }
+const table = (where?: object, type = 'thing'): object => ({
+  ...{ type: 'grid', module: 'jobs', record_type: type, label, columns: [], edit: 'none' },
+  ...(where === undefined ? {} : { where }),
+})
+const VIEWS = {
+  every_thing: table(),
+  heavy: table({ field: 'weight', gte: 'settings.heavy_from' }),
+  late: table({ all: [{ field: 'day', lt: 'today' }, { not: { field: 'weight', is: null } }] }),
+  since_today: table({ field: 'moment', gte: 'today' }),
+  secrets: table({ field: 'secret', is: null }),
+  boxes: table(undefined, 'box'),
+}
+const DEFINITION = change(
+  LIST_DEFINITION,
+  ...Object.entries(VIEWS).map(([id, set]) => ({ at: ['views', id], set })),
+  { at: ['views', 'unlisted'], set: table() },
+  { at: ['modules', 'jobs', 'label'], set: label },
+  { at: ['modules', 'jobs', 'menu'], set: Object.keys(VIEWS) },
+  { at: ['project', 'settings', 'heavy_from'], set: { label, type: 'number', value: 10 } },
+  {
+    at: ['roles', 'blind'],
+    set: role({ records: { thing: ['read'] }, hidden_fields: { thing: ['secret'] } }),
+  },
+)
+const compiled = compileAccess(DEFINITION)
+const models = compileRecords(DEFINITION)
+
+let db: TestDatabase
+let world: World
+const me = randomUUID()
+beforeAll(async () => {
+  db = await openTestDatabase()
+})
+afterAll(() => db.close())
+
+const day = (shift: number): string =>
+  new Date(Date.now() + shift * 86_400_000).toISOString().slice(0, 10)
+const thing = (key: string, data: object): ReturnType<typeof record> =>
+  record('thing', { key, data: { ...data } })
+
+beforeEach(async () => {
+  world = await db.project([])
+  await db.add(world, [
+    thing('HAFİF', { weight: 5, day: day(-3), moment: `${day(-3)}T10:00:00.000Z` }),
+    thing('AĞIR', { weight: 20, day: day(3), moment: `${day(3)}T10:00:00.000Z` }),
+    thing('BOŞ', { day: day(-3), secret: 'x' }),
+  ])
+})
+
+type Asked = Partial<ListRequest> & { readonly type?: string }
+/** The keys of the page and the number, or the refusal both gave. */
+async function asked(
+  { type = 'thing', ...request }: Asked,
+  roles: readonly string[] = ['every'],
+): Promise<readonly (string | null)[] | string> {
+  const access = effectiveAccess(compiled, person(roles))
+  const read = access.record(type, 'read')
+  if (read === null) throw new Error('no grant')
+  const reader = { access, models, userId: me, at: world }
+  const whole = { columns: [], sort: [], offset: 0, limit: 200, ...request }
+  const [page, counted] = await db.inScope(world, async (tx) => [
+    await listRecords(tx, reader, { read }, whole),
+    await countRecords(tx, reader, { read }, request),
+  ])
+  if (!page.ok || !counted.ok) {
+    expect(counted).toEqual(page)
+    return (page as ListRefused).code
+  }
+  const keys = rowsOfPage(page).map(({ key }) => key)
+  expect(counted.count).toBe(keys.length)
+  return keys
+}
+
+describe('the rows of a table', () => {
+  it.each<[string, readonly string[]]>([
+    ['every_thing', ['AĞIR', 'BOŞ', 'HAFİF']],
+    // a setting of the project stands for its value
+    ['heavy', ['AĞIR']],
+    ['late', ['HAFİF']],
+    ['since_today', ['AĞIR']],
+  ])('%s: %j', async (view, keys) => {
+    const found = await asked({ view })
+    expect(typeof found === 'string' ? found : found.toSorted()).toEqual(keys)
+  })
+
+  it('are those of the table whatever filter comes with it', async () => {
+    expect(await asked({ view: 'heavy', filter: { field: 'weight', lt: 10 } })).toEqual([])
+    expect(await asked({ view: 'heavy', filter: { field: 'weight', gt: 1 } })).toEqual(['AĞIR'])
+    const either = {
+      any: [
+        { field: 'weight', is: 5 },
+        { field: 'weight', is: 20 },
+      ],
+    }
+    expect(await asked({ view: 'heavy', filter: either, search: 'a' })).toEqual(['AĞIR'])
+  })
+
+  it.each<[string, Asked, readonly string[]]>([
+    ['there is none', { view: 'nowhere' }, ['every']],
+    ['every object has it', { view: 'constructor' }, ['every']],
+    ['it is in no menu', { view: 'unlisted' }, ['every']],
+    ['it is of other records', { view: 'boxes' }, ['every']],
+    ['it filters by what is hidden', { view: 'secrets' }, ['blind']],
+  ])('is not_found where %s', async (_why, request, roles) => {
+    expect(await asked(request, roles)).toBe('not_found')
+  })
+})
+
+it('today is a day in the project: without its zone the table is refused, others are not', async () => {
+  await db.owner.query(`update project set timezone = 'Nowhere/Town' where id = $1`, [
+    world.projectId,
+  ])
+  expect(await asked({ view: 'late' })).toBe('time_zone_unknown')
+  expect(await asked({ view: 'heavy' })).toEqual(['AĞIR'])
+})
+
+it('only the views with a filter have a condition, and it is not changed by anybody', () => {
+  expect([...models.views.keys()].filter((id) => Object.hasOwn(VIEWS, id)).toSorted()).toEqual([
+    ...['heavy', 'late', 'secrets', 'since_today'],
+  ])
+  expect(Object.isFrozen(models.views.get('heavy'))).toBe(true)
+})

@@ -4,13 +4,16 @@ import { AlertBox } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { modulePath } from '../routing/routing.ts'
 import { firstView } from '../shell/menu-model.ts'
-import { ClockIcon } from '../ui/icons.tsx'
+import { Disclosure } from '../ui/Disclosure.tsx'
+import { ClockIcon, InfoIcon } from '../ui/icons.tsx'
 import { PageHeading } from '../ui/page-heading.tsx'
 import { PageHeader } from '../ui/parts.tsx'
 import { IconTile } from '../ui/rows.tsx'
 import { labelText } from '../ui/show.ts'
 import { ModuleTabs } from './ModuleTabs.tsx'
 import { hasScreen } from './ready-views.ts'
+import { TableScreen } from './TableScreen.tsx'
+import type { TableClients } from './use-table.ts'
 
 /** Missing and closed to the person look the same (decision 0017, section 2); the menu stays. */
 function ModuleNotFound({ t }: { readonly t: Translate }): ReactElement {
@@ -49,9 +52,24 @@ function WaitingScreen({ t, name, description }: WaitingScreenProps): ReactEleme
   )
 }
 
+/** What the section is for, where the screen itself is there: one press away, over the page. */
+function AboutSection({ t, text }: { readonly t: Translate; readonly text: string }): ReactElement {
+  return (
+    <Disclosure
+      className="module-info"
+      buttonClass="module-info-button"
+      button={<InfoIcon />}
+      label={t('module_about')}
+    >
+      <p>{text}</p>
+    </Disclosure>
+  )
+}
+
 export interface ModulePageProps {
   readonly t: Translate
   readonly locale: Locale
+  readonly clients: TableClients
   readonly projectId: string
   /** Undefined: the menu has no module by the id of the address. */
   readonly module: MenuModule | undefined
@@ -61,7 +79,7 @@ export interface ModulePageProps {
 
 /** One module: its name and tabs, and the view that is open. The definition says all of it. */
 export function ModulePage(props: ModulePageProps): ReactElement {
-  const { t, locale, projectId, module, viewId } = props
+  const { t, locale, clients, projectId, module, viewId } = props
   const view =
     module === undefined || viewId === null
       ? module && firstView(module, hasScreen)
@@ -69,10 +87,18 @@ export function ModulePage(props: ModulePageProps): ReactElement {
   if (module === undefined || view === undefined) return <ModuleNotFound t={t} />
 
   const name = labelText(module.label, locale, module.id)
+  const description = view.description && labelText(view.description, locale, '')
+  const isReady = hasScreen(view.type)
   return (
     <>
       <div className="module-title">
-        <PageHeading>{name}</PageHeading>
+        <div className="module-name">
+          <PageHeading>{name}</PageHeading>
+          {isReady && description !== null ? (
+            // One per tab: another tab is about something else.
+            <AboutSection key={view.id} t={t} text={description} />
+          ) : null}
+        </div>
         {/* A single view is the module itself: a lone tab would only repeat the heading. */}
         {module.views.length === 1 ? null : (
           <ModuleTabs
@@ -88,11 +114,19 @@ export function ModulePage(props: ModulePageProps): ReactElement {
           />
         )}
       </div>
-      <WaitingScreen
-        t={t}
-        name={labelText(view.label, locale, view.id)}
-        description={view.description && labelText(view.description, locale, '')}
-      />
+      {isReady ? (
+        <TableScreen
+          key={view.id}
+          {...{ t, locale, clients, projectId, description }}
+          viewId={view.id}
+        />
+      ) : (
+        <WaitingScreen
+          t={t}
+          name={labelText(view.label, locale, view.id)}
+          description={description}
+        />
+      )}
     </>
   )
 }

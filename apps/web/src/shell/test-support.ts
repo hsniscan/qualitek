@@ -26,7 +26,7 @@ export const TWO_LINES: MenuFixture = {
   ],
   modules: [
     menuModule('floors', 'Katlar', 'tower', [
-      { id: 'floor_list', type: 'grid', label: named('Kat listesi') },
+      { id: 'floor_list', type: 'queue', label: named('Kat listesi') },
       { id: 'floor_plan', type: 'hologram', label: named('Kat planı') },
     ]),
     menuModule('lifts', 'Asansörler', 'tower'),

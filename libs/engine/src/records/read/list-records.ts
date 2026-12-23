@@ -14,13 +14,14 @@ import { isShown } from '../../access/query.ts'
 import { binFilter, rowFilter } from '../../access/row-filter.ts'
 import { ALWAYS, both, column } from '../../access/sql-parts.ts'
 import type { Condition as SqlCondition, Fragment } from '../../access/sql-parts.ts'
-import { UNFILTERED, UNSORTED } from '../../access/view-definition.ts'
+import { offeredTable, UNFILTERED, UNSORTED } from '../../access/view-definition.ts'
 import { clockAt } from '../model/clock.ts'
+import type { Clock } from '../model/clock.ts'
 import type { Condition } from '../model/condition.ts'
 import { readFilter } from '../model/filter.ts'
 import type { FilterCode, FilterField } from '../model/filter.ts'
 import { LIMITS } from '../model/limits.ts'
-import { asksDay, conditionSql } from './condition-sql.ts'
+import { asksDay, conditionSql, onDay } from './condition-sql.ts'
 import { listFields } from './list-fields.ts'
 import type { ListFields } from './list-fields.ts'
 import type { RecordReader } from './load.ts'
@@ -36,6 +37,8 @@ export interface RowsRequest {
   readonly filter?: unknown
   /** A part of the number. */
   readonly search?: string | undefined
+  /** The table the rows are for: what it always filters by holds for them, whatever else is asked (decision 0021 §3). */
+  readonly view?: string | undefined
 }
 
 export interface SortBy {
@@ -60,8 +63,11 @@ export interface ListGrants {
 
 export interface ListRefused {
   readonly ok: false
-  /** time_zone_unknown: that of the project is one the server or the database does not know. */
-  readonly code: FilterCode | 'not_sortable' | 'time_zone_unknown'
+  /**
+   * time_zone_unknown: that of the project is one the server or the database does not know. not_found: the person has no
+   * table of this record type by the id of `view`.
+   */
+  readonly code: FilterCode | 'not_sortable' | 'time_zone_unknown' | 'not_found'
   /** Only of a field the person may ask for. */
   readonly path?: string
 }
@@ -81,15 +87,15 @@ export interface RecordCount {
   readonly count: number
 }
 
-/** The zone of the project; null: the server or the database does not know it, and would not say which day it is. */
-async function timeZoneOf(tx: ScopedDb, { at }: RecordReader): Promise<string | null> {
+/** The time at the project; null: the server or the database does not know its zone, and would not say which day it is. */
+async function clockOf(tx: ScopedDb, { at }: RecordReader): Promise<Clock | null> {
   const { rows } = await sql<{ timezone: string; known: boolean }>`
     select p.timezone, pg_input_is_valid('2000-01-01 00:00:00 ' || p.timezone, 'timestamptz') as known
       from project p where p.id = ${at.projectId}::uuid`.execute(tx)
   const [project] = rows
   if (project?.known !== true) return null
   try {
-    return clockAt(new Date(), project.timezone).timeZone
+    return clockAt(new Date(), project.timezone)
   } catch (error) {
     // the caller says so in its answer and in the log
     if (error instanceof RangeError) return null
@@ -120,16 +126,21 @@ export const filterFields =
 async function filterOf(
   tx: ScopedDb,
   reader: RecordReader,
-  raw: unknown,
+  { filter: raw, view }: RowsRequest,
   fields: ListFields,
 ): Promise<{ readonly ok: true; readonly where: RowCondition } | ListRefused> {
-  if (raw === undefined || raw === null) return { ok: true, where: () => ALWAYS }
   // read before anything is asked of the database; only a day needs the zone
-  const read = readFilter(raw, filterFields(fields), '')
-  if (!read.ok) return read
-  const timeZone = asksDay(read.filter) ? await timeZoneOf(tx, reader) : ''
-  if (timeZone === null) return { ok: false, code: 'time_zone_unknown' }
-  return { ok: true, where: whereOf(read.filter, fields, timeZone) }
+  const read = raw === undefined || raw === null ? null : readFilter(raw, filterFields(fields), '')
+  if (read?.ok === false) return read
+  // the menu gave the view: every field its condition names is one the person may ask for
+  const own = view === undefined ? undefined : reader.models.views.get(view)
+  const parts = [own, read?.filter].filter((one) => one !== undefined)
+  if (parts.length === 0) return { ok: true, where: () => ALWAYS }
+  const filter: Condition = { op: 'all', of: parts }
+  if (!asksDay(filter)) return { ok: true, where: whereOf(filter, fields, '') }
+  const clock = await clockOf(tx, reader)
+  if (clock === null) return { ok: false, code: 'time_zone_unknown' }
+  return { ok: true, where: whereOf(onDay(filter, clock.today), fields, clock.timeZone) }
 }
 
 function whereOf(filter: Condition, fields: ListFields, timeZone: string): RowCondition {
@@ -142,6 +153,13 @@ function whereOf(filter: Condition, fields: ListFields, timeZone: string): RowCo
   })
 }
 
+/** Whether the rows may be asked for as those of the view: it is a table of theirs, and the person has it. */
+const isTheirs = (
+  { access }: RecordReader,
+  { type }: RecordGrant<'read'>,
+  view?: string,
+): boolean => view === undefined || offeredTable(access, view)?.recordType === type
+
 /** The rows a request is about: those the person sees, that pass the filter and have the text in their number. */
 async function rowsOf(
   tx: ScopedDb,
@@ -151,7 +169,7 @@ async function rowsOf(
   fields: ListFields,
 ): Promise<Rows | ListRefused> {
   const { models, at } = reader
-  const filter = await filterOf(tx, reader, request.filter, fields)
+  const filter = await filterOf(tx, reader, request, fields)
   if (!filter.ok) return filter
   const { covers } = bin === undefined ? rowFilter(read, at) : binFilter(bin, read, at)
   const search = keySearch(models, read.type, request.search ?? '')
@@ -193,6 +211,7 @@ export async function listRecords(
   const { access } = reader
   const { read, bin } = grants
   const { columns, sort, offset, limit } = request
+  if (!isTheirs(reader, read, request.view)) return { ok: false, code: 'not_found' }
   const fits = (path: string): boolean => path.length <= LIMITS.path && isShown(access, read, path)
   if (!columns.every(fits)) return { ok: false, code: 'unknown_field' }
   const fields = listFields(reader, read)
@@ -226,6 +245,7 @@ export async function countRecords(
   grants: ListGrants,
   request: RowsRequest,
 ): Promise<RecordCount | ListRefused> {
+  if (!isTheirs(reader, grants.read, request.view)) return { ok: false, code: 'not_found' }
   const rows = await rowsOf(tx, reader, grants, request, listFields(reader, grants.read))
   if (!rows.ok) return rows
   const { rows: counted } = await sql<{ count: number }>`

@@ -68,13 +68,18 @@ const rowSchema = z.object({
   /** The earlier key the row was found by, in its parts, when today's has not the text that was looked for. */
   oldKey: z.optional(z.array(keyPartSchema)),
 })
-const pageSchema = z.object({ rows: z.array(rowSchema), hasMore: z.boolean() })
+/** Of the person's rights; the definition of the table has the same (views-client.ts). */
+const stamped = { stamp: z.string() }
+const pageSchema = z.object({ rows: z.array(rowSchema), hasMore: z.boolean(), ...stamped })
 export type ListedRecord = z.infer<typeof rowSchema>
 export type RecordPage = z.infer<typeof pageSchema>
-const countSchema = z.object({ count: z.number() })
+const countSchema = z.object({ count: z.number(), ...stamped })
+export type RecordCount = z.infer<typeof countSchema>
 
 /** Which records: all the person sees, unless a filter or a part of the number says less. */
 export interface RowsAsked {
+  /** The table they are for: the server filters them as it always does. */
+  readonly view?: string
   /** Conditions as a view writes them, with constants for values. */
   readonly filter?: object
   readonly search?: string
@@ -94,11 +99,7 @@ export interface RecordsClient {
   /** not_found: this person does not see it, or there is none. */
   record(projectId: string, type: string, id: string): Promise<ApiResult<ReadRecord>>
   records(projectId: string, type: string, asked: PageAsked): Promise<ApiResult<RecordPage>>
-  recordCount(
-    projectId: string,
-    type: string,
-    asked: RowsAsked,
-  ): Promise<ApiResult<{ readonly count: number }>>
+  recordCount(projectId: string, type: string, asked: RowsAsked): Promise<ApiResult<RecordCount>>
 }
 
 const segment = encodeURIComponent

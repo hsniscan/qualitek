@@ -13,6 +13,8 @@ export const LIST_LIMITS = {
   /** Characters of a path and of what is looked for; more than any of them has. */
   path: 1000,
   search: 1000,
+  /** Of an id, as the schema writes it. */
+  view: 64,
 } as const
 /** What a page asks for without saying how many. */
 const USUAL_LIMIT = 100
@@ -20,6 +22,8 @@ const USUAL_LIMIT = 100
 export interface CountInput {
   readonly filter?: unknown
   readonly search?: string | undefined
+  /** The table the rows are for (decision 0021 §3). */
+  readonly view?: string | undefined
   /** The records in the bin instead. */
   readonly deleted: boolean
 }
@@ -32,6 +36,7 @@ const COUNTED = {
   filter: z.unknown().optional(),
   // a text the database cannot hold stands in no number, and asking it would be an error there
   search: z.string().max(LIST_LIMITS.search).refine(isStorable).optional(),
+  view: z.string().max(LIST_LIMITS.view).optional(),
   deleted: z.boolean().default(false),
 }
 // Strict: a mistyped `filter` would otherwise give every record, and nobody would see that it did.

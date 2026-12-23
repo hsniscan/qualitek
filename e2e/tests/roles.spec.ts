@@ -137,7 +137,7 @@ test('a role somebody has asks where they go when it is removed (step 4)', async
     await link(other, 'Hesap oluştur').click()
     await registerOnScreen(other, member, member.email)
     await button(other, 'Daveti kabul et').click()
-    await expectPage(other, 'Proje ayarları')
+    await expectPage(other, 'Weld log')
     await expectProject(other, 'Rol Projesi')
   })
 

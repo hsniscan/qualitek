@@ -51,8 +51,8 @@ const inside = ({ accountId, account, projectId }: Project): readonly Stop[] => 
   ACCOUNT_FORM,
   { path: `/accounts/${accountId}`, tr: account, en: account },
   { path: `/accounts/${accountId}/projects/new`, tr: 'Yeni proje', en: 'New project' },
-  // The entry of the project, which leads on to its settings.
-  { path: `/projects/${projectId}`, tr: 'Proje ayarları', en: 'Project settings' },
+  // The entry of the project, which leads on to the first section with a screen.
+  { path: `/projects/${projectId}`, tr: 'Weld log', en: 'Weld log' },
   { path: `/projects/${projectId}/m/ndt`, tr: 'NDT', en: 'NDT' },
   { path: `/projects/${projectId}/m/nowhere`, tr: 'Bölüm', en: 'Section' },
   { path: `/projects/${projectId}/people`, tr: 'Kişiler ve davet', en: 'People and invitations' },
