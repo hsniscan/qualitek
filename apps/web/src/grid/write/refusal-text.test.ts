@@ -12,6 +12,7 @@ import {
 
 const CODES: readonly RefusalCode[] = [...FIELD_CODES, ...READER_CODES, ...WRITE_CODES]
 const NUMBER: CellRule = { type: 'number', required: false, min: 0, max: 100, decimals: 2 }
+const INCH: CellRule = { ...NUMBER, unit: 'in' }
 const say = (code: RefusalCode, rule: CellRule, more: Partial<RefusalContext> = {}): Refusal =>
   refusalText(code, { locale: 'tr', rule, target: 'Bahçıvan', ...more })
 
@@ -63,6 +64,39 @@ describe('every code', () => {
     expect(say(code, NUMBER).text).toBe(text)
   })
 
+  it.each([
+    [
+      'improper_fraction',
+      INCH,
+      'Kesrin üstteki sayısı alttakinden küçük olmalı. Tam sayıyı ayrı yazın, arada boşluk bırakın.',
+    ],
+    [
+      'fraction_does_not_fit',
+      INCH,
+      'Bu kesir virgülden sonra 2 basamağa tam sığmıyor. Yuvarlanmış halini ondalık yazın.',
+    ],
+    [
+      'fraction_does_not_fit',
+      { type: 'number', required: false, unit: 'in' },
+      'Bu kesir ondalık sayıya tam çevrilemiyor. Yuvarlanmış halini ondalık yazın.',
+    ],
+    ['fraction_does_not_fit', { ...INCH, decimals: 0 }, 'Tam sayı yazın.'],
+    ['other_unit', { ...NUMBER, unit: 'mm' }, 'Bu sütunun birimi: mm. Sayıyı bu birimle yazın.'],
+    ['other_unit', NUMBER, 'Bu sütunda birim yok. Yalnız sayı yazın.'],
+    [
+      'unknown_option',
+      { type: 'choice', required: false },
+      'Listede böyle bir seçenek yok. Listeden seçin.',
+    ],
+    [
+      'pattern',
+      { type: 'text', required: false },
+      'Bu, sütunun istediği yazılışa uymuyor. Sütundaki öteki değerler gibi yazın.',
+    ],
+  ] as const)('%s says what to write instead (%j)', (code, rule, text) => {
+    expect(say(code, rule).text).toBe(text)
+  })
+
   it('has other words where there is no limit to name, and for whole numbers', () => {
     expect(say('too_large', { type: 'number', required: false }).text).toBe('Sayı çok büyük.')
     expect(say('too_many_decimals', { ...NUMBER, decimals: 0 }).text).toBe('Tam sayı yazın.')
@@ -77,8 +111,25 @@ describe('the example', () => {
     ['wrong_type', NUMBER, 'Örnek: 7,11', 'Example: 7.11'],
     ['wrong_type', { ...NUMBER, decimals: 0 }, 'Örnek: 12', 'Example: 12'],
     ['wrong_type', { ...NUMBER, decimals: 1 }, 'Örnek: 7,1', 'Example: 7.1'],
-    ['wrong_type', { ...NUMBER, unit: 'in' }, 'Örnek: 3/4 ya da 0,75', 'Example: 3/4 or 0.75'],
-    ['ambiguous_number', NUMBER, 'Örnek: 12000 ya da 12', 'Example: 12000 or 12'],
+    [
+      'wrong_type',
+      { ...NUMBER, unit: 'in' },
+      'Örnek: 3/4, 1 1/2 ya da 0,75',
+      'Example: 3/4, 1 1/2 or 0.75',
+    ],
+    ['ambiguous_number', NUMBER, 'Örnek: 1250 ya da 1,25', 'Example: 1250 or 1.25'],
+    ['ambiguous_number', { ...NUMBER, decimals: 0 }, 'Örnek: 1250', 'Example: 1250'],
+    ['other_unit', { ...NUMBER, unit: 'mm' }, 'Örnek: 7,11', 'Example: 7.11'],
+    ['other_unit', INCH, 'Örnek: 3/4, 1 1/2 ya da 0,75', 'Example: 3/4, 1 1/2 or 0.75'],
+    [
+      'wrong_type',
+      { ...INCH, decimals: 1 },
+      'Örnek: 1/2, 1 1/2 ya da 0,5',
+      'Example: 1/2, 1 1/2 or 0.5',
+    ],
+    ['wrong_type', { ...INCH, decimals: 0 }, 'Örnek: 12', 'Example: 12'],
+    ['improper_fraction', INCH, 'Örnek: 1 1/2 ya da 1,5', 'Example: 1 1/2 or 1.5'],
+    ['fraction_does_not_fit', INCH, 'Örnek: 0,75', 'Example: 0.75'],
     ['wrong_type', { ...NUMBER, type: 'range' }, 'Örnek: 1 ile 5', 'Example: 1 to 5'],
     [
       'invalid_date',

@@ -1,13 +1,24 @@
 import { foldKey } from '@qualitek/engine/records'
 import type { Locale } from '../../messages.ts'
+import type { CellRule } from './cell-rule.ts'
 
 // Numbers as people type them, and as another program puts them on the clipboard (decision 0024,
-// section 2). Nothing is guessed: a text that could be two numbers is refused.
+// section 2). Nothing is guessed or rounded: a text that could be two numbers is refused.
 
-export type NumberCode = 'ambiguous_number' | 'wrong_type' | 'too_many_decimals'
+export type NumberCode =
+  | 'ambiguous_number'
+  | 'wrong_type'
+  | 'too_many_decimals'
+  | 'other_unit'
+  | 'improper_fraction'
+  | 'fraction_does_not_fit'
 export type ReadNumber = { readonly value: number } | { readonly code: NumberCode }
+export type NumberRule = Pick<CellRule, 'unit' | 'decimals'>
 
-const WRONG: ReadNumber = { code: 'wrong_type' }
+/** The digits, with a point before the decimals. */
+type Digits = { readonly digits: string } | { readonly code: NumberCode }
+
+const WRONG = { code: 'wrong_type' } as const
 /** JSON and the language keep this many digits of any number. */
 const DIGITS = 15
 
@@ -38,88 +49,135 @@ const FRACTION_LETTERS: Readonly<Record<string, string>> = {
   '⅞': '7/8',
 }
 
+/** Milli or mega: a thousand million times apart. Not of a metre, a millimetre or a minute, often typed in capitals. */
+const MILLI_OR_MEGA = /^m(?!m|in$|[²³23]?$)/iu
+
+/** Whether `end`, as it was typed, is the unit: in any case, where the case does not make another unit of it. */
+const isUnit = (end: string, unit: string): boolean =>
+  foldKey(end) === foldKey(unit) && (!MILLI_OR_MEGA.test(unit) || end.startsWith(unit.charAt(0)))
+
 /** The text without the unit of the column, which may stand after the number and need not. */
 function withoutUnit(text: string, unit: string | undefined): string {
   if (unit === undefined) return text
   if (unit === PERCENT) return text.replace(/^([-\u2212]?) ?% ?/u, '$1').replace(/ ?%$/u, '')
-  // Folded letter by letter: the text keeps its length.
-  const small = foldKey(text)
-  const names = unit === INCH ? INCH_SIGNS : [foldKey(unit)]
-  const found = names.find((name) => small.endsWith(name))
+  // Folding goes letter by letter: a text keeps its length.
+  const names = unit === INCH ? INCH_SIGNS : [unit]
+  const found = names.find((name) => isUnit(text.slice(-name.length), name))
   return found === undefined ? text : text.slice(0, -found.length).trimEnd()
 }
 
-/** "3/4", "1 1/2", "1-1/2". Not "11/2": that is one and a half to one reader and five and a half to another. */
-const FRACTION = /^(?:(\d+)(?: |-| - ))?(\d+)\/(\d+)$/u
+/** "34 cm", "DN50": a number, and letters or a sign that are not the unit of the column. */
+const WITH_OTHER_UNIT =
+  /^(?:[\d.,/ ]*\d ?[\p{L}%°"'\u2019\u201d\u2032\u2033][\p{L}/²³"'\u2019\u2032]*|[\p{L}%]+ ?\d[\d.,]*)$/u
 
-function fraction(text: string): ReadNumber | null {
+/** "3/4", "1 1/2", "1-1/2". */
+const FRACTION = /^(?:(\d+)(?: |-| - ))?(\d{1,4})\/(\d{1,4})$/u
+
+/** The digits after the point of a part of one; null when they do not end, or not where a number keeps them. */
+function decimalsOf(over: number, under: number): string | null {
+  let digits = ''
+  for (let rest = over; rest > 0; rest = (rest * 10) % under) {
+    if (digits.length === DIGITS) return null
+    digits += String(Math.floor((rest * 10) / under))
+  }
+  return digits
+}
+
+/** Null: the text is no fraction. */
+function fraction(text: string, decimals: number | undefined): Digits | null {
   const spelled = text
     .replace(/ ?[½¼¾⅛⅜⅝⅞]/gu, (letter) => ` ${FRACTION_LETTERS[letter.trim()] ?? ''}`)
     .trim()
   const [, whole = '0', above, below] = FRACTION.exec(spelled) ?? []
   if (above === undefined || below === undefined) return null
   const [over, under] = [Number(above), Number(below)]
-  return over > 0 && over < under ? { value: Number(whole) + over / under } : WRONG
+  if (over === 0 || under === 0) return WRONG
+  // "11/2" is one and a half to one reader and five and a half to another.
+  if (over >= under) return { code: 'improper_fraction' }
+  const part = decimalsOf(over, under)
+  return part === null || part.length > (decimals ?? DIGITS)
+    ? { code: 'fraction_does_not_fit' }
+    : { digits: `${whole}.${part}` }
 }
 
 /** In groups of three from the end, as a thousand is written. */
 const grouped = (text: string, sign: string): boolean =>
   sign === '.' ? /^[1-9]\d{0,2}(?:\.\d{3})+$/u.test(text) : /^[1-9]\d{0,2}(?:,\d{3})+$/u.test(text)
 
-/** The digits with a point before the decimals, or what is wrong. */
-function plainDigits(text: string, locale: Locale): string | null {
-  if (!/^\d*(?:[.,]\d+)*$/u.test(text) || text === '') return null
+/**
+ * Whether a number with one sign and three digits after it ("1.250") may as well be a thousand. In a column that keeps
+ * three decimals it may not, but for "12.000": the table itself writes twelve thousand so. Where the column says
+ * nothing of decimals, the decimal sign of the language is what it is; else 1,375 could not be typed at all.
+ */
+function mayBeThousands(
+  text: string,
+  sign: string,
+  decimals: number | undefined,
+  locale: Locale,
+): boolean {
+  if (!grouped(text, sign)) return false
+  if (decimals !== undefined && decimals < 3) return true
+  const isThousandsSign = sign === (locale === 'tr' ? '.' : ',')
+  return isThousandsSign && (decimals === undefined || text.endsWith('000'))
+}
+
+function plainDigits(text: string, decimals: number | undefined, locale: Locale): Digits {
+  if (!/^\d*(?:[.,]\d+)*$/u.test(text) || text === '') return WRONG
   const signs = [...text.matchAll(/[.,]/gu)].map(([sign]) => sign)
   const last = signs.at(-1)
-  if (last === undefined) return text
+  if (last === undefined) return { digits: text }
   const at = text.lastIndexOf(last)
   if (new Set(signs).size === 2) {
     const other = last === '.' ? ',' : '.'
     const whole = text.slice(0, at)
     return signs.indexOf(last) === signs.length - 1 && grouped(whole, other)
-      ? `${whole.replaceAll(other, '')}.${text.slice(at + 1)}`
-      : null
+      ? { digits: `${whole.replaceAll(other, '')}.${text.slice(at + 1)}` }
+      : WRONG
   }
-  if (signs.length > 1) return grouped(text, last) ? text.replaceAll(last, '') : null
-  // One sign is the decimal one, in both languages: 7.11 and 7,11. Only 12.000 says nothing of it: the
-  // table itself writes twelve thousand so.
-  const thousands = locale === 'tr' ? '.' : ','
-  if (last === thousands && /^[1-9]\d{0,2}[.,]000$/u.test(text)) return 'ambiguous_number'
-  return text.replace(',', '.')
+  if (signs.length > 1) return grouped(text, last) ? { digits: text.replaceAll(last, '') } : WRONG
+  // One sign is the decimal one, in both languages: 7.11 and 7,11.
+  return mayBeThousands(text, last, decimals, locale)
+    ? { code: 'ambiguous_number' }
+    : { digits: text.replace(',', '.') }
 }
 
 /** `text` is clean: one kind of space, none at the ends. */
-export function readNumber(text: string, unit: string | undefined, locale: Locale): ReadNumber {
+export function readNumber(
+  text: string,
+  { unit, decimals }: NumberRule,
+  locale: Locale,
+): ReadNumber {
   const bare = withoutUnit(text, unit)
   const isNegative = /^[-\u2212]/u.test(bare)
-  const digits = isNegative ? bare.slice(1).trimStart() : bare
-  const parts = unit === INCH && !isNegative ? fraction(digits) : null
-  if (parts !== null) return parts
-  const plain = plainDigits(digits, locale)
-  if (plain === null) return WRONG
-  if (plain === 'ambiguous_number') return { code: 'ambiguous_number' }
-  const [whole = '', decimals = ''] = plain.split('.')
+  const unsigned = isNegative ? bare.slice(1).trimStart() : bare
+  if (WITH_OTHER_UNIT.test(unsigned)) return { code: 'other_unit' }
+  const parts = unit === INCH && !isNegative ? fraction(unsigned, decimals) : null
+  const read = parts ?? plainDigits(unsigned, decimals, locale)
+  if ('code' in read) return read
+  const [whole = '', part = ''] = read.digits.split('.')
   // Digits that would be lost without a word.
-  if (decimals !== '' && (whole + decimals).replace(/^0+/u, '').length > DIGITS) {
+  if (part !== '' && (whole + part).replace(/^0+/u, '').length > DIGITS) {
     return { code: 'too_many_decimals' }
   }
-  const value = Number(plain)
+  const value = Number(read.digits)
   return { value: isNegative ? -value : value }
 }
 
-/** "1-5", "1 ile 5", "1 to 5", and what the table writes: "1 ile 5 arası". */
-const BETWEEN = / ?(?:\.\.|…| ile | to |[-\u2013\u2014]) ?/u
+/** "1-5", "1 ile 5", "1 to 5", and what the table writes: "1 ile 5 arası". Of a folded text: every dash is one. */
+const BETWEEN = / ?(?:\.\.|…| ile | to |-) ?/u
+const AFTER_RANGE = / arasi$/u
 
 export type ReadRange =
   { readonly from: number; readonly to: number } | { readonly code: NumberCode }
 
-export function readRange(text: string, unit: string | undefined, locale: Locale): ReadRange {
-  const bare = text.replace(/ arası$/iu, '')
+export function readRange(text: string, rule: NumberRule, locale: Locale): ReadRange {
+  // Folded letter by letter: a place in it is the same place in the text.
+  const small = foldKey(text).replace(AFTER_RANGE, '')
   // Not a minus before the first number.
-  const at = BETWEEN.exec(bare.slice(1))
-  if (at === null) return { code: 'wrong_type' }
-  const first = readNumber(bare.slice(0, at.index + 1), unit, locale)
-  const second = readNumber(bare.slice(at.index + 1 + at[0].length), unit, locale)
+  const at = BETWEEN.exec(small.slice(1))
+  if (at === null) return WRONG
+  const first = readNumber(text.slice(0, at.index + 1), rule, locale)
+  const second = readNumber(text.slice(at.index + 1 + at[0].length, small.length), rule, locale)
   if ('code' in first) return first
   return 'code' in second ? second : { from: first.value, to: second.value }
 }

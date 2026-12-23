@@ -9,7 +9,8 @@ import {
 import { pick, randomFrom } from '../../../../../libs/engine/tests/records/random.ts'
 import type { CellRule } from './cell-rule.ts'
 import { editText } from './edit-text.ts'
-import { readCell, type CellValue } from './read-cell.ts'
+import { readCell, withoutGuess, type CellValue } from './read-cell.ts'
+import { withoutUnseenEnds } from './unseen.ts'
 
 // The page and the server must say the same of every value (decision 0024, section 2): here the reader
 // is held against the check of a whole request, on the made-up record type of the engine's own tests.
@@ -51,7 +52,7 @@ function onServer(field: string, value: unknown): unknown {
 function inPage(field: string, text: string): unknown {
   const rule = RULES[field]
   if (rule === undefined) throw new Error(field)
-  const cell = readCell(text, rule, CONTEXT)
+  const cell = withoutGuess(readCell(text, rule, CONTEXT))
   if (cell.kind === 'lookup') throw new Error('a lookup')
   return cell.kind === 'value' ? cell.value : `!${cell.code}`
 }
@@ -100,7 +101,11 @@ describe('what somebody types of a value', () => {
         const value = make()
         const text = editText(value, RULES[field] ?? { type: '', required: false }, 'tr')
         const answer = onServer(field, value)
-        expect(inPage(field, text), `${text} of ${JSON.stringify(value)}`).toEqual(answer)
+        const read = inPage(field, text)
+        const said = `${text} of ${JSON.stringify(value)}`
+        // "12,345" where two decimals are kept: both refuse it, and the page has the better reason.
+        if (read === '!ambiguous_number') expect(isRefused(answer), said).toBe(true)
+        else expect(read, said).toEqual(answer)
         seen.add(isRefused(answer) ? answer : 'stored')
       }
       // The comparison is worth nothing if every value is taken or every one refused.
@@ -139,13 +144,23 @@ const someText = (): string => Array.from({ length: whole(7) }, () => pick(rando
 describe('any text at all', () => {
   it('a text is stored, emptied and refused as the server does', () => {
     const codes = new Set<string>()
+    let cleaned = 0
     for (let i = 0; i < 20_000; i += 1) {
       const typed = someText()
       const field = pick(random, ['mark', 'size', 'remark', 'code'])
-      const answer = onServer(field, typed)
-      expect(inPage(field, typed), JSON.stringify([field, typed])).toEqual(answer)
+      const read = inPage(field, typed)
+      // What nobody sees at the ends is not sent; what the server takes as it was typed is the same without that.
+      const sent = withoutUnseenEnds(typed)
+      const answer = onServer(field, sent)
+      const asTyped = onServer(field, typed)
+      if (answer !== asTyped) {
+        expect(asTyped, JSON.stringify([field, typed])).toBe('!invisible_character')
+        cleaned += 1
+      }
+      expect(read, JSON.stringify([field, typed])).toEqual(answer)
       if (isRefused(answer)) codes.add(answer)
     }
+    expect(cleaned).toBeGreaterThan(100)
     expect([...codes].toSorted()).toEqual(['!invisible_character', '!pattern', '!required'])
   })
 
