@@ -5,7 +5,7 @@ import { createApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
 import { createProjectsClient, type ProjectView } from './projects-client.ts'
 
-// The menu of the project page (decision 0017, section 6): read, and not shown by any screen yet.
+// The menu of the project page (decision 0017, section 6).
 
 const read = (menu: unknown, answer = installedAnswer()): Promise<ApiResult<ProjectView>> => {
   const { fetchFn } = fakeApi({
@@ -20,11 +20,12 @@ const module = { id: 'sample_area', discipline: 'sample_line', label, views: [vi
 const menu = { disciplines: [{ id: 'sample_line', label }], modules: [module] }
 
 describe('the menu', () => {
-  it('may be missing', async () => {
-    for (const answer of [installedAnswer(), pendingAnswer()]) {
-      const result = await read(undefined, answer)
-      expect(result.ok ? result.data.menu : result.error).toBeUndefined()
-    }
+  it('may be missing only while the project waits for its packages', async () => {
+    const waiting = await read(undefined, pendingAnswer())
+    expect(waiting.ok ? waiting.data.menu : waiting.error).toBeUndefined()
+    // Taken for "nothing is open", a missing answer would tell people to ask for rights they have.
+    const missing = await read(undefined, installedAnswer())
+    expect(missing.ok ? null : missing.error.code).toBe('unknown_error')
   })
 
   it.each([

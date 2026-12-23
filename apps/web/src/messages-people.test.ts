@@ -131,7 +131,7 @@ describe('wording of decision 0013', () => {
     ],
     ['invite_link_missing', 'Davet açıldı ama bağlantı gösterilemedi, yeni bağlantı oluşturun.'],
     ['account_owner_add_confirm_text', 'Bu kişi bütün projeleri yönetir ve sizi de çıkarabilir.'],
-    ['people_open', 'Kişiler'],
+    ['invite_form_open', 'Kişi davet et'],
     ['people_join_open', 'Bu projede kendime rol ver'],
     ['people_deactivate_open', 'Projeden çıkar'],
     ['people_reactivate_open', 'Yeniden etkinleştir'],

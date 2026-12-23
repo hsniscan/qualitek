@@ -58,6 +58,60 @@
   flex: 1 1 140px;
 }
 
+/* ---- Expecting an invitation: one's own address, the box for the link ---- */
+.own-address-label {
+  margin: 0 0 var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+.own-address-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color-subtle);
+}
+
+.own-address-row b {
+  min-width: 0;
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.own-address-row button {
+  flex: none;
+}
+
+/* Says something only after a press. */
+.own-address .invite-copied:empty {
+  display: none;
+}
+
+.own-address {
+  margin: 0 0 var(--space-4);
+}
+
+.paste-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.paste-row .input-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.paste-row button {
+  flex: none;
+}
+
+.paste-link .field-error:empty {
+  display: none;
+}
+
 @media (width < 600px) {
   .invite-facts {
     grid-template-columns: minmax(0, 1fr);

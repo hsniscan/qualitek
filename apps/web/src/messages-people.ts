@@ -8,7 +8,6 @@
 // Refusals are error_* in messages.ts.
 
 export const peopleTr = {
-  people_open: 'Kişiler',
   people_save: 'Kaydet',
   people_save_pending: 'Kaydediliyor…',
   people_saved: 'Değişiklik kaydedildi.',
@@ -92,7 +91,7 @@ export const peopleTr = {
   role_sees_all_confirm: 'Bu kişinin bütün tarafların kayıtlarını göreceğini biliyorum.',
   role_sees_all_confirm_required: 'Devam etmek için bu kutuyu işaretleyin.',
 
-  invite_form_open: 'Davet et',
+  invite_form_open: 'Kişi davet et',
   invite_form_heading: 'Projeye davet et',
   /** Instead of field_email_required, which speaks to the person about their own address. */
   invite_form_email_required: 'Davet edeceğiniz kişinin e-posta adresini girin.',
@@ -183,7 +182,6 @@ export const peopleTr = {
 } as const
 
 export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
-  people_open: 'People',
   people_save: 'Save',
   people_save_pending: 'Saving…',
   people_saved: 'The change was saved.',
@@ -269,7 +267,7 @@ export const peopleEn: Readonly<Record<keyof typeof peopleTr, string>> = {
   role_sees_all_confirm: 'I know that this person will see the records of all parties.',
   role_sees_all_confirm_required: 'Tick this box to continue.',
 
-  invite_form_open: 'Invite',
+  invite_form_open: 'Invite a person',
   invite_form_heading: 'Invite to the project',
   invite_form_email_required: 'Enter the email address of the person you are inviting.',
   invite_form_party_placeholder: 'Choose a party',

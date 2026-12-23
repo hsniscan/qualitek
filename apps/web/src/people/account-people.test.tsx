@@ -385,8 +385,7 @@ describe('giving up one’s own place', () => {
     await confirm(label)
     expect(bodies(api, key)).toEqual([{ userId: user.id }])
     expect(window.location.pathname).toBe('/')
-    expect(heading()).toBe(tr.projects_heading)
-    expect(text()).toContain(tr.accounts_empty_title)
+    expect(heading()).toBe(tr.welcome_heading)
   })
 
   it.each(kinds)(

@@ -128,7 +128,7 @@ Oku: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`. İş 4 ile iç içe 
 - [x] **2-2 Menünün verisi:** `GET /api/projects/:projectId` içinde `menu` (§6). Sıkı denetim. Ekranı 2-4'te gelir; hız ve rol tablosu karar 0017'de, "2-2'nin notları".
 - [x] **2-3 Seçim sayfası ve firma hesabı sayfası** (§3, §9). Kodlandı (23 Aralık 2026); süreler ve deneme senaryosu karar 0017'de.
 - [x] **2-4 Proje kabuğu:** menü, proje ve iş kolu değiştirici, telefon paneli, modül sayfası, proje ayarları (§2, §5, §7, §11). Kodlandı (23 Aralık 2026), tarafsız denetimden geçti; süreler ve deneme senaryosu karar 0017'de.
-- [ ] **2-5 İlk giriş ve davet yolları:** iki yol, bağlantıyı yapıştırma, `/people/invite` (§4, §10). 2-4'ü bekler; anahtara dokunan bölümü sıkı denetlenir.
+- [x] **2-5 İlk giriş ve davet yolları:** iki yol, bağlantıyı yapıştırma, `/people/invite` (§4, §10). Kodlandı (23 Aralık 2026); tarafsız denetimi bekliyor, anahtara dokunan bölümü sıkı denetlenir. Deneme senaryosu karar 0017'de.
 
 ## İş 5: Kayıt çekirdeği
 

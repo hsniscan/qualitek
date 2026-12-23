@@ -27,7 +27,7 @@ export const lowTargetsOf = (page: Page): Promise<readonly string[]> =>
       const stretched = cover.position === 'absolute' && cover.content !== 'none'
       return stretched ? Number.parseFloat(cover.height) : element.getBoundingClientRect().height
     }
-    return [...document.querySelectorAll('a, button, summary, input')]
+    return [...document.querySelectorAll('a, button, summary, input, textarea')]
       .filter((element) => element.checkVisibility({ visibilityProperty: true }))
       .filter((element) => heightOf(element) < least)
       .map((element) => `${element.tagName} ${element.textContent.slice(0, 40)}`)

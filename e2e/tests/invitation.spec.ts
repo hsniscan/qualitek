@@ -79,7 +79,7 @@ test('the first parties and an invitation, whose link is seen once and kept nowh
   await addPartyOnScreen(page, 'Örnek Ana Yüklenici', 'Ana yüklenici')
   await addPartyOnScreen(page, 'Örnek Taşeron', 'Taşeron')
 
-  await button(page, 'Davet et').click()
+  await button(page, 'Kişi davet et').click()
   const form = card(page, 'Projeye davet et')
   await form.getByRole('textbox', { name: 'E-posta' }).fill(invited.email)
   await form.getByRole('combobox', { name: 'Taraf' }).selectOption('Örnek Taşeron (Taşeron)')
@@ -92,7 +92,10 @@ test('the first parties and an invitation, whose link is seen once and kept nowh
   const looksRight = shown.startsWith(`${origin}/invite#`) && /#[A-Za-z0-9_-]{43}$/.test(shown)
   expect(looksRight, 'the link leads to /invite of this site and ends in a key').toBe(true)
   const key = keyOf(shown)
-  expect(await placesWithKey(owner, key), 'places that hold the key').toEqual([])
+  // The field it is copied from, and nowhere else.
+  expect(await placesWithKey(owner, key), 'places that hold the key').toEqual([
+    'a field on the page',
+  ])
   const waiting = row(card(page, 'Açık davetler'), invited.email)
   await expect(waiting).toContainText('7 gün kaldı')
   await expect(waiting).toContainText(SUBCONTRACTOR_ROLE)
@@ -102,6 +105,7 @@ test('the first parties and an invitation, whose link is seen once and kept nowh
   await expect(waiting).toBeVisible()
   await expect(card(page, 'Davet bağlantısı')).toBeHidden()
   expect(key.isIn(await page.content()), 'the link is shown again').toBe(false)
+  expect(await placesWithKey(owner, key), 'places that hold the key').toEqual([])
   await expectProject(page, 'İlk Proje')
   await link(menu(page), 'Proje ayarları').click()
   await expectPage(page, 'Proje ayarları')
@@ -178,6 +182,6 @@ test('the wrong person is refused with the reason; the invited one joins and see
     await page.goto(`${pathname}/people`)
     await expect(alert(page, 'Bu işlem için yetkiniz yok.')).toBeVisible()
     await expect(card(page, 'Üyeler')).toBeHidden()
-    await expect(button(page, 'Davet et')).toBeHidden()
+    await expect(button(page, 'Kişi davet et')).toBeHidden()
   })
 })

@@ -6,6 +6,7 @@ import {
   card,
   expectPage,
   expectPath,
+  heading,
   expectSignedInAs,
   expectProject,
   link,
@@ -37,10 +38,9 @@ test('after signing out by choice the next person lands on their own home page',
   await expectPath(page, '/login')
   await signIn(page, second)
 
-  await expectPage(page, 'Projelerim')
   await expectPath(page, '/')
   await expectSignedInAs(page, second)
-  await expect(page.getByText('Henüz bir firma hesabınız yok.')).toBeVisible()
+  await expect(heading(page, 'Hoş geldiniz. Nasıl başlıyorsunuz?')).toBeVisible()
   await expect(page.getByText(PROJECT)).toBeHidden()
 })
 

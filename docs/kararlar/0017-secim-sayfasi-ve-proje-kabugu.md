@@ -1,6 +1,6 @@
 # 0017: Seçim sayfası, proje kabuğu ve firma hesabının sayfası
 
-Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1 ile 2-4 arası kodlandı (23 Aralık 2026) ve tarafsız denetimden geçti, 2-5 kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
+Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1 ile 2-4 arası kodlandı (23 Aralık 2026) ve tarafsız denetimden geçti; 2-5 kodlandı (23 Aralık 2026), tarafsız denetimi bekliyor. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
 
 Onaylanan resimlerde iş kolu tek iken de açılır liste çizilidir; o çizim iki iş kollu hali gösterir. Tek iş kolunda kural §5'tedir: yalnız adı yazar.
 
@@ -62,7 +62,7 @@ Bugünkü adreslerin hepsi yaşar ve aynı işi görür. Yeniler:
 - Firmamın projeleri: hesap başına bir kart. Başlığında hesabın adı, "Hesap sahibi", "Firma hesabı" ve "Yeni proje".
 - Davet edildiğim projeler: tek kart; satırda projenin adının yanında onu açan firma hesabı yazar.
 - Satır proje adı, kodu (davetlide firma hesabı) ve durumdan oluşur. Saat dilimi satırdan çıkar, proje ayarlarında durur: proje seçerken işe yaramaz.
-- Altta "Yeni bir davet mi bekliyorsunuz? Davet bağlantısını aç" bağlantısı `/invite` adresine gider (yapıştırma kutusuyla birlikte, parça 2-5'te gelir).
+- Altta "Yeni bir davet mi bekliyorsunuz? Davet bağlantısını aç" bağlantısı `/invite` adresine gider.
 - Onun yanında, `canCreateAccount` doğruysa kısa "Kendi şirketiniz için firma hesabı açın" bağlantısı, değilse §8'deki açıklama durur. Üstteki "Firma hesabı oluştur" düğmesi kalkar. (Kodda kısa açıklamanın sonunda "Ayrıntı" durur; `/accounts/new` sayfasındaki uzun açıklamaya götürür.)
 - En altta bugünkü kapalı "Sistem durumu" başlığı kalır.
 - Projesi ondan çok olana arama kutusu çıkar; süzme tarayıcıda yapılır. (Kodda projenin adı, kodu ve firma hesabı aranır, sözcüklerin sırası önemsizdir; arşivlenenler sayıya girer ve ararken kendi satırlarında, etiketiyle görünür.)
@@ -95,13 +95,15 @@ Seçim saklanmaz ve ötekini kapatmaz; sayfa yalnız kişinin hesabı ya da proj
 
 **Yapıştırılan bağlantı.** Anahtar bugün `invite-link.ts` dışına yalnız `useInviteLink()` ile çıkar. Kutu onu bir giriş alanına koyduğu için kurallar şunlardır:
 
+Kodlanırken iki kural sıkılaştı (2-5): başka sitenin bağlantısı hiç kabul edilmez ve yapıştırılan anahtar sekmenin deposuna da yazılmaz.
+
 - **Tek işlev.** Ayrıştırma ve saklama `invite-link.ts` içindeki `openPasted(text): boolean` işlevindedir; kutu metni ona verir ve sonuçtan başka bir şey tutmaz.
-- **Ayrıştırma.** `#`, `%23` ya da `%2523` (genel hali `%(25)*23`) işaretinden hemen sonra gelen, arkasında başka anahtar karakteri (`A-Za-z0-9_-`) olmayan 43 karakter anahtardır; metindeki ilk uyan alınır. Böylece çevresindeki boşluk, satır sonu, nokta, `<…>` ya da "Merhaba, davetiniz: …" gibi sözler sorun olmaz. Yalnız anahtarın kendisi, kısa kalan ya da ortasından bölünmüş bağlantı kabul edilmez.
-- **Adresin geri kalanı kullanılmaz** ve hiçbir yere gidilmez. Başka bir sitenin bağlantısı da yapıştırılabilir: anahtar yalnız kendi sunucumuza sorulur ve kişi "Bu davet bulunamadı" okur. Bu kabul edilmiştir.
-- **Alan** React durumunda tutulmaz (`ref`), `name` taşımaz, bir `<form>` içinde durmaz (Enter tuşu düğmeyle aynı işlevi çağırır), `autocomplete="off"`, `autocapitalize="off"` ve `spellcheck={false}` taşır. `name` olsaydı betik hatasında form gönderimi anahtarı adrese ve günlüğe yazardı; öteki üçü olmadan tarayıcı değeri form geçmişine ya da dış yazım denetimine verebilirdi.
-- **Bulununca** önce kutu boşaltılır, sonra anahtar bağlantıdan gelmiş gibi saklanır ve `/invite` açılır.
-- **Bulunamazsa** kutunun altında bugünkü "Davet bağlantısı eksik" iletisi çıkar; kutu boşalmaz ve sekmede saklı önceki anahtar silinmez. (Adresten gelen eksik bağlantının önceki anahtarı silmesi bugünkü gibi kalır.)
-- **İz testi.** `e2e/src/key-traces.ts` bakılan yerlere "sayfadaki bir alan"ı ekler: bütün `input` ve `textarea` değerleri okunur. Kutudan açılan davette anahtar yalnız `sessionStorage` içindedir. Davet edenin ekranında bağlantı bir kez gösterilirken tek yer o salt okunur alandır; sayfa yenilenince hiçbir yerde kalmaz.
+- **Ayrıştırma.** Metinde bu sitenin davet bağlantısı aranır: sitenin adresi (`window.location`; başındaki `http://` ya da `https://` yazılmamış olabilir), hemen ardından `/invite` ve `#`, `%23` ya da `%2523` (genel hali `%(25)*23`), sonra arkasında başka anahtar karakteri (`A-Za-z0-9_-`) olmayan 43 karakter. İlk uyan alınır. 20.000 karakterden uzun metne bakılmaz. Böylece çevresindeki boşluk, satır sonu, nokta, `<…>` ya da "Merhaba, davetiniz: …" gibi sözler sorun olmaz. Yalnız anahtarın kendisi, kısa kalan ya da ortasından bölünmüş bağlantı kabul edilmez.
+- **Adres yalnız tanınır, açılmaz.** Başka sitenin, başka kapının (port) ve adı bizimkine benzeyen sitenin bağlantısı kabul edilmez; kişi nedenini kutunun altında okur ve hiçbir yere istek gitmez. E-posta güvenlik hizmetinin sardığı bağlantı (`https://denetim…/?url=…`) içinde bizim adresimiz tam geçiyorsa kabul edilir; dıştaki adrese gidilmez.
+- **Alan** çok satırlıdır (`textarea`, tek satır görünür): tek satırlık alan yapıştırılan iletinin satırlarını birleştirir, sonraki sözcük anahtara yapışırdı. React durumunda tutulmaz (`ref`), `name` taşımaz, bir `<form>` içinde durmaz (Enter tuşu düğmeyle aynı işlevi çağırır), `autocomplete="off"`, `autocapitalize="off"` ve `spellcheck={false}` taşır. `name` olsaydı betik hatasında form gönderimi anahtarı adrese ve günlüğe yazardı; öteki üçü olmadan tarayıcı değeri form geçmişine ya da dış yazım denetimine verebilirdi.
+- **Bulununca** önce kutu boşaltılır, sonra anahtar yalnız bellekte tutulur, sekmedeki eski anahtar silinir ve `/invite` açılır. Girişe ya da kayda gidip dönmek anahtarı yitirmez; sayfayı yenileyen kişi bağlantıyı yeniden yapıştırır. (Tıklanan bağlantının anahtarı karar 0013 §6'daki gibi `sessionStorage` içinde bekler; onu yeniden yapıştıracak bir metin kişinin elinde olmayabilir.)
+- **Bulunamazsa** kutunun altında "Burada bu sitenin davet bağlantısı yok ya da bağlantı eksik…" yazar (ileti yapıştırılan metni yinelemez); kutu boşalmaz ve sekmede saklı önceki anahtar silinmez. (Adresten gelen eksik bağlantının önceki anahtarı silmesi bugünkü gibi kalır.)
+- **İz testi.** `e2e/src/key-traces.ts` bakılan yerlere "sayfadaki bir alan"ı ekler: bütün `input` ve `textarea` değerleri okunur. Kutudan açılan davette anahtar bu yerlerin hiçbirinde yoktur; tıklanan bağlantıda kabul edilene kadar yalnız `sessionStorage` içindedir. Davet edenin ekranında bağlantı bir kez gösterilirken tek yer o salt okunur alandır; sayfa yenilenince hiçbir yerde kalmaz.
 
 ### 5. Projenin menüsü
 
@@ -153,7 +155,7 @@ Menü sunucudan hazır gelir; ekran yetki hesaplamaz (6. kural).
 - Ad, sıra, paket ve sekmeler tanımdan; hangi modülün açık olduğu tek yetki katmanından (`effectiveAccess`) gelir. Hesap `libs/engine` içinde tek işlevdedir ve İş 6'daki `viewDefinition` (karar 0014 §9) onu kullanır; ikinci bir süzgeç yazılmaz. Yoksa menüde görünen sekme açılınca "bulunamadı" derdi.
 - Kişiye kapalı modülün adı cevapta geçmez. Modülün içinde bir sekme aşağıdaki tabloya göre gösterilir; sekmesi kalmayan modül de çıkar.
 - `menu` ile `permissions.modules` aynı `Access` nesnesinden üretilir. `menu.modules` onun alt kümesidir; bugünkü paketlerin her hazır rolünde ikisi eşittir (denendi) ve test bunu denetler.
-- Tanımsız projede `menu` hiç gönderilmez (`permissions` gibi); açık modülü olmayan kişide gönderilir ve `modules` boştur. Web alanı 2-2'den beri isteğe bağlı okur, 2-5'te zorunlu okur.
+- Tanımsız projede `menu` hiç gönderilmez (`permissions` gibi); açık modülü olmayan kişide gönderilir ve `modules` boştur. Web alanı 2-5'ten beri zorunlu okur: kurulu projede eksikse cevap okunamamış sayılır.
 - Tanımın menü parçası, derlenmiş yetkiyle birlikte sürüm kimliğine göre bellekte tutulur; her istekte tanım okunmaz.
 
 **Sekme ne zaman gösterilir:**
@@ -217,7 +219,7 @@ O güne kadar çalışan yol: ikinci şirketten başka bir kişi hesabı açar, 
 
 Yalnız hesap sahibi açar (başkasına `/accounts/:id/people` gibi "bulunamadı ya da yetkiniz yok"). Hesabın adı ve durumu, altında iki bölüm:
 
-- **Projeler:** "Yeni proje"; satırda ad, kod, durum ve bir işlem: kurulu projede "Kişi davet et" (`/projects/:id/people/invite`; parça 2-5'e kadar bu yerde "Kişiler" yazar ve `/projects/:id/people` açılır), kurulum bekleyende "Paketleri kur" (`/projects/:id`), arşivlide işlem yok.
+- **Projeler:** "Yeni proje"; satırda ad, kod, durum ve bir işlem: kurulu projede "Kişi davet et" (`/projects/:id/people/invite`), kurulum bekleyende "Paketleri kur" (`/projects/:id`), arşivlide işlem yok.
 - **Kişiler:** hesap sahipleri ve projelerdeki kişilerden ilk beşi, "Kişileri yönet" ile bugünkü `/accounts/:id/people`. Altında "Yeni kişi bir projeye davet edilerek eklenir" notu (16. karar).
 
 Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve gelmezse yalnız o bölüm hata gösterir. Sunucu kişiler isteğine "bulunamadı" ya da "yetkiniz yok" derse sahiplik bitmiştir: bütün sayfa kapanır ve liste yeniden okunur. Hesabın adını değiştirme bu işte yoktur: bugün veri tabanında bunun işlevi yok.
@@ -282,18 +284,18 @@ Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve
 ## Kabul ölçütleri
 
 - [x] (2-3 ve 2-4) Eski adreslerin hepsi (`/`, `/accounts/new`, `/accounts/:id/projects/new`, `/accounts/:id/people`, `/projects/:id`, `/projects/:id/people`, `/invite`) çalışır; girişten sonra `next` ile bunlara dönülür.
-- [ ] Projesi, hesabı ya da ikisi olmayan, yalnız davetli olan, birden çok hesabı olan kişinin her birinde §3 tablosundaki içerik çıkar.
+- [x] (2-3 ve 2-5) Projesi, hesabı ya da ikisi olmayan, yalnız davetli olan, birden çok hesabı olan kişinin her birinde §3 tablosundaki içerik çıkar.
 - [x] (2-2) Menüde her hazır rol için yalnız o role açık modüller vardır; kapalı modülün adı cevapta hiç geçmez. Rolsüz hesap sahibi hepsini görür.
 - [x] (2-2) §6 tablosunun her satırı sınanır: gösterge paneli ve 3D sahne en az bir parçası açıkken görünür, hiçbiri açık değilken görünmez (hazır paketlerde NDT firmasında "Ceza özeti" yoktur); "Reddedilen muayeneler" kaynağı okuyan ve modülü olan rolde vardır; çözülemeyen görünüm gizlenir ve günlüğe yazılır; süzgeci gizli alana dayanan tablo uydurma tanımda çıkmaz.
 - [x] (2-4) Rolsüz üye menünün yerinde ne yapacağını okur ve proje ayarlarına düşer.
 - [x] (2-4; `apps/web/src/rule-one.test.ts` web kodunda hazır paketlerin kimliklerini arar) Uydurma bir tanımdaki uydurma modül (kodun hiç bilmediği adla) menüde doğru yerde çıkar ve sayfası açılır. Motor ve web kodunda hazır paketlerin modül adı geçmez.
 - [x] (2-4) İki `discipline` paketi olan uydurma tanımda bir iş kolunun modülündeyken ötekisi seçilince o kolun ilk modülü açılır, üst grup değişir, "Ortak" kalır; geri düğmesi ikisini de geri alır. Tek pakette değiştirici düğme değildir, hiç yoksa satır çizilmez.
 - [x] (2-4) Ekranı olmayan görünüm "hazırlanıyor" der; sayfada tablo, satır ya da yazma düğmesi yoktur.
-- [ ] Bir firma hesabı açan kişi ikincisini açamaz ve ne yapacağını okur; aynı anda gelen iki istekten biri geçer. Üç hesabı olan kişi üçünü de görür ve kullanır. Kendi açtığı hesaptan çıkarılan kişi açık bir form değil, nedenini görür. Yanıtı kaybolan açma isteği yinelenince hesap bir kez açılır.
+- [x] (2-1 ve 2-5) Bir firma hesabı açan kişi ikincisini açamaz ve ne yapacağını okur; aynı anda gelen iki istekten biri geçer. Üç hesabı olan kişi üçünü de görür ve kullanır. Kendi açtığı hesaptan çıkarılan kişi açık bir form değil, nedenini görür. Yanıtı kaybolan açma isteği yinelenince hesap bir kez açılır.
 - [x] (2-4) Kurulum ve geri alma bitince kişi sonucu okur ve odak kaybolmaz; kurulumsuz projede modül adresi kurulum ekranına döner.
 - [x] (2-4) Projeden çıkarılan kişi sekmeye dönünce menü kapanır; rolü değişen kişinin menüsü sekmeye dönünce düzelir.
-- [ ] Davetli kişi, bağlantıyı yapıştırarak daveti açar (çevresinde söz, boşluk ya da nokta varken ve `%23`'lü bağlantıyla da); anahtar adreste, geçmişte, günlükte ve sayfadaki hiçbir alanda kalmaz (`e2e/src/key-traces.ts`). Yanlış metin kutuyu boşaltmaz, saklı anahtarı silmez.
-- [x] (2-3: "Firma hesabı", projenin yanında "Kişiler", "Davet et") Hesap sahibi seçim sayfasından en çok üç tıklamayla davet formuna ulaşır.
+- [x] (2-5) Davetli kişi, bağlantıyı yapıştırarak daveti açar (çevresinde söz, boşluk ya da nokta varken ve `%23`'lü bağlantıyla da); anahtar adreste, geçmişte, günlükte ve sayfadaki hiçbir alanda kalmaz (`e2e/src/key-traces.ts`). Yanlış metin kutuyu boşaltmaz, saklı anahtarı silmez.
+- [x] (2-5'ten beri iki tıklama: "Firma hesabı", projenin yanında "Kişi davet et") Hesap sahibi seçim sayfasından en çok üç tıklamayla davet formuna ulaşır.
 - [x] (2-4) Telefon genişliğinde menü yalnız klavyeyle açılır, gezilir ve kapanır; odak kaybolmaz. 320 pikselde yatay kaydırma yoktur.
 - [x] (2-4) 960×470 ve 932×430 pencerede her menü öğesine kaydırarak ve klavyeyle ulaşılır; odaklanan öğe görünür.
 - [x] (2-2, 2-3 ve 2-4'ün notları) §12'deki süreler ölçülmüş ve yazılmıştır.
@@ -308,7 +310,7 @@ Her parça kendi dalında biter. "Sıkı" olanda yetki ya da veri kuralı vardı
 | 1 | **2-2 Menünün verisi** | `libs/engine` menü işlevi, `menu` alanı, her rol için test, hız ölçümü (§6) | Sıkı | Yok |
 | 2 | **2-3 Seçim sayfası ve firma hesabı sayfası** (kodlandı) | Seçim çerçevesi, iki bölüm, durumlar, `/accounts/:id` (§3, §9) | Olağan | Yok |
 | 3 | **2-4 Proje kabuğu** (kodlandı) | Sol menü, yeni adresler, proje ve iş kolu değiştirici, telefon paneli, modül sayfası ve "hazırlanıyor", proje ayarları, tazeleme, arşiv şeridi (§2, §5, §7, §11) | Olağan | Yok |
-| 4 | **2-5 İlk giriş ve davet yolları** | İki yol, yapıştırma kutusu, `/people/invite` (§4, §10) | Olağan; anahtara dokunan bölüm sıkı | Yok |
+| 4 | **2-5 İlk giriş ve davet yolları** (kodlandı) | İki yol, yapıştırma kutusu, `/people/invite` (§4, §10) | Olağan; anahtara dokunan bölüm sıkı | Yok |
 
 - 2-1 ve 2-2 birbirini beklemez. 2-3, 2-1'i; 2-4, 2-2 ile 2-3'ü; 2-5, 2-4'ü bekler.
 - **Bir parça ana koda alınınca kimse bir bağlantı yitirmez:**
@@ -418,7 +420,23 @@ Süreler (derlenmiş web, gerçek sunucu ve veri tabanı, geliştirme makinesind
 5. Taşeron olarak davet ettiğiniz ikinci kişiyle gizli pencerede girin: menüde yalnız kendine açık bölümler olmalı, "Kişiler ve davet" olmamalı. İlk pencerede o kişiyi projeden çıkarın, gizli pencereye dönün: menü kapanmalı ve nedeni yazmalı.
 6. Aynısını telefonda "Menü" düğmesiyle deneyin.
 
-**Deneme senaryosu (2-5'ten sonra):** yeni bir kişiyle kaydolun, "Şirketim için başlatıyorum" ile hesabı ve projeyi açın; menüde modülleri, sonra "Kişiler ve davet"i bulun. Gizli pencerede ikinci kişiyle "Davet bekliyorum"dan bağlantıyı yapıştırın. İkinci bir firma hesabı açmayı deneyin: açılmamalı ve nedeni yazmalı.
+**2-5 notları (23 Aralık 2026).** Kod: `apps/web/src/home/FirstVisit.tsx` (iki yol), `invite/invite-link.ts` (`openPasted`), `invite/PasteLink.tsx` (kutu), `invite/WaitForInvitation.tsx` (kişinin adresi ve kutu; ilk girişte ve `/invite` sayfasında), `people/ProjectPeoplePage.tsx` (`useInvitingAddress`: açık formun adresi).
+
+- İlk girişte sayfanın başlığı ve sekmenin adı "Hoş geldiniz. Nasıl başlıyorsunuz?" olur. Liste okunana kadar "Projelerim" yazar; başlık aynı öğedir, üstündeki odak kaybolmaz.
+- 2-3'te davet edilene seslenen söz ikiye ayrıldı: "Firma hesabı açmanız gerekmez" kartın başında, "Katıldığınız bir proje burada görünmüyorsa…" kutunun altındadır.
+- Telefonda kartların simgesi ve üç adım gizlenir (onaylı taslaktaki gibi).
+- Form açıkken başka bir form açılırsa davet formu kapanır ve adres de `/people` olur. Geri düğmesi `/people/invite`'tan `/people`'a dönerse form ve içinde yazılı olan kalır: ikisi tek sayfadır.
+- Sessiz tazelemede odaklı satırın projesi listeden kalkarsa odak sayfanın başlığına geçer (`home/use-focus-kept.ts`).
+
+Süreler (2-4'teki gibi ölçüldü: gerçek sunucu, yedi denemenin ortancası; parantez içi, işlemci dört kat yavaşlatılmışken):
+
+| Hareket | Süre | Hedef |
+| --- | --- | --- |
+| Site ilk girişin iki yoluyla açılır | 56 ms (218) | 2,5 sn |
+| "Daveti aç"a basınca davetin bilgileri | 24 ms (37) | 1 sn |
+| Firma hesabı sayfasında "Kişi davet et"e basınca form | 38 ms (122) | 1 sn |
+
+**Deneme senaryosu (2-5):** yeni bir kişiyle kaydolun, "Şirketim için başlatıyorum" ile hesabı ve projeyi açın; menüde modülleri, sonra "Kişiler ve davet"i bulun. Gizli pencerede ikinci kişiyle "Davet bekliyorum"dan bağlantıyı yapıştırın. İkinci bir firma hesabı açmayı deneyin: açılmamalı ve nedeni yazmalı.
 
 ## Kapanan saha soruları
 

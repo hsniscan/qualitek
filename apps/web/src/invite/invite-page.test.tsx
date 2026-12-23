@@ -231,10 +231,10 @@ describe('without a link', () => {
   // Also what a person who has joined sees on the way back: nothing here may be untrue for them.
   it('says only what is true for everyone', () => {
     expect(tr.invite_page_no_link).toBe(
-      'Açık bir davet yok. Davet bağlantınız varsa yeniden açın. Projeye zaten katıldıysanız projelerinize gidin.',
+      'Açık bir davet yok. Davet bağlantınız varsa aşağıya yapıştırın. Projeye zaten katıldıysanız projelerinize gidin.',
     )
     expect(en.invite_page_no_link).toBe(
-      'There is no open invitation. If you have an invitation link, open it again. If you have already joined the project, go to your projects.',
+      'There is no open invitation. If you have an invitation link, paste it below. If you have already joined the project, go to your projects.',
     )
   })
 

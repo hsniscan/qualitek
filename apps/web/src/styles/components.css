@@ -89,6 +89,7 @@
 }
 
 .input-row select,
+.input-row textarea,
 .input-row input {
   display: block;
   width: 100%;
@@ -104,17 +105,35 @@
   padding: 0 var(--space-2);
 }
 
+/* Like a field of one line: of a text with more, one whole line is seen, not two halves. */
+.input-row textarea {
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  font: inherit;
+  line-height: calc(var(--control-height) - 2px);
+  white-space: pre;
+  color: inherit;
+  resize: none;
+}
+
+.input-row textarea::placeholder {
+  color: var(--color-text-2);
+  opacity: 1;
+}
+
 .input-row.has-trailing input {
   padding-right: 84px;
 }
 
 .input-row select[aria-invalid='true'],
+.input-row textarea[aria-invalid='true'],
 .input-row input[aria-invalid='true'] {
   border-color: var(--color-error);
 }
 
 /* The ring touches the field, so its edge and the ring read as one frame. */
 .input-row select:focus-visible,
+.input-row textarea:focus-visible,
 .input-row input:focus-visible {
   border-color: var(--focus-color);
   outline-width: 2px;

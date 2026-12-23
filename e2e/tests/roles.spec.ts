@@ -113,7 +113,7 @@ async function inviteOnScreen(page: Page, email: string): Promise<Secret> {
   await parties.getByRole('combobox', { name: 'Taraf türü' }).selectOption('Ana yüklenici')
   await button(parties, 'Taraf ekle').click()
   await expect(row(parties, 'Deneme Yüklenici')).toBeVisible()
-  await button(page, 'Davet et').click()
+  await button(page, 'Kişi davet et').click()
   const form = card(page, 'Projeye davet et')
   await form.getByRole('textbox', { name: 'E-posta' }).fill(email)
   await form

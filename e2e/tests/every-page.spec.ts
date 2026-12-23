@@ -39,6 +39,13 @@ const ACCOUNT_FORM: Stop = {
   en: 'Create company account',
 }
 
+/** The same: who has an account is shown the list there. */
+const FIRST_VISIT: Stop = {
+  path: '/',
+  tr: 'Hoş geldiniz. Nasıl başlıyorsunuz?',
+  en: 'Welcome. How do you want to start?',
+}
+
 const inside = ({ accountId, account, projectId }: Project): readonly Stop[] => [
   { path: '/', tr: 'Projelerim', en: 'My projects' },
   ACCOUNT_FORM,
@@ -49,6 +56,11 @@ const inside = ({ accountId, account, projectId }: Project): readonly Stop[] => 
   { path: `/projects/${projectId}/m/ndt`, tr: 'NDT', en: 'NDT' },
   { path: `/projects/${projectId}/m/nowhere`, tr: 'Bölüm', en: 'Section' },
   { path: `/projects/${projectId}/people`, tr: 'Kişiler ve davet', en: 'People and invitations' },
+  {
+    path: `/projects/${projectId}/people/invite`,
+    tr: 'Kişiler ve davet',
+    en: 'People and invitations',
+  },
   { path: `/projects/${projectId}/roles`, tr: 'Roller', en: 'Roles' },
   {
     path: `/accounts/${accountId}/people`,
@@ -87,7 +99,7 @@ test('every page speaks English to someone who chose English', async ({ visitor 
   await page.getByRole('textbox', { name: 'Email' }).fill(someone.email)
   await someone.password.use((value) => page.getByLabel('Password', { exact: true }).fill(value))
   await button(page, 'Create account').click()
-  await expectPage(page, 'My projects')
+  await expectPage(page, 'Welcome. How do you want to start?')
 
   // Every page is opened anew: the language comes from the account, not from what was on screen.
   const inEnglish = async ({ path, en }: Stop): Promise<void> => {
@@ -98,6 +110,8 @@ test('every page speaks English to someone who chose English', async ({ visitor 
     // The names made up above have no Turkish letter: one here is a text left in Turkish.
     expect(await page.locator('body').innerText(), path).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/)
   }
+  await inEnglish(FIRST_VISIT)
+  await inEnglish({ path: '/invite', tr: 'Proje daveti', en: 'Project invitation' })
   await inEnglish(ACCOUNT_FORM)
   await expect(page.getByRole('textbox', { name: 'Company account name' })).toBeVisible()
   for (const stop of inside(await fullProject(owner))) await inEnglish(stop)
@@ -115,6 +129,7 @@ test('nothing reaches over the edge of a phone', async ({ visitor }) => {
     expect(await overflowOf(page), path).toEqual([])
   }
   for (const stop of OUTSIDE) await fits(guest.page, stop)
+  await fits(owner.page, FIRST_VISIT)
   await fits(owner.page, ACCOUNT_FORM)
   await expect(owner.page.getByRole('textbox', { name: 'Firma hesabı adı' })).toBeVisible()
   for (const stop of inside(await fullProject(owner))) await fits(owner.page, stop)
@@ -225,7 +240,7 @@ test('an invitation can be made with the keyboard alone', async ({ visitor }) =>
     await expect(target).toBeFocused()
   }
 
-  await tabTo(button(page, 'Davet et'))
+  await tabTo(button(page, 'Kişi davet et'))
   await keyboard.press('Enter')
   const form = card(page, 'Projeye davet et')
   await expect(form.getByRole('textbox', { name: 'E-posta' })).toBeFocused()

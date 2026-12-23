@@ -117,7 +117,9 @@ function Body(
   }
   const own = { t, user, projectId, project: view?.project ?? null, renewProject: renew }
   // These two ask for what they show beside the project, not after it.
-  if (page.name === 'projectPeople') return <ProjectPeoplePage {...own} client={people} />
+  if (page.name === 'projectPeople') {
+    return <ProjectPeoplePage {...own} client={people} inviting={page.inviting} />
+  }
   if (page.name === 'projectRoles' && !closed) return <RolesPage {...own} client={roles} />
   if (view === null || closed) return <Placeholder t={t} className="page-placeholder" />
 

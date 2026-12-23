@@ -94,12 +94,15 @@ const projectDataSchema = z
     project: projectDetailSchema,
     access: accessSchema,
     install: z.nullable(installStateSchema),
-    /** Missing while setup is pending. */
+    /** Missing only while setup is pending. */
     menu: z.optional(menuSchema),
   })
   // Taken for "nothing is allowed", a missing answer would only make buttons disappear.
   .check(
-    z.refine(({ project, access }) => project.setupPending || access.permissions !== undefined),
+    z.refine(
+      ({ project, access, menu }) =>
+        project.setupPending || (access.permissions !== undefined && menu !== undefined),
+    ),
   )
 
 export type ProjectSummary = z.infer<typeof projectSummarySchema>

@@ -88,7 +88,7 @@ function People({
         {more === 0 ? null : <p>{t('account_page_people_more', { n: more })}</p>}
         <p>
           {hasInviteLink(account)
-            ? t('account_page_new_person_where', { action: t('people_open') })
+            ? t('account_page_new_person_where', { action: t('invite_form_open') })
             : t('account_page_new_person')}
         </p>
       </div>

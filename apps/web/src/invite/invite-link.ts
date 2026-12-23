@@ -5,6 +5,8 @@ import { PATHS } from '../routing/routing.ts'
 // "#", is taken out of the address before anything else runs, and is kept for this tab only, so
 // signing in or a reload does not lose it. It leaves this file only through useInviteLink(), for
 // the body of two requests: never into an address, the history state, a title, a log or a text.
+// It comes in one other way: with a text somebody pastes (decision 0017, section 4). That one is
+// kept in memory only, not even in the storage of the tab: who reloads the page pastes it again.
 
 /** 32 random bytes in base64url. */
 const KEY_SHAPE = /^[A-Za-z0-9_-]{43}$/
@@ -93,6 +95,53 @@ export function startInviteLink(): () => void {
   return () => {
     window.removeEventListener('hashchange', takeFromAddress)
   }
+}
+
+/** Far more than a message with a link; what is longer is not looked through. */
+const LONGEST_PASTE = 20_000
+
+/** Message programs write the signs of a link so, once or more than once ("%2523"). */
+const SIGNS: Readonly<Record<string, string>> = {
+  '3a': ':',
+  '2f': '/',
+  '3f': '?',
+  '23': '#',
+  '3d': '=',
+  '26': '&',
+}
+const unescaped = (text: string): string =>
+  text.replace(/%(?:25)*(3a|2f|3f|23|3d|26)/gi, (whole, code: string) => {
+    return SIGNS[code.toLowerCase()] ?? whole
+  })
+
+const literally = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * The key of the first invitation link of this very site in a text; null when there is none. Around
+ * the link may stand anything a message has: words, line ends, "<" and ">", a full stop, another
+ * site's address that leads to ours. A link to another site is none, whatever it looks like, and
+ * neither is a key alone. The address is only recognised, never followed.
+ */
+function keyIn(text: string): string | null {
+  if (text.length > LONGEST_PASTE) return null
+  const { protocol, host } = window.location
+  const site = `(?:${literally(protocol)}//|(?<![\\w.@/%-]))${literally(host)}`
+  const link = `${site}${PATHS.invite}/?(?:\\?[^\\s#]*)?#([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])`
+  return new RegExp(link, 'i').exec(unescaped(text))?.[1] ?? null
+}
+
+/**
+ * Opens the invitation whose link is somewhere in the text, as if the link had been followed; the
+ * caller goes to the page. False when there is no whole link of this site in it: then nothing has
+ * changed, and an invitation opened earlier is still there. Asks no server and no other address.
+ */
+export function openPasted(text: string): boolean {
+  const token = keyIn(text)
+  if (token === null) return false
+  // An older key goes: after a reload the page must not show another invitation than this one.
+  store(null)
+  change({ opened: link.opened + 1, token, broken: false })
+  return true
 }
 
 /** The key is of no more use. A late answer about an older link leaves a newer one alone. */

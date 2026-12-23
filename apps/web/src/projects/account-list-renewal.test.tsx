@@ -1,3 +1,4 @@
+import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import { messages } from '../messages.ts'
 import { PERF } from '../perf.ts'
@@ -49,12 +50,12 @@ const busy = (): boolean => getContainer().querySelector('main [aria-busy="true"
 describe('coming back to the tab', () => {
   it('shows a project joined elsewhere meanwhile, with nothing in between', async () => {
     const api = await open(list())
-    expect(getContainer().textContent).toContain(tr.account_limit_title)
+    expect(getContainer().textContent).toContain(tr.welcome_heading)
     const held = gate()
     api.routes.set(HOME, held.handler)
     await comeBackToTheTab()
     expect(busy()).toBe(false)
-    expect(getContainer().textContent).toContain(tr.account_limit_title)
+    expect(getContainer().textContent).toContain(tr.welcome_heading)
     await held.release(list(withProjects(1)))
     expect(link('Saha 0')).toBeDefined()
   })
@@ -139,6 +140,31 @@ describe('what somebody is in the middle of', () => {
     type(field, '')
     expect(document.activeElement).toBe(field)
     expect(link('Saha 2')).toBeDefined()
+  })
+
+  it('goes to the heading when the row with the focus is gone', async () => {
+    const api = await open(list(withProjects(3)))
+    link('Saha 2')?.focus()
+    api.routes.set(HOME, list(withProjects(2)))
+    await comeBackToTheTab()
+    expect(document.activeElement).toBe(getContainer().querySelector('h1'))
+
+    // A row that stays keeps it.
+    link('Saha 1')?.focus()
+    api.routes.set(HOME, list(withProjects(2, 'Yeni ad')))
+    await comeBackToTheTab()
+    expect(document.activeElement).toBe(link('Yeni ad 1'))
+  })
+
+  it('is not given a focus nobody had: the person had left the row before', async () => {
+    const api = await open(list(withProjects(3)))
+    link('Saha 2')?.focus()
+    act(() => {
+      link('Saha 2')?.blur()
+    })
+    api.routes.set(HOME, list(withProjects(2)))
+    await comeBackToTheTab()
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('stays in the project switcher too', async () => {

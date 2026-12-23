@@ -139,7 +139,7 @@ describe('focus on in-app navigation', () => {
     type(input(tr.email_label), user.email)
     type(input(tr.password_label), 'uzun-bir-deneme-parolasi')
     await submit(form())
-    expect(focusedHeading()).toBe(tr.projects_heading)
+    expect(focusedHeading()).toBe(tr.welcome_heading)
 
     await click(button(tr.sign_out))
     expect(focusedHeading()).toBe(tr.login_heading)

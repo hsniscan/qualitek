@@ -16,6 +16,9 @@ export const PATHS = {
 export const projectPath = (projectId: string): string =>
   `/projects/${encodeURIComponent(projectId)}`
 export const projectPeoplePath = (projectId: string): string => `${projectPath(projectId)}/people`
+/** The same page with its invitation form open. */
+export const projectInvitePath = (projectId: string): string =>
+  `${projectPeoplePath(projectId)}/invite`
 export const projectRolesPath = (projectId: string): string => `${projectPath(projectId)}/roles`
 export const projectSettingsPath = (projectId: string): string =>
   `${projectPath(projectId)}/settings`
@@ -51,7 +54,8 @@ export type Page =
       readonly viewId: string | null
     }
   | { readonly name: 'projectSettings'; readonly projectId: string }
-  | { readonly name: 'projectPeople'; readonly projectId: string }
+  /** `inviting`: with the invitation form open. */
+  | { readonly name: 'projectPeople'; readonly projectId: string; readonly inviting: boolean }
   | { readonly name: 'projectRoles'; readonly projectId: string }
   | { readonly name: 'account'; readonly accountId: string }
   | { readonly name: 'accountPeople'; readonly accountId: string }
@@ -140,7 +144,14 @@ const SIGNED_IN_PAGES: readonly (readonly [string, PageOf])[] = [
   ['/projects/:projectId', inProject((projectId) => ({ name: 'project', projectId }))],
   ['/projects/:projectId/m/:moduleId', modulePage],
   ['/projects/:projectId/m/:moduleId/:viewId', modulePage],
-  ['/projects/:projectId/people', inProject((projectId) => ({ name: 'projectPeople', projectId }))],
+  [
+    '/projects/:projectId/people',
+    inProject((projectId) => ({ name: 'projectPeople', projectId, inviting: false })),
+  ],
+  [
+    '/projects/:projectId/people/invite',
+    inProject((projectId) => ({ name: 'projectPeople', projectId, inviting: true })),
+  ],
   ['/projects/:projectId/roles', inProject((projectId) => ({ name: 'projectRoles', projectId }))],
   [
     '/projects/:projectId/settings',

@@ -68,15 +68,16 @@ test('own and invited projects stand apart, and every old way still leads where 
     await expectPage(page, OWN.account)
   })
 
-  await test.step('to the invitation form, three presses from "Projelerim"', async () => {
+  await test.step('to the invitation form, two presses from "Projelerim"', async () => {
     await link(page, 'Projelerime dön').click()
     await expectPage(page, 'Projelerim')
     await link(own, 'Firma hesabı').click()
     const project = row(card(page, 'Projeler'), OWN.project)
-    await link(project, 'Kişiler').click()
+    await link(project, 'Kişi davet et').click()
     await expectPage(page, 'Kişiler ve davet')
-    await button(page, 'Davet et').click()
     await expect(card(page, 'Projeye davet et')).toBeVisible()
+    await page.goBack()
+    await expectPage(page, OWN.account)
   })
 
   await test.step('to a project of one’s own, a new one, and one of somebody else', async () => {
@@ -162,17 +163,18 @@ test('a project is chosen with the keyboard alone, in the order it is read', asy
   await page.goto('/')
   await expect(card(page, 'Davet edildiğim projeler')).toBeVisible()
 
-  expect(await tabThrough(page, 8)).toEqual([
+  expect(await tabThrough(page, 9)).toEqual([
     'Qualitek',
     'Çıkış yap',
     'Firma hesabı',
     'Yeni proje',
     OWN.project,
     'Numune Depolama Sahası',
+    'Davet bağlantısını aç',
     'Ayrıntı',
     'Sistem durumu',
   ])
-  for (let back = 0; back < 5; back += 1) await page.keyboard.press('Shift+Tab')
+  for (let back = 0; back < 6; back += 1) await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Enter')
   await expect(heading(page, OWN.account)).toBeFocused()
 
@@ -180,7 +182,7 @@ test('a project is chosen with the keyboard alone, in the order it is read', asy
   expect(await tabThrough(page, 4)).toEqual([
     'Yeni proje',
     OWN.project,
-    'Kişiler',
+    'Kişi davet et',
     'Kişileri yönet',
   ])
   await page.goBack()

@@ -279,7 +279,7 @@ describe('the shell', () => {
     if (brand === undefined) throw new Error('no product name')
     await click(brand)
     expect(window.location.pathname).toBe('/')
-    expect(focusedText()).toBe(tr.projects_heading)
+    expect(focusedText()).toBe(tr.welcome_heading)
   })
 })
 

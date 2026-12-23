@@ -8,6 +8,7 @@ import {
   PROJECT_1,
   access,
   installState,
+  MENU,
   account,
   projectDetail,
   projectSummary,
@@ -118,6 +119,7 @@ describe('one person signs out and another signs in, in the same tab', () => {
         project: projectDetail({ name: projectOfA.name }),
         access,
         install: installState(),
+        menu: MENU,
       }),
       'POST /api/auth/logout': ok(null),
       'POST /api/auth/login': ok({ user: userB }),
@@ -156,6 +158,7 @@ describe('where the next person at this computer lands', () => {
     project: projectDetail({ name: projectOfA.name }),
     access,
     install: installState(),
+    menu: MENU,
   })
   const open = async (logout: Handler): Promise<FakeApi> => {
     const api = fakeApi({

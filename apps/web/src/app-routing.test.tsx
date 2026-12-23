@@ -58,7 +58,7 @@ describe('start and routing', () => {
 
       expect(window.location.origin).toBe(origin)
       expect(window.location.pathname).toBe('/')
-      expect(heading()).toBe(tr.projects_heading)
+      expect(heading()).toBe(tr.welcome_heading)
     },
   )
 
