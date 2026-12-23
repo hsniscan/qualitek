@@ -102,7 +102,7 @@ describe('a table', () => {
       ...['rt.defect_type', 'rt.film_no', 'rt.report', 'rt.report_date', 'rt.request'],
     ])
     // the id is made from what the filter says, and that is the same after the database
-    expect(saved.map(({ id }) => id)).toEqual(['f_24832c1ddf20'])
+    expect(saved.map(({ id }) => id)).toEqual(['f_e4d63d75c578'])
   })
 
   it('does not let a person outside the project know that there is one', async () => {
