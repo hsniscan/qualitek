@@ -52,6 +52,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 - **Ekleme penceresi:** üstte ölçütler, altında oranlar, en altta kuralın **düz cümlesi**: "BW ve GW kaynaklarında, 2 inç ve üstünde: RT %10". Cümle yazdıkça değişir; yanlış seçim burada fark edilir.
 - "Kaydet ve yenisini ekle" pencereyi boşaltıp açık bırakır. Aynı pencere satırı değiştirmek için de açılır.
 - Telefonda aynı alanlar tam ekrandır; cümle ve "Kaydet" altta durur.
+- **Pencerenin iki denetimi** §4'teki `lookup`'tan çıkar, ekranda yazılı değildir: `match` içindeki `from` ile `to` bir aralığın iki ucudur (ters olamaz); `do` içinde okunan `lookup.` değerlerinden en az biri dolu olmalıdır. İkisini form cevabında sunucu söyler.
 - Üstteki uyarı ("Bu kurallar henüz kaynaklara uygulanmıyor") NK-4 gelince kalkar.
 - **Dil** (proje sahibi, 23 Aralık 2026): sütun, sayfa ve liste adları İngilizcedir (Weld type, Piping class, BW). Cümle, uyarı ve açıklama düz Türkçedir ve içinde Türkçe ek almış İngilizce kelime bulunmaz: "kaynaklarda" yazılır, "weld'lerde" yazılmaz. Pencerenin ilk başlığı "Hangi kaynaklar"dır.
 

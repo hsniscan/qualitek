@@ -1,0 +1,174 @@
+import type { FieldError, JsonObject } from '@qualitek/engine/form'
+import { useMemo, useRef, useState } from 'react'
+import { useRequestId } from '../projects/form-support.ts'
+import {
+  fieldsOf,
+  isDirty,
+  isReady,
+  keyOf,
+  readDraft,
+  sectionOfOne,
+  type ReadDraft,
+} from './draft.ts'
+import type { Draft, Entry, FormDefinition } from './types.ts'
+
+/** What goes to the server; who asks, and which columns the answer shows, the page adds. */
+export interface NewRecord {
+  /**
+   * The same for every attempt at the same values, so an answer that was lost is only asked for again. Changed values
+   * are another request about the same record: it is refused if the first one did arrive, and nothing is lost unseen.
+   */
+  readonly requestId: string
+  /** Of the record: made once, when the window is empty, and kept until it is saved. */
+  readonly id: string
+  readonly values: JsonObject
+}
+
+export type SaveResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly code: string; readonly fields?: readonly FieldError[] }
+
+export type SaveRecord = (record: NewRecord) => Promise<SaveResult>
+
+/** Where the keyboard goes next; a new object each time, also for the same place. */
+export type FocusOn =
+  { readonly at: 'start' | 'problem' } | { readonly at: 'section'; readonly index: number }
+
+interface Entered {
+  readonly draft: Draft
+  /** Fields the person has been in and left: what is wrong there is said. */
+  readonly left: ReadonlySet<string>
+  /** Saving was tried: everything that is wrong is said. */
+  readonly tried: boolean
+  /** What the server said of a field, until it is changed. */
+  readonly refused: ReadonlyMap<string, string>
+  /** Why nothing was saved, as a whole. */
+  readonly failure: string | null
+}
+
+const NOTHING: Entered = {
+  ...{ draft: {}, left: new Set(), tried: false },
+  ...{ refused: new Map(), failure: null },
+}
+
+export interface RecordForm {
+  readonly entered: Entered
+  readonly read: ReadDraft
+  readonly pending: boolean
+  readonly justSaved: boolean
+  readonly unfolded: ReadonlySet<number>
+  readonly focus: FocusOn | null
+  /** What is said to be wrong with a field now. */
+  readonly problemOf: (key: string) => string | null
+  readonly isReversed: (from: string, to: string) => boolean
+  readonly lacksOne: boolean
+  readonly change: (key: string, entry: Entry) => void
+  readonly leave: (key: string) => void
+  readonly unfold: (index: number) => void
+  readonly send: (then: 'close' | 'next') => Promise<void>
+  readonly isDirty: boolean
+}
+
+const without = <T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<string, T> =>
+  new Map([...map].filter(([one]) => one !== key))
+
+export function useRecordForm(
+  form: FormDefinition,
+  save: SaveRecord,
+  onClose: () => void,
+): RecordForm {
+  const [entered, setEntered] = useState(NOTHING)
+  const [pending, setPending] = useState(false)
+  const [justSaved, setJustSaved] = useState(false)
+  const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set())
+  const [focus, setFocus] = useState<FocusOn | null>(null)
+  const recordId = useRequestId()
+  const requestId = useRequestId()
+  // Not the state: a second press can come before it is drawn.
+  const running = useRef(false)
+  const { draft, left, tried, refused } = entered
+  const read = useMemo(() => readDraft(form, draft), [form, draft])
+
+  /** `also`: a section that is wrong as a whole; -1: none. */
+  const showProblems = (keys: Iterable<string>, also = -1): void => {
+    const wrong = new Set(keys)
+    const closed = form.sections.flatMap(({ fields }, index) =>
+      index === also || fields.some((field) => wrong.has(keyOf(field))) ? [index] : [],
+    )
+    setUnfolded((open) => new Set([...open, ...closed]))
+    setFocus({ at: 'problem' })
+  }
+
+  const refuse = (code: string, fields: readonly FieldError[] = []): void => {
+    const known = new Set(fieldsOf(form).map(keyOf))
+    const here = fields
+      .map((field) => [keyOf(field), field.code] as const)
+      .filter(([key]) => known.has(key))
+    // the values are marked only if they stand here
+    const failure = fields.length > 0 && here.length === 0 ? 'not_saved' : code
+    setEntered((last) => ({ ...last, refused: new Map(here), failure }))
+    showProblems(here.map(([key]) => key))
+  }
+
+  const send = async (then: 'close' | 'next'): Promise<void> => {
+    if (running.current) return
+    setJustSaved(false)
+    if (!isReady(read)) {
+      setEntered((last) => ({ ...last, tried: true, failure: null }))
+      showProblems(read.problems.keys(), read.saysNothing ? sectionOfOne(form) : -1)
+      return
+    }
+    running.current = true
+    setPending(true)
+    setEntered((last) => ({ ...last, refused: new Map(), failure: null }))
+    const { values } = read
+    const result = await save({
+      requestId: requestId.current(JSON.stringify(values)),
+      ...{ id: recordId.current(), values },
+    }).catch((): SaveResult => ({ ok: false, code: 'not_saved' }))
+    running.current = false
+    setPending(false)
+    if (!result.ok) {
+      refuse(result.code, result.fields)
+      return
+    }
+    requestId.renew()
+    recordId.renew()
+    if (then === 'close') {
+      onClose()
+      return
+    }
+    setEntered(NOTHING)
+    setJustSaved(true)
+    setFocus({ at: 'start' })
+  }
+
+  return {
+    ...{ entered, read, pending, justSaved, unfolded, focus, send },
+    isDirty: isDirty(draft),
+    problemOf: (key) =>
+      refused.get(key) ?? (tried || left.has(key) ? (read.problems.get(key) ?? null) : null),
+    isReversed: (from, to) =>
+      read.reversed.has(from) && (tried || (left.has(from) && left.has(to))),
+    lacksOne: tried && read.saysNothing,
+    change: (key, entry) => {
+      // What is on its way is what stands here.
+      if (running.current) return
+      setJustSaved(false)
+      setEntered((last) => ({
+        ...last,
+        draft: { ...last.draft, [key]: entry },
+        refused: without(last.refused, key),
+      }))
+    },
+    leave: (key) => {
+      setEntered((last) =>
+        last.left.has(key) ? last : { ...last, left: new Set([...last.left, key]) },
+      )
+    },
+    unfold: (index) => {
+      setUnfolded((open) => new Set([...open, index]))
+      setFocus({ at: 'section', index })
+    },
+  }
+}
