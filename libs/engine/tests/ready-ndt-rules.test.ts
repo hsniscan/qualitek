@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import type { JsonObject } from '@qualitek/definition'
 import { compileAccess, compileRecords, compileSentence, effectiveAccess } from '../src/index.ts'
-import { sentenceOf, settleWrite, viewDefinition } from '../src/index.ts'
-import { told, write } from './records/made-up.ts'
+import { sentenceOf, viewDefinition } from '../src/index.ts'
+import { told, valuesOf, write } from './records/made-up.ts'
 import { person, readRealDefinition } from './support.ts'
 
 const definition = readRealDefinition()
@@ -67,10 +67,10 @@ describe('a row of the rules (§1)', () => {
   it('can be written with a type and one rate, and not with a type there is none of', () => {
     if (model === undefined) throw new Error('no such type')
     const made = write({ weld_types: ['bw'], rates: { rt: { percent: 10 } } }, { model })
-    if (!made.ok) throw new Error(told(made).join())
-    const settled = settleWrite(made.open, { owner: null, holds: () => true })
-    if (!settled.ok) throw new Error(told(settled).join())
-    expect(settled.write.data).toMatchObject({ weld_types: ['bw'], rates: { rt: { percent: 10 } } })
+    expect(valuesOf(made).data).toMatchObject({
+      weld_types: ['bw'],
+      rates: { rt: { percent: 10 } },
+    })
     expect(wrongIn({ weld_types: ['zz'], rates: { rt: { percent: 10 } } })).toEqual([
       'weld_types: unknown_option',
     ])
