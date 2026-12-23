@@ -103,3 +103,18 @@ export function Lines({
     </dl>
   )
 }
+
+/** What was asked about cannot be changed until the answer is there; the page shows that it waits. */
+export function Busy({
+  busy,
+  children,
+}: {
+  readonly busy: boolean
+  readonly children: ReactNode
+}): ReactElement {
+  return (
+    <div className={busy ? 'role-busy' : undefined} aria-busy={busy}>
+      {children}
+    </div>
+  )
+}

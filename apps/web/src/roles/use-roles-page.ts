@@ -45,6 +45,8 @@ export interface RolesPageState {
   readonly lostEdit: boolean
   readonly hasEdit: (role: string) => boolean
   readonly rightsOfRole: (role: string) => Rights | null
+  /** Modules somebody has closed in this role, or in the new one, and not saved. */
+  readonly closedHere: (place: string | null) => readonly string[]
   readonly select: (place: string) => void
   readonly backToList: () => void
   readonly change: (role: string, rights: Rights) => void
@@ -90,6 +92,7 @@ export function useRolesPage(
       }
       if (done === null) {
         say({ text: t('roles_unchanged'), shown: true })
+        focusOn(ROLE_HEADING)
         return
       }
       // Taken away here, not by somebody else: boxes that were changed go with the role.
@@ -112,7 +115,7 @@ export function useRolesPage(
     [t, say, focusOn, newest],
   )
   const changes = useRoleChange(client, projectId, { refresh, newest }, onDone)
-  const { show } = changes.action
+  const { show, pending } = changes.action
 
   /** The next thing somebody does ends what the page said about the last one. */
   const quiet = (): void => {
@@ -126,7 +129,9 @@ export function useRolesPage(
   const rightsOfRole = (role: string): Rights | null => {
     const now = known(role)
     const edit = edits[role]
-    return now === null || edit === undefined ? now : onTopOf(now, edit)
+    return roles === null || now === null || edit === undefined
+      ? now
+      : onTopOf(now, edit, roles.types)
   }
 
   return {
@@ -142,7 +147,15 @@ export function useRolesPage(
       return now !== null && mine !== null && !sameRights(now, mine)
     },
     rightsOfRole,
+    closedHere: (open) => {
+      const [before, now] =
+        open === NEW ? [draft?.start, draft?.rights] : [known(open ?? ''), rightsOfRole(open ?? '')]
+      const kept = now?.grants.modules ?? []
+      return (before?.grants.modules ?? []).filter((id) => !kept.includes(id))
+    },
     select: (next) => {
+      // Going on to another role gives up the question about this one.
+      if (pending) changes.cancel()
       quiet()
       setRenaming(false)
       setEdits((all) =>
@@ -157,7 +170,8 @@ export function useRolesPage(
     },
     change: (role, rights) => {
       const now = known(role)
-      if (now === null) return
+      // What is saved is what was read in the summary: until it is there, nothing changes.
+      if (now === null || pending) return
       quiet()
       setEdits((all) => ({ ...all, [role]: { was: now, now: rights } }))
     },
@@ -167,17 +181,22 @@ export function useRolesPage(
       focusOn(ROLE_HEADING)
     },
     begin: (from) => {
-      if (roles === null) return
+      if (roles === null || pending) return
       quiet()
       setRenaming(false)
       const start =
         from === null ? emptyRights(roles) : copiedRights(roles, from, giveableOf(roles))
+      const source = known(from ?? '')
+      const isNarrower = source !== null && !sameRights(source, start)
       const partyKind = roles.roles.find(({ id }) => id === from)?.partyKind ?? null
-      setDraft({ from, label: {}, description: {}, partyKind, start, rights: start })
+      const names = { label: {}, description: {} }
+      setDraft({ from, ...names, partyKind, start, isNarrower, rights: start })
       setPlace(NEW)
       setInside(true)
     },
-    draftNew: setDraft,
+    draftNew: (next) => {
+      if (!pending) setDraft(next)
+    },
     dropNew: () => {
       quiet()
       setDraft(null)
@@ -207,7 +226,7 @@ export function useRolesPage(
         kind: 'change',
         change,
         // What the boxes cannot say about the role it is a copy of, told all the same.
-        ...(from !== null && isThere && !isPlainCopy(made)
+        ...(from !== null && isThere && !isPlainCopy(made, roles)
           ? { asCopy: { kind: 'copy', from, label, description } }
           : {}),
       })

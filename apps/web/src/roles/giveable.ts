@@ -10,7 +10,8 @@ export type Power = (typeof POWERS)[number]
 export interface Giveable {
   readonly power: (power: Power) => boolean
   readonly module: (module: string) => boolean
-  readonly action: (type: string, action: RecordAction) => boolean
+  /** `isOpen`: with the module of the table; without it, only the name shows in linked records. */
+  readonly action: (type: string, action: RecordAction, isOpen: boolean) => boolean
   readonly seeing: (type: string, path: string) => boolean
   readonly writing: (type: string, path: string) => boolean
 }
@@ -29,7 +30,7 @@ export function giveableOf({ cannotGive }: Pick<ProjectRoles, 'cannotGive'>): Gi
         case 'module':
           return [key('module', right.module)]
         case 'record':
-          return [key('action', right.type, right.action)]
+          return [key(right.module ? 'action' : 'linked', right.type, right.action)]
         case 'field':
           return [key('field', right.type, right.action, right.path)]
         case 'later_fields':
@@ -42,7 +43,7 @@ export function giveableOf({ cannotGive }: Pick<ProjectRoles, 'cannotGive'>): Gi
   return {
     power: (power) => can('power', power),
     module: (module) => can('module', module),
-    action: (type, action) => can('action', type, action),
+    action: (type, action, isOpen) => can(isOpen ? 'action' : 'linked', type, action),
     seeing: (type, path) => can('field', type, 'read', path),
     writing: (type, path) => can('field', type, 'update', path),
   }

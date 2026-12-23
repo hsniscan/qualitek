@@ -1,7 +1,9 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
 import { person } from '../src/people.ts'
-import { accept, addParty, invite, openProject, register } from '../src/requests.ts'
+import { accept, addParty, invite, keyOf, openProject, register } from '../src/requests.ts'
+import type { Secret } from '../src/secret.ts'
+import type { Visitor } from '../src/visitor.ts'
 import {
   box,
   button,
@@ -10,11 +12,14 @@ import {
   expectPage,
   expectPath,
   link,
+  linkField,
   press,
+  registerOnScreen,
   row,
 } from '../src/screens.ts'
 
 // The six steps the project owner tries (decision 0014, "Deneme senaryosu"), with the ready packages.
+// Each test starts from a project of its own, so that none of them is long on a slow machine.
 
 test.use({ installationName: 'roles' })
 
@@ -52,25 +57,22 @@ async function copyInspector(page: Page): Promise<Locator> {
   return question(page, `“${NIGHT}” rolü açılsın mı?`)
 }
 
-test('the project owner copies, undoes, gives and removes a role, and meets the locked ones', async ({
-  visitor,
-}) => {
-  const owner = await visitor()
-  const guest = await visitor()
-  const { page } = owner
-  const member = person('Deneme İnspektörü')
+async function openRoles(owner: Visitor): Promise<string> {
   await register(owner, person('Proje Sahibi'))
-  await register(guest, member)
   const project = await openProject(owner, { account: 'Rol Yapı', project: 'Rol Projesi' })
-  const partyId = await addParty(owner, project, 'Örnek Ana Yüklenici', 'main_contractor')
-  const choice = { partyId, roleKeys: ['read_only'] }
-  await accept(guest, await invite(owner, project, member.email, choice))
+  await owner.page.goto(`/projects/${project.projectId}`)
+  await link(owner.page, 'Roller').click()
+  await expectPage(owner.page, 'Roller')
+  return project.projectId
+}
+
+test('a role is copied, saved once and taken back (steps 1 to 3)', async ({ visitor }) => {
+  const owner = await visitor()
+  const { page } = owner
+  const projectId = await openRoles(owner)
 
   await test.step('1. the roles, and what the first change ends', async () => {
-    await page.goto(`/projects/${project.projectId}`)
-    await link(page, 'Roller').click()
-    await expectPage(page, 'Roller')
-    await expectPath(page, `/projects/${project.projectId}/roles`)
+    await expectPath(page, `/projects/${projectId}/roles`)
     await expect(page.getByRole('list', { name: 'Projedeki roller' })).toContainText(ENGINEER)
     await expect(page.getByText('paket kurulumu artık geri alınamaz')).toBeVisible()
   })
@@ -98,21 +100,48 @@ test('the project owner copies, undoes, gives and removes a role, and meets the 
     await expect(inList(page, NIGHT)).toBeHidden()
     await expect(button(page, 'Geri al')).toBeHidden()
   })
+})
 
-  await test.step('4. given to somebody, removing it asks where they go', async () => {
-    await copyInspector(page)
-    await confirm(page, `“${NIGHT}” rolü açılsın mı?`, 'Onayla ve kaydet')
-    await expect(inList(page, NIGHT)).toBeVisible()
+/** Step 4: a party, then an invitation with the new role; the link goes to the other person. */
+async function inviteOnScreen(page: Page, email: string): Promise<Secret> {
+  await link(page, 'Projeye dön').click()
+  await link(page, 'Kişiler').click()
+  const parties = card(page, 'Taraflar')
+  await button(parties, 'Taraf ekle').click()
+  await parties.getByRole('textbox', { name: 'Taraf adı' }).fill('Deneme Yüklenici')
+  await parties.getByRole('combobox', { name: 'Taraf türü' }).selectOption('Ana yüklenici')
+  await button(parties, 'Taraf ekle').click()
+  await expect(row(parties, 'Deneme Yüklenici')).toBeVisible()
+  await button(page, 'Davet et').click()
+  const form = card(page, 'Projeye davet et')
+  await form.getByRole('textbox', { name: 'E-posta' }).fill(email)
+  await form
+    .getByRole('combobox', { name: 'Taraf' })
+    .selectOption('Deneme Yüklenici (Ana yüklenici)')
+  await press(page, NIGHT)
+  await button(form, 'Davet oluştur').click()
+  return keyOf(await linkField(page).inputValue())
+}
 
-    await link(page, 'Projeye dön').click()
-    await link(page, 'Kişiler').click()
-    const theirs = row(card(page, 'Üyeler'), member.email)
-    await button(theirs, 'Rol ve tarafı değiştir').click()
-    await press(page, 'Salt okunur')
-    await press(page, NIGHT)
-    await button(theirs, 'Kaydet').click()
-    await expect(theirs).toContainText('Değişiklik kaydedildi.')
+test('a role somebody has asks where they go when it is removed (step 4)', async ({ visitor }) => {
+  const owner = await visitor()
+  const { page } = owner
+  const member = person('Deneme İnspektörü')
+  await openRoles(owner)
+  await copyInspector(page)
+  await confirm(page, `“${NIGHT}” rolü açılsın mı?`, 'Onayla ve kaydet')
+  const key = await inviteOnScreen(page, member.email)
 
+  await test.step('the invited person joins in a window of their own', async () => {
+    const { page: other } = await visitor()
+    await key.use((token) => other.goto(`/invite#${token}`))
+    await link(other, 'Hesap oluştur').click()
+    await registerOnScreen(other, member, member.email)
+    await button(other, 'Daveti kabul et').click()
+    await expectPage(other, 'Rol Projesi')
+  })
+
+  await test.step('the role is removed, and they move to the inspectors', async () => {
     await link(page, 'Projeye dön').click()
     await link(page, 'Roller').click()
     await expect(inList(page, NIGHT)).toContainText('1 kişi')
@@ -148,23 +177,41 @@ test('the project owner copies, undoes, gives and removes a role, and meets the 
     await expect(inList(page, NIGHT)).toBeHidden()
     await expect(inList(page, INSPECTOR)).toContainText('1 kişi')
   })
+})
 
-  await test.step('5. the quality engineer stays, and the page says where he is needed', async () => {
-    const role = await openRole(page, ENGINEER)
-    const remove = button(role, 'Rolü kaldır')
-    await expect(remove).toBeDisabled()
-    await expect(remove).toHaveAccessibleDescription(/yerine başka rol konmamış görevlerde/)
-    await remove.click({ force: true })
-    await expect(page.getByRole('dialog')).toBeHidden()
-    await role.getByText('Kaldırılmasını engelleyen görevler (19)').click()
-    await expect(role).toContainText('Fit-up ve kaynak muayenesi › Kaynak muayenesi')
-  })
+test('a role that is needed stays, and the page says where (step 5)', async ({ visitor }) => {
+  const owner = await visitor()
+  const { page } = owner
+  await openRoles(owner)
+  const role = await openRole(page, ENGINEER)
+  const remove = button(role, 'Rolü kaldır')
+  await expect(remove).toBeDisabled()
+  await expect(remove).toHaveAccessibleDescription(/yerine başka rol konmamış görevlerde/)
+  await remove.click({ force: true })
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await role.getByText('Kaldırılmasını engelleyen görevler (19)').click()
+  await expect(role).toContainText('Fit-up ve kaynak muayenesi › Kaynak muayenesi')
+})
+
+test('a project manager meets locked roles, and what only the owner undoes (step 6)', async ({
+  visitor,
+}) => {
+  const owner = await visitor()
+  const guest = await visitor()
+  const { page } = owner
+  const member = person('Deneme Yöneticisi')
+  await register(guest, member)
+  const projectId = await openRoles(owner)
+  const project = { projectId, accountId: '', name: 'Rol Projesi' }
+  const partyId = await addParty(owner, project, 'Örnek Ana Yüklenici', 'main_contractor')
+  const choice = { partyId, roleKeys: ['read_only'] }
+  await accept(guest, await invite(owner, project, member.email, choice))
 
   await test.step('6. a project manager sees that role locked', async () => {
     await page.goto(`/projects/${project.projectId}/people`)
     const theirs = row(card(page, 'Üyeler'), member.email)
     await button(theirs, 'Rol ve tarafı değiştir').click()
-    await press(page, INSPECTOR)
+    await press(page, 'Salt okunur')
     await press(page, MANAGER)
     await button(theirs, 'Kaydet').click()
     await expect(theirs).toContainText('Değişiklik kaydedildi.')

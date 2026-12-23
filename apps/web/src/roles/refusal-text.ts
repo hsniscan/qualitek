@@ -109,8 +109,18 @@ function mainText(error: Refusal, wording: Wording, reverting: boolean): string 
   return aboutPeople === undefined ? errorText(t, error, ROLES_WORDING) : t(aboutPeople)
 }
 
-export function refusalText(error: Refusal, wording: Wording, reverting = false): RefusalText {
-  const { t } = wording
+export interface Around {
+  readonly reverting?: boolean
+  /** Modules that were closed in the same change: the refusal does not say which one is missed. */
+  readonly closedModules?: readonly string[]
+}
+
+export function refusalText(
+  error: Refusal,
+  wording: Wording,
+  { reverting = false, closedModules = [] }: Around = {},
+): RefusalText {
+  const { t, names } = wording
   const { rights, places, people = [], rejections = [] } = error.roleRefusal ?? {}
   return {
     main: mainText(error, wording, reverting),
@@ -118,6 +128,9 @@ export function refusalText(error: Refusal, wording: Wording, reverting = false)
       ...rightLines(rights ?? [], wording),
       ...dutyLines(places ?? [], wording),
       ...rejectionLines(rejections, wording),
+      ...(closedModules.length > 0 && rejections.some(({ code }) => code === 'role_without_module')
+        ? [{ term: t('roles_refusal_closed_here'), items: closedModules.map(names.module) }]
+        : []),
       ...(people.length === 0
         ? []
         : [{ term: t('roles_refusal_people'), items: people.map(({ name }) => name) }]),

@@ -32,7 +32,7 @@ export interface AskedChange {
   readonly copy: EffectAnswer | null
   /** Who has the role changed after the summary was shown: it is shown again. */
   readonly again: boolean
-  /** The agreement was sent and no answer came: sent again, it is still done only once. */
+  /** The agreement was sent and the server did not take it, or no answer came: sent again, it is still done only once. */
   readonly lost: ApiError | null
 }
 
@@ -43,7 +43,10 @@ export interface RoleChanges {
   /** Removing: where the members of the role go. */
   readonly moveTo: (role: string) => void
   readonly confirm: () => void
+  /** Also gives up a question that has no answer yet. */
   readonly cancel: () => void
+  /** Asks again what got no answer because the server was busy or out of reach; null: nothing did. */
+  readonly retry: (() => void) | null
 }
 
 /** `done`: what was changed, or null when it was so already. */
@@ -52,7 +55,11 @@ export type OnDone = (
   done: Extract<RoleAnswer, { readonly result: 'applied' }>['change'] | null,
 ) => void
 
-const NO_ANSWER: ReadonlySet<ErrorCode> = new Set(['network_error', 'unknown_error'])
+const NO_ANSWER: ReadonlySet<ErrorCode> = new Set([
+  'network_error',
+  'unknown_error',
+  'service_busy',
+])
 
 type Ids = Pick<AskedChange, 'id' | 'baseVersionId'>
 
@@ -83,8 +90,9 @@ export function useRoleChange(
 ): RoleChanges {
   const { refresh, newest } = store
   const action = usePageAction()
-  const { run, show } = action
+  const { run, show, forget } = action
   const [asked, setAsked] = useState<AskedChange | null>(null)
+  const [unanswered, setUnanswered] = useState<RoleRequest | null>(null)
   const lastCopy = useRef<{
     readonly from: string
     readonly baseVersionId: string
@@ -138,10 +146,13 @@ export function useRoleChange(
       const versionId = newest()?.roles.versionId
       if (versionId === undefined) return
       const ids = { id: crypto.randomUUID(), baseVersionId: versionId }
-      void run(async () => {
+      setUnanswered(null)
+      void run(async (isCurrent) => {
         const result = await look(request, ids)
+        if (!isCurrent()) return result
         if (!result.ok) {
           setAsked(null)
+          if (NO_ANSWER.has(result.error.code)) setUnanswered(request)
           return settle(result, refresh, () => null)
         }
         const { answer, copy } = result.data
@@ -196,8 +207,9 @@ export function useRoleChange(
   }
 
   const cancel = useCallback((): void => {
+    forget()
     setAsked(null)
-  }, [])
+  }, [forget])
 
   const begin = useCallback(
     (request: RoleRequest): void => {
@@ -207,5 +219,13 @@ export function useRoleChange(
     [show, ask],
   )
 
-  return { action, asked, ask: begin, moveTo, confirm, cancel }
+  // Whatever else is done takes the error away, and with it what could be asked again.
+  const retry =
+    unanswered === null || action.error === null
+      ? null
+      : (): void => {
+          begin(unanswered)
+        }
+
+  return { action, asked, ask: begin, moveTo, confirm, cancel, retry }
 }

@@ -1,3 +1,4 @@
+import { LEAD_ROLE } from '../test/roles-fixtures.ts'
 import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { RoleDuty, RoleRight } from '../api/role-parts.ts'
@@ -10,25 +11,16 @@ import {
   click,
   describedBy,
   fail,
-  flush,
-  focusedAlertText,
-  gate,
   input,
-  networkDown,
   ok,
   select,
-  setupDom,
   type,
-  type Handler,
+  setupDom,
 } from '../test/harness.tsx'
 import {
   appliedAnswer,
-  CHANGE_1,
   CHECKER_ROLE,
-  CREW_ROLE,
   effectAnswer,
-  lastChange,
-  LEAD_ROLE,
   managerRoles,
   projectRoles,
   roleDetails,
@@ -48,28 +40,21 @@ import {
   openRoles,
   panel,
   press,
-  REVERT,
   ROLES,
   sent,
   unfold,
+  agree,
+  closeFiles,
+  save,
+  withoutFiles,
+  words,
 } from './test-support.ts'
+
+// Boxes, the summary before they are saved, and a role that is made.
 
 const tr = messages.tr
 setupDom()
-
-const save = tr.roles_save
-const agree = (): Promise<void> => click(buttonIn(openDialog(), tr.roles_effect_confirm_save))
-const words = (): string => openDialog().textContent
 const lead = LEAD_ROLE
-/** The box for files is taken from the documents. */
-async function closeFiles(): Promise<void> {
-  await unfold('Saha: tablolar')
-  await click(box(tr.roles_action_export, 'Belge'))
-}
-const withoutFiles = {
-  ...CHECKER_ROLE.grants.records,
-  doc: ['read', 'create', 'update'],
-}
 
 describe('changing boxes', () => {
   it('collects them, shows what they do, and saves them as one change', async () => {
@@ -193,6 +178,23 @@ describe('changing boxes', () => {
     expect(() => button(save)).toThrow()
   })
 
+  it('the box of a field with its own writers shows what is saved', async () => {
+    const api = await openRoles({ routes: { [CHANGE]: ok(effectAnswer()) } })
+    await unfold('Saha: tablolar')
+    await unfold('Belge')
+    const signed = (): HTMLInputElement => box('İmza tarihi: değiştirme')
+    expect(signed().checked).toBe(true)
+    await click(box(tr.roles_action_update, 'Belge'))
+    expect([signed().checked, isClosed(signed())]).toEqual([false, true])
+    expect(describedBy(signed())).toContain(tr.roles_field_needs_update)
+    await click(signed())
+    await press(save)
+    expect(sent(api)[0]?.change).toHaveProperty('editable_fields', {})
+    await click(buttonIn(openDialog(), tr.cancel))
+    await click(box(tr.roles_action_update, 'Belge'))
+    expect(signed().checked).toBe(true)
+  })
+
   it('hides a field and closes another for writing', async () => {
     const api = await openRoles({ routes: { [CHANGE]: ok(effectAnswer()) } })
     await unfold('Saha: tablolar')
@@ -216,6 +218,8 @@ describe('changing boxes', () => {
     await press(save)
     expect(dialog()).toBeNull()
     expect(said()).toBe(tr.roles_unchanged)
+    // The sentence is at the top of the page: the focus takes the eye there.
+    expect(focusedText()).toBe('Denetçi')
     expect(() => button(save)).toThrow()
   })
 })
@@ -360,6 +364,64 @@ describe('a new role', () => {
     expect(focusedText()).toBe(NAME)
   })
 
+  it('copied while the role it comes from gets wider, gives what its boxes say', async () => {
+    const { grants } = CHECKER_ROLE
+    const wider = { ...CHECKER_ROLE, grants: { ...grants, manage_users: true } }
+    const api = await openRoles({
+      routes: {
+        [ROLES]: inTurn(
+          ok(projectRoles()),
+          ok(projectRoles({ versionId: VERSION_2, roles: [lead, wider] })),
+        ),
+        [CHANGE]: inTurn(fail(409, 'definition_changed'), ok(added)),
+      },
+    })
+    await press(tr.roles_copy)
+    type(input(tr.roles_name_label), NAME)
+    await press(save)
+    expect(alertText()).toBe(tr.roles_definition_changed)
+    expect(box(tr.roles_power_manage_users).checked).toBe(false)
+    expect(panel().textContent).not.toContain(tr.roles_copy_narrower_hint)
+    await press(save)
+    const last = sent(api).filter(({ baseVersionId }) => baseVersionId === VERSION_2)
+    expect(last[0]?.change).toMatchObject({ kind: 'create', grants: { manage_users: false } })
+  })
+
+  it('with changed boxes says what the person could not give', async () => {
+    const dropped = [{ kind: 'record', type: 'item', action: 'export', module: true }] as const
+    await openRoles({
+      roles: managerRoles(),
+      routes: {
+        [CHANGE]: (body) => {
+          const { change } = body as RoleChangeInput
+          const isCopy = change.kind === 'copy'
+          return ok(isCopy ? effectAnswer({ change: 'added', dropped: [...dropped] }) : added)(body)
+        },
+      },
+    })
+    await press(tr.roles_copy)
+    type(input(tr.roles_name_label), NAME)
+    await closeFiles()
+    await press(save)
+    expect(words()).toContain(`${tr.roles_effect_dropped}${tr.roles_action_export}Kalem`)
+  })
+
+  it('says of a hidden field that the copied role saw it, and who goes on with the duties', async () => {
+    const duty: RoleDuty = { kind: 'approve', at: '/w', labels: [{ tr: 'İmza' }] }
+    const opens = effectAnswer({
+      ...{ role: null, change: 'added', wider: true, scope: { before: null, after: 'all' } },
+      ...{ opensHidden: { doc: ['secret'] }, dutiesLeft: [duty] },
+    })
+    await openRoles({ routes: { [CHANGE]: ok(opens) } })
+    await press(tr.roles_copy)
+    expect(panel().textContent).toContain(tr.roles_new_unsaved)
+    type(input(tr.roles_name_label), NAME)
+    await press(save)
+    expect(words()).toContain(tr.roles_effect_opens_copied)
+    expect(words()).not.toContain(tr.roles_effect_opens_hint)
+    expect(words()).toContain(tr.roles_effect_duties_left_hint)
+  })
+
   it('made from nothing asks for whom, and starts without what others do not see', async () => {
     const api = await openRoles({ routes: { [CHANGE]: ok(added) } })
     await click(button(tr.roles_new))
@@ -401,351 +463,5 @@ describe('a new role', () => {
     expect(panel().textContent).toContain(tr.roles_copy_narrower_hint)
     expect(box(tr.roles_power_definition_edit).checked).toBe(false)
     expect(isClosed(box(tr.roles_power_definition_edit))).toBe(true)
-  })
-})
-
-describe('another name', () => {
-  it('is a change of its own, in every language of the project', async () => {
-    const api = await openRoles({
-      routes: { [CHANGE]: inTurn(ok(effectAnswer()), ok(appliedAnswer({ action: 'rename' }))) },
-    })
-    await press(tr.roles_rename)
-    type(input(tr.roles_name_label), 'Saha denetçisi')
-    await press(save)
-    expect(sent(api)[0]?.change).toEqual({
-      kind: 'rename',
-      role: 'checker_role',
-      label: { tr: 'Saha denetçisi', en: 'Denetçi (en)' },
-      description: { tr: 'Belgeleri denetler.', en: 'Belgeleri denetler. (en)' },
-    })
-    expect(words()).toContain('Eski adı “Denetçi”, yeni adı “Saha denetçisi”.')
-    await agree()
-    expect(said()).toBe(tr.roles_saved)
-    expect(() => input(tr.roles_name_label)).toThrow()
-  })
-})
-
-describe('removing a role', () => {
-  const removed = (over: Parameters<typeof effectAnswer>[1] = {}): object =>
-    effectAnswer({ change: 'removed', scope: { before: 'all', after: null } }, over)
-  const people = { active: 2, inactive: 1, invitations: 3 }
-
-  it('asks where its people go, and shows what happens to everybody', async () => {
-    const inUse = { code: 'role_in_use', people: [{ id: 'p', name: 'Birinci Kişi' }] } as const
-    const api = await openRoles({
-      routes: {
-        [ROLES]: inTurn(
-          ok(projectRoles()),
-          ok(projectRoles({ versionId: VERSION_2, roles: [lead, CREW_ROLE] })),
-        ),
-        [CHANGE]: inTurn(
-          ok(removed({ people, problem: { code: inUse.code, people: [...inUse.people] } })),
-          ok(removed({ people })),
-          ok(appliedAnswer({ action: 'remove', moved: 2 }), 201),
-        ),
-      },
-    })
-    await closeFiles()
-    await press(tr.roles_remove)
-    const target = select(format('tr', 'roles_effect_move_label', { n: 2 }))
-    expect([...target.options].map(({ text }) => text)).toEqual([
-      tr.roles_effect_move_choose,
-      'Ekip',
-      'Onaylayan',
-      'Şef',
-    ])
-    const confirm = buttonIn(openDialog(), tr.roles_remove)
-    expect(isClosed(confirm)).toBe(true)
-    expect(describedBy(confirm)).toBe(tr.roles_effect_move_first)
-    choose(target, 'crew_role')
-    await flush()
-    expect(sent(api)[1]?.change).toEqual({
-      kind: 'remove',
-      role: 'checker_role',
-      move_to: 'crew_role',
-    })
-    expect(words()).toContain('Etkin üye: 2. Hepsi “Ekip” rolüne taşınır.')
-    expect(words()).toContain('Pasif üye: 1. Rol yalnız çıkarılır.')
-    expect(words()).toContain('Açık davet: 3. Geri çekilir.')
-    await click(buttonIn(openDialog(), tr.roles_remove))
-    expect(sent(api)[2]).toMatchObject({ id: sent(api)[1]?.id, confirmed: SEEN })
-    expect(said()).toBe(tr.roles_removed)
-    // Its unsaved boxes went with it, and nobody else is said to have removed it.
-    expect(document.body.textContent).not.toContain(tr.roles_role_gone)
-    expect(panel().querySelector('h2')?.textContent).toBe('Ekip')
-  })
-
-  // As the server does it: the word stands for this very request, the target among it.
-  const wordFor = (change: object, count: number): string =>
-    Buffer.from(JSON.stringify([change, count]))
-      .toString('hex')
-      .slice(-64)
-  const binding =
-    (now: { active: number }): Handler =>
-    (body) => {
-      const { change, confirmed } = body as RoleChangeInput
-      const seen = wordFor(change, now.active)
-      if (confirmed === null) {
-        const asks = !('move_to' in change)
-        const problem = asks ? { code: 'role_in_use' as const, people: [] } : null
-        return ok(removed({ seen, problem, people: { ...people, active: now.active } }))(body)
-      }
-      return confirmed === seen
-        ? ok(appliedAnswer({ action: 'remove', moved: now.active }), 201)(body)
-        : fail(409, 'state_changed')(body)
-    }
-  const target = (): HTMLSelectElement => {
-    const found = openDialog().querySelector('select')
-    if (found === null) throw new Error('nothing to choose')
-    return found
-  }
-
-  it('agrees to the target that was chosen last, never to the summary of another', async () => {
-    const api = await openRoles({ routes: { [CHANGE]: binding({ active: 2 }) } })
-    await press(tr.roles_remove)
-    choose(target(), 'crew_role')
-    await flush()
-    choose(target(), 'duty_role')
-    // Until the new summary is there, there is nothing to agree to.
-    expect(isClosed(buttonIn(openDialog(), tr.roles_remove))).toBe(true)
-    expect(words()).not.toContain('“Ekip” rolüne')
-    await flush()
-    expect(words()).toContain('“Onaylayan” rolüne taşınır')
-    await click(buttonIn(openDialog(), tr.roles_remove))
-    const [, crew, duty, agreed] = sent(api)
-    expect(new Set([crew?.id, duty?.id]).size).toBe(2)
-    expect(agreed).toMatchObject({ id: duty?.id, change: { move_to: 'duty_role' } })
-    expect(sent(api)).toHaveLength(4)
-    expect(dialog()).toBeNull()
-    expect(said()).toBe(tr.roles_removed)
-  })
-
-  it('sent with a summary that no longer holds, shows the new one with the same target', async () => {
-    const now = { active: 2 }
-    const api = await openRoles({ routes: { [CHANGE]: binding(now) } })
-    await press(tr.roles_remove)
-    choose(target(), 'crew_role')
-    await flush()
-    now.active = 5
-    await click(buttonIn(openDialog(), tr.roles_remove))
-    expect(words()).toContain(tr.roles_state_changed)
-    expect(target().value).toBe('crew_role')
-    expect(words()).toContain('Etkin üye: 5. Hepsi “Ekip” rolüne taşınır.')
-    await click(buttonIn(openDialog(), tr.roles_remove))
-    expect(sent(api).map(({ confirmed }) => confirmed === null)).toEqual([
-      ...[true, true, false],
-      ...[true, false],
-    ])
-    expect(said()).toBe(tr.roles_removed)
-  })
-
-  it('offers only roles the person may give', async () => {
-    const inUse = { code: 'role_in_use' as const, people: [] }
-    await openRoles({
-      roles: managerRoles(),
-      routes: { [CHANGE]: ok(removed({ people, problem: inUse })) },
-    })
-    await press(tr.roles_remove)
-    const options = [...(openDialog().querySelector('select')?.options ?? [])]
-    expect(options.map(({ text }) => text)).not.toContain('Şef')
-  })
-})
-
-describe('taking the last change back', () => {
-  const removal = lastChange({
-    action: 'remove',
-    role: 'old_role',
-    label: { tr: 'Eski rol', en: 'Old role' },
-  })
-
-  it('says that the people do not come back, and sends the change it is about', async () => {
-    const api = await openRoles({
-      roles: projectRoles({ lastChange: removal }),
-      routes: {
-        [REVERT]: inTurn(
-          ok(effectAnswer({ role: 'old_role', change: 'added' })),
-          ok(appliedAnswer({ action: 'revert', role: 'old_role' }), 201),
-        ),
-      },
-    })
-    await click(button(tr.roles_last_undo))
-    expect(words()).toContain(tr.roles_effect_revert_people)
-    expect(words()).toContain(tr.roles_effect_once)
-    await click(buttonIn(openDialog(), tr.roles_last_undo))
-    const [first, second] = sent(api, REVERT)
-    expect(first).toMatchObject({ patchId: CHANGE_1, confirmed: null })
-    expect(second).toEqual({ ...first, confirmed: SEEN })
-    expect(said()).toBe(tr.roles_reverted)
-  })
-
-  it('of a role somebody has by now says where to go first', async () => {
-    const problem = { code: 'role_in_use' as const, people: [{ id: 'p', name: 'Birinci Kişi' }] }
-    await openRoles({
-      roles: projectRoles({ lastChange: { ...removal, action: 'create' } }),
-      routes: { [REVERT]: ok(effectAnswer({ change: 'removed' }, { problem })) },
-    })
-    await click(button(tr.roles_last_undo))
-    expect(words()).toContain(tr.roles_refusal_in_use_revert)
-    expect(words()).toContain('Birinci Kişi')
-    expect(openDialog().querySelector('select')).toBeNull()
-    expect(words()).not.toContain(tr.roles_effect_revert_people)
-  })
-})
-
-it('asks the server only on "save", never for a single box', async () => {
-  const api = await openRoles({ routes: { [CHANGE]: ok(effectAnswer()) } })
-  await closeFiles()
-  await click(box(tr.roles_scope_own))
-  await click(box('Depo'))
-  expect(sent(api)).toHaveLength(0)
-  await press(save)
-  await click(buttonIn(openDialog(), tr.cancel))
-  await click(box('Depo'))
-  await press(save)
-  // Another choice is another question, with an id of its own.
-  const [first, second] = sent(api)
-  expect(second?.confirmed).toBeNull()
-  expect(second?.id).not.toBe(first?.id)
-})
-
-describe('when something changes meanwhile', () => {
-  it('keeps what was entered on top of the newer roles', async () => {
-    const newer = projectRoles({
-      versionId: VERSION_2,
-      roles: [
-        lead,
-        {
-          ...CHECKER_ROLE,
-          grants: { ...CHECKER_ROLE.grants, modules: ['area'], party_scope: 'own' },
-        },
-      ],
-    })
-    const api = await openRoles({
-      routes: {
-        [ROLES]: inTurn(ok(projectRoles()), ok(newer)),
-        [CHANGE]: inTurn(fail(409, 'definition_changed'), ok(effectAnswer())),
-      },
-    })
-    await closeFiles()
-    await press(save)
-    expect(focusedAlertText()).toBe(tr.roles_definition_changed)
-    expect(box(tr.roles_action_export, 'Belge').checked).toBe(false)
-    expect(box('Depo').checked).toBe(false)
-    await press(save)
-    expect(sent(api)[1]).toMatchObject({
-      baseVersionId: VERSION_2,
-      change: { grants: { party_scope: 'own', modules: ['area'], records: withoutFiles } },
-    })
-    expect(sent(api)[1]?.id).not.toBe(sent(api)[0]?.id)
-  })
-
-  it('says it when the role itself is gone', async () => {
-    await openRoles({
-      routes: {
-        [ROLES]: inTurn(
-          ok(projectRoles()),
-          ok(projectRoles({ versionId: VERSION_2, roles: [lead, CREW_ROLE] })),
-        ),
-        [CHANGE]: fail(409, 'definition_changed'),
-      },
-    })
-    await closeFiles()
-    await press(save)
-    expect(document.body.textContent).toContain(tr.roles_role_gone)
-    await openRole('Şef')
-    expect(document.body.textContent).not.toContain(tr.roles_role_gone)
-  })
-
-  it('keeps a new role that was being made', async () => {
-    await openRoles({ routes: { [CHANGE]: fail(409, 'definition_changed') } })
-    await press(tr.roles_copy)
-    type(input(tr.roles_name_label), 'Gece')
-    await press(save)
-    expect(alertText()).toBe(tr.roles_definition_changed)
-    expect(input(tr.roles_name_label).value).toBe('Gece')
-  })
-
-  it('shows the summary again when other people have the role than were shown', async () => {
-    const again = effectAnswer(
-      {},
-      { seen: 'b'.repeat(64), people: { active: 5, inactive: 0, invitations: 0 } },
-    )
-    const api = await openRoles({
-      routes: {
-        [CHANGE]: inTurn(
-          ok(effectAnswer()),
-          fail(409, 'state_changed'),
-          ok(again),
-          ok(appliedAnswer(), 201),
-        ),
-      },
-    })
-    await closeFiles()
-    await press(save)
-    await agree()
-    expect(words()).toContain(tr.roles_state_changed)
-    expect(words()).toContain('5 etkin üye')
-    expect(sent(api)).toHaveLength(3)
-    await agree()
-    expect(sent(api)[3]).toMatchObject({ id: sent(api)[0]?.id, confirmed: 'b'.repeat(64) })
-    expect(said()).toBe(tr.roles_saved)
-  })
-})
-
-describe('an answer that does not come', () => {
-  it('leaves the question open, and asks for the same change again', async () => {
-    const api = await openRoles({
-      routes: {
-        [CHANGE]: inTurn(ok(effectAnswer()), networkDown, ok(appliedAnswer(), 200)),
-      },
-    })
-    await closeFiles()
-    await press(save)
-    await agree()
-    expect(words()).toContain(tr.error_network_error)
-    await agree()
-    expect(sent(api)[2]).toEqual(sent(api)[1])
-    expect(dialog()).toBeNull()
-    expect(said()).toBe(tr.roles_saved)
-  })
-
-  it('is no failure when the page shows that the change is there', async () => {
-    let id = ''
-    await openRoles({
-      routes: {
-        [ROLES]: (body) =>
-          ok(
-            id === ''
-              ? projectRoles()
-              : projectRoles({
-                  versionId: VERSION_2,
-                  lastChange: lastChange({ id, by: null }),
-                }),
-          )(body),
-        [CHANGE]: inTurn(ok(effectAnswer()), (body) => {
-          id = (body as { id: string }).id
-          return networkDown(body)
-        }),
-      },
-    })
-    await closeFiles()
-    await press(save)
-    await agree()
-    expect(dialog()).toBeNull()
-    expect(said()).toBe(tr.roles_saved)
-  })
-
-  it('two presses send one request', async () => {
-    const held = gate()
-    const api = await openRoles({ routes: { [CHANGE]: held.handler } })
-    await closeFiles()
-    const pressed = button(save)
-    act(() => {
-      pressed.click()
-      pressed.click()
-    })
-    expect(pressed.textContent).toBe(tr.roles_save_pending)
-    await held.release(ok(effectAnswer()))
-    expect(sent(api)).toHaveLength(1)
   })
 })

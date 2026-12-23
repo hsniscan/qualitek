@@ -4,6 +4,7 @@ import { labelText } from '../ui/show.ts'
 import { Lines } from './boxes.tsx'
 import { dutyLines, fieldLines, rightLines, type EffectLine, type Wording } from './effect-text.ts'
 import { SCOPE_KEY } from './labels.ts'
+import { languageName } from './names.ts'
 import type { AskedChange, EffectAnswer } from './use-role-change.ts'
 
 export interface EffectSummaryProps extends Wording {
@@ -54,6 +55,8 @@ export function EffectSummary(props: EffectSummaryProps): ReactElement {
   )
   // The plain copy says what this role leaves behind; its places as a person only it would have got.
   const copied = asked.copy?.effect ?? effect
+  const isCopy = kind === 'copy' || asked.copy !== null
+  const left = dutyLines(copied.dutiesLeft, wording)
   const persons = (asked.copy?.effect.gained ?? []).flatMap((right) =>
     right.kind === 'list' && right.list === 'person' ? [names.place(right.labels)] : [],
   )
@@ -79,7 +82,9 @@ export function EffectSummary(props: EffectSummaryProps): ReactElement {
       {opens.length === 0 ? null : (
         <div className="effect-part effect-warns">
           <Lines lines={opens} />
-          <p className="role-hint">{t('roles_effect_opens_hint')}</p>
+          <p className="role-hint">
+            {t(isCopy ? 'roles_effect_opens_copied' : 'roles_effect_opens_hint')}
+          </p>
         </div>
       )}
       <Part
@@ -113,7 +118,12 @@ export function EffectSummary(props: EffectSummaryProps): ReactElement {
         lines={fieldLines(effect.cannotOpen, (type) => type, wording)}
       />
       <Part title={t('roles_effect_dropped')} lines={rightLines(copied.dropped, wording)} />
-      <Part title={t('roles_effect_duties_left')} lines={dutyLines(copied.dutiesLeft, wording)} />
+      {left.length === 0 ? null : (
+        <>
+          <Part title={t('roles_effect_duties_left')} lines={left} />
+          <p className="role-hint">{t('roles_effect_duties_left_hint')}</p>
+        </>
+      )}
       {persons.length === 0 ? null : (
         <p className="role-hint">
           {t('roles_effect_person_lists')} {persons.join(t('list_separator'))}
@@ -130,17 +140,36 @@ export function EffectSummary(props: EffectSummaryProps): ReactElement {
   )
 }
 
-function Renamed({ t, names, asked, role, locale }: EffectSummaryProps): ReactElement | null {
+/** Each language by itself: a name that stays behind in another one is seen by those who read that. */
+function Renamed({ t, names, roles, asked, locale }: EffectSummaryProps): ReactElement | null {
   if (asked.request.kind !== 'change' || asked.request.change.kind !== 'rename') return null
-  const { change } = asked.request
-  const before = names.role(change.role)
-  const after = labelText(change.label, locale, before)
+  const { role: id, label, description = {} } = asked.request.change
+  const role = roles.roles.find((one) => one.id === id)
+  const before = names.role(id)
+  const after = labelText(label, locale, before)
+  const others = Object.entries(label).filter(([language]) => language !== locale)
+  const was = role?.description ?? {}
+  const isBlank = Object.values(description).every((text) => text === '')
+  const isSame = Object.entries(description).every(
+    ([language, text]) => text === (was[language] ?? ''),
+  )
   return (
-    <p>
-      {before === after
-        ? t('roles_effect_description_only', { role })
-        : t('roles_effect_renamed', { before, after })}
-    </p>
+    <>
+      {before === after ? null : <p>{t('roles_effect_renamed', { before, after })}</p>}
+      {others.map(([language, name]) => {
+        const old = role?.label?.[language] ?? name
+        const about = { language: languageName(language, locale), before: old, after: name }
+        if (old === name && before === after) return null
+        return (
+          <p key={language}>
+            {t(old === name ? 'roles_effect_name_stays' : 'roles_effect_renamed_in', about)}
+          </p>
+        )
+      })}
+      {isSame ? null : (
+        <p>{t(isBlank ? 'roles_effect_description_goes' : 'roles_effect_description_changes')}</p>
+      )}
+    </>
   )
 }
 

@@ -740,7 +740,9 @@ Uygulama rolünden `project.current_definition_id` üzerinde `UPDATE` geri alın
 
 **Ekranın kararları (4-7)**, `apps/web/src/roles/`:
 
-- **Tek kaydetme, iki niyet.** "Kopyala" kaynağın kutularıyla dolu bir form açar. Kutulara dokunulmadıysa istek `copy`, dokunulduysa `create` olur; kişi farkı görmez. `create` ile gelmeyen tek şey, kaynağın kişi alanlarında seçilebilir olmasıdır. Ekran bunu susmaz: `create` ile birlikte düz kopyanın etkisini de sorar (yazmaz) ve özetten kişi alanlarını, kopyalanmayan görevleri ve sizde olmadığı için düşen yetkileri gösterir. Hazır paketlerde yalnız "Kaynak mühendisi" etkilenir (yeterliliğin "Kapsamı onaylayan" alanı).
+- **Ekranda görünen ile kaydedilen ayrılmaz.** Özet hazırlanırken kutular ve ad değişmez; "Vazgeç" ya da başka role geçmek soruyu bırakır ve geç gelen cevap atılır. Kaynak rol form açıkken değiştiyse kopya `copy` değil `create` olarak gider. Yazma listesi olan alanın kutusu, tablonun "Değiştirme" kutusu kapalıyken kapalıdır ve nedenini yazar.
+- **Sunucu yoğunsa** (`service_busy`) ya da ulaşılamıyorsa girilenler durur ve iletinin altında "Yeniden dene" çıkar; onay sırasında pencere açık kalır, aynı `id` yeniden gider.
+- **Tek kaydetme, iki niyet.** "Kopyala" kaynağın kutularıyla dolu bir form açar. Kutular kaynağın bugünkü haliyle aynıysa istek `copy`, değilse `create` olur; kişi farkı görmez. `create` ile gelmeyen tek şey, kaynağın kişi alanlarında seçilebilir olmasıdır. Ekran bunu susmaz: `create` ile birlikte düz kopyanın etkisini de sorar (yazmaz) ve özetten kişi alanlarını, kopyalanmayan görevleri ve sizde olmadığı için düşen yetkileri gösterir. Hazır paketlerde yalnız "Kaynak mühendisi" etkilenir (yeterliliğin "Kapsamı onaylayan" alanı).
 - **Adlandırma ayrı kaydedilir**, çünkü ayrı niyettir. Yetki kutuları birikir ve rol başına saklanır; başka role bakıp dönünce durur.
 - **Araya giren değişiklik.** Kaydedilmemiş kutular "şundan şuna" farkı olarak tutulur. `definition_changed` gelince roller yeniden okunur, fark yeni halin üstüne konur ve özet yeniden gösterilir: olduğu gibi gönderilseydi öteki kişinin değişikliğini kimse görmeden geri alırdı. `state_changed` gelince özet kendiliğinden yenilenir ve bunu söyler. Cevap gelmezse pencere açık kalır, aynı `id` yeniden gönderilir.
 - **Etki yalnız "Kaydet"te sorulur**, kutu başına değil (saatte 60 istek). Taşınacak rol değişince eski özet geçersiz olur ve yeni `id` ile yeniden sorulur.
@@ -973,9 +975,13 @@ Göç numarası dalda sıradaki boş numaradır; araya başka göç girdiyse bir
 1. Yeni bir deneme projesi açın, proje sayfasında "Roller"e basın. (İlk rol değişikliğinden sonra bu projede paket kurulumu geri alınamaz.)
 2. "İnspektör"ü seçip "Kopyala"ya basın. Adını "Gece vardiyası inspektörü" yapın, "Görünen bütün tablolarda" satırındaki "Dışa aktarma" kutusuna bir kez basıp kapatın, "Kaydet"e basın; çıkan özeti okuyup onaylayın.
 3. Üstteki "Son değişiklik" satırında "Geri al"a basın: yeni rol kalkmalı.
-4. Rolü yeniden açın, "Kişiler"den uydurma bir kişiye verin, sonra kaldırmayı deneyin: hangi role taşınacağı sorulmalı.
+4. Rolü 2. adımdaki gibi yeniden açın ve uydurma bir kişiye verin:
+   1. "Projeye dön", sonra "Kişiler". En altta "Taraf ekle"ye basın: adı "Deneme Yüklenici", türü "Ana yüklenici".
+   2. Yukarıda "Davet et"e basın. Uydurma bir e-posta yazın (örneğin `inspektor@ornek.test`; program e-posta göndermez), tarafı seçin, "Gece vardiyası inspektörü"nü işaretleyin, "Davet oluştur"a basın. Çıkan bağlantıyı "Kopyala" ile alın; bir daha gösterilmez.
+   3. Tarayıcıda gizli pencere açın (Chrome'da Ctrl+Shift+N) ve bağlantıyı oraya yapıştırın. "Hesap oluştur"a basıp **aynı e-postayla** kaydolun, sonra "Daveti kabul et"e basın. Bu pencereyi açık bırakın.
+   4. Kendi pencerenizde "Projeye dön", "Roller". Rolün altında "1 kişi" yazmalı. Rolü açıp "Rolü kaldır"a basın: o kişinin hangi role geçeceği sorulmalı. "İnspektör"ü seçin, özeti okuyup onaylayın.
 5. "Kalite mühendisi" rolünü açın: "Rolü kaldır" kapalı olmalı ve nedeni yazmalı. "Kaldırılmasını engelleyen görevler"e basınca hangi adımlarda görevli olduğu görünmeli.
-6. Uydurma kişiye "Proje yöneticisi" rolünü verin, gizli pencerede onunla girin: "Proje yöneticisi" rolü kilitli görünmeli.
+6. "Projeye dön", "Kişiler". Uydurma kişinin satırında "Rol ve tarafı değiştir"e basın, "Proje yöneticisi"ni işaretleyip kaydedin. Gizli pencerede sayfayı yenileyin, "Roller"e basın ve "Proje yöneticisi"ni açın: rol kilitli görünmeli ve nedenini yazmalı.
 
 ## Gerekçe
 
@@ -1057,7 +1063,7 @@ Kayıt uç noktaları ve atamanın uç noktası (İş 5); atanan işi firma içi
 - Rol değişikliğinin süresi (hedef 1 saniye) olağan test koşusunda yalnız kaba bir sınırla (8 saniye) denetlenir ve yazdırılır; hedefe karşı ölçüm boş bir makinede elle yapılır: `ROLE_SPEED=1` ile `ready-roles.db.test.ts`. Kilidin kısa kaldığı süreyle değil, deyimlerin sırasıyla sınanır (`order.db.test.ts`).
 - Sürekli yazan bir kişinin üst üste binen kilitleri, onu çıkarma isteğini 5 saniyede 503'e düşürebiliyordu; 4-4c ile kapandı (karar 0018).
 - Yönetici, sonradan eklenecek alana kendisi erişemediği bir türü kutularını değiştirerek kopyalayamaz: ret, eksik yetkiyi adıyla sayar, ama bunu kapatan bir kutu yoktur. Kutulara dokunmadan kopyalayabilir ya da hesap sahibi yapar.
-- Rol ekranı bir alanın, gizlenen başka bir alandan hesaplandığı için gizli olduğunu kutuda göstermez: cevapta bu bilgi yoktur. Altındaki not söyler ve kaydetmeden önceki özet hepsini sayar.
+- Rol ekranı bir alanın, gizlenen başka bir alandan hesaplandığı için gizli olduğunu kutuda göstermez: cevapta bu bilgi yoktur. Altındaki not söyler ve kaydetmeden önceki özet hepsini sayar. Aynı nedenle bir bağlantı alanında "Değiştirme" işaretli durur, ama rol bağlanan tabloyu görmüyorsa bağı yazamaz (hazır paketlerde "Üçüncü taraf muayene" için uygunsuzluktaki "Hat" ve "İzometri").
 - Kaydedilmemiş rol değişikliği başka sayfaya geçince kaybolur.
 - Veri döndüren bir rota `project` ya da `records` bildirilirse gerekçeyi insan yazar; yanlışı kanarya ve denetçi görür.
 

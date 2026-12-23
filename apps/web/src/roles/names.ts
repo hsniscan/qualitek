@@ -8,6 +8,10 @@ import type { Field, FieldPart } from './grants.ts'
 
 type Label = Readonly<Record<string, string>>
 
+/** A language by its name in the reader's own ("İngilizce"). */
+export const languageName = (language: string, locale: Locale): string =>
+  new Intl.DisplayNames([locale], { type: 'language' }).of(language) ?? language
+
 export const ACTION_KEY: Readonly<Record<RecordAction, MessageKey>> = {
   read: 'roles_action_read',
   create: 'roles_action_create',

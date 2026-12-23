@@ -5,7 +5,7 @@ import { ActionButton } from '../people/parts.tsx'
 import { ChevronLeftIcon } from '../ui/icons.tsx'
 import { InfoList } from '../ui/InfoList.tsx'
 import { labelText } from '../ui/show.ts'
-import { Lines } from './boxes.tsx'
+import { Busy, Lines } from './boxes.tsx'
 import { closingOf } from './closing.ts'
 import { dutyLines, fieldLines } from './effect-text.ts'
 import { giveableOf } from './giveable.ts'
@@ -94,22 +94,26 @@ export function RolePanel(props: RolePanelProps): ReactElement {
           <Lines lines={cannotOpen} />
         </div>
       )}
-      <RightsEditor
-        t={t}
-        locale={user.locale}
-        roles={roles}
-        names={names}
-        rights={page.rightsOfRole(role.id) ?? start}
-        closing={closing}
-        onRights={(next) => {
-          page.change(role.id, next)
-        }}
-      />
+      <Busy busy={page.changes.action.pending}>
+        <RightsEditor
+          t={t}
+          locale={user.locale}
+          roles={roles}
+          names={names}
+          rights={page.rightsOfRole(role.id) ?? start}
+          closing={closing}
+          onRights={(next) => {
+            page.change(role.id, next)
+          }}
+        />
+      </Busy>
       {page.hasEdit(role.id) && !page.renaming ? (
         <SaveBar
           t={t}
           pending={page.changes.action.pending}
           discard="roles_discard"
+          said="roles_unsaved"
+          onCancel={page.changes.cancel}
           onSave={() => {
             page.save(role.id)
           }}
