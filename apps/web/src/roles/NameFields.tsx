@@ -1,7 +1,8 @@
-import { useId, type ReactElement, type RefObject } from 'react'
+import { useId, useMemo, useRef, type ReactElement, type RefObject } from 'react'
 import type { ProjectRoles } from '../api/roles-client.ts'
 import type { Locale, MessageKey, Translate } from '../messages.ts'
 import { firstLanguage, type Names } from './draft.ts'
+import { languageName } from './names.ts'
 
 // Name and description of a role in every language of the project. One is asked for; the others wait
 // behind a heading, for they are filled in by themselves.
@@ -17,28 +18,46 @@ export interface NameProblem {
   readonly key: MessageKey
   /** The limit it is over. */
   readonly n: number
+  readonly at: keyof RoleText
 }
 
-/** Light checks for instant feedback; the server is the authority. */
+/** Somebody wrote a description in another language alone: nobody else would find out what is missing. */
+const isElsewhere = (description: Names, before: Names, first: string): boolean =>
+  (description[first] ?? '').trim() === '' &&
+  Object.entries(description).some(
+    ([language, text]) => text.trim() !== '' && text !== (before[language] ?? ''),
+  )
+
+/** Light checks for instant feedback; the server is the authority. `before`: the description it has. */
 export function nameProblem(
   { label, description }: RoleText,
   { limits, languages }: Pick<ProjectRoles, 'limits' | 'languages'>,
   locale: Locale,
+  before: Names = {},
 ): NameProblem | null {
-  if ((label[firstLanguage(languages, locale)] ?? '').trim() === '') {
-    return { key: 'roles_name_required', n: 0 }
+  const first = firstLanguage(languages, locale)
+  if ((label[first] ?? '').trim() === '') {
+    return { key: 'roles_name_required', n: 0, at: 'label' }
   }
   if (Object.values(label).some((text) => codePoints(text) > limits.label)) {
-    return { key: 'roles_name_too_long', n: limits.label }
+    return { key: 'roles_name_too_long', n: limits.label, at: 'label' }
   }
-  return Object.values(description).some((text) => codePoints(text) > limits.description)
-    ? { key: 'roles_description_too_long', n: limits.description }
+  if (Object.values(description).some((text) => codePoints(text) > limits.description)) {
+    return { key: 'roles_description_too_long', n: limits.description, at: 'description' }
+  }
+  return isElsewhere(description, before, first)
+    ? { key: 'roles_description_first', n: 0, at: 'description' }
     : null
 }
 
-/** A language by its name in the reader's own ("İngilizce"). */
-const languageName = (language: string, locale: Locale): string =>
-  new Intl.DisplayNames([locale], { type: 'language' }).of(language) ?? language
+/** The two fields that are asked for first: where somebody is sent when one of them is wrong. */
+export type TextRefs = Readonly<Record<keyof RoleText, RefObject<HTMLInputElement | null>>>
+
+export function useTextRefs(): TextRefs {
+  const label = useRef<HTMLInputElement>(null)
+  const description = useRef<HTMLInputElement>(null)
+  return useMemo(() => ({ label, description }), [])
+}
 
 export interface NameFieldsProps {
   readonly t: Translate
@@ -47,12 +66,12 @@ export interface NameFieldsProps {
   readonly text: RoleText
   /** What is wrong, once somebody tried to go on. */
   readonly problem: NameProblem | null
-  readonly inputRef: RefObject<HTMLInputElement | null>
+  readonly refs: TextRefs
   readonly onText: (text: RoleText) => void
 }
 
 export function NameFields(props: NameFieldsProps): ReactElement {
-  const { t, locale, roles, text, problem, inputRef, onText } = props
+  const { t, locale, roles, text, problem, refs, onText } = props
   const id = useId()
   const first = firstLanguage(roles.languages, locale)
   const others = roles.languages.filter((language) => language !== first)
@@ -65,14 +84,21 @@ export function NameFields(props: NameFieldsProps): ReactElement {
       onText({ ...text, [part]: { ...text[part], [language]: value } })
     },
   })
+  const errorAt = (part: keyof RoleText): string | null =>
+    problem?.at === part ? t(problem.key, { n: problem.n }) : null
   return (
     <>
       <TextLine
         {...field('label', first, t('roles_name_label'))}
-        error={problem === null ? null : t(problem.key, { n: problem.n })}
-        inputRef={inputRef}
+        error={errorAt('label')}
+        inputRef={refs.label}
+        autoFocus
       />
-      <TextLine {...field('description', first, t('roles_description_label'))} />
+      <TextLine
+        {...field('description', first, t('roles_description_label'))}
+        error={errorAt('description')}
+        inputRef={refs.description}
+      />
       {others.length === 0 ? null : (
         <details className="other-roles role-languages">
           <summary>{t('roles_languages_more')}</summary>
@@ -104,7 +130,8 @@ interface TextLineProps {
   readonly onValue: (value: string) => void
   readonly hint?: string
   readonly error?: string | null
-  /** Of the field that is asked for: it is where somebody starts to type. */
+  /** Where somebody starts to type. */
+  readonly autoFocus?: boolean
   readonly inputRef?: RefObject<HTMLInputElement | null>
 }
 
@@ -122,7 +149,7 @@ function TextLine(props: TextLineProps): ReactElement {
           type="text"
           lang={language}
           autoComplete="off"
-          autoFocus={inputRef !== undefined}
+          autoFocus={props.autoFocus}
           value={value}
           aria-invalid={error !== null}
           aria-describedby={about}

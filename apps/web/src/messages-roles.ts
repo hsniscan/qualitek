@@ -105,6 +105,7 @@ export const rolesTr = {
   roles_field_always_seen: 'Her zaman görünür',
   roles_field_platform: 'Program yazar',
   roles_field_listed: 'Yalnız seçilen roller değiştirir',
+  roles_field_needs_update: 'Önce tablonun “Değiştirme” kutusunu açın',
   roles_field_last_writer: 'Bu alanı değiştirebilen tek rol budur; çıkarılamaz.',
   roles_fields_named_hint:
     'Bu tabloda yalnız işaretli alanlar görünür. Sonradan eklenen alan gizli başlar.',
@@ -116,7 +117,7 @@ export const rolesTr = {
   roles_field_updated_at: 'Son değişiklik zamanı',
   roles_field_updated_by: 'Son değiştiren',
   roles_field_parent: 'Bağlı olduğu üst kayıt',
-  roles_field_state: '{of}: durumu',
+  roles_field_state: '{of}: şu anki hali',
   roles_field_holder: '{of}: şu an kimde',
   roles_field_submitted_by: '{of}: gönderen',
   roles_field_submitted_at: '{of}: gönderme zamanı',
@@ -124,6 +125,7 @@ export const rolesTr = {
   roles_field_approved_at: '{of}: onay zamanı',
 
   roles_unsaved: 'Kaydedilmemiş değişiklikler var.',
+  roles_new_unsaved: 'Yeni rol henüz kaydedilmedi.',
   roles_save: 'Kaydet',
   roles_save_pending: 'Özet hazırlanıyor…',
   roles_discard: 'Değişiklikleri bırak',
@@ -140,6 +142,7 @@ export const rolesTr = {
   roles_name_too_long: 'Rolün adı en çok {n} karakter olabilir.',
   roles_description_label: 'Açıklama (isteğe bağlı)',
   roles_description_label_in: 'Açıklama ({language}, isteğe bağlı)',
+  roles_description_first: 'Açıklamayı önce burada, kendi dilinizde yazın.',
   roles_description_too_long: 'Açıklama en çok {n} karakter olabilir.',
   roles_party_label: 'Bu rol kimler için?',
   roles_party_choose: 'Taraf türü seçin',
@@ -168,7 +171,10 @@ export const rolesTr = {
   roles_effect_saving: 'Kaydediliyor…',
   roles_effect_loading: 'Özet yenileniyor…',
   roles_effect_renamed: 'Eski adı “{before}”, yeni adı “{after}”.',
-  roles_effect_description_only: '“{role}” rolünün açıklaması ya da başka dildeki adı değişecek.',
+  roles_effect_renamed_in: '{language} adı: “{before}” yerine “{after}”.',
+  roles_effect_name_stays: '{language} adı aynı kalır: “{after}”.',
+  roles_effect_description_changes: 'Açıklaması değişecek.',
+  roles_effect_description_goes: 'Açıklaması bütün dillerde silinecek.',
   roles_effect_gained: 'Kazanacağı yetkiler',
   roles_effect_lost: 'Yitireceği yetkiler',
   roles_effect_given: 'Yeni rolün yetkileri',
@@ -188,15 +194,18 @@ export const rolesTr = {
   roles_effect_starts_hidden_hint:
     'Bu alanları başka bir rol de görmediği için yeni rol görmeden başlar. Görsün istiyorsanız vazgeçip alanın kutusunu açın.',
   roles_effect_opens: '{type}: yeni açılan gizli alanlar',
-  roles_effect_opens_new: '{type}: başka rollerden gizli, bu rolün göreceği alanlar',
+  roles_effect_opens_new: '{type}: bazı rollerden gizli, bu rolün göreceği alanlar',
   roles_scope_effect_opens: '{type}: artık bütün firmalarınkini göreceği alanlar',
-  roles_effect_opens_hint: 'Bu alanlar başka rollerden gizlidir; bilerek açtığınızdan emin olun.',
+  roles_effect_opens_hint: 'Bu alanları bazı roller göremiyor; bilerek açtığınızdan emin olun.',
+  roles_effect_opens_copied:
+    'Bu alanları bazı roller göremiyor. Kopyaladığınız rol görüyordu; istemiyorsanız vazgeçip alanın kutusunu kapatın.',
   roles_effect_cannot_open:
     'Bu rol şu tablolarda yeni kayıt açamayacak, çünkü zorunlu alanı yazamıyor:',
   roles_effect_dropped: 'Sizde olmadığı için kopyaya gelmeyen yetkiler',
   roles_effect_duties_left: 'Kopyalanmayan görevler',
+  roles_effect_duties_left_hint: 'Bu işleri yeni rol yapamaz; asıl rol yapmayı sürdürür.',
   roles_effect_person_lists:
-    'Asıl rol şu alanlarda kişi olarak seçilebilir. Kutularını değiştirdiğiniz kopya orada seçilemez:',
+    'Asıl rol şu alanlarda kişi olarak seçilebilir. Kutuları asıl rolden farklı olan kopya orada seçilemez:',
   roles_effect_emptied: 'Bundan sonra kimsenin haber almayacağı yerler:',
   roles_effect_filled:
     'Bu alanları şimdiye kadar kimse değiştiremiyordu. Rol orada tek başına kaldıkça geri çıkarılamaz:',
@@ -262,6 +271,7 @@ export const rolesTr = {
     'Rolün adı, projede artık olmayan bir dilde gönderildi. Sayfayı yenileyip yeniden deneyin.',
   roles_wrong_too_much:
     'Bu rolde bir kerede gönderilebilecekten çok seçim var. Tek tek seçtiğiniz alanları azaltın: bir grubun bütün alanları yerine grubun kendi kutusunu kullanın.',
+  roles_refusal_closed_here: 'Kaydetmek istediğiniz değişiklikte kapanan bölümler',
   roles_refusal_people: 'Kişiler',
   roles_refusal_rejected: 'Rol bu haliyle kaydedilemiyor.',
   roles_refusal_maybe_more: 'Başka bir engel daha olabilir; bu çözülünce görünür.',
@@ -386,6 +396,7 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
   roles_field_always_seen: 'Always shown',
   roles_field_platform: 'Filled in by the program',
   roles_field_listed: 'Changed by chosen roles only',
+  roles_field_needs_update: 'Tick “Change” for the table first',
   roles_field_last_writer:
     'This is the only role that can change the field; it cannot be taken out.',
   roles_fields_named_hint:
@@ -398,7 +409,7 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
   roles_field_updated_at: 'When it was last changed',
   roles_field_updated_by: 'Who changed it last',
   roles_field_parent: 'The record it belongs to',
-  roles_field_state: '{of}: state',
+  roles_field_state: '{of}: how it stands now',
   roles_field_holder: '{of}: who has it now',
   roles_field_submitted_by: '{of}: submitted by',
   roles_field_submitted_at: '{of}: submitted at',
@@ -406,6 +417,7 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
   roles_field_approved_at: '{of}: approved at',
 
   roles_unsaved: 'There are changes that are not saved.',
+  roles_new_unsaved: 'The new role is not saved yet.',
   roles_save: 'Save',
   roles_save_pending: 'Preparing the summary…',
   roles_discard: 'Drop the changes',
@@ -422,6 +434,7 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
   roles_name_too_long: 'The role name can be at most {n} characters.',
   roles_description_label: 'Description (optional)',
   roles_description_label_in: 'Description ({language}, optional)',
+  roles_description_first: 'Write the description here first, in your own language.',
   roles_description_too_long: 'The description can be at most {n} characters.',
   roles_party_label: 'Who is this role for?',
   roles_party_choose: 'Choose a party type',
@@ -450,8 +463,10 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
   roles_effect_saving: 'Saving…',
   roles_effect_loading: 'Updating the summary…',
   roles_effect_renamed: 'Its name was “{before}” and will be “{after}”.',
-  roles_effect_description_only:
-    'The description of the role “{role}”, or its name in another language, will change.',
+  roles_effect_renamed_in: 'Its {language} name: “{after}” instead of “{before}”.',
+  roles_effect_name_stays: 'Its {language} name stays: “{after}”.',
+  roles_effect_description_changes: 'Its description will change.',
+  roles_effect_description_goes: 'Its description will be removed in every language.',
   roles_effect_gained: 'Permissions it gains',
   roles_effect_lost: 'Permissions it loses',
   roles_effect_given: 'Permissions of the new role',
@@ -471,15 +486,19 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
   roles_effect_starts_hidden_hint:
     'Another role does not see these fields, so the new role starts without them. If it should see them, cancel and tick the field.',
   roles_effect_opens: '{type}: hidden fields that are now opened',
-  roles_effect_opens_new: '{type}: fields hidden from other roles that this one will see',
+  roles_effect_opens_new: '{type}: fields hidden from some roles that this one will see',
   roles_scope_effect_opens: '{type}: fields it will now see for all companies',
-  roles_effect_opens_hint: 'These fields are hidden from other roles. Make sure you mean it.',
+  roles_effect_opens_hint: 'Some roles do not see these fields. Make sure you mean it.',
+  roles_effect_opens_copied:
+    'Some roles do not see these fields. The role you copied does; if you do not want that, cancel and untick the field.',
   roles_effect_cannot_open:
     'This role will not be able to add records to these tables, because it cannot write a field that must be filled in:',
   roles_effect_dropped: 'Permissions left out of the copy, because you do not have them',
   roles_effect_duties_left: 'Duties that are not copied',
+  roles_effect_duties_left_hint:
+    'The new role cannot do these; the original role goes on doing them.',
   roles_effect_person_lists:
-    'The original role can be chosen as a person in these fields. A copy with changed boxes cannot be chosen there:',
+    'The original role can be chosen as a person in these fields. A copy whose boxes differ from it cannot be chosen there:',
   roles_effect_emptied: 'Places where nobody will be told any more:',
   roles_effect_filled:
     'Nobody could change these fields until now. While the role is alone there, it cannot be taken out again:',
@@ -546,6 +565,7 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
     'The role name was sent in a language the project no longer has. Reload the page and try again.',
   roles_wrong_too_much:
     'This role has more choices than can be sent at once. Choose fewer single fields: use the box of a group instead of the boxes of all its fields.',
+  roles_refusal_closed_here: 'Sections closed by the change you want to save',
   roles_refusal_people: 'People',
   roles_refusal_rejected: 'The role cannot be saved like this.',
   roles_refusal_maybe_more: 'There may be something else in the way; it shows once this is solved.',

@@ -148,6 +148,33 @@ test('a role with all its boxes fits the narrowest phone, each big enough for a 
   await expect(page.getByRole('button', { name: /^Kalite mühendisi / })).toBeFocused()
 })
 
+test('the bar for saving covers nothing that has the focus, on a low phone either', async ({
+  visitor,
+}) => {
+  const owner = await visitor({ viewport: { width: 320, height: 640 } })
+  const { page } = owner
+  await register(owner, person('Alçak Ekran Sahibi'))
+  const project = await openProject(owner, { account: 'Alçak Yapı', project: 'Alçak Proje' })
+  await page.goto(`/projects/${project.projectId}/roles`)
+  await page.getByRole('button', { name: /^Kalite mühendisi / }).click()
+  await button(card(page, 'Kalite mühendisi'), 'Kopyala').click()
+  await expect(page.getByRole('textbox', { name: 'Rolün adı', exact: true })).toBeFocused()
+  const underBar = (): Promise<string | null> =>
+    page.evaluate(() => {
+      const [focused, bar] = [document.activeElement, document.querySelector('.save-bar')]
+      if (focused === null || bar === null) throw new Error('nothing has the focus, or no bar')
+      if (bar.contains(focused)) return null
+      const covers = focused.getBoundingClientRect().bottom > bar.getBoundingClientRect().top + 1
+      return covers ? focused.outerHTML.slice(0, 120) : null
+    })
+  const covered = [await underBar()]
+  for (let step = 0; step < 25; step += 1) {
+    await page.keyboard.press('Tab')
+    covered.push(await underBar())
+  }
+  expect(covered.filter((one) => one !== null)).toEqual([])
+})
+
 test('an invitation can be made with the keyboard alone', async ({ visitor }) => {
   const owner = await visitor()
   const { page } = owner

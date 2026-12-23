@@ -29,6 +29,7 @@ export function RolesView(props: RolesViewProps): ReactElement {
   const listRef = useRef<HTMLDivElement>(null)
   const role = roles.roles.find(({ id }) => id === place) ?? roles.roles[0]
   const isNew = place === NEW && draft !== null
+  const open = isNew ? NEW : (role?.id ?? null)
   const closed =
     roles.projectStatus === 'archived'
       ? 'roles_project_archived'
@@ -68,11 +69,16 @@ export function RolesView(props: RolesViewProps): ReactElement {
           changes.ask({ kind: 'revert', patchId })
         }}
       />
-      <RefusalAlert {...wording} action={changes.action} />
+      <RefusalAlert
+        {...wording}
+        action={changes.action}
+        closedModules={page.closedHere(open)}
+        retry={changes.retry}
+      />
       <AlertBox lines={page.lostEdit ? [t('roles_role_gone')] : []} />
       <div className="roles" data-inside={inside}>
         <div ref={listRef} className="roles-list">
-          <RoleList {...props} open={isNew ? NEW : (role?.id ?? null)} />
+          <RoleList {...props} open={open} />
         </div>
         <div className="roles-open">
           {isNew ? (

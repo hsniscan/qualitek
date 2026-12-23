@@ -8,6 +8,7 @@ import {
   pathsOf,
   rightsOf,
   sees,
+  waitsForUpdate,
   withAction,
   withModule,
   withSeen,
@@ -94,6 +95,18 @@ describe('writing a field', () => {
     expect(closed(off)).toEqual([])
     const on = withWritten(off, 'doc', signed, { part: signed, on: true })
     expect(on.editable).toEqual({ doc: ['signed_on'] })
+  })
+
+  it('of a field with writers of its own waits for changing the records', () => {
+    const signed = fieldOf('signed_on')
+    const adding = withAction(checker, DOC, 'update', false)
+    expect(actionsOf(adding, 'doc')).toContain('create')
+    expect([writes(adding, 'doc', signed), waitsForUpdate(adding, 'doc', signed)]).toEqual([
+      ...[false, true],
+    ])
+    // Any other field is written when a record is added.
+    expect(writes(adding, 'doc', fieldOf('title'))).toBe(true)
+    expect(writes(withAction(adding, DOC, 'update', true), 'doc', signed)).toBe(true)
   })
 
   it('means seeing it too, and is nothing for what the platform fills in', () => {

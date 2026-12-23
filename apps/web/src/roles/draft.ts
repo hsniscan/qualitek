@@ -1,6 +1,6 @@
 import type { FieldsByType } from '../api/role-parts.ts'
 import type { ProjectRoles, RoleChange, RoleGrants } from '../api/roles-client.ts'
-import type { Giveable } from './giveable.ts'
+import { giveableOf, type Giveable } from './giveable.ts'
 import {
   actionsOf,
   hasModule,
@@ -10,7 +10,9 @@ import {
   withAction,
   withPaths,
   withSeen,
+  type Field,
   type PartyKindOfRole,
+  type RecordType,
   type Rights,
 } from './grants.ts'
 
@@ -36,6 +38,8 @@ export interface NewRole {
   readonly partyKind: PartyKindOfRole | null
   /** What the boxes said when the form was opened. */
   readonly start: Rights
+  /** A copy without some of what the role gives: the person does not have it. */
+  readonly isNarrower: boolean
   readonly rights: Rights
 }
 
@@ -94,29 +98,63 @@ const seenRecords = (records: RoleGrants['records']): RoleGrants['records'] =>
 
 /** Where the role names what it sees now; whether it does is not changed on this page. */
 const named = (
-  { was, now: mine }: RoleEdit,
+  all: FieldsByType,
   now: RoleGrants['visible_fields'],
 ): Pick<RoleGrants, 'visible_fields'> => {
   if (now === undefined) return {}
-  const all = mergedLists(was.grants.visible_fields, mine.grants.visible_fields, now)
   const lists = Object.keys(now).map((type) => [type, all[type] ?? []] as const)
   return { visible_fields: Object.fromEntries(lists) }
 }
 
 const changed = <T>(was: T, mine: T, now: T): T => (mine === was ? now : mine)
 
+type FieldList = 'hidden_fields' | 'readonly_fields' | 'visible_fields'
+
+/**
+ * A group one of the two has taken apart is taken apart in all three before they are merged: name by
+ * name, the parts that each of them closed would otherwise both be open again. A link is more than its
+ * parts: hidden or closed by its name it stays under it, and what somebody else opened in it is lost.
+ */
+function splitLists(
+  name: FieldList,
+  all: readonly [Rights, Rights, Rights],
+  types: readonly RecordType[],
+): readonly [FieldsByType, FieldsByType, FieldsByType] {
+  const lists = all.map(({ grants }) => grants[name] ?? {})
+  const isSplit = (type: string, { kind, parts }: Field): boolean =>
+    (name === 'visible_fields' || kind !== 'link') &&
+    lists.some((list) => parts.some(({ path }) => pathsOf(list, type).includes(path)))
+  const splits = new Map(
+    types.map(({ id, fields }) => [id, fields.filter((field) => isSplit(id, field))] as const),
+  )
+  const parted = (list: FieldsByType): FieldsByType =>
+    Object.fromEntries(
+      Object.entries(list).map(([type, paths]) => [
+        type,
+        paths.flatMap((path) => {
+          const field = splits.get(type)?.find((one) => one.path === path)
+          return field === undefined ? [path] : field.parts.map((part) => part.path)
+        }),
+      ]),
+    )
+  const [was = {}, mine = {}, now = {}] = lists.map(parted)
+  return [was, mine, now]
+}
+
 /** The rights as they are now, with what was changed here. */
-export function onTopOf(now: Rights, edit: RoleEdit): Rights {
+export function onTopOf(now: Rights, edit: RoleEdit, types: readonly RecordType[]): Rights {
   const { was, now: mine } = edit
   if (sameRights(was, now)) return mine
   const [a, b, c] = [was.grants, mine.grants, now.grants]
+  const fields = (name: FieldList): Record<string, string[]> =>
+    mergedLists(...splitLists(name, [was, mine, now], types))
   const grants: RoleGrants = {
     party_scope: changed(a.party_scope, b.party_scope, c.party_scope),
     modules: [...mergedList(a.modules, b.modules, c.modules)],
     records: seenRecords(mergedLists(a.records, b.records, c.records)),
-    hidden_fields: mergedLists(a.hidden_fields, b.hidden_fields, c.hidden_fields),
-    readonly_fields: mergedLists(a.readonly_fields, b.readonly_fields, c.readonly_fields),
-    ...named(edit, c.visible_fields),
+    hidden_fields: fields('hidden_fields'),
+    readonly_fields: fields('readonly_fields'),
+    ...named(fields('visible_fields'), c.visible_fields),
     definition: changed(a.definition, b.definition, c.definition),
     ai_spend: changed(a.ai_spend, b.ai_spend, c.ai_spend),
     manage_users: changed(
@@ -176,25 +214,31 @@ export function openedFields(rights: Rights, { startsHidden, types }: ProjectRol
 export const firstLanguage = (languages: readonly string[], reader: string): string =>
   languages.includes(reader) ? reader : (languages[0] ?? reader)
 
-/** Every language of the project has a name: one left empty gets the name that was typed. */
+/**
+ * Every language of the project has a name: one left empty gets the one typed first. Never the other
+ * way round: a description that was cleared would come back in another language.
+ */
 export function filledNames(
   names: Names,
   languages: readonly string[],
   first: string,
 ): Record<string, string> {
-  const typed = [first, ...languages].map((language) => (names[language] ?? '').trim())
-  const main = typed.find((name) => name !== '') ?? ''
+  const main = (names[first] ?? '').trim()
   return Object.fromEntries(
     languages.map((language) => {
       const own = (names[language] ?? '').trim()
-      return [language, own === '' ? main : own]
+      return [language, own === '' || main === '' ? main : own]
     }),
   )
 }
 
-/** A copy as it is goes out as one: it also gets the places outside the boxes (decision 0014, §13). */
-export const isPlainCopy = ({ from, start, rights }: NewRole): boolean =>
-  from !== null && sameRights(start, rights)
+/**
+ * A copy as it is goes out as one: it also gets the places outside the boxes (decision 0014, §13). The
+ * server copies the role as it is today, so today it has to be what the boxes say.
+ */
+export const isPlainCopy = ({ from, rights }: NewRole, roles: ProjectRoles): boolean =>
+  roles.roles.some(({ id }) => id === from) &&
+  sameRights(rights, copiedRights(roles, from ?? '', giveableOf(roles)))
 
 export function newRoleChange(
   draft: NewRole & { readonly partyKind: PartyKindOfRole },
@@ -206,7 +250,8 @@ export function newRoleChange(
     label: filledNames(draft.label, languages, first),
     description: filledNames(draft.description, languages, first),
   }
-  if (draft.from !== null && isPlainCopy(draft)) return { kind: 'copy', from: draft.from, ...names }
+  if (draft.from !== null && isPlainCopy(draft, roles))
+    return { kind: 'copy', from: draft.from, ...names }
   const { rights } = draft
   return {
     kind: 'create',
@@ -227,6 +272,7 @@ export function copiedRights(roles: ProjectRoles, source: string, giveable: Give
   const all = rightsOf(role)
   const { grants } = all
   const modules = grants.modules.filter(giveable.module)
+  const isOpen = ({ module }: RecordType): boolean => module === null || modules.includes(module)
   const powers = {
     definition:
       grants.definition === 'edit' && !giveable.power('definition_edit')
@@ -237,31 +283,40 @@ export function copiedRights(roles: ProjectRoles, source: string, giveable: Give
   }
   const start: Rights = { ...all, grants: { ...grants, modules, ...powers } }
   return roles.types.reduce((rights, type) => {
-    const actions = actionsOf(rights, type.id).filter((one) => !giveable.action(type.id, one))
+    const actions = actionsOf(rights, type.id).filter(
+      (one) => !giveable.action(type.id, one, isOpen(type)),
+    )
     const narrower = actions.reduce((r, one) => withAction(r, type, one, false), rights)
     return type.fields.reduce(
       (r, field) =>
         [field, ...field.parts].reduce((r2, part) => {
           if (!sees(r2, type.id, part)) return r2
           if (!giveable.seeing(type.id, part.path)) {
-            return withSeen(r2, type.id, field, { path: part.path, on: false })
+            const unseen = withSeen(r2, type.id, field, { path: part.path, on: false })
+            return notListed(unseen, type.id, part.path)
           }
-          if (giveable.writing(type.id, part.path)) return r2
+          // Of a group its parts are asked one by one: closed as a whole, it would hide that one of them
+          // is given all the same. A link is written by itself.
+          const isGroup = part === field && field.kind !== 'link' && field.parts.length > 0
+          if (isGroup || giveable.writing(type.id, part.path)) return r2
           return part.writers === 'listed'
-            ? {
-                ...r2,
-                editable: withPaths(
-                  r2.editable,
-                  type.id,
-                  pathsOf(r2.editable, type.id).filter((path) => path !== part.path),
-                ),
-              }
+            ? notListed(r2, type.id, part.path)
             : closedFor(r2, type.id, part.path)
         }, r),
       narrower,
     )
   }, start)
 }
+
+/** Out of the field's own list of writers. */
+const notListed = (rights: Rights, type: string, path: string): Rights => ({
+  ...rights,
+  editable: withPaths(
+    rights.editable,
+    type,
+    pathsOf(rights.editable, type).filter((one) => one !== path),
+  ),
+})
 
 function closedFor(rights: Rights, type: string, path: string): Rights {
   const { grants } = rights

@@ -4,6 +4,7 @@ import { shareOf, type Share } from './closing.ts'
 import {
   namesWhatIsSeen,
   sees,
+  waitsForUpdate,
   withSeen,
   withWritten,
   writes,
@@ -102,6 +103,7 @@ function FieldRow(props: FieldRowProps): ReactElement {
   const name = part === field ? names.fieldPart(part) : names.field(type.id, part.path)
   const infoId = `field-${type.id}-${part.path}`
   const written = shareWritten(props)
+  const waits = waitsForUpdate(rights, type.id, part)
   const last = closing.lastWriter(type.id, part.path) && written === 'all'
   // A group whose parts are all filled in by the program has nothing to change either.
   const isPlatform = isFilledIn(part)
@@ -109,7 +111,13 @@ function FieldRow(props: FieldRowProps): ReactElement {
     part.alwaysSeen ? t('roles_field_always_seen') : null,
     isPlatform && canWrite ? t('roles_field_platform') : null,
     part.writers === 'listed' && canWrite
-      ? t(last ? 'roles_field_last_writer' : 'roles_field_listed')
+      ? t(
+          waits
+            ? 'roles_field_needs_update'
+            : last
+              ? 'roles_field_last_writer'
+              : 'roles_field_listed',
+        )
       : null,
   ].filter((text) => text !== null)
   const about = info.length === 0 ? undefined : infoId
@@ -141,7 +149,9 @@ function FieldRow(props: FieldRowProps): ReactElement {
           label={null}
           name={t('roles_field_box_written', { field: name })}
           share={written}
-          closedBy={closing.all ?? (last ? infoId : closing.writing(type.id, part) ? reason : null)}
+          closedBy={
+            closing.all ?? (waits || last ? infoId : closing.writing(type.id, part) ? reason : null)
+          }
           describedBy={about}
           onChange={(on) => {
             onRights(withWritten(rights, type.id, field, { part, on }))

@@ -1,11 +1,11 @@
 import { act } from 'react'
 import type { ProjectRoles, RoleChangeInput } from '../api/roles-client.ts'
-import { bodies, buttonIn } from '../people/test-support.ts'
+import { messages, type Locale } from '../messages.ts'
+import { bodies, buttonIn, openDialog } from '../people/test-support.ts'
 import { projectRolesPath } from '../routing/routing.ts'
 import { PROJECT_1, installedAnswer } from '../test/fixtures.ts'
 import { click, fakeApi, mountApp, ok, user, type FakeApi, type Handler } from '../test/harness.tsx'
-import { projectRoles } from '../test/roles-fixtures.ts'
-import type { Locale } from '../messages.ts'
+import { CHECKER_ROLE, projectRoles } from '../test/roles-fixtures.ts'
 
 // What the tests of the "Roles" page share. All made up (rule 9).
 
@@ -101,4 +101,20 @@ export const choose = (select: HTMLSelectElement, value: string): void => {
     select.value = value
     select.dispatchEvent(new Event('change', { bubbles: true }))
   })
+}
+
+const tr = messages.tr
+export const save = tr.roles_save
+export const agree = (): Promise<void> =>
+  click(buttonIn(openDialog(), tr.roles_effect_confirm_save))
+/** Everything the open question says. */
+export const words = (): string => openDialog().textContent
+/** The box for files is taken from the documents. */
+export async function closeFiles(): Promise<void> {
+  await unfold('Saha: tablolar')
+  await click(box(tr.roles_action_export, 'Belge'))
+}
+export const withoutFiles = {
+  ...CHECKER_ROLE.grants.records,
+  doc: ['read', 'create', 'update'],
 }

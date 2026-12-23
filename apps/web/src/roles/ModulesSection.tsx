@@ -132,7 +132,8 @@ function ModuleRow(props: ModuleRowProps): ReactElement {
       ? t('roles_module_no_tables')
       : t('roles_module_summary', { n: seen, all: own.length })
   const press = (on: boolean): void => {
-    const readable = own.filter(({ id }) => !closing.action(id, 'read'))
+    const opened = withModule(rights, module, on)
+    const readable = own.filter((type) => !closing.action(type, 'read', opened))
     onRights(withModule(rights, module, on, readable))
     if (on && own.length > 0) props.onOpen()
   }

@@ -19,8 +19,11 @@ import {
   user,
 } from '../test/harness.tsx'
 import {
+  DOC,
+  field,
   lastChange,
   managerRoles,
+  part,
   projectRoles,
   readerRoles,
   roleDetails,
@@ -90,7 +93,7 @@ describe('the account owner', () => {
       await unfold('Belge')
       expect(text(), name).not.toMatch(IDS)
     }
-    expect(text()).toContain('Belge akışı: durumu')
+    expect(text()).toContain('Belge akışı: şu anki hali')
     expect(text()).toContain('Kaydın açılma zamanı')
   })
 
@@ -150,6 +153,26 @@ describe('the account owner', () => {
     const last = box('İmza tarihi: değiştirme')
     expect(isClosed(last)).toBe(true)
     expect(describedBy(last)).toContain(tr.roles_field_last_writer)
+  })
+
+  it('knows the only writer of a field inside a group as well', async () => {
+    const grade = part('sides.grade', 'Kalite', { writers: 'listed' })
+    const sides = field('sides', 'Malzeme', {
+      kind: 'group',
+      parts: [grade, part('sides.heat', 'Döküm numarası', { writers: 'listed' })],
+    })
+    const at = '/record_types/doc/field_groups/sides/fields/grade/editable_by'
+    const role = roleDetails({
+      editableFields: { doc: ['sides.grade', 'sides.heat'] },
+      held: [{ kind: 'edit', at, labels: [], reason: 'last_role' }],
+    })
+    await openRoles({
+      roles: projectRoles({ roles: [role], types: [{ ...DOC, fields: [sides] }] }),
+    })
+    await unfold('Saha: tablolar')
+    await unfold('Belge')
+    expect(isClosed(box('Malzeme › Kalite: değiştirme'))).toBe(true)
+    expect(isClosed(box('Malzeme › Döküm numarası: değiştirme'))).toBe(false)
   })
 
   it('is told before the first change what it ends, and afterwards what was done last', async () => {
@@ -218,6 +241,58 @@ describe('a project manager', () => {
     // The role has it already: it is not given.
     const files = box(tr.roles_action_export, 'Kalem')
     expect([files.checked, isClosed(files)]).toEqual([true, false])
+    await click(files)
+    await click(files)
+    expect(files.checked).toBe(true)
+  })
+
+  it('finds every box closed that they could not give: an action, seeing, writing', async () => {
+    const plain = roleDetails()
+    const role = {
+      ...plain,
+      grants: {
+        ...plain.grants,
+        records: { ...plain.grants.records, item: ['read' as const] },
+        hidden_fields: { doc: ['secret'] },
+        readonly_fields: { doc: ['title'] },
+      },
+    }
+    const roles = managerRoles({
+      roles: [role],
+      cannotGive: [
+        { kind: 'record', type: 'item', action: 'export', module: true },
+        { kind: 'field', type: 'doc', action: 'read', path: 'secret' },
+        { kind: 'field', type: 'doc', action: 'update', path: 'title' },
+      ],
+    })
+    await openRoles({ roles })
+    await unfold('Saha: tablolar')
+    await unfold('Belge')
+    for (const closed of [
+      box(tr.roles_action_export, 'Kalem'),
+      box('Kimlik belgesi: görme'),
+      box('Başlık: değiştirme'),
+    ]) {
+      expect([closed.checked, isClosed(closed)]).toEqual([false, true])
+      expect(describedBy(closed)).toContain(tr.roles_cannot_give)
+      await click(closed)
+      expect(closed.checked).toBe(false)
+    }
+    expect(isClosed(box(tr.roles_action_create, 'Kalem'))).toBe(false)
+  })
+
+  it('can give the name in linked records where only the open table is not theirs', async () => {
+    const right = { kind: 'record', type: 'note', action: 'read' } as const
+    const plain = roleDetails()
+    const { doc = [] } = plain.grants.records
+    const role = { ...plain, grants: { ...plain.grants, modules: ['area'], records: { doc } } }
+    const linked = async (...modules: readonly boolean[]): Promise<HTMLInputElement> => {
+      const cannotGive = modules.map((module) => ({ ...right, module }))
+      await openRoles({ roles: managerRoles({ roles: [role], cannotGive }) })
+      await unfold('Depo: tablolar')
+      return box(tr.roles_action_linked, 'Not')
+    }
+    expect(isClosed(await linked(true))).toBe(false)
   })
 })
 

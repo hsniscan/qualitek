@@ -115,8 +115,13 @@ export function withSeen(
 export function writes(rights: Rights, type: string, field: FieldPart): boolean {
   if (field.writers === 'platform' || !sees(rights, type, field)) return false
   if (covers(pathsOf(rights.grants.readonly_fields, type), field.path)) return false
-  return field.writers === 'role' || pathsOf(rights.editable, type).includes(field.path)
+  if (field.writers === 'role') return true
+  return !waitsForUpdate(rights, type, field) && pathsOf(rights.editable, type).includes(field.path)
 }
+
+/** Only a role that changes the records can be in the field's own list of writers. */
+export const waitsForUpdate = (rights: Rights, type: string, { writers }: FieldPart): boolean =>
+  writers === 'listed' && !actionsOf(rights, type).includes('update')
 
 export function withWritten(
   rights: Rights,

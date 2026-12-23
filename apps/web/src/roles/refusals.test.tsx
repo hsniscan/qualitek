@@ -77,6 +77,26 @@ describe('every refusal', () => {
   })
 })
 
+describe('a module somebody needs', () => {
+  it('names the modules that were closed in the same change', async () => {
+    const problem = {
+      code: 'role_without_module',
+      where: 'workflows.doc_flow.steps.sign.approve_roles',
+      labels: [label('İmza')],
+    }
+    await openRoles({
+      routes: { [CHANGE]: fail(422, 'role_rejected', { problems: [problem] }) },
+    })
+    await click(box('Depo'))
+    await press(tr.roles_save)
+    expect(focusedAlertText()).toContain(`${tr.roles_refusal_closed_here}Depo`)
+    await click(box('Depo'))
+    await click(box(tr.roles_scope_own))
+    await press(tr.roles_save)
+    expect(focusedAlertText()).not.toContain(tr.roles_refusal_closed_here)
+  })
+})
+
 describe('what a refusal is about', () => {
   it('a permission the person does not have, by name', () => {
     const rights = [

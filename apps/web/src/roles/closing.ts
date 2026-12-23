@@ -20,7 +20,7 @@ export interface Closing {
   readonly all: string | null
   readonly power: (power: Power) => boolean
   readonly module: (module: string) => boolean
-  readonly action: (type: string, action: RecordAction) => boolean
+  readonly action: (type: RecordType, action: RecordAction, rights: Rights) => boolean
   readonly writing: (type: string, field: FieldPart) => boolean
   readonly seeing: (type: string, field: FieldPart) => boolean
   /** The role is the only one in the field's own list of writers: it cannot leave it. */
@@ -58,8 +58,12 @@ export function closingOf(
     all: locked,
     power: (power) => !giveable.power(power) && !has[power],
     module: (module) => !giveable.module(module) && !hasModule(start, module),
-    action: (type, action) =>
-      !giveable.action(type, action) && !actionsOf(start, type).includes(action),
+    action: ({ id, module }, action, rights) => {
+      const isOpen = hasModule(rights, module)
+      const had = actionsOf(start, id).includes(action) && (!isOpen || hasModule(start, module))
+      // What is on, by a module that was opened here, can be turned off all the same.
+      return !giveable.action(id, action, isOpen) && !had && !actionsOf(rights, id).includes(action)
+    },
     writing: (type, field) => !giveable.writing(type, field.path) && !writes(start, type, field),
     seeing: (type, field) => !giveable.seeing(type, field.path) && !sees(start, type, field),
     lastWriter: (type, path) => last.has(`${type} ${path}`),
@@ -82,9 +86,9 @@ export const bulkTypes = (
   closing: Closing,
 ): readonly RecordType[] =>
   types.filter(
-    ({ id, module, actions }) =>
-      actions.includes(action) &&
-      hasModule(rights, module) &&
-      actionsOf(rights, id).includes('read') &&
-      !closing.action(id, action),
+    (type) =>
+      type.actions.includes(action) &&
+      hasModule(rights, type.module) &&
+      actionsOf(rights, type.id).includes('read') &&
+      !closing.action(type, action, rights),
   )

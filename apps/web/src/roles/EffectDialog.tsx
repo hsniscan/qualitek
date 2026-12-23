@@ -61,7 +61,7 @@ export function EffectDialog(props: EffectDialogProps): ReactElement {
             roleRefusal: { people: problem.people },
           },
           wording,
-          kind === 'revert',
+          { reverting: kind === 'revert' },
         )
   const confirm =
     kind === 'remove'

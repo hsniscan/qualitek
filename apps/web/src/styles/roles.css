@@ -51,7 +51,8 @@
   margin: 0;
 }
 
-.role-alert > .effect-lines {
+.role-alert > .effect-lines,
+.role-alert > .button-secondary {
   margin-top: var(--space-2);
 }
 
@@ -128,6 +129,12 @@
   .roles-list {
     position: sticky;
     top: var(--space-4);
+  }
+
+  /* Fifty roles are longer than the window: the last ones are reached without the end of the page. */
+  .role-items {
+    max-height: calc(100vh - 2 * var(--space-4));
+    overflow-y: auto;
   }
 
   .role-item[aria-current] {
@@ -422,6 +429,20 @@
 }
 
 /* ---- Saving ---- */
+/* Whatever takes the focus stops above the bar, not under it. */
+html:has(.save-bar) {
+  scroll-padding-bottom: 96px;
+}
+
+.role-busy {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.role-busy > * {
+  pointer-events: none;
+}
+
 .save-bar {
   position: sticky;
   bottom: var(--space-3);
@@ -520,6 +541,26 @@
 }
 
 @media (width < 600px) {
+  /* One line: on a low phone the bar must leave room for what is typed. */
+  .save-bar {
+    flex-wrap: nowrap;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .save-bar > p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .save-bar-actions {
+    flex: 1;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+
   .fields {
     --field-column: 72px;
   }

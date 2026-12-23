@@ -26,7 +26,8 @@ export function TypeRights(props: TypeRightsProps): ReactElement {
   const now = actionsOf(rights, type.id)
   // In a closed module the other actions mean nothing; they are kept for the day it is opened.
   const actions: readonly RecordAction[] = isOn ? type.actions : ['read']
-  const cannot = closing.all === null && actions.some((action) => closing.action(type.id, action))
+  const cannot =
+    closing.all === null && actions.some((action) => closing.action(type, action, rights))
   const hasFields = isOn && now.includes('read')
   const { hidden, readOnly } = countFields(rights, type)
   return (
@@ -40,7 +41,7 @@ export function TypeRights(props: TypeRightsProps): ReactElement {
             key={action}
             label={t(isOn ? ACTION_KEY[action] : 'roles_action_linked')}
             share={shareOf(now.includes(action) ? 1 : 0, 1)}
-            closedBy={closing.all ?? (closing.action(type.id, action) ? reason : null)}
+            closedBy={closing.all ?? (closing.action(type, action, rights) ? reason : null)}
             onChange={(on) => {
               onRights(withAction(rights, type, action, on))
             }}
