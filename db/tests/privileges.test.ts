@@ -54,7 +54,7 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   definition_version: [],
   definition_patch: ['result_version_id', 'status', 'impact', 'decided_by', 'decided_at'],
   package: ['key', 'version', 'kind', 'title', 'document'],
-  // request_id and actor_party_id are missing on purpose: given once, with the row (0026).
+  // request_id, actor_party_id and definition_version_id are missing on purpose: given once, with the row (0026).
   operation: ['summary', 'record_count'],
   record: [
     'key',

@@ -314,6 +314,7 @@ Kabul:
 - [ ] Yedeklenip yeni projeye yüklenen proje, kayıt sayıları, bağlantılar ve geçmiş bakımından özgünüyle aynıdır (otomatik karşılaştırma testi).
 - [ ] Bozulmuş ya da eksik paket yüklenmez ve nedeni söylenir.
 - [ ] Geri yükleme mevcut bir projenin üstüne yazmaz.
+- [ ] Geçmişin sırası yedekten numarasıyla alınmaz: satırlar eski `seq` sırasıyla eklenir, numarayı veri tabanı verir ve sayaca dokunulmaz. Test, yüklenen projenin geçmişinin aynı sırada okunduğunu ve aynı veri tabanındaki başka bir projede yükleme sırasında ve sonrasında yazılan değişikliklerin sırasının bozulmadığını gösterir (`db/migrations/README.md`).
 - [ ] Onayı geri alınıp sonra başka taraf adına yeniden onaylanmış kayıt yedekten yüklenir; noktası onaylandıktan sonra reddedilmiş deneme de. Deneme önce `submitted` olarak eklenir, sonra noktaları, en son kararı güncellemeyle yazılır; denemeler arasında karar zamanı sırası geçerlidir, eşit zamanda geri alma öndedir (karar 0014, "Bilinen sınırlar").
 
 ## İş 10: Faz 1 kabulü

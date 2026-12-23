@@ -207,15 +207,23 @@ export async function writeChange(
       user.id,
     ],
   )
+  // An undoing names an operation of this project; one forged to undo a patch of another project
+  // names the last that is not undone.
   await client.query(
-    `insert into operation (account_id, project_id, kind, actor_id, source_ref, created_by)
-     values ($1, $2, $3, $4, $5, $4)`,
+    `insert into operation (account_id, project_id, kind, actor_id, source_ref, created_by,
+                            reverts_operation_id)
+     values ($1, $2, $3, $4, $5, $4,
+             (select o.id from operation o
+               where o.project_id = $2 and $6::text is not null
+                 and not exists (select 1 from operation u where u.reverts_operation_id = o.id)
+               order by (o.source_ref = $6) is true desc, o.id desc limit 1))`,
     [
       at.accountId,
       at.projectId,
       status === 'reverted' ? 'revert' : 'definition_change',
       user.id,
       `definition_patch:${patchId}`,
+      status === 'reverted' ? `definition_patch:${form.reverts ?? ''}` : null,
     ],
   )
   return { patchId, versionId, baseId }

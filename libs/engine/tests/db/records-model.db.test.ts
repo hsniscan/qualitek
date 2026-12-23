@@ -124,6 +124,8 @@ const valuesOf = (place: ChangePlace): readonly [unknown, unknown] => {
       return [null, { id: randomUUID(), position: 0 }]
     case 'row':
       return [null, { id: place.rowId, position: 0 }]
+    case 'assignment':
+      return [null, randomUUID()]
     default:
       return [null, 'a']
   }
@@ -184,7 +186,7 @@ describe('where a change happened, in the database', () => {
       const ids = await changeable(tx)
       for (const [what, columns] of noPlaces(ids))
         expect(await insert(tx, ids, columns, ['a', 'b']), what).toMatch(
-          /^record_change_(?:path|member)$/u,
+          /^record_change_(?:path|member|party)$/u,
         )
     })
   })
@@ -196,10 +198,13 @@ describe('where a change happened, in the database', () => {
         // no uuid: the column itself does not take it
         if (columns.linkId === 'k1') continue
         // values that belong to the path, so that only what stands beside it is wrong
-        const value = { id: columns.item ?? 'a', position: 0 }
+        const row = { id: columns.item ?? randomUUID(), position: 0 }
+        const value = columns.path === '@assigned_party' ? randomUUID() : row
         const values = { '@created': [null, true], '@deleted': [false, true] }[columns.path]
         const [before = null, after = null] = values ?? [null, value]
-        expect(await insert(tx, ids, columns, [before, after]), what).toBe('record_change_place')
+        const answer = await insert(tx, ids, columns, [before, after])
+        // the id in the value of a table row has to be its item as well, and that is asked first
+        expect(answer, what).toMatch(/^record_change_(?:place|member)$/u)
       }
     })
   })

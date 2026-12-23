@@ -46,17 +46,22 @@ alter table record_change
 drop index record_change_record_changed;
 create unique index record_change_record_seq on record_change (record_id, seq);
 
--- "by default" lets the owner load a backup in its order. The application role gives no seq of its
--- own: it may insert the other columns, by name. A column added later needs its own grant.
+-- The application role gives no seq of its own ("always" would not keep it from that, an insert can
+-- override it): it may insert the other columns, by name. A column added later needs its own grant.
+-- A backup is loaded in the order of its numbers but without them, and the counter is never set: it
+-- is one for all projects, and set back it would turn the history of the others round.
 revoke insert on record_change from qualitek_app_access;
 grant insert (id, account_id, project_id, operation_id, record_id, record_type, path, item, link_id,
               old_value, new_value, by_engine, changed_at, created_at, created_by)
   on record_change to qualitek_app_access;
 
 -- 2. The form, asked of every row because a wrong one could never be put right.
-alter table record_link add constraint record_link_id_project_id_key unique (id, project_id);
+-- link_id is a link of the record itself: from_id never changes, and a link is written in the history
+-- of the record it starts from. One of another record would be brought back by whoever may undo here.
+alter table record_link add constraint record_link_id_from_id_project_id_key
+  unique (id, from_id, project_id);
 alter table record_change
-  add foreign key (link_id, project_id) references record_link (id, project_id),
+  add foreign key (link_id, record_id, project_id) references record_link (id, from_id, project_id),
   add constraint record_change_path check (
     path collate "C" ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$'
     or path in ('@created', '@deleted', '@assigned_party')),
@@ -91,29 +96,52 @@ alter table record_change
       else true
     end, false)),
   -- A link or a table row that was added, went or was moved: { id, position }, with one side empty
-  -- unless it was moved. The id is that of the linked record, or of the table row: its item again.
+  -- unless it was moved; then it is the same one on both. The id is that of the linked record, or of
+  -- the table row: its item again.
   add constraint record_change_member check (
     case
       when path like '@%' or (item is null and link_id is null)
            or (path like '%.%' and (item is null or link_id is null)) then true
-      else num_nonnulls(old_value, new_value) > 0
-           and coalesce(old_value ?& array['id', 'position'], true)
-           and coalesce(new_value ?& array['id', 'position'], true)
-           and (link_id is not null
-                or (coalesce(old_value ->> 'id', item) = item
-                    and coalesce(new_value ->> 'id', item) = item))
-    end);
+      else (old_value is null or coalesce(
+              jsonb_typeof(old_value) = 'object' and jsonb_typeof(old_value -> 'position') = 'number'
+              and old_value ->> 'id' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', false))
+           and (new_value is null or coalesce(
+              jsonb_typeof(new_value) = 'object' and jsonb_typeof(new_value -> 'position') = 'number'
+              and new_value ->> 'id' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', false))
+           and coalesce(old_value ->> 'id' = new_value ->> 'id', true)
+           and (link_id is not null or coalesce(old_value ->> 'id', new_value ->> 'id') = item)
+    end),
+  -- Who was given the work, or whose work ended: the id of a party.
+  add constraint record_change_party check (
+    path <> '@assigned_party'
+    or coalesce(coalesce(old_value, new_value) #>> '{}'
+                ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', false)),
+  -- A row that says nothing changed would be counted and undone as if something had.
+  add constraint record_change_changed check (old_value is distinct from new_value);
 
 -- 3. An operation is asked for once (request_id is made by the client: the same request again gets
 -- the answer of the first) and undone at most once. actor_party_id is the company the person worked
--- for that day, as record.created_party_id is: today's membership may say another one. All three are
--- given with the INSERT; the application may update none of them. An empty actor_party_id means on an
+-- for that day, as record.created_party_id is: today's membership may say another one.
+-- definition_version_id is the version the records were written under: it says what a value meant that
+-- day (the label of an option, the type of a field), and record.definition_version_id is overwritten by
+-- the next write. All four are given with the INSERT; the application may update none of them. An empty actor_party_id means on an
 -- operation on records that the person had no party, on every other kind that it was not asked:
--- those never fill it. The rows that are there today are all of the second sort and stay empty.
+-- those never fill it. An empty definition_version_id means that the operation wrote no record: a
+-- change of the definition names its versions in its patch. The rows that are there today are all of
+-- the second sort and stay empty.
 alter table operation
   add column request_id uuid,
   add column actor_party_id uuid,
-  add foreign key (actor_party_id, project_id) references party (id, project_id);
+  add column definition_version_id uuid,
+  add foreign key (actor_party_id, project_id) references party (id, project_id),
+  add foreign key (definition_version_id, project_id)
+    references definition_version (id, project_id),
+  -- An undoing says what it undoes, nothing else says so, and nothing undoes itself.
+  add constraint operation_undoes check (
+    (kind = 'revert') = (reverts_operation_id is not null)
+    and reverts_operation_id is distinct from id),
+  add constraint operation_party_of_records check (
+    actor_party_id is null or kind not in ('membership', 'definition_change'));
 create unique index operation_request_once on operation (project_id, actor_id, request_id)
   where request_id is not null;
 create unique index operation_reverted_once on operation (reverts_operation_id)
