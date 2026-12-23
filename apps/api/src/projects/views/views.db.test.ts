@@ -113,7 +113,7 @@ describe('a table', () => {
   it('has its columns in the order of the view, whatever the database makes of the keys', async () => {
     const { columns, saved } = await tableOf(place)
     const paths = columns.map(({ path }) => path)
-    expect(paths).toHaveLength(103)
+    expect(paths).toHaveLength(105)
     expect(paths.slice(0, 7)).toEqual([
       ...['company', 'area', 'line', 'iso', 'iso.revision', 'spool', 'weld_no'],
     ])

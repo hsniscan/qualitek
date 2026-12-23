@@ -39,7 +39,7 @@ Satırın solunda **hangi kaynaklar**, sağında **her yöntemin oranı** durur.
 
 - **Her yöntemde yüksek oran geçer.** Bir kural yalnız VT %100, öteki yalnız RT %10 diyorsa kaynak ikisini de alır. İkisi de RT yazıyorsa yükseği alınır ve kaynağın grubu o kuraldır; oranlar eşitse küçük numara.
 - Pencere, ortak kaynağı olabilecek kuralları yazarken söyler, engellemez. Söz `lookup.match` ölçütlerinden çıkar, ayrı bir tanım özelliği yoktur: iki satır her ölçütte aynı kayda uyabiliyorsa ortaktır (motorda `canFitOne`). Cümle geneldir, kaynak demez: "NDT-001 ve NDT-002 ile ortak kayıtlar olabilir. Böyle bir kayıtta her değerin yükseği geçer." En çok beş numara yazılır, kalanı sayılır. Kişi yalnız gördüğü satırları duyar; ölçütlerden biri ona kapalıysa ya da tabloda 1.000'den çok satır varsa söz söylenmez. En azı en çoğundan büyük olan ya da hiç oranı olmayan kural pencereden kaydedilmez; tablodan ya da Excel'den böyle girilmişse satırda uyarı durur.
-- **Kural uymayan** yöntemde NDT oranı **boş** kalır, 0 yazılmaz. Weld log'da "Kuralı olmayan kaynaklar" hazır süzgeci onları toplar. VT ayrıdır: kural yoksa %100 kalır (0022 §7).
+- **Kural uymayan** yöntemde NDT oranı **boş** kalır, 0 yazılmaz. Weld log'da "Kuralı olmayan kaynaklar" hazır süzgeci onları toplar. VT ayrıdır: kural yoksa %100 kalır ve kural numarası (`vt_rule`) boştur (0022 §7).
 - RT, UT ve PAUT'un birbirinin yerine geçmesi kuralı değil **sayımı** etkiler; 0022'deki gibi kalır.
 
 **Eşitlikte ve kuralın numarasında** (tanım dilinde kural tablosunun denetimi, 23 Aralık 2026): değer aynıysa sonuç aynıdır, kazanan satır anahtar sırasında ilk gelendir ("küçük numara"). Oranı veren kuralın numarasını `set` işleminin `row` eki yazar: `"row": { "{method}.group_rule": "rule_no" }`. Her yöntem kendi kazananını taşır. Motor alan adını bilemeyeceği için (kural 1) numaranın nereye yazılacağı tanımda durur. Vazgeçilen: numarayı ve gruplamayı 1.4.0'dan sonraya bırakmak; kurulu proje yükselmediği için geç kalınırdı. Kesin kural `docs/03`, "Hangi satır sayılır". Kuralı çalıştıran kod Faz 2'dedir.
@@ -80,15 +80,18 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
   { "field": "fluid_code",   "in": "fluid_codes" } ] },
 "do": [ { "set": "{method}.group_rate", "to": "lookup.{method}.percent",
           "row": { "{method}.group_rule": "rule_no" } },
-        { "set": "vt_rate", "to": "lookup.vt_rate" } ]
+        { "set": "vt_rate", "to": "lookup.vt_rate", "row": { "vt_rule": "rule_no" } } ]
 ```
 
 - Şemada: `match` biçimleri; `prefer` (her yazılan değer için ayrı sorulur, boş değer aday değildir); `lookup.{method}` yolu; `empty_label`, `reads_as`, seçeneğin kısa adı. İki doğrulayıcı ve `docs/03` ile birlikte.
 - `ndt_rule`: yukarıdaki alanlar; oranlar `ndt_methods` üstünde alan grubu (`rates`), VT ayrı alan; anahtar `rule_no`. `ndt_rule_import` yeni sütunlara göre yazılır. Kuralın `on` listesi her ölçütün değişmesini sayar.
 - **Denendi:** alanlar geçici bir tanımda yazıldı. Kayıt modeli türü yazılabilir buldu, sayfanın tanımı bütün sütunları verdi. Doğrulayıcının itirazı yalnız `ndt_requirement` kuralının `lookup` yazımınaydı. Şema eki, `empty_label` ve `reads_as` ile birlikte NK-1'de yazıldı ve uydurma bir kural tablosuyla sınandı; paketin alanları 1.4.0 ile gelir.
 - **1.4.0'da yazılan** (24 Aralık 2026):
-  - `ndt_methods`: `pt` yerine `mt_pt`, yeni `ut`; sıra pencereninkidir (MT/PT, RT, UT, PAUT, PMI, ferrit, ısıl işlem, sertlik) ve her yöntemin kısa adı vardır. Kaynak tiplerinin de kısa adı vardır.
-  - Kaynakta `requirement_percent` yerine `group_rate`, yanında `group_rule`, ayrıca `vt_rate` (varsayılan 100). İki oranı kalite ve kaynak mühendisi yazar; kuralın numarasını hiç kimse elle yazmaz (`editable_by: []`).
+  - `ndt_methods`: `pt` yerine `mt_pt`, yeni `ut`; sıra pencereninkidir (MT/PT, RT, UT, PAUT, PMI, ferrit, ısıl işlem, sertlik) ve her yöntemin kısa adı vardır. Kaynak tiplerinin de kısa adı vardır; "Other" tipininki Türkçede "Diğer"dir, çünkü cümlenin içinde geçer.
+  - Kaynakta `requirement_percent` yerine `group_rate`, yanında `group_rule`, ayrıca `vt_rate` (varsayılan 100) ve onun kuralı `vt_rule`. İki oranı kalite ve kaynak mühendisi yazar; kuralın numarasını hiç kimse elle yazmaz (`editable_by: []`).
+  - **Oranı kural değil başka bir iş yazınca numara boşalır.** Ceza (`penalty_mark_weld`) ve ilk üretim (`welder_first_production_rt`) kuralları RT oranını 100 yapar ve `rt.group_rule` alanını boşaltır. Kalsaydı kaynakta "NDT-003, %100" görünür, NK-4 de oranı kuralın sayıp geri çekerdi.
+  - **MT mi, PT mi:** NDT talebinde ve raporunda isteğe bağlı `technique` (MT ya da PT), yalnız yöntem MT/PT iken. Talep formunda da yazar. Kaynakta son rapordan gelir (`mt_pt.technique`).
+  - **Çap üç basamaklıdır** (`decimals: 3`): 1/8 ve 3/8 inç yazılabilsin diye. Kuralın iki ucu, kaynak, izometri ve çizimden okunan taslak aynıdır.
   - **LET'te çap:** ayrı alan yoktur. Kaynağın `size_inch` alanı LET'te branşın çapıdır; bunu alanın ve kuraldaki iki ucun yardım metni söyler.
   - **"Kuralı olmayan kaynaklar":** hiçbir yöntemde kural numarası olmayan kaynaklar. VT ayrı olduğu için sayılmaz.
   - `ndt_rule_form`: ölçütler ve ilk beş yöntem açık; "Öteki yöntemler" ve "Not ekle" katlı gelir (`folded`; kuralları `docs/03`, "Katlı gelen bölüm").
@@ -125,7 +128,10 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 - Yalnız `lookup` ile bulduğu değeri yazan kuralları çalıştırır; koşul, adım ve engelleme kuralları Faz 2'de kalır. "Kurallar çalışıyor" bilgisi (`RUNS.rules`) bunun için ikiye ayrılır.
 - **Yeni açılan ya da ölçütü değişen kaynakta** oran aynı işlemde yazılır (`by_engine`).
 - **Kural eklenince, değişince, silinince** duran kaynaklar kendiliğinden değişmez, sorulur: "340 kaynağın NDT oranı değişecek. Uygulansın mı?" Uygulama tek işlemdir ve geri alınır.
-- Elle ya da Excel'den yazılmış oranın (kural numarası boş) üstüne **yazılmaz**; önizleme onları ayrıca sayar.
+- Elle ya da Excel'den yazılmış oranın (dolu oran, boş kural numarası) üstüne **yazılmaz**; önizleme onları ayrıca sayar.
+- **VT'de boş numara tek başına "elle yazılmış" demek değildir.** Her yeni kaynak VT %100 ve boş numarayla doğar; öyle sayılsaydı VT kuralı hiçbir kaynağa uygulanmazdı. Ayrımı geçmiş yapar: varsayılanın yazdığı değer `by_engine` taşır, kişinin yazdığı taşımaz. Son yazanı motor olan ve numarası boş olan VT oranına kural yazabilir.
+- **VT kuralı artık uymuyorsa** oran boşalmaz, varsayılanına (%100) döner ve `vt_rule` boşalır. Öteki yöntemlerde oran da numara da boşalır.
+- **Kişi oranı değiştirince** kuralın numarasını aynı işlemde motor boşaltır (VT dahil), çünkü alan kişiye kapalıdır. Hücreye yazma (6-3), form ve Excel aynı yoldan geçer. Hangi numaranın hangi orana ait olduğunu `row` söyler; motorda alan adı yazılmaz.
 - Önizlemedeki adet bütün projenin adedidir: yalnız kapsamı `all` olan role söylenir.
 - **Sınır:** geri alma bugün 10.000 kayıttır (karar 0019 §4). Daha çok kaynağı değiştiren uygulama İş 8'in parçalı yolunu bekler; o güne kadar reddedilir.
 
@@ -144,7 +150,7 @@ Her biri bir testle ve bir bozmayla kapanır.
 | N5 | Çift basış ikinci kural açmaz; iki kural aynı numarayı almaz | NK-2 |
 | N6 | Boş ölçüt herkese uyar; kaynakta boş olan, dolu ölçüte uymaz; aralığın iki ucu dahildir; LET'te branşın çapına bakılır | NK-4 |
 | N7 | Her yöntemin yükseği geçer, grup numarası onu veren kuraldır; boş oran başkasını ezmez, 0 bir orandır | NK-4 |
-| N8 | Elle yazılmış oran değişmez; uygulama tek işlemdir, geri alınınca oran ve kural numarası birlikte döner | NK-4 |
+| N8 | Elle yazılmış oran değişmez, VT'de de; varsayılan VT oranı elle yazılmış sayılmaz; kişi oranı değiştirince kural numarası boşalır; uygulama tek işlemdir, geri alınınca oran ve kural numarası birlikte döner | NK-4 |
 | N9 | Dar kapsamlı rol, uygulamadan öteki firmanın kaynak sayısını öğrenemez | NK-4 |
 | N10 | Kişiye kapalı alanın yolu ve adı form cevabında hiçbir yerde geçmez: bölümlerde, `ranges` ve `oneOf` içinde yoktur; cümle böyle bir alanı söyleyebiliyorsa sunucu `sentence: null` gönderir | NK-2, sunucu |
 

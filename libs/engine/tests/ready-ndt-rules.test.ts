@@ -24,6 +24,14 @@ const CRITERIA = [
 ]
 const lookup = listAt(definition, 'rules').find(({ id }) => id === 'ndt_requirement') ?? {}
 
+const model = compileRecords(definition).types.get('ndt_rule')
+/** What is wrong with these values of a new rule; empty: it can be written. */
+function wrongIn(values: object): readonly string[] {
+  if (model === undefined) throw new Error('no such type')
+  const checked = write(values, { model })
+  return checked.ok ? [] : told(checked)
+}
+
 describe('a row of the rules (§1)', () => {
   it('has a number of its own, the criteria, every method side by side and a note', () => {
     expect(RULE['key']).toEqual(['rule_no'])
@@ -56,16 +64,93 @@ describe('a row of the rules (§1)', () => {
     expect(at('views', 'ndt_rules_grid')['frozen']).toEqual(['rule_no'])
   })
 
-  it('can be written with a type and one rate, and neither with a wrong rate nor with a wrong type', () => {
-    const model = compileRecords(definition).types.get('ndt_rule')
+  it('can be written with a type and one rate, and not with a type there is none of', () => {
     if (model === undefined) throw new Error('no such type')
     const made = write({ weld_types: ['bw'], rates: { rt: { percent: 10 } } }, { model })
     if (!made.ok) throw new Error(told(made).join())
     const settled = settleWrite(made.open, { owner: null, holds: () => true })
     if (!settled.ok) throw new Error(told(settled).join())
     expect(settled.write.data).toMatchObject({ weld_types: ['bw'], rates: { rt: { percent: 10 } } })
-    const wrong = write({ weld_types: ['zz'], rates: { rt: { percent: 101 } } }, { model })
-    expect(wrong.ok).toBe(false)
+    expect(wrongIn({ weld_types: ['zz'], rates: { rt: { percent: 10 } } })).toEqual([
+      'weld_types: unknown_option',
+    ])
+  })
+
+  it('takes a rate from 0 to 100, the visual inspection and every method alike', () => {
+    for (const rate of [0, 100]) {
+      const rates = Object.fromEntries(METHODS.map((method) => [method, { percent: rate }]))
+      expect(wrongIn({ vt_rate: rate, rates }), String(rate)).toEqual([])
+    }
+    for (const [rate, code] of [
+      [-1, 'too_small'],
+      [101, 'too_large'],
+    ] as const) {
+      expect(wrongIn({ vt_rate: rate })).toEqual([`vt_rate: ${code}`])
+      for (const method of METHODS)
+        expect(wrongIn({ rates: { [method]: { percent: rate } } })).toEqual([
+          `rates.percent[${method}]: ${code}`,
+        ])
+    }
+  })
+
+  it('takes the diameters of three decimals (1/8, 3/8), as the weld and the drawing do', () => {
+    for (const size of [0.125, 0.375, 0.5, 2, 24])
+      expect(wrongIn({ size_min: size, size_max: size }), String(size)).toEqual([])
+    const inInches = (type: string): readonly unknown[] =>
+      Object.entries(at('record_types', type, 'fields'))
+        .filter(([, field]) => (field as JsonObject)['unit'] === 'in')
+        .map(([name, field]) => [name, (field as JsonObject)['decimals']])
+    expect(inInches('ndt_rule')).toEqual([
+      ['size_min', 3],
+      ['size_max', 3],
+    ])
+    for (const type of ['weld', 'isometric', 'iso_weld_draft'])
+      expect(inInches(type), type).toEqual([['size_inch', 3]])
+  })
+
+  it('says beside the box which diameter is meant, and what an empty rate and a zero are', () => {
+    const branch = {
+      tr: 'Branş kaynağında (LET) branşın çapı yazılır, ana borunun değil.',
+      en: 'For a branch outlet (LET), the diameter of the branch, not of the run pipe.',
+    }
+    const rate = {
+      tr: 'Kurala uyan her 100 kaynaktan kaçına uygulanacağı. Boş: kural bu yöntem için bir şey söylemez. 0: istenmiyor.',
+      en: 'How many of every 100 welds the rule fits it is applied to. Empty: the rule says nothing about this method. 0: it is not asked for.',
+    }
+    expect((FIELDS['size_min'] as JsonObject)['help']).toEqual(branch)
+    expect((FIELDS['size_max'] as JsonObject)['help']).toEqual(branch)
+    expect(at('record_types', 'weld', 'fields', 'size_inch')['help']).toEqual(branch)
+    expect((FIELDS['vt_rate'] as JsonObject)['help']).toEqual(rate)
+    expect(
+      at('record_types', 'ndt_rule', 'field_groups', 'rates', 'fields', 'percent')['help'],
+    ).toEqual(rate)
+  })
+
+  // written by hand from the headings of the file: with two of them swapped every rule would load, and be wrong
+  it('is loaded from a file in which every heading is the field it names', () => {
+    expect(at('imports', 'ndt_rule_import')).toMatchObject({
+      ...{ record_type: 'ndt_rule', mode: 'upsert', match: ['rule_no'] },
+    })
+    expect(at('imports', 'ndt_rule_import', 'columns')).toEqual({
+      'RULE NO': 'rule_no',
+      'WELD TYPE': 'weld_types',
+      'SIZE MIN (IN)': 'size_min',
+      'SIZE MAX (IN)': 'size_max',
+      'THK MIN (MM)': 'thickness_min',
+      'THK MAX (MM)': 'thickness_max',
+      'PIPING CLASS': 'piping_classes',
+      FLUID: 'fluid_codes',
+      VT: 'vt_rate',
+      'MT/PT': 'mt_pt.percent',
+      RT: 'rt.percent',
+      UT: 'ut.percent',
+      PAUT: 'paut.percent',
+      PMI: 'pmi.percent',
+      FERRITE: 'ferrite.percent',
+      PWHT: 'pwht.percent',
+      HT: 'ht.percent',
+      NOTE: 'note',
+    })
   })
 })
 
@@ -118,6 +203,26 @@ describe('its window (§3)', () => {
       'LET kaynaklarında, et kalınlığı 19 mm ve altında',
       'LET welds, wall thickness 19 mm and under',
     ],
+    [
+      { size_min: 0.375, size_max: 4, rates: { rt: { percent: 10 } } },
+      'Bütün kaynaklarda, 3/8 ile 4 inç arasında: RT %10',
+      'All welds, 3/8 to 4 inch: RT 10%',
+    ],
+    [
+      { thickness_min: 6.35, piping_classes: ['pc_02'], rates: { ut: { percent: 20 } } },
+      'Bütün kaynaklarda, et kalınlığı 6,35 mm ve üstünde, Piping class 02 boru sınıfında: UT %20',
+      'All welds, wall thickness 6.35 mm and over, piping class Piping class 02: UT 20%',
+    ],
+    [
+      { fluid_codes: ['fc_01', 'fc_03'], rates: { paut: { percent: 5 }, pmi: { percent: 100 } } },
+      'Bütün kaynaklarda, Fluid 01 ve Fluid 03 akışkanında: PAUT %5, PMI %100',
+      'All welds, fluid Fluid 01 and Fluid 03: PAUT 5%, PMI 100%',
+    ],
+    [
+      { weld_types: ['other'], rates: { pwht: { percent: 0 }, ht: { percent: 10 } } },
+      'Diğer kaynaklarında: PWHT %0, HT %10',
+      'Other welds: PWHT 0%, HT 10%',
+    ],
   ])('says %j', (values, tr, en) => {
     expect([said(values, 'tr'), said(values, 'en')]).toEqual([tr, en])
   })
@@ -142,15 +247,20 @@ describe('the rate of a weld (§2, §4)', () => {
     ])
   })
 
-  it('carries the number of its rule, method by method; that of the visual inspection is 100 without one', () => {
+  it('carries the number of its rule, method by method; the visual inspection is 100 and has none without a rule', () => {
     expect(actions).toEqual([
       {
         ...{ set: '{method}.group_rate', to: 'lookup.{method}.percent' },
         row: { '{method}.group_rule': 'rule_no' },
       },
-      { set: 'vt_rate', to: 'lookup.vt_rate' },
+      { set: 'vt_rate', to: 'lookup.vt_rate', row: { vt_rule: 'rule_no' } },
     ])
-    expect((WELD['fields'] as JsonObject)['vt_rate']).toMatchObject({ default: 100 })
+    expect((WELD['fields'] as JsonObject)['vt_rate']).toMatchObject({ default: 100, max: 100 })
+    expect((WELD['fields'] as JsonObject)['vt_rule']).not.toHaveProperty('default')
+    const ofMethods = at('record_types', 'weld', 'field_groups', 'ndt', 'fields')
+    expect(ofMethods['group_rate']).toMatchObject({ min: 0, max: 100 })
+    const help = (ofMethods['group_rule'] as JsonObject)['help']
+    expect((WELD['fields'] as JsonObject)['vt_rule']).toMatchObject({ type: 'text', help })
   })
 
   // decision 0022 §7: the number is written by the rule alone, the rates by the two engineers
@@ -165,7 +275,7 @@ describe('the rate of a weld (§2, §4)', () => {
       )
     for (const path of ['vt_rate', 'ndt.group_rate'])
       expect(able(path), path).toEqual(['qc_engineer', 'welding_engineer'])
-    expect(able('ndt.group_rule')).toEqual([])
+    for (const path of ['vt_rule', 'ndt.group_rule']) expect(able(path), path).toEqual([])
     expect(able('weld_date').length).toBeGreaterThan(2)
   })
 

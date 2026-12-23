@@ -148,7 +148,10 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
     - *`piping` 1.4.0 (24 Aralık 2026, karar 0023):* NDT kuralları sayfası elle kural yazılabilir hale geldi; hazır kural yoktur.
       - `ndt_rule`: numara (`NDT-001`), isteğe bağlı ölçütler (kaynak tipi, çap ve et kalınlığı aralığı, boru sınıfı, akışkan) ve her yöntemin oranı yan yana. Eski `method` ve `percent` alanları kalktı.
       - `ndt_methods`: `pt` yerine `mt_pt`, yeni `ut`. `pt_` ile başlayan göstergeler `mt_pt_` oldu. UT göstergesi henüz yoktur (1.5.0).
-      - Kaynakta `requirement_percent` yerine `group_rate`; yanında oranı veren kuralın numarası (`group_rule`); ayrıca `vt_rate`. LET'te `size_inch` branşın çapıdır.
+      - Kaynakta `requirement_percent` yerine `group_rate`; yanında oranı veren kuralın numarası (`group_rule`); ayrıca `vt_rate` ve `vt_rule`. LET'te `size_inch` branşın çapıdır.
+      - Çap alanları üç basamaklıdır (1/8 ve 3/8 inç).
+      - NDT talebi ve raporu MT/PT'de hangisi olduğunu `technique` alanında söyler (isteğe bağlı); kaynakta son rapordan gelir.
+      - Ceza ve ilk üretim kuralları RT oranını 100 yaparken kuralın numarasını boşaltır: oran artık o kuralın değildir.
       - Excel yüklemesi (`ndt_rule_import`) satırı `RULE NO` sütunuyla bulur.
 44. **RT kategorisi** (`rt_category`: süreç, kaynakçı üretimi, ceza, tamir). Bekleyen işin dört kategorisini ve "ceza ile üretim kaynakları süreç yüzdesine sayılmaz" kuralını (ND-4, ND-9) bu alan taşıyor. Ceza ve üretim kaynakları için gereken yüzde 100'e çekilir.
 45. **Kişi listeleri.** Punch'ı açan ve sorumlu kişi ile görev atananı, TP-8 ve TS-4'teki ayrıca yönetilen listelere uyması için kullanıcı değil `staff` kaydıdır.

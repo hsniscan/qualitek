@@ -274,7 +274,7 @@
             "en": "Diameter"
           },
           "unit": "in",
-          "decimals": 2
+          "decimals": 3
         },
         "drawing": {
           "type": "file",
@@ -421,7 +421,7 @@
             "en": "Diameter"
           },
           "unit": "in",
-          "decimals": 2
+          "decimals": 3
         },
         "weld_type": {
           "type": "choice",
@@ -449,8 +449,8 @@
         "thickness_mm": {
           "type": "number",
           "label": {
-            "tr": "Thickness",
-            "en": "Thickness"
+            "tr": "Wall thickness",
+            "en": "Wall thickness"
           },
           "unit": "mm",
           "decimals": 2
