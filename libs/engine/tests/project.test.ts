@@ -79,8 +79,10 @@ function bound(access: Access, row: RecordRow, action: See = 'read'): RecordRow 
     if (typeof v !== 'object' || v === null) return v
     const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bind(x, k)]))
     const grant = access.reference(TARGETS[name] ?? '', action)
-    const { marks } = v as { marks?: Marks }
-    return marks === undefined || grant === null ? out : { ...out, marks: rowMarks(grant, marks) }
+    const { marks, id = '' } = v as { marks?: Marks; id?: string }
+    return marks === undefined || grant === null
+      ? out
+      : { ...out, marks: rowMarks(grant, marks, id) }
   }
   return { ...row, values: bind(row.values, '') as RecordRow['values'] }
 }
@@ -94,7 +96,7 @@ const project = (
 ): ProjectedRecord | null => {
   const grant = access.record(type, action)
   if (grant === null) return null
-  return createProjector(access, grant)(bound(access, row, action), rowMarks(grant, marks))
+  return createProjector(access, grant)(bound(access, row, action), rowMarks(grant, marks, row.id))
 }
 
 describe('fields', () => {
@@ -156,7 +158,7 @@ describe('fields', () => {
     const grant = access.record('job', 'read')
     if (grant === null) throw new Error('no grant')
     const [row, before] = [bound(access, JOB), bound(access, structuredClone(JOB))]
-    createProjector(access, grant)(row, rowMarks(grant, ALL))
+    createProjector(access, grant)(row, rowMarks(grant, ALL, JOB.id))
     expect(row).toEqual(before)
   })
 })
@@ -227,23 +229,35 @@ describe('an export', () => {
     })
   })
 
+  it('reads no marks of another row, nor for a linked record', () => {
+    const access = as('boss')
+    const [grant, docs] = [access.record('job', 'read'), access.reference('doc')]
+    if (grant === null || docs === null) throw new Error('no grant')
+    const projectRow = createProjector(access, grant)
+    const other = rowMarks(grant, ALL, 'job-2')
+    expect(() => projectRow(bound(access, JOB), other)).toThrow('marks of another row')
+    const doc = [{ id: 'd-1', key: 'D-1', marks: rowMarks(docs, ALL, 'd-2') }]
+    const row = { ...JOB, values: { doc } }
+    expect(() => projectRow(row, rowMarks(grant, ALL, JOB.id))).toThrow('marks of another row')
+  })
+
   it('reads no marks made for another grant, also when types are worked around', () => {
     const [read, exported] = [both.record('job', 'read'), both.record('job', 'export')]
     if (read === null || exported === null) throw new Error('no grant')
     // @ts-expect-error the marks of the export are not those of the reading
-    expect(() => rowViews(read)(rowMarks(exported, ALL))).toThrow(/another grant/u)
+    expect(() => rowViews(read)(rowMarks(exported, ALL, JOB.id))).toThrow(/another grant/u)
     // @ts-expect-error nor the other way round
-    expect(() => createProjector(both, exported)(JOB, rowMarks(read, ALL))).toThrow(
+    expect(() => createProjector(both, exported)(JOB, rowMarks(read, ALL, JOB.id))).toThrow(
       /another grant/u,
     )
     const sheet = as('boss').record('sheet', 'read')
     if (sheet === null) throw new Error('no grant')
     // the same action on another type is caught when it runs
-    expect(() => rowViews(read)(rowMarks(sheet, ALL))).toThrow(/another grant/u)
+    expect(() => rowViews(read)(rowMarks(sheet, ALL, JOB.id))).toThrow(/another grant/u)
     // so are linked rows, whose type the compiler does not know
-    const doc = [{ id: 'd-1', key: 'D-1', marks: rowMarks(read, ALL) }]
+    const doc = [{ id: 'd-1', key: 'D-1', marks: rowMarks(read, ALL, 'd-1') }]
     const row = { ...JOB, values: { doc } }
-    expect(() => createProjector(both, read)(row, readMarks(both, 'job', ALL))).toThrow(
+    expect(() => createProjector(both, read)(row, readMarks(both, 'job', ALL, JOB.id))).toThrow(
       /another grant/u,
     )
   })
@@ -396,7 +410,7 @@ describe('fields that cannot be split (whole)', () => {
     if (grant === null) throw new Error('no grant')
     const projectRow = createProjector(access, grant)
     const shown = [true, false, true].map((whole) => {
-      const out = projectRow(SHEET, rowMarks(grant, [[{ way: 1, whole }]]))
+      const out = projectRow(SHEET, rowMarks(grant, [[{ way: 1, whole }]], SHEET.id))
       return ['scan' in (out?.values ?? {}), out?.closed]
     })
     expect(shown).toEqual([
@@ -483,7 +497,7 @@ describe('rowViews', () => {
   it('answers per path for history lines and cells', () => {
     const grant = as('sub').record('job', 'read')
     if (grant === null) throw new Error('no grant')
-    const view = rowViews(grant)(rowMarks(grant, ALL))
+    const view = rowViews(grant)(rowMarks(grant, ALL, JOB.id))
     expect(['note', 'checks.result', 'crew.remark'].map((p) => view?.shows(p))).toEqual([
       true,
       true,
@@ -495,7 +509,7 @@ describe('rowViews', () => {
       false,
       false,
     ])
-    expect(rowViews(grant)(rowMarks(grant, [false]))).toBeNull()
+    expect(rowViews(grant)(rowMarks(grant, [false], JOB.id))).toBeNull()
   })
 })
 
@@ -508,7 +522,7 @@ describe('speed', () => {
     const rows = Array.from({ length: 10_000 }, (_, i) => ({ ...job, id: `job-${String(i)}` }))
     const projectRow = createProjector(access, grant)
     const start = performance.now()
-    const out = rows.map((row) => projectRow(row, rowMarks(grant, ALL)))
+    const out = rows.map((row) => projectRow(row, rowMarks(grant, ALL, row.id)))
     const ms = performance.now() - start
     expect(out).toHaveLength(rows.length)
     // The widest real record (119 cells) takes about 0.35 s for 10,000 rows, 4 ms for a page of 100. The wide limit

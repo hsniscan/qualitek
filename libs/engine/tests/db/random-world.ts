@@ -26,6 +26,8 @@ const LINKS: readonly (readonly [TypeName, string, TypeName])[] = [
   ['card', 'person', 'person'],
   ['spot', 'person', 'person'],
   ['doc', 'proofs', 'proof'],
+  ['job', 'draft', 'doc'],
+  ['job', 'origin', 'job'],
 ]
 const RECORDS_OF_A_TYPE = 7
 

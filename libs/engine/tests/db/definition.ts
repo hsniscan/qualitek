@@ -33,6 +33,14 @@ export const FILTER_DEFINITION = change(
   { at: ['record_types', 'call', 'party_access', 'assignable'], set: ['third_party'] },
   // person: one that is seen through given work and can be given itself
   { at: ['record_types', 'person', 'party_access', 'assignable'], set: ['third_party'] },
+  // a second link between the same two types, and a link of a type to itself walked both ways: ways that differ in the
+  // field alone, or in the direction alone, which must not be taken for one another where sets are shared
+  { at: ['record_types', 'job', 'fields', 'draft'], set: { type: 'link', label, to: 'doc' } },
+  // doc, assigned: owner 0, creator 1, job.doc 2, job.draft 3
+  { at: via('doc'), append: { link: ['job.draft'], assigned: true, scopes: ['assigned'] } },
+  // job, assigned: owner 0, creator 1, assigned 2, origin 3, job.origin 4
+  { at: via('job'), append: { link: ['origin'], assigned: true, scopes: ['assigned'] } },
+  { at: via('job'), append: { link: ['job.origin'], assigned: true, scopes: ['assigned'] } },
   // sheet, own: owner 0, jobs 1 (whole), jobs.doc 2: two steps forwards, without a condition
   { at: via('sheet'), append: { link: ['jobs', 'doc'], party: 'holder', scopes: ['own'] } },
   // card, own: person 0, person and job 1; assigned: creator 0, an assignment 1, person and job 2

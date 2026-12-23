@@ -2,7 +2,7 @@
  * The projection of a response (decision 0014 §5, §9): from a record row to what the person may see of it. It copies
  * what is allowed instead of deleting what is not, so a value the definition does not know never leaves either.
  */
-import type { RecordGrant, SeeAction } from './grant.ts'
+import type { Grant, GrantAction, RecordGrant, SeeAction } from './grant.ts'
 import { RowMarks } from './row-marks.ts'
 import { rowViews } from './row-view.ts'
 import type { RowView } from './row-view.ts'
@@ -78,6 +78,18 @@ const isLinkedRow = (v: unknown): v is LinkedRow =>
   typeof v['id'] === 'string' &&
   typeof v['key'] === 'string' &&
   v['marks'] instanceof RowMarks
+
+/** The view of a record by its marks, which must be its own. */
+function viewById<A extends GrantAction>(
+  grant: Grant<A>,
+): (id: string, marks: RowMarks<A>) => RowView | null {
+  const viewOf = rowViews(grant)
+  return (id, marks) => {
+    if (marks.id !== id)
+      throw new Error(`access: a row of '${grant.type}' with the marks of another row`)
+    return viewOf(marks)
+  }
+}
 
 /** Copies the fields the view shows. */
 function copyFields(fields: Fields, view: RowView, targetOf: TargetOf): CopyValues {
@@ -159,10 +171,10 @@ function linkTargets(access: Access, action: SeeAction): TargetOf {
   const make = (type: string): ReturnType<TargetOf> => {
     const grant = access.reference(type, action)
     if (grant === null) return null
-    const viewOf = rowViews(grant)
+    const viewOf = viewById(grant)
     const copierOf = copiers(fieldsOf(access, type), targetOf)
     return ({ id, key, marks, values }) => {
-      const view = viewOf(marks)
+      const view = viewOf(id, marks)
       if (view === null) return null
       const copied = values === undefined ? undefined : copierOf(view)(values)
       return copied === undefined ? { id, key } : { id, key, values: copied }
@@ -184,10 +196,10 @@ export function createProjector<A extends SeeAction>(
   access: Access,
   grant: RecordGrant<A>,
 ): Projector<A> {
-  const viewOf = rowViews(grant)
+  const viewOf = viewById(grant)
   const copierOf = copiers(fieldsOf(access, grant.type), linkTargets(access, grant.action))
   return ({ id, version, key, values }, marks) => {
-    const view = viewOf(marks)
+    const view = viewOf(id, marks)
     if (view === null) return null
     return { id, version, key, values: copierOf(view)(values) ?? {}, closed: view.closed }
   }

@@ -8,8 +8,16 @@ import { fileURLToPath } from 'node:url'
 import { composeFixture, edited, editedFile } from '@qualitek/definition/testing'
 import type { FixtureOp, PackageFiles } from '@qualitek/definition/testing'
 import type { JsonObject } from '@qualitek/definition'
-import { compileAccess, effectiveAccess, rowMarks } from '../src/index.ts'
-import type { Access, AccessPerson, PermitMark, RowMarks } from '../src/index.ts'
+import { compileAccess, effectiveAccess, rowMarks, rowParties } from '../src/index.ts'
+import type {
+  Access,
+  AccessPerson,
+  PermitMark,
+  RecordParties,
+  RowMarks,
+  WriteAction,
+  WriteTarget,
+} from '../src/index.ts'
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 export const readJson = (...path: string[]): unknown =>
@@ -144,10 +152,30 @@ export type Marks = readonly (PermitMark | undefined)[]
  * The marks of a row for the read grant of a type. A type that cannot be read has no grant and so no rows; the marks of
  * somebody who can stand in for them.
  */
-export function readMarks(access: Access, type: string, marks: Marks): RowMarks<'read'> {
+export function readMarks(
+  access: Access,
+  type: string,
+  marks: Marks,
+  id: string,
+): RowMarks<'read'> {
   const grant = access.record(type, 'read') ?? owner.record('job', 'read')
   if (grant === null) throw new Error('the account owner reads everything')
-  return rowMarks(grant, marks)
+  return rowMarks(grant, marks, id)
+}
+
+/**
+ * The record `id` as a write finds it, for the grant of the action. Without the action nothing is asked of its parties;
+ * those of somebody who has it stand in for them.
+ */
+export function writeTarget<A extends WriteAction>(
+  access: Access,
+  [type, action]: readonly [string, A],
+  { marks, parties }: { readonly marks: Marks; readonly parties: RecordParties },
+  id = 'r-1',
+): WriteTarget<A> {
+  const grant = access.record(type, action) ?? as('boss').record('job', action)
+  if (grant === null) throw new Error('the boss does everything with jobs')
+  return { marks: readMarks(access, type, marks, id), parties: rowParties(grant, parties, id) }
 }
 
 /** The three packages of the repository composed; with `example`, as part 4-1b will write party access into them. */

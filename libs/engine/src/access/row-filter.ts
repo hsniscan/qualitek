@@ -19,14 +19,15 @@ import { ALWAYS, both, column, either, existing, inSet, NEVER, union } from './s
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
 import type { Permit, Way } from './types.ts'
 import { holds, opens } from './way-probes.ts'
+import { stampedColumn } from './stamped.ts'
+import type { Stamped } from './stamped.ts'
 import { sharedSets, waySets } from './way-sets.ts'
 import type { SharedSets } from './way-sets.ts'
 
 /** The answers for one row in the order of the questions; null: a way that did not open it, or a row not asked. */
 type Answers = readonly (boolean | null)[] | null
 
-/** What stands in the column: the stamp of the filter that made it, the id of the row, and the answers. */
-export type MarkColumn = readonly [stamp: number, id: string, answers: Answers]
+export type MarkColumn = Stamped<Answers>
 
 export interface RowFilter<A extends GrantAction = GrantAction> {
   readonly grant: Grant<A>
@@ -152,9 +153,6 @@ const isAnswers = (value: unknown, length: number): value is Answers =>
     value.length === length &&
     value.every((v) => v === null || typeof v === 'boolean'))
 
-/** Never the same twice while the process runs, and nothing else reads the column of a statement it sent. */
-let stamps = 0
-
 /** The marks out of the answers, which stand one after the other in the order of the permits. */
 function readAnswers(value: Answers, questions: readonly (Questions | null)[]): PermitMark[] {
   let start = 0
@@ -167,10 +165,9 @@ function readAnswers(value: Answers, questions: readonly (Questions | null)[]): 
 
 export function rowFilter<A extends GrantAction>(grant: Grant<A>, at: InProject): RowFilter<A> {
   requireGrant(grant)
-  stamps += 1
-  const stamp = stamps
   const questions = grant.permits.map(questionsOf)
   const length = questions.reduce((sum, q) => sum + countOf(q), 0)
+  const column = stampedColumn('marks', (v): v is Answers => isAnswers(v, length))
   const scope = inScope(grant, at)
   const exists = (alias: string): Condition => existing(alias, grant.type, at)
   return {
@@ -179,15 +176,9 @@ export function rowFilter<A extends GrantAction>(grant: Grant<A>, at: InProject)
     covers: (alias) => both(exists(alias), scope(alias)),
     marks: (alias) => {
       const answers = questions.flatMap((q) => (q === null ? [] : askedOf(q, alias, at)))
-      return sql<MarkColumn>`jsonb_build_array(${stamp}::int8, ${column(alias, 'id')},
-        case when ${exists(alias)} then array[${sql.join(answers)}]::boolean[] end)`
+      const asked = sql`case when ${exists(alias)} then array[${sql.join(answers)}]::boolean[] end`
+      return column.write(alias, asked)
     },
-    marksOf: (value, id) => {
-      const [made, of, answers, ...more] = Array.isArray(value) ? (value as readonly unknown[]) : []
-      if (made !== stamp || more.length > 0 || !isAnswers(answers, length))
-        throw new Error('row filter: not the marks of this filter')
-      if (of !== id) throw new Error('row filter: not the marks of this row')
-      return rowMarks(grant, readAnswers(answers, questions))
-    },
+    marksOf: (value, id) => rowMarks(grant, readAnswers(column.read(value, id), questions), id),
   }
 }
