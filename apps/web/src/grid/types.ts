@@ -25,6 +25,8 @@ export interface GridColumn {
   readonly list?: string | undefined
   /** Only in a group that opens folded: whether the column is seen while it is. */
   readonly summary?: boolean | undefined
+  /** What an empty cell says ("All"). */
+  readonly emptyLabel?: Label | undefined
   readonly sort?: boolean | undefined
   readonly filter?: boolean | undefined
   readonly later?: Later | undefined
@@ -33,6 +35,8 @@ export interface GridColumn {
 export interface GridOption {
   readonly id: string
   readonly label: Label
+  /** Where several stand in one cell. */
+  readonly short?: Label | undefined
   /** Free text of the definition; the ones the program knows become a tag. */
   readonly color?: string | undefined
 }

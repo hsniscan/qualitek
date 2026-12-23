@@ -8,6 +8,7 @@ import {
   type ApiResult,
   type ErrorCode,
   type FieldError,
+  type RecordFieldError,
 } from './contract.ts'
 import { installProblems } from './install-problems.ts'
 import { roleRefusal } from './role-refusals.ts'
@@ -19,6 +20,9 @@ const errorEnvelopeSchema = z.object({
 })
 const fieldDetailsSchema = z.object({
   fields: z.array(z.object({ field: z.string(), rule: z.string() })),
+})
+const recordDetailsSchema = z.object({
+  fields: z.array(z.object({ path: z.string(), item: z.optional(z.string()), code: z.string() })),
 })
 // already_member when accepting an invitation (decision 0013, section 12).
 const projectDetailsSchema = z.object({ projectId: z.guid() })
@@ -81,6 +85,14 @@ function fieldErrors(details: unknown): readonly FieldError[] {
   )
 }
 
+function recordFieldErrors(details: unknown): readonly RecordFieldError[] {
+  const parsed = recordDetailsSchema.safeParse(details)
+  if (!parsed.success) return []
+  return parsed.data.fields.map(({ path, item, code }) =>
+    item === undefined ? { path, code } : { path, item, code },
+  )
+}
+
 function projectIdOf(details: unknown): string | null {
   const parsed = projectDetailsSchema.safeParse(details)
   return parsed.success ? parsed.data.projectId : null
@@ -96,12 +108,14 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
   if (!isServerErrorCode(code)) return failure('unknown_error')
   const retry = retryDetailsSchema.safeParse(details)
   const refusal = roleRefusal(code, details)
+  const recordFields = recordFieldErrors(details)
   return failure(code, {
     fields: code === 'validation_failed' ? fieldErrors(details) : [],
     retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : retryAfterOf(response),
     ...(code === 'install_rejected' ? { problems: installProblems(details) } : {}),
     ...(code === 'already_member' ? { projectId: projectIdOf(details) } : {}),
     ...(refusal === undefined ? {} : { roleRefusal: refusal }),
+    ...(recordFields.length === 0 ? {} : { recordFields }),
   })
 }
 

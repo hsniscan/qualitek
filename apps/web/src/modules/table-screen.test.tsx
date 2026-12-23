@@ -51,7 +51,7 @@ const column = (path: string, name: string, more: object = {}): object => ({
 })
 const view = (more: object = {}): object => ({
   ...{ id: 'lift_list', stamp: 'first', recordType: 'lift', label: named('Asansör listesi') },
-  ...{ edit: 'none', lists: {}, filters: [], saved: [], waits: null },
+  ...{ edit: 'none', lists: {}, filters: [], saved: [], waits: null, form: null },
   sort: [{ path: 'lift_no' }, { path: 'floor', desc: true }],
   columns: [column('lift_no', 'Asansör no', { frozen: true }), column('floor', 'Kat')],
   ...more,

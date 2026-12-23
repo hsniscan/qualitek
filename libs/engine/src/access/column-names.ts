@@ -37,10 +37,13 @@ const OF_STEP: Readonly<Record<string, Words>> = {
   approved_at: ['onay zamanı', 'approved at'],
 }
 
-export function labelOf(node: JsonValue | undefined): Label {
-  const texts = entries(get(node, 'label')).filter((e): e is [string, string] => isString(e[1]))
-  return Object.fromEntries(texts)
+/** A text the definition writes in every language; null: it writes none. */
+export function textOf(node: JsonValue | undefined): Label | null {
+  const texts = entries(node).filter((one): one is [string, string] => isString(one[1]))
+  return texts.length === 0 ? null : Object.fromEntries(texts)
 }
+
+export const labelOf = (node: JsonValue | undefined): Label => textOf(get(node, 'label')) ?? {}
 
 /** In a language there is no word for, the English one. */
 const wordIn = ([tr, en]: Words, lang: string): string => (lang === 'tr' ? tr : en)

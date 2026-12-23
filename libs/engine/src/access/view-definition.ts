@@ -10,7 +10,8 @@ import { queryPath, showsSteps } from './query.ts'
 import { firstMissing, RUNS } from './readiness.ts'
 import type { Runs } from './readiness.ts'
 import type { Access, Permit } from './types.ts'
-import type { CompiledTable, ListOption, TableColumn } from './view-compile.ts'
+import type { CompiledTable, TableColumn } from './view-compile.ts'
+import type { ListOption } from './view-columns.ts'
 
 export interface ViewColumn {
   readonly path: string
@@ -27,6 +28,8 @@ export interface ViewColumn {
   readonly list?: string
   /** Only in a group that opens folded: whether the column is seen while it is. */
   readonly summary?: boolean
+  /** What an empty cell says ('All'). */
+  readonly emptyLabel?: Label
   readonly frozen?: true
   readonly sort?: true
   readonly filter?: true
@@ -57,7 +60,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 2
+export const ANSWER_FORM = 3
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -107,7 +110,7 @@ function canFilter(person: Person, path: string): boolean {
 }
 
 function shownColumn(person: Person, column: TableColumn, sharesPlace: boolean): ViewColumn {
-  const { path, top, type, unit, list, summary, frozen, needs } = column
+  const { path, top, type, unit, list, summary, emptyLabel, frozen, needs } = column
   const later = firstMissing([needs], person.runs)
   const asked = later === null && canAsk(person, path)
   return {
@@ -119,6 +122,7 @@ function shownColumn(person: Person, column: TableColumn, sharesPlace: boolean):
     ...(unit === undefined ? {} : { unit }),
     ...(list === undefined ? {} : { list }),
     ...(summary === null ? {} : { summary }),
+    ...(emptyLabel === null ? {} : { emptyLabel }),
     ...(frozen ? { frozen } : {}),
     ...(asked && !UNSORTED.includes(type) ? { sort: true } : {}),
     ...(later === null && !UNFILTERED.includes(type) && canFilter(person, path)

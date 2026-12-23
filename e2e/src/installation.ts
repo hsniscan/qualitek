@@ -12,16 +12,24 @@ export interface Installation {
   readonly close: () => Promise<void>
 }
 
-export async function openInstallation(label: string): Promise<Installation> {
+/** `packages`: the folder of the packages it offers; null for the ready ones. */
+export async function openInstallation(
+  label: string,
+  packages: string | null = null,
+): Promise<Installation> {
   // execArgv: Playwright's own loader must not follow into a process that Node runs as it is.
-  const child = fork(join(import.meta.dirname, 'installation-process.ts'), [label], {
-    execArgv: [],
-    // On its own: Windows would end it together with a worker that is ended by force, before it
-    // could delete its database. It still notices, because the channel closes.
-    detached: true,
-    windowsHide: true,
-    stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
-  })
+  const child = fork(
+    join(import.meta.dirname, 'installation-process.ts'),
+    [label, packages ?? ''],
+    {
+      execArgv: [],
+      // On its own: Windows would end it together with a worker that is ended by force, before it
+      // could delete its database. It still notices, because the channel closes.
+      detached: true,
+      windowsHide: true,
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    },
+  )
   const ended = new Promise<number | null>((resolve) => {
     child.once('exit', resolve)
   })

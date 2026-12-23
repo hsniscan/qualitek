@@ -641,7 +641,7 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
 | Tip | Ne gösterir | İlk sürüm |
 | --- | --- | --- |
 | `grid` | Kayıtların Excel benzeri tablosu | Evet |
-| `form` | Tek kaydın giriş ya da düzenleme formu; iş akışı adımları bunu kullanır | Evet |
+| `form` | Tek kaydın giriş ya da düzenleme formu; iş akışı adımları bunu kullanır. Hiçbir adımın kullanmadığı form, türün tablosundaki ekleme düğmesinin açtığı penceredir; düğmenin yazısı formun `label` değeridir (karar 0023 §3) | Evet |
 | `detail` | Tek kaydın tüm bilgisi, bağlı kayıtları ve geçmişi | Evet |
 | `queue` | Onay kuyruğu; iş akışından kendiliğinden üretilir | Evet |
 | `dashboard` | Gösterge kartları, grafikler ve özet tablolar | Evet |

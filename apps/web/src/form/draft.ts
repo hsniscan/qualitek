@@ -1,6 +1,7 @@
 import { sentenceOf, type JsonObject } from '@qualitek/engine/records'
 import { readCell } from '../grid/write/read-cell.ts'
 import type { Locale } from '../messages.ts'
+import { isWritable } from './fillable.ts'
 import type { Draft, Entry, FormDefinition, FormField } from './types.ts'
 
 // What stands in the window, and what it comes to: the values of a request, what is wrong, the sentence.
@@ -12,10 +13,6 @@ export const keyOf = ({ path, item }: Pick<FormField, 'path' | 'item'>): string 
 
 export const fieldsOf = (form: FormDefinition): readonly FormField[] =>
   form.sections.flatMap(({ fields }) => fields)
-
-const TYPED: ReadonlySet<string> = new Set(['text', 'long_text', 'number'])
-export const isWritable = ({ rule }: FormField): boolean =>
-  TYPED.has(rule.type) || rule.type === 'choice'
 
 export const isEmptyEntry = (entry: Entry | undefined): boolean =>
   entry === undefined || (typeof entry === 'string' ? entry.trim() === '' : entry.length === 0)

@@ -10,7 +10,7 @@ import type { Access, CompiledType, Permit } from './types.ts'
 export type CreateCheck = { readonly ok: true; readonly owner: string | null } | Refusal
 
 /** An own role opens records for its party only. An assigned one opens them for others too: it is their creator. */
-const opensOnlyOwn = ({ reach }: Permit): boolean =>
+export const opensOnlyOwn = ({ reach }: Permit): boolean =>
   reach !== 'all' && !reach.some((way) => way.kind === 'creator')
 
 interface Request {

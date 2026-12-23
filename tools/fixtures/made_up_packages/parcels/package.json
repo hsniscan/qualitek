@@ -1,0 +1,123 @@
+{
+  "package": {
+    "id": "parcels",
+    "label": {
+      "tr": "Parcel",
+      "en": "Parcel"
+    },
+    "version": "1.0.0",
+    "kind": "discipline",
+    "requires": {}
+  },
+  "roles": {
+    "parcels_admin": {
+      "label": {
+        "tr": "Kargo yöneticisi",
+        "en": "Parcel administrator"
+      },
+      "package": "parcels",
+      "party_kind": "any",
+      "party_scope": "all",
+      "modules": [
+        "parcels"
+      ],
+      "records": {
+        "parcel": [
+          "read",
+          "create",
+          "update",
+          "delete",
+          "export",
+          "import"
+        ],
+        "tariff": [
+          "read",
+          "create",
+          "update",
+          "delete",
+          "export",
+          "import"
+        ]
+      },
+      "definition": "edit",
+      "manage_users": true,
+      "ai_spend": false
+    },
+    "parcels_clerk": {
+      "label": {
+        "tr": "Kargo görevlisi",
+        "en": "Parcel clerk"
+      },
+      "package": "parcels",
+      "party_kind": "any",
+      "party_scope": "all",
+      "modules": [
+        "parcels"
+      ],
+      "records": {
+        "parcel": [
+          "read"
+        ],
+        "tariff": [
+          "read",
+          "create"
+        ]
+      },
+      "definition": "none",
+      "manage_users": false,
+      "ai_spend": false
+    },
+    "parcels_junior": {
+      "label": {
+        "tr": "Yeni görevli",
+        "en": "New clerk"
+      },
+      "package": "parcels",
+      "party_kind": "any",
+      "party_scope": "all",
+      "modules": [
+        "parcels"
+      ],
+      "records": {
+        "parcel": [
+          "read"
+        ],
+        "tariff": [
+          "read",
+          "create"
+        ]
+      },
+      "hidden_fields": {
+        "tariff": [
+          "extra_fee"
+        ]
+      },
+      "definition": "none",
+      "manage_users": false,
+      "ai_spend": false
+    },
+    "parcels_reader": {
+      "label": {
+        "tr": "Yalnız okuyan",
+        "en": "Reader"
+      },
+      "package": "parcels",
+      "party_kind": "any",
+      "party_scope": "all",
+      "modules": [
+        "parcels"
+      ],
+      "records": {
+        "parcel": [
+          "read"
+        ],
+        "tariff": [
+          "read"
+        ]
+      },
+      "definition": "none",
+      "manage_users": false,
+      "ai_spend": false
+    }
+  }
+}

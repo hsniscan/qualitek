@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PROJECT_1 } from '../test/fixtures.ts'
+import { TARIFF } from '../test/form-fixtures.ts'
 import { fakeApi, ok } from '../test/harness.tsx'
 import { createApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
@@ -12,19 +13,20 @@ const column = { path: 'sample_no', label, name: label, type: 'text' }
 const table = {
   ...{ id: 'sample_table', stamp: 'a'.repeat(64), recordType: 'sample', label, edit: 'inline' },
   columns: [
-    { ...column, frozen: true, sort: true, filter: true },
+    { ...column, frozen: true, sort: true, filter: true, emptyLabel: label },
     {
       ...{ ...column, path: 'k1.result', type: 'choice', list: 'results', summary: true },
       ...{ top: { id: 'checks.k1', label }, later: 'computed', unit: '%' },
     },
   ],
   others: [{ ...column, path: 'sample_owner', type: 'party', filter: true }],
-  lists: { results: [{ id: 'good', label, active: true, color: 'green' }] },
+  lists: { results: [{ id: 'good', label, short: label, active: true, color: 'green' }] },
   filters: ['sample_owner'],
   saved: [{ id: 'f_0123456789ab', label }],
   sort: [{ path: 'sample_no', desc: true }],
   waits: 'rules',
   appliesTo: [label],
+  form: TARIFF,
 }
 
 const read = (answer: unknown): Promise<ApiResult<TableView>> => {
@@ -41,6 +43,8 @@ describe('a table', () => {
     ['whole', table],
     ['without what is only there when it is needed', { ...without('others'), waits: null }],
     ['without a column', { ...table, columns: [] }],
+    ['that nothing is added to', { ...table, form: null }],
+    ['with a form that says no sentence', { ...table, form: { ...TARIFF, sentence: null } }],
   ])('is read as it was sent: %s', async (_name, sent) => {
     const result = await read(sent)
     expect(result.ok ? result.data : result.error).toEqual(sent)
@@ -52,6 +56,8 @@ describe('a table', () => {
     ['no stamp', without('stamp')],
     ['no word on what it waits for', without('waits')],
     ['a reason to wait nobody knows', { ...table, waits: 'weather' }],
+    ['no word on whether records are added', without('form')],
+    ['a form without its sections', { ...table, form: { ...TARIFF, sections: undefined } }],
     ['a column without a name', { ...table, columns: [{ path: 'x', label, type: 'text' }] }],
     ['a column that waits for nothing known', { ...table, columns: [{ ...column, later: 'x' }] }],
     ['an option without a word on its use', { ...table, lists: { results: [{ id: 'a', label }] } }],

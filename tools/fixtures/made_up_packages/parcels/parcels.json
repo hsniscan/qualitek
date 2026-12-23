@@ -1,0 +1,521 @@
+{
+  "modules": {
+    "parcels": {
+      "label": {
+        "tr": "Parcel",
+        "en": "Parcel"
+      },
+      "package": "parcels",
+      "order": 1,
+      "requires": [],
+      "menu": [
+        "tariff_grid",
+        "parcel_grid"
+      ]
+    }
+  },
+  "option_lists": {
+    "parcel_shapes": {
+      "label": {
+        "tr": "Shape",
+        "en": "Shape"
+      },
+      "module": "parcels",
+      "items": [
+        {
+          "id": "box",
+          "label": {
+            "tr": "Box (BX)",
+            "en": "Box (BX)"
+          },
+          "short": {
+            "tr": "BX",
+            "en": "BX"
+          },
+          "order": 1
+        },
+        {
+          "id": "tube",
+          "label": {
+            "tr": "Tube (TB)",
+            "en": "Tube (TB)"
+          },
+          "short": {
+            "tr": "TB",
+            "en": "TB"
+          },
+          "order": 2
+        },
+        {
+          "id": "bag",
+          "label": {
+            "tr": "Bag (BG)",
+            "en": "Bag (BG)"
+          },
+          "short": {
+            "tr": "BG",
+            "en": "BG"
+          },
+          "order": 3
+        }
+      ]
+    },
+    "parcel_zones": {
+      "label": {
+        "tr": "Zone",
+        "en": "Zone"
+      },
+      "module": "parcels",
+      "items": [
+        {
+          "id": "north",
+          "label": {
+            "tr": "North zone",
+            "en": "North zone"
+          },
+          "order": 1
+        },
+        {
+          "id": "south",
+          "label": {
+            "tr": "South zone",
+            "en": "South zone"
+          },
+          "order": 2
+        }
+      ]
+    },
+    "parcel_ways": {
+      "label": {
+        "tr": "Transport",
+        "en": "Transport"
+      },
+      "module": "parcels",
+      "items": [
+        {
+          "id": "road",
+          "label": {
+            "tr": "Road transport",
+            "en": "Road transport"
+          },
+          "short": {
+            "tr": "Road",
+            "en": "Road"
+          },
+          "order": 1
+        },
+        {
+          "id": "air",
+          "label": {
+            "tr": "Air transport",
+            "en": "Air transport"
+          },
+          "short": {
+            "tr": "Air",
+            "en": "Air"
+          },
+          "order": 2
+        },
+        {
+          "id": "sea",
+          "label": {
+            "tr": "Sea transport",
+            "en": "Sea transport"
+          },
+          "short": {
+            "tr": "Sea",
+            "en": "Sea"
+          },
+          "order": 3
+        }
+      ]
+    }
+  },
+  "record_types": {
+    "parcel": {
+      "label": {
+        "tr": "Parcel",
+        "en": "Parcel"
+      },
+      "module": "parcels",
+      "key": [
+        "parcel_no"
+      ],
+      "fields": {
+        "parcel_no": {
+          "type": "text",
+          "label": {
+            "tr": "Parcel no",
+            "en": "Parcel no"
+          },
+          "required": true
+        },
+        "shape": {
+          "type": "choice",
+          "label": {
+            "tr": "Shape",
+            "en": "Shape"
+          },
+          "options": "parcel_shapes"
+        },
+        "width": {
+          "type": "number",
+          "label": {
+            "tr": "Width",
+            "en": "Width"
+          },
+          "unit": "in"
+        },
+        "zone": {
+          "type": "choice",
+          "label": {
+            "tr": "Zone",
+            "en": "Zone"
+          },
+          "options": "parcel_zones"
+        },
+        "extra_fee": {
+          "type": "number",
+          "label": {
+            "tr": "Extra fee",
+            "en": "Extra fee"
+          },
+          "unit": "%"
+        }
+      },
+      "field_groups": {
+        "fees": {
+          "label": {
+            "tr": "Fee",
+            "en": "Fee"
+          },
+          "repeat_over": "parcel_ways",
+          "fields": {
+            "fee": {
+              "type": "number",
+              "label": {
+                "tr": "Fee",
+                "en": "Fee"
+              },
+              "unit": "%"
+            }
+          }
+        }
+      }
+    },
+    "tariff": {
+      "label": {
+        "tr": "Tariff",
+        "en": "Tariff"
+      },
+      "module": "parcels",
+      "key": [
+        "tariff_no"
+      ],
+      "fields": {
+        "tariff_no": {
+          "type": "sequence",
+          "label": {
+            "tr": "Tariff no",
+            "en": "Tariff no"
+          },
+          "pattern": "T-{000}"
+        },
+        "shapes": {
+          "type": "choice",
+          "label": {
+            "tr": "Shape",
+            "en": "Shape"
+          },
+          "options": "parcel_shapes",
+          "many": true,
+          "empty_label": {
+            "tr": "Hepsi",
+            "en": "All"
+          }
+        },
+        "width_min": {
+          "type": "number",
+          "label": {
+            "tr": "Width, min",
+            "en": "Width, min"
+          },
+          "unit": "in",
+          "decimals": 2,
+          "min": 0
+        },
+        "width_max": {
+          "type": "number",
+          "label": {
+            "tr": "Width, max",
+            "en": "Width, max"
+          },
+          "unit": "in",
+          "decimals": 2,
+          "min": 0
+        },
+        "zones": {
+          "type": "choice",
+          "label": {
+            "tr": "Zone",
+            "en": "Zone"
+          },
+          "options": "parcel_zones",
+          "many": true,
+          "empty_label": {
+            "tr": "Hepsi",
+            "en": "All"
+          }
+        },
+        "extra_fee": {
+          "type": "number",
+          "label": {
+            "tr": "Extra fee",
+            "en": "Extra fee"
+          },
+          "unit": "%",
+          "min": 0,
+          "max": 100,
+          "help": {
+            "tr": "Boş: bu yol için bir şey söylemez. 0: ücretsiz.",
+            "en": "Empty: says nothing about this way. 0: free."
+          }
+        },
+        "note": {
+          "type": "long_text",
+          "label": {
+            "tr": "Note",
+            "en": "Note"
+          }
+        }
+      },
+      "field_groups": {
+        "rates": {
+          "label": {
+            "tr": "Rate",
+            "en": "Rate"
+          },
+          "repeat_over": "parcel_ways",
+          "fields": {
+            "percent": {
+              "type": "number",
+              "label": {
+                "tr": "Rate",
+                "en": "Rate"
+              },
+              "unit": "%",
+              "min": 0,
+              "max": 100,
+              "help": {
+                "tr": "Boş: bu yol için bir şey söylemez. 0: ücretsiz.",
+                "en": "Empty: says nothing about this way. 0: free."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "views": {
+    "tariff_grid": {
+      "module": "parcels",
+      "type": "grid",
+      "label": {
+        "tr": "Tariffs",
+        "en": "Tariffs"
+      },
+      "description": {
+        "tr": "Ücretlerin kuralları. Her satır, hangi paketlerden yüzde kaç alınacağını söyler. Boş bırakılan ölçüt bütün paketlere uyar.",
+        "en": "The rules for the fees. Each row says what percentage which parcels pay. A criterion left empty fits every parcel."
+      },
+      "record_type": "tariff",
+      "columns": [
+        "tariff_no",
+        "shapes",
+        "width_min",
+        "width_max",
+        "zones",
+        "extra_fee",
+        "group:rates",
+        "note"
+      ],
+      "frozen": [
+        "tariff_no"
+      ],
+      "edit": "inline"
+    },
+    "parcel_grid": {
+      "module": "parcels",
+      "type": "grid",
+      "label": {
+        "tr": "Parcels",
+        "en": "Parcels"
+      },
+      "description": {
+        "tr": "Paketlerin listesi.",
+        "en": "The list of the parcels."
+      },
+      "record_type": "parcel",
+      "columns": [
+        "parcel_no",
+        "shape",
+        "width",
+        "zone"
+      ],
+      "edit": "inline"
+    },
+    "tariff_form": {
+      "module": "parcels",
+      "type": "form",
+      "label": {
+        "tr": "Tarife ekle",
+        "en": "Add tariff"
+      },
+      "description": {
+        "tr": "Boş bırakılan ölçüt bütün paketlere uyar. En az bir oran yazılır.",
+        "en": "A criterion left empty fits every parcel. At least one rate is needed."
+      },
+      "record_type": "tariff",
+      "sections": [
+        {
+          "label": {
+            "tr": "Hangi paketler",
+            "en": "Which parcels"
+          },
+          "fields": [
+            "shapes",
+            "width_min",
+            "width_max",
+            "zones"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Oranlar",
+            "en": "Rates"
+          },
+          "fields": [
+            "extra_fee",
+            "road.percent",
+            "air.percent",
+            "sea.percent"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Not",
+            "en": "Note"
+          },
+          "fields": [
+            "note"
+          ]
+        }
+      ],
+      "reads_as": {
+        "parts": [
+          {
+            "texts": [
+              {
+                "tr": "{shapes} paketlerinde",
+                "en": "{shapes} parcels"
+              }
+            ],
+            "empty": {
+              "tr": "Bütün paketlerde",
+              "en": "All parcels"
+            }
+          },
+          {
+            "texts": [
+              {
+                "tr": "{width_min} ile {width_max} inç arasında",
+                "en": "{width_min} to {width_max} inch"
+              },
+              {
+                "tr": "{width_min} inç ve üstünde",
+                "en": "{width_min} inch and over"
+              },
+              {
+                "tr": "{width_max} inç ve altında",
+                "en": "{width_max} inch and under"
+              }
+            ]
+          },
+          {
+            "texts": [
+              {
+                "tr": "{zones} bölgesinde",
+                "en": "in {zones}"
+              }
+            ]
+          }
+        ],
+        "values": [
+          {
+            "texts": [
+              {
+                "tr": "Extra %{extra_fee}",
+                "en": "Extra {extra_fee}%"
+              }
+            ]
+          },
+          {
+            "group": "rates",
+            "texts": [
+              {
+                "tr": "{item} %{percent}",
+                "en": "{item} {percent}%"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "parcel_fee",
+      "module": "parcels",
+      "label": {
+        "tr": "Fee by tariff",
+        "en": "Fee by tariff"
+      },
+      "on": [
+        "create",
+        "update:shape",
+        "update:width",
+        "update:zone"
+      ],
+      "record_type": "parcel",
+      "lookup": {
+        "table": "tariff",
+        "prefer": "highest",
+        "match": [
+          {
+            "field": "shape",
+            "in": "shapes"
+          },
+          {
+            "field": "width",
+            "from": "width_min",
+            "to": "width_max"
+          },
+          {
+            "field": "zone",
+            "in": "zones"
+          }
+        ]
+      },
+      "do": [
+        {
+          "set": "{method}.fee",
+          "to": "lookup.{method}.percent"
+        },
+        {
+          "set": "extra_fee",
+          "to": "lookup.extra_fee"
+        }
+      ]
+    }
+  ]
+}

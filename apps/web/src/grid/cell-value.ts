@@ -8,7 +8,8 @@ import type { GridColumn, GridOption, GridRow } from './types.ts'
 export type Tone = 'ok' | 'pending' | 'error' | 'neutral'
 
 export type CellView =
-  | { readonly kind: 'empty' }
+  /** `says`: what leaving it empty means ("All"). */
+  | { readonly kind: 'empty'; readonly says?: string }
   /** This person may not see it on this row: never taken for an empty one. */
   | { readonly kind: 'closed' }
   | {
@@ -188,7 +189,11 @@ function choiceOf(
   const chosen = [value].flat(2).filter(isText)
   if (chosen.length === 0) return hasHidden ? CLOSED : EMPTY
   const found = chosen.map((id) => options.find((option) => option.id === id))
-  const text = chosen.map((id, at) => labelText(found[at]?.label ?? {}, locale, id)).join(', ')
+  // a field that takes several: their short names, also where only one is chosen
+  const isShort = Array.isArray(value)
+  const nameIn = (option: GridOption | undefined): GridOption['label'] =>
+    (isShort ? option?.short : undefined) ?? option?.label ?? {}
+  const text = chosen.map((id, at) => labelText(nameIn(found[at]), locale, id)).join(', ')
   return valueView(text, hasHidden, TONES[(found.length === 1 ? found[0]?.color : undefined) ?? ''])
 }
 
@@ -238,6 +243,12 @@ function listView(
 }
 
 export function cellView(row: GridRow, column: GridColumn, context: CellContext): CellView {
+  const view = valueOf(row, column, context)
+  const says = view.kind === 'empty' ? labelText(column.emptyLabel ?? {}, context.locale, '') : ''
+  return says === '' ? view : { kind: 'empty', says }
+}
+
+function valueOf(row: GridRow, column: GridColumn, context: CellContext): CellView {
   if (isClosed(row, column)) return CLOSED
   const value = rawValue(row, column)
   if (value === undefined || value === null || value === '') return EMPTY
@@ -255,7 +266,7 @@ export function cellView(row: GridRow, column: GridColumn, context: CellContext)
 
 /** The same in words, for a screen reader and the line under the table; null: the cell is empty. */
 export function cellText(view: CellView, { t }: CellContext): string | null {
-  if (view.kind === 'empty') return null
+  if (view.kind === 'empty') return view.says ?? null
   if (view.kind === 'closed') return t('grid_closed_long')
   return view.more === true ? `${view.text}, ${t('grid_more_closed_long')}` : view.text
 }

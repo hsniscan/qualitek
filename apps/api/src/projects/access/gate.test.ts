@@ -268,10 +268,12 @@ describe('a table of the menu', () => {
     await ask()
     const [work] = handled as [Record<string, unknown>]
     expect(Object.keys(work).toSorted()).toEqual(
-      ['access', 'grant', 'params', 'scope', 'stamp', 'view'].toSorted(),
+      ['access', 'form', 'grant', 'params', 'scope', 'stamp', 'view'].toSorted(),
     )
     expect(work).toMatchObject({
       view: { id: SAMPLE_VIEW, recordType: SAMPLE_TYPE },
+      // it has none
+      form: null,
       grant: { type: SAMPLE_TYPE, action: 'read' },
       stamp: expect.stringMatching(/^[0-9a-f]{64}$/) as string,
     })

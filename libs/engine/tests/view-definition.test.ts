@@ -69,6 +69,21 @@ describe('the columns', () => {
     })
   })
 
+  it('say what an empty one means, and the short name of an option, where the definition does', () => {
+    const at = ['record_types', 'job', 'fields', 'mood', 'empty_label']
+    const short = ['option_lists', 'moods', 'items', 1, 'short']
+    const said = shown(change(BASE, { at, set: named('any mood') }, { at: short, set: named('g') }))
+    expect(columnIn(said, 'mood').emptyLabel).toEqual(named('any mood'))
+    expect(said.lists['moods']?.[0]).toMatchObject({ id: 'glad', short: named('g') })
+    expect(columnIn(view, 'mood')).not.toHaveProperty('emptyLabel')
+    // of a linked record nothing is said: it may not be there at all
+    const past = change(BASE, {
+      at: ['record_types', 'doc', 'fields', 'title', 'empty_label'],
+      set: named('no title'),
+    })
+    expect(JSON.stringify(shown(past))).not.toContain('no title')
+  })
+
   it('of a group have the item above them, and say whether they are seen while it is folded', () => {
     expect(columnIn(view, 'k1.result')).toEqual({
       path: 'k1.result',

@@ -275,7 +275,7 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
 | Başka firmanın kişisi (`other`) | "Başka taraftan bir kişi" | Aynı |
 | Henüz gelmedi | Boş çizgi, hücre yok | "yükleniyor" |
 
-**`can`** (5-4b): satırın ve hücrenin yazılabilirliği cevaptan okunur (`can.writable`, `writableSets`). 6-1 salt okunurdur ve **çalışmayan hiçbir şey çizmez**: "Yeni kayıt" düğmesi, satır kutusu ve düzenlenir görünen hücre yoktur; her biri kendi parçasıyla gelir (karar 0017 §7).
+**`can`** (5-4b): satırın ve hücrenin yazılabilirliği cevaptan okunur (`can.writable`, `writableSets`). 6-1 salt okunurdur ve **çalışmayan hiçbir şey çizmez**: "Yeni kayıt" düğmesi, satır kutusu ve düzenlenir görünen hücre yoktur; her biri kendi parçasıyla gelir (karar 0017 §7). Ekleme düğmesi NK-2b ile geldi: yalnız ekleme formu olan türde ve o türü açabilene (karar 0023 §3).
 
 ### 5. Erişilebilirlik (WCAG 2.2 AA)
 

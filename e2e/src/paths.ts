@@ -14,3 +14,6 @@ export const DATABASE_DIR = join(E2E_DIR, 'dist', 'databases')
 
 /** Set by the global setup for the workers: the folder this run built the web app into. */
 export const WEB_BUILD_VARIABLE = 'E2E_WEB_BUILD'
+
+/** Packages nobody works with, for what no ready package shows yet. */
+export const MADE_UP_PACKAGES = join(E2E_DIR, '..', 'tools', 'fixtures', 'made_up_packages')

@@ -10,7 +10,9 @@ export function CellContent({
   readonly t: Translate
   readonly view: CellView
 }): ReactElement | string | null {
-  if (view.kind === 'empty') return null
+  if (view.kind === 'empty') {
+    return view.says === undefined ? null : <span className="muted">{view.says}</span>
+  }
   if (view.kind === 'closed') {
     return (
       <span className="grid-closed">

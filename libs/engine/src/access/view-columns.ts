@@ -1,0 +1,99 @@
+/** What a view lists, a group taken apart into its columns, and the option lists they name; the same for tables and forms. */
+import type { AccessStep, JsonObject, JsonValue } from '@qualitek/definition'
+import { arr, entries, get, isObject, isString, str, strings } from '@qualitek/definition/json'
+import { labelOf, textOf } from './column-names.ts'
+import type { Label } from './column-names.ts'
+
+export interface ListOption {
+  readonly id: string
+  readonly label: Label
+  /** Where there is little room. */
+  readonly short?: Label
+  readonly active: boolean
+  readonly color?: string
+}
+
+/** A column as the view lists it, a group taken apart. */
+export interface Listed {
+  readonly path: string
+  readonly summary: boolean | null
+  /** Of a column taken out of a group: there is no path to follow. */
+  readonly step?: AccessStep
+}
+
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+export function optionsOf(definition: JsonObject, list: string | undefined): readonly ListOption[] {
+  const orderOf = (item: JsonValue): number => {
+    const order = get(item, 'order')
+    return typeof order === 'number' ? order : 0
+  }
+  return arr(get(get(get(definition, 'option_lists'), list ?? ''), 'items'))
+    .toSorted((a, b) => orderOf(a) - orderOf(b))
+    .map((item) => {
+      const [color, short] = [get(item, 'color'), textOf(get(item, 'short'))]
+      return {
+        id: str(get(item, 'id')) ?? '',
+        label: labelOf(item),
+        ...(short === null ? {} : { short }),
+        active: get(item, 'active') !== false,
+        ...(isString(color) ? { color } : {}),
+      }
+    })
+}
+
+/**
+ * The columns of a group: item after item in the order of their list. The fields of a group have no order of their own
+ * (the keys of a stored definition have none), so those of the summary come first as they are written, then the others
+ * by id.
+ */
+function groupColumns(
+  definition: JsonObject,
+  type: string,
+  group: string,
+  only: string | null,
+  summary: readonly string[] | null,
+): readonly Listed[] {
+  const def = get(get(get(definition, 'record_types'), type), 'field_groups')
+  const over = get(get(def, group), 'repeat_over')
+  const items = optionsOf(definition, isString(over) ? over : undefined).map(({ id }) => id)
+  const fields = new Map(entries(get(get(def, group), 'fields')))
+  const first = (summary ?? []).filter((name) => fields.has(name))
+  const rest = [...fields.keys()].filter((name) => !first.includes(name))
+  const names = [...first, ...rest.toSorted(byText)]
+  const isFor = (name: string, item: string): boolean => {
+    const onlyFor = strings(get(fields.get(name), 'only_for'))
+    return onlyFor.length === 0 || onlyFor.includes(item)
+  }
+  return items
+    .filter((item) => only === null || item === only)
+    .flatMap((item) =>
+      names
+        .filter((name) => isFor(name, item))
+        .map((name) => ({
+          path: `${item}.${name}`,
+          summary: summary === null ? null : first.includes(name),
+          step: { type, path: `${group}.${name}`, item, index: null },
+        })),
+    )
+}
+
+export function listedColumns(
+  definition: JsonObject,
+  type: string,
+  view: JsonValue,
+): readonly Listed[] {
+  const own = arr(get(view, 'columns')).flatMap((column): readonly Listed[] => {
+    if (isObject(column)) {
+      const summary = strings(get(column, 'summary'))
+      return groupColumns(definition, type, str(get(column, 'group')) ?? '', null, summary)
+    }
+    if (!isString(column)) return []
+    if (!column.startsWith('group:')) return [{ path: column, summary: null }]
+    const [, group = '', item] = column.split(':')
+    return groupColumns(definition, type, group, item ?? null, null)
+  })
+  const added = arr(get(view, 'extensions')).flatMap((one) => strings(get(one, 'fields')))
+  const all = [...own, ...added.map((path) => ({ path, summary: null }))]
+  return [...new Map(all.map((one) => [one.path, one])).values()]
+}

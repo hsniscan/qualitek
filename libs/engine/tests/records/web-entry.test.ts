@@ -39,8 +39,8 @@ it('loads a handful of files of the record model, and the smallest entry of the 
   expect(files.toSorted()).toEqual([
     'libs/definition/src/json/value.ts',
     ...[
-      ...['errors', 'fold', 'frozen', 'ids', 'limits', 'numbers', 'sentence', 'text', 'times'],
-      ...['values', 'web'],
+      ...['errors', 'fold', 'frozen', 'ids', 'limits', 'numbers', 'overlap', 'sentence'],
+      ...['text', 'times', 'values', 'web'],
     ].map((name) => `libs/engine/src/records/model/${name}.ts`),
   ])
 })

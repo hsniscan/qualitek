@@ -38,7 +38,7 @@ Satırın solunda **hangi kaynaklar**, sağında **her yöntemin oranı** durur.
 ### 2. İki kural uyunca, hiçbiri uymayınca
 
 - **Her yöntemde yüksek oran geçer.** Bir kural yalnız VT %100, öteki yalnız RT %10 diyorsa kaynak ikisini de alır. İkisi de RT yazıyorsa yükseği alınır ve kaynağın grubu o kuraldır; oranlar eşitse küçük numara.
-- Pencere, ortak kaynağı olabilecek kuralları yazarken söyler, engellemez. Bu söz öteki kuralların satırlarını ister; pencere sayfaya bağlanırken gelir, bugünkü pencerede yoktur. En azı en çoğundan büyük olan ya da hiç oranı olmayan kural pencereden kaydedilmez; tablodan ya da Excel'den böyle girilmişse satırda uyarı durur.
+- Pencere, ortak kaynağı olabilecek kuralları yazarken söyler, engellemez. Söz `lookup.match` ölçütlerinden çıkar, ayrı bir tanım özelliği yoktur: iki satır her ölçütte aynı kayda uyabiliyorsa ortaktır (motorda `canFitOne`). Cümle geneldir, kaynak demez: "NDT-001 ve NDT-002 ile ortak kayıtlar olabilir. Böyle bir kayıtta her değerin yükseği geçer." En çok beş numara yazılır, kalanı sayılır. Kişi yalnız gördüğü satırları duyar; ölçütlerden biri ona kapalıysa ya da tabloda 1.000'den çok satır varsa söz söylenmez. En azı en çoğundan büyük olan ya da hiç oranı olmayan kural pencereden kaydedilmez; tablodan ya da Excel'den böyle girilmişse satırda uyarı durur.
 - **Kural uymayan** yöntemde NDT oranı **boş** kalır, 0 yazılmaz. Weld log'da "Kuralı olmayan kaynaklar" hazır süzgeci onları toplar. VT ayrıdır: kural yoksa %100 kalır (0022 §7).
 - RT, UT ve PAUT'un birbirinin yerine geçmesi kuralı değil **sayımı** etkiler; 0022'deki gibi kalır.
 
@@ -55,6 +55,15 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 - **Pencerenin iki denetimi** §4'teki `lookup`'tan çıkar, ekranda yazılı değildir: `match` içindeki `from` ile `to` bir aralığın iki ucudur (ters olamaz); `do` içinde okunan `lookup.` değerlerinden en az biri dolu olmalıdır. İkisini form cevabında sunucu söyler.
 - Üstteki uyarı ("Bu kurallar henüz kaynaklara uygulanmıyor") NK-4 gelince kalkar.
 - **Dil** (proje sahibi, 23 Aralık 2026): sütun, sayfa ve liste adları İngilizcedir (Weld type, Piping class, BW). Cümle, uyarı ve açıklama düz Türkçedir ve içinde Türkçe ek almış İngilizce kelime bulunmaz: "kaynaklarda" yazılır, "weld'lerde" yazılmaz. Pencerenin ilk başlığı "Hangi kaynaklar"dır.
+
+**Sayfaya bağlanması (NK-2b).** Form, tablonun cevabıyla gelir (`GET .../views/:viewId`, `form`); aynı damgayı taşır, ikinci istek yoktur. `null` ise düğme çıkmaz. Kurallar geneldir:
+
+- **Hangi form:** türün, hiçbir iş akışı adımının doldurmadığı `form` görünümü; birden çoksa kimliği alfabede önce gelen. Adımın formu adım gönderilerek yazılır, "ekle" düğmesi olmaz. Bu yüzden 1.4.0'dan önceki hazır paketlerde hiçbir tabloda düğme yoktur.
+- **Kime:** türü açabilene; tablo `edit: "none"` değilse ve proje arşivde değilse. Görünen zorunlu bir alan formda yoksa form da yoktur: doldurulsa da kaydolmazdı.
+- **Hangi alan:** kişinin hem gördüğü hem yeni kayıtta yazabildiği. Göremediği de yalnız okuyabildiği de hiç gelmez; cümle ve ortak kural sözü böyle bir alana dayanıyorsa bütünüyle düşer.
+- **Aralığın adı** ("Diameter") kaynağın alanından gelir. Kişi kaynakta o alanı görmüyorsa alt ucun kendi adı yazılır; ters uç denetimi kalır.
+- Tablo, pencere kapanınca yenilenir. "Kaydet ve yenisini ekle" sırasında arkadaki tablo beklediği için yazılan hiçbir şey kaybolmaz.
+- Boş ölçüt tabloda da "Hepsi" görünür; çok seçimli hücre kısa adları yazar ("BW, GW").
 
 **Motor "NDT" bilmez** (kural 1). Pencere, kayıt türünün `form` görünümüdür. Cümle ve "Hepsi" yazısı tanımdan gelir: alanda `empty_label`; görünümde `reads_as` (her ölçüt için iki dilde kalıp: "{weld_types} kaynaklarında", "{size_min} inç ve üstünde"), seçenekte kısa ad (`short`). Türkçe ek programa bırakılmaz. Cümleyi motordaki tek saf işlev kurar; ekran da sunucu da onu çağırır. Okuyan, cümlenin söyleyebileceği alanlardan birini göremiyorsa cümle hiç kurulmaz: eksik cümle yanlış okunurdu ("Bütün kaynaklarda") ve gizli alanı ele verirdi.
 

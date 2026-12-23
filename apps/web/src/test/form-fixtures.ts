@@ -117,6 +117,12 @@ export const TARIFF: FormDefinition = {
   ranges: [{ label: both('Width', 'Width'), from: 'width_min', to: 'width_max' }],
   oneOf: ['rates.percent'],
   sentence: compileSentence(SAID as unknown as JsonObject, 'tariff_form'),
+  lookups: [
+    {
+      match: [{ in: 'shapes' }, { from: 'width_min', to: 'width_max' }, { in: 'regions' }],
+      highest: true,
+    },
+  ],
 }
 
 /** The same as one who does not see a field is given it. */

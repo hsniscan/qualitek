@@ -1,4 +1,5 @@
 import { z } from 'zod/mini'
+import type { FormDefinition } from '../form/types.ts'
 import type { ApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
 import { labelSchema } from './install-client.ts'
@@ -25,6 +26,8 @@ const columnSchema = z.object({
   list: z.optional(z.string()),
   /** Only in a group that opens folded: whether the column is seen while it is. */
   summary: z.optional(z.boolean()),
+  /** What an empty cell says ("All"). */
+  emptyLabel: z.optional(labelSchema),
   frozen: z.optional(z.boolean()),
   sort: z.optional(z.boolean()),
   filter: z.optional(z.boolean()),
@@ -35,10 +38,101 @@ const columnSchema = z.object({
 const optionSchema = z.object({
   id: z.string(),
   label: labelSchema,
+  /** Where there is little room. */
+  short: z.optional(labelSchema),
   /** False: old records have it, and it cannot be chosen any more. */
   active: z.boolean(),
   color: z.optional(z.string()),
 })
+
+const saidFieldSchema = z.union([
+  z.object({ type: z.literal('number'), inInches: z.boolean() }),
+  z.object({
+    type: z.literal('choice'),
+    many: z.boolean(),
+    names: z.array(z.object({ id: z.string(), texts: labelSchema })),
+  }),
+  z.object({ type: z.literal('text') }),
+])
+const saidSchema = z.object({
+  texts: z.array(z.object({ names: z.array(z.string()), text: labelSchema })),
+  fields: z.array(z.object({ name: z.string(), field: saidFieldSchema })),
+  empty: z.nullable(labelSchema),
+  group: z.nullable(
+    z.object({
+      id: z.string(),
+      items: z.array(z.object({ id: z.string(), texts: labelSchema })),
+    }),
+  ),
+})
+
+/** The window a record is added in (form/types.ts, where each part is explained). */
+const formShape = z.object({
+  recordType: z.string(),
+  recordLabel: labelSchema,
+  label: labelSchema,
+  description: z.optional(labelSchema),
+  sections: z.array(
+    z.object({
+      label: z.optional(labelSchema),
+      folded: z.optional(z.literal(true)),
+      fields: z.array(
+        z.object({
+          path: z.string(),
+          item: z.optional(z.string()),
+          label: labelSchema,
+          help: z.optional(labelSchema),
+          emptyLabel: z.optional(labelSchema),
+          rule: z.object({
+            type: z.string(),
+            required: z.boolean(),
+            unit: z.optional(z.string()),
+            many: z.optional(z.boolean()),
+            decimals: z.optional(z.number()),
+            min: z.optional(z.number()),
+            max: z.optional(z.number()),
+            pattern: z.optional(z.string()),
+            inKey: z.optional(z.boolean()),
+            options: z.optional(
+              z.array(
+                z.object({
+                  id: z.string(),
+                  label: labelSchema,
+                  short: z.optional(labelSchema),
+                  active: z.boolean(),
+                }),
+              ),
+            ),
+          }),
+        }),
+      ),
+    }),
+  ),
+  ranges: z.array(z.object({ label: labelSchema, from: z.string(), to: z.string() })),
+  oneOf: z.array(z.string()),
+  sentence: z.nullable(
+    z.object({
+      parts: z.array(saidSchema),
+      values: z.array(saidSchema),
+      paths: z.array(z.string()),
+      languages: z.array(z.string()),
+    }),
+  ),
+  lookups: z.array(
+    z.object({
+      match: z.array(
+        z.union([
+          z.object({ same: z.string() }),
+          z.object({ in: z.string() }),
+          z.object({ from: z.optional(z.string()), to: z.optional(z.string()) }),
+        ]),
+      ),
+      highest: z.boolean(),
+    }),
+  ),
+})
+/** zod says of a part that may be left out that it may also be undefined; in JSON it never is. */
+const formSchema = formShape as unknown as z.ZodMiniType<FormDefinition>
 
 const viewSchema = z.object({
   id: z.string(),
@@ -58,6 +152,8 @@ const viewSchema = z.object({
   waits: z.nullable(z.enum(TABLE_WAITS)),
   /** With 'rules': the kinds of record they are for, as far as this person reads them. */
   appliesTo: z.optional(z.array(labelSchema)),
+  /** How a record is added here; null: this person adds none. */
+  form: z.nullable(formSchema),
 })
 
 export type TableColumn = z.infer<typeof columnSchema>

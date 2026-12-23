@@ -95,11 +95,30 @@ export interface PageAsked extends RowsAsked {
   readonly limit?: number
 }
 
+/** One new record; the ids are made by the page, so that a second try is not a second record. */
+export interface RecordAsked {
+  readonly requestId: string
+  /** On whose behalf: a page left open by somebody else writes nothing. */
+  readonly person: string
+  readonly id: string
+  readonly values: object
+  /** What the answer shows of it: paths of a view. */
+  readonly columns: readonly string[]
+}
+/** Null: it was saved and this person does not see it. */
+const createdSchema = z.object({ record: z.nullable(recordSchema) })
+export type CreatedRecord = z.infer<typeof createdSchema>
+
 export interface RecordsClient {
   /** not_found: this person does not see it, or there is none. */
   record(projectId: string, type: string, id: string): Promise<ApiResult<ReadRecord>>
   records(projectId: string, type: string, asked: PageAsked): Promise<ApiResult<RecordPage>>
   recordCount(projectId: string, type: string, asked: RowsAsked): Promise<ApiResult<RecordCount>>
+  createRecord(
+    projectId: string,
+    type: string,
+    asked: RecordAsked,
+  ): Promise<ApiResult<CreatedRecord>>
 }
 
 const segment = encodeURIComponent
@@ -113,5 +132,7 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
       api.request('POST', under(projectId, type, 'query'), pageSchema, asked),
     recordCount: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'count'), countSchema, asked),
+    createRecord: (projectId, type, asked) =>
+      api.request('POST', under(projectId, type, 'create'), createdSchema, asked),
   }
 }

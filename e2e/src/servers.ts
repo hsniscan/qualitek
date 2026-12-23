@@ -82,8 +82,16 @@ export interface Ports {
   readonly web: number
 }
 
+interface ApiSettings {
+  readonly db: ScratchDatabase
+  readonly ports: Ports
+  readonly origin: string
+  /** Empty: the ready packages. */
+  readonly packages: string
+}
+
 /** The API's own settings. No limit and no rule is changed: what is not named has its default. */
-export function startApi(label: string, db: ScratchDatabase, ports: Ports, origin: string): Server {
+export function startApi(label: string, { db, ports, origin, packages }: ApiSettings): Server {
   const { host, port, user, password, database } = db.appConfig
   return start(`${label}-api`, API_DIR, ['dist/main.js'], {
     NODE_ENV: 'production',
@@ -97,6 +105,7 @@ export function startApi(label: string, db: ScratchDatabase, ports: Ports, origi
     APP_DB_PASSWORD: password,
     APP_ORIGIN: origin,
     APP_SECRET: randomBytes(32).toString('hex'),
+    ...(packages === '' ? {} : { PACKAGES_DIR: packages }),
   })
 }
 

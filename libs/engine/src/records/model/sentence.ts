@@ -15,12 +15,12 @@ import {
   str,
   strings,
 } from '@qualitek/definition/json'
-import { deepClosed, frozenMap } from './frozen.ts'
+import { deepClosed } from './frozen.ts'
 
 type Texts = Readonly<Record<string, string>>
 
-/** The name of a listed option or item, in every language, in the order of the list. */
-type Names = ReadonlyMap<string, Texts>
+/** The names of the listed options or items, in every language, in the order of the list. */
+type Names = readonly { readonly id: string; readonly texts: Texts }[]
 
 type SaidField =
   | { readonly type: 'number'; readonly inInches: boolean }
@@ -29,11 +29,12 @@ type SaidField =
 
 interface Entry {
   readonly texts: readonly { readonly names: readonly string[]; readonly text: Texts }[]
-  readonly fields: ReadonlyMap<string, SaidField>
+  readonly fields: readonly { readonly name: string; readonly field: SaidField }[]
   readonly empty: Texts | null
   readonly group: { readonly id: string; readonly items: Names } | null
 }
 
+/** Plain JSON: the server sends it to the page as it is (access/form-definition.ts). */
 export interface Sentence {
   readonly parts: readonly Entry[]
   readonly values: readonly Entry[]
@@ -62,12 +63,10 @@ function namesOf(definition: JsonObject, list: JsonValue | undefined): Names {
     return isNumber(value) ? value : 0
   }
   const items = arr(get(found, 'items')).toSorted((a, b) => order(a) - order(b))
-  return frozenMap(
-    items.map((item) => [
-      str(get(item, 'id')) ?? '',
-      textsOf(get(item, 'short') ?? get(item, 'label')),
-    ]),
-  )
+  return items.map((item) => ({
+    id: str(get(item, 'id')) ?? '',
+    texts: textsOf(get(item, 'short') ?? get(item, 'label')),
+  }))
 }
 
 function saidField(definition: JsonObject, def: JsonValue | undefined): SaidField {
@@ -105,7 +104,7 @@ function compileEntry(definition: JsonObject, type: JsonValue | undefined, node:
   const empty = get(node, 'empty')
   return {
     texts,
-    fields: frozenMap(names.map((name) => [name, saidField(definition, get(defs, name))])),
+    fields: names.map((name) => ({ name, field: saidField(definition, get(defs, name)) })),
     empty: empty === undefined ? null : textsOf(empty),
     group:
       group === undefined || !isString(groupId)
@@ -125,7 +124,7 @@ export function compileSentence(definition: JsonObject, viewId: string): Sentenc
     arr(get(node, key)).map((one) => compileEntry(definition, type, one))
   const [parts, values] = [entriesOf('parts'), entriesOf('values')]
   const paths = [...parts, ...values].flatMap(({ fields, group }) =>
-    [...fields.keys()].map((name) => (group === null ? name : `${group.id}.${name}`)),
+    fields.map(({ name }) => (group === null ? name : `${group.id}.${name}`)),
   )
   return deepClosed({
     ...{ parts, values, paths: [...new Set(paths)] },
@@ -167,11 +166,11 @@ function saidValue(field: SaidField, value: JsonValue, lang: string): string | n
       return isString(value) ? value : null
     case 'choice': {
       const chosen = field.many ? arr(value) : [value]
-      const known = chosen.every((id) => isString(id) && field.names.has(id))
+      const known = chosen.every((id) => field.names.some((one) => one.id === id))
       if (!known || chosen.length === 0) return null
-      const names = [...field.names]
-        .filter(([id]) => chosen.includes(id))
-        .map(([, texts]) => texts[lang] ?? '')
+      const names = field.names
+        .filter(({ id }) => chosen.includes(id))
+        .map(({ texts }) => texts[lang] ?? '')
       return new Intl.ListFormat(lang, { type: 'conjunction' }).format(names)
     }
   }
@@ -185,7 +184,7 @@ function sayText(entry: Entry, data: JsonValue | undefined, lang: string, item?:
   if (!isFilled(data)) return []
   if (!isObject(data)) return null
   const said = new Map<string, string>()
-  for (const [name, field] of entry.fields) {
+  for (const { name, field } of entry.fields) {
     const value = get(data, name)
     if (!isFilled(value)) continue
     const words = saidValue(field, value, lang)
@@ -214,9 +213,9 @@ function sayEntry(entry: Entry, data: JsonObject, lang: string): Said {
 function sayItems(entry: Entry, data: JsonValue | undefined, items: Names, lang: string): Said {
   if (!isFilled(data)) return []
   if (!isObject(data)) return null
-  const known = [...items].map(([id, texts]) => sayText(entry, get(data, id), lang, texts[lang]))
+  const known = items.map(({ id, texts }) => sayText(entry, get(data, id), lang, texts[lang]))
   // of an item the list no longer has only nothing can be said
-  const gone = entries(data).filter(([id]) => !items.has(id))
+  const gone = entries(data).filter(([id]) => !items.some((one) => one.id === id))
   const lost = gone.some(([, values]) => sayText(entry, values, lang)?.length !== 0)
   return lost ? null : together(known)
 }
