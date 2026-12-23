@@ -147,7 +147,7 @@ export function projectRoutes(
     if (!input.ok) return validationFailed(c, input.fields)
     const userId = c.get('user').userId
     const called = await withFieldErrors(ACCOUNT_ARGUMENTS, () =>
-      changes.run(userId, () =>
+      changes.run({ key: userId, person: userId }, () =>
         store.createAccount({ tokenHash: c.get('tokenHash'), ...input.value }),
       ),
     )
@@ -175,7 +175,7 @@ export function projectRoutes(
     if (!input.ok) return validationFailed(c, input.fields)
     const userId = c.get('user').userId
     const called = await withFieldErrors(PROJECT_ARGUMENTS, () =>
-      changes.run(accountId, () =>
+      changes.run({ key: accountId, person: userId }, () =>
         store.createProject({ tokenHash: c.get('tokenHash'), accountId, ...input.value }),
       ),
     )

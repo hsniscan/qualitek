@@ -113,6 +113,7 @@ Kabul:
 - [x] (4-4c, İş 5'ten önce) Dört ayrı kişi aralıksız yazarken (her yazma 200 ms) üye çıkarma en çok 3 denemede ve 15 saniyede biter.
 - [x] (4-4c, İş 5'ten önce) Kilitli projeye gelen yazmalar başka firmanın okumalarını düşürmez.
 - [x] (4-4c) Aynı projede üç değişiklik durmadan sürerken yazma girer; bir projede yığılan değişiklikler başka firmanın değişikliğini bekletmez (karar 0018; kalan sınır orada, "Sonuçları").
+- [x] (4-4c) Bir kişi istek yağdırarak başkasının değişikliğini reddettiremez; çıkarılmak istenen kişi kendi çıkarılmasını durduramaz.
 
 ## 2. aşamanın ekranları: seçim sayfası ve proje kabuğu
 
@@ -149,7 +150,8 @@ Kabul:
 - [ ] Kayıt yazan yol, proje tablosuna yazma kuralına uyar (karar 0011 §4: proje satırı kilitlenir, doğrulama ve `definition_version_id` kilit altında okunan sürümle yapılır); kurulumun geri alınması ve yeniden kurulumla yarışı kendi testiyle sınanır.
 - [ ] Bir kişinin aynı anda en çok bir paket kurulumu ya da geri alma isteği işlenir, fazlası beklemeden reddedilir: kayıt yazanlar proje satırını tutarken bekleyen istekler ortak bağlantı havuzunu dolduramaz (karar 0012, "Bilinen sınırlar").
 - [ ] Bir kaydın satırı kilitliyken o kayda gelen yazmalar bağlantı tutarak uzun beklemez ve başka firmanın okumalarını düşürmez: kısa `lock_timeout` ya da `nowait`, geri al, projenin sırasını bekleyen yazanla aynı bekleyiciyle yeniden dene (`db/src/project-turn.ts`). Kilitlenecek küme büyüyünce baştan başlama kuralı da aynı bekleyiciyi kullanır (karar 0018, "Sonuçları": bugün 30 yazma başka firmanın 60 okumasından 28'ini düşürüyor).
-- [ ] 1.000 kayıtlık toplu yama ve geri alınması süresiyle ölçülür: 5 saniyeye yaklaşan işlem, o projedeki üye değişikliğini düşürür ve yeni yazmaları bekletir (karar 0018).
+- [ ] 1.000 kayıtlık toplu yama ve geri alınması süresiyle ölçülür: 5 saniyeye yaklaşan işlem, o projedeki üye değişikliğini düşürür ve yeni yazmaları bekletir (karar 0018). Değişiklikler durmadan sürerken yazmanın süresine de bakılır: 700 ms'lik sekiz yazanla en çok 5,1 saniye ölçüldü.
+- [ ] Saniyeler süren yazma gelirse: üç ayrı projede uzun yazma beklenirken başka firmanın değişikliği 503 alabiliyor (karar 0018, "Sonuçları"). Boşalan yer, en uzun süredir hizmet almamış **anahtara** da göre verilir (`change-slots.ts` içinde kişi için bugün yapılan seçim) ve aynı ölçümle sınanır.
 - [ ] Çok kayda dokunan iki işlem (toplu yama, yükleme, geri alma) aynı anda ve ters sırayla çalışınca kilitlenmez: var olan kayıtlar kimlik, yeni kayıtlar tür ve anahtar sırasıyla ele alınır; kilitten sonra küme büyürse işlem baştan başlar (karar 0014 §11, "Kayıt satırları").
 - [ ] (ilk kayıt rotasından önce) İşlem listesi yalnız en az bir **görünen alanı** ya da **görünen bağı** değişen işlemi sayar; kayıt sayısı da bu kayıtlardandır. Sınama: yalnız gizli bir alanı değiştiren işlem, o alan kendisine kapalı olan kişinin listesinde yoktur; aynı işlemde görünen bir alan da değiştiyse vardır (karar 0014, "Bilinen sınırlar").
 - [ ] (ilk kayıt rotasından önce) İşlem listesi dar role `actorId` değerini ham vermez: başka firmanın kişisi "başka firmadan bir kişi" olur, kimliği cevapta hiçbir biçimde bulunmaz (karar 0014 §9, "Kişi adı").

@@ -65,13 +65,15 @@ export function invitationRoutes(deps: InvitationDeps): Hono<AuthEnv> {
     if (body === null) return c.json(fail('invalid_request'), 400)
     const inviteKey = inviteKeyHash(body['token'])
     if (inviteKey === null) return sendError(c, failureReply('not_found'))
-    // The project is not known before the invitation is read, so the slot is the person's.
+    // The project is not known before the invitation is read, so the key is the person too.
+    const { userId } = c.get('user')
+    const of = { key: userId, person: userId }
     const args = { tokenHash: c.get('tokenHash'), inviteKey, ipKey: ipKey(c) }
-    const result = await changes.run(c.get('user').userId, () => people.acceptInvitation(args))
+    const result = await changes.run(of, () => people.acceptInvitation(args))
     if (!result.ok) return refused(c, result)
     const { outcome, projectId, invitationId } = result
     logger.info(`invitation ${outcome}`, {
-      userId: c.get('user').userId,
+      userId,
       projectId,
       invitationId,
     })

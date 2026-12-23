@@ -900,7 +900,7 @@ Her parça ayrı dalda biter ve yazmayan bir ajana denetletilir. Proje sahibinin
 | --- | --- | --- | --- |
 | **4-0 Sahibin tarafı** | `app_role_needs_party`, `app_role_check`, `app_project_roles`, `app_people_level` ("Hesap sahibinin tarafı") | Yazılıyor | Var |
 | **4-4b Yazma kilidi** | `runInProjectScope` içinde `for share` ve yeniden okuma; kilitlenme ve yarış testleri | Yazılıyor | |
-| **4-4c Kilidin yük altındaki sınırları** | Kodlandı (karar 0018): proje başına sıralı danışma kilidi, bağlantı tutmadan bekleyen yazan, değişikliklere bağlantı payı. Dört kilit işlevi `0022` göçünde yeniden tanımlandı. 4-6'nın yazan rotası paya kendiliğinden girer, etki sorusu girmez. İş 5'in ilk kayıt rotasından önce biter | 4-5b | Var |
+| **4-4c Kilidin yük altındaki sınırları** | Kodlandı (karar 0018): proje başına sıralı danışma kilidi, bağlantı tutmadan bekleyen yazan, değişikliklere bağlantı payı. Dört kilit işlevi `0022` göçünde yeniden tanımlandı. 4-6'nın yazan rotaları paya kendiliğinden girer; etki ile onay aynı rota olduğu için etki sorusu da yer ister. İş 5'in ilk kayıt rotasından önce biter | 4-5b | Var |
 | **4-5a Geçerli tanımı kim yazar** | `app_install_set_definition`, sütun yetkisinin geri alınması, kurulumun yeni sırası. Göç ile sunucu **birlikte** yayımlanır: eski sunucu yeni şemada paket kuramaz | Yazılıyor | Var |
 | **4-1a Şema ve doğrulayıcı** | Aşağıda | Yok | |
 | **4-8 Onay satırı** | §16'nın tamamı, `app_party_update` | Yok | Var |

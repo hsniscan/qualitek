@@ -15,7 +15,7 @@ import { memberOf, partyUpdate } from './helpers/people.ts'
 import { personRemove } from './helpers/people-members.ts'
 import { eventually, queueOf, turnsOf, untilQueue } from './helpers/turns.ts'
 import { createKysely } from '../src/kysely.ts'
-import { ProjectBusyError, QUEUE_PLACES } from '../src/project-turn.ts'
+import { PROJECT_WAIT, ProjectBusyError, QUEUE_PLACES } from '../src/project-turn.ts'
 import type { ProjectWait } from '../src/project-turn.ts'
 import { runInProjectScope } from '../src/scope.ts'
 import type { ScopedDb } from '../src/scope.ts'
@@ -297,12 +297,44 @@ describe('changes that never stop', () => {
     working.open()
     expect(await first.result).toBe('written')
     await change
+    // The first write is over and does not take the place of the next one with it.
+    const third = write(lane(2), at, QUEUEING)
+    await third.refusedTimes(3)
+    expect([...(await queueOf(owner, at.projectId)).waiting]).toEqual([lane(1).pid])
+    await holder.query('rollback')
+    expect(await next.result).toBe('written')
+    expect(await third.result).toBe('written')
+  })
+
+  it('and free when the turn never came: the next write of the project takes it', async () => {
+    const at = await newFirm(app)
+    await takeTurns(at.projectId)
+    // As often as there are places in all: one that is lost each time would leave none.
+    for (let i = 0; i < QUEUE_PLACES; i += 1) {
+      const late = write(lane(0), at, { limitMs: 50, queueAfterMs: 0 })
+      await expect(late.result).rejects.toBeInstanceOf(ProjectBusyError)
+    }
+    const next = write(lane(1), at, QUEUEING)
+    await untilQueue(owner, at.projectId, (q) => q.waiting.has(lane(1).pid))
     await holder.query('rollback')
     expect(await next.result).toBe('written')
   })
 })
 
 describe('a write that waits', () => {
+  it('for five seconds in all, and in the database from half a second on', () => {
+    expect(PROJECT_WAIT).toEqual({ limitMs: 5000, queueAfterMs: 500 })
+  })
+
+  it('asks again after a pause that grows, not without end', async () => {
+    const at = await newFirm(app)
+    await takeTurns(at.projectId)
+    const w = write(lane(0), at, { limitMs: 1000, queueAfterMs: 60_000 })
+    await expect(w.result).rejects.toBeInstanceOf(ProjectBusyError)
+    // With the shortest pauses there are: 20, 40, 80, then 160 ms. A slow machine asks less often.
+    expect(w.count.refused).toBeLessThanOrEqual(12)
+  })
+
   it('has no connection while it is in memory, and does its work once', async () => {
     const at = await newFirm(app)
     await takeTurns(at.projectId)
@@ -385,6 +417,14 @@ describe('a write that waits', () => {
 })
 
 describe('the key', () => {
+  it('is worked out with the rights of whoever asks, and from nothing but the id', async () => {
+    const r = await owner.query(
+      `select prosecdef as definer, provolatile as volatility, proisstrict as strict
+         from pg_proc where oid = 'app_project_lock_key(uuid)'::regprocedure`,
+    )
+    expect(r.rows).toEqual([{ definer: false, volatility: 'i', strict: true }])
+  })
+
   it('is another one for every project, always the same, and no key without a project', async () => {
     const id = '0b0f8a52-6f0c-4b7e-9d53-2f3d1f0c9a11'
     const r = await app.query<{ one: string; again: string; other: string; none: null }>(

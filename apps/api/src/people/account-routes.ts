@@ -67,10 +67,11 @@ export function accountPeopleRoutes(deps: AccountPeopleDeps): Hono<AuthEnv> {
       const input = validateUserId(body)
       if (!input.ok) return c.json(fail('validation_failed', { fields: input.fields }), 400)
       const { userId } = input.value
+      const person = c.get('user').userId
       const target = { tokenHash: c.get('tokenHash'), accountId, userId }
-      const result = await changes.run(accountId, () => work(target))
+      const result = await changes.run({ key: accountId, person }, () => work(target))
       if (!result.ok) return refuse(c, result.outcome)
-      logger.info(message, { userId: c.get('user').userId, accountId, targetUserId: userId })
+      logger.info(message, { userId: person, accountId, targetUserId: userId })
       return c.json(ok(result.data))
     })
   }

@@ -1,6 +1,7 @@
 // Which requests need a slot for a change, and what a request is told when its turn or its slot did
 // not come (decision 0018). Every route that writes is in the table by hand, beside the route table
-// of access/route-table.test.ts: a new one fails here until somebody says what it locks.
+// of access/route-table.test.ts: a new one fails here until somebody says what it locks. For one
+// more route inside a project that is one line: its path and `inProject` with a body it accepts.
 import { ProjectBusyError } from '@qualitek/db/query'
 import type { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
@@ -20,10 +21,10 @@ import {
   WRITES,
 } from '../test-support/people.ts'
 import { SAMPLE_TYPE } from '../test-support/sample-definition.ts'
-import { ChangesBusyError, type ChangeSlots } from './change-slots.ts'
+import { ChangesBusyError, type ChangeOf, type ChangeSlots } from './change-slots.ts'
 import { projectRoute, replyOk } from './project-route.ts'
 
-/** The key of the slot a request asks for, and a body the route accepts. */
+/** The key of the slot a request asks for, always for the person of the session; and a good body. */
 interface Row {
   readonly key: string
   readonly body: object
@@ -61,14 +62,14 @@ const OTHERS = [
   '/api/invitations/preview',
 ]
 
-/** Says which keys were asked for and lets nobody in. */
-function refusing(): { readonly keys: string[]; readonly changes: ChangeSlots } {
-  const keys: string[] = []
-  const run: ChangeSlots['run'] = (key) => {
-    keys.push(key)
+/** Says what slots were asked for and lets nobody in. */
+function refusing(): { readonly asked: ChangeOf[]; readonly changes: ChangeSlots } {
+  const asked: ChangeOf[] = []
+  const run: ChangeSlots['run'] = (of) => {
+    asked.push(of)
     return Promise.reject(new ChangesBusyError('refused by the test'))
   }
-  return { keys, changes: { run } }
+  return { asked, changes: { run } }
 }
 
 const addressOf = (path: string): string =>
@@ -89,10 +90,10 @@ describe('a slot for a change', () => {
   it.each(Object.entries(LOCKING))(
     'POST %s asks for one before the database does anything; without one 503',
     async (path, { key, body }) => {
-      const { keys, changes } = refusing()
+      const { asked, changes } = refusing()
       const f = peopleFixture({ changes })
       const res = await call(f.app, addressOf(path), { body, cookie: COOKIE })
-      expect(keys).toEqual([key])
+      expect(asked).toEqual([{ key, person: USER.userId }])
       expect([res.status, res.headers.get('retry-after')]).toEqual([503, '1'])
       expect(await res.json()).toEqual(failure('service_busy'))
       expect(f.modes).toEqual([])
@@ -103,17 +104,17 @@ describe('a slot for a change', () => {
   )
 
   it('reading asks for none', async () => {
-    const { keys, changes } = refusing()
+    const { asked, changes } = refusing()
     const f = peopleFixture({ changes })
     for (const path of ['/people', '']) {
       await call(f.app, `/api/projects/${PROJECT}${path}`, { cookie: COOKIE })
     }
     expect(f.modes).toEqual(['read', 'read'])
-    expect(keys).toEqual([])
+    expect(asked).toEqual([])
   })
 
   it('nor does writing a record: its scope waits without a connection', async () => {
-    const { keys, changes } = refusing()
+    const { asked, changes } = refusing()
     const f = gateFixture(
       (app, deps) => {
         projectRoute(app, deps, {
@@ -129,7 +130,7 @@ describe('a slot for a change', () => {
     )
     expect((await f.send('/test/records', { body: {} })).status).toBe(201)
     expect(f.scopes).toEqual([expect.objectContaining({ mode: 'write', projectLock: 'share' })])
-    expect(keys).toEqual([])
+    expect(asked).toEqual([])
   })
 })
 

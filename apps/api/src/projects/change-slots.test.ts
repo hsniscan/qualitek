@@ -14,13 +14,17 @@ interface Change {
   readonly end: () => void
 }
 
-function start(slots: ChangeSlots, key: string): Change {
+/** Of somebody else every time, unless it is said whose it is. */
+let people = 0
+function start(slots: ChangeSlots, key: string, person?: string): Change {
   let runs = false
   let end: () => void = () => undefined
   const ended = new Promise<void>((resolve) => {
     end = resolve
   })
-  const result = slots.run(key, async () => {
+  people += 1
+  const of = { key, person: person ?? `person ${String(people)}` }
+  const result = slots.run(of, async () => {
     runs = true
     await ended
     return key
@@ -33,6 +37,12 @@ function start(slots: ChangeSlots, key: string): Change {
     },
   }
 }
+
+/** A change that is over at once. */
+const quick = (slots: ChangeSlots, key: string, person: string): Promise<string> =>
+  slots.run({ key, person }, () => Promise.resolve('in'))
+const isRefused = (change: Promise<unknown>): Promise<void> =>
+  expect(change).rejects.toBeInstanceOf(ChangesBusyError)
 
 const settled = (): Promise<unknown> => vi.advanceTimersByTimeAsync(0)
 const which = (changes: readonly Change[]): readonly boolean[] => changes.map((c) => c.runs())
@@ -72,44 +82,92 @@ describe('createChangeSlots', () => {
     ])
   })
 
-  it('a queue of its own for every key: a full one refuses at once and holds up nobody else', async () => {
+  it('one change at a time for a person, whatever it is about; others are not held up by it', async () => {
     const slots = createChangeSlots()
-    const all = Array.from({ length: 1 + CHANGE_SLOTS.queuePerKey }, () => start(slots, 'a'))
-    await expect(slots.run('a', () => Promise.resolve('x'))).rejects.toBeInstanceOf(
-      ChangesBusyError,
-    )
-    await expect(slots.run('b', () => Promise.resolve('in'))).resolves.toBe('in')
-    for (const change of all) change.end()
-    expect(await Promise.all(all.map((change) => change.result))).toHaveLength(all.length)
-    // Nobody is left in the queue.
-    await expect(slots.run('a', () => Promise.resolve('in'))).resolves.toBe('in')
+    const [mine, mineToo, other] = [
+      start(slots, 'a', 'me'),
+      start(slots, 'b', 'me'),
+      start(slots, 'b', 'you'),
+    ]
+    await settled()
+    expect(which([mine, mineToo, other])).toEqual([true, false, true])
+    other.end()
+    await other.result
+    await settled()
+    expect(mineToo.runs()).toBe(false)
+    mine.end()
+    await mine.result
+    await settled()
+    expect(mineToo.runs()).toBe(true)
+    mineToo.end()
+    await mineToo.result
   })
 
-  it('a full queue of one key takes no place from another that has to wait too', async () => {
-    const slots = createChangeSlots({ slots: 1, queuePerKey: 1 })
-    const [a1, a2, b] = [start(slots, 'a'), start(slots, 'a'), start(slots, 'b')]
-    await expect(slots.run('a', () => Promise.resolve('x'))).rejects.toBeInstanceOf(
-      ChangesBusyError,
+  it('a queue of its own for every person, all keys together: a full one refuses that person only', async () => {
+    const slots = createChangeSlots()
+    const keys = ['a', 'b', 'c']
+    const all = Array.from({ length: 1 + CHANGE_SLOTS.queuePerPerson }, (_, i) =>
+      start(slots, keys[i % 3] ?? 'a', 'me'),
     )
-    await expect(slots.run('b', () => Promise.resolve('x'))).rejects.toBeInstanceOf(
-      ChangesBusyError,
-    )
-    for (const change of [a1, a2, b]) change.end()
-    expect(await Promise.all([a1.result, a2.result, b.result])).toEqual(['a', 'a', 'b'])
+    for (const key of [...keys, 'd']) await isRefused(quick(slots, key, 'me'))
+    // Somebody else, about the very same: waits for the one change that is under way, is not refused,
+    // and comes before the twenty that were there first.
+    const other = start(slots, 'a', 'you')
+    all[0]?.end()
+    await all[0]?.result
+    await settled()
+    expect(other.runs()).toBe(true)
+    for (const change of [...all, other]) change.end()
+    expect(await Promise.all(all.map((change) => change.result))).toHaveLength(all.length)
+    // Nobody is left in the queue.
+    await expect(quick(slots, 'a', 'me')).resolves.toBe('in')
+  })
+
+  it('a full queue of one person takes no place from another who has to wait too', async () => {
+    const slots = createChangeSlots({ slots: 1, queuePerPerson: 1 })
+    const all = [start(slots, 'a', 'me'), start(slots, 'a', 'me'), start(slots, 'b', 'you')]
+    await isRefused(quick(slots, 'c', 'me'))
+    await isRefused(quick(slots, 'c', 'you'))
+    for (const change of all) change.end()
+    expect(await Promise.all(all.map((change) => change.result))).toEqual(['a', 'a', 'b'])
+  })
+
+  it('people take turns: whoever keeps coming goes behind everybody who was let in before them', async () => {
+    const slots = createChangeSlots()
+    const order: string[] = []
+    const change = (person: string): Promise<void> =>
+      slots.run({ key: 'a', person }, async () => {
+        order.push(person)
+        await Promise.resolve()
+      })
+    // Five of one person are there first; of each of the others two.
+    const all = ['me', 'me', 'me', 'me', 'me', 'you', 'you', 'her', 'her'].map(change)
+    await Promise.all(all)
+    expect(order).toEqual(['me', 'you', 'her', 'me', 'you', 'her', 'me', 'me', 'me'])
+  })
+
+  it('a person of whom nothing is left here is new when they come again', async () => {
+    const slots = createChangeSlots({ slots: 1 })
+    await quick(slots, 'a', 'me')
+    const [first, mine, other] = [start(slots, 'x'), start(slots, 'a', 'me'), start(slots, 'a')]
+    first.end()
+    await first.result
+    await settled()
+    expect(which([mine, other])).toEqual([true, false])
+    for (const change of [mine, other]) change.end()
+    await Promise.all([mine.result, other.result])
   })
 
   it('a wait has an end, and nothing ran; the place in the queue is free again', async () => {
-    const slots = createChangeSlots({ queuePerKey: 1 })
-    const first = start(slots, 'a')
-    const second = start(slots, 'a')
-    const refused = expect(second.result).rejects.toBeInstanceOf(ChangesBusyError)
+    const slots = createChangeSlots({ queuePerPerson: 1 })
+    const [first, second] = [start(slots, 'a', 'me'), start(slots, 'a', 'me')]
+    const refused = isRefused(second.result)
     await vi.advanceTimersByTimeAsync(CHANGE_SLOTS.waitMs - 1)
     expect(second.runs()).toBe(false)
-    const third = slots.run('a', () => Promise.resolve('x'))
-    await expect(third).rejects.toBeInstanceOf(ChangesBusyError)
+    await isRefused(quick(slots, 'a', 'me'))
     await vi.advanceTimersByTimeAsync(1)
     await refused
-    const fourth = start(slots, 'a')
+    const fourth = start(slots, 'a', 'me')
     first.end()
     fourth.end()
     expect(await fourth.result).toBe('a')
@@ -118,16 +176,21 @@ describe('createChangeSlots', () => {
 
   it('a change that fails gives its slot back', async () => {
     const slots = createChangeSlots({ slots: 1 })
-    await expect(slots.run('a', () => Promise.reject(new Error('boom')))).rejects.toThrow('boom')
-    await expect(slots.run('a', () => Promise.resolve('in'))).resolves.toBe('in')
+    const of = { key: 'a', person: 'me' }
+    await expect(slots.run(of, () => Promise.reject(new Error('boom')))).rejects.toThrow('boom')
+    await expect(quick(slots, 'a', 'me')).resolves.toBe('in')
   })
 
   it('a change cannot ask for a second slot, of any key; afterwards it can', async () => {
     const slots = createChangeSlots()
     const inside = (key: string): Promise<unknown> =>
-      slots.run('a', () => slots.run(key, () => Promise.resolve('never')))
+      slots.run({ key: 'a', person: 'me' }, () => quick(slots, key, 'you'))
     await expect(inside('a')).rejects.toBeInstanceOf(NestedSlotError)
     await expect(inside('b')).rejects.toBeInstanceOf(NestedSlotError)
-    await expect(slots.run('b', () => Promise.resolve('in'))).resolves.toBe('in')
+    await expect(quick(slots, 'b', 'you')).resolves.toBe('in')
+  })
+
+  it('has the limits that were decided', () => {
+    expect(CHANGE_SLOTS).toEqual({ slots: 3, queuePerPerson: 20, waitMs: 5000 })
   })
 })
