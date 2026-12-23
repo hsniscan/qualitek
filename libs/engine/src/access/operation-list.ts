@@ -13,18 +13,11 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { actorFor } from './actor.ts'
 import type { Actor, Done } from './actor.ts'
 import { changeFilter, targetFilter } from './change-filter.ts'
-import {
-  changesOf,
-  counted,
-  isTold,
-  operations,
-  readGrants,
-  shown,
-  toldKeys,
-} from './operation-sql.ts'
+import { changesOf, counted, isTold, operations, shown, toldKeys } from './operation-sql.ts'
 import type { Stage, Viewer } from './operation-sql.ts'
 import { byType, operationSets } from './operation-sets.ts'
 import type { SetLimits } from './operation-sets.ts'
+import { readGrants } from './read-grants.ts'
 import { both, inProject, inSet, NEVER } from './sql-parts.ts'
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
 
@@ -69,6 +62,7 @@ export interface ListedOperation {
   readonly kind: string
   readonly actor: Actor
   readonly startedAt: Date
+  /** The operation this one undid; null also when the person is not shown that one, which `kind` 'revert' tells. */
   readonly revertsId: string | null
   readonly state: OperationState
   /** Of a change of people only: `{ action, before, after }`. */
@@ -83,7 +77,7 @@ interface OperationRow {
   readonly actor_id: string
   readonly actor_party_id: string | null
   readonly started_at: Date
-  readonly reverts_operation_id: string | null
+  readonly reverts_shown: string | null
   readonly detail: unknown
   readonly of_definition: boolean
   readonly undone: boolean
@@ -115,8 +109,8 @@ function newest(
 ): Fragment {
   const stage = asked(viewer, keys, at)
   const range = both(older(before), sql<boolean>`o.id >= ${since}::uuid`)
-  const page = operations(both(range, shown(viewer, isTold(stage, sql`o.id`), at)), limit, at)
-  return counted(page, stage, at)
+  const page = operations(both(range, shown(viewer, 'o', isTold(stage, sql`o.id`), at)), limit, at)
+  return counted(page, viewer, stage, at)
 }
 
 /**
@@ -131,13 +125,14 @@ function rest(
 ): Fragment {
   const sets = operationSets(viewer.access, { keys, limits }, at)
   const arm = (gate: readonly Condition[], changed: Condition): Fragment =>
-    operations(both(...gate, older(before), shown(viewer, changed, at)), limit, at)
-  if (sets === null) return counted(arm([], NEVER), { told: NOTHING, target: () => NEVER }, at)
+    operations(both(...gate, older(before), shown(viewer, 'o', changed, at)), limit, at)
+  if (sets === null)
+    return counted(arm([], NEVER), viewer, { told: NOTHING, target: () => NEVER }, at)
   const { queries, isSmall, fetched, stage } = sets
   const page = sql`
     (${arm([isSmall], inSet(sql`o.id`, fetched))}) union all
     (${arm([sql<boolean>`not ${isSmall}`], isTold(stage, sql`o.id`))})`
-  return sql`with ${sql.join([...queries])} ${counted(page, stage, at)}`
+  return sql`with ${sql.join([...queries])} ${counted(page, viewer, stage, at)}`
 }
 
 /** For whoever reads no type: there may be operations on people or on the definition. */
@@ -196,7 +191,7 @@ const listed =
     kind: o.kind,
     actor: actor({ userId: o.actor_id, partyId: o.actor_party_id }),
     startedAt: o.started_at,
-    revertsId: o.reverts_operation_id,
+    revertsId: o.reverts_shown,
     state: stateOf(o),
     detail: o.kind === 'membership' ? o.detail : null,
     records: o.records,

@@ -112,6 +112,8 @@ export interface ToldOperation {
   /** The id of the person, or that it was somebody else. */
   readonly actor: string
   readonly state: 'open' | 'reverted' | 'not_revertible'
+  /** What it undid, when that is in the list as well. */
+  readonly revertsId: string | null
 }
 
 type Told = (change: TestChange) => boolean
@@ -201,7 +203,7 @@ export function toldByHand(
   const kindOf = new Map(history.map(({ id, kind }) => [id, kind]))
   const undone = new Set(history.map(({ reverts }) => reverts))
   const everybody = seesEverybody(person)
-  return history
+  const list = history
     .map((o): ToldOperation | null => {
       const isDefinition =
         o.kind === 'definition_change' ||
@@ -215,8 +217,13 @@ export function toldByHand(
       return {
         ...{ id: o.id, records, actor: isNamed ? o.actor : 'other' },
         state: isFixed ? 'not_revertible' : undone.has(o.id) ? 'reverted' : 'open',
+        revertsId: o.reverts ?? null,
       }
     })
     .filter((o) => o !== null)
     .sort((a, b) => (a.id < b.id ? 1 : -1))
+  const shown = new Set(list.map(({ id }) => id))
+  return list.map((o) =>
+    o.revertsId === null || shown.has(o.revertsId) ? o : { ...o, revertsId: null },
+  )
 }

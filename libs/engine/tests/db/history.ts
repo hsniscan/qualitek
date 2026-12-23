@@ -171,9 +171,13 @@ export function randomHistory(
     if (roll > 0.94) operations.push({ ...base, party: null, kind: 'membership', changes: [] })
     else if (roll > 0.88)
       operations.push({ ...base, party: null, kind: 'definition_change', changes: [] })
-    else if (undone !== null)
-      operations.push({ ...base, kind: 'revert', reverts: undone.id, changes: undone.changes })
-    else {
+    else if (undone !== null) {
+      // a record that is not there now was made by it: whoever deletes is told of the undoing, not of what it undid
+      const made = new Set(undone.changes.map(({ record }) => record).filter((r) => r.deleted))
+      const thrown = [...made].map((r) => change(r, { at: 'deleted' }, [false, true]))
+      const changes = [...undone.changes, ...thrown]
+      operations.push({ ...base, kind: 'revert', reverts: undone.id, changes })
+    } else {
       const kind = pick(KINDS.filter((k) => k !== 'revert'))
       // most operations are about one or two records, some about many
       const records = Array.from({ length: pick([1, 1, 2, 2, 12]) }, () => pick(world.records))
