@@ -17,6 +17,8 @@ export const LIMITS = {
   /** Errors told of one record. */
   errors: 50,
   filter: { depth: 5, conditions: 50, linked: 10, list: 500 },
-  /** Of a request that writes many records; counted by the caller (`WriteValues.count`). */
+  /** Of one record: single values, and the characters of all texts and names. */
+  record: { values: 20_000, characters: 1_000_000 },
+  /** Of a request that writes many records; added up by the caller (`count`). */
   batch: { records: 1000, values: 20_000 },
 } as const

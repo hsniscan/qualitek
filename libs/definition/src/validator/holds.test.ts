@@ -113,7 +113,7 @@ describe('a field that holds a person or a party', () => {
       undefined,
     ],
     ['a number', { op: 'mul', args: ['cost', 2] }, undefined],
-    ['nothing there is', 'nope', undefined],
+    ['nothing there is', 'nope', 'unresolved'],
   ])('worked out by a formula: %s', (_name, formula, expected) => {
     expect(holdsOf('job.made', computed(formula))).toBe(expected)
   })
@@ -137,4 +137,64 @@ it('the type of a value is that of the field a rollup keeps', () => {
   expect(['person.kept', 'job.job_state', 'job.checks', 'job.done'].map(type)).toEqual([
     ...['party', '_state', undefined, 'boolean'],
   ])
+})
+
+describe('what cannot be followed', () => {
+  const at = (path: string, field: object, ops: readonly object[] = []): unknown => {
+    const [type = '', name = ''] = path.split('.')
+    const all = [
+      { at: ['record_types', 'job', 'fields', 'boss'], set: { type: 'user' } },
+      { at: ['record_types', type, 'fields', name], set: field },
+      ...ops,
+    ]
+    const d = edited(composeFixture(packages, ['base', 'extra']), all as never)
+    return holds(accessModel(d as JsonObject), path)
+  }
+  const PARENT = [{ at: ['record_types', 'job', 'parent'], set: 'person' }]
+  const children = (more: object): object =>
+    rollup({ from: 'children', aggregate: 'latest', ...more })
+
+  it('is said, not taken for a value like any other', () => {
+    expect(at('person.kept', rollup({ ...CREW, field: 'ghost' }))).toBe('unresolved')
+    expect(at('person.kept', rollup({ from: 'ghost.crew', aggregate: 'max', field: 'boss' }))).toBe(
+      'unresolved',
+    )
+    expect(at('job.made', computed({ op: 'concat', args: ['note', 'ghost'] }))).toBe('unresolved')
+    expect(at('job.made', computed({ first_of: ['boss'] }))).toBe('unresolved')
+    expect(at('job.made', computed({ op: 'concat', args: ['ghost', 'boss'] }))).toBe('person')
+    expect(at('job.made', computed({ cases: [{ otherwise: true, value: { lookup: 'x' } }] }))).toBe(
+      'unresolved',
+    )
+  })
+
+  it('is not said of what holds nobody', () => {
+    for (const formula of [
+      5,
+      'today',
+      'settings.x',
+      { metric: 'm' },
+      { op: 'mul', args: ['cost', 2] },
+    ])
+      expect(at('job.made', computed(formula)), JSON.stringify(formula)).toBeUndefined()
+    expect(
+      at('person.kept', rollup({ ...CREW, aggregate: 'max', measure: 'cost' })),
+    ).toBeUndefined()
+    expect(at('person.kept', rollup({ metric: 'm', by: 'job.crew' }))).toBeUndefined()
+  })
+
+  it('the records below a record are followed too', () => {
+    expect(at('person.kept', children({ field: 'boss' }), PARENT)).toBe('person')
+    expect(at('person.kept', children({ field: 'owner', aggregate: 'max' }), PARENT)).toBe('party')
+    expect(at('person.kept', children({ field: 'note' }), PARENT)).toBeUndefined()
+    expect(at('person.kept', children({ aggregate: 'count' }), PARENT)).toBeUndefined()
+    const read = [
+      ...PARENT,
+      {
+        at: ['record_types', 'person', 'fields', 'text'],
+        set: computed({ op: 'concat', args: ['kept'] }),
+      },
+    ]
+    expect(at('person.kept', children({ field: 'boss' }), read)).toBe('person')
+    expect(at('person.kept', children({ field: 'boss' }))).toBe('unresolved')
+  })
 })

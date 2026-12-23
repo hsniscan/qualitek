@@ -2,6 +2,8 @@
  * What is wrong with a value (decision 0019 §1). A code and the place, never the value and never a sentence: the screen
  * has the words in both languages.
  */
+import { LIMITS } from './limits.ts'
+
 export const FIELD_CODES = [
   'unknown_field',
   'field_read_only',
@@ -27,6 +29,8 @@ export const FIELD_CODES = [
   'key_empty',
   'key_too_long',
   'not_supported',
+  /** Of a whole record, without a name: it needs a value in a field the person does not see. */
+  'closed_to_you',
 ] as const
 export type FieldCode = (typeof FIELD_CODES)[number]
 
@@ -44,6 +48,37 @@ export interface FieldError extends Place {
 }
 
 export const errorAt = (place: Place, code: FieldCode): FieldError => ({ ...place, code })
+
+/** `unseen`: the person does not see the field, so the error may not leave as it is (`refusal`). */
+export interface Problem extends FieldError {
+  readonly unseen?: true
+}
+
+export interface WriteRefused {
+  readonly ok: false
+  /** For the answer. */
+  readonly errors: readonly FieldError[]
+  /** For the log and never for the answer: fields the person does not see that keep the record from being written. */
+  readonly unseen: readonly Place[]
+}
+
+const placeOf = ({ path, item, index }: Problem): Place => ({
+  path,
+  ...(item === undefined ? {} : { item }),
+  ...(index === undefined ? {} : { index }),
+})
+
+/**
+ * What is answered to these problems. First what the person can mend; a field that is not seen is told only when nothing
+ * else is left, and then without its name and without how many there are: no answer before it says that there is one.
+ */
+export function refusal(problems: readonly Problem[]): WriteRefused {
+  const seen = problems.filter(({ unseen }) => unseen !== true)
+  const hidden = problems.filter(({ unseen }) => unseen === true).map(placeOf)
+  const errors: readonly FieldError[] =
+    seen.length > 0 ? seen.slice(0, LIMITS.errors) : [{ path: '', code: 'closed_to_you' }]
+  return { ok: false, errors, unseen: hidden }
+}
 
 const NAME = /^[a-z][a-z0-9_]{0,63}$/u
 

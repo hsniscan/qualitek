@@ -525,3 +525,21 @@ describe('speed', () => {
     expect(ms).toBeLessThan(2_000)
   })
 })
+
+describe('a value nobody can tell the source of', () => {
+  it('is not given: it may be the id of a person', () => {
+    const at = (name: string): string[] => ['record_types', 'job', 'fields', name]
+    const formula = { op: 'concat', args: ['note', 'gone_field'] }
+    const d = change(
+      DEFINITION,
+      { at: at('lost'), set: { type: 'computed', formula } },
+      { at: at('kept'), set: { type: 'computed', formula: { op: 'concat', args: ['note'] } } },
+    )
+    const access = effectiveAccess(compileAccess(d), person(['boss']))
+    const row = { ...JOB, values: { note: 'n', lost: 'user-1', kept: 'n' } }
+    const grant = access.record('job', 'read')
+    if (grant === null) throw new Error('the boss reads jobs')
+    const shown = createProjector(access, grant)(row, readMarks(access, 'job', ALL, row.id))
+    expect(shown?.values).toEqual({ note: 'n', kept: 'n' })
+  })
+})

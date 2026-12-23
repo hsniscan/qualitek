@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { clockAt, evaluate } from '../../src/index.ts'
 import type { FieldOp } from '../../src/index.ts'
+import { compileCondition } from '../../src/records/model/condition.ts'
 
 const at = (now: string, zone: string): ReturnType<typeof clockAt> => clockAt(new Date(now), zone)
 
@@ -66,7 +67,10 @@ describe('the day it is', () => {
 describe('a moment beside a day', () => {
   const decide = (moment: string, op: FieldOp, day: string, zone: string): boolean | null =>
     evaluate(
-      { op, path: 'at', to: [day === 'today' ? { is: 'today' } : { is: 'fixed', value: day }] },
+      compileCondition(
+        { field: 'at', [op]: day },
+        { settings: {}, siblings: new Set(), asOf: () => 'datetime' },
+      ),
       { read: () => moment, clock: at('2026-12-23T21:30:00Z', zone) },
     )
 
@@ -89,13 +93,8 @@ describe('a moment beside a day', () => {
     const read = (path: string): string =>
       path === 'day' ? '2026-12-24' : '2026-12-23T21:30:00.000Z'
     const clock = at('2026-12-23T00:00:00Z', 'Europe/Istanbul')
-    const c = { op: 'is', path: 'day', to: [{ is: 'field', path: 'at' }] } as const
+    const to = { is: 'field', path: 'at', as: 'datetime' } as const
+    const c = { op: 'is', path: 'day', as: 'date', to: [to] } as const
     expect(evaluate(c, { read, clock })).toBe(true)
-  })
-
-  it('a text that only looks like a moment is a text', () => {
-    const text = '2026-12-23Tx'
-    expect(decide(text, 'is', text, 'UTC')).toBe(true)
-    expect(decide(text, 'is', '2026-12-23', 'UTC')).toBe(false)
   })
 })

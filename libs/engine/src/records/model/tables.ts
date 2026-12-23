@@ -1,67 +1,66 @@
 /** What a request does to the rows of a table (decision 0019 §2, "Tablo"). */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
-import type { Ask } from './asks.ts'
 import { errorAt, nameTold } from './errors.ts'
-import type { FieldCode, FieldError, Place } from './errors.ts'
+import type { FieldCode, Place, Problem } from './errors.ts'
 import { rowId } from './ids.ts'
 import { LIMITS } from './limits.ts'
-import { readParts } from './parts.ts'
-import type { Missing, Parts } from './parts.ts'
+import type { CheckedPart } from './links.ts'
+import { missingField, readParts } from './parts.ts'
+import type { Parts } from './parts.ts'
 import type { TableField } from './types.ts'
 
 type Cells = Readonly<Record<string, JsonValue | null>>
 
-export interface NewRow {
+export interface WrittenRow {
+  /** False: the row stands already and only `values` change. */
+  readonly isNew: boolean
   readonly values: Cells
-  /** Defaults. */
+  /** Defaults of a new row. */
   readonly filled: JsonObject
 }
 
 export type TableChange =
   | {
       readonly form: 'free'
-      readonly add: readonly NewRow[]
+      readonly add: readonly WrittenRow[]
       readonly update: readonly { readonly row: string; readonly values: Cells }[]
       readonly remove: readonly string[]
     }
-  /** Rows that belong to an option; `filled` only for one that has no row yet. */
-  | { readonly form: 'items'; readonly set: ReadonlyMap<string, NewRow> }
+  /** Rows that belong to an option. */
+  | { readonly form: 'items'; readonly set: ReadonlyMap<string, WrittenRow> }
 
-/** The cells of a table as they are, by the id of the row, or by its item. */
-export type RowsNow = ReadonlyMap<string, JsonObject>
+/** The cells of every row of a table that is not deleted, by the id of the row, or by its item. */
+export type AllRows = ReadonlyMap<string, JsonObject>
 
 export interface TableRequest {
   readonly field: TableField
   readonly sees: (path: string) => boolean
   /** Null: the record is new. */
-  readonly now: RowsNow | null
-  readonly required: (missing: readonly Missing[]) => readonly FieldError[]
+  readonly now: AllRows | null
 }
-
-export interface CheckedTable {
-  readonly errors: readonly FieldError[]
-  readonly asks: readonly Ask[]
-  /** Null when there are errors. */
-  readonly change: TableChange | null
-}
+export type CheckedTable = CheckedPart<TableChange>
 
 const tableError = (
   { field }: TableRequest,
   code: FieldCode,
   at: Omit<Place, 'path'> = {},
-): FieldError => errorAt({ path: field.path, ...at }, code)
+): Problem => errorAt({ path: field.path, ...at }, code)
 
-const refused = (...errors: readonly FieldError[]): CheckedTable => ({
-  errors,
-  asks: [],
-  change: null,
+const refused = (...problems: readonly Problem[]): CheckedTable => ({
+  ...{ problems, missing: [], questions: [], change: null },
+})
+/** With what is missing in the rows beside the ones that are wrong. */
+const refusedRows = (problems: readonly Problem[], rows: readonly RowRead[]): CheckedTable => ({
+  ...refused(...problems),
+  missing: partsOf(rows).flatMap(({ missing }) => missing),
 })
 
 interface RowRead {
-  readonly errors: readonly FieldError[]
+  readonly problems: readonly Problem[]
   readonly parts: Parts | null
 }
+const wrongRow = (problem: Problem): RowRead => ({ problems: [problem], parts: null })
 
 function readRow(
   request: TableRequest,
@@ -69,16 +68,29 @@ function readRow(
   now: JsonObject | null,
   at: Omit<Place, 'path'>,
 ): RowRead {
-  const { field, sees, required } = request
-  if (!isObject(raw)) return { errors: [tableError(request, 'wrong_type', at)], parts: null }
+  const { field, sees } = request
+  if (!isObject(raw)) return wrongRow(tableError(request, 'wrong_type', at))
   const parts = readParts({ fields: field.columns, prefix: `${field.path}.`, at, sees }, raw, now)
-  const errors = [...parts.errors, ...required(parts.missing)]
-  return { errors, parts }
+  return { problems: parts.problems, parts }
 }
 
-const newRow = ({ written, filled }: Parts): NewRow => ({ values: written, filled })
 const partsOf = (rows: readonly RowRead[]): readonly Parts[] =>
   rows.flatMap(({ parts }) => (parts === null ? [] : [parts]))
+const newRow = ({ written, filled }: Parts): WrittenRow => ({
+  isNew: true,
+  values: written,
+  filled,
+})
+
+function changed(rows: readonly RowRead[], change: TableChange): CheckedTable {
+  const parts = partsOf(rows)
+  return {
+    problems: [],
+    missing: parts.flatMap(({ missing }) => missing),
+    questions: parts.flatMap(({ questions }) => questions),
+    change,
+  }
+}
 
 function readUpdated(
   request: TableRequest,
@@ -86,14 +98,14 @@ function readUpdated(
 ): RowRead & { readonly row: string | null } {
   const row = isObject(raw) ? rowId(raw['row']) : null
   if (!isObject(raw) || row === null || Object.keys(raw).length !== 2)
-    return { errors: [tableError(request, 'wrong_type')], parts: null, row: null }
+    return { ...wrongRow(tableError(request, 'wrong_type')), row: null }
   const now = request.now?.get(row)
   if (now === undefined)
-    return { errors: [tableError(request, 'unknown_field', { item: row })], parts: null, row }
+    return { ...wrongRow(tableError(request, 'unknown_field', { item: row })), row }
   return { ...readRow(request, raw['values'], now, { item: row }), row }
 }
 
-function readRemoved(request: TableRequest, raw: unknown): FieldError | null {
+function readRemoved(request: TableRequest, raw: unknown): Problem | null {
   const row = rowId(raw)
   if (row === null) return tableError(request, 'wrong_type')
   return request.now?.has(row) === true ? null : tableError(request, 'unknown_field', { item: row })
@@ -102,6 +114,7 @@ function readRemoved(request: TableRequest, raw: unknown): FieldError | null {
 const FREE_FORMS = ['add', 'update', 'remove']
 
 function checkFree(request: TableRequest, raw: JsonObject): CheckedTable {
+  const { field, now, sees } = request
   const lists = FREE_FORMS.map((form) => raw[form] ?? [])
   const known = Object.keys(raw).every((key) => FREE_FORMS.includes(key))
   if (!known || !lists.every(Array.isArray)) return refused(tableError(request, 'wrong_type'))
@@ -113,41 +126,62 @@ function checkFree(request: TableRequest, raw: JsonObject): CheckedTable {
   const removed = remove.map((row) => readRemoved(request, row))
   const named = [...updated.map(({ row }) => row), ...remove.map(rowId)].filter((r) => r !== null)
   const twice = new Set(named.filter((row, i) => named.indexOf(row) < i))
-  const errors = [
-    ...[...added, ...updated].flatMap((row) => row.errors),
-    ...removed.filter((error) => error !== null),
+  const problems = [
+    ...[...added, ...updated].flatMap((row) => row.problems),
+    ...removed.filter((problem) => problem !== null),
     ...[...twice].map((item) => tableError(request, 'duplicate', { item })),
   ]
-  if (errors.length > 0) return refused(...errors)
-  const change: TableChange = {
+  if (problems.length > 0) return refusedRows(problems, [...added, ...updated])
+  const left = (now?.size ?? 0) - remove.length + add.length
+  if (left > LIMITS.rows) return refused(tableError(request, 'too_many'))
+  const checked = changed([...added, ...updated], {
     form: 'free',
     add: partsOf(added).map(newRow),
     update: updated.flatMap(({ row, parts }) =>
       row === null || parts === null ? [] : [{ row, values: parts.written }],
     ),
     remove: remove.map(rowId).filter((row) => row !== null),
-  }
-  return { errors, asks: partsOf([...added, ...updated]).flatMap(({ asks }) => asks), change }
+  })
+  // a table that was empty before the field was required does not keep the rest of the record from being written
+  const empties = left === 0 && field.required && (now === null || remove.length > 0)
+  const missing = empties ? [missingField(field, {}, sees)] : []
+  return { ...checked, missing: [...checked.missing, ...missing] }
 }
 
-function checkItems(request: TableRequest, rows: readonly string[], raw: JsonObject): CheckedTable {
+function readItem(
+  request: TableRequest,
+  rows: ReadonlyMap<string, boolean>,
+  [item, cells]: readonly [string, unknown],
+): RowRead {
+  const active = rows.get(item)
+  if (active === undefined)
+    return wrongRow(tableError(request, 'unknown_field', { item: nameTold(item) }))
+  const now = request.now?.get(item) ?? null
+  // an option out of use begins no row; the one that is there is still filled in
+  if (now === null && !active) return wrongRow(tableError(request, 'inactive_option', { item }))
+  return readRow(request, cells, now, { item })
+}
+
+function checkItems(
+  request: TableRequest,
+  rows: ReadonlyMap<string, boolean>,
+  raw: JsonObject,
+): CheckedTable {
+  const { field, now, sees } = request
   const set = raw['set']
   if (!isObject(set) || Object.keys(raw).length !== 1)
     return refused(tableError(request, 'wrong_type'))
-  const read = Object.entries(set).map(([item, cells]) => {
-    if (!rows.includes(item)) {
-      const errors = [tableError(request, 'unknown_field', { item: nameTold(item) })]
-      return { item, errors, parts: null }
-    }
-    return { item, ...readRow(request, cells, request.now?.get(item) ?? null, { item }) }
-  })
-  const errors = read.flatMap((row) => row.errors)
-  if (errors.length > 0) return refused(...errors)
+  const read = Object.entries(set).map((e) => ({ item: e[0], ...readItem(request, rows, e) }))
+  const problems = read.flatMap((row) => row.problems)
+  if (problems.length > 0) return refusedRows(problems, read)
   const written = read.flatMap(({ item, parts }) =>
-    parts === null ? [] : [[item, newRow(parts)] as const],
+    parts === null ? [] : [[item, { ...newRow(parts), isNew: now?.has(item) !== true }] as const],
   )
-  const asks = partsOf(read).flatMap((parts) => parts.asks)
-  return { errors, asks, change: { form: 'items', set: new Map(written) } }
+  const checked = changed(read, { form: 'items', set: new Map(written) })
+  const empties = now === null && written.length === 0 && field.required
+  return empties
+    ? { ...checked, missing: [...checked.missing, missingField(field, {}, sees)] }
+    : checked
 }
 
 export function checkTable(request: TableRequest, raw: unknown): CheckedTable {
@@ -156,6 +190,14 @@ export function checkTable(request: TableRequest, raw: unknown): CheckedTable {
   return rows === null ? checkFree(request, raw) : checkItems(request, rows, raw)
 }
 
-/** Whether the change surely leaves a new record without a row. */
-export const addsNoRow = (change: TableChange): boolean =>
-  change.form === 'free' ? change.add.length === 0 : change.set.size === 0
+/** Paths of the cells a request writes. A row comes or goes as a whole: then the whole table must be open. */
+export function tablePaths(field: TableField, change: TableChange): readonly string[] {
+  const rows = change.form === 'free' ? change.update : [...change.set.values()]
+  const names = rows.flatMap(({ values }) => Object.keys(values))
+  const comes =
+    change.form === 'free'
+      ? change.add.length + change.remove.length > 0
+      : [...change.set.values()].some(({ isNew }) => isNew)
+  const paths = names.map((name) => field.columns.get(name)?.path ?? field.path)
+  return comes ? [field.path, ...paths] : paths
+}

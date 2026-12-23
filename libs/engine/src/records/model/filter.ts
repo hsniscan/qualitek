@@ -6,11 +6,11 @@
 import type { JsonValue } from '@qualitek/definition'
 import { isArray, isObject } from '@qualitek/definition/json'
 import { FIELD_OPS } from './condition.ts'
-import type { Condition, FieldOp } from './condition.ts'
+import type { Condition, FieldOp, Operand } from './condition.ts'
 import { rowId } from './ids.ts'
 import { LIMITS } from './limits.ts'
 import type { ReadAs, RecordField } from './types.ts'
-import { cleanText, isLonger } from './text.ts'
+import { cleanText, isLonger, withoutJoiners } from './text.ts'
 import { checkDay, checkMoment } from './times.ts'
 
 export interface FilterField {
@@ -32,7 +32,7 @@ type Read = Part | { readonly code: FilterCode; readonly path?: string }
 const INVALID = { code: 'invalid_filter' } as const
 
 /** Null: the field is compared with nothing but "no value". */
-function readAsOf(field: RecordField): ReadAs | 'link' {
+function readAsOf(field: RecordField): ReadAs {
   switch (field.type) {
     case 'closed':
       return field.readAs
@@ -53,10 +53,10 @@ function readAsOf(field: RecordField): ReadAs | 'link' {
 const isWhole = ({ type }: RecordField): boolean => type === 'group' || type === 'table'
 
 const ORDER_OPS: readonly FieldOp[] = ['gt', 'gte', 'lt', 'lte']
-const ORDERED: readonly (ReadAs | 'link')[] = ['number', 'date', 'datetime', 'any']
-const PARTLY: readonly (ReadAs | 'link')[] = ['text', 'choice', 'link', 'any']
+const ORDERED: readonly ReadAs[] = ['number', 'date', 'datetime', 'any']
+const PARTLY: readonly ReadAs[] = ['text', 'choice', 'link', 'any']
 
-function fits(op: FieldOp, as: ReadAs | 'link'): boolean {
+function fits(op: FieldOp, as: ReadAs): boolean {
   if (ORDER_OPS.includes(op)) return ORDERED.includes(as)
   return op !== 'contains' || PARTLY.includes(as)
 }
@@ -64,8 +64,12 @@ function fits(op: FieldOp, as: ReadAs | 'link'): boolean {
 const isShort = (raw: unknown): raw is string =>
   typeof raw === 'string' && !isLonger(raw, LIMITS.text)
 
+const REFERENCE = /^(?:settings|this)\./u
+
 /** The value in the form it is stored in; undefined: it is of another type. */
-function valueAs(as: ReadAs | 'link', raw: unknown): JsonValue | undefined {
+function valueAs(as: ReadAs, raw: unknown): JsonValue | undefined {
+  // a person has no references; written in a definition the same words would mean something else
+  if (typeof raw === 'string' && REFERENCE.test(raw)) return undefined
   switch (as) {
     case 'number':
       return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined
@@ -95,15 +99,23 @@ function valueAs(as: ReadAs | 'link', raw: unknown): JsonValue | undefined {
   }
 }
 
-function readValues(op: FieldOp, as: ReadAs | 'link', raw: unknown): readonly JsonValue[] | null {
+function readValues(op: FieldOp, as: ReadAs, raw: unknown): readonly JsonValue[] | null {
   if ((op === 'in') !== isArray(raw)) return null
   const list: readonly unknown[] = isArray(raw) ? raw : [raw]
   if (list.length > LIMITS.filter.list) return null
   const mayBeEmpty = op === 'in' || op === 'is' || op === 'is_not'
   const values = list.map((one) => (one === null && mayBeEmpty ? null : valueAs(as, one)))
   const good = values.filter((value) => value !== undefined)
-  return good.length === values.length ? good : null
+  // a part nobody sees anything of is looked for as nothing
+  const asksNothing =
+    op === 'contains' && good.some((v) => typeof v === 'string' && withoutJoiners(v) === '')
+  return good.length === values.length && !asksNothing ? good : null
 }
+
+const operandOf = (as: ReadAs, value: JsonValue): Operand =>
+  as === 'datetime' && typeof value === 'string' && checkDay(value) !== null
+    ? { is: 'day', value }
+    : { is: 'fixed', value }
 
 function readField(
   raw: Readonly<Record<string, unknown>>,
@@ -119,8 +131,8 @@ function readField(
   if (isWhole(found.field) || !fits(known, as)) return { code: 'not_filterable', path }
   const values = readValues(known, as, rest[known])
   if (values === null) return { ...INVALID, path }
-  const to = values.map((value) => ({ is: 'fixed', value }) as const)
-  return { filter: { op: known, path, to }, linked: found.linked ? 1 : 0, count: 1 }
+  const to = values.map((value) => operandOf(as, value))
+  return { filter: { op: known, path, as, to }, linked: found.linked ? 1 : 0, count: 1 }
 }
 
 function readPart(

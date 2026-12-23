@@ -50,14 +50,81 @@ function repeatsOf(types: Types, type: TypeWithKey, at: number): number | null {
   return first === null || before < 0 ? null : before
 }
 
-function partsOf(types: Types, type: TypeWithKey): readonly KeyPart[] {
-  return Object.freeze(
-    type.keyFields.flatMap((field, i) => {
-      const as = partAs(type.fields.get(field))
-      return as === null ? [] : [Object.freeze({ field, as, repeats: repeatsOf(types, type, i) })]
-    }),
-  )
+/** How many parts something gives; more than one number: not always the same. */
+type Lengths = ReadonlySet<number>
+const ONE: Lengths = new Set([1])
+
+interface MeasuredPart {
+  readonly part: KeyPart
+  readonly lengths: Lengths
+  /** With its head left out it may be as long as another one with it. */
+  readonly isMixed: boolean
 }
+
+/** `before`: the parts to the left of it. */
+function measured(
+  { type, at }: { readonly type: TypeWithKey; readonly at: number },
+  as: KeyPart['as'],
+  types: Types,
+  {
+    lengths,
+    before,
+  }: { readonly lengths: ReadonlyMap<string, Lengths>; readonly before: readonly MeasuredPart[] },
+): MeasuredPart {
+  const field = type.keyFields[at] ?? ''
+  const whole = as === 'link' ? (lengths.get(targetOf(type, field) ?? '') ?? ONE) : ONE
+  const repeats = repeatsOf(types, type, at)
+  const heads = repeats === null ? [] : [...(before[repeats]?.lengths ?? [])]
+  const without = heads.flatMap((head) => [...whole].map((n) => n - head)).filter((n) => n > 0)
+  return {
+    part: Object.freeze({
+      field,
+      as,
+      repeats,
+      empties: Math.min(...(without.length > 0 ? without : whole)),
+    }),
+    lengths: new Set([...whole, ...without]),
+    isMixed: without.some((n) => whole.has(n)),
+  }
+}
+
+interface MeasuredKey {
+  readonly parts: readonly KeyPart[]
+  readonly lengths: Lengths
+  /**
+   * Nothing in a key says where a part ends, and it is kept for ever. It can be read back while at most one of its parts
+   * gives now more, now fewer, and that one never the same number for two reasons.
+   */
+  readonly isAmbiguous: boolean
+}
+
+function keyOf(
+  types: Types,
+  type: TypeWithKey,
+  lengths: ReadonlyMap<string, Lengths>,
+): MeasuredKey {
+  const parts = type.keyFields.reduce<readonly MeasuredPart[]>((before, field, at) => {
+    const as = partAs(type.fields.get(field)) ?? 'value'
+    return [...before, measured({ type, at }, as, types, { lengths, before })]
+  }, [])
+  const sums = parts.reduce<Lengths>(
+    (all, part) => new Set([...all].flatMap((n) => [...part.lengths].map((m) => n + m))),
+    new Set([0]),
+  )
+  return {
+    parts: Object.freeze(parts.map(({ part }) => part)),
+    lengths: sums,
+    isAmbiguous: parts.filter((p) => p.lengths.size > 1).length > 1 || parts.some((p) => p.isMixed),
+  }
+}
+
+/** In `order`, so that the keys a key goes through are measured before it. */
+const keysOf = (types: Types, order: readonly string[]): ReadonlyMap<string, MeasuredKey> =>
+  order.reduce<ReadonlyMap<string, MeasuredKey>>((done, id) => {
+    const type = types.get(id)
+    const lengths = new Map([...done].map(([one, key]) => [one, key.lengths]))
+    return type === undefined ? done : new Map([...done, [id, keyOf(types, type, lengths)]])
+  }, new Map())
 
 const linkedTypes = (type: TypeWithKey): readonly string[] =>
   type.keyFields.map((name) => targetOf(type, name)).filter((to) => to !== null)
@@ -89,6 +156,7 @@ function usesOf(types: Types): ReadonlyMap<string, readonly KeyUse[]> {
 
 export function compileKeys(types: Types): CompiledKeys {
   const order = orderOf(types)
+  const keys = keysOf(types, order)
   const problems = [...types.values()].flatMap((type): RecordProblem[] => {
     const { id, keyFields, fields } = type
     const wrong = keyFields.filter((name) => partAs(fields.get(name)) === null)
@@ -97,11 +165,14 @@ export function compileKeys(types: Types): CompiledKeys {
     return [
       ...wrong.map((path) => ({ type: id, path, reason: 'key_field' as const })),
       ...nameless.map((path) => ({ type: id, path, reason: 'key_target' as const })),
+      ...(keys.get(id)?.isAmbiguous === true
+        ? [{ type: id, path: keyFields.join(','), reason: 'key_ambiguous' as const }]
+        : []),
       ...(stuck ? [{ type: id, path: keyFields.join(','), reason: 'key_cycle' as const }] : []),
     ]
   })
   return {
-    parts: frozenMap([...types].map(([id, type]) => [id, partsOf(types, type)] as const)),
+    parts: frozenMap([...types.keys()].map((id) => [id, keys.get(id)?.parts ?? []] as const)),
     order: Object.freeze([...order]),
     uses: usesOf(types),
     problems,

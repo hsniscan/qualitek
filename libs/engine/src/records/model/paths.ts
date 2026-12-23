@@ -14,7 +14,7 @@ const SEGMENT = /^([a-z][a-z0-9_]*)(?:\[(\d{1,4})\])?$/u
 
 function partsOf(model: RecordModel, item: string, part: string): PartFields | undefined {
   for (const field of model.fields.values()) {
-    const parts = field.type === 'group' ? field.items.get(item) : undefined
+    const parts = field.type === 'group' ? field.items.get(item)?.fields : undefined
     if (parts?.has(part) === true) return parts
   }
   return undefined

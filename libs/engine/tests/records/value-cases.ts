@@ -9,6 +9,10 @@ const is = (value: unknown): Stored => ({ is: value })
 const same = (name: string, field: string, value: unknown): Case => [name, field, value, is(value)]
 const long = (n: number, letter = 'a'): string => letter.repeat(n)
 
+/** A flag of a part of a country: a black flag, then letters nobody sees, then their end. */
+const flag = (region: string): string =>
+  `🏴${Array.from(region, (c) => String.fromCodePoint(0xe0000 + (c.codePointAt(0) ?? 0))).join('')}\u{e007f}`
+
 export const TEXT_CASES: readonly Case[] = [
   same('Turkish letters', 'size', 'İĞÜŞÖÇ ığüşöç'),
   ['put together from two characters', 'size', 'S\u0327an I\u0307', is('Şan İ')],
@@ -35,6 +39,20 @@ export const TEXT_CASES: readonly Case[] = [
   ['a joiner in a short code', 'code', 'AB\u200c-1', 'invisible_character'],
   ['a sign that says how in a short code', 'code', 'AB-1\ufe0f', 'invisible_character'],
   ['nothing but joiners', 'size', ' \u200d\ufe0f ', 'invisible_character'],
+  ['nothing but a letter drawn as nothing', 'size', '\u3164', 'invisible_character'],
+  ['nothing but a mark that joins', 'remark', '\u034f \n\ufe00', 'invisible_character'],
+  ['nothing but an empty braille cell', 'size', '\u2800', 'invisible_character'],
+  same('the flag of Scotland', 'size', `Usta ${flag('gbsct')} geldi`),
+  same('the flag of England in a long text', 'remark', `${flag('gbeng')}\na`),
+  ['a flag in a key', 'mark', flag('gbwls'), 'invisible_character'],
+  [
+    'the letters of a flag without the flag',
+    'size',
+    `a${flag('gbsct').slice(2)}`,
+    'invisible_character',
+  ],
+  ['a flag that does not end', 'size', flag('gbsct').slice(0, -2), 'invisible_character'],
+  ['a sentence hidden behind a flag', 'size', flag('gizlibircumle'), 'invisible_character'],
   ['a zero-width space beside an emoji', 'remark', '👷\u200d♂\u200b', 'invisible_character'],
   ['a text direction mark in a long text', 'remark', 'a\u2066b', 'invisible_character'],
   ['the sign that colours an emoji in a key', 'mark', '⚠\ufe0f', 'invisible_character'],

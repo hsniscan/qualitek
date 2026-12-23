@@ -11,7 +11,7 @@ const LINK = id(500)
 const link = (n: number, through?: object): object =>
   through === undefined ? { id: id(n) } : { id: id(n), through }
 const entry = (n: number, more: object = {}): object => ({
-  ...{ target: id(n), through: {}, filled: {}, missing: [] },
+  ...{ target: id(n), through: {}, filled: {} },
   ...more,
 })
 
@@ -19,12 +19,12 @@ const inNew = (field: string, raw: unknown): LinkChange | undefined =>
   valuesOf(create({ [field]: raw })).links.get(field)
 const wrongInNew = (field: string, raw: unknown): string[] => told(create({ [field]: raw }))
 const now = {
-  links: {
+  visibleLinks: {
     crew: new Map([
-      [LINK, { target: id(7), through: { hours: 5, shade: 'old' } }],
-      [id(502), { target: id(7), through: { hours: 6 } }],
+      [LINK, { target: id(7), position: 0, through: { hours: 5, shade: 'old' } }],
+      [id(502), { target: id(7), position: 1, through: { hours: 6 } }],
     ]),
-    friends: new Map([[LINK, { target: id(7), through: {} }]]),
+    friends: new Map([[LINK, { target: id(7), position: 0, through: {} }]]),
   },
 }
 
@@ -117,13 +117,13 @@ describe('many links as one list', () => {
 
   it('a new link needs its required extra fields; one that may be there is left to the writer', () => {
     expect(wrongInNew('crew', { replace: [link(1), link(2, { hours: 'x' })] })).toEqual([
-      'crew.hours[#0]: required',
       'crew.hours[#1]: wrong_type',
+      'crew.hours[#0]: required',
     ])
-    const { links } = valuesOf(update({ crew: { replace: [link(1)] } }, now))
-    expect(links.get('crew')).toMatchObject({
-      to: [{ missing: [{ path: 'crew.hours', index: 0, code: 'required' }] }],
-    })
+    const { questions } = valuesOf(update({ crew: { replace: [link(1)] } }, now))
+    expect(questions).toContainEqual(
+      expect.objectContaining({ of: 'stands', target: id(1), place: { path: 'crew', index: 0 } }),
+    )
     expect(told(update({ crew: { add: [link(1)] } }, now))).toEqual(['crew.hours[#0]: required'])
   })
 })
@@ -306,5 +306,47 @@ describe('the rights', () => {
     ])
     const change = { crew: { update: [{ link: LINK, through: { shade: 'red' } }] } }
     expect(paths(update(change, now))).toEqual(['crew', 'crew.shade'])
+  })
+})
+
+describe('an option out of use on a link in a numbered place', () => {
+  it('stays in its place and does not move to another', () => {
+    const through = { shade: f('choice', { options: 'colours' }) }
+    const places = f('link', { to: 'person', many: true, max: 4, slots: true, through })
+    const model = thingWith({ places })
+    const standing = new Map([
+      [LINK, { target: id(7), position: 0, through: { shade: 'old' } }],
+      [id(502), { target: id(8), position: 2, through: {} }],
+    ])
+    const set = (slot: number, n: number): string[] =>
+      told(
+        update(
+          { places: { set: [{ slot, ...link(n, { shade: 'old' }) }] } },
+          { visibleLinks: { places: standing } },
+          { model },
+        ),
+      )
+    expect(set(0, 7)).toEqual([])
+    expect(set(2, 7)).toEqual(['places.shade[#0]: inactive_option'])
+    expect(set(2, 8)).toEqual(['places.shade[#0]: inactive_option'])
+    expect(set(0, 8)).toEqual(['places.shade[#0]: inactive_option'])
+  })
+})
+
+describe('a link that is wrong', () => {
+  it('is not taken for none in a condition', () => {
+    const when = { required: true, visible_when: { field: 'twin', is: null } }
+    const model = thingWith({ code: f('text', when) })
+    expect(told(create({}, { model }))).toEqual(['code: required'])
+    expect(told(create({ twin: { id: 'x' } }, { model }))).toEqual(['twin: link_malformed'])
+    expect(told(create({ twin: link(1, { nope: 1 }) }, { model }))).toEqual([
+      'twin: link_malformed',
+    ])
+  })
+
+  it('goes to the record itself also when its id is written in capitals', () => {
+    const upper = 'ABCDEF00-0000-4000-8000-00000000000A'
+    const own = { twin: { id: upper.toLowerCase() } }
+    expect(told(create(own, { id: upper }))).toEqual(['twin: link_not_found'])
   })
 })
