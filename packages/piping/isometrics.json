@@ -240,14 +240,14 @@
         "fabrication_company": {
           "type": "party",
           "label": {
-            "tr": "Taşeron (fabrication, shop)",
+            "tr": "Fabrication subcontractor (shop)",
             "en": "Fabrication subcontractor (shop)"
           }
         },
         "erection_company": {
           "type": "party",
           "label": {
-            "tr": "Taşeron (erection, field)",
+            "tr": "Erection subcontractor (field)",
             "en": "Erection subcontractor (field)"
           }
         },

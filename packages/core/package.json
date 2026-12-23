@@ -337,7 +337,7 @@
     },
     "third_party": {
       "label": {
-        "tr": "Üçüncü taraf inspection",
+        "tr": "Third-party inspection",
         "en": "Third-party inspection"
       },
       "package": "core",

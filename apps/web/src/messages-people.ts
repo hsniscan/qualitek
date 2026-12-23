@@ -76,7 +76,7 @@ export const peopleTr = {
   party_kind_main_contractor: 'Ana firma',
   party_kind_subcontractor: 'Taşeron',
   party_kind_client: 'İşveren',
-  party_kind_third_party: 'Üçüncü taraf inspection',
+  party_kind_third_party: 'Third-party inspection',
   party_change_open: 'Tarafı değiştir',
   party_limit_reached: 'Bu projede eklenebilecek taraf sayısına ulaşıldı.',
 

@@ -316,7 +316,7 @@
         {
           "id": "third_party",
           "label": {
-            "tr": "Üçüncü taraf",
+            "tr": "Third party",
             "en": "Third party"
           },
           "order": 2
