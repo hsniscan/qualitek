@@ -4,4 +4,11 @@ export { sql } from 'kysely'
 export type { Kysely, RawBuilder, Selectable, Transaction } from 'kysely'
 export * from './kysely.ts'
 export * from './scope.ts'
-export { ProjectBusyError, type ProjectWait } from './project-turn.ts'
+export {
+  ProjectBusyError,
+  RestartScope,
+  rowLocksOf,
+  type ProjectWait,
+  type RestartReason,
+  type RowLocks,
+} from './project-turn.ts'

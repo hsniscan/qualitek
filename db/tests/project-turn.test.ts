@@ -15,8 +15,14 @@ import { memberOf, partyUpdate } from './helpers/people.ts'
 import { personRemove } from './helpers/people-members.ts'
 import { eventually, queueOf, turnsOf, untilQueue } from './helpers/turns.ts'
 import { createKysely } from '../src/kysely.ts'
-import { PROJECT_WAIT, ProjectBusyError, QUEUE_PLACES } from '../src/project-turn.ts'
-import type { ProjectWait } from '../src/project-turn.ts'
+import {
+  PROJECT_WAIT,
+  ProjectBusyError,
+  QUEUE_PLACES,
+  RestartScope,
+  rowLocksOf,
+} from '../src/project-turn.ts'
+import type { ProjectWait, RestartReason } from '../src/project-turn.ts'
 import { runInProjectScope } from '../src/scope.ts'
 import type { ScopedDb } from '../src/scope.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
@@ -278,11 +284,16 @@ describe('changes that never stop', () => {
     expect(all).toEqual(['written', 'written', 'written', 'written'])
   })
 
-  it('the place in the database is free again as soon as the turn is there', async () => {
+  it('the place in the database is free again as soon as the turn and the rows are there', async () => {
     const at = await newFirm(app)
     await takeTurns(at.projectId)
     const working = newGate()
-    const first = write(lane(0), at, QUEUEING, () => working.opened)
+    const locking = newGate()
+    const first = write(lane(0), at, QUEUEING, async (tx) => {
+      await locking.opened
+      rowLocksOf(tx).taken()
+      await working.opened
+    })
     await untilQueue(owner, at.projectId, (q) => q.waiting.has(lane(0).pid))
     await holder.query('rollback')
     await untilQueue(owner, at.projectId, (q) => q.holding.has(lane(0).pid))
@@ -293,6 +304,10 @@ describe('changes that never stop', () => {
     ])
     await untilQueue(owner, at.projectId, (q) => q.waiting.size === 1)
     const next = write(lane(1), at, QUEUEING)
+    // Until the first has its rows it keeps the place.
+    await next.refusedTimes(3)
+    expect((await queueOf(owner, at.projectId)).waiting.has(lane(1).pid)).toBe(false)
+    locking.open()
     await untilQueue(owner, at.projectId, (q) => q.waiting.has(lane(1).pid))
     working.open()
     expect(await first.result).toBe('written')
@@ -318,6 +333,58 @@ describe('changes that never stop', () => {
     await untilQueue(owner, at.projectId, (q) => q.waiting.has(lane(1).pid))
     await holder.query('rollback')
     expect(await next.result).toBe('written')
+  })
+})
+
+describe('a write that begins again', () => {
+  const begun = async (at: Firm, reason: RestartReason, times: number): Promise<unknown> => {
+    const told: string[] = []
+    let ran = 0
+    const wait = { limitMs: 60_000, onRestart: (r: RestartReason) => told.push(r) }
+    const w = write(lane(0), at, wait, () => {
+      ran += 1
+      return ran <= times ? Promise.reject(new RestartScope(reason)) : Promise.resolve()
+    })
+    const result = await w.result.catch((error: unknown) => (error as Error).name)
+    return { result, ran, told: told.length }
+  }
+
+  it.each(['locked', 'same_request', 'grown'] as const)(
+    '%s: as often as the time allows',
+    async (reason) => {
+      const at = await newFirm(app)
+      expect(await begun(at, reason, 5)).toEqual({ result: 'written', ran: 6, told: 5 })
+    },
+  )
+
+  it.each(['raced', 'deadlock'] as const)('%s: three runs in all', async (reason) => {
+    const at = await newFirm(app)
+    expect(await begun(at, reason, 2)).toEqual({ result: 'written', ran: 3, told: 2 })
+    expect(await begun(at, reason, 3)).toEqual({ result: 'ProjectBusyError', ran: 3, told: 3 })
+  })
+
+  it('has an end, and any other error is not repeated', async () => {
+    const at = await newFirm(app)
+    const late = write(lane(0), at, { limitMs: 100 }, () =>
+      Promise.reject(new RestartScope('locked')),
+    )
+    await expect(late.result).rejects.toBeInstanceOf(ProjectBusyError)
+    const broken = write(lane(0), at, LONG, () => Promise.reject(new Error('broken')))
+    await expect(broken.result).rejects.toThrow('broken')
+    expect(broken.count.ran).toBe(1)
+  })
+
+  it('asks for its rows once, and with a place in the database it may wait for them', async () => {
+    const at = await newFirm(app)
+    const left: (number | null)[] = []
+    const note = (tx: ScopedDb): Promise<void> => {
+      left.push(rowLocksOf(tx).leftMs())
+      return Promise.resolve()
+    }
+    await write(lane(0), at, ASKING, note).result
+    await write(lane(0), at, QUEUEING, note).result
+    expect(left[0]).toBeNull()
+    expect(left[1]).toBeGreaterThan(50_000)
   })
 })
 

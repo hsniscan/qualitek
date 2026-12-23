@@ -7,6 +7,11 @@
 // begins again. Only asking has no place in the queue, so changes one after another could keep a
 // write out for ever. One that was refused for a while therefore waits in the database, if there is
 // a place: one for a project and QUEUE_PLACES in this process, because each costs a connection.
+//
+// The rows a write locks are waited for in the same way (decision 0019 §4, "Bağlantı tutmadan
+// bekleme"): what runs after the turn throws RestartScope when a row is taken, and begins again from
+// the first statement. So it may run more than once; nothing of an earlier run is left, because its
+// transaction was rolled back.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { sql, type RawBuilder, type Transaction } from 'kysely'
 import type { Database } from './kysely.ts'
@@ -18,6 +23,8 @@ export interface ProjectWait {
   readonly queueAfterMs: number
   /** Called after each refusal, when the connection is back in the pool. */
   readonly onBusy?: () => void
+  /** The same after a write asked to begin again. A deadlock should never happen: it is for the log. */
+  readonly onRestart?: (reason: RestartReason) => void
 }
 
 /** The limit is that of a statement (decision 0010 §10), as for whoever waits in the database. */
@@ -36,6 +43,44 @@ export class ProjectBusyError extends Error {
     super('the turn of the project did not come in time')
   }
 }
+
+/**
+ * Why a write begins again. Somebody else is in its way until they are done: 'locked' (a row it
+ * writes or points to), 'same_request' (the same request is being answered), 'grown' (more records
+ * belong to it than it had locked). Or somebody was faster: 'raced' (a unique index said so, and the
+ * next run finds what they wrote), 'deadlock'.
+ */
+export type RestartReason = 'locked' | 'same_request' | 'grown' | 'raced' | 'deadlock'
+
+/** Runs the write again, as long as the time and the tries last; then ProjectBusyError. */
+export class RestartScope extends Error {
+  override readonly name = 'RestartScope'
+  readonly reason: RestartReason
+  constructor(reason: RestartReason, options?: ErrorOptions) {
+    super(`the write has to begin again: ${reason}`, options)
+    this.reason = reason
+  }
+}
+
+/** Runs in all: these do not get better by waiting, so more of them mean that something is wrong. */
+const MOST_RUNS: Partial<Record<RestartReason, number>> = { raced: 3, deadlock: 3 }
+
+/** How a write asks for the rows it locks. */
+export interface RowLocks {
+  /**
+   * Null: ask once, and begin again when one is taken. Otherwise the write has a place to wait in the
+   * database, for so many milliseconds.
+   */
+  readonly leftMs: () => number | null
+  /** Told when every row is locked: the place is free for the next write. */
+  readonly taken: () => void
+}
+
+const ASK_ONCE: RowLocks = { leftMs: () => null, taken: () => undefined }
+const places = new WeakMap<object, RowLocks>()
+
+/** Of the scope this transaction belongs to. */
+export const rowLocksOf = (tx: Transaction<Database>): RowLocks => places.get(tx) ?? ASK_ONCE
 
 /** Ends the transaction of a try that was refused; never leaves this module. */
 class TurnRefused extends Error {
@@ -79,7 +124,9 @@ const waitInQueue =
       if (WAITED_TOO_LONG.includes((error as { code?: unknown }).code)) throw new TurnRefused()
       throw error
     }
-    taken()
+    // The place is kept until the rows are locked as well: who has waited for the turn would lose it
+    // to a row that is written without a pause.
+    places.set(trx, { leftMs: () => Math.max(1, leftMs()), taken })
     await sql`set local lock_timeout to default`.execute(trx)
   }
 
@@ -102,26 +149,39 @@ function takePlace(projectId: string): Leave | null {
 /** Not all at the same moment: those who wait for one project were often refused together. */
 const spread = (ms: number): number => ms * (0.8 + Math.random() * 0.4)
 
+/** Whether the attempt that ended with this may be made again; what ran too often is busy. */
+function mayRepeat(error: unknown, runs: Map<RestartReason, number>): boolean {
+  if (error instanceof TurnRefused) return true
+  if (!(error instanceof RestartScope)) return false
+  const { reason } = error
+  const run = (runs.get(reason) ?? 0) + 1
+  runs.set(reason, run)
+  if (run >= (MOST_RUNS[reason] ?? Infinity)) throw new ProjectBusyError()
+  return true
+}
+
 /**
  * Runs `attempt`, which opens the transaction and takes the turn in it, until the turn is taken, and
- * returns what it returned. Only a refused turn is tried again: any other error is the caller's,
- * and what ran after the turn never runs twice.
+ * returns what it returned. It is made again when the turn is refused, and when what ran after the
+ * turn asked for that with RestartScope; any other error is the caller's.
  */
 export async function inTurn<T>(
   projectId: string,
-  { limitMs, queueAfterMs, onBusy }: ProjectWait,
+  { limitMs, queueAfterMs, onBusy, onRestart }: ProjectWait,
   attempt: (take: TakeTurn) => Promise<T>,
 ): Promise<T> {
   const start = performance.now()
   const waitedMs = (): number => performance.now() - start
   const leftMs = (): number => limitMs - waitedMs()
+  const runs = new Map<RestartReason, number>()
   for (let pause = FIRST_PAUSE_MS; ; pause = Math.min(LONGEST_PAUSE_MS, pause * 2)) {
-    // The place is there before the connection, and only until the turn is taken.
+    // The place is there before the connection, and only until the turn and the rows are taken.
     const leave = waitedMs() >= queueAfterMs ? takePlace(projectId) : null
     try {
       return await attempt(leave === null ? askOnce : waitInQueue(leftMs, leave))
     } catch (error) {
-      if (!(error instanceof TurnRefused)) throw error
+      if (error instanceof RestartScope) onRestart?.(error.reason)
+      if (!mayRepeat(error, runs)) throw error
     } finally {
       leave?.()
     }

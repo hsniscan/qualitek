@@ -1,0 +1,13 @@
+/** Writing records (decision 0019 §4): the only code that writes the tables of records, links and table rows. */
+export { createRecords } from './create.ts'
+export type { Created, CreateRequest, RowWarning } from './create.ts'
+export { openOperation, resumeOperation } from './operation.ts'
+export type { NewOperation, OpenedOperation, Resumed } from './operation.ts'
+export { prepareRows } from './prepare.ts'
+export type { PreparedRows } from './prepare.ts'
+export type { RowCode, RowRefused } from './refused.ts'
+export { IdTakenError } from './restart.ts'
+export type { NewRow } from './settled-row.ts'
+export { writeRows } from './write-rows.ts'
+export { recordWriter } from './writer.ts'
+export type { RecordWriter } from './writer.ts'
