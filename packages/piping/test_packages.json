@@ -49,8 +49,8 @@
         {
           "id": "in_service",
           "label": {
-            "tr": "In-service leak test",
-            "en": "In-service leak test"
+            "tr": "Initial service leak test",
+            "en": "Initial service leak test"
           },
           "order": 3
         }

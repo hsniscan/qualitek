@@ -131,7 +131,7 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
       - Kaynakçı testinde NDT firması seçilir ("Planlama" formu).
       - Kaynak, test paketi ve kaynakçı testi muayene firmasına atanabilir (`assignable`); atama yetkisi kalite mühendisi ve proje yöneticisindedir.
       - Kaynaktan geçen yollar `piping` paketindedir, çünkü `welding` kaynağı bilmez.
-    - *`piping` 1.3.0 (23 Aralık 2026, 70. karar, karar 0019 §2):* dört kaynakçı sırasının adı vardır: "Kök" altında 1. ve 2. kaynakçı, "Kapak" altında 1. ve 2. kaynakçı.
+    - *`piping` 1.3.0 (23 Aralık 2026, 70. karar, karar 0019 §2):* dört kaynakçı sırasının adı vardır: "Root" altında "Welder 1" ve "Welder 2", "Cap" altında "Welder 1" ve "Welder 2".
       - Weld log tablosunda tek "Kaynakçılar" sütunu yerine dört sütun durur (`welders[0]` ile `welders[3]`) ve tabloda yazılır.
       - Hücrede kaynakçının numarası görünür, çünkü `welding` 1.2.0'da türün anahtarı odur.
       - "Excel'den kaynak muayenesi" yüklemesi 3. ve 4. kaynakçıyı da okur; önce yalnız ilk ikisini okuyordu.
@@ -143,6 +143,7 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
       - Türkçe adlarda sektör terimleri İngilizce, cümleler düz Türkçedir (106. karar; `docs/sozluk.md`, "Ekranda nasıl yazılır"). Yeni etiket eski dile dönerse `libs/engine/tests/ready-words.test.ts` düşer. Üç pakette de böyledir.
       - `id_document` ve onu gizleyen rol listeleri kalktı: kimlik belgesi programa yüklenmez (karar 0025). Paketlerde artık bütün kayıtları gören hiçbir rolden alan gizlenmez.
       - Toplu durum yüklemesi kaynakçıyı "WELDER NO" sütunuyla bulur.
+      - Kaynakçı testinin 8. adımı numara yazılmadan gönderilemez (`check_welder_no_assigned`): adım, numarayı kaynakçının zorunlu anahtarına yazar. O yüzden numarası olan kaynakçı yeniden sınanınca da numarası yazılır. `assigned_welder_no` alanını, `welder_no` gibi, yalnız kaynak mühendisi ve proje yöneticisi yazar (93). Kural Faz 2'de işler.
       - `piping` içindeki `check_welder_active` yalnız "aktif mi" sorar: adayın da numarası olduğu için "numarası var mı" bir şey söylemezdi.
 44. **RT kategorisi** (`rt_category`: süreç, kaynakçı üretimi, ceza, tamir). Bekleyen işin dört kategorisini ve "ceza ile üretim kaynakları süreç yüzdesine sayılmaz" kuralını (ND-4, ND-9) bu alan taşıyor. Ceza ve üretim kaynakları için gereken yüzde 100'e çekilir.
 45. **Kişi listeleri.** Punch'ı açan ve sorumlu kişi ile görev atananı, TP-8 ve TS-4'teki ayrıca yönetilen listelere uyması için kullanıcı değil `staff` kaydıdır.

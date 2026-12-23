@@ -64,7 +64,7 @@ const ENDING = new RegExp(
 )
 
 /** What people are called stays Turkish. */
-const ROLES = ['kaynak mühendisi', 'imalat ve saha mühendisi']
+const ROLES = ['kaynak mühendisi', 'imalat ve saha mühendisi', 'üçüncü taraf muayene']
 /** What a button, a file to load or a group of rows does is said like a sentence. */
 const DOES =
   /\s(?:aç|yükle|kapat|incele|ekleme|aktarma|güncelleme|güncellemesi|göre)$|^Excel'den\s/u
@@ -72,6 +72,7 @@ const DOES =
 interface Written {
   readonly at: string
   readonly tr: string
+  readonly en: string
   readonly isName: boolean
 }
 
@@ -81,7 +82,7 @@ function texts(node: JsonValue, at: string): readonly Written[] {
   if (typeof node !== 'object' || node === null) return []
   const { tr, en } = node as Readonly<Record<string, JsonValue>>
   if (typeof tr === 'string' && typeof en === 'string')
-    return [{ at, tr, isName: /\.(?:label|group)$/u.test(at) && !DOES.test(tr) }]
+    return [{ at, tr, en, isName: /\.(?:label|group)$/u.test(at) && !DOES.test(tr) }]
   return Object.entries(node).flatMap(([key, part]) => texts(part, `${at}.${key}`))
 }
 
@@ -114,6 +115,15 @@ describe('the Turkish of the packages', () => {
     expect(found(all, ending)).toEqual([])
   })
 
+  it('names every role in Turkish, but for the Inspector', () => {
+    const role = (id: string): string | undefined =>
+      all.find(({ at }) => at === `$.roles.${id}.label`)?.tr
+    expect(role('third_party')).toBe('Üçüncü taraf muayene')
+    expect(role('qc_inspector')).toBe('Inspector')
+    const same = all.filter(({ at, tr, en }) => /^\$\.roles\.\w+\.label$/u.test(at) && tr === en)
+    expect(same.map(({ at }) => at)).toEqual(['$.roles.qc_inspector.label'])
+  })
+
   it('says NDT oranı, the one name the owner of the project gave in Turkish', () => {
     const named = all.filter(({ at }) => at.endsWith('requirement_percent.label'))
     expect(named.map(({ tr }) => tr)).toEqual(['NDT oranı'])
@@ -130,6 +140,8 @@ describe('the search', () => {
     ['Hat no', 'hat'],
     ['İzometriler', 'izometri'],
     ['Kaynak mühendisi', null],
+    ['Üçüncü taraf muayene', null],
+    ['Muayene planı', 'muayene'],
     ['Weld inspection', null],
     ['Üretilen dosya, hatırlatma', null],
   ])('for an old name: %s', (text, word) => {

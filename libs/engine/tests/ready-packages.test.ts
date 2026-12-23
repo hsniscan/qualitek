@@ -202,6 +202,32 @@ describe('an isometric without its drawing (67)', () => {
   })
 })
 
+describe('the number a welder gets when the test is passed (93)', () => {
+  const rules = definition['rules'] as readonly JsonObject[]
+  const place = (id: string): number => rules.findIndex((rule) => rule['id'] === id)
+
+  // the rule after it writes the number into the key of the welder, which is never empty
+  it('is there before the step that gives it is submitted', () => {
+    expect(rules[place('check_welder_no_assigned')]).toMatchObject({
+      on: ['step:site_number:submit'],
+      record_type: 'wpqt_request',
+      check: { field: 'assigned_welder_no', is_not: null },
+      else: 'block',
+    })
+    expect(place('check_welder_no_assigned')).toBeLessThan(place('wpqt_assign_site_no'))
+  })
+
+  it('is written by those who write the number of a welder, and by nobody else', () => {
+    const able = Object.keys(at('roles')).filter(
+      (role) =>
+        as(role)
+          .record('wpqt_request', 'update')
+          ?.permits.some(({ writable }) => writable.has('assigned_welder_no')) === true,
+    )
+    expect(able).toEqual(['project_manager', 'welding_engineer'])
+  })
+})
+
 describe('fields that open only when every record is the company’s own', () => {
   it('are those of a spool; no file is closed (61, 65, 66)', () => {
     const whole = Object.entries(at('record_types')).flatMap(([type, rt]) => {

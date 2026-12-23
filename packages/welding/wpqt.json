@@ -523,7 +523,11 @@
           "label": {
             "tr": "Assigned welder no",
             "en": "Assigned welder no"
-          }
+          },
+          "editable_by": [
+            "welding_engineer",
+            "project_manager"
+          ]
         },
         "result_count": {
           "type": "rollup",
@@ -1260,6 +1264,27 @@
           }
         }
       ]
+    },
+    {
+      "id": "check_welder_no_assigned",
+      "module": "wpqt",
+      "label": {
+        "tr": "Welder number needed",
+        "en": "Welder number needed"
+      },
+      "on": [
+        "step:site_number:submit"
+      ],
+      "record_type": "wpqt_request",
+      "check": {
+        "field": "assigned_welder_no",
+        "is_not": null
+      },
+      "else": "block",
+      "message": {
+        "tr": "Kaynakçı numarası yazılmadan bu adım gönderilemez.",
+        "en": "This step cannot be submitted without the welder number."
+      }
     },
     {
       "id": "wpqt_assign_site_no",

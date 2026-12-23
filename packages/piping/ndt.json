@@ -884,8 +884,8 @@
         "en": "NDT rules"
       },
       "description": {
-        "tr": "NDT oranlarının kuralları. Her satır, bir boru sınıfı, akışkan ya da kaynak tipi için hangi yöntemin yüzde kaç uygulanacağını söyler.",
-        "en": "The rules for the NDT rates. Each row says which method applies, and at what percentage, for a piping class, fluid or weld type."
+        "tr": "NDT oranlarının kuralları. Her satır, bir boru sınıfı, akışkan ve kaynak tipi için hangi yöntemin yüzde kaç uygulanacağını söyler.",
+        "en": "The rules for the NDT rates. Each row says which method applies, and at what percentage, for a piping class, fluid and weld type."
       },
       "record_type": "ndt_rule",
       "columns": [
@@ -1092,8 +1092,8 @@
       "module": "ndt",
       "type": "grid",
       "label": {
-        "tr": "Production weld first 3",
-        "en": "Production weld first 3"
+        "tr": "First 3 production welds",
+        "en": "First 3 production welds"
       },
       "description": {
         "tr": "Kaynakçıların ilk üç üretim kaynağı. Yeni kaynakçının işi, bu üç kaynağın RT sonucuna bakılarak değerlendirilir.",

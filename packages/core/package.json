@@ -123,7 +123,7 @@
       "manage_users": false,
       "description": {
         "tr": "Ana firmanın onay yetkilisi",
-        "en": "Approval authority of the contractor"
+        "en": "Approval authority of the main contractor"
       }
     },
     "qc_inspector": {
@@ -337,7 +337,7 @@
     },
     "third_party": {
       "label": {
-        "tr": "Third-party inspection",
+        "tr": "Üçüncü taraf muayene",
         "en": "Third-party inspection"
       },
       "package": "core",
