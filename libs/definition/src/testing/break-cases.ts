@@ -8,6 +8,7 @@ import { at, e, LABEL, list } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj, PackageCase, RawCase } from './break-case-helpers.ts'
 import { LIMIT_CASES, POSITIVE_CASES, ROLLUP_CASES } from './break-cases-checks.ts'
 import { OWNERSHIP_CASES, VIEW_CASES } from './break-cases-ownership.ts'
+import { PLACE_CASES } from './break-cases-places.ts'
 import { SLOT_CASES } from './break-cases-slots.ts'
 
 export { at, list, POSITIVE_CASES }
@@ -19,6 +20,7 @@ export const DEFINITION_CASES: readonly DefinitionCase[] = [
   ...ROLLUP_CASES,
   ...LIMIT_CASES,
   ...SLOT_CASES,
+  ...PLACE_CASES,
 ]
 
 // ----------------------------------------------------------------------------- raw-file cases
@@ -177,6 +179,26 @@ export const PACKAGE_CASES: readonly PackageCase[] = [
       'package.file_not_object',
       'core/site_data.json',
       'core/site_data.json: top level must be an object',
+    ),
+  },
+  {
+    id: 'p10',
+    description: 'welding adds task.crew, a link with slots that does not say how many',
+    pid: 'welding',
+    file: 'welding/welding_resources.json',
+    change: editJson((d) => {
+      at(d, 'extend_record_types.0.fields')['crew'] = {
+        label: LABEL,
+        type: 'link',
+        to: 'welder',
+        many: true,
+        slots: true,
+      }
+    }),
+    expect: e(
+      'link_slots_without_many_or_max',
+      'record_types.task.fields.crew',
+      "record_types.task.fields.crew: 'slots' needs many: true and max",
     ),
   },
 ]

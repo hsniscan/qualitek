@@ -2,19 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an bir açık karar var. Önceki dokuzunu 23 Aralık 2026'da cevapladınız (61 ile 69). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
-
-## Flanşın tork kaydı
-
-Tasarım: `docs/kararlar/0020-hazir-paketlerin-yeni-surumu.md` §9. 69. kararınızdan doğdu.
-
-1. **Flanşın tork kaydını kim girsin, onay istesin mi?**
-   - A: Fit-up gibi: inspektör ya da taşeronun kalite sorumlusu girer, kalite mühendisi onaylar.
-   - B: Onay istemez; giren kişi kaydedince biter.
-   - C: İmalat ve saha mühendisi girer, inspektör onaylar.
-   - Önerim: A. Öteki muayenelerle aynı düzen olur ve kimse kendi girdiğini onaylamaz.
-   - Cevaba kadar: A.
-   - Beklemenin bedeli: yetkilerle ilgili paket sürümü bunu beklemez. Yalnız flanşlı ve dişli bağlantıları getiren sürümü ilgilendirir; onun yazımı da durmaz, cevap farklıysa iki rol listesi değişir.
+Şu an açık karar yok. Son sorular 23 Aralık 2026'da cevaplandı (61 ile 91). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Bilgi olsun diye (karar istemez)
 
@@ -147,11 +135,35 @@ Aynı gün kalan dokuz açık soruyu cevapladınız. **Bugün kodda yoklar.** 61
 63. **Taşeronun WPS ve PQR'ını ana yüklenicinin kaynak mühendisi girer.** Taşeron onları yalnız görür.
 64. **Montaj taşeronu, montajı kendisine verilen izometrilerin spool'larını görür,** onları atölyede başka taşeron hazırlamış olsa da: numarasını ve yüzde kaçının bittiğini. O spool'un kaynakları, sonuçları, kaynak sayısı ve test paketi kapalı kalır. Spool'u hazırlayan firmanın adı görünür.
 65. **Muayene firması, kendisine atanan kaynağın izometrisini ve NDT raporunun dosyasını açar.** İkisinde atanmamış kaynaklar da bulunabilir; onların programdaki kayıtları kapalı kalır. İzometride çizimi, numarayı, revizyonu, bölgeyi, boru sınıfını, akışkanı ve çapı görür; kaynak sayılarını görmez. İzometrinin iki taşeronunun adı görünür.
-66. **Test paketinin sahibi olan taşeron paketin tamamını görür.** Bütün belgelerini ve öteki firmaların punch'larını görür; yalnız açık olanları değil, kapanmışları da. Başka firmanın punch'ını değiştiremez ve kapatmaya gönderemez. Paketin sahibi olmayan taşeron, içinde kaynağı olsa da paketi görmez.
+66. **Test paketinin sahibi olan taşeron paketin tamamını görür.** Bütün belgelerini ve öteki firmaların punch'larını görür; yalnız açık olanları değil, kapanmışları da (bunu aynı gün ayrıca sorduk, doğruladınız). Başka firmanın punch'ını değiştiremez ve kapatmaya gönderemez. Paketin sahibi olmayan taşeron, içinde kaynağı olsa da paketi görmez.
 67. **İzometri, çizimi yüklenmeden girilebilir.** Çizimi eksik olanlar ayrı bir süzgeçle listelenir. Çizimden veri çıkarmak için çizim yine gerekir.
 68. **İletişim adresi, şirketin alan adıyla ayrı bir destek adresi olur.** Adresi siz açacaksınız ("Sizin yapmanız gerekenler"). O zamana kadar ekranda adres yazmaz. Kayıt: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md` §8.
 69. **Flanşlı bağlantının tork kaydı olur, dişli bağlantı muayene istemez.** İkisi de fit-up ve kaynak muayenesinden geçmez. Flanşta sıkma tarihi, tork değeri ve sıkan kişi girilir; kontrol eden, kaydı gönderen kişidir. Dişli bağlantı yalnız listede durur. İkisi de kaynak adedine ve inç-dia hesabına katılmaz (58. karar).
 
+Aynı gün son sorular da cevaplandı. 70 boru paketinin 1.3.0 sürümündedir ve ekranda kayıt tablosuyla birlikte görünür; 71 ile 88 ondan sonraki sürümle gelir (parça 4-1c); 89 kendi tasarımıyla (karar 0023); 90'daki ad 1.3.0'dadır, VT'nin oranı ve 91 sonraki sürümle gelir.
+
+70. **Weld log'da kaynakçı sütunlarının başlığı iki katlıdır.** "Kök" altında "1. kaynakçı" ve "2. kaynakçı", "Kapak" altında "1. kaynakçı" ve "2. kaynakçı". Tek satırlık yerlerde (form, süzgeç, Excel başlığı, geçmiş) "Kök, 1. kaynakçı" yazar. Dörtten çok kaynakçı ya da ayrı "Dolgu" isteyen firma sayıyı ve adları "Tabloyu düzenle" ile kendisi değiştirir. Görünüşünü taslak resimde onayladınız. Kayıt: `docs/03-tanim-semasi.md`, "Yerlerin adları"; `docs/05`, İş 6b.
+71. **Flanşın tork kaydını inspektör ya da taşeronun kalite sorumlusu girer, kalite mühendisi onaylar.** Fit-up ile aynı düzendir. Kayıt: karar 0020 §9.
+72. **SOB, SOW, TW ve SP kaynak sayılır.** Dördü de bağlantı tipi listesine eklenir; muayeneden geçer, kaynak adedine ve inç-dia hesabına katılır. Açılımlarını bilmediğimiz için listede kısaltmanın kendisi yazar; doğru adlarını yazarsanız ekleriz. Kayıt: karar 0020 §9.
+73. **Weld log tablosunda muayeneler ayrıntılı sütunlardır; tablo yana kayar.** Gözle muayenenin (VT) tarihi, rapor numarası ve sonucu; her NDT yönteminin oranı, talep numarası, rapor numarası, tarihi ve sonucu ayrı sütundur. RT, UT ve PAUT'ta hata tipi ve hatanın ölçüleri de yer alır. Tablonun sayfaya sığması gerekmez, yeter ki kaydırması rahat olsun. Ekranın taslağını geniş ekran ve telefon için onayladınız. **Bugün pakette yok:** boru paketinin 1.4.0 sürümünde gelir (parça 4-1c). Kayıt: karar 0022; `docs/05`, İş 6.
+74. **Bir kaynaktaki bütün hatalar ayrı ayrı girilir, tabloda toplam tamir boyu yazar.** Dökümü ayrı açılan ayrıntı bölümündedir: hangi hata tipi, nerede, ne kadar, hangi boyutta. UT ve PAUT'ta yükseklik ve derinlik de dökümdedir. **Bugün programda yok:** 73 ile birlikte gelir. Kayıt: karar 0022; `docs/05`, İş 4 ve İş 6.
+75. **Reddedilen kaynaktan tek işlemle yeni satır açılır; onu yetkili kişi açar, kendiliğinden açılmaz.** W04 reddedilince yetkili kişi satırındaki düğmeyle W04R1'i açar. Yeni satır aslının hemen altında durur. Kimlik ve malzeme bilgileri kopyalanır; kaynakçı, tarih, muayene ve hata alanları boş gelir; hangi kaynaktan açıldığı yazılır. **Bugün programda yok.** Kayıt: karar 0022; `docs/05`, İş 4 ve İş 6.
+76. **Tamir satırı kaynak adedine ve inç-dia hesabına katılmaz. Tamirden başka iki tür daha vardır:** boru tamamen kesilip yeniden kaynatılınca kesme (C1), bazı durumlarda yeniden kaynak (RW). Türü açan kişi seçer, program yalnız önerir (bunu bize bıraktınız; ret yoksa seçim yalnız RW'dir, 80). Kayıt: karar 0022.
+77. **Yeni satırı hazır rollerde kalite mühendisi ve kaynak mühendisi açar.** Bu hak ayarlanabilir: rolleri yönetebilen kişi "Roller" ekranından başka bir role, gerekirse taşerona da verebilir. Kayıt: karar 0022.
+78. **Kesme (C1) ya da yeniden kaynak (RW) açılınca eski kaynak "kesildi" olur ve bitmiş sayılmaz.** Yenisi kaynatılınca bağlantı yeniden bitmiş olur. Toplam adet hep bir kalır. Kayıt: karar 0022.
+79. **İki tamirden sonra program kesmeyi önerir.** Sayı projeye göre değişen bir ayardır; kişi yine istediğini seçer. Kayıt: karar 0022.
+80. **Numara ve neden.** İki tamirden sonra kesilen W04'ün yeni satırı W04C1 olur. Ret olmadan, örneğin revizyon yüzünden kesilip yeniden yapılan kaynak RW'dir ve nedeni yazılır. Ret almamış kaynaktan tamir (R) ya da kesme (C) satırı açılamaz, yalnız RW açılır. Kayıt: karar 0022.
+81. **Yeni satır hangi muayeneden geçer.** Tamir satırı (R) fit-up'tan geçmez; kesme (C) ve yeniden kaynak (RW) geçer. Yeni satırda WPS boş gelir. Kayıt: karar 0022.
+82. **Kesilen kaynak, kaynatıldığı ayın adedinden düşer.** Kasımda kaynatılıp aralıkta kesilen kaynak kasımın adedinde kalmaz; geçmiş ayın raporu bu yüzden sonradan değişebilir. Kayıt: karar 0022.
+83. **NDT oranı kaynağa değil gruba aittir.** %10 RT, gruptaki 100 kaynağın 10'unda RT yapılması demektir; RT yapılan kaynağın kendisi bütün çevresiyle (%100) çekilir. Oran bütün projedeki o gruptan hesaplanır, taşeron ayrımı yapılmaz. Kayıt: karar 0022.
+84. **Oranlar bir kural sayfasından ayarlanır.** Boru sınıfı, akışkan, hizmet sınıfı gibi ölçütlere göre değişir; basınç sınıfı (150, 300, 600) ölçüt değildir, çünkü standartlarda oranı belirlemez. Yetkili kişi "NDT kuralları" sayfasından belirler (89). Kayıt: karar 0022.
+85. **Tamir ve kesme satırında RT zorunludur, ama yalnız alın ve oluk kaynağında;** RT yerine UT ya da PAUT da yeter (91). Soket ve köşe kaynağının tamirinde RT istenmez: MT ya da PT yeniden yapılır, hangisinden ret almış olursa olsun ikisinden biri yeter. Ret olmadan açılan RW'de RT zorunlu değildir, grubun oranına uyar. Kayıt: karar 0022.
+86. **Ceza.** Tamirin (R) reddi yeni ceza kaynağı doğurmaz; kesilip yeniden yapılan kaynağın (C) reddi doğurur. Kayıt: karar 0022.
+87. **Test paketinin NDT'si,** içindeki zorunlu muayeneler kabul edilip açık ret kalmayınca tamamdır. Grubun oranı henüz dolmadıysa program yalnız uyarır, paketi durdurmaz. Kayıt: karar 0022.
+88. **NDT sonuçlarının raporlardan weld log'a kendiliğinden toplanması öne alınmaz,** sırasında (dördüncü aşama) yapılır. Weld log'daki talep, rapor, tarih, sonuç ve tamir boyu sütunları o zamana kadar boş durur. Kayıt: karar 0022.
+89. **"NDT kuralları" sayfası hazır kurallarla başlatılabilir ve bütünüyle özelleştirilir.** Hazır kurallar ASME B31.3, ASME B31.1 ve bunlara denk gelen EN standartlarına göre yazılır. Projede her kural değiştirilir, silinir, yenisi eklenir. Tasarımı yazılıyor. Kayıt: karar 0023.
+90. **Sütunun adı "NDT oranı"dır.** VT, MT, PT, RT, UT ve PAUT'un oranları ayrı ayrı bulunur ve farklı olabilir; yalnız MT ile PT tek oranı paylaşır (91). Kayıt: karar 0022.
+91. **Birbirinin yerine geçen muayeneler.** MT ile PT birbirinin yerine geçer ve tek oranı paylaşır. RT, UT ve PAUT da birbirinin yerine geçer, birinin yapılması yeter; tamir (R) ve kesme (C) satırlarında da böyledir. Şartnamesi "mutlaka RT" diyen proje bunu ayardan kapatır. Kayıt: karar 0022.
 Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kayıt: `docs/kararlar/0025-kaynakci-kimligi.md`.
 
 105. **Kimlik numarası gelmemiş kaynakçı da yazılabilir;** bilgisi "eksik" görünür, sonra tamamlanır. Kimlik gelmeden proje numarası (K-014 gibi) verilmez, firma kodu ve atölye numarasından geçici numara taşır (A/014 gibi). "TC'siz kaynakçı eklenemez" sözünüzün yerini bu aldı. Kimlik TC, yabancı kimlik ya da pasaport numarasıdır ve projede tek kişiye aittir.

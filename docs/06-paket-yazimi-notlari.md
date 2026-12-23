@@ -131,6 +131,11 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
       - Kaynakçı testinde NDT firması seçilir ("Planlama" formu).
       - Kaynak, test paketi ve kaynakçı testi muayene firmasına atanabilir (`assignable`); atama yetkisi kalite mühendisi ve proje yöneticisindedir.
       - Kaynaktan geçen yollar `piping` paketindedir, çünkü `welding` kaynağı bilmez.
+    - *`piping` 1.3.0 (23 Aralık 2026, 70. karar, karar 0019 §2):* dört kaynakçı sırasının adı vardır: "Kök" altında 1. ve 2. kaynakçı, "Kapak" altında 1. ve 2. kaynakçı.
+      - Weld log tablosunda tek "Kaynakçılar" sütunu yerine dört sütun durur ve her biri kaynakçının saha numarasını gösterir. Bunlar bağlantının ötesinden okunur, tabloda yazılmaz; kaynakçı, kaynak muayenesi tablosundan, formundan ya da Excel'den girilir.
+      - "Excel'den kaynak muayenesi" yüklemesi 3. ve 4. kaynakçıyı da okur; önce yalnız ilk ikisini okuyordu.
+      - Öteki tablolar, form, kart ve şablonlar alanı bütün olarak yazar (`welders`). Resmi weld log şablonunun sütunları şablon dosyası gelince ayrılır.
+      - NDT grubundaki `requirement_percent` alanının adı "Gereken yüzde" yerine "NDT oranı"dır ve yardım metni taşır (83 ve 90. kararlar): oran kaynağa değil gruba aittir. Alanın kimliği ve anlamı 1.4.0'da ayrılır (karar 0022).
 44. **RT kategorisi** (`rt_category`: süreç, kaynakçı üretimi, ceza, tamir). Bekleyen işin dört kategorisini ve "ceza ile üretim kaynakları süreç yüzdesine sayılmaz" kuralını (ND-4, ND-9) bu alan taşıyor. Ceza ve üretim kaynakları için gereken yüzde 100'e çekilir.
 45. **Kişi listeleri.** Punch'ı açan ve sorumlu kişi ile görev atananı, TP-8 ve TS-4'teki ayrıca yönetilen listelere uyması için kullanıcı değil `staff` kaydıdır.
 46. **WPQT adım rolleri.** Spec'teki "Kim" sütununda yalnız "Test eden" ve "Üçüncü taraf" var; bunlar rollere eşlendi:

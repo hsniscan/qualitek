@@ -524,7 +524,49 @@
           "to": "welder",
           "many": true,
           "max": 4,
-          "slots": true
+          "slots": true,
+          "slot_labels": [
+            {
+              "group": {
+                "tr": "Kök",
+                "en": "Root"
+              },
+              "label": {
+                "tr": "1. kaynakçı",
+                "en": "Welder 1"
+              }
+            },
+            {
+              "group": {
+                "tr": "Kök",
+                "en": "Root"
+              },
+              "label": {
+                "tr": "2. kaynakçı",
+                "en": "Welder 2"
+              }
+            },
+            {
+              "group": {
+                "tr": "Kapak",
+                "en": "Cap"
+              },
+              "label": {
+                "tr": "1. kaynakçı",
+                "en": "Welder 1"
+              }
+            },
+            {
+              "group": {
+                "tr": "Kapak",
+                "en": "Cap"
+              },
+              "label": {
+                "tr": "2. kaynakçı",
+                "en": "Welder 2"
+              }
+            }
+          ]
         },
         "fitup_date": {
           "type": "date",
@@ -718,8 +760,12 @@
             "requirement_percent": {
               "type": "number",
               "label": {
-                "tr": "Gereken yüzde",
-                "en": "Required percent"
+                "tr": "NDT oranı",
+                "en": "NDT rate"
+              },
+              "help": {
+                "tr": "Bu kaynağın ait olduğu gruptan yüzde kaçına muayene yapılacağı. %10, gruptaki 100 kaynağın 10'una demektir.",
+                "en": "The share of the welds in this weld's group that are examined. 10% means 10 of the 100 welds in the group."
               },
               "unit": "%",
               "min": 0,
@@ -3044,7 +3090,10 @@
         "fitup_date",
         "weld_date",
         "wps",
-        "welders",
+        "welders[0].welder_no",
+        "welders[1].welder_no",
+        "welders[2].welder_no",
+        "welders[3].welder_no",
         "vt_result",
         "inspection_state",
         {
@@ -3388,6 +3437,8 @@
         "WPS": "wps",
         "WELDER 1": "welders[0]",
         "WELDER 2": "welders[1]",
+        "WELDER 3": "welders[2]",
+        "WELDER 4": "welders[3]",
         "VT RESULT": "vt_result"
       },
       "restrict_to_party": true,

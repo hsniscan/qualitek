@@ -4,7 +4,7 @@ import { arr, get, has, isObject, isString, obj, strings } from '../json/value.t
 import type { JsonObject, JsonValue, Maybe } from '../json/value.ts'
 import { checkCondition } from './conditions.ts'
 import { isActor } from './model.ts'
-import { resolve, ResolveError, quietResolve, tryResolve } from './resolve.ts'
+import { resolve, ResolveError, quietResolve, resolveShown, tryResolve } from './resolve.ts'
 import type { RtArg } from './resolve.ts'
 import { err, note } from './state.ts'
 import type { State } from './state.ts'
@@ -26,8 +26,26 @@ export function checkColumns(v: State, w: string, rt: RtArg, cols: Maybe): void 
         }
       }
     } else {
-      tryResolve(v, w, rt, pyStr(c))
+      resolveShown(v, w, rt, pyStr(c))
     }
+  }
+}
+
+/** One place of a field of the record itself; past the link ('welders[0].name') it is only read. */
+const PLACE = /^([^.[]+)\[\d+\]$/u
+
+/** In a list that is typed into, each place stands once: not twice, and not beside the whole field. */
+function checkPlacesOnce(v: State, w: string, cols: readonly JsonValue[]): void {
+  const plain = cols.filter(isString)
+  const places = plain.filter((c) => PLACE.test(c))
+  for (const c of new Set(places)) {
+    const name = PLACE.exec(c)?.[1] ?? ''
+    if (plain.includes(name)) {
+      const message = `'${name}' is listed both as a whole and by place ('${c}')`
+      err(v, w, 'place_beside_whole', message)
+    }
+    if (places.filter((other) => other === c).length > 1)
+      err(v, w, 'place_twice', `place '${c}' is listed twice`)
   }
 }
 
@@ -122,10 +140,11 @@ export function checkViews(v: State): void {
 
 function checkGrid(v: State, w: string, view: JsonObject, rt: string): void {
   checkColumns(v, `${w}.columns`, rt, get(view, 'columns'))
+  checkPlacesOnce(v, `${w}.columns`, arr(get(view, 'columns')))
   checkFrozen(v, w, view)
   for (const fl of arr(get(view, 'filters'))) tryResolve(v, `${w}.filters`, rt, pyStr(fl))
   for (const c of arr(get(view, 'sort')))
-    tryResolve(v, `${w}.sort`, rt, pyStr(c).replace(/^-+/, ''))
+    resolveShown(v, `${w}.sort`, rt, pyStr(c).replace(/^-+/, ''))
   if (truthy(get(view, 'where')))
     checkCondition(v, `${w}.where`, get(view, 'where'), rt, { this: rt })
   arr(get(view, 'saved_filters')).forEach((sf, i) => {
@@ -179,6 +198,10 @@ function checkFormOrDetail(v: State, w: string, view: JsonObject, rt: string, t:
     if (t === 'form')
       checkNotActor(v, `${w}.sections[${String(i)}]`, rt, get(s, 'fields'), 'a form input')
   })
+  if (t === 'form') {
+    const inputs = arr(get(view, 'sections')).flatMap((s) => arr(get(s, 'fields')))
+    checkPlacesOnce(v, `${w}.sections`, inputs)
+  }
   for (const c of arr(get(view, 'cards'))) {
     if (!(isString(c) && has(v.metrics, c)))
       err(v, `${w}.cards`, 'unknown_metric', `unknown metric '${pyStr(c)}'`)
@@ -204,6 +227,7 @@ function checkQueue(v: State, w: string, view: JsonObject): void {
   const rt = get(wf, 'record_type')
   checkColumns(v, `${w}.columns`, rt, get(view, 'columns'))
   checkColumns(v, `${w}.editable`, rt, get(view, 'editable'))
+  checkPlacesOnce(v, `${w}.editable`, arr(get(view, 'editable')))
   checkNotActor(v, `${w}.editable`, rt, get(view, 'editable'), 'editable in a queue')
 }
 
@@ -255,14 +279,14 @@ function checkMatrix(v: State, w: string, view: JsonObject, rt: RtArg): void {
       err(v, w, 'unknown_workflow', `unknown workflow '${pyStr(wid)}'`)
     return
   }
-  for (const k of ['rows', 'columns']) tryResolve(v, `${w}.${k}`, rt, pyStr(get(view, k) ?? ''))
+  for (const k of ['rows', 'columns']) resolveShown(v, `${w}.${k}`, rt, pyStr(get(view, k) ?? ''))
   const cell = get(view, 'cell')
   if (isObject(cell)) {
     const mid = get(cell, 'metric')
     if (!(isString(mid) && has(v.metrics, mid)))
       err(v, `${w}.cell`, 'unknown_metric', `unknown metric '${pyStr(mid)}'`)
   } else if (isString(cell) && cell !== 'count') {
-    tryResolve(v, `${w}.cell`, rt, cell)
+    resolveShown(v, `${w}.cell`, rt, cell)
   }
 }
 

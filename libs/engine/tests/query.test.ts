@@ -148,6 +148,29 @@ describe('queryPath', () => {
     expect(places('{method}.result')).toBeUndefined()
   })
 
+  // no list of a role names a place (the schema refuses it): the field is hidden with all of them
+  it('a place is asked with the right to the whole field', () => {
+    const records = { job: ['read'], person: ['read'] }
+    const compiled = compileAccess(
+      change(
+        DEFINITION,
+        { at: ['roles', 'blind'], set: role({ records, hidden_fields: { job: ['crew'] } }) },
+        { at: ['roles', 'nameless'], set: role({ records, hidden_fields: { person: ['name'] } }) },
+      ),
+    )
+    const [blind, nameless] = ['blind', 'nameless'].map((key) =>
+      effectiveAccess(compiled, person([key])),
+    ) as [Access, Access]
+    for (const path of ['crew', 'crew[0]', 'crew[1]', 'crew[0].name', 'crew.name'])
+      expect(steps(blind, 'job', path), path).toBeNull()
+    expect(steps(nameless, 'job', 'crew[0]')).toEqual(steps(nameless, 'job', 'crew'))
+    expect(steps(nameless, 'job', 'crew[0]')).toHaveLength(2)
+    expect(steps(nameless, 'job', 'crew[0].name')).toBeNull()
+    // the lab sees the field and no person: neither a place nor what is in it says more than the whole field
+    expect(steps(as('lab'), 'job', 'crew[1]')).toEqual(['job.crew lab', 'person.(key) nobody'])
+    expect(steps(as('lab'), 'job', 'crew[1].name')).toBeNull()
+  })
+
   it('an export is asked by the permits of the export, on the linked records too', () => {
     const records = { job: ['read', 'export'], doc: ['read'] }
     const compiled = compileAccess(

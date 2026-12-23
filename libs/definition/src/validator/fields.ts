@@ -6,6 +6,7 @@ import { checkCondition, checkGroupCondition, checkRoleList, checkSetting } from
 import { checkExpression } from './expressions.ts'
 import { BUILTIN_RECORD_TYPES, optionIds, RESERVED_NAMES } from './model.ts'
 import { checkRollup } from './rollups.ts'
+import { checkSlots } from './slots.ts'
 import { depKey, err, parseDepKey } from './state.ts'
 import type { DepKey, Group, State } from './state.ts'
 
@@ -111,22 +112,12 @@ function checkLink(v: State, where: string, f: JsonObject, rt: string, nested: b
     err(v, where, 'unknown_link_target', `link target '${pyStr(to)}' does not exist`)
   if (truthy(get(f, 'max')) && !truthy(get(f, 'many')))
     err(v, where, 'link_max_without_many', "'max' needs many: true")
-  if (truthy(get(f, 'slots'))) checkSlots(v, where, f, nested)
+  checkSlots(v, where, f, nested)
   for (const [tn, tf] of entries(get(f, 'through'))) {
     if (!truthy(get(f, 'many')))
       err(v, where, 'link_through_without_many', "'through' needs many: true")
     checkField(v, `${where}.through.${tn}`, tn, tf, rt, undefined, true)
   }
-}
-
-/** Ordered places of a link (decision 0019 §2): their number is 'max', and a path names one as field[i]. */
-function checkSlots(v: State, where: string, f: JsonObject, nested: boolean): void {
-  if (!truthy(get(f, 'many')) || !truthy(get(f, 'max')))
-    err(v, where, 'link_slots_without_many_or_max', "'slots' needs many: true and max")
-  if (!nested) return
-  const message =
-    "'slots' is only for a link field of the record type itself, not inside a field group, a table or a link's 'through'"
-  err(v, where, 'link_slots_nested', message)
 }
 
 function checkComputed(

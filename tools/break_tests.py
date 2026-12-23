@@ -469,11 +469,173 @@ def ok_slots(d):  # positive: places with extra fields on the link; a place in a
     return "weld.fitters has two places with a note each; views name a place of welders and fitters"
 
 
+FITTERS = {"label": LABEL, "type": "link", "to": "welder", "many": True, "max": 2}  # a link to many without places
+
+
+def fitters(d):
+    d["record_types"]["weld"]["fields"]["fitters"] = dict(FITTERS)
+
+
+def names_of(*places):
+    return [{"label": {"tr": f"{i}. sira", "en": f"Place {i}"}} for i in places]
+
+
+def l1_place_in_column(d):  # part 5-0b: a view names a place, only of a field that has places
+    fitters(d)
+    d["views"]["weld_log_grid"]["columns"].append("fitters[0]")
+    return "weld_log_grid has a column for the first of weld.fitters, which has no places"
+
+
+def l2_place_in_sort(d):
+    fitters(d)
+    d["views"]["weld_log_grid"]["sort"].append("-fitters[1].name")
+    return "weld_log_grid is sorted by the second of weld.fitters, which has no places"
+
+
+def l3_place_in_group_by(d):
+    fitters(d)
+    d["metrics"]["welded_joints"]["group_by"].append("fitters[0]")
+    return "metric welded_joints is broken down by the first of weld.fitters, which has no places"
+
+
+def l4_place_in_form(d):
+    fitters(d)
+    d["views"]["weld_form"]["sections"][0]["fields"].append("fitters[0]")
+    return "weld_form asks for the first of weld.fitters, which has no places"
+
+
+def l5_place_in_queue(d):
+    fitters(d)
+    d["views"]["weld_queue"]["editable"].append("fitters[0]")
+    return "weld_queue makes the first of weld.fitters editable, which has no places"
+
+
+def l6_place_in_template(d):
+    d["templates"]["official_weld_log"]["tables"][0]["columns"].append("welders[0].qualified_wps[0].wps_no")
+    return "official_weld_log prints the first qualified WPS of the first welder; only the welders have places"
+
+
+def l7_place_in_detail(d):
+    fitters(d)
+    d["views"]["weld_detail"]["header"].append("fitters[0]")
+    return "weld_detail shows the first of weld.fitters in its header"
+
+
+def l8_place_in_matrix(d):
+    fitters(d)
+    d["views"]["fitter_matrix"] = {"type": "matrix", "module": "weld_log", "label": LABEL, "record_type": "weld",
+                                   "rows": "fitters[0]", "columns": "welders[0]", "cell": "count"}
+    return "a matrix has a row for each first fitter, which has no places"
+
+
+def l9_place_past_the_last(d):
+    d["views"]["weld_log_grid"]["columns"].append("welders[4].name")
+    return "weld_log_grid has a column for a fifth welder; the places are 0 to 3"
+
+
+def l10_place_of_single_link(d):
+    d["views"]["weld_log_grid"]["columns"].append("wps[0]")
+    return "weld_log_grid names a place of weld.wps, a link to one record"
+
+
+def l11_place_of_group_item(d):
+    d["views"]["ndt_log_grid"]["columns"].append("rt[0].result")
+    return "ndt_log_grid names a place of rt, an item of a field group"
+
+
+def l12_place_frozen(d):
+    d["views"]["weld_log_grid"]["columns"].append("welders")
+    d["views"]["weld_log_grid"]["frozen"].append("welders[0]")
+    return "weld_log_grid freezes the first welder but shows only the whole field"
+
+
+def l13_place_leading_zero(d):
+    d["views"]["weld_queue"]["columns"].append("welders[00]")
+    return "weld_queue writes a place with two digits, so the same place would have two names"
+
+
+def l14_place_beside_whole(d):
+    d["views"]["weld_form"]["sections"][2]["fields"].append("welders[1]")
+    return "weld_form asks for all welders in one section and for the second welder in another"
+
+
+def l15_place_twice(d):
+    d["views"]["weld_queue"]["editable"] = ["wps", "welders[0]", "welders[0]"]
+    return "weld_queue makes the first welder editable twice"
+
+
+def l16_place_beside_whole_grid(d):
+    d["views"]["weld_submit_grid"]["columns"].append("welders[0]")
+    return "weld_submit_grid, edited in its cells, has a column for all welders and one for the first"
+
+
+def l17_slot_labels_without_slots(d):
+    fitters(d)
+    d["record_types"]["weld"]["fields"]["fitters"]["slot_labels"] = names_of(1, 2)
+    return "weld.fitters has no places but names them"
+
+
+def l18_slot_labels_count(d):
+    d["record_types"]["weld"]["fields"]["welders"]["slot_labels"] = names_of(1, 2, 3)
+    return "weld.welders has four places and three names for them"
+
+
+def l19_slot_labels_language(d):
+    d["record_types"]["weld"]["fields"]["welders"]["slot_labels"] = [*names_of(1), {"label": {"tr": "x"}}, *names_of(3, 4)]
+    return "the second place of weld.welders has no English name"
+
+
+def l21_slot_group_language(d):
+    d["record_types"]["weld"]["fields"]["welders"]["slot_labels"] = [
+        {"group": {"en": "Root"}, **names_of(1)[0]}, *names_of(2, 3, 4)]
+    return "the group of the first place of weld.welders has no Turkish name"
+
+
+def l22_slot_group_split(d):
+    root = {"group": {"tr": "Kok", "en": "Root"}}
+    d["record_types"]["weld"]["fields"]["welders"]["slot_labels"] = [
+        {**(root if i in (0, 2) else {}), **n} for i, n in enumerate(names_of(1, 2, 3, 4))]
+    return "group Root has the first and the third place of weld.welders, with another place between them"
+
+
+def l23_slot_labels_same_name(d):
+    d["record_types"]["weld"]["fields"]["welders"]["slot_labels"] = [
+        {"group": {"tr": "Kok", "en": "Root"}, **n} for n in names_of(1, 2, 3, 2)]
+    return "the second and the last place of weld.welders have the same name in the same group"
+
+
+def l20_place_in_role_list(d):
+    d["roles"]["read_only"].setdefault("hidden_fields", {})["weld"] = ["welders[0]"]
+    return "read_only hides one place; a role hides the field with all its places"
+
+
+def ok_places(d):  # positive: a place in every list that takes one, with names and without
+    w = d["record_types"]["weld"]["fields"]
+    w["fitters"] = {**SLOTS, "max": 2}
+    root, cap = {"group": {"tr": "Kok", "en": "Root"}}, {"group": {"tr": "Kapak", "en": "Cap"}}
+    w["welders"]["slot_labels"] = [{**g, **n} for g in (root, cap) for n in names_of(1, 2)]
+    d["metrics"]["welded_joints"]["group_by"] += ["welders[0]", "fitters[1].company", "month:welders[0].created_at"]
+    v = d["views"]
+    v["productivity_dashboard"]["parts"].append({"kind": "table", "metric": "welded_joints", "group_by": ["welders[0]"]})
+    v["ndt_log_grid"]["columns"] = ["iso", "weld_no", "fitters[0]", "fitters[0].name", "fitters[1]", "welders[3].welder_no"]
+    v["ndt_log_grid"]["frozen"] = ["weld_no", "fitters[0]"]
+    v["ndt_log_grid"]["sort"] = ["-fitters[0]", "welders[3].welder_no", "iso"]
+    v["weld_log_grid"]["columns"].append("welders")  # beside welders[0].welder_no, which is only read
+    v["weld_form"]["sections"][1]["fields"] += ["fitters[0]", "fitters[1]"]
+    v["weld_detail"]["header"].append("welders[0]")
+    v["weld_detail"]["sections"][0]["fields"].append("welders[0].name")
+    v["weld_queue"].update({"columns": ["iso", "welders[0]"], "editable": ["welders[0]", "welders[1]"]})
+    v["place_matrix"] = {"type": "matrix", "module": "weld_log", "label": LABEL, "record_type": "weld",
+                         "rows": "welders[0]", "columns": "weld_type", "cell": "count"}
+    d["templates"]["official_weld_log"]["tables"][0]["columns"] += ["welders[0].welder_no", "welders[3]"]
+    return "views, a metric and a template name single places of weld.welders and weld.fitters"
+
+
 def ok_sod_members(d):  # positive: the same step with two qc engineers
     return "punch raise with two qc engineers and one member in every other role"
 
 
-POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots]
+POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots, ok_places]
 
 DEF_EXPECT: dict[Callable, str] = {
     b1: "textt", b2: "piping_klass", b3: "no existing role can approve", b4: "cyclic rollup", b5: "weld_log_grid_v2",
@@ -549,6 +711,29 @@ DEF_EXPECT: dict[Callable, str] = {
     k7_slots_false: "record_types/weld/fields/welders/slots: True was expected",
     k8_slots_on_choice: "('slots' was unexpected)",
     k9_slots_past_the_last: "imports.subcon_weld_update.columns['WELDER 5']: index [4] exceeds max 4 of 'welders'",
+    l1_place_in_column: "views.weld_log_grid.columns: index [0] used on 'fitters', which has no places of its own (slots)",
+    l2_place_in_sort: "views.weld_log_grid.sort: index [1] used on 'fitters', which has no places of its own (slots)",
+    l3_place_in_group_by: "metrics.welded_joints.group_by: index [0] used on 'fitters', which has no places of its own (slots)",
+    l4_place_in_form: "views.weld_form.sections[0]: index [0] used on 'fitters', which has no places of its own (slots)",
+    l5_place_in_queue: "views.weld_queue.editable: index [0] used on 'fitters', which has no places of its own (slots)",
+    l6_place_in_template: "templates.official_weld_log.tables[0].columns: index [0] used on 'qualified_wps', which has no places of its own (slots)",
+    l7_place_in_detail: "views.weld_detail.header: index [0] used on 'fitters', which has no places of its own (slots)",
+    l8_place_in_matrix: "views.fitter_matrix.rows: index [0] used on 'fitters', which has no places of its own (slots)",
+    l9_place_past_the_last: "views.weld_log_grid.columns: index [4] exceeds max 4 of 'welders'",
+    l10_place_of_single_link: "views.weld_log_grid.columns: index [0] used on 'wps' which is not a many-link",
+    l11_place_of_group_item: "views.ndt_log_grid.columns: index [0] used on 'rt' which is not a many-link",
+    l12_place_frozen: "views.weld_log_grid.frozen: frozen column 'welders[0]' is not in the view's columns",
+    l13_place_leading_zero: "views/weld_queue/columns/9: 'welders[00]' does not match",
+    l14_place_beside_whole: "views.weld_form.sections: 'welders' is listed both as a whole and by place ('welders[1]')",
+    l15_place_twice: "views.weld_queue.editable: place 'welders[0]' is listed twice",
+    l16_place_beside_whole_grid: "views.weld_submit_grid.columns: 'welders' is listed both as a whole and by place ('welders[0]')",
+    l17_slot_labels_without_slots: "record_types.weld.fields.fitters: 'slot_labels' needs slots: true",
+    l18_slot_labels_count: "record_types.weld.fields.welders: 'slot_labels' has 3 names for 4 places",
+    l19_slot_labels_language: "$.record_types.weld.fields.welders.slot_labels[1].label: missing label language(s) ['en']",
+    l21_slot_group_language: "$.record_types.weld.fields.welders.slot_labels[0].group: missing label language(s) ['tr']",
+    l22_slot_group_split: "record_types.weld.fields.welders.slot_labels: the places of group 'Kok' are not side by side",
+    l23_slot_labels_same_name: "record_types.weld.fields.welders.slot_labels: two places are called 'Kok, 2. sira'",
+    l20_place_in_role_list: "roles/read_only/hidden_fields/weld/0: 'welders[0]' does not match",
 }
 
 # role member counts passed with --role-members (exact separation-of-duty check)
@@ -634,6 +819,13 @@ def p9(root):  # module file whose top level is not an object
     return "core", "core/site_data.json is a JSON list"
 
 
+def p10(root):  # a field that an extension adds is checked like any other
+    def add(d):
+        d["extend_record_types"][0]["fields"]["crew"] = {k: v for k, v in SLOTS.items() if k != "max"}
+    edit(os.path.join(root, "welding", "welding_resources.json"), add)
+    return "welding", "welding adds task.crew, a link with slots that does not say how many"
+
+
 PKG_EXPECT: dict[Callable, str] = {
     p1: "package 'welding' requires 'tank', which is not being installed",
     p2: "id collision: views.ncr_grid from package 'welding' already installed by package 'core'",
@@ -644,6 +836,7 @@ PKG_EXPECT: dict[Callable, str] = {
     p7: "record type 'weld' belongs to package 'piping', which 'welding' does not require",
     p8: "site_data.json: invalid JSON (duplicate key(s) ['views'])",
     p9: "core/site_data.json: top level must be an object",
+    p10: "record_types.task.fields.crew: 'slots' needs many: true and max",
 }
 
 

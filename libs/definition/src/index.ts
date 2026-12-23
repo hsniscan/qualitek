@@ -6,6 +6,8 @@ export { validateDefinition, crossReferenceErrors, SKIPPED_MESSAGE } from './val
 export type { ValidateOptions } from './validate.ts'
 export { visibilityDependencies } from './validator/visibility.ts'
 export type { FieldDependencies, FieldKey, VisibilityDependencies } from './validator/visibility.ts'
+export { placeNames } from './place-names.ts'
+export type { PlaceName, PlaceText } from './place-names.ts'
 export { accessModel } from './validator/access-model.ts'
 export type {
   AccessField,

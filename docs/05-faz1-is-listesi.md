@@ -115,6 +115,9 @@ Kabul:
 - [x] (4-1b; tanım ve anahtar: `libs/engine/tests/ready-packages.test.ts`) Aynı numaralı iki WPS iki firmada açılabilir ve görünen adları firmayı taşır; aynı firmada açılamaz. (Kayıt açma İş 5'te gelir; bu parçada tanım ve anahtar kuralı sınanır.)
 - [x] (4-1b; `libs/engine/tests/step.test.ts`, `ready-roles.test.ts`) Dar rolün adım hakkı `checkStep` ile yalnız kendi işi olan kayıttadır; bağdan okunan kayıtta reddedilir. Görevli dar rolün yalnız okuyabildiği akışların elle listesi paketlerden hesaplananla aynıdır (karar 0020 §7).
 - [ ] (4-1c) Flanşlı ve dişli satırlar hiçbir kaynak ve inç-dia sayımına girmez; fit-up listesinde görünmezler; tork alanları yalnız flanşta çıkar.
+- [ ] (4-1c; karar 0022) Bir kaynağın bir yöntemdeki hataları ayrı ayrı öğelerdir (74. karar): tip, boy ve yer; UT ve PAUT'ta ayrıca yükseklik ve derinlik. Tablodaki değer bütün hataların toplam tamir boyudur.
+- [ ] (4-1c; tasarımı karar 0022) Bir kayıttan yeni kayıt türeten işlem tanımda yazılabilir (75 ile 79. kararlar); motorda kayıt türü adı geçmez. İşlemin birden çok adlı türü olabilir; her türün numara soneki, kopyalanan ve boş gelen alanları, sayıma katılıp katılmadığı ve aslına etkisi tanımdadır. Şema eklentisi ister, iki doğrulayıcı ve `docs/03` ile birlikte gelir. Hazır pakette tamir (R), kesme (C) ve yeniden kaynak (RW) satırlarını o tanımlar; tamir satırı hiçbir kaynak ve inç-dia sayımına girmez. Kesme ya da yeniden kaynak açılınca eski kaynak "kesildi" olur ve bitmiş sayılmaz; bağlantının adedi hep bir kalır.
+- [ ] (4-1c; karar 0022) Türetme hakkı roldeki ayarlanabilir bir yetkidir: hazır rollerde kalite ve kaynak mühendisindedir, "Roller" ekranından başka role, taşerona da verilebilir. İki tamirden sonra kesme önerilir; sayı proje ayarıdır, seçim kişinindir.
 - [x] (4-4c, İş 5'ten önce) Dört ayrı kişi aralıksız yazarken (her yazma 200 ms) üye çıkarma en çok 3 denemede ve 15 saniyede biter.
 - [x] (4-4c, İş 5'ten önce) Kilitli projeye gelen yazmalar başka firmanın okumalarını düşürmez.
 - [x] (4-4c) Aynı projede üç değişiklik durmadan sürerken yazma girer; bir projede yığılan değişiklikler başka firmanın değişikliğini bekletmez (karar 0018; kalan sınır orada, "Sonuçları").
@@ -185,6 +188,10 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] Tablonun altına çok satır yapıştırarak toplu yeni kayıt açılır.
 - [ ] Seçili satırlarda bir alana toplu değer atanır; sütunda bul ve değiştir çalışır.
 - [ ] WPS ve PQR'da "Sahibi" boş gelir ve seçilmeden satır açılmaz; toplu eklemede bütün satırlara bir kez seçilebilir. Ana yüklenici seçilince "Bu belgeyi bütün taşeronlar görecek" yazar; var olan belgenin sahibi ana yükleniciye çevrilirken onay istenir (karar 0020 §3).
+- [ ] Sıralı bağın yerleri ayrı sütunlardır ve başlıkları iki katlıdır ("Kök" altında "1. kaynakçı", "2. kaynakçı"); adlar `placeNames` işlevinden okunur, üst başlık yalnız yan yana sütunları kaplar (`docs/03`, "Yerlerin adları"). Görünmeyen kaynakçının hücresinde "yetkiniz yok" yazar. Bu sütunlar 5-3a bitmeden gösterilmez (karar 0019).
+- [ ] Tanımda türetme işlemi olan satırda, onu açabilen kişiye düğmesi durur; satır kendiliğinden açılmaz. Kişi türü seçer (program önerir, kendisi karar vermez); yeni satır aslının hemen altında, kopyalanan alanları dolu ve ötekileri boş açılır. Çift basış ikinci satır açmaz; yetkisi olmayanın isteği sunucuda reddedilir (75 ile 79. kararlar; tanımı 4-1c getirir, karar 0022).
+- [ ] Hata hücresinde bütün hataların toplam tamir boyu yazar; dökümü (tip, yer, boy; UT ve PAUT'ta yükseklik ve derinlik) ayrı bir ayrıntı bölümünde açılır (74. karar).
+- [ ] Çok sütunlu tabloda yana kaydırma rahattır (73. karar): dondurulmuş kaynak numarası hep görünür; klavyeyle ve dokunarak da kayar; iki katlı başlıkta grubun sütunlarından biri göründüğü sürece grup adı da görünür. `docs/kararlar/0009-hiz-hedefleri.md` içindeki süreler VT ve bütün NDT sütunları açıkken ölçülür.
 - [ ] Hatalı hücre işaretlenir ve kaydedilmez; kilitli hücreler toplu işlemde atlanır ve sayısı bildirilir.
 - [ ] Ctrl+Z son işlemi bütün olarak geri alır.
 - [ ] **6-4 (geri alma) bitmeden ilk gerçek proje açılmaz.** 6-3 deneme projesinde tek başına gösterilebilir: orada yanlışlıkla silinen hücre yalnız elle yeniden yazılır (karar 0024 §8).
@@ -216,6 +223,7 @@ Kabul (taslak):
 - [ ] Kaldırılmış alanın kimliği yeni bir alana verilemez.
 - [ ] Tablo düzenlenince anahtarı belirsizleşen tür (`key_ambiguous`, karar 0019 §3) kaydedilmeden önce söylenir.
 - [ ] Doğrulayıcının kabul ettiği her varsayılanla kayıt açılabilir: bugün `settings.` ile başlayan varsayılan doğrulayıcıdan geçer ama türü `type_not_ready` yapar (karar 0019, "Bilinen sınırlar"); ya motor ayarı çözer ya da doğrulayıcı reddeder.
+- [ ] Sıralı bağın yerleri buradan değişir (70. karar): firma yerlerin adını ve grubunu değiştirir, dörtten çok kaynakçı ya da ayrı "Dolgu" isterse `max` ile adları birlikte artırır. Girilmiş kaynakçılar yerinde kalır: yeni yer hep sona eklenir (numarası en büyüktür), tablodaki sırasını görünüm verir. Dolu bir yeri kaldıran değişiklik reddedilir ve kaç kayıtta dolu olduğu söylenir. Yalnız ad değişince hiçbir kaydın verisi değişmez.
 - [ ] Hiçbir rolün var olan yetkisi değişmez (`accessDiff` ile sınanır); role ya da onay listesine dokunan yama bu yoldan reddedilir.
 - [ ] Paketten gelen, anahtar, zorunlu ya da başka yerde (kural, gösterge, iş akışı, form, rol, içe aktarma) kullanılan alanın kaldırılması denetlenir; izin verilmiyorsa nedeni ve kullanıldığı yer söylenir.
 - [ ] `definition: "edit"` yetkisi olmayan kişinin isteği sunucuda reddedilir.

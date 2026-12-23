@@ -56,6 +56,12 @@ export function checkExpression(
 
 const LABEL_KEYS = new Set(['label', 'message', 'help', 'description'])
 
+function checkLabel(v: State, where: string, label: JsonValue): void {
+  const missing = arr(v.langs).filter((l) => !(isString(l) && has(label, l)))
+  if (missing.length > 0)
+    err(v, where, 'label_missing_language', `missing label language(s) ${repr(missing)}`)
+}
+
 /** Every label-like object must carry all project languages. */
 export function checkLabels(v: State, node: Maybe, path = '$'): void {
   if (Array.isArray(node)) {
@@ -67,14 +73,13 @@ export function checkLabels(v: State, node: Maybe, path = '$'): void {
   if (!isObject(node)) return
   for (const [k, x] of Object.entries(node)) {
     if (LABEL_KEYS.has(k) && isObject(x) && Object.values(x).every(isString)) {
-      const missing = arr(v.langs).filter((l) => !(isString(l) && has(x, l)))
-      if (missing.length > 0)
-        err(
-          v,
-          `${path}.${k}`,
-          'label_missing_language',
-          `missing label language(s) ${repr(missing)}`,
-        )
+      checkLabel(v, `${path}.${k}`, x)
+    } else if (k === 'slot_labels' && Array.isArray(x)) {
+      x.forEach((name: JsonValue, i: number) => {
+        const at = `${path}.${k}[${String(i)}]`
+        if (has(name, 'group')) checkLabel(v, `${at}.group`, get(name, 'group') ?? null)
+        checkLabels(v, name, at)
+      })
     } else {
       checkLabels(v, x, `${path}.${k}`)
     }

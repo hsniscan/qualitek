@@ -141,9 +141,9 @@ Bugünkü tasarım budur, yetki eklenmez: `subcon_quality` `wps` ve `pqr` türü
 - `isometric.drawing` alanından `required` kalkar. `iso_grid` için kayıtlı süzgeç eklenir: "Çizimi eksik" (`drawing` boş). İzometriden veri çıkarma çizim ister: Faz 2 için `step:extract:submit` olayında `drawing` boşsa engelleyen bir denetim kuralı yazılır.
 - Destek adresi paketi değiştirmez (karar 0017 §8).
 
-### 9. Flanşlı ve dişli bağlantılar, tork kaydı (58 ve 69. kararlar; parça 4-1c)
+### 9. Flanşlı ve dişli bağlantılar, tork kaydı (58, 69, 71 ve 72. kararlar; parça 4-1c)
 
-**Tipler ve tek liste.** `weld_types` listesine `fj` (Flanşlı bağlantı) ve `thd` (Dişli bağlantı) eklenir. Hangi tipin kaynak sayılmadığı ve hangisinin tork istediği her koşula ayrı yazılmaz, iki proje ayarında durur:
+**Tipler ve tek liste.** `weld_types` listesine `fj` (Flanşlı bağlantı), `thd` (Dişli bağlantı) ve kaynak sayılan dört tip (`sob`, `sow`, `tw`, `sp`; 72. karar) eklenir. Hangi tipin kaynak sayılmadığı ve hangisinin tork istediği her koşula ayrı yazılmaz, iki proje ayarında durur:
 
 | Ayar | Değeri | Kullanan |
 | --- | --- | --- |
@@ -167,13 +167,13 @@ Bugünkü tasarım budur, yetki eklenmez: `subcon_quality` `wps` ve `pqr` türü
 
 | Tip | `fitup` | `welding` | `torque` |
 | --- | --- | --- | --- |
-| Kaynak (`bw`, `gw`, `fw`, `sw`, `let`, `other`) | Evet | Evet | Hayır |
+| Kaynak (`bw`, `gw`, `fw`, `sw`, `let`, `sob`, `sow`, `tw`, `sp`, `other`) | Evet | Evet | Hayır |
 | `fj` | Hayır | Hayır | **Evet** |
 | `thd` | Hayır | Hayır | Hayır |
 
 - İki plan yazılır: `non_weld_joints` (`fitup` ve `welding` uygulanmaz) ve `no_torque` (`torque_joint_types` dışındakilerde `torque` uygulanmaz). Bir kayda birden çok plan uyarsa **birinin `applies: false` demesi yeter**; bu kural `docs/03`'te yazılı değildi, 4-1c yazar. Uygulayan Faz 2'dir.
 - Hiç adımı kalmayan kaydın durumu "Başlamadı" değil "Muayene gerekmez" görünür. Yeni bir durum değeri saklanmaz, plandan hesaplanır (Faz 2).
-- `torque` adımını kim gönderir, kim onaylar: fit-up ile aynı (inspektör ve taşeron gönderir, kalite mühendisi onaylar). Proje sahibine soruldu ("Açık nokta"); değişirse yalnız paket değişir.
+- `torque` adımını fit-up'taki kişiler gönderir ve onaylar: inspektör ya da taşeronun kalite sorumlusu gönderir, kalite mühendisi onaylar (71. karar).
 - `fitup_submit_grid`, durumu boş olan **her** satırı gösterdiği için flanşları da gösterirdi: koşuluna "kaynak sayılmayan tipler hariç" eklenir. Yeni görünümler: `torque_submit_grid`, `torque_queue`, `torque_form`; ilk ikisi menüye girer. Weld log tablosuna `torque_date` sütunu eklenir.
 
 **Sayımlar.** Kaynağa iki hesaplanan alan eklenir: `joint_unit` (kaynak sayılmayan tipte 0, ötekinde 1) ve `weld_inch` (`size_inch` ile `joint_unit` çarpımı); `weld_length_mm` da aynı çarpanı alır. Ölçüler `joint` → `joint_unit`, `inch_dia` → `weld_inch`. Kaynak sayan **her** gösterge ve toplamın `where` koşuluna `joint_unit is 1` eklenir. Dar bir liste ("yalnız ölçüsü yetmeyenler") seçilmedi: flanş bir NDT talebine girince sonuç sayan göstergelere de girerdi.
@@ -199,7 +199,32 @@ Koşulların ikisi ayrı yazılır ve karıştırılmaz: **ekranı süzen ya da 
 
 Bu tanım da geçici bir kopyada yazıldı: 40 gösterge, 16 toplam ve kurallarla doğrulayıcıdan, rol kapsamı denetimi açıkken hatasız geçti.
 
-**Öteki kısaltmalar** (SOB, SOW, TW, SP) eklenmez: açılımları ve hangisinin kaynak sayıldığı iki örnek düzende yazmıyor. O güne kadar "Diğer" kullanılır ve kaynak sayılır; İş 6b ile eklenince kaynak değilse ayar listesine de yazılır.
+**SOB, SOW, TW ve SP** listeye eklenir ve dördü de kaynak sayılır (72. karar): fit-up'tan ve kaynak muayenesinden geçer, adede ve inç-dia hesabına katılır, `non_weld_joint_types` listesine yazılmaz. Açılımlarını bilmiyoruz; etiket iki dilde de kısaltmanın kendisidir, uydurma bir ad yazılmaz. Firma adı "Tabloyu düzenle" (İş 6b) ile değiştirebilir. "Diğer" kalır.
+
+**VT ve NDT sütunları** (73. karar). 1.4.0 weld log tablosunda VT'nin tarihini, rapor numarasını ve sonucunu; her NDT yönteminin oranını, talep numarasını, rapor numarasını, tarihini ve sonucunu; RT, UT ve PAUT'ta hata tipini ve hata ölçülerini ayrı sütun olarak gösterir. Bugün tabloda yalnız `vt_result` ile grubun özeti (oran, sonuç) açıktır, hata tipi ve boyu yalnız RT ve PAUT'ta vardır, yöntem listesinde UT ve MT yoktur.
+
+**Hata öğeleri** (74. karar). Bir kaynağın bir yöntemdeki hataları ayrı ayrı girilir: tip, boy ve yer; UT ve PAUT'ta ayrıca yükseklik ve derinlik. Tabloda en büyük hata değil, **bütün hataların toplam tamir boyu** yazar; döküm ayrı açılan ayrıntı bölümündedir. Bugün raporun kaynak satırında yöntem başına tek hata tipi ve tek boy vardır.
+
+**Tamir, kesme ve yeniden kaynak satırları** (75 ile 79. kararlar). Reddedilen kaynaktan yetkili kişi yeni satır açar; satır **kendiliğinden açılmaz**. Üç tür vardır:
+
+| Tür | Numara | Ne zaman | Kaynak adedi ve inç-dia |
+| --- | --- | --- | --- |
+| Tamir | W04R1, W04R2 | Hatalı yer onarılır | **Katılmaz** |
+| Kesme | W04C1 | Boru tamamen kesilip yeniden kaynatılır | Eski kaynağın yerine geçer; toplam bir kalır (78. karar) |
+| Yeniden kaynak | W04RW | Bazı durumlarda | Kesme ile aynı |
+
+Kimlik ve malzeme alanları kopyalanır; kaynakçı, tarih, muayene ve hata alanları boş gelir; satır hangi kaynaktan açıldığını gösterir (tamirde `is_repair` ve `repair_of`). Türü kişi seçer, program yalnız önerir: iki tamirden sonra kesmeyi (sayı proje ayarıdır, 79. karar). Satırı hazır rollerde kalite ve kaynak mühendisi açar; hak "Roller" ekranından başka role verilebilir (77. karar). Kesme ya da yeniden kaynak açılınca eski kaynak "kesildi" olur ve bitmiş sayılmaz.
+
+Genel kural olarak yazılır, motorda kaynak adı geçmez: **bir kayıttan yeni kayıt türeten işlem.** Birden çok adlı türü olabilir; her türün numara soneki, kopyalanan ve boş gelen alanları, sayıma katılıp katılmadığı ve aslına etkisi tanımdadır. Şemada karşılığı yoktur, eklenir.
+
+Bu bölümün (VT ve NDT sütunları, hata öğeleri, türetilen satırlar) **tasarımı burada değildir**, karar 0022'dedir; kodlanmadan önce denetlenir. Kapatacağı sorular:
+
+- Sonek kuralı: W04R1'in tamiri W04R2 mi olur, bağ ilk kaynağı mı bir öncekini mi gösterir; kesilen kaynağın tamiri (W04C1R1) nasıl yazılır? İki kişi aynı anda basınca ikinci satır açılmamalıdır.
+- Sıralama: yeni satır aslının altında kalmalıdır. W1, W10 ve W1R1 gibi numaralarda metin sırası buna yetmez (W10, W1R1'in önüne geçer).
+- Atama: türetilen satır aslının atamasını devralmaz, ekran önerir (karar 0014 §7). Tek işlemle açılınca öneri nerede görünür?
+- RT kategorisi ve ceza kuralları: yeni satırın kategorisi ne olur, yüzdesi nereden gelir, tamirin reddi yeniden ceza doğurur mu?
+- Sayım: bugünkü göstergeler tamir satırını da sayar (`joint` her satırı 1 sayar); `joint_unit` tamirde de 0 olmalıdır. Tamir oranı ise tamirleri saymayı sürdürür.
+- Toplam tamir boyu hataların boyundan mı hesaplanır, elle mi girilir? Onarılan yer hatadan uzun olabilir.
 
 **Weld Log'daki numara.** Bağlantı numarası aynı alandadır (`weld_no`); aynı izometri ve spool'da `W01` ve `F01` yan yana durur.
 
@@ -283,8 +308,8 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 | --- | --- | --- | --- |
 | 5-0 | Yalnız `slots` (karar 0019) | `piping` 1.1.0 | |
 | **4-1b Yetki** | 0014'ün 4-1b listesi ve bu kararın §1 ile §6, §8'i; `checkStep` ve çakışma listesi (§7, 2); `role_scope_undefined` açılır; elle yazılan tablolar, örnek dosya, ölçüm | `core` 1.1.0, `welding` 1.1.0, `piping` **1.2.0** | 5-0 |
-| **5-0b Kaynakçı sıraları** | Kaynakçı sıralarının tabloda ayrı sütunları | `piping` **1.3.0** | 4-1b |
-| **4-1c Bağlantı tipleri ve tork** | §9 | `piping` **1.4.0** | 4-1b, 5-0b |
+| **5-0b Kaynakçı sıraları** | Kaynakçı sıralarının tabloda ayrı sütunları; "Kök" ve "Kapak" altında ikişer kaynakçı (70. karar) | `piping` **1.3.0** | 4-1b |
+| **4-1c Bağlantı tipleri ve tork** | §9; ayrıca VT ve NDT sütunları, eksik yöntemler (UT, MT), hata öğeleri; tamir, kesme ve yeniden kaynak satırları: tasarımı karar 0022'de (73 ile 79. kararlar) | `piping` **1.4.0** | 4-1b, 5-0b |
 
 - **Neden iki parça ve iki sürüm.** Karar 0019 §10 ikisini tek sürüme (1.2.0) koymuştu. Yetki sıkı denetim ister ve yaklaşık on beş gösterge değişikliğiyle aynı parçada denetlenirse biri ötekini gizler. Ana dala girmiş sürümün içeriği değişemediği için ikisi iki sürüm numarası alır; bunun bir bedeli yoktur. 1.3.0, sonradan araya giren 5-0b'nindir.
 - `requires` ana sürüme baktığı için değişmez (`"core": "1"`). Anahtarı değişen `wps` ve `pqr` türünün eski anahtarla yazılmış kaydı yoktur: kurulu projeler eski tanımla kalır ve hiçbirinde kayıt yoktur.
@@ -346,7 +371,7 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 
 ## Açık nokta
 
-**Flanşın tork kaydını kim girer, onay ister mi?** Proje sahibine soruldu (`docs/acik-kararlar.md`, 1). Cevaba kadar tasarım fit-up ile aynıdır: inspektör ya da taşeronun kalite sorumlusu gönderir, kalite mühendisi onaylar. Cevap yalnız 4-1c'deki iki rol listesini değiştirir, 4-1b'yi ilgilendirmez.
+Kalmadı. Proje sahibi 23 Aralık 2026'da cevapladı: flanşın torkunu inspektör ya da taşeronun kalite sorumlusu girer, kalite mühendisi onaylar (71. karar); ortak test paketinin sahibi taşeron, öteki firmaların kapanmış punch'larını da görür (66. karar kesinleşti). Tamir, kesme ve yeniden kaynak satırlarının cevapları 75 ile 79. kararlardadır.
 
 ## Denetimden sonra değişenler
 
