@@ -1,0 +1,405 @@
+/* The window a record is added in (form/; decision 0023, section 3): the heading and what is said and
+   pressed stay in sight, the fields between them scroll. On a phone it takes the whole screen. */
+.form-dialog {
+  max-width: 616px;
+  max-height: calc(100dvh - 2 * var(--space-4));
+  padding: 0;
+  overflow: hidden;
+}
+
+.form-sheet {
+  display: grid;
+  grid-template:
+    'title title title' auto
+    'body body body' minmax(0, 1fr)
+    'foot foot foot' auto
+    'cancel next save' auto / 1fr auto auto;
+  max-height: calc(100dvh - 2 * var(--space-4) - 2px);
+}
+
+.form-sheet > h2 {
+  grid-area: title;
+  margin: 0;
+  padding: var(--space-5) var(--space-5) 0;
+  font-size: var(--text-lg);
+}
+
+.form-section > .field-error {
+  margin: 0 0 var(--space-2);
+}
+
+/* What is wrong is said around a box: it comes into sight with it. */
+.form-body input,
+.form-body textarea,
+.form-body button {
+  scroll-margin-block: 64px;
+}
+
+.form-body {
+  grid-area: body;
+  padding: 0 var(--space-5);
+  overflow-y: auto;
+}
+
+.form-help {
+  margin: 0;
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.form-about {
+  padding-top: var(--space-1);
+}
+
+/* ---- Sections and what stands in them ---- */
+.form-section {
+  padding: var(--space-3) 0;
+}
+
+.form-section + .form-section {
+  border-top: var(--line);
+}
+
+.form-section h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+.form-wide {
+  grid-column: 1 / -1;
+}
+
+.form-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  margin: 0 0 var(--space-1);
+  line-height: 20px;
+}
+
+.form-label {
+  font-weight: var(--weight-semibold);
+}
+
+.form-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.form-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+/* It lies over the whole of it, seen by nobody: a press and a screen reader both find it there. */
+.form-chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.form-chip:has(input:checked) {
+  padding: 0 calc(var(--space-3) - 1px);
+  border: 2px solid var(--color-accent);
+  background: var(--color-selected);
+  color: var(--color-accent);
+}
+
+.form-chip:has(input:focus-visible) {
+  outline: 3px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+.form-range {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.form-end {
+  display: contents;
+}
+
+.form-side {
+  color: var(--color-text-2);
+}
+
+.form-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: var(--space-3) var(--space-2);
+}
+
+.form-number {
+  display: flex;
+  align-items: center;
+}
+
+.form-number input {
+  font-weight: var(--weight-semibold);
+}
+
+.form-number:has(.form-unit) input {
+  padding-right: 48px;
+}
+
+.form-unit {
+  position: absolute;
+  right: var(--space-3);
+  color: var(--color-text-2);
+  pointer-events: none;
+}
+
+.form-narrow {
+  display: none;
+}
+
+.form-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.form-more {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---- Several of a list ---- */
+.form-list {
+  position: relative;
+}
+
+.form-list-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.form-list-empty {
+  color: var(--color-text-2);
+}
+
+.form-list-wrong {
+  border-color: var(--color-error);
+}
+
+.form-list-shown {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In its place, not over it: the fields scroll, and a list over them would be cut at their end. */
+.form-list .popover {
+  position: static;
+  width: auto;
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+}
+
+.form-list .popover .popover-list:last-child {
+  max-height: 220px;
+}
+
+/* ---- What is said and pressed ---- */
+.form-foot {
+  grid-area: foot;
+  padding: 0 var(--space-5);
+}
+
+.form-foot > .alert {
+  margin: var(--space-3) 0 0;
+}
+
+.form-saved {
+  margin: var(--space-3) 0 0;
+  color: var(--color-ok);
+  font-weight: var(--weight-semibold);
+}
+
+.form-reads {
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-accent-subtle);
+  border-radius: var(--radius-control);
+  background: var(--color-selected);
+}
+
+.form-reads > p {
+  margin: 0;
+}
+
+.form-sentence {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.form-cancel,
+.form-next,
+.form-save {
+  margin: var(--space-3) 0 var(--space-5) var(--space-2);
+}
+
+.form-cancel {
+  grid-area: cancel;
+  justify-self: end;
+}
+
+.form-next {
+  grid-area: next;
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.form-save {
+  grid-area: save;
+  width: auto;
+  margin-right: var(--space-5);
+}
+
+@media (width < 600px) {
+  .form-dialog {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .form-sheet {
+    grid-template:
+      'title cancel' auto
+      'body body' minmax(0, 1fr)
+      'foot foot' auto
+      'save save' auto / 1fr auto;
+    height: 100%;
+    max-height: none;
+  }
+
+  .form-sheet > h2 {
+    align-self: center;
+    padding: 0 var(--space-4);
+  }
+
+  .form-cancel {
+    margin: var(--space-3) var(--space-4);
+  }
+
+  .form-body,
+  .form-foot {
+    padding-inline: var(--space-4);
+  }
+
+  .form-body,
+  .form-foot {
+    border-top: var(--line);
+  }
+
+  .form-range {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form-block:has(.form-range) {
+    grid-column: 1 / -1;
+  }
+
+  /* The word stands in the box, beside the unit; the one before it is only heard. */
+  .form-narrow {
+    display: inline;
+  }
+
+  .form-side {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .form-end .form-number:has(.form-unit) input {
+    padding-right: 92px;
+  }
+
+  .form-chip {
+    min-height: 44px;
+  }
+
+  .form-next {
+    display: none;
+  }
+
+  .form-save {
+    width: auto;
+    margin: var(--space-3) var(--space-4) var(--space-4);
+  }
+}
+
+/* A phone on its side, or with its keyboard up: nothing stays in sight, all of it scrolls. */
+@media (height < 480px) {
+  .form-dialog {
+    overflow-y: auto;
+  }
+
+  .form-sheet {
+    height: auto;
+    max-height: none;
+  }
+
+  .form-body {
+    overflow: visible;
+  }
+}
+
+/* System colours replace backgrounds: what is chosen keeps an edge. */
+@media (forced-colors: active) {
+  .form-chip:has(input:checked) {
+    border-color: Highlight;
+  }
+}

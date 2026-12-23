@@ -1,0 +1,343 @@
+import { useId, type ReactElement, type ReactNode } from 'react'
+import type { Locale } from '../messages.ts'
+import { idList } from '../people/parts.tsx'
+import { labelText } from '../ui/show.ts'
+import { blocksOf, type Block } from './blocks.ts'
+import { Chips, NumberBox, OptionList, TextBox, type ControlProps } from './controls.tsx'
+import { keyOf, sectionOfOne } from './draft.ts'
+import { partId } from './ids.ts'
+import { formText } from './messages-form.ts'
+import type { FormDefinition, FormField, FormSection, Label } from './types.ts'
+import type { RecordForm } from './use-record-form.ts'
+import { refusalText } from './value-reader.ts'
+
+interface Shared {
+  readonly locale: Locale
+  readonly form: FormDefinition
+  readonly state: RecordForm
+}
+
+/** `lackId`: of the element that says one of the values of this section is needed; null while none is. */
+interface InSection extends Shared {
+  readonly lackId: string | null
+}
+
+function Wrong({
+  id,
+  children,
+}: {
+  readonly id: string
+  readonly children: ReactNode
+}): ReactElement {
+  return (
+    <p id={id} className="field-error">
+      {children}
+    </p>
+  )
+}
+
+/** Its name, and beside it what helps. */
+function Name({
+  id,
+  label,
+  help,
+  locale,
+}: {
+  readonly id: string
+  readonly label: string
+  readonly help: Label | undefined
+  readonly locale: Locale
+}): ReactElement {
+  return (
+    <p className="form-name">
+      <span id={id} className="form-label">
+        {label}
+      </span>
+      {help === undefined ? null : (
+        <span id={partId(id, 'help')} className="form-help">
+          {labelText(help, locale, '')}
+        </span>
+      )}
+    </p>
+  )
+}
+
+function controlOf(
+  { locale, state, form, lackId }: InSection,
+  field: FormField,
+): Pick<ControlProps, 'locale' | 'field' | 'entry' | 'readOnly' | 'onEntry' | 'onLeave'> & {
+  readonly problem: string | null
+  /** `lackId`, if this is one of those values. */
+  readonly lacks: string | null
+} {
+  const key = keyOf(field)
+  const code = state.problemOf(key)
+  return {
+    ...{ locale, field, entry: state.entered.draft[key], readOnly: state.pending },
+    problem: code === null ? null : refusalText(code, field.rule, locale),
+    lacks: form.oneOf.includes(field.path) ? lackId : null,
+    onEntry: (entry) => {
+      state.change(key, entry)
+    },
+    onLeave: () => {
+      state.leave(key)
+    },
+  }
+}
+
+function RangeBlock({
+  block,
+  ...shared
+}: InSection & {
+  readonly block: Extract<Block, { readonly kind: 'range' }>
+}): ReactElement {
+  const id = useId()
+  const { locale, state } = shared
+  const { range, from, to } = block
+  const isReversed = state.isReversed(range.from, range.to)
+  const ends = [
+    { field: from, word: formText(locale, 'from'), id: partId(id, 'from') },
+    { field: to, word: formText(locale, 'to'), id: partId(id, 'to') },
+  ].map((end) => ({ ...end, ...controlOf(shared, end.field) }))
+  const help = from.help ?? to.help
+  return (
+    <div role="group" aria-labelledby={id} className="form-block">
+      <Name id={id} label={labelText(range.label, locale, '')} help={help} locale={locale} />
+      <div className="form-range">
+        {ends.map(({ word, problem, lacks, id: endId, ...control }) => (
+          <div key={endId} className="form-end">
+            <label id={partId(endId, 'word')} htmlFor={endId} className="form-side">
+              {word}
+            </label>
+            <NumberBox
+              {...control}
+              id={endId}
+              end={word.toLocaleLowerCase(locale)}
+              labelledBy={[id, partId(endId, 'word')].join(' ')}
+              describedBy={idList(
+                help === undefined ? null : partId(id, 'help'),
+                problem === null ? null : partId(endId, 'wrong'),
+                isReversed ? partId(id, 'wrong') : null,
+                lacks,
+              )}
+              invalid={problem !== null || isReversed || lacks !== null}
+            />
+          </div>
+        ))}
+      </div>
+      {ends.map(({ problem, id: endId }) =>
+        problem === null ? null : (
+          <Wrong key={endId} id={partId(endId, 'wrong')}>
+            {problem}
+          </Wrong>
+        ),
+      )}
+      {isReversed ? (
+        <Wrong id={partId(id, 'wrong')}>{formText(locale, 'range_reversed')}</Wrong>
+      ) : null}
+    </div>
+  )
+}
+
+/** The help all of them have, said once under them. */
+function commonHelp(fields: readonly FormField[], locale: Locale): string | null {
+  const [first, ...others] = fields.map(({ help }) => help && labelText(help, locale, ''))
+  return first !== undefined && others.every((one) => one === first) ? first : null
+}
+
+/** `help`: of the element that says it for all of them; null: this one says its own. */
+function NumberCell({
+  field,
+  help,
+  ...shared
+}: InSection & { readonly field: FormField; readonly help: string | null }): ReactElement {
+  const id = useId()
+  const { locale } = shared
+  const { problem, lacks, ...control } = controlOf(shared, field)
+  const own = help === null && field.help !== undefined ? partId(id, 'help') : null
+  return (
+    <div>
+      <Name
+        id={id}
+        label={labelText(field.label, locale, field.path)}
+        help={own === null ? undefined : field.help}
+        locale={locale}
+      />
+      <NumberBox
+        {...control}
+        id={partId(id, 'box')}
+        labelledBy={id}
+        describedBy={idList(own ?? help, problem === null ? null : partId(id, 'wrong'), lacks)}
+        invalid={problem !== null || lacks !== null}
+      />
+      {problem === null ? null : <Wrong id={partId(id, 'wrong')}>{problem}</Wrong>}
+    </div>
+  )
+}
+
+/** `more`: what stands on the line of the help under them. */
+function NumbersBlock({
+  fields,
+  more,
+  ...shared
+}: InSection & {
+  readonly fields: readonly FormField[]
+  readonly more: ReactNode
+}): ReactElement {
+  const id = useId()
+  const help = commonHelp(fields, shared.locale)
+  return (
+    <div className="form-block form-wide">
+      <div className="form-numbers">
+        {fields.map((field) => (
+          <NumberCell
+            key={keyOf(field)}
+            field={field}
+            help={help === null ? null : id}
+            {...shared}
+          />
+        ))}
+      </div>
+      {help === null && more === null ? null : (
+        <div className="form-notes">
+          {help === null ? null : (
+            <p id={id} className="form-help">
+              {help}
+            </p>
+          )}
+          {more}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Of options side by side: that several may be on, and what none of them means. */
+function chipsHelp(field: FormField, isEmpty: boolean, locale: Locale): Label {
+  if (field.help !== undefined) return field.help
+  const empty = isEmpty && field.emptyLabel ? `${labelText(field.emptyLabel, locale, '')}; ` : ''
+  return { [locale]: `${empty}${formText(locale, 'several')}` }
+}
+
+function FieldBlock({
+  block,
+  ...shared
+}: InSection & {
+  readonly block: Extract<Block, { readonly field: FormField }>
+}): ReactElement {
+  const id = useId()
+  const { locale } = shared
+  const { kind, field } = block
+  const { problem, lacks, ...control } = controlOf(shared, field)
+  const isEmpty = (control.entry ?? []).length === 0
+  const help = kind === 'chips' ? chipsHelp(field, isEmpty, locale) : field.help
+  const props: ControlProps = {
+    ...control,
+    labelledBy: id,
+    describedBy: idList(
+      help === undefined ? null : partId(id, 'help'),
+      problem === null ? null : partId(id, 'wrong'),
+      lacks,
+    ),
+    invalid: problem !== null || lacks !== null,
+  }
+  return (
+    <div className={kind === 'list' ? 'form-block form-half' : 'form-block form-wide'}>
+      <Name
+        id={id}
+        label={labelText(field.label, locale, field.path)}
+        help={help}
+        locale={locale}
+      />
+      {kind === 'chips' ? <Chips {...props} /> : null}
+      {kind === 'list' ? <OptionList {...props} /> : null}
+      {kind === 'text' ? <TextBox {...props} /> : null}
+      {kind === 'closed' ? <p className="form-help">{formText(locale, 'not_here')}</p> : null}
+      {problem === null ? null : <Wrong id={partId(id, 'wrong')}>{problem}</Wrong>}
+    </div>
+  )
+}
+
+function Section({
+  section,
+  index,
+  more,
+  ...shared
+}: Shared & {
+  readonly section: FormSection
+  readonly index: number
+  readonly more: ReactNode
+}): ReactElement {
+  const id = useId()
+  const { locale, form, state } = shared
+  const isLacking = state.lacksOne && index === sectionOfOne(form)
+  const inside = { ...shared, lackId: isLacking ? partId(id, 'lacks') : null }
+  const blocks = blocksOf(section, form.ranges)
+  const isLastNumbers = blocks.at(-1)?.kind === 'numbers'
+  return (
+    <section
+      className="form-section"
+      data-section={index}
+      aria-labelledby={section.label === undefined ? undefined : id}
+    >
+      {section.label === undefined ? null : <h3 id={id}>{labelText(section.label, locale, '')}</h3>}
+      {isLacking ? <Wrong id={partId(id, 'lacks')}>{formText(locale, 'one_needed')}</Wrong> : null}
+      <div className="form-grid">
+        {blocks.map((block, at) => {
+          if (block.kind === 'range')
+            return <RangeBlock key={block.range.from} block={block} {...inside} />
+          if (block.kind !== 'numbers')
+            return <FieldBlock key={keyOf(block.field)} block={block} {...inside} />
+          const key = block.fields.map(keyOf).join(' ')
+          const isLast = at === blocks.length - 1
+          return (
+            <NumbersBlock key={key} fields={block.fields} more={isLast ? more : null} {...inside} />
+          )
+        })}
+      </div>
+      {isLastNumbers || more === null ? null : <div className="form-notes">{more}</div>}
+    </section>
+  )
+}
+
+/** Every section; the folded ones as buttons on the last line of the last one that never is. */
+export function FormSections(shared: Shared): ReactElement {
+  const { form, locale, state } = shared
+  const last = form.sections.findLastIndex(({ folded }) => folded !== true)
+  const isFolded = (index: number): boolean =>
+    // where there is no other, there is no line for the buttons either
+    last >= 0 && form.sections[index]?.folded === true && !state.unfolded.has(index)
+  const folded = form.sections.flatMap((section, index) =>
+    isFolded(index) ? [{ section, index }] : [],
+  )
+  const more =
+    folded.length === 0
+      ? null
+      : folded.map(({ section, index }) => (
+          <button
+            key={index}
+            type="button"
+            className="form-more"
+            onClick={() => {
+              state.unfold(index)
+            }}
+          >
+            {labelText(section.label ?? section.fields[0]?.label ?? {}, locale, '')}
+          </button>
+        ))
+  return (
+    <>
+      {form.sections.map((section, index) =>
+        isFolded(index) ? null : (
+          <Section
+            key={index}
+            section={section}
+            index={index}
+            more={index === last ? more : null}
+            {...shared}
+          />
+        ),
+      )}
+    </>
+  )
+}
