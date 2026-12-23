@@ -15,6 +15,7 @@ import {
   dataOf,
   newMember,
   peopledProject,
+  personOf,
   type Person,
   type Place,
 } from '../../test-support/people-db.ts'
@@ -36,6 +37,7 @@ import {
   writtenRows,
 } from '../../test-support/role-projects.ts'
 import { whileWaiting } from '../../test-support/waiting.ts'
+import type { Page } from '../../test-support/web-page.ts'
 import { activateChange, lockDefinition, writeChange } from './change-sql.ts'
 
 let h: DbHarness | undefined
@@ -417,6 +419,12 @@ describe('at the same time', () => {
   ]
   const codes = (answers: readonly ApiResult<unknown>[]): readonly string[] =>
     answers.map((a) => (a.ok ? 'ok' : a.error.code)).toSorted()
+  /**
+   * One server lets the changes of one project, and of one person, into the database one after the
+   * other (decision 0018 §3). Two that must meet there come through two servers.
+   */
+  const onSecondServer = ({ user }: Person): Person =>
+    personOf(harness().app({ packages: definitionPackages() }).app, user)
 
   it('two changes: one is made, the other one starts from the old definition', async () => {
     const place = await newPlace()
@@ -433,7 +441,7 @@ describe('at the same time', () => {
     if (one === undefined || two === undefined) throw new Error('no requests')
     const answers = await whileWaiting(harness().db, projectId, () => [
       page.changeRole(projectId, one),
-      chief.page.changeRole(projectId, two),
+      onSecondServer(chief).page.changeRole(projectId, two),
     ])
     expect(codes(answers)).toEqual(['definition_changed', 'ok'])
     expect((await projectRows(harness().db, projectId)).versions).toHaveLength(2)
@@ -445,21 +453,53 @@ describe('at the same time', () => {
     // A new role has a random id, so the two are the same by what was asked for and nothing else.
     const input = await asking(page, projectId, CREATE)
     const { seen } = effectOf(await dataOf(page.changeRole(projectId, input)))
-    const send = (): Promise<ApiResult<RoleAnswer>> =>
-      page.changeRole(projectId, { ...input, confirmed: seen })
-    const [first, second] = await whileWaiting(harness().db, projectId, () => [send(), send()])
+    const second = onSecondServer(place).page
+    const send = (on: Page): Promise<ApiResult<RoleAnswer>> =>
+      on.changeRole(projectId, { ...input, confirmed: seen })
+    const [first, again] = await whileWaiting(harness().db, projectId, () => [
+      send(page),
+      send(second),
+    ])
     expect(first).toMatchObject({ ok: true, data: { result: 'applied', change: { id: input.id } } })
-    expect(second).toEqual(first)
+    expect(again).toEqual(first)
     expect((await projectRows(harness().db, projectId)).versions).toHaveLength(2)
 
     const undo = { id: randomUUID(), patchId: input.id, confirmed: null }
     const shown = effectOf(await dataOf(page.revertRoleChange(projectId, undo)))
-    const back = (): Promise<ApiResult<RoleAnswer>> =>
-      page.revertRoleChange(projectId, { ...undo, confirmed: shown.seen })
-    const [one, two] = await whileWaiting(harness().db, projectId, () => [back(), back()])
+    const back = (on: Page): Promise<ApiResult<RoleAnswer>> =>
+      on.revertRoleChange(projectId, { ...undo, confirmed: shown.seen })
+    const [one, two] = await whileWaiting(harness().db, projectId, () => [back(page), back(second)])
     expect(one).toMatchObject({ ok: true, data: { change: { id: undo.id, action: 'revert' } } })
     expect(two).toEqual(one)
     expect((await projectRows(harness().db, projectId)).versions).toHaveLength(3)
+  })
+
+  it('on one server they take turns before the database, and hear the same', async () => {
+    const place = await newPlace()
+    const { page, projectId } = place
+    const chief = await manager(place)
+    const input = await asking(page, projectId, CREATE)
+    const { seen } = effectOf(await dataOf(page.changeRole(projectId, input)))
+    const other = await asking(chief.page, projectId, RENAMES[0] as RoleChange)
+    const shown = effectOf(await dataOf(chief.page.changeRole(projectId, other)))
+    const send = (): Promise<ApiResult<RoleAnswer>> =>
+      page.changeRole(projectId, { ...input, confirmed: seen })
+    const late: Promise<ApiResult<RoleAnswer>>[] = []
+    // The first is in the database and stays there until the others are on their way.
+    const [first] = await whileWaiting(
+      harness().db,
+      projectId,
+      () => [send()],
+      () => {
+        late.push(send(), chief.page.changeRole(projectId, { ...other, confirmed: shown.seen }))
+        return Promise.resolve()
+      },
+    )
+    const [again, theirs] = await Promise.all(late)
+    expect(first).toMatchObject({ ok: true, data: { result: 'applied', change: { id: input.id } } })
+    expect(again).toEqual(first)
+    expect(theirs).toMatchObject({ ok: false, error: { code: 'definition_changed' } })
+    expect((await projectRows(harness().db, projectId)).versions).toHaveLength(2)
   })
 
   it('a change and the taking back of the one before: one of them is made', async () => {
@@ -474,7 +514,7 @@ describe('at the same time', () => {
     ] as const
     const answers = await whileWaiting(harness().db, projectId, () => [
       page.changeRole(projectId, { ...change, confirmed: seen[0] }),
-      page.revertRoleChange(projectId, { ...undo, confirmed: seen[1] }),
+      onSecondServer(place).page.revertRoleChange(projectId, { ...undo, confirmed: seen[1] }),
     ])
     const made = answers.map((a) => (a.ok ? 'ok' : a.error.code))
     expect([

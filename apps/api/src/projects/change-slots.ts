@@ -42,7 +42,7 @@ export interface ChangeSlots {
   readonly run: <T>(of: ChangeOf, change: () => Promise<T>) => Promise<T>
 }
 
-/** No slot in time, or the person has too many changes waiting: 503 service_busy. */
+/** No slot in time, or the person has too many changes waiting or under way: 503 service_busy. */
 export class ChangesBusyError extends Error {
   override readonly name = 'ChangesBusyError'
 }

@@ -34,6 +34,7 @@ import type { ProjectScope, ScopeMode, ScopeRequest, ScopedDb } from '@qualitek/
 import { requireSession, type AuthEnv } from '../auth/routes.ts'
 import { ok } from '../envelope.ts'
 import { readJsonObject } from '../request-body.ts'
+import { ChangesBusyError } from './change-slots.ts'
 import { askGate } from './access/gate.ts'
 import {
   checkAccess,
@@ -154,9 +155,6 @@ interface Known<I, B, P> extends Omit<Sent<I, P>, 'ok'> {
   readonly tokenHash: Buffer
   readonly before: B
 }
-
-/** The person has as many requests on this route as it works on at the same time. */
-const replyBusy: ProjectErrorReply = { ok: false, status: 503, code: 'service_busy' }
 
 const badRequest = (
   code: 'invalid_request' | 'validation_failed',
@@ -307,7 +305,8 @@ export function projectRoute<F, I, B, P>(
     if (!isOk(sent)) return sendError(c, sent)
     if (spec.atOnce === undefined) return answer(c, projectId, sent)
     const leave = spec.atOnce.enter(c.get('user').userId)
-    if (leave === null) return sendError(c, replyBusy)
+    // The same answer as when no slot comes: 503 service_busy, from app.onError.
+    if (leave === null) throw new ChangesBusyError('too many of one person at once')
     try {
       return await answer(c, projectId, sent)
     } finally {
