@@ -1,10 +1,10 @@
-import type { ReactElement } from 'react'
+import { useRef, type ReactElement } from 'react'
 import type { Account, ProjectSummary } from '../api/projects-client.ts'
 import type { Translate } from '../messages.ts'
 import { ActionButton } from '../people/parts.tsx'
 import { shownProjects, splitArchived } from '../projects/project-lists.ts'
 import { ProjectTags } from '../projects/ProjectTags.tsx'
-import { projectNameId } from '../projects/use-project-trash.ts'
+import { ACCOUNT_PROJECTS_HEADING, projectNameId } from '../projects/use-project-trash.ts'
 import { followLink, newProjectPath, projectInvitePath, projectPath } from '../routing/routing.ts'
 import { Collapsed } from '../ui/Collapsed.tsx'
 import { PlusIcon } from '../ui/icons.tsx'
@@ -98,11 +98,14 @@ export interface AccountProjectsProps {
 /** The projects of a company account, each with what is to be done with it next. */
 export function AccountProjects(props: AccountProjectsProps): ReactElement {
   const { t, account } = props
+  // Takes the focus when a project comes back into a part of the card that is closed.
+  const heading = useRef<HTMLHeadingElement>(null)
   return (
     <SectionCard
       header="strip"
       className="account-part"
-      headingId="account-projects-heading"
+      headingId={ACCOUNT_PROJECTS_HEADING}
+      headingRef={heading}
       title={t('account_page_projects_heading')}
       action={
         account.canCreateProject ? (

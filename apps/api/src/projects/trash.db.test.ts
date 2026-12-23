@@ -4,8 +4,11 @@
 import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { loadCatalog } from '../packages/catalog.ts'
+import { packagesDeps } from '../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
 import { call, captureLogger } from '../test-support/fakes.ts'
+import { installed, ownedProject } from '../test-support/installs.ts'
 import {
   dataOf,
   emailOf,
@@ -130,22 +133,81 @@ describe('a project is deleted and opened again', () => {
     ])
     expect(lines.join()).not.toContain(name)
   })
+
+  it('asked again, each answers the same and the log says nothing', async () => {
+    const place = await peopledProject(app)
+    const { accountId, projectId } = place
+    const name = await nameOf(place)
+    const until = await remove(place)
+    let from = log.lines.length
+    const again = await dataOf(place.page.deleteProject(accountId, projectId, name))
+    expect(again.restoreUntil).toBe(until)
+    expect(log.lines.slice(from)).toEqual([])
+    await dataOf(place.page.restoreProject(accountId, projectId))
+    from = log.lines.length
+    const open = await dataOf(place.page.restoreProject(accountId, projectId))
+    expect(open).toEqual({ codeDropped: false })
+    expect(log.lines.slice(from)).toEqual([])
+  })
 })
+
+/** What a route with a `:name` in it is asked with: something that is there in the open project. */
+interface Sample {
+  readonly weldId: string
+}
+
+/** By the route's path after the project. A new one with a `:name` in it is added here. */
+const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
+  '/views/:viewId': () => '/views/weld_log_grid',
+  '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
+}
+
+function exampleOf(path: string, sample: Sample): string {
+  if (!path.includes(':')) return path
+  const example = ROUTE_EXAMPLES[path]
+  if (example === undefined) throw new Error(`no example for ${path}: add it to ROUTE_EXAMPLES`)
+  return example(sample)
+}
+
+/** A project of the repository's own packages with one weld in it, so that each route has something. */
+async function projectWithAWeld(real: Hono): Promise<{ place: Place; sample: Sample }> {
+  const own = await ownedProject(real)
+  await installed(real, own, ['core', 'welding', 'piping'])
+  const weldId = randomUUID()
+  await asOwner(harness().db, [
+    [
+      `insert into record (id, account_id, project_id, type, key, data,
+                           definition_version_id, created_by, updated_by)
+       select $1, account_id, id, 'weld', 'W01', '{}', current_definition_id, $3, $3
+         from project where id = $2`,
+      [weldId, own.projectId, own.user.id],
+    ],
+  ])
+  return { place: { ...own, page: personOf(real, own.user).page }, sample: { weldId } }
+}
 
 describe('every route inside a deleted project', () => {
   it('answers as if the project never was, to its owner too', async () => {
-    const place = await peopledProject(app)
-    const routes = app.routes
+    const real = harness().app({ packages: packagesDeps(loadCatalog()) }).app
+    const { place, sample } = await projectWithAWeld(real)
+    const routes = real.routes
       .filter(({ path, method }) => path.startsWith(PROJECT_ROUTE_PREFIX) && method !== 'ALL')
       .map(({ method, path }) => ({ method, path: path.slice(PROJECT_ROUTE_PREFIX.length) }))
     const unique = [...new Map(routes.map((r) => [`${r.method} ${r.path}`, r])).values()]
     const writing = unique.filter(({ method }) => method !== 'GET').map(({ path }) => path)
     expect(writing.toSorted()).toEqual(Object.keys(PROJECT_BODIES).toSorted())
     expect(unique.length).toBeGreaterThan(writing.length)
+    const paths = unique.map(({ path }) => path)
+    expect(Object.keys(ROUTE_EXAMPLES).filter((path) => !paths.includes(path))).toEqual([])
 
+    // The one body that names something of the catalog: the made-up package of the others is not in it.
+    const bodies = {
+      ...PROJECT_BODIES,
+      '/install': { ...PROJECT_BODIES['/install'], packages: ['core'] },
+    }
     const ask = async (route: (typeof unique)[number], id: string): Promise<unknown> => {
-      const body = PROJECT_BODIES[route.path]
-      const res = await call(app, `/api/projects/${id}${route.path}`, {
+      const body = bodies[route.path as keyof typeof bodies]
+      const res = await call(real, `/api/projects/${id}${exampleOf(route.path, sample)}`, {
         method: route.method,
         cookie: place.user.cookie,
         ...(route.method === 'GET' ? {} : { body }),

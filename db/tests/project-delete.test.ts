@@ -110,7 +110,7 @@ describe('who may delete', () => {
     expect((await remove(at, former)).outcome).toBe('not_found')
     expect((await remove(at, manager)).outcome).toBe('forbidden')
     const nobody = await projectDelete(app, Buffer.alloc(32, 3), at.accountId, at.projectId, NAME)
-    expect(nobody).toEqual({ outcome: 'not_authenticated', restore_until: null })
+    expect(nobody).toEqual({ outcome: 'not_authenticated', restore_until: null, changed: null })
     expect(await stored(at.projectId)).toMatchObject({ deleted_at: null, deleted_by: null })
 
     expect((await remove(at)).outcome).toBe('deleted')
@@ -138,8 +138,9 @@ describe('who may delete', () => {
     const at = await newFirm(app)
     const second = await addSecondOwner(app, owner, at.accountId)
     const first = await remove(at)
+    expect(first.changed).toBe(true)
     const before = await stored(at.projectId)
-    expect(await remove(at, second)).toEqual(first)
+    expect(await remove(at, second)).toEqual({ ...first, changed: false })
     expect(await stored(at.projectId)).toEqual(before)
   })
 })
@@ -156,6 +157,7 @@ describe('the written name', () => {
     expect(await remove(at, at.boss, written)).toEqual({
       outcome: 'name_mismatch',
       restore_until: null,
+      changed: null,
     })
     expect((await stored(at.projectId)).deleted_at).toBeNull()
   })
@@ -191,17 +193,21 @@ describe('opening again', () => {
     const second = await addSecondOwner(app, owner, at.accountId)
     const before = await stored(at.projectId)
     await remove(at)
-    expect(await reopen(at, second)).toEqual({ outcome: 'restored', code_dropped: false })
+    expect(await reopen(at, second)).toEqual({
+      outcome: 'restored',
+      code_dropped: false,
+      changed: true,
+    })
     expect(await stored(at.projectId)).toEqual(before)
     expect(before).toMatchObject({ code: 'GA-1', status: 'archived' })
     // Once more: nothing to do.
-    expect(await reopen(at)).toEqual({ outcome: 'restored', code_dropped: false })
+    expect(await reopen(at)).toEqual({ outcome: 'restored', code_dropped: false, changed: false })
   })
 
   it('until 720 hours have passed, not at that moment', async () => {
     const at = await newFirm(app)
     await deletedAgo(owner, at.projectId, '720 hours')
-    expect(await reopen(at)).toEqual({ outcome: 'expired', code_dropped: null })
+    expect(await reopen(at)).toEqual({ outcome: 'expired', code_dropped: null, changed: null })
     expect(await myDeletedProjects(app, at.boss.token)).toEqual([])
     await deletedAgo(owner, at.projectId, '719 hours 59 minutes')
     expect(await myDeletedProjects(app, at.boss.token)).toHaveLength(1)
@@ -212,7 +218,7 @@ describe('opening again', () => {
     const at = await withProject({ code: 'KD-1' })
     await remove(at)
     const next = await newProject(app, at.boss, at.accountId, { code: 'KD-1' })
-    expect(await reopen(at)).toEqual({ outcome: 'restored', code_dropped: true })
+    expect(await reopen(at)).toEqual({ outcome: 'restored', code_dropped: true, changed: true })
     expect((await stored(at.projectId)).code).toBeNull()
     expect((await stored(next)).code).toBe('KD-1')
   })
@@ -225,8 +231,8 @@ describe('opening again', () => {
       projectId: await newProject(app, at.boss, at.accountId, { code: 'KD-2' }),
     }
     await remove(next)
-    expect(await reopen(at)).toEqual({ outcome: 'restored', code_dropped: false })
-    expect(await reopen(next)).toEqual({ outcome: 'restored', code_dropped: true })
+    expect(await reopen(at)).toEqual({ outcome: 'restored', code_dropped: false, changed: true })
+    expect(await reopen(next)).toEqual({ outcome: 'restored', code_dropped: true, changed: true })
   })
 })
 
@@ -242,7 +248,11 @@ describe('the caps', () => {
     const next = await create()
     expect(next.outcome).toBe('created')
     expect((await create()).outcome).toBe('limit_reached')
-    expect(await reopen(at)).toEqual({ outcome: 'limit_reached', code_dropped: null })
+    expect(await reopen(at)).toEqual({
+      outcome: 'limit_reached',
+      code_dropped: null,
+      changed: null,
+    })
     expect((await stored(at.projectId)).deleted_by).toBe(at.boss.id)
     await projectDelete(app, at.boss.token, at.accountId, next.project_id, NAME)
     expect((await reopen(at)).outcome).toBe('restored')

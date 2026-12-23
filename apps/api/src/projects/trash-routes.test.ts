@@ -47,7 +47,7 @@ describe('deleting', () => {
     const { app, lines } = appWith({
       deleteProject: (args) => {
         asked.push(args)
-        return Promise.resolve({ outcome: 'deleted', restoreUntil: UNTIL })
+        return Promise.resolve({ outcome: 'deleted', restoreUntil: UNTIL, changed: true })
       },
     })
     const res = await call(app, at('delete', ACCOUNT.toUpperCase(), PROJECT.toUpperCase()), {
@@ -107,7 +107,7 @@ describe('opening again', () => {
     const { app, lines } = appWith({
       restoreProject: (args) => {
         asked.push(args)
-        return Promise.resolve({ outcome: 'restored', codeDropped: true })
+        return Promise.resolve({ outcome: 'restored', codeDropped: true, changed: true })
       },
     })
     const res = await call(app, at('restore'), { body: {}, cookie: COOKIE })

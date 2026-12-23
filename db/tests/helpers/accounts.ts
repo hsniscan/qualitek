@@ -355,6 +355,7 @@ export async function setProjectStatus(
 export interface Deletion {
   readonly outcome: string
   readonly restore_until: Date | null
+  readonly changed: boolean | null
 }
 
 /** Deletes a project as an owner does, with the name written on the page. */
@@ -379,6 +380,7 @@ export async function projectDelete(
 export interface Restoration {
   readonly outcome: string
   readonly code_dropped: boolean | null
+  readonly changed: boolean | null
 }
 
 export async function projectRestore(

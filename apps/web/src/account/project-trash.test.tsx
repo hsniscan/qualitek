@@ -49,6 +49,7 @@ import {
   accountPersonProject,
   party,
 } from '../test/people-fixtures.ts'
+import { personFacts } from './people-summary.ts'
 
 // Deleting a project and opening it again on the page of its company account (decision 0026).
 
@@ -217,6 +218,8 @@ describe('deleting a project', () => {
     await click(confirmButton())
     expect(words(getContainer())).toContain(tr.error_network_error)
     expect(words(getContainer())).not.toContain('KZ-01')
+    // It was done all the same, and that is still said.
+    expect(said()).toBe(t('project_delete_done', { name: NAME, when: '22 Ocak 2027 14:05' }))
   })
 })
 
@@ -242,6 +245,22 @@ describe('the deleted projects of the account', () => {
     expect(words(getContainer())).not.toContain(tr.deleted_projects_heading)
   })
 
+  it('an archived one is behind a closed heading: the focus goes to that of the projects', async () => {
+    const api = await open({ list: list([firm()], deleted) })
+    const back = projectSummary({ id: PROJECT_2, name: 'Silinen Saha', status: 'archived' })
+    api.routes.set(LIST, list([firm({ projects: [mine, back] })]))
+    await click(buttonIn(place(), tr.project_restore))
+    expect(focusedText()).toBe(tr.account_page_projects_heading)
+  })
+
+  it('is still said to have come back when the list cannot be read again', async () => {
+    const api = await open({ list: list([firm()], deleted) })
+    api.routes.set(LIST, networkDown)
+    await click(buttonIn(place(), tr.project_restore))
+    expect(words(getContainer())).toContain(tr.error_network_error)
+    expect(said()).toBe('“Silinen Saha” geri açıldı.')
+  })
+
   it('without its code when another project has it by now, and that is said', async () => {
     const api = await open({ list: list([firm()], deleted) })
     api.routes.set(RESTORE, ok({ codeDropped: true }))
@@ -265,6 +284,16 @@ describe('the deleted projects of the account', () => {
   it('in a suspended account the projects have no "Sil"', async () => {
     await open({ list: list([firm({ status: 'suspended' })]) })
     expect(hasButton(projects(), tr.project_delete)).toBe(false)
+  })
+})
+
+describe('the people in the account', () => {
+  it('are not said to be in a deleted project, nor to hold the roles they had there', () => {
+    const person = accountPerson({
+      isOwner: false,
+      projects: [accountPersonProject({ name: 'Silinen Saha', deleted: true })],
+    })
+    expect(personFacts(person, t, 'tr')).toEqual({ roles: '', where: '' })
   })
 })
 

@@ -356,8 +356,8 @@ describe('catalog (group 7)', () => {
         'has_definition',
         'current_definition_id',
       ],
-      app_project_delete: ['outcome', 'restore_until'],
-      app_project_restore: ['outcome', 'code_dropped'],
+      app_project_delete: ['outcome', 'restore_until', 'changed'],
+      app_project_restore: ['outcome', 'code_dropped', 'changed'],
       // Not who deleted it, nor how many people were in it.
       app_my_deleted_projects: [
         'project_id',

@@ -106,10 +106,12 @@ revoke all on function app_project_trash_lock(pg_catalog.bytea, pg_catalog.uuid,
 
 -- Deletes a project: only an owner of its active account, who writes its name ('name_mismatch'
 -- otherwise, app_name_as_read). Asked again for a deleted project it answers the same and writes
--- nothing: who deleted it, and when, stay. restore_until with 'deleted' only.
+-- nothing: who deleted it, and when, stay. restore_until and changed with 'deleted' only; changed is
+-- false for that second time, so that the server logs who deleted it once.
 create function app_project_delete(p_token_hash pg_catalog.bytea, p_account_id pg_catalog.uuid,
                                    p_project_id pg_catalog.uuid, p_name pg_catalog.text)
-returns table (outcome pg_catalog.text, restore_until pg_catalog.timestamptz)
+returns table (outcome pg_catalog.text, restore_until pg_catalog.timestamptz,
+               changed pg_catalog.bool)
 language plpgsql volatile security definer
 set search_path = ''
 as $fn$
@@ -121,11 +123,12 @@ begin
   end if;
   select * into v_at from public.app_project_trash_lock(p_token_hash, p_account_id, p_project_id);
   if v_at.outcome <> 'locked' then
-    return query select v_at.outcome, null::pg_catalog.timestamptz;
+    return query select v_at.outcome, null::pg_catalog.timestamptz, null::pg_catalog.bool;
     return;
   end if;
   if public.app_name_as_read(p_name) <> public.app_name_as_read(v_at.name) then
-    return query select 'name_mismatch'::pg_catalog.text, null::pg_catalog.timestamptz;
+    return query select 'name_mismatch'::pg_catalog.text, null::pg_catalog.timestamptz,
+                        null::pg_catalog.bool;
     return;
   end if;
 
@@ -134,7 +137,8 @@ begin
      where p.id = p_project_id;
   end if;
   return query
-  select 'deleted'::pg_catalog.text, public.app_project_restore_until(p.deleted_at)
+  select 'deleted'::pg_catalog.text, public.app_project_restore_until(p.deleted_at),
+         v_at.deleted_at is null
     from public.project as p where p.id = p_project_id;
 end
 $fn$;
@@ -147,10 +151,11 @@ grant execute on function app_project_delete(pg_catalog.bytea, pg_catalog.uuid, 
 -- Opens a deleted project again: any owner of its active account, until app_project_restore_until
 -- ('expired' from that moment on), while the account has room ('limit_reached'). A code another
 -- project was given meanwhile stays with that one: this project comes back without a code, and
--- code_dropped says so. Asked again for an open project it answers 'restored' and writes nothing.
+-- code_dropped says so. Asked again for an open project it answers 'restored', writes nothing and
+-- says so: changed is false. code_dropped and changed with 'restored' only.
 create function app_project_restore(p_token_hash pg_catalog.bytea, p_account_id pg_catalog.uuid,
                                     p_project_id pg_catalog.uuid)
-returns table (outcome pg_catalog.text, code_dropped pg_catalog.bool)
+returns table (outcome pg_catalog.text, code_dropped pg_catalog.bool, changed pg_catalog.bool)
 language plpgsql volatile security definer
 set search_path = ''
 as $fn$
@@ -160,21 +165,21 @@ declare
 begin
   select * into v_at from public.app_project_trash_lock(p_token_hash, p_account_id, p_project_id);
   if v_at.outcome <> 'locked' then
-    return query select v_at.outcome, null::pg_catalog.bool;
+    return query select v_at.outcome, null::pg_catalog.bool, null::pg_catalog.bool;
     return;
   end if;
   if v_at.deleted_at is null then
-    return query select 'restored'::pg_catalog.text, false;
+    return query select 'restored'::pg_catalog.text, false, false;
     return;
   end if;
   if public.app_project_restore_until(v_at.deleted_at) <= pg_catalog.now() then
-    return query select 'expired'::pg_catalog.text, null::pg_catalog.bool;
+    return query select 'expired'::pg_catalog.text, null::pg_catalog.bool, null::pg_catalog.bool;
     return;
   end if;
   if (select pg_catalog.count(*) from public.project as p
        where p.account_id = p_account_id and p.deleted_at is null)
      >= public.app_project_cap(p_account_id) then
-    return query select 'limit_reached'::pg_catalog.text, null::pg_catalog.bool;
+    return query select 'limit_reached'::pg_catalog.text, null::pg_catalog.bool, null::pg_catalog.bool;
     return;
   end if;
 
@@ -184,7 +189,7 @@ begin
   update public.project as p
      set deleted_at = null, deleted_by = null, code = case when v_taken then null else p.code end
    where p.id = p_project_id;
-  return query select 'restored'::pg_catalog.text, v_taken;
+  return query select 'restored'::pg_catalog.text, v_taken, true;
 end
 $fn$;
 

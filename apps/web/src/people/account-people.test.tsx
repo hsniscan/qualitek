@@ -502,6 +502,17 @@ describe('a deleted project (decision 0026)', () => {
     expect(hasButton(place, tr.account_person_remove_open)).toBe(true)
   })
 
+  it('gives no warning about the party its member worked for there', async () => {
+    const own = party({ name: 'Deneme Ana Yüklenici' })
+    const both = personIn(
+      project({ name: 'Açık Saha', party: own }),
+      project({ id: UNKNOWN_ID, name: 'Silinen Saha', party: subParty, deleted: true }),
+    )
+    await openAccountPeople({ people: list(me, both) })
+    await ask('Saha Kişisi', tr.account_owner_add_open)
+    expect(openDialog().querySelector('.warning')).toBeNull()
+  })
+
   it('counts among the projects a removal ends', async () => {
     const both = personIn(project({ name: 'Açık Saha' }), deletedOne)
     await openAccountPeople({ people: list(me, both) })

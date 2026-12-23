@@ -60,12 +60,12 @@ export const DELETE_FAILURES = [...TRASH_FAILURES, 'name_mismatch'] as const
 export const RESTORE_FAILURES = [...TRASH_FAILURES, 'expired', 'limit_reached'] as const
 
 export type ProjectDeleteResult =
-  | { readonly outcome: 'deleted'; readonly restoreUntil: Date }
+  | { readonly outcome: 'deleted'; readonly restoreUntil: Date; readonly changed: boolean }
   | { readonly outcome: (typeof DELETE_FAILURES)[number] }
 
 export type ProjectRestoreResult =
-  /** `codeDropped`: its code belongs to another project by now, so it is open without one. */
-  | { readonly outcome: 'restored'; readonly codeDropped: boolean }
+  /** `changed`: false when it was open already. `codeDropped`: its code belongs to another project by now, so it is open without one. */
+  | { readonly outcome: 'restored'; readonly codeDropped: boolean; readonly changed: boolean }
   | { readonly outcome: (typeof RESTORE_FAILURES)[number] }
 
 export interface MyAccount {
@@ -267,14 +267,22 @@ function projectDeleteResult(row: Row): ProjectDeleteResult {
   const r = reader('app_project_delete', row)
   const failure = DELETE_FAILURES.find((outcome) => outcome === row['outcome'])
   if (failure !== undefined) return { outcome: failure }
-  return { outcome: r.oneOf('outcome', ['deleted']), restoreUntil: r.time('restore_until') }
+  return {
+    outcome: r.oneOf('outcome', ['deleted']),
+    restoreUntil: r.time('restore_until'),
+    changed: r.flag('changed'),
+  }
 }
 
 function projectRestoreResult(row: Row): ProjectRestoreResult {
   const r = reader('app_project_restore', row)
   const failure = RESTORE_FAILURES.find((outcome) => outcome === row['outcome'])
   if (failure !== undefined) return { outcome: failure }
-  return { outcome: r.oneOf('outcome', ['restored']), codeDropped: r.flag('code_dropped') }
+  return {
+    outcome: r.oneOf('outcome', ['restored']),
+    codeDropped: r.flag('code_dropped'),
+    changed: r.flag('changed'),
+  }
 }
 
 function myDeletedProject(row: Row): MyDeletedProject {
@@ -336,7 +344,7 @@ export function createPgProjectStore(db: Queryable): ProjectStore {
 
     deleteProject: async (args) => {
       const { rows } = await db.query<Row>(
-        'select outcome, restore_until from public.app_project_delete($1, $2, $3, $4)',
+        'select outcome, restore_until, changed from public.app_project_delete($1, $2, $3, $4)',
         [args.tokenHash, args.accountId, args.projectId, args.name],
       )
       return projectDeleteResult(single(rows, 'app_project_delete'))
@@ -344,7 +352,7 @@ export function createPgProjectStore(db: Queryable): ProjectStore {
 
     restoreProject: async (args) => {
       const { rows } = await db.query<Row>(
-        'select outcome, code_dropped from public.app_project_restore($1, $2, $3)',
+        'select outcome, code_dropped, changed from public.app_project_restore($1, $2, $3)',
         [args.tokenHash, args.accountId, args.projectId],
       )
       return projectRestoreResult(single(rows, 'app_project_restore'))
