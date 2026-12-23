@@ -6,7 +6,7 @@
 import { arr, get, has, isArray, isObject, isString } from '../json/value.ts'
 import type { Maybe } from '../json/value.ts'
 import { pyStr } from '../json/py.ts'
-import { quietResolve } from './resolve.ts'
+import { quietResolve, tryResolve } from './resolve.ts'
 import { valueDef } from './rollups.ts'
 import { err } from './state.ts'
 import type { State } from './state.ts'
@@ -16,6 +16,8 @@ const MOMENT =
   /^([0-9]{4})-([0-9]{2})-([0-9]{2})(T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]{1,9})?)?(Z|[+-](0[0-9]|1[0-4]):[0-5][0-9]))?$/
 /** Those the engine keeps (LIMITS.years). */
 const YEARS = { first: 1900, last: 2200 }
+/** Links a path goes through or ends at (LIMITS.pathLinks of the engine). */
+const PATH_LINKS = 4
 const OPS = ['is', 'is_not', 'in', 'gt', 'gte', 'lt', 'lte', 'contains'] as const
 
 /** Report what a list of records of type `rt` cannot filter by. */
@@ -37,9 +39,26 @@ export function checkListCondition(v: State, where: string, c: Maybe, rt: string
     err(v, where, 'list_condition_kind', `a list cannot be filtered by '${word}' yet`)
     return
   }
+  checkPath(v, where, rt, get(c, 'field'))
   const ops = OPS.filter((op) => has(c, op))
   const isMoment = ops.length > 0 && isMomentField(v, rt, pyStr(get(c, 'field')))
   for (const op of ops) checkValues(v, `${where}.${op}`, get(c, op), isMoment)
+}
+
+/** No list can be asked by a place that has no number, nor through any number of links. */
+function checkPath(v: State, where: string, rt: string, path: Maybe): void {
+  // what does not resolve is reported by the reference check
+  if (!isString(path) || quietResolve(v, rt, path) === undefined) return
+  const isPlaced = quietResolve(v, rt, path, { placesOnly: true }) !== undefined
+  if (!isPlaced) tryResolve(v, where, rt, path, { placesOnly: true })
+  const segments = path.split('.')
+  const links = segments.filter((_, i) => {
+    const end = quietResolve(v, rt, segments.slice(0, i + 1).join('.'))
+    return get(end?.fdef ?? undefined, 'type') === 'link'
+  })
+  if (links.length <= PATH_LINKS) return
+  const message = `a list cannot be filtered through more than ${String(PATH_LINKS)} links ('${path}')`
+  err(v, where, 'list_condition_long_path', message)
 }
 
 function isMomentField(v: State, rt: string, path: string): boolean {

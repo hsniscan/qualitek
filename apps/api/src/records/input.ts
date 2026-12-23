@@ -1,7 +1,7 @@
 // The bodies of the list and of its number (decision 0019 §1): their form and how much they may ask
 // for. Whether a field may be asked for, and what a filter says, only the engine knows: it answers
 // with a code of its own (outcomes.ts).
-import { isStorable, type ListRequest } from '@qualitek/engine'
+import { isStorable, LIMITS, type ListRequest, type OptionsRequest } from '@qualitek/engine'
 import { z } from 'zod'
 import type { Validated } from '../projects/project-route.ts'
 
@@ -15,6 +15,8 @@ export const LIST_LIMITS = {
   search: 1000,
   /** Of an id, as the schema writes it. */
   view: 64,
+  /** Of a box one chooses from: more are found by a part of their name. */
+  options: 50,
 } as const
 /** What a page asks for without saying how many. */
 const USUAL_LIMIT = 100
@@ -24,6 +26,8 @@ export interface CountInput {
   readonly search?: string | undefined
   /** The table the rows are for (decision 0021 §3). */
   readonly view?: string | undefined
+  /** One of its ready filters. */
+  readonly saved?: string | undefined
   /** The records in the bin instead. */
   readonly deleted: boolean
 }
@@ -32,11 +36,14 @@ export type ListInput = ListRequest & CountInput
 const path = z.string().max(LIST_LIMITS.path)
 const wholeNumber = (min: number, max: number): z.ZodNumber => z.number().int().min(min).max(max)
 
+// a text the database cannot hold stands in no number, and asking it would be an error there
+const search = z.string().max(LIST_LIMITS.search).refine(isStorable)
+
 const COUNTED = {
   filter: z.unknown().optional(),
-  // a text the database cannot hold stands in no number, and asking it would be an error there
-  search: z.string().max(LIST_LIMITS.search).refine(isStorable).optional(),
+  search: search.optional(),
   view: z.string().max(LIST_LIMITS.view).optional(),
+  saved: z.string().max(LIST_LIMITS.view).optional(),
   deleted: z.boolean().default(false),
 }
 // Strict: a mistyped `filter` would otherwise give every record, and nobody would see that it did.
@@ -52,6 +59,20 @@ const listSchema = z.strictObject({
   limit: wholeNumber(1, LIST_LIMITS.limit).default(USUAL_LIMIT),
 })
 
+/**
+ * `for`: what may be written into a field is another question, whose answer comes with the writing of links; it is
+ * asked for by name already, so that nobody takes one for the other. A list or the names of some, not both.
+ */
+const optionsSchema = z
+  .strictObject({
+    field: path,
+    for: z.literal('filter'),
+    search: search.optional(),
+    ids: z.array(z.uuid()).min(1).max(LIMITS.filter.list).optional(),
+    limit: wholeNumber(1, LIST_LIMITS.options).default(LIST_LIMITS.options),
+  })
+  .refine(({ search: text, ids }) => text === undefined || ids === undefined, { path: ['ids'] })
+
 /** `T` has no word about what is wrong but the name of the part; a part nobody knows has none. */
 function validate<T>(schema: z.ZodType<T>, body: unknown): Validated<T> {
   const parsed = schema.safeParse(body, { reportInput: false })
@@ -65,5 +86,7 @@ function validate<T>(schema: z.ZodType<T>, body: unknown): Validated<T> {
 
 export const validateCount = (body: Record<string, unknown>): Validated<CountInput> =>
   validate(countSchema, body)
+export const validateOptions = (body: Record<string, unknown>): Validated<OptionsRequest> =>
+  validate(optionsSchema, body)
 export const validateList = (body: Record<string, unknown>): Validated<ListInput> =>
   validate(listSchema, body)

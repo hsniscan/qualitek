@@ -9,7 +9,7 @@
  * | gt, gte, lt, lte, contains | false   | one of them                                   |
  *
  * A comparison with an empty value (a setting or a field without one) is `is null` for is, is_not and in, and false for
- * the rest. A value this record alone does not tell is unknown, and so is every condition whose answer hangs on it.
+ * the rest; nothing is `in` a list, or a setting that is one, with nothing in it. A value this record alone does not tell is unknown, and so is every condition whose answer hangs on it.
  *
  * What a value is, its field says and not how it looks: a text that reads like a moment is a text. A stored value of
  * another type, left from an older definition, counts as none.

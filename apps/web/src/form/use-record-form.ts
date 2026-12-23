@@ -118,8 +118,10 @@ export function useRecordForm(
       .map((field) => [keyOf(field), field.code] as const)
       .filter(([key]) => known.has(key))
     const isClosed = fields.some((field) => field.code === 'closed_to_you')
-    // the values are marked only if they stand here
-    const notHere = fields.length > 0 && here.length === 0 ? 'not_saved' : code
+    // the values are marked only if they stand here; that a number is taken is true wherever it comes from,
+    // and trying the same again would not help
+    const isElsewhere = fields.length > 0 && here.length === 0
+    const notHere = isElsewhere && code !== 'key_taken' ? 'not_saved' : code
     const failure = isClosed ? 'closed_to_you' : notHere
     setEntered((last) => ({ ...last, refused: new Map(here), failure }))
     // it stays so: a later refusal says nothing about the attempt before it

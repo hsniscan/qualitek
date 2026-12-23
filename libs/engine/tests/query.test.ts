@@ -153,6 +153,13 @@ describe('queryPath', () => {
     }
   })
 
+  it('a place of a link without numbers is not asked past it either, whatever follows', () => {
+    for (const path of ['jobs[1].origin.job_no', 'jobs[1].cost', 'jobs[1].origin.origin']) {
+      expect(steps(owner, 'sheet', path.replace('[1]', '')), path).not.toBeNull()
+      expect(steps(owner, 'sheet', path), path).toBeNull()
+    }
+  })
+
   it('a path goes through four links and no further', () => {
     const through = (links: number, rest = ''): string =>
       `${Array.from({ length: links }, () => 'origin').join('.')}${rest}`

@@ -150,10 +150,12 @@ export async function flush(): Promise<void> {
 export interface MountOptions {
   readonly path?: string
   readonly languages?: readonly string[] | undefined
+  /** What the entry of the history holds, as after a reload. */
+  readonly state?: unknown
 }
 
 export async function mountApp(api: FakeApi, options: MountOptions = {}): Promise<void> {
-  window.history.replaceState(null, '', options.path ?? '/')
+  window.history.replaceState(options.state ?? null, '', options.path ?? '/')
   const apiClient = createApiClient({ fetchFn: api.fetchFn })
   const client = createAuthClient(apiClient)
   const boot = startSession(client)

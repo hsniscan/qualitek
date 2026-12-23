@@ -52,6 +52,11 @@ export interface Session {
   readonly signedIn: (user: AuthUser) => void
   /** Returns the error when the server could not end the session; the user stays signed in. */
   readonly signOut: () => Promise<ApiError | null>
+  /**
+   * Asks who the cookie belongs to now, and switches to that person: an answer has shown that it is
+   * somebody else, though nobody has come back to this tab (two windows side by side).
+   */
+  readonly confirmPerson: () => Promise<void>
   /** Asks again who is signed in, when that could not be read; otherwise does nothing. */
   readonly recheck: () => Promise<void>
 }
@@ -114,6 +119,18 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
   // listener above ends it), or another tab may have signed in as someone else. Then this tab
   // switches to that person; App keys the signed-in pages by user id, so nothing loaded for the
   // previous person stays on screen.
+  const switchTo = useCallback((user: AuthUser): void => {
+    setState((previous) =>
+      previous.kind === 'signedIn' && previous.user.id !== user.id
+        ? { kind: 'signedIn', user }
+        : previous,
+    )
+  }, [])
+  const confirmPerson = useCallback(async (): Promise<void> => {
+    const asked = changes.current
+    const me = await client.me()
+    if (me.ok && asked === changes.current) switchTo(me.data)
+  }, [client, switchTo])
   const signedInNow = state.kind === 'signedIn'
   useEffect(() => {
     if (!signedInNow) return undefined
@@ -121,13 +138,7 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
     const recheck = (): void => {
       if (document.visibilityState !== 'visible') return
       void client.me().then((result) => {
-        if (!active || !result.ok) return
-        const user = result.data
-        setState((previous) =>
-          previous.kind === 'signedIn' && previous.user.id !== user.id
-            ? { kind: 'signedIn', user }
-            : previous,
-        )
+        if (active && result.ok) switchTo(result.data)
       })
     }
     document.addEventListener('visibilitychange', recheck)
@@ -135,7 +146,7 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
       active = false
       document.removeEventListener('visibilitychange', recheck)
     }
-  }, [client, signedInNow])
+  }, [client, signedInNow, switchTo])
 
   const signedIn = useCallback((user: AuthUser) => {
     setState({ kind: 'signedIn', user })
@@ -164,5 +175,5 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
     setState((previous) => (previous.kind === 'signedOut' ? stateOf(me) : previous))
   }, [client, unread])
 
-  return { state, registrationEnabled, formClient, signedIn, signOut, recheck }
+  return { state, registrationEnabled, formClient, signedIn, signOut, confirmPerson, recheck }
 }

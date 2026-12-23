@@ -6,6 +6,7 @@ import type { Hono } from 'hono'
 import { createKysely, runInProjectScope } from '@qualitek/db/query'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type {
+  OptionsAsked,
   PageAsked,
   ReadRecord,
   RecordCell,
@@ -14,7 +15,7 @@ import type {
 import { loadCatalog } from '../packages/catalog.ts'
 import { packagesDeps } from '../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
-import { call } from '../test-support/fakes.ts'
+import { call, captureLogger } from '../test-support/fakes.ts'
 import { failure, installed, ownedProject } from '../test-support/installs.ts'
 import {
   dataOf,
@@ -27,6 +28,11 @@ import {
 } from '../test-support/people-db.ts'
 import { asOwner } from '../test-support/projects.ts'
 import { pausingPool } from '../test-support/waiting.ts'
+
+const invalidPart = (field: string): readonly [number, unknown] => [
+  400,
+  failure('validation_failed', { fields: [{ field, rule: 'invalid' }] }),
+]
 
 let h: DbHarness | undefined
 const harness = (): DbHarness => {
@@ -376,10 +382,15 @@ describe('the weld log', () => {
       ...[400, failure('invalid_filter', { path: 'size_inch' })],
     ])
     // the welds of a report are not numbered: a place would tell of those of the others before ours
-    for (const rest of ['query', 'count'])
-      expect(
-        await refusal(sub, `ndt_report/${rest}`, { filter: { field: 'welds[5]', is_not: null } }),
-      ).toEqual([400, failure('unknown_field')])
+    for (const field of ['welds[5]', 'welds[5].weld_no', 'welds[5].repair_of.weld_no'])
+      for (const [rest, body] of [
+        ...[['query', { filter: { field, is_not: null } }] as const],
+        ...[['count', { filter: { field, is_not: null } }] as const],
+        ...[['query', { sort: [{ field }] }] as const, ['query', { columns: [field] }] as const],
+      ])
+        expect(await refusal(sub, `ndt_report/${rest}`, body), field).toEqual([
+          ...[400, failure('unknown_field')],
+        ])
     const none = [404, failure('not_found')]
     expect(await refusal(sub, 'no_such_type/query', {})).toEqual(none)
     expect(await refusal(await ownedProject(app), 'weld/query', {})).toEqual(none)
@@ -418,6 +429,30 @@ describe('the weld log', () => {
     // the steps do not run yet: no weld is at one, so the list of those not sent has them all
     expect((await noes('fitup_submit_grid')).toSorted()).toEqual(['W01', 'W02', 'W09'])
     expect(await noes('weld_submit_grid')).toEqual([])
+  })
+
+  it('has the ready filter that is asked for by its id, and one answer for all that are not there', async () => {
+    const { tag } = await made()
+    const view = 'weld_log_grid'
+    const { saved } = await dataOf(sub.page.view(place.projectId, view))
+    const [welded] = saved
+    if (welded === undefined) throw new Error('the weld log has no ready filter')
+    expect(saved).toHaveLength(1)
+    await add({
+      ...{ type: 'weld', key: `ISO-${tag}-1||W09`, party: parties.us, by: sub },
+      data: { weld_no: 'W09', company: parties.us },
+    })
+    expect(await count(sub, { view, search: tag })).toBe(3)
+    expect(await count(sub, { view, search: tag, saved: welded.id })).toBe(2)
+    const { rows } = await list(sub, { view, search: tag, saved: welded.id, columns: ['weld_no'] })
+    expect(rows.map(({ values }) => values['weld_no']).toSorted()).toEqual(['W01', 'W02'])
+    // the other one of the definition waits for the results of tests, which nobody works out yet
+    for (const path of ['weld/query', 'weld/count'])
+      for (const body of [
+        ...[{ view, saved: 'no_such_filter' }, { view, saved: '1' }, { saved: welded.id }],
+        { view: 'penalty_welds_grid', saved: welded.id },
+      ])
+        expect(await refusal(sub, path, body)).toEqual([400, failure('unknown_filter')])
   })
 
   it('has no rows for a table of other records, of steps or of nobody', async () => {
@@ -464,6 +499,88 @@ describe('the weld log', () => {
       await zone('Europe/Istanbul')
     }
   })
+})
+
+describe('what a filter can be set to', () => {
+  const ask = async (
+    { page }: Pick<Person, 'page'>,
+    asked: OptionsAsked,
+  ): Promise<readonly string[]> => {
+    const { options } = await dataOf(page.options(place.projectId, 'weld', asked))
+    return options.map(({ id }) => id)
+  }
+
+  it('are the records, the companies and the people the person sees', async () => {
+    const tag = randomUUID().slice(0, 8).toUpperCase()
+    const ours = await add({ type: 'isometric', key: `ISO-${tag}-1`, party: parties.us })
+    const theirs = await add({ type: 'isometric', key: `ISO-${tag}-2`, party: parties.them })
+    const mine = await add({ type: 'welder', key: `K-${tag}`, party: parties.us })
+    const other = await add({ type: 'welder', key: `K-${tag}X`, party: parties.them })
+    expect(await ask(inspector, { field: 'iso', search: tag })).toEqual([ours, theirs])
+    expect(await ask(sub, { field: 'iso', search: tag })).toEqual([ours])
+    expect(await ask(sub, { field: 'iso', ids: [ours, theirs, randomUUID()] })).toEqual([ours])
+    expect(await ask(sub, { field: 'welders', ids: [mine, other] })).toEqual([mine])
+
+    const companies = await ask(inspector, { field: 'company', search: '' })
+    expect(companies.toSorted()).toEqual(Object.values(parties).toSorted())
+    expect(await ask(sub, { field: 'company', search: '' })).toEqual([parties.us])
+    expect(await ask(sub, { field: 'created_by', search: '' })).toEqual([sub.user.id])
+    const people = await ask(inspector, { field: 'created_by', search: '' })
+    expect(people).toEqual(expect.arrayContaining([sub.user.id, rival.user.id, inspector.user.id]))
+  })
+
+  it('come with the stamp of the rights they were asked with, and say nothing of the rest', async () => {
+    const { stamp } = await dataOf(sub.page.view(place.projectId, 'weld_log_grid'))
+    const found = await dataOf(
+      sub.page.options(place.projectId, 'weld', { field: 'company', ids: [parties.them] }),
+    )
+    expect(found).toEqual({ options: [], hasMore: false, stamp })
+  })
+
+  it.each<[string, object, readonly [number, unknown]]>([
+    ['a field nobody has', { field: 'nowhere' }, [400, failure('unknown_field')]],
+    [
+      'a choice: the definition of the table has its options',
+      ...([{ field: 'area' }, [400, failure('not_filterable', { path: 'area' })]] as const),
+    ],
+    ['what may be written', { field: 'iso', for: 'write' }, invalidPart('for')],
+    ['more than a page', { field: 'iso', limit: 51 }, invalidPart('limit')],
+    ['an id that is none', { field: 'iso', ids: ['1'] }, invalidPart('ids')],
+    ['nobody', { field: 'iso', ids: [] }, invalidPart('ids')],
+    ['a name and ids', { field: 'iso', search: '1', ids: [randomUUID()] }, invalidPart('ids')],
+  ])('refuses %s', async (_what, body, answer) => {
+    const res = await call(app, `/api/projects/${place.projectId}/records/weld/options`, {
+      ...{ cookie: sub.user.cookie, body: { for: 'filter', ...body } },
+    })
+    expect([res.status, await res.json()]).toEqual(answer)
+  })
+})
+
+it('what is looked for stands in no line of the log', async () => {
+  const log = captureLogger()
+  const { app: logged } = harness().app({
+    packages: packagesDeps(loadCatalog()),
+    logger: log.logger,
+  })
+  const words = [`ARANAN-${randomUUID()}`, parties.them, 'yazılan metin']
+  const [search = '', company = '', text = ''] = words
+  const filter = {
+    all: [
+      { field: 'company', in: [company] },
+      { field: 'weld_no', contains: text },
+    ],
+  }
+  for (const [rest, body, status] of [
+    ['query', { search, filter }, 200],
+    ['count', { search, filter }, 200],
+    ['options', { field: 'iso', for: 'filter', search }, 200],
+    ['query', { search, filter: { field: text, is: company } }, 400],
+    ['count', { search, filter, saved: 'no_such_filter' }, 400],
+  ] as const) {
+    const at = `/api/projects/${place.projectId}/records/weld/${rest}`
+    expect((await call(logged, at, { cookie: sub.user.cookie, body })).status).toBe(status)
+  }
+  for (const word of words) expect(log.text()).not.toContain(word)
 })
 
 describe('a record that goes to another company while it is read', () => {

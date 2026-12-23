@@ -75,13 +75,20 @@ function operand(value: JsonValue, as: ReadAs, { settings, asOf }: ConditionPlac
   return fixed(value, as)
 }
 
-/** A setting that is a list stands for each of its values; one with nothing in it has no value. */
-function operandsOf(value: JsonValue, as: ReadAs, place: ConditionPlace): readonly Operand[] {
+/**
+ * A setting that is a list stands for each of its values. Nobody is `in` one with nothing in it: whoever empties the
+ * list means none, and not the records without a value. Compared with as a whole it has no value.
+ */
+function operandsOf(
+  value: JsonValue,
+  as: ReadAs,
+  place: ConditionPlace,
+  op: FieldOp,
+): readonly Operand[] {
   const one = operand(value, as, place)
   if (one.is !== 'fixed' || !isArray(one.value)) return [one]
-  return one.value.length === 0
-    ? [{ is: 'fixed', value: null }]
-    : one.value.map((each) => fixed(each, as))
+  if (one.value.length === 0) return op === 'in' ? [] : [{ is: 'fixed', value: null }]
+  return one.value.map((each) => fixed(each, as))
 }
 
 function fieldCondition(c: JsonObject, place: ConditionPlace): Condition {
@@ -95,7 +102,7 @@ function fieldCondition(c: JsonObject, place: ConditionPlace): Condition {
   const value = get(c, op) ?? null
   // a list of values, or the setting that is one
   const values = op === 'in' && Array.isArray(value) ? arr(value) : [value]
-  return { op, path, as, to: values.flatMap((x) => operandsOf(x, as, place)) }
+  return { op, path, as, to: values.flatMap((x) => operandsOf(x, as, place, op)) }
 }
 
 /** The condition of a definition that has passed the validator; what this engine cannot decide is 'unknown'. */

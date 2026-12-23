@@ -1,18 +1,27 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { ListedRecord, RecordsClient } from '../api/records-client.ts'
 import type { TableView } from '../api/views-client.ts'
+import { filterOf, type TableQuery } from '../grid/filters/query.ts'
+import type { AskOptions } from '../grid/filters/types.ts'
 import type { GridRow, RowSource } from '../grid/types.ts'
+import { filterFields } from './kept-query.ts'
 import { askPatiently } from './patience.ts'
+import { createLane } from './request-lane.ts'
 
 /** Answers that say the definition on screen is not the one the server has for this person now. */
 const OUTDATED: ReadonlySet<ErrorCode> = new Set([
   'unknown_field',
   'not_sortable',
+  'not_filterable',
+  'unknown_filter',
   'not_found',
   'forbidden',
 ])
 
-export interface TableSourceOptions {
+/** Lists on their way at the same time: that of the filter before, and that of the one now. */
+const LISTS = 2
+
+export interface TableReaderOptions {
   readonly records: RecordsClient
   readonly projectId: string
   readonly view: TableView
@@ -24,42 +33,100 @@ export interface TableSourceOptions {
   readonly onOutdated: () => void
 }
 
-const rowOf = ({ id, version, key, values, closed }: ListedRecord): GridRow => ({
+export interface TableReader {
+  /** The rows and the number of one question. The one that was asked last is the one on screen. */
+  readonly source: (query: TableQuery) => RowSource
+  readonly options: AskOptions
+}
+
+const rowOf = ({ id, version, key, values, closed, oldKey }: ListedRecord): GridRow => ({
   ...{ id, version, values, closed },
   key: key ?? '',
+  ...(oldKey === undefined ? {} : { oldKey }),
 })
 
 /** For what must not reach the screen any more, not even as a failure: the table is being taken away. */
 const never = <T>(): Promise<T> => new Promise(() => undefined)
 
-/** The rows of a table and their number, from the server. */
-export function tableSource(options: TableSourceOptions): RowSource {
+/** Reads what a table shows from the server. */
+export function tableReader(options: TableReaderOptions): TableReader {
   const { records, projectId, view, isOpen, onRows, onOutdated } = options
   const { id, recordType, stamp } = view
   const columns = view.columns.map(({ path }) => path)
-  const sort = view.sort.map(({ path, desc = false }) => ({ field: path, desc }))
+  const fields = filterFields(view)
+  const [lists, others] = [createLane(LISTS), createLane(1)]
+  let newest: symbol | null = null
+  let newestOptions: symbol | null = null
 
+  /** `T` as long as it is wanted and was read with the rights the table was drawn with. */
   async function answerOf<T extends { readonly stamp: string }>(
-    ask: () => Promise<ApiResult<T>>,
+    ask: () => Promise<ApiResult<T> | null>,
+    isWanted: () => boolean,
   ): Promise<ApiResult<T>> {
-    const result = await askPatiently(ask, isOpen)
+    const result = await askPatiently(ask, isWanted)
     if (result === null) return never()
     if (result.ok ? result.data.stamp === stamp : !OUTDATED.has(result.error.code)) return result
     onOutdated()
     return never()
   }
 
+  function source(query: TableQuery): RowSource {
+    const me = Symbol('source')
+    // Not when it is made: a list that was made and never shown must not put out the one on screen.
+    let isStarted = false
+    const start = (): void => {
+      if (!isStarted) newest = me
+      isStarted = true
+    }
+    const isWanted = (): boolean => isOpen() && newest === me
+    const filter = filterOf(fields, query)
+    const asked = {
+      view: id,
+      ...(query.saved === null ? {} : { saved: query.saved }),
+      ...(query.search === '' ? {} : { search: query.search }),
+      ...(filter === undefined ? {} : { filter }),
+    }
+    const order = query.sort === null ? view.sort : [query.sort]
+    const sort = order.map(({ path, desc = false }) => ({ field: path, desc }))
+    return {
+      rows: async ({ offset, limit }) => {
+        start()
+        const page = { ...asked, columns, sort, offset, limit }
+        const result = await answerOf(
+          () => lists.run(() => records.records(projectId, recordType, page), { isWanted }),
+          isWanted,
+        )
+        if (!result.ok) return result.error.code === 'service_busy' ? 'busy' : null
+        onRows()
+        return { rows: result.data.rows.map(rowOf), hasMore: result.data.hasMore }
+      },
+      count: async () => {
+        start()
+        const result = await answerOf(
+          () => others.run(() => records.recordCount(projectId, recordType, asked), { isWanted }),
+          isWanted,
+        )
+        return result.ok ? result.data.count : null
+      },
+    }
+  }
+
   return {
-    rows: async ({ offset, limit }) => {
-      const asked = { view: id, columns, sort, offset, limit }
-      const result = await answerOf(() => records.records(projectId, recordType, asked))
-      if (!result.ok) return result.error.code === 'service_busy' ? 'busy' : null
-      onRows()
-      return { rows: result.data.rows.map(rowOf), hasMore: result.data.hasMore }
-    },
-    count: async () => {
-      const result = await answerOf(() => records.recordCount(projectId, recordType, { view: id }))
-      return result.ok ? result.data.count : null
+    source,
+    options: async (asked) => {
+      const me = Symbol('options')
+      // A name that is still missing is asked for beside what is typed: only a list puts out the one before.
+      const isList = 'search' in asked
+      if (isList) newestOptions = me
+      const isWanted = (): boolean => isOpen() && (!isList || newestOptions === me)
+      const turn = { isWanted, first: true }
+      const result = await answerOf(
+        () => others.run(() => records.options(projectId, recordType, asked), turn),
+        isWanted,
+      )
+      if (!result.ok) return null
+      const { options: found, hasMore } = result.data
+      return { options: found, hasMore }
     },
   }
 }

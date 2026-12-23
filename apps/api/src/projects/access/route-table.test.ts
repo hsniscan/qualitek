@@ -95,6 +95,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'GET /records/:type/:id': read('record read'),
   'POST /records/:type/query': read('record read'),
   'POST /records/:type/count': read('record read'),
+  'POST /records/:type/options': read('record read'),
   'POST /records/:type/create': writeRecords('record create'),
   'POST /records/:type/batch': writeRecords(
     'records',
@@ -342,6 +343,7 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'GET /records/:type/:id': [undefined, 'from record r'],
   'POST /records/:type/query': [{}, 'from record r'],
   'POST /records/:type/count': [{}, 'from record r'],
+  'POST /records/:type/options': [{ field: 'sample_owner', for: 'filter' }, 'from party p'],
   'POST /records/:type/create': [{ ...OPENING, ...NEW_RECORD }, CLAIMED],
   'POST /records/:type/batch': [{ ...OPENING, items: [{ op: 'create', ...NEW_RECORD }] }, CLAIMED],
   'POST /roles/change': [ROLE_CHANGE, `p.id = $2::uuid`],
@@ -393,8 +395,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, ALLOWED[access]?.includes(person) === true] as const,
     ),
   )
-  it('covers twenty routes and five people', () => {
-    expect(cases).toHaveLength(100)
+  it('covers twenty-one routes and five people', () => {
+    expect(cases).toHaveLength(105)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

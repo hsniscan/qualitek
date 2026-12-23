@@ -9,7 +9,7 @@ import type { ReadAs } from '../../src/records/model/types.ts'
 import { CLOCK, create, f, thingWith, told, update } from './made-up.ts'
 
 const place = {
-  settings: { limit: { value: 5 }, list: { value: ['a', 'b'] } },
+  settings: { limit: { value: 5 }, list: { value: ['a', 'b'] }, bare: { value: [] } },
   siblings: new Set(['near']),
   asOf: (path: string): ReadAs => TYPES[path] ?? 'text',
 }
@@ -193,6 +193,11 @@ describe('what it is compared with', () => {
     expect(asks('num', 'gt', 'settings.limit')).toBe(false)
     expect(asks('many', 'in', 'settings.list')).toBe(true)
     expect(asks('text', 'in', 'settings.list')).toBe(false)
+    // a list somebody emptied means none: not those without a value either
+    for (const field of ['text', 'many', 'empty', 'none', 'nowhere']) {
+      expect(asks(field, 'in', 'settings.bare'), field).toBe(false)
+      expect(decide({ not: { field, in: 'settings.bare' } }), field).toBe(true)
+    }
     expect(asks('day', 'is', 'today')).toBe(true)
     expect(asks('day', 'lt', 'today')).toBe(false)
     expect(asks('num', 'is', 'this.other')).toBe(true)

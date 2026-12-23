@@ -50,6 +50,26 @@ describe('a record', () => {
   })
 })
 
+describe('what a filter can be set to', () => {
+  it('is asked for by a part of the name or by ids, and read as it was sent', async () => {
+    const key = `POST /api/projects/${PROJECT_1}/records/sample_thing/options`
+    const sent = { options: [{ id: ID, label: 'S-1' }], hasMore: false, stamp: 's' }
+    const api = fakeApi({ [key]: ok(sent) })
+    const client = createRecordsClient(createApiClient({ fetchFn: api.fetchFn }))
+    for (const asked of [
+      { field: 'owner', search: 'S' },
+      { field: 'owner', ids: [ID] },
+    ])
+      expect(await client.options(PROJECT_1, 'sample_thing', asked)).toEqual({
+        ...{ ok: true, data: sent },
+      })
+    expect(api.calledWith(key).map(({ body }) => body)).toEqual([
+      { field: 'owner', search: 'S', for: 'filter' },
+      { field: 'owner', ids: [ID], for: 'filter' },
+    ])
+  })
+})
+
 describe('a page of records', () => {
   const under = `POST /api/projects/${PROJECT_1}/records/sample_thing`
   const row = { ...record, oldKey: ['S-0', { other: true }] }

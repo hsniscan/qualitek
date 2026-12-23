@@ -169,6 +169,7 @@ export function App(props: AppProps): ReactElement {
         user={state.user}
         page={page}
         onSignOut={session.signOut}
+        onOtherPerson={session.confirmPerson}
       />
     )
   }
@@ -234,6 +235,7 @@ interface SignedInProps extends AppProps {
   readonly user: AuthUser
   readonly page: Page
   readonly onSignOut: () => Promise<ApiError | null>
+  readonly onOtherPerson: () => Promise<void>
 }
 
 /** An address whose id cannot be one: said without asking the server. */
@@ -289,6 +291,7 @@ function SignedIn(props: SignedInProps): ReactElement {
       <ProjectArea
         key={page.projectId}
         {...{ t, user, page, projects, people, roles, views, records, store, arrival, onSignOut }}
+        onOtherPerson={props.onOtherPerson}
         onArrive={setArrival}
         onArrived={forgetArrival}
       />

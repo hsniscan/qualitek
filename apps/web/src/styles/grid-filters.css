@@ -1,0 +1,269 @@
+/* The search and the filters over a record table (grid/filters/; decision 0021, section 3). The row
+   itself, with "Sütuna git" at its end, is in grid.css. */
+
+.grid-filters {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.filter-search {
+  flex: none;
+  width: 228px;
+}
+
+.filter-search.has-trailing input {
+  padding-right: var(--control-height);
+}
+
+.filter-search-clear,
+.filter-panel-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-2);
+  cursor: pointer;
+}
+
+.filter-search-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.filter-search-clear .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.filter-popup {
+  position: relative;
+  min-width: 0;
+}
+
+.filter-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 280px;
+  padding: 0 var(--space-3);
+}
+
+.filter-button .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-2);
+}
+
+.filter-button-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Said by the words as well: "Company: …". */
+.button-secondary.filter-set {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+  color: var(--color-accent);
+}
+
+.filter-box {
+  gap: var(--space-2);
+  width: min(320px, calc(100vw - 2 * var(--space-4)));
+}
+
+.filter-box.is-at-end {
+  right: 0;
+  left: auto;
+}
+
+.filter-options {
+  max-height: clamp(132px, calc(100dvh - 380px), 400px);
+  overflow-y: auto;
+}
+
+.filter-option {
+  padding: var(--space-1) var(--space-1);
+  border-radius: var(--radius-tag);
+  overflow-wrap: anywhere;
+}
+
+.filter-option:hover {
+  background: var(--color-subtle);
+}
+
+.filter-detail {
+  margin-left: var(--space-2);
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.filter-other {
+  width: 100%;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.filter-label {
+  display: block;
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.filter-ends {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.filter-end,
+.filter-end input {
+  min-width: 0;
+}
+
+.filter-wrong {
+  margin: var(--space-1) 0 0;
+  color: var(--color-error);
+  font-size: var(--text-sm);
+}
+
+.filter-clear-one {
+  align-self: start;
+}
+
+/* ---- A small screen: one button, and a panel of the whole window ---- */
+.filter-panel {
+  flex-direction: column;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.filter-panel[open] {
+  display: flex;
+}
+
+.filter-panel-head,
+.filter-panel-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.filter-panel-head {
+  justify-content: space-between;
+  border-bottom: var(--line);
+}
+
+.filter-panel-head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.filter-panel-foot {
+  flex-wrap: wrap;
+  border-top: var(--line);
+}
+
+.filter-panel-foot > button {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.filter-panel-body {
+  flex: 1 1 0;
+  overflow-y: auto;
+}
+
+.filter-section {
+  border-bottom: var(--line);
+}
+
+.filter-section h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.filter-section-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.filter-section-button:focus-visible {
+  outline-offset: -3px;
+}
+
+.filter-section-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-accent);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-section-button .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.filter-section-button[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+
+.filter-section-body {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.filter-section-body .filter-options {
+  max-height: none;
+}
+
+/* The search has a line of its own; the two buttons share the next one. */
+@media (width < 700px) {
+  .grid-filters.is-small {
+    display: contents;
+  }
+
+  .is-small > .filter-search {
+    flex: 1 0 100%;
+  }
+}
+
+/* System colours replace backgrounds: the edge says that it is set. */
+@media (forced-colors: active) {
+  .button-secondary.filter-set {
+    border-color: Highlight;
+  }
+}

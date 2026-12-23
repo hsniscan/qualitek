@@ -13,7 +13,7 @@ import { labelText } from '../ui/show.ts'
 import { ModuleTabs } from './ModuleTabs.tsx'
 import { hasScreen } from './ready-views.ts'
 import { TableScreen } from './TableScreen.tsx'
-import type { TableClients } from './use-table.ts'
+import type { TableClients, TableOwner } from './use-table.ts'
 
 /** Missing and closed to the person look the same (decision 0017, section 2); the menu stays. */
 function ModuleNotFound({ t }: { readonly t: Translate }): ReactElement {
@@ -77,11 +77,14 @@ export interface ModulePageProps {
   readonly module: MenuModule | undefined
   /** The tab of the address; null for the one the module opens with. */
   readonly viewId: string | null
+  /** As in TableScreenProps. */
+  readonly onRights: TableOwner['onRights']
+  readonly onOtherPerson: TableOwner['onOtherPerson']
 }
 
 /** One module: its name and tabs, and the view that is open. The definition says all of it. */
 export function ModulePage(props: ModulePageProps): ReactElement {
-  const { t, locale, clients, projectId, person, module, viewId } = props
+  const { t, locale, clients, projectId, person, module, viewId, onRights, onOtherPerson } = props
   const view =
     module === undefined || viewId === null
       ? module && firstView(module, hasScreen)
@@ -119,7 +122,7 @@ export function ModulePage(props: ModulePageProps): ReactElement {
       {isReady ? (
         <TableScreen
           key={view.id}
-          {...{ t, locale, clients, projectId, person, description }}
+          {...{ t, locale, clients, projectId, person, description, onRights, onOtherPerson }}
           viewId={view.id}
         />
       ) : (

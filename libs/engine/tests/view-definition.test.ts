@@ -350,6 +350,11 @@ describe('what does not work yet', () => {
     expect(shown(withJobView({ where: STEPS })).waits).toBe('steps')
     expect(shown(withJobView({ where: { not: { all: [STEPS] } } })).waits).toBe('steps')
     expect(shown(withJobView({ where: { field: 'cost', gt: 1 } })).waits).toBeNull()
+    // what is worked out or gathered is empty on every record: the list is not what it says it is
+    for (const field of ['double_cost', 'call_count', 'origin.double_cost'])
+      expect(shown(withJobView({ where: { field, gt: 1 } })).waits, field).toBe('computed')
+    const both = { any: [{ field: 'call_count', gt: 1 }, STEPS] }
+    expect(shown(withJobView({ where: both })).waits).toBe('steps')
     const rules = shown(BASE, ['reader'], { view: 'rule_table' })
     expect(rules).toMatchObject({ waits: 'rules', appliesTo: [named('job'), named('doc type')] })
     const none = change(BASE, { at: ['rules'], set: [{ ...RULE_FOR_JOBS, lookup: undefined }] })
@@ -376,6 +381,10 @@ describe('what does not work yet', () => {
     expect([steps.waits, columnIn(steps, 'call_count').later]).toEqual([null, 'computed'])
     const computed = shown(asks, ['reader'], { runs: { ...RUNS, computed: true } })
     expect([computed.waits, columnIn(computed, 'job_state').later]).toEqual(['steps', 'steps'])
+    const counted = withJobView({ where: { any: [{ field: 'call_count', gt: 1 }, STEPS] } })
+    const waits = (runs: typeof RUNS): unknown => shown(counted, ['reader'], { runs }).waits
+    expect(waits({ ...RUNS, steps: true })).toBe('computed')
+    expect(waits({ ...RUNS, steps: true, computed: true })).toBeNull()
     const rules = { view: 'rule_table', runs: { ...RUNS, rules: true } }
     const running = shown(BASE, ['reader'], rules)
     expect(running.waits).toBeNull()

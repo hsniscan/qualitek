@@ -259,6 +259,16 @@ describe('saving', () => {
     expect(host().querySelector('.form-foot [role="alert"]')?.textContent).toBe(formTr.not_saved)
   })
 
+  it('says that the number is taken also where the number is given by itself and has no box', async () => {
+    server.answers = [refuse('key_taken', [{ path: 'given_no', code: 'key_taken' }])]
+    open()
+    type(box('KR'), '10')
+    await click(button('Kaydet'))
+    expect(host().querySelector('.form-foot [role="alert"]')?.textContent).toBe(
+      'Bu numara kullanılıyor.',
+    )
+  })
+
   it('empties the window for the next one, which is another record', async () => {
     open()
     await click(tick('KT'))

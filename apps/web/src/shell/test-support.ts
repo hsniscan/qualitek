@@ -46,18 +46,25 @@ export interface OpenShellOptions {
   readonly locale?: Locale
   readonly name?: string
   readonly routes?: Readonly<Record<string, Handler>>
+  readonly state?: unknown
 }
 
 export async function openShell(
   answer: ProjectAnswer | Handler,
-  { path = SETTINGS, locale = 'tr', name = user.displayName, routes = {} }: OpenShellOptions = {},
+  {
+    path = SETTINGS,
+    locale = 'tr',
+    name = user.displayName,
+    routes = {},
+    state,
+  }: OpenShellOptions = {},
 ): Promise<FakeApi> {
   const api = fakeApi({
     'GET /api/auth/me': ok({ user: { ...user, locale, displayName: name } }),
     [PROJECT]: typeof answer === 'function' ? answer : ok(answer),
     ...routes,
   })
-  await mountApp(api, { path })
+  await mountApp(api, { path, state })
   return api
 }
 

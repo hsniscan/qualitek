@@ -185,6 +185,9 @@ test('an open tab follows a changed role, and closes for somebody taken out of t
   await expect(link(menu(open), 'Özet')).toBeVisible()
   await expectPage(open, 'Weld log')
 
+  // Not over the table: coming back it asks for its rows as well, and which refusal comes first is chance.
+  await link(menu(open), 'Proje ayarları').click()
+  await expectPage(open, 'Proje ayarları')
   await button(theirs, 'Projeden çıkar').click()
   await confirm(page, 'Can Deneme projeden çıkarılsın mı?', 'Projeden çıkar')
   guest.expectRefusal('404 GET /api/projects/:id')

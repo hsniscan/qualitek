@@ -32,15 +32,32 @@ interface CellProps {
   readonly before: number
   readonly active: boolean
   readonly cellRef: Ref<HTMLDivElement> | undefined
+  /** The last of the frozen columns: with those before it, it says which record this is. */
+  readonly isNumber: boolean
+}
+
+/** The number a record was found by when that is no longer its own: the parts that are others now. */
+function oldKeyText(key: string, old: NonNullable<GridRow['oldKey']>, t: CellContext['t']): string {
+  const now = key.split(' / ')
+  const parts = old.map((part) => (typeof part === 'string' ? part : t('grid_old_key_other')))
+  const others = parts.filter((part) => !now.includes(part))
+  return t('grid_old_key', { key: (others.length === 0 ? parts : others).join(' / ') })
 }
 
 function Cell(props: CellProps): ReactElement {
-  const { context, record, column, at, before, active, cellRef } = props
+  const { context, record, column, at, before, active, cellRef, isNumber } = props
   const { t } = context
   const parts = column.parts.map((part) => cellView(record, part, context))
   const only = column.parts.length === 1 ? column.parts[0] : undefined
   const isEmpty = parts.every(({ kind }) => kind === 'empty')
   const isClosed = parts.every(({ kind }) => kind === 'closed')
+  const { oldKey } = record
+  const was = isNumber && oldKey !== undefined ? oldKeyText(record.key, oldKey, t) : null
+  const look = [
+    'grid-cell',
+    ...(isClosed ? ['is-closed'] : []),
+    ...(was === null || only === undefined ? [] : ['has-old-key']),
+  ]
   return (
     <div
       ref={active ? cellRef : undefined}
@@ -50,13 +67,21 @@ function Cell(props: CellProps): ReactElement {
       aria-label={active && isEmpty ? t('grid_empty') : undefined}
       tabIndex={active ? 0 : undefined}
       data-column={at}
-      className={isClosed ? 'grid-cell is-closed' : 'grid-cell'}
+      className={look.join(' ')}
       style={boxOf(column, before)}
     >
       {only === undefined ? (
-        <MergedKey context={context} record={record} column={column} />
+        <MergedKey {...{ context, record, column, was }} />
       ) : (
         <CellContent t={t} view={parts[0] ?? { kind: 'empty' }} />
+      )}
+      {was === null || only === undefined ? null : (
+        <>
+          {' '}
+          <span className="grid-old-key" title={was}>
+            {was}
+          </span>
+        </>
       )}
     </div>
   )
@@ -67,13 +92,18 @@ function MergedKey({
   context,
   record,
   column,
-}: Pick<CellProps, 'context' | 'record' | 'column'>): ReactElement {
+  was,
+}: Pick<CellProps, 'context' | 'record' | 'column'> & {
+  readonly was: string | null
+}): ReactElement {
   const texts = column.parts.map((part) => cellText(cellView(record, part, context), context))
   const under = texts.slice(0, -1).filter((text) => text !== null)
   return (
     <>
       <span className="grid-key">{texts.at(-1)}</span>{' '}
-      <span className="grid-key-detail">{under.join(' / ')}</span>
+      <span className="grid-key-detail">
+        {[under.join(' / '), ...(was === null ? [] : [was])].join(' · ')}
+      </span>
     </>
   )
 }
@@ -101,7 +131,8 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
   const cell = (at: number, before: number): ReactElement | null => {
     const column = columns[at]
     if (record === undefined || column === undefined) return null
-    const own = { context, record, column, at, before, active: at === active, cellRef }
+    const isNumber = at === Math.max(0, frozenCount - 1)
+    const own = { context, record, column, at, before, active: at === active, cellRef, isNumber }
     return <Cell key={column.id} {...own} />
   }
   const drawn = Array.from(

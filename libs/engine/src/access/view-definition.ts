@@ -3,6 +3,7 @@
  * page. What is closed to the person is not there at all: neither its path nor its name, nor that something is
  * missing. The answer is the one a definition without the closed field would give.
  */
+import type { Condition } from '../records/model/condition.ts'
 import type { Label } from './column-names.ts'
 import type { RecordGrant } from './grant.ts'
 import { offeredView } from './menu.ts'
@@ -10,7 +11,7 @@ import { queryPath, showsSteps } from './query.ts'
 import { firstMissing, RUNS } from './readiness.ts'
 import type { Runs } from './readiness.ts'
 import type { Access, Permit } from './types.ts'
-import type { CompiledTable, TableColumn } from './view-compile.ts'
+import type { CompiledTable, SavedFilter, TableColumn } from './view-compile.ts'
 import type { ListOption } from './view-columns.ts'
 
 export interface ViewColumn {
@@ -50,7 +51,7 @@ export interface ViewDefinition {
   readonly saved: readonly { readonly id: string; readonly label: Label }[]
   readonly sort: readonly { readonly path: string; readonly desc?: true }[]
   /** Why the rows are not what the table is for: its own filter, or the rules it feeds, do not run yet. */
-  readonly waits: 'steps' | 'rules' | null
+  readonly waits: 'steps' | 'computed' | 'rules' | null
   /** With 'rules': the records they are for, as far as the person reads them; left out when there is none. */
   readonly appliesTo?: readonly Label[]
 }
@@ -60,7 +61,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 3
+export const ANSWER_FORM = 4
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -143,8 +144,14 @@ function shownColumns(person: Person, all: readonly TableColumn[]): readonly Vie
 
 function waitsOf({ runs }: Person, { needs, appliesTo }: CompiledTable): ViewDefinition['waits'] {
   if (!runs.steps && needs.includes('steps')) return 'steps'
+  // what is not worked out yet is empty on every record: the filter leaves out all of them, or none
+  if (!runs.computed && needs.includes('computed')) return 'computed'
   return appliesTo !== null && !runs.rules ? 'rules' : null
 }
+
+/** A ready filter that asks for what is closed to the person is not named: it would say that the field is there. */
+const isOffered = (person: Person, { paths, needs }: SavedFilter): boolean =>
+  firstMissing(needs, person.runs) === null && paths.every((path) => canFilter(person, path))
 
 function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const columns = shownColumns(person, table.columns)
@@ -156,10 +163,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const kept = others.filter(({ path }) => used.has(path))
   // in the order of what the person sees: that of all columns would tell of a hidden one before them
   const lists = new Set([...columns, ...kept].flatMap(({ list }) => list ?? []))
-  const saved = table.saved.filter(
-    ({ paths, needs }) =>
-      firstMissing(needs, person.runs) === null && paths.every((path) => canFilter(person, path)),
-  )
+  const saved = table.saved.filter((one) => isOffered(person, one))
   const waits = waitsOf(person, table)
   const targets = (waits === 'rules' ? (table.appliesTo ?? []) : []).filter(
     ({ type }) => person.access.record(type, 'read') !== null,
@@ -184,6 +188,22 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
 export function offeredTable(access: Access, viewId: string): CompiledTable | null {
   const table = access.compiled.tables.get(viewId)
   return table === undefined || offeredView(access, viewId) === null ? null : table
+}
+
+/**
+ * What a ready filter of a table asks of its records. Null for one that is closed to the person, that waits for a part
+ * of the program or that is not there: the three are one answer (decision 0021 §3).
+ */
+export function offeredFilter(
+  access: Access,
+  grant: RecordGrant<'read'>,
+  asked: { readonly view: string; readonly saved: string },
+  runs: Runs = RUNS,
+): Condition | null {
+  const table = offeredTable(access, asked.view)
+  const found = table?.saved.find(({ id }) => id === asked.saved)
+  if (table?.recordType !== grant.type || found === undefined) return null
+  return isOffered({ access, grant, runs }, found) ? found.where : null
 }
 
 /** Null: as above. */

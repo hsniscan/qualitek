@@ -41,6 +41,7 @@ export const formTr = {
   overlap: '{others} ile ortak kayıtlar olabilir.',
   overlap_highest:
     '{others} ile ortak kayıtlar olabilir. Böyle bir kayıtta her değerin yükseği geçer.',
+  overlap_row: '{n} satır',
   overlap_rows: '{n} satır',
 
   leave_title: 'Kaydetmeden kapatılsın mı?',
@@ -92,6 +93,7 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
   overlap: 'Some records may also fit {others}.',
   overlap_highest:
     'Some records may also fit {others}. On such a record the higher of each value counts.',
+  overlap_row: '{n} row',
   overlap_rows: '{n} rows',
 
   leave_title: 'Close without saving?',

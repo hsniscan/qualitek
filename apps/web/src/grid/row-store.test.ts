@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fakeRows, tree, treeId, type FakeRows } from '../test/grid-fixtures.ts'
 import { createRowStore } from './row-store.ts'
 
@@ -254,6 +254,59 @@ describe('what is asked for again', () => {
     store.refresh()
     await rows.answer()
     expect(store.seen()).toMatchObject({ failed: false, total: 1 })
+  })
+})
+
+describe('a refresh', () => {
+  const opened = async (): Promise<{
+    readonly store: ReturnType<typeof createRowStore>
+    readonly rows: FakeRows
+    readonly fall: () => void
+  }> => {
+    let isDown = false
+    const rows = fakeRows({
+      total: 100,
+      count: () => (isDown ? null : 100),
+      ...{ at: (n) => tree(n) },
+    })
+    const source = {
+      count: rows.count,
+      rows: (range: Parameters<typeof rows.rows>[0]) =>
+        isDown ? Promise.resolve(null) : rows.rows(range),
+    }
+    const store = createRowStore(source)
+    store.look(look(0))
+    await rows.answer()
+    return {
+      ...{ store, rows },
+      fall: () => {
+        isDown = true
+      },
+    }
+  }
+
+  it('that fails leaves the rows, their number and the time they were read', async () => {
+    const { store, fall } = await opened()
+    const { readAt } = store.seen()
+    expect(readAt).not.toBeNull()
+    fall()
+    store.refresh()
+    await settle()
+    expect(store.seen()).toMatchObject({ failed: true, old: true, counted: 100, readAt })
+    expect(store.seen().rowAt(5)?.id).toBe(treeId(5))
+  })
+
+  it('says when what is on screen was asked for, not when the answer came', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    const { store, rows } = await opened()
+    expect(store.seen()).toMatchObject({ readAt: 1_000, old: false })
+    now.mockReturnValue(2_000)
+    store.refresh()
+    now.mockReturnValue(3_000)
+    expect(store.seen().readAt).toBe(1_000)
+    await rows.answer()
+    expect(store.seen()).toMatchObject({ readAt: 2_000, old: false })
+    now.mockRestore()
   })
 })
 

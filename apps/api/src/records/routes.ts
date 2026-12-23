@@ -1,6 +1,6 @@
 // The records of a project (decision 0019 §1). The gate asks for the right to read the type, the record
 // functions leave out what of a record is closed to the person; nothing is decided here.
-import type { Access, ListGrants, ListRefused, RecordGrant } from '@qualitek/engine'
+import type { Access, ListGrants, ListRefused, OptionsRequest, RecordGrant } from '@qualitek/engine'
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/routes.ts'
 import type { Logger } from '../logger.ts'
@@ -16,7 +16,13 @@ import {
   type Validated,
 } from '../projects/project-route.ts'
 import type { RawParams } from '../projects/route-params.ts'
-import { validateCount, validateList, type CountInput, type ListInput } from './input.ts'
+import {
+  validateCount,
+  validateList,
+  validateOptions,
+  type CountInput,
+  type ListInput,
+} from './input.ts'
 import { replyRefused } from './outcomes.ts'
 import { recordFunctions, type RecordFunctions } from './record-functions.ts'
 
@@ -127,6 +133,21 @@ export function recordRoutes(
       const counted = await work.records.count(grants, work.input)
       if (!counted.ok) return refused(work.scope.projectId, counted)
       return replyOk({ count: counted.count, stamp: await work.records.stamp() })
+    },
+  })
+  projectRoute<RecordFunctions, OptionsRequest, undefined, OneType, 'read'>(app, deps, {
+    method: 'post',
+    path: '/records/:type/options',
+    mode: 'read',
+    access: { kind: 'record', action: 'read', type: ({ params }) => params.type },
+    params: typeParams,
+    validate: validateOptions,
+    atOnce: reads,
+    handler: async ({ records, grant, input }) => {
+      const found = await records.options(grant, input)
+      if (!found.ok) return replyRefused(found)
+      const { options, hasMore } = found
+      return replyOk({ options, hasMore, stamp: await records.stamp() })
     },
   })
 }

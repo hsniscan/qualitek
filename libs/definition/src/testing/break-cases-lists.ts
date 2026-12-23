@@ -4,6 +4,8 @@ import type { DefinitionCase, Obj } from './break-case-helpers.ts'
 
 const VIEW = 'views.weld_log_grid'
 const SAVED = `${VIEW}.saved_filters[2]`
+const REPORTS = 'views.ndt_reports_grid'
+const LONG = 'welds.repair_of.repair_of.repair_of.repair_of.weld_no'
 const SAME = 'a list cannot compare a field with another one of the same record yet'
 const NO_MOMENT = 'is not a moment a list can filter by'
 
@@ -73,6 +75,32 @@ export const LIST_CASES: readonly DefinitionCase[] = [
     },
     ['list_condition_moment', `${SAVED}.gte`, `'01.02.2026' ${NO_MOMENT}`],
   ),
+  listCase(
+    [
+      'y9_filter_uncounted_place',
+      'the filter of ndt_reports_grid names a place of a link whose places have no numbers',
+    ],
+    (d) => {
+      at(d, REPORTS)['where'] = { not: { field: 'welds[5].weld_no', is: null } }
+    },
+    [
+      'path.index_without_slots',
+      `${REPORTS}.where.not`,
+      "index [5] used on 'welds', which has no places of its own (slots)",
+    ],
+  ),
+  listCase(
+    ['y10_filter_long_path', 'a ready filter goes through five links'],
+    (d) => {
+      const where = { any: [{ field: LONG, is_not: null }] }
+      at(d, REPORTS)['saved_filters'] = [{ label: LABEL, where }]
+    },
+    [
+      'list_condition_long_path',
+      `${REPORTS}.saved_filters[0].any[0]`,
+      `a list cannot be filtered through more than 4 links ('${LONG}')`,
+    ],
+  ),
 ]
 
 /** What a list can be asked, and the same questions where they are worked out in memory. */
@@ -82,6 +110,8 @@ export const okListFilters = (d: Obj): void => {
     { field: 'fitup_approved_at', gte: '2026-01-01' },
     { field: 'fitup_approved_at', lt: 'today' },
     { field: 'piping_class', in: 'settings.client_hold_piping_classes' },
+    { field: 'welders[0].welder_no', is_not: null },
+    { field: 'repair_of.repair_of.repair_of.repair_of', is: null },
     { not: { field: 'welders.name', is: null } },
   ])
     savedFilter(d, where)

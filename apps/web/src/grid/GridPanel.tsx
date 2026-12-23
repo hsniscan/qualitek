@@ -10,8 +10,10 @@ import {
 } from 'react'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
+import { useTabReturn } from '../ui/use-tab-return.ts'
 import type { CellContext } from './cell-value.ts'
 import { ColumnJump } from './ColumnJump.tsx'
+import type { SortChoice } from './filters/query.ts'
 import { Grid, type ColumnRequest, type GridNow } from './Grid.tsx'
 import { columnAside } from './keys.ts'
 import { LaterNote } from './LaterNote.tsx'
@@ -19,6 +21,7 @@ import { layoutOf } from './layout.ts'
 import { createRowStore } from './row-store.ts'
 import { StatusRow } from './StatusRow.tsx'
 import type { GridView, RowSource } from './types.ts'
+import { useKeptPlace, type GridPlace } from './use-kept-place.ts'
 import { useRowHeight } from './use-row-height.ts'
 import { useRoom, viewportOf } from './use-viewport.ts'
 
@@ -38,6 +41,15 @@ export interface GridPanelProps {
   readonly added?: number
   /** What the table is for: said where it has no rows yet. */
   readonly about?: string | null
+  /** The order somebody chose; null: that of the table itself. */
+  readonly sort?: SortChoice | null
+  /** Without it no heading is there to be pressed. */
+  readonly onSort?: (path: string) => void
+  /** Takes the search and the filters away; null: there are none, and no rows means that there are none. */
+  readonly onClear?: (() => void) | null
+  /** Where to begin; read once. */
+  readonly place?: GridPlace
+  readonly onPlace?: (place: GridPlace) => void
 }
 
 const NOTHING: ReadonlySet<string> = new Set()
@@ -45,6 +57,7 @@ const NOTHING: ReadonlySet<string> = new Set()
 /** A record table with what stands around it: the way to a column over it, where one is under it. */
 export function GridPanel(props: GridPanelProps): ReactElement {
   const { t, locale, view, source, tools, actions, start, added = 0, about = null } = props
+  const { sort = null, onSort, onClear = null, place, onPlace } = props
   const { columns, lists } = view
   const context = useMemo<CellContext>(() => ({ t, locale, lists }), [t, locale, lists])
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -71,6 +84,10 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   const [store, setStore] = useState(() => createRowStore(source))
   if (store.source !== source) setStore(createRowStore(source, store.seen()))
   const seen = useSyncExternalStore(store.subscribe, store.seen)
+
+  useKeptPlace({ scrollerRef, seen, rowHeight, place, onPlace })
+  // What others wrote meanwhile; nothing on screen moves but what they changed (decision 0021, section 3).
+  useTabReturn(store.refresh)
 
   const seenAdded = useRef(added)
   useEffect(() => {
@@ -115,6 +132,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         <Grid
           name={labelText(view.label, locale, view.id)}
           {...{ context, columns, layout, room, rowHeight, store, scrollerRef, request, onToggle }}
+          {...{ sort, onSort }}
           onNow={setNow}
           onJump={onJump}
         />
@@ -132,14 +150,36 @@ export function GridPanel(props: GridPanelProps): ReactElement {
           </div>
         ) : null}
         {seen.failed === false && !seen.stale && seen.counted !== null && seen.total === 0 ? (
-          <div className="grid-message">
-            <p>{t('grid_no_rows')}</p>
-            {about === null ? null : <p className="grid-about">{about}</p>}
-            {start}
-          </div>
+          onClear === null ? (
+            <div className="grid-message">
+              <p>{t('grid_no_rows')}</p>
+              {about === null ? null : <p className="grid-about">{about}</p>}
+              {start}
+            </div>
+          ) : (
+            <div className="grid-message">
+              <p>{t('grid_no_match')}</p>
+              <button
+                type="button"
+                className="button-secondary"
+                onClick={() => {
+                  // The button goes with the message.
+                  scrollerRef.current?.querySelector<HTMLElement>('[role="grid"]')?.focus()
+                  onClear()
+                }}
+              >
+                {t('filter_clear')}
+              </button>
+            </div>
+          )
         ) : null}
       </div>
-      <StatusRow {...{ context, layout, seen, now, onAside }} onRetry={store.retry} />
+      <StatusRow
+        {...{ context, layout, seen, now, onAside }}
+        onRetry={store.retry}
+        onRefresh={store.refresh}
+        canSort={onSort !== undefined}
+      />
     </div>
   )
 }

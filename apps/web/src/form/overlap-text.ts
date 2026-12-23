@@ -35,8 +35,8 @@ export function overlapText(
     .toSorted(new Intl.Collator(locale, { numeric: true }).compare)
     .slice(0, MOST_NAMED)
   const rest = found.length - named.length
-  const names =
-    rest === 0 ? named : [...named, formText(locale, 'overlap_rows', { n: String(rest) })]
+  const key = rest === 1 ? 'overlap_row' : 'overlap_rows'
+  const names = rest === 0 ? named : [...named, formText(locale, key, { n: String(rest) })]
   const isHighest = form.lookups.every(({ highest }) => highest)
   return formText(locale, isHighest ? 'overlap_highest' : 'overlap', {
     others: new Intl.ListFormat(locale, { type: 'conjunction' }).format(names),
