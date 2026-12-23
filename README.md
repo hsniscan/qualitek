@@ -112,7 +112,7 @@ Kurulum isteğinin sırası: gövde denetimi; kişi başına saatte 20 istek sı
 | `pnpm check:packages`     | Kilit dosyası paketlerle ve ana daldaki satırlarla tutuyor mu; `origin/main` gerekir                                                                                                                                                                                 |
 | `pnpm check`              | Yukarıdaki denetimlerin hepsi (`pnpm test:e2e` dışında); sürekli tümleştirme bunları ve `pnpm test:e2e` komutunu koşar                                                                                                                                               |
 
-Sürekli tümleştirme `.github/workflows/ci.yml` içindedir. Ayrıca Compose veri tabanını başlatıp API'nin onu "up" gördüğünü sınar.
+Sürekli tümleştirme `.github/workflows/ci.yml` içindedir: işler yan yana koşar, her test bir kez çalışır, sonucu "All checks" söyler. Yalnız yazı (`docs/`, `*.md`) değişen birleştirme isteğinde yalnız biçim denetlenir; ana dalda hepsi koşar. Ayrıca Compose veri tabanını başlatıp API'nin onu "up" gördüğünü sınar.
 
 API'nin sağlık ucu: `GET /api/health`. Veri tabanına ulaşılamazsa uç yine yanıt verir: `database: "unreachable"`, `status: "degraded"`.
 

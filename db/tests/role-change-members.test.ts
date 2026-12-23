@@ -474,7 +474,9 @@ describe('app_role_removal: the same as app_definition_activate then does', () =
 })
 
 describe('with 500 members, 200 parties and a definition of three packages', () => {
-  const LIMIT_MS = 1000
+  // One second is what the server promises. A computer busy with other work measures itself, not the
+  // query: there the limit only catches one that grew many times over.
+  const LIMIT_MS = process.env.CI === undefined ? 5000 : 1000
 
   /** Every member has the role `viewer`; each sent an invitation to somebody else. */
   async function crowd(): Promise<Scene> {
