@@ -1,0 +1,92 @@
+import type { ReactElement } from 'react'
+import { ChevronLeftIcon, ChevronRightIcon } from '../ui/icons.tsx'
+import { labelText } from '../ui/show.ts'
+import { cellText, cellView, type CellContext } from './cell-value.ts'
+import type { GridNow } from './Grid.tsx'
+import { bandOver } from './GridHead.tsx'
+import { HEADING } from './keys.ts'
+import type { GridLayout, PlacedColumn } from './layout.ts'
+import type { RowsSeen } from './row-store.ts'
+import type { GridColumn } from './types.ts'
+
+export interface StatusRowProps {
+  readonly context: CellContext
+  readonly layout: GridLayout
+  readonly seen: RowsSeen
+  readonly now: GridNow | null
+  /** One screen to the side: what Alt and Page Up or Page Down do. */
+  readonly onAside: (way: 1 | -1) => void
+}
+
+function countText({ t, locale }: CellContext, { counted, total, stale }: RowsSeen): string {
+  if (stale || counted === null) return t('grid_counting')
+  if (counted === false) return t('grid_count_failed')
+  return t('grid_count', { n: total.toLocaleString(locale) })
+}
+
+const nameOf = ({ name, path }: GridColumn, { locale }: CellContext): string =>
+  labelText(name, locale, path)
+
+function valueText(part: GridColumn, now: GridNow, context: CellContext): string {
+  const record = now.active?.record
+  if (record === undefined) return context.t('grid_loading_row')
+  return cellText(cellView(record, part, context), context) ?? context.t('grid_empty')
+}
+
+/** What the cell somebody stands on says in full: the column is often far from its heading. */
+function activeText(
+  { context, layout, now }: StatusRowProps,
+  column: PlacedColumn,
+): readonly string[] {
+  const { t } = context
+  if (now === null) return []
+  if (now.active?.row !== HEADING) {
+    return column.parts.map((part) =>
+      t('grid_cell_now', { column: nameOf(part, context), value: valueText(part, now, context) }),
+    )
+  }
+  const open = bandOver(layout, column)?.open ?? null
+  const names = column.parts.map((part) => nameOf(part, context)).join(' / ')
+  if (open === null) return [names]
+  const hint = t(open ? 'grid_group_hint_close' : 'grid_group_hint_open')
+  return [t('grid_heading_now', { column: names, hint })]
+}
+
+/** Under the table: how many there are, where one stands, and which columns are in sight. */
+export function StatusRow(props: StatusRowProps): ReactElement {
+  const { context, layout, seen, now, onAside } = props
+  const { t } = context
+  const { columns, frozenCount } = layout
+  const [from, end] = now?.columns ?? [frozenCount, frozenCount]
+  const column = now?.active == null ? undefined : columns[now.active.column]
+  const step = (way: 1 | -1, isOver: boolean): ReactElement => (
+    <button
+      type="button"
+      className="grid-step"
+      aria-label={t(way === 1 ? 'grid_columns_after' : 'grid_columns_before')}
+      title={t(way === 1 ? 'grid_columns_after' : 'grid_columns_before')}
+      aria-disabled={isOver}
+      onClick={() => {
+        if (!isOver) onAside(way)
+      }}
+    >
+      {way === 1 ? <ChevronRightIcon /> : <ChevronLeftIcon />}
+    </button>
+  )
+  return (
+    <div className="grid-status">
+      <p role="status" className="grid-count">
+        {countText(context, seen)}
+      </p>
+      {/* The cell itself is read out; this line is for the eye. */}
+      <p className="grid-active" aria-hidden="true">
+        {column === undefined ? null : activeText(props, column).join(t('list_separator'))}
+      </p>
+      <div className="grid-aside">
+        {step(-1, from <= frozenCount)}
+        <span>{t('grid_columns_in_sight', { first: from + 1, last: end, n: columns.length })}</span>
+        {step(1, end >= columns.length)}
+      </div>
+    </div>
+  )
+}

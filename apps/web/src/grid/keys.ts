@@ -1,0 +1,103 @@
+import type { GridLayout, Viewport } from './layout.ts'
+import { HEAD_HEIGHT } from './layout.ts'
+
+// Which cell a key leads to (decision 0021, section 5; the grid pattern of the ARIA practices).
+
+/** The headings stand over the first row. */
+export const HEADING = -1
+
+export interface Cell {
+  readonly row: number
+  readonly column: number
+}
+
+export interface Pressed {
+  readonly key: string
+  readonly ctrlKey: boolean
+  readonly altKey: boolean
+  readonly shiftKey: boolean
+  readonly metaKey: boolean
+}
+
+export interface Extent {
+  readonly rows: number
+  readonly columns: number
+  /** Rows in one screen, for Page Up and Page Down. */
+  readonly page: number
+}
+
+const clamp = (value: number, low: number, high: number): number =>
+  Math.min(Math.max(value, low), Math.max(low, high))
+
+/** One screen to the side: the first column that is not wholly in sight comes next to the frozen ones. */
+export function columnAside(
+  layout: GridLayout,
+  view: Viewport,
+  column: number,
+  way: 1 | -1,
+): number {
+  const { columns, frozenCount, frozenWidth } = layout
+  const room = Math.max(1, view.width - frozenWidth)
+  const from = columns[Math.max(column, frozenCount)]
+  if (from === undefined) return column
+  const passes = columns.findIndex(
+    ({ left, width }, at) => at >= frozenCount && left + width > from.left + way * room,
+  )
+  const found = passes === -1 ? columns.length - 1 : passes
+  // At least one on, also where a column is wider than the screen.
+  return clamp(
+    way === 1 ? Math.max(found, column + 1) : Math.min(found, column - 1),
+    0,
+    columns.length - 1,
+  )
+}
+
+/** Null: the key is not for moving. */
+export function moveBy(
+  pressed: Pressed,
+  { row, column }: Cell,
+  { rows, columns, page }: Extent,
+  /** The column one screen to the side of what is in sight. */
+  aside: (way: 1 | -1) => number,
+): Cell | null {
+  const { key, ctrlKey, altKey, shiftKey, metaKey } = pressed
+  if (shiftKey || metaKey) return null
+  const to = (nextRow: number, nextColumn: number): Cell => ({
+    row: clamp(nextRow, HEADING, rows - 1),
+    column: clamp(nextColumn, 0, columns - 1),
+  })
+  if (altKey) {
+    if (key === 'PageDown') return to(row, aside(1))
+    if (key === 'PageUp') return to(row, aside(-1))
+    return null
+  }
+  switch (key) {
+    case 'Home':
+      return ctrlKey ? to(0, 0) : to(row, 0)
+    case 'End':
+      return ctrlKey ? to(rows - 1, columns - 1) : to(row, columns - 1)
+    default:
+      break
+  }
+  if (ctrlKey) return null
+  switch (key) {
+    case 'ArrowDown':
+      return to(row + 1, column)
+    case 'ArrowUp':
+      return to(row - 1, column)
+    case 'ArrowRight':
+      return to(row, column + 1)
+    case 'ArrowLeft':
+      return to(row, column - 1)
+    case 'PageDown':
+      return to(Math.max(row, 0) + page, column)
+    case 'PageUp':
+      // Not into the headings: Page Up goes through the rows.
+      return to(Math.max(row - page, 0), column)
+    default:
+      return null
+  }
+}
+
+export const rowsInPage = (height: number, rowHeight: number): number =>
+  Math.max(1, Math.floor((height - HEAD_HEIGHT) / rowHeight) - 1)

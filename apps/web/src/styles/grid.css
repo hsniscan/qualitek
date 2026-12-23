@@ -1,0 +1,491 @@
+/* The record table (grid/; decision 0021). Where rows and columns stand is worked out in layout.ts;
+   here is what they look like. */
+
+/* The table fills what the page leaves it and scrolls inside: its bar is always in sight. */
+.content:has(> .grid-panel) {
+  display: flex;
+  flex-direction: column;
+}
+
+.grid-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  max-width: none;
+}
+
+.grid-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.grid-frame {
+  position: relative;
+  /* What lies over what in here is no matter of the lists that open over the table. */
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.grid-scroller {
+  --grid-head: 72px;
+
+  flex: 1;
+  min-width: 0;
+  /* Never less than six rows, however low the window: then the page scrolls (docs 0021, section 2). */
+  min-height: calc(var(--grid-head) + 6 * var(--grid-row) + 18px);
+  overflow: auto;
+  /* Going too far sideways must not leave the page; going down goes on with the page. */
+  overscroll-behavior-x: contain;
+  border: var(--line);
+  border-radius: var(--radius-inner);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+
+.grid {
+  position: relative;
+}
+
+.grid:focus-visible {
+  outline-offset: -3px;
+}
+
+.grid.is-stale .grid-body {
+  opacity: 0.5;
+}
+
+/* ---- Rows ---- */
+
+/* Rows that are not drawn yet show their lines, not a white hole. */
+.grid-body {
+  position: relative;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(var(--grid-row) - 1px),
+    var(--color-border) calc(var(--grid-row) - 1px) var(--grid-row)
+  );
+}
+
+/* Between groups, from the first row to the last. */
+.grid-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--color-border-strong);
+  opacity: 0.45;
+}
+
+.grid-row {
+  position: absolute;
+  left: 0;
+  height: var(--grid-row);
+  contain: layout style;
+}
+
+.grid-frozen {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  height: 100%;
+  border-right: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+}
+
+.grid-row > .grid-frozen {
+  border-bottom: var(--line);
+}
+
+.grid-cell {
+  position: absolute;
+  top: 0;
+  height: calc(var(--grid-row) - 1px);
+  padding: calc((var(--grid-row) - 21px) / 2) var(--space-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grid-cell.is-right {
+  text-align: right;
+}
+
+.grid-frozen .grid-cell {
+  font-weight: var(--weight-bold);
+}
+
+.grid-cell .tag {
+  vertical-align: top;
+  line-height: 20px;
+  padding-block: 0;
+}
+
+/* A dot on every row says nothing that the colour and the word do not. */
+.grid-cell .tag::before {
+  content: none;
+}
+
+.grid-cell:focus-visible,
+.grid-heading:focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+
+/* The place somebody stands on stays marked while they are elsewhere on the page. */
+.grid-cell[tabindex='0'] {
+  background: var(--color-selected);
+}
+
+/* Not empty: somebody else can read it. */
+.grid-cell.is-closed {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    var(--color-border) 5px 6px
+  );
+}
+
+.grid-closed {
+  color: var(--color-text-2);
+  font-style: italic;
+}
+
+.grid-waiting {
+  width: 60%;
+  height: 10px;
+  margin: 0 var(--space-3);
+  transform: translateY(calc((var(--grid-row) - 10px) / 2));
+  border-radius: 5px;
+  background: var(--color-neutral-bg);
+}
+
+/* The frozen columns in one: the record, and under it where it is. */
+.is-merged .grid-frozen .grid-cell {
+  padding-block: 8px;
+}
+
+.grid-key,
+.grid-key-detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.grid-key {
+  font-size: var(--text-md);
+}
+
+.grid-key-detail {
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-body);
+  line-height: 18px;
+}
+
+/* ---- Headings ---- */
+.grid-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: var(--grid-head);
+  border-bottom: var(--line);
+  background: var(--color-subtle);
+  font-size: var(--text-xs);
+}
+
+.grid-head > [role='row'] {
+  height: 100%;
+}
+
+.grid-head .grid-frozen {
+  z-index: 2;
+  background: var(--color-subtle);
+}
+
+.grid-head-rest {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+
+.grid-heading {
+  position: absolute;
+  top: 34px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 37px;
+  padding: 0 var(--space-3);
+  color: var(--color-text-2);
+  font-weight: var(--weight-semibold);
+  line-height: 15px;
+  cursor: default;
+}
+
+.grid-heading.is-tall {
+  top: 0;
+  height: 71px;
+}
+
+.grid-heading.is-right {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.grid-heading-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.grid-later {
+  flex: none;
+  color: var(--color-pending);
+}
+
+.grid-later .icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+/* Why the column is empty, over the first rows while its heading has the focus. */
+.grid-note {
+  position: absolute;
+  top: 74px;
+  z-index: 3;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+  line-height: 18px;
+}
+
+.grid-band {
+  position: absolute;
+  top: 0;
+  height: 34px;
+  /* Not hidden: that would hold the name back from staying in sight. */
+  overflow: clip;
+  border-bottom: var(--line);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: 33px;
+}
+
+/* Stays beside the frozen columns for as long as one of its own is in sight. */
+.grid-band-name {
+  position: sticky;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 0 var(--space-3);
+  white-space: nowrap;
+}
+
+.grid-band-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-tag);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.grid-band-button:hover {
+  background: var(--color-accent-subtle);
+}
+
+.grid-band-button .icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- Around the table ---- */
+.grid-message {
+  position: absolute;
+  top: 96px;
+  left: var(--space-5);
+  z-index: 2;
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin: 0;
+}
+
+.grid-message p {
+  margin: 0;
+}
+
+.grid-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-5);
+  min-height: 40px;
+  padding-top: var(--space-1);
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.grid-status p {
+  margin: 0;
+}
+
+.grid-active {
+  order: 1;
+  flex: 1 0 100%;
+  min-width: 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.grid-aside {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.grid-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.grid-step:hover {
+  background: var(--color-accent-subtle);
+}
+
+.grid-step[aria-disabled='true'] {
+  background: transparent;
+  color: var(--color-text-2);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.grid-step .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.grid-jump {
+  position: relative;
+  margin-left: auto;
+}
+
+.grid-jump .popover {
+  right: 0;
+  left: auto;
+  width: min(340px, calc(100vw - 2 * var(--space-4)));
+}
+
+.grid-jump .popover-list {
+  max-height: min(420px, calc(100vh - 320px));
+  min-height: 0;
+  margin-top: var(--space-2);
+}
+
+.grid-jump-item {
+  cursor: pointer;
+}
+
+.grid-jump-item[aria-selected='true'] {
+  background: var(--color-selected);
+  color: var(--color-accent);
+}
+
+/* Belongs to what is under it, as the filters will. */
+.module-title:has(+ .grid-panel) {
+  margin-bottom: var(--space-3);
+}
+
+/* ---- The height of the page: the table takes what is left of the window ---- */
+.app-shell:has(.grid-panel) {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.app-shell:has(.grid-panel) .content {
+  flex: 1 1 0;
+  min-height: 0;
+  padding-bottom: var(--space-3);
+}
+
+@media (width >= 900px) {
+  .app-shell:has(.grid-panel) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .app-shell:has(.grid-panel) .content {
+    padding-top: var(--space-6);
+  }
+
+  .grid-active {
+    order: 0;
+    flex: 1 1 200px;
+  }
+}
+
+/* Too low for six rows and everything around them: the page scrolls instead. */
+@media (height < 640px) {
+  .app-shell:has(.grid-panel) {
+    height: auto;
+  }
+
+  .app-shell:has(.grid-panel) .content {
+    flex: 1 0 auto;
+  }
+
+  .grid-scroller {
+    flex: none;
+    height: calc(var(--grid-head) + 6 * var(--grid-row) + 18px);
+  }
+}
+
+/* System colours replace backgrounds: edges take over. */
+@media (forced-colors: active) {
+  .grid-row {
+    border-bottom: 1px solid CanvasText;
+  }
+
+  .grid-frozen {
+    border-right-color: CanvasText;
+  }
+
+  .grid-cell[tabindex='0'],
+  .grid-jump-item[aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .grid-band,
+  .grid-line {
+    border-color: CanvasText;
+  }
+}
