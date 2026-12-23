@@ -11,9 +11,11 @@ import { tellPeople } from '../../access/people-of-records.ts'
 import type { PersonAsked } from '../../access/people-of-records.ts'
 import { createProjector } from '../../access/project.ts'
 import type { RowValues } from '../../access/project.ts'
+import type { RowCan } from '../../access/row-rights.ts'
 import { Told } from '../../access/told.ts'
 import { loadRecords } from './load.ts'
 import type { MarkedRecord, RecordReader } from './load.ts'
+import { openToWriting } from './open-to-writing.ts'
 import { partiesInKey, shownKey } from './names.ts'
 import type { OldKey } from './names.ts'
 import { previousKeys } from './old-keys.ts'
@@ -35,6 +37,8 @@ export interface ReadRecord {
   readonly values: RowValues
   /** Fields left out on this record only, because records of others are in them too. */
   readonly closed: readonly string[]
+  /** What the person may do with it; not said of a record in the bin, which whoever sees it there may bring back. */
+  readonly can?: RowCan
 }
 
 export interface SingleRecord extends ReadRecord {
@@ -109,11 +113,11 @@ export async function readRecords(
   if (loaded.length === 0) return []
   const tell = await teller(tx, reader, loaded)
   const project = createProjector(access, grant)
-  const projected = loaded.flatMap(({ record, marks }) => {
+  const open = openToWriting(models.types.get(type))
+  const projected = loaded.flatMap(({ record, marks, can }) => {
     const { id, version, key } = record.stored
-    return (
-      project({ id, version, key, values: recordValues(record, { models, tell }) }, marks) ?? []
-    )
+    const row = project({ id, version, key, values: recordValues(record, { models, tell }) }, marks)
+    return row === null ? [] : [{ ...row, ...(can === null ? {} : { can: open(can) }) }]
   })
   const inKeys = projected.flatMap(({ key, values }) => [
     ...partiesInKey(key),

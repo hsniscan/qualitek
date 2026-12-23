@@ -23,4 +23,8 @@ export const LIMITS = {
   record: { values: 20_000, characters: 1_000_000 },
   /** Of a request that writes many records; added up by the caller (`count`). */
   batch: { records: 1000, values: 20_000 },
+  /** Records whose key is worked out again because one it goes through has a new one (§3). */
+  dependents: 10_000,
+  /** Records named of those that keep another one from being deleted (§1). */
+  linkedBy: 20,
 } as const

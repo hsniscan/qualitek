@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { CreatedRecord } from '../../../../web/src/api/records-client.ts'
+import type { WroteRecord } from '../../../../web/src/api/records-client.ts'
 import type { TableView } from '../../../../web/src/api/views-client.ts'
 import { createDbHarness, type DbHarness } from '../../test-support/db-harness.ts'
 import { call } from '../../test-support/fakes.ts'
@@ -54,7 +54,7 @@ const add = (
     ...{ requestId, person: user.id, id, values },
     columns: ['shapes', 'width_min', 'width_max', 'zones'],
   })
-const added = async (...asked: Parameters<typeof add>): Promise<CreatedRecord> =>
+const added = async (...asked: Parameters<typeof add>): Promise<WroteRecord> =>
   dataOf(add(...asked))
 const rowsIn = async ({ page }: Person, { projectId }: Place): Promise<readonly object[]> => {
   const columns = ['tariff_no', 'shapes', 'road.percent', 'air.percent']
@@ -111,7 +111,7 @@ describe('the form of a table', () => {
     // and writing there is answered as writing to what does not exist
     const refused = await add(junior, place, { extra_fee: 5 })
     const unknown = await add(junior, place, { no_such: 5 })
-    const codes = [refused, unknown].map((one) => (one.ok ? null : one.error.recordFields))
+    const codes = [refused, unknown].map((one) => (one.ok ? null : one.error.recordRefusal?.fields))
     expect(codes).toEqual([
       [{ path: 'extra_fee', code: 'unknown_field' }],
       [{ path: 'no_such', code: 'unknown_field' }],
@@ -202,7 +202,7 @@ describe('what is added', () => {
     const refused = await add(clerk, place, { rates: { sea: { percent: 101 } } })
     expect(refused.ok ? null : refused.error).toMatchObject({
       code: 'validation_failed',
-      recordFields: [{ path: 'rates.percent', item: 'sea', code: 'too_large' }],
+      recordRefusal: { fields: [{ path: 'rates.percent', item: 'sea', code: 'too_large' }] },
     })
   })
 })

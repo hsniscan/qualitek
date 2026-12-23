@@ -15,8 +15,10 @@ export const comparedFields = ({ lookups }: FormDefinition): readonly string[] =
   ...new Set(lookups.flatMap(({ match }) => match.flatMap((one) => Object.values(one)))),
 ]
 
+type Shown = Pick<ReadRecord, 'id' | 'key' | 'values' | 'closed'>
+
 /** Null: a field of it is closed on this record, so nothing can be said about it. */
-export const otherRow = ({ id, key, values, closed }: ReadRecord): OtherRow | null =>
+export const otherRow = ({ id, key, values, closed }: Shown): OtherRow | null =>
   closed.length > 0 ? null : { id, key, values: values as OtherRow['values'] }
 
 export const joined = (

@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { IdTakenError } from '../../src/records/write/index.ts'
-import type { Created, NewRow } from '../../src/records/write/index.ts'
+import type { Wrote, NewRow } from '../../src/records/write/index.ts'
 import { brokenRules, recordOf } from './write-checks.ts'
 import { openWriteDatabase, opening, refusalsOf, row, writtenOf } from './write-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
@@ -20,7 +20,7 @@ beforeEach(async () => {
   boss = await db.person(at, ['opener'])
 })
 
-const open = (rows: readonly NewRow[], who = boss): Promise<Created> =>
+const open = (rows: readonly NewRow[], who = boss): Promise<Wrote> =>
   db.write(at, who, opening(rows))
 /** Records that are there from the beginning, by their ids. */
 async function there(...rows: readonly NewRow[]): Promise<readonly string[]> {

@@ -2,7 +2,14 @@
 // by the scope and the rows by the engine; when somebody else is in the way the whole handler runs
 // again (RestartScope), so nothing in it may count or remember.
 import type { Hono } from 'hono'
-import { IdTakenError, type Created, type RecordGrant, type RowRefused } from '@qualitek/engine'
+import {
+  IdTakenError,
+  type Access,
+  type LinkedBy,
+  type ReadRecord,
+  type RowRefused,
+  type Wrote,
+} from '@qualitek/engine'
 import type { AuthEnv } from '../auth/routes.ts'
 import type { Logger } from '../logger.ts'
 import { createAtOnce } from '../projects/at-once.ts'
@@ -16,10 +23,23 @@ import {
   type ProjectRouteDeps,
   type Validated,
 } from '../projects/project-route.ts'
-import type { RawParams } from '../projects/route-params.ts'
-import { TYPE } from './routes.ts'
-import { recordWriteFunctions, type RecordWriteFunctions } from './write-functions.ts'
-import { validateBatch, validateCreate, type CreateInput } from './write-input.ts'
+import { withSets } from './row-can.ts'
+import { oneRecordParams, typeParams, type OneRecord, type OneType } from './routes.ts'
+import {
+  recordWriteFunctions,
+  type RecordWriteFunctions,
+  type WriteGrant,
+} from './write-functions.ts'
+import {
+  validateBatch,
+  validateCreate,
+  validateDelete,
+  validateRestore,
+  validateUpdate,
+  type OneInput,
+  type RecordInput,
+  type WriteInput,
+} from './write-input.ts'
 import {
   ID_TAKEN,
   REQUEST_TAKEN,
@@ -39,23 +59,20 @@ export const BATCHES_AT_ONCE = 1
  */
 export const BATCH_SLOTS: ChangeSlotLimits = { slots: 4, queuePerPerson: 1, waitMs: 5000 }
 
-interface OfType {
-  readonly type: string
-}
-
-function typeParams({ path }: RawParams): Validated<OfType> {
-  const type = path['type'] ?? ''
-  return TYPE.test(type)
-    ? { ok: true, value: { type } }
-    : { ok: false, fields: [{ field: 'type', rule: 'invalid' }] }
-}
-
-type Written = Extract<Created, { readonly outcome: 'written' }>
-type Replayed = Extract<Created, { readonly outcome: 'replayed' }>
+type Written = Extract<Wrote, { readonly outcome: 'written' }>
+type Replayed = Extract<Wrote, { readonly outcome: 'replayed' }>
 
 interface Answers {
-  readonly written: (created: Written) => Promise<ProjectReply>
-  readonly replayed: (created: Replayed) => Promise<ProjectReply>
+  readonly written: (wrote: Written) => Promise<ProjectReply>
+  readonly replayed: (wrote: Replayed) => Promise<ProjectReply>
+}
+
+/** One request that writes: what its handler was given. */
+interface Work {
+  readonly records: RecordWriteFunctions
+  readonly grant: WriteGrant
+  readonly input: WriteInput
+  readonly projectId: string
 }
 
 /** A field the person does not see and that keeps a record back: only the log may name it. */
@@ -69,6 +86,117 @@ export function logUnseen(
     logger.info('records kept back by fields the person does not see', { ...at, paths })
 }
 
+/** Runs the request; what is about it as a whole is answered here. */
+async function answered(logger: Logger, work: Work, answers: Answers): Promise<ProjectReply> {
+  const { records, grant, input, projectId } = work
+  let wrote: Wrote
+  try {
+    wrote = await records.write(grant, input)
+  } catch (error) {
+    if (error instanceof IdTakenError) return ID_TAKEN
+    throw error
+  }
+  if (wrote.outcome === 'replayed') return answers.replayed(wrote)
+  if (wrote.outcome !== 'written') {
+    if (wrote.outcome === 'time_zone_unknown')
+      logger.error('the time zone of a project is not known here', { projectId })
+    return wholeError(wrote.outcome)
+  }
+  logUnseen(logger, { projectId, type: grant.type }, wrote.refused)
+  return answers.written(wrote)
+}
+
+/** The records that have the keys others asked for; asked for the ones the person sees. */
+async function holders(
+  records: RecordWriteFunctions,
+  type: string,
+  refused: readonly RowRefused[],
+): Promise<HolderOf> {
+  const ids = [...new Set(refused.flatMap(({ takenBy }) => takenBy ?? []))]
+  const found = new Map((await records.now(type, ids, [])).map((r) => [r.id, r.key]))
+  return ({ takenBy }) =>
+    takenBy !== null && found.has(takenBy) ? { id: takenBy, key: found.get(takenBy) ?? null } : null
+}
+
+/** What the person needs to go on: the record as it is now, or what keeps it from being deleted. */
+async function about(
+  { records, grant: { type }, input: { columns } }: Work,
+  { id, code }: RowRefused,
+): Promise<{ readonly record: ReadRecord } | LinkedBy | null> {
+  if (code === 'record_linked') return records.linkedBy(id)
+  if (code !== 'version_conflict') return null
+  const [record] = await records.now(type, [id], columns)
+  return record === undefined ? null : { record }
+}
+
+/** `status`: of the answer to a request that was not sent before. */
+function answerForOne(logger: Logger, work: Work, status: 200 | 201): Promise<ProjectReply> {
+  const { records, input, grant } = work
+  const ids = input.records.map(({ id }) => id)
+  // of a record the person no longer sees nothing is said, not even that it is there
+  const now = async (): Promise<object | null> =>
+    (await records.now(grant.type, ids, input.columns))[0] ?? null
+  return answered(logger, work, {
+    written: async ({ operationId, refused, warnings, notRestored }) => {
+      const [wrong] = refused
+      if (wrong !== undefined) {
+        const holderOf = await holders(records, grant.type, refused)
+        return rowError(wrong, holderOf, await about(work, wrong))
+      }
+      const lost = notRestored.length === 0 ? {} : { notRestored }
+      return replyOk({ operationId, record: await now(), warnings, ...lost }, status)
+    },
+    replayed: async ({ operationId, notWritten }) =>
+      notWritten.length > 0
+        ? REQUEST_TAKEN
+        : replyOk({ operationId, record: await now(), warnings: [], replayed: true }),
+  })
+}
+
+function answerForMany(logger: Logger, work: Work): Promise<ProjectReply> {
+  const { records, input, grant } = work
+  return answered(logger, work, {
+    written: async ({ operationId, written, unchanged, versions, refused, warnings }) => {
+      // true of the type and so of every record
+      const closed = refused.find(({ code }) => code === 'type_not_ready')
+      if (closed !== undefined) return rowError(closed, () => null)
+      const holderOf = await holders(records, grant.type, refused)
+      const withVersion = (ids: readonly string[]): readonly object[] =>
+        ids.map((id) => ({ id, version: versions.get(id) }))
+      return replyOk({
+        operationId,
+        written: withVersion(written),
+        unchanged: withVersion(unchanged),
+        skipped: refused.map((one) => skippedRow(one, holderOf)),
+        warnings,
+      })
+    },
+    replayed: async ({ operationId, written, notWritten }) => {
+      const { rows, writableSets } = withSets(await records.now(grant.type, written, input.columns))
+      return replyOk({
+        ...{ operationId, replayed: true, notWritten, warnings: [] },
+        ...{ records: rows, writableSets },
+      })
+    },
+  })
+}
+
+/** The right each thing needs that a request may do with many records. */
+const RIGHT = { create: 'create', update: 'update', delete: 'delete', restore: 'delete' } as const
+
+/** Null: the person has not every right the request needs; nothing of it is written then. */
+function grantFor(
+  access: Access,
+  type: string,
+  records: readonly RecordInput[],
+): WriteGrant | null {
+  const grants = [...new Set(records.map(({ op }) => RIGHT[op]))].map(
+    (right) => access.record(type, right) as WriteGrant | null,
+  )
+  const [first = null] = grants
+  return grants.includes(null) ? null : first
+}
+
 export function recordWriteRoutes(
   app: Hono<AuthEnv>,
   scoped: ProjectRouteDeps,
@@ -78,45 +206,7 @@ export function recordWriteRoutes(
   const [writes, batches] = [createAtOnce(WRITES_AT_ONCE), createAtOnce(BATCHES_AT_ONCE)]
   const allBatches = createChangeSlots(BATCH_SLOTS)
 
-  const open = async (
-    records: RecordWriteFunctions,
-    grant: RecordGrant<'create'>,
-    input: CreateInput,
-    projectId: string,
-    answers: Answers,
-  ): Promise<ProjectReply> => {
-    let created: Created
-    try {
-      created = await records.open(grant, input)
-    } catch (error) {
-      if (error instanceof IdTakenError) return ID_TAKEN
-      throw error
-    }
-    if (created.outcome === 'replayed') return answers.replayed(created)
-    if (created.outcome !== 'written') {
-      if (created.outcome === 'time_zone_unknown')
-        logger.error('the time zone of a project is not known here', { projectId })
-      return wholeError(created.outcome)
-    }
-    logUnseen(logger, { projectId, type: grant.type }, created.refused)
-    return answers.written(created)
-  }
-
-  /** The records that have the keys others asked for; asked for the ones the person sees. */
-  const holders = async (
-    records: RecordWriteFunctions,
-    type: string,
-    refused: readonly RowRefused[],
-  ): Promise<HolderOf> => {
-    const ids = [...new Set(refused.flatMap(({ takenBy }) => takenBy ?? []))]
-    const found = new Map((await records.now(type, ids, [])).map((r) => [r.id, r.key]))
-    return ({ takenBy }) =>
-      takenBy !== null && found.has(takenBy)
-        ? { id: takenBy, key: found.get(takenBy) ?? null }
-        : null
-  }
-
-  projectRoute<RecordWriteFunctions, CreateInput, undefined, OfType, 'create'>(app, deps, {
+  projectRoute<RecordWriteFunctions, WriteInput, undefined, OneType, 'create'>(app, deps, {
     method: 'post',
     path: '/records/:type/create',
     mode: 'write',
@@ -124,57 +214,49 @@ export function recordWriteRoutes(
     params: typeParams,
     validate: validateCreate,
     atOnce: writes,
-    handler: ({ records, grant, scope, input, params: { type } }) => {
-      const now = async (ids: readonly string[]): Promise<object | null> =>
-        (await records.now(type, ids, input.columns))[0] ?? null
-      return open(records, grant, input, scope.projectId, {
-        written: async ({ operationId, written, refused, warnings }) => {
-          const [wrong] = refused
-          if (wrong !== undefined) return rowError(wrong, await holders(records, type, refused))
-          return replyOk({ operationId, record: await now(written), warnings }, 201)
-        },
-        replayed: async ({ operationId, notWritten }) => {
-          if (notWritten.length > 0) return REQUEST_TAKEN
-          const record = await now(input.records.map(({ id }) => id))
-          return replyOk({ operationId, record, warnings: [], replayed: true })
-        },
-      })
-    },
+    handler: ({ records, grant, scope: { projectId }, input }) =>
+      answerForOne(logger, { records, grant, input, projectId }, 201),
   })
 
-  projectRoute<RecordWriteFunctions, CreateInput, undefined, OfType>(app, deps, {
+  type Right = 'update' | 'delete'
+  const oneRecord = (
+    verb: 'update' | 'delete' | 'restore',
+    action: Right,
+    validate: (body: Record<string, unknown>) => Validated<OneInput>,
+  ): void => {
+    projectRoute<RecordWriteFunctions, OneInput, undefined, OneRecord, Right>(app, deps, {
+      method: 'post',
+      path: `/records/:type/:id/${verb}`,
+      mode: 'write',
+      access: { kind: 'record', action, type: ({ params }) => params.type },
+      params: oneRecordParams,
+      validate,
+      atOnce: writes,
+      handler: ({ records, grant, scope: { projectId }, input: { of, ...frame }, params }) => {
+        const input = { ...frame, records: [of(params.id)] }
+        return answerForOne(logger, { records, grant: grant as WriteGrant, input, projectId }, 200)
+      },
+    })
+  }
+  oneRecord('update', 'update', validateUpdate)
+  oneRecord('delete', 'delete', validateDelete)
+  oneRecord('restore', 'delete', validateRestore)
+
+  projectRoute<RecordWriteFunctions, WriteInput, undefined, OneType>(app, deps, {
     method: 'post',
     path: '/records/:type/batch',
     mode: 'write',
-    // One request opens and, with 5-4b, changes and deletes: which rights it needs its items say.
+    // One request opens, changes and deletes: which rights it needs its items say.
     access: { kind: 'records' },
     params: typeParams,
     validate: validateBatch,
     atOnce: batches,
     inAll: allBatches,
-    handler: async ({ records, access, scope, input, params: { type } }) => {
-      if (access.record(type, 'read') === null) return replyNotFound
-      const grant = access.record(type, 'create')
-      if (grant === null) return replyForbidden
-      return open(records, grant, input, scope.projectId, {
-        written: async ({ operationId, written, refused, warnings }) => {
-          // true of the type and so of every record
-          const closed = refused.find(({ code }) => code === 'type_not_ready')
-          if (closed !== undefined) return rowError(closed, () => null)
-          const holderOf = await holders(records, type, refused)
-          return replyOk({
-            operationId,
-            written: written.map((id) => ({ id, version: 1 })),
-            skipped: refused.map((one) => skippedRow(one, holderOf)),
-            warnings,
-          })
-        },
-        replayed: async ({ operationId, written, notWritten }) =>
-          replyOk({
-            ...{ operationId, replayed: true, notWritten, warnings: [] },
-            records: await records.now(type, written, input.columns),
-          }),
-      })
+    handler: ({ records, access, scope: { projectId }, input, params: { type } }) => {
+      if (access.record(type, 'read') === null) return Promise.resolve(replyNotFound)
+      const grant = grantFor(access, type, input.records)
+      if (grant === null) return Promise.resolve(replyForbidden)
+      return answerForMany(logger, { records, grant, input, projectId })
     },
   })
 }

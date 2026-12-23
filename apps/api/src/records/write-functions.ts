@@ -1,21 +1,26 @@
 // The functions of the routes that write records (decision 0019 §4), bound as those that read are
 // (record-functions.ts).
 import {
-  createRecords,
   queryPath,
+  readLinkedBy,
   readRecord,
   readRecords,
   recordWriter,
-  type Created,
+  writeRecords,
+  type LinkedBy,
   type ReadRecord,
   type RecordGrant,
+  type Wrote,
 } from '@qualitek/engine'
 import type { RecordRouteDeps } from '../projects/project-route.ts'
-import type { CreateInput } from './write-input.ts'
+import type { WriteInput } from './write-input.ts'
+
+/** The right to write some record of a type: of each record the engine asks again, under its lock. */
+export type WriteGrant = RecordGrant<'create'> | RecordGrant<'update'> | RecordGrant<'delete'>
 
 export interface RecordWriteFunctions {
-  /** Opens records of the type of the grant, in one operation. */
-  readonly open: (grant: RecordGrant<'create'>, input: CreateInput) => Promise<Created>
+  /** Opens, changes, deletes and brings back records of the type of the grant, in one operation. */
+  readonly write: (grant: WriteGrant, input: WriteInput) => Promise<Wrote>
   /**
    * Those of the records the person sees as they are now. `columns`: paths of a view; one that is
    * unknown or closed to the person is left out and never a reason to refuse what was written. Null:
@@ -26,6 +31,8 @@ export interface RecordWriteFunctions {
     ids: readonly string[],
     columns: readonly string[] | null,
   ) => Promise<readonly ReadRecord[]>
+  /** Who points to a record that was not deleted for that reason. */
+  readonly linkedBy: (id: string) => Promise<LinkedBy>
 }
 
 export const recordWriteFunctions: RecordRouteDeps<RecordWriteFunctions>['records'] = (
@@ -35,10 +42,9 @@ export const recordWriteFunctions: RecordRouteDeps<RecordWriteFunctions>['record
 ) => {
   const reader = { access, models, userId: scope.userId, at: { projectId: scope.projectId } }
   return {
-    open: ({ type }, { requestId, person, records }) =>
-      createRecords(tx, recordWriter(scope, { access, models }), {
-        ...{ requestId, person },
-        rows: records.map(({ id, values }) => ({ type, id, values })),
+    write: ({ type }, { requestId, person, records }) =>
+      writeRecords(tx, recordWriter(scope, { access, models }), {
+        ...{ requestId, person, rows: records.map((record) => ({ type, ...record })) },
       }),
     now: async (type, ids, columns) => {
       const grant = access.record(type, 'read')
@@ -52,5 +58,6 @@ export const recordWriteFunctions: RecordRouteDeps<RecordWriteFunctions>['record
       const record = await readRecord(tx, reader, grant, id)
       return record === null ? [] : [record]
     },
+    linkedBy: (id) => readLinkedBy(tx, reader, id),
   }
 }

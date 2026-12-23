@@ -1,3 +1,4 @@
+import type { RecordRefusal } from './record-refusals.ts'
 import type { RoleRefusal } from './role-refusals.ts'
 
 // The HTTP contract shared with apps/api: auth (decision 0010, section 8), company accounts and
@@ -64,13 +65,19 @@ export const SERVER_ERROR_CODES = [
   'unknown_filter',
   'invalid_filter',
   'time_zone_unknown',
-  // Writing them.
+  // Writing records (the same section); party_not_allowed and field_read_only stand below.
+  'version_conflict',
   'key_taken',
   'id_taken',
   'request_taken',
-  'type_not_ready',
   'person_changed',
-  // Changing the roles; party_not_allowed and field_read_only come with writing records.
+  'type_not_ready',
+  'record_deleted',
+  'not_deleted',
+  'record_linked',
+  'target_deleted',
+  'too_many_dependents',
+  // Changing the roles; party_not_allowed and field_read_only come with writing records as well.
   'invalid_change',
   'role_unknown',
   'party_required',
@@ -217,14 +224,6 @@ export type InstallProblem =
     }
   | { readonly code: 'no_admin_role' | 'definition_too_large' | 'invalid_definition' }
 
-/** What is wrong with one value of a record (decision 0019, section 1): the field, the item of a group, why. */
-export interface RecordFieldError {
-  readonly path: string
-  readonly item?: string
-  /** One of FIELD_CODES of the engine, or one this page does not know yet. */
-  readonly code: string
-}
-
 export interface ApiError {
   readonly code: ErrorCode
   readonly fields: readonly FieldError[]
@@ -235,8 +234,8 @@ export interface ApiError {
   readonly projectId?: string | null
   /** Only with a refusal of a role change that says more than its code. */
   readonly roleRefusal?: RoleRefusal
-  /** Only when values of a record were refused. */
-  readonly recordFields?: readonly RecordFieldError[]
+  /** Only when a record was not written and the answer says more than its code. */
+  readonly recordRefusal?: RecordRefusal
 }
 
 export type ApiResult<T> =

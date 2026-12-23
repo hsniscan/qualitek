@@ -253,6 +253,15 @@ const tr = {
   error_invalid_filter: 'Süzgeç okunamadı. Süzgeci temizleyip yeniden deneyin.',
   error_time_zone_unknown:
     'Projenin saat dilimi tanınmadığı için güne göre süzme yapılamıyor. Destek ekibine bildirin.',
+  error_version_conflict:
+    'Siz bakarken bir başkası bu kaydı değiştirdi. Kaydın son haline bakıp yeniden deneyin.',
+  error_record_deleted: 'Bu kayıt silinmiş. Değiştirmek için önce çöp kutusundan geri getirin.',
+  error_not_deleted: 'Bu kayıt zaten çöp kutusunda değil.',
+  error_record_linked: 'Bu kayıt silinemez: başka kayıtlar ona bağlı.',
+  error_target_deleted:
+    'Bu kayıt geri getirilemiyor: bağlı olduğu kayıt da silinmiş. Önce onu geri getirin.',
+  error_too_many_dependents:
+    'Bu değişiklik yapılamıyor: çok fazla kaydın numarası buna bağlı. Destek ekibine bildirin.',
   error_network_error: 'Sunucuya ulaşılamadı. Bağlantınızı denetleyip yeniden deneyin.',
   error_unknown_error: 'Sunucudan beklenmeyen bir yanıt geldi. Yeniden deneyin.',
 
@@ -566,6 +575,15 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_invalid_filter: 'The filter could not be read. Clear it and try again.',
   error_time_zone_unknown:
     'Filtering by day does not work because the time zone of the project is not recognised. Tell the support team.',
+  error_version_conflict:
+    'Someone else changed this record while you were looking at it. See how it is now and try again.',
+  error_record_deleted: 'This record was deleted. To change it, restore it from the trash first.',
+  error_not_deleted: 'This record is not in the trash.',
+  error_record_linked: 'This record cannot be deleted: other records are linked to it.',
+  error_target_deleted:
+    'This record cannot be restored: the record it is linked to was deleted too. Restore that one first.',
+  error_too_many_dependents:
+    'This change cannot be made: the numbers of too many records depend on it. Tell the support team.',
   error_network_error: 'Cannot reach the server. Check your connection and try again.',
   error_unknown_error: 'The server sent an unexpected response. Try again.',
 

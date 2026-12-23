@@ -10,6 +10,7 @@ import type { RecordGrant, ReferenceGrant } from '../../access/grant.ts'
 import { markedRows, markedTargets } from '../../access/marked-rows.ts'
 import type { MarkedRow, RowsAsked, TargetRow } from '../../access/marked-rows.ts'
 import type { RowMarks } from '../../access/row-marks.ts'
+import type { RowCan } from '../../access/row-rights.ts'
 import { rowViews } from '../../access/row-view.ts'
 import { inProject, isLive } from '../../access/sql-parts.ts'
 import type { InProject } from '../../access/sql-parts.ts'
@@ -253,6 +254,7 @@ async function loadLevel(
 export interface MarkedRecord {
   readonly record: LoadedRecord
   readonly marks: RowMarks<'read'>
+  readonly can: RowCan | null
 }
 
 /** Those of the records the person sees, each once and in the order of their ids. */
@@ -270,13 +272,14 @@ export async function loadRecords(
 ): Promise<readonly MarkedRecord[]> {
   if (ids.length === 0) return []
   const columns = storedColumns('r')
-  const rows = await markedRows<StoredRecord, 'read'>(tx, grant, { ids, columns, bin }, reader.at)
+  const { access, at } = reader
+  const rows = await markedRows<StoredRecord, 'read'>(tx, grant, { ids, columns, bin }, at, access)
   const byId = new Map(rows.map((one) => [one.row.id, one]))
   const seen = [...new Set(ids)].flatMap((id) => byId.get(id) ?? [])
   const asked = seen.map(({ row }) => ({ stored: row, wanted }))
   const loaded = await loadLevel(tx, reader, asked)
   return loaded.flatMap((record, n) => {
-    const marks = seen[n]?.marks
-    return marks === undefined ? [] : [{ record, marks }]
+    const own = seen[n]
+    return own === undefined ? [] : [{ record, marks: own.marks, can: own.can }]
   })
 }

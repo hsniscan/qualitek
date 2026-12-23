@@ -1,7 +1,13 @@
 // The frame of a request that writes records (decision 0019 §1): what is wrong with it is named, what
 // stands in it never repeated.
 import { describe, expect, it } from 'vitest'
-import { validateBatch, validateCreate } from './write-input.ts'
+import {
+  validateBatch,
+  validateCreate,
+  validateDelete,
+  validateRestore,
+  validateUpdate,
+} from './write-input.ts'
 
 const [A, B, C] = ['a', 'b', 'c'].map((c) => `0190a000-0000-7000-8000-0000000000a${c}`) as [
   string,
@@ -21,17 +27,17 @@ describe('one record', () => {
       ok: true,
       value: {
         ...{ requestId: A, person: B, columns: ['a.b'] },
-        records: [{ id: C, values: { x: 1 } }],
+        records: [{ op: 'create', id: C, values: { x: 1 } }],
       },
     })
     expect(validateCreate(ONE)).toMatchObject({ value: { columns: null } })
   })
 
   it.each([
-    [{}, ['requestId', 'person', 'values']],
+    [{}, ['requestId', 'person', 'id', 'values']],
     [{ ...ONE, requestId: 'x' }, ['requestId']],
     [{ ...ONE, person: null }, ['person']],
-    [{ ...ONE, id: 7 }, ['values']],
+    [{ ...ONE, id: 7 }, ['id']],
     [{ ...ONE, values: [] }, ['values']],
     [{ ...ONE, columns: 'x' }, ['columns']],
     [{ ...ONE, columns: [1] }, ['columns']],
@@ -42,9 +48,64 @@ describe('one record', () => {
   })
 })
 
+describe('a record that is there, named by the address', () => {
+  const FRAME = { requestId: A, person: B }
+  const read = (checked: ReturnType<typeof validateRestore>): unknown =>
+    checked.ok ? { ...checked.value, of: checked.value.of(C) } : checked
+
+  it('is changed, deleted or brought back', () => {
+    const frame = { ...FRAME, columns: null }
+    const changes = { x: null }
+    expect(read(validateUpdate({ ...FRAME, version: 4, changes }))).toEqual({
+      ...{ ...frame, of: { op: 'update', id: C, version: 4, changes } },
+    })
+    expect(read(validateDelete({ ...FRAME, version: 4 }))).toEqual({
+      ...{ ...frame, of: { op: 'delete', id: C, version: 4 } },
+    })
+    expect(read(validateRestore({ ...FRAME, columns: ['a'] }))).toEqual({
+      ...{ ...frame, columns: ['a'], of: { op: 'restore', id: C } },
+    })
+  })
+
+  it.each([
+    [validateUpdate, {}, ['version', 'changes']],
+    [validateUpdate, { version: 1, changes: [] }, ['changes']],
+    ...['1', 0, -1, 1.5, 2 ** 31, null].map(
+      (version) => [validateUpdate, { version, changes: {} }, ['version']] as const,
+    ),
+    // the record is the one of the address
+    [validateUpdate, { version: 1, changes: {}, id: C }, ['?']],
+    [validateDelete, {}, ['version']],
+    [validateDelete, { version: 1, changes: {} }, ['?']],
+    [validateRestore, { version: 1 }, ['?']],
+  ] as const)('%o %j is refused', (validate, body, fields) => {
+    expect(validate({ ...FRAME, ...body })).toEqual(wrong(...fields))
+  })
+})
+
 describe('many records', () => {
+  const D = '0190a000-0000-7000-8000-0000000000ad'
+
   it('each says what is to be done with it', () => {
-    expect(validateBatch(MANY)).toMatchObject({ ok: true, value: { records: [{ id: C }] } })
+    const items = [
+      { op: 'create', id: C, values: {} },
+      { op: 'update', id: D, version: 2, changes: { x: 1 } },
+      { op: 'delete', id: A, version: 3 },
+    ]
+    expect(validateBatch({ ...MANY, items })).toMatchObject({ ok: true, value: { records: items } })
+  })
+
+  it('two new ones with one id are for the engine to refuse, two things with one record are no request', () => {
+    const [create, erase] = [
+      { op: 'create', id: C, values: {} },
+      { op: 'delete', id: C, version: 1 },
+    ]
+    expect(validateBatch({ ...MANY, items: [create, create] })).toMatchObject({ ok: true })
+    for (const items of [
+      [create, erase],
+      [erase, erase],
+    ])
+      expect(validateBatch({ ...MANY, items })).toEqual(wrong('items'))
   })
 
   it.each([
@@ -52,7 +113,13 @@ describe('many records', () => {
     [{ ...MANY, items: {} }],
     [{ ...MANY, items: [null] }],
     [{ ...MANY, items: [{ id: C, values: {} }] }],
-    [{ ...MANY, items: [{ op: 'delete', id: C, version: 1 }] }],
+    [{ ...MANY, items: [{ op: 'delete', id: C }] }],
+    [{ ...MANY, items: [{ op: 'delete', id: C, version: 1, changes: {} }] }],
+    [{ ...MANY, items: [{ op: 'update', id: C, changes: {} }] }],
+    [{ ...MANY, items: [{ op: 'update', id: C, version: 1 }] }],
+    [{ ...MANY, items: [{ op: 'update', id: C, version: 1, values: {} }] }],
+    // a deleted record comes back by itself (decision 0019 §1)
+    [{ ...MANY, items: [{ op: 'restore', id: C }] }],
     [{ ...MANY, items: [{ op: 'create', id: C, values: {}, version: 1 }] }],
   ])('%j is refused', (body) => {
     expect(validateBatch(body)).toEqual(wrong('items'))

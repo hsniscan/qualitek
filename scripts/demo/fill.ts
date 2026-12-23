@@ -10,12 +10,12 @@ import type { Database, Kysely } from '../../db/src/query.ts'
 import {
   compileAccess,
   compileRecords,
-  createRecords,
+  writeRecords,
   effectiveAccess,
   IdTakenError,
   recordWriter,
 } from '../../libs/engine/src/index.ts'
-import type { Access, CompiledRecords, Created, RecordModel } from '../../libs/engine/src/index.ts'
+import type { Access, CompiledRecords, Wrote, RecordModel } from '../../libs/engine/src/index.ts'
 import type { JsonObject } from '../../libs/definition/src/index.ts'
 import { DemoRefused } from './options.ts'
 import type { DemoOptions } from './options.ts'
@@ -189,8 +189,8 @@ interface Work {
 
 /** The ids of the records follow from the project, so those of a run that was cut off are in the way of the next. */
 export async function opened(
-  work: Promise<{ readonly value: Created } | null>,
-): Promise<Created | undefined> {
+  work: Promise<{ readonly value: Wrote } | null>,
+): Promise<Wrote | undefined> {
   try {
     return (await work)?.value
   } catch (error) {
@@ -235,7 +235,7 @@ async function writeAll(
             role_keys: scope.roleKeys,
             party_id: scope.partyId,
           })
-          return createRecords(tx, recordWriter(scope, { access, models }), request)
+          return writeRecords(tx, recordWriter(scope, { access, models }), request)
         },
       ),
     )

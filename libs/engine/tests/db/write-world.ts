@@ -10,8 +10,8 @@ import { createKysely, runInProjectScope } from '@qualitek/db/query'
 import type { ProjectWait, ScopedDb } from '@qualitek/db/query'
 import { createScratchDatabase } from '@qualitek/db/testing'
 import { compileAccess, compileRecords, effectiveAccess } from '../../src/index.ts'
-import { createRecords, recordWriter } from '../../src/records/write/index.ts'
-import type { Created, NewRow, RecordWriter } from '../../src/records/write/index.ts'
+import { writeRecords, recordWriter } from '../../src/records/write/index.ts'
+import type { NewRow, RecordWriter, RequestRow, Wrote } from '../../src/records/write/index.ts'
 import { f, RECORDS } from '../records/made-up.ts'
 import { change, role } from '../support.ts'
 
@@ -21,7 +21,8 @@ const opens = Object.fromEntries(WRITTEN.map((t) => [t, ['read', 'create', 'upda
 
 /**
  * The records of the model tests with somebody to write them. 'box' belongs to a party, so that a narrow role does not
- * see every one; 'ticket' is named by its automatic number and may point to a thing and to another ticket.
+ * see every one; 'ticket' is named by its automatic number and may point to a thing, to the
+ * box that stands in and to another ticket.
  */
 export const WRITE_DEFINITION: JsonObject = change(
   RECORDS,
@@ -36,19 +37,35 @@ export const WRITE_DEFINITION: JsonObject = change(
         title: f('text', { required: true }),
         about: f('link', { to: 'thing' }),
         after: f('link', { to: 'ticket' }),
+        shelf: f('link', { to: 'box' }),
       },
     },
   },
   // without a key: named by its id
   {
     at: ['record_types', 'scrap'],
-    set: { label, module: 'jobs', fields: { words: f('text'), of: f('link', { to: 'ticket' }) } },
+    set: {
+      label,
+      module: 'jobs',
+      fields: {
+        ...{ words: f('text'), of: f('link', { to: 'ticket' }) },
+        // what every object has by itself
+        constructor: f('text'),
+      },
+    },
   },
-  { at: ['roles', 'opener'], set: role({ records: { ...opens, scrap: ['read', 'create'] } }) },
+  {
+    at: ['roles', 'opener'],
+    set: role({ records: { ...opens, scrap: ['read', 'create', 'update'] } }),
+  },
   { at: ['roles', 'near_opener'], set: role({ party_scope: 'own', records: opens }) },
   {
     at: ['roles', 'blind_opener'],
     set: role({ records: opens, hidden_fields: { thing: ['crew.hours', 'reason', 'remark'] } }),
+  },
+  {
+    at: ['roles', 'friendless'],
+    set: role({ records: opens, hidden_fields: { thing: ['friends'] } }),
   },
   { at: ['roles', 'onlooker'], set: role({ records: { thing: ['read'] } }) },
 )
@@ -199,23 +216,34 @@ export const row = (type: string, values: object, id: string = randomUUID()): Ne
   ...{ type, id, values },
 })
 
-/** A request of this person that opens these. */
+export const changed = (
+  type: string,
+  id: string,
+  version: number,
+  changes: object,
+): RequestRow => ({ op: 'update', type, id, version, changes })
+export const erased = (type: string, id: string, version: number): RequestRow => ({
+  ...{ op: 'delete', type, id, version },
+})
+export const restored = (type: string, id: string): RequestRow => ({ op: 'restore', type, id })
+
+/** A request of this person that opens these, or does something else with records. */
 export const opening =
   (
-    rows: readonly NewRow[],
+    rows: readonly RequestRow[],
     { requestId = randomUUID(), person }: { requestId?: string; person?: string } = {},
-  ): Work<Created> =>
+  ): Work<Wrote> =>
   (tx, writer) =>
-    createRecords(tx, writer, { requestId, person: person ?? writer.userId, rows })
+    writeRecords(tx, writer, { requestId, person: person ?? writer.userId, rows })
 
-export type Written = Extract<Created, { readonly outcome: 'written' }>
-export function writtenOf(created: Created): Written {
+export type Written = Extract<Wrote, { readonly outcome: 'written' }>
+export function writtenOf(created: Wrote): Written {
   if (created.outcome !== 'written') throw new Error(`not written: ${created.outcome}`)
   return created
 }
 
 /** 'code path:code', for short tables. */
-export const refusalsOf = (created: Created): readonly string[] =>
+export const refusalsOf = (created: Wrote): readonly string[] =>
   writtenOf(created).refused.map(({ code, fields }) =>
     [code, fields.map((e) => `${e.path}:${e.code}`).join(',')].join(' ').trim(),
   )

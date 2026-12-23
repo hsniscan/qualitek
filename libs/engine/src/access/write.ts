@@ -104,6 +104,27 @@ export function checkUpdate(
   return refuseFields(refused) ?? OK
 }
 
+/**
+ * What the person may write on this row, for the screen: the paths checkUpdate lets through. Of a party field only
+ * whether it may be written at all: to which party is asked when the value is known.
+ */
+export function writablePaths(
+  access: Access,
+  typeId: string,
+  target: WriteTarget<'update'>,
+): readonly string[] {
+  const type = access.compiled.types.get(typeId)
+  if (type === undefined) return []
+  const row = openRow(access, typeId, 'update', target)
+  if ('ok' in row) return []
+  const paths = row.permits.flatMap((permit) =>
+    [...permit.writable].filter(
+      (path) => row.shows(path) && mayMove(permit, type, path, row.parties),
+    ),
+  )
+  return [...new Set(paths)].sort()
+}
+
 /** Deleting (and bringing back) one record. */
 export function checkRecordAction(
   access: Access,

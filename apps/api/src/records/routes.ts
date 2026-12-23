@@ -25,6 +25,7 @@ import {
 } from './input.ts'
 import { replyRefused } from './outcomes.ts'
 import { recordFunctions, type RecordFunctions } from './record-functions.ts'
+import { withSets } from './row-can.ts'
 
 /**
  * How many requests that read records one person has running at the same time. Six of each of four
@@ -32,10 +33,10 @@ import { recordFunctions, type RecordFunctions } from './record-functions.ts'
  */
 export const READS_AT_ONCE = 3
 
-interface OneType {
+export interface OneType {
   readonly type: string
 }
-interface OneRecord extends OneType {
+export interface OneRecord extends OneType {
   readonly id: string
 }
 
@@ -116,7 +117,7 @@ export function recordRoutes(
       const page = await work.records.list(grants, work.input)
       if (!page.ok) return refused(work.scope.projectId, page)
       const stamp = await work.records.stamp()
-      return replyOk({ rows: page.rows, hasMore: page.hasMore, stamp })
+      return replyOk({ ...withSets(page.rows), hasMore: page.hasMore, stamp })
     },
   })
   projectRoute<RecordFunctions, CountInput, undefined, OneType, 'read'>(app, deps, {

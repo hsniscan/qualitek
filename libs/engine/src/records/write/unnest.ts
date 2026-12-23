@@ -1,5 +1,5 @@
 /** Many rows in one statement: a list for each column. */
-import type { JsonValue } from '@qualitek/definition'
+import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { sql } from '@qualitek/db/query'
 import type { RawBuilder } from '@qualitek/db/query'
 
@@ -18,3 +18,9 @@ export function rowsAs<T>(rows: readonly T[], columns: readonly Column<T>[]): Ra
   const names = sql.join([...columns.map(({ name }) => sql.id(name)), sql`n`])
   return sql`unnest(${sql.join(lists)}) with ordinality as u (${names})`
 }
+
+/** One value for all rows, in which each finds what is its own by its id: `(value::jsonb -> r.id::text)`. */
+export const byId = <T extends { readonly id: string }>(
+  rows: readonly T[],
+  of: (row: T) => JsonObject,
+): string => JSON.stringify(Object.fromEntries(rows.map((row) => [row.id, of(row)])))

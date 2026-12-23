@@ -332,7 +332,7 @@ describe('a record that needs a field the person does not see', () => {
     expect([status, (answer as { readonly data: unknown }).data]).toEqual([
       200,
       {
-        ...{ operationId: null, written: [], warnings: [] },
+        ...{ operationId: null, written: [], unchanged: [], warnings: [] },
         skipped: [{ id, code: 'validation_failed', fields: [closed] }],
       },
     ])

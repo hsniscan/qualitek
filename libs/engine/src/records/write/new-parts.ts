@@ -26,7 +26,10 @@ export interface NewTableRow extends Cells {
 }
 
 /** Without what is empty: that has no place in the database. */
-function cellsOf(written: Readonly<Record<string, JsonValue | null>>, filled: JsonObject): Cells {
+export function cellsOf(
+  written: Readonly<Record<string, JsonValue | null>>,
+  filled: JsonObject,
+): Cells {
   const own = Object.entries(written).filter((e): e is [string, JsonValue] => e[1] !== null)
   return { data: { ...filled, ...Object.fromEntries(own) }, filled: new Set(Object.keys(filled)) }
 }
@@ -65,10 +68,18 @@ export const newLinks = ({ write }: Pick<NewRecord, 'write'>): readonly NewLink[
 const keyed = (change: TableChange): readonly (readonly [string | null, WrittenRow])[] =>
   change.form === 'free' ? change.add.map((row) => [null, row] as const) : [...change.set]
 
+/** `item`: of a table that has a row for each option. */
+export function newTableRow(
+  field: string,
+  item: string | null,
+  { values, filled }: WrittenRow,
+  position: number,
+): NewTableRow {
+  const id = randomUUID()
+  return { id, field, rowKey: item ?? id, position, ...cellsOf(values, filled) }
+}
+
 export const newTableRows = ({ write }: Pick<NewRecord, 'write'>): readonly NewTableRow[] =>
   [...write.tables].flatMap(([field, change]) =>
-    keyed(change).map(([item, { values, filled }], position) => {
-      const id = randomUUID()
-      return { id, field, rowKey: item ?? id, position, ...cellsOf(values, filled) }
-    }),
+    keyed(change).map(([item, row], position) => newTableRow(field, item, row, position)),
   )

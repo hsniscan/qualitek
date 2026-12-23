@@ -1,7 +1,7 @@
 import type { JsonObject } from '@qualitek/engine/records'
 import { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import type { RecordFieldError } from '../api/contract.ts'
+import type { RecordFieldError } from '../api/record-refusals.ts'
 import type { Locale } from '../messages.ts'
 import { useRequestId } from '../projects/form-support.ts'
 import {

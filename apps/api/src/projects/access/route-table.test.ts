@@ -2,6 +2,7 @@
 // registered. A new route fails here until somebody writes it down: inside a project with who may
 // call it, outside one with the reason why it has no gate. Then each row is called by four kinds of
 // people, and a refusal must not reach the handler.
+import type { JsonObject } from '@qualitek/definition'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import type { AuthEnv } from '../../auth/routes.ts'
@@ -30,6 +31,7 @@ import {
 } from '../../test-support/people.ts'
 import { createChangeSlots } from '../change-slots.ts'
 import {
+  SAMPLE_ROLES,
   SAMPLE_TYPE,
   SAMPLE_VIEW,
   sampleDefinition,
@@ -99,6 +101,9 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /records/:type/count': read('record read'),
   'POST /records/:type/options': read('record read'),
   'POST /records/:type/create': writeRecords('record create'),
+  'POST /records/:type/:id/update': writeRecords('record update'),
+  'POST /records/:type/:id/delete': writeRecords('record delete'),
+  'POST /records/:type/:id/restore': writeRecords('record delete'),
   'POST /records/:type/batch': writeRecords(
     'records',
     'One request may open, change and delete; the handler asks for the right of each.',
@@ -310,15 +315,26 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
   view: ['narrow member', 'manager', 'manager of the roles', 'owner without a role'],
   'record read': ['narrow member', 'manager', 'manager of the roles', 'owner without a role'],
   'record create': ['narrow member', 'manager', 'manager of the roles'],
+  'record update': ['narrow member', 'manager', 'manager of the roles'],
+  'record delete': ['manager', 'manager of the roles'],
   // no gate: its handler refuses
   records: ['narrow member', 'manager', 'manager of the roles'],
 }
 
 /** What a refusal says: a table the person does not have, or a type they do not read, does not exist. */
 const refusalOf = (access: string, person: Person): readonly [number, string] =>
-  access === 'view' || (access.startsWith('record') && person !== 'owner without a role')
+  access === 'view' || (access.startsWith('record') && person === 'member without a role')
     ? [404, 'not_found']
     : [403, 'forbidden']
+
+/** The sample roles, of which the managers do everything with records and the narrow one does not delete them. */
+const WRITERS: JsonObject = Object.fromEntries(
+  Object.entries(SAMPLE_ROLES).map(([id, role]) => {
+    const actions = ['read', 'create', 'update', ...(id === 'sample_worker' ? [] : ['delete'])]
+    const isWriter = id !== 'sample_client'
+    return [id, isWriter ? { ...(role as JsonObject), records: { [SAMPLE_TYPE]: actions } } : role]
+  }),
+)
 
 const INSTALL = { id: INVITATION, packages: ['base'] }
 const REVERT = { id: INVITATION, installId: PARTY }
@@ -352,6 +368,9 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'POST /records/:type/options': [{ field: 'sample_owner', for: 'filter' }, 'from party p'],
   'POST /records/:type/create': [{ ...OPENING, ...NEW_RECORD }, CLAIMED],
   'POST /records/:type/batch': [{ ...OPENING, items: [{ op: 'create', ...NEW_RECORD }] }, CLAIMED],
+  'POST /records/:type/:id/update': [{ ...OPENING, version: 1, changes: {} }, CLAIMED],
+  'POST /records/:type/:id/delete': [{ ...OPENING, version: 1 }, CLAIMED],
+  'POST /records/:type/:id/restore': [OPENING, CLAIMED],
   'POST /roles/change': [ROLE_CHANGE, `p.id = $2::uuid`],
   'POST /roles/revert': [{ ...ROLE_REVERT, id: PARTY }, `p.id = $2::uuid`],
   ...Object.fromEntries(
@@ -380,7 +399,7 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /app_project_people_level/, rows: [{ level }] },
       { when: /from "project"/, rows: [projectRow] },
       { when: /app_project_install_lock/, rows: [{ outcome: 'not_found' }] },
-      { when: DOCUMENT, rows: [{ document: withTables(sampleDefinition()) }] },
+      { when: DOCUMENT, rows: [{ document: withTables(sampleDefinition(WRITERS)) }] },
       { when: /select kind from party/, rows: [{ kind: 'subcontractor' }] },
       // The id was used by somebody else, so a role route answers at once.
       { when: /p\.id = \$2::uuid/, rows: [usedPatch] },
@@ -403,8 +422,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, ALLOWED[access]?.includes(person) === true] as const,
     ),
   )
-  it('covers twenty-two routes and five people', () => {
-    expect(cases).toHaveLength(110)
+  it('covers twenty-five routes and five people', () => {
+    expect(cases).toHaveLength(125)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
