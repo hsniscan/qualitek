@@ -2,77 +2,14 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an dokuz açık karar var: altısı roller ve yetkilerle, biri iletişim adresiyle, ikisi kayıt tablolarıyla ilgili. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+**Şu an açık karar yok.** Dokuzunu da 23 Aralık 2026'da cevapladınız (61 ile 69). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
-## Roller ve yetkiler
+## Bilgi olsun diye (karar istemez)
 
-Tasarım: `docs/kararlar/0014-yetki-katmani.md`. Büyük soruların hepsini cevapladınız (38 ile 46); aşağıdakiler o cevaplardan doğdu.
-
-**Beklemenin bedeli hepsinde aynı:** programın yazımı durmaz, ama hazır paketlerin yeni sürümü altı cevap birlikte gelince çıkar. Cevap gelene kadar tasarım en kapalı yolu izler; her soruda bu yol A'dır.
-
-1. **Bir NDT raporunda birden çok taşeronun kaynağı varsa, rapor dosyasını taşeronlar açabilsin mi?** Dosya bölünemez: açılırsa hepsinin sonucu görünür.
-   - A: Kapalı kalsın. Taşeron kendi kaynaklarının sonucunu programda yine görür; rapor tamamen kendisininse dosyayı açar.
-   - B: Açılsın.
-   - Önerim: A.
-
-2. **İki firmanın WPS'i aynı numarayı taşıyabilir mi?** Örneğin iki taşeronun da kendi "WPS-001"i olabilir mi? PQR için de aynı kural geçerli olur.
-   - A: Hayır, her numara projede bir kez kullanılır.
-   - B: Evet, program numarayı firmayla birlikte ayırt eder.
-   - Önerim: Sahada karşılaşıyorsanız B, yoksa A. Sonradan değiştirmek zahmetlidir.
-
-3. **Taşeronun kendi WPS ve PQR'ını programa kim girsin?**
-   - A: Ana yüklenicinin kaynak mühendisi.
-   - B: Taşeronun kendisi.
-   - Önerim: A.
-
-4. **Sahada montaj yapan taşeron, atölyede başka bir taşeronun hazırladığı spool'u görsün mü?** Kaynakları ve muayene sonuçları her durumda kapalı kalır.
-   - A: Hayır. Hazır olanı ana yüklenici söyler.
-   - B: Evet, yalnız kendisine verilen izometrilerin spool'larını: numarasını ve ne kadarının bittiğini.
-   - Önerim: B. Montaj ekibi hangi spool'un hazır olduğunu bilmeden işe başlayamaz.
-
-5. **Muayene firması, kendisine atanan kaynağın izometrisini ve NDT rapor dosyasını açsın mı?** Bir raporda çoğu zaman ona atanmamış kaynaklar da bulunur.
-   - A: İzometri kapalı. Rapor dosyası yalnız içindeki bütün kaynaklar ona atanmışsa açılır; bu nadiren olur. Atanan kaynağın sonucunu programda yine görür.
-   - B: İkisi de açılsın. Rapor dosyasında atanmamış kaynakların sonucu da görünür.
-   - Önerim: B. Muayeneci sahada çizimle çalışır ve raporu görmeden onay vermek istemez.
-
-6. **Bir test paketinde başka taşeronların da kaynağı varsa, paketin sahibi olan taşeron paketin bütün dosyasını ve öteki firmaların açık punch'larını görsün mü?** Paket dosyasının içinde kaynak listesi, izometriler ve NDT raporları vardır.
-   - A: Hayır. Dosya kapalıdır; kaç açık punch olduğunu görür, hangileri olduğunu görmez.
-   - B: Evet, paketin tamamını görür.
-   - Önerim: 1. soruya ne dediyseniz o. Farklı cevap verilirse biri ötekinin kapattığını açar.
-
-Bilgi olsun diye, karar istemeyen dört şey:
-
-- Taşeronun başka firmanın kaydını görmediğini kendiniz ancak kayıt tabloları gelince deneyebilirsiniz; bu işin sonunda göreceğiniz şey "Roller" ekranıdır.
 - Hazır on bir rolün dokuzu şimdilik kaldırılamaz, çünkü muayene adımlarında görevliler ya da projeyi yöneten tek roldür. Adları ve yetkileri değiştirilebilir; kullanmadığınız rolü kimseye vermemeniz yeter.
 - Bir projede roller ilk kez değiştirildikten sonra o projenin paket kurulumu geri alınamaz; ekran bunu önceden söyler.
-- Bu işten sonra hazır paketlerin yeni sürümü çıkar. Bugünkü deneme projeleriniz eski kurallarla kalır; yenilerini denemek için yeni bir proje açmanız gerekir.
-
-## İletişim adresi
-
-7. **İkinci firma hesabı ve destek için ekranda hangi e-posta adresi yazsın?** Bir kişi en çok bir firma hesabı açabilir; ikincisi gerekenlere program "biz açarız; bize yazın" der, ama bugün yazılacak adresi göstermez.
-   - A: Şirketin alan adıyla ayrı bir destek adresi (örneğin `destek@...`). Birden çok kişi okuyabilir, kişi değişse de adres kalır; önce açılması gerekir.
-   - B: Şimdilik sizin adresiniz. Hemen hazırdır, ama ekranda herkese görünür ve sonra değişmesi gerekir.
-   - Önerim: A.
-   - Beklemenin bedeli: bugün yok, programın yazımı durmaz. En geç ilk gerçek kullanıcıdan önce gerekir.
-
-## Kayıt tabloları
-
-Tasarım: `docs/kararlar/0019-kayit-cekirdegi.md`. Programın yazımı cevabı beklemez; cevap gelene kadar geçerli olan yol yazılı.
-
-8. **İzometri, çizim dosyası yüklenmeden programa girilebilsin mi?** Hazır pakette izometrinin çizimi zorunlu görünüyor. Kaynaklar da izometriye bağlı olduğu için, çizim beklenirse kaynak listesi de yüklenemez.
-   - A: Evet. İzometri numarası ve revizyonuyla açılır; çizimi eksik olanlar listelenir ve sonra yüklenir.
-   - B: Hayır. Çizimi olmayan izometri açılamaz. Excel'den izometri ve kaynak yüklemek için önce bütün çizimlerin yüklenmesi gerekir.
-   - Önerim: A.
-   - Cevaba kadar: A. Dosya yükleme henüz programda yok; B ancak o gelince uygulanabilir.
-   - Beklemenin bedeli: bugün yok. En geç dosya yükleme yapılırken gerekir.
-
-9. **Flanşlı ve dişli bağlantılar fit-up ve gözle muayeneden geçer mi, yoksa ayrı bir tork kaydı mı ister?** Bu bağlantılar weld log'da kaynaklarla aynı tabloda duracak (58. karar). Program bugün her satıra fit-up ve kaynak muayenesi adımı veriyor; flanşa da verirse o satır "muayenesi eksik" görünür.
-   - A: Kaynak gibi: fit-up ve gözle muayene adımlarından geçer.
-   - B: Kaynak adımlarından geçmez. Kendi kısa kaydı olur: sıkma (tork) tarihi, tork değeri, sıkan ve kontrol eden. Dişli bağlantıda tork istenmiyorsa bunu da yazın.
-   - C: Hiçbir muayene adımı istemez; yalnız listede durur.
-   - Önerim: B. Flanşta kontrol edilen kaynak değil sıkmadır; ayrı kayıt, eksik muayene listelerini de doğru tutar.
-   - Cevaba kadar: bu bağlantı tipleri programa eklenmez.
-   - Beklemenin bedeli: hazır paketlerin yeni sürümü yukarıdaki altı soruyla birlikte bunu da bekler. Kayıt tablolarının yazımı durmaz.
+- Cevaplarınız hazır paketlerin yeni sürümleriyle programa girecek. Bugünkü deneme projeleriniz eski kurallarla kalır; yenilerini denemek için yeni bir proje açmanız gerekir.
+- Taşeronun ve muayene firmasının ne gördüğünü kendiniz ancak kayıt tabloları gelince deneyebilirsiniz.
 
 ## Ertelenenler (şimdi karar beklenmiyor)
 
@@ -153,7 +90,7 @@ Davet ve üyelikle ilgili dokuz karar önerildiği gibi (hepsi A) onaylandı. 28
 Aşağıdaki dokuz karar rollerin ve yetkilerin uygulandığı işte (İş 4) hazır paketlere ve programa yazılacak. **Bugün kodda yoklar** (44. karardaki düğme ve 45. karar hariç); çoğunun sonucunu kayıt tabloları gelince göreceksiniz. Kayıt: `docs/kararlar/0014-yetki-katmani.md`.
 
 38. **Muayene firmasına işi projenin kalite ekibi atar.** Atama açık bir işlemdir: yetkili kişi kaynağı, test paketini ya da kaynakçı testini seçip firmaya atar, isterse toplu. Kimin ne zaman atadığı geçmişte görünür, yanlış atama geri alınır. Atanmayan işi firma hiç görmez. Hazır rollerde bu yetki "Kalite mühendisi" ve "Proje yöneticisi"ndedir; "Roller" ekranından değiştirilebilir. Firmanın işi kendi inspektörlerine bölmesi yoktur: atanan işi firmanın bütün kişileri görür. (20. kararın açık kalan sorusu böyle kapandı.)
-39. **Atanan kaynakla birlikte açılanlar.** Kaynağın Weld Log bilgisi, WPS'i, PQR'ı, kaynakçısının belgesi ve NDT raporu; yalnız o işe ait olanlar. İki sınır yukarıdaki 5. soruda duruyor: raporda atanmamış kaynak da varsa dosya, cevabınıza kadar kapalıdır; izometri de açılmaz.
+39. **Atanan kaynakla birlikte açılanlar.** Kaynağın Weld Log bilgisi, WPS'i, PQR'ı, kaynakçısının belgesi ve NDT raporu; yalnız o işe ait olanlar. İzometri ve rapor dosyasının sınırı 65. kararla belli oldu: ikisi de açılır.
 40. **WPS ve PQR'ın sahibi vardır.** Ana firmanın WPS ve PQR'larını bütün taşeronlar görür. Bir taşeronun kendi WPS ve PQR'ını yalnız o taşeron, ana firma ve işveren görür; muayene firması ancak kendisine atanan işteyse. Belgeye "Sahibi" alanı eklenir ve doldurulması zorunludur; sahibi yazılmamış belge taşeronlara gösterilmez.
 41. **Taşeron öteki taşeronların işini görmez; izometriye taşeron yazılır.** İzometride iki yer olur: "İmalat taşeronu (atölye)" ve "Montaj taşeronu (saha)"; aynı firma da olabilir. Tabloda toplu verilir. Taşeron kendisine verilen izometriyi, kaynağı girilmeden önce de görür. Hatta ayrıca taşeron yazılmaz: taşeron, izometrisi kendisine verilmiş hatları görür.
 42. **NDT firması yalnız kendisine gönderilen talepleri görür.** Talepteki kaynaktan çap, kalınlık, malzeme, boru sınıfı, kaynak tipi ve yer görünür; kaynakçının adı ve öteki sonuçlar görünmez. Kaynak numarasını ve taşeronun adını da görür.
@@ -184,14 +121,27 @@ Aynı gün üç iş eklendi: firmaların kendi düzenlerini yapay zekâyı bekle
 
 23 Aralık 2026'da proje sahibi iki firmanın gerçek weld log düzenini gösterdi. Dosyalar onun bilgisayarındadır ve depoya girmez (kural 9); buradaki maddeler yalnız düzenlerin farkından çıktı.
 
-58. **Flanşlı ve dişli bağlantılar weld log'da, kaynaklarla aynı tabloda durur.** Kaynak adedine ve inç-dia hesabına katılmazlar. Hazır pakette bugün bu bağlantı tipleri yoktur; hazır paketlerin yeni sürümüyle, rollerle ilgili değişikliklerle birlikte eklenir (karar 0014, parça 4-1b; düzelecek yerlerin listesi karar 0019 §10). Bu bağlantıların muayenesi 9. açık sorudadır. O sürümde ölçüler bağlantı tipine bakmalıdır: bugün `joint` her satırı 1 sayar. Kayıt: `docs/05`, İş 6b ve İş 8.
+58. **Flanşlı ve dişli bağlantılar weld log'da, kaynaklarla aynı tabloda durur.** Kaynak adedine ve inç-dia hesabına katılmazlar. Hazır pakette bugün bu bağlantı tipleri yoktur; boru paketinin yeni sürümüyle eklenir (parça 4-1c; düzelecek yerlerin listesi karar 0020 §9). Muayeneleri 69. karardadır. O sürümde ölçüler bağlantı tipine bakmalıdır: bugün `joint` her satırı 1 sayar. Kayıt: `docs/05`, İş 6b ve İş 8.
 
 Aynı gün kayıt tablolarının tasarımında çıkan iki soru, verdiğiniz iki örnek düzene bakılarak kapandı; ayrıca cevaplamanız gerekmiyor, yanlış anlaşıldıysa söyleyin. **Bugün kodda yoklar.** Kayıt: `docs/kararlar/0019-kayit-cekirdegi.md`.
 
 59. **Aynı kaynakçı bir kaynakta birden çok sıraya yazılabilir.** Verdiğiniz iki örnek düzende kaynakçısı yazılı satırların neredeyse hepsi böyle (örneğin kökü ve kapağı aynı kişi yapınca). Her sıra kendi yerinde durur: 1. kaynakçı silinince 2. kaynakçı onun yerine kaymaz, boş sıra boş kalır. Kaynakçının kaynak adedinde ve inç-dia toplamında o kaynak bir kez sayılır. Bunun için boru paketinin yeni sürümü çıkar; bugünkü deneme projeleriniz eski sürümle kalır, denemek için yeni proje açmanız gerekir.
 60. **Numarada büyük ve küçük harf farkı yoktur.** "W01A" ile "W01a" aynı kaynaktır; biri varken öteki açılmaz, program "bu numara kullanılıyor" der. Kural bütün numaralar için geçerlidir (izometri, spool, WPS). Verdiğiniz iki örnek düzende yalnız harf büyüklüğüyle ayrılan numara yoktur. Yazdığınız biçim olduğu gibi görünür.
 
+Aynı gün kalan dokuz açık soruyu cevapladınız. **Bugün kodda yoklar.** 61 ile 67 ve 69 hazır paketlerin yeni sürümleriyle gelir. Kayıt: `docs/kararlar/0020-hazir-paketlerin-yeni-surumu.md`.
+
+61. **NDT raporunun dosyasını, raporda kaynağı olan taşeron açar.** Raporda başka taşeronların kaynağı olsa da açar; bu durumda birbirlerinin sonucunu dosyada görürler, bunu bilerek seçtiniz. Programdaki kayıtlar kapalı kalır: öteki taşeronun kaynağı ve sonucu listelerde görünmez. Raporda hiç kaynağı olmayan taşeron raporu da göremez.
+62. **İki firmanın WPS'i aynı numarayı taşıyabilir.** PQR için de geçerlidir. Program numarayı her yerde firmanın adıyla birlikte yazar: "WPS-001 / firma adı". Excel'de yalnız numara yazılmışsa ve iki WPS uyuyorsa program kendisi seçmez, size sorar ve cevabı hatırlar.
+63. **Taşeronun WPS ve PQR'ını ana yüklenicinin kaynak mühendisi girer.** Taşeron onları yalnız görür.
+64. **Montaj taşeronu, montajı kendisine verilen izometrilerin spool'larını görür,** onları atölyede başka taşeron hazırlamış olsa da: numarasını ve yüzde kaçının bittiğini. O spool'un kaynakları, sonuçları, kaynak sayısı ve test paketi kapalı kalır.
+65. **Muayene firması, kendisine atanan kaynağın izometrisini ve NDT raporunun dosyasını açar.** İkisinde atanmamış kaynaklar da bulunabilir; onların programdaki kayıtları kapalı kalır. İzometride çizimi, numarayı, revizyonu, bölgeyi, boru sınıfını, akışkanı ve çapı görür; kaynak sayılarını görmez.
+66. **Test paketinin sahibi olan taşeron paketin tamamını görür.** Bütün belgelerini ve öteki firmaların punch'larını, kapanmış olanlar dahil. Başka firmanın punch'ını değiştiremez ve kapatmaya gönderemez. Paketin sahibi olmayan taşeron, içinde kaynağı olsa da paketi görmez.
+67. **İzometri, çizimi yüklenmeden girilebilir.** Çizimi eksik olanlar ayrı bir süzgeçle listelenir. Çizimden veri çıkarmak için çizim yine gerekir.
+68. **İletişim adresi, şirketin alan adıyla ayrı bir destek adresi olur.** Adresi siz açacaksınız ("Sizin yapmanız gerekenler"). O zamana kadar ekranda adres yazmaz. Kayıt: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md` §8.
+69. **Flanşlı bağlantının tork kaydı olur, dişli bağlantı muayene istemez.** İkisi de fit-up ve kaynak muayenesinden geçmez. Flanşta sıkma tarihi, tork değeri ve sıkan kişi girilir; kontrol eden, kaydı gönderen kişidir. Dişli bağlantı yalnız listede durur. İkisi de kaynak adedine ve inç-dia hesabına katılmaz (58. karar).
+
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
 - **GitHub hesabında iki adımlı doğrulama.** Kod 21 Aralık 2026'dan beri GitHub'da gizli bir depoda da duruyor; her değişiklikte testler orada kendiliğinden çalışıyor. Deponun kilidi GitHub hesabınızdır: hesapta iki adımlı doğrulamayı açmanız gerekiyor (GitHub'da Settings, sonra "Password and authentication"). Bunu sizin yerinize kimse yapamaz.
+- **Destek e-posta adresini açmak** (68. karar). Şirketin alan adıyla, örneğin `destek@...`; birden çok kişi okuyabilmeli. Açınca bize yazın, ekrana koyalım. En geç ilk gerçek kullanıcıdan önce gerekir; bugün acelesi yok.
 - **Deponun gizli kalması.** Depo "Private" olarak açıldı; herkese açık yapılmamalı.
