@@ -1,0 +1,56 @@
+/**
+ * The same request again (decision 0019 §1, §4 step 2): the client makes `requestId`, so an answer that was lost on the
+ * way is asked for once more and nothing is written twice.
+ */
+import { RestartScope, sql } from '@qualitek/db/query'
+import type { ScopedDb } from '@qualitek/db/query'
+import { inProject } from '../../access/sql-parts.ts'
+import type { RecordWriter } from './writer.ts'
+
+export interface DoneBefore {
+  readonly operationId: string
+  /** The records it changed, whether the person sees them now or not. */
+  readonly recordIds: readonly string[]
+}
+
+export interface ClaimedRequest {
+  /** `project.timezone`, for what a condition calls today. */
+  readonly timeZone: string
+  /** What the request did when it came before; null: it is new. */
+  readonly done: DoneBefore | null
+}
+
+/** The keys of the turns of projects are made with another seed (0023); a hash they share costs one restart. */
+const REQUEST_SEED = 19
+
+/**
+ * Takes the request until the transaction ends. Whoever finds it taken begins again: the first is still being answered.
+ * Only then it is asked whether it was answered, in a statement of its own that sees what the first one wrote.
+ */
+export async function claimRequest(
+  tx: ScopedDb,
+  { at, userId }: RecordWriter,
+  requestId: string,
+): Promise<ClaimedRequest> {
+  const name = [at.projectId, userId, requestId].join(' ')
+  const claimed = await sql<{ taken: boolean; time_zone: string }>`
+    select pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(${name}, ${REQUEST_SEED})) as taken,
+           p.timezone as time_zone
+      from project p where p.id = ${at.projectId}::uuid`.execute(tx)
+  const [project] = claimed.rows
+  if (project === undefined) throw new Error('records: no project')
+  if (!project.taken) throw new RestartScope('same_request')
+  const { rows } = await sql<{ id: string; records: readonly string[] }>`
+    select o.id, array(select c.record_id::text from record_change c
+                        where c.operation_id = o.id and ${inProject('c', at)}
+                        group by c.record_id order by min(c.seq)) as records
+      from operation o
+     where ${inProject('o', at)} and o.actor_id = ${userId}::uuid and o.request_id = ${requestId}::uuid`.execute(
+    tx,
+  )
+  const [done] = rows
+  return {
+    timeZone: project.time_zone,
+    done: done === undefined ? null : { operationId: done.id, recordIds: done.records },
+  }
+}

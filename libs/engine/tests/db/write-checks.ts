@@ -1,0 +1,200 @@
+/**
+ * What has to hold in a project whoever wrote what (decision 0019, "Testler"): looked up as the owner, without the code
+ * that wrote it, apart from the keys, which are worked out again from what is stored.
+ */
+import type { JsonObject, JsonValue } from '@qualitek/definition'
+import type pg from 'pg'
+import { buildKey, readChange } from '../../src/index.ts'
+import { MODELS } from './write-world.ts'
+import type { WriteProject } from './write-world.ts'
+
+interface StoredLink {
+  readonly id: string
+  readonly from_id: string
+  readonly field: string
+  readonly to_id: string
+  readonly position: number
+  readonly through: JsonObject | null
+}
+interface StoredRow {
+  readonly id: string
+  readonly record_id: string
+  readonly field: string
+  readonly row_key: string
+  readonly position: number
+  readonly data: JsonObject
+}
+interface StoredRecord {
+  readonly id: string
+  readonly type: string
+  readonly key: string
+  readonly data: JsonObject
+  readonly version: number
+  readonly party_id: string | null
+}
+export type WholeRecord = StoredRecord & {
+  readonly links: readonly StoredLink[]
+  readonly rows: readonly StoredRow[]
+}
+
+async function wholeRecords(
+  owner: pg.Client,
+  where: 'id' | 'project_id',
+  value: string,
+): Promise<readonly WholeRecord[]> {
+  const ask = async <T>(text: string): Promise<readonly T[]> =>
+    (await owner.query(text, [value])).rows as T[]
+  const records = await ask<StoredRecord>(
+    `select r.* from record r where r.${where} = $1 and r.deleted_at is null order by r.type, r.key`,
+  )
+  const links = await ask<StoredLink>(
+    `select l.* from record_link l join record r on r.id = l.from_id
+      where r.${where} = $1 and l.deleted_at is null order by l.field, l.position, l.id`,
+  )
+  const rows = await ask<StoredRow>(
+    `select w.* from record_row w join record r on r.id = w.record_id
+      where r.${where} = $1 and w.deleted_at is null order by w.field, w.position`,
+  )
+  const [linksOf, rowsOf] = [
+    Map.groupBy(links, ({ from_id }) => from_id),
+    Map.groupBy(rows, ({ record_id }) => record_id),
+  ]
+  return records.map((r) => ({
+    ...r,
+    links: linksOf.get(r.id) ?? [],
+    rows: rowsOf.get(r.id) ?? [],
+  }))
+}
+
+export async function recordOf(owner: pg.Client, id: string): Promise<WholeRecord> {
+  const [found] = await wholeRecords(owner, 'id', id)
+  if (found === undefined) throw new Error(`no record ${id}`)
+  return found
+}
+
+interface StoredChange {
+  readonly record_id: string
+  readonly path: string
+  readonly item: string | null
+  readonly link_id: string | null
+  readonly old_value: JsonValue | null
+  readonly new_value: JsonValue | null
+}
+
+/** The values of a record by the places the history has for them. */
+type Values = ReadonlyMap<string, string>
+const placeOf = (path: string, item: string | null, link: string | null): string =>
+  [path, item ?? '', link ?? ''].join(' ')
+
+/** The same text for the same value, whatever the order of its keys. */
+const stable = (value: unknown): string =>
+  JSON.stringify(value, (_k, v: unknown) =>
+    typeof v === 'object' && v !== null && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v,
+  )
+
+function storedValues({ type, data, links, rows }: WholeRecord): Values {
+  const isGroup = (field: string): boolean =>
+    MODELS.types.get(type)?.fields.get(field)?.type === 'group'
+  const plain = Object.entries(data).flatMap(([field, value]): [string, unknown][] => {
+    if (!isGroup(field)) return [[placeOf(field, null, null), value]]
+    return Object.entries(value as JsonObject).flatMap(([item, parts]) =>
+      Object.entries(parts as JsonObject).map(([part, v]): [string, unknown] => [
+        placeOf(`${field}.${part}`, item, null),
+        v,
+      ]),
+    )
+  })
+  const linked = links.flatMap(({ id, field, to_id, position, through }): [string, unknown][] => [
+    [placeOf(field, null, id), { id: to_id, position }],
+    ...Object.entries(through ?? {}).map(([part, v]): [string, unknown] => [
+      placeOf(`${field}.${part}`, null, id),
+      v,
+    ]),
+  ])
+  const cells = rows.flatMap(({ id, field, position, data: own }): [string, unknown][] => [
+    [placeOf(field, id, null), { id, position }],
+    ...Object.entries(own).map(([part, v]): [string, unknown] => [
+      placeOf(`${field}.${part}`, id, null),
+      v,
+    ]),
+  ])
+  const all = [[placeOf('@created', null, null), true] as const, ...plain, ...linked, ...cells]
+  return new Map(all.map(([at, value]) => [at, stable(value)]))
+}
+
+/** Played back in the order of `seq`; a row that does not go on from the one before is told. */
+function playedBack(changes: readonly StoredChange[]): { values: Values; wrong: string[] } {
+  const values = new Map<string, string>()
+  const wrong: string[] = []
+  for (const { path, item, link_id, old_value, new_value } of changes) {
+    if (readChange({ path, item, linkId: link_id }) === null) wrong.push(`no such place: ${path}`)
+    const at = placeOf(path, item, link_id)
+    const before = values.get(at) ?? null
+    if (before !== (old_value === null ? null : stable(old_value))) wrong.push(`old value: ${path}`)
+    if (new_value === null) values.delete(at)
+    else values.set(at, stable(new_value))
+  }
+  if (changes[0]?.path !== '@created') wrong.push('does not begin with @created')
+  return { values, wrong }
+}
+
+const hasNull = (value: unknown): boolean =>
+  value === null || (typeof value === 'object' && Object.values(value).some(hasNull))
+
+const same = (a: Values, b: Values): boolean =>
+  a.size === b.size && [...a].every(([at, value]) => b.get(at) === value)
+
+function keyAgain(
+  r: WholeRecord,
+  byId: ReadonlyMap<string, WholeRecord>,
+  parties: ReadonlyMap<string, string>,
+): string {
+  const model = MODELS.types.get(r.type)
+  if (model === undefined) return 'of no type'
+  if (model.key.length === 0) return r.id
+  const built = buildKey(model, {
+    value: (field) => r.data[field],
+    partyKey: (id) => parties.get(id) ?? '',
+    targetKey: (field) => {
+      const link = r.links.find((l) => l.field === field)
+      return link === undefined ? null : (byId.get(link.to_id)?.key ?? 'of a dead end')
+    },
+  })
+  return 'key' in built ? built.key : built.code
+}
+
+/** Every rule that does not hold, in words; none is as it should be. */
+export async function brokenRules(
+  owner: pg.Client,
+  { projectId }: WriteProject,
+): Promise<readonly string[]> {
+  const records = await wholeRecords(owner, 'project_id', projectId)
+  const ask = async <T>(text: string): Promise<readonly T[]> =>
+    (await owner.query(text, [projectId])).rows as T[]
+  const changes = await ask<StoredChange>(
+    'select * from record_change where project_id = $1 order by seq',
+  )
+  const parties = new Map(
+    (await ask<{ id: string; key: string }>('select * from party where project_id = $1')).map(
+      ({ id, key }) => [id, key],
+    ),
+  )
+  const byId = new Map(records.map((r) => [r.id, r]))
+  const byRecord = Map.groupBy(changes, ({ record_id }) => record_id)
+  return records.flatMap((r) => {
+    const { values, wrong } = playedBack(byRecord.get(r.id) ?? [])
+    const key = keyAgain(r, byId, parties)
+    const partyField = MODELS.types.get(r.type)?.partyField ?? null
+    const party = partyField === null ? null : (r.data[partyField] ?? null)
+    return [
+      ...wrong,
+      ...(same(values, storedValues(r)) ? [] : ['its history does not tell what it is']),
+      ...(key === r.key ? [] : [`its key should be ${key}`]),
+      ...(hasNull(r.data) ? ['null in data'] : []),
+      ...(r.links.every((l) => byId.has(l.to_id)) ? [] : ['a link to a deleted record']),
+      ...(party === r.party_id ? [] : ['its party column']),
+    ].map((problem) => `${r.type} ${r.key}: ${problem}`)
+  })
+}

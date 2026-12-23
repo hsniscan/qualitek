@@ -22,6 +22,8 @@ export const FIELD_CODES = [
   'too_many',
   'link_not_found',
   'link_malformed',
+  /** Two links of the record say different things: the one stands on another record than the other points to. */
+  'link_mismatch',
   'slot_out_of_range',
   'party_unknown',
   'user_unknown',
