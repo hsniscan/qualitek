@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an sekiz açık karar var: altısı roller ve yetkilerle, biri iletişim adresiyle, biri kayıt tablolarıyla ilgili. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an dokuz açık karar var: altısı roller ve yetkilerle, biri iletişim adresiyle, ikisi kayıt tablolarıyla ilgili. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Roller ve yetkiler
 
@@ -65,6 +65,14 @@ Tasarım: `docs/kararlar/0019-kayit-cekirdegi.md`. Programın yazımı cevabı b
    - Önerim: A.
    - Cevaba kadar: A. Dosya yükleme henüz programda yok; B ancak o gelince uygulanabilir.
    - Beklemenin bedeli: bugün yok. En geç dosya yükleme yapılırken gerekir.
+
+9. **Flanşlı ve dişli bağlantılar fit-up ve gözle muayeneden geçer mi, yoksa ayrı bir tork kaydı mı ister?** Bu bağlantılar weld log'da kaynaklarla aynı tabloda duracak (58. karar). Program bugün her satıra fit-up ve kaynak muayenesi adımı veriyor; flanşa da verirse o satır "muayenesi eksik" görünür.
+   - A: Kaynak gibi: fit-up ve gözle muayene adımlarından geçer.
+   - B: Kaynak adımlarından geçmez. Kendi kısa kaydı olur: sıkma (tork) tarihi, tork değeri, sıkan ve kontrol eden. Dişli bağlantıda tork istenmiyorsa bunu da yazın.
+   - C: Hiçbir muayene adımı istemez; yalnız listede durur.
+   - Önerim: B. Flanşta kontrol edilen kaynak değil sıkmadır; ayrı kayıt, eksik muayene listelerini de doğru tutar.
+   - Cevaba kadar: bu bağlantı tipleri programa eklenmez.
+   - Beklemenin bedeli: hazır paketlerin yeni sürümü yukarıdaki altı soruyla birlikte bunu da bekler. Kayıt tablolarının yazımı durmaz.
 
 ## Ertelenenler (şimdi karar beklenmiyor)
 
@@ -176,7 +184,7 @@ Aynı gün üç iş eklendi: firmaların kendi düzenlerini yapay zekâyı bekle
 
 23 Aralık 2026'da proje sahibi iki firmanın gerçek weld log düzenini gösterdi. Dosyalar onun bilgisayarındadır ve depoya girmez (kural 9); buradaki maddeler yalnız düzenlerin farkından çıktı.
 
-58. **Flanşlı ve dişli bağlantılar weld log'da, kaynaklarla aynı tabloda durur.** Kaynak adedine ve inç-dia hesabına katılmazlar. Hazır pakette bugün bu bağlantı tipleri yoktur; boru paketinin yeni sürümüyle eklenir (karar 0019 §10; öteki paket değişikliklerini, yani 4-1b'yi beklemez). O sürümde ölçüler bağlantı tipine bakmalıdır: bugün `joint` her satırı 1 sayar. Kayıt: `docs/05`, İş 6b ve İş 8.
+58. **Flanşlı ve dişli bağlantılar weld log'da, kaynaklarla aynı tabloda durur.** Kaynak adedine ve inç-dia hesabına katılmazlar. Hazır pakette bugün bu bağlantı tipleri yoktur; hazır paketlerin yeni sürümüyle, rollerle ilgili değişikliklerle birlikte eklenir (karar 0014, parça 4-1b; düzelecek yerlerin listesi karar 0019 §10). Bu bağlantıların muayenesi 9. açık sorudadır. O sürümde ölçüler bağlantı tipine bakmalıdır: bugün `joint` her satırı 1 sayar. Kayıt: `docs/05`, İş 6b ve İş 8.
 
 Aynı gün kayıt tablolarının tasarımında çıkan iki soru, verdiğiniz iki örnek düzene bakılarak kapandı; ayrıca cevaplamanız gerekmiyor, yanlış anlaşıldıysa söyleyin. **Bugün kodda yoklar.** Kayıt: `docs/kararlar/0019-kayit-cekirdegi.md`.
 
