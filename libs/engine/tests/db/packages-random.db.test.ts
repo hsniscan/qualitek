@@ -1,27 +1,32 @@
 // Several subcontractors, NDT and inspection companies in one project, on the ready packages (decision 0020): in random
 // worlds with deleted records, removed links and work that was taken back, what each narrow role is given is what the
-// sentences of the decision say (packages-by-hand.ts), and nothing of any other record is anywhere in it.
+// sentences of the decision say (packages-by-hand.ts), and nothing of any other record is anywhere in it. The same of
+// the list of operations: each change made alone is told to whom the sentences say.
 import { randomUUID } from 'node:crypto'
 import { sql } from '@qualitek/db/query'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { askOperations, LIMITS } from '../../src/access/operation-list.ts'
 import {
   checkStep,
   checkUpdate,
   effectiveAccess,
   recordParties,
   rowFilter,
+  writeChange,
 } from '../../src/index.ts'
-import type { Access, LinkCell } from '../../src/index.ts'
+import type { Access, ChangePlace, LinkCell } from '../../src/index.ts'
 import { person } from '../support.ts'
 import type { SmallWorld } from './by-hand.ts'
+import { addHistory } from './history.ts'
+import type { HistoryOperation } from './history.ts'
 import { byHand, CLOSED_OF_SPOOL, ONLY_LINKED } from './packages-by-hand.ts'
-import type { ByHand, NarrowRole, Seen } from './packages-by-hand.ts'
+import type { ByHand, NarrowRole, Seen, ToldChange } from './packages-by-hand.ts'
 import { READY } from './packages-world.ts'
 import { random } from './random-world.ts'
 import type { Random } from './random-world.ts'
 import { askList, readRecords } from './reader.ts'
 import { assignment, link, openTestDatabase, record, rowsOf } from './world.ts'
-import type { TestDatabase, TestRecord, World } from './world.ts'
+import type { TestDatabase, TestLink, TestRecord, World } from './world.ts'
 
 const WORLDS = 12
 const RECORDS_OF_A_TYPE = 6
@@ -148,6 +153,7 @@ interface Case {
 describe('what a narrow role is given is what the decision says', () => {
   it.each(PEOPLE)('%s', async (_name, roles, name) => {
     const totals = { seen: 0, unseen: 0, closed: 0, cells: 0, hidden: 0, asked: 0, refused: 0 }
+    const operations = { told: 0, untold: 0, links: 0, given: 0 }
     for (let seed = 1; seed <= WORLDS; seed += 1) {
       const small = randomPackages(random(seed * 7919))
       const world = await db.project(small.parties)
@@ -160,6 +166,7 @@ describe('what a narrow role is given is what the decision says', () => {
       nothingOfTheRest(at, text)
       await askedThroughLinks(at, totals, random(seed))
       await workOf(at, totals)
+      await operationsOf(at, operations)
     }
     // the worlds had something of each to find; only a spool is closed in part, and an inspection company reads no weld
     // or punch that is not its work
@@ -167,6 +174,9 @@ describe('what a narrow role is given is what the decision says', () => {
       ...(roles.includes('subcon_quality') ? [] : ['closed']),
       ...(roles.length === 1 && roles[0] === 'third_party' ? ['refused'] : []),
     ]
+    for (const [what, n] of Object.entries(operations))
+      // only an inspection company has work given to it, and a subcontractor what it owns of the same types
+      expect(n, what).toBeGreaterThan(5)
     for (const [what, n] of Object.entries(totals))
       if (without.includes(what)) expect(n, what).toBe(0)
       else expect(n, what).toBeGreaterThan(5)
@@ -316,4 +326,66 @@ async function workOf(at: Case, totals: Totals): Promise<void> {
       expect(answer.ok, `${label}, update of ${r.key}`).toBe(may)
     }
   }
+}
+
+/** The projects with a history so far: an id belongs to one operation of the whole database. */
+let histories = 0
+
+/** Every record given back from the bin and opened, every link made and all work given, each by an operation. */
+async function operationsOf(at: Case, totals: Record<string, number>): Promise<void> {
+  const { small, world, who, roles, rules, label } = at
+  histories += 1
+  const byId = new Map(small.records.map((r) => [r.id, r]))
+  const made: { place: ChangePlace; told: ToldChange; link?: TestLink; after: unknown }[] = [
+    ...small.records.flatMap((r) => [
+      { place: { at: 'deleted' } as const, told: { record: r, path: '@deleted' }, after: false },
+      { place: { at: 'created' } as const, told: { record: r, path: '@created' }, after: true },
+    ]),
+    ...small.links.map((l) => ({
+      place: { at: 'link', field: l.field, linkId: l.id } as const,
+      told: {
+        ...{ record: byId.get(l.from) as TestRecord, path: l.field },
+        target: byId.get(l.to) as TestRecord,
+      },
+      ...{ link: l, after: { id: l.to, position: l.position } },
+    })),
+    ...small.assignments.map((a) => ({
+      place: { at: 'assignment', assignmentId: a.id } as const,
+      told: { record: byId.get(a.record) as TestRecord, path: '@assigned_party', party: a.party },
+      after: a.party,
+    })),
+  ]
+  const operations = made.map(({ place, told, link: l, after }, n): HistoryOperation => {
+    const { path, item } = writeChange(place)
+    const change = { record: told.record, path, item, link: l ?? null, party: told.party ?? null }
+    const id = `0190c000-${String(histories).padStart(4, '0')}-7000-8000-${String(n).padStart(12, '0')}`
+    const by = { actor: world.userId, party: null }
+    return {
+      ...{ id, kind: 'edit', ...by },
+      changes: [{ ...change, before: path === '@deleted' ? true : null, after }],
+    }
+  })
+  await addHistory(db.owner, world, [], operations)
+  const expected = made.flatMap(({ told }, n) => (rules.tells(roles, told) ? [n] : [])).reverse()
+  const viewer = { access: who, people: null, userId: randomUUID() }
+  for (const limits of [
+    LIMITS,
+    { ...LIMITS, changes: 0 },
+    { ...LIMITS, changes: 0, fetched: { records: -1, changes: 0 }, lookedUp: 3 },
+  ]) {
+    const seen = await db.inScope(world, (tx) =>
+      askOperations(tx, viewer, { limit: 1_000 }, world, limits),
+    )
+    const numbers = seen.map(({ id }) => Number(id.slice(-12)))
+    const name = (n: number): string =>
+      `${made[n]?.told.record.key ?? ''} ${made[n]?.told.path ?? ''}`
+    expect(numbers.map(name), label).toEqual(expected.map(name))
+    expect(numbers, label).toEqual(expected)
+  }
+  totals['told'] = (totals['told'] ?? 0) + expected.length
+  totals['untold'] = (totals['untold'] ?? 0) + made.length - expected.length
+  const count = (test: (told: ToldChange) => boolean): number =>
+    expected.filter((n) => made[n] !== undefined && test(made[n].told)).length
+  totals['links'] = (totals['links'] ?? 0) + count(({ target }) => target !== undefined)
+  totals['given'] = (totals['given'] ?? 0) + count(({ party }) => party !== undefined)
 }

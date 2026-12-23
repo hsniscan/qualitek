@@ -657,8 +657,8 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | Numara araması, az eşleşen | 300 | 41 ile 98 | 5-3b |
 | **Numara araması, yaygın numara ve onu az gören kişi (yedek yol)** | 300 | **304 ile 2.269, açık sınır** (§1) | 5-3b |
 | Dört kişi üçer okuma yaparken başka firmanın küçük isteği, HTTP | 200 | 135 | 5-3b |
-| İşlem listesi, tek izinli her kişi | 750 | 283 ile 715 (prototip); 5-1b'nin kodu aşağıda, **sakin makinede yeniden ölçülecek** | 5-1b |
-| **İşlem listesi, iki izin (NDT ve muayene)** | 1.200 | **1.387, bilinen istisna** | 5-1b |
+| İşlem listesi, tek izinli her kişi | 750 | 283 ile 715 (prototip); 5-1b'nin kodu yüklü makinede 126 ile 1.166 (aşağıda), **sınır değişmez** | 5-1b; sakin makinede **5-5** |
+| **İşlem listesi, iki izin (NDT ve muayene)** | 1.200 | **1.387, bilinen istisna** (prototip); 5-1b'nin kodu eski kodun 1,33 katı | 5-1b; sakin makinede **5-5** |
 | İşlem listesi, 15.000 kayıt görüp işlemi olmayan | 750 | 1.180 (prototip); 5-1b'de 130, istisna kapandı | 5-1b |
 | Çok değişmiş tek kaydın geçmişi | 300 | ölçülmedi | 5-5 |
 | 1.000 kayda üçer alan yama | 1.500; HTTP 3.000 | 173 | 5-4b |
@@ -684,7 +684,11 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | Atama 30.000 | 990 | **1.166** |
 | İki izin (NDT ve muayene) | 1.757 | **2.333** |
 
-Çok kaydı gören kişide yeni kod eskisinden yüzde 15 ile 35 yavaştır: her değişikliğin türü ve alanı da sorulur, iki kapsamın kümesi ayrıdır. Sürenin yarısı, sayfadaki 50 işlemin 360.000 satırını okumaktır (hiçbir şey sorulmadan 200 ms). `offset 0` kaldırılınca bu kişiler 30 ile 80 ms kısalıyor ve plan bugünkü yazımda değişmiyor (okuma, işleme bağlı iç sorgudadır); kural yine de duruyor.
+Çok kaydı gören kişide yeni kod eskisinden yüzde 15 ile 35 yavaştır: her değişikliğin türü ve alanı da sorulur. Sürenin yarısı, sayfadaki 50 işlemin 360.000 satırından görünen kayıtları saymaktır; o satırları hiçbir şey sormadan okumak bile 200 ms sürer. İki izinli kişide fark en büyüktür, çünkü eski kod iki rolün kayıtlarını tek kümede toplardı; iki rolün gösterdiği alanlar ayrı olduğu için şimdi iki küme vardır (88.000 ve 65.000 kayıt) ve ilkinde görünmeyen değişiklik ikincide de aranır (planda görüldü; payları ayrı ayrı ölçülmedi).
+
+`offset 0` denendi: kaldırılınca üç kişide 30 ile 80 ms kısalıyor ve plan bugünkü yazımda değişmiyor (okuma, işleme bağlı iç sorgudadır). **Kural duruyor**: kazancı küçük, plan değişirse bedeli saniyelerdir. Kaldırılmasını plan testi değil metin testi yakalar.
+
+Sınırlar ve sorgu bugün değişmez. İşlem listesinin rotası 5-5'te gelir; tam ölçüm (`node bench/access/run.ts`) orada sakin makinede yapılır, sınırı aşan kalırsa **önce sorgu, sonra karar** ele alınır. 5-5'in geçmişi `changeFilter`'ı tek kaydın satırlarına sorar: küme hesabı ve büyük işlem okuma orada yoktur, bu yük geçmişe taşınmaz.
 
 **İki istisna** öngörülmüştü ve `docs/05`'in "ya sınırın altına iner ya da nedeni karara yazılır" ölçütü böyle kapanır. İki izinli kişi 102.000 kayıt görür (kaynakların yüzde 91'i); süre o kümenin kendisini gezmektir, alan süzgecinin payı 87 ms'dir. Böyle biri, aynı firmanın hem büyük NDT işini yapması hem 30.000 kaynağa atanması ve ikisini tek kişinin yürütmesiyle oluşur; liste prototipte 1,5 saniyenin altındaydı (yüklü makinede 5-1b'nin koduyla 2,3). Öteki kişi hazır rollerde yoktur ve 5-1b'de sınırın altına indi. Deyim sınırına (5 saniye) ikisi de uzaktır.
 
@@ -823,7 +827,7 @@ Yetki ve veri bütünlüğü işidir: her parça ayrı dalda biter, sıkı denet
 | **5-3b Liste** | Rota 1, 2, 4, 5; koşulun SQL'i, `binFilter` | 5-3a | |
 | **5-4a Açma** | Yazıcının üç parçası (§4), kilit, bekleyici, tekrar istek, sayaç, geçmiş; rota 6 ve 7 (yalnız `create`); örnek veri betiği. Cevabı ve hedefin görünürlüğü `readRecords` iledir. **5-1a denetiminden test ölçütleri:** tarafı olan kişinin yazdığı işlemde `actor_party_id`, her kayıt işleminde `definition_version_id` kilit altında okunan sürümdür (boş kalmasını ve yanlış `record_type`'ı veri tabanı durdurur); `record_type` istekten değil kilitli kayıttan alınır. **5-2 denetiminden:** `holds` tek işlev değil, soru türü başına bir işlev taşıyan nesne olur (unutulan tür derlenmez); `owner` elle verilmez, `checkCreate` ya da `checkUpdate` sonucunun kendisi parametredir (ret almış sonuçla sürdürülemez) | 5-3a (5-3b ile aynı anda) | |
 | **5-4b Değiştirme ve silme** | Rota 7'nin kalanı, 8 ile 10; yazma sırasının tamamı, anahtar zinciri, `can` | 5-3b, 5-4a | |
-| **5-5 Geri alma ve geçmiş** | Rota 11 ile 13. **5-1a denetiminden test ölçütü:** bir işlem bir alanı `a → b → a` yazmışsa geri alma o alanı atlar; "aynı → aynı" satırı veri tabanı reddeder ve istek 500 alırdı | 5-4b | |
+| **5-5 Geri alma ve geçmiş** | Rota 11 ile 13. **5-1a denetiminden test ölçütü:** bir işlem bir alanı `a → b → a` yazmışsa geri alma o alanı atlar; "aynı → aynı" satırı veri tabanı reddeder ve istek 500 alırdı. **5-1b'den süre ölçütü:** işlem listesi ve bütün `bench/access` sakin makinede tam ölçülür; tek izinde 750, iki izinde 1.200 ms'yi aşan kalırsa önce sorgu, sonra karar ele alınır (yüklü makinede eski koda oran: büyük NDT firması 1,26, atama 30.000 1,18, bütün kayıtları gören 1,16, iki izin 1,33; taşeron 0,98) | 5-4b | |
 | **5-6 Atama** | Rota 14 ile 16, öneriler | 5-4b; geri alması 5-5 | |
 | **5-7 Dosya** | Kendi karar kaydıyla: `file` tablosu, depo, yükleme, indirme, sınırlar. İş 7'nin formundan önce | 5-4b | Var |
 

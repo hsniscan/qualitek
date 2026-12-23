@@ -14,10 +14,21 @@ export interface Seen {
 }
 export type Rules = Readonly<Record<string, (r: TestRecord) => Seen | null>>
 
+export interface ToldChange {
+  readonly record: TestRecord
+  /** A field, or one of the marks of the history. */
+  readonly path: string
+  /** The record a link leads to, and the company work was given to. */
+  readonly target?: TestRecord
+  readonly party?: string
+}
+
 export interface ByHand {
   readonly rules: Readonly<Record<NarrowRole, Rules>>
   /** Whether the record is the role's own work, so that it may change it or send its step (§7, 2). */
   readonly works: (role: NarrowRole, r: TestRecord) => boolean
+  /** Whether somebody with these roles is told of a change (0019 §8). */
+  readonly tells: (roles: readonly NarrowRole[], change: ToldChange) => boolean
 }
 
 /** Fields of a spool the erecting subcontractor is not told (64). */
@@ -30,6 +41,17 @@ export const ONLY_LINKED: Readonly<Record<NarrowRole, readonly string[]>> = {
   subcon_quality: ['staff'],
   ndt_contractor: [],
   third_party: [],
+}
+
+/**
+ * Where a role is shown some fields only: those of its links. When a record was opened is in none of the lists; the
+ * isometric and the spool of a weld are parts of its number, which is always seen (0014 §5).
+ */
+const LINKS_SHOWN: Readonly<
+  Partial<Record<NarrowRole, Readonly<Record<string, readonly string[]>>>>
+> = {
+  ndt_contractor: { weld: ['iso', 'spool'] },
+  third_party: { isometric: [], welder: ['qualified_wps'] },
 }
 
 /** Types whose records are assigned to an inspection company (38). */
@@ -145,8 +167,24 @@ export function byHand(world: SmallWorld, me: string): ByHand {
     punch_item: when(mine),
   }
 
+  const rules = { subcon_quality: subcontractor, ndt_contractor: ndt, third_party: inspection }
+  const sees = (role: NarrowRole, r: TestRecord): Seen | null =>
+    r.deleted ? null : (rules[role][r.type]?.(r) ?? null)
+  const tells: ByHand['tells'] = (roles, { record: r, path, target, party }) => {
+    if (target !== undefined && !roles.some((role) => sees(role, target) !== null)) return false
+    const field = path === '@created' ? 'created_at' : path
+    return roles.some((role) => {
+      const seen = ONLY_LINKED[role].includes(r.type) ? null : sees(role, r)
+      if (seen === null) return false
+      if (path === '@assigned_party') return GIVEN_TYPES.includes(r.type) && party === me
+      if (path === '@deleted') return true
+      return !seen.closed.includes(field) && (LINKS_SHOWN[role]?.[r.type]?.includes(field) ?? true)
+    })
+  }
+
   return {
-    rules: { subcon_quality: subcontractor, ndt_contractor: ndt, third_party: inspection },
+    rules,
+    tells,
     works: (role, r) =>
       role === 'third_party'
         ? mine(r) || given(r)
