@@ -3,6 +3,8 @@
 // The comparison is per right, so a lost one is named. Filtering and sorting are left out: they need a field on every
 // row that is seen (§9).
 import { expect, it } from 'vitest'
+import { rowMarks } from '../src/access/row-marks.ts'
+import { rowParties } from '../src/access/row-parties.ts'
 import {
   checkAssign,
   checkCreate,
@@ -10,8 +12,6 @@ import {
   checkUpdate,
   compileAccess,
   effectiveAccess,
-  rowMarks,
-  rowParties,
   rowViews,
 } from '../src/index.ts'
 import type {

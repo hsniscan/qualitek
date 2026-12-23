@@ -1,6 +1,7 @@
 // The write check (decision 0014 §3, §5, §6 "Firma alanını yazma", §10): the order of the refusals, one role for the
 // action and the field, both states of the record in scope, and who may move a record to another party.
 import { describe, expect, it } from 'vitest'
+import { rowParties } from '../src/access/row-parties.ts'
 import {
   checkAssign,
   checkCreate,
@@ -9,7 +10,6 @@ import {
   checkUpdate,
   compileAccess,
   effectiveAccess,
-  rowParties,
 } from '../src/index.ts'
 import type { Access, Changes, RecordGrant, RecordParties } from '../src/index.ts'
 import {

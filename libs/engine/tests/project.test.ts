@@ -1,13 +1,8 @@
 // The projection of a response (decision 0014 §5, §6, §9): a hidden field is not in it at all, linked records pass
 // their own scope, a field closed on this row says so, and what the definition does not know never leaves.
 import { describe, expect, it } from 'vitest'
-import {
-  compileAccess,
-  createProjector,
-  effectiveAccess,
-  rowMarks,
-  rowViews,
-} from '../src/index.ts'
+import { rowMarks } from '../src/access/row-marks.ts'
+import { compileAccess, createProjector, effectiveAccess, rowViews } from '../src/index.ts'
 import type { Access, LinkCell, ProjectedRecord, RecordRow } from '../src/index.ts'
 import {
   as,
