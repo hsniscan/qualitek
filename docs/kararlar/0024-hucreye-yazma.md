@@ -357,7 +357,7 @@ Dört resim onaya sunulur: yazarken, hata olunca, yeni kaynak, telefon. Orada so
 
 | Dosya | Ne |
 | --- | --- |
-| `libs/engine/src/records/model/web.ts`, `package.json` içinde `"./records"` | `checkValue`, `FIELD_CODES`, `LIMITS`, `foldKey`, `cleanText`, `plainNumber` ve alan tipi. Veri tabanı ve tanım doğrulayıcısı bu girişten gelmez (`web-entry.test.ts`): `jsonEqual` hafif girişe (`@qualitek/definition/json`) taşındı |
+| `libs/engine/src/records/model/web.ts`, `package.json` içinde `"./records"` | `checkValue`, `FIELD_CODES`, `LIMITS`, `foldKey`, `cleanText`, `plainNumber`, alan tipi ve kayıt ekleme penceresinin cümlesi (`compileSentence`, `sentenceOf`; karar 0023 §3). Veri tabanı ve tanım doğrulayıcısı bu girişten gelmez (`web-entry.test.ts`): `jsonEqual` hafif girişe (`@qualitek/definition/json`) taşındı |
 | `apps/web/package.json` | `@qualitek/engine` iş alanı bağımlılığı; dışarıdan yeni bağımlılık yoktur |
 | `apps/web/src/grid/write/read-cell.ts` | `readCell(metin, kural, { locale, today, now })`; sayı `read-number.ts`, gün `read-day.ts`, seçenek `match-options.ts`, kural tipi `cell-rule.ts` |
 | `edit-text.ts` | Hücre düzenlemeye açılınca kutuya yazılan metin: okuyucunun tersi, binlik ayraçsız ve birimsiz. Tablonun **gösterdiği** metin (`12.000`) kutuya konmaz |

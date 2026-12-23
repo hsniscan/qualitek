@@ -1,16 +1,18 @@
+import { FIELD_CODES } from '@qualitek/engine/records'
 import { describe, expect, it } from 'vitest'
+import { READER_CODES } from '../grid/write/cell-rule.ts'
 import { TARIFF, withField, withoutField } from '../test/form-fixtures.ts'
 import { blocksOf } from './blocks.ts'
 import { canSay, isReady, readDraft, sayDraft } from './draft.ts'
 import { formMessages } from './messages-form.ts'
+import { problemText } from './problem-text.ts'
 import type { Draft } from './types.ts'
-import { refusalText } from './value-reader.ts'
 
 const ROAD = 'rates.percent[road]'
 const AIR = 'rates.percent[air]'
-const read = (draft: Draft): ReturnType<typeof readDraft> => readDraft(TARIFF, draft)
+const read = (draft: Draft): ReturnType<typeof readDraft> => readDraft(TARIFF, draft, 'tr')
 const said = (draft: Draft, lang: 'tr' | 'en' = 'tr', form = TARIFF): string | null =>
-  sayDraft(form, readDraft(form, draft), lang)
+  sayDraft(form, readDraft(form, draft, lang), lang)
 
 describe('what is typed becomes the values of a request', () => {
   it('leaves out what is empty and nests the values of a group', () => {
@@ -44,13 +46,42 @@ describe('what is typed becomes the values of a request', () => {
   it('asks for a field that is needed, of every kind', () => {
     const rule = { type: 'choice', required: true, many: true, options: [] }
     const form = withField(TARIFF, { path: 'who', label: {}, rule })
-    expect([...readDraft(form, { [ROAD]: '1' }).problems]).toEqual([['who', 'required']])
+    expect([...readDraft(form, { [ROAD]: '1' }, 'tr').problems]).toEqual([['who', 'required']])
   })
 
   it('sends one option of a field that takes one, and not a list', () => {
     const field = { path: 'who', label: {}, rule: { type: 'choice', required: false, options: [] } }
-    expect(readDraft(withField(TARIFF, field), { who: ['me'] }).values).toEqual({ who: 'me' })
+    expect(readDraft(withField(TARIFF, field), { who: ['me'] }, 'tr').values).toEqual({ who: 'me' })
   })
+})
+
+describe('a number is read as a cell of the table is', () => {
+  it('reads a fraction of an inch and the unit of the field', () => {
+    expect(read({ width_min: '3/4', width_max: '1 1/2 inç', [ROAD]: '%10' }).values).toEqual({
+      width_min: 0.75,
+      width_max: 1.5,
+      rates: { road: { percent: 10 } },
+    })
+  })
+
+  it('does not guess a number that could be a thousand', () => {
+    const { problems, values } = read({ width_min: '1.250' })
+    expect([...problems]).toEqual([['width_min', 'ambiguous_number']])
+    expect(values).toEqual({})
+    expect(readDraft(TARIFF, { width_min: '1.250' }, 'en').values).toEqual({ width_min: 1.25 })
+  })
+
+  it('does not take a dash for an empty field', () => {
+    expect([...read({ width_min: '-' }).problems]).toEqual([['width_min', 'dash_is_not_empty']])
+  })
+
+  it.each(['link', 'date', 'file', 'boolean'])(
+    'asks nothing of an empty %s field, which the window cannot write yet',
+    (type) => {
+      const field = { path: 'by', label: {}, rule: { type, required: false } }
+      expect(readDraft(withField(TARIFF, field), {}, 'tr').problems.size).toBe(0)
+    },
+  )
 })
 
 describe('what the definition says of the record as a whole', () => {
@@ -68,7 +99,7 @@ describe('what the definition says of the record as a whole', () => {
 
   it('makes up neither where the definition has none', () => {
     const plain = { ...TARIFF, ranges: [], oneOf: [] }
-    expect(isReady(readDraft(plain, { width_min: '6', width_max: '2' }))).toBe(true)
+    expect(isReady(readDraft(plain, { width_min: '6', width_max: '2' }, 'tr'))).toBe(true)
   })
 })
 
@@ -126,7 +157,28 @@ describe('the texts', () => {
 
   it('names the limit, and says something of a code it does not know', () => {
     const rule = { type: 'number', required: false, max: 12.5 }
-    expect(refusalText('too_large', rule, 'tr')).toBe('Sayı en çok 12,5 olmalı.')
-    expect(refusalText('new_code', rule, 'en')).toBe(formMessages.en.not_accepted)
+    expect(problemText('too_large', rule, 'tr')).toBe('Sayı en çok 12,5 olmalı.')
+    expect(problemText('new_code', rule, 'en')).toBe(formMessages.en.not_accepted)
+  })
+
+  it('says why a number is not taken and how it is written', () => {
+    const rule = { type: 'number', required: false, unit: 'in' }
+    expect(problemText('ambiguous_number', rule, 'tr')).toBe(
+      'Bu iki ayrı sayı olarak okunabilir. Binleri ayırmadan yazın. Örnek: 1250 ya da 1,25',
+    )
+  })
+
+  it('never speaks of a cell, a column or a key of the table', () => {
+    const rules = [
+      { type: 'number', required: false, unit: 'in', min: 0, max: 9, decimals: 1 },
+      { type: 'number', required: false },
+      { type: 'text', required: true, max: 5 },
+      { type: 'choice', required: true },
+    ]
+    for (const code of [...FIELD_CODES, ...READER_CODES])
+      for (const rule of rules) {
+        expect(problemText(code, rule, 'tr')).not.toMatch(/hücre|sütun|Delete/iu)
+        expect(problemText(code, rule, 'en')).not.toMatch(/\b(cell|column|Delete)\b/u)
+      }
   })
 })
