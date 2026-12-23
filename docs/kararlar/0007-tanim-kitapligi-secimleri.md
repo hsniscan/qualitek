@@ -29,6 +29,8 @@ Gerekçe: `docs/03` adım yetkisini adımın rol listesine bağlar; adımı gön
 
 Proje sahibi bu kuralı 20 Aralık 2026'da onayladı: bir adımı göndermek ya da onaylamak için kayıt türünde `read` yeter, eylemin izni adımın kendi rol listesinden gelir. Vazgeçilen: gönderen için `update` istemek; `wpqt_request` üzerinde `ndt_contractor` ve `third_party`, `ndt_request` üzerinde `subcon_quality`, `test_package` üzerinde `client_qc` rollerine kaydı düzenleme yetkisi vermeyi gerektirirdi (örneğin NDT firması, yeterlilik sınavında yalnız NDT sonucunu göndermesi gerekirken sınav kaydının tamamını düzenleyebilirdi).
 
+**Ek (23 Aralık 2026, karar 0020 §7): `read` yetkisi yeter, ama her okunan kayıtta yetmez.** Kural yazıldığında dar kapsamlı rolün okuduğu her kayıt kendi işiydi. Bugün rol, başka firmanın kaydını bağ üstünden de okuyabilir (kendi test paketindeki rakibin punch'ı gibi). Dar kapsamlı rol bir adımı, durumu ya da taraf noktasını ancak kaydı bir **yazma yoluyla** (sahibi, ikinci firma, açan, atama) kapsıyorsa gönderir, onaylar, geri alır ya da kapatır. `update` yetkisi yine aranmaz; onaylanan kural değişmez, kapsamı açık yazılır. Adım yazan her yol motordaki `checkStep` işlevini çağırır; ölçüt başka yerde yeniden yazılmaz.
+
 ### 3. Ayrılmalı görevde ikinci kişi
 
 Bir kişi birden çok rol, bir rol birden çok kişi taşıyabildiği için, rol başına üye sayısı bilinmeden ikinci bir kişinin bulunmadığı kanıtlanamaz.

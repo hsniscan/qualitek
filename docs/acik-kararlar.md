@@ -2,7 +2,19 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-**Şu an açık karar yok.** Dokuzunu da 23 Aralık 2026'da cevapladınız (61 ile 69). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an bir açık karar var. Önceki dokuzunu 23 Aralık 2026'da cevapladınız (61 ile 69). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+
+## Flanşın tork kaydı
+
+Tasarım: `docs/kararlar/0020-hazir-paketlerin-yeni-surumu.md` §9. 69. kararınızdan doğdu.
+
+1. **Flanşın tork kaydını kim girsin, onay istesin mi?**
+   - A: Fit-up gibi: inspektör ya da taşeronun kalite sorumlusu girer, kalite mühendisi onaylar.
+   - B: Onay istemez; giren kişi kaydedince biter.
+   - C: İmalat ve saha mühendisi girer, inspektör onaylar.
+   - Önerim: A. Öteki muayenelerle aynı düzen olur ve kimse kendi girdiğini onaylamaz.
+   - Cevaba kadar: A.
+   - Beklemenin bedeli: yetkilerle ilgili paket sürümü bunu beklemez. Yalnız flanşlı ve dişli bağlantıları getiren sürümü ilgilendirir; onun yazımı da durmaz, cevap farklıysa iki rol listesi değişir.
 
 ## Bilgi olsun diye (karar istemez)
 
@@ -133,9 +145,9 @@ Aynı gün kalan dokuz açık soruyu cevapladınız. **Bugün kodda yoklar.** 61
 61. **NDT raporunun dosyasını, raporda kaynağı olan taşeron açar.** Raporda başka taşeronların kaynağı olsa da açar; bu durumda birbirlerinin sonucunu dosyada görürler, bunu bilerek seçtiniz. Programdaki kayıtlar kapalı kalır: öteki taşeronun kaynağı ve sonucu listelerde görünmez. Raporda hiç kaynağı olmayan taşeron raporu da göremez.
 62. **İki firmanın WPS'i aynı numarayı taşıyabilir.** PQR için de geçerlidir. Program numarayı her yerde firmanın adıyla birlikte yazar: "WPS-001 / firma adı". Excel'de yalnız numara yazılmışsa ve iki WPS uyuyorsa program kendisi seçmez, size sorar ve cevabı hatırlar.
 63. **Taşeronun WPS ve PQR'ını ana yüklenicinin kaynak mühendisi girer.** Taşeron onları yalnız görür.
-64. **Montaj taşeronu, montajı kendisine verilen izometrilerin spool'larını görür,** onları atölyede başka taşeron hazırlamış olsa da: numarasını ve yüzde kaçının bittiğini. O spool'un kaynakları, sonuçları, kaynak sayısı ve test paketi kapalı kalır.
-65. **Muayene firması, kendisine atanan kaynağın izometrisini ve NDT raporunun dosyasını açar.** İkisinde atanmamış kaynaklar da bulunabilir; onların programdaki kayıtları kapalı kalır. İzometride çizimi, numarayı, revizyonu, bölgeyi, boru sınıfını, akışkanı ve çapı görür; kaynak sayılarını görmez.
-66. **Test paketinin sahibi olan taşeron paketin tamamını görür.** Bütün belgelerini ve öteki firmaların punch'larını, kapanmış olanlar dahil. Başka firmanın punch'ını değiştiremez ve kapatmaya gönderemez. Paketin sahibi olmayan taşeron, içinde kaynağı olsa da paketi görmez.
+64. **Montaj taşeronu, montajı kendisine verilen izometrilerin spool'larını görür,** onları atölyede başka taşeron hazırlamış olsa da: numarasını ve yüzde kaçının bittiğini. O spool'un kaynakları, sonuçları, kaynak sayısı ve test paketi kapalı kalır. Spool'u hazırlayan firmanın adı görünür.
+65. **Muayene firması, kendisine atanan kaynağın izometrisini ve NDT raporunun dosyasını açar.** İkisinde atanmamış kaynaklar da bulunabilir; onların programdaki kayıtları kapalı kalır. İzometride çizimi, numarayı, revizyonu, bölgeyi, boru sınıfını, akışkanı ve çapı görür; kaynak sayılarını görmez. İzometrinin iki taşeronunun adı görünür.
+66. **Test paketinin sahibi olan taşeron paketin tamamını görür.** Bütün belgelerini ve öteki firmaların punch'larını görür; yalnız açık olanları değil, kapanmışları da. Başka firmanın punch'ını değiştiremez ve kapatmaya gönderemez. Paketin sahibi olmayan taşeron, içinde kaynağı olsa da paketi görmez.
 67. **İzometri, çizimi yüklenmeden girilebilir.** Çizimi eksik olanlar ayrı bir süzgeçle listelenir. Çizimden veri çıkarmak için çizim yine gerekir.
 68. **İletişim adresi, şirketin alan adıyla ayrı bir destek adresi olur.** Adresi siz açacaksınız ("Sizin yapmanız gerekenler"). O zamana kadar ekranda adres yazmaz. Kayıt: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md` §8.
 69. **Flanşlı bağlantının tork kaydı olur, dişli bağlantı muayene istemez.** İkisi de fit-up ve kaynak muayenesinden geçmez. Flanşta sıkma tarihi, tork değeri ve sıkan kişi girilir; kontrol eden, kaydı gönderen kişidir. Dişli bağlantı yalnız listede durur. İkisi de kaynak adedine ve inç-dia hesabına katılmaz (58. karar).

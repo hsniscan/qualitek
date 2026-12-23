@@ -1,6 +1,6 @@
 # 0020: Hazır paketlerin yeni sürümü (4-1b ve 4-1c)
 
-Durum: **taslak, tasarım denetimi bekliyor** (23 Aralık 2026). Yetkiyi genişlettiği için kodlanmadan önce tarafsız denetlenir.
+Durum: **tarafsız tasarım denetiminden geçti, bulgular işlendi** (23 Aralık 2026). Denetçi önerilen tanımı gerçek motorla 40 rastgele dünyada iki ayrı hesapla karşılaştırdı; sızıntı ve yüksek bulgu çıkmadı. Neyin değiştiği sondadır.
 
 ## Bağlam
 
@@ -10,7 +10,7 @@ Karar 0014 yetki katmanını kurdu ve paketleri kasıtlı olarak bekletti: altı
 
 Önerilen tanım geçici bir kopyada hazır paketlere yazıldı: üç küme de (`core`; `core` ve `welding`; üçü) doğrulayıcıdan, her rolün kapsamı tanımlı mı denetimi (`role_scope_undefined`) açıkken hatasız geçti; dar rollerin yolları, gizli alanları, eylemleri ve menüleri motorun kendi hesabıyla çıkarıldı. "Beklenen tablolar" oradan değil, kuraldan elle yazılmıştır ve o hesapla karşılaştırılmıştır. Geçici kopya silindi.
 
-**Şema değişmez. 4-1b motor değişikliği istemez.** Cevapların İş 5'e ve Faz 2'ye bıraktığı üç motor kuralı §7'dedir.
+**Şema değişmez.** 4-1b motorda tek bir küçük işlev ister (`checkStep`, §7); okuma tarafında motor değişmez. Cevapların İş 5'e ve Faz 2'ye bıraktığı kurallar da §7'dedir.
 
 ## Karar
 
@@ -52,7 +52,11 @@ Kaynağın, spool'un ya da başka bir türün anahtarında WPS yoktur; anahtar z
 
 ### 3. Taşeronun WPS ve PQR'ını ana yüklenici girer (63. karar)
 
-Bugünkü tasarım budur, yetki eklenmez: `subcon_quality` `wps` ve `pqr` türünde yalnız `read` taşır. `create` ve `update` kaynak mühendisinde ve proje yöneticisindedir. "Sahibi" yazan kişinin tarafıyla dolu gelir; taşeronun belgesini giren kişi onu **değiştirmelidir**, yoksa belge ana yüklenicinin sayılır ve bütün taşeronlara açılır. Form ve tablo, sahip ana yüklenici tarafıysa bunu yazar: "Bu belgeyi bütün taşeronlar görecek."
+Bugünkü tasarım budur, yetki eklenmez: `subcon_quality` `wps` ve `pqr` türünde yalnız `read` taşır. `create` ve `update` kaynak mühendisinde ve proje yöneticisindedir. **"Sahibi" boş gelir ve zorunludur.** Yazan kişinin tarafıyla dolu gelseydi, taşeronun belgesini giren kişi onu değiştirmeyi unutunca belge ana yüklenicinin sayılır ve bütün taşeronlara açılırdı. Motor geniş kapsamlı kişide firmayı zaten kendiliğinden doldurmaz (0014 §6). "Satırı çoğalt" anahtar alanlarını boşalttığı için sahip orada da boş gelir. Ekranların işi (ölçütleri `docs/05`, İş 6, 7 ve 8):
+
+- sahip olarak ana yüklenici seçilince yanında "Bu belgeyi bütün taşeronlar görecek" yazar;
+- var olan belgenin sahibi ana yükleniciye **çevrilirken** aynı cümle onay ister;
+- toplu girişte ve yüklemede sahip bütün satırlar için bir kez seçilebilir.
 
 ### 4. Montaj taşeronu, izometrisi kendisine verilen spool'u görür (64. karar)
 
@@ -90,6 +94,7 @@ Bugünkü tasarım budur, yetki eklenmez: `subcon_quality` `wps` ve `pqr` türü
 | İçinde atanmış kaynağı olan NDT raporu ve dosyası, dosyada atanmamış kaynakların sonucu da yazsa | Rapordaki atanmamış kaynakların satırları; atanmış kaynağı olmayan rapor (404) |
 | | Hat, spool, izometriden çıkarılan taslak; test paketinin dokümanları |
 
+- İzometride iki taşeronun adı da görünür: firma alanı gizlenemez, atanan kaynağın firmasını zaten okur.
 - Yol atamadan başlar ve **bir adımdır**. Test paketi atanınca yalnız paket açılır; içindeki kaynaklar ayrıca atanmadıkça izometrileri de raporları da açılmaz.
 - Atama bitince izometri ve rapor bir sonraki istekte kapanır; aynı izometride başka atanmış kaynak varsa açık kalır.
 - İzometri listesi ve sayısı yalnız bu izometrileri sayar.
@@ -103,7 +108,7 @@ Bugünkü tasarım budur, yetki eklenmez: `subcon_quality` `wps` ve `pqr` türü
 | Açılır | Kapalı kalır |
 | --- | --- |
 | Sahibi olduğu paketin bütün belgeleri: üretilen dosya ve imzalı tarama. İçlerinde öteki firmaların kaynak listesi, izometrisi ve NDT raporu vardır | Öteki firmaların **kaynak, izometri ve NDT raporu kayıtları**. Paket kartındaki kaynak listesi yalnız kendisininkileri gösterir, "görmeye yetkiniz olmayan satırlar var" yazar |
-| Paketin bütün punch'ları, kimin sorumluluğunda olursa olsun: açıklama, kategori, sorumlu firma, durum, fotoğraflar | Punch'ı açan, sorumlu ve kapatan kişilerin adı (başka firmanın personeli), punch'ın kendisine verilmemiş izometrisi |
+| Paketin bütün punch'ları, kimin sorumluluğunda olursa olsun: açıklama, kategori, sorumlu firma, durum, fotoğraflar | Punch'ı açan, sorumlu ve kapatan kişilerin adı (başka firmanın personeli); adımı gönderen ve onaylayan başka firmanın kişisiyse onun da adı (§7, 4); punch'ın kendisine verilmemiş izometrisi |
 | Kapanmış punch'lar da. Cevap "paketin tamamını görür"dür; ayrıca yol kaydın durumuna bakamaz: "yalnız açıklar" denseydi motor değişikliği gerekirdi | Sahibi olmadığı paket, içinde kendi kaynağı olsa da: paket, belgeleri ve başkalarının punch'ları |
 
 - **Yazma açılmaz.** Bağdan açılan kayıt yalnız okunur: `punch_item` üzerindeki `update` yetkisi yalnız sorumlusu olduğu ya da açtığı kayıtta işler. **Adım için bu bugün yazılı değildi** ve Faz 2'de açık olurdu (§7, 2).
@@ -111,13 +116,25 @@ Bugünkü tasarım budur, yetki eklenmez: `subcon_quality` `wps` ve `pqr` türü
 - Punch listesinin sayısına bu kayıtlar da girer; "Sorumlu firma" süzgeci bizimkileri ayırır.
 - Şablondan dosya **üretmek** ayrı yetkidir ve taşeronda yoktur; üretilmiş olanı açar.
 
-### 7. Üç motor kuralı
+### 7. Motor kuralları
 
-Üçü de 4-1b'yi bekletmez; hangi işte yazılacağı bellidir.
+2'nin işlevi 4-1b'de yazılır; ötekiler onu bekletmez.
 
 1. **Taraf parçası yazılmamış anahtar metni** (İş 5, parça 5-3b; karar 0019 §1, "Metinden kayda"). Metin önce görünen adın tamamıyla, sonra anahtarın taraf dışındaki parçalarıyla karşılaştırılır; ikincisinde birden çok kayıt uyarsa `many`. Ad ayrıştırılmaz, adayların görünen adıyla karşılaştırılır: firma adında `/` geçebilir.
-2. **Dar rol, adımı yalnız kendi işinde gönderir** (Faz 2). Adım göndermek için `read` yeter (karar 0007, kural 2). Bu, okuma kapsamı ile iş kapsamı aynıyken güvenliydi. 66. karardan sonra taşeron, kendi paketindeki başka firmanın punch'ını **okur** ve `punch_closure` akışının "kapat" adımında görevli roldedir: kural değişmezse rakibin punch'ını kapatmaya gönderebilirdi. Kural: dar kapsamlı rol bir adımı, durumu ya da taraf noktasını ancak kaydı bir **yazma yoluyla** (kaydın firması, ikinci firma, açan, atama) kapsıyorsa gönderir, onaylar, geri alır ya da kapatır; `via` ve `shared` yetmez. `libs/engine/src/access/ways.ts` içindeki `reachFor(…, 'update')` aynı listeyi verir; ikinci bir liste yazılmaz. Hazır akışlarda bunu bozan görev yoktur: NDT firması talepte ve kaynakçı testinde ikinci firmadır, muayene firmasına iş atanmıştır, taşeron uygunsuzluğun ve punch'ın sorumlusudur.
+2. **Dar rol, adımı yalnız kendi işinde gönderir** (Faz 2). Adım göndermek için `read` yeter (karar 0007, kural 2). Bu, okuma kapsamı ile iş kapsamı aynıyken güvenliydi. 66. karardan sonra taşeron, kendi paketindeki başka firmanın punch'ını **okur** ve `punch_closure` akışının "kapat" adımında görevli roldedir: kural değişmezse rakibin punch'ını kapatmaya gönderebilirdi. Kural: dar kapsamlı rol bir adımı, durumu ya da taraf noktasını ancak kaydı bir **yazma yoluyla** (kaydın firması, ikinci firma, açan, atama) kapsıyorsa gönderir, onaylar, geri alır ya da kapatır; `via` ve `shared` yetmez. `libs/engine/src/access/ways.ts` içindeki `reachFor(…, 'update')` aynı listeyi verir; ikinci bir liste yazılmaz. Kural kimseyi haksız yere durdurmaz: NDT firması talepte ve kaynakçı testinde ikinci firmadır, muayene firmasına iş atanmıştır, taşeron uygunsuzluğun ve punch'ın sorumlusudur.
+
+   Unutulmasın diye **4-1b'de** üç şey yapılır:
+   - Karar 0007 kural 2'ye ek yazılır (bu taslakla yazıldı): Faz 2'yi yazan önce onu okur.
+   - Motora `checkStep(access, izin, roller, hedef)` eklenir. `roller` adımın listesidir (`submit_roles`, `approve_roles`, `revoke_roles` ya da noktanın rolü). Kişinin o listedeki rollerinden **aynı biri** kaydı yazma yoluyla kapsamalıdır (yarımlar birleştirilmez, 0014 §2); kapsamı `all` olan rolde her kayıt. Kayıt görünmüyorsa `not_found`, görünüyor ama kapsam yoksa `forbidden`. İzin yeni bir türdür (`access.step(tür)`): türü okuyan her rol için, `update` yetkisi olmasa da `reachFor(…, 'update')` yolları. Hesap sahipliği adım hakkı vermez (0014 §2). Firmalar `recordParties` ile, öteki yazma denetimleri gibi kilitten sonra okunur. Rota Faz 2'dedir; işlev birim testiyle ve gerçek paketlerle sınanır.
+   - **Çakışma listesi:** görevli dar rolün aynı kaydı yalnız okuma yoluyla da görebildiği akışlar test dosyasında elle yazılır ve paketlerden hesaplananla karşılaştırılır. Bugün ikidir; üçüncüsünü doğuran paket değişikliği testi düşürür:
+
+     | Akış | Rol | Yalnız okutan yol |
+     | --- | --- | --- |
+     | `weld_inspection` | Taşeron kalite | NDT firması olarak yazıldığı talepteki kaynak (`ndt_request.welds`) |
+     | `punch_closure` | Taşeron kalite | Kendi paketindeki punch (`test_package`) |
 3. **Matris hücresi** anahtar alanıysa kaydın görünen adı yazılır (Faz 2, matris görünümü).
+4. **Bağdan okunan kayıtta adım adları** (Faz 2). Adımı gönderen ve onaylayan kişi herkese adıyla görünür (14. karar). İstisna: dar kişi kaydı yalnız `via` ya da `shared` ile okuyorsa (2'deki kapsam yoksa) ve kişi başka firmadansa "başka firmadan bir kişi" yazar. Yoksa rakibin punch'ını kapatmaya gönderen personel adıyla görünür, 34. karar ("taşeron öteki taşeronun ekibini görmez") delinirdi. Kişinin firması, adımı yazan işlemin `actor_party_id` değeridir (karar 0019 §7). O güne kadar bu alanlar boştur.
+5. **Eski anahtarın firması** (5-3a ve 5-3b). WPS'in sahibi düzeltilince eski anahtar "WPS-001 / B Taşeronu"dur. Dar kişide "önceki numaralar"da, aramanın `oldKey` değerinde ve geçmişte taraf parçası, kendi firması değilse "başka firma" yazar (karar 0019 §3).
 
 ### 8. Çizimsiz izometri ve destek adresi (67 ve 68. kararlar)
 
@@ -156,27 +173,33 @@ Bugünkü tasarım budur, yetki eklenmez: `subcon_quality` `wps` ve `pqr` türü
 
 - İki plan yazılır: `non_weld_joints` (`fitup` ve `welding` uygulanmaz) ve `no_torque` (`torque_joint_types` dışındakilerde `torque` uygulanmaz). Bir kayda birden çok plan uyarsa **birinin `applies: false` demesi yeter**; bu kural `docs/03`'te yazılı değildi, 4-1c yazar. Uygulayan Faz 2'dir.
 - Hiç adımı kalmayan kaydın durumu "Başlamadı" değil "Muayene gerekmez" görünür. Yeni bir durum değeri saklanmaz, plandan hesaplanır (Faz 2).
-- `torque` adımını kim gönderir, kim onaylar: fit-up ile aynı (inspektör ve taşeron gönderir, kalite mühendisi onaylar). Proje sahibine sorulabilir ("Açık nokta"); değişirse yalnız paket değişir.
+- `torque` adımını kim gönderir, kim onaylar: fit-up ile aynı (inspektör ve taşeron gönderir, kalite mühendisi onaylar). Proje sahibine soruldu ("Açık nokta"); değişirse yalnız paket değişir.
 - `fitup_submit_grid`, durumu boş olan **her** satırı gösterdiği için flanşları da gösterirdi: koşuluna "kaynak sayılmayan tipler hariç" eklenir. Yeni görünümler: `torque_submit_grid`, `torque_queue`, `torque_form`; ilk ikisi menüye girer. Weld log tablosuna `torque_date` sütunu eklenir.
 
-**Sayımlar.** Kaynağa iki hesaplanan alan eklenir: `joint_unit` (kaynak sayılmayan tipte 0, ötekinde 1) ve `weld_inch` (0 ya da çap). `measures.joint` ve `measures.inch_dia` bunları gösterir. Sonra:
+**Sayımlar.** Kaynağa iki hesaplanan alan eklenir: `joint_unit` (kaynak sayılmayan tipte 0, ötekinde 1) ve `weld_inch` (`size_inch` ile `joint_unit` çarpımı); `weld_length_mm` da aynı çarpanı alır. Ölçüler `joint` → `joint_unit`, `inch_dia` → `weld_inch`. Kaynak sayan **her** gösterge ve toplamın `where` koşuluna `joint_unit is 1` eklenir. Dar bir liste ("yalnız ölçüsü yetmeyenler") seçilmedi: flanş bir NDT talebine girince sonuç sayan göstergelere de girerdi.
 
-| Yer | Bugün | Olacağı |
-| --- | --- | --- |
-| `weld_scope_joints`, `welded_joints` | `count: "*"` | `measure: "joint"` |
-| `progress_joints_percent` | Sayım oranı | Pay ve payda `joint` ölçüsü |
-| `repair_rate` | Payda `count: "*"` | Payda `joint` |
-| `weld_scope_inch_dia`, `welded_inch_dia`, `progress_inch_dia_percent`, `welder_daily_avg_inch_dia` | `inch_dia` ölçüsü | Yazım değişmez, ölçüyle düzelir |
-| `welder_avg_diameter` | Bütün satırların ortalaması | `where` içine tip koşulu |
-| `isometric.weld_count`, `spool.weld_count`, `line.weld_count`, `test_package.weld_total`, `test_package.weld_done` | `count` | `sum`, `measure: "joint"` |
-| `spool.fabrication_percent`, `line.progress_percent` | `inch_dia` yüzdesi | Ölçüyle düzelir |
-| `welder.weld_count` | `count` | `sum`, `joint` |
-| `welder.inch_dia` | Doğrudan `size_inch` toplar | `measure: "inch_dia"` |
-| `iso_weld_draft` sayıları (`isometric.draft_count`, `matched_count`, `unmatched_count`; iki gösterge) | Bütün taslaklar | Tip koşulu |
-| `rt_category` | Varsayılanı `process` | `visible_when`: kaynak sayılan tip. Varsayılan yine yazılır, göstergeler gereken yüzde sıfır olduğu için etkilenmez |
-| `ndt_requirement`, `create_ndt_request` kuralları | Her satır | Tip koşulu |
+Hazır bir taslak vardır ve ondan başlanır (5-0'da yazılıp çıkarılan fark ve 74 durumluk testi; koordinatördedir). Adları değişir: `counts_as_weld` → `joint_unit`, `counted_size_inch` → `weld_inch`; tip listesi alanın içinden ayara taşınır.
 
-NDT sonucu sayan göstergeler değişmez: sonucu olmayan satırı zaten saymazlar. Alanların ikisi de sayıdır ve tanımın geri kalanı doğrulayıcıdan geçti.
+| Yer | Değişen |
+| --- | --- |
+| 40 gösterge: kapsam, kaynatılan, ilerleme, tamir oranı, çap ortalamaları, `rt_reject_rate`, hata dağılımları, `rt_backlog_by_category`, `ndt_<yöntem>_applied`, `_accepted`, `_rejected` (21), `pt/rt/ht_required_percent_sum` ve `_reported` | Koşul |
+| `pt/rt/ht_required`, `_backlog`; `welder_bw_count` | Değişmez: ötekilerden hesaplanır ya da yalnız BW sayar |
+| `isometric`, `spool`, `line` üzerindeki `weld_count`; `test_package.weld_total`, `weld_done`, `ndt_progress.required_count`, `done_count`; `ndt_request.weld_count`, `reported_count` | Koşul (9 toplam) |
+| `welder` üzerindeki `weld_count`, `rt_tested`, `inch_dia`, **`last_weld_date`**, `first_rt_count`, `first_rt_accepted`, `first_rt_rejected` | Koşul (7 toplam). `last_weld_date` koşulsuz kalsaydı flanşa yazılmış bir tarih kaynakçının süreklilik süresini uzatırdı |
+| `spool.fabrication_percent`, `line.progress_percent`, `welder.reject_rate` | Değişmez: ölçüden ya da göstergeden okur |
+| `welder_first_production_rt` kuralının sayımı | Koşul |
+| `spool.test_package`, `penalty_*`, `inspector_reject_rate`, `inspection_summary` | Değişmez: kaynak saymaz |
+| `isometric.draft_count`, `matched_count`, `unmatched_count`; `iso_matched_welds`, `iso_unmatched_welds` | Tip koşulu (taslak satırında `joint_unit` yoktur). Çizimden okunan flanş taslak listesinde görünür, "kaynak" sayısına girmez |
+| `rt_category` | `visible_when`: kaynak sayılan tip. Varsayılan yine yazılır, ama flanşta gösterilmez |
+| `ndt_requirement`, `create_ndt_request` kuralları | Tip koşulu: genel bir NDT kuralı flanşa yüzde yazmaz, "RT bekleyenler" süzgecine de düşmez |
+| Yeni kurallar: `ndt_request` ve `ndt_report` açılırken ve `welds` değişirken | `{ "each": "welds", "field": "joint_unit", "is": 1 }` sağlanmazsa engeller. Yoksa iki kaynak ve bir flanşlı talep "2 / 2 raporlandı" görünürken flanş beklerdi |
+| NDT firmasının `weld` için `visible_fields` listesi | **`joint_unit` eklenir.** Eklenmezse gizli alandan hesaplanan `ndt_request.weld_count` NDT firmasından da gizlenir (denendi). `ready-roles.test.ts` içindeki alan listesi de değişir |
+
+Koşulların ikisi ayrı yazılır ve karıştırılmaz: **ekranı süzen ya da alanı gizleyen** koşul tipe bakar (`weld_type in settings.non_weld_joint_types`), **sayan** koşul `joint_unit` alanına. Hesaplanan alan Faz 2'ye kadar boştur (karar 0019 §2): fit-up listesi `joint_unit` ile süzülseydi Faz 1'de boş açılırdı. Yeni iki kural da Faz 2'de çalışır; o güne kadar talebe elle flanş konabilir, sayım koşulu korur.
+
+Bu tanım da geçici bir kopyada yazıldı: 40 gösterge, 16 toplam ve kurallarla doğrulayıcıdan, rol kapsamı denetimi açıkken hatasız geçti.
+
+**Öteki kısaltmalar** (SOB, SOW, TW, SP) eklenmez: açılımları ve hangisinin kaynak sayıldığı iki örnek düzende yazmıyor. O güne kadar "Diğer" kullanılır ve kaynak sayılır; İş 6b ile eklenince kaynak değilse ayar listesine de yazılır.
 
 **Weld Log'daki numara.** Bağlantı numarası aynı alandadır (`weld_no`); aynı izometri ve spool'da `W01` ve `F01` yan yana durur.
 
@@ -186,7 +209,7 @@ NDT sonucu sayan göstergeler değişmez: sonucu olmayan satırı zaten saymazla
 
 | Tür | Taşeron kalite (`own`) | NDT firması (`own`) | Üçüncü taraf (`assigned`) |
 | --- | --- | --- | --- |
-| `weld` | Kendisinin | Kendisine gönderilen taleptekiler, sayılı alanlar | Atanan |
+| `weld` | Kendisinin; **NDT firması olarak yazıldığı talepteki kaynaklar, bütün alanlarıyla (okur)** | Kendisine gönderilen taleptekiler, sayılı alanlar | Atanan |
 | `isometric` | Kendisine verilen (imalat ya da montaj) | Yetkisi yok | **Atanan kaynağın; sayılı alanlar ve çizim** |
 | `line` | Verilen izometrilerin hatları; toplamlar gizli | Yetkisi yok | Yetkisi yok |
 | `spool` | Kendisinin; **montajı kendisine verilen izometrinin, numara ve imalat yüzdesiyle** | Yetkisi yok | Yetkisi yok |
@@ -198,11 +221,14 @@ NDT sonucu sayan göstergeler değişmez: sonucu olmayan satırı zaten saymazla
 | `wpqt_request` | Yetkisi yok | Kendisine verilen | Atanan |
 | `wpqt_result` | Yetkisi yok | Kendi girdiği | Atanan testin |
 | `wpqt_coupon` | Yetkisi yok | Kendisine verilen testin | Atanan testin |
-| `ndt_request` | Kendisinin | Kendisine gönderilen | Yetkisi yok |
-| `ndt_report` | İçinde kendi kaynağı olan; **dosya açık** | Kendisinin | İçinde atanan kaynak olan; **dosya açık** |
+| `ndt_request` | Kendisinin; NDT firması olarak yazıldığı | Kendisine gönderilen | Yetkisi yok |
+| `ndt_report` | İçinde kendi kaynağı olan, NDT firması olarak yazdığı; **dosya açık** | Kendisinin | İçinde atanan kaynak olan; **dosya açık** |
 | `ncr` | Sorumlusu olduğu | Sorumlusu olduğu (okur) | Sorumlusu olduğu, açtığı |
 | `punch_item` | Sorumlusu olduğu (yazar); **kendi paketinin bütün punch'ları (okur)** | Yetkisi yok | Sorumlusu olduğu, açtığı |
 | `staff` | Kendi firmasınınki, yalnız bağdan | Yetkisi yok | Yetkisi yok |
+
+- Üçüncü taraf, her türde firmasının sahibi olduğu ve kendi açtığı kaydı da görür (0014 §6); tabloda yinelenmedi.
+- **Taşeron NDT firması olarak yazılırsa** (kendi PT'sini yapan taşeron gibi) o talepteki rakip kaynakları kaynakçı, tarih ve sonuç dahil görür. Yol 0014'ten gelir ve türe bağlıdır: NDT rolünde `visible_fields` alanları sınırlar, taşeron rolünde sınır yoktur. Davranış kalır: talebi ana yüklenicinin yetkilisi keser ve NDT firmasını o seçer; karışık talep kesmezse bir şey açılmaz. Yalnız okunur (§7, 2).
 
 **Eylemler** (`r` okur, `c` açar, `u` düzenler, `e` dışa, `i` içe aktarır, `a` atar). Dar rollerde bunlardan başka tür yoktur:
 
@@ -224,7 +250,10 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 - **Spool:** montajı verilen izometride başkasının spool'u: numara, firma ve yüzde vardır, altı alan `closed` listesindedir; kaynakları 404. Yalnız imalatı verilen izometride 404. Kendi spool'unda bütün alanlar. Kapalı alanla süzme ve sıralama `unknown_field`. Montaj taşeronu değişince kapanır.
 - **Test paketi:** sahibi A, içinde B'nin kaynağı ve punch'ı: A belge alanlarını ve B'nin açık ve kapalı punch'ını okur; B'nin kaynağı, izometrisi, raporu A'ya 404; punch'taki kişi adları yok; A, B'nin punch'ını güncelleyemez (403) ve silemez. B paketi, belgeleri ve A'nın punch'ını görmez. Paketin sahibi değişince ikisi yer değiştirir.
 - **WPS:** iki firmada aynı numara açılır, aynı firmada açılmaz; görünen ad firmayı taşır; taşeron B, A'nın aynı numaralı WPS'ini hücrede, seçme kutusunda, aramada, geçmişte görmez ve varlığını iletiden öğrenmez; "WPS-001" metni iki aday varken `many`, B'nin gördüğü tekken o kayıt.
-- **Bağlantı tipleri (4-1c):** `joint_unit` ve `weld_inch` her tip için; yukarıdaki sayım tablosunun her satırı, flanş ve dişli satırı eklenince değişmediği gösterilerek (hesap Faz 2'dedir, bu parçada tanım üzerinden: hiçbir gösterge ya da toplam `weld` satırlarını tip koşulu ya da ölçü olmadan saymaz; istisnalar gerekçeli listededir). `fitup_submit_grid` koşulu flanşı dışarıda bırakır.
+- **Yeni dört yolun dolaylı yüzü** (rapor, spool, izometri, punch): bağdan süzme ve sıralama 4-1b'de; işlem listesi 5-1b'nin, geçmiş ve `previousKeys` 5-3a ile 5-5'in kanaryasında. Punch'ta adım adları Faz 2'de.
+- **Rol çifti:** taşeron, NDT firması olarak yazıldığı karışık talepteki rakip kaynağı okur, güncelleyemez, adımı için `checkStep` `forbidden` verir; talepten çıkınca kapanır.
+- **`checkStep`:** sahibi, ikinci firma, açan, atanan → geçer; `via` ve `shared` → `forbidden`; görünmeyen → `not_found`; listede olmayan rol, hesap sahibi, başka kaydın firması → ret; iki rolden biri listede, öteki kapsamda → ret. Çakışma listesi paketlerden hesaplananla aynı.
+- **Bağlantı tipleri (4-1c):** `joint_unit` ve `weld_inch` her tip için; hazır 74 durumluk test, yeni adlarla (hesap Faz 2'dedir, test tanım üzerindendir: kaynak sayan hiçbir gösterge ya da toplam koşulsuz değildir, istisnalar gerekçeli listededir). `fitup_submit_grid` koşulu flanşı dışarıda bırakır ve hesaplanan alana bakmaz; NDT firması `ndt_request.weld_count` alanını görür.
 - **`whole` testsiz kalmaz:** hazır paketlerde yalnız `spool` kullanır. `tools/fixtures/access_example.json` içindeki paket değişiklikleri paketlere geçtiği için dosya, dosyaları kapalı tutan **eski biçimi** yeni paketlerin üstüne yazan küçük bir örneğe iner; motorun dosya kapatma testleri ve hız ölçümü onu kullanmayı sürdürür. Bir firma bu biçimi isterse tanım bugün de söyleyebiliyor.
 - **Hız:** `bench/access` yeni paketlerle yeniden koşar; yeni ölçülenler: montaj taşeronunun spool listesi (`whole` ile), taşeronun punch listesi, 30.000 işi olan firmanın izometri listesi, işlem listesi. Sınırlar 0014 §8'dedir.
 
@@ -242,14 +271,18 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 10. `role_scope_undefined` olağan doğrulamadan çıkarılır.
 11. Yeni bir gösterge kaynakları tipine bakmadan sayar; `measures.joint` 1'e döner.
 12. Tork alanları dişlide de görünür; `no_torque` planı kaldırılır; `fitup_submit_grid` flanşı gösterir.
-13. (Faz 2) Dar rol, bağdan gördüğü kaydın adımını gönderir; iki plandan sonuncusu kazanır.
+13. `checkStep` `via` yolunu sayar, roller listesine bakmaz ya da iki rolün yarımlarını birleştirir; çakışma listesine yazılmamış bir akış eklenir.
+14. Taşeronun `ndt_company` yolu `weld` tablosundan düşer ya da NDT rolündeki alan sınırı kalkar.
+15. "Sahibi" kendiliğinden dolar ya da zorunlu olmaktan çıkar.
+16. `last_weld_date` koşulsuz kalır; `joint_unit` NDT firmasının görünür listesinden çıkar; fit-up listesi `joint_unit` ile süzülür.
+17. (Faz 2) Rota `checkStep` çağırmaz; iki plandan sonuncusu kazanır; bağdan okunan punch'ta başka firmanın kişisi adıyla görünür. (5-3a) WPS'in eski sahibi dar kişiye adıyla görünür.
 
 ## Parçalar, sürümler ve sıra
 
 | Parça | İçerik | Sürümler | Beklediği |
 | --- | --- | --- | --- |
 | 5-0 | Yalnız `slots` (karar 0019) | `piping` 1.1.0 | |
-| **4-1b Yetki** | 0014'ün 4-1b listesi ve bu kararın §1 ile §6, §8'i; `role_scope_undefined` açılır; elle yazılan tablolar, örnek dosya, ölçüm | `core` 1.1.0, `welding` 1.1.0, `piping` **1.2.0** | 5-0 |
+| **4-1b Yetki** | 0014'ün 4-1b listesi ve bu kararın §1 ile §6, §8'i; `checkStep` ve çakışma listesi (§7, 2); `role_scope_undefined` açılır; elle yazılan tablolar, örnek dosya, ölçüm | `core` 1.1.0, `welding` 1.1.0, `piping` **1.2.0** | 5-0 |
 | **4-1c Bağlantı tipleri ve tork** | §9 | `piping` **1.3.0** | 4-1b |
 
 - **Neden iki parça ve iki sürüm.** Karar 0019 §10 ikisini tek sürüme (1.2.0) koymuştu. Yetki sıkı denetim ister ve yaklaşık on beş gösterge değişikliğiyle aynı parçada denetlenirse biri ötekini gizler. Ana dala girmiş sürümün içeriği değişemediği için ikisi iki sürüm numarası alır; bunun bir bedeli yoktur.
@@ -277,16 +310,27 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 - Karışık raporu ve test paketi dosyasını indiren taşeron, öteki taşeronların sonucunu saklar; yetki sonradan daraltılınca kopya geri alınamaz.
 - Paket sahibi taşeron, öteki firmanın punch açıklamasını ve fotoğrafını okur; açıklamaya yazılmış kişi adı da görünür.
 - Dar kişinin "Sorumlu firma" süzgecinde yalnız kendi firması seçilir (0014 §6); öteki firmaların punch'ını o süzgeçle ayıramaz.
-- Flanş, elle NDT talebine eklenebilir: koşul dilinde "listedekilerin hiçbiri şu tiplerden değil" ayar listesiyle yazılamıyor. Hazır düğme eklemez.
+- Flanş, Faz 2'ye kadar elle NDT talebine eklenebilir (§9); sayıma girmez, ama taleplerin listesinde durur.
 - Yeniden sıkılan flanşın eski torku yalnız geçmiştedir.
-- Kaynak sayılmayan tipte `weld_length_mm` yine hesaplanır; boya bakan tek gösterge NDT sonucu ister.
+- Spool'un kaynak sayısı montaj taşeronuna kapalıdır, ama izometrideki toplam kaynak sayısını görür (0014 §6). Tek spool'lu izometride ikisi aynı sayıdır.
+- Kendi NDT'sini yapan taşeron, NDT firması olarak yazıldığı karışık talepteki rakip kaynağı görür ("Beklenen tablolar").
 - Yedekteki ya da eski projedeki 1.0.0 tanımı muayene firmasını geniş görmeyi sürdürür (0014, "Bilinen sınırlar").
 
-## Açık nokta (proje sahibine sorulabilir, hiçbir parçayı bekletmez)
+## Açık nokta
 
-**Flanşın tork kaydını kim girer, onay ister mi?**
+**Flanşın tork kaydını kim girer, onay ister mi?** Proje sahibine soruldu (`docs/acik-kararlar.md`, 1). Cevaba kadar tasarım fit-up ile aynıdır: inspektör ya da taşeronun kalite sorumlusu gönderir, kalite mühendisi onaylar. Cevap yalnız 4-1c'deki iki rol listesini değiştirir, 4-1b'yi ilgilendirmez.
 
-- A: Fit-up gibi: inspektör ya da taşeronun kalite sorumlusu gönderir, kalite mühendisi onaylar.
-- B: Onay istemez; gönderilince biter.
-- C: İmalat ve saha mühendisi girer, inspektör onaylar.
-- Önerim: A. Öteki muayenelerle aynı düzen, "gönderen kendi işini onaylamaz" kuralı da işler. Cevaba kadar tasarım A'dır; değişirse yalnız paketteki iki rol listesi değişir.
+## Denetimden sonra değişenler
+
+| Bulgu | Değişen | Yer |
+| --- | --- | --- |
+| O1 Taşeron NDT firması olarak yazılınca | Beklenen tablo ve açıklaması; davranış kaldı | "Beklenen tablolar" |
+| O2 Adım adları | Bağdan okunan kayıtta başka firmanın kişisi kapalı (Faz 2) | §6, §7 |
+| O3 Adım kuralı unutulabilir | Karar 0007'ye ek, `checkStep`, çakışma listesi 4-1b'de | §7 |
+| O4 Sahibi dolu geliyordu | Boş gelir; uyarı, onay, toplu seçim ekranların ölçütünde | §3, `docs/05` |
+| O5 Flanş NDT sayımlarına giriyordu | Hazır taslaktaki 40 gösterge ve 16 toplam; iki engelleyen kural; `last_weld_date`; `joint_unit` görünür listede | §9 |
+| D1 Eski sahip görünüyordu | Taraf parçası "başka firma" | §7, karar 0019 §3 |
+| D2 Tek spool'lu izometri | Bilinen sınır | "Bilinen sınırlar" |
+| D3 Eksik testler | Eklendi | "Testler" |
+
+Hazır taslağın yedi açık sorusu: 1 (`rt_category`), 2 (NDT gereği), 4 (talepte flanş), 5 (çizim taslağı), 6 (NDT firmasının görünür alanı) §9'daki tabloda kapandı; 3 (muayene akışı) 69. kararla; 7 (öteki kısaltmalar) bilerek açık bırakıldı.
