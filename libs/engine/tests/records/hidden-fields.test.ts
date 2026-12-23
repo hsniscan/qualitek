@@ -1,5 +1,6 @@
 // A hidden field and no field at all are one thing (decision 0014 §5, 0019 §1): a definition with fields the person does
 // not see gives, to every request, the errors of the same definition without them.
+import { inspect } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { compileRecords } from '../../src/index.ts'
 import type { RecordModel } from '../../src/index.ts'
@@ -29,6 +30,20 @@ describe('a required field the person does not see', () => {
     expect(told(create({ reason: 1 }, { model: on, sees }))).toEqual(['reason: unknown_field'])
     expect(told(create({ reason: 'r', nope: 1 }, { model: on, sees }))).toHaveLength(2)
     expect(told(write({}, { model: on, sees }))).toEqual(['mark: required'])
+  })
+
+  it('no copy of the answer carries the name, whatever is done with it', () => {
+    const checked = create({}, { model: on, sees })
+    if (checked.ok) throw new Error('not refused')
+    // what a careless route would do: spreading takes the fields of the object, and must not find it there
+    const spread: object = Object.assign({}, checked)
+    const copies = [checked, spread, { details: spread }, structuredClone(checked)]
+    for (const copy of copies) expect(JSON.stringify(copy)).not.toContain('reason')
+    expect(JSON.stringify(checked)).toBe(
+      '{"ok":false,"errors":[{"path":"","code":"closed_to_you"}]}',
+    )
+    expect(inspect(checked)).not.toContain('reason')
+    expect(checked.forLog()).toEqual([{ path: 'reason' }])
   })
 
   it('the log is told of it also when the request names it', () => {

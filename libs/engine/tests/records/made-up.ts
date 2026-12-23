@@ -198,8 +198,7 @@ type Answer = CheckedWrite | Settled
 export const errorsOf = (answer: Answer): readonly FieldError[] => (answer.ok ? [] : answer.errors)
 
 /** What the log is told of fields the person does not see. */
-export const unseenOf = (checked: Answer): unknown =>
-  'unseen' in checked ? checked.unseen : undefined
+export const unseenOf = (checked: Answer): unknown => (checked.ok ? undefined : checked.forLog())
 
 /** 'path[item#index]: code', for short tables. */
 export const told = (checked: Answer): string[] =>
