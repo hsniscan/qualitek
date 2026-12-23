@@ -7,6 +7,7 @@ import {
   useState,
   type ReactElement,
 } from 'react'
+import { AccountNotFound, AccountPage } from './account/AccountPage.tsx'
 import type { AuthClient, AuthUser } from './api/auth-client.ts'
 import type { ApiError } from './api/contract.ts'
 import type { InvitationsClient } from './api/invitations-client.ts'
@@ -38,6 +39,7 @@ import {
 } from './routing/routing.ts'
 import { useAuthSession, type BootResult } from './session/use-auth-session.ts'
 import { AppShell } from './shell/AppShell.tsx'
+import { SelectionFrame } from './shell/SelectionFrame.tsx'
 import { documentTitle, useDocumentTitle } from './ui/document-title.ts'
 import { cancelHeadingFocus, requestHeadingFocus } from './ui/page-heading.tsx'
 import { PageHeader } from './ui/parts.tsx'
@@ -58,7 +60,8 @@ export interface AppProps {
 /** Short names, as in the tab of the page itself; the page says in a sentence what is wrong. */
 const NOT_FOUND_TITLE = {
   project: 'project_label',
-  account: 'project_new',
+  projectNew: 'project_new',
+  account: 'company_account_label',
   accountPeople: 'account_people_heading',
 } as const satisfies Record<Extract<Page, { name: 'notFound' }>['what'], MessageKey>
 
@@ -88,6 +91,7 @@ function titleKey(page: Page): MessageKey | null | undefined {
     case 'invite':
       return 'invite_page_heading'
     case 'project':
+    case 'account':
       return undefined
   }
 }
@@ -97,6 +101,7 @@ const pageKey = (page: Page, session: SessionKind): string => {
   if (page.name === 'projectNew') return `projectNew:${page.accountId}`
   if (page.name === 'projectPeople') return `projectPeople:${page.projectId}`
   if (page.name === 'projectRoles') return `projectRoles:${page.projectId}`
+  if (page.name === 'account') return `account:${page.accountId}`
   if (page.name === 'accountPeople') return `accountPeople:${page.accountId}`
   if (page.name === 'notFound') return `notFound:${page.what}`
   // Signing out here keeps the address but swaps the whole frame, focused button included.
@@ -238,6 +243,8 @@ function NotFound({
     case 'accountPeople':
       return <AccountPeopleNotFound t={t} />
     case 'account':
+      return <AccountNotFound t={t} />
+    case 'projectNew':
       return (
         <div className="form-page">
           <PageHeader title={t('project_new')} />
@@ -246,6 +253,16 @@ function NotFound({
       )
   }
 }
+
+/**
+ * The pages of one project have the menu; everywhere else a project is still to be chosen
+ * (decision 0017, section 1). A wrong address of a project looks like a project that is not there.
+ */
+const inProject = (page: Page): boolean =>
+  page.name === 'project' ||
+  page.name === 'projectPeople' ||
+  page.name === 'projectRoles' ||
+  (page.name === 'notFound' && page.what === 'project')
 
 /** Everything behind sign-in. Mounted only while signed in, so the list goes with the session. */
 function SignedIn(props: SignedInProps): ReactElement {
@@ -311,6 +328,18 @@ function SignedIn(props: SignedInProps): ReactElement {
         />
       )
       break
+    case 'account':
+      body = (
+        <AccountPage
+          key={page.accountId}
+          t={t}
+          user={user}
+          client={people}
+          store={store}
+          accountId={page.accountId}
+        />
+      )
+      break
     case 'accountPeople':
       body = (
         <AccountPeoplePage
@@ -339,9 +368,10 @@ function SignedIn(props: SignedInProps): ReactElement {
     default:
       body = <HomePage t={t} locale={locale} store={store} loadHealth={loadHealth} />
   }
+  const Frame = inProject(page) ? AppShell : SelectionFrame
   return (
-    <AppShell t={t} user={user} onSignOut={onSignOut}>
+    <Frame t={t} user={user} onSignOut={onSignOut}>
       {body}
-    </AppShell>
+    </Frame>
   )
 }

@@ -33,6 +33,8 @@ export async function register(visitor: Visitor, { name, email, password }: Pers
 
 export interface Project {
   readonly accountId: string
+  /** The name of the company account. */
+  readonly account: string
   readonly projectId: string
   readonly name: string
 }
@@ -53,7 +55,7 @@ export async function openProject(
   })
   const packages = ['core', 'welding', 'piping']
   await post(owner, `/api/projects/${projectId}/install`, { id: randomUUID(), packages })
-  return { accountId, projectId, name: names.project }
+  return { accountId, account: names.account, projectId, name: names.project }
 }
 
 export async function addParty(

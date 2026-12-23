@@ -61,7 +61,7 @@ async function openForm(
 ): Promise<FakeApi> {
   const api = fakeApi({
     'GET /api/auth/me': ok({ user: { ...user, locale } }),
-    'GET /api/projects': ok({ accounts: [account()] }),
+    'GET /api/projects': ok({ canCreateAccount: true, accounts: [account()] }),
     [CREATE]: ok({ project: projectDetail({ setupPending: true }) }, 201),
     [INSTALL]: installed,
     [PROJECT]: ok(installedAnswer()),
@@ -297,7 +297,10 @@ describe('creating the project and installing its packages', () => {
     await openForm({
       [INSTALL]: networkDown,
       [PROJECT]: ok(pendingAnswer()),
-      'GET /api/projects': ok({ accounts: [account({ projects: [projectSummary()] })] }),
+      'GET /api/projects': ok({
+        canCreateAccount: true,
+        accounts: [account({ projects: [projectSummary()] })],
+      }),
     })
     await createProject()
     expect(alertText()).not.toBe('')
@@ -326,7 +329,7 @@ describe('creating the project and installing its packages', () => {
 
     api.routes.set(
       'GET /api/projects',
-      ok({ accounts: [account({ projects: [projectSummary()] })] }),
+      ok({ canCreateAccount: true, accounts: [account({ projects: [projectSummary()] })] }),
     )
     await install.release(installed)
     expect(link(projectSummary().name)).toBeDefined()

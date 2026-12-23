@@ -1,6 +1,6 @@
 # 0017: Seçim sayfası, proje kabuğu ve firma hesabının sayfası
 
-Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1 ve 2-2 kodlandı (23 Aralık 2026, tarafsız denetimden geçtiler), ötekiler kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
+Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1, 2-2 ve 2-3 kodlandı (23 Aralık 2026; ilk ikisi tarafsız denetimden geçti), ötekiler kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
 
 Onaylanan resimlerde iş kolu tek iken de açılır liste çizilidir; o çizim iki iş kollu hali gösterir. Tek iş kolunda kural §5'tedir: yalnız adı yazar.
 
@@ -63,9 +63,9 @@ Bugünkü adreslerin hepsi yaşar ve aynı işi görür. Yeniler:
 - Davet edildiğim projeler: tek kart; satırda projenin adının yanında onu açan firma hesabı yazar.
 - Satır proje adı, kodu (davetlide firma hesabı) ve durumdan oluşur. Saat dilimi satırdan çıkar, proje ayarlarında durur: proje seçerken işe yaramaz.
 - Altta "Yeni bir davet mi bekliyorsunuz? Davet bağlantısını aç" bağlantısı `/invite` adresine gider (yapıştırma kutusuyla birlikte, parça 2-5'te gelir).
-- Onun yanında, `canCreateAccount` doğruysa kısa "Kendi şirketiniz için firma hesabı açın" bağlantısı, değilse §8'deki açıklama durur. Üstteki "Firma hesabı oluştur" düğmesi kalkar.
+- Onun yanında, `canCreateAccount` doğruysa kısa "Kendi şirketiniz için firma hesabı açın" bağlantısı, değilse §8'deki açıklama durur. Üstteki "Firma hesabı oluştur" düğmesi kalkar. (Kodda kısa açıklamanın sonunda "Ayrıntı" durur; `/accounts/new` sayfasındaki uzun açıklamaya götürür.)
 - En altta bugünkü kapalı "Sistem durumu" başlığı kalır.
-- Projesi ondan çok olana arama kutusu çıkar; süzme tarayıcıda yapılır.
+- Projesi ondan çok olana arama kutusu çıkar; süzme tarayıcıda yapılır. (Kodda projenin adı, kodu ve firma hesabı aranır, sözcüklerin sırası önemsizdir; arşivlenenler sayıya girer ve ararken kendi satırlarında, etiketiyle görünür.)
 
 **Durumlar:**
 
@@ -220,7 +220,7 @@ Yalnız hesap sahibi açar (başkasına `/accounts/:id/people` gibi "bulunamadı
 - **Projeler:** "Yeni proje"; satırda ad, kod, durum ve bir işlem: kurulu projede "Kişi davet et" (`/projects/:id/people/invite`; parça 2-5'e kadar bu yerde "Kişiler" yazar ve `/projects/:id/people` açılır), kurulum bekleyende "Paketleri kur" (`/projects/:id`), arşivlide işlem yok.
 - **Kişiler:** hesap sahipleri ve projelerdeki kişilerden ilk beşi, "Kişileri yönet" ile bugünkü `/accounts/:id/people`. Altında "Yeni kişi bir projeye davet edilerek eklenir" notu (16. karar).
 
-Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve gelmezse yalnız o bölüm hata gösterir. Hesabın adını değiştirme bu işte yoktur: bugün veri tabanında bunun işlevi yok.
+Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve gelmezse yalnız o bölüm hata gösterir. Sunucu kişiler isteğine "bulunamadı" ya da "yetkiniz yok" derse sahiplik bitmiştir: bütün sayfa kapanır ve liste yeniden okunur. Hesabın adını değiştirme bu işte yoktur: bugün veri tabanında bunun işlevi yok.
 
 ### 10. Davete giden yollar
 
@@ -281,7 +281,7 @@ Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve
 
 ## Kabul ölçütleri
 
-- [ ] Eski adreslerin hepsi (`/`, `/accounts/new`, `/accounts/:id/projects/new`, `/accounts/:id/people`, `/projects/:id`, `/projects/:id/people`, `/invite`) çalışır; girişten sonra `next` ile bunlara dönülür.
+- [x] (2-3; 2-4'ün yeni adresleri kendi parçasında) Eski adreslerin hepsi (`/`, `/accounts/new`, `/accounts/:id/projects/new`, `/accounts/:id/people`, `/projects/:id`, `/projects/:id/people`, `/invite`) çalışır; girişten sonra `next` ile bunlara dönülür.
 - [ ] Projesi, hesabı ya da ikisi olmayan, yalnız davetli olan, birden çok hesabı olan kişinin her birinde §3 tablosundaki içerik çıkar.
 - [x] (2-2) Menüde her hazır rol için yalnız o role açık modüller vardır; kapalı modülün adı cevapta hiç geçmez. Rolsüz hesap sahibi hepsini görür.
 - [x] (2-2) §6 tablosunun her satırı sınanır: gösterge paneli ve 3D sahne en az bir parçası açıkken görünür, hiçbiri açık değilken görünmez (hazır paketlerde NDT firmasında "Ceza özeti" yoktur); "Reddedilen muayeneler" kaynağı okuyan ve modülü olan rolde vardır; çözülemeyen görünüm gizlenir ve günlüğe yazılır; süzgeci gizli alana dayanan tablo uydurma tanımda çıkmaz.
@@ -293,7 +293,7 @@ Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve
 - [ ] Kurulum ve geri alma bitince kişi sonucu okur ve odak kaybolmaz; kurulumsuz projede modül adresi kurulum ekranına döner.
 - [ ] Projeden çıkarılan kişi sekmeye dönünce menü kapanır; rolü değişen kişinin menüsü sekmeye dönünce düzelir.
 - [ ] Davetli kişi, bağlantıyı yapıştırarak daveti açar (çevresinde söz, boşluk ya da nokta varken ve `%23`'lü bağlantıyla da); anahtar adreste, geçmişte, günlükte ve sayfadaki hiçbir alanda kalmaz (`e2e/src/key-traces.ts`). Yanlış metin kutuyu boşaltmaz, saklı anahtarı silmez.
-- [ ] Hesap sahibi seçim sayfasından en çok üç tıklamayla davet formuna ulaşır.
+- [x] (2-3: "Firma hesabı", projenin yanında "Kişiler", "Davet et") Hesap sahibi seçim sayfasından en çok üç tıklamayla davet formuna ulaşır.
 - [ ] Telefon genişliğinde menü yalnız klavyeyle açılır, gezilir ve kapanır; odak kaybolmaz. 320 pikselde yatay kaydırma yoktur.
 - [ ] 960×470 ve 932×430 pencerede her menü öğesine kaydırarak ve klavyeyle ulaşılır; odaklanan öğe görünür.
 - [ ] §12'deki süreler ölçülmüş ve yazılmıştır.
@@ -306,7 +306,7 @@ Her parça kendi dalında biter. "Sıkı" olanda yetki ya da veri kuralı vardı
 | --- | --- | --- | --- | --- |
 | 1 | **2-1 Bir firma hesabı** (kodlandı) | Sınır 1, `canCreateAccount`, ileti, `/accounts/new`'ün kapalı hali (§8) | Sıkı | Var |
 | 1 | **2-2 Menünün verisi** | `libs/engine` menü işlevi, `menu` alanı, her rol için test, hız ölçümü (§6) | Sıkı | Yok |
-| 2 | **2-3 Seçim sayfası ve firma hesabı sayfası** | Seçim çerçevesi, iki bölüm, durumlar, `/accounts/:id` (§3, §9) | Olağan | Yok |
+| 2 | **2-3 Seçim sayfası ve firma hesabı sayfası** (kodlandı) | Seçim çerçevesi, iki bölüm, durumlar, `/accounts/:id` (§3, §9) | Olağan | Yok |
 | 3 | **2-4 Proje kabuğu** | Sol menü, yeni adresler, proje ve iş kolu değiştirici, telefon paneli, modül sayfası ve "hazırlanıyor", proje ayarları, tazeleme, arşiv şeridi (§2, §5, §7, §11) | Olağan | Yok |
 | 4 | **2-5 İlk giriş ve davet yolları** | İki yol, yapıştırma kutusu, `/people/invite` (§4, §10) | Olağan; anahtara dokunan bölüm sıkı | Yok |
 
@@ -353,6 +353,28 @@ Tasarımın sustuğu yerlerde seçilen:
 - Süzgecini hiç kimsenin soramayacağı tablo herkesten gizlenir ve günlüğe yazılır (`unreadable_filter`): bilinmeyen alan, başka kayıtlara bakan koşul (`related`) ve değeri bağ olan toplam (İş 5'e kadar süzülemez). Gösterilseydi açılınca süzgeci uygulanamazdı.
 
 **Deneme senaryosu (2-1):** programı güncelledikten sonra önce `pnpm db:migrate` çalıştırın; yoksa "Projelerim" herkeste hata verir. Yeni bir kişiyle kaydolun, "Firma hesabı oluştur" ile hesabınızı açın: düğme kalkmalı, listenin altında bir kişinin en çok bir firma hesabı açabildiği yazmalı. Adres satırına `/accounts/new` yazın: form yerine nedeni görünmeli. Bugün birden çok hesabı olan bir kişiyle girin: hepsi yerinde durmalı, yalnız düğme olmamalı.
+
+**2-3 notları (23 Aralık 2026):**
+
+- Seçim çerçevesi `apps/web/src/shell/SelectionFrame.tsx` içindedir. `/projects/...` altı, "proje bulunamadı" dahil, 2-4'e kadar bugünkü menülü çerçevede kalır; ikisi 2-4'te birlikte değişir.
+- "Firma hesabındaki kişiler" sayfasının üstteki bağlantısı artık bir basamak yukarıya, firma hesabının sayfasına döner. Sayfa kişiye kapalıysa "Projelerim"e döner.
+- Birden çok projede olan kişinin yanında projelerin adı değil sayısı yazar ("3 proje"). Beşten çok kişi varsa listede olmayanların sayısı yazılır.
+- Davet edildiği hesap askıda olan ya da o hesapta açık projesi kalmamış üye, kartın sonunda hesabın adını ve nedenini okur.
+- Web `canCreateAccount` alanını artık zorunlu okur (§8).
+- Kart başlığı tek satıra sığmayan telefonda (320 piksel) iki düğme alt alta durur.
+
+Süreler (derlenmiş web, geliştirme makinesinde Chrome, yedi açılışın ortancası; sunucu cevabı taklit edildiği için ağ ve sunucu süresi içinde değildir; `GET /api/projects` ayrıca ölçüldü: 3,2 ms ve 27,5 ms). Parantez içi, işlemci dört kat yavaşlatılmışken:
+
+| Hareket | 1 hesap × 10 proje | 20 hesap × 200 proje | Hedef |
+| --- | --- | --- | --- |
+| Sitenin ilk açılışı, liste ekranda | 99 ms (433) | 216 ms (895) | 2,5 sn |
+| "Firma hesabı"na basınca sayfa | 8 ms (42) | 60 ms (313) | 1 sn |
+| "Projelerim"e dönüş | 6 ms (31) | 102 ms (549) | 1 sn |
+| Aramada yazılan harfin kutuda görünmesi | arama yok | 11 ms (62) | 0,2 sn |
+| Aramada listenin süzülmesi | arama yok | 74 ms (359) | 1 sn |
+| Aramayı temizleyip bütün listeye dönüş | arama yok | 111 ms (619) | 1 sn |
+
+**Deneme senaryosu (2-3):** "Projelerim"i açın: sol menü yok, kendi hesabınızın projeleri "Firmamın projeleri", başkasının sizi davet ettikleri "Davet edildiğim projeler" altında durmalı. Kartınızdaki "Firma hesabı"na basın: projeleriniz ve ilk kişiler görünmeli. "Kişileri yönet" ile sahiplik devri ve kişi çıkarma ekranını, bir projenin yanındaki "Kişiler" ile o projenin davet ekranını bulun. Aynısını telefonda yapın.
 
 **Deneme senaryosu (2-5'ten sonra):** yeni bir kişiyle kaydolun, "Şirketim için başlatıyorum" ile hesabı ve projeyi açın; menüde modülleri, sonra "Kişiler ve davet"i bulun. Gizli pencerede ikinci kişiyle "Davet bekliyorum"dan bağlantıyı yapıştırın. İkinci bir firma hesabı açmayı deneyin: açılmamalı ve nedeni yazmalı.
 

@@ -1,7 +1,13 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { format, messages, type Locale, type MessageKey } from './messages.ts'
-import { accountPeoplePath, navigate, projectPath, projectPeoplePath } from './routing/routing.ts'
+import {
+  accountPath,
+  accountPeoplePath,
+  navigate,
+  projectPath,
+  projectPeoplePath,
+} from './routing/routing.ts'
 import {
   ACCOUNT_A,
   PROJECT_1,
@@ -42,7 +48,10 @@ const getContainer = setupDom()
 const signedIn = (extra: Readonly<Record<string, Handler>> = {}): FakeApi =>
   fakeApi({
     'GET /api/auth/me': ok({ user }),
-    'GET /api/projects': ok({ accounts: [account({ projects: [projectSummary()] })] }),
+    'GET /api/projects': ok({
+      canCreateAccount: true,
+      accounts: [account({ projects: [projectSummary()] })],
+    }),
     [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
     [`GET /api/projects/${PROJECT_1}/people`]: ok(projectPeople()),
     [`GET /api/accounts/${ACCOUNT_A}/people`]: ok(accountPeople()),
@@ -125,14 +134,15 @@ describe('the pages', () => {
     expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
   })
 
+  // From "Projelerim" the people of an account are two steps away: its page, then "Kişileri yönet".
   it('are linked for someone who may manage people, and the invitation page never', async () => {
     for (const [path, expected] of [
-      ['/', accountPeoplePath(ACCOUNT_A)],
-      [projectPath(PROJECT_1), projectPeoplePath(PROJECT_1)],
+      ['/', []],
+      [accountPath(ACCOUNT_A), [projectPeoplePath(PROJECT_1), accountPeoplePath(ACCOUNT_A)]],
+      [projectPath(PROJECT_1), [projectPeoplePath(PROJECT_1)]],
     ] as const) {
       await mountApp(signedIn(), { path })
-      expect(peopleLinks()).toEqual([expected])
-      expect(link(tr.people_open)?.getAttribute('href')).toBe(expected)
+      expect(peopleLinks(), path).toEqual(expected)
     }
   })
 
@@ -151,15 +161,23 @@ describe('the pages', () => {
     'are not linked from a company account someone is not the owner of: %s',
     async (role) => {
       const accounts = [account({ role, canCreateProject: false, projects: [projectSummary()] })]
-      await mountApp(signedIn({ 'GET /api/projects': ok({ accounts }) }), { path: '/' })
+      await mountApp(signedIn({ 'GET /api/projects': ok({ canCreateAccount: true, accounts }) }), {
+        path: '/',
+      })
       expect(link(projectSummary().name)).toBeDefined()
+      expect(link(tr.company_account_label)).toBeUndefined()
       expect(peopleLinks()).toEqual([])
     },
   )
 
   it('are linked from a suspended company account too: people can still be taken out', async () => {
     const accounts = [account({ status: 'suspended', canCreateProject: false })]
-    await mountApp(signedIn({ 'GET /api/projects': ok({ accounts }) }), { path: '/' })
+    await mountApp(signedIn({ 'GET /api/projects': ok({ canCreateAccount: true, accounts }) }), {
+      path: '/',
+    })
+    const toAccount = link(tr.company_account_label)
+    if (toAccount === undefined) throw new Error('no way to the company account')
+    await click(toAccount)
     expect(peopleLinks()).toEqual([accountPeoplePath(ACCOUNT_A)])
   })
 })

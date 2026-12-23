@@ -2,6 +2,7 @@ import type { ErrorCode, FieldRule, FormField } from './api/contract.ts'
 import { inviteEn, inviteTr } from './messages-invite.ts'
 import { peopleEn, peopleTr } from './messages-people.ts'
 import { rolesEn, rolesTr } from './messages-roles.ts'
+import { selectionEn, selectionTr } from './messages-selection.ts'
 
 // Every text the user sees lives here, in Turkish and English. Components never hard-code text.
 // The people, invitation and role pages have a file each for their own texts; they are read only here.
@@ -282,6 +283,7 @@ const tr = {
   ...peopleTr,
   ...inviteTr,
   ...rolesTr,
+  ...selectionTr,
 } as const
 
 export type MessageKey = keyof typeof tr
@@ -566,6 +568,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...peopleEn,
   ...inviteEn,
   ...rolesEn,
+  ...selectionEn,
 }
 
 export const messages: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { tr, en }

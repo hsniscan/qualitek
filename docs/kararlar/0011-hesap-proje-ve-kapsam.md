@@ -116,8 +116,8 @@ Hepsi oturum ister (401 `not_authenticated`), 3a'nın istek denetimlerinden geç
 
 ### 7. Ekranlar
 
-- Başlangıç sayfası hesapları ve projeleri listeler. Hiç hesap yoksa açıklamalı boş durum ve "Firma hesabı oluştur" düğmesi görünür. `canCreateAccount` yanlışsa düğme hiçbir yerde yoktur, yerine nedeni yazar; `/accounts/new` değeri açılışta bir kez sorar ve form yerine nedeni gösterir, gönderilmiş formu kaldırmaz (karar 0017 §8). Hesap sahibine "Yeni proje" düğmesi görünür.
-- Adresler: `/`, `/accounts/new`, `/accounts/:id/projects/new`, `/projects/:id`. Giriş yapmamış kişi `/login?next=…` adresine gider ve girişten sonra istediği sayfaya döner (`next` yalnız aynı sitedeki bir yol olabilir).
+- Başlangıç sayfası hesapları ve projeleri listeler; düzeni ("Firmamın projeleri", "Davet edildiğim projeler", arama) karar 0017 §3'tedir. Hiç hesap yoksa açıklamalı boş durum ve "Firma hesabı oluştur" düğmesi görünür. `canCreateAccount` yanlışsa düğme hiçbir yerde yoktur, yerine nedeni yazar; `/accounts/new` değeri açılışta bir kez sorar ve form yerine nedeni gösterir, gönderilmiş formu kaldırmaz (karar 0017 §8). Hesap sahibine "Yeni proje" düğmesi görünür.
+- Adresler: `/`, `/accounts/new`, `/accounts/:id` (karar 0017 §9), `/accounts/:id/projects/new`, `/projects/:id`. Giriş yapmamış kişi `/login?next=…` adresine gider ve girişten sonra istediği sayfaya döner (`next` yalnız aynı sitedeki bir yol olabilir).
 - Yönlendirme kitaplığı eklenmez; mevcut küçük yönlendirici desen eşleştirmeyle genişletilir. Kitaplık kararı uygulama kabuğu işine kalır.
 - Sözler: firma hesabı için "Firma hesabı" (hiçbir zaman yalnız "firma" denmez; o söz projedeki taraf için kullanılıyor), "Hesap sahibi", "Proje", "Yeni proje", "Projelerim", "Kurulum bekliyor", "Proje kodu", "Saat dilimi".
 - Hız hedefleri karar 0009; proje listesi hem sınırdaki sayılarla (1 hesap, 10 proje) hem çok daha büyük bir listeyle (20 hesap, hesap başına 200 proje) ölçülür: sınırlar kişinin açtıklarını bağlar, başka firmaların projelerine davet edilerek gördüklerini bağlamaz.

@@ -11,13 +11,15 @@ const clientFor = (
   return { api, client: createProjectsClient(createApiClient({ fetchFn: api.fetchFn })) }
 }
 
+const list = (accounts: readonly unknown[]): object => ({ canCreateAccount: true, accounts })
+
 describe('projects client', () => {
   it('reads the account list', async () => {
     const accounts = [account({ projects: [projectSummary()] })]
-    const { client } = clientFor({ 'GET /api/projects': ok({ accounts }) })
+    const data = { accounts, canCreateAccount: true }
+    const { client } = clientFor({ 'GET /api/projects': ok(data) })
 
-    // A server from before decision 0017 does not say it: then the button is offered as before.
-    expect(await client.list()).toEqual({ ok: true, data: { accounts, canCreateAccount: true } })
+    expect(await client.list()).toEqual({ ok: true, data })
   })
 
   it.each([true, false])('reads whether an account can be created: %s', async (answer) => {
@@ -32,13 +34,11 @@ describe('projects client', () => {
   })
 
   it.each([
-    ['an unknown account status', { accounts: [account({ status: 'deleted' as 'active' })] }],
-    ['an unknown role', { accounts: [account({ role: 'admin' as 'owner' })] }],
-    [
-      'a missing project field',
-      { accounts: [account({ projects: [{ id: PROJECT_1 } as never] })] },
-    ],
-    ['no accounts key', { items: [] }],
+    ['an unknown account status', list([account({ status: 'deleted' as 'active' })])],
+    ['an unknown role', list([account({ role: 'admin' as 'owner' })])],
+    ['a missing project field', list([account({ projects: [{ id: PROJECT_1 } as never] })])],
+    ['no accounts key', { items: [], canCreateAccount: true }],
+    ['nothing about creating an account', { accounts: [] }],
     ['an answer about creating that is no boolean', { accounts: [], canCreateAccount: 'no' }],
   ])('turns %s into unknown_error', async (_name, data) => {
     const { client } = clientFor({ 'GET /api/projects': ok(data) })

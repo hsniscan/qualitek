@@ -122,8 +122,11 @@ describe('wording', () => {
 
 describe('wording for company accounts and projects', () => {
   // The three reaches of a role are called by decision 0014, section 15: there "firma" is a party.
+  // The project owner chose "Firmamın projeleri" for the home page (decision 0017).
   const visible = (table: Readonly<Record<string, string>>): string[] =>
-    Object.entries(table).flatMap(([key, text]) => (key.startsWith('roles_') ? [] : [text]))
+    Object.entries(table).flatMap(([key, text]) =>
+      key.startsWith('roles_') || key === 'selection_own_heading' ? [] : [text],
+    )
 
   it('never says "firma" on its own in Turkish: always "Firma hesabı"', () => {
     for (const label of visible(messages.tr)) {
@@ -147,6 +150,8 @@ describe('wording for company accounts and projects', () => {
     ['account_role_project_manager', 'Proje yöneticisi', 'Project manager'],
     ['account_role_member', 'Üye', 'Member'],
     ['projects_heading', 'Projelerim', 'My projects'],
+    ['selection_own_heading', 'Firmamın projeleri', 'Projects of my company account'],
+    ['selection_shared_heading', 'Davet edildiğim projeler', 'Projects I was invited to'],
     ['project_new', 'Yeni proje', 'New project'],
     ['project_name_label', 'Proje adı', 'Project name'],
     ['project_code_label', 'Proje kodu', 'Project code'],

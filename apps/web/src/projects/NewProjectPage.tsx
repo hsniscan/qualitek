@@ -11,6 +11,7 @@ import { FORM_TIMING, useFormId } from './form-support.ts'
 import { checkPackages, effectiveSelection, packagesToSend } from './package-selection.ts'
 import { PackagePicker } from './PackagePicker.tsx'
 import { browserTimeZone, TimeZoneField, timeZoneOptions } from './TimeZoneField.tsx'
+import { useAccount } from './use-account.ts'
 import type { AccountsStore } from './use-accounts.ts'
 import { useCatalog, type Catalog } from './use-packages.ts'
 import type { InstallAttempt } from './use-setup.ts'
@@ -44,21 +45,10 @@ export interface NewProjectPageProps {
 
 export function NewProjectPage(props: NewProjectPageProps): ReactElement {
   const { t, client, store, accountId } = props
-  const { state, ensure, reload } = store
+  const { state, reload } = store
+  const account = useAccount(store, accountId)
   // Asked for next to the accounts, not after them, so the form does not wait twice.
   const catalog = useCatalog(client, true)
-
-  useEffect(() => {
-    ensure()
-  }, [ensure, state.kind])
-
-  // The list can be read again while someone is typing (an earlier project finishes installing):
-  // the form stays on the account it last had, so nothing typed is lost.
-  const [last, setLast] = useState<Account | null>(null)
-  const found =
-    state.kind === 'ready' ? (state.accounts.find(({ id }) => id === accountId) ?? null) : undefined
-  if (found !== undefined && found !== last) setLast(found)
-  const account = found === undefined && last?.id === accountId ? last : (found ?? null)
 
   let body: ReactElement
   if (account?.canCreateProject === true) {

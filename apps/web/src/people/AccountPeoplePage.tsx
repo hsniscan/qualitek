@@ -105,7 +105,7 @@ export function AccountPeoplePage(props: AccountPeoplePageProps): ReactElement {
   // The heading keeps its place in every state, and with it the focus.
   return (
     <>
-      <BackLink t={t} top />
+      <BackLink t={t} top accountId={closed ? null : accountId} />
       <PageHeader title={t('account_people_heading')} />
       {/* There before the name is, so that nothing moves when it arrives. */}
       {closed ? null : <p className="people-of">{account?.name}</p>}

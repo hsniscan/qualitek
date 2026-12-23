@@ -66,7 +66,7 @@ describe('create company account page', () => {
 
   it('creates the account with a client id and shows it at home', async () => {
     const api = await openForm(ok({ account: account() }, 201))
-    api.routes.set('GET /api/projects', ok({ accounts: [account()] }))
+    api.routes.set('GET /api/projects', ok({ canCreateAccount: true, accounts: [account()] }))
 
     type(input(tr.account_name_label), 'Örnek Yapı')
     await submit(form())
@@ -192,7 +192,10 @@ describe('create company account page', () => {
     })
 
     it('does not ask again what the home page already knows', async () => {
-      const api = fakeApi({ 'GET /api/auth/me': ok({ user }), [LIST]: ok({ accounts: [] }) })
+      const api = fakeApi({
+        'GET /api/auth/me': ok({ user }),
+        [LIST]: ok({ canCreateAccount: true, accounts: [] }),
+      })
       await mountApp(api, { path: '/' })
       const create = link(tr.account_create)
       if (create === undefined) throw new Error('no create link')

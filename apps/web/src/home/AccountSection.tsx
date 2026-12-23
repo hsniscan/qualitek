@@ -1,90 +1,70 @@
 import { memo, type ReactElement } from 'react'
 import type { Account, ProjectSummary } from '../api/projects-client.ts'
 import type { Translate } from '../messages.ts'
-import { ACCOUNT_STATUS, PROJECT_STATUS, ROLE_KEY } from '../projects/labels.ts'
-import { accountPeoplePath, newProjectPath, projectPath } from '../routing/routing.ts'
-import { PeopleIcon, PlusIcon } from '../ui/icons.tsx'
+import { ACCOUNT_STATUS } from '../projects/labels.ts'
+import { shownProjects, splitArchived } from '../projects/project-lists.ts'
+import { accountPath, newProjectPath } from '../routing/routing.ts'
+import { Collapsed } from '../ui/Collapsed.tsx'
+import { BuildingIcon, PlusIcon } from '../ui/icons.tsx'
 import { LinkButton, StatusTag } from '../ui/parts.tsx'
-import { LinkRow, RowList } from '../ui/rows.tsx'
+import { RowList } from '../ui/rows.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
+import { ProjectRow } from './ProjectRow.tsx'
 
 export interface AccountSectionProps {
   readonly t: Translate
   readonly account: Account
   /** Its "new project" button is the main one on the page. */
   readonly main?: boolean
+  /** Only what matches is here: every row is in sight, the archived ones too. */
+  readonly searching?: boolean
 }
 
-/** "Etkin" only when there is nothing more to say: an archived or a waiting project says that. */
-function ProjectTags({
-  t,
-  project,
-}: {
-  readonly t: Translate
-  readonly project: ProjectSummary
-}): ReactElement {
-  const status = PROJECT_STATUS[project.status]
-  return (
-    <span className="project-tags">
-      {project.status === 'active' && project.setupPending ? null : (
-        <StatusTag tone={status.tone}>{t(status.key)}</StatusTag>
-      )}
-      {project.setupPending ? (
-        <StatusTag tone="pending">{t('project_setup_pending')}</StatusTag>
-      ) : null}
-    </span>
-  )
-}
+const itself = (project: ProjectSummary): ProjectSummary => project
 
-function ProjectRow({
-  t,
-  project,
-}: {
-  readonly t: Translate
-  readonly project: ProjectSummary
-}): ReactElement {
-  return (
-    <LinkRow className="project-row" href={projectPath(project.id)} name={project.name}>
-      {project.code === null ? null : <span className="project-code">{project.code}</span>}{' '}
-      <span className="project-zone">{project.timezone}</span>{' '}
-      <ProjectTags t={t} project={project} />
-    </LinkRow>
-  )
-}
-
-function AccountBody({ t, account }: AccountSectionProps): ReactElement {
+function AccountBody({ t, account, searching = false }: AccountSectionProps): ReactElement {
   if (account.status !== 'active') return <p className="card-note">{t('account_inactive')}</p>
-  if (account.projects.length === 0) {
-    return <p className="card-note">{t('account_projects_empty')}</p>
-  }
-  return (
+  const projects = shownProjects(account)
+  if (projects.length === 0) return <p className="card-note">{t('account_projects_empty')}</p>
+  const rows = (list: readonly ProjectSummary[]): ReactElement => (
     <RowList>
-      {account.projects.map((project) => (
-        <ProjectRow key={project.id} t={t} project={project} />
+      {list.map((project) => (
+        <ProjectRow key={project.id} t={t} project={project} detail={project.code} />
       ))}
     </RowList>
   )
+  if (searching) return rows(projects)
+  const { current, archived } = splitArchived(projects, itself)
+  return (
+    <>
+      {current.length === 0 ? null : rows(current)}
+      {archived.length === 0 ? null : (
+        <Collapsed level={4} title={t('selection_archived', { n: archived.length })}>
+          {rows(archived)}
+        </Collapsed>
+      )}
+    </>
+  )
 }
 
-/** One company account: name, the person's role, status when not active, its projects. */
-export const AccountSection = memo(function AccountSection({
-  t,
-  account,
-  main = false,
-}: AccountSectionProps): ReactElement {
+/** One company account of the person: the way to its page, a new project, its projects. */
+export const AccountSection = memo(function AccountSection(
+  props: AccountSectionProps,
+): ReactElement {
+  const { t, account, main = false } = props
   const status = ACCOUNT_STATUS[account.status]
   const headingId = `account-${account.id}`
   return (
     <SectionCard
       header="strip"
+      level={3}
+      className="account-card"
       data-account={account.id}
       headingId={headingId}
       title={account.name}
       aside={
         <>
-          {account.role === null ? null : (
-            <span className="role-label">{t(ROLE_KEY[account.role])}</span>
-          )}
+          <span className="role-label">{t('account_role_owner')}</span>
           {account.status === 'active' ? null : (
             <StatusTag tone={status.tone}>{t(status.key)}</StatusTag>
           )}
@@ -92,11 +72,9 @@ export const AccountSection = memo(function AccountSection({
       }
       action={
         <span className="account-actions">
-          {account.role === 'owner' ? (
-            <LinkButton kind="secondary" href={accountPeoplePath(account.id)} icon={<PeopleIcon />}>
-              {t('people_open')}
-            </LinkButton>
-          ) : null}
+          <LinkButton kind="secondary" href={accountPath(account.id)} icon={<BuildingIcon />}>
+            {t('company_account_label')}
+          </LinkButton>
           {account.canCreateProject ? (
             <LinkButton
               kind={main ? 'primary' : 'secondary'}
@@ -109,7 +87,7 @@ export const AccountSection = memo(function AccountSection({
         </span>
       }
     >
-      <AccountBody t={t} account={account} />
+      <AccountBody {...props} />
     </SectionCard>
   )
 })

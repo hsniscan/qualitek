@@ -44,17 +44,20 @@ export function StatusTag({
 
 export interface LinkButtonProps {
   readonly href: string
-  readonly kind: 'primary' | 'secondary'
+  /** "quiet" is for a link repeated on every row. */
+  readonly kind: 'primary' | 'secondary' | 'quiet'
   /** Before the text, from ui/icons.tsx. */
   readonly icon?: ReactNode
+  /** Id of what the link is about (a name in the row), read out after its own text. */
+  readonly about?: string
   readonly children: ReactNode
 }
 
 /** Navigation that looks like a button: it moves to another page, so it stays a link. */
-export function LinkButton({ href, kind, icon, children }: LinkButtonProps): ReactElement {
+export function LinkButton({ href, kind, icon, about, children }: LinkButtonProps): ReactElement {
   const className = `button-${kind} button-link`
   return (
-    <a href={href} className={className} onClick={followLink}>
+    <a href={href} className={className} aria-describedby={about} onClick={followLink}>
       {icon}
       {children}
     </a>

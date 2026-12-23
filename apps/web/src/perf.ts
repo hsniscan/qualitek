@@ -6,6 +6,7 @@ export const PERF = {
   authMeasure: 'qk:auth',
   appReady: 'qk:app:ready',
   projectsLoaded: 'qk:projects:loaded',
+  accountLoaded: 'qk:account:loaded',
   projectLoaded: 'qk:project:loaded',
   peopleLoaded: 'qk:people:loaded',
   rolesLoaded: 'qk:roles:loaded',
@@ -39,6 +40,11 @@ export function markAppReady(): void {
 /** The account and project list is on screen (after a load or on coming back home). */
 export function markProjectsLoaded(): void {
   mark(PERF.projectsLoaded)
+}
+
+/** The page of a company account is on screen with its projects; its people come after. */
+export function markAccountLoaded(): void {
+  mark(PERF.accountLoaded)
 }
 
 /** A project page is on screen with its data. */

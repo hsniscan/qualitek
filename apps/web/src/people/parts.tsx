@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import type { Translate } from '../messages.ts'
 import { StatusTag } from '../ui/parts.tsx'
 import type { Said } from './use-page-voice.ts'
@@ -109,30 +109,6 @@ export function PersonRow(props: PersonRowProps): ReactElement {
       {saved === null ? null : <p className="person-note person-saved">{saved}</p>}
       {props.children}
     </li>
-  )
-}
-
-/** Rows few people need, behind a heading; drawn only once it is opened. */
-export function Collapsed({
-  title,
-  children,
-}: {
-  readonly title: string
-  readonly children: ReactNode
-}): ReactElement {
-  const [open, setOpen] = useState(false)
-  return (
-    <details
-      className="collapsed"
-      onToggle={(event) => {
-        setOpen(event.currentTarget.open)
-      }}
-    >
-      <summary>
-        <h3>{title}</h3>
-      </summary>
-      {open ? children : null}
-    </details>
   )
 }
 

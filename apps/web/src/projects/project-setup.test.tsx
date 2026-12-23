@@ -499,7 +499,10 @@ describe('undoing an installation', () => {
 
   it('updates the list on the start page', async () => {
     const list = (setupPending: boolean): Handler =>
-      ok({ accounts: [account({ projects: [projectSummary({ setupPending })] })] })
+      ok({
+        canCreateAccount: true,
+        accounts: [account({ projects: [projectSummary({ setupPending })] })],
+      })
     const api = fakeApi({
       'GET /api/auth/me': ok({ user }),
       'GET /api/projects': list(false),

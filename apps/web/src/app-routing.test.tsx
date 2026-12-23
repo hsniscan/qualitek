@@ -31,11 +31,13 @@ describe('start and routing', () => {
     expect(window.location.pathname).toBe('/login')
   })
 
-  it('shows home with name and email when /me answers a user', async () => {
+  it('shows home with the name, and the email behind it, when /me answers a user', async () => {
     await mountApp(fakeApi({ 'GET /api/auth/me': ok({ user }) }), { path: '/' })
 
     expect(getContainer().textContent).toContain(user.displayName)
-    expect(getContainer().textContent).toContain(user.email)
+    expect(getContainer().querySelector('.strip-person')?.getAttribute('title')).toBe(
+      `${user.displayName}, ${user.email}`,
+    )
     expect(button(tr.sign_out)).toBeTruthy()
     expect(getContainer().querySelector('[data-service="database"]')).not.toBeNull()
   })

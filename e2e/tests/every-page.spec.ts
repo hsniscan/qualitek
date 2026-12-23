@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
+import { overflowOf } from '../src/layout.ts'
 import { person } from '../src/people.ts'
 import { addParty, invite, openProject, register, type Project } from '../src/requests.ts'
 import {
@@ -38,9 +39,10 @@ const ACCOUNT_FORM: Stop = {
   en: 'Create company account',
 }
 
-const inside = ({ accountId, projectId, name }: Project): readonly Stop[] => [
+const inside = ({ accountId, account, projectId, name }: Project): readonly Stop[] => [
   { path: '/', tr: 'Projelerim', en: 'My projects' },
   ACCOUNT_FORM,
+  { path: `/accounts/${accountId}`, tr: account, en: account },
   { path: `/accounts/${accountId}/projects/new`, tr: 'Yeni proje', en: 'New project' },
   { path: `/projects/${projectId}`, tr: name, en: name },
   { path: `/projects/${projectId}/people`, tr: 'Projedeki kişiler', en: 'People in the project' },
@@ -97,21 +99,6 @@ test('every page speaks English to someone who chose English', async ({ visitor 
   await expect(page.getByRole('textbox', { name: 'Company account name' })).toBeVisible()
   for (const stop of inside(await fullProject(owner))) await inEnglish(stop)
 })
-
-/** What reaches over the right edge, and by how much the page can be moved sideways. */
-const overflowOf = (page: Page): Promise<readonly string[]> =>
-  page.evaluate(() => {
-    const width = document.documentElement.clientWidth
-    const wide = [...document.querySelectorAll('main *, header *')].filter((element) => {
-      const { right, width: own } = element.getBoundingClientRect()
-      return own > 1 && right > width + 1
-    })
-    const moves = document.documentElement.scrollWidth - width
-    return [
-      ...(moves > 0 ? [`the page moves sideways by ${String(moves)} px`] : []),
-      ...wide.map((element) => `${element.tagName} ${element.textContent.slice(0, 40)}`),
-    ]
-  })
 
 test('nothing reaches over the edge of a phone', async ({ visitor }) => {
   const phone = { viewport: { width: 375, height: 812 }, hasTouch: true }

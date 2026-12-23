@@ -107,7 +107,8 @@ describe('the page', () => {
     await open(list(me, partner, worker, left))
     expect(heading()).toBe(tr.account_people_heading)
     expect(getContainer().querySelector('.people-of')?.textContent).toBe('Örnek Yapı')
-    expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
+    // One step up, where the person came from (decision 0017, section 9).
+    expect(link(tr.account_page_back)?.getAttribute('href')).toBe(`/accounts/${ACCOUNT_A}`)
 
     const owners = section(tr.account_people_owners_heading)
     expect(owners.contains(row(user.displayName))).toBe(true)
@@ -188,7 +189,9 @@ describe('the page', () => {
     expect(heading()).toBe(tr.account_people_heading)
     expect(document.title).toBe(`${tr.account_people_heading} – ${tr.app_title}`)
     expect(alertText()).toBe(tr.account_people_not_found)
-    expect(link(tr.back_to_projects)).toBeDefined()
+    // The page of the account is as closed to them as this one.
+    expect(link(tr.account_page_back)).toBeUndefined()
+    expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
   })
 
   it('offers a retry when it cannot be read', async () => {
@@ -366,7 +369,7 @@ describe('giving up one’s own place', () => {
       { projects: 1, invitations: 0 },
     ],
   ] as const
-  const emptyHome = ok({ accounts: [] })
+  const emptyHome = ok({ canCreateAccount: true, accounts: [] })
 
   it.each(kinds)('%s: warns, then goes home with a fresh list', async (label, key, self, data) => {
     const api = await open(list(me, partner), { [key]: ok(data) })

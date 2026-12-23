@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { messages } from '../messages.ts'
+import { messages, type Locale } from '../messages.ts'
 import { PERF } from '../perf.ts'
 import {
   ACCOUNT_A,
@@ -8,6 +8,7 @@ import {
   PROJECT_2,
   account,
   projectSummary,
+  type AccountFixture,
 } from '../test/fixtures.ts'
 import {
   alertText,
@@ -25,131 +26,191 @@ import {
   type FakeApi,
   type Handler,
 } from '../test/harness.tsx'
+import { openArchived, rowsOf, section } from './test-support.ts'
 
 const tr = messages.tr
 const getContainer = setupDom()
 
-const mountHome = (projects: Handler): { api: FakeApi; mounted: Promise<void> } => {
-  const api = fakeApi({ 'GET /api/auth/me': ok({ user }), 'GET /api/projects': projects })
-  return { api, mounted: mountApp(api, { path: '/' }) }
+const list = (accounts: readonly AccountFixture[], canCreateAccount = true): Handler =>
+  ok({ canCreateAccount, accounts })
+
+async function openHome(projects: Handler, locale: Locale = 'tr'): Promise<FakeApi> {
+  const me = ok({ user: { ...user, locale } })
+  const api = fakeApi({ 'GET /api/auth/me': me, 'GET /api/projects': projects })
+  await mountApp(api, { path: '/' })
+  return api
 }
 
-const sections = (): HTMLElement[] => [
+const text = (): string => getContainer().textContent
+const headings = (): readonly string[] =>
+  [...getContainer().querySelectorAll('h1, h2, h3, h4')].map(
+    ({ tagName, textContent }) => `${tagName.toLowerCase()} ${textContent}`,
+  )
+const accountCards = (): readonly HTMLElement[] => [
   ...getContainer().querySelectorAll<HTMLElement>('section[data-account]'),
 ]
 
-describe('home page: Projelerim', () => {
+const mine = account({ name: 'Örnek Montaj', projects: [projectSummary({ name: 'Kuzey' })] })
+const theirs = account({
+  id: ACCOUNT_B,
+  name: 'Deneme Endüstri',
+  role: null,
+  canCreateProject: false,
+  projects: [projectSummary({ id: PROJECT_2, name: 'Güney', code: 'GN-02' })],
+})
+
+describe('Projelerim: the list', () => {
   it('reserves the list while loading and marks it busy', async () => {
     const held = gate()
-    const { mounted } = mountHome(held.handler)
-    await mounted
+    await openHome(held.handler)
 
     expect(heading()).toBe(tr.projects_heading)
     const busy = getContainer().querySelector('.list-placeholder[aria-busy="true"]')
-    expect(busy).not.toBeNull()
     expect(busy?.textContent).toContain(tr.loading)
 
-    await held.release(ok({ accounts: [] }))
+    await held.release(list([]))
     expect(getContainer().querySelector('.list-placeholder')).toBeNull()
   })
 
-  it('explains the empty state and offers to create a company account', async () => {
-    const { mounted } = mountHome(ok({ accounts: [] }))
-    await mounted
+  it.each(['tr', 'en'] as const)('has two parts, own projects first, in %s', async (locale) => {
+    // The server's order is by name: somebody else's account comes first.
+    await openHome(list([theirs, mine]), locale)
+    const words = messages[locale]
 
-    expect(getContainer().textContent).toContain(tr.accounts_empty_title)
-    expect(getContainer().textContent).toContain(tr.accounts_empty_text)
-    const create = link(tr.account_create)
-    expect(create?.getAttribute('href')).toBe('/accounts/new')
+    expect(headings()).toEqual([
+      `h1 ${words.projects_heading}`,
+      `h2 ${words.selection_own_heading}`,
+      'h3 Örnek Montaj',
+      `h2 ${words.selection_shared_heading}`,
+    ])
+    const own = section(words.selection_own_heading)
+    expect(own.contains(section('Örnek Montaj'))).toBe(true)
+    expect(section('Örnek Montaj').textContent).toContain(words.account_role_owner)
+    expect(rowsOf(own)).toEqual([`Kuzey DS-01 ${words.project_status_active}`])
+    // Somebody else's project says who opened it, not its code.
+    expect(rowsOf(section(words.selection_shared_heading))).toEqual([
+      `Güney Deneme Endüstri ${words.project_status_active}`,
+    ])
+  })
+
+  it('shows only the invited part to somebody without an account of their own', async () => {
+    await openHome(list([theirs]))
+
+    expect(headings()).toEqual(['h1 Projelerim', 'h2 Davet edildiğim projeler'])
+    expect(link(tr.project_new)).toBeUndefined()
+    expect(link(tr.company_account_label)).toBeUndefined()
+  })
+
+  it.each(['project_manager', 'member', null] as const)(
+    'counts an account with the role %s to the ones somebody was invited to',
+    async (role) => {
+      await openHome(list([{ ...theirs, role }]))
+      expect(rowsOf(section(tr.selection_shared_heading))).toHaveLength(1)
+      expect(accountCards()).toEqual([])
+    },
+  )
+
+  it('shows only the own part to somebody nobody invited', async () => {
+    await openHome(list([mine]))
+    expect(headings()).toEqual(['h1 Projelerim', 'h2 Firmamın projeleri', 'h3 Örnek Montaj'])
+  })
+
+  it('leads from an own account to its page and to a new project', async () => {
+    await openHome(list([account()]))
+
+    expect(text()).toContain(tr.account_projects_empty)
+    expect(link(tr.company_account_label)?.getAttribute('href')).toBe(`/accounts/${ACCOUNT_A}`)
+    const create = link(tr.project_new)
+    expect(create?.getAttribute('href')).toBe(`/accounts/${ACCOUNT_A}/projects/new`)
     expect(create?.className).toContain('button-primary')
   })
 
-  it('shows "Yeni proje" to the owner of an account without projects', async () => {
-    const { mounted } = mountHome(ok({ accounts: [account()] }))
-    await mounted
-
-    expect(getContainer().textContent).toContain(tr.account_projects_empty)
-    expect(link(tr.project_new)?.getAttribute('href')).toBe(`/accounts/${ACCOUNT_A}/projects/new`)
-    expect(getContainer().textContent).toContain(tr.account_role_owner)
-  })
-
-  it('does not show "Yeni proje" to a member', async () => {
-    const { mounted } = mountHome(
-      ok({ accounts: [account({ role: 'member', canCreateProject: false })] }),
+  it('gives every own account a card, and one of them the main button', async () => {
+    await openHome(
+      list([
+        account({ id: PROJECT_1, name: 'Alfa', status: 'suspended', canCreateProject: false }),
+        account({ id: ACCOUNT_A, name: 'Beta' }),
+        account({ id: ACCOUNT_B, name: 'Zeta' }),
+      ]),
     )
-    await mounted
 
-    expect(link(tr.project_new)).toBeUndefined()
-    expect(getContainer().textContent).toContain(tr.account_role_member)
-  })
-
-  it('lists several accounts in the given order with role, status and project labels', async () => {
-    const { mounted } = mountHome(
-      ok({
-        accounts: [
-          account({
-            id: ACCOUNT_B,
-            name: 'Zeta İnşaat',
-            role: 'project_manager',
-            canCreateProject: false,
-            projects: [
-              projectSummary({ id: PROJECT_1, name: 'Kuzey', code: null, setupPending: true }),
-              projectSummary({ id: PROJECT_2, name: 'Güney', status: 'archived' }),
-            ],
-          }),
-          account({ name: 'Alfa Yapı', status: 'suspended', role: null, canCreateProject: false }),
-          account({
-            id: '33333333-3333-4333-8333-333333333333',
-            name: 'Beta',
-            status: 'closed',
-            role: 'owner',
-            canCreateProject: false,
-          }),
-        ],
-      }),
-    )
-    await mounted
-
-    const [zeta, alfa, beta] = sections()
-    expect(sections().map((s) => s.querySelector('h2')?.textContent)).toEqual([
-      'Zeta İnşaat',
-      'Alfa Yapı',
+    const own = section(tr.selection_own_heading)
+    expect(accountCards().map((card) => card.querySelector('h3')?.textContent)).toEqual([
+      'Alfa',
       'Beta',
+      'Zeta',
     ])
-    expect(zeta?.textContent).toContain(tr.account_role_project_manager)
-    const rows = [...(zeta?.querySelectorAll('li') ?? [])]
-    expect(rows.map((row) => row.querySelector('a')?.textContent)).toEqual(['Kuzey', 'Güney'])
-    expect(rows[0]?.textContent).toContain(tr.project_setup_pending)
-    // No code: nothing is written in its place, no dash either (decision 0015, section 5).
-    expect(rows[0]?.querySelector('.project-code')).toBeNull()
-    expect(rows[0]?.textContent).not.toMatch(/[—–]|Belirtilmemiş/)
-    expect(rows[0]?.textContent).not.toContain(tr.project_status_archived)
-    expect(rows[1]?.textContent).toContain(tr.project_status_archived)
-    expect(rows[1]?.textContent).toContain('DS-01')
-    expect(alfa?.textContent).toContain(tr.account_status_suspended)
-    expect(alfa?.textContent).toContain(tr.account_inactive)
-    expect(alfa?.textContent).not.toContain(tr.account_role_owner)
-    expect(beta?.textContent).toContain(tr.account_status_closed)
-    expect(link(tr.project_new)).toBeUndefined()
-    // A second way to create an account stays beside the page's heading.
-    expect(link(tr.account_create)?.className).toContain('button-secondary')
-    expect(link(tr.account_create)?.closest('.page-header')?.querySelector('h1')).not.toBeNull()
+    expect(accountCards().every((card) => own.contains(card))).toBe(true)
+    const buttons = [...getContainer().querySelectorAll('main a[class*="button-"]')]
+    expect(
+      buttons.map((one) => [one.getAttribute('href'), one.className.includes('button-primary')]),
+    ).toEqual([
+      [`/accounts/${PROJECT_1}`, false],
+      [`/accounts/${ACCOUNT_A}`, false],
+      [`/accounts/${ACCOUNT_A}/projects/new`, true],
+      [`/accounts/${ACCOUNT_B}`, false],
+      [`/accounts/${ACCOUNT_B}/projects/new`, false],
+    ])
   })
 
-  it('has one link in a row, the project name, and says the rest as text', async () => {
-    const { mounted } = mountHome(
-      ok({ accounts: [account({ projects: [projectSummary({ timezone: 'Asia/Baku' })] })] }),
+  it.each([
+    ['suspended', tr.account_status_suspended],
+    ['closed', tr.account_status_closed],
+  ] as const)('says that a %s account shows no projects, own or not', async (status, label) => {
+    await openHome(
+      list([
+        { ...mine, status, canCreateProject: false },
+        { ...theirs, role: 'member', status },
+      ]),
     )
-    await mounted
+    const own = section('Örnek Montaj')
+    const shared = section(tr.selection_shared_heading)
+    expect(shared.textContent).toContain('Deneme Endüstri')
+    for (const place of [own, shared]) {
+      expect(place.textContent).toContain(label)
+      expect(place.textContent).toContain(tr.account_inactive)
+      expect(rowsOf(place)).toEqual([])
+    }
+    // The people of the account can still be reached through its page.
+    expect(link(tr.company_account_label)).toBeDefined()
+  })
+
+  it('does not leave out an account that has no project for the person', async () => {
+    await openHome(list([{ ...theirs, role: 'member', projects: [] }]))
+    const shared = section(tr.selection_shared_heading)
+    expect(shared.textContent).toContain('Deneme Endüstri')
+    expect(shared.textContent).toContain(tr.selection_shared_none)
+  })
+})
+
+describe('Projelerim: a row', () => {
+  it('has one link, the project name, and says the rest as text', async () => {
+    await openHome(list([mine]))
 
     const row = getContainer().querySelector('li.project-row')
     const links = [...(row?.querySelectorAll('a, button, [tabindex], [role]') ?? [])]
-    expect(links.map((element) => element.textContent)).toEqual([projectSummary().name])
+    expect(links.map((element) => element.textContent)).toEqual(['Kuzey'])
     expect(links[0]?.getAttribute('href')).toBe(`/projects/${PROJECT_1}`)
-    expect(row?.textContent.replace(/\s+/g, ' ')).toBe(
-      `${projectSummary().name} DS-01 Asia/Baku ${tr.project_status_active}`,
-    )
     expect(row?.querySelector('[aria-hidden="true"]:not(svg)')).toBeNull()
+    // The time zone is no help in choosing (decision 0017, section 3).
+    expect(row?.textContent).not.toContain('Europe/Istanbul')
+  })
+
+  it('writes nothing in the place of a missing code', async () => {
+    await openHome(list([account({ projects: [projectSummary({ name: 'Kuzey', code: null })] })]))
+    expect(rowsOf(getContainer())).toEqual(['Kuzey Etkin'])
+    expect(getContainer().querySelector('.project-detail')).toBeNull()
+  })
+
+  it('keeps long names whole, and readable with a title attribute', async () => {
+    const long = 'Ç'.repeat(120)
+    const project = projectSummary({ name: long })
+    await openHome(
+      list([account({ name: long, projects: [project] }), { ...theirs, name: `${long}!` }]),
+    )
+    expect(link(long)?.getAttribute('title')).toBe(long)
+    expect(section(long).querySelector('h3')?.textContent).toBe(long)
+    expect(rowsOf(section(tr.selection_shared_heading))[0]).toContain(`${long}!`)
   })
 
   it.each([
@@ -158,150 +219,128 @@ describe('home page: Projelerim', () => {
     [{ status: 'archived' }, ['Arşivlendi']],
     [{ status: 'archived', setupPending: true }, ['Arşivlendi', 'Kurulum bekliyor']],
   ] as const)('labels a project with %j as %j', async (overrides, labels) => {
-    const { mounted } = mountHome(
-      ok({ accounts: [account({ projects: [projectSummary(overrides)] })] }),
-    )
-    await mounted
+    await openHome(list([account({ projects: [projectSummary(overrides)] })]))
+    if ('status' in overrides) openArchived(getContainer(), 1)
     const tags = [...getContainer().querySelectorAll('.project-tags .tag')]
     expect(tags.map((tag) => tag.textContent)).toEqual(labels)
   })
+})
 
-  it('has one main button: the first account where a project can be opened', async () => {
-    const { mounted } = mountHome(
-      ok({
-        accounts: [
-          account({ id: PROJECT_1, status: 'suspended', canCreateProject: false }),
-          account({ id: ACCOUNT_A }),
-          account({ id: ACCOUNT_B }),
-        ],
-      }),
-    )
-    await mounted
+describe('Projelerim: archived projects', () => {
+  const archived = (id: string, name: string): ReturnType<typeof projectSummary> =>
+    projectSummary({ id, name, status: 'archived' })
 
-    const buttons = [...getContainer().querySelectorAll('main a[class*="button-"]')]
-    expect(
-      buttons.map((element) => [
-        element.getAttribute('href'),
-        element.className.includes('button-primary'),
+  it('stand closed at the end of their card, own and invited, one heading below it', async () => {
+    const old = archived(PROJECT_1, 'Eski')
+    await openHome(
+      list([
+        account({ name: 'Örnek Montaj', projects: [old, projectSummary({ id: PROJECT_2 })] }),
+        { ...theirs, projects: [archived(ACCOUNT_A, 'Bitmiş'), ...theirs.projects] },
       ]),
-    ).toEqual([
-      ['/accounts/new', false],
-      [`/accounts/${PROJECT_1}/people`, false],
-      [`/accounts/${ACCOUNT_A}/people`, false],
-      [`/accounts/${ACCOUNT_A}/projects/new`, true],
-      [`/accounts/${ACCOUNT_B}/people`, false],
-      [`/accounts/${ACCOUNT_B}/projects/new`, false],
-    ])
+    )
+    for (const [name, project, level] of [
+      ['Örnek Montaj', 'Eski', 'H4'],
+      [tr.selection_shared_heading, 'Bitmiş', 'H3'],
+    ] as const) {
+      const card = section(name)
+      expect(rowsOf(card)).toHaveLength(1)
+      expect(card.textContent).not.toContain(project)
+      expect(openArchived(card, 1).tagName).toBe(level)
+      expect(rowsOf(card)).toHaveLength(2)
+      // Open to look at: a link like every other.
+      expect(link(project)?.getAttribute('href')).toMatch(/^\/projects\//)
+      expect(rowsOf(card).at(-1)).toContain(tr.project_status_archived)
+    }
   })
 
-  it('does not offer a second account button before the list is there, or beside the first', async () => {
-    const held = gate()
-    const { mounted } = mountHome(held.handler)
-    await mounted
-    expect(link(tr.account_create)).toBeUndefined()
-    await held.release(ok({ accounts: [] }))
-    const offers = [...getContainer().querySelectorAll('a[href="/accounts/new"]')]
-    expect(offers).toHaveLength(1)
+  it('are not called "no projects" where there are no others', async () => {
+    const only = [archived(PROJECT_1, 'Eski')]
+    await openHome(list([account({ projects: only }), { ...theirs, projects: only }]))
+    expect(text()).not.toContain(tr.account_projects_empty)
+    expect(text()).not.toContain(tr.selection_shared_none)
+    expect(getContainer().querySelectorAll('details.collapsed')).toHaveLength(2)
+  })
+})
+
+describe('Projelerim: an account of one’s own', () => {
+  const form = 'a[href="/accounts/new"]'
+  const waysToForm = (): readonly string[] =>
+    [...getContainer().querySelectorAll(form)].map(({ textContent }) => textContent.trim())
+
+  it('is offered in words to somebody without anything', async () => {
+    await openHome(list([]))
+    expect(text()).toContain(tr.accounts_empty_title)
+    expect(text()).toContain(tr.accounts_empty_text)
+    expect(waysToForm()).toEqual([tr.account_create])
+    expect(getContainer().querySelector(form)?.className).toContain('button-primary')
+    // The two ways of the first visit come with their own job (decision 0017, part 2-5).
+    expect(headings()).toEqual(['h1 Projelerim', `h2 ${tr.accounts_empty_title}`])
   })
 
-  const offers = (): number =>
-    getContainer().querySelectorAll('a[href="/accounts/new"], button[type="submit"]').length
-
-  it('says why there is no second account in the place of the button', async () => {
-    const accounts = [account(), account({ id: ACCOUNT_B, role: 'member' })]
-    const { mounted } = mountHome(ok({ canCreateAccount: false, accounts }))
-    await mounted
-
-    expect(offers()).toBe(0)
-    const note = getContainer().querySelector('.account-limit')
-    // Everybody with an account sees it on every visit: one sentence, the rest is on the form's page.
-    expect(note?.textContent).toBe(tr.account_limit_note)
-    expect(getContainer().textContent).not.toContain(tr.account_limit_reached)
-    // The rest of the page is as it was.
-    expect(sections()).toHaveLength(2)
-    expect(link(tr.project_new)?.className).toContain('button-primary')
-  })
-
-  it('tells somebody taken out of the account they created, with nothing to see, that it counts', async () => {
-    const { mounted } = mountHome(ok({ canCreateAccount: false, accounts: [] }))
-    await mounted
-
-    expect(offers()).toBe(0)
-    const text = getContainer().textContent
-    expect(text).toContain(tr.account_limit_title)
-    expect(text).toContain(tr.account_limit_reached)
-    expect(text).not.toContain(tr.accounts_empty_text)
+  it('is offered under the list, not beside the heading, to somebody who may open one', async () => {
+    await openHome(list([theirs]))
+    expect(waysToForm()).toEqual(['Kendi şirketiniz için firma hesabı açın'])
+    const offer = getContainer().querySelector(form)
+    const shared = section(tr.selection_shared_heading)
+    expect(shared.compareDocumentPosition(offer as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(text()).not.toContain(tr.account_limit_note)
   })
 
   it.each(['owner', 'project_manager', 'member', null] as const)(
-    'says it to who was taken out of theirs and is in the account of somebody else as %s',
+    'cannot be opened a second time: a sentence and the way to the rest, for the role %s',
     async (role) => {
-      const accounts = [account({ role, canCreateProject: false })]
-      const { mounted } = mountHome(ok({ canCreateAccount: false, accounts }))
-      await mounted
+      await openHome(list([{ ...theirs, role }], false))
+      const note = getContainer().querySelector('.page-note')
+      expect(note?.textContent).toBe(`${tr.account_limit_note} ${tr.selection_limit_details}`)
+      expect(waysToForm()).toEqual([tr.selection_limit_details])
+      expect(text()).not.toContain(tr.account_limit_reached)
 
-      expect(offers()).toBe(0)
-      expect(sections()).toHaveLength(1)
-      const note = getContainer().querySelector('.account-limit')
-      expect(note?.textContent).toBe(tr.account_limit_note)
+      const details = link(tr.selection_limit_details)
+      if (details === undefined) throw new Error('no way to the details')
+      await click(details)
+      expect(text()).toContain(tr.account_limit_reached)
+      expect(getContainer().querySelector('form')).toBeNull()
     },
   )
 
-  it.each([
-    ['yes', { canCreateAccount: true }],
-    ['nothing, as an older server does', {}],
-  ])('offers the button when the server says %s', async (_what, said) => {
-    const { mounted } = mountHome(ok({ ...said, accounts: [account()] }))
-    await mounted
-
-    expect(offers()).toBe(1)
-    expect(getContainer().textContent).not.toContain(tr.account_limit_note)
+  it('says at length why there is none to somebody with nothing to see', async () => {
+    await openHome(list([], false))
+    expect(waysToForm()).toEqual([])
+    expect(text()).toContain(tr.account_limit_title)
+    expect(text()).toContain(tr.account_limit_reached)
+    expect(text()).not.toContain(tr.accounts_empty_text)
   })
+})
 
-  it('keeps long names readable with a title attribute', async () => {
-    const longName = 'Ç'.repeat(120)
-    const { mounted } = mountHome(
-      ok({ accounts: [account({ projects: [projectSummary({ name: longName })] })] }),
-    )
-    await mounted
-
-    expect(link(longName)?.getAttribute('title')).toBe(longName)
-  })
-
+describe('Projelerim: around the list', () => {
   it('shows an error with a retry button that loads the list again', async () => {
-    const { api, mounted } = mountHome(networkDown)
-    await mounted
+    const api = await openHome(networkDown)
 
     expect(alertText()).toContain(tr.error_network_error)
-    api.routes.set('GET /api/projects', ok({ accounts: [account()] }))
+    api.routes.set('GET /api/projects', list([mine]))
     await click(button(tr.retry))
 
     expect(alertText()).toBe('')
-    expect(sections()).toHaveLength(1)
+    expect(accountCards()).toHaveLength(1)
     expect(api.calledWith('GET /api/projects')).toHaveLength(2)
   })
 
   it('keeps the system status at the bottom behind a disclosure', async () => {
-    const { mounted } = mountHome(ok({ accounts: [account()] }))
-    await mounted
+    await openHome(list([mine, theirs]))
 
     const details = getContainer().querySelector('details.system-details')
     expect(details?.querySelector('summary')?.textContent).toBe(tr.health_heading)
     expect(details?.querySelector('[data-service="database"]')).not.toBeNull()
-    expect(getContainer().querySelector('main')?.lastElementChild).toBe(details)
+    expect(getContainer().querySelector('.selection-page')?.lastElementChild).toBe(details)
   })
 
   it('does not load the list again when coming back home', async () => {
-    const { api, mounted } = mountHome(
-      ok({ accounts: [account({ projects: [projectSummary()] })] }),
-    )
-    await mounted
-    const projectLink = link(projectSummary().name)
-    if (projectLink === undefined) throw new Error('no link')
-    await click(projectLink)
-    const back = link(tr.back_to_projects)
-    if (back === undefined) throw new Error('no back link')
-    await click(back)
+    const api = await openHome(list([mine]))
+    for (const name of ['Kuzey', tr.back_to_projects]) {
+      const next = link(name)
+      if (next === undefined) throw new Error(`no link ${name}`)
+      await click(next)
+    }
 
     expect(heading()).toBe(tr.projects_heading)
     expect(api.calledWith('GET /api/projects')).toHaveLength(1)
@@ -309,39 +348,7 @@ describe('home page: Projelerim', () => {
 
   it('marks qk:projects:loaded when the list is on screen', async () => {
     performance.clearMarks(PERF.projectsLoaded)
-    const { mounted } = mountHome(ok({ accounts: [account()] }))
-    await mounted
-
+    await openHome(list([mine]))
     expect(performance.getEntriesByName(PERF.projectsLoaded)).toHaveLength(1)
   })
-
-  // Far above the caps (1 account and 10 projects a user can create): the list also holds what
-  // other firms share with them. The limit only catches a list that grows out of hand: jsdom on a
-  // busy machine takes 2 to 4 s, a browser about 0.3 s (decision 0009 is measured there).
-  it('renders 20 accounts × 200 projects quickly', async () => {
-    const accounts = Array.from({ length: 20 }, (_, a) =>
-      account({
-        id: `${String(a).padStart(8, '0')}-0000-4000-8000-000000000000`,
-        name: `Hesap ${String(a)}`,
-        projects: Array.from({ length: 200 }, (_unused, p) =>
-          projectSummary({
-            id: `${String(a).padStart(8, '0')}-0000-4000-8000-${String(p).padStart(12, '0')}`,
-            name: `Proje ${String(a)}-${String(p)}`,
-            setupPending: p % 2 === 0,
-          }),
-        ),
-      }),
-    )
-    const held = gate()
-    const { mounted } = mountHome(held.handler)
-    await mounted
-
-    const started = performance.now()
-    await held.release(ok({ accounts }))
-    const elapsed = performance.now() - started
-
-    expect(getContainer().querySelectorAll('li.project-row')).toHaveLength(4000)
-    process.stdout.write(`[perf] 20 × 200 list rendered in ${elapsed.toFixed(0)} ms (jsdom)\n`)
-    expect(elapsed).toBeLessThan(15_000)
-  }, 20_000)
 })

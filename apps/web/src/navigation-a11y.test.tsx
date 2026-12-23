@@ -50,7 +50,10 @@ const focusedHeading = (): string | null => {
 const signedIn = (locale: Locale = 'tr', extra: Readonly<Record<string, Handler>> = {}): FakeApi =>
   fakeApi({
     'GET /api/auth/me': ok({ user: { ...user, locale } }),
-    'GET /api/projects': ok({ accounts: [account({ projects: [projectSummary()] })] }),
+    'GET /api/projects': ok({
+      canCreateAccount: true,
+      accounts: [account({ projects: [projectSummary()] })],
+    }),
     [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
     ...extra,
   })
@@ -82,7 +85,7 @@ describe('focus on in-app navigation', () => {
   it('moves focus to the heading after a link and after the back button', async () => {
     await mountApp(signedIn(), { path: '/' })
 
-    const create = link(tr.account_create)
+    const create = link(tr.selection_account_create)
     if (create === undefined) throw new Error('no create link')
     await click(create)
     expect(focusedHeading()).toBe(tr.account_create)

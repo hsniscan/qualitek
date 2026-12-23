@@ -1,19 +1,10 @@
 import type { Locale } from '../messages.ts'
 import type { ProjectRoles } from '../api/roles-client.ts'
 import type { RecordType } from './grants.ts'
+import { plain } from '../ui/plain.ts'
 import type { RoleNames } from './names.ts'
 
 // Finding a box among a dozen modules, some thirty tables and hundreds of fields.
-
-/** Letters as people type them in a hurry: no case, no dots and hooks ("cizim" finds "Çizim"). */
-export const plain = (text: string, locale: Locale): string =>
-  text
-    .toLocaleLowerCase(locale)
-    .replaceAll('ı', 'i')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/\s+/g, ' ')
-    .trim()
 
 export interface FoundType {
   readonly type: RecordType

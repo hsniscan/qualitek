@@ -54,6 +54,8 @@ Seçenek resimlerindeki giriş kenarı (`#BFC7D8`) kullanılmaz: beyazda 3:1'in 
 
 ### 4. Kabuk
 
+**Seçim çerçevesi** (karar 0017 §1, parça 2-3): "Projelerim", `/accounts/...` ve oturumlu `/invite` sayfalarında sol menü yoktur. Üstte tek lacivert şerit durur: ürün adı, kişinin dairesi ve adı (e-postası `title` içinde), "Çıkış yap". 900 pikselin altında ad gizlenir, dairesi kalır (ekran okuyucu adı okur); 360'ın altında ürün adının yazısı da gizlenir. İçerik en çok 960 pikseldir ve **ortalıdır**; dar formlar da ortalanır. Aşağıdaki maddeler yalnız projenin içindeki sayfalar içindir ve parça 2-4'te değişir.
+
 - Geniş ekranda (en az 900 piksel) solda 228 piksellik menü: üstte ürün adı, projedeyken proje seçici, modüller, "Ortak" başlığı altında ortak modüller; altta kişi (adı, e-postası) ve "Çıkış yap". Bugün menüde yalnız "Projelerim" vardır; proje seçici ve modüller kendi işleriyle gelir, şimdi yer tutucu çizilmez.
 - Dar ekranda menü yukarıda tek satırlık lacivert şerittir; sayfa onun altında yuvarlak üst köşelerle başlar. Kişinin adı ve "Çıkış yap" şeritte kalır; e-posta gizlenir. 600 pikselin altında ürün adının yazısı (işareti kalır, ekran okuyucu adı okur), menü simgesi ve kişi dairesi de gizlenir.
 - Menü öğesi yalnız kendi sayfasında etkin görünür ("Projelerim" yalnız ana sayfada).
@@ -62,7 +64,7 @@ Seçenek resimlerindeki giriş kenarı (`#BFC7D8`) kullanılmaz: beyazda 3:1'in 
 
 ### 5. Bileşenler
 
-- **Firma hesabı bölümü:** başlık şeridi (ad, rol, "Yeni proje"), altında proje satırları. Satır ad, kod, saat dilimi ve durum taşır; satırın tamamı tıklanır ama bağlantı proje adıdır (ekran okuyucu her satırda bir bağlantı duyar).
+- **Firma hesabı bölümü:** başlık şeridi (ad, rol, "Firma hesabı", "Yeni proje"), altında proje satırları. Satır ad, kod (davet edilen projede firma hesabı) ve durum taşır; 900 pikselin altında kod adın altına iner. Arşivlenenler kartın sonunda kapalı bir başlıktadır; satırın tamamı tıklanır ama bağlantı proje adıdır (ekran okuyucu her satırda bir bağlantı duyar).
 - **Boş değer** ("—") yerine alan boş bırakılmaz ve çizgi de konmaz: listede hiç yazılmaz, proje bilgilerinde "Belirtilmemiş" yazar.
 - **Bağlantılar** altı çizili değildir; yalnız cümle içindeki bağlantı altı çizili kalır (yalnız renkle ayrılan bağlantı fark edilmez).
 - **Satırda yinelenen işlemler** ("Projeden çıkar", "Geri çek" gibi) çerçevesiz düğmedir: yalnız vurgu renginde yazı, üzerine gelince hafif vurgu zemini; yüksekliği öteki düğmelerle aynıdır. Her satırda çerçeve, adları boğardı. Yüksek karşıtlık kipinde kenar çizilir. Kullanılamayan düğme yerinde soluk durur ve nedeni yanında yazar.

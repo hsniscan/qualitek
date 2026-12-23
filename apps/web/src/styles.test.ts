@@ -256,6 +256,9 @@ describe('colour tokens', () => {
     ['.locale-switch button', 'color', 'color-frame-text-2'],
     ['.locale-switch button:hover', 'background', 'color-frame-active'],
     ['.account-email', 'color', 'color-frame-text-2'],
+    ['.strip', 'color', 'color-frame-text'],
+    ['.project-detail', 'color', 'color-text-2'],
+    ['.page-note', 'color', 'color-text-2'],
     ['.button-frame', 'color', 'color-frame-text'],
     ['.button-frame', 'border-color', 'color-frame-border'],
     ['.button-frame:hover', 'background', 'color-frame-active'],
@@ -325,7 +328,7 @@ describe('layout the browser alone can show, held to its rules', () => {
   })
 
   it('cuts long names and emails instead of widening the frame', () => {
-    for (const selector of ['.account-name', '.account-email']) {
+    for (const selector of ['.account-name', '.account-email', '.strip-name']) {
       expect(values(selector, 'overflow'), selector).toEqual(['hidden'])
       expect(values(selector, 'text-overflow'), selector).toEqual(['ellipsis'])
       expect(values(selector, 'min-width'), selector).toEqual(['0'])
@@ -339,8 +342,30 @@ describe('layout the browser alone can show, held to its rules', () => {
     expect(narrow[0]?.declarations.get('clip-path')).toEqual(['inset(50%)'])
   })
 
-  it('stops pages to read at the reading width', () => {
+  // The circle beside it is for the eye only: without its text the person would have no name here.
+  it('leaves the names of the strip to screen readers where they do not fit', () => {
+    for (const [selector, width] of [
+      ['.strip-name', '900px'],
+      ['.strip .brand-name', '360px'],
+    ] as const) {
+      const media = `@media (width < ${width})`
+      expect(values(selector, 'clip-path', media), selector).toEqual(['inset(50%)'])
+      expect(values(selector, 'display', media), selector).toEqual([])
+    }
+  })
+
+  it('stops pages to read at the reading width, in the middle where there is no menu', () => {
     expect(values(':where(.content > *)', 'max-width')).toEqual(['var(--reading-width)'])
+    expect(values('.selection-page', 'margin')).toEqual(['0 auto'])
+    expect(values('.selection-page > .form-page', 'margin')).toEqual(['0 auto'])
+  })
+
+  it('gives the links of the account page and of the note the height of a finger', () => {
+    expect(values('.account-project-name', 'position')).toEqual(['relative'])
+    expect(values('.account-project-name::after', 'inset')).toEqual(['calc(-1 * var(--space-3)) 0'])
+    expect(values('.page-note a', 'position')).toEqual(['relative'])
+    expect(values('.page-note a::after', 'inset')).toEqual(['calc(-1 * var(--space-4)) 0'])
+    expect(values('.button-quiet', 'min-height')).toEqual(['var(--control-height)'])
   })
 
   it('makes a whole row, and a whole package card, one thing to press', () => {
@@ -406,6 +431,7 @@ describe('focus', () => {
     expect(tokens).toContain('--focus-color: var(--color-accent)')
     expect(rule('.auth-card')).toContain('--focus-color: var(--color-accent)')
     expect(rule('.frame')).toContain('--focus-color: var(--color-frame-accent)')
+    expect(rule('.strip')).toContain('--focus-color: var(--color-frame-accent)')
     expect(rule('.auth-page')).toContain('--focus-color: var(--color-frame-accent)')
   })
 

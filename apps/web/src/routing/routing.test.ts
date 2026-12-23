@@ -18,6 +18,7 @@ describe('resolveRoute when signed in', () => {
   it.each([
     ['/', { name: 'home' }],
     ['/accounts/new', { name: 'accountNew' }],
+    [`/accounts/${ACCOUNT_A}`, { name: 'account', accountId: ACCOUNT_A }],
     [`/accounts/${ACCOUNT_A}/projects/new`, { name: 'projectNew', accountId: ACCOUNT_A }],
     [`/projects/${PROJECT_1}`, { name: 'project', projectId: PROJECT_1 }],
   ])('%s renders its page in place', (path, page) => {
@@ -27,7 +28,8 @@ describe('resolveRoute when signed in', () => {
   it.each([
     ['/projects/not-a-uuid', { name: 'notFound', what: 'project' }],
     ['/projects/11111111-1111-4111-8111-11111111111', { name: 'notFound', what: 'project' }],
-    ['/accounts/abc/projects/new', { name: 'notFound', what: 'account' }],
+    ['/accounts/abc/projects/new', { name: 'notFound', what: 'projectNew' }],
+    ['/accounts/abc', { name: 'notFound', what: 'account' }],
   ])('%s with a malformed id is a not-found page', (path, page) => {
     expect(resolveRoute(path, 'signedIn')).toEqual({ page, redirect: null })
   })

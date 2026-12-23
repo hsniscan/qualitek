@@ -124,7 +124,7 @@ export async function openAccountPeople(options: OpenAccountOptions): Promise<Fa
   const accounts = [account({ projects: [projectSummary()], ...options.account })]
   const api = fakeApi({
     'GET /api/auth/me': ok({ user: { ...user, locale: options.locale ?? 'tr' } }),
-    'GET /api/projects': ok({ accounts }),
+    'GET /api/projects': ok({ canCreateAccount: true, accounts }),
     [ACCOUNT_PEOPLE]: ok(options.people),
     ...options.routes,
   })
@@ -178,7 +178,7 @@ export const roleBox = (key: string): HTMLInputElement => {
 
 /** What was announced; the page has one place for it, the link box another. */
 export const said = (): string =>
-  document.querySelector('main > [role="status"]')?.textContent.trim() ?? ''
+  document.querySelector(':is(main, .selection-page) > [role="status"]')?.textContent.trim() ?? ''
 
 export const focusedText = (): string => document.activeElement?.textContent.trim() ?? ''
 

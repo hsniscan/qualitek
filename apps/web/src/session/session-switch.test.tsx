@@ -49,9 +49,13 @@ const userB = {
 
 const projectOfA = projectSummary({ id: PROJECT_1, name: 'Birinci Kişinin Sahası' })
 const listOfA = {
+  canCreateAccount: true,
   accounts: [account({ id: ACCOUNT_A, name: 'Birinci Firma', projects: [projectOfA] })],
 }
-const listOfB = { accounts: [account({ id: ACCOUNT_B, name: 'İkinci Firma', projects: [] })] }
+const listOfB = {
+  canCreateAccount: true,
+  accounts: [account({ id: ACCOUNT_B, name: 'İkinci Firma', projects: [] })],
+}
 
 const text = (): string => getContainer().textContent
 
