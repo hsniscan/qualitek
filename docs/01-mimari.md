@@ -371,7 +371,7 @@ Müşteri verisi şirketlerin kalite kayıtlarıdır ve sözleşmeyle korunan bi
 - **Yapay zekâya giden veri.** Model sağlayıcısına yalnızca o iş için gereken veri gönderilir. Sağlayıcının veriyi eğitimde kullanmadığı sözleşme koşulu aranır. Kendi sunucusuna kuran müşteri kendi model anahtarını kullanabilir.
 - **Dosya erişimi.** Dosyalar herkese açık bağlantıyla değil, süreli ve kullanıcıya özel bağlantıyla açılır.
 - **Yedeklerin denenmesi.** Yedekten geri yükleme her ay otomatik denenir; denenmemiş yedek yedek sayılmaz.
-- **Kişisel veri.** Kaynakçı adı ve kimlik belgesi gibi kişisel veriler için KVKK ve GDPR yükümlülükleri vardır; saklama süresi ve silme talebi proje ayarı olarak desteklenir. Hukuki metinler bir hukukçuyla hazırlanmalıdır.
+- **Kişisel veri.** Kaynakçı adı ve kimlik numarası gibi kişisel veriler için KVKK ve GDPR yükümlülükleri vardır; saklama süresi ve silme talebi proje ayarı olarak desteklenir. Hukuki metinler bir hukukçuyla hazırlanmalıdır.
 
 **Mevcut sistemle ilişki.** Bu ürün, incelenen QAC Database sitesinin kodunu ya da verisini içermez. O siteden yalnızca hangi işlevlerin gerektiği öğrenilmiştir. Geliştirme ve test için gerçek proje verisi yalnızca sahibinin yazılı izniyle kullanılır.
 

@@ -10,7 +10,10 @@ import {
   type MenuParts,
 } from './menu-model.ts'
 
-const view = (id: string, type: string): MenuViewFixture => ({ id, type, label: named(id) })
+const view = (id: string, type: string): MenuViewFixture => ({
+  ...{ id, type, label: named(id) },
+  description: null,
+})
 const [boardOnly, both, listOnly, shared] = [
   menuModule('north_a', 'A', 'north', [view('a_board', 'dashboard')]),
   menuModule('north_b', 'B', 'north', [view('b_board', 'dashboard'), view('b_list', 'grid')]),

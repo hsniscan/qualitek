@@ -14,11 +14,11 @@ const compiled = compileAccess(definition)
 const as = (role: string): Access => effectiveAccess(compiled, person([role]))
 
 describe('the versions', () => {
-  it('are the ones of decision 0020 and of the places of the welders (0019 §2)', () => {
+  it('are the ones of decision 0020, of the places of the welders (0019 §2) and of what each section is for (92)', () => {
     const packages = Object.entries(at('project', 'packages')) as [string, JsonObject][]
     expect(Object.fromEntries(packages.map(([id, p]) => [id, p['version']]))).toEqual({
-      core: '1.1.0',
-      welding: '1.1.0',
+      core: '1.2.0',
+      welding: '1.2.0',
       piping: '1.3.0',
     })
   })
@@ -58,10 +58,10 @@ describe.each([
 describe('the four places of the welders (59, 70)', () => {
   const texts = (v: unknown): readonly string[] => v as readonly string[]
   const headings = [
-    ['Kök', '1. kaynakçı', 'Root', 'Welder 1'],
-    ['Kök', '2. kaynakçı', 'Root', 'Welder 2'],
-    ['Kapak', '1. kaynakçı', 'Cap', 'Welder 1'],
-    ['Kapak', '2. kaynakçı', 'Cap', 'Welder 2'],
+    ['Root', 'Welder 1', 'Root', 'Welder 1'],
+    ['Root', 'Welder 2', 'Root', 'Welder 2'],
+    ['Cap', 'Welder 1', 'Cap', 'Welder 1'],
+    ['Cap', 'Welder 2', 'Cap', 'Welder 2'],
   ]
   const field = at('record_types', 'weld', 'fields', 'welders')
 
@@ -71,20 +71,50 @@ describe('the four places of the welders (59, 70)', () => {
       names.map(({ group, label }) => [group?.['tr'], label['tr'], group?.['en'], label['en']]),
     ).toEqual(headings)
     expect(names.map(({ full }) => full['tr'])).toEqual([
-      'Kök, 1. kaynakçı',
-      'Kök, 2. kaynakçı',
-      'Kapak, 1. kaynakçı',
-      'Kapak, 2. kaynakçı',
+      'Root, Welder 1',
+      'Root, Welder 2',
+      'Cap, Welder 1',
+      'Cap, Welder 2',
     ])
   })
 
-  it('stand in the weld log as four columns side by side, each the stamp of a welder', () => {
+  it('stand in the weld log as four columns side by side, into which a welder is written', () => {
     const columns = texts(at('views', 'weld_log_grid')['columns'])
-    const first = columns.indexOf('welders[0].welder_no')
+    const first = columns.indexOf('welders[0]')
     expect(columns.slice(first, first + 4)).toEqual(
-      [0, 1, 2, 3].map((i) => `welders[${String(i)}].welder_no`),
+      [0, 1, 2, 3].map((i) => `welders[${String(i)}]`),
     )
     expect(columns).not.toContain('welders')
+    expect(at('views', 'weld_log_grid')['edit']).toBe('inline')
+  })
+
+  it('show the number of the welder, which is the key: one welder has it, and an old one is still found', () => {
+    const welder = at('record_types', 'welder')
+    expect(welder).toMatchObject({ key: ['welder_no'], key_history: true })
+    // a candidate has the number of the test there, so there always is one
+    expect((welder['fields'] as JsonObject)['welder_no']).toMatchObject({
+      ...{ type: 'text', required: true },
+      editable_by: ['welding_engineer', 'project_manager'],
+    })
+  })
+
+  it('beside it stands the number of their own company, which two welders may share', () => {
+    const fields = at('record_types', 'welder', 'fields')
+    expect(fields['company_no']).toMatchObject({
+      ...{ type: 'text', label: { tr: 'Firma numarası', en: 'Company no' } },
+    })
+    expect(fields['company_no']).not.toHaveProperty('required')
+    expect(texts(at('views', 'welder_grid')['columns']).slice(0, 2)).toEqual([
+      ...['welder_no', 'company_no'],
+    ])
+  })
+
+  it('and the number is given by the main contractor: a subcontractor neither adds nor changes a welder', () => {
+    const able = Object.keys(at('roles')).filter(
+      (role) => checkCreate(as(role), 'welder', { welder_no: 'T001', name: 'x', company: THEM }).ok,
+    )
+    expect(able).toEqual(['project_manager', 'welding_engineer'])
+    expect(as('subcon_quality').record('welder', 'update')).toBeNull()
   })
 
   it('are all written by both files of a subcontractor', () => {
@@ -99,6 +129,33 @@ describe('the four places of the welders (59, 70)', () => {
     const sections = at('views', 'weld_form')['sections'] as unknown as readonly JsonObject[]
     const inputs = sections.flatMap(({ fields }) => texts(fields))
     expect(inputs.filter((path) => path.startsWith('welders'))).toEqual(['welders'])
+  })
+})
+
+describe('what each section is for (92)', () => {
+  const modules = Object.values(at('modules')) as unknown as readonly JsonObject[]
+  const shown = modules.flatMap(({ menu }) => menu as unknown as readonly string[])
+
+  const textsOf = (id: string): Readonly<Record<string, string>> => {
+    const written = at('views', id)['description'] as JsonObject | undefined
+    return (written ?? {}) as Record<string, string>
+  }
+
+  it.each(shown)('%s says it, shortly and in both languages', (id) => {
+    const description = textsOf(id)
+    expect(Object.keys(description)).toEqual(['tr', 'en'])
+    for (const text of Object.values(description)) {
+      expect(text.length).toBeGreaterThan(40)
+      expect(text).toMatch(/^[^\s].*\.$/u)
+      expect(text).not.toMatch(/[—–]/u)
+      expect(text.split(/[.](?:\s|$)/u).filter(Boolean).length).toBeLessThanOrEqual(3)
+    }
+  })
+
+  it('there are fifty of them, and none stands twice', () => {
+    expect(shown).toHaveLength(50)
+    for (const lang of ['tr', 'en'])
+      expect(new Set(shown.map((id) => textsOf(id)[lang])).size, lang).toBe(50)
   })
 })
 
@@ -118,7 +175,7 @@ describe('an isometric without its drawing (67)', () => {
     expect(at('record_types', 'isometric', 'fields', 'drawing')).not.toHaveProperty('required')
     expect(at('views', 'iso_grid')['saved_filters']).toEqual([
       {
-        label: { tr: 'Çizimi eksik', en: 'Drawing missing' },
+        label: { tr: 'Drawing missing', en: 'Drawing missing' },
         where: { field: 'drawing', is: null },
       },
     ])

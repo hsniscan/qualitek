@@ -9,7 +9,7 @@ import type { RtArg } from './resolve.ts'
 import { err } from './state.ts'
 import type { FieldDef, State } from './state.ts'
 import { checkValueTypes } from './value-types.ts'
-import { checkColumns } from './views.ts'
+import { checkColumns, checkPlacesOnce } from './views.ts'
 
 const DERIVED_MATCH = new Set(['rollup', 'computed', '_state'])
 const DERIVED = new Set(['rollup', 'computed', 'sequence', '_state'])
@@ -44,6 +44,7 @@ export function checkImports(v: State): void {
       }
     }
     const mapped = Object.values(obj(get(im, 'columns')))
+    checkPlacesOnce(v, `${w}.columns`, mapped)
     for (const m of match) {
       if (!mapped.includes(m))
         err(

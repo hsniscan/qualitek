@@ -60,6 +60,47 @@ describe('a screen that is not there yet', () => {
   })
 })
 
+describe('what the section is for', () => {
+  const ABOUT = {
+    tr: 'Binadaki asansörlerin listesi. Her satırda bir asansör vardır.',
+    en: 'The list of the lifts in the building. Each row is one lift.',
+  }
+  const lifts = {
+    ...TWO_LINES,
+    modules: [
+      menuModule('lifts', 'Asansörler', 'tower', [
+        { id: 'lift_list', type: 'grid', label: named('Asansör listesi'), description: ABOUT },
+        { id: 'lift_log', type: 'grid', label: named('Asansör kaydı') },
+      ]),
+    ],
+  }
+
+  it('is read first, and the word that the screen is on its way stays as it was', async () => {
+    await openShell(withMenu(lifts), { path: at('m/lifts') })
+    const paragraphs = [...main().querySelectorAll('p')].map((one) => one.textContent)
+    expect(paragraphs).toEqual([
+      ABOUT.tr,
+      format('tr', 'module_waiting_text', { name: 'Asansör listesi' }),
+    ])
+    expect(main().textContent).toContain(tr.module_waiting_title)
+    // open, with nothing to press for it
+    expect(main().querySelector('button, details, [hidden]')).toBeNull()
+  })
+
+  it('is told in the language of the person', async () => {
+    await openShell(withMenu(lifts), { path: at('m/lifts'), locale: 'en' })
+    expect(main().textContent).toContain(ABOUT.en)
+    expect(main().textContent).not.toContain(ABOUT.tr)
+  })
+
+  it('belongs to its tab: one that does not say it has only the word it had', async () => {
+    await openShell(withMenu(lifts), { path: at('m/lifts/lift_log') })
+    expect([...main().querySelectorAll('p')].map((one) => one.textContent)).toEqual([
+      format('tr', 'module_waiting_text', { name: 'Asansör kaydı' }),
+    ])
+  })
+})
+
 describe('the tabs', () => {
   it('are the views of the module by name, the first one open', async () => {
     await openShell(withMenu(TWO_LINES), { path: at('m/floors') })

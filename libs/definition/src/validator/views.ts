@@ -35,7 +35,7 @@ export function checkColumns(v: State, w: string, rt: RtArg, cols: Maybe): void 
 const PLACE = /^([^.[]+)\[\d+\]$/u
 
 /** In a list that is typed into, each place stands once: not twice, and not beside the whole field. */
-function checkPlacesOnce(v: State, w: string, cols: readonly JsonValue[]): void {
+export function checkPlacesOnce(v: State, w: string, cols: readonly JsonValue[]): void {
   const plain = cols.filter(isString)
   const places = plain.filter((c) => PLACE.test(c))
   for (const c of new Set(places)) {

@@ -76,7 +76,7 @@ test('the first parties and an invitation, whose link is seen once and kept nowh
   await expectPage(page, 'Kişiler ve davet')
 
   await expect(card(page, 'Taraflar')).toContainText('Bu projeye henüz taraf eklenmedi.')
-  await addPartyOnScreen(page, 'Örnek Ana Yüklenici', 'Ana yüklenici')
+  await addPartyOnScreen(page, 'Örnek Ana Firma', 'Ana firma')
   await addPartyOnScreen(page, 'Örnek Taşeron', 'Taşeron')
 
   await button(page, 'Kişi davet et').click()

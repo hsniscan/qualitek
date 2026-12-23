@@ -25,6 +25,10 @@
         "tr": "3D saha durumu",
         "en": "3D site status"
       },
+      "description": {
+        "tr": "Sahanın 3D görünümü. Spool'lar ve kaynaklar imalat durumuna, saha durumuna, spool'a ya da test paketine göre renklenir.",
+        "en": "The site in 3D. Spools and welds are coloured by fabrication status, site status, spool or test package."
+      },
       "layers": [
         "fabrication",
         "site_status",
@@ -40,7 +44,7 @@
         "id": "iso_routes",
         "module": "site_3d",
         "label": {
-          "tr": "İzometri rotaları",
+          "tr": "Isometric routes",
           "en": "Isometric routes"
         },
         "generator": "iso_pdf",
@@ -68,7 +72,7 @@
         "id": "fabrication",
         "module": "site_3d",
         "label": {
-          "tr": "İmalat durumu",
+          "tr": "Fabrication status",
           "en": "Fabrication status"
         },
         "target": "spool",

@@ -2,7 +2,7 @@
   "modules": {
     "welding_resources": {
       "label": {
-        "tr": "Kaynakçı ve WPS",
+        "tr": "Welder and WPS",
         "en": "Welder and WPS"
       },
       "package": "welding",
@@ -26,14 +26,14 @@
     "piping_classes": {
       "module": "welding_resources",
       "label": {
-        "tr": "Boru sınıfları",
+        "tr": "Piping classes",
         "en": "Piping classes"
       },
       "items": [
         {
           "id": "pc_01",
           "label": {
-            "tr": "Boru sınıfı 01",
+            "tr": "Piping class 01",
             "en": "Piping class 01"
           },
           "order": 1
@@ -41,7 +41,7 @@
         {
           "id": "pc_02",
           "label": {
-            "tr": "Boru sınıfı 02",
+            "tr": "Piping class 02",
             "en": "Piping class 02"
           },
           "order": 2
@@ -49,7 +49,7 @@
         {
           "id": "pc_03",
           "label": {
-            "tr": "Boru sınıfı 03",
+            "tr": "Piping class 03",
             "en": "Piping class 03"
           },
           "order": 3
@@ -59,7 +59,7 @@
     "welding_processes": {
       "module": "welding_resources",
       "label": {
-        "tr": "Kaynak yöntemleri",
+        "tr": "Welding processes",
         "en": "Welding processes"
       },
       "items": [
@@ -74,7 +74,7 @@
         {
           "id": "smaw",
           "label": {
-            "tr": "Örtülü elektrot (SMAW)",
+            "tr": "SMAW",
             "en": "SMAW"
           },
           "order": 2
@@ -90,7 +90,7 @@
         {
           "id": "fcaw",
           "label": {
-            "tr": "Özlü tel (FCAW)",
+            "tr": "FCAW",
             "en": "FCAW"
           },
           "order": 4
@@ -98,7 +98,7 @@
         {
           "id": "saw",
           "label": {
-            "tr": "Tozaltı (SAW)",
+            "tr": "SAW",
             "en": "SAW"
           },
           "order": 5
@@ -108,14 +108,14 @@
     "welder_status": {
       "module": "welding_resources",
       "label": {
-        "tr": "Kaynakçı çalışma durumu",
+        "tr": "Welder employment status",
         "en": "Welder employment status"
       },
       "items": [
         {
           "id": "candidate",
           "label": {
-            "tr": "Aday",
+            "tr": "Candidate",
             "en": "Candidate"
           },
           "order": 1
@@ -123,7 +123,7 @@
         {
           "id": "active",
           "label": {
-            "tr": "Aktif",
+            "tr": "Active",
             "en": "Active"
           },
           "order": 2,
@@ -132,7 +132,7 @@
         {
           "id": "left",
           "label": {
-            "tr": "Ayrıldı",
+            "tr": "Left",
             "en": "Left"
           },
           "order": 3,
@@ -143,14 +143,14 @@
     "material_groups": {
       "module": "welding_resources",
       "label": {
-        "tr": "Malzeme grupları",
+        "tr": "Material groups",
         "en": "Material groups"
       },
       "items": [
         {
           "id": "mg_01",
           "label": {
-            "tr": "Malzeme grubu 01",
+            "tr": "Material group 01",
             "en": "Material group 01"
           },
           "order": 1
@@ -158,7 +158,7 @@
         {
           "id": "mg_02",
           "label": {
-            "tr": "Malzeme grubu 02",
+            "tr": "Material group 02",
             "en": "Material group 02"
           },
           "order": 2
@@ -166,7 +166,7 @@
         {
           "id": "mg_03",
           "label": {
-            "tr": "Malzeme grubu 03",
+            "tr": "Material group 03",
             "en": "Material group 03"
           },
           "order": 3
@@ -174,7 +174,7 @@
         {
           "id": "mg_04",
           "label": {
-            "tr": "Malzeme grubu 04",
+            "tr": "Material group 04",
             "en": "Material group 04"
           },
           "order": 4
@@ -184,14 +184,14 @@
     "filler_types": {
       "module": "welding_resources",
       "label": {
-        "tr": "Dolgu malzemesi türü",
+        "tr": "Filler type",
         "en": "Filler type"
       },
       "items": [
         {
           "id": "solid_wire",
           "label": {
-            "tr": "Dolu tel",
+            "tr": "Solid wire",
             "en": "Solid wire"
           },
           "order": 1
@@ -199,7 +199,7 @@
         {
           "id": "covered_electrode",
           "label": {
-            "tr": "Örtülü elektrot",
+            "tr": "Covered electrode",
             "en": "Covered electrode"
           },
           "order": 2
@@ -207,7 +207,7 @@
         {
           "id": "flux_cored",
           "label": {
-            "tr": "Özlü tel",
+            "tr": "Flux-cored wire",
             "en": "Flux-cored wire"
           },
           "order": 3
@@ -215,7 +215,7 @@
         {
           "id": "rod",
           "label": {
-            "tr": "Çubuk",
+            "tr": "Rod",
             "en": "Rod"
           },
           "order": 4
@@ -225,14 +225,14 @@
     "wps_status": {
       "module": "welding_resources",
       "label": {
-        "tr": "WPS durumu",
+        "tr": "WPS status",
         "en": "WPS status"
       },
       "items": [
         {
           "id": "draft",
           "label": {
-            "tr": "Taslak",
+            "tr": "Draft",
             "en": "Draft"
           },
           "order": 1
@@ -240,7 +240,7 @@
         {
           "id": "approved",
           "label": {
-            "tr": "Onaylı",
+            "tr": "Approved",
             "en": "Approved"
           },
           "order": 2,
@@ -249,7 +249,7 @@
         {
           "id": "superseded",
           "label": {
-            "tr": "Geçersiz",
+            "tr": "Superseded",
             "en": "Superseded"
           },
           "order": 3,
@@ -262,12 +262,13 @@
     "welder": {
       "module": "welding_resources",
       "label": {
-        "tr": "Kaynakçı",
+        "tr": "Welder",
         "en": "Welder"
       },
       "key": [
-        "registration_no"
+        "welder_no"
       ],
+      "key_history": true,
       "party_field": "company",
       "party_access": {
         "via": [
@@ -283,23 +284,32 @@
         ]
       },
       "fields": {
-        "registration_no": {
-          "type": "sequence",
-          "label": {
-            "tr": "Sicil no",
-            "en": "Registration no"
-          },
-          "pattern": "WLD-{0000}"
-        },
         "welder_no": {
           "type": "text",
           "label": {
-            "tr": "Saha kaynakçı numarası",
-            "en": "Site welder stamp no"
+            "tr": "Welder no",
+            "en": "Welder no"
           },
+          "help": {
+            "tr": "Ana firmanın kaynak mühendisi verir, projede tek kişiye aittir. Verilene kadar geçici numara (A/014 ya da T001) yazılır.",
+            "en": "Given by the welding engineer of the main contractor; in the project it belongs to one person. Until it is given, a temporary number (A/014 or T001) stands here."
+          },
+          "required": true,
           "editable_by": [
-            "welding_engineer"
+            "welding_engineer",
+            "project_manager"
           ]
+        },
+        "company_no": {
+          "type": "text",
+          "label": {
+            "tr": "Firma numarası",
+            "en": "Company no"
+          },
+          "help": {
+            "tr": "Kaynakçının kendi firmasındaki ya da atölyedeki numarası.",
+            "en": "The number of the welder in their own company or in the shop."
+          }
         },
         "name": {
           "type": "text",
@@ -320,7 +330,7 @@
         "status": {
           "type": "choice",
           "label": {
-            "tr": "Çalışma durumu",
+            "tr": "Employment status",
             "en": "Employment status"
           },
           "options": "welder_status",
@@ -334,20 +344,10 @@
             "en": "Nationality"
           }
         },
-        "id_document": {
-          "type": "file",
-          "label": {
-            "tr": "Kimlik belgesi",
-            "en": "ID document"
-          },
-          "accept": [
-            "pdf"
-          ]
-        },
         "qualified_wps": {
           "type": "link",
           "label": {
-            "tr": "Nitelikli olduğu WPS'ler",
+            "tr": "Qualified WPSs",
             "en": "Qualified WPSs"
           },
           "to": "wps",
@@ -356,7 +356,7 @@
         "next_qualification_expiry": {
           "type": "rollup",
           "label": {
-            "tr": "En yakın yeterlilik bitişi",
+            "tr": "Next qualification expiry",
             "en": "Next qualification expiry"
           },
           "from": "qualification.welder",
@@ -370,7 +370,7 @@
         "days_to_expiry": {
           "type": "computed",
           "label": {
-            "tr": "Bitişe kalan gün",
+            "tr": "Days to expiry",
             "en": "Days to expiry"
           },
           "unit": "d",
@@ -385,7 +385,7 @@
         "valid_qualifications": {
           "type": "rollup",
           "label": {
-            "tr": "Geçerli yeterlilik",
+            "tr": "Valid qualifications",
             "en": "Valid qualifications"
           },
           "from": "qualification.welder",
@@ -398,7 +398,7 @@
         "wpqt_attempts": {
           "type": "rollup",
           "label": {
-            "tr": "Test denemesi",
+            "tr": "Test attempts",
             "en": "Test attempts"
           },
           "from": "wpqt_request.welder",
@@ -456,21 +456,21 @@
           },
           "required": true,
           "help": {
-            "tr": "Belgenin firması. Ana yüklenicinin belgesini bütün taşeronlar görür; taşeronunkini yalnız kendisi.",
+            "tr": "Belgenin firması. Ana firmanın belgesini bütün taşeronlar görür; taşeronunkini yalnız kendisi.",
             "en": "The company the document belongs to. Every subcontractor sees the main contractor's; a subcontractor's own is seen by it alone."
           }
         },
         "revision": {
           "type": "text",
           "label": {
-            "tr": "Revizyon",
+            "tr": "Revision",
             "en": "Revision"
           }
         },
         "process": {
           "type": "choice",
           "label": {
-            "tr": "Yöntem",
+            "tr": "Process",
             "en": "Process"
           },
           "options": "welding_processes",
@@ -480,14 +480,14 @@
         "base_material": {
           "type": "text",
           "label": {
-            "tr": "Ana malzeme",
+            "tr": "Base material",
             "en": "Base material"
           }
         },
         "material_group": {
           "type": "choice",
           "label": {
-            "tr": "Malzeme grubu",
+            "tr": "Material group",
             "en": "Material group"
           },
           "options": "material_groups",
@@ -496,7 +496,7 @@
         "piping_classes": {
           "type": "choice",
           "label": {
-            "tr": "Boru sınıfları",
+            "tr": "Piping classes",
             "en": "Piping classes"
           },
           "options": "piping_classes",
@@ -505,14 +505,14 @@
         "filler": {
           "type": "text",
           "label": {
-            "tr": "Dolgu malzemesi",
+            "tr": "Filler metal",
             "en": "Filler metal"
           }
         },
         "filler_type": {
           "type": "choice",
           "label": {
-            "tr": "Dolgu türü",
+            "tr": "Filler type",
             "en": "Filler type"
           },
           "options": "filler_types"
@@ -520,7 +520,7 @@
         "thickness_min_mm": {
           "type": "number",
           "label": {
-            "tr": "Kalınlık en az",
+            "tr": "Thickness min",
             "en": "Thickness min"
           },
           "unit": "mm"
@@ -528,7 +528,7 @@
         "thickness_max_mm": {
           "type": "number",
           "label": {
-            "tr": "Kalınlık en çok",
+            "tr": "Thickness max",
             "en": "Thickness max"
           },
           "unit": "mm"
@@ -536,7 +536,7 @@
         "dia_min_inch": {
           "type": "number",
           "label": {
-            "tr": "Çap en az",
+            "tr": "Diameter min",
             "en": "Diameter min"
           },
           "unit": "in"
@@ -544,7 +544,7 @@
         "dia_max_inch": {
           "type": "number",
           "label": {
-            "tr": "Çap en çok",
+            "tr": "Diameter max",
             "en": "Diameter max"
           },
           "unit": "in"
@@ -559,7 +559,7 @@
         "pqrs": {
           "type": "link",
           "label": {
-            "tr": "Destekleyen PQR'lar",
+            "tr": "Supporting PQRs",
             "en": "Supporting PQRs"
           },
           "to": "pqr",
@@ -568,7 +568,7 @@
         "approval_date": {
           "type": "date",
           "label": {
-            "tr": "Onay tarihi",
+            "tr": "Approval date",
             "en": "Approval date"
           }
         },
@@ -585,7 +585,7 @@
         "file": {
           "type": "file",
           "label": {
-            "tr": "WPS dosyası",
+            "tr": "WPS file",
             "en": "WPS file"
           },
           "accept": [
@@ -644,14 +644,14 @@
           },
           "required": true,
           "help": {
-            "tr": "Belgenin firması. Ana yüklenicinin belgesini bütün taşeronlar görür; taşeronunkini yalnız kendisi.",
+            "tr": "Belgenin firması. Ana firmanın belgesini bütün taşeronlar görür; taşeronunkini yalnız kendisi.",
             "en": "The company the document belongs to. Every subcontractor sees the main contractor's; a subcontractor's own is seen by it alone."
           }
         },
         "process": {
           "type": "choice",
           "label": {
-            "tr": "Yöntem",
+            "tr": "Process",
             "en": "Process"
           },
           "options": "welding_processes",
@@ -660,7 +660,7 @@
         "material_group": {
           "type": "choice",
           "label": {
-            "tr": "Malzeme grubu",
+            "tr": "Material group",
             "en": "Material group"
           },
           "options": "material_groups",
@@ -669,7 +669,7 @@
         "thickness_tested_mm": {
           "type": "number",
           "label": {
-            "tr": "Test edilen kalınlık",
+            "tr": "Tested thickness",
             "en": "Tested thickness"
           },
           "unit": "mm"
@@ -677,7 +677,7 @@
         "thickness_min_mm": {
           "type": "number",
           "label": {
-            "tr": "Kapsanan kalınlık en az",
+            "tr": "Covered thickness min",
             "en": "Covered thickness min"
           },
           "unit": "mm"
@@ -685,7 +685,7 @@
         "thickness_max_mm": {
           "type": "number",
           "label": {
-            "tr": "Kapsanan kalınlık en çok",
+            "tr": "Covered thickness max",
             "en": "Covered thickness max"
           },
           "unit": "mm"
@@ -693,7 +693,7 @@
         "dia_tested_inch": {
           "type": "number",
           "label": {
-            "tr": "Test edilen çap",
+            "tr": "Tested diameter",
             "en": "Tested diameter"
           },
           "unit": "in"
@@ -701,7 +701,7 @@
         "test_results": {
           "type": "table",
           "label": {
-            "tr": "Test sonuçları",
+            "tr": "Test results",
             "en": "Test results"
           },
           "rows": "free",
@@ -716,21 +716,21 @@
             "specimen": {
               "type": "text",
               "label": {
-                "tr": "Numune",
+                "tr": "Specimen",
                 "en": "Specimen"
               }
             },
             "value": {
               "type": "text",
               "label": {
-                "tr": "Değer",
+                "tr": "Value",
                 "en": "Value"
               }
             },
             "result": {
               "type": "choice",
               "label": {
-                "tr": "Sonuç",
+                "tr": "Result",
                 "en": "Result"
               },
               "options": "pass_fail"
@@ -740,7 +740,7 @@
         "certificate": {
           "type": "file",
           "label": {
-            "tr": "Sertifika",
+            "tr": "Certificate",
             "en": "Certificate"
           },
           "accept": [
@@ -752,7 +752,7 @@
     "consumable": {
       "module": "welding_resources",
       "label": {
-        "tr": "Sarf malzeme",
+        "tr": "Consumable",
         "en": "Consumable"
       },
       "key": [
@@ -763,14 +763,14 @@
         "brand": {
           "type": "text",
           "label": {
-            "tr": "Marka",
+            "tr": "Brand",
             "en": "Brand"
           }
         },
         "classification": {
           "type": "text",
           "label": {
-            "tr": "Sınıflandırma",
+            "tr": "Classification",
             "en": "Classification"
           },
           "required": true
@@ -786,7 +786,7 @@
         "batch_no": {
           "type": "text",
           "label": {
-            "tr": "Lot / parti no",
+            "tr": "Batch no",
             "en": "Batch no"
           },
           "required": true
@@ -794,14 +794,14 @@
         "certificate_no": {
           "type": "text",
           "label": {
-            "tr": "Sertifika no",
+            "tr": "Certificate no",
             "en": "Certificate no"
           }
         },
         "certificate": {
           "type": "file",
           "label": {
-            "tr": "Sertifika",
+            "tr": "Certificate",
             "en": "Certificate"
           },
           "accept": [
@@ -811,7 +811,7 @@
         "expiry_date": {
           "type": "date",
           "label": {
-            "tr": "Bitiş tarihi",
+            "tr": "Expiry date",
             "en": "Expiry date"
           }
         }
@@ -820,7 +820,7 @@
     "welding_machine": {
       "module": "welding_resources",
       "label": {
-        "tr": "Kaynak makinesi",
+        "tr": "Welding machine",
         "en": "Welding machine"
       },
       "key": [
@@ -831,7 +831,7 @@
         "machine_no": {
           "type": "text",
           "label": {
-            "tr": "Makine no",
+            "tr": "Machine no",
             "en": "Machine no"
           },
           "required": true
@@ -839,14 +839,14 @@
         "machine_type": {
           "type": "text",
           "label": {
-            "tr": "Tip",
+            "tr": "Type",
             "en": "Type"
           }
         },
         "serial_no": {
           "type": "text",
           "label": {
-            "tr": "Seri no",
+            "tr": "Serial no",
             "en": "Serial no"
           }
         },
@@ -860,21 +860,21 @@
         "calibration_date": {
           "type": "date",
           "label": {
-            "tr": "Kalibrasyon tarihi",
+            "tr": "Calibration date",
             "en": "Calibration date"
           }
         },
         "calibration_due": {
           "type": "date",
           "label": {
-            "tr": "Kalibrasyon bitişi",
+            "tr": "Calibration due",
             "en": "Calibration due"
           }
         },
         "certificate": {
           "type": "file",
           "label": {
-            "tr": "Kalibrasyon sertifikası",
+            "tr": "Calibration certificate",
             "en": "Calibration certificate"
           },
           "accept": [
@@ -892,7 +892,7 @@
         "welder": {
           "type": "link",
           "label": {
-            "tr": "Kaynakçı",
+            "tr": "Welder",
             "en": "Welder"
           },
           "to": "welder",
@@ -913,7 +913,7 @@
         "critical_welders": {
           "type": "link",
           "label": {
-            "tr": "Kritik kaynakçılar",
+            "tr": "Critical welders",
             "en": "Critical welders"
           },
           "to": "welder",
@@ -930,7 +930,7 @@
       "id": "qualification_expiry_notice",
       "module": "welding_resources",
       "label": {
-        "tr": "Yeterlilik bitiş uyarısı",
+        "tr": "Qualification expiry notice",
         "en": "Qualification expiry notice"
       },
       "on": [
@@ -967,7 +967,7 @@
       "id": "machine_calibration_due",
       "module": "welding_resources",
       "label": {
-        "tr": "Kalibrasyon süresi doldu",
+        "tr": "Calibration overdue",
         "en": "Calibration overdue"
       },
       "on": [
@@ -997,7 +997,7 @@
       "id": "consumable_expiry",
       "module": "welding_resources",
       "label": {
-        "tr": "Sarf malzeme sertifika süresi",
+        "tr": "Consumable certificate expiry",
         "en": "Consumable certificate expiry"
       },
       "on": [
@@ -1052,7 +1052,7 @@
     "welder_count_active": {
       "module": "welding_resources",
       "label": {
-        "tr": "Aktif kaynakçı sayısı",
+        "tr": "Active welders",
         "en": "Active welders"
       },
       "record_type": "welder",
@@ -1072,13 +1072,17 @@
       "module": "welding_resources",
       "type": "grid",
       "label": {
-        "tr": "Kaynakçılar",
+        "tr": "Welders",
         "en": "Welders"
+      },
+      "description": {
+        "tr": "Projedeki kaynakçıların listesi. Her satırda kaynakçı numarası, adı, firması, çalışıp çalışmadığı ve kaynatabildiği WPS'ler vardır.",
+        "en": "The list of the welders in the project. Each row has the welder number, name, company, whether the welder is active and the WPSs they may use."
       },
       "record_type": "welder",
       "columns": [
-        "registration_no",
         "welder_no",
+        "company_no",
         "name",
         "company",
         "status",
@@ -1101,15 +1105,19 @@
         "task_welder_monitoring"
       ],
       "frozen": [
-        "registration_no"
+        "welder_no"
       ]
     },
     "wps_grid": {
       "module": "welding_resources",
       "type": "grid",
       "label": {
-        "tr": "WPS yönetimi",
+        "tr": "WPS management",
         "en": "WPS management"
+      },
+      "description": {
+        "tr": "Kaynak prosedürlerinin (WPS) listesi. Her satırda numarası, sahibi firma, revizyonu, kaynak yöntemi, malzemesi, kalınlık ve çap aralığı ile dosyası vardır.",
+        "en": "The list of welding procedures (WPS). Each row has the number, owner, revision, process, material, thickness and diameter range, and the file."
       },
       "record_type": "wps",
       "columns": [
@@ -1143,8 +1151,12 @@
       "module": "welding_resources",
       "type": "matrix",
       "label": {
-        "tr": "WPS matrisi",
+        "tr": "WPS matrix",
         "en": "WPS matrix"
+      },
+      "description": {
+        "tr": "Hangi boru sınıfı ve malzemede hangi WPS'in kullanılacağını gösteren tablo. Satırda boru sınıfı, sütunda malzeme grubu, kesişimde WPS numarası vardır.",
+        "en": "A table of which WPS to use for which piping class and material. Rows are piping classes, columns material groups, and the WPS number stands where they meet."
       },
       "record_type": "wps",
       "rows": "piping_classes",
@@ -1155,8 +1167,12 @@
       "module": "welding_resources",
       "type": "grid",
       "label": {
-        "tr": "PQR'lar",
+        "tr": "PQRs",
         "en": "PQRs"
+      },
+      "description": {
+        "tr": "WPS'lerin dayandığı prosedür testlerinin (PQR) listesi. Her satırda test edilen kalınlık ve çap, geçerli olduğu aralık ve belgesi vardır.",
+        "en": "The list of procedure tests (PQR) behind the WPSs. Each row has the tested thickness and diameter, the range it covers and the certificate."
       },
       "record_type": "pqr",
       "columns": [
@@ -1183,8 +1199,12 @@
       "module": "welding_resources",
       "type": "grid",
       "label": {
-        "tr": "Sarf malzemeler",
+        "tr": "Consumables",
         "en": "Consumables"
+      },
+      "description": {
+        "tr": "Elektrot, tel ve toz gibi kaynak sarf malzemeleri. Her satırda markası, sınıfı, parti numarası, sertifikası ve son kullanma tarihi vardır.",
+        "en": "Welding consumables such as electrodes, wire and flux. Each row has the brand, classification, batch number, certificate and expiry date."
       },
       "record_type": "consumable",
       "columns": [
@@ -1209,8 +1229,12 @@
       "module": "welding_resources",
       "type": "grid",
       "label": {
-        "tr": "Kaynak makineleri",
+        "tr": "Welding machines",
         "en": "Welding machines"
+      },
+      "description": {
+        "tr": "Kaynak makinelerinin listesi. Her satırda makinenin numarası, tipi, firması, son kalibrasyonu ve bir sonraki kalibrasyon tarihi vardır.",
+        "en": "The list of welding machines. Each row has the machine number, type, company, last calibration and when the next one is due."
       },
       "record_type": "welding_machine",
       "columns": [
@@ -1241,10 +1265,10 @@
       "record_type": "welder",
       "mode": "update",
       "match": [
-        "registration_no"
+        "welder_no"
       ],
       "columns": {
-        "REG NO": "registration_no",
+        "WELDER NO": "welder_no",
         "NATIONALITY": "nationality",
         "STATUS": "status"
       }
@@ -1255,7 +1279,7 @@
       "id": "daily_expiry_notice",
       "module": "welding_resources",
       "label": {
-        "tr": "Yeterlilik bitiş uyarısı",
+        "tr": "Qualification expiry notice",
         "en": "Qualification expiry notice"
       },
       "at": "06:10",
@@ -1268,7 +1292,7 @@
       "id": "weekly_calibration",
       "module": "welding_resources",
       "label": {
-        "tr": "Kalibrasyon ve sarf malzeme denetimi",
+        "tr": "Calibration and consumable check",
         "en": "Calibration and consumable check"
       },
       "at": "mon 06:30",
@@ -1280,7 +1304,7 @@
       "id": "weekly_consumable",
       "module": "welding_resources",
       "label": {
-        "tr": "Sarf malzeme sertifika denetimi",
+        "tr": "Consumable certificate check",
         "en": "Consumable certificate check"
       },
       "at": "mon 06:40",
@@ -1293,7 +1317,7 @@
     "qualification_warning_days": {
       "module": "welding_resources",
       "label": {
-        "tr": "Yeterlilik bitiş uyarısı (gün)",
+        "tr": "Qualification expiry warning (days)",
         "en": "Qualification expiry warning (days)"
       },
       "type": "integer",
@@ -1305,7 +1329,7 @@
     "welder_category": {
       "module": "welding_resources",
       "label": {
-        "tr": "Kaynakçı kategorisi",
+        "tr": "Welder category",
         "en": "Welder category"
       },
       "record_type": "welder",
@@ -1313,7 +1337,7 @@
         {
           "id": "gtaw_smaw",
           "label": {
-            "tr": "TIG + örtülü elektrot",
+            "tr": "GTAW + SMAW",
             "en": "GTAW + SMAW"
           },
           "when": {
@@ -1368,7 +1392,7 @@
         {
           "id": "gtaw_only",
           "label": {
-            "tr": "Yalnız TIG",
+            "tr": "GTAW only",
             "en": "GTAW only"
           },
           "when": {
@@ -1397,7 +1421,7 @@
         {
           "id": "other",
           "label": {
-            "tr": "Diğer",
+            "tr": "Other",
             "en": "Other"
           },
           "otherwise": true

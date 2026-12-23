@@ -17,6 +17,8 @@ export interface MenuView {
   readonly id: string
   readonly type: string
   readonly label: JsonValue
+  /** What the section is for; null where the packages say nothing, as those installed before did. */
+  readonly description: JsonValue
 }
 
 export interface MenuModule {
@@ -53,7 +55,7 @@ export function menuOf(access: Access, packageOrder: readonly string[]): Menu {
       ...{ id, discipline, label },
       views: views
         .filter((view) => isOffered(access, view))
-        .map((view) => ({ id: view.id, type: view.type, label: view.label })),
+        .map(({ id, type, label, description }) => ({ id, type, label, description })),
     }))
     .filter(({ views }) => views.length > 0)
   const place = (id: string): number => {

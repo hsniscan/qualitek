@@ -122,7 +122,7 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
 41. **Kaynak anahtarı** `[iso, spool, weld_no]`; `spool` bir bağlantıdır. Saha kaynaklarında spool boş kalabilir. Bir kaynağın numarası değişirse eski numaralar `key_history` ile saklanır.
 42. **İzometri.** Her ISO numarası tek kayıttır; revizyon bir alandır ve geçmişi kayıt geçmişinde tutulur. Revizyon farkı (eklenen, silinen, numarası değişen kaynaklar) çıkarılan kaynak taslağının `change` alanındadır.
 43. **Kaynakçı.**
-    - Anahtar, otomatik verilen sicil numarasıdır. Saha numarası WPQT'nin 8. adımında atanır ve o zamana kadar boş kalır.
+    - Anahtar kaynakçı numarasıdır (`welder_no`; 1.2.0'a kadar otomatik sicil numarasıydı). Ana firmanın kaynak mühendisi verir. Verilene kadar geçici numara taşır: adayda deneme numarası (T001; WPQT'nin 8. adımında K-014 olur), atölye kaynakçısında firma kodu ve atölye numarası (A/014). Eskisi `key_history` ile bulunur.
     - "Nitelikli, devam ediyor, tamamlandı, diskalifiye" durumu, ilk üç üretim kaynağının RT sonuçlarından hesaplanır.
     - *`piping` 1.1.0 (23 Aralık 2026):* `weld.welders` alanı `slots` taşır; dört sıranın her biri kendi yerinde durur ve aynı kaynakçı birden çok sıraya yazılabilir (karar 0019 §2, §10). 1.0.0 ile kurulmuş projeler 1.0.0 ile kalır; yükseltme yolu yoktur. Flanşlı ve dişli bağlantı bu sürümde yoktur.
     - *`core` 1.1.0, `welding` 1.1.0, `piping` 1.2.0 (23 Aralık 2026, karar 0020):* firma kapsamları paketlere girdi. Kısaca:
@@ -132,10 +132,18 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
       - Kaynak, test paketi ve kaynakçı testi muayene firmasına atanabilir (`assignable`); atama yetkisi kalite mühendisi ve proje yöneticisindedir.
       - Kaynaktan geçen yollar `piping` paketindedir, çünkü `welding` kaynağı bilmez.
     - *`piping` 1.3.0 (23 Aralık 2026, 70. karar, karar 0019 §2):* dört kaynakçı sırasının adı vardır: "Kök" altında 1. ve 2. kaynakçı, "Kapak" altında 1. ve 2. kaynakçı.
-      - Weld log tablosunda tek "Kaynakçılar" sütunu yerine dört sütun durur ve her biri kaynakçının saha numarasını gösterir. Bunlar bağlantının ötesinden okunur, tabloda yazılmaz; kaynakçı, kaynak muayenesi tablosundan, formundan ya da Excel'den girilir.
+      - Weld log tablosunda tek "Kaynakçılar" sütunu yerine dört sütun durur (`welders[0]` ile `welders[3]`) ve tabloda yazılır.
+      - Hücrede kaynakçının numarası görünür, çünkü `welding` 1.2.0'da türün anahtarı odur.
       - "Excel'den kaynak muayenesi" yüklemesi 3. ve 4. kaynakçıyı da okur; önce yalnız ilk ikisini okuyordu.
       - Öteki tablolar, form, kart ve şablonlar alanı bütün olarak yazar (`welders`). Resmi weld log şablonunun sütunları şablon dosyası gelince ayrılır.
       - NDT grubundaki `requirement_percent` alanının adı "Gereken yüzde" yerine "NDT oranı"dır ve yardım metni taşır (83 ve 90. kararlar): oran kaynağa değil gruba aittir. Alanın kimliği ve anlamı 1.4.0'da ayrılır (karar 0022).
+    - *`core` 1.2.0, `welding` 1.2.0 ve `piping` 1.3.0 (23 Aralık 2026, 92. karar):* menüdeki elli görünümün her biri bir açıklama taşır (`description`; kurallar `docs/03`, "Bölümün açıklaması"). `core` içinde başka bir şey değişmedi; `welding` ayrıca kaynakçının anahtarını değiştirir (93. karar):
+      - `registration_no` kalktı, anahtar zorunlu `welder_no` alanıdır; proje içinde eşsizdir. Onu kaynak mühendisi ve proje yöneticisi yazar, taşeron kaynakçı açamaz ve değiştiremez.
+      - `company_no` ("Firma numarası") geldi: kaynakçının kendi firmasındaki ya da atölyedeki numarası; düz metin, isteğe bağlı, eşsiz değil.
+      - Türkçe adlarda sektör terimleri İngilizce, cümleler düz Türkçedir (106. karar; `docs/sozluk.md`, "Ekranda nasıl yazılır"). Yeni etiket eski dile dönerse `libs/engine/tests/ready-words.test.ts` düşer. Üç pakette de böyledir.
+      - `id_document` ve onu gizleyen rol listeleri kalktı: kimlik belgesi programa yüklenmez (karar 0025). Paketlerde artık bütün kayıtları gören hiçbir rolden alan gizlenmez.
+      - Toplu durum yüklemesi kaynakçıyı "WELDER NO" sütunuyla bulur.
+      - `piping` içindeki `check_welder_active` yalnız "aktif mi" sorar: adayın da numarası olduğu için "numarası var mı" bir şey söylemezdi.
 44. **RT kategorisi** (`rt_category`: süreç, kaynakçı üretimi, ceza, tamir). Bekleyen işin dört kategorisini ve "ceza ile üretim kaynakları süreç yüzdesine sayılmaz" kuralını (ND-4, ND-9) bu alan taşıyor. Ceza ve üretim kaynakları için gereken yüzde 100'e çekilir.
 45. **Kişi listeleri.** Punch'ı açan ve sorumlu kişi ile görev atananı, TP-8 ve TS-4'teki ayrıca yönetilen listelere uyması için kullanıcı değil `staff` kaydıdır.
 46. **WPQT adım rolleri.** Spec'teki "Kim" sütununda yalnız "Test eden" ve "Üçüncü taraf" var; bunlar rollere eşlendi:

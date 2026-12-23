@@ -2,7 +2,7 @@
   "modules": {
     "inspections": {
       "label": {
-        "tr": "Saha muayeneleri",
+        "tr": "Site inspections",
         "en": "Site inspections"
       },
       "package": "piping",
@@ -25,14 +25,14 @@
     "fitup_reject_causes": {
       "module": "inspections",
       "label": {
-        "tr": "Fit-up ret nedenleri",
+        "tr": "Fit-up reject causes",
         "en": "Fit-up reject causes"
       },
       "items": [
         {
           "id": "gap",
           "label": {
-            "tr": "Kök aralığı",
+            "tr": "Root gap",
             "en": "Root gap"
           },
           "order": 1
@@ -40,7 +40,7 @@
         {
           "id": "misalignment",
           "label": {
-            "tr": "Kaçıklık",
+            "tr": "Misalignment",
             "en": "Misalignment"
           },
           "order": 2
@@ -48,7 +48,7 @@
         {
           "id": "bevel_angle",
           "label": {
-            "tr": "Ağız açısı",
+            "tr": "Bevel angle",
             "en": "Bevel angle"
           },
           "order": 3
@@ -56,7 +56,7 @@
         {
           "id": "root_face",
           "label": {
-            "tr": "Kök yüzü",
+            "tr": "Root face",
             "en": "Root face"
           },
           "order": 4
@@ -64,7 +64,7 @@
         {
           "id": "cleanliness",
           "label": {
-            "tr": "Temizlik",
+            "tr": "Cleanliness",
             "en": "Cleanliness"
           },
           "order": 5
@@ -72,7 +72,7 @@
         {
           "id": "tack_weld",
           "label": {
-            "tr": "Puntalama",
+            "tr": "Tack weld",
             "en": "Tack weld"
           },
           "order": 6
@@ -80,7 +80,7 @@
         {
           "id": "wrong_material",
           "label": {
-            "tr": "Yanlış malzeme / heat no",
+            "tr": "Wrong material / heat no",
             "en": "Wrong material / heat no"
           },
           "order": 7
@@ -88,7 +88,7 @@
         {
           "id": "other",
           "label": {
-            "tr": "Diğer",
+            "tr": "Other",
             "en": "Other"
           },
           "order": 8
@@ -98,14 +98,14 @@
     "weld_reject_causes": {
       "module": "inspections",
       "label": {
-        "tr": "Kaynak muayenesi ret nedenleri",
+        "tr": "Weld inspection reject causes",
         "en": "Weld inspection reject causes"
       },
       "items": [
         {
           "id": "undercut",
           "label": {
-            "tr": "Yanma oluğu",
+            "tr": "Undercut",
             "en": "Undercut"
           },
           "order": 1
@@ -113,7 +113,7 @@
         {
           "id": "porosity",
           "label": {
-            "tr": "Gözenek",
+            "tr": "Porosity",
             "en": "Porosity"
           },
           "order": 2
@@ -121,7 +121,7 @@
         {
           "id": "crack",
           "label": {
-            "tr": "Çatlak",
+            "tr": "Crack",
             "en": "Crack"
           },
           "order": 3
@@ -129,7 +129,7 @@
         {
           "id": "spatter",
           "label": {
-            "tr": "Sıçrama",
+            "tr": "Spatter",
             "en": "Spatter"
           },
           "order": 4
@@ -137,7 +137,7 @@
         {
           "id": "excess_reinforcement",
           "label": {
-            "tr": "Fazla kep",
+            "tr": "Excess reinforcement",
             "en": "Excess reinforcement"
           },
           "order": 5
@@ -145,7 +145,7 @@
         {
           "id": "underfill",
           "label": {
-            "tr": "Eksik dolgu",
+            "tr": "Underfill",
             "en": "Underfill"
           },
           "order": 6
@@ -153,7 +153,7 @@
         {
           "id": "other",
           "label": {
-            "tr": "Diğer",
+            "tr": "Other",
             "en": "Other"
           },
           "order": 7
@@ -165,7 +165,7 @@
     "weld_inspection": {
       "module": "inspections",
       "label": {
-        "tr": "Fit-up ve kaynak muayenesi",
+        "tr": "Fit-up and weld inspection",
         "en": "Fit-up and weld inspection"
       },
       "record_type": "weld",
@@ -174,7 +174,7 @@
         {
           "id": "fitup",
           "label": {
-            "tr": "Fit-up muayenesi",
+            "tr": "Fit-up inspection",
             "en": "Fit-up inspection"
           },
           "submit_roles": [
@@ -199,7 +199,7 @@
         {
           "id": "welding",
           "label": {
-            "tr": "Kaynak muayenesi",
+            "tr": "Weld inspection",
             "en": "Weld inspection"
           },
           "submit_roles": [
@@ -235,7 +235,7 @@
         "id": "client_hold_classes",
         "module": "inspections",
         "label": {
-          "tr": "İşveren durma noktalı sınıflar",
+          "tr": "Classes with client hold points",
           "en": "Classes with client hold points"
         },
         "workflow": "weld_inspection",
@@ -263,7 +263,7 @@
     "inspector_reject_rate": {
       "module": "inspections",
       "label": {
-        "tr": "İnspektör ret oranı",
+        "tr": "Inspector reject rate",
         "en": "Inspector reject rate"
       },
       "record_type": "step_event",
@@ -295,7 +295,7 @@
     "inspection_summary": {
       "module": "inspections",
       "label": {
-        "tr": "Muayene özeti",
+        "tr": "Inspection summary",
         "en": "Inspection summary"
       },
       "record_type": "step_event",
@@ -317,8 +317,12 @@
       "module": "inspections",
       "type": "grid",
       "label": {
-        "tr": "Fit-up muayenesi",
+        "tr": "Fit-up inspection",
         "en": "Fit-up inspection"
+      },
+      "description": {
+        "tr": "Fit-up muayenesi bekleyen ve fit-up'ı reddedilen kaynaklar. Fit-up tarihi ile iki tarafın heat numarası buraya yazılır.",
+        "en": "Welds waiting for fit-up inspection, and those whose fit-up was rejected. The fit-up date and the heat numbers of both sides are written here."
       },
       "record_type": "weld",
       "columns": [
@@ -362,8 +366,12 @@
       "module": "inspections",
       "type": "queue",
       "label": {
-        "tr": "Fit-up onayı",
+        "tr": "Fit-up approval",
         "en": "Fit-up approval"
+      },
+      "description": {
+        "tr": "Onay bekleyen fit-up'lar. Heat numaralarına bakılır; uygunsa onaylanır, değilse nedeni yazılıp geri gönderilir.",
+        "en": "Fit-ups waiting for approval. Check the heat numbers; approve them if they are right, or send them back with a reason."
       },
       "workflow": "weld_inspection",
       "step": "fitup",
@@ -386,8 +394,12 @@
       "module": "inspections",
       "type": "grid",
       "label": {
-        "tr": "Kaynak muayenesi",
+        "tr": "Weld inspection",
         "en": "Weld inspection"
+      },
+      "description": {
+        "tr": "Fit-up'ı onaylanan, kaynak muayenesi bekleyen kaynaklar. Kaynak tarihi, WPS, kaynakçılar ve gözle muayene (VT) sonucu buraya yazılır.",
+        "en": "Welds with an approved fit-up, waiting for weld inspection. The weld date, WPS, welders and visual (VT) result are written here."
       },
       "record_type": "weld",
       "columns": [
@@ -433,8 +445,12 @@
       "module": "inspections",
       "type": "queue",
       "label": {
-        "tr": "Kaynak muayenesi onayı",
+        "tr": "Weld inspection approval",
         "en": "Weld inspection approval"
+      },
+      "description": {
+        "tr": "Onay bekleyen kaynak muayeneleri. WPS, kaynakçılar ve VT sonucuna bakılır; uygunsa onaylanır, değilse nedeni yazılıp geri gönderilir.",
+        "en": "Weld inspections waiting for approval. Check the WPS, the welders and the VT result; approve if they are right, or send back with a reason."
       },
       "workflow": "weld_inspection",
       "step": "welding",
@@ -458,8 +474,12 @@
       "module": "inspections",
       "type": "grid",
       "label": {
-        "tr": "Reddedilen muayeneler",
+        "tr": "Rejected inspections",
         "en": "Rejected inspections"
+      },
+      "description": {
+        "tr": "Reddedilen fit-up ve kaynak muayeneleri. Her satırda hangi kaynağın hangi adımda, kim tarafından ve neden geri gönderildiği yazar.",
+        "en": "Rejected fit-up and weld inspections. Each row says which weld was sent back, at which step, by whom and why."
       },
       "record_type": "step_event",
       "columns": [
@@ -497,8 +517,12 @@
       "module": "inspections",
       "type": "matrix",
       "label": {
-        "tr": "Muayene planı (ITP)",
+        "tr": "Inspection plan (ITP)",
         "en": "Inspection plan (ITP)"
+      },
+      "description": {
+        "tr": "Muayene planı (ITP): fit-up ve kaynak muayenesinde işverenin ve üçüncü tarafın nerede tanık olacağı, nerede onlar gelmeden işe devam edilmeyeceği.",
+        "en": "The inspection and test plan (ITP): where the client and the third party witness the fit-up and weld inspections, and where work must not go on without them."
       },
       "source": "inspection_plan",
       "workflow": "weld_inspection"
@@ -509,6 +533,10 @@
       "label": {
         "tr": "İnşaat verimliliği",
         "en": "Construction efficiency"
+      },
+      "description": {
+        "tr": "Muayenelerin ne kadarının ilk seferde geçtiği: gönderen inspektöre ve haftaya göre ret oranı, adım adım onay ve ret adetleri.",
+        "en": "How many inspections pass the first time: reject rate by submitting inspector and by week, approvals and rejections step by step."
       },
       "parts": [
         {
@@ -542,7 +570,7 @@
       "module": "inspections",
       "type": "form",
       "label": {
-        "tr": "Fit-up muayenesi",
+        "tr": "Fit-up inspection",
         "en": "Fit-up inspection"
       },
       "record_type": "weld",
@@ -567,14 +595,14 @@
       "module": "inspections",
       "type": "form",
       "label": {
-        "tr": "Kaynak muayenesi",
+        "tr": "Weld inspection",
         "en": "Weld inspection"
       },
       "record_type": "weld",
       "sections": [
         {
           "label": {
-            "tr": "Kaynak",
+            "tr": "Welding",
             "en": "Welding"
           },
           "fields": [
@@ -587,7 +615,7 @@
         },
         {
           "label": {
-            "tr": "Gözle muayene",
+            "tr": "Visual inspection",
             "en": "Visual inspection"
           },
           "fields": [
@@ -598,7 +626,7 @@
         },
         {
           "label": {
-            "tr": "İstisna",
+            "tr": "Exception",
             "en": "Exception"
           },
           "fields": [
@@ -614,7 +642,7 @@
       "id": "pending_approvals",
       "module": "inspections",
       "label": {
-        "tr": "Onay bekleyen muayene bildirimi",
+        "tr": "Pending inspection approvals",
         "en": "Pending inspection approvals"
       },
       "every": "4h",
@@ -630,7 +658,7 @@
     "approval_due_days": {
       "module": "inspections",
       "label": {
-        "tr": "Muayene onay süresi (gün)",
+        "tr": "Inspection approval due (days)",
         "en": "Inspection approval due (days)"
       },
       "type": "integer",
@@ -640,7 +668,7 @@
     "client_hold_piping_classes": {
       "module": "inspections",
       "label": {
-        "tr": "İşveren durma noktalı boru sınıfları",
+        "tr": "Piping classes with client hold points",
         "en": "Piping classes with client hold points"
       },
       "type": "text_list",

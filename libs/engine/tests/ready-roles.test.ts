@@ -93,8 +93,6 @@ const EXPECTED: Readonly<Record<string, Table>> = {
   },
 }
 
-/** Roles that see the register of welders without the identity document. */
-const NO_ID_DOCUMENT = ['subcon_quality', 'client_qc', 'third_party', 'read_only']
 /** Without a party these give nothing (karar 45). */
 const NEED_PARTY = [
   ...['subcon_quality', 'client_qc', 'third_party', 'ndt_contractor', 'client_commissioning'],
@@ -125,12 +123,16 @@ describe('the ready roles', () => {
     expect(table(as(role))).toEqual(expected)
   })
 
-  it('hide the identity document of a welder from the other sides and from readers', () => {
+  // the identity document is not kept any more; what is left is no secret to who works with welders (decision 0025)
+  it('that read a welder see all of a welder, but for the inspection company', () => {
+    const fields = [...(compiled.types.get('welder')?.fields.keys() ?? [])]
+    expect(fields).not.toContain('id_document')
     const readers = Object.keys(EXPECTED).filter((r) => as(r).record('welder', 'read') !== null)
-    const hidden = readers.filter(
-      (r) => as(r).record('welder', 'read')?.permits[0]?.visible.has('id_document') !== true,
-    )
-    expect(hidden.sort()).toEqual([...NO_ID_DOCUMENT].sort())
+    const narrowed = readers.filter((r) => {
+      const visible = as(r).record('welder', 'read')?.permits[0]?.visible
+      return fields.some((field) => visible?.has(field) !== true)
+    })
+    expect(narrowed).toEqual(['third_party'])
   })
 
   it('manage the project only as project manager', () => {
@@ -241,7 +243,8 @@ describe('the fields of the narrow roles', () => {
   it('and of a welder who he is and what he is qualified for (karar 39)', () => {
     expect(seen('third_party', 'welder')).toEqual(
       [
-        ...['welder_no', 'name', 'status', 'qualified_wps'],
+        // and the number, which is the key
+        ...['name', 'status', 'qualified_wps'],
         ...['next_qualification_expiry', 'days_to_expiry', 'valid_qualifications'],
       ].sort(),
     )

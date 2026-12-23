@@ -94,14 +94,14 @@
         "root_causes": {
           "type": "long_text",
           "label": {
-            "tr": "Kök nedenler",
+            "tr": "Root causes",
             "en": "Root causes"
           }
         },
         "actions": {
           "type": "long_text",
           "label": {
-            "tr": "Düzeltici ve önleyici faaliyetler",
+            "tr": "Corrective and preventive actions",
             "en": "Corrective and preventive actions"
           }
         },
@@ -149,6 +149,10 @@
       "label": {
         "tr": "Analiz arşivi",
         "en": "Analysis archive"
+      },
+      "description": {
+        "tr": "Kaydedilmiş analiz raporlarının listesi. Her satırda raporun türü, kapsadığı dönem, özeti ve dosyası vardır.",
+        "en": "The list of saved analysis reports. Each row has the type of report, the period it covers, its summary and its file."
       },
       "record_type": "analysis_report",
       "columns": [

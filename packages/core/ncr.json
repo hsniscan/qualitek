@@ -2,7 +2,7 @@
   "modules": {
     "ncr": {
       "label": {
-        "tr": "Gözlem / NCR",
+        "tr": "Observation / NCR",
         "en": "Observation / NCR"
       },
       "package": "core",
@@ -28,7 +28,7 @@
         {
           "id": "observation",
           "label": {
-            "tr": "Gözlem",
+            "tr": "Observation",
             "en": "Observation"
           },
           "order": 1
@@ -36,7 +36,7 @@
         {
           "id": "ncr",
           "label": {
-            "tr": "Uygunsuzluk (NCR)",
+            "tr": "Non-conformance (NCR)",
             "en": "Non-conformance (NCR)"
           },
           "order": 2
@@ -46,14 +46,14 @@
     "ncr_status": {
       "module": "ncr",
       "label": {
-        "tr": "Uygunsuzluk durumu",
+        "tr": "NCR status",
         "en": "NCR status"
       },
       "items": [
         {
           "id": "pending",
           "label": {
-            "tr": "Beklemede",
+            "tr": "Pending",
             "en": "Pending"
           },
           "order": 1
@@ -61,7 +61,7 @@
         {
           "id": "open",
           "label": {
-            "tr": "Açık",
+            "tr": "Open",
             "en": "Open"
           },
           "order": 2,
@@ -70,7 +70,7 @@
         {
           "id": "closure_pending",
           "label": {
-            "tr": "Kapatma onayı bekliyor",
+            "tr": "Closure pending",
             "en": "Closure pending"
           },
           "order": 3,
@@ -79,7 +79,7 @@
         {
           "id": "rejected",
           "label": {
-            "tr": "Reddedildi",
+            "tr": "Rejected",
             "en": "Rejected"
           },
           "order": 4,
@@ -88,7 +88,7 @@
         {
           "id": "closed",
           "label": {
-            "tr": "Kapandı",
+            "tr": "Closed",
             "en": "Closed"
           },
           "order": 5,
@@ -99,14 +99,14 @@
     "ncr_reject_causes": {
       "module": "ncr",
       "label": {
-        "tr": "Uygunsuzluk ret nedenleri",
+        "tr": "NCR reject causes",
         "en": "NCR reject causes"
       },
       "items": [
         {
           "id": "not_valid",
           "label": {
-            "tr": "Geçerli değil",
+            "tr": "Not valid",
             "en": "Not valid"
           },
           "order": 1
@@ -114,7 +114,7 @@
         {
           "id": "insufficient_action",
           "label": {
-            "tr": "Faaliyet yetersiz",
+            "tr": "Insufficient action",
             "en": "Insufficient action"
           },
           "order": 2
@@ -122,7 +122,7 @@
         {
           "id": "no_evidence",
           "label": {
-            "tr": "Kanıt yok",
+            "tr": "No evidence",
             "en": "No evidence"
           },
           "order": 3
@@ -130,7 +130,7 @@
         {
           "id": "other",
           "label": {
-            "tr": "Diğer",
+            "tr": "Other",
             "en": "Other"
           },
           "order": 4
@@ -142,7 +142,7 @@
     "ncr": {
       "module": "ncr",
       "label": {
-        "tr": "Gözlem / uygunsuzluk",
+        "tr": "Observation / NCR",
         "en": "Observation / NCR"
       },
       "key": [
@@ -170,7 +170,7 @@
         "area": {
           "type": "choice",
           "label": {
-            "tr": "Bölge",
+            "tr": "Area",
             "en": "Area"
           },
           "options": "areas"
@@ -178,14 +178,14 @@
         "location_text": {
           "type": "text",
           "label": {
-            "tr": "Konum",
+            "tr": "Location",
             "en": "Location"
           }
         },
         "responsible_party": {
           "type": "party",
           "label": {
-            "tr": "Sorumlu kuruluş",
+            "tr": "Responsible organisation",
             "en": "Responsible organisation"
           },
           "required": true
@@ -201,7 +201,7 @@
         "raised_date": {
           "type": "date",
           "label": {
-            "tr": "Açılış tarihi",
+            "tr": "Raised date",
             "en": "Raised date"
           },
           "required": true
@@ -209,7 +209,7 @@
         "target_date": {
           "type": "date",
           "label": {
-            "tr": "Hedef kapanış",
+            "tr": "Target closure date",
             "en": "Target closure date"
           }
         },
@@ -224,28 +224,28 @@
         "root_cause": {
           "type": "long_text",
           "label": {
-            "tr": "Kök neden",
+            "tr": "Root cause",
             "en": "Root cause"
           }
         },
         "corrective_action": {
           "type": "long_text",
           "label": {
-            "tr": "Düzeltici faaliyet",
+            "tr": "Corrective action",
             "en": "Corrective action"
           }
         },
         "preventive_action": {
           "type": "long_text",
           "label": {
-            "tr": "Önleyici faaliyet",
+            "tr": "Preventive action",
             "en": "Preventive action"
           }
         },
         "closure_evidence": {
           "type": "file",
           "label": {
-            "tr": "Kapanış kanıtı",
+            "tr": "Closure evidence",
             "en": "Closure evidence"
           },
           "many": true
@@ -311,7 +311,7 @@
     "ncr_flow": {
       "module": "ncr",
       "label": {
-        "tr": "Gözlem ve uygunsuzluk akışı",
+        "tr": "Observation and NCR flow",
         "en": "Observation and NCR flow"
       },
       "record_type": "ncr",
@@ -320,7 +320,7 @@
         {
           "id": "open",
           "label": {
-            "tr": "Açılış",
+            "tr": "Opening",
             "en": "Opening"
           },
           "submit_roles": [
@@ -343,7 +343,7 @@
         {
           "id": "accept",
           "label": {
-            "tr": "Sorumlu taraf kabulü",
+            "tr": "Acceptance by responsible party",
             "en": "Acceptance by responsible party"
           },
           "submit_roles": [
@@ -358,7 +358,7 @@
         {
           "id": "action",
           "label": {
-            "tr": "Düzeltici ve önleyici faaliyet",
+            "tr": "Corrective and preventive action",
             "en": "Corrective and preventive action"
           },
           "submit_roles": [
@@ -373,7 +373,7 @@
         {
           "id": "closure",
           "label": {
-            "tr": "Kapatma",
+            "tr": "Closure",
             "en": "Closure"
           },
           "submit_roles": [
@@ -398,7 +398,7 @@
         {
           "id": "qa_approval",
           "label": {
-            "tr": "Kalite güvence onayı",
+            "tr": "Quality assurance approval",
             "en": "Quality assurance approval"
           },
           "submit_roles": [
@@ -430,7 +430,7 @@
       "id": "ncr_overdue",
       "module": "ncr",
       "label": {
-        "tr": "Uygunsuzluk süre aşımı bildirimi",
+        "tr": "NCR overdue notice",
         "en": "NCR overdue notice"
       },
       "on": [
@@ -506,7 +506,7 @@
     "ncr_open": {
       "module": "ncr",
       "label": {
-        "tr": "Açık gözlem / NCR",
+        "tr": "Open observations / NCRs",
         "en": "Open observations / NCRs"
       },
       "record_type": "ncr",
@@ -524,7 +524,7 @@
     "ncr_closed": {
       "module": "ncr",
       "label": {
-        "tr": "Kapanan gözlem / NCR",
+        "tr": "Closed observations / NCRs",
         "en": "Closed observations / NCRs"
       },
       "record_type": "ncr",
@@ -542,7 +542,7 @@
     "ncr_by_status": {
       "module": "ncr",
       "label": {
-        "tr": "Durumlara göre gözlem / NCR",
+        "tr": "Observations / NCRs by status",
         "en": "Observations / NCRs by status"
       },
       "record_type": "ncr",
@@ -558,8 +558,12 @@
       "module": "ncr",
       "type": "grid",
       "label": {
-        "tr": "Gözlem / NCR",
+        "tr": "Observation / NCR",
         "en": "Observation / NCR"
+      },
+      "description": {
+        "tr": "Sahadaki gözlemler ve uygunsuzluklar (NCR). Her satırda ne görüldüğü, yeri, sorumlu firması ve hedef tarihi vardır.",
+        "en": "Site observations and non-conformances (NCR). Each row has what was found, where, the responsible company and the target date."
       },
       "record_type": "ncr",
       "columns": [
@@ -594,8 +598,12 @@
       "module": "ncr",
       "type": "queue",
       "label": {
-        "tr": "Kapatma onayı",
+        "tr": "Closure approval",
         "en": "Closure approval"
+      },
+      "description": {
+        "tr": "Kapatılması istenen gözlem ve NCR'lar. Yapılan düzeltmeye ve kanıtına bakılır; yeterliyse kapanış onaylanır, değilse geri gönderilir.",
+        "en": "Observations and NCRs put forward for closure. Check the corrective action and its evidence; approve the closure if they are enough, or send it back."
       },
       "workflow": "ncr_flow",
       "step": "closure",
@@ -639,14 +647,14 @@
       "module": "ncr",
       "type": "form",
       "label": {
-        "tr": "Kabul",
+        "tr": "Acceptance",
         "en": "Acceptance"
       },
       "record_type": "ncr",
       "sections": [
         {
           "label": {
-            "tr": "Kabul",
+            "tr": "Acceptance",
             "en": "Acceptance"
           },
           "fields": [
@@ -660,14 +668,14 @@
       "module": "ncr",
       "type": "form",
       "label": {
-        "tr": "Faaliyet",
+        "tr": "Action",
         "en": "Action"
       },
       "record_type": "ncr",
       "sections": [
         {
           "label": {
-            "tr": "Faaliyet",
+            "tr": "Action",
             "en": "Action"
           },
           "fields": [
@@ -682,14 +690,14 @@
       "module": "ncr",
       "type": "form",
       "label": {
-        "tr": "Kapatma",
+        "tr": "Closure",
         "en": "Closure"
       },
       "record_type": "ncr",
       "sections": [
         {
           "label": {
-            "tr": "Kanıt",
+            "tr": "Evidence",
             "en": "Evidence"
           },
           "fields": [
@@ -702,7 +710,7 @@
       "module": "ncr",
       "type": "form",
       "label": {
-        "tr": "Kalite güvence onayı",
+        "tr": "QA approval",
         "en": "QA approval"
       },
       "record_type": "ncr",
@@ -726,7 +734,7 @@
       "id": "daily_ncr_overdue",
       "module": "ncr",
       "label": {
-        "tr": "Uygunsuzluk süre aşımı",
+        "tr": "NCR overdue",
         "en": "NCR overdue"
       },
       "at": "07:00",
@@ -740,7 +748,7 @@
     "ncr_closure_due_days": {
       "module": "ncr",
       "label": {
-        "tr": "Uygunsuzluk kapatma süresi (gün)",
+        "tr": "NCR closure due (days)",
         "en": "NCR closure due (days)"
       },
       "type": "integer",

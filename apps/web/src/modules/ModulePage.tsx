@@ -22,25 +22,30 @@ function ModuleNotFound({ t }: { readonly t: Translate }): ReactElement {
   )
 }
 
-/**
- * In place of a screen the program does not have yet: no empty table, no sample row, nothing to
- * press, for any of them would be taken for the real thing (decision 0017, section 7).
- */
-function WaitingScreen({
-  t,
-  name,
-}: {
+interface WaitingScreenProps {
   readonly t: Translate
   readonly name: string
-}): ReactElement {
+  /** What the section is for; null when its package does not say. */
+  readonly description: string | null
+}
+
+/**
+ * In place of a screen the program does not have yet: no empty table, no sample row, nothing to
+ * press, for any of them would be taken for the real thing (decision 0017, section 7). What the
+ * section is for comes first, and open: the person has nothing else here to tell it by.
+ */
+function WaitingScreen({ t, name, description }: WaitingScreenProps): ReactElement {
   return (
-    <section className="card card-plain module-waiting" aria-labelledby="module-waiting-heading">
-      <IconTile tone="pending">
-        <ClockIcon />
-      </IconTile>
-      <h2 id="module-waiting-heading">{t('module_waiting_title')}</h2>
-      <p>{t('module_waiting_text', { name })}</p>
-    </section>
+    <>
+      {description === null ? null : <p className="module-about">{description}</p>}
+      <section className="card card-plain module-waiting" aria-labelledby="module-waiting-heading">
+        <IconTile tone="pending">
+          <ClockIcon />
+        </IconTile>
+        <h2 id="module-waiting-heading">{t('module_waiting_title')}</h2>
+        <p>{t('module_waiting_text', { name })}</p>
+      </section>
+    </>
   )
 }
 
@@ -83,7 +88,11 @@ export function ModulePage(props: ModulePageProps): ReactElement {
           />
         )}
       </div>
-      <WaitingScreen t={t} name={labelText(view.label, locale, view.id)} />
+      <WaitingScreen
+        t={t}
+        name={labelText(view.label, locale, view.id)}
+        description={view.description && labelText(view.description, locale, '')}
+      />
     </>
   )
 }

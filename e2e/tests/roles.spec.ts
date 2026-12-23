@@ -26,7 +26,7 @@ import {
 test.use({ installationName: 'roles' })
 
 const NIGHT = 'Gece vardiyası inspektörü'
-const INSPECTOR = 'İnspektör'
+const INSPECTOR = 'Inspector'
 const ENGINEER = 'Kalite mühendisi'
 const MANAGER = 'Proje yöneticisi'
 
@@ -110,15 +110,13 @@ async function inviteOnScreen(page: Page, email: string): Promise<Secret> {
   const parties = card(page, 'Taraflar')
   await button(parties, 'Taraf ekle').click()
   await parties.getByRole('textbox', { name: 'Taraf adı' }).fill('Deneme Yüklenici')
-  await parties.getByRole('combobox', { name: 'Taraf türü' }).selectOption('Ana yüklenici')
+  await parties.getByRole('combobox', { name: 'Taraf türü' }).selectOption('Ana firma')
   await button(parties, 'Taraf ekle').click()
   await expect(row(parties, 'Deneme Yüklenici')).toBeVisible()
   await button(page, 'Kişi davet et').click()
   const form = card(page, 'Projeye davet et')
   await form.getByRole('textbox', { name: 'E-posta' }).fill(email)
-  await form
-    .getByRole('combobox', { name: 'Taraf' })
-    .selectOption('Deneme Yüklenici (Ana yüklenici)')
+  await form.getByRole('combobox', { name: 'Taraf' }).selectOption('Deneme Yüklenici (Ana firma)')
   await press(page, NIGHT)
   await button(form, 'Davet oluştur').click()
   return keyOf(await linkField(page).inputValue())
@@ -191,7 +189,7 @@ test('a role that is needed stays, and the page says where (step 5)', async ({ v
   await remove.click({ force: true })
   await expect(page.getByRole('dialog')).toBeHidden()
   await role.getByText('Kaldırılmasını engelleyen görevler (19)').click()
-  await expect(role).toContainText('Fit-up ve kaynak muayenesi › Kaynak muayenesi')
+  await expect(role).toContainText('Fit-up and weld inspection › Weld inspection')
 })
 
 test('a link shows no right to change it where the role does not see its records', async ({
@@ -200,15 +198,15 @@ test('a link shows no right to change it where the role does not see its records
   const owner = await visitor()
   const { page } = owner
   await openRoles(owner)
-  const role = await openRole(page, 'Üçüncü taraf muayene')
-  await role.getByRole('searchbox').fill('uygunsuzluk')
-  await role.getByRole('button', { name: /^Gözlem \/ uygunsuzluk Alanlar/ }).click()
-  const line = box(page, 'Hat: değiştirme')
+  const role = await openRole(page, 'Üçüncü taraf inspection')
+  await role.getByRole('searchbox').fill('observation')
+  await role.getByRole('button', { name: /^Observation \/ NCR Alanlar/ }).click()
+  const line = box(page, 'Line: değiştirme')
   await expect(line).not.toBeChecked()
   await expect(line).toBeDisabled()
-  await expect(line).toHaveAccessibleDescription(/rol “Hat” tablosunu görmediği için/)
+  await expect(line).toHaveAccessibleDescription(/rol “Line” tablosunu görmediği için/)
   // the isometric of an assigned weld is open to it, so it can name one
-  await expect(box(page, 'İzometri: değiştirme')).toBeChecked()
+  await expect(box(page, 'Isometric: değiştirme')).toBeChecked()
   // Nothing was changed by showing it so.
   await expect(button(page, 'Kaydet')).toBeHidden()
 })
@@ -260,9 +258,9 @@ test('a project manager meets locked roles, and what only the owner undoes (step
   await test.step('7. what a project manager closes and cannot give back, only the owner undoes', async () => {
     const { page: other } = guest
     const role = await openRole(other, ENGINEER)
-    await role.getByRole('searchbox').fill('RT kategorisi')
+    await role.getByRole('searchbox').fill('RT category')
     // A field the manager may not change themselves: taken away, they cannot give it again.
-    await box(other, 'RT kategorisi: değiştirme').click()
+    await box(other, 'RT category: değiştirme').click()
     await button(role, 'Kaydet').click()
     const title = `“${ENGINEER}” rolü kaydedilsin mi?`
     await expect(question(other, title)).toContainText('Bunu yalnız hesap sahibi geri alabilir.')

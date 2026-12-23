@@ -1,6 +1,7 @@
 /** Break cases of the rollup checks and of the three İş 1 limits, and the positive cases (tools/break_tests.py). */
 import { at, e, LABEL, list, savedFilter } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj } from './break-case-helpers.ts'
+import { okViewDescription } from './break-cases-descriptions.ts'
 import { okPlaces } from './break-cases-places.ts'
 import { okSlots } from './break-cases-slots.ts'
 
@@ -431,5 +432,10 @@ export const POSITIVE_CASES: readonly DefinitionCase[] = [
     description:
       'views, a metric and a template name single places of weld.welders and weld.fitters',
     apply: okPlaces,
+  },
+  {
+    id: 'ok_view_description',
+    description: 'weld_log_grid has the longest description there can be, ndt_log_grid none',
+    apply: okViewDescription,
   },
 ]

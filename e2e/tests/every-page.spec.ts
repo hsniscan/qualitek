@@ -148,8 +148,8 @@ test('a role with all its boxes fits the narrowest phone, each big enough for a 
   // The list gives its place to the role; the way back is there.
   await expect(role.getByRole('heading', { name: 'Kalite mühendisi' })).toBeFocused()
   await role.getByRole('button', { name: /^Weld log: tablolar/ }).click()
-  await role.getByRole('button', { name: /^Kaynak Alanlar/ }).click()
-  await expect(box(page, 'RT kategorisi: değiştirme')).toBeChecked()
+  await role.getByRole('button', { name: /^Weld Alanlar/ }).click()
+  await expect(box(page, 'RT category: değiştirme')).toBeChecked()
   expect(await overflowOf(page)).toEqual([])
   const low = await role
     .locator('label:has(input), button')

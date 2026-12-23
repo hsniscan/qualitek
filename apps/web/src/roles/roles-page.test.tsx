@@ -81,7 +81,7 @@ describe('the account owner', () => {
     expect(item('Denetçi').getAttribute('aria-current')).toBe('true')
     expect(panel().querySelector('h2')?.textContent).toBe('Denetçi')
     expect(panel().textContent).toContain('2 etkin üye, 1 pasif üye, 3 açık davet')
-    expect(panel().textContent).toContain('Ana yüklenici')
+    expect(panel().textContent).toContain('Ana firma')
   })
 
   it('reads names and never an id, whatever is open', async () => {

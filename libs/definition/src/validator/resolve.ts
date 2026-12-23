@@ -105,7 +105,11 @@ function walk(v: State, rt: RtArg, path: string, opts: ResolveOptions): Walk {
     const seg = m ? (m[1] as string) : raw
     const model = v.rts.get(cur)
     const fields = model?.fields ?? {}
-    if (m && !Object.hasOwn(fields, seg) && (seg === 'children' || isGroupItem(v, cur, seg)))
+    if (
+      m &&
+      !Object.hasOwn(fields, seg) &&
+      (seg === 'children' || v.rts.has(seg) || isGroupItem(v, cur, seg))
+    )
       throw notManyLink(seg, m[2] as string)
     if (Object.hasOwn(fields, seg)) {
       const f = fields[seg] as FieldDef

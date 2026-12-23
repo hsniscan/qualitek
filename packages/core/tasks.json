@@ -29,7 +29,7 @@
         {
           "id": "welder_monitoring",
           "label": {
-            "tr": "Kaynakçı izleme",
+            "tr": "Welder monitoring",
             "en": "Welder monitoring"
           },
           "order": 1
@@ -45,7 +45,7 @@
         {
           "id": "corrective",
           "label": {
-            "tr": "Düzeltici",
+            "tr": "Corrective",
             "en": "Corrective"
           },
           "order": 3
@@ -53,7 +53,7 @@
         {
           "id": "preventive",
           "label": {
-            "tr": "Önleyici",
+            "tr": "Preventive",
             "en": "Preventive"
           },
           "order": 4
@@ -96,7 +96,7 @@
     "task_sources": {
       "module": "tasks",
       "label": {
-        "tr": "Görev kaynağı",
+        "tr": "Görevin geldiği yer",
         "en": "Task source"
       },
       "items": [
@@ -111,7 +111,7 @@
         {
           "id": "welder",
           "label": {
-            "tr": "Kaynakçı",
+            "tr": "Welder",
             "en": "Welder"
           },
           "order": 2
@@ -119,7 +119,7 @@
         {
           "id": "ncr",
           "label": {
-            "tr": "Uygunsuzluk",
+            "tr": "Non-conformance",
             "en": "Non-conformance"
           },
           "order": 3
@@ -160,7 +160,7 @@
         {
           "id": "welding",
           "label": {
-            "tr": "Kaynak",
+            "tr": "Welding",
             "en": "Welding"
           },
           "order": 3
@@ -263,7 +263,7 @@
         "source": {
           "type": "choice",
           "label": {
-            "tr": "Kaynak",
+            "tr": "Geldiği yer",
             "en": "Source"
           },
           "options": "task_sources",
@@ -284,7 +284,7 @@
         "ncr": {
           "type": "link",
           "label": {
-            "tr": "Uygunsuzluk",
+            "tr": "Non-conformance",
             "en": "Non-conformance"
           },
           "to": "ncr",
@@ -516,6 +516,10 @@
         "tr": "Saha aksiyonları",
         "en": "Site actions"
       },
+      "description": {
+        "tr": "Sahada yapılacak işlerin listesi. Her satırda iş, sorumlusu, önceliği, son tarihi ve yapıldığını gösteren kanıt vardır.",
+        "en": "The list of things to do on site. Each row has the action, who is responsible, the priority, the due date and the evidence that it was done."
+      },
       "record_type": "task",
       "columns": [
         "task_no",
@@ -549,6 +553,10 @@
         "tr": "Görev özeti",
         "en": "Task summary"
       },
+      "description": {
+        "tr": "Saha aksiyonlarının özeti: kaç tanesi açık, gecikmiş ya da tamamlanmış, açık işlerin kimde beklediği.",
+        "en": "A summary of the site actions: how many are open, overdue or completed, and who has the open ones."
+      },
       "parts": [
         {
           "kind": "number",
@@ -581,6 +589,10 @@
       "label": {
         "tr": "Personel listesi",
         "en": "Staff list"
+      },
+      "description": {
+        "tr": "Projede görev verilebilecek kişilerin listesi: adı, firması, bölümü ve e-postası. Bu listeye yazmak kişiye programa giriş hakkı vermez.",
+        "en": "The people who can be given work in the project: name, company, department and e-mail. Being on this list does not let a person sign in to the program."
       },
       "record_type": "staff",
       "columns": [

@@ -95,8 +95,12 @@ describe('the menu of an installed project', () => {
       // "NDT" is a word in other names too, so a name is looked for whole
       for (const name of Object.values(label)) expect(text).not.toContain(`"${name}"`)
     }
-    for (const { id } of whole.modules.flatMap((m) => m.views))
-      if (!tabs.has(id)) expect(text).not.toContain(`"${id}"`)
+    for (const { id, description } of whole.modules.flatMap((m) => m.views)) {
+      const said = Object.values(description ?? {})
+      expect(said, id).toHaveLength(2)
+      for (const words of [JSON.stringify(id), ...said])
+        expect(text.includes(words), words).toBe(tabs.has(id))
+    }
   })
 
   it('follows the role from the next request on, and stays in an archived project', async () => {

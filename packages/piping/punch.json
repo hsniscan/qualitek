@@ -2,7 +2,7 @@
   "modules": {
     "punch": {
       "label": {
-        "tr": "Punch listesi",
+        "tr": "Punch list",
         "en": "Punch list"
       },
       "package": "piping",
@@ -23,14 +23,14 @@
     "punch_categories": {
       "module": "punch",
       "label": {
-        "tr": "Punch kategorisi",
+        "tr": "Punch category",
         "en": "Punch category"
       },
       "items": [
         {
           "id": "a",
           "label": {
-            "tr": "A (testten önce)",
+            "tr": "A (before test)",
             "en": "A (before test)"
           },
           "order": 1,
@@ -39,7 +39,7 @@
         {
           "id": "b",
           "label": {
-            "tr": "B (devreye almadan önce)",
+            "tr": "B (before commissioning)",
             "en": "B (before commissioning)"
           },
           "order": 2,
@@ -48,7 +48,7 @@
         {
           "id": "c",
           "label": {
-            "tr": "C (sonra)",
+            "tr": "C (later)",
             "en": "C (later)"
           },
           "order": 3,
@@ -59,14 +59,14 @@
     "punch_status": {
       "module": "punch",
       "label": {
-        "tr": "Punch durumu",
+        "tr": "Punch status",
         "en": "Punch status"
       },
       "items": [
         {
           "id": "pending",
           "label": {
-            "tr": "Onay bekliyor",
+            "tr": "Pending approval",
             "en": "Pending approval"
           },
           "order": 1
@@ -74,7 +74,7 @@
         {
           "id": "open",
           "label": {
-            "tr": "Açık",
+            "tr": "Open",
             "en": "Open"
           },
           "order": 2,
@@ -83,7 +83,7 @@
         {
           "id": "closure_pending",
           "label": {
-            "tr": "Kapatma onayı bekliyor",
+            "tr": "Closure pending",
             "en": "Closure pending"
           },
           "order": 3,
@@ -92,7 +92,7 @@
         {
           "id": "closed",
           "label": {
-            "tr": "Kapandı",
+            "tr": "Closed",
             "en": "Closed"
           },
           "order": 4,
@@ -101,7 +101,7 @@
         {
           "id": "rejected",
           "label": {
-            "tr": "Reddedildi",
+            "tr": "Rejected",
             "en": "Rejected"
           },
           "order": 5,
@@ -114,7 +114,7 @@
     "punch_item": {
       "module": "punch",
       "label": {
-        "tr": "Punch kalemi",
+        "tr": "Punch item",
         "en": "Punch item"
       },
       "key": [
@@ -146,7 +146,7 @@
         "test_package": {
           "type": "link",
           "label": {
-            "tr": "Test paketi",
+            "tr": "Test package",
             "en": "Test package"
           },
           "to": "test_package",
@@ -155,7 +155,7 @@
         "category": {
           "type": "choice",
           "label": {
-            "tr": "Kategori",
+            "tr": "Category",
             "en": "Category"
           },
           "options": "punch_categories",
@@ -172,7 +172,7 @@
         "raised_by": {
           "type": "link",
           "label": {
-            "tr": "Açan",
+            "tr": "Raised by",
             "en": "Raised by"
           },
           "to": "staff"
@@ -180,7 +180,7 @@
         "raised_date": {
           "type": "date",
           "label": {
-            "tr": "Açılış tarihi",
+            "tr": "Raised date",
             "en": "Raised date"
           },
           "required": true
@@ -188,7 +188,7 @@
         "responsible_party": {
           "type": "party",
           "label": {
-            "tr": "Sorumlu taraf",
+            "tr": "Responsible party",
             "en": "Responsible party"
           },
           "required": true
@@ -196,7 +196,7 @@
         "responsible_person": {
           "type": "link",
           "label": {
-            "tr": "Sorumlu kişi",
+            "tr": "Responsible person",
             "en": "Responsible person"
           },
           "to": "staff"
@@ -204,7 +204,7 @@
         "closed_by": {
           "type": "link",
           "label": {
-            "tr": "Kapatan",
+            "tr": "Closed by",
             "en": "Closed by"
           },
           "to": "staff"
@@ -212,21 +212,21 @@
         "closed_date": {
           "type": "date",
           "label": {
-            "tr": "Kapanış tarihi",
+            "tr": "Closed date",
             "en": "Closed date"
           }
         },
         "subsystem": {
           "type": "text",
           "label": {
-            "tr": "Alt sistem",
+            "tr": "Subsystem",
             "en": "Subsystem"
           }
         },
         "iso": {
           "type": "link",
           "label": {
-            "tr": "İzometri",
+            "tr": "Isometric",
             "en": "Isometric"
           },
           "to": "isometric"
@@ -242,7 +242,7 @@
         "closure_photos": {
           "type": "photo",
           "label": {
-            "tr": "Kapanış fotoğrafları",
+            "tr": "Closure photos",
             "en": "Closure photos"
           },
           "many": true
@@ -306,7 +306,7 @@
     "punch_closure": {
       "module": "punch",
       "label": {
-        "tr": "Punch açma ve kapanış",
+        "tr": "Punch raising and closure",
         "en": "Punch raising and closure"
       },
       "record_type": "punch_item",
@@ -315,7 +315,7 @@
         {
           "id": "raise",
           "label": {
-            "tr": "Punch açma",
+            "tr": "Raise punch",
             "en": "Raise punch"
           },
           "submit_roles": [
@@ -340,7 +340,7 @@
         {
           "id": "close",
           "label": {
-            "tr": "Punch kapanışı",
+            "tr": "Punch closure",
             "en": "Punch closure"
           },
           "submit_roles": [
@@ -373,7 +373,7 @@
     "punch_open": {
       "module": "punch",
       "label": {
-        "tr": "Açık punch",
+        "tr": "Open punch items",
         "en": "Open punch items"
       },
       "record_type": "punch_item",
@@ -398,8 +398,12 @@
       "module": "punch",
       "type": "grid",
       "label": {
-        "tr": "Punch listesi",
+        "tr": "Punch list",
         "en": "Punch list"
+      },
+      "description": {
+        "tr": "Punch maddelerinin listesi. Her satırda maddenin kategorisi (A, B, C), test paketi, açıklaması, sorumlu firması ve kapatıldıysa kapanış tarihi vardır.",
+        "en": "The list of punch items. Each row has the category (A, B, C), test package, description, responsible company and, once closed, the closing date."
       },
       "record_type": "punch_item",
       "columns": [
@@ -475,7 +479,7 @@
       "sections": [
         {
           "label": {
-            "tr": "Kapanış",
+            "tr": "Closure",
             "en": "Closure"
           },
           "fields": [
@@ -491,8 +495,12 @@
       "module": "punch",
       "type": "queue",
       "label": {
-        "tr": "Punch onayı",
+        "tr": "Punch approval",
         "en": "Punch approval"
+      },
+      "description": {
+        "tr": "Yeni yazılan ve onay bekleyen punch maddeleri. Uygunsa onaylanır, değilse nedeni yazılıp geri gönderilir.",
+        "en": "New punch items waiting for approval. Approve them, or send them back with a reason."
       },
       "workflow": "punch_closure",
       "step": "raise",
@@ -508,8 +516,12 @@
       "module": "punch",
       "type": "queue",
       "label": {
-        "tr": "Punch kapanış onayı",
+        "tr": "Punch closure approval",
         "en": "Punch closure approval"
+      },
+      "description": {
+        "tr": "Kapatıldığı bildirilen ve kontrol bekleyen punch maddeleri. İş gerçekten bitmişse kapanış onaylanır, bitmemişse geri gönderilir.",
+        "en": "Punch items reported as closed and waiting for a check. Approve the closure if the work is really done, or send the item back."
       },
       "workflow": "punch_closure",
       "step": "close",
@@ -548,7 +560,7 @@
       "id": "pending_punch_approvals",
       "module": "punch",
       "label": {
-        "tr": "Onay bekleyen punch bildirimi",
+        "tr": "Pending punch approvals",
         "en": "Pending punch approvals"
       },
       "every": "4h",
@@ -564,7 +576,7 @@
     "punch_closure_due_days": {
       "module": "punch",
       "label": {
-        "tr": "Punch kapatma süresi (gün)",
+        "tr": "Punch closure due (days)",
         "en": "Punch closure due (days)"
       },
       "type": "integer",

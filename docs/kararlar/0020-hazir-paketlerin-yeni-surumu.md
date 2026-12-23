@@ -205,26 +205,19 @@ Bu tanım da geçici bir kopyada yazıldı: 40 gösterge, 16 toplam ve kurallarl
 
 **Hata öğeleri** (74. karar). Bir kaynağın bir yöntemdeki hataları ayrı ayrı girilir: tip, boy ve yer; UT ve PAUT'ta ayrıca yükseklik ve derinlik. Tabloda en büyük hata değil, **bütün hataların toplam tamir boyu** yazar; döküm ayrı açılan ayrıntı bölümündedir. Bugün raporun kaynak satırında yöntem başına tek hata tipi ve tek boy vardır.
 
-**Tamir, kesme ve yeniden kaynak satırları** (75 ile 79. kararlar). Reddedilen kaynaktan yetkili kişi yeni satır açar; satır **kendiliğinden açılmaz**. Üç tür vardır:
+**Tamir, kesme ve yeniden kaynak satırları** (75 ile 82, 85, 86 ve 91. kararlar). Reddedilen kaynaktan yetkili kişi yeni satır açar; satır **kendiliğinden açılmaz**. Üç tür vardır:
 
 | Tür | Numara | Ne zaman | Kaynak adedi ve inç-dia |
 | --- | --- | --- | --- |
 | Tamir | W04R1, W04R2 | Hatalı yer onarılır | **Katılmaz** |
 | Kesme | W04C1 | Boru tamamen kesilip yeniden kaynatılır | Eski kaynağın yerine geçer; toplam bir kalır (78. karar) |
-| Yeniden kaynak | W04RW | Bazı durumlarda | Kesme ile aynı |
+| Yeniden kaynak | W04RW | Ret olmadan, örneğin revizyonla kesilen; ret almamış kaynaktan yalnız bu açılır (80. karar) | Kesme ile aynı |
 
 Kimlik ve malzeme alanları kopyalanır; kaynakçı, tarih, muayene ve hata alanları boş gelir; satır hangi kaynaktan açıldığını gösterir (tamirde `is_repair` ve `repair_of`). Türü kişi seçer, program yalnız önerir: iki tamirden sonra kesmeyi (sayı proje ayarıdır, 79. karar). Satırı hazır rollerde kalite ve kaynak mühendisi açar; hak "Roller" ekranından başka role verilebilir (77. karar). Kesme ya da yeniden kaynak açılınca eski kaynak "kesildi" olur ve bitmiş sayılmaz.
 
 Genel kural olarak yazılır, motorda kaynak adı geçmez: **bir kayıttan yeni kayıt türeten işlem.** Birden çok adlı türü olabilir; her türün numara soneki, kopyalanan ve boş gelen alanları, sayıma katılıp katılmadığı ve aslına etkisi tanımdadır. Şemada karşılığı yoktur, eklenir.
 
-Bu bölümün (VT ve NDT sütunları, hata öğeleri, türetilen satırlar) **tasarımı burada değildir**, karar 0022'dedir; kodlanmadan önce denetlenir. Kapatacağı sorular:
-
-- Sonek kuralı: W04R1'in tamiri W04R2 mi olur, bağ ilk kaynağı mı bir öncekini mi gösterir; kesilen kaynağın tamiri (W04C1R1) nasıl yazılır? İki kişi aynı anda basınca ikinci satır açılmamalıdır.
-- Sıralama: yeni satır aslının altında kalmalıdır. W1, W10 ve W1R1 gibi numaralarda metin sırası buna yetmez (W10, W1R1'in önüne geçer).
-- Atama: türetilen satır aslının atamasını devralmaz, ekran önerir (karar 0014 §7). Tek işlemle açılınca öneri nerede görünür?
-- RT kategorisi ve ceza kuralları: yeni satırın kategorisi ne olur, yüzdesi nereden gelir, tamirin reddi yeniden ceza doğurur mu?
-- Sayım: bugünkü göstergeler tamir satırını da sayar (`joint` her satırı 1 sayar); `joint_unit` tamirde de 0 olmalıdır. Tamir oranı ise tamirleri saymayı sürdürür.
-- Toplam tamir boyu hataların boyundan mı hesaplanır, elle mi girilir? Onarılan yer hatadan uzun olabilir.
+Bu bölümün (VT ve NDT sütunları, hata öğeleri, türetilen satırlar) **tasarımı burada değildir**, karar 0022'dedir. Cevaplanmış olanlar: kesmenin numarası W04C1'dir, ret almamış kaynaktan yalnız RW açılır (80); tamir satırı sayıma katılmaz (76); tamirin reddi ceza doğurmaz, kesilenin reddi doğurur (86); tamir ve kesme satırında hangi muayenenin zorunlu olduğu 85 ve 91'dedir. Sonek kuralının ayrıntısı, sıralama, atama önerisi ve toplam tamir boyu 0022'nindir.
 
 **Weld Log'daki numara.** Bağlantı numarası aynı alandadır (`weld_no`); aynı izometri ve spool'da `W01` ve `F01` yan yana durur.
 
@@ -309,7 +302,7 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 | 5-0 | Yalnız `slots` (karar 0019) | `piping` 1.1.0 | |
 | **4-1b Yetki** | 0014'ün 4-1b listesi ve bu kararın §1 ile §6, §8'i; `checkStep` ve çakışma listesi (§7, 2); `role_scope_undefined` açılır; elle yazılan tablolar, örnek dosya, ölçüm | `core` 1.1.0, `welding` 1.1.0, `piping` **1.2.0** | 5-0 |
 | **5-0b Kaynakçı sıraları** | Kaynakçı sıralarının tabloda ayrı sütunları; "Kök" ve "Kapak" altında ikişer kaynakçı (70. karar) | `piping` **1.3.0** | 4-1b |
-| **4-1c Bağlantı tipleri ve tork** | §9; ayrıca VT ve NDT sütunları, eksik yöntemler (UT, MT), hata öğeleri; tamir, kesme ve yeniden kaynak satırları: tasarımı karar 0022'de (73 ile 79. kararlar) | `piping` **1.4.0** | 4-1b, 5-0b |
+| **4-1c Bağlantı tipleri ve tork** | §9; ayrıca VT ve NDT sütunları, eksik yöntemler (UT, MT), hata öğeleri; tamir, kesme ve yeniden kaynak satırları: tasarımı karar 0022'de (73 ile 88, 90 ve 91. kararlar) | `piping` **1.4.0** | 4-1b, 5-0b |
 
 - **Neden iki parça ve iki sürüm.** Karar 0019 §10 ikisini tek sürüme (1.2.0) koymuştu. Yetki sıkı denetim ister ve yaklaşık on beş gösterge değişikliğiyle aynı parçada denetlenirse biri ötekini gizler. Ana dala girmiş sürümün içeriği değişemediği için ikisi iki sürüm numarası alır; bunun bir bedeli yoktur. 1.3.0, sonradan araya giren 5-0b'nindir.
 - `requires` ana sürüme baktığı için değişmez (`"core": "1"`). Anahtarı değişen `wps` ve `pqr` türünün eski anahtarla yazılmış kaydı yoktur: kurulu projeler eski tanımla kalır ve hiçbirinde kayıt yoktur.
@@ -371,7 +364,7 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 
 ## Açık nokta
 
-Kalmadı. Proje sahibi 23 Aralık 2026'da cevapladı: flanşın torkunu inspektör ya da taşeronun kalite sorumlusu girer, kalite mühendisi onaylar (71. karar); ortak test paketinin sahibi taşeron, öteki firmaların kapanmış punch'larını da görür (66. karar kesinleşti). Tamir, kesme ve yeniden kaynak satırlarının cevapları 75 ile 79. kararlardadır.
+Kalmadı. Proje sahibi 23 Aralık 2026'da cevapladı: flanşın torkunu inspektör ya da taşeronun kalite sorumlusu girer, kalite mühendisi onaylar (71. karar); ortak test paketinin sahibi taşeron, öteki firmaların kapanmış punch'larını da görür (66. karar kesinleşti). Tamir, kesme ve yeniden kaynak satırlarının cevapları 75 ile 82, 85, 86 ve 91. kararlardadır.
 
 ## Denetimden sonra değişenler
 

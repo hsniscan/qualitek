@@ -544,9 +544,8 @@ def l11_place_of_group_item(d):
 
 
 def l12_place_frozen(d):
-    d["views"]["weld_log_grid"]["columns"].append("welders")
-    d["views"]["weld_log_grid"]["frozen"].append("welders[0]")
-    return "weld_log_grid freezes the first welder but shows only the whole field"
+    d["views"]["weld_submit_grid"]["frozen"].append("welders[0]")
+    return "weld_submit_grid freezes the first welder but shows only the whole field"
 
 
 def l13_place_leading_zero(d):
@@ -604,9 +603,77 @@ def l23_slot_labels_same_name(d):
     return "the second and the last place of weld.welders have the same name in the same group"
 
 
+def l24_place_of_reverse_hop(d):
+    d["views"]["iso_grid"]["columns"].append("weld[0].iso.weld_no")
+    return "iso_grid names a place among the welds that point at the isometric; they are in no order"
+
+
+def l25_place_of_children(d):
+    d["record_types"]["task"]["parent"] = "task"
+    d["views"]["task_grid"]["columns"].append("children[0].title")
+    return "task_grid names a place among the children of a task; they are in no order"
+
+
+def l26_slot_labels_same_name_in_english(d):
+    names = names_of(1, 2, 3, 4)
+    names[3]["label"]["en"] = "Place 1"
+    d["record_types"]["weld"]["fields"]["welders"]["slot_labels"] = names
+    return "the first and the last place of weld.welders have the same name, only in English"
+
+
+def l27_slot_group_split_in_english(d):
+    groups = [{"tr": "A", "en": "Root"}, {"tr": "B", "en": "Fill"}, {"tr": "C", "en": "Root"}, {"tr": "D", "en": "Cap"}]
+    d["record_types"]["weld"]["fields"]["welders"]["slot_labels"] = [
+        {"group": g, **n} for g, n in zip(groups, names_of(1, 2, 3, 4))]
+    return "two groups of weld.welders have the same name in English, with another group between them"
+
+
+def l28_slot_groups_differ(d):
+    kok, kapak = {"tr": "Kok", "en": "Root"}, {"tr": "Kapak", "en": "Root"}
+    d["record_types"]["weld"]["fields"]["welders"]["slot_labels"] = [
+        {"group": g, **n} for g, n in zip([kok, kok, kapak, kapak], names_of(1, 2, 3, 4))]
+    return "four places are in two groups in Turkish and, by the same word, in one in English"
+
+
+def l29_import_place_twice(d):
+    d["imports"]["subcon_weld_update"]["columns"]["WELDER 4"] = "welders[0]"
+    return "subcon_weld_update writes the first welder from two columns"
+
+
+def l30_import_place_beside_whole(d):
+    d["imports"]["subcon_weld_update"]["columns"]["WELDERS"] = "welders"
+    return "subcon_weld_update writes all welders from one column and each of them from another"
+
+
+def l31_import_leading_zero(d):
+    d["imports"]["subcon_weld_update"]["columns"]["WELDER 1"] = "welders[00]"
+    return "subcon_weld_update writes a place with two digits, so the same place would have two names"
+
+
 def l20_place_in_role_list(d):
     d["roles"]["read_only"].setdefault("hidden_fields", {})["weld"] = ["welders[0]"]
     return "read_only hides one place; a role hides the field with all its places"
+
+
+def m1_view_description_too_long(d):  # what a section is for: short, in every language of the project
+    d["views"]["weld_log_grid"]["description"] = {"tr": "x" * 301, "en": "x"}
+    return "the Turkish description of weld_log_grid has 301 characters"
+
+
+def m2_view_description_language(d):
+    d["views"]["weld_log_grid"]["description"] = {"tr": "x"}
+    return "the description of weld_log_grid has no English text"
+
+
+def m3_view_description_empty(d):
+    d["views"]["weld_log_grid"]["description"] = {"tr": "x", "en": ""}
+    return "the English description of weld_log_grid is empty"
+
+
+def ok_view_description(d):  # positive: the longest text, also with a letter that is two units in JavaScript
+    d["views"]["weld_log_grid"]["description"] = {"tr": "\U0001f529" * 300, "en": "x" * 300}
+    d["views"]["ndt_log_grid"].pop("description", None)
+    return "weld_log_grid has the longest description there can be, ndt_log_grid none"
 
 
 def ok_places(d):  # positive: a place in every list that takes one, with names and without
@@ -620,7 +687,8 @@ def ok_places(d):  # positive: a place in every list that takes one, with names 
     v["ndt_log_grid"]["columns"] = ["iso", "weld_no", "fitters[0]", "fitters[0].name", "fitters[1]", "welders[3].welder_no"]
     v["ndt_log_grid"]["frozen"] = ["weld_no", "fitters[0]"]
     v["ndt_log_grid"]["sort"] = ["-fitters[0]", "welders[3].welder_no", "iso"]
-    v["weld_log_grid"]["columns"].append("welders")  # beside welders[0].welder_no, which is only read
+    v["weld_log_grid"]["columns"] = ["iso", "welders", "welders[0].welder_no"]  # past the link a place is only read
+    v["weld_log_grid"]["frozen"] = ["iso"]
     v["weld_form"]["sections"][1]["fields"] += ["fitters[0]", "fitters[1]"]
     v["weld_detail"]["header"].append("welders[0]")
     v["weld_detail"]["sections"][0]["fields"].append("welders[0].name")
@@ -635,7 +703,7 @@ def ok_sod_members(d):  # positive: the same step with two qc engineers
     return "punch raise with two qc engineers and one member in every other role"
 
 
-POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots, ok_places]
+POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots, ok_places, ok_view_description]
 
 DEF_EXPECT: dict[Callable, str] = {
     b1: "textt", b2: "piping_klass", b3: "no existing role can approve", b4: "cyclic rollup", b5: "weld_log_grid_v2",
@@ -722,7 +790,7 @@ DEF_EXPECT: dict[Callable, str] = {
     l9_place_past_the_last: "views.weld_log_grid.columns: index [4] exceeds max 4 of 'welders'",
     l10_place_of_single_link: "views.weld_log_grid.columns: index [0] used on 'wps' which is not a many-link",
     l11_place_of_group_item: "views.ndt_log_grid.columns: index [0] used on 'rt' which is not a many-link",
-    l12_place_frozen: "views.weld_log_grid.frozen: frozen column 'welders[0]' is not in the view's columns",
+    l12_place_frozen: "views.weld_submit_grid.frozen: frozen column 'welders[0]' is not in the view's columns",
     l13_place_leading_zero: "views/weld_queue/columns/9: 'welders[00]' does not match",
     l14_place_beside_whole: "views.weld_form.sections: 'welders' is listed both as a whole and by place ('welders[1]')",
     l15_place_twice: "views.weld_queue.editable: place 'welders[0]' is listed twice",
@@ -733,6 +801,17 @@ DEF_EXPECT: dict[Callable, str] = {
     l21_slot_group_language: "$.record_types.weld.fields.welders.slot_labels[0].group: missing label language(s) ['tr']",
     l22_slot_group_split: "record_types.weld.fields.welders.slot_labels: the places of group 'Kok' are not side by side",
     l23_slot_labels_same_name: "record_types.weld.fields.welders.slot_labels: two places are called 'Kok, 2. sira'",
+    m1_view_description_too_long: "views/weld_log_grid/description/tr:",
+    m2_view_description_language: "$.views.weld_log_grid.description: missing label language(s) ['en']",
+    m3_view_description_empty: "views/weld_log_grid/description/en: '' should be non-empty",
+    l24_place_of_reverse_hop: "views.iso_grid.columns: index [0] used on 'weld' which is not a many-link",
+    l25_place_of_children: "views.task_grid.columns: index [0] used on 'children' which is not a many-link",
+    l26_slot_labels_same_name_in_english: "record_types.weld.fields.welders.slot_labels: two places are called 'Place 1'",
+    l27_slot_group_split_in_english: "record_types.weld.fields.welders.slot_labels: the places of group 'Root' are not side by side",
+    l28_slot_groups_differ: "record_types.weld.fields.welders.slot_labels: places 2 and 3 are in one group in 'en' and in two in 'tr'",
+    l29_import_place_twice: "imports.subcon_weld_update.columns: place 'welders[0]' is listed twice",
+    l30_import_place_beside_whole: "imports.subcon_weld_update.columns: 'welders' is listed both as a whole and by place ('welders[0]')",
+    l31_import_leading_zero: "imports/subcon_weld_update/columns/WELDER 1: 'welders[00]' does not match",
     l20_place_in_role_list: "roles/read_only/hidden_fields/weld/0: 'welders[0]' does not match",
 }
 
@@ -786,7 +865,7 @@ def p4(root):  # requires cycle
 
 def p5(root):  # major version mismatch
     edit(os.path.join(root, "piping", "package.json"), lambda d: d["package"]["requires"].update({"core": "2"}))
-    return "piping", "piping requires core 2, core is 1.1.0"
+    return "piping", "piping requires core 2, core is 1.2.0"
 
 
 def p6(root):  # extend_roles touching another package's module
@@ -831,7 +910,7 @@ PKG_EXPECT: dict[Callable, str] = {
     p2: "id collision: views.ncr_grid from package 'welding' already installed by package 'core'",
     p3: "fields ['description'] already exist on 'ncr' (extensions may only add)",
     p4: "package dependency cycle:",
-    p5: "package 'piping' requires 'core' major version 2, found 1.1.0",
+    p5: "package 'piping' requires 'core' major version 2, found 1.2.0",
     p6: "modules ['ncr'] are not modules of 'piping'",
     p7: "record type 'weld' belongs to package 'piping', which 'welding' does not require",
     p8: "site_data.json: invalid JSON (duplicate key(s) ['views'])",

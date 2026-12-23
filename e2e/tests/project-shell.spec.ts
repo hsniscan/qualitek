@@ -27,11 +27,17 @@ test.use({ installationName: 'project-shell' })
 
 const NAMES = { account: 'Örnek Montaj', project: 'Deneme Terminali' }
 const PIPING = [
-  ...['Özet', 'Weld log', 'Saha muayeneleri', 'İzometriler', 'NDT', 'Test paketleri'],
-  ...['Punch listesi', '3D saha durumu'],
+  ...['Özet', 'Weld log', 'Site inspections', 'Isometrics', 'NDT', 'Test packages'],
+  ...['Punch list', '3D saha durumu'],
 ]
 const SHARED = [
-  ...['Gözlem / NCR', 'Kaynakçı ve WPS', 'Kaynakçı testi', 'Saha aksiyonları', 'Saha verisi'],
+  ...[
+    'Observation / NCR',
+    'Welder and WPS',
+    'Welder qualification test',
+    'Saha aksiyonları',
+    'Saha verisi',
+  ],
   'Analiz arşivi',
 ]
 const PAGES = ['Kişiler ve davet', 'Roller', 'Proje ayarları']
@@ -76,7 +82,7 @@ test('the menu shows what is open to each person, and a closed section looks lik
     await expect(page.getByRole('button', { name: /İş kolu/ })).toHaveCount(0)
 
     const asked = owner.asked().length
-    for (const name of ['Weld log', 'NDT', 'Kaynakçı ve WPS']) {
+    for (const name of ['Weld log', 'NDT', 'Welder and WPS']) {
       await link(menu(page), name).click()
       await expectPage(page, name)
       await expect(heading(page, name)).toBeFocused()
@@ -94,10 +100,19 @@ test('the menu shows what is open to each person, and a closed section looks lik
   await test.step('the tabs of a module: the focus stays, "Diğer" gives its tab to the row', async () => {
     const { page } = owner
     const tabs = page.getByRole('navigation', { name: '“NDT” sekmeleri' })
-    await link(tabs, 'NDT raporları').click()
+    await link(tabs, 'NDT reports').click()
     await expectPath(page, `${base}/m/ndt/ndt_reports_grid`)
-    await expect(link(tabs, 'NDT raporları')).toBeFocused()
-    await expect(card(page, 'Bu ekran hazırlanıyor')).toContainText('“NDT raporları”')
+    await expect(link(tabs, 'NDT reports')).toBeFocused()
+    await expect(card(page, 'Bu ekran hazırlanıyor')).toContainText('“NDT reports”')
+    // What the section is for stands above it, open.
+    const about = page.getByText(/^NDT raporlarının listesi\./)
+    await expect(about).toBeVisible()
+    const [top, below] = [
+      await about.boundingBox(),
+      await card(page, 'Bu ekran hazırlanıyor').boundingBox(),
+    ]
+    if (top === null || below === null) throw new Error('not on the page')
+    expect(top.y + top.height).toBeLessThanOrEqual(below.y)
     await button(tabs, 'Diğer').click()
     const last = tabs.getByRole('link').last()
     // Not its innerText: that is empty until the row was drawn once (content-visibility in popover.css).
@@ -117,8 +132,8 @@ test('the menu shows what is open to each person, and a closed section looks lik
     await page.goto(base)
     await expectPage(page, 'Proje ayarları')
     expect(await menuNames(page)).toEqual([
-      ...['Weld log', 'Saha muayeneleri', 'İzometriler', 'NDT', 'Test paketleri', 'Punch listesi'],
-      ...['Gözlem / NCR', 'Kaynakçı ve WPS', 'Kaynakçı testi', 'Proje ayarları'],
+      ...['Weld log', 'Site inspections', 'Isometrics', 'NDT', 'Test packages', 'Punch list'],
+      ...['Observation / NCR', 'Welder and WPS', 'Welder qualification test', 'Proje ayarları'],
     ])
     // Closed to them, and not there at all: the same answer, and no name of what is closed.
     for (const path of ['m/overview', 'm/nowhere', 'm/ndt/penalty_dashboard']) {
@@ -313,7 +328,7 @@ test('the narrowest phone: nothing over the edge, everything big enough for a fi
   }
   for (const [path, title] of [
     ['m/ndt', 'NDT'],
-    ['m/welding_resources', 'Kaynakçı ve WPS'],
+    ['m/welding_resources', 'Welder and WPS'],
     ['settings', 'Proje ayarları'],
     ['people', 'Kişiler ve davet'],
     ['roles', 'Roller'],
@@ -332,8 +347,8 @@ test('the narrowest phone: nothing over the edge, everything big enough for a fi
   await page.getByRole('button', { name: /^Proje değiştir: / }).tap()
   await expect(link(page, 'Bütün projelerim')).toBeVisible()
   await check('the projects')
-  await link(menu(page), 'Punch listesi').tap()
-  await expectPage(page, 'Punch listesi')
+  await link(menu(page), 'Punch list').tap()
+  await expectPage(page, 'Punch list')
 })
 
 test('every line of the menu is reached in a low window, and stays in sight with the focus', async ({

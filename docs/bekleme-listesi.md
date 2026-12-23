@@ -10,6 +10,7 @@
 | Teslim dosyası üretimi | |
 | Malzeme izlenebilirliği | |
 | QR kod etiketleri | |
+| **QR kodlu kaynakçı kartı** (proje sahibinin fikri, 23 Aralık 2026): sistem kredi kartı boyutunda kart basar; sahada telefonla taranınca kaynakçının profili ve sertifikaları açılır, yetkinliği (yöntem, malzeme, pozisyon, çap, kalınlık, bitiş tarihi) yerinde görülür | Karar 0025. Beklediği: kaynakçı ve yeterlilik kayıtları, dosya yükleme (5-7), sertifikalar (4. aşama). QR kimlik ya da kaynakçı numarasını değil rastgele bir kod taşır; kart kaybolursa kod yenilenir |
 | Müşteri ve denetçi görünümü | 21 Aralık 2026, açık kararlar 20: dış katılımcı için ayrı misafir türü yapılmaz, projeye davet edilir ve paketteki dış taraf rolünü alır; üçüncü taraf muayenenin yalnız kendisine atanan işleri görmesi İş 4'te tasarlanır |
 | Doküman kontrolü | |
 | Kalibrasyon takibi ve ölçü aleti kaydı | |

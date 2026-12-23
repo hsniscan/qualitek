@@ -47,10 +47,10 @@ describe('labels of what the server sends', () => {
       third_party: 'party_kind_third_party',
     })
     expect(texts(PARTY_KIND_KEY)).toEqual({
-      main_contractor: 'Ana yüklenici',
+      main_contractor: 'Ana firma',
       subcontractor: 'Taşeron',
       client: 'İşveren',
-      third_party: 'Üçüncü taraf muayene',
+      third_party: 'Üçüncü taraf inspection',
     })
   })
 

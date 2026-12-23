@@ -27,14 +27,14 @@
     "acc_rej": {
       "module": "weld_log",
       "label": {
-        "tr": "Kabul / ret",
+        "tr": "Accept / reject",
         "en": "Accept / reject"
       },
       "items": [
         {
           "id": "acc",
           "label": {
-            "tr": "Kabul",
+            "tr": "Accepted",
             "en": "Accepted"
           },
           "order": 1,
@@ -43,7 +43,7 @@
         {
           "id": "rej",
           "label": {
-            "tr": "Ret",
+            "tr": "Rejected",
             "en": "Rejected"
           },
           "order": 2,
@@ -54,7 +54,7 @@
     "check_modes": {
       "module": "weld_log",
       "label": {
-        "tr": "Denetim sonucu",
+        "tr": "Check outcome",
         "en": "Check outcome"
       },
       "items": [
@@ -87,14 +87,14 @@
     "weld_types": {
       "module": "weld_log",
       "label": {
-        "tr": "Kaynak tipleri",
+        "tr": "Weld types",
         "en": "Weld types"
       },
       "items": [
         {
           "id": "bw",
           "label": {
-            "tr": "Alın kaynağı (BW)",
+            "tr": "Butt weld (BW)",
             "en": "Butt weld (BW)"
           },
           "order": 1
@@ -102,7 +102,7 @@
         {
           "id": "gw",
           "label": {
-            "tr": "Oluk kaynağı (GW)",
+            "tr": "Groove weld (GW)",
             "en": "Groove weld (GW)"
           },
           "order": 2
@@ -110,7 +110,7 @@
         {
           "id": "fw",
           "label": {
-            "tr": "Köşe kaynağı (FW)",
+            "tr": "Fillet weld (FW)",
             "en": "Fillet weld (FW)"
           },
           "order": 3
@@ -118,7 +118,7 @@
         {
           "id": "sw",
           "label": {
-            "tr": "Soket kaynağı (SW)",
+            "tr": "Socket weld (SW)",
             "en": "Socket weld (SW)"
           },
           "order": 4
@@ -126,7 +126,7 @@
         {
           "id": "let",
           "label": {
-            "tr": "Branş çıkışı (LET)",
+            "tr": "Branch outlet (LET)",
             "en": "Branch outlet (LET)"
           },
           "order": 5
@@ -134,7 +134,7 @@
         {
           "id": "other",
           "label": {
-            "tr": "Diğer",
+            "tr": "Other",
             "en": "Other"
           },
           "order": 6
@@ -144,14 +144,14 @@
     "joint_sides": {
       "module": "weld_log",
       "label": {
-        "tr": "Bağlantı tarafları",
+        "tr": "Joint sides",
         "en": "Joint sides"
       },
       "items": [
         {
           "id": "side_1",
           "label": {
-            "tr": "1. taraf",
+            "tr": "Side 1",
             "en": "Side 1"
           },
           "order": 1
@@ -159,7 +159,7 @@
         {
           "id": "side_2",
           "label": {
-            "tr": "2. taraf",
+            "tr": "Side 2",
             "en": "Side 2"
           },
           "order": 2
@@ -169,14 +169,14 @@
     "work_scopes": {
       "module": "weld_log",
       "label": {
-        "tr": "Kapsam",
+        "tr": "Scope",
         "en": "Scope"
       },
       "items": [
         {
           "id": "base_scope",
           "label": {
-            "tr": "Ana kapsam",
+            "tr": "Base scope",
             "en": "Base scope"
           },
           "order": 1
@@ -184,7 +184,7 @@
         {
           "id": "variation",
           "label": {
-            "tr": "Ek iş",
+            "tr": "Variation",
             "en": "Variation"
           },
           "order": 2
@@ -194,14 +194,14 @@
     "fluid_codes": {
       "module": "weld_log",
       "label": {
-        "tr": "Akışkan kodları",
+        "tr": "Fluid codes",
         "en": "Fluid codes"
       },
       "items": [
         {
           "id": "fc_01",
           "label": {
-            "tr": "Akışkan 01",
+            "tr": "Fluid 01",
             "en": "Fluid 01"
           },
           "order": 1
@@ -209,7 +209,7 @@
         {
           "id": "fc_02",
           "label": {
-            "tr": "Akışkan 02",
+            "tr": "Fluid 02",
             "en": "Fluid 02"
           },
           "order": 2
@@ -217,7 +217,7 @@
         {
           "id": "fc_03",
           "label": {
-            "tr": "Akışkan 03",
+            "tr": "Fluid 03",
             "en": "Fluid 03"
           },
           "order": 3
@@ -227,14 +227,14 @@
     "rt_categories": {
       "module": "weld_log",
       "label": {
-        "tr": "RT kategorisi",
+        "tr": "RT category",
         "en": "RT category"
       },
       "items": [
         {
           "id": "process",
           "label": {
-            "tr": "Süreç",
+            "tr": "Process",
             "en": "Process"
           },
           "order": 1
@@ -242,7 +242,7 @@
         {
           "id": "welder_production",
           "label": {
-            "tr": "Kaynakçı üretim RT'si",
+            "tr": "Welder production RT",
             "en": "Welder production RT"
           },
           "order": 2
@@ -250,7 +250,7 @@
         {
           "id": "penalty",
           "label": {
-            "tr": "Ceza",
+            "tr": "Penalty",
             "en": "Penalty"
           },
           "order": 3
@@ -258,7 +258,7 @@
         {
           "id": "repair",
           "label": {
-            "tr": "Tamir",
+            "tr": "Repair",
             "en": "Repair"
           },
           "order": 4
@@ -268,14 +268,14 @@
     "weld_cancel_flags": {
       "module": "weld_log",
       "label": {
-        "tr": "İptal işareti",
+        "tr": "Cancellation flag",
         "en": "Cancellation flag"
       },
       "items": [
         {
           "id": "cancelled",
           "label": {
-            "tr": "İptal",
+            "tr": "Cancelled",
             "en": "Cancelled"
           },
           "order": 1
@@ -283,7 +283,7 @@
         {
           "id": "rework",
           "label": {
-            "tr": "Yeniden işleme",
+            "tr": "Rework",
             "en": "Rework"
           },
           "order": 2
@@ -293,14 +293,14 @@
     "first_rt_status": {
       "module": "weld_log",
       "label": {
-        "tr": "Üretim RT durumu",
+        "tr": "Production RT status",
         "en": "Production RT status"
       },
       "items": [
         {
           "id": "qualified",
           "label": {
-            "tr": "Nitelikli",
+            "tr": "Qualified",
             "en": "Qualified"
           },
           "order": 1
@@ -308,7 +308,7 @@
         {
           "id": "in_progress",
           "label": {
-            "tr": "Devam ediyor",
+            "tr": "In progress",
             "en": "In progress"
           },
           "order": 2
@@ -316,7 +316,7 @@
         {
           "id": "completed",
           "label": {
-            "tr": "Tamamlandı",
+            "tr": "Completed",
             "en": "Completed"
           },
           "order": 3,
@@ -325,7 +325,7 @@
         {
           "id": "disqualified",
           "label": {
-            "tr": "Diskalifiye",
+            "tr": "Disqualified",
             "en": "Disqualified"
           },
           "order": 4,
@@ -338,7 +338,7 @@
     "weld": {
       "module": "weld_log",
       "label": {
-        "tr": "Kaynak",
+        "tr": "Weld",
         "en": "Weld"
       },
       "key": [
@@ -368,7 +368,7 @@
         "scope": {
           "type": "choice",
           "label": {
-            "tr": "Kapsam",
+            "tr": "Scope",
             "en": "Scope"
           },
           "options": "work_scopes"
@@ -384,7 +384,7 @@
         "area": {
           "type": "choice",
           "label": {
-            "tr": "Alan",
+            "tr": "Area",
             "en": "Area"
           },
           "options": "areas"
@@ -392,7 +392,7 @@
         "line": {
           "type": "link",
           "label": {
-            "tr": "Hat",
+            "tr": "Line",
             "en": "Line"
           },
           "to": "line"
@@ -400,7 +400,7 @@
         "iso": {
           "type": "link",
           "label": {
-            "tr": "İzometri",
+            "tr": "Isometric",
             "en": "Isometric"
           },
           "to": "isometric",
@@ -417,7 +417,7 @@
         "weld_no": {
           "type": "text",
           "label": {
-            "tr": "Kaynak no",
+            "tr": "Weld no",
             "en": "Weld no"
           },
           "required": true
@@ -425,7 +425,7 @@
         "weld_type": {
           "type": "choice",
           "label": {
-            "tr": "Kaynak tipi",
+            "tr": "Weld type",
             "en": "Weld type"
           },
           "options": "weld_types",
@@ -434,7 +434,7 @@
         "location": {
           "type": "choice",
           "label": {
-            "tr": "Atölye / saha",
+            "tr": "Shop / field",
             "en": "Shop / field"
           },
           "options": "shop_field"
@@ -442,7 +442,7 @@
         "piping_class": {
           "type": "choice",
           "label": {
-            "tr": "Boru sınıfı",
+            "tr": "Piping class",
             "en": "Piping class"
           },
           "options": "piping_classes"
@@ -450,7 +450,7 @@
         "fluid_code": {
           "type": "choice",
           "label": {
-            "tr": "Akışkan kodu",
+            "tr": "Fluid code",
             "en": "Fluid code"
           },
           "options": "fluid_codes"
@@ -458,7 +458,7 @@
         "size_inch": {
           "type": "number",
           "label": {
-            "tr": "Çap",
+            "tr": "Diameter",
             "en": "Diameter"
           },
           "unit": "in",
@@ -467,7 +467,7 @@
         "thickness_mm": {
           "type": "number",
           "label": {
-            "tr": "Et kalınlığı",
+            "tr": "Thickness",
             "en": "Thickness"
           },
           "unit": "mm",
@@ -476,7 +476,7 @@
         "weld_length_mm": {
           "type": "computed",
           "label": {
-            "tr": "Kaynak boyu",
+            "tr": "Weld length",
             "en": "Weld length"
           },
           "unit": "mm",
@@ -493,7 +493,7 @@
         "position": {
           "type": "choice",
           "label": {
-            "tr": "Pozisyon",
+            "tr": "Position",
             "en": "Position"
           },
           "options": "weld_positions"
@@ -501,7 +501,7 @@
         "process": {
           "type": "choice",
           "label": {
-            "tr": "Kaynak yöntemi",
+            "tr": "Welding process",
             "en": "Welding process"
           },
           "options": "welding_processes",
@@ -518,7 +518,7 @@
         "welders": {
           "type": "link",
           "label": {
-            "tr": "Kaynakçılar",
+            "tr": "Welders",
             "en": "Welders"
           },
           "to": "welder",
@@ -528,41 +528,41 @@
           "slot_labels": [
             {
               "group": {
-                "tr": "Kök",
+                "tr": "Root",
                 "en": "Root"
               },
               "label": {
-                "tr": "1. kaynakçı",
+                "tr": "Welder 1",
                 "en": "Welder 1"
               }
             },
             {
               "group": {
-                "tr": "Kök",
+                "tr": "Root",
                 "en": "Root"
               },
               "label": {
-                "tr": "2. kaynakçı",
+                "tr": "Welder 2",
                 "en": "Welder 2"
               }
             },
             {
               "group": {
-                "tr": "Kapak",
+                "tr": "Cap",
                 "en": "Cap"
               },
               "label": {
-                "tr": "1. kaynakçı",
+                "tr": "Welder 1",
                 "en": "Welder 1"
               }
             },
             {
               "group": {
-                "tr": "Kapak",
+                "tr": "Cap",
                 "en": "Cap"
               },
               "label": {
-                "tr": "2. kaynakçı",
+                "tr": "Welder 2",
                 "en": "Welder 2"
               }
             }
@@ -571,35 +571,35 @@
         "fitup_date": {
           "type": "date",
           "label": {
-            "tr": "Fit-up tarihi",
+            "tr": "Fit-up date",
             "en": "Fit-up date"
           }
         },
         "weld_date": {
           "type": "date",
           "label": {
-            "tr": "Kaynak tarihi",
+            "tr": "Weld date",
             "en": "Weld date"
           }
         },
         "vt_report_no": {
           "type": "text",
           "label": {
-            "tr": "Gözle muayene rapor no",
+            "tr": "VT report no",
             "en": "VT report no"
           }
         },
         "vt_date": {
           "type": "date",
           "label": {
-            "tr": "Gözle muayene tarihi",
+            "tr": "VT date",
             "en": "VT date"
           }
         },
         "vt_result": {
           "type": "choice",
           "label": {
-            "tr": "Gözle muayene sonucu",
+            "tr": "VT result",
             "en": "VT result"
           },
           "options": "acc_rej"
@@ -607,7 +607,7 @@
         "rt_category": {
           "type": "choice",
           "label": {
-            "tr": "RT kategorisi",
+            "tr": "RT category",
             "en": "RT category"
           },
           "options": "rt_categories",
@@ -620,7 +620,7 @@
         "is_repair": {
           "type": "boolean",
           "label": {
-            "tr": "Tamir kaynağı",
+            "tr": "Repair weld",
             "en": "Repair weld"
           },
           "default": false
@@ -628,7 +628,7 @@
         "repair_of": {
           "type": "link",
           "label": {
-            "tr": "Tamir edilen kaynak",
+            "tr": "Repair of",
             "en": "Repair of"
           },
           "to": "weld",
@@ -640,7 +640,7 @@
         "test_package": {
           "type": "link",
           "label": {
-            "tr": "Test paketi",
+            "tr": "Test package",
             "en": "Test package"
           },
           "to": "test_package"
@@ -655,14 +655,14 @@
         "noi_date": {
           "type": "date",
           "label": {
-            "tr": "NOI tarihi",
+            "tr": "NOI date",
             "en": "NOI date"
           }
         },
         "noi_result": {
           "type": "choice",
           "label": {
-            "tr": "NOI sonucu",
+            "tr": "NOI result",
             "en": "NOI result"
           },
           "options": "acc_rej"
@@ -670,7 +670,7 @@
         "spool_release_form": {
           "type": "file",
           "label": {
-            "tr": "Spool serbest bırakma formu",
+            "tr": "Spool release form",
             "en": "Spool release form"
           },
           "accept": [
@@ -680,7 +680,7 @@
         "cancel_flag": {
           "type": "choice",
           "label": {
-            "tr": "İptal / yeniden işleme",
+            "tr": "Cancelled / rework",
             "en": "Cancelled / rework"
           },
           "options": "weld_cancel_flags",
@@ -692,7 +692,7 @@
         "cancel_reason": {
           "type": "long_text",
           "label": {
-            "tr": "İptal nedeni",
+            "tr": "Cancellation reason",
             "en": "Cancellation reason"
           },
           "visible_when": {
@@ -703,7 +703,7 @@
         "scope_exception_reason": {
           "type": "long_text",
           "label": {
-            "tr": "Kapsam istisnası gerekçesi",
+            "tr": "Scope exception justification",
             "en": "Scope exception justification"
           },
           "editable_by": [
@@ -715,7 +715,7 @@
       "field_groups": {
         "sides": {
           "label": {
-            "tr": "Malzeme",
+            "tr": "Material",
             "en": "Material"
           },
           "repeat_over": "joint_sides",
@@ -723,21 +723,21 @@
             "material_type": {
               "type": "text",
               "label": {
-                "tr": "Malzeme tipi",
+                "tr": "Material type",
                 "en": "Material type"
               }
             },
             "material_grade": {
               "type": "text",
               "label": {
-                "tr": "Kalite",
+                "tr": "Grade",
                 "en": "Grade"
               }
             },
             "item_code": {
               "type": "text",
               "label": {
-                "tr": "Kalem kodu",
+                "tr": "Item code",
                 "en": "Item code"
               }
             },
@@ -752,7 +752,7 @@
         },
         "ndt": {
           "label": {
-            "tr": "NDT ve ısıl işlem",
+            "tr": "NDT and heat treatment",
             "en": "NDT and heat treatment"
           },
           "repeat_over": "ndt_methods",
@@ -774,7 +774,7 @@
             "request": {
               "type": "rollup",
               "label": {
-                "tr": "Talep",
+                "tr": "Request",
                 "en": "Request"
               },
               "from": "ndt_request.welds",
@@ -789,7 +789,7 @@
             "report": {
               "type": "rollup",
               "label": {
-                "tr": "Rapor",
+                "tr": "Report",
                 "en": "Report"
               },
               "from": "ndt_report.welds",
@@ -804,7 +804,7 @@
             "report_date": {
               "type": "rollup",
               "label": {
-                "tr": "Rapor tarihi",
+                "tr": "Report date",
                 "en": "Report date"
               },
               "from": "ndt_report.welds",
@@ -819,7 +819,7 @@
             "result": {
               "type": "rollup",
               "label": {
-                "tr": "Sonuç",
+                "tr": "Result",
                 "en": "Result"
               },
               "from": "ndt_report.welds",
@@ -834,7 +834,7 @@
             "defect": {
               "type": "rollup",
               "label": {
-                "tr": "Hata detayı",
+                "tr": "Defect detail",
                 "en": "Defect detail"
               },
               "from": "ndt_report.welds",
@@ -853,7 +853,7 @@
             "defect_type": {
               "type": "rollup",
               "label": {
-                "tr": "Hata tipi",
+                "tr": "Defect type",
                 "en": "Defect type"
               },
               "from": "ndt_report.welds",
@@ -876,7 +876,7 @@
             "defect_length_mm": {
               "type": "rollup",
               "label": {
-                "tr": "Hata boyu",
+                "tr": "Defect length",
                 "en": "Defect length"
               },
               "from": "ndt_report.welds",
@@ -901,7 +901,7 @@
             "film_no": {
               "type": "rollup",
               "label": {
-                "tr": "Film numaraları",
+                "tr": "Film numbers",
                 "en": "Film numbers"
               },
               "from": "ndt_report.welds",
@@ -967,7 +967,7 @@
         "iso": {
           "type": "link",
           "label": {
-            "tr": "İzometri",
+            "tr": "Isometric",
             "en": "Isometric"
           },
           "to": "isometric",
@@ -991,7 +991,7 @@
         "weld_count": {
           "type": "rollup",
           "label": {
-            "tr": "Kaynak sayısı",
+            "tr": "Weld count",
             "en": "Weld count"
           },
           "from": "weld.spool",
@@ -1000,7 +1000,7 @@
         "fabrication_percent": {
           "type": "rollup",
           "label": {
-            "tr": "İmalat yüzdesi",
+            "tr": "Fabrication percent",
             "en": "Fabrication percent"
           },
           "unit": "%",
@@ -1015,7 +1015,7 @@
         "test_package": {
           "type": "rollup",
           "label": {
-            "tr": "Test paketi",
+            "tr": "Test package",
             "en": "Test package"
           },
           "from": "weld.spool",
@@ -1027,7 +1027,7 @@
     "line": {
       "module": "weld_log",
       "label": {
-        "tr": "Hat",
+        "tr": "Line",
         "en": "Line"
       },
       "key": [
@@ -1059,7 +1059,7 @@
         "line_no": {
           "type": "text",
           "label": {
-            "tr": "Hat no",
+            "tr": "Line no",
             "en": "Line no"
           },
           "required": true
@@ -1067,7 +1067,7 @@
         "area": {
           "type": "choice",
           "label": {
-            "tr": "Alan",
+            "tr": "Area",
             "en": "Area"
           },
           "options": "areas"
@@ -1082,7 +1082,7 @@
         "weld_count": {
           "type": "rollup",
           "label": {
-            "tr": "Kaynak sayısı",
+            "tr": "Weld count",
             "en": "Weld count"
           },
           "from": "weld.line",
@@ -1091,7 +1091,7 @@
         "progress_percent": {
           "type": "rollup",
           "label": {
-            "tr": "İlerleme (inch-dia)",
+            "tr": "Progress (inch-dia)",
             "en": "Progress (inch-dia)"
           },
           "unit": "%",
@@ -1114,7 +1114,7 @@
         "weld_count": {
           "type": "rollup",
           "label": {
-            "tr": "Kaynak adedi",
+            "tr": "Weld count",
             "en": "Weld count"
           },
           "from": "weld.welders",
@@ -1123,7 +1123,7 @@
         "rt_tested": {
           "type": "rollup",
           "label": {
-            "tr": "NDT adedi",
+            "tr": "NDT count",
             "en": "NDT count"
           },
           "from": "weld.welders",
@@ -1136,7 +1136,7 @@
         "reject_rate": {
           "type": "rollup",
           "label": {
-            "tr": "Ret oranı",
+            "tr": "Reject rate",
             "en": "Reject rate"
           },
           "unit": "%",
@@ -1169,7 +1169,7 @@
         "last_weld_date": {
           "type": "rollup",
           "label": {
-            "tr": "Son kaynak tarihi",
+            "tr": "Last weld date",
             "en": "Last weld date"
           },
           "from": "weld.welders",
@@ -1179,7 +1179,7 @@
         "days_since_last_weld": {
           "type": "computed",
           "label": {
-            "tr": "Son kaynaktan beri gün",
+            "tr": "Days since last weld",
             "en": "Days since last weld"
           },
           "unit": "d",
@@ -1194,7 +1194,7 @@
         "first_rt_count": {
           "type": "rollup",
           "label": {
-            "tr": "Üretim RT kaynağı",
+            "tr": "Production RT welds",
             "en": "Production RT welds"
           },
           "from": "weld.welders",
@@ -1207,7 +1207,7 @@
         "first_rt_accepted": {
           "type": "rollup",
           "label": {
-            "tr": "Üretim RT kabul",
+            "tr": "Production RT accepted",
             "en": "Production RT accepted"
           },
           "from": "weld.welders",
@@ -1228,7 +1228,7 @@
         "first_rt_rejected": {
           "type": "rollup",
           "label": {
-            "tr": "Üretim RT ret",
+            "tr": "Production RT rejected",
             "en": "Production RT rejected"
           },
           "from": "weld.welders",
@@ -1255,7 +1255,7 @@
         "first_rt_status": {
           "type": "computed",
           "label": {
-            "tr": "Üretim RT durumu",
+            "tr": "Production RT status",
             "en": "Production RT status"
           },
           "options": "first_rt_status",
@@ -1373,7 +1373,7 @@
       "id": "ndt_requirement",
       "module": "weld_log",
       "label": {
-        "tr": "Hat sınıfına göre NDT yüzdesi",
+        "tr": "NDT percent by line class",
         "en": "NDT percent by line class"
       },
       "on": [
@@ -1403,7 +1403,7 @@
       "id": "welder_first_production_rt",
       "module": "weld_log",
       "label": {
-        "tr": "Kaynakçının ilk üretim kaynakları RT'ye",
+        "tr": "Welder's first production welds to RT",
         "en": "Welder's first production welds to RT"
       },
       "on": [
@@ -1454,7 +1454,7 @@
       "id": "penalty_welds",
       "module": "weld_log",
       "label": {
-        "tr": "Ret başına ceza kaynağı atama",
+        "tr": "Assign penalty welds per reject",
         "en": "Assign penalty welds per reject"
       },
       "on": [
@@ -1609,38 +1609,29 @@
       "id": "check_welder_active",
       "module": "weld_log",
       "label": {
-        "tr": "Kaynakçı aktif ve saha numarası var",
-        "en": "Welder active with site number"
+        "tr": "Welder active",
+        "en": "Welder active"
       },
       "on": [
         "step:welding:submit"
       ],
       "record_type": "weld",
       "check": {
-        "all": [
-          {
-            "field": "status",
-            "each": "welders",
-            "is": "active"
-          },
-          {
-            "field": "welder_no",
-            "each": "welders",
-            "is_not": null
-          }
-        ]
+        "field": "status",
+        "each": "welders",
+        "is": "active"
       },
       "else": "settings.check_mode_welder_active",
       "message": {
-        "tr": "Kaynakçı aktif değil ya da saha numarası yok.",
-        "en": "Welder is not active or has no site stamp number."
+        "tr": "Kaynakçı aktif değil.",
+        "en": "Welder is not active."
       }
     },
     {
       "id": "check_qualification_valid",
       "module": "weld_log",
       "label": {
-        "tr": "Yeterlilik geçerli",
+        "tr": "Qualification valid",
         "en": "Qualification valid"
       },
       "on": [
@@ -1662,7 +1653,7 @@
       "id": "check_scope_process",
       "module": "weld_log",
       "label": {
-        "tr": "Yöntem, malzeme grubu ve pozisyon kapsamda",
+        "tr": "Process, material group and position in scope",
         "en": "Process, material group and position in scope"
       },
       "on": [
@@ -1710,7 +1701,7 @@
       "id": "check_scope_size",
       "module": "weld_log",
       "label": {
-        "tr": "Kalınlık ve çap kapsamda",
+        "tr": "Thickness and diameter in scope",
         "en": "Thickness and diameter in scope"
       },
       "on": [
@@ -1763,7 +1754,7 @@
       "id": "check_wps_approved",
       "module": "weld_log",
       "label": {
-        "tr": "WPS onaylı ve PQR'a bağlı",
+        "tr": "WPS approved and supported by PQR",
         "en": "WPS approved and supported by PQR"
       },
       "on": [
@@ -1792,7 +1783,7 @@
       "id": "welder_qualified",
       "module": "weld_log",
       "label": {
-        "tr": "Kaynakçı bu WPS için nitelikli",
+        "tr": "Welder qualified for this WPS",
         "en": "Welder qualified for this WPS"
       },
       "on": [
@@ -1814,7 +1805,7 @@
       "id": "check_expiry_soon",
       "module": "weld_log",
       "label": {
-        "tr": "Yeterlilik bitişi yakın",
+        "tr": "Qualification expiring soon",
         "en": "Qualification expiring soon"
       },
       "on": [
@@ -1836,7 +1827,7 @@
       "id": "check_other_company",
       "module": "weld_log",
       "label": {
-        "tr": "Kaynakçı başka firmaya kayıtlı",
+        "tr": "Welder registered to another company",
         "en": "Welder registered to another company"
       },
       "on": [
@@ -1858,7 +1849,7 @@
       "id": "check_cancel_reason",
       "module": "weld_log",
       "label": {
-        "tr": "İptal nedeni zorunlu",
+        "tr": "Cancellation reason required",
         "en": "Cancellation reason required"
       },
       "on": [
@@ -1887,7 +1878,7 @@
       "id": "qualification_suspend",
       "module": "weld_log",
       "label": {
-        "tr": "Süreklilik bozulunca yeterliliği askıya al",
+        "tr": "Suspend qualification when continuity lapses",
         "en": "Suspend qualification when continuity lapses"
       },
       "on": [
@@ -1929,7 +1920,7 @@
     "weld_scope_joints": {
       "module": "weld_log",
       "label": {
-        "tr": "Toplam kapsam (adet)",
+        "tr": "Total scope (joints)",
         "en": "Total scope (joints)"
       },
       "record_type": "weld",
@@ -1948,7 +1939,7 @@
     "weld_scope_inch_dia": {
       "module": "weld_log",
       "label": {
-        "tr": "Toplam kapsam (inch-dia)",
+        "tr": "Total scope (inch-dia)",
         "en": "Total scope (inch-dia)"
       },
       "record_type": "weld",
@@ -1967,7 +1958,7 @@
     "welded_joints": {
       "module": "weld_log",
       "label": {
-        "tr": "Kaynatılan (adet)",
+        "tr": "Welded (joints)",
         "en": "Welded (joints)"
       },
       "record_type": "weld",
@@ -1998,7 +1989,7 @@
     "welded_inch_dia": {
       "module": "weld_log",
       "label": {
-        "tr": "Kaynatılan (inch-dia)",
+        "tr": "Welded (inch-dia)",
         "en": "Welded (inch-dia)"
       },
       "record_type": "weld",
@@ -2029,7 +2020,7 @@
     "progress_joints_percent": {
       "module": "weld_log",
       "label": {
-        "tr": "İlerleme (adet)",
+        "tr": "Progress (joints)",
         "en": "Progress (joints)"
       },
       "record_type": "weld",
@@ -2057,7 +2048,7 @@
     "progress_inch_dia_percent": {
       "module": "weld_log",
       "label": {
-        "tr": "İlerleme (inch-dia)",
+        "tr": "Progress (inch-dia)",
         "en": "Progress (inch-dia)"
       },
       "record_type": "weld",
@@ -2086,7 +2077,7 @@
     "rt_reject_rate": {
       "module": "weld_log",
       "label": {
-        "tr": "RT ret oranı",
+        "tr": "RT reject rate",
         "en": "RT reject rate"
       },
       "record_type": "weld",
@@ -2154,7 +2145,7 @@
     "repair_rate": {
       "module": "weld_log",
       "label": {
-        "tr": "Tamir oranı",
+        "tr": "Repair rate",
         "en": "Repair rate"
       },
       "record_type": "weld",
@@ -2191,7 +2182,7 @@
     "welder_avg_diameter": {
       "module": "weld_log",
       "label": {
-        "tr": "Ortalama çap",
+        "tr": "Average diameter",
         "en": "Average diameter"
       },
       "record_type": "weld",
@@ -2217,7 +2208,7 @@
     "welder_daily_avg_inch_dia": {
       "module": "weld_log",
       "label": {
-        "tr": "Günlük ortalama inch-dia",
+        "tr": "Daily average inch-dia",
         "en": "Daily average inch-dia"
       },
       "record_type": "weld",
@@ -2252,7 +2243,7 @@
     "welder_bw_count": {
       "module": "weld_log",
       "label": {
-        "tr": "Alın kaynağı adedi",
+        "tr": "Butt weld count",
         "en": "Butt weld count"
       },
       "record_type": "weld",
@@ -2285,7 +2276,7 @@
     "rt_defect_distribution": {
       "module": "weld_log",
       "label": {
-        "tr": "RT hata tipi dağılımı",
+        "tr": "RT defect type distribution",
         "en": "RT defect type distribution"
       },
       "record_type": "weld",
@@ -2303,7 +2294,7 @@
     "paut_defect_distribution": {
       "module": "weld_log",
       "label": {
-        "tr": "PAUT hata tipi dağılımı",
+        "tr": "PAUT defect type distribution",
         "en": "PAUT defect type distribution"
       },
       "record_type": "weld",
@@ -2321,7 +2312,7 @@
     "rt_backlog_by_category": {
       "module": "weld_log",
       "label": {
-        "tr": "RT bekleyen iş (kategori)",
+        "tr": "RT backlog by category",
         "en": "RT backlog by category"
       },
       "record_type": "weld",
@@ -2359,7 +2350,7 @@
     "ndt_pt_applied": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Sıvı penetrant): uygulanan",
+        "tr": "PT (Liquid penetrant): applied",
         "en": "PT (Liquid penetrant): applied"
       },
       "record_type": "weld",
@@ -2376,7 +2367,7 @@
     "ndt_pt_accepted": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Sıvı penetrant): kabul",
+        "tr": "PT (Liquid penetrant): accepted",
         "en": "PT (Liquid penetrant): accepted"
       },
       "record_type": "weld",
@@ -2393,7 +2384,7 @@
     "ndt_pt_rejected": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Sıvı penetrant): ret",
+        "tr": "PT (Liquid penetrant): rejected",
         "en": "PT (Liquid penetrant): rejected"
       },
       "record_type": "weld",
@@ -2410,7 +2401,7 @@
     "ndt_rt_applied": {
       "module": "weld_log",
       "label": {
-        "tr": "RT (Radyografi): uygulanan",
+        "tr": "RT (Radiography): applied",
         "en": "RT (Radiography): applied"
       },
       "record_type": "weld",
@@ -2427,7 +2418,7 @@
     "ndt_rt_accepted": {
       "module": "weld_log",
       "label": {
-        "tr": "RT (Radyografi): kabul",
+        "tr": "RT (Radiography): accepted",
         "en": "RT (Radiography): accepted"
       },
       "record_type": "weld",
@@ -2444,7 +2435,7 @@
     "ndt_rt_rejected": {
       "module": "weld_log",
       "label": {
-        "tr": "RT (Radyografi): ret",
+        "tr": "RT (Radiography): rejected",
         "en": "RT (Radiography): rejected"
       },
       "record_type": "weld",
@@ -2461,7 +2452,7 @@
     "ndt_paut_applied": {
       "module": "weld_log",
       "label": {
-        "tr": "PAUT (Faz dizili UT): uygulanan",
+        "tr": "PAUT (Phased array UT): applied",
         "en": "PAUT (Phased array UT): applied"
       },
       "record_type": "weld",
@@ -2478,7 +2469,7 @@
     "ndt_paut_accepted": {
       "module": "weld_log",
       "label": {
-        "tr": "PAUT (Faz dizili UT): kabul",
+        "tr": "PAUT (Phased array UT): accepted",
         "en": "PAUT (Phased array UT): accepted"
       },
       "record_type": "weld",
@@ -2495,7 +2486,7 @@
     "ndt_paut_rejected": {
       "module": "weld_log",
       "label": {
-        "tr": "PAUT (Faz dizili UT): ret",
+        "tr": "PAUT (Phased array UT): rejected",
         "en": "PAUT (Phased array UT): rejected"
       },
       "record_type": "weld",
@@ -2512,7 +2503,7 @@
     "ndt_pmi_applied": {
       "module": "weld_log",
       "label": {
-        "tr": "PMI (Malzeme tanımlama): uygulanan",
+        "tr": "PMI (Positive material identification): applied",
         "en": "PMI (Positive material identification): applied"
       },
       "record_type": "weld",
@@ -2529,7 +2520,7 @@
     "ndt_pmi_accepted": {
       "module": "weld_log",
       "label": {
-        "tr": "PMI (Malzeme tanımlama): kabul",
+        "tr": "PMI (Positive material identification): accepted",
         "en": "PMI (Positive material identification): accepted"
       },
       "record_type": "weld",
@@ -2546,7 +2537,7 @@
     "ndt_pmi_rejected": {
       "module": "weld_log",
       "label": {
-        "tr": "PMI (Malzeme tanımlama): ret",
+        "tr": "PMI (Positive material identification): rejected",
         "en": "PMI (Positive material identification): rejected"
       },
       "record_type": "weld",
@@ -2563,7 +2554,7 @@
     "ndt_ferrite_applied": {
       "module": "weld_log",
       "label": {
-        "tr": "Ferrit ölçümü: uygulanan",
+        "tr": "Ferrite measurement: applied",
         "en": "Ferrite measurement: applied"
       },
       "record_type": "weld",
@@ -2580,7 +2571,7 @@
     "ndt_ferrite_accepted": {
       "module": "weld_log",
       "label": {
-        "tr": "Ferrit ölçümü: kabul",
+        "tr": "Ferrite measurement: accepted",
         "en": "Ferrite measurement: accepted"
       },
       "record_type": "weld",
@@ -2597,7 +2588,7 @@
     "ndt_ferrite_rejected": {
       "module": "weld_log",
       "label": {
-        "tr": "Ferrit ölçümü: ret",
+        "tr": "Ferrite measurement: rejected",
         "en": "Ferrite measurement: rejected"
       },
       "record_type": "weld",
@@ -2614,7 +2605,7 @@
     "ndt_pwht_applied": {
       "module": "weld_log",
       "label": {
-        "tr": "PWHT (Kaynak sonrası ısıl işlem): uygulanan",
+        "tr": "PWHT (Post-weld heat treatment): applied",
         "en": "PWHT (Post-weld heat treatment): applied"
       },
       "record_type": "weld",
@@ -2631,7 +2622,7 @@
     "ndt_pwht_accepted": {
       "module": "weld_log",
       "label": {
-        "tr": "PWHT (Kaynak sonrası ısıl işlem): kabul",
+        "tr": "PWHT (Post-weld heat treatment): accepted",
         "en": "PWHT (Post-weld heat treatment): accepted"
       },
       "record_type": "weld",
@@ -2648,7 +2639,7 @@
     "ndt_pwht_rejected": {
       "module": "weld_log",
       "label": {
-        "tr": "PWHT (Kaynak sonrası ısıl işlem): ret",
+        "tr": "PWHT (Post-weld heat treatment): rejected",
         "en": "PWHT (Post-weld heat treatment): rejected"
       },
       "record_type": "weld",
@@ -2665,7 +2656,7 @@
     "ndt_ht_applied": {
       "module": "weld_log",
       "label": {
-        "tr": "HT (Sertlik testi): uygulanan",
+        "tr": "HT (Hardness test): applied",
         "en": "HT (Hardness test): applied"
       },
       "record_type": "weld",
@@ -2682,7 +2673,7 @@
     "ndt_ht_accepted": {
       "module": "weld_log",
       "label": {
-        "tr": "HT (Sertlik testi): kabul",
+        "tr": "HT (Hardness test): accepted",
         "en": "HT (Hardness test): accepted"
       },
       "record_type": "weld",
@@ -2699,7 +2690,7 @@
     "ndt_ht_rejected": {
       "module": "weld_log",
       "label": {
-        "tr": "HT (Sertlik testi): ret",
+        "tr": "HT (Hardness test): rejected",
         "en": "HT (Hardness test): rejected"
       },
       "record_type": "weld",
@@ -2716,7 +2707,7 @@
     "pt_required_percent_sum": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Sıvı penetrant): yüzde toplamı",
+        "tr": "PT (Liquid penetrant): percent sum",
         "en": "PT (Liquid penetrant): percent sum"
       },
       "record_type": "weld",
@@ -2740,7 +2731,7 @@
     "pt_required": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Sıvı penetrant): gereken adet",
+        "tr": "PT (Liquid penetrant): required count",
         "en": "PT (Liquid penetrant): required count"
       },
       "record_type": "weld",
@@ -2766,7 +2757,7 @@
     "pt_reported": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Sıvı penetrant): raporlanan adet",
+        "tr": "PT (Liquid penetrant): reported count",
         "en": "PT (Liquid penetrant): reported count"
       },
       "record_type": "weld",
@@ -2798,7 +2789,7 @@
     "pt_backlog": {
       "module": "weld_log",
       "label": {
-        "tr": "PT (Sıvı penetrant): bekleyen iş",
+        "tr": "PT (Liquid penetrant): backlog",
         "en": "PT (Liquid penetrant): backlog"
       },
       "record_type": "weld",
@@ -2827,7 +2818,7 @@
     "rt_required_percent_sum": {
       "module": "weld_log",
       "label": {
-        "tr": "RT (Radyografi): yüzde toplamı",
+        "tr": "RT (Radiography): percent sum",
         "en": "RT (Radiography): percent sum"
       },
       "record_type": "weld",
@@ -2859,7 +2850,7 @@
     "rt_required": {
       "module": "weld_log",
       "label": {
-        "tr": "RT (Radyografi): gereken adet",
+        "tr": "RT (Radiography): required count",
         "en": "RT (Radiography): required count"
       },
       "record_type": "weld",
@@ -2885,7 +2876,7 @@
     "rt_reported": {
       "module": "weld_log",
       "label": {
-        "tr": "RT (Radyografi): raporlanan adet",
+        "tr": "RT (Radiography): reported count",
         "en": "RT (Radiography): reported count"
       },
       "record_type": "weld",
@@ -2925,7 +2916,7 @@
     "rt_backlog": {
       "module": "weld_log",
       "label": {
-        "tr": "RT (Radyografi): bekleyen iş",
+        "tr": "RT (Radiography): backlog",
         "en": "RT (Radiography): backlog"
       },
       "record_type": "weld",
@@ -2954,7 +2945,7 @@
     "ht_required_percent_sum": {
       "module": "weld_log",
       "label": {
-        "tr": "HT (Sertlik testi): yüzde toplamı",
+        "tr": "HT (Hardness test): percent sum",
         "en": "HT (Hardness test): percent sum"
       },
       "record_type": "weld",
@@ -2978,7 +2969,7 @@
     "ht_required": {
       "module": "weld_log",
       "label": {
-        "tr": "HT (Sertlik testi): gereken adet",
+        "tr": "HT (Hardness test): required count",
         "en": "HT (Hardness test): required count"
       },
       "record_type": "weld",
@@ -3004,7 +2995,7 @@
     "ht_reported": {
       "module": "weld_log",
       "label": {
-        "tr": "HT (Sertlik testi): raporlanan adet",
+        "tr": "HT (Hardness test): reported count",
         "en": "HT (Hardness test): reported count"
       },
       "record_type": "weld",
@@ -3036,7 +3027,7 @@
     "ht_backlog": {
       "module": "weld_log",
       "label": {
-        "tr": "HT (Sertlik testi): bekleyen iş",
+        "tr": "HT (Hardness test): backlog",
         "en": "HT (Hardness test): backlog"
       },
       "record_type": "weld",
@@ -3071,6 +3062,10 @@
         "tr": "Weld log",
         "en": "Weld log"
       },
+      "description": {
+        "tr": "Projedeki kaynakların listesi. Her satırda bir kaynak vardır: izometrisi, çapı, kaynakçıları, muayene ve NDT sonuçları.",
+        "en": "The list of the welds in the project. Each row is one weld: its isometric, diameter, welders, inspection and NDT results."
+      },
       "record_type": "weld",
       "columns": [
         "company",
@@ -3090,10 +3085,10 @@
         "fitup_date",
         "weld_date",
         "wps",
-        "welders[0].welder_no",
-        "welders[1].welder_no",
-        "welders[2].welder_no",
-        "welders[3].welder_no",
+        "welders[0]",
+        "welders[1]",
+        "welders[2]",
+        "welders[3]",
         "vt_result",
         "inspection_state",
         {
@@ -3156,7 +3151,7 @@
         },
         {
           "label": {
-            "tr": "Kaynatılanlar",
+            "tr": "Welded",
             "en": "Welded"
           },
           "where": {
@@ -3189,7 +3184,7 @@
       "module": "weld_log",
       "type": "detail",
       "label": {
-        "tr": "Kaynak kartı",
+        "tr": "Weld card",
         "en": "Weld card"
       },
       "record_type": "weld",
@@ -3204,7 +3199,7 @@
       "sections": [
         {
           "label": {
-            "tr": "İmalat",
+            "tr": "Fabrication",
             "en": "Fabrication"
           },
           "fields": [
@@ -3227,7 +3222,7 @@
         },
         {
           "label": {
-            "tr": "Malzeme",
+            "tr": "Material",
             "en": "Material"
           },
           "fields": [
@@ -3240,8 +3235,12 @@
       "module": "weld_log",
       "type": "grid",
       "label": {
-        "tr": "Spool listesi",
+        "tr": "Spool list",
         "en": "Spool list"
+      },
+      "description": {
+        "tr": "Spool'ların listesi. Her satırda bir spool vardır: hangi izometriye ait olduğu, numarası ve onu yapan firma.",
+        "en": "The list of spools. Each row is one spool: the isometric it belongs to, its number and the company that makes it."
       },
       "record_type": "spool",
       "columns": [
@@ -3265,8 +3264,12 @@
       "module": "weld_log",
       "type": "grid",
       "label": {
-        "tr": "Hat listesi",
+        "tr": "Line list",
         "en": "Line list"
+      },
+      "description": {
+        "tr": "Projedeki hatların listesi: hat numarası ve bulunduğu bölge. İzometriler bu listedeki hatlara bağlanır.",
+        "en": "The list of the lines in the project: line number and area. Isometrics are linked to the lines on this list."
       },
       "record_type": "line",
       "columns": [
@@ -3287,7 +3290,7 @@
       "module": "weld_log",
       "type": "detail",
       "label": {
-        "tr": "Kaynakçı kartı",
+        "tr": "Welder card",
         "en": "Welder card"
       },
       "record_type": "welder",
@@ -3300,7 +3303,7 @@
       "sections": [
         {
           "label": {
-            "tr": "Yeterlilikler",
+            "tr": "Qualifications",
             "en": "Qualifications"
           },
           "fields": [
@@ -3310,7 +3313,7 @@
         },
         {
           "label": {
-            "tr": "Testler",
+            "tr": "Tests",
             "en": "Tests"
           },
           "fields": [
@@ -3452,7 +3455,7 @@
     "official_weld_log": {
       "module": "weld_log",
       "label": {
-        "tr": "Resmi weld log",
+        "tr": "Official weld log",
         "en": "Official weld log"
       },
       "file": "templates/official_weld_log.xlsx",
@@ -3500,7 +3503,7 @@
     "fitup_site_sheet": {
       "module": "weld_log",
       "label": {
-        "tr": "Fit-up saha föyü",
+        "tr": "Fit-up site sheet",
         "en": "Fit-up site sheet"
       },
       "file": "templates/fitup_site_sheet.xlsx",
@@ -3529,7 +3532,7 @@
     "noi_form": {
       "module": "weld_log",
       "label": {
-        "tr": "Muayene bildirimi (NOI)",
+        "tr": "Notice of inspection (NOI)",
         "en": "Notice of inspection (NOI)"
       },
       "file": "templates/noi.xlsx",
@@ -3560,7 +3563,7 @@
       "id": "daily_weld_log_mail",
       "module": "weld_log",
       "label": {
-        "tr": "Günlük weld log e-postası",
+        "tr": "Daily weld log mail",
         "en": "Daily weld log mail"
       },
       "at": "08:00",
@@ -3576,7 +3579,7 @@
       "id": "daily_qualification_upkeep",
       "module": "weld_log",
       "label": {
-        "tr": "Yeterlilik süreklilik denetimi",
+        "tr": "Qualification continuity check",
         "en": "Qualification continuity check"
       },
       "at": "06:00",
@@ -3590,7 +3593,7 @@
     "reject_rate_length_threshold_inch": {
       "module": "weld_log",
       "label": {
-        "tr": "Boy hesabına geçiş çapı",
+        "tr": "Diameter threshold for length-based reject rate",
         "en": "Diameter threshold for length-based reject rate"
       },
       "type": "number",
@@ -3600,7 +3603,7 @@
     "rt_reject_rate_target_percent": {
       "module": "weld_log",
       "label": {
-        "tr": "RT ret oranı hedefi",
+        "tr": "RT reject rate target",
         "en": "RT reject rate target"
       },
       "type": "number",
@@ -3610,7 +3613,7 @@
     "penalty_welds_per_reject": {
       "module": "weld_log",
       "label": {
-        "tr": "Ret başına ceza kaynağı",
+        "tr": "Penalty welds per reject",
         "en": "Penalty welds per reject"
       },
       "type": "integer",
@@ -3619,7 +3622,7 @@
     "welder_first_rt_count": {
       "module": "weld_log",
       "label": {
-        "tr": "Kaynakçı üretim RT'si kaynak sayısı",
+        "tr": "Welder first production welds for RT",
         "en": "Welder first production welds for RT"
       },
       "type": "integer",
@@ -3628,7 +3631,7 @@
     "welder_first_rt_percent": {
       "module": "weld_log",
       "label": {
-        "tr": "Kaynakçı üretim RT yüzdesi",
+        "tr": "Welder first production RT percent",
         "en": "Welder first production RT percent"
       },
       "type": "number",
@@ -3638,7 +3641,7 @@
     "continuity_days": {
       "module": "weld_log",
       "label": {
-        "tr": "Süreklilik sınırı (gün)",
+        "tr": "Continuity limit (days)",
         "en": "Continuity limit (days)"
       },
       "type": "integer",
@@ -3652,8 +3655,8 @@
     "check_mode_welder_active": {
       "module": "weld_log",
       "label": {
-        "tr": "Denetim: kaynakçı aktif ve saha numarası var",
-        "en": "Check: welder active with site number"
+        "tr": "Check: welder active",
+        "en": "Check: welder active"
       },
       "type": "choice",
       "options": "check_modes",
@@ -3662,7 +3665,7 @@
     "check_mode_qualification_valid": {
       "module": "weld_log",
       "label": {
-        "tr": "Denetim: yeterlilik geçerli",
+        "tr": "Check: qualification valid",
         "en": "Check: qualification valid"
       },
       "type": "choice",
@@ -3672,7 +3675,7 @@
     "check_mode_scope_process": {
       "module": "weld_log",
       "label": {
-        "tr": "Denetim: yöntem, malzeme grubu, pozisyon kapsamda",
+        "tr": "Check: process, material group, position in scope",
         "en": "Check: process, material group, position in scope"
       },
       "type": "choice",
@@ -3682,7 +3685,7 @@
     "check_mode_scope_size": {
       "module": "weld_log",
       "label": {
-        "tr": "Denetim: kalınlık ve çap kapsamda",
+        "tr": "Check: thickness and diameter in scope",
         "en": "Check: thickness and diameter in scope"
       },
       "type": "choice",
@@ -3692,7 +3695,7 @@
     "check_mode_wps_approved": {
       "module": "weld_log",
       "label": {
-        "tr": "Denetim: WPS onaylı ve PQR'a bağlı",
+        "tr": "Check: WPS approved and supported by PQR",
         "en": "Check: WPS approved and supported by PQR"
       },
       "type": "choice",
@@ -3702,7 +3705,7 @@
     "check_mode_welder_wps": {
       "module": "weld_log",
       "label": {
-        "tr": "Denetim: kaynakçı bu WPS için nitelikli",
+        "tr": "Check: welder qualified for this WPS",
         "en": "Check: welder qualified for this WPS"
       },
       "type": "choice",
@@ -3712,7 +3715,7 @@
     "check_mode_expiry_soon": {
       "module": "weld_log",
       "label": {
-        "tr": "Denetim: yeterlilik bitişi yakın",
+        "tr": "Check: qualification expiring soon",
         "en": "Check: qualification expiring soon"
       },
       "type": "choice",
@@ -3722,7 +3725,7 @@
     "check_mode_other_company": {
       "module": "weld_log",
       "label": {
-        "tr": "Denetim: kaynakçı başka firmada",
+        "tr": "Check: welder registered to another company",
         "en": "Check: welder registered to another company"
       },
       "type": "choice",

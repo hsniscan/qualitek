@@ -20,6 +20,12 @@ import {
 } from './support.ts'
 
 const REAL = readRealDefinition()
+/** The packages hide no field from a role that sees every record: here the nationality of a welder is. */
+const CLOSED = ['client_qc', 'read_only', 'subcon_quality'].reduce(
+  (from: JsonObject, id) =>
+    edit(from, { at: ['roles', id, 'hidden_fields'], set: { welder: ['nationality'] } }),
+  REAL,
+)
 const change = (role: string, more: object, from: JsonObject): RoleChange => ({
   kind: 'grants',
   role,
@@ -37,16 +43,16 @@ describe('fields that open', () => {
     })
 
   it('with a record type the role did not read', () => {
-    const { modules, records } = roleOf(REAL, 'client_commissioning')
+    const { modules, records } = roleOf(CLOSED, 'client_commissioning')
     const more = {
       modules: [...(modules as string[]), 'welding_resources'],
       records: { ...(records as object), welder: ['read'] },
     }
-    expect(opens(change('client_commissioning', more, REAL), REAL)).toEqual({
-      welder: ['id_document'],
+    expect(opens(change('client_commissioning', more, CLOSED), CLOSED)).toEqual({
+      welder: ['nationality'],
     })
-    const hidden = { ...more, hidden_fields: { welder: ['id_document'] } }
-    expect(opens(change('client_commissioning', hidden, REAL), REAL)).toEqual({})
+    const hidden = { ...more, hidden_fields: { welder: ['nationality'] } }
+    expect(opens(change('client_commissioning', hidden, CLOSED), CLOSED)).toEqual({})
   })
 
   it('with the module alone', () => {
@@ -111,12 +117,12 @@ describe('fields that open', () => {
     // each of the two reaches records the other does not
     expect(scope('own', 'assigned')).toEqual(seen)
     expect(scope('all', 'own')).toEqual({})
-    // the document of a welder: of every company, where it was of its own; hidden it stays hidden
+    // the nationality of a welder: of every company, where it was of its own; hidden it stays hidden
     const all = (from: JsonObject): FieldsByType =>
       opens(change('subcon_quality', { party_scope: 'all' }, from), from)
-    const shown = edit(REAL, { at: ['roles', 'subcon_quality', 'hidden_fields'], remove: true })
-    expect(all(shown)).toEqual({ welder: ['id_document'] })
-    expect(all(REAL)).toEqual({})
+    const shown = edit(CLOSED, { at: ['roles', 'subcon_quality', 'hidden_fields'], remove: true })
+    expect(all(shown)).toEqual({ welder: ['nationality'] })
+    expect(all(CLOSED)).toEqual({})
   })
 
   it('by part when the role saw the rest of the container', () => {
