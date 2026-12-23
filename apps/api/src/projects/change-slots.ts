@@ -10,8 +10,8 @@
 //
 // A slot is given before anybody knows whether the person may do what they ask: that question needs
 // a connection. So what one person can do to the others is bounded here. A person has one change
-// under way and a queue of their own, all keys together, and a free slot goes to whoever was let in
-// longest ago. Otherwise somebody who is about to be taken out of a project could keep its queue
+// under way and a queue of their own, all keys together, and people take turns: a change that waits
+// is passed by every other person at most once. Otherwise somebody who is about to be taken out of a project could keep its queue
 // full, with requests that are all refused in the end, and never be taken out. There is no limit
 // for all people together: it would be one more queue that a few of them can fill for the rest.
 //
@@ -58,6 +58,8 @@ export class NestedSlotError extends Error {
 const inSlot = new AsyncLocalStorage<true>()
 
 interface Waiter extends ChangeOf {
+  /** How many had been let in when it came. */
+  readonly came: number
   readonly enter: () => void
 }
 
@@ -75,9 +77,14 @@ export function createChangeSlots(limits: Partial<ChangeSlotLimits> = {}): Chang
     !running.some((r) => r.key === key || r.person === person)
   const waitingOf = (person: string): number => waiting.filter((w) => w.person === person).length
 
-  /** Of those who may run: who was never let in, then who was longest ago; then the oldest. */
+  /**
+   * Of those who may run: whose turn is longest ago, then the oldest. For somebody who has nothing
+   * else here that is the moment they came, just before whoever was let in last. Not "never": people
+   * who come again and again with one change each would then always be first, and somebody's second
+   * change would never have its turn.
+   */
   const nextWaiter = (): Waiter | undefined => {
-    const since = ({ person }: ChangeOf): number => lastEntry.get(person) ?? 0
+    const since = ({ person, came }: Waiter): number => lastEntry.get(person) ?? came - 0.5
     return waiting.filter(mayRun).toSorted((a, b) => since(a) - since(b))[0]
   }
 
@@ -93,7 +100,7 @@ export function createChangeSlots(limits: Partial<ChangeSlotLimits> = {}): Chang
     }
   }
 
-  /** Somebody of whom nothing is left here is new when they come again. */
+  /** Somebody of whom nothing is left here is new when they come again; or they would add up. */
   const forget = (person: string): void => {
     if (waitingOf(person) === 0 && !running.some((r) => r.person === person)) {
       lastEntry.delete(person)
@@ -111,6 +118,7 @@ export function createChangeSlots(limits: Partial<ChangeSlotLimits> = {}): Chang
       }
       const waiter: Waiter = {
         ...of,
+        came: entries,
         enter: () => {
           clearTimeout(timer)
           resolve(() => {

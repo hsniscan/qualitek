@@ -190,8 +190,10 @@ describe('thirty requests for one locked project', () => {
     })
     expect(await changes.theirs).toBe(200)
     const answers = await Promise.all(changes.sent)
-    // Behind the change that was under way, before the twenty that had come earlier.
-    expect(done.indexOf('the colleague')).toBe(1)
+    // Everybody else goes before a change that waits at most once. The turn of the person with the
+    // thirty was before the other company's, so theirs is longer ago than the colleague's coming:
+    // the change that was under way, one more, then the colleague, before nineteen that came earlier.
+    expect(done.indexOf('the colleague')).toBe(2)
     expect(counted(answers.map((res) => res.status))).toEqual({ 200: room, 503: 30 - room })
     const away = answers.find((res) => res.status === 503)
     expect(away?.headers.get('retry-after')).toBe('1')
@@ -251,6 +253,42 @@ describe('somebody who does not want to be taken out', () => {
       expect(row?.active).toBe(false)
     },
   )
+})
+
+describe('two colleagues who change one project without a pause, one change at a time', () => {
+  it('the owner sends three at once, the last takes somebody out: all three are made', async () => {
+    // Not made within this time: they were passed by again and again.
+    const changes = createChangeSlots({ waitMs: 30_000 })
+    const pool = harness().extraPool({ connectTimeoutMs: 60_000 })
+    const app = trialApp(harness(), { pool, changes })
+    const place = await peopledProject(app)
+    const partyId = await newParty(place)
+    const join = (role: string): Promise<Person> =>
+      newMember(app, harness().db, place, { roleKeys: [role], partyId })
+    const leads = [await join('sample_lead'), await join('sample_lead')]
+    const memberId = await memberIdOf(place, (await join('sample_viewer')).user)
+    const statuses: number[] = []
+    let on = true
+    const going = leads.map(async ({ user }) => {
+      while (on) statuses.push((await rename(app, { ...place, user }, partyId)).status)
+    })
+    try {
+      await until('both under way', () => statuses.length >= 4)
+      const answers = await Promise.all([
+        rename(app, place, partyId),
+        rename(app, place, partyId),
+        call(app, `/api/projects/${place.projectId}/members/deactivate`, {
+          body: { memberId },
+          cookie: place.user.cookie,
+        }),
+      ])
+      expect(answers.map((res) => res.status)).toEqual([200, 200, 200])
+    } finally {
+      on = false
+      await Promise.all(going)
+    }
+    expect(Object.keys(counted(statuses))).toEqual(['200'])
+  })
 })
 
 describe('changes and writes without a pause', () => {

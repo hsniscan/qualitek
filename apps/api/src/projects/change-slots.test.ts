@@ -146,16 +146,58 @@ describe('createChangeSlots', () => {
     expect(order).toEqual(['me', 'you', 'her', 'me', 'you', 'her', 'me', 'me', 'me'])
   })
 
-  it('a person of whom nothing is left here is new when they come again', async () => {
+  it('two people who come again and again with one change each: the three of a third all get in', async () => {
+    const slots = createChangeSlots()
+    const order: string[] = []
+    const change = (person: string): Promise<void> =>
+      slots.run({ key: 'a', person }, () => {
+        order.push(person)
+        return Promise.resolve()
+      })
+    let on = true
+    const again = async (person: string): Promise<void> => {
+      // Enough for them to be passed over for ever; then the test fails instead of never ending.
+      while (on && order.length < 200) await change(person)
+    }
+    const others = [again('you'), again('her')]
+    await Promise.all(['me', 'me', 'me'].map(change))
+    on = false
+    await Promise.all(others)
+    // Each of the three was passed by each of the two at most once.
+    const mine = order.flatMap((person, i) => (person === 'me' ? [i] : []))
+    expect(mine).toHaveLength(3)
+    expect(mine.map((at, i) => at - (mine[i - 1] ?? -1) - 1).filter((n) => n > 2)).toEqual([])
+  })
+
+  it('a person of whom nothing is left here is new when they come again: behind who was there', async () => {
     const slots = createChangeSlots({ slots: 1 })
     await quick(slots, 'a', 'me')
-    const [first, mine, other] = [start(slots, 'x'), start(slots, 'a', 'me'), start(slots, 'a')]
+    const [first, other, mine] = [start(slots, 'x'), start(slots, 'a'), start(slots, 'a', 'me')]
     first.end()
     await first.result
     await settled()
-    expect(which([mine, other])).toEqual([true, false])
-    for (const change of [mine, other]) change.end()
-    await Promise.all([mine.result, other.result])
+    expect(which([other, mine])).toEqual([true, false])
+    for (const change of [other, mine]) change.end()
+    await Promise.all([other.result, mine.result])
+  })
+
+  it('the same when their last change was not made but given up', async () => {
+    const slots = createChangeSlots({ slots: 1 })
+    const [mine, late] = [start(slots, 'a', 'me'), start(slots, 'a', 'me')]
+    const refused = isRefused(late.result)
+    const long = start(slots, 'x')
+    mine.end()
+    await mine.result
+    await vi.advanceTimersByTimeAsync(CHANGE_SLOTS.waitMs)
+    await refused
+    expect([long.runs(), late.runs()]).toEqual([true, false])
+    const [other, again] = [start(slots, 'a'), start(slots, 'a', 'me')]
+    long.end()
+    await long.result
+    await settled()
+    expect(which([other, again])).toEqual([true, false])
+    for (const change of [other, again]) change.end()
+    await Promise.all([other.result, again.result])
   })
 
   it('a wait has an end, and nothing ran; the place in the queue is free again', async () => {
