@@ -112,15 +112,17 @@ describe('record_link soft delete (D1)', () => {
     })
   })
 
-  it('the two direction indexes cover live links only', async () => {
+  it('the two direction indexes cover live links only, the third is the target of the history (0026)', async () => {
     const r = await owner.query<{ indexname: string; indexdef: string }>(
       `select indexname, indexdef from pg_indexes
         where tablename = 'record_link' and indexname <> 'record_link_pkey' order by indexname`,
     )
     expect(r.rows.map((row) => row.indexname)).toEqual([
       'record_link_from_field',
+      'record_link_id_project_id_key',
       'record_link_to_field',
     ])
-    for (const row of r.rows) expect(row.indexdef).toMatch(/WHERE \(deleted_at IS NULL\)$/)
+    const directions = r.rows.filter((row) => row.indexname.endsWith('_field'))
+    for (const row of directions) expect(row.indexdef).toMatch(/WHERE \(deleted_at IS NULL\)$/)
   })
 })

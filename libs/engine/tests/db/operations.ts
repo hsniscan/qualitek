@@ -37,11 +37,11 @@ export async function addOperations(
     ],
   )
   const changes = all.flatMap(({ id, changes: records }) =>
-    records.flatMap((r) => ['note', 'cost'].map((path) => [id, r.id, path])),
+    records.flatMap((r) => ['note', 'cost'].map((path) => [id, r.id, r.type, path])),
   )
   await owner.query(
-    `insert into record_change (account_id, project_id, created_by, operation_id, record_id, path)
-     select $1, $2, $3, * from unnest($4::uuid[], $5::uuid[], $6::text[])`,
-    [...place, ...[0, 1, 2].map((i) => changes.map((change) => change[i]))],
+    `insert into record_change (account_id, project_id, created_by, operation_id, record_id, record_type, path)
+     select $1, $2, $3, * from unnest($4::uuid[], $5::uuid[], $6::text[], $7::text[])`,
+    [...place, ...[0, 1, 2, 3].map((i) => changes.map((change) => change[i]))],
   )
 }

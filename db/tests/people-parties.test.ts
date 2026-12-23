@@ -320,6 +320,7 @@ describe('app_party_update', () => {
       )
       expect(r.rows).toEqual([
         { child: 'invitation', column: 'party_id' },
+        { child: 'operation', column: 'actor_party_id' },
         { child: 'project_member', column: 'party_id' },
         { child: 'record', column: 'created_party_id' },
         { child: 'record', column: 'party_id' },

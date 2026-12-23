@@ -37,7 +37,7 @@ async function insert(table: string, overrides: Row): Promise<string> {
 const refused = { ok: false, code: PG.insufficientPrivilege }
 
 describe('operation', () => {
-  it('kind, actor_id, started_at, reverts_operation_id and source_ref cannot be rewritten', async () => {
+  it('kind, actor_id, started_at, reverts_operation_id, source_ref, request_id and actor_party_id cannot be rewritten', async () => {
     await asTenant(async () => {
       const id = tenant.operationId
       for (const [sql, values] of [
@@ -46,6 +46,9 @@ describe('operation', () => {
         [`update operation set started_at = now() - interval '1 day' where id = $1`, [id]],
         ['update operation set reverts_operation_id = id where id = $1', [id]],
         [`update operation set source_ref = 'other' where id = $1`, [id]],
+        ['update operation set request_id = id where id = $1', [id]],
+        ['update operation set actor_party_id = $2 where id = $1', [id, tenant.partyId]],
+        ['update operation set actor_party_id = null where id = $1', [id]],
       ] as const) {
         expect(await attempt(app, sql, values), sql).toMatchObject(refused)
       }
@@ -156,7 +159,9 @@ describe('history tables take no UPDATE at all', () => {
         ['record_key_history', 'old_key'],
         ['state_history', 'note'],
         ['state_history', 'step_instance_id'],
-        ['record_change', 'path'],
+        ...['path', 'record_type', 'item', 'link_id', 'by_engine', 'old_value', 'new_value'].map(
+          (column) => ['record_change', column] as const,
+        ),
       ] as const) {
         const outcome = await attempt(
           app,
@@ -181,6 +186,8 @@ describe('rows are not repointed (L3)', () => {
         ],
         ['update step_point set party_id = party_id where id = $1', [r['step_point']]],
         ['update record_row set record_id = $2 where id = $1', [r['record_row'], tenant.recordId]],
+        [`update record_row set row_key = 'other' where id = $1`, [r['record_row']]],
+        [`update record_row set field = 'other_rows' where id = $1`, [r['record_row']]],
         ['update record_link set from_id = $2 where id = $1', [r['record_link'], tenant.recordId]],
         ['update record_link set to_id = $2 where id = $1', [r['record_link'], tenant.recordId]],
         [`update record_link set field = 'other_link' where id = $1`, [r['record_link']]],

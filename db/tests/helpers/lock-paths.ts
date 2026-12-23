@@ -52,6 +52,7 @@ import {
   writeChange,
   writeUndo,
 } from './role-change.ts'
+import { lockRecords } from './records.ts'
 import { insertRow } from './seed.ts'
 import { ACTING_ROLES, SUBMITTED_AT, freshStep } from './steps.ts'
 
@@ -154,7 +155,7 @@ const onAccount = (name: string, outcome: string, act: LockPath['act']): LockPat
 export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
   'a record is written': {
     scope: 'record',
-    functions: [],
+    functions: ['app_lock_records'],
     act: async (c, { at }, scope) => {
       const definition = scope?.locked?.definitionVersionId
       if (typeof definition !== 'string') return 'no definition under the lock'
@@ -165,7 +166,9 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
         actor_id: at.boss.id,
         created_by: at.boss.id,
       })
-      await writeRecord(c, at.boss, at, definition)
+      const record = await writeRecord(c, at.boss, at, definition)
+      // The locks of the records come after the project's and ask for nothing above them.
+      if ((await lockRecords(c, [[record, 'update']], true)) !== 1) return 'not locked'
       return 'written'
     },
     outcome: 'written',

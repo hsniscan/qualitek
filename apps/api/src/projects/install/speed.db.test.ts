@@ -159,9 +159,9 @@ async function fillAnotherProject(own: OwnedProject): Promise<void> {
     )
     // One change per operation, spread over the records.
     await run(
-      `insert into record_change (account_id, project_id, operation_id, record_id, path, new_value,
-                                  created_by)
-       select $1, $2, o.id, r.id, 'sample_field', '1', $3
+      `insert into record_change (account_id, project_id, operation_id, record_id, record_type,
+                                  path, new_value, created_by)
+       select $1, $2, o.id, r.id, 'sample_type', 'sample_field', '1', $3
          from (select id, row_number() over () % 2000 as n from operation where project_id = $2) o
          join (select id, row_number() over () % 2000 as n from record where project_id = $2) r
            on r.n = o.n`,

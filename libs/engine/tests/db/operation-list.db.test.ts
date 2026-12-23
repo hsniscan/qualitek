@@ -124,15 +124,16 @@ describe('who sees which operation', () => {
       { id: idAt(1), kind: 'definition_change', changes: [] },
       { id: idAt(2), kind: 'revert', changes: [], reverts: idAt(1) },
       { id: idAt(3), kind: 'edit', changes: [ours] },
+      { id: idAt(4), kind: 'definition_change', changes: [] },
       // an undo that says it undoes a definition is one, whatever it changed
-      { id: idAt(4), kind: 'revert', changes: [ours], reverts: idAt(1) },
+      { id: idAt(5), kind: 'revert', changes: [ours], reverts: idAt(4) },
     ])
     const near = access(['near'], { partyId: us })
     expect(ids(await list(world, near))).toEqual([idAt(3)])
     const viewer = { ...near, definition: 'view' } as const
-    expect(ids(await list(world, viewer))).toEqual([4, 3, 2, 1].map(idAt))
+    expect(ids(await list(world, viewer))).toEqual([5, 4, 3, 2, 1].map(idAt))
     const boss = effectiveAccess(COMPILED, person([], { accountOwner: true, isMember: false }))
-    expect(ids(await list(world, boss))).toEqual([4, 3, 2, 1].map(idAt))
+    expect(ids(await list(world, boss))).toEqual([5, 4, 3, 2, 1].map(idAt))
   })
 
   it.each([

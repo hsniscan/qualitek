@@ -120,6 +120,18 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
     'Projenin sıra kilidinin anahtarı: kayıt yazan kapsam kilidi kendisi ister, anahtar tek yerde ' +
     'hesaplanır; SECURITY DEFINER değil, tablo okumaz, kilit almaz, proje var mı söylemez ' +
     '(karar 0018).',
+  'app_lock_records(p_record_ids uuid[], p_strengths text[], p_wait boolean)':
+    'Kayıt satırlarını tek kimlik sırasında, istenen güçle kilitler, kaç satır olduğunu söyler; ' +
+    'SECURITY DEFINER değil: çağıranın kapsamında görmediği satırı kilitlemez ve saymaz (karar ' +
+    '0019).',
+  'app_project_person_names(p_user_ids uuid[])':
+    'Kişi adları: yalnız kapsamdaki projenin ya da firma hesabının üyesi olan ya da olmuş kişiler; ' +
+    'e-posta döndürmez, en çok 1.000 kimlik; oturum özeti almaz, kapsam ayarı yoksa hata verir ' +
+    '(karar 0019).',
+  'qualitek_fold(p_value text)':
+    'Anahtarların karşılaştırma yazımı; SECURITY DEFINER değil, tablo okumaz. record.key_match ' +
+    'sütununu üretir ve PostgreSQL üretilen sütundaki işlevin EXECUTE yetkisini yazan rolde arar ' +
+    '(karar 0019).',
   'qualitek_label_ok(p_value text, p_max integer)':
     'Ad kuralı; SECURITY DEFINER değil, tablo okumaz, yalnız argümanına bakar. account, project ' +
     've party ad CHECK kısıtları onu çağırır ve PostgreSQL kısıttaki işlevin EXECUTE yetkisini ' +
