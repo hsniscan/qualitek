@@ -1,0 +1,15 @@
+// Every writing route inside a project with a body it accepts, by its path after the project. A new
+// route is added here; busy.test.ts and trash.db.test.ts fail for one that is missing.
+import { INVITATION, PARTY, WRITES } from './people.ts'
+
+export const PROJECT_BODIES: Readonly<Record<string, object>> = {
+  ...Object.fromEntries(Object.values(WRITES).map(({ path, body }) => [path, body])),
+  '/install': { id: INVITATION, packages: ['base'] },
+  '/install/revert': { id: INVITATION, installId: PARTY },
+  // Asking for the effect and confirming it are the same route: both need a slot.
+  '/roles/change': {
+    ...{ id: INVITATION, baseVersionId: PARTY, confirmed: null },
+    change: { kind: 'rename', role: 'clerk', label: { tr: 'Masa', en: 'Desk' } },
+  },
+  '/roles/revert': { id: INVITATION, patchId: PARTY, confirmed: null },
+}

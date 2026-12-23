@@ -28,6 +28,7 @@ afterEach(() => {
 const ready = (...names: readonly string[]): AccountsState => ({
   kind: 'ready',
   canCreateAccount: true,
+  deletedProjects: [],
   accounts: names.map((name) => ({ ...account({ name }), projects: [] })),
 })
 

@@ -1,6 +1,6 @@
 import type { AccountPeople, AccountPerson } from '../api/account-people-client.ts'
 import type { Locale, Translate } from '../messages.ts'
-import { activeProjects, groupsOf } from '../people/account-facts.ts'
+import { groupsOf, openProjects } from '../people/account-facts.ts'
 import { labelText } from '../ui/show.ts'
 
 // What the page of a company account says about its people: the first few, one line each.
@@ -20,6 +20,18 @@ export function firstPeople(people: AccountPeople): FirstPeople {
   return { shown: all.slice(0, SHOWN), more: Math.max(0, all.length - SHOWN) }
 }
 
+/** Who a project is closed to when it is deleted: the people in it now and the parties they are of. */
+export function crowdOf(
+  { people }: AccountPeople,
+  projectId: string,
+): { readonly people: number; readonly parties: number } {
+  const places = people.flatMap(({ projects }) =>
+    projects.filter(({ id, active }) => id === projectId && active),
+  )
+  const parties = new Set(places.flatMap(({ party }) => (party === null ? [] : [party.id])))
+  return { people: places.length, parties: parties.size }
+}
+
 export interface PersonFacts {
   /** What they are: owner, or their roles; '' for somebody without a role. */
   readonly roles: string
@@ -30,7 +42,7 @@ export function personFacts(person: AccountPerson, t: Translate, locale: Locale)
   if (person.isOwner) {
     return { roles: t('account_role_owner'), where: t('account_page_all_projects') }
   }
-  const projects = activeProjects(person)
+  const projects = openProjects(person)
   const labels = projects.flatMap(({ roles }) =>
     roles.map(({ key, label }) => labelText(label, locale, key)),
   )

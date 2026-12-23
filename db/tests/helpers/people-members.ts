@@ -103,6 +103,7 @@ export interface PersonProject {
   readonly id: string
   readonly name: string
   readonly active: boolean
+  readonly deleted: boolean
   readonly party: { readonly id: string; readonly name: string; readonly kind: string } | null
   readonly roles: readonly { readonly key: string; readonly label: unknown }[]
   readonly sole_manager: boolean

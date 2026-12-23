@@ -228,6 +228,15 @@ const tr = {
     'Rol bu haliyle kaydedilemiyor: bir adımda görevli olan rolün o adımdaki kaydı görmesi gerekir ya da rolün alanları birbiriyle uyuşmuyor.',
   error_role_change_limit_reached:
     'Bu projede bir günde yapılabilecek rol değişikliği sayısına ulaşıldı. Yarın yeniden deneyin. Son değişikliği yine geri alabilirsiniz.',
+  error_name_mismatch: 'Yazdığınız ad projenin adıyla aynı değil. Proje silinmedi.',
+  error_project_restore_expired:
+    'Bu projeyi geri açma süresi doldu; kalıcı olarak silinecek ya da silindi.',
+  error_trash_full:
+    'Bu firma hesabında kısa sürede çok proje silindiği için şimdi yeni proje açılamıyor. Silinen bir projeyi geri açabilirsiniz.',
+  error_trash_full_one:
+    'Bu firma hesabında kısa sürede çok proje silindiği için şimdi yeni proje açılamıyor. {days} gün sonra yeniden deneyin ya da silinen bir projeyi geri açın.',
+  error_trash_full_other:
+    'Bu firma hesabında kısa sürede çok proje silindiği için şimdi yeni proje açılamıyor. {days} gün sonra yeniden deneyin ya da silinen bir projeyi geri açın.',
   error_network_error: 'Sunucuya ulaşılamadı. Bağlantınızı denetleyip yeniden deneyin.',
   error_unknown_error: 'Sunucudan beklenmeyen bir yanıt geldi. Yeniden deneyin.',
 
@@ -514,6 +523,16 @@ const en: Readonly<Record<MessageKey, string>> = {
     'The role cannot be saved like this: a role with a duty in a step must see the record of that step, or the fields of the role do not go together.',
   error_role_change_limit_reached:
     'This project has reached the number of role changes for one day. Try again tomorrow. You can still undo the last change.',
+  error_name_mismatch:
+    'What you typed is not the name of the project. The project was not deleted.',
+  error_project_restore_expired:
+    'The time to restore this project has passed; it will be or has been deleted for good.',
+  error_trash_full:
+    'Many projects were deleted in this company account in a short time, so no new one can be created now. You can restore a deleted project.',
+  error_trash_full_one:
+    'Many projects were deleted in this company account in a short time, so no new one can be created now. Try again in {days} day, or restore a deleted project.',
+  error_trash_full_other:
+    'Many projects were deleted in this company account in a short time, so no new one can be created now. Try again in {days} days, or restore a deleted project.',
   error_network_error: 'Cannot reach the server. Check your connection and try again.',
   error_unknown_error: 'The server sent an unexpected response. Try again.',
 

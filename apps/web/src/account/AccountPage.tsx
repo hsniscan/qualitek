@@ -1,18 +1,27 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import type { AccountPeopleClient } from '../api/account-people-client.ts'
 import type { AuthUser } from '../api/auth-client.ts'
-import type { Account } from '../api/projects-client.ts'
+import type { Account, DeletedProject } from '../api/projects-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
 import type { Translate } from '../messages.ts'
+import { useLoaded } from '../people/use-loaded.ts'
 import { markAccountLoaded } from '../perf.ts'
-import { ACCOUNT_STATUS } from '../projects/labels.ts'
 import { BackLink } from '../projects/BackLink.tsx'
+import { DeletedProjects, TrashMessages } from '../projects/DeletedProjects.tsx'
+import { ACCOUNT_STATUS } from '../projects/labels.ts'
 import { useAccount } from '../projects/use-account.ts'
 import type { AccountsStore } from '../projects/use-accounts.ts'
+import {
+  DELETED_HEADING,
+  useProjectTrash,
+  type TrashClient,
+} from '../projects/use-project-trash.ts'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { LoadError, PageHeader, Placeholder, StatusTag } from '../ui/parts.tsx'
+import { SectionCard } from '../ui/SectionCard.tsx'
 import { AccountPeopleSection } from './AccountPeopleSection.tsx'
 import { AccountProjects } from './AccountProjects.tsx'
+import { DeleteProjectDialog } from './DeleteProjectDialog.tsx'
 
 /** A malformed id, a missing company account and one this person does not own look the same. */
 export function AccountNotFound({ t }: { readonly t: Translate }): ReactElement {
@@ -30,6 +39,7 @@ export interface AccountPageProps {
   /** The person signed in; their locale is the interface language. */
   readonly user: AuthUser
   readonly client: AccountPeopleClient
+  readonly projects: TrashClient
   readonly store: AccountsStore
   readonly accountId: string
 }
@@ -52,27 +62,49 @@ export function AccountPage(props: AccountPageProps): ReactElement {
   const owned = !closed && account?.role === 'owner' ? account : null
   useDocumentTitle(documentTitle(t, owned?.name ?? t('company_account_label')))
 
-  if (owned !== null) return <OwnedAccount {...props} account={owned} onClosed={onClosed} />
+  if (state.kind === 'error') {
+    // Also after a project was deleted or opened again: what was here is known to be out of date.
+    return (
+      <>
+        <BackLink t={t} top />
+        <LoadError t={t} error={state.error} onRetry={reload} />
+      </>
+    )
+  }
+  if (owned !== null) {
+    const all = state.kind === 'ready' ? state.deletedProjects : []
+    const deleted = all.filter((project) => project.accountId === accountId)
+    return <OwnedAccount {...props} {...{ account: owned, deleted, onClosed }} />
+  }
   if (closed || account !== undefined) return <AccountNotFound t={t} />
   return (
     <>
       <BackLink t={t} top />
-      {state.kind === 'error' ? (
-        <LoadError t={t} error={state.error} onRetry={reload} />
-      ) : (
-        <Placeholder t={t} className="page-placeholder" />
-      )}
+      <Placeholder t={t} className="page-placeholder" />
     </>
   )
 }
 
 interface OwnedAccountProps extends AccountPageProps {
   readonly account: Account
+  readonly deleted: readonly DeletedProject[]
   readonly onClosed: () => void
 }
 
-function OwnedAccount({ t, user, client, account, onClosed }: OwnedAccountProps): ReactElement {
+function OwnedAccount(props: OwnedAccountProps): ReactElement {
+  const { t, user, client, projects, store, account, deleted, onClosed } = props
+  const { locale } = user
   const status = ACCOUNT_STATUS[account.status]
+  const load = useCallback(() => client.accountPeople(account.id), [client, account.id])
+  const { loaded, refresh, retry } = useLoaded(load)
+  // The people say which projects they are in: a deleted one is not one of them.
+  const onChanged = useCallback(() => {
+    void refresh({ keep: true })
+  }, [refresh])
+  const trash = useProjectTrash({ t, locale, client: projects, store, onChanged })
+  const { asked, ask } = trash
+  // Takes the focus once a project has gone there.
+  const deletedHeading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     markAccountLoaded()
   }, [])
@@ -88,14 +120,43 @@ function OwnedAccount({ t, user, client, account, onClosed }: OwnedAccountProps)
         }
       />
       <p className="people-of">{t('account_page_owner')}</p>
-      <AccountProjects t={t} account={account} />
+      <TrashMessages t={t} trash={trash} />
+      <AccountProjects t={t} account={account} onDelete={ask} />
       <AccountPeopleSection
         t={t}
-        locale={user.locale}
-        client={client}
+        locale={locale}
+        loaded={loaded}
+        onRetry={retry}
         account={account}
         onClosed={onClosed}
       />
+      {deleted.length === 0 ? null : (
+        <SectionCard
+          header="strip"
+          className="account-part"
+          headingId={DELETED_HEADING}
+          headingRef={deletedHeading}
+          title={t('deleted_projects_heading')}
+        >
+          <DeletedProjects {...{ t, locale, trash }} projects={deleted} withAccount={false} />
+        </SectionCard>
+      )}
+      {asked === null ? null : (
+        <DeleteProjectDialog
+          key={asked.id}
+          t={t}
+          locale={locale}
+          project={asked}
+          people={loaded.kind === 'ready' ? loaded.data : null}
+          pending={trash.action.pending}
+          onConfirm={(written) => {
+            trash.remove(account.id, asked, written)
+          }}
+          onCancel={() => {
+            ask(null)
+          }}
+        />
+      )}
     </>
   )
 }

@@ -51,6 +51,7 @@ const signedIn = (extra: Readonly<Record<string, Handler>> = {}): FakeApi =>
     'GET /api/auth/me': ok({ user }),
     'GET /api/projects': ok({
       canCreateAccount: true,
+      deletedProjects: [],
       accounts: [account({ projects: [projectSummary()] })],
     }),
     [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),
@@ -162,9 +163,14 @@ describe('the pages', () => {
     'are not linked from a company account someone is not the owner of: %s',
     async (role) => {
       const accounts = [account({ role, canCreateProject: false, projects: [projectSummary()] })]
-      await mountApp(signedIn({ 'GET /api/projects': ok({ canCreateAccount: true, accounts }) }), {
-        path: '/',
-      })
+      await mountApp(
+        signedIn({
+          'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts }),
+        }),
+        {
+          path: '/',
+        },
+      )
       expect(link(projectSummary().name)).toBeDefined()
       expect(link(tr.company_account_label)).toBeUndefined()
       expect(peopleLinks()).toEqual(['/invite'])
@@ -173,9 +179,14 @@ describe('the pages', () => {
 
   it('are linked from a suspended company account too: people can still be taken out', async () => {
     const accounts = [account({ status: 'suspended', canCreateProject: false })]
-    await mountApp(signedIn({ 'GET /api/projects': ok({ canCreateAccount: true, accounts }) }), {
-      path: '/',
-    })
+    await mountApp(
+      signedIn({
+        'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts }),
+      }),
+      {
+        path: '/',
+      },
+    )
     const toAccount = link(tr.company_account_label)
     if (toAccount === undefined) throw new Error('no way to the company account')
     await click(toAccount)

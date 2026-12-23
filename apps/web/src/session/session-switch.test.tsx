@@ -52,10 +52,12 @@ const userB = {
 const projectOfA = projectSummary({ id: PROJECT_1, name: 'Birinci Kişinin Sahası' })
 const listOfA = {
   canCreateAccount: true,
+  deletedProjects: [],
   accounts: [account({ id: ACCOUNT_A, name: 'Birinci Firma', projects: [projectOfA] })],
 }
 const listOfB = {
   canCreateAccount: true,
+  deletedProjects: [],
   accounts: [account({ id: ACCOUNT_B, name: 'İkinci Firma', projects: [] })],
 }
 

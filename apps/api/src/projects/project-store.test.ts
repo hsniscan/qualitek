@@ -1,7 +1,12 @@
 // Row mapping of the project store with a fake query function; the real functions are exercised
 // in the *.db.test.ts files.
 import { describe, expect, it } from 'vitest'
-import { createPgProjectStore, type Queryable } from './project-store.ts'
+import {
+  DELETE_FAILURES,
+  RESTORE_FAILURES,
+  createPgProjectStore,
+  type Queryable,
+} from './project-store.ts'
 
 function fakeDb(
   rows: readonly object[],
@@ -125,7 +130,8 @@ describe('createProject', () => {
     expect(db.calls).toEqual([
       {
         text:
-          'select outcome, project_id, name, code, timezone, status, created_at ' +
+          'select outcome, project_id, name, code, timezone, status, created_at, ' +
+          'retry_after_seconds ' +
           'from public.app_project_create($1, $2, $3, $4, $5, $6)',
         values: [KEY, P, A, 'Proje', null, 'UTC'],
       },
@@ -145,12 +151,21 @@ describe('createProject', () => {
     ).resolves.toEqual({ outcome })
   })
 
+  it('maps trash_full with the time after which there is room', async () => {
+    const db = fakeDb([{ ...emptyProjectRow('trash_full'), retry_after_seconds: 3600 }])
+    await expect(createPgProjectStore(db).createProject(projectArgs)).resolves.toEqual({
+      outcome: 'trash_full',
+      retryAfterSeconds: 3600,
+    })
+  })
+
   it.each([
     ['no row', []],
     ['an unknown outcome', [projectRow('done')]],
     ['an unknown status', [projectRow('created', { status: 'deleted' })]],
     ['a code that is not text', [projectRow('created', { code: 1 })]],
     ['another id than asked', [projectRow('created', { project_id: A })]],
+    ['no time with trash_full', [emptyProjectRow('trash_full')]],
   ])('throws on %s', async (_label, rows) => {
     await expect(createPgProjectStore(fakeDb(rows)).createProject(projectArgs)).rejects.toThrow(
       'app_project_create',
@@ -227,6 +242,89 @@ describe('myAccounts and myProjects', () => {
         ]),
       ).myProjects(KEY),
     ).rejects.toThrow('app_my_projects')
+  })
+})
+
+describe('deleting, opening again and the list of the deleted', () => {
+  const args = { tokenHash: KEY, accountId: A, projectId: P }
+  const until = new Date('2027-01-22T11:05:00.000Z')
+
+  it('calls app_project_delete with parameters only and passes the written name as it is', async () => {
+    const db = fakeDb([{ outcome: 'deleted', restore_until: until }])
+    const result = await createPgProjectStore(db).deleteProject({ ...args, name: ' Proje  Bir ' })
+    expect(result).toEqual({ outcome: 'deleted', restoreUntil: until })
+    expect(db.calls).toEqual([
+      {
+        text: 'select outcome, restore_until from public.app_project_delete($1, $2, $3, $4)',
+        values: [KEY, A, P, ' Proje  Bir '],
+      },
+    ])
+  })
+
+  it('calls app_project_restore with parameters only', async () => {
+    const db = fakeDb([{ outcome: 'restored', code_dropped: true }])
+    const result = await createPgProjectStore(db).restoreProject(args)
+    expect(result).toEqual({ outcome: 'restored', codeDropped: true })
+    expect(db.calls).toEqual([
+      {
+        text: 'select outcome, code_dropped from public.app_project_restore($1, $2, $3)',
+        values: [KEY, A, P],
+      },
+    ])
+  })
+
+  it.each(DELETE_FAILURES)('deleting maps %s', async (outcome) => {
+    const db = fakeDb([{ outcome, restore_until: null }])
+    const result = createPgProjectStore(db).deleteProject({ ...args, name: 'Proje' })
+    await expect(result).resolves.toEqual({ outcome })
+  })
+
+  it.each(RESTORE_FAILURES)('opening again maps %s', async (outcome) => {
+    const db = fakeDb([{ outcome, code_dropped: null }])
+    await expect(createPgProjectStore(db).restoreProject(args)).resolves.toEqual({ outcome })
+  })
+
+  it.each([
+    ['no row', []],
+    ['an unknown outcome', [{ outcome: 'gone', restore_until: until, code_dropped: false }]],
+    ['no time and no answer about the code', [{ outcome: 'deleted' }]],
+  ])('throws on %s, never guesses', async (_label, rows) => {
+    const store = createPgProjectStore(fakeDb(rows))
+    await expect(store.deleteProject({ ...args, name: 'Proje' })).rejects.toThrow(
+      'app_project_delete',
+    )
+    await expect(store.restoreProject(args)).rejects.toThrow('app_project_restore')
+  })
+
+  it('maps the deleted projects in the order of the database; a malformed row throws', async () => {
+    const row = {
+      project_id: P,
+      account_id: A,
+      account_name: 'Alfa',
+      name: 'Proje',
+      code: null,
+      timezone: 'UTC',
+      restore_until: until,
+      can_restore: false,
+    }
+    const db = fakeDb([row, { ...row, code: 'X', can_restore: true }])
+    const first = {
+      id: P,
+      accountId: A,
+      accountName: 'Alfa',
+      name: 'Proje',
+      code: null,
+      timezone: 'UTC',
+      restoreUntil: until,
+      canRestore: false,
+    }
+    await expect(createPgProjectStore(db).myDeletedProjects(KEY)).resolves.toEqual([
+      first,
+      { ...first, code: 'X', canRestore: true },
+    ])
+    expect(db.calls[0]?.values).toEqual([KEY])
+    const broken = createPgProjectStore(fakeDb([{ ...row, restore_until: null }]))
+    await expect(broken.myDeletedProjects(KEY)).rejects.toThrow('restore_until')
   })
 })
 

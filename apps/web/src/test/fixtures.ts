@@ -48,6 +48,31 @@ export const account = (overrides: Partial<AccountFixture> = {}): AccountFixture
   ...overrides,
 })
 
+export interface DeletedProjectFixture {
+  readonly id: string
+  readonly accountId: string
+  readonly accountName: string
+  readonly name: string
+  readonly code: string | null
+  readonly timezone: string
+  readonly restoreUntil: string
+  readonly canRestore: boolean
+}
+
+export const deletedProject = (
+  overrides: Partial<DeletedProjectFixture> = {},
+): DeletedProjectFixture => ({
+  id: PROJECT_2,
+  accountId: ACCOUNT_A,
+  accountName: 'Örnek Yapı',
+  name: 'Silinen Saha',
+  code: 'SS-01',
+  timezone: 'Europe/Istanbul',
+  restoreUntil: '2027-01-22T11:05:00.000Z',
+  canRestore: true,
+  ...overrides,
+})
+
 export interface InstalledPackageFixture {
   readonly id: string
   readonly version: string

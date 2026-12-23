@@ -62,7 +62,7 @@ const withFirstInstall =
 async function open(path: string, routes: Readonly<Record<string, Handler>>): Promise<FakeApi> {
   const api = fakeApi({
     'GET /api/auth/me': ok({ user }),
-    'GET /api/projects': ok({ canCreateAccount: true, accounts: [account()] }),
+    'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts: [account()] }),
     [`POST /api/accounts/${ACCOUNT_A}/projects`]: ok(
       { project: projectDetail({ setupPending: true }) },
       201,
@@ -199,7 +199,11 @@ describe('a second new project while the first is still being installed', () => 
 
     api.routes.set(
       'GET /api/projects',
-      ok({ canCreateAccount: true, accounts: [account({ projects: [projectSummary()] })] }),
+      ok({
+        canCreateAccount: true,
+        deletedProjects: [],
+        accounts: [account({ projects: [projectSummary()] })],
+      }),
     )
     await held.release(done)
 
@@ -220,6 +224,7 @@ describe('a second new project while the first is still being installed', () => 
       'GET /api/projects',
       ok({
         canCreateAccount: true,
+        deletedProjects: [],
         accounts: [account({ role: 'member', canCreateProject: false })],
       }),
     )

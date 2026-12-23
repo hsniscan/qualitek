@@ -35,7 +35,7 @@ const tr = messages.tr
 const getContainer = setupDom()
 const idOf = (n: number): string => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`
 const list = (...accounts: readonly AccountFixture[]): Handler =>
-  ok({ canCreateAccount: false, accounts })
+  ok({ canCreateAccount: false, deletedProjects: [], accounts })
 const withProjects = (count: number, first = 'Saha'): AccountFixture =>
   account({
     projects: Array.from({ length: count }, (_, n) =>

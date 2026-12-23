@@ -2,20 +2,40 @@ import type { ReactElement, RefObject } from 'react'
 import type { ApiError, ErrorCode, FieldError } from '../api/contract.ts'
 import { errorKey, fieldErrorKey, type MessageKey, type Translate } from '../messages.ts'
 
-const SECONDS_PER_MINUTE = 60
+const MINUTE = 60
+const DAY = 24 * 60 * MINUTE
 
 /** A form's own wording for a code whose general message would be vague there (limit_reached). */
 export type ErrorWording = Readonly<Partial<Record<ErrorCode, MessageKey>>>
 
+interface WaitText {
+  readonly one: MessageKey
+  readonly other: MessageKey
+  /** What is counted: the name in the text and how many seconds it has. */
+  readonly unit: 'minutes' | 'days'
+  readonly seconds: number
+}
+
 /** Refusals that may say how long to wait. */
-const WAIT_KEYS: Readonly<
-  Partial<Record<ErrorCode, { readonly one: MessageKey; readonly other: MessageKey }>>
-> = {
+const WAIT_KEYS: Readonly<Partial<Record<ErrorCode, WaitText>>> = {
   too_many_attempts: {
     one: 'error_too_many_attempts_one',
     other: 'error_too_many_attempts_other',
+    unit: 'minutes',
+    seconds: MINUTE,
   },
-  rate_limited: { one: 'error_rate_limited_one', other: 'error_rate_limited_other' },
+  rate_limited: {
+    one: 'error_rate_limited_one',
+    other: 'error_rate_limited_other',
+    unit: 'minutes',
+    seconds: MINUTE,
+  },
+  trash_full: {
+    one: 'error_trash_full_one',
+    other: 'error_trash_full_other',
+    unit: 'days',
+    seconds: DAY,
+  },
 }
 
 export function errorText(
@@ -25,8 +45,8 @@ export function errorText(
 ): string {
   const wait = WAIT_KEYS[error.code]
   if (wait !== undefined && error.retryAfterSeconds !== null) {
-    const minutes = Math.max(1, Math.ceil(error.retryAfterSeconds / SECONDS_PER_MINUTE))
-    return t(minutes === 1 ? wait.one : wait.other, { minutes })
+    const n = Math.max(1, Math.ceil(error.retryAfterSeconds / wait.seconds))
+    return t(n === 1 ? wait.one : wait.other, { [wait.unit]: n })
   }
   return t(wording[error.code] ?? errorKey(error.code))
 }

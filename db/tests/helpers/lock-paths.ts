@@ -12,7 +12,7 @@ import { runInProjectScope } from '../../src/scope.ts'
 import type { ProjectScope } from '../../src/scope.ts'
 import type { ScratchDatabase } from '../../src/testing/scratch.ts'
 import type { Kysely } from 'kysely'
-import { addProjectMember, projectCreate } from './accounts.ts'
+import { addProjectMember, projectCreate, projectDelete, projectRestore } from './accounts.ts'
 import type { User } from './accounts.ts'
 import {
   install,
@@ -357,6 +357,23 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
   'a project is opened': onAccount('app_project_create', 'created', (c, s) =>
     projectCreate(c, s.at.boss.token, s.at.accountId).then((r) => r.outcome),
   ),
+  'a project is deleted': {
+    ...onAccount('app_project_delete', 'deleted', (c, { at }) =>
+      projectDelete(c, at.boss.token, at.accountId, at.projectId).then((r) => r.outcome),
+    ),
+    project: 'no key update',
+    turn: 'exclusive',
+  },
+  // Deleted first in the same transaction: every path needs the project of the scene open.
+  'a deleted project is opened again': {
+    ...onAccount('app_project_restore', 'deleted restored', async (c, { at }) => {
+      const deleted = await projectDelete(c, at.boss.token, at.accountId, at.projectId)
+      const restored = await projectRestore(c, at.boss.token, at.accountId, at.projectId)
+      return `${deleted.outcome} ${restored.outcome}`
+    }),
+    project: 'no key update',
+    turn: 'exclusive',
+  },
 }
 
 /** One connection of the application role and the Kysely instance whose scopes run on it. */

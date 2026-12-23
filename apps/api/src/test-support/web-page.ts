@@ -12,11 +12,17 @@ import { createPeopleClient, type PeopleClient } from '../../../web/src/api/peop
 import { createRolesClient, type RolesClient } from '../../../web/src/api/roles-client.ts'
 import { createViewsClient, type ViewsClient } from '../../../web/src/api/views-client.ts'
 import { createRecordsClient, type RecordsClient } from '../../../web/src/api/records-client.ts'
-import { createProjectsClient, type ProjectView } from '../../../web/src/api/projects-client.ts'
+import {
+  createProjectsClient,
+  type ProjectsClient,
+  type ProjectView,
+} from '../../../web/src/api/projects-client.ts'
 import { call } from './fakes.ts'
 
+type ProjectCalls = Pick<ProjectsClient, 'list' | 'deleteProject' | 'restoreProject'>
+
 export interface Page
-  extends PeopleClient, InvitationsClient, RolesClient, ViewsClient, RecordsClient {
+  extends PeopleClient, InvitationsClient, RolesClient, ViewsClient, RecordsClient, ProjectCalls {
   readonly project: (projectId: string) => Promise<ApiResult<ProjectView>>
 }
 
@@ -28,12 +34,16 @@ export function pageOf<E extends Env>(app: Hono<E>, cookie: string): Page {
       ...(init?.body === undefined ? {} : { body: init.body as string }),
     })
   const api = createApiClient({ fetchFn })
+  const projects = createProjectsClient(api)
   return {
+    list: () => projects.list(),
+    deleteProject: (...args) => projects.deleteProject(...args),
+    restoreProject: (...args) => projects.restoreProject(...args),
     ...createPeopleClient(api),
     ...createInvitationsClient(api),
     ...createRolesClient(api),
     ...createViewsClient(api),
     ...createRecordsClient(api),
-    project: (projectId) => createProjectsClient(api).get(projectId),
+    project: (projectId) => projects.get(projectId),
   }
 }

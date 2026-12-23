@@ -149,7 +149,7 @@ describe('the panel', () => {
     await click(retry)
     expect(list.getAttribute('aria-expanded')).toBe('true')
     expect(document.activeElement).toBe(list)
-    await held.release(ok({ canCreateAccount: false, accounts: [] }))
+    await held.release(ok({ canCreateAccount: false, deletedProjects: [], accounts: [] }))
     expect(list.getAttribute('aria-expanded')).toBe('true')
   })
 

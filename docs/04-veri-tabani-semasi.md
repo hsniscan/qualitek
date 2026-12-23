@@ -44,7 +44,7 @@ Platform tabloları hesapları, kullanıcıları ve projeleri tutar. Bir kullan�
 | `auth_throttle` | `key_hash`, `window_started_at`, `attempts` | Kayıt ve yanlış giriş sayaçları; anahtar amaçla birlikte yeniden özetlenir |
 | `account_member` | `account_id`, `user_id`, `account_role`, `active`, `ended_at`, `ended_by` | Hesap rolü: sahip, proje yöneticisi, üye. Üyelik bitince satır pasif olur; `ended_at` ve `ended_by` ne zaman ve kimin bitirdiğini söyler. Pasif satır hiçbir yerde üyelik sayılmaz |
 | `account_member_event` | `seq`, `account_id`, `user_id`, `action`, `created_by` | Hesap üyeliğinin geçmişi, yalnız ekleme: kim (`created_by`), kimi (`user_id`), ne yaptı. `action`: sahip yapıldı, sahiplik kaldırıldı, firma hesabından çıkarıldı, geri alındı. Sıra `seq` ile okunur |
-| `project` | `account_id`, `name`, `code`, `timezone`, `current_definition_id`, `status`, `trash_days` | Proje; geçerli tanım sürümünü gösterir |
+| `project` | `account_id`, `name`, `code`, `timezone`, `current_definition_id`, `status`, `trash_days`, `deleted_at`, `deleted_by` | Proje; geçerli tanım sürümünü gösterir. `deleted_at` dolu proje silinmiştir: kimseye açılmaz, 720 saat içinde geri açılır (0028, karar 0026); `trash_days` bununla ilgili değildir |
 | `party` | `project_id`, `key`, `name`, `kind` | Projedeki firma: ana yüklenici, taşeron, işveren, üçüncü taraf. Geçerli kaynak bu tablodur (tanımdaki `project.parties` değil, karar 0013 §4). Ad projede benzersizdir; `key` kimlikten türer, anlam taşımaz |
 | `project_member` | `project_id`, `user_id`, `role_keys`, `party_id`, `active`, `activated_at` | Kullanıcının projedeki rolleri ve bağlı olduğu firma. `activated_at` şimdiki üyeliğin başladığı zamandır; pasif satır yeniden etkinleşince yenilenir |
 | `invitation` | `project_id`, `email` (gizlenince boş), `role_keys`, `party_id`, `token_hash`, `expires_at`, `accepted_at`, `accepted_by`, `revoked_at`, `revoked_by`, `email_hidden_at` | Projeye davet. Durum saklanmaz, sütunlardan hesaplanır: kabul edildi, geri çekildi, süresi doldu, açık. Projede bir adrese en çok bir kapanmamış davet olur; kapanmış satır donar, yalnız kabul edilmemiş davetin adresi sonradan gizlenebilir |
@@ -227,6 +227,7 @@ Her yazma bir işleme bağlıdır ve her alan değişikliği eski ve yeni değer
 - **Sıra `seq` iledir, saatle değil.** Bir kaydın değişiklikleri kaydın satır kilidi altında yazılır; `seq` aralarındaki kesin sıradır ve sunucunun saati geri alınsa da değişmez. İşlemlerin onay sırası değildir ve arada boş numara kalabilir. Değerini veri tabanı verir, uygulama veremez.
 - Geri alma, yalnız arada değiştirilmemiş alanlara uygulanır; değişmiş olanlar atlanır ve listelenir.
 - Silme, `record.deleted_at` sütununu doldurur. Çöp kutusu bu satırların sorgusudur. `project.trash_days` dolunca kayıt arşiv durumuna geçer; fiziksel silme yalnız hesap sahibinin açık isteğiyle ve kişisel veri yükümlülükleri için yapılır.
+- Projenin bütününü silme `project.deleted_at` sütununu doldurur ve hiçbir satırı kaldırmaz; kalıcı silme ayrı bir parçadır (karar 0026 §4, S-5).
 - “Kim, ne zaman, ne yaptı” ekranı bu iki tablonun sorgusudur; ayrı bir kayıt defteri tutulmaz.
 
 ## Dosyalar ve arka plan işleri

@@ -43,7 +43,7 @@ const LIST = 'GET /api/projects'
 const PEOPLE = `GET /api/accounts/${ACCOUNT_A}/people`
 
 const list = (...accounts: readonly AccountFixture[]): Handler =>
-  ok({ canCreateAccount: false, accounts })
+  ok({ canCreateAccount: false, deletedProjects: [], accounts })
 const full = account({
   name: 'Örnek Montaj',
   projects: [
@@ -138,11 +138,11 @@ describe('its projects', () => {
     await open()
     const part = section(tr.account_page_projects_heading)
     expect(rowsOf(part)).toEqual([
-      `Kuzey KZ-01 Etkin ${tr.invite_form_open}`,
-      `Güney Kurulum bekliyor ${tr.install_submit}`,
+      `Kuzey KZ-01 Etkin ${tr.invite_form_open} ${tr.project_delete}`,
+      `Güney Kurulum bekliyor ${tr.install_submit} ${tr.project_delete}`,
     ])
     expect(openArchived(part, 1).tagName).toBe('H3')
-    expect(rowsOf(part)[2]).toBe('Eski ES-09 Arşivlendi')
+    expect(rowsOf(part)[2]).toBe(`Eski ES-09 Arşivlendi ${tr.project_delete}`)
 
     const target = (name: string): string | null | undefined => link(name)?.getAttribute('href')
     expect(target('Kuzey')).toBe(`/projects/${PROJECT_1}`)

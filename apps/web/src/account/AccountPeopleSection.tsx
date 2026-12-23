@@ -1,13 +1,9 @@
-import { useCallback, useEffect, type ReactElement } from 'react'
-import type {
-  AccountPeople,
-  AccountPeopleClient,
-  AccountPerson,
-} from '../api/account-people-client.ts'
+import { useEffect, type ReactElement } from 'react'
+import type { AccountPeople, AccountPerson } from '../api/account-people-client.ts'
 import type { Account } from '../api/projects-client.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { PersonRow } from '../people/parts.tsx'
-import { isClosed, useLoaded } from '../people/use-loaded.ts'
+import { isClosed, type Loaded } from '../people/use-loaded.ts'
 import { markPeopleLoaded } from '../perf.ts'
 import { shownProjects } from '../projects/project-lists.ts'
 import { accountPeoplePath } from '../routing/routing.ts'
@@ -20,7 +16,9 @@ import { firstPeople, personFacts } from './people-summary.ts'
 export interface AccountPeopleSectionProps {
   readonly t: Translate
   readonly locale: Locale
-  readonly client: AccountPeopleClient
+  /** Read by the page: the question about a project counts them too. */
+  readonly loaded: Loaded<AccountPeople>
+  readonly onRetry: () => void
   readonly account: Account
   /** The server says that this account is not (any more) theirs to see. */
   readonly onClosed: () => void
@@ -28,9 +26,7 @@ export interface AccountPeopleSectionProps {
 
 /** The first people of a company account and the way to all of them, which waits for nothing. */
 export function AccountPeopleSection(props: AccountPeopleSectionProps): ReactElement {
-  const { t, client, account, onClosed } = props
-  const load = useCallback(() => client.accountPeople(account.id), [client, account.id])
-  const { loaded, retry } = useLoaded(load)
+  const { t, loaded, onRetry, account, onClosed } = props
   const closed = loaded.kind === 'error' && isClosed(loaded.error.code)
   useEffect(() => {
     if (closed) onClosed()
@@ -41,7 +37,7 @@ export function AccountPeopleSection(props: AccountPeopleSectionProps): ReactEle
   else if (loaded.kind === 'error' && !closed) {
     body = (
       <div className="card-note">
-        <LoadError t={t} error={loaded.error} onRetry={retry} />
+        <LoadError t={t} error={loaded.error} onRetry={onRetry} />
       </div>
     )
   } else body = <Placeholder t={t} className="people-placeholder" />

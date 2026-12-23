@@ -89,11 +89,17 @@ function Projects({ t, locale, person }: AccountPersonRowProps): ReactElement | 
   if (shown.length === 0) return null
   return (
     <ul className="person-projects" aria-label={t('account_people_projects_label')}>
-      {shown.map(({ id, name, party, roles }) => (
+      {shown.map(({ id, name, deleted, party, roles }) => (
         <li key={id}>
-          <a href={projectPeoplePath(id)} onClick={followLink}>
-            {name}
-          </a>{' '}
+          {deleted ? (
+            <>
+              {name} <StatusTag tone="neutral">{t('project_deleted_tag')}</StatusTag>
+            </>
+          ) : (
+            <a href={projectPeoplePath(id)} onClick={followLink}>
+              {name}
+            </a>
+          )}{' '}
           <span className="person-project-roles">
             {[...roles.map(({ key, label }) => labelText(label, locale, key)), party?.name]
               .filter((part) => part !== undefined)

@@ -230,6 +230,17 @@ describe('wording for company accounts and projects', () => {
     expect(messages.en[key]).toBe(enText)
   })
 
+  it('says in whole days when a project can be created again after many deletions', () => {
+    const refused = (hours: number | null): string =>
+      errorText(translator('tr'), {
+        code: 'trash_full',
+        retryAfterSeconds: hours === null ? null : hours * 3600,
+      })
+    expect(refused(2)).toContain(' 1 gün sonra ')
+    expect(refused(25)).toContain(' 2 gün sonra ')
+    expect(refused(null)).toBe(messages.tr.error_trash_full)
+  })
+
   it('keeps a generic limit message for places without their own', () => {
     const error = { code: 'limit_reached', retryAfterSeconds: null } as const
     expect(errorText(translator('tr'), error)).toBe(messages.tr.error_limit_reached)

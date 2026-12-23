@@ -44,6 +44,7 @@ setupDom()
 const routes = {
   'GET /api/projects': ok({
     canCreateAccount: true,
+    deletedProjects: [],
     accounts: [account({ projects: [projectSummary()] })],
   }),
   [`GET /api/projects/${PROJECT_1}`]: ok(installedAnswer()),

@@ -11,13 +11,18 @@ import {
   accountCreate,
   addProjectMember,
   canCreateAccount,
+  deletedAgo,
   myAccounts,
+  myDeletedProjects,
   myProjectIds,
   myProjects,
   newProject,
   newUserWithSession,
   projectAccess,
   projectCreate,
+  projectDelete,
+  projectRestore,
+  projectRow,
   setAccountStatus,
   setProjectMemberActive,
 } from './helpers/accounts.ts'
@@ -58,11 +63,13 @@ let db: ScratchDatabase
 let owner: pg.Client
 let app: pg.Client
 
-/** One account, its two projects and the people around it. */
+/** One account, its projects and the people around it. */
 interface Scene {
   readonly accountId: string
   readonly shared: string
   readonly other: string
+  /** Deleted; `stayed` and `guest` are members of it as well. */
+  readonly deleted: string
   /** A party of `shared`, where a package is installed. */
   readonly party: string
   /** An active owner throughout; so the others are never the last one. */
@@ -98,6 +105,10 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_account_can_create: (p) => canCreateAccount(app, p.token),
   app_my_accounts: (p) => myAccounts(app, p.token),
   app_my_projects: (p) => myProjects(app, p.token),
+  app_my_deleted_projects: (p) => myDeletedProjects(app, p.token),
+  app_project_delete: async (p, s) =>
+    (await projectDelete(app, p.token, s.accountId, s.other, 'Öteki Proje')).outcome,
+  app_project_restore: (p, s) => projectRestore(app, p.token, s.accountId, s.deleted),
   app_project_access: async (p, s) => [
     await projectAccess(app, p.token, s.shared),
     await projectAccess(app, p.token, s.other),
@@ -209,6 +220,7 @@ beforeAll(async () => {
     accountId,
     shared,
     other: await newProject(app, gone, accountId, { name: 'Öteki Proje' }),
+    deleted: await projectRow(owner, gone.id, accountId, 'Silinen Proje'),
     party,
     gone,
     boss,
@@ -219,7 +231,11 @@ beforeAll(async () => {
     invitee: await newUserWithSession(app),
     invitation: (await sent(owner, place, { roles: [ROLE], partyId: party })).id,
   }
-  for (const user of [scene.stayed, scene.guest]) await addProjectMember(owner, shared, user.id)
+  for (const user of [scene.stayed, scene.guest]) {
+    await addProjectMember(owner, shared, user.id)
+    await addProjectMember(owner, scene.deleted, user.id)
+  }
+  await deletedAgo(owner, scene.deleted, '1 hour')
   // One event, so the event list of an owner is not empty.
   await owner.query(
     `insert into account_member_event (account_id, user_id, action, created_by)
@@ -229,7 +245,7 @@ beforeAll(async () => {
   before = { gone: await answers(gone), stayed: await answers(scene.stayed) }
 
   for (const { id } of [gone, scene.stayed]) await endAccountMember(owner, accountId, id)
-  for (const project of [shared, scene.other]) {
+  for (const project of [shared, scene.other, scene.deleted]) {
     await setProjectMemberActive(owner, project, gone.id, false)
   }
   after = {
@@ -283,6 +299,9 @@ describe('an ended ownership counts in no function', () => {
       app_project_create: 'not_found',
       app_my_accounts: [],
       app_my_projects: [],
+      app_my_deleted_projects: [],
+      app_project_delete: 'not_found',
+      app_project_restore: { outcome: 'not_found', code_dropped: null },
       app_project_access: [[], []],
       app_project_install_lock: [
         { outcome: 'not_found', ...none },
@@ -314,6 +333,9 @@ describe('an ended ownership counts in no function', () => {
       app_project_create: 'not_found',
       app_my_accounts: [{ account_id: scene.accountId, account_role: null }],
       app_my_projects: [{ project_id: scene.shared }],
+      app_my_deleted_projects: [{ project_id: scene.deleted, can_restore: false }],
+      app_project_delete: 'not_found',
+      app_project_restore: { outcome: 'not_found' },
       app_project_access: [[{ account_role: null, is_member: true }], []],
       app_install_set_definition: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
       app_project_install_roles: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
@@ -340,6 +362,9 @@ describe('an ended ownership counts in no function', () => {
     expect(after.boss).toMatchObject({
       app_project_create: 'created',
       app_my_accounts: [{ account_id: scene.accountId, account_role: 'owner' }],
+      app_my_deleted_projects: [{ project_id: scene.deleted, can_restore: true }],
+      app_project_delete: 'deleted',
+      app_project_restore: { outcome: 'restored', code_dropped: false },
       app_project_access: [[{ account_role: 'owner' }], [{ account_role: 'owner' }]],
       app_project_install_lock: [{ outcome: 'locked' }, { outcome: 'locked' }],
       // Past the check of the person; the patch does not exist.
@@ -354,7 +379,8 @@ describe('an ended ownership counts in no function', () => {
       app_project_member_set: 'updated',
       app_project_member_deactivate: 'deactivated',
       app_project_join: 'setup_pending',
-      app_account_person_remove: { outcome: 'removed', projects: 1 },
+      // The deleted project too.
+      app_account_person_remove: { outcome: 'removed', projects: 2 },
       app_invitation_create: { outcome: 'created' },
       app_invitation_revoke: 'revoked',
       app_invitation_accept: 'accepted',

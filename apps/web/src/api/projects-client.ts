@@ -91,10 +91,27 @@ const menuSchema = z.object({
   ),
 })
 
+/** Decision 0026, section 3: who is told about a deleted project, while it can still be opened. */
+const deletedProjectSchema = z.object({
+  id: z.string(),
+  accountId: z.string(),
+  /** The account itself is not in the list for whoever was in this project only. */
+  accountName: z.string(),
+  name: z.string(),
+  code: z.nullable(z.string()),
+  timezone: z.string(),
+  restoreUntil: z.string(),
+  canRestore: z.boolean(),
+})
+
 const listSchema = z.object({
   accounts: z.array(accountSchema),
   canCreateAccount: z.boolean(),
+  /** The one that goes first comes first. */
+  deletedProjects: z.array(deletedProjectSchema),
 })
+const deletedSchema = z.object({ restoreUntil: z.string() })
+const restoredSchema = z.object({ codeDropped: z.boolean() })
 const accountDataSchema = z.object({ account: accountSchema })
 const createdProjectDataSchema = z.object({ project: createdProjectSchema })
 const projectDataSchema = z
@@ -115,10 +132,16 @@ const projectDataSchema = z
 
 export type ProjectSummary = z.infer<typeof projectSummarySchema>
 export type Account = z.infer<typeof accountSchema>
+export type DeletedProject = z.infer<typeof deletedProjectSchema>
+/** Until when it can be opened again. */
+export type Deletion = z.infer<typeof deletedSchema>
+/** Whether it came back without its code, which another project has by now. */
+export type Restoration = z.infer<typeof restoredSchema>
 /** The accounts, and whether the person could create one more now; the server decides again. */
 export interface AccountList {
   readonly accounts: readonly Account[]
   readonly canCreateAccount: boolean
+  readonly deletedProjects: readonly DeletedProject[]
 }
 export type AccountRole = z.infer<typeof accountSchema>['role']
 export type CreatedProject = z.infer<typeof createdProjectSchema>
@@ -158,6 +181,9 @@ export interface ProjectsClient extends InstallClient {
   list(): Promise<ApiResult<AccountList>>
   createAccount(input: CreateAccountInput): Promise<ApiResult<Account>>
   createProject(accountId: string, input: CreateProjectInput): Promise<ApiResult<CreatedProject>>
+  /** `name`: what the person wrote; the server compares it with the name of the project. */
+  deleteProject(accountId: string, projectId: string, name: string): Promise<ApiResult<Deletion>>
+  restoreProject(accountId: string, projectId: string): Promise<ApiResult<Restoration>>
   get(projectId: string): Promise<ApiResult<ProjectView>>
   /**
    * Tells of every request inside the project that was refused in a way that may mean that the
@@ -169,6 +195,8 @@ export interface ProjectsClient extends InstallClient {
 const segment = encodeURIComponent
 
 export function createProjectsClient(api: ApiClient): ProjectsClient {
+  const inAccount = (accountId: string, projectId: string): string =>
+    `/api/accounts/${segment(accountId)}/projects/${segment(projectId)}`
   return {
     ...createInstallClient(api),
     list: () => api.request('GET', '/api/projects', listSchema),
@@ -184,6 +212,10 @@ export function createProjectsClient(api: ApiClient): ProjectsClient {
         ),
         'project',
       ),
+    deleteProject: (accountId, projectId, name) =>
+      api.request('POST', `${inAccount(accountId, projectId)}/delete`, deletedSchema, { name }),
+    restoreProject: (accountId, projectId) =>
+      api.request('POST', `${inAccount(accountId, projectId)}/restore`, restoredSchema, {}),
     get: (projectId) =>
       api.request('GET', `/api/projects/${segment(projectId)}`, projectDataSchema),
     onRefused: (projectId, listener) =>

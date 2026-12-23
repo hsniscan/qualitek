@@ -1,6 +1,6 @@
 # 0026: Proje silme, deneme projesi ve firma hesabını kapatma
 
-Durum: **taslak, tasarım denetimini bekliyor** (23 Aralık 2026). Kod yok.
+Durum: tasarımı denetlendi, bulgular işlendi (23 Aralık 2026). **S-1 kodlandı** (göç `0028_project_trash.sql`); öteki parçaların kodu yok.
 
 ## Bağlam
 
@@ -25,11 +25,13 @@ Bugün hiçbir proje ya da firma hesabı silinemiyor. Deneme için açılan proj
 
 ### 2. Çöp kutusu
 
-- `project` tablosuna `deleted_at`, `deleted_by`, `purge_started_at` eklenir. `status` kullanılmaz: arşivli proje geri açılınca yine arşivli olmalıdır ve web bilmediği durumu bütün liste için hata sayar. Uygulama rolü üç sütunu da güncelleyemez.
-- **Silme** `app_project_delete(oturum, proje, yazılan ad)`: etkin firma hesabının sahibi; ad kilit altında karşılaştırılır (kenar boşlukları kırpılır), tutmazsa `name_mismatch`. Tekrar gönderilen istek aynı cevabı alır.
-- **Geri açma** `app_project_restore`: herhangi bir etkin sahip, süre dolmadan ve kalıcı silme başlamadan. Sınır doluysa `limit_reached`: "Önce başka bir projeyi silin." Kod bu arada başka projeye verildiyse proje **kodsuz** açılır ve ekran bunu söyler.
-- **Aynı kod** silme anında serbest kalır: `project_account_code_key` dizini yalnız silinmemiş satırları kapsar.
-- **Sınır:** `app_project_create` yalnız silinmemiş ve deneme olmayan projeleri sayar; sayı yine `app_project_cap`'ten gelir (0027). Aç-sil döngüsü çöp biriktirmesin diye bir firma hesabında temizlenmeyi bekleyen en çok 20 proje olabilir (deneme dahil); dolunca yeni proje `trash_full` alır. Silme hiçbir zaman reddedilmez.
+- `project` tablosuna `deleted_at` ve `deleted_by` eklenir; ikisi birlikte dolar, birlikte boşalır (`purge_started_at` S-5'te gelir). `status` kullanılmaz: arşivli proje geri açılınca yine arşivli olmalıdır ve web bilmediği durumu bütün liste için hata sayar. Uygulama rolü iki sütunu da güncelleyemez. `project.trash_days` kayıtların çöp kutusu içindir; bu iş onu okumaz. Ekranda da "çöp kutusu" denmez, "Silinen projeler" denir.
+- **Süre** 720 saattir ve yalnız `app_project_restore_until` yardımcısında yazar: liste, geri açma, sınır ve ileride S-5 onu sorar. Ekran bu anı projenin saat diliminde gün **ve saat** olarak yazar; yalnız gün yazılsaydı sahip o gün akşam geri açamazdı.
+- **Silme** `app_project_delete(oturum, firma hesabı, proje, yazılan ad)`: etkin firma hesabının sahibi; ad kilit altında karşılaştırılır, tutmazsa `name_mismatch`. İki taraf da önce NFC'ye çevrilir, her boşluk dizisi (bölünmez boşluk dahil) tek boşluğa iner, kenarlar kırpılır; harf büyüklüğü korunur. Yoksa Excel'den yapıştırılmış, çift boşluklu bir ad ekranda görüldüğü gibi yazılınca hiç tutmazdı. Ekran düğmeyi aynı kuralla açar. Aynı hesapta aynı adlı iki proje olabildiği için pencere kodu ve açılış gününü de gösterir. Tekrar gönderilen istek aynı cevabı alır.
+- **Geri açma** `app_project_restore`: herhangi bir etkin sahip, süre dolmadan (dolmuşsa `expired`). Sınır doluysa `limit_reached`: "Önce başka bir projeyi silin." Kod bu arada başka projeye verildiyse proje **kodsuz** açılır ve ekran bunu söyler.
+- **Aynı kod** silme anında serbest kalır: `project_account_code_key` dizini de `app_project_create` içindeki ön soru da yalnız silinmemiş satırlara bakar. Proje açma, silinmiş bir projenin kimliğiyle yinelenirse `conflict` alır.
+- **İz.** Geri açma `deleted_at` ve `deleted_by` sütunlarını boşaltır; kimin silip kimin açtığını sunucu günlüğü söyler (`project deleted`, `project restored`; kişi, hesap ve proje kimliğiyle).
+- **Sınır:** `app_project_create` yalnız silinmemiş (S-4'ten sonra: ve deneme olmayan) projeleri sayar; sayı yine `app_project_cap`'ten gelir (0027). Aç-sil döngüsü çöp biriktirmesin diye bir firma hesabında **son 720 saatte silinmiş** proje sayısı `greatest(20, app_project_cap(hesap))` olunca yeni proje `trash_full` alır; deneme projesi bu sayıya girmez. Süresi geçmiş proje sayılmaz: S-5 gecikse de hesap kilitlenmez. Cevap, yolun ne kadar sonra açılacağını taşır; ekran onu ve öteki yolu söyler ("{n} gün sonra açabilir ya da silinen bir projeyi geri açabilirsiniz"). Silme hiçbir zaman bu yüzden reddedilmez.
 - **Kilit** (karar 0011 §4, 0018): hesap satırı `for no key update` (geri açma saydığı için; ikisi aynı yolu kullanır), projenin sırası tekil, proje satırı `for no key update`. İki işlev `lock-paths.ts`'e girer. Rota `/api/accounts/:accountId/projects/:projectId/delete` ve `/restore` olur: silinmiş projenin kapsamı açılamaz. Yer anahtarı firma hesabıdır.
 
 **Silinince kim ne yaşar**
@@ -38,17 +40,33 @@ Bugün hiçbir proje ya da firma hesabı silinemiyor. Deneme için açılan proj
 | --- | --- | --- |
 | Üyeler, roller, taraflar | Satırları değişmez; proje onlara kapanır | Olduğu gibi döner |
 | Bekleyen davet | Bağlantı "şu anda kullanılamıyor" der (bugünkü `unavailable`); anahtar yanmaz, süresi işlemeyi sürdürür | Süresi dolmadıysa çalışır |
-| O anda projede olan kişi | Bir sonraki isteği 404 alır; sayfa proje listesine yollar | Yeniden girer |
-| Süren yazma ya da kurulum | Silme onu bekler (en çok 5 saniye, sonra 503). Arkadan gelen, kilitten sonra yeniden sorar ve 404 alır; hiçbir şey yazılmaz | |
-| Bu arada firma hesabından çıkarılan kişi | Çıkarma, silinmiş projelerdeki üyeliği de bitirir | Geri gelmez |
+| O anda projede olan kişi | Bir sonraki isteği 404 alır; sayfa yerinde projenin kapandığını söyler (bugünkü davranış) | Yeniden girer |
+| Süren yazma ya da kurulum | Silme onu bekler: önce yerini (karar 0018 §3), sonra veri tabanında sırasını, her birinde en çok 5 saniye, sonra 503. Arkadan gelen, kilitten sonra yeniden sorar ve 404 alır; hiçbir şey yazılmaz. Silme beklerken hesap satırını tuttuğu için hesabın öteki projelerinde davet, kurulum ve rol değişikliği de bekler | |
+| Bu arada firma hesabından çıkarılan kişi | Çıkarma, silinmiş projelerdeki üyeliği de bitirir, davetini geri çeker ve işlem satırını yazar: silinmiş projeye satır giren tek yol budur | Geri gelmez |
 
-**Tek yerde sorulur.** "Silinmemiş" koşulu `app_can_see_project`, `app_my_projects`, `app_my_accounts`, `app_people_level`, `app_definition_editor`, `app_project_install_owner` ve `app_invitation_state` içine girer. Unutulan bir yol silinmiş projeyi açık bırakır; bu yüzden bir test `public.project` okuyan **bütün** işlevleri katalogdan bulur ve her birini elle yazılmış bir tabloda arar: "sorar" ya da "sormaz, çünkü ...". İkinci test silinmiş projede bütün `app_*` işlevlerini ve proje rotalarını çağırır: hepsi, hiç var olmayan projedeki cevabı verir.
+**Tek yerde sorulur.** "Silinmemiş" koşulu şu işlevlere girer:
+
+| İşlev | Silinmiş projede |
+| --- | --- |
+| `app_can_see_project`, `app_my_projects`, `app_my_accounts`, `app_people_level`, `app_definition_editor`, `app_project_install_owner` | Proje yokmuş gibi; projenin içindeki bütün yollar bunlardan geçer |
+| `app_invitation_state` | `unavailable` (kullanılmış, geri çekilmiş ve süresi dolmuş davet kendi cevabını verir) |
+| `app_invitation_accept` | Davetini daha önce kullanmış üye `replayed` ve proje kimliğini ancak proje görünüyorsa alır, yoksa `used` |
+| `app_account_owner_add` | Sahip yapılacak kişi silinmemiş bir projede etkin üye olmalı |
+| `app_project_create` | Sayım, kod sorusu ve yineleme (yukarıda) |
+
+Şunlar bilerek sormaz: `app_account_people` silinmiş projeyi `deleted` diye işaretleyerek verir, `app_account_person_remove` ile yardımcısı `app_account_open_invitations` onu da kapsar (çıkarma orada da geçerli olmalı); kişi yalnız silinmiş projede üyeyse etkin sayılmaz. `app_project_person_names` ve `app_lock_records` oturum sormaz, projenin kapsamında çalışır; kapsam açılırken sorulmuştur.
+
+Unutulan bir yol silinmiş projeyi açık bırakır. Bunu tek test arar (`db/tests/project-deleted-paths.test.ts`): uygulama rolünün çalıştırabildiği **bütün** `app_*` işlevlerini izin listesinden okur, tabloda satırı olmayan işlevde düşer ve her birini silinmiş projede, hiç var olmayan projede ve geri açılınca çağırır. "`public.project` okuyan işlevler" ölçütü yetmezdi: `app_account_owner_add` o tabloyu hiç okumaz.
 
 ### 3. Öteki firmalar silmeyi nasıl öğrenir
 
-Projede taşeronlar da veri girmiştir. Üyeler 30 gün boyunca proje listesinin altında bir satır görür: "*Proje adı*: hesap sahibi sildi. 22 Ocak 2027'de kalıcı olarak silinecek." Proje açılmaz, silen kişinin adı yazmaz. Sahip aynı satırda "Geri aç" düğmesini görür. Veri, yeni ve dar bir okuma işlevinden gelir (`app_my_deleted_projects`): silinmiş projede etkin üye olanlar ve hesap sahipleri; hesap kapalı olsa da.
+Projede taşeronlar da veri girmiştir. Üyeler 30 gün boyunca proje listesinin altında bir satır görür: projenin ve firma hesabının adı, "Hesap sahibi sildi" ve kalıcı silinme günü. Silme günlük bir işle yapılacağı için "o gün" değil "o günden sonra" denir. Proje açılmaz, silen kişinin adı yazmaz. Sahip aynı satırda ve firma hesabının sayfasında "Geri aç" düğmesini görür.
 
-Silme penceresi sahibe önceden söyler: kaç kişi, kaç firma ve kaç kayıt var, "başka firmaların girdiği kayıtlar da silinir". Yedek paketi (İş 9) gelince pencereye "Önce yedeği indir" eklenir.
+Tek projesi silinen taşeronun hesabı da projesi de kalmaz; karşılama ekranı ("Nasıl başlıyorsunuz?") ona **açılmaz**, not proje listesinde durur.
+
+Veri, yeni ve dar bir okuma işlevinden gelir (`app_my_deleted_projects`): silinmiş projede etkin üye olanlar ve hesap sahipleri; hesap etkinken ve kapalıyken, askıdayken değil; süresi geçmiş proje çıkmaz. Hesabın adını kendisi taşır (`app_my_accounts` o hesabı artık vermez), geri açabilir mi (`can_restore`) söyler; silen kişiyi, kişi sayısını ve sınırı döndürmez. Ayrı uç nokta yoktur: `GET /api/projects` cevabına `deletedProjects` dizisi eklenir, eski sayfa onu atlar.
+
+Silme penceresi sahibe önceden söyler: kaç kişi ve kaç taraf var, "öteki tarafların girdiği kayıtlar da silinir" (ekranda tek başına "firma" denmez, karar 0011). Kayıt sayısı kayıt yazıcısından (5-4a) sonra eklenir; bugün hep sıfır olurdu. Yedek paketi (İş 9) gelince pencereye "Önce yedeği indir" eklenir.
 
 ### 4. Kalıcı silme ve 4. kural
 
@@ -57,7 +75,7 @@ Silme penceresi sahibe önceden söyler: kaç kişi, kaç firma ve kaç kayıt v
 - **Erken silinemez.** `project` üzerinde bir `CHECK`: `purge_started_at` yalnız `deleted_at` doluyken ve ondan en az 720 saat sonra yazılabilir (deneme projesinde hemen). Tablo sahibi de atlayamaz.
 - **Geçmiş yalnız bu durumda silinir.** `record_change` üzerindeki güncelleme yasağı aynen kalır. Silme yasağı, silinen satırların **hepsinin** projesinde `purge_started_at` dolu mu diye bakan bir deyim tetikleyicisine döner (`enable always`); değilse `QK001`. Koşul bir satırdır, oturum ayarı değildir: ayarı uygulama rolü de yazabilirdi.
 - **Uygulama rolü yine silemez.** Hiçbir tabloda `DELETE` yetkisi almaz. Yalnız `app_project_purge_step()` işlevini çalıştırabilir. İşlev **parametre almaz**: süresi dolmuş projeyi kendisi bulur. Ele geçirilmiş bir sunucu bile onunla ancak zaten silinecek olanı siler.
-- **Parça parça.** Her çağrı tek işlemdir ve en çok birkaç bin satır siler. Sıra: iş akışı satırları, işlemler ve değişiklikleri, bağlar, kayıtlar ve öteki alt satırları, sonra davetler, üyeler, taraflar, tanım sürümleri, en son proje satırı. İlk çağrı `purge_started_at`'i yazar ve geri açmayı kapatır. Yarıda kesilirse sonraki çağrı başlamış projeden sürer; iki sunucu aynı projeyi aynı anda silmez (sıra kilidi denemeyle, satır `skip locked`).
+- **Parça parça.** Her çağrı tek işlemdir ve en çok birkaç bin satır siler. Sıra: iş akışı satırları, işlemler ve değişiklikleri, bağlar, kayıtlar ve öteki alt satırları, sonra davetler, üyeler, taraflar, tanım sürümleri, en son proje satırı. İlk çağrı `purge_started_at`'i yazar ve geri açmayı kapatır (`app_project_restore` S-5'te onu da sorar). Temizliği başlamış projede firma hesabından çıkarma satır yazmaz ya da her tur baştaki tablolara yeniden bakar; yoksa araya giren işlem satırı son silmeyi düşürürdü. Yarıda kesilirse sonraki çağrı başlamış projeden sürer; iki sunucu aynı projeyi aynı anda silmez (sıra kilidi denemeyle, satır `skip locked`).
 - **Kim çalıştırır.** `job` tablosunu beklemeye gerek yok: sunucu günde bir kez, parçalar arasında durarak çağırır, bir bağlantıdan fazlasını kullanmaz. Süresi 7 günden fazla geçmiş proje kaldıysa `error` günlüğü yazar. `job` gelince (İş 8) işlev aynı kalır.
 - **Dosyalar.** Dosya deposu geldiğinde (parça 5-7) proje satırı silinmeden önce projenin dosyaları da silinir; bu ölçüt o parçaya yazılır.
 
@@ -120,7 +138,7 @@ Yani bütünü yaklaşık 4 dakika; 200.000 kayıtta 5 ile 6 dakika beklenir. So
 
 | Parça | İçerik | Neyi bekler | Denetim |
 | --- | --- | --- | --- |
-| **S-1 Çöp kutusu** | Göç (§2), işlevler, rotalar, silme penceresi, "Silinen projeler", üyelerin notu | 0027'nin birleşmesi (aynı işlevleri yeniden yazar) | **Sıkı** |
+| **S-1 Çöp kutusu** (kodlandı) | Göç (§2), işlevler, rotalar, silme penceresi, "Silinen projeler", üyelerin notu | 0027'nin birleşmesi (aynı işlevleri yeniden yazar) | **Sıkı** |
 | **S-2 Hesap kapatma** | Göç (§6), firma hesabı sayfası | S-1 | **Sıkı** |
 | **S-3 Örnek veri** | `packages/samples/`, biçimi, testi; `demo-records` onu okur | 5-4a (yazılması bekleyebilir, sınanması bekler) | Olağan |
 | **S-4 Deneme projesi** | `demo_sample`, açma ve baştan başlatma, davet reddi, düğme | S-1, S-3, 5-4a; tablo ekranı (6-1c) olmadan veri görünmez | Göçü ve sınırı **sıkı**, ekranı olağan |
@@ -137,11 +155,12 @@ S-1 ve S-5 ile güncellenecek dokümanlar: `docs/04` (`project` sütunları, sil
 ## Kabul ölçütleri
 
 **S-1**
-- [ ] Sahip olmayan ve adı yanlış yazan silemez. Silinen proje kimsenin listesinde yoktur ve sınırdan düşer; 10 projesi olan sahip birini silip yenisini açar.
-- [ ] Silinmiş projede her rota ve her `app_*` işlevi, olmayan projedekiyle aynı cevabı verir; `public.project` okuyan ve tabloda olmayan işlev testi düşürür.
-- [ ] Geri açılınca üyeler, roller, taraflar, kayıtlar, geçmiş, arşiv durumu ve süresi dolmamış davet öncekiyle aynıdır. Sınır doluyken reddedilir; kodu alınmışsa kodsuz açılır ve bu söylenir. 720 saat dolunca reddedilir.
-- [ ] Silme ile yazma, kurulum, davet kabulü, üye çıkarma, geri açma ve proje açma iki bağlantıda, iki sırayla yarıştırılır: kilitlenme yoktur, silinmiş projeye satır girmez, sınır aşılmaz.
-- [ ] Taşeron notu görür, projeyi açamaz; projeden daha önce çıkarılmış kişi notu görmez.
+- [x] Sahip olmayan ve adı yanlış yazan silemez; ekranda göründüğü gibi yazılan ad (çift boşluk, bölünmez boşluk, ayrık harf) tutar. Silinen proje kimsenin listesinde yoktur ve sınırdan düşer; 10 projesi olan sahip birini silip yenisini açar.
+- [x] Silinmiş projede her rota ve her `app_*` işlevi, olmayan projedekiyle aynı cevabı verir. Ayrık olanlar tabloda adıyla ve nedeniyle yazılıdır: davet önizleme ve kabul (`unavailable`), silme, geri açma, silinenler listesi, firma hesabının kişileri ve kişiyi çıkarma. İzin listesindeki işlev tabloda yoksa test düşer.
+- [x] Geri açılınca üyeler, roller, taraflar, kayıtlar, geçmiş, arşiv durumu ve süresi dolmamış davet öncekiyle aynıdır. Sınır doluyken reddedilir; kodu alınmışsa kodsuz açılır ve bu söylenir. 720 saat dolunca reddedilir.
+- [x] Son 720 saatte 20 proje silinmişse yenisi `trash_full` ve gününü alır; süresi geçen sayılmaz.
+- [x] Silme ile yazma, kurulum, davet kabulü, üye çıkarma, geri açma ve proje açma iki bağlantıda, iki sırayla yarıştırılır: kilitlenme yoktur, sınır aşılmaz, silinmiş projeye satır girmez. Tek istisna firma hesabından çıkarmanın üyelik, davet ve işlem satırlarıdır.
+- [x] Taşeron notu görür, projeyi açamaz; tek projesi silinen taşeron da karşılama ekranı yerine notu görür. Projeden daha önce çıkarılmış kişi notu görmez.
 
 **S-2**
 - [ ] Projesi kalan hesap kapanmaz. Kapatan kişi yeni hesap açar. 30 gün içinde geri döner; açanın sınırı doluysa reddedilir. İki isteğin yarışı sınırı aşmaz. Son sahip satırı değişmez.
@@ -158,9 +177,16 @@ S-1 ve S-5 ile güncellenecek dokümanlar: `docs/04` (`project` sütunları, sil
 
 ## Bilinen sınırlar
 
+- Kodsuz açılan projeye kod geri verilemez: projenin adını, kodunu ya da arşiv durumunu değiştiren rota bugün yoktur. Ekran "sonra ekleyin" demez.
+- Cevabı kaybolup geç yinelenen silme isteği, bu arada başka bir sahibin geri açtığı projeyi yeniden siler (ad tutar); 30 gün dönüş olduğu için kabul edildi. Yinelenen geri açma "kodsuz açıldı" bilgisini veremez.
 - Silinen projenin sahibi dışındaki firmalar kendi girdikleri veriyi kurtaramaz; bugün dışa aktarma yoktur. Verinin kimin olduğu sözleşme sorusudur ve avukata sorulacaklara eklenmelidir.
 - E-posta gönderilmediği için silme yalnız ekranda duyurulur; 30 gün girmeyen kişi görmez.
 - Kişinin kendi kullanıcı hesabını silmesi bu kararda yoktur; bekleme listesine yazılmalıdır.
+
+## Denetimden sonraki parçalara kalanlar
+
+- **S-2:** geri dönmeyi isteyen sahip hesabı açan kişi değilse "önce yeni hesabınızı kapatın" ona yazılmaz; ayrı bir sonuç gerekir. `app_account_close` da hesap satırını `for no key update` kilitler, sahipliği ve "canlı proje yok" sorusunu kilitten sonra yineler. Kapalı hesapta sahip çıkarmaya dokunmamak yeter; son sahip tetikleyicisi geri dönecek birini zaten korur.
+- **S-5:** `CHECK` iki sütunu birbiriyle karşılaştırır, saatle değil; geri tarihli bir `deleted_at` onu geçer. Satır tetikleyicisi gerekir: `purge_started_at` yalnız `now()` olarak ve bir kez yazılır, `deleted_at` yalnız boştan `now()`'a ve geri boşa gider, temizlik başlayınca ikisi de donar.
 
 ## Proje sahibinin cevapları (23 Aralık 2026)
 

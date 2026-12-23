@@ -281,7 +281,11 @@ describe('creating accounts and projects', () => {
   it('one account per person: the list says so, and a repeated request still finds it', async () => {
     const { app } = harness().app()
     const user = await registerUser(app)
-    expect(await projectList(app, user)).toEqual({ canCreateAccount: true, accounts: [] })
+    expect(await projectList(app, user)).toEqual({
+      canCreateAccount: true,
+      accounts: [],
+      deletedProjects: [],
+    })
 
     // Two forms at once: one account is made, and the other form is told why there is no second.
     const bodies = ['Bir', 'İki'].map((name) => ({ id: randomUUID(), name }))

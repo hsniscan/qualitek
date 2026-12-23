@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import {
   activeProjects,
   isFromOutside,
+  openProjects,
   partyNamesOf,
   projectNamesOf,
   projectsWithoutManager,
@@ -100,7 +101,7 @@ function AddOwnerText({ t, person }: TextProps): ReactElement {
 }
 
 function RemoveOwnerText({ t, person, own }: TextProps & { readonly own: boolean }): ReactElement {
-  const projects = projectNamesOf(activeProjects(person))
+  const projects = projectNamesOf(openProjects(person))
   return (
     <>
       {own ? <p className="warning">{t('account_owner_remove_confirm_self')}</p> : null}

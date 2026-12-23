@@ -69,7 +69,7 @@ describe('a project', () => {
     const accounts = [account({ projects: [projectSummary()] })]
     await openShell(withMenu(TWO_LINES), {
       path: '/',
-      routes: { [HOME]: ok({ canCreateAccount: false, accounts }) },
+      routes: { [HOME]: ok({ canCreateAccount: false, deletedProjects: [], accounts }) },
     })
     await click(link(projectSummary().name) ?? button('none'))
     expect(window.location.pathname).toBe(at('m/floors'))

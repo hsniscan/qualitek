@@ -51,6 +51,7 @@ const NULL_PROJECT = {
   timezone: null,
   status: null,
   created_at: null,
+  retry_after_seconds: null,
 }
 
 async function count(sql: string, values: readonly unknown[]): Promise<number> {
@@ -348,6 +349,7 @@ describe('app_project_create', () => {
       timezone: 'Europe/Istanbul',
       status: 'active',
       created_at: expect.any(Date) as Date,
+      retry_after_seconds: null,
     })
     const stored = await owner.query(
       `select account_id, name, code, timezone, status, current_definition_id, created_by

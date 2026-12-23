@@ -2,7 +2,9 @@ import { useDeferredValue, useEffect, useMemo, type ReactElement, type ReactNode
 import type { AccountList } from '../api/projects-client.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { markProjectsLoaded } from '../perf.ts'
+import { DeletedProjects } from '../projects/DeletedProjects.tsx'
 import { groupAccounts } from '../projects/project-lists.ts'
+import { DELETED_HEADING, type ProjectTrash } from '../projects/use-project-trash.ts'
 import { followLink, PATHS } from '../routing/routing.ts'
 import { AccountSection } from './AccountSection.tsx'
 import { countProjects, projectFinder } from './find-projects.ts'
@@ -57,17 +59,23 @@ function Notes({
 export interface ProjectListProps extends AccountList {
   readonly t: Translate
   readonly locale: Locale
+  readonly trash: ProjectTrash
   /** What is searched for; kept outside, so that it is still there after a look at a project. */
   readonly query: string
   readonly onQuery: (query: string) => void
 }
 
-/** The person's own company accounts, then the projects of others (decision 0017, section 3). */
+/**
+ * The person's own company accounts, then the projects of others (decision 0017, section 3), then the
+ * deleted ones, which a search leaves out: nothing in them can be opened.
+ */
 export function ProjectList({
   t,
   locale,
   accounts,
   canCreateAccount,
+  deletedProjects,
+  trash,
   query,
   onQuery,
 }: ProjectListProps): ReactElement {
@@ -112,6 +120,13 @@ export function ProjectList({
       {shared.length === 0 ? null : (
         <Group headingId="shared-projects-heading" title={t('selection_shared_heading')}>
           <SharedProjects t={t} accounts={shared} searching={searching} />
+        </Group>
+      )}
+      {searching || deletedProjects.length === 0 ? null : (
+        <Group headingId={DELETED_HEADING} title={t('deleted_projects_heading')}>
+          <div className="card card-strip card-bare">
+            <DeletedProjects {...{ t, locale, trash }} projects={deletedProjects} withAccount />
+          </div>
         </Group>
       )}
       <Notes t={t} canCreateAccount={canCreateAccount} />

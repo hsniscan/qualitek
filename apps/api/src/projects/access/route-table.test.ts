@@ -110,6 +110,8 @@ const OUTSIDE: Readonly<Record<string, string>> = {
   'GET /api/projects': 'The accounts and projects of the person, as the database lists them.',
   'POST /api/accounts': 'Everybody who has signed in may open one; its function counts.',
   'POST /api/accounts/:accountId/projects': BY_FUNCTION,
+  'POST /api/accounts/:accountId/projects/:projectId/delete': BY_FUNCTION,
+  'POST /api/accounts/:accountId/projects/:projectId/restore': BY_FUNCTION,
 }
 
 /**

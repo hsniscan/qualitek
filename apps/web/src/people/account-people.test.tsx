@@ -1,6 +1,10 @@
 import { act } from 'react'
 import { describe, expect, it } from 'vitest'
-import type { AccountPeople, AccountPerson } from '../api/account-people-client.ts'
+import type {
+  AccountPeople,
+  AccountPerson,
+  AccountPersonProject,
+} from '../api/account-people-client.ts'
 import { messages } from '../messages.ts'
 import {
   navigate,
@@ -375,7 +379,7 @@ describe('giving up one’s own place', () => {
       { projects: 1, invitations: 0 },
     ],
   ] as const
-  const emptyHome = ok({ canCreateAccount: true, accounts: [] })
+  const emptyHome = ok({ canCreateAccount: true, deletedProjects: [], accounts: [] })
 
   it.each(kinds)('%s: warns, then goes home with a fresh list', async (label, key, self, data) => {
     const api = await open(list(me, partner), { [key]: ok(data) })
@@ -477,5 +481,33 @@ describe('giving up one’s own place', () => {
     await confirm(tr.account_owner_remove_open)
     expect(heading()).toBe(tr.account_people_heading)
     expect(alertText()).toBe(tr.error_last_owner)
+  })
+})
+
+describe('a deleted project (decision 0026)', () => {
+  const deletedOne = project({ id: PROJECT_2, name: 'Silinen Saha', deleted: true })
+  const personIn = (...projects: AccountPersonProject[]): AccountPerson =>
+    accountPerson({
+      ...{ userId: PERSON_2, displayName: 'Saha Kişisi', isOwner: false, projects },
+      active: projects.some(({ deleted }) => !deleted),
+    })
+
+  it('is named without a way in, and cannot make its member an owner', async () => {
+    await openAccountPeople({ people: list(me, personIn(deletedOne)) })
+    expand(tr.account_people_inactive_heading.replace('{n}', '1'))
+    const place = row('Saha Kişisi')
+    expect(place.textContent).toContain(`Silinen Saha ${tr.project_deleted_tag}`)
+    expect(place.querySelector('a')).toBeNull()
+    expect(hasButton(place, tr.account_owner_add_open)).toBe(false)
+    expect(hasButton(place, tr.account_person_remove_open)).toBe(true)
+  })
+
+  it('counts among the projects a removal ends', async () => {
+    const both = personIn(project({ name: 'Açık Saha' }), deletedOne)
+    await openAccountPeople({ people: list(me, both) })
+    await click(buttonIn(row('Saha Kişisi'), tr.account_person_remove_open))
+    expect(openDialog().textContent).toContain(
+      tr.account_person_remove_confirm_projects_other.replace('{n}', '2'),
+    )
   })
 })

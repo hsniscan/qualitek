@@ -1,6 +1,7 @@
 // Company accounts and projects (decision 0011 §6): the project list, account and project
-// creation, reading one project, and what is registered from other folders: installing its packages
-// (install/), its roles (roles/), its people (people/) and its records (records/). Every route needs a session.
+// creation, reading one project, and what is registered from other files: deleting it and opening it
+// again (trash-routes.ts), installing its packages (install/), its roles (roles/), its people (people/)
+// and its records (records/). Every route needs a session.
 import { Hono, type Context } from 'hono'
 import type { AccountRole } from '@qualitek/db/query'
 import type { AuthStore } from '../auth/auth-store.ts'
@@ -23,6 +24,7 @@ import { installRoutes } from './install/routes.ts'
 import type {
   AccountStatus,
   MyAccount,
+  MyDeletedProject,
   MyProject,
   ProjectStore,
   StoredAccount,
@@ -31,7 +33,9 @@ import type {
 import { projectRoute, type ScopeRunner } from './project-route.ts'
 import { readProject, type BeforeRead } from './project-view.ts'
 import type { RateLimiter } from '../packages/rate-limit.ts'
+import { sendError } from './project-reply.ts'
 import { createRoleLimiter, roleRoutes } from './roles/routes.ts'
+import { projectTrashRoutes } from './trash-routes.ts'
 import { viewRoutes } from './views/routes.ts'
 import { validateAccountCreate, validateProjectCreate, type FieldProblem } from './validation.ts'
 
@@ -64,16 +68,32 @@ const projectListItem = (p: MyProject): object => ({
   createdAt: p.createdAt.toISOString(),
 })
 
+const deletedItem = (p: MyDeletedProject): object => ({
+  id: p.id,
+  accountId: p.accountId,
+  accountName: p.accountName,
+  name: p.name,
+  code: p.code,
+  timezone: p.timezone,
+  restoreUntil: p.restoreUntil.toISOString(),
+  canRestore: p.canRestore,
+})
+
 /** Accounts in the database's order, each with its projects in the database's order. */
 function projectList(
   accounts: readonly MyAccount[],
   projects: readonly MyProject[],
+  deleted: readonly MyDeletedProject[],
   canCreateAccount: boolean,
 ): object {
   const byAccount = new Map<string, MyProject[]>(accounts.map((a) => [a.id, []]))
   // A project whose account is missing from the first answer (a change between the two calls)
   // is left out rather than shown without its account.
-  for (const project of projects) byAccount.get(project.accountId)?.push(project)
+  // One deleted between the two calls is a deleted one.
+  const gone = new Set(deleted.map(({ id }) => id))
+  for (const project of projects) {
+    if (!gone.has(project.id)) byAccount.get(project.accountId)?.push(project)
+  }
   return {
     canCreateAccount,
     accounts: accounts.map((a) => ({
@@ -84,6 +104,7 @@ function projectList(
       canCreateProject: canCreateProject(a.role, a.status),
       projects: (byAccount.get(a.id) ?? []).map(projectListItem),
     })),
+    deletedProjects: deleted.map(deletedItem),
   }
 }
 
@@ -151,7 +172,8 @@ export function projectRoutes(
     const canCreateAccount = await store.canCreateAccount(tokenHash)
     const accounts = await store.myAccounts(tokenHash)
     const projects = await store.myProjects(tokenHash)
-    return c.json(ok(projectList(accounts, projects, canCreateAccount)))
+    const deleted = await store.myDeletedProjects(tokenHash)
+    return c.json(ok(projectList(accounts, projects, deleted, canCreateAccount)))
   })
 
   app.post('/api/accounts', session, async (c) => {
@@ -217,8 +239,14 @@ export function projectRoutes(
       case 'limit_reached':
       case 'code_taken':
         return c.json(fail(result.outcome), 409)
+      case 'trash_full': {
+        const { outcome: code, retryAfterSeconds } = result
+        return sendError(c, { ok: false, status: 409, code, retryAfterSeconds })
+      }
     }
   })
+
+  projectTrashRoutes(app, { store, changes, session, logger })
 
   const reader = createAccessReader({ logger })
   const scoped = { sessions: context.sessions, cookie, runScope: deps.runScope, changes, reader }
