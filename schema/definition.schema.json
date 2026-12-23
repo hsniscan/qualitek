@@ -1414,6 +1414,10 @@
           "type": "integer",
           "minimum": 1
         },
+        "slots": {
+          "const": true,
+          "description": "Ordered places (decision 0019 section 2): 'max' places numbered from 0. field[i] is the record in place i; an empty place stays where it is and one record may stand in several places. Needs many: true and max; only on a link field of the record type itself."
+        },
         "through": {
           "description": "fields carried on each link (Tasarım sınavı)",
           "type": "object",

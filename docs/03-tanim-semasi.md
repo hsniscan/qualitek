@@ -199,7 +199,7 @@ Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım s
       "weld_type": { "type": "choice", "options": "weld_types" },
       "size_inch": { "type": "number", "unit": "in", "decimals": 2 },
       "location":  { "type": "choice", "options": "shop_field" },
-      "welders":   { "type": "link", "to": "welder", "many": true, "max": 4 },
+      "welders":   { "type": "link", "to": "welder", "many": true, "max": 4, "slots": true },
       "wps":       { "type": "link", "to": "wps" },
       "company":   { "type": "party" }
     },
@@ -218,7 +218,7 @@ Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım s
 | `date`, `datetime` | Tarih, tarih ve saat |  |
 | `boolean` | Evet ya da hayır |  |
 | `choice` | Seçim listesinden bir ya da (`many`) birkaç değer | `options` (liste kimliği) |
-| `link` | Başka bir kayıt türüne bağlantı | `to`, `many`, `max` |
+| `link` | Başka bir kayıt türüne bağlantı | `to`, `many`, `max`, `slots` (sıralı yer), `through` (bağın ek alanları) |
 | `user` | Proje kullanıcısı | `roles` (seçilebilecek roller) |
 | `party` | Proje tarafı (firma) |  |
 | `file`, `photo` | Dosya, fotoğraf | `many`, `accept` |
@@ -309,6 +309,29 @@ Bağlantı her zaman iki yönlüdür ve toplanan değer bir bağlantı üzerinde
 
 **Bağlantı.** `link` alanı bir kaydı başka bir kayda bağlar. `many: true` ise çok sayıda kayda bağlanır; böylece bir NDT talebi birçok kaynağı, bir kaynak da birkaç talebi taşıyabilir (ND-5, TP-1). Motor karşı tarafı kendiliğinden kurar: kaynak ekranında “bu kaynağın talepleri” ayrıca tanımlanmadan görünür. Bağlı kayıt silinemez; önce bağlantı kaldırılır ya da kayıt iptal durumuna alınır.
 
+**Sıralı yer.** `slots: true`, çoklu bağlantının öğelerini numaralı yerlere koyar. Kaynakçıda sıra anlam taşır (kök, dolgu, kapak) ve aynı kişi birden çok sırada durabilir:
+
+```json
+"welders": { "type": "link", "to": "welder", "many": true, "max": 4, "slots": true }
+```
+
+- Yer sayısı `max`, yerlerin numarası 0 ile `max - 1` arasıdır. `alan[i]` i numaralı yerdeki kayıttır: `welders[0]` birinci sıra, `welders[3]` dördüncü sıradır. Yer boşsa değer de boştur; **boş yer kapanmaz**, sonraki sıradaki onun yerine geçmez.
+- Bir yerde tek kayıt durur; aynı kayıt birden çok yerde durabilir.
+- `slots` olmayan çoklu bağlantıda `alan[i]`, bağlı kayıtların sıradaki i. öğesidir: baştaki çıkarılınca ötekiler öne kayar, aynı kayıt iki kez bağlanamaz (bağın ek alanı yoksa).
+- `alan[i]`; koşulda, süzgeçte, içe aktarma sütununda ve alan yolu yazılan öteki yerlerde kullanılır. Görünümün sütun, bölüm ve sıralama listeleri ile göstergenin kırılımı yer numarası almaz; orada alan bütün olarak yazılır (`welders`).
+- `shares` ve `each` yerlere değil bağlı kayıtlara bakar.
+
+Doğrulayıcının kuralları (iki dilde aynı):
+
+| Kural | Neden |
+| --- | --- |
+| `slots`, `many: true` ve `max` ister | Kaç yer olduğu bilinmeden boş yer gösterilemez |
+| Yalnız kayıt türünün kendi bağlantı alanında (eklenen alan dahil) yazılır; alan grubunun, tablonun ve `through` parçasının içinde yazılamaz | Oradaki alanın yerini gösteren bir yol yazılamaz |
+| Yalnız `true` yazılır | Yeri olmayan alan özelliği hiç taşımaz |
+| `alan[i]` içinde `i`, `max` değerinden küçüktür | Olmayan yer |
+
+Kayıt girilmiş bir alana `slots` sonradan eklenemez ve çıkarılamaz: girilmiş bağların sırası başka anlama gelirdi. Doğrulayıcı tek bir tanıma baktığı için bunu göremez; tanımı değiştiren iş (İş 6b) engeller.
+
 **Toplanan değer.** `rollup` alanı, bağlı kayıtları süzer ve tek bir değere indirir.
 
 ```json
@@ -335,6 +358,8 @@ Bağlantı her zaman iki yönlüdür ve toplanan değer bir bağlantı üzerinde
 **Sıra.** `order_by` verilmezse `latest` ve `previous` kaynak kaydın oluşturulma zamanına göre sıralar; sonradan toplu yüklenen eski raporlar yüzünden yanlış sonuç çıkmasın diye iş tarihi olan yerde `order_by` yazılır (kaynaktaki NDT alanları rapor ya da talep tarihine göre).
 
 **Farklı değer sayısı.** `count_distinct`, bağlı kayıtlarda `field` alanının kaç farklı dolu değer aldığını sayar; `field` zorunludur, `measure` alamaz. Kaynakçının çalıştığı gün sayısı böyle bulunur: `{ "from": "weld.welders", "aggregate": "count_distinct", "field": "weld_date" }`.
+
+**Kayıt bir kez sayılır.** Toplanan değer ve göstergenin kırılımı, bir kaydı aynı hedefe kaç kez bağlı olursa olsun bir kez alır. Kaynakçı bir kaynağın hem kökünde hem kapağında yazılıysa `weld.welders` üzerinden sayan (`count`), toplayan (`sum`, `measure`), ortalama alan ve göstergeyi kaynakçıya göre veren (`by`, `group_by`) her değer o kaynağı bir kez sayar; yoksa inch-dia katlanırdı. Aynı kaynağın iki **ayrı** kaynakçısı varsa kaynak her birinde bir kez sayılır, bu yüzden kaynakçı satırlarının toplamı kaynak adedinden büyük olabilir. Tek istisna bağın kendi ek alanını (`link.<alan>`) okuyan toplamdır: o, bağ bağ okur.
 
 **Bağın ek alanı.** Toplanan değer, yürüdüğü bağlantının `through` alanlarını `link.<alan>` ile okur; bağlantıda olmayan bir ad ya da `through` taşımayan bir bağlantı doğrulayıcıda hata verir. NDT raporundaki her kaynağın sonucu böyle kaynağa taşınır: `"field": "link.result"`.
 

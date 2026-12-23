@@ -4,6 +4,7 @@ packages/
 tools/
 bench/
 docs/
+apps/api/src/test-support/published/
 CLAUDE.md
 pnpm-lock.yaml
 dist/

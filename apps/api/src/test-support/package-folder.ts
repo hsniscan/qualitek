@@ -4,6 +4,7 @@
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { loadPackage, type JsonObject } from '@qualitek/definition'
 import {
   CATALOG_LOCK_FILE,
@@ -17,6 +18,12 @@ import { DEFAULT_PACKAGES_DIR } from '../packages/catalog.ts'
 export type PackageFiles = Readonly<Record<string, unknown>>
 
 const L = { tr: 'x', en: 'x' }
+
+/**
+ * Package versions that projects were installed with and that packages/ no longer has, as they were published: one
+ * folder `<id>-<version>` each, its digest the one in packages/catalog.lock.json.
+ */
+const PUBLISHED = fileURLToPath(new URL('published', import.meta.url))
 
 export interface SampleOptions {
   readonly version?: string
@@ -75,6 +82,8 @@ export interface PackageFolder {
   readonly write: (id: string, files: PackageFiles) => void
   /** Copies one of the repository's packages. */
   readonly copyReal: (id: string) => void
+  /** Copies an earlier version of one of them. */
+  readonly copyPublished: (id: string, version: string) => void
   /** Writes the lock file for the packages as they are now. */
   readonly lock: () => void
   readonly remove: () => void
@@ -93,6 +102,9 @@ export function packageFolder(): PackageFolder {
     },
     copyReal: (id) => {
       cpSync(join(DEFAULT_PACKAGES_DIR, id), join(dir, id), { recursive: true })
+    },
+    copyPublished: (id, version) => {
+      cpSync(join(PUBLISHED, `${id}-${version}`), join(dir, id), { recursive: true })
     },
     lock: () => {
       const rows = packageFolders(dir).map((id) => {

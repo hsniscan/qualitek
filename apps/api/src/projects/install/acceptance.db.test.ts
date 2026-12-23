@@ -63,7 +63,11 @@ describe('1: a project installed with core, welding and piping', () => {
     const id = randomUUID()
     const res = await postInstall(app, own.user, own.projectId, ['piping', 'core', 'welding'], id)
     expect(res.status).toBe(201)
-    const listed = ['core', 'welding', 'piping'].map((p) => ({ id: p, version: '1.0.0' }))
+    const listed = [
+      { id: 'core', version: '1.0.0' },
+      { id: 'welding', version: '1.0.0' },
+      { id: 'piping', version: '1.1.0' },
+    ]
     const project = {
       id: own.projectId,
       accountId: own.accountId,
@@ -90,7 +94,7 @@ describe('1: a project installed with core, welding and piping', () => {
     const stored = document['project'] as JsonObject
     const packages = stored['packages'] as Readonly<Record<string, JsonObject>>
     expect(new Set(Object.keys(packages))).toEqual(new Set(['core', 'welding', 'piping']))
-    for (const { id: name } of listed) expect(packages[name]?.['version'], name).toBe('1.0.0')
+    for (const p of listed) expect(packages[p.id]?.['version'], p.id).toBe(p.version)
     expect(stored['name']).toBe('Üç Paketli Proje')
 
     const view = await viewProject(app, own.user, own.projectId)

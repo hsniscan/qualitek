@@ -323,6 +323,8 @@ export type FieldLink = FieldCommon & {
   readonly to: Id
   readonly many?: boolean
   readonly max?: number
+  /** Ordered places (decision 0019 section 2): 'max' places numbered from 0. field[i] is the record in place i; an empty place stays where it is and one record may stand in several places. Needs many: true and max; only on a link field of the record type itself. */
+  readonly slots?: true
   /** fields carried on each link (Tasarım sınavı) */
   readonly through?: Readonly<Record<string, Field>>
 }
