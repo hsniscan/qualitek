@@ -13,6 +13,7 @@ import {
   PROJECT as PAGE_PROJECT,
 } from '../../test-support/people.ts'
 import {
+  SAMPLE_AREA,
   SAMPLE_ROLES,
   SAMPLE_TYPE,
   sampleDefinition,
@@ -227,6 +228,25 @@ describe('what is written', () => {
             role: 'lost',
             reason: `hidden_fields.${SAMPLE_TYPE}: no_such_field`,
           },
+        ],
+      },
+    ])
+  })
+
+  it('a tab nobody can get is such a fault: which one and why, once', async () => {
+    const definition = sampleDefinition()
+    const modules = { [SAMPLE_AREA]: { menu: ['no_view', 'odd_view'], label: {}, order: 1 } }
+    const views = { odd_view: { type: 'Bir Yazı', module: SAMPLE_AREA } }
+    const { read, tx, lines } = fixture({ ...definition, modules, views })
+    await read(tx, scopeOf())
+    await read(tx, scopeOf({ roleKeys: [] }))
+    const about = { kind: 'view_unresolved', module: SAMPLE_AREA }
+    expect(lines()).toMatchObject([
+      {
+        ...{ level: 'error', message: 'definition gives less than it says', count: 2 },
+        problems: [
+          { ...about, view: 'no_view', reason: 'unknown_view' },
+          { ...about, view: 'odd_view', reason: 'unknown_type' },
         ],
       },
     ])

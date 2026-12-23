@@ -24,6 +24,7 @@ const ENGINE_WORDS: Reasons = {
   kind: 'which variant of a type of the engine it is',
   position: 'the column that orders the links of a field',
   scope: 'which records a role reaches',
+  source: 'how a value of a condition begins that reads the record a rule started from',
   value: 'one kind of field',
 }
 const ACCOUNT = 'the state of an account, a membership or an invitation'

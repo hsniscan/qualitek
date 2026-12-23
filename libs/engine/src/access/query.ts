@@ -5,7 +5,7 @@
 import type { AccessStep } from '@qualitek/definition'
 import { fieldAt } from './fields.ts'
 import type { Grant, RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
-import type { Access, Permit } from './types.ts'
+import type { Access, CompiledAccess, Permit } from './types.ts'
 
 export interface QueryStep {
   readonly type: string
@@ -22,6 +22,8 @@ export interface QueryStep {
   readonly grant: Grant | null
 }
 
+type Compiled = Pick<CompiledAccess, 'types' | 'steps'>
+
 /** Whether the permit shows the field on every row it covers: on none of them a `whole` can close it. */
 function alwaysShows({ visible, reach }: Permit, path: string): boolean {
   if (!visible.has(path)) return false
@@ -33,9 +35,19 @@ function alwaysShows({ visible, reach }: Permit, path: string): boolean {
  * A rollup whose value is a link: it does not stand among the links, so nothing would be found by it and every row
  * would count as empty. How it is kept comes with İş 5; the row filter then learns to read it and this goes.
  */
-function isWorkedOutLink({ compiled }: Access, { type, path }: AccessStep): boolean {
-  const field = fieldAt(compiled.types.get(type), path)
+function isWorkedOutLink({ types }: Compiled, { type, path }: AccessStep): boolean {
+  const field = fieldAt(types.get(type), path)
   return field?.kind === 'link' && field.engineWritten
+}
+
+/** The fields a path reads when it can be asked at all; null when nobody can ask it, whatever their roles. */
+export function askedSteps(
+  compiled: Compiled,
+  type: string,
+  path: string,
+): readonly AccessStep[] | null {
+  const steps = compiled.steps(type, path) ?? []
+  return steps.length === 0 || steps.some((step) => isWorkedOutLink(compiled, step)) ? null : steps
 }
 
 /** One permit for every record is enough; otherwise each must show the field on its own rows. */
@@ -57,9 +69,7 @@ export function queryPath<A extends SeeAction>(
   path: string,
 ): readonly QueryStep[] | null {
   const linked = (type: string): ReferenceGrant | null => access.reference(type, grant.action)
-  const asked = access.compiled.steps(grant.type, path) ?? []
-  const [first, ...rest] = asked
-  if (asked.some((step) => isWorkedOutLink(access, step))) return null
+  const [first, ...rest] = askedSteps(access.compiled, grant.type, path) ?? []
   if (first === undefined || !onEveryRow(grant, first.path)) return null
   const steps: QueryStep[] = [{ ...first, grant }]
   for (const step of rest) {

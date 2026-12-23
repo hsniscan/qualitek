@@ -10,7 +10,7 @@ import {
 } from '@qualitek/db/query'
 import type { PackageCatalog } from '../packages/catalog.ts'
 import type { PeopleLevel } from '../people/views.ts'
-import type { Access } from '@qualitek/engine'
+import { menuOf, type Access, type Menu } from '@qualitek/engine'
 import { permissionsOf } from './access/permissions.ts'
 import { isAccountOwner } from './account-owner.ts'
 import { INSTALL_LIMIT } from './install/install-sql.ts'
@@ -143,6 +143,16 @@ async function canRevert(tx: ScopedDb, scope: ProjectScope, state: ProjectState)
   return !(await holdsOtherRows(tx, scope.projectId))
 }
 
+/**
+ * The menu of the person (decision 0017 §6), worked out by the engine from the same rights as the
+ * permissions. Its lines of work stand in the order in which the project lists its packages.
+ */
+const projectMenu = (access: Access, { packages }: ProjectView): Menu =>
+  menuOf(
+    access,
+    packages.map(({ id }) => id),
+  )
+
 /** What GET /api/projects/:projectId reads before the scope opens. */
 export interface BeforeRead {
   readonly accounts: readonly MyAccount[]
@@ -176,6 +186,8 @@ export const readProject =
         // Left out while the project has no definition: there is nothing yet to permit.
         ...(access === null ? {} : { permissions: permissionsOf(access) }),
       },
+      // Left out with them; in an archived project it stays, as reading does.
+      ...(access === null ? {} : { menu: projectMenu(access, project) }),
       install:
         install === null
           ? null

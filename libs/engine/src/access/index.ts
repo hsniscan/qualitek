@@ -13,6 +13,8 @@ export { askRecord, effectiveAccess } from './effective.ts'
 export type { Grant, GrantAction, RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
 export { listOperations } from './operation-list.ts'
 export type { ListedOperation, OperationPage, OperationViewer } from './operation-list.ts'
+export { menuOf } from './menu.ts'
+export type { Menu, MenuDiscipline, MenuModule, MenuView } from './menu.ts'
 export { createProjector } from './project.ts'
 export type {
   LinkCell,
