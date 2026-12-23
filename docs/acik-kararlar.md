@@ -191,6 +191,6 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
-- **GitHub hesabında iki adımlı doğrulama.** Kod 21 Aralık 2026'dan beri GitHub'da gizli bir depoda da duruyor; her değişiklikte testler orada kendiliğinden çalışıyor. Deponun kilidi GitHub hesabınızdır: hesapta iki adımlı doğrulamayı açmanız gerekiyor (GitHub'da Settings, sonra "Password and authentication"). Bunu sizin yerinize kimse yapamaz.
+- **GitHub hesabında iki adımlı doğrulama.** Kod 21 Aralık 2026'dan beri GitHub'da bir depoda da duruyor; her değişiklikte testler orada kendiliğinden çalışıyor. Deponun kilidi GitHub hesabınızdır: hesapta iki adımlı doğrulamayı açmanız gerekiyor (GitHub'da Settings, sonra "Password and authentication"). Bunu sizin yerinize kimse yapamaz.
 - **Destek e-posta adresini açmak** (68. karar). Şirketin alan adıyla, örneğin `destek@...`; birden çok kişi okuyabilmeli. Açınca bize yazın, ekrana koyalım. En geç ilk gerçek kullanıcıdan önce gerekir; bugün acelesi yok.
 - **Depo herkese açık.** 23 Aralık 2026'da siz açtınız. Gerçek firma, kişi, hat ya da çizim adı ve parola hiçbir dosyaya yazılmaz.
