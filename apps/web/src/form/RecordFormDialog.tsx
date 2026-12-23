@@ -43,7 +43,7 @@ function moveFocus(sheet: HTMLElement, focus: FocusOn): void {
  */
 export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   const { locale, form, save, onClose } = props
-  const state = useRecordForm(form, save, onClose)
+  const state = useRecordForm(locale, form, save, onClose)
   const { pending, focus, entered, read } = state
   const [isAsking, setIsAsking] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)

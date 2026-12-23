@@ -207,6 +207,17 @@ describe('what is not saved, and why', () => {
     expect(sent).toEqual([])
   })
 
+  it('reads a fraction, and says why it cannot tell what 1.250 is', async () => {
+    open()
+    type(box('KR'), '10')
+    type(box('Width En az'), '1.250')
+    blur(box('Width En az'))
+    expect(describedBy(box('Width En az'))).toContain('iki ayrı sayı')
+    type(box('Width En az'), '3/4')
+    await click(button('Kaydet'))
+    expect(sent[0]?.values).toMatchObject({ width_min: 0.75 })
+  })
+
   it('opens the folded part a needed field stands in', async () => {
     const note = { path: 'why', label: { tr: 'Neden' }, rule: { type: 'text', required: true } }
     open({ ...TARIFF, sections: [...TARIFF.sections, { folded: true, fields: [note] }] })

@@ -1,4 +1,4 @@
-import { compileSentence, type JsonObject } from '@qualitek/engine/form'
+import { compileSentence, type JsonObject } from '@qualitek/engine/records'
 import type { FormDefinition, FormField, FormOption, Label } from '../form/types.ts'
 
 // A made-up kind of record for the window it is added in: what a parcel costs. No kind of a ready

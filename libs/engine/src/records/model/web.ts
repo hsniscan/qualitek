@@ -1,13 +1,17 @@
 /**
- * What the screens use of the record model (`@qualitek/engine/records`; decision 0024 §2): one value of one field is
- * checked in the page by the same code that checks it on the server. Nothing here reaches the database or the
- * validator of definitions; tests/records/web-entry.test.ts holds it to that.
+ * What the screens use of the record model (`@qualitek/engine/records`; decisions 0023 §3 and 0024 §2): one value of
+ * one field is checked in the page by the same code that checks it on the server, and the page says the sentence of a
+ * record with it. Nothing here reaches the database or the validator of definitions;
+ * tests/records/web-entry.test.ts holds it to that.
  */
+export type { JsonObject } from '@qualitek/definition'
 export { FIELD_CODES } from './errors.ts'
-export type { FieldCode } from './errors.ts'
+export type { FieldCode, FieldError } from './errors.ts'
 export { foldKey } from './fold.ts'
 export { LIMITS } from './limits.ts'
 export { plainNumber } from './numbers.ts'
+export { compileSentence, sentenceOf } from './sentence.ts'
+export type { Reader, Sentence } from './sentence.ts'
 export { cleanText } from './text.ts'
 export type { ValueField } from './types.ts'
 export { checkValue } from './values.ts'

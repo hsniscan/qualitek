@@ -1,4 +1,4 @@
-import type { Sentence } from '@qualitek/engine/form'
+import type { Sentence } from '@qualitek/engine/records'
 
 // What the window of a record is drawn from (decision 0023, section 3): the `form` view of a kind of
 // record as one person is given it. A field that is closed to the person is not in it. The window

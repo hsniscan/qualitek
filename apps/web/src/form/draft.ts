@@ -1,7 +1,7 @@
-import { sentenceOf, type JsonObject } from '@qualitek/engine/form'
+import { sentenceOf, type JsonObject } from '@qualitek/engine/records'
+import { readCell } from '../grid/write/read-cell.ts'
 import type { Locale } from '../messages.ts'
 import type { Draft, Entry, FormDefinition, FormField } from './types.ts'
-import { readText } from './value-reader.ts'
 
 // What stands in the window, and what it comes to: the values of a request, what is wrong, the sentence.
 // Whether a value may be stored is said by the engine; that two ends are in order and that a record says
@@ -26,8 +26,21 @@ export const isDirty = (draft: Draft): boolean =>
 type Read =
   { readonly value: string | number | readonly string[] | null } | { readonly code: string }
 
-function readEntry({ rule }: FormField, entry: Entry | undefined): Read {
-  if (rule.type !== 'choice') return readText(typeof entry === 'string' ? entry : '', rule)
+/** A number or a text, read as a cell of the table is (grid/write/read-cell.ts). */
+function readTyped(text: string, { rule }: FormField, locale: Locale): Read {
+  // The day is asked only of a date, and the window writes none yet (isWritable).
+  const read = readCell(text, rule, { locale, today: '' })
+  if (read.kind === 'refused') return { code: read.code }
+  const value = read.kind === 'value' ? read.value : null
+  return { value: typeof value === 'string' || typeof value === 'number' ? value : null }
+}
+
+function readEntry(field: FormField, entry: Entry | undefined, locale: Locale): Read {
+  const { rule } = field
+  if (!isWritable(field)) return rule.required ? { code: 'required' } : { value: null }
+  if (rule.type !== 'choice') {
+    return readTyped(typeof entry === 'string' ? entry : '', field, locale)
+  }
   const chosen = typeof entry === 'object' ? entry : []
   const [first] = chosen
   if (first === undefined) return rule.required ? { code: 'required' } : { value: null }
@@ -65,9 +78,10 @@ export interface ReadDraft {
   readonly saysNothing: boolean
 }
 
-export function readDraft(form: FormDefinition, draft: Draft): ReadDraft {
+/** `locale`: in which "1.250" is read; in one language it may be a thousand. */
+export function readDraft(form: FormDefinition, draft: Draft, locale: Locale): ReadDraft {
   const fields = fieldsOf(form)
-  const all = fields.map((field) => [field, readEntry(field, draft[keyOf(field)])] as const)
+  const all = fields.map((field) => [field, readEntry(field, draft[keyOf(field)], locale)] as const)
   const good = all.flatMap(([field, read]) =>
     'value' in read && read.value !== null ? [[field, read.value] as const] : [],
   )

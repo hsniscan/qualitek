@@ -1,5 +1,6 @@
-import type { FieldError, JsonObject } from '@qualitek/engine/form'
+import type { FieldError, JsonObject } from '@qualitek/engine/records'
 import { useMemo, useRef, useState } from 'react'
+import type { Locale } from '../messages.ts'
 import { useRequestId } from '../projects/form-support.ts'
 import {
   fieldsOf,
@@ -73,6 +74,7 @@ const without = <T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<strin
   new Map([...map].filter(([one]) => one !== key))
 
 export function useRecordForm(
+  locale: Locale,
   form: FormDefinition,
   save: SaveRecord,
   onClose: () => void,
@@ -87,7 +89,7 @@ export function useRecordForm(
   // Not the state: a second press can come before it is drawn.
   const running = useRef(false)
   const { draft, left, tried, refused } = entered
-  const read = useMemo(() => readDraft(form, draft), [form, draft])
+  const read = useMemo(() => readDraft(form, draft, locale), [form, draft, locale])
 
   /** `also`: a section that is wrong as a whole; -1: none. */
   const showProblems = (keys: Iterable<string>, also = -1): void => {

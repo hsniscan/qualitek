@@ -1,4 +1,4 @@
-// `@qualitek/engine/records` goes to the browser with the table (decision 0024 §2): it must not bring the database, the
+// `@qualitek/engine/records` goes to the browser with the screens (decisions 0023 §3 and 0024 §2): it must not bring the database, the
 // validator of definitions or anything of Node along.
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -38,9 +38,10 @@ it('loads a handful of files of the record model, and the smallest entry of the 
   expect(others).toEqual([])
   expect(files.toSorted()).toEqual([
     'libs/definition/src/json/value.ts',
-    ...['errors', 'fold', 'ids', 'limits', 'numbers', 'text', 'times', 'values', 'web'].map(
-      (name) => `libs/engine/src/records/model/${name}.ts`,
-    ),
+    ...[
+      ...['errors', 'fold', 'frozen', 'ids', 'limits', 'numbers', 'sentence', 'text', 'times'],
+      ...['values', 'web'],
+    ].map((name) => `libs/engine/src/records/model/${name}.ts`),
   ])
 })
 

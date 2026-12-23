@@ -7,9 +7,9 @@ import { Chips, NumberBox, OptionList, TextBox, type ControlProps } from './cont
 import { keyOf, sectionOfOne } from './draft.ts'
 import { partId } from './ids.ts'
 import { formText } from './messages-form.ts'
+import { problemText } from './problem-text.ts'
 import type { FormDefinition, FormField, FormSection, Label } from './types.ts'
 import type { RecordForm } from './use-record-form.ts'
-import { refusalText } from './value-reader.ts'
 
 interface Shared {
   readonly locale: Locale
@@ -74,7 +74,7 @@ function controlOf(
   const code = state.problemOf(key)
   return {
     ...{ locale, field, entry: state.entered.draft[key], readOnly: state.pending },
-    problem: code === null ? null : refusalText(code, field.rule, locale),
+    problem: code === null ? null : problemText(code, field.rule, locale),
     lacks: form.oneOf.includes(field.path) ? lackId : null,
     onEntry: (entry) => {
       state.change(key, entry)
