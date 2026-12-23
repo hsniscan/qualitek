@@ -48,6 +48,9 @@ export const PeopleIcon = (): ReactElement => (
   <Icon path="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />
 )
 
+/** An envelope: an invitation. */
+export const MailIcon = (): ReactElement => <Icon path="M4 6h16v12H4zM4 7l8 6 8-6" />
+
 /** A shield: what a role opens. */
 export const ShieldIcon = (): ReactElement => (
   <Icon path="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4" />

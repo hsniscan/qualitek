@@ -76,8 +76,6 @@ function titleKey(page: Page): MessageKey | null | undefined {
       return 'login_heading'
     case 'register':
       return 'register_heading'
-    case 'home':
-      return 'projects_heading'
     case 'accountNew':
       return 'account_create'
     case 'projectNew':
@@ -88,6 +86,7 @@ function titleKey(page: Page): MessageKey | null | undefined {
       return 'account_people_heading'
     case 'invite':
       return 'invite_page_heading'
+    case 'home':
     case 'project':
     case 'projectModule':
     case 'projectPeople':
@@ -369,6 +368,6 @@ function SelectionPage(props: SelectionPageProps): ReactElement {
     case 'notFound':
       return <NotFound t={t} what={page.what} />
     default:
-      return <HomePage {...{ t, locale, store, query, onQuery, loadHealth }} />
+      return <HomePage {...{ t, user, store, query, onQuery, loadHealth }} />
   }
 }

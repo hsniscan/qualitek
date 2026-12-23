@@ -61,9 +61,6 @@ const tr = {
   cancel: 'Vazgeç',
   back_to_projects: 'Projelerime dön',
   not_specified: 'Belirtilmemiş',
-  accounts_empty_title: 'Henüz bir firma hesabınız yok.',
-  accounts_empty_text:
-    'Projeler bir firma hesabının altında açılır. Başlamak için firma hesabınızı oluşturun.',
   company_account_label: 'Firma hesabı',
   account_create: 'Firma hesabı oluştur',
   account_create_pending: 'Firma hesabı oluşturuluyor…',
@@ -344,9 +341,6 @@ const en: Readonly<Record<MessageKey, string>> = {
   cancel: 'Cancel',
   back_to_projects: 'Back to My projects',
   not_specified: 'Not specified',
-  accounts_empty_title: 'You do not have a company account yet.',
-  accounts_empty_text:
-    'Projects are created under a company account. Create your company account to get started.',
   company_account_label: 'Company account',
   account_create: 'Create company account',
   account_create_pending: 'Creating company account…',

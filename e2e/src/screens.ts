@@ -90,6 +90,10 @@ export async function confirm(page: Page, title: string, answer: string): Promis
 export const linkField = (page: Page): Locator =>
   card(page, 'Davet bağlantısı').getByRole('textbox', { name: 'Davet bağlantısı' })
 
+/** The box for a link that came as a text; empty again once the link is opened. */
+export const pasteField = (page: Page): Locator =>
+  page.getByRole('textbox', { name: 'Bağlantı geldiyse buraya yapıştırın' })
+
 /** Every address of the tab's own history, the ones the back button leads to. */
 export async function historyOf({ page, context }: Visitor): Promise<string> {
   const session = await context.newCDPSession(page)

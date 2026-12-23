@@ -7,6 +7,7 @@ import type { Translate } from '../messages.ts'
 import { PATHS, projectPath, withNext } from '../routing/routing.ts'
 import { LinkButton } from '../ui/parts.tsx'
 import type { InvitationView } from './use-invitation.ts'
+import { WaitForInvitation } from './WaitForInvitation.tsx'
 
 // What the person can do about the invitation: the buttons under it, for every state of it.
 
@@ -88,7 +89,15 @@ export function NextStep(props: NextStepProps): ReactElement | null {
       return <WayOn t={t} visitor={visitor} onRetry={view.retry ? onRetry : null} />
     case 'noLink':
     case 'brokenLink':
-      return <WayOn t={t} visitor={visitor} onRetry={null} />
+      return (
+        <>
+          <WaitForInvitation
+            t={t}
+            email={visitor.kind === 'signedOut' ? null : visitor.user.email}
+          />
+          <WayOn t={t} visitor={visitor} onRetry={null} />
+        </>
+      )
   }
 }
 

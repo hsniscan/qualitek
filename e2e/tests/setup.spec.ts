@@ -10,6 +10,7 @@ import {
   expectPage,
   expectPath,
   expectSignedInAs,
+  heading,
   link,
   menu,
   press,
@@ -61,13 +62,13 @@ test('a new person opens a company account and a project, and undoes and repeats
     await expectPath(page, '/login')
     await link(page, 'Hesap oluştur').click()
     await registerOnScreen(page, owner, owner.email)
-    await expectPage(page, 'Projelerim')
+    await expectPage(page, 'Hoş geldiniz. Nasıl başlıyorsunuz?')
     await expectPath(page, '/')
     await expectSignedInAs(page, owner)
   })
 
   await test.step('company account', async () => {
-    await expect(page.getByText('Henüz bir firma hesabınız yok.')).toBeVisible()
+    await expect(heading(page, 'Hoş geldiniz. Nasıl başlıyorsunuz?')).toBeVisible()
     await link(page, 'Firma hesabı oluştur').click()
     await expectPage(page, 'Firma hesabı oluştur')
     await page.getByRole('textbox', { name: 'Firma hesabı adı' }).fill('Örnek Yapı')
@@ -157,7 +158,7 @@ test('a project that does not exist is said in the page, not in its heading or t
   expectRefusal('404 GET /api/projects/:id')
   await page.goto('/register')
   await registerOnScreen(page, someone, someone.email)
-  await expectPage(page, 'Projelerim')
+  await expectPage(page, 'Hoş geldiniz. Nasıl başlıyorsunuz?')
 
   await page.goto('/projects/00000000-0000-4000-8000-000000000000')
 

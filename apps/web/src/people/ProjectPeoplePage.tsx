@@ -1,15 +1,16 @@
-import { useMemo, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, type ReactElement } from 'react'
 import type { AuthUser } from '../api/auth-client.ts'
 import type { ProjectPeopleClient } from '../api/project-people-client.ts'
 import type { ProjectView } from '../api/projects-client.ts'
 import { AlertBox, FormAlert } from '../auth/FormAlert.tsx'
 import type { Translate } from '../messages.ts'
+import { navigate, projectPeoplePath } from '../routing/routing.ts'
 import { PlusIcon } from '../ui/icons.tsx'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { openerId, PAGE_BLOCKED } from './editor.ts'
 import { ActionButton, Announcement } from './parts.tsx'
 import { blockedKey, ProjectPeopleView, shownLink } from './ProjectPeopleView.tsx'
-import { useProjectPeopleActions } from './use-project-people-actions.ts'
+import { useProjectPeopleActions, type ProjectPeopleActions } from './use-project-people-actions.ts'
 import { useProjectPeople, type ProjectPeopleData } from './use-project-people.ts'
 
 export interface ProjectPeoplePageProps {
@@ -22,6 +23,33 @@ export interface ProjectPeoplePageProps {
   readonly project: ProjectView['project'] | null
   /** Reads the record of the project again, after something was done here. */
   readonly renewProject: () => void
+  /** The address asks for the invitation form. */
+  readonly inviting: boolean
+}
+
+/**
+ * The address with the form is one page with the address without (decision 0017, section 2): the form
+ * opens once somebody can be invited, and when it is gone, sent or given up, the address follows. In
+ * place of the old one, so that the back button leads to where the person came from.
+ */
+function useInvitingAddress(
+  { inviting, projectId }: Pick<ProjectPeoplePageProps, 'inviting' | 'projectId'>,
+  canInvite: boolean,
+  { editor, open }: Pick<ProjectPeopleActions, 'editor' | 'open'>,
+): void {
+  const due = inviting && canInvite
+  useEffect(() => {
+    if (due) open('invite')
+  }, [due, open])
+
+  const isOpen = editor === 'invite'
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (inviting && wasOpen.current && !isOpen) {
+      navigate(projectPeoplePath(projectId), { replace: true })
+    }
+    wasOpen.current = isOpen
+  }, [inviting, isOpen, projectId])
 }
 
 /**
@@ -38,6 +66,8 @@ export function ProjectPeoplePage(props: ProjectPeoplePageProps): ReactElement {
     () => (read === null || project === null ? null : { ...read, project }),
     [read, project],
   )
+
+  useInvitingAddress(props, data !== null && blockedKey(data.project) === null, actions)
 
   let body: ReactElement
   if (data !== null) {

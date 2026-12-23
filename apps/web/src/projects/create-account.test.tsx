@@ -252,7 +252,7 @@ describe('create company account page', () => {
       const cancel = link(tr.cancel)
       if (cancel === undefined) throw new Error('no cancel link')
       await click(cancel)
-      expect(getContainer().textContent).toContain(tr.accounts_empty_title)
+      expect(getContainer().textContent).toContain(tr.welcome_heading)
 
       api.routes.set(LIST, none([account()]))
       await held.release(ok({ account: account() }))

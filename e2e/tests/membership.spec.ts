@@ -8,6 +8,7 @@ import {
   card,
   confirm,
   expectPage,
+  heading,
   expectProject,
   link,
   press,
@@ -85,7 +86,7 @@ test('the owner changes a role and removes the person, who loses the project at 
     await expect(alert(page, 'Proje bulunamadı ya da bu projeye erişiminiz yok.')).toBeVisible()
     await expect(page.getByText(PROJECT)).toBeHidden()
     await link(page, 'Projelerime dön').click()
-    await expect(page.getByText('Henüz bir firma hesabınız yok.')).toBeVisible()
+    await expect(heading(page, 'Hoş geldiniz. Nasıl başlıyorsunuz?')).toBeVisible()
   })
 
   await test.step('the used link says that it was used', async () => {

@@ -20,11 +20,20 @@ export const inviteTr = {
   invite_page_already_member: 'Zaten bu projedesiniz.',
   invite_page_open_project: 'Projeye git',
   invite_page_no_link:
-    'Açık bir davet yok. Davet bağlantınız varsa yeniden açın. Projeye zaten katıldıysanız projelerinize gidin.',
+    'Açık bir davet yok. Davet bağlantınız varsa aşağıya yapıştırın. Projeye zaten katıldıysanız projelerinize gidin.',
   invite_page_broken_link:
     'Davet bağlantısı eksik. Bağlantının tamamını açın ya da davet eden kişiden yeni bağlantı isteyin.',
   invite_page_not_found:
     'Bu davet bulunamadı. Bağlantıyı eksiksiz açtığınızdan emin olun ya da davet eden kişiden yeni bağlantı isteyin.',
+
+  invite_page_wait_address_label: 'Davet edecek kişiye bu adresi verin',
+  invite_page_wait_address_hint: 'Başka bir adrese yapılan daveti kabul edemezsiniz.',
+  invite_page_wait_copied: 'Adres kopyalandı.',
+  invite_page_wait_copy_failed: 'Kopyalanamadı. Seçili adresi kendiniz kopyalayın.',
+  invite_page_paste_label: 'Bağlantı geldiyse buraya yapıştırın',
+  invite_page_paste_open: 'Daveti aç',
+  invite_page_paste_wrong:
+    'Burada bu sitenin davet bağlantısı yok ya da bağlantı eksik. Size gelen bağlantının tamamını kopyalayıp yeniden yapıştırın.',
 } as const
 
 export const inviteEn: Readonly<Record<keyof typeof inviteTr, string>> = {
@@ -44,9 +53,18 @@ export const inviteEn: Readonly<Record<keyof typeof inviteTr, string>> = {
   invite_page_already_member: 'You are already in this project.',
   invite_page_open_project: 'Go to the project',
   invite_page_no_link:
-    'There is no open invitation. If you have an invitation link, open it again. If you have already joined the project, go to your projects.',
+    'There is no open invitation. If you have an invitation link, paste it below. If you have already joined the project, go to your projects.',
   invite_page_broken_link:
     'The invitation link is incomplete. Open the whole link, or ask the person who invited you for a new one.',
   invite_page_not_found:
     'This invitation was not found. Make sure you opened the whole link, or ask the person who invited you for a new one.',
+
+  invite_page_wait_address_label: 'Give this address to the person who will invite you',
+  invite_page_wait_address_hint: 'You cannot accept an invitation made to another address.',
+  invite_page_wait_copied: 'Address copied.',
+  invite_page_wait_copy_failed: 'It could not be copied. Copy the selected address yourself.',
+  invite_page_paste_label: 'If the link has arrived, paste it here',
+  invite_page_paste_open: 'Open invitation',
+  invite_page_paste_wrong:
+    'There is no invitation link of this site here, or the link is incomplete. Copy the whole link you received and paste it again.',
 }

@@ -258,34 +258,6 @@ describe('Projelerim: an account of one’s own', () => {
   const waysToForm = (): readonly string[] =>
     [...getContainer().querySelectorAll(form)].map(({ textContent }) => textContent.trim())
 
-  it('is offered in words to somebody without anything', async () => {
-    await openHome(list([]))
-    expect(text()).toContain(tr.accounts_empty_title)
-    expect(text()).toContain(tr.accounts_empty_text)
-    expect(waysToForm()).toEqual([tr.account_create])
-    expect(getContainer().querySelector(form)?.className).toContain('button-primary')
-    // The two ways of the first visit come with their own job (decision 0017, part 2-5).
-    expect(headings()).toEqual(['h1 Projelerim', `h2 ${tr.accounts_empty_title}`])
-  })
-
-  // Whose host's account is suspended has nothing in the list (decision 0017, "2-3 notları"): they
-  // must not spend the one account they may open on it.
-  it.each([
-    ['nothing', []],
-    ['an account without a project for them', [{ ...theirs, role: 'member', projects: [] }]],
-  ] as const)('is not urged on somebody invited, who sees %s', async (_what, accounts) => {
-    for (const locale of ['tr', 'en'] as const) {
-      await openHome(list(accounts), locale)
-      const words = messages[locale]
-      const said = text()
-      expect(said).toContain(words.selection_empty_invited)
-      // Read before the button is reached.
-      expect(said.indexOf(words.selection_empty_invited)).toBeLessThan(
-        said.lastIndexOf(words.account_create),
-      )
-    }
-  })
-
   it('is offered under the list, not beside the heading, to somebody who may open one', async () => {
     await openHome(list([theirs]))
     expect(waysToForm()).toEqual(['Kendi şirketiniz için firma hesabı açın'])
@@ -299,7 +271,7 @@ describe('Projelerim: an account of one’s own', () => {
     'cannot be opened a second time: a sentence and the way to the rest, for the role %s',
     async (role) => {
       await openHome(list([{ ...theirs, role }], false))
-      const note = getContainer().querySelector('.page-note')
+      const note = [...getContainer().querySelectorAll('.page-note')].at(-1)
       expect(note?.textContent).toBe(`${tr.account_limit_note} ${tr.selection_limit_details}`)
       expect(waysToForm()).toEqual([tr.selection_limit_details])
       expect(text()).not.toContain(tr.account_limit_reached)
@@ -311,15 +283,6 @@ describe('Projelerim: an account of one’s own', () => {
       expect(getContainer().querySelector('form')).toBeNull()
     },
   )
-
-  it('says at length why there is none to somebody with nothing to see', async () => {
-    await openHome(list([], false))
-    expect(waysToForm()).toEqual([])
-    expect(text()).toContain(tr.account_limit_title)
-    expect(text()).toContain(tr.account_limit_reached)
-    expect(text()).toContain(tr.selection_empty_invited)
-    expect(text()).not.toContain(tr.accounts_empty_text)
-  })
 })
 
 describe('Projelerim: around the list', () => {

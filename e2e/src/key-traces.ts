@@ -13,6 +13,9 @@ export async function placesWithKey(visitor: Visitor, key: Secret): Promise<read
     'the page title': document.title,
     localStorage: JSON.stringify(Object.entries(window.localStorage)),
     sessionStorage: JSON.stringify(Object.entries(window.sessionStorage)),
+    'a field on the page': [...document.querySelectorAll('input, textarea')]
+      .map((field) => (field as HTMLInputElement | HTMLTextAreaElement).value)
+      .join('\n'),
   }))
   const places: Readonly<Record<string, string>> = {
     ...stored,

@@ -145,6 +145,8 @@ Gerekçe: `record.party_id`, `step_point.party_id`, `state_history.held_by_party
 5. E-posta uyuşmazsa: "Bu davet başka bir e-posta adresine yapılmış" iletisi, maskeli adres ve "Çıkış yap". Çıkış anahtarı silmez; kişi doğru hesapla girip devam eder.
 6. Başarıda, geri çekilmiş, kullanılmış, süresi dolmuş ya da bulunamayan davette anahtar silinir. `unavailable` ve `project_archived` geçici olabileceği için silmez; sayfa "Bu davet şu anda kullanılamıyor" der. `outdated` da silmez: davet edenin yetkisi geri gelirse aynı bağlantı yeniden çalışır. Biçimi bozuk (kopuk) bağlantı adresten yine silinir ve sekmedeki eski anahtarı düşürür; yoksa sayfa, kişinin açtığından başka bir daveti gösterirdi. Başarıda proje sayfasına gidilir. Kişi zaten etkin üyeyse (`already_member`) anahtar silinir, sayfa "Zaten bu projedesiniz." der ve cevapta proje kimliği varsa projeye giden bağlantıyı gösterir (§12).
 
+**Bağlantıyı yapıştırma** (karar 0017 §4). `/invite` anahtarsız ya da eksik bağlantıyla açılınca ve ilk girişte bir kutu durur; kişi kendisine gelen iletiyi oraya yapıştırır. Yalnız bu sitenin davet bağlantısı tanınır. Yapıştırılan anahtar `sessionStorage`'a yazılmaz, yalnız bellektedir; sonrası (önizleme, giriş, kabul, silme) yukarıdaki adımlarla aynıdır. Sayaçlar ve sunucu uçları değişmez.
+
 `REGISTRATION_ENABLED=false` ise kullanıcı hesabı olmayan kişi kaydolamaz; sayfa bunu söyler (Bilinen sınırlar).
 
 ### 7. Üyenin değiştirilmesi
@@ -354,9 +356,9 @@ Tekrar gelen oluşturma isteği bağlantıyı veremez, çünkü anahtar saklanma
 ### 13. Ekranlar
 
 - **Projenin menüsü → "Kişiler ve davet"** (`/projects/:id/people`; öğe yalnız `peopleLevel` doluysa; karar 0017 §10): üyeler (ad, e-posta, rol, taraf, üyeliğin başladığı gün, "Hesap sahibi" etiketi), açık davetler (kalan gün ya da "Süresi doldu"; "Yeni bağlantı oluştur", "Geri çek"), taraflar. Davetin düğmeleri yalnız `canChange` doğruysa açıktır; arşivli projede "Yeni bağlantı oluştur" ayrıca kapalıdır ("Geri çek" açık kalır, §7). Son 30 günde kapanan davetler (kabul edilen, geri çekilen) ayrı, kapalı bir başlıktadır ve durumlarıyla yazılır. Pasif üyeler kapalı bir başlıktadır; firma hesabından çıkarılmış olan işaretlidir ve yöneticide "Yeniden etkinleştir" kapalıdır. Projede rolü olmayan hesap sahibine "Bu projede kendime rol ver" görünür.
-- **Davet formu:** e-posta, taraf (listede yoksa aynı formda "Taraf ekle"), rol. Önce taraf seçilir; roller tarafın türüne göre süzülür, verilemeyecek rol nedeniyle birlikte kapalı görünür. Bütün tarafların kayıtlarını gören rolün yanında bu yazar; tarafın türü ana yüklenici ya da işveren değilse onay kutusu istenir (§3). Projede hiç taraf ve davet yoksa: "İlk tarafı eklediğinizde paket kurulumu artık geri alınamaz."
+- **Davet formu** ("Kişi davet et"; adresi `/projects/:id/people/invite`, karar 0017 §2): e-posta, taraf (listede yoksa aynı formda "Taraf ekle"), rol. Önce taraf seçilir; roller tarafın türüne göre süzülür, verilemeyecek rol nedeniyle birlikte kapalı görünür. Bütün tarafların kayıtlarını gören rolün yanında bu yazar; tarafın türü ana yüklenici ya da işveren değilse onay kutusu istenir (§3). Projede hiç taraf ve davet yoksa: "İlk tarafı eklediğinizde paket kurulumu artık geri alınamaz."
 - **Bağlantı kutusu:** salt okunur alan, "Kopyala", "Bu bağlantı bir daha gösterilmez. Yalnız davet ettiğiniz kişiye gönderin. 7 gün geçerlidir." Pano erişimi yalnız `https` ve `localhost`'ta olduğu için kopyalama olmazsa metin seçili bırakılır.
-- **Davet sayfası** `/invite` (§6). Yönlendiriciye girişli ve girişsiz ortak ilk sayfa olarak eklenir.
+- **Davet sayfası** `/invite` (§6; bağlantı yoksa kişinin adresi ve yapıştırma kutusu). Yönlendiriciye girişli ve girişsiz ortak ilk sayfa olarak eklenir.
 - **Firma hesabı → "Kişiler"** (`/accounts/:id/people`, yalnız sahip): hesap sahipleri ve projelerdeki kişiler; hiçbir projede etkin olmayanlar kapalı bir başlıktadır ve onlarda da "Firma hesabından çıkar" çalışır (zaten çıkarılmışsa bunu yazar); "Hesap sahibi yap", "Sahipliği kaldır", "Firma hesabından çıkar". Son sahipte iki düğme kapalıdır ve nedeni yazar. Altta "Son değişiklikler": hesap olayları.
 - Onay pencereleri sonucu sayar: "3 projedeki üyeliği kapanacak. Ona yapılmış ya da onun yaptığı 1 davet geri çekilecek. Eski kayıtlarda adı kalır." Davet sayısı `openInvitations` alanından gelir; 0 ise o cümle hiç yazılmaz. Sahip yaparken kişinin e-postası ve tarafı gösterilir; tarafı ana yüklenici değilse ayrıca uyarılır; pencere "Bu kişi bütün projeleri yönetir ve sizi de çıkarabilir" der. Projede başka yönetim yetkilisi kalmıyorsa bu da yazar. Kişi kendini çıkarıyorsa erişimini kaybedeceği yazar.
 - Bütün metinler `messages.ts` içinde tr ve en; "Taraf" ve "Firma hesabı" sözleri karıştırılmaz (13. karar).
@@ -479,7 +481,7 @@ API ve ekran: her sonucun HTTP kodu; bağlantının yalnız ilk cevapta geldiği
 
 ## Deneme senaryosu (proje sahibine)
 
-1. Projenizde "Kişiler"e girin (ilk taraf ya da davetten sonra bu projede paket kurulumu geri alınamaz; deneme projesi kullanın). "Davet et"e tıklayın, "Taraf ekle" ile uydurma bir taşeron ekleyin, "Taşeron kalite sorumlusu" rolünü seçin, uydurma bir e-posta yazın.
+1. Projenizde "Kişiler"e girin (ilk taraf ya da davetten sonra bu projede paket kurulumu geri alınamaz; deneme projesi kullanın). "Kişi davet et"e tıklayın, "Taraf ekle" ile uydurma bir taşeron ekleyin, "Taşeron kalite sorumlusu" rolünü seçin, uydurma bir e-posta yazın.
 2. Çıkan bağlantıyı kopyalayın ve gizli pencerede açın. "Hesap oluştur" deyip aynı e-postayla hesap açın, daveti kabul edin. Yeni kişinin yalnız bu projeyi gördüğüne bakın.
 3. Aynı bağlantıyı yeniden açın: kullanılmış olduğunu söylemeli.
 4. Firma hesabınızın "Kişiler" sayfasında kendi yanınızdaki "Sahipliği kaldır" düğmesinin kapalı olduğunu ve nedenini görün.

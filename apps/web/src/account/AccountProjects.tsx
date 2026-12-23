@@ -3,7 +3,7 @@ import type { Account, ProjectSummary } from '../api/projects-client.ts'
 import type { Translate } from '../messages.ts'
 import { shownProjects, splitArchived } from '../projects/project-lists.ts'
 import { ProjectTags } from '../projects/ProjectTags.tsx'
-import { followLink, newProjectPath, projectPath, projectPeoplePath } from '../routing/routing.ts'
+import { followLink, newProjectPath, projectInvitePath, projectPath } from '../routing/routing.ts'
 import { Collapsed } from '../ui/Collapsed.tsx'
 import { PlusIcon } from '../ui/icons.tsx'
 import { LinkButton } from '../ui/parts.tsx'
@@ -24,8 +24,8 @@ function NextStep({ t, project }: RowProps): ReactElement | null {
       {t('install_submit')}
     </LinkButton>
   ) : (
-    <LinkButton kind="quiet" href={projectPeoplePath(project.id)} about={about}>
-      {t('people_open')}
+    <LinkButton kind="quiet" href={projectInvitePath(project.id)} about={about}>
+      {t('invite_form_open')}
     </LinkButton>
   )
 }

@@ -6,6 +6,7 @@ import {
   accountPeoplePath,
   navigate,
   projectPath,
+  projectInvitePath,
   projectPeoplePath,
 } from './routing/routing.ts'
 import {
@@ -67,7 +68,7 @@ const focusedHeading = (): string | null => {
 const peopleLinks = (): readonly (string | null)[] =>
   [...getContainer().querySelectorAll('a')]
     .map((a) => a.getAttribute('href'))
-    .filter((href) => /people|invite/.test(href ?? ''))
+    .filter((href) => /people|\/invite/.test(href ?? ''))
 
 const address = (): string => `${window.location.pathname}${window.location.search}`
 
@@ -135,10 +136,10 @@ describe('the pages', () => {
   })
 
   // From "Projelerim" the people of an account are two steps away: its page, then "Kişileri yönet".
-  it('are linked for someone who may manage people, and the invitation page never', async () => {
+  it('are linked for someone who may manage people, the page for a link from the list', async () => {
     for (const [path, expected] of [
-      ['/', []],
-      [accountPath(ACCOUNT_A), [projectPeoplePath(PROJECT_1), accountPeoplePath(ACCOUNT_A)]],
+      ['/', ['/invite']],
+      [accountPath(ACCOUNT_A), [projectInvitePath(PROJECT_1), accountPeoplePath(ACCOUNT_A)]],
       [projectPath(PROJECT_1), [projectPeoplePath(PROJECT_1)]],
     ] as const) {
       await mountApp(signedIn(), { path })
@@ -166,7 +167,7 @@ describe('the pages', () => {
       })
       expect(link(projectSummary().name)).toBeDefined()
       expect(link(tr.company_account_label)).toBeUndefined()
-      expect(peopleLinks()).toEqual([])
+      expect(peopleLinks()).toEqual(['/invite'])
     },
   )
 

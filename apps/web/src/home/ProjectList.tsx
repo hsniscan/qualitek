@@ -2,29 +2,13 @@ import { useDeferredValue, useEffect, useMemo, type ReactElement, type ReactNode
 import type { AccountList } from '../api/projects-client.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { markProjectsLoaded } from '../perf.ts'
-import { AccountLimit } from '../projects/AccountLimit.tsx'
 import { groupAccounts } from '../projects/project-lists.ts'
 import { followLink, PATHS } from '../routing/routing.ts'
-import { PlusIcon } from '../ui/icons.tsx'
-import { LinkButton } from '../ui/parts.tsx'
 import { AccountSection } from './AccountSection.tsx'
 import { countProjects, projectFinder } from './find-projects.ts'
 import { ProjectSearch } from './ProjectSearch.tsx'
 import { SharedProjects } from './SharedProjects.tsx'
 import { useSearchOffered } from './use-search-offered.ts'
-
-function EmptyState({ t }: { readonly t: Translate }): ReactElement {
-  return (
-    <div className="empty-state">
-      <h2>{t('accounts_empty_title')}</h2>
-      <p className="muted">{t('accounts_empty_text')}</p>
-      <p className="muted">{t('selection_empty_invited')}</p>
-      <LinkButton kind="primary" href={PATHS.accountNew} icon={<PlusIcon />}>
-        {t('account_create')}
-      </LinkButton>
-    </div>
-  )
-}
 
 /** One part of the list under its own heading. */
 function Group({
@@ -44,8 +28,8 @@ function Group({
   )
 }
 
-/** Under the list: the way to one's own company account, or why there is no other one. */
-function OwnAccountNote({
+/** Under the list: the way into another project, and to one's own company account or why not. */
+function Notes({
   t,
   canCreateAccount,
 }: {
@@ -53,12 +37,20 @@ function OwnAccountNote({
   readonly canCreateAccount: boolean
 }): ReactElement {
   return (
-    <p className="page-note">
-      {canCreateAccount ? null : <>{t('account_limit_note')} </>}
-      <a href={PATHS.accountNew} onClick={followLink}>
-        {t(canCreateAccount ? 'selection_account_create' : 'selection_limit_details')}
-      </a>
-    </p>
+    <div className="page-notes">
+      <p className="page-note">
+        {t('selection_invite_question')}{' '}
+        <a href={PATHS.invite} onClick={followLink}>
+          {t('selection_invite_open')}
+        </a>
+      </p>
+      <p className="page-note">
+        {canCreateAccount ? null : <>{t('account_limit_note')} </>}
+        <a href={PATHS.accountNew} onClick={followLink}>
+          {t(canCreateAccount ? 'selection_account_create' : 'selection_limit_details')}
+        </a>
+      </p>
+    </div>
   )
 }
 
@@ -92,15 +84,6 @@ export function ProjectList({
   const searching = found !== null
   const { own, shared } = useMemo(() => groupAccounts(found ?? accounts), [found, accounts])
 
-  if (!searching && own.length + shared.length === 0) {
-    return canCreateAccount ? (
-      <EmptyState t={t} />
-    ) : (
-      <AccountLimit t={t}>
-        <p className="muted">{t('selection_empty_invited')}</p>
-      </AccountLimit>
-    )
-  }
   // One blue button on the page: the first account where a project can be opened.
   const main = own.find(({ canCreateProject }) => canCreateProject)
   return (
@@ -131,7 +114,7 @@ export function ProjectList({
           <SharedProjects t={t} accounts={shared} searching={searching} />
         </Group>
       )}
-      <OwnAccountNote t={t} canCreateAccount={canCreateAccount} />
+      <Notes t={t} canCreateAccount={canCreateAccount} />
     </>
   )
 }

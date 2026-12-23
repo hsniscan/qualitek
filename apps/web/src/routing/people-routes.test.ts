@@ -5,6 +5,7 @@ import {
   PATHS,
   accountPeoplePath,
   navigate,
+  projectInvitePath,
   projectPeoplePath,
   projectRolesPath,
   resolveRoute,
@@ -21,7 +22,11 @@ describe('people and role pages', () => {
   })
 
   it.each([
-    [projectPeoplePath(PROJECT_1), { name: 'projectPeople', projectId: PROJECT_1 }],
+    [
+      projectPeoplePath(PROJECT_1),
+      { name: 'projectPeople', projectId: PROJECT_1, inviting: false },
+    ],
+    [projectInvitePath(PROJECT_1), { name: 'projectPeople', projectId: PROJECT_1, inviting: true }],
     [projectRolesPath(PROJECT_1), { name: 'projectRoles', projectId: PROJECT_1 }],
     [accountPeoplePath(ACCOUNT_A), { name: 'accountPeople', accountId: ACCOUNT_A }],
   ])('%s renders its page when signed in', (path, page) => {
@@ -30,6 +35,7 @@ describe('people and role pages', () => {
 
   it.each([
     ['/projects/12345/people', { name: 'notFound', what: 'project' }],
+    ['/projects/12345/people/invite', { name: 'notFound', what: 'project' }],
     ['/projects/12345/roles', { name: 'notFound', what: 'project' }],
     ['/accounts/xyz/people', { name: 'notFound', what: 'accountPeople' }],
     ['/accounts/new/people', { name: 'notFound', what: 'accountPeople' }],
@@ -39,6 +45,7 @@ describe('people and role pages', () => {
 
   it.each([
     projectPeoplePath(PROJECT_1),
+    projectInvitePath(PROJECT_1),
     projectRolesPath(PROJECT_1),
     accountPeoplePath(ACCOUNT_A),
   ])('sends a signed-out visitor of %s to sign in and back', (path) => {

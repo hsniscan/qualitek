@@ -1,7 +1,7 @@
 import { expect, test } from '../src/fixtures.ts'
 import { person } from '../src/people.ts'
 import { accept, addParty, invite, openProject, register } from '../src/requests.ts'
-import { button, card, comeBackToTheTab, link, row } from '../src/screens.ts'
+import { button, card, comeBackToTheTab, heading, link, row } from '../src/screens.ts'
 
 // The list of projects read again: after a failure, and in a tab somebody comes back to (decision
 // 0017, sections 5 and 6).
@@ -21,7 +21,7 @@ test('a project joined elsewhere is there when somebody comes back to the tab', 
   await register(guest, someone)
   const project = await openProject(host, { account: 'Deneme Endüstri', project: 'Numune Sahası' })
   await page.goto('/')
-  await expect(page.getByText('Henüz bir firma hesabınız yok.')).toBeVisible()
+  await expect(heading(page, 'Hoş geldiniz. Nasıl başlıyorsunuz?')).toBeVisible()
   const partyId = await addParty(host, project, 'Örnek Taşeron', 'subcontractor')
   const choice = { partyId, roleKeys: ['subcon_quality'] }
   await accept(guest, await invite(host, project, someone.email, choice))

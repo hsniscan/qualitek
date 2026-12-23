@@ -6,6 +6,7 @@ import {
   access,
   installedProject,
   installState,
+  MENU,
   pendingProject,
 } from '../test/fixtures.ts'
 import { fail, fakeApi, ok, type FakeApi } from '../test/harness.tsx'
@@ -117,14 +118,16 @@ describe('project answer with its installation', () => {
 
   it('accepts a pending and an installed project', async () => {
     expect(await read({ project: pendingProject(), access, install: null })).toBeNull()
-    expect(await read({ project: installedProject(), access, install: installState() })).toBeNull()
+    expect(
+      await read({ project: installedProject(), access, install: installState(), menu: MENU }),
+    ).toBeNull()
   })
 
   it('refuses an answer that leaves out how many installations are left', async () => {
     const pending = { ...pendingProject(), remainingInstalls: undefined }
     expect(await read({ project: pending, access, install: null })).toBe('unknown_error')
     const installed = { ...installedProject(), remainingInstalls: undefined }
-    expect(await read({ project: installed, access, install: installState() })).toBe(
+    expect(await read({ project: installed, access, install: installState(), menu: MENU })).toBe(
       'unknown_error',
     )
   })

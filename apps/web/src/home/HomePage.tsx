@@ -1,14 +1,20 @@
 import { useEffect, type ReactElement } from 'react'
+import type { AuthUser } from '../api/auth-client.ts'
 import type { HealthState } from '../health-client.ts'
-import type { Locale, Translate } from '../messages.ts'
+import type { Translate } from '../messages.ts'
+import { groupAccounts } from '../projects/project-lists.ts'
 import type { AccountsStore } from '../projects/use-accounts.ts'
+import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
+import { FirstVisit } from './FirstVisit.tsx'
 import { ProjectList } from './ProjectList.tsx'
 import { SystemStatus } from './SystemStatus.tsx'
+import { useFocusKept } from './use-focus-kept.ts'
 
 export interface HomePageProps {
   readonly t: Translate
-  readonly locale: Locale
+  /** The person signed in; their locale is the interface language. */
+  readonly user: AuthUser
   readonly store: AccountsStore
   /** What is searched for in the list; it outlives this page. */
   readonly query: string
@@ -16,17 +22,29 @@ export interface HomePageProps {
   readonly loadHealth: () => Promise<HealthState>
 }
 
-/** "Projelerim": where a person chooses what to work in (decision 0017, section 3). */
+/**
+ * "Projelerim": where a person chooses what to work in (decision 0017, section 3). Who has nothing to
+ * choose from yet is shown how to begin instead (section 4).
+ */
 export function HomePage(props: HomePageProps): ReactElement {
-  const { t, locale, store, query, onQuery, loadHealth } = props
+  const { t, user, store, query, onQuery, loadHealth } = props
+  const { locale } = user
   const { state, ensure, reload } = store
 
   useEffect(() => {
     ensure()
   }, [ensure, state.kind])
 
+  const { own, shared } = groupAccounts(state.kind === 'ready' ? state.accounts : [])
+  const first = state.kind === 'ready' && own.length + shared.length === 0
+  const heading = t(first ? 'welcome_heading' : 'projects_heading')
+  useDocumentTitle(documentTitle(t, heading))
+  const focusKept = useFocusKept(state)
+
   let body: ReactElement
-  if (state.kind === 'ready') {
+  if (first) {
+    body = <FirstVisit t={t} email={user.email} canCreateAccount={state.canCreateAccount} />
+  } else if (state.kind === 'ready') {
     const { accounts, canCreateAccount } = state
     body = (
       <ProjectList
@@ -43,8 +61,9 @@ export function HomePage(props: HomePageProps): ReactElement {
 
   return (
     <>
-      <PageHeader title={t('projects_heading')} />
-      {body}
+      <PageHeader title={heading} />
+      {first ? <p className="people-of">{t('welcome_hint')}</p> : null}
+      <div {...focusKept}>{body}</div>
       <details className="system-details">
         <summary>{t('health_heading')}</summary>
         <SystemStatus locale={locale} loadHealth={loadHealth} headingHidden />

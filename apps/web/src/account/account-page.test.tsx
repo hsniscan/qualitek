@@ -138,7 +138,7 @@ describe('its projects', () => {
     await open()
     const part = section(tr.account_page_projects_heading)
     expect(rowsOf(part)).toEqual([
-      `Kuzey KZ-01 Etkin ${tr.people_open}`,
+      `Kuzey KZ-01 Etkin ${tr.invite_form_open}`,
       `Güney Kurulum bekliyor ${tr.install_submit}`,
     ])
     expect(openArchived(part, 1).tagName).toBe('H3')
@@ -146,7 +146,7 @@ describe('its projects', () => {
 
     const target = (name: string): string | null | undefined => link(name)?.getAttribute('href')
     expect(target('Kuzey')).toBe(`/projects/${PROJECT_1}`)
-    expect(target(tr.people_open)).toBe(`/projects/${PROJECT_1}/people`)
+    expect(target(tr.invite_form_open)).toBe(`/projects/${PROJECT_1}/people/invite`)
     expect(target(tr.install_submit)).toBe(`/projects/${PROJECT_2}`)
     expect(target('Eski')).toBe(`/projects/${ACCOUNT_B}`)
     expect(target(tr.project_new)).toBe(`${accountPath(ACCOUNT_A)}/projects/new`)
@@ -155,7 +155,7 @@ describe('its projects', () => {
   it('name the project with each link that every row repeats', async () => {
     await open()
     for (const [name, project] of [
-      [tr.people_open, 'Kuzey'],
+      [tr.invite_form_open, 'Kuzey'],
       [tr.install_submit, 'Güney'],
     ] as const) {
       const action = link(name)
@@ -175,9 +175,9 @@ describe('its projects', () => {
     ['none', []],
     ['one that waits for its packages', [projectSummary({ setupPending: true })]],
     ['an archived one', [projectSummary({ status: 'archived' })]],
-  ] as const)('with %s there is no “Kişiler” to point at', async (_what, projects) => {
+  ] as const)('with %s there is no “Kişi davet et” to point at', async (_what, projects) => {
     await open({ accounts: list({ ...full, projects }) })
-    expect(link(tr.people_open)).toBeUndefined()
+    expect(link(tr.invite_form_open)).toBeUndefined()
     expect(text()).toContain(tr.account_page_new_person)
     expect(text()).not.toContain('yukarıda projenin yanındaki')
   })
@@ -237,7 +237,7 @@ describe('its people', () => {
       'Saha Kişisi birinci@ornek.test Saha sorumlusu Kuzey',
     ])
     expect(getContainer().querySelector('.person-row button')).toBeNull()
-    expect(text()).toContain('yukarıda projenin yanındaki “Kişiler”.')
+    expect(text()).toContain('yukarıda projenin yanındaki “Kişi davet et”.')
   })
 
   it('in several projects are counted, their roles said once', async () => {

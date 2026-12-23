@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactElement } from 'react'
 import type { CreatedInvitation } from '../api/project-people-client.ts'
 import type { Translate } from '../messages.ts'
+import { copyToClipboard, type Copy } from '../ui/copy.ts'
 import { SectionCard } from '../ui/SectionCard.tsx'
 import { INVITE_LINK_HEADING } from './editor.ts'
 import { ActionButton } from './parts.tsx'
@@ -20,20 +21,6 @@ function selectAll(field: HTMLInputElement | null): void {
   field?.focus()
   field?.select()
 }
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  // Missing outside https and localhost, although the type says it is always there.
-  const nav: { readonly clipboard?: Pick<Clipboard, 'writeText'> } = navigator
-  if (nav.clipboard === undefined) return false
-  try {
-    await nav.clipboard.writeText(text)
-    return true
-  } catch {
-    return false
-  }
-}
-
-type Copy = 'none' | 'copied' | 'failed'
 
 /** The finished link, shown once: after this nobody can see it again, only make another one. */
 export function InviteLink(props: InviteLinkProps): ReactElement {
