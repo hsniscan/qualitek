@@ -78,9 +78,10 @@ it.each([
   const read: Read[] = []
   for (let round = 0; round < ROUNDS; round += 1)
     read.push(await readBy(things(RECORDS, `r${String(round)}-`, people)))
-  // about 40 for a record; some statements that run once read the rows of the project
+  // About 40 for a record, some 110 where the database analyzes the tables by itself in between; a kept plan reads
+  // thousands. Some statements that run once read the rows of the project.
   expect(
-    read.filter(({ rows }) => rows > 100 * RECORDS),
+    read.filter(({ rows }) => rows > 400 * RECORDS),
     JSON.stringify(read),
   ).toEqual([])
 })
