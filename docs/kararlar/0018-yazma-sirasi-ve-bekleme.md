@@ -1,6 +1,6 @@
 # 0018: Yazma sırası ve bekleyen yazma
 
-Durum: tasarım denetimi kapatıldı, kodlandı, kod denetimi bekliyor (22 Aralık 2026). Parça 4-4c (`docs/05`, İş 4). İş 5'in ilk kayıt rotasından önce biter.
+Durum: kodlandı; kod denetiminin bulguları kapatıldı, düzeltmenin denetimi bekliyor (23 Aralık 2026). Parça 4-4c (`docs/05`, İş 4). İş 5'in ilk kayıt rotasından önce biter.
 
 ## Bağlam
 
@@ -18,6 +18,10 @@ Tasarım denetimi iki ölçüt daha ekledi, çünkü ilk taslak açlığı ters 
 
 - Aynı projede üç değiştiren durmadan çalışırken yazan girer.
 - Bir firmanın değişiklik yığını öteki firmanın değişikliğini bekletmez.
+
+Kod denetimi bir ölçüt daha ekledi:
+
+- Bir kişi, istek yağdırarak başkasının değişikliğini reddettiremez; çıkarılmak istenen kişi kendi çıkarılmasını durduramaz.
 
 ## Karar
 
@@ -73,7 +77,8 @@ Değiştiren, sıraya girebilmek için veri tabanında **bekler** ve o sürede b
 | --- | --- |
 | Süreç başına aynı anda çalışan değişiklik | 3 |
 | Anahtar başına aynı anda çalışan değişiklik | 1 |
-| Anahtar başına bekleyen değişiklik | 20; fazlası beklemeden 503 |
+| Kişi başına aynı anda çalışan değişiklik | 1, bütün anahtarlar birlikte |
+| Kişi başına bekleyen değişiklik | 20, bütün anahtarlar birlikte; fazlası beklemeden 503 |
 | Yer bekleme süresi | 5 saniye; sonra 503 |
 
 | İstek | Anahtar |
@@ -83,9 +88,12 @@ Değiştiren, sıraya girebilmek için veri tabanında **bekler** ve o sürede b
 | Davet kabulü (projesi davet okunmadan bilinmez), firma hesabı açma | Kişi |
 
 - **Anahtarı meşgul olan atlanır:** sırada arkasındaki, başka anahtarlı değişiklik onu beklemez. Aynı projenin değişiklikleri veri tabanında zaten tek tek geçer; ikinci bir bağlantı tutmaları hiçbir şey kazandırmazdı. Tek sıra olsaydı bir projeye gelen 30 değişiklik başka firmanın tek değişikliğini 3 saniye bekletirdi, 60 değişiklikte onu hemen reddettirirdi (denetimde ölçüldü).
-- **Yalnız yazan rotalar.** `GET /people` ve 4-6'nın etki sorusu (`app_role_removal`, kilit almaz) yer istemez.
+- **Sınır kişiyedir, anahtara değil.** Yer, kişinin o işi yapmaya yetkisi olup olmadığı sorulmadan verilir, çünkü o soru bağlantı ister. İlk halinde sıra sınırı anahtar başına 20'ydi: kod denetiminde projeye 40 istek açık tutan salt okuyan bir üye, istekleri hep reddedildiği halde, sahibin kendisini çıkarmasını 10 saniye boyunca her denemede 503'e düşürdü. Şimdi herkesin sırası kendisinindir ve dolu sıra yalnız sahibini reddettirir. Kişi kimliği her zaman oturumdan gelir; yer isteyen bütün rotalar oturum ister.
+- **Boşalan yer, en uzun süredir içeri alınmamış kişiye verilir**; hiç alınmamış olan önce gelir, eşitlikte geliş sırası geçerlidir. Yalnız kişi sınırı yetmezdi: sahibin isteği, o kişinin önce gelmiş 20 isteğinin arkasında kalırdı. Ölçüm: çıkarılacak kişi yönetici rolüyle 40 istek açık tutup projede 300 ms'lik yazmalar sürerken çıkarma, geliş sırasıyla 5.348 ms (5 saniyelik sınırda), kişi sırasıyla 678 ms sürdü. Sunucu bir kişiyi, burada bekleyen ya da çalışan isteği kaldıkça hatırlar.
+- **Herkese ortak bir üst sınır yoktur.** Olsaydı birkaç hesap onu doldurup ötekileri reddettirirdi. Bellek yine sınırlıdır: bekleyen sayısı en çok hesap sayısının 20 katıdır, her bekleyen en çok 5 saniye kalır, bir adresten saatte en çok 10 hesap açılır (karar 0010). Çok hesaplı saldırı ötekileri reddettirmez, her hesap başına bir istek kadar geciktirir; bu 5 saniyeyi geçerse 503 olur.
+- **Yalnız yazan rotalar.** `GET /people` yer istemez. 4-6'nın rol değişikliğinde etkiyi soran istek ile onaylayan istek aynı yazan rotadır (karar 0014 §13), bu yüzden etki sorusu da yer ister ve proje kilitliyken onaylama gibi bekler. Rolün kaldırılmasını soran `app_role_removal` işlevinin kendisi kilit almaz.
 - **Yer bağlantıdan önce istenir ve bir istek ikinci yer isteyemez.** Yer içinde ya da proje kapsamının içinde yer isteyen kod hata alır (`NestedSlotError`). Bu kural bellekteki yer ile veri tabanı kilidi arasında döngü kurulmasını önler: yeri olan yalnız veri tabanını bekler, veri tabanında bekleyen kimse yer beklemez.
-- Proje rotasında yeri `projectRoute` kendisi ister; hangi rotanın isteyeceği `access` türünden çıkar (`locksForItself`), kilitte olduğu gibi. Proje dışındaki altı rota kendisi ister. Yazan her rotanın hangi anahtarla yer istediği elle yazılmış bir tabloyla sınanır (`apps/api/src/projects/busy.test.ts`); yeni rota oraya yazılmadan test geçmez.
+- Proje rotasında yeri `projectRoute` kendisi ister; hangi rotanın isteyeceği `access` türünden çıkar (`locksForItself`), kilitte olduğu gibi. Proje dışındaki altı rota kendisi ister. Yazan her rotanın hangi anahtarla ve kimin adına yer istediği elle yazılmış bir tabloyla sınanır (`apps/api/src/projects/busy.test.ts`); yeni rota oraya yazılmadan test geçmez.
 
 Sayılar tek sabittedir (`CHANGE_SLOTS`, `PROJECT_WAIT`, `QUEUE_PLACES`). Sınırlar süreç başınadır, çünkü havuz da öyledir. En kötü durumda havuzun 10 bağlantısından 5'i beklemeye gider (3 değişiklik, sırada 2 yazan).
 
@@ -94,8 +102,9 @@ Sayılar tek sabittedir (`CHANGE_SLOTS`, `PROJECT_WAIT`, `QUEUE_PLACES`). Sını
 - Bir değiştiren beklerken o projeye **yeni** yazmalar da bekler. Eskiden geçerlerdi. Bekleme, o an süren en uzun yazma kadardır; değiştiren 5 saniyede vazgeçer.
 - 5 saniyeden uzun süren bir yazma işlemi değiştireni düşürür ve o sürede yeni yazmaları durdurur. İş 5'in 1.000 kayıtlık yaması ve geri alması ile İş 8'in yüklemesi bu yüzden süresiyle ölçülür; sığmayan iş parçalara bölünür ya da kendi yolunu tasarlar. İki işin ölçütlerine yazıldı.
 - Bir değişiklik en çok 5 saniye yer, sonra en çok 5 saniye kilit bekler; toplam 10 saniyeye çıkabilir.
-- **Üç ayrı projede ya da firma hesabında aynı anda uzun bekleyen değişiklik varsa üç yer de dolar** ve başka firmanın değişikliği en çok 5 saniye bekler. Üçü de aynı firmanın projeleri olabilir: istek, projenin hangi firmaya ait olduğunu bağlantı almadan bilemez. Okumalar ve kayıt yazmaları etkilenmez.
-- Yer, kişinin projeye girip giremediği sorulmadan verilir (o soru bağlantı ister). Projenin kimliğini bilen, giriş yapmış bir yabancı, proje o an kilitliyken sırasını 20 istekle doldurup değişikliklerini reddettirebilir; hiçbir şey okuyamaz ve yazamaz. Kilit yokken istekleri birkaç milisaniyede 404 ile biter.
+- **Üç ayrı projede ya da firma hesabında aynı anda uzun bekleyen değişiklik varsa üç yer de dolar**; başka firmanın değişikliği bekler, 5 saniyede yer gelmezse 503 alır. Kod denetiminde ölçüldü (üç ayrı firmanın projesinde 12 saniyelik yazma): her projeye 1 değişiklik gelince başka firmanın 24 değişikliğinin hepsi geçti, en çok 4,6 sn; 5'er değişiklik gelince 24'ten 1'i 503 aldı. Üç projeyi aynı kişi beklediğinde bu olmaz: kişi başına bir değişiklik çalışır. Üçü ayrı kişilerin, ama aynı firmanın projeleri olabilir: istek, projenin hangi firmaya ait olduğunu bağlantı almadan bilemez. Okumalar ve kayıt yazmaları etkilenmez. Bugün bu kadar uzun yazan rota yoktur; İş 5'in ölçütüne yazıldı.
+- Bir kişinin iki değişikliği aynı anda çalışmaz, ayrı firmalarda olsalar bile: ikincisi birinciyi bekler.
+- Değişiklikler hiç durmazken uzun yazmalar 5 saniyelik sınıra yaklaşır. Kod denetiminde 8 kişi 700 ms'lik yazma yaparken yazma ortanca 2,2 sn, en çok 5,1 sn sürdü, düşen olmadı. İş 5'in süre ölçümünde bakılır.
 - Kurulum isteği, saatlik 20 hakkından birini yer beklemeden önce harcar (`beforeScope`); yer gelmezse 503 alır ve hak geri verilmez.
 - **Aynı kaydın satırını bekleyen yazmalar havuzu yine doldurur.** Bu parça yalnız proje kilidini bellekte bekletir. Denetimde ölçüldü: tek bir kaydın satırı 3 saniye kilitliyken o kayda gelen 30 yazmanın 20'si bağlantı alamadı, başka firmanın 60 okumasından 28'i düştü. Bugün kayıt satırı kilitleyen rota yoktur; İş 5'in ölçütüne yazıldı: kayıt kilidi de bağlantı tutarak uzun beklemez (kısa `lock_timeout` ya da `nowait`, geri al, aynı bekleyiciyle yeniden dene).
 - Uzun süren çok sayıda **çalışan** (kilit beklemeyen) yazma ya da ağır okuma havuzu yine doldurabilir; kişi başına eşzamanlı istek sınırı bu parçada yoktur.
@@ -103,31 +112,41 @@ Sayılar tek sabittedir (`CHANGE_SLOTS`, `PROJECT_WAIT`, `QUEUE_PLACES`). Sını
 
 ### Ölçümler
 
-Geliştirme makinesi, 10 bağlantılık havuz, HTTP üzerinden (22 Aralık 2026):
+Geliştirme makinesi, 10 bağlantılık havuz, HTTP üzerinden.
 
-Dört ayrı kişi aralıksız 200 ms yazarken üye çıkarma: 10 denemenin 10'u ilk seferde, 150 ile 227 ms. Bu sırada 94 yazma geçti, hiçbiri düşmedi; bir yazma isteği işiyle birlikte ortanca 232, en çok 414 ms sürdü.
+**Çıkarılmak istenen kişi istek yağdırırken** sahibin ilk çıkarma isteği (23 Aralık 2026; hepsi 200):
 
-Bir proje 3 saniye kilitliyken:
+| Kişinin açık tuttuğu istek | Projeden çıkarma | Firma hesabından çıkarma | Yer anahtar başına sınırlıyken (kod denetimi) |
+| --- | --- | --- | --- |
+| 21 | 22 ms | 14 ms | proje: 6 kez 503, 6,2 sn |
+| 40 | 86 ms | 25 ms | proje: 10 kez 503, olmadı; hesap: 7 kez 503, 7,2 sn |
+| 100 | 125 ms | 194 ms | ikisi de 10 kez 503, olmadı |
+
+**Sıra ve havuz** (23 Aralık 2026, sunucuda başka testler de koşarken):
+
+Dört ayrı kişi aralıksız 200 ms yazarken üye çıkarma: 10 denemenin 10'u ilk seferde, 148 ile 240 ms. Bu sırada 92 yazma geçti, hiçbiri düşmedi; bir yazma isteği işiyle birlikte ortanca 232, en çok 446 ms sürdü.
+
+Bir proje 3 saniye kilitliyken (değişikliklerin hepsi bir kişiden):
 
 | O projeye gelen | Sonuç | Başka firmanın okuması | Başka firmanın değişikliği |
 | --- | --- | --- | --- |
-| 30 yazma | 30 yazıldı | 58 geçti, 0 düştü; ortanca 11, en çok 49 ms | ölçülmedi |
-| 30 değişiklik | 21 yapıldı, 9 hemen 503 | 54 geçti, 0 düştü; ortanca 11, en çok 19 ms | 12 ms |
-| 60 değişiklik | 21 yapıldı, 39 hemen 503 | 54 geçti, 0 düştü; ortanca 10, en çok 33 ms | 16 ms |
-| 30 değişiklik ve 30 yazma | 21 yapıldı, 9 hemen 503; 30 yazıldı | 63 geçti, 0 düştü; ortanca 10, en çok 47 ms | 16 ms |
-| 30 yazma, kilit 6 saniye | 30'u 503 | 107 geçti, 0 düştü; ortanca 10, en çok 37 ms | 16 ms |
-| 200 yazma | 200 yazıldı | 65 geçti, 0 düştü; ortanca 11, en çok 261 ms | 141 ms |
+| 30 yazma | 30 yazıldı | 60 geçti, 0 düştü; ortanca 18, en çok 74 ms | ölçülmedi |
+| 30 değişiklik | 21 yapıldı, 9 hemen 503 | 55 geçti, 0 düştü; ortanca 17, en çok 28 ms | 18 ms |
+| 60 değişiklik | 21 yapıldı, 39 hemen 503 | 55 geçti, 0 düştü; ortanca 17, en çok 38 ms | 17 ms |
+| 30 değişiklik ve 30 yazma | 21 yapıldı, 9 hemen 503; 30 yazıldı | 64 geçti, 0 düştü; ortanca 14, en çok 50 ms | 18 ms |
+| 30 yazma, kilit 6 saniye | 30'u 503 | 110 geçti, 0 düştü; ortanca 22, en çok 78 ms | 18 ms |
+| 200 yazma | 200 yazıldı | 67 geçti, 0 düştü; ortanca 36, en çok 527 ms | 288 ms |
 
-Aynı projede durmadan değişiklik ve dört yazan: yer sınırıyla (HTTP, 5 saniye) 3 değiştirenin 422 isteği ve 168 yazma geçti, düşen yok, yazma en çok 670 ms. Yer sınırı olmadan, veri tabanına doğrudan üç değiştirenle (birden çok sunucu gibi) dört ayrı yükte 20 yazmanın 20'si geçti, en çok 1.120 ms.
+Aynı projede durmadan değişiklik ve dört yazan: yer sınırıyla (HTTP, 5 saniye) bir kişinin üç koldan gönderdiği 304 değişiklik ve 324 yazma geçti, düşen yok, yazma en çok 716 ms. Yer sınırı olmadan, veri tabanına doğrudan üç değiştirenle (birden çok sunucu gibi; 22 Aralık) dört ayrı yükte 20 yazmanın 20'si geçti, en çok 1.120 ms.
 
 ## Testler
 
 Testler süreye değil sıraya bağlıdır: "beklemeye başladı" bilgisi uyuyarak değil `pg_locks` içinde (`granted = false`) görülür, "reddedildi" bilgisi bildirimden gelir (`db/tests/helpers/turns.ts`).
 
 - **Sıra** (`db/tests/project-turn.test.ts`): dört ayrı kişi hiç boşluk bırakmadan yazar (biri, ancak ondan sonra başka biri başlayınca biter). Projeyi değiştiren on üç yolun her biri bu sırada çalışır: değiştiren beklemeye başladıktan sonra gelen hiçbir yazma ondan önce işini yapmaz.
-- **Ters açlık:** üç değiştiren, biri hep ötekinin arkasında bekleyecek biçimde durmadan çalışır; yazan önce reddedilir, sonra sıraya girer ve kendisinden önce gelenlerin ardından yazar. Sıradaki yer sınırları (proje başına 1, süreç başına 2) ve yerin kilit gelince bırakılması ayrıca sınanır.
-- **Kabul** (`apps/api/src/projects/write-order.db.test.ts`, HTTP üzerinden): dört kişi 200 ms'lik yazmalarla aralıksız yazarken biri çıkarılır, sonraki yazması 404 alır; kilitli projeye 30 yazma gelirken başka firmanın okumalarının hepsi geçer ve kilit açılınca 30'u da yazılır; kilitli projeye 30 değişiklik gelirken başka firma okur **ve değiştirir**, 21'i yapılır, 9'u hemen 503 alır; üç değiştiren ile dört yazan aralıksız çalışırken ikisi de ilerler.
-- **Yer** (`change-slots.test.ts`, `busy.test.ts`): anahtar başına 1, meşgul anahtarın atlanması, sıra sınırı, süre, hatada yerin geri verilmesi, iç içe istek; yazan her rotanın anahtarı, okuyanın ve kayıt yazanın yer istememesi.
+- **Ters açlık:** üç değiştiren, biri hep ötekinin arkasında bekleyecek biçimde durmadan çalışır; yazan önce reddedilir, sonra sıraya girer ve kendisinden önce gelenlerin ardından yazar. Sıradaki yer sınırları (proje başına 1, süreç başına 2) ve yerin kilit gelince, süre dolunca ve yalnız bir kez bırakılması ayrıca sınanır.
+- **Kabul** (`apps/api/src/projects/write-order.db.test.ts`, HTTP üzerinden): dört kişi 200 ms'lik yazmalarla aralıksız yazarken biri çıkarılır, sonraki yazması 404 alır; kilitli projeye 30 yazma gelirken başka firmanın okumalarının hepsi geçer ve kilit açılınca 30'u da yazılır; kilitli projeye bir kişiden 30 değişiklik gelirken başka firma okur **ve değiştirir**, 21'i yapılır, 9'u hemen 503 alır, aynı projedeki başka bir kişinin değişikliği reddedilmez ve bekleyen 20'nin önüne geçer; çıkarılmak istenen üye (proje ve firma hesabı yolu) ya da bir yabancı sırasını dolu tutarken sahibin ilk isteği geçer; üç değiştiren ile dört yazan aralıksız çalışırken ikisi de ilerler.
+- **Yer** (`change-slots.test.ts`, `busy.test.ts`): anahtar ve kişi başına 1, meşgul olanın atlanması, kişinin kendi sırası, kişilerin sırayla alınması ve unutulması, süre, hatada yerin geri verilmesi, iç içe istek; yazan her rotanın anahtarı ve kişisi, okuyanın ve kayıt yazanın yer istememesi.
 - `lock-paths.ts` her yolun danışma kilidini de söyler (yok, paylaşımlı, tekil); `scope-deadlocks.test.ts` `pg_locks` ile karşılaştırır ve işlem bitince hiçbirinin kalmadığını gösterir. Proje satırını kilitleyen her işlevin danışma kilidini de aldığı böyle sınanır.
 - **Kilitlenme:** karar 0011 §4'teki bütün çiftler, danışma kilidinin arkasında buluşma da eklenerek yeniden. Çıkarmanın kilit sırası, anahtar sırası kimlik sırasının tersi olan dört projeyle sınanır.
 - İşleyici yalnız bir kez çalışır; beklerken çıkarılan kişi 404 alır; süre dolunca 503 ve hiçbir şey yazılmamış; bellekte bekleyen istek bağlantı tutmaz; sıradaki beklemenin süre ayarı işe geçmez.
@@ -135,7 +154,7 @@ Testler süreye değil sıraya bağlıdır: "beklemeye başladı" bilgisi uyuyar
 
 Bir eski test tersine çevrildi (`scope-lock.test.ts`): "bir yazma, kilit bekleyen birini beklemez" davranışı açlığın kendisiydi. Yazmaların birbirini beklemediği ve üyenin süren yazmanın altından çıkarılmadığı eskisi gibi sınanır.
 
-**Bozma testleri** (her biri denendi ve en az bir testi düşürdü): yazan tekil kilidi alır; yazan denemek yerine bekler; değiştirenlerden biri danışma kilidini almaz (dört işlev ayrı ayrı); danışma kilidi hesap satırından önce ya da proje satırından sonra alınır; kilit oturum düzeyinde alınır (değiştiren, deneyen, sıraya giren); deneme olumsuzken devam edilir; bekleme sınırsızdır; reddedilen denemede bağlantı bırakılmaz; iki proje sırasız kilitlenir; sıraya giriş kaldırılır; yer sınırları kaldırılır; yer iş bitene kadar tutulur; değiştiren payı kaldırılır; pay bütün firmalara tek sıra olur; anahtar başına 1 kuralı kalkar; iç içe yer istenebilir; okuma da yer ister; giremeyen kişi de bekler; satır kilidi kaldırılır; kapanan havuzun hatası tanınmaz.
+**Bozma testleri** (her biri denendi ve en az bir testi düşürdü): yazan tekil kilidi alır; yazan denemek yerine bekler; değiştirenlerden biri danışma kilidini almaz (dört işlev ayrı ayrı); danışma kilidi hesap satırından önce ya da proje satırından sonra alınır; kilit oturum düzeyinde alınır (değiştiren, deneyen, sıraya giren); deneme olumsuzken devam edilir; bekleme sınırsızdır; reddedilen denemede bağlantı bırakılmaz; iki proje sırasız kilitlenir; sıraya giriş kaldırılır; yer sınırları kaldırılır; yer iş bitene kadar tutulur; değiştiren payı kaldırılır; pay bütün firmalara tek sıra olur; anahtar başına ya da kişi başına 1 kuralı kalkar; sıra sınırı anahtar başına ya da herkese ortak olur; kişiler sırayla alınmaz, hiç unutulmaz; kişi yerine isteğin adını verdiği kişi yazılır; sıradaki yer süre dolunca geri verilmez ya da iki kez bırakılır; denemeler ara vermez; varsayılan süreler değişir; anahtar işlevi `SECURITY DEFINER` olur; iç içe yer istenebilir; okuma da yer ister; giremeyen kişi de bekler; satır kilidi kaldırılır; kapanan havuzun hatası tanınmaz.
 
 Yakalanmayan tek bozma: çıkarmanın kilit sorgusundan yalnız `order by` satırını silmek. Sorgudaki `distinct`, PostgreSQL'in bugünkü çalışma biçiminde sonucu zaten sıralı verir, yani davranış değişmez. Sıra sözü `distinct`'e değil `order by`'a dayandığı için satır kalır; kimlik sırasıyla kilitleyen bozma yakalanır.
 
@@ -147,6 +166,8 @@ Yakalanmayan tek bozma: çıkarmanın kilit sorgusundan yalnız `order by` satı
 | Her yazan veri tabanında sırada beklesin | Her bekleyen bir bağlantı tutar. Yalnız uzun süre reddedilenler, sayılı yerle bekler (§2) |
 | Yazan hiç sıraya girmesin (ilk taslak) | Üst üste binen değiştirenler yazanı süresiz dışarıda tutar |
 | Değiştirenler için bütün firmalara tek sıra (ilk taslak) | Bir firmanın yığını ötekilerin değişikliğini durdurur |
+| Bekleyen değişiklik sınırı anahtar başına (ilk kod) | Bir kişi, yetkisiz istekleriyle projenin sırasını doldurup kendi çıkarılmasını reddettirir |
+| Kişi başına 5 bekleyen değişiklik | Aynı kişinin art arda 6 değişikliğini reddeder (kod denetiminde denendi) |
 | Değiştirenlere 3 bağlantılık ikinci bir havuz | Sırayı ve süreyi bedava verir, ama bir firmanın ötekileri durdurmasını çözmez |
 | Yazan `for share nowait` ile denesin | Satır kilidi sıralı değildir: bekleyen değiştiren varken de "evet" der, açlık kalır |
 | Havuzu büyütmek | Sınırı uzağa taşır, kaldırmaz |

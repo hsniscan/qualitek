@@ -291,7 +291,8 @@ export function projectRoute<F, I, B, P>(
       replyOf(deps.runScope, { tokenHash, userId, projectId, mode, ...lock }, (tx, scope) =>
         work(deps, spec, tx, scope, { tokenHash, input, before, params }),
       )
-    const reply = changes ? await deps.changes.run(projectId, inScope) : await inScope()
+    const of = { key: projectId, person: userId }
+    const reply = changes ? await deps.changes.run(of, inScope) : await inScope()
     if (!isOk(reply)) return sendError(c, reply)
     reply.committed?.()
     return c.json(ok(reply.data), reply.status)

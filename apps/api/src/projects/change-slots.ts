@@ -8,6 +8,13 @@
 // one project pass the database one at a time anyway, and while they wait for each other the other
 // companies get in: whose key is taken is passed over.
 //
+// A slot is given before anybody knows whether the person may do what they ask: that question needs
+// a connection. So what one person can do to the others is bounded here. A person has one change
+// under way and a queue of their own, all keys together, and a free slot goes to whoever was let in
+// longest ago. Otherwise somebody who is about to be taken out of a project could keep its queue
+// full, with requests that are all refused in the end, and never be taken out. There is no limit
+// for all people together: it would be one more queue that a few of them can fill for the rest.
+//
 // A slot is asked for once and never inside a project scope: whoever has one waits only for the
 // database, and nobody in the database waits for a slot, so the two cannot wait for each other.
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -16,19 +23,26 @@ import { insideProjectScope } from '@qualitek/db/query'
 export interface ChangeSlotLimits {
   /** Changes at the same time, that is, connections they use. */
   readonly slots: number
-  /** Changes of one key that may wait; one more is refused at once. */
-  readonly queuePerKey: number
+  /** Changes of one person that may wait, all keys together; one more is refused at once. */
+  readonly queuePerPerson: number
   readonly waitMs: number
 }
 
-export const CHANGE_SLOTS: ChangeSlotLimits = { slots: 3, queuePerKey: 20, waitMs: 5000 }
+export const CHANGE_SLOTS: ChangeSlotLimits = { slots: 3, queuePerPerson: 20, waitMs: 5000 }
 
-export interface ChangeSlots {
-  /** Runs `change` in a slot of `key`; throws ChangesBusyError when none came, and nothing ran. */
-  readonly run: <T>(key: string, change: () => Promise<T>) => Promise<T>
+/** What a change is about and whose it is; two ids of one shape, so they are named. */
+export interface ChangeOf {
+  readonly key: string
+  /** The user of the session, never one that the request names. */
+  readonly person: string
 }
 
-/** No slot in time, or too many waiting for the same key: 503 service_busy. */
+export interface ChangeSlots {
+  /** Runs `change` in a slot; throws ChangesBusyError when none came, and then nothing ran. */
+  readonly run: <T>(of: ChangeOf, change: () => Promise<T>) => Promise<T>
+}
+
+/** No slot in time, or the person has too many changes waiting: 503 service_busy. */
 export class ChangesBusyError extends Error {
   override readonly name = 'ChangesBusyError'
 }
@@ -43,58 +57,83 @@ export class NestedSlotError extends Error {
 
 const inSlot = new AsyncLocalStorage<true>()
 
-interface Waiter {
-  readonly key: string
+interface Waiter extends ChangeOf {
   readonly enter: () => void
 }
 
 export function createChangeSlots(limits: Partial<ChangeSlotLimits> = {}): ChangeSlots {
-  const { slots, queuePerKey, waitMs } = { ...CHANGE_SLOTS, ...limits }
-  const taken = new Set<string>()
+  const { slots, queuePerPerson, waitMs } = { ...CHANGE_SLOTS, ...limits }
+  let running: readonly ChangeOf[] = []
   /** Oldest first. */
   let waiting: readonly Waiter[] = []
+  /** Counts whoever is let in. */
+  let entries = 0
+  /** The entry at which a person was last let in; kept while they have anything here. */
+  const lastEntry = new Map<string, number>()
+
+  const mayRun = ({ key, person }: ChangeOf): boolean =>
+    !running.some((r) => r.key === key || r.person === person)
+  const waitingOf = (person: string): number => waiting.filter((w) => w.person === person).length
+
+  /** Of those who may run: who was never let in, then who was longest ago; then the oldest. */
+  const nextWaiter = (): Waiter | undefined => {
+    const since = ({ person }: ChangeOf): number => lastEntry.get(person) ?? 0
+    return waiting.filter(mayRun).toSorted((a, b) => since(a) - since(b))[0]
+  }
 
   const letIn = (): void => {
-    while (taken.size < slots) {
-      const next = waiting.find(({ key }) => !taken.has(key))
+    while (running.length < slots) {
+      const next = nextWaiter()
       if (next === undefined) return
       waiting = waiting.filter((w) => w !== next)
-      taken.add(next.key)
+      running = [...running, next]
+      entries += 1
+      lastEntry.set(next.person, entries)
       next.enter()
     }
   }
 
-  const enter = (key: string): Promise<void> =>
+  /** Somebody of whom nothing is left here is new when they come again. */
+  const forget = (person: string): void => {
+    if (waitingOf(person) === 0 && !running.some((r) => r.person === person)) {
+      lastEntry.delete(person)
+    }
+  }
+
+  /** Resolves to what gives the slot back. */
+  const enter = (of: ChangeOf): Promise<() => void> =>
     new Promise((resolve, reject) => {
-      const waiter: Waiter = {
-        key,
-        enter: () => {
-          clearTimeout(timer)
-          resolve()
-        },
-      }
-      const timer = setTimeout(() => {
-        waiting = waiting.filter((w) => w !== waiter)
-        reject(new ChangesBusyError('no slot in time'))
-      }, waitMs)
-      waiting = [...waiting, waiter]
-      letIn()
-      if (waiting.filter((w) => w.key === key).length > queuePerKey) {
+      const giveUp = (why: string): void => {
         clearTimeout(timer)
         waiting = waiting.filter((w) => w !== waiter)
-        reject(new ChangesBusyError('too many waiting'))
+        forget(of.person)
+        reject(new ChangesBusyError(why))
       }
+      const waiter: Waiter = {
+        ...of,
+        enter: () => {
+          clearTimeout(timer)
+          resolve(() => {
+            running = running.filter((r) => r !== waiter)
+            letIn()
+            forget(of.person)
+          })
+        },
+      }
+      const timer = setTimeout(giveUp, waitMs, 'no slot in time')
+      waiting = [...waiting, waiter]
+      letIn()
+      if (waitingOf(of.person) > queuePerPerson) giveUp('too many waiting')
     })
 
   return {
-    run: async (key, change) => {
+    run: async (of, change) => {
       if (inSlot.getStore() !== undefined || insideProjectScope()) throw new NestedSlotError()
-      await enter(key)
+      const leave = await enter(of)
       try {
         return await inSlot.run(true, change)
       } finally {
-        taken.delete(key)
-        letIn()
+        leave()
       }
     },
   }

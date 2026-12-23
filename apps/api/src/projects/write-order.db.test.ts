@@ -20,6 +20,7 @@ import {
   type Person,
   type Place,
 } from '../test-support/people-db.ts'
+import { registerUser } from '../test-support/projects.ts'
 import { trialApp, writeTo } from '../test-support/trial-app.ts'
 import { CHANGE_SLOTS, createChangeSlots, NestedSlotError } from './change-slots.ts'
 
@@ -60,7 +61,11 @@ async function until(what: string, is: () => boolean): Promise<void> {
   }
 }
 
-const rename = (app: Hono, { projectId, user }: Place, partyId: string): Promise<Response> =>
+const rename = (
+  app: Hono,
+  { projectId, user }: Pick<Place, 'projectId' | 'user'>,
+  partyId: string,
+): Promise<Response> =>
   call(app, `/api/projects/${projectId}/parties/update`, {
     body: { partyId, name: `Taraf ${String(Math.random())}`, kind: 'subcontractor' },
     cookie: user.cookie,
@@ -154,32 +159,98 @@ describe('thirty requests for one locked project', () => {
     expect(await records(place.projectId)).toBe(30)
   })
 
-  it('changes: another company reads and changes as always; those that found room are made', async () => {
+  it('changes of one person: another company reads and changes as always, and a colleague comes before the rest', async () => {
     // The first change waits in the database, for as long as the test needs.
     const pool = harness().extraPool({ statementTimeoutMs: 60_000, queryTimeoutMs: 61_000 })
     const app = trialApp(harness(), { pool, changes: createChangeSlots({ waitMs: 60_000 }) })
     const [place, other] = [await peopledProject(app), await peopledProject(app)]
     const [partyId, otherParty] = [await newParty(place), await newParty(other)]
-    const room = 1 + CHANGE_SLOTS.queuePerKey
+    const room = 1 + CHANGE_SLOTS.queuePerPerson
+    const lead = { roleKeys: ['sample_lead'], partyId }
+    const colleague = await newMember(app, harness().db, place, lead)
+    const done: string[] = []
     const changes = await whileChanging(place.projectId, async () => {
       let turnedAway = 0
       const sent = Array.from({ length: 30 }, async () => {
         const res = await rename(app, place, partyId)
         if (res.status === 503) turnedAway += 1
+        else done.push('one of the thirty')
         return res
       })
       await until('the queue is full', () => turnedAway === 30 - room)
       await othersRead(app, other)
       // Not behind the thirty: their project is still locked when this answers.
       expect((await rename(app, other, otherParty)).status).toBe(200)
-      return sent
+      // About the same project, by somebody else: the full queue is not theirs.
+      const theirs = rename(app, { ...place, user: colleague.user }, partyId).then((res) => {
+        done.push('the colleague')
+        return res.status
+      })
+      return { sent, theirs }
     })
-    const answers = await Promise.all(changes)
+    expect(await changes.theirs).toBe(200)
+    const answers = await Promise.all(changes.sent)
+    // Behind the change that was under way, before the twenty that had come earlier.
+    expect(done.indexOf('the colleague')).toBe(1)
     expect(counted(answers.map((res) => res.status))).toEqual({ 200: room, 503: 30 - room })
     const away = answers.find((res) => res.status === 503)
     expect(away?.headers.get('retry-after')).toBe('1')
     expect(await away?.json()).toEqual(failure('service_busy'))
   })
+})
+
+describe('somebody who does not want to be taken out', () => {
+  /** More at once than one person may have waiting. */
+  const AT_ONCE = 25
+
+  it.each([
+    ['a member', 'project', 403],
+    ['a member', 'account', 404],
+    ['a stranger', 'project', 404],
+  ] as const)(
+    '%s asks without a pause, about the %s: refused each time, and the owner gets through at once',
+    async (who, from, told) => {
+      // Only the slots are asked about: a slow machine must not run out of connections or time.
+      const pool = harness().extraPool({ connectTimeoutMs: 60_000 })
+      const app = trialApp(harness(), { pool, changes: createChangeSlots({ waitMs: 60_000 }) })
+      const place = await peopledProject(app)
+      const membership = { roleKeys: ['sample_viewer'], partyId: await newParty(place) }
+      const { user } = await newMember(app, harness().db, place, membership)
+      const memberId = await memberIdOf(place, user)
+      /** The one request that takes the member out; everybody here sends the same. */
+      const takeOut = async (cookie: string): Promise<number> => {
+        const [path, body] =
+          from === 'project'
+            ? [`/api/projects/${place.projectId}/members/deactivate`, { memberId }]
+            : [`/api/accounts/${place.accountId}/people/remove`, { userId: user.id }]
+        return (await call(app, path, { body, cookie })).status
+      }
+      const { cookie } = who === 'a member' ? user : await registerUser(app)
+      const statuses: number[] = []
+      let on = true
+      const asking = Array.from({ length: AT_ONCE }, async () => {
+        while (on) statuses.push(await takeOut(cookie))
+      })
+      try {
+        // Requests of their own are turned away already: the queue is as full as it gets.
+        await until('a full queue', () => counted(statuses)[503] !== undefined)
+        expect(await takeOut(place.user.cookie)).toBe(200)
+      } finally {
+        on = false
+        await Promise.all(asking)
+      }
+      const seen = counted(statuses)
+      expect(seen[told]).toBeGreaterThan(0)
+      // Once they are out they are told 404, like a stranger.
+      expect(Object.keys(seen).filter((s) => !['403', '404', '503'].includes(s))).toEqual([])
+      const [row] = await query<{ active: boolean }>(
+        harness().db,
+        'select active from project_member where id = $1',
+        [memberId],
+      )
+      expect(row?.active).toBe(false)
+    },
+  )
 })
 
 describe('changes and writes without a pause', () => {
@@ -220,7 +291,7 @@ describe('changes and writes without a pause', () => {
     const asked = runInProjectScope(
       harness().kysely,
       { tokenHash, userId: user.id, projectId, mode: 'read' },
-      () => slots.run(projectId, () => Promise.resolve('never')),
+      () => slots.run({ key: projectId, person: user.id }, () => Promise.resolve('never')),
     )
     await expect(asked).rejects.toBeInstanceOf(NestedSlotError)
   })
