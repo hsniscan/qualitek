@@ -405,7 +405,7 @@ describe('the tables of the ready packages', () => {
       'ndt_rules_grid rules',
     ])
     expect(tables.find(([id]) => id === 'ndt_rules_grid')?.[1]?.appliesTo).toEqual([
-      { tr: 'Kaynak', en: 'Weld' },
+      { tr: 'Weld', en: 'Weld' },
     ])
   })
 
