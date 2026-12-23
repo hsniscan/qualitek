@@ -25,6 +25,8 @@ export function viewRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps): void {
     mode: 'read',
     access: { kind: 'view', view: ({ params }) => params.viewId },
     params: viewParams,
-    handler: ({ view, form, stamp }) => Promise.resolve(replyOk({ ...view, form, stamp })),
+    // `person`: another tab may have signed in as somebody else, and this page still says the one before
+    handler: ({ view, form, stamp, scope }) =>
+      Promise.resolve(replyOk({ ...view, form, stamp, person: scope.userId })),
   })
 }

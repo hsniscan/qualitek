@@ -151,6 +151,8 @@ describe('the stamp', () => {
     const other = await newMember(app, harness().db, place, roles)
     const { stamp } = await tableOf(one)
     expect((await tableOf(one)).stamp).toBe(stamp)
+    // the page compares it with the name it shows: another tab may have signed in as somebody else
+    expect((await tableOf(one)).person).toBe(one.user.id)
     expect((await tableOf(one, 'spool_grid')).stamp).toBe(stamp)
     expect((await tableOf(other)).stamp).not.toBe(stamp)
   })

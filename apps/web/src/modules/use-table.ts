@@ -2,14 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ApiError } from '../api/contract.ts'
 import type { RecordsClient } from '../api/records-client.ts'
 import type { TableView, ViewsClient } from '../api/views-client.ts'
-import type { RowSource } from '../grid/types.ts'
 import { markTableLoaded } from '../perf.ts'
 import { askPatiently } from './patience.ts'
-import { tableSource } from './table-source.ts'
+import { tableReader, type TableReader } from './table-source.ts'
 
 export type LoadedTable =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly view: TableView; readonly source: RowSource }
+  | { readonly kind: 'ready'; readonly view: TableView; readonly reader: TableReader }
   | { readonly kind: 'error'; readonly error: ApiError }
 
 export interface TableStore {
@@ -21,6 +20,15 @@ export interface TableStore {
 export interface TableClients {
   readonly views: ViewsClient
   readonly records: RecordsClient
+}
+
+export interface TableOwner {
+  /** Who is signed in on this page. */
+  readonly person: string
+  /** The rights are others now: what else is on the page was read with those of before, the menu too. */
+  readonly onRights: () => void
+  /** The answers are for somebody else: another tab has signed in. Asks who it is now. */
+  readonly onOtherPerson: () => Promise<void>
 }
 
 /** One reading of the definition. Another one is another object. */
@@ -39,9 +47,11 @@ const DISAGREES: LoadedTable = {
  * A table of the project: its definition as this person has it, and where its rows come from. When an
  * answer shows that their rights or the definition have changed, all of it leaves the screen at once
  * and is read anew: rows that were read with wider rights must not stay (decision 0021, section 3).
+ * One that is another person's is never shown: the name and the menu on the page are not theirs.
  */
 export function useTable(
   { views, records }: TableClients,
+  { person, onRights, onOtherPerson }: TableOwner,
   projectId: string,
   viewId: string,
 ): TableStore {
@@ -54,6 +64,7 @@ export function useTable(
     const isOpen = (): boolean => !isOver
     const onOutdated = (): void => {
       isOver = true
+      onRights()
       // Out of date again before a single row fitted: asking once more would go on for ever.
       if (turn.isAgain && !hasRows) {
         setLoaded(DISAGREES)
@@ -74,14 +85,20 @@ export function useTable(
         return
       }
       const view = result.data
-      const source = tableSource({ records, projectId, view, isOpen, onRows, onOutdated })
-      setLoaded({ kind: 'ready', view, source })
+      if (view.person !== person) {
+        await onOtherPerson()
+        // Still here: nobody could say who it is, or it is this person again.
+        if (isOpen()) setLoaded(DISAGREES)
+        return
+      }
+      const reader = tableReader({ records, projectId, view, isOpen, onRows, onOutdated })
+      setLoaded({ kind: 'ready', view, reader })
     }
     void read()
     return () => {
       isOver = true
     }
-  }, [views, records, projectId, viewId, turn])
+  }, [views, records, projectId, viewId, turn, person, onRights, onOtherPerson])
 
   const retry = useCallback((): void => {
     setLoaded(LOADING)

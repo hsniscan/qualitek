@@ -16,6 +16,8 @@ export interface WeldLogOptions {
   readonly projectId: string
   readonly companies: readonly Company[]
   readonly welds: number
+  /** Those that are only fitted up yet have no weld date; without it none is. */
+  readonly isWelded?: (n: number) => boolean
 }
 
 const record = (type: string, key: string, partyId: string | null, data: object): MadeRecord => ({
@@ -36,7 +38,8 @@ export const numbersOf = (n: number): readonly [string, string, string] => {
   ]
 }
 
-export function weldLog({ projectId, companies, welds }: WeldLogOptions): MadeRecords {
+export function weldLog(options: WeldLogOptions): MadeRecords {
+  const { projectId, companies, welds, isWelded = () => true } = options
   const line = record('line', 'L-100', null, { line_no: 'L-100', area: 'area_01' })
   const welders = companies.map(({ id, welder }) =>
     record('welder', welder, id, { welder_no: welder, company: id, name: 'Deneme Kaynakçı' }),
@@ -67,7 +70,8 @@ export function weldLog({ projectId, companies, welds }: WeldLogOptions): MadeRe
           piping_class: 'pc_01',
           fluid_code: 'fc_01',
         },
-        ...{ fitup_date: '2026-12-01', weld_date: `2026-12-${padded(2 + (n % 20), 2)}` },
+        fitup_date: '2026-12-01',
+        ...(isWelded(n) ? { weld_date: `2026-12-${padded(2 + (n % 20), 2)}` } : {}),
         vt_result: n % 7 === 6 ? 'rej' : 'acc',
         sides: { side_1: { heat_no: `H-${padded(n, 4)}` }, side_2: { heat_no: 'H-9000' } },
         ndt: { rt: { requirement_percent: 10 }, pt: { requirement_percent: 100 } },

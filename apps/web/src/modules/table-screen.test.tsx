@@ -14,6 +14,7 @@ import {
   heading,
   ok,
   setupDom,
+  user,
   type FakeApi,
   type Handler,
 } from '../test/harness.tsx'
@@ -50,7 +51,13 @@ const column = (path: string, name: string, more: object = {}): object => ({
   ...more,
 })
 const view = (more: object = {}): object => ({
-  ...{ id: 'lift_list', stamp: 'first', recordType: 'lift', label: named('Asansör listesi') },
+  ...{
+    id: 'lift_list',
+    stamp: 'first',
+    person: user.id,
+    recordType: 'lift',
+    label: named('Asansör listesi'),
+  },
   ...{ edit: 'none', lists: {}, filters: [], saved: [], waits: null, form: null },
   sort: [{ path: 'lift_no' }, { path: 'floor', desc: true }],
   columns: [column('lift_no', 'Asansör no', { frozen: true }), column('floor', 'Kat')],

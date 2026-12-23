@@ -8,6 +8,7 @@ import {
   countRecords,
   effectiveAccess,
   listRecords,
+  viewDefinition,
 } from '../../src/index.ts'
 import type { ListRefused, ListRequest } from '../../src/index.ts'
 import { change, person, role } from '../support.ts'
@@ -28,6 +29,18 @@ const VIEWS = {
   named: table({ field: 'mark', in: 'settings.names' }),
   not_named: table({ not: { field: 'mark', in: 'settings.names' } }),
   named_in_none: table({ field: 'mark', in: 'settings.no_names' }),
+  not_in_none: table({ not: { field: 'mark', in: 'settings.no_names' } }),
+  with_ready: {
+    ...table({ field: 'day', is_not: null }),
+    saved_filters: [
+      { id: 'light', label, where: { field: 'weight', lt: 10 } },
+      { id: 'past', label, where: { field: 'day', lt: 'today' } },
+      { id: 'secret_ones', label, where: { field: 'secret', is_not: null } },
+      { id: 'counted_ones', label, where: { field: 'counted', gt: 1 } },
+      { id: 'of_itself', label, where: { field: 'weight', is: 'this.weight' } },
+      { label, where: { field: 'weight', gte: 10 } },
+    ],
+  },
   after_a_number: table({ field: 'moment', gt: 'settings.heavy_from' }),
   as_heavy_as_a_name: table({ field: 'weight', in: 'settings.names' }),
   of_itself: table({ field: 'weight', is: 'this.weight' }),
@@ -112,8 +125,9 @@ describe('the rows of a table', () => {
     ['since_today', ['AĞIR']],
     ['named', ['HAFİF']],
     ['not_named', ['AĞIR', 'BOŞ']],
-    // nothing in the list is no value: as in evaluate
-    ['named_in_none', ['BOŞ']],
+    // nothing in the list is none of them, not those without a value: as in evaluate
+    ['named_in_none', []],
+    ['not_in_none', ['AĞIR', 'BOŞ', 'HAFİF']],
     // of another type: equal to nothing, and no error of the database
     ['after_a_number', []],
     ['as_heavy_as_a_name', []],
@@ -143,6 +157,38 @@ describe('the rows of a table', () => {
     ['it filters by what is hidden', { view: 'secrets' }, ['blind']],
   ])('is not_found where %s', async (_why, request, roles) => {
     expect(await asked(request, roles)).toBe('not_found')
+  })
+})
+
+describe('a ready filter of the table', () => {
+  const ready = (saved: string, more: Asked = {}, roles?: readonly string[]): Promise<unknown> =>
+    asked({ view: 'with_ready', saved, ...more }, roles)
+
+  it('holds together with the filter of the table and that of the person', async () => {
+    expect(await ready('light')).toEqual(['HAFİF'])
+    expect(await ready('past')).toEqual(['BOŞ', 'HAFİF'])
+    expect(await ready('past', { filter: { field: 'weight', is: null } })).toEqual(['BOŞ'])
+    expect(await ready('past', { search: 'haf' })).toEqual(['HAFİF'])
+    expect(await ready('secret_ones')).toEqual(['BOŞ'])
+  })
+
+  it('without an id is asked for by the one the definition of the table gives', async () => {
+    const access = effectiveAccess(compiled, person(['every']))
+    const id = viewDefinition(access, 'with_ready')?.view.saved.at(-1)?.id ?? ''
+    expect(id).toMatch(/^f_[0-9a-f]{12}$/u)
+    expect(await ready(id)).toEqual(['AĞIR'])
+  })
+
+  it.each<[string, string, Asked, readonly string[]]>([
+    ['there is none', 'nowhere', {}, ['every']],
+    ['it is called by its place', '0', {}, ['every']],
+    ['it asks for what is closed to the person', 'secret_ones', {}, ['blind']],
+    ['it waits for what is not worked out yet', 'counted_ones', {}, ['every']],
+    ['no list can be asked by it', 'of_itself', {}, ['every']],
+    ['it is of another table', 'light', { view: 'every_thing' }, ['every']],
+    ['no table is named', 'light', { view: undefined }, ['every']],
+  ])('is unknown_filter where %s', async (_why, saved, more, roles) => {
+    expect(await ready(saved, more, roles)).toBe('unknown_filter')
   })
 })
 
@@ -184,7 +230,8 @@ it.each([
 it('only the views with a filter have a condition, and it is not changed by anybody', () => {
   expect([...models.views.keys()].filter((id) => Object.hasOwn(VIEWS, id)).toSorted()).toEqual([
     ...['after_a_number', 'as_heavy_as_a_name', 'heavy', 'late', 'named', 'named_in_none'],
-    ...['not_named', 'of_itself', 'on_today', 'secrets', 'since_today', 'within_today'],
+    ...['not_in_none', 'not_named', 'of_itself', 'on_today', 'secrets', 'since_today'],
+    ...['with_ready', 'within_today'],
   ])
   expect(Object.isFrozen(models.views.get('heavy'))).toBe(true)
 })

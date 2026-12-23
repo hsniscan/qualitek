@@ -162,6 +162,7 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/query': () => '/records/weld/query',
   '/records/:type/count': () => '/records/weld/count',
+  '/records/:type/options': () => '/records/weld/options',
   '/records/:type/create': () => '/records/weld/create',
   '/records/:type/batch': () => '/records/weld/batch',
 }

@@ -39,6 +39,8 @@ export interface GridOption {
   readonly short?: Label | undefined
   /** Free text of the definition; the ones the program knows become a tag. */
   readonly color?: string | undefined
+  /** False: old records have it, and it cannot be chosen any more. */
+  readonly active?: boolean | undefined
 }
 
 export interface GridView {
@@ -57,6 +59,8 @@ export interface GridRow {
   readonly values: Readonly<Record<string, unknown>>
   /** Fields this person may not see on this row only. */
   readonly closed: readonly string[]
+  /** The number it was found by, in its parts, when that is one it had before. */
+  readonly oldKey?: readonly (string | { readonly other: true })[]
 }
 
 export interface RowRange {

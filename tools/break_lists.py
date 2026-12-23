@@ -52,15 +52,30 @@ def y8_filter_setting_no_moment(d):
     return "a ready filter compares a moment with a setting that holds none"
 
 
+def report_filter(d, where):
+    d["views"]["ndt_reports_grid"].setdefault("saved_filters", []).append({"label": LABEL, "where": where})
+
+
+def y9_filter_uncounted_place(d):
+    d["views"]["ndt_reports_grid"]["where"] = {"not": {"field": "welds[5].weld_no", "is": None}}
+    return "the filter of ndt_reports_grid names a place of a link whose places have no numbers"
+
+
+def y10_filter_long_path(d):
+    report_filter(d, {"any": [{"field": "welds.repair_of.repair_of.repair_of.repair_of.weld_no", "is_not": None}]})
+    return "a ready filter goes through five links"
+
+
 def ok_list_filters(d):  # positive: what a list can be asked, and the same questions where they are worked out in memory
     for where in [{"field": "fitup_approved_at", "gte": "2026-01-01T10:00:00+03:00"},
                   {"field": "fitup_approved_at", "gte": "2026-01-01"}, {"field": "fitup_approved_at", "lt": "today"},
                   {"field": "piping_class", "in": "settings.client_hold_piping_classes"},
+                  {"field": "welders[0].welder_no", "is_not": None}, {"field": "repair_of.repair_of.repair_of.repair_of", "is": None},
                   {"not": {"field": "welders.name", "is": None}}]:
         ready_filter(d, where)
     d["metrics"]["welded_joints"]["where"] = {"all": [
         {"field": "fitup_date", "lte": "this.weld_date"}, {"each": "welders", "field": "name", "is_not": None}]}
-    return "ready filters by a moment with its zone, a day, today, a setting that is a list and a linked record"
+    return "ready filters by a moment with its zone, a day, today, a setting that is a list, a place and linked records"
 
 
 SAVED = "views.weld_log_grid.saved_filters[2]"
@@ -75,4 +90,7 @@ LIST_EXPECT: dict[Callable, str] = {
     y6_filter_no_zone: f"{SAVED}.gte: '2026-01-01T10:00:00' {NO_MOMENT}",
     y7_filter_no_such_day: f"{SAVED}.lt: '2026-02-30' {NO_MOMENT}",
     y8_filter_setting_no_moment: f"{SAVED}.gte: '01.02.2026' {NO_MOMENT}",
+    y9_filter_uncounted_place: "views.ndt_reports_grid.where.not: index [5] used on 'welds', which has no places of its own (slots)",
+    y10_filter_long_path: "views.ndt_reports_grid.saved_filters[0].any[0]: a list cannot be filtered through more than 4 links "
+                          "('welds.repair_of.repair_of.repair_of.repair_of.weld_no')",
 }

@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react'
 import type { CellContext } from './cell-value.ts'
+import type { SortChoice } from './filters/query.ts'
 import { GridBody } from './GridBody.tsx'
 import { GridHead } from './GridHead.tsx'
 import { HEADING } from './keys.ts'
@@ -54,6 +55,9 @@ export interface GridProps {
   readonly onNow: (now: GridNow) => void
   /** Ctrl+G, as in a spreadsheet. */
   readonly onJump: () => void
+  readonly sort: SortChoice | null
+  /** A heading that can be put in order was pressed; undefined: none can. */
+  readonly onSort: ((path: string) => void) | undefined
 }
 
 /**
@@ -106,6 +110,8 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
       >
         <GridHead
           {...{ context, layout, cellRef, onToggle }}
+          sort={props.sort}
+          canSort={props.onSort !== undefined}
           firstColumn={drawn.firstColumn}
           endColumn={drawn.endColumn}
           active={active?.row === HEADING ? active.column : null}

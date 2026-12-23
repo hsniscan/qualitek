@@ -41,6 +41,8 @@ export interface ProjectAreaProps {
   readonly onArrive: (arrival: Arrival) => void
   readonly onArrived: () => void
   readonly onSignOut: () => Promise<ApiError | null>
+  /** An answer was for somebody else: asks who is signed in now. */
+  readonly onOtherPerson: () => Promise<void>
 }
 
 const openModule = (view: ProjectView | null, moduleId: string): MenuModule | undefined =>
@@ -141,6 +143,8 @@ function Body(
         person={user.id}
         module={openModule(view, moduleId)}
         viewId={viewId}
+        onRights={renew}
+        onOtherPerson={props.onOtherPerson}
       />
     )
   }

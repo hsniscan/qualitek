@@ -14,7 +14,7 @@ import { isShown } from '../../access/query.ts'
 import { binFilter, rowFilter } from '../../access/row-filter.ts'
 import { ALWAYS, both, column } from '../../access/sql-parts.ts'
 import type { Condition as SqlCondition, Fragment } from '../../access/sql-parts.ts'
-import { offeredTable, UNFILTERED, UNSORTED } from '../../access/view-definition.ts'
+import { offeredFilter, offeredTable, UNFILTERED, UNSORTED } from '../../access/view-definition.ts'
 import { clockAt } from '../model/clock.ts'
 import type { Clock } from '../model/clock.ts'
 import type { Condition } from '../model/condition.ts'
@@ -39,6 +39,8 @@ export interface RowsRequest {
   readonly search?: string | undefined
   /** The table the rows are for: what it always filters by holds for them, whatever else is asked (decision 0021 §3). */
   readonly view?: string | undefined
+  /** The id of a ready filter of that table. */
+  readonly saved?: string | undefined
 }
 
 export interface SortBy {
@@ -65,9 +67,10 @@ export interface ListRefused {
   readonly ok: false
   /**
    * time_zone_unknown: that of the project is one the server or the database does not know. not_found: the person has no
-   * table of this record type by the id of `view`.
+   * table of this record type by the id of `view`. unknown_filter: the table has no ready filter by the id of `saved`,
+   * or none for this person, or none yet.
    */
-  readonly code: FilterCode | 'not_sortable' | 'time_zone_unknown' | 'not_found'
+  readonly code: FilterCode | 'not_sortable' | 'time_zone_unknown' | 'not_found' | 'unknown_filter'
   /** Only of a field the person may ask for. */
   readonly path?: string
 }
@@ -123,18 +126,31 @@ export const filterFields =
     return { field, linked, closed: UNFILTERED.includes(type) || isOthers }
   }
 
+interface Asked {
+  readonly grant: RecordGrant<'read'>
+  readonly asks: RowsRequest
+}
+
 async function filterOf(
   tx: ScopedDb,
   reader: RecordReader,
-  { filter: raw, view }: RowsRequest,
+  { grant, asks }: Asked,
   fields: ListFields,
 ): Promise<{ readonly ok: true; readonly where: RowCondition } | ListRefused> {
+  const { filter: raw, view, saved } = asks
+  const ready =
+    saved === undefined
+      ? undefined
+      : view === undefined
+        ? null
+        : offeredFilter(reader.access, grant, { view, saved })
+  if (ready === null) return { ok: false, code: 'unknown_filter' }
   // read before anything is asked of the database; only a day needs the zone
   const read = raw === undefined || raw === null ? null : readFilter(raw, filterFields(fields), '')
   if (read?.ok === false) return read
   // the menu gave the view: every field its condition names is one the person may ask for
   const own = view === undefined ? undefined : reader.models.views.get(view)
-  const parts = [own, read?.filter].filter((one) => one !== undefined)
+  const parts = [own, ready, read?.filter].filter((one) => one !== undefined)
   if (parts.length === 0) return { ok: true, where: () => ALWAYS }
   const filter: Condition = { op: 'all', of: parts }
   if (!asksDay(filter)) return { ok: true, where: whereOf(filter, fields, '') }
@@ -169,7 +185,7 @@ async function rowsOf(
   fields: ListFields,
 ): Promise<Rows | ListRefused> {
   const { models, at } = reader
-  const filter = await filterOf(tx, reader, request, fields)
+  const filter = await filterOf(tx, reader, { grant: read, asks: request }, fields)
   if (!filter.ok) return filter
   const { covers } = bin === undefined ? rowFilter(read, at) : binFilter(bin, read, at)
   const search = keySearch(models, read.type, request.search ?? '')

@@ -24,6 +24,13 @@ export type {
   RowsRequest,
   SortBy,
 } from './records/read/list-records.ts'
+export { fieldOptions } from './records/read/field-options.ts'
+export type {
+  FieldOption,
+  FieldOptions,
+  OptionsRefused,
+  OptionsRequest,
+} from './records/read/field-options.ts'
 export type { ReadCell, ReadLink } from './records/read/shape.ts'
 export type { OldKey, OldKeyPart } from './records/read/names.ts'
 export type { ReadFields } from './records/read/wanted.ts'

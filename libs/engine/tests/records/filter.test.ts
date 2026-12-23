@@ -45,6 +45,9 @@ describe('the value of a filter', () => {
     ['part.box.box_no', 'is', 'B1', ['B1']],
     ['left.heat', 'is', 'a', ['a']],
     ['counted', 'gt', 5, [5]],
+    // nobody says what is worked out by a formula: a value of any type, as it comes
+    ['counted', 'contains', 'x', ['x']],
+    ['counted', 'is', false, [false]],
     ['picture', 'is', null, [null]],
     ['span', 'is_not', null, [null]],
   ])('%s %s %j', (field, op, value, expected) => {
@@ -67,6 +70,13 @@ describe('the value of a filter', () => {
     ['mark', 'is', 'settings.some_limit'],
     ['mark', 'contains', 'this.size'],
     ['counted', 'is', 'settings.some_limit'],
+    // of any type, and still a text the database holds and no longer than a text is
+    ['counted', 'is', ''],
+    ['counted', 'is', 'x'.repeat(501)],
+    ['counted', 'contains', 'a\u0000'],
+    ['counted', 'in', ['a', '\ud800']],
+    ['counted', 'contains', '\u200d'],
+    ['counted', 'gt', Number.NaN],
     ['mark', 'contains', '\u200d'],
     // the database holds no such text
     ['mark', 'is', 'a\u0000'],

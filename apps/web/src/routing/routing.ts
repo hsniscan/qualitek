@@ -254,6 +254,8 @@ export function resolveRoute(
 }
 
 const NAVIGATE_EVENT = 'qk:navigate'
+/** Told before the page moves on by itself: the entry of the history is still that of the page. */
+const LEAVING_EVENT = 'qk:leaving'
 
 function subscribe(onChange: () => void): () => void {
   window.addEventListener('popstate', onChange)
@@ -282,6 +284,7 @@ function writeHistory(location: string, replace: boolean): void {
  */
 export function navigate(location: string, { replace = false } = {}): void {
   if (currentLocation() === location) return
+  window.dispatchEvent(new Event(LEAVING_EVENT))
   try {
     writeHistory(location, replace)
   } catch {
@@ -292,6 +295,39 @@ export function navigate(location: string, { replace = false } = {}): void {
     }
   }
   window.dispatchEvent(new Event(NAVIGATE_EVENT))
+}
+
+/** What the page left in the entry of the history it is at. */
+export const currentState = (): unknown => window.history.state
+
+/**
+ * Keeps something with the page in its own entry of the history, and what may be read by others in the
+ * query of its address ("?sort=x", or nothing). No step for the back button.
+ */
+export function keepInEntry(query: string, state: object | null): void {
+  const moves = window.location.search !== query
+  try {
+    window.history.replaceState(state, '', `${window.location.pathname}${query}`)
+  } catch {
+    // A browser that is written to too often, or has no room, refuses: then it is only not kept.
+    return
+  }
+  if (moves) window.dispatchEvent(new Event(NAVIGATE_EVENT))
+}
+
+/** Calls back whenever the entry of the history may be another one. */
+export function onEntryChange(listener: () => void): () => void {
+  return subscribe(listener)
+}
+
+/** Calls back while the entry is still that of the page: before it moves on, and before it is closed. */
+export function onLeaving(listener: () => void): () => void {
+  window.addEventListener(LEAVING_EVENT, listener)
+  window.addEventListener('pagehide', listener)
+  return () => {
+    window.removeEventListener(LEAVING_EVENT, listener)
+    window.removeEventListener('pagehide', listener)
+  }
 }
 
 /** Click handler for in-app links: plain clicks stay in the page; modified clicks open as usual. */

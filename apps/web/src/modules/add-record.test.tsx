@@ -43,7 +43,13 @@ const MENU = {
   ],
 }
 const view = (form: FormDefinition | null): object => ({
-  ...{ id: 'tariff_list', stamp: 'first', recordType: 'tariff', label: named('Tarife listesi') },
+  ...{
+    id: 'tariff_list',
+    stamp: 'first',
+    person: user.id,
+    recordType: 'tariff',
+    label: named('Tarife listesi'),
+  },
   ...{ edit: 'inline', lists: {}, filters: [], saved: [], sort: [], waits: null, form },
   columns: [{ path: 'tariff_no', label: named('No'), name: named('No'), type: 'text' }],
 })
@@ -254,6 +260,34 @@ describe('the rows a new one can meet', () => {
     expect(overlap()).toBeUndefined()
     fill('20')
     expect(overlap()).toContain('T-1, T-2 ve T-3 ile')
+  })
+
+  it('are read page after page where the table is long, and the last page counts like the first', async () => {
+    const all = Array.from({ length: 450 }, (_, n) =>
+      tariff(n + 1, { width_min: n === 430 ? 1 : 900, width_max: n === 430 ? 2 : 901 }),
+    )
+    const { routes } = server(all)
+    const own = routes[ROWS]
+    const api = await open({
+      ...routes,
+      [ROWS]: (body) => {
+        const { offset, limit } = body as { readonly offset: number; readonly limit: number }
+        if (limit !== 200) return (own ?? fail(500, 'internal_error'))(body)
+        const rows = all.slice(offset, offset + limit)
+        return ok({ rows, hasMore: offset + limit < all.length, stamp: 'first' })(body)
+      },
+    })
+    await click(overTheTable())
+    const pages = api
+      .calledWith(ROWS)
+      .map(({ body }) => body as { readonly offset: number; readonly limit: number })
+      .filter(({ limit }) => limit === 200)
+    expect(pages.map(({ offset }) => offset)).toEqual([0, 200, 400])
+    const [, most] = main().querySelectorAll<HTMLInputElement>('dialog input[type="text"]')
+    if (most === undefined) throw new Error('no box')
+    typeInto(most, '4')
+    fill('10')
+    expect(overlap()).toContain('T-431 ile ortak')
   })
 
   it.each<[string, Handler]>([

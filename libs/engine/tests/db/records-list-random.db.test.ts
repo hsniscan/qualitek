@@ -265,13 +265,8 @@ const SETTINGS: Readonly<Record<string, JsonValue>> = {
   limit: 5,
   sure: true,
 }
-/** What a setting stands for, written out. */
-function writtenOut(op: string, name: string): JsonValue {
-  const value = SETTINGS[name] ?? null
-  if (op !== 'in') return value
-  // a list with nothing in it is no value
-  return Array.isArray(value) && value.length === 0 ? [null] : value
-}
+/** What a setting stands for, written out: a list with nothing in it has nobody in it (decision 0021, 6-1c-2). */
+const writtenOut = (name: string): JsonValue => SETTINGS[name] ?? null
 
 /** A filter with settings in the place of some values, and the same one with their values written out. */
 function withSettings(next: Random, filter: object): readonly [object, object] {
@@ -290,7 +285,7 @@ function withSettings(next: Random, filter: object): readonly [object, object] {
   const name = pick(names)
   return [
     { ...filter, [op]: `settings.${name}` },
-    { ...filter, [op]: writtenOut(op, name) },
+    { ...filter, [op]: writtenOut(name) },
   ]
 }
 

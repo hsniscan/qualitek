@@ -1,4 +1,5 @@
 import type { ErrorCode, FieldRule, FormField } from './api/contract.ts'
+import { filtersEn, filtersTr } from './messages-filters.ts'
 import { gridEn, gridTr } from './messages-grid.ts'
 import { inviteEn, inviteTr } from './messages-invite.ts'
 import { peopleEn, peopleTr } from './messages-people.ts'
@@ -241,6 +242,7 @@ const tr = {
     'Tabloda artık kullanılamayan bir alan var. Sayfayı yenileyip yeniden deneyin.',
   error_not_sortable: 'Bu alana göre sıralama yapılamaz.',
   error_not_filterable: 'Bu alana göre süzme yapılamaz.',
+  error_unknown_filter: 'Bu süzgeç artık yok.',
   error_key_taken: 'Bu numara kullanılıyor.',
   error_id_taken: 'Bu kayıt daha önce kaydedilmiş. Sayfayı yenileyip tabloya bakın.',
   error_request_taken:
@@ -310,6 +312,7 @@ const tr = {
   ...selectionTr,
   ...projectTr,
   ...gridTr,
+  ...filtersTr,
 } as const
 
 export type MessageKey = keyof typeof tr
@@ -550,6 +553,7 @@ const en: Readonly<Record<MessageKey, string>> = {
     'The table has a field that can no longer be used. Reload the page and try again.',
   error_not_sortable: 'The table cannot be sorted by this field.',
   error_not_filterable: 'The table cannot be filtered by this field.',
+  error_unknown_filter: 'This filter is no longer there.',
   error_key_taken: 'This number is in use.',
   error_id_taken: 'This record was saved before. Reload the page and look at the table.',
   error_request_taken:
@@ -621,6 +625,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...selectionEn,
   ...projectEn,
   ...gridEn,
+  ...filtersEn,
 }
 
 export const messages: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { tr, en }

@@ -187,6 +187,22 @@
   background: var(--color-neutral-bg);
 }
 
+/* Found by a number it had before: that one stands under the one it has. */
+.grid-cell.has-old-key {
+  padding-block: calc((var(--grid-row) - 35px) / 2);
+  line-height: 18px;
+}
+
+.grid-old-key {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-body);
+  line-height: 16px;
+  text-overflow: ellipsis;
+}
+
 /* The frozen columns in one: the record, and under it where it is. */
 .is-merged .grid-frozen .grid-cell {
   padding-block: 8px;
@@ -250,6 +266,31 @@
   line-height: 15px;
   text-align: center;
   cursor: default;
+}
+
+/* Pressed, it puts the table in order; a heading that does not is no button. */
+.grid-heading.is-sortable {
+  cursor: pointer;
+}
+
+.grid-heading.is-sortable:hover {
+  color: var(--color-accent);
+}
+
+.grid-heading:is([aria-sort='ascending'], [aria-sort='descending']) {
+  color: var(--color-accent);
+}
+
+/* Beside the text and not in its way: a narrow heading would break its word for it. */
+.grid-sorted {
+  position: absolute;
+  right: 0;
+}
+
+.grid-sorted .icon {
+  display: block;
+  width: 12px;
+  height: 12px;
 }
 
 .grid-heading.is-tall {
@@ -431,6 +472,11 @@
   margin: 0;
 }
 
+.grid-read {
+  display: flex;
+  align-items: center;
+}
+
 .grid-further {
   display: flex;
   flex-wrap: wrap;
@@ -511,7 +557,7 @@
   color: var(--color-accent);
 }
 
-/* Belongs to what is under it, as the filters will. */
+/* Belongs to what is under it, as the filters do. */
 .module-title:has(+ :is(.grid-panel, .table-note)) {
   margin-bottom: var(--space-3);
 }

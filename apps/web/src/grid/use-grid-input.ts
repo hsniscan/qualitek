@@ -8,9 +8,9 @@ import {
   type RefObject,
 } from 'react'
 import type { ColumnRequest } from './Grid.tsx'
-import { bandOver } from './GridHead.tsx'
+import { bandOver, sortedBy } from './GridHead.tsx'
 import { columnAside, HEADING, moveBy, rowsInPage, type Cell } from './keys.ts'
-import type { GridLayout } from './layout.ts'
+import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { ActiveCells } from './use-active-cell.ts'
 import type { KeptFocus } from './use-kept-focus.ts'
 import { viewportOf, type InSight } from './use-viewport.ts'
@@ -21,6 +21,7 @@ export interface GridInputOptions {
   readonly scrollerRef: RefObject<HTMLDivElement | null>
   readonly request: ColumnRequest | null
   readonly onToggle: (group: string) => void
+  readonly onSort: ((path: string) => void) | undefined
   readonly onJump: () => void
   readonly cells: ActiveCells
   readonly inSight: InSight
@@ -57,6 +58,10 @@ function startOf({ active, gone }: ActiveCells, first: number, total: number, ke
 export function useGridInput(options: GridInputOptions): GridInput {
   const { layout, rowHeight, scrollerRef, request, onToggle, onJump, cells, inSight, total } =
     options
+  const sortBy = (heading: PlacedColumn | undefined): void => {
+    const path = heading && sortedBy(heading)
+    if (path !== undefined) options.onSort?.(path)
+  }
   const { goTo, active, gone } = cells
   const { gridRef, cellRef, hold } = options.focus
   const [first] = inSight.rows
@@ -94,6 +99,11 @@ export function useGridInput(options: GridInputOptions): GridInput {
       if (band !== undefined && band.open !== null) onToggle(band.id)
       return
     }
+    if (event.key === 'Enter' && active?.row === HEADING && !event.repeat) {
+      event.preventDefault()
+      sortBy(column)
+      return
+    }
     const view = viewportOf(scrollerRef.current)
     const extent = {
       rows: total,
@@ -115,6 +125,7 @@ export function useGridInput(options: GridInputOptions): GridInput {
     if (cell === null || window.getSelection()?.isCollapsed === false) return
     hold()
     goToPlace(cell.row, cell.column)
+    if (cell.row === HEADING) sortBy(layout.columns[cell.column])
   }
 
   const onFocus = (event: FocusEvent): void => {

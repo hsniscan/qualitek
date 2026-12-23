@@ -1,8 +1,9 @@
 import { memo, type ReactElement, type Ref } from 'react'
 import type { MessageKey } from '../messages.ts'
-import { ClockIcon, MinusIcon, PlusIcon } from '../ui/icons.tsx'
+import { ClockIcon, MinusIcon, PlusIcon, SortDownIcon, SortUpIcon } from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
 import type { CellContext } from './cell-value.ts'
+import type { SortChoice } from './filters/query.ts'
 import type { Band, GridLayout, PlacedColumn } from './layout.ts'
 
 export interface GridHeadProps {
@@ -14,6 +15,16 @@ export interface GridHeadProps {
   readonly active: number | null
   readonly cellRef: Ref<HTMLDivElement>
   readonly onToggle: (group: string) => void
+  /** The order somebody chose; that of the table itself is no mark on a heading. */
+  readonly sort: SortChoice | null
+  readonly canSort: boolean
+}
+
+/** What the table is put in order by when a heading is pressed; undefined: it is not. */
+export function sortedBy({ parts }: PlacedColumn): string | undefined {
+  // Frozen columns that became one are called by the last of them.
+  const last = parts.at(-1)
+  return last?.sort === true ? last.path : undefined
 }
 
 /** Whether the group over a column can be folded, and is not. */
@@ -74,14 +85,17 @@ function Bands({
   })
 }
 
-interface HeadingProps extends Pick<GridHeadProps, 'context' | 'layout' | 'cellRef'> {
+type HeadShared = Pick<GridHeadProps, 'context' | 'layout' | 'cellRef' | 'sort' | 'canSort'>
+interface HeadingProps extends HeadShared {
   readonly column: PlacedColumn
   readonly at: number
   readonly active: boolean
 }
 
+const ORDERS = { none: 'none', asc: 'ascending', desc: 'descending' } as const
+
 function Heading(props: HeadingProps): ReactElement {
-  const { context, layout, column, at, active, cellRef } = props
+  const { context, layout, column, at, active, cellRef, sort, canSort } = props
   const { t, locale } = context
   const names = column.parts.map(({ name, path }) => labelText(name, locale, path))
   const labels = column.parts.map(({ label, path }) => labelText(label, locale, path))
@@ -89,6 +103,17 @@ function Heading(props: HeadingProps): ReactElement {
   const band = bandOver(layout, column)
   const noteId = `grid-note-${String(at)}`
   const isLate = only?.later !== undefined
+  const path = canSort ? sortedBy(column) : undefined
+  const order = path === undefined || sort?.path !== path ? null : sort.desc ? 'desc' : 'asc'
+  const keys = [
+    ...(path === undefined ? [] : ['Enter']),
+    ...(band === undefined || band.open === null ? [] : ['Space']),
+  ]
+  const look = [
+    'grid-heading',
+    ...(band === undefined ? ['is-tall'] : []),
+    ...(path === undefined ? [] : ['is-sortable']),
+  ]
   return (
     <div
       ref={active ? cellRef : undefined}
@@ -96,14 +121,18 @@ function Heading(props: HeadingProps): ReactElement {
       aria-colindex={at + 1}
       aria-label={names.join(' / ')}
       aria-expanded={band?.open ?? undefined}
-      aria-keyshortcuts={band === undefined || band.open === null ? undefined : 'Space'}
+      aria-sort={path === undefined ? undefined : ORDERS[order ?? 'none']}
+      aria-keyshortcuts={keys.length === 0 ? undefined : keys.join(' ')}
       aria-describedby={isLate ? noteId : undefined}
       tabIndex={active ? 0 : undefined}
       data-column={at}
-      className={band === undefined ? 'grid-heading is-tall' : 'grid-heading'}
+      className={look.join(' ')}
       style={{ left: column.left, width: column.width }}
     >
       <span className="grid-heading-text">{labels.at(-1)}</span>
+      {order === null ? null : (
+        <span className="grid-sorted">{order === 'desc' ? <SortDownIcon /> : <SortUpIcon />}</span>
+      )}
       {isLate ? (
         <>
           <span className="grid-later" title={t('grid_later')}>

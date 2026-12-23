@@ -9,6 +9,7 @@ import { canonicalJson } from '@qualitek/definition'
 import type { AccessModel, AccessStep, JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, get, isObject, isString, str, strings } from '@qualitek/definition/json'
 import { isListable } from '../records/model/condition.ts'
+import type { Condition } from '../records/model/condition.ts'
 import { conditionReader } from '../records/model/read-as.ts'
 import { defOf, inOneLine, labelOf, stepNames, textOf } from './column-names.ts'
 import type { Label, StepName } from './column-names.ts'
@@ -50,6 +51,7 @@ export interface TableColumn {
 export interface SavedFilter {
   readonly id: string
   readonly label: Label
+  readonly where: Condition
   readonly paths: readonly string[]
   readonly needs: readonly Needs[]
 }
@@ -156,9 +158,10 @@ function savedFilters(
     const where = get(item, 'where') ?? null
     const paths = conditionPaths(where)
     const fields = fieldsAt(ctx, type, paths ?? [])
-    const runs = isListable(ctx.conditionOf(type, where))
-    const readable = paths !== null && !fields.includes(null) && runs
-    const filter = { id: savedId(item), label: labelOf(item), paths: paths ?? [] }
+    const condition = ctx.conditionOf(type, where)
+    const readable = paths !== null && !fields.includes(null) && isListable(condition)
+    const said = { id: savedId(item), label: labelOf(item), where: condition }
+    const filter = { ...said, paths: paths ?? [] }
     return { readable, filter: { ...filter, needs: needsOf(fields) } }
   })
   const read = all.filter(({ readable }) => readable).map(({ filter }) => filter)

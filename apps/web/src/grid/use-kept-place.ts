@@ -1,0 +1,78 @@
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { onLeaving } from '../routing/routing.ts'
+import { rowsInSight, rowTop } from './layout.ts'
+import type { RowsSeen } from './row-store.ts'
+import { viewportOf } from './use-viewport.ts'
+
+/** Where a table is scrolled to. */
+export interface GridPlace {
+  /** The first row in sight. */
+  readonly row: number
+  readonly left: number
+}
+
+/** A browser refuses to be written to at every step of a scroll: only where it ends is told. */
+const REST_MS = 200
+
+export interface KeptPlaceOptions {
+  readonly scrollerRef: RefObject<HTMLDivElement | null>
+  readonly seen: RowsSeen
+  readonly rowHeight: number
+  /** Where to begin; read once. */
+  readonly place: GridPlace | undefined
+  readonly onPlace: ((place: GridPlace) => void) | undefined
+}
+
+/**
+ * Begins where the page was left, once as many rows are known, unless somebody has scrolled by then; and
+ * tells where the table comes to rest, and where it is when the page is left (decision 0021, section 3).
+ */
+export function useKeptPlace(options: KeptPlaceOptions): void {
+  const { scrollerRef, seen, rowHeight, place, onPlace } = options
+  const waiting = useRef<GridPlace | null>(
+    place === undefined || (place.row === 0 && place.left === 0) ? null : place,
+  )
+  const { total, counted, stale } = seen
+
+  useLayoutEffect(() => {
+    const [start, element] = [waiting.current, scrollerRef.current]
+    if (start === null || element === null || stale || total === 0) return
+    // Not yet as long: the number says whether it ever will be.
+    if (total <= start.row && counted === null) return
+    waiting.current = null
+    element.scrollTop = rowTop(Math.min(start.row, total - 1), rowHeight)
+    element.scrollLeft = start.left
+  }, [scrollerRef, total, counted, stale, rowHeight])
+
+  const latest = useRef({ rowHeight, total, onPlace })
+  useEffect(() => {
+    latest.current = { rowHeight, total, onPlace }
+  }, [rowHeight, total, onPlace])
+
+  useEffect(() => {
+    const element = scrollerRef.current
+    if (element === null) return undefined
+    let timer: number | null = null
+    const tell = (): void => {
+      if (timer === null) return
+      window.clearTimeout(timer)
+      timer = null
+      const view = viewportOf(element)
+      const now = latest.current
+      const [row] = rowsInSight(view, now.rowHeight, now.total)
+      now.onPlace?.({ row, left: view.left })
+    }
+    const onScroll = (): void => {
+      waiting.current = null
+      if (timer !== null) window.clearTimeout(timer)
+      timer = window.setTimeout(tell, REST_MS)
+    }
+    element.addEventListener('scroll', onScroll, { passive: true })
+    const stop = onLeaving(tell)
+    return () => {
+      element.removeEventListener('scroll', onScroll)
+      stop()
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [scrollerRef])
+}

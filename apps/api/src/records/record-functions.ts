@@ -3,11 +3,15 @@
 // has found, and none hands the transaction on.
 import {
   countRecords,
+  fieldOptions,
   listRecords,
   readRecord,
+  type FieldOptions,
   type ListGrants,
   type ListRefused,
   type ListRequest,
+  type OptionsRefused,
+  type OptionsRequest,
   type RecordCount,
   type RecordGrant,
   type RecordPage,
@@ -24,6 +28,11 @@ export interface RecordFunctions {
   readonly list: (grants: ListGrants, request: ListRequest) => Promise<RecordPage | ListRefused>
   /** How many the same filter gives. */
   readonly count: (grants: ListGrants, request: RowsRequest) => Promise<RecordCount | ListRefused>
+  /** What a filter by a field can be set to, or the names of what it is set to. */
+  readonly options: (
+    grant: RecordGrant<'read'>,
+    request: OptionsRequest,
+  ) => Promise<FieldOptions | OptionsRefused>
   /** Of the rights the answer was given with; the definition of a table has the same (decision 0021 §3). */
   readonly stamp: () => Promise<string>
 }
@@ -38,6 +47,7 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     one: (grant, id) => readRecord(tx, reader, grant, id),
     list: (grants, request) => listRecords(tx, reader, grants, request),
     count: (grants, request) => countRecords(tx, reader, grants, request),
+    options: (grant, request) => fieldOptions(tx, reader, grant, request),
     stamp: () => readStamp(tx, scope),
   }
 }

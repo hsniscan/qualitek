@@ -78,6 +78,11 @@ export const ClockIcon = (): ReactElement => (
 export const ChevronDownIcon = (): ReactElement => <Icon path="M6 9l6 6 6-6" />
 
 /** One is chosen of several. */
+export const SortUpIcon = (): ReactElement => <Icon path="M12 19V5M6 11l6-6 6 6" />
+
+/** From the last to the first. */
+export const SortDownIcon = (): ReactElement => <Icon path="M12 5v14M6 13l6 6 6-6" />
+
 export const UpDownIcon = (): ReactElement => <Icon path="M8 9l4-4 4 4M8 15l4 4 4-4" />
 
 /** The chosen one. */

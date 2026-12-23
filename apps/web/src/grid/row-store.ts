@@ -27,6 +27,10 @@ export interface RowsSeen {
   readonly stale: boolean
   /** 'busy': the server was, however often it was asked. */
   readonly failed: boolean | 'busy'
+  /** Some of the rows are those of before the last refresh. */
+  readonly old: boolean
+  /** When what is there was asked for, by the clock of the page: nothing in it is older. Null: nothing is. */
+  readonly readAt: number | null
 }
 
 export interface RowStore {
@@ -50,9 +54,12 @@ interface State {
   /** By the pages that were read; it wins over the count. */
   readonly end: number | null
   readonly failed: RowsSeen['failed']
+  readonly readAt: number | null
 }
 
-const EMPTY: State = { pages: new Map(), old: new Set(), counted: null, end: null, failed: false }
+const EMPTY: State = {
+  ...{ pages: new Map(), old: new Set(), counted: null, end: null, failed: false, readAt: null },
+}
 /**
  * Requests for what is on screen now. It never takes as many; but a list that kept giving one record
  * in two pages would have each of them read again for ever.
@@ -68,13 +75,15 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   let asked = 0
   /** Goes up with every refresh: an answer to a question from before says what was, not what is. */
   let turn = 0
+  /** When the list was opened or read again: its pages are asked for after that. */
+  let turnAt = 0
   let counting = 0
   /** A page beyond the end was asked for: nothing more is until it is known where the list ends. */
   let isEndLost = false
   let snapshot = seenOf(state)
   const listeners = new Set<() => void>()
 
-  function seenOf({ pages, counted, end, failed }: State): RowsSeen {
+  function seenOf({ pages, old, counted, end, failed, readAt }: State): RowsSeen {
     if (pages.size === 0 && before !== undefined) return { ...before, stale: true, failed }
     const ends = [...pages].map(([page, { length }]) =>
       length > 0 ? page * PAGE_ROWS + length : 0,
@@ -89,6 +98,8 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
       placeOf: (id) => placeOf(pages, id),
       stale: false,
       failed,
+      old: old.size > 0,
+      readAt,
     }
   }
 
@@ -124,7 +135,10 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     const mine = turn
     const answer = await answerOf(() => source.rows({ offset: page * PAGE_ROWS, limit: PAGE_ROWS }))
     asking = false
-    if (mine === turn) take(page, answer)
+    if (mine === turn) {
+      take(page, answer)
+      if (state.failed === false && state.readAt !== turnAt) change({ readAt: turnAt })
+    }
     void ask()
   }
 
@@ -165,7 +179,9 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     const counted = await answerOf(source.count)
     if (mine !== counting) return
     isEndLost = false
-    if (beyond === undefined) change({ counted: counted ?? false })
+    // One that could not be read again leaves the number that was.
+    const before = typeof state.counted === 'number' ? state.counted : false
+    if (beyond === undefined) change({ counted: counted ?? before })
     else {
       // A page that was read has said where the list ends at the latest.
       const limit = beyond * PAGE_ROWS
@@ -190,6 +206,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     seen: () => snapshot,
     look: (next) => {
       const isFirst = sight === null
+      if (turnAt === 0) turnAt = Date.now()
       sight = next
       asked = 0
       void ask()
@@ -207,6 +224,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     refresh: () => {
       asked = 0
       turn += 1
+      turnAt = Date.now()
       isEndLost = false
       const { first, end } = sight ?? TOP
       const near = [...state.pages].filter(

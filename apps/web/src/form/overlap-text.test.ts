@@ -40,6 +40,9 @@ describe('the rows a new one can meet', () => {
     const many = Array.from({ length: 8 }, (_, n) => row(`T-${String(n + 1)}`))
     expect(say(BOXES, many)).toContain('T-1, T-2, T-3, T-4, T-5 ve 3 satır ile')
     expect(say(BOXES, [row(null)])).toContain('1 satır ile ortak')
+    const inEnglish = (n: number): string | null => say(BOXES, many.slice(0, n), { locale: 'en' })
+    expect(inEnglish(6)).toContain('T-5, and 1 row.')
+    expect(inEnglish(7)).toContain('T-5, and 2 rows.')
   })
 
   it('are none, or nothing is said of them', () => {

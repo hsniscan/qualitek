@@ -1,13 +1,18 @@
-import { useCallback, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import type { TableView } from '../api/views-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
+import type { CellContext } from '../grid/cell-value.ts'
+import { cleared, FilterBar } from '../grid/filters/FilterBar.tsx'
+import { isNarrowed, nextSort } from '../grid/filters/query.ts'
 import { GridPanel } from '../grid/GridPanel.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { ClockIcon } from '../ui/icons.tsx'
 import { LoadError, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
+import { filterFields } from './kept-query.ts'
 import { useAddRecord } from './use-add-record.tsx'
-import { useTable, type LoadedTable, type TableClients } from './use-table.ts'
+import { useKeptQuery } from './use-kept-query.ts'
+import { useTable, type LoadedTable, type TableClients, type TableOwner } from './use-table.ts'
 
 export interface TableScreenProps {
   readonly t: Translate
@@ -19,6 +24,9 @@ export interface TableScreenProps {
   readonly viewId: string
   /** What the section is for; null when its package does not say. */
   readonly description: string | null
+  /** The rights of this person are others now: the menu is read again. */
+  readonly onRights: TableOwner['onRights']
+  readonly onOtherPerson: TableOwner['onOtherPerson']
 }
 
 /**
@@ -26,8 +34,9 @@ export interface TableScreenProps {
  * (decision 0021, section 4). Which records they are, this page does not know.
  */
 export function TableScreen(props: TableScreenProps): ReactElement {
-  const { t, clients, projectId, viewId, description } = props
-  const { loaded, retry } = useTable(clients, projectId, viewId)
+  const { t, clients, projectId, viewId, description, person, onRights, onOtherPerson } = props
+  const owner = { person, onRights, onOtherPerson }
+  const { loaded, retry } = useTable(clients, owner, projectId, viewId)
   if (loaded.kind === 'loading') return <Placeholder t={t} className="table-placeholder" />
   if (loaded.kind === 'error') {
     // Closed meanwhile, or gone: the same answer as for a section that never was.
@@ -47,7 +56,14 @@ interface ReadyTableProps extends TableScreenProps {
 
 function ReadyTable(props: ReadyTableProps): ReactElement {
   const { t, locale, clients, projectId, person, about, loaded } = props
-  const { view, source } = loaded
+  const { view, reader } = loaded
+  const { query, place, isLost, onQuery, onPlace } = useKeptQuery(person, view)
+  const source = useMemo(() => reader.source(query), [reader, query])
+  const fields = useMemo(() => filterFields(view), [view])
+  const context = useMemo<CellContext>(
+    () => ({ t, locale, lists: view.lists }),
+    [t, locale, view.lists],
+  )
   const [added, setAdded] = useState(0)
   const onAdded = useCallback(() => {
     setAdded((times) => times + 1)
@@ -56,15 +72,44 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   const adding = useAddRecord({ t, locale, records, projectId, person, view }, onAdded)
   return (
     <>
-      <WaitsNote {...{ t, locale, view }} />
+      <WaitsNote {...{ t, locale, view }} canAdd={adding !== null} />
+      {isLost ? (
+        <p role="status" className="table-note">
+          {t('filter_saved_lost')}
+        </p>
+      ) : null}
       <GridPanel
-        {...{ t, locale, view, source, about, added }}
+        {...{ t, locale, view, source, about, added, place, onPlace }}
+        sort={query.sort}
+        onSort={(path) => {
+          onQuery({ ...query, sort: nextSort(query.sort, path) })
+        }}
+        onClear={
+          isNarrowed(query)
+            ? () => {
+                onQuery(cleared(query))
+              }
+            : null
+        }
+        tools={
+          <FilterBar
+            {...{ context, fields, query, onQuery }}
+            saved={view.saved}
+            ask={reader.options}
+          />
+        }
         {...(adding === null ? {} : { actions: adding.action, start: adding.start })}
       />
       {adding?.window}
     </>
   )
 }
+
+const WAITS = {
+  steps: 'table_waits_steps',
+  computed: 'table_waits_computed',
+  rules: 'table_waits_rules',
+} as const
 
 /**
  * Why the rows are not yet what the table is for. Over it whether it has rows or not: a list that is
@@ -74,14 +119,20 @@ function WaitsNote({
   t,
   locale,
   view: { waits, appliesTo = [] },
-}: Pick<TableScreenProps, 't' | 'locale'> & { readonly view: TableView }): ReactElement | null {
+  canAdd,
+}: Pick<TableScreenProps, 't' | 'locale'> & {
+  readonly view: TableView
+  /** Something can be added here, and is to be told what becomes of it. */
+  readonly canAdd: boolean
+}): ReactElement | null {
   if (waits === null) return null
   const names = appliesTo.map((label) => labelText(label, locale, '')).filter((name) => name !== '')
   return (
     <div role="note" className="table-note">
       <ClockIcon />
       <div>
-        <p>{t(waits === 'steps' ? 'table_waits_steps' : 'table_waits_rules')}</p>
+        <p>{t(WAITS[waits])}</p>
+        {waits === 'rules' && canAdd ? <p>{t('table_rules_kept')}</p> : null}
         {names.length === 0 ? null : (
           <p>{t('table_applies_to', { names: names.join(t('list_separator')) })}</p>
         )}

@@ -23,16 +23,16 @@ function untilSeen(): Promise<void> {
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Null: nobody waits for the answer any more, and nothing further is asked. */
+/** Null, also from `ask`: nobody waits for the answer any more, and nothing further is asked. */
 export async function askPatiently<T>(
-  ask: () => Promise<ApiResult<T>>,
+  ask: () => Promise<ApiResult<T> | null>,
   isOpen: () => boolean,
 ): Promise<ApiResult<T> | null> {
   for (let left = RETRIES; ; left -= 1) {
     await untilSeen()
     if (!isOpen()) return null
     const result = await ask()
-    if (!isOpen()) return null
+    if (result === null || !isOpen()) return null
     if (result.ok || result.error.code !== 'service_busy' || left === 0) return result
     const { retryAfterSeconds } = result.error
     const least = retryAfterSeconds === null ? USUAL_WAIT_MS : retryAfterSeconds * 1_000

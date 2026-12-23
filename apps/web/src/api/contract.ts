@@ -61,6 +61,7 @@ export const SERVER_ERROR_CODES = [
   'unknown_field',
   'not_sortable',
   'not_filterable',
+  'unknown_filter',
   'invalid_filter',
   'time_zone_unknown',
   // Writing them.

@@ -8,7 +8,7 @@ import { labelSchema } from './install-client.ts'
 // closed to them is not in it, and nothing says so. The definition of the project is never sent.
 
 export const LATER_PARTS = ['computed', 'steps'] as const
-export const TABLE_WAITS = ['steps', 'rules'] as const
+export const TABLE_WAITS = ['steps', 'computed', 'rules'] as const
 export const EDIT_MODES = ['inline', 'form', 'none'] as const
 
 const columnSchema = z.object({
@@ -138,6 +138,8 @@ const viewSchema = z.object({
   id: z.string(),
   /** Of the person's rights, not of the rows: another one means that what is kept was read with others. */
   stamp: z.string(),
+  /** Whose rights they are: not always those of the person the page was opened by. */
+  person: z.string(),
   recordType: z.string(),
   label: labelSchema,
   edit: z.enum(EDIT_MODES),

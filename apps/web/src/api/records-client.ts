@@ -80,6 +80,8 @@ export type RecordCount = z.infer<typeof countSchema>
 export interface RowsAsked {
   /** The table they are for: the server filters them as it always does. */
   readonly view?: string
+  /** One of its ready filters. */
+  readonly saved?: string
   /** Conditions as a view writes them, with constants for values. */
   readonly filter?: object
   readonly search?: string
@@ -94,6 +96,17 @@ export interface PageAsked extends RowsAsked {
   /** At most 200. */
   readonly limit?: number
 }
+
+const optionsSchema = z.object({
+  options: z.array(z.object({ id: z.string(), label: z.string() })),
+  hasMore: z.boolean(),
+  ...stamped,
+})
+export type FieldOptions = z.infer<typeof optionsSchema>
+/** What a filter by a field can be set to: those with the text in their name, or the names of some. */
+export type OptionsAsked = { readonly field: string } & (
+  { readonly search: string } | { readonly ids: readonly string[] }
+)
 
 /** One new record; the ids are made by the page, so that a second try is not a second record. */
 export interface RecordAsked {
@@ -114,6 +127,7 @@ export interface RecordsClient {
   record(projectId: string, type: string, id: string): Promise<ApiResult<ReadRecord>>
   records(projectId: string, type: string, asked: PageAsked): Promise<ApiResult<RecordPage>>
   recordCount(projectId: string, type: string, asked: RowsAsked): Promise<ApiResult<RecordCount>>
+  options(projectId: string, type: string, asked: OptionsAsked): Promise<ApiResult<FieldOptions>>
   createRecord(
     projectId: string,
     type: string,
@@ -132,6 +146,11 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
       api.request('POST', under(projectId, type, 'query'), pageSchema, asked),
     recordCount: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'count'), countSchema, asked),
+    options: (projectId, type, asked) =>
+      api.request('POST', under(projectId, type, 'options'), optionsSchema, {
+        ...asked,
+        for: 'filter',
+      }),
     createRecord: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'create'), createdSchema, asked),
   }

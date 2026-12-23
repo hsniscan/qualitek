@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react'
+import type { Locale, MessageKey } from '../messages.ts'
 import { ChevronLeftIcon, ChevronRightIcon } from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
 import { cellText, cellView, type CellContext } from './cell-value.ts'
 import type { GridNow } from './Grid.tsx'
-import { bandOver } from './GridHead.tsx'
+import { bandOver, sortedBy } from './GridHead.tsx'
 import { HEADING } from './keys.ts'
 import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
@@ -17,6 +18,9 @@ export interface StatusRowProps {
   /** One screen to the side: what Alt and Page Up or Page Down do. */
   readonly onAside: (way: 1 | -1) => void
   readonly onRetry: () => void
+  /** Reads what is on screen again. */
+  readonly onRefresh: () => void
+  readonly canSort: boolean
 }
 
 function countText({ t, locale }: CellContext, { counted, total, stale }: RowsSeen): string {
@@ -24,6 +28,15 @@ function countText({ t, locale }: CellContext, { counted, total, stale }: RowsSe
   if (counted === false) return t('grid_count_failed')
   return t('grid_count', { n: total.toLocaleString(locale) })
 }
+
+function failureKey({ failed, old }: RowsSeen): MessageKey {
+  if (failed === 'busy') return 'grid_busy'
+  return old ? 'grid_not_renewed' : 'grid_failed_further'
+}
+
+/** The clock on the wall of whoever reads it. */
+const timeText = (at: number, locale: Locale): string =>
+  new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 
 const nameOf = ({ name, path }: GridColumn, { locale }: CellContext): string =>
   labelText(name, locale, path)
@@ -36,7 +49,7 @@ function valueText(part: GridColumn, now: GridNow, context: CellContext): string
 
 /** What the cell somebody stands on says in full: the column is often far from its heading. */
 function activeText(
-  { context, layout, now }: StatusRowProps,
+  { context, layout, now, canSort }: StatusRowProps,
   column: PlacedColumn,
 ): readonly string[] {
   const { t } = context
@@ -48,14 +61,17 @@ function activeText(
   }
   const open = bandOver(layout, column)?.open ?? null
   const names = column.parts.map((part) => nameOf(part, context)).join(' / ')
-  if (open === null) return [names]
-  const hint = t(open ? 'grid_group_hint_close' : 'grid_group_hint_open')
-  return [t('grid_heading_now', { column: names, hint })]
+  const hints = [
+    ...(canSort && sortedBy(column) !== undefined ? [t('grid_sort_hint')] : []),
+    ...(open === null ? [] : [t(open ? 'grid_group_hint_close' : 'grid_group_hint_open')]),
+  ]
+  if (hints.length === 0) return [names]
+  return [t('grid_heading_now', { column: names, hint: hints.join(t('list_separator')) })]
 }
 
 /** Under the table: how many there are, where one stands, and which columns are in sight. */
 export function StatusRow(props: StatusRowProps): ReactElement {
-  const { context, layout, seen, now, onAside, onRetry } = props
+  const { context, layout, seen, now, onAside, onRetry, onRefresh } = props
   const { t } = context
   const { columns, frozenCount } = layout
   const [from, end] = now?.columns ?? [frozenCount, frozenCount]
@@ -79,10 +95,18 @@ export function StatusRow(props: StatusRowProps): ReactElement {
       <p role="status" className="grid-count">
         {countText(context, seen)}
       </p>
+      {seen.readAt === null ? null : (
+        <div className="grid-read">
+          <span>{t('grid_read_at', { time: timeText(seen.readAt, context.locale) })}</span>
+          <button type="button" className="button-quiet" onClick={onRefresh}>
+            {t('grid_refresh')}
+          </button>
+        </div>
+      )}
       {/* Nothing is missing on screen yet: that it will be is no reason to cover the rows. */}
       {seen.failed !== false && now?.isMissing === false ? (
         <div className="grid-further" role="alert">
-          {t(seen.failed === 'busy' ? 'grid_busy' : 'grid_failed_further')}
+          {t(failureKey(seen))}
           <button type="button" className="button-quiet" onClick={onRetry}>
             {t('retry')}
           </button>

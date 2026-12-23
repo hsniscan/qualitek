@@ -12,6 +12,7 @@ const label = { tr: 'Örnek', en: 'Sample' }
 const column = { path: 'sample_no', label, name: label, type: 'text' }
 const table = {
   ...{ id: 'sample_table', stamp: 'a'.repeat(64), recordType: 'sample', label, edit: 'inline' },
+  person: '0b7c2f7e-1a7b-4d0e-9a51-6a1d1f3c2b10',
   columns: [
     { ...column, frozen: true, sort: true, filter: true, emptyLabel: label },
     {
@@ -54,6 +55,8 @@ describe('a table', () => {
     ['null', null],
     // Without it nobody would find out that the rights are others now.
     ['no stamp', without('stamp')],
+    // Nor that another tab has signed in as somebody else.
+    ['no person', without('person')],
     ['no word on what it waits for', without('waits')],
     ['a reason to wait nobody knows', { ...table, waits: 'weather' }],
     ['no word on whether records are added', without('form')],

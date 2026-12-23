@@ -127,7 +127,7 @@ const TONES: Readonly<Record<string, Tone>> = {
 }
 
 const numbers = new Map<string, Intl.NumberFormat>()
-function numberText(value: number, locale: Locale, unit: string | undefined): string {
+export function numberText(value: number, locale: Locale, unit: string | undefined): string {
   const style = unit === '%' ? 'percent' : 'decimal'
   const key = `${locale} ${style}`
   const kept = numbers.get(key)
@@ -143,7 +143,7 @@ const DATED: ReadonlySet<string> = new Set(['date', 'computed'])
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 const days = new Map<string, Intl.DateTimeFormat>()
 /** A day belongs to no zone: it is written as it was typed, wherever the reader sits. */
-function dayText(value: string, locale: Locale): string {
+export function dayText(value: string, locale: Locale): string {
   const parts = DAY.exec(value)
   if (parts === null) return value
   const [, year, month, day] = parts
