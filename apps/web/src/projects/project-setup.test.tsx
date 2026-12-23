@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import { format, messages, type Locale } from '../messages.ts'
+import { projectPath, projectSettingsPath } from '../routing/routing.ts'
 import {
   INSTALL_1,
   INSTALL_2,
@@ -117,9 +118,12 @@ describe('a project waiting for its packages', () => {
     await held.release(done)
     expect(text()).toContain('Kalan kurulum hakkı: 4')
     expect(text()).not.toContain(tr.project_setup_pending)
+    // On the page for it, and said there; not in the address.
+    expect(window.location.pathname).toBe(projectSettingsPath(PROJECT_1))
+    expect(window.history.state).toBeNull()
+    expect(heading()).toBe(tr.settings_heading)
+    expect(text()).toContain(tr.settings_installed)
     expect(focused()).toBe(tr.packages_installed_heading)
-    // The project's own heading and data never left the screen.
-    expect(heading()).toBe(projectDetail().name)
   })
 
   it('sends one request for two quick clicks', async () => {
@@ -430,6 +434,8 @@ describe('undoing an installation', () => {
     api.routes.set(PROJECT, ok(pendingAnswer({ remainingInstalls: 4 })))
     await held.release(ok({ project: { id: PROJECT_1 } }, 201))
     expect(dialog()).toBeNull()
+    expect(window.location.pathname).toBe(projectPath(PROJECT_1))
+    expect(text()).toContain(tr.start_reverted)
     expect(focused()).toBe(tr.project_setup_pending)
     expect(text()).toContain('Kalan kurulum hakkı: 4')
     expect(alertText()).toBe('')
@@ -492,9 +498,11 @@ describe('undoing an installation', () => {
     api.routes.set(PROJECT, ok(pendingAnswer()))
     await undo()
 
+    // Not done here: the page stays, with what there is to read, and leads to the packages.
     expect(alertText()).toBe(tr.error_already_reverted)
+    expect(focusedAlertText()).toBe(alertText())
     expect(text()).toContain(tr.project_setup_pending)
-    expect(form()).not.toBeNull()
+    expect(link(tr.install_submit)?.getAttribute('href')).toBe(projectPath(PROJECT_1))
   })
 
   it('updates the list on the start page', async () => {
@@ -517,7 +525,7 @@ describe('undoing an installation', () => {
     api.routes.set('GET /api/projects', list(true))
     await undo()
 
-    const home = link(tr.back_to_projects)
+    const home = link(tr.app_title)
     if (home === undefined) throw new Error('no way back')
     await click(home)
     expect(getContainer().querySelector('.project-tags')?.textContent).toBe(

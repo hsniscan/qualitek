@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import { messages } from '../messages.ts'
-import { navigate, projectPath } from '../routing/routing.ts'
+import { navigate, projectPath, projectSettingsPath } from '../routing/routing.ts'
 import {
   ACCOUNT_A,
   ACCOUNT_B,
@@ -24,6 +24,7 @@ import {
   heading,
   input,
   link,
+  menuProject,
   mountApp,
   networkDown,
   ok,
@@ -122,7 +123,7 @@ describe('one person signs out and another signs in, in the same tab', () => {
     await mountApp(api, { path: '/' })
     expect(text()).toContain('Birinci Firma')
     await go(projectPath(PROJECT_1))
-    expect(heading()).toBe(projectOfA.name)
+    expect(menuProject()).toBe(projectOfA.name)
     await go('/')
 
     await click(button(tr.sign_out))
@@ -148,7 +149,7 @@ describe('one person signs out and another signs in, in the same tab', () => {
 })
 
 describe('where the next person at this computer lands', () => {
-  const PLACE = projectPath(PROJECT_1)
+  const PLACE = projectSettingsPath(PROJECT_1)
   const projectOf = ok({
     project: projectDetail({ name: projectOfA.name }),
     access,
@@ -158,18 +159,18 @@ describe('where the next person at this computer lands', () => {
     const api = fakeApi({
       'GET /api/auth/me': ok({ user }),
       'GET /api/projects': ok(listOfA),
-      [`GET /api${PLACE}`]: projectOf,
+      [`GET /api/projects/${PROJECT_1}`]: projectOf,
       'POST /api/auth/logout': logout,
       'POST /api/auth/login': ok({ user: userB }),
     })
     await mountApp(api, { path: PLACE })
-    expect(heading()).toBe(projectOfA.name)
+    expect(menuProject()).toBe(projectOfA.name)
     return api
   }
   const address = (): string => `${window.location.pathname}${window.location.search}`
   const signInAsB = async (api: FakeApi): Promise<void> => {
     api.routes.set('GET /api/projects', ok(listOfB))
-    api.routes.set(`GET /api${PLACE}`, fail(404, 'not_found'))
+    api.routes.set(`GET /api/projects/${PROJECT_1}`, fail(404, 'not_found'))
     type(input(tr.email_label), userB.email)
     type(input(tr.password_label), 'uzun-bir-deneme-parolasi')
     await submit(form())
@@ -234,7 +235,7 @@ describe('where the next person at this computer lands', () => {
   it('is the same page when signing out had failed before that', async () => {
     const api = await open(networkDown)
     await click(button(tr.sign_out))
-    expect(heading()).toBe(projectOfA.name)
+    expect(menuProject()).toBe(projectOfA.name)
     await endSession(api)
     expect(address()).toBe(`/login?next=${encodeURIComponent(PLACE)}`)
   })

@@ -18,58 +18,79 @@ export type RefreshProject = (options: { readonly keep: boolean }) => Promise<Pr
 export interface ProjectStore {
   readonly loaded: LoadedProject
   readonly refresh: RefreshProject
+  /** The same for whoever does not wait for the answer. A failure changes nothing on screen. */
+  readonly renew: () => void
   /** Starts over with the loading state (the retry button). */
   readonly retry: () => void
 }
 
 const LOADING: LoadedProject = { kind: 'loading' }
 
+/**
+ * The one record of the open project: the menu and every page read this one (decision 0017, section
+ * 6). It is read again without a sign when the person comes back to the tab, and when a request
+ * inside the project is refused; the pages do not repeat their own requests for it.
+ */
 export function useProject(client: ProjectsClient, projectId: string): ProjectStore {
   const [loaded, setLoaded] = useState<LoadedProject>(LOADING)
-  // Each request has a number; only the latest one may write its answer.
-  const latest = useRef(0)
+  // Requests are numbered: an answer never replaces that of a later request.
+  const asked = useRef(0)
+  const shown = useRef(0)
 
-  const read = useCallback((): Promise<ApiResult<ProjectView> | null> => {
-    latest.current += 1
-    const request = latest.current
-    return client.get(projectId).then((result) => (request === latest.current ? result : null))
-  }, [client, projectId])
-
-  const accept = useCallback((result: ApiResult<ProjectView>, keep: boolean): void => {
-    if (result.ok) setLoaded({ kind: 'ready', view: result.data })
-    else if (!keep || result.error.code === 'not_found') {
-      setLoaded({ kind: 'error', error: result.error })
-    }
-  }, [])
-
-  const load = useCallback((): void => {
-    void read().then((result) => {
-      if (result !== null) accept(result, false)
-    })
-  }, [read, accept])
-
-  useEffect(() => {
-    load()
-    const requests = latest
-    return () => {
-      requests.current += 1
-    }
-  }, [load])
+  const read = useCallback(
+    async (keep: boolean): Promise<ApiResult<ProjectView>> => {
+      asked.current += 1
+      const request = asked.current
+      const result = await client.get(projectId)
+      const isKept = !result.ok && keep && result.error.code !== 'not_found'
+      if (request > shown.current && !isKept) {
+        shown.current = request
+        setLoaded(
+          result.ok ? { kind: 'ready', view: result.data } : { kind: 'error', error: result.error },
+        )
+      }
+      return result
+    },
+    [client, projectId],
+  )
 
   const refresh = useCallback<RefreshProject>(
     async ({ keep }) => {
-      const result = await read()
-      if (result === null) return null
-      accept(result, keep)
+      const result = await read(keep)
       return result.ok ? result.data : null
     },
-    [read, accept],
+    [read],
   )
 
-  const retry = useCallback(() => {
-    setLoaded(LOADING)
-    load()
-  }, [load])
+  const renew = useCallback((): void => {
+    void read(true)
+  }, [read])
 
-  return { loaded, refresh, retry }
+  useEffect(() => {
+    const newest = shown
+    newest.current = asked.current
+    void read(false)
+    return () => {
+      newest.current = Number.POSITIVE_INFINITY
+    }
+  }, [read])
+
+  useEffect(() => {
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') renew()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    const stop = client.onRefused(projectId, renew)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      stop()
+    }
+  }, [client, projectId, renew])
+
+  const retry = useCallback((): void => {
+    setLoaded(LOADING)
+    void read(false)
+  }, [read])
+
+  return { loaded, refresh, renew, retry }
 }

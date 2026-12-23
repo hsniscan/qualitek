@@ -1,0 +1,173 @@
+/* The page of a module (modules/ModulePage.tsx): its name and its views in one row (docs/07). */
+.module-title {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  margin-bottom: var(--space-6);
+  border-bottom: var(--line);
+}
+
+.module-title h1 {
+  flex: none;
+  max-width: 100%;
+  margin: 0;
+  padding-bottom: var(--space-1);
+}
+
+/* Alone in the row the name needs the room the tabs would have had. */
+.module-title h1:last-child {
+  padding-bottom: 10px;
+}
+
+.tabs {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  /* The line of the open tab lies on that of the row. */
+  margin-bottom: -1px;
+}
+
+.tabs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tabs > ul {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.tab {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-right: var(--space-4);
+}
+
+/* Out of the row, but still there to be measured; not seen, not read out, not reached with Tab. */
+.tab-out {
+  position: absolute;
+  max-width: 100%;
+  visibility: hidden;
+}
+
+.tab > a,
+.tabs-more-button {
+  min-height: 44px;
+  border: solid transparent;
+  border-width: 0 0 3px;
+  border-radius: 0;
+  color: var(--color-text-2);
+  font-weight: var(--weight-semibold);
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+/* The one name that is wider than a phone is cut; it is in full in the title. */
+.tab > a {
+  display: block;
+  padding: var(--space-2) 0 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab > a:hover {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.tab > a[aria-current] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.tab > a:focus-visible,
+.tabs-more-button:focus-visible {
+  outline-offset: -3px;
+}
+
+.tabs-more {
+  flex: none;
+}
+
+.tabs-more-button {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-2) 0 9px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tabs-more-button .icon {
+  align-self: center;
+  width: 16px;
+  height: 16px;
+}
+
+.tabs-more-button:hover,
+.tabs-more-button[aria-expanded='true'] {
+  color: var(--color-text);
+}
+
+/* Under the end of the row, so that it never reaches over the edge of a phone. */
+.tabs-more .popover {
+  right: 0;
+  left: auto;
+  width: min(300px, 100%);
+}
+
+/* The place of a screen that is still to come. */
+.module-waiting {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  max-width: 640px;
+}
+
+.module-waiting > :is(h2, p) {
+  margin: 0;
+}
+
+@media (width >= 900px) {
+  .module-title {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: var(--space-4);
+  }
+
+  .module-title h1 {
+    flex: 0 1 auto;
+    max-width: 60%;
+    padding-bottom: 10px;
+  }
+
+  .tabs {
+    flex: 1 1 0;
+  }
+
+  .tab {
+    padding-right: var(--space-1);
+  }
+
+  .tab > a,
+  .tabs-more-button {
+    padding-right: var(--space-3);
+    padding-left: var(--space-3);
+  }
+
+  .module-waiting {
+    padding: var(--space-8);
+  }
+}
+
+/* System colours replace the colour of the line: the open tab keeps it, the others lose it. */
+@media (forced-colors: active) {
+  .tab > a {
+    border-color: Canvas;
+  }
+
+  .tab > a[aria-current] {
+    border-color: Highlight;
+  }
+}

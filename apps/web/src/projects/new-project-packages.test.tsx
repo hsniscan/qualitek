@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { format, messages, type Locale } from '../messages.ts'
+import { projectSettingsPath } from '../routing/routing.ts'
 import {
   ACCOUNT_A,
   CATALOG,
@@ -198,8 +199,9 @@ describe('creating the project and installing its packages', () => {
     expect(body?.id).not.toBe((api.calledWith(CREATE)[0]?.body as { id: string }).id)
 
     await install.release(installed)
-    expect(window.location.pathname).toBe(`/projects/${PROJECT_1}`)
-    expect(getContainer().textContent).toContain(tr.packages_installed_heading)
+    expect(window.location.pathname).toBe(projectSettingsPath(PROJECT_1))
+    expect(getContainer().textContent).toContain(tr.settings_installed)
+    expect(document.activeElement?.textContent).toBe(tr.packages_installed_heading)
     expect(getContainer().textContent).not.toContain(tr.project_setup_pending)
     expect(alertText()).toBe('')
     expect(installs(api)).toHaveLength(1)
@@ -246,7 +248,8 @@ describe('creating the project and installing its packages', () => {
 
     await createProject()
 
-    expect(getContainer().textContent).toContain(tr.packages_installed_heading)
+    expect(getContainer().textContent).toContain(tr.settings_installed)
+    expect(document.activeElement?.textContent).toBe(tr.packages_installed_heading)
     expect(alertText()).toBe('')
   })
 
@@ -305,7 +308,7 @@ describe('creating the project and installing its packages', () => {
     await createProject()
     expect(alertText()).not.toBe('')
 
-    const home = link(tr.back_to_projects)
+    const home = link(tr.app_title)
     if (home === undefined) throw new Error('no way back')
     await click(home)
     const row = link(projectSummary().name)

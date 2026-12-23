@@ -1,118 +1,69 @@
-/* The shell of the pages of a project (decision 0015, section 4): navy frame, menu, page. The frame
-   of the pages before a project is chosen is in styles/selection.css. Tokens: styles.css. */
+/* The shell of the pages of a project (decision 0015, section 4; decision 0017, sections 5 and 11):
+   navy frame, menu, page. What stands in the menu is in styles/menu.css; the frame of the pages
+   before a project is chosen is in styles/selection.css. Tokens: styles.css. */
 @import './styles/cards.css';
 @import './styles/pages.css';
 @import './styles/people.css';
 @import './styles/roles.css';
 @import './styles/selection.css';
+@import './styles/menu.css';
+@import './styles/popover.css';
+@import './styles/modules.css';
 
-/* ---- Narrow screen first: the frame is one row on top ---- */
+/* ---- Narrow screen first: a row on top stands for the menu ---- */
 .app-shell {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
 }
 
-.frame {
+.bar {
   --focus-color: var(--color-frame-accent);
 
   display: flex;
   align-items: center;
-  gap: var(--space-5);
-  padding: var(--space-2) var(--space-3);
+  gap: var(--space-3);
+  min-height: 60px;
+  padding: var(--space-2) var(--space-4);
   color: var(--color-frame-text);
 }
 
-.frame .brand {
+.bar .button-frame {
   flex: none;
-  min-height: var(--menu-item-height);
-  border-radius: var(--radius-control);
+  padding: 0 14px;
 }
 
-.menu {
-  flex: none;
-}
-
-.menu ul {
+.bar-where {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--menu-item-height);
-  padding: 0 var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  color: var(--color-frame-text-2);
-  font-weight: var(--weight-semibold);
-  white-space: nowrap;
-  transition: background-color 120ms;
-}
-
-.menu-item:hover {
-  background: var(--color-frame-active);
-  color: var(--color-frame-text);
-  text-decoration: none;
-}
-
-.menu-item[aria-current] {
-  background: var(--color-frame-active);
-  color: var(--color-frame-text);
-}
-
-.menu-item[aria-current] .icon {
-  color: var(--color-frame-accent);
-}
-
-/* Long names and emails shrink with an ellipsis; the full value is in the title attribute. */
-.account {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.avatar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid transparent;
-  border-radius: 50%;
-  background: var(--color-frame-accent);
-  color: var(--color-frame);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
-}
-
-.account-name,
-.account-email {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.account-name {
-  font-weight: var(--weight-semibold);
-}
-
-.account-email {
+.frame {
   display: none;
-  color: var(--color-frame-text-2);
-  font-size: var(--text-xs);
 }
 
-.account .button-frame {
-  flex: none;
+/* The menu over the whole screen. */
+.menu-panel {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  background: var(--color-frame);
+}
+
+.menu-panel::backdrop {
+  background: var(--color-frame);
+}
+
+/* The page behind it stays where it is. */
+html:has(.menu-panel[open]) {
+  overflow: hidden;
 }
 
 /* The page: the light sheet the work happens on. */
@@ -131,37 +82,15 @@
   max-width: var(--reading-width);
 }
 
-/* On a phone the row keeps the sign, the menu text, the name and sign-out. */
-@media (width < 600px) {
-  .frame .brand-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .frame {
-    gap: var(--space-2);
-  }
-
-  .menu-item {
-    padding: 0 var(--space-2);
-  }
-
-  .menu-item .icon,
-  .avatar {
-    display: none;
-  }
-
-  .account {
-    gap: var(--space-2);
-  }
-
-  .account .button-frame {
-    padding: 0 var(--space-3);
-  }
+/* Over every page of an archived project. */
+.archived-strip {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral);
+  font-weight: var(--weight-semibold);
 }
 
 /* ---- Wide screen: the frame is a column on the left ---- */
@@ -173,51 +102,19 @@
     padding: var(--space-3) var(--space-3) var(--space-3) 0;
   }
 
-  /* Stays in view while a long page scrolls, so sign-out is always in reach. */
+  .bar,
+  .menu-panel[open] {
+    display: none;
+  }
+
+  /* Stays in view while a long page scrolls, over the page for the lists that open from it. */
   .frame {
     position: sticky;
     top: var(--space-3);
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-5);
+    z-index: 2;
+    display: flex;
     height: calc(100vh - 2 * var(--space-3));
-    padding: var(--space-2) var(--space-2) var(--space-3) var(--space-5);
-    overflow-y: auto;
-  }
-
-  .frame .brand {
-    align-self: flex-start;
-    padding: 0 var(--space-3);
-  }
-
-  .menu {
-    flex: 1 0 auto;
-  }
-
-  .menu-item {
-    padding: 0 var(--space-3);
-  }
-
-  .account {
-    display: grid;
-    flex: none;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0 var(--space-3);
-  }
-
-  /* In line with the product sign and the menu icons. */
-  .avatar {
-    grid-row: span 2;
-    margin-left: var(--space-3);
-  }
-
-  .account-email {
-    display: block;
-  }
-
-  .account .button-frame {
-    grid-column: 1 / -1;
-    margin-top: var(--space-4);
+    padding-left: var(--space-4);
   }
 
   /* Sign-out stays in view while the page scrolls, so the answer to it must too. Only the shell's
@@ -240,17 +137,7 @@
     border: 1px solid CanvasText;
   }
 
-  .menu-item {
-    border-color: Canvas;
-  }
-
-  .menu-item[aria-current] {
-    border-color: Highlight;
-  }
-
-  /* An icon keeps the colour it is given; here it follows the text beside it. */
-  .menu-item .icon,
-  .menu-item[aria-current] .icon {
-    color: LinkText;
+  .archived-strip {
+    border-color: CanvasText;
   }
 }

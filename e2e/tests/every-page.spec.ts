@@ -39,13 +39,16 @@ const ACCOUNT_FORM: Stop = {
   en: 'Create company account',
 }
 
-const inside = ({ accountId, account, projectId, name }: Project): readonly Stop[] => [
+const inside = ({ accountId, account, projectId }: Project): readonly Stop[] => [
   { path: '/', tr: 'Projelerim', en: 'My projects' },
   ACCOUNT_FORM,
   { path: `/accounts/${accountId}`, tr: account, en: account },
   { path: `/accounts/${accountId}/projects/new`, tr: 'Yeni proje', en: 'New project' },
-  { path: `/projects/${projectId}`, tr: name, en: name },
-  { path: `/projects/${projectId}/people`, tr: 'Projedeki kişiler', en: 'People in the project' },
+  // The entry of the project, which leads on to its settings.
+  { path: `/projects/${projectId}`, tr: 'Proje ayarları', en: 'Project settings' },
+  { path: `/projects/${projectId}/m/ndt`, tr: 'NDT', en: 'NDT' },
+  { path: `/projects/${projectId}/m/nowhere`, tr: 'Bölüm', en: 'Section' },
+  { path: `/projects/${projectId}/people`, tr: 'Kişiler ve davet', en: 'People and invitations' },
   { path: `/projects/${projectId}/roles`, tr: 'Roller', en: 'Roles' },
   {
     path: `/accounts/${accountId}/people`,

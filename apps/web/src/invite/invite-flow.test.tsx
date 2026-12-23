@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { messages } from '../messages.ts'
-import { navigate } from '../routing/routing.ts'
+import { navigate, projectSettingsPath } from '../routing/routing.ts'
 import { account, installedAnswer, PROJECT_1, projectSummary } from '../test/fixtures.ts'
 import {
   alertText,
@@ -15,6 +15,7 @@ import {
   heading,
   input,
   link,
+  menuProject,
   mountApp,
   networkDown,
   ok,
@@ -82,9 +83,9 @@ describe('from the link to the project', () => {
     expect(api.calledWith(ACCEPT)).toHaveLength(0)
     await click(button(tr.invite_page_accept))
 
-    expect(address()).toBe(`/projects/${PROJECT_1}`)
-    expect(heading()).toBe(installedAnswer().project.name)
-    expect(focusedHeading()).toBe(installedAnswer().project.name)
+    expect(address()).toBe(projectSettingsPath(PROJECT_1))
+    expect(menuProject()).toBe(installedAnswer().project.name)
+    expect(focusedHeading()).toBe(tr.settings_heading)
     expect(storedKey()).toBeNull()
   })
 
@@ -103,7 +104,7 @@ describe('from the link to the project', () => {
 
       expect(address()).toBe('/invite')
       await click(button(tr.invite_page_accept))
-      expect(address()).toBe(`/projects/${PROJECT_1}`)
+      expect(address()).toBe(projectSettingsPath(PROJECT_1))
     },
   )
 
@@ -160,7 +161,7 @@ describe('the wrong account', () => {
     expect(text()).not.toContain(user.email)
     expect(alertText()).toBe('')
     await click(button(tr.invite_page_accept))
-    expect(address()).toBe(`/projects/${PROJECT_1}`)
+    expect(address()).toBe(projectSettingsPath(PROJECT_1))
   })
 
   it('stays signed in when signing out fails, and is told why', async () => {
@@ -232,7 +233,7 @@ describe('reload, back and other tabs', () => {
       await follow(tr.login_heading)
       await signIn(user.email)
       await click(button(tr.invite_page_accept))
-      expect(address()).toBe(`/projects/${PROJECT_1}`)
+      expect(address()).toBe(projectSettingsPath(PROJECT_1))
       await go('/invite')
       expect(text()).toContain(tr.invite_page_no_link)
     } finally {

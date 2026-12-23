@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { ACCOUNT_A, PROJECT_1, account, installedAnswer, projectSummary } from '../test/fixtures.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod/mini'
+import {
+  ACCOUNT_A,
+  PROJECT_1,
+  UNKNOWN_ID,
+  account,
+  installedAnswer,
+  projectSummary,
+} from '../test/fixtures.ts'
 import { fail, fakeApi, ok, type FakeApi } from '../test/harness.tsx'
 import { createApiClient } from './api-client.ts'
 import { createProjectsClient, type ProjectsClient } from './projects-client.ts'
@@ -80,6 +88,33 @@ describe('projects client', () => {
       data: installedAnswer(),
     })
   })
+
+  // Decision 0017, section 6: after these the record of the project is read again.
+  it.each([
+    ['403 inside the project', `/${PROJECT_1}/people`, 403, 'forbidden', 1],
+    ['404 inside the project', `/${PROJECT_1}/people`, 404, 'not_found', 1],
+    ['an archived project', `/${PROJECT_1}/people`, 409, 'project_archived', 1],
+    ['a project without packages', `/${PROJECT_1}/people`, 409, 'setup_pending', 1],
+    ['another conflict', `/${PROJECT_1}/people`, 409, 'already_member', 0],
+    ['a busy server', `/${PROJECT_1}/people`, 503, 'service_busy', 0],
+    // The record itself says it to whoever asked for it.
+    ['the project itself', `/${PROJECT_1}`, 404, 'not_found', 0],
+    ['another project', `/${UNKNOWN_ID}/people`, 403, 'forbidden', 0],
+  ] as const)(
+    'tells of a refusal inside one project: %s',
+    async (_name, path, status, code, told) => {
+      const { fetchFn } = fakeApi({ [`GET /api/projects${path}`]: fail(status, code) })
+      const transport = createApiClient({ fetchFn })
+      const client = createProjectsClient(transport)
+      const listener = vi.fn()
+      const stop = client.onRefused(PROJECT_1, listener)
+      await transport.request('GET', `/api/projects${path}`, z.unknown())
+      expect(listener).toHaveBeenCalledTimes(told)
+      stop()
+      await transport.request('GET', `/api/projects${path}`, z.unknown())
+      expect(listener).toHaveBeenCalledTimes(told)
+    },
+  )
 
   it('passes the new error codes and field errors through', async () => {
     const { client } = clientFor({

@@ -1036,7 +1036,7 @@ Göç numarası dalda sıradaki boş numaradır; araya başka göç girdiyse bir
 
 İş 4 bittiğinde görebileceğiniz şey **Roller** ekranıdır. Taşeronun başka firmanın kaynağını görmediğini ancak kayıt tablosu gelince (İş 5 ve 6) deneyebilirsiniz.
 
-1. Yeni bir deneme projesi açın, proje sayfasında "Roller"e basın. (İlk rol değişikliğinden sonra bu projede paket kurulumu geri alınamaz.)
+1. Yeni bir deneme projesi açın, projenin menüsünde "Roller"e basın. (İlk rol değişikliğinden sonra bu projede paket kurulumu geri alınamaz.)
 2. "İnspektör"ü seçip "Kopyala"ya basın. Adını "Gece vardiyası inspektörü" yapın, "Görünen bütün tablolarda" satırındaki "Dışa aktarma" kutusuna bir kez basıp kapatın, "Kaydet"e basın; çıkan özeti okuyup onaylayın.
 3. Üstteki "Son değişiklik" satırında "Geri al"a basın: yeni rol kalkmalı.
 4. Rolü 2. adımdaki gibi yeniden açın ve uydurma bir kişiye verin:

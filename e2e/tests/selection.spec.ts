@@ -3,7 +3,17 @@ import { expect, test } from '../src/fixtures.ts'
 import { lowTargetsOf, overflowOf } from '../src/layout.ts'
 import { person } from '../src/people.ts'
 import { accept, addParty, endSession, invite, openProject, register } from '../src/requests.ts'
-import { button, card, expectPage, expectPath, heading, link, row, signIn } from '../src/screens.ts'
+import {
+  button,
+  card,
+  expectPage,
+  expectPath,
+  expectProject,
+  heading,
+  link,
+  row,
+  signIn,
+} from '../src/screens.ts'
 import type { Visitor } from '../src/visitor.ts'
 
 // "Projelerim" and the page of a company account (decision 0017, sections 1, 3 and 9).
@@ -64,20 +74,23 @@ test('own and invited projects stand apart, and every old way still leads where 
     await link(own, 'Firma hesabı').click()
     const project = row(card(page, 'Projeler'), OWN.project)
     await link(project, 'Kişiler').click()
-    await expectPage(page, 'Projedeki kişiler')
+    await expectPage(page, 'Kişiler ve davet')
     await button(page, 'Davet et').click()
     await expect(card(page, 'Projeye davet et')).toBeVisible()
   })
 
   await test.step('to a project of one’s own, a new one, and one of somebody else', async () => {
     for (const [name, title] of [
-      [OWN.project, OWN.project],
+      [OWN.project, 'Proje ayarları'],
       ['Yeni proje', 'Yeni proje'],
-      ['Numune Depolama Sahası', 'Numune Depolama Sahası'],
+      ['Numune Depolama Sahası', 'Proje ayarları'],
     ] as const) {
       await page.goto('/')
       await link(page, name).click()
       await expectPage(page, title)
+      if (name !== title) await expectProject(page, name)
+      await page.goBack()
+      await expectPage(page, 'Projelerim')
     }
   })
 })

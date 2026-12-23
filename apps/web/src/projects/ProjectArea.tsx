@@ -1,0 +1,188 @@
+import { useEffect, useLayoutEffect, useState, type ReactElement } from 'react'
+import type { AuthUser } from '../api/auth-client.ts'
+import type { ApiError } from '../api/contract.ts'
+import type { PeopleClient } from '../api/people-client.ts'
+import type { MenuModule, ProjectsClient, ProjectView } from '../api/projects-client.ts'
+import type { RolesClient } from '../api/roles-client.ts'
+import type { Translate } from '../messages.ts'
+import { ModulePage } from '../modules/ModulePage.tsx'
+import { ProjectPeoplePage } from '../people/ProjectPeoplePage.tsx'
+import { markProjectLoaded } from '../perf.ts'
+import { RolesPage } from '../roles/RolesPage.tsx'
+import { moveOn } from '../routing/move-on.ts'
+import { projectPath, type ProjectPage } from '../routing/routing.ts'
+import { chosenDiscipline } from '../shell/menu-model.ts'
+import { ProjectShell } from '../shell/ProjectShell.tsx'
+import { SelectionFrame } from '../shell/SelectionFrame.tsx'
+import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
+import { requestHeadingFocus } from '../ui/page-heading.tsx'
+import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
+import { labelText } from '../ui/show.ts'
+import { ProjectNotFound } from './ProjectNotFound.tsx'
+import { ProjectSettingsPage } from './ProjectSettingsPage.tsx'
+import { ProjectStartPage } from './ProjectStartPage.tsx'
+import type { AccountsStore } from './use-accounts.ts'
+import { useProject, type ProjectStore } from './use-project.ts'
+import type { Arrival } from './use-setup.ts'
+
+export interface ProjectAreaProps {
+  readonly t: Translate
+  readonly user: AuthUser
+  readonly page: ProjectPage
+  readonly projects: ProjectsClient
+  readonly people: PeopleClient
+  readonly roles: RolesClient
+  readonly store: AccountsStore
+  readonly arrival: Arrival | null
+  readonly onArrive: (arrival: Arrival) => void
+  readonly onArrived: () => void
+  readonly onSignOut: () => Promise<ApiError | null>
+}
+
+const openModule = (view: ProjectView | null, moduleId: string): MenuModule | undefined =>
+  view?.menu?.modules.find(({ id }) => id === moduleId)
+
+/** What the tab is called: the same short thing as the heading of the page. */
+function titleOf({ t, user, page }: ProjectAreaProps, view: ProjectView | null): string {
+  switch (page.name) {
+    case 'projectPeople':
+      return t('project_people_heading')
+    case 'projectRoles':
+      return t('roles_heading')
+    case 'projectSettings':
+      return t('settings_heading')
+    case 'project':
+      return view?.project.name ?? t('project_label')
+    case 'projectModule': {
+      const module = openModule(view, page.moduleId)
+      const isThere =
+        module !== undefined &&
+        (page.viewId === null || module.views.some(({ id }) => id === page.viewId))
+      return isThere ? labelText(module.label, user.locale, module.id) : t('module_label')
+    }
+  }
+}
+
+/**
+ * The line of work the menu shows: that of the open module. On a shared module and on the pages of
+ * the program it is the last one, kept in memory; the first after a reload (decision 0017, section 5).
+ */
+function useDiscipline(view: ProjectView | null, page: ProjectPage): string | null {
+  const [last, setLast] = useState<string | null>(null)
+  const module = page.name === 'projectModule' ? openModule(view, page.moduleId) : undefined
+  const own = module?.discipline ?? null
+  if (own !== null && own !== last) setLast(own)
+  return chosenDiscipline(view?.menu, own ?? last)
+}
+
+/** It was open a moment ago: the focus went with the page, and goes on from here. */
+function ProjectClosed({ t }: { readonly t: Translate }): ReactElement {
+  // A layout effect: it runs before the heading looks whether the focus is asked for.
+  useLayoutEffect(requestHeadingFocus, [])
+  return <ProjectNotFound t={t} />
+}
+
+/** The page in the shell, once it is known what the project is. */
+function Body(
+  props: ProjectAreaProps & { readonly record: ProjectStore; readonly view: ProjectView | null },
+): ReactElement {
+  const { t, user, page, record, view, projects, people, roles, store } = props
+  const { loaded, renew, refresh, retry } = record
+  const { projectId } = page
+  // Modules and roles come with the packages: without them the project is entered anew.
+  const closed =
+    view?.project.setupPending === true &&
+    (page.name === 'projectModule' || page.name === 'projectRoles')
+  useEffect(() => {
+    if (closed) moveOn(projectPath(projectId))
+  }, [closed, projectId])
+
+  if (loaded.kind === 'error') {
+    return (
+      <>
+        <PageHeader title={t('project_label')} />
+        <LoadError t={t} error={loaded.error} onRetry={retry} />
+      </>
+    )
+  }
+  const own = { t, user, projectId, project: view?.project ?? null, renewProject: renew }
+  // These two ask for what they show beside the project, not after it.
+  if (page.name === 'projectPeople') return <ProjectPeoplePage {...own} client={people} />
+  if (page.name === 'projectRoles' && !closed) return <RolesPage {...own} client={roles} />
+  if (view === null || closed) return <Placeholder t={t} className="page-placeholder" />
+
+  const { locale } = user
+  if (page.name === 'projectModule') {
+    const { moduleId, viewId } = page
+    return (
+      <ModulePage
+        // One page per module: its heading takes the focus. Another tab is the same page.
+        key={moduleId}
+        t={t}
+        locale={locale}
+        projectId={projectId}
+        module={openModule(view, moduleId)}
+        viewId={viewId}
+      />
+    )
+  }
+  const { arrival, onArrive, onArrived } = props
+  const setup = { t, locale, client: projects, view, refresh, onArrive, onArrived }
+  const Page = page.name === 'project' ? ProjectStartPage : ProjectSettingsPage
+  return (
+    <Page
+      {...setup}
+      arrival={arrival?.projectId === projectId ? arrival : null}
+      onChanged={store.invalidate}
+    />
+  )
+}
+
+/**
+ * Everything inside one project: its record, its menu and the page. One per project: App gives it a
+ * key, so another project never starts with what belongs to this one.
+ */
+export function ProjectArea(props: ProjectAreaProps): ReactElement {
+  const { t, user, page, projects, store, onSignOut } = props
+  const record = useProject(projects, page.projectId)
+  const { loaded } = record
+  const view = loaded.kind === 'ready' ? loaded.view : null
+  const gone = loaded.kind === 'error' && loaded.error.code === 'not_found'
+  const discipline = useDiscipline(view, page)
+  useDocumentTitle(documentTitle(t, gone ? t('project_label') : titleOf(props, view)))
+
+  const isRead = view !== null
+  const [wasRead, setWasRead] = useState(false)
+  if (isRead && !wasRead) setWasRead(true)
+  useEffect(() => {
+    if (isRead) markProjectLoaded()
+  }, [isRead])
+
+  const { invalidate } = store
+  useEffect(() => {
+    // The list may still name the project.
+    if (gone) invalidate()
+  }, [gone, invalidate])
+
+  if (gone) {
+    return (
+      <SelectionFrame t={t} user={user} onSignOut={onSignOut}>
+        {wasRead ? <ProjectClosed t={t} /> : <ProjectNotFound t={t} />}
+      </SelectionFrame>
+    )
+  }
+  return (
+    <ProjectShell
+      t={t}
+      user={user}
+      store={store}
+      view={view}
+      loading={loaded.kind === 'loading'}
+      page={page}
+      discipline={discipline}
+      onSignOut={onSignOut}
+    >
+      <Body {...props} record={record} view={view} />
+    </ProjectShell>
+  )
+}

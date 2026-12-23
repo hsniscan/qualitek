@@ -94,7 +94,7 @@ const projectDataSchema = z
     project: projectDetailSchema,
     access: accessSchema,
     install: z.nullable(installStateSchema),
-    /** Missing while setup is pending; no screen reads it yet. */
+    /** Missing while setup is pending. */
     menu: z.optional(menuSchema),
   })
   // Taken for "nothing is allowed", a missing answer would only make buttons disappear.
@@ -113,6 +113,23 @@ export type AccountRole = z.infer<typeof accountSchema>['role']
 export type CreatedProject = z.infer<typeof createdProjectSchema>
 export type ProjectView = z.infer<typeof projectDataSchema>
 
+type Label = Readonly<Record<string, string>>
+export interface MenuView {
+  readonly id: string
+  readonly type: string
+  readonly label: Label
+}
+export interface MenuModule {
+  readonly id: string
+  readonly discipline: string | null
+  readonly label: Label
+  readonly views: readonly MenuView[]
+}
+export interface ProjectMenu {
+  readonly disciplines: readonly { readonly id: string; readonly label: Label }[]
+  readonly modules: readonly MenuModule[]
+}
+
 export interface CreateAccountInput {
   readonly id: string
   readonly name: string
@@ -130,6 +147,11 @@ export interface ProjectsClient extends InstallClient {
   createAccount(input: CreateAccountInput): Promise<ApiResult<Account>>
   createProject(accountId: string, input: CreateProjectInput): Promise<ApiResult<CreatedProject>>
   get(projectId: string): Promise<ApiResult<ProjectView>>
+  /**
+   * Tells of every request inside the project that was refused in a way that may mean that the
+   * person's access, or the project, has changed; not of get() itself. Returns an unsubscribe.
+   */
+  onRefused(projectId: string, listener: () => void): () => void
 }
 
 const segment = encodeURIComponent
@@ -152,5 +174,9 @@ export function createProjectsClient(api: ApiClient): ProjectsClient {
       ),
     get: (projectId) =>
       api.request('GET', `/api/projects/${segment(projectId)}`, projectDataSchema),
+    onRefused: (projectId, listener) =>
+      api.onRefused((path) => {
+        if (path.startsWith(`/api/projects/${segment(projectId)}/`)) listener()
+      }),
   }
 }

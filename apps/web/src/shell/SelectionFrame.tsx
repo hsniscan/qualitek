@@ -1,16 +1,30 @@
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
+import type { AuthUser } from '../api/auth-client.ts'
+import type { ApiError } from '../api/contract.ts'
 import { FormAlert } from '../auth/FormAlert.tsx'
+import type { Translate } from '../messages.ts'
 import { followLink, PATHS } from '../routing/routing.ts'
 import { BrandMark } from '../ui/BrandMark.tsx'
-import type { AppShellProps } from './AppShell.tsx'
 import { initials } from './initials.ts'
 import { useSignOut } from './use-sign-out.ts'
+
+export interface SelectionFrameProps {
+  readonly t: Translate
+  readonly user: AuthUser
+  readonly onSignOut: () => Promise<ApiError | null>
+  readonly children?: ReactNode
+}
 
 /**
  * The frame of the pages where a project is chosen, not worked in (decision 0017, section 1): one
  * navy strip with the product name, the person and sign-out, no menu, and the page in the middle.
  */
-export function SelectionFrame({ t, user, onSignOut, children }: AppShellProps): ReactElement {
+export function SelectionFrame({
+  t,
+  user,
+  onSignOut,
+  children,
+}: SelectionFrameProps): ReactElement {
   const { pending, error, start } = useSignOut(onSignOut)
   return (
     <div className="selection-shell">

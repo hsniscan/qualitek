@@ -11,6 +11,7 @@ import {
   expectPath,
   expectSignedInAs,
   link,
+  menu,
   press,
   registerOnScreen,
   row,
@@ -29,6 +30,16 @@ async function choosePipingOnly(page: Page): Promise<void> {
   // Held by the package that needs it, and the page says by which.
   await expect(box(page, 'Kaynak')).toBeDisabled()
   await expect(box(page, 'Kaynak')).toHaveAccessibleDescription(/Kaldırılamaz.*Boru/)
+}
+
+const INSTALLED = 'Paketler kuruldu. Projenin bölümleri menüde.'
+
+/** Whoever installs the packages is brought to them, is told so, and goes on from there. */
+async function expectAtSettings(page: Page): Promise<void> {
+  await expectPage(page, 'Proje ayarları')
+  expect(new URL(page.url()).pathname).toMatch(/^\/projects\/[0-9a-f-]{36}\/settings$/)
+  await expect(page.getByRole('status').filter({ hasText: INSTALLED })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Kurulu paketler' })).toBeFocused()
 }
 
 async function expectInstalled(page: Page, left: number): Promise<void> {
@@ -84,9 +95,16 @@ test('a new person opens a company account and a project, and undoes and repeats
     await expect(page.getByRole('combobox', { name: 'Saat dilimi' })).toHaveValue('Europe/Istanbul')
     await choosePipingOnly(page)
     await button(page, 'Proje oluştur').click()
-    await expectPage(page, 'Boru Hattı')
+    await expectAtSettings(page)
     await expect(page.getByText('BH-01', { exact: true })).toBeVisible()
     await expectInstalled(page, 4)
+    // The form is no step to come back to: sent again, it would open a second project.
+    await page.goBack()
+    await expectPage(page, 'Projelerim')
+    await link(card(page, 'Örnek Yapı'), 'Boru Hattı').click()
+    await expectPage(page, 'Proje ayarları')
+    // Said once, to whoever was brought here by the installation.
+    await expect(page.getByText(INSTALLED)).toBeHidden()
   })
 
   await test.step('undo the installation', async () => {
@@ -94,18 +112,37 @@ test('a new person opens a company account and a project, and undoes and repeats
     await confirm(page, 'Kurulum geri alınsın mı?', 'Kurulumu geri al')
     await expect(card(page, 'Kurulum bekliyor')).toContainText('Kalan kurulum hakkı: 4')
     await expect(card(page, 'Kurulu paketler')).toBeHidden()
+    await expectPage(page, 'Boru Hattı')
+    expect(new URL(page.url()).pathname).toMatch(/^\/projects\/[0-9a-f-]{36}$/)
+    await expect(page.getByRole('status').filter({ hasText: 'Kurulum geri alındı.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Kurulum bekliyor' })).toBeFocused()
+    await expect(menu(page)).toContainText('Modüller, hazır paket kurulunca gelir.')
+  })
+
+  await test.step('without packages a module leads here, the settings and the people stay open', async () => {
+    const { pathname } = new URL(page.url())
+    await page.goto(`${pathname}/m/weld_log`)
+    await expectPath(page, pathname)
+    await expectPage(page, 'Boru Hattı')
+    await link(menu(page), 'Kişiler ve davet').click()
+    await expect(page.getByText('Önce projeye hazır paket kurulmalı.')).toBeVisible()
+    await link(menu(page), 'Proje ayarları').click()
+    await link(card(page, 'Kurulum bekliyor'), 'Paketleri kur').click()
+    await expectPath(page, pathname)
   })
 
   await test.step('install again', async () => {
     await choosePipingOnly(page)
     await button(page, 'Paketleri kur').click()
+    await expectAtSettings(page)
+    await expect(link(menu(page), 'Weld log')).toBeVisible()
     await expectInstalled(page, 3)
     await page.reload()
     await expectInstalled(page, 3)
   })
 
   await test.step('the list knows it', async () => {
-    await link(page, 'Projelerime dön').click()
+    await link(page, 'Qualitek').click()
     const project = row(card(page, 'Örnek Yapı'), 'Boru Hattı')
     await expect(project).toContainText('Etkin')
     await expect(project).not.toContainText('Kurulum bekliyor')

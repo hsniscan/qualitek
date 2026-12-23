@@ -19,7 +19,7 @@ export const overflowOf = (page: Page): Promise<readonly string[]> =>
 
 const FINGER = 44
 
-/** What a finger could miss: lower than 44 pixels, counting the area a link is stretched over. */
+/** What a finger could miss of what is seen: lower than 44 pixels, counting the area a link is stretched over. */
 export const lowTargetsOf = (page: Page): Promise<readonly string[]> =>
   page.evaluate((least) => {
     const heightOf = (element: Element): number => {
@@ -28,6 +28,7 @@ export const lowTargetsOf = (page: Page): Promise<readonly string[]> =>
       return stretched ? Number.parseFloat(cover.height) : element.getBoundingClientRect().height
     }
     return [...document.querySelectorAll('a, button, summary, input')]
+      .filter((element) => element.checkVisibility({ visibilityProperty: true }))
       .filter((element) => heightOf(element) < least)
       .map((element) => `${element.tagName} ${element.textContent.slice(0, 40)}`)
   }, FINGER)

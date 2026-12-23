@@ -28,7 +28,7 @@ export function blockedKey({
 
 /** The link that was just made, for as long as it works: not once the list says it is over. */
 export function shownLink(
-  { people }: ProjectPeopleData,
+  { people }: Pick<ProjectPeopleData, 'people'>,
   { created }: Pick<ProjectPeopleActions, 'created'>,
 ): CreatedInvitation | null {
   const now = people.invitations.find(({ id }) => id === created?.invitation.id)

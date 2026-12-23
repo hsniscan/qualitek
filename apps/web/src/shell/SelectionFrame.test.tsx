@@ -8,8 +8,17 @@ import {
   projectPath,
   projectPeoplePath,
   projectRolesPath,
+  modulePath,
+  projectSettingsPath,
 } from '../routing/routing.ts'
-import { ACCOUNT_A, PROJECT_1, account, installedAnswer, projectSummary } from '../test/fixtures.ts'
+import {
+  ACCOUNT_A,
+  PROJECT_1,
+  UNKNOWN_ID,
+  account,
+  installedAnswer,
+  projectSummary,
+} from '../test/fixtures.ts'
 import {
   alertText,
   button,
@@ -60,6 +69,11 @@ describe('which pages have the menu', () => {
     '/accounts/xyz',
     '/accounts/xyz/people',
     '/accounts/xyz/projects/new',
+    '/projects/xyz',
+    '/projects/xyz/people',
+    // Not known here: the server says that it is not there.
+    projectPath(UNKNOWN_ID),
+    projectSettingsPath(UNKNOWN_ID),
   ])('%s has the strip and none', async (path) => {
     await open(path)
     expect(has('.strip')).toBe(true)
@@ -67,13 +81,13 @@ describe('which pages have the menu', () => {
     expect(getContainer().querySelectorAll('header, main')).toHaveLength(2)
   })
 
-  // Their menu comes with the shell of the project (decision 0017, part 2-4).
   it.each([
     projectPath(PROJECT_1),
     projectPeoplePath(PROJECT_1),
     projectRolesPath(PROJECT_1),
-    '/projects/xyz',
-  ])('%s stays as it was', async (path) => {
+    projectSettingsPath(PROJECT_1),
+    modulePath(PROJECT_1, 'tiles'),
+  ])('%s has the menu and no strip', async (path) => {
     await open(path)
     expect(has('.strip')).toBe(false)
     expect(has('nav.menu')).toBe(true)

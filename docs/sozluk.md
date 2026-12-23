@@ -58,6 +58,7 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Tanım sürümü | definition version | Kural kitabının bir baskısı. Her değişiklik yeni bir baskı çıkarır; eskiler saklanır ve değişmez. |
 | Yama | patch | Kural kitabına yapılan tek bir değişikliğin kaydı: "şunu ekle, şunu değiştir". |
 | Paket | package | Hazır kural seti. Örnek: boru paketi weld log'u, muayeneleri ve NDT'yi getirir. |
+| İş kolu | discipline | Projedeki işin türü: boru, çelik, tank gibi. Menünün başında seçilir; her iş kolunun kendi bölümleri vardır, ortak bölümler hepsinde aynıdır. Projede tek iş kolu varsa yalnız adı yazar. |
 | Modül | module | Paketin içindeki bir bölüm; menüde bir başlık olarak görünür. Ekranda "bölüm" denir. |
 | Şema | schema | Bir verinin hangi biçimde olması gerektiğini tarif eden kural dosyası. |
 | Doğrulayıcı | validator | Kural kitabını okuyup hatalarını bulan parça. Hatalı bir tanım projeye uygulanmaz. |

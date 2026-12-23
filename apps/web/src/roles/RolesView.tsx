@@ -18,13 +18,15 @@ export interface RolesViewProps {
   readonly user: AuthUser
   readonly data: RolesData
   readonly names: RoleNames
+  /** The project's own: the day of the last change is told in it. */
+  readonly timeZone: string
   readonly page: RolesPageState
 }
 
 /** The list on one side, the role that is open on the other; on a phone one of the two at a time. */
 export function RolesView(props: RolesViewProps): ReactElement {
-  const { t, user, data, names, page } = props
-  const { roles, project } = data
+  const { t, user, data, names, timeZone, page } = props
+  const { roles } = data
   const { place, draft, inside, changes } = page
   const listRef = useRef<HTMLDivElement>(null)
   const role = roles.roles.find(({ id }) => id === place) ?? roles.roles[0]
@@ -40,7 +42,7 @@ export function RolesView(props: RolesViewProps): ReactElement {
 
   useEffect(() => {
     markRolesLoaded()
-  }, [project.id])
+  }, [])
   // Where the list gives its place to the role, the button that was pressed is gone with it.
   useEffect(() => {
     if (!inside || listRef.current?.getClientRects().length !== 0) return
@@ -61,7 +63,7 @@ export function RolesView(props: RolesViewProps): ReactElement {
       <LastChangeNote
         t={t}
         locale={user.locale}
-        timeZone={project.timezone}
+        timeZone={timeZone}
         names={names}
         last={roles.lastChange}
         pending={changes.action.pending}

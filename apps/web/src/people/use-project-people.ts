@@ -1,36 +1,36 @@
 import { useCallback } from 'react'
 import type { ApiResult } from '../api/contract.ts'
 import type { ProjectPeople, ProjectPeopleClient } from '../api/project-people-client.ts'
-import type { ProjectsClient, ProjectView } from '../api/projects-client.ts'
+import type { ProjectView } from '../api/projects-client.ts'
 import { useLoaded, type LoadedStore, type Refresh } from './use-loaded.ts'
 
-/** Everything the people page of a project shows, read together. */
-export interface ProjectPeopleData {
+/** The answer about the people of a project. */
+export interface ProjectPeopleRead {
   readonly people: ProjectPeople
-  /** Name, status and time zone: the people answer does not carry them. */
-  readonly project: ProjectView['project']
   /** When it was read: "3 days left" counts from here. */
   readonly readAt: number
 }
 
-export type RefreshProjectPeople = Refresh<ProjectPeopleData>
+/** Everything the people page of a project shows. */
+export interface ProjectPeopleData extends ProjectPeopleRead {
+  /** Status and time zone: the people answer does not carry them. */
+  readonly project: ProjectView['project']
+}
 
+export type RefreshProjectPeople = Refresh<ProjectPeopleRead>
+
+/**
+ * `renewProject`: what is done to people can change what the person may do and whether the
+ * installation can still be undone, and both are in the record of the project.
+ */
 export function useProjectPeople(
   client: ProjectPeopleClient,
-  projects: ProjectsClient,
   projectId: string,
-): LoadedStore<ProjectPeopleData> {
-  const load = useCallback(async (): Promise<ApiResult<ProjectPeopleData>> => {
-    const [people, view] = await Promise.all([
-      client.projectPeople(projectId),
-      projects.get(projectId),
-    ])
-    if (!people.ok) return people
-    if (!view.ok) return view
-    return {
-      ok: true,
-      data: { people: people.data, project: view.data.project, readAt: Date.now() },
-    }
-  }, [client, projects, projectId])
-  return useLoaded(load)
+  renewProject: () => void,
+): LoadedStore<ProjectPeopleRead> {
+  const load = useCallback(async (): Promise<ApiResult<ProjectPeopleRead>> => {
+    const people = await client.projectPeople(projectId)
+    return people.ok ? { ok: true, data: { people: people.data, readAt: Date.now() } } : people
+  }, [client, projectId])
+  return useLoaded(load, renewProject)
 }

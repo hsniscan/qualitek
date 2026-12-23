@@ -102,8 +102,8 @@ Paketin yeni sürümünü kurulu bir projeye taşımak bu kararın kapsamında d
 
 ### 7. Gezinme
 
-- Disiplin seçici: kurulu `discipline` paketleri (karar 0015: üst çubuk kalktı, seçici sol menünün başında).
-- Sol menü: yalnız modüller, iki grup halinde. Üstte seçili disiplinin modülleri, altta "Ortak" başlığıyla `shared` paketlerin modülleri.
+- Disiplin seçici: kurulu ve kişiye en az bir modülü açık `discipline` paketleri. Ekranda "İş kolu" yazar; sol menünün başındadır, tek paketse yalnız adı görünür (karar 0015, karar 0017 §5).
+- Sol menü yalnız projenin içindedir: modüller iki grup halinde, altlarında çizgiyle ayrılmış projenin yönetimi ("Kişiler ve davet", "Roller", "Proje ayarları"). Üstte seçili disiplinin modülleri, altta "Ortak" başlığıyla `shared` paketlerin modülleri.
 - Modülün görünümleri her zaman sayfa içinde sekmedir. Sol menüde alt menü olmaz; şemadaki alt menü nesnesi kaldırılır ve `menu` düz bir görünüm listesi olur.
 - Menüde olmayan görünümler (formlar, detaylar) yine bir modüle aittir ve başka görünümlerden açılır.
 

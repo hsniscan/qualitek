@@ -32,6 +32,17 @@ export const row = (scope: Locator, text: string): Locator =>
 export const alert = (page: Page, text: string): Locator =>
   page.getByRole('alert').filter({ hasText: text })
 
+/** The menu of the open project; a phone has it in the panel. */
+export const menu = (page: Page): Locator => page.getByRole('navigation', { name: 'Ana menü' })
+/** The menu names the project that is open, on every page of it. */
+export const expectProject = (page: Page, name: string): Promise<void> =>
+  expect(page.getByRole('button', { name: `Proje değiştir: ${name}, ` })).toBeVisible()
+/** The tab was away and is looked at again; what a browser says then is said here. */
+export const comeBackToTheTab = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+
 /** The address without its host. A failure shows it, so never for a page that may hold a key. */
 export const expectPath = (page: Page, path: string): Promise<void> =>
   expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === path)

@@ -29,8 +29,15 @@ export const isClosed = (code: ErrorCode): boolean => CLOSED.has(code)
 
 const LOADING = { kind: 'loading' } as const
 
-/** What a people page shows, as useProject does for a project. `load` must keep its identity. */
-export function useLoaded<T>(load: () => Promise<ApiResult<T>>): LoadedStore<T> {
+/**
+ * What a page of its own data shows, as useProject does for the project. `onRefresh` goes with every
+ * refresh, that is after everything done on the page, for what is held elsewhere. Both must keep
+ * their identity.
+ */
+export function useLoaded<T>(
+  load: () => Promise<ApiResult<T>>,
+  onRefresh?: () => void,
+): LoadedStore<T> {
   const [loaded, setLoaded] = useState<Loaded<T>>(LOADING)
   // Each request has a number; only the latest one may write its answer.
   const latest = useRef(0)
@@ -67,11 +74,12 @@ export function useLoaded<T>(load: () => Promise<ApiResult<T>>): LoadedStore<T> 
 
   const refresh = useCallback<Refresh<T>>(
     async ({ keep }) => {
+      onRefresh?.()
       const result = await read()
       if (result !== null) accept(result, keep)
       return result
     },
-    [read, accept],
+    [read, accept, onRefresh],
   )
 
   const retry = useCallback(() => {

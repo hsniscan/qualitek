@@ -7,7 +7,9 @@ import {
   expectPage,
   expectPath,
   expectSignedInAs,
+  expectProject,
   link,
+  menu,
   signIn,
   signOut,
 } from '../src/screens.ts'
@@ -27,7 +29,8 @@ test('after signing out by choice the next person lands on their own home page',
   await register(shared, first)
   const { projectId } = await openProject(shared, { account: 'Oturum Yapı', project: PROJECT })
   await page.goto(`/projects/${projectId}`)
-  await expectPage(page, PROJECT)
+  await expectPage(page, 'Proje ayarları')
+  await expectProject(page, PROJECT)
 
   await signOut(page)
   await expectPage(page, 'Giriş yap')
@@ -53,12 +56,14 @@ test('when the session ends by itself, signing in again leads back to the same p
   await expect(card(page, 'Üyeler')).toBeVisible()
 
   await endSession(only)
-  expectRefusal('401 GET /api/projects/:id')
-  await link(page, 'Projeye dön').click()
+  // Between the pages of a project nothing is asked for what the menu knows; the roles are.
+  expectRefusal('401 GET /api/projects/:id/roles')
+  await link(menu(page), 'Roller').click()
 
   await expect(alert(page, 'Oturumunuz sona erdi. Yeniden giriş yapın.')).toBeVisible()
-  await expectPath(page, `/login?next=${encodeURIComponent(`/projects/${projectId}`)}`)
+  await expectPath(page, `/login?next=${encodeURIComponent(`/projects/${projectId}/roles`)}`)
   await signIn(page, someone)
-  await expectPage(page, PROJECT)
-  await expectPath(page, `/projects/${projectId}`)
+  await expectPage(page, 'Roller')
+  await expectPath(page, `/projects/${projectId}/roles`)
+  await expectProject(page, PROJECT)
 })

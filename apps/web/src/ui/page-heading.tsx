@@ -36,6 +36,23 @@ export function leaveFocusAtHeading(leaving: Element): void {
   heading.focus()
 }
 
+let answered = false
+
+/**
+ * The next change of page is not a move of its own: the address moves on by itself, so what was asked
+ * for before it still holds, or what follows puts the focus somewhere better.
+ */
+export function keepHeadingFocus(): void {
+  answered = true
+}
+
+/** Whether the change of page that is happening was announced so; asked once per change. */
+export function takeKeptFocus(): boolean {
+  const kept = answered
+  answered = false
+  return kept
+}
+
 const FORM_FIELD = 'input, select, textarea'
 
 export function PageHeading({ children }: { readonly children: ReactNode }): ReactElement {

@@ -11,8 +11,10 @@ import {
   confirm,
   expectPage,
   expectPath,
+  expectProject,
   link,
   linkField,
+  menu,
   press,
   registerOnScreen,
   row,
@@ -61,7 +63,7 @@ async function openRoles(owner: Visitor): Promise<string> {
   await register(owner, person('Proje Sahibi'))
   const project = await openProject(owner, { account: 'Rol Yapı', project: 'Rol Projesi' })
   await owner.page.goto(`/projects/${project.projectId}`)
-  await link(owner.page, 'Roller').click()
+  await link(menu(owner.page), 'Roller').click()
   await expectPage(owner.page, 'Roller')
   return project.projectId
 }
@@ -104,8 +106,7 @@ test('a role is copied, saved once and taken back (steps 1 to 3)', async ({ visi
 
 /** Step 4: a party, then an invitation with the new role; the link goes to the other person. */
 async function inviteOnScreen(page: Page, email: string): Promise<Secret> {
-  await link(page, 'Projeye dön').click()
-  await link(page, 'Kişiler').click()
+  await link(menu(page), 'Kişiler ve davet').click()
   const parties = card(page, 'Taraflar')
   await button(parties, 'Taraf ekle').click()
   await parties.getByRole('textbox', { name: 'Taraf adı' }).fill('Deneme Yüklenici')
@@ -138,12 +139,12 @@ test('a role somebody has asks where they go when it is removed (step 4)', async
     await link(other, 'Hesap oluştur').click()
     await registerOnScreen(other, member, member.email)
     await button(other, 'Daveti kabul et').click()
-    await expectPage(other, 'Rol Projesi')
+    await expectPage(other, 'Proje ayarları')
+    await expectProject(other, 'Rol Projesi')
   })
 
   await test.step('the role is removed, and they move to the inspectors', async () => {
-    await link(page, 'Projeye dön').click()
-    await link(page, 'Roller').click()
+    await link(menu(page), 'Roller').click()
     await expect(inList(page, NIGHT)).toContainText('1 kişi')
     await button(await openRole(page, NIGHT), 'Rolü kaldır').click()
     const dialog = question(page, `“${NIGHT}” rolü kaldırılsın mı?`)

@@ -2,7 +2,12 @@ import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { AccountPeople, AccountPerson } from '../api/account-people-client.ts'
 import { messages } from '../messages.ts'
-import { navigate, projectPath, projectPeoplePath } from '../routing/routing.ts'
+import {
+  navigate,
+  projectPath,
+  projectPeoplePath,
+  projectSettingsPath,
+} from '../routing/routing.ts'
 import {
   ACCOUNT_A,
   installedAnswer,
@@ -22,6 +27,7 @@ import {
   gate,
   heading,
   link,
+  menuProject,
   networkDown,
   ok,
   setupDom,
@@ -399,8 +405,8 @@ describe('giving up one’s own place', () => {
       await flush()
       const before = api.calledWith(HOME).length
       await held.release(ok(data))
-      expect(window.location.pathname).toBe(projectPath(PROJECT_1))
-      expect(heading()).toBe(projectDetail().name)
+      expect(window.location.pathname).toBe(projectSettingsPath(PROJECT_1))
+      expect(menuProject()).toBe(projectDetail().name)
 
       // The list at home is read again all the same.
       act(() => {

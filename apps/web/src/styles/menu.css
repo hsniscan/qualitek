@@ -1,0 +1,342 @@
+/* What stands in the menu of a project (shell/ProjectMenu.tsx): the same beside the page and in the
+   panel of a phone. The frame around it is in shell.css, the lists that open are in popover.css. */
+.frame,
+.menu-panel[open] {
+  --focus-color: var(--color-frame-accent);
+
+  display: flex;
+  flex-direction: column;
+  color: var(--color-frame-text);
+}
+
+.menu-panel {
+  /* A finger here, whatever the pointer is. */
+  --module-item-height: var(--menu-item-height);
+
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.menu-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 60px;
+}
+
+.menu-head .brand {
+  min-height: var(--control-height);
+  border-radius: var(--radius-control);
+}
+
+/* ---- Where one is: the project, the line of work ---- */
+.switcher,
+.pick-only {
+  flex: none;
+  margin: var(--space-2) 0 0;
+}
+
+.switcher {
+  position: relative;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 7px var(--space-3);
+  border: 1px solid var(--color-frame-border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-frame-text);
+  text-align: left;
+}
+
+button.pick {
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+button.pick:hover,
+.pick[aria-expanded='true'] {
+  background: var(--color-frame-active);
+}
+
+/* Only a name: no edge, or it would look like something to press. */
+.pick-only {
+  border-color: transparent;
+}
+
+.pick-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A long name is cut; it is in full in the title and the name of the button. */
+.pick-name,
+.pick-small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pick-name {
+  font-weight: var(--weight-bold);
+  line-height: 19px;
+}
+
+.pick-small {
+  color: var(--color-frame-text-2);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.pick > .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--color-frame-text-2);
+}
+
+/* ---- The modules, then the pages every project has ---- */
+.menu {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: var(--space-2);
+}
+
+.menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Only this scrolls: what is above and below it stays in reach. */
+.menu-modules {
+  flex: 1 1 auto;
+  min-height: var(--space-9);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-frame-border) transparent;
+}
+
+.menu-management {
+  flex: none;
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--color-frame-active);
+}
+
+.menu ul.menu-management {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+.menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--module-item-height);
+  /* With its edge, in line with the product sign. */
+  padding: 0 calc(var(--space-3) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--color-frame-text-2);
+  font-weight: var(--weight-semibold);
+  transition: background-color 120ms;
+}
+
+/* Inside its edge: outside it the box that scrolls would cut the ring. */
+.menu-item:focus-visible {
+  outline-offset: -3px;
+}
+
+.menu-item:hover {
+  background: var(--color-frame-active);
+  color: var(--color-frame-text);
+  text-decoration: none;
+}
+
+.menu-item[aria-current] {
+  background: var(--color-frame-active);
+  color: var(--color-frame-text);
+}
+
+.menu-item[aria-current] .icon {
+  color: var(--color-frame-accent);
+}
+
+/* A module has no drawing of its own: a bar stands for it. */
+.menu-modules .menu-item[aria-current]::before {
+  position: absolute;
+  top: calc(50% - 8px);
+  left: 3px;
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--color-frame-accent);
+  content: '';
+}
+
+.menu-item-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.menu-group {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--color-frame-text-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 16px;
+}
+
+.menu-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-frame-text-2);
+  font-size: var(--text-sm);
+}
+
+.menu-back {
+  flex: none;
+  margin-top: var(--space-2);
+}
+
+/* Bars where the names of the modules will be. */
+.menu-placeholder {
+  margin: 0 var(--space-3);
+}
+
+.menu-placeholder::before,
+.menu-placeholder::after {
+  display: block;
+  width: 60%;
+  height: var(--space-3);
+  margin: calc((var(--module-item-height) - var(--space-3)) / 2) 0;
+  border-radius: var(--radius-tag);
+  background: var(--color-frame-active);
+  content: '';
+}
+
+.menu-placeholder::after {
+  width: 80%;
+  margin-top: calc(var(--module-item-height) - var(--space-3));
+}
+
+/* ---- The person ---- */
+.account {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin-top: var(--space-2);
+  padding-left: var(--space-3);
+}
+
+.avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: var(--color-frame-accent);
+  color: var(--color-frame);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.account .avatar {
+  width: 32px;
+  height: 32px;
+  font-size: var(--text-xs);
+}
+
+.account-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Only a drawing on it; its name is in aria-label. */
+.button-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--menu-item-height);
+  height: var(--menu-item-height);
+  padding: 0;
+}
+
+.menu-panel > .alert {
+  flex: none;
+  margin: var(--space-3) 0 0;
+}
+
+@media (width >= 900px) {
+  .menu-head {
+    min-height: var(--control-height);
+  }
+
+  .menu-head .brand {
+    padding: 0 var(--space-3);
+  }
+
+  .frame .button-icon {
+    width: var(--module-item-height);
+    min-height: 0;
+    height: var(--module-item-height);
+  }
+}
+
+/* In a low window (a small notebook with enlarged text, a phone on its side) nothing would be left
+   for the modules between what stays: the whole menu scrolls. */
+@media (height < 640px) {
+  .frame,
+  .menu-panel {
+    overflow-y: auto;
+  }
+
+  .menu,
+  .menu-modules {
+    flex: none;
+    overflow: visible;
+  }
+
+  /* The person stays at the bottom where the window is higher than the menu. */
+  .menu {
+    flex-grow: 1;
+  }
+}
+
+/* System colours replace backgrounds: edges take over. */
+@media (forced-colors: active) {
+  .menu-item {
+    border-color: Canvas;
+  }
+
+  .menu-item[aria-current] {
+    border-color: Highlight;
+  }
+
+  /* An icon keeps the colour it is given; here it follows the text beside it. */
+  .menu-item .icon,
+  .menu-item[aria-current] .icon {
+    color: LinkText;
+  }
+}

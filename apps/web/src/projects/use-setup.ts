@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ApiError, ApiResult, ErrorCode, FormField } from '../api/contract.ts'
 import type { CatalogPackage, InstallState } from '../api/install-client.ts'
 import type { ProjectsClient, ProjectView } from '../api/projects-client.ts'
@@ -7,11 +7,11 @@ import { FORM_TIMING, useRequestId, type RequestId } from './form-support.ts'
 import { checkPackages } from './package-selection.ts'
 import type { RefreshProject } from './use-project.ts'
 
-// Installing packages into a project and undoing that, from the project page (decision 0012,
+// Installing packages into a project and undoing that, from the pages of the project (decision 0012,
 // sections 3, 5 and 9). One request at a time; after every answer that may mean the project has
 // changed, the project is read again and the page shows what is really there.
 
-/** An installation that did not succeed in the new project form, handed to the project page. */
+/** An installation that did not succeed in the new project form, handed to the project's page. */
 export interface InstallAttempt {
   readonly projectId: string
   /** Sent again by a retry, so a request that did reach the server is not a second install. */
@@ -21,6 +21,18 @@ export interface InstallAttempt {
   readonly offered: readonly CatalogPackage[]
   readonly error: ApiError
 }
+
+/**
+ * What has just been done to a project, for the page the person is brought to: kept in memory only,
+ * never in the address or its history (decision 0017, section 2).
+ */
+export type Arrival =
+  | { readonly kind: 'installed' | 'reverted'; readonly projectId: string }
+  | {
+      readonly kind: 'installFailed'
+      readonly projectId: string
+      readonly attempt: InstallAttempt
+    }
 
 /** The request was refused as it stands: the project is as it was. */
 const PROJECT_UNTOUCHED: ReadonlySet<ErrorCode> = new Set([
@@ -57,8 +69,8 @@ export interface SetupOptions {
   readonly view: ProjectView
   readonly refresh: RefreshProject
   readonly attempt: InstallAttempt | null
-  /** An install or a revert went through: the attempt is history. */
-  readonly onDone: () => void
+  /** It went through, though what became of the project may not have been read yet. */
+  readonly onDone: (what: 'installed' | 'reverted') => void
   /** The project list may be out of date. */
   readonly onChanged: () => void
 }
@@ -66,9 +78,7 @@ export interface SetupOptions {
 export interface Setup {
   readonly form: AuthForm
   /** The failure the page opened with; null when it came without one. */
-  readonly arrival: ApiError | null
-  /** The heading of the section on screen; takes focus once an action has gone through. */
-  readonly headingRef: RefObject<HTMLHeadingElement | null>
+  readonly openedWith: ApiError | null
   readonly install: (packages: readonly string[]) => void
   readonly confirming: boolean
   readonly setConfirming: (open: boolean) => void
@@ -78,31 +88,38 @@ export interface Setup {
 export function useSetup(options: SetupOptions): Setup {
   const { client, view, refresh, attempt, onDone, onChanged } = options
   const projectId = view.project.id
-  const [arrival] = useState(() => openError(attempt, view))
-  const form = useAuthForm(ORDER, FORM_TIMING, arrival)
+  const [openedWith] = useState(() => openError(attempt, view))
+  const form = useAuthForm(ORDER, FORM_TIMING, openedWith)
   // Only an installation that may still have to be made keeps its id: one that is done, or that
   // the server has answered for good, would be refused.
-  const repeatable = arrival !== null && !ID_SPENT.has(arrival.code)
+  const repeatable = openedWith !== null && !ID_SPENT.has(openedWith.code)
   const installId = useRequestId(repeatable ? attempt?.id : undefined)
   const revertId = useRequestId()
   const [confirming, setConfirming] = useState(false)
-  const [completed, setCompleted] = useState(0)
-  const headingRef = useRef<HTMLHeadingElement>(null)
-
+  // Who has gone to another page meanwhile is not told there what was done here.
+  const onScreen = useRef(true)
   useEffect(() => {
-    if (completed > 0) headingRef.current?.focus()
-  }, [completed])
+    onScreen.current = true
+    return () => {
+      onScreen.current = false
+    }
+  }, [])
 
   /** Brings the page up to date, then says how the action ended. */
   const settle = async (
+    what: 'installed' | 'reverted',
     result: ApiResult<unknown>,
     requestId: RequestId,
     /** What "not found" means when the project itself is still there. */
     notFound: ErrorCode,
     wentThrough: (fresh: ProjectView) => boolean,
   ): Promise<ApiResult<null>> => {
-    if (result.ok) {
+    const done = (): void => {
       requestId.renew()
+      if (onScreen.current) onDone(what)
+    }
+    if (result.ok) {
+      done()
       onChanged()
       await refresh({ keep: false })
       return DONE
@@ -116,14 +133,10 @@ export function useSetup(options: SetupOptions): Setup {
     if (!UNANSWERED.has(code) || !wentThrough(fresh)) {
       return { ok: false, error: visible(result.error, notFound) }
     }
-    requestId.renew()
+    done()
     return DONE
   }
-
-  const succeeded = (): void => {
-    onDone()
-    setCompleted((count) => count + 1)
-  }
+  const nothingMore = (): void => undefined
 
   const install = (packages: readonly string[]): void => {
     void form.run(
@@ -131,9 +144,15 @@ export function useSetup(options: SetupOptions): Setup {
       async () => {
         const id = installId.current()
         const result = await client.install(projectId, { id, packages })
-        return settle(result, installId, 'state_changed', (fresh) => fresh.install?.id === id)
+        return settle(
+          'installed',
+          result,
+          installId,
+          'state_changed',
+          (fresh) => fresh.install?.id === id,
+        )
       },
-      succeeded,
+      nothingMore,
     )
   }
 
@@ -144,6 +163,7 @@ export function useSetup(options: SetupOptions): Setup {
         const id = revertId.current(current.id)
         const result = await client.revertInstall(projectId, { id, installId: current.id })
         const settled = await settle(
+          'reverted',
           result,
           revertId,
           'install_not_current',
@@ -153,9 +173,9 @@ export function useSetup(options: SetupOptions): Setup {
         setConfirming(false)
         return settled
       },
-      succeeded,
+      nothingMore,
     )
   }
 
-  return { form, arrival, headingRef, install, confirming, setConfirming, revert }
+  return { form, openedWith, install, confirming, setConfirming, revert }
 }

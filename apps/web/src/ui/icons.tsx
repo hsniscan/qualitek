@@ -21,11 +21,6 @@ function Icon({ path }: { readonly path: string }): ReactElement {
   )
 }
 
-/** Four squares: the project list. */
-export const GridIcon = (): ReactElement => (
-  <Icon path="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
-)
-
 /** Something new. */
 export const PlusIcon = (): ReactElement => <Icon path="M12 5v14M5 12h14" />
 
@@ -53,12 +48,34 @@ export const PeopleIcon = (): ReactElement => (
   <Icon path="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />
 )
 
-/** A key: what a role opens. */
-export const KeyIcon = (): ReactElement => (
-  <Icon path="M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12l9-9M16 7l3 3" />
+/** A shield: what a role opens. */
+export const ShieldIcon = (): ReactElement => (
+  <Icon path="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4" />
+)
+
+/** Two sliders: settings. */
+export const SlidersIcon = (): ReactElement => (
+  <Icon path="M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0 3 3 0 0 0-6 0zM5 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0z" />
 )
 
 /** A clock: waiting for someone. */
 export const ClockIcon = (): ReactElement => (
   <Icon path="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2" />
 )
+
+/** A list opens below. */
+export const ChevronDownIcon = (): ReactElement => <Icon path="M6 9l6 6 6-6" />
+
+/** One is chosen of several. */
+export const UpDownIcon = (): ReactElement => <Icon path="M8 9l4-4 4 4M8 15l4 4 4-4" />
+
+/** The chosen one. */
+export const CheckIcon = (): ReactElement => <Icon path="M5 12l5 5 9-10" />
+
+/** Three lines: the menu. */
+export const MenuIcon = (): ReactElement => <Icon path="M4 7h16M4 12h16M4 17h16" />
+
+export const CloseIcon = (): ReactElement => <Icon path="M6 6l12 12M18 6L6 18" />
+
+/** Out of the door: signing out. */
+export const SignOutIcon = (): ReactElement => <Icon path="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" />

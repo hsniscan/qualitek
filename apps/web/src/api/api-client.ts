@@ -28,6 +28,10 @@ const retryDetailsSchema = z.object({
 
 const GATEWAY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
 
+/** Answers after which what is known of a project is to be read again (decision 0017, section 6). */
+const REFUSED_STATUSES: ReadonlySet<number> = new Set([403, 404])
+const REFUSED_CODES: ReadonlySet<string> = new Set(['project_archived', 'setup_pending'])
+
 /** A call (auth, projects) that has not answered by then is given up. */
 export const AUTH_REQUEST_TIMEOUT_MS = 15_000
 
@@ -48,6 +52,12 @@ export interface ApiClient {
   ): Promise<ApiResult<T>>
   /** Called whenever a request answers 401 not_authenticated. Returns an unsubscribe. */
   onUnauthenticated(listener: () => void): () => void
+  /**
+   * Called with the path of a request whose answer says that the project is not what the page takes
+   * it for: something in it is closed to the person or gone, or it cannot be changed now. Returns an
+   * unsubscribe.
+   */
+  onRefused(listener: (path: string) => void): () => void
 }
 
 export interface ApiClientOptions {
@@ -136,6 +146,7 @@ export function createApiClient({
   timeoutMs = AUTH_REQUEST_TIMEOUT_MS,
 }: ApiClientOptions = {}): ApiClient {
   const listeners = new Set<() => void>()
+  const refusalListeners = new Set<(path: string) => void>()
 
   async function request<T>(
     method: Method,
@@ -187,7 +198,11 @@ export function createApiClient({
     }
     const parsed = errorEnvelopeSchema.safeParse(payload)
     if (!parsed.success) return unreadable()
-    return toApiError(parsed.data.error.code, parsed.data.error.details)
+    const { code, details } = parsed.data.error
+    if (REFUSED_STATUSES.has(response.status) || REFUSED_CODES.has(code)) {
+      for (const listener of [...refusalListeners]) listener(path)
+    }
+    return toApiError(code, details)
   }
 
   return {
@@ -196,6 +211,12 @@ export function createApiClient({
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
+      }
+    },
+    onRefused(listener) {
+      refusalListeners.add(listener)
+      return () => {
+        refusalListeners.delete(listener)
       }
     },
   }

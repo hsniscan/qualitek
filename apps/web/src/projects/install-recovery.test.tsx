@@ -265,7 +265,7 @@ describe('lost answers on the project page', () => {
   it('says the installation is out of date when only the installation is not found', async () => {
     await openProject({ [REVERT]: fail(404, 'not_found'), [PROJECT]: ok(installedAnswer()) })
     await undo()
-    expect(heading()).toBe(projectDetail().name)
+    expect(heading()).toBe(tr.settings_heading)
     expect(alertText()).toBe(tr.error_install_not_current)
   })
 })

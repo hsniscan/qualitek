@@ -1,6 +1,6 @@
 # 0017: Seçim sayfası, proje kabuğu ve firma hesabının sayfası
 
-Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1, 2-2 ve 2-3 kodlandı (23 Aralık 2026, tarafsız denetimden geçtiler), ötekiler kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
+Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1 ile 2-4 arası kodlandı (23 Aralık 2026; ilk üçü tarafsız denetimden geçti), 2-5 kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
 
 Onaylanan resimlerde iş kolu tek iken de açılır liste çizilidir; o çizim iki iş kollu hali gösterir. Tek iş kolunda kural §5'tedir: yalnız adı yazar.
 
@@ -281,22 +281,22 @@ Projeler listesi yüklüyse beklemeden çizilir; kişiler ayrı istekle gelir ve
 
 ## Kabul ölçütleri
 
-- [x] (2-3; 2-4'ün yeni adresleri kendi parçasında) Eski adreslerin hepsi (`/`, `/accounts/new`, `/accounts/:id/projects/new`, `/accounts/:id/people`, `/projects/:id`, `/projects/:id/people`, `/invite`) çalışır; girişten sonra `next` ile bunlara dönülür.
+- [x] (2-3 ve 2-4) Eski adreslerin hepsi (`/`, `/accounts/new`, `/accounts/:id/projects/new`, `/accounts/:id/people`, `/projects/:id`, `/projects/:id/people`, `/invite`) çalışır; girişten sonra `next` ile bunlara dönülür.
 - [ ] Projesi, hesabı ya da ikisi olmayan, yalnız davetli olan, birden çok hesabı olan kişinin her birinde §3 tablosundaki içerik çıkar.
 - [x] (2-2) Menüde her hazır rol için yalnız o role açık modüller vardır; kapalı modülün adı cevapta hiç geçmez. Rolsüz hesap sahibi hepsini görür.
 - [x] (2-2) §6 tablosunun her satırı sınanır: gösterge paneli ve 3D sahne en az bir parçası açıkken görünür, hiçbiri açık değilken görünmez (hazır paketlerde NDT firmasında "Ceza özeti" yoktur); "Reddedilen muayeneler" kaynağı okuyan ve modülü olan rolde vardır; çözülemeyen görünüm gizlenir ve günlüğe yazılır; süzgeci gizli alana dayanan tablo uydurma tanımda çıkmaz.
-- [ ] Rolsüz üye menünün yerinde ne yapacağını okur ve proje ayarlarına düşer.
-- [ ] Uydurma bir tanımdaki uydurma modül (kodun hiç bilmediği adla) menüde doğru yerde çıkar ve sayfası açılır. Motor ve web kodunda hazır paketlerin modül adı geçmez.
-- [ ] İki `discipline` paketi olan uydurma tanımda bir iş kolunun modülündeyken ötekisi seçilince o kolun ilk modülü açılır, üst grup değişir, "Ortak" kalır; geri düğmesi ikisini de geri alır. Tek pakette değiştirici düğme değildir, hiç yoksa satır çizilmez.
-- [ ] Ekranı olmayan görünüm "hazırlanıyor" der; sayfada tablo, satır ya da yazma düğmesi yoktur.
+- [x] (2-4) Rolsüz üye menünün yerinde ne yapacağını okur ve proje ayarlarına düşer.
+- [x] (2-4; `apps/web/src/rule-one.test.ts` web kodunda hazır paketlerin kimliklerini arar) Uydurma bir tanımdaki uydurma modül (kodun hiç bilmediği adla) menüde doğru yerde çıkar ve sayfası açılır. Motor ve web kodunda hazır paketlerin modül adı geçmez.
+- [x] (2-4) İki `discipline` paketi olan uydurma tanımda bir iş kolunun modülündeyken ötekisi seçilince o kolun ilk modülü açılır, üst grup değişir, "Ortak" kalır; geri düğmesi ikisini de geri alır. Tek pakette değiştirici düğme değildir, hiç yoksa satır çizilmez.
+- [x] (2-4) Ekranı olmayan görünüm "hazırlanıyor" der; sayfada tablo, satır ya da yazma düğmesi yoktur.
 - [ ] Bir firma hesabı açan kişi ikincisini açamaz ve ne yapacağını okur; aynı anda gelen iki istekten biri geçer. Üç hesabı olan kişi üçünü de görür ve kullanır. Kendi açtığı hesaptan çıkarılan kişi açık bir form değil, nedenini görür. Yanıtı kaybolan açma isteği yinelenince hesap bir kez açılır.
-- [ ] Kurulum ve geri alma bitince kişi sonucu okur ve odak kaybolmaz; kurulumsuz projede modül adresi kurulum ekranına döner.
-- [ ] Projeden çıkarılan kişi sekmeye dönünce menü kapanır; rolü değişen kişinin menüsü sekmeye dönünce düzelir.
+- [x] (2-4) Kurulum ve geri alma bitince kişi sonucu okur ve odak kaybolmaz; kurulumsuz projede modül adresi kurulum ekranına döner.
+- [x] (2-4) Projeden çıkarılan kişi sekmeye dönünce menü kapanır; rolü değişen kişinin menüsü sekmeye dönünce düzelir.
 - [ ] Davetli kişi, bağlantıyı yapıştırarak daveti açar (çevresinde söz, boşluk ya da nokta varken ve `%23`'lü bağlantıyla da); anahtar adreste, geçmişte, günlükte ve sayfadaki hiçbir alanda kalmaz (`e2e/src/key-traces.ts`). Yanlış metin kutuyu boşaltmaz, saklı anahtarı silmez.
 - [x] (2-3: "Firma hesabı", projenin yanında "Kişiler", "Davet et") Hesap sahibi seçim sayfasından en çok üç tıklamayla davet formuna ulaşır.
-- [ ] Telefon genişliğinde menü yalnız klavyeyle açılır, gezilir ve kapanır; odak kaybolmaz. 320 pikselde yatay kaydırma yoktur.
-- [ ] 960×470 ve 932×430 pencerede her menü öğesine kaydırarak ve klavyeyle ulaşılır; odaklanan öğe görünür.
-- [ ] §12'deki süreler ölçülmüş ve yazılmıştır.
+- [x] (2-4) Telefon genişliğinde menü yalnız klavyeyle açılır, gezilir ve kapanır; odak kaybolmaz. 320 pikselde yatay kaydırma yoktur.
+- [x] (2-4) 960×470 ve 932×430 pencerede her menü öğesine kaydırarak ve klavyeyle ulaşılır; odaklanan öğe görünür.
+- [x] (2-2, 2-3 ve 2-4'ün notları) §12'deki süreler ölçülmüş ve yazılmıştır.
 
 ## Parçalar ve sırası
 
@@ -307,7 +307,7 @@ Her parça kendi dalında biter. "Sıkı" olanda yetki ya da veri kuralı vardı
 | 1 | **2-1 Bir firma hesabı** (kodlandı) | Sınır 1, `canCreateAccount`, ileti, `/accounts/new`'ün kapalı hali (§8) | Sıkı | Var |
 | 1 | **2-2 Menünün verisi** | `libs/engine` menü işlevi, `menu` alanı, her rol için test, hız ölçümü (§6) | Sıkı | Yok |
 | 2 | **2-3 Seçim sayfası ve firma hesabı sayfası** (kodlandı) | Seçim çerçevesi, iki bölüm, durumlar, `/accounts/:id` (§3, §9) | Olağan | Yok |
-| 3 | **2-4 Proje kabuğu** | Sol menü, yeni adresler, proje ve iş kolu değiştirici, telefon paneli, modül sayfası ve "hazırlanıyor", proje ayarları, tazeleme, arşiv şeridi (§2, §5, §7, §11) | Olağan | Yok |
+| 3 | **2-4 Proje kabuğu** (kodlandı) | Sol menü, yeni adresler, proje ve iş kolu değiştirici, telefon paneli, modül sayfası ve "hazırlanıyor", proje ayarları, tazeleme, arşiv şeridi (§2, §5, §7, §11) | Olağan | Yok |
 | 4 | **2-5 İlk giriş ve davet yolları** | İki yol, yapıştırma kutusu, `/people/invite` (§4, §10) | Olağan; anahtara dokunan bölüm sıkı | Yok |
 
 - 2-1 ve 2-2 birbirini beklemez. 2-3, 2-1'i; 2-4, 2-2 ile 2-3'ü; 2-5, 2-4'ü bekler.
@@ -356,7 +356,7 @@ Tasarımın sustuğu yerlerde seçilen:
 
 **2-3 notları (23 Aralık 2026):**
 
-- Seçim çerçevesi `apps/web/src/shell/SelectionFrame.tsx` içindedir. `/projects/...` altı, "proje bulunamadı" dahil, 2-4'e kadar bugünkü menülü çerçevede kalır; ikisi 2-4'te birlikte değişir.
+- Seçim çerçevesi `apps/web/src/shell/SelectionFrame.tsx` içindedir. `/projects/...` altı 2-4'te kendi kabuğunu aldı; "proje bulunamadı" da o parçayla bu çerçeveye geçti.
 - "Firma hesabındaki kişiler" sayfasının üstteki bağlantısı artık bir basamak yukarıya, firma hesabının sayfasına döner. Sayfa kişiye kapalıysa "Projelerim"e döner.
 - Birden çok projede olan kişinin yanında projelerin adı değil sayısı yazar ("3 proje"). Beşten çok kişi varsa listede olmayanların sayısı yazılır.
 - Davet eden firma hesabı askıya alınır ya da kapanırsa sunucu o hesabı ve projelerini davetliye göndermez (`app_my_accounts`); proje listesinden sessizce düşer. Başka projesi olmayan davetli boş durumu görür. Boş durum bu yüzden davet edilene ayrıca seslenir: firma hesabı açması gerekmediğini ve göremediği proje için davet edene sorması gerektiğini söyler; yoksa tek hesap açma hakkını boşuna harcardı. Nedenin kendisini söylemek sunucu işidir (`docs/bekleme-listesi.md`). 2-5 boş durumu yeniden çizerken bu cümleyi korur.
@@ -377,6 +377,43 @@ Süreler (derlenmiş web, geliştirme makinesinde Chrome, yedi açılışın ort
 | Aramayı temizleyip bütün listeye dönüş | arama yok | 111 ms (619) | 1 sn |
 
 **Deneme senaryosu (2-3):** "Projelerim"i açın: sol menü yok, kendi hesabınızın projeleri "Firmamın projeleri", başkasının sizi davet ettikleri "Davet edildiğim projeler" altında durmalı. Kartınızdaki "Firma hesabı"na basın: projeleriniz ve ilk kişiler görünmeli. "Kişileri yönet" ile sahiplik devri ve kişi çıkarma ekranını, bir projenin yanındaki "Kişiler" ile o projenin davet ekranını bulun. Aynısını telefonda yapın.
+
+**2-4 notları (23 Aralık 2026).** Kod: `apps/web/src/projects/ProjectArea.tsx` (projenin tek kaydı, hangi sayfa), `shell/ProjectShell.tsx` ve `ProjectMenu.tsx` (menü), `shell/menu-model.ts` (sıra, seçili iş kolu, açılacak modül), `modules/` (modül sayfası ve sekmeleri; ekranı hazır tipler `modules/ready-views.ts` içinde, bugün boş). `AppShell` ve eski proje sayfası kalktı.
+
+Tasarımın sustuğu yerlerde seçilen:
+
+- **Kayıt iki durumda daha tazelenir** (§6'daki dördün üstüne): "Kişiler ve davet" ve "Roller" sayfasında yapılan her işten sonra (taraf ya da davet eklenince, rol değişince kurulum artık geri alınamaz; proje ayarları bunu bilmelidir) ve 409 `project_archived` ya da `setup_pending` cevabından sonra. Sayfanın kendi isteği hiçbirinde yinelenmez.
+- **Kurulum bittiğinde hata varsa giriş adresinde kalınır.** Paketleri o sırada başkası kurduysa kişi nedenini okur, sonra menüden ilerler. Cevabı kaybolan ama kurulmuş olan istek başarı sayılır.
+- **Kurulumsuz projede "Proje ayarları"** paket seçimini yinelemez; hesap sahibine "Paketleri kur" bağlantısını gösterir.
+- **Tek görünümü olan modülde sekme çizilmez**; adı başlığı yinelerdi.
+- **Değiştiricide** kendi hesaplarının projeleri hesabın adı altında, ötekiler "Davet edildiğim projeler" altında ve firma hesabının adıyla durur. Arşivlenenler grubun sonundadır; yalnız olağan dışı durum ("Arşivlendi", "Kurulum bekliyor") yazar.
+- **Telefonda ve alçak pencerede açılan liste menünün içinde yer açar**, üstüne binmez. Dışarı dokunuş listeyi dokunuş bitince kapatır; başında kapatsaydı altındaki öğeler parmağın altından kayar, başka modül açılırdı.
+- **Menü sığmazsa** açık modül kendiliğinden görünür yere kayar (sayfa yenilenince ve geri düğmesinde).
+- Açık modülü kapanan kişi (rolü değişti) aynı "bulunamadı" iletisini okur; menü düzelmiş olarak yerinde durur.
+
+Süreler (derlenmiş web, gerçek sunucu ve veri tabanı, geliştirme makinesinde Chrome, yedi denemenin ortancası; basıştan sonucun çizildiği kareye kadar). Parantez içi, işlemci dört kat yavaşlatılmışken:
+
+| Hareket | Süre | Hedef |
+| --- | --- | --- |
+| Modülden modüle | 14 ms (35) | 0,2 sn |
+| Sekmeden sekmeye | 12 ms (14) | 0,2 sn |
+| Proje değiştiricinin açılması, liste okunmuş (2 proje) | 14 ms (18) | 0,2 sn |
+| Aynısı, 20 hesap × 200 proje | 108 ms (384) | 0,2 sn |
+| Aynısı, liste okunmamış: kutunun açılması | 7 ms (23) | 0,2 sn |
+| Telefonda "Menü" panelinin açılması | 8 ms (29) | 0,2 sn |
+| Seçim sayfasından projeye | 58 ms (84) | 1 sn |
+| Projeden projeye | 50 ms (142) | 1 sn |
+| "Kişiler ve davet" | 58 ms (63) | 1 sn |
+| Site doğrudan `/projects/.../m/...` adresinde açılır | 113 ms (172) | 2,5 sn |
+
+**Deneme senaryosu (2-4):**
+
+1. "Projelerim"den kurulu bir projeye girin. Solda projenin menüsü açılmalı; ilk sayfa "Proje ayarları" olmalı (tablolar gelince Weld log olacak).
+2. "Weld log"a, sonra "NDT"ye basın. Başlık ve sekmeler değişmeli, sayfada "Bu ekran hazırlanıyor" yazmalı. "NDT"de "Diğer"den bir sekme seçin: seçtiğiniz sekme sıraya geçmeli. Tarayıcının geri düğmesi önceki sekmeye ve modüle dönmeli.
+3. Menünün üstündeki proje adına basın, başka bir proje seçin; sonra "Bütün projelerim" ile çıkın.
+4. Yeni bir deneme projesi açın. "Paketler kuruldu. Projenin bölümleri menüde." yazmalı. "Kurulumu geri al"a basın: menüde modüller gitmeli, "Kurulum geri alındı." yazmalı. Yeniden kurun.
+5. Taşeron olarak davet ettiğiniz ikinci kişiyle gizli pencerede girin: menüde yalnız kendine açık bölümler olmalı, "Kişiler ve davet" olmamalı. İlk pencerede o kişiyi projeden çıkarın, gizli pencereye dönün: menü kapanmalı ve nedeni yazmalı.
+6. Aynısını telefonda "Menü" düğmesiyle deneyin.
 
 **Deneme senaryosu (2-5'ten sonra):** yeni bir kişiyle kaydolun, "Şirketim için başlatıyorum" ile hesabı ve projeyi açın; menüde modülleri, sonra "Kişiler ve davet"i bulun. Gizli pencerede ikinci kişiyle "Davet bekliyorum"dan bağlantıyı yapıştırın. İkinci bir firma hesabı açmayı deneyin: açılmamalı ve nedeni yazmalı.
 
