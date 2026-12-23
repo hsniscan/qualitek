@@ -1,6 +1,6 @@
 // Company accounts and projects (decision 0011 §6): the project list, account and project
 // creation, reading one project, and what is registered from other folders: installing its packages
-// (install/), its roles (roles/) and its people (people/). Every route needs a session.
+// (install/), its roles (roles/), its people (people/) and its records (records/). Every route needs a session.
 import { Hono, type Context } from 'hono'
 import type { AccountRole } from '@qualitek/db/query'
 import type { AuthStore } from '../auth/auth-store.ts'
@@ -10,6 +10,7 @@ import { fail, ok } from '../envelope.ts'
 import { withFieldErrors } from '../field-errors.ts'
 import type { Logger } from '../logger.ts'
 import type { PackagesDeps } from '../packages/setup.ts'
+import { recordRoutes } from '../records/routes.ts'
 import type { PeopleStore } from '../people/people-store.ts'
 import { projectPeopleRoutes } from '../people/project-routes.ts'
 import { readJsonObject } from '../request-body.ts'
@@ -237,6 +238,7 @@ export function projectRoutes(
   installRoutes(app, scoped, { store, packages: context.packages, logger })
   projectPeopleRoutes(app, scoped, { appOrigin: context.appOrigin, logger })
   viewRoutes(app, scoped)
+  recordRoutes(app, scoped)
   roleRoutes(app, scoped, { limiter: deps.roleLimiter ?? createRoleLimiter(), logger })
   return app
 }

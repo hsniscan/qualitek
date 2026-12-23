@@ -6,6 +6,7 @@ import { sql } from '@qualitek/db/query'
 import { rowFilter, valueQuery } from '../../src/index.ts'
 import type { Access, QueryStep } from '../../src/index.ts'
 import { access } from './definition.ts'
+import { access as readAccess } from './read-world.ts'
 import { askList, STORE } from './reader.ts'
 import { link, openTestDatabase, record, rowsOf } from './world.ts'
 import type { TestDatabase, TestRecord, World } from './world.ts'
@@ -127,11 +128,49 @@ describe('a link to many', () => {
   })
 })
 
+describe('a link with places', () => {
+  it('is asked by the number of the place: an empty one is empty and nobody moves up', async () => {
+    const [us, them] = [randomUUID(), randomUUID()]
+    const at = await db.project([us, them].map((id) => ({ id, kind: 'subcontractor' })))
+    const [ours, theirs] = [
+      record('person', { key: 'P1', party: us }),
+      record('person', { key: 'P0', party: them }),
+    ]
+    const jobs = ['S1', 'S2', 'S3'].map((key) => record('job', { key, party: us }))
+    const [first, second, third] = jobs as [TestRecord, TestRecord, TestRecord]
+    await db.add(
+      at,
+      [ours, theirs, ...jobs],
+      [
+        // S1: the first place was emptied, the second is ours; S2: theirs, then ours in the last; S3: ours twice
+        link(first, 'places', ours, { position: 0, deleted: true }),
+        link(first, 'places', ours, { position: 1 }),
+        link(second, 'places', theirs, { position: 0 }),
+        link(second, 'places', ours, { position: 3 }),
+        link(third, 'places', ours, { position: 0 }),
+        link(third, 'places', ours, { position: 2 }),
+      ],
+    )
+    const who = readAccess(['near'], { partyId: us })
+    const list = (path: string, how: Parameters<typeof askList>[4]): Promise<unknown> =>
+      db.inScope(at, (tx) => askList(tx, at, who, ['job', path], how))
+    const found = async (path: string): Promise<unknown> => list(path, { is: 'P1' })
+    expect(await found('places[0]')).toEqual(['S3'])
+    expect(await found('places[1]')).toEqual(['S1'])
+    expect(await found('places[2]')).toEqual(['S3'])
+    expect(await found('places[3]')).toEqual(['S2'])
+    expect(await found('places')).toEqual(['S1', 'S2', 'S3'])
+    expect(await list('places[0]', { empty: true })).toEqual(['S1', 'S2'])
+    expect(await list('places[1]', { sorted: true })).toEqual(['S1', 'S2', 'S3'])
+    expect(await list('places[0]', { is: 'P0' })).toEqual([])
+  })
+})
+
 describe('steps that end where nobody may look', () => {
   it('no grant for the target: every value is empty', async () => {
     const grant = near.record('job', 'read')
     if (grant === null) throw new Error('no grant')
-    const at = { item: null, index: null }
+    const at = { item: null, index: null, slots: false }
     const steps: QueryStep[] = [
       { type: 'job', path: 'doc', ...at, grant },
       { type: 'doc', path: null, ...at, grant: null },

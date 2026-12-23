@@ -78,13 +78,22 @@ export function shortKey(key: string, beside: readonly string[]): string {
   return parts.slice(longest).join('|')
 }
 
+/** A part of a stored key as it is meant: a text, or the key of a party. */
+export type PlainPart = { readonly text: string } | { readonly party: string }
+
+const plain = (part: string): string => part.replace(/\\(.)/gsu, '$1')
+
+export const keyParts = (key: string): readonly PlainPart[] =>
+  splitKey(key).map((part) =>
+    part.startsWith(PARTY) ? { party: plain(part.slice(1)) } : { text: plain(part) },
+  )
+
 const BETWEEN = ' / '
 
 /** As people read it. `partyName` is asked with `party.key`. A part without a value is not shown. */
 export function showKey(key: string, partyName: (partyKey: string) => string): string {
-  const plain = (part: string): string => part.replace(/\\(.)/gsu, '$1')
-  return splitKey(key)
-    .filter((part) => part !== '')
-    .map((part) => (part.startsWith(PARTY) ? partyName(plain(part.slice(1))) : plain(part)))
+  return keyParts(key)
+    .map((part) => ('party' in part ? partyName(part.party) : part.text))
+    .filter((text) => text !== '')
     .join(BETWEEN)
 }

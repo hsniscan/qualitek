@@ -24,16 +24,8 @@ export type {
 } from './operation-list.ts'
 export { menuOf } from './menu.ts'
 export type { Menu, MenuDiscipline, MenuModule, MenuView } from './menu.ts'
-export { createProjector } from './project.ts'
-export type {
-  LinkCell,
-  LinkedRecord,
-  LinkedRow,
-  ProjectedRecord,
-  Projector,
-  RecordRow,
-  RowValues,
-} from './project.ts'
+// a raw row and what projects it stay inside: whoever reads records gets what records/read gives (decision 0019 §7)
+export type { LinkCell, LinkedRecord, RowValues } from './project.ts'
 export { queryPath } from './query.ts'
 export type { QueryStep } from './query.ts'
 export type { FieldRefusal, FieldRefusalCode, Refusal } from './refusal.ts'

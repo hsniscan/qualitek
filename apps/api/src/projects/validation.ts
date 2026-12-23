@@ -119,12 +119,23 @@ const code = z
   .default(null)
 
 /** After the shape check, a legacy name browsers still report becomes its canonical name. */
+/** Which day it is somewhere is worked out here too, not only in the database (clockAt of the engine). */
+function isKnownZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone })
+    return true
+  } catch {
+    return false
+  }
+}
+
 const timezone = z
   .string({ error: missingOr('invalid') })
   .superRefine(
     ruled((value: string): Rule | null => {
       if (value === '') return 'required'
-      return value.length <= TIMEZONE_MAX && TIMEZONE_SHAPE.test(value) ? null : 'invalid'
+      const isName = value.length <= TIMEZONE_MAX && TIMEZONE_SHAPE.test(value)
+      return isName && isKnownZone(canonicalTimeZone(value)) ? null : 'invalid'
     }),
   )
   .transform(canonicalTimeZone)

@@ -198,14 +198,23 @@ describe('validateProjectCreate', () => {
     expect(result.ok && result.value.timezone).toBe(canonical)
   })
 
+  // The database lists the first three; which day it is there, this server could not say.
+  it.each(['localtime', 'posixrules', 'Factory', 'posix/UTC', 'Mars/Phobos'])(
+    'refuses the time zone %s, which it does not know itself',
+    (timezone) => {
+      expect(validateProjectCreate({ ...project, timezone })).toEqual({
+        ok: false,
+        fields: [{ field: 'timezone', rule: 'invalid' }],
+      })
+    },
+  )
+
   it.each([
     ['UTC', 'UTC'],
     ['EST', 'EST'],
     ['Etc/GMT+3', 'Etc/GMT+3'],
     ['America/Port-au-Prince', 'America/Port-au-Prince'],
-    // Names the API cannot rule out by their shape: the database refuses them (QK010).
-    ['localtime', 'localtime'],
-    ['posix/UTC', 'posix/UTC'],
+    // Written like this the database refuses it (QK010), and the API does not know that.
     ['europe/istanbul', 'europe/istanbul'],
   ])('lets the time zone %s through to the database', (_label, timezone) => {
     const result = validateProjectCreate({ ...project, timezone })
@@ -269,8 +278,9 @@ describe('validateProjectCreate', () => {
     expect(projectProblems(input)).toEqual(expected)
   })
 
-  it('accepts a time zone of exactly 64 characters by shape', () => {
-    expect(projectProblems({ ...project, timezone: 'A'.repeat(64) })).toEqual([])
+  it('accepts the longest name there is', () => {
+    const timezone = 'America/Argentina/ComodRivadavia'
+    expect(projectProblems({ ...project, timezone })).toEqual([])
   })
 })
 

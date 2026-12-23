@@ -11,10 +11,12 @@ import {
 import { createPeopleClient, type PeopleClient } from '../../../web/src/api/people-client.ts'
 import { createRolesClient, type RolesClient } from '../../../web/src/api/roles-client.ts'
 import { createViewsClient, type ViewsClient } from '../../../web/src/api/views-client.ts'
+import { createRecordsClient, type RecordsClient } from '../../../web/src/api/records-client.ts'
 import { createProjectsClient, type ProjectView } from '../../../web/src/api/projects-client.ts'
 import { call } from './fakes.ts'
 
-export interface Page extends PeopleClient, InvitationsClient, RolesClient, ViewsClient {
+export interface Page
+  extends PeopleClient, InvitationsClient, RolesClient, ViewsClient, RecordsClient {
   readonly project: (projectId: string) => Promise<ApiResult<ProjectView>>
 }
 
@@ -31,6 +33,7 @@ export function pageOf<E extends Env>(app: Hono<E>, cookie: string): Page {
     ...createInvitationsClient(api),
     ...createRolesClient(api),
     ...createViewsClient(api),
+    ...createRecordsClient(api),
     project: (projectId) => createProjectsClient(api).get(projectId),
   }
 }

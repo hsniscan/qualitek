@@ -1,15 +1,19 @@
 // What the person of a request may do in the project, from the roles and the version the scope read
-// in one row (decision 0014 §1, §11). Compiling a definition takes about 10 ms, so the result is
-// kept by the id of its version; a stored version never changes, so it never goes stale. Read only
-// inside an open scope, that is after the database let the person in, and only for the version that
-// is current: a version a transaction has just written could still be rolled back.
+// in one row (decision 0014 §1, §11), and the record types the record functions work with (0019 §0).
+// Compiling a definition takes about 25 ms, so the result is kept by the id of its version; a stored
+// version never changes, so it never goes stale. Read only inside an open scope, that is after the
+// database let the person in, and only for the version that is current: a version a transaction has
+// just written could still be rolled back.
 import {
   compileAccess,
+  compileRecords,
   effectiveAccess,
   type Access,
   type AccessProblem,
   type CompiledAccess,
+  type CompiledRecords,
   type IgnoredRole,
+  type RecordProblem,
 } from '@qualitek/engine'
 import type { JsonObject } from '@qualitek/definition'
 import { sql, type ProjectScope, type ScopedDb } from '@qualitek/db/query'
@@ -28,6 +32,8 @@ export const LOGGED_PROBLEMS = 20
 export interface AccessReader {
   /** Null while the project has no definition: then there is no role to read a right from. */
   readonly read: (tx: ScopedDb, scope: ProjectScope) => Promise<Access | null>
+  /** The record types of the version these rights were worked out from. */
+  readonly models: (access: Access) => CompiledRecords
 }
 
 export interface AccessReaderOptions {
@@ -64,8 +70,10 @@ const LOGGED_LENGTH = 200
 const idText = (text: string): string =>
   text.length <= LOGGED_LENGTH && ID_TEXT.test(text) ? text : '(not an id)'
 
-const problemForLog = (problem: AccessProblem): Readonly<Record<string, string>> =>
-  Object.fromEntries(Object.entries(problem).map(([name, text]) => [name, idText(text)]))
+const problemForLog = (problem: AccessProblem | RecordProblem): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries<string>({ ...problem }).map(([name, text]) => [name, idText(text)]),
+  )
 
 export function createAccessReader({
   logger,
@@ -75,6 +83,21 @@ export function createAccessReader({
 }: AccessReaderOptions): AccessReader {
   const versions = createRecent<CompiledAccess>(limit)
   const warned = createRecent<true>(warnedLimit)
+  /** By the rights, so that the two are of one version, and as long as anybody holds these. */
+  const modelsOf = new WeakMap<CompiledAccess, CompiledRecords>()
+
+  const logProblems = (
+    message: string,
+    version: { readonly projectId: string; readonly definitionVersionId: string },
+    problems: readonly (AccessProblem | RecordProblem)[],
+  ): void => {
+    if (problems.length === 0) return
+    logger.error(message, {
+      ...version,
+      count: problems.length,
+      problems: problems.slice(0, LOGGED_PROBLEMS).map(problemForLog),
+    })
+  }
 
   const compiledOf = async (
     tx: ScopedDb,
@@ -88,15 +111,13 @@ export function createAccessReader({
     const meanwhile = versions.get(versionId)
     if (meanwhile !== undefined) return meanwhile
     const compiled = compile(document)
+    const models = compileRecords(document)
+    modelsOf.set(compiled, models)
     versions.set(versionId, compiled)
-    if (compiled.problems.length > 0) {
-      logger.error('definition gives less than it says', {
-        projectId,
-        definitionVersionId: versionId,
-        count: compiled.problems.length,
-        problems: compiled.problems.slice(0, LOGGED_PROBLEMS).map(problemForLog),
-      })
-    }
+    const version = { projectId, definitionVersionId: versionId }
+    logProblems('definition gives less than it says', version, compiled.problems)
+    // Records of such a type are read; a request that writes one is answered with type_not_ready.
+    logProblems('record types that are not as they should be', version, models.problems)
     return compiled
   }
 
@@ -124,6 +145,12 @@ export function createAccessReader({
   }
 
   return {
+    models: ({ compiled }) => {
+      const models = modelsOf.get(compiled)
+      if (models === undefined)
+        throw new Error('access reader: rights that were not worked out here')
+      return models
+    },
     read: async (tx, scope) => {
       const { definitionVersionId, projectId, userId } = scope
       if (definitionVersionId === null) return null

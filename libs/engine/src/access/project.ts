@@ -6,14 +6,16 @@ import type { Grant, GrantAction, RecordGrant, SeeAction } from './grant.ts'
 import { RowMarks } from './row-marks.ts'
 import { rowViews } from './row-view.ts'
 import type { RowView } from './row-view.ts'
+import { Told } from './told.ts'
 import type { Access, CompiledField } from './types.ts'
 
 export type RowValues = Readonly<Record<string, unknown>>
 
 /**
  * A record as the row filter returns it. `values` holds data, derived values, state and engine fields under their
- * field ids. A field group is `{ item: { field: value } }`, a table a list of `{ column: value }`, and a link, or a
- * rollup whose value is a link, always a list of LinkedRow, also when it holds one record.
+ * field ids. A field group is `{ item: { field: value } }`, a table a list of TableRow, and a link, or a rollup whose
+ * value is a link, always a list of LinkedRow, also when it holds one record. A person or a party is a Told: an id
+ * that stands in the place of one is not given.
  */
 export interface RecordRow {
   readonly id: string
@@ -26,13 +28,29 @@ export interface RecordRow {
 export interface LinkedRow<A extends SeeAction = SeeAction> {
   readonly id: string
   readonly key: string
-  readonly marks: RowMarks<`reference_${A}`>
+  /** Null: no grant covers the type, or the record is not there any more. */
+  readonly marks: RowMarks<`reference_${A}`> | null
+  /** The id of the row of the link. */
+  readonly link?: string
+  /** The number of its place, of a link that has them. */
+  readonly slot?: number
+  /** The target was deleted. */
+  readonly deleted?: boolean
   readonly through?: RowValues
   /** Fields of the target the answer needs, for a path such as 'iso.revision'. */
   readonly values?: RowValues
 }
 
+/** A row of a table by its key: made by the server, or the option the row belongs to. */
+export interface TableRow {
+  readonly row: string
+  readonly values: RowValues
+}
+
 export interface LinkedRecord {
+  /** Taking a link away names the link: two of them may point to the same record. */
+  readonly link?: string
+  readonly slot?: number
   readonly id: string
   readonly key: string
   readonly through?: RowValues
@@ -43,6 +61,13 @@ export interface LinkedRecord {
 export interface LinkCell {
   readonly items: readonly LinkedRecord[]
   readonly hasHidden: boolean
+  /**
+   * Some are deleted. Told only to whoever sees every record of the type; anybody else is told that there is one they
+   * do not see, since what happened to it is not theirs to know.
+   */
+  readonly hasDeleted?: true
+  /** Only of a link with places: those that are taken by what is not shown. Without them they would look empty. */
+  readonly hiddenSlots?: readonly number[]
 }
 
 export interface ProjectedRecord {
@@ -64,7 +89,13 @@ type Fields = ReadonlyMap<string, CompiledField>
 /** Undefined: the value is not given. */
 type Copy = (value: unknown) => unknown
 type CopyValues = (values: unknown) => Record<string, unknown> | undefined
-type TargetOf = (type: string) => ((row: LinkedRow) => LinkedRecord | null) | null
+/** The projection of the linked records of a type. */
+interface Target {
+  readonly show: (row: LinkedRow) => LinkedRecord | null
+  /** Whether the person sees every record of the type there is. */
+  readonly seesAll: boolean
+}
+type TargetOf = (type: string) => Target | null
 
 const NO_FIELDS: Fields = new Map()
 /** The id of a record is given beside its values, always. */
@@ -78,6 +109,8 @@ const isLinkedRow = (v: unknown): v is LinkedRow =>
   typeof v['id'] === 'string' &&
   typeof v['key'] === 'string' &&
   v['marks'] instanceof RowMarks
+
+const isTableRow = (v: unknown): v is TableRow => isRecord(v) && typeof v['row'] === 'string'
 
 /** The view of a record by its marks, which must be its own. */
 function viewById<A extends GrantAction>(
@@ -109,9 +142,15 @@ function copyFields(fields: Fields, view: RowView, targetOf: TargetOf): CopyValu
   }
 }
 
+/** Who the values are, one or several; what is no Told is an id nobody has translated and is given as nothing. */
+const openTold: Copy = (value) =>
+  Array.isArray(value)
+    ? value.flatMap((one) => Told.valueOf(one) ?? [])
+    : (Told.valueOf(value) ?? null)
+
 /** Null: the value is given as it is. */
 function copyOf(field: CompiledField, view: RowView, targetOf: TargetOf): Copy | null {
-  if (field.kind === 'value') return null
+  if (field.kind === 'value') return field.holds === undefined ? null : openTold
   const inner = copyFields(field.inner, view, targetOf)
   if (field.kind === 'link') return copyLink(field, inner, targetOf)
   const copy = field.kind === 'group' ? copyGroup(field, inner) : copyTable(inner)
@@ -131,7 +170,11 @@ function copyGroup(field: CompiledField, inner: CopyValues): Copy {
 }
 
 function copyTable(inner: CopyValues): Copy {
-  return (value) => (Array.isArray(value) ? value.flatMap((row) => inner(row) ?? []) : undefined)
+  const copyRow = (value: unknown): readonly TableRow[] => {
+    const values = isTableRow(value) ? inner(value.values) : undefined
+    return values === undefined ? [] : [{ row: (value as TableRow).row, values }]
+  }
+  return (value) => (Array.isArray(value) ? value.flatMap(copyRow) : undefined)
 }
 
 function copyLink(field: CompiledField, inner: CopyValues, targetOf: TargetOf): Copy {
@@ -139,17 +182,30 @@ function copyLink(field: CompiledField, inner: CopyValues, targetOf: TargetOf): 
   const seen = (row: unknown): LinkedRecord | null => {
     // what is not a marked row could name a record the person does not see
     if (target === null || !isLinkedRow(row)) return null
-    const record = target(row)
+    const record = target.show(row)
     const through = record === null ? undefined : inner(row.through)
     return record === null || through === undefined ? record : { ...record, through }
   }
-  return (value): LinkCell => {
-    if (value === null) return { items: [], hasHidden: false }
-    const rows: readonly unknown[] = Array.isArray(value) ? value : [value]
-    const items = rows.map(seen).filter((record) => record !== null)
-    return { items, hasHidden: items.length < rows.length }
+  const isGone = (row: unknown): boolean =>
+    target?.seesAll === true && isRecord(row) && row['deleted'] === true
+  return (value): LinkCell | null => {
+    // nobody works it out yet: that is not the same as a link to nothing
+    if (value === null && field.engineWritten) return null
+    const rows: readonly unknown[] = value === null ? [] : Array.isArray(value) ? value : [value]
+    const shown = rows.map((row) => ({ row, record: seen(row) }))
+    const rest = shown.filter(({ record }) => record === null).map(({ row }) => row)
+    const gone = rest.filter(isGone).length
+    return {
+      items: shown.flatMap(({ record }) => record ?? []),
+      hasHidden: gone < rest.length,
+      ...(gone > 0 ? { hasDeleted: true } : {}),
+      ...(field.slots ? { hiddenSlots: rest.flatMap(slotOf) } : {}),
+    }
   }
 }
+
+const slotOf = (row: unknown): number[] =>
+  isRecord(row) && typeof row['slot'] === 'number' ? [row['slot']] : []
 
 /** One copier per view, made when a row needs it. */
 function copiers(fields: Fields, targetOf: TargetOf): (view: RowView) => CopyValues {
@@ -174,12 +230,18 @@ function linkTargets(access: Access, action: SeeAction): TargetOf {
     if (grant === null) return null
     const viewOf = viewById(grant)
     const copierOf = copiers(fieldsOf(access, type), targetOf)
-    return ({ id, key, marks, values }) => {
-      const view = viewOf(id, marks)
+    const show: Target['show'] = ({ id, key, marks, link, slot, values }) => {
+      const view = marks === null ? null : viewOf(id, marks)
       if (view === null) return null
       const copied = values === undefined ? undefined : copierOf(view)(values)
-      return copied === undefined ? { id, key } : { id, key, values: copied }
+      return {
+        ...(link === undefined ? {} : { link }),
+        ...(slot === undefined ? {} : { slot }),
+        ...{ id, key },
+        ...(copied === undefined ? {} : { values: copied }),
+      }
     }
+    return { show, seesAll: grant.permits.some(({ reach }) => reach === 'all') }
   }
   const made = new Map<string, ReturnType<TargetOf>>()
   const targetOf: TargetOf = (type) => {
