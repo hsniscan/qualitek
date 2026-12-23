@@ -16,7 +16,7 @@ Proje sahibinin sözleri ve cevapları (23 Aralık 2026). "Müşteri" ve "işver
 - Aday T001 gibi bir deneme numarası alır, geçince proje numarası atanır.
 - Ayrılmış kaynakçının ayrılış tarihinden sonraya kaynağı yazılamaz. Geç girilen ayrılış tarihinden sonra kaynağı varsa tarih reddedilir, kaynaklar gösterilir.
 - Kimlik belgesinin PDF'i yüklenmez. Sertifikaları ana firma ve işverenin personeli zaten görür; ek koruma istenmez.
-- İleride kaynakçının performansı projeler arasında izlenip ana firmalara sunulacaktır.
+- Kaynakçının verisi ya da performansı başka firmalarla **paylaşılmaz**; yalnız gelecek fikri olarak durur (`docs/bekleme-listesi.md`). Kimlik numarası zorunluluğu kalır.
 - **Proje numarası olmayan atölye kaynakçısı kaynağa başlayabilir:** weld log verileri de kaynakçı sertifikaları da gecikmeli gelebilir.
 
 - Eski liste yüklenirken proje numarası kimlik olmadan da kabul edilir; kaynakçı "kimliği eksik" kalır, sonra tamamlanır. Aday T001'i kimliğinden önce alabilir.
