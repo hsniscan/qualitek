@@ -259,7 +259,7 @@ function SignedIn(props: SignedInProps): ReactElement {
   let body: ReactElement
   switch (page.name) {
     case 'accountNew':
-      body = <CreateAccountPage t={t} client={projects} onCreated={store.invalidate} />
+      body = <CreateAccountPage t={t} client={projects} store={store} />
       break
     case 'projectNew':
       body = (

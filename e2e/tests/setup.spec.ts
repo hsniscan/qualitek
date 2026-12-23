@@ -64,6 +64,18 @@ test('a new person opens a company account and a project, and undoes and repeats
     await expect(card(page, 'Örnek Yapı')).toContainText('Hesap sahibi')
   })
 
+  await test.step('no second company account, and the pages say why', async () => {
+    const reason = 'Bir kişi bir firma hesabı açabilir.'
+    await expect(page.getByText(reason)).toBeVisible()
+    await expect(link(page, 'Firma hesabı oluştur')).toBeHidden()
+    await page.goto('/accounts/new')
+    await expectPage(page, 'Firma hesabı oluştur')
+    await expect(page.getByText(reason)).toBeVisible()
+    await expect(page.getByRole('textbox')).toHaveCount(0)
+    await link(page, 'Projelerime dön').click()
+    await expectPage(page, 'Projelerim')
+  })
+
   await test.step('project with the ready packages', async () => {
     await link(card(page, 'Örnek Yapı'), 'Yeni proje').click()
     await expectPage(page, 'Yeni proje')

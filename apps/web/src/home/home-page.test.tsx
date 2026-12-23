@@ -204,6 +204,52 @@ describe('home page: Projelerim', () => {
     expect(offers).toHaveLength(1)
   })
 
+  const offers = (): number =>
+    getContainer().querySelectorAll('a[href="/accounts/new"], button[type="submit"]').length
+
+  it('says why there is no second account in the place of the button', async () => {
+    const accounts = [account(), account({ id: ACCOUNT_B, role: 'member' })]
+    const { mounted } = mountHome(ok({ canCreateAccount: false, accounts }))
+    await mounted
+
+    expect(offers()).toBe(0)
+    const note = getContainer().querySelector('.account-limit')
+    expect(note?.textContent).toBe(tr.account_limit_reached)
+    // The rest of the page is as it was.
+    expect(sections()).toHaveLength(2)
+    expect(link(tr.project_new)?.className).toContain('button-primary')
+  })
+
+  it.each([
+    ['nothing at all', []],
+    ['a project of somebody else', [account({ role: null, canCreateProject: false })]],
+  ])(
+    'tells somebody taken out of the account they created that it counts, with %s to see',
+    async (_what, accounts) => {
+      const { mounted } = mountHome(ok({ canCreateAccount: false, accounts }))
+      await mounted
+
+      expect(offers()).toBe(0)
+      expect(sections()).toHaveLength(accounts.length)
+      const text = getContainer().textContent
+      expect(text).toContain(tr.account_limit_used)
+      expect(text).not.toContain(tr.account_limit_reached)
+      expect(text).not.toContain(tr.accounts_empty_text)
+    },
+  )
+
+  it.each([
+    ['yes', { canCreateAccount: true }],
+    ['nothing, as an older server does', {}],
+  ])('offers the button when the server says %s', async (_what, said) => {
+    const { mounted } = mountHome(ok({ ...said, accounts: [account()] }))
+    await mounted
+
+    expect(offers()).toBe(1)
+    expect(getContainer().textContent).not.toContain(tr.account_limit_reached)
+    expect(getContainer().textContent).not.toContain(tr.account_limit_used)
+  })
+
   it('keeps long names readable with a title attribute', async () => {
     const longName = 'Ç'.repeat(120)
     const { mounted } = mountHome(
@@ -261,7 +307,7 @@ describe('home page: Projelerim', () => {
     expect(performance.getEntriesByName(PERF.projectsLoaded)).toHaveLength(1)
   })
 
-  // Far above the caps (3 accounts and 10 projects a user can create): the list also holds what
+  // Far above the caps (1 account and 10 projects a user can create): the list also holds what
   // other firms share with them. The limit only catches a list that grows out of hand: jsdom on a
   // busy machine takes 2 to 4 s, a browser about 0.3 s (decision 0009 is measured there).
   it('renders 20 accounts × 200 projects quickly', async () => {

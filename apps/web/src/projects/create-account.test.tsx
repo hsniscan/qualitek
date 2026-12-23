@@ -142,6 +142,121 @@ describe('create company account page', () => {
     expect(window.location.pathname).toBe('/accounts/new')
   })
 
+  describe('when the person can create no account', () => {
+    const LIST = 'GET /api/projects'
+    const NEW = 'POST /api/accounts'
+    const open = async (list: Handler, answer: Handler = networkDown): Promise<FakeApi> => {
+      const api = fakeApi({ 'GET /api/auth/me': ok({ user }), [LIST]: list, [NEW]: answer })
+      await mountApp(api, { path: '/accounts/new' })
+      return api
+    }
+    const none = (accounts: readonly unknown[]): Handler =>
+      ok({ canCreateAccount: false, accounts })
+    const fill = async (): Promise<void> => {
+      type(input(tr.account_name_label), 'Örnek Yapı')
+      await submit(form())
+    }
+
+    it.each([
+      ['who has theirs', [account()], tr.account_limit_reached],
+      ['who was taken out of theirs', [], tr.account_limit_used],
+    ])('shows the reason instead of the form to somebody %s', async (_who, accounts, reason) => {
+      const api = await open(none(accounts))
+
+      expect(heading()).toBe(tr.account_create)
+      expect(form()).toBeNull()
+      expect(getContainer().textContent).toContain(tr.account_limit_title)
+      expect(getContainer().textContent).toContain(reason)
+      expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
+      expect(api.calledWith(LIST)).toHaveLength(1)
+    })
+
+    it('shows neither before the answer is there', async () => {
+      const held = gate()
+      await open(held.handler)
+
+      expect(heading()).toBe(tr.account_create)
+      expect(form()).toBeNull()
+      expect(getContainer().querySelector('.form-placeholder[aria-busy="true"]')).not.toBeNull()
+      await held.release(ok({ canCreateAccount: true, accounts: [] }))
+      expect(form()).not.toBeNull()
+    })
+
+    it('opens the form when the list cannot be read, and the server decides', async () => {
+      const api = await open(networkDown, fail(409, 'limit_reached'))
+
+      await fill()
+      expect(alertText()).toBe(tr.account_limit_reached)
+      expect(api.calledWith(LIST)).toHaveLength(1)
+    })
+
+    it('does not ask again what the home page already knows', async () => {
+      const api = fakeApi({ 'GET /api/auth/me': ok({ user }), [LIST]: ok({ accounts: [] }) })
+      await mountApp(api, { path: '/' })
+      const create = link(tr.account_create)
+      if (create === undefined) throw new Error('no create link')
+      await click(create)
+
+      expect(form()).not.toBeNull()
+      expect(api.calledWith(LIST)).toHaveLength(1)
+    })
+
+    it.each([
+      ['no answer came', networkDown],
+      ['an answer nobody can read came', () => new Response('<html>', { status: 200 })],
+    ] as const)(
+      'keeps the form when %s although the account was made, and finds it with the same id',
+      async (_what, lost) => {
+        const api = await open(ok({ canCreateAccount: true, accounts: [] }), lost)
+        // The account exists now: asked again, the list would close the form.
+        api.routes.set(LIST, none([account()]))
+        await fill()
+
+        expect(alertText()).not.toBe('')
+        expect(input(tr.account_name_label).value).toBe('Örnek Yapı')
+        expect(api.calledWith(LIST)).toHaveLength(1)
+
+        api.routes.set(NEW, ok({ account: account() }))
+        await submit(form())
+        const [first, second] = bodies(api)
+        expect(second).toEqual(first)
+        expect(window.location.pathname).toBe('/')
+        expect(getContainer().querySelector(`[data-account="${ACCOUNT_A}"]`)).not.toBeNull()
+      },
+    )
+
+    it.each([
+      ['a lost answer', networkDown],
+      ['a refusal at the limit', fail(409, 'limit_reached')],
+    ])('reads the list again at home after %s', async (_what, answer) => {
+      const api = await open(ok({ canCreateAccount: true, accounts: [] }), answer)
+      await fill()
+      api.routes.set(LIST, none([account()]))
+      const cancel = link(tr.cancel)
+      if (cancel === undefined) throw new Error('no cancel link')
+      await click(cancel)
+
+      expect(api.calledWith(LIST)).toHaveLength(2)
+      expect(getContainer().querySelector(`[data-account="${ACCOUNT_A}"]`)).not.toBeNull()
+      expect(link(tr.account_create)).toBeUndefined()
+    })
+
+    it('reads the list again for somebody who left before the account was made', async () => {
+      const held = gate()
+      const api = await open(ok({ canCreateAccount: true, accounts: [] }), held.handler)
+      await fill()
+      const cancel = link(tr.cancel)
+      if (cancel === undefined) throw new Error('no cancel link')
+      await click(cancel)
+      expect(getContainer().textContent).toContain(tr.accounts_empty_title)
+
+      api.routes.set(LIST, none([account()]))
+      await held.release(ok({ account: account() }))
+      expect(window.location.pathname).toBe('/')
+      expect(getContainer().querySelector(`[data-account="${ACCOUNT_A}"]`)).not.toBeNull()
+    })
+  })
+
   it.each(['required', 'too_long', 'invalid_characters'] as const)(
     'shows the server rule name/%s under the field',
     async (rule) => {

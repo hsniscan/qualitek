@@ -77,6 +77,7 @@ export function scriptedProjectStore(over: Partial<ProjectStore> = {}): ProjectS
     createProject: unexpected('createProject'),
     myAccounts: unexpected('myAccounts'),
     myProjects: unexpected('myProjects'),
+    canCreateAccount: unexpected('canCreateAccount'),
     ...over,
   }
 }

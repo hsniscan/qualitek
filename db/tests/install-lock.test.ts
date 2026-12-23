@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   READ_COMMITTED_REQUIRED,
   addAccountMember,
+  accountRow,
   addProjectMember,
   extraSession,
   newAccount,
@@ -504,7 +505,8 @@ describe('a revert against a path that writes to a project table (decision 0011 
   })
 
   it('a writer, a revert and a new project of the same account queue up without a deadlock', async () => {
-    const account = await newAccount(app, u1)
+    // Made by the owner: u1 already has the one account a person can create.
+    const account = await accountRow(owner, u1.id)
     const at = await place(u1, account)
     const { versionId } = await install(app, u1, at)
     await withTwo(async (writer, reverter) => {

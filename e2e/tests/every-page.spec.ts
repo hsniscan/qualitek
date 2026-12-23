@@ -31,9 +31,16 @@ const OUTSIDE: readonly Stop[] = [
   { path: '/invite', tr: 'Proje daveti', en: 'Project invitation' },
 ]
 
+/** Read before the person has an account: afterwards the page says why there is no second one. */
+const ACCOUNT_FORM: Stop = {
+  path: '/accounts/new',
+  tr: 'Firma hesabı oluştur',
+  en: 'Create company account',
+}
+
 const inside = ({ accountId, projectId, name }: Project): readonly Stop[] => [
   { path: '/', tr: 'Projelerim', en: 'My projects' },
-  { path: '/accounts/new', tr: 'Firma hesabı oluştur', en: 'Create company account' },
+  ACCOUNT_FORM,
   { path: `/accounts/${accountId}/projects/new`, tr: 'Yeni proje', en: 'New project' },
   { path: `/projects/${projectId}`, tr: name, en: name },
   { path: `/projects/${projectId}/people`, tr: 'Projedeki kişiler', en: 'People in the project' },
@@ -78,7 +85,7 @@ test('every page speaks English to someone who chose English', async ({ visitor 
   await expectPage(page, 'My projects')
 
   // Every page is opened anew: the language comes from the account, not from what was on screen.
-  for (const { path, en } of inside(await fullProject(owner))) {
+  const inEnglish = async ({ path, en }: Stop): Promise<void> => {
     await page.goto(path)
     await expectPage(page, en)
     await settled(page)
@@ -86,6 +93,9 @@ test('every page speaks English to someone who chose English', async ({ visitor 
     // The names made up above have no Turkish letter: one here is a text left in Turkish.
     expect(await page.locator('body').innerText(), path).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/)
   }
+  await inEnglish(ACCOUNT_FORM)
+  await expect(page.getByRole('textbox', { name: 'Company account name' })).toBeVisible()
+  for (const stop of inside(await fullProject(owner))) await inEnglish(stop)
 })
 
 /** What reaches over the right edge, and by how much the page can be moved sideways. */
@@ -108,16 +118,16 @@ test('nothing reaches over the edge of a phone', async ({ visitor }) => {
   const guest = await visitor(phone)
   const owner = await visitor(phone)
   await register(owner, person('Uzunca Adli Soyadli Deneme Kisisi'))
-  const stops = [
-    ...OUTSIDE.map((stop) => ({ ...stop, page: guest.page })),
-    ...inside(await fullProject(owner)).map((stop) => ({ ...stop, page: owner.page })),
-  ]
-  for (const { page, path, tr } of stops) {
+  const fits = async (page: Page, { path, tr }: Stop): Promise<void> => {
     await page.goto(path)
     await expectPage(page, tr)
     await settled(page)
     expect(await overflowOf(page), path).toEqual([])
   }
+  for (const stop of OUTSIDE) await fits(guest.page, stop)
+  await fits(owner.page, ACCOUNT_FORM)
+  await expect(owner.page.getByRole('textbox', { name: 'Firma hesabı adı' })).toBeVisible()
+  for (const stop of inside(await fullProject(owner))) await fits(owner.page, stop)
 })
 
 test('a role with all its boxes fits the narrowest phone, each big enough for a finger', async ({

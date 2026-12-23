@@ -67,7 +67,11 @@ const accessSchema = z.object({
   permissions: z.optional(permissionsSchema),
 })
 
-const listSchema = z.object({ accounts: z.array(accountSchema) })
+const listSchema = z.object({
+  accounts: z.array(accountSchema),
+  /** Missing in the answer of a server from before decision 0017, section 8. */
+  canCreateAccount: z.optional(z.boolean()),
+})
 const accountDataSchema = z.object({ account: accountSchema })
 const createdProjectDataSchema = z.object({ project: createdProjectSchema })
 const projectDataSchema = z
@@ -83,6 +87,11 @@ const projectDataSchema = z
 
 export type ProjectSummary = z.infer<typeof projectSummarySchema>
 export type Account = z.infer<typeof accountSchema>
+/** The accounts, and whether the person could create one more now; the server decides again. */
+export interface AccountList {
+  readonly accounts: readonly Account[]
+  readonly canCreateAccount: boolean
+}
 export type AccountRole = z.infer<typeof accountSchema>['role']
 export type CreatedProject = z.infer<typeof createdProjectSchema>
 export type ProjectView = z.infer<typeof projectDataSchema>
@@ -100,7 +109,7 @@ export interface CreateProjectInput {
 }
 
 export interface ProjectsClient extends InstallClient {
-  list(): Promise<ApiResult<readonly Account[]>>
+  list(): Promise<ApiResult<AccountList>>
   createAccount(input: CreateAccountInput): Promise<ApiResult<Account>>
   createProject(accountId: string, input: CreateProjectInput): Promise<ApiResult<CreatedProject>>
   get(projectId: string): Promise<ApiResult<ProjectView>>
@@ -111,7 +120,12 @@ const segment = encodeURIComponent
 export function createProjectsClient(api: ApiClient): ProjectsClient {
   return {
     ...createInstallClient(api),
-    list: async () => pick(await api.request('GET', '/api/projects', listSchema), 'accounts'),
+    list: async () => {
+      const answer = await api.request('GET', '/api/projects', listSchema)
+      if (!answer.ok) return answer
+      const { accounts, canCreateAccount = true } = answer.data
+      return { ok: true, data: { accounts, canCreateAccount } }
+    },
     createAccount: async (input) =>
       pick(await api.request('POST', '/api/accounts', accountDataSchema, input), 'account'),
     createProject: async (accountId, input) =>

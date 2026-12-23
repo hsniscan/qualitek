@@ -26,8 +26,11 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'auth_session_user(p_token_hash bytea)':
     'Oturumdaki kullanıcı: geçerli oturumun sahibini döndürür (karar 0010).',
   'app_account_create(p_token_hash bytea, p_account_id uuid, p_name text)':
-    'Firma hesabı açar: oturumdaki kişiyi sahip yapar; kişi başına 3 sınırı kilit altında ' +
-    '(karar 0011).',
+    'Firma hesabı açar: oturumdaki kişiyi sahip yapar; kişi başına 1 sınırı kilit altında ' +
+    '(karar 0011, 0017).',
+  'app_account_can_create(p_token_hash bytea)':
+    'Ekran için: oturumdaki kişi şimdi firma hesabı açabilir mi; yalnız evet ya da hayır, sayıyı ' +
+    'söylemez; yazmaz, kilit almaz, kararı oluşturma işlevi verir (karar 0017).',
   'app_project_create(p_token_hash bytea, p_project_id uuid, p_account_id uuid, p_name text, p_code text, p_timezone text)':
     'Proje açar: yalnız etkin hesabın sahibi; hesap başına 10 sınırı kilit altında; açanı üye ' +
     'yapar (karar 0011).',

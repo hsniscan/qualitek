@@ -63,12 +63,17 @@ const projectListItem = (p: MyProject): object => ({
 })
 
 /** Accounts in the database's order, each with its projects in the database's order. */
-function projectList(accounts: readonly MyAccount[], projects: readonly MyProject[]): object {
+function projectList(
+  accounts: readonly MyAccount[],
+  projects: readonly MyProject[],
+  canCreateAccount: boolean,
+): object {
   const byAccount = new Map<string, MyProject[]>(accounts.map((a) => [a.id, []]))
   // A project whose account is missing from the first answer (a change between the two calls)
   // is left out rather than shown without its account.
   for (const project of projects) byAccount.get(project.accountId)?.push(project)
   return {
+    canCreateAccount,
     accounts: accounts.map((a) => ({
       id: a.id,
       name: a.name,
@@ -139,9 +144,12 @@ export function projectRoutes(
 
   app.get('/api/projects', session, async (c) => {
     const tokenHash = c.get('tokenHash')
+    // Asked first: an account created in between is then in the list beside a stale "yes", which the
+    // creation refuses, and never missing from the list beside a "no".
+    const canCreateAccount = await store.canCreateAccount(tokenHash)
     const accounts = await store.myAccounts(tokenHash)
     const projects = await store.myProjects(tokenHash)
-    return c.json(ok(projectList(accounts, projects)))
+    return c.json(ok(projectList(accounts, projects, canCreateAccount)))
   })
 
   app.post('/api/accounts', session, async (c) => {

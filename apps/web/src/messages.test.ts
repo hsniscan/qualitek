@@ -178,8 +178,10 @@ describe('wording for company accounts and projects', () => {
     expect(messages.en[key]).toBe(enText)
   })
 
+  // The one company account per person is said in words: it is a rule people plan with (decision
+  // 0017, section 8), not a cap against misuse like the others.
   it.each(['error_limit_reached', 'account_limit_reached', 'project_limit_reached'] as const)(
-    'does not state the limits in %s',
+    'does not state the limits as a number in %s',
     (key) => {
       expect(messages.tr[key]).not.toMatch(/\d/)
       expect(messages.en[key]).not.toMatch(/\d/)
@@ -189,8 +191,18 @@ describe('wording for company accounts and projects', () => {
   it.each([
     [
       'account_limit_reached',
-      'Açabileceğiniz firma hesabı sayısına ulaştınız.',
-      'You have reached the number of company accounts you can create.',
+      'Bir kişi bir firma hesabı açabilir. İkinci bir şirketiniz varsa hesabını biz açarız; bize yazın. Başka bir firma hesabının projesine davetle katılırsınız.',
+      'A person can create one company account. If you have a second business, we open its account for you; write to us. You join the projects of another company account by invitation.',
+    ],
+    [
+      'account_limit_used',
+      'Bir kişi bir firma hesabı açabilir; daha önce açtığınız hesap, artık içinde olmasanız da sayılır. Yeni bir hesap gerekiyorsa bize yazın. Başka bir firma hesabının projesine davetle katılırsınız.',
+      'A person can create one company account; the one you created before counts even if you are no longer in it. If you need a new account, write to us. You join the projects of another company account by invitation.',
+    ],
+    [
+      'account_limit_title',
+      'Yeni bir firma hesabı açamıyorsunuz.',
+      'You cannot create a new company account.',
     ],
     [
       'project_limit_reached',

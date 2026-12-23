@@ -1,6 +1,6 @@
 # 0017: Seçim sayfası, proje kabuğu ve firma hesabının sayfası
 
-Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı, kodlanmadı** (22 Aralık 2026). İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
+Durum: **iki tasarım denetiminden geçti, proje sahibi ekranları onayladı** (22 Aralık 2026). Parça 2-1 kodlandı (23 Aralık 2026, tarafsız denetim bekliyor), ötekiler kodlanmadı. İş kararları `docs/acik-kararlar.md` içinde 47 ile 54'tür. Denetimlerin bulguları ilgili bölümlere işlendi.
 
 Onaylanan resimlerde iş kolu tek iken de açılır liste çizilidir; o çizim iki iş kollu hali gösterir. Tek iş kolunda kural §5'tedir: yalnız adı yazar.
 
@@ -191,17 +191,17 @@ Hangi görünüm **tipinin** (`grid`, `queue`, `dashboard`, `matrix`, `scene`) e
 
 ### 8. Kişi başına bir firma hesabı
 
-- Sınır 3'ten 1'e iner. Yeni bir göç `app_account_create` işlevini **0011'deki** gövdesiyle (`0011_account_membership.sql`), yalnız sayısı değişerek yeniden tanımlar. Sınırı anlatan yerler 0010'u gösterir, ama geçerli gövde 0011'dedir; 0010'dan kopyalanırsa pasif üye yeniden `replayed` alırdı. Göç numarası dalda sıradaki boş numaradır (0022 4-3a'nın, 0023 4-4c'nin; büyük olasılıkla 0024).
+- Sınır 3'ten 1'e iner. Yeni bir göç `app_account_create` işlevini **0011'deki** gövdesiyle (`0011_account_membership.sql`), yalnız sayısı değişerek yeniden tanımlar. Sınırı anlatan yerler 0010'u gösterir, ama geçerli gövde 0011'dedir; 0010'dan kopyalanırsa pasif üye yeniden `replayed` alırdı. Göç: `0025_one_account_per_user.sql`.
 - **Sayılan şey değişmez:** kişinin **açtığı** hesaplar (`account.created_by`). Bir hesaba sonradan ortak sahip yapılmak sayılmaz ve engellenmez; yoksa ikinci sahip ekleme (15. karar) bozulurdu.
 - **Fazlası olan bir şey kaybetmez.** Sınır yalnız yeni hesap açılırken okunur. İki ya da üç hesabı olan kişi hepsini kullanır, aynı kimlikli tekrar istek `replayed` alır, yalnız yenisini açamaz. Göç hiçbir satıra dokunmaz.
 - `GET /api/projects` cevabına, `accounts` ile yan yana, `canCreateAccount` eklenir. Değeri yalnız okuyan ve kilit almayan yeni `app_account_can_create(p_token_hash)` işlevi verir. Sayı, iki işlevin ortak çağırdığı tek yardımcıda durur (`app_account_cap()`, `immutable`, uygulama rolüne kapalı). Ekran sayı bilmez. İzin kuralı (19. karar) gelince aynı alana bağlanır.
-- Yanıt yalnız bir gösterimdir, kararı oluşturma işlevi kilit altında verir. **`/accounts/new`** listeyi açılışta bir kez sorar: değer yanlışsa form yerine açıklama görünür; liste okunamazsa form açılır, sunucu karar verir. Gönderim başladıktan sonra değer yeniden sorulmaz ve form kalkmaz: yanıtı kaybolan istek aynı kimlikle yinelenip `replayed` alabilmelidir. Yanıt kaybolunca (`network_error`, `unknown_error`) proje listesi de `invalidate` edilir; yoksa açılmış hesap ana sayfada görünmezdi.
-- **İleti:** "Bir kişi bir firma hesabı açabilir. İkinci bir şirketiniz varsa hesabını biz açarız; bize yazın." Başka firmanın projesinde çalışmak için hesap gerekmediği de yazar: "Başka bir firmanın projesine davetle katılırsınız." Yazılacak adres programda yoktur; ilk gerçek kullanıcıdan önce bir iletişim adresi ayarı gerekir.
+- Yanıt yalnız bir gösterimdir, kararı oluşturma işlevi kilit altında verir. **`/accounts/new`** listeyi açılışta bir kez sorar: değer yanlışsa form yerine açıklama görünür; liste okunamazsa form açılır, sunucu karar verir. Gönderim başladıktan sonra değer yeniden sorulmaz ve form kalkmaz: yanıtı kaybolan istek aynı kimlikle yinelenip `replayed` alabilmelidir. Yanıt kaybolunca (`network_error`, `unknown_error`) proje listesi de `invalidate` edilir; yoksa açılmış hesap ana sayfada görünmezdi. (Kodda her denemeden sonra yapılır: sınırda reddedilen ve cevap gelmeden sayfadan ayrılan kişinin listesi de eskidir.)
+- **İleti:** "Bir kişi bir firma hesabı açabilir. İkinci bir şirketiniz varsa hesabını biz açarız; bize yazın." Başka firmanın projesinde çalışmak için hesap gerekmediği de yazar: "Başka bir firma hesabının projesine davetle katılırsınız." (İlk taslakta "Başka bir firmanın" yazıyordu; 13. karar ekranda yalnız "firma" denmesini kapatır.) Hesap listesinde sahibi olduğu bir hesap görünmeyen kişi §4'teki açıklamayı okur, çünkü açtığı hesabı artık görmüyor olabilir. Yazılacak adres programda yoktur; ilk gerçek kullanıcıdan önce bir iletişim adresi ayarı gerekir.
 
 **Göçün değişmezleri ve testleri:**
 
 - **Önce göç, sonra sunucu.** Yeni göç eski sunucuyla çalışır; yeni sunucu eski göçle `GET /api/projects`'i herkes için 500 yapar. Web alanı 2-1'de isteğe bağlı okur (yoksa doğru sayar), 2-3'te zorunlu yapar.
-- 2-1 bugünkü ana sayfada "Firma hesabı oluştur" düğmesinin yerine, değer yanlışken aynı açıklamayı koyar (boş durumda da); 2-3 ve 2-5 onu yeni yerlerine taşır.
+- 2-1 bugünkü ana sayfada "Firma hesabı oluştur" düğmesinin yerine, değer yanlışken aynı açıklamayı koyar (boş durumda da); 2-3 ve 2-5 onu yeni yerlerine taşır. Açıklama başlığın yanında değil, §3'teki gibi listenin altında durur.
 - Yeni işlev oturum özeti aldığı için `db/tests/membership-inactive.test.ts` tablosuna ve `exposure.ts` izin listesine girer. O tablodaki "eski sahip yabancıyla aynı cevabı alır" kuralı burada **tasarım gereği tutmaz**: hesabı açıp çıkarılan kişi `false`, yabancı `true` alır, çünkü sayılan üyelik değil açmaktır. Test bu işlev için adıyla ve gerekçesiyle bir istisna taşır; kural öteki işlevlerde aynen kalır.
 - Sınır 1 olunca güncellenecek testler (okuyarak sayıldı): `accounts-create.test.ts` içinde sekiz, `install-lock.test.ts` içinde bir; ikisi sınırdan 2 çıkarır ve eksi sayı üretir. İkinci hesap isteyen test onu yönetici bağlantısıyla ekler. Web'de `messages.test.ts` ileti metnini sabitler; hesap listesi örnekleri yeni alanı alır.
 
@@ -302,7 +302,7 @@ Her parça kendi dalında biter. "Sıkı" olanda yetki ya da veri kuralı vardı
 
 | Sıra | Parça | İçerik | Denetim | Göç |
 | --- | --- | --- | --- | --- |
-| 1 | **2-1 Bir firma hesabı** | Sınır 1, `canCreateAccount`, ileti, `/accounts/new`'ün kapalı hali (§8) | Sıkı | Var |
+| 1 | **2-1 Bir firma hesabı** (kodlandı) | Sınır 1, `canCreateAccount`, ileti, `/accounts/new`'ün kapalı hali (§8) | Sıkı | Var |
 | 1 | **2-2 Menünün verisi** | `libs/engine` menü işlevi, `menu` alanı, her rol için test, hız ölçümü (§6) | Sıkı | Yok |
 | 2 | **2-3 Seçim sayfası ve firma hesabı sayfası** | Seçim çerçevesi, iki bölüm, durumlar, `/accounts/:id` (§3, §9) | Olağan | Yok |
 | 3 | **2-4 Proje kabuğu** | Sol menü, yeni adresler, proje ve iş kolu değiştirici, telefon paneli, modül sayfası ve "hazırlanıyor", proje ayarları, tazeleme, arşiv şeridi (§2, §5, §7, §11) | Olağan | Yok |

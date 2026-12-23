@@ -229,3 +229,23 @@ describe('myAccounts and myProjects', () => {
     ).rejects.toThrow('app_my_projects')
   })
 })
+
+describe('canCreateAccount', () => {
+  it.each([true, false])('passes the answer of the database on: %s', async (answer) => {
+    const db = fakeDb([{ can_create: answer }])
+    await expect(createPgProjectStore(db).canCreateAccount(KEY)).resolves.toBe(answer)
+    expect(db.calls).toEqual([
+      { text: 'select public.app_account_can_create($1) as can_create', values: [KEY] },
+    ])
+  })
+
+  it.each([
+    ['no row', []],
+    ['no answer', [{ can_create: null }]],
+    ['an answer that is not a boolean', [{ can_create: 'true' }]],
+  ])('throws on %s, never guesses', async (_label, rows) => {
+    await expect(createPgProjectStore(fakeDb(rows)).canCreateAccount(KEY)).rejects.toThrow(
+      'app_account_can_create',
+    )
+  })
+})

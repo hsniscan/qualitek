@@ -9,6 +9,7 @@ import {
   PROJECTS_PER_ACCOUNT,
   READ_COMMITTED_REQUIRED,
   accountCreate,
+  accountRow,
   addAccountMember,
   extraSession,
   myAccounts,
@@ -128,6 +129,22 @@ describe('app_account_create', () => {
     expect(members.rows).toEqual([{ user_id: user.id, account_role: 'owner', created_by: user.id }])
   })
 
+  it('the test helper accountRow writes the same rows', async () => {
+    const user = await newUserWithSession(app)
+    const stored = async (id: string): Promise<unknown> => {
+      const r = await owner.query(
+        `select to_jsonb(a) - 'id' - 'created_at' as account,
+                to_jsonb(m) - 'id' - 'account_id' - 'created_at' as member
+           from account a join account_member m on m.account_id = a.id where a.id = $1`,
+        [id],
+      )
+      expect(r.rows).toHaveLength(1)
+      return r.rows[0]
+    }
+    const made = await stored(await newAccount(app, user))
+    expect(await stored(await accountRow(owner, user.id))).toEqual(made)
+  })
+
   it('replays the stored row for the same id and user, even with another name', async () => {
     const user = await newUserWithSession(app)
     const id = randomUUID()
@@ -166,23 +183,28 @@ describe('app_account_create', () => {
     expect(await count('account', [])).toBe(before)
   })
 
-  it(`limit_reached at ${String(ACCOUNTS_PER_USER)} accounts created by the user`, async () => {
+  it(`limit_reached at ${String(ACCOUNTS_PER_USER)} account(s) created by the user`, async () => {
     const user = await newUserWithSession(app)
-    await newAccount(app, user)
-    await fillAccounts(user, ACCOUNTS_PER_USER - 2)
+    await fillAccounts(user, ACCOUNTS_PER_USER - 1)
     expect((await accountCreate(app, user.token)).outcome).toBe('created')
     const over = await accountCreate(app, user.token)
     expect(over).toEqual({ outcome: 'limit_reached', ...NULL_ACCOUNT })
     expect(await count('account where created_by = $1', [user.id])).toBe(ACCOUNTS_PER_USER)
-    // Membership elsewhere does not count; only accounts the user created.
+    // Membership elsewhere does not count, ownership included; only accounts the user created.
     const other = await newUserWithSession(app)
     await addAccountMember(owner, await newAccount(app, other), user.id, 'member')
     expect((await accountCreate(app, user.token)).outcome).toBe('limit_reached')
+    const partner = await newUserWithSession(app)
+    for (const role of ['member', 'owner'] as const) {
+      const boss = await newUserWithSession(app)
+      await addAccountMember(owner, await newAccount(app, boss), partner.id, role)
+    }
+    expect((await accountCreate(app, partner.token)).outcome).toBe('created')
   })
 
   it('N+5 concurrent calls with different ids create exactly up to the cap', async () => {
     const user = await newUserWithSession(app)
-    const room = 2
+    const room = 1
     await fillAccounts(user, ACCOUNTS_PER_USER - room)
     const outcomes = await parallel(room + 5, (client) =>
       accountCreate(client, user.token).then((r) => r.outcome),
@@ -192,16 +214,22 @@ describe('app_account_create', () => {
     expect(await count('account where created_by = $1', [user.id])).toBe(ACCOUNTS_PER_USER)
   })
 
-  it('a user already above the cap keeps every account and opens no new one', async () => {
+  it('a user already above the cap keeps and uses every account and opens no new one', async () => {
     const user = await newUserWithSession(app)
-    const id = await newAccount(app, user, 'Eski Hesap')
-    await fillAccounts(user, ACCOUNTS_PER_USER + 1)
-    expect(await accountCreate(app, user.token, 'Eski Hesap', id)).toMatchObject({
-      outcome: 'replayed',
-      account_id: id,
-    })
-    await newProject(app, user, id)
-    expect((await myAccounts(app, user.token)).map((a) => a.account_id)).toContain(id)
+    const ids = [await newAccount(app, user, 'Eski Hesap')]
+    // The three accounts the cap allowed before 0025.
+    for (let i = 0; i <= ACCOUNTS_PER_USER; i += 1) ids.push(await accountRow(owner, user.id))
+    for (const id of ids) {
+      expect(await accountCreate(app, user.token, 'Eski Hesap', id)).toMatchObject({
+        outcome: 'replayed',
+        account_id: id,
+      })
+      await newProject(app, user, id)
+    }
+    const listed = await myAccounts(app, user.token)
+    expect(listed.map((a) => a.account_id).toSorted()).toEqual(ids.toSorted())
+    expect(listed.map((a) => a.account_role)).toEqual(ids.map(() => 'owner'))
+    expect(await myProjects(app, user.token)).toHaveLength(ids.length)
     expect((await accountCreate(app, user.token)).outcome).toBe('limit_reached')
     expect(await count('account where created_by = $1', [user.id])).toBe(ACCOUNTS_PER_USER + 2)
   })
@@ -424,7 +452,7 @@ describe('app_project_create', () => {
       outcome: 'not_found',
       ...NULL_PROJECT,
     })
-    const paused = await newAccount(app, owner1)
+    const paused = await accountRow(owner, owner1.id)
     for (const status of ['suspended', 'closed'] as const) {
       await setAccountStatus(owner, paused, status)
       expect(await projectCreate(app, owner1.token, paused)).toEqual({
@@ -493,7 +521,7 @@ describe('app_project_create', () => {
       outcome: 'code_taken',
       ...NULL_PROJECT,
     })
-    const elsewhere = await newAccount(app, owner1)
+    const elsewhere = await accountRow(owner, owner1.id)
     expect((await projectCreate(app, owner1.token, elsewhere, { code: 'TAKEN' })).outcome).toBe(
       'created',
     )
@@ -526,7 +554,7 @@ describe('app_project_create', () => {
       ...NULL_PROJECT,
     })
 
-    const busy = await newAccount(app, user)
+    const busy = await accountRow(owner, user.id)
     const room = 3
     await fillProjects(user, busy, PROJECTS_PER_ACCOUNT - room)
     const outcomes = await parallel(room + 5, (client) =>
@@ -640,7 +668,7 @@ describe('app_project_create', () => {
 })
 
 describe('the creation functions run only in READ COMMITTED (cap count under the lock)', () => {
-  // The reviewer's reproduction: at the cap minus 2, 40 parallel calls, each in its own
+  // The reviewer's reproduction: with room left under the cap, 40 parallel calls, each in its own
   // REPEATABLE READ (or SERIALIZABLE) transaction. The row lock is taken after the snapshot, so
   // every count read the old number and all 40 were created. Now every call raises and nothing
   // is written.
@@ -649,12 +677,12 @@ describe('the creation functions run only in READ COMMITTED (cap count under the
   for (const level of ['repeatable read', 'serializable']) {
     it(`app_account_create raises ${READ_COMMITTED_REQUIRED} in ${level}; nothing is created`, async () => {
       const user = await newUserWithSession(app)
-      await fillAccounts(user, ACCOUNTS_PER_USER - 2)
+      await fillAccounts(user, ACCOUNTS_PER_USER - 1)
       const outcomes = await parallel(CALLS, (client) =>
         atLevel(client, level, () => accountCreate(client, user.token)),
       )
       expect(outcomes).toEqual(Array.from({ length: CALLS }, () => READ_COMMITTED_REQUIRED))
-      expect(await count('account where created_by = $1', [user.id])).toBe(ACCOUNTS_PER_USER - 2)
+      expect(await count('account where created_by = $1', [user.id])).toBe(ACCOUNTS_PER_USER - 1)
     })
 
     it(`app_project_create raises ${READ_COMMITTED_REQUIRED} in ${level}; nothing is created`, async () => {
@@ -704,10 +732,12 @@ describe('the creation functions run only in READ COMMITTED (cap count under the
       )
       await client.query('rollback')
       expect(message).toMatch(/read committed/i)
-      expect(await atLevel(client, 'read committed', () => accountCreate(client, user.token))).toBe(
-        'created',
-      )
-      const account = await newAccount(client, user)
+      const account = randomUUID()
+      expect(
+        await atLevel(client, 'read committed', () =>
+          accountCreate(client, user.token, 'Hesap', account),
+        ),
+      ).toBe('created')
       expect(
         await atLevel(client, 'read committed', () => projectCreate(client, user.token, account)),
       ).toBe('created')

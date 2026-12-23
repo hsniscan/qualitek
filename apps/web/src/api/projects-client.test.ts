@@ -16,7 +16,19 @@ describe('projects client', () => {
     const accounts = [account({ projects: [projectSummary()] })]
     const { client } = clientFor({ 'GET /api/projects': ok({ accounts }) })
 
-    expect(await client.list()).toEqual({ ok: true, data: accounts })
+    // A server from before decision 0017 does not say it: then the button is offered as before.
+    expect(await client.list()).toEqual({ ok: true, data: { accounts, canCreateAccount: true } })
+  })
+
+  it.each([true, false])('reads whether an account can be created: %s', async (answer) => {
+    const { client } = clientFor({
+      'GET /api/projects': ok({ canCreateAccount: answer, accounts: [] }),
+    })
+
+    expect(await client.list()).toEqual({
+      ok: true,
+      data: { accounts: [], canCreateAccount: answer },
+    })
   })
 
   it.each([
@@ -27,6 +39,7 @@ describe('projects client', () => {
       { accounts: [account({ projects: [{ id: PROJECT_1 } as never] })] },
     ],
     ['no accounts key', { items: [] }],
+    ['an answer about creating that is no boolean', { accounts: [], canCreateAccount: 'no' }],
   ])('turns %s into unknown_error', async (_name, data) => {
     const { client } = clientFor({ 'GET /api/projects': ok(data) })
 

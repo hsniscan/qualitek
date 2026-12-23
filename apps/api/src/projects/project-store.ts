@@ -1,5 +1,5 @@
-// The four account and project functions of 0008_accounts_projects.sql that run outside a project
-// scope, called with parameterised queries only. Each call is its own autocommit statement on the
+// The account and project functions (0008_accounts_projects.sql, app_account_can_create of 0025) that
+// run outside a project scope, called with parameterised queries only. Each call is its own autocommit statement on the
 // shared pool, never part of a wider transaction: the two creation functions refuse to run outside
 // READ COMMITTED (QK012) and must not join a caller's transaction. A row that breaks a function's
 // contract throws (the request then answers 500), never guessed into a result.
@@ -88,6 +88,8 @@ export interface ProjectStore {
   readonly myAccounts: (tokenHash: Buffer) => Promise<readonly MyAccount[]>
   /** Ordered by name, then id, as the database orders them. Empty for an invalid session. */
   readonly myProjects: (tokenHash: Buffer) => Promise<readonly MyProject[]>
+  /** For the page only: createAccount decides again. False for an invalid session. */
+  readonly canCreateAccount: (tokenHash: Buffer) => Promise<boolean>
 }
 
 /** The pool's query method: enough for autocommit calls, and easy to fake. */
@@ -260,6 +262,15 @@ export function createPgProjectStore(db: Queryable): ProjectStore {
         [tokenHash],
       )
       return rows.map(myProject)
+    },
+
+    canCreateAccount: async (tokenHash) => {
+      const { rows } = await db.query<Row>(
+        'select public.app_account_can_create($1) as can_create',
+        [tokenHash],
+      )
+      const fn = 'app_account_can_create'
+      return reader(fn, single(rows, fn)).flag('can_create')
     },
   }
 }

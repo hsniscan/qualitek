@@ -2,13 +2,15 @@
 // function of the application that takes a session token is asked twice by the same two people:
 // while they own the account, and after their ownership was ended. Afterwards each must get exactly
 // what somebody who never was in the account gets. The list of functions is read from the
-// allowlist: a new app_* function fails the first test until it has a line in MATRIX.
+// allowlist: a new app_* function fails the first test until it has a line in MATRIX. One function
+// is an exception by design (BY_CREATION): what it counts is creating an account, not being in it.
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   accountCreate,
   addProjectMember,
+  canCreateAccount,
   myAccounts,
   myProjectIds,
   myProjects,
@@ -93,6 +95,7 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_account_create: (p, s) => accountCreate(app, p.token, 'Yineleme', s.accountId),
   app_project_create: async (p, s) =>
     (await projectCreate(app, p.token, s.accountId, { name: 'Deneme' })).outcome,
+  app_account_can_create: (p) => canCreateAccount(app, p.token),
   app_my_accounts: (p) => myAccounts(app, p.token),
   app_my_projects: (p) => myProjects(app, p.token),
   app_project_access: async (p, s) => [
@@ -132,6 +135,18 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_invitation_revoke: (p, s) => invitationRevoke(app, p.token, s.shared, s.invitation),
   app_project_invitations: (p, s) => projectInvitations(app, p.token, s.shared),
   app_invitation_accept: senderCounts,
+}
+
+/**
+ * Functions that do not ask who is in an account but who created one, so somebody who created an
+ * account and was taken out of it is not a stranger to them. Each needs a reason, and a test of its
+ * own below. The other rule, that a former owner who created nothing is any project member, holds for
+ * them too.
+ */
+const BY_CREATION: Readonly<Record<string, string>> = {
+  app_account_can_create:
+    'The cap counts the accounts a person created, whether or not they are still in them (decision ' +
+    '0017 §8); otherwise handing accounts over would be a way around it.',
 }
 
 /** Functions that take no session, so the answer is the same for everybody. Each needs a reason. */
@@ -233,10 +248,22 @@ describe('an ended ownership counts in no function', () => {
     )
   })
 
-  it.each(Object.keys(MATRIX))('%s: a former owner in no project is a stranger', (name) => {
-    // Not vacuous: the same question was answered differently while they owned the account.
-    expect(before.gone[name]).not.toEqual(after.stranger[name])
-    expect(after.gone[name]).toEqual(after.stranger[name])
+  it.each(Object.keys(MATRIX).filter((name) => !(name in BY_CREATION)))(
+    '%s: a former owner in no project is a stranger',
+    (name) => {
+      // Not vacuous: the same question was answered differently while they owned the account.
+      expect(before.gone[name]).not.toEqual(after.stranger[name])
+      expect(after.gone[name]).toEqual(after.stranger[name])
+    },
+  )
+
+  it('app_account_can_create: who created the account stays "no" after the end, a stranger is "yes"', () => {
+    expect(Object.keys(BY_CREATION)).toEqual(['app_account_can_create'])
+    const answer = ({ app_account_can_create: can }: Answers): unknown => can
+    expect([before.gone, after.gone].map(answer)).toEqual([false, false])
+    // Owning an account somebody else created takes nothing away, before the end or after it.
+    const others = [before.stayed, after.stayed, after.stranger, after.guest, after.boss]
+    expect(others.map(answer)).toEqual([true, true, true, true, true])
   })
 
   it.each(Object.keys(MATRIX))('%s: a former owner in a project is any project member', (name) => {
