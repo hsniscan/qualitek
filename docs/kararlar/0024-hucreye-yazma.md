@@ -94,9 +94,9 @@ Vurgulu ilk satır Enter ile yazılsaydı "K-01" yazan kişi, liste yetişmişse
 | Yok | Hücre hatalı: "Bu numarada kaynakçı yok ya da size açık değil." Görünmeyen ile olmayan aynı cevabı alır |
 | Birden çok (iki firmanın aynı numaralı WPS'i, 62. karar) | Program seçmez. Kişi hâlâ hücredeyse liste açılır; geçtiyse hücre "2 WPS var, seçin" diye bekler. O sütunda son seçilen, listenin başında durur |
 
-Kaynakçıda bu son hal olmaz: numara projede tek kişiye aittir (proje sahibi, 23 Aralık 2026).
+Kaynakçıda proje numarası tek kişiye aittir (proje sahibi, 23 Aralık 2026). Yazılan metin bir kişinin proje numarası, başka birinin firma numarası olabilir; o zaman iki kişi de gösterilir, program seçmez (karar 0025).
 
-- **Ayrılmış ve aday kaynakçı.** Kural karar 0025'tedir, burada yalnız söylenişi vardır. Aday kaynakçı kaynağa yazılamaz, listede çıkmaz; numarası yazılırsa "T001 aday: kaynakçı numarası verilmeden kaynağa yazılamaz." Ayrılmış kaynakçı listede "Ayrıldı 12.11.2026" etiketiyle durur ve yazılabilir; kaynak tarihi ayrıldığı günden sonraysa hücre **reddedilir**: "K-011 12.11.2026'da ayrıldı, kaynak tarihi 15.11.2026."
+- **Ayrılmış ve aday kaynakçı.** Kural karar 0025'tedir, burada yalnız söylenişi vardır. Aday kaynakçı listede "Aday" etiketiyle durur; kaynağa yazılırsa **uyarı** çıkar, reddedilmez, çünkü test sonucu geç gelebilir: "T001 aday: kaynakçı numarası henüz verilmedi." Ayrılmış kaynakçı listede "Ayrıldı 12.11.2026" etiketiyle durur ve yazılabilir; kaynak tarihi ayrıldığı günden sonraysa hücre **reddedilir**: "K-011 12.11.2026'da ayrıldı, kaynak tarihi 15.11.2026."
   - Hata, **son yazılan** hücrede çıkar: önce kaynakçı sonra tarih yazıldıysa tarihte. Yeni satırda ikisi birden gittiği için ikisi de işaretlenir.
   - Kaynak tarihi boşken ayrılmış kaynakçı yazılır; tarih yazılınca sorulur.
   - 0025'in hatası alanın yerini, kodu ve iletideki değerleri (numara, gün) taşımalıdır; gün kişiye kapalıysa yalnız "bu kaynakçı kaynak tarihinde çalışmıyordu" yazar.
@@ -246,7 +246,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 
 **İzometrisi ya da spool'u olmayan kaynak.** Hücreye yazılan numara bulunamazsa:
 
-- Kişinin o türü açma yetkisi varsa listenin sonunda "ISO-1013 izometrisini aç" durur. Küçük bir pencere yalnız **zorunlu** alanları sorar (numara dolu gelir; izometride revizyon), kaydeder ve hücre o kayda bağlanır. İmleç kaldığı yere döner. Kaynakçıda bu düğme yoktur: numarayı işveren verir (karar 0025).
+- Kişinin o türü açma yetkisi varsa listenin sonunda "ISO-1013 izometrisini aç" durur. Küçük bir pencere yalnız **zorunlu** alanları sorar (numara dolu gelir; izometride revizyon), kaydeder ve hücre o kayda bağlanır. İmleç kaldığı yere döner. Kaynakçıda düğme "Atölye A'nın 014'ü olarak ekle" der ve geçici numarayla açar; proje numarasını ana firmanın kaynak mühendisi verir (karar 0025).
 - Yetkisi yoksa: "ISO-1013 yok ya da size açık değil." Satır taslak kalır.
 - İzometri **kendi işlemidir**, kaynakla aynı istekte açılmaz: yanlış girilen kaynağı geri alan kişi izometriyi silmek istemez. Toplu rota da tek türlüdür.
 - Spool'da aynısı; izometrisi satırdan dolu gelir. Sormadan açılan kayıt yoktur: "ISO-1013" yerine "ISO-1031" yazan kişi hayalet izometri açardı.
@@ -323,8 +323,8 @@ Eski sürümle kurulmuş projede `show` yoktur: kaynakçı sicil numarasıyla g�
 
 | Soru | Cevap | Nerede |
 | --- | --- | --- |
-| Kaynakçı numarası tek kişiye mi ait | Evet, projede eşsizdir; numarayı işveren verir. Aday kaynakçı deneme numarası (T001) taşır, geçince kaynakçı numarası alır | §3; kuralı karar 0025 |
-| Ayrılmış ya da aday kaynakçı yazılırsa | Ayrılmış yazılabilir, ama kaynak tarihi ayrılma tarihinden sonra olamaz: ret. Aday yazılamaz | §3; kuralı karar 0025 |
+| Kaynakçı numarası tek kişiye mi ait | Evet, projede eşsizdir; numarayı ana firmanın kaynak mühendisi verir. Aday kaynakçı deneme numarası (T001) taşır, geçince kaynakçı numarası alır | §3; kuralı karar 0025 |
+| Ayrılmış ya da aday kaynakçı yazılırsa | Ayrılmış yazılabilir, ama kaynak tarihi ayrılma tarihinden sonra olamaz: ret. Aday yazılır, uyarı çıkar (varsayılan, cevap bekliyor) | §3; kuralı karar 0025 |
 | Çap nasıl yazılır | `3/4` diye yazılabilir, kayda 0,75 geçer. `3/8` ayrıca söylenmedi: üç basamak tutulur | §2 |
 
 ## Bekleyen sorular
