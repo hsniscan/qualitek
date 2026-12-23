@@ -235,8 +235,9 @@ describe('what is written', () => {
 
   it('a tab nobody can get is such a fault: which one and why, once', async () => {
     const definition = sampleDefinition()
-    const modules = { [SAMPLE_AREA]: { menu: ['no_view', 'odd_view'], label: {}, order: 1 } }
-    const views = { odd_view: { type: 'Bir Yazı', module: SAMPLE_AREA } }
+    const NAME = { tr: 'Gizli Ad', en: 'Secret name' }
+    const modules = { [SAMPLE_AREA]: { menu: ['no_view', 'odd_view'], label: NAME, order: 1 } }
+    const views = { odd_view: { type: 'Bir Yazı', module: SAMPLE_AREA, label: NAME } }
     const { read, tx, lines } = fixture({ ...definition, modules, views })
     await read(tx, scopeOf())
     await read(tx, scopeOf({ roleKeys: [] }))

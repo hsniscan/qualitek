@@ -42,6 +42,7 @@ import {
   sampleDefinition,
   sampleRole,
 } from '../test-support/sample-definition.ts'
+import { TEST_CATALOG } from '../test-support/packages.ts'
 import { pageOf, type Page } from '../test-support/web-page.ts'
 import { FAILURE_ANSWERS, OUTCOMES, type Failure } from './outcomes.ts'
 import { CLOSED_PREVIEW_STATES, createPgPeopleStore, type Queryable } from './people-store.ts'
@@ -202,6 +203,8 @@ describe('answers the page can read', () => {
       top: { version: '1.0.0', kind: 'discipline', label: LABEL },
       base: { version: '1.0.0', kind: 'discipline', label: LABEL },
     }
+    // The other way round than by id: the order of the catalog has to be what is seen.
+    const catalog = { ...TEST_CATALOG, order: ['top', 'middle', 'base'] }
     const area = (of: string, order: number): object => ({
       ...{ label: LABEL, package: of, order },
       menu: [`${of}_grid`],
@@ -229,25 +232,26 @@ describe('answers the page can read', () => {
         { when: /^select document from definition_version/, rows: [{ document: definition }] },
       ],
       scope: { accountRole: null, ...scope },
+      packages: { catalog },
     })
     const shown = (id: string, of: string): object => ({
       ...{ id, discipline: of, label: LABEL },
       views: [{ id: `${of}_grid`, type: 'grid', label: LABEL }],
     })
 
-    // The lines of work stand as the packages of the project do: base before top, by the catalog.
+    // The lines of work stand as the packages of the project do: top before base, by the catalog.
     const owner = await page(ask({ accountRole: 'owner' })).project(PROJECT)
     expect(owner.ok ? owner.data.project.packages.map(({ id }) => id) : owner).toEqual([
-      'base',
       'top',
+      'base',
     ])
     expect(owner).toMatchObject({
       ok: true,
       data: {
         menu: {
           disciplines: [
-            { id: 'base', label: LABEL },
             { id: 'top', label: LABEL },
+            { id: 'base', label: LABEL },
           ],
           modules: [shown('area_a', 'top'), shown('closed_area', 'base')],
         },
@@ -275,6 +279,21 @@ describe('answers the page can read', () => {
       ok: true,
       data: { project: { status: 'archived' }, menu },
     })
+    // A name the page could not read takes its module out, not the page down.
+    const { modules, ...parts } = definition
+    const nameless = {
+      ...parts,
+      modules: { ...modules, closed_area: { ...modules.closed_area, label: null } },
+    }
+    const damaged = ask({ accountRole: 'owner' })
+    const left = await page({
+      ...damaged,
+      answers: [
+        { when: /^select document from definition_version/, rows: [{ document: nameless }] },
+        ...(damaged.answers ?? []),
+      ],
+    }).project(PROJECT)
+    expect(left.ok ? left.data.menu : left).toEqual(menu)
     // Somebody without a role gets an empty menu; a project without packages none.
     const nobody = await page(ask({ roleKeys: [] })).project(PROJECT)
     expect(nobody.ok ? nobody.data.menu : nobody).toEqual({ disciplines: [], modules: [] })
