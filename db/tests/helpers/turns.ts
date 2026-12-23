@@ -20,7 +20,7 @@ export async function eventually<T>(
   throw new Error(`never: ${what}`)
 }
 
-/** The one function of 0022 the application role may run: which key a project's turn has. */
+/** The one function of 0023 the application role may run: which key a project's turn has. */
 export const TURN_FUNCTIONS: Readonly<Record<string, string>> = {
   app_project_lock_key: 'p_project_id uuid',
 }
