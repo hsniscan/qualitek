@@ -24,6 +24,9 @@ function Icon({ path }: { readonly path: string }): ReactElement {
 /** Something new. */
 export const PlusIcon = (): ReactElement => <Icon path="M12 5v14M5 12h14" />
 
+/** Less of it. */
+export const MinusIcon = (): ReactElement => <Icon path="M5 12h14" />
+
 /** The row leads to a page. */
 export const ChevronRightIcon = (): ReactElement => <Icon path="M9 5l7 7-7 7" />
 

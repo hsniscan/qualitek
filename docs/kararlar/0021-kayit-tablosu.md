@@ -1,6 +1,6 @@
 # 0021: Kayıt tablosu
 
-Durum: **proje sahibi ekranı onayladı, tasarım denetiminin bulguları işlendi** (23 Aralık 2026; neyin değiştiği sondaki tabloda). İş 6 (`docs/05`). Kod yok. 6-3 ile 6-6 yalnız başlıktır, her biri kendi tasarımı ve denetimiyle gelir.
+Durum: **proje sahibi ekranı onayladı, tasarım denetiminin bulguları işlendi** (23 Aralık 2026; neyin değiştiği sondaki tabloda). İş 6 (`docs/05`). 6-1b kodlandı (23 Aralık 2026; ölçümler ve tasarımdan ayrıldığı yerler sondaki "6-1b'nin notları" bölümünde). 6-3 ile 6-6 yalnız başlıktır, her biri kendi tasarımı ve denetimiyle gelir.
 
 ## Bağlam
 
@@ -14,7 +14,7 @@ Okuma yolu karar 0019'dadır (rota 1, 2, 4) ve burada yinelenmez. Bu karar onun 
 - Gözle muayene ve bütün NDT yöntemleri ayrıntılı sütunlarla görünür. "Sayfaya sığmak zorunda değil, kaydırma rahat olduğu sürece problem değil."
 - Tabloda toplam tamir boyu yazar; hataların dökümü satırın altında açılır. Reddedilen kaynağa tamir, kesme ya da yeniden kaynak satırını yetkili kişi açar. Alanları, hakkı ve numarası karar 0022'dedir (taslak); bu tasarım yerini bırakır (§2, "Tamir, kesme ve yeniden kaynak satırları").
 - Tamir (R), kesme (C) ve yeniden kaynak (RW) satırı aslının **hemen altında** durur.
-- NDT "Oran" sütunu kaynağın değil, ait olduğu **grubun** oranıdır: yüzde 10, yüz kaynağın onu demektir. Tablo onu "bu kaynak yüzde 10 çekilecek" diye okutmamalıdır. Adı "Grup oranı", yanındaki işaret "Zorunlu"dur (karar 0022 §7); tablo adı tanımdan okur ve kendisi bir şey eklemez.
+- NDT "Oran" sütunu kaynağın değil, ait olduğu **grubun** oranıdır: yüzde 10, yüz kaynağın onu demektir. Tablo onu "bu kaynak yüzde 10 çekilecek" diye okutmamalıdır. Adı "NDT oranı", yanındaki işaret "Zorunlu"dur (karar 0022 §7); tablo adı tanımdan okur ve kendisi bir şey eklemez.
 
 - **Ekranın taslağı onaylandı** ("uygun"): geniş ekran ve telefon. Telefonda aynı tablo; kaynak numarası solda, izometri ve spool altında. Satır yüksekliği resimdeki gibidir (40 piksel); "sık satır" isteyenin seçeneğidir (6-2).
 - NDT sütunlarını raporlardan dolduran hesap **öne alınmaz**, Faz 2'de kalır. Sütunlar yerinde durur, neden boş oldukları başlıkta yazar.
@@ -83,11 +83,10 @@ Okunuşu: olağan makinede kaydırma akıcıdır; yavaş makinede çok hızlı a
 
 1. **Sütunlar da sanaldır.** Yalnız satırları sanal yapmak yavaş makinede açılışı 2,4 saniyeye çıkarıyor.
 2. **Gelmemiş satır tek öğedir**, hücreleri çizilmez. Yavaş işlemcide ortaya atlama 32 ile 42 yerine 13 ile 24 ms.
-3. **Satır öğeleri yeniden kullanılır** (anahtar `satır % havuz`); her kaydırmada öğe silinip kurulmaz.
-   - **Etkin satır havuzun dışındadır** ve kayıt kimliğiyle anahtarlanır; 6-3'te düzenlenen satır da odur. Havuzda kalsaydı odak kaydırınca başka kayda geçerdi: 5. satıra odaklanıp 64 satır kaydırınca odak 69. satırda kaldı (denetçi denedi). Düzenlemede yarım yazılmış değer başka kaynağa giderdi. Kimlikle anahtarlandığı için araya kayıt girip sıra kayınca da doğru kalır.
-   - Tıklanan satır havuzdan çıkarken odağı yeni öğe aynı çizimde alır; çift tıklama ve metin seçimi bozulmaz.
-   - Havuzun boyu sabit değil, görünen satır ve fazlalıktan hesaplanır (yüksek ekranda 64 yetmedi).
-   - Havuzun kazancı gerçek kodda yeniden ölçülür; ölçülür bir kazanç yoksa kaldırılır ve bütün satırlar kimlikle anahtarlanır.
+3. **Satır öğeleri kayıt kimliğiyle anahtarlanır**, öğeler satırdan satıra yeniden kullanılmaz.
+   - Tasarım öğe havuzu (`satır % havuz`) öneriyor, kazancı gerçek kodda ölçülmezse kaldırılsın diyordu. Ölçüldü (ikişer koşu), kazanç yok; havuz kaldırıldı ("6-1b'nin notları").
+   - **Etkin satır** pencereden çıksa da çizili kalır; 6-3'te düzenlenen satır da odur. Havuzda kalsaydı odak kaydırınca başka kayda geçerdi: 5. satıra odaklanıp 64 satır kaydırınca odak 69. satırda kaldı (denetçi denedi). Düzenlemede yarım yazılmış değer başka kaynağa giderdi. Kimlikle anahtarlandığı için araya kayıt girip sıra kayınca da doğru kalır.
+   - Tıklanan satırın öğesi değişmez; çift tıklama ve metin seçimi bozulmaz.
 4. **Pencere adımlı kayar:** görünen satırlardan 8 fazlası, sütunlarda iki yanda 300 piksel fazlası çizilir; sütun penceresi dörderli adımlarla değişir ki her birkaç pikselde bütün satırlar yeniden çizilmesin.
 5. Yetişilemeyen yerde beyaz boşluk değil **boş satır çizgileri** görünür: gövdenin zemini satır ve sütun çizgileridir (CSS). Prototipte yoktu, 6-1b ekler ve ekran görüntüsüyle sınar.
 6. **Dondurma satır içinde `position: sticky` iledir.** Dondurulan bölümü ayrı bir gövdede tutmak da denendi: olağan hızda farkı yok, yavaş işlemcide 12.000 piksel/sn'de daha akıcı (satırsız görülen kare yüzde 52 ile 83 yerine 21 ile 34). Seçilmedi, çünkü bir satırın hücreleri iki ayrı yere bölünür ve ekran okuyucu "satır"ı kaybeder.
@@ -98,11 +97,16 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 
 | Yer | İçerik |
 | --- | --- |
-| `grid/layout.ts` | Saf: pencere, sütun yerleri, üst başlık parçaları, açılan bölümlerin yüksekliği |
-| `grid/rows.ts` | Saf: sayfa belleği ve sıradaki isteğin hangisi olduğu |
-| `grid/use-rows.ts` | İstekleri yürüten kanca |
+| `grid/types.ts` | Görünümün ve satırın biçimi (§4); 6-1c-1 cevabı buna okur |
+| `grid/layout.ts` | Saf: pencere, sütun yerleri, üst başlık parçaları, satırın yeri (`rowTop`) |
+| `grid/pages.ts` | Saf: sayfa belleği ve sıradaki isteğin hangisi olduğu |
+| `grid/row-store.ts` | İstekleri yürüten bellek; React bilmez |
 | `grid/keys.ts` | Saf: tuş ve etkin hücreden yeni etkin hücre |
-| `grid/Grid.tsx`, `Head.tsx`, `Row.tsx`, `cells/` | Çizim; tip başına bir hücre bileşeni |
+| `grid/cell-value.ts` | Saf: ham değerden hücrenin hali ve metni, tipe göre |
+| `grid/use-active-cell.ts`, `use-viewport.ts`, `use-row-height.ts` | Etkin hücre (kayıt kimliğiyle), pencere, satır yüksekliği |
+| `grid/GridPanel.tsx`, `Grid.tsx`, `GridHead.tsx`, `GridRowView.tsx`, `CellContent.tsx`, `StatusRow.tsx`, `ColumnJump.tsx`, `LaterNote.tsx` | Çizim; sayfa yalnız `GridPanel` kullanır |
+| `styles/grid.css`, `messages-grid.ts` | Görünüş ve metinler |
+| `apps/web/bench/grid/`, `bench/grid/run.ts` | Deneme sayfası (siteye girmez) ve onu gerçek Chrome'da sınayan, ölçen betik |
 | `grid/filters/` | Süzgeç kutuları (6-1c-2) |
 | `modules/GridView.tsx` | Görünümün sayfası: araç çubuğu, tablo, durum satırı |
 
@@ -228,10 +232,10 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
   "id": "weld_log_grid", "stamp": "<görüş damgası>", "recordType": "weld", "label": { "tr": "…" }, "edit": "inline",
   "columns": [
     { "path": "weld_no", "label": { "tr": "Kaynak no" }, "name": { "tr": "Kaynak no" }, "type": "text", "frozen": true, "sort": true, "filter": true },
-    { "path": "rt.requirement_percent", "top": { "id": "ndt.rt", "label": { "tr": "RT" } }, "label": { "tr": "Grup oranı" }, "name": { "tr": "RT, Grup oranı" }, "type": "number", "unit": "%", "summary": true },
+    { "path": "rt.requirement_percent", "top": { "id": "ndt.rt", "label": { "tr": "RT" } }, "label": { "tr": "NDT oranı" }, "name": { "tr": "RT, NDT oranı" }, "type": "number", "unit": "%", "summary": true },
     { "path": "rt.result", "top": { "id": "ndt.rt", "label": { "tr": "RT" } }, "label": { "tr": "Sonuç" }, "name": { "tr": "RT, Sonuç" }, "type": "choice", "list": "results", "summary": true, "later": "computed" }
   ],
-  "lists": { "results": [{ "id": "acc", "label": { "tr": "Kabul" }, "active": true }] },
+  "lists": { "results": [{ "id": "acc", "label": { "tr": "Kabul" }, "color": "green", "active": true }] },
   "filters": ["company", "area"], "saved": [{ "id": "welded", "label": { "tr": "Kaynatılanlar" } }], "sort": [{ "path": "iso" }],
   "waits": null
 }
@@ -241,7 +245,7 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
 - `label` tablo başlığında, `name` tek başına anıldığı her yerde yazar (ekran okuyucu, durum satırı, "Sütuna git", süzgeç). `summary` yalnız daraltılmış açılan grupta yazılır: daraltılmışken görünen sütun `true`, öteki `false` taşır.
 - Gizli sütun listede **yoktur**; altında görünen sütun kalmayan üst başlık da çıkmaz. Kaç sütunun gizlendiği söylenmez.
 - Süzgeç ve sıralama `queryPath` ile sorulur; `saved_filters` içinde kapalı alan geçen öğe hiç gönderilmez (adı bile gizli alanı anlatabilir: "RT bekleyenler").
-- `lists` yalnız görünen sütunların listelerini taşır.
+- `lists` yalnız görünen sütunların listelerini taşır. Seçeneğin tanımdaki `color` değeri varsa o da gider: "Kabul" ve "Ret" etiketinin rengi oradan gelir, ekran seçenek kimliğine bakmaz. Bilinen renkler `green`, `red`, `yellow`, `orange`, `amber`, `gray`; başkası renksiz yazılır.
 
 **Henüz çalışmayan parçalar.** Faz 1'de üç parça yoktur: hesaplanan ve toplanan değerler, muayene adımları, kurallar. Motor bunları **tanımın kendisinden** anlar; kodda bölüm ya da tür adı yazılmaz ve tanıma bayrak eklenmez (bayrak, program ilerleyince kurulu projelerde yanlış kalırdı). Neyin çalıştığını motordaki tek liste söyler: `RUNS = { computed: false, steps: false, rules: false }` (`libs/engine/src/access/readiness.ts`). Faz 2'nin her parçası kendi satırını açar ve aşağıdaki uyarılar kendiliğinden kalkar.
 
@@ -263,7 +267,7 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
 | Boş | Boş (karar 0015 §5) | "boş" |
 | Bu satırda kapalı (`closed`; değer boşken de aynı) | Soluk "Kapalı" ve taralı zemin | "görmeye yetkiniz yok" |
 | Bağın kapalı bölümü (`hasHidden`, `hiddenSlots`) | Görünenler, sonra soluk "+ kapalı kayıt"; sıralı yerde "Kapalı" | "görmeye yetkiniz olmayan kayıt" |
-| Başka firmanın kişisi (`other`) | "Başka firmadan bir kişi" | Aynı |
+| Başka firmanın kişisi (`other`) | "Başka taraftan bir kişi" | Aynı |
 | Henüz gelmedi | Boş çizgi, hücre yok | "yükleniyor" |
 
 **`can`** (5-4b): satırın ve hücrenin yazılabilirliği cevaptan okunur (`can.writable`, `writableSets`). 6-1 salt okunurdur ve **çalışmayan hiçbir şey çizmez**: "Yeni kayıt" düğmesi, satır kutusu ve düzenlenir görünen hücre yoktur; her biri kendi parçasıyla gelir (karar 0017 §7).
@@ -348,14 +352,15 @@ Her parça kendi dalında biter. "Sıkı": yetki ya da veri; tasarım, tarafsız
 - [ ] Yer adları (`welders[0]`), grup öğesi ve `summary` ile yazılan grup doğru `top`, `label`, `name` ve `summary` verir.
 
 **6-1b**
-- [ ] 100.000 satır ve 93 sütunda ölçü betiği depoda koşar (`bench/grid/`): ilk çizim, ortaya atlama, dört hızda satırsız ve **bekleyen** satır payı.
-- [ ] 400 ms'lik cevapla 3.000 piksel/sn kaydırmada bekleyen satır payı yüzde 5'in altındadır; kaydırırken aynı anda tek liste isteği yürür; ortaya atlamada aradaki sayfalar istenmez.
-- [ ] **Etkin satır:** odaklanıp 200 satır kaydırınca odak aynı kayıttadır; araya kayıt girip sırası kayınca da; dönünce yerindedir.
-- [ ] Dondurulmuş sütunlar yana, başlık aşağı kaydırmada yerinde kalır; üst başlığın adı, kapladığı sütunlardan biri görünürken okunur.
-- [ ] §5 tuş tablosunun her satırı; "Sütuna git" yalnız klavyeyle.
-- [ ] 844×390 ve 720×450 pencerede en az altı satır görünür ve sayfa kayar; 390 pikselde dondurulmuş bölüm birleşir; 320 pikselde sayfa yana kaymaz.
-- [ ] Ekran okuyucu ağacında her hücrenin sütun adı "üst, alt" biçimindedir (NVDA ile bir kez elle dinlenir). Firefox'ta 100.000 satırın sonuna inilir.
-- [ ] Kodda alan, tür ya da paket kimliği geçmez (`rule-one.test.ts`).
+- [x] 100.000 satır ve 93 sütunda ölçü betiği depoda koşar (`bench/grid/`): ilk çizim, ortaya atlama, dört hızda satırsız ve **bekleyen** satır payı.
+- [x] 400 ms'lik cevapla 3.000 piksel/sn kaydırmada bekleyen satır payı yüzde 5'in altındadır; kaydırırken aynı anda tek liste isteği yürür; ortaya atlamada aradaki sayfalar istenmez.
+- [x] **Etkin satır:** odaklanıp 200 satır kaydırınca odak aynı kayıttadır; araya kayıt girip sırası kayınca da; dönünce yerindedir.
+- [x] Dondurulmuş sütunlar yana, başlık aşağı kaydırmada yerinde kalır; üst başlığın adı, kapladığı sütunlardan biri görünürken okunur.
+- [x] §5 tuş tablosunun her satırı; "Sütuna git" yalnız klavyeyle.
+- [x] 844×390 ve 720×450 pencerede en az altı satır görünür ve sayfa kayar; 390 pikselde dondurulmuş bölüm birleşir; 320 pikselde sayfa yana kaymaz.
+- [x] Ekran okuyucu ağacında her hücrenin sütun adı "üst, alt" biçimindedir.
+- [ ] NVDA ile bir kez elle dinlenir; Firefox'ta 100.000 satırın sonuna inilir. İkisi de geliştirme makinesinde kurulu değildi, 6-1c-1'e kaldı.
+- [x] Kodda alan, tür ya da paket kimliği geçmez (`rule-one.test.ts`).
 
 **6-1c-1**
 - [ ] Otuz kayıt tablosunun hepsi açılır; adıma bakan tablo ve kural tablosu uyarısını satır varken de taşır; `later` sütunu nedenini söyler.
@@ -481,3 +486,35 @@ Açık soru yoktur.
 | D7 | §2, §3 | "Aslı: W04", "Okunma: 12.41" |
 
 Katılmadığımız bulgu yoktur. O2'ye bir ek yapıldı: kurulu projeler eski tanımla kaldığı için yalnız şemaya `id` eklemek yetmezdi.
+
+## 6-1b'nin notları
+
+`node bench/grid/run.ts` derlenmiş deneme sayfasını bu bilgisayarın Chrome'unda açar: önce sınar (odak, araya kayıt girmesi, son satır, "Sütuna git", ekran okuyucu ağacı, dört dar ya da alçak pencere), sonra ölçer. Koşul: 100.000 satır, 93 sütun, 1440×900, cevap 400 ms. Makine o gün başka işlerle de doluydu; aralık varsa en iyi ve en kötü koşudur.
+
+| Ölçü | Olağan | İşlemci dört kat yavaş |
+| --- | --- | --- |
+| Aşağı 1.600 ve 3.000 piksel/sn, 25'er sn: bekleyen / çizilmemiş satır | %0 / %0 | %0 / %0 |
+| 3.000'de karelerin yüzde 95'i (sınır 17 ve 50 ms) | 8 ile 15 ms | 37 ile 56 ms; makine çok doluyken 90 |
+| Aşağı 6.000 piksel/sn, 10 sn: bekleyen / çizilmemiş satır | %0 / %0 | %0 / %9 (dolu makinede %49) |
+| Aşağı 12.000 piksel/sn, 5 sn: aynı | %72 ile 77 / %0 | %69 ile 86 / %5 ile 24 |
+| Yana 2.000 ve 5.000 piksel/sn: boşluk görülen kare | %0 | %0 ile 15 (dolu makinede %31) |
+| Ortaya atlama, 500.000 piksel: çizilene kadar | 7 ile 11 ms | 20 ile 27 ms |
+| Sayfa açılışından ilk satırlara (cevap beklemeden) | 219 ile 270 ms | ölçülmedi |
+
+Ortaya atlamada yalnız o yerin ve sonrakinin sayfası istenir. Yavaş işlemcideki süre sınıra yakındır; 6-1c-1 gerçek satırla yeniden ölçer.
+
+Sayfa açılışı bütün programın yüklenmesidir; prototipin 28 ms'si yalnız tablonun çizimiydi, ikisi karşılaştırılmaz.
+
+**Havuz ölçümü.** Aynı kod havuzlu ve havuzsuz (85 sütunla), sırayla ikişer koşu; aşağı 3.000 piksel/sn'de karelerin yüzde 95'i: 8,2 ve 8,3 ms (havuzlu), 8,2 ve 8,2 ms (havuzsuz); işlemci dört kat yavaşken 38,3 ve 31,4 ms (havuzlu), 31,7 ve 31,3 ms (havuzsuz). Kazanç yok.
+
+**Tasarımdan ayrıldığı yerler:**
+
+- Havuz kaldırıldı (§1, 3. kural bunu öngörüyordu).
+- Sayılar sağa hizalıdır (`docs/07`); onaylı resimde sola yaslıydı. Birim hücrede yazar ("34 mm"), resimdeki gibi.
+- 12 harfe kadar olan başlık bölünmez, uzunu iki satıra sarar.
+- Tip başına ayrı hücre bileşeni yoktur: değeri okuyan işlev (`cell-value.ts`) tiplere, çizen bileşen hallere (boş, kapalı, etiket, metin) göre ayrılır. Düzenleyiciler 6-3'te yanına gelir.
+- Kayıt okunmadan önce beyaz sayfa değil boş satır çizgileri durur.
+- Bir bakışta en çok 12 liste isteği gider: sunucu aynı kaydı sürekli iki sayfada verirse ekran durmadan istemez; kalan satırlar kişi kaydırınca yeniden istenir.
+- Onaylı resimdeki tamir satırları, "3 hata" bağlantısı, arama, süzgeçler ve "Sütunlar" düğmesi kendi parçalarındadır (6c, 6-1c-2, 6-2).
+
+**Bilinen:** saniyede 12.000 pikselin (300 satır) sürdüğü kaydırmada satırlar yetişmez, yerlerinde boş çizgiler görünür ve kaydırma durunca dolar: 100'er satırlık sayfa 400 ms'de bir gelince saniyede en çok 250 satır okunur. Beklenen olağan kaydırma bunun dörtte birinin altındadır.

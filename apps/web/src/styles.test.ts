@@ -519,4 +519,13 @@ describe('settings of the person', () => {
   it('gives touch screens taller controls', () => {
     expect(tokens).toMatch(/@media \(pointer: coarse\) \{\s*:root \{\s*--control-height: 44px/)
   })
+
+  // What it looks like is tried in a browser (bench/grid/run.ts); this keeps the two rules from
+  // being tidied away (decision 0021, section 2).
+  it('keeps six rows of a record table in a low window, and lets the page go on under it', () => {
+    const scroller = read('styles/grid.css').split('.grid-scroller {')[1]?.split('}')[0]
+    expect(scroller).toMatch(/min-height: calc\(var\(--grid-head\) \+ 6 \* var\(--grid-row\)/)
+    expect(scroller).toContain('overscroll-behavior-x: contain')
+    expect(scroller).not.toMatch(/overscroll-behavior(?:-y)?:/)
+  })
 })

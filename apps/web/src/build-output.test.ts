@@ -91,4 +91,11 @@ describe('production build', () => {
     for (const address of addresses) expect(address).toMatch(/^\/(?!\/)/)
     expect(styles()).not.toMatch(/@import|https?:/)
   })
+
+  it('leaves the trial page of the record table out (apps/web/bench)', () => {
+    expect(named(/\.html$/)).toEqual(['index.html'])
+    const scripts = named(/\.js$/).map(text).join('\n')
+    expect(scripts).toContain(messages.tr.app_running)
+    expect(scripts).not.toContain('gridTrial')
+  })
 })

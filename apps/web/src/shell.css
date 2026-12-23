@@ -9,6 +9,7 @@
 @import './styles/menu.css';
 @import './styles/popover.css';
 @import './styles/modules.css';
+@import './styles/grid.css';
 
 /* ---- Narrow screen first: a row on top stands for the menu ---- */
 .app-shell {
