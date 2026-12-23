@@ -146,13 +146,10 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
     "record_type": "ndt_rule",
     "label": { "tr": "ASME B31.3 (2022)" },
     "note": { "tr": "Başlangıç içindir; projenin şartnamesi önce gelir." },
-    "choices": {
-      "volumetric": { "label": { "tr": "Hacimsel muayene" }, "field": "method", "options": ["rt", "ut", "paut"], "default": "rt" }
-    },
     "items": [
       { "id": "normal_butt",
         "values": { "service_classes": ["b313_normal"], "weld_types": ["bw", "gw"],
-                    "method": { "choice": "volumetric" }, "percent": 5,
+                    "method": "rt", "percent": 5,
                     "note": "ASME B31.3-2022, 341.4.1" } }
     ],
     "open_points": [
@@ -162,7 +159,7 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
 }
 ```
 
-- **Hacimsel yöntem sorulur.** Standartlar "RT ya da UT" der, kural tek yöntem taşır: kalıp eklenirken kişi RT, UT ya da PAUT'tan hangisini kullandığını bir kez seçer. Yüzey muayenesi sorulmaz, MT/PT programda zaten tek yöntemdir.
+- **Yöntem sorulmaz.** Standartların "RT ya da UT" sözü programın varsayılanıyla aynıdır: RT, UT ve PAUT birbirinin yerine geçer (karar 0022 §7). Hacimsel satırlar RT olarak yazılır, hangisi yapılırsa gereği karşılar. Yerine geçmeyi kapatan ve UT ya da PAUT isteyen proje satırın yöntemini sayfada değiştirir. MT/PT zaten tek yöntemdir.
 - **VT satırı kalıpta yoktur:** kaynağın VT oranı %100 varsayılanla gelir. Daha azını isteyen proje sayfaya bir VT kuralı ekler.
 - **`open_points`** eklenmeyen satırlardır: pencerede ve kural sayfasında "standarttan bakılacak" diye görünür. Oran uydurulmaz, %0 da yazılmaz: karşılığı olmayan kaynak "Kuralı olmayan kaynaklar" süzgecinde kalır.
 - Aynı nedenle %0 satırları yalnız standardın ek NDT istemediği doğrulanmış yerlerde vardır. %0 "muayene istenmiyor", boş "kural yok" demektir.
@@ -171,7 +168,7 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
 
 ### 3. Kalıptan ekleme
 
-"NDT kuralları" sayfasında **"Kalıptan ekle"**: standart seçilir, yöntemler sorulur, eklenecek satırlar işaretli olarak listelenir, kişi istemediğinin işaretini kaldırır, "Ekle" der.
+"NDT kuralları" sayfasında **"Kalıptan ekle"**: standart seçilir, eklenecek satırlar işaretli olarak listelenir, kişi istemediğinin işaretini kaldırır, "Ekle" der.
 
 - Satırlar **olağan kayıtlardır.** Sonra hücrede değiştirilir, silinir, geri getirilir, yenisi elle eklenir; hiçbiri kilitli değildir.
 - Ekleme olağan yazıcıdan geçer (`POST /records/:type/presets/:id/apply`): `create` yetkisi, aynı alan denetimleri, kalıp için ayrıcalık yok. Bütün satırlar **tek işlemdir** ve tek adımda geri alınır; biri hatalıysa hiçbiri yazılmaz. `requestId` ile çift basış ikinci takımı eklemez.
@@ -267,6 +264,5 @@ Yetki ve bütünlükle ilgili her cümlenin ölçütü; her biri bir testle ve b
 ## Bilinen sınırlar
 
 - Oranlar ikincil kaynaklardan derlendi; B31.1 ve B31.3 bölümü standardın kendisiyle karşılaştırılmadı.
-- Bir projede hem RT hem UT kullanılıyorsa kural birine yazılır; ötekiyle çekilen, raporda "yerine" işaretlenirse sayılır (karar 0022 §7).
 - Kaynakçı başına en az bir örnek alınması, ret çıkınca iki ek kaynak çekilmesi gibi örnekleme koşulları kuralda yoktur. Her iki standart ailesinde de vardır; ayrı bir iştir.
 - Hizmet sınıfı kaynakta boşsa hiçbir kalıp satırı uymaz; kaynak "Kuralı olmayan" listesinde çıkar.
