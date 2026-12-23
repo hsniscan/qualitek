@@ -611,7 +611,7 @@ const median = (values: readonly number[]): number => {
   return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN
 }
 
-// The caps (3 accounts, 10 projects) bound what one user creates, not what they see: other firms'
+// The caps (1 account, 10 projects) bound what one user creates, not what they see: other firms'
 // accounts and projects come on top. The second size keeps the old, much larger list measured.
 describe.each([
   // What one person can create; then far more, which is what other accounts can share with them.

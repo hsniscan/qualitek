@@ -65,7 +65,7 @@ test('a new person opens a company account and a project, and undoes and repeats
   })
 
   await test.step('no second company account, and the pages say why', async () => {
-    const reason = 'Bir kişi bir firma hesabı açabilir.'
+    const reason = 'Bir kişi en çok bir firma hesabı açabilir'
     await expect(page.getByText(reason)).toBeVisible()
     await expect(link(page, 'Firma hesabı oluştur')).toBeHidden()
     await page.goto('/accounts/new')

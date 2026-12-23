@@ -191,13 +191,13 @@ describe('wording for company accounts and projects', () => {
   it.each([
     [
       'account_limit_reached',
-      'Bir kişi bir firma hesabı açabilir. İkinci bir şirketiniz varsa hesabını biz açarız; bize yazın. Başka bir firma hesabının projesine davetle katılırsınız.',
-      'A person can create one company account. If you have a second business, we open its account for you; write to us. You join the projects of another company account by invitation.',
+      'Bir kişi en çok bir firma hesabı açabilir; daha önce açtığınız hesap, artık içinde olmasanız da sayılır. Yeni bir hesap gerekiyorsa, örneğin ikinci bir şirketiniz için, biz açarız; bize yazın. Başka bir firma hesabının projesine davetle katılırsınız.',
+      'A person can create only one company account; the one you created before counts even if you are no longer in it. If you need a new one, for a second business for example, we open it for you; write to us. You join the projects of another company account by invitation.',
     ],
     [
-      'account_limit_used',
-      'Bir kişi bir firma hesabı açabilir; daha önce açtığınız hesap, artık içinde olmasanız da sayılır. Yeni bir hesap gerekiyorsa bize yazın. Başka bir firma hesabının projesine davetle katılırsınız.',
-      'A person can create one company account; the one you created before counts even if you are no longer in it. If you need a new account, write to us. You join the projects of another company account by invitation.',
+      'account_limit_note',
+      'Bir kişi en çok bir firma hesabı açabilir; yenisi gerekiyorsa bize yazın.',
+      'A person can create only one company account; if you need a new one, write to us.',
     ],
     [
       'account_limit_title',

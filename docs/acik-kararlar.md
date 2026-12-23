@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an altı açık karar var; hepsi roller ve yetkilerle ilgili. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an yedi açık karar var: altısı roller ve yetkilerle, biri iletişim adresiyle ilgili. Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Roller ve yetkiler
 
@@ -46,6 +46,14 @@ Bilgi olsun diye, karar istemeyen dört şey:
 - Hazır on bir rolün dokuzu şimdilik kaldırılamaz, çünkü muayene adımlarında görevliler ya da projeyi yöneten tek roldür. Adları ve yetkileri değiştirilebilir; kullanmadığınız rolü kimseye vermemeniz yeter.
 - Bir projede roller ilk kez değiştirildikten sonra o projenin paket kurulumu geri alınamaz; ekran bunu önceden söyler.
 - Bu işten sonra hazır paketlerin yeni sürümü çıkar. Bugünkü deneme projeleriniz eski kurallarla kalır; yenilerini denemek için yeni bir proje açmanız gerekir.
+
+## İletişim adresi
+
+7. **İkinci firma hesabı ve destek için ekranda hangi e-posta adresi yazsın?** Bir kişi en çok bir firma hesabı açabilir; ikincisi gerekenlere program "biz açarız; bize yazın" der, ama bugün yazılacak adresi göstermez.
+   - A: Şirketin alan adıyla ayrı bir destek adresi (örneğin `destek@...`). Birden çok kişi okuyabilir, kişi değişse de adres kalır; önce açılması gerekir.
+   - B: Şimdilik sizin adresiniz. Hemen hazırdır, ama ekranda herkese görünür ve sonra değişmesi gerekir.
+   - Önerim: A.
+   - Beklemenin bedeli: bugün yok, programın yazımı durmaz. En geç ilk gerçek kullanıcıdan önce gerekir.
 
 ## Ertelenenler (şimdi karar beklenmiyor)
 

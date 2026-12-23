@@ -214,27 +214,36 @@ describe('home page: Projelerim', () => {
 
     expect(offers()).toBe(0)
     const note = getContainer().querySelector('.account-limit')
-    expect(note?.textContent).toBe(tr.account_limit_reached)
+    // Everybody with an account sees it on every visit: one sentence, the rest is on the form's page.
+    expect(note?.textContent).toBe(tr.account_limit_note)
+    expect(getContainer().textContent).not.toContain(tr.account_limit_reached)
     // The rest of the page is as it was.
     expect(sections()).toHaveLength(2)
     expect(link(tr.project_new)?.className).toContain('button-primary')
   })
 
-  it.each([
-    ['nothing at all', []],
-    ['a project of somebody else', [account({ role: null, canCreateProject: false })]],
-  ])(
-    'tells somebody taken out of the account they created that it counts, with %s to see',
-    async (_what, accounts) => {
+  it('tells somebody taken out of the account they created, with nothing to see, that it counts', async () => {
+    const { mounted } = mountHome(ok({ canCreateAccount: false, accounts: [] }))
+    await mounted
+
+    expect(offers()).toBe(0)
+    const text = getContainer().textContent
+    expect(text).toContain(tr.account_limit_title)
+    expect(text).toContain(tr.account_limit_reached)
+    expect(text).not.toContain(tr.accounts_empty_text)
+  })
+
+  it.each(['owner', 'project_manager', 'member', null] as const)(
+    'says it to who was taken out of theirs and is in the account of somebody else as %s',
+    async (role) => {
+      const accounts = [account({ role, canCreateProject: false })]
       const { mounted } = mountHome(ok({ canCreateAccount: false, accounts }))
       await mounted
 
       expect(offers()).toBe(0)
-      expect(sections()).toHaveLength(accounts.length)
-      const text = getContainer().textContent
-      expect(text).toContain(tr.account_limit_used)
-      expect(text).not.toContain(tr.account_limit_reached)
-      expect(text).not.toContain(tr.accounts_empty_text)
+      expect(sections()).toHaveLength(1)
+      const note = getContainer().querySelector('.account-limit')
+      expect(note?.textContent).toBe(tr.account_limit_note)
     },
   )
 
@@ -246,8 +255,7 @@ describe('home page: Projelerim', () => {
     await mounted
 
     expect(offers()).toBe(1)
-    expect(getContainer().textContent).not.toContain(tr.account_limit_reached)
-    expect(getContainer().textContent).not.toContain(tr.account_limit_used)
+    expect(getContainer().textContent).not.toContain(tr.account_limit_note)
   })
 
   it('keeps long names readable with a title attribute', async () => {

@@ -158,15 +158,16 @@ describe('create company account page', () => {
     }
 
     it.each([
-      ['who has theirs', [account()], tr.account_limit_reached],
-      ['who was taken out of theirs', [], tr.account_limit_used],
-    ])('shows the reason instead of the form to somebody %s', async (_who, accounts, reason) => {
+      ['who has theirs', [account()]],
+      ['who was taken out of theirs', []],
+      ['who was taken out of theirs and is in another', [account({ role: 'member' })]],
+    ])('shows the reason instead of the form to somebody %s', async (_who, accounts) => {
       const api = await open(none(accounts))
 
       expect(heading()).toBe(tr.account_create)
       expect(form()).toBeNull()
       expect(getContainer().textContent).toContain(tr.account_limit_title)
-      expect(getContainer().textContent).toContain(reason)
+      expect(getContainer().textContent).toContain(tr.account_limit_reached)
       expect(link(tr.back_to_projects)?.getAttribute('href')).toBe('/')
       expect(api.calledWith(LIST)).toHaveLength(1)
     })
