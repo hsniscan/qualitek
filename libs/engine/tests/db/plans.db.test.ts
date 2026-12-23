@@ -2,14 +2,18 @@
 // once and looks the rows up in it, whatever it guesses about the filters beside it, and that the list of operations
 // finds what an operation changed by an index. The times themselves are measured by bench/access/run.ts.
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import pg from 'pg'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { sql } from '@qualitek/db/query'
+import { askOperations, LIMITS } from '../../src/access/operation-list.ts'
+import type { Limits } from '../../src/access/operation-list.ts'
 import { queryPath, rowFilter, valueQuery } from '../../src/index.ts'
 import type { Access } from '../../src/index.ts'
 import { access } from './definition.ts'
+import { addOperations } from './operations.ts'
 import { STORE } from './reader.ts'
 import { assignment, link, openTestDatabase, record, rowsOf } from './world.ts'
-import type { TestDatabase, World } from './world.ts'
+import type { TestDatabase, TestRecord, World } from './world.ts'
 
 const RECORDS = 2_000
 
@@ -128,13 +132,80 @@ describe('the sets are worked out once', () => {
 })
 
 describe('the list of operations', () => {
-  it('finds the changes of an operation by their index', async () => {
-    const plan = await db.inScope(world, async (tx) => {
-      await sql`select set_config('enable_seqscan', 'off', true)`.execute(tx)
-      const query = sql`explain (costs off) select 1 from record_change c where c.operation_id = ${randomUUID()}::uuid`
-      const rows = await rowsOf<{ 'QUERY PLAN': string }>(tx, query)
+  const BIG = 5_000
+  let project: World
+  let who: Access
+
+  /** A long history of small operations below five of 5,000 records each. */
+  beforeAll(async () => {
+    const [us, them] = [randomUUID(), randomUUID()]
+    project = await db.project([us, them].map((id) => ({ id, kind: 'subcontractor' })))
+    who = access(['near', 'far'], { partyId: us })
+    const all = Array.from({ length: 2 * BIG }, (_v, i) =>
+      record('job', { party: i % 3 === 0 ? us : them }),
+    )
+    await db.add(project, all)
+    const some = (n: number, count: number): TestRecord[] =>
+      Array.from({ length: count }, (_v, i) => all[(n * 37 + i) % all.length] as TestRecord)
+    await addOperations(
+      db.owner,
+      project,
+      Array.from({ length: 2_000 }, (_v, n) => ({
+        id: `0190f000-0000-7000-8000-${String(n).padStart(12, '0')}`,
+        ...{ kind: 'bulk_edit', changes: some(n, n < 1_995 ? 10 : BIG) },
+      })),
+    )
+    await db.owner.query('analyze')
+  }, 120_000)
+
+  /** The statements that give the operations, as they are sent. */
+  async function statements(
+    limits: Limits,
+  ): Promise<readonly { text: string; values: unknown[] }[]> {
+    const query = vi.spyOn(pg.Client.prototype, 'query')
+    try {
+      const viewer = { access: who, people: null, userId: project.userId }
+      await db.inScope(project, (tx) => askOperations(tx, viewer, { limit: 50 }, project, limits))
+      return query.mock.calls
+        .map(([sent, values]: readonly unknown[]) =>
+          typeof sent === 'string'
+            ? { text: sent, values: (values ?? []) as unknown[] }
+            : (sent as { text: string; values: unknown[] }),
+        )
+        .filter(({ text }) => /select p\.\*/u.test(text))
+    } finally {
+      query.mockRestore()
+    }
+  }
+
+  const explained = (text: string, values: readonly unknown[]): Promise<string> =>
+    db.inScope(project, async (tx) => {
+      await sql`select set_config('jit', 'off', true)`.execute(tx)
+      const query = { ...sql``.compile(tx), sql: `explain (costs off) ${text}`, parameters: values }
+      const { rows } = await tx.executeQuery<{ 'QUERY PLAN': string }>(query)
       return rows.map((row) => row['QUERY PLAN']).join('\n')
     })
-    expect(plan).toMatch(/record_change_operation\b[\s\S]*Index Cond: \(operation_id = /u)
-  })
+  /** In which ways the changes are read, one for each place. */
+  const reads = (plan: string): string[] =>
+    [...plan.matchAll(/(\w[\w ]*?)(?: using (\w+))? on record_change\b/gu)].map(
+      ([, way = '', index = way]) => index.trim(),
+    )
+
+  const NEWEST = { ...LIMITS, changes: 1_000_000 }
+  it.each([
+    ['the newest, asked one by one', { ...NEWEST, oneByOne: 5_000 }, 2],
+    ['the older ones, asked with sets', { ...LIMITS, changes: 0 }, 3],
+  ] as const)(
+    'reads the changes by their indexes under large operations: %s',
+    async (_name, limits, times) => {
+      const [first, ...more] = await statements(limits)
+      expect(more).toEqual([])
+      if (first === undefined) throw new Error('no statement')
+      const { text, values } = first
+      const plan = await explained(text, values)
+      expect(reads(plan), plan).toHaveLength(times)
+      for (const way of reads(plan))
+        expect(way, plan).toMatch(/^(?:record_change_(?:operation|record_seq)|Bitmap Heap Scan)$/u)
+    },
+  )
 })

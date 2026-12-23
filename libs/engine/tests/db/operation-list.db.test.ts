@@ -8,7 +8,7 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { effectiveAccess, listOperations, rowFilter } from '../../src/index.ts'
 import type { Access, ListedOperation, OperationPage, PeopleLevel } from '../../src/index.ts'
 import { access, COMPILED } from './definition.ts'
-import { FETCHED_RECORDS } from '../../src/access/operation-list.ts'
+import { LIMITS } from '../../src/access/operation-list.ts'
 import { person } from '../support.ts'
 import { addOperations as writeOperations } from './operations.ts'
 import type { TestOperation } from './operations.ts'
@@ -55,7 +55,9 @@ const list = (
   people: PeopleLevel = null,
   page: OperationPage = { limit: 50 },
 ): Promise<readonly ListedOperation[]> =>
-  db.inScope(world, (tx) => listOperations(tx, { access: who, people }, page, world))
+  db.inScope(world, (tx) =>
+    listOperations(tx, { access: who, people, userId: world.userId }, page, world),
+  )
 const ids = (all: readonly { id: string }[]): string[] => all.map(({ id }) => id)
 
 describe('who sees which operation', () => {
@@ -83,7 +85,7 @@ describe('who sees which operation', () => {
     expect(seen[0]).toMatchObject({
       kind: 'revert',
       revertsId: idAt(3),
-      actorId: world.userId,
+      state: 'open',
       detail: null,
     })
     const all = await list(world, access(['all'], { partyId: null }))
@@ -182,7 +184,11 @@ describe('who sees which operation', () => {
     }
     const [first, second] = [await add(), await add()]
     for (const world of [first, second]) {
-      const who = { access: access(['near'], { partyId: world.us }), people: 'owner' } as const
+      const who = {
+        access: access(['near'], { partyId: world.us }),
+        people: 'owner',
+        userId: world.userId,
+      } as const
       const viewer = { ...who, access: { ...who.access, definition: 'view' as const } }
       const ask = (tx: ScopedDb): Promise<readonly ListedOperation[]> =>
         listOperations(tx, viewer, { limit: 50 }, world)
@@ -208,7 +214,7 @@ describe('a page that cannot be asked', () => {
     ...['', 'abc', `${idAt(1)} `, `{${idAt(1)}}`].map((before) => ({ limit: 5, before })),
   ])('%j is refused before the database is asked', async (page) => {
     const nobody = undefined as unknown as ScopedDb
-    const viewer = { access: access(['near']), people: null }
+    const viewer = { access: access(['near']), people: null, userId: randomUUID() }
     const at = { projectId: randomUUID() }
     await expect(listOperations(nobody, viewer, page, at)).rejects.toThrow(RangeError)
   })
@@ -218,7 +224,7 @@ describe('whoever sees more records than are fetched', () => {
   it('is given the same: only operations on a record they see, and the number of those', async () => {
     const { world, us, ours, theirs, gone } = await project()
     // with `ours` one more than are fetched, so the operations are walked
-    const more = Array.from({ length: FETCHED_RECORDS }, () => record('job', { party: us }))
+    const more = Array.from({ length: LIMITS.fetched.records }, () => record('job', { party: us }))
     await db.add(world, more)
     const [second, third] = more as [TestRecord, TestRecord]
     const changesOf = (n: number): readonly TestRecord[] => {
@@ -241,7 +247,7 @@ describe('whoever sees more records than are fetched', () => {
         sql`select count(*)::int as n from record r where ${covers('r')}`,
       )
     })
-    expect(visible).toEqual([{ n: FETCHED_RECORDS + 1 }])
+    expect(visible).toEqual([{ n: LIMITS.fetched.records + 1 }])
     const expected = [60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5].map((n) => [
       idAt(n),
       n % 10 === 0 ? 3 : 1,
@@ -324,12 +330,24 @@ describe('a long history', () => {
       const [top, rest] = listing as [string, string]
       expect(top).toMatch(/o\.id >= \$\d+::uuid/u)
       expect(top).toContain('case x.type when')
-      expect(rest).toMatch(/(?:with|,) s as materialized \(select array\(/u)
-      // the size of the set chooses the way: neither suits both somebody with ten records and one with thousands
-      expect(rest.match(/cardinality\(s\.ids\) <= /gu)).toHaveLength(2)
-      expect(rest).toMatch(/c\.record_id = any \(\(select s\.ids from s\)::uuid\[\]\)/u)
-      expect(rest).toMatch(/\(c\.record_id in \(select unnest\(s\.ids\) from s\)\) is true/u)
-      expect(rest).not.toContain('case x.type when')
+      expect(rest).toMatch(/with .*"seen_0" as materialized \(select array\(/u)
+      // the size of the sets chooses the way: neither suits both somebody with ten records and one with thousands
+      expect(rest.match(/cardinality\(s\.ids\) from "seen_0" s\) <= /gu)).toHaveLength(3)
+      expect(rest).toMatch(
+        /c\.record_id = any \(array\(select unnest\(s\.ids\) from "seen_0" s\)\)/u,
+      )
+      expect(rest).toMatch(
+        /\(c\.record_id in \(select unnest\(s\.ids\) from "seen_0" s\)\) is true/u,
+      )
+      // wherever changes are read: at the top to ask and to count, below to fetch, to ask and to count
+      for (const [text, times] of [
+        [top, 2],
+        [rest, 3],
+      ] as const) {
+        const read = text.split('from record_change c where').slice(1)
+        expect(read).toHaveLength(times)
+        for (const part of read) expect(part).toMatch(/^[^;]*?::text\[\]\) offset 0\) c /u)
+      }
     } finally {
       query.mockRestore()
     }

@@ -541,7 +541,7 @@ Yeni yetki kuralı yoktur; katmana, bu işin sorduğu yeni sorular eklenir. Heps
 | Parça | Ne için |
 | --- | --- |
 | `binFilter(delete izni, read izni)` | Silinmiş kayıtlar: iki izin de kapsamalı. İzdüşüm okuma işaretiyle. Bugünkü süzgeç silinmiş satırı hiç göstermez. Çöp kutusunun listesi ve sayısı, geri getirme ve silmenin geri alınması bunu kullanır |
-| `coversAny(izin)` | Aynı kapsam sorusu, kaydın silinmiş olup olmadığına bakmadan; `delete` izni istemez, satırın kendisini göstermez. **İki sınırı vardır:** (1) gevşetme yalnız sorulan kayıt içindir, yol üstündeki kayıtlar ve bağlar canlı aranır; (2) yalnız geri alma ve geçmişteki silinmiş hedef sorar. İmzası `coversRow` ile aynıdır ve bir listede kullanılsa çöptekileri `delete` izni olmadan gösterirdi: `access/index.ts` dışına verilmez, çağıranların listesi testte sabittir |
+| `coversAny(izin)` | Aynı kapsam sorusu, kaydın silinmiş olup olmadığına bakmadan; `delete` izni istemez, satırın kendisini göstermez. **İki sınırı vardır:** (1) gevşetme yalnız sorulan kayıt içindir, yol üstündeki kayıtlar ve bağlar canlı aranır; (2) yalnız geri alma, geçmişteki silinmiş hedef ve **`delete` izniyle** silinmiş kaydın `@deleted` satırı (`changeFilter` ile işlem listesinin kümesi, 5-1b) sorar. İmzası `coversRow` ile aynıdır ve bir listede kullanılsa çöptekileri `delete` izni olmadan gösterirdi: `access/index.ts` dışına verilmez, çağıranların listesi testte sabittir |
 | `writablePaths(access, tür, hedef)` | Listedeki `can.writable`; `checkUpdate` ile aynı işlevlerden kurulur |
 | `changeFilter(izin)` | "Bu `record_change` satırı bu kişiye görünür mü"; işlem listesi ve geçmiş ortak kullanır |
 | `LinkedRow.link`, `LinkedRecord.link` | Bağ satırının kimliği. Bugün izdüşüm vermiyor; o olmadan aynı hedefe giden iki bağdan biri çıkarılamaz |
@@ -592,6 +592,18 @@ exists (select 1 from (select c.record_id from record_change c
 ```
 
 `offset 0` tek başına, dıştaki koşula konunca ise dakikalarca sürdü. Yanlış yazımlar üç yerde de bozma testidir ve plan testi, başında 5.000 kayıtlık işlemler olan geçmişte `record_change` üzerinde sıralı tarama olmadığını sınar.
+
+**5-1b'nin yazdığı** (`libs/engine/src/access/change-filter.ts`, `operation-sql.ts`, `operation-sets.ts`, `actor.ts`):
+
+- **Bir ölçüt, iki yazım.** `changeFilter` satırı kaydından sorar: geçmiş ve en yeni işlemler onu kullanır. Eski işlemler kümelerle sorulur (`operationSets`); kişinin her kapsamı için bir küme vardır, çünkü iki rolün gösterdiği alanlar ayrıdır. `whole` ile kapanan dosya, atama ve silinmiş kayıt az olduğu için kümede de kaydından sorulur. İkisi, motoru çağırmayan elle yazılmış bir hesapla karşılaştırılır (`tests/db/told-by-hand.ts`, `operation-random.db.test.ts`: 24 kişi, üç rastgele dünya, yedi soruş biçimi, sayfa sayfa).
+- **Bağın hedefi bugünkü haliyle sorulur.** Kaldırılmış bağın hedefi de aranır; hedef silinmişse bağ değişikliği sayılmaz. Hedefi görünen bir tür olarak okumak gerekmez, bağın hedefi olarak görmek (`reference`) yeter.
+- **Atama satırı** yalnız ataması olan türde sorulur ve önce firmaya bakılır: başka firmaya verilen binlerce iş için kayda bakılmaz.
+- **`actor`.** Kişi `NameablePerson` ya da `{ "other": true }` olarak döner. `NameablePerson` JSON'a çevrilince boştur: adı koymayı unutan bir cevap kimliği vermez. Hiçbir tür okumayan kişi (yalnız üyelik ya da tanım işlemlerini gören) kişi düzeyi yoksa yalnız kendisini görür. `listOperations` artık isteği yapanın kimliğini de ister.
+- **`state`.** Üyelik ve tanım işlemleri ile tanımın geri alınması burada `not_revertible` döner; "Geri al" düğmesinin kişiye açık olup olmadığını geri alan rota söyler (5-5).
+- **Çekilen değişikliğin de sınırı var.** Küme 20.000 kayda **ve** 25.000 değişikliğe kadarsa değişiklikler çekilir, yoksa işlemler gezilir. Karar 0014 §8'de kayıt sınırı 10.000'de bırakılmıştı, çünkü 20.000 kaydı çok değişmiş kişiyi 251'den 1.136 ms'ye çıkarıyordu; değişiklik sayısı da sınırlanınca o kişi gezmeye geçer ve 15.000 kayıtlı istisna kapanır.
+- **Bütün kimlikler tek dizide.** İki kümenin dizilerini `||` ile birleştiren koşulda dizin kullanılmaz: satır güvenliği altında veri tabanı o işlevi süzgeçten önce çalıştırmaz ve bütün geçmişi baştan okur (20 kaynağı olan ve silebilen kişide 0,7 saniye). Plan testi bunu sınar.
+- **Küme ucuza hesaplanır.** Kaydın kendi firma sütunları bir kez okunur, başka kayıtların gösterdikleri 5.000'e kadarsa kimlikle aranır, çoksa türün bütün kayıtları tek geçişte okunur. Az kaydı olan kişide liste 330'dan 140 ms'ye indi.
+- **En yeni işlemlere bakış** ilk büyük işlemde durur; önceden 200 işlemin hepsinin değişikliği sayılıyordu (100 yerine 4 ms).
 
 **Prototip ölçümleri** (yazarın; 23 Aralık 2026; PostgreSQL 18.7, 25 göç ile bu kararın göçü, satır güvenliği açık, uygulama rolü; `bench/access` verisi: 100.000 kaynak, 108 alan, 900.000 bağ, 1 milyondan çok geçmiş satırı; tek bağlantı, veri bellekte, istemciden ölçülen süre, beş koşunun ortancası, parantezde en uzunu; HTTP ve kapsam payı yok; makine tam boş değildi). Prototip ve veri tabanı silindi.
 
@@ -645,9 +657,9 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | Numara araması, az eşleşen | 300 | 41 ile 98 | 5-3b |
 | **Numara araması, yaygın numara ve onu az gören kişi (yedek yol)** | 300 | **304 ile 2.269, açık sınır** (§1) | 5-3b |
 | Dört kişi üçer okuma yaparken başka firmanın küçük isteği, HTTP | 200 | 135 | 5-3b |
-| İşlem listesi, tek izinli her kişi | 750 | 283 ile 715 | 5-1b |
+| İşlem listesi, tek izinli her kişi | 750 | 283 ile 715 (prototip); 5-1b'nin kodu aşağıda, **sakin makinede yeniden ölçülecek** | 5-1b |
 | **İşlem listesi, iki izin (NDT ve muayene)** | 1.200 | **1.387, bilinen istisna** | 5-1b |
-| **İşlem listesi, 15.000 kayıt görüp işlemi olmayan** | 750 | **1.180, bilinen istisna** | 5-1b |
+| İşlem listesi, 15.000 kayıt görüp işlemi olmayan | 750 | 1.180 (prototip); 5-1b'de 130, istisna kapandı | 5-1b |
 | Çok değişmiş tek kaydın geçmişi | 300 | ölçülmedi | 5-5 |
 | 1.000 kayda üçer alan yama | 1.500; HTTP 3.000 | 173 | 5-4b |
 | Aynısının geri alınması | 1.500; HTTP 3.000 | 178 | 5-5 |
@@ -655,9 +667,28 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | 5.000 bağımlının anahtarı | 1.500 | 541 ile 570 | 5-4b |
 | Tek hücre, HTTP | 200 | ölçülmedi | 5-4b |
 
-**İki istisna kalıyor** ve `docs/05`'in "ya sınırın altına iner ya da nedeni karara yazılır" ölçütü böyle kapanır. İki izinli kişi 102.000 kayıt görür (kaynakların yüzde 91'i); süre o kümenin kendisini gezmektir, alan süzgecinin payı 87 ms'dir. Böyle biri, aynı firmanın hem büyük NDT işini yapması hem 30.000 kaynağa atanması ve ikisini tek kişinin yürütmesiyle oluşur; liste yine 1,5 saniyenin altındadır. Öteki kişi hazır rollerde yoktur. Deyim sınırına (5 saniye) ikisi de uzaktır.
+**5-1b'nin ölçtüğü** (23 Aralık 2026; aynı veri; geçmişin başında her biri 1.000 ile 5.000 kaynağa dokunan 30 işlem, 70.000 satırlık bir yükleme, 3.000 silme ve 3.000 atama; ilk 50). **Makine sakin değildi** (işlemci yükü yüzde 33 ile 100 arasında), süreler koşudan koşuya yüzde 50 oynadı; bu yüzden eski kod (5-1a'nınki, alan süzgeci yok) ile yenisi aynı koşuda sırayla ölçüldü ve en kısa süreler yazıldı. Yüklü makinenin sayısı sınırla değil eski kodla karşılaştırılır:
 
-5-1b ölçümünü sekiz kişiyle ve geçmişin başında büyük işlemlerle yapar. `updated_by` pahalı çıkarsa listede bütün dar kişilere "başka firmadan bir kişi" yerine boş döner ve doğrusu tekil okumada verilir; ya da türetilmiş bir sütun sonradan eklenir. İkisi de 5-1a'nın göçünü etkilemez.
+| Kişi | Eski kod | 5-1b |
+| --- | --- | --- |
+| Kaydı olmayan taşeron | 308 | 126 |
+| 20 kaynağı olan taşeron | 337 | 133 |
+| İşi eskide kalmış taşeron | 478 | 257 |
+| 15.000 kaydı görüp işlemi olmayan | 1.318 | 130 |
+| Muayene firması | 582 | 455 |
+| Küçük NDT firması | 696 | 611 |
+| Atama 1.000 | 708 | 723 |
+| Taşeron | 869 | **848** |
+| Bütün kayıtları gören | 664 | **767** |
+| Büyük NDT firması | 839 | **1.054** |
+| Atama 30.000 | 990 | **1.166** |
+| İki izin (NDT ve muayene) | 1.757 | **2.333** |
+
+Çok kaydı gören kişide yeni kod eskisinden yüzde 15 ile 35 yavaştır: her değişikliğin türü ve alanı da sorulur, iki kapsamın kümesi ayrıdır. Sürenin yarısı, sayfadaki 50 işlemin 360.000 satırını okumaktır (hiçbir şey sorulmadan 200 ms). `offset 0` kaldırılınca bu kişiler 30 ile 80 ms kısalıyor ve plan bugünkü yazımda değişmiyor (okuma, işleme bağlı iç sorgudadır); kural yine de duruyor.
+
+**İki istisna** öngörülmüştü ve `docs/05`'in "ya sınırın altına iner ya da nedeni karara yazılır" ölçütü böyle kapanır. İki izinli kişi 102.000 kayıt görür (kaynakların yüzde 91'i); süre o kümenin kendisini gezmektir, alan süzgecinin payı 87 ms'dir. Böyle biri, aynı firmanın hem büyük NDT işini yapması hem 30.000 kaynağa atanması ve ikisini tek kişinin yürütmesiyle oluşur; liste prototipte 1,5 saniyenin altındaydı (yüklü makinede 5-1b'nin koduyla 2,3). Öteki kişi hazır rollerde yoktur ve 5-1b'de sınırın altına indi. Deyim sınırına (5 saniye) ikisi de uzaktır.
+
+`updated_by` pahalı çıkarsa listede bütün dar kişilere "başka firmadan bir kişi" yerine boş döner ve doğrusu tekil okumada verilir; ya da türetilmiş bir sütun sonradan eklenir. İkisi de 5-1a'nın göçünü etkilemez.
 
 Ölçüm `node bench/records/run.ts` ile yinelenir. Bir yazma 2 saniyeyi geçerse İş 5'in "boşalan yer anahtara göre de verilir" ölçütü (karar 0018, "Sonuçları") kodlanır; ölçülen süreler bunu bugün gerektirmiyor ve karar bu cümledir.
 

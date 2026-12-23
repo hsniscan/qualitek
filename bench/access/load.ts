@@ -1,7 +1,9 @@
 /**
  * Made-up data for the speed test of the row filter (decision 0014 §8): 100,000 welds of 108 fields with the records
- * around them (148,000 in all), 905,000 links, 61,000 live assignments, 50,000 operations and 1,000,000 changes.
- * Everything is worked out from a running number, so two runs load the same rows. The record types are those of the ready packages.
+ * around them (148,000 in all), 900,000 links, 61,000 live assignments, 50,000 operations and 1,000,000 changes. On top
+ * of that history stand large operations: thirty changes in bulk and an import of 10,000 welds, 70,000 changes. Everything
+ * is worked out from a running number, so two runs load the same rows. The record types are those of the ready packages
+ * with the party access of tools/fixtures/access_example.json.
  */
 import { randomUUID } from 'node:crypto'
 import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
@@ -146,7 +148,6 @@ const LINKS: readonly Link[] = [
   { from: 'p', field: 'pqrs', to: 'q', rows: each(200, '1 + g % 100') },
   { from: 'c', field: 'welder', to: 'h', rows: each(1_200, '1 + g % 300') },
   { from: 'd', field: 'test_package', to: 't', rows: each(3_000, '1 + g % 1000') },
-  { from: 'u', field: 'test_package', to: 't', rows: each(5_000, '1 + pg_temp.pick(g, 66, 1000)') },
   { from: 'n', field: 'request', to: 'r', rows: each(5_000, 'g') },
   // the small company has 120 requests of 17 welds; the big one 4,880 of 30, drawn at random
   {
@@ -198,6 +199,16 @@ async function loadRecords(client: Client, at: Loaded, version: string, user: st
   }
 }
 
+/** Fields of the ready packages; some of them are hidden from an NDT company. */
+const WELD_FIELDS = [
+  ...['weld_no', 'area', 'weld_type', 'size_inch', 'weld_date', 'fitup_date', 'process', 'piping_class'],
+  ...['vt_date', 'position', 'thickness_mm', 'cancel_reason'],
+]
+const REPORT_FIELDS = ['report_no', 'report_date', 'technician', 'report_file']
+const ISO_FIELDS = ['iso_no', 'revision', 'area', 'drawing']
+const pathOf = (fields: readonly string[], n: string): string =>
+  `(array[${fields.map(quoted).join(', ')}])[1 + (${n}) % ${String(fields.length)}]`
+
 /**
  * Operation n changes twenty records, now and then a report or an isometric. The welds of subOld stand only in the
  * first tenth, those of subIdle and subFew in none. The tenth newest operation is an import of 5,000 welds, five
@@ -221,15 +232,59 @@ async function loadHistory(client: Client, at: Loaded, version: string, user: st
                 when ${old} and j <= 4 then pg_temp.rid('w', 21 + pg_temp.pick(n * 100 + j, 72, 5000))
                 else pg_temp.rid('w', 20021 + pg_temp.pick(n * 100 + j, 73, ${String(WELDS - 20_020)})) end,
            case when j = 1 and n % 10 = 0 then 'ndt_report' when j = 2 and n % 10 = 0 then 'isometric' else 'weld' end,
-           'x' || (1 + j % 40), to_jsonb('old' || j), to_jsonb('new' || n), '${user}'
+           case when j = 1 and n % 10 = 0 then ${pathOf(REPORT_FIELDS, 'n')}
+                when j = 2 and n % 10 = 0 then ${pathOf(ISO_FIELDS, 'n')} else ${pathOf(WELD_FIELDS, 'j')} end,
+           to_jsonb('old' || j), to_jsonb('new' || n), '${user}'
       from generate_series(1, ${String(OPERATIONS)}) n, generate_series(1, ${String(CHANGES_PER_OPERATION)}) j
      where n % 200 <> 0 and n % 5000 <> 1`)
   await client.query(`
     insert into record_change (account_id, project_id, operation_id, record_id, record_type, path, new_value, created_by)
     select '${at.accountId}', '${at.projectId}',
            (select id from operation where project_id = '${at.projectId}' order by id desc offset 9 limit 1),
-           pg_temp.rid('w', 20021 + g), 'weld', 'x' || f, to_jsonb(g), '${user}'
+           pg_temp.rid('w', 20021 + g), 'weld', ${pathOf(WELD_FIELDS, 'f')}, to_jsonb(g), '${user}'
       from generate_series(1, 5000) g, generate_series(1, 5) f`)
+}
+
+/** Below the oldest operation of loadTop: from here on the history is one of ordinary operations. */
+export const BELOW_TOP = '0190b000-0000-7000-8000-000000000000'
+/** An operation above all of loadHistory, by its place from the oldest of them. */
+const TOP = `('0190b000-0000-7000-8000-' || lpad(to_hex(n), 12, '0'))::uuid`
+
+/**
+ * What a project looks like after a busy week, newest last: thirty changes of 1,000 to 5,000 welds in three fields, and
+ * among them an import that opens 10,000 welds, 3,000 welds deleted and 3,000 given to a company.
+ */
+async function loadTop(client: Client, at: Loaded, version: string, user: string): Promise<void> {
+  const place = `'${at.accountId}'::uuid, '${at.projectId}'::uuid`
+  const change = (columns: string): string => `
+    insert into record_change (account_id, project_id, created_by, operation_id, record_id, record_type, path, ${columns})
+    select ${place}, '${user}'::uuid, `
+  await client.query(`
+    insert into operation (id, account_id, project_id, kind, actor_id, created_by, definition_version_id, actor_party_id)
+    select ${TOP}, ${place}, case n when 12 then 'import' else 'bulk_edit' end, '${user}', '${user}', '${version}',
+           '${PARTY.main}' from generate_series(1, 33) n`)
+  await client.query(`${change('old_value, new_value')} ${TOP}, pg_temp.rid('w', 20021 + (n * 2600 + g) % 79980), 'weld',
+           ${pathOf(WELD_FIELDS, 'f + n')}, to_jsonb('a' || g), to_jsonb('b' || g)
+      from generate_series(1, 33) n, generate_series(1, 1000 + (n * 1372) % 4001) g, generate_series(1, 3) f
+     where n not in (12, 20, 25)`)
+  // the import, record by record as the engine writes it: that it was opened, its fields, its links
+  await client.query(`${change('link_id, new_value')} ${TOP}, r.id, 'weld', c.path, c.link_id, c.value
+      from (select 12 as n) n, (select pg_temp.rid('w', g) as id, g from generate_series(20021, 30020) g) r,
+           lateral (select 1 as o, '@created' as path, null::uuid as link_id, 'true'::jsonb as value
+                    union all select 2, f, null, to_jsonb(f)
+                      from unnest(array['weld_no','size_inch','weld_type','thickness_mm']) f
+                    union all select 3, l.field, l.id, jsonb_build_object('id', l.to_id, 'position', l.position)
+                      from record_link l where l.from_id = r.id and l.deleted_at is null and l.field in ('iso', 'spool')) c
+     order by r.g, c.o`)
+  await client.query(`
+    insert into record (id, account_id, project_id, type, key, party_id, data, definition_version_id, created_by, updated_by,
+                        deleted_at, deleted_by)
+    select pg_temp.rid('w', g), ${place}, 'weld', 'weld-' || lpad(g::text, 6, '0'), (${WELD_PARTY})::uuid, ${WELD_DATA},
+           '${version}', '${user}', '${user}', now(), '${user}' from generate_series(${WELDS + 1}, ${WELDS + 3_000}) g`)
+  await client.query(`${change('old_value, new_value')} ${TOP}, pg_temp.rid('w', g), 'weld', '@deleted', 'false', 'true'
+      from (select 20 as n) n, generate_series(${WELDS + 1}, ${WELDS + 3_000}) g`)
+  await client.query(`${change('item, new_value')} ${TOP}, a.record_id, 'weld', '@assigned_party', a.id::text, to_jsonb(a.party_id)
+      from (select 25 as n) n, (select * from record_assignment where party_id = '${PARTY.inspectorMany}' limit 3000) a`)
 }
 
 /** Fills a freshly migrated database, as its owner. */
@@ -263,6 +318,9 @@ export async function load(client: Client): Promise<Loaded> {
   }
   await loadRecords(client, at, version, user)
   await loadHistory(client, at, version, user)
+  // without it, and without deleted_at in the statement of the import, every weld looks for its links in all of them
+  await client.query('analyze record, record_link, record_assignment')
+  await loadTop(client, at, version, user)
   await client.query('commit')
   await client.query('vacuum analyze')
   return at

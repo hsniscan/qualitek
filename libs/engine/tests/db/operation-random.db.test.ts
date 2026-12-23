@@ -1,0 +1,180 @@
+// The list of operations against a second account of the same rules (decision 0019 §8): in small random worlds with
+// changes of every form, the operations, the number of records, who did it and what can be undone are those worked out by
+// hand in memory (told-by-hand.ts). Each world is asked in every way the list has, and page by page.
+// The definition has the four new ways of the ready packages (decision 0020) in the same forms: through the owner of the
+// linked record without a condition (card.person: the report, the item of a package), to a second party with one
+// (person: the prefabricated piece), and from given work backwards (doc: the drawing).
+import { randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { nameableId } from '../../src/access/actor.ts'
+import { askOperations, LIMITS } from '../../src/access/operation-list.ts'
+import type { Limits, ListedOperation, OperationPage } from '../../src/access/operation-list.ts'
+import { access } from './definition.ts'
+import { addHistory, randomHistory } from './history.ts'
+import type { HistoryOperation, TestChange } from './history.ts'
+import { random, randomWorld } from './random-world.ts'
+import { toldByHand } from './told-by-hand.ts'
+import type { HandPerson, ToldOperation } from './told-by-hand.ts'
+import { openTestDatabase } from './world.ts'
+import type { TestDatabase, World } from './world.ts'
+
+/** Three find every wrong form tried so far; more of them, for a longer look by hand: OPERATION_WORLDS=20. */
+const WORLDS = Number(process.env['OPERATION_WORLDS'] ?? 3)
+const OPERATIONS = 90
+/** Asked page by page as well, which takes as many statements as the rest. */
+const PAGED = 1
+
+type Person = readonly [name: string, roles: readonly string[], more?: Partial<HandPerson>]
+const PEOPLE: readonly Person[] = [
+  ['own scope', ['near']],
+  ['assigned scope', ['far']],
+  ['two roles of one scope, one of which hides a field', ['near', 'nearer']],
+  ['two scopes', ['near', 'far']],
+  ['a narrow role beside one that sees all but some fields', ['all', 'near']],
+  ['all records', ['all']],
+  ['fields hidden, the time a record was opened among them', ['near_blind']],
+  ['only some fields shown', ['far_few']],
+  ['one role with few fields and one with few records', ['far_few', 'near_blind']],
+  ['a type known only as the target of links', ['near_site']],
+  ['some of the types', ['near_jobs']],
+  ['all records of some of the types', ['all_jobs']],
+  ['all of some types and a few of the others', ['all_jobs', 'far']],
+  ['deletes in its own scope', ['near_writes']],
+  ['deletes what it was given', ['far_writes']],
+  ['deletes everything', ['all_writes']],
+  ['deletes in one scope, reads in the other', ['near_writes', 'far']],
+  ['gives work in its own scope', ['near_gives']],
+  ['gives what it was given', ['far_gives']],
+  ['gives all work', ['all_gives']],
+  ['the owner of the account', [], { accountOwner: true }],
+  ['the owner of the account with a role that deletes', ['near_writes'], { accountOwner: true }],
+  ['a narrow role that sees the list of people', ['near'], { seesPeople: true }],
+  ['nobody', []],
+]
+
+/** Every way of asking alone, and a world that needs them together. */
+const WAYS: readonly (readonly [string, Limits])[] = [
+  ['as it is asked', LIMITS],
+  ['one by one and fetched', { ...LIMITS, oneByOne: 9 }],
+  ['one by one, few changes', { ...LIMITS, changes: 25 }],
+  ['all fetched', { ...LIMITS, changes: 0 }],
+  ['all fetched, every record read', { ...LIMITS, changes: 0, lookedUp: -1 }],
+  [
+    'all walked, for the records',
+    { ...LIMITS, changes: 0, fetched: { records: -1, changes: 0 }, lookedUp: 3 },
+  ],
+  [
+    'all walked, for the changes',
+    { ...LIMITS, changes: 0, fetched: { records: 1_000, changes: 0 } },
+  ],
+]
+
+interface Made {
+  readonly world: World
+  readonly small: ReturnType<typeof randomWorld>
+  readonly me: string
+  readonly operations: readonly HistoryOperation[]
+}
+
+let db: TestDatabase
+let made: readonly Made[] = []
+
+beforeAll(async () => {
+  db = await openTestDatabase()
+  for (let seed = 1; seed <= WORLDS; seed += 1) {
+    const next = random(seed)
+    const small = randomWorld(next)
+    const world = await db.project(small.parties)
+    await db.add(world, small.records, small.links, small.assignments)
+    const people = { me: randomUUID(), colleague: randomUUID(), stranger: randomUUID() }
+    const ids = Array.from(
+      { length: OPERATIONS },
+      (_v, i) =>
+        `0190e000-${String(seed).padStart(4, '0')}-7000-8000-${String(i).padStart(12, '0')}`,
+    )
+    const { rows, operations } = randomHistory(next, small, people, ids)
+    await addHistory(db.owner, world, rows, operations)
+    made = [...made, { world, small, me: people.me, operations }]
+  }
+  await db.owner.query('analyze')
+}, 240_000)
+afterAll(() => db.close())
+
+const plain = ({ id, records, actor, state }: ListedOperation): ToldOperation => ({
+  ...{ id, records, state },
+  actor: 'other' in actor ? 'other' : nameableId(actor),
+})
+
+describe('what is told is what was worked out by hand', () => {
+  it.each(PEOPLE.map(([name, roles, more]) => ({ name, roles, more })))(
+    '$name',
+    async ({ roles, more = {} }) => {
+      const totals = { told: 0, untold: 0, others: 0, partly: 0 }
+      for (const [index, { world, small, me, operations }] of made.entries()) {
+        const person: HandPerson = {
+          ...{ roles, accountOwner: false, seesPeople: false, me: small.us, userId: me },
+          ...more,
+        }
+        const { accountOwner } = person
+        const viewer = {
+          access: access(roles, { partyId: small.us, accountOwner, isMember: roles.length > 0 }),
+          ...{ userId: me, people: person.seesPeople ? ('manager' as const) : null },
+        }
+        const expected = toldByHand(small, operations, person, accountOwner)
+        const ask = async (page: OperationPage, limits: Limits): Promise<ToldOperation[]> => {
+          const all = await db.inScope(world, (tx) =>
+            askOperations(tx, viewer, page, world, limits),
+          )
+          return all.map(plain)
+        }
+        for (const [way, limits] of WAYS)
+          expect(await ask({ limit: 100 }, limits), way).toEqual(expected)
+        // the statement itself stays in the project, not only the policy of the tables
+        const byOwner = await db.asOwner((tx) =>
+          askOperations(tx, viewer, { limit: 100 }, world, { ...LIMITS, oneByOne: 9 }),
+        )
+        expect(byOwner.map(plain)).toEqual(expected)
+        if (index < PAGED) {
+          const byPage = { ...LIMITS, oneByOne: 9 }
+          const pages: ToldOperation[] = []
+          let page = await ask({ limit: 7 }, byPage)
+          while (page.length > 0) {
+            pages.push(...page)
+            page = await ask({ limit: 7, before: page.at(-1)?.id }, byPage)
+          }
+          expect(pages).toEqual(expected)
+        }
+
+        const changed = new Map(
+          operations.map(({ id, changes }) => [id, new Set(changes.map((c) => c.record.id)).size]),
+        )
+        totals.told += expected.length
+        totals.untold += operations.length - expected.length
+        totals.others += expected.filter(({ actor }) => actor === 'other').length
+        totals.partly += expected.filter(
+          ({ id, records }) => records < (changed.get(id) ?? 0),
+        ).length
+      }
+      if (roles.length === 0 && more.accountOwner !== true) {
+        expect(totals.told).toBe(0)
+        return
+      }
+      expect(totals.told).toBeGreaterThan(20)
+      expect(totals.untold).toBeGreaterThan(20)
+      expect(totals.partly).toBeGreaterThan(10)
+    },
+  )
+})
+
+it('the worlds hold enough of every form, seen and not seen', () => {
+  const forms = new Map<string, number>()
+  const formOf = ({ path, item, link }: TestChange): string => {
+    if (path.startsWith('@')) return path
+    return [path.includes('.') ? 'part' : 'field', item && 'item', link && 'link'].join(' ')
+  }
+  for (const { operations } of made)
+    for (const { changes } of operations)
+      for (const c of changes) forms.set(formOf(c), (forms.get(formOf(c)) ?? 0) + 1)
+  expect([...forms.keys()]).toHaveLength(9)
+  for (const [form, n] of forms) expect(n, form).toBeGreaterThan(WORLDS / 2)
+})

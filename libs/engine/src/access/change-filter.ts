@@ -1,0 +1,186 @@
+/**
+ * Whether a person is told of a change, a row of record_change (decision 0019 §8). The list of operations and the
+ * history of a record ask here: what one of them does not count, the other must not show.
+ *
+ *   a field, a part of a group, a table row or a cell: the record is seen, and the field on this record;
+ *   a link and its extra fields: the linked record as well. Otherwise a report that also gets the welds of a competitor
+ *     would tell when that happened;
+ *   @created: whoever sees the field that says when the record was opened;
+ *   @deleted: of a record that is there, whoever sees it. Of a deleted one, whoever may delete it, and nobody is told
+ *     anything else about that record;
+ *   @assigned_party: as the assignment itself (assignmentFilter).
+ *
+ * A path the definition does not know (any more) is told to nobody. The type a change names is that of its record: the
+ * database refuses any other (record_change_belongs, 0026).
+ */
+import { sql } from '@qualitek/db/query'
+import { assignmentFilter } from './assignments.ts'
+import { requireGrant } from './grant.ts'
+import type { RecordGrant } from './grant.ts'
+import { coversAny, coversRow } from './row-filter.ts'
+import { ALWAYS, both, column, either, inProject, isLive, NEVER } from './sql-parts.ts'
+import type { Condition, Fragment, InProject } from './sql-parts.ts'
+import type { Access, Permit, Reach, Way } from './types.ts'
+import { holds, opens } from './way-probes.ts'
+
+const CREATED = '@created'
+export const DELETED = '@deleted'
+export const ASSIGNED = '@assigned_party'
+/** The field that @created gives away. */
+const OPENED_AT = 'created_at'
+
+/** Fields that some ways of the reach close where records of others are in them, and those ways. */
+export interface Closable {
+  readonly paths: readonly string[]
+  readonly closing: ReadonlySet<Way>
+}
+
+/** What the permits of one reach show. Roles that open the same records by the same ways are one. */
+export interface ChangeArm {
+  readonly grant: RecordGrant<'read'>
+  /** Paths of record_change that are seen on every record of the reach. */
+  readonly open: readonly string[]
+  readonly closable: readonly Closable[]
+}
+
+const closes = (way: Way, field: string): boolean =>
+  way.kind === 'via' && way.whole?.closes.has(field) === true
+
+/** The mark of an opened record stands beside the field it gives away. */
+const markOf = (field: string): readonly string[] => (field === OPENED_AT ? [CREATED] : [])
+
+function armOf(grant: RecordGrant<'read'>, reach: Reach): ChangeArm {
+  const ways = reach === 'all' ? [] : reach
+  const open: string[] = [DELETED]
+  const closable = new Map<string, { paths: string[]; closing: ReadonlySet<Way> }>()
+  for (const field of new Set(grant.permits.flatMap(({ visible }) => [...visible]))) {
+    const paths = [field, ...markOf(field)]
+    const closing = ways.filter((way) => closes(way, field))
+    if (closing.length === 0) {
+      open.push(...paths)
+      continue
+    }
+    const key = closing.map((way) => ways.indexOf(way)).join()
+    const group = closable.get(key) ?? { paths: [], closing: new Set(closing) }
+    group.paths.push(...paths)
+    closable.set(key, group)
+  }
+  return { grant, open, closable: [...closable.values()] }
+}
+
+export function armsOf(read: RecordGrant<'read'>): readonly ChangeArm[] {
+  requireGrant(read)
+  return [...new Set(read.permits.map(({ reach }) => reach))].flatMap((reach) => {
+    const grant = read.only((permit) => permit.reach === reach)
+    return grant === null ? [] : [armOf(grant, reach)]
+  })
+}
+
+function openedWith(
+  { reach, partyId }: Permit,
+  { closing }: Closable,
+  record: string,
+  at: InProject,
+): Condition {
+  if (reach === 'all') return ALWAYS
+  if (partyId === null) return NEVER
+  return either(
+    reach.map((way) => {
+      const opened = opens(record, way, partyId, at)
+      const whole = way.kind === 'via' && closing.has(way) ? way.whole : undefined
+      return whole === undefined ? opened : both(opened, holds(record, whole, partyId, at))
+    }),
+  )
+}
+
+/** Whether a way opens the record that does not close these fields, or whose condition holds on it. */
+export const showsClosable = (
+  { grant }: ChangeArm,
+  fields: Closable,
+  record: string,
+  at: InProject,
+): Condition =>
+  either(grant.permits.slice(0, 1).map((permit) => openedWith(permit, fields, record, at)))
+
+/**
+ * Whether the record that a stored link points to is there and seen as the target of a link, whatever became of the
+ * link: what stands in the cell of the record for this person is what they are told of its changes.
+ */
+export function targetFilter(access: Access, at: InProject): (link: Fragment) => Condition {
+  const cases = [...access.compiled.types.keys()].flatMap((type) => {
+    const grant = access.reference(type)
+    return grant === null ? [] : [sql`when ${type} then ${coversRow(grant, 'aim', at)}`]
+  })
+  if (cases.length === 0) return () => NEVER
+  return (link) => sql<boolean>`exists (
+    select 1 from record_link way join record aim on aim.id = way.to_id
+     where way.id = ${link} and ${inProject('way', at)} and ${inProject('aim', at)} and ${isLive('aim')}
+       and case aim.type ${sql.join(cases, sql` `)} else false end offset 0)`
+}
+
+/** The assignments of a type the person is told of, asked of a change of one; null: the type cannot be assigned. */
+export function assignedFilter(
+  access: Access,
+  read: RecordGrant<'read'>,
+  at: InProject,
+): ((change: string, record: string) => Condition) | null {
+  if ((access.compiled.types.get(read.type)?.assignable ?? []).length === 0) return null
+  const told = assignmentFilter(access, read, at)
+  return (change, record) => {
+    const [given, ended] = [column(change, 'new_value'), column(change, 'old_value')]
+    return told(record, sql`(coalesce(${given}, ${ended}) #>> '{}')::uuid`)
+  }
+}
+
+export interface ChangeFilter {
+  /** All but the target of a link; `change` and `record` are aliases of record_change and of the record beside it. */
+  readonly field: (change: string, record: string) => Condition
+  /** Asked where `link_id` is not null. */
+  readonly target: (link: Fragment) => Condition
+}
+
+const pathIn = (change: string, paths: readonly string[]): Condition =>
+  sql<boolean>`${column(change, 'path')} = any(${[...paths]}::text[])`
+
+/**
+ * Asked of the change and its record, from the record outwards: for the history of one record and for a few operations.
+ * The older operations are asked with sets (operation-sets.ts), which has to give the same answers.
+ */
+export function changeFilter(
+  access: Access,
+  read: RecordGrant<'read'>,
+  at: InProject,
+): ChangeFilter {
+  if (access.record(read.type, 'read') !== read)
+    throw new Error('access: a grant of another person')
+  const arms = armsOf(read)
+  const assigned = assignedFilter(access, read, at)
+  const deletes = access.record(read.type, 'delete')
+  const field = (change: string, record: string): Condition => {
+    const seen = arms.map((arm) =>
+      both(
+        coversRow(arm.grant, record, at),
+        either([
+          pathIn(change, arm.open),
+          ...arm.closable.map((fields) =>
+            both(pathIn(change, fields.paths), showsClosable(arm, fields, record, at)),
+          ),
+        ]),
+      ),
+    )
+    const given =
+      assigned === null ? [] : [both(pathIn(change, [ASSIGNED]), assigned(change, record))]
+    const gone =
+      deletes === null
+        ? []
+        : [
+            both(
+              sql<boolean>`${column(record, 'deleted_at')} is not null`,
+              pathIn(change, [DELETED]),
+              coversAny(deletes, record, at),
+            ),
+          ]
+    return either([both(isLive(record), either([...seen, ...given])), ...gone])
+  }
+  return { field, target: targetFilter(access, at) }
+}

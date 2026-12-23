@@ -1,12 +1,14 @@
 /**
  * The speed test of the row filter (decision 0014 §8, "Kabul ölçütü"), against a database of its own that it makes and
- * drops; about three minutes:
+ * drops:
  *
- *   node bench/access/run.ts
+ *   node bench/access/run.ts                  about five minutes
+ *   node bench/access/run.ts --operations     the list of operations only
  *
  * As the application role with row level security on; one connection; the data in memory; the median of five runs, timed
  * at the client. Prints a table and ends with 1 when a query is over its limit. Run it while nothing else uses the machine. Not part of CI: what the time depends on is watched there by libs/engine/tests/db/plans.db.test.ts.
  */
+import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { createKysely, sql } from '../../db/src/query.ts'
 import type { RawBuilder, ScopedDb } from '../../db/src/query.ts'
@@ -23,9 +25,10 @@ import {
 } from '../../libs/engine/src/index.ts'
 import type { Access, RecordStore } from '../../libs/engine/src/index.ts'
 import { readRealDefinition } from '../../libs/engine/tests/support.ts'
-import { load, PARTY } from './load.ts'
+import { BELOW_TOP, load, PARTY } from './load.ts'
 
 const RUNS = 5
+const ONLY_OPERATIONS = process.argv.includes('--operations')
 const ONE_PERMIT = 750
 const TWO_PERMITS = 1_200
 
@@ -42,7 +45,7 @@ const pg = createRequire(new URL('../../libs/engine/package.json', import.meta.u
 }
 const definition = readRealDefinition()
 const roles = definition['roles'] as Record<string, object>
-/** Sees welds and nothing else: with many of them and no operation on any, the whole history is walked in vain. */
+/** Sees welds and nothing else: many of them and no operation on any, for which the whole history was walked once. */
 const WELDS_ONLY = ['welds_only']
 const onlyWelds = (...actions: string[]): object => ({
   ...roles['subcon_quality'],
@@ -51,9 +54,22 @@ const onlyWelds = (...actions: string[]): object => ({
 })
 /** Gives its own welds to others: the ready roles that give work see every record, which asks nothing of a row. */
 const GIVER = ['giver']
+const deletable = (role: object | undefined): object =>
+  Object.fromEntries(
+    Object.entries((role as { records: Record<string, string[]> }).records).map(([type, actions]) => [
+      type,
+      [...actions, 'delete'],
+    ]),
+  )
 const compiled = compileAccess({
   ...definition,
-  roles: { ...roles, welds_only: onlyWelds('read'), giver: onlyWelds('read', 'assign') },
+  roles: {
+    ...roles,
+    welds_only: onlyWelds('read'),
+    giver: onlyWelds('read', 'assign'),
+    // no ready role with a scope of its own deletes
+    deleter: { ...roles['subcon_quality'], records: { ...deletable(roles['subcon_quality']) } },
+  },
 } as typeof definition)
 /** The files of mixed reports and packages closed, as a project may ask for (tools/fixtures/access_example.json). */
 const strict = compileAccess(readRealDefinition({ example: true }))
@@ -123,6 +139,7 @@ try {
   }
 
   const sub = as(SUB, PARTY.sub1)
+  const tables = async (): Promise<void> => {
   await lists('Kaynak, taşeron', sub, 'weld')
   await lists('Kaynak, kaydı olmayan taşeron', as(SUB, PARTY.subNew), 'weld')
   await lists('Kaynak, büyük NDT firması', as(LAB, PARTY.labBig), 'weld')
@@ -207,6 +224,8 @@ try {
       await measure(`${label}: sıralama, ilk 100`, rowsOf(page(sql`true`, value.value('r'))))
     }
   }
+  }
+  if (!ONLY_OPERATIONS) await tables()
 
   for (const [name, roles, party, limit] of [
     ['taşeron', SUB, PARTY.sub1, ONE_PERMIT],
@@ -221,9 +240,14 @@ try {
     ['atama 30.000', INSPECTOR, PARTY.inspectorMany, ONE_PERMIT],
     ['iki izin (NDT ve muayene)', [...LAB, ...INSPECTOR], PARTY.labBig, TWO_PERMITS],
     ['bütün kayıtları gören', ['qc_engineer'], null, ONE_PERMIT],
+    ['silebilen taşeron', ['deleter'], PARTY.sub1, ONE_PERMIT],
+    ['silebilen, 20 kaynağı olan taşeron', ['deleter'], PARTY.subFew, ONE_PERMIT],
   ] as const) {
-    const viewer = { access: as(roles, party), people: null }
+    const viewer = { access: as(roles, party), people: null, userId: randomUUID() }
     await measure(`İşlem listesi, ${name}`, (tx) => listOperations(tx, viewer, { limit: 50 }, at), limit)
+    // where the newest are ordinary operations, which are asked one by one
+    const page = { limit: 50, before: BELOW_TOP }
+    await measure(`Büyük işlemlerin altındaki sayfa, ${name}`, (tx) => listOperations(tx, viewer, page, at), limit)
   }
   await pool.end()
 } finally {

@@ -1,18 +1,27 @@
 /**
  * The access layer (decision 0014): the one place that decides who may see and do what in a project. The decision is
  * pure: it reads the definition and the project scope and knows neither the database nor HTTP. The row filter beside it
- * (row-filter.ts, linked-values.ts, operation-list.ts) turns the decision into SQL and is the only place that does.
+ * (row-filter.ts, linked-values.ts, change-filter.ts, operation-list.ts) turns the decision into SQL and is the only place that does.
  */
+// what makes a NameablePerson and what reads its id stay inside (actor.ts)
+export type { Actor, NameablePerson, OtherPerson } from './actor.ts'
 export { assignmentFilter, recordParties } from './assignments.ts'
 export type { PartyFilter } from './assignments.ts'
 export type { Changes } from './changes.ts'
+export { changeFilter } from './change-filter.ts'
+export type { ChangeFilter } from './change-filter.ts'
 export { compileAccess } from './compile.ts'
 export { checkCreate } from './create.ts'
 export type { CreateCheck } from './create.ts'
 export { askRecord, effectiveAccess } from './effective.ts'
 export type { Grant, GrantAction, RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
 export { listOperations } from './operation-list.ts'
-export type { ListedOperation, OperationPage, OperationViewer } from './operation-list.ts'
+export type {
+  ListedOperation,
+  OperationPage,
+  OperationState,
+  OperationViewer,
+} from './operation-list.ts'
 export { menuOf } from './menu.ts'
 export type { Menu, MenuDiscipline, MenuModule, MenuView } from './menu.ts'
 export { createProjector } from './project.ts'
