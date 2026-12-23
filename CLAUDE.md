@@ -56,6 +56,7 @@ docs/                tasarım dokümanları ve iş listesi
 - **Bir seferde bir iş.** `docs/05-faz1-is-listesi.md` içindeki işleri sırayla al. Bir işin kabul ölçütleri sağlanmadan sonrakine geçme.
 - **Önce test.** Her iş kabul ölçütlerini sınayan testlerle biter. Yalıtım, geçmiş ve geri alma testleri hiçbir zaman atlanmaz ya da kapatılmaz.
 - **Kapsamı büyütme.** İş listesinde olmayan bir özellik gerekli görünüyorsa kodlama; `docs/bekleme-listesi.md` dosyasına bir satır ekle ve kullanıcıya söyle.
+- **Önce özet.** Büyük kararların birer sayfalık özeti `docs/kararlar/ozet/` içindedir (0014, 0017, 0019 ile 0022): önce onu oku, sonra yalnız işini ilgilendiren bölümü aç. Kararı değiştiren iş özetini de günceller; çelişirse karar geçerlidir.
 - **Karar kaydı.** Mimariyi etkileyen her seçim `docs/kararlar/` altına kısa bir dosya olarak yazılır: bağlam, karar, gerekçe, vazgeçilen seçenek.
 - **Belirsizlikte sor.** Dokümanlar bir noktada sessizse ya da çelişiyorsa tahmin yürütme; soruyu ve iki seçeneği kullanıcıya yaz.
 - **Dil.** Kod, tablo ve sütun adları, tanımdaki kimlikler İngilizce ve `snake_case`. Kullanıcının gördüğü her metin Türkçe ve İngilizce etiket olarak tutulur; arayüzde sabit yazılmış metin olmaz.
