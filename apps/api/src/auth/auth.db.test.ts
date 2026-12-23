@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { TEST_SECRET, call, captureLogger, sessionPair } from '../test-support/fakes.ts'
 import {
   createDbHarness,
-  randomPeer,
+  nextPeer,
   uniqueEmail,
   type DbHarness,
 } from '../test-support/db-harness.ts'
@@ -50,7 +50,7 @@ async function register(
   const password = over.password ?? PASSWORD
   const res = await call(app, '/api/auth/register', {
     body: { email, displayName: over.displayName ?? 'Deneme Kişi', password, locale: 'tr' },
-    peer: randomPeer(),
+    peer: nextPeer(),
   })
   return { email, password, cookie: sessionPair(res), res }
 }
@@ -63,7 +63,7 @@ const login = (
 ): Promise<Response> =>
   call(app, '/api/auth/login', {
     body: { email, password },
-    peer: extra.peer ?? randomPeer(),
+    peer: extra.peer ?? nextPeer(),
     ...(extra.cookie === undefined ? {} : { cookie: extra.cookie }),
   })
 
@@ -179,7 +179,7 @@ describe('login', () => {
   it('locks the sixth wrong attempt from one address with 429, Retry-After and no hash', async () => {
     const { app, hasher } = harness().app()
     const user = await register(app)
-    const peer = randomPeer()
+    const peer = nextPeer()
     const hashesBefore = hasher.calls.length
 
     for (let attempt = 1; attempt <= 5; attempt += 1) {
@@ -336,7 +336,7 @@ describe('validation through the API', () => {
 describe('registration pre-check against the database (H1)', () => {
   it('a client whose register counter is full gets 429 and costs no hash', async () => {
     const { app, hasher } = harness().app()
-    const peer = randomPeer()
+    const peer = nextPeer()
     await withClient(harness().db.owner, (owner) =>
       owner.query(
         `insert into auth_throttle (key_hash, window_started_at, attempts)
@@ -357,7 +357,7 @@ describe('registration pre-check against the database (H1)', () => {
 
   it('the 11th registration from one address is refused before hashing', async () => {
     const { app, hasher } = harness().app()
-    const peer = randomPeer()
+    const peer = nextPeer()
     const attempt = (): Promise<Response> =>
       call(app, '/api/auth/register', {
         body: {

@@ -102,9 +102,14 @@ export async function createDbHarness(): Promise<DbHarness> {
   }
 }
 
+let peers = 0
 /** A made-up client address, different every call, so tests do not share throttle counters. */
-export const randomPeer = (): string =>
-  `198.18.${String(randomBytes(1)[0])}.${String(randomBytes(1)[0])}`
+export const nextPeer = (): string => {
+  // Counted, not drawn: of 65,536 addresses two draws met now and then, and shared their counters.
+  const next = peers++
+  if (next > 0xffff) throw new Error('no address is left in 198.18.0.0/16')
+  return `198.18.${String(next >> 8)}.${String(next & 0xff)}`
+}
 
 /** A unique made-up address. */
 export const uniqueEmail = (label = 'kisi'): string =>

@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { TEST_ORIGIN, TEST_SECRET, call, captureLogger, type Call } from '../test-support/fakes.ts'
 import {
   createDbHarness,
-  randomPeer,
+  nextPeer,
   uniqueEmail,
   type DbHarness,
 } from '../test-support/db-harness.ts'
@@ -75,7 +75,7 @@ describe('the password never leaves the request', () => {
       c: Call,
       failure = true,
     ): Promise<Response> => {
-      const res = await call(target, path, { peer: randomPeer(), ...c })
+      const res = await call(target, path, { peer: nextPeer(), ...c })
       const text = [
         String(res.status),
         ...[...res.headers.entries()].flat(),
@@ -100,7 +100,7 @@ describe('the password never leaves the request', () => {
     expect(meWith.status).toBe(200)
 
     // A peer whose registration counter is full, and a peer that tries five wrong passwords.
-    const lockedPeer = randomPeer()
+    const lockedPeer = nextPeer()
     await withClient(harness.db.owner, (owner) =>
       owner.query(
         `insert into auth_throttle (key_hash, window_started_at, attempts)
@@ -108,7 +108,7 @@ describe('the password never leaves the request', () => {
         [addressKey(TEST_SECRET, lockedPeer)],
       ),
     )
-    const guesser = randomPeer()
+    const guesser = nextPeer()
     const guesses = []
     for (let i = 0; i < 6; i += 1) {
       guesses.push(
