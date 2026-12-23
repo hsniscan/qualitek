@@ -507,7 +507,8 @@
           },
           "to": "welder",
           "many": true,
-          "max": 4
+          "max": 4,
+          "slots": true
         },
         "fitup_date": {
           "type": "date",

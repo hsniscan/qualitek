@@ -40,7 +40,7 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
     - bağlantı üzerinden geçiş: `wps.status`
     - alan grubu öğesi: `rt.result`
     - yer tutucu: `{method}.x`
-    - sıra numarası: `welders[0]`
+    - sıra numarası: `welders[0]` (*İş 5'te kesinleşti:* `slots` taşıyan bağlantıda bu, numaralı yerin kendisidir ve boş yer kapanmaz; taşımayanda bağlı kayıtların sıradaki öğesidir. `docs/03`, "Sıralı yer")
     - seçimin etiketi: `method.label`
     - ters geçiş: `weld.test_package` ("kaynağın test_package alanı bu kayda bağlı olan kaynaklar")
 
@@ -124,6 +124,7 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
 43. **Kaynakçı.**
     - Anahtar, otomatik verilen sicil numarasıdır. Saha numarası WPQT'nin 8. adımında atanır ve o zamana kadar boş kalır.
     - "Nitelikli, devam ediyor, tamamlandı, diskalifiye" durumu, ilk üç üretim kaynağının RT sonuçlarından hesaplanır.
+    - *`piping` 1.1.0 (23 Aralık 2026):* `weld.welders` alanı `slots` taşır; dört sıranın her biri kendi yerinde durur ve aynı kaynakçı birden çok sıraya yazılabilir (karar 0019 §2, §10). 1.0.0 ile kurulmuş projeler 1.0.0 ile kalır; yükseltme yolu yoktur. Flanşlı ve dişli bağlantı bu sürümde yoktur.
 44. **RT kategorisi** (`rt_category`: süreç, kaynakçı üretimi, ceza, tamir). Bekleyen işin dört kategorisini ve "ceza ile üretim kaynakları süreç yüzdesine sayılmaz" kuralını (ND-4, ND-9) bu alan taşıyor. Ceza ve üretim kaynakları için gereken yüzde 100'e çekilir.
 45. **Kişi listeleri.** Punch'ı açan ve sorumlu kişi ile görev atananı, TP-8 ve TS-4'teki ayrıca yönetilen listelere uyması için kullanıcı değil `staff` kaydıdır.
 46. **WPQT adım rolleri.** Spec'teki "Kim" sütununda yalnız "Test eden" ve "Üçüncü taraf" var; bunlar rollere eşlendi:

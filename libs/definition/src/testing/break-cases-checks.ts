@@ -1,6 +1,7 @@
 /** Break cases of the rollup checks and of the three İş 1 limits, and the positive cases (tools/break_tests.py). */
 import { at, e, LABEL, list, savedFilter } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj } from './break-case-helpers.ts'
+import { okSlots } from './break-cases-slots.ts'
 
 const ndtGroup = (d: Obj): Obj => at(d, 'record_types.weld.field_groups.ndt.fields')
 const NDT = 'record_types.weld.field_groups.ndt.fields'
@@ -417,5 +418,11 @@ export const POSITIVE_CASES: readonly DefinitionCase[] = [
     description: 'punch raise with two qc engineers and one member in every other role',
     apply: () => undefined,
     roleMembers: members(1, 2),
+  },
+  {
+    id: 'ok_slots',
+    description:
+      'weld.fitters has two places with a note each; views name a place of welders and fitters',
+    apply: okSlots,
   },
 ]

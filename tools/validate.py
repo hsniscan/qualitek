@@ -502,6 +502,8 @@ class Validator:
                 self.err(where, f"link target '{f.get('to')}' does not exist")
             if f.get("max") and not f.get("many"):
                 self.err(where, "'max' needs many: true")
+            if f.get("slots"):
+                self.check_slots(where, f, nested=inner or group is not None)
             for tn, tf in f.get("through", {}).items():
                 if not f.get("many"):
                     self.err(where, "'through' needs many: true")
@@ -537,6 +539,13 @@ class Validator:
                 self.err(where, f"tolerance column '{tol['column']}' is not a column")
         if "default" in f and isinstance(f["default"], str) and f["default"].startswith("settings."):
             self.check_setting(where, f["default"])
+
+    def check_slots(self, where, f, nested):
+        """Ordered places of a link (decision 0019 section 2): their number is 'max', and a path names one as field[i]."""
+        if not f.get("many") or not f.get("max"):
+            self.err(where, "'slots' needs many: true and max")
+        if nested:
+            self.err(where, "'slots' is only for a link field of the record type itself, not inside a field group, a table or a link's 'through'")
 
     def check_group_condition(self, where, c, rt, group):
         """Conditions inside a field group: bare names refer to sibling group fields."""

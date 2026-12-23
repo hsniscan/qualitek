@@ -411,11 +411,69 @@ def s2_sod_members(d):
     return "punch raise: qc_engineer is the only approver and, with every other submitter role empty, the only submitter"
 
 
+SLOTS = {"label": LABEL, "type": "link", "to": "welder", "many": True, "max": 4, "slots": True}
+
+
+def k1_slots_single_link(d):  # decision 0019 section 2: ordered places of a link field
+    d["record_types"]["weld"]["fields"]["wps"]["slots"] = True
+    return "weld.wps, a link to one record, is given slots"
+
+
+def k2_slots_without_max(d):
+    del d["record_types"]["weld"]["fields"]["welders"]["max"]
+    return "weld.welders keeps its slots but loses max, so nobody knows how many places there are"
+
+
+def k3_slots_without_many(d):
+    del d["record_types"]["weld"]["fields"]["welders"]["many"]
+    return "weld.welders keeps its slots and max but loses many"
+
+
+def k4_slots_in_group(d):
+    d["record_types"]["weld"]["field_groups"]["sides"]["fields"]["fitters"] = dict(SLOTS)
+    return "a link with slots inside the field group weld.sides, where no path can name a place"
+
+
+def k5_slots_in_table(d):
+    d["record_types"]["weld"]["fields"]["passes"] = {"label": LABEL, "type": "table", "rows": "free",
+                                                     "columns": {"by": dict(SLOTS)}}
+    return "a table column of weld that is a link with slots"
+
+
+def k6_slots_in_through(d):
+    d["record_types"]["ndt_report"]["fields"]["welds"]["through"]["readers"] = dict(SLOTS)
+    return "an extra field of ndt_report.welds that is a link with slots"
+
+
+def k7_slots_false(d):
+    d["record_types"]["weld"]["fields"]["welders"]["slots"] = False
+    return "weld.welders says slots: false; a field without places does not name them"
+
+
+def k8_slots_on_choice(d):
+    d["record_types"]["weld"]["fields"]["process"]["slots"] = True
+    return "weld.process, a choice of many, is given slots"
+
+
+def k9_slots_past_the_last(d):
+    d["imports"]["subcon_weld_update"]["columns"]["WELDER 5"] = "welders[4]"
+    return "subcon_weld_update writes a fifth welder; the places are 0 to 3"
+
+
+def ok_slots(d):  # positive: places with extra fields on the link; a place in a filter, a condition and past a link
+    d["record_types"]["weld"]["fields"]["fitters"] = {**SLOTS, "max": 2,
+                                                      "through": {"note": {"type": "text", "label": LABEL}}}
+    d["views"]["weld_log_grid"]["columns"].append("fitters")
+    d["views"]["weld_log_grid"]["filters"] += ["welders[0]", "fitters[1]"]
+    saved_filter(d, {"all": [{"field": "welders[0]", "is": None}, {"field": "welders[3].status", "is": "active"}]})
+    return "weld.fitters has two places with a note each; views name a place of welders and fitters"
+
+
 def ok_sod_members(d):  # positive: the same step with two qc engineers
     return "punch raise with two qc engineers and one member in every other role"
 
 
-POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members]
+POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots]
 
 DEF_EXPECT: dict[Callable, str] = {
     b1: "textt", b2: "piping_klass", b3: "no existing role can approve", b4: "cyclic rollup", b5: "weld_log_grid_v2",
@@ -482,6 +540,15 @@ DEF_EXPECT: dict[Callable, str] = {
     a4_import_approval: "imports.weld_log_import.approval_roles: role 'client_commissioning' approves import 'weld_log_import' but has no access to module 'weld_log'",
     s1_sod_static: "workflows.punch_closure.steps.raise: under separation_of_duty no second person can approve step 'raise': none of its approver roles ['qc_engineer'] can act on the record",
     s2_sod_members: "workflows.punch_closure.steps.raise: under separation_of_duty no second person can approve step 'raise': the only member who can approve (role 'qc_engineer') is also the only member who can submit",
+    k1_slots_single_link: "record_types.weld.fields.wps: 'slots' needs many: true and max",
+    k2_slots_without_max: "record_types.weld.fields.welders: 'slots' needs many: true and max",
+    k3_slots_without_many: "record_types.weld.fields.welders: 'slots' needs many: true and max",
+    k4_slots_in_group: "record_types.weld.field_groups.sides.fields.fitters: 'slots' is only for a link field of the record type itself, not inside a field group, a table or a link's 'through'",
+    k5_slots_in_table: "record_types.weld.fields.passes.columns.by: 'slots' is only for a link field of the record type itself, not inside a field group, a table or a link's 'through'",
+    k6_slots_in_through: "record_types.ndt_report.fields.welds.through.readers: 'slots' is only for a link field of the record type itself, not inside a field group, a table or a link's 'through'",
+    k7_slots_false: "record_types/weld/fields/welders/slots: True was expected",
+    k8_slots_on_choice: "('slots' was unexpected)",
+    k9_slots_past_the_last: "imports.subcon_weld_update.columns['WELDER 5']: index [4] exceeds max 4 of 'welders'",
 }
 
 # role member counts passed with --role-members (exact separation-of-duty check)
