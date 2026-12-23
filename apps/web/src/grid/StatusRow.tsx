@@ -16,6 +16,7 @@ export interface StatusRowProps {
   readonly now: GridNow | null
   /** One screen to the side: what Alt and Page Up or Page Down do. */
   readonly onAside: (way: 1 | -1) => void
+  readonly onRetry: () => void
 }
 
 function countText({ t, locale }: CellContext, { counted, total, stale }: RowsSeen): string {
@@ -54,7 +55,7 @@ function activeText(
 
 /** Under the table: how many there are, where one stands, and which columns are in sight. */
 export function StatusRow(props: StatusRowProps): ReactElement {
-  const { context, layout, seen, now, onAside } = props
+  const { context, layout, seen, now, onAside, onRetry } = props
   const { t } = context
   const { columns, frozenCount } = layout
   const [from, end] = now?.columns ?? [frozenCount, frozenCount]
@@ -78,6 +79,15 @@ export function StatusRow(props: StatusRowProps): ReactElement {
       <p role="status" className="grid-count">
         {countText(context, seen)}
       </p>
+      {/* Nothing is missing on screen yet: that it will be is no reason to cover the rows. */}
+      {seen.failed && now?.isMissing === false ? (
+        <div className="grid-further" role="alert">
+          {t('grid_failed_further')}
+          <button type="button" className="button-quiet" onClick={onRetry}>
+            {t('retry')}
+          </button>
+        </div>
+      ) : null}
       {/* The cell itself is read out; this line is for the eye. */}
       <p className="grid-active" aria-hidden="true">
         {column === undefined ? null : activeText(props, column).join(t('list_separator'))}

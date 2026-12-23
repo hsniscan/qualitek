@@ -9,9 +9,8 @@
 
 .grid-panel {
   display: flex;
-  flex: 1;
+  flex: 1 1 0;
   flex-direction: column;
-  min-height: 0;
   max-width: none;
 }
 
@@ -27,17 +26,19 @@
   /* What lies over what in here is no matter of the lists that open over the table. */
   isolation: isolate;
   display: flex;
-  flex: 1;
+  /* Not `flex: 1`: its basis is a percentage, which in a page without a height is the whole list. */
+  flex: 1 1 0;
   flex-direction: column;
-  min-height: 0;
 }
 
 .grid-scroller {
   --grid-head: 72px;
 
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
-  /* Never less than six rows, however low the window: then the page scrolls (docs 0021, section 2). */
+  /* Takes what is left of the window, and never less than six rows: where they do not fit the page
+     becomes longer than the window and scrolls (decision 0021, section 2). Nothing around the table
+     has a height of its own, so a second row of filters needs no other rule. */
   min-height: calc(var(--grid-head) + 6 * var(--grid-row) + 18px);
   overflow: auto;
   /* Going too far sideways must not leave the page; going down goes on with the page. */
@@ -328,6 +329,10 @@
   gap: var(--space-3);
   justify-items: start;
   margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
 }
 
 .grid-message p {
@@ -347,6 +352,14 @@
 
 .grid-status p {
   margin: 0;
+}
+
+.grid-further {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  color: var(--color-error);
 }
 
 .grid-active {
@@ -405,8 +418,9 @@
   width: min(340px, calc(100vw - 2 * var(--space-4)));
 }
 
-.grid-jump .popover-list {
-  max-height: min(420px, calc(100vh - 320px));
+/* As strong as the rule for every list that ends its box (popover.css), and after it. */
+.grid-jump .popover .popover-list:last-child {
+  max-height: clamp(132px, calc(100dvh - 330px), 420px);
   min-height: 0;
   margin-top: var(--space-2);
 }
@@ -425,23 +439,16 @@
   margin-bottom: var(--space-3);
 }
 
-/* ---- The height of the page: the table takes what is left of the window ---- */
+/* ---- The height of the page: at least the window, more where the table needs it ---- */
 .app-shell:has(.grid-panel) {
-  height: 100vh;
-  height: 100dvh;
+  min-height: 100dvh;
 }
 
 .app-shell:has(.grid-panel) .content {
-  flex: 1 1 0;
-  min-height: 0;
   padding-bottom: var(--space-3);
 }
 
 @media (width >= 900px) {
-  .app-shell:has(.grid-panel) {
-    grid-template-rows: minmax(0, 1fr);
-  }
-
   .app-shell:has(.grid-panel) .content {
     padding-top: var(--space-6);
   }
@@ -449,22 +456,6 @@
   .grid-active {
     order: 0;
     flex: 1 1 200px;
-  }
-}
-
-/* Too low for six rows and everything around them: the page scrolls instead. */
-@media (height < 640px) {
-  .app-shell:has(.grid-panel) {
-    height: auto;
-  }
-
-  .app-shell:has(.grid-panel) .content {
-    flex: 1 0 auto;
-  }
-
-  .grid-scroller {
-    flex: none;
-    height: calc(var(--grid-head) + 6 * var(--grid-row) + 18px);
   }
 }
 

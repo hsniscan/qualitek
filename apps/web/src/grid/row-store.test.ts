@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fakeRows, tree, treeId } from '../test/grid-fixtures.ts'
+import { fakeRows, tree, treeId, type FakeRows } from '../test/grid-fixtures.ts'
 import { createRowStore } from './row-store.ts'
 
 const look = (first: number, way: 1 | -1 = 1): { first: number; end: number; way: 1 | -1 } => ({
@@ -166,4 +166,172 @@ it('reads what is on screen again without taking it away, and lets go of the res
   expect(store.seen().rowAt(310)?.id).toBe(treeId(309))
   expect(store.seen().placeOf(treeId(310))).toBe(311)
   expect(rows.counts()).toBe(2)
+})
+
+describe('what is asked for again', () => {
+  /** A list whose records change without moving. */
+  const changing = (): { readonly rows: FakeRows; readonly write: (version: number) => void } => {
+    let version = 1
+    const rows = fakeRows({ total: 1_000, at: (n) => ({ ...tree(n), version }) })
+    return {
+      rows,
+      write: (next) => {
+        version = next
+      },
+    }
+  }
+
+  it('is read from the server and not taken from memory, also where no row has moved', async () => {
+    const { rows, write } = changing()
+    const store = createRowStore(rows)
+    store.look(look(0))
+    await rows.answer()
+    write(2)
+    store.refresh()
+    expect(store.seen().rowAt(5)?.version).toBe(1)
+    await rows.answer()
+    expect(store.seen().rowAt(5)?.version).toBe(2)
+  })
+
+  it('is not answered by a page that was on its way before', async () => {
+    const versions = [1, 2, 2, 2]
+    const answers: (() => void)[] = []
+    const store = createRowStore({
+      rows: ({ offset }) =>
+        new Promise((resolve) => {
+          const version = versions[answers.length] ?? 2
+          answers.push(() => {
+            const page = Array.from({ length: 100 }, (_, i) => ({ ...tree(offset + i), version }))
+            resolve({ rows: page, hasMore: true })
+          })
+        }),
+      count: () => Promise.resolve(1_000),
+    })
+    store.look(look(0))
+    await settle()
+    store.refresh()
+    // The old answer comes only now: it is not written, and the page is asked for again.
+    answers[0]?.()
+    await settle()
+    expect(store.seen().rowAt(5)).toBeUndefined()
+    expect(answers).toHaveLength(2)
+    answers[1]?.()
+    await settle()
+    expect(store.seen().rowAt(5)?.version).toBe(2)
+  })
+
+  it('has the count that was asked for last, whichever answer comes last', async () => {
+    const answers: ((n: number) => void)[] = []
+    const rows = fakeRows({ total: 5_000 })
+    const store = createRowStore({
+      rows: rows.rows,
+      count: () =>
+        new Promise((resolve) => {
+          answers.push(resolve)
+        }),
+    })
+    store.look(look(0))
+    await rows.answer()
+    store.refresh()
+    await rows.answer()
+    answers[1]?.(700)
+    await settle()
+    answers[0]?.(1_000)
+    await settle()
+    expect(store.seen().counted).toBe(700)
+  })
+
+  it('is asked for also after a failure', async () => {
+    let isDown = true
+    const rows = fakeRows({
+      total: 40,
+      rows: () => (isDown ? null : { rows: [tree(0)], hasMore: false }),
+    })
+    const store = createRowStore(rows)
+    store.look(look(0))
+    await rows.answer()
+    isDown = false
+    store.refresh()
+    await rows.answer()
+    expect(store.seen()).toMatchObject({ failed: false, total: 1 })
+  })
+})
+
+it('takes a source that throws for one that could not be read, and tries again when told to', async () => {
+  let isDown = true
+  const store = createRowStore({
+    rows: () =>
+      isDown
+        ? Promise.reject(new Error('down'))
+        : Promise.resolve({ rows: [tree(0)], hasMore: false }),
+    count: () => (isDown ? Promise.reject(new Error('down')) : Promise.resolve(1)),
+  })
+  store.look(look(0))
+  await settle()
+  expect(store.seen()).toMatchObject({ failed: true, counted: false })
+  isDown = false
+  store.retry()
+  await settle()
+  expect(store.seen()).toMatchObject({ failed: false, counted: 1, total: 1 })
+})
+
+describe('a list that became much shorter', () => {
+  it('is counted again, not gone back through page by page', async () => {
+    let total = 30_000
+    const rows = fakeRows({
+      total,
+      rows: (offset, limit) => ({
+        rows: Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) =>
+          tree(offset + i),
+        ),
+        hasMore: offset + limit < total,
+      }),
+      count: () => total,
+    })
+    const store = createRowStore(rows)
+    store.look(look(0))
+    await rows.answer()
+    total = 2_000
+    store.look(look(25_000))
+    await rows.answer()
+    expect(store.seen().total).toBe(2_000)
+    expect(rows.asked).toEqual([0, 100, 25_000])
+    // The table scrolls back to where the list now ends.
+    store.look(look(1_980))
+    await rows.answer()
+    expect(store.seen().rowAt(1_990)?.id).toBe(treeId(1_990))
+    expect(rows.asked).toHaveLength(4)
+  })
+
+  it('ends before the empty page where it cannot be counted, or is counted wrong', async () => {
+    for (const again of [null, 30_000]) {
+      let isShort = false
+      const rows = fakeRows({
+        total: 30_000,
+        rows: (offset) => ({
+          rows: isShort ? [] : Array.from({ length: 100 }, (_, i) => tree(offset + i)),
+          hasMore: !isShort,
+        }),
+        count: () => (isShort ? again : 30_000),
+      })
+      const store = createRowStore(rows)
+      store.look(look(0))
+      await rows.answer()
+      isShort = true
+      store.look(look(25_000))
+      await rows.answer()
+      expect(store.seen().total, String(again)).toBe(25_000)
+    }
+  })
+})
+
+it('another list asks for nothing where the one before was left', async () => {
+  const before = createRowStore(fakeRows({ total: 5_000 }))
+  before.look(look(2_500))
+  await (before.source as FakeRows).answer()
+  const rows = fakeRows({ total: 5_000 })
+  const store = createRowStore(rows, before.seen())
+  store.look(look(2_500))
+  await rows.answer()
+  expect(rows.asked).toEqual([0, 100])
 })

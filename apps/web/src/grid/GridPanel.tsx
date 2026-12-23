@@ -101,7 +101,7 @@ export function GridPanel({ t, locale, view, source, tools }: GridPanelProps): R
           onJump={onJump}
         />
         <LaterNote {...{ context, layout, room, now }} />
-        {seen.failed ? (
+        {seen.failed && now?.isMissing !== false ? (
           <div role="alert" className="grid-message">
             <p>{t('grid_failed')}</p>
             <button type="button" className="button-secondary" onClick={store.retry}>
@@ -113,7 +113,7 @@ export function GridPanel({ t, locale, view, source, tools }: GridPanelProps): R
           <p className="grid-message">{t('grid_no_rows')}</p>
         ) : null}
       </div>
-      <StatusRow {...{ context, layout, seen, now, onAside }} />
+      <StatusRow {...{ context, layout, seen, now, onAside }} onRetry={store.retry} />
     </div>
   )
 }
