@@ -107,8 +107,13 @@ describe('the boxes of the page', () => {
     expect(of('checks')).toMatchObject({ kind: 'group', writers: 'role' })
     expect(of('created_by')).toEqual({
       ...{ path: 'created_by', label: null, builtIn: 'created_by', kind: 'value' },
-      ...{ writers: 'platform', alwaysSeen: false, parts: [] },
+      ...{ to: null, writers: 'platform', alwaysSeen: false, parts: [] },
     })
+    expect(of('doc')).toMatchObject({ kind: 'link', to: 'doc' })
+    expect(of('crew')).toMatchObject({ kind: 'link', to: 'person' })
+    for (const path of ['crew.hours', 'checks', 'readings', 'note']) {
+      expect(of(path), path).toMatchObject({ to: null })
+    }
     expect(of('job_state')).toMatchObject({ builtIn: 'state', label: { en: 'Job flow' } })
     expect(of('open_approved_at')).toMatchObject({ builtIn: 'approved_at', label: { en: 'Open' } })
     const call = types.find(({ id }) => id === 'call')?.fields

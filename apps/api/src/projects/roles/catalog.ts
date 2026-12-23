@@ -36,6 +36,11 @@ export interface FieldInfo {
   readonly builtIn: BuiltIn | null
   readonly kind: AccessField['kind']
   /**
+   * Record type a link points to; null for every other field. A role that does not read it (its module
+   * is not needed) has no record to choose there, though the field itself is open.
+   */
+  readonly to: string | null
+  /**
    * `platform`: nobody writes it. `listed`: only the roles in its own list write it, and a box for
    * writing puts the role in that list (editable_fields). `role`: whoever may change the record.
    */
@@ -120,6 +125,7 @@ function typeFields(
     path: field.path,
     ...nameOf(field.path),
     kind: field.kind,
+    to: field.to ?? null,
     writers: writersOf(field),
     alwaysSeen: alwaysSeen.has(field.path),
     // a part of a part cannot be named on its own

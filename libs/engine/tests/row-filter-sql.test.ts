@@ -227,6 +227,8 @@ describe('the party columns', () => {
     expect(naming(namesShared).filter(isRunning).sort()).toEqual([
       'apps/api/src/people/project-people-sql.ts',
       'apps/api/src/people/views.ts',
+      // the party of the person who changes a role, asked again under the lock
+      'apps/api/src/projects/roles/change-sql.ts',
       'db/src/scope.ts',
       'libs/engine/src/access/sql-parts.ts',
       'libs/engine/src/access/way-sets.ts',

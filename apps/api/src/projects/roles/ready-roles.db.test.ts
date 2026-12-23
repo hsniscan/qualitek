@@ -195,12 +195,15 @@ describe('what the page draws with', () => {
     }
     expect(all.types).toHaveLength(27)
     const modules = new Set(all.modules.map(({ id }) => id))
+    const types = all.types.map(({ id }) => id)
     for (const { id, module, fields } of all.types) {
       expect(modules.has(module ?? ''), id).toBe(true)
       for (const field of fields.flatMap((f) => [f, ...f.parts])) {
         // A name of its own, or one the page has for what the platform adds.
         expect(field.label !== null || field.builtIn !== null, `${id} ${field.path}`).toBe(true)
         expect(['id', 'version']).not.toContain(field.path)
+        if (field.kind === 'link') expect(types, `${id} ${field.path}`).toContain(field.to)
+        else expect(field.to, `${id} ${field.path}`).toBeNull()
         if (field.builtIn !== null && field.builtIn !== 'parent') {
           expect(field.writers, `${id} ${field.path}`).toBe('platform')
         }
