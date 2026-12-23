@@ -126,7 +126,7 @@ Bir satır şöyle okunur: "**B31.3 Olağan**, alın ve oluk: **RT %5**".
 - Hizmet sınıfının seçenekleri: B31.3 Olağan, D, M, Ağır çevrimli, Yüksek basınç, Yüksek sıcaklık; B31.1 "750°F üstü", "350 ile 750°F arası ve 1025 psi üstü", "Öteki"; EN 13480 Kategori I, II, III. Firma listeyi değiştirir.
 - **Kaynağın tek hizmet sınıfı vardır**, bu yüzden iki standardın kuralı aynı kaynağa birden uymaz.
 - Çok seçim, satır sayısını azaltmak kadar **grubu bölmemek** için de gerekir: BW ve GW ayrı iki kural olsaydı %5 her birinde ayrı yuvarlanırdı (grup kuralın kendisidir, 0022 §7).
-- Çap, branş kaynağında **branşın** çapıdır; alanın yardım metni bunu söyler (soru 2).
+- Çap, branş kaynağında **branşın** çapıdır; alanın yardım metni bunu söyler (proje sahibi, 23 Aralık 2026: LET kaynağında da branşın çapı).
 - Tasarım sıcaklığı ve basıncı ayrı alan olmaz: ikisini hat listesinden okuyup sınıfı seçen kişi mühendistir. Atölye/saha ölçütü de konmaz: hiçbir standart ona bakmaz.
 - Muayene firmaları ve NDT firması için iki yeni alanın görünürlüğü boru sınıfınınkiyle aynıdır.
 
@@ -188,8 +188,11 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
 
 - Proje şartnamesi standardın önüne geçer; standart alt sınırdır. Kalıp **başlangıçtır, onay değildir.**
 - Pencerede ve sayfanın üstünde kısa cümle: "Bu oranlar başlangıç içindir. Projenizin şartnamesi ve standardın geçerli baskısı önce gelir; her satırı gözden geçirin."
-- **"Gözden geçirildi" işareti (öneri: olsun).** Kural sayfasını değiştirebilen kişi satırı işaretler; kim ve ne zaman geçmişten okunur. Kalıptan gelen satır işaretsiz gelir. Satırın başka bir alanı değişince motor işareti **kaldırır**: eski onay yeni orana geçmez.
-- İşaretsiz kural engellenmez, ama "kaynaklara uygula" (Faz 2) kaç kuralın gözden geçirilmediğini söyler ve onay ister (soru 3).
+- **"Gözden geçirildi" işareti.** Kural sayfasını değiştirebilen kişi satırı işaretler; kim ve ne zaman geçmişten okunur. Kalıptan gelen satır işaretsiz gelir. Satırın başka bir alanı değişince motor işareti **kaldırır**: eski onay yeni orana geçmez.
+- **Onaylanmamış kural uygulanmaz** (proje sahibi, 23 Aralık 2026). Kaynağa uyan ve onayda bekleyen bir kural varsa o yöntemin NDT oranı **boş** kalır, yanında "Kural onay bekliyor" yazar.
+- **Bekleyen kural atlanıp ötekine geçilmez.** Aynı kaynağa onaylı bir genel kural da uysa onun oranı yazılmaz: bekleyen kural daha yüksek oran istiyor olabilir ve program sessizce düşük oran göstermiş olurdu.
+- **Onay unutulmasın:** sayfanın üstünde "12 kural onay bekliyor, 340 kaynağın oranı boş" yazar; kişi satırları süzer, birden çoğunu seçip tek seferde onaylar.
+- Onaylı kural sonradan değişirse işaret kalkar ve yeni oran onaya kadar uygulanmaz. Daha önce uygulanmış oranlar silinmez; ne olacağını Faz 2'nin uygulama adımı söyler.
 
 ### 5. İki kural uyunca
 
@@ -230,6 +233,7 @@ Yetki ve bütünlükle ilgili her cümlenin ölçütü; her biri bir testle ve b
 | K3 | Ekleme tek işlemdir: biri hatalıysa hiçbiri yazılmaz; tek adımda bütünüyle geri alınır; çift basış ikinci takım eklemez | 6-7 |
 | K4 | `preset_item` istekte yazılamaz: tekli, toplu, içe aktarma, kopyalama | 6-7 |
 | K5 | "Gözden geçirildi" satır değişince kalkar; geri almada değer ile işaret birlikte döner; yetkisiz kişi işaretleyemez | 6-7 |
+| K5a | Onaylanmamış kural hiçbir kaynağa oran vermez; ona uyan kaynakta onaylı genel kuralın oranı da yazılmaz, "Kural onay bekliyor" görünür | Faz 2 |
 | K6 | "Kalıptaki haline döndür" yalnız seçilen satırı değiştirir | 6-7 |
 | K7 | Yeni paket sürümü ya da yeni baskı kurulu projedeki hiçbir kuralı değiştirmez | 4-1c-e |
 | K8 | Kalıpların her satırı bu karardaki tabloyla elle karşılaştırılır (standart, ölçüt, yöntem, oran); güveni C olan hiçbir oran kalıpta yoktur ve hepsi `open_points` içindedir | 4-1c-e |
@@ -243,12 +247,8 @@ Yetki ve bütünlükle ilgili her cümlenin ölçütü; her biri bir testle ve b
    - B31.1, 750°F üstü: 2 inç ve altı alın kaynağı ile 4 inçten büyük branş (Tablo 136.4).
    - B31.1 orta aralık: 19 mm'den kalın branş; alın kaynağında sınırın 19 mm olduğu.
    - Projelerinizde hangi baskı yılları geçerli?
-2. **Weld log'da branş kaynağının "Çap" sütununa hangisi yazılıyor?**
-   - A) Branşın kendi çapı **(varsaydığımız; standartlar buna bakıyor)**
-   - B) Ana borunun çapı. O zaman branş için ayrı bir çap alanı gerekir ve 1.5.0'a girmelidir.
-3. **Gözden geçirilmemiş kural kaynaklara uygulanabilsin mi?**
-   - A) Uygulansın, ama program kaç satırın gözden geçirilmediğini söylesin ve onay istesin **(önerimiz)**
-   - B) Uygulanmasın; önce her satır işaretlensin.
+
+**Cevaplananlar (proje sahibi, 23 Aralık 2026):** branş ve LET kaynağında branşın çapına bakılır; onaylanmamış kural uygulanmaz (§4).
 
 ## Vazgeçilen seçenekler
 
