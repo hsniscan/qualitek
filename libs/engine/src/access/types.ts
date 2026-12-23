@@ -2,6 +2,7 @@
 import type { AccessStep, Holds } from '@qualitek/definition'
 import type { RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
 import type { CompiledMenu, MenuProblem } from './menu-compile.ts'
+import type { CompiledTable } from './view-compile.ts'
 
 export const RECORD_ACTIONS = [
   'read',
@@ -193,5 +194,7 @@ export interface CompiledAccess {
   readonly types: ReadonlyMap<string, CompiledType>
   readonly steps: (type: string, path: string) => readonly AccessStep[] | undefined
   readonly menu: CompiledMenu
+  /** The tables of records of the menu, by the id of their view (view-definition.ts). */
+  readonly tables: ReadonlyMap<string, CompiledTable>
   readonly problems: readonly AccessProblem[]
 }

@@ -17,7 +17,7 @@ import {
   testApp,
   type Call,
 } from './fakes.ts'
-import { ROLES_WITH_EDITOR, sampleDefinition } from './sample-definition.ts'
+import { ROLES_WITH_EDITOR, sampleDefinition, withTables } from './sample-definition.ts'
 import { scriptedDb } from './scripted-db.ts'
 
 const [PROJECT, ACCOUNT, PARTY, VERSION] = [
@@ -83,8 +83,9 @@ export function gateFixture(
     { when: /app_project_people_level/, rows: [{ level: asker.level }] },
     {
       when: /^select document from definition_version/,
-      rows: [{ document: sampleDefinition(ROLES_WITH_EDITOR) }],
+      rows: [{ document: withTables(sampleDefinition(ROLES_WITH_EDITOR)) }],
     },
+    { when: /select kind from party/, rows: [{ kind: 'subcontractor' }] },
   ])
   const scope: ProjectScope = {
     userId: USER.userId,

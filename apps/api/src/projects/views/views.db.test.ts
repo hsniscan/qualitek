@@ -1,0 +1,162 @@
+// The tables of an installed project on a real database (decision 0021 §4): the repository's own
+// packages as they come back from the database, read with the page's own client. Which columns each of
+// the eleven roles gets is written down in libs/engine/tests/ready-roles-columns.test.ts.
+import { randomUUID } from 'node:crypto'
+import type { Hono } from 'hono'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { TableView } from '../../../../web/src/api/views-client.ts'
+import { loadCatalog } from '../../packages/catalog.ts'
+import { packagesDeps } from '../../packages/setup.ts'
+import { createDbHarness, type DbHarness } from '../../test-support/db-harness.ts'
+import { call } from '../../test-support/fakes.ts'
+import { failure, installed, ownedProject } from '../../test-support/installs.ts'
+import {
+  dataOf,
+  memberIdOf,
+  newMember,
+  newParty,
+  personOf,
+  type Person,
+  type Place,
+} from '../../test-support/people-db.ts'
+import { asOwner } from '../../test-support/projects.ts'
+
+const TABLE = 'weld_log_grid'
+
+let h: DbHarness | undefined
+const harness = (): DbHarness => {
+  if (h === undefined) throw new Error('harness not ready')
+  return h
+}
+let app: Hono
+let place: Place
+
+const tableOf = ({ page }: Pick<Person, 'page'>, view = TABLE, of = place): Promise<TableView> =>
+  dataOf(page.view(of.projectId, view))
+const ask = ({ user }: Person, view: string): Promise<Response> =>
+  call(app, `/api/projects/${place.projectId}/views/${view}`, { cookie: user.cookie })
+
+const placeWith = async (): Promise<Place> => {
+  const own = await ownedProject(app)
+  await installed(app, own, ['core', 'welding', 'piping'])
+  return { ...own, page: personOf(app, own.user).page }
+}
+
+const PEOPLE = [
+  ['qc_inspector', 'main_contractor'],
+  ['subcon_quality', 'subcontractor'],
+  ['ndt_contractor', 'third_party'],
+  ['third_party', 'third_party'],
+] as const
+
+beforeAll(async () => {
+  h = await createDbHarness()
+  app = h.app({ packages: packagesDeps(loadCatalog()) }).app
+  place = await placeWith()
+})
+afterAll(async () => {
+  await h?.close()
+})
+
+describe('every table in the menu', () => {
+  const gridsOf = async (person: Pick<Person, 'page'>): Promise<readonly string[]> => {
+    const { menu } = await dataOf(person.page.project(place.projectId))
+    const views = (menu?.modules ?? []).flatMap((module) => module.views)
+    return views.filter(({ type }) => type === 'grid').map(({ id }) => id)
+  }
+
+  it('opens for the owner of the account, thirty of them', async () => {
+    const grids = await gridsOf(place)
+    expect(grids).toHaveLength(30)
+    for (const id of grids) {
+      const table = await tableOf(place, id)
+      expect([id, table.id, table.columns.length > 1]).toEqual([id, id, true])
+    }
+  })
+
+  it.each(PEOPLE)('opens for %s, and no other does', async (role, kind) => {
+    const partyId = await newParty(place, kind)
+    const person = await newMember(app, harness().db, place, { roleKeys: [role], partyId })
+    const [own, all] = [await gridsOf(person), await gridsOf(place)]
+    expect(own.length).toBeGreaterThan(3)
+    for (const id of own) expect((await tableOf(person, id)).id).toBe(id)
+    const none = await ask(person, 'no_such_table')
+    expect([none.status, await none.json()]).toEqual([404, failure('not_found')])
+    for (const id of all.filter((one) => !own.includes(one))) {
+      const res = await ask(person, id)
+      expect([id, res.status, await res.json()]).toEqual([id, 404, failure('not_found')])
+    }
+  })
+})
+
+describe('a table', () => {
+  it('has its columns in the order of the view, whatever the database makes of the keys', async () => {
+    const { columns, saved } = await tableOf(place)
+    const paths = columns.map(({ path }) => path)
+    expect(paths).toHaveLength(86)
+    expect(paths.slice(0, 7)).toEqual([
+      ...['company', 'area', 'line', 'iso', 'iso.revision', 'spool', 'weld_no'],
+    ])
+    expect(paths.filter((path) => path.startsWith('rt.'))).toEqual([
+      ...['rt.requirement_percent', 'rt.result', 'rt.defect', 'rt.defect_length_mm'],
+      ...['rt.defect_type', 'rt.film_no', 'rt.report', 'rt.report_date', 'rt.request'],
+    ])
+    // the id is made from what the filter says, and that is the same after the database
+    expect(saved.map(({ id }) => id)).toEqual(['f_24832c1ddf20'])
+  })
+
+  it('does not let a person outside the project know that there is one', async () => {
+    const stranger = await placeWith()
+    const res = await call(app, `/api/projects/${place.projectId}/views/${TABLE}`, {
+      cookie: stranger.user.cookie,
+    })
+    expect([res.status, await res.json()]).toEqual([404, failure('not_found')])
+    const nowhere = await call(app, `/api/projects/${randomUUID()}/views/${TABLE}`, {
+      cookie: stranger.user.cookie,
+    })
+    expect(nowhere.status).toBe(404)
+  })
+
+  it('is asked for by an id: another word is refused before the project is opened', async () => {
+    const res = await ask(personOf(app, place.user), 'Weld-Log')
+    expect(res.status).toBe(400)
+  })
+})
+
+describe('the stamp', () => {
+  it('is that of the person: the same for each table and each time, another for another person', async () => {
+    const party = await newParty(place, 'subcontractor')
+    const roles = { roleKeys: ['subcon_quality'], partyId: party }
+    const one = await newMember(app, harness().db, place, roles)
+    const other = await newMember(app, harness().db, place, roles)
+    const { stamp } = await tableOf(one)
+    expect((await tableOf(one)).stamp).toBe(stamp)
+    expect((await tableOf(one, 'spool_grid')).stamp).toBe(stamp)
+    expect((await tableOf(other)).stamp).not.toBe(stamp)
+  })
+
+  it('changes with the kind of the party and with the roles', async () => {
+    const own = await placeWith()
+    const party = await newParty(own, 'subcontractor')
+    const person = await newMember(app, harness().db, own, {
+      roleKeys: ['qc_inspector'],
+      partyId: party,
+    })
+    const stampNow = async (): Promise<string> => (await tableOf(person, TABLE, own)).stamp
+    const seen = [await stampNow()]
+    await asOwner(harness().db, [[`update party set kind = 'client' where id = $1`, [party]]])
+    seen.push(await stampNow())
+    await dataOf(
+      own.page.updateMember(own.projectId, {
+        memberId: await memberIdOf(own, person.user),
+        roleKeys: ['read_only'],
+        partyId: party,
+        expectActive: true,
+      }),
+    )
+    seen.push(await stampNow())
+    expect(new Set(seen).size).toBe(3)
+    // the answers of the two projects are not mixed up
+    expect(seen).not.toContain((await tableOf(place)).stamp)
+  })
+})

@@ -21,6 +21,7 @@ import type {
 } from './types.ts'
 import { reachFor, waysOf } from './ways.ts'
 import type { NarrowScope, TypeWays } from './ways.ts'
+import { compileTables } from './view-compile.ts'
 
 const FIELD_LISTS = ['hidden_fields', 'readonly_fields', 'visible_fields'] as const
 
@@ -171,6 +172,7 @@ export function compileAccess(source: JsonObject): CompiledAccess {
     roles: new Map(roles.map((r) => [r.id, r.role])),
     ...read,
     menu,
+    tables: compileTables(definition, model, menu),
     problems: [
       ...roles.flatMap((role) => role.problems),
       ...[...ways.values()].flatMap((w) => w.problems),

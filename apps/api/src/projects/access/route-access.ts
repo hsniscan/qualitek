@@ -1,7 +1,7 @@
 // What a route inside a project says about who may call it (decision 0014 §11). Every route says
 // it: a route without it does not compile, and checkAccess stops the server from starting when the
 // type was forced. The kind also decides the lock of a writing route (locksProject).
-import type { Access, RecordAction, RecordGrant } from '@qualitek/engine'
+import type { Access, RecordAction, RecordGrant, ViewDefinition } from '@qualitek/engine'
 import { RECORD_ACTIONS } from '@qualitek/engine'
 import type { ScopeMode } from '@qualitek/db/query'
 import { PEOPLE_LEVELS, type PeopleLevel } from '../../people/views.ts'
@@ -42,11 +42,21 @@ export interface RecordsAccess {
   readonly kind: 'records'
 }
 
+/**
+ * One table of the person's own menu; `view` finds its id in the address. One that is not offered
+ * answers like one that does not exist (decision 0021 §4).
+ */
+export interface ViewAccess<P> {
+  readonly kind: 'view'
+  readonly view: (request: { readonly params: P }) => string
+}
+
 /** The routes whose handler gets the project's transaction. */
 export type ScopedAccess =
   ProjectAccess | OwnerAccess | PeopleAccess | DefinitionAccess | RolesAccess
 
-export type RouteAccess<I = never, P = never> = ScopedAccess | RecordAccess<I, P> | RecordsAccess
+export type RouteAccess<I = never, P = never> =
+  ScopedAccess | RecordAccess<I, P> | RecordsAccess | ViewAccess<P>
 
 /** What the gate found out while it asked; the handler gets it and does not ask again. */
 export type FoundBy<A extends ScopedAccess> = A extends PeopleAccess
@@ -63,6 +73,12 @@ export interface FoundForRecords {
 }
 export interface FoundForRecord<X extends RecordAction> extends FoundForRecords {
   readonly grant: RecordGrant<X>
+}
+
+/** What the gate found out for a table: what the person sees of it, and the stamp that goes with it. */
+export interface FoundForView extends FoundForRecord<'read'> {
+  readonly view: ViewDefinition
+  readonly stamp: string
 }
 
 const DEFINITION_LEVELS: readonly unknown[] = ['view', 'edit']
@@ -105,6 +121,10 @@ export function checkAccess(access: RouteAccess | undefined, mode: ScopeMode): v
       return
     case 'record':
       checkRecord(access, writes)
+      return
+    case 'view':
+      if (typeof access.view !== 'function') refuse('a view route says how its view is found')
+      if (writes) refuse('a view route only reads')
       return
     case 'account_owner':
     case 'roles':

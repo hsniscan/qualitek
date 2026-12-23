@@ -42,6 +42,9 @@ export interface AccessField {
   readonly to: string | undefined
   /** Type of the value: that of the field a rollup keeps a value of, '_state' for a state; undefined for a group. */
   readonly type: string | undefined
+  /** The option list its value is one of, also when the value is kept or worked out from other records. */
+  readonly options: string | undefined
+  readonly unit: string | undefined
   /** The value is the id of a person or of a party, also when it is worked out from one (holds.ts). */
   readonly holds: Holds | undefined
   /** Items of a group. */
@@ -134,6 +137,8 @@ function fieldOf(v: State, place: Place, f: FieldDef): AccessField {
     stateField: stateFieldOf(v, place, f),
     to: kind === 'link' ? text(get(value ?? undefined, 'to')) : undefined,
     type: text(get(value ?? undefined, 'type')),
+    options: text(get(f, 'options')) ?? text(get(value ?? undefined, 'options')),
+    unit: text(get(f, 'unit')) ?? text(get(value ?? undefined, 'unit')),
     holds: holdsOf(v, place.rt, f),
     items: NO_ITEMS,
     inner: inner.length > 0 ? new Map(inner) : NO_FIELDS,
@@ -166,6 +171,8 @@ function recordTypeOf(v: State, rt: string): AccessRecordType {
       stateField: undefined,
       to: undefined,
       type: undefined,
+      options: undefined,
+      unit: undefined,
       holds: undefined,
       items: group.items,
       inner: new Map(inner),

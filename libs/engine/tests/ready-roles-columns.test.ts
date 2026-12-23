@@ -1,0 +1,135 @@
+// The columns the eleven ready roles get in the weld log (decision 0021, 6-1a), and those of the tables in which a role
+// has closed fields. The lists are written by hand from the packages and from decision 0014 §6 and §7, never made by the
+// code: when the packages change, they are changed by hand with them.
+import { describe, expect, it } from 'vitest'
+import { compileAccess, effectiveAccess, viewDefinition } from '../src/index.ts'
+import type { ViewDefinition } from '../src/index.ts'
+import { person, readRealDefinition } from './support.ts'
+
+const definition = readRealDefinition()
+const compiled = compileAccess(definition)
+const tableOf = (view: string, ...roles: string[]): ViewDefinition | null =>
+  viewDefinition(effectiveAccess(compiled, person(roles)), view)?.view ?? null
+const pathsOf = (view: string, ...roles: string[]): readonly string[] | null =>
+  tableOf(view, ...roles)?.columns.map(({ path }) => path) ?? null
+
+const words = (text: string): readonly string[] => text.split(' ')
+const each = (items: string, fields: string): readonly string[] =>
+  words(items).flatMap((item) => words(fields).map((field) => `${item}.${field}`))
+
+// the summary (percent, result) first, then by id
+const PLAIN = 'requirement_percent result defect report report_date request'
+const MEASURED = 'requirement_percent result defect defect_length_mm defect_type'
+
+/** Everything the weld log has: 86 columns. */
+const WHOLE = [
+  ...words('company area line iso iso.revision spool weld_no weld_type location size_inch'),
+  ...words('thickness_mm piping_class fluid_code'),
+  ...each('side_1 side_2', 'heat_no item_code material_grade material_type'),
+  ...words('fitup_date weld_date wps'),
+  ...[0, 1, 2, 3].map((n) => `welders[${String(n)}].welder_no`),
+  ...words('vt_result inspection_state'),
+  ...each('pt', PLAIN),
+  ...each('rt', `${MEASURED} film_no report report_date request`),
+  ...each('paut', `${MEASURED} report report_date request`),
+  ...each('pmi ferrite pwht ht', PLAIN),
+  ...words('rt_category test_package test_package.test_release_date test_package.test_date'),
+  ...words('noi_no noi_date noi_result cancel_flag cancel_reason'),
+]
+
+/** What is needed to go and test a weld (karar 42), with what names it and whose it is. */
+const OF_THE_NDT_COMPANY = [
+  ...words('company area iso spool weld_no weld_type location size_inch thickness_mm'),
+  ...words('piping_class side_1.material_grade side_2.material_grade'),
+]
+
+const WELD_LOG: Readonly<Record<string, readonly string[] | null>> = {
+  project_manager: WHOLE,
+  qc_engineer: WHOLE,
+  qc_inspector: WHOLE,
+  welding_engineer: WHOLE,
+  construction_engineer: WHOLE,
+  subcon_quality: WHOLE,
+  client_qc: WHOLE,
+  third_party: WHOLE,
+  read_only: WHOLE,
+  ndt_contractor: OF_THE_NDT_COMPANY,
+  // reads welds without their module: there is no such table for it
+  client_commissioning: null,
+}
+
+describe('the weld log of the ready roles', () => {
+  it('is written down for every role', () => {
+    expect(Object.keys(WELD_LOG).sort()).toEqual(Object.keys(definition['roles'] as object).sort())
+    expect(WHOLE).toHaveLength(86)
+  })
+
+  it.each(Object.entries(WELD_LOG))('%s', (role, expected) => {
+    expect(pathsOf('weld_log_grid', role)).toEqual(expected)
+  })
+
+  it('tells the company that tests nothing of what it does not see', () => {
+    const text = JSON.stringify(tableOf('weld_log_grid', 'ndt_contractor'))
+    const closed = [
+      ...['welder', 'Kaynakçı', 'Kök', 'Kapak', 'wps', 'WPS', 'Test paketi', 'test_package', 'RT'],
+      ...['requirement_percent', 'NDT', 'acc_rej', 'Kabul', 'rt_categories', 'Ceza', 'heat_no'],
+      ...['cancel', 'İptal', 'Kaynatılanlar', 'inspection', 'fluid', 'Revizyon', 'later'],
+    ]
+    expect(closed.filter((word) => text.includes(word))).toEqual([])
+    // and the words are in the table of somebody who sees it all
+    const whole = JSON.stringify(tableOf('weld_log_grid', 'qc_engineer'))
+    expect(closed.filter((word) => !whole.includes(word))).toEqual([])
+    expect(tableOf('weld_log_grid', 'ndt_contractor')).toMatchObject({
+      ...{ filters: ['company', 'area'], saved: [], sort: [{ path: 'iso' }, { path: 'weld_no' }] },
+      waits: null,
+    })
+  })
+
+  it('leaves 41 columns empty until the second phase, and offers none of them to a filter', () => {
+    const table = tableOf('weld_log_grid', 'qc_engineer')
+    const later = table?.columns.filter((column) => column.later !== undefined) ?? []
+    expect(later).toHaveLength(41)
+    expect(later.filter(({ sort, filter }) => sort === true || filter === true)).toEqual([])
+    expect(table?.filters).toEqual(['company', 'area', 'weld_date', 'test_package', 'welders'])
+    // "Waiting for RT" would call a weld waiting that has its film
+    expect(table?.saved.map(({ label }) => label['tr'])).toEqual(['Kaynatılanlar'])
+  })
+
+  it('has the welders under "Root" and "Cap", two under each', () => {
+    const places = tableOf('weld_log_grid', 'qc_engineer')?.columns.filter(({ path }) =>
+      path.startsWith('welders['),
+    )
+    expect(
+      places?.map(({ top, label }) => `${top?.label['tr'] ?? ''}/${label['tr'] ?? ''}`),
+    ).toEqual(['Kök/1. kaynakçı', 'Kök/2. kaynakçı', 'Kapak/1. kaynakçı', 'Kapak/2. kaynakçı'])
+    expect(new Set(places?.map(({ top }) => top?.id)).size).toBe(2)
+  })
+})
+
+describe('the other tables with closed fields', () => {
+  it('of a line keep how far it is from the subcontractor (karar 0014 §6)', () => {
+    expect(pathsOf('line_grid', 'qc_engineer')).toEqual(
+      words('line_no area weld_count progress_percent'),
+    )
+    expect(pathsOf('line_grid', 'subcon_quality')).toEqual(words('line_no area'))
+  })
+
+  it('of an isometric show the inspection company the drawing and no number (karar 65)', () => {
+    expect(pathsOf('iso_grid', 'qc_engineer')).toEqual([
+      ...words('iso_no revision line area fabrication_company erection_company uploaded_by'),
+      ...words('draft_count weld_count matched_count unmatched_count iso_status drawing'),
+    ])
+    expect(pathsOf('iso_grid', 'third_party')).toEqual(
+      words('iso_no revision area fabrication_company erection_company drawing'),
+    )
+    expect(tableOf('iso_grid', 'third_party')).toMatchObject({ filters: ['area'], lists: {} })
+  })
+
+  it('of a welder show it who it is and what for', () => {
+    expect(pathsOf('welder_grid', 'third_party')).toEqual(
+      words(
+        'registration_no welder_no name company status qualified_wps next_qualification_expiry',
+      ),
+    )
+  })
+})

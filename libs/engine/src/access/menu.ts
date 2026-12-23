@@ -46,6 +46,15 @@ function isMet(access: Access, ask: CompiledView['ask'], { type, fields }: ViewN
 const isOffered = (access: Access, { ask, anyOf }: CompiledView): boolean =>
   anyOf.some((needs) => needs.every((need) => isMet(access, ask, need)))
 
+/** The view a person asked for by its id, or null: one that is not in the menu of this person does not exist. */
+export function offeredView(access: Access, viewId: string): CompiledView | null {
+  const views = access.compiled.menu.modules
+    .filter(({ id }) => access.modules.has(id))
+    .flatMap((module) => module.views)
+  const found = views.find(({ id }) => id === viewId)
+  return found !== undefined && isOffered(access, found) ? found : null
+}
+
 /** `packageOrder`: the packages as the project lists them; one that is not in it comes last, by id. */
 export function menuOf(access: Access, packageOrder: readonly string[]): Menu {
   const { menu } = access.compiled

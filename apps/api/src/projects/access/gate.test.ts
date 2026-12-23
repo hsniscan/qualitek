@@ -12,7 +12,7 @@ import {
   type GateOptions,
 } from '../../test-support/gate-fixture.ts'
 import { failure } from '../../test-support/installs.ts'
-import { SAMPLE_TYPE } from '../../test-support/sample-definition.ts'
+import { SAMPLE_TYPE, SAMPLE_VIEW, UNLISTED_VIEW } from '../../test-support/sample-definition.ts'
 import { projectRoute, replyOk } from '../project-route.ts'
 import type { ScopedAccess } from './route-access.ts'
 
@@ -63,6 +63,24 @@ function onRecord(
     }
   }, options)
   return { f, handled, ask: () => f.send('/trial', { body: {} }) }
+}
+
+function onView(view: string, options: GateOptions = {}): Trial {
+  const handled: unknown[] = []
+  const f = gateFixture((app, deps) => {
+    projectRoute(app, deps, {
+      method: 'get',
+      path: '/trial',
+      mode: 'read',
+      access: { kind: 'view', view: ({ params }) => params.view },
+      params: () => ({ ok: true, value: { view } }),
+      handler: (work) => {
+        handled.push(work)
+        return Promise.resolve(replyOk(null))
+      },
+    })
+  }, options)
+  return { f, handled, ask: () => f.send('/trial') }
 }
 
 const NAMES = Object.keys(ASKERS) as AskerName[]
@@ -220,6 +238,55 @@ describe('what the handler is given', () => {
       const values = [...Object.values(context), ...Object.values(work)]
       expect(values.filter((value) => Buffer.isBuffer(value))).toEqual([])
     }
+  })
+})
+
+describe('a table of the menu', () => {
+  it.each(NAMES)('%s', async (who) => {
+    const { f, handled, ask } = onView(SAMPLE_VIEW, { asker: ASKERS[who] })
+    const res = await ask()
+    const sees = who !== 'member without a role'
+    expect(res.status).toBe(sees ? 200 : 404)
+    expect(handled).toHaveLength(sees ? 1 : 0)
+    expect(f.rollbacks()).toBe(sees ? 0 : 1)
+  })
+
+  it('that is in no menu, does not exist or has the name of something every object has', async () => {
+    const answers = await Promise.all(
+      [UNLISTED_VIEW, 'no_such_table', 'constructor', ''].map(async (view) => {
+        const { handled, ask } = onView(view)
+        const res = await ask()
+        return [res.status, await res.text(), handled.length]
+      }),
+    )
+    const nothing = [404, JSON.stringify(failure('not_found')), 0]
+    expect(answers).toEqual([nothing, nothing, nothing, nothing])
+  })
+
+  it('hands on the table, its grant and the stamp, and neither a transaction nor a hash', async () => {
+    const { handled, ask, f } = onView(SAMPLE_VIEW)
+    await ask()
+    const [work] = handled as [Record<string, unknown>]
+    expect(Object.keys(work).toSorted()).toEqual(
+      ['access', 'grant', 'params', 'scope', 'stamp', 'view'].toSorted(),
+    )
+    expect(work).toMatchObject({
+      view: { id: SAMPLE_VIEW, recordType: SAMPLE_TYPE },
+      grant: { type: SAMPLE_TYPE, action: 'read' },
+      stamp: expect.stringMatching(/^[0-9a-f]{64}$/) as string,
+    })
+    // the definition, and the kind of the person's party
+    expect(f.statements).toHaveLength(2)
+    expect(f.scopes[0]).not.toHaveProperty('projectLock')
+  })
+
+  it('needs a definition, and is read in an archived project', async () => {
+    const empty = { hasDefinition: false, definitionVersionId: null } as const
+    const waiting = await onView(SAMPLE_VIEW, { scope: empty }).ask()
+    expect([waiting.status, await waiting.json()]).toEqual([409, failure('setup_pending')])
+    expect((await onView(SAMPLE_VIEW, { scope: { projectStatus: 'archived' } }).ask()).status).toBe(
+      200,
+    )
   })
 })
 
