@@ -267,7 +267,7 @@ Proje sahibinin düzeltmesi (8. karar): %10 RT, o gruptaki 100 kaynaktan 10'unun
 | Alan | Etiket | Anlamı |
 | --- | --- | --- |
 | `group_rate` (eski `requirement_percent`) | NDT oranı | Yardım metni: "Projede aynı NDT kuralına uyan her 100 kaynaktan kaçının bu yöntemle muayene edileceği. Kaynağın kendisinin ne kadarının muayene edileceği değildir." |
-| `group_rule` | NDT kuralı | Oranın geldiği kuralın numarası (`K-012`). **Grup budur:** aynı kuraldan oran almış kaynaklar. Yalnız kural yazar. Bağ değil metindir, çünkü alan grubunda bağ yazılamıyor (karar 0019 §2) |
+| `group_rule` | NDT kuralı | Oranın geldiği kuralın numarası (`NDT-012`). **Grup budur:** aynı kuraldan oran almış kaynaklar. Yalnız kural yazar. Bağ değil metindir, çünkü alan grubunda bağ yazılamıyor (karar 0019 §2) |
 | `mandatory` | Zorunlu | Evet ya da hayır: **bu kaynak** mutlaka muayene edilir. Tamir ve kesmede açılırken, cezada ve ilk üretim kaynağında kural yazar; kalite ve kaynak mühendisi elle de işaretler |
 | `must_test` | (hesaplanan) | `mandatory` **ya da** NDT oranı 100 **ya da aslının o yöntemdeki sonucu "Ret"** (`derived_from.{method}.result`). "Zorunlu" sayan her koşul buna bakar |
 
@@ -355,8 +355,8 @@ Kimliğin değişmesi bilerekdir: `requirement_percent` okuyan her koşul tek te
 
 | Grup (kural) | Kaynatılan | Oran | Gereken | Çekilen | Açık |
 | --- | --- | --- | --- | --- | --- |
-| K-001: A sınıfı, alın | 50 | %10 | 5 | 11 | 0 |
-| K-002: B sınıfı, alın | 30 | %20 | 6 | 0 | **6** |
+| NDT-001: A sınıfı, alın | 50 | %10 | 5 | 11 | 0 |
+| NDT-002: B sınıfı, alın | 30 | %20 | 6 | 0 | **6** |
 | Bugünkü hesap (tek toplam) | 80 | | 11 | 11 | **0: yanlış** |
 
 - **Topluluk bütün projedir** (15. karar). İki taşeron aynı kurala uyan 100'er kaynak yaptıysa 200 kaynaktan 20'si çekilir; hangisinden kaç tane olduğuna bakılmaz.
@@ -367,20 +367,20 @@ Kimliğin değişmesi bilerekdir: `requirement_percent` okuyan her koşul tek te
 - Oranı elle girilmiş, kuralı boş kaynaklar o tabloda tek bir "Kuralsız" satırında toplanır ve öyle görünür.
 - **Aday listesi (Faz 2):** açığı olan grup açılınca kaynatılmış, sonucu ve talebi olmayan, gruba sayılan kaynaklar gelir; firması yazar. **Program seçmez;** hangi kaynağın çekileceği mühendisindir. Kaynak talebe girince satırında "Zorunlu" yazmaz, talep numarası yazar.
 
-**NDT kuralları sayfası.** Proje sahibinin istediği sayfa vardır: `ndt_rules_grid` ("NDT kuralları"), `ndt_rule` kayıtlarının tablosu. Satır eklenir, değiştirilir, silinir ve geri alınır. **Ölçütleri ve standartlardan gelen hazır kalıpları karar 0023 yazar;** burada eşleşmenin kuralları durur (hepsi 1.5.0):
+**NDT kuralları sayfası.** Proje sahibinin istediği sayfa vardır: `ndt_rules_grid` ("NDT kuralları"), `ndt_rule` kayıtlarının tablosu. Satır eklenir, değiştirilir, silinir ve geri alınır. **Satırın alanları, eşleşme ve sayfa karar 0023'tedir (1.4.0);** hazır kalıplar şimdi yapılmaz. Aşağısı özettir; ayrıldıkları yerde 0023 geçerlidir:
 
 | Konu | Bugün | Karar |
 | --- | --- | --- |
 | Boş ölçüt | Yalnız kaynak tipinin etiketinde "boşsa hepsi" yazıyor, şemada kuralı yok | Boş = hepsi; `docs/03`'e yazılır |
 | Dolu ölçüt, kaynakta boş | Tanımsız | Kural uymaz: çapı yazılmamış kaynağa çap kuralı uygulanmaz |
-| Birden çok kural uyunca | Tanımsız | **Yüksek oran geçer** (proje sahibine söylenen varsayılan: standartların oranı alt sınırdır). Sıra tanımdadır, motorda değil: `"prefer": [{ "highest": "percent" }]`; kalan eşitliği kural numarası bozar |
+| Birden çok kural uyunca | Tanımsız | **Yüksek oran geçer** (proje sahibine söylenen varsayılan: standartların oranı alt sınırdır). Sıra tanımdadır, motorda değil: `"prefer": "highest"`, her yöntem için ayrı; kalan eşitliği kural numarası bozar |
 | Hiçbiri uymayınca | Oran boş kalır, kimse görmez | "Kuralı olmayan kaynaklar" (hiçbir yöntemde kural almamış) hazır süzgeci ve bekleyen iş sayfasında adedi |
-| Numara | Yok | Otomatik `rule_no` (`K-001`), anahtar odur. Aynı ölçütlü ikinci kural engellenmez, sayfa uyarır |
+| Numara | Yok | Otomatik `rule_no` (`NDT-001`), anahtar odur. Aynı ölçütlü ikinci kural engellenmez, sayfa uyarır |
 | Kim değiştirir | Proje yöneticisi ve kalite mühendisi | Aynı; "Roller" ekranından değişir |
 
-- **Şema:** `lookup.match` öğesi üç biçim alır: alan adı (eşit); `{ "field": "weld_type", "in": "weld_types" }` (kuralda çok seçimli); `{ "field": "size_inch", "above": "size_above", "up_to": "size_up_to" }` (aralık; **alt uç hariç, üst uç dahil**, "4 inçten büyük", "19 mm ve altı"). Bitişik aralıklar böylece çakışmaz.
-- `prefer` öteki iki yolu da yazabilir: `["most_specific", { "highest": "percent" }]` (ayrıntılı olan) ve `[{ "lowest": "order" }]` (elle sıra). Firma isterse değiştirir.
-- **VT'nin kuralı da aynı sayfadadır:** kuralın yöntem listesinde "VT" vardır. Oranı grubun dışındaki `vt_rate` alanına yazıldığı için ikinci bir tanım kuralı gerekir; ikisi satırları `lookup.where` ile ayırır (`method is vt`). VT kuralı yoksa varsayılan %100 kalır.
+- **Şema:** `lookup.match` öğesi üç biçim alır: eşit, kuralda çok seçimli, aralık (**iki uç da dahil**). Yazımı karar 0023 §4'tedir.
+- Başka bir öncelik (ayrıntılı kural, elle sıra) bugün yazılmaz; istenirse `prefer` alanına yeni bir değer olarak eklenir.
+- **VT'nin oranı da aynı satırdadır:** kural satırı bütün yöntemlerin oranını yan yana taşır (karar 0023 §1). VT kuralı yoksa varsayılan %100 kalır.
 - Kuralın `on` listesi her ölçütün değişmesini saymalıdır (`update:size_inch` gibi), yoksa çapı düzeltilen kaynak eski oranıyla kalır; doğrulayıcı denetler. Motor "NDT" bilmez: bu, her kural tablosunun eşleşme biçimidir.
 - **Yeni ölçüt:** firma, kaynağa ve kurala aynı sütunu ekler ve "ölçüt olsun" der. Bu, `lookup.match` listesine bir öğe ekleyen tanım yamasıdır; İş 6b'nin kapsamına alınması ayrıca kararlaştırılır.
 
@@ -388,7 +388,7 @@ Kimliğin değişmesi bilerekdir: `requirement_percent` okuyan her koşul tek te
 
 | Zaman | Oran |
 | --- | --- |
-| Faz 1 | Kural çalışmaz. Oran sütunu boştur ya da Excel'den (İş 8) ve elle girilir. Kurallar sayfası açılır ve doldurulabilir (yeni ölçütler ve kalıplar 1.5.0 ile); üstünde "Bu kurallar henüz kaynaklara uygulanmıyor" yazmalıdır, yoksa kural yazan kişi oranların dolmasını bekler |
+| Faz 1 | Kural çalışmaz. Oran sütunu boştur ya da Excel'den (İş 8) ve elle girilir. Kurallar sayfası açılır ve doldurulabilir (yeni ölçütler 1.4.0 ile); üstünde "Bu kurallar henüz kaynaklara uygulanmıyor" yazmalıdır, yoksa kural yazan kişi oranların dolmasını bekler |
 | Faz 2, kural motoru gelince | "Var olan kaynaklara uygula" (ND-2) kaç kaynağın değişeceğini, elle girilmiş orandan farklı olanları ayrıca gösterir; tek işlemdir, geri alınır |
 | Ondan sonra | Yeni kaynakta ve ölçütlerden biri değişince kural yazar. **Oranın elle yazılacağı bir durum kalmaz:** belli bir kaynak çekilecekse oranı değil "Zorunlu" işareti değiştirilir |
 | Kural değişince | Var olan kaynaklar kendiliğinden değişmez. Kaydeden kişiye sorulur: "Bu kuraldan oran almış 340 kaynak var, yeni oran onlara da uygulansın mı?" Uygulanmazsa grup iki oranı birlikte taşır; gereken adet oranların toplamı olduğu için yine doğru çıkar |
@@ -537,9 +537,9 @@ Eski weld log'larda R, C ve RW satırları zaten vardır ve dosyada yalnız numa
 
 | Yer | Değişen |
 | --- | --- |
-| `schema/definition.schema.json` | **1.4.0 için yalnız** görünüm sütununda `{ heading, columns }` ve içindeki sütunda `{ field, short }`; hazır süzgeç öğesinde (`saved_filters`) `id`. **1.5.0 için:** göstergede `per`; kuralda `lookup.match` biçimleri, `prefer` ve `where`; koşulda `{ "setting": "<ayar>", "is": … }`; kayıt türünde `party_from`; kayıt kalıpları (karar 0023); `record_types.<tür>.derive`; rol eylemi `derive`; kural olayı `derive` |
+| `schema/definition.schema.json` | **1.4.0 için yalnız** görünüm sütununda `{ heading, columns }` ve içindeki sütunda `{ field, short }`; hazır süzgeç öğesinde (`saved_filters`) `id`; bir de karar 0023 §4'ün eşleşme ekleri. **1.5.0 için:** göstergede `per`; koşulda `{ "setting": "<ayar>", "is": … }`; kayıt türünde `party_from`; `record_types.<tür>.derive`; rol eylemi `derive`; kural olayı `derive` |
 | İki doğrulayıcı ve bozma testleri, 1.4.0 | Başlık içindeki sütun bir kez geçer, alanı vardır; aynı başlıkta kısa adlar ayrı; başlık iç içe geçmez; hazır süzgecin `id` değeri vardır ve görünümde tektir |
-| İki doğrulayıcı ve bozma testleri, 1.5.0 (kurallar) | `per` alanları bileşenlerin kırılımında ve kırılım yalnız `per` içinden; eşleşen alanların tipi ve listesi aynı, `in` çok seçimli, aralık uçları sayı; `prefer` alanları kural tablosunda ve sayı; `lookup.where` kural tablosunun alanlarına bakar; her ölçüt kuralın `on` listesinde; `party_from` zorunlu tekli bağdır, hedef türün `party_field` alanı vardır ve hedefin kendisi `party_from` taşımaz |
+| İki doğrulayıcı ve bozma testleri, (kurallar) | 1.4.0 (NK-1): eşleşen alanların tipi ve listesi aynı, `in` çok seçimli, aralık uçları sayı, `prefer` ile yazılan değer sayı, her ölçüt kuralın `on` listesinde. 1.5.0: `per` alanları bileşenlerin kırılımında ve kırılım yalnız `per` içinden; `party_from` zorunlu tekli bağdır, hedef türün `party_field` alanı vardır ve hedefin kendisi `party_from` taşımaz |
 | İki doğrulayıcı ve bozma testleri, 1.5.0 (türetme) | Numara alanı metin ve anahtarda; beş alanın adı bildirilmemiş ve ayrılmış değil; `follow`, `copy`, `set` yolları var, yazılabilir ve birbirini dışlar; **anahtarın öteki alanları `follow` içinde**; zorunlu her alan kopyalanır ya da doldurulur; sonek rakamla bitmez, aynı soneki taşıyan türlerin `number_from` ve `replaces` değerleri aynı; koşullar tür denetiminden geçer ve **`derive` taşıyan role açıktır**; `states` iki değeri de adlandırır; anılan her `fact` vardır ve ek yalnız `any` listesine olur; `reason_field` uzun metin; `derive` eylemi yalnız `derive` taşıyan türde |
 | `libs/definition` | Türetme alanları modele eklenir (`model.ts`), gizlilik bağımlılığı: `state` ve `kind` zinciri açık eder, `number_field` gibi değerlendirilir |
 | `libs/engine/src/access` | `RECORD_ACTIONS`, `checkDerive`, satıra bağlı yazılabilir alanlar |
@@ -555,9 +555,9 @@ Eski weld log'larda R, C ve RW satırları zaten vardır ve dosyada yalnız numa
 | --- | --- | --- |
 | **4-1c-a Sütun başlığı** | Şemada yalnız başlık, kısa ad ve hazır süzgecin `id` değeri; iki dilde tip, doğrulayıcı, bozma testleri, `docs/03` | 5-0b |
 | **4-1c-b Paket 1.4.0** | Aşağıdaki kapsam listesi | 4-1c-a |
-| **4-1c-c Kural eşleşmesi, kalıplar, sahibi bağdan gelen kayıt** | `per`, `lookup.match`, `prefer`, `party_from`, kayıt kalıpları (0023); iki doğrulayıcı | 4-1c-a |
+| **4-1c-c Kural başına hesap, sahibi bağdan gelen kayıt** | `per`, `party_from`; iki doğrulayıcı. `lookup.match` ve `prefer` karar 0023'ün NK-1 parçasındadır (1.4.0); kayıt kalıpları ertelendi | 4-1c-a |
 | **4-1c-d Türetme şeması ve hak** | `derive` özelliği, eylemi ve olayı, iki doğrulayıcı, `checkDerive`, "Roller" ekranındaki kutu. Yetki işidir: sıkı denetim | 4-1c-a |
-| **4-1c-e Paket 1.5.0** | Bir dalda dört işleme: (1) sayım alanları ve gösterge koşulları (§6), UT ve VT göstergeleri, paketin VT toplamları, hacimsel aile (ayar, `vol_*`, `met`); (2) NDT kurallarının ölçütleri, kalıplar, `must_test`, `in_lot`, grup açığı; (3) `weld_defect`; (4) türetme, rol hakları, `open_rows`, `repair_rows` planı ve iki muayene listesi, ceza ve üretim koşulları. `is_repair` ve `repair_of` kalkar | 4-1c-b, 4-1c-c, 4-1c-d |
+| **4-1c-e Paket 1.5.0** | Bir dalda dört işleme: (1) sayım alanları ve gösterge koşulları (§6), UT ve VT göstergeleri, paketin VT toplamları, hacimsel aile (ayar, `vol_*`, `met`); (2) `must_test`, `in_lot`, grup açığı; (3) `weld_defect`; (4) türetme, rol hakları, `open_rows`, `repair_rows` planı ve iki muayene listesi, ceza ve üretim koşulları. `is_repair` ve `repair_of` kalkar | 4-1c-b, 4-1c-c, 4-1c-d |
 | **5-10 Sahibi bağdan gelen kayıt** | `party_from` yazma, geri alma ve çöpten dönüşte | 5-4b, 5-5, 4-1c-c |
 | **5-8 Türetme** | `planDerive`, iki rota, zincir, sıralama ve dizini (göç), geri alma; ölçüm | 5-4b, 5-5, 4-1c-d |
 | **6c Ekran** | §12 | 5-8, 4-1c-e, 6-3 |
@@ -578,7 +578,8 @@ Eski weld log'larda R, C ve RW satırları zaten vardır ve dosyada yalnız numa
 - **Oran:** `requirement_percent` alanı `group_rate` olur (etiketi "NDT oranı", yardım metniyle); `mandatory` ("Zorunlu") eklenir; ikisini ve VT'ninkileri yalnız kalite ve kaynak mühendisi yazar. `penalty_mark_weld` ve `welder_first_production_rt` orana 100 yazmak yerine `rt.mandatory` yazar; `welder_first_rt_percent` ayarı kalkar. `ndt_progress.required_count` ve `rt_backlog_by_category` "Zorunlu ya da oranı 100"e bakar. Üç toplam göstergesinde yalnız ad değişir.
 - **Sütunlar:** weld log'da VT başlığı, sekiz yöntemin bütün sütunları, tork tarihi; "RT/UT/PAUT bekleyenler" süzgeci; her hazır süzgece `id`. `ndt_rule.percent` ve `iso_weld_draft.ndt_percent` etiketleri.
 - **Testler:** rol tabloları (yeni alanların kime kapalı olduğu), menü tablosu, kilit dosyası.
-- **Bu sürümde yoktur:** `weld_defect`, sayım alanları, `per`, kural ölçütleri, kalıplar, türetme.
+- **NDT kuralının ölçütleri ve eşleşmesi:** karar 0023 §4 (NK-1).
+- **Bu sürümde yoktur:** `weld_defect`, sayım alanları, `per`, türetme.
 
 - 5-3b'yi yazan bu kararı beklemez: zinciri olmayan veride sıralama aynıdır. Sıralama ifadesini tek yerde kurması yeter.
 - 4-1c-d ile 5'in parçaları aynı anda yürüyebilir; ortak dosyaları `access/types.ts` ve `write.ts`.

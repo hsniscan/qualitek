@@ -1,14 +1,156 @@
-# 0023: NDT kural kalıpları
+# 0023: NDT kural sayfası
 
-Durum: **taslak** (23 Aralık 2026). Karar 0022 §7'nin devamıdır; `piping` 1.5.0'a girer. Oranların kaynakları ve güveni aşağıdadır; hiçbir oran ezberden yazılmadı, standart metni ve tablosu kopyalanmadı.
+Durum: **taslak** (23 Aralık 2026). Proje sahibinin sözüyle sadeleşti: "NDT kuralları kısmını oluştur ama şu anda hazır kurallar olmasın, oluşturulabilir olsun; ileride hazır kuralları ekleriz, şimdi değil."
 
-## Bağlam
+Belge iki bölümdür: **bugün yapılan** (boş gelen sayfa, elle kural) ve **sonraya kalan** (standartlardan hazır kurallar; araştırması ve tasarımı sondadır). Gruba ait oran, yöntemler ve sayım karar 0022 §7'dedir.
 
-Proje sahibinin isteği: NDT kurallarının başlangıcı ASME B31.3, ASME B31.1 ve bunlara denk gelen EN standardından gelsin; kural sayfası özelleştirilebilsin (silinir, değiştirilir, yenisi eklenir).
+## Bugün paketlerde ne var
 
-Bugün `ndt_rule` tablosu boş gelir: her projede kaliteci kuralları tek tek yazar.
+Boru paketi 1.3.0'da sayfa ve tablo vardır (`ndt_rules_grid`, `ndt_rule`) ve boş gelir. Bugünkü haliyle istenen kural yazılamaz:
 
-## Oranı ne belirler
+- Boru sınıfı ve akışkan **zorunlu** ve tek seçimlidir: "bütün sınıflarda" denemez.
+- Kaynak tipi tek seçimlidir: "BW ve GW" iki satır olur ve iki ayrı grup sayılır.
+- Çap ve et kalınlığı yoktur. VT, UT ve MT yöntem listesinde yoktur.
+- `ndt_requirement` kuralı sınıfı, akışkanı ve tipi eşit olan satırı arar, oranı kaynağa yazar. Kuralları çalıştıran kod henüz yoktur.
+
+## Karar: bugün yapılan
+
+### 1. Bir kural, bir satır; oranlar yan yana
+
+Satırın solunda **hangi kaynaklar**, sağında **her yöntemin oranı** durur. Her yöntemin oranı böylece her kuralda bulunur.
+
+| Alan (ekranda) | Zorunlu | 1.3.0'da | Not |
+| --- | --- | --- | --- |
+| Kural no | Kendiliğinden | Yok | `NDT-001`. Weld log'daki kural sütununda bu yazar. `K-001` seçilmedi: kaynakçı numarasıyla (`K-014`) karışır |
+| Weld type | | Tek seçim | Çok seçim |
+| Diameter: en az, en çok | | Yok | İnç, iki uç da dahil. LET'te **branşın** çapı |
+| Wall thickness: en az, en çok | | Yok | mm |
+| Piping class | | Zorunlu, tek | Çok seçim, isteğe bağlı |
+| Fluid | | Zorunlu, tek | Çok seçim, isteğe bağlı |
+| NDT oranı: VT, MT/PT, RT, UT, PAUT; altında PMI, ferrit, ısıl işlem, sertlik | En az biri | Tek yöntem ve yüzde | 0 ile 100 |
+| Not | | Var | |
+
+- **Boş ölçüt "hepsi" demektir.** Dolu ölçütün kaynaktaki karşılığı boşsa kural uymaz: çapı yazılmamış kaynağa çap kuralı uygulanmaz.
+- **Boş oran** "bu kural o yöntem için bir şey söylemez", **0** "NDT istenmiyor" demektir.
+- **Alınmayanlar:** "zorunlu mu" (oranı 100 olan yöntem zaten hepsinde zorunludur; tek kaynağın zorunluluğu kaynaktadır), basınç sınıfı, hizmet sınıfı ve malzeme (hazır kurallarla gelirler), atölye/saha.
+- **Onay adımı yoktur** (varsayılan): yazma hakkı olan kişi kuralı yazdığı an kural geçerlidir. Hak bugünkü gibi proje yöneticisi ve kalite mühendisindedir, "Roller" ekranından değişir. "Onaya kadar uygulanmasın" cevabı **hazır** kurallar içindir, onlarla gelir.
+
+### 2. İki kural uyunca, hiçbiri uymayınca
+
+- **Her yöntemde yüksek oran geçer.** Bir kural yalnız VT %100, öteki yalnız RT %10 diyorsa kaynak ikisini de alır. İkisi de RT yazıyorsa yükseği alınır ve kaynağın grubu o kuraldır; oranlar eşitse küçük numara.
+- Pencere, ortak kaynağı olabilecek kuralları yazarken söyler, engellemez. En azı en çoğundan büyük olan ya da hiç oranı olmayan kural pencereden kaydedilmez; tablodan ya da Excel'den böyle girilmişse satırda uyarı durur.
+- **Kural uymayan** yöntemde NDT oranı **boş** kalır, 0 yazılmaz. Weld log'da "Kuralı olmayan weld'ler" hazır süzgeci onları toplar. VT ayrıdır: kural yoksa %100 kalır (0022 §7).
+- RT, UT ve PAUT'un birbirinin yerine geçmesi kuralı değil **sayımı** etkiler; 0022'deki gibi kalır.
+
+### 3. Sayfa
+
+Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-taslak/`, depo dışında).
+
+- **Boş sayfa** ne işe yaradığını iki cümleyle söyler ve "Kural ekle" düğmesini taşır.
+- **Ekleme penceresi:** üstte ölçütler, altında oranlar, en altta kuralın **düz cümlesi**: "BW ve GW weld'lerde, 2 inç ve üstünde: RT %10". Cümle yazdıkça değişir; yanlış seçim burada fark edilir.
+- "Kaydet ve yenisini ekle" pencereyi boşaltıp açık bırakır. Aynı pencere satırı değiştirmek için de açılır.
+- Telefonda aynı alanlar tam ekrandır; cümle ve "Kaydet" altta durur.
+- Üstteki uyarı ("Bu kurallar henüz weld'lere uygulanmıyor") NK-4 gelince kalkar.
+- **Dil** (proje sahibi, 23 Aralık 2026): Türkçe ekranda sektör terimleri İngilizcedir; düğmeler, açıklama cümleleri ve "NDT oranı" Türkçedir.
+
+**Motor "NDT" bilmez** (kural 1). Pencere, kayıt türünün `form` görünümüdür. Cümle ve "Hepsi" yazısı tanımdan gelir: alanda `empty_label`; görünümde `reads_as` (her ölçüt için iki dilde kalıp: "{} weld'lerde", "{} inç ve üstünde"), seçenekte kısa ad. Türkçe ek programa bırakılmaz.
+
+### 4. Tanım değişiklikleri (`piping` 1.4.0)
+
+```json
+"lookup": { "table": "ndt_rule", "prefer": "highest", "match": [
+  { "field": "weld_type",    "in": "weld_types" },
+  { "field": "size_inch",    "from": "size_min", "to": "size_max" },
+  { "field": "thickness_mm", "from": "thickness_min", "to": "thickness_max" },
+  { "field": "piping_class", "in": "piping_classes" },
+  { "field": "fluid_code",   "in": "fluid_codes" } ] },
+"do": [ { "set": "{method}.group_rate", "to": "lookup.{method}.percent" },
+        { "set": "vt_rate", "to": "lookup.vt_rate" } ]
+```
+
+- Şemada: `match` biçimleri; `prefer` (her yazılan değer için ayrı sorulur, boş değer aday değildir); `lookup.{method}` yolu; `empty_label`, `reads_as`, seçeneğin kısa adı. İki doğrulayıcı ve `docs/03` ile birlikte.
+- `ndt_rule`: yukarıdaki alanlar; oranlar `ndt_methods` üstünde alan grubu (`rates`), VT ayrı alan; anahtar `rule_no`. `ndt_rule_import` yeni sütunlara göre yazılır. Kuralın `on` listesi her ölçütün değişmesini sayar.
+- **Denendi:** alanlar geçici bir tanımda yazıldı. Kayıt modeli türü yazılabilir buldu, sayfanın tanımı bütün sütunları verdi. Doğrulayıcının itirazı yalnız `ndt_requirement` kuralının `lookup` yazımınaydı; şema eki orada gerekir. `empty_label` ve `reads_as` denenmedi.
+- **Ölçütler 1.5.0'dan 1.4.0'a alınır.** Sonraya bırakılsaydı 1.4.0 ile kurulan projede çap yazılamaz ve sonradan da eklenemezdi: kurulu proje yükselmez.
+
+**Karar 0022'de değişenler:** aralığın alt ucu da **dahildir** ("2 inç ve üstü"; sınırda iki kural uyarsa yüksek oran geçer); kural numarası `NDT-001`; VT için ikinci tanım kuralı gerekmez; ölçütler ve eşleşme 1.4.0'dadır; hazır kurallar hiçbir sürümde değildir.
+
+## En erken ne zaman açılır
+
+| Parça | İçerik | Beklediği |
+| --- | --- | --- |
+| **NK-1 Tanım** | §4: şema, iki doğrulayıcı, 1.4.0'ın kural bölümü | 4-1c-a; 1.4.0'ın geri kalanıyla aynı sürüm |
+| **NK-2 Sayfa ve ekleme** | Boş ve dolu sayfa, ekleme penceresi, cümle, telefon | NK-1, 6-1c-1 (o da 5-3b ve 5-4a'yı bekler); 6-3a'dan yalnız "bu alanı kim yazar" bilgisi (S1) |
+| **NK-3 Değiştirme, silme, geri alma** | Aynı pencere; satır menüsü | NK-2, 5-4b; geri alma 5-5 |
+| **NK-4 Oranı kaynağa yaz** | Aşağıda | NK-1, 6-1c-1, 5-4b, 5-5 |
+
+- **En erken: 6-1c-1 biter bitmez.** 6-3'ün hücreye yazması, kuyruğu, kaynakçı araması ve çakışma ekranı **beklenmez**: kuralın bütün alanları seçim, sayı ve nottur, bağ yoktur. Kayıt 5-4a'nın açma rotasıyla yazılır.
+- **Bugün öne alınabilecek en küçük parça:** NK-1 ile NK-2'nin penceresi (sahte sunucuyla). İkisi de İş 5'i beklemez.
+- NK-3'e kadar yanlış yazılan kural düzeltilemez. Proje sahibinin denemesine NK-2 ile gösterilir, sayfa NK-3 ile biter.
+
+## Kural yazılınca "NDT oranı" sütunu dolar mı
+
+**Evet. Kaynak seçimini de Faz 2'nin bütün kural motorunu da beklemez.** Sütun "bu kaynak hangi gruba girer, grubun oranı kaç" der; bunun için kaynağın alanları ve kural tablosu yeter. "Hangi 10 kaynak çekilecek" ve "grubun açığı kaç" sayım ister ve sırasında kalır.
+
+| Yol | Bedeli | |
+| --- | --- | --- |
+| **A. Arama kuralını öne almak (NK-4)** | Bir sıkı parça: eşleşme, yazıcıya bağlanması, önizleme. Faz 2 motorunun ilk dilimidir, sonra atılmaz | **Öneri** |
+| B. Oranı saklamadan, okurken hesaplamak | En ucuzu. Ama Excel'den gelen ve elle yazılan oranla çelişir, süzülmez, geçmişi olmaz; kural değişince eski kaynakların oranı habersiz değişir | Hayır |
+| C. Faz 2'yi beklemek | Ek iş yok. Kural yazan kişi sonucunu Faz 2'ye kadar görmez | |
+
+**NK-4 ne yapar:**
+
+- Yalnız `lookup` ile bulduğu değeri yazan kuralları çalıştırır; koşul, adım ve engelleme kuralları Faz 2'de kalır. "Kurallar çalışıyor" bilgisi (`RUNS.rules`) bunun için ikiye ayrılır.
+- **Yeni açılan ya da ölçütü değişen kaynakta** oran aynı işlemde yazılır (`by_engine`).
+- **Kural eklenince, değişince, silinince** duran kaynaklar kendiliğinden değişmez, sorulur: "Bu değişiklik 340 weld'in NDT oranını değiştirir. Uygulansın mı?" Uygulama tek işlemdir ve geri alınır.
+- Elle ya da Excel'den yazılmış oranın (kural numarası boş) üstüne **yazılmaz**; önizleme onları ayrıca sayar.
+- Önizlemedeki adet bütün projenin adedidir: yalnız kapsamı `all` olan role söylenir.
+- **Sınır:** geri alma bugün 10.000 kayıttır (karar 0019 §4). Daha çok kaynağı değiştiren uygulama İş 8'in parçalı yolunu bekler; o güne kadar reddedilir.
+
+**Bugün hazır paketler ne söylüyor:** `ndt_requirement` tam bu işi tarif eder: kaynak açılınca ve sınıfı, akışkanı, tipi değişince oranı yaz; toplu uygulanabilir. Eksik olan onu çalıştıran kod ve §4'teki eşleşmedir.
+
+## Ölçütler
+
+Her biri bir testle ve bir bozmayla kapanır.
+
+| No | Ölçüt | Parça |
+| --- | --- | --- |
+| N1 | Yeni projede kural tablosu boştur; hiçbir ekranda hazır kural ya da standart adı yoktur | NK-2 |
+| N2 | Yalnız tip ve RT %10 yazılmış kural kaydolur, boş seçimler "Hepsi" görünür; hiç oranı olmayan kural pencereden kaydolmaz | NK-2 |
+| N3 | Yazma yetkisi olmayana "Kural ekle" çıkmaz; doğrudan istek 403 alır | NK-2 |
+| N4 | Cümle, ölçütlerin her birleşiminde iki dilde doğru okunur; motor ve web kodunda NDT ya da kaynak sözü geçmez | NK-2 |
+| N5 | Çift basış ikinci kural açmaz; iki kural aynı numarayı almaz | NK-2 |
+| N6 | Boş ölçüt herkese uyar; kaynakta boş olan, dolu ölçüte uymaz; aralığın iki ucu dahildir; LET'te branşın çapına bakılır | NK-4 |
+| N7 | Her yöntemin yükseği geçer, grup numarası onu veren kuraldır; boş oran başkasını ezmez, 0 bir orandır | NK-4 |
+| N8 | Elle yazılmış oran değişmez; uygulama tek işlemdir, geri alınınca oran ve kural numarası birlikte döner | NK-4 |
+| N9 | Dar kapsamlı rol, uygulamadan öteki firmanın kaynak sayısını öğrenemez | NK-4 |
+
+## Sorular
+
+1. **Kural satırı resimdeki gibi olsun mu:** solda hangi weld'ler, sağda VT, MT/PT, RT, UT ve PAUT oranları yan yana? *Önerim: evet.* Öteki yol her yöntem için ayrı satırdır; aynı ölçütler tekrar tekrar yazılır.
+2. **Ölçütler yeter mi:** weld type, diameter, wall thickness, piping class, fluid? *Önerim: evet.* 84. kararda anılan hizmet sınıfı ve malzeme hazır kurallarla gelir; o güne kadar piping class aynı işi görür.
+
+## Vazgeçilen seçenekler
+
+| Seçenek | Neden değil |
+| --- | --- |
+| Yöntem başına bir satır | Aynı ölçütler beş kez yazılır; biri değişince ötekiler unutulur |
+| Elle yazılan kurala onay adımı | Yazan zaten yetkili kişidir; istenen sadelikti |
+| Basınç sınıfı ölçütü | Araştırılan üç standartta oranı belirlemiyor; proje sahibi de zorunlu görmedi |
+| Aralıkta alt ucu hariç tutmak | "2 inç ve üstü" yazılamazdı |
+| Düşük oranı ya da ayrıntılı kuralı üstün tutmak | Yazılmış yüksek oran sessizce delinirdi. Bedeli: genelin altına inen istisna yazılamaz, genel kural daraltılır |
+
+## Sonraya: standartlardan hazır kurallar
+
+Şimdi yapılmaz; proje sahibi isteyince ele alınır. Aşağısı o gün için saklanan araştırma ve tasarımdır. **Bugünkü iş bunu engellemez:** hazır kural da aynı tablonun olağan bir satırı olacak; `preset_item`, `reviewed`, `service_class` ve `material_band` alanları sonradan eklenir.
+
+O gün yeniden ele alınacaklar:
+
+- **Kurulu projeler** yeni pakete geçemediği için hazır kuralları ve iki yeni ölçütü kendiliğinden almaz. Paket yükseltme yolu ya da İş 6b gerekir.
+- Aşağıdaki satırlar yöntem başına yazılıdır; yeni satır biçiminde (oranlar yan yana) birleştirilir.
+- Aralığın alt ucu artık dahildir: "19 mm'den kalın" 19,01 diye yazılır.
+
+### Oranı ne belirler
 
 **Flanş basınç sınıfı (150, 300, 600) üç standartta da NDT oranını belirlemez.**
 
@@ -20,7 +162,7 @@ Bugün `ndt_rule` tablosu boş gelir: her projede kaliteci kuralları tek tek ya
 
 Bu yüzden basınç sınıfı kural ölçütü **olmaz**. Boru sınıfının kodu onu çoğu projede zaten taşır; isteyen firma sütunu İş 6b ile ekler.
 
-## Araştırmanın sonucu
+### Araştırmanın sonucu
 
 "Hacimsel" RT ya da UT, "yüzey" MT ya da PT demektir (programda tek yöntem, "MT/PT": karar 0022 §7). Güven: **A** birbirinden bağımsız güçlü kaynaklar aynı şeyi söylüyor; **B** en az iki ikincil kaynak aynı şeyi söylüyor; **C** çelişiyor ya da tek kaynak. **C kalıba girmez**, "standarttan bakılacak" listesinde kalır.
 
@@ -105,34 +247,15 @@ Tabloda olup kalıba girmeyenler, nedeniyle "bakılacak" listesinde durur:
 
 İnternette standartların izinsiz tam kopyaları da var; onlar açılmadı.
 
-## Karar
+### Ölçüt olarak eklenecek iki alan
 
-### 1. Ölçütler: yedi tane, satır bir bakışta okunur
-
-Standartların baktığı sıcaklık, basınç, akışkan tehlikesi ve boru kategorisi **tek ölçütte** toplanır: **hizmet sınıfı**. Mühendis hattın sınıfını zaten bilir ve bir kez yazar; kural "sıcaklık şu ile bu arası, basınç şundan büyük" diye uzamaz.
-
-| Ölçüt | Kuralda | Kaynakta | Hangi standart |
-| --- | --- | --- | --- |
-| Hizmet sınıfı | Çok seçimli | **Yeni alan** `service_class` | Üçü de |
-| Malzeme kümesi | Çok seçimli | **Yeni alan** `material_band` | EN |
-| Kaynak tipi | Çok seçimli (bugün tek) | Var | Üçü de |
-| Çap | Aralık | Var | B31.1, EN |
-| Et kalınlığı | Aralık | Var | B31.1, EN |
-| Boru sınıfı | Çok seçimli | Var | Şartname |
-| Akışkan | Çok seçimli | Var | Şartname |
-
-Bir satır şöyle okunur: "**B31.3 Olağan**, alın ve oluk: **RT %5**".
+Standartların baktığı sıcaklık, basınç, akışkan tehlikesi ve boru kategorisi tek ölçütte toplanır: **hizmet sınıfı** (`service_class`); EN için ayrıca **malzeme kümesi** (`material_band`). İkisi de kaynakta ve kuralda yeni alandır.
 
 - Hizmet sınıfının seçenekleri: B31.3 Olağan, D, M, Ağır çevrimli, Yüksek basınç, Yüksek sıcaklık; B31.1 "750°F üstü", "350 ile 750°F arası ve 1025 psi üstü", "Öteki"; EN 13480 Kategori I, II, III. Firma listeyi değiştirir.
-- **Kaynağın tek hizmet sınıfı vardır**, bu yüzden iki standardın kuralı aynı kaynağa birden uymaz.
-- Çok seçim, satır sayısını azaltmak kadar **grubu bölmemek** için de gerekir: BW ve GW ayrı iki kural olsaydı %5 her birinde ayrı yuvarlanırdı (grup kuralın kendisidir, 0022 §7).
-- Çap, branş kaynağında **branşın** çapıdır; alanın yardım metni bunu söyler (proje sahibi, 23 Aralık 2026: LET kaynağında da branşın çapı).
-- Tasarım sıcaklığı ve basıncı ayrı alan olmaz: ikisini hat listesinden okuyup sınıfı seçen kişi mühendistir. Atölye/saha ölçütü de konmaz: hiçbir standart ona bakmaz.
-- Muayene firmaları ve NDT firması için iki yeni alanın görünürlüğü boru sınıfınınkiyle aynıdır.
+- Kaynağın tek hizmet sınıfı vardır, bu yüzden iki standardın kuralı aynı kaynağa birden uymaz.
+- NDT ve muayene firmaları için iki alanın görünürlüğü boru sınıfınınkiyle aynıdır.
 
-**1.4.0'a etkisi yoktur.** İki yeni alan ve kuralın yeni ölçütleri 1.5.0'dadır, çünkü kural Faz 2'de çalışır. Ama kurulu proje yükselmediği için 1.5.0 ilk gerçek projeden önce bitmelidir (0022, "Parçalar ve sıra").
-
-### 2. Kalıp tanımda veridir
+### Kalıp tanımda veridir
 
 Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **hazır kayıt takımı** taşıyabilir:
 
@@ -166,7 +289,7 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
 - Baskı yılı kimliğin parçasıdır. Yeni baskı **yeni bir kalıptır**; eskisi kalır, kurulu projede hiçbir kural kendiliğinden değişmez.
 - Doğrulayıcı kalıptaki her değeri türün alanlarına göre denetler: seçenek var, sayı sınırda, zorunlu alan dolu, `id` tek.
 
-### 3. Kalıptan ekleme
+### Kalıptan ekleme
 
 "NDT kuralları" sayfasında **"Kalıptan ekle"**: standart seçilir, eklenecek satırlar işaretli olarak listelenir, kişi istemediğinin işaretini kaldırır, "Ekle" der.
 
@@ -184,7 +307,7 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
 
 - **Satırın kökeni görünür.** `preset_item` alanını motor yazar, kimse değiştiremez. Sayfada üç hal: "ASME B31.3 (2022)", "ASME B31.3 (2022), değiştirildi", "Firmanın kuralı". "Değiştirildi" saklanmaz; satır, tanımdaki kalıpla karşılaştırılarak bulunur. Kopyalanan satır firmanın kuralıdır.
 
-### 4. Sorumluluk
+### Sorumluluk
 
 - Proje şartnamesi standardın önüne geçer; standart alt sınırdır. Kalıp **başlangıçtır, onay değildir.**
 - Pencerede ve sayfanın üstünde kısa cümle: "Bu oranlar başlangıç içindir. Projenizin şartnamesi ve standardın geçerli baskısı önce gelir; her satırı gözden geçirin."
@@ -194,37 +317,9 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
 - **Onay unutulmasın:** sayfanın üstünde "12 kural onay bekliyor, 340 kaynağın oranı boş" yazar; kişi satırları süzer, birden çoğunu seçip tek seferde onaylar.
 - Onaylı kural sonradan değişirse işaret kalkar ve yeni oran onaya kadar uygulanmaz. Daha önce uygulanmış oranlar silinmez; ne olacağını Faz 2'nin uygulama adımı söyler.
 
-### 5. İki kural uyunca
+### Hazır kuralların ölçütleri
 
-**Yüksek oran geçer** (0022 §7, `prefer`). Proje sahibine söylenen varsayılandır; gerekçesi standartların oranının alt sınır olmasıdır. Sonucu: genel bir kuralın altına inen istisna yazılamaz; oran düşürülecekse genel kural daraltılır. Firma sırayı tanımdan değiştirebilir.
-
-Basınç sınıfının ölçüt olmaması da ona söylenen varsayılandır.
-
-## Parçalar
-
-| Parça | İçerik | Beklediği |
-| --- | --- | --- |
-| **4-1c-c** (0022) | `record_presets`, `presets`, `lookup.match` biçimleri ve `prefer`; iki doğrulayıcı | 4-1c-a |
-| **4-1c-e, paket 1.5.0** (0022) | `service_class`, `material_band`, kuralın yeni ölçütleri, üç kalıp, "Kuralı olmayan kaynaklar" süzgeci | 4-1c-c |
-| **6-7 Kalıptan ekle** | Rota, pencere, köken ve "gözden geçirildi" sütunları | 4-1c-e, 5-5, 6-3 |
-| **Faz 2** | Kuralların kaynaklara uygulanması | |
-
-**Sayfanın olağan hali kalıbı beklemez:**
-
-| İş | Ne zaman |
-| --- | --- |
-| Kural sayfasını açıp okumak | 6-1c, bugünkü ölçütlerle |
-| Kural eklemek, hücrede değiştirmek | 6-3 |
-| Silmek | 6-5 (satır seçimi); tek satır 6-3 ile |
-| Geri almak | 6-4 |
-| Kalıptan eklemek | 6-7 |
-| Kuralın kaynağın oranını yazması | Faz 2; o güne kadar sayfada "Bu kurallar henüz kaynaklara uygulanmıyor" yazar |
-
-İlk tablo ve 1.4.0 bu karardan etkilenmez.
-
-## Ölçütler
-
-Yetki ve bütünlükle ilgili her cümlenin ölçütü; her biri bir testle ve bir bozmayla kapanır.
+"4-1c-e" ve "6-7" yazan yerler o günkü parçaların eski adlarıdır.
 
 | No | Ölçüt | Parça |
 | --- | --- | --- |
@@ -240,7 +335,7 @@ Yetki ve bütünlükle ilgili her cümlenin ölçütü; her biri bir testle ve b
 | K9 | Aynı kaynağa uyan iki kalıp satırı yoktur (yöntem başına), her sınıf, küme, tip, çap ve kalınlık birleşiminde | 4-1c-e |
 | K10 | Motor kodunda standart adı, "ndt" ya da "rule" geçmez; uydurma türle çalışır | 6-7 |
 
-## Sorular
+### O gün sorulacak
 
 1. **Aşağıdakilere elinizdeki standarttan bakabilir misiniz?** Bakılana kadar kalıpta yoktur, programda "standarttan bakılacak" diye durur.
    - B31.3 M sınıfı: %20 mi, %100 mü (M341.4)?
@@ -248,9 +343,7 @@ Yetki ve bütünlükle ilgili her cümlenin ölçütü; her biri bir testle ve b
    - B31.1 orta aralık: 19 mm'den kalın branş; alın kaynağında sınırın 19 mm olduğu.
    - Projelerinizde hangi baskı yılları geçerli?
 
-**Cevaplananlar (proje sahibi, 23 Aralık 2026):** branş ve LET kaynağında branşın çapına bakılır; onaylanmamış kural uygulanmaz (§4).
-
-## Vazgeçilen seçenekler
+### Orada vazgeçilenler
 
 | Seçenek | Neden değil |
 | --- | --- |
@@ -261,7 +354,7 @@ Yetki ve bütünlükle ilgili her cümlenin ölçütü; her biri bir testle ve b
 | Doğrulanamayan satıra düşük ya da yüksek bir oran koymak | Programın yazdığı sayı standart sanılır |
 | Kalıbı Excel dosyası olarak vermek | Köken, yeniden ekleme ve geri alma kaybolurdu |
 
-## Bilinen sınırlar
+### Orada bilinen sınırlar
 
 - Oranlar ikincil kaynaklardan derlendi; B31.1 ve B31.3 bölümü standardın kendisiyle karşılaştırılmadı.
 - Kaynakçı başına en az bir örnek alınması, ret çıkınca iki ek kaynak çekilmesi gibi örnekleme koşulları kuralda yoktur. Her iki standart ailesinde de vardır; ayrı bir iştir.
