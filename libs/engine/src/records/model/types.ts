@@ -1,0 +1,191 @@
+/**
+ * The record types of a definition version as the record functions read them (decision 0019 §0). Types only. No name of
+ * a type, field or option is written anywhere here (rule 1).
+ */
+import type { JsonValue } from '@qualitek/definition'
+import type { Condition } from './condition.ts'
+import type { FieldCode } from './errors.ts'
+
+interface FieldBase {
+  /** As in a role's field list. */
+  readonly path: string
+  readonly required: boolean
+  /** When the field is asked for; it is written all the same. */
+  readonly visibleWhen: Condition | null
+}
+
+/** Of a field that holds one value, written as it stands in `data`. */
+interface ValueBase extends FieldBase {
+  /** Written into a new record when the request does not name the field; null: nothing is. */
+  readonly preset: JsonValue | null
+}
+
+export interface TextField extends ValueBase {
+  readonly type: 'text' | 'long_text'
+  readonly max: number
+  /** Part of the key of its record type: written so that two that look alike are alike. */
+  readonly inKey: boolean
+  readonly pattern: RegExp | null
+}
+
+export interface NumberField extends ValueBase {
+  readonly type: 'number'
+  readonly min: number | null
+  readonly max: number | null
+  readonly decimals: number | null
+}
+
+export interface TimeField extends ValueBase {
+  readonly type: 'date' | 'datetime'
+}
+
+export interface YesNoField extends ValueBase {
+  readonly type: 'boolean'
+}
+
+export interface ChoiceField extends ValueBase {
+  readonly type: 'choice'
+  readonly many: boolean
+  /** Option -> whether it can still be chosen, in the order of the list. */
+  readonly options: ReadonlyMap<string, boolean>
+}
+
+export interface PartyField extends ValueBase {
+  readonly type: 'party'
+}
+
+export interface UserField extends ValueBase {
+  readonly type: 'user'
+  /** The person must have one of them; null: anybody of the project. */
+  readonly roles: readonly string[] | null
+}
+
+export interface FileField extends ValueBase {
+  readonly type: 'file'
+  readonly many: boolean
+}
+
+export interface RangeField extends ValueBase {
+  readonly type: 'range'
+  readonly decimals: number | null
+}
+
+export type ValueField =
+  | TextField
+  | NumberField
+  | TimeField
+  | YesNoField
+  | ChoiceField
+  | PartyField
+  | UserField
+  | FileField
+  | RangeField
+
+/** What a filter may compare a value with; null: nothing. */
+export type ReadAs =
+  'text' | 'number' | 'date' | 'datetime' | 'boolean' | 'choice' | 'party' | 'user' | 'any' | null
+
+/** A field no request writes. */
+export interface ClosedField extends FieldBase {
+  readonly type: 'closed'
+  /** `field_read_only`: the engine writes it; `not_supported`: nobody does yet. */
+  readonly code: Extract<FieldCode, 'field_read_only' | 'not_supported'>
+  readonly readAs: ReadAs
+  /** Of an automatic number; null for every other field and for a pattern that is not one. */
+  readonly numbered: NumberPattern | null
+}
+
+/** `prefix`, then the number with at least `digits` digits, then `suffix`. */
+export interface NumberPattern {
+  readonly prefix: string
+  readonly digits: number
+  readonly suffix: string
+}
+
+/** A field that stands inside another one: in a group, beside a link, in a column. */
+export type PartField = ValueField | ClosedField
+export type PartFields = ReadonlyMap<string, PartField>
+
+export interface LinkField extends FieldBase {
+  readonly type: 'link'
+  readonly to: string
+  readonly many: boolean
+  readonly max: number | null
+  /** Numbered places, 0 to max - 1; an empty one stays where it is. */
+  readonly slots: boolean
+  readonly through: PartFields
+}
+
+export interface TableField extends FieldBase {
+  readonly type: 'table'
+  /** The options that are its rows, in order; null: rows are added freely. */
+  readonly rows: readonly string[] | null
+  readonly columns: PartFields
+}
+
+export interface GroupField extends FieldBase {
+  readonly type: 'group'
+  /** The fields of each item: not every one has all of them. */
+  readonly items: ReadonlyMap<string, PartFields>
+}
+
+export type RecordField = ValueField | ClosedField | LinkField | TableField | GroupField
+
+// ----------------------------------------------------------------------------- the key
+export interface KeyPart {
+  readonly field: string
+  readonly as: 'value' | 'party' | 'link'
+  /** Of a link: the part before it that its target's key may begin with again; null: none can. */
+  readonly repeats: number | null
+}
+
+/** Why records of a type cannot be written with this definition; reading goes on. */
+export type NotReady =
+  | 'pattern'
+  | 'default'
+  /** The default is an option that can no longer be chosen: none is written, and writing goes on. */
+  | 'default_inactive'
+  | 'number_pattern'
+  | 'option_list'
+  | 'link_target'
+  | 'key_field'
+  | 'key_cycle'
+  /** The key goes through a link to a type that has none, or whose own is not ready. */
+  | 'key_target'
+
+/** For the log of the server: names of the definition, never a value of a record. */
+export interface RecordProblem {
+  readonly type: string
+  readonly path: string
+  readonly reason: NotReady
+}
+
+export interface RecordModel {
+  readonly id: string
+  /** Groups stand among the fields; an item is found through its group. */
+  readonly fields: ReadonlyMap<string, RecordField>
+  /** The fields of the type itself that are no link, table or group. */
+  readonly plain: PartFields
+  /** The parts of the key in order; empty: records of the type have no name of their own. */
+  readonly key: readonly KeyPart[]
+  readonly keyHistory: boolean
+  readonly partyField: string | null
+  /** False: writing is answered with type_not_ready. */
+  readonly ready: boolean
+}
+
+/** The key of `type` goes through its link `field`. */
+export interface KeyUse {
+  readonly type: string
+  readonly field: string
+}
+
+/** A definition version. Shared by every request; nothing in it can be changed. */
+export interface CompiledRecords {
+  readonly types: ReadonlyMap<string, RecordModel>
+  /** Types that have a key, each after those its key goes through: the order in which keys are worked out again. */
+  readonly keyOrder: readonly string[]
+  /** Type -> the types whose key goes through a link to it. */
+  readonly keyUses: ReadonlyMap<string, readonly KeyUse[]>
+  readonly problems: readonly RecordProblem[]
+}

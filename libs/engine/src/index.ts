@@ -4,9 +4,7 @@
  */
 export * from './access/index.ts'
 export * from './roles/index.ts'
-export { readChange, writeChange } from './records/model/change-path.ts'
-export type { ChangeColumns, ChangePlace } from './records/model/change-path.ts'
-export { foldKey } from './records/model/fold.ts'
+export * from './records/model/index.ts'
 export { creatingParty, findPartyMismatches, writePartyColumns } from './records/party-columns.ts'
 export type { PartyMismatch } from './records/party-columns.ts'
 
