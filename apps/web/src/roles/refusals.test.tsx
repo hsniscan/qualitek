@@ -42,6 +42,7 @@ const CODES = [
   'conflict',
   'project_archived',
   'definition_changed',
+  'definition_outdated',
   'state_changed',
   'not_latest',
   'role_in_use',

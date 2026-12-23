@@ -159,6 +159,7 @@ export const projectRoles = (over: Partial<ProjectRoles> = {}): ProjectRoles => 
   versionId: VERSION_1,
   projectStatus: 'active',
   canManage: true,
+  outdated: false,
   languages: ['tr', 'en'],
   limits: { roles: 50, label: 80, description: 300 },
   endsInstallUndo: false,

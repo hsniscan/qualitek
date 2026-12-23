@@ -7,6 +7,7 @@ import { roleOverview, type RoleComparison, type RoleOverview } from '@qualitek/
 import { createRecent } from '../access/recent.ts'
 import { catalogOf, type Catalog } from './catalog.ts'
 import { readDocument } from './change-sql.ts'
+import { isOutdated } from './outdated.ts'
 
 /**
  * Versions kept: three times as many as one person can open projects of his own (1 account of 10), so
@@ -25,6 +26,8 @@ export interface VersionView {
   readonly definition: JsonObject
   readonly overview: RoleOverview
   readonly catalog: Catalog
+  /** Whether the definition passes no change any more; worked out when it is first asked. */
+  readonly outdated: () => boolean
 }
 
 export interface Overviews {
@@ -56,11 +59,13 @@ export function createOverviews(limit = OVERVIEW_LIMIT): Overviews {
       if (known !== undefined) return known
       const definition = await readDocument(tx, projectId, versionId)
       const overview = roleOverview(definition)
+      let outdated: boolean | undefined
       const made = {
         versionId,
         definition,
         overview,
         catalog: catalogOf(definition, overview.actions),
+        outdated: () => (outdated ??= isOutdated(definition)),
       }
       versions.set(versionId, made)
       return made

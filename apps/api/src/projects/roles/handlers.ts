@@ -10,8 +10,9 @@ import type { Entered, EnteredChange } from './before-scope.ts'
 import { findChange, isRoleChange, readDocument } from './change-sql.ts'
 import { changeRoles, type RoleRequest, type RoleWork } from './flow.ts'
 import type { ChangeInput, RevertInput } from './input.ts'
+import { refusalOfPlan } from './outdated.ts'
 import { personOf } from './person.ts'
-import { failureReply, refusalReply } from './replies.ts'
+import { failureReply } from './replies.ts'
 
 /**
  * The id of a new role. Never from the request and never one that says anything: a role made again
@@ -41,7 +42,7 @@ export const changeHandler =
         const definition = await readDocument(tx, scope.projectId, baseVersionId)
         const newRole = newRoleId()
         const plan = planRoleChange(definition, change, { person: personOf(scope), newRole })
-        if (!plan.ok) return refusalReply(plan, definition, newRole)
+        if (!plan.ok) return refusalOfPlan(plan, definition, newRole)
         const isNew = change.kind === 'create' || change.kind === 'copy'
         const moveTo = change.kind === 'remove' ? (change.move_to ?? null) : null
         return {
@@ -83,7 +84,7 @@ export const roleRevertHandler =
         const definition = await readDocument(tx, projectId, undone.resultId)
         const previous = await readDocument(tx, projectId, undone.baseId)
         const plan = planRoleRevert(definition, previous, personOf(scope))
-        if (!plan.ok) return refusalReply(plan, definition)
+        if (!plan.ok) return refusalOfPlan(plan, definition)
         if (plan.patch.ops.length > 0 && !jsonEqual(plan.definition, previous)) {
           throw new Error('taking a role change back does not give the definition before it')
         }

@@ -70,6 +70,7 @@ const statusOf = (code: string): number =>
     party_required: 400,
     party_mismatch: 400,
     definition_changed: 409,
+    definition_outdated: 409,
     not_latest: 409,
     role_in_use: 409,
     role_has_duty: 409,

@@ -51,6 +51,8 @@ type OwnFailure =
   | 'project_archived'
   /** The definition is not the one the person worked on any more. */
   | 'definition_changed'
+  /** The definition in force does not pass today's rules, so no change of it does (outdated.ts). */
+  | 'definition_outdated'
   /** Who has the role is not what the person was shown and agreed to. */
   | 'state_changed'
   /** Only the last change of the roles can be taken back. */
@@ -82,6 +84,7 @@ export const FAILURE_ANSWERS: Readonly<Record<RoleFailure, Answer>> = {
   conflict: answer(409, 'conflict'),
   project_archived: answer(409, 'project_archived'),
   definition_changed: answer(409, 'definition_changed'),
+  definition_outdated: answer(409, 'definition_outdated'),
   state_changed: answer(409, 'state_changed'),
   not_latest: answer(409, 'not_latest'),
   role_in_use: answer(409, 'role_in_use'),

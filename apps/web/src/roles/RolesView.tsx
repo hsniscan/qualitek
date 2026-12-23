@@ -35,9 +35,11 @@ export function RolesView(props: RolesViewProps): ReactElement {
   const closed =
     roles.projectStatus === 'archived'
       ? 'roles_project_archived'
-      : roles.canManage
-        ? null
-        : 'roles_view_only'
+      : !roles.canManage
+        ? 'roles_view_only'
+        : roles.outdated
+          ? 'error_definition_outdated'
+          : null
   const wording = { t, names, roles }
 
   useEffect(() => {

@@ -129,6 +129,8 @@ const rolesSchema = z.object({
   versionId: z.string(),
   projectStatus: z.enum(PROJECT_STATUSES),
   canManage: z.boolean(),
+  /** The definition is older than today's rules: no change of the roles goes through. */
+  outdated: z.boolean(),
   /** Every label is written in each of them. */
   languages: z.array(z.string()),
   limits: z.object({ roles: z.number(), label: z.number(), description: z.number() }),
