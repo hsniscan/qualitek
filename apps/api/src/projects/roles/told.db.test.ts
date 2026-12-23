@@ -135,6 +135,30 @@ describe('who can take a change back', () => {
     }
   })
 
+  it('follows the version: the next change is another one to take back', async () => {
+    const place = await newPlace()
+    const { page, projectId } = place
+    const chief = await chiefOf(place)
+    const last = async (): Promise<unknown> =>
+      (await dataOf(chief.page.projectRoles(projectId))).lastChange
+    await changed(page, projectId, { kind: 'rename', role: 'helper', label: names('Hand') })
+    expect(await last()).toMatchObject({ canRevert: true, ownerOnlyUndo: false })
+    await changed(page, projectId, grantsChange('root', { ai_spend: false }))
+    expect(await last()).toMatchObject({ canRevert: false, ownerOnlyUndo: true })
+  })
+
+  it('is not asked of taking back, even when the change could not be made again', async () => {
+    const place = await newPlace()
+    const { page, projectId } = place
+    const chief = await chiefOf(place)
+    // The manager has no export himself: he can take it away and not give it.
+    const wide = grantsChange('helper', { records: { job: ['read', 'update', 'export'] } })
+    const { id: patchId } = await changed(page, projectId, wide)
+    const undo = { id: randomUUID(), patchId, confirmed: null }
+    const shown = effectOf(await dataOf(chief.page.revertRoleChange(projectId, undo)))
+    expect(shown.ownerOnlyUndo).toBe(false)
+  })
+
   it('is nobody in an archived project, and not told to who only reads', async () => {
     const place = await newPlace()
     const { page, projectId } = place
@@ -217,8 +241,8 @@ describe('the id tried for a new role', () => {
 })
 
 describe('what is worked out for a version', () => {
-  it('is kept for as many projects as the compiled rights are: a round of them reads each once', async () => {
-    expect(OVERVIEW_LIMIT).toBe(50)
+  it('is kept for all projects one person can open: a round of them reads each once', async () => {
+    expect(OVERVIEW_LIMIT).toBe(30)
     let read = 0
     const pool = tamperedPool(harness().pool, (text, rows) => {
       if (text.includes('select document from definition_version')) read += 1

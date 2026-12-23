@@ -228,7 +228,7 @@ describe('how long it takes', () => {
    * to do, by whoever measures: ROLE_SPEED=1. Everywhere else, on the build server too, this only
    * finds what has become slow beyond doubt; that the lock is short is in order.db.test.ts, by order.
    */
-  const LIMIT_MS = process.env['ROLE_SPEED'] === '1' ? GOAL_MS : 15 * GOAL_MS
+  const LIMIT_MS = process.env['ROLE_SPEED'] === '1' ? GOAL_MS : 8 * GOAL_MS
   /** Five runs under the limit; on a busy machine more are tried, and code that is slow fails. */
   async function fiveUnder(what: string, run: () => Promise<unknown>): Promise<void> {
     const times: number[] = []

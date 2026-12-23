@@ -8,7 +8,7 @@ import type { JsonObject } from '@qualitek/definition'
 import { RECORD_ACTIONS } from '../access/types.ts'
 import type { AccessPerson, RecordAction } from '../access/index.ts'
 import type { FieldsByType } from './change.ts'
-import { compareVersions } from './diff.ts'
+import { accessDiff } from './diff.ts'
 import type { RoleComparison } from './diff.ts'
 import { addToList, setRole } from './edit.ts'
 import { giveableRights, refuseTarget } from './permission.ts'
@@ -72,7 +72,12 @@ export function roleOverview(definition: JsonObject): RoleOverview {
     startsHidden: startingHidden(definition),
     warnings: roleWarnings(definition),
     refuses: (person, role) => refuseTarget(version, person, role),
-    undoTo: (previous) => compareVersions(version, roleVersion(previous)),
+    // compared on versions of their own: the rights of every role would stay in this one as long as it is kept
+    undoTo: (previous) => ({
+      before: version,
+      after: roleVersion(previous),
+      diffs: accessDiff(definition, previous),
+    }),
     cannotGive: (person) => {
       const giveable = giveableRights(version, person)
       if (giveable === null) return []

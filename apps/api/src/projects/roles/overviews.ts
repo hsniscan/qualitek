@@ -9,11 +9,15 @@ import { catalogOf, type Catalog } from './catalog.ts'
 import { readDocument } from './change-sql.ts'
 
 /**
- * Versions kept, as many as of the compiled rights: a person can go through his projects in a round.
- * About 2.5 MB each for the three ready packages.
+ * Versions kept: as many as one person can open projects of his own (3 accounts of 10), so going
+ * through them in a round works each out once. With the three ready packages about 2.8 MB each, and
+ * 4.6 MB with 50 roles, the most a project has: 140 MB at worst.
  */
-export const OVERVIEW_LIMIT = 50
-/** Ways back kept: about 5 MB each, and asked for only by a manager who does not own the account. */
+export const OVERVIEW_LIMIT = 30
+/**
+ * Ways back kept, asked for only by a manager who does not own the account: about 1.5 MB each, and
+ * 3.2 MB with 50 roles.
+ */
 export const UNDO_LIMIT = 10
 
 export interface VersionView {
