@@ -187,6 +187,7 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] WPS ve PQR'da "Sahibi" boş gelir ve seçilmeden satır açılmaz; toplu eklemede bütün satırlara bir kez seçilebilir. Ana yüklenici seçilince "Bu belgeyi bütün taşeronlar görecek" yazar; var olan belgenin sahibi ana yükleniciye çevrilirken onay istenir (karar 0020 §3).
 - [ ] Hatalı hücre işaretlenir ve kaydedilmez; kilitli hücreler toplu işlemde atlanır ve sayısı bildirilir.
 - [ ] Ctrl+Z son işlemi bütün olarak geri alır.
+- [ ] **6-4 (geri alma) bitmeden ilk gerçek proje açılmaz.** 6-3 deneme projesinde tek başına gösterilebilir: orada yanlışlıkla silinen hücre yalnız elle yeniden yazılır (karar 0024 §8).
 - [ ] Anahtar sütunları (`frozen`) yatay kaydırmada en solda sabit kalır.
 - [ ] `summary` tanımlı alan grubu daraltılmış açılır; grup başlığından genişletilir ve yeniden daraltılır; genişletme durumu kullanıcının tercihinde saklanır.
 - [ ] Satır seçimi (satır başındaki kutu) hücre aralığı seçiminden ayrıdır; en az bir satır seçiliyken toplu seçim çubuğu araç çubuğunun yerini alır ve Faz 1'de toplu atama, dışa aktarma ve silmeyi taşır.
