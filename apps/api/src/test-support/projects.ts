@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { withClient, type ScratchDatabase } from '@qualitek/db/testing'
 import type { Hono } from 'hono'
 import { call, sessionPair } from './fakes.ts'
-import { randomPeer, uniqueEmail } from './db-harness.ts'
+import { nextPeer, uniqueEmail } from './db-harness.ts'
 
 export interface TestUser {
   readonly id: string
@@ -21,7 +21,7 @@ export async function registerUser(
 ): Promise<TestUser> {
   const res = await call(app, '/api/auth/register', {
     body: { email, displayName, password: 'uzun-bir-parola-123', locale: 'tr' },
-    peer: randomPeer(),
+    peer: nextPeer(),
   })
   if (res.status !== 201) throw new Error(`register: ${String(res.status)}`)
   const body = (await res.json()) as { data: { user: { id: string } } }

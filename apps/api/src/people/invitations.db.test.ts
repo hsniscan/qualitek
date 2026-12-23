@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ApiResult } from '../../../web/src/api/contract.ts'
 import {
   createDbHarness,
-  randomPeer,
+  nextPeer,
   uniqueEmail,
   type DbHarness,
 } from '../test-support/db-harness.ts'
@@ -383,7 +383,7 @@ describe('keys that open nothing', () => {
     const email = uniqueEmail()
     const { key } = await inviteTo(at, party, { email })
     const guest = await registered(email)
-    const peer = randomPeer()
+    const peer = nextPeer()
     const ask = (path: 'preview' | 'accept', token: string, from = peer): Promise<Response> =>
       call(app, `/api/invitations/${path}`, {
         body: { token },
@@ -408,7 +408,7 @@ describe('keys that open nothing', () => {
       })
     }
     // Another address has a count of its own, and a good link is never held up.
-    expect((await ask('preview', unknownKey(), randomPeer())).status).toBe(200)
+    expect((await ask('preview', unknownKey(), nextPeer())).status).toBe(200)
     expect(await (await ask('preview', key)).json()).toMatchObject({ data: { state: 'open' } })
     expect((await ask('accept', key)).status).toBe(201)
   })

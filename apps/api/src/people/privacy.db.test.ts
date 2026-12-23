@@ -7,7 +7,7 @@ import type { Hono } from 'hono'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import {
   createDbHarness,
-  randomPeer,
+  nextPeer,
   uniqueEmail,
   type DbHarness,
 } from '../test-support/db-harness.ts'
@@ -95,7 +95,7 @@ it('the key, its hashes, the link and the address are only where they belong', a
   /** What was refused, or shown to somebody without a session. */
   const outside: string[] = []
   const send = async (target: Hono, path: string, c: Call): Promise<Response> => {
-    const res = await call(target, path, { peer: randomPeer(), ...c })
+    const res = await call(target, path, { peer: nextPeer(), ...c })
     const text = [...res.headers.entries()].flat().join('\n') + (await res.clone().text())
     if (res.status !== 201 || !path.endsWith('/invitations')) answers.push(text)
     if (!res.ok || c.cookie === undefined) outside.push(text)
@@ -152,7 +152,7 @@ it('the key, its hashes, the link and the address are only where they belong', a
   await asOwner(harness.db, [
     ['update invitation set expires_at = now() where id = $1', [expired.id]],
   ])
-  const busy = randomPeer()
+  const busy = nextPeer()
   for (let i = 0; i < 30; i += 1) {
     await look(randomBytes(32).toString('base64url'), { peer: busy })
   }
