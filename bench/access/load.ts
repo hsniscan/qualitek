@@ -1,7 +1,7 @@
 /**
  * Made-up data for the speed test of the row filter (decision 0014 §8): 100,000 welds of 108 fields with the records
- * around them (148,000 in all), 900,000 links, 61,000 live assignments, 50,000 operations and 1,000,000 changes.
- * Everything is worked out from a running number, so two runs load the same rows. The record types are those of the ready packages with the party access of tools/fixtures/access_example.json.
+ * around them (148,000 in all), 905,000 links, 61,000 live assignments, 50,000 operations and 1,000,000 changes.
+ * Everything is worked out from a running number, so two runs load the same rows. The record types are those of the ready packages.
  */
 import { randomUUID } from 'node:crypto'
 import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
@@ -146,6 +146,7 @@ const LINKS: readonly Link[] = [
   { from: 'p', field: 'pqrs', to: 'q', rows: each(200, '1 + g % 100') },
   { from: 'c', field: 'welder', to: 'h', rows: each(1_200, '1 + g % 300') },
   { from: 'd', field: 'test_package', to: 't', rows: each(3_000, '1 + g % 1000') },
+  { from: 'u', field: 'test_package', to: 't', rows: each(5_000, '1 + pg_temp.pick(g, 66, 1000)') },
   { from: 'n', field: 'request', to: 'r', rows: each(5_000, 'g') },
   // the small company has 120 requests of 17 welds; the big one 4,880 of 30, drawn at random
   {

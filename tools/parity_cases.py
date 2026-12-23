@@ -4,7 +4,7 @@ TypeScript parity check (scripts/definition-parity.ts).
 
 Usage: python3 tools/parity_cases.py <out_dir>
 Writes <out_dir>/manifest.json: [{id, kind, args, exit, lines}], where args are the validate.py arguments
-(definition file or --package folder, optional --role-members or --role-scopes), exit its exit code and lines the reported errors
+(definition file or --package folder, optional --role-members), exit its exit code and lines the reported errors
 (without the leading '  - '). Runs validate.main() in-process, so the output is exactly the CLI's.
 """
 from __future__ import annotations

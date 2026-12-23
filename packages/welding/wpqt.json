@@ -335,6 +335,12 @@
         "request_no"
       ],
       "party_field": "company",
+      "party_access": {
+        "field": "ndt_company",
+        "assignable": [
+          "third_party"
+        ]
+      },
       "fields": {
         "request_no": {
           "type": "sequence",
@@ -436,6 +442,13 @@
             "en": "Examiner"
           },
           "to": "tester"
+        },
+        "ndt_company": {
+          "type": "party",
+          "label": {
+            "tr": "NDT firması",
+            "en": "NDT company"
+          }
         },
         "planned_date": {
           "type": "date",
@@ -624,6 +637,28 @@
       "key": [
         "coupon_no"
       ],
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "request"
+            ],
+            "party": "ndt_company",
+            "scopes": [
+              "own"
+            ]
+          },
+          {
+            "link": [
+              "request"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      },
       "fields": {
         "request": {
           "type": "link",
@@ -715,6 +750,20 @@
         "tr": "Test sonucu",
         "en": "Test result"
       },
+      "party_field": "lab",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "request"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      },
       "fields": {
         "request": {
           "type": "link",
@@ -778,6 +827,28 @@
       "key": [
         "cert_no"
       ],
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "welder"
+            ],
+            "party": "company",
+            "scopes": [
+              "own"
+            ]
+          },
+          {
+            "link": [
+              "wpqt_request"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      },
       "fields": {
         "cert_no": {
           "type": "text",
@@ -1347,7 +1418,8 @@
           },
           "fields": [
             "tester",
-            "planned_date"
+            "planned_date",
+            "ndt_company"
           ]
         }
       ]

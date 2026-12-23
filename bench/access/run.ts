@@ -40,7 +40,7 @@ interface Result {
 const pg = createRequire(new URL('../../libs/engine/package.json', import.meta.url))('pg') as {
   readonly Pool: new (config: object) => Parameters<typeof createKysely>[0]
 }
-const definition = readRealDefinition({ example: true })
+const definition = readRealDefinition()
 const roles = definition['roles'] as Record<string, object>
 /** Sees welds and nothing else: with many of them and no operation on any, the whole history is walked in vain. */
 const WELDS_ONLY = ['welds_only']
@@ -55,8 +55,10 @@ const compiled = compileAccess({
   ...definition,
   roles: { ...roles, welds_only: onlyWelds('read'), giver: onlyWelds('read', 'assign') },
 } as typeof definition)
-const as = (roleKeys: readonly string[], partyId: string | null): Access =>
-  effectiveAccess(compiled, { accountOwner: false, isMember: true, roleKeys, partyId, people: null })
+/** The files of mixed reports and packages closed, as a project may ask for (tools/fixtures/access_example.json). */
+const strict = compileAccess(readRealDefinition({ example: true }))
+const as = (roleKeys: readonly string[], partyId: string | null, from = compiled): Access =>
+  effectiveAccess(from, { accountOwner: false, isMember: true, roleKeys, partyId, people: null })
 
 const SUB = ['subcon_quality']
 const LAB = ['ndt_contractor']
@@ -129,14 +131,21 @@ try {
   await lists('Kaynak, iki izin (NDT ve muayene)', as([...LAB, ...INSPECTOR], PARTY.labBig), 'weld', TWO_PERMITS)
   await lists('Kaynak, iki izin (NDT ve taşeron)', as([...LAB, ...SUB], PARTY.labBig), 'weld', TWO_PERMITS)
   for (const [name, type] of [
-    ['NDT raporu, taşeron, `whole`', 'ndt_report'],
-    ['Test paketi belgesi, `whole` iki adım', 'tp_document'],
+    ['NDT raporu, taşeron', 'ndt_report'],
+    ['Test paketi belgesi, taşeron', 'tp_document'],
+    ['Punch, taşeron', 'punch_item'],
+    ['Spool, taşeron, `whole`', 'spool'],
     ['İzometri, taşeron', 'isometric'],
     ['Hat, taşeron', 'line'],
     ['WPS, taşeron (`shared`)', 'wps'],
     ['Yeterlilik, taşeron', 'qualification'],
   ] as const)
     await lists(name, sub, type)
+  for (const [name, type] of [
+    ['NDT raporu, taşeron, dosya kapalı (`whole`)', 'ndt_report'],
+    ['Test paketi belgesi, dosya kapalı (`whole` iki adım)', 'tp_document'],
+  ] as const)
+    await lists(name, as(SUB, PARTY.sub1, strict), type)
 
   for (const [name, party] of [
     ['atama 1.000', PARTY.inspectorFew],
@@ -145,6 +154,7 @@ try {
     const inspector = as(INSPECTOR, party)
     for (const [title, type] of [
       ['Kaynak', 'weld'],
+      ['İzometri', 'isometric'],
       ['NDT raporu', 'ndt_report'],
       ['WPS', 'wps'],
       ['PQR', 'pqr'],
@@ -180,7 +190,7 @@ try {
     const rows = rowFilter(grant, at)
     for (const path of ['wps', 'welders[0]', 'iso.line']) {
       const steps = queryPath(access, grant, path)
-      // the isometric is not open to an inspection company
+      // the line of an isometric is not open to an inspection company
       if (steps === null && name.startsWith('atama')) continue
       if (steps === null) throw new Error(`${path}: unknown field`)
       const value = valueQuery(steps, at, store)

@@ -1,6 +1,6 @@
 // TypeScript counterpart of tools/validate.py.
-// Usage: node scripts/definition-validate.ts <definition.json> [--role-members members.json] [--role-scopes]
-//        node scripts/definition-validate.ts --package packages/<id> [--role-members members.json] [--role-scopes]
+// Usage: node scripts/definition-validate.ts <definition.json> [--role-members members.json]
+//        node scripts/definition-validate.ts --package packages/<id> [--role-members members.json]
 // Exit code 0 when no errors, 1 otherwise; the report lines equal the Python tool's.
 import { parseArgs } from 'node:util'
 import { countErrors, renderError } from '../libs/definition/src/index.ts'
@@ -16,19 +16,18 @@ const { values, positionals } = parseArgs({
   options: {
     package: { type: 'string' },
     'role-members': { type: 'string' },
-    'role-scopes': { type: 'boolean', default: false },
   },
 })
 const target = values.package ?? positionals[0]
 if (target === undefined || (values.package !== undefined) === positionals.length > 0) {
   process.stderr.write(
-    'usage: definition-validate (<definition.json> | --package <folder>) [--role-members file] [--role-scopes]\n',
+    'usage: definition-validate (<definition.json> | --package <folder>) [--role-members file]\n',
   )
   process.exit(2)
 }
 
 function run(): DefinitionError[] {
-  let options: ValidateOptions = { roleScopes: values['role-scopes'] }
+  let options: ValidateOptions = {}
   if (values['role-members'] !== undefined) {
     const members = readRoleMembers(values['role-members'])
     if ('kind' in members) return [members as DefinitionError]

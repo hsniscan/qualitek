@@ -131,9 +131,9 @@ def rule_field_refs(rule: dict) -> Iterator[Ref]:
 class OwnershipValidator(Validator):
     """Validator plus the decision-0002 ownership, reference-rule, requires and role checks."""
 
-    def __init__(self, d: dict, role_members: dict[str, int] | None = None, role_scopes: bool = False):
+    def __init__(self, d: dict, role_members: dict[str, int] | None = None):
         self.noted: list[tuple[str, Ref]] = []
-        super().__init__(d, role_members, role_scopes)
+        super().__init__(d, role_members)
         self.modules: dict = d.get("modules", {})
         self.packages: dict = d.get("project", {}).get("packages", {})
         self.part_module: dict[Part, str | None] = self.build_part_modules()

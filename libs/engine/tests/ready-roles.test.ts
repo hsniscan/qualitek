@@ -1,9 +1,9 @@
-// The eleven roles of the packages as they are today, against a table written by hand (never generated from the code):
-// what each may do on each record type once module, action and scope are put together. Part 4-1b changes the packages
-// and this table with them.
+// The eleven roles of the packages, against tables written by hand from decision 0020, "Beklenen tablolar" (never
+// generated from the code): what each may do on each record type once module, action and scope are put together, what
+// the narrow ones see of a record, and where a duty meets a record that is only read.
 import { describe, expect, it } from 'vitest'
 import { compileAccess, effectiveAccess, queryPath, RECORD_ACTIONS } from '../src/index.ts'
-import type { Access } from '../src/index.ts'
+import type { Access, LinkStep, Way } from '../src/index.ts'
 import type { JsonObject } from '@qualitek/definition'
 import { person, readRealDefinition } from './support.ts'
 
@@ -12,7 +12,7 @@ const compiled = compileAccess(definition)
 const as = (role: string): Access => effectiveAccess(compiled, person([role]))
 
 /**
- * r read, c create, u update, d delete, e export, i import; "link": only its key, as the target of a link; a type
+ * r read, c create, u update, d delete, e export, i import, a assign; "link": only its key, as the target of a link; a type
  * that is not there: nothing at all.
  */
 type Table = Readonly<Record<string, string>>
@@ -25,23 +25,23 @@ const WPQT = 'wpqt_request wpqt_coupon wpqt_result qualification tester'
 const PIPING = 'weld spool line isometric iso_weld_draft'
 const NDT = 'ndt_rule ndt_request ndt_report penalty_assignment'
 const TESTING = 'test_package tp_document punch_item'
-/** Every type but analysis_report: no role has its module, so everyone who reads it only sees its key. */
-const ALL = `ncr task staff weather_day ${WELDING} ${WPQT} ${PIPING} ${NDT} ${TESTING}`
-const ANALYSIS = row('link', 'analysis_report')
+const CORE = 'ncr task staff weather_day analysis_report'
+const ALL = `${CORE} ${WELDING} ${WPQT} ${PIPING} ${NDT} ${TESTING}`
 
 const EXPECTED: Readonly<Record<string, Table>> = {
-  project_manager: { ...row('rcudei', ALL), ...ANALYSIS },
+  // gives work to an inspection company, like the quality engineer (karar 38)
+  project_manager: { ...row('rcudei', ALL), ...row('rcudeia', 'weld test_package wpqt_request') },
   qc_engineer: {
-    ...ANALYSIS,
     ...row('re', `weather_day ${WELDING} wpqt_coupon qualification tester spool line isometric`),
-    ...row('rcue', 'ncr task staff wpqt_request wpqt_result iso_weld_draft ndt_report'),
-    ...row('rcue', `penalty_assignment ${TESTING}`),
-    ...row('rcudei', 'weld ndt_rule ndt_request'),
+    ...row('rcue', 'ncr task staff analysis_report wpqt_result iso_weld_draft ndt_report'),
+    ...row('rcue', 'penalty_assignment tp_document punch_item'),
+    ...row('rcudei', 'ndt_rule ndt_request'),
+    ...row('rcudeia', 'weld'),
+    ...row('rcuea', 'wpqt_request test_package'),
   },
   qc_inspector: {
-    ...ANALYSIS,
     ...row('link', 'weather_day'),
-    ...row('re', `staff ${WELDING} wpqt_coupon wpqt_result qualification tester`),
+    ...row('re', `staff analysis_report ${WELDING} wpqt_coupon wpqt_result qualification tester`),
     ...row('re', 'spool line isometric iso_weld_draft ndt_rule ndt_report penalty_assignment'),
     ...row('re', 'test_package tp_document'),
     ...row('ru', 'task wpqt_request'),
@@ -49,44 +49,42 @@ const EXPECTED: Readonly<Record<string, Table>> = {
     ...row('rcue', 'weld ndt_request'),
   },
   welding_engineer: {
-    ...ANALYSIS,
-    ...row('re', `ncr staff weather_day spool line isometric iso_weld_draft ${NDT} ${TESTING}`),
+    ...row('re', `ncr staff weather_day analysis_report ${NDT} ${TESTING}`),
+    ...row('re', 'spool line isometric iso_weld_draft'),
     ...row('rcue', 'task wpqt_result'),
+    // the documents of a subcontractor too (karar 63)
     ...row('rcudei', `${WELDING} wpqt_request wpqt_coupon qualification tester`),
     ...row('rue', 'weld'),
   },
   construction_engineer: {
-    ...ANALYSIS,
-    ...row('re', `staff weather_day ${WELDING} ${WPQT} ${NDT}`),
+    ...row('re', `staff weather_day analysis_report ${WELDING} ${WPQT} ${NDT}`),
     ...row('rcu', 'ncr task'),
     ...row('rcudei', `${PIPING} test_package tp_document`),
     ...row('rcue', 'punch_item'),
   },
-  // own company; wps, line, isometric, staff and tp_document name no company yet, so nothing opens them
   subcon_quality: {
+    ...row('r', 'welder wps pqr qualification spool line isometric'),
+    ...row('r', 'ndt_request ndt_report test_package tp_document'),
     ...row('ru', 'ncr'),
-    ...row('r', 'welder spool test_package ndt_request ndt_report'),
-    ...row('ruei', 'weld'),
     ...row('rcu', 'punch_item'),
+    ...row('ruei', 'weld'),
+    ...row('link', 'staff'),
   },
   client_qc: {
-    ...ANALYSIS,
-    ...row('re', `task staff weather_day ${WELDING} ${WPQT} ${PIPING} ${NDT}`),
+    ...row('re', `task staff weather_day analysis_report ${WELDING} ${WPQT} ${PIPING} ${NDT}`),
     ...row('re', 'test_package tp_document'),
     ...row('rcu', 'ncr punch_item'),
   },
   third_party: {
-    ...row('r', 'welder wps pqr qualification wpqt_request wpqt_result wpqt_coupon'),
-    ...row('r', 'weld ndt_request ndt_report test_package'),
+    ...row('r', 'welder wps pqr qualification wpqt_request wpqt_coupon wpqt_result'),
+    ...row('r', 'weld isometric ndt_report test_package'),
     ...row('rcu', 'ncr punch_item'),
   },
-  read_only: { ...row('r', ALL), ...ANALYSIS },
-  // own company; the welder test results name no company yet
+  read_only: row('r', ALL),
   ndt_contractor: {
-    ...row('r', 'wpqt_request'),
-    ...row('ru', 'ndt_request'),
+    ...row('r', 'ncr wpqt_request wpqt_coupon weld ndt_request'),
+    ...row('rcu', 'wpqt_result'),
     ...row('rcue', 'ndt_report'),
-    ...row('link', 'weld'),
   },
   client_commissioning: {
     ...row('re', 'test_package tp_document'),
@@ -185,14 +183,18 @@ describe('the views of the packages', () => {
   })
 })
 
-describe('with party access written in (tools/fixtures/access_example.json)', () => {
-  const written = compileAccess(readRealDefinition({ example: true }))
+/** The fields a role sees of a record type, without those it always sees: the id, the key and the party fields. */
+function seen(role: string, type: string): string[] {
+  const { key = [], partyField, secondField } = compiled.types.get(type) ?? {}
+  const always = ['id', ...key, partyField, secondField]
+  const visible = as(role).record(type, 'read')?.permits[0]?.visible ?? new Set<string>()
+  return [...visible].filter((path) => !always.includes(path)).sort()
+}
 
-  it('an NDT company sees these fields of a weld and no other', () => {
-    const access = effectiveAccess(written, person(['ndt_contractor']))
-    expect([...(access.record('weld', 'read')?.permits[0]?.visible ?? [])].sort()).toEqual(
+describe('the fields of the narrow roles', () => {
+  it('an NDT company sees these of a weld and no other (karar 42)', () => {
+    expect(seen('ndt_contractor', 'weld')).toEqual(
       [
-        ...['id', 'iso', 'spool', 'weld_no', 'company'], // always, the key and the party field
         ...['size_inch', 'thickness_mm', 'piping_class', 'weld_type', 'area', 'location'],
         ...['sides', 'sides.material_grade'],
       ].sort(),
@@ -200,9 +202,164 @@ describe('with party access written in (tools/fixtures/access_example.json)', ()
   })
 
   it('it does not see how many welds of its request are reported: that counts hidden results', () => {
-    const access = effectiveAccess(written, person(['ndt_contractor']))
-    const visible = access.record('ndt_request', 'read')?.permits[0]?.visible
-    expect(visible?.has('request_no')).toBe(true)
-    expect(visible?.has('reported_count')).toBe(false)
+    expect(seen('ndt_contractor', 'ndt_request')).toContain('weld_count')
+    expect(seen('ndt_contractor', 'ndt_request')).not.toContain('reported_count')
+  })
+
+  it('an inspection company sees these of an isometric and no other (karar 65)', () => {
+    expect(seen('third_party', 'isometric')).toEqual(
+      ['revision', 'area', 'fluid_code', 'piping_class', 'size_inch', 'drawing'].sort(),
+    )
+    const always = as('third_party').record('isometric', 'read')?.permits[0]?.visible
+    for (const path of ['iso_no', 'fabrication_company', 'erection_company'])
+      expect(always?.has(path), path).toBe(true)
+  })
+
+  it('and of a welder who he is and what he is qualified for (karar 39)', () => {
+    expect(seen('third_party', 'welder')).toEqual(
+      [
+        ...['welder_no', 'name', 'status', 'qualified_wps'],
+        ...['next_qualification_expiry', 'days_to_expiry', 'valid_qualifications'],
+      ].sort(),
+    )
+  })
+
+  it('a subcontractor sees no totals of a line: they are of the other companies too (karar 41)', () => {
+    const all = Object.keys(
+      (definition['record_types'] as Record<string, Record<string, object>>)['line']?.['fields'] ??
+        {},
+    )
+    const hidden = all.filter((f) => f !== 'line_no' && !seen('subcon_quality', 'line').includes(f))
+    expect(hidden.sort()).toEqual(['progress_percent', 'weld_count'])
+  })
+})
+
+/**
+ * What opens a record to a narrow role, a word per way (decision 0014 §6, §7; 0020): `owner` and `second` are its party
+ * fields, `opened` who opened it, `assigned` the work given to a party, `shared` the documents of the main contractor;
+ * a path names the links, then whose the record at its end must be. `(closed: …)`: fields that open only when every
+ * record of the second path is the company's own.
+ */
+const WAYS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  subcon_quality: {
+    weld: ['owner', 'ndt_request.welds = second'],
+    isometric: ['owner', 'second'],
+    line: ['isometric.line = owner', 'isometric.line = second'],
+    spool: [
+      'owner',
+      'iso = second (closed: created_at created_by test_package updated_at updated_by weld_count | weld.spool = owner)',
+    ],
+    test_package: ['owner'],
+    tp_document: ['test_package = owner'],
+    wps: ['owner', 'shared main_contractor'],
+    pqr: ['owner', 'shared main_contractor'],
+    welder: ['owner'],
+    qualification: ['welder = owner'],
+    ndt_request: ['owner', 'second'],
+    ndt_report: ['owner', 'welds = owner'],
+    ncr: ['owner'],
+    punch_item: ['owner', 'test_package = owner'],
+    staff: ['owner'],
+  },
+  ndt_contractor: {
+    weld: ['owner', 'ndt_request.welds = second'],
+    wpqt_request: ['owner', 'second'],
+    wpqt_result: ['owner'],
+    wpqt_coupon: ['request = second'],
+    ndt_request: ['owner', 'second'],
+    ndt_report: ['owner', 'welds = owner'],
+    ncr: ['owner'],
+  },
+  third_party: {
+    weld: ['owner', 'opened', 'assigned'],
+    isometric: ['owner', 'opened', 'weld.iso = assigned'],
+    test_package: ['owner', 'opened', 'assigned'],
+    wps: ['owner', 'opened', 'wpqt_request.wps = assigned', 'weld.wps = assigned'],
+    pqr: [
+      ...['owner', 'opened'],
+      ...['wps.pqrs, wpqt_request.wps = assigned', 'wps.pqrs, weld.wps = assigned'],
+    ],
+    welder: ['owner', 'opened', 'wpqt_request.welder = assigned', 'weld.welders = assigned'],
+    qualification: ['opened', 'wpqt_request = assigned', 'welder, weld.welders = assigned'],
+    wpqt_request: ['owner', 'opened', 'assigned'],
+    wpqt_result: ['owner', 'opened', 'request = assigned'],
+    wpqt_coupon: ['opened', 'request = assigned'],
+    ndt_report: ['owner', 'opened', 'welds = assigned'],
+    ncr: ['owner', 'opened'],
+    punch_item: ['owner', 'opened'],
+  },
+}
+
+const linksOf = (link: readonly LinkStep[]): string =>
+  link.map(({ field, reverse, to }) => (reverse ? `${to}.${field}` : field)).join(', ')
+
+function wayText(way: Way): string {
+  if (way.kind === 'creator') return 'opened'
+  if (way.kind === 'shared') return `shared ${way.ownerKinds.join(' ')}`
+  if (way.kind !== 'via') return way.kind
+  const { link, holder, whole } = way
+  if (whole === undefined) return `${linksOf(link)} = ${holder}`
+  const closed = `${[...whole.fields].sort().join(' ')} | ${linksOf(whole.link)} = ${whole.holder}`
+  return `${linksOf(link)} = ${holder} (closed: ${closed})`
+}
+
+describe('the records of the narrow roles', () => {
+  it.each(Object.entries(WAYS))('%s', (role, expected) => {
+    const access = as(role)
+    const found = types.flatMap((type) => {
+      const reach = (access.record(type, 'read') ?? access.reference(type))?.permits[0]?.reach
+      return reach === undefined || reach === 'all' ? [] : [[type, reach.map(wayText).sort()]]
+    })
+    const sorted = Object.entries(expected).map(([type, ways]) => [type, [...ways].sort()])
+    expect(Object.fromEntries(found)).toEqual(Object.fromEntries(sorted))
+  })
+})
+
+/** Workflow, role with a duty in it, and the way by which that role also only reads such records (0020 §7). */
+const DUTY_MEETS_READING = [
+  ['weld_inspection', 'subcon_quality', 'ndt_request.welds = second'],
+  ['punch_closure', 'subcon_quality', 'test_package = owner'],
+]
+
+describe('a duty in a workflow and records that are only read', () => {
+  const list = (v: unknown): readonly JsonObject[] => (Array.isArray(v) ? (v as JsonObject[]) : [])
+  const texts = (v: unknown): readonly string[] => (Array.isArray(v) ? (v as string[]) : [])
+  /** Every role named by a step, a state, a point, a plan or the workflow itself. */
+  function onDuty(id: string, workflow: JsonObject): ReadonlySet<string> {
+    const plans = list((definition['workflows'] as JsonObject)['inspection_plans'])
+      .filter((plan) => plan['workflow'] === id)
+      .flatMap((plan) => Object.values(plan['steps'] as Record<string, JsonObject>))
+    const places = [workflow, ...list(workflow['steps']), ...list(workflow['states']), ...plans]
+    return new Set(
+      places.flatMap((place) => [
+        ...['submit_roles', 'approve_roles', 'revoke_roles'].flatMap((name) => texts(place[name])),
+        ...Object.keys((place['points'] ?? {}) as object),
+      ]),
+    )
+  }
+
+  it('meet in these two places: checkStep keeps the role to its own work there', () => {
+    const workflows = Object.entries(definition['workflows'] as Record<string, JsonObject>).filter(
+      ([id]) => id !== 'inspection_plans',
+    )
+    expect(workflows.length).toBeGreaterThan(7)
+    const met = workflows.flatMap(([id, workflow]) =>
+      [...onDuty(id, workflow)].flatMap((role) => {
+        const reach = as(role).record(workflow['record_type'] as string, 'read')?.permits[0]?.reach
+        const ways = reach === undefined || reach === 'all' ? [] : reach
+        return ways
+          .filter(({ kind }) => kind === 'via' || kind === 'shared')
+          .map((way) => [id, role, wayText(way)])
+      }),
+    )
+    expect(met.sort()).toEqual([...DUTY_MEETS_READING].sort())
+  })
+
+  it('nobody with a duty is without records of their own there: the rule stops no one', () => {
+    for (const [id, workflow] of Object.entries(
+      definition['workflows'] as Record<string, JsonObject>,
+    ).filter(([name]) => name !== 'inspection_plans'))
+      for (const role of onDuty(id, workflow))
+        expect(as(role).step(workflow['record_type'] as string), `${id} ${role}`).not.toBeNull()
   })
 })

@@ -204,9 +204,11 @@ describe('the eleven roles of the packages in this repository', () => {
       const r = roles[n] ?? {}
       return r['definition'] === 'edit' || r['ai_spend'] === true || r['manage_users'] === true
     })
-    const narrow = names.filter((n) => roles[n]?.['party_scope'] === 'own')
+    const narrow = names.filter((n) =>
+      ['own', 'assigned'].includes(String(roles[n]?.['party_scope'])),
+    )
     expect(powerful).toHaveLength(1)
-    expect(narrow).toHaveLength(2)
+    expect(narrow).toHaveLength(3)
     // Those of another side than the main contractor; the narrow ones are among them.
     const sided = names.filter((n) =>
       ['client', 'subcontractor', 'third_party'].includes(String(roles[n]?.['party_kind'])),

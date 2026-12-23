@@ -120,20 +120,18 @@ describe('copying a ready role', () => {
     }
   })
 
-  // lists the project manager is not in (§13: on purpose; request_date until part 4-1b)
+  // lists the project manager is not in (§13: on purpose)
   const LISTS = {
     welder_no: 'edit /record_types/welder/fields/welder_no/editable_by',
     rt: 'edit /record_types/weld/fields/rt_category/editable_by',
     cancel: 'edit /record_types/weld/fields/cancel_flag/editable_by',
     exception: 'edit /record_types/weld/fields/scope_exception_reason/editable_by',
-    request: 'edit /record_types/ndt_request/fields/request_date/editable_by',
     approver: 'person /record_types/qualification/fields/scope_approved_by/roles',
   }
   const DROPPED: Readonly<Record<string, readonly string[]>> = {
-    qc_engineer: [LISTS.rt, LISTS.cancel, LISTS.exception, LISTS.request],
+    qc_engineer: [LISTS.rt, LISTS.cancel, LISTS.exception],
     welding_engineer: [LISTS.welder_no, LISTS.rt, LISTS.exception, LISTS.approver],
     construction_engineer: [LISTS.cancel],
-    qc_inspector: [LISTS.request],
   }
 
   it.each(ROLES)('%s loses only its place in these lists', (role) => {

@@ -1,15 +1,25 @@
-// A project keeps the package version it was installed with (decision 0012; 0019 §10): installing copies, and nothing
-// raises an installed package. Here the server that installed piping 1.0.0 is gone and the one that has today's
-// version answers for the project: the definition stays as it was, its roles can be changed, the installation can be
-// undone, and a new installation brings today's version. Every value is made up (rule 9).
+// A project keeps the package versions it was installed with (decision 0012; 0014, "Kurulu projeler"; 0019 §10):
+// installing copies, and nothing raises an installed package. Here the server that installed the versions 1.0.0 is gone
+// and today's answers for the project. It opens and its installation can be undone, which brings today's versions; its
+// roles stay as they are, because the definition does not pass the rule that every narrow role says what it reaches
+// (role_scope_undefined). Every value is made up (rule 9).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { validateDefinition, type JsonObject } from '@qualitek/definition'
+import {
+  adminRoleKeys,
+  composeProject,
+  installPatch,
+  validateDefinition,
+  type JsonObject,
+} from '@qualitek/definition'
 import { CATALOG_LOCK_FILE, lockedDigest, parseCatalogLock } from '@qualitek/definition/node'
+import { compileAccess, effectiveAccess } from '@qualitek/engine'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PACKAGES_DIR, loadCatalog, type PackageCatalog } from '../../packages/catalog.ts'
-import { packagesDeps } from '../../packages/setup.ts'
+import { createInstallCache } from '../../packages/install-cache.ts'
+import { PLACEHOLDER_NAME, type InstallOutcome } from '../../packages/install-compute.ts'
+import { checkCatalog, packagesDeps } from '../../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../../test-support/db-harness.ts'
 import {
   failure,
@@ -22,8 +32,9 @@ import {
   type OwnedProject,
 } from '../../test-support/installs.ts'
 import { packageFolder } from '../../test-support/package-folder.ts'
+import { fakeEntry } from '../../test-support/packages.ts'
 import { dataOf, personOf } from '../../test-support/people-db.ts'
-import { changed, takenBack } from '../../test-support/role-projects.ts'
+import { agreed, refusalOf } from '../../test-support/role-projects.ts'
 
 vi.setConfig({ testTimeout: 120_000 })
 
@@ -36,6 +47,22 @@ const harness = (): DbHarness => {
   return h
 }
 let earlier: PackageCatalog
+
+/**
+ * What the server of that day installed: the packages composed, which passed the rules of that day. Today's code would
+ * not install them.
+ */
+function installedThen(ids: readonly string[]): InstallOutcome {
+  const sources = ids.map((id) => {
+    const found = earlier.byId.get(id)
+    if (found === undefined) throw new Error(`no package ${id}`)
+    return found.source
+  })
+  const project = { name: PLACEHOLDER_NAME, languages: ['tr', 'en'], parties: [] }
+  const definition = composeProject({ project, packages: [...ids] }, sources)
+  const [patch, adminRoles] = [installPatch(definition), adminRoleKeys(definition)]
+  return { kind: 'ready', entry: { ...fakeEntry(ids), definition, patch, adminRoles } }
+}
 let today: PackageCatalog
 /** The server that installed, and the one that runs now, on the same database. */
 let before: Hono
@@ -45,23 +72,23 @@ beforeAll(async () => {
   h = await createDbHarness()
   const folder = packageFolder()
   try {
-    for (const id of ['core', 'welding']) folder.copyReal(id)
-    folder.copyPublished('piping', EARLIER)
+    for (const id of ALL) folder.copyPublished(id, EARLIER)
     folder.lock()
     earlier = loadCatalog(folder.dir)
   } finally {
     folder.remove()
   }
   today = loadCatalog()
-  before = harness().app({ packages: packagesDeps(earlier) }).app
+  const installs = createInstallCache({ compute: installedThen })
+  before = harness().app({ packages: { ...packagesDeps(earlier), installs } }).app
   now = harness().app({ packages: packagesDeps(today) }).app
 })
 afterAll(async () => {
   await h?.close()
 })
 
-const versionOf = (catalog: PackageCatalog): string | undefined =>
-  catalog.byId.get('piping')?.version
+const versionOf = (catalog: PackageCatalog, id: string): string | undefined =>
+  catalog.byId.get(id)?.version
 
 async function oldProject(): Promise<OwnedProject & { readonly installId: string }> {
   const own = await ownedProject(before)
@@ -71,10 +98,12 @@ async function oldProject(): Promise<OwnedProject & { readonly installId: string
 const documents = async ({ projectId }: OwnedProject): Promise<readonly JsonObject[]> =>
   (await projectRows(harness().db, projectId)).versions.map((v) => v.document as JsonObject)
 
-const pipingOf = async ({ user, projectId }: OwnedProject): Promise<string | undefined> => {
+const versionsOf = async ({ user, projectId }: OwnedProject): Promise<Record<string, string>> => {
   const { project } = await viewProject(now, user, projectId)
-  return project.packages.find((p) => p.id === 'piping')?.version
+  return Object.fromEntries(project.packages.map(({ id, version }) => [id, version]))
 }
+const all = (version: (id: string) => string | undefined): object =>
+  Object.fromEntries(ALL.map((id) => [id, version(id)]))
 
 /** The link to the welders of a weld, as the definition has it. */
 function welders(document: JsonObject | undefined): unknown {
@@ -82,53 +111,85 @@ function welders(document: JsonObject | undefined): unknown {
   return ['record_types', 'weld', 'fields', 'welders'].reduce<unknown>(at, document)
 }
 
-describe('a project installed with an earlier version of a package', () => {
-  it('is what was published, and today has another version', () => {
+describe('a project installed with an earlier version of the packages', () => {
+  it('has what was published, and today there are other versions', () => {
     const lock = parseCatalogLock(
       readFileSync(join(DEFAULT_PACKAGES_DIR, CATALOG_LOCK_FILE), 'utf8'),
     )
-    expect(earlier.byId.get('piping')?.sha256).toBe(lockedDigest(lock, 'piping', EARLIER))
-    expect(versionOf(earlier)).toBe(EARLIER)
-    expect(versionOf(today)).not.toBe(EARLIER)
+    for (const id of ALL) {
+      expect(earlier.byId.get(id)?.sha256, id).toBe(lockedDigest(lock, id, EARLIER))
+      expect(versionOf(today, id), id).not.toBe(EARLIER)
+    }
   })
 
-  it('stays as it was installed, and there is no way to raise it', async () => {
+  it('opens as it was installed, and there is no way to raise it', async () => {
     const own = await oldProject()
-    expect(await pipingOf(own)).toBe(EARLIER)
+    expect(await versionsOf(own)).toEqual(all(() => EARLIER))
     const again = await postInstall(now, own.user, own.projectId, ALL)
     expect(again.status).toBe(409)
     expect(await again.json()).toEqual(failure('already_installed'))
     const [document, ...more] = await documents(own)
     expect(more).toEqual([])
-    // Valid under today's rules too, and the welders have no numbered places.
-    expect(validateDefinition(document as JsonObject)).toEqual([])
     expect(welders(document)).toMatchObject({ many: true, max: 4 })
     expect(welders(document)).not.toHaveProperty('slots')
+    // the page of the roles too
+    const { roles } = await dataOf(personOf(now, own.user).page.projectRoles(own.projectId))
+    expect(roles).toHaveLength(11)
   })
 
-  it('has its roles changed and changed back, and nothing else of it', async () => {
+  it('reaches what it reached: the narrow roles less than today, the inspection company everything', async () => {
+    const [document] = await documents(await oldProject())
+    const compiled = compileAccess(document as JsonObject)
+    expect(compiled.problems).toEqual([])
+    const reach = (role: string, type: string): unknown =>
+      effectiveAccess(compiled, {
+        ...{ accountOwner: false, isMember: true, roleKeys: [role], partyId: 'p', people: null },
+      }).record(type, 'read')?.permits[0]?.reach
+    expect(reach('third_party', 'weld')).toBe('all')
+    expect(reach('subcon_quality', 'weld')).toEqual([{ kind: 'owner' }])
+    // read by the role, opened by nothing
+    expect(reach('subcon_quality', 'tp_document')).toBeUndefined()
+  })
+
+  it('keeps its roles: any change is refused, whatever it is about, and nothing is written', async () => {
     const own = await oldProject()
     const { page } = personOf(now, own.user)
     const label = { tr: 'Saha inspektörü', en: 'Site inspector' }
-    const made = await changed(page, own.projectId, { kind: 'rename', role: 'qc_inspector', label })
-    const roles = await dataOf(page.projectRoles(own.projectId))
-    expect(roles.roles.find(({ id }) => id === 'qc_inspector')?.label).toEqual(label)
-    await takenBack(page, own.projectId, made.id)
-    const [first, renamed, back, ...more] = await documents(own)
-    expect(more).toEqual([])
-    expect(back).toEqual(first)
-    expect({ ...renamed, roles: null }).toEqual({ ...first, roles: null })
-    expect(await pipingOf(own)).toBe(EARLIER)
+    for (const change of [
+      { kind: 'rename', role: 'qc_inspector', label },
+      { kind: 'copy', from: 'read_only', label },
+      { kind: 'remove', role: 'read_only' },
+    ] as const) {
+      const told = await refusalOf(agreed(page, own.projectId, change))
+      expect(told.code, change.kind).toBe('role_rejected')
+      const { rejections = [] } = told.roleRefusal ?? {}
+      expect(new Set(rejections.map(({ code }) => code))).toEqual(new Set(['role_scope_undefined']))
+      // what the validator says of the definition as it is
+      const [document] = await documents(own)
+      const places = validateDefinition(document as JsonObject).map(({ where }) => where)
+      expect(rejections.map(({ where }) => where).sort()).toEqual(places.sort())
+      expect(places.length).toBeGreaterThan(5)
+    }
+    expect(await documents(own)).toHaveLength(1)
   })
 
-  it('has its installation undone, and is installed again with the version of today', async () => {
+  it('has its installation undone, and is installed again with the versions of today', async () => {
     const own = await oldProject()
     await reverted(now, own, own.installId)
     expect((await viewProject(now, own.user, own.projectId)).project.setupPending).toBe(true)
     await installed(now, own, ALL)
-    expect(await pipingOf(own)).toBe(versionOf(today))
+    expect(await versionsOf(own)).toEqual(all((id) => versionOf(today, id)))
     const [first, second] = await documents(own)
     expect(welders(first)).not.toHaveProperty('slots')
     expect(welders(second)).toMatchObject({ many: true, max: 4, slots: true })
+    expect(validateDefinition(second as JsonObject)).toEqual([])
+  })
+})
+
+describe('a server with those packages', () => {
+  it('does not start: the narrow roles do not say what they reach', () => {
+    expect(() => checkCatalog(packagesDeps(earlier))).toThrow(
+      /role_scope_undefined roles\.subcon_quality/,
+    )
   })
 })

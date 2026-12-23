@@ -284,6 +284,9 @@
         "request_no"
       ],
       "party_field": "company",
+      "party_access": {
+        "field": "ndt_company"
+      },
       "fields": {
         "request_no": {
           "type": "sequence",
@@ -320,7 +323,8 @@
           "required": true,
           "editable_by": [
             "qc_engineer",
-            "qc_inspector"
+            "qc_inspector",
+            "project_manager"
           ]
         },
         "company": {
@@ -388,6 +392,28 @@
         "report_no"
       ],
       "party_field": "ndt_company",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "welds"
+            ],
+            "party": "company",
+            "scopes": [
+              "own"
+            ]
+          },
+          {
+            "link": [
+              "welds"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      },
       "fields": {
         "report_no": {
           "type": "text",

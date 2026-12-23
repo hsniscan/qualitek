@@ -32,6 +32,7 @@ const REJECTION_KEY: Readonly<Record<string, MessageKey>> = {
   required_field_not_writable: 'roles_rejected_required_field',
   action_without_read: 'roles_rejected_without_read',
   assign_not_assignable: 'roles_rejected_not_assignable',
+  role_scope_undefined: 'roles_rejected_no_scope',
   key_or_party_field_hidden: 'roles_rejected_fixed_field',
   fixed_field_depends_on_hidden: 'roles_rejected_fixed_from_hidden',
   fixed_field_unresolved: 'roles_rejected_fixed_from_hidden',

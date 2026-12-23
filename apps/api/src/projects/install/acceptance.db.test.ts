@@ -64,9 +64,9 @@ describe('1: a project installed with core, welding and piping', () => {
     const res = await postInstall(app, own.user, own.projectId, ['piping', 'core', 'welding'], id)
     expect(res.status).toBe(201)
     const listed = [
-      { id: 'core', version: '1.0.0' },
-      { id: 'welding', version: '1.0.0' },
-      { id: 'piping', version: '1.1.0' },
+      { id: 'core', version: '1.1.0' },
+      { id: 'welding', version: '1.1.0' },
+      { id: 'piping', version: '1.2.0' },
     ]
     const project = {
       id: own.projectId,
@@ -304,7 +304,7 @@ describe('the log', () => {
         level: 'info',
         message: 'package install',
         installId,
-        packages: ['core@1.0.0'],
+        packages: ['core@1.1.0'],
         rolesGranted: expect.any(Array) as unknown[],
         ms: expect.any(Number) as number,
       },

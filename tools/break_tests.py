@@ -601,7 +601,7 @@ def p4(root):  # requires cycle
 
 def p5(root):  # major version mismatch
     edit(os.path.join(root, "piping", "package.json"), lambda d: d["package"]["requires"].update({"core": "2"}))
-    return "piping", "piping requires core 2, core is 1.0.0"
+    return "piping", "piping requires core 2, core is 1.1.0"
 
 
 def p6(root):  # extend_roles touching another package's module
@@ -639,7 +639,7 @@ PKG_EXPECT: dict[Callable, str] = {
     p2: "id collision: views.ncr_grid from package 'welding' already installed by package 'core'",
     p3: "fields ['description'] already exist on 'ncr' (extensions may only add)",
     p4: "package dependency cycle:",
-    p5: "package 'piping' requires 'core' major version 2, found 1.0.0",
+    p5: "package 'piping' requires 'core' major version 2, found 1.1.0",
     p6: "modules ['ncr'] are not modules of 'piping'",
     p7: "record type 'weld' belongs to package 'piping', which 'welding' does not require",
     p8: "site_data.json: invalid JSON (duplicate key(s) ['views'])",

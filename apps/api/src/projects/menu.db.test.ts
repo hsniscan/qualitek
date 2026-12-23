@@ -71,9 +71,9 @@ describe('the menu of an installed project', () => {
   })
 
   it.each([
-    ['ndt_contractor', 'third_party', 2, 4],
-    ['subcon_quality', 'subcontractor', 7, 24],
-    ['qc_inspector', 'main_contractor', 10, 43],
+    ['ndt_contractor', 'third_party', 4, 8],
+    ['subcon_quality', 'subcontractor', 9, 32],
+    ['qc_inspector', 'main_contractor', 11, 44],
   ] as const)('%s: the whole answer names nothing closed', async (role, kind, modules, views) => {
     const party = await newParty(place, kind)
     const { user, page } = await newMember(app, harness().db, place, {
@@ -112,7 +112,7 @@ describe('the menu of an installed project', () => {
       }),
     )
     const shown = await menuOf(person, own)
-    expect(shown.modules).toHaveLength(13)
+    expect(shown.modules).toHaveLength(14)
     await asOwner(harness().db, [
       [`update project set status = 'archived' where id = $1`, [own.projectId]],
     ])

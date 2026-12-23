@@ -39,46 +39,51 @@ const without = (...modules: string[]): Tabs =>
 const only = (...modules: string[]): Tabs =>
   Object.fromEntries(modules.map((id) => [id, ALL[id] ?? '']))
 
-/** No role has the module of the analyses. */
-const ALL_BUT_ANALYSIS = without('analysis')
 /** The other sides read neither the rules nor the penalties of the welders. */
-const NDT_OF_OTHERS =
-  'ndt_requests_grid ndt_backlog ndt_reports_grid ndt_log_grid penalty_welds_grid first_rt_grid'
+const NDT_OF_OTHERS = 'ndt_backlog ndt_reports_grid ndt_log_grid penalty_welds_grid first_rt_grid'
 
 /** Each role: how many modules and tabs, and which. */
 const EXPECTED: Readonly<Record<string, readonly [count: string, tabs: Tabs]>> = {
-  project_manager: ['13/49', ALL_BUT_ANALYSIS],
-  qc_engineer: ['13/49', ALL_BUT_ANALYSIS],
-  qc_inspector: ['10/43', without('reporting', 'site_3d', 'site_data', 'analysis')],
-  welding_engineer: ['13/49', ALL_BUT_ANALYSIS],
-  construction_engineer: ['13/49', ALL_BUT_ANALYSIS],
+  project_manager: ['14/50', ALL],
+  qc_engineer: ['14/50', ALL],
+  qc_inspector: ['11/44', without('reporting', 'site_3d', 'site_data')],
+  welding_engineer: ['14/50', ALL],
+  construction_engineer: ['14/50', ALL],
   subcon_quality: [
-    '7/24',
+    '9/32',
     {
-      ...only('inspections', 'punch', 'ncr'),
-      weld_log: 'weld_log_grid spool_grid',
-      ndt: NDT_OF_OTHERS,
-      test_packages: 'tp_grid tp_summary tp_matrix',
-      welding_resources: 'welder_grid',
+      ...only('weld_log', 'inspections', 'test_packages', 'punch', 'ncr'),
+      // the isometrics given to it, not what is read out of their drawings
+      isometrics: 'iso_grid iso_review_queue',
+      ndt: `ndt_requests_grid ${NDT_OF_OTHERS}`,
+      welding_resources: 'welder_grid wps_grid wps_matrix pqr_grid',
+      wpqt: 'qualification_grid',
     },
   ],
-  client_qc: ['13/49', ALL_BUT_ANALYSIS],
+  client_qc: ['14/50', ALL],
   third_party: [
-    '8/28',
+    '9/28',
     {
       ...only('inspections', 'punch', 'ncr'),
       weld_log: 'weld_log_grid',
+      // how far an isometric is reviewed is closed to it, so there is no queue
+      isometrics: 'iso_grid',
       ndt: NDT_OF_OTHERS,
       test_packages: 'tp_grid tp_summary tp_matrix',
       welding_resources: 'welder_grid wps_grid wps_matrix pqr_grid',
       wpqt: 'wpqt_grid qualification_grid',
     },
   ],
-  read_only: ['13/49', ALL_BUT_ANALYSIS],
-  // a weld only as the target of a link: its number in the backlog, no list of them
+  read_only: ['14/50', ALL],
+  // the lists of welds by category are closed with the category
   ndt_contractor: [
-    '2/4',
-    { ndt: 'ndt_requests_grid ndt_backlog ndt_reports_grid', wpqt: 'wpqt_grid' },
+    '4/8',
+    {
+      weld_log: 'weld_log_grid',
+      ndt: 'ndt_requests_grid ndt_backlog ndt_reports_grid ndt_log_grid',
+      ncr: ALL['ncr'] ?? '',
+      wpqt: 'wpqt_grid',
+    },
   ],
   // welds without their module: the dashboards and the site stay
   client_commissioning: ['4/12', only('reporting', 'test_packages', 'punch', 'site_3d')],

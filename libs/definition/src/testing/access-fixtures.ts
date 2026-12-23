@@ -22,7 +22,6 @@ export interface AccessCase {
   readonly id: string
   readonly description: string
   readonly ops: readonly FixtureOp[]
-  readonly role_scopes?: boolean
   /** Null: must pass. */
   readonly expect: Expect | null
 }

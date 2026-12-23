@@ -290,6 +290,8 @@ export const rolesTr = {
     'Bu rol yeni kayıt açıyor, ama doldurulması zorunlu şu alanlar ona gizli ya da salt okunur; alanı açın ya da “Ekleme” kutusunu kapatın',
   roles_rejected_without_read: 'Şu tabloda “Görme” kapalıyken başka yetki verilemez',
   roles_rejected_not_assignable: 'Şu tablodaki işler atanamaz; “İş atama” kutusunu kapatın',
+  roles_rejected_no_scope:
+    'Yalnız kendi firmasının ya da kendisine atanan kayıtları gören rol şu tabloda hiçbir kayıt göremez; tablonun bütün kutularını kapatın',
   roles_rejected_fixed_field: 'Şu alan kaydı tanıttığı için gizlenemez',
   roles_rejected_fixed_from_hidden:
     'Şu alan her zaman görünür, ama gizlediğiniz bir alandan hesaplanıyor; gizlediğiniz alanı açın',
@@ -586,6 +588,8 @@ export const rolesEn: Readonly<Record<keyof typeof rolesTr, string>> = {
     'This role adds records, but these fields that must be filled in are hidden from it or read only; open the field or untick “Add”',
   roles_rejected_without_read: 'Nothing can be allowed in this table while “See” is closed',
   roles_rejected_not_assignable: 'Work in this table cannot be assigned; untick “Assign work”',
+  roles_rejected_no_scope:
+    'A role that sees only the records of its own company or those assigned to it would see none in this table; close every box of the table',
   roles_rejected_fixed_field: 'This field says which record it is, so it cannot be hidden',
   roles_rejected_fixed_from_hidden:
     'This field is always shown, but it is worked out from one you hid; show the field you hid',

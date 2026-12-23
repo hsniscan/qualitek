@@ -115,8 +115,8 @@ test('the menu shows what is open to each person, and a closed section looks lik
     await page.goto(base)
     await expectPage(page, 'Proje ayarları')
     expect(await menuNames(page)).toEqual([
-      ...['Weld log', 'Saha muayeneleri', 'NDT', 'Test paketleri', 'Punch listesi'],
-      ...['Gözlem / NCR', 'Kaynakçı ve WPS', 'Proje ayarları'],
+      ...['Weld log', 'Saha muayeneleri', 'İzometriler', 'NDT', 'Test paketleri', 'Punch listesi'],
+      ...['Gözlem / NCR', 'Kaynakçı ve WPS', 'Kaynakçı testi', 'Proje ayarları'],
     ])
     // Closed to them, and not there at all: the same answer, and no name of what is closed.
     for (const path of ['m/overview', 'm/nowhere', 'm/ndt/penalty_dashboard']) {
@@ -134,11 +134,8 @@ test('the menu shows what is open to each person, and a closed section looks lik
     await page.goto(base)
     await expectPage(page, 'Proje ayarları')
     await expect(menu(page).getByRole('link')).not.toHaveCount(0)
-    const names = await menuNames(page)
-    expect(names).toEqual([...PIPING, ...SHARED, ...PAGES].filter((name) => names.includes(name)))
-    expect(names).toContain('Özet')
-    expect(names).not.toContain('Analiz arşivi')
-    expect(names).not.toContain('Kişiler ve davet')
+    // Every module, and of the pages of the project only its settings.
+    expect(await menuNames(page)).toEqual([...PIPING, ...SHARED, 'Proje ayarları'])
     await expect(button(page, 'Kurulumu geri al')).toHaveCount(0)
   })
 })

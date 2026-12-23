@@ -7,8 +7,8 @@ import type { Permit, RecordAction } from './types.ts'
 
 /** The actions that show records; the others only change them. */
 export type SeeAction = 'read' | 'export'
-/** What a grant is for: an action on records of the type, or seeing them as the target of a link. */
-export type GrantAction = RecordAction | `reference_${SeeAction}`
+/** What a grant is for: an action on records of the type, a step of a workflow, or seeing them as the target of a link. */
+export type GrantAction = RecordAction | 'step' | `reference_${SeeAction}`
 
 abstract class Grant<A extends GrantAction = GrantAction> {
   readonly #type: string
@@ -44,8 +44,11 @@ export function requireGrant(value: unknown): void {
   if (!Grant.isGrant(value)) throw new Error('access: not a grant')
 }
 
-/** Permission for one action on a record type. Every function that reads or writes records asks for one. */
-export class RecordGrant<A extends RecordAction = RecordAction> extends Grant<A> {}
+/**
+ * Permission for one action on a record type. Every function that reads or writes records asks for one. 'step' is no
+ * action of a role: it is for sending, approving, taking back or closing a step (checkStep).
+ */
+export class RecordGrant<A extends RecordAction | 'step' = RecordAction> extends Grant<A> {}
 
 /**
  * Permission to see records of a type as the target of a link, on the screen or in an export. Without the module of the

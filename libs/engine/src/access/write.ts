@@ -1,7 +1,7 @@
 /**
  * The write check of an existing record (decision 0014 §3, §5, §6 "Firma alanını yazma", §10). Pure: the caller reads
  * the record under its lock and passes what decides. The same role must give the action and the field, on the record as
- * it is and as it will be. Forms of a workflow step have their own rule and do not come here.
+ * it is and as it will be. The fields of a step's form are written by its own rule: checkStep, not checkUpdate.
  */
 import { partyOf, writtenPaths } from './changes.ts'
 import type { Changes } from './changes.ts'
@@ -71,7 +71,9 @@ function openRow<A extends WriteAction>(
   const read = access.record(typeId, 'read')
   const view = read && rowViews(read)(target.marks)
   if (view === null) return refuse('not_found')
-  const grant = access.record(typeId, action)
+  const grant = (
+    action === 'step' ? access.step(typeId) : access.record(typeId, action)
+  ) as RecordGrant<A> | null
   if (grant === null) return refuse('forbidden')
   const parties = target.parties.of(grant)
   const permits = grant.permits.filter((permit) => covers(permit, parties))
@@ -111,6 +113,29 @@ export function checkRecordAction(
 ): WriteCheck {
   const row = openRow(access, typeId, action, target)
   return 'ok' in row ? row : OK
+}
+
+/**
+ * Sending, approving, taking back or closing a step, a state or a party point (decision 0020 §7; 0007, 2). `roles` is
+ * the list the definition gives for it: submit_roles, approve_roles, revoke_roles or the role of the point. One role
+ * of the person has to be in the list and have the record as its own work: a record that is only read, through a link or
+ * as a shared one, is nobody's work here, and halves of two roles are not put together.
+ *
+ * Every route that writes a step asks this, after the record is locked, and asks no one else. Whether the step can be
+ * sent now and whether a second person is needed is for the workflow to say (Phase 2).
+ */
+export function checkStep(
+  access: Access,
+  grant: RecordGrant<'step'>,
+  roles: readonly string[],
+  target: WriteTarget<'step'>,
+): WriteCheck {
+  if (access.step(grant.type) !== grant) throw new Error('access: a grant of another person')
+  const row = openRow(access, grant.type, 'step', target)
+  if ('ok' in row) return row
+  return row.permits.some(({ role }) => role !== null && roles.includes(role))
+    ? OK
+    : refuse('forbidden')
 }
 
 /**

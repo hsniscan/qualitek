@@ -1,87 +1,41 @@
-// The ready packages with the party access of tools/fixtures/access_example.json, on made-up records (decision 0014,
-// "Testler": NDT raporu, WPS, İzometri, İki işi yapan firma, Atama, Bağdan geçen değer). Every value of a record names the
-// record and the field it is of, so one that reaches somebody who may not see it is recognized wherever it turns up.
-import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { compileAccess, effectiveAccess } from '../../src/index.ts'
-import type { Access, LinkCell, ProjectedRecord } from '../../src/index.ts'
-import { person, readRealDefinition } from '../support.ts'
-import { askList, readRecords } from './reader.ts'
-import { assignment, link, openTestDatabase, record } from './world.ts'
-import type { TestDatabase, TestLink, TestRecord, World } from './world.ts'
+// The ready packages on made-up records (decision 0014, "Testler": WPS, İzometri, İki işi yapan firma, Atama, Bağdan geçen
+// değer). What decision 0020 opened has a file of its own, packages-opened.db.test.ts.
+import { describe, expect, it } from 'vitest'
+import type { Access } from '../../src/index.ts'
+import { cell, keysIn, packagesWorld, READY, STRICT } from './packages-world.ts'
+import type { PartyName } from './packages-world.ts'
+import { askList } from './reader.ts'
+import { link } from './world.ts'
+import type { TestLink, TestRecord } from './world.ts'
 
-const compiled = compileAccess(readRealDefinition({ example: true }))
+const compiled = READY
+const {
+  add,
+  as,
+  end,
+  everything,
+  give,
+  idOf,
+  inScope,
+  keys,
+  made,
+  one,
+  read,
+  remove,
+  run,
+  ...more
+} = packagesWorld()
+const { toParty, unlink, withRoles, world } = more
+const [MAIN, MAIN2, A, B] = ['MAIN', 'MAIN2', 'A', 'B'] as const
+const [NDT, NDT2, INSPECTOR] = ['NDT', 'NDT2', 'INSPECTOR'] as const
+const subcontractor = (name: PartyName): Access => as('subcon_quality', name)
 
-let db: TestDatabase
-beforeAll(async () => {
-  db = await openTestDatabase()
-})
-afterAll(() => db.close())
-
-const [MAIN, MAIN2, A, B, NDT, NDT2, INSPECTOR] = Array.from({ length: 7 }, () => 'party').map(
-  (name, i) => `${name}-${String(i)}`,
-) as [string, string, string, string, string, string, string]
-
-/** Ids of the parties of the project of one test; an id belongs to one project. */
-let party: ReadonlyMap<string, string>
-let world: World
-const idOf = (name: string): string => party.get(name) ?? ''
-
-beforeEach(async () => {
-  party = new Map([MAIN, MAIN2, A, B, NDT, NDT2, INSPECTOR].map((name) => [name, randomUUID()]))
-  const kindOf = (name: string): string => {
-    if (name === MAIN || name === MAIN2) return 'main_contractor'
-    return name === A || name === B ? 'subcontractor' : 'third_party'
-  }
-  world = await db.project([...party].map(([name, id]) => ({ id, kind: kindOf(name) })))
-})
-
-const as = (role: string, name: string | null): Access =>
-  effectiveAccess(compiled, person([role], { partyId: name === null ? null : idOf(name) }))
-const subcontractor = (name: string): Access => as('subcon_quality', name)
-
-/** A record whose fields all carry a mark of their own; `party`, `second` and `created` are names of parties. */
-function made(
-  type: string,
-  key: string,
-  parties: { party?: string; second?: string; created?: string } = {},
-): TestRecord {
-  const fields = [...(compiled.types.get(type)?.fields ?? [])]
-  const plain = fields.filter(([, { kind }]) => kind === 'value')
-  const data = Object.fromEntries(plain.map(([name]) => [name, `<${key}:${name}>`]))
-  const id = (name: string | undefined): string | null => (name === undefined ? null : idOf(name))
-  return record(type, {
-    ...{ key: `<${key}>`, data, party: id(parties.party), second: id(parties.second) },
-    created: id(parties.created ?? MAIN),
-  })
-}
-
-const read = (who: Access, type: string): Promise<readonly ProjectedRecord[]> =>
-  db.inScope(world, (tx) => readRecords(tx, world, who, type))
-const keys = async (who: Access, type: string): Promise<string[]> =>
-  (await read(who, type)).map(({ key }) => key.slice(1, -1))
-const one = async (who: Access, type: string, key: string): Promise<ProjectedRecord> => {
-  const found = (await read(who, type)).find((r) => r.key === `<${key}>`)
-  if (found === undefined) throw new Error(`${key} is not seen`)
-  return found
-}
-const cell = (r: ProjectedRecord, field: string): LinkCell => r.values[field] as LinkCell
-const keysIn = (r: ProjectedRecord, field: string): string[] =>
-  cell(r, field).items.map(({ key }) => key.slice(1, -1))
-
-/** Everything the person is given of any type, as text. */
-const everything = async (who: Access): Promise<string> => {
-  const all: unknown[] = []
-  for (const type of compiled.types.keys()) all.push(await read(who, type))
-  return JSON.stringify(all)
-}
-
-describe('an NDT report and the subcontractors (43)', () => {
+// the engine can still close a file; the packages do not ask for it any more (0020 §1, §5, §6)
+describe('a definition that keeps the files of mixed work closed (tools/fixtures/access_example.json)', () => {
+  const strict = (role: string, name: PartyName | null): Access => as(role, name, STRICT)
+  const subcontractor = (name: PartyName): Access => strict('subcon_quality', name)
   const FILE = 'report_file'
-  interface Reports {
-    readonly records: Record<'a1' | 'a2' | 'b1' | 'onlyA' | 'mixed' | 'onlyB' | 'empty', TestRecord>
-    readonly links: Record<'a1' | 'a2' | 'mixedA' | 'mixedB' | 'b1', TestLink>
-  }
+  type Reports = Record<'a1' | 'a2' | 'b1' | 'onlyA' | 'mixed' | 'onlyB' | 'empty', TestRecord>
   async function reports(): Promise<Reports> {
     const records = {
       a1: made('weld', 'a1', { party: A }),
@@ -93,15 +47,15 @@ describe('an NDT report and the subcontractors (43)', () => {
       empty: made('ndt_report', 'empty', { party: NDT }),
     }
     const { a1, a2, b1, onlyA, mixed, onlyB } = records
-    const links = {
+    const links: Record<string, TestLink> = {
       a1: link(onlyA, 'welds', a1, { through: { result: 'acc-a1' } }),
       a2: link(onlyA, 'welds', a2, { position: 1 }),
       mixedA: link(mixed, 'welds', a1, { through: { result: 'acc-mixed' } }),
       mixedB: link(mixed, 'welds', b1, { position: 1, through: { result: 'REJ-OF-B' } }),
       b1: link(onlyB, 'welds', b1),
     }
-    await db.add(world, Object.values(records), Object.values(links))
-    return { records, links }
+    await add(Object.values(records), Object.values(links))
+    return records
   }
   const fileOf = async (who: Access, key: string): Promise<unknown> => {
     const r = await one(who, 'ndt_report', key)
@@ -126,61 +80,28 @@ describe('an NDT report and the subcontractors (43)', () => {
 
   it('who wrote it and who sees everything open the file of a mixed one', async () => {
     await reports()
-    const writer = as('ndt_contractor', NDT)
+    const writer = strict('ndt_contractor', NDT)
     expect(await keys(writer, 'ndt_report')).toEqual(['empty', 'mixed', 'onlyA'])
-    for (const who of [writer, as('qc_engineer', null)])
+    for (const who of [writer, strict('qc_engineer', null)])
       expect(await fileOf(who, 'mixed')).toBe('open')
   })
 
   it('a weld that changes hands, is deleted or leaves the report changes the answer at once', async () => {
-    const { records } = await reports()
-    const run = (text: string, ...values: unknown[]): Promise<unknown> =>
-      db.owner.query(text, values)
-    const { a2, b1, onlyA, mixed } = records
+    const { a2, b1, onlyA, mixed } = await reports()
     // a2 goes to B: the report of A is mixed now, for both
-    await run('update record set party_id = $2 where id = $1', a2.id, idOf(B))
+    await toParty(a2, B)
     expect(await fileOf(subcontractor(A), 'onlyA')).toBe('closed')
     expect(await fileOf(subcontractor(B), 'onlyA')).toBe('closed')
     // a deleted weld opens the report to nobody and still stands in the file
-    await run(
-      'update record set deleted_at = now(), deleted_by = $2 where id = $1',
-      a2.id,
-      world.userId,
-    )
+    await remove(a2)
     expect(await keys(subcontractor(B), 'ndt_report')).toEqual(['mixed', 'onlyB'])
     expect(await fileOf(subcontractor(A), 'onlyA')).toBe('closed')
     // taken out of the report it no longer counts
-    const unlink =
-      'update record_link set deleted_at = now(), deleted_by = $3 where from_id = $1 and to_id = $2'
-    await run(unlink, onlyA.id, a2.id, world.userId)
+    await unlink(onlyA, a2)
     expect(await fileOf(subcontractor(A), 'onlyA')).toBe('open')
-    await run(unlink, mixed.id, b1.id, world.userId)
+    await unlink(mixed, b1)
     expect(await keys(subcontractor(B), 'ndt_report')).toEqual(['onlyB'])
     expect(await fileOf(subcontractor(A), 'mixed')).toBe('open')
-  })
-
-  it('nothing is reached through a report: not the other weld, its request or its WPS', async () => {
-    const { records } = await reports()
-    const wps = made('wps', 'wpsB', { party: B })
-    const request = made('ndt_request', 'requestB', { party: B, second: NDT })
-    await db.add(
-      world,
-      [wps, request],
-      [
-        link(records.b1, 'wps', wps),
-        link(request, 'welds', records.b1),
-        link(records.mixed, 'request', request),
-      ],
-    )
-    const who = subcontractor(A)
-    for (const type of ['weld', 'ndt_request', 'wps'])
-      expect(
-        (await keys(who, type)).filter((k) => /B|b1/u.test(k)),
-        type,
-      ).toEqual([])
-    const mixed = await one(who, 'ndt_report', 'mixed')
-    expect(cell(mixed, 'request')).toEqual({ items: [], hasHidden: true })
-    expect(await everything(who)).not.toMatch(/<wpsB|<requestB|<b1/u)
   })
 
   it('the files of a test package follow the welds of the package, two steps away', async () => {
@@ -197,8 +118,7 @@ describe('an NDT report and the subcontractors (43)', () => {
       { weld: made('weld', 'w3', { party: B }), of: mixed },
       { weld: made('weld', 'w4', { party: A }), of: others },
     ]
-    await db.add(
-      world,
+    await add(
       [own, mixed, bare, others, ...docs.map(({ doc }) => doc), ...welds.map(({ weld }) => weld)],
       [
         ...docs.map(({ doc, of }) => link(doc, 'test_package', of)),
@@ -213,6 +133,33 @@ describe('an NDT report and the subcontractors (43)', () => {
     ])
     expect(seen.map(({ values }) => 'signed_file' in values)).toEqual([true, false, false])
   })
+
+  it('the file of a report opens when every weld in it was given to the company', async () => {
+    const inspector = strict('third_party', INSPECTOR)
+    const [w1, w2] = [made('weld', 'w1', { party: A }), made('weld', 'w2', { party: B })]
+    const report = made('ndt_report', 'report', { party: NDT2 })
+    await add(
+      [w1, w2, report],
+      [link(report, 'welds', w1), link(report, 'welds', w2, { position: 1 })],
+    )
+    const file = async (): Promise<boolean> => {
+      const { values, closed } = await one(inspector, 'ndt_report', 'report')
+      expect('report_file' in values).toBe(!closed.includes('report_file'))
+      return 'report_file' in values
+    }
+    // one of them to another company
+    await give([w1, INSPECTOR], [w2, NDT])
+    expect(await file()).toBe(false)
+    await give([w2, INSPECTOR])
+    expect(await file()).toBe(true)
+    // a deleted weld still stands in the file, and it was given
+    await remove(w2)
+    expect(await file()).toBe(true)
+    await end(w2, INSPECTOR)
+    expect(await file()).toBe(false)
+    await end(w1, INSPECTOR)
+    expect(await keys(inspector, 'ndt_report')).toEqual([])
+  })
 })
 
 describe('WPS and PQR (40)', () => {
@@ -224,8 +171,7 @@ describe('WPS and PQR (40)', () => {
     const main2 = made('wps', 'main2', { party: MAIN2 })
     const weld = made('weld', 'w', { party: A })
     const welder = made('welder', 'h', { party: A })
-    await db.add(
-      world,
+    await add(
       [main, main2, ofA, ofB, nobody, weld, welder],
       [
         ...[main, ofA, ofB, nobody].map((wps, position) =>
@@ -248,7 +194,7 @@ describe('WPS and PQR (40)', () => {
     })
     expect(await everything(subcontractor(A))).not.toMatch(/<ofB|<nobody/u)
     // the owner changes: closed to the one before at once
-    await db.owner.query('update record set party_id = $2 where id = $1', [ofA.id, idOf(B)])
+    await toParty(ofA, B)
     expect(await keys(subcontractor(A), 'wps')).toEqual(['main', 'main2'])
   })
 })
@@ -265,8 +211,7 @@ describe('isometrics and lines (41)', () => {
     const lines = given.map((iso) => made('line', `line-${iso.key.slice(1, -1)}`))
     const weld = made('weld', 'w', { party: A })
     const nobody = given[4] as TestRecord
-    await db.add(
-      world,
+    await add(
       [...given, ...lines, weld],
       [
         ...given.map((iso, i) => link(iso, 'line', lines[i] as TestRecord)),
@@ -288,7 +233,7 @@ describe('isometrics and lines (41)', () => {
         expect(r.values).not.toHaveProperty(total)
     expect(await everything(who)).not.toMatch(/<ofB|<nobody|<line-ofB|<line-nobody/u)
     // its only isometric goes to somebody else
-    await db.owner.query('update record set party_id = $2 where id = $1', [given[0]?.id, idOf(B)])
+    await toParty(given[0] as TestRecord, B)
     expect(await keys(who, 'line')).toEqual(['line-both', 'line-site'])
   })
 })
@@ -302,8 +247,7 @@ describe('an NDT company and one that does two jobs (42)', () => {
     ] as [TestRecord, TestRecord, TestRecord]
     const mine = made('ndt_request', 'mine', { party: A, second: NDT })
     const theirs = made('ndt_request', 'theirs', { party: B, second: NDT2 })
-    await db.add(
-      world,
+    await add(
       [a, b, c, mine, theirs],
       [link(mine, 'welds', a), link(mine, 'welds', b, { position: 1 }), link(theirs, 'welds', c)],
     )
@@ -329,8 +273,7 @@ describe('an NDT company and one that does two jobs (42)', () => {
     const request = made('ndt_request', 'request', { party: A, second: NDT })
     const test = made('wpqt_request', 'test', { party: A, second: NDT })
     const report = made('ndt_report', 'report', { party: NDT2 })
-    await db.add(
-      world,
+    await add(
       [sent, opened, request, test, report],
       [
         link(request, 'welds', sent),
@@ -350,27 +293,14 @@ describe('an NDT company and one that does two jobs (42)', () => {
   })
 
   it('what a person opened stays with the company they had then', async () => {
-    await db.add(world, [made('weld', 'then', { party: A, created: MAIN })])
+    await add([made('weld', 'then', { party: A, created: MAIN })])
     expect(await keys(as('third_party', INSPECTOR), 'weld')).toEqual([])
     expect(await keys(as('third_party', MAIN), 'weld')).toEqual(['then'])
   })
 })
 
 describe('work given to an inspection company (38, 39)', () => {
-  const inspector = (name = INSPECTOR): Access => as('third_party', name)
-  const give = (...work: readonly (readonly [TestRecord, string])[]): Promise<void> =>
-    db.add(
-      world,
-      [],
-      [],
-      work.map(([r, name]) => assignment(r, idOf(name))),
-    )
-  const end = (r: TestRecord, name: string): Promise<unknown> =>
-    db.owner.query(
-      `update record_assignment set deleted_at = now(), deleted_by = $3
-        where record_id = $1 and party_id = $2 and deleted_at is null`,
-      [r.id, idOf(name), world.userId],
-    )
+  const inspector = (name: PartyName = INSPECTOR): Access => as('third_party', name)
   /** The keys of every type of which the person is given a record. */
   const opened = async (who: Access): Promise<Record<string, string[]>> => {
     const all: [string, string[]][] = []
@@ -390,12 +320,12 @@ describe('work given to an inspection company (38, 39)', () => {
     )
     const of = (type: string): TestRecord => all.get(type) as TestRecord
     const links = ends.map(([from, field, to]) => link(of(from), field, of(to)))
-    await db.add(world, [...all.values()], links)
+    await add([...all.values()], links)
     return of
   }
-  const WELD = 'weld wps pqr welder qualification ndt_report'
+  const WELD = 'weld wps pqr welder qualification ndt_report isometric'
   const weldJob = (name: string): ReturnType<typeof job> =>
-    job(name, `${WELD} ndt_request isometric`, [
+    job(name, `${WELD} ndt_request line spool`, [
       ['weld', 'wps', 'wps'],
       ['wps', 'pqrs', 'pqr'],
       ['weld', 'welders', 'welder'],
@@ -403,6 +333,8 @@ describe('work given to an inspection company (38, 39)', () => {
       ['ndt_report', 'welds', 'weld'],
       ['ndt_request', 'welds', 'weld'],
       ['weld', 'iso', 'isometric'],
+      ['isometric', 'line', 'line'],
+      ['weld', 'spool', 'spool'],
     ])
   const TEST = 'wpqt_request wps pqr welder qualification wpqt_result wpqt_coupon'
   const testJob = (name: string): ReturnType<typeof job> =>
@@ -420,7 +352,7 @@ describe('work given to an inspection company (38, 39)', () => {
       ['tp_document', 'test_package', 'test_package'],
     ])
 
-  // the table of §7 row by row; what is not named stays closed: the isometric, the request, the welds of a package
+  // the table of §7 row by row; what is not named stays closed: the request, the line, the spool, the welds of a package
   it.each([
     ['a weld', weldJob, WELD],
     ['a welder test', testJob, TEST],
@@ -442,17 +374,17 @@ describe('work given to an inspection company (38, 39)', () => {
     expect(await opened(inspector())).toEqual(expected)
   })
 
-  it('there is no third step: what hangs on the same WPS, welder or report stays closed', async () => {
+  it('there is no third step: what hangs on the same WPS, welder, report or isometric stays closed', async () => {
     const [given, other] = [await weldJob('given'), await weldJob('other')]
     const result = { through: { result: 'REJ-OF-OTHER' } }
-    await db.add(
-      world,
+    await add(
       [],
       [
         link(other('weld'), 'wps', given('wps'), { position: 1 }),
         link(other('weld'), 'welders', given('welder'), { position: 1 }),
         link(given('ndt_report'), 'welds', other('weld'), { position: 1, ...result }),
         link(other('wps'), 'pqrs', given('pqr'), { position: 1 }),
+        link(other('weld'), 'iso', given('isometric'), { position: 1 }),
       ],
     )
     await give([given('weld'), INSPECTOR])
@@ -460,7 +392,8 @@ describe('work given to an inspection company (38, 39)', () => {
     expect(await everything(inspector())).not.toMatch(/<other|REJ-OF-OTHER/u)
     const report = await one(inspector(), 'ndt_report', 'given:ndt_report')
     expect(cell(report, 'welds')).toMatchObject({ hasHidden: true })
-    expect(report.closed).toEqual(['report_file'])
+    // its file is open: decision 65
+    expect(report.closed).toEqual([])
   })
 
   it('of the welder only the counted fields: totals of other work and the papers are closed', async () => {
@@ -474,42 +407,10 @@ describe('work given to an inspection company (38, 39)', () => {
     )
   })
 
-  it('the file of a report opens when every weld in it was given to the company', async () => {
-    const [w1, w2] = [made('weld', 'w1', { party: A }), made('weld', 'w2', { party: B })]
-    const report = made('ndt_report', 'report', { party: NDT2 })
-    await db.add(
-      world,
-      [w1, w2, report],
-      [link(report, 'welds', w1), link(report, 'welds', w2, { position: 1 })],
-    )
-    const file = async (): Promise<boolean> => {
-      const { values, closed } = await one(inspector(), 'ndt_report', 'report')
-      expect('report_file' in values).toBe(!closed.includes('report_file'))
-      return 'report_file' in values
-    }
-    // one of them to another company
-    await give([w1, INSPECTOR], [w2, NDT])
-    expect(await file()).toBe(false)
-    await give([w2, INSPECTOR])
-    expect(await file()).toBe(true)
-    // a deleted weld still stands in the file, and it was given
-    const gone = 'update record set deleted_at = now(), deleted_by = $2 where id = $1'
-    await db.owner.query(gone, [w2.id, world.userId])
-    expect(await file()).toBe(true)
-    await end(w2, INSPECTOR)
-    expect(await file()).toBe(false)
-    await end(w1, INSPECTOR)
-    expect(await keys(inspector(), 'ndt_report')).toEqual([])
-  })
-
   it('what two jobs share stays open until the second one ends', async () => {
     const [first, second] = [await weldJob('first'), await weldJob('second')]
     const [wps, welder] = [first('wps'), first('welder')]
-    await db.add(
-      world,
-      [],
-      [link(second('weld'), 'wps', wps), link(second('weld'), 'welders', welder)],
-    )
+    await add([], [link(second('weld'), 'wps', wps), link(second('weld'), 'welders', welder)])
     await give([first('weld'), INSPECTOR], [second('weld'), INSPECTOR])
     await end(first('weld'), INSPECTOR)
     expect(await keys(inspector(), 'weld')).toEqual(['second:weld'])
@@ -526,7 +427,7 @@ describe('work given to an inspection company (38, 39)', () => {
       made('ncr', 'ncr', { party: A, created: INSPECTOR }),
       made('punch_item', 'punch', { party: A, created: INSPECTOR }),
     ]
-    await db.add(world, [ncr, punch])
+    await add([ncr, punch])
     await give([given('weld'), INSPECTOR])
     await end(given('weld'), INSPECTOR)
     expect(await opened(inspector())).toEqual({ ncr: ['ncr'], punch_item: ['punch'] })
@@ -534,7 +435,7 @@ describe('work given to an inspection company (38, 39)', () => {
 
   it('one record given to two companies is open to both, and closes to one of them alone', async () => {
     const weld = made('weld', 'w', { party: A })
-    await db.add(world, [weld])
+    await add([weld])
     await give([weld, INSPECTOR], [weld, NDT2])
     expect(await keys(inspector(), 'weld')).toEqual(['w'])
     expect(await keys(inspector(NDT2), 'weld')).toEqual(['w'])
@@ -546,9 +447,9 @@ describe('work given to an inspection company (38, 39)', () => {
   it('a filled party field or a point of an inspection plan gives no work', async () => {
     const weld = made('weld', 'w', { party: A })
     const test = made('wpqt_request', 'test', { party: A, second: INSPECTOR })
-    await db.add(world, [weld, test])
-    const { accountId, projectId, userId } = world
-    await db.owner.query(
+    await add([weld, test])
+    const { accountId, projectId, userId } = world()
+    await run(
       `with step as (
          insert into step_instance (account_id, project_id, record_id, workflow, step, submitted_by, created_by)
          values ($1, $2, $3, 'any', 'any', $4, $4) returning id)
@@ -574,8 +475,7 @@ describe('work given to an inspection company (38, 39)', () => {
       made('wpqt_request', 'for-ndt', { party: A, second: NDT }),
       made('wpqt_request', 'to-inspect', { party: A }),
     ]
-    await db.add(
-      world,
+    await add(
       [sent, given, both, request, rival, forNdt, toInspect],
       [
         link(request, 'welds', sent),
@@ -585,7 +485,7 @@ describe('work given to an inspection company (38, 39)', () => {
     )
     await give([given, NDT], [both, NDT], [toInspect, NDT])
     const seen = async (...roles: string[]): Promise<string[][]> => {
-      const who = effectiveAccess(compiled, person(roles, { partyId: idOf(NDT) }))
+      const who = withRoles(roles, NDT)
       return [
         await keys(who, 'weld'),
         await keys(who, 'wpqt_request'),
@@ -611,8 +511,7 @@ describe('a value read through a link (§9)', () => {
       made('wps', 'Z-03', { party: A }),
     ]
     const welds = ['w1', 'w2', 'w3', 'w4'].map((key) => made('weld', key, { party: A }))
-    await db.add(
-      world,
+    await add(
       [...wps, ...welds],
       wps.map((to, i) => link(welds[i] as TestRecord, 'wps', to)),
     )
@@ -620,7 +519,7 @@ describe('a value read through a link (§9)', () => {
       who: Access,
       how: Parameters<typeof askList>[4],
     ): Promise<readonly string[] | null> =>
-      db.inScope(world, (tx) => askList(tx, world, who, ['weld', 'wps'], how))
+      inScope((tx, at) => askList(tx, at, who, ['weld', 'wps'], how))
     const [a, boss] = [subcontractor(A), as('qc_engineer', null)]
     for (const start of ['<', '<A', '<A-0', '<A-01'])
       expect((await ask(a, { startsWith: start }))?.includes('<w1>'), start).toBe(false)

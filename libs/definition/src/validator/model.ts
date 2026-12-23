@@ -79,11 +79,6 @@ export function innerFields(f: Maybe): JsonObject {
 }
 
 export interface ValidateOptions {
-  /**
-   * Also report narrow roles with permissions on record types nothing opens to them ('role_scope_undefined', see
-   * party-access.ts). Off by default until the packages pass it (decision 0014, part 4-1b).
-   */
-  readonly roleScopes?: boolean
   /** Member count per role id, for the exact separation-of-duty check (see role-access.ts). */
   readonly roleMembers?: Readonly<Record<string, number>>
 }

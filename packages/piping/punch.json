@@ -121,6 +121,19 @@
         "punch_no"
       ],
       "party_field": "responsible_party",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "test_package"
+            ],
+            "party": "company",
+            "scopes": [
+              "own"
+            ]
+          }
+        ]
+      },
       "fields": {
         "punch_no": {
           "type": "sequence",

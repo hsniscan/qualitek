@@ -348,6 +348,22 @@
       ],
       "key_history": true,
       "party_field": "company",
+      "party_access": {
+        "assignable": [
+          "third_party"
+        ],
+        "via": [
+          {
+            "link": [
+              "ndt_request.welds"
+            ],
+            "party": "ndt_company",
+            "scopes": [
+              "own"
+            ]
+          }
+        ]
+      },
       "fields": {
         "scope": {
           "type": "choice",
@@ -874,6 +890,33 @@
         "spool_no"
       ],
       "party_field": "company",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "iso"
+            ],
+            "party": "erection_company",
+            "scopes": [
+              "own"
+            ],
+            "whole": {
+              "fields": [
+                "weld_count",
+                "test_package",
+                "created_at",
+                "created_by",
+                "updated_at",
+                "updated_by"
+              ],
+              "link": [
+                "weld.spool"
+              ],
+              "party": "company"
+            }
+          }
+        ]
+      },
       "fields": {
         "iso": {
           "type": "link",
@@ -944,6 +987,28 @@
       "key": [
         "line_no"
       ],
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "isometric.line"
+            ],
+            "party": "fabrication_company",
+            "scopes": [
+              "own"
+            ]
+          },
+          {
+            "link": [
+              "isometric.line"
+            ],
+            "party": "erection_company",
+            "scopes": [
+              "own"
+            ]
+          }
+        ]
+      },
       "fields": {
         "line_no": {
           "type": "text",
@@ -1185,6 +1250,76 @@
       "add_to_filters": [
         "welder_grid"
       ]
+    },
+    {
+      "record_type": "wps",
+      "module": "weld_log",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "weld.wps"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "record_type": "pqr",
+      "module": "weld_log",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "wps.pqrs",
+              "weld.wps"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "record_type": "welder",
+      "module": "weld_log",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "weld.welders"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "record_type": "qualification",
+      "module": "weld_log",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "welder",
+              "weld.welders"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      }
     }
   ],
   "rules": [

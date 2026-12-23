@@ -216,6 +216,11 @@ describe('what is closed', () => {
   const modules = marked['modules'] as Record<string, { readonly menu: readonly string[] }>
   const views = Object.keys(marked['views'] as object)
   const roles = Object.keys(marked['roles'] as object)
+  /** To these no module is closed. */
+  const WHOLE = [
+    ...['project_manager', 'qc_engineer', 'welding_engineer', 'construction_engineer'],
+    ...['client_qc', 'read_only'],
+  ]
 
   it.each<[string, readonly string[]]>([
     ['no role', []],
@@ -227,7 +232,7 @@ describe('what is closed', () => {
     const open = new Set(shown.modules.flatMap((m) => ids(m.views)))
     const closedModules = Object.keys(modules).filter((id) => !access.modules.has(id))
     const closedViews = views.filter((id) => !open.has(id))
-    expect(closedModules.length).toBeGreaterThan(0)
+    expect(closedModules.length === 0, 'whole').toBe(roleKeys.some((r) => WHOLE.includes(r)))
     for (const id of closedModules) {
       expect(text).not.toContain(`<module:${id}>`)
       expect(text).not.toContain(`"${id}"`)

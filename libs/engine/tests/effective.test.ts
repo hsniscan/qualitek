@@ -38,7 +38,7 @@ const actions = (access: Access, type: string): RecordAction[] =>
   RECORD_ACTIONS.filter((a) => access.record(type, a) !== null)
 
 it('the test definition is valid, default deny included', () => {
-  expect(validateDefinition(DEFINITION, { roleScopes: true }).map(renderError)).toEqual([])
+  expect(validateDefinition(DEFINITION).map(renderError)).toEqual([])
 })
 
 describe('what a scope reaches', () => {
