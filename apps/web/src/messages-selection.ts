@@ -54,7 +54,7 @@ export const selectionTr = {
   project_delete_people: 'Projede {people} kişi var.',
   project_delete_crowd: 'Projede {people} kişi ve {parties} firma var.',
   project_delete_closes: 'Silinen proje herkese kapanır.',
-  project_delete_records: 'Öteki tarafların bu projeye girdiği kayıtlar da silinir.',
+  project_delete_records: 'Öteki firmaların bu projeye girdiği kayıtlar da silinir.',
   project_delete_kept: '30 gün içinde geri açabilirsiniz. Sonra kalıcı olarak silinir.',
   project_delete_name_label: 'Silmek için projenin adını yazın',
   project_delete_name_hint: 'Ad aynı yazılınca “Projeyi sil” düğmesi açılır.',

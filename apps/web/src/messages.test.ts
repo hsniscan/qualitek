@@ -122,10 +122,12 @@ describe('wording', () => {
 
 describe('wording for company accounts and projects', () => {
   // The three reaches of a role are called by decision 0014, section 15: there "firma" is a party.
-  // The project owner chose "Firmamın projeleri" for the home page (decision 0017).
+  // The project owner chose "Firmamın projeleri" for the home page (decision 0017). The window that
+  // deletes a project speaks of the companies that work in it, as the site does (decision 0026).
+  const OF_PROJECT = ['selection_own_heading', 'project_delete_crowd', 'project_delete_records']
   const visible = (table: Readonly<Record<string, string>>): string[] =>
     Object.entries(table).flatMap(([key, text]) =>
-      key.startsWith('roles_') || key === 'selection_own_heading' ? [] : [text],
+      key.startsWith('roles_') || OF_PROJECT.includes(key) ? [] : [text],
     )
 
   // the main contractor of a project is called "Ana firma" there: a party, no account
