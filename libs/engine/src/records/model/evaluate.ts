@@ -10,13 +10,18 @@
  *
  * A comparison with an empty value (a setting or a field without one) is `is null` for is, is_not and in, and false for
  * the rest. A value this record alone does not tell is unknown, and so is every condition whose answer hangs on it.
+ *
+ * What a value is, its field says and not how it looks: a text that reads like a moment is a text. A stored value of
+ * another type, left from an older definition, counts as none.
  */
 import type { JsonValue } from '@qualitek/definition'
 import { isArray } from '@qualitek/definition/json'
-import type { Condition, FieldOp, Operand } from './condition.ts'
 import type { Clock } from './clock.ts'
+import type { Condition, FieldOp, Operand } from './condition.ts'
 import { foldKey } from './fold.ts'
 import { withoutJoiners } from './text.ts'
+import { checkDay, checkMoment } from './times.ts'
+import type { ReadAs } from './types.ts'
 
 export const UNKNOWN = Symbol('unknown')
 /** The value of a path as it is stored: undefined or null when there is none, an array when there are several. */
@@ -28,59 +33,101 @@ export interface Surroundings {
   readonly clock: Clock
 }
 
+const isScalar = (value: JsonValue): boolean => typeof value !== 'object'
+
+/** Whether a stored value is one of its field. */
+function isOf(as: ReadAs, value: JsonValue): boolean {
+  switch (as) {
+    case null:
+      return true
+    case 'any':
+      return isScalar(value)
+    case 'number':
+    case 'boolean':
+      return typeof value === as
+    case 'date':
+      return typeof value === 'string' && checkDay(value) !== null
+    case 'datetime':
+      return typeof value === 'string' && checkMoment(value) === value
+    default:
+      return typeof value === 'string'
+  }
+}
+
 type Several = readonly JsonValue[] | typeof UNKNOWN
 
-function severalOf(value: JsonValue | undefined | typeof UNKNOWN): Several {
+function severalOf(value: JsonValue | undefined | typeof UNKNOWN, as: ReadAs): Several {
   if (value === UNKNOWN) return UNKNOWN
   if (value === undefined || value === null) return []
-  return isArray(value) ? value : [value]
+  return (isArray(value) ? value : [value]).filter((one) => isOf(as, one))
 }
 
-function operandValues(to: Operand, { read, clock }: Surroundings): Several {
-  if (to.is === 'fixed') return severalOf(to.value)
-  if (to.is === 'today') return [clock.today]
-  return to.is === 'field' ? severalOf(read(to.path)) : UNKNOWN
+/** What a value is compared with; `day`: it is a day, `moment`: it is a moment. */
+interface Compared {
+  readonly value: JsonValue
+  readonly is: 'day' | 'moment' | 'other'
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/u
-const MOMENT = /^\d{4}-\d{2}-\d{2}T/u
+const kindOf = (as: ReadAs): Compared['is'] =>
+  as === 'date' ? 'day' : as === 'datetime' ? 'moment' : 'other'
 
-/** Null for a text that only looks like a moment. */
-function momentOf(text: string): Date | null {
-  const moment = MOMENT.test(text) ? new Date(text) : null
-  return moment === null || Number.isNaN(moment.getTime()) ? null : moment
+function comparedWith(to: Operand, { read, clock }: Surroundings): readonly Compared[] | null {
+  switch (to.is) {
+    case 'unknown':
+      return null
+    case 'today':
+      return [{ value: clock.today, is: 'day' }]
+    case 'day':
+      return [{ value: to.value, is: 'day' }]
+    case 'fixed': {
+      const { value } = to
+      const values = value === null ? [] : isArray(value) ? value : [value]
+      return values.map((one) => ({ value: one, is: 'other' }))
+    }
+    case 'field': {
+      const values = severalOf(read(to.path), to.as)
+      return values === UNKNOWN ? null : values.map((value) => ({ value, is: kindOf(to.as) }))
+    }
+  }
 }
+
+type Pair = readonly [JsonValue, JsonValue]
 
 /**
- * Two values in one form. Beside a day a moment counts as the day it falls on in the project: "until the 23rd" has the
- * whole of the 23rd in it.
+ * A value and what it is compared with in one form. Beside a day a moment counts as the day it falls on in the project:
+ * "until the 23rd" has the whole of the 23rd in it.
  */
-function comparable(a: JsonValue, b: JsonValue, clock: Clock): readonly [JsonValue, JsonValue] {
-  if (typeof a !== 'string' || typeof b !== 'string') return [a, b]
-  const [x, y] = [momentOf(a), momentOf(b)]
-  if (x !== null && y !== null) return [x.getTime(), y.getTime()]
-  if (x !== null && DAY.test(b)) return [clock.dayOf(x), b]
-  return y !== null && DAY.test(a) ? [a, clock.dayOf(y)] : [a, b]
+function pairOf(value: JsonValue, to: Compared, as: ReadAs, clock: Clock): Pair {
+  const dayOf = (moment: JsonValue): JsonValue =>
+    typeof moment === 'string' ? clock.dayOf(new Date(moment)) : moment
+  if (as === 'datetime' && to.is === 'day') return [dayOf(value), to.value]
+  return as === 'date' && to.is === 'moment' ? [value, dayOf(to.value)] : [value, to.value]
+}
+
+/** By the numbers of the characters, as `collate "C"` puts texts in order; not by the halves of a pair. */
+function textOrder(a: string, b: string): number {
+  const [x, y] = [Array.from(a), Array.from(b)]
+  const at = x.findIndex((c, i) => c !== y[i])
+  if (at < 0) return x.length - y.length
+  return (x[at]?.codePointAt(0) ?? 0) - (y[at]?.codePointAt(0) ?? -1)
 }
 
 /** Null: they have no order between them. */
-function order(a: JsonValue, b: JsonValue, clock: Clock): number | null {
-  const [x, y] = comparable(a, b, clock)
-  if (typeof x === 'number' && typeof y === 'number') return x - y
-  if (typeof x !== 'string' || typeof y !== 'string') return null
-  return x === y ? 0 : x < y ? -1 : 1
-}
-
-const equal = (a: JsonValue, b: JsonValue, clock: Clock): boolean => {
-  const [x, y] = comparable(a, b, clock)
-  return x === y
+function order([a, b]: Pair): number | null {
+  if (typeof a === 'number' && typeof b === 'number') return a - b
+  return typeof a === 'string' && typeof b === 'string' ? textOrder(a, b) : null
 }
 
 const lookedUp = (text: string): string => foldKey(withoutJoiners(text))
 
-/** Of a text: as keys are compared, and as if the joiners of an emoji were not there. */
-const contains = (value: JsonValue, part: JsonValue): boolean =>
-  typeof value === 'string' && typeof part === 'string' && lookedUp(value).includes(lookedUp(part))
+/** Of a text a part, as keys are compared and as if the joiners of an emoji were not there; of the rest the whole. */
+function contains([value, part]: Pair, as: ReadAs, isMany: boolean): boolean {
+  const isText = (as === 'text' || as === 'any') && !isMany
+  if (!isText || typeof value !== 'string' || typeof part !== 'string') return value === part
+  const asked = lookedUp(part)
+  // to look for nothing finds nothing
+  return asked !== '' && lookedUp(value).includes(asked)
+}
 
 const ORDERED: Readonly<Partial<Record<FieldOp, (o: number) => boolean>>> = {
   gt: (o) => o > 0,
@@ -90,26 +137,26 @@ const ORDERED: Readonly<Partial<Record<FieldOp, (o: number) => boolean>>> = {
 }
 
 function decideField(
-  op: FieldOp,
-  value: JsonValue | undefined,
-  to: readonly JsonValue[],
-  { asksEmpty, clock }: { readonly asksEmpty: boolean; readonly clock: Clock },
-): boolean {
-  const values = severalOf(value) as readonly JsonValue[]
+  { op, as, path, to }: Extract<Condition, { path: string }>,
+  around: Surroundings,
+): boolean | null {
+  const stored = around.read(path)
+  const values = severalOf(stored, as)
+  const asked = to.map((x) => comparedWith(x, around))
+  if (values === UNKNOWN || asked.includes(null)) return null
+  const known = asked as readonly (readonly Compared[])[]
+  const some = (test: (pair: Pair) => boolean): boolean =>
+    values.some((v) => known.flat().some((x) => test(pairOf(v, x, as, around.clock))))
   if (op === 'is' || op === 'in' || op === 'is_not') {
-    const found =
-      (asksEmpty && values.length === 0) || values.some((v) => to.some((x) => equal(v, x, clock)))
+    const asksEmpty = known.some((x) => x.length === 0)
+    const found = (asksEmpty && values.length === 0) || some(([a, b]) => a === b)
     return op === 'is_not' ? !found : found
   }
-  // an option is asked for as a whole, a text by a part of it
-  if (op === 'contains')
-    return values.some((v) => to.some((x) => (isArray(value) ? v === x : contains(v, x))))
-  return values.some((v) =>
-    to.some((x) => {
-      const o = order(v, x, clock)
-      return o !== null && ORDERED[op]?.(o) === true
-    }),
-  )
+  if (op === 'contains') return some((pair) => contains(pair, as, isArray(stored)))
+  return some((pair) => {
+    const o = order(pair)
+    return o !== null && ORDERED[op]?.(o) === true
+  })
 }
 
 /** Null: it cannot be told. */
@@ -128,13 +175,7 @@ export function evaluate(c: Condition, around: Surroundings): boolean | null {
       if (answers.includes(decides)) return decides
       return answers.includes(null) ? null : !decides
     }
-    default: {
-      const value = around.read(c.path)
-      const to = c.to.map((x) => operandValues(x, around))
-      if (value === UNKNOWN || to.includes(UNKNOWN)) return null
-      const known = to as readonly (readonly JsonValue[])[]
-      const asksEmpty = known.some((x) => x.length === 0)
-      return decideField(c.op, value, known.flat(), { asksEmpty, clock: around.clock })
-    }
+    default:
+      return decideField(c, around)
   }
 }

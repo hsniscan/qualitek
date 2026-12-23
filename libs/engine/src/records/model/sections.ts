@@ -1,10 +1,10 @@
 /** The plain fields of a record and those of its groups, read from a request (decision 0019 §2). */
 import type { JsonValue } from '@qualitek/definition'
-import { get, isObject, obj } from '@qualitek/definition/json'
+import { get, has, isObject, obj } from '@qualitek/definition/json'
 import type { WriteRequest } from './check.ts'
 import type { DataPart } from './data.ts'
 import { errorAt, nameTold } from './errors.ts'
-import type { FieldError } from './errors.ts'
+import type { Problem } from './errors.ts'
 import { readParts } from './parts.ts'
 import type { Parts } from './parts.ts'
 import type { GroupField, PartFields, RecordField } from './types.ts'
@@ -17,7 +17,7 @@ export interface Section extends DataPart {
 }
 
 export interface ReadSections {
-  readonly errors: readonly FieldError[]
+  readonly problems: readonly Problem[]
   readonly sections: readonly Section[]
 }
 
@@ -47,25 +47,32 @@ function plainSection({ model, now, sees }: WriteRequest, raw: Json): Section {
   return { group: null, item: null, fields, parts }
 }
 
-function formErrors(field: GroupField, value: unknown): readonly FieldError[] {
+function formProblems(
+  { now }: WriteRequest,
+  field: GroupField,
+  value: unknown,
+): readonly Problem[] {
   const { path } = field
   // nothing is emptied by leaving it out, and a whole group is not emptied by one word
   if (!isObject(value)) return [errorAt({ path }, 'wrong_type')]
   return Object.entries(value).flatMap(([item, parts]) => {
-    if (!field.items.has(item)) return [errorAt({ path, item: nameTold(item) }, 'unknown_field')]
-    return isObject(parts) ? [] : [errorAt({ path, item }, 'wrong_type')]
+    const own = field.items.get(item)
+    if (own === undefined) return [errorAt({ path, item: nameTold(item) }, 'unknown_field')]
+    if (!isObject(parts)) return [errorAt({ path, item }, 'wrong_type')]
+    const stands = has(get(now?.data, path), item)
+    return own.active || stands ? [] : [errorAt({ path, item }, 'inactive_option')]
   })
 }
 
-/** The items of a group the request names; in a new record all of them, for what a new one needs. */
+/** The items of a group the request names; in a new record all that are in use, for what a new one needs. */
 function groupSections(request: WriteRequest, raw: Json, group: string): readonly Section[] {
   const { model, now, sees } = request
   const field = model.fields.get(group)
   if (field?.type !== 'group') return []
   const written = sees(field.path) ? obj(raw[group] as JsonValue | undefined) : {}
-  return [...field.items].flatMap(([item, fields]) => {
+  return [...field.items].flatMap(([item, { active, fields }]) => {
     const value = get(written, item)
-    if (now !== null && !isObject(value)) return []
+    if ((now !== null || !active) && !isObject(value)) return []
     const place = { fields, prefix: `${field.path}.`, at: { item }, sees }
     const before = now === null ? null : obj(get(get(now.data, group), item))
     return [{ group, item, fields, parts: readParts(place, obj(value), before) }]
@@ -75,6 +82,8 @@ function groupSections(request: WriteRequest, raw: Json, group: string): readonl
 export function readSections(request: WriteRequest, raw: Json): ReadSections {
   const groups = [...request.model.fields.keys()].flatMap((id) => groupSections(request, raw, id))
   const sections = [plainSection(request, raw), ...groups]
-  const forms = namedFields(request, raw, 'group').flatMap(([, field, v]) => formErrors(field, v))
-  return { sections, errors: [...sections.flatMap(({ parts }) => parts.errors), ...forms] }
+  const forms = namedFields(request, raw, 'group').flatMap(([, field, value]) =>
+    formProblems(request, field, value),
+  )
+  return { sections, problems: [...sections.flatMap(({ parts }) => parts.problems), ...forms] }
 }

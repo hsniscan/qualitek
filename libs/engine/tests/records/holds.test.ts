@@ -29,3 +29,8 @@ describe('compileAccess', () => {
     expect(samples.filter((sample) => !own.includes(sample))).toEqual([])
   })
 })
+
+it('in the ready packages no value comes from where nobody can follow it', () => {
+  const lost = held(readRealDefinition()).filter((path) => path.endsWith('unresolved'))
+  expect(lost).toEqual([])
+})

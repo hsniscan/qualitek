@@ -94,7 +94,8 @@ function viewById<A extends GrantAction>(
 /** Copies the fields the view shows. */
 function copyFields(fields: Fields, view: RowView, targetOf: TargetOf): CopyValues {
   const plan = [...fields]
-    .filter(([, field]) => view.shows(field.path))
+    // a value nobody knows the source of may be the id of a person: it is not given (decision 0019 §7)
+    .filter(([, field]) => view.shows(field.path) && field.holds !== 'unresolved')
     .map(([name, field]) => [name, copyOf(field, view, targetOf)] as const)
   return (values) => {
     if (!isRecord(values)) return undefined

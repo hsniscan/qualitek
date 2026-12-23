@@ -16,7 +16,7 @@ const ask = (field: string, op: string, value: unknown): object => ({ field, [op
 const stored = (field: string, op: string, value: unknown): unknown => {
   const got = read(ask(field, op, value))
   if (!got.ok) return got.code
-  return 'to' in got.filter ? got.filter.to.map((x) => (x.is === 'fixed' ? x.value : x.is)) : got
+  return 'to' in got.filter ? got.filter.to.map((x) => ('value' in x ? x.value : x.is)) : got
 }
 
 describe('the value of a filter', () => {
@@ -64,6 +64,10 @@ describe('the value of a filter', () => {
     ['moment', 'is', '2026-01-01T00:00:00'],
     ['maker', 'is', 'Deneme'],
     ['maker', 'is', 'this.maker'],
+    ['mark', 'is', 'settings.some_limit'],
+    ['mark', 'contains', 'this.size'],
+    ['counted', 'is', 'settings.some_limit'],
+    ['mark', 'contains', '\u200d'],
     ['twin', 'is', id(3)],
     ['twin', 'is', { id: id(3), key: 'x' }],
     ['twin', 'in', { id: id(3) }],
@@ -74,6 +78,24 @@ describe('the value of a filter', () => {
     ['span', 'is', { from: 1, to: 2 }],
   ])('%s %s %j: not a value of the field', (field, op, value) => {
     expect(read(ask(field, op, value))).toEqual({ ok: false, code: 'invalid_filter', path: field })
+  })
+
+  it('of a word that is a reference in a definition is only a word', () => {
+    expect(stored('mark', 'is', 'today')).toEqual(['today'])
+    expect(stored('remark', 'contains', 'link.x')).toEqual(['link.x'])
+  })
+
+  it('carries what the value is compared as, so that no reader has to guess', () => {
+    const got = [
+      ask('moment', 'gt', '2026-12-23'),
+      ask('moment', 'gt', '2026-12-23T00:00:00Z'),
+      ask('mark', 'is', '2026-12-23'),
+    ].map(read)
+    expect(got).toMatchObject([
+      { filter: { as: 'datetime', to: [{ is: 'day' }] } },
+      { filter: { as: 'datetime', to: [{ is: 'fixed' }] } },
+      { filter: { as: 'text', to: [{ is: 'fixed' }] } },
+    ])
   })
 
   it('keeps the zone its days are in', () => {

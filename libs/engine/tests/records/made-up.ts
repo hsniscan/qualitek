@@ -4,15 +4,18 @@
  * package is used (rule 1).
  */
 import type { JsonObject } from '@qualitek/definition'
-import { checkWrite, clockAt, compileRecords } from '../../src/index.ts'
+import { checkWrite, clockAt, compileRecords, settleWrite } from '../../src/index.ts'
 import type {
   CheckedWrite,
   CompiledRecords,
   FieldError,
+  LinkNow,
   RecordModel,
   RecordNow,
   WriteRequest,
-  WriteValues,
+  OpenWrite,
+  Settled,
+  SettledWrite,
 } from '../../src/index.ts'
 import { change, DEFINITION } from '../support.ts'
 
@@ -163,27 +166,43 @@ export const write = (raw: unknown, more: More = {}): CheckedWrite =>
 export const create = (values: object, more: More = {}): CheckedWrite =>
   write({ mark: 'M1', ...values }, more)
 
-export const NOW: RecordNow = {
-  data: { mark: 'M1', size: 'medium', sure: false },
-  links: {},
-  rows: {},
-}
-export const update = (
+const NOW = { data: { mark: 'M1', size: 'medium', sure: false } }
+const LINKS = ['box', 'part', 'friends', 'crew', 'places', 'twin']
+const none = <T>(names: readonly string[]): Record<string, ReadonlyMap<string, T>> =>
+  Object.fromEntries(names.map((name) => [name, new Map<string, T>()]))
+/** A change of a record that is there; without more said it has no link and no row. */
+export function update(
   changes: object,
-  now: Partial<RecordNow> = {},
+  { data = NOW.data, visibleLinks = {}, allRows = {} }: Partial<RecordNow> = {},
   more: More = {},
-): CheckedWrite => write(changes, { now: { ...NOW, ...now }, ...more })
-
-export function valuesOf(checked: CheckedWrite): WriteValues {
-  if (!checked.ok) throw new Error(`refused: ${JSON.stringify(checked.errors)}`)
-  return checked.values
+): CheckedWrite {
+  const links = { ...none<LinkNow>(LINKS), ...visibleLinks }
+  const rows = { ...none<JsonObject>(['readings', 'limits']), ...allRows }
+  const now: RecordNow = { data, visibleLinks: links, allRows: rows }
+  return write(changes, { now, ...more })
 }
 
-export const errorsOf = (checked: CheckedWrite): readonly FieldError[] =>
-  checked.ok ? [] : checked.errors
+type Values = Pick<OpenWrite, 'asked' | 'count' | 'questions'> &
+  Pick<SettledWrite, 'data' | 'filled' | 'links' | 'tables' | 'missingFiles'>
+/** What is written when every question is answered with yes, and what was asked before that. */
+export function valuesOf(checked: CheckedWrite, owner: string | null = null): Values {
+  if (!checked.ok) throw new Error(`refused: ${JSON.stringify(checked.errors)}`)
+  const { asked, count, questions } = checked.open
+  const settled = settleWrite(checked.open, { owner, holds: () => true })
+  if (!settled.ok) throw new Error(`refused: ${JSON.stringify(settled.errors)}`)
+  const { data, filled, links, tables, missingFiles } = settled.write
+  return { data, filled, links, tables, missingFiles, asked, count, questions }
+}
+
+type Answer = CheckedWrite | Settled
+export const errorsOf = (answer: Answer): readonly FieldError[] => (answer.ok ? [] : answer.errors)
+
+/** What the log is told of fields the person does not see. */
+export const unseenOf = (checked: Answer): unknown =>
+  'unseen' in checked ? checked.unseen : undefined
 
 /** 'path[item#index]: code', for short tables. */
-export const told = (checked: CheckedWrite): string[] =>
+export const told = (checked: Answer): string[] =>
   errorsOf(checked).map(({ path, item, index, code }) => {
     const at = `${item ?? ''}${index === undefined ? '' : `#${String(index)}`}`
     return `${path}${at === '' ? '' : `[${at}]`}: ${code}`

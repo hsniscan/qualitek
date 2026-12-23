@@ -8,6 +8,7 @@ import {
   compiled,
   create,
   f,
+  id,
   modelOf,
   RECORDS,
   thing,
@@ -27,7 +28,11 @@ describe('the fields of a type', () => {
     expect(field('friends')).toMatchObject({ many: true, max: 3, slots: false })
     expect(field('by')).toMatchObject({ type: 'user', roles: ['boss'] })
     expect(field('sure')).toMatchObject({ preset: false })
-    expect(field('limits')).toMatchObject({ type: 'table', rows: ['left', 'right'] })
+    const limits = field('limits')
+    expect(limits?.type === 'table' && [...(limits.rows ?? [])]).toEqual([
+      ...[['left', true]],
+      ['right', true],
+    ])
     expect(field('readings')).toMatchObject({ rows: null })
     const { keyHistory, partyField, ready } = thing
     expect([keyHistory, partyField, ready]).toEqual([true, 'maker', true])
@@ -47,7 +52,7 @@ describe('the fields of a type', () => {
   it('an item of a group has only the fields made for it', () => {
     const ends = field('ends')
     const names = (item: string): string[] =>
-      ends?.type === 'group' ? [...(ends.items.get(item)?.keys() ?? [])].sort() : []
+      ends?.type === 'group' ? [...(ends.items.get(item)?.fields.keys() ?? [])].sort() : []
     expect(names('left')).toEqual(['heat', 'only_left', 'shade', 'why'])
     expect(names('right')).toEqual(['heat', 'shade', 'why'])
   })
@@ -75,6 +80,19 @@ describe('what this engine cannot run', () => {
     ['a pattern that cannot be read', { code: f('text', { pattern: '([a-z]' }) }, 'code: pattern'],
     ['a default of another type', { size: f('text', { default: 5 }) }, 'size: default'],
     ['a default that is worked out', { day: f('date', { default: 'today' }) }, 'day: default'],
+    [
+      'a setting as the default of a text',
+      { size: f('text', { default: 'settings.some_limit' }) },
+      'size: default',
+    ],
+    ['today as the default of a text', { size: f('text', { default: 'today' }) }, 'size: default'],
+    [
+      'a setting among options',
+      { colours: f('choice', { options: 'colours', many: true, default: ['settings.x'] }) },
+      'colours: default',
+    ],
+    ['a default person', { by: f('user', { default: id(1) }) }, 'by: default'],
+    ['a default party that is one', { maker: f('party', { default: id(1) }) }, 'maker: default'],
     ['a default party', { by: f('user', { default: 'x' }) }, 'by: default'],
     ['a default link', { twin: f('link', { to: 'thing', default: { id: 'x' } }) }, 'twin: default'],
     ['a list nobody has', { colour: f('choice', { options: 'nope' }) }, 'colour: option_list'],

@@ -1,9 +1,11 @@
 // What a request writes into a record (decision 0019 §2): required fields, defaults, groups, what is asked of the
 // rights and of the database, and that a field nobody shows is a field that is not there.
 import { describe, expect, it } from 'vitest'
-import { FIELD_CODES, LIMITS, refusedAsks, withOwner } from '../../src/index.ts'
-import { create, f, id, told, thing, thingWith, thingWithTrue } from './made-up.ts'
-import { update, valuesOf, write } from './made-up.ts'
+import { compileRecords, FIELD_CODES, LIMITS, settleWrite } from '../../src/index.ts'
+import type { CheckedWrite } from '../../src/index.ts'
+import { create, f, id, told, thingWith, thingWithTrue } from './made-up.ts'
+import { modelOf, RECORDS, update, valuesOf, write } from './made-up.ts'
+import { change } from '../support.ts'
 
 describe('a new record', () => {
   it('stores what it is given and the defaults of what it is not', () => {
@@ -122,6 +124,28 @@ describe('a group', () => {
     ])
   })
 
+  it('an option out of use begins no item, and an item that has values keeps it', () => {
+    const at = ['record_types', 'thing', 'field_groups', 'ends', 'repeat_over']
+    const model = modelOf('thing', compileRecords(change(RECORDS, { at, set: 'colours' })))
+    const ends = { old: { heat: 'b' } }
+    expect(told(create({ ends }, { model }))).toEqual(['ends[old]: inactive_option'])
+    expect(told(update({ ends }, { data: { ends: { red: {} } } }, { model }))).toEqual([
+      'ends[old]: inactive_option',
+    ])
+    const standing = { data: { mark: 'M1', ends: { old: { heat: 'a' } } } }
+    expect(valuesOf(update({ ends }, standing, { model })).data).toEqual({ ends })
+    // and nothing is asked of an item a new record cannot have
+    const needs = change(
+      RECORDS,
+      { at, set: 'colours' },
+      { at: [...at.slice(0, -1), 'fields', 'heat', 'required'], set: true },
+    )
+    const all = modelOf('thing', compileRecords(needs))
+    expect(told(create({}, { model: all })).sort()).toEqual([
+      ...['ends.heat[blue]: required', 'ends.heat[red]: required'],
+    ])
+  })
+
   it('is not emptied by one word: that would take what the person does not see', () => {
     for (const ends of [null, '', [], 5])
       expect(told(create({ ends }))).toEqual(['ends: wrong_type'])
@@ -211,54 +235,50 @@ describe('the request itself', () => {
 describe('what the database is asked', () => {
   it('about every party, person and record that is new on the record', () => {
     const values = { maker: id(1), by: id(2), twin: { id: id(3) }, crew: { add: [] } }
-    expect(valuesOf(create(values)).asks).toEqual([
+    expect(valuesOf(create(values)).questions).toMatchObject([
       { of: 'party', id: id(1), place: { path: 'maker' } },
       { of: 'user', id: id(2), roles: ['boss'], place: { path: 'by' } },
       { of: 'link', type: 'thing', id: id(3), place: { path: 'twin' } },
     ])
     const data = { mark: 'M1', maker: id(1), by: id(2) }
-    expect(valuesOf(update({ maker: id(1), by: id(2) }, { data })).asks).toEqual([])
-  })
-
-  it('a no is an error in its place', () => {
-    const values = { maker: id(1), by: id(2), twin: { id: id(3) } }
-    const { asks } = valuesOf(create(values))
-    expect(refusedAsks(asks, () => false)).toEqual([
-      { path: 'maker', code: 'party_unknown' },
-      { path: 'by', code: 'user_unknown' },
-      { path: 'twin', code: 'link_not_found' },
-    ])
-    expect(refusedAsks(asks, ({ id: asked }) => asked !== id(2))).toHaveLength(1)
+    expect(valuesOf(update({ maker: id(1), by: id(2) }, { data })).questions).toEqual([])
   })
 })
 
 describe('the party a record must have', () => {
   const model = thingWith({ maker: f('party', { required: true }) })
+  const settled = (checked: CheckedWrite, owner: string | null): string[] => {
+    if (!checked.ok) throw new Error(told(checked).join())
+    return told(settleWrite(checked.open, { owner, holds: () => true }))
+  }
 
   it('may come from the rights; only then it is missing', () => {
-    const values = valuesOf(create({}, { model }))
-    expect(values.ownerMissing).toBe(true)
-    expect(told(withOwner(model, values, null))).toEqual(['maker: required'])
-    const filled = valuesOf(withOwner(model, values, id(1)))
-    expect([filled.data['maker'], filled.ownerMissing]).toEqual([id(1), false])
-    expect(filled.filled).toContainEqual({ path: 'maker' })
-    expect(filled.asked).not.toHaveProperty('maker')
+    const checked = create({}, { model })
+    expect(settled(checked, null)).toEqual(['maker: required'])
+    const values = valuesOf(checked, id(1))
+    expect(values.data['maker']).toBe(id(1))
+    expect(values.filled).toContainEqual({ path: 'maker' })
+    expect(values.asked).not.toHaveProperty('maker')
+    const sees = (path: string): boolean => path !== 'maker'
+    expect(settled(create({}, { model, sees }), null)).toEqual([': closed_to_you'])
   })
 
   it('is left alone when the request names it, and when the record need not have one', () => {
-    const given = valuesOf(create({ maker: id(2) }, { model }))
-    expect(valuesOf(withOwner(model, given, id(2)))).toBe(given)
-    const none = valuesOf(create({}))
-    expect(valuesOf(withOwner(thing, none, null))).toBe(none)
-    expect(valuesOf(withOwner(thing, none, id(1))).data['maker']).toBe(id(1))
+    const given = valuesOf(create({ maker: id(2) }, { model }), id(1))
+    expect(given.data['maker']).toBe(id(2))
+    expect(given.filled).not.toContainEqual({ path: 'maker' })
+    expect(valuesOf(create({})).data).not.toHaveProperty('maker')
+    expect(valuesOf(create({}), id(1)).data['maker']).toBe(id(1))
+    expect(valuesOf(create({ maker: null }), id(1)).data['maker']).toBe(id(1))
+    expect(valuesOf(update({ weight: 1 }), id(1)).data).toEqual({ weight: 1 })
   })
 
   it('is not missing where it is not asked for', () => {
     const when = { required: true, visible_when: { field: 'sure', is: true } }
     const asked = thingWith({ maker: f('party', when) })
-    expect(valuesOf(create({}, { model: asked })).ownerMissing).toBe(false)
+    expect(settled(create({}, { model: asked }), null)).toEqual([])
     const sure = { sure: true, reason: 'r' }
-    expect(valuesOf(create(sure, { model: asked })).ownerMissing).toBe(true)
+    expect(settled(create(sure, { model: asked }), null)).toEqual(['maker: required'])
   })
 
   it('cannot be taken away afterwards', () => {

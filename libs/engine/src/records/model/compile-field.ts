@@ -2,15 +2,16 @@
 import type { AccessField, JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, entries, get, has, isObject, strings } from '@qualitek/definition/json'
 import { compileCondition } from './condition.ts'
+import type { ConditionPlace } from './condition.ts'
 import { frozenMap } from './frozen.ts'
 import { LIMITS } from './limits.ts'
 import { readNumberPattern } from './number-pattern.ts'
+import { readAsOf } from './read-as.ts'
 import type {
   ClosedField,
   LinkField,
   NotReady,
   PartFields,
-  ReadAs,
   RecordField,
   TableField,
   ValueField,
@@ -26,6 +27,8 @@ export interface FieldContext {
   readonly key: readonly string[]
   /** Names of the fields beside it when the field is in a group; null outside one. */
   readonly siblings: ReadonlySet<string> | null
+  /** The type of the field at the end of a path, for the conditions. */
+  readonly asOf: ConditionPlace['asOf']
   /** It stands in a link or a table row. */
   readonly inContainer: boolean
 }
@@ -54,7 +57,8 @@ const isTrue = (def: JsonValue, key: string): boolean => get(def, key) === true
 
 function baseOf(ctx: FieldContext, path: string, def: JsonValue): Base {
   const when = get(def, 'visible_when') ?? null
-  const place = { settings: ctx.settings, siblings: ctx.siblings ?? new Set<string>() }
+  const { settings, asOf } = ctx
+  const place = { settings, asOf, siblings: ctx.siblings ?? new Set<string>() }
   const visibleWhen = when === null ? null : compileCondition(when, place)
   return { path, required: isTrue(def, 'required'), visibleWhen }
 }
@@ -66,35 +70,6 @@ const flawed = <T extends { readonly path: string }>(
 ): CompiledOne<T> => ({ field, problems: [{ path: field.path, reason }] })
 
 // ----------------------------------------------------------------------------- fields no request writes
-/** By the type of the value (AccessField.type); anything else is compared as it comes. */
-const READ_AS: Readonly<Record<string, ReadAs>> = {
-  _state: 'choice',
-  boolean: 'boolean',
-  choice: 'choice',
-  date: 'date',
-  datetime: 'datetime',
-  drawing: null,
-  file: null,
-  link: null,
-  location: null,
-  long_text: 'text',
-  number: 'number',
-  party: 'party',
-  photo: null,
-  range: null,
-  sequence: 'text',
-  table: null,
-  text: 'text',
-  user: 'user',
-}
-const NUMERIC = ['count', 'sum', 'avg', 'percent', 'count_distinct']
-
-function readAsOf({ type }: AccessField, def: JsonValue): ReadAs {
-  if (type !== undefined && Object.hasOwn(READ_AS, type)) return READ_AS[type] ?? null
-  if (type === 'computed' && has(def, 'options')) return 'choice'
-  return NUMERIC.includes(textOf(get(def, 'aggregate'))) ? 'number' : 'any'
-}
-
 function closed(
   access: AccessField,
   def: JsonValue,
@@ -145,19 +120,21 @@ function textField(
   return pattern === null ? flawed(field, 'pattern') : only(field)
 }
 
-function choiceField(ctx: FieldContext, base: Base, def: JsonValue): CompiledOne<ValueField> {
-  const list = get(ctx.optionLists, textOf(get(def, 'options')))
+/** The options of a list -> whether they can still be chosen, in the order of the list and not of the file. */
+export function optionsOf(list: JsonValue | undefined): readonly (readonly [string, boolean])[] {
   const items = arr(get(list, 'items')).toSorted(
     (a, b) => (numberOf(a, 'order') ?? 0) - (numberOf(b, 'order') ?? 0),
   )
-  const options = items.map(
-    (item) => [textOf(get(item, 'id')), get(item, 'active') !== false] as const,
-  )
+  return items.map((item) => [textOf(get(item, 'id')), get(item, 'active') !== false] as const)
+}
+
+function choiceField(ctx: FieldContext, base: Base, def: JsonValue): CompiledOne<ValueField> {
+  const list = get(ctx.optionLists, textOf(get(def, 'options')))
   const field: ValueField = {
     ...base,
     type: 'choice',
     many: isTrue(def, 'many'),
-    options: frozenMap(options),
+    options: frozenMap(optionsOf(list)),
     preset: null,
   }
   return list === undefined ? flawed(field, 'option_list') : only(field)
@@ -196,12 +173,16 @@ function valueField(ctx: FieldContext, base: Base, def: JsonValue): CompiledOne<
   }
 }
 
+const NO_DEFAULT = { code: 'not_supported' } as const
+
 /** A default is a constant and passes the check of its field; the id of a person or a party is none. */
 function withPreset(made: CompiledOne<ValueField>, def: JsonValue): CompiledOne<ValueField> {
   const { field, problems } = made
   const raw = get(def, 'default')
   if (isEmpty(raw)) return made
-  const checked = checkValue(field, raw, undefined)
+  // a reference is no constant, also where it would pass for a text and stand on every new record
+  const isReference = raw === 'today' || (typeof raw === 'string' && raw.startsWith('settings.'))
+  const checked = isReference ? NO_DEFAULT : checkValue(field, raw, undefined)
   const isId = field.type === 'party' || field.type === 'user'
   if ('code' in checked || isId) {
     // an option taken out of use must not stop everybody from opening records
@@ -259,10 +240,7 @@ function tableField(
   const { field: columns, problems } = insideOf(ctx, access.inner, isObject(defs) ? defs : {})
   const over = get(get(def, 'rows'), 'over')
   const list = over === undefined ? undefined : get(ctx.optionLists, textOf(over))
-  const rows =
-    over === undefined
-      ? null
-      : Object.freeze(arr(get(list, 'items')).map((item) => textOf(get(item, 'id'))))
+  const rows = over === undefined ? null : frozenMap(optionsOf(list))
   const field: TableField = { ...base, type: 'table', rows, columns }
   const missing = over !== undefined && list === undefined
   return {

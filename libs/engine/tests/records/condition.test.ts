@@ -5,16 +5,22 @@ import type { JsonValue } from '@qualitek/definition'
 import { evaluate, UNKNOWN } from '../../src/index.ts'
 import type { Condition } from '../../src/index.ts'
 import { compileCondition } from '../../src/records/model/condition.ts'
-import { CLOCK } from './made-up.ts'
+import type { ReadAs } from '../../src/records/model/types.ts'
+import { CLOCK, create, f, thingWith, told, update } from './made-up.ts'
 
 const place = {
   settings: { limit: { value: 5 }, list: { value: ['a', 'b'] } },
   siblings: new Set(['near']),
+  asOf: (path: string): ReadAs => TYPES[path] ?? 'text',
+}
+const TYPES: Readonly<Record<string, ReadAs>> = {
+  ...{ num: 'number', zero: 'number', other: 'number', no: 'boolean', later: 'number' },
+  ...{ day: 'date', moment: 'datetime', many: 'choice', none: 'choice', option: 'choice' },
 }
 const compile = (c: JsonValue): Condition => compileCondition(c, place)
 const VALUES: Readonly<Record<string, JsonValue | null>> = {
   ...{ text: 'Kök Pasosu', num: 5, zero: 0, no: false, day: '2026-12-23', empty: null },
-  ...{ moment: '2026-12-23T09:15:00.000Z', many: ['a', 'b'], none: [], other: 5 },
+  ...{ moment: '2026-12-23T09:15:00.000Z', many: ['a', 'b'], none: [], other: 5, option: 'blue' },
 }
 const decide = (c: JsonValue): boolean | null =>
   evaluate(compile(c), {
@@ -68,6 +74,10 @@ describe('one field', () => {
     ['many', 'contains', 'b', true],
     ['many', 'contains', 'B', false],
     ['many', 'is', null, false],
+    ['option', 'contains', 'blue', true],
+    ['option', 'contains', 'lu', false],
+    ['text', 'contains', '\u200d', false],
+    ['text', 'contains', '', false],
   ])('%s %s %j: %s', (field, op, value, expected) => {
     expect(asks(field, op, value)).toBe(expected)
   })
@@ -98,6 +108,85 @@ describe('one field', () => {
   })
 })
 
+describe('what a value is', () => {
+  const decides = (as: ReadAs, value: JsonValue, op: string, asked: JsonValue): boolean | null =>
+    evaluate(compileCondition({ field: 'x', [op]: asked }, { ...place, asOf: () => as }), {
+      read: () => value,
+      clock: CLOCK,
+    })
+
+  it('says its field, not how it looks', () => {
+    const [moment, same] = ['2026-12-23T06:00:00.000Z', '2026-12-23T09:00:00+03:00']
+    expect(decides('datetime', moment, 'is', same)).toBe(true)
+    for (const as of ['text', 'choice', 'any'] as const) {
+      expect(decides(as, moment, 'is', same), as).toBe(false)
+      expect(decides(as, moment, 'is', moment), as).toBe(true)
+      expect(decides(as, moment, 'is', '2026-12-23'), as).toBe(false)
+    }
+    expect(decides('text', '2026-12-23', 'is', 'today')).toBe(true)
+  })
+
+  it('a moment without a zone is none: it would be another one on every server', () => {
+    const naked = '2026-12-23T09:00:00'
+    expect(decides('datetime', '2026-12-23T06:00:00.000Z', 'is', naked)).toBeNull()
+    expect(decides('text', naked, 'is', naked)).toBe(true)
+  })
+
+  it('one of another type, from an older definition, is no value', () => {
+    for (const [as, value] of [
+      ...([
+        ['number', '5'],
+        ['date', 'x'],
+        ['date', '2026-02-30'],
+        ['datetime', '2026-12-23'],
+      ] as const),
+      ...([
+        ['boolean', 'true'],
+        ['text', 5],
+        ['datetime', '2026-12-23T09:00:00+03:00'],
+      ] as const),
+    ]) {
+      expect(decides(as, value, 'is', null), `${as} ${String(value)}`).toBe(true)
+      expect(decides(as, value, 'is', value), `${as} ${String(value)}`).toBe(false)
+    }
+  })
+
+  it('texts of no known type stand in the order of their characters', () => {
+    expect(decides('any', 'b', 'gt', 'a')).toBe(true)
+    expect(decides('any', 'a', 'gt', 'B')).toBe(true)
+    expect(decides('any', 'ab', 'gt', 'a')).toBe(true)
+    // not by the halves of a pair, which would put it before the last letters of the first plane
+    expect(decides('any', '😀', 'gt', '\uffee')).toBe(true)
+    expect(decides('any', '10', 'lt', '9')).toBe(true)
+    expect(decides('any', 10, 'lt', 9)).toBe(false)
+  })
+
+  it('in a record: the type comes from the definition, through a group too', () => {
+    const when = {
+      required: true,
+      visible_when: { field: 'size', is: '2026-12-23T09:00:00+03:00' },
+    }
+    const model = thingWith({ code: f('text', when) })
+    expect(told(create({ size: '2026-12-23T06:00:00.000Z' }, { model }))).toEqual([])
+    expect(told(create({ size: '2026-12-23T09:00:00+03:00' }, { model }))).toEqual([
+      'code: required',
+    ])
+    const at = thingWith({
+      code: f('text', { ...when, visible_when: { field: 'moment', is: '2026-12-23' } }),
+    })
+    expect(told(create({ moment: '2026-12-22T21:00:00Z' }, { model: at }))).toEqual([
+      'code: required',
+    ])
+    const heat = { field: 'left.heat', is: '2026-12-23' }
+    const inGroup = thingWith({ code: f('text', { ...when, visible_when: heat }) })
+    const ends = { left: { heat: '2026-12-23T00:00:00.000Z' } }
+    expect(told(create({ ends }, { model: inGroup }))).toEqual([])
+    expect(
+      told(update({ code: null }, { data: { ends: { left: { heat: 5 } } } }, { model: inGroup })),
+    ).toEqual([])
+  })
+})
+
 describe('what it is compared with', () => {
   it('a setting, today, another field of the record', () => {
     expect(asks('num', 'gte', 'settings.limit')).toBe(true)
@@ -113,7 +202,7 @@ describe('what it is compared with', () => {
 
   it('a bare name in a group is a field of the same item', () => {
     expect(compile({ field: 'near', is: 'a' })).toEqual({
-      ...{ op: 'is', path: '{method}.near', to: [{ is: 'fixed', value: 'a' }] },
+      ...{ op: 'is', path: '{method}.near', as: 'text', to: [{ is: 'fixed', value: 'a' }] },
     })
     expect(compile({ field: 'far', is: 'a' })).toMatchObject({ path: 'far' })
   })

@@ -1,17 +1,16 @@
 /**
  * What a request does to the links of a field (decision 0019 §2, "Bağ", "Sıralı yer"). Read strictly: a key too many is
- * an error, never left out. Checked here is the request itself; what depends on the links that are there (hidden ones
- * count towards `max`, one may stand there already) is asked by the writer under the lock.
+ * an error, never left out. Checked here is the request itself; what depends on the links that are there is a question.
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
-import type { Ask } from './asks.ts'
 import { errorAt } from './errors.ts'
-import type { FieldCode, FieldError, Place } from './errors.ts'
+import type { FieldCode, Place, Problem } from './errors.ts'
 import { rowId } from './ids.ts'
 import { LIMITS } from './limits.ts'
-import { readParts } from './parts.ts'
+import { missingField, readParts } from './parts.ts'
 import type { Missing, Parts } from './parts.ts'
+import type { Question } from './questions.ts'
 import type { LinkField } from './types.ts'
 
 /** A record to link to, with the extra fields the request writes on the link. */
@@ -20,8 +19,6 @@ export interface LinkEntry {
   readonly through: Readonly<Record<string, JsonValue | null>>
   /** Defaults, for a link that turns out to be new. */
   readonly filled: JsonObject
-  /** What is wrong when it turns out to be new: required extra fields without a value. */
-  readonly missing: readonly FieldError[]
 }
 
 export interface LinkUpdate {
@@ -49,35 +46,51 @@ export type LinkChange =
 
 export interface LinkNow {
   readonly target: string
+  /** record_link.position; of a field with places the number of the place. */
+  readonly position: number
   /** Its extra fields as they are stored. */
   readonly through: JsonObject
 }
-/** The links of a field by their id, in their order. */
-export type LinksNow = ReadonlyMap<string, LinkNow>
+/** The links of a field that the person sees, by their id, in their order. */
+export type VisibleLinks = ReadonlyMap<string, LinkNow>
 
 export interface LinkRequest {
   readonly field: LinkField
   /** The record that is written: it cannot link to itself. */
   readonly self: string
   readonly sees: (path: string) => boolean
-  /** The links the person sees; null: the record is new. */
-  readonly now: LinksNow | null
-  /** Which of the fields without a value are asked for on this record. */
-  readonly required: (missing: readonly Missing[]) => readonly FieldError[]
+  /** Null: the record is new. */
+  readonly now: VisibleLinks | null
 }
 
-export interface CheckedLinks {
-  readonly errors: readonly FieldError[]
-  readonly asks: readonly Ask[]
-  /** Null when there are errors. */
-  readonly change: LinkChange | null
+/** What is read of a link or a table field. */
+export interface CheckedPart<T> {
+  readonly problems: readonly Problem[]
+  readonly missing: readonly Missing[]
+  readonly questions: readonly Question[]
+  /** Null when something is wrong. */
+  readonly change: T | null
 }
+export type CheckedLinks = CheckedPart<LinkChange>
 
 type Json = Readonly<Record<string, unknown>>
-/** What is read, or the errors in it. */
-type Read<T> = { readonly value: T; readonly asks: readonly Ask[] } | readonly FieldError[]
+interface Good<T> {
+  readonly value: T
+  readonly missing: readonly Missing[]
+  readonly questions: readonly Question[]
+}
+/** What is wrong, and what is missing beside it. */
+interface Bad {
+  readonly problems: readonly Problem[]
+  readonly missing: readonly Missing[]
+}
+type Read<T> = Good<T> | Bad
 
-const isErrors = (read: Read<unknown>): read is readonly FieldError[] => Array.isArray(read)
+const isWrong = (read: Read<unknown>): read is Bad => 'problems' in read
+const bad = (...problems: readonly Problem[]): Bad => ({ problems, missing: [] })
+const plain = <T>(value: T): Good<T> => ({ value, missing: [], questions: [] })
+const mapped = <T, R>(read: Read<T>, change: (value: T) => R): Read<R> =>
+  isWrong(read) ? read : { ...read, value: change(read.value) }
 const hasOnly = (raw: unknown, ...allowed: string[]): raw is Json =>
   isObject(raw) && Object.keys(raw).every((key) => allowed.includes(key))
 
@@ -89,7 +102,7 @@ const whichOf = (which: Which): Omit<Place, 'path'> =>
 
 const placeOf = ({ path }: LinkField, which: Which): Place => ({ path, ...whichOf(which) })
 
-const linkError = ({ field }: LinkRequest, code: FieldCode, which?: Which): FieldError =>
+const linkError = ({ field }: LinkRequest, code: FieldCode, which?: Which): Problem =>
   errorAt(placeOf(field, which), code)
 
 interface Before {
@@ -108,96 +121,125 @@ function readThrough(
   if (raw !== undefined && !isObject(raw)) return null
   const place = { fields: field.through, prefix: `${field.path}.`, at: whichOf(which), sees }
   const parts = readParts(place, raw ?? {}, now, standing)
-  // an extra field nobody knows is part of the form of the link, one the person does not see is not told apart
-  const errors = parts.errors.map((e) =>
+  // an extra field nobody knows is part of the form of the link; one the person does not see is not told apart
+  const problems = parts.problems.map((e) =>
     e.code === 'unknown_field' ? errorAt(placeOf(field, which), 'link_malformed') : e,
   )
-  return { ...parts, errors }
+  return { ...parts, problems }
 }
 
-/**
- * `isNew`: the link is surely new, so what a new one needs is asked at once. If not it may be the `nth` link to this
- * record (from 0), and what stands on that one may stay there.
- */
-function readEntry(
-  request: LinkRequest,
-  raw: Json,
-  isNew: boolean,
-  index?: number,
-  nth = 0,
-): Read<LinkEntry> {
+interface EntryPlace {
+  readonly index?: number
+  /** Null: the link is surely new, so what a new one needs is missing at once. */
+  readonly there: LinkNow | undefined | null
+  readonly slot?: number
+}
+
+function readEntry(request: LinkRequest, raw: Json, at: EntryPlace): Read<LinkEntry> {
+  const { field, self } = request
+  const { index, there, slot = null } = at
   const target = rowId(raw['id'])
-  const there = [...(request.now?.values() ?? [])].filter((link) => link.target === target)
-  const standing = (isNew ? undefined : there[nth]?.through) ?? {}
+  const standing = there?.through ?? {}
   const parts = readThrough(request, raw['through'], { now: null, standing }, index)
-  if (target === null || parts === null) return [linkError(request, 'link_malformed', index)]
-  if (target === request.self) return [linkError(request, 'link_not_found', index)]
-  const missing = request.required(parts.missing)
-  const errors = isNew ? [...parts.errors, ...missing] : parts.errors
-  if (errors.length > 0) return errors
-  const ask: Ask = {
-    of: 'link',
-    type: request.field.to,
-    id: target,
-    place: placeOf(request.field, index),
-  }
-  const { written, filled } = parts
-  const value = { target, through: written, filled, missing: isNew ? [] : missing }
-  return { value, asks: [ask, ...parts.asks] }
+  if (target === null || parts === null) return bad(linkError(request, 'link_malformed', index))
+  if (target === self) return bad(linkError(request, 'link_not_found', index))
+  if (parts.problems.length > 0) return { problems: parts.problems, missing: parts.missing }
+  const place = placeOf(field, index)
+  const { written, filled, missing } = parts
+  const questions: readonly Question[] = [
+    { of: 'link', type: field.to, id: target, place, code: 'link_not_found', missing: [] },
+    ...parts.questions,
+    ...(there !== null && missing.length > 0
+      ? [{ of: 'stands', target, slot, place, code: null, missing } as const]
+      : []),
+  ]
+  const value = { target, through: written, filled }
+  return { value, missing: there === null ? missing : [], questions }
 }
 
 /** Reads each item; all of them, or the errors of all of them. */
 function each<T, R>(items: readonly T[], read: (item: T, index: number) => Read<R>): Read<R[]> {
   const all = items.map(read)
-  const errors = all.flatMap((one) => (isErrors(one) ? one : []))
-  if (errors.length > 0) return errors
-  const good = all.flatMap((one) => (isErrors(one) ? [] : [one]))
-  return { value: good.map(({ value }) => value), asks: good.flatMap(({ asks }) => asks) }
+  const problems = all.flatMap((one) => (isWrong(one) ? one.problems : []))
+  if (problems.length > 0) return { problems, missing: all.flatMap(({ missing }) => missing) }
+  const good = all.flatMap((one) => (isWrong(one) ? [] : [one]))
+  return {
+    value: good.map(({ value }) => value),
+    missing: good.flatMap(({ missing }) => missing),
+    questions: good.flatMap(({ questions }) => questions),
+  }
 }
 
 /** The places of a list at which a value stands for the second time. */
-const repeated = (values: readonly unknown[]): readonly number[] =>
-  values.flatMap((value, i) => (values.indexOf(value) < i ? [i] : []))
+const repeated = (values: readonly unknown[]): readonly number[] => {
+  const seen = new Set<unknown>()
+  return values.flatMap((value, i) => (seen.size === seen.add(value).size ? [i] : []))
+}
 
-/** A record is linked once, unless each link says something of its own or has a place of its own. */
-const mayRepeat = ({ through, slots }: LinkField): boolean => through.size > 0 || slots
+/** A record is linked once, unless each link says something of its own. */
+const mayRepeat = ({ through }: LinkField): boolean => through.size > 0
+
+/** Whether the links that stand leave room for these, and whether one of them is among those. */
+function fitQuestions({ field, now }: LinkRequest, brings: number): readonly Question[] {
+  if (now === null || brings === 0) return []
+  const asked = { place: { path: field.path }, missing: [] }
+  return [
+    ...(field.max === null
+      ? []
+      : [{ of: 'max', max: field.max, code: 'too_many', ...asked } as const]),
+    ...(mayRepeat(field) ? [] : [{ of: 'once', code: 'duplicate', ...asked } as const]),
+  ]
+}
 
 function readEntries(
   request: LinkRequest,
   raw: readonly unknown[],
   isNew: boolean,
 ): Read<LinkEntry[]> {
-  const { field } = request
+  const { field, now } = request
   const ids = raw.map((one) => (isObject(one) ? rowId(one['id']) : null))
-  const read = each(raw, (one, i) => {
-    if (!hasOnly(one, 'id', 'through')) return [linkError(request, 'link_malformed', i)]
-    const nth = ids.slice(0, i).filter((id) => id === ids[i]).length
-    return readEntry(request, one, isNew, i, nth)
+  const visible = Map.groupBy(now?.values() ?? [], ({ target }) => target)
+  const met = new Map<string | null, number>()
+  const read = each(raw, (one, index) => {
+    if (!hasOnly(one, 'id', 'through')) return bad(linkError(request, 'link_malformed', index))
+    const target = ids[index] ?? null
+    // the n-th link to a record in the request is the n-th one that stands
+    const nth = met.get(target) ?? 0
+    met.set(target, nth + 1)
+    return readEntry(request, one, {
+      index,
+      there: isNew ? null : visible.get(target ?? '')?.[nth],
+    })
   })
-  if (isErrors(read)) return read
-  if (field.max !== null && raw.length > field.max) return [linkError(request, 'too_many')]
+  if (isWrong(read)) return read
+  if (field.max !== null && raw.length > field.max) return bad(linkError(request, 'too_many'))
   const twice = mayRepeat(field) ? [] : repeated(read.value.map(({ target }) => target))
-  return twice.length > 0 ? twice.map((i) => linkError(request, 'duplicate', i)) : read
+  if (twice.length > 0) return bad(...twice.map((i) => linkError(request, 'duplicate', i)))
+  return { ...read, questions: [...read.questions, ...fitQuestions(request, raw.length)] }
 }
 
 function readSlots(request: LinkRequest, raw: readonly unknown[]): Read<LinkChange> {
   const { field, now } = request
   const read = each(raw, (one, i): Read<{ slot: number; to: LinkEntry | null }> => {
     if (!hasOnly(one, 'slot', 'id', 'through') || !Number.isInteger(one['slot']))
-      return [linkError(request, 'link_malformed', i)]
+      return bad(linkError(request, 'link_malformed', i))
     const slot = one['slot'] as number
-    if (slot < 0 || slot >= (field.max ?? 0)) return [linkError(request, 'slot_out_of_range', i)]
+    if (slot < 0 || slot >= (field.max ?? 0)) return bad(linkError(request, 'slot_out_of_range', i))
     if (one['id'] === null)
       return Object.hasOwn(one, 'through')
-        ? [linkError(request, 'link_malformed', i)]
-        : { value: { slot, to: null }, asks: [] }
-    const entry = readEntry(request, one, now === null, i)
-    return isErrors(entry) ? entry : { value: { slot, to: entry.value }, asks: entry.asks }
+        ? bad(linkError(request, 'link_malformed', i))
+        : plain({ slot, to: null })
+    const target = rowId(one['id'])
+    const there = [...(now?.values() ?? [])].find(
+      (link) => link.position === slot && link.target === target,
+    )
+    const entry = readEntry(request, one, { index: i, there: now === null ? null : there, slot })
+    return mapped(entry, (to) => ({ slot, to }))
   })
-  if (isErrors(read)) return read
+  if (isWrong(read)) return read
   const twice = repeated(read.value.map(({ slot }) => slot))
-  if (twice.length > 0) return twice.map((i) => linkError(request, 'duplicate', i))
-  return { value: { form: 'slots', set: read.value }, asks: read.asks }
+  if (twice.length > 0) return bad(...twice.map((i) => linkError(request, 'duplicate', i)))
+  return { ...read, value: { form: 'slots', set: read.value } }
 }
 
 /** Undefined: it is not a place. */
@@ -209,24 +251,24 @@ function positionOf(raw: Json): number | null | undefined {
 }
 
 function readUpdate(request: LinkRequest, raw: unknown): Read<LinkUpdate> {
-  const wrong = [linkError(request, 'link_malformed')]
+  const wrong = bad(linkError(request, 'link_malformed'))
   if (!hasOnly(raw, 'link', 'position', 'through')) return wrong
   const [link, position] = [rowId(raw['link']), positionOf(raw)]
   if (link === null || position === undefined) return wrong
   const now = request.now?.get(link)
-  if (now === undefined) return [linkError(request, 'link_not_found', link)]
+  if (now === undefined) return bad(linkError(request, 'link_not_found', link))
   const parts = readThrough(request, raw['through'], { now: now.through }, link)
   if (parts === null) return wrong
-  const errors = [...parts.errors, ...request.required(parts.missing)]
-  if (errors.length > 0) return errors
-  return { value: { link, position, through: parts.written }, asks: parts.asks }
+  if (parts.problems.length > 0) return { problems: parts.problems, missing: parts.missing }
+  const { written: through, missing, questions } = parts
+  return { value: { link, position, through }, missing, questions }
 }
 
 function readRemoved(request: LinkRequest, raw: unknown): Read<string> {
   const link = rowId(raw)
-  if (link === null) return [linkError(request, 'link_malformed')]
+  if (link === null) return bad(linkError(request, 'link_malformed'))
   const there = request.now?.has(link) === true
-  return there ? { value: link, asks: [] } : [linkError(request, 'link_not_found', link)]
+  return there ? plain(link) : bad(linkError(request, 'link_not_found', link))
 }
 
 const withoutPosition = (raw: unknown): unknown =>
@@ -236,25 +278,27 @@ const withoutPosition = (raw: unknown): unknown =>
 
 function readEdit(request: LinkRequest, raw: Json): Read<LinkChange> {
   const [add = [], remove = [], update = []] = [raw['add'], raw['remove'], raw['update']]
-  if (![add, remove, update].every(Array.isArray)) return [linkError(request, 'link_malformed')]
+  if (![add, remove, update].every(Array.isArray)) return bad(linkError(request, 'link_malformed'))
   const adding = add as readonly unknown[]
   const places = adding.map((one) => (isObject(one) ? positionOf(one) : null))
   const unplaced = places.flatMap((p, i) => (p === undefined ? [i] : []))
   const added = readEntries(request, adding.map(withoutPosition), true)
   const removed = each(remove as readonly unknown[], (one) => readRemoved(request, one))
   const updated = each(update as readonly unknown[], (one) => readUpdate(request, one))
-  const errors = [
+  const problems = [
     ...unplaced.map((i) => linkError(request, 'link_malformed', i)),
-    ...[added, removed, updated].flatMap((read) => (isErrors(read) ? read : [])),
+    ...[added, removed, updated].flatMap((read) => (isWrong(read) ? read.problems : [])),
   ]
-  if (errors.length > 0 || isErrors(added) || isErrors(removed) || isErrors(updated)) return errors
+  if (problems.length > 0 || isWrong(added) || isWrong(removed) || isWrong(updated))
+    return { problems, missing: [added, removed, updated].flatMap(({ missing }) => missing) }
   // one link is named once: taken away and changed at the same time says two things
   const named = [...removed.value, ...updated.value.map(({ link }) => link)]
-  if (repeated(named).length > 0) return [linkError(request, 'duplicate')]
+  if (repeated(named).length > 0) return bad(linkError(request, 'duplicate'))
   const placed = added.value.map((entry, i) => ({ ...entry, position: places[i] ?? null }))
   return {
     value: { form: 'edit', add: placed, remove: removed.value, update: updated.value },
-    asks: [...added.asks, ...updated.asks],
+    missing: [...added.missing, ...updated.missing],
+    questions: [...added.questions, ...updated.questions],
   }
 }
 
@@ -264,15 +308,15 @@ const countOf = (raw: Json): number =>
 
 function readForm(request: LinkRequest, raw: unknown): Read<LinkChange> {
   const { field, now } = request
-  const wrong = [linkError(request, 'link_malformed')]
+  const wrong = bad(linkError(request, 'link_malformed'))
   if (!field.many) {
-    if (raw === null) return { value: { form: 'one', to: null }, asks: [] }
+    if (raw === null) return plain({ form: 'one', to: null })
     if (!hasOnly(raw, 'id', 'through')) return wrong
-    const entry = readEntry(request, raw, now === null)
-    return isErrors(entry) ? entry : { value: { form: 'one', to: entry.value }, asks: entry.asks }
+    const entry = readEntry(request, raw, { there: now === null ? null : undefined })
+    return mapped(entry, (to) => ({ form: 'one', to }))
   }
   if (!isObject(raw) || Object.keys(raw).length === 0) return wrong
-  if (countOf(raw) > LIMITS.links) return [linkError(request, 'too_many')]
+  if (countOf(raw) > LIMITS.links) return bad(linkError(request, 'too_many'))
   if (field.slots) {
     const set = hasOnly(raw, 'set') ? raw['set'] : undefined
     return Array.isArray(set) ? readSlots(request, set as readonly unknown[]) : wrong
@@ -280,22 +324,51 @@ function readForm(request: LinkRequest, raw: unknown): Read<LinkChange> {
   if (hasOnly(raw, 'replace')) {
     if (!Array.isArray(raw['replace'])) return wrong
     const read = readEntries(request, raw['replace'] as readonly unknown[], now === null)
-    return isErrors(read) ? read : { value: { form: 'replace', to: read.value }, asks: read.asks }
+    return mapped(read, (to) => ({ form: 'replace', to }))
   }
   return hasOnly(raw, 'add', 'remove', 'update') ? readEdit(request, raw) : wrong
 }
 
-export function checkLinks(request: LinkRequest, raw: unknown): CheckedLinks {
-  const read = readForm(request, raw)
-  return isErrors(read)
-    ? { errors: read, asks: [], change: null }
-    : { errors: [], asks: read.asks, change: read.value }
-}
-
-/** Whether the change surely leaves a new record without a link. */
-export function linksNothing(change: LinkChange): boolean {
+/** Whether the change puts no link on the record. */
+function bringsNone(change: LinkChange): boolean {
   if (change.form === 'one') return change.to === null
   if (change.form === 'replace') return change.to.length === 0
   if (change.form === 'edit') return change.add.length === 0
   return change.set.every(({ to }) => to === null)
+}
+
+/** Whether a link that stands goes. */
+const takesSome = (change: LinkChange): boolean =>
+  change.form === 'replace' ||
+  (change.form === 'edit' && change.remove.length > 0) ||
+  (change.form === 'slots' && change.set.some(({ to }) => to === null))
+
+/** A required field that is left without a link, or may be: hidden links are only known to the writer. */
+function emptied({ field, sees, now }: LinkRequest, change: LinkChange): Good<LinkChange> {
+  if (!field.required || !bringsNone(change)) return plain(change)
+  const missing = [missingField(field, {}, sees)]
+  if (now === null || change.form === 'one') return { ...plain(change), missing }
+  const place = { path: field.path }
+  const questions = takesSome(change) ? [{ of: 'kept', place, code: null, missing } as const] : []
+  return { ...plain(change), questions }
+}
+
+export function checkLinks(request: LinkRequest, raw: unknown): CheckedLinks {
+  const read = readForm(request, raw)
+  if (isWrong(read)) return { ...read, questions: [], change: null }
+  const left = emptied(request, read.value)
+  return {
+    problems: [],
+    missing: [...read.missing, ...left.missing],
+    questions: [...read.questions, ...left.questions],
+    change: read.value,
+  }
+}
+
+/** The records a change puts on the field. */
+export function targetsOf(change: LinkChange): readonly string[] {
+  if (change.form === 'one') return change.to === null ? [] : [change.to.target]
+  if (change.form === 'replace') return change.to.map(({ target }) => target)
+  if (change.form === 'edit') return change.add.map(({ target }) => target)
+  return change.set.flatMap(({ to }) => (to === null ? [] : [to.target]))
 }

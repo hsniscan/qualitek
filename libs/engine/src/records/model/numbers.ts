@@ -2,16 +2,15 @@
 import type { FieldCode } from './errors.ts'
 import { LIMITS } from './limits.ts'
 
-/** The digits of a number, in the shortest form that reads back as the same number, without an exponent. */
+/**
+ * The digits of a number, in the shortest form that reads back as the same number, without an exponent. Only a very
+ * small number is written with one: the large ones that are, are over the limit.
+ */
 export function plainNumber(value: number): string {
-  const [digits = '', power] = String(value).split('e')
+  const [digits = '', power] = String(value).split('e-')
   if (power === undefined) return digits
   const sign = value < 0 ? '-' : ''
-  const [whole = '', part = ''] = digits.replace('-', '').split('.')
-  const point = whole.length + Number(power)
-  const all = whole + part
-  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${all}`
-  return `${sign}${all.slice(0, point).padEnd(point, '0')}${all.length > point ? `.${all.slice(point)}` : ''}`
+  return `${sign}0.${'0'.repeat(Number(power) - 1)}${digits.replace(/[-.]/gu, '')}`
 }
 
 export const decimalsOf = (value: number): number => plainNumber(value).split('.')[1]?.length ?? 0

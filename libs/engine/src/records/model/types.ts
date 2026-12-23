@@ -81,9 +81,19 @@ export type ValueField =
   | FileField
   | RangeField
 
-/** What a filter may compare a value with; null: nothing. */
+/** What a condition or a filter compares a value as; null: it only asks whether there is one. */
 export type ReadAs =
-  'text' | 'number' | 'date' | 'datetime' | 'boolean' | 'choice' | 'party' | 'user' | 'any' | null
+  | 'link'
+  | 'text'
+  | 'number'
+  | 'date'
+  | 'datetime'
+  | 'boolean'
+  | 'choice'
+  | 'party'
+  | 'user'
+  | 'any'
+  | null
 
 /** A field no request writes. */
 export interface ClosedField extends FieldBase {
@@ -118,15 +128,21 @@ export interface LinkField extends FieldBase {
 
 export interface TableField extends FieldBase {
   readonly type: 'table'
-  /** The options that are its rows, in order; null: rows are added freely. */
-  readonly rows: readonly string[] | null
+  /** The options that are its rows -> whether one can still begin, in the order of the list; null: added freely. */
+  readonly rows: ReadonlyMap<string, boolean> | null
   readonly columns: PartFields
 }
 
 export interface GroupField extends FieldBase {
   readonly type: 'group'
-  /** The fields of each item: not every one has all of them. */
-  readonly items: ReadonlyMap<string, PartFields>
+  readonly items: ReadonlyMap<string, GroupItem>
+}
+
+export interface GroupItem {
+  /** False: the option is out of use, and only a record that has values in it keeps the item. */
+  readonly active: boolean
+  /** Not every item has all the fields of the group. */
+  readonly fields: PartFields
 }
 
 export type RecordField = ValueField | ClosedField | LinkField | TableField | GroupField
@@ -137,6 +153,8 @@ export interface KeyPart {
   readonly as: 'value' | 'party' | 'link'
   /** Of a link: the part before it that its target's key may begin with again; null: none can. */
   readonly repeats: number | null
+  /** How many empty parts stand for no link: as many as a target gives, so that the parts after it keep their place. */
+  readonly empties: number
 }
 
 /** Why records of a type cannot be written with this definition; reading goes on. */
@@ -152,6 +170,8 @@ export type NotReady =
   | 'key_cycle'
   /** The key goes through a link to a type that has none, or whose own is not ready. */
   | 'key_target'
+  /** Two different records could get one key: its links give now more parts, now fewer. */
+  | 'key_ambiguous'
 
 /** For the log of the server: names of the definition, never a value of a record. */
 export interface RecordProblem {

@@ -4,27 +4,42 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { get } from '@qualitek/definition/json'
-import { askOf } from './asks.ts'
-import type { Ask } from './asks.ts'
+import type { Condition } from './condition.ts'
 import { errorAt, nameTold } from './errors.ts'
-import type { FieldError, Place } from './errors.ts'
-import type { PartField, PartFields, ValueField } from './types.ts'
+import type { Place, Problem } from './errors.ts'
+import { askOf } from './questions.ts'
+import type { Question } from './questions.ts'
+import type { PartField, PartFields, RecordField } from './types.ts'
 import { checkValue } from './values.ts'
 
 /** A required field that ends up without a value; whether it is asked for is decided with the whole record. */
 export interface Missing {
   readonly place: Place
-  readonly field: ValueField
+  readonly when: Condition | null
+  /** Files cannot be sent yet: a warning, not an error. */
+  readonly isFile: boolean
+  readonly unseen: boolean
 }
 
+export const missingField = (
+  field: RecordField,
+  at: Omit<Place, 'path'>,
+  sees: (path: string) => boolean,
+): Missing => ({
+  place: { path: field.path, ...at },
+  when: field.visibleWhen,
+  isFile: field.type === 'file',
+  unseen: !sees(field.path),
+})
+
 export interface Parts {
-  readonly errors: readonly FieldError[]
+  readonly problems: readonly Problem[]
   /** What the request says; null empties the field. */
   readonly written: Readonly<Record<string, JsonValue | null>>
   /** Defaults the engine adds; never beside a value of the request. */
   readonly filled: JsonObject
   readonly missing: readonly Missing[]
-  readonly asks: readonly Ask[]
+  readonly questions: readonly Question[]
 }
 
 export interface PartsPlace {
@@ -36,7 +51,8 @@ export interface PartsPlace {
 }
 
 type One =
-  { readonly error: FieldError } | { readonly value: JsonValue | null; readonly ask: Ask | null }
+  | { readonly problem: Problem }
+  | { readonly value: JsonValue | null; readonly question: Question | null }
 
 /** First whether there is such a field for this person, then whether anybody writes it, then its value. */
 function readOne(
@@ -46,21 +62,12 @@ function readOne(
 ): One {
   const field: PartField | undefined = fields.get(name)
   const place = { path: field?.path ?? `${prefix}${nameTold(name)}`, ...at }
-  if (field === undefined || !sees(field.path)) return { error: errorAt(place, 'unknown_field') }
-  if (field.type === 'closed') return { error: errorAt(place, field.code) }
+  if (field === undefined || !sees(field.path)) return { problem: errorAt(place, 'unknown_field') }
+  if (field.type === 'closed') return { problem: errorAt(place, field.code) }
   const before = get(standing, name)
   const checked = checkValue(field, raw, before)
-  if ('code' in checked) return { error: errorAt(place, checked.code) }
-  return { value: checked.value, ask: askOf(field, checked.value, before, place) }
-}
-
-/** The fields of a new row that the request leaves out get their default. */
-function presets(fields: PartFields, raw: Readonly<Record<string, unknown>>): JsonObject {
-  const filled = [...fields].flatMap(([name, field]) => {
-    if (field.type === 'closed' || field.preset === null || Object.hasOwn(raw, name)) return []
-    return [[name, field.preset] as const]
-  })
-  return Object.fromEntries(filled)
+  if ('code' in checked) return { problem: errorAt(place, checked.code) }
+  return { value: checked.value, question: askOf(field, checked.value, before, place) }
 }
 
 /**
@@ -74,25 +81,33 @@ export function readParts(
   now: JsonObject | null,
   standing: JsonObject = now ?? {},
 ): Parts {
-  const read = Object.entries(raw).map(
-    (entry) => [entry[0], readOne(place, entry, standing)] as const,
-  )
-  const good = read.flatMap(([name, one]) => ('error' in one ? [] : [[name, one] as const]))
+  const { fields, at, sees } = place
+  const read = Object.entries(raw).map((e) => [e[0], readOne(place, e, standing)] as const)
+  const good = read.flatMap(([name, one]) => ('problem' in one ? [] : [[name, one] as const]))
   const written = Object.fromEntries(good.map(([name, { value }]) => [name, value]))
-  const filled = now === null ? presets(place.fields, raw) : {}
-  const isMissing = (name: string): boolean =>
-    Object.hasOwn(raw, name)
+  // a name the person does not see counts as not named: what follows must not tell that it is one
+  const isNamed = (name: string, { path }: PartField): boolean =>
+    Object.hasOwn(raw, name) && sees(path)
+  const filled = Object.fromEntries(
+    [...fields].flatMap(([name, field]) =>
+      now !== null || field.type === 'closed' || field.preset === null || isNamed(name, field)
+        ? []
+        : [[name, field.preset] as const],
+    ),
+  )
+  const isMissing = (name: string, field: PartField): boolean =>
+    isNamed(name, field)
       ? Object.hasOwn(written, name) && written[name] === null
       : now === null && !Object.hasOwn(filled, name)
   return {
-    errors: read.flatMap(([, one]) => ('error' in one ? [one.error] : [])),
+    problems: read.flatMap(([, one]) => ('problem' in one ? [one.problem] : [])),
     written,
     filled,
-    missing: [...place.fields].flatMap(([name, field]) =>
-      field.type !== 'closed' && field.required && isMissing(name)
-        ? [{ place: { path: field.path, ...place.at }, field }]
+    missing: [...fields].flatMap(([name, field]) =>
+      field.type !== 'closed' && field.required && isMissing(name, field)
+        ? [missingField(field, at, sees)]
         : [],
     ),
-    asks: good.flatMap(([, { ask }]) => (ask === null ? [] : [ask])),
+    questions: good.flatMap(([, { question }]) => (question === null ? [] : [question])),
   }
 }

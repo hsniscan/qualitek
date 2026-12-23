@@ -176,7 +176,10 @@ export interface CompiledField {
   /** Of a link: it is worked out (a rollup) and not stored as links. */
   readonly engineWritten: boolean
   readonly to: string | undefined
-  /** The value is the id of a person or of a party: nobody is given it as it stands (decision 0019 §7). */
+  /**
+   * The value is the id of a person or of a party: nobody is given it as it stands (decision 0019 §7). 'unresolved':
+   * it may be one, and is not given at all.
+   */
   readonly holds: Holds | undefined
   readonly items: ReadonlySet<string>
   readonly inner: ReadonlyMap<string, CompiledField>

@@ -213,6 +213,7 @@ Kabul (taslak):
 - [ ] Seçenek listesine eklenen madde ve alan grubuna eklenen alan da aynı yoldan geçer; kullanılmış seçenek kaldırılınca eski kayıtlardaki değer okunur kalır.
 - [ ] Dolu bir sütun kaldırılınca kayıtlardaki veri silinmez; araya başka tanım değişiklikleri girmiş olsa da sütun arşivden geri getirilir ve değerler yerindedir.
 - [ ] Kaldırılmış alanın kimliği yeni bir alana verilemez.
+- [ ] Tablo düzenlenince anahtarı belirsizleşen tür (`key_ambiguous`, karar 0019 §3) kaydedilmeden önce söylenir.
 - [ ] Doğrulayıcının kabul ettiği her varsayılanla kayıt açılabilir: bugün `settings.` ile başlayan varsayılan doğrulayıcıdan geçer ama türü `type_not_ready` yapar (karar 0019, "Bilinen sınırlar"); ya motor ayarı çözer ya da doğrulayıcı reddeder.
 - [ ] Hiçbir rolün var olan yetkisi değişmez (`accessDiff` ile sınanır); role ya da onay listesine dokunan yama bu yoldan reddedilir.
 - [ ] Paketten gelen, anahtar, zorunlu ya da başka yerde (kural, gösterge, iş akışı, form, rol, içe aktarma) kullanılan alanın kaldırılması denetlenir; izin verilmiyorsa nedeni ve kullanıldığı yer söylenir.

@@ -1,11 +1,12 @@
 /** Reads the values a condition asks for from a record that is being written, as it will be. */
 import { GROUP_ITEM } from '@qualitek/definition'
 import type { JsonObject, JsonValue } from '@qualitek/definition'
-import { get, isObject } from '@qualitek/definition/json'
-import type { FieldError } from './errors.ts'
+import { get } from '@qualitek/definition/json'
+import type { Problem } from './errors.ts'
 import { UNKNOWN } from './evaluate.ts'
 import type { ReadValue } from './evaluate.ts'
-import { rowId } from './ids.ts'
+import { targetsOf } from './links.ts'
+import type { LinkChange } from './links.ts'
 import { ownField } from './paths.ts'
 import type { LinkField, RecordModel } from './types.ts'
 
@@ -13,38 +14,30 @@ export interface RecordAsWritten {
   readonly model: RecordModel
   /** `data` after the write. */
   readonly data: JsonObject
-  readonly raw: Readonly<Record<string, unknown>>
+  /** The links the request writes, by field; null: something is wrong with them. */
+  readonly links: ReadonlyMap<string, LinkChange | null>
   readonly isNew: boolean
   /** What was refused: such a value is not known. */
-  readonly wrong: readonly FieldError[]
-}
-
-/** The records a link value of a request names, whatever its form. */
-function targets(raw: unknown): readonly JsonValue[] {
-  if (!isObject(raw)) return []
-  const lists = Object.values(raw).flatMap((list) =>
-    Array.isArray(list) ? (list as unknown[]) : [],
-  )
-  return [raw, ...lists].flatMap((one) => {
-    const id = isObject(one) ? rowId(one['id']) : null
-    return id === null ? [] : [id]
-  })
+  readonly wrong: readonly Problem[]
+  /** The party field of a new record that may still be filled in. */
+  readonly awaited: string | null
 }
 
 /** Of a record that is there only the only link of a field is known, and only when the request writes it. */
 function linkValue(
-  { raw, isNew }: RecordAsWritten,
+  { links, isNew }: RecordAsWritten,
   name: string,
   { many }: LinkField,
 ): JsonValue | undefined | typeof UNKNOWN {
-  if (!Object.hasOwn(raw, name)) return isNew ? undefined : UNKNOWN
-  if (many) return isNew ? targets(raw[name]) : UNKNOWN
-  return targets(raw[name])[0]
+  const change = links.get(name)
+  if (change === undefined) return isNew ? undefined : UNKNOWN
+  if (change === null || (many && !isNew)) return UNKNOWN
+  return many ? targetsOf(change) : targetsOf(change)[0]
 }
 
 /** `item`: the item of the group the condition stands in. */
 export function recordReader(record: RecordAsWritten): (item: string | null) => ReadValue {
-  const { model, data, wrong } = record
+  const { model, data, wrong, awaited } = record
   const isWrong = (path: string, item: string | null): boolean =>
     wrong.some((e) => e.path === path && (e.item ?? null) === item)
   return (current) => (asked) => {
@@ -52,7 +45,7 @@ export function recordReader(record: RecordAsWritten): (item: string | null) => 
     const found = ownField(model, path)
     if (found === null || found.index !== null) return UNKNOWN
     const { field, item } = found
-    if (isWrong(field.path, item)) return UNKNOWN
+    if (field.path === awaited || isWrong(field.path, item)) return UNKNOWN
     if (field.type === 'closed' || field.type === 'table' || field.type === 'group') return UNKNOWN
     if (field.type === 'link') return linkValue(record, field.path, field)
     const [head = '', part = ''] = field.path.split('.')

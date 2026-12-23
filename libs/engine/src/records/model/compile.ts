@@ -5,10 +5,11 @@
 import { accessModel } from '@qualitek/definition'
 import type { AccessModel, AccessRecordType, JsonObject, JsonValue } from '@qualitek/definition'
 import { get, keys, obj, strings } from '@qualitek/definition/json'
-import { compileField, compilePart, defsOf } from './compile-field.ts'
+import { compileField, compilePart, defsOf, optionsOf } from './compile-field.ts'
 import type { FieldContext, FieldProblem } from './compile-field.ts'
 import { compileKeys } from './compile-key.ts'
 import { deepClosed, frozenMap } from './frozen.ts'
+import { pathTypes } from './read-as.ts'
 import type {
   CompiledRecords,
   GroupField,
@@ -30,15 +31,20 @@ interface FieldsRead {
   readonly problems: readonly FieldProblem[]
 }
 
+interface TypeContext extends FieldContext {
+  /** `asOf` for a condition that stands in this group. */
+  readonly asOfIn: (group: string) => FieldContext['asOf']
+}
+
 /** The fields each item of a group has: `only_for` leaves some out. */
 function groupField(
-  ctx: FieldContext,
+  ctx: TypeContext,
   { access, def }: TypeSource,
   group: string,
 ): { readonly field: GroupField; readonly problems: readonly FieldProblem[] } {
   const own = access.fields.get(group)
   const defs = defsOf(get(get(def, 'field_groups'), group), 'fields')
-  const within = { ...ctx, siblings: new Set(Object.keys(defs)) }
+  const within = { ...ctx, asOf: ctx.asOfIn(group), siblings: new Set(Object.keys(defs)) }
   const parts = [...(own?.inner ?? [])].map(([name, part]) => {
     const onlyFor = strings(get(defs[name], 'only_for'))
     return { name, onlyFor, ...compilePart(within, part, defs[name]) }
@@ -49,7 +55,11 @@ function groupField(
         .filter(({ onlyFor }) => onlyFor.length === 0 || onlyFor.includes(item))
         .map(({ name, field }) => [name, field] as const),
     )
-  const items = [...(own?.items ?? [])].map((item) => [item, fieldsOf(item)] as const)
+  const over = get(get(get(def, 'field_groups'), group), 'repeat_over')
+  const list = typeof over === 'string' ? get(ctx.optionLists, over) : undefined
+  const items = optionsOf(list).map(
+    ([item, active]) => [item, { active, fields: fieldsOf(item) }] as const,
+  )
   return {
     field: {
       type: 'group',
@@ -62,7 +72,7 @@ function groupField(
   }
 }
 
-function fieldsOf(ctx: FieldContext, source: TypeSource): FieldsRead {
+function fieldsOf(ctx: TypeContext, source: TypeSource): FieldsRead {
   const defs = defsOf(source.def, 'fields')
   const made = [...source.access.fields].map(([name, access]) => {
     const one =
@@ -119,10 +129,11 @@ export function compileRecords(
     siblings: null,
     inContainer: false,
   }
-  const read = types.map((type) => ({
-    ...type,
-    ...fieldsOf({ ...shared, key: type.access.key }, type),
-  }))
+  const asOf = pathTypes(definition, model)
+  const read = types.map((type) => {
+    const own = { asOf: asOf(type.id, null), asOfIn: (group: string) => asOf(type.id, group) }
+    return { ...type, ...fieldsOf({ ...shared, ...own, key: type.access.key }, type) }
+  })
   const compiled = compileKeys(
     new Map(read.map(({ id, access, fields }) => [id, { id, keyFields: access.key, fields }])),
   )

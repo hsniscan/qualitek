@@ -5,21 +5,9 @@ import type { JsonValue } from '@qualitek/definition'
 import { buildKey, checkValue, LIMITS, splitKey } from '../../src/index.ts'
 import type { RecordField } from '../../src/index.ts'
 import { create, errorsOf, id, thing, update, valuesOf } from './made-up.ts'
+import { pick, randomFrom } from './random.ts'
+import type { Random } from './random.ts'
 import { VALUE_FIELDS } from './value-cases.ts'
-
-type Random = () => number
-/** Mulberry32: the same numbers on every machine. */
-function randomFrom(seed: number): Random {
-  let state = seed
-  return () => {
-    state = (state + 0x6d2b79f5) | 0
-    let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
-  }
-}
-const pick = <T>(random: Random, list: readonly T[]): T =>
-  list[Math.floor(random() * list.length)] as T
 
 const LETTERS = [
   ...['a', 'B', 'İ', 'ı', 'ş', 'S\u0327', '\u0307', '\u0301', '1', '-', '|', '\\', '@', '/', '😀'],
@@ -154,7 +142,7 @@ describe('a key', () => {
       const parts = [text(random), text(random)].map((part) => part.replace(/\s/gu, ''))
       const [box = '', mark = ''] = parts
       const target = buildKey(
-        { ...thing, key: [{ field: 'mark', as: 'value', repeats: null }] },
+        { ...thing, key: [{ field: 'mark', as: 'value', repeats: null, empties: 1 }] },
         { value: () => box, partyKey: String, targetKey: () => null },
       )
       if (!('key' in target)) continue

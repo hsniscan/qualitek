@@ -30,9 +30,9 @@ export interface KeySource {
   readonly targetKey: (field: string) => string | null
 }
 
-/** Never all of them: every field of a key gives at least one part, and so an empty one keeps its place. */
+/** Not where the rest says nothing: that would look like no link at all. */
 const isHead = (head: readonly string[], parts: readonly string[]): boolean =>
-  head.length < parts.length && head.every((part, i) => part === parts[i])
+  head.every((part, i) => part === parts[i]) && parts.slice(head.length).some((p) => p !== '')
 
 /** By what the value is, not by what its field says: a field may have had another type before. */
 function valuePart(value: JsonValue): string {
@@ -42,10 +42,10 @@ function valuePart(value: JsonValue): string {
 
 /** The parts each key field gives, and which of them are written. */
 function partsOf(model: RecordModel, source: KeySource): readonly (readonly string[])[] {
-  const full = model.key.map(({ field, as }): readonly string[] => {
+  const full = model.key.map(({ field, as, empties }): readonly string[] => {
     if (as === 'link') {
       const key = source.targetKey(field)
-      return key === null ? [''] : splitKey(key)
+      return key === null ? Array.from({ length: empties }, () => '') : splitKey(key)
     }
     const value = source.value(field) ?? null
     if (value === null) return ['']
