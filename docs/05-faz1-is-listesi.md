@@ -113,6 +113,7 @@ Kabul:
 - [ ] (4-1b) Hazır rollerin gördükleri, karar 0020'deki elle yazılmış tablolarla birebir aynıdır; dar kapsamlı her rolün kapsamı tanımlıdır.
 - [ ] (4-1b) Karışık NDT raporunda taşeron dosya alanını görür, öteki taşeronun kaynak ve sonuç kaydını hiçbir cevapta görmez; kendi kaynağı olmayan rapor 404'tür. Muayene firması ve test paketinin sahibi için aynı sınır karar 0020 §5 ve §6'daki gibi sınanır.
 - [ ] (4-1b) Aynı numaralı iki WPS iki firmada açılabilir ve görünen adları firmayı taşır; aynı firmada açılamaz. (Kayıt açma İş 5'te gelir; bu parçada tanım ve anahtar kuralı sınanır.)
+- [ ] (4-1b) Dar rolün adım hakkı `checkStep` ile yalnız kendi işi olan kayıttadır; bağdan okunan kayıtta reddedilir. Görevli dar rolün yalnız okuyabildiği akışların elle listesi paketlerden hesaplananla aynıdır (karar 0020 §7).
 - [ ] (4-1c) Flanşlı ve dişli satırlar hiçbir kaynak ve inç-dia sayımına girmez; fit-up listesinde görünmezler; tork alanları yalnız flanşta çıkar.
 - [x] (4-4c, İş 5'ten önce) Dört ayrı kişi aralıksız yazarken (her yazma 200 ms) üye çıkarma en çok 3 denemede ve 15 saniyede biter.
 - [x] (4-4c, İş 5'ten önce) Kilitli projeye gelen yazmalar başka firmanın okumalarını düşürmez.
@@ -183,6 +184,7 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] Excel'den kopyalanan çok hücreli blok yapıştırılır; tablodan Excel'e kopyalanır.
 - [ ] Tablonun altına çok satır yapıştırarak toplu yeni kayıt açılır.
 - [ ] Seçili satırlarda bir alana toplu değer atanır; sütunda bul ve değiştir çalışır.
+- [ ] WPS ve PQR'da "Sahibi" boş gelir ve seçilmeden satır açılmaz; toplu eklemede bütün satırlara bir kez seçilebilir. Ana yüklenici seçilince "Bu belgeyi bütün taşeronlar görecek" yazar; var olan belgenin sahibi ana yükleniciye çevrilirken onay istenir (karar 0020 §3).
 - [ ] Hatalı hücre işaretlenir ve kaydedilmez; kilitli hücreler toplu işlemde atlanır ve sayısı bildirilir.
 - [ ] Ctrl+Z son işlemi bütün olarak geri alır.
 - [ ] Anahtar sütunları (`frozen`) yatay kaydırmada en solda sabit kalır.
@@ -228,6 +230,7 @@ Oku: ekran taslakları ("Kayıt detayı").
 Kabul:
 - [ ] Tanıma yeni bir alan eklendiğinde kod değişmeden formda ve detayda görünür.
 - [ ] `visible_when` koşulu sağlanmayan alan gizlenir.
+- [ ] WPS ve PQR'ın sahibi formda ve detayda boş gelir; ana yüklenici seçilince ve sahip ona çevrilirken İş 6'daki uyarı ve onay burada da çıkar.
 - [ ] Geçmişteki her satır doğru kullanıcıyı ve zamanı gösterir.
 
 ## İş 7b: Firma kalıbı
@@ -265,6 +268,7 @@ Oku: `docs/03-tanim-semasi.md` (içe aktarma), `docs/02-gereksinim-listesi.md` (
 - Yükleme kaydı tutulur; yükleme bütün olarak geri alınır.
 - İki satırlı başlık (grup ve sütun adı, birleşik hücre) okunur: aynı sütun adı birden çok grupta geçebilir.
 - Aynı numaralı iki WPS (62. karar): dosyada yalnız numara yazıyorsa ve birden çok görünen WPS uyuyorsa program seçmez; adayları gösterir, kişi kaynağın firmasına göre bir kez seçer ve seçim saklanır (karar 0020 §2). PQR için de öyle.
+- WPS ya da PQR yüklemesinde sahip, dosyada sütunu yoksa bütün satırlar için bir kez seçilir; seçilmeden yazılmaz. Seçilen ana yükleniciyse "Bu belgeleri bütün taşeronlar görecek" onayı istenir. Var olan belgenin sahibini ana yükleniciye çeviren satırlar analiz ekranında ayrıca sayılır (karar 0020 §3).
 - Değer eşlemesi: dosyadaki yazım ("Acc.", "ACC.", "ACCEPTED") seçenekle bir kez eşlenir ve sonraki yüklemeler için saklanır. Yüzdenin 25 ve 0,25 yazımı ayırt edilir; `-` ve `N/A` gibi boş yerine yazılan değerlerin ne sayılacağı sorulur.
 
 Kabul:

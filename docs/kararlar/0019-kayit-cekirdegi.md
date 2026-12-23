@@ -283,7 +283,7 @@ Genel kurallar:
 - En çok 10.000 bağımlı; fazlası `too_many_dependents`. 5.000 bağımlı 0,55 saniye sürdü (§8).
 - Çöpteki bağımlı yeniden hesaplanmaz; geri getirilirken anahtarı baştan hesaplanır.
 
-**Eski anahtar.** Anahtarı değişen **her** kayıt, zincirdekiler dahil, `record_key_history` satırı bırakır; yazılmayan geçmiş sonradan üretilemez. Gösterim ve arama yalnız türde `key_history: true` ise yapılır (`docs/03`). `docs/03` "saklanır" ile `docs/04` "yazılır" arasındaki fark böyle kapanır. Aramada `old_key` kaydın kendisiyle birleştirilir ve olağan süzgeçten geçer; görünmeyen kaydın eski numarası bulunmaz. Eski anahtarın bugün başka kayda ait olması hata değildir, ikisi de döner.
+**Eski anahtar.** Anahtarı değişen **her** kayıt, zincirdekiler dahil, `record_key_history` satırı bırakır; yazılmayan geçmiş sonradan üretilemez. Gösterim ve arama yalnız türde `key_history: true` ise yapılır (`docs/03`). `docs/03` "saklanır" ile `docs/04` "yazılır" arasındaki fark böyle kapanır. Aramada `old_key` kaydın kendisiyle birleştirilir ve olağan süzgeçten geçer; görünmeyen kaydın eski numarası bulunmaz. Eski anahtarın bugün başka kayda ait olması hata değildir, ikisi de döner. **Eski anahtarın firması:** taraf parçası taşıyan eski anahtarda (sahibi düzeltilmiş WPS) dar kişi yalnız kendi firmasının adını görür, ötekinin yerine "başka firma" yazar; tekil okumadaki `previousKeys`, aramanın `oldKey` değeri ve geçmiş aynı işlevden geçer (5-3a, 5-3b, 5-5; karar 0020 §7).
 
 ### 4. Yazma sırası
 
@@ -495,7 +495,7 @@ Yeni yetki kuralı yoktur; katmana, bu işin sorduğu yeni sorular eklenir. Heps
   | `updated_by` | Kaydı en son o kişinin değiştirdiği işlemin `actor_party_id` değeri |
   | Atamayı yapan ve bitiren (`by`) | Geçmişte `item` ile bulunan atama işleminin `actor_party_id` değeri |
   | `user` tipindeki alan (izometriyi yükleyen gibi) | Kişinin son üyelik satırının tarafı, üyelik bitmiş olsa da; satırı yoksa "başka firmadan". Alan bir iş değil bir addır, günü yazılı değildir |
-  | Adım alanlarında gönderen ve onaylayan (Faz 2) | Sorulmaz: herkese adıyla görünür (karar 0014 §9, 14. karar) |
+  | Adım alanlarında gönderen ve onaylayan (Faz 2) | Sorulmaz: herkese adıyla görünür (karar 0014 §9, 14. karar). Dar kişinin yalnız `via` ya da `shared` ile okuduğu kayıtta sorulur: adımı yazan işlemin `actor_party_id` değeri (karar 0020 §7) |
 
 - **Ham kimlik kaçamaz.** `values` alan adlarıyla açık bir nesne olduğu için tip denetimi orada bir şey yakalamaz; denetimde izdüşüm iki kişi kimliğini ham verdi. Bu yüzden izdüşüm `holds` değerine bakar: kişi ve taraf alanlarında çeviriciyi ister, çeviricinin tanımadığı değeri **düşürür**. Markalı tip yalnız `actor` ve `by` gibi sabit yerlerdedir. Geçmişin eski ve yeni değerleri `values` içinde değildir ve ayrı bir işlevde kurulur; onlar da aynı `holds` çeviricisinden geçer, yoksa "yükleyen" alanı değişince ham kimlik oradan çıkardı. Kanarya başka firmanın kişi kimliğini **ve adını** her cevapta arar.
 - **Taraf adları** kayıtta görünür (yazma kutusunda da bütün adlar vardır). Geçmişte dar kişiye başka tarafın adı verilmez: `{ "other": true }` (karar 0014 §9).
