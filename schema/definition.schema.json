@@ -1398,6 +1398,22 @@
       },
       "unevaluatedProperties": false
     },
+    "slot_label": {
+      "description": "The name of one place. With 'group' the heading of its column has two lines, the group over the name; where there is one line both are written ('Root, Welder 1'). The places of a group stand side by side.",
+      "type": "object",
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/label"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "additionalProperties": false
+    },
     "field_link": {
       "$ref": "#/$defs/field_common",
       "required": [
@@ -1417,6 +1433,14 @@
         "slots": {
           "const": true,
           "description": "Ordered places (decision 0019 section 2): 'max' places numbered from 0. field[i] is the record in place i; an empty place stays where it is and one record may stand in several places. Needs many: true and max; only on a link field of the record type itself."
+        },
+        "slot_labels": {
+          "description": "The names of the places in their order, as many as 'max'. Without them a place is called by the name of the field and its number, counted from 1. Needs slots: true.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/slot_label"
+          }
         },
         "through": {
           "description": "fields carried on each link (Tasarım sınavı)",
@@ -2541,7 +2565,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^((day|week|month):)?[a-z][a-z0-9_.]*$|^grouping:[a-z][a-z0-9_]*$"
+            "pattern": "^((day|week|month):)?[a-z][a-z0-9_]*(\\[(0|[1-9][0-9]*)\\])?(\\.[a-z][a-z0-9_]*(\\[(0|[1-9][0-9]*)\\])?)*$|^grouping:[a-z][a-z0-9_]*$"
           }
         },
         "target": {
@@ -2758,8 +2782,9 @@
       }
     },
     "column": {
+      "description": "A field path, a group (group:ndt) or one place of a link with slots (welders[0], welders[0].name). A place is counted from 0 and written without leading zeros.",
       "type": "string",
-      "pattern": "^(group:[a-z][a-z0-9_]*(:[a-z][a-z0-9_]*)?|(\\{method\\}|[a-z][a-z0-9_]*)(\\.[a-z][a-z0-9_]*)*)$"
+      "pattern": "^(group:[a-z][a-z0-9_]*(:[a-z][a-z0-9_]*)?|(\\{method\\}|[a-z][a-z0-9_]*)(\\[(0|[1-9][0-9]*)\\])?(\\.[a-z][a-z0-9_]*(\\[(0|[1-9][0-9]*)\\])?)*)$"
     },
     "view_grid": {
       "$ref": "#/$defs/view_common",
@@ -2825,7 +2850,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^-?[a-z][a-z0-9_.]*$"
+            "pattern": "^-?[a-z][a-z0-9_]*(\\[(0|[1-9][0-9]*)\\])?(\\.[a-z][a-z0-9_]*(\\[(0|[1-9][0-9]*)\\])?)*$"
           }
         },
         "edit": {

@@ -181,6 +181,29 @@ describe('the views of the packages', () => {
     expect(filters.length).toBeGreaterThan(20)
     expect(filters).not.toContain('spool.test_package')
   })
+
+  it('show the places of the welders to a role exactly when it sees the field (5-0b)', () => {
+    const columns = (definition['views'] as Record<string, JsonObject>)['weld_log_grid']?.[
+      'columns'
+    ]
+    const places = (columns as readonly unknown[]).filter(
+      (c): c is string => typeof c === 'string' && c.startsWith('welders['),
+    )
+    expect(places).toHaveLength(4)
+    const open = Object.keys(definition['roles'] as JsonObject).filter((key) => {
+      const access = as(key)
+      const grant = access.record('weld', 'read')
+      const asked = ['welders', ...places].map(
+        (path) => grant !== null && queryPath(access, grant, path) !== null,
+      )
+      expect(new Set(asked).size, key).toBe(1)
+      return asked[0]
+    })
+    // the NDT company sees no welder of a weld (karar 42); the commissioning team no weld
+    const closed = ['ndt_contractor', 'client_commissioning']
+    const all = Object.keys(definition['roles'] as JsonObject)
+    expect(open).toEqual(all.filter((key) => !closed.includes(key)))
+  })
 })
 
 /** The fields a role sees of a record type, without those it always sees: the id, the key and the party fields. */

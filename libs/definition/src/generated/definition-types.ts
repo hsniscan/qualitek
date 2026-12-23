@@ -319,12 +319,20 @@ export type FieldChoice = FieldCommon & {
   readonly many?: boolean
 }
 
+/** The name of one place. With 'group' the heading of its column has two lines, the group over the name; where there is one line both are written ('Root, Welder 1'). The places of a group stand side by side. */
+export type SlotLabel = {
+  readonly group?: Label
+  readonly label: Label
+}
+
 export type FieldLink = FieldCommon & {
   readonly to: Id
   readonly many?: boolean
   readonly max?: number
   /** Ordered places (decision 0019 section 2): 'max' places numbered from 0. field[i] is the record in place i; an empty place stays where it is and one record may stand in several places. Needs many: true and max; only on a link field of the record type itself. */
   readonly slots?: true
+  /** The names of the places in their order, as many as 'max'. Without them a place is called by the name of the field and its number, counted from 1. Needs slots: true. */
+  readonly slot_labels?: readonly SlotLabel[]
   /** fields carried on each link (Tasarım sınavı) */
   readonly through?: Readonly<Record<string, Field>>
 }
@@ -627,6 +635,7 @@ export type ViewCommon = {
   readonly [key: string]: unknown
 }
 
+/** A field path, a group (group:ndt) or one place of a link with slots (welders[0], welders[0].name). A place is counted from 0 and written without leading zeros. */
 export type Column = string
 
 export type ViewGrid = ViewCommon & {

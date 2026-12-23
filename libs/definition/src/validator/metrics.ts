@@ -4,7 +4,7 @@ import { arr, get, has, isString, obj, strings } from '../json/value.ts'
 import type { JsonObject, Maybe } from '../json/value.ts'
 import { checkCondition, checkRecipients, checkSetting } from './conditions.ts'
 import { checkExpression } from './expressions.ts'
-import { tryResolve } from './resolve.ts'
+import { resolveShown, tryResolve } from './resolve.ts'
 import { err } from './state.ts'
 import type { State } from './state.ts'
 
@@ -107,7 +107,7 @@ function checkGroupBy(v: State, w: string, m: JsonObject, rt: string, groupings:
         )
       }
     } else {
-      tryResolve(v, `${w}.group_by`, rt, g.slice(g.indexOf(':') + 1))
+      resolveShown(v, `${w}.group_by`, rt, g.slice(g.indexOf(':') + 1))
     }
   }
 }

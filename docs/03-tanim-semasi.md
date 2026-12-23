@@ -232,7 +232,7 @@ Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visib
 
 **Anahtar ve eski adlar.** `key`, kaydı insanların tanıdığı alanlardır ve proje içinde benzersizdir. Anahtarda firma alanı da olabilir: WPS ve PQR'ın anahtarı numara ile sahibidir (`["wps_no", "owner"]`), bu yüzden iki firmanın belgesi aynı numarayı taşıyabilir ve görünen ad firmayı da yazar ("WPS-001 / firma adı"; karar 0020 §2). Motor ayrıca her kayda değişmeyen bir iç kimlik verir; bağlantılar bu iç kimliğe yapılır. Bu sayede revizyonda bir kaynağın numarası değiştiğinde bağlı NDT raporları ve muayeneler kopmaz. `key_history: true` ise eski anahtar değerleri kayıtta saklanır, ekranda “önceki numaralar” olarak görünür ve arama eski numarayı da bulur (IS-7).
 
-**Alan grubu.** Aynı alanların bir listenin her öğesi için yinelenmesi tek kez tanımlanır. Aşağıdaki tanım, NDT yöntemleri listesindeki her yöntem için altı alan üretir (`rt.requirement_percent`, `pt.report` gibi). Listeye yeni bir yöntem eklemek, o yöntemin altı alanını kendiliğinden ekler. Gereken yüzde kayıtta saklanır; talep, rapor ve sonuç ise NDT talebi ile raporundan toplanan değerlerdir (sonraki bölüm): ilişki yalnız talep ve raporda durur.
+**Alan grubu.** Aynı alanların bir listenin her öğesi için yinelenmesi tek kez tanımlanır. Aşağıdaki tanım, NDT yöntemleri listesindeki her yöntem için altı alan üretir (`rt.requirement_percent`, `pt.report` gibi). Listeye yeni bir yöntem eklemek, o yöntemin altı alanını kendiliğinden ekler. NDT oranı (`requirement_percent`: kaynağın ait olduğu gruptan yüzde kaçına muayene yapılacağı) kayıtta saklanır; talep, rapor ve sonuç ise NDT talebi ile raporundan toplanan değerlerdir (sonraki bölüm): ilişki yalnız talep ve raporda durur.
 
 ```json
 "field_groups": {
@@ -320,7 +320,7 @@ Bağlantı her zaman iki yönlüdür ve toplanan değer bir bağlantı üzerinde
 - Yer sayısı `max`, yerlerin numarası 0 ile `max - 1` arasıdır. `alan[i]` i numaralı yerdeki kayıttır: `welders[0]` birinci sıra, `welders[3]` dördüncü sıradır. Yer boşsa değer de boştur; **boş yer kapanmaz**, sonraki sıradaki onun yerine geçmez.
 - Bir yerde tek kayıt durur; aynı kayıt birden çok yerde durabilir.
 - `slots` olmayan çoklu bağlantıda `alan[i]`, bağlı kayıtların sıradaki i. öğesidir: baştaki çıkarılınca ötekiler öne kayar, aynı kayıt iki kez bağlanamaz (bağın ek alanı yoksa).
-- `alan[i]`; koşulda, süzgeçte, içe aktarma sütununda ve alan yolu yazılan öteki yerlerde kullanılır. Görünümün sütun, bölüm ve sıralama listeleri ile göstergenin kırılımı yer numarası almaz; orada alan bütün olarak yazılır (`welders`).
+- `alan[i]` ve `alan[i].sonrası`; koşulda, süzgeçte ve içe aktarma sütununda her çoklu bağlantıda yazılır. **Gösterilen, sıralanan ve kırılım yapılan yerde** (aşağıdaki "Tek yerin gösterilmesi") yalnız `slots` taşıyan alanda yazılır.
 - `shares` ve `each` yerlere değil bağlı kayıtlara bakar.
 
 Doğrulayıcının kuralları (iki dilde aynı):
@@ -331,6 +331,47 @@ Doğrulayıcının kuralları (iki dilde aynı):
 | Yalnız kayıt türünün kendi bağlantı alanında (eklenen alan dahil) yazılır; alan grubunun, tablonun ve `through` parçasının içinde yazılamaz | Oradaki alanın yerini gösteren bir yol yazılamaz |
 | Yalnız `true` yazılır | Yeri olmayan alan özelliği hiç taşımaz |
 | `alan[i]` içinde `i`, `max` değerinden küçüktür | Olmayan yer |
+| Alan grubunun öğesi ve `children` yer numarası almaz (`rt[0].result`) | Orada sayılacak bağlantı yoktur |
+| `slot_labels` yalnız `slots` ile yazılır, sayısı `max` kadardır, iki yer aynı adı taşımaz | Adsız ya da ayırt edilemeyen yer |
+| `slot_labels` içinde aynı `group` yan yana durur | Araya başka yer girince başlık bölünürdü |
+
+**Yerlerin adları.** `slot_labels`, her yerin adını sırasıyla verir. `group` isteğe bağlıdır ve başlığı iki katlı yapar:
+
+```json
+"welders": {
+  "type": "link", "to": "welder", "many": true, "max": 4, "slots": true,
+  "slot_labels": [
+    { "group": { "tr": "Kök", "en": "Root" },  "label": { "tr": "1. kaynakçı", "en": "Welder 1" } },
+    { "group": { "tr": "Kök", "en": "Root" },  "label": { "tr": "2. kaynakçı", "en": "Welder 2" } },
+    { "group": { "tr": "Kapak", "en": "Cap" }, "label": { "tr": "1. kaynakçı", "en": "Welder 1" } },
+    { "group": { "tr": "Kapak", "en": "Cap" }, "label": { "tr": "2. kaynakçı", "en": "Welder 2" } }
+  ]
+}
+```
+
+- Hiç yazılmazsa yerin adı, alanın adı ve birden başlayan numaradır ("Kaynakçılar 1").
+- Tek satırlık yerde (form alanı, süzgeç, Excel başlığı, geçmiş, ekran okuyucu) birleşik ad yazılır: "Kök, 1. kaynakçı". Birleştirmeyi yalnız `placeNames` yapar (`libs/definition/src/place-names.ts`); üst başlığı, alt başlığı ve birleşik adı o verir.
+- Adlar alanındır, görünümde yinelenmez: sütun tanımında yalnız `welders[0]` yazar, tablo başlığı ve grubu alandan okur.
+- **Üst başlık yalnız yan yana duran sütunları kaplar:** aynı alanın, aynı grubun, tabloda birbirini izleyen sütunları. Aralarına başka bir sütun girerse, biri dondurulup öteki kalırsa ya da kişi sütunun yerini değiştirirse üst başlık her parçanın üstünde yeniden yazılır; araya giren sütunun üstüne uzamaz. İki ayrı alanın aynı adlı grupları birleşmez.
+- Bağlantının ötesinden okunan sütun (`welders[0].welder_no`) da yerin adını taşır. Bir görünümde aynı yerin birden çok sütunu varsa her birine okunan alanın adı eklenir ("1. kaynakçı, Ad soyad").
+
+**Tek yerin gösterilmesi.** `alan[i]` ve `alan[i].sonrası` şuralarda yazılır:
+
+| Yer | Not |
+| --- | --- |
+| Tablonun `columns`, `frozen` ve `sort` listesi | `frozen` içindeki sütun `columns` içinde aynı yazımla durur |
+| Formun ve ayrıntının bölümleri, ayrıntının `header` listesi | |
+| Sıra bekleyen listenin `columns` ve `editable` listesi | |
+| Matrisin satırı, sütunu ve hücresi | |
+| Şablon tablosunun `columns` listesi | |
+| Göstergenin `group_by` listesi | Pano da aynı yazımı kullanır |
+
+- **Yalnız `slots` taşıyan alanda.** Sırasız bağlantıda `alan[i]` kalanların i. öğesidir: baştaki çıkarılınca "birinci" başlığının altında ikinci kişi görünürdü.
+- **Yazılan listede her yer bir kez durur:** tablonun sütunlarında, formun bütün bölümlerinde ve `editable` listesinde aynı yer iki kez ya da hem alanın bütünü (`welders`) hem bir yeri (`welders[1]`) yazılamaz; aynı değer iki kutudan girilirdi. Bağlantının ötesinden okunan sütun (`welders[1].name`) girilmez, bu kurala girmez.
+- Numara baştaki sıfırsız yazılır (`welders[0]`, `welders[00]` değil).
+- `welders` ile kırılım kaynağı kişi başına böler; `welders[0]` ile kırılım yalnız o yerdeki kişiye göre. İkisi ayrı sorudur ve ikincisinin toplamı, kaynağı bir kez sayar.
+- **Yetki alanın bütünündedir.** Rolün alan listeleri yer numarası almaz. Sütun, sıralama, süzgeç ve kırılım sorulurken numara atılır ve alanın kendisi sorulur: `welders` gizliyse dört yer de, `welder` türünün bir alanı kapalıysa o alanı okuyan dört sütun da yoktur.
+- Yerdeki kayıt kişiye görünmüyorsa hücrede "yetkiniz yok" yazar, boş görünmez. Süzgeçte, sıralamada ve kırılımda o yer boş sayılır; "Kök, 1. kaynakçı boş" süzgeci bu satırları da getirir. Öteki bağlantılardaki kuralla aynıdır.
 
 Kayıt girilmiş bir alana `slots` sonradan eklenemez ve çıkarılamaz: girilmiş bağların sırası başka anlama gelirdi. Doğrulayıcı tek bir tanıma baktığı için bunu göremez; tanımı değiştiren iş (İş 6b) engeller.
 
@@ -539,7 +580,7 @@ Gösterge, adı olan ve tek yerde tanımlanan bir hesaptır. Panolar, raporlar, 
 | `where` | Hesaba giren kayıtlar |
 | Ölçüm | `count`, `sum`, `avg`, `count_distinct`, `ratio` ya da kayıt türünün bir ölçüsü (`measure: "inch_dia"`). `count_distinct` bir alanın farklı dolu değerlerini sayar; oranın payı ya da paydası da olabilir. Kaynakçı başına günlük ortalama inch-dia (PR-1): `"ratio": { "num": { "measure": "inch_dia" }, "den": { "count_distinct": "weld_date" } }`, `welders` kırılımıyla |
 | `variants` | Koşula göre farklı hesap. Yukarıda büyük çaplar boy, küçük çaplar adet üzerinden hesaplanır ve eşik ayardan gelir (RR-1) |
-| `group_by` | İzin verilen kırılımlar: alan, bağlı kayıt ya da zaman dilimi (`day`, `week`, `month`) |
+| `group_by` | İzin verilen kırılımlar: alan, bağlı kayıt, sıralı bağın tek yeri (`welders[0]`) ya da zaman dilimi (`day`, `week`, `month`) |
 | `target` | Hedef değer ya da eşik; aşılınca renk ve bildirim |
 
 **Bekleyen iş de bir göstergedir.** NDT bekleyen işi, gereken adet ile raporlanan adedin farkıdır ve iki göstergenin birleşimi olarak yazılır. Hangi kaynakların süreç yüzdesine sayılacağı `where` koşuluyla belirlenir; kaynakçının ilk üretim kaynakları ve ceza kaynakları böyle dışarıda bırakılır (ND-3, ND-4).
@@ -580,6 +621,8 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
 ```
 
 **Dondurulan sütunlar.** `frozen` bir sütun listesidir. Listedeki her öğe `columns` içinde bulunmak zorundadır; motor bu sütunları listedeki sırayla en solda çizer ve yatay kaydırmada sabit tutar. Varsayılan kural: bir tablonun dondurulan sütunları kayıt türünün `key` alanlarıdır; kaydın anahtarı her zaman görünür kalır.
+
+**Sıralı bağın yerleri.** `welders[0]` tek bir yerin sütunudur; başlığı iki katlı olabilir ("Kök" altında "1. kaynakçı"). Kurallar "Sıralı yer" başlığındadır.
 
 **Alan grubu sütunu.** Sütun listesinde bir alan grubu iki biçimde yazılır:
 

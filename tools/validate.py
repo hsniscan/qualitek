@@ -44,6 +44,12 @@ BUILTIN_RECORD_TYPES = {  # engine-provided record types (decision: step events 
         "actor": {"type": "user"}, "submitted_by": {"type": "user"}, "at": {"type": "datetime"},
         "reason": {"type": "text"}, "photo": {"type": "photo"}, "party": {"type": "party"}}},
 }
+def repeated(texts):
+    """Every text that stands in the list more than once, each of them once."""
+    return [t for t in dict.fromkeys(texts) if t is not None and texts.count(t) > 1]
+
+
+PLACE = re.compile(r"[^.\[]+\[\d+\]")  # one place of a field of the record itself; past the link it is only read
 OPS = ["is", "is_not", "in", "gt", "gte", "lt", "lte", "contains", "shares"]
 REF_ROOTS = ("settings.", "this.", "source.", "item.", "lookup.", "link.")
 DATA_AGGS = {"sum", "min", "max", "avg", "latest", "previous"}
@@ -186,18 +192,18 @@ class Validator:
         | ('literal', rt, field, value) for a literal compared with a field in a condition.
         The base validator ignores it; OwnershipValidator records it for the module reference rule."""
 
-    def resolve(self, rt, path, allow_reverse=True, allow_records=False, where=None):
-        """Resolve a field path from record type rt.
+    def resolve(self, rt, path, allow_reverse=True, allow_records=False, where=None, places_only=False):
+        """Resolve a field path from record type rt. 'places_only': an index is allowed only on a link with slots.
         Returns (field_def | None, owner_rt, field_key, final_rt). field_def None => a set of records of final_rt (reverse hop / link end).
         Raises ValueError with a readable message. With 'where', every hop is reported through note()."""
-        hops = self._resolve(rt, path, allow_reverse, allow_records)
+        hops = self._resolve(rt, path, allow_reverse, allow_records, places_only)
         result = hops.pop()
         if where is not None:
             for h in hops:
                 self.note(where, h)
         return result
 
-    def _resolve(self, rt, path, allow_reverse, allow_records):
+    def _resolve(self, rt, path, allow_reverse, allow_records, places_only):
         """Returns the hops walked (('rt', X) / ('field', rt, key)) followed by the resolve result as last element."""
         if rt not in self.rts:
             raise ValueError(f"unknown record type '{rt}'")
@@ -209,12 +215,16 @@ class Validator:
             m = re.fullmatch(r"(.+)\[(\d+)\]", raw)
             seg = m.group(1) if m else raw
             fields = self.rts[cur]["fields"]
+            if m and seg not in fields and (seg == "children" or self.is_group_item(cur, seg)):
+                raise ValueError(f"index [{m.group(2)}] used on '{seg}' which is not a many-link")
             if seg in fields:
                 fdef, owner, key = fields[seg], cur, seg
                 if m and not (fdef.get("type") == "link" and fdef.get("many")):
                     raise ValueError(f"index [{m.group(2)}] used on '{seg}' which is not a many-link")
                 if m and fdef.get("max") is not None and int(m.group(2)) >= fdef["max"]:
                     raise ValueError(f"index [{m.group(2)}] exceeds max {fdef['max']} of '{seg}'")
+                if m and places_only and not fdef.get("slots"):
+                    raise ValueError(f"index [{m.group(2)}] used on '{seg}', which has no places of its own (slots)")
                 hops.append(("field", cur, seg))
                 i += 1
             elif self.is_group_item(cur, seg):
@@ -453,13 +463,21 @@ class Validator:
                 pass
 
     # ------------------------------------------------------------ labels
+    def check_label(self, where, label):
+        missing = [l for l in self.langs if l not in label]
+        if missing:
+            self.err(where, f"missing label language(s) {missing}")
+
     def check_labels(self, node, path="$"):
         if isinstance(node, dict):
             for k, v in node.items():
                 if k in ("label", "message", "help", "description") and isinstance(v, dict) and all(isinstance(x, str) for x in v.values()):
-                    missing = [l for l in self.langs if l not in v]
-                    if missing:
-                        self.err(f"{path}.{k}", f"missing label language(s) {missing}")
+                    self.check_label(f"{path}.{k}", v)
+                elif k == "slot_labels" and isinstance(v, list):
+                    for i, x in enumerate(v):
+                        if "group" in x:
+                            self.check_label(f"{path}.{k}[{i}].group", x["group"])
+                        self.check_labels(x, f"{path}.{k}[{i}]")
                 else:
                     self.check_labels(v, f"{path}.{k}")
         elif isinstance(node, list):
@@ -503,6 +521,8 @@ class Validator:
                 self.err(where, "'max' needs many: true")
             if f.get("slots"):
                 self.check_slots(where, f, nested=inner or group is not None)
+            elif "slot_labels" in f:
+                self.err(where, "'slot_labels' needs slots: true")
             for tn, tf in f.get("through", {}).items():
                 if not f.get("many"):
                     self.err(where, "'through' needs many: true")
@@ -543,8 +563,26 @@ class Validator:
         """Ordered places of a link (decision 0019 section 2): their number is 'max', and a path names one as field[i]."""
         if not f.get("many") or not f.get("max"):
             self.err(where, "'slots' needs many: true and max")
+        elif "slot_labels" in f:
+            self.check_slot_labels(where, f)
         if nested:
             self.err(where, "'slots' is only for a link field of the record type itself, not inside a field group, a table or a link's 'through'")
+
+    def check_slot_labels(self, where, f):
+        """One name for each place, none twice; the places of a group stand side by side. The one-line name of a
+        place, group and label joined by a comma, is made by libs/definition/src/place-names.ts."""
+        names = f["slot_labels"]
+        if len(names) != f["max"]:
+            self.err(where, f"'slot_labels' has {len(names)} names for {f['max']} places")
+        for lang in self.langs:
+            groups = [n.get("group", {}).get(lang) for n in names]
+            runs = [g for i, g in enumerate(groups) if i == 0 or g != groups[i - 1]]
+            for g in repeated(runs):
+                self.err(f"{where}.slot_labels", f"the places of group '{g}' are not side by side")
+            full = [", ".join(x for x in (g, n["label"].get(lang)) if x is not None) if lang in n["label"] else None
+                    for g, n in zip(groups, names)]
+            for name in repeated(full):
+                self.err(f"{where}.slot_labels", f"two places are called '{name}'")
 
     def check_group_condition(self, where, c, rt, group):
         """Conditions inside a field group: bare names refer to sibling group fields."""
@@ -1071,7 +1109,7 @@ class Validator:
                     elif gd.get("record_type") != rt and not any(f.get("type") == "link" and f.get("to") == gd.get("record_type") for f in self.rts[rt]["fields"].values()):
                         self.err(f"{w}.group_by", f"grouping '{gid}' is on '{gd.get('record_type')}', not reachable from '{rt}'")
                 else:
-                    self.try_resolve(f"{w}.group_by", rt, g.split(":", 1)[-1])
+                    self.try_resolve(f"{w}.group_by", rt, g.split(":", 1)[-1], places_only=True)
             t = m.get("target")
             if t and isinstance(t.get("value"), str):
                 self.check_setting(f"{w}.target", t["value"])
@@ -1091,7 +1129,18 @@ class Validator:
                     if len(parts) == 3 and parts[2] not in self.groups[rt][parts[1]]["items"]:
                         self.err(w, f"'{parts[2]}' is not an item of group '{parts[1]}'")
             else:
-                self.try_resolve(w, rt, c)
+                self.try_resolve(w, rt, c, places_only=True)
+
+    def check_places_once(self, w, cols):
+        """In a list that is typed into, each place stands once: not twice, and not beside the whole field."""
+        plain = self.plain_columns(cols)
+        places = [c for c in plain if PLACE.fullmatch(c)]
+        for c in dict.fromkeys(places):
+            name = c[:c.index("[")]
+            if name in plain:
+                self.err(w, f"'{name}' is listed both as a whole and by place ('{c}')")
+            if places.count(c) > 1:
+                self.err(w, f"place '{c}' is listed twice")
 
     def check_group_column(self, w, rt, c):
         """Decision 0003 §2: {group, summary}. Each summary field must be a field of the group that exists for
@@ -1144,11 +1193,12 @@ class Validator:
                     continue
             if t == "grid":
                 self.check_columns(f"{w}.columns", rt, v.get("columns"))
+                self.check_places_once(f"{w}.columns", v.get("columns"))
                 self.check_frozen(w, v)
                 for fl in v.get("filters", []):
                     self.try_resolve(f"{w}.filters", rt, fl)
                 for c in v.get("sort", []):
-                    self.try_resolve(f"{w}.sort", rt, c.lstrip("-"))
+                    self.try_resolve(f"{w}.sort", rt, c.lstrip("-"), places_only=True)
                 if v.get("where"):
                     self.check_condition(f"{w}.where", v["where"], rt, Ctx(this=rt))
                 for i, sf in enumerate(v.get("saved_filters", [])):
@@ -1178,6 +1228,8 @@ class Validator:
                     self.check_columns(f"{w}.sections[{i}]", rt, s.get("fields"))
                     if t == "form":
                         self.check_not_actor(f"{w}.sections[{i}]", rt, s.get("fields"), "a form input")
+                if t == "form":
+                    self.check_places_once(f"{w}.sections", [c for s in v.get("sections", []) for c in s.get("fields", [])])
                 for c in v.get("cards", []):
                     if c not in self.metrics:
                         self.err(f"{w}.cards", f"unknown metric '{c}'")
@@ -1190,6 +1242,7 @@ class Validator:
                     self.err(w, f"unknown step '{v.get('step')}' in workflow '{v.get('workflow')}'")
                 self.check_columns(f"{w}.columns", wf["record_type"], v.get("columns"))
                 self.check_columns(f"{w}.editable", wf["record_type"], v.get("editable"))
+                self.check_places_once(f"{w}.editable", v.get("editable"))
                 self.check_not_actor(f"{w}.editable", wf["record_type"], v.get("editable"), "editable in a queue")
             elif t == "dashboard":
                 part_rts = set()
@@ -1218,12 +1271,12 @@ class Validator:
                         self.err(w, f"unknown workflow '{v.get('workflow')}'")
                 else:
                     for k in ("rows", "columns"):
-                        self.try_resolve(f"{w}.{k}", rt, v.get(k, ""))
+                        self.try_resolve(f"{w}.{k}", rt, v.get(k, ""), places_only=True)
                     cell = v.get("cell")
                     if isinstance(cell, dict) and cell.get("metric") not in self.metrics:
                         self.err(f"{w}.cell", f"unknown metric '{cell.get('metric')}'")
                     elif isinstance(cell, str) and cell != "count":
-                        self.try_resolve(f"{w}.cell", rt, cell)
+                        self.try_resolve(f"{w}.cell", rt, cell, places_only=True)
             elif t == "scene":
                 layers = {l.get("id") for l in self.d.get("scene", {}).get("layers", [])}
                 for l in v.get("layers", []):

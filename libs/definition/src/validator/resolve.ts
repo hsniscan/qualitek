@@ -31,6 +31,8 @@ export interface Resolved {
 export interface ResolveOptions {
   readonly allowReverse?: boolean
   readonly allowRecords?: boolean
+  /** An index is allowed only on a link with slots, where it names a place that stays. */
+  readonly placesOnly?: boolean
   /** Report every hop through note() under this location. */
   readonly where?: string
 }
@@ -84,13 +86,8 @@ interface Walk {
   readonly result: Resolved
 }
 
-function walk(
-  v: State,
-  rt: RtArg,
-  path: string,
-  allowReverse: boolean,
-  allowRecords: boolean,
-): Walk {
+function walk(v: State, rt: RtArg, path: string, opts: ResolveOptions): Walk {
+  const { allowReverse = true, allowRecords = false, placesOnly = false } = opts
   if (typeof rt !== 'string' || !v.rts.has(rt)) {
     throw new ResolveError('path.unknown_record_type', `unknown record type '${pyStr(rt)}'`)
   }
@@ -108,12 +105,14 @@ function walk(
     const seg = m ? (m[1] as string) : raw
     const model = v.rts.get(cur)
     const fields = model?.fields ?? {}
+    if (m && !Object.hasOwn(fields, seg) && (seg === 'children' || isGroupItem(v, cur, seg)))
+      throw notManyLink(seg, m[2] as string)
     if (Object.hasOwn(fields, seg)) {
       const f = fields[seg] as FieldDef
       fdef = f
       owner = cur
       key = seg
-      if (m) checkIndex(f, seg, Number(m[2]), m[2] as string)
+      if (m) checkIndex(f, seg, m[2] as string, placesOnly)
       hops.push(['field', cur, seg])
       i += 1
     } else if (isGroupItem(v, cur, seg)) {
@@ -195,19 +194,23 @@ function walk(
   return done({ fdef, owner, key, finalRt: cur })
 }
 
-function checkIndex(f: FieldDef, seg: string, index: number, text: string): void {
-  if (!(get(f, 'type') === 'link' && isTruthyList(get(f, 'many')))) {
-    throw new ResolveError(
-      'path.index_on_single_value',
-      `index [${text}] used on '${seg}' which is not a many-link`,
-    )
-  }
+function notManyLink(seg: string, text: string): ResolveError {
+  const message = `index [${text}] used on '${seg}' which is not a many-link`
+  return new ResolveError('path.index_on_single_value', message)
+}
+
+function checkIndex(f: FieldDef, seg: string, text: string, placesOnly: boolean): void {
+  if (!(get(f, 'type') === 'link' && isTruthyList(get(f, 'many')))) throw notManyLink(seg, text)
   const max = get(f, 'max')
-  if (max !== undefined && max !== null && index >= Number(max)) {
+  if (max !== undefined && max !== null && Number(text) >= Number(max)) {
     throw new ResolveError(
       'path.index_exceeds_max',
       `index [${text}] exceeds max ${pyStr(max)} of '${seg}'`,
     )
+  }
+  if (placesOnly && !isTruthyList(get(f, 'slots'))) {
+    const message = `index [${text}] used on '${seg}', which has no places of its own (slots)`
+    throw new ResolveError('path.index_without_slots', message)
   }
 }
 
@@ -222,7 +225,7 @@ function isReverseHop(v: State, cur: string, segs: readonly string[], i: number)
 
 /** Resolve a field path from record type rt; throws ResolveError with a readable message. */
 export function resolve(v: State, rt: RtArg, path: string, opts: ResolveOptions = {}): Resolved {
-  const w = walk(v, rt, path, opts.allowReverse ?? true, opts.allowRecords ?? false)
+  const w = walk(v, rt, path, opts)
   if (opts.where !== undefined) {
     for (const h of w.hops) note(v, opts.where, h)
   }
@@ -230,9 +233,15 @@ export function resolve(v: State, rt: RtArg, path: string, opts: ResolveOptions 
 }
 
 /** resolve() reporting a failure as an error at `where`; undefined on failure. */
-export function tryResolve(v: State, where: string, rt: RtArg, path: string): Resolved | undefined {
+export function tryResolve(
+  v: State,
+  where: string,
+  rt: RtArg,
+  path: string,
+  opts: Omit<ResolveOptions, 'where'> = {},
+): Resolved | undefined {
   try {
-    return resolve(v, rt, path, { where })
+    return resolve(v, rt, path, { ...opts, where })
   } catch (e) {
     if (e instanceof ResolveError) {
       err(v, where, e.code, e.message)
@@ -240,6 +249,16 @@ export function tryResolve(v: State, where: string, rt: RtArg, path: string): Re
     }
     throw e
   }
+}
+
+/** A path of a list that is shown, sorted or broken down by: it may name one place of a link with slots. */
+export function resolveShown(
+  v: State,
+  where: string,
+  rt: RtArg,
+  path: string,
+): Resolved | undefined {
+  return tryResolve(v, where, rt, path, { placesOnly: true })
 }
 
 /** resolve() without notes or errors; undefined on failure. */

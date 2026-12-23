@@ -242,7 +242,10 @@ Genel kurallar:
 ```
 
 - `slots: true` yalnız `many: true` ve `max` ile yazılır; doğrulayıcı başka türlüsünü reddeder. `position` sıranın kendisidir: 0 ile `max - 1` arası (`slot_out_of_range`). Aynı sırada tek canlı bağ olur, aynı hedef birden çok sırada durabilir, **boş sıra yerinde kalır**.
-- `alan[i]` yazıldığı her yerde `position = i` olan bağdır: koşulda, süzgeçte ve içe aktarmada bugün, görünüm sütununda, sıralamada ve göstergenin kırılımında 5-0b'den sonra (o üç liste bugün yer numarası almaz, `docs/03`). Sırasız çoklu bağda bugünkü anlamı kalır.
+- `alan[i]` her yerde (süzgeç, sıralama, içe aktarma, görünüm) `position = i` olan bağdır. Sırasız çoklu bağda bugünkü anlamı kalır ve **gösterilen yerde yazılamaz** (5-0b): görünüm sütunu, bölüm, sıralama, şablon tablosu ve kırılım yalnız `slots` taşıyan alanın yerini alır. Kurallar `docs/03`, "Tek yerin gösterilmesi".
+- Yerlerin adı alandadır (`slot_labels`, isteğe bağlı grup ve ad; 70. karar). Tek satırlık birleşik adı yalnız `placeNames` üretir (`libs/definition`).
+- **5-3a bitmeden bu sütunlar ekranda gösterilmez.** Motor `alan[i]` yolunu bugün "kalanların i. öğesi" okur (`linked-values.ts`, `linksOf`); o güne kadar gösterilseydi kök kaynakçısı silinen kaynakta kökün altında kapağın kaynakçısı yazardı.
+- Yerdeki kaynakçı kişiye görünmüyorsa hücrede "yetkiniz yok" yazar (`hiddenSlots`); süzgeçte, sıralamada ve kırılımda o yer boş sayılır. Yetki alanın bütününe sorulur, numara atılır (`queryPath`).
 - İstek tek biçimdedir: `{ "set": [{ "slot": 0, "id": "…", "through"?: { … } }, { "slot": 2, "id": null }] }`. Yazılmayan sıra değişmez, `null` sırayı boşaltır, aynı sıra iki kez yazılırsa `duplicate`. `replace`, `add`, `remove` bu alanda `link_malformed` alır. Excel'deki "WELDER 1" sütunu böylece doğrudan sıraya yazılır.
 - Dolu sıraya yazmak tekli bağdaki gibidir: eski satır biter, yenisi eklenir. Sıradaki kaynakçı kişiye görünmüyorsa cevap onu `hiddenSlots` ile söyler.
 - **Toplamalar kaydı bir kez sayar.** `weld.welders` üzerinden sayan ya da toplayan her değer ve kırılım (`count`, `sum`, `by`, `group_by`) kaynağı kişi başına bir kez alır; yoksa inç-dia katlanırdı. Yalnız bağın ek alanını (`link.<alan>`) okuyan toplam bağ bağ okur. Hesabı yazan Faz 2'dir, kural `docs/03`'e bu işte girer.
@@ -819,7 +822,7 @@ Yetki ve veri bütünlüğü işidir: her parça ayrı dalda biter, sıkı denet
 | Parça | İçerik | Beklediği | Göç |
 | --- | --- | --- | --- |
 | **5-0 Sıralı yer ve paket** | `slots` şemada, `docs/03`'te, iki doğrulayıcıda ve bozma testlerinde birlikte (kural 2); `piping` 1.1.0 (§10), yalnız `slots`; kilit dosyası ve paket sürümünü yazan testler | | |
-| **5-0b Yer numaralı sütun** | `alan[i]` görünümün sütun ve sıralama listelerinde ve göstergenin kırılımında (şema, iki doğrulayıcı, `docs/03`); `piping` 1.3.0: Weld log'da dört kaynakçı sırasının ayrı sütunları (§10). Ekranda 5-3a'dan sonra görünür | 5-0, 4-1b (sürüm sırası) | |
+| **5-0b Yer numaralı sütun** | `alan[i]` görünümde, sıralamada, şablon tablosunda ve kırılımda; `slot_labels`; iki doğrulayıcı, bozma testleri ve `docs/03` birlikte; `piping` 1.3.0: weld log'da dört kaynakçı sütunu, "Kök" ve "Kapak" altında ikişer. **Ölçüt: 5-3a (`position = i`) bitmeden bu sütunlar ekranda gösterilmez** | 5-0, 4-1b (paket) | |
 | **5-1a Geçmişin biçimi** | Göç (§5), `path` okuyan ve yazan tek yardımcı, `qualitek_fold`, `app_lock_records`, kişi adları işlevi, `app_party_update`, veri tabanı testleri, `seed.ts` ve `bench/access` uyarlaması | (5-0 ile aynı anda) | Var |
 | **5-1b İşlem listesinin süzgeci** | `changeFilter`, silinen kayıt, `actor`, ölçüm (§8). Rota değil, motor. "İlk kayıt rotasından önce" ölçütleri burada kapanır | 5-1a | |
 | **5-2 Kayıt modeli** (kodlandı, 23 Aralık 2026) | `compileRecords`, alan denetimi, bağ, sıra ve tablo değerleri, anahtar, bellek içi koşul, süzgeç değeri; `CompiledField.holds`; saf (`libs/engine/src/records/model/`). Kodlanırken kesinleşenler §2'nin sonunda | 5-0 (şema) | |
