@@ -14,10 +14,20 @@ import type {
   NewRow,
   OpenedOperation,
   RecordWriter,
+  RequestRow,
   Resumed,
 } from '../../src/records/write/index.ts'
 import { brokenRules } from './write-checks.ts'
-import { MODELS, openWriteDatabase, opening, row, writtenOf } from './write-world.ts'
+import {
+  changed,
+  erased,
+  MODELS,
+  openWriteDatabase,
+  opening,
+  restored,
+  row,
+  writtenOf,
+} from './write-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
 
 let db: WriteDatabase
@@ -156,39 +166,90 @@ describe('a type that is not ready', () => {
         rows,
         CLOCK,
       )
-      return [prepared.refused, prepared.records.length]
+      return [prepared.refused, prepared.ids.length]
     })
     expect(refused.map(({ code, fields }) => [code, fields])).toEqual([['type_not_ready', []]])
     expect(written).toBe(1)
   })
 })
 
+/** The statements of the work itself: not those that begin and end the transaction and ask for the project. */
+async function statements(rows: readonly RequestRow[]): Promise<readonly string[]> {
+  const spy = vi.spyOn(pg.Client.prototype, 'query')
+  try {
+    const wrote = writtenOf(await db.write(at, boss, opening(rows)))
+    expect(wrote.written).toHaveLength(rows.length)
+    const all = spy.mock.calls.map(([sent]: readonly unknown[]) => {
+      const text = typeof sent === 'string' ? sent : (sent as { text: string }).text
+      return text.replaceAll(/\s+/gu, ' ').trim()
+    })
+    const start = all.indexOf('discard plans')
+    expect(start).toBeGreaterThan(0)
+    return all.slice(start + 1).filter((text) => !/^commit/iu.test(text))
+  } finally {
+    spy.mockRestore()
+  }
+}
+
 describe('the number of statements', () => {
-  it('is the same for one record and for three hundred', async () => {
+  it('is the same for one new record and for three hundred', async () => {
     chief = await db.person(at, ['boss'])
-    const statements = async (rows: readonly NewRow[]): Promise<readonly string[]> => {
-      const spy = vi.spyOn(pg.Client.prototype, 'query')
-      try {
-        const created = writtenOf(await db.write(at, boss, opening(rows)))
-        expect(created.written).toHaveLength(rows.length)
-        return spy.mock.calls.map(([sent]: readonly unknown[]) => {
-          const text = typeof sent === 'string' ? sent : (sent as { text: string }).text
-          return text.replaceAll(/\s+/gu, ' ').trim()
-        })
-      } finally {
-        spy.mockRestore()
-      }
-    }
     // the first number of all begins its counter
     await db.write(at, boss, opening([row('thing', { mark: 'first' })]))
     const [one, many] = [await busyRows(1, 'a'), await busyRows(300, 'b')]
     const few = await statements(one)
     expect((await statements(many)).length).toBe(few.length)
-    // begin, who asks, the turn, the row of the project, who asks again; and the end
-    const own = few.filter(
-      (text) => !/^(?:begin|start|commit|select pg_catalog.set_config\('app)/iu.test(text),
+    expect(few.length).toBeLessThanOrEqual(17)
+  })
+
+  it('and for one that is changed, renamed, deleted or brought back and three hundred', async () => {
+    const MANY = 300
+    const [one, ...many] = await (async () => {
+      const boxed = boxes(0, MANY + 1)
+      await db.write(at, boss, opening(boxed))
+      const parts = boxed.map(({ id }) => row('part', { part_no: 'P', box: { id } }))
+      await db.write(at, boss, opening(parts))
+      return boxed.map(({ id }, i) => [id, parts[i]?.id ?? ''] as const)
+    })()
+    if (one === undefined) throw new Error('no box')
+    type Row = (ids: readonly [box: string, part: string], n: number) => RequestRow
+    const each: readonly (readonly [string, number, Row])[] = [
+      [
+        'plain fields, a party among them',
+        11,
+        ([box]) => changed('box', box, 1, { holder: at.us }),
+      ],
+      // the link stands already; with it the other part of the key
+      [
+        ...(['a link and a name', 23] as const),
+        ([box, part], n) =>
+          changed('part', part, 1, { box: { id: box }, part_no: `Q${String(n)}` }),
+      ],
+      [
+        ...(['a name others hang on', 27] as const),
+        ([box], n) => changed('box', box, 2, { box_no: `N${String(n)}` }),
+      ],
+      ['deleted', 13, ([, part]) => erased('part', part, 2)],
+      ['brought back', 22, ([, part]) => restored('part', part)],
+    ]
+    for (const [what, most, make] of each) {
+      const few = await statements([make(one, MANY)])
+      const lots = await statements(many.map(make))
+      expect(lots.length, what).toBe(few.length)
+      expect(few.length, what).toBeLessThanOrEqual(most)
+    }
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('and for two that change their names with each other and for three hundred', async () => {
+    const all = boxes(0, 302)
+    await db.write(at, boss, opening(all))
+    const swapped = all.map(({ id }, i) =>
+      changed('box', id, 1, { box_no: `B${String(i % 2 === 0 ? i + 1 : i - 1)}` }),
     )
-    expect(own.length - 3).toBeLessThanOrEqual(18)
+    const few = await statements(swapped.slice(0, 2))
+    expect((await statements(swapped.slice(2))).length).toBe(few.length)
+    expect(few.length).toBeLessThanOrEqual(21)
   })
 })
 
@@ -202,6 +263,49 @@ describe('the order of the records', () => {
       [at.projectId],
     )
     expect(rows.map(({ m }) => m)).toEqual(['a', 'b', 'b1', 'c', 'i', 'i2', 'z', 'ç'])
+  })
+})
+
+describe('the order of new numbers', () => {
+  /** Row by row, as the database writes them. */
+  const watched = async (work: () => Promise<unknown>): Promise<readonly string[]> => {
+    await db.owner.query(`
+      create table written_keys (n serial, key text);
+      create function note_key() returns trigger language plpgsql security definer as
+        $$ begin insert into public.written_keys (key) values (new.key_match); return null; end $$;
+      create trigger note_key after update on record for each row
+        when (old.key is distinct from new.key) execute function note_key()`)
+    try {
+      await work()
+      const { rows } = await db.owner.query<{ key: string }>(
+        'select key from written_keys order by n',
+      )
+      // not the ones that only give way to another one
+      return rows.map(({ key }) => key).filter((key) => !key.startsWith('~'))
+    } finally {
+      await db.owner.query(
+        'drop trigger note_key on record; drop function note_key; drop table written_keys',
+      )
+    }
+  }
+
+  it('is that of the numbers as well: whoever writes the same ones in another order meets them at the first', async () => {
+    const all = boxes(0, 8)
+    await db.write(at, boss, opening(all))
+    const names = ['c', 'B', 'ı', 'I2', 'a', 'Ç', 'b1', 'z']
+    const rows = all.map(({ id }, i) => changed('box', id, 1, { box_no: names[i] }))
+    const order = await watched(() => db.write(at, boss, opening(rows)))
+    expect(order).toEqual(['a', 'b', 'b1', 'c', 'i', 'i2', 'z', 'ç'])
+  })
+
+  it('also of those that come back from the bin with another one', async () => {
+    const box = row('box', { box_no: 'x' })
+    const inBox = ['3', '1', '2'].map((part_no) => row('part', { part_no, box: { id: box.id } }))
+    await db.write(at, boss, opening([box, ...inBox]))
+    await db.write(at, boss, opening(inBox.map(({ id }) => erased('part', id, 1))))
+    await db.write(at, boss, opening([changed('box', box.id, 1, { box_no: 'y' })]))
+    const back = inBox.map(({ id }) => restored('part', id))
+    expect(await watched(() => db.write(at, boss, opening(back)))).toEqual(['y|1', 'y|2', 'y|3'])
   })
 })
 

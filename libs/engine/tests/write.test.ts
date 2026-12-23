@@ -10,6 +10,7 @@ import {
   checkUpdate,
   compileAccess,
   effectiveAccess,
+  writablePaths,
 } from '../src/index.ts'
 import type { Access, Changes, RecordGrant, RecordParties } from '../src/index.ts'
 import {
@@ -628,5 +629,54 @@ describe('the marks and the parties of a write', () => {
     if (boss === null) throw new Error('no grant')
     const ofBoss = { marks, parties: rowParties(boss, OURS.parties, 'r-1') }
     expect(() => checkAssign(auditor, assign, ofBoss, 'third_party')).toThrow('another grant')
+  })
+})
+
+describe('what may be written on a row, as the screen is told', () => {
+  const PARTIES = [null, US, THEM]
+  const ROLES = [
+    ['maker'],
+    ['auditor'],
+    ['maker', 'auditor'],
+    ['boss'],
+    ['viewer'],
+    ['sub'],
+    ['sub', 'viewer'],
+  ]
+  /** One is enough: whether a field may be written at all hangs on no value but that of a party field. */
+  const VALUES = ['x', null, US, THEM]
+
+  it('is every path the check of a write lets through with some value, and no other', () => {
+    let [open, shut] = [0, 0]
+    for (const roles of ROLES)
+      for (const type of ['job', 'call', 'sheet', 'card', 'doc'])
+        for (const holder of PARTIES)
+          for (const second of PARTIES)
+            for (const assigned of [false, true]) {
+              const access = as(...roles)
+              const permits = access.record(type, 'read')?.permits.length ?? 1
+              const marks = Array.from({ length: permits }, () => true)
+              const at = target({ owner: holder, second, creator: holder, assigned }, marks)
+              const asked = writeTarget(access, [type, 'update'], at)
+              const told = writablePaths(access, type, asked)
+              const paths = [...(access.compiled.types.get(type)?.allPaths ?? [])]
+              const may = paths.filter((path) =>
+                VALUES.some((value) => checkUpdate(access, type, asked, { [path]: value }).ok),
+              )
+              expect(told, `${roles.join()} ${type} ${JSON.stringify(at.parties)}`).toEqual(
+                may.sort(),
+              )
+              open += may.length
+              shut += paths.length - may.length
+            }
+    expect(open).toBeGreaterThan(500)
+    expect(shut).toBeGreaterThan(500)
+  })
+
+  it('and nothing of a record that is not seen or not there', () => {
+    const access = as('maker')
+    const unseen = writeTarget(access, ['job', 'update'], target({ owner: US }, [false]))
+    expect(writablePaths(access, 'job', unseen)).toEqual([])
+    expect(writablePaths(access, 'ghost', unseen)).toEqual([])
   })
 })

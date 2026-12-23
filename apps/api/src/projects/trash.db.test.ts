@@ -166,6 +166,9 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/records/:type/options': () => '/records/weld/options',
   '/records/:type/create': () => '/records/weld/create',
   '/records/:type/batch': () => '/records/weld/batch',
+  '/records/:type/:id/update': ({ weldId }) => `/records/weld/${weldId}/update`,
+  '/records/:type/:id/delete': ({ weldId }) => `/records/weld/${weldId}/delete`,
+  '/records/:type/:id/restore': ({ weldId }) => `/records/weld/${weldId}/restore`,
 }
 
 function exampleOf(path: string, sample: Sample): string {
@@ -211,6 +214,9 @@ describe('every route inside a deleted project', () => {
         person: place.user.id,
         arrangement: { hidden: [], order: [], open: [], dense: true },
       },
+      '/records/:type/:id/update': { ...opening, version: 1, changes: { weld_no: 'W03' } },
+      '/records/:type/:id/delete': { ...opening, version: 1 },
+      '/records/:type/:id/restore': opening,
     }
     expect(writing.toSorted()).toEqual(
       Object.keys({ ...PROJECT_BODIES, ...ASKING_BODIES, ...openingBodies }).toSorted(),

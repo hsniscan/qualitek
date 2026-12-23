@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PROJECT_1 } from '../test/fixtures.ts'
-import { fakeApi, ok } from '../test/harness.tsx'
+import { fail, fakeApi, ok } from '../test/harness.tsx'
 import { createApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
 import { createRecordsClient, type ReadRecord } from './records-client.ts'
@@ -102,5 +102,119 @@ describe('a page of records', () => {
     const client = createRecordsClient(createApiClient({ fetchFn }))
     const page = await client.records(PROJECT_1, 'sample_thing', {})
     expect(page.ok ? null : page.error.code).toBe('unknown_error')
+  })
+})
+
+describe('what this person may do with a record', () => {
+  const under = `POST /api/projects/${PROJECT_1}/records/sample_thing`
+
+  it('is said once for the rows that have the same rights, and read by each', async () => {
+    const can = { delete: true, assign: false }
+    const rows = [
+      { ...record, can: { ...can, writable: 0 } },
+      { ...record, can: { delete: false, assign: false, writable: 1 } },
+      { ...record, can: { ...can, writable: 0 } },
+      // in the bin nothing is said of it; and a list that is not there opens nothing
+      record,
+      { ...record, can: { ...can, writable: 7 } },
+    ]
+    const sent = { rows, writableSets: [['sample_no', 'sides.sample_no'], []] }
+    const { fetchFn } = fakeApi({ [`${under}/query`]: ok({ ...sent, hasMore: false, stamp: 's' }) })
+    const client = createRecordsClient(createApiClient({ fetchFn }))
+    const page = await client.records(PROJECT_1, 'sample_thing', {})
+    const lists = page.ok ? page.data.rows.map((one) => one.can?.writable) : page.error
+    expect(lists).toEqual([
+      ['sample_no', 'sides.sample_no'],
+      [],
+      ['sample_no', 'sides.sample_no'],
+      undefined,
+      [],
+    ])
+  })
+})
+
+describe('writing records', () => {
+  const under = `POST /api/projects/${PROJECT_1}/records/sample_thing`
+  const frame = { requestId: ID, person: ID }
+  const wrote = { operationId: ID, record, warnings: [] }
+
+  it('one record: each thing has its own address, and is answered with the record', async () => {
+    const gone = { ...wrote, record: null }
+    const back = { ...wrote, notRestored: [{ id: ID, path: 'sample_part' }] }
+    const api = fakeApi({
+      [`${under}/create`]: ok(wrote),
+      [`${under}/${ID}/update`]: ok({ ...wrote, replayed: true }),
+      [`${under}/${ID}/delete`]: ok(gone),
+      [`${under}/${ID}/restore`]: ok(back),
+    })
+    const client = createRecordsClient(createApiClient({ fetchFn: api.fetchFn }))
+    const at = [PROJECT_1, 'sample_thing'] as const
+    const change = { ...frame, version: 3, changes: { sample_no: 'S-2' } }
+    const answers = [
+      await client.createRecord(...at, { ...frame, id: ID, values: { sample_no: 'S-1' } }),
+      await client.updateRecord(...at, ID, change),
+      await client.deleteRecord(...at, ID, { ...frame, version: 4 }),
+      await client.restoreRecord(...at, ID, frame),
+    ]
+    expect(answers.map((a) => (a.ok ? a.data : a.error))).toEqual([
+      ...[wrote, { ...wrote, replayed: true }, gone, back],
+    ])
+  })
+
+  it('many: what was written, and of the same request again what became of it', async () => {
+    const answer = {
+      ...{ operationId: ID, written: [{ id: ID, version: 4 }], unchanged: [], warnings: [] },
+      skipped: [{ id: ID, code: 'version_conflict', fields: [] }],
+    }
+    const can = { delete: true, assign: true, writable: 0 }
+    const again = {
+      ...{ operationId: ID, replayed: true, notWritten: [ID], warnings: [] },
+      ...{ records: [{ ...record, can }], writableSets: [['sample_no']] },
+    }
+    const read = async (sent: object): Promise<unknown> => {
+      const { fetchFn } = fakeApi({ [`${under}/batch`]: ok(sent) })
+      const client = createRecordsClient(createApiClient({ fetchFn }))
+      const items = [{ op: 'delete', id: ID, version: 1 }] as const
+      const result = await client.writeRecords(PROJECT_1, 'sample_thing', { ...frame, items })
+      return result.ok ? result.data : result.error.code
+    }
+    expect(await read(answer)).toEqual(answer)
+    expect(await read(again)).toMatchObject({
+      ...{ replayed: true, notWritten: [ID] },
+      records: [{ id: ID, can: { ...can, writable: ['sample_no'] } }],
+    })
+    // nobody could tell what was written
+    expect(await read({ operationId: ID, written: [], warnings: [] })).toBe('unknown_error')
+  })
+
+  it.each<[string, object, object | undefined]>([
+    ['version_conflict', { record }, { now: record }],
+    ['version_conflict', { record: { id: ID } }, undefined],
+    [
+      'key_taken',
+      { fields: [{ path: 'sample_no', code: 'duplicate' }], record: { id: ID, key: 'S-1' } },
+      { fields: [{ path: 'sample_no', code: 'duplicate' }], holder: { id: ID, key: 'S-1' } },
+    ],
+    [
+      'record_linked',
+      { records: [{ type: 'sample_thing', id: ID, key: null }], hasHidden: true },
+      { linkers: [{ type: 'sample_thing', id: ID, key: null }], hasHidden: true },
+    ],
+    [
+      'validation_failed',
+      { fields: [{ path: 'sample_part', index: 1, code: 'link_not_found' }] },
+      { fields: [{ path: 'sample_part', index: 1, code: 'link_not_found' }] },
+    ],
+    // of these the code says everything
+    ['record_deleted', { record }, undefined],
+  ])('%s says what else the server told: %j', async (code, details, told) => {
+    const { fetchFn } = fakeApi({
+      [`${under}/${ID}/update`]: fail(409, code, details),
+    })
+    const client = createRecordsClient(createApiClient({ fetchFn }))
+    const asked = { ...frame, version: 1, changes: {} }
+    const result = await client.updateRecord(PROJECT_1, 'sample_thing', ID, asked)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect([result.error.code, result.error.recordRefusal]).toEqual([code, told])
   })
 })

@@ -5,27 +5,44 @@ import type { Validated } from '../projects/project-route.ts'
 
 /** Columns of one view, and the characters of one path; as in a list. */
 const COLUMNS = { count: 200, length: 200 }
+/** The database counts no further. */
+const LAST_VERSION = 2_147_483_647
 
-export interface NewRecordInput {
-  readonly id: string
-  readonly values: unknown
-}
+/** What is done with one record; its type stands in the address. */
+export type RecordInput =
+  | { readonly op: 'create'; readonly id: string; readonly values: unknown }
+  | {
+      readonly op: 'update'
+      readonly id: string
+      readonly version: number
+      readonly changes: unknown
+    }
+  | { readonly op: 'delete'; readonly id: string; readonly version: number }
+  | { readonly op: 'restore'; readonly id: string }
 
-export interface CreateInput {
+interface Frame {
   readonly requestId: string
   /** On whose behalf the page sends it. */
   readonly person: string
-  readonly records: readonly NewRecordInput[]
   /** What the answer shows of the records; null: every field. */
   readonly columns: readonly string[] | null
 }
+export interface WriteInput extends Frame {
+  readonly records: readonly RecordInput[]
+}
+/** The body of a request about the record in the address: which one it is comes with the path. */
+export interface OneInput extends Frame {
+  readonly of: (id: string) => RecordInput
+}
+
+type Body = Readonly<Record<string, unknown>>
 
 const invalid = (...fields: readonly string[]): Validated<never> => ({
   ok: false,
   fields: fields.map((field) => ({ field, rule: 'invalid' })),
 })
 
-const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+const isObject = (value: unknown): value is Body =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Undefined: they are not a list of paths. */
@@ -37,50 +54,103 @@ function columnsOf(raw: unknown): readonly string[] | null | undefined {
   return raw.every(isPath) ? raw : undefined
 }
 
-/** Null: a name nobody knows is in it, or something is missing. */
-function recordOf(raw: unknown, names: readonly string[]): NewRecordInput | null {
-  if (!isObject(raw) || !Object.keys(raw).every((name) => names.includes(name))) return null
-  const id = parseId(raw['id'])
-  return id !== null && isObject(raw['values']) ? { id, values: raw['values'] } : null
-}
+const versionOf = (raw: unknown): number | null =>
+  typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= LAST_VERSION ? raw : null
 
 const FRAME = ['requestId', 'person', 'columns']
 
-function frameOf(
-  body: Readonly<Record<string, unknown>>,
-  own: readonly string[],
-  read: () => readonly (NewRecordInput | null)[] | null,
-): Validated<CreateInput> {
+/** `own`: the names beside the frame, each with whether it is right. */
+function frameOf(body: Body, own: Readonly<Record<string, boolean>>): Validated<Frame> {
   const [requestId, person] = [parseId(body['requestId']), parseId(body['person'])]
   const columns = columnsOf(body['columns'])
+  const wrong = Object.entries(own).flatMap(([name, isRight]) => (isRight ? [] : [name]))
   // a name nobody knows is told as such; it may be anything, so it is not repeated
-  const spare = Object.keys(body).some((name) => ![...FRAME, ...own].includes(name))
-  const records = read()
-  const good = records?.filter((record) => record !== null) ?? []
-  const isWhole = records !== null && records.length > 0 && good.length === records.length
-  if (requestId !== null && person !== null && columns !== undefined && isWhole && !spare)
-    return { ok: true, value: { requestId, person, columns, records: good } }
+  const spare = Object.keys(body).some((name) => !FRAME.includes(name) && !Object.hasOwn(own, name))
+  if (requestId !== null && person !== null && columns !== undefined)
+    if (wrong.length === 0 && !spare) return { ok: true, value: { requestId, person, columns } }
   return invalid(
     ...(requestId === null ? ['requestId'] : []),
     ...(person === null ? ['person'] : []),
     ...(columns === undefined ? ['columns'] : []),
-    ...(isWhole ? [] : [own[0] ?? '']),
+    ...wrong,
     ...(spare ? ['?'] : []),
   )
 }
 
 /** `{ requestId, person, id, values, columns? }` */
-export const validateCreate = (body: Readonly<Record<string, unknown>>): Validated<CreateInput> =>
-  frameOf(body, ['values', 'id'], () => [
-    recordOf({ id: body['id'], values: body['values'] }, ['id', 'values']),
-  ])
+export function validateCreate(body: Body): Validated<WriteInput> {
+  const [id, values] = [parseId(body['id']), body['values']]
+  const frame = frameOf(body, { id: id !== null, values: isObject(values) })
+  if (!frame.ok || id === null) return frame.ok ? invalid('id') : frame
+  return { ok: true, value: { ...frame.value, records: [{ op: 'create', id, values }] } }
+}
 
-/** `{ requestId, person, items: [{ op: 'create', id, values }], columns? }`; changing and deleting come with 5-4b. */
-export const validateBatch = (body: Readonly<Record<string, unknown>>): Validated<CreateInput> =>
-  frameOf(body, ['items'], () => {
-    const items = body['items']
-    if (!Array.isArray(items)) return null
-    return items.map((item: unknown) =>
-      isObject(item) && item['op'] === 'create' ? recordOf(item, ['op', 'id', 'values']) : null,
-    )
-  })
+/** `{ requestId, person, version, changes, columns? }` */
+export function validateUpdate(body: Body): Validated<OneInput> {
+  const [version, changes] = [versionOf(body['version']), body['changes']]
+  const frame = frameOf(body, { version: version !== null, changes: isObject(changes) })
+  if (!frame.ok || version === null) return frame.ok ? invalid('version') : frame
+  return {
+    ok: true,
+    value: { ...frame.value, of: (id) => ({ op: 'update', id, version, changes }) },
+  }
+}
+
+/** `{ requestId, person, version, columns? }` */
+export function validateDelete(body: Body): Validated<OneInput> {
+  const version = versionOf(body['version'])
+  const frame = frameOf(body, { version: version !== null })
+  if (!frame.ok || version === null) return frame.ok ? invalid('version') : frame
+  return { ok: true, value: { ...frame.value, of: (id) => ({ op: 'delete', id, version }) } }
+}
+
+/** `{ requestId, person, columns? }` */
+export function validateRestore(body: Body): Validated<OneInput> {
+  const frame = frameOf(body, {})
+  return frame.ok
+    ? { ok: true, value: { ...frame.value, of: (id) => ({ op: 'restore', id }) } }
+    : frame
+}
+
+const hasOnly = (item: Body, ...names: readonly string[]): boolean =>
+  Object.keys(item).every((name) => names.includes(name))
+
+/** Null: a name nobody knows is in it, or something is missing. */
+function itemOf(item: unknown): RecordInput | null {
+  if (!isObject(item)) return null
+  const [id, version] = [parseId(item['id']), versionOf(item['version'])]
+  const { op, values, changes } = item
+  if (id === null) return null
+  switch (op) {
+    case 'create':
+      return hasOnly(item, 'op', 'id', 'values') && isObject(values) ? { op, id, values } : null
+    case 'update':
+      return hasOnly(item, 'op', 'id', 'version', 'changes') &&
+        version !== null &&
+        isObject(changes)
+        ? { op, id, version, changes }
+        : null
+    case 'delete':
+      return hasOnly(item, 'op', 'id', 'version') && version !== null ? { op, id, version } : null
+    default:
+      return null
+  }
+}
+
+/** New records that share an id are told so by the engine; two things done with one record are no request. */
+function namesTwice(records: readonly RecordInput[]): boolean {
+  const byId = Map.groupBy(records, ({ id }) => id)
+  return [...byId.values()].some((all) => all.length > 1 && all.some(({ op }) => op !== 'create'))
+}
+
+/**
+ * `{ requestId, person, items: [{ op: 'create', id, values } | { op: 'update', id, version, changes } |
+ * { op: 'delete', id, version }], columns? }`
+ */
+export function validateBatch(body: Body): Validated<WriteInput> {
+  const items: readonly unknown[] = Array.isArray(body['items']) ? body['items'] : []
+  const records = items.map(itemOf).filter((item) => item !== null)
+  const isRight = records.length > 0 && records.length === items.length && !namesTwice(records)
+  const frame = frameOf(body, { items: isRight })
+  return frame.ok ? { ok: true, value: { ...frame.value, records } } : frame
+}

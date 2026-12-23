@@ -1,6 +1,6 @@
 // What the engine says of a write, as the HTTP answer (decision 0019 §1, "Hata kodları"): one table for
 // every route that writes records. A code that is missing here does not compile.
-import type { Created, RowCode, RowRefused } from '@qualitek/engine'
+import type { LinkedBy, ReadRecord, RowCode, RowRefused, Wrote } from '@qualitek/engine'
 import type { ProjectErrorReply } from '../projects/project-reply.ts'
 
 const STATUS: Readonly<Record<RowCode, 400 | 403 | 404 | 409>> = {
@@ -12,6 +12,12 @@ const STATUS: Readonly<Record<RowCode, 400 | 403 | 404 | 409>> = {
   not_found: 404,
   key_taken: 409,
   type_not_ready: 409,
+  version_conflict: 409,
+  record_deleted: 409,
+  not_deleted: 409,
+  record_linked: 409,
+  target_deleted: 409,
+  too_many_dependents: 409,
 }
 
 /** The record that has the key already, for whoever sees it. */
@@ -29,9 +35,16 @@ const details = (
   ...(holder === null ? {} : { record: holder }),
 })
 
-/** Of a request about one record. */
-export function rowError(refused: RowRefused, holderOf: HolderOf): ProjectErrorReply {
-  const more = details(refused, holderOf(refused))
+/**
+ * Of a request about one record. `more`: the record as somebody else has left it (version_conflict), or
+ * who points to it (record_linked); a request about many says the code alone.
+ */
+export function rowError(
+  refused: RowRefused,
+  holderOf: HolderOf,
+  about: { readonly record: ReadRecord } | LinkedBy | null = null,
+): ProjectErrorReply {
+  const more = { ...details(refused, holderOf(refused)), ...about }
   return {
     ...{ ok: false, status: STATUS[refused.code], code: refused.code },
     ...(Object.keys(more).length === 0 ? {} : { details: more }),
@@ -44,7 +57,7 @@ export const skippedRow = (refused: RowRefused, holderOf: HolderOf): object => (
   ...details(refused, holderOf(refused)),
 })
 
-type Whole = Exclude<Created['outcome'], 'written' | 'replayed'>
+type Whole = Exclude<Wrote['outcome'], 'written' | 'replayed'>
 const WHOLE: Readonly<Record<Whole, ProjectErrorReply>> = {
   person_changed: { ok: false, status: 409, code: 'person_changed' },
   time_zone_unknown: { ok: false, status: 409, code: 'time_zone_unknown' },
@@ -53,5 +66,5 @@ const WHOLE: Readonly<Record<Whole, ProjectErrorReply>> = {
 export const wholeError = (outcome: Whole): ProjectErrorReply => WHOLE[outcome]
 
 export const ID_TAKEN: ProjectErrorReply = { ok: false, status: 409, code: 'id_taken' }
-/** The id of the request belongs to one that wrote something else: this record was not written. */
+/** The id of the request belongs to one that did something else: nothing was done with this record. */
 export const REQUEST_TAKEN: ProjectErrorReply = { ok: false, status: 409, code: 'request_taken' }

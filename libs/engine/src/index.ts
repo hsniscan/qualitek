@@ -31,6 +31,8 @@ export type {
   OptionsRefused,
   OptionsRequest,
 } from './records/read/field-options.ts'
+export { readLinkedBy } from './records/read/linkers.ts'
+export type { LinkedBy, Linker } from './records/read/linkers.ts'
 export type { ReadCell, ReadLink } from './records/read/shape.ts'
 export type { OldKey, OldKeyPart } from './records/read/names.ts'
 export type { ReadFields } from './records/read/wanted.ts'

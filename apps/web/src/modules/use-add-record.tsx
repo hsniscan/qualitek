@@ -121,8 +121,9 @@ export function useAddRecord(props: AddRecordProps, onAdded: () => void): AddRec
     const asked = { requestId, person, id, values, columns: comparedFields(form) }
     const result = await records.createRecord(projectId, view.recordType, asked)
     if (!result.ok) {
-      const { code, recordFields } = result.error
-      return { ok: false, code, ...(recordFields === undefined ? {} : { fields: recordFields }) }
+      const { code, recordRefusal } = result.error
+      const fields = recordRefusal?.fields
+      return { ok: false, code, ...(fields === undefined ? {} : { fields }) }
     }
     const row = result.data.record && otherRow(result.data.record)
     if (row !== null) addOthers([row])

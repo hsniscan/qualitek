@@ -1,12 +1,21 @@
-// Opening records while somebody else writes (decision 0019 §4, "Yarış"): on real connections. What the others are waited
+// Writing records while somebody else writes (decision 0019 §4, "Yarış"): on real connections. What the others are waited
 // for with is seen in the database or counted, never timed.
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { Created, NewRow } from '../../src/records/write/index.ts'
+import type { NewRow, RequestRow, Wrote } from '../../src/records/write/index.ts'
 import { brokenRules, recordOf } from './write-checks.ts'
-import { openWriteDatabase, opening, refusalsOf, row, writtenOf } from './write-world.ts'
+import {
+  changed,
+  erased,
+  openWriteDatabase,
+  opening,
+  refusalsOf,
+  restored,
+  row,
+  writtenOf,
+} from './write-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
 
 let db: WriteDatabase
@@ -53,11 +62,11 @@ async function there(...rows: readonly NewRow[]): Promise<readonly string[]> {
 }
 
 interface Waiting {
-  readonly result: Promise<Created>
+  readonly result: Promise<Wrote>
   readonly restarts: string[]
 }
 /** A write that is told of each time it has to begin again. */
-function writing(rows: readonly NewRow[], more: { queueAfterMs?: number } = {}): Waiting {
+function writing(rows: readonly RequestRow[], more: { queueAfterMs?: number } = {}): Waiting {
   const restarts: string[] = []
   const wait = { queueAfterMs: 60_000, ...more, onRestart: (r: string) => restarts.push(r) }
   return { restarts, result: db.write(at, boss, opening(rows), wait) }
@@ -322,6 +331,197 @@ describe('the record a new one points to', () => {
   })
 })
 
+/** All of these at once, each by itself; what each came to, and why any of them began again. */
+async function atOnce(...requests: readonly (readonly RequestRow[])[]): Promise<{
+  readonly told: readonly (readonly string[])[]
+  readonly restarts: readonly string[]
+}> {
+  const sent = requests.map((rows) => writing(rows))
+  const told = await Promise.all(sent.map(async ({ result }) => refusalsOf(await result)))
+  return { told, restarts: sent.flatMap(({ restarts }) => restarts) }
+}
+
+describe('the same records', () => {
+  it('changed by two from the same version: one of them is told, whatever each has named', async () => {
+    const [box = ''] = await there(row('box', { box_no: '0' }))
+    for (let version = 1; version <= 15; version += 1) {
+      const { told } = await atOnce(
+        [changed('box', box, version, { box_no: `a${String(version)}` })],
+        [changed('box', box, version, { holder: version % 2 === 0 ? at.us : at.them })],
+      )
+      expect(told.flat()).toEqual(['version_conflict'])
+    }
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('in opposite order, from four, some of them renamed: nobody runs into a deadlock', async () => {
+    const ids = await there(
+      ...Array.from({ length: 60 }, (_v, i) => row('box', { box_no: `B${String(i)}` })),
+    )
+    for (let turn = 0; turn < 8; turn += 1) {
+      const some = (n: number): readonly RequestRow[] =>
+        ids.map((id, i) =>
+          changed('box', id, turn + 1, {
+            holder: (n + turn) % 2 === 0 ? at.us : at.them,
+            ...(n % 2 === 0 ? { box_no: `B${String(i)}-${String(turn)}` } : {}),
+          }),
+        )
+      const { told, restarts } = await atOnce(
+        ...[some(0), some(1).toReversed(), some(2).toReversed(), some(3)],
+      )
+      expect(told.map(({ length }) => length).toSorted()).toEqual([0, 60, 60, 60])
+      expect(restarts).not.toContain('deadlock')
+    }
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('deleted by one and changed by another, brought back by two: each time one of them', async () => {
+    const [box = ''] = await there(row('box', { box_no: '1' }))
+    for (let turn = 0, version = 1; turn < 10; turn += 1) {
+      const both = await atOnce(
+        [erased('box', box, version)],
+        [changed('box', box, version, { box_no: `n${String(turn)}` })],
+      )
+      const [erase = [], change = []] = both.told
+      expect([erase.length + change.length, turn]).toEqual([1, turn])
+      version += 1
+      if (erase.length > 0) await db.write(at, boss, opening([erased('box', box, version++)]))
+      const back = await atOnce([restored('box', box)], [restored('box', box)])
+      expect(back.told.flat()).toEqual(['not_deleted'])
+      version += 1
+    }
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+})
+
+describe('the same new numbers', () => {
+  it('for sixty records that are there, in opposite order, from four: one gets them', async () => {
+    const names = Array.from({ length: 60 }, (_v, i) => String(i))
+    const groups = await Promise.all(
+      ['a', 'b', 'c', 'd'].map((tag) =>
+        there(...names.map((n) => row('box', { box_no: tag + n }))),
+      ),
+    )
+    for (let turn = 0; turn < 10; turn += 1) {
+      const versions = await query<{ id: string; version: number }>(
+        'select id, version from record where project_id = $1',
+        at.projectId,
+      )
+      const versionOf = new Map(versions.map(({ id, version }) => [id, version]))
+      const { told, restarts } = await atOnce(
+        ...groups.map((ids, g) => {
+          const rows = ids.map((id, i) =>
+            changed('box', id, versionOf.get(id) ?? 0, { box_no: `${String(turn)}-${String(i)}` }),
+          )
+          return g % 2 === 0 ? rows : rows.toReversed()
+        }),
+      )
+      expect(told.map(({ length }) => length).toSorted()).toEqual([0, 60, 60, 60])
+      expect(new Set(told.flat())).toEqual(new Set(['key_taken box_no:duplicate']))
+      expect(restarts).not.toContain('deadlock')
+    }
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+})
+
+describe('what hangs on a record', () => {
+  it('that is deleted while something is put on it: never both', async () => {
+    const met = new Set<string>()
+    for (let turn = 0; turn < 15; turn += 1) {
+      const [box = ''] = await there(row('box', { box_no: `B${String(turn)}` }))
+      const thing = row('thing', { mark: `M${String(turn)}`, box: { id: box } })
+      const { told } = await atOnce([erased('box', box, 1)], [thing])
+      expect(told.flat()).toHaveLength(1)
+      met.add(told.flat()[0] ?? '')
+    }
+    expect(
+      [...met].every((one) =>
+        /^(?:record_linked|validation_failed box:link_not_found)$/u.test(one),
+      ),
+    ).toBe(true)
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('that is renamed while something is put on it has the new name, every time', async () => {
+    const [box = ''] = await there(row('box', { box_no: 'B0' }))
+    const [loose = ''] = await there(row('part', { part_no: 'loose' }))
+    for (let turn = 1; turn <= 12; turn += 1) {
+      const part = row('part', { part_no: `P${String(turn)}`, box: { id: box } })
+      const thing = row('thing', { mark: `M${String(turn)}`, part: { id: part.id } })
+      const { told, restarts } = await atOnce(
+        [changed('box', box, turn, { box_no: `B${String(turn)}` })],
+        [part, thing],
+        [changed('part', loose, turn, { box: turn % 2 === 0 ? null : { id: box } })],
+      )
+      expect(told.flat()).toEqual([])
+      expect(restarts).not.toContain('deadlock')
+      expect(await brokenRules(db.owner, at)).toEqual([])
+    }
+  })
+
+  it('and came after the look at it: the write begins again and takes it along', async () => {
+    const [box = ''] = await there(row('box', { box_no: 'old' }))
+    const other = await db.another()
+    // as somebody who opens a record on the box: others may do so too, and the box is not renamed meanwhile
+    await other.query('begin')
+    await other.query('select 1 from record where id = $1 for key share', [box])
+    const turn = `select pg_advisory_xact_lock(app_project_lock_key($1))`
+    const { sent } = await whileDoing([turn, at.projectId], async () => {
+      const one = writing([changed('box', box, 1, { box_no: 'new' })], { queueAfterMs: 0 })
+      await until('in the line', async () => (await waiting()).includes('advisory'))
+      return { sent: one }
+    })
+    await until('waits for the row', async () =>
+      (await waiting()).some((what) => what === 'transactionid' || what === 'tuple'),
+    )
+    const [part = ''] = await there(row('part', { part_no: 'P', box: { id: box } }))
+    await other.query('commit')
+    expect(refusalsOf(await sent.result)).toEqual([])
+    expect(sent.restarts).toEqual(['grown'])
+    expect((await recordOf(db.owner, part)).key).toBe('new|P')
+  })
+
+  it.each([
+    // the number of the thing goes through the part, that of the ticket through nothing of the kind
+    ['part', 'part_no', 'thing', 'mark', 'part', 'box'],
+    ['thing', 'mark', 'ticket', 'title', 'about', 'shelf'],
+  ])(
+    'a %s that moves, and a %3$s that is put on the old box: they never end up on two',
+    async (...names) => {
+      const [ground, name, user, title, on, beside] = names
+      const [one = '', two = ''] = await there(
+        row('box', { box_no: '1' }),
+        row('box', { box_no: '2' }),
+      )
+      const met = new Set<number>()
+      for (let turn = 0; turn < 15; turn += 1) {
+        const [moved = ''] = await there(
+          row(ground, { [name]: `P${String(turn)}`, box: { id: one } }),
+        )
+        const [other = ''] = await there(
+          row(user, { [title]: `M${String(turn)}`, [on]: { id: moved } }),
+        )
+        const { told } = await atOnce(
+          [changed(ground, moved, 1, { box: { id: two } })],
+          [changed(user, other, 1, { [beside]: { id: one } })],
+        )
+        met.add(told.flat().length)
+      }
+      // whoever comes second is refused
+      expect([...met]).toEqual([1])
+      const apart = await query(
+        `select 1 from record_link b join record_link p on p.from_id = b.from_id and p.field = $2
+                                 join record_link g on g.from_id = p.to_id and g.field = 'box'
+        where b.project_id = $1 and b.field = $3 and b.to_id <> g.to_id
+          and b.deleted_at is null and p.deleted_at is null and g.deleted_at is null`,
+        ...[at.projectId, on, beside],
+      )
+      expect(apart).toEqual([])
+      expect(await brokenRules(db.owner, at)).toEqual([])
+    },
+  )
+})
+
 describe('many people without a pause', () => {
   it('open records of every kind, and in the end every rule holds', async () => {
     const people = [
@@ -366,5 +566,68 @@ describe('many people without a pause', () => {
       at.projectId,
     )
     expect(counted).toEqual([{ n: 0 }])
+  })
+
+  it('change, delete and bring back the same few records, and in the end every rule holds', async () => {
+    const people = [
+      boss,
+      await db.person(at, ['opener'], at.them),
+      await db.person(at, ['near_opener']),
+      await db.person(at, ['near_opener'], at.them),
+    ]
+    const boxes = await there(
+      ...Array.from({ length: 5 }, (_v, i) =>
+        row('box', { box_no: `B${String(i)}`, holder: i % 2 === 0 ? at.us : at.them }),
+      ),
+    )
+    const parts = await there(
+      ...Array.from({ length: 8 }, (_v, i) =>
+        row('part', { part_no: `P${String(i)}`, box: { id: boxes[i % 5] } }),
+      ),
+    )
+    await there(
+      ...Array.from({ length: 20 }, (_v, i) =>
+        row('thing', {
+          ...{ mark: `M${String(i)}`, part: { id: parts[i % 8] } },
+          maker: i % 2 === 0 ? at.us : at.them,
+        }),
+      ),
+    )
+    const pick = <T>(all: readonly T[]): T => all[Math.floor(Math.random() * all.length)] as T
+    const some = async (): Promise<readonly RequestRow[]> => {
+      const now = await query<{ id: string; type: string; version: number; gone: boolean }>(
+        `select id, type, version, deleted_at is not null as gone from record where project_id = $1`,
+        at.projectId,
+      )
+      const chosen = new Map(Array.from({ length: 4 }, () => pick(now)).map((r) => [r.id, r]))
+      return [...chosen.values()].map(({ id, type, version, gone }): RequestRow => {
+        if (gone) return restored(type, id)
+        if (Math.random() < 0.2) return erased(type, id, version)
+        const n = String(Math.floor(Math.random() * 40))
+        if (type === 'box') return changed(type, id, version, { box_no: `B${n}` })
+        if (type === 'part')
+          return changed(type, id, version, { box: { id: pick(boxes) }, part_no: `P${n}` })
+        return changed(type, id, version, {
+          ...{ mark: `M${n}`, weight: Number(n), part: { id: pick(parts) } },
+          ...(Math.random() < 0.3 ? { box: { id: pick(boxes) } } : { box: null }),
+        })
+      })
+    }
+    const restarts: string[] = []
+    const work = people
+      .flatMap((who) => [who, who])
+      .map(async (who) => {
+        let written = 0
+        for (let i = 0; i < 25; i += 1) {
+          const wait = { onRestart: (r: string) => restarts.push(r) }
+          const wrote = writtenOf(await db.write(at, who, opening(await some()), wait))
+          written += wrote.written.length
+        }
+        return written
+      })
+    const written = (await Promise.all(work)).reduce((a, b) => a + b, 0)
+    expect(written).toBeGreaterThan(100)
+    expect(restarts).not.toContain('deadlock')
+    expect(await brokenRules(db.owner, at)).toEqual([])
   })
 })

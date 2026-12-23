@@ -19,6 +19,9 @@ import type { Asking } from './read-world.ts'
 import { assignment, link, openTestDatabase, record } from './world.ts'
 import type { TestDatabase, TestRecord, World } from './world.ts'
 
+/** Nobody here has a right to write (read-world.ts); who has one is in records-write-change.db.test.ts. */
+const NOTHING = { delete: false, assign: false, writable: [] }
+
 let db: TestDatabase
 let world: World
 let us: string
@@ -97,7 +100,7 @@ describe('the values of a record', () => {
     await setPeople(db.owner, [{ record: thing.id, created: me, updated: me }])
     const empty = { items: [], hasHidden: false }
     expect(await read(owner(), thing)).toEqual({
-      ...{ id: thing.id, version: 1, key: 'M1', closed: [] },
+      ...{ id: thing.id, version: 1, key: 'M1', closed: [], can: NOTHING },
       values: {
         ...{ mark: 'M1', remark: 'iki\nsatır', code: null, weight: 0, any_number: -3.5 },
         ...{ day: '2026-12-23', moment: '2026-12-23T09:15:00.000Z', sure: false, colour: 'old' },
@@ -502,7 +505,7 @@ describe('only the fields that were asked for', () => {
     const thing = record('thing', { key: 'T', party: us })
     await db.add(world, [thing])
     expect(await read(near(), thing, [])).toEqual({
-      ...{ id: thing.id, version: 1, key: 'T', values: {}, closed: [] },
+      ...{ id: thing.id, version: 1, key: 'T', values: {}, closed: [], can: NOTHING },
     })
     for (const path of ['ghost', 'ends.heat', 'origin.ghost', 'constructor'])
       await expect(read(near(), thing, [path]), path).rejects.toThrow('no field')

@@ -64,7 +64,7 @@ export function coveredBy(
   )
 }
 
-async function knownRecords(
+export async function knownRecords(
   tx: ScopedDb,
   writer: RecordWriter,
   ids: readonly string[],

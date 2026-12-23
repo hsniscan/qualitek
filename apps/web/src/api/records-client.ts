@@ -1,13 +1,22 @@
 import { z } from 'zod/mini'
 import type { ApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
+import { recordFieldErrorSchema } from './record-refusals.ts'
+import {
+  keyPartSchema,
+  numberedParts,
+  recordSchema,
+  withLists,
+  writableSets,
+  type ReadRecord,
+  type RecordCan,
+} from './record-schemas.ts'
+
+export type { ReadRecord, RecordCan } from './record-schemas.ts'
 
 // A record as the server gives it to this person (decision 0019, section 1). What they may not see is
 // not in it. Which fields there are, and what each value is, the definition of the table says
 // (decision 0021); here only the form that is the same for every field is written down.
-
-/** The values of a record by field. A group: item, then field. See the types below for the others. */
-const valuesSchema = z.record(z.string(), z.unknown())
 
 /** A person or a party. Of somebody from another company nothing is said but that. */
 export type Who = { readonly id: string; readonly name: string } | { readonly other: true }
@@ -45,34 +54,22 @@ export interface RecordTableRow {
   readonly values: Readonly<Record<string, unknown>>
 }
 
-const keyPartSchema = z.union([z.string(), z.object({ other: z.literal(true) })])
-
-const recordSchema = z.object({
-  id: z.string(),
-  version: z.number(),
-  /** Null: records of the type have no key. */
-  key: z.nullable(z.string()),
-  values: valuesSchema,
-  /** Fields closed on this record only, because records of others are in them too. */
-  closed: z.array(z.string()),
-  /**
-   * The keys it had before, the newest first, each in its parts. A part may be a company that is not
-   * told: the page writes that in its own language.
-   */
-  previousKeys: z.optional(z.array(z.array(keyPartSchema))),
-})
-export type ReadRecord = z.infer<typeof recordSchema>
-
 const rowSchema = z.object({
-  ...recordSchema.shape,
+  ...numberedParts,
   /** The earlier key the row was found by, in its parts, when today's has not the text that was looked for. */
   oldKey: z.optional(z.array(keyPartSchema)),
 })
 /** Of the person's rights; the definition of the table has the same (views-client.ts). */
 const stamped = { stamp: z.string() }
-const pageSchema = z.object({ rows: z.array(rowSchema), hasMore: z.boolean(), ...stamped })
-export type ListedRecord = z.infer<typeof rowSchema>
-export type RecordPage = z.infer<typeof pageSchema>
+const pageSchema = z.object({
+  ...{ rows: z.array(rowSchema), hasMore: z.boolean(), ...stamped, ...writableSets },
+})
+export type ListedRecord = Omit<z.infer<typeof rowSchema>, 'can'> & { readonly can?: RecordCan }
+export interface RecordPage {
+  readonly rows: readonly ListedRecord[]
+  readonly hasMore: boolean
+  readonly stamp: string
+}
 const countSchema = z.object({ count: z.number(), ...stamped })
 export type RecordCount = z.infer<typeof countSchema>
 
@@ -108,19 +105,88 @@ export type OptionsAsked = { readonly field: string } & (
   { readonly search: string } | { readonly ids: readonly string[] }
 )
 
-/** One new record; the ids are made by the page, so that a second try is not a second record. */
-export interface RecordAsked {
+// Writing (decision 0019, section 1). Every request says whom the page takes the person for, and has an
+// id of its own: sent again after an answer was lost, it is answered and not done a second time.
+interface WriteFrame {
   readonly requestId: string
-  /** On whose behalf: a page left open by somebody else writes nothing. */
   readonly person: string
+  /** Paths of a view: what the answer shows of the record; without them every field. */
+  readonly columns?: readonly string[]
+}
+export interface RecordCreation extends WriteFrame {
   readonly id: string
   readonly values: object
-  /** What the answer shows of it: paths of a view. */
-  readonly columns: readonly string[]
 }
-/** Null: it was saved and this person does not see it. */
-const createdSchema = z.object({ record: z.nullable(recordSchema) })
-export type CreatedRecord = z.infer<typeof createdSchema>
+export interface RecordChange extends WriteFrame {
+  /** The one the page has: when somebody changed the record since, nothing is written over it. */
+  readonly version: number
+  readonly changes: object
+}
+export interface RecordDeletion extends WriteFrame {
+  readonly version: number
+}
+export type RecordItem =
+  | { readonly op: 'create'; readonly id: string; readonly values: object }
+  | {
+      readonly op: 'update'
+      readonly id: string
+      readonly version: number
+      readonly changes: object
+    }
+  | { readonly op: 'delete'; readonly id: string; readonly version: number }
+export interface RecordBatch extends WriteFrame {
+  /** At most 1,000, all of the type in the address. */
+  readonly items: readonly RecordItem[]
+}
+
+/** What did not keep the record from being written: party_missing, file_missing. */
+const warningSchema = z.object({ id: z.string(), code: z.string(), path: z.string() })
+const wroteSchema = z.object({
+  /** Null: the change changed nothing. */
+  operationId: z.nullable(z.string()),
+  /** Null: this person does not see the record any more, or it was deleted. */
+  record: z.nullable(recordSchema),
+  warnings: z.array(warningSchema),
+  /** The request was sent before, and this is what became of it. */
+  replayed: z.optional(z.literal(true)),
+  /** Of a record from the bin: fields a link of which did not come back. */
+  notRestored: z.optional(z.array(z.object({ id: z.string(), path: z.string() }))),
+})
+export type WroteRecord = z.infer<typeof wroteSchema>
+
+const versionSchema = z.object({ id: z.string(), version: z.number() })
+const skippedSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  fields: z.array(recordFieldErrorSchema),
+  /** key_taken: who has the number, when this person sees it. */
+  record: z.optional(z.object({ id: z.string(), key: z.nullable(z.string()) })),
+})
+const wroteManySchema = z.object({
+  operationId: z.nullable(z.string()),
+  written: z.array(versionSchema),
+  /** Changes that change nothing. */
+  unchanged: z.array(versionSchema),
+  skipped: z.array(skippedSchema),
+  warnings: z.array(warningSchema),
+})
+const replayedManySchema = z.object({
+  operationId: z.string(),
+  replayed: z.literal(true),
+  /** Those that were written and that this person sees now. */
+  records: z.array(z.object(numberedParts)),
+  /** The others of the request; why is no longer known, and they may be sent again. */
+  notWritten: z.array(z.string()),
+  ...writableSets,
+})
+export type WroteRecords =
+  | (z.infer<typeof wroteManySchema> & { readonly replayed?: undefined })
+  | {
+      readonly operationId: string
+      readonly replayed: true
+      readonly records: readonly ListedRecord[]
+      readonly notWritten: readonly string[]
+    }
 
 export interface RecordsClient {
   /** not_found: this person does not see it, or there is none. */
@@ -131,19 +197,52 @@ export interface RecordsClient {
   createRecord(
     projectId: string,
     type: string,
-    asked: RecordAsked,
-  ): Promise<ApiResult<CreatedRecord>>
+    asked: RecordCreation,
+  ): Promise<ApiResult<WroteRecord>>
+  /** version_conflict: somebody was faster; `recordRefusal.now` is the record as it is. */
+  updateRecord(
+    projectId: string,
+    type: string,
+    id: string,
+    asked: RecordChange,
+  ): Promise<ApiResult<WroteRecord>>
+  /** Into the bin. record_linked: others point to it. */
+  deleteRecord(
+    projectId: string,
+    type: string,
+    id: string,
+    asked: RecordDeletion,
+  ): Promise<ApiResult<WroteRecord>>
+  /** Out of the bin, with the links that ended with it. */
+  restoreRecord(
+    projectId: string,
+    type: string,
+    id: string,
+    asked: WriteFrame,
+  ): Promise<ApiResult<WroteRecord>>
+  /** One operation; what is wrong with one of them does not stop the others. */
+  writeRecords(
+    projectId: string,
+    type: string,
+    asked: RecordBatch,
+  ): Promise<ApiResult<WroteRecords>>
 }
 
 const segment = encodeURIComponent
 
+const mapped = <T, R>(result: ApiResult<T>, change: (data: T) => R): ApiResult<R> =>
+  result.ok ? { ok: true, data: change(result.data) } : result
+
 export function createRecordsClient(api: ApiClient): RecordsClient {
-  const under = (projectId: string, type: string, rest: string): string =>
-    `/api/projects/${segment(projectId)}/records/${segment(type)}/${segment(rest)}`
+  const under = (projectId: string, type: string, ...rest: readonly string[]): string =>
+    ['/api/projects', segment(projectId), 'records', ...[type, ...rest].map(segment)].join('/')
   return {
     record: (projectId, type, id) => api.request('GET', under(projectId, type, id), recordSchema),
-    records: (projectId, type, asked) =>
-      api.request('POST', under(projectId, type, 'query'), pageSchema, asked),
+    records: async (projectId, type, asked) =>
+      mapped(
+        await api.request('POST', under(projectId, type, 'query'), pageSchema, asked),
+        ({ rows, writableSets: sets, ...page }) => ({ ...page, rows: withLists(rows, sets) }),
+      ),
     recordCount: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'count'), countSchema, asked),
     options: (projectId, type, asked) =>
@@ -152,6 +251,21 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
         for: 'filter',
       }),
     createRecord: (projectId, type, asked) =>
-      api.request('POST', under(projectId, type, 'create'), createdSchema, asked),
+      api.request('POST', under(projectId, type, 'create'), wroteSchema, asked),
+    updateRecord: (projectId, type, id, asked) =>
+      api.request('POST', under(projectId, type, id, 'update'), wroteSchema, asked),
+    deleteRecord: (projectId, type, id, asked) =>
+      api.request('POST', under(projectId, type, id, 'delete'), wroteSchema, asked),
+    restoreRecord: (projectId, type, id, asked) =>
+      api.request('POST', under(projectId, type, id, 'restore'), wroteSchema, asked),
+    writeRecords: async (projectId, type, asked) => {
+      const answer = z.union([replayedManySchema, wroteManySchema])
+      const result = await api.request('POST', under(projectId, type, 'batch'), answer, asked)
+      return mapped(result, (data): WroteRecords => {
+        if (!('replayed' in data)) return data
+        const { records, writableSets: sets, ...rest } = data
+        return { ...rest, records: withLists(records, sets) }
+      })
+    },
   }
 }

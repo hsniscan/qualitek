@@ -6,10 +6,18 @@
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { writePartyColumns } from '../party-columns.ts'
+import { changeParts } from './change-parts.ts'
+import {
+  deleteRecords,
+  parkKeys,
+  reviveRecords,
+  updateRecords,
+  writeKeys,
+} from './change-records.ts'
 import { insertRecords } from './insert-records.ts'
 import { advanceCounters } from './locks.ts'
-import { changesOfNew } from './new-changes.ts'
-import type { ChangeRow } from './new-changes.ts'
+import { changesOfDeleted, changesOfNew, changesOfRevived, changesOfUpdate } from './history.ts'
+import type { ChangeRow } from './history.ts'
 import { newLinks, newTableRows } from './new-parts.ts'
 import type { NewLink, NewTableRow } from './new-parts.ts'
 import type { OpenedOperation } from './operation.ts'
@@ -68,11 +76,14 @@ async function insertTableRows(
       from ${rows} order by u.n`.execute(tx)
 }
 
-/** Last of all: the database asks each of them for the rows it names. In their order, which gives them their number. */
+/**
+ * Last of all: the database asks each of them for the rows it names. In their order, which gives them their number. The
+ * operation counts the records it changed; those whose key follows another one are not among them.
+ */
 async function insertChanges(
   tx: ScopedDb,
   { at, userId }: RecordWriter,
-  operationId: string,
+  { id: operationId, records }: { readonly id: string; readonly records: number },
   changes: readonly ChangeRow[],
 ): Promise<void> {
   const rows = rowsAs(changes, [
@@ -91,6 +102,9 @@ async function insertChanges(
     select ${at.accountId}::uuid, ${at.projectId}::uuid, ${operationId}::uuid, u.record_id, u.record_type, u.path,
            u.item, u.link_id, u.old_value, u.new_value, u.by_engine, ${userId}::uuid
       from ${rows} order by u.n`.execute(tx)
+  await sql`
+    update operation set record_count = record_count + ${records}
+     where id = ${operationId}::uuid and project_id = ${at.projectId}::uuid`.execute(tx)
 }
 
 /** The ids of what was written, in the order of the request. */
@@ -98,35 +112,58 @@ export function writeRows(
   tx: ScopedDb,
   writer: RecordWriter,
   operation: OpenedOperation,
-  { records, counters }: PreparedRows,
+  { rows, ids }: PreparedRows,
 ): Promise<readonly string[]> {
   if (!operation.isOf(tx)) throw new Error('records: an operation of another transaction')
-  if (records.length === 0) return Promise.resolve([])
-  const ids = records.map(({ id }) => id)
-  const parts = records.map((record) => ({
+  if (ids.length === 0) return Promise.resolve([])
+  const { created, updated, deleted, restored, rekeyed, parked, counters } = rows
+  const parts = created.map((record) => ({
     record,
-    links: newLinks(record).map((link) => ({ ...link, recordId: record.id })),
-    rows: newTableRows(record).map((row) => ({ ...row, recordId: record.id })),
+    links: newLinks(record),
+    rows: newTableRows(record),
   }))
+  const added = <T extends object>(
+    of: (one: { links: readonly NewLink[]; rows: readonly NewTableRow[] }) => readonly T[],
+  ): readonly (T & Of)[] => [
+    ...parts.flatMap(({ record, ...own }) =>
+      of(own).map((one) => ({ ...one, recordId: record.id })),
+    ),
+    ...updated.flatMap(({ id, links, rows: own }) =>
+      of({ links: links.added, rows: own.added }).map((one) => ({ ...one, recordId: id })),
+    ),
+  ]
+  const changes = new Map<string, readonly ChangeRow[]>([
+    ...parts.map(
+      ({ record, links, rows: own }) => [record.id, changesOfNew(record, links, own)] as const,
+    ),
+    ...updated.map((row) => [row.id, changesOfUpdate(row)] as const),
+    ...deleted.map((row) => [row.id, changesOfDeleted(row)] as const),
+    ...restored.map((row) => [row.id, changesOfRevived(row)] as const),
+  ])
   return restarting(async () => {
     await advanceCounters(tx, writer, counters)
-    await insertRecords(tx, writer, records)
+    // whatever gives a key free comes before whoever gets it (decision 0019 §4 step 9)
+    await deleteRecords(tx, writer, deleted)
+    await parkKeys(tx, writer, parked)
+    await updateRecords(tx, writer, updated)
+    await writeKeys(tx, writer, operation.id, { rekeyed, restored })
+    await reviveRecords(tx, writer, restored)
+    await insertRecords(tx, writer, created)
+    await changeParts(tx, writer, updated)
     await insertLinks(
       tx,
       writer,
-      parts.flatMap(({ links }) => links),
+      added(({ links }) => links),
     )
     await insertTableRows(
       tx,
       writer,
-      parts.flatMap(({ rows }) => rows),
+      added(({ rows: own }) => own),
     )
-    await writePartyColumns(tx, writer.at, writer.access.compiled, ids)
-    const changes = parts.flatMap(({ record, links, rows }) => changesOfNew(record, links, rows))
-    await insertChanges(tx, writer, operation.id, changes)
-    await sql`
-      update operation set record_count = record_count + ${ids.length}
-       where id = ${operation.id}::uuid and project_id = ${writer.at.projectId}::uuid`.execute(tx)
+    const withData = [...created, ...updated, ...restored].map(({ id }) => id)
+    await writePartyColumns(tx, writer.at, writer.access.compiled, withData)
+    const history = ids.flatMap((id) => changes.get(id) ?? [])
+    await insertChanges(tx, writer, { id: operation.id, records: ids.length }, history)
     return ids
   })
 }

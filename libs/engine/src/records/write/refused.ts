@@ -2,7 +2,23 @@
 import type { FieldRefusal, Refusal } from '../../access/refusal.ts'
 import type { FieldError, Place, WriteRefused } from '../model/errors.ts'
 
-export type RowCode = 'validation_failed' | Refusal['code'] | 'key_taken' | 'type_not_ready'
+export type RowCode =
+  | 'validation_failed'
+  | Refusal['code']
+  | 'key_taken'
+  | 'type_not_ready'
+  /** Somebody changed the record since the person has seen it. */
+  | 'version_conflict'
+  /** It is in the bin; told to whoever sees it there, for anybody else there is none. */
+  | 'record_deleted'
+  /** To be brought back, and not in the bin. */
+  | 'not_deleted'
+  /** To be deleted, and another record points to it. */
+  | 'record_linked'
+  /** To be brought back, and what it needs a link to is deleted itself. */
+  | 'target_deleted'
+  /** More records hang on its key than may be written at once. */
+  | 'too_many_dependents'
 
 interface Reason {
   readonly code: RowCode

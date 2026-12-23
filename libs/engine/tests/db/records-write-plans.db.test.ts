@@ -4,8 +4,11 @@
 // How many rows are read is asked of the database: unlike a time it is the same on a busy machine.
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { sql } from '@qualitek/db/query'
-import type { NewRow } from '../../src/records/write/index.ts'
-import { openWriteDatabase, opening, row, writtenOf } from './write-world.ts'
+import type { ScopedDb } from '@qualitek/db/query'
+import { clockAt } from '../../src/index.ts'
+import { prepareRows } from '../../src/records/write/index.ts'
+import type { NewRow, RequestRow } from '../../src/records/write/index.ts'
+import { changed, erased, openWriteDatabase, opening, row, writtenOf } from './write-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
 
 const [RECORDS, PEOPLE, ROUNDS] = [1_000, 500, 3]
@@ -40,18 +43,24 @@ interface Read {
   readonly rows: number
 }
 
-/** What the transaction of a write read of the tables that grow with it. */
-const readBy = (rows: readonly NewRow[]): Promise<Read> =>
+/** What this connection has read of the tables that grow with a write; of earlier transactions as well. */
+const readSoFar = async (tx: ScopedDb): Promise<Read> => {
+  const asked = await sql<Read>`
+    select sum(seq_scan)::int as scans, sum(seq_tup_read + idx_tup_fetch)::int as rows
+      from pg_stat_xact_user_tables
+     where relname in ('record', 'record_link', 'record_row', 'record_change', 'operation')`.execute(
+    tx,
+  )
+  return asked.rows[0] ?? { scans: -1, rows: -1 }
+}
+
+const readBy = (rows: readonly RequestRow[]): Promise<Read> =>
   db.write(at, boss, async (tx, writer) => {
+    const before = await readSoFar(tx)
     const { written } = writtenOf(await opening(rows)(tx, writer))
     expect(written).toHaveLength(rows.length)
-    const asked = await sql<Read>`
-      select sum(seq_scan)::int as scans, sum(seq_tup_read + idx_tup_fetch)::int as rows
-        from pg_stat_xact_user_tables
-       where relname in ('record', 'record_link', 'record_row', 'record_change', 'operation')`.execute(
-      tx,
-    )
-    return asked.rows[0] ?? { scans: -1, rows: -1 }
+    const after = await readSoFar(tx)
+    return { scans: after.scans - before.scans, rows: after.rows - before.rows }
   })
 
 /** So many operations as many edits leave. */
@@ -84,4 +93,77 @@ it.each([
     read.filter(({ rows }) => rows > 400 * RECORDS),
     JSON.stringify(read),
   ).toEqual([])
+})
+
+it('changing, renaming and deleting read what they are about, however many records there are', async () => {
+  const box = row('box', { box_no: 'mine' })
+  const others = Array.from({ length: 500 }, (_v, i) => row('box', { box_no: `o${String(i)}` }))
+  await readBy([box, ...others])
+  const own = Array.from({ length: RECORDS }, (_v, i) =>
+    row('part', { part_no: `m${String(i)}`, box: { id: box.id } }),
+  )
+  await readBy(own)
+  for (let n = 0; n < 8; n += 1)
+    await readBy(
+      Array.from({ length: RECORDS }, (_v, i) =>
+        row('part', { part_no: `o${String(n)}-${String(i)}`, box: { id: others[i % 500]?.id } }),
+      ),
+    )
+  await db.owner.query('analyze')
+  const read = {
+    // of all these a few rows each: what is read of the others would show at once
+    changed: await readBy(own.map(({ id }) => changed('part', id, 1, { part_no: `n${id}` }))),
+    renamed: await readBy([changed('box', box.id, 1, { box_no: 'mine too' })]),
+    one: await readBy([changed('part', own[0]?.id ?? '', 2, { part_no: 'x' })]),
+    deleted: await readBy(own.map(({ id }, i) => erased('part', id, i === 0 ? 3 : 2))),
+  }
+  const said = JSON.stringify(read)
+  for (const { rows } of [read.changed, read.renamed, read.deleted])
+    expect(rows, said).toBeLessThan(100 * RECORDS)
+  expect(read.one.rows, said).toBeLessThan(200)
+})
+
+it('and also while the database takes the project for a small one, whoever is refused in the end', async () => {
+  const [first, ...boxes] = Array.from({ length: 501 }, (_v, i) =>
+    row('box', { box_no: `B${String(i).padStart(3, '0')}` }),
+  )
+  if (first === undefined) throw new Error('no box')
+  await readBy([first])
+  for (const table of ['record', 'record_link'])
+    await db.owner.query(`alter table ${table} set (autovacuum_enabled = false)`)
+  await db.owner.query('analyze')
+  await readBy(boxes)
+  for (const tag of ['a', 'b', 'c'])
+    await readBy(
+      boxes.map(({ id }, i) => row('part', { part_no: `${tag}${String(i)}`, box: { id } })),
+    )
+  // each moves up by one; with the first one the last of them has somewhere to go
+  const up = boxes.map(({ id }, i) =>
+    changed('box', id, 1, { box_no: `B${String(i === 0 ? 500 : i).padStart(3, '0')}` }),
+  )
+  const looked = (
+    rows: readonly RequestRow[],
+  ): Promise<Read & { readonly refused: number; readonly ms: number }> =>
+    db.write(at, boss, async (tx, writer) => {
+      const [before, start] = [await readSoFar(tx), performance.now()]
+      const { refused } = await prepareRows(tx, writer, rows, clockAt(new Date(), 'UTC'))
+      const ms = performance.now() - start
+      const after = await readSoFar(tx)
+      return {
+        ...{ scans: after.scans - before.scans, rows: after.rows - before.rows },
+        ...{ refused: refused.length, ms },
+      }
+    })
+  const [free, taken] = [
+    await looked(up),
+    // one that is not renamed is in the way of the next, and so all of them stay
+    await looked(up.slice(1).toReversed()),
+  ]
+  expect([free.refused, taken.refused]).toEqual([0, 499])
+  // 2,000 records hang together here, and each is read a few times
+  for (const { rows } of [free, taken])
+    expect(rows, JSON.stringify([free, taken])).toBeLessThan(60_000)
+  // that one goes because of the other is worked out at once: one after the other they took twenty times as long. The
+  // two are measured in the same minute, so a busy machine is slow for both
+  expect(taken.ms).toBeLessThan(5 * free.ms)
 })

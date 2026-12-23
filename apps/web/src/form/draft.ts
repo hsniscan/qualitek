@@ -8,7 +8,7 @@ import type { Draft, Entry, FormDefinition, FormField } from './types.ts'
 // Whether a value may be stored is said by the engine; that two ends are in order and that a record says
 // anything at all follows from the definition (`ranges`, `oneOf`), never from a kind of record.
 
-export const keyOf = ({ path, item }: Pick<FormField, 'path' | 'item'>): string =>
+export const keyOf = ({ path, item }: { path: string; item?: string | undefined }): string =>
   item === undefined ? path : `${path}[${item}]`
 
 export const fieldsOf = (form: FormDefinition): readonly FormField[] =>

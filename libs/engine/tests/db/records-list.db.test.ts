@@ -67,6 +67,7 @@ describe('a page', () => {
     const [first] = rowsOfPage(page)
     expect(first).toEqual({
       ...{ id: a.id, version: 1, key: 'A', closed: [] },
+      can: { delete: false, assign: false, writable: [] },
       values: {
         ...{ weight: 5, maker: null, ends: { left: { heat: 'H1' } } },
         box: {

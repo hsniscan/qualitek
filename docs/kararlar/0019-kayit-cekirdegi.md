@@ -42,7 +42,7 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 | 4 | `POST /records/:type/options` | `record`, `read` | Bağ, taraf ve kişi alanının seçenekleri; metinden kayda çevirme | 5-3b |
 | 5 | `POST /record-search` | `records`, okuma | Bütün türlerde numarayla arama, eski numara dahil | 5-3b |
 | 6 | `POST /records/:type/create` | `record`, `create` | Bir kayıt açar | 5-4a |
-| 7 | `POST /records/:type/batch` | `records`, yazma | Çok kayıt: açma, güncelleme, silme; tek işlem | 5-4a (açma), 5-4b |
+| 7 | `POST /records/:type/batch` | `records`, yazma | Çok kayıt: açma, güncelleme, silme; tek işlem | 5-4a, 5-4b |
 | 8 | `POST /records/:type/:id/update` | `record`, `update` | Bir kaydı günceller | 5-4b |
 | 9 | `POST /records/:type/:id/delete` | `record`, `delete` | Çöpe atar | 5-4b |
 | 10 | `POST /records/:type/:id/restore` | `record`, `delete` | Çöpten getirir | 5-4b |
@@ -115,7 +115,7 @@ Cevap:
 - Tekil okuma `key_history: true` olan türde `previousKeys` verir: eski anahtarlar yeniden eskiye, her biri parçalarıyla (`["WPS-001", { "other": true }]`). "Başka firma" sözünü ekran kendi dilinde yazar.
 - Sıralı bağda (§2, "Sıralı yer") öğe `slot` numarasını, hücre görünmeyenlerin yerlerini (`hiddenSlots`) taşır.
 - Çöp kutusunda (`deleted: true`) kaydın bağları bitmiştir: bağ sütunları ve bağ süzgeçleri boştur. Ekran anahtarı ve düz alanları gösterir.
-- 5-4b'den sonra satır, kişinin **bu satırda** yazabildiği alanları da taşır: `can: { delete, assign, writable }`. `writable`, cevabın başındaki `writableSets` dizisinin sıra numarasıdır (aynı küme her satırda yinelenmez).
+- Satır, kişinin **bu satırda** yapabildiklerini de taşır: `can: { delete, assign, writable }`. Çok satırlı cevapta `writable`, cevabın başındaki `writableSets` dizisinin sıra numarasıdır (aynı küme her satırda yinelenmez); tek kayıtlı cevapta kümenin kendisidir. Çöp kutusundaki satırda `can` yoktur: onu gören geri getirebilir. Motorun yazdığı alan, dosya (5-7'ye kadar) ve yazılamayan tür kümeye girmez.
 
 `count` aynı `filter`, `search` ve `deleted` değerlerini alır, `{ "count": n }` döndürür. Ekran onu listeyle birlikte değil, ayrı ister.
 
@@ -165,7 +165,7 @@ Cevap:
 
 Tekli cevap: `{ "operationId", "record": <tekil okumanın cevabı>, "warnings": [] }` (açmada 201, tekrarında 200). Hiçbir değeri değiştirmeyen güncelleme işlem yazmaz, sürümü artırmaz: `{ "operationId": null, "record" }`.
 
-Toplu cevap: `{ "operationId", "written": [{ "id", "version" }], "skipped": [{ "id", "code", "fields" }], "warnings" }`. Yazılan satır yoksa `operationId` boştur ve işlem satırı yazılmaz. Tekrar cevabı `skipped` yerine `notWritten` taşır: istekteki, ama işlemde olmayan kimlikler. Nedenleri saklanmaz; ekran o satırları yeniden gönderir ve nedeni o zaman öğrenir.
+Toplu cevap: `{ "operationId", "written": [{ "id", "version" }], "unchanged": [{ "id", "version" }], "skipped": [{ "id", "code", "fields" }], "warnings" }`. `unchanged`: isteğin hiçbir değerini değiştirmediği kayıtlar. Yazılan satır yoksa `operationId` boştur ve işlem satırı yazılmaz. Tekrar cevabı `skipped` yerine `notWritten` taşır: istekteki, ama işlemde olmayan kimlikler. Nedenleri saklanmaz; ekran o satırları yeniden gönderir ve nedeni o zaman öğrenir.
 
 **Toplu yazmada satır bölünmez, istek bölünür.** Bir satırın tek alanı bile reddedilirse o satır hiç yazılmaz ve nedeni `skipped` içinde döner; öteki satırlar tek işlemde yazılır. `docs/04` ("çakışan satırlar atlanır") ve İş 6 ("hatalı hücre kaydedilmez, kilitli hücre atlanır") böyle karşılanır: ekran hatalı ve kilitli hücreyi, aynı denetim koduyla, göndermeden ayırır. Sunucunun hücre hücre ayıklaması seçilmedi: firma alanı düşünce satırın öteki alanlarının yetkisi de değişebilir.
 
@@ -408,7 +408,7 @@ Denendi: 14 parçalı 6 yükleme, aynı anda toplu yama, izometri adı değişti
 
 **Saklanan sorgu planı.** Veri tabanı, yazılan her satır için sorduğu denetimin (yabancı anahtar, `record_change_belongs`) planını bağlantı boyunca saklar. Tablolar küçükken yapılan plan, tablo büyüyünce de her satır için bütün tabloyu ya da projenin bütün kayıtlarını okur; yeni bir projenin üçüncü, dördüncü bin kaydı 5 saniyelik sınıra çarpıyordu. Bu yüzden kayıt yazan kapsam işe başlamadan saklı planları bırakır (`discard plans`, `db/src/scope.ts`). Yalnız `enable_seqscan` kapatmak yetmez: denendi, bu kez projenin dizini baştan sona okundu. Testi okunan satırı sayar, süreyi değil (`records-write-plans.db.test.ts`).
 
-**Gidiş geliş sayısı kayıt sayısına bağlı değildir.** Kapsam 6 (sonuncusu saklı planları bırakır), onay 1. Yalnız sıradan alan değiştiren toplu yazma 9 deyimdir (istek kilidi, tekrar, küme, kilit, kayıtlar, taraf ve kişiler, işlem, güncelleme ve firma sütunları, geçmiş), bağ, anahtar ve sayaçla en çok 18. Satır başına sorgu atan kod testte düşer (deyim sayısı sayılır).
+**Gidiş geliş sayısı kayıt sayısına bağlı değildir.** Kapsam 6 (sonuncusu saklı planları bırakır), onay 1. Yalnız sıradan alan değiştiren toplu yazma 10 deyimdir (istek kilidi, tekrar, bekleme sınırı, kilit, kayıtlar, işlem, güncelleme, firma sütunları, geçmiş, işlemin sayısı); açma en çok 17, silme 13, geri getirme 22, bağı ve numarayı değiştirme 23, altında iki basamak kayıt olan numarayı değiştirme 27 (5-4b'de sayıldı). Taslağın "en çok 18" sözü tutmadı: zincir kilitten önce ve sonra okunur ve her basamak iki ayrı deyimdir ("5-4b'nin notları", "Yanılan sorgu planı"). Hepsini birden isteyen istek 45 deyimi geçmez. Satır başına sorgu atan kod testte düşer (deyim sayısı 1 ve 300 kayıtta aynı olmalıdır).
 
 ### 5. Geçmişin biçimi
 
@@ -677,11 +677,11 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | **İşlem listesi, iki izin (NDT ve muayene)** | 1.200 | **1.387, bilinen istisna** (prototip); 5-1b'nin kodu eski kodun 1,33 katı | 5-1b; sakin makinede **5-5** |
 | İşlem listesi, 15.000 kayıt görüp işlemi olmayan | 750 | 1.180 (prototip); 5-1b'de 130, istisna kapandı | 5-1b |
 | Çok değişmiş tek kaydın geçmişi | 300 | ölçülmedi | 5-5 |
-| 1.000 kayda üçer alan yama | 1.500; HTTP 3.000 | 173 | 5-4b |
+| 1.000 kayda üçer alan yama | 1.500; HTTP 3.000 | 173 (prototip); kodda 177 ile 209 | 5-4b |
 | Aynısının geri alınması | 1.500; HTTP 3.000 | 178 | 5-5 |
 | 1.000 kayıt açma, 40 alan ve 6 bağ | 3.000 | 1.193 | 5-4a |
-| 5.000 bağımlının anahtarı | 1.500 | 541 ile 570 | 5-4b |
-| Tek hücre, HTTP | 200 | ölçülmedi | 5-4b |
+| 5.000 bağımlının anahtarı | 1.500 | 541 ile 570 (prototip); kodda 414 ile 428 | 5-4b |
+| Tek hücre, HTTP | 200 | 19 ile 24 | 5-4b |
 
 **5-1b'nin ölçtüğü** (23 Aralık 2026; aynı veri; geçmişin başında her biri 1.000 ile 5.000 kaynağa dokunan 30 işlem, 70.000 satırlık bir yükleme, 3.000 silme ve 3.000 atama; ilk 50). **Makine sakin değildi** (işlemci yükü yüzde 33 ile 100 arasında), süreler koşudan koşuya yüzde 50 oynadı; bu yüzden eski kod (5-1a'nınki, alan süzgeci yok) ile yenisi aynı koşuda sırayla ölçüldü ve en kısa süreler yazıldı. Yüklü makinenin sayısı sınırla değil eski kodla karşılaştırılır:
 
@@ -855,7 +855,7 @@ Yetki ve veri bütünlüğü işidir: her parça ayrı dalda biter, sıkı denet
 | **5-3a Tekil okuma** | **5-3b ile 5-4a'nın ortak temeli:** kapsamda `jit`, `markedRows`, bağ hedefleri, kişi ve taraf çevirisi, `alan[i]`, kısa ad; tek işlev `readRecords(kimlikler)` ve rota 3; kanarya | 5-1b, 5-2 | |
 | **5-3b Liste** (5-3b-1: rota 1 ve 2 kodlandı, 23 Aralık 2026; 5-3b-2: rota 4 ve 5; rota 4'ün süzgeç yarısı 6-1c-2 ile geldi, `for: "write"`, `resolve` ve rota 5 kaldı) | Rota 1, 2, 4, 5; koşulun SQL'i, `binFilter`. **6-1a denetiminden ölçüt:** `not_sortable` ve `not_filterable` cevabı, tablo tanımının kullandığı aynı listeden çıkar (`UNSORTED`, `UNFILTERED`; `@qualitek/engine`), ikinci liste yazılmaz; test, `viewDefinition` cevabında `sort` ya da `filter` taşıyan her sütunu rotaya sorar, hiçbiri 400 almaz | 5-3a | |
 | **5-4a Açma** | Yazıcının üç parçası (§4), kilit, bekleyici, tekrar istek, sayaç, geçmiş; rota 6 ve 7 (yalnız `create`); örnek veri betiği. Cevabı ve hedefin görünürlüğü `readRecords` iledir. **5-1a denetiminden test ölçütleri:** tarafı olan kişinin yazdığı işlemde `actor_party_id`, her kayıt işleminde `definition_version_id` kilit altında okunan sürümdür (boş kalmasını ve yanlış `record_type`'ı veri tabanı durdurur); `record_type` istekten değil kilitli kayıttan alınır. **5-2 denetiminden:** `holds` tek işlev değil, soru türü başına bir işlev taşıyan nesne olur (unutulan tür derlenmez); `owner` elle verilmez, `checkCreate` ya da `checkUpdate` sonucunun kendisi parametredir (ret almış sonuçla sürdürülemez); `OpenWrite.questions` içindeki `missing` kapalı alan adını taşıyabilir: cevaba, hata ayrıntısına ve iletiye konmaz | 5-3a (5-3b ile aynı anda) | |
-| **5-4b Değiştirme ve silme** | Rota 7'nin kalanı, 8 ile 10; yazma sırasının tamamı, anahtar zinciri, `can` | 5-3b, 5-4a | |
+| **5-4b Değiştirme ve silme** (kodlandı, 24 Aralık 2026) | Rota 7'nin kalanı, 8 ile 10; yazma sırasının tamamı, anahtar zinciri, `can` | 5-3b, 5-4a | |
 | **5-5 Geri alma ve geçmiş** | Rota 11 ile 13. **Geçmişin ölçütü:** karışık NDT raporuna rakibin kaynağı ve sonucu eklenince taşeron raporun geçmişinde o değişikliği, zamanını ve kişisini görmez; rastgele dünyalarda bir kaydın geçmişinde satırı çıkan işlemler, listede o kayıtla sayılanlarla aynıdır (silinmiş hedef dışında, §8). **5-1a denetiminden test ölçütü:** bir işlem bir alanı `a → b → a` yazmışsa geri alma o alanı atlar; "aynı → aynı" satırı veri tabanı reddeder ve istek 500 alırdı. **5-1b'den süre ölçütü:** işlem listesi ve bütün `bench/access` sakin makinede tam ölçülür; tek izinde 750, iki izinde 1.200 ms'yi aşan kalırsa önce sorgu, sonra karar ele alınır (yüklü makinede eski koda oran: büyük NDT firması 1,26, atama 30.000 1,18, bütün kayıtları gören 1,16, iki izin 1,33; taşeron 0,98) | 5-4b | |
 | **5-6 Atama** | Rota 14 ile 16, öneriler | 5-4b; geri alması 5-5 | |
 | **5-7 Dosya** | Kendi karar kaydıyla: `file` tablosu, depo, yükleme, indirme, sınırlar. İş 7'nin formundan önce | 5-4b | Var |
@@ -942,10 +942,27 @@ Kod: `libs/engine/src/records/write/`; yeniden başlatma `db/src/project-turn.ts
 - **Aynı istek kimliğiyle başka kayıt** tekli açmada 409 `request_taken` alır; toplu yol onu `notWritten` ile söyler.
 - **Cevap.** Tekli açma `record` ile okuma işlevinin cevabını verir; istek `columns` taşırsa yalnız o sütunları (kapalı ya da olmayan sütun yazmayı reddettirmez, cevapta yoktur). Toplu tekrarın cevabı yazılan kayıtların bugünkü halini `records`, ötekileri `notWritten` ile taşır. `key_taken` ayrıntısındaki `record`, numarayı taşıyan kayıttır (`id`, `key`); kişi görmüyorsa yoktur.
 - **Kapalı alan yüzünden yazılamayan kayıt** cevapta yalnız `closed_to_you` alır. Alanın yolu günlüğe yazılır (değer yok); `OpenWrite.questions[].missing` cevaba, hataya ve iletiye girmez.
-- **Toplu istekte bugün yalnız `create` vardır**; `update` ve `delete` 5-4b'ye kadar 400 alır. Rota türü `records`'tur, hakkı işleyici sorar.
+- Toplu isteğin rota türü `records`'tur, hakkı işleyici sorar.
 - **Kurulum:** bir kişinin aynı anda tek kurulum ya da geri alma isteği yürür, ikincisi beklemeden 503 alır.
 - **Örnek veri betiği** yalnız bu bilgisayardaki veri tabanında ve kaynağı olmayan projede çalışır. Önce firma hesabının ve projenin adını gösterir; ancak `--yes` ile yazar. Yarıda kalan çalıştırma tamamlanamaz (kayıtlar silinmez), betik bunu söyler ve yeni proje ister. Kayıtları yazıcıyla açar; doğrudan SQL ile yalnız projeyi ve kişiyi bulur ve o kişi adına bir saatlik oturum açıp iş bitince kapatır. Projenin paket sürümünde olmayan ya da kişinin yazamadığı alanı atlar.
 - **Sınır.** Toplu istekte 20.000 değer, 1.000 satırda satır başına 20 değer demektir (bağın kimliği ve sırası ayrı ayrı sayılır). Ekran daha geniş yapıştırmayı böler (İş 6).
+
+## 5-4b'nin notları (24 Aralık 2026)
+
+Kod: `libs/engine/src/records/write/`. `look.ts` kilitleri alır ve altlarında okur (`reach.ts` neyin kilitleneceğini, `chain.ts` neyin asılı olduğunu söyler), `open-rows.ts` ile `settle-rows.ts` kaydı tek başına, `rules.ts` kayıtları birbirine göre, `rekey.ts` numaraları denetler; `change-records.ts` ve `change-parts.ts` yazar, `history.ts` geçmişi kurar. Satırın hakları `access/row-rights.ts`, yazmanın okuduğu satır `access/write-rows.ts` içindedir. Rotalar 7 ile 10 `apps/api/src/records/write-routes.ts`.
+
+- **Çöpteki kaydı kim öğrenir.** `record_deleted` yalnız kaydı çöp kutusunda görebilen kişiye söylenir; başkası `not_found` alır. Yoksa silme yetkisi olmayan kişi kaydın silindiğini öğrenirdi.
+- **Sürüm** silmede ve geri getirmede de bir artar: silinmeden önceki hali açık duran ekran, geri gelen kaydın üstüne yazamaz.
+- **Hakların sırası.** Toplu istek, içindeki her işin hakkını ister; biri yoksa bütünü 403 alır (açmadaki gibi). Kayıt başına ret satırdadır.
+- **Bağlı kayıt.** `record_linked` ayrıntısı (`records`, `hasHidden`) yalnız tekli silmededir. Bağlayan kayıt görünse de bağın alanı kişiye kapalıysa yalnız `hasHidden` olur. Bağ aynı istekte kaldırılıyor olsa bile bağlı kayıt silinmez; yalnız bağlayanın kendisi de siliniyorsa silinir.
+- **Zincir.** Numarası değişen kayda asılı olanlar kilitten önce ve sonra aranır; arada yenisi geldiyse işlem baştan başlar. Asılı kaydın numarası dolu ya da çok uzunsa reddedilen, adı değişendir; asılı kayıttan söz edilmez. Aynı istekte reddedilen bir satır da asılı olabilir: numarası yine de izler.
+- **Bağ uyuşması** yalnız istekte değişen bağda sorulur. Başka kayda taşınan kaydın (spool) altında eski yerde kalan varsa taşınan reddedilir. Bunun için onu gösteren kayıtlar da kilitlenir (`for no key update`): yoksa aynı anda bağını değiştiren biri ikisini ayrı izometride bırakırdı.
+- **Geri getirme.** Kaydı en son silen işlemin motorca bitirdiği bağlar döner. Hedefi silinmiş bağ anahtardaysa ya da zorunlu alanda geride bağ kalmıyorsa `target_deleted`; değilse `notRestored: [{ id, path }]` yalnız alanı söyler, kaydı söylemez.
+- **`party_missing`** değişiklikte yalnız istek firmayı boşaltınca söylenir; öteden beri boş olan her değişiklikte yinelenmez.
+- **Yanılan sorgu planı.** Yeni bir projeye büyük bir yükleme yapıldıktan sonra, veri tabanı istatistiğini yenileyene kadar (olağan ayarla bir dakika, çok kayıtlı bir veri tabanında çok daha uzun) proje "küçük" sanılır ve tek tek aranan her satır için projenin bütünü okunur: 1.000 kaydın adını değiştirmek 16 saniye sürdü. Bu yüzden yazıcının okumaları birleştirme (`join`) yapmaz: her deyim tek tabloyu kimlik listesiyle okur, eşleştirme bellektedir. Testi okunan satırı sayar (`records-write-plans.db.test.ts`). **Açık sınır:** geçmiş satırının tetikleyicisi (`record_change_belongs`, göç `0026`) hâlâ satır satır arar; aynı durumda 6.000 kayıtlı projeye 1.000 kayıt yazmak 0,2 yerine 2 saniye sürüyor ve projeyle büyüyor. Çözümü bir göçtür.
+- **Numaraların kayması.** Bir sütunda numaralar birer kayarken sonuncusu doluysa hepsi sırayla düşer. Düşenin eski numarasını koruduğu aynı turda hesaba katılır: 1.000 kayıtta 32 saniye yerine 0,3.
+- **Ölçüldü** (geliştirme bilgisayarı, uydurma türler, motor): 1.000 kayda üçer alan 0,2 saniye; 1.000 kaydın numarasının kayması 0,3; 5.000 bağımlının numarası 0,43; 1.000 silme 0,2, geri getirme 0,3. Tek hücre, HTTP, 10.000 kaynaklı projede üç rolle: ortanca 19 ile 24 ms.
+- **Açık soru: spool kaynaklarıyla birlikte taşınamıyor.** Karar 0024 "spool ile kaynakları aynı istekte taşınabilir" der, rota 7'nin adresi ise tek tür taşır. Motor birden çok türü bir istekte yazar ve bu sınanmıştır; eksik olan yalnız isteğin biçimidir.
 
 ## Bulunan çelişki ve boşluklar
 

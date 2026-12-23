@@ -37,6 +37,7 @@ export type { MarkColumn, RowFilter } from './row-filter.ts'
 // what makes them stays inside: marks and parties come from a column with a stamp (stamped.ts), never by hand
 export type { OpenedWay, PermitMark, RowMarks } from './row-marks.ts'
 export type { RecordParties, RowParties, WriteAction } from './row-parties.ts'
+export type { RowCan } from './row-rights.ts'
 export { rowViews } from './row-view.ts'
 export type { RowView } from './row-view.ts'
 export { RECORD_ACTIONS } from './types.ts'
@@ -62,5 +63,6 @@ export {
   checkRecordAction,
   checkStep,
   checkUpdate,
+  writablePaths,
 } from './write.ts'
 export type { WriteCheck, WriteTarget } from './write.ts'

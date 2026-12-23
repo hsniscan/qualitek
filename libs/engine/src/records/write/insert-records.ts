@@ -14,6 +14,7 @@ export async function insertRecords(
   { at, userId, partyId, definitionVersionId }: RecordWriter,
   records: readonly NewRecord[],
 ): Promise<void> {
+  if (records.length === 0) return
   const rows = rowsAs(records, [
     { name: 'id', type: 'uuid', of: ({ id }) => id },
     { name: 'type', type: 'text', of: ({ model }) => model.id },

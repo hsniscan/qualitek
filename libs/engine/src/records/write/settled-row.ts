@@ -1,17 +1,42 @@
-/** A new record whose values are settled; its numbers and its key are not there yet. */
-import type { JsonValue } from '@qualitek/definition'
+/** What a request asks for, record by record, and what it comes to once its values are settled. */
+import type { JsonObject, JsonValue } from '@qualitek/definition'
 import type { SettledWrite } from '../model/settle.ts'
 import type { RecordModel } from '../model/types.ts'
+import type { LinkPlan } from './link-plan.ts'
+import type { Standing, StandingLink } from './standing.ts'
+import type { TablePlan } from './table-plan.ts'
 
-export interface NewRow {
+interface Named {
   readonly type: string
   /** Made by the client (rule 8), in small letters. */
   readonly id: string
+}
+
+export interface NewRow extends Named {
+  readonly op?: 'create'
   /** From outside: the values as the request has them. */
   readonly values: unknown
 }
+export interface ChangedRow extends Named {
+  readonly op: 'update'
+  /** The one the person has seen: a record that somebody changed since is not written over. */
+  readonly version: number
+  /** From outside, as `values`. */
+  readonly changes: unknown
+}
+export interface DeletedRow extends Named {
+  readonly op: 'delete'
+  readonly version: number
+}
+/** Brought back from the bin. */
+export interface RestoredRow extends Named {
+  readonly op: 'restore'
+}
+export type RequestRow = NewRow | ChangedRow | DeletedRow | RestoredRow
 
+/** A new record; its numbers and its key are not there yet. */
 export interface SettledRow {
+  readonly op: 'create'
   readonly id: string
   readonly model: RecordModel
   readonly write: SettledWrite
@@ -24,11 +49,60 @@ export interface NewRecord extends SettledRow {
   readonly key: string
 }
 
+export interface UpdatedRow {
+  readonly op: 'update'
+  readonly id: string
+  readonly model: RecordModel
+  readonly now: Standing
+  /** `data` as it will be, for the key. */
+  readonly after: JsonObject
+  readonly write: SettledWrite
+  readonly links: LinkPlan
+  readonly rows: TablePlan
+  readonly sees: (path: string) => boolean
+}
+
+export interface ErasedRow {
+  readonly op: 'delete'
+  readonly id: string
+  readonly model: RecordModel
+  readonly now: Standing
+}
+
+export interface RevivedRow {
+  readonly op: 'restore'
+  readonly id: string
+  readonly model: RecordModel
+  readonly now: Standing
+  /** Links that ended with the record and come back with it. */
+  readonly links: readonly StandingLink[]
+  /** Fields a link of which does not come back: what it points to was deleted since. */
+  readonly lost: readonly string[]
+  readonly sees: (path: string) => boolean
+}
+
+export type AcceptedRow = SettledRow | UpdatedRow | ErasedRow | RevivedRow
+
 /** Own properties only: a field may be called `constructor`, which every object has. */
-const own = <T>(values: Readonly<Record<string, T>>, field: string): T | null =>
+export const ownValue = <T>(values: Readonly<Record<string, T>>, field: string): T | null =>
   Object.hasOwn(values, field) ? (values[field] ?? null) : null
 
 export const valueOf = (
   { write, numbers }: Pick<NewRecord, 'write' | 'numbers'>,
   field: string,
-): JsonValue | null => own(numbers, field) ?? own(write.data, field)
+): JsonValue | null => ownValue(numbers, field) ?? ownValue(write.data, field)
+
+/** Whether the row changes anything; one that does not is not written (decision 0019 §1). */
+export const changesNothing = ({ write, links, rows }: UpdatedRow): boolean =>
+  Object.keys(write.data).length === 0 && links.changesNothing && rows.changesNothing
+
+/** The only link of each field that has at most one, as the write leaves it; null: none. */
+export function singleLink(row: AcceptedRow, field: string): string | null {
+  if (row.op === 'create') {
+    const change = row.write.links.get(field)
+    return change?.form === 'one' ? (change.to?.target ?? null) : null
+  }
+  const links: readonly { readonly field: string; readonly target: string }[] =
+    row.op === 'update' ? row.links.after : row.op === 'restore' ? row.links : []
+  return links.find((link) => link.field === field)?.target ?? null
+}

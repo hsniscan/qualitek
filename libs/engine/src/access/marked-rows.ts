@@ -8,12 +8,16 @@ import type { ScopedDb } from '@qualitek/db/query'
 import type { RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
 import { binFilter, rowFilter } from './row-filter.ts'
 import type { RowMarks } from './row-marks.ts'
+import { rowRights } from './row-rights.ts'
+import type { RowCan } from './row-rights.ts'
 import { rowViews } from './row-view.ts'
 import { both, inProject, isLive } from './sql-parts.ts'
 import type { Fragment, InProject } from './sql-parts.ts'
+import type { Access } from './types.ts'
 
 /** The name of the column; what a caller asks for under the same name would be overwritten by it. */
 const MARKS = '_marks'
+const RIGHTS = '_rights'
 
 export interface MarkedRow<T, M> {
   readonly row: T
@@ -27,26 +31,44 @@ export interface RowsAsked {
   readonly bin?: RecordGrant<'delete'> | undefined
 }
 
+export interface MarkedRecordRow<T, M> extends MarkedRow<T, M> {
+  /** What the person may do with the row; null in the bin, where whoever sees a record may bring it back. */
+  readonly can: RowCan | null
+}
+
 /**
  * Those of the records that the grant covers, in no order. `columns` are of the record `r`. The marks are asked from
- * each row outwards: for the rows of a page that is faster than the whole set of what the person sees.
+ * each row outwards: for the rows of a page that is faster than the whole set of what the person sees. With `access`
+ * each row also says what the person may do with it.
  */
 export async function markedRows<T extends { readonly id: string }, A extends SeeAction>(
   tx: ScopedDb,
   grant: RecordGrant<A>,
   { ids, columns, bin }: RowsAsked,
   at: InProject,
-): Promise<readonly MarkedRow<T, RowMarks<A>>[]> {
+  access?: Access,
+): Promise<readonly MarkedRecordRow<T, RowMarks<A>>[]> {
   const filter = bin === undefined ? rowFilter(grant, at) : binFilter(bin, grant, at)
   // the marks say who may see the row, but not who may delete it
   const isAsked = bin === undefined ? filter.exists('r') : filter.covers('r')
-  const { rows } = await sql<T & { readonly [MARKS]: unknown }>`
-    select ${columns}, ${filter.marks('r')} as ${sql.id(MARKS)} from record r
+  const read = access?.record(grant.type, 'read')
+  // the checks of a write read the marks of the grant to read and of no other
+  const rights =
+    access === undefined || bin !== undefined || (read as unknown) !== grant
+      ? null
+      : rowRights(access, grant.type, at)
+  const { rows } = await sql<T & { readonly [MARKS]: unknown; readonly [RIGHTS]: unknown }>`
+    select ${columns}, ${filter.marks('r')} as ${sql.id(MARKS)},
+           ${rights?.column('r') ?? sql`null`} as ${sql.id(RIGHTS)} from record r
      where r.id = any (${ids}::uuid[]) and ${isAsked}`.execute(tx)
   const viewOf = rowViews(grant)
   return rows.flatMap((row) => {
     const marks = filter.marksOf(row[MARKS], row.id)
-    return viewOf(marks) === null ? [] : [{ row, marks }]
+    if (viewOf(marks) === null) return []
+    const can =
+      rights?.canOf(rights.targetsOf(row[RIGHTS], marks as RowMarks as RowMarks<'read'>, row.id)) ??
+      null
+    return [{ row, marks, can }]
   })
 }
 
