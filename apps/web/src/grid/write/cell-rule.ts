@@ -31,7 +31,14 @@ export interface CellRule {
 }
 
 /** What only the page refuses: the server never sees such a text. */
-export const READER_CODES = ['dash_is_not_empty', 'ambiguous_option', 'ambiguous_number'] as const
+export const READER_CODES = [
+  'dash_is_not_empty',
+  'ambiguous_option',
+  'ambiguous_number',
+  'other_unit',
+  'improper_fraction',
+  'fraction_does_not_fit',
+] as const
 export type ReaderCode = (typeof READER_CODES)[number]
 export type CellCode = FieldCode | ReaderCode
 

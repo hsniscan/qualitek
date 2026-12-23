@@ -20,16 +20,24 @@ export const writeTr = {
   too_many_decimals: 'Virgülden sonra en çok {decimals} basamak yazılabilir.',
   too_many_decimals_plain: 'Virgülden sonra çok fazla basamak var.',
   no_decimals: 'Tam sayı yazın.',
+  other_unit: 'Bu sütunun birimi: {unit}. Sayıyı bu birimle yazın.',
+  no_unit: 'Bu sütunda birim yok. Yalnız sayı yazın.',
+  improper_fraction:
+    'Kesrin üstteki sayısı alttakinden küçük olmalı. Tam sayıyı ayrı yazın, arada boşluk bırakın.',
+  fraction_does_not_fit:
+    'Bu kesir virgülden sonra {decimals} basamağa tam sığmıyor. Yuvarlanmış halini ondalık yazın.',
+  fraction_does_not_end:
+    'Bu kesir ondalık sayıya tam çevrilemiyor. Yuvarlanmış halini ondalık yazın.',
   invalid_date: 'Böyle bir tarih yok.',
 
   too_long: 'Metin çok uzun. En çok {max} karakter yazılabilir.',
   too_long_plain: 'Metin çok uzun.',
   invisible_character: 'Metinde görünmeyen bir karakter var. Yapıştırmak yerine elle yazın.',
-  pattern: 'Bu, sütunun istediği yazılışa uymuyor.',
+  pattern: 'Bu, sütunun istediği yazılışa uymuyor. Sütundaki öteki değerler gibi yazın.',
   key_empty: 'Numarayı oluşturan alanların hepsi boş olamaz.',
   key_too_long: 'Numara çok uzun oluyor.',
 
-  unknown_option: 'Listede böyle bir seçenek yok.',
+  unknown_option: 'Listede böyle bir seçenek yok. Listeden seçin.',
   inactive_option: 'Bu seçenek artık kullanılmıyor.',
   ambiguous_option: 'Birden çok seçenek uyuyor. Listeden seçin.',
   duplicate: 'Aynı şey iki kez yazılmış.',
@@ -86,17 +94,26 @@ export const writeEn: Readonly<Record<WriteMessageKey, string>> = {
   too_many_decimals: 'At most {decimals} digits can stand after the decimal point.',
   too_many_decimals_plain: 'There are too many digits after the decimal point.',
   no_decimals: 'Type a whole number.',
+  other_unit: 'The unit of this column: {unit}. Type the number in this unit.',
+  no_unit: 'This column has no unit. Type only the number.',
+  improper_fraction:
+    'The top of a fraction must be smaller than its bottom. Type the whole number first, then a space.',
+  fraction_does_not_fit:
+    'This fraction does not fit exactly in {decimals} digits after the decimal point. Type it rounded, as a decimal.',
+  fraction_does_not_end:
+    'This fraction cannot be written exactly as a decimal. Type it rounded, as a decimal.',
   invalid_date: 'There is no such date.',
 
   too_long: 'The text is too long. At most {max} characters fit.',
   too_long_plain: 'The text is too long.',
   invisible_character:
     'The text has a character that cannot be seen. Type it instead of pasting it.',
-  pattern: 'This is not written the way the column wants it.',
+  pattern:
+    'This is not written the way the column wants it. Type it like the other values of the column.',
   key_empty: 'The fields that make up the number cannot all be empty.',
   key_too_long: 'The number would be too long.',
 
-  unknown_option: 'There is no such option in the list.',
+  unknown_option: 'There is no such option in the list. Choose from the list.',
   inactive_option: 'This option is no longer used.',
   ambiguous_option: 'More than one option fits. Choose from the list.',
   duplicate: 'The same thing is written twice.',

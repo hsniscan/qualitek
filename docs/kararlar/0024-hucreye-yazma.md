@@ -51,24 +51,24 @@ Gezerken Delete ve Backspace hücreyi boşaltır.
 
 ### 2. Tip başına giriş
 
-Metinden değere çeviren tek bir saf işlev vardır: `readCell(metin, sütun, dil, bugün)`. Üç cevap verir: **değer**, **aranacak** (bağ, taraf, kişi) ya da **hata kodu**. 6-5'in yapıştırması da onu kullanır; ikinci bir okuyucu yazılmaz. Değer sonra motorun kendi denetiminden (`checkValue`, `libs/engine/src/records/model/`) geçer; web onu motorun saf parçasından alır, kural iki kez yazılmaz.
+Metinden değere çeviren tek bir saf işlev vardır: `readCell(metin, sütun, dil, bugün)`. Dört cevap verir: **değer**, **tahmin** (yalnız seçim), **aranacak** (bağ, taraf, kişi) ya da **hata kodu**. Tahmin değer değildir; yazan yol onu ayrıca ele almadan derlenmez. 6-5'in yapıştırması da onu kullanır; ikinci bir okuyucu yazılmaz. Değer sonra motorun kendi denetiminden (`checkValue`, `libs/engine/src/records/model/`) geçer; web onu motorun saf parçasından alır, kural iki kez yazılmaz.
 
 | Tip | Yazılan | Kurallar |
 | --- | --- | --- |
 | Metin | Olduğu gibi | Kırpma ve yasak karakterler motorundur |
 | Uzun metin | Hücrenin üstünde açılan geniş kutu | Alt+Enter satır atlar |
-| Sayı | `7,11` ve `7.11` ikisi de aynıdır | **Tek ayraç her zaman ondalıktır:** `1.250` bin iki yüz elli değil 1,25'tir. Binlik ayraç yalnız iki ayraç birlikteyse ya da aynı ayraç birden çok kez geçiyorsa anlaşılır (`1.234,5`; `1.234.567`). Yalnız `12.000` gibi yazım (Türkçe ekranda noktalı, İngilizcede virgüllü, üç sıfırla biten) sorulur: tablo on iki bini böyle gösterir, tek ayraç kuralı ise 12 okurdu (`ambiguous_number`). Birimi yazmak serbesttir (`6 in`, `6"`, `%10`) |
-| Kesir (birimi `in` olan sayı) | `3/4`, `1 1/2`, `1-1/2` | Kayda ondalık geçer: 0,75 ve 1,5; hücrede de öyle görünür. İnç alanlarında üç basamak tutulur ki `3/8` (0,375) ve `1/8` (0,125) kaybolmasın (§7, S5). Üç basamağa sığmayan kesir (`1/16`) yuvarlanmaz, reddedilir; payı paydasından büyük olan (`11/2`) da: 1 1/2 mi, 5 1/2 mi bilinmez |
-| Tarih | `23.12.2026`, `23/12/26`, `23.12`, `23122026`, `2026-12-23` | Gün her zaman öndedir, iki dilde de. Yıl yazılmazsa **bugüne en yakın** olanı alınır: ocakta yazılan `30.12` geçen yılındır, aralıkta yazılan `15.01` gelecek yılındır. "Bugün" projenin günüdür |
-| Seçim | Yazdıkça süzülen liste; kısaltma ya da ad (`bw`, `alın`) | Yazılanla **tam eşleşen kod ya da ad her zaman öne geçer**; yoksa vurgulu olan Enter ya da Tab ile yazılır. Pasif seçenek çıkmaz, hücrede duran pasif değer kalır. Çoklu seçimde kutular |
+| Sayı | `7,11` ve `7.11` ikisi de aynıdır | **Tek ayraç ondalıktır** (`7.11`, `0.250`). Binlik ayraç yalnız iki ayraç birlikteyse ya da aynı ayraç birden çok kez geçiyorsa anlaşılır (`1.234,5`; `1.234.567`). Tek ayraç ve ardından üç basamak (`1.250`, `12,345`) sütun üçten az basamak tutuyorsa **okunmaz, sorulur** (`ambiguous_number`): bin iki yüz elli mi, 1,25 mi bilinmez. Sütun basamak sayısı söylemiyorsa yalnız dilin binlik ayracıyla yazılan sorulur (Türkçe ekranda `1.250`; `1,375` okunur, yoksa hiç yazılamazdı). Üç basamak tutan sütunda `1.250` 1,25'tir, yalnız `12.000` sorulur: tablo on iki bini böyle gösterir. Birimi yazmak serbesttir (`6 in`, `6"`, `%10`); başka birim (`34 cm`) reddedilir ve ileti sütunun birimini söyler. Sayının içinde görünmeyen bir karakter varsa reddedilir, ucundaki temizlenir |
+| Kesir (birimi `in` olan sayı) | `3/4`, `1 1/2`, `1-1/2` | Kayda ondalık geçer: 0,75 ve 1,5; hücrede de öyle görünür. İnç alanlarında üç basamak tutulur ki `3/8` (0,375) ve `1/8` (0,125) kaybolmasın (§7, S5). Sütunun basamağına sığmayan kesir (`1/16`) yuvarlanmaz, reddedilir; basamak sayısı söylenmemiş sütunda ondalığı bitmeyen (`1/3`) de. Payı paydasından büyük olan (`11/2`) da reddedilir: 1 1/2 mi, 5 1/2 mi bilinmez; ileti `1 1/2` yazılışını gösterir |
+| Tarih | `23.12.2026`, `23/12/26`, `23.12`, `23122026`, `2026-12-23` | Gün her zaman öndedir, iki dilde de. Yıl yazılmazsa **bugüne en yakın** olanı alınır: ocakta yazılan `30.12` geçen yılındır, aralıkta yazılan `15.01` gelecek yılındır. "Bugün" projenin günüdür. Okuyucu, bulduğu yılla birlikte günün bugünden sonra olduğunu da söyler (`isAhead`); ileri tarih uyarısı ona bakar |
+| Seçim | Yazdıkça süzülen liste; kısaltma ya da ad (`bw`, `alın`) | Yalnız **tam eşleşen ad, kısaltma ya da kod** değerdir. Yazılan bir seçeneğin yalnız başlangıcıysa (`kök` ile "Kök kaynağı") bu bir tahmindir: tek hücrede öneri olarak gösterilir, kişi seçer; yapıştırmada yazılmaz, sorunlu hücre olur (`withoutGuess`). Pasif seçenek çıkmaz; hücrede duran pasif değer, aynı adlı yenisi olsa da kalır. Çoklu seçimde kutular |
 | Evet / hayır | Aynı liste | `e`, `h`, `1`, `0` |
 | Bağ, taraf, kişi | §3 | |
 | Aralık | `1-5`, `1 ile 5` | |
 | Çoklu bağ (sırasız) | Kutuda seçilenler ve arama | 20'den çok bağı ya da ek alanı olan hücre burada düzenlenmez, kaydın kendi ekranındadır (İş 7). `replace` değil `add` ve `remove` gönderilir |
 | Dosya, fotoğraf | Yazılamaz | Durum satırı: "Dosya yükleme henüz yok" |
 
-- Okunan değer hemen kendi biçimiyle görünür (`1.250` yazılınca hücrede "1,25 mm" durur): yanlış okuma gözden kaçmaz.
-- Sayı, tarih, seçim ve bağda yalnız `-` yazmak "Boşaltmak için Delete" iletisi verir, sessizce silmez.
+- Okunan değer hemen kendi biçimiyle görünür (`7.11` yazılınca hücrede "7,11 mm" durur): yanlış okuma gözden kaçmaz.
+- Sayı, tarih, seçim ve bağda yalnız `-`, çoklu seçimde yalnız `;` ya da `,` yazmak "Boşaltmak için Delete" iletisi verir, sessizce silmez.
 - Zorunlu hücre boşaltılamaz (`required`).
 
 ### 3. Bağ hücresi: kaynakçı, izometri, WPS
@@ -370,9 +370,10 @@ type CellRule = {
   options?: readonly { id: string; label: Label; active: boolean }[]
 }
 type ReadCell =
-  | { kind: 'value'; value: CellValue | null }  // null: boşalt
+  | { kind: 'value'; value: CellValue | null; isAhead?: true }  // null: boşalt
+  | { kind: 'guess'; suggested: CellValue }     // yalnız başlangıcı tutan seçenek
   | { kind: 'lookup'; text: string }            // bağ, taraf, kişi
-  | { kind: 'refused'; code: FieldCode | 'dash_is_not_empty' | 'ambiguous_option' | 'ambiguous_number' }
+  | { kind: 'refused'; code: FieldCode | ReaderCode }  // ReaderCode: cell-rule.ts içindeki READER_CODES
 ```
 
 - Kural nesnesi `viewDefinition` cevabına bağlı değildir (`write` 6-3a'da gelir); testte uydurma kurallarla sınanır.
@@ -386,7 +387,7 @@ type ReadCell =
 **Kabul:**
 
 - [x] §2 tablosunun her satırı iki dilde; `1.250`, `1.234,5`, `1.234.567`, `6"`, `%10`, `1-1/2`, `3/8`, `0/0`; yılsız tarih yıl dönümünde iki yönde; 29 Şubat, 31 Kasım; iki haneli yıl.
-- [x] Tam eşleşen kod, onunla başlayan ötekinden önce gelir (`bw` ile `bwr`); iki adla eşleşen metin `ambiguous_option` alır, ilki seçilmez.
+- [x] Tam eşleşen kod, onunla başlayan ötekinden önce gelir (`bw` ile `bwr`); iki adla eşleşen metin `ambiguous_option` alır, ilki seçilmez. Yalnız başlangıcı tutan değer olarak dönmez.
 - [x] Rastgele metinde ve bütün tiplerde: sonuç ya sunucunun aynen kabul ettiği bir değer ya da bir koddur; işlev hata fırlatmaz. Rastgele değerde okuyucu ile sunucunun `checkWrite` denetimi aynı kabulü ve aynı reddi verir (`same-as-server.test.ts`).
 - [x] Hücreyi açıp Enter'a basmak değeri değiştirmez, iki dilde: `editText` yazar, `readCell` aynı değeri okur.
 - [x] Motorun girişi veri tabanı ve tanım doğrulayıcısı kodu taşımaz; sıkıştırılmış 10 KB'nin altındadır.

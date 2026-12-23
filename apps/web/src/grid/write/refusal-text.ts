@@ -1,5 +1,5 @@
 import type { Locale } from '../../messages.ts'
-import type { CellCode, CellRule } from './cell-rule.ts'
+import { READER_CODES, type CellCode, type CellRule } from './cell-rule.ts'
 import { editText } from './edit-text.ts'
 import { writeMessages, type WriteMessageKey } from './messages-write.ts'
 
@@ -92,6 +92,12 @@ const KEYS: Readonly<Record<RefusalCode, Key>> = {
   dash_is_not_empty: 'dash_is_not_empty',
   ambiguous_option: 'ambiguous_option',
   ambiguous_number: 'ambiguous_number',
+  other_unit: ({ unit }) => (unit === undefined ? 'no_unit' : 'other_unit'),
+  improper_fraction: 'improper_fraction',
+  fraction_does_not_fit: ({ decimals }) => {
+    if (decimals === undefined) return 'fraction_does_not_end'
+    return decimals === 0 ? 'no_decimals' : 'fraction_does_not_fit'
+  },
   several_found: 'several_found',
   link_mismatch: 'link_mismatch',
   key_taken: 'key_taken',
@@ -113,20 +119,34 @@ const SHOWN_WITH_EXAMPLE: ReadonlySet<RefusalCode> = new Set([
   'wrong_type',
   'invalid_date',
   'too_many_decimals',
-  'ambiguous_number',
+  ...READER_CODES.filter((code) => code !== 'dash_is_not_empty' && code !== 'ambiguous_option'),
 ])
 
 /** Of which one looks at the shape: what is typed is never in it. */
-const SAMPLE = { day: '2026-11-30', whole: 12, part: 7.11, inch: 0.75, thousands: 12_000 } as const
+const SAMPLE = {
+  ...{ day: '2026-11-30', whole: 12, part: 7.11 },
+  ...{ thousand: 1250, small: 1.25, inch: 0.75, halfInch: 0.5, mixedInch: 1.5 },
+} as const
 
 function numberExample(code: RefusalCode, rule: CellRule, locale: Locale): string {
-  const write = (value: number): string => editText(value, rule, locale)
-  if (code === 'ambiguous_number') {
-    return fill(locale, 'or', { one: write(SAMPLE.thousands), other: write(SAMPLE.whole) })
+  const { decimals = 2, unit } = rule
+  const write = (value: number): string =>
+    editText(Number(value.toFixed(Math.min(decimals, 2))), rule, locale)
+  const or = (one: string, other: string): string => fill(locale, 'or', { one, other })
+  if (decimals === 0) return write(code === 'ambiguous_number' ? SAMPLE.thousand : SAMPLE.whole)
+  switch (code) {
+    case 'ambiguous_number':
+      return or(write(SAMPLE.thousand), write(SAMPLE.small))
+    case 'improper_fraction':
+      return or('1 1/2', write(SAMPLE.mixedInch))
+    case 'fraction_does_not_fit':
+      return write(SAMPLE.inch)
+    default:
   }
-  if (rule.unit === 'in') return fill(locale, 'or', { one: '3/4', other: write(SAMPLE.inch) })
-  const { decimals = 2 } = rule
-  return write(decimals === 0 ? SAMPLE.whole : Number(SAMPLE.part.toFixed(Math.min(decimals, 2))))
+  if (unit !== 'in') return write(SAMPLE.part)
+  return decimals === 1
+    ? or('1/2, 1 1/2', write(SAMPLE.halfInch))
+    : or('3/4, 1 1/2', write(SAMPLE.inch))
 }
 
 function exampleOf(code: RefusalCode, { rule, locale }: RefusalContext): string | null {
@@ -152,6 +172,7 @@ export function refusalText(code: RefusalCode, context: RefusalContext): Refusal
     value === undefined ? '' : editText(value, { type: 'number', required: false }, locale)
   const params = {
     target,
+    unit: rule.unit ?? '',
     min: limit(rule.min),
     max: limit(rule.max),
     decimals: limit(rule.decimals),
