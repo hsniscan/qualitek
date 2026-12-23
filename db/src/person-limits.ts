@@ -60,9 +60,11 @@ interface Flags {
 }
 
 function readFlags(args: readonly string[]): Flags {
+  let parsed
   try {
-    return parseArgs({
+    parsed = parseArgs({
       args: [...args],
+      tokens: true,
       options: {
         email: { type: 'string' },
         accounts: { type: 'string' },
@@ -70,10 +72,16 @@ function readFlags(args: readonly string[]): Flags {
         default: { type: 'boolean' },
         database: { type: 'string' },
       },
-    }).values
+    })
   } catch {
     throw usageError('Seçenekler anlaşılmadı / unknown or incomplete options')
   }
+  // Node keeps the last of two: with two addresses that could be the wrong person.
+  const names = parsed.tokens.flatMap((token) => (token.kind === 'option' ? [token.name] : []))
+  if (new Set(names).size !== names.length) {
+    throw usageError('Bir seçenek iki kez verildi / an option was given twice')
+  }
+  return parsed.values
 }
 
 /** Always both caps, or --default for both: a cap left out is never left as it was in silence. */

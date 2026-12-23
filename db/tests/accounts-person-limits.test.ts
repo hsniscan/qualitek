@@ -346,6 +346,7 @@ describe('pnpm db:limits', () => {
     ['over the most', ['--email', 'a@example.test', '--accounts', '5', '--projects', '1001']],
     ['not a whole number', ['--email', 'a@example.test', '--accounts', '5.5', '--projects', '5']],
     ['an unknown option', ['--email', 'a@example.test', '--default', '--hepsi']],
+    ['two e-mails', ['--email', 'a@example.test', '--email', 'b@example.test', '--default']],
     ['an option without its value', ['--email', 'a@example.test', '--default', '--database']],
   ])('refuses %s before it connects', (_what, args) => {
     expect(() => parseLimitsArgs(args)).toThrow(LimitsError)
