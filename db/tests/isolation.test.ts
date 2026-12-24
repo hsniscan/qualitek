@@ -25,6 +25,8 @@ let a: Tenant
 let b: Tenant
 let c: Tenant
 let projectTables: readonly string[]
+/** Those the application role may read: the others refuse it before any row is looked at. */
+let readableTables: readonly string[]
 
 beforeAll(async () => {
   db = await createScratchDatabase()
@@ -34,6 +36,7 @@ beforeAll(async () => {
   b = await seedTenant(owner)
   c = await seedTenant(owner, a)
   projectTables = await listProjectTables(owner)
+  readableTables = projectTables.filter((table) => !NO_APP_ACCESS.includes(table))
 })
 
 afterAll(() => teardown([app, owner], db))
@@ -80,6 +83,15 @@ describe('catalog check (A1: the test lists the tables itself)', () => {
       [projectTables, db.settings.app.user],
     )
     expect(r.rows.map((row) => row.relname)).toEqual(NO_APP_INSERT)
+  })
+
+  it('the application role reads every project-scoped table except exactly NO_APP_ACCESS', async () => {
+    const r = await owner.query<{ relname: string }>(
+      `select relname from unnest($1::text[]) as relname
+        where not has_any_column_privilege($2, relname, 'SELECT') order by relname`,
+      [projectTables, db.settings.app.user],
+    )
+    expect(r.rows.map((row) => row.relname)).toEqual(NO_APP_ACCESS)
   })
 
   it('every project-scoped table has a row factory (a new table must be added to the test)', () => {
@@ -239,7 +251,16 @@ const ATTACKERS: readonly Attacker[] = [
  * 0013 §9). The catalog test above keeps this list exact. Their rows come from the owner (seed.ts),
  * so what B and C see of them is still tested here.
  */
-const NO_APP_INSERT: readonly string[] = ['invitation', 'party', 'project_member']
+const NO_APP_INSERT: readonly string[] = [
+  ...['invitation', 'party', 'project_member', 'view_preference'],
+]
+
+/**
+ * Tables the application role reaches through functions only, because the project does not say enough:
+ * the row of one person is closed to the others of the same project (decision 0021 §2). What the
+ * functions give is in view-preference.test.ts.
+ */
+const NO_APP_ACCESS: readonly string[] = ['view_preference']
 
 /** First column the application role may update, or undefined for an append-only table. */
 async function mutableColumn(table: string): Promise<string | undefined> {
@@ -271,10 +292,29 @@ describe('behaviour, every project-scoped table (A1: B and C cannot read, write 
   })
 
   describe.each(ATTACKERS)('$label', ({ tenant }) => {
+    it.each(NO_APP_ACCESS)(
+      '%s: can neither read nor change any row, its own included',
+      async (table) => {
+        const t = tenant()
+        const name = app.escapeIdentifier(table)
+        await inSession(app, sessionOf(t), async () => {
+          for (const id of [a.rows[table], t.rows[table]]) {
+            for (const sql of [
+              `select id from ${name} where id = $1`,
+              `update ${name} set updated_at = updated_at where id = $1`,
+              `delete from ${name} where id = $1`,
+            ]) {
+              expect((await attempt(app, sql, [id])).code, sql).toBe(PG.insufficientPrivilege)
+            }
+          }
+        })
+      },
+    )
+
     it("cannot select A's row by id and counts only its own rows", async () => {
       const t = tenant()
       const failures: string[] = []
-      for (const table of projectTables) {
+      for (const table of readableTables) {
         const id = a.rows[table]
         const expected = await ownerCount(table, t.projectId)
         await inSession(app, sessionOf(t), async () => {

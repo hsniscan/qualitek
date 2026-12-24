@@ -30,7 +30,7 @@
 }
 
 /* It is pushed to the end already. */
-.grid-jump + .grid-actions {
+.grid-columns + .grid-actions {
   margin-left: 0;
 }
 

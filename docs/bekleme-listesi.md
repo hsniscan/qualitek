@@ -65,3 +65,4 @@
 | Kaynakçının performansını projeler arasında birleştirip başka firmalara göstermek | Proje sahibi, 23 Aralık 2026: şimdilik uygulanmayacak, gelecek fikri olarak dursun. Kişisel veri sorusudur; ele alınmadan önce hukuki görüş ister (karar 0025) |
 | Kişi kendi kullanıcı hesabını silebilsin | Karar 0026, "Bilinen sınırlar": proje ve firma hesabı silinir, kişinin kaydı kalır. Geçmişteki ad ve kişisel veri yükümlülüğü birlikte düşünülmeli |
 | Projenin adını, kodunu ve arşiv durumunu değiştirme | Karar 0026, "Bilinen sınırlar": geri açılırken kodu başka projeye geçmiş olan proje kodsuz kalır ve kod geri verilemez; bugün bunları değiştiren rota yoktur |
+| Tabloda sütun genişliğini kişinin değiştirmesi | Karar 0021 §2 kişisel düzende sayar; 6-2'nin ölçütünde ve denemesinde yoktu, eklenmedi. Göç istemez (`view_preference.data`) |

@@ -99,15 +99,27 @@ export function columnWidth({ type, label, later, unit = '' }: GridColumn): numb
   return Math.min(WIDEST, Math.max(NARROWEST, value, heading))
 }
 
-/** Whether the group of a column can be folded, and is not. Null: it cannot. */
-const isOpen = (group: readonly GridColumn[], open: ReadonlySet<string>): boolean | null => {
-  const id = group[0]?.top?.id
-  return id === undefined || !group.some(({ summary }) => summary === false) ? null : open.has(id)
+/**
+ * The groups that can be folded, and whether each is open. One that has nothing to show while it is
+ * folded cannot be: with its heading the way to open it would be gone.
+ */
+function foldingGroups(
+  columns: readonly GridColumn[],
+  open: ReadonlySet<string>,
+): ReadonlyMap<string, boolean> {
+  const idsOf = (some: readonly GridColumn[]): ReadonlySet<string> =>
+    new Set(some.flatMap(({ top }) => top?.id ?? []))
+  const kept = idsOf(columns.filter(({ summary }) => summary !== false))
+  const rest = idsOf(columns.filter(({ summary }) => summary === false))
+  return new Map([...rest].filter((id) => kept.has(id)).map((id) => [id, open.has(id)]))
 }
 
-/** The groups that open folded show their other columns only once they are opened. */
-const isShown = ({ top, summary }: GridColumn, open: ReadonlySet<string>): boolean =>
-  summary !== false || (top !== undefined && open.has(top.id))
+/** The groups whose other columns are not seen now. */
+export const foldedGroups = (
+  columns: readonly GridColumn[],
+  open: ReadonlySet<string>,
+): ReadonlySet<string> =>
+  new Set([...foldingGroups(columns, open)].flatMap(([id, isOpen]) => (isOpen ? [] : [id])))
 
 function place(columns: readonly GridColumn[], frozen: boolean): readonly PlacedColumn[] {
   let left = 0
@@ -127,8 +139,7 @@ const widthOf = (columns: readonly PlacedColumn[]): number => {
 /** One heading for each run of neighbours: over a column that came between it is written again. */
 function bandsOf(
   placed: readonly PlacedColumn[],
-  all: readonly GridColumn[],
-  open: ReadonlySet<string>,
+  folding: ReadonlyMap<string, boolean>,
 ): readonly Band[] {
   const bands: Band[] = []
   let before: string | undefined
@@ -138,8 +149,7 @@ function bandsOf(
     if (top !== undefined && last !== undefined && before === top.id) {
       bands[bands.length - 1] = { ...last, width: last.width + width }
     } else if (top !== undefined) {
-      const group = all.filter((column) => column.top?.id === top.id)
-      bands.push({ id: top.id, label: top.label, left, width, open: isOpen(group, open) })
+      bands.push({ id: top.id, label: top.label, left, width, open: folding.get(top.id) ?? null })
     }
     before = top?.id
   }
@@ -152,7 +162,10 @@ export function layoutOf(
   open: ReadonlySet<string>,
   room: number,
 ): GridLayout {
-  const shown = columns.filter((column) => isShown(column, open))
+  const folding = foldingGroups(columns, open)
+  const shown = columns.filter(
+    ({ top, summary }) => summary !== false || folding.get(top?.id ?? '') !== false,
+  )
   const apart = place(
     shown.filter(({ frozen }) => frozen === true),
     true,
@@ -173,7 +186,7 @@ export function layoutOf(
         },
       ]
     : apart
-  const bands = bandsOf(rest, columns, open)
+  const bands = bandsOf(rest, folding)
   return {
     columns: [...held, ...rest],
     frozenCount: held.length,
@@ -181,7 +194,7 @@ export function layoutOf(
     scrollWidth: widthOf(rest),
     bands,
     edges: [...new Set(bands.flatMap(({ left, width }) => [left, left + width]))],
-    frozenBands: bandsOf(held, columns, open),
+    frozenBands: bandsOf(held, folding),
     merged,
   }
 }

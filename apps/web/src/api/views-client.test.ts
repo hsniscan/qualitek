@@ -28,6 +28,7 @@ const table = {
   waits: 'rules',
   appliesTo: [label],
   form: TARIFF,
+  arrangement: { hidden: ['k1.result'], order: [], open: ['checks.k1'], dense: true },
 }
 
 const read = (answer: unknown): Promise<ApiResult<TableView>> => {
@@ -58,6 +59,7 @@ describe('a table', () => {
     // Nor that another tab has signed in as somebody else.
     ['no person', without('person')],
     ['no word on what it waits for', without('waits')],
+    ['no word on how the person arranged it', without('arrangement')],
     ['a reason to wait nobody knows', { ...table, waits: 'weather' }],
     ['no word on whether records are added', without('form')],
     ['a form without its sections', { ...table, form: { ...TARIFF, sections: undefined } }],
@@ -68,4 +70,16 @@ describe('a table', () => {
     const result = await read(sent)
     expect(result.ok ? null : result.error.code).toBe('unknown_error')
   })
+})
+
+it('an arrangement is sent whole, with the person the page was opened by', async () => {
+  const path = `POST /api/projects/${PROJECT_1}/views/sample_table/arrangement`
+  const api = fakeApi({ [path]: ok({}) })
+  const asked = {
+    person: table.person,
+    arrangement: { hidden: ['sample_no'], order: [], open: [], dense: false },
+  }
+  const views = createViewsClient(createApiClient({ fetchFn: api.fetchFn }))
+  expect((await views.saveArrangement(PROJECT_1, 'sample_table', asked)).ok).toBe(true)
+  expect(api.calledWith(path).map(({ body }) => body)).toEqual([asked])
 })

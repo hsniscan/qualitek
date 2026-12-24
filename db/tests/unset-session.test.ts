@@ -13,6 +13,8 @@ let app: pg.Client
 let tenant: Tenant
 let sibling: Tenant
 let projectTables: readonly string[]
+/** The rest refuses the application role whatever the session (isolation.test.ts). */
+let readableTables: readonly string[]
 
 beforeAll(async () => {
   db = await createScratchDatabase()
@@ -22,6 +24,12 @@ beforeAll(async () => {
   // A second project in the same account: an account-only session must see neither.
   sibling = await seedTenant(owner, tenant)
   projectTables = await listProjectTables(owner)
+  const readable = await owner.query<{ name: string }>(
+    `select name from unnest($1::text[]) as name where has_table_privilege($2, name, 'SELECT')`,
+    [projectTables, db.settings.app.user],
+  )
+  readableTables = readable.rows.map(({ name }) => name)
+  expect(readableTables.length).toBeGreaterThanOrEqual(15)
 })
 
 afterAll(() => teardown([app, owner], db))
@@ -46,7 +54,7 @@ describe('session without a project (A2)', () => {
     '%s: every project-scoped table returns no rows',
     async (_label, session) => {
       const failures: string[] = []
-      for (const table of projectTables) {
+      for (const table of readableTables) {
         await inSession(app, session, async () => {
           const r = await app.query(`select * from ${app.escapeIdentifier(table)}`)
           if (r.rowCount !== 0) failures.push(`${table}: ${String(r.rowCount)} rows`)
@@ -58,7 +66,7 @@ describe('session without a project (A2)', () => {
 
   it('with only the account set, project-scoped tables still return no rows', async () => {
     const failures: string[] = []
-    for (const table of projectTables) {
+    for (const table of readableTables) {
       for (const t of [tenant, sibling]) {
         const seeded = await owner.query<{ n: number }>(
           `select count(*)::int as n from ${owner.escapeIdentifier(table)} where project_id = $1`,

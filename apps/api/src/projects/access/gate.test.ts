@@ -263,13 +263,14 @@ describe('a table of the menu', () => {
     expect(answers).toEqual([nothing, nothing, nothing, nothing])
   })
 
-  it('hands on the table, its grant and the stamp, and neither a transaction nor a hash', async () => {
+  it('hands on the table, its grant, the stamp and the own arrangement, and neither a transaction nor a hash', async () => {
     const { handled, ask, f } = onView(SAMPLE_VIEW)
     await ask()
     const [work] = handled as [Record<string, unknown>]
     expect(Object.keys(work).toSorted()).toEqual(
-      ['access', 'form', 'grant', 'params', 'scope', 'stamp', 'view'].toSorted(),
+      ['access', 'form', 'grant', 'input', 'own', 'params', 'scope', 'stamp', 'view'].toSorted(),
     )
+    expect(Object.keys(work['own'] as object).toSorted()).toEqual(['read', 'write'])
     expect(work).toMatchObject({
       view: { id: SAMPLE_VIEW, recordType: SAMPLE_TYPE },
       // it has none

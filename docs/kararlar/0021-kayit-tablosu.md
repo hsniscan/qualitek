@@ -120,7 +120,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 
 **Gözle muayene (VT)** tanımda grup değil, üç düz alandır. Üst başlığını ve NDT sütunlarının açık gelmesini karar 0022 §9 (1.4.0) getirir: görünümde `{ "heading": …, "columns": [{ "field", "short" }] }` biçimi ve weld log'da `summary` yerine bütün alanlar. Tablo onu da aynı üst başlık olarak çizer: üst başlığın altında kısa ad ("Rapor no"), sütun tek başına anıldığında tam ad ("Gözle muayene rapor no").
 
-**`summary` yazan grup daraltılmış açılır** (karar 0003); üst başlığındaki düğme bütün alanlarını açar ve kapatır. İlk tablo 1.3.0 ile açıldığı için NDT yöntemleri orada böyledir: her yöntemde oran ve sonuç, basınca kalanı. Açık ya da kapalı oluşu 6-2'ye kadar yalnız sayfa yenilenene dek hatırlanır.
+**`summary` yazan grup daraltılmış açılır** (karar 0003); üst başlığındaki düğme bütün alanlarını açar ve kapatır. İlk tablo 1.3.0 ile açıldığı için NDT yöntemleri orada böyledir: her yöntemde oran ve sonuç, basınca kalanı. Açık ya da kapalı oluşu kişisel düzende durur (6-2). Kişi özet alanlarının hepsini gizlerse grup daraltılamaz, kalan alanları görünür: yoksa onu açacak başlık da kalmazdı.
 
 **Bir gruba gitmek.** 90 sütunda aranan yere kaydırarak gitmek yorar. Üç yol vardır:
 
@@ -387,8 +387,8 @@ Her parça kendi dalında biter. "Sıkı": yetki ya da veri; tasarım, tarafsız
 - [x] Tabloya giriş gelmeden (6-3) kural tablosunun uyarısı "Girdikleriniz saklanır" demez.
 
 **6-2**
-- [ ] Gizleme ve sıra başka kimsenin ekranını, tanım sürümünü ve yetkiyi değiştirmez; başka cihazda aynıdır; kapalı sütunun adı cevapta yoktur; bilinmeyen ve kapalı sütun yazarken aynı cevabı alır.
-- [ ] Yalıtım: uygulama rolü tabloyu doğrudan okuyamaz ve yazamaz; aynı projedeki başka kişinin düzeni işlevlerle de alınamaz; pasif üye reddedilir; sunulmayan görünüme yazılamaz.
+- [x] Gizleme ve sıra başka kimsenin ekranını, tanım sürümünü ve yetkiyi değiştirmez; başka cihazda aynıdır; kapalı sütunun adı cevapta yoktur; bilinmeyen ve kapalı sütun yazarken aynı cevabı alır.
+- [x] Yalıtım: uygulama rolü tabloyu doğrudan okuyamaz ve yazamaz; aynı projedeki başka kişinin düzeni işlevlerle de alınamaz; pasif üye reddedilir; sunulmayan görünüme yazılamaz.
 
 **6-3 ile 6-6:** `docs/05` İş 6'daki ölçütler paylaşılır; her parça kendi tasarımında ayrıntılandırır.
 
@@ -430,7 +430,7 @@ Derlenmiş web, gerçek sunucu, `large` veri, geliştirme makinesi; parantez iç
 | 3.000 piksel/sn kaydırma: karelerin yüzde 95'i | 17 ms (50) | 7 ile 15 ms (25 ile 49) | 6-1b |
 | Aynısında satırsız görülen kare | %0 (%5) | %0 (%0) | 6-1b |
 | Aynısında bekleyen satır, cevap 400 ms | %5 | %0 (denetçinin denemesi) | 6-1b |
-| Sütun gizleme, sıra değiştirme | 0,2 sn | ölçülmedi | 6-2 |
+| Sütun gizleme, sıra değiştirme | 0,2 sn | ortanca 12 ile 20 ms (45 ile 176); "6-2'nin notları" | 6-2 |
 
 Kare süresi sürekli tümleştirmede sınanmaz (makineye bağlıdır); orada öğe sayısı ve istek sayısı sınanır.
 
@@ -636,3 +636,34 @@ Başlıktan sıralama, ardına tablonun sırası eklendikten sonra (aynı düzen
 **Bilinen istisna:** iki izinli kişi (karar 0019 §8'deki NDT ve muayene). Yalnız veri tabanında, yüklü makinede (yüzde 42): tek alanla 755 ile 1.020 ms, tablonun kendi sırasıyla 993 ms, ikisi birlikte 1.391 ile 1.534 ms. Sakin makinede ölçülmedi (`node bench/records/run.ts --lists`).
 
 Ortancaların hiçbiri 1 saniyeyi geçmedi: süzgeç dizinleri gerekmedi ("Parçalar"). İşlemci dört kat yavaşken ve yüklü makinede ölçülmedi.
+
+## 6-2'nin notları (24 Aralık 2026)
+
+Kod: göç `0029_view_preference.sql`; sunucuda `apps/api/src/projects/views/` (`arrangement.ts` biçimi ve okurken süzmeyi, `arrangement-sql.ts` iki işlevi tutar); ekranda `apps/web/src/grid/columns/` (hesap `arrangement.ts`, panel `ColumnsPanel.tsx`) ve kaydetme sırası `modules/arrangement-keeper.ts`. Kodda kişisel düzenin adı `arrangement`'tır: `layout` tablonun piksel hesabıdır.
+
+- **Okuma ayrı istek değildir:** `GET .../views/:viewId` cevabı `arrangement` taşır, tablo ilk çizimde kişinin düzenindedir. Yazma `POST .../views/:viewId/arrangement`: `{ person, arrangement: { hidden, order, open, dense } }`.
+- **`person`** sayfanın kimin için açıldığını söyler; oturumdaki kişi değilse 409 `person_changed`. Yoksa yan sekmede giriş yapan kişinin düzeninin üstüne yazılırdı.
+- **Rota türü `view` artık yazabilir**, ama işleyicisi işlem almaz; yazabildiği tek şey kişinin o tablodaki düzenidir (`ViewWork.own`). Kapı `menuOf`'u okurken de yazarken de aynı yerde sorar. Proje kilidi, sıra ve yer istemez; bir kişinin aynı anda en çok üç kaydı yürür.
+- **Kaydetme** ekranı bekletmez: aynı anda bir istek gider, bu sırada yapılan değişikliklerin yalnız sonuncusu gönderilir. Kaydedilemezse ekran olduğu gibi kalır, tablonun üstünde (telefonda panelin içinde) söylenir ve "Yeniden dene" çıkar.
+- **Yeni sınıf:** `INSTALL_TABLE_CLASSES` içinde `personal`: proje verisi değildir, kurulumun geri alınmasını durdurmaz ve sorgulanmaz.
+- **Yeni sütun** (tanımdaki solundakinin yanı) ve **sıra** blok blok hesaplanır (`arrangedBlocks`): saklı sıra ne derse desin grup bölünmez. Sıra tanımınkine dönerse saklanmaz; tanımın sonraki sıra değişikliği böylece görülür.
+
+Kararın sustuğu yerde seçilenler:
+
+- **Sütun genişliği bu parçada yoktur.** §2 onu kişisel düzende sayar, 6-2'nin ölçütü ve senaryosu anmaz. `data` içine `widths` eklemek göç istemez.
+- "n sütun gizli", yanındaki sütun sayısıyla toplanabilen sayıdır: kapalı duran grubun zaten görünmeyen alanlarını saymaz.
+- "Sütuna git" gizli sütunu listelemez.
+- Arşivlenmiş projede de kaydedilir: projenin hiçbir şeyi değişmez.
+- "Sık satır" iki satırlı (dar) tabloda da sunulmaz; seçim saklı kalır, geniş ekranda geçerlidir.
+- Dondurulmuş sütunu olmayan tabloda son görünen sütun gizlenmez.
+- Sürükleyerek taşıma yoktur. Panelde yukarı ve aşağı oklar aynı düğmenin sonraki satırdakine götürür.
+
+Bilinen: aynı kişinin iki sekmesi düzeni birbirinden haberdar olmadan yazar, son yazan kazanır; öteki sekme yenilenince görür. Sıralamanın bakılan sütunu gizlenirse sıralama sürer ve başlığı görünmez.
+
+Ölçüm: derlenmiş web, bu bilgisayarın Chrome'u, 1440×900, 86 sütunlu weld log, 230 uydurma satır; basmaktan sonraki kareye kadar, dokuzar kez, ms, ortanca (en çok). Satır sayısı süreyi etkilemez: yalnız görünen satırlar çizilir ve sunucu beklenmez.
+
+| | Olağan | İşlemci dört kat yavaş |
+| --- | --- | --- |
+| Sütun gizleme | 17 (18) | 144 (224) |
+| Sıra değiştirme | 15 (17) | 83 (135) |
+| "Sık satır" | 20 (23) | 90 (98); bir başka koşuda 176 (245) |

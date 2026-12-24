@@ -57,6 +57,7 @@ import {
 } from './helpers/people-members.ts'
 import type { AccountPerson } from './helpers/people-members.ts'
 import { activate, definitionLock, roleRemoval } from './helpers/role-change.ts'
+import { preferenceRead, preferenceWrite } from './helpers/view-preference.ts'
 import { runInProjectScope } from '../src/scope.ts'
 import type { ScopeRequest } from '../src/scope.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
@@ -115,6 +116,8 @@ const AS_MISSING: Readonly<Record<string, Ask>> = {
     (await invitationCreate(app, by.token, id, { roles: ['viewer'], partyId: s.party })).outcome,
   app_invitation_revoke: (by, id) => invitationRevoke(app, by.token, id, s.invitation.id),
   app_project_invitations: (by, id) => projectInvitations(app, by.token, id),
+  app_view_preference_read: (by, id) => preferenceRead(app, by.token, id),
+  app_view_preference_write: (by, id) => preferenceWrite(app, by.token, id),
 }
 
 const OWN_ANSWER: Readonly<Record<string, string>> = {

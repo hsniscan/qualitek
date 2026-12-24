@@ -1,5 +1,6 @@
 import { z } from 'zod/mini'
 import type { FormDefinition } from '../form/types.ts'
+import type { Arrangement } from '../grid/columns/arrangement.ts'
 import type { ApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
 import { labelSchema } from './install-client.ts'
@@ -134,6 +135,18 @@ const formShape = z.object({
 /** zod says of a part that may be left out that it may also be undefined; in JSON it never is. */
 const formSchema = formShape as unknown as z.ZodMiniType<FormDefinition>
 
+/** How this person has arranged the table on their own screen (decision 0021, section 2). */
+const arrangementSchema = z.object({
+  /** Paths of columns. */
+  hidden: z.array(z.string()),
+  /** Paths; empty: in the order of the definition. */
+  order: z.array(z.string()),
+  /** Ids of upper headings whose group stands open, though it opens folded. */
+  open: z.array(z.string()),
+  /** Low rows. */
+  dense: z.boolean(),
+})
+
 const viewSchema = z.object({
   id: z.string(),
   /** Of the person's rights, not of the rows: another one means that what is kept was read with others. */
@@ -158,6 +171,7 @@ const viewSchema = z.object({
   appliesTo: z.optional(z.array(labelSchema)),
   /** How a record is added here; null: this person adds none. */
   form: z.nullable(formSchema),
+  arrangement: arrangementSchema,
 })
 
 export type TableColumn = z.infer<typeof columnSchema>
@@ -167,6 +181,15 @@ export type TableView = z.infer<typeof viewSchema>
 export interface ViewsClient {
   /** not_found: the table is not in the menu of this person, or there is none. */
   view(projectId: string, viewId: string): Promise<ApiResult<TableView>>
+  /**
+   * Keeps the whole arrangement in place of the one before; the last one wins. `person`: for whom the
+   * page was opened. person_changed: another tab has signed in as somebody else.
+   */
+  saveArrangement(
+    projectId: string,
+    viewId: string,
+    asked: { readonly person: string; readonly arrangement: Arrangement },
+  ): Promise<ApiResult<unknown>>
 }
 
 const segment = encodeURIComponent
@@ -178,6 +201,13 @@ export function createViewsClient(api: ApiClient): ViewsClient {
         'GET',
         `/api/projects/${segment(projectId)}/views/${segment(viewId)}`,
         viewSchema,
+      ),
+    saveArrangement: (projectId, viewId, asked) =>
+      api.request(
+        'POST',
+        `/api/projects/${segment(projectId)}/views/${segment(viewId)}/arrangement`,
+        z.object({}),
+        asked,
       ),
   }
 }

@@ -11,6 +11,7 @@ import { LoadError, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
 import { filterFields } from './kept-query.ts'
 import { useAddRecord } from './use-add-record.tsx'
+import { useArrangement } from './use-arrangement.ts'
 import { useKeptQuery } from './use-kept-query.ts'
 import { useTable, type LoadedTable, type TableClients, type TableOwner } from './use-table.ts'
 
@@ -55,7 +56,7 @@ interface ReadyTableProps extends TableScreenProps {
 }
 
 function ReadyTable(props: ReadyTableProps): ReactElement {
-  const { t, locale, clients, projectId, person, about, loaded } = props
+  const { t, locale, clients, projectId, person, about, loaded, onOtherPerson } = props
   const { view, reader } = loaded
   const { query, place, isLost, onQuery, onPlace } = useKeptQuery(person, view)
   const source = useMemo(() => reader.source(query), [reader, query])
@@ -73,7 +74,8 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
     onQuery(cleared(query))
     setClearings((times) => times + 1)
   }
-  const { records } = clients
+  const { records, views } = clients
+  const kept = useArrangement(views, { projectId, person, view, onOtherPerson })
   const adding = useAddRecord({ t, locale, records, projectId, person, view }, onAdded)
   return (
     <>
@@ -85,6 +87,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       ) : null}
       <GridPanel
         {...{ t, locale, view, source, about, added, place, onPlace }}
+        {...kept}
         sort={query.sort}
         onSort={(path) => {
           onQuery({ ...query, sort: nextSort(query.sort, path) })

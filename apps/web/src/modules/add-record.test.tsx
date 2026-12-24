@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { FormDefinition } from '../form/types.ts'
+import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
 import { messages } from '../messages.ts'
 import { at, openShell, withMenu } from '../shell/test-support.ts'
@@ -51,6 +52,7 @@ const view = (form: FormDefinition | null): object => ({
     label: named('Tarife listesi'),
   },
   ...{ edit: 'inline', lists: {}, filters: [], saved: [], sort: [], waits: null, form },
+  arrangement: AS_DEFINED,
   columns: [{ path: 'tariff_no', label: named('No'), name: named('No'), type: 'text' }],
 })
 

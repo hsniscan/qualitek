@@ -92,6 +92,8 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /roles/change': write('roles'),
   'POST /roles/revert': write('roles'),
   'GET /views/:viewId': read('view'),
+  // the person's own arrangement of the table, and nothing of the project
+  'POST /views/:viewId/arrangement': write('view'),
   'GET /records/:type/:id': read('record read'),
   'POST /records/:type/query': read('record read'),
   'POST /records/:type/count': read('record read'),
@@ -328,6 +330,10 @@ const ROLE_CHANGE = {
 }
 const NEW_RECORD = { id: INVITATION, values: { sample_no: '1' } }
 const OPENING = { requestId: PARTY, person: USER.userId }
+const ARRANGED = {
+  person: USER.userId,
+  arrangement: { hidden: ['sample_no'], order: [], open: [], dense: true },
+}
 const CLAIMED = 'pg_try_advisory_xact_lock'
 const ROLE_REVERT = { id: INVITATION, patchId: PARTY, confirmed: null }
 
@@ -338,8 +344,8 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'POST /install/revert': [REVERT, 'app_project_install_lock'],
   'GET /people': [undefined, 'app_project_roles'],
   'GET /roles': [undefined, 'p.result_version_id = $2::uuid'],
-  // nothing is read for it but what the gate asks
-  'GET /views/:viewId': [undefined, 'from definition_version'],
+  'GET /views/:viewId': [undefined, 'app_view_preference_read'],
+  'POST /views/:viewId/arrangement': [ARRANGED, 'app_view_preference_write'],
   'GET /records/:type/:id': [undefined, 'from record r'],
   'POST /records/:type/query': [{}, 'from record r'],
   'POST /records/:type/count': [{}, 'from record r'],
@@ -381,6 +387,8 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /from definition_patch p/, rows: [] },
       { when: /from project_member m/, rows: [] },
       { when: /from record r/, rows: [] },
+      { when: /app_view_preference_read/, rows: [{ data: {} }] },
+      { when: /app_view_preference_write/, rows: [{ outcome: 'saved' }] },
       // the request came before, so a route that writes records answers at once
       { when: /pg_try_advisory_xact_lock/, rows: [{ taken: true, time_zone: 'UTC' }] },
       { when: /o\.request_id = /, rows: [{ id: PARTY, records: [] }] },
@@ -395,8 +403,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, ALLOWED[access]?.includes(person) === true] as const,
     ),
   )
-  it('covers twenty-one routes and five people', () => {
-    expect(cases).toHaveLength(105)
+  it('covers twenty-two routes and five people', () => {
+    expect(cases).toHaveLength(110)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

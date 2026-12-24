@@ -16,6 +16,8 @@ export type InstallTableClass =
    * that did not come from an installation or its undoing; null when the check is made elsewhere.
    */
   | { readonly kind: 'written'; readonly stops: StopCondition | null }
+  /** What somebody arranged on their own screen: no data of the project, so it stops nothing. */
+  | { readonly kind: 'personal' }
 
 /**
  * Takes the project's id for its subqueries. They must name it themselves: with `t.project_id` the
@@ -70,6 +72,7 @@ export const INSTALL_TABLE_CLASSES: Readonly<Record<string, InstallTableClass>> 
   state_history: under('record'),
   record_change: under('record'),
   step_point: under('step_instance'),
+  view_preference: { kind: 'personal' },
 }
 
 type Stops = RawBuilder<{ readonly stops: boolean }>
@@ -92,7 +95,7 @@ export interface StopQuery {
 export const stopQueries = (projectId: string): readonly StopQuery[] =>
   Object.entries(INSTALL_TABLE_CLASSES).flatMap(([table, own]): StopQuery[] => {
     if (own.kind === 'root') return [{ table, query: stopQuery(table, projectId, null) }]
-    if (own.kind === 'dependent' || own.stops === null) return []
+    if (own.kind !== 'written' || own.stops === null) return []
     return [{ table, query: stopQuery(table, projectId, own.stops) }]
   })
 
