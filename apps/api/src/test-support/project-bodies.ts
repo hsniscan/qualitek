@@ -19,4 +19,5 @@ export const ASKING_BODIES: Readonly<Record<string, object>> = {
   '/records/:type/query': {},
   '/records/:type/count': {},
   '/records/:type/options': { field: 'company', for: 'filter' },
+  '/record-search': { text: 'ISO-1' },
 }

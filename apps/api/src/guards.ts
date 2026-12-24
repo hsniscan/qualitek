@@ -25,10 +25,13 @@ export const ROLE_CHANGE_BODY_LIMIT_BYTES = 64 * 1024
  */
 export const RECORD_BODY_LIMIT_BYTES = 64 * 1024
 export const RECORD_BATCH_BODY_LIMIT_BYTES = 2 * 1024 * 1024
+/** Largest body of a request that turns the texts of a thousand cells into records, each with the rest of its row. */
+export const RECORD_OPTIONS_BODY_LIMIT_BYTES = 256 * 1024
 /** Largest body of a person's own arrangement of a table: that, and who sends it (decision 0021 §2). */
 export const ARRANGEMENT_BODY_LIMIT_BYTES = 20 * 1024
 const RECORD_PATH = /^\/api\/projects\/[^/]+\/(?:records\/|record-search$)/
 const RECORD_BATCH_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/batch$/
+const RECORD_OPTIONS_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/options$/
 const ARRANGEMENT_PATH = /^\/api\/projects\/[^/]+\/views\/[^/]+\/arrangement$/
 const ROLE_CHANGE_PATH = /^\/api\/projects\/[^/]+\/roles\/change$/
 
@@ -140,8 +143,10 @@ export const apiBodyLimit = (): MiddlewareHandler => {
   const record = limitTo(RECORD_BODY_LIMIT_BYTES)
   const arrangement = limitTo(ARRANGEMENT_BODY_LIMIT_BYTES)
   const recordBatch = limitWhenRead(RECORD_BATCH_BODY_LIMIT_BYTES)
+  const recordOptions = limitWhenRead(RECORD_OPTIONS_BODY_LIMIT_BYTES)
   const limitOf = (path: string): MiddlewareHandler => {
     if (RECORD_BATCH_PATH.test(path)) return recordBatch
+    if (RECORD_OPTIONS_PATH.test(path)) return recordOptions
     if (RECORD_PATH.test(path)) return record
     if (ARRANGEMENT_PATH.test(path)) return arrangement
     return ROLE_CHANGE_PATH.test(path) ? roleChange : usual

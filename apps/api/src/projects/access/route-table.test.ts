@@ -100,6 +100,10 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /records/:type/query': read('record read'),
   'POST /records/:type/count': read('record read'),
   'POST /records/:type/options': read('record read'),
+  'POST /record-search': read(
+    'records',
+    'A number does not say of which type it is; the handler gives the grant of each type the person reads.',
+  ),
   'POST /records/:type/create': writeRecords('record create'),
   'POST /records/:type/:id/update': writeRecords('record update'),
   'POST /records/:type/:id/delete': writeRecords('record delete'),
@@ -321,6 +325,11 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
   records: ['narrow member', 'manager', 'manager of the roles'],
 }
 
+const SEARCH = 'POST /record-search'
+/** The search is a route without a gate as well, but it reads: for everyone who reads a type of record. */
+const mayAsk = (route: string, access: string, person: Person): boolean =>
+  ALLOWED[route === SEARCH ? 'record read' : access]?.includes(person) === true
+
 /** What a refusal says: a table the person does not have, or a type they do not read, does not exist. */
 const refusalOf = (access: string, person: Person): readonly [number, string] =>
   access === 'view' || (access.startsWith('record') && person === 'member without a role')
@@ -366,6 +375,7 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'POST /records/:type/query': [{}, 'from record r'],
   'POST /records/:type/count': [{}, 'from record r'],
   'POST /records/:type/options': [{ field: 'sample_owner', for: 'filter' }, 'from party p'],
+  'POST /record-search': [{ text: '1' }, 'from record r'],
   'POST /records/:type/create': [{ ...OPENING, ...NEW_RECORD }, CLAIMED],
   'POST /records/:type/batch': [{ ...OPENING, items: [{ op: 'create', ...NEW_RECORD }] }, CLAIMED],
   'POST /records/:type/:id/update': [{ ...OPENING, version: 1, changes: {} }, CLAIMED],
@@ -419,11 +429,11 @@ function fixtureOf(person: Person): PeopleFixture {
 describe('who gets through the gate', () => {
   const cases = Object.entries(INSIDE).flatMap(([route, { access }]) =>
     (Object.keys(PEOPLE) as Person[]).map(
-      (person) => [route, person, ALLOWED[access]?.includes(person) === true] as const,
+      (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers twenty-five routes and five people', () => {
-    expect(cases).toHaveLength(125)
+  it('covers twenty-six routes and five people', () => {
+    expect(cases).toHaveLength(130)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -446,7 +456,9 @@ describe('who gets through the gate', () => {
       expect(work).toHaveLength(1)
       return
     }
-    const [status, code] = refusalOf(INSIDE[route]?.access ?? '', person)
+    // the search is about no type that could be said not to be there
+    const access = route === SEARCH ? 'search' : (INSIDE[route]?.access ?? '')
+    const [status, code] = refusalOf(access, person)
     expect(res.status).toBe(status)
     expect(await res.json()).toEqual(failure(code))
     expect(f.rollbacks()).toBe(1)

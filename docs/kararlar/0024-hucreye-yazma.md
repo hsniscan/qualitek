@@ -605,7 +605,7 @@ Kod: `libs/engine/src/access/cell-write.ts` (`write`), `new-row.ts` (`create`), 
 
 **Kalanlar**
 
-- **`resolve` (metinden kayda) yazılmadı:** karar 0019'da 5-3b-2'nin işidir, bu parçanın ölçütlerinde yoktur. **6-3c onsuz başlayamaz** (Enter, yazılanı onunla arar).
+- `resolve` (metinden kayda) bu parçada yazılmadı; 5-3b-2 ile geldi (karar 0019, "5-3b-2'nin notları"). Ekran onu `resolve` istemci işleviyle sorar, bağ, taraf ve kişi hücresinde aynıdır.
 - `suffixes` 6c'de gelir: tanımda `derive` henüz yoktur.
 - Kaynakçıyı firma numarasıyla aramak (`also_known_by`) ve adayı listeden düşürmek (`accepts`) karar 0025'in sonraki sürümündedir. Liste yalnız anahtarda arar ve bugün ayrılmış ile adayı ayırmaz; `describe` durumlarını gösterir.
 
