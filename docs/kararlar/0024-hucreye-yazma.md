@@ -1,6 +1,6 @@
 # 0024: Hücreye yazma ve yeni kayıt
 
-Durum: **tasarım denetiminin bulguları ve proje sahibinin ilk cevapları işlendi** (23 Aralık 2026; neyin değiştiği sondaki tabloda). Resimlerin onayı ve beş soru bekliyor. İş 6, parça 6-3 (`docs/05`, karar 0021 "Parçalar"). 6-3a, 6-3b-1 ve 6-3b-2 kodlandı (24 Aralık 2026); ekran (6-3c) yok.
+Durum: **tasarım denetiminin bulguları ve proje sahibinin ilk cevapları işlendi** (23 Aralık 2026; neyin değiştiği sondaki tabloda). Resimler onaylandı (24 Aralık 2026); beş soru bekliyor. İş 6, parça 6-3 (`docs/05`, karar 0021 "Parçalar"). 6-3a, 6-3b-1, 6-3b-2 ve 6-3c kodlandı (24 Aralık 2026); yeni kayıt (6-3d) yok.
 
 ## Bağlam
 
@@ -46,6 +46,18 @@ Gezerken Delete ve Backspace hücreyi boşaltır.
 - **Değişmeden bırakılan hücre hiçbir şey göndermez** ve aramaz (F2, sonra Enter).
 
 **Yazılan, kaydındır; yerin değil.** Açık kutu, yazılmakta olan metin ve kaydedilmeyi bekleyen değer **kayıt kimliği ve sütun yoluyla** tutulur. Etkin satır zaten kimlikle anahtarlıdır ve pencereden çıksa da çizilir (6-1b); araya satır girince, tablo yenilenince ya da kaydırılınca yazı aynı kayıtta kalır.
+
+**Değişmez kural: yazış bölünmez** (24 Aralık 2026, 6-3c'nin ikinci denetiminden sonra). Kişinin bir hücreyi seçmesinden sonraki yazışı ya bütünüyle o hücrelere gider ya da bırakıldığı andan sonra hiçbir harfi hiçbir yere gitmez.
+
+- **A. Bırakılan yazışın devamı yoktur.** Bekleyen harfler ya da açık kutu kişinin isteği dışında bırakılınca kişi artık hiçbir hücrede değildir. Yeniden yazabilmesi için kendisi bir hücre seçer: tıklama, ok tuşu ya da "Hücreye git".
+- **B. Kaybedilen hücre kendiliğinden geri gelmez.** Kayıt sonraki sayfayla geri gelse de etkin olmaz; yeri yalnız ok tuşlarının başlangıcıdır. Yüklenen satır, seçildiği listenin bir yeridir: liste başka bir liste olunca (süzgeç, sıralama, yeniden okuma) aynı sıra numarasına bağlanmaz.
+- **C. Neyin yazılmadığı söylenir ve söylenmiş kalır.** İleti yazılanı ve sütunu söyler; sonraki harfte değil, kişi yeni bir hücre seçince kalkar.
+- **D. Basılan hücre geçerlidir.** Hücre basıldığı anda kaydıyla ve sütunuyla tutulur (yüklenen satırda listedeki yeriyle); öncekinin bekleyen harfleri bırakılır ve söylenir. Bırakılana kadar el kaysa, satır yeniden çizilse ya da yeni liste gelse de seçilen o hücredir. O seçilemiyorsa kişi hiçbir hücrede değildir; önceki hücrede kalmaz.
+- **E. "Bir alttaki", kişinin satırının altındakidir.** Kişinin satırının sayfası bellekten çıkmışsa Enter ve oklar eski sıra numarasından saymaz: gidilen hücre, kişinin satırı yeniden okunup yeri öğrenilince belli olur, yazılanlar o ana kadar bekler. Satır yerinde yoksa bırakılır ve söylenir.
+
+Kural her hücrede ve her yolda aynıdır: ad taşıyan hücrede (kaynakçı, izometri, WPS) yazılan metin ya bütünüyle aranır ya söylenir, yarısı aranmaz; telefonun bölmesi satırıyla birlikte kapanırsa içindeki metin listeye düşer ve sonraki harfler hiçbir yere gitmez.
+
+Her yol bu kuraldan geçer: hücreyi bırakan tek işlev `use-active-cell.ts` içindeki `leave`, söyleyen tek işlev `use-editing.ts` içindeki `tellLost` işlevidir. Kişinin hücre seçtiği her yol `use-grid-input.ts` içindeki `letGoBefore` ile başlar: tıklama, dokunma ve oklar (`goToPlace`), "Hücreye git" ve sütuna gidiş (`request`). Basışın hangi hücreyi seçtiğine yalnız `use-grid-press.ts` karar verir. Odağı tabloya program geri verirse ("Tamam", listenin son satırı, yeniden kurulan tablo; `lead.ts`) bu bir seçim sayılmaz. Kuralı rastgele tuş, basış, sayfa, liste ve kayıt sırasıyla `grid/write/writing-random.test.tsx`; tek tek `writing-holds.test.tsx`, `writing-everywhere.test.tsx` ve `pressing.test.tsx` sınar.
 
 **Telefon ve tablet.** Dokunmatikte küçük hücrenin içine yazılmaz: etkin hücreye ikinci dokunuş ekranın altından bir **bölme** açar (taslak 4). Üstünde kaydın numarası ve sütunun tam adı ("W07 · Kök, 1. kaynakçı"), büyük bir kutu, altında seçenekler, önceki ve sonraki hücre okları, "Vazgeç" ve "Kaydet". Oklar Tab gibidir: yazar ve geçer. Kutunun yazısı 16 pikseldir (küçüğünde iPhone sayfayı büyütür), sayıda sayı klavyesi açılır. Aynı düzenleyiciyi kullanır, ikinci bir kod yolu yoktur.
 
@@ -141,7 +153,7 @@ Her bekleyen değer şunları taşır: kayıt kimliği, sütun, kişinin yazdı�
 - Satırlar `version` ile birleşir: küçük sürüm ekrandakinin üstüne yazılmaz. **Eşit sürümde sonra istenen cevap geçerlidir**: izometrinin numarası, bağdan okunan değer ve atama kaydın sürümünü artırmaz. Bekleyen değer her zaman okunanın üstünde çizilir.
 - **Yazma satırı yerinden oynatmaz.** Tarihi değişen satır, tarihe göre sıralı listede de "tarihi boş olanlar" süzgecinde de olduğu yerde kalır (Excel süzgeci gibi).
 - **Yazma sürerken ve bekleyen varken yeni sıra uygulanmaz.** Arka plandaki tazeleme satırların değerini günceller, yerini değiştirmez; durum satırı "Liste değişti" ve "Yenile" yazar. Yoksa Enter, kâğıttaki sıradakinden başka kaynağa inerdi.
-- **Süzgeçten düşen satırlar sonraki sayfayı kaydırmaz.** "Tarihi boş olanlar"da elli tarih girilince sunucudaki liste elli satır kısalır; 100. satırdan istenen sayfa elli kaynağı atlardı ve kişi hepsini bitirdiğini sanırdı. Kişinin bu listede değiştirdiği satır sayısı kadar geriden istenir, bilinen kimlikler düşülür, sayfa ilk yeni satırlarla dolar. 200'den çok satır değiştiyse sonraki sayfadan önce liste yenilenir. Karar 0021'in "aynı kayıt iki sayfada gelirse eski sayfa atılır" kuralı kişinin değiştirdiği satırlarda geçmez.
+- **Süzgeçten düşen satırlar sonraki sayfayı kaydırmaz.** "Tarihi boş olanlar"da elli tarih girilince sunucudaki liste elli satır kısalır; 100. satırdan istenen sayfa elli kaynağı atlardı ve kişi hepsini bitirdiğini sanırdı. Geriden istenir, bilinen kimlikler düşülür, sayfa ilk yeni satırlarla dolar. **Cevap ancak ekrandaki komşu satırlardan birini taşıyorsa kabul edilir;** taşımıyorsa daha geriden ya da ileriden yeniden sorulur. Hiç eklenemiyorsa "satırlar yüklenemedi" denir, arada boşluk bırakılmaz. Liste, kaç satır yazılmış olursa olsun kendiliğinden yenilenmez. Karar 0021'in "aynı kayıt iki sayfada gelirse eski sayfa atılır" kuralı kişinin değiştirdiği satırlarda geçmez.
 - Kişi yazdığı kaydı artık göremiyorsa (`record: null`) satır soluklaşır, "Bu kayıt artık size açık değil" yazar ve yenileyince kalkar.
 
 #### Hücrenin halleri
@@ -177,7 +189,7 @@ Reddedilen istek kaydın sırasını tıkamaz. Açılması reddedilen yeni kayd�
 
 #### Kimin adına
 
-**Çerez bütün sekmelerde ortaktır, kuyruk sekmeye özeldir.** Bir sekmede bekleyen yazma varken ötekinde başkası giriş yaparsa kuyruk onun adıyla yazar, geçmişe yanlış kişi düşerdi. Bu yüzden her yazma isteği **kimin adına** olduğunu söyler (`person`, §7); sunucu oturumdaki kişiyle karşılaştırır, tutmazsa hiçbir şey yazmaz ve 409 `person_changed` döner. Değer yetki vermez, yalnız uyuşmazlığı yakalar.
+**Çerez bütün sekmelerde ortaktır, kuyruk sekmeye özeldir.** Bir sekmede bekleyen yazma varken ötekinde başkası giriş yaparsa kuyruk onun adıyla yazar, geçmişe yanlış kişi düşerdi. Bu yüzden her yazma isteği **kimin adına** olduğunu söyler (`person`, §7); sunucu oturumdaki kişiyle karşılaştırır, tutmazsa hiçbir şey yazmaz ve 409 `person_changed` döner. Değer yetki vermez, yalnız uyuşmazlığı yakalar. Karşılaştırma **proje açılmadan önce** yapılır (`same-person.ts`): sonraki kişi projede yoksa 404 dönerdi ve ekran ilk kişinin yazdıkları için "kayıt silinmiş" derdi.
 
 O sekme artık tabloyu göstermez: "Bu sekme kapanan bir oturuma ait. Kaydedilmemiş 3 hücre var." ve iki düğme: "Yeniden giriş yap", "Kaydedilmeyenleri bırak". Hücrelerin içeriği yazmaz: karşısındaki kişi başkası olabilir.
 
@@ -185,7 +197,7 @@ O sekme artık tabloyu göstermez: "Bu sekme kapanan bir oturuma ait. Kaydedilme
 
 Kuyruk ve kaydedilmemiş yeni satırlar sekmenin deposunda da (`sessionStorage`) tutulur, kişi ve proje kimliğiyle: sayfa yenilenirse kaybolmaz. `localStorage` seçilmedi: şantiyedeki ortak bilgisayarda sonraki kişiye kalırdı.
 
-- Depoda bağın adı durmaz: kişinin yazdığı metin ve kimlik durur (karar 0021'in süzgeç kuralı).
+- Depoda bağın adı durmaz: kişinin yazdığı metin ve kimlik durur (karar 0021'in süzgeç kuralı). Listeden seçilmiş kayıt böyle işaretlenir; sayfa yenilenince adı kimliğiyle sorulur (aşağıda, ikinci yarının notları).
 - **Açık kutudaki metin** de yazılır, sayfa gizlenirken (`pagehide`, `visibilitychange`): telefon arka plandaki sekmeyi kapatabilir.
 - **12 saatten eski kuyruk kendiliğinden gitmez**, sorulur: "Dünden kalan 3 hücre var. Kaydedilsin mi?" Kapatılan sekmeyi yeniden açmak depoyu da geri getirir.
 - **Kuyruğun tek sahibi vardır.** "Sekmeyi çoğalt" depoyu kopyalar; iki sekme aynı kuyruğu göndermemelidir. Kuyruğun kimliğiyle tarayıcı kilidi (`navigator.locks`) alınır, alamayan sekme kendi kopyasını siler ve boş başlar. Kilit yalnız güvenli bağlantıda (`https`, `localhost`) vardır: olmayan kurulumda kuyruk yalnız bellekte durur.
@@ -435,14 +447,14 @@ type ReadCell =
 - [x] Süzgeçte elli satırın değeri değişince sonraki sayfada atlanan satır yoktur; yazma sürerken satırların sırası değişmez. (Saf işlevler `steady-rows.ts` içinde sınandı; `row-store.ts`'ye 6-3c bağlar.)
 
 **6-3c** (gerçek tarayıcıda)
-- [ ] §1'in tuş tablolarının her satırı; dört sütunun on satırı yalnız klavyeyle doldurulur; Enter dizinin başına döner.
-- [ ] Yazma sürerken tablo yenilenir, üste satır girer ve 500 satır kaydırılır: metin aynı kaydın hücresinde kalır.
-- [ ] Hatalı hücre kaydedilmez, yazılan metin durur, imleç serbesttir; liste nedeni söyler ve hücreye götürür; satır süzgeçten düşse de listededir.
-- [ ] "K-01" yazıp Enter'a basmak, liste gelmiş olsa da olmasa da K-014'ü yazmaz; okla seçilen yazılır.
-- [ ] Araya giren başkasının değişikliği işaretlenir ve söylenir.
-- [ ] Kilitli hücreye yazılmaz, Tab onu atlar; satırdan satıra değişen yetki doğru çizilir. Yalnız okuyan rolde düzenleyici ve gri zemin yoktur.
-- [ ] Esc sonra Tab tablodan çıkarır. Hata ekran okuyucuya bir kez söylenir; renk tek başına anlam taşımaz.
-- [ ] 390 pikselde bölme klavye açıkken görünür kalır; 320 pikselde taşmaz; iPhone ve Android'de elle denenir.
+- [x] §1'in tuş tablolarının her satırı; dört sütunun on satırı yalnız klavyeyle doldurulur; Enter dizinin başına döner.
+- [x] Yazma sürerken tablo yenilenir, üste satır girer ve 500 satır kaydırılır: metin aynı kaydın hücresinde kalır.
+- [x] Hatalı hücre kaydedilmez, yazılan metin durur, imleç serbesttir; liste nedeni söyler ve hücreye götürür; satır süzgeçten düşse de listededir.
+- [x] "K-01" yazıp Enter'a basmak, liste gelmiş olsa da olmasa da K-014'ü yazmaz; okla seçilen yazılır.
+- [x] Araya giren başkasının değişikliği işaretlenir ve söylenir.
+- [x] Kilitli hücreye yazılmaz, Tab onu atlar; satırdan satıra değişen yetki doğru çizilir. Yalnız okuyan rolde düzenleyici ve gri zemin yoktur.
+- [x] Esc sonra Tab tablodan çıkarır. Hata ekran okuyucuya bir kez söylenir; renk tek başına anlam taşımaz.
+- [ ] 390 pikselde bölme klavye açıkken görünür kalır; 320 pikselde taşmaz (Chrome'un telefon boyutunda sınandı); iPhone ve Android'de elle denenir (**denenmedi**).
 
 **6-3d**
 - [ ] Elli kaynak yalnız klavyeyle peş peşe girilir; hepsi bir kez ve kendi değerleriyle yazılır, her biri ayrı işlemdir.
@@ -482,10 +494,10 @@ Her biri en az bir testi düşürmelidir.
 
 | Hareket | Sınır | Bilinen | Parça |
 | --- | --- | --- | --- |
-| Tuşa basınca kutunun açılıp harfin görünmesi | 0,1 sn (dört kat yavaş işlemcide 0,2) | ölçülmedi | 6-3c |
-| Hücreden çıkınca sonrakinin yazmaya hazır olması | 0,1 sn (0,2) | ölçülmedi | 6-3c |
+| Tuşa basınca kutunun açılıp harfin görünmesi | 0,1 sn (dört kat yavaş işlemcide 0,2) | ortanca 4 ms, %95'i 9 ms (30 ve 48 ms) | 6-3c |
+| Hücreden çıkınca sonrakinin yazmaya hazır olması | 0,1 sn (0,2) | ortanca 7 ms, %95'i 9 ms (40 ve 53 ms) | 6-3c |
 | Tek hücrenin kaydı, HTTP | 0,2 sn (karar 0019 §8) | ölçülmedi | 5-4b |
-| Seçenek listesi, yazma durunca | 0,5 sn (200 ms bekleme dahil) | rotanın sınırı 300 ms | 6-3c |
+| Seçenek listesi, yazma durunca | 0,5 sn (200 ms bekleme dahil) | cevap 60 ms'de gelirse ortanca 275 ms, en uzunu 287 ms; rotanın sınırı 300 ms | 6-3c |
 | Yeni kaynağın kaydı | 0,5 sn; yazmayı durdurmaz | ölçülmedi | 6-3d |
 | 1.000 hücre | 3 sn | sunucuda 173 ms (0019 §8, 3.000 hücre) | 6-5 |
 
@@ -524,7 +536,9 @@ Tuş gecikmesi `bench/grid/run.ts` içinde, 100.000 satır ve 93 sütunda, gerç
 ## Bilinen sınırlar
 
 - 6-4 gelene kadar yanlış yazılan ya da silinen değer elle düzeltilir.
-- Ölü tuşla (^, ¨) başlayan metinde ilk işaret kaybolabilir; F2 ile açınca olmaz.
+- Ölü tuşla (^, ¨) başlayan metinde ilk işaret kaybolabilir; F2 ile açınca olmaz. **Harfleri birleştirerek yazdıran klavyelerde** (Çince, Japonca, Korece ve benzeri; IME) hücre kapalıyken yazılan metnin tamamı söz söylenmeden kaybolur: önce F2, Enter ya da çift tıklamayla kutu açılmalıdır. Türkçe klavyenin olağan harflerinde sorun yoktur.
+- Kutuya yalnız tek hücre yapıştırılır; birden çoğu 6-5'e kadar alınmaz ve söylenir. Uzun metin kutusu satırları olduğu gibi alır: kopyalanan satırlar alt alta durur, birleşmez.
+- Yetki değişip tablo yeniden okunurken (bir saniyeden kısa) basılan tuşlar alınmaz. Açık hücredeki metin listeye düşer; tablo gelince kişi içindedir ama hiçbir hücrede değildir ve bu yazar.
 - Aynı kişi iki sekmede aynı hücreyi yazarsa ikincisine sorulur.
 - Kapatılan sekme yeniden açılmazsa bekleyen değerler kaybolur; tarayıcının uyarısı bunun içindir.
 - `https` olmayan kurulumda sayfa yenilenince bekleyenler kaybolur (kuyruk yalnız bellekte).
@@ -541,7 +555,6 @@ Tuş gecikmesi `bench/grid/run.ts` içinde, 100.000 satır ve 93 sütunda, gerç
 - Sayfa yenilendikten sonra açılmayan projenin bekleyenleri, o proje açılana kadar gönderilmez; çıkışta ve sekme kapanırken sayılır.
 - `stop()` sonrasında çağrılan çıkış bu sekmeyi temizler ama öteki sekmelere haber veremez; orada güvence `person_changed`'dir.
 - Kişi bir kayda birinci tabloda yazıp cevap gelmeden ikinci tabloyu açar ve araya başkası da girerse, ikinci tabloda numara ya da firma yazınca kendi değişikliği yüzünden de sorulabilir. Hiçbir değer kaybolmaz.
-- `too_many_dependents` "Programda bir hata oldu" der; kendi cümlesi 6-3c'de yazılır.
 
 ## 6-3b-2'nin notları (24 Aralık 2026)
 
@@ -579,14 +592,14 @@ Kod: `apps/web/src/grid/write/`. Hiçbir ekran henüz çağırmaz.
 **Ekranın (6-3c) uyacağı**
 
 1. **Kişi ve sayfa başına bir `writeStoresOf`**, proje başına onun `of(proje)` deposu. Çizimin ya da `useState` başlatıcısının içinde açılmaz: `StrictMode` iki kez çalıştırır ve ikincisi 1,5 saniye sonra birincinin sekme deposunu siler. Sayfa değişince durdurulmaz; başka kişi girince `stop()`.
-2. **Biten nesne geri gelmez.** Ekran `subscribe` ile haberi dinler, `isEnded()` ile sorar; öteki sekmeden çıkış da böyle gelir. Haber gelince tablo kalkar; oturum hâlâ (ya da yeniden) aynı kişininse yeni `writeStoresOf` açılır ve yazma sürer. `resume()` yalnız oturum düşüp aynı kişi girince ve "dünden kalan" sorusuna evet denince çağrılır.
+2. **Biten nesne geri gelmez.** Ekran `subscribe` ile haberi dinler, `isEnded()` ile sorar; öteki sekmeden çıkış da böyle gelir. Haber gelince tablo kalkar ve **kim olduğu sunucuya sorulur**; cevap aynı kişiyse yeni `writeStoresOf` açılır ve yazma sürer. Ekranın elindeki bilgi yetmez: öteki sekmede çıkılınca bu sekme bir süre daha "girişli" sanır, o arada açılan nesneye yazılan ortak bilgisayarda kalırdı. `subscribe` bittikten sonra bağlanana haber vermez, bağlanınca bir kez `isEnded()` sorulur. `resume()` şu üç durumda çağrılır: oturum düşüp aynı kişi girince (`signedInAgain()`), "dünden kalan" sorusuna evet denince, kuyruğu durduran proje hali (`project_archived`, `setup_pending`, `type_not_ready`) geçince.
 3. **Çıkış sırası:** `unsaved()` ile `unsavedElsewhere()` toplanır → 0 değilse sorulur → "Bırak"tan sonra sayı yeniden sorulur, arttıysa yine söylenir → sunucudan çıkılır → **başarılıysa** `signedOut()`. Çıkış başarısızsa çağrılmaz: oturum açıkken metin silinirdi.
 4. **Hücreden çıkarken önce `write` ya da `refuse`, sonra `leave()`.** Ters sırada kutunun açılıştaki değeri unutulur ve başkasının araya giren değeri sorulmadan ezilir.
 5. **Kapanan her kutu birini çağırır:** `write`, `refuse`, `leave` ya da `close` (yalnız Esc; metni atar). Tablo ekrandan kalkarken `leave()` eşzamanlı, yeni tablo kutu açmadan önce çağrılır. Unutulursa aynı hücreye yapıştırılan değer eski kutununkiyle karşılaştırılır, gönderilmeyebilir ve yarım metin kaybolur.
 6. **Kutu açıkken başka tablonun kimliğiyle `write` ya da `create` çağrılmaz:** kutu depodan düşer, sonra yazılan harfler hiçbir yere gitmez.
 7. **`row`, ekranda çizilen satırdır** (`rowOf` sonucu). Liste istenmeden önce `turn()` alınır, gelen satırlar onunla `saw` işlevine verilir.
 8. **Reddedilen hücrenin kutusunda bugünkü değer ayrıca yazar:** hücre yazılan metni gösterir, altındakini örter; düzeltme onun üstüne sorulmadan yazılır, araya gireni yalnız `meanwhile` söyler.
-9. **Kaydedilmemiş uyarısı hangi projede olduğunu söyler**, oraya gitme ya da bırakma yolu verir: `unsaved()` bu sayfada açılmamış projeyi de sayar. Artık açılamayan projede yol olmazsa kişi her kapanışta uyarı görür.
+9. **Kaydedilmemiş uyarısı hangi projede olduğunu söyler**, oraya gitme ya da bırakma yolu verir: `unsaved()` bu sayfada açılmamış projeyi de sayar, proje başına sayıyı `unsavedIn()` verir. Artık açılamayan projede yol olmazsa kişi her kapanışta uyarı görür.
 
 İstemcinin 15 saniyelik süresi 20 saniyeden önce dolar; ikisi de aynı işlenir.
 
@@ -630,6 +643,132 @@ Kod: `libs/engine/src/access/cell-write.ts` (`write`), `new-row.ts` (`create`), 
 - `resolve` (metinden kayda) bu parçada yazılmadı; 5-3b-2 ile geldi (karar 0019, "5-3b-2'nin notları"). Ekran onu `resolve` istemci işleviyle sorar, bağ, taraf ve kişi hücresinde aynıdır.
 - `suffixes` 6c'de gelir: tanımda `derive` henüz yoktur.
 - Kaynakçıyı firma numarasıyla aramak (`also_known_by`) ve adayı listeden düşürmek (`accepts`) karar 0025'in sonraki sürümündedir. Liste yalnız anahtarda arar ve bugün ayrılmış ile adayı ayırmaz; `describe` durumlarını gösterir.
+
+## 6-3c'nin notları (24 Aralık 2026, ilk yarı)
+
+Kişi weld log'da metin, uzun metin, sayı, tarih, evet/hayır ve seçim hücrelerini (gruptakiler dahil) doğrudan yazar. Bağ, taraf ve kişi hücresi ile telefonun alt bölmesi ikinci yarıdadır (aşağıda). Tarayıcı testleri `e2e/tests/cell-writing.spec.ts` ve `cell-writing-slow.spec.ts`; tuşlar `grid/write/writing.test.tsx`, haller `writing-states.test.tsx`, oturum ve çıkış `modules/table-writing.test.tsx`.
+
+| Yer | İçerik |
+| --- | --- |
+| `grid/writing.ts`, `use-editing.ts`, `typing.ts`, `cell-use.ts` | Tablonun yazma hakkında bildiği: hangi hücre açılır, tuş nereye götürür, hücre nasıl görünür. İlk sayfayla gelir |
+| `grid/use-writing.tsx` | Tablonun çevresi: kaydedilmeyenler listesi, durum satırı, "Hücreye git" |
+| `grid/write/kit.ts` | Gerisinin tamamı tek parçada: kuyruk, okuyucu, düzenleyiciler, iletiler. Yalnız yazılabilen tablo açılınca, sekmede eskiden kalan yazı varsa ya da çıkışta yüklenir |
+| `grid/write/cell-writes.ts` | Hücre ile kuyruk arasında: kutunun metni, okunan değer, satırın üstüne çizilecek olan |
+| `grid/steady-pages.ts` | Yazılan listenin sayfaları (`steady-rows.ts` ile); satır deposu onu çağırır |
+| `session/write-desk.ts` | Sayfanın tek `WriteStores` nesnesi; oturum düşünce saklar, kişi değişince bırakır |
+| `session/use-signing-out.tsx`, `modules/WriteScreen.tsx` | Çıkış ve tablodan ayrılma soruları; başkasının oturumu |
+
+**Taslaktan ayrılan iki yer:** kaydedilmeyenler listesi satırların üstüne binmez, tablo o kadar kısalır (liste, götürdüğü hücreyi örtmesin). Bekleyen hücrenin sarısı karar 0015'in tablosundaki sarıdır.
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Dar ekranda birleşen numara sütunu** kilitli gibi gri değildir; yazmaya başlayınca durum satırı "Bu hücreye buradan henüz yazılamıyor" der, Tab onu atlar. (İlk yarıda bağ hücresi de böyleydi.)
+- **Seçim listesinde aşağı ve yukarı ok listede gezer**, hücre değiştirmez. Enter ve Tab işaretli olanı yazar; işaret yalnız yazılan tek bir seçeneğe uyuyorsa ya da kişi okla gelmişse vardır. Başka yere tıklamak işaretliyi seçmek sayılmaz.
+- **Çoklu seçimde kutudaki metin esastır:** işaretler metinden okunur, işaretleyince metin yeniden yazılır (`BW; FW`). Okla gelinen seçenek boşluk tuşuyla işaretlenir.
+- **Boşluk tuşu** gezerken yalnız listeyi açar; başka hücrede bir şey yapmaz (görünmeyen bir metin hücreyi boşaltırdı).
+- **Zorunlu hücrede Delete** hatalı hücre bırakmaz, yalnız söyler: kaybolacak bir metin yoktur.
+- **Hatalı hücrede gezerken Esc** da yazılanı bırakır; altındaki kutu bunu söyler.
+- **İleri tarih** yazılır, köşesi işaretlenir ve hücreye gelince söylenir; yalnız `happened` işaretli sütunda (ikinci yarıda bağlandı).
+- **Araya giren değişiklik** "Tamam"a basılana kadar işaretli kalır.
+- **Yazma hakkı değişmişse** (`field_read_only`, `unknown_field`, `forbidden`, kaydı giden) görünen satırlar yeniden okunur; hücre böylece kilitlenir.
+- **Kişinin bu listede değiştirdiği satır varken** de arka plandaki okuma satırları oynatmaz, yalnız yazarken değil. "Liste değişti" yalnız başkaları değiştirince yazar; kişinin kendi yazmasıyla listeden düşen satır ona haber değildir. "Yenile" listeyi baştan okur.
+- **Tarayıcının geri düğmesi sormaz** (adım atılmıştır); yazılan silinmez, her sayfanın üstünde hangi projede kaç hücre kaldığı, oraya giden bağlantı ve "Bırak" durur. Adres çubuğundan ayrılmayı tarayıcı sorar.
+- **Çıkış,** başka sekmede yazılabilen tablo yoksa beklemeden yapılır (`session/writing-tabs.ts`, tarayıcı kilidi). Yoksa her çıkış 0,3 saniye sürer, sekmeyi hemen kapatan kişinin oturumu ortak bilgisayarda açık kalırdı.
+- **Öteki sekmeden çıkılınca** tablo kalkar ve kim olduğu sunucuya sorulur; cevap gelmezse yerinde bunu söyleyen ileti ve "Yeniden dene" durur.
+
+**Tarafsız denetimden sonra** (24 Aralık 2026). İlke: yazılan her harf ya doğru hücreye gider ya kişiye söylenir; hiçbir kaynak sessizce atlanmaz.
+
+- **Bir düzeltme tek nesnedir** (`EditStart`). Kutudaki metin, imleç ve hal onun altında durur (`cell-writes.ts`, `Draft`), kutunun kendisi sökülüp yeniden kurulabilir: pencere daralınca numara sütunları birleşir, açık hücre birleşik sütunda da açık kalır. Eskiden yeniden kurulan kutu yazılan ilk harfe dönüyordu.
+- **Erken basılan tuşlar saklanır** (`grid/typing.ts`). Yazma parçası ya da satır yoldaysa harfler, Tab ve Enter sırayla tutulur, hücrede ya da durum satırında görünür ve hücre açılınca yeniden yapılır. İlk hücreden sonra en çok 20 hücre sıraya girer; fazlası alınmaz, bu o anda söylenir ve sıradakiler bitince kişi hiçbir hücrede değildir. Yinelenemeyen tuş (ok, Delete, kısayol, okunmamış metinde Backspace) bekleyeni bırakır.
+- **"Hücreye git"** odağı hemen tabloya geçirir, "Hücreye gidiliyor" yazar ve kişiyi hiçbir hücrede bırakmaz. O arada yazılan alınmaz, söylenir ve gidiş bırakılır; başka yere basmak da bırakır. Basıldığında açık kutudaki metin önce yazılır, bekleyen harfler bırakılır ve gidilen hücrede de söylenir. Aranan satır gelen listede yoksa bu da söylenir.
+- **Sayfa ancak komşusuyla kabul edilir** (`steady-pages.ts`, §4). Kaç satırın listeden düştüğü son sayfadan öğrenilir; sona atlanınca yeniden sayılır, liste bu yüzden uzamaz.
+- **Odak:** "Tamam", kaydedilmeyenler listesinin son satırı ve tablonun üstündeki düğmeler hücreye geri verir; kişi hiçbir hücrede değilse tabloya, hiçbir hücreyi seçmeden. Yeniden kurulan tabloda kişi tablonun içindedir ama hücrede değildir (`use-return.ts`): ilk hücreye konsaydı yazmaya süren kişi oranın numarasını değiştirirdi. Başkasının oturumu gelince odak onu söyleyen iletidedir.
+
+**İkinci denetimden sonra** (24 Aralık 2026). §1'deki değişmez kural kuruldu; yukarıdaki iki madde ona göre yazıldı. Ayrıca:
+
+- **Ayrılırken sorulur:** bekleyen ya da bırakılmış ve hâlâ söylenen metin varsa bağlantıyla ayrılmada ve çıkış düğmesinde pencere, sekmeyi kapatmada tarayıcı sorar (`looseRef`, `modules/WriteScreen.tsx`; çıkışta `WriteDesk.loose`, `session/use-signing-out.tsx`). Çıkış, yazma parçası daha gelmemişken de sorar. Öteki sekmelerde böyle bekleyen metin sayıya girmez.
+- **Tablo yeniden kurulunca** eskisinde bekleyen metin yenisinde söylenir. Yeni tabloda yazma hakkı hiç kalmamışsa "Bu tabloya artık yazamazsınız" yazar.
+- **"Yeniden dene"** odağı tablodan almaz, harfler beklemeyi sürdürür.
+- **Sütun başlığındayken** yazılan harf alınmaz ve söylenir.
+
+**Üçüncü denetimden sonra** (24 Aralık 2026). Kurala D'nin bugünkü hali ve E eklendi. Eskiden fare 1-2 piksel kayınca ya da basılıyken liste gelince tıklama sayılmıyor, kişi önceki hücresinde kalıyor ve yazdığı oraya kaydoluyordu.
+
+- **Fare basınca seçer,** bırakınca kesinleşir. Tarayıcının tıklama haberi beklenmez: araya satır ya da liste girerse o haber başka öğeye gelir ya da hiç gelmez. Düğme basılıyken yazılan harf de basılan hücreye gider. Tablo hücreyi görünür yere ancak düğme bırakılınca kaydırır, yoksa yazı elin altından kayardı.
+- **Kayma ile metin seçimini uzaklık ayırır:** basılan ve bırakılan nokta arası en çok 4 piksel (Windows'un sürükleme sınırı) ise tıklamadır, o arada seçilen harf bırakılır. Daha uzaksa ve yazı seçilmişse metin seçimidir: yazı seçili kalır, kopyalanır, kişi hiçbir hücrede değildir. Daha uzak ama yazı seçilmemiş ve aynı hücrede bırakılmışsa yine tıklamadır; başka hücrede ya da tablonun dışında bırakılmışsa hiçbir hücre seçilmez. Seçimin hücreyi aşıp aşmadığına bakılmaz: sonuç aynıdır.
+- **Shift ile tıklama** da o hücreyi seçer; tarayıcının iki tıklama arasında seçtiği yazı bırakılır.
+- **Kalem bırakınca, parmak tıklama haberiyle seçer;** ikisi de basılan hücreyi. Tabloyu kaydıran kalem ya da parmak bir şey seçmez, kişi hücresinde kalır. Basılan kayıt o arada listeden çıkmışsa hiçbir hücre seçilmez.
+- **Bekleyen hücreye yeniden basmak:** Enter ya da Tab ile ondan ileri geçilmemişse o hücredir, harfler beklemeyi sürdürür. İleri geçilmişse yeniden seçilmiş sayılır: yazılan ona gider, öncekiler bırakılır ve söylenir.
+- **Tablo, kişi içindeyken eski yerine atlamaz.** Yenilenen sayfa kaldığı satıra kayıt sayısı gelince döner; o ana kadar bir hücreye ya da tuşa basılmışsa dönmez (`use-kept-place.ts`).
+- **Sütun başlığına** aynı kural uygulanır; sıralama tıklama tamamlanınca değişir, başlığın yazısı seçilince değişmez.
+- **Bilinen:** kişi uzağa bakarken tam kendi satırının altına yeni kayıt eklenmişse Enter ona gider; görmediği satırdır ama listede sıradaki odur.
+
+Düzeltmeden sonra ölçüm (üç koşu, dört kat yavaş işlemcide, %95): harf 38 ile 42 ms, sonraki hücre 68 ile 74 ms; sınır 200.
+
+Testler: `writing-holds.test.tsx`, `writing-everywhere.test.tsx`, `pressing.test.tsx`, `writing-random.test.tsx`, `typing.test.ts`, `steady-pages.test.ts`, `steady-fill.test.ts`, `modules/table-writing-late.test.tsx`; tarayıcıda `e2e/tests/cell-writing-slow.spec.ts`.
+
+**Kuyruğa eklenenler** (6-3b-2'nin dosyaları): `unsavedIn()`, `watch()`, `signedInAgain()`, `seen().unsettled`; `too_many_dependents` için kendi cümlesi; `renewed()` ve `newRows` cevabında `hasMore`. Denetimin iki satırlık düzeltmesi: biten depo, sonradan açılanın sekme deposundaki kopyasını silmez.
+
+**Ölçümler** (`node bench/grid/run.ts --only writing`, 100.000 satır, 93 sütun, gerçek tuşlar): süreler yukarıdaki tabloda. 3.000 piksel/sn kaydırmada karelerin yüzde 95'i 8,2 ms (dört kat yavaş işlemcide 24,2), öncekiyle aynı. İlk açılışa 5,8 KB eklendi (198,3 → 204,1 KB, sıkıştırılmış); yazma parçası 20 KB ve ayrı gelir.
+
+**Bilinen:** ekran okuyucunun kendisiyle denenmedi (rol, ad ve duyurular sınandı). Yazma parçası yüklenemezse çıkışta soru sorulamaz: metin sekme deposunda kalır, gönderilmez.
+
+## 6-3c'nin notları, ikinci yarı (24 Aralık 2026)
+
+Kişi izometri, spool, WPS, kaynakçı, firma ve kişi hücrelerine numarayı ya da adı yazar; telefonda hücre alttan açılan bölmede yazılır.
+
+| Yer | İçerik |
+| --- | --- |
+| `grid/write/lookup.ts`, `lookup-state.ts` | Saf: kuyrukta bekleyen ad, neyi beklediği, sıradaki soru, cevabın ne yaptığı |
+| `grid/write/cell-names.ts` | Hücredeki adlar, metnin parçaları, listenin hangi kayıtların yanında istendiği |
+| `grid/write/editors/NameEditor.tsx`, `use-cell-list.ts`, `OptionLine.tsx` | Kutu, listesi ve listenin satırı (`describe`) |
+| `grid/write/EditPlace.tsx`, `EditSheet.tsx` | Kutunun nerede çizildiği: hücrede ya da telefonun bölmesinde. Bütün düzenleyiciler ondan geçer |
+
+**Bekleyen ad kuyruktadır.** Yazılan ad `lookup` halinde bir bekleyendir: `base` değeri, sekme deposu, kişi, 12 saat sorusu, kopan bağlantı ve çıkış sayısı öteki değerlerle aynı koddan geçer. Kim olduğu öğrenilince olağan bir yazmaya döner. Sunucuya yazılan metin ve kimlikler gider; seçilen kaydın adı sekme deposuna yazılmaz.
+
+- **Neyin yanında arandığı** metinle birlikte saklanır (`near`): sayfa yenilenip tablo daha okunmamışken de doğru izometride aranır. İzometriyi arada başkası değiştirmişse ad yazılmaz, sorulur.
+- **Satırdaki izometriye yazılan ne varsa bekletir**, spool'dan önce ya da sonra yazılmış olsun: izometri düzeltilince sıranın sonuna geçer, spool yine onu bekler. Yola çıkmış aramanın cevabı, arada izometri yazılmışsa alınmaz ve yeniden sorulur.
+- **İzometriden vazgeçilirse** onun için yazılmış spool satırdaki eski izometride kendiliğinden aranmaz: listeye düşer ve nedeni söylenir (`ground_left`); "Yeniden dene" satırda duran izometride arar. Eski izometride de bir SP-01 olabilir ve sessizce o bağlanırdı.
+- **"Boşalt"** izometriyi ve spool'u tek istekte yazar, sonra kişinin o arada yazdığı spool aranır. Düğme yalnız spool'u boşaltabilen kişiye çıkar.
+- **Aramalar** kimin adına olduğunu söyler: `resolve` isteği isteğe bağlı `person` alır, oturum başkasınınsa 409 `person_changed` (küçük sunucu değişikliği). Yoksa ikinci kişinin göremediği kayıt ilk kişiye "yok" diye söylenirdi.
+- **Listeden seçilen kaydın yerine yazılan metin hiçbir yerde gösterilmez.** `K-01` yazıp K-015'i seçen kişiye sayfa yenilenince "K-01" denirse, K-01 gerçek bir başkası olabilir. Seçim saklanır (`isChosen`); ad elde yokken (sayfa yenilendi, yetki değişti) sunucuya kimliğiyle sorulur, gelene kadar hücre, liste ve düğme "Listeden seçtiğiniz kayıt" der (`names-of-chosen.ts`). Ad sorusu en sona kalır, hiçbir yazmayı bekletmez; sunucu adı söylemiyorsa yinelenmez.
+- **Aramanın 403 ve 404'ü kayda ait değildir:** hücre "Aranamadı: bu kayıtlar şu an size açık değil" der (`lookup_closed`) ve "Yeniden dene" sunar.
+- **"Yeniden dene"** adı satırın şimdi gösterdiği izometride, satırın şimdiki sürümüyle arar.
+- **Aramalar ve seçenek kutusu tek sıradan geçer** (`WriteDesk.asking`): tablonun iki listesiyle birlikte sunucunun üçlük sınırı aşılmaz.
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Aşağı ok yalnız listeye girer**, hücre değiştirmez (seçim hücresindeki gibi). Listeye girilince o liste durur; yazmak listeden çıkarır. Yukarı ok ilk satırdan metne döner.
+- **Listeden ancak kutudaki metnin kendi listesi seçilir.** Kişi yazmayı sürdürünce eski metnin listesi soluk durur, ok ona girmez, fare ve parmak ondan seçmez; Enter yazılan numarayı arar. Parmağın altına sonradan gelen seçenek de seçilmiş sayılmaz. Bağ, firma ve kişi hücresinde, bölmede de böyledir (`use-cell-list.ts`, `isOwn`); seçim hücresinin listesi metinden aynı anda çıktığı için orada eski liste olmaz.
+- **Birden çok bulununca** sayı söylenmez (sunucu saymaz): "yazdığınıza birden çok kayıt uyuyor. Listeden seçin." Kişi hücredeyken liste zaten açıktır; geçtiyse hücre işaretlidir, dönünce liste yazdığıyla süzülmüş açılır.
+- **`elsewhere` iletisi** izometriyi sütunun adıyla söyler: "Bu numara başka bir kaydın altında; satırdaki Isometric ile uyuşmuyor." Sütun adına ek getirilmez.
+- **Çoklu bağda** (`pqrs`, `qualified_wps`) numaralar `;` ile yazılır, kutudaki metin esastır (seçim hücresindeki gibi). Kutudaki metin olduğu gibi saklanır: içinde kişinin dokunmadığı numaralar da olabilir. Biri bulunamazsa hiçbiri yazılmaz. İstek `add` ve `remove` gönderir; gövde yola çıkarken donar.
+- **Ek alanı olan ya da 20'den çok bağı olan hücre** açılmaz: "Bu hücre kaydın kendi sayfasından değiştirilir; o sayfa henüz yok."
+- **Kaydı başkalarına açan firma** (`shares`) yazılınca sorulur, onaylanınca gider. "Bütün taraflar görsün" yalnız bunu onaylar: firmayı arada başkası değiştirmişse o ayrıca sorulur. Soru dururken hücrenin kutusu duran değeri de yazar; hücreye yeniden yazan kişi neyin üstüne yazdığını görür. Soru 6-3d'nin ölçütündeydi; firma hücresi burada açıldığı için var olan kayıttaki yarısı buraya alındı.
+- **Bölmede** kutudan odağın çıkması yazmaz (telefonda klavyeyi kapatmak budur); düğmeler, listeye dokunmak ve bölmenin dışına dokunmak yazar, "Vazgeç" ve geri tuşu yazmaz. Bölme `<dialog>` ile açılır; klavyenin kapladığı yer `visualViewport` ile ölçülür.
+- **Az yerde** (klavye açık, yatay telefon, hatalı hücre) bölmenin düğmeleri yerinde kalır, üstü parmakla kaydırılır.
+- **Üzerinde durulan hücreye çift dokunma** bölmeyi açar ve açık bırakır: açılıştan sonraki yarım saniyede, hücrenin durduğu yere gelen ikinci dokunuş altına gelen düğmeye ya da seçeneğe basmaz. Bir şey yazıldıysa ya da bölme oklarıyla gelindiyse bu bekleme yoktur.
+- **Bölme ve gelmemiş satır:** bölmeden Enter ile inilen ya da iki kez dokunulan satır daha yoldaysa bölme kapanır, satır gelince yeniden açılır; o arada yazılanlar içindedir. Başka bir hücreye dokunmak bekleyeni bırakır.
+- **Telefonda Esc denmez;** ileti "Vazgeç" düğmesini söyler.
+- **Satırda başka bir bilgi değiştiği için sorulan soruya** "yazılsın" demek yalnız onu onaylar: hücrenin kendisi de arada değişmişse o ayrıca sorulur.
+- **İki hücreli istekte** ("Boşalt") yalnız biri başkasınca değiştirilmişse "bir başkası burayı … yaptı" yalnız onda yazar; ötekinde "bu satırda, yazdığınızla ilgili bir bilgi" denir.
+- **Başkası aynı izometriyi benden önce yazmışsa** spool o izometride aranır. Numaranın parçası değiştiği için yine sorulur (yukarıda 4. kural).
+- **Ekran klavyesi olmayan dokunuş** (tablet, dokunmatik bilgisayar) da bölmeyi açar; farenin çift tıklaması ve tuşlar hücrede yazdırır.
+
+**Bilinen**
+
+- Telefonda numara sütunları birleşiktir: izometri, spool ve kaynak numarası oradan değiştirilemez.
+- `K-01` yazıp aşağı oka hemen basan kişi, liste gelmemişse hiçbir yere gitmez.
+- Ayrılmış ve aday kaynakçının kuralı karar 0025'in kodudur; bugün liste yalnız durumlarını gösterir.
+- **Numara aranana kadar geçen sürede değişirse** (bağlantı yokken): kaynakçı yeni numara aldıysa eski numarasıyla yine o bulunur; eski numara bu arada başka bir kaynakçıya verildiyse yazılan numara **onu bugün taşıyanı** bağlar. Listeden seçilen kayıt ise numarası ne olursa olsun seçilendir. Hedef silindiyse hücre "bu numarada kayıt yok" der.
+- **Arama beklerken kişinin rolü değişirse** hiçbir şey yazılmaz; metin nedeniyle birlikte listede kalır.
+- Bağlantı yokken yenilenen sayfada seçilen kaydın adı söylenemez; bağlantı gelince gelir.
+- Yüklenen satıra yazılıp tarayıcının geri düğmesine basılırsa henüz hiçbir hücreye girmemiş metin sorulmadan kaybolur (açık kutudaki yazı listeye düşer). Dar bir durumdur: yalnız satır ya da yazma parçası yoldayken.
+- Firma hücresinin ikinci sorusu (`shares`) kimin adına olduğunu söylemez: arada projede olmayan biri girerse hücre "Aranamadı" der, "Yeniden dene" doğru yazar.
+- Gerçek telefon, Safari, Firefox ve ekran okuyucu denenmedi.
+
+**Ölçümler** (`node bench/grid/run.ts --only writing`): kaynakçı sütununda harf ortanca 5 ms, %95'i 12 ms (dört kat yavaş işlemcide 46 ve 57); sonraki hücre 13 ve 18 ms (81 ve 101). Sınır 100 ve 200 ms. İlk açılışın JS'i 209,4 KB (208,6 idi); ayrı gelen yazma parçası 27,9 KB (20,9 idi). İki yarı birleşince, bilgisayar başka işle doluyken ve dört kat yavaş işlemcide %95: harf 38 ms, sonraki hücre 94 ms; kaynakçı sütununda 47 ve 112 ms.
+
+Testler: `writing-everywhere.test.tsx` (yazışın bölünmezliği ad hücresinde ve bölmede), `names-of-chosen.test.ts`, `cell-names.test.ts`, `cell-use.test.ts`, `table-leaving.test.tsx`, `lookup.test.ts`, `lookup-random.test.ts` (500 rastgele koşu; yazarken 3.000 koşuldu), `names.test.tsx`, `names-random.test.tsx` (iki kişi aynı ad hücrelerine yazar; kaydolan, kişinin yazdığı ya da seçtiğidir ve ekranda görmediği değer ezilmez), `edit-sheet.test.tsx`; gerçek sunucuyla `apps/api/src/records/write-queue.db.test.ts`; tarayıcıda `e2e/tests/cell-names.spec.ts`.
 
 ## Bu karar onaylanınca güncellenecekler
 

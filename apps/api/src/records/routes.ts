@@ -29,6 +29,7 @@ import {
 import { replyRefused } from './outcomes.ts'
 import { recordFunctions, type RecordFunctions } from './record-functions.ts'
 import { withSets } from './row-can.ts'
+import { samePerson } from './same-person.ts'
 
 /**
  * How many requests that read records one person has running at the same time. Six of each of four
@@ -216,6 +217,9 @@ export function recordRoutes(
     params: typeParams,
     validate: validateOptions,
     atOnce: reads,
+    // Somebody else has signed in since: what they see is no answer to what the first person typed.
+    beforeScope: ({ userId, input }) =>
+      samePerson({ userId, input: 'resolve' in input ? input : {} }),
     handler: async ({ records, grant, input }) => {
       if ('resolve' in input) {
         const texts = await records.resolve(grant, input)

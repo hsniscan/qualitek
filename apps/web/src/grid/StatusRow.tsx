@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import type { MouseEvent, ReactElement, ReactNode } from 'react'
 import type { Locale, MessageKey } from '../messages.ts'
 import { ChevronLeftIcon, ChevronRightIcon } from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
@@ -8,7 +8,9 @@ import { bandOver, sortedBy } from './GridHead.tsx'
 import { HEADING } from './keys.ts'
 import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
+import { isTyped, typingText } from './typing.ts'
 import type { GridColumn } from './types.ts'
+import type { GridWrites } from './writing.ts'
 
 export interface StatusRowProps {
   readonly context: CellContext
@@ -23,6 +25,14 @@ export interface StatusRowProps {
   /** Reads what is on screen again. */
   readonly onRefresh: () => void
   readonly canSort: boolean
+  readonly writes?: GridWrites | undefined
+  /** What there is to say of what was written. */
+  readonly writing?: ReactNode
+}
+
+/** Rows are asked for again, and what is typed goes on waiting for them: the person stays in the table. */
+export const keepFocus = (event: MouseEvent): void => {
+  event.preventDefault()
 }
 
 function countText({ t, locale }: CellContext, { counted, total, stale }: RowsSeen): string {
@@ -43,22 +53,27 @@ const timeText = (at: number, locale: Locale): string =>
 const nameOf = ({ name, path }: GridColumn, { locale }: CellContext): string =>
   labelText(name, locale, path)
 
-function valueText(part: GridColumn, now: GridNow, context: CellContext): string {
-  const record = now.active?.record
+function valueText(part: GridColumn, { context, now, writes }: StatusRowProps): string {
+  const record = now?.active?.record
+  const edit = now?.active?.edit ?? null
+  const isWaiting = record === undefined || writes === undefined
+  if (isWaiting && edit !== null && isTyped(edit)) return typingText(edit)
   if (record === undefined) return context.t('grid_loading_row')
-  return cellText(cellView(record, part, context), context) ?? context.t('grid_empty')
+  const over = writes?.over(record) ?? null
+  const typed = over?.cells.get(part.path)?.text
+  if (typed !== undefined && typed !== '') return typed
+  const row = over?.row ?? record
+  return cellText(cellView(row, part, context), context) ?? context.t('grid_empty')
 }
 
 /** What the cell somebody stands on says in full: the column is often far from its heading. */
-function activeText(
-  { context, layout, now, canSort }: StatusRowProps,
-  column: PlacedColumn,
-): readonly string[] {
+function activeText(props: StatusRowProps, column: PlacedColumn): readonly string[] {
+  const { context, layout, now, canSort } = props
   const { t } = context
   if (now === null) return []
   if (now.active?.row !== HEADING) {
     return column.parts.map((part) =>
-      t('grid_cell_now', { column: nameOf(part, context), value: valueText(part, now, context) }),
+      t('grid_cell_now', { column: nameOf(part, context), value: valueText(part, props) }),
     )
   }
   const open = bandOver(layout, column)?.open ?? null
@@ -99,7 +114,10 @@ export function StatusRow(props: StatusRowProps): ReactElement {
       </p>
       {seen.readAt === null ? null : (
         <div className="grid-read">
-          <span>{t('grid_read_at', { time: timeText(seen.readAt, context.locale) })}</span>
+          <span role="status">{seen.isMoved ? t('grid_moved') : null}</span>
+          {seen.isMoved ? null : (
+            <span>{t('grid_read_at', { time: timeText(seen.readAt, context.locale) })}</span>
+          )}
           <button type="button" className="button-quiet" onClick={onRefresh}>
             {t('grid_refresh')}
           </button>
@@ -109,7 +127,7 @@ export function StatusRow(props: StatusRowProps): ReactElement {
       {seen.failed !== false && now?.isMissing === false ? (
         <div className="grid-further" role="alert">
           {t(failureKey(seen))}
-          <button type="button" className="button-quiet" onClick={onRetry}>
+          <button type="button" className="button-quiet" onMouseDown={keepFocus} onClick={onRetry}>
             {t('retry')}
           </button>
         </div>
@@ -118,6 +136,7 @@ export function StatusRow(props: StatusRowProps): ReactElement {
       <p className="grid-active" aria-hidden="true">
         {column === undefined ? null : activeText(props, column).join(t('list_separator'))}
       </p>
+      {props.writing}
       <div className="grid-aside">
         {hidden === 0 ? null : (
           <span className="grid-hidden">{t('columns_hidden', { n: hidden })}</span>

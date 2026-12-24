@@ -1,0 +1,82 @@
+import {
+  useLayoutEffect,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react'
+import { createPortal } from 'react-dom'
+
+// What belongs to a cell and does not fit into it: its list, or what is wrong with it. Over the table and not
+// in it, where the edge would cut it off.
+
+const GAP = 4
+
+export interface CellPopupProps {
+  /** An element in the cell. */
+  readonly anchor: RefObject<HTMLElement | null>
+  /** The frame of the table; null: the cell is not on the page yet. */
+  readonly frame: HTMLElement | null
+  readonly className: string
+  readonly children: ReactNode
+}
+
+/** Under the cell, or over it where there is no room; away while the cell is out of sight. */
+function place(popup: HTMLElement, cell: Element, frame: HTMLElement): void {
+  const scroller = cell.closest('.grid-scroller')
+  if (scroller === null) return
+  const [at, around, seen] = [cell, frame, scroller].map((one) => one.getBoundingClientRect())
+  if (at === undefined || around === undefined || seen === undefined) return
+  const { offsetWidth: width, offsetHeight: height } = popup
+  const isAway =
+    at.bottom <= seen.top || at.top >= seen.bottom || at.right <= seen.left || at.left >= seen.right
+  const below = at.bottom + GAP
+  const above = at.top - GAP - height
+  const isBelow = below + height <= window.innerHeight || above < 0
+  const left = Math.min(at.left, around.right - width)
+  popup.style.visibility = isAway ? 'hidden' : 'visible'
+  popup.style.top = `${String((isBelow ? below : above) - around.top)}px`
+  popup.style.left = `${String(Math.max(0, left - around.left))}px`
+}
+
+const keepFocus = (event: SyntheticEvent): void => {
+  event.preventDefault()
+}
+
+export function CellPopup(props: CellPopupProps): ReactElement | null {
+  const { anchor, frame, className, children } = props
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const cell = anchor.current?.closest('.grid-cell')
+    if (cell == null || frame === null) return undefined
+    const scroller = cell.closest('.grid-scroller')
+    const follow = (): void => {
+      if (ref.current !== null) place(ref.current, cell, frame)
+    }
+    follow()
+    scroller?.addEventListener('scroll', follow, { passive: true })
+    window.addEventListener('resize', follow)
+    return () => {
+      scroller?.removeEventListener('scroll', follow)
+      window.removeEventListener('resize', follow)
+    }
+  })
+  if (frame === null) return null
+  return createPortal(
+    <div
+      ref={ref}
+      data-editor=""
+      className={['cell-popup', className].join(' ')}
+      // The cell keeps the focus, wherever in here is pressed: leaving its box would write the half text.
+      onPointerDown={keepFocus}
+      onMouseDown={keepFocus}
+    >
+      {children}
+    </div>,
+    frame,
+  )
+}
+
+export const frameOf = (element: Element | null): HTMLElement | null =>
+  element?.closest<HTMLElement>('.grid-frame') ?? null

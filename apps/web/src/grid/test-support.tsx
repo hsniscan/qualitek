@@ -86,19 +86,23 @@ export interface OpenOptions extends Partial<FakeRowsOptions> {
 
 export interface OpenGrid {
   readonly rows: FakeRows
-  readonly show: (source: RowSource) => void
+  /** `more`: over what the panel was opened with, from now on. */
+  readonly show: (source: RowSource, more?: Partial<GridPanelProps>) => void
 }
 
 export async function openGrid(options: OpenOptions = {}): Promise<OpenGrid> {
   const { view = TREES, locale = 'tr', room = {}, unanswered, panel = {}, ...rest } = options
   Object.assign(size, room)
   const rows = fakeRows({ total: 1_000, ...rest })
-  const show = (source: RowSource): void => {
+  // `panel` as it is when it is drawn: a test may give one that changes.
+  let props: Partial<GridPanelProps> = {}
+  const show = (source: RowSource, more: Partial<GridPanelProps> = {}): void => {
+    props = { ...props, ...more }
     act(() => {
       root.render(
         <>
           <button type="button" id="before" />
-          <GridPanel {...{ locale, view, source, ...panel }} t={translator(locale)} />
+          <GridPanel {...{ locale, view, source, ...panel, ...props }} t={translator(locale)} />
         </>,
       )
     })
@@ -146,6 +150,34 @@ export function click(element: Element): void {
   during(() => {
     element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
   })
+}
+
+export interface Hand {
+  readonly by?: 'mouse' | 'pen' | 'touch'
+  readonly button?: number
+  readonly x?: number
+  readonly y?: number
+  readonly shiftKey?: boolean
+}
+/** One thing that is told of a mouse, a pen or a finger. */
+export function hand(kind: string, element: Element, how: Hand = {}): void {
+  const { by = 'mouse', button = 0, x = 0, y = 0, shiftKey = false } = how
+  const event = new MouseEvent(kind, {
+    ...{ bubbles: true, cancelable: true, clientX: x, clientY: y, button, shiftKey },
+    detail: kind === 'click' ? 1 : 0,
+  })
+  during(() => {
+    element.dispatchEvent(Object.assign(event, { pointerType: by }))
+  })
+}
+/**
+ * The button goes up over `element`, and the browser tells of a click where the press was as well: on what both
+ * have in common when that has been drawn anew, or lies elsewhere.
+ */
+export function letGo(pressed: Element, element: Element, how: Hand = {}): void {
+  hand('pointerup', element, how)
+  const isSame = pressed.isConnected && (pressed === element || how.by === 'touch')
+  hand('click', isSame ? element : query('[role="grid"]'), how)
 }
 
 export function press(key: string, held: KeyboardEventInit = {}): KeyboardEvent {

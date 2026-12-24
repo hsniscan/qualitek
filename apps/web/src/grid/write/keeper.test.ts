@@ -4,6 +4,7 @@ import { createKeeper } from './keeper.ts'
 import {
   createStorage,
   failure,
+  NAMELESS,
   newId,
   PERSON,
   PROJECT,
@@ -282,6 +283,21 @@ describe('before it is known what was kept', () => {
       expect([next.seen().unsaved, all.storage.length, sent.length]).toEqual([0, 0, 1])
     }
   })
+
+  // In a tab that was duplicated: the first one is frozen and keeps the lock.
+  it('one that is over takes nothing away of the one after it, however late it is refused', async () => {
+    const { all } = await left()
+    const over = storeOn(all)
+    over.dropAll()
+    over.stop()
+    const next = storeOn(all)
+    await settled()
+    write(next, 'size', 'S9')
+    const kept = (): string => all.storage.getItem(all.storage.key(0) ?? '') ?? ''
+    expect(kept()).toContain('S9')
+    await new Promise((done) => setTimeout(done, 1700))
+    expect(kept()).toContain('S9')
+  })
 })
 
 describe('a browser that does not keep', () => {
@@ -291,7 +307,7 @@ describe('a browser that does not keep', () => {
     const keeper = createKeeper({ storage, locks: undefined, newId }, PERSON, PROJECT)
     const { createWriteStore } = await import('./write-store.ts')
     const store = createWriteStore({
-      client,
+      client: { ...NAMELESS, ...client },
       keeper,
       clock,
       newId,

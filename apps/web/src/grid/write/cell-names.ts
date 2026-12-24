@@ -1,0 +1,125 @@
+import { foldKey } from '@qualitek/engine/records'
+import type { FieldOptions, OptionsAsked } from '../../api/records-client.ts'
+import type { GridColumn, GridRow } from '../types.ts'
+import { linksAt, valueAt, type CellSpot } from './cell-spot.ts'
+import type { LookedUp, Lookup, LookupPart } from './lookup.ts'
+import type { DrawnCell, WritesSeen } from './writes-seen.ts'
+
+// Cells that name a record, a company or a person (decision 0024, section 3): what is written in them, what a
+// text in them is made of, and beside what their list is asked for. No type of record is known here.
+
+const LOOKED_UP: ReadonlySet<string> = new Set(['link', 'party', 'user'] satisfies LookedUp[])
+export const isNamed = ({ type }: Pick<GridColumn, 'type'>): boolean => LOOKED_UP.has(type)
+
+/** Chosen from a list, with the name it had there. */
+export interface ChosenName {
+  readonly id: string
+  readonly name: string
+  /** Of a company: others see the record with it. */
+  readonly shares?: true | undefined
+}
+export const isChosenName = (value: unknown): value is ChosenName =>
+  typeof value === 'object' && value !== null && 'id' in value
+
+const textIn = (value: unknown, name: string): string | null => {
+  if (typeof value !== 'object' || value === null) return null
+  const text: unknown = (value as Readonly<Record<string, unknown>>)[name]
+  return typeof text === 'string' ? text : null
+}
+/** What stands in the spot, by name; one that this person is not told is left out. */
+export function namesAt(values: GridRow['values'], spot: CellSpot): readonly ChosenName[] {
+  const value = valueAt(values, spot)
+  const items = (value as { readonly items?: unknown } | null | undefined)?.items
+  const all: readonly unknown[] = Array.isArray(items) ? items : [value]
+  return all.flatMap((one) => {
+    const id = textIn(one, 'id')
+    const name = textIn(one, 'label') ?? textIn(one, 'key') ?? textIn(one, 'name')
+    return id === null || name === null ? [] : [{ id, name }]
+  })
+}
+
+/** Between the names in a cell with several; a list of a worksheet has them so too. */
+export const SEVERAL = '; '
+export const partsOf = (text: string): readonly string[] =>
+  text
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+
+/** The texts, and of those that stand there or were chosen just now whom they mean. */
+export function lookupParts(
+  texts: readonly string[],
+  known: readonly ChosenName[],
+): readonly LookupPart[] {
+  let left = known
+  return texts.map((text) => {
+    // Two may have the same name: each is meant once.
+    const one = left.find(({ name }) => foldKey(name) === foldKey(text))
+    left = left.filter((other) => other !== one)
+    return one === undefined ? { text } : { text, id: one.id }
+  })
+}
+
+/** As much as the server reads, and what it can keep: one that is refused there takes the others along. */
+const LONGEST = 1000
+export const isAskable = (text: string): boolean =>
+  text.length <= LONGEST && !text.includes('\0') && text.isWellFormed()
+
+export const lookupOf = (
+  { path, type }: Pick<GridColumn, 'path' | 'type'>,
+  parts: readonly LookupPart[],
+): Lookup => ({ path, of: type as LookedUp, parts })
+
+type Named = Pick<DrawnCell, 'text' | 'shown' | 'value' | 'isChosen'>
+
+/**
+ * What is written in a cell for as long as what was typed there waits: `unnamed` after the name was let go. Of one that
+ * was chosen never the text: that may be the number of another one.
+ */
+export const typedName = ({ text, shown, value, isChosen }: Named, unnamed: string): string => {
+  const name = shown ?? (isChosen === true ? unnamed : text.trim())
+  return name === '' && value !== null ? unnamed : name
+}
+
+/** The same in the form in which the server sends a name: a cell that waits looks like any other. */
+export function drawnName({ link, slot }: CellSpot, cell: Named, unnamed: string): unknown {
+  const isEmpty = cell.value === null
+  const label = typedName(cell, unnamed)
+  if (link !== true) return isEmpty ? null : { id: '', name: label }
+  const item = { id: '', key: label, label, ...(slot === undefined ? {} : { slot }) }
+  return { items: isEmpty ? [] : [item], hasHidden: false }
+}
+
+/**
+ * The records beside which one of the cell is looked for, by the fields of their links; `waits`: what is typed
+ * there is not known yet, or has to be put right first.
+ */
+export function rowGrounds(
+  { within = [] }: CellSpot,
+  row: Pick<GridRow, 'id' | 'values'>,
+  seen: Pick<WritesSeen, 'cellAt'>,
+): Readonly<Record<string, string>> | 'waits' {
+  const found = within.map((field): readonly [string, string | null | undefined] => {
+    const typed = seen.cellAt(row.id, { field })
+    if (typed === undefined) return [field, linksAt(row.values, { field })[0]?.id ?? null]
+    const isLive = typed.state === 'saving' || typed.state === 'waiting'
+    if (!isLive || (typed.value !== null && typeof typed.value !== 'string'))
+      return [field, undefined]
+    return [field, typed.value]
+  })
+  if (found.some(([, id]) => id === undefined)) return 'waits'
+  return Object.fromEntries(found.flatMap(([field, id]) => (id == null ? [] : [[field, id]])))
+}
+
+/** What the list of a cell shows. */
+export type CellOptions = Pick<FieldOptions, 'options' | 'hasMore' | 'describe'>
+export type CellOption = CellOptions['options'][number]
+/** Null: it could not be read. One that nobody waits for any more never answers. */
+export type AskCell = (asked: OptionsAsked) => Promise<CellOptions | null>
+
+/** The one that was chosen last in this column stands first: of two with one number it is mostly meant again. */
+export function withLast(found: CellOptions, last: string | undefined): CellOptions {
+  const first = found.options.filter(({ id }) => id === last)
+  if (first.length === 0) return found
+  return { ...found, options: [...first, ...found.options.filter(({ id }) => id !== last)] }
+}

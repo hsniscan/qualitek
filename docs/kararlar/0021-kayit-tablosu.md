@@ -87,7 +87,7 @@ Okunuşu: olağan makinede kaydırma akıcıdır; yavaş makinede çok hızlı a
 3. **Satır öğeleri kayıt kimliğiyle anahtarlanır**, öğeler satırdan satıra yeniden kullanılmaz.
    - Tasarım öğe havuzu (`satır % havuz`) öneriyor, kazancı gerçek kodda ölçülmezse kaldırılsın diyordu. Ölçüldü (ikişer koşu), kazanç yok; havuz kaldırıldı ("6-1b'nin notları").
    - **Etkin satır** pencereden çıksa da çizili kalır; 6-3'te düzenlenen satır da odur. Havuzda kalsaydı odak kaydırınca başka kayda geçerdi: 5. satıra odaklanıp 64 satır kaydırınca odak 69. satırda kaldı (denetçi denedi). Düzenlemede yarım yazılmış değer başka kaynağa giderdi. Kimlikle anahtarlandığı için araya kayıt girip sıra kayınca da doğru kalır.
-   - Tıklanan satırın öğesi değişmez; çift tıklama ve metin seçimi bozulmaz.
+   - Tıklanan satırın öğesi değişmez; çift tıklama ve metin seçimi bozulmaz. Liste değişince değişir: basılan hücre bu yüzden basışta tutulur (karar 0024 §1, D).
 4. **Pencere adımlı kayar:** görünen satırlardan 8 fazlası, sütunlarda iki yanda 300 piksel fazlası çizilir; sütun penceresi dörderli adımlarla değişir ki her birkaç pikselde bütün satırlar yeniden çizilmesin.
 5. Yetişilemeyen yerde beyaz boşluk değil **boş satır çizgileri** görünür: gövdenin zemini satır ve sütun çizgileridir (CSS). Prototipte yoktu, 6-1b ekler ve ekran görüntüsüyle sınar.
 6. **Dondurma satır içinde `position: sticky` iledir.** Dondurulan bölümü ayrı bir gövdede tutmak da denendi: olağan hızda farkı yok, yavaş işlemcide 12.000 piksel/sn'de daha akıcı (satırsız görülen kare yüzde 52 ile 83 yerine 21 ile 34). Seçilmedi, çünkü bir satırın hücreleri iki ayrı yere bölünür ve ekran okuyucu "satır"ı kaybeder.

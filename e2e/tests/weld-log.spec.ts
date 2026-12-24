@@ -26,7 +26,7 @@ const rowAt = (page: Page, row: number): Promise<readonly string[]> =>
 const expectRow = (page: Page, row: number, says: readonly string[]): Promise<void> =>
   expect.poll(() => rowAt(page, row)).toEqual(says)
 const count = (page: Page, text: string): Promise<void> =>
-  expect(page.locator('main').getByRole('status')).toHaveText(text)
+  expect(page.locator('main .grid-count')).toHaveText(text)
 const toTheStart = (page: Page): Promise<void> =>
   table(page)
     .locator('..')

@@ -54,7 +54,7 @@ function groupOf({
 }
 
 /** A role closes a field in every item of a group at once, and names it without the item. */
-function isClosed({ closed }: GridRow, column: GridColumn): boolean {
+export function isClosed({ closed }: GridRow, column: GridColumn): boolean {
   if (closed.length === 0) return false
   const group = groupOf(column)
   const name = group === null ? stepOf(column.path.split('.')[0] ?? '').name : null

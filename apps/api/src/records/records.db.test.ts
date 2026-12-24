@@ -720,6 +720,18 @@ describe('what somebody types', () => {
     expect(found).toEqual({ resolved: resolve.map(() => ({ id: spool })), stamp })
   })
 
+  it('for somebody else than who is signed in is not looked up at all', async () => {
+    const { iso = '', spool } = await made()
+    const asked = { field: 'spool', resolve: [{ text: 'SP01', with: { iso } }] }
+    const as = (person: string): ReturnType<typeof sub.page.resolve> =>
+      sub.page.resolve(place.projectId, 'weld', { ...asked, person })
+    expect((await dataOf(as(sub.user.id))).resolved).toEqual([{ id: spool }])
+    expect(await as(inspector.user.id)).toMatchObject({
+      ok: false,
+      error: { code: 'person_changed' },
+    })
+  })
+
   it('into the search is found in the numbers of every type the person reads', async () => {
     const { tag = '', iso, spool, wps } = await made()
     const { rows, hasMore, stamp } = await dataOf(

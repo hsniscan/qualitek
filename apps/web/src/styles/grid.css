@@ -112,6 +112,8 @@
   bottom: 0;
   border-left: 1px solid var(--color-border-strong);
   opacity: 0.45;
+  /* Who presses on it means a cell. */
+  pointer-events: none;
 }
 
 .grid-row {
@@ -477,6 +479,12 @@
 
 .grid-status p {
   margin: 0;
+}
+
+/* Typed, and taken by no cell. */
+.grid-lost {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
 }
 
 .grid-read {

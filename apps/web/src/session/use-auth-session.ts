@@ -57,6 +57,10 @@ export interface Session {
    * somebody else, though nobody has come back to this tab (two windows side by side).
    */
   readonly confirmPerson: () => Promise<void>
+  /** The same, and says who that is; null: nobody is, or nobody could say. */
+  readonly whoIsThere: () => Promise<string | null>
+  /** Shows the page to sign in, though a session is there: it is not that of the person who was here. */
+  readonly signInAgain: () => void
   /** Asks again who is signed in, when that could not be read; otherwise does nothing. */
   readonly recheck: () => Promise<void>
 }
@@ -126,11 +130,19 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
         : previous,
     )
   }, [])
-  const confirmPerson = useCallback(async (): Promise<void> => {
+  const whoIsThere = useCallback(async (): Promise<string | null> => {
     const asked = changes.current
     const me = await client.me()
-    if (me.ok && asked === changes.current) switchTo(me.data)
+    if (!me.ok || asked !== changes.current) return null
+    switchTo(me.data)
+    return me.data.id
   }, [client, switchTo])
+  const confirmPerson = useCallback(async (): Promise<void> => {
+    await whoIsThere()
+  }, [whoIsThere])
+  const signInAgain = useCallback((): void => {
+    setState({ kind: 'signedOut', notice: 'not_authenticated' })
+  }, [])
   const signedInNow = state.kind === 'signedIn'
   useEffect(() => {
     if (!signedInNow) return undefined
@@ -175,5 +187,8 @@ export function useAuthSession(client: AuthClient, boot: Promise<BootResult>): S
     setState((previous) => (previous.kind === 'signedOut' ? stateOf(me) : previous))
   }, [client, unread])
 
-  return { state, registrationEnabled, formClient, signedIn, signOut, confirmPerson, recheck }
+  return {
+    ...{ state, registrationEnabled, formClient, signedIn, signOut, recheck },
+    ...{ confirmPerson, whoIsThere, signInAgain },
+  }
 }

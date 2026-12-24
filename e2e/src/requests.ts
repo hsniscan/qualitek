@@ -69,6 +69,39 @@ export async function addParty(
   return id
 }
 
+/** A record as the person themselves would add it; the values are as a request has them. */
+export async function addRecord(
+  visitor: Visitor,
+  { projectId }: Project,
+  type: string,
+  values: object,
+): Promise<string> {
+  const { origin } = new URL(visitor.page.url())
+  const response = await visitor.context.request.get(`${origin}/api/auth/me`)
+  const { data } = (await response.json()) as { readonly data: { readonly user: { id: string } } }
+  const id = randomUUID()
+  const frame = { requestId: randomUUID(), person: data.user.id }
+  await post(visitor, `/api/projects/${projectId}/records/${type}/create`, { ...frame, id, values })
+  return id
+}
+
+/** Somebody else changes the record: here the person themselves, from somewhere else. */
+export async function changeRecord(
+  visitor: Visitor,
+  { projectId }: Pick<Project, 'projectId'>,
+  [type, id]: readonly [type: string, id: string],
+  changes: object,
+): Promise<void> {
+  const { origin } = new URL(visitor.page.url())
+  const at = `/api/projects/${projectId}/records/${type}/${id}`
+  const read = async (path: string): Promise<unknown> =>
+    ((await (await visitor.context.request.get(`${origin}${path}`)).json()) as Envelope).data
+  const { user } = (await read('/api/auth/me')) as { readonly user: { readonly id: string } }
+  const { version } = (await read(at)) as { readonly version: number }
+  const frame = { requestId: randomUUID(), person: user.id }
+  await post(visitor, `${at}/update`, { ...frame, version, changes })
+}
+
 /** The key of the invitation link: what stands after "#". */
 export const keyOf = (link: string): Secret => new Secret(link.slice(link.indexOf('#') + 1))
 

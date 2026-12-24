@@ -10,8 +10,13 @@ import { writeMessages, type WriteMessageKey } from './messages-write.ts'
 export const WRITE_CODES = [
   'left_open',
   'several_found',
+  'elsewhere',
+  'ground_left',
+  'lookup_closed',
+  'shares_with_all',
   'link_mismatch',
   'key_taken',
+  'too_many_dependents',
   'record_gone',
   'forbidden',
   'version_conflict',
@@ -31,8 +36,10 @@ export type RefusalCode = CellCode | WriteCode
 export interface RefusalContext {
   readonly locale: Locale
   readonly rule: CellRule
-  /** What the column leads to, as the definition calls it; of a column of links, parties or people. */
+  /** What the column is called; of a column of links, parties or people. */
   readonly target?: string
+  /** What the cell is called that says among which records its own is looked for. */
+  readonly ground?: string
 }
 
 export interface Refusal {
@@ -101,8 +108,13 @@ const KEYS: Readonly<Record<RefusalCode, Key>> = {
   },
   left_open: 'left_open',
   several_found: 'several_found',
+  elsewhere: 'elsewhere',
+  ground_left: 'ground_left',
+  lookup_closed: 'lookup_closed',
+  shares_with_all: 'shares_with_all',
   link_mismatch: 'link_mismatch',
   key_taken: 'key_taken',
+  too_many_dependents: 'too_many_dependents',
   record_gone: 'record_gone',
   forbidden: 'forbidden',
   version_conflict: 'version_conflict',
@@ -175,12 +187,13 @@ function exampleOf(code: RefusalCode, { rule, locale }: RefusalContext): string 
 }
 
 export function refusalText(code: RefusalCode, context: RefusalContext): Refusal {
-  const { locale, rule, target = '' } = context
+  const { locale, rule, target = '', ground = '' } = context
   const named = KEYS[code]
   const limit = (value: number | undefined): string =>
     value === undefined ? '' : editText(value, { type: 'number', required: false }, locale)
   const params = {
     target,
+    ground,
     unit: rule.unit ?? '',
     min: limit(rule.min),
     max: limit(rule.max),

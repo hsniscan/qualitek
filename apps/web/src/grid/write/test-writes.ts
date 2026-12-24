@@ -9,7 +9,7 @@ import type {
 import type { CellSpot } from './cell-spot.ts'
 import { createKeeper, type TabLocks, type TabParts } from './keeper.ts'
 import type { WriteView } from './write-state.ts'
-import { createWriteStore, type Clock, type WriteStore } from './write-store.ts'
+import { createWriteStore, type Clock, type WriteClient, type WriteStore } from './write-store.ts'
 import type { SeenRow } from './writes-seen.ts'
 
 // A server, a clock and a tab for the tests of the queue: made up, and as unreliable as is asked for.
@@ -295,6 +295,12 @@ export function createLocks(): TabLocks & {
   }
 }
 
+/** Of a table without a cell that names a record. */
+export const NAMELESS: Pick<WriteClient, 'resolve' | 'options'> = {
+  resolve: () => Promise.reject(new Error('nobody is named here')),
+  options: () => Promise.reject(new Error('nobody is named here')),
+}
+
 let ids = 0
 export const newId = (): string => {
   ids += 1
@@ -307,7 +313,7 @@ export interface Rig {
   readonly clock: TestClock
   readonly storage: Storage
   readonly locks: ReturnType<typeof createLocks>
-  readonly client: Pick<RecordsClient, 'createRecord' | 'updateRecord'>
+  readonly client: Pick<WriteClient, 'createRecord' | 'updateRecord'> & Partial<WriteClient>
 }
 export const rig = (parts: Partial<Rig> = {}): Rig => {
   const server = parts.server ?? createServer()
@@ -323,6 +329,6 @@ export const rig = (parts: Partial<Rig> = {}): Rig => {
 type AnyRig = Omit<Rig, 'storage'> & Pick<TabParts, 'storage'>
 export const storeOn = ({ client, clock, storage, locks }: AnyRig, person = PERSON): WriteStore =>
   createWriteStore({
-    ...{ client, clock, person, newId, project: PROJECT },
+    ...{ clock, person, newId, project: PROJECT, client: { ...NAMELESS, ...client } },
     keeper: createKeeper({ storage, locks, newId }, person, PROJECT),
   })

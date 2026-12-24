@@ -1,8 +1,8 @@
 import { useCallback, useState, type ReactElement, type ReactNode } from 'react'
 import type { AuthUser } from '../api/auth-client.ts'
-import type { ApiError } from '../api/contract.ts'
 import type { ProjectView } from '../api/projects-client.ts'
 import { FormAlert } from '../auth/FormAlert.tsx'
+import type { SignOutAnswer } from '../session/use-signing-out.tsx'
 import type { Translate } from '../messages.ts'
 import type { AccountsStore } from '../projects/use-accounts.ts'
 import { useLocation, type ProjectPage } from '../routing/routing.ts'
@@ -22,7 +22,7 @@ export interface ProjectShellProps {
   readonly page: ProjectPage
   /** The line of work the menu shows, if the project has any. */
   readonly discipline: string | null
-  readonly onSignOut: () => Promise<ApiError | null>
+  readonly onSignOut: () => Promise<SignOutAnswer>
   readonly children: ReactNode
 }
 

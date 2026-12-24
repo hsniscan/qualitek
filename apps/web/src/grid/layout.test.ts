@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { both, column, TREE_COLUMNS } from '../test/grid-fixtures.ts'
 import {
   columnsInSight,
+  columnUnder,
   columnWidth,
   drawableRows,
   HEAD_HEIGHT,
@@ -24,6 +25,20 @@ const view = (overrides: Partial<Viewport> = {}): Viewport => ({
   width: WIDE,
   height: 872,
   ...overrides,
+})
+
+it('the column under a point is found by its place, also where the table is scrolled aside', () => {
+  const middle = ({ left, width }: { left: number; width: number }): number => left + width / 2
+  const at = (column: number, scrolled = 0): number => {
+    const one = wide.columns[column]
+    if (one === undefined) throw new Error('no such column')
+    const x = one.frozen ? middle(one) : wide.frozenWidth + middle(one) - scrolled
+    return columnUnder(wide, x, scrolled)
+  }
+  expect([at(0), at(2), at(3), at(6)]).toEqual([0, 2, 3, 6])
+  // The frozen ones stay where they are.
+  const scrolled = wide.columns[5]?.left ?? 0
+  expect([at(1, scrolled), at(5, scrolled), at(8, scrolled)]).toEqual([1, 5, 8])
 })
 
 describe('the columns', () => {

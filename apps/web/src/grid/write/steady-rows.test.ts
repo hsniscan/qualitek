@@ -1,54 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { askedAfter, inPlace, MOST_ROWS, newRows } from './steady-rows.ts'
+import { endsBefore, goesOnAfter, inPlace } from './steady-rows.ts'
 
-const PAGE = 100
-const all = Array.from({ length: 450 }, (_, i) => ({
-  id: `r${String(i)}`,
-  day: null as string | null,
-}))
+const rows = (...ids: readonly string[]): readonly { readonly id: string }[] =>
+  ids.map((id) => ({ id }))
+const idsOf = (some: ReturnType<typeof rows> | null): readonly string[] | null =>
+  some?.map(({ id }) => id) ?? null
 
 describe('a list with a filter that is being written in', () => {
-  /** The server: only the rows that have no day yet. */
-  const ask = (
-    rows: typeof all,
-    { offset, limit }: { readonly offset: number; readonly limit: number },
-  ): { readonly rows: typeof all; readonly hasMore: boolean } => {
-    const left = rows.filter(({ day }) => day === null)
-    return { rows: left.slice(offset, offset + limit), hasMore: left.length > offset + limit }
-  }
+  // On screen are a, b and c; b was written and may stand anywhere, or nowhere.
+  const [beside, known] = [new Set(['a', 'c']), new Set(['a', 'b', 'c'])]
 
-  it.each([0, 1, 50, 100])('%i rows left it: the next page has every row after them', (written) => {
-    let rows = all
-    let shown = ask(rows, { offset: 0, limit: PAGE }).rows
-    const changed = new Set<string>()
-    while (shown.length < all.length) {
-      const now = shown.slice(-PAGE).slice(0, written)
-      for (const { id } of now) changed.add(id)
-      rows = rows.map((row) => (changed.has(row.id) ? { ...row, day: '2026-12-24' } : row))
-      const first = askedAfter(shown.length, changed.size)
-      // too many: the list is read again first
-      if (first === null) {
-        expect(changed.size).toBeGreaterThan(MOST_ROWS)
-        return
-      }
-      const known = new Set(shown.map(({ id }) => id))
-      let found: typeof all = []
-      let next: number | null = first.offset
-      while (next !== null) {
-        const answer = ask(rows, { offset: next, limit: first.limit })
-        const page: ReturnType<typeof newRows<(typeof all)[number]>> = newRows(
-          answer,
-          next,
-          known,
-          PAGE - found.length,
-        )
-        found = [...found, ...page.rows]
-        next = page.next
-      }
-      expect(found.length).toBeGreaterThan(0)
-      shown = [...shown, ...found]
-      expect(shown.map(({ id }) => id)).toEqual(all.slice(0, shown.length).map(({ id }) => id))
-    }
+  it('goes on after a row that stands beside it in the answer, and not without one', () => {
+    const after = (isTop: boolean, ...ids: readonly string[]): readonly string[] | null =>
+      idsOf(goesOnAfter(rows(...ids), beside, known, isTop))
+    expect(after(false, 'c', 'd', 'e')).toEqual(['d', 'e'])
+    expect(after(false, 'z', 'a', 'b', 'c', 'd')).toEqual(['d'])
+    // Something may be missing before d; from the first row of the list on nothing can be.
+    expect(after(false, 'd', 'e')).toBeNull()
+    expect(after(true, 'd', 'e')).toEqual(['d', 'e'])
+    // Sorted by what was written into it b has moved away: it says nothing of what stands beside it.
+    expect(after(false, 'b', 'f')).toBeNull()
+  })
+
+  it('has before it the rows right before one that stands beside it, all of them', () => {
+    const before = (size: number, ...ids: readonly string[]): readonly string[] | null =>
+      idsOf(endsBefore(rows(...ids), beside, known, size))
+    expect(before(2, 'x', 'y', 'z', 'a')).toEqual(['y', 'z'])
+    expect(before(2, 'y', 'z', 'b', 'c')).toEqual(['y', 'z'])
+    expect(before(2, 'z', 'a')).toBeNull()
+    expect(before(1, 'y', 'z')).toBeNull()
   })
 
   it('rows that are read again keep their places and say that the list has moved', () => {

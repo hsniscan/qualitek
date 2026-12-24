@@ -300,6 +300,18 @@ describe('"try again"', () => {
     expect(problemsOf(store)).toEqual([])
     expect(stored(server, 'r1', 'heat')).toBe('H1')
   })
+
+  it('and says nothing of what somebody else has written into the cell itself since', async () => {
+    const { store, write, last, server } = await held({ heat: 'H0' })
+    write('r1', 'heat', 'H1')
+    server.byOther('r1', { material: 'M' })
+    await last().answer()
+    server.byOther('r1', { heat: 'X' })
+    store.saw(VIEW, server.rows(), store.turn())
+    store.insist(firstOf(store))
+    expect(problemsOf(store)).toEqual([['r1', 'cell', 'H1']])
+    expect(stored(server, 'r1', 'heat')).toBe('X')
+  })
 })
 
 describe('one after the other', () => {

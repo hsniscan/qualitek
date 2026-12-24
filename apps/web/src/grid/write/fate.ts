@@ -57,6 +57,7 @@ const isFieldCode = (code: string): code is (typeof FIELD_CODES)[number] =>
 function troubleOf({ code, recordRefusal: { fields = [], holder } = {} }: ApiError): Trouble {
   const said = fields.length === 0 ? {} : { fields }
   if (code === 'key_taken') return { code, ...said, ...(holder === undefined ? {} : { holder }) }
+  if (code === 'too_many_dependents') return { code, ...said }
   const own = OF_FIELDS[code]
   // Whatever is not known here is not repeated for ever and not lost either.
   if (own === undefined) return { code: 'program_error', ...said }

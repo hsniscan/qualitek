@@ -11,7 +11,14 @@ import {
   type Meanwhile,
 } from './known-rows.ts'
 import { clashed, confirmed, failed, gone, isUnsure, listed } from './pending-fate.ts'
-import { isLive, plainIn, withoutNames, type Pending, type Queue, type ReadRow } from './pending.ts'
+import {
+  isOnItsWay,
+  plainIn,
+  withoutNames,
+  type Pending,
+  type Queue,
+  type ReadRow,
+} from './pending.ts'
 import { pauseAfter } from './schedule.ts'
 
 // All that the store of the writes knows, and what an answer changes in it (decision 0024, section 4).
@@ -65,16 +72,18 @@ export interface WriteState {
   readonly restUntil: number
   /** When the rights changed, counted with the questions of the lists: what was asked before is not shown. */
   readonly forgottenAt: number
+  /** Records that were chosen, by their ids, of which the server does not say what they are called. */
+  readonly nameless: ReadonlySet<string>
 }
 
 export const NOTHING: WriteState = {
   ...{ queue: [], rows: new Map(), views: new Map(), meanwhile: new Map(), warnings: new Map() },
   ...{ closed: new Set(), saved: [], savedAt: null, halted: null, silent: 0, restUntil: 0 },
-  forgottenAt: 0,
+  ...{ forgottenAt: 0, nameless: new Set() },
 }
 
 const KEPT_SAVED = 1000
-const MOST_FAULTS = 5
+export const MOST_FAULTS = 5
 const SECOND = 1000
 
 const withEntry = <V>(map: ReadonlyMap<string, V>, key: string, value: V): ReadonlyMap<string, V> =>
@@ -109,7 +118,7 @@ export function read(
 /** The rights or the definition changed: of what was read before, nothing is shown any more. */
 export const forgotten = (state: WriteState, turn: number): WriteState => ({
   ...{ ...state, queue: state.queue.map(withoutNames), forgottenAt: turn },
-  ...{ rows: new Map(), meanwhile: new Map(), warnings: new Map() },
+  ...{ rows: new Map(), meanwhile: new Map(), warnings: new Map(), nameless: new Set() },
 })
 
 /** Nothing waits for a time any more. */
@@ -119,7 +128,7 @@ export const unpaused = (state: WriteState): WriteState => ({
 })
 
 /** There was an answer: the connection is there, and only what the server asked for is still waited for. */
-const heard = (state: WriteState): WriteState => ({
+export const heard = (state: WriteState): WriteState => ({
   ...{ ...state, silent: 0 },
   restUntil: state.silent > 0 ? 0 : state.restUntil,
 })
@@ -191,7 +200,7 @@ const clash = (state: WriteState, one: Pending, now: ReadRecord, turn: number): 
 }
 
 /** The server says itself when to come back; never at once. */
-function busy(state: WriteState, seconds: number | null, now: number): WriteState {
+export function busy(state: WriteState, seconds: number | null, now: number): WriteState {
   const next = heard(state)
   const until = now + Math.max(1, seconds ?? 1) * SECOND
   return { ...next, restUntil: Math.max(next.restUntil, until) }
@@ -232,4 +241,4 @@ export function answered(
 const HALF_A_DAY = 12 * 60 * 60 * SECOND
 /** The clock of a computer may have been set back. */
 export const isLeftOver = ({ queue }: WriteState, now: number): boolean =>
-  queue.some((one) => isLive(one) && Math.abs(now - one.at) > HALF_A_DAY)
+  queue.some((one) => isOnItsWay(one) && Math.abs(now - one.at) > HALF_A_DAY)
