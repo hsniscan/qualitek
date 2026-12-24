@@ -2,7 +2,8 @@ import type { ReactElement, Ref } from 'react'
 import type { CellContext } from './cell-value.ts'
 import { GridRowView } from './GridRowView.tsx'
 import { HEADING } from './keys.ts'
-import { rowTop, type GridLayout, type GridWindow } from './layout.ts'
+import { rowTop, type BandAt, type GridLayout, type GridWindow } from './layout.ts'
+import { rowName } from './row-name.ts'
 import type { RowsSeen } from './row-store.ts'
 import type { ActiveCell } from './use-active-cell.ts'
 import type { Editing } from './use-editing.ts'
@@ -12,6 +13,7 @@ export interface GridBodyProps {
   readonly context: CellContext
   readonly layout: GridLayout
   readonly rowHeight: number
+  readonly band: BandAt
   readonly drawn: GridWindow
   readonly total: number
   /** Nothing is known of the list yet: how high its empty lines stand; null once something is. */
@@ -34,7 +36,7 @@ function rowsOf({ firstRow, endRow }: GridWindow, active: ActiveCell | null): re
 }
 
 export function GridBody(props: GridBodyProps): ReactElement {
-  const { context, layout, rowHeight, drawn, total, unread, seen, cellRef } = props
+  const { context, layout, rowHeight, band, drawn, total, unread, seen, cellRef } = props
   const { writes, marksLocked, editing } = props
   const active = props.active?.row === HEADING ? null : props.active
   const { firstColumn, endColumn } = drawn
@@ -42,7 +44,7 @@ export function GridBody(props: GridBodyProps): ReactElement {
     <div
       className="grid-body"
       role="rowgroup"
-      style={{ height: unread ?? rowTop(total, rowHeight) }}
+      style={{ height: unread ?? rowTop(total, rowHeight, band) }}
     >
       {layout.edges.map((left) => (
         <i
@@ -52,14 +54,24 @@ export function GridBody(props: GridBodyProps): ReactElement {
           style={{ left: layout.frozenWidth + left }}
         />
       ))}
+      {band === null || writes === undefined ? null : (
+        <div
+          role="presentation"
+          className="grid-new-band"
+          style={{ top: rowTop(band, rowHeight), height: rowHeight }}
+        >
+          <writes.NewRowsBand context={context} />
+        </div>
+      )}
       {rowsOf(drawn, active).map((row) => {
         const isActive = row === active?.row
         const record = isActive ? active.record : seen.rowAt(row)
         return (
           // By the record: whatever comes in above it, its cells stay the same elements.
           <GridRowView
-            key={record?.id ?? `at ${String(row)}`}
-            {...{ context, layout, rowHeight, firstColumn, endColumn, row, record, writes }}
+            key={record === undefined ? `at ${String(row)}` : rowName(record)}
+            {...{ context, layout, firstColumn, endColumn, row, record, writes }}
+            top={rowTop(row, rowHeight, band)}
             marksLocked={marksLocked}
             over={record === undefined ? null : (writes?.over(record) ?? null)}
             editing={isActive && editing.start !== null ? editing : null}

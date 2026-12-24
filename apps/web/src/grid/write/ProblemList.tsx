@@ -12,7 +12,7 @@ import {
   answersOf,
   linesOf,
   misfits,
-  problemCells,
+  notSaved,
   reasonOf,
   remedyOf,
   type ProblemLine,
@@ -26,6 +26,8 @@ interface LineProps {
   readonly name: string
   /** Null: there is no way to the cell. */
   readonly onGoTo: (() => void) | null
+  /** To the record that has the number; null: it is not seen, or there is no way to it. */
+  readonly onHolder: (() => void) | null
 }
 
 function CopyButton({
@@ -50,7 +52,7 @@ function CopyButton({
 }
 
 /** What can be done about one cell. */
-function Actions({ writes, context, line, onGoTo }: LineProps): ReactElement {
+function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactElement {
   const { locale } = context
   const { problem, cell } = line
   const { store } = writes
@@ -68,11 +70,24 @@ function Actions({ writes, context, line, onGoTo }: LineProps): ReactElement {
   const drop = (): void => {
     store.drop(problem.id)
   }
+  // Left alone, the row would be saved with what came along from the one before, and nobody would have looked at it:
+  // the person goes to the cell, or leaves the row.
+  const isInNewRow = writes.isUnsavedRow(problem.record)
+  const goToCell =
+    onGoTo === null ? null : (
+      // What waits for the cell they are in is let go of by the way there, and said after it.
+      <span onMouseDown={keepFocus}>
+        {button(cellsText(locale, 'go'), onGoTo, remedy === 'cell')}
+      </span>
+    )
+  const discard = button(cellsText(locale, 'discard_row'), () => {
+    store.discard(problem.record)
+  })
   if (remedy === 'asked') {
     const { theirs, mine } = answersOf(writes, context, line)
     return (
       <>
-        {button(theirs, drop)}
+        {isInNewRow ? goToCell : button(theirs, drop)}
         {button(
           mine,
           () => {
@@ -80,6 +95,7 @@ function Actions({ writes, context, line, onGoTo }: LineProps): ReactElement {
           },
           true,
         )}
+        {isInNewRow ? discard : null}
       </>
     )
   }
@@ -106,14 +122,14 @@ function Actions({ writes, context, line, onGoTo }: LineProps): ReactElement {
             true,
           )
         : null}
-      {remedy === 'cell' && onGoTo !== null ? (
-        // What waits for the cell they are in is let go of by the way there, and said after it.
-        <span onMouseDown={keepFocus}>{button(cellsText(locale, 'go'), onGoTo, true)}</span>
-      ) : null}
+      {remedy === 'cell' || isInNewRow ? goToCell : null}
+      {onHolder === null ? null : (
+        <span onMouseDown={keepFocus}>{button(cellsText(locale, 'go_taken'), onHolder)}</span>
+      )}
       {(remedy === 'gone' || onGoTo === null) && copied !== '' ? (
         <CopyButton context={context} text={copied} />
       ) : null}
-      {button(cellsText(locale, 'drop'), drop)}
+      {isInNewRow ? discard : button(cellsText(locale, 'drop'), drop)}
     </>
   )
 }
@@ -179,6 +195,15 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
       onGoTo({ record, key: name, path: column.path })
     }
   }
+  const toHolder = ({ column, cell: { trouble } }: ProblemLine): (() => void) | null => {
+    const holder = trouble?.code === 'key_taken' ? trouble.holder : undefined
+    if (holder === undefined || column === undefined) return null
+    const { id: record, key } = holder
+    if (seen.placeOf(record) === null && (!canFind || key === null)) return null
+    return () => {
+      onGoTo({ record, key: key ?? '', path: column.path })
+    }
+  }
   return (
     <section
       className="problem-list"
@@ -191,7 +216,7 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
     >
       <div className="problem-head">
         <h2 id={titleId} ref={titleRef} tabIndex={-1}>
-          {cellsText(locale, 'not_saved', { n: problemCells(writes.seen()) })}
+          {notSaved(writes.seen(), locale)}
         </h2>
         <button
           type="button"
@@ -205,9 +230,14 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
       </div>
       <ul>
         {lines.map((line) => {
-          const name = writes.known(line.record)?.key ?? ''
+          const name = writes.nameOf(line.record)
           return (
-            <Line key={line.key} {...{ writes, context, line, name }} onGoTo={goTo(line, name)} />
+            <Line
+              key={line.key}
+              {...{ writes, context, line, name }}
+              onGoTo={goTo(line, name)}
+              onHolder={toHolder(line)}
+            />
           )
         })}
       </ul>

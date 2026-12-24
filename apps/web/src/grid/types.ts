@@ -74,12 +74,33 @@ export interface GridOption {
   readonly active?: boolean | undefined
 }
 
+/** How a row is added under the table; the paths are those of columns. */
+export interface GridCreate {
+  /** What one of the records is called. */
+  readonly label: Label
+  /** What comes along from the row before; `with` goes when another record is linked there. */
+  readonly carry: readonly {
+    readonly path: string
+    readonly with?: readonly string[] | undefined
+  }[]
+  /** One more than in the row before. */
+  readonly next?: string | undefined
+  /** The server writes it when nothing is said; `locked`: and this person cannot say anything else. */
+  readonly preset: readonly {
+    readonly path: string
+    readonly value: unknown
+    readonly locked?: true | undefined
+  }[]
+}
+
 export interface GridView {
   readonly id: string
   readonly label: Label
   /** In the order they are drawn, before anybody changes it. */
   readonly columns: readonly GridColumn[]
   readonly lists: Readonly<Record<string, readonly GridOption[]>>
+  /** Left out: this person adds no row. */
+  readonly create?: GridCreate | undefined
 }
 
 export interface GridRow {
@@ -101,6 +122,8 @@ export interface GridRow {
     | undefined
   /** The number it was found by, in its parts, when that is one it had before. */
   readonly oldKey?: readonly (string | { readonly other: true })[]
+  /** It stands under the list: `draft` is no record yet, `saved` was opened there (row-name.ts). */
+  readonly isNew?: 'draft' | 'saved'
 }
 
 export interface RowRange {
@@ -125,6 +148,10 @@ export interface RowWrites {
   readonly changedSince: (turn: number) => ReadonlySet<string>
   /** A cell is open, or waits to be saved. */
   readonly isWriting: () => boolean
+  /** Under the list: rows that are being typed, and the records opened from them that a list read then has not. */
+  readonly newRows?: (since: number) => readonly GridRow[]
+  /** Told when those may be others. */
+  readonly subscribe?: (listener: () => void) => () => void
 }
 
 /** Null: it could not be read; trying again may help. 'busy': the server had no place for the question. */

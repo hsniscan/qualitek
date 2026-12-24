@@ -3,6 +3,7 @@ import {
   columnsInSight,
   rowsInSight,
   windowOf,
+  type BandAt,
   type GridLayout,
   type GridWindow,
   type Viewport,
@@ -67,30 +68,32 @@ export function useInSight(
   room: Room,
   rowHeight: number,
   total: number,
+  band: BandAt = null,
 ): { readonly inSight: InSight; readonly onScroll: (element: HTMLElement) => void } {
   const [{ top, left, way }, setScrolled] = useState<Scrolled>({ key: '', top: 0, left: 0, way: 1 })
   const inSight = useMemo<InSight>(() => {
     const view = { ...room, top, left }
     return {
-      drawn: windowOf(layout, view, rowHeight, total),
-      rows: rowsInSight(view, rowHeight, total),
+      drawn: windowOf(layout, view, rowHeight, total, band),
+      rows: rowsInSight(view, rowHeight, total, band),
       columns: columnsInSight(layout, view),
       way,
       left,
     }
-  }, [layout, room, rowHeight, total, top, left, way])
+  }, [layout, room, rowHeight, total, band, top, left, way])
 
   const onScroll = useCallback(
     (element: HTMLElement): void => {
       const view = viewportOf(element)
-      const key = [...rowsInSight(view, rowHeight, total), ...columnsInSight(layout, view)].join()
+      const rows = rowsInSight(view, rowHeight, total, band)
+      const key = [...rows, ...columnsInSight(layout, view)].join()
       setScrolled((last) => {
         const next = view.top === last.top ? last.way : view.top > last.top ? 1 : -1
         if (last.key === key && last.way === next) return last
         return { key, top: view.top, left: view.left, way: next }
       })
     },
-    [layout, rowHeight, total],
+    [layout, rowHeight, total, band],
   )
   return { inSight, onScroll }
 }

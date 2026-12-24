@@ -40,7 +40,8 @@ const OF_PROJECT: ReadonlySet<string> = new Set([
 export function useTableWrites(options: TableWritesOptions): TableWrites {
   const { desk, projectId, view, context, timeZone, tap, ask } = options
   const { kit, stores, hasFailed } = useSyncExternalStore(desk.subscribe, desk.seen)
-  const isOpenHere = useMemo(() => isWritten(view.columns), [view.columns])
+  // Also by whoever only adds rows to it.
+  const isOpenHere = useMemo(() => isWritten(view.columns) || view.create !== undefined, [view])
   const [writes, setWrites] = useState<CellWrites | null>(null)
 
   useEffect(() => {
@@ -51,9 +52,9 @@ export function useTableWrites(options: TableWritesOptions): TableWrites {
   useLayoutEffect(() => {
     if (!isOpenHere || kit === null || stores === null) return undefined
     const store = stores.of(projectId)
-    const { columns } = view
+    const { columns, create } = view
     const made = kit.createCellWrites({
-      ...{ store, columns, context, ask, parts: kit.parts },
+      ...{ store, columns, context, ask, create, parts: kit.parts },
       view: {
         ...{ id: view.id, type: view.recordType, columns: columns.map(({ path }) => path) },
         spots: columns.flatMap((column) => kit.spotOf(column) ?? []),

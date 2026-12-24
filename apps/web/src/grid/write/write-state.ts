@@ -10,6 +10,7 @@ import {
   type KnownRows,
   type Meanwhile,
 } from './known-rows.ts'
+import { isDraft } from './drafts.ts'
 import { clashed, confirmed, failed, gone, isUnsure, listed } from './pending-fate.ts'
 import {
   isOnItsWay,
@@ -19,6 +20,7 @@ import {
   type Queue,
   type ReadRow,
 } from './pending.ts'
+import type { RefusalCode } from './refusal-text.ts'
 import { pauseAfter } from './schedule.ts'
 
 // All that the store of the writes knows, and what an answer changes in it (decision 0024, section 4).
@@ -44,6 +46,18 @@ export interface SavedWrite {
   readonly turn: number
 }
 
+/** A row under the table that is a record by now: it stays where it was typed until the list is read again. */
+export interface OpenedRow {
+  readonly record: string
+  readonly view: string
+  /** Among the new rows. */
+  readonly place: number
+  /** When its answer came, counted with the questions of the lists: one that was asked for later has it. */
+  readonly turn: number
+  /** What was typed, of a record that this person does not see; otherwise it is among the rows that were read. */
+  readonly cells: Pending['cells']
+}
+
 export interface WriteWarning {
   readonly code: string
   readonly path: string
@@ -60,6 +74,9 @@ export interface WriteState {
   /** Records that this person sees no more, by their own write. */
   readonly closed: ReadonlySet<string>
   readonly saved: readonly SavedWrite[]
+  readonly opened: readonly OpenedRow[]
+  /** The record of the cell the person is in: a new row is opened once they have left it. */
+  readonly standing: string | null
   readonly savedAt: number | null
   /**
    * `left_over`: what waits is older than half a day; the person is asked. `ended`: the store is over, for
@@ -79,7 +96,7 @@ export interface WriteState {
 export const NOTHING: WriteState = {
   ...{ queue: [], rows: new Map(), views: new Map(), meanwhile: new Map(), warnings: new Map() },
   ...{ closed: new Set(), saved: [], savedAt: null, halted: null, silent: 0, restUntil: 0 },
-  ...{ forgottenAt: 0, nameless: new Set() },
+  ...{ forgottenAt: 0, nameless: new Set(), opened: [], standing: null },
 }
 
 const KEPT_SAVED = 1000
@@ -119,6 +136,7 @@ export function read(
 export const forgotten = (state: WriteState, turn: number): WriteState => ({
   ...{ ...state, queue: state.queue.map(withoutNames), forgottenAt: turn },
   ...{ rows: new Map(), meanwhile: new Map(), warnings: new Map(), nameless: new Set() },
+  opened: [],
 })
 
 /** Nothing waits for a time any more. */
@@ -140,6 +158,10 @@ export interface Answered {
   /** When its answer came. */
   readonly end: number
 }
+
+const ofRow = ({ record, view, draft }: Pending): Pick<OpenedRow, 'record' | 'view' | 'place'> => ({
+  ...{ record, view, place: draft?.place ?? 0 },
+})
 
 function wrote(
   state: WriteState,
@@ -170,12 +192,16 @@ function wrote(
   const seen =
     row === null ? own : { ...own, rows: inTables(own.rows, { row, over, turn, end }, state.views) }
   const queue = confirmed(state.queue, one, row)
+  const opened = isDraft(one)
+    ? [{ ...ofRow(one), turn: end, cells: row === null ? one.cells : [] }]
+    : []
   const done = { operation: operationId ?? '', record: one.record, spots, at: now, turn: end }
   return {
     ...{ ...heard(seen), savedAt: now },
     queue: row === null ? gone(queue, one.record, 'record_gone') : queue,
     closed: row === null ? new Set([...state.closed, one.record]) : state.closed,
     warnings: isOld ? state.warnings : withEntry(state.warnings, one.record, warnings),
+    opened: [...state.opened, ...(isOld ? [] : opened)].slice(-KEPT_SAVED),
     saved: operationId === null ? state.saved : [...state.saved, done].slice(-KEPT_SAVED),
   }
 }
@@ -206,6 +232,10 @@ export function busy(state: WriteState, seconds: number | null, now: number): Wr
   return { ...next, restUntil: Math.max(next.restUntil, until) }
 }
 
+/** Of a new row nothing can be gone: it was never there. */
+const codeOf = (one: Pending, code: RefusalCode): RefusalCode =>
+  isDraft(one) && code === 'record_gone' ? 'forbidden' : code
+
 export function answered(
   state: WriteState,
   one: Pending,
@@ -226,7 +256,7 @@ export function answered(
     case 'gone': {
       const queue =
         one.kind === 'create'
-          ? listed(state.queue, one, { code: fate.code }, { isUnsure: isUnsure(one) })
+          ? listed(state.queue, one, { code: codeOf(one, fate.code) }, { isUnsure: isUnsure(one) })
           : gone(state.queue, one.record, fate.code)
       return { ...heard(state), queue }
     }

@@ -1,6 +1,7 @@
 import { cellText, cellView, type CellContext } from '../cell-value.ts'
 import { labelText } from '../../ui/show.ts'
-import type { GridColumn, GridRow } from '../types.ts'
+import { rowName } from '../row-name.ts'
+import type { GridColumn, GridCreate, GridRow } from '../types.ts'
 import type { CellOver, EditMode, EditStart, GridWrites, RowOver } from '../writing.ts'
 import {
   drawnName,
@@ -25,6 +26,7 @@ import { editText } from './edit-text.ts'
 import type { Meanwhile } from './known-rows.ts'
 import { MISSING, type LookupPart } from './lookup.ts'
 import { cellsText } from './messages-cells.ts'
+import { newRowsOf } from './new-rows.ts'
 import { readCell, type CellValue } from './read-cell.ts'
 import type { RefusalCode } from './refusal-text.ts'
 import type { WriteView } from './write-state.ts'
@@ -95,6 +97,16 @@ export interface CellWrites extends GridWrites {
   /** A value as the table shows it; null: it is empty. */
   readonly shownAs: (column: GridColumn, value: CellValue | null) => string | null
   readonly problemAt: (row: GridRow, column: GridColumn) => DrawnCell | null
+  /** Rows under the list; the same array for as long as they are the same. */
+  readonly newRows: (since: number) => readonly GridRow[]
+  /** Enter was pressed in the cell: on the number of a new row it says that the row is meant as it is. */
+  readonly entered: (row: GridRow, column: GridColumn) => void
+  /** Leaves a new row that is not saved, with all that was typed into it. */
+  readonly discard: (record: string) => void
+  /** A new row that is no record yet, or of which nobody knows whether it is one. */
+  readonly isUnsavedRow: (record: string) => boolean
+  /** What people would call it: of a new row the number that was typed. */
+  readonly nameOf: (record: string) => string
   /** What was typed there, or the name of what was chosen. */
   readonly typedIn: (cell: DrawnCell) => string
   /** The list of a cell that names something; `waits`: another cell of the row is to be known first. */
@@ -164,7 +176,13 @@ export interface CellWritesOptions {
   readonly context: CellContext
   readonly today: () => string
   readonly ask: AskCell
-  readonly parts: Pick<GridWrites, 'CellEditor' | 'CellTip' | 'WriteStatus' | 'ProblemList'>
+  readonly parts: Pick<
+    GridWrites,
+    'CellEditor' | 'CellTip' | 'WriteStatus' | 'ProblemList' | 'NewRowsBand'
+  >
+  /** Left out: this person adds no row. */
+  readonly create?: GridCreate | undefined
+  readonly newId?: () => string
 }
 
 interface Kept {
@@ -177,19 +195,30 @@ interface Kept {
 }
 
 const MOST_KEPT = 1000
-const LOOKS: Readonly<Record<DrawnCell['state'], CellOver['look']>> = {
+const LOOKS: Readonly<Record<DrawnCell['state'], CellOver['look'] | null>> = {
+  draft: null,
   ...{ saving: 'saving', waiting: 'waiting', refused: 'refused', asked: 'refused' },
 }
 const WARNINGS: ReadonlySet<string> = new Set(['party_missing', 'file_missing'])
 const NOBODY = { version: -1, key: '', values: {}, closed: [] }
 
 export function createCellWrites(options: CellWritesOptions): CellWrites {
-  const { store, view, columns, context, today, parts } = options
+  const { store, view, columns, context, today, parts, create } = options
   const { locale } = context
   const written = columns.flatMap((column) => {
     const spot = spotOf(column)
     return spot === null ? [] : [{ column, spot, key: spotKey(spot) }]
   })
+  /** Of a new row also what the server fills in by itself, in a column nobody writes in. */
+  const drawnIn = [
+    ...written,
+    ...(create?.preset ?? []).flatMap(({ path }) => {
+      const column = columns.find((one) => one.path === path)
+      if (column === undefined || column.write !== undefined) return []
+      const spot: CellSpot = { field: path }
+      return [{ column, spot, key: spotKey(spot) }]
+    }),
+  ]
   const byKey = new Map(written.map((one) => [one.key, one.column]))
   const rules = new Map(columns.map((column) => [column, ruleOf(column, context)]))
   const ruleFor = (column: GridColumn): CellRule => rules.get(column) ?? ruleOf(column, context)
@@ -208,10 +237,17 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     return spot === null ? undefined : store.seen().cellAt(row.id, spot)
   }
   const asRead = (row: GridRow): GridRow => store.seen().rowOf(row, view.id)
+  const known = (record: string): GridRow | null => {
+    const row = store.seen().rowOf({ ...NOBODY, id: record }, view.id)
+    return row.version < 0 ? null : row
+  }
+  /** A row under the list that is no record yet, as far as the queue knows by now. */
+  const isDraftRow = (row: GridRow): boolean => row.isNew === 'draft' && known(row.id) === null
   const at = (row: GridRow, column: GridColumn): CellAt => {
     const spot = spotOf(column)
     if (spot === null) throw new Error('nobody writes in this column')
-    return { view, record: row.id, spot, row: seenRow(asRead(row)) }
+    const own = { view, record: row.id, spot }
+    return isDraftRow(row) ? own : { ...own, row: seenRow(asRead(row)) }
   }
 
   const warningAt: CellWrites['warningAt'] = (row, column) => {
@@ -248,10 +284,11 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
 
   function made(read: GridRow, seen: WritesSeen): Omit<Kept, 'seen' | 'read'> {
     const known = seen.rowOf(read, view.id)
+    const cellsIn = read.isNew === undefined ? written : drawnIn
     const isGone = seen.closed.has(read.id)
     const isUnsettled = seen.unsettled.has(read.id)
     const drawn = isUnsettled
-      ? written.flatMap(({ column, spot }) => {
+      ? cellsIn.flatMap(({ column, spot }) => {
           const cell = seen.cellAt(read.id, spot)
           return cell === undefined ? [] : [{ column, spot, cell }]
         })
@@ -272,30 +309,44 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       return isValue(cell) ? withValueAt(all, spot, cell.value ?? null) : all
     }, known.values)
     const own = drawn.map(({ column, cell }): [string, CellOver] => {
-      const look = LOOKS[cell.state]
+      const look = LOOKS[cell.state] ?? 'carried'
       const text = isNamed(column) ? typedIn(cell) : cell.text
-      return [column.path, look === 'refused' ? { look, text } : { look }]
+      if (look !== 'refused') return [column.path, { look }]
+      const isMissing = cell.isOfRow === true && text === ''
+      return [column.path, { look, text, ...(isMissing ? { isMissing } : {}) }]
     })
-    const cells = new Map<string, CellOver>([...marked, ...changed, ...own])
+    const plain = new Set(
+      drawn.flatMap(({ column, cell }) =>
+        cell.state === 'draft' && cell.isCarried !== true ? [column.path] : [],
+      ),
+    )
+    const cells = new Map<string, CellOver>([
+      ...[...marked, ...changed],
+      ...own.filter(([path]) => !plain.has(path)),
+    ])
     return {
       over: { row: { ...read, ...known, values }, cells, isGone },
       values: known.values,
       made: JSON.stringify([
         ...[known.version, known.key, isGone, [...cells]],
-        drawn.map(({ cell }) => [plainOf(cell.value), cell.text, cell.shown, cell.isChosen]),
+        drawn.map(({ cell }) => [
+          ...[plainOf(cell.value), cell.text, cell.shown, cell.isChosen],
+          cell.isCarried,
+        ]),
       ]),
     }
   }
 
   function over(read: GridRow): RowOver | null {
     const seen = store.seen()
-    const before = kept.get(read.id)
+    const name = rowName(read)
+    const before = kept.get(name)
     const isSameRow = before?.read === read
     if (isSameRow && before.seen === seen) return before.over
     const next = made(read, seen)
     const isSame = isSameRow && before.made === next.made && before.values === next.values
     if (kept.size > MOST_KEPT) kept.clear()
-    kept.set(read.id, { ...next, seen, read, over: isSame ? before.over : next.over })
+    kept.set(name, { ...next, seen, read, over: isSame ? before.over : next.over })
     return isSame ? before.over : next.over
   }
 
@@ -353,13 +404,18 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const { text, chosen, isByKey } = typed
     const spot = spotOf(column)
     if (spot === null) return
-    if (isNamed(column)) {
-      commitName(row, column, spot, typed)
+    // In a row that is still being filled in a cell may be empty, whatever it is.
+    if (isDraftRow(row) && text.trim() === '' && chosen === undefined) {
+      store.write(at(row, column), { text: '', value: null })
       return
     }
     const name = nameOf(row.id, spot)
     const refuse = (code: RefusalCode): void => {
       store.refuse(at(row, column), text, { code })
+    }
+    if (isNamed(column)) {
+      commitName(row, column, spot, typed)
+      return
     }
     const write = (value: CellValue | null, isAhead = false): void => {
       if (isAhead && typeof value === 'string') ahead.set(name, value)
@@ -386,7 +442,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
 
   const forget = (row: GridRow, column: GridColumn): boolean => {
     const problem = problemAt(row, column)
-    if (problem === null) return false
+    // Of a new row it is all of it that is not saved: one key must not take away what was typed there.
+    if (problem === null || problem.isOfRow === true) return false
     store.drop(problem.id)
     return true
   }
@@ -432,8 +489,38 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       .map((column) => columnName(column, context))
       .join(', ')
 
+  const newRows = newRowsOf({
+    ...{ store, view, columns, context, create, spotOf, unnamed, ruleOf: ruleFor },
+    newId: options.newId ?? (() => crypto.randomUUID()),
+  })
+  const isUnsavedRow = (record: string): boolean =>
+    store.seen().newRows.some((one) => one.record === record && one.openedAt === null)
+  const nameOfRow = (record: string): string => {
+    if (!isUnsavedRow(record)) return known(record)?.key ?? ''
+    const column = columns.find(newRows.isNumber)
+    const spot = column === undefined ? null : spotOf(column)
+    const number = spot === null ? undefined : store.seen().cellAt(record, spot)?.text
+    return cellsText(locale, 'new_row', { number: number ?? '' }).trim()
+  }
+
   return {
     ...parts,
+    newRows: newRows.rows,
+    addRow: (shown, given) => {
+      const added = newRows.add(shown, given)
+      return added === null || (given === null && !added.isAnother) ? null : added
+    },
+    stand: (row) => {
+      store.stand(row?.isNew === undefined ? null : row.id)
+    },
+    entered: (row, column) => {
+      // One that could not be read is as good as none: that is not what they want.
+      if (isDraftRow(row) && newRows.isNumber(column) && !isEmpty(row, column)) store.accept(row.id)
+    },
+    discard: store.discard,
+    nameOf: nameOfRow,
+    isUnsavedRow,
+    known,
     ...{ textOf, typedIn, ask, beside, groundOf },
     ...{ store, view, columns, today, over, valueOf, problemAt, newsOf, warningAt, commit, forget },
     subscribe: store.subscribe,
@@ -463,14 +550,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       forget(row, column)
     },
     empty: (row, column) => {
-      if (ruleFor(column).required) return 'required'
+      if (ruleFor(column).required && !isDraftRow(row)) return 'required'
       if (!isEmpty(row, column) || problemAt(row, column) !== null)
         store.write(at(row, column), { text: '', value: null })
       return 'done'
-    },
-    known: (record) => {
-      const row = store.seen().rowOf({ ...NOBODY, id: record }, view.id)
-      return row.version < 0 ? null : row
     },
     shownAs: (column, value) => {
       const spot = spotOf(column)
@@ -479,8 +562,17 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     },
     columnAt: (spot) => byKey.get(spotKey(spot)),
     standsIn: (record, column) => {
-      const row = store.seen().rowOf({ ...NOBODY, id: record }, view.id)
-      return row.version < 0 ? undefined : textIn(row, column)
+      const row = known(record)
+      if (row !== null) return textIn(row, column)
+      // Of a new row the value under the text that could not be read.
+      const spot = spotOf(column)
+      const one = store.seen().newRows.find((other) => other.record === record)
+      if (spot === null || one === undefined) return undefined
+      const cell = one.cells.find((other) => spotKey(other.spot) === spotKey(spot))
+      if (cell?.value == null) return null
+      if (isNamed(column))
+        return typedName(cell.look?.isChosen === true ? { ...cell, isChosen: true } : cell, unnamed)
+      return textIn({ ...NOBODY, id: '', values: withValueAt({}, spot, cell.value) }, column)
     },
   }
 }

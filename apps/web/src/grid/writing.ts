@@ -26,9 +26,12 @@ export interface EditStart extends Typing {
 }
 
 export interface CellOver {
-  readonly look: 'saving' | 'waiting' | 'refused' | 'warned' | 'news'
+  /** `carried`: in a new row, and nobody has typed it. */
+  readonly look: 'saving' | 'waiting' | 'refused' | 'warned' | 'news' | 'carried'
   /** What stands there instead of the value: a text that could not be saved. */
   readonly text?: string
+  /** Nothing is there, and a new record cannot do without. */
+  readonly isMissing?: true
 }
 
 /** What is drawn over a row as it was read. */
@@ -128,6 +131,12 @@ export interface ProblemListProps {
 /** The id of the text under a cell that says what is wrong with it: there is one at a time. */
 export const TIP_ID = 'grid-cell-tip'
 
+/** A new row, and the column where typing begins in it. */
+export interface AddedRow {
+  readonly row: GridRow
+  readonly path: string
+}
+
 /** The writes of one person into one table. */
 export interface GridWrites {
   readonly subscribe: (listener: () => void) => () => void
@@ -141,10 +150,22 @@ export interface GridWrites {
   readonly forget: (row: GridRow, column: GridColumn) => boolean
   /** This edit is over; a text in it that was not written is listed. */
   readonly leave: (edit: EditStart) => void
+  /**
+   * Another row under these. `given`: the button was pressed, and these are the values the table is filtered by; then
+   * a row with nothing in it is the one that is there. Null: there is none to be had.
+   */
+  readonly addRow: (
+    shown: readonly GridRow[],
+    given: Readonly<Record<string, unknown>> | null,
+  ) => AddedRow | null
+  /** The row of the cell they are in: a new one is saved once they have left it. */
+  readonly stand: (row: GridRow | null) => void
   readonly CellEditor: ComponentType<CellEditorProps>
   readonly CellTip: ComponentType<OpenTipProps>
   readonly WriteStatus: ComponentType<WriteStatusProps>
   readonly ProblemList: ComponentType<ProblemListProps>
+  /** Over the new rows. */
+  readonly NewRowsBand: ComponentType<{ readonly context: CellContext }>
 }
 
 /** The columns between which Tab goes, from one to the next that can be written. */

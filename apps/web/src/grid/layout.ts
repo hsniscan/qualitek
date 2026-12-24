@@ -206,9 +206,19 @@ export function layoutOf(
   }
 }
 
+/**
+ * The first of the rows under the list, over which there is a line of its own, as high as a row (decision 0024,
+ * section 5); null: there is none.
+ */
+export type BandAt = number | null
+
 /** The one place that knows where a row stands. What opens under a row (decision 0022) comes in here. */
-export const rowTop = (row: number, rowHeight: number): number => row * rowHeight
-export const rowAt = (pixels: number, rowHeight: number): number => Math.floor(pixels / rowHeight)
+export const rowTop = (row: number, rowHeight: number, band: BandAt = null): number =>
+  (band !== null && row >= band ? row + 1 : row) * rowHeight
+export function rowAt(pixels: number, rowHeight: number, band: BandAt = null): number {
+  const line = Math.floor(pixels / rowHeight)
+  return band !== null && line > band ? line - 1 : line
+}
 
 /** How many rows can be drawn at all. */
 export const drawableRows = (total: number, rowHeight: number): number =>
@@ -257,10 +267,12 @@ export function rowsInSight(
   { top, height }: Viewport,
   rowHeight: number,
   total: number,
+  band: BandAt = null,
 ): readonly [number, number] {
   const room = Math.max(0, height - HEAD_HEIGHT)
-  const first = Math.min(rowAt(top, rowHeight), Math.max(0, total - 1))
-  return [first, Math.min(total, Math.ceil((top + room) / rowHeight))]
+  const first = Math.min(rowAt(top, rowHeight, band), Math.max(0, total - 1))
+  const lines = Math.ceil((top + room) / rowHeight)
+  return [first, Math.min(total, band !== null && lines > band ? Math.max(band, lines - 1) : lines)]
 }
 
 export function windowOf(
@@ -268,8 +280,9 @@ export function windowOf(
   view: Viewport,
   rowHeight: number,
   total: number,
+  band: BandAt = null,
 ): GridWindow {
-  const [firstRow, endRow] = rowsInSight(view, rowHeight, total)
+  const [firstRow, endRow] = rowsInSight(view, rowHeight, total, band)
   const { columns, frozenCount, frozenWidth } = layout
   const room = Math.max(0, view.width - frozenWidth)
   const from = columnAt(layout, view.left - PIXELS_BEYOND) - frozenCount
@@ -292,8 +305,9 @@ export function scrollTo(
   cell: { readonly row: number; readonly column: number },
   /** The column comes to stand first, beside the frozen ones. */
   first = false,
+  band: BandAt = null,
 ): { readonly top: number; readonly left: number } {
-  const above = rowTop(cell.row, rowHeight)
+  const above = rowTop(cell.row, rowHeight, band)
   const room = Math.max(rowHeight, view.height - HEAD_HEIGHT)
   const top = cell.row < 0 ? view.top : within(view.top, room, above, rowHeight)
   const column = layout.columns[cell.column]

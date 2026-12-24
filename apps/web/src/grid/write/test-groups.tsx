@@ -31,6 +31,17 @@ export const GROUPS: GridView = {
   ],
 }
 
+/** The same with rows that are typed under it. */
+export const PLANTING: GridView = {
+  ...GROUPS,
+  create: {
+    label: both('Ağaç'),
+    carry: [{ path: 'species' }, { path: 'plot_of', with: ['plot', 'height'] }, { path: 'owner' }],
+    next: 'tree_no',
+    preset: [{ path: 'felled', value: false }],
+  },
+}
+
 export type Option = FieldOptions['options'][number] & { readonly of?: string }
 const option = (id: string, label: string, more: Partial<Option> = {}): Option => ({
   ...{ id, label },
@@ -76,8 +87,9 @@ const fieldOf = (path: string): string => path.split('[')[0] ?? ''
 export async function openGroups(options: WoodsOptions = {}): Promise<Grouped> {
   const asked: Asked = { names: [], lists: [], held: null }
   const names: WoodsOptions['names'] = {
-    resolve: (_project, _type, question) => {
+    resolve: async (_project, _type, question) => {
       asked.names.push(question)
+      await options.beforeNames?.()
       const resolved = question.resolve.map(({ text: name, with: row = {} }) => {
         const found = (LISTS[fieldOf(question.field)] ?? []).filter(
           ({ label, of }) => label === name && (of === undefined || of === row['plot_of']),
@@ -86,7 +98,7 @@ export async function openGroups(options: WoodsOptions = {}): Promise<Grouped> {
         if (one === undefined) return { missing: true } as const
         return found.length > 1 ? ({ many: true } as const) : { id: one.id }
       })
-      return Promise.resolve({ ok: true, data: { resolved, stamp: '' } })
+      return { ok: true, data: { resolved, stamp: '' } }
     },
     options: (_project, _type, question) => {
       asked.lists.push(question)
@@ -140,6 +152,7 @@ export async function openGroups(options: WoodsOptions = {}): Promise<Grouped> {
                 field,
                 typeof change === 'string' ? { id: change, name: labelOf(field, change) } : null,
               ]
+            if (!Object.hasOwn(LISTS, field)) return [field, change]
             const standing = items as readonly { readonly slot?: number; readonly link: string }[]
             if (said?.set !== undefined) {
               const { set } = said

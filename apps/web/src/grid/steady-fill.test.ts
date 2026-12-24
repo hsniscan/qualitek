@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { tree, treeId } from '../test/grid-fixtures.ts'
 import { createRowStore, type RowStore } from './row-store.ts'
-import type { RowPage, RowSource } from './types.ts'
+import type { GridRow, RowPage, RowSource } from './types.ts'
 
 // Somebody fills in a column of a filtered list ("those without a day"), row after row, while the network
 // is slow (decision 0024, section 4). Whatever comes late, every row comes under their hands once.
@@ -17,6 +17,8 @@ interface List {
   readonly answer: () => Promise<boolean>
   readonly answerAll: () => Promise<void>
   readonly idAt: (row: number) => string | undefined
+  /** Rows are typed under it and are records by now, the last ones of the list at the server. */
+  readonly add: (numbers: readonly number[]) => void
 }
 
 const settle = async (): Promise<void> => {
@@ -33,6 +35,7 @@ function listOf(
   let turn = 0
   let onTheWay: readonly number[] = []
   const written: (readonly [id: string, turn: number])[] = []
+  let added: readonly GridRow[] = []
   const asked: { offset: number; limit: number }[] = []
   const held: (() => void)[] = []
   const pageOf = (offset: number, limit: number): RowPage => ({
@@ -55,6 +58,7 @@ function listOf(
       saw: () => undefined,
       changedSince: (at) => new Set(written.flatMap(([id, when]) => (when > at ? [id] : []))),
       isWriting: () => onTheWay.length > 0,
+      newRows: () => added,
     },
   }
   const store = createRowStore(source)
@@ -67,6 +71,12 @@ function listOf(
   }
   return {
     ...{ store, asked, answer },
+    add: (numbers) => {
+      turn += 1
+      for (const n of numbers) written.push([treeId(n), turn])
+      order = [...order, ...numbers]
+      added = numbers.map((n) => ({ ...tree(n), isNew: 'saved' }))
+    },
     write: (n) => {
       turn += 1
       written.push([treeId(n), turn])
@@ -125,6 +135,19 @@ const ids = (first: number, count: number): readonly string[] =>
   Array.from({ length: count }, (_, i) => treeId(first + i))
 
 describe('a list that is filled in from its first row to its last', () => {
+  it('and has rows typed under it: those do not hide how many have left', async () => {
+    const list = listOf(700, () => true)
+    list.store.look({ first: 0, end: 10, way: 1 })
+    await list.answerAll()
+    for (let n = 0; n < 10; n += 1) list.write(n)
+    list.arrive()
+    list.add(Array.from({ length: 20 }, (_, i) => 9_000 + i))
+    // Far on, where nothing beside it was read.
+    list.store.look({ first: 500, end: 510, way: 1 })
+    await list.answerAll()
+    expect(list.idAt(500)).toBe(treeId(500))
+  })
+
   it('more than two hundred rows without a stop: none is passed over, and none moves away', async () => {
     const list = listOf(700, () => true)
     const came = await fill(list, 700, () => ({ writes: 4, isAnswered: true }))

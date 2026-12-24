@@ -36,6 +36,7 @@ const table = {
     },
   ],
   create: {
+    label,
     carry: [{ path: 'sample_no' }, { path: 'part', with: ['size'] }],
     next: 'sample_no',
     preset: [{ path: 'k1.result', value: 'good', locked: true }],

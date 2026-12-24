@@ -2,7 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ApiError } from '../../api/contract.ts'
 import type { CellSpot } from './cell-spot.ts'
 import { firstOf, held, problemsOf, stored } from './test-held.ts'
-import { failure, PERSON, rowOfFields, SPOTS, VIEW, type SpotName } from './test-writes.ts'
+import {
+  failure,
+  PERSON,
+  rowOfFields,
+  settled,
+  SPOTS,
+  storeOn,
+  VIEW,
+  type SpotName,
+} from './test-writes.ts'
 
 const SECOND = 1000
 
@@ -556,6 +565,32 @@ describe('somebody else was there', () => {
     await last().answer(failure('version_conflict', { recordRefusal: { now } }))
     expect(calls).toHaveLength(1)
     expect(problemsOf(store)).toEqual([['r1', 'unknown_field', 'D1']])
+  })
+
+  it('a server that was set back to a backup is not asked for ever, and nothing is lost', async () => {
+    const all = await held()
+    const { write, last, calls, server, clock } = all
+    const before = { version: 1, fields: { no: 'r1', day: 'D0' } }
+    server.records.set('r1', { ...before, version: 3 })
+    write('r1', 'day', 'D1')
+    await last().answer(failure('network_error'))
+    server.records.set('r1', before)
+    // The page is loaded again: no other row of the record is known than the older one.
+    all.store.stop()
+    const store = storeOn(all)
+    await settled()
+    await clock.pass(SECOND)
+    for (const sent of [2, 3]) {
+      expect(calls).toHaveLength(sent)
+      await last().answer()
+    }
+    expect(calls).toHaveLength(3)
+    expect(problemsOf(store)).toEqual([['r1', 'again', 'D1']])
+    // Theirs is to be written, over what stands there now.
+    store.insist(firstOf(store))
+    await last().answer()
+    expect(stored(server, 'r1', 'day')).toBe('D1')
+    expect(store.seen().unsaved).toBe(0)
   })
 
   it('new rights: what was read is shown no more, and what waits is still compared', async () => {

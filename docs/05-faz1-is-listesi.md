@@ -196,6 +196,8 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] Ctrl+D aşağı, Ctrl+R sağa doldurur; köşeden sürükleyerek doldurma; ardışık numaralar artar (W01, W02, W03).
 - [ ] Excel'den kopyalanan çok hücreli blok yapıştırılır; tablodan Excel'e kopyalanır.
 - [x] (6-5a, karar 0027) Kişi Excel'inin nasıl okunduğunu görür: sütunları eşler, tarih, sayı ve boş hücre soruları bir kez sorulur, önizleme çıkar. Hiçbir şey yazılmaz; gerçek Excel'le denemesi proje sahibindedir.
+- [x] (6-3d-1) Tablonun altında yeni kayıt satırı: elli kaynak yalnız klavyeyle peş peşe girilir; izometrisi, çapı ve firması önceki satırdan gelir, numara bir artar; eksik ya da numarası dolu satır kaydolmaz ve kaybolmaz (karar 0024, "6-3d-1'in notları").
+- [ ] (6-3d-2) Olmayan izometri ve spool, satırdan çıkmadan yetkiliye sorularak açılır; telefonda yeni kayıt sayfası; zorunlu alanı sütunlarda olmayan tablolar.
 - [ ] Tablonun altına çok satır yapıştırarak toplu yeni kayıt açılır.
 - [ ] Seçili satırlarda bir alana toplu değer atanır; sütunda bul ve değiştir çalışır.
 - [ ] WPS ve PQR'da "Sahibi" boş gelir ve seçilmeden satır açılmaz; toplu eklemede bütün satırlara bir kez seçilebilir. Ana yüklenici seçilince "Bu belgeyi bütün taşeronlar görecek" yazar; var olan belgenin sahibi ana yükleniciye çevrilirken onay istenir (karar 0020 §3).

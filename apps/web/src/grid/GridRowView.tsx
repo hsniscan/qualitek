@@ -1,8 +1,9 @@
 import { memo, type CSSProperties, type ReactElement, type Ref } from 'react'
 import { cellUse } from './cell-use.ts'
 import { cellText, cellView, type CellContext } from './cell-value.ts'
+import { CheckIcon } from '../ui/icons.tsx'
 import { CellContent } from './CellContent.tsx'
-import { rowTop, type GridLayout, type PlacedColumn } from './layout.ts'
+import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { GridColumn, GridRow } from './types.ts'
 import type { Editing } from './use-editing.ts'
 import { TIP_ID, type CellOver, type GridWrites, type RowOver } from './writing.ts'
@@ -14,7 +15,8 @@ export interface GridRowViewProps {
   readonly record: GridRow | undefined
   /** Its place in the list, from 0. */
   readonly row: number
-  readonly rowHeight: number
+  /** Where it is drawn, in pixels. */
+  readonly top: number
   readonly firstColumn: number
   readonly endColumn: number
   /** The column of the active cell, which is drawn wherever the table is scrolled to; or none. */
@@ -113,7 +115,17 @@ function Cell(props: CellProps): ReactElement {
       ) : only === undefined ? (
         <MergedKey {...{ context, record, column, was }} />
       ) : (
-        (cover?.text ?? <CellContent t={t} view={parts[0] ?? { kind: 'empty' }} />)
+        <>
+          {isNumber && record.isNew === 'saved' && cover?.text === undefined ? (
+            <span className="grid-saved">
+              <CheckIcon />
+              <span className="visually-hidden">{t('grid_saved_row')} </span>
+            </span>
+          ) : null}
+          {cover?.isMissing === true
+            ? t('grid_required')
+            : (cover?.text ?? <CellContent t={t} view={parts[0] ?? { kind: 'empty' }} />)}
+        </>
       )}
       {own !== null && active && isRefused ? (
         <own.writes.CellTip
@@ -176,7 +188,7 @@ function Waiting({ context, layout, active, cellRef }: GridRowViewProps): ReactE
 }
 
 export const GridRowView = memo(function GridRowView(props: GridRowViewProps): ReactElement {
-  const { context, layout, record: read, row, rowHeight, active, cellRef, over } = props
+  const { context, layout, record: read, row, top, active, cellRef, over } = props
   const { writes, marksLocked, editing, waits } = props
   const record = over?.row ?? read
   const { columns, frozenCount, frozenWidth, scrollWidth } = layout
@@ -204,9 +216,10 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
       className={[
         'grid-row',
         ...(over?.isGone === true ? ['is-gone'] : []),
+        ...(record?.isNew === undefined ? [] : ['is-new']),
         ...(record === undefined ? ['is-coming'] : []),
       ].join(' ')}
-      style={{ top: rowTop(row, rowHeight), width: frozenWidth + scrollWidth }}
+      style={{ top, width: frozenWidth + scrollWidth }}
     >
       {record === undefined ? (
         <Waiting {...props} />

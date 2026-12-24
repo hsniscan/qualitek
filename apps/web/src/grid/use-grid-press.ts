@@ -2,6 +2,7 @@ import { useRef, type MouseEvent, type PointerEvent, type RefObject } from 'reac
 import { HEADING, type Cell } from './keys.ts'
 import { columnUnder, type GridLayout, type PlacedColumn } from './layout.ts'
 import { isInEditor, writeOpen } from './lead.ts'
+import { rowName } from './row-name.ts'
 import type { RowsSeen } from './row-store.ts'
 import type { GridColumn } from './types.ts'
 import { columnPlace, type ActiveCells } from './use-active-cell.ts'
@@ -73,8 +74,10 @@ export function useGridPress(options: GridPressOptions): GridPress {
     row === active?.row && column === active.column
   /** While it waits it is shown as theirs, though Enter or Tab has led them on to the ones after it. */
   const isLeft = editing.waits !== null && cells.edit?.onward != null
-  const recordAt = (row: number): string | null =>
-    (row === active?.row ? active.record : seen.rowAt(row))?.id ?? null
+  const recordAt = (row: number): string | null => {
+    const record = row === active?.row ? active.record : seen.rowAt(row)
+    return record === undefined ? null : rowName(record)
+  }
 
   const choose = (cell: Cell): void => {
     writeOpen()
@@ -91,9 +94,12 @@ export function useGridPress(options: GridPressOptions): GridPress {
   }
   /** The cell that was pressed, where it is by now; null: it is there no more. */
   const pressedNow = ({ row, record, list, path }: Press): Cell | null => {
-    const isOwn = record !== null && record === active?.record?.id
+    const isOwn =
+      record !== null && active?.record !== undefined && record === rowName(active.record)
     const place = isOwn ? active.row : record === null ? row : seen.placeOf(record)
-    if (place === null || (record === null && row !== HEADING && list !== seen.list)) return null
+    // A row of the list that is on its way is a place in that list alone, and none under it.
+    const isElsewhere = row !== HEADING && (list !== seen.list || row >= seen.listed)
+    if (place === null || (record === null && isElsewhere)) return null
     return { row: place, column: columnPlace(layout, columns, path) }
   }
   const choosePressed = (press: Press): void => {

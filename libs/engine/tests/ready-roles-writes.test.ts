@@ -83,6 +83,7 @@ describe('the weld log of the ready roles', () => {
       { path: 'rt_category', value: 'process' },
     ]
     expect(create).toEqual({
+      label: { tr: 'Weld', en: 'Weld' },
       carry: [
         { path: 'company' },
         {

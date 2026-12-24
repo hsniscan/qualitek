@@ -44,7 +44,9 @@ export function WriteScreen(props: WriteScreenProps): ReactElement {
     const stop = guardLeaving((go) => {
       const loose = looseRef.current
       // What only waits to be saved is saved wherever the person goes.
-      if (loose === null && (store?.seen().problems.length ?? 0) === 0) return false
+      const now = store?.seen()
+      const isLost = now !== undefined && now.problems.length + now.halfRows.size > 0
+      if (loose === null && !isLost) return false
       setLeaving({ go, loose })
       return true
     })
@@ -59,6 +61,7 @@ export function WriteScreen(props: WriteScreenProps): ReactElement {
   }
   const onLeave = (): void => {
     // What was to be looked up beside one of them is a problem of its own once that is dropped.
+    for (const record of store?.seen().halfRows ?? []) store?.discard(record)
     while (store !== null && store.seen().problems.length > 0)
       for (const { id } of store.seen().problems) store.drop(id)
     looseRef.current = null
@@ -80,15 +83,18 @@ export function WriteScreen(props: WriteScreenProps): ReactElement {
   }
   // With those that wait for one of them to be put right.
   const cells =
-    on?.said.seen.problems.reduce((sum, one) => sum + one.cells.length, on.said.seen.heldUp) ?? 0
+    on?.said.seen.problems
+      .filter(({ record }) => !on.said.seen.halfRows.has(record))
+      .reduce((sum, one) => sum + one.cells.length, on.said.seen.heldUp) ?? 0
+  const rows = on?.said.seen.halfRows.size ?? 0
   // The table keeps its place when what writing takes arrives: it is not drawn anew.
   return (
     <>
       {on === null ? null : <on.kit.WriteNotes {...on.said} />}
       {children}
-      {leaving === null ? null : on !== null && cells > 0 ? (
+      {leaving === null ? null : on !== null && cells + rows > 0 ? (
         <on.kit.LeavingTable
-          {...{ locale, onStay, onLeave }}
+          {...{ locale, rows, onStay, onLeave }}
           cells={cells + (leaving.loose === null ? 0 : 1)}
         />
       ) : leaving.loose === null ? null : (

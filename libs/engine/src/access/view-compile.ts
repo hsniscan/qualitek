@@ -81,6 +81,8 @@ export interface NewRowRule {
 export interface CompiledTable {
   readonly id: string
   readonly recordType: string
+  /** What one of its records is called. */
+  readonly recordLabel: Label
   readonly label: Label
   readonly edit: string
   /** The records have a key. No part of one can be hidden from a role (the validator refuses it). */
@@ -367,6 +369,7 @@ function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
   const table: CompiledTable = {
     id,
     recordType: type,
+    recordLabel: labelOf(get(get(ctx.definition, 'record_types'), type)),
     label: labelOf(view),
     edit: isString(edit) ? edit : 'none',
     hasNumber: (ctx.model.recordTypes.get(type)?.key.length ?? 0) > 0,

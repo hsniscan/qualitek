@@ -82,6 +82,55 @@
   opacity: 0.55;
 }
 
+/* ---- Rows that are typed under the list ---- */
+
+/* The words stay at the left while the table is moved sideways. */
+.grid-new-band {
+  position: absolute;
+  left: 0;
+  z-index: 1;
+  width: 100%;
+  border-block: var(--line);
+  background: var(--color-selected);
+}
+
+.grid-new-band p {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  max-width: 100cqi;
+  margin: 0;
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+  line-height: calc(var(--grid-row) - 2px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grid-new-band b {
+  margin-right: var(--space-2);
+  color: var(--color-accent);
+}
+
+/* Nobody has typed it: slanted, for grey alone is that of a cell that is closed. */
+.grid-cell.is-carried {
+  color: var(--color-text-2);
+  font-style: italic;
+}
+
+.grid-saved {
+  margin-right: var(--space-1);
+  color: var(--color-ok);
+}
+
+.grid-saved .icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+
 /* ---- The box of an open cell ---- */
 .grid-cell.is-open {
   overflow: visible;

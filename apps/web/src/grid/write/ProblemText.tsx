@@ -4,7 +4,7 @@ import { cellText, cellView } from '../cell-value.ts'
 import type { CellTipProps } from '../writing.ts'
 import { cellWrites } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
-import { problemCells, reasonOf } from './problem-lines.ts'
+import { notSaved, reasonOf } from './problem-lines.ts'
 
 interface ProblemTextProps extends CellTipProps {
   /** It stands in the sheet of the cell, beside the buttons. */
@@ -19,7 +19,10 @@ export function ProblemText(props: ProblemTextProps): ReactElement | null {
   const problem = writes.problemAt(record, column)
   if (problem === null) return null
   const { text, example } = reasonOf(writes, context, { record: record.id, column, cell: problem })
-  const stands = cellText(cellView(writes.known(record.id) ?? record, column, context), context)
+  const stands =
+    record.isNew === 'draft'
+      ? (writes.standsIn(record.id, column) ?? null)
+      : cellText(cellView(writes.known(record.id) ?? record, column, context), context)
   const isAsked = problem.state === 'asked'
   // The other questions say themselves what stands there. This one would hide that somebody has changed it.
   const isShared = problem.trouble?.asks === 'shares'
@@ -29,8 +32,12 @@ export function ProblemText(props: ProblemTextProps): ReactElement | null {
     <>
       <p className="cell-problem">{text}</p>
       {example === null ? null : <p>{example}</p>}
-      {isAsked ? <p>{cellsText(locale, 'decide', { n: problemCells(writes.seen()) })}</p> : null}
-      {isAsked && !isShared ? null : (
+      {isAsked ? (
+        <p>{cellsText(locale, 'decide', { button: notSaved(writes.seen(), locale) })}</p>
+      ) : null}
+      {problem.isOfRow === true ? (
+        <p>{cellsText(locale, 'row_waits')}</p>
+      ) : isAsked && !isShared ? null : (
         <p>
           {stands === null
             ? cellsText(locale, `stands_empty${way}`)

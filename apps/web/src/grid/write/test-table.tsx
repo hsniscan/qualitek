@@ -67,7 +67,17 @@ const FIELDS = [...Object.values(WRITE).map(({ field }) => field), 'felled', 'bi
 export interface Sent extends RecordChange {
   readonly record: string
 }
+/** A record that was opened, as it was asked for. */
+export interface Opened {
+  readonly id: string
+  readonly requestId: string
+  readonly values: Readonly<Record<string, unknown>>
+}
 export interface Woods {
+  /** What was asked to be opened, also what was refused. */
+  readonly opened: readonly Opened[]
+  /** The number of a tree that was opened, for `list` and `insertAbove`. */
+  readonly numberOf: (id: string) => number
   readonly writes: CellWrites
   readonly stores: WriteStores
   /** At the server, over the others. */
@@ -97,6 +107,15 @@ export interface Woods {
   answer: Partial<ApiError> | 'hold' | null
 }
 
+export interface KeptTrees {
+  readonly trees: Map<number, GridRow>
+  /** Of those that were opened, by their ids. */
+  readonly numbers: Map<string, number>
+}
+export const noTrees = (): KeptTrees => ({ trees: new Map(), numbers: new Map() })
+/** Nobody writes that often: something is sent again and again. */
+const MOST_SENT = 1_000
+
 export interface WoodsOptions extends OpenOptions {
   readonly locale?: 'tr' | 'en'
   /** Rows of which this person may write only these fields. */
@@ -114,12 +133,26 @@ export interface WoodsOptions extends OpenOptions {
   readonly applied?: (changes: object, before: GridRow['values']) => GridRow['values']
   /** Undefined: it is written. */
   readonly refuses?: (changes: object, before: GridRow['values']) => Partial<ApiError> | undefined
+  /** The same of a record that is opened. */
+  readonly refusesNew?: (values: Opened['values'], id: string) => Partial<ApiError> | undefined
+  /** The filter of the table, where it leaves one value. */
+  readonly given?: Readonly<Record<string, unknown>>
+  /** A question of names waits for what is returned. */
+  readonly beforeNames?: () => Promise<void>
+  /** Told before each answer to an opening: it waits for what is returned. */
+  readonly beforeNew?: () => Promise<void>
+  /** The tab of another page that was there before. */
+  readonly tab?: { readonly storage: Storage; readonly locks: ReturnType<typeof createLocks> }
+  /** What the server has by the time of another page. */
+  readonly kept?: KeptTrees
 }
 
 let open: Woods | null = null
 afterEach(() => {
+  const sent = (open?.sent.length ?? 0) + (open?.opened.length ?? 0)
   open?.stores.stop()
   open = null
+  if (sent > MOST_SENT) throw new Error('it would be sent for ever')
 })
 
 export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
@@ -131,7 +164,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     ...FIELDS,
   ]
   const CAN = { delete: true, assign: true, writable: fields }
-  const server = new Map<number, GridRow>()
+  const { trees: server, numbers } = options.kept ?? noTrees()
   const at = (n: number): GridRow => {
     const kept = server.get(n) ?? tree(n, values(n))
     server.set(n, kept)
@@ -144,11 +177,43 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     return now
   }
   const sent: Sent[] = []
+  const opened: Opened[] = []
+  const numberOf = (id: string): number =>
+    numbers.get(id) ?? Number(id.startsWith('tree-') ? id.slice('tree-'.length) : NaN)
+  const failed = (error: Partial<ApiError>): ApiResult<WroteRecord> => ({
+    ok: false,
+    error: { code: 'internal_error', fields: [], retryAfterSeconds: null, ...error },
+  })
+  /** Answered no more: the test would never end, and `afterEach` says why. */
+  const isEndless = (): boolean => sent.length + opened.length > MOST_SENT
+  const createRecord: RecordsClient['createRecord'] = async (_project, _type, asked) => {
+    const { id, requestId } = asked
+    const values = asked.values as Opened['values']
+    opened.push({ id, requestId, values })
+    if (isEndless()) return new Promise(() => undefined)
+    await options.beforeNew?.()
+    if (woods.answer === 'hold') return new Promise(() => undefined)
+    if (woods.answer !== null) return failed(woods.answer)
+    // The same request once more has the same answer.
+    const refused = numbers.has(id) ? undefined : options.refusesNew?.(values, id)
+    if (refused !== undefined) return failed(refused)
+    if (!numbers.has(id)) {
+      const n = 100_000 + numbers.size
+      numbers.set(id, n)
+      const own = { ...tree(n, applied(values, {})), id, key: String(values['tree_no']) }
+      server.set(n, own)
+    }
+    return {
+      ok: true,
+      data: { operationId: requestId, record: at(numberOf(id)), warnings: [] },
+    } as unknown as ApiResult<WroteRecord>
+  }
   const updateRecord: RecordsClient['updateRecord'] = (_project, _type, record, asked) => {
     sent.push({ ...asked, record })
-    const n = Number(record.slice('tree-'.length))
+    const n = numberOf(record)
+    if (Number.isNaN(n)) return Promise.resolve(failed({ code: 'not_found' }))
     const { answer } = woods
-    if (answer === 'hold') return new Promise(() => undefined)
+    if (answer === 'hold' || isEndless()) return new Promise(() => undefined)
     if (answer !== null)
       return Promise.resolve({
         ok: false,
@@ -180,12 +245,13 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   })
   const stores = createWriteStores({
     ...{ clock, person: 'person-1', page: page as never, channel: undefined },
-    client: { updateRecord, createRecord: () => Promise.reject(new Error('not here')), ...names },
-    tab: { storage: createStorage(), locks: createLocks(), newId },
+    client: { updateRecord, createRecord, ...names },
+    tab: { ...(options.tab ?? { storage: createStorage(), locks: createLocks() }), newId },
   })
   const { columns, lists } = view
   const writes = writeKit.createCellWrites({
     ...{ columns, store: stores.of('project-1'), parts: writeKit.parts },
+    ...{ newId, create: view.create },
     context: { t: translator(locale), locale, lists },
     view: {
       ...{ id: view.id, type: 'tree', columns: columns.map(({ path }) => path) },
@@ -205,11 +271,12 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     total,
     at: (row) => at(order(row)),
     length: () => options.length?.() ?? total,
+    ...(options.count === undefined ? {} : { count: options.count }),
     isDown: () => options.isDown?.() === true,
   })
   let source = { ...rows, writes: tap }
   const woods: Woods = {
-    ...{ writes, stores, sent, clock },
+    ...{ writes, stores, sent, clock, opened, numberOf },
     insertAbove: (n) => {
       const before = order
       order = (row) => (row === 0 ? n : before(row - 1))
@@ -252,7 +319,13 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     ...options,
     // Every column is drawn, so that each can be found by its heading.
     ...{ view, total, at, room: { width: 4_000 } },
-    panel: { ...(kitLater ? { isWriteComing: true } : { writes }), ...panel },
+    panel: {
+      ...(view.create === undefined
+        ? {}
+        : { newRow: { name: 'Ağaç', given: options.given ?? {} } }),
+      ...(kitLater ? { isWriteComing: true } : { writes }),
+      ...panel,
+    },
   })
   grid.show(source)
   await act(() => rows.answer())

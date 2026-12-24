@@ -1,0 +1,310 @@
+import { columnUse } from '../cell-use.ts'
+import type { CellContext } from '../cell-value.ts'
+import type { GridColumn, GridCreate, GridRow } from '../types.ts'
+import type { AddedRow } from '../writing.ts'
+import { drawnName, isNamed, lookupOf, namesAt } from './cell-names.ts'
+import type { CellRule } from './cell-rule.ts'
+import { plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
+import { editText } from './edit-text.ts'
+import { nextNumber } from './next-number.ts'
+import type { PendingCell } from './pending.ts'
+import { readCell, type CellValue } from './read-cell.ts'
+import type { WriteStore } from './write-store.ts'
+import type { WriteView } from './write-state.ts'
+import type { NewRowSeen, WritesSeen } from './writes-seen.ts'
+
+// The rows under a table (decision 0024, section 5): which there are, and what another one begins with. What the
+// definition says of it comes with the table; no type of record, field or package is known here.
+
+/** One value for a column, as a filter of the table has it. */
+export type GivenValues = Readonly<Record<string, unknown>>
+
+export interface NewRowsOptions {
+  readonly store: WriteStore
+  readonly view: WriteView
+  readonly columns: readonly GridColumn[]
+  readonly context: CellContext
+  readonly create: GridCreate | undefined
+  readonly spotOf: (column: GridColumn) => CellSpot | null
+  readonly ruleOf: (column: GridColumn) => CellRule
+  readonly newId: () => string
+  /** What stands for a record of which nobody knows what it is called. */
+  readonly unnamed: string
+}
+
+export interface NewRows {
+  /** In their order. A record that was opened before `since` is in the list. The same objects while nothing changes. */
+  readonly rows: (since: number) => readonly GridRow[]
+  /**
+   * Another one under these, with what comes along from the last of them; the last itself when nothing was typed into
+   * it yet. `given`: the button was pressed, in a table that shows only these. Null: this person adds none.
+   */
+  readonly add: (
+    shown: readonly GridRow[],
+    given: GivenValues | null,
+  ) => (AddedRow & { readonly isAnother: boolean }) | null
+  /** The cell people know the record by. */
+  readonly isNumber: (column: GridColumn) => boolean
+}
+
+type Cell = Omit<PendingCell, 'bases'>
+interface Begun {
+  readonly cells: ReadonlyMap<string, Cell>
+  readonly waits: ReadonlyMap<string, Cell>
+}
+const NOTHING: Begun = { cells: new Map(), waits: new Map() }
+
+const isUsed = (value: unknown): boolean => plainOf(value) !== ''
+
+export function newRowsOf(options: NewRowsOptions): NewRows {
+  const { store, view, columns, context, create, spotOf, ruleOf, newId, unnamed } = options
+  const { locale } = context
+  const byPath = new Map(columns.map((column) => [column.path, column]))
+  const isLocked = (path: string): boolean =>
+    create?.preset.some((one) => one.path === path && one.locked === true) === true
+  /** What this person types into a new row. */
+  const typed = columns.filter(
+    ({ path, write }) => write !== undefined && write.only !== 'update' && !isLocked(path),
+  )
+  const numbered =
+    typed.find(({ path }) => path === create?.next) ??
+    typed.findLast(({ write }) => write?.key === true && write.link !== true)
+  const number = numbered === undefined ? null : spotOf(numbered)
+  const spotsOf = (some: readonly GridColumn[]): readonly CellSpot[] => [
+    ...new Map(
+      some.flatMap((column) => {
+        const spot = spotOf(column)
+        return spot === null ? [] : [[spotKey(spot), spot] as const]
+      }),
+    ).values(),
+  ]
+  const needs = spotsOf(typed.filter(({ write }) => write?.required === true))
+  const writable = [...new Set(typed.flatMap(({ write }) => write?.field ?? []))]
+
+  /** A value that nobody has typed. Of a linked record its name is shown, and never kept with the text. */
+  function cellOf(
+    column: GridColumn,
+    spot: CellSpot,
+    value: CellValue,
+    { name, on }: { readonly name?: string | undefined; readonly on?: string | undefined } = {},
+  ): Cell {
+    const along = { isCarried: true, ...(on === undefined ? {} : { on }) } as const
+    if (!isNamed(column))
+      return { spot, text: editText(value, ruleOf(column), locale), value, ...along }
+    const look = {
+      ...lookupOf(column, [{ text: '', id: typeof value === 'string' ? value : '' }]),
+      isChosen: true,
+    } as const
+    return { spot, text: '', value, look, ...(name === undefined ? {} : { shown: name }), ...along }
+  }
+
+  /** What stands in a cell of a new row; 'wrong': something that is not to come along, nor what hangs on it. */
+  function along(
+    seen: WritesSeen,
+    row: GridRow,
+    column: GridColumn,
+    on?: string,
+  ): Cell | null | 'wrong' {
+    const spot = spotOf(column)
+    if (spot === null || (spot.link === true && spot.many === true)) return null
+    const cell = seen.cellAt(row.id, spot)
+    if (cell?.state === 'refused' || cell?.state === 'asked') return 'wrong'
+    if (cell !== undefined) {
+      const { value, text, look, shown, isChosen } = cell
+      if (value === undefined)
+        return look === undefined
+          ? null
+          : { spot, text, look, isCarried: true, ...(on === undefined ? {} : { on }) }
+      if (value === null || !isUsed(value)) return null
+      return cellOf(column, spot, value, {
+        on,
+        name: shown ?? (isChosen === true ? undefined : text),
+      })
+    }
+    if (row.isNew === 'draft') return null
+    if (isNamed(column)) {
+      const [one] = namesAt(row.values, spot)
+      return one === undefined || one.id === ''
+        ? null
+        : cellOf(column, spot, one.id, { on, name: one.name })
+    }
+    const value = valueAt(row.values, spot)
+    return isUsed(value) ? cellOf(column, spot, value as CellValue, { on }) : null
+  }
+
+  const withCell = (begun: Begun, cell: Cell): Begun => {
+    const key = spotKey(cell.spot)
+    const isKnown = cell.value !== undefined
+    return {
+      cells: isKnown ? new Map([...begun.cells, [key, cell]]) : begun.cells,
+      waits: isKnown ? begun.waits : new Map([...begun.waits, [key, cell]]),
+    }
+  }
+
+  function carried(seen: WritesSeen, row: GridRow): Begun {
+    return (create?.carry ?? []).reduce((begun, { path, with: others = [] }) => {
+      const column = typed.find((one) => one.path === path)
+      const spot = column === undefined ? null : spotOf(column)
+      if (column === undefined || spot === null) return begun
+      const ground = along(seen, row, column)
+      if (ground === 'wrong') return begun
+      return others.reduce(
+        (all, other) => {
+          const beside = typed.find((one) => one.path === other)
+          const cell = beside === undefined ? null : along(seen, row, beside, spotKey(spot))
+          return cell === null || cell === 'wrong' ? all : withCell(all, cell)
+        },
+        ground === null ? begun : withCell(begun, ground),
+      )
+    }, NOTHING)
+  }
+
+  /** Only these are shown: another record in the cell than the one that came along, and what hangs on that goes. */
+  const givenTo = (begun: Begun, given: GivenValues): Begun =>
+    Object.entries(given).reduce((all, [path, value]) => {
+      const column = typed.find((one) => one.path === path)
+      const spot = column === undefined ? null : spotOf(column)
+      if (column === undefined || spot === null || !isUsed(value)) return all
+      const key = spotKey(spot)
+      if (plainOf(all.cells.get(key)?.value) === plainOf(value)) return all
+      const stays = ([at, { on }]: readonly [string, Cell]): boolean => at !== key && on !== key
+      return withCell(
+        {
+          cells: new Map([...all.cells].filter(stays)),
+          waits: new Map([...all.waits].filter(stays)),
+        },
+        cellOf(column, spot, value as CellValue),
+      )
+    }, begun)
+
+  /** What the server would write by itself: shown, so that nobody looks for it. */
+  const preset = (begun: Begun): Begun =>
+    (create?.preset ?? []).reduce((all, { path, value, locked = false }) => {
+      const column = byPath.get(path)
+      if (column === undefined || !isUsed(value)) return all
+      const spot = spotOf(column) ?? { field: path }
+      const key = spotKey(spot)
+      if (!locked && (all.cells.has(key) || all.waits.has(key))) return all
+      const cell = cellOf(column, spot, value as CellValue)
+      return withCell(all, locked ? { ...cell, isFixed: true } : cell)
+    }, begun)
+
+  function counted(begun: Begun, seen: WritesSeen, row: GridRow): Begun {
+    const column = typed.find(({ path }) => path === create?.next)
+    if (column === undefined || number === null) return begun
+    const cell = seen.cellAt(row.id, number)
+    const value = cell === undefined ? valueAt(row.values, number) : cell.value
+    const text = typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+    const next = nextNumber(text)
+    if (next === null) return begun
+    const read = readCell(next, ruleOf(column), { locale, today: '' })
+    return read.kind === 'value' && read.value !== null
+      ? withCell(begun, cellOf(column, number, read.value))
+      : begun
+  }
+
+  const drafts = new Map<string, GridRow>()
+  const draftRow = (record: string): GridRow => {
+    const found = drafts.get(record) ?? {
+      ...{ id: record, version: 0, key: '', values: {}, closed: [], isNew: 'draft' as const },
+      can: { delete: false, assign: false, writable },
+    }
+    drafts.set(record, found)
+    return found
+  }
+  /** A record this person has opened and does not see: as they have typed it. */
+  const unseen = ({ record, cells }: NewRowSeen): GridRow => ({
+    ...{ id: record, version: 0, key: '', closed: [], isNew: 'saved' },
+    values: cells.reduce((all, cell) => {
+      const column = columns.find(
+        (one) => spotKey(spotOf(one) ?? { field: '' }) === spotKey(cell.spot),
+      )
+      const { spot, text, value = null, shown } = cell
+      const isName = column !== undefined && isNamed(column)
+      const named = { text, value, ...(shown === undefined ? {} : { shown }) }
+      return withValueAt(all, spot, isName ? drawnName(spot, named, unnamed) : value)
+    }, {}),
+  })
+  const records = new WeakMap<object, GridRow>()
+  function rowOf(one: NewRowSeen): GridRow {
+    if (one.openedAt === null) return draftRow(one.record)
+    const from = one.row ?? one.cells
+    const found =
+      records.get(from) ??
+      (one.row === null
+        ? unseen(one)
+        : {
+            ...{ id: one.row.id, version: one.row.version, key: one.row.key ?? '' },
+            ...{ values: one.row.values, closed: one.row.closed, isNew: 'saved' as const },
+            ...(one.row.can === undefined ? {} : { can: one.row.can }),
+          })
+    records.set(from, found)
+    return found
+  }
+
+  let last: readonly GridRow[] = []
+  const rows = (since: number): readonly GridRow[] => {
+    const now = store
+      .seen()
+      .newRows.filter(
+        (one) => one.view === view.id && (one.openedAt === null || one.openedAt > since),
+      )
+      .map(rowOf)
+    if (now.length !== last.length || now.some((row, at) => row !== last[at])) last = now
+    return last
+  }
+
+  /**
+   * Where typing begins: the first part of the number that is not there, or else the last of them. What the row before
+   * did without is passed over: a weld may have no spool.
+   */
+  function pathIn(
+    row: GridRow,
+    isFirst: boolean,
+    isEmpty: (spot: CellSpot) => boolean,
+  ): string | null {
+    const open = columns.filter((column) => columnUse(row, column) === 'open')
+    const found =
+      open.find((column) => {
+        const { key, required = false } = column.write ?? {}
+        const spot = key === true && (isFirst || required) ? spotOf(column) : null
+        return spot !== null && isEmpty(spot)
+      }) ??
+      open.find((column) => column === numbered) ??
+      open[0]
+    return found?.path ?? null
+  }
+
+  const add: NewRows['add'] = (shown, given) => {
+    if (create === undefined) return null
+    const seen = store.seen()
+    const before = shown.at(-1)
+    const known = seen.newRows.find(({ record }) => record === before?.id)
+    if (before !== undefined && known?.openedAt === null && !known.isBegun) {
+      const path = pathIn(before, shown.length === 1, (spot) => {
+        const cell = seen.cellAt(before.id, spot)
+        return cell === undefined || (cell.value !== undefined && !isUsed(cell.value))
+      })
+      return path === null ? null : { row: before, path, isAnother: false }
+    }
+    const from = before === undefined ? NOTHING : counted(carried(seen, before), seen, before)
+    const row = preset(given === null ? from : givenTo(from, given))
+    const record = newId()
+    const place = Math.max(0, ...seen.newRows.map((one) => one.place)) + 1
+    const next = draftRow(record)
+    const path = pathIn(next, before === undefined, (spot) => {
+      const key = spotKey(spot)
+      return !row.waits.has(key) && !isUsed(row.cells.get(key)?.value)
+    })
+    if (path === null) return null
+    store.begin(
+      { view, record },
+      {
+        ...{ cells: [...row.cells.values()], waits: [...row.waits.values()] },
+        info: { place, needs, number },
+      },
+    )
+    return { row: next, path, isAnother: true }
+  }
+  return { rows, add, isNumber: (column) => column === numbered }
+}

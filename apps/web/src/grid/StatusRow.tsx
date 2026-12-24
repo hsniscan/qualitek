@@ -35,10 +35,15 @@ export const keepFocus = (event: MouseEvent): void => {
   event.preventDefault()
 }
 
-function countText({ t, locale }: CellContext, { counted, total, stale }: RowsSeen): string {
+/** With those that were opened under the list since it was read. */
+function countText({ t, locale }: CellContext, { inList, newRows }: RowsSeen): string {
+  const { counted, total, stale } = inList
+  const saved = newRows.filter(({ isNew }) => isNew === 'saved').length
   if (stale || counted === null) return t('grid_counting')
   if (counted === false) return t('grid_count_failed')
-  return t('grid_count', { n: total.toLocaleString(locale) })
+  const n = (total + saved).toLocaleString(locale)
+  if (saved === 0) return t('grid_count', { n })
+  return t('grid_count_new', { n, new: saved.toLocaleString(locale) })
 }
 
 function failureKey({ failed, old }: RowsSeen): MessageKey {

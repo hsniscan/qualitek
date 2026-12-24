@@ -8,6 +8,8 @@ export const cellsTr = {
   saved: 'Kaydedildi {time}',
   offline: 'Bağlantı yok: {n} hücre bekliyor, gelince kendiliğinden kaydedilir',
   not_saved: '{n} hücre kaydedilmedi',
+  rows_not_saved: '{rows} satır kaydedilmedi',
+  rows_and_cells_not_saved: '{rows} satır ve {n} hücre kaydedilmedi',
   said_not_saved: 'Kaydedilmedi. {column}: {reason}',
   said_not_saved_only: 'Kaydedilmedi. {reason}',
 
@@ -27,7 +29,7 @@ export const cellsTr = {
   stands_empty_touch: 'Hücre boş duruyor. Yazdığınızı silmek için hücreyi açıp “Vazgeç” deyin.',
   stands_sheet: 'Eski değer duruyor: {value}. “Vazgeç” ona döner.',
   stands_empty_sheet: 'Hücre boş duruyor. “Vazgeç” yazdığınızı siler.',
-  decide: 'Karar vermek için tablonun altında “{n} hücre kaydedilmedi” yazan düğmeye basın.',
+  decide: 'Karar vermek için tablonun altında “{button}” yazan düğmeye basın.',
 
   held_up: '{n} hücre, bağlı olduğu hücre düzeltilince kaydedilecek',
   waits_for: '{ground} belli olunca aranacak.',
@@ -102,6 +104,16 @@ export const cellsTr = {
   wait: 'Bekle',
   leave_and_go: 'Bırak ve çık',
 
+  new_rows: 'Yeni satırlar',
+  new_rows_how:
+    'Satırdan çıkınca kaydolur. Eğik yazılanlar önceki satırdan geldi, üstüne yazabilirsiniz.',
+  new_row: 'Yeni satır {number}',
+  row_waits: 'Bu satır henüz kaydedilmedi. Düzeltin ya da satırdan vazgeçin.',
+  discard_row: 'Satırdan vazgeç',
+  taken_by: 'Bu numara kullanılıyor: {key}.',
+  go_taken: 'O kayda git',
+  leaving_rows_text: 'Tablodan ayrılırsanız kaydedilmeyen satırlar ve yazdıklarınız silinir.',
+
   unsaved_in: '{project}: kaydedilmemiş {n} hücre var.',
   project_unnamed: 'Artık açamadığınız bir proje',
   project_unread: 'Bir proje',
@@ -115,6 +127,8 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   saved: 'Saved {time}',
   offline: 'No connection. Cells waiting: {n}. They are saved by themselves once there is one',
   not_saved: 'Cells not saved: {n}',
+  rows_not_saved: 'Rows not saved: {rows}',
+  rows_and_cells_not_saved: 'Not saved, rows: {rows}, cells: {n}',
   said_not_saved: 'Not saved. {column}: {reason}',
   said_not_saved_only: 'Not saved. {reason}',
 
@@ -136,7 +150,7 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
     'The cell is still empty. To remove what you typed open the cell and tap “Discard”.',
   stands_sheet: 'The old value still stands: {value}. “Discard” goes back to it.',
   stands_empty_sheet: 'The cell is still empty. “Discard” removes what you typed.',
-  decide: 'To decide, press the button “Cells not saved: {n}” under the table.',
+  decide: 'To decide, press the button “{button}” under the table.',
 
   held_up: 'Cells that are saved once the cell they depend on is corrected: {n}',
   waits_for: 'Looked up once the {ground} is known.',
@@ -211,6 +225,17 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   signing_out_elsewhere: 'In another tab: {n}.',
   wait: 'Wait',
   leave_and_go: 'Discard and sign out',
+
+  new_rows: 'New rows',
+  new_rows_how:
+    'A row is saved when you leave it. What is in italics came from the row before; you can write over it.',
+  new_row: 'New row {number}',
+  row_waits: 'This row is not saved yet. Correct it, or discard the row.',
+  discard_row: 'Discard the row',
+  taken_by: 'This number is in use: {key}.',
+  go_taken: 'Go to that record',
+  leaving_rows_text:
+    'If you leave the table, the rows that are not saved and what you typed are lost.',
 
   unsaved_in: '{project}: cells not saved: {n}.',
   project_unnamed: 'A project you can no longer open',
