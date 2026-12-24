@@ -1,4 +1,12 @@
-import type { GridColumn, GridRow, GridView, Label, RowSource } from '../../src/grid/types.ts'
+import type {
+  CellWrite,
+  GridColumn,
+  GridRow,
+  GridView,
+  Label,
+  RowSource,
+  RowWrites,
+} from '../../src/grid/types.ts'
 
 // The rows of the trial page (page.tsx). All of it is made up and worked out from the number of the
 // row, so that every run sees the same: no name here belongs to a company, a person or a site.
@@ -84,7 +92,36 @@ const methods = (folded: boolean, later: boolean): readonly GridColumn[] =>
     ]
   })
 
-export const viewOf = (folded: boolean, later: boolean): GridView => ({
+/** What somebody types into: the flat columns that are no numbers of other records, and those of the sides. */
+const LOCKED: ReadonlySet<string> = new Set(['iso.revision', 'noi_no', 'test_package.test_date'])
+function writeOf({ path, type, top }: GridColumn): CellWrite | undefined {
+  if (LOCKED.has(path) || top?.id.startsWith('ndt.') === true) return undefined
+  if (type === 'link' || type === 'party') return { field: path, link: true, required: false }
+  const [item = '', field] = path.split('.')
+  if (top?.id.startsWith('sides.') === true)
+    return { field: `sides.${field ?? ''}`, item, required: false }
+  if (path.includes('[')) return { field: 'welders', link: true, required: false }
+  const more = path === 'weld_no' ? { key: true as const, max: 40 } : {}
+  return { field: path, required: path === 'weld_no', ...more, ...LIMITS[type] }
+}
+const LIMITS: Readonly<Partial<Record<string, Partial<CellWrite>>>> = {
+  number: { decimals: 3, min: 0 },
+}
+const written = (column: GridColumn): GridColumn => {
+  const write = writeOf(column)
+  return write === undefined ? column : { ...column, write }
+}
+const everyField = (columns: readonly GridColumn[]): readonly string[] => [
+  ...new Set(columns.flatMap(({ write }) => write?.field ?? [])),
+]
+
+/** `isWritten`: with what this person may type into. */
+export function viewOf(folded: boolean, later: boolean, isWritten = false): GridView {
+  const view = trialView(folded, later)
+  return isWritten ? { ...view, columns: view.columns.map(written) } : view
+}
+
+const trialView = (folded: boolean, later: boolean): GridView => ({
   id: 'trial',
   label: both('Weld log'),
   lists: {
@@ -236,7 +273,22 @@ export interface Answers {
   readonly total: number
   /** How long the made-up server takes. */
   readonly delay: number
+  /** Whoever writes in the rows. */
+  readonly writes?: RowWrites
 }
+
+/** What was written, by record: the made-up server keeps it until the page is loaded again. */
+const kept = new Map<string, Pick<GridRow, 'version' | 'values'>>()
+export const keep = (id: string, next: Pick<GridRow, 'version' | 'values'>): void => {
+  kept.set(id, next)
+}
+const CAN = {
+  ...{ delete: true, assign: true },
+  writable: everyField(trialView(false, false).columns.map(written)),
+}
+export const now = (row: GridRow): GridRow => ({ ...row, can: CAN, ...kept.get(row.id) })
+/** The row a made-up id says. */
+export const rowNamed = (id: string): GridRow => now(rowOf(Number(id.slice(-12))))
 
 /** What was asked, for the measurements. */
 export const asked: { offset: number; at: number }[] = []
@@ -246,10 +298,11 @@ export const addRow = (): void => {
   added.rows += 1
 }
 
-export function sourceOf({ total, delay }: Answers): RowSource {
+export function sourceOf({ total, delay, writes }: Answers): RowSource {
   const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-  const at = (row: number): GridRow => rowOf(row < added.rows ? total + row : row - added.rows)
+  const at = (row: number): GridRow => now(rowOf(row < added.rows ? total + row : row - added.rows))
   return {
+    ...(writes === undefined ? {} : { writes }),
     rows: async ({ offset, limit }) => {
       asked.push({ offset, at: performance.now() })
       await wait(delay)

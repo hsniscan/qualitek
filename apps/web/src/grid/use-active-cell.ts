@@ -3,6 +3,7 @@ import { HEADING, type Cell } from './keys.ts'
 import type { GridLayout } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
 import type { GridColumn, GridRow } from './types.ts'
+import type { EditStart } from './writing.ts'
 
 // The cell the person stands on. It belongs to a record, not to a place: rows come in between and
 // change places, and what is typed must never land in another record (decision 0021, section 1).
@@ -17,6 +18,8 @@ interface Held {
   readonly move: number
   /** Somebody asked for this column: it comes to stand beside the frozen ones. */
   readonly first: boolean
+  /** It is open, or is to be once its row has arrived. */
+  readonly edit: EditStart | null
 }
 
 export interface ActiveCell extends Cell {
@@ -24,13 +27,17 @@ export interface ActiveCell extends Cell {
   readonly record: GridRow | undefined
   readonly move: number
   readonly first: boolean
+  readonly edit: EditStart | null
 }
 
 export interface ActiveCells {
   readonly active: ActiveCell | null
   /** The record is no longer in its place, nor in any other that was read: where it was. */
   readonly gone: Cell | null
-  readonly goTo: (row: number, column: string, first: boolean) => void
+  /** With `edit` the cell is opened there. */
+  readonly goTo: (row: number, column: string, first: boolean, edit?: EditStart | null) => void
+  /** Opens the cell they stand on, or closes it. */
+  readonly setEdit: (edit: EditStart | null) => void
 }
 
 /** The column by its path; when its group was folded over it, what is left of the group. */
@@ -61,14 +68,15 @@ export function useActiveCell(
 
   const found = useMemo((): Pick<ActiveCells, 'active' | 'gone'> => {
     if (held === null) return { active: null, gone: null }
-    const { record, move, first } = held
+    const { record, move, first, edit } = held
+    const said = { move, first, edit }
     const column = columnPlace(layout, all, held.column)
     if (record === null)
-      return { active: { row: held.row, column, record: undefined, move, first }, gone: null }
+      return { active: { row: held.row, column, record: undefined, ...said }, gone: null }
     const place = seen.placeOf(record.id)
     if (place !== null) {
       const now = seen.rowAt(place) ?? record
-      return { active: { row: place, column, record: now, move, first }, gone: null }
+      return { active: { row: place, column, record: now, ...said }, gone: null }
     }
     // Its page was let go: it is where it was. Somebody else in that place, or an end before it,
     // means that it has left.
@@ -76,7 +84,7 @@ export function useActiveCell(
     if (isPastEnd || seen.rowAt(held.row) !== undefined) {
       return { active: null, gone: { row: held.row, column } }
     }
-    return { active: { row: held.row, column, record, move, first }, gone: null }
+    return { active: { row: held.row, column, record, ...said }, gone: null }
   }, [held, layout, all, seen])
 
   // Remembered, so that it is still known once the page is let go.
@@ -90,15 +98,18 @@ export function useActiveCell(
   }
 
   const goTo = useCallback(
-    (row: number, column: string, first: boolean) => {
+    (row: number, column: string, first: boolean, edit: EditStart | null = null) => {
       setHeld((last) => {
         // Along its own row the record stays known, also when its page was let go long ago.
         const same = last?.row === row ? last.record : null
         const record = row === HEADING ? null : (seen.rowAt(row) ?? same)
-        return { row, column, record, first, move: (last?.move ?? 0) + 1 }
+        return { row, column, record, first, edit, move: (last?.move ?? 0) + 1 }
       })
     },
     [seen],
   )
-  return { ...found, goTo }
+  const setEdit = useCallback((edit: EditStart | null) => {
+    setHeld((last) => (last === null || last.edit === edit ? last : { ...last, edit }))
+  }, [])
+  return { ...found, goTo, setEdit }
 }

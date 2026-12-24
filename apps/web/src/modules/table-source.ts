@@ -3,7 +3,7 @@ import type { ListedRecord, RecordsClient } from '../api/records-client.ts'
 import type { TableView } from '../api/views-client.ts'
 import { filterOf, type SortChoice, type TableQuery } from '../grid/filters/query.ts'
 import type { AskOptions } from '../grid/filters/types.ts'
-import type { GridRow, RowSource } from '../grid/types.ts'
+import type { GridRow, RowSource, RowWrites } from '../grid/types.ts'
 import { filterFields } from './kept-query.ts'
 import { askPatiently } from './patience.ts'
 import { createLane } from './request-lane.ts'
@@ -43,6 +43,7 @@ export interface TableReaderOptions {
   readonly onRows: () => void
   /** The rights or the definition have changed: nothing that was read may stay (decision 0021, section 3). */
   readonly onOutdated: () => void
+  readonly writes?: RowWrites
 }
 
 export interface TableReader {
@@ -51,9 +52,10 @@ export interface TableReader {
   readonly options: AskOptions
 }
 
-const rowOf = ({ id, version, key, values, closed, oldKey }: ListedRecord): GridRow => ({
+const rowOf = ({ id, version, key, values, closed, can, oldKey }: ListedRecord): GridRow => ({
   ...{ id, version, values, closed },
   key: key ?? '',
+  ...(can === undefined ? {} : { can }),
   ...(oldKey === undefined ? {} : { oldKey }),
 })
 
@@ -62,7 +64,7 @@ const never = <T>(): Promise<T> => new Promise(() => undefined)
 
 /** Reads what a table shows from the server. */
 export function tableReader(options: TableReaderOptions): TableReader {
-  const { records, projectId, view, isOpen, onRows, onOutdated } = options
+  const { records, projectId, view, isOpen, onRows, onOutdated, writes } = options
   const { id, recordType, stamp } = view
   const columns = view.columns.map(({ path }) => path)
   const fields = filterFields(view)
@@ -103,6 +105,7 @@ export function tableReader(options: TableReaderOptions): TableReader {
       desc,
     }))
     return {
+      ...(writes === undefined ? {} : { writes }),
       rows: async ({ offset, limit }) => {
         start()
         const page = { ...asked, columns, sort, offset, limit }

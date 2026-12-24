@@ -278,12 +278,34 @@ function writeHistory(location: string, replace: boolean): void {
   else window.history.pushState(null, '', location)
 }
 
+/** Whether a page is not left yet; `go` leaves it after all. */
+export type LeavingGuard = (go: () => void) => boolean
+let guard: LeavingGuard | null = null
+
+/**
+ * Asks a page before a link in the program leads away from it. Not before the back button, whose step the
+ * browser has already made, and not when the address moves on by itself.
+ */
+export function guardLeaving(asked: LeavingGuard): () => void {
+  guard = asked
+  return () => {
+    if (guard === asked) guard = null
+  }
+}
+
 /**
  * Moves the address. A browser refuses some addresses (another origin: SecurityError); then the
  * page goes home instead of throwing inside an effect and blanking the app.
  */
 export function navigate(location: string, { replace = false } = {}): void {
   if (currentLocation() === location) return
+  const go = (): void => {
+    move(location, replace)
+  }
+  if (replace || guard === null || !guard(go)) go()
+}
+
+function move(location: string, replace: boolean): void {
   window.dispatchEvent(new Event(LEAVING_EVENT))
   try {
     writeHistory(location, replace)

@@ -1,0 +1,232 @@
+import { act } from 'react'
+import { afterEach } from 'vitest'
+import type { ApiError, ApiResult } from '../../api/contract.ts'
+import type { RecordChange, RecordsClient, WroteRecord } from '../../api/records-client.ts'
+import { translator } from '../../messages.ts'
+import { createRowTap } from '../../modules/row-tap.ts'
+import { fakeRows, tree, TREES } from '../../test/grid-fixtures.ts'
+import { openGrid, query, type OpenOptions } from '../test-support.tsx'
+import type { CellWrite, GridColumn, GridRow, GridView } from '../types.ts'
+import { spotOf, type CellWrites } from './cell-writes.ts'
+import { writeKit } from './kit.ts'
+import { createClock, createLocks, createStorage, newId, type TestClock } from './test-writes.ts'
+import { createWriteStores, type WriteStores } from './write-stores.ts'
+
+// The table of the trees with somebody who writes in it, and a server that keeps what is written until it
+// is told to do something else.
+
+const WRITE: Readonly<Record<string, CellWrite>> = {
+  tree_no: { field: 'tree_no', required: true, max: 10, key: true },
+  owner: { field: 'owner', required: false, link: true },
+  species: { field: 'species', required: false },
+  height: { field: 'height', required: false, decimals: 2, min: 0, max: 200 },
+  planted: { field: 'planted', required: false },
+  note: { field: 'note', required: false },
+  last: { field: 'last', required: false },
+}
+const written = (column: GridColumn): GridColumn => {
+  const write = WRITE[column.path]
+  return write === undefined ? column : { ...column, write }
+}
+const extra: readonly GridColumn[] = [
+  { path: 'felled', label: { tr: 'Kesildi' }, name: { tr: 'Kesildi' }, type: 'boolean' },
+  { path: 'birds', label: { tr: 'Kuşlar' }, name: { tr: 'Kuşlar' }, type: 'choice', list: 'birds' },
+].map((column) => ({
+  ...column,
+  write: {
+    field: column.path,
+    required: false,
+    ...(column.path === 'birds' ? { many: true } : {}),
+  },
+}))
+
+export const WOODS: GridView = {
+  ...TREES,
+  columns: [...TREES.columns.map(written), ...extra],
+  lists: {
+    ...TREES.lists,
+    birds: [
+      { id: 'owl', label: { tr: 'Baykuş' } },
+      { id: 'jay', label: { tr: 'Alakarga' } },
+      { id: 'tit', label: { tr: 'Baştankara' } },
+      { id: 'roc', label: { tr: 'Anka' }, active: false },
+    ],
+  },
+}
+const FIELDS = [...Object.values(WRITE).map(({ field }) => field), 'felled', 'birds']
+const CAN = { delete: true, assign: true, writable: FIELDS }
+
+export interface Sent extends RecordChange {
+  readonly record: string
+}
+export interface Woods {
+  readonly writes: CellWrites
+  readonly stores: WriteStores
+  /** At the server, over the others. */
+  readonly insertAbove: (n: number) => void
+  readonly sent: readonly Sent[]
+  readonly clock: TestClock
+  /** Somebody else has changed the tree. */
+  readonly byOther: (n: number, values: GridRow['values']) => void
+  /** Another list of the same trees, as with another filter: `at` says which stands where. */
+  readonly list: (total: number, at: (row: number) => number) => Promise<void>
+  /** What was asked for since is answered. */
+  readonly answerRows: () => Promise<void>
+  /** The same list is read again, by nobody's wish. */
+  readonly renew: () => Promise<void>
+  readonly rowAtServer: (n: number) => GridRow
+  /** Every write is answered so until it is null again; 'hold': not at all. */
+  answer: Partial<ApiError> | 'hold' | null
+}
+
+export interface WoodsOptions extends OpenOptions {
+  readonly locale?: 'tr' | 'en'
+  /** Rows of which this person may write only these fields. */
+  readonly writable?: (n: number) => readonly string[]
+  readonly values?: (n: number) => GridRow['values']
+}
+
+let open: Woods | null = null
+afterEach(() => {
+  open?.stores.stop()
+  open = null
+})
+
+export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
+  const { locale = 'tr', writable, values = () => ({ height: 3 }), panel, total = 1_000 } = options
+  const server = new Map<number, GridRow>()
+  const at = (n: number): GridRow => {
+    const kept = server.get(n) ?? tree(n, values(n))
+    server.set(n, kept)
+    return { ...kept, can: { ...CAN, writable: writable?.(n) ?? CAN.writable } }
+  }
+  const change = (n: number, next: GridRow['values']): GridRow => {
+    const before = at(n)
+    const now = { ...before, version: before.version + 1, values: { ...before.values, ...next } }
+    server.set(n, now)
+    return now
+  }
+  const sent: Sent[] = []
+  const updateRecord: RecordsClient['updateRecord'] = (_project, _type, record, asked) => {
+    sent.push({ ...asked, record })
+    const n = Number(record.slice('tree-'.length))
+    const { answer } = woods
+    if (answer === 'hold') return new Promise(() => undefined)
+    if (answer !== null)
+      return Promise.resolve({
+        ok: false,
+        error: { code: 'internal_error', fields: [], retryAfterSeconds: null, ...answer },
+      } as ApiResult<WroteRecord>)
+    if (at(n).version !== asked.version)
+      return Promise.resolve({
+        ok: false,
+        error: {
+          ...{ code: 'version_conflict', fields: [], retryAfterSeconds: null },
+          recordRefusal: { now: at(n) },
+        },
+      } as unknown as ApiResult<WroteRecord>)
+    const record_ = change(n, asked.changes as GridRow['values'])
+    return Promise.resolve({
+      ok: true,
+      data: { operationId: 'op', record: record_, warnings: [] },
+    } as unknown as ApiResult<WroteRecord>)
+  }
+  const clock = createClock()
+  const page = Object.assign(new EventTarget(), {
+    document: Object.assign(new EventTarget(), { visibilityState: 'visible' }),
+  })
+  const stores = createWriteStores({
+    ...{ clock, person: 'person-1', page: page as never, channel: undefined },
+    client: { updateRecord, createRecord: () => Promise.reject(new Error('not here')) },
+    tab: { storage: createStorage(), locks: createLocks(), newId },
+  })
+  const { columns, lists } = WOODS
+  const writes = writeKit.createCellWrites({
+    ...{ columns, store: stores.of('project-1'), parts: writeKit.parts },
+    context: { t: translator(locale), locale, lists },
+    view: {
+      ...{ id: WOODS.id, type: 'tree', columns: columns.map(({ path }) => path) },
+      spots: columns.flatMap((column) => spotOf(column) ?? []),
+    },
+    today: () => '2026-12-24',
+  })
+  const tap = createRowTap()
+  tap.attach(writes)
+  /** Which tree stands in a row; a tree may be planted above the others. */
+  let order = (row: number): number => row
+  let rows = fakeRows({ total, at: (row) => at(order(row)) })
+  const source = { ...rows, writes: tap }
+  const woods: Woods = {
+    ...{ writes, stores, sent, clock },
+    insertAbove: (n) => {
+      const before = order
+      order = (row) => (row === 0 ? n : before(row - 1))
+    },
+    list: async (length, next) => {
+      rows = fakeRows({ total: length, at: (row) => at(next(row)) })
+      grid.show({ ...rows, writes: tap })
+      await act(() => rows.answer())
+    },
+    answerRows: () => act(() => rows.answer()),
+    renew: async () => {
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await act(() => rows.answer())
+    },
+    byOther: (n, next) => {
+      change(n, next)
+    },
+    rowAtServer: at,
+    answer: null,
+  }
+  open = woods
+  const grid = await openGrid({
+    ...options,
+    // Every column is drawn, so that each can be found by its heading.
+    ...{ view: WOODS, total, at, room: { width: 4_000 } },
+    panel: { writes, ...panel },
+  })
+  grid.show(source)
+  await act(() => rows.answer())
+  return woods
+}
+
+/** What was sent has been answered. */
+export const settle = (): Promise<void> =>
+  act(async () => {
+    for (let i = 0; i < 60; i += 1) await Promise.resolve()
+  })
+
+/** The box of the open cell; null: none is open. */
+export const box = (): HTMLInputElement | HTMLTextAreaElement | null =>
+  document.querySelector<HTMLInputElement | HTMLTextAreaElement>('.cell-box')
+
+/** The text in the open box becomes this one, as when it is typed or pasted. */
+export function typeInto(text: string): void {
+  const element = box()
+  if (element === null) throw new Error('no cell is open')
+  const kind = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- called on the element
+  const set = Object.getOwnPropertyDescriptor(kind.prototype, 'value')?.set
+  act(() => {
+    set?.call(element, text)
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+/** Which record and column somebody stands on, open or not. */
+export function standsAt(): string {
+  const cell = document.activeElement?.closest('[role="gridcell"]') ?? null
+  const name = document.querySelector(
+    `[role="columnheader"][aria-colindex="${cell?.getAttribute('aria-colindex') ?? ''}"]`,
+  )
+  const row = cell?.closest('[data-row]')?.querySelector('[data-column="2"]')
+  return `${row?.textContent ?? '?'} · ${name?.getAttribute('aria-label') ?? '?'}`
+}
+/** Its place among those that are drawn: a folded group shows fewer. */
+export const placeOf = (name: string): number => {
+  const all = [...query('[role="grid"]').querySelectorAll('[role="columnheader"]')]
+  const found = all.find((one) => one.getAttribute('aria-label') === name)
+  if (found === undefined) throw new Error(`no column ${name}`)
+  return Number(found.getAttribute('aria-colindex')) - 1
+}

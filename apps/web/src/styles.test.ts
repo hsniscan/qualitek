@@ -436,6 +436,9 @@ describe('layout the browser alone can show, held to its rules', () => {
       ),
     )
     expect(filled.flatMap(({ selectors }) => selectors).sort()).toEqual([
+      // a cell that waits for the connection (decision 0024, section 4)
+      '.grid-cell.is-waiting',
+      ".grid-cell.is-waiting[tabindex='0']",
       '.icon-tile-pending',
       '.tag-pending',
     ])
@@ -443,7 +446,11 @@ describe('layout the browser alone can show, held to its rules', () => {
 
   it('gives a shadow only to what opens over the page', () => {
     const shadowed = rules.filter(({ declarations }) => declarations.has('box-shadow'))
-    expect(shadowed.flatMap(({ selectors }) => selectors)).toEqual(['.dialog', '.popover'])
+    expect(shadowed.flatMap(({ selectors }) => selectors)).toEqual([
+      '.cell-popup',
+      '.dialog',
+      '.popover',
+    ])
   })
 
   it('never asks for the thin weight', () => {

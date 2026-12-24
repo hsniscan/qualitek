@@ -1,0 +1,473 @@
+/* Writing in the record table (grid/write/; decision 0024): how a cell looks while something of it waits,
+   its box, and what stands around the table. */
+
+/* ---- Cells ---- */
+
+/* This person cannot write it. Colour is not the only sign: the line under the table says so too. */
+.grid-cell.is-locked:not([tabindex='0']) {
+  background-color: var(--color-subtle);
+}
+
+.grid-cell.is-locked {
+  color: var(--color-text-2);
+}
+
+.grid-cell:is(.is-saving, .is-waiting, .is-refused, .is-warned, .is-news)::after {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+}
+
+/* A line at the left edge: on its way. Not worth a sign for less than half a second. */
+.grid-cell:is(.is-saving, .is-waiting)::after {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--color-accent);
+}
+
+.grid-cell.is-saving::after {
+  opacity: 0;
+  animation: write-shown 0s linear 400ms forwards;
+}
+
+@keyframes write-shown {
+  to {
+    opacity: 1;
+  }
+}
+
+/* base.css turns every animation off: this one only waits. */
+@media (prefers-reduced-motion: reduce) {
+  .grid-cell.is-saving::after {
+    animation: write-shown 0s linear 400ms forwards !important;
+  }
+}
+
+.grid-cell.is-waiting,
+.grid-cell.is-waiting[tabindex='0'] {
+  background: var(--color-pending-bg);
+}
+
+.grid-cell.is-waiting::after {
+  background: var(--color-pending);
+}
+
+.grid-cell.is-refused,
+.grid-cell.is-refused[tabindex='0'] {
+  padding: calc((var(--grid-row) - 25px) / 2) calc(var(--space-3) - 2px);
+  border: 2px solid var(--color-error);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+/* A corner: it was not saved, or it was and somebody should look at it. */
+.grid-cell:is(.is-refused, .is-warned, .is-news)::after {
+  top: 0;
+  right: 0;
+  border: 5px solid;
+  border-color: var(--color-error) var(--color-error) transparent transparent;
+}
+
+.grid-cell.is-warned::after {
+  border-color: var(--color-pending) var(--color-pending) transparent transparent;
+}
+
+.grid-cell.is-news::after {
+  border-color: var(--color-pending) var(--color-pending) transparent transparent;
+}
+
+.grid-row.is-gone {
+  opacity: 0.55;
+}
+
+/* ---- The box of an open cell ---- */
+.grid-cell.is-open {
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* As wide as the text needs. The ring of the focus is its edge, with a lighter one around it. */
+.cell-box {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  min-width: calc(100% + 8px);
+  max-width: 366px;
+  height: calc(100% + 8px);
+  padding: 0 var(--space-3);
+  border: 3px solid var(--color-accent-subtle);
+  border-radius: 0;
+  outline: 2px solid var(--focus-color);
+  outline-offset: -5px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--weight-body);
+  text-align: left;
+  field-sizing: content;
+}
+
+.cell-box[aria-invalid='true'] {
+  --focus-color: var(--color-error);
+
+  border-color: var(--color-error-bg);
+}
+
+.grid-cell.is-open::after {
+  content: none;
+}
+
+/* Several lines: over the cells beside and under it. */
+.cell-box.is-long {
+  z-index: 3;
+  width: 340px;
+  max-width: none;
+  max-height: 220px;
+  padding-block: 8px;
+  line-height: 20px;
+  resize: none;
+  white-space: pre-wrap;
+}
+
+.cell-box.is-long.is-leftward {
+  right: -4px;
+  left: auto;
+}
+
+.cell-box.is-long.is-upward {
+  top: auto;
+  bottom: -4px;
+}
+
+/* The row with an open cell lies over the ones after it. */
+.grid-row:has(.is-open) {
+  z-index: 1;
+}
+
+/* A phone enlarges the whole page for a box with small letters. */
+@media (pointer: coarse) {
+  .cell-box {
+    font-size: 16px;
+  }
+}
+
+/* ---- What belongs to a cell and stands under it ---- */
+.cell-popup {
+  position: absolute;
+  z-index: 4;
+  max-width: calc(100% - var(--space-2));
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-inner);
+  background: var(--color-surface);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--color-frame) 16%, transparent);
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.cell-popup p {
+  margin: 0;
+}
+
+.cell-tip {
+  width: 290px;
+  padding: 10px var(--space-3);
+  border-color: var(--color-error);
+  border-radius: var(--radius-control);
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+  line-height: 18px;
+  /* Nothing in it to press: what lies under it can be. */
+  pointer-events: none;
+}
+
+.cell-problem {
+  color: var(--color-error);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.cell-list {
+  width: max-content;
+  min-width: 220px;
+  max-width: min(392px, calc(100% - var(--space-2)));
+  padding: var(--space-2);
+}
+
+.cell-list ul {
+  max-height: 232px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cell-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-control);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.cell-list li:hover {
+  background: var(--color-subtle);
+}
+
+.cell-list li.is-marked {
+  background: var(--color-selected);
+  color: var(--color-accent);
+}
+
+.cell-tick {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 4px;
+  color: var(--color-surface);
+}
+
+.cell-tick .icon {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+
+.cell-list li[aria-selected='true'] .cell-tick {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+.cell-list-none {
+  padding: var(--space-2) 10px;
+  color: var(--color-text-2);
+}
+
+.cell-list-foot {
+  margin-top: var(--space-1);
+  padding: var(--space-2) 10px 2px;
+  border-top: var(--line);
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+/* ---- The line under the table ---- */
+.write-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-4);
+}
+
+.write-hint:empty,
+.write-news:not(:has(button)) {
+  display: none;
+}
+
+.write-hint {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.write-news,
+.write-waits {
+  color: var(--color-pending);
+  font-weight: var(--weight-semibold);
+}
+
+.write-problems {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.write-problems:hover {
+  background: var(--color-error-bg);
+}
+
+/* One line for as long as it can be: the table must not become lower under whoever types. */
+@media (width >= 900px) {
+  .grid-status:has(.write-waits) .grid-read {
+    display: none;
+  }
+}
+
+/* ---- What was not saved ---- */
+
+/* Under the rows and not over them: the cell it leads to is never behind it. */
+.problem-list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: min(40vh, 300px);
+  padding: 10px var(--space-4) var(--space-3);
+  border: var(--line);
+  border-top: 2px solid var(--color-error);
+  border-radius: 0 0 var(--radius-inner) var(--radius-inner);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+}
+
+.problem-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.problem-head h2 {
+  margin: 0;
+  color: var(--color-error);
+  font-size: var(--text-md);
+}
+
+.problem-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-2);
+  cursor: pointer;
+}
+
+.problem-close:hover {
+  background: var(--color-subtle);
+}
+
+.problem-close .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.problem-list ul {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.problem-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: 6px 0;
+  border-top: var(--line);
+}
+
+.problem-line > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.problem-actions .button-secondary,
+.write-note-actions .button-secondary {
+  width: auto;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.problem-actions .is-main {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+@media (width >= 900px) {
+  .problem-line {
+    display: grid;
+    grid-template-columns: 210px 190px 150px minmax(0, 1fr) auto;
+  }
+}
+
+/* ---- Over the table, and over the page ---- */
+.write-note {
+  align-items: center;
+}
+
+.write-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.unsaved-strip {
+  flex: none;
+  max-width: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color-subtle);
+  color: var(--color-pending);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  list-style: none;
+}
+
+.unsaved-lines {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.unsaved-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+.unsaved-strip li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  padding: var(--space-1) var(--space-3);
+}
+
+/* System colours replace backgrounds: edges take over. */
+@media (forced-colors: active) {
+  .grid-cell.is-locked {
+    color: CanvasText;
+  }
+
+  .grid-cell.is-refused {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .grid-cell:is(.is-saving, .is-waiting)::after {
+    background: Highlight;
+  }
+
+  .cell-list li.is-marked {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

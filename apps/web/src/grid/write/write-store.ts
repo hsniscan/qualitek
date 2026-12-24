@@ -399,8 +399,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       if (isEnded()) return
       keep()
       cancelWake()
-      // Not before what was typed is kept too, behind what is still being read.
-      if (isReady) keeper.close()
+      // Not before what was typed is kept too, behind what is still being read; unless all of it was left.
+      if (isReady || isLeft) keeper.close()
       change({ ...state, halted: 'ended' })
     },
   }

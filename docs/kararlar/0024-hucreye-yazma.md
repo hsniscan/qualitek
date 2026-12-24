@@ -1,6 +1,6 @@
 # 0024: Hücreye yazma ve yeni kayıt
 
-Durum: **tasarım denetiminin bulguları ve proje sahibinin ilk cevapları işlendi** (23 Aralık 2026; neyin değiştiği sondaki tabloda). Resimlerin onayı ve beş soru bekliyor. İş 6, parça 6-3 (`docs/05`, karar 0021 "Parçalar"). 6-3a, 6-3b-1 ve 6-3b-2 kodlandı (24 Aralık 2026); ekran (6-3c) yok.
+Durum: **tasarım denetiminin bulguları ve proje sahibinin ilk cevapları işlendi** (23 Aralık 2026; neyin değiştiği sondaki tabloda). Resimler onaylandı (24 Aralık 2026); beş soru bekliyor. İş 6, parça 6-3 (`docs/05`, karar 0021 "Parçalar"). 6-3a, 6-3b-1, 6-3b-2 ve 6-3c'nin ilk yarısı kodlandı (24 Aralık 2026); bağ hücresi ve telefon bölmesi (6-3c'nin ikinci yarısı) yok.
 
 ## Bağlam
 
@@ -435,14 +435,14 @@ type ReadCell =
 - [x] Süzgeçte elli satırın değeri değişince sonraki sayfada atlanan satır yoktur; yazma sürerken satırların sırası değişmez. (Saf işlevler `steady-rows.ts` içinde sınandı; `row-store.ts`'ye 6-3c bağlar.)
 
 **6-3c** (gerçek tarayıcıda)
-- [ ] §1'in tuş tablolarının her satırı; dört sütunun on satırı yalnız klavyeyle doldurulur; Enter dizinin başına döner.
-- [ ] Yazma sürerken tablo yenilenir, üste satır girer ve 500 satır kaydırılır: metin aynı kaydın hücresinde kalır.
-- [ ] Hatalı hücre kaydedilmez, yazılan metin durur, imleç serbesttir; liste nedeni söyler ve hücreye götürür; satır süzgeçten düşse de listededir.
-- [ ] "K-01" yazıp Enter'a basmak, liste gelmiş olsa da olmasa da K-014'ü yazmaz; okla seçilen yazılır.
-- [ ] Araya giren başkasının değişikliği işaretlenir ve söylenir.
-- [ ] Kilitli hücreye yazılmaz, Tab onu atlar; satırdan satıra değişen yetki doğru çizilir. Yalnız okuyan rolde düzenleyici ve gri zemin yoktur.
-- [ ] Esc sonra Tab tablodan çıkarır. Hata ekran okuyucuya bir kez söylenir; renk tek başına anlam taşımaz.
-- [ ] 390 pikselde bölme klavye açıkken görünür kalır; 320 pikselde taşmaz; iPhone ve Android'de elle denenir.
+- [x] §1'in tuş tablolarının her satırı; dört sütunun on satırı yalnız klavyeyle doldurulur; Enter dizinin başına döner.
+- [x] Yazma sürerken tablo yenilenir, üste satır girer ve 500 satır kaydırılır: metin aynı kaydın hücresinde kalır.
+- [x] Hatalı hücre kaydedilmez, yazılan metin durur, imleç serbesttir; liste nedeni söyler ve hücreye götürür; satır süzgeçten düşse de listededir.
+- [ ] (ikinci yarı) "K-01" yazıp Enter'a basmak, liste gelmiş olsa da olmasa da K-014'ü yazmaz; okla seçilen yazılır.
+- [x] Araya giren başkasının değişikliği işaretlenir ve söylenir.
+- [x] Kilitli hücreye yazılmaz, Tab onu atlar; satırdan satıra değişen yetki doğru çizilir. Yalnız okuyan rolde düzenleyici ve gri zemin yoktur.
+- [x] Esc sonra Tab tablodan çıkarır. Hata ekran okuyucuya bir kez söylenir; renk tek başına anlam taşımaz.
+- [ ] (ikinci yarı) 390 pikselde bölme klavye açıkken görünür kalır; 320 pikselde taşmaz; iPhone ve Android'de elle denenir.
 
 **6-3d**
 - [ ] Elli kaynak yalnız klavyeyle peş peşe girilir; hepsi bir kez ve kendi değerleriyle yazılır, her biri ayrı işlemdir.
@@ -482,8 +482,8 @@ Her biri en az bir testi düşürmelidir.
 
 | Hareket | Sınır | Bilinen | Parça |
 | --- | --- | --- | --- |
-| Tuşa basınca kutunun açılıp harfin görünmesi | 0,1 sn (dört kat yavaş işlemcide 0,2) | ölçülmedi | 6-3c |
-| Hücreden çıkınca sonrakinin yazmaya hazır olması | 0,1 sn (0,2) | ölçülmedi | 6-3c |
+| Tuşa basınca kutunun açılıp harfin görünmesi | 0,1 sn (dört kat yavaş işlemcide 0,2) | ortanca 4 ms, %95'i 9 ms (30 ve 48 ms) | 6-3c |
+| Hücreden çıkınca sonrakinin yazmaya hazır olması | 0,1 sn (0,2) | ortanca 7 ms, %95'i 9 ms (40 ve 53 ms) | 6-3c |
 | Tek hücrenin kaydı, HTTP | 0,2 sn (karar 0019 §8) | ölçülmedi | 5-4b |
 | Seçenek listesi, yazma durunca | 0,5 sn (200 ms bekleme dahil) | rotanın sınırı 300 ms | 6-3c |
 | Yeni kaynağın kaydı | 0,5 sn; yazmayı durdurmaz | ölçülmedi | 6-3d |
@@ -541,7 +541,6 @@ Tuş gecikmesi `bench/grid/run.ts` içinde, 100.000 satır ve 93 sütunda, gerç
 - Sayfa yenilendikten sonra açılmayan projenin bekleyenleri, o proje açılana kadar gönderilmez; çıkışta ve sekme kapanırken sayılır.
 - `stop()` sonrasında çağrılan çıkış bu sekmeyi temizler ama öteki sekmelere haber veremez; orada güvence `person_changed`'dir.
 - Kişi bir kayda birinci tabloda yazıp cevap gelmeden ikinci tabloyu açar ve araya başkası da girerse, ikinci tabloda numara ya da firma yazınca kendi değişikliği yüzünden de sorulabilir. Hiçbir değer kaybolmaz.
-- `too_many_dependents` "Programda bir hata oldu" der; kendi cümlesi 6-3c'de yazılır.
 
 ## 6-3b-2'nin notları (24 Aralık 2026)
 
@@ -579,14 +578,14 @@ Kod: `apps/web/src/grid/write/`. Hiçbir ekran henüz çağırmaz.
 **Ekranın (6-3c) uyacağı**
 
 1. **Kişi ve sayfa başına bir `writeStoresOf`**, proje başına onun `of(proje)` deposu. Çizimin ya da `useState` başlatıcısının içinde açılmaz: `StrictMode` iki kez çalıştırır ve ikincisi 1,5 saniye sonra birincinin sekme deposunu siler. Sayfa değişince durdurulmaz; başka kişi girince `stop()`.
-2. **Biten nesne geri gelmez.** Ekran `subscribe` ile haberi dinler, `isEnded()` ile sorar; öteki sekmeden çıkış da böyle gelir. Haber gelince tablo kalkar; oturum hâlâ (ya da yeniden) aynı kişininse yeni `writeStoresOf` açılır ve yazma sürer. `resume()` yalnız oturum düşüp aynı kişi girince ve "dünden kalan" sorusuna evet denince çağrılır.
+2. **Biten nesne geri gelmez.** Ekran `subscribe` ile haberi dinler, `isEnded()` ile sorar; öteki sekmeden çıkış da böyle gelir. Haber gelince tablo kalkar ve **kim olduğu sunucuya sorulur**; cevap aynı kişiyse yeni `writeStoresOf` açılır ve yazma sürer. Ekranın elindeki bilgi yetmez: öteki sekmede çıkılınca bu sekme bir süre daha "girişli" sanır, o arada açılan nesneye yazılan ortak bilgisayarda kalırdı. `subscribe` bittikten sonra bağlanana haber vermez, bağlanınca bir kez `isEnded()` sorulur. `resume()` şu üç durumda çağrılır: oturum düşüp aynı kişi girince (`signedInAgain()`), "dünden kalan" sorusuna evet denince, kuyruğu durduran proje hali (`project_archived`, `setup_pending`, `type_not_ready`) geçince.
 3. **Çıkış sırası:** `unsaved()` ile `unsavedElsewhere()` toplanır → 0 değilse sorulur → "Bırak"tan sonra sayı yeniden sorulur, arttıysa yine söylenir → sunucudan çıkılır → **başarılıysa** `signedOut()`. Çıkış başarısızsa çağrılmaz: oturum açıkken metin silinirdi.
 4. **Hücreden çıkarken önce `write` ya da `refuse`, sonra `leave()`.** Ters sırada kutunun açılıştaki değeri unutulur ve başkasının araya giren değeri sorulmadan ezilir.
 5. **Kapanan her kutu birini çağırır:** `write`, `refuse`, `leave` ya da `close` (yalnız Esc; metni atar). Tablo ekrandan kalkarken `leave()` eşzamanlı, yeni tablo kutu açmadan önce çağrılır. Unutulursa aynı hücreye yapıştırılan değer eski kutununkiyle karşılaştırılır, gönderilmeyebilir ve yarım metin kaybolur.
 6. **Kutu açıkken başka tablonun kimliğiyle `write` ya da `create` çağrılmaz:** kutu depodan düşer, sonra yazılan harfler hiçbir yere gitmez.
 7. **`row`, ekranda çizilen satırdır** (`rowOf` sonucu). Liste istenmeden önce `turn()` alınır, gelen satırlar onunla `saw` işlevine verilir.
 8. **Reddedilen hücrenin kutusunda bugünkü değer ayrıca yazar:** hücre yazılan metni gösterir, altındakini örter; düzeltme onun üstüne sorulmadan yazılır, araya gireni yalnız `meanwhile` söyler.
-9. **Kaydedilmemiş uyarısı hangi projede olduğunu söyler**, oraya gitme ya da bırakma yolu verir: `unsaved()` bu sayfada açılmamış projeyi de sayar. Artık açılamayan projede yol olmazsa kişi her kapanışta uyarı görür.
+9. **Kaydedilmemiş uyarısı hangi projede olduğunu söyler**, oraya gitme ya da bırakma yolu verir: `unsaved()` bu sayfada açılmamış projeyi de sayar, proje başına sayıyı `unsavedIn()` verir. Artık açılamayan projede yol olmazsa kişi her kapanışta uyarı görür.
 
 İstemcinin 15 saniyelik süresi 20 saniyeden önce dolar; ikisi de aynı işlenir.
 
@@ -630,6 +629,44 @@ Kod: `libs/engine/src/access/cell-write.ts` (`write`), `new-row.ts` (`create`), 
 - `resolve` (metinden kayda) bu parçada yazılmadı; 5-3b-2 ile geldi (karar 0019, "5-3b-2'nin notları"). Ekran onu `resolve` istemci işleviyle sorar, bağ, taraf ve kişi hücresinde aynıdır.
 - `suffixes` 6c'de gelir: tanımda `derive` henüz yoktur.
 - Kaynakçıyı firma numarasıyla aramak (`also_known_by`) ve adayı listeden düşürmek (`accepts`) karar 0025'in sonraki sürümündedir. Liste yalnız anahtarda arar ve bugün ayrılmış ile adayı ayırmaz; `describe` durumlarını gösterir.
+
+## 6-3c'nin notları (24 Aralık 2026, ilk yarı)
+
+Kişi weld log'da metin, uzun metin, sayı, tarih, evet/hayır ve seçim hücrelerini (gruptakiler dahil) doğrudan yazar. **İkinci yarıya kalan:** bağ hücresi (izometri, spool, kaynakçı, WPS), taraf ve kişi hücresi, telefonun alt bölmesi. Tarayıcı testi `e2e/tests/cell-writing.spec.ts`; tuşlar `grid/write/writing.test.tsx`, haller `writing-states.test.tsx`, oturum ve çıkış `modules/table-writing.test.tsx`.
+
+| Yer | İçerik |
+| --- | --- |
+| `grid/writing.ts`, `use-editing.ts`, `cell-use.ts` | Tablonun yazma hakkında bildiği: hangi hücre açılır, tuş nereye götürür, hücre nasıl görünür. İlk sayfayla gelir |
+| `grid/use-writing.tsx` | Tablonun çevresi: kaydedilmeyenler listesi, durum satırı, "Hücreye git" |
+| `grid/write/kit.ts` | Gerisinin tamamı tek parçada: kuyruk, okuyucu, düzenleyiciler, iletiler. Yalnız yazılabilen tablo açılınca, sekmede eskiden kalan yazı varsa ya da çıkışta yüklenir |
+| `grid/write/cell-writes.ts` | Hücre ile kuyruk arasında: kutunun metni, okunan değer, satırın üstüne çizilecek olan |
+| `grid/steady-pages.ts` | Yazılan listenin sayfaları (`steady-rows.ts` ile); satır deposu onu çağırır |
+| `session/write-desk.ts` | Sayfanın tek `WriteStores` nesnesi; oturum düşünce saklar, kişi değişince bırakır |
+| `session/use-signing-out.tsx`, `modules/WriteScreen.tsx` | Çıkış ve tablodan ayrılma soruları; başkasının oturumu |
+
+**Taslaktan ayrılan iki yer:** kaydedilmeyenler listesi satırların üstüne binmez, tablo o kadar kısalır (liste, götürdüğü hücreyi örtmesin). Bekleyen hücrenin sarısı karar 0015'in tablosundaki sarıdır.
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Bağ hücresi** kilitli gibi gri değildir; yazmaya başlayınca durum satırı "Bu hücreye buradan henüz yazılamıyor" der, Tab onu atlar. Düzenleyicisi `CellEditor.tsx` içine, izni `cell-use.ts` içine yazılır. Dar ekranda birleşen numara sütunu da böyledir.
+- **Seçim listesinde aşağı ve yukarı ok listede gezer**, hücre değiştirmez. Enter ve Tab işaretli olanı yazar; işaret yalnız yazılan tek bir seçeneğe uyuyorsa ya da kişi okla gelmişse vardır. Başka yere tıklamak işaretliyi seçmek sayılmaz.
+- **Çoklu seçimde kutudaki metin esastır:** işaretler metinden okunur, işaretleyince metin yeniden yazılır (`BW; FW`). Okla gelinen seçenek boşluk tuşuyla işaretlenir.
+- **Boşluk tuşu** gezerken yalnız listeyi açar; başka hücrede bir şey yapmaz (görünmeyen bir metin hücreyi boşaltırdı).
+- **Zorunlu hücrede Delete** hatalı hücre bırakmaz, yalnız söyler: kaybolacak bir metin yoktur.
+- **Hatalı hücrede gezerken Esc** da yazılanı bırakır; altındaki kutu bunu söyler.
+- **İleri tarih** yazılır, köşesi işaretlenir ve hücreye gelince söylenir. Hangi tarihin ileride olabileceğini tanım bilmediği için her tarih sütununda böyledir.
+- **Araya giren değişiklik** "Tamam"a basılana kadar işaretli kalır.
+- **Yazma hakkı değişmişse** (`field_read_only`, `unknown_field`, `forbidden`, kaydı giden) görünen satırlar yeniden okunur; hücre böylece kilitlenir.
+- **Kişinin bu listede değiştirdiği satır varken** de arka plandaki okuma satırları oynatmaz, yalnız yazarken değil. "Liste değişti" yalnız başkaları değiştirince yazar; kişinin kendi yazmasıyla listeden düşen satır ona haber değildir. "Yenile" listeyi baştan okur.
+- **Tarayıcının geri düğmesi sormaz** (adım atılmıştır); yazılan silinmez, her sayfanın üstünde hangi projede kaç hücre kaldığı, oraya giden bağlantı ve "Bırak" durur. Adres çubuğundan ayrılmayı tarayıcı sorar.
+- **Çıkış,** başka sekmede yazılabilen tablo yoksa beklemeden yapılır (`session/writing-tabs.ts`, tarayıcı kilidi). Yoksa her çıkış 0,3 saniye sürer, sekmeyi hemen kapatan kişinin oturumu ortak bilgisayarda açık kalırdı.
+- **Öteki sekmeden çıkılınca** tablo kalkar ve kim olduğu sunucuya sorulur; cevap gelmezse yerinde bunu söyleyen ileti ve "Yeniden dene" durur.
+
+**Kuyruğa eklenenler** (6-3b-2'nin dosyaları): `unsavedIn()`, `watch()`, `signedInAgain()`, `seen().unsettled`; `too_many_dependents` için kendi cümlesi; `renewed()` ve `newRows` cevabında `hasMore`. Denetimin iki satırlık düzeltmesi: biten depo, sonradan açılanın sekme deposundaki kopyasını silmez.
+
+**Ölçümler** (`node bench/grid/run.ts --only writing`, 100.000 satır, 93 sütun, gerçek tuşlar): süreler yukarıdaki tabloda. 3.000 piksel/sn kaydırmada karelerin yüzde 95'i 8,2 ms (dört kat yavaş işlemcide 24,2), öncekiyle aynı. İlk açılışa 5,8 KB eklendi (198,3 → 204,1 KB, sıkıştırılmış); yazma parçası 20 KB ve ayrı gelir.
+
+**Bilinen:** ekran okuyucunun kendisiyle denenmedi (rol, ad ve duyurular sınandı). Dokunmatikte ikinci dokunuş hücrenin içindeki kutuyu açar; bölme gelince o açılır. Yazma parçası yüklenemezse çıkışta soru sorulamaz: metin sekme deposunda kalır, gönderilmez.
 
 ## Bu karar onaylanınca güncellenecekler
 

@@ -3,6 +3,8 @@ import type { ApiError } from '../api/contract.ts'
 import type { RecordsClient } from '../api/records-client.ts'
 import type { TableView, ViewsClient } from '../api/views-client.ts'
 import { markTableLoaded } from '../perf.ts'
+import type { RowWrites } from '../grid/types.ts'
+import type { WriteDesk } from '../session/write-desk.ts'
 import { askPatiently } from './patience.ts'
 import { tableReader, type TableReader } from './table-source.ts'
 
@@ -20,6 +22,7 @@ export interface TableStore {
 export interface TableClients {
   readonly views: ViewsClient
   readonly records: RecordsClient
+  readonly desk: WriteDesk
 }
 
 export interface TableOwner {
@@ -50,10 +53,12 @@ const DISAGREES: LoadedTable = {
  * One that is another person's is never shown: the name and the menu on the page are not theirs.
  */
 export function useTable(
-  { views, records }: TableClients,
+  { views, records }: Omit<TableClients, 'desk'>,
   { person, onRights, onOtherPerson }: TableOwner,
   projectId: string,
   viewId: string,
+  /** Told of the rows; it must keep its identity. */
+  writes: RowWrites,
 ): TableStore {
   const [loaded, setLoaded] = useState<LoadedTable>(LOADING)
   const [turn, setTurn] = useState<Turn>({ isAgain: false })
@@ -91,14 +96,14 @@ export function useTable(
         if (isOpen()) setLoaded(DISAGREES)
         return
       }
-      const reader = tableReader({ records, projectId, view, isOpen, onRows, onOutdated })
+      const reader = tableReader({ records, projectId, view, isOpen, onRows, onOutdated, writes })
       setLoaded({ kind: 'ready', view, reader })
     }
     void read()
     return () => {
       isOver = true
     }
-  }, [views, records, projectId, viewId, turn, person, onRights, onOtherPerson])
+  }, [views, records, projectId, viewId, turn, person, onRights, onOtherPerson, writes])
 
   const retry = useCallback((): void => {
     setLoaded(LOADING)

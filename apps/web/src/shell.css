@@ -12,6 +12,7 @@
 @import './styles/grid.css';
 @import './styles/grid-filters.css';
 @import './styles/grid-columns.css';
+@import './styles/grid-write.css';
 @import './styles/form.css';
 
 /* ---- Narrow screen first: a row on top stands for the menu ---- */

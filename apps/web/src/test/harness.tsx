@@ -10,6 +10,8 @@ import { createRecordsClient } from '../api/records-client.ts'
 import { createRolesClient } from '../api/roles-client.ts'
 import { createViewsClient } from '../api/views-client.ts'
 import { App } from '../App.tsx'
+// Loaded before it is asked for, as in a browser that has it already.
+import '../grid/write/kit.ts'
 import { fetchHealth } from '../health-client.ts'
 import { pickLocale } from '../messages.ts'
 import { startSession } from '../session/use-auth-session.ts'
@@ -23,6 +25,8 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 installDialogDouble()
+// There is one tab in a test: signing out asks no other ones, and waits for no answer of theirs.
+Reflect.deleteProperty(globalThis, 'BroadcastChannel')
 
 export type Handler = (body: unknown) => Response | Promise<Response>
 

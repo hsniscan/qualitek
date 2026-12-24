@@ -1,0 +1,64 @@
+import type { ReactElement } from 'react'
+import type { Locale } from '../../messages.ts'
+import { ConfirmDialog } from '../../ui/ConfirmDialog.tsx'
+import { cellsText } from './messages-cells.ts'
+import { ProjectLines, type KnownProjects } from './UnsavedStrip.tsx'
+
+// Asked before what somebody typed is lost (decision 0024, section 4).
+
+interface QuestionProps {
+  readonly locale: Locale
+  readonly cells: number
+  readonly onStay: () => void
+  readonly onLeave: () => void
+}
+
+/** On the way out of the table, with cells in it that will not be saved by themselves. */
+export function LeavingTable({ locale, cells, onStay, onLeave }: QuestionProps): ReactElement {
+  return (
+    <ConfirmDialog
+      title={cellsText(locale, 'leaving_title', { n: cells })}
+      confirmLabel={cellsText(locale, 'leave')}
+      cancelLabel={cellsText(locale, 'stay')}
+      pending={false}
+      onConfirm={onLeave}
+      onCancel={onStay}
+    >
+      <p>{cellsText(locale, 'leaving_text')}</p>
+    </ConfirmDialog>
+  )
+}
+
+/** Signing out takes what is not saved from every tab. */
+export function SigningOut(
+  props: QuestionProps & {
+    /** Of these cells, in other tabs. */
+    readonly elsewhere: number
+    /** Of those in this one, by project. */
+    readonly projects: ReadonlyMap<string, number>
+    readonly known: KnownProjects
+    readonly shown: string | null
+  },
+): ReactElement {
+  const { locale, cells, elsewhere, projects, known, shown, onStay, onLeave } = props
+  return (
+    <ConfirmDialog
+      title={cellsText(locale, 'signing_out_title', { n: cells })}
+      confirmLabel={cellsText(locale, 'leave_and_go')}
+      cancelLabel={cellsText(locale, 'wait')}
+      pending={false}
+      onConfirm={onLeave}
+      onCancel={onStay}
+    >
+      <p>{cellsText(locale, 'signing_out_text')}</p>
+      {projects.size === 0 ? null : (
+        <ul className="unsaved-lines">
+          <ProjectLines {...{ locale, known, shown }} cells={[...projects]} onGo={onStay} />
+        </ul>
+      )}
+      {elsewhere === 0 ? null : (
+        <p>{cellsText(locale, 'signing_out_elsewhere', { n: elsewhere })}</p>
+      )}
+    </ConfirmDialog>
+  )
+}

@@ -7,6 +7,8 @@ import { followRequests } from './rest.ts'
 
 /** Chrome's own line for an answer of 400 or more; the answer itself is judged below. */
 const STATUS_LINE = 'Failed to load resource: the server responded with a status of'
+/** The same for a request without an answer. */
+const NO_ANSWER = 'Failed to load resource: net::ERR_'
 
 /** Asking who is signed in is answered with 401 to a visitor: every first page does it. */
 const NOBODY_YET = '401 GET /api/auth/me'
@@ -21,6 +23,8 @@ export interface Visitor {
   readonly expectRefusal: (name: string) => void
   /** Lets answers of "busy" (503) through: the page is to deal with them without a word. */
   readonly mayBeBusy: () => void
+  /** Lets requests through that have no answer: the test takes the connection away. */
+  readonly mayBeOffline: () => void
   /** Waits for the answers that are still on their way, then says what went wrong. */
   readonly problems: () => Promise<readonly string[]>
   /** Everything the pages wrote to the console, of any kind. It may hold a secret: never show it. */
@@ -41,6 +45,7 @@ export async function watch(context: BrowserContext): Promise<Visitor> {
   const refusals: string[] = []
   const faults: string[] = []
   let isBusyAllowed = false
+  let isOfflineAllowed = false
   const said: string[] = []
   const asked: string[] = []
   const rest = followRequests(context, page, nameOf)
@@ -54,6 +59,7 @@ export async function watch(context: BrowserContext): Promise<Visitor> {
   context.on('console', (message) => {
     said.push(message.text())
     if (message.type() !== 'error' || message.text().startsWith(STATUS_LINE)) return
+    if (isOfflineAllowed && message.text().startsWith(NO_ANSWER)) return
     faults.push(`console: ${message.text()}`)
   })
   context.on('weberror', (error) => {
@@ -67,6 +73,9 @@ export async function watch(context: BrowserContext): Promise<Visitor> {
     },
     mayBeBusy: () => {
       isBusyAllowed = true
+    },
+    mayBeOffline: () => {
+      isOfflineAllowed = true
     },
     problems: async () => {
       const unanswered = await rest()

@@ -1,5 +1,6 @@
 import { FIELD_CODES } from '@qualitek/engine/records'
 import { z } from 'zod/mini'
+import { WRITES_KEPT } from '../../session/writes-kept.ts'
 import { READER_CODES } from './cell-rule.ts'
 import { asLeftOpen, withoutHolder, withoutNames, type Pending, type Queue } from './pending.ts'
 import { WRITE_CODES } from './refusal-text.ts'
@@ -29,7 +30,6 @@ export interface Keeper {
   readonly close: () => void
 }
 
-const PREFIX = 'qualitek:writes:'
 const FORM = 1
 /** A page that is just being left gives its lock back a moment later. */
 const OWNER_WAIT_MS = 1500
@@ -181,7 +181,7 @@ export interface TabParts {
   readonly newId: () => string
 }
 
-const nameOf = (person: string, project: string): string => `${PREFIX}${person}:${project}`
+const nameOf = (person: string, project: string): string => `${WRITES_KEPT}${person}:${project}`
 
 /** The function that gives it back; null: another tab has it. */
 function lockOf(locks: TabLocks, name: string): Promise<(() => void) | null> {
@@ -218,7 +218,7 @@ export function createKeeper(
 
   async function own(id: string): Promise<boolean> {
     if (locks === undefined) return false
-    const release = await lockOf(locks, `${PREFIX}${id}`)
+    const release = await lockOf(locks, `${WRITES_KEPT}${id}`)
     if (release === null) return false
     if (isClosed) release()
     giveBack = release
@@ -232,7 +232,8 @@ export function createKeeper(
       const { owner: id, ...found } =
         text === null ? { ...NOTHING_KEPT, owner: null } : keptIn(text)
       if (id !== null && (await own(id))) return found
-      forget()
+      // Over meanwhile: what is kept now is of the page after it.
+      if (!isClosed) forget()
       await own(newId())
       return id === null ? found : NOTHING_KEPT
     },
@@ -287,5 +288,5 @@ export function keptCells(
 
 /** All that is kept in this tab, of every project and of everybody: the next person at it is another one. */
 export function forgetKept(storage: Storage): void {
-  for (const name of namesIn(storage, PREFIX)) storage.removeItem(name)
+  for (const name of namesIn(storage, WRITES_KEPT)) storage.removeItem(name)
 }

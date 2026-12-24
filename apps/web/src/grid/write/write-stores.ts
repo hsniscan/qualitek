@@ -56,6 +56,10 @@ export interface WriteStores {
    * that were not opened since the page was loaded.
    */
   readonly unsaved: () => number
+  /** The same by project: the person is told where they are, for nothing is sent of one that is not open. */
+  readonly unsavedIn: () => ReadonlyMap<string, number>
+  /** Told whenever those may be others. */
+  readonly watch: (listener: () => void) => () => void
   /** Cells of this person in the other tabs: signing out here loses those too, closing this tab does not. */
   readonly unsavedElsewhere: () => Promise<number>
   /**
@@ -63,6 +67,8 @@ export interface WriteStores {
    * computer may be one that several people use. After `stop` the other tabs are not told any more.
    */
   readonly signedOut: () => void
+  /** The session had ended, or was somebody else's, and is of this person again: what waited goes on. */
+  readonly signedInAgain: () => void
   /** Somebody else is signed in, or nobody: what waits stays kept for the person it is of. */
   readonly stop: () => void
 }
@@ -81,12 +87,19 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
   /** By question: the cells of the tabs that have answered it. */
   let answers: ReadonlyMap<string, number> = new Map()
 
-  const unsaved = (): number => {
-    const kept = [...keptCells(tab.storage, person)]
-      .filter(([project]) => stores.get(project)?.isRead() !== true)
-      .map(([, cells]) => cells)
-    const open = [...stores.values()].map((store) => store.seen().unsaved)
-    return [...kept, ...open].reduce((sum, cells) => sum + cells, 0)
+  function unsavedIn(): ReadonlyMap<string, number> {
+    const kept = [...keptCells(tab.storage, person)].filter(
+      ([project]) => stores.get(project)?.isRead() !== true,
+    )
+    const all = new Map(kept)
+    for (const [project, store] of stores)
+      all.set(project, (all.get(project) ?? 0) + store.seen().unsaved)
+    return new Map([...all].filter(([, cells]) => cells > 0))
+  }
+  const unsaved = (): number => [...unsavedIn().values()].reduce((sum, cells) => sum + cells, 0)
+  const watchers = new Set<() => void>()
+  const tellWatchers = (): void => {
+    for (const watcher of [...watchers]) watcher()
   }
   const tell = (said: Message): void => {
     try {
@@ -192,6 +205,7 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
       if (isStopped) return endedOf(project)
       const store = storeWith(project, createKeeper(tab, person, project))
       stores = new Map([...stores, [project, store]])
+      store.subscribe(tellWatchers)
       return store
     },
     isEnded: () => isStopped,
@@ -202,7 +216,20 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
       }
     },
     unsaved,
+    unsavedIn,
+    watch: (listener) => {
+      watchers.add(listener)
+      return () => {
+        watchers.delete(listener)
+      }
+    },
     unsavedElsewhere,
+    signedInAgain: () => {
+      each((store) => {
+        const { halted } = store.seen()
+        if (halted === 'signed_out' || halted === 'person_changed') store.resume()
+      })
+    },
     signedOut: () => {
       // Once: whatever is kept here afterwards is of the next person.
       if (isForgotten) return

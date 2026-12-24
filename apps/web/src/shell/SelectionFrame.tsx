@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import type { AuthUser } from '../api/auth-client.ts'
-import type { ApiError } from '../api/contract.ts'
 import { FormAlert } from '../auth/FormAlert.tsx'
+import type { SignOutAnswer } from '../session/use-signing-out.tsx'
 import type { Translate } from '../messages.ts'
 import { followLink, PATHS } from '../routing/routing.ts'
 import { BrandMark } from '../ui/BrandMark.tsx'
@@ -11,7 +11,7 @@ import { useSignOut } from './use-sign-out.ts'
 export interface SelectionFrameProps {
   readonly t: Translate
   readonly user: AuthUser
-  readonly onSignOut: () => Promise<ApiError | null>
+  readonly onSignOut: () => Promise<SignOutAnswer>
   readonly children?: ReactNode
 }
 

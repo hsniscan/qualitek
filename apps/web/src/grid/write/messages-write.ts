@@ -57,6 +57,8 @@ export const writeTr = {
   not_supported: 'Bu hücreye henüz yazılamıyor.',
   closed_to_you: 'Bu kaydı açamazsınız: görmediğiniz bir alan da doldurulmalı.',
   key_taken: 'Bu numara kullanılıyor.',
+  too_many_dependents:
+    'Bu numara çok sayıda kayıtta geçiyor; buradan değiştirilemez. Proje yöneticinize haber verin.',
 
   left_open: 'Bu hücreyi doldururken yarıda kaldınız. Yazdığınız metin duruyor ama kaydedilmedi.',
   record_gone: 'Bu kayıt silinmiş ya da size kapanmış.',
@@ -134,6 +136,8 @@ export const writeEn: Readonly<Record<WriteMessageKey, string>> = {
   not_supported: 'This cell cannot be written yet.',
   closed_to_you: 'You cannot open this record: a field you do not see has to be filled in too.',
   key_taken: 'This number is in use.',
+  too_many_dependents:
+    'This number stands in very many records; it cannot be changed here. Tell your project manager.',
 
   left_open: 'You had not finished typing in this cell. Your text is kept but is not saved.',
   record_gone: 'This record was deleted or is no longer open to you.',

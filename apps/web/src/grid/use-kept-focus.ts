@@ -9,7 +9,7 @@ import {
 
 export interface KeptFocus {
   readonly gridRef: RefObject<HTMLDivElement | null>
-  /** The cell somebody stands on. */
+  /** The cell somebody stands on; the focus is in its editor while it is open. */
   readonly cellRef: RefObject<HTMLDivElement | null>
   readonly focused: boolean
   /** From now on the focus belongs in the table: somebody pressed a cell of it. */
@@ -31,7 +31,8 @@ export function useKeptFocus(cell: string | null): KeptFocus {
 
   useLayoutEffect(() => {
     if (!holds.current) return
-    const target = cell === null ? gridRef.current : cellRef.current
+    const inside = cellRef.current?.querySelector<HTMLElement>('[data-editor]')
+    const target = cell === null ? gridRef.current : (inside ?? cellRef.current)
     if (document.activeElement !== target) target?.focus({ preventScroll: true })
   }, [cell])
 

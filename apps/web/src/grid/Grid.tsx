@@ -2,6 +2,7 @@ import {
   memo,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -16,11 +17,14 @@ import { GridHead } from './GridHead.tsx'
 import { HEADING } from './keys.ts'
 import { drawableRows, HEAD_HEIGHT, scrollTo, type GridLayout } from './layout.ts'
 import type { RowsSeen, RowStore } from './row-store.ts'
+import { isWritten } from './cell-use.ts'
 import type { GridColumn } from './types.ts'
 import { useActiveCell, type ActiveCell, type ActiveCells } from './use-active-cell.ts'
+import { useEditing } from './use-editing.ts'
 import { useGridInput } from './use-grid-input.ts'
 import { useKeptFocus } from './use-kept-focus.ts'
 import { useInSight, viewportOf, type InSight, type Room } from './use-viewport.ts'
+import type { EditStart, GridWrites, Hint } from './writing.ts'
 
 /** What the lines around the table show and do. */
 export interface GridNow {
@@ -38,6 +42,10 @@ export interface GridNow {
 /** Somebody outside the table chose a column. Another request is another object. */
 export interface ColumnRequest {
   readonly path: string
+  /** Its place in the list; left out: the one they are at. */
+  readonly row?: number
+  /** The cell is opened there. */
+  readonly edit?: EditStart
 }
 
 export interface GridProps {
@@ -58,7 +66,13 @@ export interface GridProps {
   readonly sort: SortChoice | null
   /** A heading that can be put in order was pressed; undefined: none can. */
   readonly onSort: ((path: string) => void) | undefined
+  /** Undefined: this person writes nothing here, or what it takes is still on its way. */
+  readonly writes?: GridWrites | undefined
+  readonly onHint?: ((hint: Hint, move: number) => void) | undefined
 }
+
+const NEVER = (): (() => void) => () => undefined
+const NOTHING = (): null => null
 
 /**
  * The table itself (decision 0021, sections 1, 2 and 5): draws the rows and columns in sight and a
@@ -66,6 +80,9 @@ export interface GridProps {
  */
 export const Grid = memo(function Grid(props: GridProps): ReactElement {
   const { context, name, columns, layout, room, rowHeight, store, scrollerRef, onToggle } = props
+  const { writes, onHint } = props
+  useSyncExternalStore(writes?.subscribe ?? NEVER, writes?.seen ?? NOTHING)
+  const marksLocked = useMemo(() => isWritten(columns), [columns])
   const seen = useSyncExternalStore(store.subscribe, store.seen)
   const total = drawableRows(seen.total, rowHeight)
   const { inSight, onScroll } = useInSight(layout, room, rowHeight, total)
@@ -76,11 +93,12 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
   if (!seen.stale && shown !== store) setShown(store)
   useReading(store, inSight, shown, scrollerRef)
 
-  const focus = useKeptFocus(cellKey(cells, layout))
+  const editing = useEditing({ writes, cells, layout, seen, total, onHint })
+  const focus = useKeptFocus(cellKey(cells, layout, editing.start !== null))
   const { gridRef, cellRef, focused } = focus
   useTelling(props.onNow, { inSight, active, focused, seen, total })
   useScrollToMove(active, layout, rowHeight, scrollerRef)
-  const input = useGridInput({ ...props, cells, inSight, total, focus })
+  const input = useGridInput({ ...props, cells, inSight, total, focus, editing })
 
   // Empty lines say that something is coming; a white page would say that there is nothing.
   const isUnread = total === 0 && seen.counted === null && seen.failed === false
@@ -98,7 +116,7 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
         ref={gridRef}
         role="grid"
         aria-label={name}
-        aria-readonly="true"
+        aria-readonly={!marksLocked}
         aria-rowcount={typeof seen.counted === 'number' ? seen.total + 1 : -1}
         aria-colcount={layout.columns.length}
         aria-busy={seen.stale || isUnread}
@@ -118,6 +136,7 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
         />
         <GridBody
           {...{ context, layout, rowHeight, drawn, total, seen, active, cellRef }}
+          {...{ writes, marksLocked, editing }}
           unread={isUnread ? Math.max(0, room.height - HEAD_HEIGHT) : null}
         />
       </div>
@@ -126,11 +145,11 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
 })
 
 /** Which element somebody stands on: another record, place or column is another one. */
-function cellKey({ active }: ActiveCells, { columns }: GridLayout): string | null {
+function cellKey({ active }: ActiveCells, { columns }: GridLayout, isOpen: boolean): string | null {
   if (active === null) return null
   const { row, record, column, move } = active
   // By its name and not its number: frozen columns that become one keep the number.
-  return [move, row, record?.id, columns[column]?.id].join(' ')
+  return [move, row, record?.id, columns[column]?.id, isOpen ? 'open' : ''].join(' ')
 }
 
 /** Tells the store what is on screen, and starts at the top of another list. */

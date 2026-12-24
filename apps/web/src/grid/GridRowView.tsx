@@ -1,8 +1,11 @@
 import { memo, type CSSProperties, type ReactElement, type Ref } from 'react'
+import { cellUse } from './cell-use.ts'
 import { cellText, cellView, type CellContext } from './cell-value.ts'
 import { CellContent } from './CellContent.tsx'
 import { rowTop, type GridLayout, type PlacedColumn } from './layout.ts'
-import type { GridRow } from './types.ts'
+import type { GridColumn, GridRow } from './types.ts'
+import type { Editing } from './use-editing.ts'
+import { TIP_ID, type CellOver, type GridWrites, type RowOver } from './writing.ts'
 
 export interface GridRowViewProps {
   readonly context: CellContext
@@ -17,6 +20,12 @@ export interface GridRowViewProps {
   /** The column of the active cell, which is drawn wherever the table is scrolled to; or none. */
   readonly active: number | null
   readonly cellRef?: Ref<HTMLDivElement> | undefined
+  readonly writes: GridWrites | undefined
+  readonly marksLocked: boolean
+  /** What this person has typed into it; null: nothing that is not in the row. */
+  readonly over: RowOver | null
+  /** Of the row with an open cell. */
+  readonly editing: Editing | null
 }
 
 const boxOf = ({ left, width }: PlacedColumn, before: number): CSSProperties => ({
@@ -24,9 +33,13 @@ const boxOf = ({ left, width }: PlacedColumn, before: number): CSSProperties => 
   width,
 })
 
-interface CellProps {
+interface CellProps extends Pick<GridRowViewProps, 'writes' | 'marksLocked' | 'editing'> {
   readonly context: CellContext
+  /** With what waits to be saved. */
   readonly record: GridRow
+  /** As it was read. */
+  readonly read: GridRow
+  readonly cover: CellOver | undefined
   readonly column: PlacedColumn
   readonly at: number
   readonly before: number
@@ -45,18 +58,27 @@ function oldKeyText(key: string, old: NonNullable<GridRow['oldKey']>, t: CellCon
 }
 
 function Cell(props: CellProps): ReactElement {
-  const { context, record, column, at, before, active, cellRef, isNumber } = props
+  const { context, record, read, cover, column, at, before, active, cellRef, isNumber } = props
+  const { writes, marksLocked, editing } = props
   const { t } = context
   const parts = column.parts.map((part) => cellView(record, part, context))
   const only = column.parts.length === 1 ? column.parts[0] : undefined
-  const isEmpty = parts.every(({ kind }) => kind === 'empty')
+  const isEmpty = cover?.text === undefined && parts.every(({ kind }) => kind === 'empty')
   const isClosed = parts.every(({ kind }) => kind === 'closed')
   const { oldKey } = record
+  const use = marksLocked ? cellUse(record, column) : null
+  const isLocked = use === 'locked' || use === 'later'
+  const isRefused = cover?.look === 'refused'
+  const isOpen = active && editing !== null
+  const own = writes === undefined || only === undefined ? null : { writes, context, column: only }
   const was = isNumber && oldKey !== undefined ? oldKeyText(record.key, oldKey, t) : null
   const look = [
     'grid-cell',
     ...(isClosed ? ['is-closed'] : []),
     ...(was === null || only === undefined ? [] : ['has-old-key']),
+    ...(isLocked ? ['is-locked'] : []),
+    ...(cover === undefined ? [] : [`is-${cover.look}`]),
+    ...(isOpen ? ['is-open'] : []),
   ]
   return (
     <div
@@ -65,17 +87,31 @@ function Cell(props: CellProps): ReactElement {
       aria-colindex={at + 1}
       // Of the cell somebody stands on; the others are read by their text, and most are empty.
       aria-label={active && isEmpty ? t('grid_empty') : undefined}
+      aria-readonly={use === null || use === 'open' ? undefined : true}
+      aria-invalid={isRefused || undefined}
+      aria-describedby={active && isRefused ? TIP_ID : undefined}
       tabIndex={active ? 0 : undefined}
       data-column={at}
       className={look.join(' ')}
       style={boxOf(column, before)}
     >
-      {only === undefined ? (
+      {own !== null && isOpen && editing.start !== null ? (
+        <own.writes.CellEditor
+          {...own}
+          key={own.column.path}
+          record={read}
+          start={editing.start}
+          onEnd={editing.end}
+        />
+      ) : only === undefined ? (
         <MergedKey {...{ context, record, column, was }} />
       ) : (
-        <CellContent t={t} view={parts[0] ?? { kind: 'empty' }} />
+        (cover?.text ?? <CellContent t={t} view={parts[0] ?? { kind: 'empty' }} />)
       )}
-      {was === null || only === undefined ? null : (
+      {own !== null && active && isRefused ? (
+        <own.writes.CellTip {...own} record={read} isOpen={isOpen} />
+      ) : null}
+      {was === null || only === undefined || isOpen ? null : (
         <>
           {' '}
           <span className="grid-old-key" title={was}>
@@ -108,6 +144,9 @@ function MergedKey({
   )
 }
 
+const coverOf = (over: RowOver | null, column: GridColumn | undefined): CellOver | undefined =>
+  over?.cells.get(column?.path ?? '')
+
 /** A row that is still on its way is one thing on the screen, not ninety. */
 function Waiting({ context, layout, active, cellRef }: GridRowViewProps): ReactElement {
   return (
@@ -126,14 +165,19 @@ function Waiting({ context, layout, active, cellRef }: GridRowViewProps): ReactE
 }
 
 export const GridRowView = memo(function GridRowView(props: GridRowViewProps): ReactElement {
-  const { context, layout, record, row, rowHeight, active, cellRef } = props
+  const { context, layout, record: read, row, rowHeight, active, cellRef, over } = props
+  const { writes, marksLocked, editing } = props
+  const record = over?.row ?? read
   const { columns, frozenCount, frozenWidth, scrollWidth } = layout
   const cell = (at: number, before: number): ReactElement | null => {
     const column = columns[at]
-    if (record === undefined || column === undefined) return null
+    if (read === undefined || record === undefined || column === undefined) return null
     const isNumber = at === Math.max(0, frozenCount - 1)
+    const [only, ...others] = column.parts
+    const cover = others.length === 0 ? coverOf(over, only) : undefined
     const own = { context, record, column, at, before, active: at === active, cellRef, isNumber }
-    return <Cell key={column.id} {...own} />
+    const written = { read, cover, writes, marksLocked, editing }
+    return <Cell key={column.id} {...own} {...written} />
   }
   const drawn = Array.from(
     { length: Math.max(0, props.endColumn - props.firstColumn) },
@@ -146,7 +190,7 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
       // The headings are the first row.
       aria-rowindex={row + 2}
       data-row={row}
-      className="grid-row"
+      className={['grid-row', ...(over?.isGone === true ? ['is-gone'] : [])].join(' ')}
       style={{ top: rowTop(row, rowHeight), width: frozenWidth + scrollWidth }}
     >
       {record === undefined ? (

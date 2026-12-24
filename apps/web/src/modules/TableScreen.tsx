@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react'
 import type { TableView } from '../api/views-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
 import type { CellContext } from '../grid/cell-value.ts'
@@ -10,10 +10,13 @@ import { ClockIcon } from '../ui/icons.tsx'
 import { LoadError, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
 import { filterFields } from './kept-query.ts'
+import { createRowTap, type RowTap } from './row-tap.ts'
 import { useAddRecord } from './use-add-record.tsx'
 import { useArrangement } from './use-arrangement.ts'
 import { useKeptQuery } from './use-kept-query.ts'
+import { useTableWrites } from './use-table-writes.ts'
 import { useTable, type LoadedTable, type TableClients, type TableOwner } from './use-table.ts'
+import { WriteMissing, WriteScreen } from './WriteScreen.tsx'
 
 export interface TableScreenProps {
   readonly t: Translate
@@ -28,7 +31,13 @@ export interface TableScreenProps {
   /** The rights of this person are others now: the menu is read again. */
   readonly onRights: TableOwner['onRights']
   readonly onOtherPerson: TableOwner['onOtherPerson']
+  /** Of the project: which day it is there. */
+  readonly timeZone: string
+  /** The session is not that of the person whose page this is: shows them the page to sign in. */
+  readonly onSignInAgain: () => void
 }
+
+const NO_ANSWER = { code: 'network_error', fields: [], retryAfterSeconds: null } as const
 
 /**
  * The records of a project in a table: what it is drawn from and its rows both come from the server
@@ -36,8 +45,24 @@ export interface TableScreenProps {
  */
 export function TableScreen(props: TableScreenProps): ReactElement {
   const { t, clients, projectId, viewId, description, person, onRights, onOtherPerson } = props
-  const owner = { person, onRights, onOtherPerson }
-  const { loaded, retry } = useTable(clients, owner, projectId, viewId)
+  const { desk } = clients
+  const { isOver, isUnknown } = useSyncExternalStore(desk.subscribe, desk.seen)
+  const [tap] = useState(createRowTap)
+  const onOther = useCallback(() => {
+    // Nor may anything stay that was read of the records this person writes into.
+    desk.seen().stores?.of(projectId).forgetRead()
+    onRights()
+  }, [desk, projectId, onRights])
+  const owner = { person, onRights: onOther, onOtherPerson }
+  const { loaded, retry } = useTable(clients, owner, projectId, viewId, tap)
+  // Signed out in another tab: until the server has said who is here, nothing of it is shown.
+  if (isOver) {
+    return isUnknown ? (
+      <LoadError t={t} error={NO_ANSWER} onRetry={desk.askAgain} />
+    ) : (
+      <Placeholder t={t} className="table-placeholder" />
+    )
+  }
   if (loaded.kind === 'loading') return <Placeholder t={t} className="table-placeholder" />
   if (loaded.kind === 'error') {
     // Closed meanwhile, or gone: the same answer as for a section that never was.
@@ -47,16 +72,18 @@ export function TableScreen(props: TableScreenProps): ReactElement {
       <LoadError t={t} error={loaded.error} onRetry={retry} />
     )
   }
-  return <ReadyTable {...props} about={description} loaded={loaded} />
+  return <ReadyTable {...props} {...{ loaded, tap }} about={description} />
 }
 
 interface ReadyTableProps extends TableScreenProps {
   readonly about: string | null
   readonly loaded: Extract<LoadedTable, { readonly kind: 'ready' }>
+  readonly tap: RowTap
 }
 
 function ReadyTable(props: ReadyTableProps): ReactElement {
   const { t, locale, clients, projectId, person, about, loaded, onOtherPerson } = props
+  const { timeZone, tap, onSignInAgain } = props
   const { view, reader } = loaded
   const { query, place, isLost, onQuery, onPlace } = useKeptQuery(person, view)
   const source = useMemo(() => reader.source(query), [reader, query])
@@ -74,11 +101,28 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
     onQuery(cleared(query))
     setClearings((times) => times + 1)
   }
-  const { records, views } = clients
+  const { records, views, desk } = clients
   const kept = useArrangement(views, { projectId, person, view, onOtherPerson })
+  const writing = useTableWrites({ desk, projectId, view, context, timeZone, tap })
+  const onFind =
+    view.search === true
+      ? (search: string): void => {
+          onQuery({ ...cleared(query), search })
+          setClearings((times) => times + 1)
+        }
+      : null
   const adding = useAddRecord({ t, locale, records, projectId, person, view }, onAdded)
-  return (
+  const { kit, writes } = writing
+  const table = (
     <>
+      {writing.hasFailed ? (
+        <WriteMissing
+          t={t}
+          onRetry={() => {
+            void desk.open()
+          }}
+        />
+      ) : null}
       <WaitsNote {...{ t, locale, view }} canAdd={adding !== null} />
       {isLost ? (
         <p role="status" className="table-note">
@@ -88,6 +132,8 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       <GridPanel
         {...{ t, locale, view, source, about, added, place, onPlace }}
         {...kept}
+        writes={writes ?? undefined}
+        onFind={onFind}
         sort={query.sort}
         onSort={(path) => {
           onQuery({ ...query, sort: nextSort(query.sort, path) })
@@ -105,6 +151,10 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       />
       {adding?.window}
     </>
+  )
+  // The same element with and without: what is typed in the table must not begin anew.
+  return (
+    <WriteScreen {...{ locale, kit, writes, onSignInAgain, onOtherPerson }}>{table}</WriteScreen>
   )
 }
 

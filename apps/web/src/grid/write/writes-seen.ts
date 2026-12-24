@@ -25,6 +25,8 @@ export interface Problem extends Pick<Pending, 'id' | 'kind' | 'record' | 'view'
 }
 
 export interface WritesSeen {
+  /** Records into which something was typed that is not saved yet: of the others there is nothing to draw. */
+  readonly unsettled: ReadonlySet<string>
   readonly cellAt: (record: string, spot: CellSpot) => DrawnCell | undefined
   /** The row as it is known now: an older answer does not undo what a write has shown. */
   readonly rowOf: <R extends SeenRow>(row: R, view: string) => R
@@ -72,6 +74,7 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
   const waiting = cellsOf(queue.filter(isLive))
   const touched = ofPhase('box').filter(({ isTouched }) => isTouched === true)
   return {
+    unsettled: new Set(shown.flatMap(({ phase, record }) => (phase === 'box' ? [] : [record]))),
     cellAt: (record, spot) => {
       const key = spotKey(spot)
       const one = lastOf(shown, record, key)

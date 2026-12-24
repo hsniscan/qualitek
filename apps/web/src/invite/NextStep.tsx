@@ -3,6 +3,7 @@ import type { AuthUser } from '../api/auth-client.ts'
 import type { ApiError, ErrorCode } from '../api/contract.ts'
 import type { InvitationDetails } from '../api/invitations-client.ts'
 import { FormAlert } from '../auth/FormAlert.tsx'
+import type { SignOutAnswer } from '../session/use-signing-out.tsx'
 import type { Translate } from '../messages.ts'
 import { PATHS, projectPath, withNext } from '../routing/routing.ts'
 import { LinkButton } from '../ui/parts.tsx'
@@ -25,7 +26,7 @@ export type InviteVisitor =
       readonly kind: 'signedIn'
       readonly user: AuthUser
       /** The page stays here after signing out, for the right person to sign in. */
-      readonly onSignOut: () => Promise<ApiError | null>
+      readonly onSignOut: () => Promise<SignOutAnswer>
       /** The project list is out of date: there is a new project in it. */
       readonly onAccepted: () => void
     }
@@ -136,7 +137,7 @@ function OtherAccount({
 }: {
   readonly t: Translate
   readonly invitation: InvitationDetails
-  readonly onSignOut: () => Promise<ApiError | null>
+  readonly onSignOut: () => Promise<SignOutAnswer>
 }): ReactElement {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
@@ -151,7 +152,7 @@ function OtherAccount({
     // When it goes through, this page goes with the session.
     const failure = await onSignOut()
     if (failure === null) return
-    setError(failure)
+    if (failure !== 'stayed') setError(failure)
     setPending(false)
   }
 

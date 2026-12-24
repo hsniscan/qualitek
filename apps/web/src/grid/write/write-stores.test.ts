@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { ErrorCode } from '../../api/contract.ts'
 import {
   createClock,
   createLocks,
   createServer,
   createStorage,
+  failure,
   newId,
   rowOfFields,
   settled,
@@ -28,11 +30,11 @@ interface Tab {
 }
 
 /** Tabs of one browser: each has its own storage, all hear of each other. */
-function browser(): (person?: string) => Tab {
+function browser(): (person?: string, refusal?: ErrorCode) => Tab {
   const server = createServer()
   const locks = createLocks()
   const tabs = new Map<object, Listener[]>()
-  const open = (person = 'person-1', storage = createStorage()): Tab => {
+  const open = (person = 'person-1', storage = createStorage(), refusal?: ErrorCode): Tab => {
     const document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
     const page = Object.assign(new EventTarget(), { document })
     const clock = createClock()
@@ -44,7 +46,9 @@ function browser(): (person?: string) => Tab {
       client: {
         updateRecord: (_project, _type, record) => {
           sent.push(record)
-          return new Promise(() => undefined)
+          return refusal === undefined
+            ? new Promise(() => undefined)
+            : Promise.resolve(failure(refusal))
         },
         createRecord: server.create,
       },
@@ -71,7 +75,7 @@ function browser(): (person?: string) => Tab {
     }
     return { stores, storage, clock, page, sent, again }
   }
-  return (person) => open(person)
+  return (person, refusal) => open(person, createStorage(), refusal)
 }
 const row = rowOfFields('r1', 1, { no: 'r1' })
 const at = { view: VIEW, record: 'r1', spot: SPOTS.day, row }
@@ -238,7 +242,9 @@ describe('the writes of a person are over', () => {
     const heard: string[] = []
     stores.subscribe(() => heard.push('one'))
     stores.subscribe(() => heard.push('two'))()
+    expect(stores.isEnded()).toBe(false)
     stores.stop()
+    expect([heard, stores.isEnded()]).toEqual([['one'], true])
     stores.stop()
     stores.signedOut()
     expect([heard, stores.isEnded()]).toEqual([['one'], true])
@@ -310,6 +316,59 @@ describe('what signing out would lose', () => {
     expect(stores.unsaved()).toBe(0)
     storage.setItem('qualitek:writes:person-1:p2', '{')
     expect(stores.unsaved()).toBe(1)
+  })
+})
+
+describe('where it is that something is unsaved', () => {
+  it('is said by project, of those that were not opened too', async () => {
+    const tab = browser()()
+    for (const project of ['p1', 'p2']) write(tab.stores.of(project))
+    await settled()
+    const { stores } = tab.again()
+    stores.of('p3')
+    stores.of('p2')
+    await settled()
+    expect([...stores.unsavedIn()].toSorted()).toEqual([
+      ['p1', 1],
+      ['p2', 1],
+    ])
+    stores.of('p2').dropAll()
+    expect([...stores.unsavedIn()]).toEqual([['p1', 1]])
+    expect(stores.unsaved()).toBe(1)
+  })
+
+  it('is told whenever it may be another number', async () => {
+    const { stores } = browser()()
+    let heard = 0
+    const stop = stores.watch(() => {
+      heard += 1
+    })
+    const store = stores.of('p1')
+    await settled()
+    const before = heard
+    write(store)
+    expect(heard).toBeGreaterThan(before)
+    stop()
+    const after = heard
+    write(stores.of('p2'))
+    expect(heard).toBe(after)
+  })
+})
+
+describe('the same person is signed in again', () => {
+  it('what had stopped with the session goes on; what waits for an answer of theirs does not', async () => {
+    for (const code of ['not_authenticated', 'person_changed', 'project_archived'] as const) {
+      const tab = browser()(undefined, code)
+      const store = tab.stores.of('p1')
+      await settled()
+      write(store)
+      await settled()
+      expect(store.seen().halted, code).not.toBeNull()
+      expect(tab.sent).toHaveLength(1)
+      tab.stores.signedInAgain()
+      await settled()
+      expect(tab.sent, code).toHaveLength(code === 'project_archived' ? 1 : 2)
+    }
   })
 })
 
