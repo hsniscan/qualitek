@@ -15,8 +15,8 @@ export async function cell(
   const head = page.getByRole('columnheader', { name: column, exact: true })
   if ((await head.count()) === 0) {
     // Only what is in sight is drawn.
-    await button(page, 'Sütuna git').click()
-    await page.keyboard.type(column.replace(',', ''))
+    await button(page, 'Sütunlar').click()
+    await page.getByPlaceholder('Sütunun ya da grubun adı').fill(column.replace(',', ''))
     await page.keyboard.press('Enter')
     await expect(head).toBeVisible()
   }

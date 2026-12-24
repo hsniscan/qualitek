@@ -249,8 +249,8 @@ test('two people at one table, and who may not write what', async ({ visitor, in
   })
 
   await test.step('a cell somebody may not write opens for nothing, and says so', async () => {
-    await button(other, 'Sütuna git').click()
-    await other.keyboard.type('rt category')
+    await button(other, 'Sütunlar').click()
+    await other.getByPlaceholder('Sütunun ya da grubun adı').fill('rt category')
     await other.keyboard.press('Enter')
     const locked = other.locator('[role="gridcell"]:focus')
     await expect(locked).toHaveAttribute('aria-readonly', 'true')

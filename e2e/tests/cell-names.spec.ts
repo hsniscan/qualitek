@@ -327,9 +327,10 @@ test('a question is asked about what stands there now, by the number that will b
   })
 
   await test.step('a yes to "others will see it" does not write over a company that came meanwhile', async () => {
+    // Of this record alone: what the step before typed may still be on its way.
     const written: unknown[] = []
     page.on('request', (request) => {
-      if (request.url().endsWith('/update')) written.push(request.postDataJSON())
+      if (request.url().endsWith(`/${wps}/update`)) written.push(request.postDataJSON())
     })
     await page.goto(`/projects/${projectId}/m/welding_resources/wps_grid`)
     const grid = page.getByRole('grid', { name: 'WPS management', exact: true })
