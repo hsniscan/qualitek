@@ -38,10 +38,14 @@ interface CountsProps {
 }
 
 function Counts({ say, locale, summary }: CountsProps): ReactElement {
-  const { states, filled, empty, wrong } = summary
+  const { rows, states, withWrong, filled, empty, wrong } = summary
   const numbers = new Intl.NumberFormat(locale)
   const counts = [
-    { count: states.read + states.partly, words: say('count_rows'), tone: '' },
+    { count: rows - states.left, words: say('count_rows'), tone: '' },
+    { count: withWrong, words: say('count_partly'), tone: withWrong > 0 ? 'is-wrong' : '' },
+    ...(states.not_new === 0
+      ? []
+      : [{ count: states.not_new, words: say('count_not_new'), tone: 'is-wrong' }]),
     { count: states.left, words: say('count_left'), tone: states.left > 0 ? 'is-wrong' : '' },
     { count: filled, words: say('count_filled'), tone: '' },
     { count: wrong, words: say('count_wrong'), tone: wrong > 0 ? 'is-wrong' : '' },
@@ -111,12 +115,14 @@ function Problems(props: ProblemsProps): ReactElement {
 function Remarks(props: PastePreviewProps): ReactElement {
   const { say, view, sheet, nameOf } = props
   const { summary } = props.reading
-  const { continued, notLookedUp, ahead } = summary
+  const { continued, notLookedUp, ahead, notNew } = summary
   // Only of what was done: what is planned lies ahead (decision 0024, section 6).
   const late = view.columns.filter(
     ({ path, write }) => write?.happened === true && (ahead[path] ?? 0) > 0,
   )
-  const left = sheetColumns(sheet).filter(({ at }) => sheet.mapping[at] === null)
+  // Also those the person left out when they were asked about them.
+  const written = new Set(props.reading.asked.doubts.columns.map(({ at }) => at))
+  const left = sheetColumns(sheet).filter(({ at }) => !written.has(at))
   return (
     <div role="note" className="paste-remarks">
       <p>
@@ -128,10 +134,19 @@ function Remarks(props: PastePreviewProps): ReactElement {
           ? null
           : say('preview_not_looked_up', { names: notLookedUp.map(nameOf).join(LIST_SIGN) })}
       </p>
+      {notNew === null ? null : (
+        <p className="paste-warn">
+          {say('not_new', {
+            count: notNew.count,
+            names: notNew.paths.map(nameOf).join(LIST_SIGN),
+          })}
+        </p>
+      )}
       {continued === null ? null : (
         <p>
           {say('continued', {
-            ...{ count: continued.count, of: continued.of, number: continued.number },
+            count: continued.count,
+            pairs: continued.shown.map((one) => say('continued_pair', { ...one })).join(LIST_SIGN),
           })}
         </p>
       )}
@@ -168,8 +183,12 @@ export function PastePreview(props: PastePreviewProps): ReactElement {
       }),
     [said, view.columns, sheet, say],
   )
-  const wrong = useMemo(() => rows.filter((row) => stateOf(row) !== 'read'), [rows])
-  const how = howRead(said, sheet.notInSheet, nameOf, context.locale)
+  const states = useMemo(
+    () => new Map(rows.map((row) => [row.row, stateOf(row, said.doubts.columns)])),
+    [rows, said],
+  )
+  const wrong = useMemo(() => rows.filter(({ row }) => states.get(row) !== 'read'), [rows, states])
+  const how = howRead(said, sheet.notInSheet, nameOf, context.locale, summary.emptyParts)
   return (
     <div className="paste-body paste-preview">
       <Counts {...{ say, summary }} locale={context.locale} />
@@ -202,7 +221,7 @@ export function PastePreview(props: PastePreviewProps): ReactElement {
         ))}
       </div>
       <PreviewRows
-        {...{ say, context, columns, nameOf, asked }}
+        {...{ say, context, columns, states, nameOf, asked }}
         rows={isOnlyWrong ? wrong : rows}
         pasted={byRow}
       />

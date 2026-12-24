@@ -28,10 +28,34 @@ const SMALL = [
   ['Isometric', 'Spool', 'JOINT NO', 'Weld date', 'Fit-up date', 'Weld type', 'WPS'],
   ['ISO-02001', 'SP-01', 'W01', '12.08.2026', '02.12.2026', 'BW', 'WPS-01'],
   ['ISO-02001', '', 'W02', '11.08.2026', '15.12.2026', 'BW', '#N/A'],
-  ['ISO-02001', 'SP-01', 'W02R1', '10.08.2026', '01.12.2026', 'FL', '-'],
+  ['ISO-02001', 'SP-01', 'W02R1', '10.08.2026', '01.12.2026', 'BW', '-'],
+  ['ISO-02001', 'SP-01', 'W02F', '10.08.2026', '01.12.2026', 'FL', ''],
   ['', '', '', '', '', '', ''],
   ['ISO-02002', '', 'W01', '09.08.2026', '01.12.2026', 'BW', 'WPS-01'],
 ]
+
+/** Scrolls the rows to the side: each heading stands over the cells of its column, and some of these are seen. */
+async function expectAligned(page: Page, left: number): Promise<void> {
+  const found = await sheet(page)
+    .getByRole('region', { name: 'Okunan satırlar' })
+    .evaluate(async (scroller, to) => {
+      scroller.scrollLeft = to
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      const lefts = (row: string): readonly number[] =>
+        [...scroller.querySelectorAll(`${row} > *`)].map((one) =>
+          Math.round(one.getBoundingClientRect().left),
+        )
+      const { right } = scroller.getBoundingClientRect()
+      const stay = [...scroller.querySelectorAll('thead .paste-fixed')]
+      const edge = Math.max(...stay.map((one) => one.getBoundingClientRect().right))
+      const heads = lefts('thead tr')
+      return { heads, cells: lefts('tr[data-row="2"]'), room: right - edge }
+    }, left)
+  expect(found.cells).toEqual(found.heads)
+  // before they are scrolled the others stand between those that stay
+  if (left > 0) expect(found.room).toBeGreaterThan(300)
+}
 
 test('a part of a worksheet is asked about once and shown as it was read; nothing is written', async ({
   visitor,
@@ -64,7 +88,7 @@ test('a part of a worksheet is asked about once and shown as it was read; nothin
       'Tek bir hücre kopyaladınız.',
     )
     await pasteCells(page, SMALL)
-    await expect(sheet(page)).toContainText('4 satır ve 7 sütun kopyaladınız.')
+    await expect(sheet(page)).toContainText('5 satır ve 7 sütun kopyaladınız.')
   })
 
   await test.step('the columns go by their names, the others are chosen', async () => {
@@ -110,12 +134,25 @@ test('a part of a worksheet is asked about once and shown as it was read; nothin
     await expect(rowAt(page, 3).nth(3)).toHaveText('SP-01, üstteki değer')
     await expect(rowAt(page, 3).nth(1)).toHaveText('Sorunlu hücre var')
     // the first spool of another drawing is not the one above it
-    await expect(rowAt(page, 6).nth(1)).toHaveText('Yazılmaz')
+    await expect(rowAt(page, 7).nth(1)).toContainText('Yazılmaz')
     await expect(sheet(page)).toContainText('Hiçbir şey yazılmadı.')
+    // a repair goes on from another number; what is no weld at all is not called a record
+    await expect(sheet(page)).toContainText('1 satırın numarası')
     await expect(sheet(page)).toContainText('(W02 ve W02R1 gibi)')
+    await expect(rowAt(page, 5).nth(1)).toContainText('Yeni kayıt olamaz')
+    await expect(sheet(page)).toContainText('boş ya da okunamadı: Weld type.')
+    await expect(sheet(page)).toContainText('Bu satırlar yeni kayıt olarak yazılmaz.')
     await expect(sheet(page).getByRole('region', { name: 'Okunamayanlar' })).toContainText(
       'Programdaki listede böyle bir seçenek yok.',
     )
+  })
+
+  await test.step('the headings stay over their columns, however wide the window is', async () => {
+    for (const width of [1440, 900, 899, 800]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const left of [0, 300]) await expectAligned(page, left)
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
   })
 
   await test.step('leaving leaves everything as it was, and nothing was sent', async () => {
@@ -178,5 +215,64 @@ test('a part of a worksheet is asked about once and shown as it was read; nothin
     await expect(button(reader.page, START)).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(button(page, START)).toBeHidden()
+  })
+})
+
+test('the quality manager of a subcontractor pastes, and pastes again where that is asked for', async ({
+  visitor,
+  installation,
+}) => {
+  const [owner, manager] = [
+    await visitor(),
+    await visitor({ viewport: { width: 1024, height: 768 } }),
+  ]
+  const someone = person('Deniz Deneme')
+  await register(owner, person('Ayşe Deneme'))
+  await register(manager, someone)
+  const project = await openProject(owner, { account: 'Deneme Montaj', project: 'Örnek Tesis' })
+  const party = await addParty(owner, project, 'Taraf İki', 'subcontractor')
+  const seat = { partyId: party, roleKeys: ['subcon_quality'] }
+  await accept(manager, await invite(owner, project, someone.email, seat))
+  const companies = [{ id: party, welder: 'K-022' }]
+  await installation.addRecords(weldLog({ projectId: project.projectId, companies, welds: 10 }))
+  const { page } = manager
+  await page.goto(`/projects/${project.projectId}/m/weld_log`)
+  await count(page, '10 kayıt')
+  await button(page, START).click()
+  const asked = manager.asked().length
+
+  await test.step('without the number nothing goes on; Ctrl+V takes the right part', async () => {
+    await pasteCells(page, [
+      ['Weld date', 'WPS'],
+      ['2026-12-08', 'WPS-01'],
+      ['2026-12-09', 'WPS-01'],
+    ])
+    await button(sheet(page), PREVIEW).click()
+    await expect(sheet(page).getByRole('alert')).toContainText(
+      'bu pencerede yeniden Ctrl+V tuşlarına basın',
+    )
+    await pasteCells(page, [
+      ['Isometric', 'Spool', 'Weld no', 'Weld date', 'Weld type'],
+      ['ISO-01001', 'SP-01', 'W01', '2026-12-08', 'BW'],
+      ['ISO-01001', 'SP-01', 'W01F', '2026-12-09', 'FL'],
+    ])
+    await expect(sheet(page)).toContainText('2 satır ve 5 sütun kopyaladınız.')
+    await expect(sheet(page).getByRole('alert')).toHaveCount(0)
+  })
+
+  await test.step('one that cannot be read leaves the part that is there', async () => {
+    await pasteCells(page, [['W01']])
+    await expect(sheet(page).getByRole('alert')).toContainText('ekranda önceki bölüm duruyor')
+    await expect(column(page, 'Weld no')).toHaveValue('weld_no')
+    await button(sheet(page), PREVIEW).click()
+    await expect(rowAt(page, 2).nth(4)).toHaveText('W01')
+    await expect(rowAt(page, 3).nth(1)).toContainText('Yeni kayıt olamaz')
+    await expect(sheet(page)).not.toContainText('ayrı kayıt olur')
+  })
+
+  await test.step('nothing was sent', async () => {
+    await button(sheet(page), 'Kapat').click()
+    await expect(sheet(page)).toHaveCount(0)
+    expect(manager.asked().slice(asked)).toEqual([])
   })
 })

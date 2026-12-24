@@ -71,6 +71,7 @@ const PASTED: Readonly<Record<PasteCode, PasteMessageKey>> = {
   other_decimal_sign: 'cell_other_decimal_sign',
   ambiguous_percent: 'cell_ambiguous_percent',
   nothing_not_said: 'cell_nothing_not_said',
+  several_lines: 'cell_several_lines',
 }
 
 /** Where the table's own sentence tells somebody who types what to press. */

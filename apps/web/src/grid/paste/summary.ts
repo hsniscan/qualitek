@@ -8,12 +8,32 @@ import type { PasteCode, PastedCell, ReadRow, RowCode } from './read-block.ts'
 // What the preview counts (decision 0027, section 8). Whether a record is new or there already is not known here:
 // nobody has asked the server.
 
-/** `left`: nothing of the row can be written; `partly`: some of its cells cannot. */
-export type RowState = 'read' | 'partly' | 'left'
+/**
+ * `left`: nothing of the row can be written; `not_new`: only a record that is there already can take it; `partly`: some
+ * of its cells cannot be written.
+ */
+export type RowState = 'read' | 'partly' | 'not_new' | 'left'
 
-export const stateOf = ({ code, cells }: ReadRow): RowState => {
-  if (code !== undefined) return 'left'
-  return Object.values(cells).some(({ kind }) => kind === 'problem') ? 'partly' : 'read'
+/** The cell of a column every record needs has nothing that could be written. */
+const isLacking = ({ cells }: ReadRow, { path, key, rule }: PastedColumn): boolean => {
+  const kind = cells[path]?.kind
+  return key === undefined && rule.required && (kind === 'problem' || kind === 'empty')
+}
+
+/**
+ * No new record can be made of the row (decision 0027, section 3): it says so itself, whatever the reason. That is how
+ * a line of the worksheet that is none of the records of this table is known. A column that was not copied says nothing.
+ */
+export const lacksRequired = (row: ReadRow, columns: readonly PastedColumn[]): boolean =>
+  row.code === undefined && columns.some((column) => isLacking(row, column))
+
+const hasWrong = ({ cells }: ReadRow): boolean =>
+  Object.values(cells).some(({ kind }) => kind === 'problem')
+
+export function stateOf(row: ReadRow, columns: readonly PastedColumn[]): RowState {
+  if (row.code !== undefined) return 'left'
+  if (lacksRequired(row, columns)) return 'not_new'
+  return hasWrong(row) ? 'partly' : 'read'
 }
 
 export interface FoundTexts {
@@ -41,14 +61,24 @@ export type ProblemGroup =
 
 export interface Continued {
   readonly count: number
-  /** One of them, and the number it goes on from. */
-  readonly number: string
-  readonly of: string
+  /** The first of them, each with the number it goes on from. */
+  readonly shown: readonly { readonly number: string; readonly of: string }[]
+}
+
+export interface NotNew {
+  readonly count: number
+  /** The columns whose cells are the reason. */
+  readonly paths: readonly string[]
 }
 
 export interface Summary {
   readonly rows: number
   readonly states: Readonly<Record<RowState, number>>
+  /** Rows whose number was read and that have a cell to correct. */
+  readonly withWrong: number
+  readonly notNew: NotNew | null
+  /** Parts a number may be without that are empty in every row: nobody was asked why. */
+  readonly emptyParts: readonly string[]
   /** Cells of the rows whose number was read. */
   readonly filled: number
   readonly empty: number
@@ -88,8 +118,9 @@ const textIn = (cell: PastedCell | undefined): string => {
 const DIGIT = /^\d/u
 
 /**
- * Rows whose number is that of another row with something after it that begins with no digit: W04R1 beside W04. They
- * are written as records of their own and counted as such (decision 0027, section 3); the person is told how many.
+ * Rows whose number is that of another row with something after it that begins with no digit: W04R1 beside W04. What
+ * the rest means nobody here knows: the person is shown them and says which are records of their own (decision 0027,
+ * section 3). Those no record can be made of are told apart.
  */
 export function continuedNumbers(
   rows: readonly ReadRow[],
@@ -100,12 +131,16 @@ export function continuedNumbers(
   if (last === undefined) return null
   const numbers = rows
     .filter(({ code }) => code === undefined)
-    .map(({ cells }) => ({
-      before: JSON.stringify(parts.slice(0, -1).map(({ path }) => foldKey(textIn(cells[path])))),
-      text: textIn(cells[last.path]),
+    .map((row) => ({
+      canBeNew: !lacksRequired(row, columns),
+      before: JSON.stringify(
+        parts.slice(0, -1).map(({ path }) => foldKey(textIn(row.cells[path]))),
+      ),
+      text: textIn(row.cells[last.path]),
     }))
   const known = new Map(numbers.map(({ before, text }) => [before + foldKey(text), text]))
-  const found = numbers.flatMap(({ before, text }) => {
+  const found = numbers.flatMap(({ canBeNew, before, text }) => {
+    if (!canBeNew) return []
     const folded = foldKey(text)
     for (let end = folded.length - 1; end > 0; end -= 1) {
       const of = DIGIT.test(folded.slice(end))
@@ -115,9 +150,25 @@ export function continuedNumbers(
     }
     return []
   })
-  const [first] = found
-  return first === undefined ? null : { ...first, count: found.length }
+  return found.length === 0 ? null : { count: found.length, shown: found.slice(0, SHOWN_TEXTS) }
 }
+
+function notNewOf(read: readonly ReadRow[], columns: readonly PastedColumn[]): NotNew | null {
+  const rows = read.filter((row) => lacksRequired(row, columns))
+  if (rows.length === 0) return null
+  const lacking = columns.filter((column) => rows.some((row) => isLacking(row, column)))
+  return { count: rows.length, paths: lacking.map(({ path }) => path) }
+}
+
+const emptyPartsOf = (
+  read: readonly ReadRow[],
+  columns: readonly PastedColumn[],
+): readonly string[] =>
+  columns.flatMap(({ path, key }) =>
+    key?.isOptional === true && read.every(({ cells }) => cells[path]?.kind === 'empty')
+      ? [path]
+      : [],
+  )
 
 export function summaryOf(
   read: readonly ReadRow[],
@@ -125,7 +176,7 @@ export function summaryOf(
   columns: readonly PastedColumn[],
 ): Summary {
   const textsOf = new Map(pasted.map(({ row, cells }) => [row, cells]))
-  const states = { read: 0, partly: 0, left: 0 }
+  const states = { read: 0, partly: 0, not_new: 0, left: 0 }
   const wrong = new Map<string, Wrong>()
   const left = new Map<RowCode, { count: number; readonly firstRow: number }>()
   const ahead: Record<string, number> = {}
@@ -133,7 +184,7 @@ export function summaryOf(
   let [filled, empty] = [0, 0]
   for (const one of read) {
     const { row, code, cells } = one
-    states[stateOf(one)] += 1
+    states[stateOf(one, columns)] += 1
     if (code !== undefined) {
       const group = left.get(code) ?? { count: 0, firstRow: row }
       group.count += 1
@@ -162,6 +213,9 @@ export function summaryOf(
     ...{ rows: read.length, states, filled, empty, ahead },
     wrong: cellGroups.reduce((sum, { count }) => sum + count, 0),
     problems: [...rowGroups, ...cellGroups],
+    withWrong: read.filter((row) => row.code === undefined && hasWrong(row)).length,
+    notNew: notNewOf(read, columns),
+    emptyParts: emptyPartsOf(read, columns),
     continued: continuedNumbers(read, columns),
     notLookedUp: columns.flatMap(({ path }) => (lookedUp.has(path) ? [path] : [])),
   }

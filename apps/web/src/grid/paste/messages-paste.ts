@@ -28,7 +28,7 @@ export const pasteTr = {
   refused_uneven_rows:
     'Kopyalanan bölümün sütunları tutmuyor; hiçbir hücre okunmadı. İçinde sekme olan bir hücre olabilir: onu düzeltip yeniden kopyalayın.',
   refused_unclear_quotes:
-    'Kopyalanan bölümde tırnak işareti (") olan hücrelerin nerede bittiği belli değil; hiçbir hücre okunmadı. Excel’de bu hücrelerin başındaki ve sonundaki tırnağı ya da içlerindeki satır sonunu kaldırıp yeniden kopyalayın.',
+    'Kopyalanan bölümde, içinde birden çok satır (Alt+Enter) ya da tırnak işareti (") olan bir hücre var ve bu hücrenin nerede bittiği belli değil. Değerler yan sütuna kaymasın diye hiçbir hücre okunmadı. Excel’de o hücreyi tek satıra indirin ya da tırnağını silin, sonra yeniden kopyalayın.',
   rows_empty: 'Başlığın altında satır yok. Başka bir başlık seçin ya da yeniden kopyalayın.',
 
   copied: '{rows} satır ve {columns} sütun kopyaladınız. Her soru bir kez sorulur.',
@@ -45,8 +45,9 @@ export const pasteTr = {
   number_open: '{name}: seçilmedi',
   number_not_in_sheet: '{name}: Excel’de yok',
   number_missing:
-    'Satırların hangi kayıt olduğu belli değil. Aşağıda şu sütunları seçin: {names}. Kopyalamadıysanız onlarla birlikte yeniden kopyalayın.',
+    'Satırların hangi kayıt olduğu belli değil. Aşağıda şu sütunları seçin: {names}. Kopyalamadıysanız Excel’de onları da seçip kopyalayın ve bu pencerede yeniden Ctrl+V tuşlarına basın.',
   number_not_said: 'Aşağıda bu sütunu seçin ya da Excel’inizde olmadığını işaretleyin: {names}.',
+  kept_block: 'Yapıştırdığınız yeni bölüm okunmadı, ekranda önceki bölüm duruyor. {why}',
   number_none: 'Bu tablodaki kayıtların numarası yok; bu tabloya yapıştırılamaz.',
 
   sheet_heading: 'Excel’deki başlık',
@@ -112,6 +113,7 @@ export const pasteTr = {
   preview_not_looked_up: 'Programda aranmadı: {names}.',
   count_rows: 'satır okundu',
   count_partly: 'satırda sorunlu hücre var',
+  count_not_new: 'satır yeni kayıt olarak yazılmaz',
   count_left: 'satır yazılmaz',
   count_filled: 'dolu hücre okundu',
   count_empty: 'boş hücre, programdakini silmez',
@@ -125,13 +127,18 @@ export const pasteTr = {
   how_part_above: '{name}: boş hücrede üstteki değer geçerli.',
   how_part_none: '{name}: boş olan satırlarda yok.',
   how_part_leave: '{name}: boş olan satırlar yazılmaz.',
+  how_part_all_empty:
+    '{name}: kopyaladığınız bütün satırlarda boş. Excel’de birleştirilmiş bir hücreyse, değerin durduğu üst satırı da seçip yeniden kopyalayın.',
   how_percent_share: '{name}: 0,25 yazan yer %25.',
   how_percent_written: '{name}: 0,25 yazan yer %0,25.',
   how_decimal_comma: '{name}: ondalık işareti virgül.',
   how_decimal_point: '{name}: ondalık işareti nokta.',
   left_columns: 'Yazılmayacak Excel sütunları: {names}.',
+  not_new:
+    '{count} satırda her kayıtta bulunması gereken bir hücre boş ya da okunamadı: {names}. Bu satırlar yeni kayıt olarak yazılmaz. Numarası programda zaten varsa yalnız okunan hücreleri kullanılır.',
   continued:
-    '{count} satırın numarası, kopyaladığınız başka bir numaranın devamı ({of} ve {number} gibi). Bunlar ayrı kayıt olarak yazılacak ve sayılara katılacak.',
+    '{count} satırın numarası, kopyaladığınız başka bir numaranın devamı ({pairs} gibi). Yazılırsa her biri ayrı kayıt olur ve sayılara katılır. İçlerinde ayrı kayıt olmaması gereken varsa onu Excel’de seçmeden yeniden kopyalayın.',
+  continued_pair: '{of} ve {number}',
   ahead: '{name}: {count} tarih bugünden sonra.',
 
   show_all: 'Hepsi ({count})',
@@ -140,6 +147,7 @@ export const pasteTr = {
   state: 'Durum',
   state_read: 'Okundu',
   state_partly: 'Sorunlu hücre var',
+  state_not_new: 'Yeni kayıt olamaz',
   state_left: 'Yazılmaz',
   from_above: 'üstteki değer',
   rows_label: 'Okunan satırlar',
@@ -152,6 +160,7 @@ export const pasteTr = {
   back: 'Sorulara dön',
   another: 'Başka bölüm yapıştır',
 
+  row_not_new: 'Her kayıtta bulunması gereken bir hücre boş ya da okunamadı.',
   row_key_part_not_said: 'Numaranın bir parçası boş ve nedeni sorulmuş, cevaplanmamış.',
   row_key_part_left_out: 'Numaranın bir parçası boş; bu satırları yazma dediniz.',
   row_nothing_above: 'Numaranın bir parçası boş ve üstünde alınacak değer yok.',
@@ -175,6 +184,8 @@ export const pasteTr = {
   cell_unknown_option: 'Programdaki listede böyle bir seçenek yok.',
   cell_ambiguous_option: 'Programdaki listede birden çok seçenek uyuyor.',
   cell_invisible_character: 'Metinde görünmeyen bir karakter var. Excel’de elle yeniden yazın.',
+  cell_several_lines:
+    'Excel’de bu hücrede birden çok satır yazı var (Alt+Enter ile ayrılmış); bu sütun tek satır alır. Excel’de hücreyi tek satıra indirip yeniden kopyalayın.',
   cell_required: 'Bu değer boş olamaz.',
 } as const
 
@@ -205,7 +216,7 @@ export const pasteEn: Readonly<Record<PasteMessageKey, string>> = {
   refused_uneven_rows:
     'The columns of what you copied do not line up; no cell was read. One of the cells may have a tab in it: correct it and copy again.',
   refused_unclear_quotes:
-    'It is not clear where the cells with a quotation mark (") end; no cell was read. In Excel, take away the mark at the start and end of these cells, or the line breaks in them, and copy again.',
+    'What you copied has a cell with several lines (Alt+Enter) or a quotation mark (") in it, and it is not clear where that cell ends. So that no value moves to the column beside it, no cell was read. In Excel, put that cell on one line or delete its mark, then copy again.',
   rows_empty: 'There are no rows under the heading. Choose another heading or copy again.',
 
   copied: 'You copied {rows} rows and {columns} columns. Each question is asked once.',
@@ -222,8 +233,9 @@ export const pasteEn: Readonly<Record<PasteMessageKey, string>> = {
   number_open: '{name}: not chosen',
   number_not_in_sheet: '{name}: not in Excel',
   number_missing:
-    'It is not clear which record each row is. Choose these columns below: {names}. If you did not copy them, copy again with them.',
+    'It is not clear which record each row is. Choose these columns below: {names}. If you did not copy them, select them in Excel too, copy, and press Ctrl+V again in this window.',
   number_not_said: 'Choose this column below, or mark that your Excel does not have it: {names}.',
+  kept_block: 'The new part you pasted was not read; the one before is still here. {why}',
   number_none: 'The records of this table have no number; nothing can be pasted into it.',
 
   sheet_heading: 'Heading in Excel',
@@ -289,6 +301,7 @@ export const pasteEn: Readonly<Record<PasteMessageKey, string>> = {
   preview_not_looked_up: 'Not looked for in the program: {names}.',
   count_rows: 'rows read',
   count_partly: 'rows with a cell to correct',
+  count_not_new: 'rows not written as new records',
   count_left: 'rows not written',
   count_filled: 'filled cells read',
   count_empty: 'empty cells, which delete nothing',
@@ -303,13 +316,18 @@ export const pasteEn: Readonly<Record<PasteMessageKey, string>> = {
   how_part_above: '{name}: where it is empty, the value above counts.',
   how_part_none: '{name}: the rows where it is empty have none.',
   how_part_leave: '{name}: the rows where it is empty are not written.',
+  how_part_all_empty:
+    '{name}: empty in every row you copied. If it is a merged cell in Excel, select the row above that has the value too and copy again.',
   how_percent_share: '{name}: where it says 0.25 it is 25%.',
   how_percent_written: '{name}: where it says 0.25 it is 0.25%.',
   how_decimal_comma: '{name}: decimals after a comma.',
   how_decimal_point: '{name}: decimals after a point.',
   left_columns: 'Columns of Excel that are not written: {names}.',
+  not_new:
+    'Rows where a cell that every record needs is empty or could not be read: {count} ({names}). They are not written as new records. If their number is in the program already, only the cells that were read are used.',
   continued:
-    'Rows whose number goes on from another one you copied (as {number} from {of}): {count}. They will be written as records of their own and counted.',
+    'Rows whose number goes on from another one you copied (such as {pairs}): {count}. If they are written, each is a record of its own and is counted. If one of them should not be, copy again without selecting it in Excel.',
+  continued_pair: '{of} and {number}',
   ahead: '{name}: days after today: {count}.',
 
   show_all: 'All ({count})',
@@ -318,6 +336,7 @@ export const pasteEn: Readonly<Record<PasteMessageKey, string>> = {
   state: 'State',
   state_read: 'Read',
   state_partly: 'Cell to correct',
+  state_not_new: 'Not as a new one',
   state_left: 'Not written',
   from_above: 'the value above',
   rows_label: 'Rows that were read',
@@ -330,6 +349,7 @@ export const pasteEn: Readonly<Record<PasteMessageKey, string>> = {
   back: 'Back to the questions',
   another: 'Paste another part',
 
+  row_not_new: 'A cell that every record needs is empty or could not be read.',
   row_key_part_not_said: 'A part of the number is empty, and the question why is not answered.',
   row_key_part_left_out: 'A part of the number is empty; you said not to write these rows.',
   row_nothing_above: 'A part of the number is empty and there is no value above to take.',
@@ -355,6 +375,8 @@ export const pasteEn: Readonly<Record<PasteMessageKey, string>> = {
   cell_unknown_option: 'The list in the program has no such option.',
   cell_ambiguous_option: 'More than one option of the list in the program fits.',
   cell_invisible_character: 'The text has a character that cannot be seen. Type it again in Excel.',
+  cell_several_lines:
+    'This cell has several lines in Excel (split with Alt+Enter); this column takes one line. Put the cell on one line in Excel and copy again.',
   cell_required: 'This value cannot be empty.',
 }
 

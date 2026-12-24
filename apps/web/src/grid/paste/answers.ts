@@ -46,6 +46,30 @@ export const NO_ANSWERS: Answers = {
   skipped: {},
 }
 
+const without = <T>(all: PerColumn<T>, paths: ReadonlySet<string>): PerColumn<T> =>
+  Object.fromEntries(Object.entries(all).filter(([path]) => !paths.has(path)))
+
+/** Another column of the worksheet goes there now: what was said of the one before says nothing of it. */
+export function withoutColumns(answers: Answers, paths: ReadonlySet<string>): Answers {
+  const { dateOrder, decimalSign, percent, emptyPart, nothing, skipped } = answers
+  const all = [dateOrder, decimalSign, percent, emptyPart, skipped]
+  const hasAny =
+    all.some((one) => Object.keys(one).some((path) => paths.has(path))) ||
+    nothing?.columns.some((path) => paths.has(path)) === true
+  if (!hasAny) return answers
+  return {
+    dateOrder: without(dateOrder, paths),
+    decimalSign: without(decimalSign, paths),
+    percent: without(percent, paths),
+    emptyPart: without(emptyPart, paths),
+    skipped: without(skipped, paths),
+    nothing:
+      nothing === null
+        ? null
+        : { ...nothing, columns: nothing.columns.filter((path) => !paths.has(path)) },
+  }
+}
+
 /** The answer, if it was given to this very question; null: this one is open. */
 export const answerTo = <T extends string>(
   given: Answered<T> | undefined,

@@ -2,7 +2,7 @@ import { act } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import { pastesOf } from '../grid/paste/memory.ts'
-import { layOutGrids } from '../grid/test-support.tsx'
+import { layOutGrids, resizeGrid } from '../grid/test-support.tsx'
 import { at, openShell, withMenu } from '../shell/test-support.ts'
 import { menuModule, named, PROJECT_1 } from '../test/fixtures.ts'
 import { choose, click, flush, ok, setupDom, user, type FakeApi } from '../test/harness.tsx'
@@ -238,7 +238,7 @@ describe('the questions', () => {
     await openPasted('F1|1|dry', 'F1|2|wet')
     await press(PREVIEW)
     expect(alerts()).toBe(
-      'Satırların hangi kayıt olduğu belli değil. Aşağıda şu sütunları seçin: Forest; Tree no. Kopyalamadıysanız onlarla birlikte yeniden kopyalayın.',
+      'Satırların hangi kayıt olduğu belli değil. Aşağıda şu sütunları seçin: Forest; Tree no. Kopyalamadıysanız Excel’de onları da seçip kopyalayın ve bu pencerede yeniden Ctrl+V tuşlarına basın.',
     )
     expect(document.activeElement).toBe(selectOf('1. sütun'))
     choose(selectOf('1. sütun'), 'forest')
@@ -299,7 +299,9 @@ describe('the questions', () => {
     await press(PREVIEW)
     expect(rowCells(3).slice(0, 5)).toEqual(['3', 'Okundu', 'F1', 'P1, üstteki değer', '2'])
     // another forest: there is no value above that would be its own
-    expect(rowCells(4)[1]).toBe('Yazılmaz')
+    expect(rowCells(4)[1]).toBe(
+      'Yazılmaz, Numaranın bir parçası boş ve üstünde alınacak değer yok.',
+    )
     expect(said()).toContain('Numaranın bir parçası boş ve üstünde alınacak değer yok.')
   })
 
@@ -318,6 +320,46 @@ describe('the questions', () => {
   })
 })
 
+describe('Ctrl+V over a part that is there already', () => {
+  const PART = [HEADINGS, 'F1|P1|1|Meşe|12|12.08.2026']
+
+  it('takes the new part, with the columns that were chosen', async () => {
+    // who copied without the number is told to copy again
+    await openPasted('Kind|Girth|Remark', 'Meşe|1|dry')
+    choose(selectOf('Remark'), 'note')
+    await press(PREVIEW)
+    expect(alerts()).toContain('bu pencerede yeniden Ctrl+V tuşlarına basın')
+    await paste(sheet('Forest|Plot|Tree no|Kind', 'F1|P1|7|Meşe', '|||', 'F1|P1|8|Meşe'), dialog())
+    expect(alerts()).toBe('')
+    // a blank row in between is none
+    expect(said()).toContain('2 satır ve 4 sütun kopyaladınız.')
+    expect(document.activeElement).toBe(dialog().querySelector('h2'))
+    await press(PREVIEW)
+    expect(rowCells(2).slice(2)).toEqual(['F1', 'P1', '7', 'Meşe'])
+    // and once more, over the preview
+    await paste(sheet('Kind|Girth|Remark', 'Meşe|2|wet'), dialog())
+    expect(selectOf('Remark').value).toBe('note')
+  })
+
+  it.each([
+    ['one cell', 'F1', 'Tek bir hücre kopyaladınız.'],
+    ['nothing', '', 'Kopyalanan bölümde yazı yok.'],
+  ])('keeps the part that is there for %s, and says why', async (_, text, why) => {
+    await openPasted(...PART)
+    await click(radio('8 Aralık 2026'))
+    await paste(text, dialog())
+    expect(alerts()).toContain(
+      `Yapıştırdığınız yeni bölüm okunmadı, ekranda önceki bölüm duruyor. ${why}`,
+    )
+    expect(marked()).toEqual(['8 Aralık 2026'])
+    await press(PREVIEW)
+    expect(alerts()).toBe('')
+    await paste(text, dialog())
+    expect(alerts()).toContain(why)
+    expect(rowCells(2).at(-1)).toBe('08.12.2026')
+  })
+})
+
 describe('the preview', () => {
   const ROWS = [
     HEADINGS,
@@ -333,6 +375,7 @@ describe('the preview', () => {
     const counts = [...dialog().querySelectorAll('.paste-counts li')].map((one) => one.textContent)
     expect(counts).toEqual([
       '3 satır okundu',
+      '1 satırda sorunlu hücre var',
       '1 satır yazılmaz',
       '15 dolu hücre okundu',
       '4 sorunlu hücre',
@@ -358,11 +401,129 @@ describe('the preview', () => {
     expect(note).toContain('Programda aranmadı: Forest; Plot.')
     expect(note).toContain('1 satırın numarası')
     expect(note).toContain('(W04 ve W04R1 gibi)')
-    expect(note).toContain('sayılara katılacak')
+    // what the rest of the number means the person says, not the program
+    expect(note).toContain('Yazılırsa her biri ayrı kayıt olur')
+    expect(note).not.toContain('yazılacak')
     expect(note).toContain('Planted: 1 tarih bugünden sonra.')
     // there is nothing to press that would write
     const buttons = [...dialog().querySelectorAll('button')].map((one) => one.textContent)
     expect(buttons.filter((name) => /yaz(?!ılmaz|ılmayacak)/iu.test(name))).toEqual([])
+  })
+
+  const NEEDED = COLUMNS.map((one) =>
+    'path' in one && one.path === 'kind'
+      ? { ...one, write: { field: 'kind', required: true } }
+      : one,
+  )
+
+  it('does not call a row a record of its own whose needed cell was not read', async () => {
+    await open(NEEDED)
+    await press(START)
+    const rows = ['W04|Meşe', 'W04R1|Meşe', 'W04F|FL', 'W04-TH|Dişli', 'W05|']
+    await paste(sheet(HEADINGS, ...rows.map((row) => `F1|P1|${row}|12|`)))
+    await press(PREVIEW)
+    const note = dialog().querySelector('.paste-remarks')?.textContent
+    expect(note).toContain(
+      '3 satırda her kayıtta bulunması gereken bir hücre boş ya da okunamadı: Kind.',
+    )
+    expect(note).toContain('Bu satırlar yeni kayıt olarak yazılmaz.')
+    expect(note).toContain('1 satırın numarası')
+    expect(note).toContain('(W04 ve W04R1 gibi)')
+    expect(note).not.toMatch(/W04F|W04-TH/)
+    expect([2, 3, 4, 5, 6].map((row) => rowCells(row)[1])).toEqual([
+      ...['Okundu', 'Okundu'],
+      ...Array.from(
+        { length: 3 },
+        () => 'Yeni kayıt olamaz, Her kayıtta bulunması gereken bir hücre boş ya da okunamadı.',
+      ),
+    ])
+    expect(dialog().querySelector('.paste-counts')?.textContent).toContain(
+      '3 satır yeni kayıt olarak yazılmaz',
+    )
+    expect(buttonIn('Yalnız sorunlular (3)')).toBeDefined()
+  })
+
+  it('names every filled column of the worksheet that is not written', async () => {
+    await openPasted(`${HEADINGS}|JUNK`, 'F1|P1|1|Meşe|12|12.08.2026|x')
+    await click(radio('Bu sütunu yazma'))
+    await press(PREVIEW)
+    expect(said()).toContain('Yazılmayacak Excel sütunları: Planted; JUNK.')
+  })
+
+  it('has over each column what stood over it in the worksheet', async () => {
+    await openPasted('Forest|Plot|Fidan no|Kind|Çevre', 'F1|P1|1|Meşe|12')
+    choose(selectOf('Fidan no'), 'tree_no')
+    choose(selectOf('Çevre'), 'girth')
+    await press(PREVIEW)
+    const heads = [...dialog().querySelectorAll('.paste-rows thead th')].map((one) =>
+      [...one.querySelectorAll('span')].map((part) => part.textContent),
+    )
+    expect(heads.slice(2)).toEqual([
+      ...[
+        ['Forest', 'Forest'],
+        ['Plot', 'Plot'],
+        ['Tree no', 'Fidan no'],
+      ],
+      ...[
+        ['Kind', 'Kind'],
+        ['Girth (cm)', 'Çevre'],
+      ],
+    ])
+  })
+
+  it('writes a number out: no thousands, and all of its decimals', async () => {
+    const share = column('share', 'Share', { type: 'number', unit: '%' })
+    await open([...COLUMNS, share])
+    await press(START)
+    await paste(sheet('Forest|Plot|Tree no|Girth|Share', 'F1|P1|1|1.250|%0,125'))
+    await click(radio('1250'))
+    await press(PREVIEW)
+    expect(rowCells(2).slice(-2)).toEqual(['1250 cm', '%0,125'])
+  })
+
+  it('has all of a long text, and why a cell was not read, for eyes and ears', async () => {
+    const long = `Not ${'uzun '.repeat(14)}son`
+    await openPasted(`${HEADINGS}|Note`, `F1|P1|1|#N/A|||${long}`, `F1|P1|2||${long}||`)
+    await press(PREVIEW)
+    const spans = [2, 3].map((row) => [
+      ...dialog().querySelectorAll<HTMLElement>(`tr[data-row="${String(row)}"] > td > span`),
+    ])
+    const titles = spans.flat().map((one) => one.title)
+    expect(titles).toContain(long)
+    expect(titles.some((one) => one.startsWith(`${long}: `))).toBe(true)
+    expect(rowCells(2)[5]).toBe('#N/A, Excel’de formül hatası var, değer değil.')
+  })
+
+  it('says of a part of the number that it is empty in every row', async () => {
+    await openPasted(HEADINGS, 'F1||1|Meşe|12|', 'F1||2|Meşe|12|')
+    await press(PREVIEW)
+    expect(dialog().querySelector('.paste-how')?.textContent).toContain(
+      'Plot: kopyaladığınız bütün satırlarda boş.',
+    )
+  })
+
+  it('keeps the number in sight only where room is left, heading and cells alike', async () => {
+    await openPasted(HEADINGS, 'F1|P1|1|Meşe|12|')
+    await press(PREVIEW)
+    const lefts = (part: string): readonly string[] =>
+      [...dialog().querySelectorAll<HTMLElement>(`.paste-rows ${part} tr:last-child > *`)].map(
+        (one) => (one.classList.contains('paste-fixed') ? one.style.left : ''),
+      )
+    const wide = ['0px', '', '136px', '232px', '328px', '', '', '']
+    const inWidth = (px: number): void => {
+      const spy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(px)
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
+      resizeGrid({})
+      expect(spy).toHaveBeenCalled()
+    }
+    inWidth(1000)
+    expect([lefts('thead'), lefts('tbody')]).toEqual([wide, wide])
+    // 136 and three of 96, and 320 for the others
+    inWidth(743)
+    const narrow = ['0px', ...Array.from({ length: 7 }, () => '')]
+    expect([lefts('thead'), lefts('tbody')]).toEqual([narrow, narrow])
+    inWidth(744)
+    expect([lefts('thead'), lefts('tbody')]).toEqual([wide, wide])
   })
 
   it('says nothing of days that are planned', async () => {
@@ -434,6 +595,43 @@ describe('leaving and coming back', () => {
     expect(noteOf('2. sütun')).toBe('Önceki yapıştırmadaki gibi, numara sütunu')
     // the page is shown again all the same
     expect(dialog().querySelector('.paste-rows')).toBeNull()
+  })
+
+  it('changes how it was read with all that was answered', async () => {
+    await openPasted(HEADINGS, 'F1|P1|1|Meşe|12|12.08.2026', 'F1||2|Meşe|-|')
+    const answers = ['Evet, boş', 'Bu satırlarda yok', '8 Aralık 2026']
+    for (const answer of answers) await click(radio(answer))
+    await press(PREVIEW)
+    await press('Değiştir')
+    expect(marked()).toEqual(answers)
+    // the first row is no heading, and then it is one again
+    const heading = dialog().querySelector<HTMLSelectElement>('.paste-heading-rows select')
+    if (heading === null) throw new Error('no choice of headings')
+    choose(heading, '0')
+    choose(heading, '1')
+    expect(marked()).toEqual(answers)
+  })
+
+  it('asks anew once another column of the worksheet takes the place', async () => {
+    await openPasted('Forest|Plot|Tree no|D1|D2', 'F1|P1|1|03.04.2026|05/06/2026')
+    choose(selectOf('D1'), 'planted')
+    await click(radio('3 Nisan 2026'))
+    choose(selectOf('D1'), '')
+    choose(selectOf('D2'), 'planted')
+    expect(marked()).toEqual([])
+    await press(PREVIEW)
+    expect(alerts()).toContain('Cevaplanmamış soru var.')
+  })
+
+  it('does not say that a part is missing for which a column was chosen after all', async () => {
+    await openPasted('Forest|SPL|Tree no|Kind', 'F1|P1|1|Meşe')
+    const box = dialog().querySelector<HTMLInputElement>('input[type="checkbox"]')
+    if (box === null) throw new Error('no box')
+    await click(box)
+    choose(selectOf('SPL'), 'plot')
+    await press(PREVIEW)
+    expect(rowCells(2)[3]).toBe('P1')
+    expect(said()).not.toContain('Plot: Excel’de yok')
   })
 
   it('goes back to the questions with the answers, and on to another part', async () => {

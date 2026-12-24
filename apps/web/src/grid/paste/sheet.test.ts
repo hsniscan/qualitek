@@ -124,6 +124,84 @@ describe('a block without headings', () => {
   })
 })
 
+describe('what was said of a column of the worksheet', () => {
+  const DAY = target('day', 'Day', { type: 'date' })
+  const DAYS = [FOREST, PLOT, TREE, DAY]
+  const TWO = block(['Forest', 'Tree no', 'D1', 'D2'], ['F1', '1', '03.04.2026', '05/06/2026'])
+  const given = { choice: 'day', basis: 'x' } as const
+  /** The first column of days, with all that can be said of it. */
+  const answered = (): Sheet => ({
+    ...withColumn(openSheet(TWO, DAYS, NOTHING), 2, 'day', DAYS),
+    answers: {
+      dateOrder: { day: given, felled: given },
+      decimalSign: { day: { choice: ',', basis: 'x' } },
+      percent: { day: { choice: 'share', basis: 'x' } },
+      emptyPart: { day: { choice: 'none', basis: 'x' } },
+      nothing: { choice: 'empty', words: ['-'], columns: ['forest', 'day'] },
+      skipped: { day: 'x', felled: 'x' },
+    },
+  })
+  const FORGOTTEN = {
+    ...{ dateOrder: { felled: given }, decimalSign: {}, percent: {}, emptyPart: {} },
+    nothing: { choice: 'empty', words: ['-'], columns: ['forest'] },
+    skipped: { felled: 'x' },
+  }
+
+  it('is not said of another one that takes its place', () => {
+    const none = withColumn(answered(), 2, null, DAYS)
+    expect(withColumn(none, 3, 'day', DAYS).answers).toEqual(FORGOTTEN)
+  })
+
+  it('is still said of it when it comes back to its place', () => {
+    const none = withColumn(answered(), 2, null, DAYS)
+    expect(withColumn(none, 2, 'day', DAYS).answers).toBe(none.answers)
+    expect(none.answers).toEqual(answered().answers)
+  })
+
+  it('stays with other headings, and goes where they put another column there', () => {
+    const named = block(['Forest', 'Tree no', 'Day', 'x'], ['F1', '1', 'x', 'Day'], ['F1', '2'])
+    const first = { ...openSheet(named, DAYS, NOTHING), answers: answered().answers }
+    expect(first.mapping[2]).toBe('day')
+    const bare = withHeadingRows(first, 0, DAYS, NOTHING)
+    expect(bare.answers).toBe(first.answers)
+    expect(withHeadingRows(bare, 1, DAYS, NOTHING).answers).toBe(first.answers)
+    const chosen = withColumn(bare, 3, 'day', DAYS)
+    expect(chosen.answers).toEqual(FORGOTTEN)
+  })
+
+  it('goes to the next part with its column, and to no other column there', () => {
+    const before = { table: 'trees', pastes: [kept(answered(), 'trees')] }
+    const next = openSheet(TWO, DAYS, before)
+    expect(next.answers).toEqual(answered().answers)
+    const other = withColumn(withColumn(next, 2, null, DAYS), 3, 'day', DAYS)
+    expect(other.answers).toEqual(FORGOTTEN)
+    // also where the first part was left without the column
+    const left = kept(withColumn(answered(), 2, null, DAYS), 'trees')
+    const later = openSheet(TWO, DAYS, { table: 'trees', pastes: [left] })
+    expect(withColumn(later, 3, 'day', DAYS).answers).toEqual(FORGOTTEN)
+  })
+})
+
+describe('a part of the number the worksheet was said not to have', () => {
+  const BLOCK = block(['Forest', 'SPL', 'Tree no'], ['F1', 'P1', '1'])
+  const missing = withPartMissing(openSheet(BLOCK, TREES, NOTHING), 'plot', true)
+
+  it('is there once a column is chosen for it, also in the next part', () => {
+    expect(missing.notInSheet).toEqual(['plot'])
+    const chosen = withColumn(missing, 1, 'plot', TREES)
+    expect(chosen.notInSheet).toEqual([])
+    expect(kept(chosen, 'trees').notInSheet).toEqual([])
+    expect(laidOut(withColumn(chosen, 1, null, TREES), TREES).number.kind).toBe('not_said')
+  })
+
+  it('is there once a heading names it', () => {
+    const named = openSheet(NAMED, TREES, NOTHING)
+    const bare = withPartMissing(withHeadingRows(named, 0, TREES, NOTHING), 'plot', true)
+    expect(bare.notInSheet).toEqual(['plot'])
+    expect(withHeadingRows(bare, 1, TREES, NOTHING).notInSheet).toEqual([])
+  })
+})
+
 describe('what is remembered', () => {
   const paste = kept(openSheet(NAMED, TREES, NOTHING), 'trees')
 

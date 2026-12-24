@@ -1,4 +1,4 @@
-import { NO_ANSWERS, type Answers } from './answers.ts'
+import { NO_ANSWERS, withoutColumns, type Answers } from './answers.ts'
 import type { Clipboard } from './clipboard.ts'
 import { columnsOf, type PastedColumn } from './column.ts'
 import {
@@ -15,10 +15,12 @@ import {
   firstMapping,
   keyState,
   mapColumn,
+  placesOf,
   recall,
   type KeyState,
   type Mapping,
   type PastedBefore,
+  type Places,
 } from './mapping.ts'
 
 // One paste while it is asked about: the block and what the person has said of it so far. It lives as long as the
@@ -41,6 +43,20 @@ export interface Sheet {
   /** Parts of the number the worksheet does not have. */
   readonly notInSheet: readonly string[]
   readonly answers: Answers
+  /** The column of the worksheet that went to a path last: what was said of the path was said of it. */
+  readonly places: Places
+}
+
+/** Whatever changes where the columns go passes here: what was said of others is gone. */
+function settled(sheet: Sheet): Sheet {
+  const now = Object.entries(placesOf(sheet.mapping))
+  const others = now.filter(([path, at]) => sheet.places[path] !== at).map(([path]) => path)
+  return {
+    ...sheet,
+    notInSheet: sheet.notInSheet.filter((path) => !sheet.mapping.includes(path)),
+    answers: withoutColumns(sheet.answers, new Set(others)),
+    places: { ...sheet.places, ...Object.fromEntries(now) },
+  }
 }
 
 /** What was pasted into this table before, the latest first. */
@@ -67,25 +83,25 @@ export function withHeadingRows(
     if (isOwn(at)) return sheet.mapping[at] ?? null
     return path !== null && taken.has(path) ? null : path
   })
-  return {
+  // Each answer says what it was asked: those that do not fit are left aside by whoever reads them.
+  const { answers, places } = sheet.answers === NO_ANSWERS && last !== null ? last : sheet
+  return settled({
     ...sheet,
-    ...{ headingRows, headings, mapping, why: first.why },
+    ...{ headingRows, headings, mapping, why: first.why, answers, places },
     origins: mapping.map((path, at) => {
       if (isOwn(at)) return 'person'
       if (path === null) return null
       return last === null || first.mapping[at] === path ? 'name' : 'before'
     }),
     notInSheet: [...new Set([...sheet.notInSheet, ...(last?.notInSheet ?? [])])],
-    // Each says what it was asked: those that do not fit are left aside by whoever reads them.
-    answers: sheet.answers === NO_ANSWERS ? (last?.answers ?? NO_ANSWERS) : sheet.answers,
-  }
+  })
 }
 
 export function openSheet(block: Block, targets: readonly PasteTarget[], before: Before): Sheet {
   const none = Array.from({ length: block.width }, () => null)
   const empty: Sheet = {
     ...{ block, headingRows: 0, headings: null, mapping: none, origins: none, why: none },
-    ...{ notInSheet: [], answers: NO_ANSWERS },
+    ...{ notInSheet: [], answers: NO_ANSWERS, places: {} },
   }
   return withHeadingRows(empty, headingRowsOf(block.rows, targets), targets, before)
 }
@@ -99,7 +115,10 @@ export function withColumn(
 ): Sheet {
   const mapped = mapColumn(sheet.mapping, at, path, targets)
   if (mapped.kind === 'refused') return sheet
-  return { ...sheet, mapping: mapped.mapping, origins: sheet.origins.with(at, 'person') }
+  return settled({
+    ...{ ...sheet, mapping: mapped.mapping },
+    origins: sheet.origins.with(at, 'person'),
+  })
 }
 
 export const withPartMissing = (sheet: Sheet, path: string, isMissing: boolean): Sheet => ({
@@ -115,7 +134,7 @@ export interface Laid {
 
 /** The rows under the headings, and where their columns go. */
 export function laidOut(
-  { block, headingRows, mapping, notInSheet }: Omit<Sheet, 'answers'>,
+  { block, headingRows, mapping, notInSheet }: Omit<Sheet, 'answers' | 'places'>,
   targets: readonly PasteTarget[],
 ): Laid {
   return {
