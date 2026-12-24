@@ -1,4 +1,5 @@
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
+import { folded, isCarriedOnly, isDraft, withoutCarried } from './drafts.ts'
 import {
   has,
   isAt,
@@ -111,9 +112,15 @@ export function listed(
 ): Queue {
   const next = { phase: 'listed', trouble, tries: 0, faults: 0, notBefore: 0 } as const
   const request = isUnsure ? one.request : null
+  if (isCarriedOnly(one)) return withoutCarried(queue, one)
   if (one.kind === 'create') {
     // Nobody knows whether the record is there: what was typed after it waits behind it.
     if (isUnsure) return change(queue, one.id, next)
+    // A row again that is filled in: it goes when what is wrong has been put right.
+    if (isDraft(one)) {
+      const draft = { ...one.draft, wasLeft: true } as const
+      return folded(change(queue, one.id, { ...next, request, draft, phase: 'draft' }))
+    }
     return drawnIn(change(queue, one.id, { ...next, request }), one)
   }
   const followed = one.cells.map((cell) => ({ cell, after: followers(queue, one, cell.spot) }))
@@ -213,6 +220,7 @@ const nearNow = ({ near }: Pending, row: ReadRow): Pending['near'] =>
  */
 export function retried(queue: Queue, id: string, now: number, row: ReadRow | null): Queue {
   const one = queue.find((other) => other.id === id)
+  if (one?.phase === 'draft') return change(queue, id, { trouble: null, at: now })
   if (one?.phase !== 'listed' || one.trouble?.asks !== undefined || !isWhole(one)) return queue
   const again =
     one.request === null
@@ -295,7 +303,7 @@ export function emptiedBeside(
  */
 export function dropped(queue: Queue, id: string): Queue {
   const one = queue.find((other) => other.id === id)
-  if (one?.phase !== 'listed') return queue
+  if (one?.phase !== 'listed' && one?.phase !== 'draft') return queue
   return queue
     .filter((other) => (one.kind === 'create' ? other.record !== one.record : other !== one))
     .map((other) =>

@@ -78,6 +78,7 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
         ...(picked === undefined ? {} : { picked }),
       })
     }
+    if (way === 'below' || way === 'above') writes.entered(record, column)
     writes.leave(start)
     onEnd(way, typing)
   }

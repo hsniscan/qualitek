@@ -1,5 +1,5 @@
 import { act } from 'react'
-import { afterEach, beforeEach, describe, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
 import { column as columnOf } from '../../test/grid-fixtures.ts'
 import {
@@ -401,6 +401,9 @@ class Person {
       token.isDropped = true
       if (this.#waits?.cells === 0) this.#waits = null
       this.#key('Escape')
+    } else if (way === 1 && place?.row === TOTAL - 1) {
+      token.isDone = true
+      await this.#click()
     } else if (way === 1) {
       const waited = this.#waits !== null
       this.#note('ArrowDown')
@@ -419,7 +422,9 @@ class Person {
       this.#further(0)
       this.#key('Tab')
     } else {
-      const isUp = way === 4 && (place?.row ?? 0) > 1
+      // Under the last one there may be a new row (new-rows-random.test.tsx).
+      const isLast = place?.row === TOTAL - 1 && document.querySelector('.write-problems') !== null
+      const isUp = isLast || (way === 4 && (place?.row ?? 0) > 1)
       this.#note(isUp ? 'Shift+Enter' : 'Enter')
       if (place !== null && (isUp || place.row < TOTAL - 1))
         this.#place = this.#beside(place, isUp ? -1 : 1)
@@ -552,7 +557,9 @@ class Person {
     // Nothing beside it can be pressed while it is there.
     const open = sheet()
     if (open !== null) click(open)
-    const rows = [...query('.grid-body').querySelectorAll<HTMLElement>(':scope > [data-row]')]
+    const rows = [
+      ...query('.grid-body').querySelectorAll<HTMLElement>(':scope > [data-row]:not(.is-new)'),
+    ]
     const element = rows.filter((one) => !one.contains(box()))[this.#roll(rows.length - 1)]
     if (element === undefined) return
     const column = NOTE + this.#roll(3)
@@ -575,7 +582,11 @@ class Person {
     const status = all('.write-problems')[0]
     if (status === undefined) return
     if (status.getAttribute('aria-expanded') !== 'true') click(status)
-    const ways = all('.problem-actions button').filter((one) => one.textContent === 'Hücreye git')
+    const ways = all('.problem-actions button').filter(
+      (one) =>
+        one.textContent === 'Hücreye git' &&
+        one.closest('.problem-line')?.textContent.startsWith('Yeni satır') !== true,
+    )
     const way = ways[this.#roll(Math.max(1, ways.length))]
     if (way === undefined) return
     this.#note(`the way to ${way.closest('.problem-line')?.textContent ?? ''}`)
@@ -758,8 +769,9 @@ class Person {
   }
 }
 
-const SEEDS = Array.from({ length: 16 }, (_, i) => i + 1)
+const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1)
 const STEPS = 25
+const NEW = 'only here'
 
 describe('typing goes whole to the cells it is for, or nowhere from where it was let go of', () => {
   it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
@@ -767,14 +779,31 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
     const isKitThere = seed % 4 !== 0
     const order = Array.from({ length: TOTAL }, (_, row) => row)
     const names = new Names()
+    // Of the last ones: under the list stands a new row that cannot be saved, and moves with every change of it.
+    const hasNewRow = seed > 16 && isKitThere
+    const create = { label: {}, carry: [], preset: [] }
     const woods = await openWoods({
-      ...{ total: TOTAL, view: VIEW, names: names.client, applied, writable },
+      ...{ total: TOTAL, names: names.client, applied, writable },
+      ...{ view: hasNewRow ? { ...VIEW, create } : VIEW },
+      refusesNew: () => ({ code: 'key_taken' }),
       ...(isKitThere ? {} : { kitLater: true }),
     })
     resizeGrid({ width: 1_000 })
+    if (hasNewRow) {
+      click(all('button').find((one) => one.textContent === 'Yeni Ağaç') ?? document.body)
+      typeInto(NEW)
+      press('Tab')
+      press('Escape')
+      scrollBy({ top: 0 })
+    }
     const person = new Person(woods, names, roll, order, isKitThere)
     await person.begin()
     for (let i = 0; i < STEPS; i += 1) await person.step()
     await person.finish()
+    if (hasNewRow) {
+      scrollBy({ top: parseFloat(query('.grid-body').style.height) })
+      const rows = all('.grid-row.is-new').map((one) => one.textContent)
+      expect(rows).toEqual([expect.stringContaining(NEW)])
+    }
   })
 })

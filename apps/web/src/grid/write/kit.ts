@@ -2,6 +2,7 @@ import { CellEditor } from './CellEditor.tsx'
 import { CellTip } from './CellTip.tsx'
 import { createCellWrites, dayIn, spotOf } from './cell-writes.ts'
 import { LeavingTable, SigningOut } from './LeavingQuestions.tsx'
+import { NewRowsBand } from './NewRowsBand.tsx'
 import { ProblemList } from './ProblemList.tsx'
 import { UnsavedStrip } from './UnsavedStrip.tsx'
 import { OtherSession, WriteNotes } from './WriteNotes.tsx'
@@ -13,7 +14,7 @@ import { writeStoresOf } from './write-stores.ts'
 
 export const writeKit = {
   ...{ writeStoresOf, createCellWrites, dayIn, spotOf },
-  parts: { CellEditor, CellTip, WriteStatus, ProblemList },
+  parts: { CellEditor, CellTip, WriteStatus, ProblemList, NewRowsBand },
   ...{ WriteNotes, OtherSession, LeavingTable, SigningOut, UnsavedStrip },
 } as const
 

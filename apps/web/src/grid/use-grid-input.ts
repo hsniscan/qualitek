@@ -5,6 +5,7 @@ import { columnAside, HEADING, moveBy, rowsInPage, type Cell } from './keys.ts'
 import { isLed, lead, writeOpen } from './lead.ts'
 import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
+import { rowName } from './row-name.ts'
 import type { GridColumn } from './types.ts'
 import type { ActiveCells } from './use-active-cell.ts'
 import type { Editing } from './use-editing.ts'
@@ -55,6 +56,7 @@ function startOf({ active, gone }: ActiveCells, first: number, total: number, ke
 export function useGridInput(options: GridInputOptions): GridInputs {
   const { layout, rowHeight, scrollerRef, request, onToggle, onJump, cells, inSight, total } =
     options
+  const { seen } = options
   const sortBy = (heading: PlacedColumn | undefined): void => {
     const path = heading && sortedBy(heading)
     if (path !== undefined) options.onSort?.(path)
@@ -83,8 +85,11 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     if (request === null || request === answered.current) return
     answered.current = request
     const {
-      row = active?.row ?? first,
       path,
+      record,
+      row = record === undefined
+        ? (active?.row ?? first)
+        : (seen.placeOf(rowName(record)) ?? total),
       edit = null,
       isLater = false,
       isFound = false,
@@ -94,7 +99,7 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     else letGoBefore()
     hold()
     if (isLater) leave()
-    else goTo(row, path, true, edit)
+    else goTo(row, path, true, edit, false, record)
     // The cell has the focus once it is drawn (use-kept-focus.ts).
     lead(gridRef.current)
   })

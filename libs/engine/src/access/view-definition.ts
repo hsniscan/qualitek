@@ -56,6 +56,8 @@ export interface ViewColumn {
 
 /** `missing`: the fields no column asks for and a new record needs, like columns; nothing is filtered by them. */
 export interface ViewCreate extends TableCreate {
+  /** What one of the records is called: the button that adds a row is named after it. */
+  readonly label: Label
   readonly missing: readonly ViewColumn[]
 }
 
@@ -86,7 +88,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 8
+export const ANSWER_FORM = 9
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -216,7 +218,7 @@ function createOf(person: Person, table: CompiledTable): ViewCreate | null {
   const found = writer && newRowOf(writer, table, (column) => isColumnShown(person, column))
   if (found === null) return null
   const missing = shownColumns(person, found.missing, false)
-  return { ...found.create, missing }
+  return { label: table.recordLabel, ...found.create, missing }
 }
 
 function definitionOf(person: Person, table: CompiledTable): ViewDefinition {

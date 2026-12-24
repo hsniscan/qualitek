@@ -12,6 +12,8 @@ export interface NamesQuestion {
   readonly view: string
   readonly path: string
   readonly ids: readonly string[]
+  /** Of a cell nobody writes into: asked for as a filter does. */
+  readonly isFixed?: true
 }
 
 /** As many as the server takes in one question. */
@@ -21,12 +23,13 @@ interface Unnamed {
   readonly view: string
   readonly path: string
   readonly id: string
+  readonly isFixed: boolean
 }
 const unnamedOf = (queue: Queue): readonly Unnamed[] =>
   queue.flatMap(({ view, cells }) =>
-    cells.flatMap(({ look, shown }) => {
+    cells.flatMap(({ look, shown, isFixed = false }) => {
       const id = look?.isChosen === true && shown === undefined ? look.parts[0]?.id : undefined
-      return look === undefined || id === undefined ? [] : [{ view, path: look.path, id }]
+      return look === undefined || id === undefined ? [] : [{ view, path: look.path, id, isFixed }]
     }),
   )
 
@@ -37,7 +40,10 @@ export function namesQuestion({ queue, nameless }: WriteState): NamesQuestion | 
   if (first === undefined) return null
   const { view, path } = first
   const same = unnamed.filter((one) => one.view === view && one.path === path)
-  return { view, path, ids: [...new Set(same.map(({ id }) => id))].slice(0, MOST_IDS) }
+  return {
+    ...{ view, path, ids: [...new Set(same.map(({ id }) => id))].slice(0, MOST_IDS) },
+    ...(first.isFixed ? { isFixed: true } : {}),
+  }
 }
 
 /** Not asked again until the rights or the definition change. */

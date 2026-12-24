@@ -122,6 +122,23 @@ export function useEditing(options: EditingOptions): Editing {
     leave(edit)
   })
 
+  // A row under the list is saved once they are in it no more, wherever they have gone.
+  const newRow = record?.isNew === undefined ? null : record
+  const newRowNow = useRef(newRow)
+  useLayoutEffect(() => {
+    newRowNow.current = newRow
+  })
+  const standsIn = newRow?.id ?? null
+  useLayoutEffect(() => {
+    writes?.stand(newRowNow.current)
+  }, [writes, standsIn])
+  useLayoutEffect(
+    () => () => {
+      writes?.stand(null)
+    },
+    [writes],
+  )
+
   const use = usedFor(record, placed)
   const open: Editing['open'] = (mode, typed = null, isSheet = false) => {
     // What was typed for it already is not to be typed again.
@@ -143,10 +160,17 @@ export function useEditing(options: EditingOptions): Editing {
   }
 
   /** On to another cell, with what was typed for it already. */
-  const goOn = (row: number, path: string, isOpen: boolean, run: string, typing: Typing): void => {
+  const goOn = (
+    { row, record: isRecord }: { readonly row: number; readonly record?: GridRow },
+    path: string,
+    isOpen: boolean,
+    run: string,
+    typing: Typing,
+  ): void => {
     const isTaken = isOpen && typing.isEnd !== true
     const sheet = edit?.isSheet === true ? ({ isSheet: true } as const) : {}
-    goTo(row, path, false, isTaken ? { ...typing, mode: 'type', run, ...sheet } : null, true)
+    const next = isTaken ? ({ ...typing, mode: 'type', run, ...sheet } as const) : null
+    goTo(row, path, false, next, true, isRecord)
     if (!isTaken) letGo(typing, path, !isOpen)
   }
   /** There is no cell for what was typed after this one. */
@@ -160,6 +184,25 @@ export function useEditing(options: EditingOptions): Editing {
     letGo(typing, edit?.run ?? '')
   }
 
+  /** The rows under the list go on for as long as the person does; not under one that is still as it came. */
+  const addRow = (run: string | null, typing: Typing): boolean => {
+    const added = writes?.addRow(seen.newRows, null) ?? null
+    if (added === null) return false
+    // Whoever began in a part of the number goes on with the number: the drawing and the spool have come along.
+    const began = columns.find(({ path }) => path === run)
+    const to = began === undefined || began.write?.key === true ? added.path : began.path
+    goOn({ row: total, record: added.row }, to, isOpenIn(added.row, to), to, typing)
+    return true
+  }
+  const isOpenIn = (row: GridRow | undefined, path: string): boolean => {
+    const there = layout.columns.find(({ parts }) => parts.some((one) => one.path === path))
+    return usedFor(row, there) === 'open'
+  }
+  const firstOpen = (row: GridRow | undefined): string | null => {
+    const at = nextOpen(layout, (to) => usedFor(row, layout.columns[to]) === 'open', -1, 1)
+    return at === null ? null : (layout.columns[at]?.parts[0]?.path ?? null)
+  }
+
   const end: Editing['end'] = (way, typing = NOTHING_TYPED) => {
     if (active === null || edit === null) return
     const { row, column } = active
@@ -170,22 +213,29 @@ export function useEditing(options: EditingOptions): Editing {
     if (way === 'below' || way === 'above') {
       // One row up or down, in the column the person began in, and on with typing.
       const to = row + (way === 'below' ? 1 : -1)
+      const { run } = edit
+      if (to >= total && newRow !== null && addRow(run, typing)) return
       if (to < 0 || to >= total) {
         stay(typing)
         return
       }
-      const { run } = edit
-      const there = layout.columns.find(({ parts }) => parts.some(({ path }) => path === run))
       // One that is still on its way is opened when it is there.
-      goOn(to, run, usedFor(seen.rowAt(to), there) === 'open', run, typing)
+      goOn({ row: to }, run, isOpenIn(seen.rowAt(to), run), run, typing)
       return
     }
     if (way === 'next' || way === 'before') {
       const isOpen = (at: number): boolean => usedFor(record, layout.columns[at]) === 'open'
       const at = nextOpen(layout, isOpen, column, ONE_COLUMN[way])
       const path = at === null ? undefined : layout.columns[at]?.parts[0]?.path
-      if (path === undefined) stay(typing)
-      else goOn(row, path, true, edit.run, typing)
+      if (path !== undefined) {
+        goOn({ row }, path, true, edit.run, typing)
+        return
+      }
+      // Behind the last cell of a new row comes the one under it.
+      const isOnward = newRow !== null && way === 'next'
+      const first = isOnward && row + 1 < total ? firstOpen(seen.rowAt(row + 1)) : null
+      if (first !== null) goOn({ row: row + 1 }, first, true, first, typing)
+      else if (!isOnward || row + 1 < total || !addRow(null, typing)) stay(typing)
       return
     }
     const isAside = way === 'left' || way === 'right'

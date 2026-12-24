@@ -62,7 +62,7 @@ function mayWrite({ can }: GridRow, field: string): boolean {
 export function columnUse(record: GridRow | undefined, column: GridColumn): CellUse {
   const { write, later, type } = column
   if (write === undefined) return later === undefined ? 'locked' : 'later'
-  if (write.only === 'create') return 'locked'
+  if (write.only === (record?.isNew === 'draft' ? 'update' : 'create')) return 'locked'
   const isLocked = (row: GridRow): boolean =>
     isClosed(row, column) || !mayWrite(row, write.field) || hidesOne(row, column)
   if (record !== undefined && isLocked(record)) return 'locked'

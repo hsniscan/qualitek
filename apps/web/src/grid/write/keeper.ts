@@ -2,8 +2,16 @@ import { FIELD_CODES } from '@qualitek/engine/records'
 import { z } from 'zod/mini'
 import { WRITES_KEPT } from '../../session/writes-kept.ts'
 import { READER_CODES } from './cell-rule.ts'
+import { typedCells } from './drafts.ts'
 import type { Lookup, LookupPart } from './lookup.ts'
-import { asLeftOpen, withoutHolder, withoutNames, type Pending, type Queue } from './pending.ts'
+import {
+  asLeftOpen,
+  withoutHolder,
+  withoutNames,
+  type DraftInfo,
+  type Pending,
+  type Queue,
+} from './pending.ts'
 import { WRITE_CODES } from './refusal-text.ts'
 import type { WriteView } from './write-state.ts'
 
@@ -88,27 +96,37 @@ const pending = z.object({
   kind: z.enum(['create', 'update']),
   record: z.string(),
   view: z.string(),
-  cells: z
-    .array(
-      z.object({
-        spot,
-        text: z.string(),
-        value: z.optional(value),
-        look: z.optional(look),
-        links: z.optional(z.array(z.object({ link: z.string(), id: z.string() }))),
-        edit: z.optional(z.object({ add: z.array(z.string()), remove: z.array(z.string()) })),
-        bases: z.array(z.string()),
-      }),
-    )
-    .check(z.minLength(1)),
+  cells: z.array(
+    z.object({
+      spot,
+      text: z.string(),
+      value: z.optional(value),
+      look: z.optional(look),
+      links: z.optional(z.array(z.object({ link: z.string(), id: z.string() }))),
+      edit: z.optional(z.object({ add: z.array(z.string()), remove: z.array(z.string()) })),
+      bases: z.array(z.string()),
+      isCarried: z.optional(z.literal(true)),
+      on: z.optional(z.string()),
+      isFixed: z.optional(z.literal(true)),
+    }),
+  ),
   version: z.nullable(z.number()),
   near: z.array(z.object({ spot, plain: z.string() })),
   at: z.number(),
-  phase: z.enum(['box', 'lookup', 'waiting', 'sent', 'listed']),
+  phase: z.enum(['box', 'lookup', 'waiting', 'sent', 'listed', 'draft']),
   request: z.nullable(z.object({ id: z.string(), version: z.number() })),
   clashes: z.number(),
   trouble: z.nullable(trouble),
   isTouched: z.optional(z.literal(true)),
+  draft: z.optional(
+    z.object({
+      place: z.number(),
+      needs: z.array(spot),
+      number: z.nullable(spot),
+      isAccepted: z.optional(z.literal(true)),
+      wasLeft: z.optional(z.literal(true)),
+    }),
+  ),
 })
 const view = z.object({
   id: z.string(),
@@ -140,16 +158,32 @@ const partFrom = ({ text, id, shares }: z.infer<typeof look>['parts'][number]): 
   ...(shares === undefined ? {} : { shares }),
 })
 
+const draftFrom = ({
+  isAccepted,
+  wasLeft,
+  ...info
+}: NonNullable<z.infer<typeof pending>['draft']>): DraftInfo => ({
+  ...info,
+  ...(isAccepted === undefined ? {} : { isAccepted }),
+  ...(wasLeft === undefined ? {} : { wasLeft }),
+})
+
 /** What was sent and what waits goes on; the cell that was open is listed with its text. */
 function fromStorage(raw: unknown): readonly Pending[] | null {
   const read = pending.safeParse(raw)
   if (!read.success) return null
-  const { isTouched, trouble: said, cells, ...one } = read.data
+  const { isTouched, trouble: said, cells, draft, ...one } = read.data
+  // Only a new row may have nothing in it but what waits beside it.
+  if (cells.length === 0 && draft === undefined) return null
   const next = {
     // It was sent, and the page went before the answer.
     ...{ ...one, tries: one.phase === 'sent' ? 1 : 0, faults: 0, notBefore: 0 },
+    ...(draft === undefined ? {} : { draft: draftFrom(draft) }),
     cells: cells.map(({ value: typed, look: name, links, edit, ...cell }) => ({
-      ...cell,
+      ...{ spot: cell.spot, text: cell.text, bases: cell.bases },
+      ...(cell.isCarried === undefined ? {} : { isCarried: cell.isCarried }),
+      ...(cell.on === undefined ? {} : { on: cell.on }),
+      ...(cell.isFixed === undefined ? {} : { isFixed: cell.isFixed }),
       ...(typed === undefined ? {} : { value: typed }),
       ...(name === undefined ? {} : { look: lookFrom(name) }),
       ...(links === undefined ? {} : { links }),
@@ -308,7 +342,7 @@ export function keptCells(
   const start = nameOf(person, '')
   const cellsOf = (text: string): number => {
     const { queue, unreadable } = keptIn(text)
-    return queue.reduce((sum, { cells }) => sum + cells.length, unreadable)
+    return queue.reduce((sum, one) => sum + typedCells(queue, one), unreadable)
   }
   const counted = safely(() =>
     storage === undefined

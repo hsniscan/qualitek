@@ -1,8 +1,21 @@
 import { spotKey, type CellSpot } from './cell-spot.ts'
-import { knownIn, type Meanwhile } from './known-rows.ts'
-import { heldUp } from './lookup.ts'
+import {
+  isBegun,
+  isCarriedOnly,
+  isDraft,
+  isStuck,
+  isSuspended,
+  isToldOf,
+  missingIn,
+  troubledCells,
+  typedCells,
+  type Draft,
+} from './drafts.ts'
+import { knownIn, type KnownRow, type Meanwhile } from './known-rows.ts'
+import { heldUp, type Lookup } from './lookup.ts'
 import { lastOf } from './pending-fate.ts'
 import {
+  isAt,
   isOnItsWay,
   isTold,
   plainIn,
@@ -23,7 +36,8 @@ export interface DrawnCell extends Pick<PendingCell, 'text' | 'value' | 'shown'>
   /** The write, for `retry`, `insist` and `drop`. */
   readonly id: string
   /** `waiting`: there is no connection, or nothing goes at the moment. */
-  readonly state: 'saving' | 'waiting' | 'refused' | 'asked'
+  /** `draft`: of a new row, which is not opened before the person has left it. */
+  readonly state: 'saving' | 'waiting' | 'refused' | 'asked' | 'draft'
   readonly since: number
   /** One of the list was taken: `text` is only what was typed to find it. */
   readonly isChosen?: true
@@ -31,12 +45,35 @@ export interface DrawnCell extends Pick<PendingCell, 'text' | 'value' | 'shown'>
   readonly isAsBefore?: true
   /** It waits for another cell of its row, which will not be saved by itself. */
   readonly isHeldUp?: true
+  /** Of a new row: it came along from the row before. */
+  readonly isCarried?: true
+  /** It is the row that is not saved, by what is said of this cell: `id` is of all of it. */
+  readonly isOfRow?: true
+  /** Of a text the server is still to look up. */
+  readonly look?: Lookup
   readonly trouble: Trouble | null
 }
 
 /** A write that was not saved and will not be by itself. */
 export interface Problem extends Pick<Pending, 'id' | 'kind' | 'record' | 'view' | 'trouble'> {
   readonly cells: readonly (DrawnCell & { readonly spot: CellSpot })[]
+}
+
+/** A row under the table: one that is typed, or a record that was opened from it. */
+export interface NewRowSeen {
+  readonly record: string
+  readonly view: string
+  readonly place: number
+  /** Null: it is no record yet. Else when the answer came, counted with the questions of the lists. */
+  readonly openedAt: number | null
+  /** As it was read last; null: it was not. */
+  readonly row: KnownRow | null
+  /** Of one that is no record yet, and of one that this person does not see: what was typed. */
+  readonly cells: Pending['cells']
+  /** Something was typed into it, or its number was taken as it is. */
+  readonly isBegun: boolean
+  /** Its opening is on its way: it cannot be left any more. */
+  readonly isSent: boolean
 }
 
 export interface WritesSeen {
@@ -47,6 +84,12 @@ export interface WritesSeen {
   readonly rowOf: <R extends SeenRow>(row: R, view: string) => R
   /** Whatever the table shows now: a row that a filter has taken away is still here. */
   readonly problems: readonly Problem[]
+  /** In the order they were begun in, of every table. */
+  readonly newRows: readonly NewRowSeen[]
+  /** New rows that are not saved, and will not be by themselves: by their records. */
+  readonly stuckRows: ReadonlySet<string>
+  /** The same with the row the person is still in: it would be, were they to leave the table now. */
+  readonly halfRows: ReadonlySet<string>
   /** Cells that wait to be saved; without those that wait for another cell to be put right. */
   readonly waiting: number
   readonly heldUp: number
@@ -92,32 +135,149 @@ const drawn = (
     ...(shown === undefined ? {} : { shown }),
     ...(look?.isChosen === true ? { isChosen: true } : {}),
     ...(isHeldUp ? { isHeldUp } : {}),
+    ...(look === undefined || value !== undefined ? {} : { look }),
     ...(isAsBefore(one, cell, state) ? { isAsBefore: true } : {}),
     state: one.phase === 'listed' ? listedAs : isHeld ? 'waiting' : 'saving',
   }
 }
 
-const cellsOf = (ones: readonly Pending[]): number =>
-  ones.reduce((sum, { cells }) => sum + cells.length, 0)
+/** Of a new row: whether the person has to look at it, and what is missing in it by then. */
+interface RowState {
+  readonly one: Draft
+  readonly isTold: boolean
+  readonly missing: ReadonlySet<string>
+  readonly troubles: ReadonlyMap<string, Trouble>
+}
+
+function rowStates({ queue, views }: WriteState): ReadonlyMap<string, RowState> {
+  const states = queue.filter(isDraft).map((one): readonly [string, RowState] => {
+    const isTold = isToldOf(queue, one)
+    const spots = views.get(one.view)?.spots ?? []
+    const troubles = troubledCells(one, spots).map(
+      ({ spot, trouble }) => [spotKey(spot), trouble] as const,
+    )
+    const missing = isTold && one.phase === 'draft' ? missingIn(queue, one) : []
+    return [
+      one.record,
+      { one, isTold, missing: new Set(missing.map(spotKey)), troubles: new Map(troubles) },
+    ]
+  })
+  return new Map(states)
+}
+
+/** A cell of a new row; undefined: there is nothing to say of it. */
+function drawnInRow(
+  { one, missing, troubles }: RowState,
+  spot: CellSpot,
+  state: WriteState,
+): DrawnCell | undefined {
+  const key = spotKey(spot)
+  const cell = one.cells.find((other) => isAt(other, key))
+  const trouble = troubles.get(key) ?? (missing.has(key) ? REQUIRED : undefined)
+  const isHidden = cell === undefined || isSuspended(state.queue, one, cell)
+  if (trouble !== undefined) {
+    const now = isHidden ? NOTHING_IN_IT : drawn(one, cell, state, NOBODY)
+    return { ...now, id: one.id, since: one.at, trouble, state: 'refused', isOfRow: true }
+  }
+  if (isHidden) return undefined
+  const said = drawn(one, cell, state, NOBODY)
+  // Of a row on its way one cell says so: its number.
+  const isSign =
+    isOnItsWay(one) && one.draft.number !== null && isAt(cell, spotKey(one.draft.number))
+  return {
+    ...{ ...said, trouble: null },
+    ...(cell.isCarried === true && cell.isFixed !== true ? { isCarried: true } : {}),
+    state: isSign ? said.state : 'draft',
+  }
+}
+const REQUIRED: Trouble = { code: 'required' }
+const NOTHING_IN_IT = { text: '', value: null }
+const NOBODY: ReadonlySet<string> = new Set()
+
+function drawnAt(
+  state: WriteState,
+  states: ReadonlyMap<string, RowState>,
+  held: ReadonlySet<string>,
+  record: string,
+  spot: CellSpot,
+): DrawnCell | undefined {
+  const { queue } = state
+  const key = spotKey(spot)
+  const row = states.get(record)
+  const updates = row === undefined ? queue : queue.filter(({ kind }) => kind === 'update')
+  const one = lastOf(updates, record, key)
+  const cell = one?.cells.find((other) => isAt(other, key))
+  if (one === undefined || cell === undefined)
+    return row === undefined ? undefined : drawnInRow(row, spot, state)
+  if (!isCarriedOnly(one)) return drawn(one, cell, state, held)
+  // It came along, and what it came along with is another one now.
+  if (row === undefined || isSuspended(queue, row.one, cell)) return undefined
+  return { ...drawn(one, cell, state, held), state: 'draft', isCarried: true }
+}
+
+function problemOf(
+  one: Pending,
+  row: RowState | undefined,
+  state: WriteState,
+  held: ReadonlySet<string>,
+): Problem | null {
+  const { id, kind, record, view, trouble, phase, cells } = one
+  const said = { id, kind, record, view, trouble }
+  if (row === undefined || kind !== 'create')
+    return phase !== 'listed'
+      ? null
+      : {
+          ...said,
+          cells: cells.map((cell) => ({ ...drawn(one, cell, state, held), spot: cell.spot })),
+        }
+  if (!row.isTold) return null
+  const spots = new Map(
+    [
+      ...one.cells.map(({ spot }) => spot),
+      ...row.one.draft.needs,
+      ...(state.views.get(view)?.spots ?? []),
+    ].map((spot) => [spotKey(spot), spot] as const),
+  )
+  const wrong = [...new Set([...row.troubles.keys(), ...row.missing])].flatMap((key) => {
+    const spot = spots.get(key)
+    const cell = spot === undefined ? undefined : drawnInRow(row, spot, state)
+    return spot === undefined || cell === undefined ? [] : [{ ...cell, spot }]
+  })
+  return wrong.length === 0 ? null : { ...said, cells: wrong }
+}
+
+function newRowsOf({ queue, rows, opened }: WriteState): readonly NewRowSeen[] {
+  const drafts = queue.filter(isDraft).map((one): NewRowSeen => ({
+    ...{ record: one.record, view: one.view, place: one.draft.place, openedAt: null, row: null },
+    ...{ cells: one.cells, isSent: one.request !== null, isBegun: isBegun(queue, one) },
+  }))
+  const records = opened.map(({ record, view, place, turn, cells }): NewRowSeen => ({
+    ...{ record, view, place, openedAt: turn, row: knownIn(rows, record, view) ?? null },
+    ...{ cells, isSent: true, isBegun: true },
+  }))
+  return [...records, ...drafts].toSorted((a, b) => a.place - b.place)
+}
 
 export function seenOf(state: WriteState, unreadable: number): WritesSeen {
   const { queue, rows, halted, savedAt, saved, meanwhile, warnings, closed, silent } = state
   // Somebody else is signed in, or may be: what the first person typed is not theirs to read.
   const isOther = halted === 'person_changed' || halted === 'ended'
-  const shown = isOther ? [] : queue
+  const shown = isOther ? { ...state, queue: [], opened: [] } : state
+  const states = rowStates(shown)
+  const count = (ones: readonly Pending[]): number =>
+    ones.reduce((sum, one) => sum + typedCells(queue, one), 0)
   const ofPhase = (phase: Pending['phase']): readonly Pending[] =>
     queue.filter((one) => one.phase === phase)
   const held = heldUp(queue)
-  const waiting = cellsOf(queue.filter((one) => isOnItsWay(one) && !held.has(one.id)))
+  const heldTyped = count(queue.filter((one) => held.has(one.id)))
+  const waiting = count(queue.filter((one) => isOnItsWay(one) && !held.has(one.id)))
   const touched = ofPhase('box').filter(({ isTouched }) => isTouched === true)
+  const half = shown.queue.filter((one) => isStuck(shown.queue, one))
   return {
-    unsettled: new Set(shown.flatMap(({ phase, record }) => (phase === 'box' ? [] : [record]))),
-    cellAt: (record, spot) => {
-      const key = spotKey(spot)
-      const one = lastOf(shown, record, key)
-      const cell = one?.cells.find((other) => spotKey(other.spot) === key)
-      return one === undefined || cell === undefined ? undefined : drawn(one, cell, state, held)
-    },
+    unsettled: new Set(
+      shown.queue.flatMap(({ phase, record }) => (phase === 'box' ? [] : [record])),
+    ),
+    cellAt: (record, spot) => drawnAt(shown, states, held, record, spot),
     rowOf: (row, view) => {
       const known = knownIn(rows, row.id, view)
       if (isOther || known === undefined || known.version < row.version) return row
@@ -125,15 +285,15 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
       const now = { version, values, closed: hidden, ...(can === undefined ? {} : { can }) }
       return { ...row, ...now, key: key ?? row.key }
     },
-    problems: shown
-      .filter(({ phase }) => phase === 'listed')
-      .map((one) => {
-        const { id, kind, record, view, trouble, cells } = one
-        const all = cells.map((cell) => ({ ...drawn(one, cell, state, held), spot: cell.spot }))
-        return { id, kind, record, view, trouble, cells: all }
-      }),
-    ...{ waiting, heldUp: held.size },
-    unsaved: waiting + held.size + cellsOf(ofPhase('listed')) + touched.length,
+    problems: shown.queue.flatMap(
+      (one) => problemOf(one, states.get(one.record), shown, held) ?? [],
+    ),
+    newRows: newRowsOf(shown),
+    stuckRows: new Set([...states].flatMap(([record, { isTold }]) => (isTold ? [record] : []))),
+    halfRows: new Set(half.map(({ record }) => record)),
+    ...{ waiting, heldUp: heldTyped },
+    unsaved:
+      waiting + heldTyped + count(ofPhase('listed')) + count(ofPhase('draft')) + touched.length,
     isOffline: silent > 0,
     ...{ halted, savedAt, saved, warnings, closed, unreadable },
     meanwhile: isOther ? new Map() : meanwhile,

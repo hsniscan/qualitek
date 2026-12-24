@@ -1,6 +1,15 @@
 import type { ApiResult } from '../../api/contract.ts'
 import type { RecordsClient, WroteRecord } from '../../api/records-client.ts'
 import { changesOf, linkEdit, linksAt, type CellSpot, type SpotValue } from './cell-spot.ts'
+import {
+  accepted,
+  discarded,
+  folded,
+  leftFor,
+  readied,
+  toBeSent,
+  withoutUnbegun,
+} from './drafts.ts'
 import { fateOf } from './fate.ts'
 import { NOTHING_KEPT, type Keeper, type Kept } from './keeper.ts'
 import { resolvedNames, sharedNames, unanswered } from './lookup-state.ts'
@@ -22,6 +31,7 @@ import {
   stoodAlready,
 } from './pending-fate.ts'
 import {
+  begun,
   decide,
   isOnItsWay,
   isTold,
@@ -31,6 +41,7 @@ import {
   typedInto,
   withoutBox,
   withoutOpen,
+  type NewRow,
   type Pending,
   type Queue,
   type ReadRow,
@@ -107,6 +118,18 @@ export interface WriteStore {
     cells: readonly (Typed & SpotValue)[],
   ) => void
 
+  /** A row under the table that is to be filled in: it is opened once the person has left it. */
+  readonly begin: (
+    at: Pick<CellAt, 'view' | 'record'>,
+    row: Omit<NewRow, 'waits'> & { readonly waits: readonly NewRow['waits'][number]['cell'][] },
+  ) => void
+  /** The record of the cell they are in; null: they are in none. */
+  readonly stand: (record: string | null) => void
+  /** Enter on the number of a new row: what is in it is what they want. */
+  readonly accept: (record: string) => void
+  /** Leaves a new row with all that was typed into it. */
+  readonly discard: (record: string) => void
+
   readonly retry: (id: string) => void
   /** Mine is to be written over theirs; or the company, though others will see the record then. */
   readonly insist: (id: string) => void
@@ -142,6 +165,10 @@ export interface WriteStoreOptions {
   readonly newId: () => string
 }
 
+/** Of a queue that was gone through and left as it was. */
+const isSameQueue = (one: Queue, other: Queue): boolean =>
+  one.length === other.length && one.every((pending, at) => pending === other[at])
+
 export function createWriteStore(options: WriteStoreOptions): WriteStore {
   const { client, person, project, keeper, clock, newId } = options
   let state = NOTHING
@@ -167,7 +194,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       if (!isEnded()) work(...given)
     }
   const keep = (): void => {
-    if (isReady) keeper.save(state.queue, state.views)
+    if (isReady) keeper.save(withoutUnbegun(state.queue), state.views)
   }
   function change(next: WriteState): void {
     const isKept = next.queue === state.queue && next.views === state.views
@@ -223,6 +250,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     // The clock of the computer was set back: what is to wait until then would wait for hours.
     if (now < pumpedAt) state = unpaused(state)
     pumpedAt = now
+    const prepared = readied(folded(settledLookups(state.queue)), state.standing)
+    if (!isSameQueue(prepared, state.queue)) change({ ...state, queue: prepared })
     if (isLeftOver(state, now)) {
       change({ ...state, halted: 'left_over' })
       return
@@ -231,8 +260,6 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       wakeAt(state.restUntil)
       return
     }
-    const known = settledLookups(state.queue)
-    if (known !== state.queue) change({ ...state, queue: known })
     const isSilent = state.silent > 0
     if (!isAsking && !(isSilent && inFlight.length > 0)) lookUp(now)
     // Without a connection one request tries, whatever it is.
@@ -281,8 +308,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       if (asked >= state.forgottenAt) change(step(state))
       pump()
     }
-    const { path, ids } = question
-    void client.options(project, table.type, { field: path, for: 'write', ids }).then(
+    const { path, ids, isFixed } = question
+    const what =
+      isFixed === true ? { field: path, ids } : { field: path, for: 'write' as const, ids }
+    void client.options(project, table.type, what).then(
       (found) => {
         const fate = found.ok ? null : fateOf(found)
         done((last) => {
@@ -324,7 +353,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
 
   /** Of a cell with several links the request says which come and which go: those that are not seen stay. */
   function withEdits(one: Pending, row: ReadRow | null): Pending['cells'] {
-    if (one.kind === 'create') return one.cells
+    if (one.kind === 'create') return toBeSent(state.queue, one)
     return one.cells.map((cell) => {
       const { spot, value, links = [] } = cell
       if (spot.many !== true || spot.link !== true || value === undefined) return cell
@@ -373,7 +402,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   }: Pending): Promise<ApiResult<WroteRecord>> {
     const table = state.views.get(view)
     if (table === undefined || request === null) throw new Error('a write without its table')
-    const written = cells.map(({ spot, value = null, edit }) => ({ spot, value, edit }))
+    const written = cells.flatMap(({ spot, value = null, edit, isFixed }) =>
+      isFixed === true || (kind === 'create' && value === null && spot.link === true)
+        ? []
+        : [{ spot, value, edit }],
+    )
     const { type, columns } = table
     const frame = { requestId: request.id, person, columns }
     return kind === 'create'
@@ -423,7 +456,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     // What was typed since the page is there came after it.
     change({
       ...state,
-      queue: [...queue, ...state.queue],
+      queue: [...leftFor(queue, state.standing), ...state.queue],
       views: new Map([...views, ...state.views]),
     })
     if (isEnded()) keeper.close()
@@ -492,6 +525,24 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     create: untilEnd(({ view, record }, cells) => {
       state = withView(view)
       typed(opening(state.queue, { record, view: view.id }, cells, fresh()))
+    }),
+    begin: untilEnd(({ view, record }, { cells, waits, info }) => {
+      state = { ...withView(view), standing: record }
+      const own = waits.map((cell) => ({ id: newId(), cell }))
+      const row = { cells, waits: own, info }
+      // They are in this one from now on: the one before may be opened.
+      typed(leftFor(begun(state.queue, { record, view: view.id }, row, fresh()), record))
+    }),
+    stand: untilEnd((record) => {
+      if (state.standing === record) return
+      state = { ...state, standing: record }
+      typed(leftFor(state.queue, record))
+    }),
+    accept: untilEnd((record) => {
+      typed(accepted(state.queue, record, clock.now()))
+    }),
+    discard: untilEnd((record) => {
+      typed(discarded(state.queue, record))
     }),
     retry: untilEnd((id) => {
       typed(retried(state.queue, id, clock.now(), rowOfWrite(id)))

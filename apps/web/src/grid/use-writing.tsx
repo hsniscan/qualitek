@@ -107,9 +107,11 @@ export function useWriting(options: WritingOptions): WritingAround {
     const { path } = aim
     setAim(null)
     const sheet = isByFinger() ? ({ isSheet: true } as const) : {}
+    const record = seen.rowAt(row)
     onRequest({
       path,
       row,
+      ...(record?.isNew === undefined ? {} : { record }),
       isFound: true,
       edit: { ...NOTHING_TYPED, mode: 'fix', run: path, ...sheet },
     })

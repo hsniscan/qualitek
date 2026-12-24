@@ -15,10 +15,18 @@ import type { SortChoice } from './filters/query.ts'
 import { GridBody } from './GridBody.tsx'
 import { GridHead } from './GridHead.tsx'
 import { HEADING } from './keys.ts'
-import { drawableRows, HEAD_HEIGHT, scrollTo, type GridLayout } from './layout.ts'
+import {
+  drawableRows,
+  HEAD_HEIGHT,
+  rowTop,
+  scrollTo,
+  type BandAt,
+  type GridLayout,
+} from './layout.ts'
 import type { RowsSeen, RowStore } from './row-store.ts'
 import { isWritten } from './cell-use.ts'
-import type { GridColumn } from './types.ts'
+import type { GridColumn, GridRow } from './types.ts'
+import { useSteadyRows } from './use-steady-rows.ts'
 import { useActiveCell, type ActiveCell, type ActiveCells } from './use-active-cell.ts'
 import { useEditing } from './use-editing.ts'
 import { useGridInput } from './use-grid-input.ts'
@@ -45,6 +53,8 @@ export interface ColumnRequest {
   readonly path: string
   /** Its place in the list; left out: the one they are at. */
   readonly row?: number
+  /** A row under the list, by itself: where that stands changes with the list. */
+  readonly record?: GridRow
   /** The cell is opened there. */
   readonly edit?: EditStart
   /** Its row is still looked for: into the table, and on none of its cells yet. */
@@ -95,7 +105,8 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
   const marksLocked = useMemo(() => isWritten(columns), [columns])
   const seen = useSyncExternalStore(store.subscribe, store.seen)
   const total = drawableRows(seen.total, rowHeight)
-  const { inSight, onScroll } = useInSight(layout, room, rowHeight, total)
+  const band = seen.newRows.length === 0 ? null : seen.listed
+  const { inSight, onScroll } = useInSight(layout, room, rowHeight, total, band)
   const cells = useActiveCell(layout, columns, seen)
   const { active } = cells
   // Another list begins at its top, once its first rows are there.
@@ -119,7 +130,9 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
   const { input, isPressing } = useGridInput({
     ...{ ...props, cells, seen, inSight, total, focus, editing },
   })
-  useScrollToMove(isPressing ? null : active, layout, rowHeight, scrollerRef)
+  useSteadyRows({ scrollerRef, seen, rowHeight, band, active, onScroll })
+  useScrollToMove(isPressing ? null : active, layout, { rowHeight, band }, scrollerRef)
+  useKeptInSight(active?.row ?? null, { rowHeight, band }, room.height, scrollerRef)
 
   // Empty lines say that something is coming; a white page would say that there is nothing.
   const isUnread = total === 0 && seen.counted === null && seen.failed === false
@@ -158,7 +171,7 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
           active={active?.row === HEADING ? active.column : null}
         />
         <GridBody
-          {...{ context, layout, rowHeight, drawn, total, seen, active, cellRef }}
+          {...{ context, layout, rowHeight, band, drawn, total, seen, active, cellRef }}
           {...{ writes, marksLocked, editing }}
           unread={isUnread ? Math.max(0, room.height - HEAD_HEIGHT) : null}
         />
@@ -218,11 +231,33 @@ function useTelling(onNow: GridProps['onNow'], told: Told): void {
   }, [onNow, firstColumn, endColumn, left, active, focused, isMissing])
 }
 
+/**
+ * The table has become lower, as when the list of what was not saved opens under it: the row somebody stands in does
+ * not go behind that. Rows that are typed always stand at its lower edge.
+ */
+function useKeptInSight(
+  row: number | null,
+  { rowHeight, band }: { readonly rowHeight: number; readonly band: BandAt },
+  height: number,
+  scrollerRef: RefObject<HTMLDivElement | null>,
+): void {
+  const before = useRef(height)
+  useLayoutEffect(() => {
+    const [was, element] = [before.current - HEAD_HEIGHT, scrollerRef.current]
+    before.current = height
+    if (row === null || row === HEADING || element === null || height - HEAD_HEIGHT >= was) return
+    const end = rowTop(row, rowHeight, band) + rowHeight
+    const isInSight = end > element.scrollTop && end <= element.scrollTop + was
+    const over = end - element.scrollTop - (height - HEAD_HEIGHT)
+    if (isInSight && over > 0) element.scrollTop += over
+  }, [row, rowHeight, band, height, scrollerRef])
+}
+
 /** Only a move brings the cell into sight: a list that changes leaves the person where they look. */
 function useScrollToMove(
   active: ActiveCell | null,
   layout: GridLayout,
-  rowHeight: number,
+  { rowHeight, band }: { readonly rowHeight: number; readonly band: BandAt },
   scrollerRef: RefObject<HTMLDivElement | null>,
 ): void {
   const move = active?.move
@@ -232,8 +267,9 @@ function useScrollToMove(
     moved.current = move
     const element = scrollerRef.current
     if (element === null) return
-    const { top, left } = scrollTo(layout, viewportOf(element), rowHeight, active, active.first)
+    const view = viewportOf(element)
+    const { top, left } = scrollTo(layout, view, rowHeight, active, active.first, band)
     if (top !== element.scrollTop) element.scrollTop = top
     if (left !== element.scrollLeft) element.scrollLeft = left
-  }, [move, active, layout, rowHeight, scrollerRef])
+  }, [move, active, layout, rowHeight, band, scrollerRef])
 }

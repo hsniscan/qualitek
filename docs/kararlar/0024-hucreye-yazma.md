@@ -382,7 +382,7 @@ Dört resim onaya sunulur: yazarken, hata olunca, yeni kaynak, telefon. Orada so
 | **6-3b-1 Okuyucu ve iletiler** | `read-cell.ts`, `refusal-text.ts`, motorun saf girişi. **Hemen başlayabilir;** kapsamı aşağıda | | Olağan; yanlış okuma bozma testiyle |
 | **6-3b-2 Kuyruk** | `pending.ts`, `write-store.ts`, `base`, çakışma, sekme deposu; sahte sunucuyla | 5-4a (gerçek cevap biçimi) | **Sıkı** (veri kaybı, yanlış kayda ve yanlış kişi adına yazma) |
 | **6-3c Hücre** | Düzenleyiciler, tuşlar, haller, hata listesi, kilitli görünüş, telefon bölmesi. **İlk görünen sonuç** | 6-3a, 6-3b-2, 6-1c-1 | Sıkı |
-| **6-3d Yeni kayıt** | Satır bölümü, taşıma, `key_taken`, olmayan izometriyi açma, telefon sayfası | 6-3c | Sıkı |
+| **6-3d Yeni kayıt** | İki parça. 6-3d-1: satır bölümü, taşıma, `key_taken`. 6-3d-2: olmayan izometriyi açma, telefon sayfası, zorunlu alanı sütunlarda olmayan tablolar | 6-3c | Sıkı |
 
 6-1c-2 (süzgeç) beklenmez; "süzgeçten gelen değer" o gelince çalışır. Sonraki: 6-4.
 
@@ -457,13 +457,13 @@ type ReadCell =
 - [ ] 390 pikselde bölme klavye açıkken görünür kalır; 320 pikselde taşmaz (Chrome'un telefon boyutunda sınandı); iPhone ve Android'de elle denenir (**denenmedi**).
 
 **6-3d**
-- [ ] Elli kaynak yalnız klavyeyle peş peşe girilir; hepsi bir kez ve kendi değerleriyle yazılır, her biri ayrı işlemdir.
-- [ ] Zorunlusu eksik ya da numara hücresi hatalı satır kaydolmaz ve kaybolmaz; onaylanmamış satır kaydolmaz; önerilen numarada Enter kaydeder.
-- [ ] İzometri değişince dokunulmamış bağlı değerler boşalır, dokunulmuşlar kalır. `W04R1`'den sonra numara önerilmez.
-- [ ] Dolu numara satırı taslakta tutar; görünmeyen kaydın kimliği ve yeri söylenmez.
+- [x] Elli kaynak yalnız klavyeyle peş peşe girilir; hepsi bir kez ve kendi değerleriyle yazılır, her biri ayrı işlemdir.
+- [x] Zorunlusu eksik ya da numara hücresi hatalı satır kaydolmaz ve kaybolmaz; onaylanmamış satır kaydolmaz; önerilen numarada Enter kaydeder.
+- [x] İzometri değişince dokunulmamış bağlı değerler boşalır, dokunulmuşlar kalır. `W04R1`'den sonra numara önerilmez.
+- [x] Dolu numara satırı taslakta tutar; görünmeyen kaydın kimliği ve yeri söylenmez.
 - [ ] Olmayan izometri yetkiliye sorularak açılır ve satıra bağlanır; yetkisiz kişiye düğme çıkmaz. Kaynak silinince izometri kalır.
-- [ ] WPS'te sahip boş gelir, taşınmaz; ana yüklenici seçilince uyarı, çevrilirken onay çıkar.
-- [ ] Kaydedilen satır yenilemeye kadar yerinde kalır, yenilenince bir kez görünür.
+- [ ] WPS'te sahip boş gelir, taşınmaz; ana yüklenici seçilince uyarı, çevrilirken onay çıkar. (Uydurma tabloda sınandı: sorulmadan satır açılmaz. WPS'in kendi tablosu ikinci yarıda denenir.)
+- [x] Kaydedilen satır yenilemeye kadar yerinde kalır, yenilenince bir kez görünür.
 
 ### Bozma testleri
 
@@ -498,7 +498,8 @@ Her biri en az bir testi düşürmelidir.
 | Hücreden çıkınca sonrakinin yazmaya hazır olması | 0,1 sn (0,2) | ortanca 7 ms, %95'i 9 ms (40 ve 53 ms) | 6-3c |
 | Tek hücrenin kaydı, HTTP | 0,2 sn (karar 0019 §8) | ölçülmedi | 5-4b |
 | Seçenek listesi, yazma durunca | 0,5 sn (200 ms bekleme dahil) | cevap 60 ms'de gelirse ortanca 275 ms, en uzunu 287 ms; rotanın sınırı 300 ms | 6-3c |
-| Yeni kaynağın kaydı | 0,5 sn; yazmayı durdurmaz | ölçülmedi | 6-3d |
+| Yeni kaynağın kaydı | 0,5 sn; yazmayı durdurmaz | ortanca 44 ms, %95'i 54 ms | 6-3d |
+| Yeni satırda Enter'dan sonra alttaki satırın yazmaya hazır olması | 0,1 sn (0,2) | ortanca 20 ms, %95'i 24 ms (133 ve 150 ms) | 6-3d |
 | 1.000 hücre | 3 sn | sunucuda 173 ms (0019 §8, 3.000 hücre) | 6-5 |
 
 Tuş gecikmesi `bench/grid/run.ts` içinde, 100.000 satır ve 93 sütunda, gerçek tuşlarla ölçülür.
@@ -613,6 +614,7 @@ Kod: `libs/engine/src/access/cell-write.ts` (`write`), `new-row.ts` (`create`), 
 { "path": "spool", "type": "link", "write": { "field": "spool", "required": false, "link": true, "key": true, "within": ["iso"] } }
 "create": {
   "carry": [{ "path": "company" }, { "path": "iso", "with": ["line", "spool"] }], "next": "weld_no",
+  "label": { "tr": "Weld", "en": "Weld" },
   "preset": [{ "path": "rt_category", "value": "process", "locked": true }], "missing": [ /* sütun biçiminde */ ]
 }
 ```
@@ -770,6 +772,59 @@ Kişi izometri, spool, WPS, kaynakçı, firma ve kişi hücrelerine numarayı ya
 **Ölçümler** (`node bench/grid/run.ts --only writing`): kaynakçı sütununda harf ortanca 5 ms, %95'i 12 ms (dört kat yavaş işlemcide 46 ve 57); sonraki hücre 13 ve 18 ms (81 ve 101). Sınır 100 ve 200 ms. İlk açılışın JS'i 209,4 KB (208,6 idi); ayrı gelen yazma parçası 27,9 KB (20,9 idi). İki yarı birleşince, bilgisayar başka işle doluyken ve dört kat yavaş işlemcide %95: harf 38 ms, sonraki hücre 94 ms; kaynakçı sütununda 47 ve 112 ms.
 
 Testler: `writing-everywhere.test.tsx` (yazışın bölünmezliği ad hücresinde ve bölmede), `names-of-chosen.test.ts`, `cell-names.test.ts`, `cell-use.test.ts`, `table-leaving.test.tsx`, `lookup.test.ts`, `lookup-random.test.ts` (500 rastgele koşu; yazarken 3.000 koşuldu), `names.test.tsx`, `names-random.test.tsx` (iki kişi aynı ad hücrelerine yazar; kaydolan, kişinin yazdığı ya da seçtiğidir ve ekranda görmediği değer ezilmez), `edit-sheet.test.tsx`; gerçek sunucuyla `apps/api/src/records/write-queue.db.test.ts`; tarayıcıda `e2e/tests/cell-names.spec.ts`.
+
+## 6-3d-1'in notları (24 Aralık 2026)
+
+Kişi, bilgisayar ekranında yeni kaynakları tablonun altındaki satırlara yazar (§5). Olmayan izometriyi ve spool'u oradan açmak, telefonun sayfası ve zorunlu alanı sütunlarda olmayan tablolar 6-3d'nin ikinci yarısıdır; o tablolarda düğme çizilmez.
+
+| Yer | İçerik |
+| --- | --- |
+| `grid/write/drafts.ts` | Saf: satır ne zaman kaydolur, neyi eksik, neyi bekliyor; bir değer satıra girince ne gider |
+| `grid/write/new-rows.ts`, `next-number.ts` | Hangi yeni satırlar var; sıradaki satır neyle başlar; sıradaki numara |
+| `grid/new-section.ts`, `row-name.ts`, `use-steady-rows.ts` | Liste ile yeni satırların tek tablo olması; satırın adı; liste uzayınca satırın ekranda yerinde kalması |
+| `grid/filters/given-values.ts` | Süzgecin tek değere indirdiği sütunlar |
+| `grid/write/NewRowsBand.tsx` | İki bölümün arasındaki satır |
+
+**İkinci bir yol yoktur.** Yeni satır kuyrukta kaydın açılışıdır (`create`); yeni hali `draft`'tır. Hücresi öteki hücrelerle aynı düzenleyiciden, aynı `leave`, `goToPlace` ve `request` yolundan ve aynı aramadan geçer. Okunamayan ya da aranan metin, öteki satırlardaki gibi kendi başına durur; bilinince satıra katılır. Sunucuya tek ek gider: `create` cevabı kaydın adını da taşır (`label`; düğmenin adı).
+
+- **Satır adıyla bilinir, yeriyle değil.** Yeri "listenin satır sayısı + sıra"dır ve liste sayılırken, büyürken, süzülürken değişir. Kişinin bulunduğu, bastığı ve açtığı satır `rowName` ile tutulur. Listede bekleyen bir satıra basan kişi, liste kısalınca onun yerine gelen yeni satıra geçmez.
+- **Liste uzayınca yeni satır ekranda yerinden oynamaz:** tablo o kadar kaydırılır; yalnız yeni satırlar görünüyorsa.
+- **Kaydedilen satır,** listenin kendisinden sonra okunduğu bilininceye kadar altta ✓ ile durur; bunu saat değil kuyruğun sırası söyler (`since`).
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Ne kaydolur: ekranda duran.** Okunamayan metnin altında kalan değer (önceki satırdan gelen ya da daha önce yazılan) kayda gitmez.
+- **"Zorunlular doludur"** aranmakta olan ve reddedilen zorunlu hücreyi de kapsar: Firma aranırken satır gönderilmez. Önceki satırdan gelip hâlâ aranan her değer de satırı bekletir.
+- **Kaydın kimin olduğunu söyleyen firma** (`shares`) da bekletir: "Bütün taraflar görsün" sorulmadan satır açılmaz.
+- **Enter yeni satır açınca** imleç, yazmaya numaranın bir parçasında (izometri, spool, numara) başlanmışsa numara hücresine iner; başka bir sütunda başlanmışsa o sütuna. §1'in "dizinin başladığı sütun" kuralı burada izometriye götürürdü ve "beş Enter ile beş kaynak" olmazdı. Son hücrede Tab da numaraya götürür. Var olan sonraki yeni satıra inerken §1'in kuralı geçerlidir.
+- **Hiçbir şey yazılmamış son satırda Enter** yeni satır açmaz; onun altına bir boş satır daha konmaz.
+- **Düğmeye basınca,** süzgecin tek değeri önceki satırdan gelenin önüne geçer; Enter'la açılanda geçmez. Hazır süzgeç ve numara araması değer vermez.
+- **İzometri yazılınca** ona bağlı değerler hemen gizlenir, izometri bulunup başkası çıkınca gider. Yazılan bırakılırsa (Esc) geri gelir.
+- **"Kaydedilmedi" listesinde yeni satırın hücresi tek başına bırakılamaz:** "Hücreye git" ve "Satırdan vazgeç" vardır. Yalnız yanlış izometriyi bıraksaydı satır, kimse bakmadan önceki satırın izometrisiyle kaydolurdu. Esc de yalnız hücredeyken geçerlidir ve satırı silmez.
+- **Tamire benzeyen numara:** rakamdan sonra bir iki harf ve tek rakam (`W04R1`, `W04-C2`). Tanımdaki sonekler 6c'de gelince onlar kullanılır. `S1W5` gibi bir numaradan sonra da öneri çıkmaz; `S1W05`'ten sonra çıkar.
+- **Numara dolu:** görülen kayıtsa "Bu numara kullanılıyor: ISO-01001 / SP-02 / W20" ve listede "O kayda git"; görülmeyen kayıtsa yalnız "Bu numara kullanılıyor." Numaranın bir parçası değişmeden satır yeniden gönderilmez.
+- **Sıra:** satır, bırakıldığı anda kuyruğun sonuna geçer: W07'yi W07A yapıp sonra yeni W07'den çıkan kişi haksız "kullanılıyor" almaz.
+- **Kaydedilmemiş sayısı** satır için ayrı söylenir: "1 satır kaydedilmedi", "1 satır ve 2 hücre kaydedilmedi". Eksik hücrede "zorunlu" yazar; satırdan bir kez çıkılınca görünür.
+- **Sayfa yenilenince** bütün satır kendiliğinden kaydolur (satırdan çıkılmıştır), eksik satır durur, hiçbir şey yazılmamış satır gider. 12 saatten eskisi sorulur.
+- **Tablodan ayrılırken** yalnız kaydolamayacak satır sorulur; bütün satır, kişi nereye giderse gitsin kaydolur.
+- **Tanımdaki varsayılanlar** (`preset`) satırda baştan görünür; kişinin değiştiremediği (dar rolün firması da) gösterilir ve gönderilmez.
+- **Çok bağlı hücre** (`pqrs` gibi) taşınmaz; bugün hiçbir paket istemez.
+- **Dar ekranda** numara sütunları birleşince düğme çizilmez, yazılmış satırlar durur.
+- **Ekleme penceresi olan türde** pencere kalır, bu düğme çizilmez.
+- **Düğmenin adı** "Yeni" ve türün tanımdaki adıdır: bugün "Yeni Weld". Bölümün başlığı "Yeni satırlar"dır: tanımda çoğul ad yoktur.
+- **İkinci çakışmada sorma kuralı (§4), sunucudaki kayıt sayfanın bildiğinden eskiyse de geçerlidir.** Yalnız sunucu yedeğe döndürülmüşse olur: eskiden o hücre hiç ara vermeden, sonsuza dek yeniden gönderiliyordu; şimdi ikinci reddin ardından kişiye sorulur ve yazdığı durur.
+
+**Bilinen**
+
+- Yeni satırda bağlı kaydın kendi alanı (Revision) kaydolunca dolar.
+- Kişi son satırdan çıkmadan tabloya bakmayı bırakırsa (başka düğmeye basmak satırdan çıkmak değildir) o satır kaydolmaz; sekmeyi kapatırken tarayıcı sorar.
+- Yeni satırlar varken listenin 250.000'den sonraki satırlarına kaydırılamaz (tarayıcının boy sınırı).
+- Taslaktaki en alttaki boş yer tutucu satır çizilmez; yeni satır düğme, Enter ya da Tab ile açılır.
+- "Satırdan vazgeç" sormaz ve geri alınmaz.
+
+**Ölçümler:** weld log, 2.000 kaynak, gerçek sunucu, gerçek tuşlar: Enter'dan sonraki satırın yazmaya hazır olması ortanca 20 ms, %95'i 24 ms (dört kat yavaş işlemcide 133 ve 150; sınır 100 ve 200). Yeni kaynağın kaydı ortanca 44 ms, %95'i 54 ms (sınır 500). İlk açılışın JS'i 213,1 KB (ana dalda 211,4), ayrı gelen yazma parçası 34,8 KB (28,8), sıkıştırılmış.
+
+Testler: `drafts.test.ts`, `new-rows.test.tsx`, `new-rows-random.test.tsx` (rastgele: satır açılır, yazılır, izometri değişir, liste uzar, bağlantı gider, numara doludur, sayfa yenilenir; kaydolan ekranda durandır ve bir kezdir), `next-number.test.ts`, `new-section.test.ts`, `given-values.test.ts`, `steady-fill.test.ts`, `modules/table-adding.test.tsx`; tarayıcıda `e2e/tests/cell-new-rows.spec.ts`.
 
 ## Bu karar onaylanınca güncellenecekler
 

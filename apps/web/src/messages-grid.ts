@@ -3,6 +3,10 @@
 
 export const gridTr = {
   grid_count: '{n} kayıt',
+  grid_count_new: '{n} kayıt ({new} yeni)',
+  grid_saved_row: 'Kaydedildi',
+  grid_required: 'zorunlu',
+  grid_new_row: 'Yeni {name}',
   grid_counting: 'sayılıyor…',
   grid_count_failed: 'Kayıt sayısı alınamadı',
   grid_empty: 'boş',
@@ -41,6 +45,10 @@ export const gridTr = {
 
 export const gridEn: Readonly<Record<keyof typeof gridTr, string>> = {
   grid_count: '{n} records',
+  grid_count_new: '{n} records ({new} new)',
+  grid_saved_row: 'Saved',
+  grid_required: 'required',
+  grid_new_row: 'New {name}',
   grid_counting: 'counting…',
   grid_count_failed: 'The number of records could not be read',
   grid_empty: 'empty',

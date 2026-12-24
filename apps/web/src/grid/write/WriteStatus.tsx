@@ -4,7 +4,7 @@ import type { Hint, WriteStatusProps } from '../writing.ts'
 import { cellWrites, columnName, spotOf, type CellWrites } from './cell-writes.ts'
 import { backToTable } from './back-to-table.ts'
 import { cellsText } from './messages-cells.ts'
-import { linesOf, problemCells, reasonOf } from './problem-lines.ts'
+import { linesOf, notSaved, reasonOf } from './problem-lines.ts'
 import { refusalText } from './refusal-text.ts'
 
 // The part of the line under the table that is about writing (decision 0024, section 4).
@@ -150,7 +150,10 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
   const { waiting, isOffline, savedAt, halted } = seen
   const isWaiting = isOffline && waiting > 0
   const isSaving = useLasting(waiting > 0 && !isOffline && halted === null)
-  const problems = problemCells(seen)
+  const problems = notSaved(seen, locale)
+  const row = active?.record
+  const isUnsaved =
+    row?.isNew === 'draft' && seen.newRows.some((one) => one.record === row.id && !one.isSent)
   const newProblem = useNewProblem(writes, context, props.onOutdated)
   const offline = cellsText(locale, 'offline', { n: waiting })
 
@@ -192,7 +195,19 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
       {seen.heldUp === 0 ? null : (
         <span className="write-waits">{cellsText(locale, 'held_up', { n: seen.heldUp })}</span>
       )}
-      {problems === 0 ? null : (
+      {isUnsaved ? (
+        <button
+          type="button"
+          className="button-quiet"
+          onClick={() => {
+            writes.discard(row.id)
+            backToTable()
+          }}
+        >
+          {cellsText(locale, 'discard_row')}
+        </button>
+      ) : null}
+      {problems === '' ? null : (
         <button
           type="button"
           className="write-problems"
@@ -201,7 +216,7 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
             onList(!isListOpen)
           }}
         >
-          {cellsText(locale, 'not_saved', { n: problems })}
+          {problems}
         </button>
       )}
       {newProblem.text === '' ? null : (

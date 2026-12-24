@@ -1,3 +1,4 @@
+import { withNewRows } from './new-section.ts'
 import {
   nextPage,
   PAGE_ROWS,
@@ -25,7 +26,7 @@ import type { GridRow, RowSource } from './types.ts'
 // up on the way: its answer is kept, for a request that was dropped would still hold one of the few
 // places the server has for this person (decision 0021, section 3).
 
-export interface RowsSeen {
+export interface ListSeen {
   /** Another number with every list, and with every reading of it from the beginning: a place is one in this. */
   readonly list: number
   /** As far as it is known; until the count is there, the rows read and those surely after them. */
@@ -44,6 +45,16 @@ export interface RowsSeen {
   readonly readAt: number | null
   /** Others have changed which rows there are, or their order; it is left as it was until it is asked for. */
   readonly isMoved: boolean
+  /** When it was read, counted with the writes: a record that was opened since may not be in it. */
+  readonly since: number
+}
+
+/** The list, and under it the rows that are typed there. */
+export interface RowsSeen extends ListSeen {
+  readonly inList: ListSeen
+  readonly newRows: readonly GridRow[]
+  /** So many rows of the list stand over them. */
+  readonly listed: number
 }
 
 export interface RowStore {
@@ -71,11 +82,12 @@ interface State {
   readonly failed: RowsSeen['failed']
   readonly readAt: number | null
   readonly isMoved: boolean
+  readonly since: number
 }
 
 const EMPTY: State = {
   ...{ pages: new Map(), old: new Set(), counted: null, end: null, failed: false, readAt: null },
-  isMoved: false,
+  ...{ isMoved: false, since: 0 },
 }
 /**
  * Requests for what is on screen now. It never takes as many; but a list that kept giving one record
@@ -88,12 +100,13 @@ const nextList = (): number => {
   return lists
 }
 const TOP: Sight = { first: 0, end: 1, way: 1 }
+const NONE: readonly GridRow[] = []
 
 /** `before`: what stays on screen until the first rows of this list are there. */
 export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   let state = EMPTY
   /** One that had no rows has nothing to leave on screen. */
-  let left = before?.readAt === null ? undefined : before
+  let left = before?.readAt === null ? undefined : before?.inList
   /** Nothing of it was read yet. */
   let isNew = true
   let sight: Sight | null = null
@@ -113,13 +126,25 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   let shift = NO_SHIFT
   /** What is old is read again where it stands. */
   let isInPlace = false
-  let snapshot = seenOf(state)
+  let inList = seenOf(state)
   const { writes } = source
   const rows = toldTo(source)
   const written = (): ReadonlySet<string> => writes?.changedSince(listTurn) ?? new Set()
   const listeners = new Set<() => void>()
+  let whole = withNewRows(inList, [])
+  /** The same object for as long as neither has changed. */
+  function seen(): RowsSeen {
+    const newRows = writes?.newRows?.(inList.since) ?? NONE
+    if (whole.inList !== inList || whole.newRows !== newRows) whole = withNewRows(inList, newRows)
+    return whole
+  }
+  const tell = (): void => {
+    for (const listener of [...listeners]) listener()
+  }
+  let stopTelling = (): void => undefined
 
-  function seenOf({ pages, old, counted, end, failed, readAt, isMoved }: State): RowsSeen {
+  function seenOf(one: State): ListSeen {
+    const { pages, old, counted, end, failed, readAt, isMoved, since } = one
     if (pages.size === 0 && left !== undefined) return { ...left, stale: true, failed }
     const ends = [...pages].map(([page, { length }]) =>
       length > 0 ? page * PAGE_ROWS + length : 0,
@@ -137,14 +162,14 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
       failed,
       old: old.size > 0,
       readAt,
-      isMoved,
+      ...{ isMoved, since },
     }
   }
 
   function change(next: Partial<State>): void {
     state = { ...state, ...next }
-    snapshot = seenOf(state)
-    for (const listener of [...listeners]) listener()
+    inList = seenOf(state)
+    tell()
   }
 
   const isRead = (page: number): boolean => state.pages.has(page) && !state.old.has(page)
@@ -153,7 +178,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     if (sight === null || state.failed !== false || isEndLost || asked >= MOST_AT_ONCE) return null
     // Nothing is known of the list yet: it begins at the top, wherever the one before was left.
     if (state.pages.size === 0) return 0
-    return nextPage(isRead, sight, snapshot.total)
+    return nextPage(isRead, sight, inList.total)
   }
 
   /** Null also when it throws: nothing may be left waiting for an answer that does not come. */
@@ -170,7 +195,10 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     const { counted } = state
     if (typeof counted !== 'number') return null
     const now = await answerOf(source.count)
-    return now === null ? null : Math.min(Math.max(0, counted - now), written().size)
+    if (now === null) return null
+    // Those that were typed under the list since are counted there too, and would hide as many that have left.
+    const added = seen().newRows.filter(({ isNew }) => isNew === 'saved').length
+    return Math.min(Math.max(0, counted + added - now), written().size)
   }
 
   async function ask(): Promise<void> {
@@ -192,7 +220,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
       if (mine === turn) takeAgain(page, answer)
     }
     if (mine === turn && state.failed === false && state.readAt !== turnAt)
-      change({ readAt: turnAt })
+      change({ readAt: turnAt, since: listTurn })
     void ask()
   }
 
@@ -305,12 +333,14 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   return {
     source,
     subscribe: (listener) => {
+      if (listeners.size === 0) stopTelling = writes?.subscribe?.(tell) ?? stopTelling
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
+        if (listeners.size === 0) stopTelling()
       }
     },
-    seen: () => snapshot,
+    seen,
     look: (next) => {
       const isFirst = sight === null
       if (turnAt === 0) {

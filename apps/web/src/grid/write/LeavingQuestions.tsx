@@ -13,18 +13,20 @@ interface QuestionProps {
   readonly onLeave: () => void
 }
 
-/** On the way out of the table, with cells in it that will not be saved by themselves. */
-export function LeavingTable({ locale, cells, onStay, onLeave }: QuestionProps): ReactElement {
+/** On the way out of the table, with cells or new rows in it that will not be saved by themselves. */
+export function LeavingTable(props: QuestionProps & { readonly rows: number }): ReactElement {
+  const { locale, cells: n, rows, onStay, onLeave } = props
+  const both = n === 0 ? 'rows_not_saved' : 'rows_and_cells_not_saved'
   return (
     <ConfirmDialog
-      title={cellsText(locale, 'leaving_title', { n: cells })}
+      title={cellsText(locale, rows === 0 ? 'leaving_title' : both, { n, rows })}
       confirmLabel={cellsText(locale, 'leave')}
       cancelLabel={cellsText(locale, 'stay')}
       pending={false}
       onConfirm={onLeave}
       onCancel={onStay}
     >
-      <p>{cellsText(locale, 'leaving_text')}</p>
+      <p>{cellsText(locale, rows === 0 ? 'leaving_text' : 'leaving_rows_text')}</p>
     </ConfirmDialog>
   )
 }

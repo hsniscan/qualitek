@@ -1,6 +1,7 @@
 import type { CellContext } from '../cell-value.ts'
 import type { GridColumn } from '../types.ts'
 import { isNamed } from './cell-names.ts'
+import { spotKey } from './cell-spot.ts'
 import { columnName, ruleOf, type CellWrites } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
 import { refusalText, type Refusal, type RefusalCode } from './refusal-text.ts'
@@ -23,24 +24,47 @@ export interface ProblemLine extends ProblemCell {
 export const linesOf = (writes: CellWrites): readonly ProblemLine[] =>
   writes.seen().problems.flatMap((problem) =>
     problem.cells.map((cell, at) => ({
-      ...{ key: `${problem.id} ${String(at)}`, problem, record: problem.record, cell },
+      ...{
+        key:
+          cell.isOfRow === true
+            ? `${problem.id} ${spotKey(cell.spot)}`
+            : `${problem.id} ${String(at)}`,
+        problem,
+        record: problem.record,
+        cell,
+      },
       column: writes.columnAt(cell.spot),
     })),
   )
 
-export const problemCells = ({ problems }: WritesSeen): number =>
-  problems.reduce((sum, { cells }) => sum + cells.length, 0)
+/** Without those of new rows that are not saved: of these the rows are counted. */
+const problemCells = ({ problems, stuckRows }: WritesSeen): number =>
+  problems
+    .filter(({ record }) => !stuckRows.has(record))
+    .reduce((sum, { cells }) => sum + cells.length, 0)
+
+/** "1 row and 2 cells not saved"; empty: there is nothing. */
+export function notSaved(seen: WritesSeen, locale: CellContext['locale']): string {
+  const [rows, n] = [seen.stuckRows.size, problemCells(seen)]
+  if (rows === 0) return n === 0 ? '' : cellsText(locale, 'not_saved', { n })
+  return cellsText(locale, n === 0 ? 'rows_not_saved' : 'rows_and_cells_not_saved', { rows, n })
+}
 
 /** Nothing can be written into the record any more: there is no cell to go to. */
 const GONE: ReadonlySet<RefusalCode> = new Set(['record_gone', 'forbidden'])
 /** The same once more may go through. */
 const AGAIN: ReadonlySet<RefusalCode> = new Set(['server_error', 'ground_left', 'lookup_closed'])
 
+/** Of a new row: what the server had against it may be over. */
+const ROW_AGAIN: ReadonlySet<RefusalCode> = new Set(['forbidden', 'program_error', 'server_error'])
+
 export type Remedy = 'gone' | 'again' | 'asked' | 'empty' | 'cell'
 export function remedyOf(writes: CellWrites, at: ProblemCell): Remedy {
   const { trouble } = at.cell
   if (trouble?.asks !== undefined) return 'asked'
   if (misfits(writes, at).length > 0) return 'empty'
+  if (at.cell.isOfRow === true)
+    return trouble !== null && ROW_AGAIN.has(trouble.code) ? 'again' : 'cell'
   if (trouble !== null && GONE.has(trouble.code)) return 'gone'
   return trouble !== null && AGAIN.has(trouble.code) ? 'again' : 'cell'
 }
@@ -108,6 +132,8 @@ export function reasonOf(writes: CellWrites, context: CellContext, at: ProblemCe
   if (trouble?.asks !== undefined && !isShared)
     return { text: clashText(writes, context, at), example: null }
   const others = misfits(writes, at)
+  const key = trouble?.code === 'key_taken' ? (trouble.holder?.key ?? null) : null
+  if (key !== null) return { text: cellsText(context.locale, 'taken_by', { key }), example: null }
   if (others.length > 0) return { text: misfitText(writes, context, at, others), example: null }
   return refusalText(trouble?.code ?? 'program_error', {
     ...{ locale: context.locale, rule: ruleOf(column, context) },

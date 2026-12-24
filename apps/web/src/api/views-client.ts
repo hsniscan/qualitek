@@ -80,6 +80,8 @@ const columnSchema = z.object({
 
 /** How a row is added under the table; the paths are those of columns. */
 const createSchema = z.object({
+  /** What one of the records is called. */
+  label: labelSchema,
   /** What comes along from the row before; `with` is emptied when another record is linked there. */
   carry: z.array(z.object({ path: z.string(), with: z.optional(z.array(z.string())) })),
   /** One more than in the row before. */

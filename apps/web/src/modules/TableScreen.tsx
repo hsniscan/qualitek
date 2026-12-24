@@ -13,7 +13,8 @@ import { AlertBox } from '../auth/FormAlert.tsx'
 import type { CellContext } from '../grid/cell-value.ts'
 import { cleared, FilterBar } from '../grid/filters/FilterBar.tsx'
 import { isNarrowed, nextSort } from '../grid/filters/query.ts'
-import { GridPanel } from '../grid/GridPanel.tsx'
+import { givenValues } from '../grid/filters/given-values.ts'
+import { GridPanel, type NewRowProps } from '../grid/GridPanel.tsx'
 import type { WasInRef } from '../grid/use-return.ts'
 import type { TypedEarly } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
@@ -133,7 +134,14 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         }
       : null
   const adding = useAddRecord({ t, locale, records, projectId, person, view }, onAdded)
+  const hasWindow = adding !== null
   const { kit, writes } = writing
+  const newRow = useMemo<NewRowProps | null>(() => {
+    // A window that asks for what no column does is another way, and there is only one.
+    if (view.create === undefined || view.create.missing.length > 0 || hasWindow) return null
+    const name = labelText(view.create.label, locale, view.recordType)
+    return { name, given: givenValues(view.columns, query) }
+  }, [view, query, locale, hasWindow])
   const table = (
     <>
       {writing.hasFailed ? (
@@ -152,7 +160,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       ) : null}
       <GridPanel
         {...{ t, locale, view, source, about, added, place, onPlace }}
-        {...{ ...kept, wasInRef, looseRef }}
+        {...{ ...kept, wasInRef, looseRef, newRow }}
         writes={writes ?? undefined}
         isWriteComing={writing.isComing}
         onFind={onFind}

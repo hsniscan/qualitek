@@ -12,6 +12,7 @@ import {
   type SpotValue,
   type StandingLink,
 } from './cell-spot.ts'
+import { draftIn, groundsIn, putInDraft } from './drafts.ts'
 import type { Lookup } from './lookup.ts'
 import type { CellValue } from './read-cell.ts'
 import type { RefusalCode } from './refusal-text.ts'
@@ -39,6 +40,30 @@ export interface PendingCell {
    * of which nobody knows whether it was written. With several nobody knows what stands there now either.
    */
   readonly bases: readonly string[]
+  /** Of a new row (drafts.ts): it came along from the row before, or by itself; nobody has typed it. */
+  readonly isCarried?: true
+  /** With `isCarried`: the spot it came along with, by its key; it goes when something else is there. */
+  readonly on?: string
+  /** Of a new row: the server writes it by itself. It is shown and never sent. */
+  readonly isFixed?: true
+}
+
+/** Somebody has typed it into a new row. */
+export const isTypedCell = ({ isCarried, isFixed, value }: PendingCell): boolean =>
+  isCarried !== true && isFixed !== true && plainOf(value) !== ''
+
+/** Of a record that is opened in a row under the table (decision 0024, section 5). */
+export interface DraftInfo {
+  /** Among the new rows: the order they were begun in. */
+  readonly place: number
+  /** What a new record cannot do without. */
+  readonly needs: readonly CellSpot[]
+  /** The cell people know it by. */
+  readonly number: CellSpot | null
+  /** Enter was pressed on its number: what is in it is what the person wants. */
+  readonly isAccepted?: true
+  /** They have been elsewhere since: what is missing is told from then on. */
+  readonly wasLeft?: true
 }
 
 /**
@@ -77,9 +102,9 @@ export interface Pending {
   readonly at: number
   /**
    * `box`: the cell is open. `lookup`: the server is to say whom the text means. `sent`: on its way, or sent and
-   * without an answer: it stays as it is.
+   * without an answer: it stays as it is. `draft`: a new row that is still being typed.
    */
-  readonly phase: 'box' | 'lookup' | 'waiting' | 'sent' | 'listed'
+  readonly phase: 'box' | 'lookup' | 'waiting' | 'sent' | 'listed' | 'draft'
   /** The one request it goes with, however often. Of a listed one: nobody knows whether it was written. */
   readonly request: { readonly id: string; readonly version: number } | null
   /** Times in a row without an answer. */
@@ -92,20 +117,35 @@ export interface Pending {
   readonly trouble: Trouble | null
   /** Of an open cell: something was typed. */
   readonly isTouched?: true
+  /** Of a new row under the table. */
+  readonly draft?: DraftInfo
 }
 export type Queue = readonly Pending[]
 
 /** Without what linked records, people and parties are called: only what was typed, and ids. */
 export const withoutNames = (one: Pending): Pending => ({
   ...one,
-  cells: one.cells.map(({ spot, text, bases, value, look, links, edit }) => ({
-    ...{ spot, text, bases },
+  cells: one.cells.map(({ spot, text, bases, value, look, links, edit, ...carried }) => ({
+    ...{ spot, text, bases, ...withoutShown(carried) },
     ...(value === undefined ? {} : { value }),
     ...(look === undefined ? {} : { look }),
     ...(links === undefined ? {} : { links }),
     ...(edit === undefined ? {} : { edit }),
   })),
   trouble: one.trouble === null ? null : withoutHolder(one.trouble),
+})
+
+const withoutShown = ({
+  isCarried,
+  on,
+  isFixed,
+}: Pick<PendingCell, 'isCarried' | 'on' | 'isFixed'>): Pick<
+  PendingCell,
+  'isCarried' | 'on' | 'isFixed'
+> => ({
+  ...(isCarried === undefined ? {} : { isCarried }),
+  ...(on === undefined ? {} : { on }),
+  ...(isFixed === undefined ? {} : { isFixed }),
 })
 
 /** Who has the number is a name too. */
@@ -136,7 +176,8 @@ export const isOnItsWay = (one: Pending): boolean => isLive(one) || one.phase ==
 export const isUnsureOpening = ({ kind, phase, request }: Pending): boolean =>
   kind === 'create' && phase === 'listed' && request !== null
 /** What is typed after it is compared with it. */
-export const isAhead = (one: Pending): boolean => isLive(one) || isUnsureOpening(one)
+export const isAhead = (one: Pending): boolean =>
+  isLive(one) || isUnsureOpening(one) || one.phase === 'draft'
 
 export const isAt = ({ spot }: { readonly spot: CellSpot }, key: string): boolean =>
   spotKey(spot) === key
@@ -178,7 +219,7 @@ function baseOf(queue: Queue, at: TypedAt, row: ReadRow | null): Base {
   const { record, spot, spots } = at
   const key = spotKey(spot)
   const present = row === null ? '' : plainIn(row, spot)
-  const near = row === null ? [] : nearOf(spot, spots, row)
+  const near = row === null ? groundsIn(queue, record, spot) : nearOf(spot, spots, row)
   const before = queue.findLast((one) => has(one, record, key) && standsIn(one, key).length > 0)
   if (before === undefined) return { near, version: row?.version ?? null, bases: [present] }
   const stands = standsIn(before, key)
@@ -303,6 +344,15 @@ export function put(
   const cell = { spot, ...typed, ...(isMany ? { links: linksAt(row.values, spot) } : {}) }
   const isLookup = typed.look !== undefined && typed.value === undefined && trouble === null
   const others = queue.filter((one) => !isBox(one))
+  const draft = draftIn(others, record)
+  if (draft !== undefined) {
+    const isKnown = !isLookup && trouble === null
+    const waits = isKnown ? null : ({ id, phase: isLookup ? 'lookup' : 'listed', trouble } as const)
+    return withoutBoxElsewhere(
+      putInDraft(others, draft, { cell: { ...cell, bases }, waits, now }),
+      view,
+    )
+  }
   // While the opening of the record is not on its way, what is typed belongs to it; not what cannot be
   // read: that would keep the record from being opened.
   const opening = others.find(
@@ -350,6 +400,38 @@ export function put(
   ]
 }
 
+/** A row under the table, to be filled in. */
+export const begun = (
+  queue: Queue,
+  { record, view }: Pick<TypedAt, 'record' | 'view'>,
+  { cells, waits, info }: NewRow,
+  { id, now }: NewWrite,
+): Queue => {
+  const row = { ...fresh, record, view, near: [], version: null, at: now }
+  return [
+    ...withoutBoxElsewhere(queue, view),
+    {
+      ...{ ...row, id, kind: 'create', phase: 'draft', draft: info },
+      cells: cells.map((cell) => ({ ...cell, bases: [''] })),
+    },
+    ...waits.map(({ id: own, cell }): Pending => ({
+      ...{ ...row, id: own, kind: 'update', phase: 'lookup' },
+      near: (cell.spot.within ?? []).map((field) => ({
+        spot: { field, link: true },
+        plain: plainOf(cells.find(({ spot }) => spotKey(spot) === spotKey({ field }))?.value),
+      })),
+      cells: [{ ...cell, isCarried: true, bases: [''] }],
+    })),
+  ]
+}
+type NewCell = Omit<PendingCell, 'bases'>
+export interface NewRow {
+  readonly cells: readonly NewCell[]
+  /** What came along and is still being looked up. */
+  readonly waits: readonly { readonly id: string; readonly cell: NewCell }[]
+  readonly info: DraftInfo
+}
+
 /** A record that is to be opened with these values. */
 export const opening = (
   queue: Queue,
@@ -384,7 +466,8 @@ export function decide(one: Pending, row: ReadRow | null): Decision {
   // Nothing newer is known: the server compares, by the version the person saw.
   const isKnown = row !== null && row.version >= (version ?? 0)
   const compared = { is: 'send', version: version ?? NEVER_YET } as const
-  if (!isKnown) return compared
+  // Said twice to be another one, as by a server that was set back to a backup: sent once more it is refused again.
+  if (!isKnown) return clashes > 1 ? { is: 'ask', asks: 'again' } : compared
   if (!isTold(row, cells)) return clashes === 0 ? compared : { is: 'closed' }
   const isMine = (cell: PendingCell): boolean => plainIn(row, cell.spot) === plainOf(cell.value)
   // As it was before, or as the server has just said it is. What was read earlier does not say that much:

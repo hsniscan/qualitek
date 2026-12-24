@@ -23,19 +23,29 @@ import {
 } from './columns/arrangement.ts'
 import { ColumnsPanel, UnsavedNote, type ColumnsOpen } from './columns/ColumnsPanel.tsx'
 import type { SortChoice } from './filters/query.ts'
+import { isByFinger } from './by-finger.ts'
 import { Grid, type ColumnRequest, type GridNow } from './Grid.tsx'
 import { columnAside } from './keys.ts'
 import { LaterNote } from './LaterNote.tsx'
 import { foldedGroups, layoutOf } from './layout.ts'
+import { writeOpen } from './lead.ts'
 import { createRowStore } from './row-store.ts'
 import { keepFocus, StatusRow } from './StatusRow.tsx'
 import type { GridView, RowSource } from './types.ts'
+import { NOTHING_TYPED } from './typing.ts'
 import type { WasInRef } from './use-return.ts'
 import { useKeptPlace, type GridPlace } from './use-kept-place.ts'
 import { useRowHeight } from './use-row-height.ts'
 import { useRoom, viewportOf } from './use-viewport.ts'
 import { useWriting } from './use-writing.tsx'
 import type { GridWrites, TypedEarly } from './writing.ts'
+
+export interface NewRowProps {
+  /** What one of the records is called. */
+  readonly name: string
+  /** The columns of which it shows a single value, each with that. */
+  readonly given: Readonly<Record<string, unknown>>
+}
 
 export interface GridPanelProps {
   readonly t: Translate
@@ -47,6 +57,8 @@ export interface GridPanelProps {
   readonly tools?: ReactNode
   /** At its end: what adds to the table. */
   readonly actions?: ReactNode
+  /** A row can be added under it; null: not by this person, or not here. */
+  readonly newRow?: NewRowProps | null
   /** Under what is said where it has no rows yet. */
   readonly start?: ReactNode
   /** Another number: rows were added, and what is on screen is read again. */
@@ -84,7 +96,7 @@ export interface GridPanelProps {
 export function GridPanel(props: GridPanelProps): ReactElement {
   const { t, locale, view, source, tools, actions, start, added = 0, about = null } = props
   const { sort = null, onSort, onClear = null, place, onPlace, onArrange, onKeepAgain } = props
-  const { writes, onFind = null } = props
+  const { writes, onFind = null, newRow = null } = props
   const { lists } = view
   const context = useMemo<CellContext>(() => ({ t, locale, lists }), [t, locale, lists])
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -175,6 +187,29 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     if (next !== undefined) element.scrollLeft = next.frozen ? 0 : next.left
   }
 
+  const onAddRow = (): void => {
+    // What is in an open cell belongs to the row before.
+    writeOpen()
+    const added = writes?.addRow(store.seen().newRows, newRow?.given ?? {}) ?? null
+    if (added === null) return
+    const { path, row: record } = added
+    onShow(path)
+    const sheet = isByFinger() ? ({ isSheet: true } as const) : {}
+    setRequest({ path, record, edit: { ...NOTHING_TYPED, mode: 'type', run: path, ...sheet } })
+  }
+  // Where the columns of the number are one, none of them can be typed into.
+  const addRow =
+    newRow === null || layout.merged ? null : (
+      <button
+        type="button"
+        className="button-primary"
+        disabled={writes === undefined}
+        onClick={onAddRow}
+      >
+        {t('grid_new_row', { name: newRow.name })}
+      </button>
+    )
+
   return (
     <div className="grid-panel">
       <div className="grid-tools">
@@ -188,7 +223,12 @@ export function GridPanel(props: GridPanelProps): ReactElement {
             open={columnsOpen}
             onOpen={setColumnsOpen}
           />
-          {actions === undefined ? null : <div className="grid-actions">{actions}</div>}
+          {actions === undefined && addRow === null ? null : (
+            <div className="grid-actions">
+              {actions}
+              {addRow}
+            </div>
+          )}
         </div>
       </div>
       {unsaved}
@@ -231,6 +271,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
               <p>{t('grid_no_rows')}</p>
               {about === null ? null : <p className="grid-about">{about}</p>}
               {start}
+              {addRow}
             </div>
           ) : (
             <div className="grid-message">

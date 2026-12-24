@@ -152,6 +152,7 @@ describe('a table', () => {
       ...{ field: 'spool', required: false, link: true, key: true, within: ['iso'] },
     })
     expect(table.create).toEqual({
+      label: { tr: 'Weld', en: 'Weld' },
       carry: [
         { path: 'company' },
         {

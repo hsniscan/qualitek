@@ -90,10 +90,14 @@ export interface OpenGrid {
   readonly show: (source: RowSource, more?: Partial<GridPanelProps>) => void
 }
 
+/** Another one is another page: nothing of the table before is left in it. */
+let pages = 0
 export async function openGrid(options: OpenOptions = {}): Promise<OpenGrid> {
   const { view = TREES, locale = 'tr', room = {}, unanswered, panel = {}, ...rest } = options
   Object.assign(size, room)
   const rows = fakeRows({ total: 1_000, ...rest })
+  pages += 1
+  const page = pages
   // `panel` as it is when it is drawn: a test may give one that changes.
   let props: Partial<GridPanelProps> = {}
   const show = (source: RowSource, more: Partial<GridPanelProps> = {}): void => {
@@ -102,7 +106,11 @@ export async function openGrid(options: OpenOptions = {}): Promise<OpenGrid> {
       root.render(
         <>
           <button type="button" id="before" />
-          <GridPanel {...{ locale, view, source, ...panel, ...props }} t={translator(locale)} />
+          <GridPanel
+            key={page}
+            {...{ locale, view, source, ...panel, ...props }}
+            t={translator(locale)}
+          />
         </>,
       )
     })

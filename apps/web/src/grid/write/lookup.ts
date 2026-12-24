@@ -53,6 +53,8 @@ export function holdersOf(queue: Queue, one: Pending): readonly Pending[] {
       other !== one &&
       other.record === one.record &&
       other.phase !== 'box' &&
+      // A row under the table that is still being typed: what is in it is known, and it waits for this one.
+      !(other.phase === 'draft' || (other.draft !== undefined && other.request === null)) &&
       other.cells.some(({ spot }) => isGroundOf(cell.spot, spot)),
   )
 }
