@@ -3,7 +3,14 @@
 // person does not see is one that is not there, whatever is asked, and nothing counts it.
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { readGrants, resolveTexts, searchRecords } from '../../src/index.ts'
+import {
+  compileAccess,
+  compileRecords,
+  effectiveAccess,
+  readGrants,
+  resolveTexts,
+  searchRecords,
+} from '../../src/index.ts'
 import type {
   FoundRecord,
   FoundRecords,
@@ -13,7 +20,9 @@ import type {
   TextAsked,
 } from '../../src/index.ts'
 import { READ_IN_ORDER } from '../../src/records/read/search-records.ts'
-import { foundByHand, keyOf, numbered, readerOf, resolvedByHand } from './numbers-world.ts'
+import { f } from '../records/made-up.ts'
+import { change, person } from '../support.ts'
+import { foundByHand, keyOf, NUMBERS, numbered, readerOf, resolvedByHand } from './numbers-world.ts'
 import type { Company, Numbered, Part, Who } from './numbers-world.ts'
 import { random } from './random-world.ts'
 import { addKeys, addPeople, nameParty } from './read-world.ts'
@@ -672,4 +681,44 @@ describe('of more records than are read in the order of their numbers', () => {
     },
     60_000,
   )
+})
+
+// a type the narrow role reaches in another way than the others: by the plan it stands on, not by a firm of its own
+const WITH_MEMO = change(
+  NUMBERS,
+  {
+    at: ['record_types', 'memo'],
+    set: {
+      ...{ label: { tr: 'x', en: 'x' }, module: 'jobs', key: ['memo_no'] },
+      party_access: { via: [{ link: ['plan'], party: 'firm', scopes: ['own'] }] },
+      fields: { plan: f('link', { to: 'plan' }), memo_no: f('text') },
+    },
+  },
+  { at: ['roles', 'own', 'records', 'memo'], set: ['read'] },
+)
+
+describe('a search across types that are reached in different ways', () => {
+  it('asks of each type its own way', async () => {
+    const place = await newPlace()
+    const { companies, world } = place
+    const [us, them] = companies.map(({ id }) => id) as [string, string]
+    const [ours, theirs] = [us, them].map((party, n) =>
+      numbered('plan', [`P-${String(n)}`], companies, { party }),
+    ) as [Numbered, Numbered]
+    const open = numbered('memo', ['W01-OURS'], companies)
+    const closed = numbered('memo', ['W01-THEIRS'], companies)
+    await db.add(
+      world,
+      [ours, theirs, open, closed],
+      [link(open, 'plan', ours), link(closed, 'plan', theirs)],
+    )
+    const reader = {
+      access: effectiveAccess(compileAccess(WITH_MEMO), person(['own'], { partyId: us })),
+      ...{ models: compileRecords(WITH_MEMO), userId: place.people.me, at: world },
+    }
+    const found = await db.inScope(world, (tx) =>
+      searchRecords(tx, reader, readGrants(reader.access), { text: 'W01', limit: 20 }),
+    )
+    expect(idsOf(found)).toEqual([open.id])
+  })
 })
