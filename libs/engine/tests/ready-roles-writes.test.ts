@@ -145,7 +145,7 @@ describe('the packages', () => {
 describe('the days of the packages', () => {
   /** On which something was done: one that is still to come is warned of. */
   const DONE = [
-    ...['ncr.raised_date', 'task.completed_date', 'weather_day.date'],
+    ...['ncr.raised_date', 'task.completed_date'],
     ...['wps.approval_date', 'welding_machine.calibration_date'],
     ...each('wpqt_request', 'vt_date decision_date cert_date'),
     ...['wpqt_coupon.test_weld_date', 'qualification.cert_date'],
@@ -160,6 +160,8 @@ describe('the days of the packages', () => {
     ...['wpqt_request.cert_expiry_date'],
     ...each('analysis_report', 'period_start period_end'),
     ...['ndt_request.request_date', 'test_package.test_release_date'],
+    // measured, or the forecast of a day to come
+    'weather_day.date',
   ]
 
   /** Every field that holds a day, also in a group, a table or a link. */

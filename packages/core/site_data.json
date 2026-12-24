@@ -60,7 +60,6 @@
       "fields": {
         "date": {
           "type": "date",
-          "happened": true,
           "label": {
             "tr": "Tarih",
             "en": "Date"

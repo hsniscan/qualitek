@@ -193,16 +193,15 @@ function namesOf(
   return { shown: calledBy(shown, way), bare: calledBy(bare, way) }
 }
 
-interface Finder {
-  /** The records a text is the name of; on what the row says, where it says something. */
-  readonly named: (wanted: Wanted) => ReadonlySet<string>
-  /** Whether it is the whole number of one that stands on something else than the row says. */
-  readonly isElsewhere: (wanted: Wanted) => boolean
-}
+/** What a text names today; null: nothing the person sees, and it may be a number that one had before. */
+type Finder = (wanted: Wanted) => Resolved | null
 
 /**
  * Named by the first of these that is anybody's: the whole name; the one a cell shows beside what the record stands on;
  * the same two without the companies in them. All four in one way (WAYS) before the next.
+ *
+ * A text that is the whole name of a record the row does not allow is never taken for another one: neither for one that
+ * had the number before, nor for a short name it only is without its blanks ("C / 1" is 1 of C, and not C/1 of P-1).
  */
 function finder(
   { model }: Targets,
@@ -212,6 +211,8 @@ function finder(
 ): Finder {
   const standing = new Map([...grounds.keys()].map((id): [string, Found[]] => [id, []]))
   for (const one of found) for (const base of one.bases) standing.get(base)?.push(one)
+  // what stands on nothing is not elsewhere: such a number is only not there
+  const grounded = new Set(found.filter(({ bases }) => bases.length > 0).map(({ id }) => id))
   const ways = WAYS.map((way) => ({
     way,
     whole: namesOf(model, found, parties, way),
@@ -223,29 +224,30 @@ function finder(
     ),
   }))
   const kinds = ['shown', 'bare'] as const
-  const named = ({ name, on }: Wanted): ReadonlySet<string> => {
+  return ({ name, on }) => {
     const here = new Set((on ?? []).flatMap((id) => (standing.get(id) ?? []).map((one) => one.id)))
-    for (const { way, whole, short } of ways)
-      for (const kind of kinds) {
-        const asked = way(name)
-        const wholeNames = [...(whole[kind].get(asked) ?? [])].filter(
-          (id) => on === null || here.has(id),
-        )
-        if (wholeNames.length > 0) return new Set(wholeNames)
-        const shortNames = (on ?? []).flatMap((id) => [...(short.get(id)?.[kind].get(asked) ?? [])])
-        if (shortNames.length > 0) return new Set(shortNames)
-      }
-    return NOBODY
+    const isAllowed = (id: string): boolean => on === null || here.has(id)
+    for (const { way, whole, short } of ways) {
+      const asked = way(name)
+      const wholeOf = kinds.map((kind) => [...(whole[kind].get(asked) ?? [])])
+      const steps = kinds.flatMap((kind, n) => [
+        { isShort: false, ids: (wholeOf[n] ?? []).filter(isAllowed) },
+        {
+          isShort: true,
+          ids: (on ?? []).flatMap((id) => [...(short.get(id)?.[kind].get(asked) ?? [])]),
+        },
+      ])
+      const others = wholeOf.flat().filter((id) => !isAllowed(id))
+      const first = steps.find(({ ids }) => ids.length > 0)
+      const isGuess = first?.isShort === true && way !== AS_SHOWN
+      if (first !== undefined && (others.length === 0 || !isGuess))
+        return theOne(new Set(first.ids))
+      // on a ground the person does not see nothing is there, and nothing is elsewhere
+      if (others.length > 0)
+        return on?.length !== 0 && others.some((id) => grounded.has(id)) ? ELSEWHERE : MISSING
+    }
+    return null
   }
-  // what stands on nothing names no ground: such a number is only not there
-  const grounded = new Set(found.filter(({ bases }) => bases.length > 0).map(({ id }) => id))
-  const isElsewhere = ({ name, on }: Wanted): boolean =>
-    on !== null &&
-    on.length > 0 &&
-    ways.some(({ way, whole }) =>
-      kinds.some((kind) => [...(whole[kind].get(way(name)) ?? [])].some((id) => grounded.has(id))),
-    )
-  return { named, isElsewhere }
 }
 
 /** Null: with a company in it the person is not told of, and no name that a record was found by. */
@@ -335,13 +337,10 @@ async function resolveRecords(
     found.map(({ key }) => key),
   )
   const find = finder(targets, found, grounds, parties)
-  const today = wanted.map((one) => theOne(find.named(one)))
-  const open = wanted.filter((_one, n) => today[n] === MISSING)
+  const today = wanted.map(find)
+  const open = wanted.filter((_one, n) => today[n] === null)
   const before = new Map((await onceCalled(targets, open)).map((one, n) => [open[n], one]))
-  return wanted.map((one, n) => {
-    const answer = before.get(one) ?? today[n] ?? MISSING
-    return answer === MISSING && find.isElsewhere(one) ? ELSEWHERE : answer
-  })
+  return wanted.map((one, n) => today[n] ?? before.get(one) ?? MISSING)
 }
 
 /** What each text is in the field of a cell: a record, a company or a person. */

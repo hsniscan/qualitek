@@ -347,15 +347,18 @@ Proje sahibi iki soruyu cevapladı. Sunucu ve tanım tarafı yazıldı; ekranın
 
 - **İşaretsiz tarihte uyarı yoktur.** Karar "yalnız yapılmış işte" der ve yanlış uyarı pahalıdır: her NOI date'te çıkan uyarıya kimse bakmaz olur, doğru olanı da kaçar. İşareti unutulan alanda bugünkü hal sürer, veri bozulmaz. Tersi seçilseydi eski paketle kurulmuş projede NOI date de uyarırdı.
 - Yalnız `date` alanı taşır. `false` yazılmaz (`slots` gibi). Kuralı şema koyar, ayrı doğrulayıcı denetimi yoktur.
-- Bitiş ve hedef günleri (Expiry date, Due date) işaretsizdir. Belirsiz olanlar da öyle: analiz raporunun dönemi, NDT request'in Request date'i, test paketinin Test release date'i.
+- Bitiş ve hedef günleri (Expiry date, Due date) işaretsizdir. Belirsiz olanlar da öyle: analiz raporunun dönemi, NDT request'in Request date'i, test paketinin Test release date'i. Hava kaydının günü de işaretsizdir: ölçülen gün gibi önümüzdeki günlerin tahmini de oraya yazılır.
 - `core` 1.2.1, `welding` 1.3.1, `piping` 1.5.1. Alan ve yetki değişmediği için üçüncü basamak arttı; 1.6.0 karar 0022'nindir. Eski sürümle kurulu projede işaret yoktur, uyarı çıkmaz.
 - Ekleme penceresinin tanımı (karar 0023 §3) işareti taşımaz: karar hücreye yazma içindir.
 
 **2. Birleşik numara.** Bağ hücresine kısa numara da (`SP-01`) bütünü de (`ISO-01001/SP-01`) yazılır. Çizginin yanındaki boşluk önemsizdir. Kural türe özel değildir: anahtarı başka bir kayda bağla başlayan her türde aynıdır.
 
+- **İlke: yanlış kayda sessizce bağlanmaktansa reddedilir.** Yazılan, kişinin gördüğü başka bir kaydın bugünkü tam numarasıysa onun yerine başka kayıt aranmaz.
 - Önce gösterildiği gibi yazılan aranır, bulunamazsa çizgilerin yanındaki boşluklar atılarak. İçinde çizgi olan numara (`C/1`) böylece yazıldığı gibi bulunur; iki kayıt aynı harflere düşerse `many` döner.
+- **Boşluk atılarak bulunan kısa numara, başka izometrideki bir kaydın tam numarasıyla da uyuşuyorsa bağlanmaz.** İzometri `C`'nin `1` numaralı spool'u ekranda `C / 1` yazılır; P-1 satırına bunu yazan kişi P-1'in `C/1` spool'una bağlanmaz, `elsewhere` alır. P-1'in hücresinin gösterdiği `C/1` ise o spool'dur.
+- **Eski numara, ancak o numarayı bugün taşıyan ve kişinin gördüğü bir kayıt yoksa aranır.** Yanlışlıkla ISO-1'de açılan spool ISO-2'ye taşınır, ISO-1'e doğru SP-01 yeniden açılırsa, ISO-2 satırına yazılan `ISO-1/SP-01` taşınan spool'a bağlanmaz. Bugünkü sahibi kişiye görünmüyorsa ya da silinmişse hiç yokmuş gibi davranılır: eski numara aranır. Yoksa cevap gizli kaydı ele verirdi.
 - **Yazılan izometri satırdakinden başkaysa cevap `elsewhere`'dir**, kayıt yazılmaz ve kimliği dönmez. `missing` dönseydi ekran "bu numarada spool yok" derdi, oysa spool vardır ve kişi onu listede görür. Gizli kaydı ele vermez: yalnız kişinin gördüğü kayıt için söylenir; görünmeyen, silinmiş ve olmayan `missing`'dir. Satırdaki izometri kişiye kapalıysa ya da yoksa da `missing` döner.
-- `elsewhere` yalnız bugünkü numaranın tamamı yazılınca söylenir. Kısa numara (`SP-07`) bu izometride yoksa `missing`'dir. Eski numara başka izometrideyse de.
+- `elsewhere` yalnız bugünkü numaranın tamamı yazılınca söylenir. Kısa numara (`SP-07`) bu izometride yoksa `missing`'dir. Eski numaranın kaydı bugün başka izometrideyse de.
 
 Dört resim onaya sunulur: yazarken, hata olunca, yeni kaynak, telefon. Orada sorulacak: yazılamayan hücrelerin açık gri olması uygun mu?
 

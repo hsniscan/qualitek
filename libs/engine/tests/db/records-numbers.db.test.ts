@@ -21,6 +21,7 @@ import type { TestDatabase, World } from './world.ts'
 
 const MISSING = { missing: true }
 const MANY = { many: true }
+const ELSEWHERE = { elsewhere: true }
 
 let db: TestDatabase
 beforeAll(async () => {
@@ -162,14 +163,14 @@ describe('a text in the cell of a link', () => {
       { text: 'A', with: on1 },
       { text: 'A', with: on2 },
       { text: 'A4', with: on1 },
-      // the number of today belongs to one, the earlier one to another
+      // today it is the number of a piece on the other plan; that p2b had it once does not count
       { text: 'P-1 / A', with: on2 },
       { text: 'A' },
       { text: 'B', with: on1 },
       { text: 'BIN', with: on1 },
     ]
     expect(await resolved(place, personOf(place), 'piece', asked)).toEqual([
-      ...[id('p1a'), id('p1a'), id('p1a'), id('p2a'), id('p1a4'), id('p2b')],
+      ...[id('p1a'), id('p1a'), id('p1a'), id('p2a'), id('p1a4'), ELSEWHERE],
       ...[MISSING, MISSING, MISSING],
     ])
   })
