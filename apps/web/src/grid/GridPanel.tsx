@@ -150,17 +150,20 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     <div className="grid-panel">
       <div className="grid-tools">
         {tools}
-        <ColumnJump
-          {...{ context, columns, folded, onChoose }}
-          open={jumping}
-          onOpen={setJumping}
-        />
-        <ColumnsPanel
-          {...{ context, arrangement, canBeDense, unsaved }}
-          columns={view.columns}
-          onArrange={arrange}
-        />
-        {actions === undefined ? null : <div className="grid-actions">{actions}</div>}
+        {/* One box: what it leaves is the room of the filters (filters/use-bar-room.ts). */}
+        <div className="grid-ends">
+          <ColumnJump
+            {...{ context, columns, folded, onChoose }}
+            open={jumping}
+            onOpen={setJumping}
+          />
+          <ColumnsPanel
+            {...{ context, arrangement, canBeDense, unsaved }}
+            columns={view.columns}
+            onArrange={arrange}
+          />
+          {actions === undefined ? null : <div className="grid-actions">{actions}</div>}
+        </div>
       </div>
       {unsaved}
       <div className="grid-frame">

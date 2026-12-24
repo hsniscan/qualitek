@@ -604,7 +604,7 @@ Kod: kutular `apps/web/src/grid/filters/` (sorunun kendisi ve sunucuya giden bi�
 Kararın sustuğu yerde seçilenler:
 
 - Sığmayan süzgecin adına basınca kutusu araç çubuğunda açılır; boş bırakılırsa "Diğer süzgeçler"e döner.
-- Yer daralınca araç çubuğu önce sıkışır (arama kutusu ve düğmeler daralır, uzun ad üç noktayla kesilir, "Süzgeçleri temizle" yerine "Temizle" yazar); sıkışmış hali de sığmazsa ikinci satıra geçer. Uzun adlı tek firma ve hazır süzgeç doluyken 701, 800 ve 1024 ile 1440 arasında tek satırdır; 900 pikselde (sol menünün yanında çubuğa 456 piksel kalır) iki satırdır.
+- Yer daralınca araç çubuğu önce sıkışır (arama kutusu ve düğmeler daralır, uzun ad üç noktayla kesilir, "Süzgeçleri temizle" yerine "Temizle" yazar); sıkışmış hali de sığmazsa süzgeçler ikinci satıra geçer; arama kutusu, "Sütuna git" ve "Sütunlar" ilk satırda kalır. Uzun adlı tek firma ve hazır süzgeç doluyken 800, 1280 ve 1440 pikselde tek, 701, 900 ve 1024 pikselde iki satırdır; süzgeç boşken hepsinde tek satırdır. Dolu süzgeç hep dışarıda kaldığı için dar pencerede (900 pikselde hazır süzgecin yanında üç, 1024 pikselde dört dolu süzgeç) süzgeçler bir satıra daha taşar; 1280 pikselde üç dolu süzgeç ikinci satıra geçer.
 - Süzgeçler 700 pikselin altında tek düğmeye girer.
 - **Yarım tarih** (yılı yazılmakta olan ya da bir bölümü silinen) süzgeç uygulamaz, eldeki süzgeci de düşürmez ve kutudan silinmez; kutudan çıkılınca "Tarihi tam yazın" der. Kutu bütünüyle boşaltılınca süzgeç kalkar. Chrome tarih kutusuna metin yapıştırmaz; yapıştırılanı `readDay` okur.
 - Numarada `1.000` gibi iki türlü okunan sayının iletisi hücre yazımındakiyle aynı sözdür (test karşılaştırır); hücre yazımının dosyası ilk sayfayla yüklenmesin diye içeri alınmaz.

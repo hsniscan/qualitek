@@ -27,10 +27,11 @@ const firstColumns = (page: Page, n: number): Promise<readonly (string | null)[]
     )
     .then((names) => names.slice(3, 3 + n))
 const columnCount = (page: Page): Locator => page.locator('.grid-aside')
-const rowHeight = (page: Page): Promise<number> =>
-  table(page)
-    .locator('[data-row="1"]')
-    .evaluate((one) => one.getBoundingClientRect().height)
+/** Asked again until the row is there to stay: a row on its way makes way for its record. */
+const expectRowHeight = (page: Page, height: number): Promise<void> =>
+  expect
+    .poll(async () => (await table(page).locator('[data-row="1"]').boundingBox())?.height)
+    .toBe(height)
 const saved = (page: Page): Promise<unknown> =>
   page.waitForResponse((one) => one.url().endsWith('/weld_log_grid/arrangement') && one.ok())
 
@@ -83,11 +84,11 @@ test('the columns somebody hides and moves are theirs, on every computer, and no
   })
 
   await test.step('low rows', async () => {
-    expect(await rowHeight(page)).toBe(40)
+    await expectRowHeight(page, 40)
     const kept = saved(page)
     await panel(page).getByRole('checkbox', { name: 'Sık satır' }).check()
     await kept
-    expect(await rowHeight(page)).toBe(32)
+    await expectRowHeight(page, 32)
     await page.keyboard.press('Escape')
     await expect(button(page, 'Sütunlar')).toBeFocused()
   })
@@ -96,7 +97,7 @@ test('the columns somebody hides and moves are theirs, on every computer, and no
   const expectArranged = async (one: Page): Promise<void> => {
     await expect(columnCount(one)).toContainText('3 sütun gizli')
     expect(await firstColumns(one, 4)).toEqual(arranged)
-    expect(await rowHeight(one)).toBe(32)
+    await expectRowHeight(one, 32)
   }
   await test.step('a reload and another computer have the same', async () => {
     expect(arranged).not.toEqual(asDefined)
@@ -117,7 +118,7 @@ test('the columns somebody hides and moves are theirs, on every computer, and no
     await expect(theirs.getByText('230 kayıt')).toBeVisible()
     expect(await firstColumns(theirs, 4)).toEqual(asDefined)
     await expect(columnCount(theirs)).toHaveText(before)
-    expect(await rowHeight(theirs)).toBe(40)
+    await expectRowHeight(theirs, 40)
   })
 
   await test.step('what cannot be kept is said, and stays on the screen', async () => {
@@ -164,6 +165,6 @@ test('the columns somebody hides and moves are theirs, on every computer, and no
     expect(await firstColumns(page, 4)).toEqual(asDefined)
     await page.reload()
     await expect(columnCount(page)).toHaveText(before)
-    expect(await rowHeight(page)).toBe(40)
+    await expectRowHeight(page, 40)
   })
 })

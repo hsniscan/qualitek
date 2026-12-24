@@ -67,3 +67,5 @@
 | Projenin adını, kodunu ve arşiv durumunu değiştirme | Karar 0026, "Bilinen sınırlar": geri açılırken kodu başka projeye geçmiş olan proje kodsuz kalır ve kod geri verilemez; bugün bunları değiştiren rota yoktur |
 | Tabloda sütun genişliğini kişinin değiştirmesi | Karar 0021 §2 kişisel düzende sayar; 6-2'nin ölçütünde ve denemesinde yoktu, eklenmedi. Göç istemez (`view_preference.data`) |
 | Sıralanan sütun gizlenince sıralamayı ekranda söylemek | 6-2 denetimi: sıralama sürer ama başlığı görünmez ve "Süzgeçleri temizle" ona dokunmaz (karar 0021, "6-2'nin notları") |
+| Tarih kutusunda gün ve ay sırası tarayıcının dilindendir: İngilizce tarayıcıda 05/12/2026, 12 Mayıs okunur. Süzgecin düğmesi okunan günü yazar (12.05.2026). Kendi tarih kutumuz ya da kutunun yanında okunan gün | 6-1c-2'nin GitHub koşusu, 24 Aralık 2026. Hücreye yazma metin okuyucusunu kullanır, bundan etkilenmez |
+| Dar ekranda çok sayıda dolu süzgeç üçüncü satıra taşar (hazır süzgecin yanında 900 pikselde üç, 1024'te dört): dolu süzgeçlerin bir kısmı da "Diğer süzgeçler"e girsin | 6-1c-2 ile 6-2 birleşirken, 24 Aralık 2026: hesapla bulundu, denenmedi |

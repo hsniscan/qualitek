@@ -270,15 +270,22 @@ test('what is typed is left to whoever types it, and what cannot be read is said
     for (const row of [0, 1, 10, 11]) await expectRow(page, row, [...numbersOf(row), LONG])
   })
 
-  await test.step('a long name leaves the tools one row', async () => {
+  await test.step('the tools have one row, and two where they do not fit squeezed', async () => {
+    const tools = page.locator('.grid-tools')
+    /** By the width of the window. */
+    const expectHeights = async (heights: Readonly<Record<number, number>>): Promise<void> => {
+      for (const [width, height] of Object.entries(heights)) {
+        await page.setViewportSize({ width: Number(width), height: 900 })
+        const now = async (): Promise<unknown> => (await tools.boundingBox())?.height
+        await expect.poll(now, width).toBe(height)
+      }
+    }
+    await expectHeights({ 1440: 40, 1280: 40, 1024: 40, 900: 40, 800: 40, 701: 40, 360: 88 })
+    await page.setViewportSize({ width: 1440, height: 900 })
     await button(page, 'Firma').click()
     await page.getByRole('checkbox', { name: LONG }).check()
     await page.keyboard.press('Escape')
-    const tools = page.locator('.grid-tools')
-    for (const width of [1440, 1280, 1024, 701]) {
-      await page.setViewportSize({ width, height: 900 })
-      await expect.poll(async () => (await tools.boundingBox())?.height, String(width)).toBe(40)
-    }
+    await expectHeights({ 1440: 40, 1280: 40, 1024: 88, 900: 88, 800: 40, 701: 88, 360: 88 })
     await page.setViewportSize({ width: 1440, height: 900 })
     await button(page, 'Süzgeçleri temizle').click()
     await expect(button(page, 'Firma')).toBeVisible()

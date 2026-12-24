@@ -3,16 +3,16 @@ import { ChevronDownIcon } from '../../ui/icons.tsx'
 import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
 import type { GridColumn } from '../types.ts'
-import { useRoom } from '../use-viewport.ts'
 import { FilterEditor } from './FilterEditor.tsx'
 import { FilterPanel } from './FilterPanel.tsx'
-import { buttonWidth, fittingFilters, rowLook } from './fitting.ts'
+import { buttonWidth, fittingFilters, rowLook, type RowLook } from './fitting.ts'
 import { Popup } from './Popup.tsx'
 import { isNarrowed, withFilter, type FilterValue, type TableQuery } from './query.ts'
 import { SavedChoices, type SavedOption } from './SavedChoices.tsx'
 import { SearchBox } from './SearchBox.tsx'
 import { filterText } from './summary.ts'
 import type { AskOptions, EditorProps } from './types.ts'
+import { useBarRoom } from './use-bar-room.ts'
 import { useOptionNames } from './use-names.ts'
 import { useSmallScreen } from './use-small-screen.ts'
 
@@ -148,6 +148,12 @@ function SmallBar({
   )
 }
 
+interface FilterRow {
+  /** The places of the filters that stand in it. */
+  readonly inRow: readonly number[]
+  readonly look: RowLook
+}
+
 /** The boxes that are no field of the table; a path has no space in it. */
 const SAVED = ' saved'
 const MORE = ' more'
@@ -162,7 +168,7 @@ function WideBar({
   const { context, saved, savedId, onSaved, filters, isNarrowed: hasFilters, onClear } = parts
   const { t } = context
   const rowRef = useRef<HTMLDivElement>(null)
-  const { width } = useRoom(rowRef)
+  const { bar, beside } = useBarRoom(rowRef)
   /** One box at a time; a filter stands in the row while its box is open, also when it is empty. */
   const [open, setOpen] = useState<string | null>(null)
   const toggle = useCallback(
@@ -189,110 +195,117 @@ function WideBar({
   const savedText = chosen?.text ?? t('filter_saved')
   const textOf = ({ name, said }: OneFilter): string =>
     said === null ? name : t('filter_set', { name, value: said })
-  const fixed = (search === null ? 0 : SEARCH_WIDTH) + (hasFilters ? CLEAR_WIDTH : 0)
-  const taken = fixed + (saved.length === 0 ? 0 : buttonWidth(savedText) + 8)
-  const inRow = fittingFilters(
-    filters.map((one) => ({
-      text: textOf(one),
-      stays: one.said !== null || open === one.editor.field.path,
-    })),
-    { width, taken },
-  )
+  const rowOf = (width: number, hasSearch: boolean): FilterRow => {
+    const fixed = (hasSearch ? SEARCH_WIDTH : 0) + (hasFilters ? CLEAR_WIDTH : 0)
+    const inRow = fittingFilters(
+      filters.map((one) => ({
+        text: textOf(one),
+        stays: one.said !== null || open === one.editor.field.path,
+      })),
+      { width, taken: fixed + (saved.length === 0 ? 0 : buttonWidth(savedText) + 8) },
+    )
+    const buttons = [
+      ...(saved.length === 0 ? [] : [savedText]),
+      ...filters.flatMap((one, at) => (inRow.includes(at) ? [textOf(one)] : [])),
+      ...(inRow.length === filters.length ? [] : [t('filter_more')]),
+    ]
+    const look = rowLook({ hasSearch, buttons, canClear: hasFilters }, { width, taken: fixed })
+    return { inRow, look }
+  }
+  const one = rowOf(beside, search !== null)
+  const isSplit = one.look === 'wrapped'
+  const { inRow, look: row } = isSplit ? rowOf(bar, false) : one
   const others = filters.filter((_, at) => !inRow.includes(at))
-  const buttons = [
-    ...(saved.length === 0 ? [] : [savedText]),
-    ...filters.flatMap((one, at) => (inRow.includes(at) ? [textOf(one)] : [])),
-    ...(others.length === 0 ? [] : [t('filter_more')]),
-  ]
-  const row = rowLook(
-    { hasSearch: search !== null, buttons, canClear: hasFilters },
-    { width, taken: fixed },
-  )
   const look = (isSet: boolean): string =>
     ['button-secondary', 'filter-button', ...(isSet ? ['filter-set'] : [])].join(' ')
   const toggles = useMemo(() => ({ saved: toggle(SAVED), more: toggle(MORE) }), [toggle])
   return (
-    <div ref={rowRef} className={['grid-filters', `is-${row}`].join(' ')}>
+    <div
+      ref={rowRef}
+      className={['grid-filters', `is-${row}`, ...(isSplit ? ['is-split'] : [])].join(' ')}
+    >
       {search}
-      {saved.length === 0 ? null : (
-        <Popup
-          buttonClass={look(chosen !== undefined)}
-          button={
-            <>
-              <span className="filter-button-text" title={savedText}>
-                {savedText}
-              </span>
-              <ChevronDownIcon />
-            </>
-          }
-          name={t('filter_saved')}
-          open={open === SAVED}
-          onOpen={toggles.saved}
-        >
-          <SavedChoices context={context} saved={saved} chosen={savedId} onChoose={onSaved} />
-        </Popup>
-      )}
-      {inRow.map((at) => {
-        const one = filters[at]
-        if (one === undefined) return null
-        const { path } = one.editor.field
-        return (
-          <FieldPopup
-            key={path}
-            filter={one}
-            look={look(one.said !== null)}
-            text={textOf(one)}
-            open={open === path}
-            onOpen={toggle(path)}
-          />
-        )
-      })}
-      {others.length === 0 ? null : (
-        <Popup
-          buttonClass="button-secondary filter-button filter-more"
-          button={
-            <>
-              <span className="filter-button-text" title={t('filter_more')}>
-                {t('filter_more')}
-              </span>
-              <ChevronDownIcon />
-            </>
-          }
-          name={t('filter_more')}
-          open={open === MORE}
-          onOpen={toggles.more}
-        >
-          <div className="filter-options">
-            {others.map(({ name, editor }) => (
-              <button
-                key={editor.field.path}
-                type="button"
-                className="popover-item filter-other"
-                onClick={() => {
-                  setOpen(editor.field.path)
-                }}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-        </Popup>
-      )}
-      {hasFilters ? (
-        <button
-          type="button"
-          className="button-quiet filter-clear"
-          aria-label={t('filter_clear')}
-          title={t('filter_clear')}
-          onClick={() => {
-            // The button goes; the first thing of the row is where one goes on: the search, if there is one.
-            rowRef.current?.querySelector<HTMLElement>('input, button')?.focus()
-            onClear()
-          }}
-        >
-          {t(row === 'whole' ? 'filter_clear' : 'filter_clear_one')}
-        </button>
-      ) : null}
+      <div className="filter-row">
+        {saved.length === 0 ? null : (
+          <Popup
+            buttonClass={look(chosen !== undefined)}
+            button={
+              <>
+                <span className="filter-button-text" title={savedText}>
+                  {savedText}
+                </span>
+                <ChevronDownIcon />
+              </>
+            }
+            name={t('filter_saved')}
+            open={open === SAVED}
+            onOpen={toggles.saved}
+          >
+            <SavedChoices context={context} saved={saved} chosen={savedId} onChoose={onSaved} />
+          </Popup>
+        )}
+        {inRow.map((at) => {
+          const one = filters[at]
+          if (one === undefined) return null
+          const { path } = one.editor.field
+          return (
+            <FieldPopup
+              key={path}
+              filter={one}
+              look={look(one.said !== null)}
+              text={textOf(one)}
+              open={open === path}
+              onOpen={toggle(path)}
+            />
+          )
+        })}
+        {others.length === 0 ? null : (
+          <Popup
+            buttonClass="button-secondary filter-button filter-more"
+            button={
+              <>
+                <span className="filter-button-text" title={t('filter_more')}>
+                  {t('filter_more')}
+                </span>
+                <ChevronDownIcon />
+              </>
+            }
+            name={t('filter_more')}
+            open={open === MORE}
+            onOpen={toggles.more}
+          >
+            <div className="filter-options">
+              {others.map(({ name, editor }) => (
+                <button
+                  key={editor.field.path}
+                  type="button"
+                  className="popover-item filter-other"
+                  onClick={() => {
+                    setOpen(editor.field.path)
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </Popup>
+        )}
+        {hasFilters ? (
+          <button
+            type="button"
+            className="button-quiet filter-clear"
+            aria-label={t('filter_clear')}
+            title={t('filter_clear')}
+            onClick={() => {
+              // The button goes; the first thing of the row is where one goes on: the search, if there is one.
+              rowRef.current?.querySelector<HTMLElement>('input, button')?.focus()
+              onClear()
+            }}
+          >
+            {t(row === 'whole' ? 'filter_clear' : 'filter_clear_one')}
+          </button>
+        ) : null}
+      </div>
     </div>
   )
 }

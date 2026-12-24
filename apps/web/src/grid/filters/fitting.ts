@@ -42,7 +42,8 @@ export function fittingFilters(
 
 /**
  * How the row stands: 'whole', everything as wide as its words; 'tight', still one row, for the search and
- * the buttons give way as far as they can; 'wrapped', not even so.
+ * the buttons give way as far as they can; 'wrapped', not even so. Then the filters leave the search and
+ * what is at the end of the bar their row and take the next one, where the same is asked again.
  */
 export type RowLook = 'whole' | 'tight' | 'wrapped'
 
