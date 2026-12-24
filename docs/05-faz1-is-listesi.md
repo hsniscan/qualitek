@@ -195,6 +195,7 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] Fareyle ve Shift ile hücre aralığı seçimi; tüm satır ve tüm sütun seçimi.
 - [ ] Ctrl+D aşağı, Ctrl+R sağa doldurur; köşeden sürükleyerek doldurma; ardışık numaralar artar (W01, W02, W03).
 - [ ] Excel'den kopyalanan çok hücreli blok yapıştırılır; tablodan Excel'e kopyalanır.
+- [x] (6-5a, karar 0027) Kişi Excel'inin nasıl okunduğunu görür: sütunları eşler, tarih, sayı ve boş hücre soruları bir kez sorulur, önizleme çıkar. Hiçbir şey yazılmaz; gerçek Excel'le denemesi proje sahibindedir.
 - [ ] Tablonun altına çok satır yapıştırarak toplu yeni kayıt açılır.
 - [ ] Seçili satırlarda bir alana toplu değer atanır; sütunda bul ve değiştir çalışır.
 - [ ] WPS ve PQR'da "Sahibi" boş gelir ve seçilmeden satır açılmaz; toplu eklemede bütün satırlara bir kez seçilebilir. Ana yüklenici seçilince "Bu belgeyi bütün taşeronlar görecek" yazar; var olan belgenin sahibi ana yükleniciye çevrilirken onay istenir (karar 0020 §3).

@@ -46,6 +46,17 @@ export interface TableColumn {
   readonly needs: Needs
   /** What an empty cell says ('All'); null: nothing. Not of a linked record, which may not be there at all. */
   readonly emptyLabel: Label | null
+  /** Which part of the number people know the record by it is; null: none. */
+  readonly inNumber: NumberPart | null
+}
+
+export interface NumberPart {
+  /** From 0. */
+  readonly place: number
+  /** How many parts the number has. */
+  readonly of: number
+  /** A record may be without it. */
+  readonly optional: boolean
 }
 
 export interface SavedFilter {
@@ -145,7 +156,28 @@ function columnOf(
     frozen,
     needs: fieldNeeds(last, defOf(ctx.definition, steps.at(-1) ?? first)),
     emptyLabel: rest.length > 0 ? null : textOf(get(defOf(ctx.definition, first), 'empty_label')),
+    inNumber: null,
   }
+}
+
+const isPart = ({ steps: [step, ...rest] }: TableColumn, part: string): boolean =>
+  rest.length === 0 && step?.path === part && step.item === null && step.index === null
+
+function withNumber(
+  ctx: Context,
+  type: string,
+  columns: readonly TableColumn[],
+): readonly TableColumn[] {
+  const key = ctx.model.recordTypes.get(type)?.key ?? []
+  return columns.map((column) => {
+    const place = key.findIndex((part) => isPart(column, part))
+    const [step] = column.steps
+    if (place === -1 || step === undefined) return column
+    const def = defOf(ctx.definition, step)
+    // one the program counts by itself is never without
+    const optional = get(def, 'required') !== true && get(def, 'type') !== 'sequence'
+    return { ...column, inNumber: { place, of: key.length, optional } }
+  })
 }
 
 /** The first parts of the digest: long enough for the few filters of one view. */
@@ -318,7 +350,7 @@ function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
     const column = columnOf(ctx, type, one, frozen.includes(one.path))
     return column === null ? [] : [column]
   }
-  const columns = listed.flatMap(made)
+  const columns = withNumber(ctx, type, listed.flatMap(made))
   const added = arr(get(view, 'extensions')).flatMap((one) => strings(get(one, 'filters')))
   const filters = [...new Set([...strings(get(view, 'filters')), ...added])]
   const sort = sortFields(view)

@@ -63,10 +63,67 @@ it('the made-up types can be written', () => {
   expect(types.get('joint')?.ready).toBe(true)
 })
 
+describe('the number a record is found by', () => {
+  type Part = readonly [path: string, place: number | undefined, optional: true | undefined]
+  const numberOf = (view: ViewDefinition): readonly Part[] =>
+    view.columns.flatMap(({ path, key, keyPlace, optional }): readonly Part[] =>
+      key === undefined ? [] : [[path, keyPlace, optional]],
+    )
+  const WHOLE = [
+    ['plan', 0, undefined],
+    ['piece', 1, true],
+    ['joint_no', 2, undefined],
+  ]
+
+  it('is told in its parts, whoever writes them and whether anything is written at all', () => {
+    for (const role of ['writer', 'opener', 'fixer', 'looker'])
+      expect([role, numberOf(jointsOf(ENTRY, [role]))]).toEqual([role, WHOLE])
+    expect(numberOf(jointsOf(ENTRY, ['looker'], { isKept: true }))).toEqual(WHOLE)
+  })
+
+  it('has its parts in the order of the number, not of the columns', () => {
+    const columns = ['joint_no', 'plan.zone', 'piece', 'plan']
+    expect(numberOf(jointsOf(withJoints({ columns })))).toEqual([
+      ['joint_no', 2, undefined],
+      ['piece', 1, true],
+      ['plan', 0, undefined],
+    ])
+  })
+
+  it.each(['plan', 'piece', 'joint_no'])('is not told in part: without the column %s', (gone) => {
+    const columns = ['plan', 'piece', 'joint_no', 'plan.zone', 'zone'].filter((one) => one !== gone)
+    const view = jointsOf(withJoints({ columns }))
+    expect(view.columns.map(({ path }) => path)).toEqual(columns)
+    expect(JSON.stringify(view)).not.toMatch(/keyPlace|optional/)
+    expect(numberOf(view)).toEqual([])
+  })
+
+  it('is not told in part either where one is closed to the person, as if it were no column', () => {
+    const columns = JOINT_VIEW.columns.filter((column) => column !== 'piece')
+    const closed = change(ENTRY, writerWith({ hidden_fields: { joint: ['piece'] } }))
+    expect(jointsOf(closed).columns).toEqual(
+      jointsOf(withJoints({ columns }, writerWith({ hidden_fields: { joint: ['piece'] } })))
+        .columns,
+    )
+    expect(numberOf(jointsOf(closed))).toEqual([])
+  })
+
+  it('that the program counts by itself is never missing', () => {
+    const counted = change(ENTRY, {
+      at: ['record_types', 'joint', 'key'],
+      set: ['plan', 'serial'],
+    })
+    expect(numberOf(jointsOf(counted))).toEqual([
+      ['plan', 0, undefined],
+      ['serial', 1, undefined],
+    ])
+  })
+})
+
 it('what a cell can say goes with the form of the answer: another name here is one more there', () => {
   const said = new Set(Object.values(writes(jointsOf(ENTRY))).flatMap((one) => Object.keys(one)))
   expect({ form: ANSWER_FORM, said: [...said].toSorted() }).toEqual({
-    form: 7,
+    form: 8,
     said: [
       ...['decimals', 'field', 'happened', 'item', 'key', 'link', 'many', 'max', 'min', 'only'],
       ...['pattern', 'required', 'shares', 'slot', 'through', 'within'],

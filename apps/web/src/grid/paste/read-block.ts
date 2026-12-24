@@ -37,7 +37,7 @@ export type PasteCode =
   | 'nothing_not_said'
 
 export type PastedCell =
-  /** Nothing is written: what the program has stays (question 1 of the decision). */
+  /** Nothing is written: what the program has stays (the first answer in the decision). */
   | { readonly kind: 'empty' }
   | { readonly kind: 'value'; readonly value: CellValue; readonly isAhead?: true }
   /** The server is asked which record, party or person is meant. */

@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an açık karar yok. Son sorular 23 Aralık 2026'da cevaplandı (61 ile 113). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an açık karar yok. Son sorular 24 Aralık 2026'da cevaplandı (61 ile 124). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Bilgi olsun diye (karar istemez)
 
@@ -195,6 +195,13 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 115. **Spool iki türlü yazılabilir:** `SP-01` ya da izometrisiyle birlikte `ISO-01001/SP-01`. Yazılan izometri satırdakiyle uyuşmazsa kabul edilmez. Kayıt: karar 0024.
 116. **LET kaynağında branş çapı yeter,** ikinci çap alanı yoktur. Kayıt: karar 0023.
 117. **NDT request numarası `NDTR-00001` biçimindedir;** kural numarasıyla (`NDT-001`) karışmaz. Kayıt: karar 0023.
+118. **Excel'den yapıştırırken boş duran hücre programdaki değeri silmez.** Silmek için hücrede Delete tuşu vardır. Kayıt: karar 0027 (118 ile 123).
+119. **Programda olmayan izometri ve spool, liste görülüp tek onayla açılır; ama sonraki sürümde.** O güne kadar önce izometri ve spool listeleri yapıştırılır. Kaynakçı ve WPS yapıştırmadan hiç açılmaz.
+120. **Yapıştırarak yeni kaynağı ana firma açar.** Taşeronun kalite sorumlusu yalnız var olan kaynakları doldurur. İsteyen projede "Roller" ekranından izin verilir.
+121. **Excel'deki tamir satırları (W04R1) weld log'a girer:** ayrı kaynak gibi eklenir, adede ve inch-dia'ya katılır; önizleme kaç tane olduğunu söyler. Flanş ve dişli gibi kaynak olmayan bağlantılar girmez.
+122. **Her yapıştırma önce ne yazacağını gösterir,** siz onaylamadan yazmaz.
+123. **Bir yapıştırmada 20 sütunla yaklaşık 800, bütün sütunlarla yaklaşık 400 satır yeter.** Program kaç satır sığdığını kendisi söyler.
+124. **NDT Request date ve Test release date ileri tarihte uyarmaz.** İkisi planlanan tarihtir (114). Kayıt: karar 0024, 0027.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

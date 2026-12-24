@@ -967,7 +967,7 @@ Kod: `libs/engine/src/records/write/`; yeniden başlatma `db/src/project-turn.ts
 - Toplu isteğin rota türü `records`'tur, hakkı işleyici sorar.
 - **Kurulum:** bir kişinin aynı anda tek kurulum ya da geri alma isteği yürür, ikincisi beklemeden 503 alır.
 - **Örnek veri betiği** yalnız bu bilgisayardaki veri tabanında ve kaynağı olmayan projede çalışır. Önce firma hesabının ve projenin adını gösterir; ancak `--yes` ile yazar. Yarıda kalan çalıştırma tamamlanamaz (kayıtlar silinmez), betik bunu söyler ve yeni proje ister. Kayıtları yazıcıyla açar; doğrudan SQL ile yalnız projeyi ve kişiyi bulur ve o kişi adına bir saatlik oturum açıp iş bitince kapatır. Projenin paket sürümünde olmayan ya da kişinin yazamadığı alanı atlar.
-- **Sınır.** Toplu istekte 20.000 değer, 1.000 satırda satır başına 20 değer demektir (bağın kimliği ve sırası ayrı ayrı sayılır). Ekran daha geniş yapıştırmayı böler (İş 6).
+- **Sınır.** Toplu istekte 20.000 değer, 1.000 satırda satır başına 20 değer demektir (bağın kimliği ve sırası ayrı ayrı sayılır). Ekran daha geniş yapıştırmayı bölmez: kaç satır sığdığını söyler (karar 0027 §9).
 
 ## 5-4b'nin notları (24 Aralık 2026)
 

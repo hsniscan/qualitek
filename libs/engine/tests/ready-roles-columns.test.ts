@@ -119,6 +119,36 @@ describe('the weld log of the ready roles', () => {
   })
 })
 
+// The key of a weld is the isometric, the spool and the number; a weld may have no spool (packages/piping/weld_log.json).
+describe('the number of a weld', () => {
+  const partsOf = (view: string, role: string): readonly unknown[] | null =>
+    tableOf(view, role)?.columns.flatMap(({ path, key, keyPlace, optional = false }) =>
+      key === undefined ? [] : [{ path, keyPlace, optional }],
+    ) ?? null
+  const WELD_NUMBER = [
+    { path: 'iso', keyPlace: 0, optional: false },
+    { path: 'spool', keyPlace: 1, optional: true },
+    { path: 'weld_no', keyPlace: 2, optional: false },
+  ]
+
+  it.each(Object.entries(WELD_LOG))('is told to %s, who may not write it', (role, columns) => {
+    expect(partsOf('weld_log_grid', role)).toEqual(columns === null ? null : WELD_NUMBER)
+  })
+
+  it('stands beside those of the other lists that are pasted before it', () => {
+    expect(partsOf('iso_grid', 'project_manager')).toEqual([
+      { path: 'iso_no', keyPlace: 0, optional: false },
+    ])
+    expect(partsOf('spool_grid', 'project_manager')).toEqual([
+      { path: 'iso', keyPlace: 0, optional: false },
+      { path: 'spool_no', keyPlace: 1, optional: false },
+    ])
+    expect(partsOf('ndt_rules_grid', 'qc_engineer')).toEqual([
+      { path: 'rule_no', keyPlace: 0, optional: false },
+    ])
+  })
+})
+
 describe('the other tables with closed fields', () => {
   it('of a line keep how far it is from the subcontractor (karar 0014 §6)', () => {
     expect(pathsOf('line_grid', 'qc_engineer')).toEqual(

@@ -297,7 +297,7 @@ Eski sürümle kurulmuş projede kaynakçının anahtarı sicil numarasıdır: �
 
 ### 8. 6-5'i engellememek için
 
-- Değer her yerden `readCell` ile okunur; kuyruğun birimi "bir işlem: bir ya da çok hücre"dir. 6-3 hep bir hücre gönderir, 6-5 aynı kuyruğa rota 7'yi kullanan çok hücreli işlem koyar.
+- Değer her yerden `readCell` ile okunur; kuyruğun birimi "bir işlem: bir ya da çok hücre"dir. 6-3 hep bir hücre gönderir, 6-5 aynı kuyruğa rota 7'yi kullanan çok hücreli işlem koyar. (Karar 0027 §9: yapıştırma kayıt başına bekleyen yazma değil, kuyrukta kendi birimidir.)
 - Bekleyen değer (kayıt, sütun) ile tutulduğu için bin hücrelik yapıştırma aynı çizimi kullanır; hata listesi zaten çok hücrelidir.
 - Yeni satır bölümü birden çok taslağı taşır; yapıştırma oraya satır ekler.
 - **Shift+ok, sürükleme, Ctrl+C, Ctrl+V, Ctrl+D ve Ctrl+R gezerken 6-3'te hiçbir iş yapmaz** ve başka işe bağlanmaz. Hücre açıkken tarayıcının kendi kopyala yapıştırı çalışır.

@@ -43,6 +43,7 @@ const lines = (cells: Cells, choices: Choices = {}, targets = TREES): readonly u
 
 describe('what a worksheet shows for no value', () => {
   it.each([
+    ...['#NV', '#GETTING_DATA'],
     ...['#N/A', '#YOK', '#REF!', '#BAŞV!', '#VALUE!', '#DEĞER!', '#DIV/0!', '#SAYI/0!'],
     ...['#NAME?', '#AD?', '#NUM!', '#SAYI!', '#NULL!', '#BOŞ!', '#SPILL!', '#TAŞMA!', ' #n/a '],
     ...['Err:502', '#ERROR!'],
@@ -108,6 +109,11 @@ describe('signs for nothing', () => {
     expect(notes({})).toEqual([open, open, open, 'dry'])
     expect(notes({ nothing: 'empty' })).toEqual([null, null, null, 'dry'])
     expect(notes({ nothing: 'written' })).toEqual(['-', 'n/a', 'NR', 'dry'])
+  })
+
+  it.each(['N.A.', 'n.a', 'N/A', 'na'])('%s is one of them', (text) => {
+    expect(column([text], {}).cells).toEqual(['!nothing_not_said'])
+    expect(column([text], {}, 'empty').cells).toEqual([null])
   })
 
   it('are the option where the list has one of that name', () => {

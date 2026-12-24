@@ -59,6 +59,7 @@ describe('the columns', () => {
       path: 'job_no',
       ...{ label: named('job_no'), name: named('job_no') },
       ...{ type: 'text', frozen: true, sort: true, filter: true },
+      ...{ key: true, keyPlace: 0 },
       write: { field: 'job_no', key: true, required: true, max: 500 },
     })
     const kinds = ['cost', 'double_cost', 'mood', 'doc', 'k1.only_first', 'job_state', 'call_count']

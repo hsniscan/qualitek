@@ -36,6 +36,8 @@ export const gridTr = {
   grid_cell_now: '{column}: {value}',
   grid_heading_now: '{column} ({hint})',
 
+  grid_paste: 'Excel’den yapıştır',
+
   grid_jump: 'Sütuna git',
   grid_jump_label: 'Sütun ara',
   grid_jump_placeholder: 'Sütunun ya da grubun adı',
@@ -77,6 +79,8 @@ export const gridEn: Readonly<Record<keyof typeof gridTr, string>> = {
   grid_columns_after: 'One screen to the right',
   grid_cell_now: '{column}: {value}',
   grid_heading_now: '{column} ({hint})',
+
+  grid_paste: 'Paste from Excel',
 
   grid_jump: 'Go to column',
   grid_jump_label: 'Find a column',

@@ -1,0 +1,527 @@
+/* The window a part of a worksheet is pasted into (grid/paste/; decision 0027): it comes with the window, not with
+   the first page. The heading and the buttons stay in sight, what is between them scrolls. */
+.paste-dialog {
+  max-width: 560px;
+  max-height: calc(100dvh - 2 * var(--space-4));
+  padding: 0;
+  overflow: hidden;
+}
+
+.paste-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.paste-questions {
+  max-width: 960px;
+}
+
+.dialog.paste-wide {
+  max-width: 1480px;
+  height: calc(100dvh - 2 * var(--space-4));
+}
+
+.paste-head {
+  flex: none;
+  padding: var(--space-5) var(--space-6) var(--space-2);
+}
+
+.paste-head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.paste-head p,
+.paste-body p {
+  margin: var(--space-1) 0 0;
+}
+
+.paste-head p,
+.paste-help {
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.paste-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 var(--space-6) var(--space-4);
+  overflow-y: auto;
+}
+
+.paste-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6) var(--space-4);
+  border-top: var(--line);
+}
+
+.paste-foot .button-primary {
+  width: auto;
+}
+
+.paste-alert {
+  flex: 1 1 280px;
+}
+
+.paste-alert:empty {
+  visibility: hidden;
+}
+
+/* ---- Where Ctrl+V is pressed ---- */
+.paste-hints {
+  margin: var(--space-2) 0 var(--space-3);
+  padding-left: var(--space-5);
+  color: var(--color-text-2);
+}
+
+.paste-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 120px;
+  margin: var(--space-3) 0;
+  border: 2px solid var(--color-border-strong);
+  border-style: dashed;
+  border-radius: var(--radius-inner);
+  background: var(--color-subtle);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.paste-box:has(textarea:focus) {
+  border-color: var(--color-accent);
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+  background: var(--color-selected);
+  color: var(--color-accent);
+}
+
+/* It lies over the whole of the box and never has anything in it. */
+.paste-box textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  cursor: pointer;
+}
+
+/* ---- Which column goes where ---- */
+.paste-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.paste-part-head h3,
+.paste-problems h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.paste-heading-rows {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.paste-dialog select {
+  max-width: 100%;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.paste-dialog select:focus-visible {
+  border-color: var(--focus-color);
+  outline: 2px solid var(--focus-color);
+}
+
+.paste-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-selected);
+  font-size: var(--text-sm);
+}
+
+.paste-number ul,
+.paste-counts,
+.paste-how ul,
+.paste-told,
+.paste-problems ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paste-number ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.paste-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  cursor: pointer;
+}
+
+.paste-sure {
+  color: var(--color-ok);
+}
+
+.paste-warn {
+  color: var(--color-pending);
+  font-weight: var(--weight-semibold);
+}
+
+.paste-mapping {
+  width: 100%;
+  border: var(--line);
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.paste-mapping th,
+.paste-mapping td {
+  height: var(--control-height);
+  padding: 2px var(--space-3);
+  border-top: var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.paste-mapping thead th {
+  height: 32px;
+  background: var(--color-subtle);
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.paste-mapping select {
+  width: 240px;
+}
+
+.paste-note {
+  color: var(--color-text-2);
+}
+
+.paste-note > span {
+  display: block;
+}
+
+/* ---- What is asked once ---- */
+.paste-question {
+  min-width: 0;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.paste-question legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.paste-open legend {
+  color: var(--color-error);
+}
+
+.paste-open .paste-choice {
+  border-color: var(--color-error);
+}
+
+.paste-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+}
+
+.paste-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-inner);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.paste-choice span {
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.paste-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.paste-choice:has(input:checked) {
+  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
+  border: 2px solid var(--color-accent);
+  background: var(--color-selected);
+}
+
+.paste-choice:has(input:focus-visible) {
+  outline: 3px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+.paste-told {
+  margin-top: var(--space-4);
+}
+
+.paste-told li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+.paste-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---- How it was read ---- */
+.paste-body.paste-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.paste-body.paste-preview > * {
+  flex: none;
+}
+
+.paste-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.paste-counts li {
+  padding: var(--space-1) var(--space-3);
+  border: var(--line);
+  border-radius: var(--radius-control);
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.paste-counts strong {
+  color: var(--color-text);
+  font-size: var(--text-lg);
+}
+
+.paste-counts .is-wrong {
+  border-color: var(--color-error);
+}
+
+.paste-counts .is-wrong strong {
+  color: var(--color-error);
+}
+
+.paste-remarks {
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-control);
+  background: var(--color-selected);
+  font-size: var(--text-sm);
+}
+
+.paste-how {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.paste-how ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.paste-shown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.paste-shown .button-secondary[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+  color: var(--color-accent);
+}
+
+.paste-body.paste-preview > .paste-rows {
+  flex: 1 1 320px;
+  min-height: 240px;
+  border: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  overflow: auto;
+}
+
+.paste-rows:focus-visible {
+  outline: 2px solid var(--focus-color);
+}
+
+.paste-rows table {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: var(--text-sm);
+}
+
+.paste-rows th,
+.paste-rows td {
+  /* ROW_HEIGHT in PreviewRows.tsx. */
+  height: 34px;
+  padding: 0 var(--space-2);
+  border-bottom: var(--line);
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paste-rows thead th {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  height: 46px;
+  background: var(--color-subtle);
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.paste-rows thead th > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.paste-rows .paste-from {
+  font-weight: var(--weight-body);
+}
+
+.paste-rows .paste-fixed {
+  position: sticky;
+  z-index: 1;
+  background: var(--color-surface);
+}
+
+.paste-rows thead .paste-fixed {
+  z-index: 3;
+  background: var(--color-subtle);
+}
+
+.paste-rows .paste-spacer td {
+  padding: 0;
+  border: 0;
+}
+
+.paste-rows tbody th {
+  color: var(--color-text-2);
+}
+
+.paste-rows .paste-asked > * {
+  border-bottom-color: var(--color-accent);
+  background: var(--color-selected);
+}
+
+.paste-wrong {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-tag);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.paste-above {
+  color: var(--color-pending);
+}
+
+.paste-above::after {
+  content: ' \2191' / '';
+}
+
+.paste-problems li {
+  display: grid;
+  grid-template-columns: 180px 80px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--line);
+  font-size: var(--text-sm);
+}
+
+.paste-texts {
+  display: block;
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
+}
+
+/* With little room the columns of the number go with the others. */
+@media (width < 900px) {
+  .paste-rows .paste-fixed {
+    position: static;
+  }
+
+  .paste-rows thead .paste-fixed {
+    position: sticky;
+  }
+
+  .paste-problems li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+/* System colours replace backgrounds: an edge says which one is chosen. */
+@media (forced-colors: active) {
+  .paste-choice:has(input:checked),
+  .paste-shown .button-secondary[aria-pressed='true'] {
+    border-color: Highlight;
+  }
+}
