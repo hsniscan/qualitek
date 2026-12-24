@@ -59,7 +59,7 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 
 - Kimlikler küçük harfli UUID'dir; biçimi bozuk olan 400, bulunmayan ve görünmeyen 404.
 - Her yazan gövdede `requestId` (istemcinin ürettiği UUID) zorunludur ve `operation.request_id` olarak saklanır. Aynı kişinin aynı `requestId` ile gelen ikinci isteği yeniden çalışmaz: `replayed: true`, ilk işlemin kimliği ve değiştirdiği görünen kayıtların bugünkü sürümleri döner. Cevabı kaybolan bir yazma böylece "başkası değiştirdi" diye reddedilmez. İşlemin kendi kimliği istemciden alınmaz: işlem listesi `id` sırasına dayanır (karar 0014 §9).
-- Gövde sınırı: toplu yazma 2 MiB, `options` 256 KiB (1.000 metin ve satırlarının geri kalanı 64 KiB'a sığmaz; 5-3b-2), öteki kayıt rotaları 64 KiB (`guards.ts`). Toplu yazmanın ve `options` rotasının gövdesi oturum ve kişi sınırı sorulmadan okunmaz; uzunluğu yazılmamışsa okunurken ölçülür ve sınırı geçince 413 döner. Ayrıca iç sınırlar: §4, "Sınırlar".
+- Gövde sınırı: toplu yazma 2 MiB, `options` 256 KiB (1.000 metin ve satırlarının geri kalanı 64 KiB'a sığmaz; 5-3b-2), öteki kayıt rotaları 64 KiB (`guards.ts`). Toplu yazmanın, `options` rotasının ve numara aramasının gövdesi oturum ve kişi sınırı sorulmadan okunmaz; uzunluğu yazılmamışsa okunurken ölçülür ve sınırı geçince 413 döner. Ayrıca iç sınırlar: §4, "Sınırlar".
 - Bir kişinin aynı anda en çok 3 okuma, 3 tekli yazma ve 1 toplu yazma, geri alma ya da atama isteği yürür (`atOnce`, gövdeden önce sorulur); fazlası beklemeden 503 `service_busy`. Herkesin toplu yazması birlikte en çok 4'tür, fazlası bellekte bekler (karar 0018 §4). Okuma sınırı ölçümle seçildi: altışar okuma yapan dört kişi başka firmanın küçük isteğini 3 ms'den ortanca 700 ms'ye çıkardı, üçer okumayla 135. Tablo ekranı yazmalarını sıraya koyar ve kaydırırken aynı anda tek liste isteği yürütür, eskisini bırakır (İş 6).
 - **`jit` kapalıdır:** kayıt rotasının kapsamı onu, kapsam ayarlarıyla aynı deyimde kapatır; işlemle biter, fazladan gidiş geliş yoktur. Açıkken izin verilen sınırlar içindeki tek bir süzgeç (50 bağ koşulu) 95 saniye sürdü, kapalıyken 0,9.
 
@@ -145,8 +145,8 @@ Cevap:
 `POST /record-search`: `{ "text": "ISO-12", "limit": 20 }`, `limit` en çok 50. Cevap: `{ "rows": [{ "type", "id", "key", "oldKey"? }], "hasMore", "stamp" }`. Önce anahtarı ya da (`key_history` olan türde) eski anahtarı eşleşen kayıtlar bulunur, yetki yalnız onlara satırdan sorulur (`coversRow`). Tersi, her tür için görünen kümeyi hesaplamak, iki izinli kişide 1 ile 2,3 saniye sürdü; bu biçim 41 ile 98 ms.
 
 - En az 3 karakterde metnin içinde aranır; daha kısasında yalnız tam anahtar eşleşir.
-- **Yaygın numara.** `W01` her spool'da yinelenir ve 70.000 satırlık projede binlerce kayda uyar. Bütün eşleşenleri toplamak gerekmez, çünkü yalnız ilk 20 sonuç gösterilir: önce anahtarı tam eşit olanlar, sonra içinde geçenler, ikisi de anahtar sırasıyla; satırlar sırayla sorulur ve 20 görünen bulununca durulur. Kaydın hatırı sayılır bölümünü gören kişi böylece hızlı cevap alır. Cevap `hasMore` taşır; ekran "aramayı daraltın" der.
-- 5.000 eşleşene bakılıp 20 görünen bulunamadıysa sorgu görünen kümeyle yeniden yazılır. Kesip bırakmak olmaz: denemede görünen kaydı "bulunamadı" diye gösterdi. Yedek yol yaygın bir numarayı arayıp o kayıtların çok azını gören kişide çalışır. Prototipte 304 ile 2.269 ms sürmüştü; 5-3b-2'de iki yol tek deyimdedir ve eşleşenler bir kez bulunur: `W01` için 318 ile 376 ms, yüklü makinede daha uzun. **Açık sınırdır** ("5-3b-2'nin notları").
+- **Yaygın numara.** `W01` her spool'da yinelenir ve 70.000 satırlık projede binlerce kayda uyar. Bütün eşleşenleri toplamak gerekmez, çünkü yalnız ilk 20 sonuç gösterilir: önce anahtarı tam eşit olanlar, sonra içinde geçenler, ikisi de anahtar sırasıyla; her türün ilk 1.000 kaydı numara dizininden (`record_key_order_live`) sırayla okunur, metni taşıyanlar sorulur ve sayfa bunlarla doluyorsa gerisine bakılmaz ("5-3b-2'nin notları", "Sırayla okuma"). Kaydın hatırı sayılır bölümünü gören kişi böylece hızlı cevap alır. Cevap `hasMore` taşır; ekran "aramayı daraltın" der.
+- Sayfa böyle dolmazsa bütün eşleşenler toplanır; onların 5.000'ine bakılıp 20 görünen bulunamadıysa sorgu görünen kümeyle yeniden yazılır. Kesip bırakmak olmaz: denemede görünen kaydı "bulunamadı" diye gösterdi. Yedek yol yaygın bir numarayı arayıp o kayıtların çok azını gören kişide çalışır. Prototipte 304 ile 2.269 ms sürmüştü; 5-3b-2'de iki yol tek deyimdedir ve eşleşenler bir kez bulunur: `W01` için 318 ile 376 ms, yüklü makinede daha uzun. **Açık sınırdır** ("5-3b-2'nin notları").
 
 #### Yazma istekleri
 
@@ -680,9 +680,9 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | Tekil okuma | 300 | 10 ile 27 | 5-3a |
 | Seçenek kutusu | 300 | ölçülmedi | 5-3b |
 | Metinden kayda, bir hücre / 1.000 hücre | 300 / 1.000 | 3 ile 128 / 23 ile 160 | 5-3b-2 |
-| Numara araması, az eşleşen | 300 | 41 ile 98 (prototip); kodda 196 ile 228, yüklü makinede 551'e kadar | 5-3b-2 |
-| **Numara araması, yaygın numara (`W01`, 20.000 kayıt) ve onu az gören kişi (yedek yol)** | 300 | 304 ile 2.269 (prototip); kodda **318 ile 376**, yüklü makinede 852'ye kadar; **açık sınır** | 5-3b-2 |
-| **Numara araması, neredeyse her numarada geçen metin (`ISO-`)** | 300 | **411 ile 605**, yüklü makinede 989'a kadar; **açık sınır** ("5-3b-2'nin notları") | 5-3b-2 |
+| Numara araması, az eşleşen | 300 | 41 ile 98 (prototip); kodda 196 ile 228, yüklü makinede 551'e kadar; "Sırayla okuma"dan sonra yarı yüklü makinede 242 ile 332 (sınırda) | 5-3b-2 |
+| **Numara araması, yaygın numara (`W01`, 20.000 kayıt) ve onu az gören kişi (yedek yol)** | 300 | 304 ile 2.269 (prototip); kodda **318 ile 376**, yüklü makinede 852'ye kadar. Sayfası dolan kişide artık 157 ile 204 (yarı yüklü makine); **az gören kişide açık sınır** ("Sırayla okuma") | 5-3b-2 |
+| **Numara araması, neredeyse her numarada geçen metin (`ISO-`)** | 300 | **411 ile 605**, yüklü makinede 989'a kadar. Sayfası dolan kişide artık 179 ile 236 (yarı yüklü makine); **az gören kişide açık sınır** ("Sırayla okuma") | 5-3b-2 |
 | Dört kişi üçer okuma yaparken başka firmanın küçük isteği, HTTP | 200 | 135 (prototip); 5-3b: **1.132, açık sınır** | 5-3b |
 | İşlem listesi, tek izinli her kişi | 750 | 283 ile 715 (prototip); 5-1b'nin kodu yüklü makinede 126 ile 1.166 (aşağıda), **sınır değişmez** | 5-1b; sakin makinede **5-5** |
 | **İşlem listesi, iki izin (NDT ve muayene)** | 1.200 | **1.387, bilinen istisna** (prototip); 5-1b'nin kodu eski kodun 1,33 katı | 5-1b; sakin makinede **5-5** |
@@ -936,6 +936,8 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 - **`canRevert: false`**, işlemde kişiye kapalı bir alan ya da tür değiştiğini geri almayı denemeden de belli eder; denemenin 403 cevabı da aynısını söyler. `canRevert: true` yalnız rolün o türde bunu yapabildiğini söyler, tek tek kayıtlara bakmaz: rolü daralan ya da firma değiştiren kişi eski açmasında `true` görüp 403 alabilir.
 - Kaydın firması yazma sırasında kişiden çıkarsa yazma geçer, kişi kaydı artık görmez.
 - Seçim ve taraf parçalı anahtarda arama, etiketi ya da firma adını bulmaz.
+- **Numara aramasının süresi, çok sayıda gizli eşleşmeyi sezdirebilir.** Hiç kaydı olmayan taşeronda hiç olmayan metin 186 ms, 24 gizli kayda uyan 210, 20.000 gizli kayda uyan 366, 120.000'e uyan 563 ms sürdü (denetimin ölçümü). Tek bir kaydın varlığı anlaşılmaz; "bu metin binlerce gizli numarada geçiyor" anlaşılabilir. Hangi kayıtlar ve kimin olduğu söylenmez.
+- **Numara araması az gören kişide yavaş kalır:** görünen ilk sayfa her türün ilk 1.000 kaydı içinde dolmuyorsa bütün eşleşenler toplanır ("5-3b-2'nin notları").
 - Çöp kutusu süresizdir (`trash_days` uygulanmaz).
 - **Ayara bağlı varsayılan:** doğrulayıcı `"default": "settings.<ad>"` yazımını kabul eder, motor ise yalnız sabit değer çalıştırdığı için o tür `type_not_ready` olur: geçerli görünen tanımla kayıt yazılamaz. Hazır pakette yoktur. İş 6b kullanıcıya varsayılan yazdırmadan önce ikisini bir yapar.
 - **Saat dilimi adını veri tabanı da Node da bilmelidir.** Bugünkü sürümlerde PostgreSQL'in tanıyıp Node'un tanımadığı üç ad vardır (`localtime`, `posixrules`, `Factory`); proje açma artık Node'un tanımadığı adı reddeder. Yine de böyle bir projede (dilim sonradan doğrudan değiştirilmişse ya da Node'un listesi değişmişse) kayıt **okunur**: okuma güne bakmaz. Güne bakan istek (gün süzgeci, tarih denetimi) `clockAt` hatasını yakalayıp 409 `time_zone_unknown` döndürür ve günlüğe yazar; sessizce başka bir dilim kullanmak yanlış gün yazardı. Bunu ilk kullanan parçalar (5-3b, 5-4a) kodlar.
@@ -1107,7 +1109,24 @@ Metinden kayda (`resolve`) ve numara araması (rota 5). Kod `libs/engine/src/rec
 Dört taşerondan biri (kaynakların beşte biri onun) ikinci koşuda en uzun süreleri verdi: `W01` 852, `ISO-` 989, hiç olmayan 339; daha sakinken `W01` 333. Metinden kayda aynı koşuda sınırın çok altındadır: bir hücre 3 ile 128, 1.000 hücre 25 ile 160.
 
 - Sürenin tabanı (yaklaşık 170 ms) bütün numaraların ve eski numaraların bir kez taranmasıdır. Harf tablosu düz ASCII eski numarada uygulanmaz (`foldedKey`): 100.000 eski numarada 730 ms sürüyordu. Bu, listedeki aramayı da hızlandırır.
-- **Açık sınır:** neredeyse her numarada geçen metin 0,4 ile 1 saniye sürer; eşleşen 120.000 kaydın sıralanması gerekir. Kısaltmak için metin parçası dizini (`pg_trgm`) gerekir: göç ve uzantı ister, bugün önerilmez.
+- **Açık sınır:** sayfası aşağıdaki "Sırayla okuma" ile dolmayan kişide neredeyse her numarada geçen metin 0,4 ile 1 saniye sürer; eşleşen 120.000 kaydın sıralanması gerekir. Kısaltmak için metin parçası dizini (`pg_trgm`) gerekir: göç ve uzantı ister, bugün önerilmez.
+
+**Sırayla okuma** (göç yok). En az üç karakterli metinde önce her türün ilk 1.000 kaydı `record_key_order_live` dizininden okunur (`firstSeen`), metni taşıyanlardan kişinin gördükleri numara sırasıyla alınır.
+
+- Bir türün 1.000 kaydı dolmuşsa ondan sonrası bilinmez: böyle türlerin son okunan numaralarının en küçüğünü geçen kayıt sayılmaz, yoksa bir türün geride kalan kaydı ötekinin arkasında kalırdı.
+- Sayfa dolduysa ikinci deyim yalnız öne geçebilecekleri arar: bugünkü ya da eski numarası tam eşleşenler (hangi sırada olursa olsun) ve bulunan son numaradan önce gelip metni yalnız eski numarasında taşıyanlar. Dolmadıysa önceki deyim olduğu gibi çalışır. Sonuç ve sıra değişmedi; eski kodla rastgele karşılaştırıldı.
+- Kaç kaydın okunduğu metni kaç kaydın taşıdığına bağlı değildir. İlk deyim hiç kaydı olmayan kişide hiç olmayan metinde 22, `ISO-` için 38 ms sürdü: yetki, her türün okunan en çok 1.000 kaydından yalnız metni taşıyanlara sorulur. Gizli eşleşmenin süreden sezilmesi ("Bilinen sınırlar") bundan belirgin artmaz.
+- Süre, eski ve yeni kod sırayla (beş koşunun ortancası, ms, önce / sonra). Makine sakin değildi: başka bir ölçüm ya da test koşmuyordu, ama öteki programlar işlemcinin yaklaşık yarısını kullanıyordu. `node bench/records/run.ts --numbers` aynı yükte yeni kod için aynı sonuçları verdi (`W01` 159 ile 204, dolmayan sayfada 470 ile 528):
+
+| | Bütün kayıtları gören | Taşeron | NDT firması | İki izin | 20 kaynağı olan | Kaydı olmayan |
+| --- | --- | --- | --- | --- | --- | --- |
+| `W01` | 374 / 160 | 464 / 492 | 373 / 157 | 368 / 198 | 570 / 595 | 471 / 503 |
+| `ISO-` | 651 / 179 | 653 / 214 | 562 / 204 | 624 / 236 | 931 / 982 | 799 / 826 |
+| `ISO-0123` | 269 / 283 | 257 / 286 | 270 / 273 | 295 / 329 | 286 / 299 | 274 / 291 |
+| Hiç olmayan | 239 / 253 | 241 / 264 | 221 / 234 | 284 / 314 | 258 / 284 | 244 / 268 |
+| Yalnız eski numaralarda geçen (`ESKI`) | 695 / 720 | 741 / 767 | 660 / 660 | 748 / 777 | 849 / 861 | 815 / 845 |
+
+Sayfası dolmayan arama ilk okumanın bedelini (en çok 35 ms, bir ölçümde 51) fazladan öder; bu yükte az eşleşen metin de 300 ms sınırına dayanır. **Açık kalan:** az gören kişi, kayıtları numara sırasının gerisinde duran taşeron (`W01`) ve binlerce eski numarada geçip bugünkünde geçmeyen metin.
 
 Testler: `libs/engine/tests/db/records-numbers.db.test.ts` (24 rastgele dünya, beklenen sonuç `numbers-world.ts` içinde elle; bozulmuş kodla sınandı), birleşik yazım ve `elsewhere` `resolve-joined.db.test.ts`, HTTP `apps/api/src/records/records.db.test.ts`.
 

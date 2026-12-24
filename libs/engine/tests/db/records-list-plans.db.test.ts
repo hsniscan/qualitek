@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { sql } from '@qualitek/db/query'
-import { list, listAccess } from './list-world.ts'
+import type { ScopedDb } from '@qualitek/db/query'
+import { readGrants, searchRecords } from '../../src/index.ts'
+import { list, LIST_MODELS, listAccess } from './list-world.ts'
 import type { Asked, Lister } from './list-world.ts'
 import { openTestDatabase, record } from './world.ts'
 import type { TestDatabase, World } from './world.ts'
@@ -42,12 +44,11 @@ interface Sent {
   readonly values: readonly unknown[]
 }
 
-/** The statements of a list, as they are sent. */
-async function sentFor(who: Lister, asked: Asked): Promise<readonly Sent[]> {
+/** The statements that read records, as they are sent. */
+async function sentBy(work: (tx: ScopedDb) => Promise<void>): Promise<readonly Sent[]> {
   const query = vi.spyOn(pg.Client.prototype, 'query')
   try {
-    const page = await db.inScope(world, (tx) => list(tx, world, who, { limit: 20, ...asked }))
-    expect(page.ok).toBe(true)
+    await db.inScope(world, work)
     return query.mock.calls
       .map(([sent, values]: readonly unknown[]) =>
         typeof sent === 'string'
@@ -59,6 +60,11 @@ async function sentFor(who: Lister, asked: Asked): Promise<readonly Sent[]> {
     query.mockRestore()
   }
 }
+const sentFor = (who: Lister, asked: Asked): Promise<readonly Sent[]> =>
+  sentBy(async (tx) => {
+    const page = await list(tx, world, who, { limit: 20, ...asked })
+    expect(page.ok).toBe(true)
+  })
 const planOf = ({ text, values }: Sent): Promise<string> =>
   db.inScope(world, async (tx) => {
     const query = { ...sql``.compile(tx), sql: `explain (costs off) ${text}`, parameters: values }
@@ -119,5 +125,37 @@ describe('the data of a record are unpacked once', () => {
       expect(times(first?.text ?? '', FENCE), JSON.stringify(asked)).toBe(0)
       expect(times(first?.text ?? '', UNPACKED)).toBe(0)
     }
+  })
+})
+
+describe('a number looked up among all records', () => {
+  const sentToFind = ({ access, userId }: Lister, text: string): Promise<readonly Sent[]> =>
+    sentBy(async (tx) => {
+      const reader = { access, userId, models: LIST_MODELS, at: world }
+      const { rows } = await searchRecords(tx, reader, readGrants(access), { text, limit: 20 })
+      expect(rows).toHaveLength(20)
+    })
+  const BY_NUMBER = /Index (?:Only )?Scan using record_key_order_live on record r/u
+  const ALL = /Seq Scan on record r|Index Scan using record_key_match_live/u
+
+  it.each([
+    ['whoever sees every record', (): Lister => wide],
+    ['somebody of one company', (): Lister => near],
+  ])('that many have: the first ones are read from the index: %s', async (_name, who) => {
+    const [first, second] = await sentToFind(who(), 'T-0')
+    if (first === undefined || second === undefined) throw new Error('no statement')
+    const plan = await planOf(first)
+    expect(plan).toMatch(BY_NUMBER)
+    expect(plan).not.toMatch(ALL)
+    // then the numbers are only looked through for a whole one, and what is found is read by its id
+    expect(await planOf(second)).toMatch(/Index Scan (?:using|on) record_pkey/u)
+  })
+
+  it('and when a page is not among them, every number is looked through', async () => {
+    // of the things that are read first none has it: they end with T-00999
+    const [, second] = await sentToFind(wide, 'T-02')
+    expect(second?.text).not.toContain('r.id = any (array(')
+    const [, short] = await sentToFind(wide, 'T-00')
+    expect(short?.text).toContain('r.id = any (array(')
   })
 })
