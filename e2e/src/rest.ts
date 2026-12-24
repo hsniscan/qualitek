@@ -2,6 +2,8 @@ import type { BrowserContext, Page, Request } from '@playwright/test'
 
 /** An answer that takes longer than this is a fault of its own. */
 const REST_LIMIT_MS = 10_000
+/** How long the page is asked whether it is idle. */
+const IDLE_LIMIT = 2_000
 
 /**
  * Follows the requests of a browser from now on. The function it gives back waits until none is
@@ -37,12 +39,15 @@ export function followRequests(
       // An answer can lead to the next request; the page is idle only after it has sent that.
       const idle = await page
         .evaluate(
-          () =>
+          (limit) =>
             new Promise((resolve) => {
               // Asked for on a page that draws nothing any more, Chrome may never call back: its
-              // main thread rests and the callback waits. One frame gets it going.
+              // main thread rests and the callback waits. One frame gets it going, and on a busy
+              // machine not even that always does. By then what an answer leads to has long been sent.
               requestAnimationFrame(() => requestIdleCallback(resolve))
+              setTimeout(resolve, limit)
             }),
+          IDLE_LIMIT,
         )
         .then(
           () => true,
