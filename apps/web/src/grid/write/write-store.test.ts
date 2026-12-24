@@ -1,105 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ApiError, ApiResult } from '../../api/contract.ts'
-import type { RecordChange, WroteRecord } from '../../api/records-client.ts'
+import type { ApiError } from '../../api/contract.ts'
 import type { CellSpot } from './cell-spot.ts'
-import {
-  createServer,
-  failure,
-  PERSON,
-  rig,
-  rowOfFields,
-  settled,
-  SPOTS,
-  storeOn,
-  VIEW,
-  type Rig,
-  type Server,
-  type SpotName,
-} from './test-writes.ts'
-import type { CellAt, WriteStore } from './write-store.ts'
+import { firstOf, held, problemsOf, stored } from './test-held.ts'
+import { failure, PERSON, rowOfFields, SPOTS, VIEW, type SpotName } from './test-writes.ts'
 
 const SECOND = 1000
-
-type Answer = ApiResult<WroteRecord>
-interface Call extends RecordChange {
-  readonly id: string
-  readonly at: number
-  readonly answer: (result?: Answer) => Promise<void>
-  /** The server does it, and nobody is told. */
-  readonly reach: () => Promise<Answer>
-}
-
-interface Held extends Rig {
-  readonly store: WriteStore
-  readonly calls: readonly Call[]
-  readonly at: (record: string, spot: SpotName) => CellAt
-  readonly write: (record: string, spot: SpotName, value: string | null) => void
-  /** The table is read again. */
-  readonly refresh: () => void
-  readonly last: () => Call
-  readonly state: (record: string, spot: SpotName) => string | undefined
-}
-
-/** A store whose requests wait until the test answers them. `answer()`: as the server does. */
-async function held(fields: Parameters<Server['byOther']>[1] = {}): Promise<Held> {
-  const server = createServer()
-  for (const id of ['r1', 'r2', 'r3'])
-    server.records.set(id, { version: 1, fields: { no: id, size: 'S', ...fields } })
-  const calls: Call[] = []
-  const hold =
-    (send: (id: string, asked: RecordChange) => Promise<Answer>) =>
-    (id: string, asked: RecordChange): Promise<Answer> =>
-      new Promise((resolve) => {
-        const answer = async (result?: Answer): Promise<void> => {
-          resolve(result ?? (await send(id, asked)))
-          await settled()
-        }
-        calls.push({ ...asked, id, answer, at: all.clock.now(), reach: () => send(id, asked) })
-      })
-  const update = hold((id, asked) => server.update('', '', id, asked))
-  const create = hold((_id, asked) => server.create('', '', asked as never))
-  const all = rig({
-    server,
-    client: {
-      updateRecord: (_project, _type, id, asked) => update(id, asked),
-      createRecord: (_project, _type, asked) => create(asked.id, asked as never),
-    },
-  })
-  const store = storeOn(all)
-  await settled()
-  const at = (record: string, spot: SpotName): CellAt => {
-    const stored = server.records.get(record)
-    const row = stored === undefined ? null : rowOfFields(record, stored.version, stored.fields)
-    return { view: VIEW, record, spot: SPOTS[spot], ...(row === null ? {} : { row }) }
-  }
-  const write = (record: string, spot: SpotName, value: string | null): void => {
-    store.write(at(record, spot), { text: value ?? '', value })
-  }
-  const refresh = (): void => {
-    store.saw(VIEW, server.rows(), store.turn())
-  }
-  const last = (): Call => {
-    const call = calls.at(-1)
-    if (call === undefined) throw new Error('nothing was sent')
-    return call
-  }
-  const state = (record: string, spot: SpotName): string | undefined =>
-    store.seen().cellAt(record, SPOTS[spot])?.state
-  return { ...all, store, calls, at, write, refresh, last, state }
-}
-const stored = (server: Server, id: string, spot: SpotName): string | null | undefined =>
-  server.records.get(id)?.fields[spot]
-const firstOf = (store: WriteStore): string => store.seen().problems[0]?.id ?? ''
-const problemsOf = (
-  store: WriteStore,
-): readonly (readonly [string, string | undefined, unknown])[] =>
-  store
-    .seen()
-    .problems.map(({ record, trouble, cells }) => [
-      record,
-      trouble?.asks ?? trouble?.code,
-      cells.map(({ text }) => text).join(),
-    ])
 
 describe('one cell', () => {
   it('is sent at once, alone, on behalf of the person, and is saved', async () => {

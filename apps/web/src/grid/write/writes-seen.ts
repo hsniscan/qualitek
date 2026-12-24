@@ -1,5 +1,5 @@
 import { spotKey, type CellSpot } from './cell-spot.ts'
-import type { Meanwhile } from './known-rows.ts'
+import { knownIn, type Meanwhile } from './known-rows.ts'
 import { lastOf } from './pending-fate.ts'
 import { isLive, type Pending, type PendingCell, type ReadRow, type Trouble } from './pending.ts'
 import type { SavedWrite, WriteState, WriteWarning } from './write-state.ts'
@@ -79,8 +79,8 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
       return one === undefined || cell === undefined ? undefined : drawn(one, cell, state)
     },
     rowOf: (row, view) => {
-      const known = rows.get(row.id)
-      if (isOther || known?.view !== view || known.version < row.version) return row
+      const known = knownIn(rows, row.id, view)
+      if (isOther || known === undefined || known.version < row.version) return row
       const { version, values, closed: hidden, key, can } = known
       const now = { version, values, closed: hidden, ...(can === undefined ? {} : { can }) }
       return { ...row, ...now, key: key ?? row.key }

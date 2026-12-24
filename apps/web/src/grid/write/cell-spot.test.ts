@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changesOf, plainOf, spotKey, valueAt } from './cell-spot.ts'
+import { changesOf, plainOf, spotKey, valueAt, withValueAt } from './cell-spot.ts'
 
 const link = { field: 'iso', link: true } as const
 const heat = { field: 'sides.heat_no', item: 'side_1' }
@@ -32,6 +32,36 @@ describe('a cell in its record', () => {
         ],
       },
     })
+  })
+
+  it('is taken over from another answer, and nothing beside it', () => {
+    const at = (slot: number, id: string): object => ({ slot, id })
+    const old = {
+      day: 'old',
+      sides: { one: { heat_no: 'old', material: 'M' }, two: { heat_no: 'H2' } },
+      welders: { items: [at(1, 'old'), at(2, 'k-2')], hiddenSlots: [0] },
+    }
+    const now = {
+      day: null,
+      sides: { one: { heat_no: 'H1', material: 'other' } },
+      welders: { items: [at(0, 'k-0'), at(1, 'k-1'), at(3, 'other')], hiddenSlots: [2] },
+    }
+    const taken = [
+      { field: 'day' },
+      { field: 'sides.heat_no', item: 'one' },
+      { field: 'welders', slot: 0 },
+      { field: 'welders', slot: 1 },
+      { field: 'welders', slot: 2 },
+    ].reduce<Readonly<Record<string, unknown>>>(
+      (all, spot) => withValueAt(all, spot, valueAt(now, spot)),
+      old,
+    )
+    expect(taken).toEqual({
+      day: null,
+      sides: { one: { heat_no: 'H1', material: 'M' }, two: { heat_no: 'H2' } },
+      welders: { items: [at(0, 'k-0'), at(1, 'k-1')], hiddenSlots: [2] },
+    })
+    expect(old.day).toBe('old')
   })
 
   it('is read back as what was written, whatever it is called', () => {

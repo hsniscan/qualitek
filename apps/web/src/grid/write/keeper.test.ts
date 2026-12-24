@@ -80,6 +80,25 @@ describe('a page that is loaded again', () => {
     expect(sent).toHaveLength(3)
   })
 
+  it('and is refused then does not know whether it was written before', async () => {
+    const { all, sent, speak } = silentRig()
+    const store = storeOn(all)
+    await settled()
+    write(store, 'day', 'D1')
+    // it was written, and the page went before the answer
+    const [asked] = sent
+    if (asked !== undefined) await all.server.update(PROJECT, 'thing', 'r1', asked)
+    speak()
+    all.server.session.refusal = 'forbidden'
+    const next = await loadedAgain(all)
+    await settled()
+    expect(next.seen().problems).toMatchObject([{ trouble: { code: 'forbidden' } }])
+    all.server.session.refusal = null
+    write(next, 'day', 'D0')
+    await settled()
+    expect(all.server.records.get('r1')?.fields.day).toBe('D0')
+  })
+
   it('that was sent is known before the request is on its way', async () => {
     const { all } = silentRig()
     const kept: (string | null)[] = []
@@ -208,10 +227,66 @@ describe('the owner', () => {
   })
 })
 
-describe('a browser that does not keep', () => {
-  it('without locks nothing is kept, and it is sent all the same', async () => {
-    const { all, sent, speak } = silentRig()
+describe('before it is known what was kept', () => {
+  /** What the page before has left: its lock is given back only when it is stopped. */
+  const left = async (): Promise<ReturnType<typeof silentRig> & { readonly first: WriteStore }> => {
+    const tab = silentRig()
+    const first = storeOn(tab.all)
+    await settled()
+    write(first, 'day', 'D1')
+    return { ...tab, first }
+  }
+
+  it('what is typed comes after that, also into the same cell', async () => {
+    const { all, speak, first } = await left()
+    const next = storeOn(all)
+    write(next, 'day', 'D2')
     speak()
+    first.stop()
+    await vi.waitFor(() => {
+      expect(all.server.records.get('r1')?.fields.day).toBe('D2')
+    })
+    await settled()
+    expect(all.server.commits.map(({ value }) => value)).toEqual(['D1', 'D2'])
+    expect(next.seen().unsaved).toBe(0)
+  })
+
+  it('a store that is stopped at once keeps what was typed, behind what was there', async () => {
+    const { all, sent, first } = await left()
+    const next = storeOn(all)
+    write(next, 'size', 'S1')
+    next.stop()
+    first.stop()
+    await vi.waitFor(() => {
+      const text = all.storage.getItem(all.storage.key(0) ?? '')
+      expect(text).toContain('D1')
+      expect(text).toContain('S1')
+    })
+    // it sends nothing any more, and the next page gets the lock
+    expect(sent).toHaveLength(1)
+    const last = storeOn(all)
+    await vi.waitFor(() => {
+      expect(last.seen().waiting).toBe(2)
+    })
+  })
+
+  it('all is left: what was kept does not come back', async () => {
+    for (const isStopped of [true, false]) {
+      const { all, sent, first } = await left()
+      const next = storeOn(all)
+      next.dropAll()
+      if (isStopped) next.stop()
+      first.dropAll()
+      first.stop()
+      await new Promise((done) => setTimeout(done, 50))
+      expect([next.seen().unsaved, all.storage.length, sent.length]).toEqual([0, 0, 1])
+    }
+  })
+})
+
+describe('a browser that does not keep', () => {
+  it('without locks nothing is kept, not while it waits either, and it is sent all the same', async () => {
+    const { all, sent } = silentRig()
     const { storage, clock, client } = all
     const keeper = createKeeper({ storage, locks: undefined, newId }, PERSON, PROJECT)
     const { createWriteStore } = await import('./write-store.ts')
@@ -225,9 +300,10 @@ describe('a browser that does not keep', () => {
     })
     await settled()
     write(store, 'day', 'D1')
-    await settled()
+    write(store, 'size', 'S1')
+    store.flush()
     expect(sent).toHaveLength(1)
-    expect(store.seen().unsaved).toBe(0)
+    expect(store.seen().waiting).toBe(2)
     expect(storage.length).toBe(0)
   })
 

@@ -121,7 +121,7 @@ Her bekleyen değer şunları taşır: kayıt kimliği, sütun, kişinin yazdı�
 
 - Aynı hücreye art arda yazılınca ikincinin `base` değeri, benim ilk yazdığımdır.
 - Tekrar cevabı (`replayed`) satırın bugünkü değerlerini de getirir (§7); sıradaki değer onunla karşılaştırılır.
-- Yetki ya da tanım değişip görüş damgası değişince (karar 0021 §3) `base` değerleri ve "WPS-03 yaptı" gibi iletiler de atılır, satırlar yeniden okununca kurulur: sütun kişiye kapanmış olabilir.
+- Yetki ya da tanım değişip görüş damgası değişince (karar 0021 §3) ekrana giden her okunmuş değer atılır: satırlar, "WPS-03 yaptı" iletisi, uyarılar, bağın adı, numarayı taşıyan öteki kaydın adı. Değişiklikten önce istenmiş bir cevap sonra gelirse o da gösterilmez: sütun kişiye kapanmış olabilir. **`base` atılmaz**, yalnız bellekte ve sekme deposunda durur ve hiçbir yerde gösterilmez: atılsaydı başkasının değeri yeni `base` olur, üstüne sorulmadan yazılırdı.
 
 #### Kuyruk
 
@@ -168,7 +168,7 @@ Her bekleyen değer şunları taşır: kayıt kimliği, sütun, kişinin yazdı�
 | 409 `person_changed` | Kuyruk durur (aşağıda) |
 | 409 `version_conflict` | Aşağıdaki kural |
 | 400 `validation_failed`, 403 `field_read_only`, `party_not_allowed`; 409 `key_taken`, `link_mismatch`, 0025'in kodu | Hücre reddedilir, nedeni yazar; kaydın sıradaki istekleri sürer |
-| 403 `forbidden`, 404 `not_found`, 409 `record_deleted` | Kaydın bütün bekleyenleri listeye düşer: "Bu kayıt silinmiş ya da size kapanmış." Gidecek hücre yoktur: yalnız "Metni kopyala" ve "Vazgeç" |
+| 403 `forbidden`, 404 `not_found`, 409 `record_deleted` | Kaydın bütün bekleyenleri listeye düşer: 403'te "Bu işlem için yetkiniz yok.", ötekilerde "Bu kayıt silinmiş ya da size kapanmış." Gidecek hücre yoktur: yalnız "Metni kopyala" ve "Vazgeç" |
 | 409 `project_archived`, `type_not_ready`, `setup_pending` | Kuyruk durur, tablonun üstünde neden yazar; metinler durur |
 | 413, 400 `invalid_request`, `id_taken` | Listeye düşer, "Programda bir hata oldu" yazar ve günlüğe bildirilir; yinelenmez |
 
@@ -189,6 +189,7 @@ Kuyruk ve kaydedilmemiş yeni satırlar sekmenin deposunda da (`sessionStorage`)
 - **12 saatten eski kuyruk kendiliğinden gitmez**, sorulur: "Dünden kalan 3 hücre var. Kaydedilsin mi?" Kapatılan sekmeyi yeniden açmak depoyu da geri getirir.
 - **Kuyruğun tek sahibi vardır.** "Sekmeyi çoğalt" depoyu kopyalar; iki sekme aynı kuyruğu göndermemelidir. Kuyruğun kimliğiyle tarayıcı kilidi (`navigator.locks`) alınır, alamayan sekme kendi kopyasını siler ve boş başlar. Kilit yalnız güvenli bağlantıda (`https`, `localhost`) vardır: olmayan kurulumda kuyruk yalnız bellekte durur.
 - **Çıkış** bekleyen varken sormadan silmez: "3 hücre henüz kaydedilmedi." (Bekle / Bırak ve çık). Çıkılınca öteki sekmeler `BroadcastChannel` ile haber alır ve depolarını siler. Haber ulaşmazsa güvence `person_changed`'dir.
+- **Çıkış o sekmedeki herkesin metnini siler.** Oturumu düşen kişinin yazdığı, o dönünce sürsün diye depoda kalır; arada başka biri aynı sekmede girip çıkarsa ilk kişininki de silinir. Bilgisayar ortaktır: yazılan metin sekme kapanana dek sonrakilerin önünde durmamalıdır. Bedeli: ilk kişinin kaydedilmemiş hücreleri kaybolur ve çıkana bu sorulmaz, çünkü o hücreler onun değildir (koordinatör kararı, 24 Aralık 2026).
 - Bu, kısa kopmalar içindir; internetsiz çalışma değildir.
 
 **Sayfadan ayrılma.** Bekleyen yazma ya da kaydedilmemiş satır varken sekmeyi kapatmak tarayıcının uyarısını çıkarır. Programın içinde gezinmek uyarmaz (kuyruk sürer); yalnız **reddedilmiş** hücre ya da yarım yeni satır varsa tablodan çıkarken "3 hücre kaydedilmedi" sorulur: Kal / Bırak.
@@ -509,6 +510,12 @@ Tuş gecikmesi `bench/grid/run.ts` içinde, 100.000 satır ve 93 sütunda, gerç
 - Sekme çoğaltma, kapatılan sekmeyi açma ve telefonda arka plan davranışı bilinen tarayıcı davranışına dayanır; 6-3b-2 dener.
 - Yeni satırların numara önerisi dolu numarayı bilmez, sunucu söyler.
 - Görünümde sütunu olmayan alana tablodan yazılamaz (İş 7).
+- **Numara değiştiren yazma hiç cevap alamazsa** arkasındaki bütün kayıtlar bekler. Geçseydi eski numarayı alan yeni kayıt haksız reddedilirdi; bekleyen hücreler görünür ve sayılır.
+- **Sunucu sürekli 500 verirse** her yazma kendi beş denemesini yapar, ortak bir ara yoktur: bin bekleyen hücre bir dakikada beş bin istek demektir. Tek tek yazan kişide önemsizdir; 6-5 (yapıştırma) ortak arayı kendisiyle getirir.
+- **Sekme deposu dolu ya da kapalıysa** kuyruk yalnız bellekte sürer ve kişiye söylenmez; sayfadan ayrılırken tarayıcı yine uyarır. Eski sürümün okunamayan deposu kaç yazma olursa olsun "1" sayılır.
+- Çoğaltılan sekmede kuyruğun kimin olduğu 1,5 saniyede belli olur; o arada yazılıp sayfa hemen yenilenirse yazılan kaybolur. Depo o ana kadar yalnız durdurmada (`stop`) beklenir.
+- Kişi bir kayda birinci tabloda yazıp cevap gelmeden ikinci tabloyu açar ve araya başkası da girerse, ikinci tabloda numara ya da firma yazınca kendi değişikliği yüzünden de sorulabilir. Hiçbir değer kaybolmaz.
+- `too_many_dependents` "Programda bir hata oldu" der; kendi cümlesi 6-3c'de yazılır.
 
 ## 6-3b-2'nin notları (24 Aralık 2026)
 
@@ -526,12 +533,14 @@ Kod: `apps/web/src/grid/write/`. Hiçbir ekran henüz çağırmaz.
 **Kararın sustuğu yerde seçilenler**
 
 - **Bekleyen, sütunla değil yerle tutulur** (`field`, `item`, `slot`): aynı alan iki tabloda iki ayrı sütun adı taşıyabilir.
-- **`base` görüş değişince atılmaz, yalnız gösterilmez.** Atılsaydı satır yeniden okununca başkasının değeri `base` olur ve üstüne sorulmadan yazılırdı. Ekrana giden her okunmuş değer (`forgetRead`) atılır.
+- **Her tablonun kendi satırı vardır.** Aynı kayıt iki tabloda ayrı sütunlarla ve ayrı zamanda okunur; karşılaştırma, yazılan tablonun gösterdiği satırla yapılır. Bir tabloda yazılan, öteki tablonun daha eski satırına da işlenir: yoksa kaydedilen değer orada kaybolmuş görünürdü. Kapalı ya da orada olmayan alan geçmez.
+- **"Değişmedi" yalnız kesin bilinince denir.** Hücrede ne durduğu bilinmiyorsa (sonucu bilinmeyen yazma, reddedilen değeri gösteren açık kutu, sonucu bilinmeyen kayıt açma) eski değerin aynısı da sunucuya gider. Kaybolan cevaptan sonra gelen 403 ve 404 da "yazılmadı" demek değildir.
+- **"Yeniden dene" yazmayı sıranın sonuna alır** ve "benimki yazılsın" ile birlikte saatini yeniler: dünkü soruya bugün verilen cevap "dünden kalan" sayılmaz.
 - **Dördüncü kural iki yönlüdür:** araya giren değişiklik numarada, firmada ya da aynı grup öğesindeyse de, benim yazdığım numara ya da firmaysa da sorulur. Tablo yenilenip 409 hiç gelmese de sorulur.
 - **Sonucu bilinmeyen istek** (beşinci 500) listede kendi isteğini korur; "Yeniden dene" aynı kimlikle gider. Üstüne yeni değer yazılırsa hem eski değer hem kişinin kendi değeri `base` sayılır. Sonucu bilinmeyen açma, yalnız kendi kaydına yazılanları bekletir.
-- **Bağlantı yokken tek istek dener**, ötekiler bekler. Dört denemede cevap alamayan istek sırasını başkasına verir: hiç cevap almayan bir istek kuyruğu tutmaz.
+- **Bağlantı yokken tek istek dener**, ötekiler bekler. Dört denemede cevap alamayan istek sırasını başkasına verir; numara değiştiren yazma bunun dışındadır (Bilinen sınırlar). 503'ün istediği süre, başka bir yazma başarılı olunca kısalmaz ve en az bir saniyedir. Bilgisayarın saati geri alınırsa beklemeler sıfırlanır.
 - **Cevapta hiç geçmeyen alan boş sayılmaz** (boş alan `null` gelir): kayıt değişmiş ve hücrenin bugünkü değeri söylenmemişse yazılmaz, "Bu sütun artık yok ya da size açık değil" denir.
-- **Yarım kalan kutunun metni** (sayfa yenilenince ya da başka hücre açılınca) listeye düşer: kod `left_open`. Cümlesini 6-3c yazar.
+- **Yarım kalan kutunun metni** (sayfa yenilenince ya da başka hücre açılınca) listeye düşer: kod `left_open`, "Bu hücreyi doldururken yarıda kaldınız. Yazdığınız metin duruyor ama kaydedilmedi."
 - **Araya giren değişiklik** iki satır olarak verilir (önce, şimdi, benim yerlerim); hangi sütunun adının söyleneceğini tablo bulur.
 - `rate_limited` 503 gibi, `request_taken` ve tanınmayan her kod "Programda bir hata oldu" gibi işlenir. Hiçbiri sessizce atılmaz.
 

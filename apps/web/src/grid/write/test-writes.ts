@@ -1,6 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { ApiError, ApiResult } from '../../api/contract.ts'
-import type { ReadRecord, RecordsClient, WroteRecord } from '../../api/records-client.ts'
+import type {
+  ReadRecord,
+  RecordChange,
+  RecordsClient,
+  WroteRecord,
+} from '../../api/records-client.ts'
 import type { CellSpot } from './cell-spot.ts'
 import { createKeeper, type TabLocks, type TabParts } from './keeper.ts'
 import type { WriteView } from './write-state.ts'
@@ -27,6 +32,12 @@ export const VIEW: WriteView = {
   spots: Object.values(SPOTS),
 }
 
+/** Another table with the same records: it has other columns. */
+export const OTHER_VIEW: WriteView = {
+  ...{ id: 'other', type: 'thing', columns: ['no', 'size', 'one.heat'] },
+  spots: [SPOTS.no, SPOTS.size, SPOTS.heat],
+}
+
 type Fields = Readonly<Partial<Record<SpotName, string | null>>>
 interface Stored {
   readonly version: number
@@ -34,9 +45,21 @@ interface Stored {
   readonly isDeleted?: true
 }
 
-export const rowOfFields = (id: string, version: number, fields: Fields): SeenRow => {
-  const { heat = null, material = null, ...plain } = fields
-  const values = { no: null, day: null, size: null, ...plain, sides: { one: { heat, material } } }
+/** As the server sends it: an empty field is null, one that the table does not have is not there. */
+export const rowOfFields = (
+  id: string,
+  version: number,
+  fields: Fields,
+  { columns }: Pick<WriteView, 'columns'> = VIEW,
+): SeenRow => {
+  const told = (names: readonly SpotName[], before = ''): Fields =>
+    Object.fromEntries(
+      names
+        .filter((name) => columns.includes(before + name))
+        .map((name) => [name, fields[name] ?? null]),
+    )
+  const sides = { one: told(['heat', 'material'], 'one.') }
+  const values = { ...told(['no', 'day', 'size']), sides }
   return { id, version, key: fields.no ?? null, closed: [], values }
 }
 
@@ -67,8 +90,11 @@ export function createServer(): {
   readonly records: Map<string, Stored>
   readonly commits: Commit[]
   readonly bodies: Map<string, unknown>
-  readonly rows: () => readonly SeenRow[]
-  readonly session: { person: string }
+  readonly rows: (view?: Pick<WriteView, 'columns'>) => readonly SeenRow[]
+  /** `refusal`: what this person is answered to everything, before anything else is looked at. */
+  readonly session: { person: string; refusal: ApiError['code'] | null }
+  /** Fields that are closed to this person. */
+  readonly closed: Set<SpotName>
   readonly byOther: (id: string, fields: Fields) => void
   readonly remove: (id: string) => void
   readonly update: RecordsClient['updateRecord']
@@ -78,12 +104,14 @@ export function createServer(): {
   const commits: Commit[] = []
   const done = new Map<string, string>()
   const bodies = new Map<string, unknown>()
-  const session = { person: PERSON }
+  const session: Server['session'] = { person: PERSON, refusal: null }
+  const closed = new Set<SpotName>()
 
-  const now = (id: string): ReadRecord | null => {
+  const now = (id: string, columns: readonly string[] = VIEW.columns): ReadRecord | null => {
     const one = records.get(id)
     if (one === undefined || one.isDeleted === true) return null
-    return rowOfFields(id, one.version, one.fields) as ReadRecord
+    const open = columns.filter((column) => !closed.has(column.split('.').at(-1) as SpotName))
+    return rowOfFields(id, one.version, one.fields, { columns: open }) as ReadRecord
   }
   const commit = (id: string, version: number, fields: Fields, by: string): void => {
     const before = records.get(id)?.fields ?? {}
@@ -93,25 +121,35 @@ export function createServer(): {
     }
     records.set(id, { version, fields: { ...before, ...fields } })
   }
-  const answer = (id: string, requestId: string | null): ApiResult<WroteRecord> => ({
+  const answer = (
+    id: string,
+    requestId: string | null,
+    columns?: readonly string[],
+  ): ApiResult<WroteRecord> => ({
     ok: true,
-    data: { operationId: requestId, record: now(id), warnings: [] },
+    data: { operationId: requestId, record: now(id, columns), warnings: [] },
   })
   /** Undefined: it is new, and from this person. */
   const known = (
     id: string,
-    { requestId, ...body }: { readonly requestId: string; readonly person: string },
+    { requestId, ...body }: Pick<RecordChange, 'requestId' | 'person' | 'columns'>,
   ): ApiResult<WroteRecord> | undefined => {
     const before = bodies.get(requestId)
     if (before !== undefined && !isDeepStrictEqual(before, { id, ...body }))
       throw new Error('a request was sent again with another body')
     bodies.set(requestId, { id, ...body })
+    if (session.refusal !== null) return failure(session.refusal)
     if (body.person !== session.person) return failure('person_changed')
     if (!done.has(requestId)) return undefined
-    const { data } = answer(id, requestId) as { readonly data: WroteRecord }
+    const { data } = answer(id, requestId, body.columns) as { readonly data: WroteRecord }
     return { ok: true, data: { ...data, replayed: true } }
   }
   const refusal = (fields: Fields): ApiResult<never> | undefined => {
+    const hidden = Object.keys(fields).find((name) => closed.has(name as SpotName))
+    if (hidden !== undefined) {
+      const wrong = { fields: [{ path: hidden, code: 'unknown_field' }] }
+      return failure('unknown_field', { recordRefusal: wrong })
+    }
     const bad = Object.entries(fields).find(([, value]) => value?.startsWith('bad') === true)
     if (bad === undefined) return undefined
     const wrong = { fields: [{ path: bad[0], code: 'pattern' }] }
@@ -119,8 +157,9 @@ export function createServer(): {
   }
 
   return {
-    ...{ records, commits, bodies, session },
-    rows: () => [...records.keys()].map(now).filter((one) => one !== null),
+    ...{ records, commits, bodies, session, closed },
+    rows: ({ columns } = VIEW) =>
+      [...records.keys()].map((id) => now(id, columns)).filter((one) => one !== null),
     byOther: (id, fields) => {
       const one = records.get(id)
       if (one !== undefined && one.isDeleted !== true)
@@ -136,7 +175,7 @@ export function createServer(): {
       const one = records.get(id)
       if (one === undefined) return Promise.resolve(failure('not_found'))
       if (one.isDeleted === true) return Promise.resolve(failure('record_deleted'))
-      const shown = now(id)
+      const shown = now(id, asked.columns)
       if (one.version !== asked.version && shown !== null)
         return Promise.resolve(failure('version_conflict', { recordRefusal: { now: shown } }))
       const fields = fieldsIn(asked.changes)
@@ -144,10 +183,10 @@ export function createServer(): {
       if (refused !== undefined) return Promise.resolve(refused)
       const entries = Object.entries(fields) as readonly [SpotName, string | null][]
       if (entries.every(([name, value]) => (one.fields[name] ?? null) === value))
-        return Promise.resolve(answer(id, null))
+        return Promise.resolve(answer(id, null, asked.columns))
       commit(id, one.version + 1, fields, PERSON)
       done.set(asked.requestId, id)
-      return Promise.resolve(answer(id, asked.requestId))
+      return Promise.resolve(answer(id, asked.requestId, asked.columns))
     },
     create: (_project, _type, asked) => {
       const before = known(asked.id, asked)
@@ -158,7 +197,7 @@ export function createServer(): {
       if (refused !== undefined) return Promise.resolve(refused)
       commit(asked.id, 1, fields, PERSON)
       done.set(asked.requestId, asked.id)
-      return Promise.resolve(answer(asked.id, asked.requestId))
+      return Promise.resolve(answer(asked.id, asked.requestId, asked.columns))
     },
   }
 }

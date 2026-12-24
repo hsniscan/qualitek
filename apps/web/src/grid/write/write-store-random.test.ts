@@ -9,6 +9,7 @@ import {
   createStorage,
   failure,
   newId,
+  OTHER_VIEW,
   PERSON,
   settled,
   SPOT_NAMES,
@@ -34,14 +35,22 @@ function randomOf(seed: number): () => number {
   }
 }
 
+type Value = string | null
 interface TypedValue {
-  readonly record: string
-  readonly spot: SpotName
-  /** What the person saw in the cell. */
-  seen: string | null
-  dropped?: true
+  /** What the person saw in the cell, each time they typed it. */
+  readonly seen: Set<Value>
+  times: number
+}
+/** What was typed last into a cell: it is written since, or stood there then, or is drawn. */
+interface Wanted {
+  readonly value: Value
+  readonly from: number
+  readonly stood: boolean
+  /** As it was, for the person: then nothing is wanted, unless a value of their own came between. */
+  readonly isOld: boolean
 }
 const cellOf = (record: string, spot: SpotName): string => `${record} ${spot}`
+const valueOf = (cell: string, value: Value): string => `${cell} ${JSON.stringify(value)}`
 
 /** `broken`: the server fails every time, before it has written or after. */
 type Weather = 'good' | 'bad' | 'broken'
@@ -60,7 +69,12 @@ function world(seed: number): {
   const storage = createStorage()
   const locks = createLocks()
   const typed = new Map<string, TypedValue>()
-  const lastTyped = new Map<string, string>()
+  const lastTyped = new Map<string, Wanted>()
+  const wrong: string[] = []
+  /** What the person was asked about, and said that theirs is to be written over it. */
+  const agreed = new Set<string>()
+  /** Left by the person, though it may be on its way: they are not told when it is written after all. */
+  const left = new Set<string>()
   const counts: Record<string, number> = {}
   const count = (name: string): void => {
     counts[name] = (counts[name] ?? 0) + 1
@@ -68,6 +82,10 @@ function world(seed: number): {
   let weather: Weather = 'bad'
   let page: ReadonlyMap<string, SeenRow> = new Map()
   let life = 0
+  let view = VIEW
+  /** Another table, or other rights: a list that was asked for before is not shown any more. */
+  let look = 0
+  let shownTurn = 0
   let box: {
     readonly record: string
     readonly spot: SpotName
@@ -92,14 +110,11 @@ function world(seed: number): {
   const begin = (record: string, isKey: boolean): Flight => {
     for (const one of flights) if (one.isOver || one.until <= clock.now()) flights.delete(one)
     const going = [...flights]
-    expect(going.length, 'requests at once').toBeLessThan(2)
-    expect(
-      going.some((one) => one.record === record),
-      'two of one record',
-    ).toBe(false)
-    expect(going.length > 0 && (isKey || going.some((one) => one.isKey)), 'the key alone').toBe(
-      false,
-    )
+    // Not thrown here: the queue would take it for a request without an answer.
+    if (going.length > 1) wrong.push('three requests at once')
+    if (going.some((one) => one.record === record)) wrong.push(`two of ${record} at once`)
+    if (going.length > 0 && (isKey || going.some((one) => one.isKey)))
+      wrong.push('a number is not changed alone')
     const flight = { record, isKey, until: clock.now() + 20_000, isOver: false }
     flights.add(flight)
     return flight
@@ -138,7 +153,11 @@ function world(seed: number): {
         void work().then((result) => {
           const isLost = !isSilent && luck < 0.33
           if (isSilent || isLost) count('answer lost')
-          if (isSilent) return
+          if (isSilent) {
+            // long after it was given up
+            answer(20_000 + below(20_000), result)
+            return
+          }
           const said = luck < 0.27 ? 'network_error' : 'internal_error'
           answer(20 + below(300), isLost ? failure(said) : result)
         })
@@ -188,19 +207,30 @@ function world(seed: number): {
   // --- the person
   const readAll = (): void => {
     const turn = store.turn()
-    const rows = server.rows()
+    const rows = server.rows(view)
     const mine = life
+    const [asked, then] = [view, look]
     clock.after(below(weather === 'good' ? 1 : 3000), () => {
       if (mine !== life) return
-      page = new Map(rows.map((row) => [row.id, row]))
-      store.saw(VIEW, rows, turn)
+      // of two lists the one that was asked for later stays
+      if (then === look && turn > shownTurn) {
+        shownTurn = turn
+        page = new Map(rows.map((row) => [row.id, row]))
+      }
+      store.saw(asked, rows, turn)
     })
+  }
+  const lookElsewhere = (): void => {
+    look += 1
+    page = new Map()
+    openedHere = new Set()
+    readAll()
   }
   /** Of a record opened just now the draft is on screen, before any list has it. */
   const rowNow = (record: string): SeenRow | undefined => {
     const row =
       page.get(record) ?? (openedHere.has(record) ? { ...EMPTY_ROW, id: record } : undefined)
-    return row === undefined ? undefined : store.seen().rowOf(row, VIEW.id)
+    return row === undefined ? undefined : store.seen().rowOf(row, view.id)
   }
   const drawnAt = (record: string, spot: SpotName): string | null => {
     const cell = store.seen().cellAt(record, SPOTS[spot])
@@ -211,81 +241,158 @@ function world(seed: number): {
   }
   const at = (record: string, spot: SpotName): Parameters<WriteStore['write']>[0] => {
     const row = page.has(record) ? rowNow(record) : undefined
-    return { view: VIEW, record, spot: SPOTS[spot], ...(row === undefined ? {} : { row }) }
+    return { view, record, spot: SPOTS[spot], ...(row === undefined ? {} : { row }) }
   }
-  const nextValue = (record: string, spot: SpotName, seen: string | null): string => {
+  const intentOf = (cell: string, value: Value): TypedValue =>
+    typed.get(valueOf(cell, value)) ?? { seen: new Set(), times: 0 }
+  /** Something new, or what stood in the cell before, or what was typed there before. */
+  const someValue = (cell: string, seen: Value, isOld: boolean): Value => {
+    const before = [...typed].flatMap(([key, one]) =>
+      key.startsWith(`${cell} `)
+        ? [JSON.parse(key.slice(cell.length + 1)) as Value, ...one.seen]
+        : [],
+    )
+    if (isOld) {
+      count('old value')
+      return oneOf([seen, ...before])
+    }
     serial += 1
-    const value = `${random() < 0.06 ? 'bad' : 'v'}${String(serial)}`
-    typed.set(value, { record, spot, seen })
-    lastTyped.set(cellOf(record, spot), value)
+    return `${random() < 0.06 ? 'bad' : 'v'}${String(serial)}`
+  }
+  const nextValue = (
+    record: string,
+    spot: SpotName,
+    seen: Value,
+    value = someValue(cellOf(record, spot), seen, random() < 0.25),
+  ): Value => {
+    const cell = cellOf(record, spot)
+    const intent = intentOf(cell, value)
+    typed.set(valueOf(cell, value), { seen: intent.seen.add(seen), times: intent.times + 1 })
     count('typed')
+    // the same once more, while the first may be on its way: that one is still wanted
+    if (lastTyped.get(cell)?.value === value) return value
+    const stood = (server.records.get(record)?.fields[spot] ?? null) === value
+    const isOld = value === seen || hasSeen(cell, seen, value)
+    lastTyped.set(cell, { value, from: server.commits.length, stood, isOld })
     return value
   }
-  const isThere = (record: string): boolean => page.has(record) || openedHere.has(record)
+  /** Nothing is typed into a record of which they were told that it is closed to them. */
+  const isThere = (record: string): boolean =>
+    (page.has(record) || openedHere.has(record)) && !store.seen().closed.has(record)
 
-  const type = (): void => {
+  const write = (record: string, spot: SpotName, seen: Value, given?: Value): void => {
+    const value = nextValue(record, spot, seen, given)
+    store.write(at(record, spot), { text: value ?? '', value })
+  }
+  const spots = (): readonly SpotName[] =>
+    SPOT_NAMES.filter((name) => view.spots.includes(SPOTS[name]))
+  const isTold = (record: string, spot: SpotName): boolean =>
+    !page.has(record) || valueAt(rowNow(record)?.values ?? {}, SPOTS[spot]) !== undefined
+  const type = (given?: Value): void => {
     const here = [...page.keys(), ...openedHere]
     if (here.length === 0) return
     const record = box?.record ?? oneOf(here)
-    if (!isThere(record)) return
-    const spot = box?.spot ?? oneOf(SPOT_NAMES)
-    const value = nextValue(record, spot, box === null ? drawnAt(record, spot) : box.seen)
-    store.write(at(record, spot), { text: value, value })
+    const spot = box?.spot ?? oneOf(spots())
+    if (!isThere(record) || !isTold(record, spot)) return
+    write(record, spot, box === null ? drawnAt(record, spot) : box.seen, given)
     box = null
   }
-  const openBox = (): void => {
-    if (page.size === 0) return
-    const [record, spot] = [oneOf([...page.keys()]), oneOf(SPOT_NAMES)]
+  const openBox = (record = oneOf([...page.keys()]), spot = oneOf(spots())): void => {
+    if (!page.has(record) || !isTold(record, spot)) return
     box = { record, spot, seen: drawnAt(record, spot) }
     store.open(at(record, spot))
     store.type('half a wo')
   }
+  /** A value is on its way, its cell is opened again, and then the record is closed to them. */
+  const refusedInBox = async (): Promise<void> => {
+    const here = [...page.keys()]
+    if (here.length === 0) return
+    const [record, spot] = [oneOf(here), oneOf(spots())]
+    if (!isTold(record, spot)) return
+    write(
+      record,
+      spot,
+      box?.record === record && box.spot === spot ? box.seen : drawnAt(record, spot),
+    )
+    const value = lastTyped.get(cellOf(record, spot))?.value
+    openBox(record, spot)
+    server.session.refusal = oneOf(['forbidden', 'not_found'])
+    await clock.pass(800)
+    server.session.refusal = null
+    count('refused in the box')
+    if (random() < 0.7) type(value)
+  }
   const openRecord = (): void => {
     serial += 1
     const record = `new${String(serial)}`
-    const value = nextValue(record, 'size', null)
-    store.create({ view: VIEW, record }, [{ spot: SPOTS.size, text: value, value }])
-    if (random() < 0.7) {
-      const no = nextValue(record, 'no', null)
-      store.write({ view: VIEW, record, spot: SPOTS.no }, { text: no, value: no })
-    }
+    const value = nextValue(record, 'size', null, `v${String(serial)}`)
+    store.create({ view, record }, [{ spot: SPOTS.size, text: value ?? '', value }])
+    if (random() < 0.7) write(record, 'no', null)
     openedHere = new Set([...openedHere, record])
     count('opened')
+  }
+  const spotOf = ({ field }: { readonly field: string }): SpotName =>
+    SPOT_NAMES.find((name) => SPOTS[name].field === field) ?? 'no'
+  const leaveAll = (isMeant: (cell: string) => boolean): void => {
+    for (const cell of lastTyped.keys()) if (isMeant(cell)) lastTyped.delete(cell)
+    for (const key of typed.keys()) if (isMeant(key)) left.add(key)
   }
   const settleProblem = (): void => {
     const [problem] = store.seen().problems
     if (problem === undefined) return
     const { id, record, trouble, cells } = problem
     count(`problem ${trouble?.asks ?? trouble?.code ?? ''}`)
+    // the buttons are not in the cell: it is left as it was
+    if (box?.record === record) {
+      store.close()
+      box = null
+    }
     if (trouble?.asks !== undefined && random() < 0.6) {
-      for (const { value } of cells) {
-        const one = typed.get(value as string)
+      for (const { spot } of cells) {
         // what is written over is what stands there on the screen now
-        const row = store.seen().rowOf(page.get(record) ?? { ...EMPTY_ROW, id: record }, VIEW.id)
+        const row = store.seen().rowOf({ ...EMPTY_ROW, id: record }, problem.view)
+        const shown = valueAt(row.values, spot)
         // when nothing is, the store compares with what they saw first
-        if (one !== undefined && row.version > 0)
-          one.seen = (valueAt(row.values, SPOTS[one.spot]) ?? null) as string
+        if (row.version > 0 && shown !== undefined)
+          agreed.add(valueOf(cellOf(record, spotOf(spot)), shown as Value))
       }
       store.insist(id)
       return
     }
-    if (trouble?.code === 'server_error' && random() < 0.8) {
+    if (trouble?.asks === undefined && random() < (trouble?.code === 'server_error' ? 0.6 : 0.2)) {
+      count('retry')
       store.retry(id)
       return
     }
-    for (const { value } of cells) {
-      const one = typed.get(value as string)
-      if (one !== undefined) one.dropped = true
+    for (const { value, spot } of cells) {
+      const cell = cellOf(record, spotOf(spot))
+      if (lastTyped.get(cell)?.value === value) lastTyped.delete(cell)
+      // with those that were typed before it
+      for (const key of typed.keys()) if (key.startsWith(`${cell} `)) left.add(key)
     }
-    if (problem.kind === 'create')
-      for (const one of typed.values()) if (one.record === record) one.dropped = true
+    if (problem.kind === 'create') leaveAll((cell) => cell.startsWith(`${record} `))
     store.drop(id)
+  }
+  const changeRights = (): void => {
+    const spot = oneOf(['size', 'day', 'heat', 'material'] as const)
+    if (!server.closed.delete(spot)) server.closed.add(spot)
+    count('rights')
+    store.forgetRead()
+    lookElsewhere()
+  }
+  const changeTable = (): void => {
+    count('other table')
+    if (box !== null) store.close()
+    box = null
+    view = view === VIEW ? OTHER_VIEW : VIEW
+    lookElsewhere()
   }
   const reload = async (): Promise<void> => {
     count('reload')
     if (random() < 0.5) store.flush()
     locks.releaseAll()
     start()
+    shownTurn = 0
     page = new Map()
     box = null
     openedHere = new Set()
@@ -294,41 +401,63 @@ function world(seed: number): {
   }
 
   /** What they saw may have been a value of their own that was refused afterwards: then what was before it. */
-  const hasSeen = (value: string | null, before: string | null): boolean => {
-    const seen = typed.get(value ?? '')?.seen
-    if (seen === undefined) return false
-    return seen === before || hasSeen(seen, before)
-  }
+  const hasSeen = (
+    cell: string,
+    value: Value,
+    before: Value,
+    passed: readonly Value[] = [],
+  ): boolean =>
+    [...intentOf(cell, value).seen].some(
+      (seen) =>
+        seen === before ||
+        (!passed.includes(seen) && hasSeen(cell, seen, before, [...passed, value, seen])),
+    )
 
   const storedText = (): string => storage.getItem(storage.key(0) ?? '') ?? ''
 
   function check(): void {
-    const written = server.commits.filter(({ by }) => by === PERSON)
-    const values = written.map(({ value }) => value)
-    expect(new Set(values).size, 'a value written twice').toBe(values.length)
-    for (const { record, spot, value, before } of written) {
-      const one = typed.get(value ?? '')
-      expect([one?.record, one?.spot], 'the cell it was typed into').toEqual([record, spot])
-      const isOwn = typed.has(before ?? '')
-      if (!isOwn && !hasSeen(value, before))
-        expect.fail(`${String(value)} was written over ${String(before)}, unseen`)
+    expect(wrong).toEqual([])
+    const times = new Map<string, number>()
+    for (const { record, spot, value, before, by } of server.commits) {
+      if (by !== PERSON) continue
+      const cell = cellOf(record, spot)
+      const key = valueOf(cell, value)
+      times.set(key, (times.get(key) ?? 0) + 1)
+      expect(times.get(key), `how often ${key} is written`).toBeLessThanOrEqual(
+        intentOf(cell, value).times,
+      )
+      const isOwn = typed.has(valueOf(cell, before)) || agreed.has(valueOf(cell, before))
+      if (!isOwn && !hasSeen(cell, value, before))
+        expect.fail(`${key} was written over ${String(before)}, unseen`)
     }
-    const { cellAt, halted } = store.seen()
-    for (const [cell, value] of lastTyped) {
-      const one = typed.get(value)
-      if (one === undefined || one.dropped === true || values.includes(value)) continue
-      const drawn = cellAt(one.record, SPOTS[one.spot])
+    const { cellAt, rowOf, halted } = store.seen()
+    for (const [cell, { value, from, stood, isOld }] of lastTyped) {
+      const [record, spot] = cell.split(' ') as [string, SpotName]
+      const isWritten = server.commits
+        .slice(from)
+        .some((one) => one.record === record && one.spot === spot && one.value === value)
+      if (stood || isWritten) continue
+      const last = server.commits.findLast((one) => one.record === record && one.spot === spot)
+      const isOwnThere = last?.by === PERSON && !left.has(valueOf(cell, last.value))
+      if (isOld && !isOwnThere) continue
+      const drawn = cellAt(record, SPOTS[spot])
+      const text = value === null ? '"value":null' : `"${value}"`
       // The answer that somebody else is signed in: nothing is shown, and nothing is gone.
       if (halted === 'person_changed') {
         expect(drawn).toBeUndefined()
-        expect(storedText(), cell).toContain(`"${value}"`)
+        expect(storedText(), cell).toContain(text)
         continue
       }
       // A cell that was open when the page went shows the text it had then; the value before it goes on.
       if (drawn !== undefined && drawn.value === undefined)
-        expect(storedText(), cell).toContain(`"${value}"`)
-      else expect(drawn?.value, `${value} in ${cell} is lost`).toBe(value)
+        expect(storedText(), cell).toContain(text)
+      else expect(drawn?.value, `${String(value)} in ${cell} is lost`).toBe(value)
     }
+    for (const id of server.records.keys())
+      for (const spot of server.closed) {
+        const { values } = rowOf({ ...EMPTY_ROW, id }, view.id)
+        expect(valueAt(values, SPOTS[spot]), `${spot} is closed`).toBeUndefined()
+      }
   }
 
   const step = async (): Promise<void> => {
@@ -347,16 +476,23 @@ function world(seed: number): {
     else if (luck < 0.7) settleProblem()
     else if (luck < 0.74) await reload()
     else if (luck < 0.745) server.remove(oneOf([...server.records.keys()]))
-    else if (luck < 0.755) store.forgetRead()
-    else if (luck < 0.76) {
+    else if (luck < 0.757) changeRights()
+    else if (luck < 0.78) changeTable()
+    else if (luck < 0.79) await refusedInBox()
+    else if (luck < 0.792) {
+      count('all is left')
+      store.dropAll()
+      box = null
+      leaveAll(() => true)
+    } else if (luck < 0.8) {
       weather = 'broken'
       await clock.pass(100_000)
       weather = 'bad'
-    } else if (luck < 0.77) {
+    } else if (luck < 0.81) {
       server.session.person = 'person-2'
       await clock.pass(3000)
       server.session.person = PERSON
-    } else await clock.pass(below(luck < 0.8 ? 40_000 : 700))
+    } else await clock.pass(below(luck < 0.84 ? 40_000 : 700))
     await settled()
     check()
   }
@@ -378,26 +514,31 @@ function world(seed: number): {
     await clock.pass(60_000)
     const { waiting, problems } = store.seen()
     expect([waiting, problems.length]).toEqual([0, 0])
-    readAll()
-    await clock.pass(5000)
-    for (const [record, { fields, isDeleted }] of server.records) {
-      if (isDeleted === true) continue
-      for (const spot of SPOT_NAMES) expect(drawnAt(record, spot)).toBe(fields[spot] ?? null)
+    for (let i = 0; i < 2; i += 1) {
+      changeTable()
+      await clock.pass(5000)
+      for (const [record, { fields, isDeleted }] of server.records) {
+        if (isDeleted === true) continue
+        for (const spot of spots())
+          if (!server.closed.has(spot)) expect(drawnAt(record, spot)).toBe(fields[spot] ?? null)
+      }
+      check()
     }
-    check()
   }
   readAll()
   return { step, finish, counts }
 }
 const EMPTY_ROW: SeenRow = { id: '', version: 0, key: null, closed: [], values: {} }
 
-const RUNS = 250
+/** More of them, from another number on: QUEUE_RUNS=20000 QUEUE_FROM=1000 */
+const RUNS = Number(process.env['QUEUE_RUNS'] ?? 500)
+const FROM = Number(process.env['QUEUE_FROM'] ?? 1)
 const STEPS = 90
 
 describe('whatever happens on the way', () => {
   it('every typed value is written once into its cell, or waits, or is listed', async () => {
     const all: Record<string, number> = {}
-    for (let seed = 1; seed <= RUNS; seed += 1) {
+    for (let seed = FROM; seed < FROM + RUNS; seed += 1) {
       const { step, finish, counts } = world(seed)
       try {
         for (let i = 0; i < STEPS; i += 1) await step()
@@ -412,7 +553,8 @@ describe('whatever happens on the way', () => {
       ...['typed', 'opened', 'lost', '500', 'answer lost', 'reload', 'person changed'],
       ...['problem cell', 'problem beside', 'problem again', 'problem pattern'],
       ...['problem record_gone', 'problem server_error', 'problem left_open'],
+      ...['old value', 'other table', 'rights', 'refused in the box', 'retry', 'all is left'],
     ])
       expect(all[name] ?? 0, name).toBeGreaterThan(5)
-  }, 120_000)
+  }, 1_200_000)
 })
