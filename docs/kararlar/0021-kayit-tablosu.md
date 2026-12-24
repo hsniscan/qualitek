@@ -338,7 +338,7 @@ Her parça kendi dalında biter. "Sıkı": yetki ya da veri; tasarım, tarafsız
 | **6-2 Sütunlar** | "Sütunlar" paneli, "sık satır", `view_preference` ve iki işlevi | 6-1c-1 | Sıkı | Var |
 | 6-3 Hücre ve yeni kayıt | Kendi tasarımıyla | 6-1c-1, 5-4b | Sıkı | |
 | 6-4 Geri alma | Kendi tasarımıyla | 6-3, 5-5 | Sıkı | |
-| 6-5 Toplu düzenleme | Kendi tasarımıyla; bu işin en büyük parçasıdır | 6-4 | Sıkı | |
+| 6-5 Toplu düzenleme | Karar 0027 (Excel'den yapıştırma: 6-5a ile 6-5e); bu işin en büyük parçasıdır | 6-3; 6-4'ü beklemez, yapıştırma kendi geri almasını getirir | Sıkı | |
 | 6-6 Excel'e aktarma | Kendi tasarımıyla; dosya yazan kitaplık kendi karar kaydıyla | 6-1c-2 | Sıkı (`export`) | |
 
 - **İlk tablo paket 1.4.0'ı beklemez** (karar 0022'nin "6-1c 1.4.0'ı bekler" cümlesinin yerini alır). O günkü güncel paketle açılır: bugün 1.3.0, yani "Kök" ve "Kapak" sütunları vardır, VT üst başlığı ve açık gelen NDT yoktur. 1.4.0 gelince deneme projesini betik yeniden kurar.

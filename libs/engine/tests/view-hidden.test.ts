@@ -149,6 +149,14 @@ describe('a hidden field', () => {
     expect(viewOf(withJobView({ where }, closed))).toBeNull()
   })
 
+  // the validator refuses such a role; an old definition may still have one
+  it('that is the number of the records takes with it that there is one to find them by', () => {
+    const answer = shown(withJobView({}, hiding({ job: ['job_no'] })))
+    expect(answer.columns).toEqual(shown(withJobView({ columns: without('job_no') })).columns)
+    expect(JSON.stringify(answer)).not.toMatch(/job_no|keyPlace/)
+    expect(JSON.stringify(shown(BASE))).toMatch(/"key":true,"keyPlace":0/)
+  })
+
   it('that no list names leaves the answer as it is', () => {
     const whole = shown(BASE)
     expect(shown(withJobView({}, hiding({ job: ['job_seq'] })))).toEqual(whole)

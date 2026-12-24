@@ -1,6 +1,6 @@
 # 0027: Excel'den yapıştırma
 
-Durum: **taslak** (24 Aralık 2026). İlk tarafsız denetim dört engel buldu; bu metin onlara göre düzeltildi (sondaki tablo). Resimlerin onayı ve proje sahibinin beş cevabı bekleniyor. Yalnız 6-5a'nın ekransız yarısı (panoyu okuyan işlevler) yazıldı. İş 6, parça 6-5 (`docs/05`, karar 0021 "Parçalar").
+Durum: **kabul edildi** (24 Aralık 2026). İlk tarafsız denetim dört engel buldu; bu metin onlara göre düzeltildi (sondaki tablo). Proje sahibi taslak resimleri onayladı ve soruları cevapladı ("Proje sahibinin cevapları"). 6-5a yazıldı: panoyu okuyan işlevler, sorular ve önizleme; henüz hiçbir şey yazmaz. İş 6, parça 6-5 (`docs/05`, karar 0021 "Parçalar").
 
 ## Bağlam
 
@@ -54,7 +54,7 @@ Kaynağı **kopyalanan numara** buldurur (weld log'da Isometric, Spool, Weld no)
 - **Spool'u boş satır, programda spool'lu bir kaynakla karışıyorsa** (ISO-1012 / W02 kopyalanmış, programda ISO-1012 / SP-01 / W02 var) gruplanıp sorulur: "Programdakine yaz", "Ayrı kaynak olarak aç", "Yazma". Birden çok kaynakla karışıyorsa yalnız "Yazma" vardır: "Spool sütununu doldurun." Spool'suz tam eşi olsa da, spool'lu bir benzeri varken sorulur.
 - **Benzer yazım** da gruplanır: "Excel'de W1, programda W01 yazılı 40 satır: aynı kaynaklar mı?"
 - "Yaz"a basılınca yeni satırlar için arama **bir kez daha** yapılır; cevabı değişen satır yazılmaz, önizlemeye döner. Tam aynı numarayı ayrıca veri tabanı engeller (`key_taken`). Kimlikler önizlemede üretilir, yeniden denemede değişmez.
-- **Tamir satırına benzeyen numara.** Var olan ya da kopyalanan bir numaranın rakamla başlamayan devamı (`W04` varken `W04R1`, `W04-R1`) sayılır ve sorulur: "Yazma" (seçili gelir) ya da "Olağan kaynak olarak yaz: adet ve inch-dia artar" (soru 5).
+- **Tamir satırına benzeyen numara.** Var olan ya da kopyalanan bir numaranın rakamla başlamayan devamı (`W04` varken `W04R1`, `W04-R1`) yazılır: ayrı kaynak gibi eklenir, adede ve inch-dia'ya katılır (cevap 4). Yine bir kez sorulur, çünkü sonek tamir olmayabilir; **seçili gelen cevap yazmaktır,** öteki "Bu satırları yazma"dır. Önizleme kaç böyle satır olduğunu ve sayıya katıldığını söyler. 6-5a'nın önizlemesi yalnız kopyalananın içindekileri sayar ve sormaz; soru ve programdaki numaralar 6-5c'dedir.
 
 ### 4. İzin: satır gönderilmeden ayrılır
 
@@ -121,19 +121,20 @@ Yalnız `1` görülen sütun ile kesir görülen sütun ayrı sorulur; birinin c
 - `1.250`: tek ayraç ve ardından tam üç basamak varsa sütun başına bir kez sorulur; üç basamak tutan sütunda ve dilin kendi ayracında da (tek hücreye yazma karar 0024'teki gibi kalır). Sütunun öteki hücreleri ayracı belli ediyorsa (`0.250`, `7.11`, `1.234,5`) o cevap seçili gelir, yine sorulur; iki ayraç da ondalık kullanılmışsa sorulmaz, belirsiz hücre sorunludur. `1.250` ile `1,250` aynı cevapla ayrı sayılar olur: bir sütunda ikisi de varsa soru ikisini de gösterir, ayrı sütunlardaysa ayrı sorulur.
 - `-`, `N/A`, `NA`, `NR`: böyle hücre varsa "boş mu demek?" diye sorulur, metin sütununda da.
 - Formül hatası (`#N/A`, `#YOK`, `#REF!`, `#BAŞV!` ve ötekiler), yalnız `#`'ten oluşan hücre ve üslü yazılmış sayı (`1,23457E+11`) metin sütununda da sorunludur: "Excel'de sütun dar, genişletip yeniden kopyalayın."
-- **Excel'de boş olan hücre programdaki değeri silmez** (soru 1). Silmek için Delete vardır.
+- **Excel'de boş olan hücre programdaki değeri silmez** (cevap 1). Silmek için Delete vardır.
 
 ### 7. Bağ hücreleri
 
 - Metinler alan başına yinelenenler atılarak `resolve` ile en çok 1.000'lik isteklerle aranır. Kaynakçının dört sırası dört ayrı sütundur, tek `set` içinde yazılır; kopyalanmayan sıraya dokunulmaz. Bir hücrede iki kaynakçı (`K-014/K-022`) bölünmez, sorunludur.
 - **Önizleme bulunan kaydın bugünkü numarasını yazar,** kopyalanan metni değil. Eski numarayla bulunduysa hücre işaretlenir ve sayılır: "Excel'de K-007, bugün K-014" (Y3).
-- **Aynı yanlış bir kez düzeltilir.** Sorunlar (sütun, metin, neden) ile gruplanır: "K-14, 3 hücre". Kişi doğrusunu yazar, listeden seçer ya da "Bu satırları yazma" der. Tanınmayan seçenek (`Butt`, ya da flanş için `FL`) da böyledir.
+- **Aynı yanlış bir kez düzeltilir.** Sorunlar (sütun, metin, neden) ile gruplanır: "K-14, 3 hücre". Kişi doğrusunu yazar, listeden seçer ya da "Bu satırları yazma" der. Tanınmayan seçenek (`Butt`) da böyledir.
+- **Kaynak olmayan bağlantı (flanş, dişli) girmez** (cevap 4). Ayrı bir kural gerekmez: `FL` gibi bir tip Weld type listesinde yoktur ve o alan zorunludur, bu yüzden satır yeni kaynak olamaz. Kişi bu tipi listedeki başka bir seçenekle eşlemezse satırları yazılmaz, sayısı söylenir.
 - Birden çok kayıt uyarsa (iki firmanın WPS-01'i) aynı metin ve aynı firma için bir kez seçilir (62. karar).
-- **Yapıştırırken açılabilen bağ, yalnız numaranın parçası olan bağdır** (ölçüt tanımdan çıkar): izometri ve spool uyar, kaynakçı ve WPS uymaz. 6-5d'ye kadar hiçbiri açılmaz: "Numaraları kopyala" ile alınıp Isometrics ve Spool list tablolarına yapıştırılır. 6-5d'de liste tek onayla, zorunlu alanları sorularak, kendi işlemiyle açılır (soru 2).
+- **Yapıştırırken açılabilen bağ, yalnız numaranın parçası olan bağdır** (ölçüt tanımdan çıkar): izometri ve spool uyar, kaynakçı ve WPS uymaz. 6-5d'ye kadar hiçbiri açılmaz: "Numaraları kopyala" ile alınıp Isometrics ve Spool list tablolarına yapıştırılır. 6-5d'de liste tek onayla, zorunlu alanları sorularak, kendi işlemiyle açılır (cevap 2).
 
 ### 8. Önizleme
 
-**Birden çok hücrelik her yapıştırma önce önizlenir.** Proje sahibine sorulmaz, bilgi verilir: hemen yazan bir yol güvenli değildir.
+**Birden çok hücrelik her yapıştırma önce önizlenir** (cevap 5): hemen yazan bir yol güvenli değildir.
 
 - Üstte sayılar: yeni, değişecek, aynı, dolu olup değişecek hücre, yazılmayacak satır, sorunlu hücre. Altında kopyalanan satırlar, durumlarıyla (Yeni, Değişecek, Aynı, Yazılmaz). İlk sütunun adı **"Kopyalanan satır"**dır: Excel'in kendi satır numarası panoda yoktur. Altta gruplanmış sorunlar.
 - **Dolu hücrenin üstüne yazılır ama gizlenmez:** eski değer üstü çizili durur, "Yalnız boş hücreleri doldur" hepsini korur.
@@ -157,7 +158,7 @@ Yalnız `1` görülen sütun ile kesir görülen sütun ayrı sorulur; birinin c
 
 Boş hücre, aynı kalan hücre ve var olan kaynağın numarası gönderilmez; gerçek parçada sığan satır çoğu kez daha çoktur.
 
-- **Öneri: sınır durur, ekran dürüst söyler.** 20.000'i yükseltmek seçilmedi: 1.000 yeni kaynak 19 değerle yüklü makinede 3,1 ile 6,4 sn sürdü, hedef 3 sn'dir ve her değer geçmişe ayrı satır yazar. Kaynakçıyı bir değer saymak da yetmez (Firma ile 21 değer, 952 satır) ve sayacı her rotada değiştirirdi. 6-5c boş makinede ölçer; 3 sn tutuyorsa sınır 25.000'e çıkarılır ve bu blok 1.000 satıra ulaşır.
+- **Sınır durur, ekran dürüst söyler** (cevap 6). 20.000'i yükseltmek seçilmedi: 1.000 yeni kaynak 19 değerle yüklü makinede 3,1 ile 6,4 sn sürdü, hedef 3 sn'dir ve her değer geçmişe ayrı satır yazar. Kaynakçıyı bir değer saymak da yetmez (Firma ile 21 değer, 952 satır) ve sayacı her rotada değiştirirdi. 6-5c boş makinede ölçer; 3 sn tutuyorsa sınır 25.000'e çıkarılır ve bu blok 1.000 satıra ulaşır.
 - 1.000'den çok satır hemen söylenir. Değer ve gövde boyu önizleme kurulunca, gidecek istekten sayılır (`sizeOf` web girişine eklenir): "Bu genişlikte ilk 810 satır sığıyor. Excel'de ilk 810 satırı kopyalayın, kalanını sonra yapıştırın." Hiçbir şey yazılmaz. 11.659 satırlık dosya yaklaşık 15 ile 30 yapıştırmadır.
 - **Sıra.** Yapıştırma kuyrukta **kendi birimidir**, kayıt başına bekleyen yazma değildir: önündeki hücreler biter, tek başına gider. Karar 0024'ün "kayıt başına bir yazma ve ortak istek kimliği" notu değişir; o yolda çakışan satır kendiliğinden yinelenirdi. Bağlantı yoksa önizleme açılmaz ve nedeni söylenir. Yazarken "Yazılıyor" görünür.
 - **Kopma.** İstek ve `requestId` gönderilmeden önce sekme deposuna yazılır (sığmazsa bellekte durur: "Bitene kadar sayfayı kapatmayın"). Cevap gelmezse aynı istek aynı kimlikle yinelenir; sunucu ikinci kez yazmaz. Beş hatadan sonra durulur: "**Yazılıp yazılmadığı bilinmiyor.** Yeniden dene."
@@ -178,36 +179,53 @@ Yazma bitince tablonun üstünde şerit durur: "32 kaynak yazıldı: 29 yeni, 3 
 | No | Ne |
 | --- | --- |
 | Y1 | `POST /records/:type/match`: numara parçaları **metin** olarak, en çok 1.000 satır, `columns`, gövde 256 KiB. Bağı kendi içinde ve **yalnız okuma izniyle** çözer (`resolve` yazma izni ister). Satır başına bir cevap: `record` (liste biçiminde, `can` ve `version` ile), `old`, `many`, `missing` (hangi parçanın bulunamadığı ve bulunan bağların kimlikleriyle). Hepsinde `near`: §3'e göre karışabilen kayıtlar, en çok beşi, nedeniyle (yazım ya da boş parça) |
-| Y2 | `viewDefinition` sütununda `key: true` ve `optional`, yazma hakkına bağlı olmadan. Numara alanı gizlenemediği için yeni bir şey söylemez |
+| Y2 (var) | `viewDefinition` sütununda `key: true`, `keyPlace` (numaranın kaçıncı parçası) ve `optional`, yazma hakkına bağlı olmadan. Numaranın bir parçası tablonun sütunu değilse hiçbiri söylenmez: eksik numarayla kaynak aranmaz. Numara alanı gizlenemediği için yeni bir şey söylemez |
 | Y3 | `resolve` cevabına bulunan kaydın bugünkü adı ve eski numarayla bulunduysa `old: true` |
 
 `match` yalnız görünen kaydı arar, görünmeyen `missing`'dir ve `near` içinde sayılmaz. Satırı `readRecords` okur, numarayı `buildKey` kurar, eski numara `toldKeys`'ten geçer; `key_history` tutmayan türde eski numara sorulmaz. Göç, yeni yetki, şema ve paket değişikliği yoktur.
 
-**Kod düzeni.** `apps/web/src/grid/paste/`: `clipboard.ts`, `headings.ts`, `doubts.ts` (bir kez sorulanlar), `paste-plan.ts` (saf: satır durumu, sayılar, gidecek istek), `PasteMapping.tsx`, `PastePreview.tsx`, `PasteResult.tsx`, `messages-paste.ts` (ilk açılışta yüklenmez). Gönderme `write-store.ts` içindedir. Hiçbiri tür ya da alan adı bilmez.
+**Kod düzeni.** `apps/web/src/grid/paste/`. Okuyan işlevler `clipboard.ts`, `headings.ts`, `mapping.ts`, `doubts.ts`, `read-block.ts`; ekranın saf yarısı `targets.ts` (görünümden sütunlar), `sheet.ts` (bir yapıştırmanın hali), `questions.ts` (sayfadaki sorular), `summary.ts` (sayılar ve sorun grupları), `memory.ts` (önceki parça), `problem-text.ts` (kod başına cümle); ekran `PasteDialog.tsx`, `PasteBox.tsx`, `PasteMapping.tsx`, `PasteQuestions.tsx`, `PastePreview.tsx`, `PreviewRows.tsx`; metinler `messages-paste.ts`. Düğmeyi `modules/use-paste.tsx` bağlar; ilk açılışa yalnız `can-paste.ts` girer. 6-5b `paste-plan.ts` (saf: satır durumu, gidecek istek) ve `PasteResult.tsx` ekler. Gönderme `write-store.ts` içindedir. Hiçbiri tür ya da alan adı bilmez.
 
-## Proje sahibine sorular
+### 12. 6-5a'nın ekranı: notlar
 
-1. **Excel'de boş duran bir hücre, programda dolu olan hücreyi silsin mi?** Öneri: silmesin. Dolu Excel hücresi üstüne yazsın, eskisi önizlemede görünsün.
-2. **Weld log'da geçen ama programda olmayan izometri ve spool'lar, listeyi görüp tek onay verince açılsın mı?** Öneri: evet, ama ilk sürümde değil. O güne kadar önce izometri ve spool listelerini yapıştırırsınız. Kaynakçı ve WPS hiç açılmasın.
-3. **Taşeronun kalite sorumlusu yapıştırarak yeni kaynak açabilsin mi?** Bugün yalnız kendi firmasının var olan kaynaklarını doldurabiliyor. Öneri: böyle kalsın, kaynağı ana firma açsın. İsteyen projede "Roller" ekranından izin verilir.
-4. **Bir seferde 20 sütunla yaklaşık 800, bütün sütunlarla yaklaşık 400 satır yeter mi?** Program kaç satır sığdığını kendisi söyler. 11.659 satırlık bir dosya 15 ile 30 yapıştırma eder. Öneri: yeter; daha büyüğü sonra gelecek dosya yükleme ile yapılır.
-5. **Excel'inizdeki tamir satırları (W04R1) ve kaynak olmayan bağlantılar (flanş, dişli) weld log'a girsin mi?** Öneri: şimdilik ikisi de girmesin, yoksa kaynak sayısı ve inch-dia şişer. Program tamir satırına benzeyenleri ayırıp sorar; tamir satırlarının kendi yeri sonra gelecek.
+- **Üç adım, tek pencere:** "Buraya Ctrl+V" kutusu, sorular, önizleme. Taslak resimde önizleme tablonun yerini alıyordu; burada sayfanın üstünü kaplayan penceredir. İçeriği aynıdır, arkadaki tablo yerinde kalır (kaydırma, etkin hücre), klavye pencerede kalır.
+- **Pencere sunucuya hiç gitmez.** Bu yüzden "Yeni" ve "Değişecek" yazmaz: satırların programdakilerle karşılaştırılmadığını, hangi sütunların programda aranmadığını ve hiçbir şey yazılmadığını söyler. "Yaz" düğmesi yoktur. Birden çok kez kopyalanmış aynı satır da söylenmez, çünkü yineleme bulunan kayda göre aranır (§2).
+- **"Bu sütunu yazma" denen soru sayfada kalır** ve cevabı değiştirilebilir. Ok tuşuyla seçenekler arasında gezen kişinin elinin altından kaybolmaz.
+- **Seçili gelen cevap,** kişi "Önizlemeyi göster"e basınca cevaptır; o basıştan sonra ortaya çıkan soru açık kalır ve sayfa yeniden gösterilir.
+- **Sorunlar sütun ve nedene göre gruplanır,** altında en çok dört metin yazar; metin metin gruplama (§7) düzeltmeyle birlikte 6-5b'de gelir.
+- **Tek hücre ve birleşik tek hücre** bu parçada okunmaz, numara sütunlarıyla kopyalanması istenir. Etkin hücreye yazma ve tabloda gezerken Ctrl+V 6-5b'dedir.
+- **Bugünün tarihi** bu parçada bilgisayarındır; iki basamaklı yılı tamamlar ve "bugünden sonra" der. Projenin günü, hücreye yazmanın getirdiği saat dilimiyle bağlanır.
+- `#NV`, `#GETTING_DATA` formül hatasıdır; `N.A.` da "boş mu demek?" diye sorulur.
+- **Ölçüm** (gerçek Chrome, 800 satır, 20 sütun): Ctrl+V'den eşleme sayfasına 0,13 sn, "Önizlemeyi göster"den ilk resme 0,06 sn. 1.000 satır, 100 sütunda eşleme sayfası 0,35 sn. Önizleme yalnız görünen satırları çizer.
+- **Chrome'un kendi pano yazımı** satır sonlarını Windows'ta `\r\n` yapar, hücre içindekini de. Tarayıcıdan kopyalanan (Google Sheets) çok satırlı hücre bu yüzden okunmayabilir; Excel'in panosunu tarayıcı yazmaz. Gerçek Excel'le ilk bakılacak yer budur.
+
+## Proje sahibinin cevapları
+
+24 Aralık 2026'da verildi (`docs/acik-kararlar.md`, 118 ile 124).
+
+1. **Excel'de boş duran hücre programdaki değeri silmez.** Dolu Excel hücresi üstüne yazar, eskisi önizlemede görünür.
+2. **Weld log'da geçen ama programda olmayan izometri ve spool'lar, liste görülüp tek onay verilince açılır, ama sonraki sürümde (6-5d).** O güne kadar önce izometri ve spool listeleri yapıştırılır. Kaynakçı ve WPS yapıştırmadan hiç açılmaz.
+3. **Yeni kaynağı ana firma açar.** Taşeronun kalite sorumlusu yapıştırarak yalnız kendi firmasının var olan kaynaklarını doldurur. İsteyen projede "Roller" ekranından izin verilir.
+4. **Tamir satırları (W04R1) girer:** ayrı kaynak gibi eklenir, adede ve inch-dia'ya katılır. Flanş ve dişli gibi kaynak olmayan bağlantılar girmez. (Öneri ikisinin de girmemesiydi.)
+5. **Her yapıştırma önce önizlenir,** hemen yazan bir yol yoktur.
+6. **Bir seferde 20 sütunla yaklaşık 800, bütün sütunlarla yaklaşık 400 satır yeter.** Program kaç satır sığdığını kendisi söyler; daha büyüğü sonra gelecek dosya yükleme ile yapılır.
+7. **NDT Request date ve Test release date'e ileri tarih yazılırsa uyarılmaz.** İkisi planlanan tarihtir; paketteki işaretleri (`happened`) değişmez.
 
 ## Parçalar
 
 | Parça | Görünen sonuç | İçerik | Beklediği | Denetim |
 | --- | --- | --- | --- | --- |
-| **6-5a Oku ve göster** | Kişi kendi Excel'ini yapıştırır, nasıl okunduğunu görür. **Hiçbir şey yazmaz**, "Yaz" yerine bunu söyler | Pano, eşleme, biçim soruları (tarih, yüzde, sayı, `-`, boş Spool), okunan değerler ve sorunlar; sunucuda yalnız Y2 | 6-3b-1 | Olağan; yanlış okuma bozma testiyle, Y2 sıkı |
+| **6-5a Oku ve göster** (yazıldı) | Kişi kendi Excel'ini yapıştırır, nasıl okunduğunu görür. **Hiçbir şey yazmaz**, "Yaz" yerine bunu söyler | Pano, eşleme, biçim soruları (tarih, yüzde, sayı, `-`, boş Spool), okunan değerler ve sorunlar; sunucuda yalnız Y2 | 6-3b-1 | Olağan; yanlış okuma bozma testiyle, Y2 sıkı |
 | **6-5b Var olan kaynaklar** | Boş hücreler dolar, tek düğmeyle geri alınır | Y1, Y3, tek hücre, satır durumları, karışabilen numara, izin, yazma, kopma, geri alma. Bulunamayan listelenir | 6-5a, 6-3c'nin bağ hücreleri | **Sıkı** |
 | **6-5c Yeni kaynaklar** | Weld log bununla dolar; 6-5b'nin hemen ardından | §3'ün beş koşulu, Firma, tamire benzeyen numara, hız ölçümü | 6-5b; 6-3d'yi beklemez | **Sıkı** |
-| Sonra: 6-5d | Olmayan izometri ve spool tek onayla açılır | §7 | 6-5c, soru 2 | Sıkı |
+| Sonra: 6-5d | Olmayan izometri ve spool tek onayla açılır | §7 | 6-5c | Sıkı |
 | Sonra: 6-5e | Aralık seçimi, Ctrl+C, doldurma, **yerine göre yapıştırma**, toplu atama, bul ve değiştir | Kendi tasarımı ve denetimiyle | 6-5b, 6-4 | Sıkı |
 
 ## Kabul ölçütleri
 
 - [ ] (a) Gerçek Excel (Türkçe ve İngilizce), LibreOffice ve Google Sheets'ten kopyalanmış uydurma örnekler okunur: çok satırlı hücre, `6"`, yan yana `"`, birleşik hücre, `####`, formül hataları. Rastgele bloklar ya aynı hücrelerle okunur ya hiç okunmaz.
-- [ ] (a) Tarih ve yüzde tablolarının her satırı, dört ayraçla. Hiçbir tahmin edilmiş yıl ya da gün önizlemeye değer olarak çıkmaz. Y2 için `view-hidden.test.ts` ve hazır rollerin tablosu.
-- [ ] (a) Numara sütunu olmayan blok iletiyi alır. Yinelenen başlık seçilmemiş, başlıksız blok ilk değerlerle gelir.
+- [x] (a) Tarih ve yüzde tablolarının her satırı, dört ayraçla. Hiçbir tahmin edilmiş yıl ya da gün önizlemeye değer olarak çıkmaz. Y2 için `view-hidden.test.ts` ve hazır rollerin tablosu.
+- [x] (a) Numara sütunu olmayan blok iletiyi alır. Yinelenen başlık seçilmemiş, başlıksız blok ilk değerlerle gelir.
 - [ ] (b) Sırası karıştırılmış, süzgeçli ve arada boş satırlı tabloda her değer kendi kaynağına yazılır (rastgele dünyalar). Hiçbir var olan numara değişmez.
 - [ ] (b) Hatalı ve kilitli hücre yazılmaz, sayılır; satırın ötekileri yazılır. Aynı kaydı bulan iki satır isteği düşürmez.
 - [ ] (b) Taşeron kalite, içinde bulunamayan numaralar olan bloğu yapıştırır: bulunanlar yazılır, istek 403 almaz.
@@ -244,15 +262,15 @@ Yazma bitince tablonun üstünde şerit durur: "32 kaynak yazıldı: 29 yeni, 3 
 - Excel'in yuvarlayarak gösterdiği sayı yuvarlanmış gelir; bütün sütunu DN ya da mm olan ama başlığı bunu söylemeyen çap da geçerli görünür. Çapa üst sınır pakette ayrı iştir (`docs/bekleme-listesi.md`).
 - Karışabilecek kaynak kişiye **görünmüyorsa** sorulamaz, çünkü varlığını söylemek sızıntı olurdu. Hazır rollerde kaynak açabilenler bütün firmaları görür. "Yaz"daki ikinci arama ile yazma arasında başka birinin farklı spool ile açtığı benzer kaynak da yakalanmaz.
 - Üstten alınan spool yanlış olabilir (süzülmüş listeden kopyalama); önizlemede işaretli durur, kişi bakar.
-- Tamir satırları 6c'ye kadar aslına bağlanamaz. Sonekler tanımda olmadığı için tamir olmayan `W04A` da sorulur.
+- Tamir satırları ayrı kaynak gibi girer, 6c'ye kadar aslına bağlanamaz. Sonekler tanımda olmadığı için tamir olmayan `W04A` da sorulur.
 - Eşleme ve cevaplar sekme kapanınca unutulur. İki satırlı başlığın üst satırı ("Root", "Material") yalnız yanlış gruba eşlemeyi önler, sütunu bulmakta kullanılmaz; altında yinelenen ad seçilmemiş gelir.
 - **Yalnız `\n` ile biten panoda** kapanmamış tırnaklı iki hücre (`"x` ve altında `6"`), aynı blokta gerçekten çok satırlı bir hücre de varsa, tek hücre gibi okunabilir ve blok kayabilir. Tırnağı bol 15.000 uydurma blokta 141 kez oldu; satırları `\r\n` ile biten aynı bloklarda hiç olmadı. Aynı panoda, tek sütunlu ve çok satırlı hücresi olan doğru blok da okunmaz.
-- **Gerçek programlarda denenmedi:** Excel'in, LibreOffice'in ve Google Sheets'in satır sonları (hücre içinde de `\r\n` koyan program varsa çok satırlı hücresi reddedilir), tarayıcının satır sonlarını değiştirip değiştirmediği, 300 bütün satır kopyalanınca boş sütunların panoya gelip gelmediği. 6-5a'nın ekranı gelince bakılır.
+- **Gerçek programlarda denenmedi:** Excel'in, LibreOffice'in ve Google Sheets'in satır sonları (hücre içinde de `\r\n` koyan program varsa çok satırlı hücresi reddedilir), tarayıcının satır sonlarını değiştirip değiştirmediği, 300 bütün satır kopyalanınca boş sütunların panoya gelip gelmediği. 6-5a'nın ekranıyla proje sahibi dener.
 - Kaynakçının firma numarasıyla (`014`) aranması karar 0025'in sonraki sürümünü bekler.
 
-## Bu karar onaylanınca güncellenecekler
+## Öteki belgeler
 
-Karar 0019 (bölme cümlesi; rota tablosuna `match`, `resolve` cevabı), 0021 (Parçalar: 6-5 artık 6-4'ü beklemez) ile iki özet, 0024 (§8 ve "6-3d ve 6-5 için yer"), `docs/05` İş 6, `docs/acik-kararlar.md` (beş soru), `docs/bekleme-listesi.md`, `CLAUDE.md`.
+Bu kararla güncellendi: karar 0019 (bölme cümlesi), 0021 (Parçalar: 6-5 artık 6-4'ü beklemez), 0024 (§8), `docs/05` İş 6, `docs/acik-kararlar.md` (118 ile 124), `CLAUDE.md`. 6-5b ile güncellenecek: karar 0019'un rota tablosu (`match`, `resolve` cevabı) ve özeti, 0024'ün "6-3d ve 6-5 için yer" bölümü.
 
 ## Denetimden sonra değişenler
 

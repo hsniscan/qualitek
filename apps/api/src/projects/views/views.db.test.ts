@@ -121,6 +121,16 @@ describe('a table', () => {
       ...['rt.group_rate', 'rt.result', 'rt.defect', 'rt.defect_length_mm', 'rt.defect_type'],
       ...['rt.film_no', 'rt.group_rule', 'rt.report', 'rt.report_date', 'rt.request'],
     ])
+    // what a pasted row is found by, as the page reads it (decision 0027, section 11)
+    expect(
+      columns.flatMap(({ path, key, keyPlace, optional }) =>
+        key === undefined ? [] : [[path, keyPlace, optional]],
+      ),
+    ).toEqual([
+      ['iso', 0, undefined],
+      ['spool', 1, true],
+      ['weld_no', 2, undefined],
+    ])
     // the id is made from what the filter says, and that is the same after the database
     expect(saved.map(({ id }) => id)).toEqual(['f_e4d63d75c578', 'f_2165ad0992fa'])
   })

@@ -142,3 +142,10 @@
     height: 44px;
   }
 }
+
+/* A worksheet is not copied from on a phone (decision 0027, section 1). */
+@media (width < 700px), (pointer: coarse) and (height < 500px) {
+  .grid-paste {
+    display: none;
+  }
+}

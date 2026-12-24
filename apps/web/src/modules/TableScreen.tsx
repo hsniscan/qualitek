@@ -13,6 +13,7 @@ import { filterFields } from './kept-query.ts'
 import { useAddRecord } from './use-add-record.tsx'
 import { useArrangement } from './use-arrangement.ts'
 import { useKeptQuery } from './use-kept-query.ts'
+import { usePaste } from './use-paste.tsx'
 import { useTable, type LoadedTable, type TableClients, type TableOwner } from './use-table.ts'
 
 export interface TableScreenProps {
@@ -77,6 +78,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   const { records, views } = clients
   const kept = useArrangement(views, { projectId, person, view, onOtherPerson })
   const adding = useAddRecord({ t, locale, records, projectId, person, view }, onAdded)
+  const pasting = usePaste({ t, locale, projectId, person, view })
   return (
     <>
       <WaitsNote {...{ t, locale, view }} canAdd={adding !== null} />
@@ -101,9 +103,20 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
             ask={reader.options}
           />
         }
-        {...(adding === null ? {} : { actions: adding.action, start: adding.start })}
+        {...(adding === null && pasting.action === null
+          ? {}
+          : {
+              actions: (
+                <>
+                  {pasting.action}
+                  {adding?.action}
+                </>
+              ),
+            })}
+        {...(adding === null ? {} : { start: adding.start })}
       />
       {adding?.window}
+      {pasting.window}
     </>
   )
 }

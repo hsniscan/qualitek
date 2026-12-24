@@ -61,6 +61,15 @@ const columnSchema = z.object({
   /** What an empty cell says ("All"). */
   emptyLabel: z.optional(labelSchema),
   frozen: z.optional(z.boolean()),
+  /**
+   * A part of the number people know the record by, whoever writes it: what is pasted finds its row by it
+   * (decision 0027, section 11). Either every part is a column, or none is said to be one.
+   */
+  key: z.optional(z.literal(true)),
+  /** With `key`: which part, from 0. */
+  keyPlace: z.optional(z.number()),
+  /** With `key`: a record may be without it. */
+  optional: z.optional(z.literal(true)),
   sort: z.optional(z.boolean()),
   filter: z.optional(z.boolean()),
   /** Its cells are empty in every row, because this part of the program does not work yet. */

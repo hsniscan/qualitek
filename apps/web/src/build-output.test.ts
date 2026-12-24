@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { build, type Rolldown } from 'vite'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { pasteTr } from './grid/paste/messages-paste.ts'
 import { writeTr } from './grid/write/messages-write.ts'
 import { messages } from './messages.ts'
 
@@ -52,6 +53,16 @@ describe('production build', () => {
     )
     expect(first.length).toBeGreaterThan(0)
     for (const name of first) expect(text(name), name).not.toContain(writeTr.dash_is_not_empty)
+    // nor what reads a worksheet (decision 0027), with its styles
+    const all = named(/\.js$/).map(text).join('\n')
+    expect(all).toContain(pasteTr.box_steps)
+    for (const name of first) expect(text(name), name).not.toContain(pasteTr.box_steps)
+    const sheets = [...text('index.html').matchAll(/href="\/([^"]+\.css)"/g)].map(
+      (match) => match[1] ?? '',
+    )
+    expect(sheets.length).toBeGreaterThan(0)
+    expect(styles()).toContain('.paste-mapping')
+    for (const name of sheets) expect(text(name), name).not.toContain('.paste-mapping')
   })
 
   it('shows the system font until Manrope arrives', () => {

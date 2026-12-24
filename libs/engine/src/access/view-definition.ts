@@ -37,6 +37,15 @@ export interface ViewColumn {
   /** What an empty cell says ('All'). */
   readonly emptyLabel?: Label
   readonly frozen?: true
+  /**
+   * A part of the number people know the record by, whether this person writes it or not: rows that are pasted are
+   * found by it (decision 0027 §2, §11). Every part is a column, or no column says this.
+   */
+  readonly key?: true
+  /** With `key`: which part, from 0. */
+  readonly keyPlace?: number
+  /** With `key`: a record may be without it. */
+  readonly optional?: true
   readonly sort?: true
   readonly filter?: true
   /** The part of the program its value waits for: the cells are empty and say nothing. */
@@ -77,7 +86,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 7
+export const ANSWER_FORM = 8
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -128,7 +137,18 @@ function canFilter(person: Person, path: string): boolean {
   return permitsAt(person, last.type, steps.length - 1).some(({ reach }) => reach === 'all')
 }
 
+/**
+ * Whether the person sees every part of the number among these columns. A record that is looked for by some of its parts
+ * is another one (decision 0027 §2); a part that is closed is told by nothing, as is one the view leaves out.
+ */
+function hasWholeNumber(seen: readonly TableColumn[]): boolean {
+  const parts = seen.flatMap(({ inNumber }) => inNumber ?? [])
+  return parts.length > 0 && new Set(parts.map(({ place }) => place)).size === parts[0]?.of
+}
+
 interface How {
+  /** Its part of the number is told. */
+  readonly isNumbered: boolean
   /** Another column reads the same place. */
   readonly sharesPlace: boolean
   /** The rows are filtered and sorted by it. */
@@ -138,9 +158,9 @@ interface How {
 function shownColumn(
   person: Person,
   column: TableColumn,
-  { sharesPlace, isAsked }: How,
+  { isNumbered, sharesPlace, isAsked }: How,
 ): ViewColumn {
-  const { path, top, type, unit, list, summary, emptyLabel, frozen, needs } = column
+  const { path, top, type, unit, list, summary, emptyLabel, frozen, needs, inNumber } = column
   const later = firstMissing([needs], person.runs)
   const mayAsk = isAsked && later === null
   const asked = mayAsk && canAsk(person, path)
@@ -156,6 +176,8 @@ function shownColumn(
     ...(summary === null ? {} : { summary }),
     ...(emptyLabel === null ? {} : { emptyLabel }),
     ...(frozen ? { frozen } : {}),
+    ...(isNumbered && inNumber !== null ? { key: true, keyPlace: inNumber.place } : {}),
+    ...(isNumbered && inNumber?.optional === true ? { optional: true } : {}),
     ...(asked && !UNSORTED.includes(type) ? { sort: true } : {}),
     ...(mayAsk && !UNFILTERED.includes(type) && canFilter(person, path) ? { filter: true } : {}),
     ...(later === null ? {} : { later }),
@@ -170,9 +192,10 @@ function shownColumns(
   isAsked = true,
 ): readonly ViewColumn[] {
   const seen = all.filter((column) => isColumnShown(person, column))
+  const isNumbered = hasWholeNumber(seen)
   return seen.map((column) => {
     const same = seen.filter(({ place }) => place !== null && place === column.place)
-    return shownColumn(person, column, { sharesPlace: same.length > 1, isAsked })
+    return shownColumn(person, column, { isNumbered, sharesPlace: same.length > 1, isAsked })
   })
 }
 

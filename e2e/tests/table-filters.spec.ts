@@ -37,6 +37,8 @@ const expectNumber = (page: Page, row: number, no: string): Promise<void> =>
 const count = (page: Page, n: number): Promise<void> =>
   expect(page.locator('main .grid-count')).toHaveText(`${String(n)} kayıt`)
 const search = (page: Page): Locator => page.getByRole('textbox', { name: 'Numarayla ara' })
+/** The filters these tests press stand in the row; with less room they go behind "Diğer süzgeçler". */
+const WIDE = { viewport: { width: 1640, height: 900 } }
 const heading = (page: Page, name: string): Locator =>
   page.getByRole('columnheader', { name, exact: true })
 
@@ -44,8 +46,8 @@ test('what is asked of the weld log holds at once, stays with the page, and is n
   visitor,
   installation,
 }) => {
-  const owner = await visitor({ viewport: { width: 1440, height: 900 } })
-  const guest = await visitor({ viewport: { width: 1440, height: 900 } })
+  const owner = await visitor(WIDE)
+  const guest = await visitor(WIDE)
   const [ada, can, eda] = [person('Ada Örnek'), person('Can Deneme'), person('Eda Sonraki')]
   await register(owner, ada)
   await register(guest, can)
@@ -200,7 +202,7 @@ test('what is typed is left to whoever types it, and what cannot be read is said
 }) => {
   test.setTimeout(90_000)
   const LONG = 'Uydurma Çelik Konstrüksiyon ve Boru Montaj Taahhüt Anonim Şirketi'
-  const owner = await visitor({ viewport: { width: 1440, height: 900 } })
+  const owner = await visitor(WIDE)
   const { page } = owner
   await register(owner, person('Ece Deneme'))
   const project = await openProject(owner, { account: 'Uydurma Montaj', project: 'İkinci Saha' })
@@ -280,12 +282,12 @@ test('what is typed is left to whoever types it, and what cannot be read is said
         await expect.poll(now, width).toBe(height)
       }
     }
-    await expectHeights({ 1440: 40, 1280: 40, 1024: 40, 900: 40, 800: 40, 701: 40, 360: 88 })
+    await expectHeights({ 1440: 40, 1280: 40, 1024: 88, 900: 88, 800: 40, 701: 88, 360: 88 })
     await page.setViewportSize({ width: 1440, height: 900 })
     await button(page, 'Firma').click()
     await page.getByRole('checkbox', { name: LONG }).check()
     await page.keyboard.press('Escape')
-    await expectHeights({ 1440: 40, 1280: 40, 1024: 88, 900: 88, 800: 40, 701: 88, 360: 88 })
+    await expectHeights({ 1440: 40, 1280: 40, 1024: 88, 900: 88, 800: 88, 701: 88, 360: 88 })
     await page.setViewportSize({ width: 1440, height: 900 })
     await button(page, 'Süzgeçleri temizle').click()
     await expect(button(page, 'Firma')).toBeVisible()
