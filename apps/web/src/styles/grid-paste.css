@@ -446,6 +446,7 @@
   font-weight: var(--weight-body);
 }
 
+/* Which of them there is room for says PreviewRows.tsx, for the heading and the cells alike. */
 .paste-rows .paste-fixed {
   position: sticky;
   z-index: 1;
@@ -503,16 +504,7 @@
   overflow-wrap: anywhere;
 }
 
-/* With little room the columns of the number go with the others. */
 @media (width < 900px) {
-  .paste-rows .paste-fixed {
-    position: static;
-  }
-
-  .paste-rows thead .paste-fixed {
-    position: sticky;
-  }
-
   .paste-problems li {
     grid-template-columns: minmax(0, 1fr) auto;
   }

@@ -14,12 +14,12 @@ import type { GridColumn } from '../types.ts'
 import { visible } from '../write/read-cell.ts'
 import type { PastedColumn } from './column.ts'
 import type { PastedRow } from './headings.ts'
-import type { NameOf } from './how-read.ts'
+import { readNumberText, type NameOf } from './how-read.ts'
 import { inShort } from './PasteMapping.tsx'
 import type { PasteMessageKey, Say } from './messages-paste.ts'
 import { cellProblemText, rowText } from './problem-text.ts'
 import type { PastedCell, ReadRow } from './read-block.ts'
-import { stateOf, type RowState } from './summary.ts'
+import type { RowState } from './summary.ts'
 import { useWindowRows } from './use-window-rows.ts'
 
 /** The same as in grid-paste.css. */
@@ -29,6 +29,8 @@ const STATE_WIDTH = 150
 const LETTER = 8
 const sum = (a: number, b: number): number => a + b
 const [NARROWEST, WIDEST] = [96, 240]
+/** What the columns that stay leave to the others, at least: with less, the number goes by with them. */
+const ROOM_FOR_OTHERS = 320
 
 export interface PreviewColumn {
   readonly pasted: PastedColumn
@@ -42,6 +44,8 @@ export interface PreviewRowsProps {
   readonly context: CellContext
   readonly columns: readonly PreviewColumn[]
   readonly rows: readonly ReadRow[]
+  /** By the number of the row. */
+  readonly states: ReadonlyMap<number, RowState>
   readonly pasted: ReadonlyMap<number, PastedRow>
   readonly nameOf: NameOf
   /** The row to show, by its number; another `turn` shows the same one again. */
@@ -51,18 +55,25 @@ export interface PreviewRowsProps {
 const TONES: Readonly<Record<RowState, string>> = {
   read: 'tag tag-ok',
   partly: 'tag tag-pending',
+  not_new: 'tag tag-error',
   left: 'tag tag-error',
 }
 const STATES: Readonly<Record<RowState, PasteMessageKey>> = {
   read: 'state_read',
   partly: 'state_partly',
+  not_new: 'state_not_new',
   left: 'state_left',
 }
 
-/** As the table would show the value; what the server is to look up stands as it was copied. */
+/** As the table would show the value, a number as it was read; what the server is to look up stands as it was copied. */
 function shown(cell: PastedCell, column: GridColumn, context: CellContext): string {
   if (cell.kind === 'lookup') return visible(cell.text)
   if (cell.kind !== 'value') return ''
+  if (typeof cell.value === 'number') {
+    const { unit } = column
+    const text = readNumberText(cell.value, context.locale, unit)
+    return unit === undefined || unit === '%' ? text : `${text} ${unit}`
+  }
   const row = { id: '', version: 0, key: '', closed: [], values: { value: cell.value } }
   // As a column of its own: where the value stands in a record is of no matter here.
   const alone = { ...column, path: 'value', top: undefined }
@@ -89,16 +100,17 @@ function CellOf({
   if (cell.kind === 'problem') {
     const why = cellProblemText(cell.code, pasted.rule, context.locale)
     return (
-      <span className="paste-wrong" title={why}>
+      <span className="paste-wrong" title={`${visible(text)}: ${why}`}>
         {inShort(text)}
         <span className="visually-hidden">{`, ${why}`}</span>
       </span>
     )
   }
   const value = shown(cell, column, context)
-  if (!isFromAbove) return value
+  // A long one is cut off at the edge of its cell: all of it is seen here.
+  if (!isFromAbove) return <span title={value}>{value}</span>
   return (
-    <span className="paste-above" title={say('from_above')}>
+    <span className="paste-above" title={`${value}, ${say('from_above')}`}>
       {value}
       <span className="visually-hidden">{`, ${say('from_above')}`}</span>
     </span>
@@ -107,6 +119,7 @@ function CellOf({
 
 interface RowProps extends Pick<PreviewRowsProps, 'say' | 'context' | 'columns'> {
   readonly row: ReadRow
+  readonly state: RowState
   readonly texts: readonly string[]
   readonly index: number
   readonly lefts: readonly (number | null)[]
@@ -114,9 +127,11 @@ interface RowProps extends Pick<PreviewRowsProps, 'say' | 'context' | 'columns'>
 }
 
 const Row = memo(function Row(props: RowProps): ReactElement {
-  const { say, context, columns, row, texts, index, lefts, isAsked } = props
-  const state = stateOf(row)
-  const why = row.code === undefined ? undefined : rowText(row.code, context.locale)
+  const { say, context, columns, row, state, texts, index, lefts, isAsked } = props
+  const why = ((): string | undefined => {
+    if (row.code !== undefined) return rowText(row.code, context.locale)
+    return state === 'not_new' ? say('row_not_new') : undefined
+  })()
   return (
     <tr
       aria-rowindex={index + 2}
@@ -127,8 +142,9 @@ const Row = memo(function Row(props: RowProps): ReactElement {
       <th scope="row" className="paste-fixed" style={{ left: 0 }}>
         {row.row}
       </th>
-      <td className="paste-fixed" style={{ left: ROW_NUMBER_WIDTH }} title={why}>
+      <td title={why}>
         <span className={TONES[state]}>{say(STATES[state])}</span>
+        {why === undefined ? null : <span className="visually-hidden">{`, ${why}`}</span>}
       </td>
       {columns.map((one, i) => {
         const { path, at } = one.pasted
@@ -169,9 +185,9 @@ function widthsOf(
 }
 
 export function PreviewRows(props: PreviewRowsProps): ReactElement {
-  const { say, context, columns, rows, pasted, nameOf, asked } = props
+  const { say, context, columns, rows, states, pasted, nameOf, asked } = props
   const scrollerRef = useRef<HTMLDivElement>(null)
-  const { from, to, onScroll } = useWindowRows(scrollerRef, rows.length, ROW_HEIGHT)
+  const { from, to, width, onScroll } = useWindowRows(scrollerRef, rows.length, ROW_HEIGHT)
   const widths = useMemo(
     () => widthsOf(columns, pasted, nameOf, context.locale),
     [columns, pasted, nameOf, context.locale],
@@ -179,10 +195,11 @@ export function PreviewRows(props: PreviewRowsProps): ReactElement {
   /** Where the parts of the number stay while the others go by; null: it goes with them. */
   const lefts = useMemo(() => {
     const own = columns.map(({ pasted: { key } }, i) => (key === undefined ? 0 : (widths[i] ?? 0)))
+    const hasRoom = width - own.reduce(sum, ROW_NUMBER_WIDTH) >= ROOM_FOR_OTHERS
     return columns.map(({ pasted: { key } }, i) =>
-      key === undefined ? null : own.slice(0, i).reduce(sum, ROW_NUMBER_WIDTH + STATE_WIDTH),
+      key === undefined || !hasRoom ? null : own.slice(0, i).reduce(sum, ROW_NUMBER_WIDTH),
     )
-  }, [columns, widths])
+  }, [columns, widths, width])
 
   useEffect(() => {
     const element = scrollerRef.current
@@ -224,13 +241,13 @@ export function PreviewRows(props: PreviewRowsProps): ReactElement {
             <th scope="col" {...fixed(0)}>
               {say('copied_row')}
             </th>
-            <th scope="col" {...fixed(ROW_NUMBER_WIDTH)}>
-              {say('state')}
-            </th>
+            <th scope="col">{say('state')}</th>
             {columns.map(({ pasted: { path }, heading }, i) => (
               <th key={path} scope="col" {...fixed(lefts[i] ?? null)}>
-                <span>{nameOf(path)}</span>
-                <span className="paste-from">{heading}</span>
+                <span title={nameOf(path)}>{nameOf(path)}</span>
+                <span className="paste-from" title={heading}>
+                  {heading}
+                </span>
               </th>
             ))}
           </tr>
@@ -241,6 +258,7 @@ export function PreviewRows(props: PreviewRowsProps): ReactElement {
             <Row
               key={row.row}
               {...{ say, context, columns, row, lefts }}
+              state={states.get(row.row) ?? 'read'}
               texts={pasted.get(row.row)?.cells ?? []}
               index={from + i}
               isAsked={asked?.row === row.row}

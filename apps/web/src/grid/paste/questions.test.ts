@@ -230,6 +230,34 @@ describe('how it was read', () => {
     ])
   })
 
+  const answered = (
+    cells: readonly string[],
+    one: PasteTarget,
+    choice: string,
+    locale: 'tr' | 'en' = 'tr',
+  ): readonly string[] => {
+    const { ask } = on(
+      cells.map((cell) => [cell]),
+      one,
+    )
+    const answers = withChoice(NO_ANSWERS, first(ask(NO_ANSWERS)), choice)
+    return howRead(ask(answers), [], nameOf, locale)
+  }
+
+  it('is said of percentages as they were answered, not the other way round', () => {
+    const cells = ['0,1', '0,25']
+    expect(answered(cells, SHARE, 'share')).toEqual(['SHARE: 0,25 yazan yer %25.'])
+    expect(answered(cells, SHARE, 'written')).toEqual(['SHARE: 0,25 yazan yer %0,25.'])
+    expect(answered(cells, SHARE, 'share', 'en')).toEqual(['SHARE: where it says 0.25 it is 25%.'])
+  })
+
+  it('is said of the decimal sign as it was answered, not the other way round', () => {
+    const girth = target('girth', 'Girth', { type: 'number' })
+    expect(answered(['1.250'], girth, ',')).toEqual(['GIRTH: ondalık işareti virgül.'])
+    expect(answered(['1.250'], girth, '.')).toEqual(['GIRTH: ondalık işareti nokta.'])
+    expect(answered(['1.250'], girth, '.', 'en')).toEqual(['GIRTH: decimals after a point.'])
+  })
+
   it('is not said of a column that can be read in one way only', () => {
     expect(told([['2026-12-08']], [DAY])).toEqual([])
   })

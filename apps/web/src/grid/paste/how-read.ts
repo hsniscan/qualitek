@@ -1,4 +1,3 @@
-import { numberText as shownNumber } from '../cell-value.ts'
 import { formatDay } from '../../ui/show.ts'
 import type { Locale } from '../../messages.ts'
 import type { DateOrder } from '../write/read-day.ts'
@@ -12,6 +11,18 @@ import { SKIP, type Asked } from './questions.ts'
 // The questions of a paste and what came of them, in words (decision 0027, section 6).
 
 export type NameOf = (path: string) => string
+
+/**
+ * A number as it was read, for the eyes of who compares it with the worksheet: not in groups of three, so that 1250 is
+ * not taken for the 1.250 that is there, and with all of its decimals.
+ */
+export function readNumberText(value: number, locale: Locale, unit?: string): string {
+  const isShare = unit === '%'
+  return new Intl.NumberFormat(locale, {
+    ...{ useGrouping: false, maximumFractionDigits: 10 },
+    style: isShare ? 'percent' : 'decimal',
+  }).format(isShare ? value / 100 : value)
+}
 
 export const ORDERS: Readonly<Record<DateOrder, PasteMessageKey>> = {
   day: 'order_day',
@@ -78,13 +89,8 @@ const NOTHINGS: Readonly<Record<NothingAnswer, readonly [PasteMessageKey, PasteM
   written: ['nothing_written_choice', 'nothing_written_help'],
 }
 
-/** Not in groups of three: "1.250" is what is asked about. */
 const range = (numbers: readonly number[], locale: Locale): string =>
-  numbers
-    .map((one) =>
-      new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 10 }).format(one),
-    )
-    .join(' - ')
+  numbers.map((one) => readNumberText(one, locale)).join(' - ')
 
 function own(doubt: Doubt, nameOf: NameOf, locale: Locale): AskedInWords {
   const say = sayIn(locale)
@@ -119,7 +125,7 @@ function own(doubt: Doubt, nameOf: NameOf, locale: Locale): AskedInWords {
         choices: (['share', 'written'] as const).map((id) => ({
           id,
           label: beside(
-            numbers.map((one) => shownNumber(id === 'share' ? one * 100 : one, locale, '%')),
+            numbers.map((one) => readNumberText(id === 'share' ? one * 100 : one, locale, '%')),
           ),
           help: say(SHARES[id]),
         })),
@@ -180,6 +186,8 @@ export function howRead(
   notInSheet: readonly string[],
   nameOf: NameOf,
   locale: Locale,
+  /** Parts of the number that no row has. */
+  emptyParts: readonly string[] = [],
 ): readonly string[] {
   const say = sayIn(locale)
   const ofColumns = doubts.columns.flatMap(({ path }): readonly string[] => {
@@ -215,5 +223,6 @@ export function howRead(
     say(HOW_PARTS[answer], { name: nameOf(path) }),
   )
   const missing = notInSheet.map((path) => say('number_not_in_sheet', { name: nameOf(path) }))
-  return [...missing, ...parts, ...signs, ...ofColumns]
+  const empty = emptyParts.map((path) => say('how_part_all_empty', { name: nameOf(path) }))
+  return [...missing, ...empty, ...parts, ...signs, ...ofColumns]
 }

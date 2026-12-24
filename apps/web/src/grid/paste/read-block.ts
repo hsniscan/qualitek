@@ -1,4 +1,4 @@
-import type { CellCode } from '../write/cell-rule.ts'
+import type { CellCode, CellRule } from '../write/cell-rule.ts'
 import {
   readCell,
   visible,
@@ -35,6 +35,8 @@ export type PasteCode =
   | 'ambiguous_percent'
   /** "-" or "N/A" before anybody said what it means. */
   | 'nothing_not_said'
+  /** Written with line ends inside, where the column takes one line. */
+  | 'several_lines'
 
 export type PastedCell =
   /** Nothing is written: what the program has stays (the first answer in the decision). */
@@ -83,6 +85,10 @@ function isUnclearShare(text: string, column: PastedColumn, context: ReadContext
   )
 }
 
+/** Not at its ends: those nobody sees, and they are no part of the value. */
+const hasSeveralLines = (text: string, { type, many }: CellRule): boolean =>
+  text.includes('\n') && many !== true && type !== 'long_text' && visible(text).includes('\n')
+
 export function readPasted(
   text: string,
   column: PastedColumn,
@@ -98,7 +104,8 @@ export function readPasted(
     if (nothing === null) return problem('nothing_not_said')
     if (nothing === 'empty') return EMPTY
   }
-  const day = rule.type === 'date' ? dayCode(text, today, reading) : null
+  const hasLines = hasSeveralLines(text, rule)
+  const day = rule.type === 'date' && !hasLines ? dayCode(text, today, reading) : null
   if (day !== null) return problem(day)
   const { dateOrder, decimalSign, percent } = reading
   const isShare = percent === 'share' && !hasPercentSign(text)
@@ -108,6 +115,7 @@ export function readPasted(
   }
   const cell = withoutGuess(readCell(text, rule, context))
   if (cell.kind === 'refused') {
+    if (hasLines) return problem('several_lines')
     const isOther = cell.code === 'ambiguous_number' && decimalSign !== null
     return problem(isOther ? 'other_decimal_sign' : cell.code)
   }

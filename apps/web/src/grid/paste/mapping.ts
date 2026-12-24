@@ -12,6 +12,11 @@ import type { Answers } from './answers.ts'
 /** Per column of the block the path it goes to; null: it is not written. */
 export type Mapping = readonly (string | null)[]
 
+/** By the path the column of the block that goes there. */
+export type Places = Readonly<Record<string, number>>
+export const placesOf = (mapping: Mapping): Places =>
+  Object.fromEntries(mapping.flatMap((path, at) => (path === null ? [] : [[path, at]])))
+
 /** Without headings nothing is taken by its place: the column beside it may be the right one. */
 export function firstMapping(
   headings: readonly Heading[] | null,
@@ -130,7 +135,7 @@ export function recall(
     readonly width: number
   },
   targets: readonly PasteTarget[],
-): Pick<PastedBefore, 'mapping' | 'notInSheet' | 'answers'> | null {
+): (Pick<PastedBefore, 'mapping' | 'notInSheet' | 'answers'> & { readonly places: Places }) | null {
   const found = before.find(
     (one) =>
       one.table === table &&
@@ -145,5 +150,6 @@ export function recall(
     }),
     notInSheet: found.notInSheet.filter((path) => open.has(path)),
     answers: found.answers,
+    places: placesOf(found.mapping),
   }
 }

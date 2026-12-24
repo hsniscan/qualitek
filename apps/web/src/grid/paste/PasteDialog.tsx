@@ -82,6 +82,8 @@ function today(now = new Date()): string {
 export function PasteDialog(props: PasteDialogProps): ReactElement {
   const { t, locale, projectId, person, view, onClose } = props
   const [step, setStep] = useState<Step>({ at: 'box', problem: null })
+  /** Why another part that was pasted over this one could not be read; this one stays. */
+  const [refusal, setRefusal] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const titleId = useId()
@@ -122,10 +124,14 @@ export function PasteDialog(props: PasteDialogProps): ReactElement {
     }
   }, [])
 
-  // Each step begins at its top; the box takes the focus itself.
+  // Each step begins at its top, also with another part; the box takes the focus itself.
+  const block = sheet?.block ?? null
   useEffect(() => {
-    if (step.at !== 'box') titleRef.current?.focus()
-  }, [step.at])
+    if (step.at === 'box') return
+    const body = dialogRef.current?.querySelector('.paste-body')
+    if (body != null) body.scrollTop = 0
+    titleRef.current?.focus()
+  }, [step.at, block])
 
   // What keeps the preview away comes into sight, and under the hands.
   const pressed = step.at === 'questions' ? step.pressed : 0
@@ -136,6 +142,7 @@ export function PasteDialog(props: PasteDialogProps): ReactElement {
   }, [pressed, missing])
 
   const change = (next: Sheet): void => {
+    setRefusal(null)
     setStep({ at: 'questions', sheet: next, pressed: 0 })
   }
 
@@ -145,26 +152,34 @@ export function PasteDialog(props: PasteDialogProps): ReactElement {
     onClose()
   }
 
+  /** A part that is on the page is not lost for one that cannot be read. */
+  const refuse = (why: string): void => {
+    if (sheet === null) setStep({ at: 'box', problem: why })
+    else setRefusal(say('kept_block', { why }))
+  }
+
   const paste = (text: string): void => {
     const read = readClipboard(text)
     if (read.kind === 'refused') {
-      setStep({ at: 'box', problem: clipboardText(read, locale) })
+      refuse(clipboardText(read, locale))
       return
     }
     // One cell merged over several rows is still one cell.
     const isOne = read.kind === 'one' || (read.width === 1 && read.rows.length === 1)
     if (read.kind === 'one' || isOne) {
-      setStep({ at: 'box', problem: say('one_cell') })
+      refuse(say('one_cell'))
       return
     }
+    if (sheet !== null) keepPaste(person, kept(sheet, table))
     change(openSheet(read, targets, before()))
   }
 
-  // Wherever in the window somebody has pressed: with nothing under the hands it is the page that is pasted into.
+  // Wherever in the window somebody has pressed: with nothing under the hands it is the page that is pasted into. On
+  // every step: who is told to copy again pastes again.
   useEffect(() => {
     const onPaste = (event: ClipboardEvent): void => {
       event.preventDefault()
-      if (step.at === 'box') paste(event.clipboardData?.getData('text/plain') ?? '')
+      paste(event.clipboardData?.getData('text/plain') ?? '')
     }
     document.addEventListener('paste', onPaste)
     return () => {
@@ -174,6 +189,7 @@ export function PasteDialog(props: PasteDialogProps): ReactElement {
 
   const goOn = (): void => {
     if (open === null || laid === null || asked === null || laid.data.kind !== 'rows') return
+    setRefusal(null)
     const { rows } = laid.data
     const answers = withMarked(open.answers, asked)
     const now = askedOf(rows, laid.columns, answers, pasteContext)
@@ -196,6 +212,7 @@ export function PasteDialog(props: PasteDialogProps): ReactElement {
   }
 
   const problem = ((): string | null => {
+    if (refusal !== null) return refusal
     if (step.at !== 'questions' || laid === null) return null
     if (laid.data.kind === 'refused') {
       return laid.data.code === 'empty' ? say('rows_empty') : clipboardText(laid.data, locale)
@@ -303,6 +320,7 @@ export function PasteDialog(props: PasteDialogProps): ReactElement {
               type="button"
               className="button-secondary"
               onClick={() => {
+                setRefusal(null)
                 setStep({ at: 'box', problem: null })
               }}
             >

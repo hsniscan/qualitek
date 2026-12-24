@@ -41,6 +41,31 @@ const lines = (cells: Cells, choices: Choices = {}, targets = TREES): readonly u
       ].join(' '),
   )
 
+describe('a cell of several lines', () => {
+  it.each([
+    ['text', 'N-1\nN-2', '!several_lines'],
+    ['number', '12\n13', '!several_lines'],
+    ['date', '2026-12-08\n2026-12-09', '!several_lines'],
+    ['link', 'K-1\r\nK-2', '!several_lines'],
+    ['long_text', 'N-1\nN-2', 'N-1\nN-2'],
+    // a line end nobody sees is none
+    ['text', 'N-1\n', 'N-1'],
+    ['number', '12\n', 12],
+    // what else is wrong has its own name
+    ['text', 'N-\u200b1', '!invisible_character'],
+    ['long_text', 'N-\u200b1\nN-2', '!invisible_character'],
+  ])('in a column of %s: %j is %j', (type, text, cell) => {
+    expect(column([text], { type }).cells).toEqual([cell])
+  })
+
+  it('is a list where the column takes several', () => {
+    const options = ['A', 'B'].map((id) => ({ id, label: { tr: id, en: id }, active: true }))
+    const rule = { type: 'choice', many: true, options }
+    expect(column(['A\nB', 'A\nC'], rule).cells).toEqual([['A', 'B'], '!unknown_option'])
+    expect(column(['A\nB'], { type: 'choice', options }).cells).toEqual(['!several_lines'])
+  })
+})
+
 describe('what a worksheet shows for no value', () => {
   it.each([
     ...['#NV', '#GETTING_DATA'],
@@ -150,7 +175,7 @@ describe('a cell of a paste', () => {
   })
 
   it('is read by the reader of the cells', () => {
-    expect(column(['K-014\nK-022'], { type: 'link' }).cells).toEqual(['!link_not_found'])
+    expect(column(['K-014\nK-022'], { type: 'link' }).cells).toEqual(['!several_lines'])
     expect(column(['K-014'], { type: 'link' }).cells).toEqual(['?K-014'])
     expect(column(['evet', 'h'], { type: 'boolean' }).cells).toEqual([true, false])
     expect(column([' W 1\u00a0'], {}).cells).toEqual(['W 1'])

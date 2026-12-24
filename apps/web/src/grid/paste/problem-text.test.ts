@@ -51,7 +51,7 @@ describe('every code', () => {
   const PASTED: readonly PasteCode[] = [
     ...(['formula_error', 'too_narrow', 'exponent', 'ditto_sign', 'no_year'] as const),
     ...(['ambiguous_date', 'other_date_order', 'serial_day', 'other_decimal_sign'] as const),
-    ...(['ambiguous_percent', 'nothing_not_said'] as const),
+    ...(['ambiguous_percent', 'nothing_not_said', 'several_lines'] as const),
   ]
   const ROWS: readonly RowCode[] = [
     ...(['key_part_not_said', 'key_part_left_out', 'nothing_above'] as const),
@@ -88,6 +88,19 @@ describe('every code', () => {
     const link = cellProblemText('link_malformed', rule, locale)
     for (const text of all.filter((one) => one !== link))
       expect(text).not.toMatch(/Delete|Listeden|from the list/)
+  })
+
+  it('says of a cell of several lines what it is in the worksheet, and what to do', () => {
+    const rule = { type: 'text', required: false }
+    const cell = cellProblemText('several_lines', rule, 'tr')
+    const block = clipboardText({ code: 'unclear_quotes' }, 'tr')
+    for (const text of [cell, block]) {
+      expect(text).toContain('Alt+Enter')
+      expect(text).toContain('tek satıra')
+      expect(text).toContain('yeniden kopyalayın')
+      expect(text).not.toContain('görünmeyen')
+    }
+    expect(block).toContain('hiçbir hücre okunmadı')
   })
 
   it('says how many there are and how many would do', () => {

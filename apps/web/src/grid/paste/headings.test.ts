@@ -299,7 +299,9 @@ describe('the next part of a long worksheet', () => {
   ): Parameters<typeof recall>[2] => ({
     ...{ headings: names === null ? null : headings(names), copiedWidth, width },
   })
-  const kept = { mapping, notInSheet, answers }
+  /** Where they went: whoever chooses another column for one of them is asked anew. */
+  const places = { forest: 0, height: 1 }
+  const kept = { mapping, notInSheet, answers, places }
 
   it('is filled in as the one before it, also without headings', () => {
     const before = remember([], part)
@@ -340,7 +342,7 @@ describe('the next part of a long worksheet', () => {
   it('leaves a column open that is gone or closed since then', () => {
     const now = [FOREST, TREE, { ...HEIGHT, canWrite: false }]
     expect(recall([part], 'trees', next(['A', 'B']), now)).toEqual({
-      ...{ mapping: ['forest', null], notInSheet: [], answers },
+      ...{ mapping: ['forest', null], notInSheet: [], answers, places },
     })
   })
 })
