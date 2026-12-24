@@ -111,6 +111,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /records/:type/query': read('record read'),
   'POST /records/:type/count': read('record read'),
   'POST /records/:type/options': read('record read'),
+  'POST /records/:type/match': read('record read'),
   'POST /record-search': read(
     'records',
     'A number does not say of which type it is; the handler gives the grant of each type the person reads.',
@@ -394,6 +395,10 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'POST /records/:type/query': [{}, 'from record r'],
   'POST /records/:type/count': [{}, 'from record r'],
   'POST /records/:type/options': [{ field: 'sample_owner', for: 'filter' }, 'from party p'],
+  'POST /records/:type/match': [
+    { person: USER.userId, fields: ['sample_no'], rows: [['1']] },
+    'from record r',
+  ],
   'POST /record-search': [{ text: '1' }, 'from record r'],
   'POST /records/:type/create': [{ ...OPENING, ...NEW_RECORD }, CLAIMED],
   'POST /records/:type/batch': [{ ...OPENING, items: [{ op: 'create', ...NEW_RECORD }] }, CLAIMED],
@@ -453,8 +458,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers twenty-nine routes and five people', () => {
-    expect(cases).toHaveLength(145)
+  it('covers thirty routes and five people', () => {
+    expect(cases).toHaveLength(150)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

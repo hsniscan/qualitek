@@ -33,7 +33,7 @@ import { readRecords } from './read-records.ts'
 export const groundsIn = (
   row: Readonly<Record<string, string>>,
   { by }: Narrowed,
-  { read }: Writer,
+  { read }: Pick<Writer, 'read'>,
 ): readonly string[] =>
   by.flatMap((name) => {
     const isSeen = read.permits.some(({ visible }) => visible.has(name))

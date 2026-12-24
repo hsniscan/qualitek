@@ -38,8 +38,23 @@ export type {
   OptionsRefused,
   OptionsRequest,
 } from './records/read/field-options.ts'
+export { matchRecords } from './records/read/match-records.ts'
+export type {
+  Matched,
+  MatchedRow,
+  MatchRefused,
+  MatchRequest,
+  NearRecord,
+  RowLinks,
+} from './records/read/match-records.ts'
 export { resolveTexts } from './records/read/resolve.ts'
-export type { Resolved, ResolvedTexts, ResolveRequest, TextAsked } from './records/read/resolve.ts'
+export type {
+  NamedOne,
+  Resolved,
+  ResolvedTexts,
+  ResolveRequest,
+  TextAsked,
+} from './records/read/resolve.ts'
 export { searchRecords } from './records/read/search-records.ts'
 export type { FoundRecord, FoundRecords, SearchRequest } from './records/read/search-records.ts'
 export { readHistory } from './records/read/record-history.ts'

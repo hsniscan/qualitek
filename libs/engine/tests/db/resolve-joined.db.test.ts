@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { resolveTexts } from '../../src/index.ts'
 import type { Resolved, TextAsked } from '../../src/index.ts'
 import { random } from './random-world.ts'
-import { keyOf, numbered, readerOf, resolvedByHand } from './numbers-world.ts'
+import { idAlone, keyOf, numbered, readerOf, resolvedByHand } from './numbers-world.ts'
 import type { Company, Numbered, Part, Who } from './numbers-world.ts'
 import { addKeys, nameParty } from './read-world.ts'
 import { link, openTestDatabase } from './world.ts'
@@ -82,7 +82,9 @@ beforeAll(async () => {
 })
 afterAll(() => db.close())
 
-type Asked = readonly [text: string, plan: Numbered | string | null, answer: Resolved]
+/** Which record it is; what it is called is worked out by hand. */
+type Which = ReturnType<typeof idAlone>
+type Asked = readonly [text: string, plan: Numbered | string | null, answer: Which]
 
 /** The answers, each held against the one worked out by hand as well. */
 async function check(role: Who['role'], field: string, asked: readonly Asked[]): Promise<void> {
@@ -96,13 +98,15 @@ async function check(role: Who['role'], field: string, asked: readonly Asked[]):
   })
   const found = await db.inScope(world, (tx) => resolveTexts(tx, reader, grant, { field, resolve }))
   if (!found.ok) throw new Error(found.code)
-  const shown = (answers: readonly Resolved[]): readonly unknown[] =>
+  const shown = (answers: readonly Which[]): readonly unknown[] =>
     asked.map(([text, on], n) => [text, typeof on === 'string' ? on : on?.key, answers[n]])
-  expect(shown(found.resolved)).toEqual(shown(asked.map(([, , answer]) => answer)))
+  const table = shown(asked.map(([, , answer]) => answer))
+  expect(shown(found.resolved.map(idAlone))).toEqual(table)
   const byHand = resolve.map((one) => resolvedByHand({ records, companies }, who, field, one))
-  expect(shown(byHand)).toEqual(shown(asked.map(([, , answer]) => answer)))
+  expect(shown(byHand.map(idAlone))).toEqual(table)
+  expect(shown(found.resolved)).toEqual(shown(byHand))
 }
-const is = ({ id }: Numbered): Resolved => ({ id })
+const is = ({ id }: Numbered): Which => ({ id })
 
 describe('a whole number with its strokes typed as people type them', () => {
   it('is the record, with the plan of the row beside it or none', async () => {

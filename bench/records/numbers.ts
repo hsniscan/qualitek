@@ -6,10 +6,11 @@
 import { randomUUID } from 'node:crypto'
 import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
 import type { ScopedDb } from '../../db/src/query.ts'
-import { readGrants, resolveTexts, searchRecords } from '../../libs/engine/src/index.ts'
+import { matchRecords, readGrants, resolveTexts, searchRecords } from '../../libs/engine/src/index.ts'
 import type { Access, RecordReader, TextAsked } from '../../libs/engine/src/index.ts'
+import { isShown } from '../../libs/engine/src/access/query.ts'
 import { PARTY } from '../access/load.ts'
-import { accessOf, WHO } from './world.ts'
+import { accessOf, WELD_LOG, WHO } from './world.ts'
 import type { World } from './world.ts'
 import type { Line } from './lists.ts'
 
@@ -17,6 +18,8 @@ type Client = Awaited<ReturnType<ScratchDatabase['owner']>>
 
 const LIMIT = 300
 const MANY_LIMIT = 1000
+/** Rows of one paste (decision 0027 §9); its records are read as well. */
+const PASTED = 800
 
 /** The running number of a record, in the id the loader gave it: keys are "<type> <n>" or the like. */
 const NO = `regexp_replace(r.key, '\\D', '', 'g')::bigint`
@@ -118,5 +121,53 @@ export async function numberLines(
       ...line('ndt_request', 'welds', '1.000 kaynak', welds),
     ]
   })
-  return [...searches, ...resolves]
+  return [...searches, ...resolves, ...(await pasteLines(client, projectId, readerOf))]
+}
+
+/**
+ * The rows of a paste found by their numbers (decision 0027, Y1): the welds of one isometric after the other, as they
+ * stand in a sheet; numbers that are written otherwise in the sheet; and numbers nobody has.
+ */
+async function pasteLines(
+  client: Client,
+  projectId: string,
+  readerOf: (access: Access) => RecordReader,
+): Promise<readonly Line[]> {
+  const { rows: found } = await client.query<{ key: string; party: string }>(
+    `select key, party_id as party from record where project_id = $1 and type = 'weld' and deleted_at is null order by key`,
+    [projectId],
+  )
+  const people = {
+    Taşeron: [WHO.sub, PARTY.sub1],
+    'Bütün kayıtları gören': [WHO.wide, null],
+    'İki izin': [WHO.both, null],
+  } as const
+  return Object.entries(people).flatMap(([name, [who, party]]) => {
+    const access = accessOf(who)
+    const grant = access.record('weld', 'read')
+    if (grant === null) return []
+    const reader = readerOf(access)
+    const cells = found
+      .filter((one) => party === null || one.party === party)
+      .slice(0, PASTED)
+      .map(({ key }) => key.split('|'))
+    const columns = WELD_LOG.filter((path) => isShown(access, grant, path))
+    const line = (what: string, rows: readonly (readonly string[])[], columnsOf = columns): Line => ({
+      ...{ name: `${name}: yapıştırma, ${String(rows.length)} satır, ${what}`, limit: MANY_LIMIT },
+      work: async (tx) => {
+        const answer = await matchRecords(tx, reader, grant, {
+          ...{ fields: ['iso', 'spool', 'weld_no'], rows, columns: columnsOf },
+        })
+        if (!answer.ok) throw new Error(`${name}, ${what}: ${answer.code}`)
+        return answer
+      },
+    })
+    return [
+      line(`${String(columns.length)} sütun`, cells),
+      line('yalnız numara sütunları', cells, ['iso', 'spool', 'weld_no']),
+      line('spool boş', cells.map(([iso = '', , no = '']) => [iso, '', no])),
+      line('W01 yerine 1', cells.map(([iso = '', spool = '', no = '']) => [iso, spool, String(Number(no.slice(1)))])),
+      line('olmayan kaynak', cells.map(([iso = '', spool = '', no = '']) => [iso, spool, `X${no}9`])),
+    ]
+  })
 }

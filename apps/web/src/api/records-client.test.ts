@@ -95,7 +95,13 @@ describe('what somebody types', () => {
   it('into cells is asked for as something to write, and answered one by one', async () => {
     const key = `POST /api/projects/${PROJECT_1}/records/sample_thing/options`
     const sent = {
-      resolved: [{ id: ID }, { missing: true }, { many: true }, { elsewhere: true }],
+      resolved: [
+        ...[
+          { id: ID, label: 'S-1' },
+          { id: ID, label: 'S-1', old: true },
+        ],
+        ...[{ missing: true }, { many: true }, { elsewhere: true }],
+      ],
       stamp: 's',
     }
     const api = fakeApi({ [key]: ok(sent) })
@@ -106,6 +112,37 @@ describe('what somebody types', () => {
     expect(api.calledWith(key).map(({ body }) => body)).toEqual([
       { field: 'part', for: 'write', resolve },
     ])
+  })
+
+  it('in many rows is the records of their numbers, each with the fields this person writes', async () => {
+    const key = `POST /api/projects/${PROJECT_1}/records/sample_thing/match`
+    const near = [{ id: ID, key: 'S-1', why: 'spelling' }]
+    const links = { plan: { id: PROJECT_1, label: 'P-1', old: true } }
+    const matches = [
+      ...[
+        { id: ID, near: [] },
+        { id: ID, old: true, near: [] },
+      ],
+      { missing: true, links, near },
+      { missing: true, part: 'part', elsewhere: true, links: {}, near: [] },
+      { many: true, part: 'part', links: {}, near: [{ id: ID, key: 'S-1', why: 'empty' }] },
+      { many: true, old: true, links, near: [] },
+    ]
+    const row = { id: ID, version: 2, key: 'S-1', values: { zone: 'north' }, closed: [] }
+    const can = { delete: false, assign: false }
+    const api = fakeApi({
+      [key]: ok({
+        ...{ matches, stamp: 's', writableSets: [['zone']] },
+        rows: [{ ...row, can: { ...can, writable: 0 } }],
+      }),
+    })
+    const client = createRecordsClient(createApiClient({ fetchFn: api.fetchFn }))
+    const asked = { person: ID, fields: ['no'], rows: [['S-1'], ['S-0']], columns: ['zone'] }
+    expect(await client.match(PROJECT_1, 'sample_thing', asked)).toEqual({
+      ok: true,
+      data: { matches, stamp: 's', rows: [{ ...row, can: { ...can, writable: ['zone'] } }] },
+    })
+    expect(api.calledWith(key).map(({ body }) => body)).toEqual([asked])
   })
 
   it('into the search gives records of every type', async () => {

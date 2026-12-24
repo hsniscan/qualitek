@@ -1,9 +1,9 @@
 // What the record functions refuse and the answer it gets: the one table of it (decision 0019 §1, the
 // pattern of decision 0013). A code that is not here does not compile. Those of writing come with 5-4a.
-import type { ListRefused, OptionsRefused } from '@qualitek/engine'
+import type { ListRefused, MatchRefused, OptionsRefused } from '@qualitek/engine'
 import type { ProjectErrorReply } from '../projects/project-route.ts'
 
-type Refused = ListRefused | OptionsRefused
+type Refused = (ListRefused | OptionsRefused | MatchRefused) & { readonly path?: string }
 export type RecordRefusal = Refused['code']
 
 export const REFUSED: Readonly<Record<RecordRefusal, ProjectErrorReply['status']>> = {
