@@ -1,6 +1,6 @@
 # 0027: Excel'den yapıştırma
 
-Durum: **kabul edildi** (24 Aralık 2026). İlk tarafsız denetim dört engel buldu; bu metin onlara göre düzeltildi (sondaki tablo). Proje sahibi taslak resimleri onayladı ve soruları cevapladı ("Proje sahibinin cevapları"). 6-5a yazıldı: panoyu okuyan işlevler, sorular ve önizleme; henüz hiçbir şey yazmaz. İş 6, parça 6-5 (`docs/05`, karar 0021 "Parçalar").
+Durum: **kabul edildi** (24 Aralık 2026). İlk tarafsız denetim dört engel buldu; bu metin onlara göre düzeltildi (sondaki tablo). Proje sahibi taslak resimleri onayladı ve soruları cevapladı ("Proje sahibinin cevapları"). 6-5a yazıldı: panoyu okuyan işlevler, sorular ve önizleme; henüz hiçbir şey yazmaz. 6-5b'nin sunucu yarısı (`match`, Y3) yazıldı; ekranı bekler ("6-5b'nin sunucusu: notlar"). İş 6, parça 6-5 (`docs/05`, karar 0021 "Parçalar").
 
 ## Bağlam
 
@@ -179,9 +179,9 @@ Yazma bitince tablonun üstünde şerit durur: "32 kaynak yazıldı: 29 yeni, 3 
 
 | No | Ne |
 | --- | --- |
-| Y1 | `POST /records/:type/match`: numara parçaları **metin** olarak, en çok 1.000 satır, `columns`, gövde 256 KiB. Bağı kendi içinde ve **yalnız okuma izniyle** çözer (`resolve` yazma izni ister). Satır başına bir cevap: `record` (liste biçiminde, `can` ve `version` ile), `old`, `many`, `missing` (hangi parçanın bulunamadığı ve bulunan bağların kimlikleriyle). Hepsinde `near`: §3'e göre karışabilen kayıtlar, en çok beşi, nedeniyle (yazım ya da boş parça) |
+| Y1 (var) | `POST /records/:type/match`: numara parçaları **metin** olarak, en çok 1.000 satır, `columns`, gövde 256 KiB. Bağı kendi içinde ve **yalnız okuma izniyle** çözer (`resolve` yazma izni ister). Satır başına bir cevap: `record` (liste biçiminde, `can` ve `version` ile), `old`, `many`, `missing` (hangi parçanın bulunamadığı ve bulunan bağların kimlikleriyle). Hepsinde `near`: §3'e göre karışabilen kayıtlar, en çok beşi, nedeniyle (yazım ya da boş parça) |
 | Y2 (var) | `viewDefinition` sütununda `key: true`, `keyPlace` (numaranın kaçıncı parçası) ve `optional`, yazma hakkına bağlı olmadan. Numaranın bir parçası tablonun sütunu değilse hiçbiri söylenmez: eksik numarayla kaynak aranmaz. Numara alanı gizlenemediği için yeni bir şey söylemez |
-| Y3 | `resolve` cevabına bulunan kaydın bugünkü adı ve eski numarayla bulunduysa `old: true` |
+| Y3 (var) | `resolve` cevabına bulunan kaydın bugünkü adı (`label`, seçenek listesindeki gibi) ve eski numarayla bulunduysa `old: true` |
 
 `match` yalnız görünen kaydı arar, görünmeyen `missing`'dir ve `near` içinde sayılmaz. Satırı `readRecords` okur, numarayı `buildKey` kurar, eski numara `toldKeys`'ten geçer; `key_history` tutmayan türde eski numara sorulmaz. Göç, yeni yetki, şema ve paket değişikliği yoktur.
 
@@ -205,6 +205,43 @@ Yazma bitince tablonun üstünde şerit durur: "32 kaynak yazıldı: 29 yeni, 3 
 - `#NV`, `#GETTING_DATA` formül hatasıdır; `N.A.` da "boş mu demek?" diye sorulur.
 - **Ölçüm** (gerçek Chrome, 800 satır, 20 sütun): Ctrl+V'den eşleme sayfasına 0,13 sn, "Önizlemeyi göster"den ilk resme 0,06 sn. 1.000 satır, 100 sütunda eşleme sayfası 0,35 sn. Önizleme yalnız görünen satırları çizer.
 - **Chrome'un kendi pano yazımı** satır sonlarını Windows'ta `\r\n` yapar, hücre içindekini de. Tarayıcıdan kopyalanan (Google Sheets) çok satırlı hücre bu yüzden okunmayabilir; Excel'in panosunu tarayıcı yazmaz. Gerçek Excel'le ilk bakılacak yer budur.
+
+### 13. 6-5b'nin sunucusu: notlar
+
+**İstek:** `{ "person", "fields": ["iso", "spool", "weld_no"], "rows": [["ISO-1012", "SP-01", "W01"]], "columns": [...] }`. `fields` numaranın parçalarıdır, her satır onların sırasıyla ve tam o kadar metin taşır; eksik ya da fazla hücreli satır bütün isteği düşürür (400), çünkü bir hücre kayık okunurdu. Kopyalanmayan zorunlu olmayan parça (`spool`) `fields` içine yazılmaz. Sayı, tarih ve seçim parçasını ekran değere çevirip saklandığı biçimde yazar. `person` sayfadaki kişidir, oturumdaki başkasıysa 409 `person_changed`.
+
+**Cevap:** `matches` satır başına bir cevap, `rows` kayıtlar (her biri bir kez; liste biçiminde, `can` ve `version` ile), `writableSets`, `stamp`.
+
+| `matches[i]` | Anlamı |
+| --- | --- |
+| `{ id, near }` | Numaranın bütünü bugün bu kaydındır |
+| `{ id, old: true, near }` | Eski numarasıyla, ya da izometrisi veya spool'u eski numarasıyla bulundu |
+| `{ missing: true, links, near }` | Böyle kayıt yok ya da kişiye açık değil. `part` varsa boş ya da bulunamayan parçadır; `elsewhere: true`: o parça satırın gerisiyle uyuşmuyor (ISO-2 yanında "ISO-1 / SP01") |
+| `{ many: true, links, near }` | `part` varsa o parça birden çok kayda uyar; yoksa kaydın kendisi. `old: true` ile: o eski numarayı birden çok kayıt taşımış |
+
+`links` bulunan bağlardır (`{ id, label, old? }`). `near`: `{ id, key, why }`, `why` `spelling` (yazımı farklı) ya da `empty` (zorunlu olmayan parça yalnız birinde var); en çok beş, önce `spelling`.
+
+- **Yakın kayıt bulunan kaydın yerine hiç geçmez.** `W1` yazılıp programda `W01` varsa cevap `missing`, `near` içinde `W01`'dir. Satırın kendi kaydı bulunduğunda da benzerleri söylenir.
+- **Tek yakın kaydın bütünü de `rows` içindedir:** "Programdakine yaz" denince yeniden sorulmaz. Birden çoksa yalnız numaraları gelir, çünkü orada yazma seçeneği yoktur.
+- **"Yalnız rakam" kuralı yalnız baştaki harflere bakar:** `01` ile `W01` benzerdir, `W01A` ile değildir; yoksa `01` satırı iki kayda birden benzer ve hiç yazılamazdı. Baştaki sıfır ve tire iki sırayla da atılır: `1-01`, `1-1` ile de `101` ile de benzerdir. Tarih, sayı, seçim ve firma parçasında benzer yazım yoktur.
+- **Bağı bulunamayan satırda da benzer aranır,** yazılan metinle: "ISO 1012" yazılmışsa ISO-1012'nin kaynağı `near` içindedir.
+- **Eski numaraya, bugünkü numarada kişinin gördüğü kayıt yoksa bakılır.** Başka firmanın görünmeyen kaydı o numarayı bugün taşıyorsa hiç yokmuş gibi davranılır. İçinde kişinin bilmediği bir firma olan eski numara yok sayılır (`toldKeys`).
+- **Numarada firma varsa** (WPS) ve bulunamazsa cevap `part` taşımaz: firmanın projede olup olmadığı söylenmiş olurdu.
+- Numaranın parçası olmayan, kişinin görmediği ya da hiç olmayan alan aynı cevabı alır: 400 `unknown_field`, adı söylenmeden. Sütunlarda da böyledir.
+- Yazma izni sorulmaz: numarayı yazamayan rol de kaydını bulur.
+- **Sınırlar:** 1.000 satır, 256 KiB gövde (oturumdan sonra okunur), kişi başına aynı anda bir istek (öteki okumalardan ayrı), fazlası beklemeden 503.
+- **Bir kaydın görünüp görünmediği yalnız numarası uyan ya da benzeyen birkaç kayda sorulur.** Numaralar tek deyimde taranır: tam numara ya da iki ucu (ilk ve son parça) aynı olanlar; kesin karar `model/alike.ts` içinde, bellekte. Satır sayısı deyim sayısını değiştirmez.
+- **Bilinen sınır:** ilk ve son parçası da zorunlu olmayan bir numarada benzer aranmaz (hazır paketlerde yoktur). Aday sayısı gizli kayıtlara da bağlıdır; süreden sezilme sınırı karar 0019'daki gibidir.
+- **Kod:** `libs/engine/src/records/read/match-records.ts` (karar), `match-parts.ts` (hücrelerden numaraya), `match-sql.ts`, `model/alike.ts`. Testler `tests/db/records-match.db.test.ts`; beklenen sonuç `match-world.ts` içinde elle hesaplanır.
+- **Süre** (100.000 kaynak, 800 satır, izometri sırasıyla; veri tabanında, HTTP yok, yedi koşunun ortancası; işlemcinin yaklaşık yarısı başka işlerdeydi):
+
+| | Taşeron | Bütün kayıtları gören | İki izin |
+| --- | --- | --- | --- |
+| Hepsi bulunur, 105 sütun | 749 | 688 | 664 |
+| Hepsi bulunur, yalnız numara sütunları | 521 | 447 | 473 |
+| Spool boş | 361 | 316 | 309 |
+| `W01` yerine `1`, 105 sütun | 840 | 828 | 714 |
+| Hiçbiri yok | 361 | 340 | 320 |
 
 ## Proje sahibinin cevapları
 
@@ -237,7 +274,7 @@ Yazma bitince tablonun üstünde şerit durur: "32 kaynak yazıldı: 29 yeni, 3 
 - [ ] (b) Hatalı ve kilitli hücre yazılmaz, sayılır; satırın ötekileri yazılır. Aynı kaydı bulan iki satır isteği düşürmez.
 - [ ] (b) Taşeron kalite, içinde bulunamayan numaralar olan bloğu yapıştırır: bulunanlar yazılır, istek 403 almaz.
 - [ ] (b) Cevap kaybolur, sayfa yenilenir: her değer bir kez yazılır, işlem tektir. Önizlemeden sonra başkasının değiştirdiği satır yazılmaz, bugünkü haliyle listelenir.
-- [ ] (b) `match` görünmeyen ile olmayana aynı cevabı verir; numarayı yazamayan rolde de çalışır.
+- [x] (b) `match` görünmeyen ile olmayana aynı cevabı verir; numarayı yazamayan rolde de çalışır.
 - [ ] (b) Tek hücre elle yazılmış gibi yazılır. Dört kaynakçı sütunu tek seferde yapıştırılır (`docs/05`). Geri alma sonradan değişeni bırakır ve üç sayıyı söyler.
 - [ ] (c) §3'ün her karışma durumu elle yazılmış tabloyla: spool boş, benzer yazım, eski numara, ikisi birden kopyalananda. Hiçbiri sorulmadan kaynak açmaz; araya giren kişi aynı kaynağı açarsa da ikincisi doğmaz.
 - [ ] (c) Aynı blok ikinci kez yapıştırılınca hepsi "Aynı" çıkar, geçmişe satır düşmez.
@@ -249,7 +286,7 @@ Yazma bitince tablonun üstünde şerit durur: "32 kaynak yazıldı: 29 yeni, 3 
 
 | Hareket | Sınır | Bilinen |
 | --- | --- | --- |
-| Ctrl+V'den eşleme sayfasına; cevaplardan önizlemeye (800 satır, 20 sütun) | 1 sn; 3 sn | `resolve` 1.000 metin 23 ile 160 ms; `match` ölçülmedi |
+| Ctrl+V'den eşleme sayfasına; cevaplardan önizlemeye (800 satır, 20 sütun) | 1 sn; 3 sn | `resolve` 1.000 metin 23 ile 160 ms; `match` 800 satır 0,3 ile 0,9 sn (veri tabanında, §13) |
 | "Yaz"dan sonuca, 1.000 hücre | 3 sn | Motorda 1.000 kayda üçer alan 0,2 sn |
 | "Yaz"dan sonuca, 800 yeni kaynak | 3 sn | **Aşabilir:** motorda 1.000 kaynak, 19 değer, boş proje, yüklü makine 3,1 ile 6,4 sn (ortanca 3,6). 6-5c yeniden ölçer |
 | Geri alma, 800 yeni kaynak | 3 sn | Aynı koşulda 1.000 kaynak 1,3 ile 2,9 sn |
@@ -277,7 +314,7 @@ Yazma bitince tablonun üstünde şerit durur: "32 kaynak yazıldı: 29 yeni, 3 
 
 ## Öteki belgeler
 
-Bu kararla güncellendi: karar 0019 (bölme cümlesi), 0021 (Parçalar: 6-5 artık 6-4'ü beklemez), 0024 (§8), `docs/05` İş 6, `docs/acik-kararlar.md` (118 ile 124), `CLAUDE.md`. 6-5b ile güncellenecek: karar 0019'un rota tablosu (`match`, `resolve` cevabı) ve özeti, 0024'ün "6-3d ve 6-5 için yer" bölümü.
+Bu kararla güncellendi: karar 0019 (bölme cümlesi), 0021 (Parçalar: 6-5 artık 6-4'ü beklemez), 0024 (§8), `docs/05` İş 6, `docs/acik-kararlar.md` (118 ile 124), `CLAUDE.md`. 6-5b'nin sunucusuyla: karar 0019'un rota tablosu (`match`, `resolve` cevabı) ve özeti. Ekranıyla güncellenecek: 0024'ün "6-3d ve 6-5 için yer" bölümü.
 
 ## Denetimden sonra değişenler
 

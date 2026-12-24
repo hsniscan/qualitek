@@ -5,6 +5,7 @@ import {
   countRecords,
   fieldOptions,
   listRecords,
+  matchRecords,
   readHistory,
   readRecord,
   resolveTexts,
@@ -16,6 +17,9 @@ import {
   type ListGrants,
   type ListRefused,
   type ListRequest,
+  type Matched,
+  type MatchRefused,
+  type MatchRequest,
   type OperationPage,
   type OptionsRefused,
   type OptionsRequest,
@@ -50,6 +54,11 @@ export interface RecordFunctions {
     grant: RecordGrant<'read'>,
     request: ResolveRequest,
   ) => Promise<ResolvedTexts | OptionsRefused>
+  /** The records of pasted rows, by their numbers. */
+  readonly match: (
+    grant: RecordGrant<'read'>,
+    request: MatchRequest,
+  ) => Promise<Matched | MatchRefused>
   /** The records of all these types with the text in their number. */
   readonly search: (
     grants: readonly RecordGrant<'read'>[],
@@ -79,6 +88,7 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     count: (grants, request) => countRecords(tx, reader, grants, request),
     options: (grant, request) => fieldOptions(tx, reader, grant, request),
     resolve: (grant, request) => resolveTexts(tx, reader, grant, request),
+    match: (grant, request) => matchRecords(tx, reader, grant, request),
     search: (grants, request) => searchRecords(tx, reader, grants, request),
     history: (grant, id, page) => readHistory(tx, reader, grant, id, page),
     operations: (page) => tellOperations(tx, reader, access.people, page),

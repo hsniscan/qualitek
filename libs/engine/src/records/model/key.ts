@@ -41,8 +41,8 @@ function valuePart(value: JsonValue): string {
   return escapedPart(typeof value === 'string' ? value : JSON.stringify(value))
 }
 
-/** The parts each key field gives, and which of them are written. */
-function partsOf(model: RecordModel, source: KeySource): readonly (readonly string[])[] {
+/** For each key field the parts it gives, as they are written into the key: joined by '|' they are the whole of it. */
+export function keyPartsOf(model: RecordModel, source: KeySource): readonly (readonly string[])[] {
   const full = model.key.map(({ field, as, empties }): readonly string[] => {
     if (as === 'link') {
       const key = source.targetKey(field)
@@ -65,7 +65,7 @@ export type BuiltKey =
 
 /** Of a type that has a key; where there is none the record goes by its id. */
 export function buildKey(model: RecordModel, source: KeySource): BuiltKey {
-  const parts = partsOf(model, source).flat()
+  const parts = keyPartsOf(model, source).flat()
   if (parts.every((part) => part === '')) return { code: 'key_empty' }
   const key = parts.join('|')
   return isLonger(key, LIMITS.key) ? { code: 'key_too_long' } : { key }

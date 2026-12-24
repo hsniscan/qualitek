@@ -20,10 +20,12 @@ import type { RawParams } from '../projects/route-params.ts'
 import {
   validateCount,
   validateList,
+  validateMatch,
   validateOptions,
   validateSearch,
   type CountInput,
   type ListInput,
+  type MatchInput,
   type OptionsInput,
 } from './input.ts'
 import { replyRefused } from './outcomes.ts'
@@ -35,6 +37,10 @@ import { withSets } from './row-can.ts'
  * people kept another company waiting for 700 ms, three of each for 135 (decision 0019 §1).
  */
 export const READS_AT_ONCE = 3
+/** Of those that find the records of a whole paste: a page sends one, and waits for its answer. */
+export const MATCHES_AT_ONCE = 1
+
+const PERSON_CHANGED: ProjectReply = { ok: false, status: 409, code: 'person_changed' }
 
 export interface OneType {
   readonly type: string
@@ -227,6 +233,23 @@ export function recordRoutes(
       const { options, hasMore, describe } = found
       const stamp = await records.stamp()
       return replyOk({ options, hasMore, ...(describe === undefined ? {} : { describe }), stamp })
+    },
+  })
+  projectRoute<RecordFunctions, MatchInput, undefined, OneType, 'read'>(app, deps, {
+    method: 'post',
+    path: '/records/:type/match',
+    mode: 'read',
+    // Nothing is written, and whoever may not write the number finds the records all the same.
+    access: { kind: 'record', action: 'read', type: ({ params }) => params.type },
+    params: typeParams,
+    validate: validateMatch,
+    atOnce: createAtOnce(MATCHES_AT_ONCE),
+    handler: async ({ records, grant, scope, input: { person, ...input } }) => {
+      if (person !== scope.userId) return PERSON_CHANGED
+      const found = await records.match(grant, input)
+      if (!found.ok) return replyRefused(found)
+      const { matches, records: rows } = found
+      return replyOk({ matches, ...withSets(rows), stamp: await records.stamp() })
     },
   })
   projectRoute<RecordFunctions, SearchRequest>(app, deps, {

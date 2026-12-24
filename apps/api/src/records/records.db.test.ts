@@ -6,6 +6,7 @@ import type { Hono } from 'hono'
 import { createKysely, runInProjectScope } from '@qualitek/db/query'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type {
+  MatchedRows,
   OptionsAsked,
   PageAsked,
   ReadRecord,
@@ -698,26 +699,33 @@ describe('what somebody types', () => {
       { text: `ISO-${tag}-1/SP01`, with: { iso: otherIso } },
     ]
     const missing = { missing: true }
+    const [isOurs, isTheirs] = [
+      { id: spool, label: `ISO-${tag}-1 / SP01` },
+      { id: otherSpool, label: `ISO-${tag}-2 / SP01` },
+    ]
     expect(await ask(sub, 'spool', spools)).toEqual([
-      ...[{ id: spool }, missing, missing, missing, missing, { id: spool }, missing],
+      ...[isOurs, missing, missing, missing, missing, isOurs, missing],
     ])
     expect(await ask(inspector, 'spool', spools)).toEqual([
-      ...[{ id: spool }, { id: otherSpool }, { id: otherSpool }, missing, missing],
-      ...[{ id: spool }, { elsewhere: true }],
+      ...[isOurs, isTheirs, isTheirs, missing, missing],
+      ...[isOurs, { elsewhere: true }],
     ])
     const number = [{ text: `WPS-${tag}` }]
-    expect(await ask(sub, 'wps', number)).toEqual([{ id: wps }])
+    expect(await ask(sub, 'wps', number)).toEqual([
+      { id: wps, label: expect.stringContaining(`WPS-${tag} / `) as string },
+    ])
     expect(await ask(inspector, 'wps', number)).toEqual([{ many: true }])
   })
 
   it('a thousand of them come in one request, with the stamp of the rights', async () => {
-    const { iso = '', spool } = await made()
+    const { tag = '', iso = '', spool } = await made()
     const { stamp } = await dataOf(sub.page.view(place.projectId, 'weld_log_grid'))
     const resolve = Array.from({ length: 1000 }, () => ({ text: 'SP01', with: { iso } }))
     const found = await dataOf(
       sub.page.resolve(place.projectId, 'weld', { field: 'spool', resolve }),
     )
-    expect(found).toEqual({ resolved: resolve.map(() => ({ id: spool })), stamp })
+    const label = `ISO-${tag}-1 / SP01`
+    expect(found).toEqual({ resolved: resolve.map(() => ({ id: spool, label })), stamp })
   })
 
   it('into the search is found in the numbers of every type the person reads', async () => {
@@ -782,6 +790,161 @@ describe('what somebody types', () => {
     expect([res.status, await res.json()]).toEqual(answer)
   })
 })
+
+describe('the rows of a sheet', () => {
+  const FIELDS = ['iso', 'spool', 'weld_no']
+  const path = (type = 'weld'): string => `/api/projects/${place.projectId}/records/${type}/match`
+  /** Two welds of ours on one isometric, one of them on a spool, and one of the rival. */
+  const made = async (): Promise<Readonly<Record<'no' | 'on' | 'bare' | 'theirs', string>>> => {
+    const no = `ISO-${randomUUID().slice(0, 8).toUpperCase()}`
+    const [us, them] = [parties.us, parties.them]
+    const iso = await add({ type: 'isometric', key: no, party: us })
+    const spool = await add({ type: 'spool', key: `${no}|SP01`, party: us })
+    await link(spool, 'iso', iso)
+    const weld = async (sp: string, weldNo: string, party: string): Promise<string> => {
+      const data = { weld_no: weldNo }
+      const id = await add({ type: 'weld', key: `${no}|${sp}|${weldNo}`, party, data })
+      await link(id, 'iso', iso)
+      if (sp !== '') await link(id, 'spool', spool)
+      return id
+    }
+    return {
+      ...{ no, on: await weld('SP01', 'W01', us), bare: await weld('', 'W02', us) },
+      theirs: await weld('SP01', 'W03', them),
+    }
+  }
+  const ask = async (
+    { page, user }: Person,
+    rows: readonly (readonly string[])[],
+    columns: readonly string[] = [],
+  ): Promise<MatchedRows> =>
+    dataOf(page.match(place.projectId, 'weld', { person: user.id, fields: FIELDS, rows, columns }))
+
+  it('are the records of their numbers, of those the person sees, as a list gives them', async () => {
+    const { no, on, bare, theirs } = await made()
+    const rows = [
+      [no.toLowerCase(), 'sp01', 'w01'],
+      [no, '', 'W2'],
+      [no, 'SP01', 'W03'],
+      [no, 'SP01', 'W01'],
+    ]
+    const found = await ask(sub, rows, ['weld_no', 'iso'])
+    const links = {
+      iso: { id: expect.any(String) as string, label: no },
+      spool: { id: expect.any(String) as string, label: `${no} / SP01` },
+    }
+    expect(found.matches).toEqual([
+      { id: on, near: [] },
+      {
+        ...{ missing: true, links: { iso: links.iso } },
+        near: [{ id: bare, key: `${no} / W02`, why: 'spelling' }],
+      },
+      { missing: true, links, near: [] },
+      { id: on, near: [] },
+    ])
+    const { rows: listed } = await dataOf(
+      sub.page.records(place.projectId, 'weld', { search: no, columns: ['weld_no', 'iso'] }),
+    )
+    const byId = (a: { readonly id: string }, b: { readonly id: string }): number =>
+      a.id < b.id ? -1 : 1
+    expect(listed.map(({ id }) => id).toSorted()).toEqual([on, bare].toSorted())
+    expect(found.rows.toSorted(byId)).toEqual(listed.toSorted(byId))
+    expect(found.stamp).toBe((await dataOf(sub.page.view(place.projectId, 'weld_log_grid'))).stamp)
+    expect((await ask(inspector, rows)).matches[2]).toEqual({ id: theirs, near: [] })
+  })
+
+  it('come a thousand at a time', async () => {
+    const { no, on } = await made()
+    const rows = Array.from({ length: 1000 }, (_v, n) => [no, 'SP01', n % 2 === 0 ? 'W01' : 'X'])
+    const { matches, rows: found } = await ask(sub, rows)
+    expect(matches.filter((one) => 'id' in one && one.id === on)).toHaveLength(500)
+    expect(found).toHaveLength(1)
+  })
+
+  const ONE = [['ISO-1', '', 'W01']]
+  it.each<[string, object, readonly [number, unknown]]>([
+    ['nobody who asks', { person: undefined }, invalidPart('person')],
+    ['somebody else', { person: randomUUID() }, [409, failure('person_changed')]],
+    ['no rows', { rows: [] }, invalidPart('rows')],
+    ['1001 rows', { rows: Array.from({ length: 1001 }, () => ONE[0]) }, invalidPart('rows')],
+    ['a row that is a cell short', { rows: [...ONE, ['ISO-1', 'W01']] }, invalidPart('rows')],
+    ['a row that is a cell longer', { rows: [['ISO-1', '', 'W01', '']] }, invalidPart('rows')],
+    ['a text the database cannot hold', { rows: [['\0', '', '']] }, invalidPart('rows')],
+    ['a cell that is no text', { rows: [['ISO-1', '', 1]] }, invalidPart('rows')],
+    ['no fields', { fields: [], rows: [[]] }, invalidPart('fields')],
+    ['a field twice', { fields: ['iso', 'iso', 'weld_no'] }, invalidPart('fields')],
+    ['a name nobody knows', { view: 'weld_log_grid' }, invalidPart('body')],
+    [
+      'a field that is no part of the number',
+      { fields: ['iso', 'spool', 'company'] },
+      [400, failure('unknown_field')],
+    ],
+    [
+      'a field nobody has',
+      { fields: ['iso', 'spool', 'nowhere'] },
+      [400, failure('unknown_field')],
+    ],
+    ['a column nobody has', { columns: ['nowhere'] }, [400, failure('unknown_field')]],
+  ])('is refused: %s', async (_what, wrong, answer) => {
+    const body = { person: sub.user.id, fields: FIELDS, rows: ONE, ...wrong }
+    const res = await call(app, path(), { cookie: sub.user.cookie, body })
+    expect([res.status, await res.json()]).toEqual(answer)
+  })
+
+  it('of a type the person does not read is not there', async () => {
+    const body = { person: sub.user.id, fields: ['x'], rows: [['1']] }
+    const [closed, unknown] = [path('no_such_type'), path('no_such_type_either')]
+    for (const at of [closed, unknown]) {
+      const res = await call(app, at, { cookie: sub.user.cookie, body })
+      expect([res.status, await res.json()]).toEqual([404, failure('not_found')])
+    }
+  })
+})
+
+it('one person finds the rows of one sheet at a time, beside their reads; another person has their own', async () => {
+  let [inside, letGo] = [0, (): void => undefined]
+  const held = new Promise<void>((resolve) => {
+    letGo = resolve
+  })
+  const kysely = createKysely(harness().pool)
+  const { app: slow } = harness().app({
+    packages: packagesDeps(loadCatalog()),
+    projects: {
+      runScope: async (request, fn) => {
+        inside += 1
+        await held
+        return runInProjectScope(kysely, request, fn)
+      },
+    },
+  })
+  const send = ({ user }: Person): Promise<Response> =>
+    call(slow, `/api/projects/${place.projectId}/records/weld/match`, {
+      ...{ cookie: user.cookie },
+      body: { person: user.id, fields: ['iso', 'weld_no'], rows: [['ISO-1', 'W01']] },
+    })
+  const first = send(sub)
+  try {
+    await vi.waitFor(() => {
+      expect(inside).toBe(1)
+    })
+    const second = await send(sub)
+    expect([second.status, await second.json()]).toEqual([503, failure('service_busy')])
+    const others = [
+      send(inspector),
+      call(slow, `/api/projects/${place.projectId}/records/weld/count`, {
+        ...{ cookie: sub.user.cookie, body: {} },
+      }),
+    ]
+    await vi.waitFor(() => {
+      expect(inside).toBe(3)
+    })
+    letGo()
+    for (const res of await Promise.all([first, ...others])) expect(res.status).toBe(200)
+    expect((await send(sub)).status).toBe(200)
+  } finally {
+    letGo()
+  }
+}, 15_000)
 
 it('one person has three reads at a time, whatever they read; one more is refused at once', async () => {
   let [inside, letGo] = [0, (): void => undefined]
@@ -849,6 +1012,8 @@ it('what is looked for stands in no line of the log', async () => {
     ['options', { field: 'iso', for: 'write', resolve: [{ text: search }, { text }] }, 200],
     ['options', { field: 'area', for: 'write', resolve: [{ text }] }, 400],
     ['../record-search', { text: search }, 200],
+    ['match', { person: sub.user.id, fields: ['iso', 'weld_no'], rows: [[search, text]] }, 200],
+    ['match', { person: sub.user.id, fields: [text], rows: [[search]] }, 400],
     ['query', { search, filter: { field: text, is: company } }, 400],
     ['count', { search, filter, saved: 'no_such_filter' }, 400],
   ] as const) {

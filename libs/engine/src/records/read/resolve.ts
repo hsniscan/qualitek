@@ -6,6 +6,7 @@
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { RecordGrant, ReferenceGrant } from '../../access/grant.ts'
+import type { Writer } from '../../access/cell-write.ts'
 import { liveLink } from '../../access/link-walk.ts'
 import { coversRow } from '../../access/row-filter.ts'
 import { both, existing, filterColumns, inProject } from '../../access/sql-parts.ts'
@@ -25,7 +26,6 @@ import { toldKeys } from './old-keys.ts'
 import { partiesBy } from './parties.ts'
 import { lookedFor } from './search-sql.ts'
 import { groundsIn, partyOptions, writtenField } from './write-options.ts'
-import type { Written } from './write-options.ts'
 
 export interface TextAsked {
   readonly text: string
@@ -42,22 +42,30 @@ export interface ResolveRequest {
  * missing: there is none, or none the person sees. elsewhere: the text is the whole number of one they see, and names
  * another ground than the row does ("ISO-1/SP01" beside ISO-2).
  */
-export type Resolved =
-  | { readonly id: string }
-  | { readonly missing: true }
-  | { readonly many: true }
-  | { readonly elsewhere: true }
+export type Resolved = NamedOne | NotNamed
+export interface NamedOne {
+  readonly id: string
+  /** What it is called today, as in the list one chooses from. */
+  readonly label: string
+  /** The text is a number it had before. */
+  readonly old?: true
+}
+export type NotNamed =
+  { readonly missing: true } | { readonly many: true } | { readonly elsewhere: true }
 export interface ResolvedTexts {
   readonly ok: true
   /** One for each text, in their order. */
   readonly resolved: readonly Resolved[]
 }
 
-const MISSING: Resolved = Object.freeze({ missing: true })
-const MANY: Resolved = Object.freeze({ many: true })
-const ELSEWHERE: Resolved = Object.freeze({ elsewhere: true })
+/** What a text was found to be, before anything is called by a name. */
+type TheOne = { readonly id: string; readonly old?: true } | NotNamed
 
-const theOne = (ids: ReadonlySet<string>): Resolved => {
+const MISSING: NotNamed = Object.freeze({ missing: true })
+const MANY: NotNamed = Object.freeze({ many: true })
+const ELSEWHERE: NotNamed = Object.freeze({ elsewhere: true })
+
+const theOne = (ids: ReadonlySet<string>): TheOne => {
   const [id] = ids
   if (id === undefined) return MISSING
   return ids.size === 1 ? { id } : MANY
@@ -93,13 +101,19 @@ const byName = (
   asked: readonly TextAsked[],
 ): readonly Resolved[] => {
   const called = calledBy(options.map(({ id, label }) => [label, id]))
-  return asked.map(({ text }) => theOne(called.get(lookedFor(text)) ?? NOBODY))
+  const labels = new Map(options.map(({ id, label }) => [id, label]))
+  return asked.map(({ text }) => {
+    const one = theOne(called.get(lookedFor(text)) ?? NOBODY)
+    return 'id' in one ? { id: one.id, label: labels.get(one.id) ?? '' } : one
+  })
 }
 
 // ----------------------------------------------------------------------------- records
 interface Found {
   readonly id: string
   readonly key: string
+  /** The key of today, where `key` is one it had before. */
+  readonly today: string
   /** What it stands on, where the rest of a row may say on which. */
   readonly bases: readonly string[]
 }
@@ -146,9 +160,9 @@ async function recordsCalled(targets: Targets, numbers: Numbers): Promise<readon
   const { at } = reader
   const { rows } = await sql<Found>`
     with f as materialized (
-      select ${filterColumns('r')}, r.key from record r
+      select ${filterColumns('r')}, r.key, r.key as today from record r
        where ${both(existing('r', seen.type, at), numbers.ofRow('r'))})
-    select f.id, f.key, ${basesOf(targets)} as bases from f where ${coversRow(seen, 'f', at)}`.execute(
+    select f.id, f.key, f.today, ${basesOf(targets)} as bases from f where ${coversRow(seen, 'f', at)}`.execute(
     tx,
   )
   return rows
@@ -163,9 +177,9 @@ async function recordsOnceCalled(targets: Targets, numbers: Numbers): Promise<re
       select distinct h.record_id, h.old_key from record_key_history h
        where ${both(inProject('h', at), numbers.ofOldKey(sql`h.old_key`))}),
     f as materialized (
-      select ${filterColumns('r')}, h.old_key as key from h join record r on r.id = h.record_id
+      select ${filterColumns('r')}, h.old_key as key, r.key as today from h join record r on r.id = h.record_id
        where ${existing('r', seen.type, at)})
-    select f.id, f.key, ${basesOf(targets)} as bases from f where ${coversRow(seen, 'f', at)}`.execute(
+    select f.id, f.key, f.today, ${basesOf(targets)} as bases from f where ${coversRow(seen, 'f', at)}`.execute(
     tx,
   )
   return rows
@@ -194,7 +208,7 @@ function namesOf(
 }
 
 /** What a text names today; null: nothing the person sees, and it may be a number that one had before. */
-type Finder = (wanted: Wanted) => Resolved | null
+type Finder = (wanted: Wanted) => TheOne | null
 
 /**
  * Named by the first of these that is anybody's: the whole name; the one a cell shows beside what the record stands on;
@@ -256,11 +270,21 @@ function toldName(key: OldKey): string | null {
   return texts.length === key.length ? texts.join(BETWEEN) : null
 }
 
+/** A record with the key it is stored with today. */
+export type NamedRecord =
+  { readonly id: string; readonly key: string; readonly old?: true } | NotNamed
+
+/** `found`: what was looked among. */
+const keysOf = (found: readonly Found[]): ReadonlyMap<string, string> =>
+  new Map(found.map(({ id, today }) => [id, today]))
+const withKey = (one: TheOne, keys: ReadonlyMap<string, string>): NamedRecord =>
+  'id' in one ? { ...one, key: keys.get(one.id) ?? '' } : one
+
 /** By a number a record had before: only the whole of it, and only when one record had it (decision 0019 §1). */
 async function onceCalled(
   targets: Targets,
   wanted: readonly Wanted[],
-): Promise<readonly Resolved[]> {
+): Promise<readonly NamedRecord[]> {
   const { tx, reader, seen, model } = targets
   if (!model.keyHistory || wanted.length === 0) return wanted.map(() => MISSING)
   const names = [...new Set(wanted.map(({ name }) => looseName(name)))]
@@ -278,13 +302,14 @@ async function onceCalled(
     [shown, bare].map((all) => ({ way, by: calledBy(all, way) })),
   )
   const bases = new Map(found.map(({ id, bases: all }) => [id, all]))
+  const today = keysOf(found)
   return wanted.map(({ name, on }) => {
     const fits = (id: string): boolean =>
       on === null || on.some((ground) => bases.get(id)?.includes(ground) === true)
     const [ids] = called
       .map(({ way, by }) => new Set([...(by.get(way(name)) ?? [])].filter(fits)))
       .filter(({ size }) => size > 0)
-    return ids?.size === 1 ? theOne(ids) : MISSING
+    return ids?.size === 1 ? withKey({ ...theOne(ids), old: true }, today) : MISSING
   })
 }
 
@@ -309,21 +334,25 @@ function looked(
   return [...new Set(names)]
 }
 
-async function resolveRecords(
+/** The row the texts stand in: its type, and what the person reads of it. Whether they write it is asked elsewhere. */
+export type RowRead = Pick<Writer, 'model' | 'read'>
+
+/** The record each text names in a link of the row, of those the person sees. */
+export async function namedRecords(
   { tx, reader }: Pick<Targets, 'tx' | 'reader'>,
-  { writer }: Written,
+  row: RowRead,
   field: LinkField,
   asked: readonly TextAsked[],
-): Promise<readonly Resolved[]> {
+): Promise<readonly NamedRecord[]> {
   const { access, models, at } = reader
   const [seen, model] = [access.reference(field.to), models.types.get(field.to)]
   if (seen === null || model === undefined || model.key.length === 0)
     return asked.map(() => MISSING)
-  const narrowed = narrowedBy(models, writer.model, field.path)
+  const narrowed = narrowedBy(models, row.model, field.path)
   const targets = { tx, reader, model, seen, narrowed }
-  const rows = asked.map(({ text, with: row = {} }) => ({
+  const rows = asked.map(({ text, with: links = {} }) => ({
     name: lookedFor(text),
-    on: narrowed === null ? [] : groundsIn(row, narrowed, writer),
+    on: narrowed === null ? [] : groundsIn(links, narrowed, row),
   }))
   const grounds = await groundsSeen(targets, [...new Set(rows.flatMap(({ on }) => on))])
   const wanted = rows.map(({ name, on }): Wanted => {
@@ -337,10 +366,30 @@ async function resolveRecords(
     found.map(({ key }) => key),
   )
   const find = finder(targets, found, grounds, parties)
-  const today = wanted.map(find)
+  const keys = keysOf(found)
+  const today = wanted.map((one) => {
+    const named = find(one)
+    return named === null ? null : withKey(named, keys)
+  })
   const open = wanted.filter((_one, n) => today[n] === null)
   const before = new Map((await onceCalled(targets, open)).map((one, n) => [open[n], one]))
   return wanted.map((one, n) => today[n] ?? before.get(one) ?? MISSING)
+}
+
+/** The same with the names of today in the place of the stored keys. */
+export async function labelled(
+  { tx, reader }: Pick<Targets, 'tx' | 'reader'>,
+  type: string,
+  named: readonly NamedRecord[],
+): Promise<readonly Resolved[]> {
+  const model = reader.models.types.get(type)
+  const inKeys = named.flatMap((one) => ('id' in one ? partiesInKey(one.key) : []))
+  const parties = await partiesBy(tx, 'key', inKeys, reader.at)
+  return named.map((one) => {
+    if (!('id' in one)) return one
+    const { key, ...rest } = one
+    return { ...rest, label: shownKey(model, key, parties) ?? '' }
+  })
 }
 
 /** What each text is in the field of a cell: a record, a company or a person. */
@@ -355,8 +404,10 @@ export async function resolveTexts(
   const { field } = written
   const place: Place = { tx, reader, asks: { field: path, limit: Number.MAX_SAFE_INTEGER } }
   switch (field.type) {
-    case 'link':
-      return { ok: true, resolved: await resolveRecords(place, written, field, resolve) }
+    case 'link': {
+      const named = await namedRecords(place, written.writer, field, resolve)
+      return { ok: true, resolved: await labelled(place, field.to, named) }
+    }
     case 'party':
       return { ok: true, resolved: byName((await partyOptions(place, [])).options, resolve) }
     case 'user': {

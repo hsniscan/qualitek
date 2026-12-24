@@ -211,6 +211,7 @@ describe('the body of a request that turns texts into records', () => {
 // what the person types is in them: neither is in the address
 describe.each([
   ['texts into records', `${PROJECT}/records/thing/options`, RECORD_OPTIONS_BODY_LIMIT_BYTES],
+  ['rows of a sheet', `${PROJECT}/records/thing/match`, RECORD_OPTIONS_BODY_LIMIT_BYTES],
   ['a number looked up', `${PROJECT}/record-search`, RECORD_BODY_LIMIT_BYTES],
 ])('the body of a request about what was typed: %s', (_name, path, limit) => {
   const KIB = 'x'.repeat(1024)

@@ -165,6 +165,7 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/records/:type/query': () => '/records/weld/query',
   '/records/:type/count': () => '/records/weld/count',
   '/records/:type/options': () => '/records/weld/options',
+  '/records/:type/match': () => '/records/weld/match',
   '/records/:type/create': () => '/records/weld/create',
   '/records/:type/batch': () => '/records/weld/batch',
   '/records/:type/:id/update': ({ weldId }) => `/records/weld/${weldId}/update`,
@@ -227,6 +228,10 @@ describe('every route inside a deleted project', () => {
       '/records/:type/:id/delete': { ...opening, version: 1 },
       '/records/:type/:id/restore': opening,
       '/operations/:operationId/revert': opening,
+      '/records/:type/match': {
+        ...{ person: place.user.id, fields: ['iso', 'spool', 'weld_no'], columns: ['iso'] },
+        rows: [['ISO-1', '', 'W01']],
+      },
     }
     expect(writing.toSorted()).toEqual(
       Object.keys({ ...PROJECT_BODIES, ...ASKING_BODIES, ...openingBodies }).toSorted(),
@@ -253,7 +258,8 @@ describe('every route inside a deleted project', () => {
     }
     const missing = randomUUID()
     // Open, not one of them is a 404: the bodies get as far as the project.
-    const reading = unique.filter(({ method, path }) => method === 'GET' || path in ASKING_BODIES)
+    const asking = [...Object.keys(ASKING_BODIES), '/records/:type/match']
+    const reading = unique.filter(({ method, path }) => method === 'GET' || asking.includes(path))
     for (const route of reading) {
       expect(await ask(route, place.projectId), route.path).toMatchObject([200, { success: true }])
     }

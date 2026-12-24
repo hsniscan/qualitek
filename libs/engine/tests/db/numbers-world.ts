@@ -106,6 +106,10 @@ export function numbered(
   }
 }
 
+/** Which record it is, without what it is called: for the tables that are written by hand. */
+export const idAlone = (one: Resolved): { readonly id: string } | Resolved =>
+  'id' in one ? { id: one.id } : one
+
 export interface Who {
   readonly role: 'all' | 'own' | 'reader'
   readonly id: string
@@ -164,6 +168,7 @@ export function resolvedByHand(
   const fits = records.filter(
     (r) => r.type === target && sees(who, r) && (plan === undefined || r.on === plan),
   )
+  const label = (r: Numbered): string => nameOf(r.parts, companies, null) ?? ''
   const tail = (r: Numbered): readonly Part[] => r.parts.slice(plan?.parts.length ?? 0)
   const told = who.role === 'own' ? who.us : null
   type Test = (name: string | null) => boolean
@@ -187,7 +192,9 @@ export function resolvedByHand(
     const isGuess = is === loosely && step % 2 === 1
     if (step >= 0 && (others.length === 0 || !isGuess)) {
       const [one, ...more] = steps[step] as readonly Numbered[]
-      return more.length > 0 ? { many: true } : { id: (one as Numbered).id }
+      return more.length > 0
+        ? { many: true }
+        : { id: (one as Numbered).id, label: label(one as Numbered) }
     }
     // what is on no plan at all is on no other plan either
     if (others.length > 0)
@@ -200,7 +207,10 @@ export function resolvedByHand(
       fits.filter((r) => r.before.some((parts) => is(numbersOf(parts)))),
     ])
     .find((all) => all.length > 0)
-  return once?.length === 1 ? { id: (once[0] as Numbered).id } : { missing: true }
+  const [found] = once ?? []
+  return found !== undefined && once?.length === 1
+    ? { id: found.id, label: label(found), old: true }
+    : { missing: true }
 }
 
 const WITH_HISTORY = ['piece', 'sheet']

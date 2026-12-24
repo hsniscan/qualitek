@@ -5,6 +5,7 @@ import {
   isStorable,
   LIMITS,
   type ListRequest,
+  type MatchRequest,
   type OptionsRequest,
   type ResolveRequest,
   type SearchRequest,
@@ -28,6 +29,9 @@ export const LIST_LIMITS = {
   with: 20,
   /** Texts of cells that are turned into records in one request: a column of a sheet that is pasted. */
   resolve: 1000,
+  /** Rows of a sheet that are pasted at once, and the fields that make one number. */
+  match: 1000,
+  key: 20,
   /** Of the search of every type. */
   found: 50,
 } as const
@@ -48,6 +52,10 @@ export interface CountInput {
 export type ListInput = ListRequest & CountInput
 /** A list to choose from, or what somebody has typed. */
 export type OptionsInput = OptionsRequest | ResolveRequest
+export interface MatchInput extends MatchRequest {
+  /** Whom the page takes the person for: what is found is what this one sees, and may write. */
+  readonly person: string
+}
 
 const path = z.string().max(LIST_LIMITS.path)
 const wholeNumber = (min: number, max: number): z.ZodNumber => z.number().int().min(min).max(max)
@@ -88,6 +96,18 @@ const resolveSchema = z.strictObject({
     .min(1)
     .max(LIST_LIMITS.resolve),
 })
+/** The cells of each row in the order of `fields`: a row that is longer or shorter would be read one cell off. */
+const matchSchema = z
+  .strictObject({
+    person: z.uuid(),
+    fields: z.array(path).min(1).max(LIST_LIMITS.key),
+    rows: z.array(z.array(search).max(LIST_LIMITS.key)).min(1).max(LIST_LIMITS.match),
+    columns: z.array(path).max(LIST_LIMITS.columns).default([]),
+  })
+  .refine(({ fields }) => new Set(fields).size === fields.length, { path: ['fields'] })
+  .refine(({ fields, rows }) => rows.every((cells) => cells.length === fields.length), {
+    path: ['rows'],
+  })
 const searchSchema = z.strictObject({
   text: search,
   limit: wholeNumber(1, LIST_LIMITS.found).default(USUAL_FOUND),
@@ -126,6 +146,8 @@ export const validateCount = (body: Record<string, unknown>): Validated<CountInp
   validate(countSchema, body)
 export const validateOptions = (body: Record<string, unknown>): Validated<OptionsInput> =>
   validate<OptionsInput>('resolve' in body ? resolveSchema : optionsSchema, body)
+export const validateMatch = (body: Record<string, unknown>): Validated<MatchInput> =>
+  validate(matchSchema, body)
 export const validateSearch = (body: Record<string, unknown>): Validated<SearchRequest> =>
   validate(searchSchema, body)
 export const validateList = (body: Record<string, unknown>): Validated<ListInput> =>

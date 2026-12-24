@@ -136,11 +136,16 @@ export type OptionsAsked = { readonly field: string } & (
 ) &
   ({ readonly search: string } | { readonly ids: readonly string[] })
 
+/** What a text names: `label` is what it is called today; `old`: the text is a number it had before. */
+const namedSchema = z.object({
+  ...{ id: z.string(), label: z.string() },
+  old: z.optional(z.literal(true)),
+})
 /** What a text typed or pasted into a cell is; `missing` also when this person does not see the record. */
 const resolvedSchema = z.object({
   resolved: z.array(
     z.union([
-      z.object({ id: z.string() }),
+      namedSchema,
       z.object({ missing: z.literal(true) }),
       /** Several are called so: the person chooses. */
       z.object({ many: z.literal(true) }),
@@ -159,6 +164,56 @@ export interface ResolveAsked {
     readonly text: string
     readonly with?: Readonly<Record<string, string>>
   }[]
+}
+
+const matchParts = {
+  /** Not one of them, but numbers that may mean the same record; at most five. */
+  near: z.array(
+    z.object({
+      ...{ id: z.string(), key: z.string() },
+      /** spelling: written a little otherwise. empty: an optional part of the number stands in one of the two alone. */
+      why: z.enum(['spelling', 'empty']),
+    }),
+  ),
+}
+/** The field of the number that is meant; left out: the record itself. `links`: those of the row that were found. */
+const notMatched = { part: z.optional(z.string()), links: z.record(z.string(), namedSchema) }
+const matchedSchema = z.object({
+  /** One for each row, in their order; two rows may be the same record. */
+  matches: z.array(
+    z.union([
+      /** `old`: it was found by a number that it, or what it stands on, had before. */
+      z.object({ ...matchParts, id: z.string(), old: z.optional(z.literal(true)) }),
+      z.object({
+        ...{ ...matchParts, ...notMatched, many: z.literal(true) },
+        old: z.optional(z.literal(true)),
+      }),
+      /** Also when this person does not see it. elsewhere: the part does not fit the rest of the row. */
+      z.object({
+        ...{ ...matchParts, ...notMatched, missing: z.literal(true) },
+        elsewhere: z.optional(z.literal(true)),
+      }),
+    ]),
+  ),
+  /** Each once: those that were found, and the near one of a row that has only one. */
+  rows: z.array(z.object(numberedParts)),
+  ...{ ...writableSets, ...stamped },
+})
+export type MatchedRow = z.infer<typeof matchedSchema>['matches'][number]
+export interface MatchedRows {
+  readonly matches: readonly MatchedRow[]
+  readonly rows: readonly ListedRecord[]
+  readonly stamp: string
+}
+export interface MatchAsked {
+  /** Whom the page takes the person for. */
+  readonly person: string
+  /** Fields of the number of the type; an optional one may be left out. */
+  readonly fields: readonly string[]
+  /** At most 1,000, each with one text for each field; a date, an amount and an option as they are stored. */
+  readonly rows: readonly (readonly string[])[]
+  /** Paths of a view. */
+  readonly columns?: readonly string[]
 }
 
 const foundSchema = z.object({
@@ -366,6 +421,8 @@ export interface RecordsClient {
   options(projectId: string, type: string, asked: OptionsAsked): Promise<ApiResult<FieldOptions>>
   /** What was typed into cells of the field; refused where the person writes no such field. */
   resolve(projectId: string, type: string, asked: ResolveAsked): Promise<ApiResult<ResolvedCells>>
+  /** The records of pasted rows, by their numbers. person_changed: another tab has signed in as somebody else. */
+  match(projectId: string, type: string, asked: MatchAsked): Promise<ApiResult<MatchedRows>>
   searchNumbers(projectId: string, asked: NumberAsked): Promise<ApiResult<FoundNumbers>>
   createRecord(
     projectId: string,
@@ -467,6 +524,11 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
         for: 'write',
         ...asked,
       }),
+    match: async (projectId, type, asked) =>
+      mapped(
+        await api.request('POST', under(projectId, type, 'match'), matchedSchema, asked),
+        ({ rows, writableSets: sets, ...matched }) => ({ ...matched, rows: withLists(rows, sets) }),
+      ),
     searchNumbers: (projectId, asked) =>
       api.request('POST', `/api/projects/${segment(projectId)}/record-search`, foundSchema, asked),
     createRecord: (projectId, type, asked) =>

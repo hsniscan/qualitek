@@ -22,7 +22,15 @@ import type {
 import { READ_IN_ORDER } from '../../src/records/read/search-records.ts'
 import { f } from '../records/made-up.ts'
 import { change, person } from '../support.ts'
-import { foundByHand, keyOf, NUMBERS, numbered, readerOf, resolvedByHand } from './numbers-world.ts'
+import {
+  foundByHand,
+  idAlone,
+  keyOf,
+  NUMBERS,
+  numbered,
+  readerOf,
+  resolvedByHand,
+} from './numbers-world.ts'
 import type { Company, Numbered, Part, Who } from './numbers-world.ts'
 import { random } from './random-world.ts'
 import { addKeys, addPeople, nameParty } from './read-world.ts'
@@ -92,11 +100,15 @@ function resolve(
   const texts = asked.map((one) => (typeof one === 'string' ? { text: one } : one))
   return db.inScope(world, (tx) => resolveTexts(tx, reader, grant, { field, resolve: texts }))
 }
-async function resolved(...asked: Parameters<typeof resolve>): Promise<readonly Resolved[]> {
+async function named(...asked: Parameters<typeof resolve>): Promise<readonly Resolved[]> {
   const found = await resolve(...asked)
   if (!found.ok) throw new Error(found.code)
   return found.resolved
 }
+/** Which record each is, whatever it is called. */
+const resolved = async (
+  ...asked: Parameters<typeof resolve>
+): Promise<readonly ReturnType<typeof idAlone>[]> => (await named(...asked)).map(idAlone)
 const search = ({ world }: Place, who: Who, text: string, limit = 20): Promise<FoundRecords> => {
   const reader = readerOf(world, who)
   return db.inScope(world, (tx) =>
@@ -151,7 +163,7 @@ describe('a text in the cell of a link', () => {
     }
     await add(place, Object.values(all))
   })
-  const id = (name: string): Resolved => ({ id: all[name]?.id ?? '' })
+  const id = (name: string): { readonly id: string } => ({ id: all[name]?.id ?? '' })
 
   it('is the record with that number, however it is written', async () => {
     const texts = ['P-1', 'p-1', '  P-1\n', 'P\u20131', 'P-1\u200d', 'P-10']
@@ -248,6 +260,21 @@ describe('a text in the cell of a link', () => {
     expect(own).toEqual([MISSING, MISSING, MISSING, id('moved')])
     const wide = await resolved(place, personOf(place), 'sheet', texts)
     expect(wide).toEqual([id('moved'), MISSING, MISSING, id('moved')])
+  })
+
+  it('comes with what the record is called today, and says when the text is what it was called before', async () => {
+    const plan = all['p2']?.id ?? ''
+    const asked = ['p-2/old', { text: 'a', with: { plan } }]
+    expect(await named(place, personOf(place), 'piece', asked)).toEqual([
+      { ...id('p2a'), label: 'P-2 / A', old: true },
+      { ...id('p2a'), label: 'P-2 / A' },
+    ])
+    expect(await named(place, personOf(place), 'sheet', ['s-3 / rakip / yapı'])).toEqual([
+      { ...id('moved'), label: 'S-3 / Örnek İnşaat', old: true },
+    ])
+    expect(await named(place, personOf(place), 'tester', ['örnek inşaat'])).toEqual([
+      { id: us, label: 'Örnek İnşaat' },
+    ])
   })
 
   it('that is closed, deleted or never was has one answer, in whatever way it is asked', async () => {
@@ -477,7 +504,7 @@ describe('in made-up projects', () => {
           const reader = readerOf(world, who)
           const grant = reader.access.record('joint', 'read')
           if (grant === null) throw new Error('no grant')
-          const found = await resolved(place, who, field, asked)
+          const found = await named(place, who, field, asked)
           const byHand = asked.map((one) => resolvedByHand(known, who, field, one))
           expect(asked.map((one, n) => [one, found[n]])).toEqual(
             asked.map((one, n) => [one, byHand[n]]),

@@ -25,14 +25,17 @@ export const ROLE_CHANGE_BODY_LIMIT_BYTES = 64 * 1024
  */
 export const RECORD_BODY_LIMIT_BYTES = 64 * 1024
 export const RECORD_BATCH_BODY_LIMIT_BYTES = 2 * 1024 * 1024
-/** Largest body of a request that turns the texts of a thousand cells into records, each with the rest of its row. */
+/**
+ * Largest body of a request that turns the texts of a thousand cells into records, each with the rest of its row, and
+ * of one that finds the records of a thousand pasted rows.
+ */
 export const RECORD_OPTIONS_BODY_LIMIT_BYTES = 256 * 1024
 /** Largest body of a person's own arrangement of a table: that, and who sends it (decision 0021 §2). */
 export const ARRANGEMENT_BODY_LIMIT_BYTES = 20 * 1024
 const RECORD_PATH = /^\/api\/projects\/[^/]+\/records\//
 const RECORD_SEARCH_PATH = /^\/api\/projects\/[^/]+\/record-search$/
 const RECORD_BATCH_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/batch$/
-const RECORD_OPTIONS_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/options$/
+const RECORD_OPTIONS_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/(options|match)$/
 const ARRANGEMENT_PATH = /^\/api\/projects\/[^/]+\/views\/[^/]+\/arrangement$/
 const ROLE_CHANGE_PATH = /^\/api\/projects\/[^/]+\/roles\/change$/
 
