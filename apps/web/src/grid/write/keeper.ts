@@ -132,6 +132,14 @@ function fromStorage(raw: unknown): readonly Pending[] | null {
 
 export const NOTHING_KEPT: Kept = { queue: [], views: new Map(), unreadable: 0 }
 
+/** Of a store that is over from the beginning: the tab may keep something that another page has now. */
+export const KEEPS_NOTHING: Keeper = {
+  open: () => Promise.resolve(NOTHING_KEPT),
+  save: () => false,
+  forget: () => undefined,
+  close: () => undefined,
+}
+
 /** A browser may refuse any of it, when it is full or when the person has said so. */
 function safely<T>(work: () => T): T | null {
   try {

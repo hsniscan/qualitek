@@ -21,6 +21,8 @@ interface Tab {
   readonly storage: Storage
   readonly clock: TestClock
   readonly page: EventTarget & { document: EventTarget & { visibilityState: string } }
+  /** Records that were sent from this page: nobody answers. */
+  readonly sent: readonly string[]
   /** The page is loaded again, in the same tab. */
   readonly again: (person?: string) => Tab
 }
@@ -34,18 +36,26 @@ function browser(): (person?: string) => Tab {
     const document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
     const page = Object.assign(new EventTarget(), { document })
     const clock = createClock()
+    const sent: string[] = []
     const own = {}
     tabs.set(own, [])
     const stores = createWriteStores({
       person,
-      client: { updateRecord: () => new Promise(() => undefined), createRecord: server.create },
+      client: {
+        updateRecord: (_project, _type, record) => {
+          sent.push(record)
+          return new Promise(() => undefined)
+        },
+        createRecord: server.create,
+      },
       tab: { storage, locks, newId },
       page: page as never,
       clock,
       channel: {
         postMessage: (data: unknown) => {
           if (!tabs.has(own)) throw new Error('the channel is closed')
-          for (const [tab, all] of tabs) if (tab !== own) for (const one of all) one({ data })
+          // Those that are there now: one that is opened by who hears it does not.
+          for (const [tab, all] of [...tabs]) if (tab !== own) for (const one of all) one({ data })
         },
         addEventListener: ((_name: string, listener: Listener) => {
           tabs.get(own)?.push(listener)
@@ -59,7 +69,7 @@ function browser(): (person?: string) => Tab {
       stores.stop()
       return open(who, storage)
     }
-    return { stores, storage, clock, page, again }
+    return { stores, storage, clock, page, sent, again }
   }
   return (person) => open(person)
 }
@@ -170,6 +180,92 @@ describe('the writes of a person in this tab', () => {
     write(store)
     stores.stop()
     expect(storage.getItem('qualitek:writes:person-1:p1')).toContain('D1')
+  })
+})
+
+describe('the writes of a person are over', () => {
+  /** As the page does it: the same person goes on with new ones, in the same tab. */
+  const goingOn = (tab: Tab): { readonly tabs: Tab[] } => {
+    const tabs = [tab]
+    tab.stores.subscribe(() => {
+      tabs.push(tab.again())
+    })
+    return { tabs }
+  }
+
+  it('by signing out in another tab: it is said, and who is signed in again goes on with new ones', async () => {
+    const open = browser()
+    const [here, there] = [open(), open()]
+    const old = there.stores.of('p1')
+    await settled()
+    write(old)
+    const { tabs } = goingOn(there)
+    expect(there.stores.isEnded()).toBe(false)
+    here.stores.signedOut()
+    expect([there.stores.isEnded(), tabs.length, there.storage.length]).toEqual([true, 2, 0])
+
+    // The old one does not look as if it saved anything.
+    write(old)
+    expect(old.seen()).toMatchObject({ halted: 'ended', waiting: 0, unsaved: 0 })
+    expect(there.stores.of('p1')).toBe(old)
+
+    const next = tabs[1] ?? there
+    const store = next.stores.of('p1')
+    await settled()
+    write(store)
+    expect(next.stores.isEnded()).toBe(false)
+    expect(store.seen()).toMatchObject({ halted: null, waiting: 1 })
+    expect([next.sent, there.sent]).toEqual([['r1'], ['r1']])
+    expect(next.storage.getItem('qualitek:writes:person-1:p1')).toContain('D1')
+    expect(isHeldBack(next.page)).toBe(true)
+    const again = here.again()
+    const elsewhere = again.stores.unsavedElsewhere()
+    await again.clock.pass(1000)
+    expect(await elsewhere).toBe(1)
+  })
+
+  it('by signing out here: said last, the new ones do not hear of it', () => {
+    const open = browser()
+    const here = open()
+    const { tabs } = goingOn(here)
+    here.stores.signedOut()
+    here.stores.signedOut()
+    expect(tabs.map(({ stores }) => stores.isEnded())).toEqual([true, false])
+  })
+
+  it('is said once, and to nobody who does not listen any more', () => {
+    const { stores } = browser()()
+    const heard: string[] = []
+    stores.subscribe(() => heard.push('one'))
+    stores.subscribe(() => heard.push('two'))()
+    stores.stop()
+    stores.stop()
+    stores.signedOut()
+    expect([heard, stores.isEnded()]).toEqual([['one'], true])
+  })
+
+  it('no project is opened then: nothing goes, nothing is kept, and it is seen', async () => {
+    for (const how of ['signedOut', 'stop'] as const) {
+      const { stores, storage, page, sent } = browser()()
+      stores.of('p1')
+      await settled()
+      stores[how]()
+      // of the same person: another page of theirs may be sending it
+      storage.setItem('qualitek:writes:person-1:p2', 'x')
+      const store = stores.of('p2')
+      expect(store.seen().halted, how).toBe('ended')
+      expect(stores.of('p2')).toBe(store)
+      await settled()
+      store.open(at)
+      store.type('secret')
+      write(store)
+      page.dispatchEvent(new Event('pagehide'))
+      store.flush()
+      await settled()
+      expect(store.seen(), how).toMatchObject({ halted: 'ended', unsaved: 0 })
+      expect([sent, storage.length], how).toEqual([[], 1])
+      expect(storage.getItem('qualitek:writes:person-1:p2')).toBe('x')
+    }
   })
 })
 

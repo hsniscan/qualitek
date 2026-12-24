@@ -218,6 +218,32 @@ describe('a cell that was left open in another table', () => {
     expect(store.seen().unsaved).toBe(0)
   })
 
+  it('comes to the list also when what is written here belongs to a record that is not opened yet', async () => {
+    const { store, calls, at, write } = await held()
+    // The two that may be on their way at once: the new record waits.
+    write('r2', 'size', '1')
+    write('r3', 'size', '1')
+    store.create({ view: VIEW, record: 'n1' }, [{ spot: SPOTS.no, text: 'N', value: 'N' }])
+    store.open(at('r1', 'size', OTHER_VIEW))
+    store.type('half')
+    write('n1', 'size', '5')
+    expect(problemsOf(store)).toEqual([['r1', 'left_open', 'half']])
+    await calls[0]?.answer()
+    expect(calls.at(-1)).toMatchObject({ values: { no: 'N', size: '5' } })
+  })
+
+  it('and between two values: the first is refused, the second goes without a question', async () => {
+    const { store, server, calls, at, write, last } = await held({ size: 'A' })
+    write('r1', 'size', 'B')
+    store.open(at('r1', 'size', OTHER_VIEW))
+    store.type('half')
+    write('r1', 'size', 'C')
+    await calls[0]?.answer(failure('validation_failed'))
+    expect(problemsOf(store)).toEqual([['r1', 'left_open', 'half']])
+    await last().answer()
+    expect([calls.length, stored(server, 'r1', 'size')]).toEqual([2, 'C'])
+  })
+
   it('the record is gone: the half text and the value are both in the list', async () => {
     const { store, at, write, last } = await held({ size: 'S' })
     store.open(at('r1', 'size'))

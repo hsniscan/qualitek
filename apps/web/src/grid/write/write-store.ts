@@ -97,6 +97,7 @@ export interface WriteStore {
   readonly flush: () => void
   /** Leaves all of it, for good. */
   readonly dropAll: () => void
+  /** It is over: `halted` says so, and from then on nothing that is typed is taken. */
   readonly stop: () => void
 }
 
@@ -116,7 +117,6 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   let snapshot = seenOf(state, unreadable)
   /** Until it is known what this tab had kept, nothing goes and nothing is kept over it. */
   let isReady = false
-  let isStopped = false
   /** All of it was left before it was known what was kept. */
   let isLeft = false
   let turn = 0
@@ -125,6 +125,13 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   let cancelWake = (): void => undefined
   const listeners = new Set<() => void>()
 
+  const isEnded = (): boolean => state.halted === 'ended'
+  /** What would look as if it was taken is not done any more once it is over. */
+  const untilEnd =
+    <A extends readonly unknown[]>(work: (...given: A) => void) =>
+    (...given: A): void => {
+      if (!isEnded()) work(...given)
+    }
   const keep = (): void => {
     if (isReady) keeper.save(state.queue, state.views)
   }
@@ -172,7 +179,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
 
   /** Sends what may go now. */
   function pump(): void {
-    if (!isReady || isStopped || state.halted !== null) return
+    if (!isReady || state.halted !== null) return
     const now = clock.now()
     // The clock of the computer was set back: what is to wait until then would wait for hours.
     if (now < pumpedAt) state = unpaused(state)
@@ -268,7 +275,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     inFlight = [...inFlight.filter(({ id }) => id !== one.id), one]
     const result = await answerTo(one)
     inFlight = inFlight.filter(({ id }) => id !== one.id)
-    if (isStopped) return
+    if (isEnded()) return
     // Not there: left meanwhile, with all the others. What was typed since has waited for the way.
     const now = state.queue.find(({ id }) => id === one.id)
     if (now !== undefined) {
@@ -288,7 +295,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       queue: [...queue, ...state.queue],
       views: new Map([...views, ...state.views]),
     })
-    if (isStopped) keeper.close()
+    if (isEnded()) keeper.close()
     else pump()
   }
   void keeper
@@ -324,44 +331,44 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
         ...state.saved.filter((one) => one.turn > since).map(({ record }) => record),
         ...state.queue.filter(({ phase }) => phase === 'sent').map(({ record }) => record),
       ]),
-    open: (at) => {
+    open: untilEnd((at) => {
       const row = lookAt(at)
       change({ ...state, queue: opened(state.queue, typedAt(at), row, fresh()) })
-    },
+    }),
     // Kept when the page is left (flush): not with every letter.
-    type: (text) => {
+    type: untilEnd((text) => {
       state = { ...state, queue: typedInto(state.queue, text) }
       snapshot = seenOf(state, unreadable)
-    },
-    close: () => {
+    }),
+    close: untilEnd(() => {
       change({ ...state, queue: withoutBox(state.queue) })
-    },
-    leave: () => {
+    }),
+    leave: untilEnd(() => {
       change({ ...state, queue: withoutOpen(state.queue) })
-    },
-    write: (at, value) => {
+    }),
+    write: untilEnd((at, value) => {
       const row = lookAt(at)
       typed(put(state.queue, typedAt(at), value, row, fresh()))
-    },
-    refuse: (at, text, trouble) => {
+    }),
+    refuse: untilEnd((at, text, trouble) => {
       const row = lookAt(at)
       typed(put(state.queue, typedAt(at), { text }, row, { ...fresh(), trouble }))
-    },
-    create: ({ view, record }, cells) => {
+    }),
+    create: untilEnd(({ view, record }, cells) => {
       state = withView(view)
       typed(opening(state.queue, { record, view: view.id }, cells, fresh()))
-    },
-    retry: (id) => {
+    }),
+    retry: untilEnd((id) => {
       typed(retried(state.queue, id, clock.now()))
-    },
-    insist: (id) => {
+    }),
+    insist: untilEnd((id) => {
       const one = state.queue.find((other) => other.id === id)
       const row = one === undefined ? null : rowIn(one.record, one.view)
       typed(insisted(state.queue, id, row, clock.now()))
-    },
-    drop: (id) => {
+    }),
+    drop: untilEnd((id) => {
       typed(dropped(state.queue, id))
-    },
+    }),
     forgetRead: () => {
       change(forgotten(state, nextTurn()))
     },
@@ -373,26 +380,28 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       change(unpaused(state))
       pump()
     },
-    resume: () => {
+    resume: untilEnd(() => {
       const now = clock.now()
       const isAgreed = state.halted === 'left_over'
       const queue = state.queue.map((one) => (isAgreed ? { ...one, at: now } : one))
       change({ ...state, queue, halted: null })
       pump()
-    },
+    }),
     flush: keep,
     dropAll: () => {
       isLeft = !isReady
       const { saved, savedAt, forgottenAt } = state
-      change({ ...NOTHING, saved, savedAt, forgottenAt })
+      const halted = isEnded() ? 'ended' : null
+      change({ ...NOTHING, saved, savedAt, forgottenAt, halted })
       keeper.forget()
     },
     stop: () => {
+      if (isEnded()) return
       keep()
-      isStopped = true
       cancelWake()
       // Not before what was typed is kept too, behind what is still being read.
       if (isReady) keeper.close()
+      change({ ...state, halted: 'ended' })
     },
   }
 }
