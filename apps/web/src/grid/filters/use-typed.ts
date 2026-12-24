@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /** How long somebody has to stop typing before the table is asked (decision 0021, section 3). */
 export const TYPING_MS = 300
@@ -13,21 +13,29 @@ export interface Typed {
 /**
  * A box that is typed into: what stands in it is there at once, and is told after a pause, without the
  * spaces at its ends. `value`: what was told last; when it becomes something else (the filters were
- * cleared), so does the box.
+ * cleared), so does the box. `clearings`: another number when everything was cleared; then what is typed
+ * and not told yet goes as well.
  */
-export function useTyped(value: string, onChange: (text: string) => void): Typed {
+export function useTyped(value: string, onChange: (text: string) => void, clearings = 0): Typed {
   const [text, setText] = useState(value)
   const [told, setTold] = useState(value)
+  const [clearedAt, setClearedAt] = useState(clearings)
   const waiting = useRef<{ readonly text: string; readonly timer: number } | null>(null)
   const latest = useRef({ value, onChange })
   useEffect(() => {
     latest.current = { value, onChange }
   }, [value, onChange])
 
-  if (value !== told) {
+  if (value !== told || clearings !== clearedAt) {
+    setClearedAt(clearings)
     setTold(value)
     setText(value)
   }
+
+  useLayoutEffect(() => {
+    if (waiting.current !== null) window.clearTimeout(waiting.current.timer)
+    waiting.current = null
+  }, [clearings])
 
   const finish = useCallback((): void => {
     const last = waiting.current

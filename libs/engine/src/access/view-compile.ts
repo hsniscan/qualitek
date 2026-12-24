@@ -66,6 +66,8 @@ export interface CompiledTable {
   readonly recordType: string
   readonly label: Label
   readonly edit: string
+  /** The records have a key. No part of one can be hidden from a role (the validator refuses it). */
+  readonly hasNumber: boolean
   readonly columns: readonly TableColumn[]
   /** The fields of the filters and the order that are no column of the table. */
   readonly others: readonly TableColumn[]
@@ -248,6 +250,7 @@ function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
     recordType: type,
     label: labelOf(view),
     edit: isString(edit) ? edit : 'none',
+    hasNumber: (ctx.model.recordTypes.get(type)?.key.length ?? 0) > 0,
     columns,
     others,
     filters,

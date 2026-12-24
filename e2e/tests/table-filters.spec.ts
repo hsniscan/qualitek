@@ -193,3 +193,123 @@ test('what is asked of the weld log holds at once, stays with the page, and is n
     expect(await page.evaluate(() => JSON.stringify(window.history.state))).not.toContain('W0')
   })
 })
+
+test('what is typed is left to whoever types it, and what cannot be read is said', async ({
+  visitor,
+  installation,
+}) => {
+  test.setTimeout(90_000)
+  const LONG = 'Uydurma Çelik Konstrüksiyon ve Boru Montaj Taahhüt Anonim Şirketi'
+  const owner = await visitor({ viewport: { width: 1440, height: 900 } })
+  const { page } = owner
+  await register(owner, person('Ece Deneme'))
+  const project = await openProject(owner, { account: 'Uydurma Montaj', project: 'İkinci Saha' })
+  const long = await addParty(owner, project, LONG, 'subcontractor')
+  const companies = [{ id: long, welder: 'K-014' }]
+  await installation.addRecords(weldLog({ projectId: project.projectId, companies, welds: WELDS }))
+  await page.goto(`/projects/${project.projectId}/m/weld_log`)
+  await expectPage(page, 'Weld log')
+  await count(page, 230)
+
+  await test.step('a day typed slowly, changed, half gone, pasted and picked', async () => {
+    await button(page, 'Weld date').click()
+    const [from, to] = [page.getByLabel('İlk gün'), page.getByLabel('Son gün')]
+    const clear = button(page.getByRole('dialog', { name: 'Weld date' }), 'Temizle')
+    for (const delay of [50, 350, 600]) {
+      await from.focus()
+      await page.keyboard.type('05122026', { delay })
+      await count(page, 194)
+      await expect(from).toHaveValue('2026-12-05')
+      await clear.click()
+      await count(page, 230)
+      await expect(from).toHaveValue('')
+    }
+    const typeAndHalve = async (): Promise<void> => {
+      await from.focus()
+      await page.keyboard.type('05122026')
+      await count(page, 194)
+      await from.click({ position: { x: 15, y: 15 } })
+      await page.keyboard.press('Backspace')
+    }
+    const isHalf = (): Promise<boolean> =>
+      from.evaluate((one) => (one as HTMLInputElement).validity.badInput)
+    await typeAndHalve()
+    expect(await isHalf()).toBe(true)
+    await clear.click()
+    await count(page, 230)
+    expect(await isHalf()).toBe(false)
+    await typeAndHalve()
+    // The day alone is gone: the filter stays until there is another date.
+    await to.focus()
+    await expect(page.getByRole('alert')).toHaveText('Tarihi tam yazın; yıl dört haneli olsun.')
+    await count(page, 194)
+    await from.click({ position: { x: 15, y: 15 } })
+    await page.keyboard.type('07', { delay: 350 })
+    await count(page, 170)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+
+    await owner.context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.evaluate(() => navigator.clipboard.writeText('09.12.2026'))
+    await page.keyboard.press('Control+v')
+    await count(page, 146)
+    await expect(from).toHaveValue('2026-12-09')
+    // The box of the browser: a day further on.
+    await page.keyboard.press('Alt+ArrowDown')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Enter')
+    await expect(from).toHaveValue('2026-12-10')
+    await count(page, 134)
+    await clear.click()
+    await count(page, 230)
+    await page.keyboard.press('Escape')
+  })
+
+  await test.step('equal rows stand in the order of the table', async () => {
+    await heading(page, 'Firma').click()
+    await expect(heading(page, 'Firma')).toHaveAttribute('aria-sort', 'ascending')
+    for (const row of [0, 1, 10, 11]) await expectRow(page, row, [...numbersOf(row), LONG])
+  })
+
+  await test.step('a long name leaves the tools one row', async () => {
+    await button(page, 'Firma').click()
+    await page.getByRole('checkbox', { name: LONG }).check()
+    await page.keyboard.press('Escape')
+    const tools = page.locator('.grid-tools')
+    for (const width of [1440, 1280, 1024, 701]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect.poll(async () => (await tools.boundingBox())?.height, String(width)).toBe(40)
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await button(page, 'Süzgeçleri temizle').click()
+    await expect(button(page, 'Firma')).toBeVisible()
+  })
+
+  await test.step('rows that cannot be read are not those of the question before', async () => {
+    const [rows, number] = ['query', 'count'].map((what) => `**/records/weld/${what}`)
+    const refuse = { status: 400, json: { error: { code: 'validation_failed' } } }
+    for (const [at, what] of [
+      [rows, 'query'],
+      [number, 'count'],
+    ] as const) {
+      await page.route(at ?? '', (route) => route.fulfill(refuse))
+      owner.expectRefusal(`400 POST /api/projects/:id/records/weld/${what}`)
+    }
+    await search(page).fill('W03')
+    await expect(page.getByRole('alert')).toContainText('Satırlar okunamadı.')
+    await expect(page.locator('main .grid-count')).toHaveText('Kayıt sayısı alınamadı')
+    await expect(table(page).getByRole('gridcell')).toHaveCount(0)
+    await page.unrouteAll()
+    await button(page, 'Yeniden dene').click()
+    await count(page, 23)
+    await expectNumber(page, 0, 'W03')
+  })
+
+  await test.step('records without a number are not looked for by one', async () => {
+    await link(menu(page), 'Isometrics').click()
+    await expectPage(page, 'Isometrics')
+    await expect(search(page)).toBeVisible()
+    await link(page.locator('main'), 'Extracted welds').click()
+    await expect(page.getByRole('grid', { name: 'Extracted welds', exact: true })).toBeVisible()
+    await expect(search(page)).toHaveCount(0)
+  })
+})

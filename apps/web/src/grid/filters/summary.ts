@@ -1,6 +1,6 @@
 import { dayText, numberText, type CellContext } from '../cell-value.ts'
 import type { GridColumn } from '../types.ts'
-import { ownOptions } from './OptionTicks.tsx'
+import { ownOptions, wordFor } from './OptionTicks.tsx'
 import type { FilterValue } from './query.ts'
 import type { NameOf } from './types.ts'
 
@@ -16,7 +16,7 @@ function listText(
   const found = own === null ? nameOf(field.path, first) : own.find(({ id }) => id === first)?.label
   // On its way, or gone from the list.
   if (found === undefined) return t('filter_chosen', { n: ids.length })
-  const name = found ?? t('filter_closed')
+  const name = found ?? t(wordFor('filter_closed', field))
   return ids.length === 1 ? name : t('filter_more_chosen', { first: name, n: ids.length - 1 })
 }
 

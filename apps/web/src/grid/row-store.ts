@@ -23,7 +23,7 @@ export interface RowsSeen {
   readonly counted: number | null | false
   readonly rowAt: (row: number) => GridRow | undefined
   readonly placeOf: (id: string) => number | null
-  /** These are the rows of the list before; the first ones of this list are on their way. */
+  /** These are the rows of the list before; the first ones of this list are on their way, and not failed. */
   readonly stale: boolean
   /** 'busy': the server was, however often it was asked. */
   readonly failed: boolean | 'busy'
@@ -70,6 +70,8 @@ const TOP: Sight = { first: 0, end: 1, way: 1 }
 /** `before`: what stays on screen until the first rows of this list are there. */
 export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   let state = EMPTY
+  /** One that had no rows has nothing to leave on screen. */
+  let left = before?.readAt === null ? undefined : before
   let sight: Sight | null = null
   let asking = false
   let asked = 0
@@ -84,7 +86,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   const listeners = new Set<() => void>()
 
   function seenOf({ pages, old, counted, end, failed, readAt }: State): RowsSeen {
-    if (pages.size === 0 && before !== undefined) return { ...before, stale: true, failed }
+    if (pages.size === 0 && left !== undefined) return { ...left, stale: true, failed }
     const ends = [...pages].map(([page, { length }]) =>
       length > 0 ? page * PAGE_ROWS + length : 0,
     )
@@ -144,6 +146,8 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
 
   function take(page: number, answer: RowPage | 'busy' | null): void {
     if (answer === null || answer === 'busy') {
+      // Not read, and nobody waits for them now: under this question those of the one before would be taken for its answer.
+      if (state.pages.size === 0) left = undefined
       change({ failed: answer ?? true })
       return
     }

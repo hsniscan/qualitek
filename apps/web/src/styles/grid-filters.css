@@ -16,6 +16,7 @@
 
 .filter-search.has-trailing input {
   padding-right: var(--control-height);
+  text-overflow: ellipsis;
 }
 
 .filter-search-clear,
@@ -47,13 +48,14 @@
 .filter-popup {
   position: relative;
   min-width: 0;
+  max-width: 280px;
 }
 
 .filter-button {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  max-width: 280px;
+  max-width: 100%;
   padding: 0 var(--space-3);
 }
 
@@ -67,6 +69,34 @@
 .filter-button-text {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Not as much room as the words want: one row still, where the least widths fit (fitting.ts). What is
+   set to a long name gives way first. */
+.grid-filters.is-tight {
+  flex-wrap: nowrap;
+}
+
+.is-tight > .filter-search {
+  flex: 0 1 228px;
+  min-width: 132px;
+}
+
+.is-tight > .filter-popup {
+  flex: 0 1 auto;
+  min-width: 96px;
+}
+
+.is-tight > .filter-popup:has(> .filter-set) {
+  flex-shrink: 2;
+}
+
+.is-tight > .filter-clear {
+  flex: none;
+}
+
+.is-wrapped > .filter-popup {
+  max-width: 200px;
 }
 
 /* Said by the words as well: "Company: …". */

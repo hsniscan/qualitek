@@ -61,12 +61,18 @@ const LISTS: readonly (readonly [string, Partial<ListRequest>, number])[] = [
   ['ilk 100, bir alana göre (size_inch)', { sort: [{ field: 'size_inch' }] }, LIMIT.list],
   ['ilk 100, tarafa göre', { sort: [{ field: 'company', desc: true }] }, LIMIT.list],
   ['ilk 100, bağdan bir alana göre (iso.area)', { sort: [{ field: 'iso.area' }] }, LIMIT.list],
+  // a heading that was pressed: equal rows stand as the table has them (decision 0021 §3)
+  ...['size_inch', 'company', 'iso.area'].map(
+    (field) =>
+      [`ilk 100, ${field}, sonra Weld log sırası`, { sort: [{ field, desc: true }, ...OWN_ORDER] }, LIMIT.list] as const,
+  ),
   ['50 koşul, 10 bağdan', { filter: LARGE }, LIMIT.list],
   ['10 koşul, 5 bağın alanından', { filter: PAST_LINKS }, LIMIT.list],
   ['metin arama', { filter: { field: 'weld_no', contains: '999' }, sort: OWN_ORDER }, LIMIT.list],
   ['kaydı açan', { filter: { not: { field: 'created_by', is: null } }, sort: OWN_ORDER }, LIMIT.list],
   ['numarada arama', { search: '9999', sort: OWN_ORDER }, LIMIT.list],
   ['200 satır, bütün sütunlar, Weld log sırası', { ...page, sort: OWN_ORDER }, LIMIT.whole],
+  ['200 satır, bütün sütunlar, size_inch, sonra Weld log sırası', { ...page, sort: [{ field: 'size_inch' }, ...OWN_ORDER] }, LIMIT.whole],
   ['200 satır, bütün sütunlar, dağılmış', { ...page, sort: SCATTERED }, LIMIT.whole],
 ]
 

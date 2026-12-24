@@ -68,6 +68,11 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   const onAdded = useCallback(() => {
     setAdded((times) => times + 1)
   }, [])
+  const [clearings, setClearings] = useState(0)
+  const onClear = (): void => {
+    onQuery(cleared(query))
+    setClearings((times) => times + 1)
+  }
   const { records } = clients
   const adding = useAddRecord({ t, locale, records, projectId, person, view }, onAdded)
   return (
@@ -84,16 +89,11 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         onSort={(path) => {
           onQuery({ ...query, sort: nextSort(query.sort, path) })
         }}
-        onClear={
-          isNarrowed(query)
-            ? () => {
-                onQuery(cleared(query))
-              }
-            : null
-        }
+        onClear={isNarrowed(query) ? onClear : null}
         tools={
           <FilterBar
-            {...{ context, fields, query, onQuery }}
+            {...{ context, fields, query, onQuery, onClear, clearings }}
+            hasSearch={view.search === true}
             saved={view.saved}
             ask={reader.options}
           />

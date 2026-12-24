@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import type { CellContext } from '../cell-value.ts'
+import type { MessageKey } from '../../messages.ts'
 import { plain } from '../../ui/plain.ts'
 import { labelText } from '../../ui/show.ts'
 import type { GridColumn } from '../types.ts'
@@ -136,6 +137,11 @@ export function OwnOptionTicks(
   )
 }
 
+/** The words for what a list is of; it has none for a kind of record, which has a name of its own. */
+type Of = 'filter_closed' | 'filter_nothing'
+export const wordFor = (key: Of, { type }: GridColumn): MessageKey =>
+  type === 'party' || type === 'user' ? `${key}_${type}` : key
+
 type Found =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed' }
@@ -188,7 +194,11 @@ export function FoundOptionTicks(props: EditorProps): ReactElement {
     .filter((id) => !options.some((one) => one.id === id))
     .map((id): Shown => {
       const name = nameOf(field.path, id)
-      return { id, label: name === undefined ? t('filter_loading') : (name ?? t('filter_closed')) }
+      return {
+        id,
+        label:
+          name === undefined ? t('filter_loading') : (name ?? t(wordFor('filter_closed', field))),
+      }
     })
   return (
     <>
@@ -209,7 +219,7 @@ export function FoundOptionTicks(props: EditorProps): ReactElement {
       ) : null}
       {found.kind === 'ready' && options.length === 0 ? (
         <p role="status" className="popover-note">
-          {t('filter_nothing')}
+          {t(search.trim() === '' ? 'filter_no_options' : wordFor('filter_nothing', field))}
         </p>
       ) : null}
       {found.kind === 'ready' && found.hasMore ? (

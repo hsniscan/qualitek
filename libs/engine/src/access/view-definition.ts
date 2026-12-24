@@ -43,6 +43,8 @@ export interface ViewDefinition {
   readonly recordType: string
   readonly label: Label
   readonly edit: string
+  /** Its records have a number, which is what a search looks in; it is closed to nobody who has the table. */
+  readonly search?: true
   readonly columns: readonly ViewColumn[]
   /** The fields `filters` and `sort` name that are no column; left out when there is none. */
   readonly others?: readonly ViewColumn[]
@@ -61,7 +63,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 4
+export const ANSWER_FORM = 5
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -173,6 +175,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     recordType: table.recordType,
     label: table.label,
     edit: table.edit,
+    ...(table.hasNumber ? { search: true } : {}),
     columns,
     ...(kept.length > 0 ? { others: kept } : {}),
     lists: Object.fromEntries([...lists].map((list) => [list, table.lists.get(list) ?? []])),

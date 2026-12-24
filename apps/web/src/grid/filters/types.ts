@@ -26,6 +26,8 @@ export interface EditorProps {
   /** What the filter is set to; null: nothing. */
   readonly value: FilterValue | null
   readonly onValue: (value: FilterValue | null) => void
+  /** Another number when it was cleared: also what is typed and is no value leaves the box. */
+  readonly clearings: number
   readonly ask: AskOptions
   readonly nameOf: NameOf
   /** What a list showed keeps its name when it is chosen. */
