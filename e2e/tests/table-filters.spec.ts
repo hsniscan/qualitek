@@ -75,7 +75,7 @@ test('what is asked of the weld log holds at once, stays with the page, and is n
   await page.goto(path)
   await expectPage(page, 'Weld log')
   await count(page, 230)
-  for (const name of ['Hazır süzgeçler', 'Firma', 'Area', 'Weld date', 'Diğer süzgeçler']) {
+  for (const name of ['Hazır süzgeçler', 'Firma', 'Area', 'Weld date', 'Test package', 'Welders']) {
     const words = button(page, name).locator('.filter-button-text')
     await expect(words, name).toBeVisible()
     expect(await words.evaluate((one) => one.scrollWidth <= one.clientWidth), name).toBe(true)
@@ -312,7 +312,7 @@ test('what is typed is left to whoever types it, and what cannot be read is said
       1280: 40,
       1024: 88,
       900: 88,
-      800: 88,
+      800: 40,
       740: 88,
       701: 88,
       360: 88,

@@ -1,13 +1,16 @@
-import { act } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TableView } from '../api/views-client.ts'
 import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import { pastesOf } from '../grid/paste/memory.ts'
 import { layOutGrids, resizeGrid } from '../grid/test-support.tsx'
-import { at, openShell, withMenu } from '../shell/test-support.ts'
-import { menuModule, named, PROJECT_1 } from '../test/fixtures.ts'
-import { choose, click, flush, ok, setupDom, user, type FakeApi } from '../test/harness.tsx'
+import { translator } from '../messages.ts'
+import { named, PROJECT_1 } from '../test/fixtures.ts'
+import { choose, click, flush, setupDom, user } from '../test/harness.tsx'
+import { usePaste } from './use-paste.tsx'
 
-// Pasting a part of a worksheet into a table (decision 0027, part 6-5a), from made-up answers: who has the button, what
+// Pasting a part of a worksheet into a table (decision 0027, part 6-5a), from made-up columns: who has the button, what
 // is asked, how it is shown, and that nothing is ever sent. The trees are found by their forest, plot and number.
 
 const getContainer = setupDom()
@@ -16,21 +19,6 @@ layOutGrids()
 beforeEach(() => {
   pastesOf('somebody else')
 })
-
-const MENU = {
-  disciplines: [],
-  modules: [
-    menuModule('woods', 'Ormanlar', null, [
-      {
-        id: 'tree_list',
-        type: 'grid',
-        label: named('Ağaç listesi'),
-        description: named('Ağaçlar.'),
-      },
-    ]),
-  ],
-}
-const RECORDS = `/api/projects/${PROJECT_1}/records/tree`
 
 const column = (path: string, name: string, more: object = {}): object => ({
   ...{ path, label: named(name), name: named(name), type: 'text' },
@@ -61,19 +49,35 @@ const view = (columns: readonly object[], edit = 'inline'): object => ({
   lists: { kinds: [{ id: 'oak', label: named('Meşe'), active: true }] },
 })
 
-async function open(columns: readonly object[] = COLUMNS, edit = 'inline'): Promise<FakeApi> {
-  const api = await openShell(withMenu(MENU), {
-    path: at('m/woods'),
-    routes: {
-      [`GET /api/projects/${PROJECT_1}/views/tree_list`]: ok(view(columns, edit)),
-      [`POST ${RECORDS}/query`]: ok({ rows: [], hasMore: false, stamp: 'first' }),
-      [`POST ${RECORDS}/count`]: ok({ count: 0, stamp: 'first' }),
-    },
-  })
-  // the window is loaded beside the table
+const t = translator('tr')
+
+/** The button and its window as a page would have them; the page of a table has neither for now. */
+function Table({ shown }: { readonly shown: TableView }): ReactElement {
+  const pasting = usePaste({ t, locale: 'tr', projectId: PROJECT_1, person: user.id, view: shown })
+  return (
+    <main>
+      {pasting.action}
+      {pasting.window}
+    </main>
+  )
+}
+
+/** What the server would be asked with; pasting asks it nothing. */
+const asked = vi.fn()
+let root: Root | null = null
+afterEach(() => {
+  act(() => root?.unmount())
+  root = null
+})
+
+async function open(columns: readonly object[] = COLUMNS, edit = 'inline'): Promise<void> {
+  vi.stubGlobal('fetch', asked)
+  const place = getContainer().appendChild(document.createElement('div'))
+  root = createRoot(place)
+  act(() => root?.render(<Table shown={view(columns, edit) as TableView} />))
+  // the window is loaded beside the button
   await act(() => import('../grid/paste/PasteDialog.tsx'))
   await flush()
-  return api
 }
 
 const main = (): HTMLElement => {
@@ -114,11 +118,10 @@ async function paste(text: string, into: Element | null = null): Promise<Event> 
   expect(getData.mock.calls).toEqual([['text/plain']])
   return event
 }
-async function openPasted(...rows: readonly string[]): Promise<FakeApi> {
-  const api = await open()
+async function openPasted(...rows: readonly string[]): Promise<void> {
+  await open()
   await press(START)
   await paste(sheet(...rows))
-  return api
 }
 const selectOf = (heading: string): HTMLSelectElement => {
   const found = dialog().querySelector<HTMLSelectElement>(
@@ -159,7 +162,6 @@ describe('the button', () => {
     ['fills a form, not cells', COLUMNS, 'form'],
   ])('is not there for who %s', async (_, columns, edit) => {
     await open(columns, edit)
-    expect(main().querySelector('.grid')).not.toBeNull()
     expect(buttonIn(START)).toBeUndefined()
   })
 })
@@ -568,14 +570,13 @@ describe('leaving and coming back', () => {
     const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((name) =>
       vi.spyOn(console, name),
     )
-    const api = await open()
-    const before = api.calls.length
+    await open()
     await press(START)
     await paste(sheet(HEADINGS, 'F1|P1|gizli-1|Meşe|12|12.08.2026'))
     await click(radio('12 Ağustos 2026'))
     await press(PREVIEW)
     await press('Kapat')
-    expect(api.calls.slice(before)).toEqual([])
+    expect(asked).not.toHaveBeenCalled()
     const kept = [...store.mock.calls, ...logs.flatMap((log) => log.mock.calls)]
     expect(JSON.stringify(kept)).not.toContain('gizli-1')
     expect(JSON.stringify([window.history.state, window.location.href])).not.toContain('gizli-1')

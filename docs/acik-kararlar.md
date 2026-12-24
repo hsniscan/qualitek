@@ -203,6 +203,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 123. **Bir yapıştırmada 20 sütunla yaklaşık 800, bütün sütunlarla yaklaşık 400 satır yeter.** Program kaç satır sığdığını kendisi söyler.
 124. **NDT Request date ve Test release date ileri tarihte uyarmaz.** İkisi planlanan tarihtir (114). Kayıt: karar 0024, 0027.
 125. **"Sütuna git" ile "Sütunlar" tek düğmedir ("Sütunlar"):** adına basınca o sütuna gidilir, kutusu gösterir ya da gizler. Yer açıldığı için Firma, Area ve Weld date süzgeçleri yeniden satırda durur. Kayıt: karar 0021, "6-2'nin notları".
+126. **"Excel'den yapıştır" ekrandan kalktı;** kodu şimdilik duruyor. Yerine Excel dosyası yükleme gelecek. Kayıt: karar 0027.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
