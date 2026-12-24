@@ -54,8 +54,11 @@ export interface WriteState {
   readonly closed: ReadonlySet<string>
   readonly saved: readonly SavedWrite[]
   readonly savedAt: number | null
-  /** `left_over`: what waits is older than half a day; the person is asked. */
-  readonly halted: HaltCode | 'left_over' | null
+  /**
+   * `left_over`: what waits is older than half a day; the person is asked. `ended`: the store is over, for
+   * good: it takes nothing more, whatever is asked of it.
+   */
+  readonly halted: HaltCode | 'left_over' | 'ended' | null
   /** Requests in a row that had no answer. */
   readonly silent: number
   /** Nothing goes before: the server said so, or there is no connection. */

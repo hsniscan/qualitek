@@ -514,7 +514,8 @@ Tuş gecikmesi `bench/grid/run.ts` içinde, 100.000 satır ve 93 sütunda, gerç
 - **Sunucu sürekli 500 verirse** her yazma kendi beş denemesini yapar, ortak bir ara yoktur: bin bekleyen hücre bir dakikada beş bin istek demektir. Tek tek yazan kişide önemsizdir; 6-5 (yapıştırma) ortak arayı kendisiyle getirir.
 - **Sekme deposu dolu ya da kapalıysa** kuyruk yalnız bellekte sürer ve kişiye söylenmez; sayfadan ayrılırken tarayıcı yine uyarır. Eski sürümün okunamayan deposu kaç yazma olursa olsun "1" sayılır.
 - Çoğaltılan sekmede kuyruğun kimin olduğu 1,5 saniyede belli olur; o arada yazılıp sayfa hemen yenilenirse yazılan kaybolur. Depo o ana kadar yalnız durdurmada (`stop`) beklenir.
-- **Öteki sekmelerin sayısı 0,3 saniyede gelen cevaplardır.** Tarayıcının dondurduğu sekme cevap veremez, sayılmaz; çıkış haberi ona da uyanınca ulaşır. Çoğaltılmış sekmede aynı hücre iki kez sayılabilir: fazladan sormak, sormadan silmekten iyidir.
+- **Öteki sekmelerin sayısı 0,3 saniyede gelen cevaplardır.** Tarayıcının dondurduğu ya da o sırada başka işle dolu olan sekme cevap veremez, sayılmaz; çıkış haberi ona sonra ulaşır. Çoğaltılmış sekmede aynı hücre iki kez sayılabilir: fazladan sormak, sormadan silmekten iyidir.
+- **Çıkış anında başka adreste duran sekme ne sayılır ne silinir.** Kişi o sekmede siteden çıkmışsa bizim kodumuz orada çalışmıyordur, haber de ona sonradan ulaşmaz. Metin o sekmenin deposunda kalır; aynı kişi orada siteye dönüp o projeyi açınca kendiliğinden gönderilir (12 saatten eskiyse sorulur). Başkasına gösterilmez ve onun adına gitmez; o sekmede kim çıkış yaparsa silinir.
 - Sayfa yenilendikten sonra açılmayan projenin bekleyenleri, o proje açılana kadar gönderilmez; çıkışta ve sekme kapanırken sayılır.
 - `stop()` sonrasında çağrılan çıkış bu sekmeyi temizler ama öteki sekmelere haber veremez; orada güvence `person_changed`'dir.
 - Kişi bir kayda birinci tabloda yazıp cevap gelmeden ikinci tabloyu açar ve araya başkası da girerse, ikinci tabloda numara ya da firma yazınca kendi değişikliği yüzünden de sorulabilir. Hiçbir değer kaybolmaz.
@@ -547,12 +548,25 @@ Kod: `apps/web/src/grid/write/`. Hiçbir ekran henüz çağırmaz.
 - **Açık kutu yalnız kendi tablosunundur.** Başka tabloda açık kalmış kutu, burada yazılanın yerine geçmez ve "değişmedi" dedirtmez. İçinde metin varsa, bu tabloda ilk iş yapılınca `left_open` olarak listeye düşer; aynı hücreye burada yazılan değer onu silmez, çünkü kişi onu listede henüz görmemiştir. Aynı hücre kapatılmadan yeniden açılırsa da metin listeye düşer.
 - **Öteki sekmeye sayı sorulur** (`unsavedElsewhere()`). Çıkış, öteki sekmelerdeki metni de siler; yalnız "başka sekmede de var" demek kişiye neyin gideceğini söylemezdi. Sekmeler birbirine yalnız kişi kimliği ve sayı yollar, metin yollamaz. Yalnız aynı kişinin sekmesi cevap verir; o sekmede başkasının bıraktığı metin hiçbir sayıya girmez ve söylenmez. Sekmeyi kapatırken yalnız bu sekmenin sayısı geçerlidir, ötekiler kaybolmaz.
 - **Çıkışta önce silinir, sonra haber verilir:** haber verilemese de metin depoda kalmaz. İkinci çağrı hiçbir şey yapmaz: o sırada depoda duran, sonraki kişinin olabilir.
+- **Biten kuyruk hiçbir şey almaz.** Çıkıştan (bu sekmede ya da ötekinde) ve `stop()` çağrısından sonra depo `halted: 'ended'` der, yazılanı almaz ve göstermez. Yoksa çıkıştan sonra açık kalan sekmede yazılan "kaydediliyor" görünür, hiç gitmezdi. `of(yeni proje)` de böyle bir depo verir ve sekme deposuna dokunmaz. Haber en son verilir: onu duyunca açılan yeni nesne aynı çıkışın haberini almaz.
 - **Araya giren değişiklik** iki satır olarak verilir (önce, şimdi, benim yerlerim); hangi sütunun adının söyleneceğini tablo bulur.
 - `rate_limited` 503 gibi, `request_taken` ve tanınmayan her kod "Programda bir hata oldu" gibi işlenir. Hiçbiri sessizce atılmaz.
 
 **6-3d ve 6-5 için yer.** Yeni kayıt kuyrukta vardır (`create`): yola çıkmadan yazılan ona eklenir, çıktıktan sonra yazılan arkasından güncelleme olur, reddedilirse hepsi taslağa döner. Bir yazma bir kaydın bir ya da çok hücresidir. 6-5'te bir yapıştırma, kayıt başına bir yazma ve ortak bir istek kimliği olur; karşılaştırma, çizim, liste ve depo değişmez, `write-store.ts` içindeki gönderme ile `fate.ts` rota 7'nin cevabını öğrenir.
 
-**Ekranın (6-3c) uyacağı:** kişi başına bir `writeStoresOf`, proje başına onun `of(proje)` deposu; sayfa değişince durdurulmaz. Liste istenmeden `turn()` alınır, satırlar onunla `saw` işlevine verilir. Aynı kişi yeniden girince `resume()`; başka kişi girince `stop()`; çıkışta önce `unsaved()` ile `unsavedElsewhere()` sorulup toplanır, sonra `signedOut()`. **Tablo ekrandan giderken `leave()` çağrılır** (açık kutudaki metin listeye düşer); `close()` yalnız Esc içindir, metni atar. `leave()` unutulup aynı tabloya dönülürse eski kutu hâlâ açık sayılır: hücreye kutu açmadan yazılan (yapıştırma, Delete) o kutunun eski değeriyle karşılaştırılır ve gönderilmeyebilir. İstemcinin 15 saniyelik süresi 20 saniyeden önce dolar; ikisi de aynı işlenir.
+**Ekranın (6-3c) uyacağı**
+
+1. **Kişi ve sayfa başına bir `writeStoresOf`**, proje başına onun `of(proje)` deposu. Çizimin ya da `useState` başlatıcısının içinde açılmaz: `StrictMode` iki kez çalıştırır ve ikincisi 1,5 saniye sonra birincinin sekme deposunu siler. Sayfa değişince durdurulmaz; başka kişi girince `stop()`.
+2. **Biten nesne geri gelmez.** Ekran `subscribe` ile haberi dinler, `isEnded()` ile sorar; öteki sekmeden çıkış da böyle gelir. Haber gelince tablo kalkar; oturum hâlâ (ya da yeniden) aynı kişininse yeni `writeStoresOf` açılır ve yazma sürer. `resume()` yalnız oturum düşüp aynı kişi girince ve "dünden kalan" sorusuna evet denince çağrılır.
+3. **Çıkış sırası:** `unsaved()` ile `unsavedElsewhere()` toplanır → 0 değilse sorulur → "Bırak"tan sonra sayı yeniden sorulur, arttıysa yine söylenir → sunucudan çıkılır → **başarılıysa** `signedOut()`. Çıkış başarısızsa çağrılmaz: oturum açıkken metin silinirdi.
+4. **Hücreden çıkarken önce `write` ya da `refuse`, sonra `leave()`.** Ters sırada kutunun açılıştaki değeri unutulur ve başkasının araya giren değeri sorulmadan ezilir.
+5. **Kapanan her kutu birini çağırır:** `write`, `refuse`, `leave` ya da `close` (yalnız Esc; metni atar). Tablo ekrandan kalkarken `leave()` eşzamanlı, yeni tablo kutu açmadan önce çağrılır. Unutulursa aynı hücreye yapıştırılan değer eski kutununkiyle karşılaştırılır, gönderilmeyebilir ve yarım metin kaybolur.
+6. **Kutu açıkken başka tablonun kimliğiyle `write` ya da `create` çağrılmaz:** kutu depodan düşer, sonra yazılan harfler hiçbir yere gitmez.
+7. **`row`, ekranda çizilen satırdır** (`rowOf` sonucu). Liste istenmeden önce `turn()` alınır, gelen satırlar onunla `saw` işlevine verilir.
+8. **Reddedilen hücrenin kutusunda bugünkü değer ayrıca yazar:** hücre yazılan metni gösterir, altındakini örter; düzeltme onun üstüne sorulmadan yazılır, araya gireni yalnız `meanwhile` söyler.
+9. **Kaydedilmemiş uyarısı hangi projede olduğunu söyler**, oraya gitme ya da bırakma yolu verir: `unsaved()` bu sayfada açılmamış projeyi de sayar. Artık açılamayan projede yol olmazsa kişi her kapanışta uyarı görür.
+
+İstemcinin 15 saniyelik süresi 20 saniyeden önce dolar; ikisi de aynı işlenir.
 
 ## Bu karar onaylanınca güncellenecekler
 

@@ -64,8 +64,8 @@ const cellsOf = (ones: readonly Pending[]): number =>
 
 export function seenOf(state: WriteState, unreadable: number): WritesSeen {
   const { queue, rows, halted, savedAt, saved, meanwhile, warnings, closed, silent } = state
-  // Somebody else is signed in: what the first person typed is not theirs to read.
-  const isOther = halted === 'person_changed'
+  // Somebody else is signed in, or may be: what the first person typed is not theirs to read.
+  const isOther = halted === 'person_changed' || halted === 'ended'
   const shown = isOther ? [] : queue
   const ofPhase = (phase: Pending['phase']): readonly Pending[] =>
     queue.filter((one) => one.phase === phase)

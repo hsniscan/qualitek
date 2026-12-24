@@ -1,11 +1,19 @@
 import type { RecordsClient } from '../../api/records-client.ts'
 import { z } from 'zod/mini'
-import { createKeeper, forgetKept, keptCells, type TabParts } from './keeper.ts'
+import {
+  createKeeper,
+  forgetKept,
+  keptCells,
+  KEEPS_NOTHING,
+  type Keeper,
+  type TabParts,
+} from './keeper.ts'
 import { createWriteStore, type Clock, type WriteStore } from './write-store.ts'
 
 // The writes of one person in this tab, one store for each project (decision 0024, section 4): a person
 // who goes to another project goes on being saved in the first. It also says when the page is not to be
-// left, and tells the other tabs that the person has signed out.
+// left, and tells the other tabs that the person has signed out. Then, as after `stop`, it is over: whoever
+// is signed in afterwards, also the same person, gets new ones.
 
 const CHANNEL = 'qualitek:writes'
 /** Nobody knows how many tabs there are: this long their answers are waited for. */
@@ -37,7 +45,12 @@ export interface WriteStoresOptions {
 }
 
 export interface WriteStores {
+  /** Once it is over: one that takes nothing, and says so (`halted`). */
   readonly of: (project: string) => WriteStore
+  /** They signed out, here or in another tab, or it was stopped: for good, `resume` does not help. */
+  readonly isEnded: () => boolean
+  /** Told once, when it is over. New ones may be opened then, at once. */
+  readonly subscribe: (listener: () => void) => () => void
   /**
    * Cells that signing out, or closing the tab, would lose: the person is asked first. Also of projects
    * that were not opened since the page was loaded.
@@ -60,6 +73,9 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
   const each = (work: (store: WriteStore) => void): void => {
     for (const store of stores.values()) work(store)
   }
+  /** What a project gets that is opened when it is over. */
+  let ended: WriteStore | undefined
+  const listeners = new Set<() => void>()
   let isStopped = false
   let isForgotten = false
   /** By question: the cells of the tabs that have answered it. */
@@ -131,12 +147,19 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
     page.removeEventListener('online', whenOnline)
     page.document.removeEventListener('visibilitychange', whenHidden)
   }
+  /** The last of all: new ones that are opened now are not to hear that this person has signed out. */
+  function sayEnded(): void {
+    channel?.close()
+    const told = [...listeners]
+    listeners.clear()
+    for (const listener of told) listener()
+  }
   function hear({ data }: MessageEvent<unknown>): void {
     const { data: said } = message.safeParse(data)
     if (said?.person !== person) return
     if (said.is === 'signed_out') {
       forget()
-      channel?.close()
+      sayEnded()
     } else if (said.is === 'how_many') {
       const cells = unsaved()
       if (cells > 0) tell({ is: 'so_many', person, question: said.question, cells })
@@ -153,15 +176,30 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
   page.document.addEventListener('visibilitychange', whenHidden)
   channel?.addEventListener('message', hear)
 
+  const storeWith = (project: string, keeper: Keeper): WriteStore =>
+    createWriteStore({ client, person, project, keeper, clock, newId: tab.newId })
+  /** Not among the others: it knows nothing of what is kept of its project. */
+  function endedOf(project: string): WriteStore {
+    ended ??= storeWith(project, KEEPS_NOTHING)
+    ended.stop()
+    return ended
+  }
+
   return {
     of: (project) => {
       const there = stores.get(project)
       if (there !== undefined) return there
-      const keeper = createKeeper(tab, person, project)
-      const { newId } = tab
-      const store = createWriteStore({ client, person, project, keeper, clock, newId })
+      if (isStopped) return endedOf(project)
+      const store = storeWith(project, createKeeper(tab, person, project))
       stores = new Map([...stores, [project, store]])
       return store
+    },
+    isEnded: () => isStopped,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
     },
     unsaved,
     unsavedElsewhere,
@@ -170,11 +208,11 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
       if (isForgotten) return
       forget()
       tell({ is: 'signed_out', person })
-      channel?.close()
+      sayEnded()
     },
     stop: () => {
       stopHere()
-      channel?.close()
+      sayEnded()
     },
   }
 }
