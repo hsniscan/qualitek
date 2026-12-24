@@ -5,7 +5,11 @@ import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tokenHashFromCookie } from '../auth/session-token.ts'
-import { RECORD_BATCH_BODY_LIMIT_BYTES, RECORD_OPTIONS_BODY_LIMIT_BYTES } from '../guards.ts'
+import {
+  RECORD_BATCH_BODY_LIMIT_BYTES,
+  RECORD_BODY_LIMIT_BYTES,
+  RECORD_OPTIONS_BODY_LIMIT_BYTES,
+} from '../guards.ts'
 import type { ScopeRunner } from '../projects/project-route.ts'
 import {
   call,
@@ -116,9 +120,10 @@ const stream = (
   app: Hono,
   body: ReadableStream<Uint8Array>,
   { cookie, ...headers }: Readonly<Record<string, string>> = {},
+  path = BATCH,
 ): Promise<Response> =>
   Promise.resolve(
-    app.request(BATCH, {
+    app.request(path, {
       ...{ method: 'POST', body, duplex: 'half' },
       headers: {
         ...{ 'content-type': 'application/json', origin: TEST_ORIGIN, host: TEST_HOST },
@@ -200,6 +205,31 @@ describe('the body of a request that turns texts into records', () => {
       ...{ status: 413, body: failure('payload_too_large') },
     })
     expect(inside()).toBe(1)
+  })
+})
+
+// what the person types is in them: neither is in the address
+describe.each([
+  ['texts into records', `${PROJECT}/records/thing/options`, RECORD_OPTIONS_BODY_LIMIT_BYTES],
+  ['a number looked up', `${PROJECT}/record-search`, RECORD_BODY_LIMIT_BYTES],
+])('the body of a request about what was typed: %s', (_name, path, limit) => {
+  const KIB = 'x'.repeat(1024)
+  const long = Array.from({ length: limit / 1024 + 8 }, () => KIB)
+
+  it('is not read for whoever is not signed in', async () => {
+    const { app, inside } = limitsApp()
+    const { body, read } = pieces(...long)
+    expect((await stream(app, body, {}, path)).status).toBe(401)
+    expect([read(), inside()]).toEqual([0, 0])
+  })
+
+  it('is measured while it comes, and what is past the limit is not read', async () => {
+    const { app, inside } = limitsApp()
+    const { body, read } = pieces(...long)
+    expect(await told(stream(app, body, { cookie: ANN.cookie }, path))).toEqual({
+      ...{ status: 413, body: failure('payload_too_large') },
+    })
+    expect([read(), inside()]).toEqual([limit + KIB.length, 0])
   })
 })
 

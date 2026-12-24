@@ -12,6 +12,7 @@ import type {
   ResolvedTexts,
   TextAsked,
 } from '../../src/index.ts'
+import { READ_IN_ORDER } from '../../src/records/read/search-records.ts'
 import { foundByHand, keyOf, numbered, readerOf, resolvedByHand } from './numbers-world.ts'
 import type { Company, Numbered, Part, Who } from './numbers-world.ts'
 import { random } from './random-world.ts'
@@ -549,5 +550,126 @@ describe('in made-up projects', () => {
       }
       expect(count).toBeGreaterThan(50)
     },
+  )
+})
+
+it('the earlier number of two records, one of them of a company the person is not told of, is of neither', async () => {
+  const place = await newPlace()
+  const [us, them] = place.companies.map(({ id }) => id) as [string, string]
+  const before = (party: string): object => ({ before: [['S-4', { party }]] })
+  const [ours, sold] = [us, them].map((party, n) =>
+    numbered('sheet', [`S-4${'xy'[n] ?? ''}`, { party: us }], place.companies, {
+      ...{ party: us, ...before(party) },
+    }),
+  ) as [Numbered, Numbered]
+  await add(place, [ours, sold])
+  const texts = ['S-4', 'S-4 / Örnek İnşaat', 'S-4 / Rakip / Yapı']
+  expect(await resolved(place, personOf(place, 'own'), 'sheet', texts)).toEqual([
+    ...[MISSING, { id: ours.id }, MISSING],
+  ])
+  expect(await resolved(place, personOf(place), 'sheet', texts)).toEqual([
+    ...[MISSING, { id: ours.id }, { id: sold.id }],
+  ])
+})
+
+it('the Turkish letters of a number of today and of an earlier one are compared alike', async () => {
+  const at = await newPlace()
+  const today = numbered('plan', ['İŞ-1'], at.companies)
+  // small and capital letters alone would not do: of these two each has a letter of its own
+  const [dotted, dotless] = ['İŞ-3', 'ışık-2'].map((no, n) =>
+    numbered('piece', [`X${String(n)}`], at.companies, { on: today, before: [[no]] }),
+  ) as [Numbered, Numbered]
+  await add(at, [today, dotted, dotless])
+  const cases: readonly (readonly [Numbered, readonly string[]])[] = [
+    [today, ['iş-1', 'İŞ-1', 'IŞ-1', 'ış-1']],
+    [dotted, ['iş-3', 'İŞ-3', 'ış-3']],
+    [dotless, ['ışık-2', 'IŞIK-2', 'işik-2', 'şık']],
+  ]
+  for (const [r, texts] of cases)
+    for (const text of texts)
+      expect([text, idsOf(await search(at, personOf(at), text))[0]]).toEqual([text, r.id])
+  expect(await resolved(at, personOf(at), 'piece', ['iş-3', 'IŞIK-2'])).toEqual([
+    ...[{ id: dotted.id }, { id: dotless.id }],
+  ])
+})
+
+describe('of more records than are read in the order of their numbers', () => {
+  it('one that is past those that were read comes before the later ones of another type', async () => {
+    const place = await newPlace()
+    const many = (type: string, letter: string): readonly Numbered[] =>
+      Array.from({ length: READ_IN_ORDER }, (_v, n) =>
+        numbered(type, [`${letter}${String(n).padStart(4, '0')}`], place.companies),
+      )
+    const last = numbered('plan', ['A9999-FIND'], place.companies)
+    const others = ['B1', 'B2', 'B3'].map((no) =>
+      numbered('sheet', [`${no}-FIND`], place.companies, { party: place.companies[0]?.id ?? null }),
+    )
+    // of two types not all were read: what is known ends where the first of them does
+    await add(place, [...many('plan', 'A'), ...many('piece', 'C'), last, ...others])
+    const ids = [last, ...others].map(({ id }) => id)
+    expect(idsOf(await search(place, personOf(place), 'find', 2))).toEqual(ids.slice(0, 2))
+    expect(idsOf(await search(place, personOf(place), 'find'))).toEqual(ids)
+  })
+
+  const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
+  const four = (n: number): string => String(n).padStart(4, '0')
+
+  it.each([1, 2, 3, 4])(
+    'world %i: the first ones are those that are the first by hand',
+    async (seed) => {
+      const next = random(seed)
+      const pick = <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)] as T
+      const place = await newPlace(['Us', 'Them', 'Few'])
+      const { companies, world } = place
+      const [us, them, few] = companies.map(({ id }) => id) as [string, string, string]
+      const letter = (n: number): string => LETTERS[Math.floor((n * LETTERS.length) / 1300)] ?? 'Z'
+      const party = (n: number): string => (n % 400 === 399 ? few : pick([us, them]))
+      const made = (
+        type: string,
+        count: number,
+        parts: (n: number) => readonly Part[],
+      ): readonly Numbered[] =>
+        Array.from({ length: count }, (_v, n) => {
+          const old = [`${pick(LETTERS)}${four(n)}`, pick(['OLD-W01', 'OLD', 'W09'])]
+          const before = type !== 'plan' && n % 9 === 0 ? [n % 90 === 0 ? ['W01'] : old] : []
+          return numbered(type, parts(n), companies, { party: party(n), before })
+        })
+      const w = (): string => pick(['W01', 'W02', 'w01x', 'W3'])
+      const records = [
+        // more than are read of the first two types, and fewer of the last: all of them among one another
+        ...made('plan', 1300, (n) => [`${letter(n)}${four(n)}-${w()}`]),
+        ...made('piece', 1200, (n) => [`${letter(n)}${four(n)}`, w()]),
+        ...made('sheet', 300, (n) => [
+          `${pick(LETTERS)}${four(n)}-${w()}`,
+          { party: pick([us, them]) },
+        ]),
+        // the whole number, after all others
+        ...made('plan', 1, () => ['W01']),
+        ...made('piece', 1, () => ['', 'W01']),
+      ]
+      await add(place, records)
+      const { rows: inOrder } = await db.owner.query<{ id: string }>(
+        'select id from record where project_id = $1 order by key, id',
+        [world.projectId],
+      )
+      const placeOf = new Map(inOrder.map(({ id }, n) => [id, n]))
+      const sorted = (ids: readonly string[]): readonly string[] =>
+        ids.toSorted((a, b) => (placeOf.get(a) ?? 0) - (placeOf.get(b) ?? 0))
+      for (const who of [
+        personOf(place),
+        ...[us, them, few].map((company) => ({ ...personOf(place, 'own'), us: company })),
+      ])
+        for (const text of ['w01', 'W0', 'old', 'old-w01', 'W09', 'F1', 'a00', 'E1000', 'none']) {
+          const { whole, part } = foundByHand({ records, companies }, who, text)
+          const byHand = [...sorted(whole), ...sorted(part)]
+          for (const limit of [1, 20, 50]) {
+            const found = await search(place, who, text, limit)
+            expect([text, limit, idsOf(found), found.hasMore]).toEqual([
+              ...[text, limit, byHand.slice(0, limit), byHand.length > limit],
+            ])
+          }
+        }
+    },
+    60_000,
   )
 })
