@@ -437,7 +437,7 @@ describe('the weld log', () => {
     const { saved } = await dataOf(sub.page.view(place.projectId, view))
     const [welded] = saved
     if (welded === undefined) throw new Error('the weld log has no ready filter')
-    expect(saved).toHaveLength(1)
+    expect(saved.map(({ label }) => label['en'])).toEqual(['Welded', 'Welds without a rule'])
     await add({
       ...{ type: 'weld', key: `ISO-${tag}-1||W09`, party: parties.us, by: sub },
       data: { weld_no: 'W09', company: parties.us },
@@ -446,7 +446,7 @@ describe('the weld log', () => {
     expect(await count(sub, { view, search: tag, saved: welded.id })).toBe(2)
     const { rows } = await list(sub, { view, search: tag, saved: welded.id, columns: ['weld_no'] })
     expect(rows.map(({ values }) => values['weld_no']).toSorted()).toEqual(['W01', 'W02'])
-    // the other one of the definition waits for the results of tests, which nobody works out yet
+    // the third one of the definition waits for the results of tests, which nobody works out yet
     for (const path of ['weld/query', 'weld/count'])
       for (const body of [
         ...[{ view, saved: 'no_such_filter' }, { view, saved: '1' }, { saved: welded.id }],
