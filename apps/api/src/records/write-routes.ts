@@ -268,8 +268,8 @@ async function skippedWithKeys(
     const ids = [...new Set(some.map(({ id }) => id))]
     for (const [id, key] of await names(type, ids)) keys.set(id, key)
   }
-  return skipped.map(({ type, id, code, fields }) => ({
-    ...{ type, id, key: keys.get(id) ?? null, code, fields },
+  return skipped.map(({ type, id, code, whole, fields }) => ({
+    ...{ type, id, key: keys.get(id) ?? null, code, whole, fields },
   }))
 }
 

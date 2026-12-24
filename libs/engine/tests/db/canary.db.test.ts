@@ -1,13 +1,22 @@
 // The canary (decision 0014 §11): in random worlds every record carries its own mark in its id, key and values. Whatever
 // a narrow person is given of any type is searched for the marks of the records they do not see, and for the fields
 // closed on the ones they do. Every record has an operation of its own, whose id is searched for as well. Who sees what
-// is worked out by hand (by-hand.ts); what they are given goes through the row filter and the projection together.
+// is worked out by hand (by-hand.ts); what they are given goes through the row filter and the projection together. The
+// history of a record, the list of operations as it is told and undoing one are asked too: there no other party may be
+// named either (decision 0019, "Testler").
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { listOperations } from '../../src/index.ts'
+import {
+  compileRecords,
+  listOperations,
+  readHistory,
+  tellOperations,
+  undoOperation,
+} from '../../src/index.ts'
 import type { Access } from '../../src/index.ts'
 import { rulesOf } from './by-hand.ts'
 import type { NarrowScope, SmallWorld } from './by-hand.ts'
-import { access, TYPES } from './definition.ts'
+import { access, FILTER_DEFINITION, TYPES } from './definition.ts'
 import type { TypeName } from './definition.ts'
 import { addOperations } from './operations.ts'
 import { random, randomWorld } from './random-world.ts'
@@ -52,7 +61,7 @@ const operationOf = (n: number): string =>
 /** One for each record; in every other world under newer ones that changed nothing. By record: its operation. */
 async function operate(
   world: World,
-  { records }: SmallWorld,
+  { records, links, parties, us }: SmallWorld & { readonly us: string },
 ): Promise<ReadonlyMap<string, string>> {
   worlds += 1
   const own = records.map((r, i) => ({ id: operationOf(i), kind: 'edit', changes: [r] }))
@@ -60,7 +69,78 @@ async function operate(
     ...{ id: operationOf(records.length + i), kind: 'edit', changes: [] },
   }))
   await addOperations(db.owner, world, [...own, ...newer])
-  return new Map(own.map(({ id, changes }) => [changes[0]?.id ?? '', id]))
+  const operations = new Map(own.map(({ id, changes }) => [changes[0]?.id ?? '', id]))
+  // and each operation took the record from another party and linked it to its targets
+  const them = parties.find(({ id }) => id !== us)?.id ?? ''
+  const typeOf = new Map(records.map(({ id, type }) => [id, type]))
+  const moved = records.flatMap(({ id, type }) => {
+    const path = OWNER[type as TypeName]
+    return path === undefined ? [] : [[id, path, null, them, us] as const]
+  })
+  const linked = links.map(
+    (l) => [l.from, l.field, l.id, null, { id: l.to, position: l.position }] as const,
+  )
+  await db.owner.query(
+    `insert into record_change (account_id, project_id, created_by, operation_id, record_id, record_type, path,
+                                link_id, old_value, new_value)
+     select $1, $2, $3, u.* from unnest($4::uuid[], $5::uuid[], $6::text[], $7::text[], $8::uuid[],
+                                        $9::jsonb[], $10::jsonb[]) u`,
+    [
+      ...[world.accountId, world.projectId, world.userId],
+      ...[...moved, ...linked]
+        .map(([record, path, link, old, now]) => [
+          ...[operations.get(record), record, typeOf.get(record), path, link],
+          ...[old === null ? null : JSON.stringify(old), JSON.stringify(now)],
+        ])
+        .reduce<unknown[][]>(
+          (columns, row) => columns.map((column, i) => [...column, row[i]]),
+          Array.from({ length: 7 }, () => []),
+        ),
+    ],
+  )
+  return operations
+}
+/** The party field of the types that have one. */
+const OWNER: Partial<Record<TypeName, string>> = {
+  ...{ job: 'owner', call: 'sender', sheet: 'author', person: 'employer', doc: 'holder' },
+  spot: 'owner',
+}
+const MODELS = compileRecords(FILTER_DEFINITION)
+
+/** The list as it is told, the histories of `asked` and what comes of undoing their operations, and all as text. */
+async function pastOf(
+  world: World,
+  who: Access,
+  asked: readonly TestRecord[],
+  operations: ReadonlyMap<string, string>,
+): Promise<{
+  readonly text: string
+  readonly histories: ReadonlySet<string>
+  readonly undone: ReadonlyMap<string, string>
+}> {
+  // none of them did it
+  const userId = randomUUID()
+  const reader = { access: who, models: MODELS, userId, at: world }
+  return db.inScope(world, async (tx) => {
+    const all: unknown[] = [await tellOperations(tx, reader, null, { limit: 100 })]
+    const histories = new Set<string>()
+    const undone = new Map<string, string>()
+    for (const { id, type } of asked) {
+      const grant = who.record(type, 'read')
+      const history =
+        grant === null ? null : await readHistory(tx, reader, grant, id, { limit: 50 })
+      if (history !== null) histories.add(id)
+      all.push(history)
+      const writer = { ...reader, partyId: null, definitionVersionId: world.definitionVersionId }
+      const undid = await undoOperation(tx, writer, {
+        ...{ operationId: operations.get(id) ?? '', requestId: randomUUID() },
+        ...{ person: userId, people: null },
+      })
+      undone.set(id, undid.outcome)
+      all.push(undid)
+    }
+    return { text: JSON.stringify(all), histories, undone }
+  })
 }
 
 async function everything(world: World, who: Access): Promise<string> {
@@ -110,9 +190,22 @@ describe('nothing of a record that is not seen is in anything a person is given'
       const text = await everything(world, who)
       // who did it is in no answer as an id, not even of the person themselves: a name is put in its place later
       expect(text.includes(world.userId), `world ${String(seed)}`).toBe(false)
+      // one of each type, of which there are seven: every one is many statements
+      const asked = small.records.filter((_r, i) => i % 7 === seed % 7)
+      const past = await pastOf(world, who, asked, operations)
+      for (const secret of [world.userId, ...small.parties.map(({ id }) => id)])
+        if (secret !== small.us) expect(past.text.includes(secret), secret).toBe(false)
       for (const r of small.records) {
         const label = `world ${String(seed)}, ${r.type} ${r.id}`
         expect(text.includes(operations.get(r.id) ?? 'none'), label).toBe(sees(r))
+        if (asked.includes(r)) {
+          expect(past.histories.has(r.id), label).toBe(sees(r))
+          // they only read, and of what they do not see they are not told that there is something
+          expect(past.undone.get(r.id), label).toBe(sees(r) ? 'forbidden' : 'not_found')
+        }
+        // a record that was deleted is still named where a link to it was made, to whoever could see it
+        if (!reads.includes(r.type as TypeName) || openings(r).length === 0)
+          for (const secret of [r.id, r.key]) expect(past.text.includes(secret), label).toBe(false)
         if (!sees(r)) {
           hidden += 1
           expect(text.includes(r.id), label).toBe(false)

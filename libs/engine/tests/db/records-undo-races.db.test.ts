@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import pg from 'pg'
 import { ProjectBusyError } from '@qualitek/db/query'
 import type { Undid } from '../../src/index.ts'
-import type { RequestRow } from '../../src/records/write/index.ts'
+import type { RequestRow, Wrote } from '../../src/records/write/index.ts'
 import { brokenRules, recordOf } from './write-checks.ts'
 import {
   changed,
@@ -66,11 +66,12 @@ describe('the same operation, undone by several at the same moment', () => {
   })
 })
 
-it('one that is undone between the look at it and the lock on it is not undone twice', async () => {
-  const box = row('box', { box_no: 'B1' })
-  await did([box])
-  const operation = await did([changed('box', box.id, 1, { box_no: 'B2' })])
-  // the other one is no part of this request
+/** `work`, and before its first statement that says `when` somebody else does `what`, which is no part of it. */
+async function between<T>(
+  work: () => Promise<T>,
+  when: RegExp,
+  what: () => Promise<unknown>,
+): Promise<T> {
   const outside = AsyncLocalStorage.snapshot()
   const send = Reflect.get(pg.Client.prototype, 'query') as (...all: unknown[]) => unknown
   let isFirst = true
@@ -78,20 +79,136 @@ it('one that is undone between the look at it and the lock on it is not undone t
   spy.mockImplementation(function (this: pg.Client, ...all: unknown[]) {
     const [asked] = all as [string | { text?: string }]
     const text = typeof asked === 'string' ? asked : (asked.text ?? '')
-    if (!isFirst || !/from operation o [^;]* for no key update nowait/u.test(text))
-      return send.apply(this, all)
+    if (!isFirst || !when.test(text)) return send.apply(this, all)
     isFirst = false
-    return outside(() => db.write(at, other, undoing(operation))).then((undid) => {
-      expect(undid.outcome).toBe('reverted')
-      return send.apply(this, all)
-    })
+    return outside(what).then(() => send.apply(this, all))
   })
   try {
-    expect((await db.write(at, boss, undoing(operation))).outcome).toBe('already_reverted')
+    return await work()
   } finally {
     spy.mockRestore()
+    expect(isFirst).toBe(false)
   }
-  expect(isFirst).toBe(false)
+}
+
+it('one that is undone between the look at it and the lock on it is not undone twice', async () => {
+  const box = row('box', { box_no: 'B1' })
+  await did([box])
+  const operation = await did([changed('box', box.id, 1, { box_no: 'B2' })])
+  const undid = await between(
+    () => db.write(at, boss, undoing(operation)),
+    /from operation o [^;]* for no key update nowait/u,
+    async () => {
+      expect((await db.write(at, other, undoing(operation))).outcome).toBe('reverted')
+    },
+  )
+  expect(undid.outcome).toBe('already_reverted')
+})
+
+describe('what somebody writes between the look at the records and the lock on them', () => {
+  const LOCK = /app_lock_records/u
+  type Reverted = Extract<Undid, { readonly outcome: 'reverted' }>
+  async function undoneAfter(
+    operation: string,
+    what: () => Promise<unknown>,
+    { when = LOCK, restarts = [] }: { when?: RegExp; restarts?: string[] } = {},
+  ): Promise<Reverted> {
+    const wait = { onRestart: (reason: string) => restarts.push(reason) }
+    const undid = await between(() => db.write(at, boss, undoing(operation), wait), when, what)
+    if (undid.outcome !== 'reverted') throw new Error(undid.outcome)
+    return undid
+  }
+  const codes = ({ skipped }: Reverted): readonly string[] => skipped.map(({ code }) => code)
+
+  /** A ticket whose link to a box one operation took away. */
+  async function shelved(): Promise<readonly [box: string, operation: string]> {
+    const box = row('box', { box_no: 'B' })
+    const ticket = row('ticket', { title: 't', shelf: { id: box.id } })
+    await did([box, ticket])
+    return [box.id, await did([changed('ticket', ticket.id, 1, { shelf: null })])]
+  }
+
+  it('what a link would point to again is deleted: the link stays away', async () => {
+    const [box, operation] = await shelved()
+    const undid = await undoneAfter(operation, () => did([erased('box', box, 1)], other))
+    expect(codes(undid)).toEqual(['target_deleted'])
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('and once the link is on its way back, whoever deletes it waits and is refused', async () => {
+    const [box, operation] = await shelved()
+    const later: Promise<Wrote>[] = []
+    const undid = await undoneAfter(
+      operation,
+      async () => {
+        let held = (): void => undefined
+        const isHeld = new Promise<void>((resolve) => {
+          held = resolve
+        })
+        const erasing = db.write(at, other, opening([erased('box', box, 1)]), {
+          onRestart: () => {
+            held()
+          },
+        })
+        later.push(erasing)
+        // it is held up, or it was done, before the undoing goes on
+        await Promise.race([isHeld, erasing])
+      },
+      { when: /insert into operation/u },
+    )
+    const refused = (await Promise.all(later)).map(refusalsOf)
+    expect([undid.records, refused]).toEqual([1, [['record_linked']]])
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('something new hangs on a number: it begins again, and that is renamed too', async () => {
+    const box = row('box', { box_no: 'B1' })
+    await did([box])
+    const operation = await did([changed('box', box.id, 1, { box_no: 'B2' })])
+    const part = row('part', { part_no: 'P', box: { id: box.id } })
+    const restarts: string[] = []
+    await undoneAfter(operation, () => did([part], other), { restarts })
+    // the part was not among what it had locked
+    expect(restarts).toContain('grown')
+    expect((await recordOf(db.owner, part.id)).key).toBe('B1|P')
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it.each<[string, (link: string) => object, object[]]>([
+    [
+      'writes beside a link',
+      (link) => ({ update: [{ link, through: { hours: 8 } }] }),
+      [{ through: { hours: 8 } }],
+    ],
+    ['ends it', (link) => ({ remove: [link] }), []],
+  ])('somebody %s: it is left as they made it', async (_what, crew, links) => {
+    const person = row('person', { name: 'n', employer: at.us })
+    const thing = row('thing', { mark: 'M' })
+    await did([person, thing])
+    const add = [{ id: person.id, through: { hours: 1 } }]
+    const operation = await did([changed('thing', thing.id, 1, { crew: { add } })])
+    const link = (await recordOf(db.owner, thing.id)).links[0]?.id ?? ''
+    const undid = await undoneAfter(operation, () =>
+      did([changed('thing', thing.id, 2, { crew: crew(link) })], other),
+    )
+    expect([undid.operationId, ...codes(undid)]).toEqual([null, 'changed'])
+    expect((await recordOf(db.owner, thing.id)).links).toMatchObject(links)
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('a record is given to another company: whoever sees only their own may no more', async () => {
+    const near = await db.person(at, ['near_opener'])
+    const box = row('box', { box_no: 'B', holder: at.us })
+    await did([box])
+    const operation = await did([changed('box', box.id, 1, { box_no: 'B2' })], near)
+    const undid = await between(
+      () => db.write(at, near, undoing(operation)),
+      LOCK,
+      () => did([changed('box', box.id, 2, { holder: at.them })], other),
+    )
+    expect(undid.outcome).toBe('forbidden')
+    expect((await recordOf(db.owner, box.id)).key).toBe('B2')
+  })
 })
 
 describe('undoing beside others who write', () => {
@@ -170,6 +287,20 @@ describe('undoing beside others who write', () => {
       expect(undid.records + writtenOf(wrote).written.length).toBe(1)
     }
     expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('whoever may not undo it is told so at once, and keeps nobody waiting', async () => {
+    const thing = row('thing', { mark: 'M' })
+    await did([thing])
+    const operation = await did([changed('thing', thing.id, 1, { weight: 2 })])
+    const onlooker = await db.person(at, ['onlooker'])
+    const restarts: string[] = []
+    await holder.query('begin')
+    await holder.query('select 1 from record where id = $1 for update', [thing.id])
+    const wait = { limitMs: 400, onRestart: (reason: string) => restarts.push(reason) }
+    const undid = await db.write(at, onlooker, undoing(operation), wait)
+    await holder.query('rollback')
+    expect([undid.outcome, restarts]).toEqual(['forbidden', []])
   })
 
   it('waits for a record without a connection, and gives up in the end', async () => {

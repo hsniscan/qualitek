@@ -80,6 +80,8 @@ describe('what is undone is what the decision says', () => {
             : `${id} ${code} ${[...new Set(fields.map(({ path }) => path))].sort().join(',')}`,
         )
         expect(stays.sort(), said).toEqual(expected.stays)
+        const whole = undid.skipped.flatMap((one) => (one.whole ? [one.id] : []))
+        expect(whole.sort(), said).toEqual(expected.whole)
         expect(undid.records, said).toBe(expected.written.length)
         const before = now
         now = expected.moment

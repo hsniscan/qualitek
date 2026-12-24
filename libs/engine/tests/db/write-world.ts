@@ -82,6 +82,11 @@ export const WRITE_DEFINITION: JsonObject = change(
   { at: ['roles', 'starter'], set: role({ records: { ...starts, errand: ['read', 'update'] } }) },
   { at: ['roles', 'only_starter'], set: role({ records: { ...starts, box: ['read', 'create'] } }) },
   { at: ['roles', 'near_starter'], set: role({ party_scope: 'own', records: starts }) },
+  // sees and opens the work of others, as whoever it was given to
+  {
+    at: ['roles', 'sent_starter'],
+    set: role({ party_scope: 'assigned', records: { errand: ['read', 'create'] } }),
+  },
   { at: ['roles', 'near_opener'], set: role({ party_scope: 'own', records: opens }) },
   {
     at: ['roles', 'blind_opener'],

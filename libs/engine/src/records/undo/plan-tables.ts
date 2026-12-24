@@ -7,7 +7,7 @@ import type { Change, FieldPlace } from './changes.ts'
 import type { MemberRow, Members } from './members.ts'
 import { same } from './plan-fields.ts'
 import type { IsNeeded } from './plan-fields.ts'
-import { isAsLeft, planParts } from './plan-parts.ts'
+import { isAsLeft, partsFit, planParts } from './plan-parts.ts'
 import type { LaterParts, PartChange } from './plan-parts.ts'
 import { skip } from './skipped.ts'
 import type { Skip, SkipCode } from './skipped.ts'
@@ -54,8 +54,10 @@ function unfit(
   field: TableField,
   { row, cells }: Touched,
   standing: readonly StandingTableRow[],
+  needs: IsNeeded,
 ): SkipCode | null {
   if (row.isLive || cells.length > 0) return 'changed'
+  if (!partsFit(field.columns, row.data, needs)) return 'invalid'
   if (field.rows === null) return standing.length >= LIMITS.rows ? 'too_many' : null
   if (!field.rows.has(row.rowKey)) return 'invalid'
   return standing.some(({ rowKey }) => rowKey === row.rowKey) ? 'duplicate' : null
@@ -81,7 +83,7 @@ function planTable(
   const back: StandingTableRow[] = []
   for (const one of touched) {
     if (one.own === null || one.own.now !== null) continue
-    const why = unfit(field, one, [...standing, ...back])
+    const why = unfit(field, one, [...standing, ...back], needs)
     if (why === null) back.push(one.row)
     else no(why, one)
   }

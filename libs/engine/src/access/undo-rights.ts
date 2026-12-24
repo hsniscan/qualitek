@@ -23,14 +23,20 @@ const keysOf = (type: string, paths: Iterable<string>): readonly string[] =>
 
 /** The kinds of change the person can undo on no record; `own`: in an operation of their own. */
 export function shutKeys(access: Access, own: boolean): readonly string[] {
-  return [...access.compiled.types].flatMap(([type, { allPaths }]) => {
+  return [...access.compiled.types].flatMap(([type, { allPaths, fields }]) => {
+    // what only the engine writes by now does not go back, and nobody needs a right to it
+    const engine = new Set(
+      [...fields.values()].flatMap((field) =>
+        [field, ...field.inner.values()].flatMap((one) => (one.engineWritten ? [one.path] : [])),
+      ),
+    )
     const writable = new Set(
       (access.record(type, 'update')?.permits ?? []).flatMap((permit) => [...permit.writable]),
     )
     const deletes = access.record(type, 'delete') !== null
     const opens = own && access.record(type, 'create') !== null
     return keysOf(type, [
-      ...[...allPaths].filter((path) => !writable.has(path)),
+      ...[...allPaths].filter((path) => !writable.has(path) && !engine.has(path)),
       ...(deletes ? [] : [DELETED]),
       ...(deletes || opens ? [] : [CREATED]),
       ...(access.record(type, 'assign') === null ? [ASSIGNED] : []),

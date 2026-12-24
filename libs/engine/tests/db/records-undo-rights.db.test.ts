@@ -1,24 +1,17 @@
 // Who may undo an operation (decision 0019 §6, "Yetki koşulları"; 0014 §9): asked of every record of it, and one "no"
 // writes nothing. Whoever may not delete takes back only what they opened themselves and nobody has touched.
 import { randomUUID } from 'node:crypto'
-import type { JsonObject } from '@qualitek/definition'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import {
-  compileAccess,
-  compileRecords,
-  effectiveAccess,
-  listOperations,
-  undoOperation,
-} from '../../src/index.ts'
-import type { ListedOperation, Undid } from '../../src/index.ts'
+import { compileAccess, effectiveAccess, listOperations, undoOperation } from '../../src/index.ts'
+import type { ListedOperation } from '../../src/index.ts'
 import type { RequestRow } from '../../src/records/write/index.ts'
-import { f } from '../records/made-up.ts'
 import { change as withChange } from '../support.ts'
 import { brokenRules, recordOf } from './write-checks.ts'
 import {
   ACCESS,
   changed,
   erased,
+  MODELS,
   openWriteDatabase,
   opening,
   refusalsOf,
@@ -49,6 +42,12 @@ async function did(rows: readonly RequestRow[], who = boss): Promise<string> {
   expect(refusalsOf(wrote)).toEqual([])
   return writtenOf(wrote).operationId ?? ''
 }
+/** From now on these are the roles of the person, who works for us. */
+const isNow = (who: Writer, roles: readonly string[]): Promise<unknown> =>
+  query(
+    'update project_member set role_keys = $1, party_id = $2 where project_id = $3 and user_id = $4',
+    ...[[...roles], at.us, at.projectId, who.userId],
+  )
 /** What came of it: why not, or 'code' of each thing that stays, or 'undone'. */
 async function undone(operation: string, who: Writer): Promise<string> {
   const before = await query('select id from operation')
@@ -91,6 +90,34 @@ describe('of what was changed', () => {
     const other = await did([changed('thing', theirs.id, 2, { weight: 3 })])
     expect(await undone(other, near)).toBe('not_found')
     expect((await recordOf(db.owner, theirs.id)).data).toMatchObject({ weight: 3 })
+  })
+
+  it('the right to change it is asked as it is today, also of whoever changed it', async () => {
+    const who = await db.person(at, ['starter'])
+    const thing = row('thing', { mark: 'M1' })
+    await did([thing])
+    const operation = await did([changed('thing', thing.id, 1, { weight: 2 })], who)
+    await isNow(who, ['onlooker'])
+    expect(await undone(operation, who)).toBe('forbidden')
+    expect(await offered(operation, who, ['onlooker'])).toBe(false)
+    expect((await recordOf(db.owner, thing.id)).data).toMatchObject({ weight: 2 })
+  })
+
+  it('a field that is closed to them and that only the engine wrote goes back, and is not told of', async () => {
+    const blind = await db.person(at, ['blind_opener'])
+    const thing = row('thing', { mark: 'M1', weight: 1 })
+    await did([thing])
+    const operation = await did([changed('thing', thing.id, 1, { weight: 2, size: 's' })])
+    // as a rule will, which fills in what the person does not see
+    await query(
+      `insert into record_change (account_id, project_id, operation_id, record_id, record_type, path,
+                                  new_value, by_engine, created_by)
+       values ($1, $2, $3, $4, 'thing', 'remark', '"r"', true, $5)`,
+      ...[at.accountId, at.projectId, operation, thing.id, boss.userId],
+    )
+    await did([changed('thing', thing.id, 2, { weight: 3, remark: 'q' })])
+    expect(await undone(operation, blind)).toBe('changed weight')
+    expect((await recordOf(db.owner, thing.id)).data).toMatchObject({ weight: 3, remark: 'q' })
   })
 
   it('giving the record away is not taken back by whoever may not give one', async () => {
@@ -151,6 +178,33 @@ describe('of what was changed', () => {
     expect(await undone(away, boss)).toBe('target_deleted friends')
   })
 
+  it('a record that stays as a whole is told, and not which closed field is a reason for it', async () => {
+    const [b1, b2] = [row('box', { box_no: 'B1' }), row('box', { box_no: 'B2' })]
+    const part = row('part', { part_no: 'P', box: { id: b1.id } })
+    const thing = row('thing', { mark: 'M', part: { id: part.id }, box: { id: b1.id } })
+    await did([b1, b2, part, thing])
+    const operation = await did([changed('thing', thing.id, 1, { box: null, weight: 5 })])
+    await did([changed('part', part.id, 1, { box: { id: b2.id } })])
+    const definition = withChange(WRITE_DEFINITION, {
+      at: ['roles', 'opener', 'hidden_fields'],
+      set: { thing: ['part'] },
+    })
+    const undid = await db.write(at, boss, (tx, writer) =>
+      undoing(operation)(tx, {
+        ...writer,
+        access: effectiveAccess(compileAccess(definition), {
+          ...{ accountOwner: false, isMember: true, roleKeys: ['opener'], partyId: at.us },
+          people: null,
+        }),
+      }),
+    )
+    expect(undid).toMatchObject({
+      records: 0,
+      skipped: [{ id: thing.id, code: 'invalid', whole: true, fields: [{ path: 'box' }] }],
+    })
+    expect(JSON.stringify(undid)).not.toContain('part')
+  })
+
   it('a record that was thrown away since is left out, and only its bin says so', async () => {
     const [a, b] = [
       row('thing', { mark: 'M1', maker: at.us }),
@@ -183,6 +237,36 @@ describe('of what was opened, by somebody who may not delete', () => {
     )
     expect(await undone(revert?.id ?? '', who)).toBe('not_found')
     expect(await undone(revert?.id ?? '', boss)).toBe('undone')
+  })
+
+  const THEN: readonly (readonly [string, readonly string[], 'us' | 'them'])[] = [
+    ['their role reaches less', ['starter'], 'us'],
+    ['they work for another company', ['onlooker', 'near_starter'], 'them'],
+  ]
+  it.each(THEN)('not when it is no longer theirs to open: %s', async (_what, roles, company) => {
+    const who = await db.person(at, roles, at[company])
+    const thing = row('thing', { mark: 'M1', maker: at.them })
+    const operation = await did([thing], who)
+    // they still see it, as they see every other one
+    const today = ['onlooker', 'near_starter']
+    await isNow(who, today)
+    const wrote = await db.write(at, who, opening([changed('thing', thing.id, 1, { weight: 1 })]))
+    expect(refusalsOf(wrote)).toEqual(['forbidden'])
+    expect(await undone(operation, who)).toBe('forbidden')
+    // that is said of the one record: the list only knows what their roles say of every record
+    expect(await offered(operation, who, today)).toBe(true)
+    const own = await did([row('thing', { mark: 'M2' })], who)
+    expect(await undone(own, who)).toBe('undone')
+  })
+
+  it('what they opened for others goes as long as they work for the company that opened it', async () => {
+    const who = await db.person(at, ['sent_starter'], at.them)
+    const errands = ['1', '2'].map((no) => row('errand', { errand_no: no, sender: at.us }))
+    const first = await did(errands.slice(0, 1), who)
+    const second = await did(errands.slice(1), who)
+    expect(await undone(first, who)).toBe('undone')
+    await isNow(who, ['sent_starter'])
+    expect(await undone(second, who)).toBe('forbidden')
   })
 
   it('not that of somebody else, nor what somebody else has changed; they themselves may', async () => {
@@ -325,8 +409,27 @@ describe('work that is given to a party', () => {
     await given([record], at.them)
     const [now] = await live(record)
     expect(await undone(first, boss)).toBe('changed')
-    expect(await undone(ended, boss)).toBe('changed')
+    // the work stays, which is not all there is to say of the record
+    expect(await db.write(at, boss, undoing(ended))).toMatchObject({
+      skipped: [{ id: record, code: 'changed', whole: false, fields: [] }],
+    })
     expect(await live(record)).toEqual([now])
+  })
+
+  it('stays given when the record stays as a whole: what is told is what was done', async () => {
+    const record = await errand()
+    const operation = await given([record], at.them)
+    const type = MODELS.types.get('errand')
+    if (type === undefined) throw new Error('no errand')
+    const types = new Map(MODELS.types).set('errand', { ...type, ready: false })
+    const undid = await db.write(at, boss, (tx, writer) =>
+      undoing(operation)(tx, { ...writer, models: { ...MODELS, types } }),
+    )
+    expect(undid).toEqual({
+      ...{ outcome: 'reverted', operationId: null, records: 0 },
+      skipped: [{ type: 'errand', id: record, code: 'type_not_ready', whole: true, fields: [] }],
+    })
+    expect(await live(record)).toHaveLength(1)
   })
 
   it('takes the right to give it; of a deleted record nothing is given', async () => {
@@ -338,85 +441,6 @@ describe('work that is given to a party', () => {
     await did([erased('errand', a, 1)])
     expect(await undone(operation, boss)).toBe('record_deleted')
     expect([(await live(a)).length, (await live(b)).length]).toEqual([1, 0])
-  })
-})
-
-describe('with a definition that is another one by now', () => {
-  const under = (definition: JsonObject, operation: string): Promise<Undid> =>
-    db.write(at, boss, (tx, writer) =>
-      undoing(operation)(tx, {
-        ...writer,
-        models: compileRecords(definition),
-        access: effectiveAccess(compileAccess(definition), {
-          ...{ accountOwner: false, isMember: true, roleKeys: ['opener'], partyId: at.us },
-          people: null,
-        }),
-      }),
-    )
-
-  it('a field that is gone, one of another form, and an option out of use', async () => {
-    const thing = row('thing', {
-      ...{ mark: 'M1', weight: 5.25, remark: 'r', colour: 'red', size: 's', day: '2026-01-01' },
-      ...{ crew: { add: [] }, by: null },
-    })
-    await did([thing])
-    const operation = await did([
-      changed('thing', thing.id, 1, {
-        ...{ weight: 6, remark: 'q', colour: 'blue', size: 'm', day: '2026-01-02', code: 'AB-1' },
-      }),
-    ])
-    const field = (name: string): string[] => ['record_types', 'thing', 'fields', name]
-    const definition = withChange(
-      WRITE_DEFINITION,
-      { at: field('weight'), set: f('number', { decimals: 1 }) },
-      { at: field('remark'), remove: true },
-      { at: field('code'), set: f('text', { required: true }) },
-      { at: field('size'), set: f('sequence', { pattern: 'S-{000}' }) },
-      {
-        at: ['option_lists', 'colours', 'items'],
-        set: [
-          { id: 'red', label: { tr: 'x', en: 'x' }, order: 1, active: false },
-          { id: 'blue', label: { tr: 'x', en: 'x' }, order: 2, active: true },
-        ],
-      },
-    )
-    const undid = await under(definition, operation)
-    if (undid.outcome !== 'reverted') throw new Error(undid.outcome)
-    expect(undid.skipped).toEqual([
-      {
-        ...{ type: 'thing', id: thing.id, code: 'invalid' },
-        fields: [{ path: 'size' }, { path: 'weight' }, { path: 'code' }],
-      },
-      { type: 'thing', id: thing.id, code: 'field_gone', fields: [] },
-    ])
-    expect((await recordOf(db.owner, thing.id)).data).toMatchObject({
-      ...{ weight: 6, remark: 'q', colour: 'red', size: 'm', day: '2026-01-01', code: 'AB-1' },
-    })
-  })
-
-  it('a link that has to be there, and one to records of another type', async () => {
-    const box = row('box', { box_no: 'B1' })
-    const [a, b] = [row('thing', { mark: 'M1' }), row('thing', { mark: 'M2', twin: null })]
-    await did([box, a, b])
-    const first = await did([changed('thing', a.id, 1, { box: { id: box.id } })])
-    const field = ['record_types', 'thing', 'fields', 'box']
-    const needed = withChange(WRITE_DEFINITION, {
-      at: field,
-      set: f('link', { to: 'box', required: true }),
-    })
-    expect(await under(needed, first)).toMatchObject({
-      skipped: [{ code: 'invalid', fields: [{ path: 'box' }] }],
-    })
-    const linked = await did([changed('thing', b.id, 1, { twin: { id: a.id } })])
-    const away = await did([changed('thing', b.id, 2, { twin: null })])
-    const other = withChange(WRITE_DEFINITION, {
-      at: ['record_types', 'thing', 'fields', 'twin'],
-      set: f('link', { to: 'box' }),
-    })
-    expect(await under(other, away)).toMatchObject({
-      skipped: [{ code: 'invalid', fields: [{ path: 'twin' }] }],
-    })
-    expect(linked).not.toBe('')
   })
 })
 

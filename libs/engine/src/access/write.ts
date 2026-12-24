@@ -5,6 +5,7 @@
  */
 import { partyOf, writtenPaths } from './changes.ts'
 import type { Changes } from './changes.ts'
+import { opensOnlyOwn } from './create.ts'
 import type { RecordGrant } from './grant.ts'
 import { refuse, refuseFields } from './refusal.ts'
 import type { FieldRefusal, Refusal } from './refusal.ts'
@@ -147,6 +148,27 @@ export function checkRecordAction(
 ): WriteCheck {
   const row = openRow(access, typeId, action, target)
   return 'ok' in row ? row : OK
+}
+
+/**
+ * Taking back that the record was opened, for whoever opened it and may not delete it (decision 0014 §9). Asked like the
+ * opening itself, of the record as it is and of the roles of today: a role that opens records of its own party only
+ * takes back those that are its party's, and one that opens them for others too those its party has opened. That the
+ * person sees the record is not enough: through a link they may see one of another company.
+ */
+export function checkTakeBack(
+  access: Access,
+  typeId: string,
+  target: WriteTarget<'create'>,
+): WriteCheck {
+  const row = openRow(access, typeId, 'create', target)
+  if ('ok' in row) return row
+  const { owner, second, creator } = row.parties
+  const own = access.compiled.types.get(typeId)?.partyField === undefined ? second : owner
+  const may = row.permits.some(
+    (permit) => permit.reach === 'all' || permit.partyId === (opensOnlyOwn(permit) ? own : creator),
+  )
+  return may ? OK : refuse('forbidden')
 }
 
 /**

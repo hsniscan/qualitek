@@ -10,7 +10,7 @@ import { backendPid } from './helpers/membership.ts'
 import { LOCK_NOT_AVAILABLE } from './helpers/people-members.ts'
 import { enterScope, lockRecords, newRecords } from './helpers/records.ts'
 import type { Ask, Strength } from './helpers/records.ts'
-import { seedTenant } from './helpers/seed.ts'
+import { buildRow, insertRow, seedTenant } from './helpers/seed.ts'
 import type { Tenant } from './helpers/seed.ts'
 import { eventually } from './helpers/turns.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
@@ -156,6 +156,25 @@ describe('what two of them do to each other', () => {
     await two.query('commit')
     expect(await locked).toBe(2)
     expect([await heldOn(e), await heldOn(g)]).toEqual(['update', 'update'])
+  })
+
+  it('one that is opened while it waits for another one is locked as well', async () => {
+    const [e = ''] = await newRecords(owner, tenant, 1)
+    const last = 'ffffffff-ffff-4fff-bfff-ffffffffffff'
+    await begin(two)
+    await two.query('select 1 from record where id = $1 for update', [e])
+    await begin(one)
+    const pid = await backendPid(one)
+    const both: Ask[] = [
+      [e, 'update'],
+      [last, 'update'],
+    ]
+    const locked = lockRecords(one, both, true)
+    await waits(pid)
+    await insertRow(owner, 'record', { ...(await buildRow(owner, 'record', tenant)), id: last })
+    await two.query('commit')
+    expect(await locked).toBe(2)
+    expect(await heldOn(last)).toBe('update')
   })
 
   it.each<[Strength, Strength, 'both' | 'one']>([

@@ -481,7 +481,9 @@ Denendi: 14 parçalı 6 yükleme, aynı anda toplu yama, izometri adı değişti
 
 ### 6. Geri alma
 
-`POST /operations/:operationId/revert`, `{ "requestId" }`. Yeni bir `revert` işlemi yazar, kendi `record_change` satırlarını bırakır ve kendisi de geri alınabilir ("yinele"). Cevap: `{ "operationId", "reverted": n, "skipped": [{ "type", "id", "key", "code", "fields": [{ "path", "item" }] }] }`.
+`POST /operations/:operationId/revert`, `{ "requestId" }`. Yeni bir `revert` işlemi yazar, kendi `record_change` satırlarını bırakır ve kendisi de geri alınabilir ("yinele"). Cevap: `{ "operationId", "reverted": n, "skipped": [{ "type", "id", "key", "code", "whole", "fields": [{ "path", "item" }] }] }`.
+
+`whole: true`: kaydın **hiçbir şeyi** geri alınmadı (atanan iş dahil); `fields` o zaman nedeni gösterir, kalanların listesi değildir. `whole: false`: bu nedenle yalnız `fields` içindekiler kaldı (bir kayıt her neden için ayrı satır alabilir); `fields` boşsa kalan, kayda verilmiş iştir ya da `field_gone` ile tanımda artık olmayan bir alandır. Anlam her kodda aynıdır. Nedenin kişiye kapalı alanı `fields` içinde söylenmez.
 
 **Sıra**
 
@@ -499,7 +501,7 @@ Denendi: 14 parçalı 6 yükleme, aynı anda toplu yama, izometri adı değişti
 | Bağın dirilmesi ya da işlemin eklediği bağın bitmesi | Hedef kişiye görünür (motorun silmede bitirdiği bağda aranmaz) |
 | `@deleted`, iki yönde | `delete`, silinmiş kaydı da kapsayan süzgeçle (§7) |
 | `@assigned_party` | `checkEndAssignment` (iki yönde de) |
-| `@created` | `delete`; **ya da** işlemi yapan kişinin kendisi, bugün o türde `create` yetkisi ve kaydın dokunulmamış olması. Bu kaydın aynı işlemdeki alan satırları ayrıca sorulmaz: `create` yetkisi olup `update` yetkisi olmayan kişi kendi açtığını geri alabilmelidir |
+| `@created` | `delete`; **ya da** işlemi yapan kişinin kendisi, bugünkü `create` yetkisinin **bu kaydı kapsaması** (`checkTakeBack`: `own` rolde kayıt bugün kişinin firmasının, `assigned` rolde açan firma kişinin firması; karar 0014 §9) ve kaydın dokunulmamış olması. Bu kaydın aynı işlemdeki alan satırları ayrıca sorulmaz: `create` yetkisi olup `update` yetkisi olmayan kişi kendi açtığını geri alabilmelidir |
 
 Kaydın bu arada silinmiş olması yetki değil **değişmişliktir**: o satır `record_deleted` koduyla atlanır, `delete` yetkisi olmayan kişinin kendi açtığı kayıtta da (4. koşulun "silinmemiş" yarısı budur; 403 yalnız kapsam yarısında çıkar). Yoksa 1.000 satırlık bir düzenlemeden sonra başkası tek satır silince bütün işlem nedensiz 403 alırdı.
 
@@ -546,11 +548,14 @@ select h.record_id from state_history h
 - **Silme ve geri getirme:** yalnız kaydın **en son** (`seq`) `@deleted` satırı bu işleme aitse geri alınır, değilse `changed`. Değer karşılaştırması burada yetmez: silinip geri getirilmiş, bağları değişmiş ve yeniden silinmiş kayıtta ilk silmeyi geri almak "hâlâ silinmiş" deyip eski bağları diriltirdi. Geri gelen kayıt §4'teki geri getirme kurallarına uyar; `key_taken`, `target_deleted` satır koduyla atlanır.
 - **Atama:** geçmiş satırının `item` değeri hangi atama satırı olduğunu söyler. İşlemin atadığı **o satır** canlıysa biter, değilse atlanır: aynı firmaya başkasının sonradan yaptığı atamaya dokunulmaz. Bitirdiği için **yeni satır** eklenir (eski satır bitireni taşımayı sürdürür), o firmaya yeniden atanmışsa atlanır.
 - **`by_engine` geri almada da taşınır.** Motorun silmede bitirdiği bağ dirilirken, ya da geri alınan açmayla birlikte biterken, geri alma işleminin satırı da `by_engine = true` olur; kişinin yazdığı değerin geri dönmesi `false`. Yoksa geri almanın geri alınması, kişinin görmediği alan için yetki isterdi. Satır değişmediği için 5-4b'de baştan doğru yazılır.
+- **Geri dönen bağ ve tablo satırı da bugünkü tanımla denetlenir**, alanların denetimiyle: ek alanlarından ya da hücrelerinden biri bugünkü biçimine uymuyorsa ya da bugün zorunlu olup boşsa bütünüyle `invalid` ile kalır (boş dosya alanı engel değildir, §2). Tekliye dönmüş alana işlemin bitirdiği birden çok bağ dönmez (`too_many`): hangisinin kalacağını kişi seçer. Tanımda artık olmayan ek alan ya da sütun engel değildir: hiç bitmemiş bağ ve satırlar da onu taşır, kimse görmez.
 - Tanımda artık olmayan alan `field_gone`, bugünkü kurala uymayan eski değer `invalid` ile atlanır. Pasif seçim öğesi ve ayrılmış kişi uymaz sayılmaz.
 - Anahtar çakışan kayıt bütün alanlarıyla atlanır (`key_taken`): numarası dönmeyip kalan alanları dönseydi satır yarım kalırdı.
 - Her satır atlandıysa işlem yazılmaz: 200, `operationId: null`, `reverted: 0`. İşlem geri alınmış sayılmaz. Bir kısmı geri alınan işlem ikinci kez geri alınamaz.
 
 Atlananların listesi izdüşümden geçer: görünmeyen kayıt zaten 403 verir, görünmeyen alan söylenmez.
+
+Geri almanın `requestId` değeriyle gelen bir kayıt yazması yapılmış sayılmaz: tek kayıtta `request_taken`, çok kayıtta hepsi `notWritten`. Geri alma aynı kaydı değiştirmiş olsa da o istek başka bir istektir.
 
 ### 7. Yetki bağlantısı
 
@@ -927,6 +932,8 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 - Çöp kutusunda bağ sütunları boştur.
 - İki izinli kişinin işlem listesi sınırını aşar (§8).
 - Tekrar gelen isteğin cevabı atlanan satırların nedenini taşımaz.
+- **Çok kaydı değiştiren işlemin türü** kişi içinden yalnız bir kaydı görse de `bulk_edit` kalır: görmediği başka kayıtlar da değişmiş olduğunu anlar; hangileri, kaç tane ve kimin olduğu söylenmez.
+- **`canRevert: false`**, işlemde kişiye kapalı bir alan ya da tür değiştiğini geri almayı denemeden de belli eder; denemenin 403 cevabı da aynısını söyler. `canRevert: true` yalnız rolün o türde bunu yapabildiğini söyler, tek tek kayıtlara bakmaz: rolü daralan ya da firma değiştiren kişi eski açmasında `true` görüp 403 alabilir.
 - Kaydın firması yazma sırasında kişiden çıkarsa yazma geçer, kişi kaydı artık görmez.
 - Seçim ve taraf parçalı anahtarda arama, etiketi ya da firma adını bulmaz.
 - Çöp kutusu süresizdir (`trash_days` uygulanmaz).
@@ -981,8 +988,8 @@ Kod: `libs/engine/src/records/write/`. `look.ts` kilitleri alır ve altlarında 
 
 ## 5-5'in notları (24 Aralık 2026)
 
-- **Geri alma** `libs/engine/src/records/undo/` içindedir ve olağan yazıcıyla yazar (`withKeys`, `writeRows`; atama satırını `write/assign-records.ts` yazar, 5-6 da onu kullanır). Tasarımdan ayrılan tek yer: çöpteki kaydı, onu çöpte göremeyen kişi atlananlar arasında `record_deleted` değil `not_found` olarak ve numarasız görür (5-4b'nin kuralı). Tanımda kalmayan alanın (`field_gone`) adı söylenmez; yalnız motorun yazdığı gizli alan listeye hiç girmez. 10.000'den çok kayıt yazan işlem `not_revertible` alır; açtığı kayıtlar çöpe gittiği için artık listede durmayan geri alınmış işlem yine `already_reverted` der. Aynı anda silinen ve değişen kayıt (yalnız içe aktarma yapabilir) `changed` ile kalır: İş 8 bakar.
-- **Geçmiş ve liste.** Geçmiş cevabı `{ operations, next }`, işlem listesi `{ operations, next }` biçimindedir; `next` sonraki isteğin `before` değeridir. Silinmiş hedefe giden bağ yalnız geçmişte, hedefi doğrudan (başka kayıt üzerinden değil) görebilen kişiye kalır. `canRevert: false` kesindir; `true`, tanıma göre engel olmadığını söyler: işlemin ilk 200 değişikliğine bakılır, her kaydı geri alma isteği sorar. İşlem listesi yüklü makinede, `canRevert` olmayan kodla art arda ölçüldü: fark ölçümün oynaması içinde (taşeron 841 ile 940, büyük NDT firması 903 ile 966, iki izin 2.090 ile 2.047 ms); sakin makinedeki tam ölçüm **açık kaldı**.
+- **Geri alma** `libs/engine/src/records/undo/` içindedir ve olağan yazıcıyla yazar (`withKeys`, `writeRows`; atama satırını `write/assign-records.ts` yazar, 5-6 da onu kullanır). Tasarımdan ayrılan tek yer: çöpteki kaydı, onu çöpte göremeyen kişi atlananlar arasında `record_deleted` değil `not_found` olarak ve numarasız görür (5-4b'nin kuralı). Tanımda kalmayan alanın (`field_gone`) adı söylenmez; yalnız motorun yazdığı gizli alan listeye hiç girmez. 10.000'den çok kayıt yazan işlem `not_revertible` alır; açtığı kayıtlar çöpe gittiği için artık listede durmayan geri alınmış işlem yine `already_reverted` der. Aynı anda silinen ve değişen kayıt (yalnız içe aktarma yapabilir) `changed` ile kalır: İş 8 bakar. Bütünüyle kalan kaydın atanan işi de kalır: söylenen ile yapılan aynıdır.
+- **Geçmiş ve liste.** Geçmiş cevabı `{ operations, next }`, işlem listesi `{ operations, next }` biçimindedir; `next` sonraki isteğin `before` değeridir. Silinmiş hedefe giden bağ yalnız geçmişte, hedefi doğrudan (başka kayıt üzerinden değil) görebilen kişiye kalır. `canRevert: false` kesindir (artık yalnız motorun yazdığı alan engel sayılmaz, çünkü geri dönmez); `true`, tanıma göre engel olmadığını söyler: işlemin ilk 200 değişikliğine bakılır, her kaydı geri alma isteği sorar. İşlem listesi yüklü makinede, `canRevert` olmayan kodla art arda ölçüldü: fark ölçümün oynaması içinde (taşeron 841 ile 940, büyük NDT firması 903 ile 966, iki izin 2.090 ile 2.047 ms); sakin makinedeki tam ölçüm **açık kaldı**.
 - **Göç `0030`.** Satır güvenliği her aramaya proje koşulunu ekler; istatistik yeni projeyi tanımadığı sürece veri tabanı her satır için projenin bütün kayıtlarını okuyordu. İki işlev artık her tabloyu bir kez, kimlik listesiyle okur. 7.000 kayıtlı yeni projede 1.000 kaydı değiştirmek 0,75 yerine 0,20, silmek 1,8 yerine 0,25 saniye. Göç yalnız iki işlevi değiştirir: tablo kilitlemez, satır okumaz, denetimin kapalı olduğu an yoktur.
 
 ## Bulunan çelişki ve boşluklar

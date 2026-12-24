@@ -551,12 +551,12 @@ Sınırı yalnız son satır aştı. Süresi, 50.000 işlemin her biri için de�
 **İşlemi geri alma** bir yazmadır; her satır **bugünkü** yetkiyle, §3 ve §6 kurallarıyla sorulur:
 
 - Güncellemenin tersi `update`, silmenin tersi `delete`, atamanın ve bitirmenin tersi `assign` ister.
-- Açmanın tersi `delete` ister; **ya da** kişi satırı bu işlemde kendisi açtıysa, bugün o türde `create` yetkisi varsa ve satır **dokunulmamışsa** ona da izin verilir. Yoksa yanlış sayfadan 50 kaynak yapıştıran inspektör Ctrl+Z yapamazdı: hazır rollerin dokuzunda açılabilen ama silinemeyen tür vardır.
+- Açmanın tersi `delete` ister; **ya da** kişi satırı bu işlemde kendisi açtıysa, bugünkü `create` yetkisi **bu kaydı kapsıyorsa** ve satır **dokunulmamışsa** ona da izin verilir. Kapsam, açarken sorulanla aynıdır ama kaydın bugünkü firmalarına sorulur: `own` rolde kayıt bugün kişinin firmasının, `assigned` rolde kaydı açan firma bugün kişinin firması olmalıdır. Kaydı bağ üzerinden okuyor olmak yetmez; yoksa rolü daralan ya da firma değiştiren kişi, değiştiremediği rakip kaydını çöpe atabilirdi. Yoksa yanlış sayfadan 50 kaynak yapıştıran inspektör Ctrl+Z yapamazdı: hazır rollerin dokuzunda açılabilen ama silinemeyen tür vardır.
 - **Dokunulmamış**, satır `for update` ile kilitlendikten sonra şunların hepsi demektir:
   1. `record_change` içinde bu kayda ait, `operation.actor_id` değeri **başka** bir kişi olan satır yok (kişinin kendi sonraki düzeltmeleri engellemez);
   2. kaydı gösteren canlı `record_link` ve onu üst kayıt sayan (`parent_id`) canlı kayıt yok; aynı işlemde açılıp birlikte geri alınanlar sayılmaz;
   3. `step_instance` satırı ve ilk durum dışında (`from_state` dolu) `state_history` satırı yok;
-  4. kayıt silinmemiş ve kişinin kapsamında.
+  4. kayıt silinmemiş ve kişinin gördükleri arasında (açma yetkisinin kapsamı ayrıca, yukarıdaki gibi sorulur).
   Arka planda yenilenen `derived` geçmişe yazılmadığı için dokunma sayılmaz; `version` ya da `updated_at` bu yüzden ölçüt değildir. Kilit yeni yazmayı durdurur, ama yeni **bağı** yalnız bekletir: yabancı anahtar silinmiş satırı da geçerli sayar ve bağ, silme onaylanınca eklenirdi (denendi). Bu yüzden bağ kuran yol da hedefi kilitler (§11, "Kayıt satırları"). Bağlı kayıt silinemez kuralı ayrıca geçerlidir.
 - Alan yetkisi yalnız **kişinin yazdığı** alanlar için sorulur. Motorun aynı işlemde yazdıkları (otomatik doldurma, Faz 2'de kural) onlarla birlikte geri döner; motorun açtığı satır da dokunulmamış olmalıdır. Cevapta kişinin görmediği alan ve kayıt sayılmaz.
 - Üyelik işlemi (`membership`) genel "geri al" ile geri alınmaz; tersi yapılır (karar 0013 §11). Tanım değişikliği yalnız rol ekranından geri alınır (§13).

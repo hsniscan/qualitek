@@ -29,16 +29,21 @@ export interface SkipPlace {
   readonly item?: string
 }
 
-/** One thing that is left as it is. Without a place it is about the whole record. */
+/** One thing that is left as it is. */
 export interface Skip {
   readonly code: SkipCode
+  /** Null: no field is named; of work that was given, and of a field the definition has no more, none can be. */
   readonly place: SkipPlace | null
+  /** Nothing of the record is undone; a place says then what the reason is, not what stays. */
+  readonly whole?: true
 }
 
 export const skip = (code: SkipCode, path: string, item?: string | null): Skip => ({
   code,
   place: { path, ...(item === undefined || item === null ? {} : { item }) },
 })
+
+export const wholeRecord = (code: SkipCode): readonly Skip[] => [{ code, place: null, whole: true }]
 
 const CODES: Partial<Record<RowRefused['code'], SkipCode>> = {
   record_linked: 'linked',
@@ -52,6 +57,6 @@ export const skipsOf = ({ code, fields }: RowRefused): readonly Skip[] => {
   const why = CODES[code] ?? 'invalid'
   const places = fields.filter(({ path }) => path !== '')
   return places.length === 0
-    ? [{ code: why, place: null }]
-    : places.map(({ path }) => skip(why, path))
+    ? wholeRecord(why)
+    : places.map(({ path }) => ({ ...skip(why, path), whole: true }))
 }
