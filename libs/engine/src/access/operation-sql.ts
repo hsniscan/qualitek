@@ -8,9 +8,12 @@
  * where large operations stand near the top.
  */
 import { sql } from '@qualitek/db/query'
-import { ASSIGNED, armsOf } from './change-filter.ts'
+import { armsOf } from './change-filter.ts'
+import { ASSIGNED } from './marks-of-change.ts'
 import { readGrants } from './read-grants.ts'
 import { both, either, inProject } from './sql-parts.ts'
+import { closedToUndo } from './undo-rights.ts'
+import type { UndoAsker } from './undo-rights.ts'
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
 import type { Access, PeopleLevel } from './types.ts'
 
@@ -65,7 +68,7 @@ export const isTold = ({ told, target }: Stage, operation: Fragment): Condition 
   sql<boolean>`exists (select 1 ${told(operation)} and ${hasTarget(target)})`
 
 /** An operation on the definition is undone on the screen of the roles, and what it is about decides who sees it. */
-const undoesDefinition = (alias: string, at: InProject): Condition => {
+export const undoesDefinition = (alias: string, at: InProject): Condition => {
   const o = sql.id(alias)
   return sql<boolean>`(${o}.kind = 'revert' and exists (
     select 1 from operation b
@@ -91,7 +94,7 @@ export function shown(
 }
 
 export const operations = (condition: Condition, limit: number, at: InProject): Fragment => sql`
-  select o.id, o.kind, o.actor_id, o.actor_party_id, o.started_at, o.reverts_operation_id, o.detail
+  select o.id, o.kind, o.actor_id, o.actor_party_id, o.started_at, o.reverts_operation_id, o.detail, o.record_count
     from operation o where ${inProject('o', at)} and ${condition} order by o.id desc limit ${limit}`
 
 /**
@@ -103,11 +106,11 @@ export const operations = (condition: Condition, limit: number, at: InProject): 
  */
 export const counted = (
   page: Fragment,
-  viewer: Viewer,
+  viewer: Viewer & Pick<UndoAsker, 'userId'>,
   stage: Stage,
   at: InProject,
 ): Fragment => sql`
-  select p.*,
+  select p.*, ${closedToUndo('p', viewer, at)} as closed,
          (select back.id from operation back
            where back.id = p.reverts_operation_id and ${inProject('back', at)}
              and ${shown(viewer, 'back', isTold(stage, sql`back.id`), at)}) as reverts_shown,

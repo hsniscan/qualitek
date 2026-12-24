@@ -59,7 +59,7 @@ export interface StandingAsked {
   readonly rows: readonly string[]
 }
 
-interface LinkRow {
+export interface LinkRow {
   readonly id: string
   readonly from: string
   readonly field: string
@@ -68,11 +68,11 @@ interface LinkRow {
   readonly through: JsonObject
 }
 
-const LINK_COLUMNS = sql`l.id, l.from_id as "from", l.field, l.to_id as target, l."position",
+export const LINK_COLUMNS = sql`l.id, l.from_id as "from", l.field, l.to_id as target, l."position",
            coalesce(l.through, '{}'::jsonb) as through`
 
 /** Every live link of the records, by `typeOf` the type of each. */
-async function liveLinks(
+export async function liveLinks(
   tx: ScopedDb,
   writer: RecordWriter,
   typeOf: ReadonlyMap<string, string>,
@@ -95,7 +95,7 @@ async function liveLinks(
   return new Map([...byRecord].map(([id, all]) => [id, all.map(({ link }) => link)]))
 }
 
-async function liveRows(
+export async function liveRows(
   tx: ScopedDb,
   { at }: RecordWriter,
   ids: readonly string[],

@@ -246,6 +246,7 @@ const tr = {
   error_unknown_filter: 'Bu süzgeç artık yok.',
   error_key_taken: 'Bu numara kullanılıyor.',
   error_id_taken: 'Bu kayıt daha önce kaydedilmiş. Sayfayı yenileyip tabloya bakın.',
+  error_not_revertible: 'Bu işlem buradan geri alınamaz.',
   error_request_taken:
     'Kaydedilmedi: bu istek daha önce başka bir kayıt için kullanılmış. Yeniden kaydedin.',
   error_type_not_ready: 'Bu tablonun tanımında bir sorun var; şimdilik yazılamaz.',
@@ -567,6 +568,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_unknown_filter: 'This filter is no longer there.',
   error_key_taken: 'This number is in use.',
   error_id_taken: 'This record was saved before. Reload the page and look at the table.',
+  error_not_revertible: 'This operation cannot be undone here.',
   error_request_taken:
     'It was not saved: this request was used for another record before. Save again.',
   error_type_not_ready:

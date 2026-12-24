@@ -7,15 +7,9 @@
  * some records, an assignment and a deleted record are few, and are asked of their record.
  */
 import { sql } from '@qualitek/db/query'
-import {
-  ASSIGNED,
-  armsOf,
-  assignedFilter,
-  DELETED,
-  showsClosable,
-  targetFilter,
-} from './change-filter.ts'
+import { armsOf, assignedFilter, showsClosable, targetFilter } from './change-filter.ts'
 import type { ChangeArm } from './change-filter.ts'
+import { ASSIGNED, DELETED } from './marks-of-change.ts'
 import { changesOf, changesWhere, hasTarget, KEY, keyOf } from './operation-sql.ts'
 import type { Stage } from './operation-sql.ts'
 import { readGrants } from './read-grants.ts'

@@ -108,7 +108,7 @@ function warningsOf(record: NewRecord, { access }: RecordWriter): readonly RowWa
 }
 
 /** Another zone in its place would put a day into the records that is not the one on the site. */
-function clockIn(timeZone: string): Clock | null {
+export function clockIn(timeZone: string): Clock | null {
   try {
     return clockAt(new Date(), timeZone)
   } catch (error) {

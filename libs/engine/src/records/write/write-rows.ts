@@ -6,6 +6,7 @@
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { writePartyColumns } from '../party-columns.ts'
+import { writeAssignments } from './assign-records.ts'
 import { changeParts } from './change-parts.ts'
 import {
   deleteRecords,
@@ -16,7 +17,13 @@ import {
 } from './change-records.ts'
 import { insertRecords } from './insert-records.ts'
 import { advanceCounters } from './locks.ts'
-import { changesOfDeleted, changesOfNew, changesOfRevived, changesOfUpdate } from './history.ts'
+import {
+  changesOfAssigned,
+  changesOfDeleted,
+  changesOfNew,
+  changesOfRevived,
+  changesOfUpdate,
+} from './history.ts'
 import type { ChangeRow } from './history.ts'
 import { newLinks, newTableRows } from './new-parts.ts'
 import type { NewLink, NewTableRow } from './new-parts.ts'
@@ -116,7 +123,7 @@ export function writeRows(
 ): Promise<readonly string[]> {
   if (!operation.isOf(tx)) throw new Error('records: an operation of another transaction')
   if (ids.length === 0) return Promise.resolve([])
-  const { created, updated, deleted, restored, rekeyed, parked, counters } = rows
+  const { created, updated, deleted, restored, rekeyed, parked, counters, assignments } = rows
   const parts = created.map((record) => ({
     record,
     links: newLinks(record),
@@ -160,9 +167,13 @@ export function writeRows(
       writer,
       added(({ rows: own }) => own),
     )
+    await writeAssignments(tx, writer, assignments)
     const withData = [...created, ...updated, ...restored].map(({ id }) => id)
     await writePartyColumns(tx, writer.at, writer.access.compiled, withData)
-    const history = ids.flatMap((id) => changes.get(id) ?? [])
+    const history = [
+      ...ids.flatMap((id) => changes.get(id) ?? []),
+      ...changesOfAssigned(assignments),
+    ]
     await insertChanges(tx, writer, { id: operation.id, records: ids.length }, history)
     return ids
   })

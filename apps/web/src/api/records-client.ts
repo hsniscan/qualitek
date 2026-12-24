@@ -265,6 +265,94 @@ export type WroteRecords =
       readonly notWritten: readonly string[]
     }
 
+// The history (decision 0019, section 8). What this person is not told of is not in it, and nothing says that something
+// was left out.
+
+/** A person or a party, or that it was somebody of another company. */
+const whoSchema = z.union([
+  z.object({ id: z.string(), name: z.string() }),
+  z.object({ other: z.literal(true) }),
+])
+const pastChangeSchema = z.object({
+  /** As in the list of fields of a role, or @created, @deleted, @assigned_party. */
+  path: z.string(),
+  /** The item of a group, or the row of a table. */
+  item: z.optional(z.string()),
+  link: z.optional(z.string()),
+  /** A value as the record has it; a link is `{ id, key, position, deleted? }`, a table row `{ position }`. */
+  old: z.unknown(),
+  new: z.unknown(),
+  /** Nobody wrote it: a default, or a link that ended or came back with its record. */
+  byEngine: z.boolean(),
+})
+const historySchema = z.object({
+  /** The newest first; one that is longer than the page goes on as the first of the next. */
+  operations: z.array(
+    z.object({
+      operationId: z.string(),
+      kind: z.string(),
+      /** Null: nobody of the project any more. */
+      actor: z.nullable(whoSchema),
+      at: z.string(),
+      changes: z.array(pastChangeSchema),
+    }),
+  ),
+  /** For `before` of the next page; null: there is nothing older. */
+  next: z.nullable(z.string()),
+})
+export type RecordHistory = z.infer<typeof historySchema>
+export type PastChange = z.infer<typeof pastChangeSchema>
+
+const operationsSchema = z.object({
+  operations: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.string(),
+      actor: z.nullable(whoSchema),
+      at: z.string(),
+      /** The one it undid; null also when this person is not told of that one, which `kind` 'revert' says. */
+      reverts: z.nullable(z.string()),
+      /** open, reverted, not_revertible. */
+      state: z.string(),
+      /** False: this person cannot undo it. True: they may try; every record is asked then. */
+      canRevert: z.boolean(),
+      /** Of a change of people. */
+      detail: z.unknown(),
+      /** Records of which this person is told a change. */
+      records: z.number(),
+    }),
+  ),
+  next: z.nullable(z.string()),
+})
+export type OperationPage = z.infer<typeof operationsSchema>
+
+export interface OldestFirst {
+  /** At most 200; without it 50. */
+  readonly limit?: number
+  /** `next` of the page before. */
+  readonly before?: string
+}
+
+const revertedSchema = z.object({
+  /** The undoing, which can be undone as well; null: everything stays as it is. */
+  operationId: z.nullable(z.string()),
+  reverted: z.number(),
+  /** What stays as it is, and why: it was changed since, or does not fit any more. */
+  skipped: z.array(
+    z.object({
+      type: z.string(),
+      id: z.string(),
+      key: z.nullable(z.string()),
+      code: z.string(),
+      /** Empty: it is about the whole record. */
+      fields: z.array(z.object({ path: z.string(), item: z.optional(z.string()) })),
+    }),
+  ),
+  /** The request was sent before; what stayed as it was is no longer known. */
+  replayed: z.optional(z.literal(true)),
+})
+export type RevertedOperation = z.infer<typeof revertedSchema>
+
 export interface RecordsClient {
   /** not_found: this person does not see it, or there is none. */
   record(projectId: string, type: string, id: string): Promise<ApiResult<ReadRecord>>
@@ -300,6 +388,24 @@ export interface RecordsClient {
     id: string,
     asked: WriteFrame,
   ): Promise<ApiResult<WroteRecord>>
+  /** What was changed of the record, the newest first. */
+  recordHistory(
+    projectId: string,
+    type: string,
+    id: string,
+    asked?: OldestFirst,
+  ): Promise<ApiResult<RecordHistory>>
+  /** What was done in the project, the newest first. */
+  operations(projectId: string, asked?: OldestFirst): Promise<ApiResult<OperationPage>>
+  /**
+   * Undoes an operation. forbidden: they may not undo all of it, so nothing was; already_reverted: somebody has;
+   * not_revertible: it was no operation on records, or one on too many.
+   */
+  revertOperation(
+    projectId: string,
+    operationId: string,
+    asked: Pick<WriteFrame, 'requestId' | 'person'>,
+  ): Promise<ApiResult<RevertedOperation>>
   /** One operation; what is wrong with one of them does not stop the others. */
   writeRecords(
     projectId: string,
@@ -313,10 +419,31 @@ const segment = encodeURIComponent
 const mapped = <T, R>(result: ApiResult<T>, change: (data: T) => R): ApiResult<R> =>
   result.ok ? { ok: true, data: change(result.data) } : result
 
+const pageOf = ({ limit, before }: OldestFirst = {}): string => {
+  const asked = new URLSearchParams({
+    ...(limit === undefined ? {} : { limit: String(limit) }),
+    ...(before === undefined ? {} : { before }),
+  }).toString()
+  return asked === '' ? '' : `?${asked}`
+}
+
 export function createRecordsClient(api: ApiClient): RecordsClient {
   const under = (projectId: string, type: string, ...rest: readonly string[]): string =>
     ['/api/projects', segment(projectId), 'records', ...[type, ...rest].map(segment)].join('/')
+  const operationsOf = (projectId: string): string =>
+    `/api/projects/${segment(projectId)}/operations`
   return {
+    recordHistory: (projectId, type, id, asked) =>
+      api.request('GET', `${under(projectId, type, id, 'history')}${pageOf(asked)}`, historySchema),
+    operations: (projectId, asked) =>
+      api.request('GET', `${operationsOf(projectId)}${pageOf(asked)}`, operationsSchema),
+    revertOperation: (projectId, operationId, asked) =>
+      api.request(
+        'POST',
+        `${operationsOf(projectId)}/${segment(operationId)}/revert`,
+        revertedSchema,
+        asked,
+      ),
     record: (projectId, type, id) => api.request('GET', under(projectId, type, id), recordSchema),
     records: async (projectId, type, asked) =>
       mapped(

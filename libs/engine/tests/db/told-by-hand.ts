@@ -118,7 +118,8 @@ export interface ToldOperation {
 
 type Told = (change: TestChange) => boolean
 
-function toldOf(world: SmallWorld, person: HandPerson): Told {
+/** `past`: for the history of a record, where a link to a deleted record counts for whoever could see that one. */
+export function toldOf(world: SmallWorld, person: HandPerson, past = false): Told {
   const roles = person.roles.map((name) => ROLES[name] as HandRole)
   const rules = rulesOf(world, person.me)
   const byId = new Map(world.records.map((r) => [r.id, r]))
@@ -141,7 +142,7 @@ function toldOf(world: SmallWorld, person: HandPerson): Told {
     (ASSIGNABLE as readonly string[]).includes(r.type)
   const seesTarget = (id: string): boolean => {
     const target = byId.get(id) as TestRecord
-    if (target.deleted) return false
+    if (target.deleted && !past) return false
     return (
       person.accountOwner ||
       roles.some(

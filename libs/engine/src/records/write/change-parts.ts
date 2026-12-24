@@ -55,6 +55,24 @@ async function changeTableRows(
   )
 }
 
+/** After the others have ended: of a row that belongs to an option there is one at a time. */
+async function bringBack(
+  tx: ScopedDb,
+  { at }: RecordWriter,
+  rows: readonly UpdatedRow[],
+): Promise<void> {
+  const links = rows.flatMap((row) => row.links.back.map(({ id }) => id))
+  if (links.length > 0)
+    await sql`
+      update record_link l set deleted_at = null, deleted_by = null
+       where l.id = any (${links}::uuid[]) and ${inProject('l', at)}`.execute(tx)
+  const cells = rows.flatMap((row) => row.rows.back.map(({ id }) => id))
+  if (cells.length > 0)
+    await sql`
+      update record_row w set deleted_at = null, deleted_by = null
+       where w.id = any (${cells}::uuid[]) and ${inProject('w', at)}`.execute(tx)
+}
+
 export async function changeParts(
   tx: ScopedDb,
   writer: RecordWriter,
@@ -62,4 +80,5 @@ export async function changeParts(
 ): Promise<void> {
   await changeLinks(tx, writer, rows)
   await changeTableRows(tx, writer, rows)
+  await bringBack(tx, writer, rows)
 }

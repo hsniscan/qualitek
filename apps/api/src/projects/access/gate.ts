@@ -103,8 +103,14 @@ async function askRecords<I, P>(
     if (scope.projectStatus !== 'active') return refused(conflict('project_archived'))
   }
   const asked = await readAccess(request)
-  if (!asked.ok || declared.kind === 'records') return asked
+  if (!asked.ok) return asked
   const { access } = asked.found
+  if (declared.kind === 'records') {
+    if (declared.people !== true) return asked
+    const { tx, tokenHash } = request
+    const people = await readLevel(tx, { tokenHash, projectId: scope.projectId })
+    return passed({ access: { ...access, people } })
+  }
   const grant = askRecord(access, declared.type({ input, params }), declared.action)
   if ('code' in grant) {
     return refused(grant.code === 'not_found' ? replyNotFound : replyForbidden)

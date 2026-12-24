@@ -13,7 +13,15 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { actorFor } from './actor.ts'
 import type { Actor, Done } from './actor.ts'
 import { changeFilter, targetFilter } from './change-filter.ts'
-import { changesOf, counted, isTold, operations, shown, toldKeys } from './operation-sql.ts'
+import {
+  changesOf,
+  counted,
+  isTold,
+  operations,
+  shown,
+  toldKeys,
+  undoesDefinition,
+} from './operation-sql.ts'
 import type { Stage, Viewer } from './operation-sql.ts'
 import { byType, operationSets } from './operation-sets.ts'
 import type { SetLimits } from './operation-sets.ts'
@@ -37,6 +45,9 @@ export const LIMITS: Limits = {
   fetched: { records: 20_000, changes: 25_000 },
   lookedUp: 5_000,
 }
+
+/** Records an operation may have to be undone at once (decision 0019 §4, "Sınırlar"). */
+export const MOST_UNDONE = 10_000
 
 const MAX_PAGE = 1_000
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu
@@ -69,6 +80,11 @@ export interface ListedOperation {
   readonly detail: unknown
   /** Records of which the person is told a change. */
   readonly records: number
+  /**
+   * Whether the person is offered to undo it. False: they cannot. True: nothing the definition says speaks against it;
+   * every record is asked when it is undone.
+   */
+  readonly canRevert: boolean
 }
 
 interface OperationRow {
@@ -81,6 +97,8 @@ interface OperationRow {
   readonly detail: unknown
   readonly of_definition: boolean
   readonly undone: boolean
+  readonly closed: boolean
+  readonly record_count: number
   readonly records: number
 }
 
@@ -195,6 +213,7 @@ const listed =
     state: stateOf(o),
     detail: o.kind === 'membership' ? o.detail : null,
     records: o.records,
+    canRevert: stateOf(o) === 'open' && !o.closed && o.record_count <= MOST_UNDONE,
   })
 
 /** The route answers a wrong page before it comes here; what reaches the database is asked again all the same. */
@@ -234,3 +253,39 @@ export const listOperations = (
   page: OperationPage,
   at: InProject,
 ): Promise<readonly ListedOperation[]> => askOperations(tx, viewer, page, at, LIMITS)
+
+/** One operation, for whoever wants to undo it. */
+export interface FoundOperation {
+  readonly state: OperationState
+  readonly actorId: string
+  /** Records it changed, whoever sees them. */
+  readonly records: number
+}
+
+/**
+ * By the same questions as the list: null when it would not stand in it. One that opened records stands there no more
+ * when it was undone, since the records are in the bin: whoever sees the undoing is told that it was, and not that there
+ * is no such operation.
+ */
+export async function findOperation(
+  tx: ScopedDb,
+  viewer: OperationViewer,
+  id: string,
+  at: InProject,
+): Promise<FoundOperation | null> {
+  const stage = asked(viewer, toldKeys(viewer.access), at)
+  const isShown = shown(viewer, 'o', isTold(stage, sql`o.id`), at)
+  const isUndone = sql<boolean>`exists (
+    select 1 from operation u
+     where u.reverts_operation_id = o.id and ${inProject('u', at)}
+       and ${shown(viewer, 'u', isTold(stage, sql`u.id`), at)})`
+  const [row] = await rowsOf<OperationRow>(
+    tx,
+    sql`select o.kind, o.actor_id, o.record_count, ${undoesDefinition('o', at)} as of_definition,
+               exists (select 1 from operation u where u.reverts_operation_id = o.id and ${inProject('u', at)}) as undone
+          from operation o where o.id = ${id}::uuid and ${inProject('o', at)} and (${isShown} or ${isUndone})`,
+  )
+  return row === undefined
+    ? null
+    : { state: stateOf(row), actorId: row.actor_id, records: row.record_count }
+}

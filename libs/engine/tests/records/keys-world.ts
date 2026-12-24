@@ -140,7 +140,10 @@ function accepted(row: Said, there: Stood | undefined): AcceptedRow {
   const plans = Object.entries(links).map(([field, target]) => {
     const old = there?.links[field] ?? null
     const added = target === null || target === old ? [] : [{ field, to: target }]
-    return [field, { added, ended: old === null || target === old ? [] : [{ field }] }] as const
+    return [
+      field,
+      { added, ended: old === null || target === old ? [] : [{ field }], back: [] },
+    ] as const
   })
   return {
     ...{ ...base, now: { ...now, links: isRead ? now.links : null } },

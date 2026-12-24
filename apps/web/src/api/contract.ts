@@ -77,6 +77,8 @@ export const SERVER_ERROR_CODES = [
   'record_linked',
   'target_deleted',
   'too_many_dependents',
+  // Undoing an operation (section 6); already_reverted stands above.
+  'not_revertible',
   // Changing the roles; party_not_allowed and field_read_only come with writing records as well.
   'invalid_change',
   'role_unknown',

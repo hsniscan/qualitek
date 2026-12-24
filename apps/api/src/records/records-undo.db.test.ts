@@ -1,0 +1,401 @@
+// The history of a record, the list of operations and undoing one, over HTTP on a real database and the repository's
+// own packages (decision 0019 §1, §6, §8, part 5-5): what the page reads, the codes, and what a company of the project
+// does not learn. What is undone and what is left is tested in the engine (records-undo.db.test.ts).
+import { randomUUID } from 'node:crypto'
+import type { Hono } from 'hono'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { ApiResult } from '../../../web/src/api/contract.ts'
+import type {
+  OperationPage,
+  RecordHistory,
+  RevertedOperation,
+} from '../../../web/src/api/records-client.ts'
+import { loadCatalog } from '../packages/catalog.ts'
+import { packagesDeps } from '../packages/setup.ts'
+import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
+import { captureLogger } from '../test-support/fakes.ts'
+import { installed, ownedProject } from '../test-support/installs.ts'
+import {
+  newMember,
+  newParty,
+  personOf,
+  query,
+  type Person,
+  type Place,
+} from '../test-support/people-db.ts'
+
+let h: DbHarness | undefined
+const harness = (): DbHarness => {
+  if (h === undefined) throw new Error('harness not ready')
+  return h
+}
+const { logger, text: logged } = captureLogger()
+let app: Hono
+let place: Place
+let boss: Person
+let builder: Person
+let engineer: Person
+let sub: Person
+let rival: Person
+let lab: Person
+let [us, them, staff, ndt] = ['', '', '', '']
+
+const member = (role: string, partyId: string): Promise<Person> =>
+  newMember(app, harness().db, place, { roleKeys: [role], partyId })
+
+beforeAll(async () => {
+  h = await createDbHarness()
+  app = h.app({ packages: packagesDeps(loadCatalog()), logger }).app
+  const own = await ownedProject(app)
+  await installed(app, own, ['core', 'welding', 'piping'])
+  boss = personOf(app, own.user)
+  place = { ...own, page: boss.page }
+  us = await newParty(place, 'subcontractor')
+  them = await newParty(place, 'subcontractor')
+  staff = await newParty(place, 'main_contractor')
+  ndt = await newParty(place, 'third_party')
+  builder = await member('project_manager', staff)
+  engineer = await member('construction_engineer', staff)
+  sub = await member('subcon_quality', us)
+  rival = await member('subcon_quality', them)
+  lab = await member('ndt_contractor', ndt)
+})
+afterAll(async () => {
+  await h?.close()
+})
+
+const frameOf = ({ user }: Person): { requestId: string; person: string } => ({
+  requestId: randomUUID(),
+  person: user.id,
+})
+function dataOf<T>(result: ApiResult<T>): T {
+  if (!result.ok) throw new Error(JSON.stringify(result.error))
+  return result.data
+}
+const codeOf = <T>(result: ApiResult<T>): string => (result.ok ? 'ok' : result.error.code)
+interface Made {
+  readonly id: string
+  readonly operation: string
+}
+async function there(type: string, values: object, who = builder): Promise<Made> {
+  const id = randomUUID()
+  const at = [place.projectId, type] as const
+  const made = dataOf(await who.page.createRecord(...at, { ...frameOf(who), id, values }))
+  return { id, operation: made.operationId ?? '' }
+}
+async function update(
+  who: Person,
+  [type, id, version, changes]: readonly [string, string, number, object],
+): Promise<string> {
+  const asked = { ...frameOf(who), version, changes }
+  return dataOf(await who.page.updateRecord(place.projectId, type, id, asked)).operationId ?? ''
+}
+const undo = (who: Person, operation: string): Promise<ApiResult<RevertedOperation>> =>
+  who.page.revertOperation(place.projectId, operation, frameOf(who))
+const history = async (who: Person, type: string, id: string, more = {}): Promise<RecordHistory> =>
+  dataOf(await who.page.recordHistory(place.projectId, type, id, more))
+/** 'kind path' of every change, the newest first. */
+const linesOf = ({ operations }: RecordHistory): readonly string[] =>
+  operations.flatMap(({ kind, changes }) => changes.map(({ path }) => `${kind} ${path}`))
+
+/** The last number an isometric of ours has. */
+let number = 0
+async function twoWelds(): Promise<readonly [ours: string, theirs: string]> {
+  number += 2
+  const iso = await there('isometric', {
+    iso_no: `ISO-${String(number)}`,
+    revision: '0',
+    fabrication_company: us,
+  })
+  const other = await there('isometric', {
+    iso_no: `ISO-${String(number + 1)}`,
+    revision: '0',
+    fabrication_company: them,
+  })
+  const weld = (company: string, id: string): Promise<Made> =>
+    there('weld', { company, iso: { id }, weld_no: 'W01', weld_type: 'bw' })
+  return [(await weld(us, iso.id)).id, (await weld(them, other.id)).id]
+}
+
+describe('the history of a record', () => {
+  it('tells who changed what, from what to what, the newest first and page by page', async () => {
+    const [ours] = await twoWelds()
+    await update(builder, ['weld', ours, 1, { size_inch: 6 }])
+    const last = await update(engineer, ['weld', ours, 2, { size_inch: 8, company: them }])
+    const all = await history(builder, 'weld', ours)
+    expect(all.next).toBeNull()
+    expect(all.operations[0]).toEqual({
+      ...{ operationId: last, kind: 'edit', at: expect.any(String) as string },
+      actor: { id: engineer.user.id, name: expect.any(String) as string },
+      changes: [
+        { path: 'size_inch', old: 6, new: 8, byEngine: false },
+        {
+          ...{ path: 'company', byEngine: false },
+          old: { id: us, name: expect.any(String) as string },
+          new: { id: them, name: expect.any(String) as string },
+        },
+      ],
+    })
+    expect(linesOf(all).at(-1)).toBe('edit @created')
+    const pages: string[] = []
+    for (let before: string | undefined; ;) {
+      const page = await history(builder, 'weld', ours, { limit: 2, before })
+      pages.push(...linesOf(page))
+      if (page.next === null) break
+      before = page.next
+    }
+    expect(pages).toEqual(linesOf(all))
+  })
+
+  it('a link says what it points to, and that this was deleted since', async () => {
+    const [ours] = await twoWelds()
+    const spool = await there('spool', { iso: await isoOf(ours), spool_no: 'SP01' })
+    await update(builder, ['weld', ours, 1, { spool: { id: spool.id } }])
+    await update(builder, ['weld', ours, 2, { spool: null }])
+    const at = [place.projectId, 'spool', spool.id] as const
+    dataOf(await builder.page.deleteRecord(...at, { ...frameOf(builder), version: 1 }))
+    const [gone, linked] = (await history(builder, 'weld', ours)).operations
+    const link = { id: spool.id, key: `ISO-${String(number)} / SP01`, position: 0, deleted: true }
+    expect(gone?.changes).toMatchObject([{ path: 'spool', old: link, new: null }])
+    expect(linked?.changes).toMatchObject([{ path: 'spool', old: null, new: link }])
+  })
+
+  it('of a report with the welds of two companies each is told of its own, and nothing of the other', async () => {
+    const [ours, theirs] = await twoWelds()
+    const welds = (id: string, film: string): object => ({
+      add: [{ id, through: { result: 'acc', film_no: film } }],
+    })
+    const report = await there('ndt_report', {
+      ...{
+        report_no: 'R-1',
+        report_date: '2026-12-24',
+        method: 'rt',
+        ndt_company: ndt,
+        welds: welds(ours, 'F-OURS'),
+      },
+    })
+    const operation = await update(builder, [
+      'ndt_report',
+      report.id,
+      1,
+      { welds: welds(theirs, 'F-THEIRS') },
+    ])
+    const mine = await history(sub, 'ndt_report', report.id)
+    const text = JSON.stringify(mine)
+    for (const secret of [operation, theirs, 'F-THEIRS', them, builder.user.id])
+      expect(text).not.toContain(secret)
+    expect(text).toContain('F-OURS')
+    // the page is as long as there is something to tell, and does not end at what was left out
+    const short = await history(sub, 'ndt_report', report.id, { limit: 1 })
+    expect(linesOf(short)).toEqual(linesOf(mine).slice(0, 1))
+    expect(JSON.stringify(await history(rival, 'ndt_report', report.id))).toContain(operation)
+    expect(linesOf(await history(builder, 'ndt_report', report.id)).length).toBeGreaterThan(
+      linesOf(mine).length,
+    )
+    // and so it is in the list
+    const list = dataOf(await sub.page.operations(place.projectId, { limit: 200 }))
+    expect(JSON.stringify(list)).not.toContain(operation)
+  })
+
+  it('of a record they do not see there is none; what is no page is told', async () => {
+    const [, theirs] = await twoWelds()
+    const ask = (who: Person, id: string, more = {}): Promise<ApiResult<RecordHistory>> =>
+      who.page.recordHistory(place.projectId, 'weld', id, more)
+    expect(codeOf(await ask(sub, theirs))).toBe('not_found')
+    expect(codeOf(await ask(sub, randomUUID()))).toBe('not_found')
+    expect(codeOf(await ask(builder, theirs, { before: randomUUID() }))).toBe('validation_failed')
+    expect(codeOf(await ask(builder, theirs, { limit: 201 }))).toBe('validation_failed')
+    const other = await twoOther(theirs)
+    expect(codeOf(await ask(builder, theirs, { before: other }))).toBe('validation_failed')
+  })
+})
+
+/** The isometric a weld stands on, as the value of a link. */
+async function isoOf(weld: string): Promise<{ readonly id: string }> {
+  const [row] = await query<{ id: string }>(
+    harness().db,
+    `select to_id as id from record_link where from_id = $1 and field = 'iso'`,
+    [weld],
+  )
+  return { id: row?.id ?? '' }
+}
+/** A change of another record. */
+async function twoOther(record: string): Promise<string> {
+  const [row] = await query<{ id: string }>(
+    harness().db,
+    'select id from record_change where project_id = $1 and record_id <> $2 limit 1',
+    [place.projectId, record],
+  )
+  return row?.id ?? ''
+}
+
+describe('the list of operations', () => {
+  it('tells what each was, who did it and whether they may undo it', async () => {
+    const [ours, theirs] = await twoWelds()
+    const own = await update(sub, ['weld', ours, 1, { size_inch: 6 }])
+    const foreign = await update(builder, ['weld', theirs, 1, { size_inch: 6 }])
+    const list = async (who: Person): Promise<OperationPage['operations']> =>
+      dataOf(await who.page.operations(place.projectId, { limit: 200 })).operations
+    const [newest] = await list(builder)
+    expect(newest).toEqual({
+      ...{ id: foreign, kind: 'edit', at: expect.any(String) as string, reverts: null },
+      actor: { id: builder.user.id, name: expect.any(String) as string },
+      ...{ state: 'open', canRevert: true, detail: null, records: 1 },
+    })
+    const seen = await list(sub)
+    expect(seen.map(({ id }) => id)).not.toContain(foreign)
+    expect(seen.find(({ id }) => id === own)).toMatchObject({ canRevert: true, records: 1 })
+    // the weld was opened by somebody else, and they may not throw one away
+    const opened = seen.filter(({ id }) => id !== own)
+    expect(opened.length).toBeGreaterThan(0)
+    for (const { canRevert, actor } of opened)
+      expect([canRevert, actor]).toEqual([false, { other: true }])
+    // the changes of people are for whoever manages them
+    expect((await list(boss)).some(({ kind }) => kind === 'membership')).toBe(true)
+    expect(seen.some(({ kind }) => kind === 'membership')).toBe(false)
+  })
+
+  it('goes on after the last one that was given', async () => {
+    await twoWelds()
+    const all = dataOf(await builder.page.operations(place.projectId, { limit: 53 })).operations
+    const first = dataOf(await builder.page.operations(place.projectId, { limit: 3 }))
+    expect(first.next).toBe(first.operations.at(-1)?.id)
+    const second = dataOf(
+      await builder.page.operations(place.projectId, { before: first.next ?? '' }),
+    )
+    expect([...first.operations, ...second.operations]).toEqual(all)
+    expect(second.next).toBeNull()
+  })
+})
+
+describe('undoing', () => {
+  it('is answered with what it left, is in the list, and is undone itself', async () => {
+    const [ours] = await twoWelds()
+    const operation = await update(builder, ['weld', ours, 1, { size_inch: 6, weld_no: 'W09' }])
+    await update(builder, ['weld', ours, 2, { size_inch: 7 }])
+    const undone = dataOf(await undo(builder, operation))
+    expect(undone).toEqual({
+      ...{ operationId: expect.any(String) as string, reverted: 1 },
+      skipped: [
+        {
+          type: 'weld',
+          id: ours,
+          key: `ISO-${String(number)} / W01`,
+          code: 'changed',
+          fields: [{ path: 'size_inch' }],
+        },
+      ],
+    })
+    const { operations } = dataOf(await builder.page.operations(place.projectId))
+    expect(operations[0]).toMatchObject({
+      ...{ id: undone.operationId, kind: 'revert', reverts: operation, canRevert: true },
+    })
+    expect(operations.find(({ id }) => id === operation)).toMatchObject({
+      ...{ state: 'reverted', canRevert: false },
+    })
+    const again = dataOf(await undo(builder, undone.operationId ?? ''))
+    expect(again).toMatchObject({ reverted: 1, skipped: [] })
+    const record = dataOf(await builder.page.record(place.projectId, 'weld', ours))
+    expect(record).toMatchObject({ key: `ISO-${String(number)} / W09`, values: { size_inch: 7 } })
+  })
+
+  it('sent again it is done once, and two at the same time are one', async () => {
+    const [ours] = await twoWelds()
+    const operation = await update(builder, ['weld', ours, 1, { size_inch: 6 }])
+    const frame = frameOf(builder)
+    const at = [place.projectId, operation] as const
+    const first = dataOf(await builder.page.revertOperation(...at, frame))
+    expect(dataOf(await builder.page.revertOperation(...at, frame))).toEqual({
+      ...{ operationId: first.operationId, reverted: 1, skipped: [], replayed: true },
+    })
+    const next = await update(builder, ['weld', ours, 3, { size_inch: 9 }])
+    const codes = await Promise.all(
+      [builder, engineer].map(async (who) => codeOf(await undo(who, next))),
+    )
+    expect(codes.toSorted()).toEqual(['already_reverted', 'ok'])
+  })
+
+  it.each<[string, () => Promise<ApiResult<RevertedOperation>>, string]>([
+    ['of nothing', () => undo(builder, randomUUID()), 'not_found'],
+    [
+      'of what they are told nothing of',
+      async () => {
+        const [, theirs] = await twoWelds()
+        return undo(sub, await update(builder, ['weld', theirs, 1, { size_inch: 6 }]))
+      },
+      'not_found',
+    ],
+    [
+      'of a record that is not theirs to undo',
+      async () => {
+        const [ours] = await twoWelds()
+        const [opened] = await query<{ id: string }>(
+          harness().db,
+          `select operation_id as id from record_change where record_id = $1 and path = '@created'`,
+          [ours],
+        )
+        return undo(sub, opened?.id ?? '')
+      },
+      'forbidden',
+    ],
+    [
+      'on behalf of somebody else',
+      async () => {
+        const [ours] = await twoWelds()
+        const operation = await update(builder, ['weld', ours, 1, { size_inch: 6 }])
+        return builder.page.revertOperation(place.projectId, operation, frameOf(sub))
+      },
+      'person_changed',
+    ],
+    [
+      'of a change of people',
+      async () => {
+        const { operations } = dataOf(await boss.page.operations(place.projectId, { limit: 200 }))
+        const people = operations.find(({ kind }) => kind === 'membership')
+        expect(people).toMatchObject({ state: 'not_revertible', canRevert: false })
+        return undo(boss, people?.id ?? '')
+      },
+      'not_revertible',
+    ],
+  ])('%s is refused', async (_name, ask, code) => {
+    const operations = async (): Promise<number> =>
+      (await query(harness().db, `select 1 as n from operation where kind = 'revert'`)).length
+    const before = await operations()
+    expect(codeOf(await ask())).toBe(code)
+    expect(await operations()).toBe(before)
+  })
+
+  it('whoever sees a record and did not open it does not take it back', async () => {
+    const [ours] = await twoWelds()
+    const report = await there(
+      'ndt_report',
+      {
+        ...{ report_no: 'R-9', report_date: '2026-12-24', method: 'rt', ndt_company: ndt },
+        welds: { add: [{ id: ours, through: { result: 'acc' } }] },
+      },
+      builder,
+    )
+    // the laboratory sees the report, and did not open it
+    expect(codeOf(await undo(lab, report.operation))).toMatch(/^(?:forbidden|not_found)$/u)
+    expect(dataOf(await undo(builder, report.operation))).toMatchObject({
+      reverted: 1,
+      skipped: [],
+    })
+  })
+
+  it('in an archived project nothing is undone, and nobody is offered to', async () => {
+    const [ours] = await twoWelds()
+    const operation = await update(builder, ['weld', ours, 1, { size_inch: 6 }])
+    await query(harness().db, `update project set status = 'archived' where id = $1`, [
+      place.projectId,
+    ])
+    expect(codeOf(await undo(builder, operation))).toBe('project_archived')
+    const { operations } = dataOf(await builder.page.operations(place.projectId))
+    expect(operations.filter(({ canRevert }) => canRevert)).toEqual([])
+    expect(operations.find(({ id }) => id === operation)?.state).toBe('open')
+  })
+
+  it('no number and no name of the project stands in the log', () => {
+    for (const text of ['ISO-', 'W09', 'R-9', 'F-OURS']) expect(logged()).not.toContain(text)
+  })
+})

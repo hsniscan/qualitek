@@ -75,6 +75,7 @@ const statusOf = (code: string): number =>
     key_taken: 409,
     id_taken: 409,
     request_taken: 409,
+    not_revertible: 409,
     person_changed: 409,
     type_not_ready: 409,
     record_deleted: 409,

@@ -27,6 +27,8 @@ export interface FieldPlan {
   readonly ended: readonly StandingLink[]
   readonly added: readonly NewLink[]
   readonly edited: readonly LinkEdit[]
+  /** Links that ended and stand again: only undoing brings one back (records/undo). */
+  readonly back: readonly StandingLink[]
   readonly after: readonly LinkAfter[]
   /** Of each entry of the request by its place in the list: the link it turned out to be; null: it is new. */
   readonly stands: readonly (StandingLink | null)[]
@@ -36,6 +38,8 @@ export interface LinkPlan extends Omit<FieldPlan, 'stands'> {
   readonly byField: ReadonlyMap<string, FieldPlan>
   /** Every link of the record afterwards, of the fields that are not named too. */
   readonly after: readonly LinkAfter[]
+  /** Of those that end and come back, the ones the engine had ended or brought back: the history says so again. */
+  readonly byEngine: ReadonlySet<string>
   readonly changesNothing: boolean
 }
 
@@ -89,7 +93,7 @@ function planOf(
   )
   const gone = new Set(ended)
   return {
-    ...{ ended, added: fresh, edited: edits.filter(isChanged) },
+    ...{ ended, added: fresh, edited: edits.filter(isChanged), back: [] },
     after: [
       ...now.filter((link) => !gone.has(link)).map(({ target }) => ({ field, target })),
       ...fresh.map(({ to }) => ({ field, target: to })),
@@ -204,7 +208,7 @@ export function planLinks(
     plans.flatMap((plan) => plan.edited),
   ]
   return {
-    ...{ byField, ended, added: fresh, edited: edits },
+    ...{ byField, ended, added: fresh, edited: edits, back: [], byEngine: new Set<string>() },
     after: [
       ...now.filter(({ field }) => !byField.has(field)),
       ...plans.flatMap((plan) => plan.after),

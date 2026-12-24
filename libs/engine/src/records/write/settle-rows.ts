@@ -123,9 +123,9 @@ function isNeeded(model: RecordModel, field: LinkField, data: JsonObject, clock:
 }
 
 /** The record with the links that ended with it; one whose target is gone stays away, unless it is needed. */
-function revived(
+export function revived(
   { id, model, now }: OpenAction,
-  { ended, deleted, clock }: Known,
+  { ended, deleted, clock }: Pick<Known, 'ended' | 'deleted' | 'clock'>,
 ): RevivedRow | RowRefused {
   const all = ended.get(id) ?? []
   const isGone = (link: EndedLink): boolean => !link.isLive || deleted.has(link.target)

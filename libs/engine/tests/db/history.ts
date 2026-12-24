@@ -225,15 +225,26 @@ export async function addHistory(
   const json = (value: unknown): string | null => (value === null ? null : JSON.stringify(value))
   await insertAll(
     owner,
-    `record_change (account_id, project_id, created_by, operation_id, record_id, record_type, path, item, link_id,
+    // the ids are in no order: what was first says `seq`, and never the id, which a clock may have made
+    `record_change (id, account_id, project_id, created_by, operation_id, record_id, record_type, path, item, link_id,
                     old_value, new_value)`,
     [
-      ...['uuid', 'uuid', 'uuid', 'uuid', 'uuid', 'text', 'text', 'text', 'uuid'],
+      ...['uuid', 'uuid', 'uuid', 'uuid', 'uuid', 'uuid', 'text', 'text', 'text', 'uuid'],
       ...['jsonb', 'jsonb'],
     ],
     operations.flatMap(({ id, changes }) =>
       changes.map((c) => [
-        ...[accountId, projectId, userId, id, c.record.id, c.record.type, c.path, c.item],
+        ...[
+          randomUUID(),
+          accountId,
+          projectId,
+          userId,
+          id,
+          c.record.id,
+          c.record.type,
+          c.path,
+          c.item,
+        ],
         ...[c.link?.id, json(c.before), json(c.after)],
       ]),
     ),

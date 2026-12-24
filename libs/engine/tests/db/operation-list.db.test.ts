@@ -388,7 +388,12 @@ describe('a long history', () => {
         [top, 3],
         [rest, 4],
       ] as const) {
-        const read = text.split('from record_change c where').slice(1)
+        const all = text.split('from record_change c where').slice(1)
+        // and once a few of them, for whether the person is offered to undo the operation
+        const isFew = (part: string): boolean =>
+          /^[^;]*? limit \$\d+ offset 0\) c where not c\.by_engine /u.test(part)
+        expect(all.filter(isFew)).toHaveLength(1)
+        const read = all.filter((part) => !isFew(part))
         expect(read).toHaveLength(times)
         for (const part of read) expect(part).toMatch(/^[^;]*?::text\[\]\) offset 0\) c /u)
       }

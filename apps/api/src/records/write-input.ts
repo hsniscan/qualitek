@@ -81,6 +81,17 @@ function frameOf(body: Body, own: Readonly<Record<string, boolean>>): Validated<
   )
 }
 
+/** Which request it is, and on whose behalf; the operation is in the address. */
+export type UndoInput = Pick<Frame, 'requestId' | 'person'>
+
+/** `{ requestId, person }` */
+export function validateUndo(body: Body): Validated<UndoInput> {
+  const frame = frameOf(body, Object.hasOwn(body, 'columns') ? { columns: false } : {})
+  if (!frame.ok) return frame
+  const { requestId, person } = frame.value
+  return { ok: true, value: { requestId, person } }
+}
+
 /** `{ requestId, person, id, values, columns? }` */
 export function validateCreate(body: Body): Validated<WriteInput> {
   const [id, values] = [parseId(body['id']), body['values']]

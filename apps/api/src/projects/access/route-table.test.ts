@@ -49,6 +49,8 @@ const inWords = (access: RouteAccess): string => {
       return `${access.kind} ${access.level}`
     case 'record':
       return `record ${access.action}`
+    case 'records':
+      return access.people === true ? 'records with people' : 'records'
     default:
       return access.kind
   }
@@ -97,6 +99,15 @@ const INSIDE: Readonly<Record<string, Row>> = {
   // the person's own arrangement of the table, and nothing of the project
   'POST /views/:viewId/arrangement': write('view'),
   'GET /records/:type/:id': read('record read'),
+  'GET /records/:type/:id/history': read('record read'),
+  'GET /operations': read(
+    'records with people',
+    'An operation is about several types; the engine asks for the right to read each.',
+  ),
+  'POST /operations/:operationId/revert': writeRecords(
+    'records with people',
+    'What the operation did says which rights undoing takes; the engine asks for them, record by record.',
+  ),
   'POST /records/:type/query': read('record read'),
   'POST /records/:type/count': read('record read'),
   'POST /records/:type/options': read('record read'),
@@ -323,6 +334,11 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
   'record delete': ['manager', 'manager of the roles'],
   // no gate: its handler refuses
   records: ['narrow member', 'manager', 'manager of the roles'],
+  // nor here: whoever is told of nothing is given nothing, and is told that there is no such operation
+  'records with people': [
+    ...(['member without a role', 'narrow member', 'manager', 'manager of the roles'] as const),
+    'owner without a role',
+  ],
 }
 
 const SEARCH = 'POST /record-search'
@@ -372,6 +388,9 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'GET /views/:viewId': [undefined, 'app_view_preference_read'],
   'POST /views/:viewId/arrangement': [ARRANGED, 'app_view_preference_write'],
   'GET /records/:type/:id': [undefined, 'from record r'],
+  'GET /records/:type/:id/history': [undefined, 'from record r'],
+  'GET /operations': [undefined, 'with recursive near'],
+  'POST /operations/:operationId/revert': [OPENING, CLAIMED],
   'POST /records/:type/query': [{}, 'from record r'],
   'POST /records/:type/count': [{}, 'from record r'],
   'POST /records/:type/options': [{ field: 'sample_owner', for: 'filter' }, 'from party p'],
@@ -420,7 +439,9 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /app_view_preference_write/, rows: [{ outcome: 'saved' }] },
       // the request came before, so a route that writes records answers at once
       { when: /pg_try_advisory_xact_lock/, rows: [{ taken: true, time_zone: 'UTC' }] },
-      { when: /o\.request_id = /, rows: [{ id: PARTY, records: [] }] },
+      { when: /set_config\('jit'/, rows: [] },
+      { when: /with recursive near/, rows: [] },
+      { when: /o\.request_id = /, rows: [{ id: PARTY, reverts: INVITATION, records: [] }] },
       ...Object.values(WRITES).map(({ fn }) => answering(fn, 'not_found')),
     ],
   })
@@ -432,8 +453,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers twenty-six routes and five people', () => {
-    expect(cases).toHaveLength(130)
+  it('covers twenty-nine routes and five people', () => {
+    expect(cases).toHaveLength(145)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -445,6 +466,7 @@ describe('who gets through the gate', () => {
       .replace(':viewId', SAMPLE_VIEW)
       .replace(':type', SAMPLE_TYPE)
       .replace(':id', INVITATION)
+      .replace(':operationId', INVITATION)
     const res = await call(f.app, inProject(address), {
       method,
       cookie: COOKIE,

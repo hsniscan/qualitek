@@ -184,7 +184,7 @@ create table record (
 
 **Eşzamanlı düzenleme.** Her yazma, okuduğu `version` değerini gönderir. Aradan başka biri yazdıysa işlem reddedilir ve kullanıcıya iki değişiklik gösterilir. Toplu düzenlemede çakışan satırlar atlanır ve sayısı bildirilir.
 
-**Kayıt işlevleri** (göç `0026_record_core.sql`, karar 0019 §3, §4, §7):
+**Kayıt işlevleri** (göç `0026_record_core.sql`; `app_lock_records` ve `record_change_belongs` `0030_history_lookups.sql` ile hızlandı; karar 0019 §3, §4, §7):
 
 - `qualitek_fold(metin)`: anahtarların karşılaştırma yazımı. `İ`, `I`, `ı` harflerini `i` yapar, öteki Türkçe büyük harfleri ve ASCII'yi küçültür, tire türlerini `-` yapar; boşluğa ve başka harfe dokunmaz. TypeScript karşılığı `foldKey` (`libs/engine/src/records/model/fold.ts`).
 - `app_lock_records(kimlikler, güçler, bekle)`: kayıt satırlarını istenen güçle (`update`, `no key update`, `key share`) ve hepsini tek kimlik sırasında kilitler, kaç satır kilitlediğini söyler. `bekle` yanlışsa kilitli ilk satırda `55P03`. Çağıranın yetkisiyle çalışır: kapsam dışındaki satırı kilitlemez ve saymaz.

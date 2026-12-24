@@ -6,10 +6,13 @@ import {
   readRecord,
   readRecords,
   recordWriter,
+  undoOperation,
   writeRecords,
   type LinkedBy,
   type ReadRecord,
   type RecordGrant,
+  type UndoAsked,
+  type Undid,
   type Wrote,
 } from '@qualitek/engine'
 import type { RecordRouteDeps } from '../projects/project-route.ts'
@@ -38,6 +41,10 @@ export interface RecordWriteFunctions {
     ids: readonly string[],
     columns: readonly string[] | null,
   ) => Promise<readonly ReadRecord[]>
+  /** Undoes an operation; the engine asks for the rights to everything it did. */
+  readonly undo: (asked: Omit<UndoAsked, 'people'>) => Promise<Undid>
+  /** What the records are called, of those the person sees, there or in the bin. */
+  readonly names: (type: string, ids: readonly string[]) => Promise<ReadonlyMap<string, string>>
   /** Who points to a record that was not deleted for that reason. */
   readonly linkedBy: (id: string) => Promise<LinkedBy>
 }
@@ -66,6 +73,20 @@ export const recordWriteFunctions: RecordRouteDeps<RecordWriteFunctions>['record
       if (more.length > 0) return readRecords(tx, reader, grant, ids)
       const record = await readRecord(tx, reader, grant, id)
       return record === null ? [] : [record]
+    },
+    undo: (asked) => {
+      const writer = recordWriter(scope, { access, models })
+      return undoOperation(tx, writer, { ...asked, people: access.people })
+    },
+    names: async (type, ids) => {
+      const read = access.record(type, 'read')
+      const bin = access.record(type, 'delete')
+      if (read === null || ids.length === 0) return new Map()
+      const found = [
+        ...(await readRecords(tx, reader, read, ids, [])),
+        ...(bin === null ? [] : await readRecords(tx, reader, read, ids, [], bin)),
+      ]
+      return new Map(found.flatMap(({ id, key }) => (key === null ? [] : [[id, key]])))
     },
     linkedBy: (id) => readLinkedBy(tx, reader, id),
   }

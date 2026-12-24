@@ -3,7 +3,7 @@ import { PROJECT_1 } from '../test/fixtures.ts'
 import { fail, fakeApi, ok } from '../test/harness.tsx'
 import { createApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
-import { createRecordsClient, type ReadRecord } from './records-client.ts'
+import { createRecordsClient, type ReadRecord, type RecordsClient } from './records-client.ts'
 
 // The answers of .../records/:type (decision 0019, section 1).
 
@@ -269,5 +269,70 @@ describe('writing records', () => {
     const result = await client.updateRecord(PROJECT_1, 'sample_thing', ID, asked)
     expect(result.ok).toBe(false)
     if (!result.ok) expect([result.error.code, result.error.recordRefusal]).toEqual([code, told])
+  })
+})
+
+describe('the history and the operations', () => {
+  const operation = {
+    ...{ operationId: ID, kind: 'edit', actor: { other: true }, at: '2026-12-24T09:00:00.000Z' },
+    changes: [
+      { path: 'sample_no', old: null, new: 'S-1', byEngine: false },
+      {
+        ...{ path: 'sample_part', link: ID, old: { id: ID, key: 'P', position: 0, deleted: true } },
+        ...{ new: null, byEngine: true },
+      },
+    ],
+  }
+  const listed = {
+    ...{ id: ID, kind: 'revert', actor: { id: ID, name: 'Örnek Kişi' }, at: operation.at },
+    ...{ reverts: null, state: 'open', canRevert: true, detail: null, records: 3 },
+  }
+  const undone = {
+    ...{ operationId: ID, reverted: 2 },
+    skipped: [
+      ...[{ type: 'sample_thing', id: ID, key: 'S-1', code: 'linked', fields: [] }],
+      {
+        ...{ type: 'sample_thing', id: ID, key: null, code: 'changed' },
+        fields: [{ path: 'sample_no' }, { path: 'sample_group.a', item: 'one' }],
+      },
+    ],
+  }
+  const client = (key: string, answer: unknown): RecordsClient => {
+    const api = fakeApi({
+      [`${key.split(' ')[0] ?? ''} /api/projects/${PROJECT_1}/${key.split(' ')[1] ?? ''}`]:
+        ok(answer),
+    })
+    return createRecordsClient(createApiClient({ fetchFn: api.fetchFn }))
+  }
+
+  it('are read as they were sent, page by page', async () => {
+    const history = { operations: [operation], next: ID }
+    const page = client(`GET records/sample_thing/${ID}/history?limit=20&before=${ID}`, history)
+    const asked = { limit: 20, before: ID }
+    expect(await page.recordHistory(PROJECT_1, 'sample_thing', ID, asked)).toEqual({
+      ...{ ok: true, data: history },
+    })
+    const operations = { operations: [listed], next: null }
+    expect(await client('GET operations', operations).operations(PROJECT_1)).toEqual({
+      ...{ ok: true, data: operations },
+    })
+  })
+
+  it('an undoing says what it left, and one that was sent before says only that it was done', async () => {
+    const frame = { requestId: ID, person: ID }
+    for (const answer of [undone, { operationId: ID, reverted: 2, skipped: [], replayed: true }]) {
+      const page = client(`POST operations/${ID}/revert`, answer)
+      expect(await page.revertOperation(PROJECT_1, ID, frame)).toEqual({ ok: true, data: answer })
+    }
+  })
+
+  it.each([
+    ['no word on who did it', { ...listed, actor: undefined }],
+    ['no word on whether it can be undone', { ...listed, canRevert: undefined }],
+  ])('%s is refused', async (_name, sent) => {
+    const result = await client('GET operations', { operations: [sent], next: null }).operations(
+      PROJECT_1,
+    )
+    expect(result.ok ? null : result.error.code).toBe('unknown_error')
   })
 })

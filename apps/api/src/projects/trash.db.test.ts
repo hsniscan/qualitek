@@ -154,6 +154,7 @@ describe('a project is deleted and opened again', () => {
 /** What a route with a `:name` in it is asked with: something that is there in the open project. */
 interface Sample {
   readonly weldId: string
+  readonly operationId: string
 }
 
 /** By the route's path after the project. A new one with a `:name` in it is added here. */
@@ -169,6 +170,8 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/records/:type/:id/update': ({ weldId }) => `/records/weld/${weldId}/update`,
   '/records/:type/:id/delete': ({ weldId }) => `/records/weld/${weldId}/delete`,
   '/records/:type/:id/restore': ({ weldId }) => `/records/weld/${weldId}/restore`,
+  '/records/:type/:id/history': ({ weldId }) => `/records/weld/${weldId}/history`,
+  '/operations/:operationId/revert': ({ operationId }) => `/operations/${operationId}/revert`,
 }
 
 function exampleOf(path: string, sample: Sample): string {
@@ -182,7 +185,7 @@ function exampleOf(path: string, sample: Sample): string {
 async function projectWithAWeld(real: Hono): Promise<{ place: Place; sample: Sample }> {
   const own = await ownedProject(real)
   await installed(real, own, ['core', 'welding', 'piping'])
-  const weldId = randomUUID()
+  const [weldId, operationId] = [randomUUID(), randomUUID()]
   await asOwner(harness().db, [
     [
       `insert into record (id, account_id, project_id, type, key, data,
@@ -191,8 +194,14 @@ async function projectWithAWeld(real: Hono): Promise<{ place: Place; sample: Sam
          from project where id = $2`,
       [weldId, own.projectId, own.user.id],
     ],
+    [
+      `insert into operation (id, account_id, project_id, kind, actor_id, created_by, definition_version_id)
+       select $1, account_id, id, 'edit', $3, $3, current_definition_id from project where id = $2`,
+      [operationId, own.projectId, own.user.id],
+    ],
   ])
-  return { place: { ...own, page: personOf(real, own.user).page }, sample: { weldId } }
+  const sample = { weldId, operationId }
+  return { place: { ...own, page: personOf(real, own.user).page }, sample }
 }
 
 describe('every route inside a deleted project', () => {
@@ -217,6 +226,7 @@ describe('every route inside a deleted project', () => {
       '/records/:type/:id/update': { ...opening, version: 1, changes: { weld_no: 'W03' } },
       '/records/:type/:id/delete': { ...opening, version: 1 },
       '/records/:type/:id/restore': opening,
+      '/operations/:operationId/revert': opening,
     }
     expect(writing.toSorted()).toEqual(
       Object.keys({ ...PROJECT_BODIES, ...ASKING_BODIES, ...openingBodies }).toSorted(),
