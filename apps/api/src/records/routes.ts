@@ -147,8 +147,9 @@ export function recordRoutes(
     handler: async ({ records, grant, input }) => {
       const found = await records.options(grant, input)
       if (!found.ok) return replyRefused(found)
-      const { options, hasMore } = found
-      return replyOk({ options, hasMore, stamp: await records.stamp() })
+      const { options, hasMore, describe } = found
+      const stamp = await records.stamp()
+      return replyOk({ options, hasMore, ...(describe === undefined ? {} : { describe }), stamp })
     },
   })
 }

@@ -3,7 +3,7 @@ import type { AccessStep, Holds } from '@qualitek/definition'
 import type { CompiledForm } from './form-compile.ts'
 import type { RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
 import type { CompiledMenu, MenuProblem } from './menu-compile.ts'
-import type { CompiledTable } from './view-compile.ts'
+import type { CompiledDescribe, CompiledTable } from './view-compile.ts'
 
 export const RECORD_ACTIONS = [
   'read',
@@ -168,6 +168,8 @@ export interface CompiledType {
   readonly secondField: string | undefined
   /** The kinds of party a record can be assigned to; empty: it cannot be. */
   readonly assignable: readonly string[]
+  /** With an owner of one of these kinds others see the record too; empty: with none. */
+  readonly sharedKinds: readonly string[]
   readonly fields: ReadonlyMap<string, CompiledField>
   readonly allPaths: ReadonlySet<string>
 }
@@ -201,6 +203,8 @@ export interface CompiledAccess {
   readonly menu: CompiledMenu
   /** The tables of records of the menu, by the id of their view (view-definition.ts). */
   readonly tables: ReadonlyMap<string, CompiledTable>
+  /** What tells two records of a type apart where one is chosen, by the type (describe.ts). */
+  readonly described: ReadonlyMap<string, CompiledDescribe>
   /** The forms records are added in, by their type (form-definition.ts). */
   readonly forms: ReadonlyMap<string, CompiledForm>
   readonly problems: readonly AccessProblem[]

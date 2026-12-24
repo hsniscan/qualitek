@@ -1,6 +1,6 @@
 # 0024: Hücreye yazma ve yeni kayıt
 
-Durum: **tasarım denetiminin bulguları ve proje sahibinin ilk cevapları işlendi** (23 Aralık 2026; neyin değiştiği sondaki tabloda). Resimlerin onayı ve beş soru bekliyor. İş 6, parça 6-3 (`docs/05`, karar 0021 "Parçalar"). Kod yok.
+Durum: **tasarım denetiminin bulguları ve proje sahibinin ilk cevapları işlendi** (23 Aralık 2026; neyin değiştiği sondaki tabloda). Resimlerin onayı ve beş soru bekliyor. İş 6, parça 6-3 (`docs/05`, karar 0021 "Parçalar"). 6-3a, 6-3b-1 ve 6-3b-2 kodlandı (24 Aralık 2026); ekran (6-3c) yok.
 
 ## Bağlam
 
@@ -397,10 +397,10 @@ type ReadCell =
 ### Kabul ölçütleri
 
 **6-3a**
-- [ ] On bir hazır rolün her biri için Weld log'da `write` taşıyan sütunlar elle yazılmış tabloyla aynıdır; hiçbir kayıtta yazılamayan ya da gizli alan için `write` çıkmaz. `create` yalnız açabilene, kalıcı süzgeci olmayan görünümde çıkar.
-- [ ] Seçenek listesi `describe` alanlarını getirir; kapalı alan ve yalnız bağdan görülen türün alanları yoktur, varlıkları cevaptan anlaşılmaz. Spool listesi satırdaki izometrininkilerdir.
-- [ ] `create` içindeki `carry` ve `missing` yalnız kişinin gördüğü alanları sayar.
-- [ ] Bozuk `describe` ve `new_row` (olmayan alan, `shares` alanı, bağ olmayan alanda `with`) iki doğrulayıcıda aynı hatayı verir.
+- [x] On bir hazır rolün her biri için Weld log'da `write` taşıyan sütunlar elle yazılmış tabloyla aynıdır; hiçbir kayıtta yazılamayan ya da gizli alan için `write` çıkmaz. `create` yalnız açabilene, kalıcı süzgeci olmayan görünümde çıkar.
+- [x] Seçenek listesi `describe` alanlarını getirir; kapalı alan ve yalnız bağdan görülen türün alanları yoktur, varlıkları cevaptan anlaşılmaz. Spool listesi satırdaki izometrininkilerdir.
+- [x] `create` içindeki `carry` ve `missing` yalnız kişinin gördüğü alanları sayar.
+- [x] Bozuk `describe` ve `new_row` (olmayan alan, `shares` alanı, bağ olmayan alanda `with`) iki doğrulayıcıda aynı hatayı verir. (Paketlere `describe`, `new_row` ve inç alanlarında `decimals: 3` yazmak kaldı; `piping` 1.4.0'ı bekler.)
 
 **6-3b-2** (6-3b-1'inkiler yukarıda)
 - [x] Rastgele sıralarda (yazma, cevap, kaybolan cevap, kopma, 503, yenileme, sayfanın bellekten atılması, araya satır girmesi, başkasının aynı ve öteki alanı değiştirmesi) her değer **yazıldığı kayda ve sütuna** gider; hiçbir değer iki kez yazılmaz, sessizce kaybolmaz ve başkasının değerinin üstüne sorulmadan yazılmaz; son durum sahte sunucununkiyle aynıdır.
@@ -567,6 +567,46 @@ Kod: `apps/web/src/grid/write/`. Hiçbir ekran henüz çağırmaz.
 9. **Kaydedilmemiş uyarısı hangi projede olduğunu söyler**, oraya gitme ya da bırakma yolu verir: `unsaved()` bu sayfada açılmamış projeyi de sayar. Artık açılamayan projede yol olmazsa kişi her kapanışta uyarı görür.
 
 İstemcinin 15 saniyelik süresi 20 saniyeden önce dolar; ikisi de aynı işlenir.
+
+## 6-3a'nın notları (24 Aralık 2026)
+
+Kod: `libs/engine/src/access/cell-write.ts` (`write`), `new-row.ts` (`create`), `describe.ts`; formla ortak alan sınırları `field-rules.ts`; "hangi kaydın üstünde durur" `records/model/ground.ts` (`link_mismatch` de onu kullanır). Seçenekler `records/read/write-options.ts`. Doğrulayıcı `cell-entry.ts` ve `tools/cell_entry.py`. Hiçbir ekran henüz çağırmaz.
+
+**Cevabın son hali**
+
+```json
+{ "path": "spool", "type": "link", "write": { "field": "spool", "required": false, "link": true, "key": true, "within": ["iso"] } }
+"create": {
+  "carry": [{ "path": "company" }, { "path": "iso", "with": ["line", "spool"] }], "next": "weld_no",
+  "preset": [{ "path": "rt_category", "value": "process", "locked": true }], "missing": [ /* sütun biçiminde */ ]
+}
+```
+
+§7'deki S1'e eklenenler; adlar `cell-spot.ts` ile aynıdır:
+
+- **`only`** (`"create"` ya da `"update"`): alan yalnız yeni kayıtta ya da yalnız var olanda yazılabiliyorsa. Yalnız açan rolün kaydedilmiş satırını zaten `can` kilitler; tersini, yalnız değiştiren rolü, başka bir şey söylemezdi.
+- **`within`**: bu bağın listesini daraltan öteki bağlar. Ekran `with` ile ne göndereceğini ve hangi hücreyi bekleyeceğini buradan bilir. Kapalı bağın adı geçmez.
+- **`link`**: değer bir kaydın kimliğidir. **`through`**: bağın kişinin gördüğü ek alanı vardır, hücrede düzenlenmez (§2).
+- **`preset`** firmadan başka, sütunu olan alanların tanımdaki varsayılanlarını da taşır: yoksa ekran, sunucunun dolduracağı zorunlu alanı "eksik" gösterirdi. `locked`: kişi başka bir şey yazamaz.
+
+**Kararın sustuğu yerde seçilenler**
+
+- **`write` bir ipucudur, geniş tarafta yanılır:** alan herhangi bir kayıtta yazılabiliyorsa vardır; satırınkini `can` söyler. `required` yalnız kesin bilinince yazılır: koşullu alanda ve sıralı yerde yoktur, onları sunucu reddeder.
+- **Yazılmayan hücreler:** bağın ötesi, dosya, tablo alanı, hesaplanan ve otomatik değer; sıralı bağın bütünü (`welders`) da, çünkü yerler tek tek yazılır. `weld_submit_grid` tablosunda `welders` bütün sütundur; orada kaynakçı yazılabilsin isteniyorsa paket dört yeri ayrı sütun yazar.
+- **Kullanımdan kalkmış grup öğesi** yalnız onu taşıyan kayıtta yazılır (`only: "update"`).
+- **Arşivlenmiş projede** ve `edit` değeri `inline` olmayan tabloda `write` da `create` da yoktur.
+- **`create` ayrıca şunda yoktur:** kişi gördüğü zorunlu bir alanı yazamıyorsa (kaydı hiç açamazdı) ve zorunlu olup sütunu olmayan alan bir kayıt listesi, tablo ya da sıralı bağsa (NDT talebinin kaynakları).
+- **Kapalı bağ, `with` listesiyle birlikte düşer:** bağı göremeyen kişide ona bağlı değerler de taşınmaz.
+- **`with` tanınmayan ad taşırsa** yok sayılır; kapalı alan da öyle. Görünmeyen, silinmiş ve olmayan kayıt boş liste verir.
+- **`describe` değeri olmayan alan** seçenekte hiç geçmez: boş mu, bu kayıtta kapalı mı, söylenmez.
+- **Firma listesinde** kaydı başkalarına açan firmalar `shares: true` taşır; ekran uyarıyı ona göre yazar, firma türünü bilmez.
+- `for: "write"` cevabı karar 0019 §1'deki gibidir: firma alanını yazabilen herkese projedeki bütün firmaların adı söylenir.
+
+**Kalanlar**
+
+- **`resolve` (metinden kayda) yazılmadı:** karar 0019'da 5-3b-2'nin işidir, bu parçanın ölçütlerinde yoktur. **6-3c onsuz başlayamaz** (Enter, yazılanı onunla arar).
+- `suffixes` 6c'de gelir: tanımda `derive` henüz yoktur.
+- Kaynakçıyı firma numarasıyla aramak (`also_known_by`) ve adayı listeden düşürmek (`accepts`) karar 0025'in sonraki sürümündedir. Liste yalnız anahtarda arar ve bugün ayrılmış ile adayı ayırmaz; `describe` durumlarını gösterir.
 
 ## Bu karar onaylanınca güncellenecekler
 

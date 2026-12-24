@@ -1,6 +1,7 @@
 /** Break cases of the rollup checks and of the three İş 1 limits, and the positive cases (tools/break_tests.py). */
 import { at, e, LABEL, list, savedFilter } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj } from './break-case-helpers.ts'
+import { okCellEntry } from './break-cases-cell-entry.ts'
 import { okViewDescription } from './break-cases-descriptions.ts'
 import { okListFilters } from './break-cases-lists.ts'
 import { okPlaces } from './break-cases-places.ts'
@@ -450,5 +451,11 @@ export const POSITIVE_CASES: readonly DefinitionCase[] = [
     id: 'ok_list_filters',
     description: 'ready filters by a moment with its zone, a day, today, a setting that is a list',
     apply: okListFilters,
+  },
+  {
+    id: 'ok_cell_entry',
+    description:
+      'welder is told apart by three fields, and a new weld begins with what the one before had',
+    apply: okCellEntry,
   },
 ]

@@ -4,9 +4,14 @@
  * missing. The answer is the one a definition without the closed field would give.
  */
 import type { Condition } from '../records/model/condition.ts'
+import type { CompiledRecords } from '../records/model/types.ts'
+import { cellWrite, writerOf } from './cell-write.ts'
+import type { CellWrite, Writer } from './cell-write.ts'
 import type { Label } from './column-names.ts'
 import type { RecordGrant } from './grant.ts'
 import { offeredView } from './menu.ts'
+import { newRowOf } from './new-row.ts'
+import type { TableCreate } from './new-row.ts'
 import { queryPath, showsSteps } from './query.ts'
 import { firstMissing, RUNS } from './readiness.ts'
 import type { Runs } from './readiness.ts'
@@ -36,6 +41,13 @@ export interface ViewColumn {
   readonly filter?: true
   /** The part of the program its value waits for: the cells are empty and say nothing. */
   readonly later?: 'computed' | 'steps'
+  /** What its cells take; left out when this person types into none of them (cell-write.ts). */
+  readonly write?: CellWrite
+}
+
+/** `missing`: the fields no column asks for and a new record needs, like columns; nothing is filtered by them. */
+export interface ViewCreate extends TableCreate {
+  readonly missing: readonly ViewColumn[]
 }
 
 export interface ViewDefinition {
@@ -56,6 +68,8 @@ export interface ViewDefinition {
   readonly waits: 'steps' | 'computed' | 'rules' | null
   /** With 'rules': the records they are for, as far as the person reads them; left out when there is none. */
   readonly appliesTo?: readonly Label[]
+  /** How a row is added under the table; left out when this person adds none (new-row.ts). */
+  readonly create?: ViewCreate
 }
 
 /**
@@ -63,7 +77,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 5
+export const ANSWER_FORM = 6
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -90,10 +104,12 @@ interface Person {
   readonly access: Access
   readonly grant: RecordGrant<'read'>
   readonly runs: Runs
+  /** Null: nothing is typed into the table. */
+  readonly writer: Writer | null
 }
 
 /** Whether a value can come through on at least one row; what is given to nobody never does. */
-const isShown = ({ access, grant }: Person, { steps, neverGiven }: TableColumn): boolean =>
+const isColumnShown = ({ access, grant }: Person, { steps, neverGiven }: TableColumn): boolean =>
   !neverGiven && showsSteps(access, grant, steps)
 
 /** The permits for the step of a path: of the records of the table, then of those they are linked to. */
@@ -112,10 +128,23 @@ function canFilter(person: Person, path: string): boolean {
   return permitsAt(person, last.type, steps.length - 1).some(({ reach }) => reach === 'all')
 }
 
-function shownColumn(person: Person, column: TableColumn, sharesPlace: boolean): ViewColumn {
+interface How {
+  /** Another column reads the same place. */
+  readonly sharesPlace: boolean
+  /** The rows are filtered and sorted by it. */
+  readonly isAsked: boolean
+}
+
+function shownColumn(
+  person: Person,
+  column: TableColumn,
+  { sharesPlace, isAsked }: How,
+): ViewColumn {
   const { path, top, type, unit, list, summary, emptyLabel, frozen, needs } = column
   const later = firstMissing([needs], person.runs)
-  const asked = later === null && canAsk(person, path)
+  const mayAsk = isAsked && later === null
+  const asked = mayAsk && canAsk(person, path)
+  const write = person.writer === null ? undefined : cellWrite(person.writer, column.steps)
   return {
     path,
     label: sharesPlace ? column.longLabel : column.label,
@@ -128,19 +157,22 @@ function shownColumn(person: Person, column: TableColumn, sharesPlace: boolean):
     ...(emptyLabel === null ? {} : { emptyLabel }),
     ...(frozen ? { frozen } : {}),
     ...(asked && !UNSORTED.includes(type) ? { sort: true } : {}),
-    ...(later === null && !UNFILTERED.includes(type) && canFilter(person, path)
-      ? { filter: true }
-      : {}),
+    ...(mayAsk && !UNFILTERED.includes(type) && canFilter(person, path) ? { filter: true } : {}),
     ...(later === null ? {} : { later }),
+    ...(write === undefined ? {} : { write }),
   }
 }
 
 /** The name of a column follows from the others the person sees: one that is hidden must not be told by it. */
-function shownColumns(person: Person, all: readonly TableColumn[]): readonly ViewColumn[] {
-  const seen = all.filter((column) => isShown(person, column))
+function shownColumns(
+  person: Person,
+  all: readonly TableColumn[],
+  isAsked = true,
+): readonly ViewColumn[] {
+  const seen = all.filter((column) => isColumnShown(person, column))
   return seen.map((column) => {
     const same = seen.filter(({ place }) => place !== null && place === column.place)
-    return shownColumn(person, column, same.length > 1)
+    return shownColumn(person, column, { sharesPlace: same.length > 1, isAsked })
   })
 }
 
@@ -155,6 +187,15 @@ function waitsOf({ runs }: Person, { needs, appliesTo }: CompiledTable): ViewDef
 const isOffered = (person: Person, { paths, needs }: SavedFilter): boolean =>
   firstMissing(needs, person.runs) === null && paths.every((path) => canFilter(person, path))
 
+/** In the order of the definition; what they are filtered and sorted by nobody asks. */
+function createOf(person: Person, table: CompiledTable): ViewCreate | null {
+  const { writer } = person
+  const found = writer && newRowOf(writer, table, (column) => isColumnShown(person, column))
+  if (found === null) return null
+  const missing = shownColumns(person, found.missing, false)
+  return { ...found.create, missing }
+}
+
 function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const columns = shownColumns(person, table.columns)
   const others = shownColumns(person, table.others)
@@ -164,7 +205,9 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const used = new Set([...filters, ...sort.map(({ path }) => path)])
   const kept = others.filter(({ path }) => used.has(path))
   // in the order of what the person sees: that of all columns would tell of a hidden one before them
-  const lists = new Set([...columns, ...kept].flatMap(({ list }) => list ?? []))
+  const create = createOf(person, table)
+  const all = [...columns, ...kept, ...(create?.missing ?? [])]
+  const lists = new Set(all.flatMap(({ list }) => list ?? []))
   const saved = table.saved.filter((one) => isOffered(person, one))
   const waits = waitsOf(person, table)
   const targets = (waits === 'rules' ? (table.appliesTo ?? []) : []).filter(
@@ -184,6 +227,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     sort: sort.map(({ path, desc }) => ({ path, ...(desc ? { desc } : {}) })),
     waits,
     ...(targets.length > 0 ? { appliesTo: targets.map(({ label }) => label) } : {}),
+    ...(create === null ? {} : { create }),
   }
 }
 
@@ -206,17 +250,23 @@ export function offeredFilter(
   const table = offeredTable(access, asked.view)
   const found = table?.saved.find(({ id }) => id === asked.saved)
   if (table?.recordType !== grant.type || found === undefined) return null
-  return isOffered({ access, grant, runs }, found) ? found.where : null
+  return isOffered({ access, grant, runs, writer: null }, found) ? found.where : null
 }
 
-/** Null: as above. */
+/**
+ * Null: as above. `models`: the record types as they are written; left out where nothing is, as in an archived project:
+ * then the table says nowhere that it can be typed into.
+ */
 export function viewDefinition(
   access: Access,
   viewId: string,
-  runs: Runs = RUNS,
+  { runs = RUNS, models }: { readonly runs?: Runs; readonly models?: CompiledRecords } = {},
 ): OfferedTable | null {
   const table = offeredTable(access, viewId)
   if (table === null) return null
   const grant = access.record(table.recordType, 'read')
-  return grant === null ? null : { view: definitionOf({ access, grant, runs }, table), grant }
+  if (grant === null) return null
+  const isTyped = table.edit === 'inline' && models !== undefined
+  const writer = isTyped ? writerOf(access, models, table.recordType) : null
+  return { view: definitionOf({ access, grant, runs, writer }, table), grant }
 }

@@ -234,6 +234,11 @@ Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visib
 
 **Anahtar ve eski adlar.** `key`, kaydı insanların tanıdığı alanlardır ve proje içinde benzersizdir. Anahtarda firma alanı da olabilir: WPS ve PQR'ın anahtarı numara ile sahibidir (`["wps_no", "owner"]`), bu yüzden iki firmanın belgesi aynı numarayı taşıyabilir ve görünen ad firmayı da yazar ("WPS-001 / firma adı"; karar 0020 §2). Motor ayrıca her kayda değişmeyen bir iç kimlik verir; bağlantılar bu iç kimliğe yapılır. Bu sayede revizyonda bir kaynağın numarası değiştiğinde bağlı NDT raporları ve muayeneler kopmaz. `key_history: true` ise eski anahtar değerleri kayıtta saklanır, ekranda “önceki numaralar” olarak görünür ve arama eski numarayı da bulur (IS-7).
 
+**Listede ayırt etmek.** `describe`, bu türün bir kaydı listeden seçilirken numaranın yanında duracak en çok üç alandır: kaynakçıda ad, firma ve durum (`"describe": ["name", "company", "status"]`; karar 0024 §3). Yalnız gösterilir, onlarla aranmaz. Kişiye kapalı alan listede yoktur; türü yalnız bir bağın ucunda gören kişi yalnız numarayı görür. Kuralları:
+
+- Türün kendi alanıdır: metin, sayı, aralık, tarih, evet hayır, seçim, firma ya da otomatik numara. Bağ, hesaplanan değer ve dosya yazılamaz.
+- Anahtarın alanı yazılmaz (zaten görünür). Anahtarı olmayan tür `describe` taşıyamaz: kaydı listeden seçilemez.
+
 **Alan grubu.** Aynı alanların bir listenin her öğesi için yinelenmesi tek kez tanımlanır. Aşağıdaki tanım, NDT yöntemleri listesindeki her yöntem için altı alan üretir (`rt.group_rate`, `mt_pt.report` gibi). Listeye yeni bir yöntem eklemek, o yöntemin altı alanını kendiliğinden ekler. NDT oranı (`group_rate`: kaynağın ait olduğu gruptan yüzde kaçına muayene yapılacağı) kayıtta saklanır; talep, rapor ve sonuç ise NDT talebi ile raporundan toplanan değerlerdir (sonraki bölüm): ilişki yalnız talep ve raporda durur.
 
 ```json
@@ -727,6 +732,22 @@ Okunuşu: "BW ve GW kaynaklarında, 2 inç ve üstünde: RT %10".
 **Dondurulan sütunlar.** `frozen` bir sütun listesidir. Listedeki her öğe `columns` içinde bulunmak zorundadır; motor bu sütunları listedeki sırayla en solda çizer ve yatay kaydırmada sabit tutar. Varsayılan kural: bir tablonun dondurulan sütunları kayıt türünün `key` alanlarıdır; kaydın anahtarı her zaman görünür kalır.
 
 **Sıralı bağın yerleri.** `welders[0]` tek bir yerin sütunudur; başlığı iki katlı olabilir ("Kök" altında "1. kaynakçı"). Kurallar "Sıralı yer" başlığındadır.
+
+**Yeni satır.** `new_row`, tablonun altına peş peşe kayıt girilirken yeni satırın neyle başlayacağını söyler (karar 0024 §5). Yazılmamışsa satır boş açılır.
+
+```json
+"new_row": {
+  "carry": ["company", { "field": "iso", "with": ["line", "area", "spool"] }, "weld_type"],
+  "next": "weld_no"
+}
+```
+
+- `carry`: değeri önceki yeni satırdan gelen alanlar. `with` içindekiler de gelir, ama `field` bağı başka bir kayda çevrilince boşalır: eski izometrinin spool'u yenisinde kalmasın.
+- `next`: sayıyla biten metin alanı; bir önceki satırınkinin bir fazlası önerilir.
+- Her ad kaydın **kendi** alanıdır, tabloda sütunu vardır (yoksa değer görünmeden gelirdi) ve hücreye yazılabilen bir alandır; hesaplanan, otomatik ve dosya alanı olmaz. Grup alanı (`side_1.material_grade`) ve sıralı yer (`welders[0]`) yazılabilir. Bir alan `new_row` içinde bir kez geçer.
+- `with` taşıyan alan bağdır.
+- Kayıtları başka firmalara da açılan türde (`party_access.shared`) sahip alanı taşınmaz: yeni belgeyi kimin göreceğini giren kişi söylemelidir.
+- Yalnız `edit: "inline"` olan ve kendi süzgeci (`where`) olmayan tabloda yazılır: ötekilerde satır eklenmez.
 
 **Alan grubu sütunu.** Sütun listesinde bir alan grubu iki biçimde yazılır:
 

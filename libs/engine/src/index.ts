@@ -7,8 +7,15 @@ export { RUNS } from './access/readiness.ts'
 export type { Runs } from './access/readiness.ts'
 export { formDefinition } from './access/form-definition.ts'
 export type { FormDefinition } from './access/form-definition.ts'
+export type { Described, DescribeColumn } from './access/describe.ts'
+export type { CellWrite } from './access/cell-write.ts'
 export { ANSWER_FORM, UNFILTERED, UNSORTED, viewDefinition } from './access/view-definition.ts'
-export type { OfferedTable, ViewColumn, ViewDefinition } from './access/view-definition.ts'
+export type {
+  OfferedTable,
+  ViewColumn,
+  ViewCreate,
+  ViewDefinition,
+} from './access/view-definition.ts'
 export * from './roles/index.ts'
 export * from './records/model/index.ts'
 export { readRecord, readRecords } from './records/read/read-records.ts'
@@ -24,7 +31,7 @@ export type {
   RowsRequest,
   SortBy,
 } from './records/read/list-records.ts'
-export { fieldOptions } from './records/read/field-options.ts'
+export { fieldOptions } from './records/read/options.ts'
 export type {
   FieldOption,
   FieldOptions,

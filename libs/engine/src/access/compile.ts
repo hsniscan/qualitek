@@ -23,7 +23,7 @@ import type {
 } from './types.ts'
 import { reachFor, waysOf } from './ways.ts'
 import type { NarrowScope, TypeWays } from './ways.ts'
-import { compileTables } from './view-compile.ts'
+import { compileDescribed, compileTables } from './view-compile.ts'
 
 const FIELD_LISTS = ['hidden_fields', 'readonly_fields', 'visible_fields'] as const
 
@@ -132,9 +132,12 @@ function compileRole(ctx: Context, id: string, def: JsonValue): CompiledRole {
   }
 }
 
-function compileType(t: AccessRecordType, assignable: readonly string[]): CompiledType {
+function compileType(
+  t: AccessRecordType,
+  given: Pick<CompiledType, 'assignable' | 'sharedKinds'>,
+): CompiledType {
   const { key, partyField, secondField, fields } = t
-  return { key, partyField, secondField, assignable, fields, allPaths: pathsOf(fields) }
+  return { key, partyField, secondField, ...given, fields, allPaths: pathsOf(fields) }
 }
 
 function unresolved(model: AccessModel): AccessProblem[] {
@@ -165,7 +168,11 @@ export function compileAccess(source: JsonObject): CompiledAccess {
   const asked: AccessModel = { ...model, steps: pathsToAsk(model) }
   const read = {
     types: new Map(
-      types.map(([t, recordType]) => [t, compileType(recordType, ways.get(t)?.assignable ?? [])]),
+      types.map(([t, recordType]) => {
+        const sharedKinds = strings(get(get(partyAccess(t), 'shared'), 'owner_kinds'))
+        const assignable = ways.get(t)?.assignable ?? []
+        return [t, compileType(recordType, { assignable, sharedKinds })]
+      }),
     ),
     steps: asked.steps,
   }
@@ -178,6 +185,7 @@ export function compileAccess(source: JsonObject): CompiledAccess {
     typeAt: pathTypes(asked),
     menu,
     tables: views.tables,
+    described: compileDescribed(definition, asked),
     forms: compileForms(definition, model),
     problems: [
       ...roles.flatMap((role) => role.problems),

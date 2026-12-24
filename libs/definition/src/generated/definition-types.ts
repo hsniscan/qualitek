@@ -206,6 +206,8 @@ export type RecordType = {
   readonly label: Label
   readonly module: ModuleRef
   readonly key?: IdList
+  /** Plain fields shown beside the key wherever a record of this type is chosen from a list (decision 0024 §3), so that two that look alike are told apart. They are shown, not searched in. */
+  readonly describe?: readonly Id[]
   readonly key_history?: boolean
   readonly party_field?: Id
   readonly party_access?: PartyAccess
@@ -682,10 +684,27 @@ export type ViewGrid = ViewCommon & {
   }[]
   readonly sort?: readonly string[]
   readonly edit?: 'inline' | 'form' | 'none'
+  readonly new_row?: NewRow
   readonly export?: readonly string[]
   readonly imports?: IdList
   /** PROPOSED: manual rules offered on selected rows */
   readonly actions?: IdList
+}
+
+/** What a row that is added under the table begins with when rows are entered one after the other (decision 0024 §5). Every name is a column of the view and a field of the record itself. */
+export type NewRow = {
+  /** Fields whose value comes from the row added before. */
+  readonly carry?: readonly (
+    | Path
+    | {
+        /** a link */
+        readonly field: Path
+        /** Carried as well, and emptied when another record is linked: they were those of the one before. */
+        readonly with: readonly Path[]
+      }
+  )[]
+  /** A text field that ends in a number: one more than in the row before is offered. */
+  readonly next?: Path
 }
 
 export type ViewForm = ViewCommon & {

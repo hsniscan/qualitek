@@ -59,6 +59,7 @@ describe('the columns', () => {
       path: 'job_no',
       ...{ label: named('job_no'), name: named('job_no') },
       ...{ type: 'text', frozen: true, sort: true, filter: true },
+      write: { field: 'job_no', key: true, required: true, max: 500 },
     })
     const kinds = ['cost', 'double_cost', 'mood', 'doc', 'k1.only_first', 'job_state', 'call_count']
     expect(kinds.map((path) => columnIn(view, path).type)).toEqual([
@@ -97,6 +98,7 @@ describe('the columns', () => {
       label: named('result'),
       name: { tr: 'k1, result tr', en: 'k1, result en' },
       ...{ type: 'text', summary: true, sort: true, filter: true },
+      write: { field: 'checks.result', item: 'k1', required: false, max: 500 },
     })
     expect(columnIn(view, 'k2.reason')).toMatchObject({ top: { id: 'checks.k2' }, summary: false })
     const open = shown(withJobView({ columns: ['job_no', 'group:checks', 'k1.result'] }))

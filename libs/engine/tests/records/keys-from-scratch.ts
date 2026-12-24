@@ -6,10 +6,10 @@
 import type { JsonValue } from '@qualitek/definition'
 import { targetsOf } from '../../src/records/model/links.ts'
 import type { RecordModel } from '../../src/records/model/types.ts'
-import { mismatches, singleFields } from '../../src/records/write/agree.ts'
+import { mismatches } from '../../src/records/write/agree.ts'
 import type { SingleLink } from '../../src/records/write/agree.ts'
 import type { Keyed as Dependent } from '../../src/records/write/chain.ts'
-import { baseOf } from '../../src/records/write/facts.ts'
+import { baseOf, singleFields } from '../../src/records/model/ground.ts'
 import { giveNumbers, keyFor, matchOf } from '../../src/records/write/keys.ts'
 import type {
   BuiltKeys,

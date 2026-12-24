@@ -23,6 +23,7 @@ Exit code 0 when no errors, 1 otherwise.
 """
 import argparse, json, os, re, sys
 
+from cell_entry import check_describe, check_new_row
 from engine_fields import ENGINE_FIELDS, RESERVED_NAMES, actor_fields
 from folded import check_folded
 from list_conditions import check_list_condition
@@ -813,6 +814,7 @@ class Validator:
                         self.err(f"{w}.measures.{m}", f"field '{src}' does not exist")
                     elif f.get("type") not in ("number", "computed", "rollup"):
                         self.err(f"{w}.measures.{m}", f"field '{src}' is not numeric")
+            check_describe(self, w, name, rt)
 
     def check_derived_cycles(self):
         derived = set(self.dep)
@@ -1218,6 +1220,7 @@ class Validator:
                 self.check_columns(f"{w}.columns", rt, v.get("columns"))
                 self.check_places_once(f"{w}.columns", v.get("columns"))
                 self.check_frozen(w, v)
+                check_new_row(self, w, rt, v)
                 for fl in v.get("filters", []):
                     self.try_resolve(f"{w}.filters", rt, fl)
                 for c in v.get("sort", []):

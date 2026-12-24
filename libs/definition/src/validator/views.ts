@@ -2,6 +2,7 @@
 import { listOfStrings, pyStr, sortedStrings, truthy } from '../json/py.ts'
 import { arr, get, has, isObject, isString, obj, strings } from '../json/value.ts'
 import type { JsonObject, JsonValue, Maybe } from '../json/value.ts'
+import { checkNewRow } from './cell-entry.ts'
 import { checkCondition } from './conditions.ts'
 import { checkFolded } from './folded.ts'
 import { checkListCondition } from './list-conditions.ts'
@@ -150,6 +151,7 @@ function checkGrid(v: State, w: string, view: JsonObject, rt: string): void {
   checkColumns(v, `${w}.columns`, rt, get(view, 'columns'))
   checkPlacesOnce(v, `${w}.columns`, arr(get(view, 'columns')))
   checkFrozen(v, w, view)
+  checkNewRow(v, w, rt, view)
   for (const fl of arr(get(view, 'filters'))) tryResolve(v, `${w}.filters`, rt, pyStr(fl))
   for (const c of arr(get(view, 'sort')))
     resolveShown(v, `${w}.sort`, rt, pyStr(c).replace(/^-+/, ''))

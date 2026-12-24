@@ -17,6 +17,8 @@ export const LIST_LIMITS = {
   view: 64,
   /** Of a box one chooses from: more are found by a part of their name. */
   options: 50,
+  /** Other links of a row; no record stands on so many. */
+  with: 20,
 } as const
 /** What a page asks for without saying how many. */
 const USUAL_LIMIT = 100
@@ -60,18 +62,25 @@ const listSchema = z.strictObject({
 })
 
 /**
- * `for`: what may be written into a field is another question, whose answer comes with the writing of links; it is
- * asked for by name already, so that nobody takes one for the other. A list or the names of some, not both.
+ * `for`: what may be written into a field is another question than what a filter can ask, so it is asked for by name.
+ * A list or the names of some, not both; the rest of the row (`with`) says something only of what is written.
  */
 const optionsSchema = z
   .strictObject({
     field: path,
-    for: z.literal('filter'),
+    for: z.enum(['filter', 'write']),
     search: search.optional(),
     ids: z.array(z.uuid()).min(1).max(LIMITS.filter.list).optional(),
+    with: z
+      .record(z.string().max(LIST_LIMITS.view), z.uuid())
+      .refine((row) => Object.keys(row).length <= LIST_LIMITS.with)
+      .optional(),
     limit: wholeNumber(1, LIST_LIMITS.options).default(LIST_LIMITS.options),
   })
   .refine(({ search: text, ids }) => text === undefined || ids === undefined, { path: ['ids'] })
+  .refine(({ for: asked, with: row }) => asked === 'write' || row === undefined, {
+    path: ['with'],
+  })
 
 /** `T` has no word about what is wrong but the name of the part; a part nobody knows has none. */
 function validate<T>(schema: z.ZodType<T>, body: unknown): Validated<T> {

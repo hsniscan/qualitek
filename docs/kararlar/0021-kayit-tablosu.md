@@ -248,6 +248,7 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
 - Gizli sütun listede **yoktur**; altında görünen sütun kalmayan üst başlık da çıkmaz. Kaç sütunun gizlendiği söylenmez.
 - Süzgeç ve sıralama `queryPath` ile sorulur; `saved_filters` içinde kapalı alan geçen öğe hiç gönderilmez (adı bile gizli alanı anlatabilir: "RT bekleyenler").
 - `lists` yalnız görünen sütunların listelerini, o sütunların sırasıyla taşır. Seçeneğin tanımdaki `color` değeri varsa o da gider: "Kabul" ve "Ret" etiketinin rengi oradan gelir, ekran seçenek kimliğine bakmaz. Bilinen renkler `green`, `red`, `yellow`, `orange`, `amber`, `gray`; başkası renksiz yazılır.
+- `write` ve `create` (6-3a'da eklendi): sütunun hücresine ne yazılabildiği ve satırın nasıl eklendiği; ikisi de yazamayan kişide yoktur. Biçimi karar 0024, "6-3a'nın notları".
 - `search` yalnız kayıtların numarası (anahtarı) varsa gelir; yoksa ekran "Numarayla ara" kutusunu çizmez. Anahtar alanı hiçbir rolden gizlenemediği için (`key_or_party_field_hidden`) gizli bir alanı ele vermez.
 - `others` (6-1a'da eklendi): `filters` ya da `sort` içinde adı geçen, ama tabloda sütunu olmayan alanlar, sütunla aynı biçimde. Ekran süzgeç kutusunun adını, tipini ve listesini buradan okur; o alanı ayrıca sormaz. Böyle alan yoksa hiç gönderilmez.
 - `appliesTo` (6-1a'da eklendi): `waits` değeri `rules` iken kuralların doldurduğu kayıt türlerinin tanımdaki adları (`[{ "tr": "Kaynak" }]`). Kişinin okumadığı tür yazılmaz; hiçbiri kalmazsa alan gönderilmez, uyarı yine durur.

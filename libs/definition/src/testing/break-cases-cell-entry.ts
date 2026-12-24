@@ -1,0 +1,194 @@
+/** Break cases of `describe` and `new_row` (validator/cell-entry.ts; decision 0024 §3, §5; tools/break_cell_entry.py). */
+import { at, e } from './break-case-helpers.ts'
+import type { DefinitionCase, Obj } from './break-case-helpers.ts'
+
+const WELDER = 'record_types.welder.describe'
+const ROW = 'views.weld_log_grid.new_row'
+const WPS_ROW = 'views.wps_grid.new_row'
+const KINDS = 'text, number, range, date, datetime, boolean, choice, party, sequence'
+const NOT_ADDED =
+  "no row is added to this table: only to one with edit 'inline' and no filter of its own"
+const SHARES = "'owner' decides who else sees the record and is not carried to the next one"
+
+const describes =
+  (fields: readonly string[], type = 'welder') =>
+  (d: Obj): void => {
+    at(d, `record_types.${type}`)['describe'] = fields
+  }
+const newRow =
+  (row: Obj, view = 'weld_log_grid') =>
+  (d: Obj): void => {
+    at(d, `views.${view}`)['new_row'] = row
+  }
+const entryCase = (
+  [id, description]: readonly [string, string],
+  apply: (d: Obj) => void,
+  [code, where, message]: readonly [string, string, string],
+): DefinitionCase => ({ id, description, apply, expect: e(code, where, `${where}: ${message}`) })
+
+const DESCRIBE_CASES: readonly DefinitionCase[] = [
+  entryCase(
+    ['z1_describe_unknown_field', 'welder describes itself by a field it does not have'],
+    describes(['name', 'nickname']),
+    ['describe_unknown_field', WELDER, "'nickname' is not a field of 'welder'"],
+  ),
+  entryCase(
+    ['z2_describe_link', 'welder describes itself by a link'],
+    describes(['qualified_wps']),
+    [
+      ...(['describe_field_kind', WELDER] as const),
+      `'qualified_wps' cannot be shown beside the key (link); only ${KINDS} fields can`,
+    ],
+  ),
+  entryCase(['z3_describe_key', 'welder describes itself by its key'], describes(['welder_no']), [
+    ...(['describe_in_key', WELDER] as const),
+    "'welder_no' is in the key, which is shown anyway",
+  ]),
+  entryCase(
+    ['z4_describe_without_key', 'a type without a key says how it is told apart in a list'],
+    (d) => {
+      delete at(d, 'record_types.weather_day')['key']
+      describes(['rain_mm'], 'weather_day')(d)
+    },
+    [
+      ...(['describe_without_key', 'record_types.weather_day.describe'] as const),
+      'records without a key are never chosen from a list',
+    ],
+  ),
+  {
+    id: 'z5_describe_too_many',
+    description: 'welder describes itself by four fields',
+    apply: describes(['company_no', 'name', 'company', 'status']),
+    expect: e('schema.maxItems', 'record_types/welder/describe', 'record_types/welder/describe:'),
+  },
+  {
+    id: 'z6_describe_past_link',
+    description: 'welder describes itself by a path',
+    apply: describes(['company.name']),
+    expect: e(
+      'schema.pattern',
+      'record_types/welder/describe/0',
+      "record_types/welder/describe/0: 'company.name' does not match",
+    ),
+  },
+]
+
+const NEW_ROW_CASES: readonly DefinitionCase[] = [
+  entryCase(
+    ['z7_new_row_unknown_field', 'a new weld carries a field that does not exist'],
+    newRow({ carry: ['company', 'colour'] }),
+    [
+      ...(['path.not_a_field', `${ROW}.carry[1]`] as const),
+      "'colour' is not a field of 'weld' (path 'colour')",
+    ],
+  ),
+  entryCase(
+    ['z8_new_row_linked_field', 'a new weld carries a field of its isometric'],
+    newRow({ carry: ['iso.revision'] }),
+    [
+      ...(['new_row_linked_field', `${ROW}.carry[0]`] as const),
+      "'iso.revision' is not a field of the record itself",
+    ],
+  ),
+  entryCase(
+    ['z9_new_row_not_a_column', 'a new weld carries a field the table does not show'],
+    newRow({ carry: ['position'] }),
+    ['new_row_not_a_column', `${ROW}.carry[0]`, "'position' is not in the view's columns"],
+  ),
+  entryCase(
+    ['z10_new_row_not_typed', 'a new weld carries a result of its reports'],
+    newRow({ carry: [{ field: 'iso', with: ['rt.result'] }] }),
+    [
+      ...(['new_row_not_typed', `${ROW}.carry[0].with`] as const),
+      "'rt.result' is not typed into a cell (rollup)",
+    ],
+  ),
+  entryCase(
+    ['z11_new_row_engine_field', 'a new weld carries how the inspection of the one before stands'],
+    newRow({ carry: ['inspection_state'] }),
+    [
+      ...(['new_row_not_typed', `${ROW}.carry[0]`] as const),
+      "'inspection_state' is not typed into a cell (_state)",
+    ],
+  ),
+  entryCase(
+    ['z12_new_row_shares', 'a new WPS carries the owner, who decides who else sees it'],
+    newRow({ carry: ['owner'] }, 'wps_grid'),
+    ['new_row_shares', `${WPS_ROW}.carry[0]`, SHARES],
+  ),
+  entryCase(
+    ['z13_new_row_shares_with', 'a new WPS carries the owner beside a link'],
+    newRow({ carry: [{ field: 'pqrs', with: ['owner'] }] }, 'wps_grid'),
+    ['new_row_shares', `${WPS_ROW}.carry[0].with`, SHARES],
+  ),
+  entryCase(
+    ['z14_new_row_with_no_link', 'the area of a new weld is emptied with a field that is no link'],
+    newRow({ carry: [{ field: 'company', with: ['area'] }] }),
+    [
+      ...(['new_row_with_no_link', `${ROW}.carry[0]`] as const),
+      "'company' is not a link, so nothing is emptied with it",
+    ],
+  ),
+  entryCase(
+    ['z15_new_row_twice', 'a new weld carries its area by itself and with the isometric'],
+    newRow({ carry: ['area', { field: 'iso', with: ['area'] }] }),
+    ['new_row_twice', `${ROW}.carry[1].with`, "'area' is named twice"],
+  ),
+  entryCase(
+    [
+      'z16_new_row_next_is_carried',
+      'the number of a new weld is that of the one before and one more',
+    ],
+    newRow({ carry: ['weld_no'], next: 'weld_no' }),
+    ['new_row_twice', `${ROW}.next`, "'weld_no' is named twice"],
+  ),
+  entryCase(
+    ['z17_new_row_next_not_text', 'a new weld counts its diameter on'],
+    newRow({ next: 'size_inch' }),
+    ['new_row_next_not_text', `${ROW}.next`, "'size_inch' is not a text field"],
+  ),
+  entryCase(
+    ['z18_new_row_has_filter', 'a table with a filter of its own says what a new row begins with'],
+    newRow({ carry: ['company'] }, 'fitup_submit_grid'),
+    ['new_row_not_added', 'views.fitup_submit_grid.new_row', NOT_ADDED],
+  ),
+  entryCase(
+    ['z19_new_row_not_inline', 'a table that is only read says what a new row begins with'],
+    newRow({ carry: ['company'] }, 'ndt_log_grid'),
+    ['new_row_not_added', 'views.ndt_log_grid.new_row', NOT_ADDED],
+  ),
+  {
+    id: 'z20_new_row_empty',
+    description: 'new_row says nothing',
+    apply: newRow({}),
+    expect: e(
+      'schema.minProperties',
+      'views/weld_log_grid/new_row',
+      'views/weld_log_grid/new_row:',
+    ),
+  },
+  entryCase(
+    ['z21_new_row_group_placeholder', 'a new weld carries a field of every item of a group'],
+    newRow({ carry: ['{method}.requirement_percent'] }),
+    [
+      ...(['new_row_not_a_column', `${ROW}.carry[0]`] as const),
+      "'{method}.requirement_percent' is not in the view's columns",
+    ],
+  ),
+]
+
+export const CELL_ENTRY_CASES: readonly DefinitionCase[] = [...DESCRIBE_CASES, ...NEW_ROW_CASES]
+
+/** What decision 0024 writes for the ready packages, and beside it a field of a group and a place of a link. */
+export function okCellEntry(d: Obj): void {
+  describes(['name', 'company', 'status'])(d)
+  newRow({
+    carry: [
+      'company',
+      { field: 'iso', with: ['line', 'area', 'spool', 'piping_class', 'size_inch'] },
+      ...['location', 'weld_type', 'side_1.material_grade', 'rt.requirement_percent', 'welders[0]'],
+    ],
+    next: 'weld_no',
+  })(d)
+  newRow({ next: 'wps_no' }, 'wps_grid')(d)
+}

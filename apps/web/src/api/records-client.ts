@@ -1,6 +1,7 @@
 import { z } from 'zod/mini'
 import type { ApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
+import { labelSchema } from './install-client.ts'
 import { recordFieldErrorSchema } from './record-refusals.ts'
 import {
   keyPartSchema,
@@ -11,6 +12,7 @@ import {
   type ReadRecord,
   type RecordCan,
 } from './record-schemas.ts'
+import { optionSchema } from './views-client.ts'
 
 export type { ReadRecord, RecordCan } from './record-schemas.ts'
 
@@ -95,15 +97,44 @@ export interface PageAsked extends RowsAsked {
 }
 
 const optionsSchema = z.object({
-  options: z.array(z.object({ id: z.string(), label: z.string() })),
+  options: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      /** By the paths in `describe`; one without a value is not there. */
+      values: z.optional(z.record(z.string(), z.unknown())),
+      /** A company: with it as the owner others see the record too. */
+      shares: z.optional(z.literal(true)),
+    }),
+  ),
   hasMore: z.boolean(),
+  /** What stands beside the number, to tell two of them apart. */
+  describe: z.optional(
+    z.object({
+      columns: z.array(
+        z.object({
+          path: z.string(),
+          label: labelSchema,
+          type: z.string(),
+          unit: z.optional(z.string()),
+          list: z.optional(z.string()),
+        }),
+      ),
+      lists: z.record(z.string(), z.array(optionSchema)),
+    }),
+  ),
   ...stamped,
 })
 export type FieldOptions = z.infer<typeof optionsSchema>
-/** What a filter by a field can be set to: those with the text in their name, or the names of some. */
+/**
+ * What a filter by a field can be set to, or with `for: 'write'` a cell: those with the text in their
+ * name, or the names of some. `with`: the ids the other links of the row point to, by their fields.
+ */
 export type OptionsAsked = { readonly field: string } & (
-  { readonly search: string } | { readonly ids: readonly string[] }
-)
+  | { readonly for?: 'filter' }
+  | { readonly for: 'write'; readonly with?: Readonly<Record<string, string>> }
+) &
+  ({ readonly search: string } | { readonly ids: readonly string[] })
 
 // Writing (decision 0019, section 1). Every request says whom the page takes the person for, and has an
 // id of its own: sent again after an answer was lost, it is answered and not done a second time.
@@ -249,8 +280,8 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
       api.request('POST', under(projectId, type, 'count'), countSchema, asked),
     options: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'options'), optionsSchema, {
-        ...asked,
         for: 'filter',
+        ...asked,
       }),
     createRecord: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'create'), wroteSchema, asked),

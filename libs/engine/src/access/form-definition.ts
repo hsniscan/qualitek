@@ -4,16 +4,12 @@
  * that something is missing: the answer is the one a definition without the field would give. Only the sentence and the
  * comparison with other rows go as a whole: with a part missing they would say something else than the record does.
  */
-import type {
-  CompiledRecords,
-  RecordField,
-  RecordModel,
-  ValueField,
-} from '../records/model/types.ts'
+import type { CompiledRecords, RecordModel } from '../records/model/types.ts'
 import type { LookupMatch } from '../records/model/overlap.ts'
 import type { Sentence } from '../records/model/sentence.ts'
 import type { Label } from './column-names.ts'
-import { opensOnlyOwn } from './create.ts'
+import { isNeeded, limitsOf, modelField } from './field-rules.ts'
+import type { Known } from './field-rules.ts'
 import { criterionFields } from './form-compile.ts'
 import type { CompiledForm, FormPart } from './form-compile.ts'
 import type { RecordGrant } from './grant.ts'
@@ -90,66 +86,15 @@ interface Person {
   readonly model: RecordModel
 }
 
-type Known = Exclude<RecordField, { readonly type: 'group' }>
-
-/** The field as the record functions write it; undefined: a new record cannot have a value there. */
-function modelField({ model }: Person, { step }: FormPart): Known | undefined {
-  const [head = '', name = ''] = step.path.split('.')
-  const field = model.fields.get(head)
-  if (field?.type !== 'group') return field
-  const item = field.items.get(step.item ?? '')
-  return item?.active === true ? item.fields.get(name) : undefined
-}
-
 const isVisible = ({ read }: Person, path: string): boolean =>
   read.permits.some(({ visible }) => visible.has(path))
 
-/** The engine writes it for a role that opens records of its own party only. */
-const isOwnParty = ({ create, model }: Person, path: string): boolean =>
-  path === model.partyField && create.permits.some(opensOnlyOwn)
-
-/**
- * Whether a record is surely refused without it. Not when the engine fills it in, when a condition may do without it,
- * and of a file, which cannot be sent yet and only makes a warning.
- */
-function isNeeded(person: Person, field: Known): boolean {
-  if (!field.required || field.visibleWhen !== null || field.type === 'file') return false
-  return !('preset' in field && field.preset !== null) && !isOwnParty(person, field.path)
-}
-
-/** What the type of the field allows; undefined where it says nothing. */
-function limitsOf(field: ValueField): Omit<FormRule, 'type' | 'required'> {
-  const said = <K extends string>(name: K, value: number | null): Partial<Record<K, number>> =>
-    value === null ? {} : ({ [name]: value } as Partial<Record<K, number>>)
-  switch (field.type) {
-    case 'text':
-    case 'long_text':
-      return {
-        max: field.max,
-        ...(field.pattern === null ? {} : { pattern: field.pattern.source }),
-        ...(field.inKey ? { inKey: true } : {}),
-      }
-    case 'number':
-      return {
-        ...said('min', field.min),
-        ...said('max', field.max),
-        ...said('decimals', field.decimals),
-      }
-    case 'range':
-      return said('decimals', field.decimals)
-    case 'choice':
-      return field.many ? { many: true } : {}
-    default:
-      return {}
-  }
-}
-
-function ruleOf(person: Person, field: Known, { unit, options }: FormPart): FormRule {
-  const isValue = field.type !== 'link' && field.type !== 'table' && field.type !== 'closed'
+function ruleOf({ model, create }: Person, field: Known, { unit, options }: FormPart): FormRule {
   return {
-    ...{ type: field.type, required: isNeeded(person, field) },
+    ...{ type: field.type, required: isNeeded(model, create, field) },
     ...(unit === undefined ? {} : { unit }),
-    ...(isValue ? limitsOf(field) : {}),
+    ...limitsOf(field),
+    ...('inKey' in field && field.inKey ? { inKey: true } : {}),
     ...(options === null
       ? {}
       : {
@@ -167,10 +112,11 @@ interface Shown {
 }
 
 function shownPart(person: Person, part: FormPart): readonly Shown[] {
-  const { access, read, create } = person
+  const { access, read, create, model } = person
   const { step } = part
-  const field = modelField(person, part)
-  if (field === undefined || field.type === 'closed') return []
+  const { field, active = false } = modelField(model, step) ?? {}
+  // in an item that is out of use a new record cannot have a value
+  if (field === undefined || !active || field.type === 'closed') return []
   const may =
     showsSteps(access, read, [step]) &&
     create.permits.some(({ writable }) => writable.has(step.path))
@@ -203,7 +149,7 @@ function groupsOfOne(all: readonly Shown[]): ReadonlySet<string> {
 /** The fields the person sees that a new record needs and the form does not ask for. */
 function lacksNeeded(person: Person, asked: ReadonlySet<string>): boolean {
   const lacks = (field: Known, item: string | null): boolean =>
-    isNeeded(person, field) &&
+    isNeeded(person.model, person.create, field) &&
     isVisible(person, field.path) &&
     !asked.has(placeOf(field.path, item))
   return [...person.model.fields.values()].some((field) =>

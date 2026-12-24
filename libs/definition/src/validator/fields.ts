@@ -2,6 +2,7 @@
 import { compareStr, listOfStrings, pyStr, sortedStrings, truthy } from '../json/py.ts'
 import { arr, entries, get, has, isArray, isObject, isString, keys, obj } from '../json/value.ts'
 import type { JsonObject, Maybe } from '../json/value.ts'
+import { checkDescribe } from './cell-entry.ts'
 import { checkCondition, checkGroupCondition, checkRoleList, checkSetting } from './conditions.ts'
 import { checkExpression } from './expressions.ts'
 import { BUILTIN_RECORD_TYPES, optionIds, RESERVED_NAMES } from './model.ts'
@@ -186,6 +187,7 @@ export function checkRecordTypes(v: State): void {
       checkField(v, `${w}.fields.${fname}`, fname, f, name)
     checkFieldGroups(v, w, name, obj(rt))
     checkRecordTypeKeys(v, w, name, obj(rt))
+    checkDescribe(v, w, name, rt)
   }
 }
 

@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { PROJECT_1 } from '../test/fixtures.ts'
 import { TARIFF } from '../test/form-fixtures.ts'
 import { fakeApi, ok } from '../test/harness.tsx'
+import type { CellRule } from '../grid/write/cell-rule.ts'
+import { changesOf, type CellSpot } from '../grid/write/cell-spot.ts'
+import { readCell } from '../grid/write/read-cell.ts'
 import { createApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
-import { createViewsClient, type TableView } from './views-client.ts'
+import { createViewsClient, type TableColumn, type TableView } from './views-client.ts'
 
 // The answer of GET .../views/:viewId (decision 0021, section 4).
 
@@ -16,10 +19,30 @@ const table = {
   columns: [
     { ...column, frozen: true, sort: true, filter: true, emptyLabel: label },
     {
+      ...{ ...column, path: 'size', type: 'number', unit: 'in' },
+      write: { field: 'size', required: true, min: 0.125, max: 60, decimals: 3 },
+    },
+    {
+      ...{ ...column, path: 'part', type: 'link' },
+      write: { field: 'part', required: false, link: true, key: true, within: ['plan'] },
+    },
+    {
+      ...{ ...column, path: 'hands[1]', type: 'link' },
+      write: { field: 'hands', slot: 1, required: false, link: true, only: 'update' },
+    },
+    {
       ...{ ...column, path: 'k1.result', type: 'choice', list: 'results', summary: true },
       ...{ top: { id: 'checks.k1', label }, later: 'computed', unit: '%' },
     },
   ],
+  create: {
+    carry: [{ path: 'sample_no' }, { path: 'part', with: ['size'] }],
+    next: 'sample_no',
+    preset: [{ path: 'k1.result', value: 'good', locked: true }],
+    missing: [
+      { ...column, path: 'made_on', type: 'date', write: { field: 'made_on', required: true } },
+    ],
+  },
   others: [{ ...column, path: 'sample_owner', type: 'party', filter: true }],
   lists: { results: [{ id: 'good', label, short: label, active: true, color: 'green' }] },
   filters: ['sample_owner'],
@@ -30,6 +53,8 @@ const table = {
   form: TARIFF,
   arrangement: { hidden: ['k1.result'], order: [], open: ['checks.k1'], dense: true },
 }
+
+const READING = { locale: 'tr', today: '2026-12-23' } as const
 
 const read = (answer: unknown): Promise<ApiResult<TableView>> => {
   const { fetchFn } = fakeApi({
@@ -69,6 +94,33 @@ describe('a table', () => {
   ])('%s is refused', async (_name, sent) => {
     const result = await read(sent)
     expect(result.ok ? null : result.error.code).toBe('unknown_error')
+  })
+})
+
+describe('what a cell takes', () => {
+  it('is all the reader and the queue of the cells ask for', async () => {
+    const answer = await read(table)
+    if (!answer.ok) throw new Error('refused')
+    const [, size, part, hand] = answer.data.columns
+    // the types agree: a rule of a cell and its place are made of what the server says
+    const rule = ({ type, unit, write }: TableColumn): CellRule | null => {
+      if (write === undefined) return null
+      const { decimals, min, max, pattern, required, many, key } = write
+      const limits = { decimals, min, max, pattern, many, unit, inKey: key }
+      const said = Object.entries(limits).filter(([, value]) => value !== undefined)
+      return { type, required, ...Object.fromEntries(said) }
+    }
+    const spot = (column: TableColumn | undefined): CellSpot | undefined => column?.write
+    expect(size && rule(size)).toEqual({
+      ...{ type: 'number', required: true, unit: 'in', min: 0.125, max: 60, decimals: 3 },
+    })
+    expect(size && readCell('3/8', rule(size) as CellRule, READING)).toMatchObject({ value: 0.375 })
+    expect(changesOf([{ spot: spot(hand) as CellSpot, value: 'h-1' }])).toEqual({
+      hands: { set: [{ slot: 1, id: 'h-1' }] },
+    })
+    expect(changesOf([{ spot: spot(part) as CellSpot, value: 'p-1' }])).toEqual({
+      part: { id: 'p-1' },
+    })
   })
 })
 

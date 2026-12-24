@@ -47,7 +47,7 @@ export function optionsOf(definition: JsonObject, list: string | undefined): rea
  * (the keys of a stored definition have none), so those of the summary come first as they are written, then the others
  * by id.
  */
-function groupColumns(
+export function groupColumns(
   definition: JsonObject,
   type: string,
   group: string,

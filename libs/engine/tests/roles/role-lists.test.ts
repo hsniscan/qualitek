@@ -68,6 +68,7 @@ const OTHER: Readonly<Record<string, string>> = {
   'modules/*/requires': 'modules',
   'modules/*/menu': 'views',
   'record_types/*/key': 'fields',
+  'record_types/*/describe': 'fields',
   'workflows/*/steps/*/requires': 'steps',
   'workflows/*/states': 'states',
   'rules/*/lookup/match': 'fields',

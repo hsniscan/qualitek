@@ -8,7 +8,7 @@ import type { Grant } from '../../access/grant.ts'
 import { coversRow } from '../../access/row-filter.ts'
 import { both, inProject, isLive, NEVER } from '../../access/sql-parts.ts'
 import type { Condition } from '../../access/sql-parts.ts'
-import type { RecordModel } from '../model/types.ts'
+import { baseOf } from '../model/ground.ts'
 import type { RecordWriter } from './writer.ts'
 
 /** A record of the project whose id the request names. */
@@ -38,13 +38,6 @@ export interface FactsAsked {
   readonly records: readonly string[]
   readonly parties: readonly string[]
   readonly people: readonly string[]
-}
-
-/** The first part of the key, when it is a link: what records of the type stand on. */
-export function baseOf(model: RecordModel | undefined): { field: string; to: string } | null {
-  const first = model?.key[0]
-  const field = first === undefined ? undefined : model?.fields.get(first.field)
-  return first !== undefined && field?.type === 'link' ? { field: first.field, to: field.to } : null
 }
 
 /** Whether a grant of the person covers the row `alias`, whatever its type is; there is one grant for each type. */
