@@ -282,6 +282,7 @@ describe('undoing', () => {
           id: ours,
           key: `ISO-${String(number)} / W01`,
           code: 'changed',
+          whole: false,
           fields: [{ path: 'size_inch' }],
         },
       ],
@@ -299,6 +300,20 @@ describe('undoing', () => {
     expect(record).toMatchObject({ key: `ISO-${String(number)} / W09`, values: { size_inch: 7 } })
   })
 
+  it('a record that stays as a whole is told as one, with what keeps it', async () => {
+    const [ours] = await twoWelds()
+    const operation = await update(builder, ['weld', ours, 1, { size_inch: 6, weld_no: 'W09' }])
+    const iso = await isoOf(ours)
+    await there('weld', { company: us, iso, weld_no: 'W01', weld_type: 'bw' })
+    const undone = dataOf(await undo(builder, operation))
+    expect(undone).toMatchObject({
+      ...{ operationId: null, reverted: 0 },
+      skipped: [{ id: ours, code: 'key_taken', whole: true }],
+    })
+    const record = dataOf(await builder.page.record(place.projectId, 'weld', ours))
+    expect(record).toMatchObject({ values: { size_inch: 6 } })
+  })
+
   it('sent again it is done once, and two at the same time are one', async () => {
     const [ours] = await twoWelds()
     const operation = await update(builder, ['weld', ours, 1, { size_inch: 6 }])
@@ -308,6 +323,10 @@ describe('undoing', () => {
     expect(dataOf(await builder.page.revertOperation(...at, frame))).toEqual({
       ...{ operationId: first.operationId, reverted: 1, skipped: [], replayed: true },
     })
+    // its id does not answer for another request
+    const asked = { ...frame, version: 3, changes: { size_inch: 5 } }
+    const wrote = await builder.page.updateRecord(place.projectId, 'weld', ours, asked)
+    expect(codeOf(wrote)).toBe('request_taken')
     const next = await update(builder, ['weld', ours, 3, { size_inch: 9 }])
     const codes = await Promise.all(
       [builder, engineer].map(async (who) => codeOf(await undo(who, next))),
@@ -381,6 +400,49 @@ describe('undoing', () => {
       reverted: 1,
       skipped: [],
     })
+  })
+
+  it('what they opened is theirs to take back only while they may open such a one', async () => {
+    const inspector = await member('qc_inspector', staff)
+    const pack = await there('test_package', { tp_no: 'TP-1', company: us })
+    const values = {
+      ...{ test_package: { id: pack.id }, category: 'a', description: 'd' },
+      ...{ raised_date: '2026-12-24', responsible_party: them },
+    }
+    const punch = await there('punch_item', values, inspector)
+    await query(
+      harness().db,
+      `update project_member set role_keys = '{subcon_quality}', party_id = $1 where user_id = $2`,
+      [us, inspector.user.id],
+    )
+    const at = [place.projectId, 'punch_item', punch.id] as const
+    // it is read through our test package, and is the work of the other company
+    expect(codeOf(await inspector.page.record(...at))).toBe('ok')
+    expect(codeOf(await undo(inspector, punch.operation))).toBe('forbidden')
+    expect(codeOf(await builder.page.record(...at))).toBe('ok')
+  })
+
+  it('the number of a record in the bin is told to whoever sees the bin', async () => {
+    const [first] = await twoWelds()
+    const name = `ISO-${String(number)} / W01`
+    const [second] = await twoWelds()
+    const change = async (version: number): Promise<string> => {
+      const items = [first, second].map((id) => ({
+        ...{ op: 'update' as const, id, version, changes: { size_inch: version } },
+      }))
+      const asked = { ...frameOf(sub), items }
+      return dataOf(await sub.page.writeRecords(place.projectId, 'weld', asked)).operationId ?? ''
+    }
+    const [older, newer] = [await change(1), await change(2)]
+    const asked = { ...frameOf(builder), version: 3 }
+    dataOf(await builder.page.deleteRecord(place.projectId, 'weld', first, asked))
+    const left = { type: 'weld', id: first, whole: true, fields: [] }
+    expect(dataOf(await undo(sub, newer)).skipped).toEqual([
+      { ...left, key: null, code: 'not_found' },
+    ])
+    expect(dataOf(await undo(builder, older)).skipped).toEqual([
+      { ...left, key: name, code: 'record_deleted' },
+    ])
   })
 
   it('in an archived project nothing is undone, and nobody is offered to', async () => {

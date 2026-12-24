@@ -1,8 +1,11 @@
 /** Whose a record is, as the checks of a write read it: tied to the record and to the grant of the write, like its marks. */
 import type { RecordGrant } from './grant.ts'
 
-/** What changes a record that is there: three actions of a role, and a step of its workflow. */
-export type WriteAction = 'update' | 'delete' | 'assign' | 'step'
+/**
+ * What changes a record that is there: three actions of a role, and a step of its workflow. `create`: taking back that
+ * it was opened (checkTakeBack).
+ */
+export type WriteAction = 'update' | 'delete' | 'assign' | 'step' | 'create'
 
 /** The party columns of the row and whether it is assigned to the person's party. */
 export interface RecordParties {

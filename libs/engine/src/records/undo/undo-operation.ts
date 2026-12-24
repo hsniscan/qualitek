@@ -23,6 +23,7 @@ import { planRecords } from './plan-records.ts'
 import { planWork } from './plan-work.ts'
 import { mayUndo } from './rights.ts'
 import { changedByOthers, laterParts, lastMoves, linkersOf, movedOn } from './since.ts'
+import { wholeRecord } from './skipped.ts'
 import type { Skip, SkipCode, SkipPlace } from './skipped.ts'
 import { lockAndRead, readRows } from './world.ts'
 import type { World } from './world.ts'
@@ -42,6 +43,11 @@ export interface SkippedRecord {
   readonly type: string
   readonly id: string
   readonly code: SkipCode
+  /**
+   * Nothing of the record was undone, whatever `fields` names: those are the reason then. False: only the fields stay,
+   * or without any the work that was given, or a field there is no more.
+   */
+  readonly whole: boolean
   readonly fields: readonly SkipPlace[]
 }
 
@@ -87,8 +93,6 @@ async function takeOperation(tx: ScopedDb, { at }: RecordWriter, id: string): Pr
   return undone.rows.length === 0
 }
 
-const whole = (code: SkipCode): readonly Skip[] => [{ code, place: null }]
-
 /** Those that stay whatever becomes of the others: gone, moved on, or not to be written by this definition. */
 async function stayingFrom(
   tx: ScopedDb,
@@ -119,7 +123,7 @@ async function stayingFrom(
   return new Map(
     records.flatMap((one) => {
       const code = codeOf(one)
-      return code === null ? [] : [[one.id, whole(code)] as const]
+      return code === null ? [] : [[one.id, wholeRecord(code)] as const]
     }),
   )
 }
@@ -137,7 +141,8 @@ function told(
     const fields = places.filter(({ path }) => sees(path))
     // only fields that are closed to the person, which the engine had written: that there is one is not told
     const isHidden = places.length === all.length && fields.length === 0
-    return isHidden ? [] : [{ type, id, code, fields }]
+    const whole = all.some((one) => one.whole === true)
+    return isHidden ? [] : [{ type, id, code, whole, fields }]
   })
 }
 
@@ -185,9 +190,11 @@ async function undo(
   if (isTouched) return { outcome: 'forbidden' }
 
   const isGone = ({ id }: Undone): boolean => world.rows.get(id)?.deleted === true
-  const work = await planWork(
-    ...([tx, writer, records.filter((r) => r.kind !== 'opened' && !isGone(r)), world] as const),
+  // of a record that stays as a whole the work stays as well
+  const working = records.filter(
+    (one) => one.kind !== 'opened' && !isGone(one) && !planned.staying.has(one.id),
   )
+  const work = await planWork(tx, writer, working, world)
   const workOf = Map.groupBy(work.skipped, ([id]) => id)
   const skipped = records.flatMap((record) => {
     const own = workOf.get(record.id) ?? []

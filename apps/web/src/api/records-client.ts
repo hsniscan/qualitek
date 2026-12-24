@@ -344,7 +344,12 @@ const revertedSchema = z.object({
       id: z.string(),
       key: z.nullable(z.string()),
       code: z.string(),
-      /** Empty: it is about the whole record. */
+      /** Nothing of the record was undone; `fields` are then the reason for it, those the person sees. */
+      whole: z.boolean(),
+      /**
+       * Without `whole`: what stays for this reason; there may be others. Empty: the work that was given to a company, or
+       * with field_gone a field the project has no more.
+       */
       fields: z.array(z.object({ path: z.string(), item: z.optional(z.string()) })),
     }),
   ),

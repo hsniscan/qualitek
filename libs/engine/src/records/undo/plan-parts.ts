@@ -21,6 +21,18 @@ export type LaterParts = ReadonlyMap<string, ReadonlyMap<string, JsonValue | nul
 export const isAsLeft = (id: string, data: JsonObject, later: LaterParts): boolean =>
   [...(later.get(id) ?? [])].every(([part, value]) => same(get(data, part), value))
 
+/**
+ * Whether a link or a row that ended may stand again with these values: they fit, and none that is needed is missing.
+ * As in a new one a file may be missing, which nobody can send yet (parts.ts), and so may what the engine writes. A
+ * value no field has any more stays, as it does in those that never ended.
+ */
+export const partsFit = (fields: PartFields, data: JsonObject, needs: IsNeeded): boolean =>
+  [...fields].every(([part, field]) => {
+    const value = get(data, part) ?? null
+    if (value !== null) return fits(field, value)
+    return field.type === 'closed' || field.type === 'file' || !needs(field)
+  })
+
 export interface PartsPlan {
   readonly data: JsonObject
   readonly skipped: readonly Skip[]

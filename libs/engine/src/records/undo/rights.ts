@@ -5,7 +5,12 @@
  */
 import type { Changes } from '../../access/changes.ts'
 import type { UndoRow } from '../../access/write-rows.ts'
-import { checkEndAssignment, checkRecordAction, checkUpdate } from '../../access/write.ts'
+import {
+  checkEndAssignment,
+  checkRecordAction,
+  checkTakeBack,
+  checkUpdate,
+} from '../../access/write.ts'
 import { fieldAtPlace } from '../model/place-field.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { Change, Undone } from './changes.ts'
@@ -72,7 +77,8 @@ export function mayUndo(asked: RightsAsked): { readonly untouched: ReadonlySet<s
       if (mayDelete(writer, type, row)) return true
       // whoever opened it may take it back as long as it is as they left it
       untouched.add(id)
-      return actorId === userId && access.record(type, 'create') !== null
+      const { opening } = row
+      return actorId === userId && opening !== null && checkTakeBack(access, type, opening).ok
     }
     return (
       (kind === 'changed' || mayDelete(writer, type, row)) &&

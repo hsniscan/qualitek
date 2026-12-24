@@ -137,7 +137,12 @@ export async function writeRecords(
   if (isTooLarge(rows)) return { outcome: 'too_large' }
   const { timeZone, done } = await restarting(() => claimRequest(tx, writer, requestId))
   if (done !== null) {
-    const { operationId, records } = done
+    const { operationId, records, reverts } = done
+    // an undoing did nothing of what a write asks for, although it may have changed the same records
+    if (reverts !== null) {
+      const notWritten = rows.map(({ id }) => id)
+      return { outcome: 'replayed', operationId, written: [], notWritten }
+    }
     // the same id with other work in it, or another type, is another request: that was not done
     const notWritten = rows.flatMap(({ id, type, op = 'create' }) => {
       const [did, of] = records.get(id) ?? []

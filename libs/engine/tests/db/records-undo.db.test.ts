@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Undid } from '../../src/index.ts'
+import { LIMITS } from '../../src/records/model/limits.ts'
 import type { NewRow, RequestRow } from '../../src/records/write/index.ts'
 import { brokenRules, recordOf } from './write-checks.ts'
 import {
@@ -207,7 +208,7 @@ describe('what one operation changed', () => {
     const undid = await undo(operation)
     expect(undid.skipped).toEqual([
       {
-        ...{ type: 'thing', id: thing, code: 'changed' },
+        ...{ type: 'thing', id: thing, code: 'changed', whole: false },
         fields: [{ path: 'weight' }, { path: 'ends.heat', item: 'left' }],
       },
     ])
@@ -247,10 +248,91 @@ describe('what one operation changed', () => {
     ])
     await one(row('thing', { box: { id: box }, mark: 'm1' }))
     const undid = await undo(operation)
-    expect(undid).toMatchObject({ records: 1, skipped: [{ id: a, code: 'key_taken' }] })
+    expect(undid).toMatchObject({
+      records: 1,
+      skipped: [{ id: a, code: 'key_taken', whole: true }],
+    })
     expect((await recordOf(db.owner, a)).data).toMatchObject({ mark: 'M8', weight: 2 })
     expect((await recordOf(db.owner, b)).data).toMatchObject({ mark: 'M2', weight: 1 })
     expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('links that would not say the same any more: the record stays as a whole, and that is told', async () => {
+    const [b1, b2] = [
+      await one(row('box', { box_no: 'B1' })),
+      await one(row('box', { box_no: 'B2' })),
+    ]
+    const part = await one(row('part', { part_no: 'P', box: { id: b1 } }))
+    const thing = await one(row('thing', { mark: 'M', part: { id: part }, box: { id: b1 } }))
+    const operation = await did([
+      changed('part', part, 1, { box: { id: b2 } }),
+      changed('thing', thing, 1, { box: { id: b2 }, weight: 5 }),
+    ])
+    await one(row('thing', { mark: 'N', part: { id: part }, box: { id: b2 } }))
+    const undid = await undo(operation)
+    expect(undid.records).toBe(0)
+    expect(undid.skipped).toEqual([
+      { type: 'part', id: part, code: 'invalid', whole: true, fields: [{ path: 'box' }] },
+      {
+        ...{ type: 'thing', id: thing, code: 'invalid', whole: true },
+        fields: [{ path: 'part' }, { path: 'box' }],
+      },
+    ])
+    // which is not among the fields
+    expect((await recordOf(db.owner, thing)).data).toMatchObject({ weight: 5 })
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('a link that only comes back has to say the same as the others too', async () => {
+    const [b1, b2] = [
+      await one(row('box', { box_no: 'B1' })),
+      await one(row('box', { box_no: 'B2' })),
+    ]
+    const part = await one(row('part', { part_no: 'P', box: { id: b1 } }))
+    const thing = await one(row('thing', { mark: 'M', part: { id: part }, box: { id: b1 } }))
+    const operation = await change('thing', thing, { box: null })
+    await change('part', part, { box: { id: b2 } })
+    const undid = await undo(operation)
+    expect(undid).toMatchObject({ records: 0, skipped: [{ id: thing, whole: true }] })
+    expect(stays(undid)).toEqual(['invalid part,box'])
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('a value the operation itself put back is none of its changes, whoever wrote there since', async () => {
+    const thing = await one(row('thing', { mark: 'M1', weight: 1, remark: 'a' }))
+    const operation = await change('thing', thing, { weight: 2, remark: 'b' })
+    // as an import may, which writes one place twice
+    await query(
+      `insert into record_change (account_id, project_id, operation_id, record_id, record_type, path,
+                                  old_value, new_value, created_by)
+       values ($1, $2, $3, $4, 'thing', 'weight', '2', '1', $5)`,
+      ...[at.accountId, at.projectId, operation, thing, boss.userId],
+    )
+    await query(`update record set data = data || '{"weight": 1}' where id = $1`, thing)
+    await change('thing', thing, { weight: 9 })
+    expect(await undo(operation)).toMatchObject({ records: 1, skipped: [] })
+    expect((await recordOf(db.owner, thing)).data).toMatchObject({ weight: 9, remark: 'a' })
+  })
+
+  it('a record on whose number too many hang by now stays as a whole', async () => {
+    const box = await one(row('box', { box_no: 'B' }))
+    const operation = await change('box', box, { box_no: 'C', holder: at.us })
+    await query(
+      `with p as (insert into record (id, account_id, project_id, type, key, data, definition_version_id,
+                                      created_by, updated_by)
+                  select gen_random_uuid(), $1, $2, 'part', 'C|P' || n, jsonb_build_object('part_no', 'P' || n),
+                         $3, $4, $4
+                    from generate_series(1, 10001) n returning id)
+       insert into record_link (account_id, project_id, from_id, field, to_id, created_by)
+       select $1, $2, p.id, 'box', $5, $4 from p`,
+      ...[at.accountId, at.projectId, at.versionId, boss.userId, box],
+    )
+    await query('analyze record, record_link')
+    expect(await undo(operation)).toMatchObject({
+      records: 0,
+      skipped: [{ id: box, code: 'too_many_dependents', whole: true, fields: [] }],
+    })
+    expect((await recordOf(db.owner, box)).key).toBe('C')
   })
 
   it('a field that was empty and is needed by now, or has to have another form, stays', async () => {
@@ -309,7 +391,10 @@ describe('links and rows', () => {
     })
     const undid = await undo(added)
     expect(undid.skipped).toEqual([
-      { type: 'thing', id: thing, code: 'changed', fields: [{ path: 'crew', item: first }] },
+      {
+        ...{ type: 'thing', id: thing, code: 'changed', whole: false },
+        fields: [{ path: 'crew', item: first }],
+      },
     ])
     expect(await linksOf(thing, 'crew')).toEqual([first])
     // what came back is asked for what was written beside it since as well
@@ -319,6 +404,19 @@ describe('links and rows', () => {
     expect(stays(await undo(redone.operationId))).toEqual(['changed crew'])
     await undo(more)
     expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('what was changed beside a link and changed back is as the operation left it', async () => {
+    const [ann = ''] = await people(1)
+    const thing = await one(row('thing', { mark: 'M1' }))
+    const added = await change('thing', thing, {
+      crew: { add: [{ id: ann, through: { hours: 1 } }] },
+    })
+    const [link = ''] = await linksOf(thing, 'crew')
+    for (const hours of [2, 1])
+      await change('thing', thing, { crew: { update: [{ link, through: { hours } }] } })
+    expect(await undo(added)).toMatchObject({ records: 1, skipped: [] })
+    expect(await linksOf(thing, 'crew')).toEqual([])
   })
 
   it('a numbered place is one thing, and the others are not touched', async () => {
@@ -349,16 +447,32 @@ describe('links and rows', () => {
     await change('thing', thing, { readings: { update: [{ row: a, values: { value: 5 } }] } })
     const undid = await undo(added)
     expect(undid.skipped).toEqual([
-      { type: 'thing', id: thing, code: 'changed', fields: [{ path: 'readings', item: a }] },
+      {
+        ...{ type: 'thing', id: thing, code: 'changed', whole: false },
+        fields: [{ path: 'readings', item: a }],
+      },
     ])
     expect((await recordOf(db.owner, thing)).rows.map((r) => r.row_key)).toEqual([a])
     await change('thing', thing, { limits: { set: { left: { top: 9 } } } })
     const redone = await undo(undid.operationId)
     expect(redone.skipped).toEqual([
-      { type: 'thing', id: thing, code: 'duplicate', fields: [{ path: 'limits', item: 'left' }] },
+      {
+        ...{ type: 'thing', id: thing, code: 'duplicate', whole: false },
+        fields: [{ path: 'limits', item: 'left' }],
+      },
     ])
     expect(await brokenRules(db.owner, at)).toEqual([])
   })
+})
+
+it('a row does not come back into a table that is full by now', async () => {
+  const add = Array.from({ length: LIMITS.rows }, (_v, i) => ({ point: String(i) }))
+  const thing = await one(row('thing', { mark: 'M1', readings: { add } }))
+  const [first] = (await recordOf(db.owner, thing)).rows
+  const operation = await change('thing', thing, { readings: { remove: [first?.row_key] } })
+  await change('thing', thing, { readings: { add: [{ point: 'new' }] } })
+  expect(stays(await undo(operation))).toEqual(['too_many readings'])
+  expect((await recordOf(db.owner, thing)).rows).toHaveLength(LIMITS.rows)
 })
 
 describe('what an operation opened, deleted or brought back', () => {
@@ -560,9 +674,12 @@ describe('the request', () => {
     const taken = async (operation: string): Promise<string> =>
       (await db.write(at, boss, undoing(operation, { requestId }))).outcome
     expect(await taken(first)).toBe('request_taken')
-    // nor does an undoing answer for a write with its id
-    const wrote = await db.write(at, boss, opening([changed('box', box, 3, {})], { requestId }))
-    expect(wrote).toMatchObject({ outcome: 'replayed', operationId: undid.operationId })
+    // nor was a write with its id done, although the undoing changed the same record
+    const other = changed('box', box, 4, { box_no: 'B9' })
+    expect(await db.write(at, boss, opening([other], { requestId }))).toEqual({
+      ...{ outcome: 'replayed', operationId: undid.operationId, written: [], notWritten: [box] },
+    })
+    expect((await recordOf(db.owner, box)).key).toBe('B2')
   })
 
   it('of another person, or for nothing that is there', async () => {

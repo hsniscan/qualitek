@@ -290,9 +290,9 @@ describe('the history and the operations', () => {
   const undone = {
     ...{ operationId: ID, reverted: 2 },
     skipped: [
-      ...[{ type: 'sample_thing', id: ID, key: 'S-1', code: 'linked', fields: [] }],
+      ...[{ type: 'sample_thing', id: ID, key: 'S-1', code: 'linked', whole: true, fields: [] }],
       {
-        ...{ type: 'sample_thing', id: ID, key: null, code: 'changed' },
+        ...{ type: 'sample_thing', id: ID, key: null, code: 'changed', whole: false },
         fields: [{ path: 'sample_no' }, { path: 'sample_group.a', item: 'one' }],
       },
     ],
@@ -324,6 +324,13 @@ describe('the history and the operations', () => {
       const page = client(`POST operations/${ID}/revert`, answer)
       expect(await page.revertOperation(PROJECT_1, ID, frame)).toEqual({ ok: true, data: answer })
     }
+  })
+
+  it('an undoing that does not say whether a whole record stays is refused', async () => {
+    const skipped = undone.skipped.map((one) => ({ ...one, whole: undefined }))
+    const page = client(`POST operations/${ID}/revert`, { ...undone, skipped })
+    const result = await page.revertOperation(PROJECT_1, ID, { requestId: ID, person: ID })
+    expect(result.ok ? null : result.error.code).toBe('unknown_error')
   })
 
   it.each([

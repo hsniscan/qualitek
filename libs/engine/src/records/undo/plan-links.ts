@@ -11,7 +11,7 @@ import type { Change, FieldPlace } from './changes.ts'
 import type { MemberLink, Members } from './members.ts'
 import { same } from './plan-fields.ts'
 import type { IsNeeded } from './plan-fields.ts'
-import { isAsLeft, planParts } from './plan-parts.ts'
+import { isAsLeft, partsFit, planParts } from './plan-parts.ts'
 import type { LaterParts, PartChange } from './plan-parts.ts'
 import { skip } from './skipped.ts'
 import type { Skip, SkipCode } from './skipped.ts'
@@ -78,7 +78,8 @@ function unfit(field: LinkField, { link }: Touched, asked: LinksAsked): SkipCode
   if (link.isLive) return 'changed'
   if (asked.members.targets.get(link.target)?.type !== field.to) return 'invalid'
   if (!asked.isThere(link.target)) return 'target_deleted'
-  return field.slots && link.position >= (field.max ?? 0) ? 'invalid' : null
+  if (field.slots && link.position >= (field.max ?? 0)) return 'invalid'
+  return partsFit(field.through, link.through, asked.needs) ? null : 'invalid'
 }
 
 /** The only link of a field, or what stands in one place. */
@@ -96,6 +97,8 @@ function planOne(
   if (!isAsNow || ended.some(({ parts }) => parts.length > 0)) return no('changed')
   const why = ended.flatMap((one) => unfit(field, one, asked) ?? [])[0]
   if (why !== undefined) return no(why)
+  // it was a list when they ended
+  if (ended.length > 1) return no('too_many')
   return { ...NOTHING, ended: added.map(({ link }) => link), back: ended.map(({ link }) => link) }
 }
 

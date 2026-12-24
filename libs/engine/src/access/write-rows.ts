@@ -5,6 +5,7 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
+import { recordParties } from './assignments.ts'
 import { anyFilter, binFilter, rowFilter } from './row-filter.ts'
 import { rowRights } from './row-rights.ts'
 import type { RowTargets } from './row-rights.ts'
@@ -13,6 +14,7 @@ import type { RowView } from './row-view.ts'
 import { both, inProject, ofType } from './sql-parts.ts'
 import type { Fragment, InProject } from './sql-parts.ts'
 import type { Access } from './types.ts'
+import type { WriteTarget } from './write.ts'
 
 export interface NamedRow<T> {
   readonly row: T
@@ -63,6 +65,8 @@ export async function namedRows<T extends { readonly id: string }>(
 export interface UndoRow<T> extends NamedRow<T> {
   /** In the bin; `inBin` says whether the person is told so. */
   readonly deleted: boolean
+  /** For checkTakeBack; null: the person opens no record of the type. */
+  readonly opening: WriteTarget<'create'> | null
 }
 
 /**
@@ -82,11 +86,14 @@ export async function rowsToUndo<T extends { readonly id: string }>(
   const erase = access.record(type, 'delete')
   const bin = erase === null ? null : binFilter(erase, read, at)
   const rights = rowRights(access, type, at)
+  const create = access.record(type, 'create')
+  const opened = create === null ? null : recordParties(create, at)
   const { rows } = await sql<
-    T & Readonly<Record<'_marks' | '_deleted' | '_in_bin' | '_rights', unknown>>
+    T & Readonly<Record<'_marks' | '_deleted' | '_in_bin' | '_rights' | '_opened', unknown>>
   >`
     select ${columns}, ${filter.marks('r')} as _marks, r.deleted_at is not null as _deleted,
-           ${bin?.covers('r') ?? sql`false`} as _in_bin, ${rights.column('r')} as _rights
+           ${bin?.covers('r') ?? sql`false`} as _in_bin, ${rights.column('r')} as _rights,
+           ${opened?.parties('r') ?? sql`null`} as _opened
       from record r where r.id = any (${ids}::uuid[]) and ${filter.exists('r')}`.execute(tx)
   const viewOf = rowViews(read)
   return rows.flatMap((row): readonly UndoRow<T>[] => {
@@ -94,6 +101,9 @@ export async function rowsToUndo<T extends { readonly id: string }>(
     const view = viewOf(marks)
     if (view === null) return []
     const [deleted, inBin] = [row._deleted === true, row._in_bin === true]
-    return [{ row, inBin, deleted, view, targets: rights.targetsOf(row._rights, marks, row.id) }]
+    const targets = rights.targetsOf(row._rights, marks, row.id)
+    const parties = opened?.partiesOf(row._opened, row.id)
+    const opening = parties === undefined ? null : { marks, parties }
+    return [{ row, inBin, deleted, view, targets, opening }]
   })
 }

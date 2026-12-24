@@ -92,6 +92,8 @@ export type JudgedUndo =
       readonly written: readonly string[]
       /** 'id code path,path', sorted. */
       readonly stays: readonly string[]
+      /** Records of which nothing is undone for a reason of the whole record, sorted. */
+      readonly whole: readonly string[]
     }
 
 const live = (moment: Moment, id: string | null): boolean =>
@@ -357,7 +359,7 @@ export function judgeUndo(asked: Asked): JudgedUndo {
       }),
     )
     return {
-      ...{ moment, written: ids },
+      ...{ moment, written: ids, whole: [...stays.keys()].sort() },
       stays: [
         ...[...stays].map(([id, why]) => `${id} ${why}`),
         ...[...partly].flatMap(([id, codes]) =>
