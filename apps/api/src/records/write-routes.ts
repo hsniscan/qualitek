@@ -8,12 +8,14 @@ import {
   type LinkedBy,
   type ReadRecord,
   type RowRefused,
+  type SkippedRecord,
   type Wrote,
 } from '@qualitek/engine'
 import type { AuthEnv } from '../auth/routes.ts'
 import type { Logger } from '../logger.ts'
 import { createAtOnce } from '../projects/at-once.ts'
 import { createChangeSlots, type ChangeSlotLimits } from '../projects/change-slots.ts'
+import { parseId } from '../projects/ids.ts'
 import {
   projectRoute,
   replyForbidden,
@@ -23,6 +25,7 @@ import {
   type ProjectRouteDeps,
   type Validated,
 } from '../projects/project-route.ts'
+import type { RawParams } from '../projects/route-params.ts'
 import { withSets } from './row-can.ts'
 import { oneRecordParams, typeParams, type OneRecord, type OneType } from './routes.ts'
 import {
@@ -35,13 +38,16 @@ import {
   validateCreate,
   validateDelete,
   validateRestore,
+  validateUndo,
   validateUpdate,
   type OneInput,
   type TypedInput,
+  type UndoInput,
   type WriteInput,
 } from './write-input.ts'
 import {
   ID_TAKEN,
+  notUndone,
   REQUEST_TAKEN,
   rowError,
   skippedRow,
@@ -252,6 +258,31 @@ function grantsForAll(
   return grants.includes(null) ? replyForbidden : grants.flatMap((some) => some ?? [])
 }
 
+/** What stays as it is, each record with its number: of one the person does not see there is none. */
+async function skippedWithKeys(
+  { names }: RecordWriteFunctions,
+  skipped: readonly SkippedRecord[],
+): Promise<readonly object[]> {
+  const keys = new Map<string, string>()
+  for (const [type, some] of Map.groupBy(skipped, (one) => one.type)) {
+    const ids = [...new Set(some.map(({ id }) => id))]
+    for (const [id, key] of await names(type, ids)) keys.set(id, key)
+  }
+  return skipped.map(({ type, id, code, fields }) => ({
+    ...{ type, id, key: keys.get(id) ?? null, code, fields },
+  }))
+}
+
+interface OneOperation {
+  readonly operationId: string
+}
+function operationParams({ path }: RawParams): Validated<OneOperation> {
+  const operationId = parseId(path['operationId'])
+  return operationId === null
+    ? { ok: false, fields: [{ field: 'operationId', rule: 'invalid' }] }
+    : { ok: true, value: { operationId } }
+}
+
 export function recordWriteRoutes(
   app: Hono<AuthEnv>,
   scoped: ProjectRouteDeps,
@@ -316,6 +347,33 @@ export function recordWriteRoutes(
       const grants = grantsForAll(access, type, input.records)
       if ('ok' in grants) return Promise.resolve(grants)
       return answerForMany(logger, { records, grants, input, projectId })
+    },
+  })
+
+  projectRoute<RecordWriteFunctions, UndoInput, undefined, OneOperation>(app, deps, {
+    method: 'post',
+    path: '/operations/:operationId/revert',
+    mode: 'write',
+    // What the operation did says which rights it takes; the engine asks for them, record by record.
+    access: { kind: 'records', people: true },
+    params: operationParams,
+    validate: validateUndo,
+    // it writes as many records as a request that writes many
+    atOnce: batches,
+    inAll: allBatches,
+    handler: async ({ records, scope: { projectId }, input, params }) => {
+      const undid = await records.undo({ ...params, ...input })
+      if (undid.outcome === 'replayed') {
+        const { operationId, records: reverted } = undid
+        return replyOk({ operationId, reverted, skipped: [], replayed: true })
+      }
+      if (undid.outcome !== 'reverted') {
+        if (undid.outcome === 'time_zone_unknown')
+          logger.error('the time zone of a project is not known here', { projectId })
+        return notUndone(undid.outcome)
+      }
+      const { operationId, records: reverted, skipped } = undid
+      return replyOk({ operationId, reverted, skipped: await skippedWithKeys(records, skipped) })
     },
   })
 }

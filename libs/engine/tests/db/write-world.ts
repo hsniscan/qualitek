@@ -9,7 +9,8 @@ import pg from 'pg'
 import { createKysely, runInProjectScope } from '@qualitek/db/query'
 import type { ProjectWait, ScopedDb } from '@qualitek/db/query'
 import { createScratchDatabase } from '@qualitek/db/testing'
-import { compileAccess, compileRecords, effectiveAccess } from '../../src/index.ts'
+import { compileAccess, compileRecords, effectiveAccess, undoOperation } from '../../src/index.ts'
+import type { Undid } from '../../src/index.ts'
 import { writeRecords, recordWriter } from '../../src/records/write/index.ts'
 import type { NewRow, RecordWriter, RequestRow, Wrote } from '../../src/records/write/index.ts'
 import { f, RECORDS } from '../records/made-up.ts'
@@ -18,6 +19,7 @@ import { change, role } from '../support.ts'
 const label = { tr: 'x', en: 'x' }
 const WRITTEN = ['thing', 'part', 'box', 'ticket', 'person', 'doc', 'job'] as const
 const opens = Object.fromEntries(WRITTEN.map((t) => [t, ['read', 'create', 'update', 'delete']]))
+const starts = Object.fromEntries(WRITTEN.map((t) => [t, ['read', 'create', 'update']]))
 
 /**
  * The records of the model tests with somebody to write them. 'box' belongs to a party, so that a narrow role does not
@@ -54,10 +56,32 @@ export const WRITE_DEFINITION: JsonObject = change(
       },
     },
   },
+  // work that is given to a party
+  {
+    at: ['record_types', 'errand'],
+    set: {
+      ...{ label, module: 'jobs', key: ['errand_no'], party_field: 'sender' },
+      party_access: { assignable: ['subcontractor'] },
+      fields: {
+        errand_no: f('text', { required: true }),
+        sender: f('party'),
+        words: f('text'),
+      },
+    },
+  },
   {
     at: ['roles', 'opener'],
-    set: role({ records: { ...opens, scrap: ['read', 'create', 'update'] } }),
+    set: role({
+      records: {
+        ...{ ...opens, scrap: ['read', 'create', 'update'] },
+        errand: ['read', 'create', 'update', 'delete', 'assign'],
+      },
+    }),
   },
+  // who may not delete
+  { at: ['roles', 'starter'], set: role({ records: { ...starts, errand: ['read', 'update'] } }) },
+  { at: ['roles', 'only_starter'], set: role({ records: { ...starts, box: ['read', 'create'] } }) },
+  { at: ['roles', 'near_starter'], set: role({ party_scope: 'own', records: starts }) },
   { at: ['roles', 'near_opener'], set: role({ party_scope: 'own', records: opens }) },
   {
     at: ['roles', 'blind_opener'],
@@ -235,6 +259,18 @@ export const opening =
   ): Work<Wrote> =>
   (tx, writer) =>
     writeRecords(tx, writer, { requestId, person: person ?? writer.userId, rows })
+
+/** A request of this person that undoes an operation. */
+export const undoing =
+  (
+    operationId: string | null,
+    { requestId = randomUUID(), person }: { requestId?: string; person?: string } = {},
+  ): Work<Undid> =>
+  (tx, writer) =>
+    undoOperation(tx, writer, {
+      ...{ operationId: operationId ?? '', requestId, person: person ?? writer.userId },
+      people: null,
+    })
 
 export type Written = Extract<Wrote, { readonly outcome: 'written' }>
 export function writtenOf(created: Wrote): Written {

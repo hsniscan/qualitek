@@ -23,7 +23,7 @@ export interface HandRecord {
   readonly version: number
   readonly deleted: boolean
 }
-interface Friend {
+export interface Friend {
   readonly to: string
   readonly position: number
 }
@@ -40,7 +40,7 @@ export interface HandWriter {
 }
 
 export const FIELD_OF_NAME = { box: 'box_no', part: 'part_no', thing: 'mark' } as const
-const PARTY_OF = { box: 'holder', part: null, thing: 'maker' } as const
+export const PARTY_OF = { box: 'holder', part: null, thing: 'maker' } as const
 type Values = Readonly<Record<string, unknown>>
 
 export interface Judged {
@@ -111,8 +111,8 @@ function withValues(world: HandWorld, who: HandWriter, r: HandRecord, values: Va
 const same = (a: HandRecord, b: HandRecord): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 /** A row that may be written as far as it is looked at alone, and the record it makes. */
-interface Taken {
-  readonly row: RequestRow
+export interface Taken {
+  readonly row: Pick<RequestRow, 'id' | 'op'>
   readonly after: HandRecord
   /** Whether the request gives the record another place or name. */
   readonly isRenamed: boolean
@@ -203,7 +203,7 @@ function keyIn(after: After, r: HandRecord): string {
 }
 
 /** Everything as it stands when these are written, each with the key it has then. */
-function written(world: HandWorld, taken: readonly Taken[]): After {
+export function written(world: HandWorld, taken: readonly Taken[]): After {
   const after = new Map(world.records)
   for (const { after: r } of taken) after.set(r.id, r)
   for (const kind of ['box', 'part', 'thing'] as const)
@@ -215,10 +215,12 @@ function written(world: HandWorld, taken: readonly Taken[]): After {
 /** Records that point to another one, by it. */
 const pointsTo = (r: HandRecord, id: string): boolean => r.box === id || r.part === id
 
-function brokenRules(
+/** `ending`: a link that goes in the same write is not in the way, as when an operation is undone. */
+export function brokenRules(
   world: HandWorld,
   taken: readonly Taken[],
   lost: ReadonlySet<string>,
+  ending = false,
 ): ReadonlyMap<string, string> {
   const after = written(world, taken)
   const goes = new Set(taken.filter(({ row }) => row.op === 'delete').map(({ row }) => row.id))
@@ -226,7 +228,7 @@ function brokenRules(
   for (const { row, after: r } of taken) {
     const before = world.records.get(r.id)
     if (row.op === 'delete') {
-      const isLinked = [...world.records.values()].some(
+      const isLinked = [...(ending ? after : world.records).values()].some(
         (o) => !o.deleted && pointsTo(o, r.id) && !goes.has(o.id),
       )
       if (isLinked) out.set(r.id, 'record_linked')
@@ -260,7 +262,7 @@ function brokenRules(
 }
 
 /** Whose key cannot be, one after the other in the order of the request. */
-function takenKeys(world: HandWorld, taken: readonly Taken[]): ReadonlyMap<string, string> {
+export function takenKeys(world: HandWorld, taken: readonly Taken[]): ReadonlyMap<string, string> {
   const after = written(world, taken)
   const rows = new Map(taken.map((t) => [t.after.id, t]))
   const isOwn = (id: string): boolean => {

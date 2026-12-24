@@ -13,6 +13,8 @@ type Op = NonNullable<RequestRow['op']>
 
 export interface DoneBefore {
   readonly operationId: string
+  /** The operation it undid, if that is what it did. */
+  readonly reverts: string | null
   /** What it did with each record it changed, and of which type, whether the person sees them now or not. */
   readonly records: ReadonlyMap<string, readonly [Op, string]>
 }
@@ -45,8 +47,12 @@ export async function claimRequest(
   if (project === undefined) throw new Error('records: no project')
   if (!project.taken) throw new RestartScope('same_request')
   const [created, deleted] = [writeChange({ at: 'created' }), writeChange({ at: 'deleted' })]
-  const { rows } = await sql<{ id: string; records: readonly (readonly [string, Op, string])[] }>`
-    select o.id, array(select jsonb_build_array(c.record_id,
+  const { rows } = await sql<{
+    id: string
+    reverts: string | null
+    records: readonly (readonly [string, Op, string])[]
+  }>`
+    select o.id, o.reverts_operation_id as reverts, array(select jsonb_build_array(c.record_id,
                                 case when bool_or(c.path = ${created.path}) then 'create'
                                      when bool_or(c.path = ${deleted.path} and c.new_value = 'true') then 'delete'
                                      when bool_or(c.path = ${deleted.path}) then 'restore'
@@ -66,6 +72,7 @@ export async function claimRequest(
         ? null
         : {
             operationId: done.id,
+            reverts: done.reverts,
             records: new Map(done.records.map(([id, op, type]) => [id, [op, type]])),
           },
   }

@@ -26,6 +26,8 @@ export interface Linkers {
   readonly others: boolean
   /** Records the request deletes as well: as long as they go, they are not in the way. */
   readonly among: readonly string[]
+  /** Links of records that are changed in the same write and may end with it: undoing takes back what it linked. */
+  readonly ending?: readonly { readonly from: string; readonly link: string }[]
 }
 
 export async function readLinkers(
@@ -103,7 +105,7 @@ const singleLinks = (row: AcceptedRow): readonly SingleLink[] =>
 function isChanged(row: AcceptedRow, field: string): boolean {
   if (row.op !== 'update') return true
   const plan = row.links.byField.get(field)
-  return plan !== undefined && plan.added.length + plan.ended.length > 0
+  return plan !== undefined && plan.added.length + plan.ended.length + plan.back.length > 0
 }
 
 function mismatched(row: AcceptedRow, at: Standing): RowRefused | null {
@@ -145,7 +147,13 @@ function leavesBehind(row: AcceptedRow, users: readonly Beside[], at: Standing):
 function linked(row: AcceptedRow, { around, byId }: Standing): RowRefused | null {
   if (row.op !== 'delete') return null
   const linkers = around.linkers.get(row.id)
-  const stays = linkers?.among.some((id) => byId.get(id)?.op !== 'delete') === true
+  const ends = ({ from, link }: { from: string; link: string }): boolean => {
+    const user = byId.get(from)
+    return user?.op === 'update' && user.links.ended.some(({ id }) => id === link)
+  }
+  const stays =
+    linkers?.among.some((id) => byId.get(id)?.op !== 'delete') === true ||
+    linkers?.ending?.some((one) => !ends(one)) === true
   return linkers?.others === true || stays
     ? new RowRefused(row.id, { code: 'record_linked' })
     : null
@@ -160,7 +168,10 @@ function lostLinks(row: AcceptedRow, { lost }: Standing): RowRefused | null {
 
 /** The records whose going changes what is said of the row. */
 function hangsOn(row: AcceptedRow, { around, byId, linksOf }: Standing): readonly string[] {
-  if (row.op === 'delete') return around.linkers.get(row.id)?.among ?? []
+  if (row.op === 'delete') {
+    const { among = [], ending = [] } = around.linkers.get(row.id) ?? {}
+    return [...among, ...ending.map(({ from }) => from)]
+  }
   return [
     // one that is there may be linked to whether it is changed or not
     ...newTargets(row).flatMap(({ target }) => (byId.get(target)?.op === 'create' ? [target] : [])),

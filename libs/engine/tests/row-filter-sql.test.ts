@@ -348,6 +348,9 @@ describe('the party columns', () => {
       'libs/engine/src/access/sql-parts.ts',
       'libs/engine/src/access/way-sets.ts',
       WRITER,
+      // the party a work was given to, and the row that gives it
+      'libs/engine/src/records/undo/world.ts',
+      'libs/engine/src/records/write/assign-records.ts',
       // the party of a person a new record names
       'libs/engine/src/records/write/facts.ts',
     ])

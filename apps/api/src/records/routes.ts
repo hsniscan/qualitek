@@ -78,6 +78,38 @@ function grantsOf({ access, grant, input }: ListWork): ListGrants | null {
   return bin && { read: grant, bin }
 }
 
+/** How much of a history is given at once, and how much at most. */
+const PAGE = { usual: 50, most: 200 }
+interface OldestFirst {
+  readonly limit: number
+  /** What the last page has given as its `next`. */
+  readonly before: string | undefined
+}
+const LIMIT = /^[1-9]\d{0,2}$/
+
+/** `?limit=50&before=<id>`: each at most once, and nothing else. */
+export function pageParams({ query }: Pick<RawParams, 'query'>): Validated<OldestFirst> {
+  const { limit = [], before = [], ...more } = query
+  const [asked = String(PAGE.usual), from] = [limit[0], before[0]]
+  const id = from === undefined ? undefined : parseId(from)
+  const isLimit = limit.length < 2 && LIMIT.test(asked) && Number(asked) <= PAGE.most
+  const wrong = [
+    ...(isLimit ? [] : ['limit']),
+    ...(before.length > 1 || id === null ? ['before'] : []),
+    // a name nobody knows may be anything, so it is not repeated
+    ...(Object.keys(more).length > 0 ? ['?'] : []),
+  ]
+  if (wrong.length === 0)
+    return { ok: true, value: { limit: Number(asked), before: id ?? undefined } }
+  return { ok: false, fields: wrong.map((field) => ({ field, rule: 'invalid' })) }
+}
+
+function historyParams(raw: RawParams): Validated<OneRecord & OldestFirst> {
+  const [record, page] = [oneRecordParams(raw), pageParams(raw)]
+  if (!record.ok) return record
+  return page.ok ? { ok: true, value: { ...record.value, ...page.value } } : page
+}
+
 export interface RecordsDeps {
   readonly logger: Logger
 }
@@ -104,6 +136,43 @@ export function recordRoutes(
     handler: async ({ records, grant, params }) => {
       const record = await records.one(grant, params.id)
       return record === null ? replyNotFound : replyOk(record)
+    },
+  })
+  projectRoute<RecordFunctions, undefined, undefined, OneRecord & OldestFirst, 'read'>(app, deps, {
+    method: 'get',
+    path: '/records/:type/:id/history',
+    mode: 'read',
+    access: { kind: 'record', action: 'read', type: ({ params }) => params.type },
+    params: historyParams,
+    atOnce: reads,
+    handler: async ({ records, grant, params: { id, ...page } }) => {
+      const history = await records.history(grant, id, page)
+      if (history === null) return replyNotFound
+      if (history !== 'unknown_page') return replyOk(history)
+      const fields = [{ field: 'before', rule: 'invalid' }]
+      return { ok: false, status: 400, code: 'validation_failed', details: { fields } }
+    },
+  })
+  projectRoute<RecordFunctions, undefined, undefined, OldestFirst>(app, deps, {
+    method: 'get',
+    path: '/operations',
+    mode: 'read',
+    // The types are in the operations; the engine asks for the right to read each of them.
+    access: { kind: 'records', people: true },
+    params: pageParams,
+    atOnce: reads,
+    handler: async ({ records, scope: { projectStatus }, params: { limit, before } }) => {
+      // one more than is given says whether there are any
+      const found = await records.operations({ limit: limit + 1, before })
+      const page = found.slice(0, limit)
+      const isOpen = projectStatus === 'active'
+      return replyOk({
+        operations: page.map(({ startedAt, revertsId, canRevert, ...operation }) => ({
+          ...operation,
+          ...{ at: startedAt.toISOString(), reverts: revertsId, canRevert: isOpen && canRevert },
+        })),
+        next: found.length > limit ? (page.at(-1)?.id ?? null) : null,
+      })
     },
   })
   projectRoute<RecordFunctions, ListInput, undefined, OneType, 'read'>(app, deps, {

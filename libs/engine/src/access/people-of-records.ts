@@ -94,6 +94,23 @@ async function doneBy(
   return (a) => ({ userId: a.userId, partyId: partyOf(a) })
 }
 
+/** What to write in the place of who did something; null: there is nothing to say about the person. */
+export async function tellActors(
+  tx: ScopedDb,
+  actors: readonly Actor[],
+): Promise<(actor: Actor) => Told | null> {
+  const names = await personNames(
+    tx,
+    actors.flatMap((actor) => ('other' in actor ? [] : [actor])),
+  )
+  return (actor) => {
+    if ('other' in actor) return new Told(actor)
+    const id = nameableId(actor)
+    const name = names.get(id)
+    return name === undefined ? null : new Told({ id, name })
+  }
+}
+
 /** What to write in the place of each of them; null: there is nothing to say about the person. */
 export async function tellPeople(
   tx: ScopedDb,
@@ -113,13 +130,9 @@ export async function tellPeople(
     const actor = decide.get(a.type)?.(done(a))
     return actor === undefined ? [] : [[a, actor]]
   })
-  const nameable = actors.flatMap(([, actor]) => ('other' in actor ? [] : [actor]))
-  const names = await personNames(tx, nameable)
-  const told = (actor: Actor): Told | null => {
-    if ('other' in actor) return new Told(actor)
-    const id = nameableId(actor)
-    const name = names.get(id)
-    return name === undefined ? null : new Told({ id, name })
-  }
+  const told = await tellActors(
+    tx,
+    actors.map(([, actor]) => actor),
+  )
   return new Map(actors.map(([a, actor]) => [a, told(actor)]))
 }

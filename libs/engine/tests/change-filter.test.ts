@@ -47,12 +47,12 @@ describe('the changes are read in a select of their own that ends with "offset 0
       const { queries, stage } = setsOf(who)
       const mine = queries.at(-1) ?? sql``
       const page = sql`select null::uuid as id`
-      const viewer = { access: who, people: null }
+      const viewer = { access: who, people: null, userId: 'x' }
       for (const [part, times] of [
         [mine, 1],
         [isTold(stage, sql`o.id`), 1],
-        // to count, and whether the operation that was undone is shown
-        [counted(page, viewer, stage, AT), 2],
+        // to count, whether the operation that was undone is shown, and whether this one can be undone
+        [counted(page, viewer, stage, AT), 3],
       ] as const) {
         const read = readings(flat(part))
         expect(read, flat(part)).toHaveLength(times)
@@ -97,20 +97,35 @@ describe('the changes are read in a select of their own that ends with "offset 0
 
 describe('coversAny, which says that a deleted record is there', () => {
   const FOLDERS = ['db/src', 'libs/definition/src', 'libs/engine/src', 'apps/api/src']
-  const callers = (): string[] =>
+  const callers = (name: RegExp): string[] =>
     FOLDERS.flatMap((folder) =>
       readdirSync(join(ROOT, folder), { recursive: true, encoding: 'utf8' })
         .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
         .map((file) => `${folder}/${file.replaceAll('\\', '/')}`),
-    ).filter((file) => /\bcoversAny\b/u.test(readFileSync(join(ROOT, file), 'utf8')))
+    ).filter((file) => name.test(readFileSync(join(ROOT, file), 'utf8')))
 
   it('is asked by the filter of changes and its sets, and is given to nobody else', () => {
-    expect(callers().sort()).toEqual([
+    expect(callers(/\bcoversAny\b/u).sort()).toEqual([
       'libs/engine/src/access/change-filter.ts',
       'libs/engine/src/access/operation-sets.ts',
       'libs/engine/src/access/row-filter.ts',
     ])
-    expect(Object.keys(engine)).not.toContain('coversAny')
+    // the same as marks: of the records of one operation, for whoever undoes it
+    expect(callers(/\banyFilter\b/u).sort()).toEqual([
+      'libs/engine/src/access/row-filter.ts',
+      'libs/engine/src/access/write-rows.ts',
+    ])
+    expect(callers(/\browsToUndo\b/u).sort()).toEqual([
+      'libs/engine/src/access/write-rows.ts',
+      'libs/engine/src/records/undo/world.ts',
+    ])
+    // the targets of links, deleted or not: for the same, and for the history of a record
+    expect(callers(/(?:seenAsTarget|changeFilter)\([^)]*'any'/u).sort()).toEqual([
+      'libs/engine/src/records/read/record-history.ts',
+      'libs/engine/src/records/undo/members.ts',
+    ])
+    for (const name of ['coversAny', 'anyFilter', 'rowsToUndo', 'seenAsTarget'])
+      expect(Object.keys(engine)).not.toContain(name)
   })
 
   it('lets the record asked for be deleted and nothing on the way to it', () => {

@@ -7,6 +7,7 @@ import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
 import { writeChange } from '../model/change-path.ts'
 import type { ChangeColumns, ChangePlace } from '../model/change-path.ts'
+import type { Assignment, AssignmentPlan } from './assign-records.ts'
 import type { Cells, NewLink, NewTableRow } from './new-parts.ts'
 import { ownValue } from './settled-row.ts'
 import type { ErasedRow, NewRecord, RevivedRow, UpdatedRow } from './settled-row.ts'
@@ -139,7 +140,13 @@ const linkGone = (link: StandingLink, byEngine: boolean): Added => ({
   ...{ before: memberOf(link.target, link.position), value: null, byEngine },
 })
 
-function linksChanged({ links: { ended, edited, added } }: UpdatedRow): readonly Added[] {
+const linkBack = ({ id, field, target, position }: StandingLink, byEngine: boolean): Added => ({
+  place: { at: 'link', field, linkId: id },
+  ...{ value: memberOf(target, position), byEngine },
+})
+
+function linksChanged({ links }: UpdatedRow): readonly Added[] {
+  const { ended, edited, back, added, byEngine } = links
   const moved = edited.flatMap(({ link, position, through }): readonly Added[] => {
     const { id: linkId, field, target } = link
     const [before, value] = [memberOf(target, link.position), memberOf(target, position)]
@@ -150,10 +157,15 @@ function linksChanged({ links: { ended, edited, added } }: UpdatedRow): readonly
       ...differences(link.through, through, (part) => ({ at: 'linkPart', field, linkId, part })),
     ]
   })
-  return [...ended.map((link) => linkGone(link, false)), ...moved, ...added.flatMap(linkAdded)]
+  return [
+    ...ended.map((link) => linkGone(link, byEngine.has(link.id))),
+    ...moved,
+    ...back.map((link) => linkBack(link, byEngine.has(link.id))),
+    ...added.flatMap(linkAdded),
+  ]
 }
 
-function rowsChanged({ rows: { ended, edited, added } }: UpdatedRow): readonly Added[] {
+function rowsChanged({ rows: { ended, edited, back, added } }: UpdatedRow): readonly Added[] {
   return [
     ...ended.map(({ id: rowId, field, position }) => ({
       place: { at: 'row' as const, field, rowId },
@@ -162,6 +174,10 @@ function rowsChanged({ rows: { ended, edited, added } }: UpdatedRow): readonly A
     ...edited.flatMap(({ row: { id: rowId, field, data: before }, data }) =>
       differences(before, data, (part) => ({ at: 'cell', field, rowId, part })),
     ),
+    ...back.map(({ id: rowId, field, position }) => ({
+      place: { at: 'row' as const, field, rowId },
+      ...{ value: memberOf(rowId, position), byEngine: false },
+    })),
     ...added.flatMap(rowAdded),
   ]
 }
@@ -178,8 +194,15 @@ export const changesOfDeleted = (row: ErasedRow): readonly ChangeRow[] =>
 export const changesOfRevived = (row: RevivedRow): readonly ChangeRow[] =>
   rowsOf(row, [
     { place: { at: 'deleted' }, before: true, value: false, byEngine: false },
-    ...row.links.map(({ id: linkId, field, target, position }): Added => ({
-      place: { at: 'link', field, linkId },
-      ...{ value: memberOf(target, position), byEngine: true },
-    })),
+    ...row.links.map((link) => linkBack(link, true)),
   ])
+
+/** Work that is given to a party, or taken back: of the record nothing changes, only whose work it is. */
+export const changesOfAssigned = ({ ended, given }: AssignmentPlan): readonly ChangeRow[] => {
+  const row = ({ id, recordId, type, partyId }: Assignment, isGiven: boolean): ChangeRow => ({
+    ...writeChange({ at: 'assignment', assignmentId: id }),
+    ...{ recordId, type, byEngine: false },
+    ...(isGiven ? { oldValue: null, newValue: partyId } : { oldValue: partyId, newValue: null }),
+  })
+  return [...ended.map((one) => row(one, false)), ...given.map((one) => row(one, true))]
+}

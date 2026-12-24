@@ -286,6 +286,19 @@ export function rowFilter<A extends GrantAction>(grant: Grant<A>, at: InProject)
 }
 
 /**
+ * `rowFilter` of records that may be deleted as well: for undoing an operation, where a record that was thrown away
+ * since is a change of the record and not of the rights (decision 0019 §6). As with `coversAny` only the record asked for
+ * may be deleted. Asked of records that are named one by one; it has no place in a list (change-filter.test.ts).
+ */
+export function anyFilter<A extends GrantAction>(grant: Grant<A>, at: InProject): RowFilter<A> {
+  requireGrant(grant)
+  return filterAmong(grant, at, {
+    exists: (alias) => both(inProject(alias, at), ofType(alias, grant.type)),
+    scope: (alias) => coversRow(grant, alias, at),
+  })
+}
+
+/**
  * The deleted records of a type (decision 0019 §7), for whoever may delete them: both grants cover the record, and what
  * is shown of it is what `see` shows. Asked of each row outwards, since the sets hold live records only; no link of a
  * deleted record is live, so a way through one opens none of them.

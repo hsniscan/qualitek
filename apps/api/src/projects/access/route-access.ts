@@ -46,6 +46,11 @@ export interface RecordAccess<I, P, X extends RecordAction = RecordAction> {
  */
 export interface RecordsAccess {
   readonly kind: 'records'
+  /**
+   * The gate asks for the person's level among the people as well and fills in `access.people`: for the
+   * operations, some of which are about people (decision 0019 §1).
+   */
+  readonly people?: true
 }
 
 /**

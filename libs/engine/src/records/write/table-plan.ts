@@ -16,6 +16,8 @@ export interface TablePlan {
   readonly ended: readonly StandingTableRow[]
   readonly added: readonly NewTableRow[]
   readonly edited: readonly RowEdit[]
+  /** Rows that were taken out and stand again: only undoing brings one back (records/undo). */
+  readonly back: readonly StandingTableRow[]
   readonly changesNothing: boolean
 }
 
@@ -30,7 +32,7 @@ function planTable(
   field: string,
   now: readonly StandingTableRow[],
   change: TableChange,
-): Omit<TablePlan, 'changesNothing'> {
+): Omit<TablePlan, 'changesNothing' | 'back'> {
   const byKey = new Map(now.map((row) => [row.rowKey, row]))
   const next = now.reduce((max, { position }) => Math.max(max, position), -1) + 1
   const edit = (key: string, values: Written): readonly RowEdit[] => {
@@ -71,5 +73,5 @@ export function planTables(
   const added = plans.flatMap((plan) => plan.added)
   const edited = plans.flatMap((plan) => plan.edited)
   const changesNothing = ended.length + added.length + edited.length === 0
-  return { ended, added, edited, changesNothing }
+  return { ended, added, edited, back: [], changesNothing }
 }

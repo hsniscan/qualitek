@@ -72,6 +72,12 @@ export async function recordOf(owner: pg.Client, id: string): Promise<WholeRecor
   return found
 }
 
+interface StoredWork {
+  readonly id: string
+  readonly record_id: string
+  readonly party_id: string
+}
+
 interface StoredChange {
   readonly record_id: string
   readonly operation_id: string
@@ -95,7 +101,10 @@ const stable = (value: unknown): string =>
       : v,
   )
 
-function storedValues({ type, data, links, rows }: WholeRecord): Values {
+function storedValues(
+  { type, data, links, rows }: WholeRecord,
+  work: readonly StoredWork[],
+): Values {
   const isGroup = (field: string): boolean =>
     MODELS.types.get(type)?.fields.get(field)?.type === 'group'
   const plain = Object.entries(data).flatMap(([field, value]): [string, unknown][] => {
@@ -121,14 +130,20 @@ function storedValues({ type, data, links, rows }: WholeRecord): Values {
       v,
     ]),
   ])
-  const all = [[placeOf('@created', null, null), true] as const, ...plain, ...linked, ...cells]
+  const given = work.map(({ id, party_id }): [string, unknown] => [
+    ...([placeOf('@assigned_party', id, null), party_id] as const),
+  ])
+  const all = [
+    [placeOf('@created', null, null), true] as const,
+    ...[...plain, ...linked, ...cells, ...given],
+  ]
   return new Map(all.map(([at, value]) => [at, stable(value)]))
 }
 
 /** The extra fields of a link, or the cells of a row: they stay with it when it ends, and nothing is written of them. */
 const partsOf = (values: Values, { path, item, link_id }: StoredChange): readonly string[] => {
   const end = placeOf('', item, link_id)
-  return link_id === null && item === null
+  return (link_id === null && item === null) || path.startsWith('@')
     ? []
     : [...values.keys()].filter((at) => at.startsWith(`${path}.`) && at.endsWith(end))
 }
@@ -205,6 +220,12 @@ export async function brokenRules(
       ({ id, key }) => [id, key],
     ),
   )
+  const work = Map.groupBy(
+    await ask<StoredWork>(
+      'select * from record_assignment where project_id = $1 and deleted_at is null',
+    ),
+    ({ record_id }) => record_id,
+  )
   const byId = new Map(records.map((r) => [r.id, r]))
   const byRecord = Map.groupBy(changes, ({ record_id }) => record_id)
   const gone = await ask<{ id: string; type: string; key: string; links: number }>(
@@ -223,13 +244,17 @@ export async function brokenRules(
   const ofLive = records.flatMap((r) => {
     const own = byRecord.get(r.id) ?? []
     const { values, wrong } = playedBack(own)
-    const operations = new Set(own.map(({ operation_id }) => operation_id)).size
+    // whose work it is is no property of the record
+    const written = own.filter(({ path }) => path !== '@assigned_party')
+    const operations = new Set(written.map(({ operation_id }) => operation_id)).size
     const key = keyAgain(r, byId, parties)
     const partyField = MODELS.types.get(r.type)?.partyField ?? null
     const party = partyField === null ? null : (r.data[partyField] ?? null)
     return [
       ...wrong,
-      ...(same(values, storedValues(r)) ? [] : ['its history does not tell what it is']),
+      ...(same(values, storedValues(r, work.get(r.id) ?? []))
+        ? []
+        : ['its history does not tell what it is']),
       ...(key === r.key ? [] : [`its key should be ${key}`]),
       ...(hasNull(r.data) ? ['null in data'] : []),
       ...(r.links.every((l) => byId.has(l.to_id)) ? [] : ['a link to a deleted record']),

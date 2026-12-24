@@ -9,11 +9,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { nameableId } from '../../src/access/actor.ts'
 import { askOperations, LIMITS } from '../../src/access/operation-list.ts'
 import type { Limits, ListedOperation, OperationPage } from '../../src/access/operation-list.ts'
-import { access } from './definition.ts'
+import { compileRecords, readHistory } from '../../src/index.ts'
+import type { HistoryPage, PastOperation, RecordHistory } from '../../src/index.ts'
+import { access, FILTER_DEFINITION } from './definition.ts'
 import { addHistory, randomHistory } from './history.ts'
 import type { HistoryOperation, TestChange } from './history.ts'
 import { random, randomWorld } from './random-world.ts'
-import { toldByHand } from './told-by-hand.ts'
+import { toldByHand, toldOf } from './told-by-hand.ts'
 import type { HandPerson, ToldOperation } from './told-by-hand.ts'
 import { openTestDatabase } from './world.ts'
 import type { TestDatabase, World } from './world.ts'
@@ -68,6 +70,8 @@ const WAYS: readonly (readonly [string, Limits])[] = [
     { ...LIMITS, changes: 0, fetched: { records: 1_000, changes: 0 } },
   ],
 ]
+
+const HISTORY_MODELS = compileRecords(FILTER_DEFINITION)
 
 interface Made {
   readonly world: World
@@ -165,6 +169,87 @@ describe('what is told is what was worked out by hand', () => {
     },
   )
 })
+
+/** What stands in the history of a record, the newest first: which operation, where, and at which link. */
+type Line = readonly [operation: string, path: string, link: string | undefined]
+
+describe('the history of a record is what was worked out by hand', () => {
+  it.each(PEOPLE.map(([name, roles, more]) => ({ name, roles, more })))(
+    '$name',
+    async ({ roles, more = {} }) => {
+      const totals = { lines: 0, left: 0, past: 0 }
+      for (const { world, small, me, operations } of made) {
+        const person: HandPerson = {
+          ...{ roles, accountOwner: false, seesPeople: false, me: small.us, userId: me },
+          ...more,
+        }
+        const { accountOwner } = person
+        const who = access(roles, { partyId: small.us, accountOwner, isMember: roles.length > 0 })
+        const reader = { access: who, models: HISTORY_MODELS, userId: me, at: world }
+        const [now, past] = [toldOf(small, person), toldOf(small, person, true)]
+        const pageOf = (
+          r: { type: string; id: string },
+          page: HistoryPage,
+        ): Promise<RecordHistory | 'unknown_page' | null> =>
+          db.inScope(world, async (tx) => {
+            const grant = who.record(r.type, 'read')
+            return grant === null ? null : readHistory(tx, reader, grant, r.id, page)
+          })
+        /** Of each operation the records of which something is told, as the list counts them. */
+        const counted = new Map<string, number>()
+        for (const [index, r] of small.records.entries()) {
+          const own = operations.flatMap(({ id, changes }) =>
+            changes.filter((c) => c.record.id === r.id).map((c) => ({ id, c })),
+          )
+          const wanted = own.filter(({ c }) => past(c)).reverse()
+          const expected = wanted.map(({ id, c }): Line => [id, c.path, c.link?.id])
+          // a short page now and then: none of them ends where something is left out
+          const limit = index % 4 === 0 ? 2 : 200
+          const lines: Line[] = []
+          const said: PastOperation[] = []
+          for (let before: string | undefined; ;) {
+            const page = await pageOf(r, { limit, before })
+            if (page === null || page === 'unknown_page') break
+            said.push(...page.operations)
+            const some = page.operations.flatMap(({ operationId, changes }) =>
+              changes.map(({ path, link }): Line => [operationId, path, link]),
+            )
+            lines.push(...some)
+            if (page.next === null) break
+            expect(some).toHaveLength(limit)
+            before = page.next
+          }
+          expect(lines, `${r.type} ${r.id}`).toEqual(expected)
+          for (const id of new Set(own.filter(({ c }) => now(c)).map((one) => one.id)))
+            counted.set(id, (counted.get(id) ?? 0) + 1)
+          for (const { operationId, actor } of said) {
+            const done = operations.find(({ id }) => id === operationId)
+            const isOther = actor !== null && 'other' in actor
+            if (isOther) expect([me, small.us]).not.toContain(done?.actor)
+          }
+          totals.lines += lines.length
+          totals.left += own.length - lines.length
+          totals.past += wanted.filter(({ c }) => !now(c)).length
+        }
+        // the operations that stand in a history are those of the list, each with as many records
+        const isOnRecords = new Map(operations.map(({ id, changes }) => [id, changes.length > 0]))
+        const list = toldByHand(small, operations, person, accountOwner)
+        const inList = list.filter(({ id, records }) => isOnRecords.get(id) === true && records > 0)
+        expect(new Map(inList.map(({ id, records }) => [id, records]))).toEqual(
+          new Map([...counted].filter(([id]) => inList.some((one) => one.id === id))),
+        )
+      }
+      if (roles.length === 0 && more.accountOwner !== true) expect(totals.lines).toBe(0)
+      else expect(Math.min(totals.lines, totals.left)).toBeGreaterThan(20)
+      seenPast += totals.past
+    },
+  )
+
+  it('and a link to a record that was deleted since was among them', () => {
+    expect(seenPast).toBeGreaterThan(20)
+  })
+})
+let seenPast = 0
 
 it.each(['far_writes', 'all_writes'])(
   '%s is told of undoings of what they are not told of',

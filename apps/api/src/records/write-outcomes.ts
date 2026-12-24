@@ -1,6 +1,6 @@
 // What the engine says of a write, as the HTTP answer (decision 0019 §1, "Hata kodları"): one table for
 // every route that writes records. A code that is missing here does not compile.
-import type { LinkedBy, ReadRecord, RowCode, RowRefused, Wrote } from '@qualitek/engine'
+import type { LinkedBy, ReadRecord, RowCode, RowRefused, Undid, Wrote } from '@qualitek/engine'
 import type { ProjectErrorReply } from '../projects/project-reply.ts'
 
 const STATUS: Readonly<Record<RowCode, 400 | 403 | 404 | 409>> = {
@@ -68,3 +68,19 @@ export const wholeError = (outcome: Whole): ProjectErrorReply => WHOLE[outcome]
 export const ID_TAKEN: ProjectErrorReply = { ok: false, status: 409, code: 'id_taken' }
 /** The id of the request belongs to one that did something else: nothing was done with this record. */
 export const REQUEST_TAKEN: ProjectErrorReply = { ok: false, status: 409, code: 'request_taken' }
+
+type NotUndone = Exclude<Undid['outcome'], 'reverted' | 'replayed'>
+/** Undoing an operation: what is said of the request as a whole. Nothing was written. */
+const NOT_UNDONE: Readonly<Record<NotUndone, ProjectErrorReply['status']>> = {
+  person_changed: 409,
+  time_zone_unknown: 409,
+  request_taken: 409,
+  not_found: 404,
+  // neither which record it was nor how many
+  forbidden: 403,
+  not_revertible: 409,
+  already_reverted: 409,
+}
+export const notUndone = (outcome: NotUndone): ProjectErrorReply => ({
+  ...{ ok: false, status: NOT_UNDONE[outcome], code: outcome },
+})

@@ -4,6 +4,8 @@
  */
 import type { ScopedDb } from '@qualitek/db/query'
 import type { Clock } from '../model/clock.ts'
+import { NO_ASSIGNMENTS } from './assign-records.ts'
+import type { AssignmentPlan } from './assign-records.ts'
 import { keyHolders } from './keys.ts'
 import type { Counters } from './locks.ts'
 import { factsFor, inSight, keysNow, lockAll, readHanging, readNamed } from './look.ts'
@@ -44,6 +46,7 @@ export interface Prepared {
   readonly parked: readonly string[]
   /** What the counters say when these are written. */
   readonly counters: Counters
+  readonly assignments: AssignmentPlan
 }
 
 /** Records that can be written now, in the transaction that locked what they need. Made here only. */
@@ -92,12 +95,10 @@ function result(
   const { created, rekeyed, parked, counters } = keyed
   return new PreparedRows(
     {
-      ...{ created, rekeyed, parked, counters },
+      ...{ created, rekeyed, parked, counters, assignments: NO_ASSIGNMENTS },
       updated: updated.filter(({ id }) => !still.has(id)),
       deleted: accepted.filter((row) => row.op === 'delete'),
-      restored: accepted
-        .filter((row) => row.op === 'restore')
-        .map((row) => ({ ...row, key: restored.get(row.id) ?? row.now.key })),
+      restored: withKeyBack(accepted, restored),
     },
     {
       refused: [...before, ...refused].sort(inOrderOf(rows)),
@@ -105,6 +106,35 @@ function result(
     },
   )
 }
+
+/** What an operation is undone with (records/undo), checked there and in the same transaction. */
+export function preparedToUndo(
+  { rows: accepted, restored, ...keyed }: Keyed,
+  assignments: AssignmentPlan,
+): PreparedRows {
+  const { created, rekeyed, parked, counters } = keyed
+  const given = [...assignments.ended, ...assignments.given].map(({ recordId }) => recordId)
+  return new PreparedRows(
+    {
+      ...{ created, rekeyed, parked, counters, assignments },
+      updated: accepted.filter((row) => row.op === 'update'),
+      deleted: accepted.filter((row) => row.op === 'delete'),
+      restored: withKeyBack(accepted, restored),
+    },
+    {
+      ...{ refused: [], unchanged: [] },
+      ids: [...new Set([...accepted.map(({ id }) => id), ...given])],
+    },
+  )
+}
+
+const withKeyBack = (
+  rows: readonly AcceptedRow[],
+  keys: ReadonlyMap<string, string>,
+): readonly RevivedRecord[] =>
+  rows
+    .filter((row) => row.op === 'restore')
+    .map((row) => ({ ...row, key: keys.get(row.id) ?? row.now.key }))
 
 const inOrderOf = (rows: readonly RequestRow[]): ((a: Id, b: Id) => number) => {
   const order = new Map(rows.map(({ id }, i) => [id, i]))

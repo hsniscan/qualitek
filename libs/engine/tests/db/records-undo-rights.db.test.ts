@@ -1,0 +1,437 @@
+// Who may undo an operation (decision 0019 §6, "Yetki koşulları"; 0014 §9): asked of every record of it, and one "no"
+// writes nothing. Whoever may not delete takes back only what they opened themselves and nobody has touched.
+import { randomUUID } from 'node:crypto'
+import type { JsonObject } from '@qualitek/definition'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  compileAccess,
+  compileRecords,
+  effectiveAccess,
+  listOperations,
+  undoOperation,
+} from '../../src/index.ts'
+import type { ListedOperation, Undid } from '../../src/index.ts'
+import type { RequestRow } from '../../src/records/write/index.ts'
+import { f } from '../records/made-up.ts'
+import { change as withChange } from '../support.ts'
+import { brokenRules, recordOf } from './write-checks.ts'
+import {
+  ACCESS,
+  changed,
+  erased,
+  openWriteDatabase,
+  opening,
+  refusalsOf,
+  restored,
+  row,
+  undoing,
+  WRITE_DEFINITION,
+  writtenOf,
+} from './write-world.ts'
+import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
+
+let db: WriteDatabase
+let at: WriteProject
+let boss: Writer
+beforeAll(async () => {
+  db = await openWriteDatabase()
+})
+afterAll(() => db.close())
+beforeEach(async () => {
+  at = await db.project()
+  boss = await db.person(at, ['opener'])
+})
+
+const query = async <T>(text: string, ...values: unknown[]): Promise<readonly T[]> =>
+  (await db.owner.query(text, values)).rows as T[]
+async function did(rows: readonly RequestRow[], who = boss): Promise<string> {
+  const wrote = await db.write(at, who, opening(rows))
+  expect(refusalsOf(wrote)).toEqual([])
+  return writtenOf(wrote).operationId ?? ''
+}
+/** What came of it: why not, or 'code' of each thing that stays, or 'undone'. */
+async function undone(operation: string, who: Writer): Promise<string> {
+  const before = await query('select id from operation')
+  const undid = await db.write(at, who, undoing(operation))
+  if (undid.outcome !== 'reverted') {
+    expect(await query('select id from operation')).toEqual(before)
+    return undid.outcome
+  }
+  const stays = undid.skipped.map(({ code, fields }) =>
+    [code, ...fields.map(({ path }) => path)].join(' '),
+  )
+  return stays.length === 0 ? 'undone' : stays.join(', ')
+}
+const listFor = (who: Writer, roles: readonly string[]): Promise<readonly ListedOperation[]> =>
+  db.write(at, who, (tx) => {
+    const access = effectiveAccess(ACCESS, {
+      ...{ accountOwner: false, isMember: true, roleKeys: roles, partyId: at.us, people: null },
+    })
+    return listOperations(tx, { access, people: null, userId: who.userId }, { limit: 50 }, at)
+  })
+const offered = async (
+  operation: string,
+  who: Writer,
+  roles: readonly string[],
+): Promise<boolean | undefined> =>
+  (await listFor(who, roles)).find(({ id }) => id === operation)?.canRevert
+
+describe('of what was changed', () => {
+  it('the record has to be theirs, and every one of them', async () => {
+    const [ours, theirs] = [
+      row('thing', { mark: 'M1', maker: at.us }),
+      row('thing', { mark: 'M2', maker: at.them }),
+    ]
+    await did([ours, theirs])
+    const near = await db.person(at, ['near_opener'])
+    const both = await did([ours, theirs].map(({ id }) => changed('thing', id, 1, { weight: 2 })))
+    expect(await undone(both, near)).toBe('forbidden')
+    const one = await did([changed('thing', ours.id, 2, { weight: 3 })])
+    expect(await undone(one, near)).toBe('undone')
+    const other = await did([changed('thing', theirs.id, 2, { weight: 3 })])
+    expect(await undone(other, near)).toBe('not_found')
+    expect((await recordOf(db.owner, theirs.id)).data).toMatchObject({ weight: 3 })
+  })
+
+  it('giving the record away is not taken back by whoever may not give one', async () => {
+    const thing = row('thing', { mark: 'M1', maker: at.them })
+    await did([thing])
+    const operation = await did([changed('thing', thing.id, 1, { maker: at.us })])
+    const near = await db.person(at, ['near_opener'])
+    expect(await undone(operation, near)).toBe('forbidden')
+    expect(await undone(operation, boss)).toBe('undone')
+  })
+
+  it('a field that is closed to them keeps it, one that no field has any more does not', async () => {
+    const blind = await db.person(at, ['blind_opener'])
+    const thing = row('thing', { mark: 'M1' })
+    await did([thing])
+    const hidden = await did([changed('thing', thing.id, 1, { weight: 1, remark: 'r' })])
+    expect(await undone(hidden, blind)).toBe('forbidden')
+    expect(await offered(hidden, blind, ['blind_opener'])).toBe(false)
+    const alone = await did([changed('thing', thing.id, 2, { remark: 's' })])
+    expect(await undone(alone, blind)).toBe('not_found')
+    const open = await did([changed('thing', thing.id, 3, { weight: 4 })])
+    expect(await offered(open, blind, ['blind_opener'])).toBe(true)
+    expect(await undone(open, blind)).toBe('undone')
+  })
+
+  it('what the engine wrote is not asked, on the way back neither', async () => {
+    const [ann, eve] = [
+      row('person', { name: 'A', employer: at.us }),
+      row('person', { name: 'E', employer: at.them }),
+    ]
+    const thing = row('thing', { mark: 'M1', maker: at.us, friends: { replace: [{ id: ann.id }] } })
+    await did([ann, eve, thing])
+    await did([changed('thing', thing.id, 1, { friends: { add: [{ id: eve.id }] } })])
+    const near = await db.person(at, ['near_opener'])
+    // the link to somebody of another company ends with the record, and comes back with it
+    const gone = await did([erased('thing', thing.id, 2)], near)
+    const back = await db.write(at, near, undoing(gone))
+    expect(back).toMatchObject({ outcome: 'reverted', records: 1, skipped: [] })
+    if (back.outcome !== 'reverted') return
+    expect((await recordOf(db.owner, thing.id)).links).toHaveLength(2)
+    expect(await undone(back.operationId ?? '', near)).toBe('undone')
+  })
+
+  it('a link to a record they do not see is not theirs to end or to bring back', async () => {
+    const [ann, eve] = [
+      row('person', { name: 'A', employer: at.us }),
+      row('person', { name: 'E', employer: at.them }),
+    ]
+    const thing = row('thing', { mark: 'M1', maker: at.us })
+    await did([ann, eve, thing])
+    const friends = { add: [{ id: ann.id }, { id: eve.id }] }
+    const operation = await did([changed('thing', thing.id, 1, { friends })])
+    const near = await db.person(at, ['near_opener'])
+    expect(await undone(operation, near)).toBe('forbidden')
+    // what it points to was deleted since: that is no question of rights
+    const away = await did([changed('thing', thing.id, 2, { weight: 1, friends: { replace: [] } })])
+    await did([erased('person', ann.id, 1)])
+    expect(await undone(away, boss)).toBe('target_deleted friends')
+  })
+
+  it('a record that was thrown away since is left out, and only its bin says so', async () => {
+    const [a, b] = [
+      row('thing', { mark: 'M1', maker: at.us }),
+      row('thing', { mark: 'M2', maker: at.us }),
+    ]
+    await did([a, b])
+    const starter = await db.person(at, ['starter'])
+    const change = (version: number): readonly RequestRow[] =>
+      [a, b].map(({ id }) => changed('thing', id, version, { weight: version }))
+    const [first, second] = [await did(change(1)), await did(change(2))]
+    await did([erased('thing', a.id, 3)])
+    expect(await undone(second, starter)).toBe('not_found')
+    expect(await undone(first, boss)).toBe('record_deleted')
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+})
+
+describe('of what was opened, by somebody who may not delete', () => {
+  const PEOPLE = ['starter', 'only_starter'] as const
+  it.each(PEOPLE)('%s: their own, as they left it', async (role) => {
+    const who = await db.person(at, [role])
+    const [box, thing] = [row('box', { box_no: 'B1' }), row('thing', { mark: 'M1' })]
+    const operation = await did([box, thing], who)
+    expect(await offered(operation, who, [role])).toBe(true)
+    expect(await undone(operation, who)).toBe('undone')
+    // it cannot be brought back by them: that takes the right to delete
+    const [revert] = await query<{ id: string }>(
+      `select id from operation where kind = 'revert' and project_id = $1`,
+      at.projectId,
+    )
+    expect(await undone(revert?.id ?? '', who)).toBe('not_found')
+    expect(await undone(revert?.id ?? '', boss)).toBe('undone')
+  })
+
+  it('not that of somebody else, nor what somebody else has changed; they themselves may', async () => {
+    const who = await db.person(at, ['starter'])
+    const theirs = await did([row('box', { box_no: 'B0' })])
+    expect(await offered(theirs, who, ['starter'])).toBe(false)
+    expect(await undone(theirs, who)).toBe('forbidden')
+    const [a, b] = [row('box', { box_no: 'B1' }), row('box', { box_no: 'B2' })]
+    const operation = await did([a, b], who)
+    await did([changed('box', a.id, 1, { box_no: 'B7' })], who)
+    await did([changed('box', b.id, 1, { box_no: 'B8' })])
+    expect(await undone(operation, who)).toBe('forbidden')
+    // who may delete throws away what they changed themselves, and not what somebody else has
+    expect(await undone(operation, boss)).toBe('changed')
+    expect((await recordOf(db.owner, a.id)).key).toBe('B7')
+    const alone = row('box', { box_no: 'B3' })
+    const third = await did([alone], who)
+    await did([changed('box', alone.id, 1, { box_no: 'B9' })], who)
+    expect(await undone(third, who)).toBe('undone')
+  })
+
+  it('not what somebody points to, or what has gone on in its work', async () => {
+    const who = await db.person(at, ['starter'])
+    const box = row('box', { box_no: 'B1' })
+    const operation = await did([box, row('box', { box_no: 'B2' })], who)
+    const part = row('part', { part_no: 'P1', box: { id: box.id } })
+    await did([part], who)
+    expect(await undone(operation, who)).toBe('forbidden')
+    expect(await undone(operation, boss)).toBe('linked')
+    const next = row('box', { box_no: 'B3' })
+    const another = await did([next], who)
+    await db.owner.query(
+      `insert into step_instance (account_id, project_id, record_id, workflow, step, submitted_by, created_by)
+       values ($1, $2, $3, 'w', 's', $4, $4)`,
+      [at.accountId, at.projectId, next.id, who.userId],
+    )
+    expect(await undone(another, who)).toBe('forbidden')
+    expect(await undone(another, boss)).toBe('changed')
+  })
+
+  it('one that was thrown away since is no reason against the others, and is not told of', async () => {
+    const who = await db.person(at, ['starter'])
+    const [a, b] = [row('box', { box_no: 'B1' }), row('box', { box_no: 'B2' })]
+    const operation = await did([a, b], who)
+    await did([erased('box', a.id, 1)])
+    expect(await undone(operation, who)).toBe('not_found')
+    expect(
+      (await query('select 1 from record where id = $1 and deleted_at is null', b.id)).length,
+    ).toBe(0)
+  })
+
+  it('what they left to another company is no longer theirs', async () => {
+    const who = await db.person(at, ['near_starter'])
+    const thing = row('thing', { mark: 'M1' })
+    const operation = await did([thing, row('box', { box_no: 'B1' })], who)
+    await did([changed('thing', thing.id, 1, { maker: at.them })])
+    expect(await undone(operation, who)).toBe('forbidden')
+  })
+
+  it('deleting and bringing back take the right to delete', async () => {
+    const who = await db.person(at, ['starter'])
+    const box = row('box', { box_no: 'B1' })
+    await did([box])
+    await did([erased('box', box.id, 1)])
+    const back = await did([restored('box', box.id)])
+    expect(await undone(back, who)).toBe('forbidden')
+    expect(await offered(back, who, ['starter'])).toBe(false)
+    expect(await undone(back, boss)).toBe('undone')
+  })
+})
+
+describe('work that is given to a party', () => {
+  const errand = async (): Promise<string> => {
+    const one = row('errand', { errand_no: randomUUID().slice(0, 8), sender: at.us })
+    await did([one])
+    return one.id
+  }
+  /** As the route that gives work will write it (part 5-6). */
+  async function given(records: readonly string[], party: string, ends = false): Promise<string> {
+    const [operation, client] = [randomUUID(), db.owner]
+    await client.query(
+      `insert into operation (id, account_id, project_id, kind, actor_id, actor_party_id, definition_version_id,
+                              record_count, created_by)
+       values ($1, $2, $3, 'bulk_edit', $4, $5, $6, $7, $4)`,
+      [operation, at.accountId, at.projectId, boss.userId, at.us, at.versionId, records.length],
+    )
+    for (const record of records) {
+      const { rows } = ends
+        ? await client.query<{ id: string }>(
+            `update record_assignment set deleted_at = now(), deleted_by = $3
+              where record_id = $1 and party_id = $2 and deleted_at is null returning id`,
+            [record, party, boss.userId],
+          )
+        : await client.query<{ id: string }>(
+            `insert into record_assignment (account_id, project_id, record_id, party_id, created_by)
+             values ($1, $2, $3, $4, $5) returning id`,
+            [at.accountId, at.projectId, record, party, boss.userId],
+          )
+      const value = JSON.stringify(party)
+      await client.query(
+        `insert into record_change (account_id, project_id, operation_id, record_id, record_type, path, item,
+                                    old_value, new_value, created_by)
+         values ($1, $2, $3, $4, 'errand', '@assigned_party', $5, $6, $7, $8)`,
+        [
+          ...[at.accountId, at.projectId, operation, record, rows[0]?.id],
+          ...[ends ? value : null, ends ? null : value, boss.userId],
+        ],
+      )
+    }
+    return operation
+  }
+  const live = async (record: string): Promise<readonly string[]> =>
+    (
+      await query<{ id: string }>(
+        'select id from record_assignment where record_id = $1 and deleted_at is null',
+        record,
+      )
+    ).map(({ id }) => id)
+
+  it('is taken back, and given once more with a row of its own; the version stays', async () => {
+    const records = [await errand(), await errand()]
+    const operation = await given(records, at.them)
+    const [first] = await live(records[0] ?? '')
+    const back = await db.write(at, boss, undoing(operation))
+    expect(back).toMatchObject({ outcome: 'reverted', records: 2, skipped: [] })
+    expect(await live(records[0] ?? '')).toEqual([])
+    if (back.outcome !== 'reverted') return
+    expect(await undone(back.operationId ?? '', boss)).toBe('undone')
+    const [again, ...more] = await live(records[0] ?? '')
+    expect(more).toEqual([])
+    expect(again).not.toBe(first)
+    expect((await recordOf(db.owner, records[0] ?? '')).version).toBe(1)
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
+  it('the row somebody else gave since is not touched, and the same work is not given twice', async () => {
+    const record = await errand()
+    const first = await given([record], at.them)
+    const ended = await given([record], at.them, true)
+    await given([record], at.them)
+    const [now] = await live(record)
+    expect(await undone(first, boss)).toBe('changed')
+    expect(await undone(ended, boss)).toBe('changed')
+    expect(await live(record)).toEqual([now])
+  })
+
+  it('takes the right to give it; of a deleted record nothing is given', async () => {
+    const starter = await db.person(at, ['starter'])
+    const [a, b] = [await errand(), await errand()]
+    const operation = await given([a, b], at.them)
+    expect(await undone(operation, starter)).toBe('forbidden')
+    expect(await offered(operation, starter, ['starter'])).toBe(false)
+    await did([erased('errand', a, 1)])
+    expect(await undone(operation, boss)).toBe('record_deleted')
+    expect([(await live(a)).length, (await live(b)).length]).toEqual([1, 0])
+  })
+})
+
+describe('with a definition that is another one by now', () => {
+  const under = (definition: JsonObject, operation: string): Promise<Undid> =>
+    db.write(at, boss, (tx, writer) =>
+      undoing(operation)(tx, {
+        ...writer,
+        models: compileRecords(definition),
+        access: effectiveAccess(compileAccess(definition), {
+          ...{ accountOwner: false, isMember: true, roleKeys: ['opener'], partyId: at.us },
+          people: null,
+        }),
+      }),
+    )
+
+  it('a field that is gone, one of another form, and an option out of use', async () => {
+    const thing = row('thing', {
+      ...{ mark: 'M1', weight: 5.25, remark: 'r', colour: 'red', size: 's', day: '2026-01-01' },
+      ...{ crew: { add: [] }, by: null },
+    })
+    await did([thing])
+    const operation = await did([
+      changed('thing', thing.id, 1, {
+        ...{ weight: 6, remark: 'q', colour: 'blue', size: 'm', day: '2026-01-02', code: 'AB-1' },
+      }),
+    ])
+    const field = (name: string): string[] => ['record_types', 'thing', 'fields', name]
+    const definition = withChange(
+      WRITE_DEFINITION,
+      { at: field('weight'), set: f('number', { decimals: 1 }) },
+      { at: field('remark'), remove: true },
+      { at: field('code'), set: f('text', { required: true }) },
+      { at: field('size'), set: f('sequence', { pattern: 'S-{000}' }) },
+      {
+        at: ['option_lists', 'colours', 'items'],
+        set: [
+          { id: 'red', label: { tr: 'x', en: 'x' }, order: 1, active: false },
+          { id: 'blue', label: { tr: 'x', en: 'x' }, order: 2, active: true },
+        ],
+      },
+    )
+    const undid = await under(definition, operation)
+    if (undid.outcome !== 'reverted') throw new Error(undid.outcome)
+    expect(undid.skipped).toEqual([
+      {
+        ...{ type: 'thing', id: thing.id, code: 'invalid' },
+        fields: [{ path: 'size' }, { path: 'weight' }, { path: 'code' }],
+      },
+      { type: 'thing', id: thing.id, code: 'field_gone', fields: [] },
+    ])
+    expect((await recordOf(db.owner, thing.id)).data).toMatchObject({
+      ...{ weight: 6, remark: 'q', colour: 'red', size: 'm', day: '2026-01-01', code: 'AB-1' },
+    })
+  })
+
+  it('a link that has to be there, and one to records of another type', async () => {
+    const box = row('box', { box_no: 'B1' })
+    const [a, b] = [row('thing', { mark: 'M1' }), row('thing', { mark: 'M2', twin: null })]
+    await did([box, a, b])
+    const first = await did([changed('thing', a.id, 1, { box: { id: box.id } })])
+    const field = ['record_types', 'thing', 'fields', 'box']
+    const needed = withChange(WRITE_DEFINITION, {
+      at: field,
+      set: f('link', { to: 'box', required: true }),
+    })
+    expect(await under(needed, first)).toMatchObject({
+      skipped: [{ code: 'invalid', fields: [{ path: 'box' }] }],
+    })
+    const linked = await did([changed('thing', b.id, 1, { twin: { id: a.id } })])
+    const away = await did([changed('thing', b.id, 2, { twin: null })])
+    const other = withChange(WRITE_DEFINITION, {
+      at: ['record_types', 'thing', 'fields', 'twin'],
+      set: f('link', { to: 'box' }),
+    })
+    expect(await under(other, away)).toMatchObject({
+      skipped: [{ code: 'invalid', fields: [{ path: 'twin' }] }],
+    })
+    expect(linked).not.toBe('')
+  })
+})
+
+it('an operation on people or on the definition is undone elsewhere, and whoever is told of none is told so', async () => {
+  const id = randomUUID()
+  await db.owner.query(
+    `insert into operation (id, account_id, project_id, kind, actor_id, created_by, detail)
+     values ($1, $2, $3, 'membership', $4, $4, '{}')`,
+    [id, at.accountId, at.projectId, boss.userId],
+  )
+  expect(await undone(id, boss)).toBe('not_found')
+  const asManager = await db.write(at, boss, (tx, writer) =>
+    undoOperation(tx, writer, {
+      ...{ operationId: id, requestId: randomUUID(), person: writer.userId, people: 'manager' },
+    }),
+  )
+  expect(asManager.outcome).toBe('not_revertible')
+})

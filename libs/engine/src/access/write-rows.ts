@@ -5,7 +5,7 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
-import { binFilter, rowFilter } from './row-filter.ts'
+import { anyFilter, binFilter, rowFilter } from './row-filter.ts'
 import { rowRights } from './row-rights.ts'
 import type { RowTargets } from './row-rights.ts'
 import { rowViews } from './row-view.ts'
@@ -57,5 +57,43 @@ export async function namedRows<T extends { readonly id: string }>(
     const view = viewOf(marks)
     if (view === null) return []
     return [{ row, inBin, view, targets: rights.targetsOf(row._rights, marks, row.id) }]
+  })
+}
+
+export interface UndoRow<T> extends NamedRow<T> {
+  /** In the bin; `inBin` says whether the person is told so. */
+  readonly deleted: boolean
+}
+
+/**
+ * The records an operation changed, for undoing it (decision 0019 §6): as `namedRows`, but whether the person may do it
+ * is asked of a deleted record as well. Whoever is not among the answers is outside of what the person sees.
+ */
+export async function rowsToUndo<T extends { readonly id: string }>(
+  tx: ScopedDb,
+  access: Access,
+  type: string,
+  { ids, columns }: Asked,
+  at: InProject,
+): Promise<readonly UndoRow<T>[]> {
+  const read = access.record(type, 'read')
+  if (read === null || ids.length === 0) return []
+  const filter = anyFilter(read, at)
+  const erase = access.record(type, 'delete')
+  const bin = erase === null ? null : binFilter(erase, read, at)
+  const rights = rowRights(access, type, at)
+  const { rows } = await sql<
+    T & Readonly<Record<'_marks' | '_deleted' | '_in_bin' | '_rights', unknown>>
+  >`
+    select ${columns}, ${filter.marks('r')} as _marks, r.deleted_at is not null as _deleted,
+           ${bin?.covers('r') ?? sql`false`} as _in_bin, ${rights.column('r')} as _rights
+      from record r where r.id = any (${ids}::uuid[]) and ${filter.exists('r')}`.execute(tx)
+  const viewOf = rowViews(read)
+  return rows.flatMap((row): readonly UndoRow<T>[] => {
+    const marks = filter.marksOf(row._marks, row.id)
+    const view = viewOf(marks)
+    if (view === null) return []
+    const [deleted, inBin] = [row._deleted === true, row._in_bin === true]
+    return [{ row, inBin, deleted, view, targets: rights.targetsOf(row._rights, marks, row.id) }]
   })
 }

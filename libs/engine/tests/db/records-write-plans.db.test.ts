@@ -167,3 +167,29 @@ it('and also while the database takes the project for a small one, whoever is re
   // two are measured in the same minute, so a busy machine is slow for both
   expect(taken.ms).toBeLessThan(5 * free.ms)
 })
+
+it('nor does it read the project for each row when the statistics do not know it yet', async () => {
+  // a project the statistics know, and then a new one: an index of the project looks as good as the key of the row
+  const known = Array.from({ length: RECORDS }, (_v, i) => row('box', { box_no: `B${String(i)}` }))
+  await readBy(known)
+  for (const table of ['record', 'record_link', 'record_row', 'record_change', 'operation'])
+    await db.owner.query(`alter table ${table} set (autovacuum_enabled = false)`)
+  await db.owner.query('analyze')
+  at = await db.project()
+  boss = await db.person(at, ['opener'])
+  const people = persons(PEOPLE, 'p')
+  await readBy(people)
+  const own = things(RECORDS, 'm', people)
+  await readBy(own)
+  for (const tag of ['n', 'o', 'q']) await readBy(things(RECORDS, tag, people))
+  const rowsAdded = { readings: { add: [{ point: 'a' }, { point: 'b' }] } }
+  const read = {
+    changed: await readBy(own.map(({ id }) => changed('thing', id, 1, { weight: 2 }))),
+    rows: await readBy(own.map(({ id }) => changed('thing', id, 2, rowsAdded))),
+    again: await readBy(own.map(({ id }) => changed('thing', id, 3, rowsAdded))),
+    deleted: await readBy(own.map(({ id }) => erased('thing', id, 4))),
+  }
+  // 4,500 records stand in the project: with one look at all of them for each row it would be millions
+  for (const { rows } of Object.values(read))
+    expect(rows, JSON.stringify(read)).toBeLessThan(250 * RECORDS)
+})

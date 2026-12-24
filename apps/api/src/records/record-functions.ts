@@ -5,24 +5,30 @@ import {
   countRecords,
   fieldOptions,
   listRecords,
+  readHistory,
   readRecord,
   resolveTexts,
   searchRecords,
   type FieldOptions,
   type FoundRecords,
+  tellOperations,
+  type HistoryPage,
   type ListGrants,
   type ListRefused,
   type ListRequest,
+  type OperationPage,
   type OptionsRefused,
   type OptionsRequest,
   type RecordCount,
   type RecordGrant,
+  type RecordHistory,
   type RecordPage,
   type ResolvedTexts,
   type ResolveRequest,
   type RowsRequest,
   type SearchRequest,
   type SingleRecord,
+  type ToldOperation,
 } from '@qualitek/engine'
 import { readStamp } from '../projects/access/view-stamp.ts'
 import type { RecordRouteDeps } from '../projects/project-route.ts'
@@ -49,6 +55,14 @@ export interface RecordFunctions {
     grants: readonly RecordGrant<'read'>[],
     request: SearchRequest,
   ) => Promise<FoundRecords>
+  /** What was changed of the record, of what the person is told; null: they do not see it or there is none. */
+  readonly history: (
+    grant: RecordGrant<'read'>,
+    id: string,
+    page: HistoryPage,
+  ) => Promise<RecordHistory | 'unknown_page' | null>
+  /** Those the person is told of; on people only with the level the gate has found. */
+  readonly operations: (page: OperationPage) => Promise<readonly ToldOperation[]>
   /** Of the rights the answer was given with; the definition of a table has the same (decision 0021 §3). */
   readonly stamp: () => Promise<string>
 }
@@ -66,6 +80,8 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     options: (grant, request) => fieldOptions(tx, reader, grant, request),
     resolve: (grant, request) => resolveTexts(tx, reader, grant, request),
     search: (grants, request) => searchRecords(tx, reader, grants, request),
+    history: (grant, id, page) => readHistory(tx, reader, grant, id, page),
+    operations: (page) => tellOperations(tx, reader, access.people, page),
     stamp: () => readStamp(tx, scope),
   }
 }

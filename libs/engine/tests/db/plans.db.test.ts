@@ -193,8 +193,8 @@ describe('the list of operations', () => {
 
   const NEWEST = { ...LIMITS, changes: 1_000_000 }
   it.each([
-    ['the newest, asked one by one', { ...NEWEST, oneByOne: 5_000 }, 3],
-    ['the older ones, asked with sets', { ...LIMITS, changes: 0 }, 4],
+    ['the newest, asked one by one', { ...NEWEST, oneByOne: 5_000 }, 5],
+    ['the older ones, asked with sets', { ...LIMITS, changes: 0 }, 6],
   ] as const)(
     'reads the changes by their indexes under large operations: %s',
     async (_name, limits, times) => {
@@ -206,6 +206,8 @@ describe('the list of operations', () => {
       expect(reads(plan), plan).toHaveLength(times)
       for (const way of reads(plan))
         expect(way, plan).toMatch(/^(?:record_change_(?:operation|record_seq)|Bitmap Heap Scan)$/u)
+      // whether an operation opened a record is asked of that record: by the operation it was all of its changes again
+      expect(plan, plan).toMatch(/record_change_record_seq on record_change m(?:_\d+)?\n/u)
     },
   )
 })

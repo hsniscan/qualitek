@@ -42,6 +42,20 @@ export { resolveTexts } from './records/read/resolve.ts'
 export type { Resolved, ResolvedTexts, ResolveRequest, TextAsked } from './records/read/resolve.ts'
 export { searchRecords } from './records/read/search-records.ts'
 export type { FoundRecord, FoundRecords, SearchRequest } from './records/read/search-records.ts'
+export { readHistory } from './records/read/record-history.ts'
+export type {
+  HistoryPage,
+  PastChange,
+  PastLink,
+  PastOperation,
+  PastValue,
+  RecordHistory,
+} from './records/read/record-history.ts'
+export { undoOperation } from './records/undo/undo-operation.ts'
+export type { SkippedRecord, UndoAsked, Undid } from './records/undo/undo-operation.ts'
+export type { SkipCode, SkipPlace } from './records/undo/skipped.ts'
+export { tellOperations } from './records/read/operations.ts'
+export type { ToldOperation } from './records/read/operations.ts'
 export { readLinkedBy } from './records/read/linkers.ts'
 export type { LinkedBy, Linker } from './records/read/linkers.ts'
 export type { ReadCell, ReadLink } from './records/read/shape.ts'

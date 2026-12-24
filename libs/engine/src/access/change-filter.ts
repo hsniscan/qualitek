@@ -1,7 +1,7 @@
 /**
  * Whether a person is told of a change, a row of record_change (decision 0019 §8). The list of operations asks here,
- * and the history of a record will (part 5-5): a change the list does not count is no line of the history either. One
- * exception stands in the decision: a link to a deleted record, for whoever could see that record.
+ * and so does the history of a record (records/read/record-history.ts): a change the list does not count is no line of
+ * the history either. One exception stands in the decision: a link to a deleted record, for whoever could see that one.
  *
  *   a field, a part of a group, a table row or a cell: the record is seen, and the field on this record;
  *   a link and its extra fields: the linked record as well. Otherwise a report that also gets the welds of a competitor
@@ -18,15 +18,13 @@ import { sql } from '@qualitek/db/query'
 import { assignmentFilter } from './assignments.ts'
 import { requireGrant } from './grant.ts'
 import type { RecordGrant } from './grant.ts'
+import { ASSIGNED, CREATED, DELETED } from './marks-of-change.ts'
 import { coversAny, coversRow } from './row-filter.ts'
 import { ALWAYS, both, column, either, inProject, isLive, NEVER } from './sql-parts.ts'
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
 import type { Access, Permit, Reach, Way } from './types.ts'
 import { holds, opens } from './way-probes.ts'
 
-const CREATED = '@created'
-export const DELETED = '@deleted'
-export const ASSIGNED = '@assigned_party'
 /** The field that @created gives away. */
 const OPENED_AT = 'created_at'
 
@@ -103,20 +101,41 @@ export const showsClosable = (
 ): Condition =>
   either(grant.permits.slice(0, 1).map((permit) => openedWith(permit, fields, record, at)))
 
-/**
- * Whether the record that a stored link points to is there and seen as the target of a link, whatever became of the
- * link: what stands in the cell of the record for this person is what they are told of its changes.
- */
-export function targetFilter(access: Access, at: InProject): (link: Fragment) => Condition {
+/** Which targets of links count: only those that are there, or the deleted ones the person could see before too. */
+export type Targets = 'live' | 'any'
+
+/** Whether the record `alias` is seen as the target of a link; null: the person sees no type that way. */
+export function seenAsTarget(
+  access: Access,
+  alias: string,
+  targets: Targets,
+  at: InProject,
+): Condition | null {
+  const covers = targets === 'any' ? coversAny : coversRow
   const cases = [...access.compiled.types.keys()].flatMap((type) => {
     const grant = access.reference(type)
-    return grant === null ? [] : [sql`when ${type} then ${coversRow(grant, 'aim', at)}`]
+    return grant === null ? [] : [sql`when ${type} then ${covers(grant, alias, at)}`]
   })
-  if (cases.length === 0) return () => NEVER
+  if (cases.length === 0) return null
+  const seen = sql<boolean>`case ${column(alias, 'type')} ${sql.join(cases, sql` `)} else false end`
+  return targets === 'any' ? seen : both(isLive(alias), seen)
+}
+
+/**
+ * Whether the record that a stored link points to is there and seen as the target of a link, whatever became of the
+ * link: what stands in the cell of the record for this person is what they are told of its changes. `any`: for the
+ * history, which keeps the line of a link whose target was deleted since (decision 0019 §8).
+ */
+export function targetFilter(
+  access: Access,
+  at: InProject,
+  targets: Targets = 'live',
+): (link: Fragment) => Condition {
+  const seen = seenAsTarget(access, 'aim', targets, at)
+  if (seen === null) return () => NEVER
   return (link) => sql<boolean>`exists (
     select 1 from record_link way join record aim on aim.id = way.to_id
-     where way.id = ${link} and ${inProject('way', at)} and ${inProject('aim', at)} and ${isLive('aim')}
-       and case aim.type ${sql.join(cases, sql` `)} else false end offset 0)`
+     where way.id = ${link} and ${inProject('way', at)} and ${inProject('aim', at)} and ${seen} offset 0)`
 }
 
 /** The assignments of a type the person is told of, asked of a change of one; null: the type cannot be assigned. */
@@ -151,6 +170,7 @@ export function changeFilter(
   access: Access,
   read: RecordGrant<'read'>,
   at: InProject,
+  targets: Targets = 'live',
 ): ChangeFilter {
   if (access.record(read.type, 'read') !== read)
     throw new Error('access: a grant of another person')
@@ -183,5 +203,5 @@ export function changeFilter(
           ]
     return either([both(isLive(record), either([...seen, ...given])), ...gone])
   }
-  return { field, target: targetFilter(access, at) }
+  return { field, target: targetFilter(access, at, targets) }
 }

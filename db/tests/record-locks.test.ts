@@ -138,6 +138,26 @@ describe('what it holds', () => {
 })
 
 describe('what two of them do to each other', () => {
+  it('a row that is written while it waits for another one is found in its new place', async () => {
+    const [e = '', g = ''] = await newRecords(owner, tenant, 2)
+    await begin(two)
+    await two.query('select 1 from record where id = $1 for update', [e])
+    await begin(one)
+    const pid = await backendPid(one)
+    const both: Ask[] = [
+      [e, 'update'],
+      [g, 'update'],
+    ]
+    const locked = lockRecords(one, both, true)
+    await waits(pid)
+    // committed at once, by somebody who has nothing to do with the first
+    await owner.query('update record set version = version + 1 where id = $1', [g])
+    await two.query('update record set version = version + 1 where id = $1', [e])
+    await two.query('commit')
+    expect(await locked).toBe(2)
+    expect([await heldOn(e), await heldOn(g)]).toEqual(['update', 'update'])
+  })
+
   it.each<[Strength, Strength, 'both' | 'one']>([
     ['key share', 'key share', 'both'],
     // the target of a link is being edited
