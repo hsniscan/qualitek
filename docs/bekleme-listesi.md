@@ -80,3 +80,4 @@
 | Çöp kutusu: silinen kayıtları tabloda gösteren hazır süzgeç ve "Geri getir" | Karar 0029 §6: toplu silmeyle birlikte. Sunucusu hazır |
 | Ctrl+Z adımlarının sayfa yenilenince de durması | Karar 0029, "Vazgeçilen seçenekler": eski değerler satırın geçmişinden geri yazılacak; sahada istenirse yapılır |
 | Telefonda geri tuşu, ekranı kaplayan pencereyi (geçmiş, süzgeç, sütunlar, menü, hücre bölmesi) kapatsın; bugün tablodan çıkarır | 6-4b denetimi, 25 Aralık 2026: hiçbir pencere geri tuşunu dinlemiyor. Tarayıcı geçmişine satır eklemek ister; tablonun orada sakladığı süzgeçle ve ayrılırken sorulan soruyla birlikte, hepsi için tek çözüm olarak yapılmalı |
+| Eksik bilgisi olan kaynakların hazır süzgeci (tipi, çapı, kalınlığı, sınıfı ya da akışkanı boş) | Karar 0030, "Bilinen sınırlar": böyle bir kaynak daha genel kuralın oranını alabilir ve oranı dolu olduğu için "Kuralı olmayan kaynaklar" süzgecine düşmez. Paket sürümü ister |

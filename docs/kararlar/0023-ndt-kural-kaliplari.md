@@ -42,7 +42,7 @@ Satırın solunda **hangi kaynaklar**, sağında **her yöntemin oranı** durur.
 - **Kural uymayan** yöntemde NDT oranı **boş** kalır, 0 yazılmaz. Weld log'da "Kuralı olmayan kaynaklar" hazır süzgeci onları toplar. VT ayrıdır: kural yoksa %100 kalır ve kural numarası (`vt_rule`) boştur (0022 §7).
 - RT, UT ve PAUT'un birbirinin yerine geçmesi kuralı değil **sayımı** etkiler; 0022'deki gibi kalır.
 
-**Eşitlikte ve kuralın numarasında** (tanım dilinde kural tablosunun denetimi, 23 Aralık 2026): değer aynıysa sonuç aynıdır, kazanan satır anahtar sırasında ilk gelendir ("küçük numara"). Oranı veren kuralın numarasını `set` işleminin `row` eki yazar: `"row": { "{method}.group_rule": "rule_no" }`. Her yöntem kendi kazananını taşır. Motor alan adını bilemeyeceği için (kural 1) numaranın nereye yazılacağı tanımda durur. Vazgeçilen: numarayı ve gruplamayı 1.4.0'dan sonraya bırakmak; kurulu proje yükselmediği için geç kalınırdı. Kesin kural `docs/03`, "Hangi satır sayılır". Kuralı çalıştıran kod Faz 2'dedir.
+**Eşitlikte ve kuralın numarasında** (tanım dilinde kural tablosunun denetimi, 23 Aralık 2026): değer aynıysa sonuç aynıdır, kazanan satır anahtar sırasında ilk gelendir ("küçük numara"). Oranı veren kuralın numarasını `set` işleminin `row` eki yazar: `"row": { "{method}.group_rule": "rule_no" }`. Her yöntem kendi kazananını taşır. Motor alan adını bilemeyeceği için (kural 1) numaranın nereye yazılacağı tanımda durur. Vazgeçilen: numarayı ve gruplamayı 1.4.0'dan sonraya bırakmak; kurulu proje yükselmediği için geç kalınırdı. Kesin kural `docs/03`, "Hangi satır sayılır". Kuralı çalıştıran kod NK-4'tedir (karar 0030, henüz yazılmadı).
 
 ### 3. Sayfa
 
@@ -53,7 +53,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 - "Kaydet ve yenisini ekle" pencereyi boşaltıp açık bırakır. Aynı pencere satırı değiştirmek için de açılır.
 - Telefonda aynı alanlar tam ekrandır; cümle ve "Kaydet" altta durur.
 - **Pencerenin iki denetimi** §4'teki `lookup`'tan çıkar, ekranda yazılı değildir: `match` içindeki `from` ile `to` bir aralığın iki ucudur (ters olamaz); `do` içinde okunan `lookup.` değerlerinden en az biri dolu olmalıdır. İkisini form cevabında sunucu söyler.
-- Üstteki uyarı ("Bu kurallar henüz kaynaklara uygulanmıyor") NK-4 gelince kalkar.
+- Üstteki uyarı ("Bu kurallar henüz kaynaklara uygulanmıyor") NK-4a ile değişir, NK-4c ile kalkar (karar 0030 §7).
 - **Dil** (proje sahibi, 23 Aralık 2026): sütun, sayfa ve liste adları İngilizcedir (Weld type, Piping class, BW). Cümle, uyarı ve açıklama düz Türkçedir ve içinde Türkçe ek almış İngilizce kelime bulunmaz: "kaynaklarda" yazılır, "weld'lerde" yazılmaz. Pencerenin ilk başlığı "Hangi kaynaklar"dır.
 
 **Sayfaya bağlanması (NK-2b).** Form, tablonun cevabıyla gelir (`GET .../views/:viewId`, `form`); aynı damgayı taşır, ikinci istek yoktur. `null` ise düğme çıkmaz. Kurallar geneldir:
@@ -107,7 +107,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 | **NK-1 Tanım** | §4: şema, iki doğrulayıcı; `piping` 1.4.0 (yalnız kurallar) | Yok; 4-1c 1.6.0'a kaldı |
 | **NK-2 Sayfa ve ekleme** | Boş ve dolu sayfa, ekleme penceresi, cümle, telefon | NK-1, 6-1c-1 (o da 5-3b ve 5-4a'yı bekler); 6-3a'dan yalnız "bu alanı kim yazar" bilgisi (S1) |
 | **NK-3 Değiştirme, silme, geri alma** | Aynı pencere; satır menüsü | NK-2, 5-4b; geri alma 5-5 |
-| **NK-4 Oranı kaynağa yaz** | Aşağıda | NK-1, 6-1c-1, 5-4b, 5-5 |
+| **NK-4 Oranı kaynağa yaz** (tasarımı karar 0030, kodu yok) | Aşağıda; üç parça: 4a yazınca dolar, 4b say ve uygula, 4c şerit | NK-1, 6-1c-1, 5-4b, 5-5; NK-3'ü beklemez |
 
 - **En erken: 6-1c-1 biter bitmez.** 6-3'ün hücreye yazması, kuyruğu, kaynakçı araması ve çakışma ekranı **beklenmez**: kuralın bütün alanları seçim, sayı ve nottur, bağ yoktur. Kayıt 5-4a'nın açma rotasıyla yazılır.
 - **Bugün öne alınabilecek en küçük parça:** NK-1 ile NK-2'nin penceresi (sahte sunucuyla). İkisi de İş 5'i beklemez.
@@ -123,14 +123,14 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 | B. Oranı saklamadan, okurken hesaplamak | En ucuzu. Ama Excel'den gelen ve elle yazılan oranla çelişir, süzülmez, geçmişi olmaz; kural değişince eski kaynakların oranı habersiz değişir | Hayır |
 | C. Faz 2'yi beklemek | Ek iş yok. Kural yazan kişi sonucunu Faz 2'ye kadar görmez | |
 
-**NK-4 ne yapar:**
+**NK-4 ne yapar** (nasıl yaptığı, geri alma ve ölçütleri karar 0030'dadır; ayrıntıda o geçerlidir):
 
 - Yalnız `lookup` ile bulduğu değeri yazan kuralları çalıştırır; koşul, adım ve engelleme kuralları Faz 2'de kalır. "Kurallar çalışıyor" bilgisi (`RUNS.rules`) bunun için ikiye ayrılır.
 - **Yeni açılan ya da ölçütü değişen kaynakta** oran aynı işlemde yazılır (`by_engine`).
-- **Kural eklenince, değişince, silinince** duran kaynaklar kendiliğinden değişmez, sorulur: "340 kaynağın NDT oranı değişecek. Uygulansın mı?" Uygulama tek işlemdir ve geri alınır.
+- **Kural eklenince, değişince, silinince** duran kaynaklar kendiliğinden değişmez, sorulur: "340 kaynağın NDT oranı değişecek. Uygulansın mı?" Soru, kural sayfasının üstünde duran bir şerittir; her kuralda ayrı sorulmaz. Uygulama tek işlemdir ve geri alınır.
 - Elle ya da Excel'den yazılmış oranın (dolu oran, boş kural numarası) üstüne **yazılmaz**; önizleme onları ayrıca sayar.
 - **VT'de boş numara tek başına "elle yazılmış" demek değildir.** Her yeni kaynak VT %100 ve boş numarayla doğar; öyle sayılsaydı VT kuralı hiçbir kaynağa uygulanmazdı. Ayrımı geçmiş yapar: varsayılanın yazdığı değer `by_engine` taşır, kişinin yazdığı taşımaz. Son yazanı motor olan ve numarası boş olan VT oranına kural yazabilir.
-- **VT kuralı artık uymuyorsa** oran boşalmaz, varsayılanına (%100) döner ve `vt_rule` boşalır. Öteki yöntemlerde oran da numara da boşalır.
+- **VT kuralı artık uymuyorsa** oran boşalmaz, varsayılanına (%100) döner ve `vt_rule` boşalır. Öteki yöntemlerde oran da numara da boşalır. Kişinin sildiği VT oranına, uyan kural yoksa %100 geri yazılmaz.
 - **Kişi oranı değiştirince** kuralın numarasını aynı işlemde motor boşaltır (VT dahil), çünkü alan kişiye kapalıdır. Hücreye yazma (6-3), form ve Excel aynı yoldan geçer. Hangi numaranın hangi orana ait olduğunu `row` söyler; motorda alan adı yazılmaz.
 - Önizlemedeki adet bütün projenin adedidir: yalnız kapsamı `all` olan role söylenir.
 - **Sınır:** geri alma bugün 10.000 kayıttır (karar 0019 §4). Daha çok kaynağı değiştiren uygulama İş 8'in parçalı yolunu bekler; o güne kadar reddedilir.
