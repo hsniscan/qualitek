@@ -1,0 +1,310 @@
+import type { RecordFieldError } from '../../api/record-refusals.ts'
+import type { RecordCan } from '../../api/record-schemas.ts'
+import {
+  isBeside,
+  isWeighty,
+  plainOf,
+  spotKey,
+  valueAt,
+  type CellSpot,
+  type SpotValue,
+} from './cell-spot.ts'
+import type { CellValue } from './read-cell.ts'
+import type { RefusalCode } from './refusal-text.ts'
+
+// What was typed and is not known to be saved (decision 0024, section 4): plain data and functions; who
+// sends it is in write-store.ts. A write is of one record and has one cell, or several that are to be
+// written, and undone, together. It is held by the ids of the record and of the spot, never by a row.
+
+export interface PendingCell {
+  readonly spot: CellSpot
+  /** What the person typed. */
+  readonly text: string
+  /** Not there: the text could not be read, or is still being typed. Such a cell is never sent. */
+  readonly value?: CellValue | null
+  /** What to write in the cell instead of the text: the name of a record chosen from a list. Never kept. */
+  readonly shown?: string
+  /**
+   * What stood there when the person began to type, the first of them; any other is a value of their own
+   * of which nobody knows whether it was written.
+   */
+  readonly bases: readonly string[]
+}
+
+export type ProblemCode = RefusalCode | 'left_open'
+
+/** Why the person is asked: the cell was changed, or what belongs to it, or the record once more. */
+export type Asks = 'cell' | 'beside' | 'again'
+
+export interface Trouble {
+  readonly code: ProblemCode
+  /** Somebody else was faster: theirs or mine? */
+  readonly asks?: Asks
+  /** What is wrong with which field, of a write with several. */
+  readonly fields?: readonly RecordFieldError[]
+  /** key_taken: who has the number, when this person sees it. */
+  readonly holder?: { readonly id: string; readonly key: string | null }
+}
+
+export interface Pending {
+  readonly id: string
+  readonly kind: 'create' | 'update'
+  readonly record: string
+  /** The table it was typed in. */
+  readonly view: string
+  readonly cells: readonly PendingCell[]
+  /** Of the record, when the bases stood there; null: it is only being opened, or was not read. */
+  readonly version: number | null
+  /** What stood in the cells that have a meaning together with these. */
+  readonly near: readonly { readonly spot: CellSpot; readonly plain: string }[]
+  readonly at: number
+  /** `box`: the cell is open. `sent`: on its way, or sent and without an answer: it stays as it is. */
+  readonly phase: 'box' | 'waiting' | 'sent' | 'listed'
+  /** The one request it goes with, however often. Of a listed one: nobody knows whether it was written. */
+  readonly request: { readonly id: string; readonly version: number } | null
+  /** Times in a row without an answer. */
+  readonly tries: number
+  /** Errors of the server. */
+  readonly faults: number
+  readonly notBefore: number
+  /** Conflicts that were settled without asking. */
+  readonly clashes: number
+  readonly trouble: Trouble | null
+  /** Of an open cell: something was typed. */
+  readonly isTouched?: true
+}
+export type Queue = readonly Pending[]
+
+/** A record as it was last read in a table. */
+export interface ReadRow {
+  readonly id: string
+  readonly version: number
+  readonly key: string | null
+  /** Fields this person may not see on this row only. */
+  readonly closed: readonly string[]
+  /** What they may do with it. */
+  readonly can?: RecordCan | undefined
+  readonly values: Readonly<Record<string, unknown>>
+  /** The table: another one has other columns. */
+  readonly view: string
+}
+
+export const isLive = ({ phase }: Pending): boolean => phase === 'waiting' || phase === 'sent'
+/** The opening of a record of which nobody knows whether it is there: what follows waits for it. */
+export const isUnsureOpening = ({ kind, phase, request }: Pending): boolean =>
+  kind === 'create' && phase === 'listed' && request !== null
+/** What is typed after it is compared with it. */
+export const isAhead = (one: Pending): boolean => isLive(one) || isUnsureOpening(one)
+
+export const isAt = ({ spot }: { readonly spot: CellSpot }, key: string): boolean =>
+  spotKey(spot) === key
+export const has = (one: Pending, record: string, key: string): boolean =>
+  one.record === record && one.cells.some((cell) => isAt(cell, key))
+/** Whether the row says what stands in the cells: a column may have been closed to this person since. */
+export const isTold = (row: ReadRow, cells: readonly PendingCell[]): boolean =>
+  cells.every(({ spot }) => valueAt(row.values, spot) !== undefined)
+export const plainIn = (row: ReadRow, spot: CellSpot): string => plainOf(valueAt(row.values, spot))
+
+type Base = Pick<Pending, 'version' | 'near'> & Pick<PendingCell, 'bases'>
+
+/** Where in the table somebody types. */
+export interface TypedAt {
+  readonly record: string
+  readonly spot: CellSpot
+  readonly view: string
+  /** Of the columns of the table that can be written. */
+  readonly spots: readonly CellSpot[]
+}
+
+/** What stands in the cell now, as the person sees it: their own value that is not saved yet, or what was read. */
+function baseOf(queue: Queue, at: TypedAt, row: ReadRow | null): Base {
+  const { record, spot, spots } = at
+  const key = spotKey(spot)
+  const present = row === null ? '' : plainIn(row, spot)
+  const near =
+    row === null
+      ? []
+      : spots
+          .filter((one) => spotKey(one) !== key && (isBeside(spot, one) || isWeighty(one)))
+          .map((one) => ({ spot: one, plain: plainIn(row, one) }))
+  // What was refused is not there: the cell has what it had before.
+  const before = queue.findLast(
+    (one) => (isAhead(one) || one.request !== null) && has(one, record, key),
+  )
+  const mine = before?.cells.find((cell) => isAt(cell, key))
+  if (before !== undefined && mine !== undefined) {
+    if (isAhead(before)) return { near, version: before.version, bases: [plainOf(mine.value)] }
+    const bases = [present, plainOf(mine.value), ...mine.bases]
+    return { near, version: row?.version ?? before.version, bases }
+  }
+  return { near, version: row?.version ?? null, bases: [present] }
+}
+
+export interface NewWrite {
+  readonly id: string
+  readonly now: number
+}
+export const fresh = { request: null, tries: 0, faults: 0, notBefore: 0, clashes: 0, trouble: null }
+
+/** A text that was being typed when its cell went away. */
+export const asLeftOpen = (one: Pending): Pending => ({
+  ...one,
+  phase: 'listed',
+  trouble: { code: 'left_open' },
+})
+
+/** Another cell that is still open with a text in it: the text is not thrown away. */
+const leftOpen = (one: Pending, record: string, key: string): Queue => {
+  if (one.phase !== 'box') return [one]
+  if (one.isTouched !== true || has(one, record, key)) return []
+  return [asLeftOpen(one)]
+}
+
+/** The cell is open: what stands in it now is what will be compared, however long that takes. */
+export function opened(
+  queue: Queue,
+  at: TypedAt,
+  row: ReadRow | null,
+  { id, now }: NewWrite,
+): Queue {
+  const { bases, ...base } = baseOf(queue, at, row)
+  const { record, view, spot } = at
+  return [
+    ...queue.flatMap((one) => leftOpen(one, record, spotKey(spot))),
+    {
+      ...{ ...fresh, ...base, id, record, view, at: now, kind: 'update', phase: 'box' },
+      cells: [{ spot, text: '', bases }],
+    },
+  ]
+}
+
+/** The open cell has this text now. */
+export const typedInto = (queue: Queue, text: string): Queue =>
+  queue.map((one) =>
+    one.phase === 'box'
+      ? { ...one, isTouched: true, cells: one.cells.map((cell) => ({ ...cell, text })) }
+      : one,
+  )
+
+/** Esc, or the cell was left as it was. */
+export const withoutBox = (queue: Queue): Queue => queue.filter(({ phase }) => phase !== 'box')
+
+export const withCells = (one: Pending, cells: readonly PendingCell[]): readonly Pending[] =>
+  cells.length === 0 ? [] : [{ ...one, cells }]
+
+/** The problem of the cell is gone: something else was typed there. */
+const withoutListed = (queue: Queue, record: string, key: string): Queue =>
+  queue.flatMap((one) =>
+    one.phase === 'listed' && !isAhead(one) && has(one, record, key)
+      ? withCells(
+          one,
+          one.cells.filter((cell) => !isAt(cell, key)),
+        )
+      : [one],
+  )
+
+const replaced = (one: Pending, cell: Omit<PendingCell, 'bases'>, now: number): Pending => {
+  const key = spotKey(cell.spot)
+  const before = one.cells.find((other) => isAt(other, key))
+  const others = one.cells.filter((other) => !isAt(other, key))
+  return {
+    ...{ ...one, at: now, clashes: 0 },
+    cells: [...others, { ...cell, bases: before?.bases ?? [''] }],
+  }
+}
+
+export type Typed = Pick<PendingCell, 'text' | 'value' | 'shown'>
+
+/** Something was typed into a cell. `trouble`: it could not be read; then it is only listed. */
+export function put(
+  queue: Queue,
+  at: TypedAt,
+  typed: Typed,
+  row: ReadRow | null,
+  { id, now, trouble = null }: NewWrite & { readonly trouble?: Trouble | null },
+): Queue {
+  const { record, spot, view } = at
+  const key = spotKey(spot)
+  const isBox = (one: Pending): boolean => one.phase === 'box' && has(one, record, key)
+  const box = queue.find(isBox)
+  const boxCell = box?.cells[0]
+  const { bases, version, near } =
+    box === undefined || boxCell === undefined
+      ? baseOf(queue, at, row)
+      : { ...box, bases: boxCell.bases }
+  const cell = { spot, ...typed }
+  const others = queue.filter((one) => !isBox(one))
+  // While the opening of the record is not on its way, what is typed belongs to it; not what cannot be
+  // read: that would keep the record from being opened.
+  const opening = others.find(
+    (one) =>
+      one.kind === 'create' && one.record === record && one.request === null && trouble === null,
+  )
+  if (opening !== undefined)
+    return others.map((one) => (one === opening ? replaced(one, cell, now) : one))
+
+  const rest = withoutListed(others, record, key)
+  const last = rest.findLast((one) => isAhead(one) && has(one, record, key))
+  if (trouble === null) {
+    if (last?.phase === 'waiting' && last.cells.length === 1)
+      return rest.map((one) => (one === last ? replaced(one, cell, now) : one))
+    const mine = last?.cells.find((one) => isAt(one, key))
+    const stands = mine === undefined ? bases[0] : plainOf(mine.value)
+    if (stands === plainOf(typed.value)) return rest
+  }
+  return [
+    ...rest,
+    {
+      ...{ ...fresh, id, record, view, version, near, trouble, at: now, kind: 'update' },
+      phase: trouble === null ? 'waiting' : 'listed',
+      cells: [{ ...cell, bases }],
+    },
+  ]
+}
+
+/** A record that is to be opened with these values. */
+export const opening = (
+  queue: Queue,
+  { record, view }: Pick<TypedAt, 'record' | 'view'>,
+  cells: readonly (Typed & Pick<SpotValue, 'spot'>)[],
+  { id, now }: NewWrite,
+): Queue => [
+  ...queue,
+  {
+    ...{ ...fresh, id, record, view, near: [], version: null, at: now },
+    ...{ kind: 'create', phase: 'waiting' },
+    cells: cells.map((cell) => ({ ...cell, bases: [''] })),
+  },
+]
+
+/** What to do with a write whose turn it is, by what is known of the record. */
+export type Decision =
+  | { readonly is: 'send'; readonly version: number }
+  /** It stands there already. */
+  | { readonly is: 'drop' }
+  | { readonly is: 'ask'; readonly asks: Asks }
+  /** Somebody changed the record, and what stands in the cell is not told. */
+  | { readonly is: 'closed' }
+
+/** The highest there can be: no record has it, so the server answers with the record as it is. */
+const NEVER_YET = 2_147_483_647
+
+/** `row`: as the table it was typed in has it; null when that is not known. */
+export function decide(one: Pending, row: ReadRow | null): Decision {
+  const { kind, version, cells, near, clashes } = one
+  if (kind === 'create') return { is: 'send', version: 0 }
+  // Nothing newer is known: the server compares, by the version the person saw.
+  const isKnown = row !== null && row.version >= (version ?? 0)
+  const compared = { is: 'send', version: version ?? NEVER_YET } as const
+  if (!isKnown) return compared
+  if (!isTold(row, cells)) return clashes === 0 ? compared : { is: 'closed' }
+  const isMine = (cell: PendingCell): boolean => plainIn(row, cell.spot) === plainOf(cell.value)
+  if (cells.every(isMine)) return { is: 'drop' }
+  if (!cells.every((cell) => isMine(cell) || cell.bases.includes(plainIn(row, cell.spot))))
+    return { is: 'ask', asks: 'cell' }
+  if (clashes > 1) return { is: 'ask', asks: 'again' }
+  const isMoved =
+    near.some(({ spot, plain }) => plainIn(row, spot) !== plain) ||
+    (version !== null && row.version > version && cells.some(({ spot }) => isWeighty(spot)))
+  return isMoved ? { is: 'ask', asks: 'beside' } : { is: 'send', version: row.version }
+}

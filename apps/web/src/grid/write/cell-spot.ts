@@ -1,0 +1,122 @@
+import type { CellValue } from './read-cell.ts'
+
+// Where the value of a cell stands in its record, how it is read from there and how a request writes it
+// (decision 0024, sections 4 and 7; the forms are those of decision 0019, section 2). No field is known
+// here: the server says all of this with the column.
+
+export interface CellSpot {
+  /** As in the list of fields of a role: 'weld_date', 'sides.heat_no', 'welders'. */
+  readonly field: string
+  /** The item of the group the field stands in. */
+  readonly item?: string | undefined
+  /** The place of a link that has places, from 0. */
+  readonly slot?: number | undefined
+  /** The value is the id of a record; several of them when `many`. */
+  readonly link?: true | undefined
+  readonly many?: true | undefined
+  /** A part of the number people know the record by. */
+  readonly key?: true | undefined
+  /** It says which company the record is of, and so who sees it. */
+  readonly shares?: true | undefined
+}
+
+/** One text for each spot of a record, the same in every view. */
+export const spotKey = ({ field, item = '', slot }: CellSpot): string =>
+  [field, item, slot === undefined ? '' : String(slot)].join('|')
+
+type Values = Readonly<Record<string, unknown>>
+const isValues = (value: unknown): value is Values =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const own = (values: unknown, name: string): unknown =>
+  isValues(values) && Object.hasOwn(values, name) ? values[name] : undefined
+
+/** 'sides.heat_no' of an item: the group, and the field in it. */
+function inGroup(field: string): readonly [group: string, name: string] {
+  const at = field.indexOf('.')
+  return at === -1 ? [field, ''] : [field.slice(0, at), field.slice(at + 1)]
+}
+
+/** What stands there, as the server sent it. Undefined: nothing is said of the spot; an empty one is null. */
+export function valueAt(values: Values, { field, item, slot }: CellSpot): unknown {
+  if (item !== undefined) {
+    const [group, name] = inGroup(field)
+    return own(own(own(values, group), item), name)
+  }
+  const whole = own(values, field)
+  if (slot === undefined) return whole
+  if (whole === undefined) return undefined
+  const items = own(whole, 'items')
+  const hidden = own(whole, 'hiddenSlots')
+  return {
+    items: Array.isArray(items) ? items.filter((one) => own(one, 'slot') === slot) : [],
+    hasHidden: Array.isArray(hidden) && hidden.includes(slot),
+  }
+}
+
+const EMPTY = ''
+const HIDDEN = 'hidden'
+
+/**
+ * What a value is, without what it is called: of a linked record, a person or a party its id alone. The
+ * number of a record may change while the cell goes on pointing to it, and a name is not to be kept in the
+ * storage of the tab. Only compared with others of the same spot.
+ */
+export function plainOf(value: unknown): string {
+  if (value === undefined || value === null || value === '') return EMPTY
+  if (Array.isArray(value)) return listed(value.map(plainOf))
+  if (!isValues(value)) return JSON.stringify(value)
+  const items = own(value, 'items')
+  if (Array.isArray(items)) {
+    return listed([...items.map(plainOf), ...(own(value, 'hasHidden') === true ? [HIDDEN] : [])])
+  }
+  if (own(value, 'other') === true) return HIDDEN
+  const id = own(value, 'id')
+  if (typeof id === 'string') return JSON.stringify(id)
+  const names = Object.keys(value).toSorted()
+  return JSON.stringify(names.map((name) => [name, plainOf(value[name])]))
+}
+
+/** One in a list is as good as that one: a spot always has the same of the two. */
+const listed = (all: readonly string[]): string =>
+  all.length > 1 ? JSON.stringify(all) : (all[0] ?? EMPTY)
+
+export interface SpotValue {
+  readonly spot: CellSpot
+  /** Null: the cell is emptied. */
+  readonly value: CellValue | null
+}
+
+const idsOf = (value: CellValue | null): readonly string[] =>
+  [value].flat().filter((one) => typeof one === 'string')
+
+/** As a request has it. */
+function written({ spot: { link, many }, value }: SpotValue): unknown {
+  if (link !== true) return value
+  if (many === true) return { replace: idsOf(value).map((id) => ({ id })) }
+  return value === null ? null : { id: value }
+}
+
+/** `changes` of a request, and `values` of one that opens a record. */
+export const changesOf = (cells: readonly SpotValue[]): Values =>
+  cells.reduce<Values>((all, cell) => {
+    const { field, item, slot } = cell.spot
+    if (item !== undefined) {
+      const [group, name] = inGroup(field)
+      const items = own(all, group)
+      const inside = { ...(own(items, item) as object), [name]: written(cell) }
+      return { ...all, [group]: { ...(items as object), [item]: inside } }
+    }
+    if (slot === undefined) return { ...all, [field]: written(cell) }
+    const set = own(own(all, field), 'set')
+    const others: readonly unknown[] = Array.isArray(set) ? set : []
+    return { ...all, [field]: { set: [...others, { slot, id: cell.value }] } }
+  }, {})
+
+/** Whether two spots have a meaning together: a material and its heat number, on the same side of a weld. */
+export const isBeside = (one: CellSpot, other: CellSpot): boolean =>
+  one.item !== undefined &&
+  one.item === other.item &&
+  inGroup(one.field)[0] === inGroup(other.field)[0]
+
+/** What gives the record its number, or says whose it is. */
+export const isWeighty = ({ key, shares }: CellSpot): boolean => key === true || shares === true

@@ -1,0 +1,298 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { RecordChange, RecordsClient } from '../../api/records-client.ts'
+import { createKeeper } from './keeper.ts'
+import {
+  createStorage,
+  failure,
+  newId,
+  PERSON,
+  PROJECT,
+  rig,
+  rowOfFields,
+  settled,
+  SPOTS,
+  storeOn,
+  VIEW,
+  type Rig,
+} from './test-writes.ts'
+import type { WriteStore } from './write-store.ts'
+
+// Decision 0024, section 4, "Yazılan nerede durur".
+
+const HOUR = 3_600_000
+
+/** A tab whose server does not answer until it is told to. */
+function silentRig(parts: Partial<Rig> = {}): {
+  readonly all: Rig
+  readonly sent: RecordChange[]
+  readonly speak: () => void
+} {
+  const sent: RecordChange[] = []
+  let isSilent = true
+  const base = rig(parts)
+  base.server.records.set('r1', { version: 1, fields: { no: 'r1', day: 'D0' } })
+  const updateRecord: RecordsClient['updateRecord'] = (...asked) => {
+    sent.push(asked[3])
+    return isSilent ? new Promise(() => undefined) : base.server.update(...asked)
+  }
+  return {
+    all: { ...base, client: { ...base.client, updateRecord } },
+    sent,
+    speak: () => {
+      isSilent = false
+    },
+  }
+}
+const row = rowOfFields('r1', 1, { no: 'r1', day: 'D0' })
+const write = (store: WriteStore, spot: keyof typeof SPOTS, value: string): void => {
+  store.write({ view: VIEW, record: 'r1', spot: SPOTS[spot], row }, { text: value, value })
+}
+const loadedAgain = async (all: Rig, person?: string): Promise<WriteStore> => {
+  all.locks.releaseAll()
+  const store = storeOn(all, person)
+  await settled()
+  return store
+}
+
+describe('a page that is loaded again', () => {
+  it('sends the same request, then what waited, and has the text of the cell that was open', async () => {
+    const { all, sent, speak } = silentRig()
+    const store = storeOn(all)
+    await settled()
+    write(store, 'day', 'D1')
+    write(store, 'size', 'S1')
+    store.open({ view: VIEW, record: 'r1', spot: SPOTS.heat, row })
+    store.type('H 1')
+    store.flush()
+    speak()
+    const next = await loadedAgain(all)
+    expect(sent.map(({ requestId }) => requestId)[1]).toBe(sent[0]?.requestId)
+    expect(sent[1]).toEqual(sent[0])
+    await settled()
+    expect(all.server.records.get('r1')).toMatchObject({
+      ...{ version: 3, fields: { day: 'D1', size: 'S1' } },
+    })
+    expect(next.seen()).toMatchObject({ waiting: 0, unsaved: 1 })
+    expect(next.seen().problems).toMatchObject([
+      { record: 'r1', trouble: { code: 'left_open' }, cells: [{ text: 'H 1' }] },
+    ])
+    next.retry(next.seen().problems[0]?.id ?? '')
+    expect(sent).toHaveLength(3)
+  })
+
+  it('that was sent is known before the request is on its way', async () => {
+    const { all } = silentRig()
+    const kept: (string | null)[] = []
+    const store = storeOn({
+      ...all,
+      client: {
+        ...all.client,
+        updateRecord: (...asked) => {
+          kept.push(all.storage.getItem(all.storage.key(0) ?? ''))
+          expect(kept[0]).toContain(asked[3].requestId)
+          return new Promise(() => undefined)
+        },
+      },
+    })
+    await settled()
+    write(store, 'day', 'D1')
+    expect(kept).toHaveLength(1)
+  })
+
+  it('an open cell nobody typed into is nothing', async () => {
+    const { all } = silentRig()
+    const store = storeOn(all)
+    await settled()
+    store.open({ view: VIEW, record: 'r1', spot: SPOTS.heat, row })
+    expect(store.seen().unsaved).toBe(0)
+    store.flush()
+    expect((await loadedAgain(all)).seen().unsaved).toBe(0)
+  })
+
+  it('has no names in what it keeps', async () => {
+    const { all, sent } = silentRig()
+    const store = storeOn({
+      ...all,
+      client: {
+        ...all.client,
+        updateRecord: () => {
+          const recordRefusal = { holder: { id: 'r9', key: 'Name of a record' } }
+          return Promise.resolve(failure('key_taken', { recordRefusal }))
+        },
+      },
+    })
+    await settled()
+    store.write(
+      { view: VIEW, record: 'r1', spot: SPOTS.no, row },
+      { text: 'k', value: 'id-of-it', shown: 'Name of a person' },
+    )
+    await settled()
+    expect(store.seen().problems[0]).toMatchObject({
+      ...{ trouble: { holder: { key: 'Name of a record' } } },
+      cells: [{ shown: 'Name of a person' }],
+    })
+    const text = all.storage.getItem(all.storage.key(0) ?? '')
+    expect(text).toContain('id-of-it')
+    expect(text).not.toContain('Name of')
+    expect(sent).toEqual([])
+  })
+
+  it('after half a day asks before it sends', async () => {
+    const { all, sent } = silentRig()
+    const store = storeOn(all)
+    await settled()
+    write(store, 'day', 'D1')
+    all.locks.releaseAll()
+    await all.clock.pass(13 * HOUR)
+    const before = sent.length
+    const next = await loadedAgain({ ...all })
+    expect(next.seen()).toMatchObject({ halted: 'left_over', waiting: 1 })
+    expect(sent).toHaveLength(before)
+    next.resume()
+    expect(sent).toHaveLength(before + 1)
+  })
+
+  it('of another person or project reads nothing, and leaves it where it is', async () => {
+    const { all, sent } = silentRig()
+    const store = storeOn(all)
+    await settled()
+    write(store, 'day', 'D1')
+    const other = await loadedAgain(all, 'person-2')
+    expect(other.seen().unsaved).toBe(0)
+    const elsewhere = createKeeper({ ...all, newId }, PERSON, 'project-2')
+    expect((await elsewhere.open()).queue).toEqual([])
+    expect(sent).toHaveLength(1)
+    expect((await loadedAgain(all)).seen().unsaved).toBe(1)
+  })
+})
+
+describe('the owner', () => {
+  it('a tab that was duplicated lets go of its copy; the first one goes on', async () => {
+    const { all, sent } = silentRig()
+    const store = storeOn(all)
+    await settled()
+    write(store, 'day', 'D1')
+    const name = all.storage.key(0) ?? ''
+    const copy = createStorage()
+    copy.setItem(name, all.storage.getItem(name) ?? '')
+    const second = storeOn({ ...all, storage: copy })
+    await vi.waitFor(
+      () => {
+        expect(copy.getItem(name)).toBeNull()
+      },
+      { timeout: 4000 },
+    )
+    await settled()
+    expect(second.seen().unsaved).toBe(0)
+    expect(sent).toHaveLength(1)
+    expect(all.storage.getItem(name)).not.toBeNull()
+    // and keeps what is typed into it, as its own
+    write(second, 'size', 'S2')
+    expect(copy.getItem(name)).toContain('S2')
+    expect(copy.getItem(name)).not.toContain('D1')
+  })
+
+  it('a page that gives its lock back a moment late has lost nothing', async () => {
+    const { all } = silentRig()
+    const first = storeOn(all)
+    await settled()
+    write(first, 'day', 'D1')
+    const next = storeOn(all)
+    write(next, 'size', 'S1')
+    await new Promise((done) => setTimeout(done, 200))
+    expect(next.seen().waiting).toBe(1)
+    first.stop()
+    await vi.waitFor(() => {
+      expect(next.seen().waiting).toBe(2)
+    })
+  })
+})
+
+describe('a browser that does not keep', () => {
+  it('without locks nothing is kept, and it is sent all the same', async () => {
+    const { all, sent, speak } = silentRig()
+    speak()
+    const { storage, clock, client } = all
+    const keeper = createKeeper({ storage, locks: undefined, newId }, PERSON, PROJECT)
+    const { createWriteStore } = await import('./write-store.ts')
+    const store = createWriteStore({
+      client,
+      keeper,
+      clock,
+      newId,
+      person: PERSON,
+      project: PROJECT,
+    })
+    await settled()
+    write(store, 'day', 'D1')
+    await settled()
+    expect(sent).toHaveLength(1)
+    expect(store.seen().unsaved).toBe(0)
+    expect(storage.length).toBe(0)
+  })
+
+  it('that is full keeps no older copy: that would be sent as it was then', async () => {
+    const { all } = silentRig()
+    let isFull = false
+    const storage = {
+      getItem: (name: string) => all.storage.getItem(name),
+      setItem: (name: string, text: string) => {
+        if (isFull) throw new Error('full')
+        all.storage.setItem(name, text)
+      },
+      removeItem: (name: string) => {
+        all.storage.removeItem(name)
+      },
+    }
+    const store = storeOn({ ...all, storage })
+    await settled()
+    write(store, 'day', 'D1')
+    expect(all.storage.length).toBe(1)
+    isFull = true
+    write(store, 'size', 'S1')
+    expect(all.storage.length).toBe(0)
+    expect(store.seen().waiting).toBe(2)
+  })
+
+  it('locks that throw keep nothing back', async () => {
+    const { all, sent } = silentRig()
+    const request = (): never => {
+      throw new Error('not here')
+    }
+    const store = storeOn({ ...all, locks: { ...all.locks, request } })
+    write(store, 'day', 'D1')
+    await settled()
+    expect(sent).toHaveLength(1)
+  })
+})
+
+describe('what was kept is not to be trusted', () => {
+  const NAME = `qualitek:writes:${PERSON}:${PROJECT}`
+  it('what cannot be read is counted, not passed over in silence', async () => {
+    for (const text of ['{', '{"form":2,"queue":[]}', '[]']) {
+      const { all } = silentRig()
+      all.storage.setItem(NAME, text)
+      expect((await loadedAgain(all)).seen().unreadable, text).toBe(1)
+    }
+  })
+
+  it('one that is broken does not take the others with it, and an empty value erases nothing', async () => {
+    const { all, sent } = silentRig()
+    const store = storeOn(all)
+    await settled()
+    write(store, 'day', 'D1')
+    write(store, 'size', 'S1')
+    const kept = JSON.parse(all.storage.getItem(NAME) ?? '') as { queue: { cells: object[] }[] }
+    const [one, two] = kept.queue
+    const valueless = { ...two, cells: two?.cells.map((cell) => ({ ...cell, value: undefined })) }
+    const strange = { ...one, view: 'nobody knows' }
+    all.storage.setItem(
+      NAME,
+      JSON.stringify({ ...kept, queue: [{ what: 1 }, strange, valueless, one] }),
+    )
+    const next = await loadedAgain(all)
+    expect(next.seen()).toMatchObject({ unreadable: 2, waiting: 1 })
+    expect(next.seen().problems).toMatchObject([{ trouble: { code: 'left_open' } }])
+    expect(sent.at(-1)?.changes).toEqual({ day: 'D1' })
+  })
+})

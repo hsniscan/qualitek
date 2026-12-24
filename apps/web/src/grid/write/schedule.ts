@@ -1,0 +1,40 @@
+import { isLive, isUnsureOpening, type Pending, type Queue } from './pending.ts'
+
+// Which write may go now (decision 0024, section 4). Of a record one after the other; the server lets a
+// person write three records at once, and another tab is to have room.
+
+export const AT_ONCE = 2
+/** After so many times without an answer another one is tried: what never is answered holds up nobody. */
+const TRIES_IN_A_ROW = 4
+
+const SECOND = 1000
+export const pauseAfter = (tries: number): number =>
+  [SECOND, 2 * SECOND, 4 * SECOND][tries - 1] ?? 15 * SECOND
+
+/** It changes the number of its record: a new record may be given the old one right behind it. */
+const changesKey = ({ kind, cells }: Pending): boolean =>
+  kind === 'update' && cells.some(({ spot }) => spot.key === true)
+
+export interface Traffic {
+  readonly inFlight: ReadonlySet<string>
+  readonly atOnce: number
+  readonly now: number
+}
+
+export function nextToGo(queue: Queue, { inFlight, atOnce, now }: Traffic): Pending | undefined {
+  if (inFlight.size >= atOnce) return undefined
+  const held = new Set(queue.filter(isUnsureOpening).map(({ record }) => record))
+  const line = queue.filter((one) => isLive(one) && !held.has(one.record))
+  const alone = line.findIndex(changesKey)
+  // What is before it goes first, and by itself it goes; nothing overtakes it.
+  if (alone === 0 && inFlight.size > 0) return undefined
+  const upTo = alone === -1 ? line : line.slice(0, Math.max(alone, 1))
+  const free = upTo.filter(
+    (one, at) =>
+      !inFlight.has(one.id) &&
+      one.notBefore <= now &&
+      !upTo.slice(0, at).some(({ record }) => record === one.record),
+  )
+  const turnOf = ({ tries }: Pending): number => Math.floor(tries / TRIES_IN_A_ROW)
+  return free.toSorted((a, b) => turnOf(a) - turnOf(b))[0]
+}
