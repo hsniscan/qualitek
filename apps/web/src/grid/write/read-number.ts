@@ -15,6 +15,15 @@ export type NumberCode =
 export type ReadNumber = { readonly value: number } | { readonly code: NumberCode }
 export type NumberRule = Pick<CellRule, 'unit' | 'decimals'>
 
+export type DecimalSign = '.' | ','
+/** How the worksheet a number is copied from writes it (decision 0027, section 6); never given for what is typed. */
+export interface SheetNumbers {
+  /** Null: nobody said, and "1.250" is not read, whatever the language and the decimals of the column. */
+  readonly decimalSign: DecimalSign | null
+  /** Of a percentage: a number up to one is a part of one, 0,25 is 25 and 1 is 100. */
+  readonly isShare: boolean
+}
+
 /** The digits, with a point before the decimals. */
 type Digits = { readonly digits: string } | { readonly code: NumberCode }
 
@@ -121,13 +130,35 @@ function mayBeThousands(
   return isThousandsSign && (decimals === undefined || text.endsWith('000'))
 }
 
-function plainDigits(text: string, decimals: number | undefined, locale: Locale): Digits {
+/** One sign and what is on both sides of it, where the worksheet is known to write its decimals so. */
+function sheetDigits(text: string, sign: string, decimalSign: DecimalSign | null): Digits {
+  const isGrouped = grouped(text, sign)
+  if (decimalSign === null ? !isGrouped : sign === decimalSign) {
+    return { digits: text.replace(',', '.') }
+  }
+  return decimalSign !== null && isGrouped
+    ? { digits: text.replace(sign, '') }
+    : { code: 'ambiguous_number' }
+}
+
+function plainDigits(
+  text: string,
+  decimals: number | undefined,
+  locale: Locale,
+  sheet: SheetNumbers | undefined,
+): Digits {
   if (!/^\d*(?:[.,]\d+)*$/u.test(text) || text === '') return WRONG
   const signs = [...text.matchAll(/[.,]/gu)].map(([sign]) => sign)
   const last = signs.at(-1)
   if (last === undefined) return { digits: text }
   const at = text.lastIndexOf(last)
-  if (new Set(signs).size === 2) {
+  const isMixed = new Set(signs).size === 2
+  const said = sheet?.decimalSign ?? null
+  // The sign of the thousands stands where the worksheet writes its decimals, or the other way round.
+  if (said !== null && signs.length > 1 && (last === said) !== isMixed) {
+    return { code: 'ambiguous_number' }
+  }
+  if (isMixed) {
     const other = last === '.' ? ',' : '.'
     const whole = text.slice(0, at)
     return signs.indexOf(last) === signs.length - 1 && grouped(whole, other)
@@ -135,10 +166,18 @@ function plainDigits(text: string, decimals: number | undefined, locale: Locale)
       : WRONG
   }
   if (signs.length > 1) return grouped(text, last) ? { digits: text.replaceAll(last, '') } : WRONG
+  if (sheet !== undefined) return sheetDigits(text, last, said)
   // One sign is the decimal one, in both languages: 7.11 and 7,11.
   return mayBeThousands(text, last, decimals, locale)
     ? { code: 'ambiguous_number' }
     : { digits: text.replace(',', '.') }
+}
+
+/** A hundred times a number up to one, by its digits: 0.07 * 100 is not 7. */
+function hundredTimes(digits: string): string {
+  if (Number(digits) > 1) return digits
+  const [whole = '', part = ''] = digits.split('.')
+  return `${whole}${part.padEnd(2, '0').slice(0, 2)}.${part.slice(2)}`
 }
 
 /** `text` is clean: one kind of space, none at the ends. */
@@ -146,20 +185,24 @@ export function readNumber(
   text: string,
   { unit, decimals }: NumberRule,
   locale: Locale,
+  sheet?: SheetNumbers,
 ): ReadNumber {
   const bare = withoutUnit(text, unit)
   const isNegative = /^[-\u2212]/u.test(bare)
   const unsigned = isNegative ? bare.slice(1).trimStart() : bare
   if (WITH_OTHER_UNIT.test(unsigned)) return { code: 'other_unit' }
   const parts = unit === INCH && !isNegative ? fraction(unsigned, decimals) : null
-  const read = parts ?? plainDigits(unsigned, decimals, locale)
+  const read = parts ?? plainDigits(unsigned, decimals, locale, sheet)
   if ('code' in read) return read
-  const [whole = '', part = ''] = read.digits.split('.')
+  // "%0,5" says itself what it is.
+  const isShare = sheet?.isShare === true && unit === PERCENT && bare === text
+  const digits = isShare ? hundredTimes(read.digits) : read.digits
+  const [whole = '', part = ''] = digits.split('.')
   // Digits that would be lost without a word.
   if (part !== '' && (whole + part).replace(/^0+/u, '').length > DIGITS) {
     return { code: 'too_many_decimals' }
   }
-  const value = Number(read.digits)
+  const value = Number(digits)
   return { value: isNegative ? -value : value }
 }
 
@@ -170,14 +213,24 @@ const AFTER_RANGE = / arasi$/u
 export type ReadRange =
   { readonly from: number; readonly to: number } | { readonly code: NumberCode }
 
-export function readRange(text: string, rule: NumberRule, locale: Locale): ReadRange {
+export function readRange(
+  text: string,
+  rule: NumberRule,
+  locale: Locale,
+  sheet?: SheetNumbers,
+): ReadRange {
   // Folded letter by letter: a place in it is the same place in the text.
   const small = foldKey(text).replace(AFTER_RANGE, '')
   // Not a minus before the first number.
   const at = BETWEEN.exec(small.slice(1))
   if (at === null) return WRONG
-  const first = readNumber(text.slice(0, at.index + 1), rule, locale)
-  const second = readNumber(text.slice(at.index + 1 + at[0].length, small.length), rule, locale)
+  const first = readNumber(text.slice(0, at.index + 1), rule, locale, sheet)
+  const second = readNumber(
+    text.slice(at.index + 1 + at[0].length, small.length),
+    rule,
+    locale,
+    sheet,
+  )
   if ('code' in first) return first
   return 'code' in second ? second : { from: first.value, to: second.value }
 }
