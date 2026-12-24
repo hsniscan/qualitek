@@ -402,14 +402,14 @@ type ReadCell =
 - [ ] Bozuk `describe` ve `new_row` (olmayan alan, `shares` alanı, bağ olmayan alanda `with`) iki doğrulayıcıda aynı hatayı verir.
 
 **6-3b-2** (6-3b-1'inkiler yukarıda)
-- [ ] Rastgele sıralarda (yazma, cevap, kaybolan cevap, kopma, 503, yenileme, sayfanın bellekten atılması, araya satır girmesi, başkasının aynı ve öteki alanı değiştirmesi) her değer **yazıldığı kayda ve sütuna** gider; hiçbir değer iki kez yazılmaz, sessizce kaybolmaz ve başkasının değerinin üstüne sorulmadan yazılmaz; son durum sahte sunucununkiyle aynıdır.
-- [ ] Bağlantı yokken yazılan hücreyi başkası değiştirmişse, tablo arada yenilenmiş olsa da sorulur; kaybolan cevaptan ve açık duran kutudan sonra da.
-- [ ] Yola çıkan isteğin gövdesi değişmez; sonraki değer arkasından gider. Kaybolan açma cevabından sonra numarayı değiştiren kişide kayıt bir kez açılır ve yeni numarayı taşır.
-- [ ] Aynı anda en çok iki yazma gider, bir kayda bir; anahtarı değiştiren tek başına.
-- [ ] §4'ün cevap tablosunun her satırı; kalıcı ret sırayı tıkamaz.
-- [ ] Oturum başka sekmede değişince hiçbir şey yazılmaz ve değerler ekranda kalmaz; ilk kişi dönünce sürer.
-- [ ] Sayfa yenilenince bekleyenler ve açık kutunun metni durur; çoğaltılan sekme ikinci kez göndermez; 12 saatlik kuyruk sorulur; çıkış sormadan silmez. (Çoğaltma ve yeniden açma gerçek tarayıcıda.)
-- [ ] Süzgeçte elli satırın değeri değişince sonraki sayfada atlanan satır yoktur; yazma sürerken satırların sırası değişmez.
+- [x] Rastgele sıralarda (yazma, cevap, kaybolan cevap, kopma, 503, yenileme, sayfanın bellekten atılması, araya satır girmesi, başkasının aynı ve öteki alanı değiştirmesi) her değer **yazıldığı kayda ve sütuna** gider; hiçbir değer iki kez yazılmaz, sessizce kaybolmaz ve başkasının değerinin üstüne sorulmadan yazılmaz; son durum sahte sunucununkiyle aynıdır.
+- [x] Bağlantı yokken yazılan hücreyi başkası değiştirmişse, tablo arada yenilenmiş olsa da sorulur; kaybolan cevaptan ve açık duran kutudan sonra da.
+- [x] Yola çıkan isteğin gövdesi değişmez; sonraki değer arkasından gider. Kaybolan açma cevabından sonra numarayı değiştiren kişide kayıt bir kez açılır ve yeni numarayı taşır.
+- [x] Aynı anda en çok iki yazma gider, bir kayda bir; anahtarı değiştiren tek başına.
+- [x] §4'ün cevap tablosunun her satırı; kalıcı ret sırayı tıkamaz.
+- [x] Oturum başka sekmede değişince hiçbir şey yazılmaz ve değerler ekranda kalmaz; ilk kişi dönünce sürer.
+- [x] Sayfa yenilenince bekleyenler ve açık kutunun metni durur; çoğaltılan sekme ikinci kez göndermez; 12 saatlik kuyruk sorulur; çıkış sormadan silmez. (Çoğaltma ve yeniden yükleme Chrome'da denendi; kapatılan sekmeyi yeniden açmak ile "çıkış sormadan silmez" sorusunun kendisi 6-3c'nindir, sayısını `unsaved()` verir.)
+- [x] Süzgeçte elli satırın değeri değişince sonraki sayfada atlanan satır yoktur; yazma sürerken satırların sırası değişmez. (Saf işlevler `steady-rows.ts` içinde sınandı; `row-store.ts`'ye 6-3c bağlar.)
 
 **6-3c** (gerçek tarayıcıda)
 - [ ] §1'in tuş tablolarının her satırı; dört sütunun on satırı yalnız klavyeyle doldurulur; Enter dizinin başına döner.
@@ -509,6 +509,35 @@ Tuş gecikmesi `bench/grid/run.ts` içinde, 100.000 satır ve 93 sütunda, gerç
 - Sekme çoğaltma, kapatılan sekmeyi açma ve telefonda arka plan davranışı bilinen tarayıcı davranışına dayanır; 6-3b-2 dener.
 - Yeni satırların numara önerisi dolu numarayı bilmez, sunucu söyler.
 - Görünümde sütunu olmayan alana tablodan yazılamaz (İş 7).
+
+## 6-3b-2'nin notları (24 Aralık 2026)
+
+Kod: `apps/web/src/grid/write/`. Hiçbir ekran henüz çağırmaz.
+
+| Dosya | İçerik |
+| --- | --- |
+| `cell-spot.ts` | Hücrenin kayıttaki yeri (§7'nin `write` nesnesi), oradan okuma, isteğe yazma, adsız karşılaştırma |
+| `pending.ts`, `pending-fate.ts` | Saf: bekleyenler, göndermeden önceki karşılaştırma; cevap ya da kişinin kararı gelince ne olduğu |
+| `schedule.ts`, `fate.ts`, `known-rows.ts`, `write-state.ts` | Saf: sıradaki istek; cevap tablosu; okunan satırların birleşmesi; hepsinin durumu |
+| `write-store.ts`, `writes-seen.ts` | Tek projenin kuyruğu; tabloya ve durum satırına söylenen |
+| `keeper.ts`, `write-stores.ts` | Sekme deposu ve kilidi; kişinin bütün projeleri, sayfadan ayrılma, çıkış haberi |
+| `steady-rows.ts` | Saf: yazarken sonraki sayfa ve satırların yeri |
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Bekleyen, sütunla değil yerle tutulur** (`field`, `item`, `slot`): aynı alan iki tabloda iki ayrı sütun adı taşıyabilir.
+- **`base` görüş değişince atılmaz, yalnız gösterilmez.** Atılsaydı satır yeniden okununca başkasının değeri `base` olur ve üstüne sorulmadan yazılırdı. Ekrana giden her okunmuş değer (`forgetRead`) atılır.
+- **Dördüncü kural iki yönlüdür:** araya giren değişiklik numarada, firmada ya da aynı grup öğesindeyse de, benim yazdığım numara ya da firmaysa da sorulur. Tablo yenilenip 409 hiç gelmese de sorulur.
+- **Sonucu bilinmeyen istek** (beşinci 500) listede kendi isteğini korur; "Yeniden dene" aynı kimlikle gider. Üstüne yeni değer yazılırsa hem eski değer hem kişinin kendi değeri `base` sayılır. Sonucu bilinmeyen açma, yalnız kendi kaydına yazılanları bekletir.
+- **Bağlantı yokken tek istek dener**, ötekiler bekler. Dört denemede cevap alamayan istek sırasını başkasına verir: hiç cevap almayan bir istek kuyruğu tutmaz.
+- **Cevapta hiç geçmeyen alan boş sayılmaz** (boş alan `null` gelir): kayıt değişmiş ve hücrenin bugünkü değeri söylenmemişse yazılmaz, "Bu sütun artık yok ya da size açık değil" denir.
+- **Yarım kalan kutunun metni** (sayfa yenilenince ya da başka hücre açılınca) listeye düşer: kod `left_open`. Cümlesini 6-3c yazar.
+- **Araya giren değişiklik** iki satır olarak verilir (önce, şimdi, benim yerlerim); hangi sütunun adının söyleneceğini tablo bulur.
+- `rate_limited` 503 gibi, `request_taken` ve tanınmayan her kod "Programda bir hata oldu" gibi işlenir. Hiçbiri sessizce atılmaz.
+
+**6-3d ve 6-5 için yer.** Yeni kayıt kuyrukta vardır (`create`): yola çıkmadan yazılan ona eklenir, çıktıktan sonra yazılan arkasından güncelleme olur, reddedilirse hepsi taslağa döner. Bir yazma bir kaydın bir ya da çok hücresidir. 6-5'te bir yapıştırma, kayıt başına bir yazma ve ortak bir istek kimliği olur; karşılaştırma, çizim, liste ve depo değişmez, `write-store.ts` içindeki gönderme ile `fate.ts` rota 7'nin cevabını öğrenir.
+
+**Ekranın (6-3c) uyacağı:** kişi başına bir `writeStoresOf`, proje başına onun `of(proje)` deposu; sayfa değişince durdurulmaz. Liste istenmeden `turn()` alınır, satırlar onunla `saw` işlevine verilir. Aynı kişi yeniden girince `resume()`; başka kişi girince `stop()`; çıkışta önce `unsaved()` sorulur, sonra `signedOut()`. İstemcinin 15 saniyelik süresi 20 saniyeden önce dolar; ikisi de aynı işlenir.
 
 ## Bu karar onaylanınca güncellenecekler
 

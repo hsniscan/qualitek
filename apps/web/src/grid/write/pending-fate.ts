@@ -1,0 +1,208 @@
+import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
+import {
+  has,
+  isAt,
+  isLive,
+  isTold,
+  plainIn,
+  withCells,
+  type Pending,
+  type PendingCell,
+  type ProblemCode,
+  type Queue,
+  type ReadRow,
+  type Trouble,
+} from './pending.ts'
+
+// What becomes of the writes when one of them has its answer, or when the person decides (decision 0024,
+// section 4). Whatever was typed into the same cell after it goes on from what the answer has made true.
+
+const change = (queue: Queue, id: string, next: Partial<Pending>): Queue =>
+  queue.map((one) => (one.id === id ? { ...one, ...next } : one))
+
+/** It is on its way from now on, and stays as it is until its answer is there. */
+export const sent = (queue: Queue, id: string, request: NonNullable<Pending['request']>): Queue =>
+  change(queue, id, { phase: 'sent', request })
+
+/** The first write after `one` that has the cell; the open cell only when there is none. */
+function nextWith(queue: Queue, one: Pending, spot: CellSpot): Pending | undefined {
+  const key = spotKey(spot)
+  const after = queue.slice(queue.indexOf(one) + 1).filter((other) => has(other, one.record, key))
+  return after.find(({ phase }) => phase !== 'box') ?? after[0]
+}
+
+/** A text that is not a value, still open or not to be read, does not take the place of one. */
+const takesOver = (after: Pending | undefined, spot: CellSpot): boolean =>
+  after?.cells.some((cell) => isAt(cell, spotKey(spot)) && cell.value !== undefined) === true
+
+const withBases = (one: Pending, spot: CellSpot, bases: readonly string[]): Pending => ({
+  ...one,
+  cells: one.cells.map((cell) => (isAt(cell, spotKey(spot)) ? { ...cell, bases } : cell)),
+})
+
+/**
+ * It is written. `row`: the record as the answer has it; null when this person sees it no more. When the
+ * version is the next one, nobody was in between: what stands there now is what this write has made.
+ */
+export function confirmed(queue: Queue, one: Pending, row: ReadRow | null): Queue {
+  const before = one.request?.version ?? 0
+  const isExact = row !== null && row.version <= before + 1
+  const version = isExact ? row.version : before + 1
+  const standing = (cell: PendingCell): string =>
+    isExact && isTold(row, [cell]) ? plainIn(row, cell.spot) : plainOf(cell.value)
+  const plains = new Map(one.cells.map((cell) => [spotKey(cell.spot), standing(cell)]))
+  const rebased = one.cells.reduce<Queue>((all, { spot }) => {
+    const next = nextWith(queue, one, spot)
+    const bases = [plains.get(spotKey(spot)) ?? '']
+    return all.map((other) => (other.id === next?.id ? withBases(other, spot, bases) : other))
+  }, queue)
+  return rebased
+    .filter(({ id }) => id !== one.id)
+    .map((other) => {
+      if (other.record !== one.record) return other
+      const near = other.near.map((beside) => ({
+        ...beside,
+        plain: plains.get(spotKey(beside.spot)) ?? beside.plain,
+      }))
+      // Of a record that was opened just now: the server fills in what nobody typed.
+      const isOpened = one.kind === 'create' && other.version === null
+      const isFilled = isOpened && isExact
+      const cells = isFilled
+        ? other.cells.map((cell) =>
+            has(one, one.record, spotKey(cell.spot))
+              ? cell
+              : { ...cell, bases: [plainIn(row, cell.spot)] },
+          )
+        : other.cells
+      const isFromThen = isOpened || (other.version !== null && other.version >= before)
+      const next = isFromThen ? Math.max(other.version ?? 0, version) : other.version
+      return { ...other, near, cells, version: next }
+    })
+}
+
+/**
+ * It is not written, or nobody can say (`isUnsure`): it goes to the list, without the cells into which
+ * something else was typed since. That is compared with what stood there before this one.
+ */
+export function listed(
+  queue: Queue,
+  one: Pending,
+  trouble: Trouble,
+  { isUnsure = false }: { readonly isUnsure?: boolean } = {},
+): Queue {
+  const next = { phase: 'listed', trouble, tries: 0, faults: 0, notBefore: 0 } as const
+  const request = isUnsure ? one.request : null
+  if (one.kind === 'create') {
+    // Nobody knows whether the record is there: what was typed after it waits behind it.
+    if (isUnsure) return change(queue, one.id, next)
+    return drawnIn(change(queue, one.id, { ...next, request }), one)
+  }
+  const followed = one.cells.map((cell) => ({ cell, after: nextWith(queue, one, cell.spot) }))
+  const left = followed.filter(({ cell, after }) => !takesOver(after, cell.spot))
+  const rebased = followed.reduce<Queue>((all, { cell, after }) => {
+    const bases = isUnsure ? [plainOf(cell.value), ...cell.bases] : cell.bases
+    return all.map((other) => {
+      if (other.id !== after?.id) return other
+      const version = Math.min(other.version ?? Infinity, one.version ?? Infinity)
+      return {
+        ...withBases(other, cell.spot, bases),
+        version: Number.isFinite(version) ? version : null,
+      }
+    })
+  }, queue)
+  return rebased.flatMap((other) =>
+    other.id === one.id
+      ? withCells(
+          { ...one, ...next, request },
+          left.map(({ cell }) => cell),
+        )
+      : [other],
+  )
+}
+
+/** A record that was not opened: what was typed into it afterwards is a part of the draft again. */
+function drawnIn(queue: Queue, { id, record }: Pending): Queue {
+  const later = queue.filter((one) => one.id !== id && one.record === record && isLive(one))
+  return queue
+    .filter((one) => !later.includes(one))
+    .map((one) => {
+      if (one.id !== id) return one
+      const typed = new Map(
+        [...one.cells, ...later.flatMap(({ cells }) => cells)].map((cell) => [
+          spotKey(cell.spot),
+          { ...cell, bases: [''] },
+        ]),
+      )
+      return { ...one, cells: [...typed.values()] }
+    })
+}
+
+/** The record is gone, or closed to this person: nothing more can be written into it. */
+export function gone(queue: Queue, record: string, code: ProblemCode): Queue {
+  const ofRecord = queue.filter((one) => one.record === record && one.phase !== 'box')
+  return queue.flatMap((one, at) => {
+    if (!ofRecord.includes(one)) return [one]
+    const later = queue.slice(at + 1).filter((other) => ofRecord.includes(other))
+    const cells = one.cells.filter(({ spot }) => !later.some((other) => takesOver(other, spot)))
+    return withCells({ ...one, phase: 'listed', request: null, trouble: { code } }, cells)
+  })
+}
+
+/** The record had another version: compared again, it goes as another request. */
+export const clashed = (queue: Queue, one: Pending): Queue =>
+  change(queue, one.id, {
+    ...{ phase: 'waiting', request: null, tries: 0, faults: 0, notBefore: 0 },
+    clashes: one.clashes + 1,
+  })
+
+/** No answer, or an error of the server: the same request goes once more. */
+export const failed = (
+  queue: Queue,
+  one: Pending,
+  { isFault, notBefore }: { readonly isFault: boolean; readonly notBefore: number },
+): Queue =>
+  change(queue, one.id, {
+    tries: one.tries + 1,
+    faults: one.faults + (isFault ? 1 : 0),
+    notBefore,
+  })
+
+const isWhole = ({ cells }: Pending): boolean => cells.every(({ value }) => value !== undefined)
+
+/** "Try again" of the list. Nothing happens to one that is asked about, or whose text could not be read. */
+export function retried(queue: Queue, id: string): Queue {
+  const one = queue.find((other) => other.id === id)
+  if (one?.phase !== 'listed' || one.trouble?.asks !== undefined || !isWhole(one)) return queue
+  const phase = one.request === null ? 'waiting' : 'sent'
+  return change(queue, id, { phase, trouble: null, tries: 0, faults: 0, notBefore: 0, clashes: 0 })
+}
+
+/** "Mine is to be written": over what is shown there now, and over nothing else. */
+export function insisted(queue: Queue, id: string, row: ReadRow | null): Queue {
+  const one = queue.find((other) => other.id === id)
+  if (one?.phase !== 'listed' || one.trouble?.asks === undefined) return queue
+  const again = { ...one, phase: 'waiting', trouble: null, clashes: 0 } as const
+  // Nothing is shown there: the question comes back with what stands there.
+  const next =
+    row === null || !isTold(row, one.cells)
+      ? again
+      : {
+          ...{ ...again, version: row.version },
+          cells: one.cells.map((cell) => ({ ...cell, bases: [plainIn(row, cell.spot)] })),
+          near: one.near.map(({ spot }) => ({ spot, plain: plainIn(row, spot) })),
+        }
+  return [...queue.filter((other) => other !== one), next]
+}
+
+/** "Leave it": of a record that was not opened, all of it. */
+export function dropped(queue: Queue, id: string): Queue {
+  const one = queue.find((other) => other.id === id)
+  if (one?.phase !== 'listed') return queue
+  return queue.filter((other) =>
+    one.kind === 'create' ? other.record !== one.record : other !== one,
+  )
+}
+
+/** Of a cell: what was typed last. */
+export const lastOf = (queue: Queue, record: string, key: string): Pending | undefined =>
+  queue.findLast((one) => one.phase !== 'box' && has(one, record, key))
