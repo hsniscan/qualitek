@@ -16,22 +16,24 @@ const changesKey = ({ kind, cells }: Pending): boolean =>
   kind === 'update' && cells.some(({ spot }) => spot.key === true)
 
 export interface Traffic {
-  readonly inFlight: ReadonlySet<string>
+  /** On their way; one that was dropped meanwhile still is. */
+  readonly inFlight: readonly Pending[]
   readonly atOnce: number
   readonly now: number
 }
 
 export function nextToGo(queue: Queue, { inFlight, atOnce, now }: Traffic): Pending | undefined {
-  if (inFlight.size >= atOnce) return undefined
+  // While a number changes nothing else goes, wherever in the line it stands.
+  if (inFlight.length >= atOnce || inFlight.some(changesKey)) return undefined
   const held = new Set(queue.filter(isUnsureOpening).map(({ record }) => record))
   const line = queue.filter((one) => isLive(one) && !held.has(one.record))
   const alone = line.findIndex(changesKey)
   // What is before it goes first, and by itself it goes; nothing overtakes it.
-  if (alone === 0 && inFlight.size > 0) return undefined
+  if (alone === 0 && inFlight.length > 0) return undefined
   const upTo = alone === -1 ? line : line.slice(0, Math.max(alone, 1))
   const free = upTo.filter(
     (one, at) =>
-      !inFlight.has(one.id) &&
+      !inFlight.some(({ record }) => record === one.record) &&
       one.notBefore <= now &&
       !upTo.slice(0, at).some(({ record }) => record === one.record),
   )

@@ -8,6 +8,7 @@ import { writeMessages, type WriteMessageKey } from './messages-write.ts'
 
 /** What becomes of a request, beside what is wrong with a value. */
 export const WRITE_CODES = [
+  'left_open',
   'several_found',
   'link_mismatch',
   'key_taken',
@@ -98,6 +99,7 @@ const KEYS: Readonly<Record<RefusalCode, Key>> = {
     if (decimals === undefined) return 'fraction_does_not_end'
     return decimals === 0 ? 'no_decimals' : 'fraction_does_not_fit'
   },
+  left_open: 'left_open',
   several_found: 'several_found',
   link_mismatch: 'link_mismatch',
   key_taken: 'key_taken',

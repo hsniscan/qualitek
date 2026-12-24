@@ -8,11 +8,11 @@ import {
   withCells,
   type Pending,
   type PendingCell,
-  type ProblemCode,
   type Queue,
   type ReadRow,
   type Trouble,
 } from './pending.ts'
+import type { RefusalCode } from './refusal-text.ts'
 
 // What becomes of the writes when one of them has its answer, or when the person decides (decision 0024,
 // section 4). Whatever was typed into the same cell after it goes on from what the answer has made true.
@@ -100,9 +100,11 @@ export function listed(
   const followed = one.cells.map((cell) => ({ cell, after: nextWith(queue, one, cell.spot) }))
   const left = followed.filter(({ cell, after }) => !takesOver(after, cell.spot))
   const rebased = followed.reduce<Queue>((all, { cell, after }) => {
-    const bases = isUnsure ? [plainOf(cell.value), ...cell.bases] : cell.bases
     return all.map((other) => {
       if (other.id !== after?.id) return other
+      // An open cell shows this value: whatever is typed there now, also what was there before, is a change.
+      const isKnown = !isUnsure && other.phase !== 'box'
+      const bases = isKnown ? cell.bases : [plainOf(cell.value), ...cell.bases]
       const version = Math.min(other.version ?? Infinity, one.version ?? Infinity)
       return {
         ...withBases(other, cell.spot, bases),
@@ -137,22 +139,28 @@ function drawnIn(queue: Queue, { id, record }: Pending): Queue {
     })
 }
 
-/** The record is gone, or closed to this person: nothing more can be written into it. */
-export function gone(queue: Queue, record: string, code: ProblemCode): Queue {
-  const ofRecord = queue.filter((one) => one.record === record && one.phase !== 'box')
-  return queue.flatMap((one, at) => {
-    if (!ofRecord.includes(one)) return [one]
-    const later = queue.slice(at + 1).filter((other) => ofRecord.includes(other))
-    const cells = one.cells.filter(({ spot }) => !later.some((other) => takesOver(other, spot)))
-    return withCells({ ...one, phase: 'listed', request: null, trouble: { code } }, cells)
-  })
-}
+/** It was sent before, and what became of it then is not known: a refusal now says nothing of that. */
+export const isUnsure = ({ phase, request, tries }: Pending): boolean =>
+  request !== null && (phase === 'listed' || tries > 0)
 
-/** The record had another version: compared again, it goes as another request. */
-export const clashed = (queue: Queue, one: Pending): Queue =>
+/** The record is gone, or closed to this person: nothing more can be written into it. */
+export const gone = (queue: Queue, record: string, code: RefusalCode): Queue =>
+  queue
+    .filter((one) => one.record === record && one.phase !== 'box')
+    .reduce((all, { id }) => {
+      const one = all.find((other) => other.id === id)
+      if (one === undefined) return all
+      return listed(all, one, { code }, { isUnsure: isUnsure(one) })
+    }, queue)
+
+/**
+ * The record had another version: compared again, it goes as another request. `isTold`: with what stands
+ * there now; otherwise the server is to say it once more.
+ */
+export const clashed = (queue: Queue, one: Pending, isTold: boolean): Queue =>
   change(queue, one.id, {
     ...{ phase: 'waiting', request: null, tries: 0, faults: 0, notBefore: 0 },
-    clashes: one.clashes + 1,
+    clashes: one.clashes + (isTold ? 1 : 0),
   })
 
 /** No answer, or an error of the server: the same request goes once more. */
@@ -169,19 +177,29 @@ export const failed = (
 
 const isWhole = ({ cells }: Pending): boolean => cells.every(({ value }) => value !== undefined)
 
-/** "Try again" of the list. Nothing happens to one that is asked about, or whose text could not be read. */
-export function retried(queue: Queue, id: string): Queue {
+/**
+ * "Try again" of the list: as if it was typed now, behind all the others; what waits for a record to be
+ * opened stays behind it. Nothing happens to one that is asked about, or whose text could not be read.
+ */
+export function retried(queue: Queue, id: string, now: number): Queue {
   const one = queue.find((other) => other.id === id)
   if (one?.phase !== 'listed' || one.trouble?.asks !== undefined || !isWhole(one)) return queue
-  const phase = one.request === null ? 'waiting' : 'sent'
-  return change(queue, id, { phase, trouble: null, tries: 0, faults: 0, notBefore: 0, clashes: 0 })
+  const again =
+    one.request === null
+      ? ({ phase: 'waiting', tries: 0 } as const)
+      : ({ phase: 'sent', tries: 1 } as const)
+  const next = { ...one, ...again, at: now, trouble: null, faults: 0, notBefore: 0, clashes: 0 }
+  const isBehind = (other: Pending): boolean =>
+    one.kind === 'create' && other !== one && other.record === one.record
+  const before = queue.filter((other) => other !== one && !isBehind(other))
+  return [...before, next, ...queue.filter(isBehind)]
 }
 
 /** "Mine is to be written": over what is shown there now, and over nothing else. */
-export function insisted(queue: Queue, id: string, row: ReadRow | null): Queue {
+export function insisted(queue: Queue, id: string, row: ReadRow | null, now: number): Queue {
   const one = queue.find((other) => other.id === id)
   if (one?.phase !== 'listed' || one.trouble?.asks === undefined) return queue
-  const again = { ...one, phase: 'waiting', trouble: null, clashes: 0 } as const
+  const again = { ...one, at: now, phase: 'waiting', trouble: null, clashes: 0 } as const
   // Nothing is shown there: the question comes back with what stands there.
   const next =
     row === null || !isTold(row, one.cells)

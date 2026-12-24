@@ -20,11 +20,14 @@ import {
   type TypedAt,
 } from './pending.ts'
 import { AT_ONCE, nextToGo } from './schedule.ts'
+import { asNewest, knownIn } from './known-rows.ts'
 import {
   answered,
+  forgotten,
   isLeftOver,
   NOTHING,
   read,
+  unpaused,
   type WriteState,
   type WriteView,
 } from './write-state.ts'
@@ -108,13 +111,16 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   /** Until it is known what this tab had kept, nothing goes and nothing is kept over it. */
   let isReady = false
   let isStopped = false
+  /** All of it was left before it was known what was kept. */
+  let isLeft = false
   let turn = 0
-  let inFlight: ReadonlySet<string> = new Set()
+  let inFlight: readonly Pending[] = []
+  let pumpedAt = 0
   let cancelWake = (): void => undefined
   const listeners = new Set<() => void>()
 
   const keep = (): void => {
-    if (isReady && !isStopped) keeper.save(state.queue, state.views)
+    if (isReady) keeper.save(state.queue, state.views)
   }
   function change(next: WriteState): void {
     const isKept = next.queue === state.queue && next.views === state.views
@@ -135,16 +141,19 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     return turn
   }
 
+  const withView = (view: WriteView): WriteState =>
+    state.views.get(view.id) === view
+      ? state
+      : { ...state, views: new Map([...state.views, [view.id, view]]) }
+
   /** The table and the row the person looks at. */
   function lookAt({ view, record, row }: CellAt): ReadRow | null {
-    const views = new Map([...state.views, [view.id, view]])
-    const next = { ...state, views }
+    const next = withView(view)
     state = row === undefined ? next : read(next, { ...row, view: view.id }, 0)
     return rowIn(record, view.id)
   }
   function rowIn(record: string, view: string): ReadRow | null {
-    const known = state.rows.get(record)
-    return known?.view === view ? known : null
+    return knownIn(state.rows, record, view) ?? null
   }
   const typedAt = ({ record, spot, view }: CellAt): TypedAt => ({
     ...{ record, spot, view: view.id, spots: view.spots },
@@ -159,6 +168,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   function pump(): void {
     if (!isReady || isStopped || state.halted !== null) return
     const now = clock.now()
+    // The clock of the computer was set back: what is to wait until then would wait for hours.
+    if (now < pumpedAt) state = unpaused(state)
+    pumpedAt = now
     if (isLeftOver(state, now)) {
       change({ ...state, halted: 'left_over' })
       return
@@ -182,7 +194,6 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   function take(one: Pending): void {
     const mine = nextTurn()
     if (one.phase === 'sent') {
-      inFlight = new Set([...inFlight, one.id])
       void send(one, mine)
       return
     }
@@ -202,9 +213,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }
     // Kept as sent before it is: a page that is loaded again sends the same request, not a second one.
     const request = { id: newId(), version: decision.version }
-    inFlight = new Set([...inFlight, one.id])
+    const going: Pending = { ...one, phase: 'sent', request }
+    // In flight first: a listener that writes is not to send anything twice.
+    inFlight = [...inFlight, going]
     change({ ...state, queue: sent(state.queue, one.id, request) })
-    void send({ ...one, phase: 'sent', request }, mine)
+    void send(going, mine)
   }
 
   async function ask({
@@ -246,26 +259,31 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   }
 
   async function send(one: Pending, mine: number): Promise<void> {
+    inFlight = [...inFlight.filter(({ id }) => id !== one.id), one]
     const result = await answerTo(one)
-    inFlight = new Set([...inFlight].filter((id) => id !== one.id))
-    // Left meanwhile, with all the others.
+    inFlight = inFlight.filter(({ id }) => id !== one.id)
+    if (isStopped) return
+    // Not there: left meanwhile, with all the others. What was typed since has waited for the way.
     const now = state.queue.find(({ id }) => id === one.id)
-    if (isStopped || now === undefined) return
-    const end = nextTurn()
-    change(answered(state, now, fateOf(result), { now: clock.now(), turn: mine, end }))
+    if (now !== undefined) {
+      const at = { now: clock.now(), turn: mine, end: nextTurn() }
+      change(answered(state, now, fateOf(result), at))
+    }
     pump()
   }
 
   const begin = (kept: Kept): void => {
+    const { queue, views, unreadable: broken } = isLeft ? NOTHING_KEPT : kept
     isReady = true
-    unreadable = kept.unreadable
+    unreadable = broken
     // What was typed since the page is there came after it.
     change({
       ...state,
-      queue: [...kept.queue, ...state.queue],
-      views: new Map([...kept.views, ...state.views]),
+      queue: [...queue, ...state.queue],
+      views: new Map([...views, ...state.views]),
     })
-    pump()
+    if (isStopped) keeper.close()
+    else pump()
   }
   void keeper
     .open()
@@ -282,9 +300,17 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     seen: () => snapshot,
     turn: nextTurn,
     saw: (view, rows, asked) => {
-      const known = rows.filter(({ id }) => state.rows.has(id))
+      if (asked < state.forgottenAt) return
+      const ids = new Set([
+        ...[...state.rows.values()].map(({ id }) => id),
+        ...state.queue.map(({ record }) => record),
+      ])
+      const known = rows.filter(({ id }) => ids.has(id))
       if (known.length === 0) return
-      change(known.reduce((all, row) => read(all, { ...row, view: view.id }, asked), state))
+      const next = withView(view)
+      const told = (all: WriteState, row: SeenRow): WriteState =>
+        read(all, asNewest(all.rows, { ...row, view: view.id }, all.views), asked)
+      change(known.reduce(told, next))
     },
     changedSince: (since) =>
       new Set([
@@ -312,29 +338,29 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       typed(put(state.queue, typedAt(at), { text }, row, { ...fresh(), trouble }))
     },
     create: ({ view, record }, cells) => {
-      state = { ...state, views: new Map([...state.views, [view.id, view]]) }
+      state = withView(view)
       typed(opening(state.queue, { record, view: view.id }, cells, fresh()))
     },
     retry: (id) => {
-      typed(retried(state.queue, id))
+      typed(retried(state.queue, id, clock.now()))
     },
     insist: (id) => {
       const one = state.queue.find((other) => other.id === id)
-      typed(insisted(state.queue, id, one === undefined ? null : rowIn(one.record, one.view)))
+      const row = one === undefined ? null : rowIn(one.record, one.view)
+      typed(insisted(state.queue, id, row, clock.now()))
     },
     drop: (id) => {
       typed(dropped(state.queue, id))
     },
     forgetRead: () => {
-      change({ ...state, rows: new Map(), meanwhile: new Map() })
+      change(forgotten(state, nextTurn()))
     },
     dismiss: (record) => {
       const left = [...state.meanwhile].filter(([id]) => id !== record)
       change({ ...state, meanwhile: new Map(left) })
     },
     wake: () => {
-      const queue = state.queue.map((one) => ({ ...one, notBefore: 0 }))
-      change({ ...state, queue, restUntil: 0 })
+      change(unpaused(state))
       pump()
     },
     resume: () => {
@@ -346,14 +372,17 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     },
     flush: keep,
     dropAll: () => {
-      change({ ...NOTHING, saved: state.saved, savedAt: state.savedAt })
+      isLeft = !isReady
+      const { saved, savedAt, forgottenAt } = state
+      change({ ...NOTHING, saved, savedAt, forgottenAt })
       keeper.forget()
     },
     stop: () => {
       keep()
       isStopped = true
       cancelWake()
-      keeper.close()
+      // Not before what was typed is kept too, behind what is still being read.
+      if (isReady) keeper.close()
     },
   }
 }

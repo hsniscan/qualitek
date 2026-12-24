@@ -1,0 +1,256 @@
+import { describe, expect, it } from 'vitest'
+import { firstOf, held, problemsOf, stored, type Answer } from './test-held.ts'
+import { failure, OTHER_VIEW, rowOfFields, settled, SPOTS, storeOn, VIEW } from './test-writes.ts'
+
+// A record that is in two tables, and rights that change (decision 0024, section 4). Every table has its
+// own row of the record: it was read at another time and has other columns.
+
+describe('the same record in another table', () => {
+  /** Written in the first table; the other one was read before the answer came. */
+  const inBoth = async (
+    fields: Parameters<typeof held>[0] = {},
+  ): Promise<Awaited<ReturnType<typeof held>>> => {
+    const all = await held({ size: 'A', ...fields })
+    all.write('r1', 'day', 'D2')
+    all.store.saw(OTHER_VIEW, all.server.rows(OTHER_VIEW), all.store.turn())
+    return all
+  }
+
+  it('a cell is emptied there, and what was typed goes without a question', async () => {
+    for (const value of [null, 'B']) {
+      const { store, server, last } = await inBoth()
+      await last().answer()
+      const row = rowOfFields('r1', 1, { no: 'r1', size: 'A' }, OTHER_VIEW)
+      store.write(
+        { view: OTHER_VIEW, record: 'r1', spot: SPOTS.size, row },
+        { text: value ?? '', value },
+      )
+      expect(last()).toMatchObject({ changes: { size: value }, columns: OTHER_VIEW.columns })
+      await last().answer()
+      expect(problemsOf(store)).toEqual([])
+      expect(stored(server, 'r1', 'size')).toBe(value)
+    }
+  })
+
+  it('what somebody else has done to the cell, or beside it, is asked about there too', async () => {
+    const { store, server, write, last, at } = await inBoth({ heat: 'H0' })
+    await last().answer()
+    const [size, heat] = [at('r1', 'size', OTHER_VIEW), at('r1', 'heat')]
+    server.byOther('r1', { size: null })
+    store.write(size, { text: 'B', value: 'B' })
+    await last().answer()
+    expect(problemsOf(store)).toEqual([['r1', 'cell', 'B']])
+    expect(stored(server, 'r1', 'size')).toBeNull()
+    store.drop(firstOf(store))
+    server.byOther('r1', { material: 'M2' })
+    store.write(heat, { text: 'H1', value: 'H1' })
+    await last().answer()
+    expect(problemsOf(store)).toEqual([['r1', 'beside', 'H1']])
+    write('r2', 'day', 'D')
+    await last().answer()
+    expect(stored(server, 'r1', 'heat')).toBe('H0')
+  })
+
+  it('a question of the first table is answered while the person is in the other one', async () => {
+    const { store, server, last, at } = await held({ size: 'A' })
+    const before = at('r1', 'size')
+    server.byOther('r1', { size: 'X' })
+    store.write(before, { text: 'B', value: 'B' })
+    await last().answer()
+    store.saw(OTHER_VIEW, server.rows(OTHER_VIEW), store.turn())
+    expect(problemsOf(store)).toEqual([['r1', 'cell', 'B']])
+    store.insist(firstOf(store))
+    await last().answer()
+    expect(problemsOf(store)).toEqual([])
+    expect(stored(server, 'r1', 'size')).toBe('B')
+  })
+
+  it('what was written in one stands in the other, whenever that was read', async () => {
+    const old = rowOfFields('r1', 1, { no: 'r1', size: 'A' }, OTHER_VIEW)
+    for (const isLate of [false, true]) {
+      const { store, server, write, last } = await held({ size: 'A' })
+      const [rows, turn] = [server.rows(OTHER_VIEW), store.turn()]
+      if (!isLate) {
+        write('r1', 'size', 'B')
+        store.saw(OTHER_VIEW, rows, turn)
+        await last().answer()
+      } else {
+        write('r1', 'size', 'B')
+        await last().answer()
+        store.saw(OTHER_VIEW, rows, turn)
+      }
+      expect(store.seen().rowOf(old, OTHER_VIEW.id).values['size'], String(isLate)).toBe('B')
+      // and a field that the table does not have is not told to it
+      expect(store.seen().rowOf(old, OTHER_VIEW.id).values).not.toHaveProperty('day')
+      // the old value is a new one now: it is not "as it was"
+      store.write(
+        { view: OTHER_VIEW, record: 'r1', spot: SPOTS.size, row: old },
+        { text: 'A', value: 'A' },
+      )
+      await last().answer()
+      if (isLate) await last().answer()
+      expect(stored(server, 'r1', 'size')).toBe('A')
+      expect(problemsOf(store)).toEqual([])
+    }
+  })
+
+  it('nobody else was between: the number is not asked about because of the own write', async () => {
+    const { store, server, last, at } = await inBoth()
+    const row = at('r1', 'no', OTHER_VIEW)
+    await last().answer()
+    store.write(row, { text: 'N9', value: 'N9' })
+    expect(last()).toMatchObject({ version: 2, changes: { no: 'N9' } })
+    await last().answer()
+    expect(problemsOf(store)).toEqual([])
+    expect(stored(server, 'r1', 'no')).toBe('N9')
+  })
+
+  it('somebody else was between, in a field this table does not have: the number is asked about', async () => {
+    const { store, server, last, at } = await inBoth()
+    const row = at('r1', 'no', OTHER_VIEW)
+    server.byOther('r1', { material: 'M' })
+    await last().answer()
+    await last().answer()
+    store.write(row, { text: 'N9', value: 'N9' })
+    await last().answer()
+    expect(problemsOf(store)).toEqual([['r1', 'beside', 'N9']])
+    expect(stored(server, 'r1', 'no')).toBe('r1')
+  })
+
+  it('what waits since the page was loaded again is known in every table that is read', async () => {
+    const all = await held({ size: 'A' })
+    all.write('r1', 'size', 'B')
+    all.locks.releaseAll()
+    const store = storeOn(all)
+    await settled()
+    store.saw(OTHER_VIEW, all.server.rows(OTHER_VIEW), store.turn())
+    await all.last().answer()
+    const old = rowOfFields('r1', 1, { no: 'r1', size: 'A' }, OTHER_VIEW)
+    expect(store.seen().rowOf(old, OTHER_VIEW.id).values['size']).toBe('B')
+  })
+
+  it('what is compared is what this table showed, not what is known of another one', async () => {
+    const { store, write, last, server } = await held({ size: 'A' })
+    write('r1', 'day', 'D1')
+    server.byOther('r1', { size: 'X' })
+    await last().answer()
+    // here the old value was still on the screen
+    const row = rowOfFields('r1', 1, { no: 'r1', size: 'A' }, OTHER_VIEW)
+    store.write(
+      { view: OTHER_VIEW, record: 'r1', spot: SPOTS.size, row },
+      { text: 'B', value: 'B' },
+    )
+    await last().answer()
+    await last().answer()
+    expect(problemsOf(store)).toEqual([['r1', 'cell', 'B']])
+    expect(stored(server, 'r1', 'size')).toBe('X')
+  })
+
+  it('a row the table still has from before does not undo what was read later', async () => {
+    const { store, write, last, at } = await held()
+    write('r1', 'day', 'D1')
+    await last().answer()
+    const row = (size: string): ReturnType<typeof rowOfFields> =>
+      rowOfFields('r1', 2, { no: 'r1', day: 'D1', size })
+    store.saw(VIEW, [row('later')], store.turn())
+    store.open({ ...at('r1', 'heat'), row: row('from the list') })
+    expect(store.seen().rowOf(row('from the list'), VIEW.id).values['size']).toBe('later')
+  })
+})
+
+describe('the rights changed', () => {
+  // the day is closed now, and the size
+  const open = { columns: ['no', 'one.heat', 'one.material'] }
+  const rowNow = rowOfFields('r1', 1, { no: 'r1' }, open)
+
+  it('names that were read before are gone; the text that was typed stays', async () => {
+    const recordRefusal = { holder: { id: 'r9', key: 'Number of a record' } }
+    for (const isLate of [false, true]) {
+      const { store, at, calls } = await held()
+      store.write(at('r1', 'size'), { text: 'k', value: 'id-1', shown: 'Name of a record' })
+      if (isLate) store.forgetRead()
+      await calls[0]?.answer(failure('key_taken', { recordRefusal }))
+      if (!isLate) store.forgetRead()
+      const [problem] = store.seen().problems
+      expect(problem).toMatchObject({ trouble: { code: 'key_taken' }, cells: [{ text: 'k' }] })
+      expect(JSON.stringify(problem)).not.toMatch(/Name|Number/)
+    }
+  })
+
+  it('warnings and what others did are gone too', async () => {
+    const { store, write, last, server, calls } = await held()
+    const warnings = [{ id: 'r', code: 'odd', path: 'day' }]
+    const wrote = (id: string): Answer => ({
+      ok: true,
+      data: { operationId: 'o', record: rowOfFields(id, 2, { no: id }) as never, warnings },
+    })
+    write('r1', 'day', 'D1')
+    server.byOther('r1', { size: 'X' })
+    await last().answer()
+    await last().answer()
+    write('r2', 'day', 'D2')
+    await last().answer(wrote('r2'))
+    expect([store.seen().meanwhile.size, store.seen().warnings.size]).toEqual([1, 2])
+    write('r3', 'day', 'D3')
+    store.forgetRead()
+    await calls.at(-1)?.answer(wrote('r3'))
+    expect([store.seen().meanwhile.size, store.seen().warnings.size]).toEqual([0, 0])
+  })
+
+  it('an answer and a list that were asked for before bring nothing back', async () => {
+    const { store, write, last, server, at } = await held({ size: 'secret' })
+    write('r1', 'day', 'secret too')
+    const [rows, turn] = [server.rows(), store.turn()]
+    store.forgetRead()
+    // the table was read again, and something is typed into it
+    store.open({ ...at('r1', 'heat'), row: rowNow })
+    store.saw(VIEW, rows, turn)
+    await last().answer()
+    expect(store.seen().unsaved).toBe(0)
+    expect(JSON.stringify(store.seen().rowOf(rowNow, VIEW.id))).not.toContain('secret')
+    expect(store.seen().saved).toHaveLength(1)
+  })
+
+  it('but what the person wrote themselves does not look lost in a list from before it was written', async () => {
+    const { store, write, last, server } = await held({ size: 'secret' })
+    write('r1', 'heat', 'H1')
+    store.forgetRead()
+    server.closed.add('size')
+    const [rows, turn] = [server.rows(), store.turn()]
+    await last().answer()
+    store.saw(OTHER_VIEW, server.rows(OTHER_VIEW), store.turn())
+    store.saw(VIEW, rows, turn)
+    for (const view of [VIEW, OTHER_VIEW]) {
+      const { values } = store.seen().rowOf(rowOfFields('r1', 1, {}, { columns: [] }), view.id)
+      expect(values, view.id).toMatchObject({ sides: { one: { heat: 'H1' } } })
+      expect(values).not.toHaveProperty('size')
+    }
+  })
+
+  it('nor does a conflict; the server is asked once more, and it counts for nothing', async () => {
+    const { store, write, last, server, calls } = await held({ size: 'secret' })
+    write('r1', 'day', 'D1')
+    server.byOther('r1', { size: 'secret 2' })
+    store.forgetRead()
+    await last().answer()
+    expect(JSON.stringify(store.seen().rowOf(rowNow, VIEW.id))).not.toContain('secret')
+    expect(calls).toHaveLength(2)
+    await last().answer()
+    server.byOther('r1', { size: 'secret 3' })
+    expect(problemsOf(store)).toEqual([])
+    await last().answer()
+    expect(problemsOf(store)).toEqual([['r1', 'again', 'D1']])
+  })
+
+  it('what waits is still compared with what the person saw, and goes when that is there', async () => {
+    const { store, write, calls, server } = await held({ day: 'D0' })
+    write('r1', 'day', 'D1')
+    write('r2', 'day', 'D2')
+    write('r3', 'day', 'D3')
+    store.forgetRead()
+    await calls[0]?.answer()
+    await calls[2]?.answer()
+    expect(problemsOf(store)).toEqual([])
+    expect(stored(server, 'r3', 'day')).toBe('D3')
+  })
+})

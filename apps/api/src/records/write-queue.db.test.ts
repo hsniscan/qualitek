@@ -158,19 +158,23 @@ describe('two people in one weld', () => {
     const then = await read(id)
     const [mine, theirs] = [typing(one, () => then), typing(two, () => then)]
     const ROUNDS = 8
+    // Twice in a row overtaken: asked, and they say that theirs goes
+    const bothSaved = (): Promise<void> =>
+      vi.waitFor(
+        () => {
+          for (const store of [one, two]) for (const p of store.seen().problems) store.insist(p.id)
+          expect([one.seen().unsaved, two.seen().unsaved]).toEqual([0, 0])
+        },
+        { timeout: 20_000, interval: 10 },
+      )
     for (let i = 1; i <= ROUNDS; i += 1) {
       mine('size', i + 1)
       theirs('date', `2026-12-0${String(i)}`)
       await new Promise((next) => setTimeout(next, i % 3 === 0 ? 40 : 5))
+      // While an answer is awaited the last value alone waits: halfway everything has arrived once.
+      if (i === ROUNDS / 2) await bothSaved()
     }
-    // Twice in a row overtaken: asked, and they say that theirs goes
-    await vi.waitFor(
-      () => {
-        for (const store of [one, two]) for (const p of store.seen().problems) store.insist(p.id)
-        expect([one.seen().unsaved, two.seen().unsaved]).toEqual([0, 0])
-      },
-      { timeout: 20_000, interval: 10 },
-    )
+    await bothSaved()
     expect((await read(id)).values).toMatchObject({
       ...{ size_inch: ROUNDS + 1, weld_date: `2026-12-0${String(ROUNDS)}` },
     })

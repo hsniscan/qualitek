@@ -26,24 +26,28 @@ export interface PendingCell {
   readonly shown?: string
   /**
    * What stood there when the person began to type, the first of them; any other is a value of their own
-   * of which nobody knows whether it was written.
+   * of which nobody knows whether it was written. With several nobody knows what stands there now either.
    */
   readonly bases: readonly string[]
 }
-
-export type ProblemCode = RefusalCode | 'left_open'
 
 /** Why the person is asked: the cell was changed, or what belongs to it, or the record once more. */
 export type Asks = 'cell' | 'beside' | 'again'
 
 export interface Trouble {
-  readonly code: ProblemCode
+  readonly code: RefusalCode
   /** Somebody else was faster: theirs or mine? */
   readonly asks?: Asks
   /** What is wrong with which field, of a write with several. */
   readonly fields?: readonly RecordFieldError[]
   /** key_taken: who has the number, when this person sees it. */
   readonly holder?: { readonly id: string; readonly key: string | null }
+}
+
+interface TroubleParts {
+  readonly code: RefusalCode
+  readonly asks?: Asks | undefined
+  readonly fields?: readonly RecordFieldError[] | undefined
 }
 
 export interface Pending {
@@ -74,6 +78,23 @@ export interface Pending {
   readonly isTouched?: true
 }
 export type Queue = readonly Pending[]
+
+/** Without what linked records, people and parties are called: only what was typed, and ids. */
+export const withoutNames = (one: Pending): Pending => ({
+  ...one,
+  cells: one.cells.map(({ spot, text, value, bases }) => ({
+    ...{ spot, text, bases },
+    ...(value === undefined ? {} : { value }),
+  })),
+  trouble: one.trouble === null ? null : withoutHolder(one.trouble),
+})
+
+/** Who has the number is a name too. */
+export const withoutHolder = ({ code, asks, fields }: TroubleParts): Trouble => ({
+  code,
+  ...(asks === undefined ? {} : { asks }),
+  ...(fields === undefined ? {} : { fields }),
+})
 
 /** A record as it was last read in a table. */
 export interface ReadRow {
@@ -127,17 +148,23 @@ function baseOf(queue: Queue, at: TypedAt, row: ReadRow | null): Base {
       : spots
           .filter((one) => spotKey(one) !== key && (isBeside(spot, one) || isWeighty(one)))
           .map((one) => ({ spot: one, plain: plainIn(row, one) }))
-  // What was refused is not there: the cell has what it had before.
-  const before = queue.findLast(
-    (one) => (isAhead(one) || one.request !== null) && has(one, record, key),
-  )
-  const mine = before?.cells.find((cell) => isAt(cell, key))
-  if (before !== undefined && mine !== undefined) {
-    if (isAhead(before)) return { near, version: before.version, bases: [plainOf(mine.value)] }
-    const bases = [present, plainOf(mine.value), ...mine.bases]
-    return { near, version: row?.version ?? before.version, bases }
-  }
-  return { near, version: row?.version ?? null, bases: [present] }
+  const before = queue.findLast((one) => has(one, record, key) && standsIn(one, key).length > 0)
+  if (before === undefined) return { near, version: row?.version ?? null, bases: [present] }
+  const stands = standsIn(before, key)
+  if (isAhead(before)) return { near, version: before.version, bases: stands }
+  return { near, version: row?.version ?? before.version, bases: [present, ...stands] }
+}
+
+/**
+ * What this write says of what stands in the cell. Of one on its way: its own value. Of a listed one: all
+ * that may stand there when nobody knows; nothing when it was refused, for then what was read stands there.
+ */
+function standsIn(one: Pending, key: string): readonly string[] {
+  const cell = one.cells.find((other) => isAt(other, key))
+  if (cell === undefined) return []
+  if (isAhead(one)) return [plainOf(cell.value)]
+  if (one.request !== null) return [plainOf(cell.value), ...cell.bases]
+  return cell.bases.length > 1 ? cell.bases : []
 }
 
 export interface NewWrite {
@@ -248,9 +275,9 @@ export function put(
   if (trouble === null) {
     if (last?.phase === 'waiting' && last.cells.length === 1)
       return rest.map((one) => (one === last ? replaced(one, cell, now) : one))
-    const mine = last?.cells.find((one) => isAt(one, key))
-    const stands = mine === undefined ? bases[0] : plainOf(mine.value)
-    if (stands === plainOf(typed.value)) return rest
+    // Nothing was changed. When nobody knows what stands there it is sent all the same.
+    const stands = last === undefined ? bases : isLive(last) ? standsIn(last, key) : []
+    if (stands.length === 1 && stands[0] === plainOf(typed.value)) return rest
   }
   return [
     ...rest,
@@ -299,7 +326,11 @@ export function decide(one: Pending, row: ReadRow | null): Decision {
   if (!isKnown) return compared
   if (!isTold(row, cells)) return clashes === 0 ? compared : { is: 'closed' }
   const isMine = (cell: PendingCell): boolean => plainIn(row, cell.spot) === plainOf(cell.value)
-  if (cells.every(isMine)) return { is: 'drop' }
+  // As it was before, or as the server has just said it is. What was read earlier does not say that much:
+  // the server may have another value since, or one of this person's own of which nobody knows.
+  const isAsBefore = ({ bases, value }: PendingCell): boolean =>
+    bases.length === 1 && bases[0] === plainOf(value)
+  if (cells.every(isMine) && (clashes > 0 || cells.every(isAsBefore))) return { is: 'drop' }
   if (!cells.every((cell) => isMine(cell) || cell.bases.includes(plainIn(row, cell.spot))))
     return { is: 'ask', asks: 'cell' }
   if (clashes > 1) return { is: 'ask', asks: 'again' }

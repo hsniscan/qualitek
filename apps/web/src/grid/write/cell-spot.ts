@@ -53,6 +53,33 @@ export function valueAt(values: Values, { field, item, slot }: CellSpot): unknow
   }
 }
 
+/** The values with `value` in the spot, as `valueAt` gave it of another answer. */
+export function withValueAt(
+  values: Values,
+  { field, item, slot }: CellSpot,
+  value: unknown,
+): Values {
+  if (item !== undefined) {
+    const [group, name] = inGroup(field)
+    const items = own(values, group) as object
+    const inside = { ...(own(items, item) as object), [name]: value }
+    return { ...values, [group]: { ...items, [item]: inside } }
+  }
+  if (slot === undefined) return { ...values, [field]: value }
+  const whole = own(values, field)
+  const others = (name: string, isOther: (one: unknown) => boolean): readonly unknown[] => {
+    const all = own(whole, name)
+    return Array.isArray(all) ? all.filter(isOther) : []
+  }
+  const items = [
+    ...others('items', (one) => own(one, 'slot') !== slot),
+    ...(own(value, 'items') as readonly unknown[]),
+  ].toSorted((a, b) => Number(own(a, 'slot')) - Number(own(b, 'slot')))
+  const isHidden = own(value, 'hasHidden') === true
+  const hiddenSlots = [...others('hiddenSlots', (one) => one !== slot), ...(isHidden ? [slot] : [])]
+  return { ...values, [field]: { ...(whole as object), items, hiddenSlots } }
+}
+
 const EMPTY = ''
 const HIDDEN = 'hidden'
 

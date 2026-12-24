@@ -1,7 +1,7 @@
 import { FIELD_CODES } from '@qualitek/engine/records'
 import { z } from 'zod/mini'
 import { READER_CODES } from './cell-rule.ts'
-import { asLeftOpen, type Pending, type Queue, type Trouble } from './pending.ts'
+import { asLeftOpen, withoutHolder, withoutNames, type Pending, type Queue } from './pending.ts'
 import { WRITE_CODES } from './refusal-text.ts'
 import type { WriteView } from './write-state.ts'
 
@@ -52,7 +52,7 @@ const value = z.nullable(
     z.object({ from: z.number(), to: z.number() }),
   ]),
 )
-const PROBLEM_CODES = [...FIELD_CODES, ...READER_CODES, ...WRITE_CODES, 'left_open'] as const
+const PROBLEM_CODES = [...FIELD_CODES, ...READER_CODES, ...WRITE_CODES] as const
 const trouble = z.object({
   code: z.enum(PROBLEM_CODES),
   asks: z.optional(z.enum(['cell', 'beside', 'again'])),
@@ -107,10 +107,8 @@ const kept = z.object({
 
 /** Only what may stay at this computer: no names, and nothing that is true of this moment only. */
 const forStorage = (one: Pending): object => ({
-  ...one,
+  ...withoutNames(one),
   ...{ tries: undefined, faults: undefined, notBefore: undefined },
-  cells: one.cells.map((cell) => ({ ...cell, shown: undefined })),
-  trouble: one.trouble === null ? null : { ...one.trouble, holder: undefined },
 })
 
 /** What was sent and what waits goes on; the cell that was open is listed with its text. */
@@ -119,23 +117,18 @@ function fromStorage(raw: unknown): readonly Pending[] | null {
   if (!read.success) return null
   const { isTouched, trouble: said, cells, ...one } = read.data
   const next = {
-    ...{ ...one, tries: 0, faults: 0, notBefore: 0 },
+    // It was sent, and the page went before the answer.
+    ...{ ...one, tries: one.phase === 'sent' ? 1 : 0, faults: 0, notBefore: 0 },
     cells: cells.map(({ value: typed, ...cell }) =>
       typed === undefined ? cell : { ...cell, value: typed },
     ),
-    trouble: said === null ? null : withoutUndefined(said),
+    trouble: said === null ? null : withoutHolder(said),
   }
   if (one.phase === 'box' && isTouched !== true) return []
   // A cell without a value is never sent: it would be emptied.
   const isOpen = one.phase !== 'listed' && cells.some((cell) => cell.value === undefined)
   return [isOpen ? asLeftOpen(next) : next]
 }
-
-const withoutUndefined = ({ code, asks, fields }: z.infer<typeof trouble>): Trouble => ({
-  code,
-  ...(asks === undefined ? {} : { asks }),
-  ...(fields === undefined ? {} : { fields }),
-})
 
 export const NOTHING_KEPT: Kept = { queue: [], views: new Map(), unreadable: 0 }
 
@@ -258,9 +251,8 @@ export function createKeeper(
   }
 }
 
-/** All that this person has kept in this tab, of every project. */
-export function forgetPerson(storage: Storage, person: string): void {
+/** All that is kept in this tab, of every project and of everybody: the next person at it is another one. */
+export function forgetKept(storage: Storage): void {
   const names = Array.from({ length: storage.length }, (_, at) => storage.key(at))
-  for (const name of names)
-    if (name?.startsWith(`${PREFIX}${person}:`) === true) storage.removeItem(name)
+  for (const name of names) if (name?.startsWith(PREFIX) === true) storage.removeItem(name)
 }

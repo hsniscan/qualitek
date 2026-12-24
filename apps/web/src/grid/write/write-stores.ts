@@ -1,5 +1,5 @@
 import type { RecordsClient } from '../../api/records-client.ts'
-import { createKeeper, forgetPerson, type TabParts } from './keeper.ts'
+import { createKeeper, forgetKept, type TabParts } from './keeper.ts'
 import { createWriteStore, type Clock, type WriteStore } from './write-store.ts'
 
 // The writes of one person in this tab, one store for each project (decision 0024, section 4): a person
@@ -26,7 +26,10 @@ export interface WriteStores {
   readonly of: (project: string) => WriteStore
   /** Cells that signing out, or closing the tab, would lose: the person is asked first. */
   readonly unsaved: () => number
-  /** They signed out, here: what they typed is left in no tab. */
+  /**
+   * They signed out, here: what they typed is left in no tab, and in this one nothing of anybody: the
+   * computer may be one that several people use.
+   */
   readonly signedOut: () => void
   /** Somebody else is signed in, or nobody: what waits stays kept for the person it is of. */
   readonly stop: () => void
@@ -64,7 +67,7 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
     })
     stop()
     try {
-      if (tab.storage !== undefined) forgetPerson(tab.storage, person)
+      if (tab.storage !== undefined) forgetKept(tab.storage)
     } catch {
       // A browser that keeps nothing has nothing to forget.
     }

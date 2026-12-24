@@ -1,9 +1,17 @@
 import type { ReadRecord } from '../../api/records-client.ts'
 import { plainOf, type CellSpot } from './cell-spot.ts'
 import type { Fate, HaltCode } from './fate.ts'
-import { meanwhile, withRow, type KnownRows, type Meanwhile } from './known-rows.ts'
-import { clashed, confirmed, failed, gone, listed } from './pending-fate.ts'
-import { isLive, plainIn, type Pending, type Queue, type ReadRow } from './pending.ts'
+import {
+  inTables,
+  knownIn,
+  meanwhile,
+  withOwn,
+  withRow,
+  type KnownRows,
+  type Meanwhile,
+} from './known-rows.ts'
+import { clashed, confirmed, failed, gone, isUnsure, listed } from './pending-fate.ts'
+import { isLive, plainIn, withoutNames, type Pending, type Queue, type ReadRow } from './pending.ts'
 import { pauseAfter } from './schedule.ts'
 
 // All that the store of the writes knows, and what an answer changes in it (decision 0024, section 4).
@@ -50,12 +58,16 @@ export interface WriteState {
   readonly halted: HaltCode | 'left_over' | null
   /** Requests in a row that had no answer. */
   readonly silent: number
+  /** Nothing goes before: the server said so, or there is no connection. */
   readonly restUntil: number
+  /** When the rights changed, counted with the questions of the lists: what was asked before is not shown. */
+  readonly forgottenAt: number
 }
 
 export const NOTHING: WriteState = {
   ...{ queue: [], rows: new Map(), views: new Map(), meanwhile: new Map(), warnings: new Map() },
   ...{ closed: new Set(), saved: [], savedAt: null, halted: null, silent: 0, restUntil: 0 },
+  forgottenAt: 0,
 }
 
 const KEPT_SAVED = 1000
@@ -78,7 +90,7 @@ export function read(
   asked: number,
   mine?: readonly CellSpot[],
 ): WriteState {
-  const before = state.rows.get(row.id)
+  const before = knownIn(state.rows, row.id, row.view)
   const rows = withRow(state.rows, { ...row, asked })
   const ofRecord = state.queue.filter(({ record }) => record === row.id)
   if (rows === state.rows || (ofRecord.length === 0 && mine === undefined))
@@ -90,6 +102,24 @@ export function read(
     ...(news === undefined ? {} : { meanwhile: withEntry(state.meanwhile, row.id, news) }),
   }
 }
+
+/** The rights or the definition changed: of what was read before, nothing is shown any more. */
+export const forgotten = (state: WriteState, turn: number): WriteState => ({
+  ...{ ...state, queue: state.queue.map(withoutNames), forgottenAt: turn },
+  ...{ rows: new Map(), meanwhile: new Map(), warnings: new Map() },
+})
+
+/** Nothing waits for a time any more. */
+export const unpaused = (state: WriteState): WriteState => ({
+  ...{ ...state, restUntil: 0 },
+  queue: state.queue.map((one) => ({ ...one, notBefore: 0 })),
+})
+
+/** There was an answer: the connection is there, and only what the server asked for is still waited for. */
+const heard = (state: WriteState): WriteState => ({
+  ...{ ...state, silent: 0 },
+  restUntil: state.silent > 0 ? 0 : state.restUntil,
+})
 
 export interface Answered {
   readonly now: number
@@ -115,19 +145,25 @@ function wrote(
   const others = state.queue
     .filter((other) => other !== one && other.record === one.record)
     .flatMap(({ cells }) => cells.map(({ spot }) => spot))
-  const seen =
+  const isOld = turn < state.forgottenAt
+  const own =
     row === null
       ? state
-      : isAlone
-        ? { ...state, rows: withRow(state.rows, { ...row, asked: turn }) }
-        : read(state, row, turn, [...mine, ...others])
+      : isOld
+        ? { ...state, rows: withOwn(state.rows, { ...row, asked: turn }, spots) }
+        : isAlone
+          ? { ...state, rows: withRow(state.rows, { ...row, asked: turn }) }
+          : read(state, row, turn, [...mine, ...others])
+  const over = one.request?.version ?? 0
+  const seen =
+    row === null ? own : { ...own, rows: inTables(own.rows, { row, over, turn, end }, state.views) }
   const queue = confirmed(state.queue, one, row)
   const done = { operation: operationId ?? '', record: one.record, spots, at: now, turn: end }
   return {
-    ...{ ...seen, savedAt: now, silent: 0, restUntil: 0 },
+    ...{ ...heard(seen), savedAt: now },
     queue: row === null ? gone(queue, one.record, 'record_gone') : queue,
     closed: row === null ? new Set([...state.closed, one.record]) : state.closed,
-    warnings: withEntry(state.warnings, one.record, warnings),
+    warnings: isOld ? state.warnings : withEntry(state.warnings, one.record, warnings),
     saved: operationId === null ? state.saved : [...state.saved, done].slice(-KEPT_SAVED),
   }
 }
@@ -135,18 +171,27 @@ function wrote(
 function again(state: WriteState, one: Pending, isFault: boolean, now: number): WriteState {
   if (isFault && one.faults + 1 >= MOST_FAULTS) {
     const queue = listed(state.queue, one, { code: 'server_error' }, { isUnsure: true })
-    return { ...state, queue, silent: 0 }
+    return { ...heard(state), queue }
   }
   const notBefore = now + pauseAfter(one.tries + 1)
   const queue = failed(state.queue, one, { isFault, notBefore })
-  if (isFault) return { ...state, queue, silent: 0 }
+  if (isFault) return { ...heard(state), queue }
   const silent = state.silent + 1
-  return { ...state, queue, silent, restUntil: now + pauseAfter(silent) }
+  const restUntil = Math.max(state.restUntil, now + pauseAfter(silent))
+  return { ...state, queue, silent, restUntil }
 }
 
 const clash = (state: WriteState, one: Pending, now: ReadRecord, turn: number): WriteState => {
-  const seen = read(state, rowFrom(now, one.view), turn)
-  return { ...seen, queue: clashed(seen.queue, one), silent: 0 }
+  const isOld = turn < state.forgottenAt
+  const seen = isOld ? state : read(state, rowFrom(now, one.view), turn)
+  return { ...heard(seen), queue: clashed(seen.queue, one, !isOld) }
+}
+
+/** The server says itself when to come back; never at once. */
+function busy(state: WriteState, seconds: number | null, now: number): WriteState {
+  const next = heard(state)
+  const until = now + Math.max(1, seconds ?? 1) * SECOND
+  return { ...next, restUntil: Math.max(next.restUntil, until) }
 }
 
 export function answered(
@@ -161,7 +206,7 @@ export function answered(
     case 'again':
       return again(state, one, fate.why === 'fault', now)
     case 'busy':
-      return { ...state, silent: 0, restUntil: now + (fate.seconds ?? 1) * SECOND }
+      return busy(state, fate.seconds, now)
     case 'halt':
       return { ...state, halted: fate.code }
     case 'clash':
@@ -169,12 +214,15 @@ export function answered(
     case 'gone': {
       const queue =
         one.kind === 'create'
-          ? listed(state.queue, one, { code: fate.code })
+          ? listed(state.queue, one, { code: fate.code }, { isUnsure: isUnsure(one) })
           : gone(state.queue, one.record, fate.code)
-      return { ...state, queue, silent: 0 }
+      return { ...heard(state), queue }
     }
-    case 'refused':
-      return { ...state, queue: listed(state.queue, one, fate.trouble), silent: 0 }
+    case 'refused': {
+      const queue = listed(state.queue, one, fate.trouble)
+      const isOld = turn < state.forgottenAt
+      return { ...heard(state), queue: isOld ? queue.map(withoutNames) : queue }
+    }
   }
 }
 

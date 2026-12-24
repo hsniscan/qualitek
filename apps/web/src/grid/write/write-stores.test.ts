@@ -93,7 +93,7 @@ describe('the writes of a person in this tab', () => {
     }
   })
 
-  it('who signs out leaves nothing in any tab; who does not keeps theirs', async () => {
+  it('who signs out leaves nothing in any tab, and nothing of anybody; who does not keeps theirs', async () => {
     const open = browser()
     const [here, there, somebody] = [open(), open(), open('person-2')]
     for (const tab of [here, there, somebody]) {
@@ -102,6 +102,8 @@ describe('the writes of a person in this tab', () => {
       write(store)
       // of a project that is not open now
       tab.storage.setItem(`qualitek:writes:person-1:p9`, 'x')
+      // of somebody who was at this computer before
+      tab.storage.setItem(`qualitek:writes:person-3:p1`, 'x')
       tab.storage.setItem('something else', 'x')
     }
     here.stores.signedOut()
@@ -111,7 +113,7 @@ describe('the writes of a person in this tab', () => {
       expect(tab.storage.key(0)).toBe('something else')
     }
     expect(somebody.stores.unsaved()).toBe(1)
-    expect(somebody.storage.length).toBe(3)
+    expect(somebody.storage.length).toBe(4)
   })
 
   it('that only stops, because somebody else signed in, stays kept', async () => {
