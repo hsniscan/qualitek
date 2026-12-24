@@ -11,6 +11,7 @@ export const REFUSED: Readonly<Record<RecordRefusal, ProjectErrorReply['status']
   unknown_field: 400,
   not_sortable: 400,
   not_filterable: 400,
+  field_read_only: 403,
   invalid_filter: 400,
   unknown_filter: 400,
   time_zone_unknown: 409,

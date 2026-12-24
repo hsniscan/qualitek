@@ -12,10 +12,9 @@ import type { JsonObject } from '@qualitek/definition'
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { both, inProject, isLive } from '../../access/sql-parts.ts'
+import { baseOf, singleFields } from '../model/ground.ts'
 import { LIMITS } from '../model/limits.ts'
 import type { CompiledRecords, KeyUse } from '../model/types.ts'
-import { singleFields } from './agree.ts'
-import { baseOf } from './facts.ts'
 import type { RecordWriter } from './writer.ts'
 
 /** A record of the request: its type is known before it is read. */

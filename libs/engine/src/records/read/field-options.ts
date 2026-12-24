@@ -1,14 +1,17 @@
 /**
- * What a filter can be set to where the definition has no list of it (decision 0019 §1, "Seçenek kutusu"): the records
- * a link can point to, the companies and the people. Only what the person would be shown in a record anyway: a record
- * by the grant for links to its type, a company and a person by the circle the names of people are told in
- * (access/actor.ts). What is left out is not told, neither here nor when a name is asked for by its id.
+ * What a filter, or a cell, can be set to where the definition has no list of it (decision 0019 §1, "Seçenek kutusu"):
+ * the records a link can point to, the companies and the people. Only what the person would be shown in a record
+ * anyway: a record by the grant for links to its type, a company and a person by the circle the names of people are
+ * told in (access/actor.ts). What is left out is not told, neither here nor when a name is asked for by its id. What a
+ * cell asks beside that is in write-options.ts.
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { circleOf } from '../../access/actor.ts'
-import type { RecordGrant } from '../../access/grant.ts'
+import type { Described } from '../../access/describe.ts'
+import type { Grant, RecordGrant } from '../../access/grant.ts'
 import { seesOtherParties, tellPeople } from '../../access/people-of-records.ts'
+import type { RowValues } from '../../access/project.ts'
 import { rowFilter } from '../../access/row-filter.ts'
 import { ALWAYS, both, inProject } from '../../access/sql-parts.ts'
 import type { Condition } from '../../access/sql-parts.ts'
@@ -27,43 +30,54 @@ import { partiesBy } from './parties.ts'
 import { keySearch } from './search-sql.ts'
 
 export interface OptionsRequest {
+  /** 'write': only of a field the person writes; left out: a filter. */
+  readonly for?: 'filter' | 'write' | undefined
   /** A path of a view. */
   readonly field: string
   /** A part of the name. */
   readonly search?: string | undefined
   /** Instead of a list: the names of these, of those that may be named. */
   readonly ids?: readonly string[] | undefined
+  /** To write: what the other links of the row point to, by their fields; one the person does not see says nothing. */
+  readonly with?: Readonly<Record<string, string>> | undefined
   readonly limit: number
 }
 
 export interface FieldOption {
   readonly id: string
   readonly label: string
+  /** Of the fields in `describe` those that have a value the person sees on this record. */
+  readonly values?: RowValues
+  /** A company: with it as the owner others see the record too. */
+  readonly shares?: true
 }
 
 export interface FieldOptions {
   readonly ok: true
   readonly options: readonly FieldOption[]
   readonly hasMore: boolean
+  /** What `values` holds; left out when only the number is shown. */
+  readonly describe?: Described
 }
 
 export interface OptionsRefused {
   readonly ok: false
-  readonly code: Exclude<FilterCode, 'invalid_filter'>
+  /** field_read_only: only where it is asked for to be written. */
+  readonly code: Exclude<FilterCode, 'invalid_filter'> | 'field_read_only'
   readonly path?: string
 }
 
-interface Place {
+export interface Place {
   readonly tx: ScopedDb
   readonly reader: RecordReader
   readonly asks: OptionsRequest
 }
 
-const isAskedFor = (column: string, ids: OptionsRequest['ids']): Condition =>
+export const isAskedFor = (column: string, ids: OptionsRequest['ids']): Condition =>
   ids === undefined ? ALWAYS : sql<boolean>`${sql.ref(column)} = any (${ids}::uuid[])`
 
 /** Those with the text in their name, in the order of the alphabet: there are few companies and people. */
-function named(
+export function named(
   all: readonly FieldOption[],
   { search = '', ids, limit }: OptionsRequest,
 ): FieldOptions {
@@ -76,20 +90,20 @@ function named(
     : { ok: true, options: found, hasMore: false }
 }
 
-async function recordOptions(
+/** `fits`: of the record `r`. */
+export async function recordOptions(
   { tx, reader, asks }: Place,
-  { steps }: AskedField,
+  grant: Grant | null,
+  fits: Condition = ALWAYS,
 ): Promise<FieldOptions> {
-  const none: FieldOptions = { ok: true, options: [], hasMore: false }
-  const grant = steps.at(-1)?.grant ?? null
-  if (grant === null) return none
+  if (grant === null) return { ok: true, options: [], hasMore: false }
   const { models, at } = reader
   const { ids, limit } = asks
   // the text is looked for in the number of today: one that a record had before is no name of it here
   const search = ids === undefined ? keySearch(models, grant.type, asks.search ?? '') : null
   const { rows } = await sql<{ id: string; key: string }>`
     select r.id, r.key from record r
-     where ${both(rowFilter(grant, at).covers('r'), isAskedFor('r.id', ids), search?.now('r') ?? ALWAYS)}
+     where ${both(rowFilter(grant, at).covers('r'), isAskedFor('r.id', ids), fits, search?.now('r') ?? ALWAYS)}
      order by r.key, r.id limit ${ids === undefined ? limit + 1 : ids.length}`.execute(tx)
   const found = ids === undefined ? rows.slice(0, limit) : rows
   const parties = await partiesBy(
@@ -126,7 +140,7 @@ async function partyOptions({ tx, reader, asks }: Place, type: string): Promise<
 }
 
 /** Members, of the roles the field asks for; by their id also one whose membership has ended. */
-async function personOptions(
+export async function personOptions(
   { tx, reader, asks }: Place,
   type: string,
   field: RecordField,
@@ -150,7 +164,7 @@ async function personOptions(
 }
 
 /** What a filter by the field can be set to. A choice has its options in the definition of the table. */
-export async function fieldOptions(
+export async function filterOptions(
   tx: ScopedDb,
   reader: RecordReader,
   grant: RecordGrant<'read'>,
@@ -165,7 +179,7 @@ export async function fieldOptions(
   if (known.closed !== true) {
     switch (comparedAs(asked.field)) {
       case 'link':
-        return recordOptions(place, asked)
+        return recordOptions(place, asked.steps.at(-1)?.grant ?? null)
       case 'party':
         return partyOptions(place, standsOn(asked, grant))
       case 'user':

@@ -53,6 +53,18 @@ function mayMove(permit: Permit, type: CompiledType, path: string, before: Recor
   return path !== type.secondField || before.owner === permit.partyId
 }
 
+/**
+ * Whether the permit can change the field of some record: what `covers` and `mayMove` say of all of them together. Of
+ * one record only checkUpdate and writablePaths know.
+ */
+export function mayMoveSome(permit: Permit, type: CompiledType, path: string): boolean {
+  const { reach } = permit
+  if (reach === 'all') return true
+  if (path === type.partyField) return false
+  // a record that is only the second party's own would be given away by it
+  return path !== type.secondField || reach.some(({ kind }) => kind !== 'second')
+}
+
 interface OpenRow {
   readonly shows: (path: string) => boolean
   readonly permits: readonly Permit[]

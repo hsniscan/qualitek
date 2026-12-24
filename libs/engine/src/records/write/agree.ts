@@ -6,8 +6,8 @@
  */
 import { errorAt } from '../model/errors.ts'
 import type { FieldError } from '../model/errors.ts'
+import { baseOf } from '../model/ground.ts'
 import type { RecordModel } from '../model/types.ts'
-import { baseOf } from './facts.ts'
 
 export interface SingleLink {
   readonly field: string
@@ -24,11 +24,6 @@ export interface LinksAsked {
   /** The record another one stands on when the write is done; null: on none. */
   readonly standsOn: (id: string) => string | null
 }
-
-export const singleFields = (model: RecordModel): readonly { field: string; to: string }[] =>
-  [...model.fields].flatMap(([field, def]) =>
-    def.type === 'link' && !def.many ? [{ field, to: def.to }] : [],
-  )
 
 export function mismatches(asked: LinksAsked): readonly FieldError[] {
   const { links, isChanged, modelOf, standsOn } = asked

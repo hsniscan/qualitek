@@ -135,6 +135,22 @@ describe('one weld', () => {
     return { weld, ours, theirs }
   }
 
+  it('can be written in the cells the table says are typed into, and in no other', async () => {
+    const { weld } = await made()
+    for (const who of [sub, inspector, place]) {
+      const { columns } = await dataOf(who.page.view(place.projectId, 'weld_log_grid'))
+      const { can } = await one(who, 'weld', weld)
+      const cells = columns.flatMap(({ write }) => write ?? [])
+      const writable = new Set(can?.writable)
+      expect(cells.length).toBeGreaterThan(30)
+      expect(cells.filter(({ field }) => !writable.has(field))).toEqual([])
+      // and what the row opens beside them is a column nobody types into, or none
+      const fields = new Set(cells.map(({ field }) => field))
+      const shut = columns.filter(({ path, write }) => write === undefined && writable.has(path))
+      expect(shut.filter(({ path }) => !fields.has(path))).toEqual([])
+    }
+  })
+
   it('comes with its short names, its places and nobody of another company', async () => {
     const { weld, ours, theirs } = await made()
     const r = await one(sub, 'weld', weld)
@@ -529,6 +545,24 @@ describe('what a filter can be set to', () => {
     expect(people).toEqual(expect.arrayContaining([sub.user.id, rival.user.id, inspector.user.id]))
   })
 
+  it('for a cell are the spools of its isometric, to whoever writes welds', async () => {
+    const tag = randomUUID().slice(0, 8).toUpperCase()
+    const iso = await add({ type: 'isometric', key: `ISO-${tag}-1`, party: parties.us })
+    const other = await add({ type: 'isometric', key: `ISO-${tag}-2`, party: parties.us })
+    const [mine, theirs] = await Promise.all(
+      [iso, other].map(async (to, i) => {
+        const key = `ISO-${tag}-${String(i + 1)}|SP01`
+        const id = await add({ type: 'spool', key, party: parties.us })
+        await link(id, 'iso', to)
+        return id
+      }),
+    )
+    const asked = { field: 'spool', for: 'write', search: tag } as const
+    expect(await ask(inspector, asked)).toEqual([mine, theirs])
+    expect(await ask(inspector, { ...asked, with: { iso } })).toEqual([mine])
+    expect(await ask(sub, { ...asked, with: { iso: other } })).toEqual([theirs])
+  })
+
   it('come with the stamp of the rights they were asked with, and say nothing of the rest', async () => {
     const { stamp } = await dataOf(sub.page.view(place.projectId, 'weld_log_grid'))
     const found = await dataOf(
@@ -543,7 +577,20 @@ describe('what a filter can be set to', () => {
       'a choice: the definition of the table has its options',
       ...([{ field: 'area' }, [400, failure('not_filterable', { path: 'area' })]] as const),
     ],
-    ['what may be written', { field: 'iso', for: 'write' }, invalidPart('for')],
+    ['neither a filter nor a cell', { field: 'iso', for: 'reading' }, invalidPart('for')],
+    ['a filter by the rest of a row', { field: 'iso', with: {} }, invalidPart('with')],
+    [
+      'a row that points to no record',
+      { field: 'spool', for: 'write', with: { iso: 'ISO-1' } },
+      invalidPart('with'),
+    ],
+    [
+      'a cell the person does not write',
+      ...([
+        { field: 'company', for: 'write' },
+        [403, failure('field_read_only', { path: 'company' })],
+      ] as const),
+    ],
     ['more than a page', { field: 'iso', limit: 51 }, invalidPart('limit')],
     ['an id that is none', { field: 'iso', ids: ['1'] }, invalidPart('ids')],
     ['nobody', { field: 'iso', ids: [] }, invalidPart('ids')],

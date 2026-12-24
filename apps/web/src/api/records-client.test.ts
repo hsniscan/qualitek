@@ -68,6 +68,27 @@ describe('what a filter can be set to', () => {
       { field: 'owner', ids: [ID], for: 'filter' },
     ])
   })
+
+  it('and a cell: with the rest of the row, and what tells two of them apart', async () => {
+    const key = `POST /api/projects/${PROJECT_1}/records/sample_thing/options`
+    const label = { tr: 'Örnek', en: 'Sample' }
+    const sent = {
+      options: [
+        { id: ID, label: 'S-1', values: { zone: 'north' } },
+        { id: PROJECT_1, label: 'S-2', shares: true },
+      ],
+      ...{ hasMore: true, stamp: 's' },
+      describe: {
+        columns: [{ path: 'zone', label, type: 'choice', list: 'zones' }],
+        lists: { zones: [{ id: 'north', label, active: true }] },
+      },
+    }
+    const api = fakeApi({ [key]: ok(sent) })
+    const client = createRecordsClient(createApiClient({ fetchFn: api.fetchFn }))
+    const asked = { field: 'part', for: 'write', search: 'S', with: { plan: ID } } as const
+    expect(await client.options(PROJECT_1, 'sample_thing', asked)).toEqual({ ok: true, data: sent })
+    expect(api.calledWith(key).map(({ body }) => body)).toEqual([asked])
+  })
 })
 
 describe('a page of records', () => {

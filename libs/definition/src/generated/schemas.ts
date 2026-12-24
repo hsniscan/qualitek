@@ -432,6 +432,15 @@ export const definitionSchema: JsonObject = {
         label: { $ref: '#/$defs/label' },
         module: { $ref: '#/$defs/module_ref' },
         key: { $ref: '#/$defs/id_list' },
+        describe: {
+          description:
+            'Plain fields shown beside the key wherever a record of this type is chosen from a list (decision 0024 §3), so that two that look alike are told apart. They are shown, not searched in.',
+          type: 'array',
+          minItems: 1,
+          maxItems: 3,
+          uniqueItems: true,
+          items: { $ref: '#/$defs/id' },
+        },
         key_history: { type: 'boolean' },
         party_field: { $ref: '#/$defs/id' },
         party_access: { $ref: '#/$defs/party_access' },
@@ -1474,6 +1483,7 @@ export const definitionSchema: JsonObject = {
           },
         },
         edit: { enum: ['inline', 'form', 'none'] },
+        new_row: { $ref: '#/$defs/new_row' },
         export: {
           type: 'array',
           items: { type: 'string', pattern: '^(xlsx|csv|template:[a-z][a-z0-9_]*)$' },
@@ -1485,6 +1495,45 @@ export const definitionSchema: JsonObject = {
         },
       },
       unevaluatedProperties: false,
+    },
+    new_row: {
+      description:
+        'What a row that is added under the table begins with when rows are entered one after the other (decision 0024 §5). Every name is a column of the view and a field of the record itself.',
+      type: 'object',
+      minProperties: 1,
+      properties: {
+        carry: {
+          description: 'Fields whose value comes from the row added before.',
+          type: 'array',
+          minItems: 1,
+          items: {
+            oneOf: [
+              { $ref: '#/$defs/path' },
+              {
+                type: 'object',
+                required: ['field', 'with'],
+                properties: {
+                  field: { $ref: '#/$defs/path', description: 'a link' },
+                  with: {
+                    description:
+                      'Carried as well, and emptied when another record is linked: they were those of the one before.',
+                    type: 'array',
+                    minItems: 1,
+                    items: { $ref: '#/$defs/path' },
+                  },
+                },
+                additionalProperties: false,
+              },
+            ],
+          },
+        },
+        next: {
+          $ref: '#/$defs/path',
+          description:
+            'A text field that ends in a number: one more than in the row before is offered.',
+        },
+      },
+      additionalProperties: false,
     },
     view_form: {
       $ref: '#/$defs/view_common',

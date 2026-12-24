@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '@qualitek/definition'
 import type { AccessModel, AccessStep, JsonObject, JsonValue } from '@qualitek/definition'
-import { arr, get, isObject, isString, str, strings } from '@qualitek/definition/json'
+import { arr, entries, get, isObject, isString, str, strings } from '@qualitek/definition/json'
 import { isListable } from '../records/model/condition.ts'
 import type { Condition } from '../records/model/condition.ts'
 import { conditionReader } from '../records/model/read-as.ts'
@@ -16,7 +16,7 @@ import type { Label, StepName } from './column-names.ts'
 import type { CompiledMenu, MenuProblem, ViewFault } from './menu-compile.ts'
 import { conditionPaths } from './menu-filter.ts'
 import { fieldAtStep, typeAtEnd } from './path-type.ts'
-import { listedColumns, optionsOf } from './view-columns.ts'
+import { groupColumns, listedColumns, optionsOf } from './view-columns.ts'
 import type { Listed, ListOption } from './view-columns.ts'
 import { fieldNeeds, ruleTables } from './readiness.ts'
 import type { Needs } from './readiness.ts'
@@ -61,6 +61,12 @@ export interface SortField {
   readonly desc: boolean
 }
 
+/** What a row added under the table begins with, as the definition says it; all paths are those of columns. */
+export interface NewRowRule {
+  readonly carry: readonly { readonly path: string; readonly with: readonly string[] }[]
+  readonly next: string | null
+}
+
 export interface CompiledTable {
   readonly id: string
   readonly recordType: string
@@ -74,6 +80,11 @@ export interface CompiledTable {
   readonly filters: readonly string[]
   readonly saved: readonly SavedFilter[]
   readonly sort: readonly SortField[]
+  /** It has a filter of its own: a new record need not be in it. */
+  readonly isFiltered: boolean
+  readonly newRow: NewRowRule
+  /** The fields of the record a new one needs a value of that are no column. */
+  readonly needed: readonly TableColumn[]
   /** The parts its own filter leans on. */
   readonly needs: readonly Needs[]
   /** The records rules fill in from the rows of this table, with their names; null: no rule reads it. */
@@ -89,6 +100,14 @@ interface Context {
   readonly tables: ReadonlyMap<string, readonly string[]>
   readonly conditionOf: ReturnType<typeof conditionReader>
 }
+
+const contextOf = (definition: JsonObject, model: AccessModel): Context => ({
+  definition,
+  model,
+  nameOf: stepNames(definition),
+  tables: ruleTables(definition, model),
+  conditionOf: conditionReader(definition, model),
+})
 
 /** Null: the path does not resolve. */
 function columnOf(
@@ -218,6 +237,73 @@ function lostColumns(ctx: Context, type: string, view: JsonValue): readonly Lost
   return [...own, ...added.filter(isLost).map((path) => lostIn('columns', path))]
 }
 
+function newRowRule(view: JsonValue): NewRowRule {
+  const row = get(view, 'new_row')
+  return {
+    carry: arr(get(row, 'carry')).map((one) => ({
+      path: isString(one) ? one : (str(get(one, 'field')) ?? ''),
+      with: strings(get(one, 'with')),
+    })),
+    next: str(get(row, 'next')) ?? null,
+  }
+}
+
+/** The required fields of the type that are no column, those of a group item after item; in the order of their names. */
+function neededFields(
+  ctx: Context,
+  type: string,
+  columns: readonly TableColumn[],
+): readonly TableColumn[] {
+  const def = get(get(ctx.definition, 'record_types'), type)
+  const required = (fields: JsonValue | undefined): readonly string[] =>
+    entries(fields).flatMap(([name, one]) => (get(one, 'required') === true ? [name] : []))
+  const own = required(get(def, 'fields')).map((path): Listed => ({
+    path,
+    summary: null,
+    step: { type, path, item: null, index: null },
+  }))
+  const inGroups = entries(get(def, 'field_groups')).flatMap(([group, one]) =>
+    required(get(one, 'fields')).length === 0
+      ? []
+      : groupColumns(ctx.definition, type, group, null, null).filter(({ step }) =>
+          required(get(one, 'fields')).includes(step?.path.split('.')[1] ?? ''),
+        ),
+  )
+  const isColumn = ({ step }: Listed): boolean =>
+    columns.some(
+      ({ steps: [first, ...rest] }) =>
+        rest.length === 0 && first?.path === step?.path && first?.item === step?.item,
+    )
+  return [...own, ...inGroups]
+    .filter((one) => !isColumn(one))
+    .toSorted((a, b) => (a.path < b.path ? -1 : 1))
+    .flatMap((one) => columnOf(ctx, type, one, false) ?? [])
+}
+
+/** The fields shown beside the key where a record of the type is chosen (decision 0024 §3). */
+export interface CompiledDescribe {
+  readonly columns: readonly TableColumn[]
+  readonly lists: CompiledTable['lists']
+}
+
+/** By id of the record type, of those that say it. */
+export function compileDescribed(
+  definition: JsonObject,
+  model: AccessModel,
+): ReadonlyMap<string, CompiledDescribe> {
+  const ctx = contextOf(definition, model)
+  return new Map(
+    entries(get(definition, 'record_types')).flatMap(([type, def]) => {
+      const columns = strings(get(def, 'describe')).flatMap(
+        (path) => columnOf(ctx, type, { path, summary: null }, false) ?? [],
+      )
+      const lists = new Set(columns.flatMap(({ list }) => list ?? []))
+      const named = [...lists].map((list) => [list, optionsOf(definition, list)] as const)
+      return columns.length === 0 ? [] : [[type, { columns, lists: new Map(named) }] as const]
+    }),
+  )
+}
+
 interface Made {
   readonly table: CompiledTable
   readonly lost: readonly Lost[]
@@ -241,7 +327,8 @@ function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
     .filter((path) => !columns.some((column) => column.path === path))
     .flatMap((path) => made({ path, summary: null }))
   const known = new Set([...columns, ...others].map(({ path }) => path))
-  const lists = new Set([...columns, ...others].flatMap(({ list }) => list ?? []))
+  const needed = neededFields(ctx, type, columns)
+  const lists = new Set([...columns, ...others, ...needed].flatMap(({ list }) => list ?? []))
   const where = get(view, 'where')
   const edit = get(view, 'edit')
   const { saved, unreadable } = savedFilters(ctx, type, view)
@@ -256,6 +343,9 @@ function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
     filters,
     saved,
     sort,
+    isFiltered: where !== undefined,
+    newRow: newRowRule(view),
+    needed,
     needs: where === undefined ? [] : needsOf(fieldsAt(ctx, type, conditionPaths(where) ?? [])),
     appliesTo:
       ctx.tables.get(type)?.map((target) => ({
@@ -285,13 +375,7 @@ export function compileTables(
   readonly tables: ReadonlyMap<string, CompiledTable>
   readonly problems: readonly MenuProblem[]
 } {
-  const ctx = {
-    definition,
-    model,
-    nameOf: stepNames(definition),
-    tables: ruleTables(definition, model),
-    conditionOf: conditionReader(definition, model),
-  }
+  const ctx = contextOf(definition, model)
   const grids = modules.flatMap(({ id: module, views }) =>
     views.filter(({ type }) => type === 'grid').map(({ id }) => ({ module, id })),
   )

@@ -4,7 +4,7 @@
  */
 import type { JsonObject } from '@qualitek/definition'
 import type { FixtureOp } from '@qualitek/definition/testing'
-import { compileAccess, effectiveAccess, viewDefinition } from '../src/index.ts'
+import { compileAccess, compileRecords, effectiveAccess, viewDefinition } from '../src/index.ts'
 import type { AccessPerson, ViewColumn, ViewDefinition } from '../src/index.ts'
 import type { Runs } from '../src/access/readiness.ts'
 import { change, DEFINITION, person, role } from './support.ts'
@@ -61,7 +61,14 @@ const list = (id: string, items: readonly object[]): FixtureOp => ({
   set: { module: 'jobs', label: named(id), items },
 })
 
-const READS = { job: ['read'], spot: ['read'], person: ['read'], doc: ['read'], call: ['read'] }
+/** Jobs are written too: what a cell takes is hidden with its field. */
+const READS = {
+  job: ['read', 'create', 'update'],
+  spot: ['read'],
+  person: ['read'],
+  doc: ['read'],
+  call: ['read'],
+}
 
 export const BASE: JsonObject = change(
   DEFINITION,
@@ -122,7 +129,8 @@ export function viewOf(
   { view = 'job_table', runs, person: more }: Asked = {},
 ): ViewDefinition | null {
   const access = effectiveAccess(compileAccess(definition), person(roles, more))
-  return viewDefinition(access, view, runs)?.view ?? null
+  const asked = { ...(runs === undefined ? {} : { runs }), models: compileRecords(definition) }
+  return viewDefinition(access, view, asked)?.view ?? null
 }
 
 /** For a test that is about what is in it. */

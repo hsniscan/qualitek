@@ -1,0 +1,95 @@
+/**
+ * How a row is added under a table (decision 0024 §5, §7 S1 `create`): what it begins with, and what it still needs that
+ * no column asks for. Only of what the person sees and may write in a new record: any other name is left out, and
+ * nothing says that it is.
+ */
+import type { JsonValue } from '@qualitek/definition'
+import { cellRights, pathRights } from './cell-write.ts'
+import type { Writer } from './cell-write.ts'
+import { opensOnlyOwn } from './create.ts'
+import { isNeeded, modelField } from './field-rules.ts'
+import type { FoundInModel } from './field-rules.ts'
+import type { CompiledTable, TableColumn } from './view-compile.ts'
+
+/** All paths are those of columns. */
+export interface TableCreate {
+  /** What comes along from the row before; `with`: emptied when another record is linked at `path`. */
+  readonly carry: readonly { readonly path: string; readonly with?: readonly string[] }[]
+  /** Its number is one more than in the row before. */
+  readonly next?: string
+  /** What the engine writes when nothing is said; `locked`: and the person cannot say anything else. */
+  readonly preset: readonly {
+    readonly path: string
+    readonly value: JsonValue
+    readonly locked?: true
+  }[]
+}
+
+type OpeningWriter = Writer & { readonly create: NonNullable<Writer['create']> }
+
+const fieldOf = ({ model }: Writer, { steps }: TableColumn): FoundInModel | undefined =>
+  steps[0] === undefined || steps.length > 1 ? undefined : modelField(model, steps[0])
+
+function presetOf(writer: OpeningWriter, column: TableColumn): readonly JsonValue[] {
+  const { type, create } = writer
+  if (column.steps.length === 1 && column.steps[0]?.path === type.partyField) {
+    const own = create.permits.find(opensOnlyOwn)?.partyId ?? null
+    if (own !== null) return [own]
+  }
+  const { field, active = false } = fieldOf(writer, column) ?? {}
+  return active && field !== undefined && 'preset' in field && field.preset !== null
+    ? [field.preset]
+    : []
+}
+
+const isList = (writer: Writer, column: TableColumn): boolean => {
+  const field = fieldOf(writer, column)?.field
+  return field?.type === 'link' && field.many
+}
+
+export interface NewRow {
+  readonly create: TableCreate
+  /** Of the fields that are no column those a new record cannot do without. */
+  readonly missing: readonly TableColumn[]
+}
+
+/** `isShown`: of this person. Null: no row is added to the table by them. */
+export function newRowOf(
+  writer: Writer,
+  table: CompiledTable,
+  isShown: (column: TableColumn) => boolean,
+): NewRow | null {
+  const { create, model } = writer
+  if (create === null || table.isFiltered || table.edit !== 'inline') return null
+  const opening: OpeningWriter = { ...writer, create }
+  const columns = table.columns.filter(isShown)
+  const isGiven = (column: TableColumn): boolean => cellRights(writer, column.steps).create
+  const given = new Set(columns.filter(isGiven).map(({ path }) => path))
+  const isWanted = (column: TableColumn): boolean => {
+    const found = fieldOf(writer, column)
+    return found?.active === true && isNeeded(model, create, found.field)
+  }
+  const missing = table.needed.filter((column) => isShown(column) && isWanted(column))
+  // nobody gets a record saved that lacks what they see and cannot say
+  const isShut = ({ steps }: TableColumn): boolean =>
+    steps[0] === undefined || !pathRights(writer, steps[0].path).create
+  if (given.size === 0 || [...columns.filter(isWanted), ...missing].some(isShut)) return null
+  // a list of records is not asked for beside a row (İş 7)
+  if (missing.some((column) => !isGiven(column) || isList(writer, column))) return null
+  const carry = table.newRow.carry.flatMap(({ path, with: also }) => {
+    if (!given.has(path)) return []
+    const others = also.filter((one) => given.has(one))
+    return [{ path, ...(others.length === 0 ? {} : { with: others }) }]
+  })
+  const { next } = table.newRow
+  const preset = columns.flatMap((column) =>
+    presetOf(opening, column).map((value) => ({
+      ...{ path: column.path, value },
+      ...(given.has(column.path) ? {} : { locked: true as const }),
+    })),
+  )
+  return {
+    create: { carry, ...(next !== null && given.has(next) ? { next } : {}), preset },
+    missing,
+  }
+}

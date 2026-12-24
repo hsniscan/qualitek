@@ -125,6 +125,42 @@ describe('a table', () => {
     expect(saved.map(({ id }) => id)).toEqual(['f_e4d63d75c578', 'f_2165ad0992fa'])
   })
 
+  it('says what is typed into it and how a row is added, until the project is archived', async () => {
+    const own = await placeWith()
+    const [main, subcontractor] = [
+      await newParty(own, 'main_contractor'),
+      await newParty(own, 'subcontractor'),
+    ]
+    const member = (role: string, partyId: string): Promise<Person> =>
+      newMember(app, harness().db, own, { roleKeys: [role], partyId })
+    const inspector = await member('qc_inspector', main)
+    const sub = await member('subcon_quality', subcontractor)
+    const table = await tableOf(inspector, TABLE, own)
+    const write = (of: TableView, path: string): unknown =>
+      of.columns.find((column) => column.path === path)?.write
+    expect(write(table, 'spool')).toEqual({
+      ...{ field: 'spool', required: false, link: true, key: true, within: ['iso'] },
+    })
+    expect(table.create).toEqual({
+      ...{ carry: [], missing: [] },
+      preset: [{ path: 'rt_category', value: 'process', locked: true }],
+    })
+    const theirs = await tableOf(sub, TABLE, own)
+    expect(write(theirs, 'weld_date')).toEqual({
+      ...{ field: 'weld_date', required: false, only: 'update' },
+    })
+    expect(write(theirs, 'company')).toBeUndefined()
+    expect(theirs).not.toHaveProperty('create')
+
+    await asOwner(harness().db, [
+      [`update project set status = 'archived' where id = $1`, [own.projectId]],
+    ])
+    const kept = await tableOf(inspector, TABLE, own)
+    expect(kept.columns).toHaveLength(86)
+    expect(kept.columns.filter((column) => column.write !== undefined)).toEqual([])
+    expect(kept).not.toHaveProperty('create')
+  })
+
   it('does not let a person outside the project know that there is one', async () => {
     const stranger = await placeWith()
     const res = await call(app, `/api/projects/${place.projectId}/views/${TABLE}`, {

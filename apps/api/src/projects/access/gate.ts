@@ -120,12 +120,15 @@ async function askView<I, P>(
   const asked = await readAccess(request)
   if (!asked.ok) return asked
   const { access } = asked.found
-  const offered = viewDefinition(access, declared.view({ params: request.params }))
+  const models = request.reader.models(access)
+  // nothing is written in an archived project, so no cell of it says that it can be typed into
+  const isActive = request.scope.projectStatus === 'active'
+  const viewId = declared.view({ params: request.params })
+  const offered = viewDefinition(access, viewId, isActive ? { models } : {})
   if (offered === null) return refused(replyNotFound)
   const { recordType, edit } = offered.view
-  // a table that is only read has no way to add to it, nor has an archived project
-  const isWritten = edit !== 'none' && request.scope.projectStatus === 'active'
-  const form = isWritten ? formDefinition(access, request.reader.models(access), recordType) : null
+  // a table that is only read has no way to add to it
+  const form = isActive && edit !== 'none' ? formDefinition(access, models, recordType) : null
   const stamp = await readStamp(request.tx, request.scope)
   return passed({ access, ...offered, form, stamp })
 }

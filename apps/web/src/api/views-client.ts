@@ -12,6 +12,35 @@ export const LATER_PARTS = ['computed', 'steps'] as const
 export const TABLE_WAITS = ['steps', 'computed', 'rules'] as const
 export const EDIT_MODES = ['inline', 'form', 'none'] as const
 
+/**
+ * What a cell takes, of a column this person types into (decision 0024, section 7). A hint: what may be
+ * written in one row its `can` says, and the server decides when it is written.
+ */
+const writeSchema = z.object({
+  /** Where a request writes it (grid/write/cell-spot.ts). */
+  field: z.string(),
+  item: z.optional(z.string()),
+  slot: z.optional(z.number()),
+  link: z.optional(z.literal(true)),
+  many: z.optional(z.literal(true)),
+  key: z.optional(z.literal(true)),
+  shares: z.optional(z.literal(true)),
+  /** It cannot be emptied. */
+  required: z.boolean(),
+  /** Only a new row takes it, or only one that is there. */
+  only: z.optional(z.enum(['create', 'update'])),
+  /** The links carry fields of their own: they are not changed in a cell. */
+  through: z.optional(z.literal(true)),
+  /** Fields of the other links the list of this one is narrowed by; sent as `with`. */
+  within: z.optional(z.array(z.string())),
+  decimals: z.optional(z.number()),
+  /** Of a number. */
+  min: z.optional(z.number()),
+  /** Of a number; of a text its length. */
+  max: z.optional(z.number()),
+  pattern: z.optional(z.string()),
+})
+
 const columnSchema = z.object({
   /** Where the value stands, as the view writes it; also the name of the column. */
   path: z.string(),
@@ -34,9 +63,25 @@ const columnSchema = z.object({
   filter: z.optional(z.boolean()),
   /** Its cells are empty in every row, because this part of the program does not work yet. */
   later: z.optional(z.enum(LATER_PARTS)),
+  /** Left out: this person types into no cell of it. */
+  write: z.optional(writeSchema),
 })
 
-const optionSchema = z.object({
+/** How a row is added under the table; the paths are those of columns. */
+const createSchema = z.object({
+  /** What comes along from the row before; `with` is emptied when another record is linked there. */
+  carry: z.array(z.object({ path: z.string(), with: z.optional(z.array(z.string())) })),
+  /** One more than in the row before. */
+  next: z.optional(z.string()),
+  /** Written by the server when nothing is said; `locked`: this person cannot say anything else. */
+  preset: z.array(
+    z.object({ path: z.string(), value: z.unknown(), locked: z.optional(z.literal(true)) }),
+  ),
+  /** What a new record needs and no column asks for. */
+  missing: z.array(columnSchema),
+})
+
+export const optionSchema = z.object({
   id: z.string(),
   label: labelSchema,
   /** Where there is little room. */
@@ -171,10 +216,13 @@ const viewSchema = z.object({
   appliesTo: z.optional(z.array(labelSchema)),
   /** How a record is added here; null: this person adds none. */
   form: z.nullable(formSchema),
+  /** Left out: this person adds no row under the table. */
+  create: z.optional(createSchema),
   arrangement: arrangementSchema,
 })
 
 export type TableColumn = z.infer<typeof columnSchema>
+export type CellWrite = z.infer<typeof writeSchema>
 export type TableOption = z.infer<typeof optionSchema>
 export type TableView = z.infer<typeof viewSchema>
 

@@ -59,7 +59,7 @@ describe('what a table shows, sorts and filters by the list takes, and no more',
     const access = effectiveAccess(compiled, person([role]))
     const reader = { access, models, userId: AT.projectId, at: AT }
     for (const id of compiled.tables.keys()) {
-      const offered = viewDefinition(access, id, ALL)
+      const offered = viewDefinition(access, id, { runs: ALL, models })
       if (offered === null) continue
       const { view, grant } = offered
       const answer = async (request: Partial<ListRequest>): Promise<string | null> => {
