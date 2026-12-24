@@ -1,6 +1,7 @@
 // The records of a project (decision 0019 §1). The gate asks for the right to read the type, the record
 // functions leave out what of a record is closed to the person; nothing is decided here.
-import type { Access, ListGrants, ListRefused, OptionsRequest, RecordGrant } from '@qualitek/engine'
+import { readGrants } from '@qualitek/engine'
+import type { Access, ListGrants, ListRefused, RecordGrant, SearchRequest } from '@qualitek/engine'
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/routes.ts'
 import type { Logger } from '../logger.ts'
@@ -20,8 +21,10 @@ import {
   validateCount,
   validateList,
   validateOptions,
+  validateSearch,
   type CountInput,
   type ListInput,
+  type OptionsInput,
 } from './input.ts'
 import { replyRefused } from './outcomes.ts'
 import { recordFunctions, type RecordFunctions } from './record-functions.ts'
@@ -136,7 +139,7 @@ export function recordRoutes(
       return replyOk({ count: counted.count, stamp: await work.records.stamp() })
     },
   })
-  projectRoute<RecordFunctions, OptionsRequest, undefined, OneType, 'read'>(app, deps, {
+  projectRoute<RecordFunctions, OptionsInput, undefined, OneType, 'read'>(app, deps, {
     method: 'post',
     path: '/records/:type/options',
     mode: 'read',
@@ -145,11 +148,31 @@ export function recordRoutes(
     validate: validateOptions,
     atOnce: reads,
     handler: async ({ records, grant, input }) => {
+      if ('resolve' in input) {
+        const texts = await records.resolve(grant, input)
+        if (!texts.ok) return replyRefused(texts)
+        return replyOk({ resolved: texts.resolved, stamp: await records.stamp() })
+      }
       const found = await records.options(grant, input)
       if (!found.ok) return replyRefused(found)
       const { options, hasMore, describe } = found
       const stamp = await records.stamp()
       return replyOk({ options, hasMore, ...(describe === undefined ? {} : { describe }), stamp })
+    },
+  })
+  projectRoute<RecordFunctions, SearchRequest>(app, deps, {
+    method: 'post',
+    path: '/record-search',
+    mode: 'read',
+    // A number does not say of which type it is: every one the person reads is looked through.
+    access: { kind: 'records' },
+    validate: validateSearch,
+    atOnce: reads,
+    handler: async ({ records, access, input }) => {
+      const grants = readGrants(access)
+      if (grants.length === 0) return replyForbidden
+      const { rows, hasMore } = await records.search(grants, input)
+      return replyOk({ rows, hasMore, stamp: await records.stamp() })
     },
   })
 }

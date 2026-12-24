@@ -1,0 +1,327 @@
+/**
+ * From what somebody typed or pasted into cells to what stands there (decision 0019 §1, "Metinden kayda"; decision 0024
+ * §3): the text is a whole name and never a part of one, so that "K-01" is not K-014. A text that names several is
+ * answered with that and nothing is chosen. What the person does not see is not there, and is not counted either.
+ */
+import { sql } from '@qualitek/db/query'
+import type { ScopedDb } from '@qualitek/db/query'
+import type { RecordGrant, ReferenceGrant } from '../../access/grant.ts'
+import { liveLink } from '../../access/link-walk.ts'
+import { coversRow } from '../../access/row-filter.ts'
+import { both, existing, filterColumns, inProject } from '../../access/sql-parts.ts'
+import type { Fragment } from '../../access/sql-parts.ts'
+import { narrowedBy } from '../model/ground.ts'
+import type { Narrowed } from '../model/ground.ts'
+import { BETWEEN, shortKey } from '../model/key.ts'
+import type { LinkField, RecordModel } from '../model/types.ts'
+import { personOptions } from './field-options.ts'
+import type { FieldOption, OptionsRefused, Place } from './field-options.ts'
+import type { RecordReader } from './load.ts'
+import { bareName, linkLabel, partiesInKey, shownKey } from './names.ts'
+import type { KeyParties, OldKey } from './names.ts'
+import { looseName, numbersAmong } from './numbers-in-sql.ts'
+import type { Numbers } from './numbers-in-sql.ts'
+import { toldKeys } from './old-keys.ts'
+import { partiesBy } from './parties.ts'
+import { lookedFor } from './search-sql.ts'
+import { groundsIn, partyOptions, writtenField } from './write-options.ts'
+import type { Written } from './write-options.ts'
+
+export interface TextAsked {
+  readonly text: string
+  /** What the other links of the row point to, as in OptionsRequest. */
+  readonly with?: Readonly<Record<string, string>> | undefined
+}
+export interface ResolveRequest {
+  /** A path of a view. */
+  readonly field: string
+  readonly resolve: readonly TextAsked[]
+}
+
+/** missing: there is none, or none the person sees. */
+export type Resolved =
+  { readonly id: string } | { readonly missing: true } | { readonly many: true }
+export interface ResolvedTexts {
+  readonly ok: true
+  /** One for each text, in their order. */
+  readonly resolved: readonly Resolved[]
+}
+
+const MISSING: Resolved = Object.freeze({ missing: true })
+const MANY: Resolved = Object.freeze({ many: true })
+
+const theOne = (ids: ReadonlySet<string>): Resolved => {
+  const [id] = ids
+  if (id === undefined) return MISSING
+  return ids.size === 1 ? { id } : MANY
+}
+
+/** Names as they are compared -> what is called so. */
+type Called = ReadonlyMap<string, ReadonlySet<string>>
+function calledBy(all: readonly (readonly [name: string | null, id: string])[]): Called {
+  const called = new Map<string, Set<string>>()
+  for (const [name, id] of all) {
+    const key = name === null ? '' : lookedFor(name)
+    // what has no name is not called by none
+    if (key === '') continue
+    called.set(key, (called.get(key) ?? new Set()).add(id))
+  }
+  return called
+}
+const NOBODY: ReadonlySet<string> = new Set()
+
+const byName = (
+  options: readonly FieldOption[],
+  asked: readonly TextAsked[],
+): readonly Resolved[] => {
+  const called = calledBy(options.map(({ id, label }) => [label, id]))
+  return asked.map(({ text }) => theOne(called.get(lookedFor(text)) ?? NOBODY))
+}
+
+// ----------------------------------------------------------------------------- records
+interface Found {
+  readonly id: string
+  readonly key: string
+  /** What it stands on, where the rest of a row may say on which. */
+  readonly bases: readonly string[]
+}
+
+/** A text and, where the rest of its row says something, the records it may stand on: those the person sees. */
+interface Wanted {
+  readonly name: string
+  readonly on: readonly string[] | null
+}
+
+/** The records a link may point to. */
+interface Targets {
+  readonly tx: ScopedDb
+  readonly reader: RecordReader
+  readonly model: RecordModel
+  readonly seen: ReferenceGrant<'read'>
+  readonly narrowed: Narrowed | null
+}
+
+/** Of the records on which the rest of a row may stand those the person sees: id -> key. */
+async function groundsSeen(
+  { tx, reader: { access, at }, narrowed }: Targets,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const grant = narrowed === null ? null : access.reference(narrowed.base.to)
+  if (grant === null || ids.length === 0) return new Map()
+  const { rows } = await sql<{ id: string; key: string }>`
+    select r.id, r.key from record r
+     where r.id = any (${ids}::uuid[]) and ${both(existing('r', grant.type, at), coversRow(grant, 'r', at))}`.execute(
+    tx,
+  )
+  return new Map(rows.map(({ id, key }) => [id, key]))
+}
+
+const basesOf = ({ narrowed, reader: { at } }: Targets): Fragment =>
+  narrowed === null
+    ? sql`'{}'::uuid[]`
+    : sql`array(select k.to_id from record_link k
+                 where k.from_id = f.id and ${liveLink('k', narrowed.base.field, at)})`
+
+/** `materialized`: whether the person sees a record is asked of the few that have the name, and of no other. */
+async function recordsCalled(targets: Targets, numbers: Numbers): Promise<readonly Found[]> {
+  const { tx, reader, seen } = targets
+  const { at } = reader
+  const { rows } = await sql<Found>`
+    with f as materialized (
+      select ${filterColumns('r')}, r.key from record r
+       where ${both(existing('r', seen.type, at), numbers.ofRow('r'))})
+    select f.id, f.key, ${basesOf(targets)} as bases from f where ${coversRow(seen, 'f', at)}`.execute(
+    tx,
+  )
+  return rows
+}
+
+/** The same by the keys they had before; one that had several of them comes with each. */
+async function recordsOnceCalled(targets: Targets, numbers: Numbers): Promise<readonly Found[]> {
+  const { tx, reader, seen } = targets
+  const { at } = reader
+  const { rows } = await sql<Found>`
+    with h as materialized (
+      select distinct h.record_id, h.old_key from record_key_history h
+       where ${both(inProject('h', at), numbers.ofOldKey(sql`h.old_key`))}),
+    f as materialized (
+      select ${filterColumns('r')}, h.old_key as key from h join record r on r.id = h.record_id
+       where ${existing('r', seen.type, at)})
+    select f.id, f.key, ${basesOf(targets)} as bases from f where ${coversRow(seen, 'f', at)}`.execute(
+    tx,
+  )
+  return rows
+}
+
+const partiesOf = ({ tx, reader }: Targets, keys: Iterable<string>): Promise<KeyParties> =>
+  partiesBy(tx, 'key', [...keys].flatMap(partiesInKey), reader.at)
+
+/** Names of records: as they are shown, and of those the numbers alone (decision 0020 §1). */
+interface Names {
+  readonly shown: Called
+  readonly bare: Called
+}
+
+/** `beside`: the key of what the records stand on, whose part of their name a cell beside it leaves out. */
+function namesOf(
+  model: RecordModel,
+  found: readonly Found[],
+  parties: KeyParties,
+  beside: readonly string[] = [],
+): Names {
+  return {
+    shown: calledBy(found.map(({ id, key }) => [linkLabel(model, key, beside, parties), id])),
+    bare: calledBy(found.map(({ id, key }) => [bareName(shortKey(key, beside)), id])),
+  }
+}
+
+/**
+ * The records a text is the name of, by the first of these that is anybody's: the whole name; the one a cell shows
+ * beside what the record stands on; the same two without the companies in them.
+ */
+function finder(
+  { model }: Targets,
+  found: readonly Found[],
+  grounds: ReadonlyMap<string, string>,
+  parties: KeyParties,
+): (wanted: Wanted) => ReadonlySet<string> {
+  const standing = new Map([...grounds.keys()].map((id): [string, Found[]] => [id, []]))
+  for (const one of found) for (const base of one.bases) standing.get(base)?.push(one)
+  const whole = namesOf(model, found, parties)
+  const short = new Map(
+    [...grounds].map(([id, key]) => [id, namesOf(model, standing.get(id) ?? [], parties, [key])]),
+  )
+  return ({ name, on }) => {
+    const here = new Set((on ?? []).flatMap((id) => (standing.get(id) ?? []).map((one) => one.id)))
+    const wholeNames = (kind: keyof Names): readonly string[] =>
+      [...(whole[kind].get(name) ?? [])].filter((id) => on === null || here.has(id))
+    const shortNames = (kind: keyof Names): readonly string[] =>
+      (on ?? []).flatMap((id) => [...(short.get(id)?.[kind].get(name) ?? [])])
+    const found = [
+      () => wholeNames('shown'),
+      () => shortNames('shown'),
+      () => wholeNames('bare'),
+      () => shortNames('bare'),
+    ]
+    for (const names of found) {
+      const ids = new Set(names())
+      if (ids.size > 0) return ids
+    }
+    return NOBODY
+  }
+}
+
+/** Null: with a company in it the person is not told of, and no name that a record was found by. */
+function toldName(key: OldKey): string | null {
+  const texts = key.flatMap((part) => (typeof part === 'string' ? [part] : []))
+  return texts.length === key.length ? texts.join(BETWEEN) : null
+}
+
+/** By a number a record had before: only the whole of it, and only when one record had it (decision 0019 §1). */
+async function onceCalled(
+  targets: Targets,
+  wanted: readonly Wanted[],
+): Promise<readonly Resolved[]> {
+  const { tx, reader, seen, model } = targets
+  if (!model.keyHistory || wanted.length === 0) return wanted.map(() => MISSING)
+  const names = [...new Set(wanted.map(({ name }) => looseName(name)))]
+  const numbers = await numbersAmong(tx, reader.models, model, names, reader.at)
+  const found = await recordsOnceCalled(targets, numbers)
+  const keys = await toldKeys(
+    tx,
+    reader,
+    seen,
+    found.map(({ key }) => key),
+  )
+  const shown = calledBy(keys.map((key, n) => [toldName(key), found[n]?.id ?? '']))
+  const bare = calledBy(found.map(({ id, key }) => [bareName(key), id]))
+  const bases = new Map(found.map(({ id, bases: all }) => [id, all]))
+  return wanted.map(({ name, on }) => {
+    const fits = (id: string): boolean =>
+      on === null || on.some((ground) => bases.get(id)?.includes(ground) === true)
+    const [ids] = [shown, bare]
+      .map((called) => new Set([...(called.get(name) ?? [])].filter(fits)))
+      .filter(({ size }) => size > 0)
+    return ids?.size === 1 ? theOne(ids) : MISSING
+  })
+}
+
+/** The names to look for: each text, and with the name of what it may stand on before it. */
+function looked(
+  { narrowed, reader: { models } }: Targets,
+  wanted: readonly Wanted[],
+  grounds: ReadonlyMap<string, string>,
+  parties: KeyParties,
+): readonly string[] {
+  const base = narrowed === null ? undefined : models.types.get(narrowed.base.to)
+  const heads = new Map(
+    [...grounds].map(([id, key]) => [
+      id,
+      [shownKey(base, key, parties) ?? '', bareName(key)].map((name) => looseName(lookedFor(name))),
+    ]),
+  )
+  const names = wanted.flatMap(({ name, on }) => {
+    const text = looseName(name)
+    return [text, ...(on ?? []).flatMap((id) => (heads.get(id) ?? []).map((head) => head + text))]
+  })
+  return [...new Set(names)]
+}
+
+async function resolveRecords(
+  { tx, reader }: Pick<Targets, 'tx' | 'reader'>,
+  { writer }: Written,
+  field: LinkField,
+  asked: readonly TextAsked[],
+): Promise<readonly Resolved[]> {
+  const { access, models, at } = reader
+  const [seen, model] = [access.reference(field.to), models.types.get(field.to)]
+  if (seen === null || model === undefined || model.key.length === 0)
+    return asked.map(() => MISSING)
+  const narrowed = narrowedBy(models, writer.model, field.path)
+  const targets = { tx, reader, model, seen, narrowed }
+  const rows = asked.map(({ text, with: row = {} }) => ({
+    name: lookedFor(text),
+    on: narrowed === null ? [] : groundsIn(row, narrowed, writer),
+  }))
+  const grounds = await groundsSeen(targets, [...new Set(rows.flatMap(({ on }) => on))])
+  const wanted = rows.map(({ name, on }): Wanted => {
+    return { name, on: on.length === 0 ? null : on.filter((id) => grounds.has(id)) }
+  })
+  const groundParties = await partiesOf(targets, grounds.values())
+  const names = looked(targets, wanted, grounds, groundParties)
+  const found = await recordsCalled(targets, await numbersAmong(tx, models, model, names, at))
+  const parties = await partiesOf(
+    targets,
+    found.map(({ key }) => key),
+  )
+  const find = finder(targets, found, grounds, parties)
+  const today = wanted.map((one) => theOne(find(one)))
+  const open = wanted.filter((_one, n) => today[n] === MISSING)
+  const before = new Map((await onceCalled(targets, open)).map((one, n) => [open[n], one]))
+  return today.map((one, n) => before.get(wanted[n]) ?? one)
+}
+
+/** What each text is in the field of a cell: a record, a company or a person. */
+export async function resolveTexts(
+  tx: ScopedDb,
+  reader: RecordReader,
+  grant: RecordGrant<'read'>,
+  { field: path, resolve }: ResolveRequest,
+): Promise<ResolvedTexts | OptionsRefused> {
+  const written = writtenField(reader, grant, path)
+  if (!written.ok) return written
+  const { field } = written
+  const place: Place = { tx, reader, asks: { field: path, limit: Number.MAX_SAFE_INTEGER } }
+  switch (field.type) {
+    case 'link':
+      return { ok: true, resolved: await resolveRecords(place, written, field, resolve) }
+    case 'party':
+      return { ok: true, resolved: byName((await partyOptions(place, [])).options, resolve) }
+    case 'user': {
+      const { options } = await personOptions(place, grant.type, field)
+      return { ok: true, resolved: byName(options, resolve) }
+    }
+    default:
+      return { ok: false, code: 'not_filterable', path }
+  }
+}

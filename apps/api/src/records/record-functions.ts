@@ -6,7 +6,10 @@ import {
   fieldOptions,
   listRecords,
   readRecord,
+  resolveTexts,
+  searchRecords,
   type FieldOptions,
+  type FoundRecords,
   type ListGrants,
   type ListRefused,
   type ListRequest,
@@ -15,7 +18,10 @@ import {
   type RecordCount,
   type RecordGrant,
   type RecordPage,
+  type ResolvedTexts,
+  type ResolveRequest,
   type RowsRequest,
+  type SearchRequest,
   type SingleRecord,
 } from '@qualitek/engine'
 import { readStamp } from '../projects/access/view-stamp.ts'
@@ -33,6 +39,16 @@ export interface RecordFunctions {
     grant: RecordGrant<'read'>,
     request: OptionsRequest,
   ) => Promise<FieldOptions | OptionsRefused>
+  /** What each text somebody typed into the cells of a field is. */
+  readonly resolve: (
+    grant: RecordGrant<'read'>,
+    request: ResolveRequest,
+  ) => Promise<ResolvedTexts | OptionsRefused>
+  /** The records of all these types with the text in their number. */
+  readonly search: (
+    grants: readonly RecordGrant<'read'>[],
+    request: SearchRequest,
+  ) => Promise<FoundRecords>
   /** Of the rights the answer was given with; the definition of a table has the same (decision 0021 §3). */
   readonly stamp: () => Promise<string>
 }
@@ -48,6 +64,8 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     list: (grants, request) => listRecords(tx, reader, grants, request),
     count: (grants, request) => countRecords(tx, reader, grants, request),
     options: (grant, request) => fieldOptions(tx, reader, grant, request),
+    resolve: (grant, request) => resolveTexts(tx, reader, grant, request),
+    search: (grants, request) => searchRecords(tx, reader, grants, request),
     stamp: () => readStamp(tx, scope),
   }
 }

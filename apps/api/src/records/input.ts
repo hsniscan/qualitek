@@ -1,7 +1,14 @@
 // The bodies of the list and of its number (decision 0019 §1): their form and how much they may ask
 // for. Whether a field may be asked for, and what a filter says, only the engine knows: it answers
 // with a code of its own (outcomes.ts).
-import { isStorable, LIMITS, type ListRequest, type OptionsRequest } from '@qualitek/engine'
+import {
+  isStorable,
+  LIMITS,
+  type ListRequest,
+  type OptionsRequest,
+  type ResolveRequest,
+  type SearchRequest,
+} from '@qualitek/engine'
 import { z } from 'zod'
 import type { Validated } from '../projects/project-route.ts'
 
@@ -19,9 +26,14 @@ export const LIST_LIMITS = {
   options: 50,
   /** Other links of a row; no record stands on so many. */
   with: 20,
+  /** Texts of cells that are turned into records in one request: a column of a sheet that is pasted. */
+  resolve: 1000,
+  /** Of the search of every type. */
+  found: 50,
 } as const
 /** What a page asks for without saying how many. */
 const USUAL_LIMIT = 100
+const USUAL_FOUND = 20
 
 export interface CountInput {
   readonly filter?: unknown
@@ -34,6 +46,8 @@ export interface CountInput {
   readonly deleted: boolean
 }
 export type ListInput = ListRequest & CountInput
+/** A list to choose from, or what somebody has typed. */
+export type OptionsInput = OptionsRequest | ResolveRequest
 
 const path = z.string().max(LIST_LIMITS.path)
 const wholeNumber = (min: number, max: number): z.ZodNumber => z.number().int().min(min).max(max)
@@ -61,6 +75,24 @@ const listSchema = z.strictObject({
   limit: wholeNumber(1, LIST_LIMITS.limit).default(USUAL_LIMIT),
 })
 
+/** What the other links of a row point to, by their fields. */
+const row = z
+  .record(z.string().max(LIST_LIMITS.view), z.uuid())
+  .refine((links) => Object.keys(links).length <= LIST_LIMITS.with)
+/** Only of a cell: a filter keeps what was chosen from its list. */
+const resolveSchema = z.strictObject({
+  field: path,
+  for: z.literal('write'),
+  resolve: z
+    .array(z.strictObject({ text: search, with: row.optional() }))
+    .min(1)
+    .max(LIST_LIMITS.resolve),
+})
+const searchSchema = z.strictObject({
+  text: search,
+  limit: wholeNumber(1, LIST_LIMITS.found).default(USUAL_FOUND),
+})
+
 /**
  * `for`: what may be written into a field is another question than what a filter can ask, so it is asked for by name.
  * A list or the names of some, not both; the rest of the row (`with`) says something only of what is written.
@@ -71,14 +103,11 @@ const optionsSchema = z
     for: z.enum(['filter', 'write']),
     search: search.optional(),
     ids: z.array(z.uuid()).min(1).max(LIMITS.filter.list).optional(),
-    with: z
-      .record(z.string().max(LIST_LIMITS.view), z.uuid())
-      .refine((row) => Object.keys(row).length <= LIST_LIMITS.with)
-      .optional(),
+    with: row.optional(),
     limit: wholeNumber(1, LIST_LIMITS.options).default(LIST_LIMITS.options),
   })
   .refine(({ search: text, ids }) => text === undefined || ids === undefined, { path: ['ids'] })
-  .refine(({ for: asked, with: row }) => asked === 'write' || row === undefined, {
+  .refine(({ for: asked, with: links }) => asked === 'write' || links === undefined, {
     path: ['with'],
   })
 
@@ -95,7 +124,9 @@ function validate<T>(schema: z.ZodType<T>, body: unknown): Validated<T> {
 
 export const validateCount = (body: Record<string, unknown>): Validated<CountInput> =>
   validate(countSchema, body)
-export const validateOptions = (body: Record<string, unknown>): Validated<OptionsRequest> =>
-  validate(optionsSchema, body)
+export const validateOptions = (body: Record<string, unknown>): Validated<OptionsInput> =>
+  validate<OptionsInput>('resolve' in body ? resolveSchema : optionsSchema, body)
+export const validateSearch = (body: Record<string, unknown>): Validated<SearchRequest> =>
+  validate(searchSchema, body)
 export const validateList = (body: Record<string, unknown>): Validated<ListInput> =>
   validate(listSchema, body)

@@ -48,6 +48,17 @@ export const existing = (alias: string, type: string, at: InProject): Condition 
 /** The columns that name a party; the row filter never looks for one in `data`. An assignment has the first. */
 export type PartyColumn = 'party_id' | 'second_party_id' | 'created_party_id'
 
+/**
+ * What a row filter asks of a record, in columns of the same names: for a statement that finds a few records first and
+ * then asks of these alone whether the person sees them.
+ */
+export const filterColumns = (alias: string): Fragment => {
+  const parties: readonly PartyColumn[] = ['party_id', 'second_party_id', 'created_party_id']
+  return sql.join(
+    ['id', 'type', 'project_id', ...parties, 'deleted_at'].map((name) => column(alias, name)),
+  )
+}
+
 export const isParty = (alias: string, name: PartyColumn, partyId: string): Condition =>
   sql<boolean>`${column(alias, name)} = ${partyId}::uuid`
 

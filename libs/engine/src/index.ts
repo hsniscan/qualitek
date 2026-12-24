@@ -38,6 +38,10 @@ export type {
   OptionsRefused,
   OptionsRequest,
 } from './records/read/field-options.ts'
+export { resolveTexts } from './records/read/resolve.ts'
+export type { Resolved, ResolvedTexts, ResolveRequest, TextAsked } from './records/read/resolve.ts'
+export { searchRecords } from './records/read/search-records.ts'
+export type { FoundRecord, FoundRecords, SearchRequest } from './records/read/search-records.ts'
 export { readLinkedBy } from './records/read/linkers.ts'
 export type { LinkedBy, Linker } from './records/read/linkers.ts'
 export type { ReadCell, ReadLink } from './records/read/shape.ts'

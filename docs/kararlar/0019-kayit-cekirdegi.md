@@ -59,7 +59,7 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 
 - Kimlikler küçük harfli UUID'dir; biçimi bozuk olan 400, bulunmayan ve görünmeyen 404.
 - Her yazan gövdede `requestId` (istemcinin ürettiği UUID) zorunludur ve `operation.request_id` olarak saklanır. Aynı kişinin aynı `requestId` ile gelen ikinci isteği yeniden çalışmaz: `replayed: true`, ilk işlemin kimliği ve değiştirdiği görünen kayıtların bugünkü sürümleri döner. Cevabı kaybolan bir yazma böylece "başkası değiştirdi" diye reddedilmez. İşlemin kendi kimliği istemciden alınmaz: işlem listesi `id` sırasına dayanır (karar 0014 §9).
-- Gövde sınırı: toplu yazma 2 MiB, öteki kayıt rotaları 64 KiB (`guards.ts`). Toplu yazmanın gövdesi oturum ve kişi sınırı sorulmadan okunmaz; uzunluğu yazılmamışsa okunurken ölçülür ve sınırı geçince 413 döner. Ayrıca iç sınırlar: §4, "Sınırlar".
+- Gövde sınırı: toplu yazma 2 MiB, `options` 256 KiB (1.000 metin ve satırlarının geri kalanı 64 KiB'a sığmaz; 5-3b-2), öteki kayıt rotaları 64 KiB (`guards.ts`). Toplu yazmanın ve `options` rotasının gövdesi oturum ve kişi sınırı sorulmadan okunmaz; uzunluğu yazılmamışsa okunurken ölçülür ve sınırı geçince 413 döner. Ayrıca iç sınırlar: §4, "Sınırlar".
 - Bir kişinin aynı anda en çok 3 okuma, 3 tekli yazma ve 1 toplu yazma, geri alma ya da atama isteği yürür (`atOnce`, gövdeden önce sorulur); fazlası beklemeden 503 `service_busy`. Herkesin toplu yazması birlikte en çok 4'tür, fazlası bellekte bekler (karar 0018 §4). Okuma sınırı ölçümle seçildi: altışar okuma yapan dört kişi başka firmanın küçük isteğini 3 ms'den ortanca 700 ms'ye çıkardı, üçer okumayla 135. Tablo ekranı yazmalarını sıraya koyar ve kaydırırken aynı anda tek liste isteği yürütür, eskisini bırakır (İş 6).
 - **`jit` kapalıdır:** kayıt rotasının kapsamı onu, kapsam ayarlarıyla aynı deyimde kapatır; işlemle biter, fazladan gidiş geliş yoktur. Açıkken izin verilen sınırlar içindeki tek bir süzgeç (50 bağ koşulu) 95 saniye sürdü, kapalıyken 0,9.
 
@@ -135,18 +135,18 @@ Cevap:
 
 `POST /records/:type/options`: `{ "field": "iso", "for": "write", "search": "12", "limit": 20 }`.
 
-- `for: "write"` (6-3a'da kodlandı, `resolve` hariç): alan kişinin yazabildiği bir alan olmalıdır (kayıt iznine göre, `create` ya da `update`), değilse 403 `field_read_only`. `for: "filter"`: alan görünüyorsa yeter.
+- `for: "write"` (6-3a; `resolve` 5-3b-2): alan kişinin yazabildiği bir alan olmalıdır (kayıt iznine göre, `create` ya da `update`), değilse 403 `field_read_only`. `for: "filter"`: alan görünüyorsa yeter.
 - Bağ: hedef türde `access.reference(tür)` kapsamındaki kayıtlar, anahtarıyla. Taraf: yazarken projedeki tarafların adları, süzgeçte dar rolde yalnız kendi firması. Kişi: etkin üyeler, alanın `roles` listesine uyanlar; dar rolde yalnız kendi firması. Seçim listesi tanımdadır, buradan gelmez (`choice` 400 alır).
 - **Satırın gerisi ve ayırt eden alanlar** (yalnız `for: "write"`, karar 0024 §7 S4): istek `"with": { "iso": "<id>" }` taşırsa liste, satırın o bağıyla uyuşan kayıtlardır (`link_mismatch` ile aynı kural). Cevap, hedef türün `describe` alanlarından kişinin gördüklerini `describe` (sütunlar ve listeleri) ile, değerlerini seçenek başına `values` ile verir; hiçbirini görmüyorsa ikisi de yoktur.
-- **Metinden kayda:** `{ "field": "spool", "for": "write", "resolve": [{ "text": "SP01", "with": { "iso": "<id>" } }] }`, en çok 1.000 öğe. `with` içindeki kayıt da kişiye görünmelidir, değilse sonuç `missing`'dir. Cevap sırayla `{ "id" }`, `{ "missing": true }` ya da `{ "many": true }`. Anahtarında taraf parçası olan türde (WPS, PQR, personel) metin önce görünen adın tamamıyla ("WPS-001 / Deneme Taşeron"), sonra tarafsız parçalarıyla karşılaştırılır; ikincisinde birden çok görünen kayıt uyarsa `many` (karar 0020 §7). Metin önce tam anahtarla, sonra aynı satırdaki bağın (`with`) altındaki kısa adla eşlenir; eski numara yalnız tam anahtarda ve tek kayıt bulursa sayılır. Yalnız görünen kayıtlar aranır: görünmeyen de `missing`'dir.
+- **Metinden kayda:** `{ "field": "spool", "for": "write", "resolve": [{ "text": "SP01", "with": { "iso": "<id>" } }] }`, en çok 1.000 öğe. `with` içindeki kayıt da kişiye görünmelidir, değilse sonuç `missing`'dir. Cevap sırayla `{ "id" }`, `{ "missing": true }` ya da `{ "many": true }`. Anahtarında taraf parçası olan türde (WPS, PQR, personel) metin önce görünen adın tamamıyla ("WPS-001 / Deneme Taşeron"), sonra tarafsız parçalarıyla karşılaştırılır; ikincisinde birden çok görünen kayıt uyarsa `many` (karar 0020 §7). Metin önce tam anahtarla, sonra aynı satırdaki bağın (`with`) altındaki kısa adla eşlenir; eski numara yalnız tam anahtarda ve tek kayıt bulursa sayılır. Yalnız görünen kayıtlar aranır: görünmeyen de `missing`'dir. Taraf ve kişi alanında metin, adın tamamıdır. Ayrıntı: "5-3b-2'nin notları".
 
 #### Numara araması
 
-`POST /record-search`: `{ "text": "ISO-12", "limit": 20 }`. Önce anahtarı ya da (`key_history` olan türde) eski anahtarı eşleşen kayıtlar bulunur, yetki yalnız onlara satırdan sorulur (`coversRow`). Tersi, her tür için görünen kümeyi hesaplamak, iki izinli kişide 1 ile 2,3 saniye sürdü; bu biçim 41 ile 98 ms.
+`POST /record-search`: `{ "text": "ISO-12", "limit": 20 }`, `limit` en çok 50. Cevap: `{ "rows": [{ "type", "id", "key", "oldKey"? }], "hasMore", "stamp" }`. Önce anahtarı ya da (`key_history` olan türde) eski anahtarı eşleşen kayıtlar bulunur, yetki yalnız onlara satırdan sorulur (`coversRow`). Tersi, her tür için görünen kümeyi hesaplamak, iki izinli kişide 1 ile 2,3 saniye sürdü; bu biçim 41 ile 98 ms.
 
 - En az 3 karakterde metnin içinde aranır; daha kısasında yalnız tam anahtar eşleşir.
 - **Yaygın numara.** `W01` her spool'da yinelenir ve 70.000 satırlık projede binlerce kayda uyar. Bütün eşleşenleri toplamak gerekmez, çünkü yalnız ilk 20 sonuç gösterilir: önce anahtarı tam eşit olanlar, sonra içinde geçenler, ikisi de anahtar sırasıyla; satırlar sırayla sorulur ve 20 görünen bulununca durulur. Kaydın hatırı sayılır bölümünü gören kişi böylece hızlı cevap alır. Cevap `hasMore` taşır; ekran "aramayı daraltın" der.
-- 5.000 eşleşene bakılıp 20 görünen bulunamadıysa sorgu görünen kümeyle yeniden yazılır. Kesip bırakmak olmaz: denemede görünen kaydı "bulunamadı" diye gösterdi. Bu yedek yol yavaştır (ölçülen 304 ile 2.269 ms) ve yaygın bir numarayı arayıp o kayıtların çok azını gören kişide çalışır. **Açık sınırdır:** 5-3b `W01` gibi bir numarayla, dar kapsamlı kişilerle de ölçer; 300 ms tutmazsa süre ve nedeni §8'e yazılır.
+- 5.000 eşleşene bakılıp 20 görünen bulunamadıysa sorgu görünen kümeyle yeniden yazılır. Kesip bırakmak olmaz: denemede görünen kaydı "bulunamadı" diye gösterdi. Yedek yol yaygın bir numarayı arayıp o kayıtların çok azını gören kişide çalışır. Prototipte 304 ile 2.269 ms sürmüştü; 5-3b-2'de iki yol tek deyimdedir ve eşleşenler bir kez bulunur: `W01` için 318 ile 376 ms, yüklü makinede daha uzun. **Açık sınırdır** ("5-3b-2'nin notları").
 
 #### Yazma istekleri
 
@@ -674,8 +674,10 @@ Bu tablodaki süreler geçmişin başında otuz büyük işlem varken ve `offset
 | 200 satırlık sayfada kişi ve taraf çevirisi, `updated_by` için geçmişten firma bulma dahil (listeye eklenir) | 100 | 0 ile 48 | 5-3a |
 | Tekil okuma | 300 | 10 ile 27 | 5-3a |
 | Seçenek kutusu | 300 | ölçülmedi | 5-3b |
-| Numara araması, az eşleşen | 300 | 41 ile 98 | 5-3b |
-| **Numara araması, yaygın numara ve onu az gören kişi (yedek yol)** | 300 | **304 ile 2.269, açık sınır** (§1) | 5-3b |
+| Metinden kayda, bir hücre / 1.000 hücre | 300 / 1.000 | 3 ile 128 / 23 ile 160 | 5-3b-2 |
+| Numara araması, az eşleşen | 300 | 41 ile 98 (prototip); kodda 196 ile 228, yüklü makinede 551'e kadar | 5-3b-2 |
+| **Numara araması, yaygın numara (`W01`, 20.000 kayıt) ve onu az gören kişi (yedek yol)** | 300 | 304 ile 2.269 (prototip); kodda **318 ile 376**, yüklü makinede 852'ye kadar; **açık sınır** | 5-3b-2 |
+| **Numara araması, neredeyse her numarada geçen metin (`ISO-`)** | 300 | **411 ile 605**, yüklü makinede 989'a kadar; **açık sınır** ("5-3b-2'nin notları") | 5-3b-2 |
 | Dört kişi üçer okuma yaparken başka firmanın küçük isteği, HTTP | 200 | 135 (prototip); 5-3b: **1.132, açık sınır** | 5-3b |
 | İşlem listesi, tek izinli her kişi | 750 | 283 ile 715 (prototip); 5-1b'nin kodu yüklü makinede 126 ile 1.166 (aşağıda), **sınır değişmez** | 5-1b; sakin makinede **5-5** |
 | **İşlem listesi, iki izin (NDT ve muayene)** | 1.200 | **1.387, bilinen istisna** (prototip); 5-1b'nin kodu eski kodun 1,33 katı | 5-1b; sakin makinede **5-5** |
@@ -859,7 +861,7 @@ Yetki ve veri bütünlüğü işidir: her parça ayrı dalda biter, sıkı denet
 | **5-1b İşlem listesinin süzgeci** | `changeFilter`, silinen kayıt, `actor`, ölçüm (§8). Rota değil, motor. "İlk kayıt rotasından önce" ölçütleri burada kapanır | 5-1a | |
 | **5-2 Kayıt modeli** (kodlandı, 23 Aralık 2026) | `compileRecords`, alan denetimi, bağ, sıra ve tablo değerleri, anahtar, bellek içi koşul, süzgeç değeri; `CompiledField.holds`; saf (`libs/engine/src/records/model/`). Kodlanırken kesinleşenler §2'nin sonunda | 5-0 (şema) | |
 | **5-3a Tekil okuma** | **5-3b ile 5-4a'nın ortak temeli:** kapsamda `jit`, `markedRows`, bağ hedefleri, kişi ve taraf çevirisi, `alan[i]`, kısa ad; tek işlev `readRecords(kimlikler)` ve rota 3; kanarya | 5-1b, 5-2 | |
-| **5-3b Liste** (5-3b-1: rota 1 ve 2 kodlandı, 23 Aralık 2026; 5-3b-2: rota 4 ve 5; rota 4'ün süzgeç yarısı 6-1c-2, `for: "write"` 6-3a ile geldi; `resolve` ve rota 5 kaldı) | Rota 1, 2, 4, 5; koşulun SQL'i, `binFilter`. **6-1a denetiminden ölçüt:** `not_sortable` ve `not_filterable` cevabı, tablo tanımının kullandığı aynı listeden çıkar (`UNSORTED`, `UNFILTERED`; `@qualitek/engine`), ikinci liste yazılmaz; test, `viewDefinition` cevabında `sort` ya da `filter` taşıyan her sütunu rotaya sorar, hiçbiri 400 almaz | 5-3a | |
+| **5-3b Liste** (5-3b-1: rota 1 ve 2 kodlandı, 23 Aralık 2026; 5-3b-2: rota 4 ve 5; rota 4'ün süzgeç yarısı 6-1c-2, `for: "write"` 6-3a ile geldi, `resolve` ve rota 5 24 Aralık 2026'da kodlandı) | Rota 1, 2, 4, 5; koşulun SQL'i, `binFilter`. **6-1a denetiminden ölçüt:** `not_sortable` ve `not_filterable` cevabı, tablo tanımının kullandığı aynı listeden çıkar (`UNSORTED`, `UNFILTERED`; `@qualitek/engine`), ikinci liste yazılmaz; test, `viewDefinition` cevabında `sort` ya da `filter` taşıyan her sütunu rotaya sorar, hiçbiri 400 almaz | 5-3a | |
 | **5-4a Açma** | Yazıcının üç parçası (§4), kilit, bekleyici, tekrar istek, sayaç, geçmiş; rota 6 ve 7 (yalnız `create`); örnek veri betiği. Cevabı ve hedefin görünürlüğü `readRecords` iledir. **5-1a denetiminden test ölçütleri:** tarafı olan kişinin yazdığı işlemde `actor_party_id`, her kayıt işleminde `definition_version_id` kilit altında okunan sürümdür (boş kalmasını ve yanlış `record_type`'ı veri tabanı durdurur); `record_type` istekten değil kilitli kayıttan alınır. **5-2 denetiminden:** `holds` tek işlev değil, soru türü başına bir işlev taşıyan nesne olur (unutulan tür derlenmez); `owner` elle verilmez, `checkCreate` ya da `checkUpdate` sonucunun kendisi parametredir (ret almış sonuçla sürdürülemez); `OpenWrite.questions` içindeki `missing` kapalı alan adını taşıyabilir: cevaba, hata ayrıntısına ve iletiye konmaz | 5-3a (5-3b ile aynı anda) | |
 | **5-4b Değiştirme ve silme** (kodlandı, 24 Aralık 2026) | Rota 7'nin kalanı, 8 ile 10; yazma sırasının tamamı, anahtar zinciri, `can` | 5-3b, 5-4a | |
 | **5-5 Geri alma ve geçmiş** | Rota 11 ile 13. **Geçmişin ölçütü:** karışık NDT raporuna rakibin kaynağı ve sonucu eklenince taşeron raporun geçmişinde o değişikliği, zamanını ve kişisini görmez; rastgele dünyalarda bir kaydın geçmişinde satırı çıkan işlemler, listede o kayıtla sayılanlarla aynıdır (silinmiş hedef dışında, §8). **5-1a denetiminden test ölçütü:** bir işlem bir alanı `a → b → a` yazmışsa geri alma o alanı atlar; "aynı → aynı" satırı veri tabanı reddeder ve istek 500 alırdı. **5-1b'den süre ölçütü:** işlem listesi ve bütün `bench/access` sakin makinede tam ölçülür; tek izinde 750, iki izinde 1.200 ms'yi aşan kalırsa önce sorgu, sonra karar ele alınır (yüklü makinede eski koda oran: büyük NDT firması 1,26, atama 30.000 1,18, bütün kayıtları gören 1,16, iki izin 1,33; taşeron 0,98) | 5-4b | |
@@ -1058,6 +1060,40 @@ Rota 1 ve 2. Kod: `libs/engine/src/records/read/`: `list-records.ts` (iki aşama
 - **Yolun uzunluğu sınırlıdır.** Kendine bağlanan alan (`repair_of`) yolu 18 bağa uzatabiliyor, tek kayıtlı veri tabanında bile istek saniyeler sürüyordu. Sınır 4 bağdır; hazır paketlerin en uzun yolu 2 bağdır ve bir test bütün yolları tarar.
 - **Veri tabanının tutamadığı metin** (boş karakter `\u0000`, yarım karakter) sorguya gitmeden 400 alır: süzgeçte `invalid_filter`, aramada `validation_failed`.
 - **Aramanın ucundaki `/` iki parçanın arasıdır:** `ISO-1 /`, `ISO-1 / SP01`'i bulur, `ISO-10 / SP01`'i bulmaz.
+
+## 5-3b-2'nin notları (24 Aralık 2026)
+
+Metinden kayda (`resolve`) ve numara araması (rota 5). Kod `libs/engine/src/records/read/`: `resolve.ts`, `numbers-in-sql.ts` (çok sayıda tam numarayı tek deyimde bulur), `search-records.ts`; numaranın nasıl arandığı `search-sql.ts` içindedir ve liste aramasıyla ortaktır. Alanın yazılıp yazılamadığını ve satırın gerisini `write-options.ts` söyler (`writtenField`, `groundsIn`): liste ile yazılan metin aynı soruyu sorar. Göç gerekmedi.
+
+**`resolve` nasıl karar verir.** Şu sıranın ilk eşleşeni geçerlidir; o adımda birden çok kayıt varsa `many`: (1) görünen adın tamamı, (2) `with` kaydının altındaki kısa ad, (3) ve (4) aynı ikisi taraf adı olmadan, (5) eski numaranın tamamı. `with` ile çelişen kayıt hiçbir adımda sayılmaz.
+
+- SQL yalnız aday getirir, karar bellekte görünen adların karşılaştırılmasıyla verilir. Adaylar, iki parçanın arasında durabilen işaretler (`|`, `\`, `/`, `@`, boşluk) atılarak bulunur: "A / B" iki parça da, içinde çizgi olan tek numara da olabilir. Yetki yalnız adaylara sorulur (`coversRow`).
+- **Eski numara birden çok kayda aitse sonuç `missing`'dir**, `many` değil: seçim listesi eski numarada aramaz, `many` diyen hücre boş liste açardı.
+- **Eski numaradaki firma.** "S-3 / Rakip" yazan dar kişi `missing` alır, belge bugün kendisinin olsa da; yoksa cevap belgenin eskiden kimin olduğunu söylerdi. "S-3" yazınca bulur: numarayı "önceki numaralar"da zaten görür.
+- `with` içinde kişinin görmediği alan ya da başka bir ad yok sayılır (seçenek listesiyle aynı). Yalnız kaydın üstünde durduğu bağ daraltır.
+- Taraf ve kişi hücresinde de çalışır (karar 0024 §3); aynı adı taşıyan iki kişi `many`'dir.
+
+**Numara araması**
+
+- Hiçbir türü okumayan kişi 403 alır. Anahtarı olmayan tür aranmaz. Firma adı aranmaz (listedeki kural).
+- Tam eşleşme (bugünkü ya da eski numara) önce gelir. "Üç karakter" boşluklar ve görünmeyen işaretler atılınca sayılır.
+- Kaç kaydın eşleştiği hiçbir yere çıkmaz; `hasMore` yalnız görünen kayıtlardan hesaplanır.
+
+**Hız** (100.000 kaynak, hepsinin bir eski numarası var; veri tabanında, ortanca, ms). **Makine sakin değildi**, aynı deyim koşudan koşuya iki katına çıktı. Her hücrede önce geliştirirken alınan daha sakin ölçüm (üç koşu), sonra `node bench/records/run.ts --numbers` (yedi koşu); **sakin makinede yeniden ölçülür**:
+
+| | Bütün kayıtları gören | NDT firması | İki izin | 20 kaynağı olan | Kaydı olmayan |
+| --- | --- | --- | --- | --- | --- |
+| `ISO-0123` (tek izometri) | 226 / 404 | 228 / 382 | 214 / 242 | 198 / 226 | 196 / 212 |
+| `W01` (20.000 kayıt) | 257 / 509 | 256 / 326 | 262 / 316 | 369 / 376 | 318 / 356 |
+| `ISO-` (120.000 kayıt) | 503 / 526 | 411 / 447 | 461 / 958 | 574 / 605 | 556 / 594 |
+| Hiç olmayan | 172 / 201 | 191 / 185 | 182 / 430 | 178 / 187 | 177 / 179 |
+
+Dört taşerondan biri (kaynakların beşte biri onun) ikinci koşuda en uzun süreleri verdi: `W01` 852, `ISO-` 989, hiç olmayan 339; daha sakinken `W01` 333. Metinden kayda aynı koşuda sınırın çok altındadır: bir hücre 3 ile 128, 1.000 hücre 25 ile 160.
+
+- Sürenin tabanı (yaklaşık 170 ms) bütün numaraların ve eski numaraların bir kez taranmasıdır. Harf tablosu düz ASCII eski numarada uygulanmaz (`foldedKey`): 100.000 eski numarada 730 ms sürüyordu. Bu, listedeki aramayı da hızlandırır.
+- **Açık sınır:** neredeyse her numarada geçen metin 0,4 ile 1 saniye sürer; eşleşen 120.000 kaydın sıralanması gerekir. Kısaltmak için metin parçası dizini (`pg_trgm`) gerekir: göç ve uzantı ister, bugün önerilmez.
+
+Testler: `libs/engine/tests/db/records-numbers.db.test.ts` (24 rastgele dünya, beklenen sonuç `numbers-world.ts` içinde elle; bozulmuş kodla sınandı), HTTP `apps/api/src/records/records.db.test.ts`.
 
 ## Denetimlerden sonra değişenler
 

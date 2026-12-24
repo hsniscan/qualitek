@@ -655,6 +655,131 @@ describe('what a filter can be set to', () => {
   })
 })
 
+describe('what somebody types', () => {
+  /** An isometric with a spool of ours, one with the same spool of the rival, and a WPS number both have. */
+  const made = async (): Promise<Readonly<Record<string, string>>> => {
+    const tag = randomUUID().slice(0, 8).toUpperCase()
+    const [us, them] = [parties.us, parties.them]
+    const [ours, theirs] = [`ISO-${tag}-1`, `ISO-${tag}-2`]
+    const iso = await add({ type: 'isometric', key: ours, party: us })
+    const otherIso = await add({ type: 'isometric', key: theirs, party: them })
+    const spool = await add({ type: 'spool', key: `${ours}|SP01`, party: us })
+    const otherSpool = await add({ type: 'spool', key: `${theirs}|SP01`, party: them })
+    await link(spool, 'iso', iso)
+    await link(otherSpool, 'iso', otherIso)
+    const [usKey, themKey] = await Promise.all(
+      [us, them].map(async (id) => {
+        const [row] = await query<{ key: string }>(
+          harness().db,
+          'select key from party where id = $1',
+          [id],
+        )
+        return row?.key ?? ''
+      }),
+    )
+    const wps = await add({ type: 'wps', key: `WPS-${tag}|@${usKey ?? ''}`, party: us })
+    await add({ type: 'wps', key: `WPS-${tag}|@${themKey ?? ''}`, party: them })
+    return { tag, iso, otherIso, spool, otherSpool, wps }
+  }
+
+  it('into a cell is the record of that number, of those the person sees', async () => {
+    const { tag = '', iso = '', otherIso = '', spool, otherSpool, wps } = await made()
+    const ask = async (who: Person, field: string, texts: readonly object[]): Promise<unknown> => {
+      const asked = { field, resolve: texts as readonly { text: string }[] }
+      return (await dataOf(who.page.resolve(place.projectId, 'weld', asked))).resolved
+    }
+    const spools = [
+      { text: 'sp01', with: { iso } },
+      { text: 'SP01', with: { iso: otherIso } },
+      { text: `iso-${tag}-2 / sp01` },
+      { text: 'SP0', with: { iso } },
+      { text: 'SP01' },
+    ]
+    const missing = { missing: true }
+    expect(await ask(sub, 'spool', spools)).toEqual([
+      ...[{ id: spool }, missing, missing, missing, missing],
+    ])
+    expect(await ask(inspector, 'spool', spools)).toEqual([
+      ...[{ id: spool }, { id: otherSpool }, { id: otherSpool }, missing, missing],
+    ])
+    const number = [{ text: `WPS-${tag}` }]
+    expect(await ask(sub, 'wps', number)).toEqual([{ id: wps }])
+    expect(await ask(inspector, 'wps', number)).toEqual([{ many: true }])
+  })
+
+  it('a thousand of them come in one request, with the stamp of the rights', async () => {
+    const { iso = '', spool } = await made()
+    const { stamp } = await dataOf(sub.page.view(place.projectId, 'weld_log_grid'))
+    const resolve = Array.from({ length: 1000 }, () => ({ text: 'SP01', with: { iso } }))
+    const found = await dataOf(
+      sub.page.resolve(place.projectId, 'weld', { field: 'spool', resolve }),
+    )
+    expect(found).toEqual({ resolved: resolve.map(() => ({ id: spool })), stamp })
+  })
+
+  it('into the search is found in the numbers of every type the person reads', async () => {
+    const { tag = '', iso, spool, wps } = await made()
+    const { rows, hasMore, stamp } = await dataOf(
+      sub.page.searchNumbers(place.projectId, { text: tag }),
+    )
+    expect(rows.map(({ type, id }) => [type, id])).toEqual([
+      ...[
+        ['isometric', iso],
+        ['spool', spool],
+        ['wps', wps],
+      ],
+    ])
+    expect(rows[1]?.key).toBe(`ISO-${tag}-1 / SP01`)
+    expect(hasMore).toBe(false)
+    expect(stamp).toBe((await dataOf(sub.page.view(place.projectId, 'weld_log_grid'))).stamp)
+    const wide = await dataOf(
+      inspector.page.searchNumbers(place.projectId, { text: tag, limit: 5 }),
+    )
+    expect([wide.rows.length, wide.hasMore]).toEqual([5, true])
+  })
+
+  const TOO_MANY = Array.from({ length: 1001 }, () => ({ text: '1' }))
+  it.each<[string, string, object, readonly [number, unknown]]>([
+    ['no text', 'options', { field: 'iso', for: 'write', resolve: [] }, invalidPart('resolve')],
+    ['1001', 'options', { field: 'iso', for: 'write', resolve: TOO_MANY }, invalidPart('resolve')],
+    [
+      'a filter',
+      ...(['options', { field: 'iso', for: 'filter', resolve: [{ text: '1' }] }] as const),
+      invalidPart('for'),
+    ],
+    [
+      'a list beside it',
+      ...(['options', { field: 'iso', for: 'write', resolve: [{ text: '1' }], limit: 5 }] as const),
+      invalidPart('body'),
+    ],
+    [
+      'a text the database cannot hold',
+      ...(['options', { field: 'iso', for: 'write', resolve: [{ text: '\0' }] }] as const),
+      invalidPart('resolve'),
+    ],
+    [
+      'a cell the person does not write',
+      ...(['options', { field: 'company', for: 'write', resolve: [{ text: '1' }] }] as const),
+      [403, failure('field_read_only', { path: 'company' })],
+    ],
+    [
+      'a field nobody has',
+      ...(['options', { field: 'nowhere', for: 'write', resolve: [{ text: '1' }] }] as const),
+      [400, failure('unknown_field')],
+    ],
+    ['a search of nothing', 'search', {}, invalidPart('text')],
+    ['a search of what is no text', 'search', { text: '\0' }, invalidPart('text')],
+    ['too long a page', 'search', { text: '1', limit: 51 }, invalidPart('limit')],
+    ['a name nobody knows', 'search', { text: '1', type: 'weld' }, invalidPart('body')],
+  ])('is refused: %s', async (_what, route, body, answer) => {
+    const rest = route === 'search' ? 'record-search' : 'records/weld/options'
+    const res = await call(app, `/api/projects/${place.projectId}/${rest}`, {
+      ...{ cookie: sub.user.cookie, body },
+    })
+    expect([res.status, await res.json()]).toEqual(answer)
+  })
+})
+
 it('one person has three reads at a time, whatever they read; one more is refused at once', async () => {
   let [inside, letGo] = [0, (): void => undefined]
   const held = new Promise<void>((resolve) => {
@@ -676,9 +801,10 @@ it('one person has three reads at a time, whatever they read; one more is refuse
     'weld/query': {},
     'weld/count': {},
     'weld/options': { field: 'iso', for: 'filter' },
+    '../record-search': { text: 'ISO' },
   }
   const send = ({ user }: Person, path: string, body?: object): Promise<Response> =>
-    call(slow, `/api/projects/${place.projectId}/records/${path}`, {
+    call(slow, `/api/projects/${place.projectId}/records/${path}`.replace('records/../', ''), {
       ...{ cookie: user.cookie, ...(body === undefined ? {} : { body }) },
     })
   const first = [0, 1, 2].map(() => send(sub, 'weld/options', reads['weld/options']))
@@ -717,10 +843,16 @@ it('what is looked for stands in no line of the log', async () => {
     ['query', { search, filter }, 200],
     ['count', { search, filter }, 200],
     ['options', { field: 'iso', for: 'filter', search }, 200],
+    ['options', { field: 'iso', for: 'write', resolve: [{ text: search }, { text }] }, 200],
+    ['options', { field: 'area', for: 'write', resolve: [{ text }] }, 400],
+    ['../record-search', { text: search }, 200],
     ['query', { search, filter: { field: text, is: company } }, 400],
     ['count', { search, filter, saved: 'no_such_filter' }, 400],
   ] as const) {
-    const at = `/api/projects/${place.projectId}/records/weld/${rest}`
+    const at = `/api/projects/${place.projectId}/records/weld/${rest}`.replace(
+      'records/weld/../',
+      '',
+    )
     expect((await call(logged, at, { cookie: sub.user.cookie, body })).status).toBe(status)
   }
   for (const word of words) expect(log.text()).not.toContain(word)

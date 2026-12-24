@@ -91,6 +91,35 @@ describe('what a filter can be set to', () => {
   })
 })
 
+describe('what somebody types', () => {
+  it('into cells is asked for as something to write, and answered one by one', async () => {
+    const key = `POST /api/projects/${PROJECT_1}/records/sample_thing/options`
+    const sent = { resolved: [{ id: ID }, { missing: true }, { many: true }], stamp: 's' }
+    const api = fakeApi({ [key]: ok(sent) })
+    const client = createRecordsClient(createApiClient({ fetchFn: api.fetchFn }))
+    const resolve = [{ text: 'S-1', with: { plan: ID } }, { text: 'S-2' }, { text: 'S-3' }]
+    const found = await client.resolve(PROJECT_1, 'sample_thing', { field: 'part', resolve })
+    expect(found).toEqual({ ok: true, data: sent })
+    expect(api.calledWith(key).map(({ body }) => body)).toEqual([
+      { field: 'part', for: 'write', resolve },
+    ])
+  })
+
+  it('into the search gives records of every type', async () => {
+    const key = `POST /api/projects/${PROJECT_1}/record-search`
+    const row = { type: 'sample_thing', id: ID, key: 'S-1' }
+    const sent = {
+      rows: [row, { ...row, oldKey: ['S-0', { other: true }] }],
+      ...{ hasMore: true, stamp: 's' },
+    }
+    const api = fakeApi({ [key]: ok(sent) })
+    const client = createRecordsClient(createApiClient({ fetchFn: api.fetchFn }))
+    const asked = { text: 'S-', limit: 2 }
+    expect(await client.searchNumbers(PROJECT_1, asked)).toEqual({ ok: true, data: sent })
+    expect(api.calledWith(key).map(({ body }) => body)).toEqual([asked])
+  })
+})
+
 describe('a page of records', () => {
   const under = `POST /api/projects/${PROJECT_1}/records/sample_thing`
   const row = { ...record, oldKey: ['S-0', { other: true }] }

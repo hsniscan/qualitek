@@ -3,7 +3,7 @@
  * shows, and the keys it had before. The only place that makes the short name.
  */
 import type { OtherPerson } from '../../access/actor.ts'
-import { keyParts, shortKey, showKey } from '../model/key.ts'
+import { BETWEEN, keyParts, shortKey, showKey } from '../model/key.ts'
 import type { RecordModel } from '../model/types.ts'
 import type { PartyName } from './parties.ts'
 
@@ -37,6 +37,12 @@ export const linkLabel = (
   beside: readonly string[],
   parties: KeyParties,
 ): string | null => shownKey(model, shortKey(key, beside), parties)
+
+/** The numbers in a key without the companies: what of 'WPS-001 / Örnek İnşaat' one types who knows only the number. */
+export const bareName = (key: string): string =>
+  keyParts(key)
+    .flatMap((part) => ('text' in part && part.text !== '' ? [part.text] : []))
+    .join(BETWEEN)
 
 /**
  * A part of an earlier key. Of another company somebody of one company is told only that it was one: the owner of a

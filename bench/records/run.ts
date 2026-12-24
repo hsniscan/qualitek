@@ -4,7 +4,7 @@
  *
  *   node bench/records/run.ts        about two minutes
  *
- * With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
+ * With `--numbers` it only looks numbers up (numbers.ts). With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
  * world.ts. As the application role with row level security on; one connection; the data in memory; `jit` off, as in
  * every scope; timed at the client, the median of seven runs. Prints a table and ends with 1 when a line is over its
  * limit. Run it while nothing else uses the machine. Not part of CI.
@@ -17,10 +17,12 @@ import { readRecord, readRecords } from '../../libs/engine/src/index.ts'
 import type { Access, ReadFields } from '../../libs/engine/src/index.ts'
 import { httpLines } from './http.ts'
 import { listLines } from './lists.ts'
+import { numberLines, numberWelds } from './numbers.ts'
 import { accessOf, loadWorld, models, PARTY, PLAIN, WELD_LOG, WHO } from './world.ts'
 
 const RUNS = 7
 const PAGE = 200
+const ONLY_NUMBERS = process.argv.includes('--numbers')
 const ONLY_LISTS = process.argv.includes('--lists')
 /** Milliseconds: a single record; what the links and the people add to the page of a list. */
 const LIMIT = { single: 300, people: 100, page: 750 }
@@ -116,11 +118,18 @@ try {
       })
     }
   }
-  if (!ONLY_LISTS) await single()
-  for (const { name, limit, work } of await inScope((tx) => listLines(tx, reader)))
-    results.push({ name: `Liste. ${name}`, limit, ...(await measure(work)) })
+  if (!ONLY_NUMBERS) {
+    if (!ONLY_LISTS) await single()
+    for (const { name, limit, work } of await inScope((tx) => listLines(tx, reader)))
+      results.push({ name: `Liste. ${name}`, limit, ...(await measure(work)) })
+    results.push(...(await httpLines(db, at, RUNS)))
+  }
+  if (!ONLY_LISTS) {
+    await withClient(db.owner, (client) => numberWelds(client, at))
+    for (const { name, limit, work } of await withClient(db.owner, (client) => numberLines(client, at, reader)))
+      results.push({ name: `Numara. ${name}`, limit, ...(await measure(work)) })
+  }
   await pool.end()
-  results.push(...(await httpLines(db, at, RUNS)))
 } finally {
   await db.drop()
 }

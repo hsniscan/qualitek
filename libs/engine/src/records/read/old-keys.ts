@@ -1,7 +1,7 @@
 /** The keys records had before, as one person is told of them (decision 0019 §1, §3). */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
-import type { RecordGrant } from '../../access/grant.ts'
+import type { Grant, RecordGrant } from '../../access/grant.ts'
 import { seesOtherParties } from '../../access/people-of-records.ts'
 import { inProject } from '../../access/sql-parts.ts'
 import type { RecordReader } from './load.ts'
@@ -11,10 +11,10 @@ import { partiesBy } from './parties.ts'
 import type { KeySearch } from './search-sql.ts'
 
 /** Keys as they are stored to keys as they are told, in the same order. */
-async function toldKeys(
+export async function toldKeys(
   tx: ScopedDb,
   { access, at }: RecordReader,
-  grant: RecordGrant<'read'>,
+  grant: Grant,
   keys: readonly string[],
 ): Promise<readonly OldKey[]> {
   const parties = await partiesBy(tx, 'key', keys.flatMap(partiesInKey), at)

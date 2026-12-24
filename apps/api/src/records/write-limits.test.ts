@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tokenHashFromCookie } from '../auth/session-token.ts'
-import { RECORD_BATCH_BODY_LIMIT_BYTES } from '../guards.ts'
+import { RECORD_BATCH_BODY_LIMIT_BYTES, RECORD_OPTIONS_BODY_LIMIT_BYTES } from '../guards.ts'
 import type { ScopeRunner } from '../projects/project-route.ts'
 import {
   call,
@@ -177,6 +177,28 @@ describe('the body of a request that writes many', () => {
     const whole = bodyOf(ANN, BATCH)
     void stream(app, pieces(whole.slice(0, 30), whole.slice(30)).body, { cookie: ANN.cookie })
     await settled()
+    expect(inside()).toBe(1)
+  })
+})
+
+describe('the body of a request that turns texts into records', () => {
+  const OPTIONS = `${PROJECT}/records/thing/options`
+  const ask = (app: Hono, body: object, cookie?: string): Promise<Response> =>
+    call(app, OPTIONS, { body, ...(cookie === undefined ? {} : { cookie }) })
+  const asked = (count: number, text = 'SP01'): object => ({
+    ...{ field: 'part', for: 'write' },
+    resolve: Array.from({ length: count }, () => ({ text, with: { plan: randomUUID() } })),
+  })
+
+  it('has room for a thousand of them, and an end', async () => {
+    const { app, inside } = limitsApp()
+    void ask(app, asked(1000), ANN.cookie)
+    await settled()
+    expect(inside()).toBe(1)
+    const long = asked(1000, 'x'.repeat(RECORD_OPTIONS_BODY_LIMIT_BYTES / 1000))
+    expect(await told(ask(app, long, ANN.cookie))).toEqual({
+      ...{ status: 413, body: failure('payload_too_large') },
+    })
     expect(inside()).toBe(1)
   })
 })

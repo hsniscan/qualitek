@@ -6,7 +6,7 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { RawBuilder } from '@qualitek/db/query'
-import { column, inProject, inSet, NEVER } from '../../access/sql-parts.ts'
+import { both, column, inProject, inSet, NEVER } from '../../access/sql-parts.ts'
 import type { Condition, Fragment, InProject } from '../../access/sql-parts.ts'
 import { foldKey } from '../model/fold.ts'
 import { BETWEEN, escapedPart } from '../model/key.ts'
@@ -20,9 +20,17 @@ export interface KeySearch {
   /** `key`: one it had before, as it is stored. */
   readonly before: (key: Fragment) => Condition
 }
+export interface NumberSearch extends KeySearch {
+  /** The same of the whole number and not of a part of it; whatever it is true of, `KeySearch` finds as well. */
+  readonly whole: KeySearch
+}
+
+/** A text as it is compared with the number of a record, or with the name of a company in it. */
+export const lookedFor = (text: string): string =>
+  foldKey(withoutJoiners(cleanText(text))).replace(/ {2,}/gu, ' ')
 
 /** Whether a key of the type can name a party, also through the record it stands on. */
-function namesParty(
+export function namesParty(
   models: CompiledRecords,
   { id, key, fields }: RecordModel,
   seen: readonly string[] = [],
@@ -35,9 +43,21 @@ function namesParty(
   })
 }
 
-/** The folded key without its companies; what stands before one stays. */
-const withoutParties = (key: Fragment): RawBuilder<string> =>
-  sql<string>`regexp_replace(${key}, ${sql.lit('(^|[|])@([^|\\\\]|\\\\.)*')}, ${sql.lit('\\1')}, 'g')`
+/**
+ * The key without its companies; what stands before one stays. Few keys name one: the others are left alone. An escaped
+ * sign is taken whole, so that a bar inside a number begins no part.
+ */
+export const withoutParties = (key: Fragment): RawBuilder<string> => sql<string>`
+  case when strpos(${key}, '@') = 0 then ${key}
+       else regexp_replace(${key}, ${sql.lit('(\\\\.)|(^|[|])@([^|\\\\]|\\\\.)*')}, ${sql.lit('\\1\\2')}, 'g') end`
+
+/**
+ * A key a record had, folded; today's stands folded in its row. Nearly every number is plain ASCII, for which the small
+ * letters are all there is to it: the table of letters takes five times as long, and there are as many old keys as there
+ * were changes.
+ */
+export const foldedKey = (key: Fragment): Fragment => sql`
+  case when octet_length(${key}) = char_length(${key}) then lower(${key} collate "C") else ${foldedText(key)} end`
 
 const LETTER_OF_PATTERN = /[\\^$.|?*+()[\]{}]/gu
 const literally = (text: string): string => text.replace(LETTER_OF_PATTERN, '\\$&')
@@ -49,6 +69,14 @@ const within = (text: string): string => text.replace(/[\\|]/gu, '\\$&')
 const partsPattern = ([first = '', ...rest]: readonly string[]): string =>
   [within(first), ...rest.map(escapedPart)].map(literally).join('[|]+')
 
+/** The same of a whole key, which may begin and end with empty parts; its text is one part or several. */
+function wholePattern(asked: string, parts: readonly string[]): string {
+  const [one, several] = [[asked], parts].map((all) =>
+    all.map(escapedPart).map(literally).join('[|]+'),
+  )
+  return `^[|]*(${one ?? ''}|${several ?? ''})[|]*$`
+}
+
 /**
  * A bar at an end is the one between two parts, typed or cut out with only one of them: 'ISO-1 /' finds 'ISO-1|SP01'
  * and not 'ISO-10|SP01'.
@@ -57,13 +85,19 @@ const partsIn = (asked: string): readonly string[] =>
   asked.replace(/^\/ /u, BETWEEN).replace(/ \/$/u, BETWEEN).split(BETWEEN)
 
 /** Null: nothing is looked for. */
-export function keySearch(models: CompiledRecords, type: string, text: string): KeySearch | null {
-  const asked = foldKey(withoutJoiners(cleanText(text))).replace(/ {2,}/gu, ' ')
+export function keySearch(
+  models: CompiledRecords,
+  type: string,
+  text: string,
+): NumberSearch | null {
+  const asked = lookedFor(text)
   if (asked === '') return null
   const model = models.types.get(type)
   // records without a key are not called by their id
-  if (model === undefined || model.key.length === 0)
-    return { now: () => NEVER, before: () => NEVER }
+  if (model === undefined || model.key.length === 0) {
+    const nothing = { now: () => NEVER, before: () => NEVER }
+    return { ...nothing, whole: nothing }
+  }
   const parts = partsIn(asked)
   const isIn = (key: Fragment): Condition => {
     const whole = sql<boolean>`strpos(${key}, ${within(asked)}::text) > 0`
@@ -71,14 +105,22 @@ export function keySearch(models: CompiledRecords, type: string, text: string): 
       ? whole
       : sql<boolean>`(${whole} or ${key} ~ ${partsPattern(parts)}::text)`
   }
+  // what takes less time than the pattern comes first, and leaves few numbers for it
+  const mayBeWhole = (key: Fragment): Condition =>
+    parts.length === 1
+      ? sql<boolean>`btrim(${key}, '|') = ${escapedPart(asked).replace(/^[|]+|[|]+$/gu, '')}::text`
+      : isIn(key)
+  const isWhole = (key: Fragment): Condition =>
+    both(mayBeWhole(key), sql<boolean>`${key} ~ ${wholePattern(asked, parts)}::text`)
   const hasParty = namesParty(models, model)
-  return {
+  const searchBy = (test: (key: Fragment) => Condition): KeySearch => ({
     now: (row) => {
       const key = column(row, 'key_match')
-      return isIn(hasParty ? withoutParties(key) : key)
+      return test(hasParty ? withoutParties(key) : key)
     },
-    before: (key) => isIn(withoutParties(foldedText(key))),
-  }
+    before: (key) => test(foldedKey(withoutParties(key))),
+  })
+  return { ...searchBy(isIn), whole: searchBy(isWhole) }
 }
 
 /** Whether the number of the row, or one it had, has the text in it. */

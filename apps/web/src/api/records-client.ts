@@ -136,6 +136,48 @@ export type OptionsAsked = { readonly field: string } & (
 ) &
   ({ readonly search: string } | { readonly ids: readonly string[] })
 
+/** What a text typed or pasted into a cell is; `missing` also when this person does not see the record. */
+const resolvedSchema = z.object({
+  resolved: z.array(
+    z.union([
+      z.object({ id: z.string() }),
+      z.object({ missing: z.literal(true) }),
+      /** Several are called so: the person chooses. */
+      z.object({ many: z.literal(true) }),
+    ]),
+  ),
+  ...stamped,
+})
+/** One for each text, in their order. */
+export type ResolvedCells = z.infer<typeof resolvedSchema>
+/** At most 1000 texts; `with`: as in OptionsAsked, of the row of the text. */
+export interface ResolveAsked {
+  readonly field: string
+  readonly resolve: readonly {
+    readonly text: string
+    readonly with?: Readonly<Record<string, string>>
+  }[]
+}
+
+const foundSchema = z.object({
+  rows: z.array(
+    z.object({
+      ...{ type: z.string(), id: z.string(), key: z.string() },
+      /** As in a list: the earlier number it was found by. */
+      oldKey: z.optional(z.array(keyPartSchema)),
+    }),
+  ),
+  hasMore: z.boolean(),
+  ...stamped,
+})
+/** Records of every type with a text in their number, those whose whole number it is first. */
+export type FoundNumbers = z.infer<typeof foundSchema>
+export interface NumberAsked {
+  readonly text: string
+  /** At most 50. */
+  readonly limit?: number
+}
+
 // Writing (decision 0019, section 1). Every request says whom the page takes the person for, and has an
 // id of its own: sent again after an answer was lost, it is answered and not done a second time.
 interface WriteFrame {
@@ -227,6 +269,9 @@ export interface RecordsClient {
   records(projectId: string, type: string, asked: PageAsked): Promise<ApiResult<RecordPage>>
   recordCount(projectId: string, type: string, asked: RowsAsked): Promise<ApiResult<RecordCount>>
   options(projectId: string, type: string, asked: OptionsAsked): Promise<ApiResult<FieldOptions>>
+  /** What was typed into cells of the field; refused where the person writes no such field. */
+  resolve(projectId: string, type: string, asked: ResolveAsked): Promise<ApiResult<ResolvedCells>>
+  searchNumbers(projectId: string, asked: NumberAsked): Promise<ApiResult<FoundNumbers>>
   createRecord(
     projectId: string,
     type: string,
@@ -283,6 +328,13 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
         for: 'filter',
         ...asked,
       }),
+    resolve: (projectId, type, asked) =>
+      api.request('POST', under(projectId, type, 'options'), resolvedSchema, {
+        for: 'write',
+        ...asked,
+      }),
+    searchNumbers: (projectId, asked) =>
+      api.request('POST', `/api/projects/${segment(projectId)}/record-search`, foundSchema, asked),
     createRecord: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'create'), wroteSchema, asked),
     updateRecord: (projectId, type, id, asked) =>

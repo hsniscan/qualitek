@@ -16,6 +16,8 @@ import { rowFilter } from '../../access/row-filter.ts'
 import { ALWAYS, both, column, inProject, inSet, NEVER } from '../../access/sql-parts.ts'
 import type { Condition } from '../../access/sql-parts.ts'
 import { narrowedBy } from '../model/ground.ts'
+import type { Narrowed } from '../model/ground.ts'
+import type { RecordField } from '../model/types.ts'
 import { isAskedFor, named, personOptions, recordOptions } from './field-options.ts'
 import type {
   FieldOption,
@@ -27,6 +29,18 @@ import type {
 import type { RecordReader } from './load.ts'
 import { readRecords } from './read-records.ts'
 
+/** What the rest of the row says the field stands on: the ids in those of its links that the person sees. */
+export const groundsIn = (
+  row: Readonly<Record<string, string>>,
+  { by }: Narrowed,
+  { read }: Writer,
+): readonly string[] =>
+  by.flatMap((name) => {
+    const isSeen = read.permits.some(({ visible }) => visible.has(name))
+    const id = Object.hasOwn(row, name) ? row[name] : undefined
+    return isSeen && id !== undefined ? [id] : []
+  })
+
 /**
  * The records that stand on what another link of the row points to: the parts of its own drawing. A link the person
  * does not see is no answer to anything, and one to a record they do not see leaves nothing, as if there were none.
@@ -36,11 +50,7 @@ function fitsRow({ reader, asks }: Place, writer: Writer, field: string): Condit
   const { with: row = {}, ids } = asks
   // whoever asks for names has chosen already
   if (narrowed === null || ids !== undefined) return ALWAYS
-  const named = narrowed.by.flatMap((name) => {
-    const isSeen = writer.read.permits.some(({ visible }) => visible.has(name))
-    const id = Object.hasOwn(row, name) ? row[name] : undefined
-    return isSeen && id !== undefined ? [id] : []
-  })
+  const named = groundsIn(row, narrowed, writer)
   if (named.length === 0) return ALWAYS
   const { base } = narrowed
   const { access, at } = reader
@@ -83,7 +93,7 @@ async function described(
 }
 
 /** All companies of the project (decision 0019 §1): whoever writes the field may name any of them. */
-async function partyOptions(
+export async function partyOptions(
   { tx, reader, asks }: Place,
   sharedKinds: readonly string[],
 ): Promise<FieldOptions> {
@@ -99,14 +109,20 @@ async function partyOptions(
   )
 }
 
-export async function writeOptions(
-  tx: ScopedDb,
-  reader: RecordReader,
+export interface Written {
+  readonly ok: true
+  readonly writer: Writer
+  readonly field: RecordField
+  /** It says whose the record is. */
+  readonly isOwner: boolean
+}
+
+/** The field of a cell, for whoever may write it on some record; one they do not see is not there. */
+export function writtenField(
+  { access, models }: RecordReader,
   grant: RecordGrant<'read'>,
-  asks: OptionsRequest,
-): Promise<FieldOptions | OptionsRefused> {
-  const { access, models } = reader
-  const { field: path } = asks
+  path: string,
+): Written | OptionsRefused {
   const steps = access.compiled.steps(grant.type, path) ?? []
   if (!showsSteps(access, grant, steps)) return { ok: false, code: 'unknown_field' }
   const readOnly: OptionsRefused = { ok: false, code: 'field_read_only', path }
@@ -116,23 +132,30 @@ export async function writeOptions(
   if (step === undefined || rest.length > 0 || writer === null) return readOnly
   const rights = pathRights(writer, step.path)
   const field = modelField(writer.model, step)?.field
-  if (field === undefined || !(rights.create || rights.update)) return readOnly
+  if (field === undefined || field.type === 'closed' || !(rights.create || rights.update))
+    return readOnly
+  return { ok: true, writer, field, isOwner: step.path === writer.type.partyField }
+}
+
+export async function writeOptions(
+  tx: ScopedDb,
+  reader: RecordReader,
+  grant: RecordGrant<'read'>,
+  asks: OptionsRequest,
+): Promise<FieldOptions | OptionsRefused> {
+  const { field: path } = asks
+  const written = writtenField(reader, grant, path)
+  if (!written.ok) return written
+  const { writer, field, isOwner } = written
   const place = { tx, reader, asks }
   switch (field.type) {
-    case 'closed':
-      return readOnly
     case 'link': {
       const fits = fitsRow(place, writer, field.path)
-      return described(
-        place,
-        field.to,
-        await recordOptions(place, access.reference(field.to), fits),
-      )
+      const seen = reader.access.reference(field.to)
+      return described(place, field.to, await recordOptions(place, seen, fits))
     }
-    case 'party': {
-      const { type } = writer
-      return partyOptions(place, step.path === type.partyField ? type.sharedKinds : [])
-    }
+    case 'party':
+      return partyOptions(place, isOwner ? writer.type.sharedKinds : [])
     case 'user':
       return personOptions(place, grant.type, field)
     default:
