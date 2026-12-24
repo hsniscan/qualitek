@@ -76,31 +76,30 @@
   text-overflow: ellipsis;
 }
 
-/* Not as much room as the words want: one row still, where the least widths fit (fitting.ts). What is
-   set to a long name gives way first. */
+/* Not as much room as the words want: one row still, where the least widths fit (fitting.ts). The search
+   gives way, and more so what a filter is set to: the name on a button is never cut. */
 .grid-filters.is-tight {
   flex-wrap: nowrap;
 }
 
 .is-tight > .filter-search {
   flex: 0 1 216px;
-  min-width: 132px;
+  min-width: 108px;
 }
 
 .is-tight .filter-popup {
-  flex: 0 1 auto;
-  min-width: 96px;
+  flex: none;
 }
 
-.is-tight .filter-popup:has(> .filter-set) {
-  flex-shrink: 2;
+.is-tight .filter-popup.gives-way {
+  flex: 0 2 auto;
 }
 
 .is-tight .filter-clear {
   flex: none;
 }
 
-.is-wrapped .filter-popup {
+.is-wrapped .filter-popup.gives-way {
   max-width: 200px;
 }
 

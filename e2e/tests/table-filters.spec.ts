@@ -277,8 +277,23 @@ test('what is typed is left to whoever types it, and what cannot be read is said
     for (const row of [0, 1, 10, 11]) await expectRow(page, row, [...numbersOf(row), LONG])
   })
 
-  await test.step('the tools have one row, and two where they do not fit squeezed', async () => {
+  await test.step('the tools have one row, and two where a name would be cut or no filter fits', async () => {
     const tools = page.locator('.grid-tools')
+    /** The buttons whose words are not all there; what a filter is set to may be cut, its name not. */
+    const cutNames = (): Promise<readonly string[]> =>
+      tools.locator('.filter-button').evaluateAll((all) =>
+        all.flatMap((one) => {
+          const text = one.querySelector('.filter-button-text')
+          if (text === null) return []
+          const words = text.textContent
+          const at = words.indexOf(': ')
+          const name = document.createRange()
+          name.selectNodeContents(text)
+          if (at >= 0) name.setEnd(text.firstChild ?? text, at + 1)
+          const { right } = text.getBoundingClientRect()
+          return name.getBoundingClientRect().right > right + 0.5 ? [words] : []
+        }),
+      )
     /** By the width of the window. */
     const expectHeights = async (heights: Readonly<Record<number, number>>): Promise<void> => {
       for (const [width, height] of Object.entries(heights)) {
@@ -289,9 +304,26 @@ test('what is typed is left to whoever types it, and what cannot be read is said
         })
         const now = async (): Promise<unknown> => (await tools.boundingBox())?.height
         await expect.poll(now, width).toBe(height)
+        expect(await cutNames(), width).toEqual([])
       }
     }
-    await expectHeights({ 1440: 40, 1280: 40, 1024: 40, 900: 88, 800: 40, 701: 40, 360: 88 })
+    await expectHeights({
+      1440: 40,
+      1280: 40,
+      1024: 88,
+      900: 88,
+      800: 88,
+      740: 88,
+      701: 88,
+      360: 88,
+    })
+    // Two rows, and the filters stand in the second by their names.
+    for (const width of [1024, 740, 701]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const name of ['Hazır süzgeçler', 'Firma', 'Area', 'Weld date']) {
+        await expect(button(page, name), `${name}, ${String(width)}`).toBeVisible()
+      }
+    }
     await page.setViewportSize({ width: 1440, height: 900 })
     await button(page, 'Firma').click()
     await page.getByRole('checkbox', { name: LONG }).check()

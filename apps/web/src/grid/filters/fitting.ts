@@ -12,6 +12,11 @@ const GAP = 8
 const LETTER = 7.5
 const AROUND = 48
 export const buttonWidth = (text: string): number => Math.min(280, text.length * LETTER + AROUND)
+/** Letters of what a filter is set to that are left of it at the least, with the three dots. */
+const VALUE = '12345'
+/** How narrow a filter that is set may get: `name`, up to its value, is not cut (`text` is all of it). */
+export const leastWidth = (name: string, text: string): number =>
+  Math.min(buttonWidth(text), buttonWidth(name + VALUE))
 /** Room for the button of the others. */
 const MORE = 150
 
@@ -42,27 +47,40 @@ export function fittingFilters(
 
 /**
  * How the row stands: 'whole', everything as wide as its words; 'tight', still one row, for the search and
- * the buttons give way as far as they can; 'wrapped', not even so. Then the filters leave the search and
- * what is at the end of the bar their row and take the next one, where the same is asked again.
+ * what the filters are set to give way as far as they can; 'wrapped', not even so, or no filter would
+ * stand in it. Then the filters leave the search and what is at the end of the bar their row and take the
+ * next one, where the same is asked again. The name on a button is never cut.
  */
 export type RowLook = 'whole' | 'tight' | 'wrapped'
 
-/** The least width of each, with the space after it (grid-filters.css, `.is-tight`). */
-const LEAST = { search: 140, button: 104, clear: 88 }
+/**
+ * The least width of each, with the space after it. In grid-filters.css (`.is-tight`) the search can get a
+ * little narrower: the widths of the buttons are not exact.
+ */
+const LEAST = { search: 140, clear: 88 }
+
+export interface RowButton {
+  readonly text: string
+  /** How narrow it may get. */
+  readonly least: number
+}
 
 export interface RowParts {
   readonly hasSearch: boolean
-  /** The words on the buttons: the ready filters, those in the row and the one for the others. */
-  readonly buttons: readonly string[]
+  /** The ready filters, those in the row and the one for the others. */
+  readonly buttons: readonly RowButton[]
+  /** There are filters, and none of them would stand in the row. */
+  readonly hasNone: boolean
   readonly canClear: boolean
 }
 
-export function rowLook({ hasSearch, buttons, canClear }: RowParts, room: RowRoom): RowLook {
-  const { width, taken } = room
+export function rowLook(parts: RowParts, { width, taken }: RowRoom): RowLook {
+  const { hasSearch, buttons, hasNone, canClear } = parts
   if (width === 0) return 'whole'
-  const whole = buttons.reduce((sum, text) => sum + buttonWidth(text) + GAP, taken)
+  if (hasNone) return 'wrapped'
+  const whole = buttons.reduce((sum, { text }) => sum + buttonWidth(text) + GAP, taken)
   if (whole <= width) return 'whole'
-  const least =
-    (hasSearch ? LEAST.search : 0) + buttons.length * LEAST.button + (canClear ? LEAST.clear : 0)
+  const fixed = (hasSearch ? LEAST.search : 0) + (canClear ? LEAST.clear : 0)
+  const least = buttons.reduce((sum, one) => sum + one.least + GAP, fixed)
   return least - GAP <= width ? 'tight' : 'wrapped'
 }

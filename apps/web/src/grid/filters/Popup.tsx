@@ -17,6 +17,8 @@ export interface PopupProps {
   readonly button: ReactNode
   /** What the box is called; the button says more, such as what the filter is set to. */
   readonly name: string
+  /** The button gives way where there is no room, down to this width; without it, not at all. */
+  readonly least?: number | undefined
   /** The keys that open it as well. */
   readonly shortcut?: string
   readonly open: boolean
@@ -34,6 +36,8 @@ const FOCUSABLE = 'input, select, button, [tabindex="0"]'
  */
 export function Popup(props: PopupProps): ReactElement {
   const { className = '', buttonClass, button, name, shortcut, open, onOpen, children } = props
+  const { least } = props
+  const givesWay = least === undefined ? '' : 'gives-way'
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -91,7 +95,8 @@ export function Popup(props: PopupProps): ReactElement {
   return (
     <div
       ref={rootRef}
-      className={`filter-popup ${className}`.trim()}
+      className={['filter-popup', givesWay, className].filter((one) => one !== '').join(' ')}
+      style={least === undefined ? undefined : { minWidth: least }}
       onBlur={onBlur}
       onKeyDown={onKeyDown}
     >

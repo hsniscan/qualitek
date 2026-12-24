@@ -254,6 +254,9 @@ describe('going to a column', () => {
     typeIn(search(), 'boy')
     expect(text('.columns-note')).toBe(tr.columns_found_hidden)
     expect(said()).toBe(tr.columns_found_hidden)
+    // Nor does its name lead there with the mouse.
+    expect(listed()).toEqual([`Boy${tr.columns_is_hidden}`])
+    expect(all('.columns-go')).toEqual([])
     press('Enter')
     expect(document.activeElement).toBe(search())
     click(box('Boy'))
@@ -281,6 +284,16 @@ describe('the search', () => {
     expect(all('.columns-list .columns-button')).toEqual([])
     press('Enter')
     expect(focusIn()).toBe('A0 · Sulama, Sonuç')
+  })
+
+  it('counts one column as one', async () => {
+    const one = TREE_COLUMNS.find(({ path }) => path === 'height')?.name.en ?? ''
+    await open({}, { locale: 'en' })
+    click(button(messages.en.columns))
+    typeIn(search(), one)
+    expect(said()).toBe(`1 column found. Enter goes to ${one}`)
+    typeIn(search(), 'tarih')
+    expect(said()).toMatch(/^\d+ columns found\. Enter goes to /)
   })
 
   it('says that there is no such column, and begins anew the next time', async () => {

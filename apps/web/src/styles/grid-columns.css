@@ -29,6 +29,22 @@
   overflow-y: auto;
 }
 
+/* A window too low for it under its button: it lies over the page, from the top of the window. */
+@media (height < 560px) {
+  .grid-columns .filter-box {
+    position: fixed;
+    top: var(--space-2);
+    right: var(--space-4);
+    left: auto;
+    max-height: calc(100dvh - 2 * var(--space-2));
+    overflow-y: auto;
+  }
+
+  .grid-columns .filter-box .columns-list {
+    max-height: max(132px, calc(100dvh - 240px));
+  }
+}
+
 .columns-row {
   display: flex;
   align-items: center;

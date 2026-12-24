@@ -222,7 +222,10 @@ function ColumnsBody(props: ColumnsBodyProps): ReactElement {
     if (now === null) onSay('')
     else if (now.length === 0) onSay(t('columns_nothing'))
     else if (first === undefined) onSay(t('columns_found_hidden'))
-    else onSay(t('columns_found', { n: now.length, name: nameOf(first) }))
+    else {
+      const key = now.length === 1 ? 'columns_found_one' : 'columns_found'
+      onSay(t(key, { n: now.length, name: nameOf(first) }))
+    }
   }
   const firstName = (): HTMLElement | null =>
     rootRef.current?.querySelector<HTMLElement>(`[${PART}="go"]`) ?? null
