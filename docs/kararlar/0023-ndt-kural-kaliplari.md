@@ -69,7 +69,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 ### 4. Tanım değişiklikleri (`piping` 1.4.0)
 
-**1.4.0 yalnız bu bölümdür** (24 Aralık 2026). Karar 0022'nin muayene ayrıntısı, "Zorunlu" işareti, flanş, tork, tamir ve sayım işleri 1.5.0'dadır.
+**1.4.0 yalnız bu bölümdür** (24 Aralık 2026). Karar 0022'nin muayene ayrıntısı, "Zorunlu" işareti, flanş, tork, tamir ve sayım işleri 1.6.0'dadır.
 
 ```json
 "lookup": { "table": "ndt_rule", "prefer": "highest", "match": [
@@ -96,7 +96,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
   - **"Kuralı olmayan kaynaklar":** hiçbir yöntemde kural numarası olmayan kaynaklar. VT ayrı olduğu için sayılmaz.
   - `ndt_rule_form`: ölçütler ve ilk beş yöntem açık; "Öteki yöntemler" ve "Not ekle" katlı gelir (`folded`; kuralları `docs/03`, "Katlı gelen bölüm").
   - **Ters aralık ve "en az bir oran"** ayrıca yazılmaz: `lookup` içindeki `from` ile `to` ve `do` içinde okunan `lookup.` değerleri zaten söyler. İkinci kez denetim kuralı olarak yazılsaydı iki yer birbirinden ayrılabilirdi.
-- **Ölçütler 1.5.0'dan 1.4.0'a alınır.** Sonraya bırakılsaydı 1.4.0 ile kurulan projede çap yazılamaz ve sonradan da eklenemezdi: kurulu proje yükselmez.
+- **Ölçütler 1.6.0'dan 1.4.0'a alınır.** Sonraya bırakılsaydı 1.4.0 ile kurulan projede çap yazılamaz ve sonradan da eklenemezdi: kurulu proje yükselmez.
 
 **Karar 0022'de değişenler:** aralığın alt ucu da **dahildir** ("2 inç ve üstü"; sınırda iki kural uyarsa yüksek oran geçer); kural numarası `NDT-001`; VT için ikinci tanım kuralı gerekmez; ölçütler ve eşleşme 1.4.0'dadır; hazır kurallar hiçbir sürümde değildir.
 
@@ -104,7 +104,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 | Parça | İçerik | Beklediği |
 | --- | --- | --- |
-| **NK-1 Tanım** | §4: şema, iki doğrulayıcı; `piping` 1.4.0 (yalnız kurallar) | Yok; 4-1c 1.5.0'a kaldı |
+| **NK-1 Tanım** | §4: şema, iki doğrulayıcı; `piping` 1.4.0 (yalnız kurallar) | Yok; 4-1c 1.6.0'a kaldı |
 | **NK-2 Sayfa ve ekleme** | Boş ve dolu sayfa, ekleme penceresi, cümle, telefon | NK-1, 6-1c-1 (o da 5-3b ve 5-4a'yı bekler); 6-3a'dan yalnız "bu alanı kim yazar" bilgisi (S1) |
 | **NK-3 Değiştirme, silme, geri alma** | Aynı pencere; satır menüsü | NK-2, 5-4b; geri alma 5-5 |
 | **NK-4 Oranı kaynağa yaz** | Aşağıda | NK-1, 6-1c-1, 5-4b, 5-5 |

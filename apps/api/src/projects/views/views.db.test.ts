@@ -142,7 +142,17 @@ describe('a table', () => {
       ...{ field: 'spool', required: false, link: true, key: true, within: ['iso'] },
     })
     expect(table.create).toEqual({
-      ...{ carry: [], missing: [] },
+      carry: [
+        { path: 'company' },
+        {
+          path: 'iso',
+          with: [
+            ...['line', 'area', 'spool', 'piping_class', 'fluid_code', 'size_inch', 'thickness_mm'],
+          ],
+        },
+        ...[{ path: 'location' }, { path: 'weld_type' }],
+      ],
+      ...{ next: 'weld_no', missing: [] },
       preset: [
         { path: 'vt_rate', value: 100, locked: true },
         { path: 'rt_category', value: 'process', locked: true },

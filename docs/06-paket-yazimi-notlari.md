@@ -136,7 +136,7 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
       - Hücrede kaynakçının numarası görünür, çünkü `welding` 1.2.0'da türün anahtarı odur.
       - "Excel'den kaynak muayenesi" yüklemesi 3. ve 4. kaynakçıyı da okur; önce yalnız ilk ikisini okuyordu.
       - Öteki tablolar, form, kart ve şablonlar alanı bütün olarak yazar (`welders`). Resmi weld log şablonunun sütunları şablon dosyası gelince ayrılır.
-      - NDT grubundaki `requirement_percent` alanının adı "Gereken yüzde" yerine "NDT oranı"dır ve yardım metni taşır (83 ve 90. kararlar): oran kaynağa değil gruba aittir. 1.4.0'da alanın kimliği `group_rate` oldu; "Zorunlu" işareti 1.5.0'da ayrılır (karar 0022).
+      - NDT grubundaki `requirement_percent` alanının adı "Gereken yüzde" yerine "NDT oranı"dır ve yardım metni taşır (83 ve 90. kararlar): oran kaynağa değil gruba aittir. 1.4.0'da alanın kimliği `group_rate` oldu; "Zorunlu" işareti 1.6.0'da ayrılır (karar 0022).
     - *`core` 1.2.0, `welding` 1.2.0 ve `piping` 1.3.0 (23 Aralık 2026, 92. karar):* menüdeki elli görünümün her biri bir açıklama taşır (`description`; kurallar `docs/03`, "Bölümün açıklaması"). `core` içinde başka bir şey değişmedi; `welding` ayrıca kaynakçının anahtarını değiştirir (93. karar):
       - `registration_no` kalktı, anahtar zorunlu `welder_no` alanıdır; proje içinde eşsizdir. Onu kaynak mühendisi ve proje yöneticisi yazar, taşeron kaynakçı açamaz ve değiştiremez.
       - `company_no` ("Firma numarası") geldi: kaynakçının kendi firmasındaki ya da atölyedeki numarası; düz metin, isteğe bağlı, eşsiz değil.
@@ -147,12 +147,16 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
       - `piping` içindeki `check_welder_active` yalnız "aktif mi" sorar: adayın da numarası olduğu için "numarası var mı" bir şey söylemezdi.
     - *`piping` 1.4.0 (24 Aralık 2026, karar 0023):* NDT kuralları sayfası elle kural yazılabilir hale geldi; hazır kural yoktur.
       - `ndt_rule`: numara (`NDT-001`), isteğe bağlı ölçütler (kaynak tipi, çap ve et kalınlığı aralığı, boru sınıfı, akışkan) ve her yöntemin oranı yan yana. Eski `method` ve `percent` alanları kalktı.
-      - `ndt_methods`: `pt` yerine `mt_pt`, yeni `ut`. `pt_` ile başlayan göstergeler `mt_pt_` oldu. UT göstergesi henüz yoktur (1.5.0).
+      - `ndt_methods`: `pt` yerine `mt_pt`, yeni `ut`. `pt_` ile başlayan göstergeler `mt_pt_` oldu. UT göstergesi henüz yoktur (1.6.0).
       - Kaynakta `requirement_percent` yerine `group_rate`; yanında oranı veren kuralın numarası (`group_rule`); ayrıca `vt_rate` ve `vt_rule`. LET'te `size_inch` branşın çapıdır.
       - Çap alanları üç basamaklıdır (1/8 ve 3/8 inç).
       - NDT talebi ve raporu MT/PT'de hangisi olduğunu `technique` alanında söyler (isteğe bağlı); kaynakta son rapordan gelir.
       - Ceza ve ilk üretim kuralları RT oranını 100 yaparken kuralın numarasını boşaltır: oran artık o kuralın değildir.
       - Excel yüklemesi (`ndt_rule_import`) satırı `RULE NO` sütunuyla bulur.
+    - *`welding` 1.3.0 ve `piping` 1.5.0 (24 Aralık 2026, karar 0024):* tabloda hücreye yazmanın istediği satırlar; alan ve yetki değişmez.
+      - `piping`: weld log'da `new_row`. Yeni kaynak, öncekinin firması, izometrisi, yeri ve tipiyle gelir; izometri değişince hat, alan, spool, boru sınıfı, akışkan, çap ve kalınlık boşalır; numara bir artar.
+      - `welding`: kaynakçı listeden seçilirken numaranın yanında adı, firması ve durumu görünür (`describe`). WPS, PQR, WPQT ve yeterlilikteki inç alanları üç basamaklıdır.
+      - Muayene ayrıntısı, flanş, tork ve tamir `piping` 1.6.0'dadır.
 44. **RT kategorisi** (`rt_category`: süreç, kaynakçı üretimi, ceza, tamir). Bekleyen işin dört kategorisini ve "ceza ile üretim kaynakları süreç yüzdesine sayılmaz" kuralını (ND-4, ND-9) bu alan taşıyor. Ceza ve üretim kaynakları için gereken yüzde 100'e çekilir.
 45. **Kişi listeleri.** Punch'ı açan ve sorumlu kişi ile görev atananı, TP-8 ve TS-4'teki ayrıca yönetilen listelere uyması için kullanıcı değil `staff` kaydıdır.
 46. **WPQT adım rolleri.** Spec'teki "Kim" sütununda yalnız "Test eden" ve "Üçüncü taraf" var; bunlar rollere eşlendi:

@@ -275,7 +275,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 | S2 | Listede ve yazma cevabında satır başına `can` | 5-4b (planlı) |
 | S3 | Yazma istekleri isteğe bağlı `columns` alır, kaydı **liste biçiminde** döndürür. Kişiye kapanmış sütun yazmayı reddettirmez, yalnız cevapta olmaz | **5-4a, 5-4b** |
 | S4 | `options`: `describe` alanları, listede de `with`; arama hedefin anahtarında (karar 0019), kaynakçıda ayrıca satırdaki firmanın numarasında (karar 0025) | 5-3b'ye ek |
-| S5 | Şema: `describe`, `new_row`; iki doğrulayıcı, `docs/03`, bozma testleri; paketlerde ikisi ve inç alanlarında `decimals: 3` (`piping` 1.4.0'da yapıldı) | 6-3a |
+| S5 | Şema: `describe`, `new_row`; iki doğrulayıcı, `docs/03`, bozma testleri; paketlerde ikisi ve inç alanlarında `decimals: 3` (`piping` 1.4.0 ve 1.5.0, `welding` 1.3.0) | 6-3a |
 | S6 | `person` ve `person_changed` | **5-4a, 5-4b** (5-5 ve 5-6 da) |
 | S7 | `link_mismatch` | **5-4a, 5-4b** |
 | S8 | Tekrar cevabı kaydın değerlerini getirir | **5-4a, 5-4b** |
@@ -400,7 +400,7 @@ type ReadCell =
 - [x] On bir hazır rolün her biri için Weld log'da `write` taşıyan sütunlar elle yazılmış tabloyla aynıdır; hiçbir kayıtta yazılamayan ya da gizli alan için `write` çıkmaz. `create` yalnız açabilene, kalıcı süzgeci olmayan görünümde çıkar.
 - [x] Seçenek listesi `describe` alanlarını getirir; kapalı alan ve yalnız bağdan görülen türün alanları yoktur, varlıkları cevaptan anlaşılmaz. Spool listesi satırdaki izometrininkilerdir.
 - [x] `create` içindeki `carry` ve `missing` yalnız kişinin gördüğü alanları sayar.
-- [x] Bozuk `describe` ve `new_row` (olmayan alan, `shares` alanı, bağ olmayan alanda `with`) iki doğrulayıcıda aynı hatayı verir. (Paketlere `describe`, `new_row` ve inç alanlarında `decimals: 3` yazmak kaldı; `piping` 1.4.0'ı bekler.)
+- [x] Bozuk `describe` ve `new_row` (olmayan alan, `shares` alanı, bağ olmayan alanda `with`) iki doğrulayıcıda aynı hatayı verir. Paketlerde de yazılıdır: `new_row` `piping` 1.5.0'da, kaynakçının `describe` satırı ve kaynak kayıtlarının inç alanlarında `decimals: 3` `welding` 1.3.0'da.
 
 **6-3b-2** (6-3b-1'inkiler yukarıda)
 - [x] Rastgele sıralarda (yazma, cevap, kaybolan cevap, kopma, 503, yenileme, sayfanın bellekten atılması, araya satır girmesi, başkasının aynı ve öteki alanı değiştirmesi) her değer **yazıldığı kayda ve sütuna** gider; hiçbir değer iki kez yazılmaz, sessizce kaybolmaz ve başkasının değerinin üstüne sorulmadan yazılmaz; son durum sahte sunucununkiyle aynıdır.

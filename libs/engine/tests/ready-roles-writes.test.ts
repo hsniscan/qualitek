@@ -1,32 +1,14 @@
 // What the eleven ready roles type into the weld log (decision 0024, 6-3a). The lists are written by hand from the
 // packages and from decision 0014 §6 and §7, never made by the code: when the packages change, they are changed by hand
-// with them. What the packages do not say yet (`describe`, `new_row`) is added here as decision 0024 writes it.
+// with them.
 import { validateDefinition } from '@qualitek/definition'
+import type { JsonObject } from '@qualitek/definition'
 import { describe, expect, it } from 'vitest'
 import { compileAccess, compileRecords, effectiveAccess, viewDefinition } from '../src/index.ts'
 import type { ViewDefinition } from '../src/index.ts'
-import { change, person, readRealDefinition } from './support.ts'
+import { person, readRealDefinition } from './support.ts'
 
-const definition = change(
-  readRealDefinition(),
-  { at: ['record_types', 'welder', 'describe'], set: ['name', 'company', 'status'] },
-  {
-    at: ['views', 'weld_log_grid', 'new_row'],
-    set: {
-      carry: [
-        'company',
-        {
-          field: 'iso',
-          with: [
-            ...['line', 'area', 'spool', 'piping_class', 'fluid_code', 'size_inch', 'thickness_mm'],
-          ],
-        },
-        ...['location', 'weld_type'],
-      ],
-      next: 'weld_no',
-    },
-  },
-)
+const definition = readRealDefinition()
 const compiled = compileAccess(definition)
 const models = compileRecords(definition)
 const tableOf = (view: string, ...roles: string[]): ViewDefinition | null =>
@@ -77,7 +59,7 @@ const TYPED: Readonly<Record<string, Typed | null>> = {
 const OPENS = ['project_manager', 'qc_engineer', 'qc_inspector', 'construction_engineer']
 
 describe('the weld log of the ready roles', () => {
-  it('is written down for every role, on packages that are valid with what is added', () => {
+  it('is written down for every role, on packages that are valid', () => {
     expect(Object.keys(TYPED).sort()).toEqual(Object.keys(definition['roles'] as object).sort())
     expect(validateDefinition(definition)).toEqual([])
   })
@@ -131,6 +113,29 @@ describe('the weld log of the ready roles', () => {
     expect(write('rt.group_rate')).toEqual({
       ...{ field: 'ndt.group_rate', item: 'rt', required: false, min: 0, max: 100 },
     })
+  })
+})
+
+describe('the packages', () => {
+  const types = definition['record_types'] as Record<string, JsonObject>
+
+  it('tell two welders apart by their name, company and state', () => {
+    expect(types['welder']?.['describe']).toEqual(['name', 'company', 'status'])
+  })
+
+  it('take every diameter in thousandths of an inch: 1/8 is 0.125', () => {
+    const inches = Object.entries(types).flatMap(([type, { fields }]) =>
+      Object.entries(fields as Record<string, JsonObject>)
+        .filter(([, field]) => field['type'] === 'number' && field['unit'] === 'in')
+        .map(([name, field]) => [`${type}.${name}`, field['decimals']]),
+    )
+    const names = [
+      ...['isometric.size_inch', 'iso_weld_draft.size_inch', 'weld.size_inch'],
+      ...each('ndt_rule', 'size_min size_max'),
+      ...each('wps qualification', 'dia_min_inch dia_max_inch'),
+      ...['pqr.dia_tested_inch', 'wpqt_request.diameter_inch'],
+    ]
+    expect(Object.fromEntries(inches)).toEqual(Object.fromEntries(names.map((name) => [name, 3])))
   })
 })
 

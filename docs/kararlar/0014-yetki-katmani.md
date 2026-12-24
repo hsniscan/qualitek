@@ -1012,7 +1012,7 @@ Her parça ayrı dalda biter ve yazmayan bir ajana denetletilir. Proje sahibinin
 - `role_scope_undefined` ayrı bir işlev olarak yazıldı ve 4-1b'de olağan doğrulamaya bağlandı; `--role-scopes` ve `roleScopes` seçeneği kalktı.
 - `visibilityDependencies`; üretilen tipler; Python ve TypeScript aynı sonuç; üç kümenin ayrı ayrı doğrulanması. Kilitli paketler değişmeden geçerli kalır.
 
-**4-1b'nin içeriği.** Cevaplar geldi; ayrıntı, beklenen tablolar, testler ve sürümler karar 0020'dedir. `core` ve `welding` 1.1.0, `piping` 1.2.0 olur (1.1.0 sıralı kaynakçıyla önce çıktı, karar 0019) ve `pnpm packages:lock` çalıştırılır. Flanşlı ve dişli bağlantılar ile tork ayrı parçadır (4-1c, `piping` 1.5.0; araya kaynakçı sıralarının ayrı sütunları girer, 5-0b, 1.3.0). `role_scope_undefined` bu parçada açılır.
+**4-1b'nin içeriği.** Cevaplar geldi; ayrıntı, beklenen tablolar, testler ve sürümler karar 0020'dedir. `core` ve `welding` 1.1.0, `piping` 1.2.0 olur (1.1.0 sıralı kaynakçıyla önce çıktı, karar 0019) ve `pnpm packages:lock` çalıştırılır. Flanşlı ve dişli bağlantılar ile tork ayrı parçadır (4-1c, `piping` 1.6.0; araya kaynakçı sıralarının ayrı sütunları girer, 5-0b, 1.3.0). `role_scope_undefined` bu parçada açılır.
 
 | Paket | Değişen |
 | --- | --- |

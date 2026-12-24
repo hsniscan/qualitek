@@ -269,6 +269,11 @@
         "welder_no"
       ],
       "key_history": true,
+      "describe": [
+        "name",
+        "company",
+        "status"
+      ],
       "party_field": "company",
       "party_access": {
         "via": [
@@ -539,7 +544,8 @@
             "tr": "Diameter min",
             "en": "Diameter min"
           },
-          "unit": "in"
+          "unit": "in",
+          "decimals": 3
         },
         "dia_max_inch": {
           "type": "number",
@@ -547,7 +553,8 @@
             "tr": "Diameter max",
             "en": "Diameter max"
           },
-          "unit": "in"
+          "unit": "in",
+          "decimals": 3
         },
         "pwht": {
           "type": "boolean",
@@ -696,7 +703,8 @@
             "tr": "Tested diameter",
             "en": "Tested diameter"
           },
-          "unit": "in"
+          "unit": "in",
+          "decimals": 3
         },
         "test_results": {
           "type": "table",
