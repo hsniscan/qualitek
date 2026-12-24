@@ -337,7 +337,7 @@ Her parça kendi dalında biter. "Sıkı": yetki ya da veri; tasarım, tarafsız
 | **6-1c-2 Süzgeç ve arama** | Süzgeç kutuları, hazır süzgeçler, arama, başlıktan sıralama, adres, geçmiş satırı, sekmeye dönünce tazeleme | 6-1c-1 | Sıkı (adres ve bellek) | |
 | **6-2 Sütunlar** | "Sütunlar" paneli, "sık satır", `view_preference` ve iki işlevi | 6-1c-1 | Sıkı | Var |
 | 6-3 Hücre ve yeni kayıt | Kendi tasarımıyla | 6-1c-1, 5-4b | Sıkı | |
-| 6-4 Geri alma | Kendi tasarımıyla | 6-3, 5-5 | Sıkı | |
+| 6-4 Geri alma ve geçmiş | Karar 0029: 6-4a-1 hücreyi geri al, 6-4a-2 satır açmayı geri al, 6-4b satırın geçmişi, 6-4c eski değeri yaz | 6-3d-1, 5-5 | Sıkı (6-4c olağan) | |
 | 6-5 Toplu düzenleme | Karar 0027 (Excel'den yapıştırma: 6-5a ile 6-5e); bu işin en büyük parçasıdır | 6-3; 6-4'ü beklemez, yapıştırma kendi geri almasını getirir | Sıkı | |
 | 6-6 Excel'e aktarma | Kendi tasarımıyla; dosya yazan kitaplık kendi karar kaydıyla | 6-1c-2 | Sıkı (`export`) | |
 

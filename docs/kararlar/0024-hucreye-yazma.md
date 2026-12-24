@@ -37,6 +37,8 @@ Sunucu tarafı karar 0019'dadır (rota 4 ile 10, sürüm, `requestId`, hata kodl
 
 Gezerken Delete ve Backspace hücreyi boşaltır.
 
+**Ctrl+Z ve Ctrl+Y** (karar 0029, 6-4 ile gelecek; henüz yazılmadı): gezerken ve açık ama dokunulmamış kutuda tablodaki son yazmayı geri alır ya da yineler; dokunulmamış kutu, hücrede duran kaydedilmemiş metin silinmeden kapanır. Harf yazılmış kutuda tarayıcının metin geri almasıdır. Satırı yüklenen hücrede bekleyen harf varsa Esc gibidir. Etkin hücre hiçbirinde yer değiştirmez.
+
 - **Tab dizisi.** Tab'larla sağa gidilip Enter'a basılınca imleç, dizinin başladığı sütunda bir alt satıra iner (Excel'in davranışı). Elli satırın aynı dört sütununu doldurmak böylece fare istemez.
 - **Klavye tabloda hapsolmaz.** Tab yalnız yazma sürerken hücre değiştirir; Esc gezmeye döndürür, sonraki Tab tablodan çıkar (karar 0021 §5'in kuralı).
 - Tab kilitli hücreleri atlar; gezerken oklar hiçbirini atlamaz (kilitli hücre de okunur).

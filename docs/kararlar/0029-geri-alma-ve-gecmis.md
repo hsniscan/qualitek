@@ -1,0 +1,330 @@
+# 0029: Tabloda geri alma ve satırın geçmişi
+
+Durum: **kabul edildi** (proje sahibi, 25 Aralık 2026: "Öneriler uygun, böyle yapılsın"). Taslağın dört resmini gördü, sondaki dört soruda da öneriyi seçti. İş 6, parça 6-4 (`docs/05`, karar 0021 "Parçalar").
+
+## Bağlam
+
+Weld log dolduran kişi yanlış hücreye yazar, Delete'e yanlışlıkla basar ya da numarayı bozar. Bugün tek çaresi eski değeri hatırlayıp yeniden yazmaktır. "Bu WPS'i kim değiştirdi" sorusunun da ekranda cevabı yoktur. Bu yüzden 6-4 bitmeden ilk gerçek proje açılmaz.
+
+Hazır olanlar:
+
+- **Sunucu** (karar 0019 §6, §8): işlemi geri alan rota 13, kaydın geçmişi rota 11, işlem listesi rota 12. Geri alma alan alan karşılaştırır, değişmiş olanı atlar ve kodla söyler; kendisi de geri alınabilir.
+- **Web istemcisi:** `revertOperation`, `recordHistory`, `operations` yazılıdır, hiçbir ekran çağırmaz.
+- **Yazma kuyruğu** (karar 0024 §4): her hücre yazması tek işlemdir ve işlemin kimliği `WriteState.saved` içinde durur (alan `operation`; bütün tablolar birlikte en çok 1.000, yalnız bellekte).
+
+Bu karar yalnız ekranı ve iki küçük sunucu ekini söyler. Yeni tablo, göç ve yeni rota yoktur.
+
+## Karar
+
+Üç yol vardır, her biri tek bir soruya cevap verir:
+
+| Soru | Yol | Ne zaman |
+| --- | --- | --- |
+| "Az önce yanlış yaptım" | Ctrl+Z ve "Geri al" düğmesi | 6-4a-1, 6-4a-2 |
+| "Bu satırda ne olmuş, kim yapmış" | Satırın "Geçmiş" paneli | 6-4b |
+| "Şu eski değer geri gelsin" | Paneldeki "Eski değeri yaz" | 6-4c |
+
+Projenin son işlemler listesi ve silinenler şimdi yapılmaz (§6).
+
+### 1. Ctrl+Z neyi geri alır
+
+**Kişinin kendi yaptığını, açık olan tabloda, sayfayı açtığından beri.** Başkasının yaptığı, başka tablodaki yazma ve sayfa yenilenmeden önceki yazmalar Ctrl+Z ile geri alınmaz. Sekme deposundan geri gelip kendiliğinden kaydolan yazma da adım değildir.
+
+- **Başka tablo:** kişi Spool list'teyken weld log'daki bir hücre görmeden değişmemelidir. Weld log'a dönünce oradaki adımları durur (kuyruk projenin düzeyinde yaşar).
+- **Adım sayısı:** en çok 1.000, projenin bütün tabloları birlikte; eskisi unutulur.
+- **Bir basış bir adımdır.** Basılı tutmak yinelemez (`event.repeat` sayılmaz): kişi görmeden on hücre geri gitmesin. Ctrl+Y ve Ctrl+Shift+Z yineler; Mac'te Cmd de geçer.
+
+**Değişmez kural: Ctrl+Z son yapılanı atlayıp daha eskisine dokunmaz.** Atlasaydı kişi gözünün önündeki yanlışı geri aldığını sanırken yukarıda başka bir hücre değişirdi. Son yapılan geri alınamıyorsa hiçbir şey değişmez ve nedeni söylenir.
+
+#### Adımlar ve sırası
+
+Sıra **yazılma** sırasıdır, kaydedilme değil: farklı satırların istekleri yan yana gider ve cevapları ters gelebilir. Adım, yazmanın kuyruktaki kimliğiyle, yazıldığı anda listeye girer; kaydolunca işlemin kimliğini alır.
+
+- Listedeki "Yeniden dene" ve "Benimkini yaz" yeni bir yazma sayılır: adım en sona geçer.
+- Yola çıkmamış değerin üstüne yazmak tek adımdır. Geri alınca aradaki değil, son gönderilen ya da kayıtlı değer görünür. Her biri kaydolmuş üç yazma ise üç adımdır ve üç basışta ters sırayla döner.
+- Tek işlemde iki hücre yazılmışsa (izometriyle birlikte boşaltılan spool) tek adımdır.
+- Yeni satırın açılışı, o satıra son yazıldığı anda durur (numarada Enter ile kabul etmek de yazmaktır); saatler sonra kaydolsa da yeri değişmez.
+- İşlem bırakmadan kuyruktan düşen yazmanın (değer değişmemiş, listeden "Vazgeç" denmiş, üstüne yazılmış) adımı da düşer.
+
+**Son yapılan, kaydolduğu kesinleşmemiş bir yeni satırın içindeyse** (yazılıyor, aranıyor, reddedildi, gönderildi) **ya da bir satırın açılışıysa §3 geçerlidir.** Aşağıdaki tablo yalnız var olan kaydın hücreleri içindir:
+
+| Son yapılan şu haldeyse | Ctrl+Z ne yapar |
+| --- | --- |
+| Kaydedildi | Sunucuda geri alır (rota 13) |
+| Yola çıkmadı (sırada, aranıyor, bağlantı bekliyor) | Kuyruktan çıkarır; istek gitmez. Bu hücrenin yanında aranan ad varsa `ground_left` ile listeye düşer, yeni yerde kendiliğinden aranmaz |
+| Yolda ya da cevabı kaybolmuş, yineleniyor | Cevabı bekler: kaydedildiyse geri alır, reddedildiyse alttaki satır |
+| Reddedildi ya da soru bekliyor (listede, `request` yok) | Yazılanı bırakır; listedeki "Vazgeç" ile aynıdır |
+| Kaydolup kaydolmadığı bilinmiyor (listede, `request` duruyor) | Aynı kimlikle yeniden sorar: kaydedildiyse geri alır, reddedildiyse bırakır. Yine cevap yoksa "Geri alınmadı. W07, WPS: kaydedilip kaydedilmediği bilinmiyor." der, adım yerinde kalır |
+
+#### Yineleme
+
+- Geri alınan her adım yinelenecekler listesinin başına geçer. Sunucuda geri alınmışsa yineleme, **geri alma işlemini** geri alır; adımın sonraki geri alınışı da o yinelemenin işlemini geri alır.
+- Kuyruktan çıkarılan ya da listeden bırakılan yazma metni, değeri ve seçilmiş kaydıyla girer; yineleme onu yeniden, olağan bir yazma olarak koyar (okunamayan metin yine listeye düşer).
+- **Yeni bir yazma yinelenecekleri siler**, Excel'deki gibi. Geri alma sürerken yazılmışsa, biten geri alma da listeye girmez.
+- Yinelenemeyen bir geri alma (silme yetkisi olmayanın geri aldığı açılış, §3) ve olmayan bir yineleme listeyi boşaltır: altındakini yinelemek sırayı bozardı.
+
+#### Kutu ve bekleyen harfler
+
+- **Kutuya yazılmış metin varsa** Ctrl+Z tarayıcının kendi metin geri almasıdır; tabloya hiç geçmez, geri alınacak harf kalmasa da. Çıkmak için Esc.
+- **Kutu açık ama dokunulmamışsa** (`isTouched` yok) kapanır, etkin hücre ve odak yerinde kalır, Ctrl+Z tabloda çalışır. En sık durum budur: kişi yazar, Enter'a basar, bir alttaki hücre açık gelir, o an yanlışı görür.
+- **"Geri al" düğmesine** basılırken kutuda yazı varsa son yapılan o yazıdır: bırakılır, başka bir şey değişmez. Bu bir adım değildir, yinelenmez.
+- Son iki halde kutu **`cancel` ile kapatılmaz**: `cancel` hücrede duran kaydedilmemiş metni de siler (`forget`). Yalnız kutu kapanır (`store.close`), altındaki kırmızı metin durur.
+- **Satırı yüklenen hücrede bekleyen harfler varsa** Ctrl+Z tam olarak Esc'tir: son hücreninkini bırakır, kişi hücrede kalır. Harf yoksa Ctrl+Z tabloda çalışır, hücrenin açılması sürer.
+- Arama kutusu, süzgeç ve pencerelerde Ctrl+Z tarayıcınındır. Tablo yalnız odak tablodayken dinler.
+
+### 2. Geri alma yoldayken ve sonra
+
+#### Basışlar
+
+- **Her basış, basıldığı anda bir adıma bağlanır**, önünde bekleyen basışlar olmuş sayılarak; kaydının sırasındaki yerini de o anda alır. Sonradan yazılan bunu değiştirmez. Adımın hali (§1 tablosu) sırası gelince okunur. Bağlandığı yazma bu arada başka bir yazma olduysa (aynı hücreye yeniden yazıldı, yeniden denendi) basış düşer: yeni yazılan geri alınmaz.
+- Ctrl+Z ve Ctrl+Y aynı sıradadır ve teker teker işlenir: aynı anda tek geri alma yoldadır, sunucu da kişi başına birini kabul eder. Bekleyen geri almanın yinelenmesi onun cevabını bekler.
+- **Biri olmazsa ya da yarım kalırsa ardında bekleyen basışlar işlenmeden düşer** ve iletinin sonuna yazılır: "Sonraki 2 basışınız da işlenmedi." Yoksa kişi görmeden daha eski hücreler değişirdi.
+
+#### Kuyruktaki yeri
+
+- Geri alma **kendi kaydının sırasına girer**: o kaydın önceki yazmaları biter, sonrakiler onu bekler; öteki satırlar beklemez. Yalnız numarayı değiştiren geri alma, satırın açılışını geri alma ve onun yinelenmesi **tek başına** gider (`changesKey` kuralı): önündekiler biter, sonrakiler bekler.
+- Cevap yoksa **aynı `requestId`** ile, öteki yazmaların aralıklarıyla yinelenir. Durum satırı "Geri alınıyor", bağlantı yoksa "Bağlantı yok: geri alma bekliyor" der.
+- **503 yalnız geri almayı bekletir** (`notBefore`), bütün kuyruğu değil (`restUntil` yazılmaz): dolu olan toplu yazmaların yeridir, tek hücre yazmaları geçer.
+- **Beş sunucu hatasından sonra bırakılır:** "Geri alınıp alınmadığı bilinmiyor." Tablo yeniden okunur (`row-store.ts` içindeki `renew`, satırlar oynamaz), arkasındaki yazmalar sürer. Adım `requestId` değeriyle yerinde kalır: sonraki basış aynı kimlikle yeniden sorar, iki kez geri alınmaz.
+- Bekleyen geri alma sekme deposuna yazılmaz, ama kaydedilmemiş iş sayılır: sayfa kapanırken tarayıcı uyarır, çıkışta `useSigningOut` sorar. Yine de kapatılırsa hücre sunucudaki değeriyle açılır. Rolü ya da oturumu değişen kişide kuyruğun bugünkü kuralları geçerlidir (`person_changed`, `halted`).
+
+#### Beklerken yazılan
+
+**Geri alması bekleyen, yolda olan ya da sonucu bilinmeyen hücrede ne durduğu bilinmez** (satır yeniden okununca ya da cevap gelince bilinir). Hücre bugünkü değerini ve "kaydediliyor" çizgisini gösterir, ama:
+
+- O hücreye yazılan her değer ve Delete **gönderilir, ekrandakiyle aynı olsa da**; "değişen bir şey yok" ve "zaten boş" kısayolları orada çalışmaz. Yalnız dokunulmadan kapanan kutu bir şey göndermez.
+- Yazmanın tabanı (`bases`) birden çok değerdir: bugünkü ile bekleyen geri almaların getireceği değerler. Sunucudaki değer bunlardan biriyse sorulmadan yazılır. Başka bir değerse (araya başkası girmiş) "başkası değiştirdi" sorulur; geri almanın cevabı tabanı değiştirmez. Komşu hücre karşılaştırması (`near`) da aynı değerleri kabul eder. Bu hücrenin yanında aranacak ad, geri almanın cevabı gelince aranır.
+
+#### Ekranda
+
+**Etkin hücre yerinden oynamaz.** Excel geri alınan hücreye gider; burada cevap ağdan gelir ve o sırada yazılan harfler başka hücreye düşebilirdi ("yazış bölünmez", karar 0024 §1). Bunun yerine:
+
+- Geri alınan hücre, sonraki yazmaya ya da geri almaya kadar açık mavi zemin ve ince çerçeveyle durur (yalnız renkle değil).
+- Durum satırı söyler: "Geri alındı. W07, WPS: WPS-03 → WPS-01", yanında "Geri al" ve "Yinele" (resim 1). Yinelemede "Yinelendi." ile başlar. Kuyruktan çıkarılan yazmada da cümle aynıdır.
+- **"Geri alındı" yalnız cevaptaki kayıt eski değeri gösteriyorsa denir**, tekrar cevabında (`replayed`, atlananlar listesi boştur) da. Göstermiyorsa §4'ün `changed` cümlesi yazılır. İki hücreli adımda biri kaldıysa ikisi de söylenir.
+- Hücre ekranda değilse "Hücreye git" de çıkar. Gitmek kişinin kendi seçimidir ve var olan yoldan geçer (`onGoTo`, `request`); satır listede değilse numarasıyla aranır, bugün hata listesinde olduğu gibi. Satır süzgeçten düşecek olsa da yerinde kalır (karar 0024 §4).
+- **Yetki ya da tanım değişince** (`forgetRead`) iletinin değerleri, işaretli hücre ve adımların gösterilecek metinleri silinir: sütun kişiye kapanmış olabilir. Adımın kendisi ve karşılaştırma tabanı durur, taban hiçbir yerde gösterilmez (karar 0024 §4). Değişiklikten önce istenmiş cevap değersiz söylenir: "Geri alındı."
+
+### 3. Yeni satır
+
+**Kaydolduğu kesinleşmemiş satır.** Satır yazılıyor, aranıyor, eksik, reddedilmiş ya da gönderilmeyi bekliyorsa Ctrl+Z **hiçbir hücreyi değiştirmez ve hiçbir şeyi kuyruktan çıkarmaz**: "Bu satır henüz kaydedilmedi. Hücrenin üstüne yazın ya da 'Satırdan vazgeç' düğmesine basın." Yanlış izometriyi geri almak, satırın önceki satırdan gelen izometriyle kaydolması olurdu.
+
+- Kişi başka yerdeyse cümle satırı numarasıyla söyler ("W22 satırı henüz kaydedilmedi.") ve yanında "Hücreye git" durur. Adım, satır kaydolana ya da ondan vazgeçilene kadar yerinde kalır; daha eskisine geçilmez.
+- Açılış isteği yoldayken satıra sonradan yazılan hücre için de cümle budur; cevap gelince o hücre §1'in tablosuna geçer.
+- **Dokunulmamış taslak satır** (yalnız önceki satırdan gelen eğik değerler) adım değildir: satır girişinde imleç hep oradadır. Taslak yerinde kalır.
+
+**Satırın açılışını geri almak kaydı siler**, bütün hücreleriyle. Bu yüzden önce sorulur (resim 2): "W22 silinsin mi? Son yaptığınız, W22 satırını açmaktı. Geri alırsanız kayıt bütün hücreleriyle silinir. Yalnız bir hücresi yanlışsa silmeyin: hücreye gidip üstüne yazın." Düğmeler: "Vazgeç", "Kaydı sil"; odak "Vazgeç"tedir (`ConfirmDialog`).
+
+- **Soru basıldığı anda sorulur**, açılış isteği yolda olan ya da kaydolup kaydolmadığı bilinmeyen satırda da; geri alma onaydan sonra sıraya girer (bilinmeyen açılış önce aynı kimlikle yeniden sorulur). Beklemenin sonunda kendiliğinden pencere açılmaz: kişi o sırada başka hücreye yazıyor olabilir. "Vazgeç" basışı siler, başka bir şey değiştirmez. Onaydan sonra açılış reddedilirse silinecek kayıt yoktur: satır taslağa döner, yukarıdaki cümle yazar.
+- Satır açıldıktan sonra yazılan hücreler ayrı adımlardır; önce onlar geri gider, soru en son çıkar. Satırla birlikte açılan izometri (6-3d-2) da kendi adımıdır; silinen kaynakla gitmez.
+- Silinen satır soluklaşır, "Silindi" yazar ve liste yenilenince kalkar. Kayıt çöp kutusundadır. Bu cevaptaki `record: null` "silindi" demektir, "artık size açık değil" değil: satır `closed` kümesine yazılmaz, silinenler ayrı tutulur; geri getiren yineleme satırı oradan çıkarır ve yeniden yazılabilir yapar.
+- **Yineleme kaydı geri getirir, ama bunun için silme yetkisi gerekir** (karar 0019 §6, `@deleted`). Satırda `can.delete` yoksa "Yinele" çizilmez ve soruya şu cümle eklenir: "Silineni kendiniz geri getiremezsiniz." Cevap henüz gelmediği için bilinmiyorsa cümle "Silineni geri getiremeyebilirsiniz." olur. Hazır rollerden `qc_inspector` (ekranda "Inspector") böyledir: kaynak açar ama silemez. Kuralı gevşetmek karar 0019 §6'yı değiştirirdi ve bu işin dışındadır.
+- **"Yeni" penceresinden açılan kayıt** da açılıştır. Pencere kuyruktan geçmez; kaydolunca adımını (tablo, kayıt, işlem, numara) kuyruğa bildirir, yoksa Ctrl+Z ondan eskisini geri alırdı. Sonucu öğrenilmeden kapanan pencere belirsiz bir adım bildirir: Ctrl+Z "Son eklediğiniz kaydın kaydedilip kaydedilmediği bilinmiyor, tabloya bakın." der, bir şey değiştirmez ve adım düşer.
+
+### 4. Geri alınamayan: hangi cümle
+
+Sunucunun kodları olduğu gibi kullanılır. Hepsi "Geri alınmadı." (yinelemede "Yinelenmedi.") ile başlar, satırı ve sütunu söyler, uyarı olarak okunur (`role="alert"`). Adım listeden düşer; daha eskisine kendiliğinden geçilmez, kişi yeniden basarsa ondan öncekine sıra gelir. Adım yalnız sonucu bilinmeyende ve kaydolmamış satırda yerinde kalır (§1 ile §3).
+
+| Kod | Ne olmuş | Cümle (satır ve sütundan sonra) |
+| --- | --- | --- |
+| `changed` | Hücre sonradan değişti | "siz yazdıktan sonra değişti, şimdi WPS-04." |
+| `changed` (açılan kayıt) | Kayda başkası yazdı ya da adım işledi | "sizden sonra bu kayıtta değişiklik yapıldı, silinmedi." |
+| `linked` | Başka kayıt ona bağlandı | "başka bir kayıt ona bağlı, silinmedi." |
+| `record_deleted` | Kayıt silinmiş | "bu kayıt silinmiş." |
+| `not_found`, 404 | Kişi artık görmüyor | "bu kayıt artık size açık değil." |
+| `key_taken` | Eski numara başka kayıtta | "eski numara artık başka bir kayıtta." |
+| `target_deleted` | Eski bağın hedefi silinmiş | "eski değerdeki kayıt silinmiş." |
+| `invalid`, `too_many`, `duplicate`, `field_gone` | Eski değer bugünkü tabloya uymuyor | "eski değer tablonun bugünkü kurallarına uymuyor." |
+| `too_many_dependents` | Numaraya çok kayıt bağlı | "bu numaraya çok fazla kayıt bağlı." |
+| `type_not_ready` | Tablo şu an yazılamıyor | Bugünkü yazma cümlesi |
+| 409 `time_zone_unknown` | Projenin saati bilinmiyor | "projenin saat dilimi tanınmıyor; proje yöneticisine söyleyin." |
+| 403 `forbidden` | Yetki değişti; açılan kayıtta dokunulmuş da olabilir | "bunu geri alma yetkiniz yok." Açılan kayıtta: "yetkiniz yok ya da kayıtta sizden sonra değişiklik yapıldı." |
+| 409 `already_reverted` | Başka sekmede geri alınmış | "zaten geri alınmış." |
+| 409 `not_revertible` | Çok büyük işlem | "bu işlem buradan geri alınamaz." |
+| 409 `request_taken`, tanınmayan kod | Program hatası | "programda bir hata oldu." |
+| Adım yok | | "Bu tabloda geri alınacak değişikliğiniz yok." 6-4b'den sonra eklenir: "Eski değişiklikler satırın geçmişindedir." |
+
+- **Geri almanın cevabını kendi tablosu okur.** Yazmanın `fateOf` işlevi yalnız bağlantı, sunucu hatası, 503 ve kuyruğu durduran haller (oturum, kişi, kapanan proje) için sorulur. Orada 403 ve 404 kaydın bütün bekleyenlerini listeye düşürür; geri almanın 403 ve 404'ü yalnız kendisini anlatır, **o kaydın öteki yazmalarına dokunmaz**.
+- Şimdiki değer yalnız cevaptaki kayıttan yazılır (§7, madde 1); kişinin göremediği alanda cümle değersizdir. Cümlesi olmayan kod derlenmez (`refusal-text.ts` düzeni).
+
+### 5. Satırın geçmişi
+
+**Nereden açılır.** Durum satırında etkin hücrenin yanındaki "Geçmiş" düğmesi ("WPS: WPS-01 · Geçmiş"); telefonda ayrıca hücre bölmesinin başlığında. Satır başına düğme ya da yeni sütun eklenmez: tablo zaten geniştir. Sağ tık menüsü sonra (6-5 satır seçimiyle birlikte). Satırı gören herkes açar; yeni bir yetki yoktur. Kaydolmamış satırda düğme çizilmez. Düğme, etkin hücrenin `aria-hidden` yazısının (`StatusRow.tsx`) **dışında** durur, yoksa ekran okuyucu onu göremez.
+
+**Nasıl okunur.** Sağdan açılan panel (`FullPanel`, geniş ekranda yanda; telefonda bütün ekran; resim 3 ve 4). En yeni üstte, işlem işlem:
+
+- Başlık: kim, ne zaman (proje saatiyle, gün ve saat). Yanında gerekiyorsa tek kelime: "Geri alma", "Excel", "Toplu".
+- Altında her alan bir satır: sütunun tablodaki adı, eski değer → yeni değer. Boş olan "boş" yazar. Değerin yazılışı tablodakiyle aynıdır (`cellText`).
+- Bağ değişikliği sunucudan iki satır gelir (biten ve eklenen); aynı işlem, alan ve yerdekiler tek satırda birleşir: "WPS-03 → WPS-01".
+- Alan adı cevaptan gelir (§7, madde 2). Silme, geri getirme ve iş atamanın kendi cümlesi vardır: "Kaydı sildi", "Kaydı geri getirdi", "İş verildi: Taşeron A".
+- Kaydın açılışı tek satırdır: "Kaydı açtı, 12 alanı doldurdu", "Göster" ile açılır. Sayı ancak açılışın tamamı gelince yazılır (`next` boşsa); sayfa onu ortasından böldüyse yalnız "Kaydı açtı" yazar. Motorun yazdığı alanın yanında "kendiliğinden" yazar.
+- 50 değişiklik gelir, sonda "Daha eskiler". Sayfa bir işlemi ortasından bölerse iki parça birleştirilir.
+
+**Kimin ne göreceğine sunucu karar verir.** Gizli alan hiç gelmez ve ekran "bir şey gizlendi" demez. Başka tarafın kişisi "Başka firmadan bir kişi", projeden ayrılmış kişi "Projeden ayrılmış bir kişi" yazar. Panel kapanınca okunan her şey bellekten atılır; adrese ve depoya yazılmaz. Panel açıkken görüş damgası değişirse panel kapanır.
+
+**Eski değere dönmek (6-4c).** Alanın yanında "Eski değeri yaz" düğmesi. İşlemi geri almaz: **eski değeri olağan bir hücre yazması olarak kuyruğa koyar.** Panel kapanır, hücre kaydedilir, yanlışsa Ctrl+Z onu da geri alır. Böylece:
+
+- Üstüne başka değişiklik gelmiş eski bir değere de dönülür; işlemi geri almak orada `changed` der ve işe yaramazdı.
+- 300 satırlık toplu bir düzenlemenin yalnız bu satırı düzeltilir, kalan 299'u değişmez.
+- Yetki, çakışma, uyarı ve ret olağan yazmanınkidir; yeni bir sunucu yolu gerekmez.
+
+Düğme yalnız şu dördü sağlanınca çizilir: alan bu tabloda bir sütundur, `grid/cell-use.ts` onu bu satırda açık sayar, eski değer bugünkünden farklıdır, eski değer söylenmiştir (silinmiş hedef ya da başka firmanın kişisi değildir). Çok bağlı hücre, tablo satırı ve dosya ilk sürümde düğmesizdir.
+
+Panelde "işlemi geri al" düğmesi **yoktur**: aynı yerde iki geri alma, hangisinin kaç satıra dokunduğunu anlatmayı gerektirirdi. Bütün işlemi geri almak §6'nın listesine aittir.
+
+### 6. Son işlemler listesi ve silinenler: sonra
+
+Sunucuda ikisi de vardır: rota 12 işlemleri verir (kişiye göre süzülü, `canRevert` ile), rota 1 `deleted: true` ile çöp kutusunu, rota 10 geri getirmeyi. Şimdi ekranı yapılmaz, çünkü:
+
+- Bugün her işlem tek hücredir. Liste günde yüzlerce "Ada Örnek, 14:32, 1 kayıt" satırı gösterir; hangi kayıt ve sütun olduğunu sunucu söylemez.
+- Ekrandan kayıt silen tek yol, kişinin kendi açtığı satırı Ctrl+Z ile geri almasıdır; o da sorarak yapılır ve silme yetkisi olan "Yinele" ile geri getirir.
+
+Liste, toplu silme ve toplu düzenlemeyle (6-5) ya da Excel yüklemesiyle **aynı anda** gelir: ilk toplu yazan ekran, bu liste olmadan açılmaz. Yeri sol menünün alt bölümüdür ("Kişiler ve davet"in yanında), kayıt okuyan herkes görür, herkese yalnız kendi görebildiği işlemler gelir. Çöp kutusu ayrı bir ekran değil, tablonun hazır süzgeci olarak düşünülür; tasarımı o işindir.
+
+**Kapı açık kalır:** adımın birimi hücre değil **işlemdir**. Bin satırlık doldurma tek adım olur, aynı Ctrl+Z ile geri gider; atlananlar bugünkü hata listesinin biçiminde sayılıp listelenir (6-5e).
+
+### 7. Sunucuda eksik kalanlar
+
+| # | Eksik | Neden gerekli | Parça |
+| --- | --- | --- | --- |
+| 1 | Rota 13'ün cevabında kayıt yok. İstek isteğe bağlı `record: { type, id, columns }` alır, cevap `record` taşır: o kaydın geri almadan sonraki hali, rota 8'in biçiminde; kişi görmüyorsa ya da kayıt silindiyse `null`. Tekrar cevabında ve her şey atlandığında da gelir. **Yalnız yazma rotalarının `now` işleviyle okunur** (`write-functions.ts`): sütunu ve satırı kişinin okuma izniyle o süzer, kapalı sütun sessizce düşer | Yoksa her Ctrl+Z ikinci bir okuma ister; tekil okuma (rota 3) tablonun bağdan gelen sütunlarını (`iso.revision`) taşımaz ve arada başkası yazabilir. Hangi kaydın okunacağını istemci söyler, motor değişmez | 6-4a-1 |
+| 2 | Rota 11'in cevabında alan adları ve seçim listeleri yok. Cevap `fields` (her biri `path`, varsa `item` ve `position`; ad, tip, birim, liste) ve `lists` taşır (aşağıda) | Tabloda sütunu olmayan alanın adını ekran bilemez, kimliğini göstermek zorunda kalırdı | 6-4b |
+| 3 | İşlem listesi hangi kayıt ve alan olduğunu söylemez | §6'nın listesi okunabilsin | Listeyle |
+| 4 | Tek hücrelik geri almanın süresi ölçülmedi. Geri alma, toplu yazmaların 4 kişilik ortak yerini kullanır (`BATCH_SLOTS`): dört toplu iş sürerken 5 saniyeye kadar bekler, sonra 503 alıp yeniden dener. Bu bekleyiş yalnız o kaydın sırasını tutar; numara, açılış ve silmede bütün kuyruğu | 6-4a-1 ölçer. Sınırı aşarsa tek kayıtlık işlem için ayrı yer önerilir; ölçmeden değiştirilmez | 6-4a-1 |
+
+**Geçmişin adları (madde 2).** `column-names.ts` bugün yalnız düz alanı, grubun alanını ve sıralı bağın yerini adlandırır; bağın ek alanı (`through`) ve tablo hücresi de `alan.parça` biçimindedir ve adsız kalır. Bu ikisi için ad üreten işlev oraya eklenir:
+
+| Değişen | Yazılan ad |
+| --- | --- |
+| Düz alan, grubun alanı, sıralı bağ | Bugünkü adlar: "Weld date"; "RT, Result"; "Root, Welder 2" (yer, değerin `position` alanıdır) |
+| Bağın ek alanı | Bağın ve ek alanın adı |
+| Tablo satırı ve hücresi | Tablonun adı, satır ve sütunun adı. Öğesi olan satırda öğenin adı; serbest satırda "satır 3" (`record_row.position` + 1, silinmiş satırda da). Satırın UUID'si ekrana çıkmaz |
+| `@created`, `@deleted`, `@assigned_party` | `fields` içinde yoktur; cümlesi ekrandadır |
+
+Adlar ve listeler **yalnız kişiye verilen son sayfanın değişikliklerinden** türetilir, süzülmeden önceki satırlardan değil: gizli alanın adı sızmaz (`view-hidden` düzeninde test).
+
+### 8. Klavye, ekran okuyucu, telefon
+
+- "Geri al" ve "Yinele" durum satırında gerçek düğmelerdir; adlarında tuş da geçer ("Geri al, Ctrl+Z"). Yapılacak bir şey yokken çizilmezler. Basınca odak tabloda kalır (`keepFocus`).
+- Başarı `role="status"`, geri alınmayan `role="alert"` ile okunur; ileti kendiliğinden kaybolmaz, sonraki yazma ya da geri almaya kadar durur.
+- Açık kutudaki Ctrl+Z tabloya gelmez: `use-cell-edit.ts` tuşu durdurur, §1'in kutu kuralı bu yüzden orada uygulanır. Telefonun bölmesi aynı kutudur, kural aynıdır.
+- Panel tarayıcının kendi penceresidir: Esc kapatır, odak tabloya ve aynı hücreye döner (`lead`), kapanması hücre seçimi sayılmaz.
+- Telefonda tuş yoktur, düğme vardır; ileti iki satıra iner, düğmeler en az 44 pikseldir. Dar ekranda durum satırı uzayınca tablo kısalır, yatay taşma olmaz.
+
+### 9. Hız (karar 0009; 100.000 kayıtlı proje)
+
+| Ne | Sınır |
+| --- | --- |
+| Ctrl+Z'ye basınca ilk tepki (hücrede çizgi, "Geri alınıyor") | 0,2 sn |
+| Tek hücrenin eski değerinin görünmesi | 0,5 sn; bağlantı yavaşsa en çok 1 sn |
+| Geçmişin ilk 50 değişikliği | 1 sn (sunucu payı 300 ms, karar 0019 §8) |
+
+Panelin kodu ayrı parça olarak yüklenir, ilk açılışa eklenmez. Ölçüm `bench/records/run.ts` (tek hücrelik geri alma, boşken ve dört toplu iş sürerken; ikincisinde başka satıra yazılan hücrenin beklemeden kaydolduğu da ölçülür) ve tarayıcı testiyledir.
+
+### 10. Kod düzeni
+
+- `grid/write/steps.ts`: adımlar, yinelenecekler ve bekleyen basışlar; saf. Adım yazmanın kimliğini, yazılma anını, tabloyu, türü, kaydı, hücreleri, eski ve yeni değeri (taban ve gösterilecek metin ayrı), işlemin kimliğini ve ne olduğunu (hücre, açılış, belirsiz) taşır. Yazılma anı `SavedWrite.at` değildir: o, cevabın geldiği andır.
+- `grid/write/undoing.ts`: geri almanın kuyruktaki yeri, isteği ve cevabının tablosu (§4). Yola çıkmamış yazmayı kuyruktan çıkaran işlev de yenidir: `dropped` yalnız listedekini siler. `write-store.ts` yalnız `undo(view)` ve `redo(view)` işlevlerini açar.
+- `schedule.ts`: `changesKey` numara, açılış ve silme geri almalarını da sayar; aynı anda tek geri alma gider.
+- `pending.ts` ve `cell-writes.ts` (`empty`): "değişen bir şey yok" ve "zaten boş" kısayolları önce hücrede bekleyen geri alma var mı diye sorar.
+- `grid/write/undo-text.ts`: kodların cümleleri. `grid/history/`: panel; `kit.ts` gibi ayrı yüklenir, tür ve paket bilmez.
+- Tuş, kutu kapalıyken `use-editing.ts` içindeki `onKey`, açıkken `use-cell-edit.ts` üzerinden; bekleyen harflerde `typing.ts` Ctrl+Z'yi `escape` sayar. Hücreyi bırakma ve seçme bugünkü işlevlerle (`abandon`, `leave`, `request`).
+
+## Parçalar
+
+Her parça kendi dalında biter, ayrı denetlenir ve tek başına birleşir. Tahmini satır, testler dahil.
+
+| Parça | İçerik | Beklediği | Denetim | Satır |
+| --- | --- | --- | --- | --- |
+| **6-4a-1 Hücreyi geri al ve yinele** | Ctrl+Z, Ctrl+Y, düğmeler, iletiler, adımlar ve basışlar; kaydolmamış satırın cümlesi; §7 madde 1 ve 4 | 6-3d-1 | Sıkı | 2.500 |
+| **6-4a-2 Satır açmayı geri al** | Silme sorusu, silinen satır, onu yinelemek | 6-4a-1 | Sıkı | 1.000 |
+| **6-4b Satırın geçmişi** | "Geçmiş" düğmesi ve panel, yalnız okur; §7 madde 2 | 6-3d-1 | Sıkı (yetki) | 2.500 |
+| **6-4c Eski değeri yaz** | Paneldeki düğme, olağan kuyrukla | 6-4a-1, 6-4b | Olağan | 1.000 |
+
+- **6-4a neden ikiye bölündü:** kuyruğun ince işi (bekleyen basış, bilinmeyen değer) hücrede tek başına sınanır; kayıt silen yol ayrı denetlenir. Açılış **adımı** ilk parçada listeye girer ("Yeni" penceresinden açılan da), yoksa Ctrl+Z onu atlardı. O parçada açılışa sıra gelince bir şey değişmez: "W22 satırını açmak henüz buradan geri alınamaz." Adım düşer, yinelenecekler boşalır. 6-4a-2 bu cümlenin yerine soruyu koyar.
+- 6-4b, 6-4a ile yan yana yazılabilir, ama ikisi de durum satırına ve `GridPanel.tsx` dosyasına dokunur: ikinci birleşen uyarlar.
+- "6-4 bitmeden ilk gerçek proje açılmaz" ölçütü 6-4a-1, 6-4a-2 ve 6-4b ile sağlanır; 6-4c beklenmez.
+
+### Kabul ölçütleri
+
+**6-4a-1**
+
+- [ ] Yazılan, silinen ve listeden seçilen hücre Ctrl+Z ile eski değerine döner; Ctrl+Y yeniden yazar, sonraki Ctrl+Z onu da geri alır; yeni yazma yinelenecekleri siler. Kuyruktan çıkarılan ve listeden bırakılan yazma da Ctrl+Y ile metniyle döner.
+- [ ] Aynı hücreye, her biri kaydolduktan sonra yapılan üç yazma üç basışta ters sırayla döner. Cevapları ters gelen iki satırda önce son yazılan geri alınır; yeniden denenen yazma son yapılan olur.
+- [ ] Yazıp Enter'a basınca açılan dokunulmamış kutuda Ctrl+Z önceki yazmayı geri alır; harf yazılmış kutuda yalnız metni geri alır ve sunucuya istek gitmez. Reddedilmiş metni olan açık, dokunulmamış kutuda ne Ctrl+Z ne "Geri al" düğmesi o metni siler.
+- [ ] §1'in tablosundaki her hal sınanır. Hiçbirinde son yapılan atlanıp eskisi değişmez.
+- [ ] Geri alma beklerken aynı hücreye ekrandaki değerin aynısı yazılır ya da Delete'e basılır: son yazılan kalır, "başkası değiştirdi" sorulmaz. Araya gerçekten başkası yazmışsa sorulur.
+- [ ] Ctrl+Z beklerken başka hücreye ya da aynı hücreye yazılan durur. İlk geri alma olmazsa sıradaki basışlar düşer, daha eski hücre değişmez ve bu söylenir.
+- [ ] Reddedilen, aranan ve eksik yeni satırda Ctrl+Z hiçbir hücreyi değiştirmez; satır önceki satırın izometrisiyle kaydolmaz. Açılış atlanmaz, cümlesi çıkar.
+- [ ] Geri alması 503 alan ya da sürekli 500 alan kişide başka satırların yazmaları kaydolur; beş hatadan sonra kaydın kendi sırası da sürer. Cevabı kaybolan geri alma aynı kimlikle yinelenir ve bir kez yapılır.
+- [ ] Araya başkası yazmışsa onun değeri kalır ve §4'ün cümlesi çıkar. Her kodun iki dilde cümlesi vardır; 403 ve 404 kaydın öteki bekleyen yazmalarına dokunmaz.
+- [ ] Yetki değişince iletide, işarette ve sonraki cevapta değer kalmaz. Başka tablodaki yazma geri alınmaz; aynı sekmede başka kişi girince önceki kişinin adımları yoktur.
+- [ ] Rota 13'ün `record` cevabında, tekrar cevabında da, kişinin görmediği alan ve kayıt yoktur. §9'un ilk iki süresi ölçülür.
+
+**6-4a-2**
+
+- [ ] Yeni satırın geri alınması sormadan silmez, tablodan ya da "Yeni" penceresinden açılmış olsun; "Vazgeç" hiçbir şeyi değiştirmez. Başkasının dokunduğu kayıt silinmez ve nedeni söylenir.
+- [ ] Cevabı gelmemiş açılışta soru basıldığı anda çıkar; bekleme bitince pencere açılmaz ve yazılan harfler hücresine gider.
+- [ ] Silinen satır "Silindi" yazar; yinelenen satır geri gelir ve yazılabilir. Silme yetkisi olmayanda "Yinele" çizilmez, soruda bu yazar, eski hücre adımları da yinelenmez.
+
+**6-4b**
+
+- [ ] Her değişikliğin kişisi, saati, alan adı, eski ve yeni değeri doğrudur; ekranda kimlik görünmez.
+- [ ] Gizli alanlı rolün cevabı, alanı hiç olmayan tanımınkiyle aynıdır (adlar ve listeler dahil). Dar rol "Başka firmadan bir kişi" görür.
+- [ ] Bağ değişikliği tek satırdır; iki sayfaya bölünen işlem bir kez görünür ve açılışın sayısı eksik yazılmaz. §7'nin ad tablosundaki her satır sınanır: bağın ek alanı, tablo hücresi, serbest satır.
+- [ ] Kaydolmamış satırda "Geçmiş" yoktur; ekran okuyucu düğmeyi bulur. Panel kapanınca odak aynı hücrededir ve yazma oradan sürer. 390 piksel genişlikte taşma yoktur. İlk 50 değişiklik 1 saniyede gelir.
+
+**6-4c**
+
+- [ ] Eski değer olağan yazma olarak kaydolur, Ctrl+Z onu geri alır; arada başkası değiştirdiyse bugünkü soru çıkar.
+- [ ] Yazılamayan, tabloda olmayan ve değeri söylenmeyen alanda düğme yoktur.
+
+### Testler
+
+- **Rastgele:** `write-store-random.test.ts`, `writing-random.test.tsx` ve `new-rows-random.test.tsx` dizilerine "geri al" ve "yinele" adımları girer; bunlar beklerken aynı ve başka hücreye yazma (ekrandakinin aynısı ve Delete dahil), art arda basış, kaybolan cevap, 503, 500, araya giren kişi ve yetki değişikliği de dizidedir. Beklenen hal elle tutulan değer yığınından hesaplanır. Değişmez: her an ekrandaki değer ya sunucudaki ya bekleyendir; kişinin son yazdığı sessizce kaybolmaz; son yapılan atlanmaz.
+- **Gerçek sunucu:** `write-queue.db.test.ts` yanında iki kişiyle: araya giren yazma, silinen kayıt, değişen yetki, kaybolan cevap, numara değiştirip geri alma; rota 13'ün `record` cevabı gizli alanlı ve dar kapsamlı rolle.
+- **Tarayıcı:** `e2e/tests/undo.spec.ts` (yaz, Enter, Ctrl+Z, Ctrl+Y; 6-4a-2 ile yeni satır ve soru) ve `history.spec.ts`. Kutudaki Ctrl+Z yalnız gerçek tarayıcıda sınanabilir.
+- **Bozma**, her biri en az bir testi düşürmelidir. _Hücre ve sıra:_ kutu dokunulmuşken tabloya geçmek; dokunulmamış kutuyu `cancel` ile kapatmak; etkin hücreyi geri alınana taşımak; kaydedilme sırasına göre geri almak; reddedileni ya da kaydolmamış satırı atlamak; yeni satırın hücresini kuyruktan çıkarmak; kuyruktan çıkarılanı yineleneceklere koymamak. _Bekleyiş:_ basışı cevap gelince "son yapılana" bağlamak; ilki olmayınca ötekileri işlemek; aynı değeri "değişmedi" diye atmak; tabanı cevaptaki değerle değiştirmek; yeni `requestId` ile yinelemek; 503'te bütün kuyruğu durdurmak; 403'te kaydın öteki yazmalarını düşürmek; yetki değişince iletiyi bırakmak. _Silme ve geçmiş:_ sormadan silmek; soruyu cevap gelince açmak; geçmişte gizli alanın adını ya da satırın UUID'sini yazmak.
+
+### Deneme adımları (proje sahibine)
+
+- **6-4a-1:** Weld log'da bir WPS'i değiştirin, Enter'a basın, Ctrl+Z'ye basın: eski değer dönmeli ve altta yazmalı. "Yinele"ye basın. İkinci tarayıcıda başka kişiyle aynı hücreyi değiştirip ilkinde Ctrl+Z deneyin: onun değeri kalmalı.
+- **6-4a-2:** Yeni bir satır açıp kaydedin ve Ctrl+Z'ye basın: silmeden önce sormalı. "Kaydı sil"e, sonra "Yinele"ye basın: satır geri gelmeli.
+- **6-4b:** Değiştirdiğiniz satırda altta "Geçmiş"e basın: kim, ne zaman, neyi neye çevirmiş okuyun. Taşeron kullanıcısıyla aynı satırı açıp farkına bakın.
+- **6-4c:** Geçmişte eski bir tarihin yanında "Eski değeri yaz"a basın; tabloda döndüğünü görün.
+
+## Gerekçe
+
+- Ctrl+Z yalnız kişinin kendi son yaptıklarını geri alınca sonuç hep tahmin edilebilir; başkasının işi ancak görerek, geçmişten değiştirilir.
+- Bütün kurallar sunucuda zaten yazılı ve sınanmıştır; ekran neyin geri alınacağına ikinci bir hesapla karar vermez.
+- Eski değere dönmeyi olağan yazma saymak yeni yetki, yeni çakışma kuralı ve yeni rota gerektirmez.
+
+## Vazgeçilen seçenekler
+
+| Seçenek | Neden değil |
+| --- | --- |
+| Geri almayı bütün kuyrukta tek başına göndermek | Hata alan tek bir geri alma bütün satırların kaydını durdururdu |
+| Geri almayı eski değeri yeniden yazarak yapmak | Açılan kaydı, numaraya bağlı kayıtları ve toplu işlemi geri alamaz; geçmişte "geri alma" görünmez |
+| Geri alınan hücreye kendiliğinden gitmek (Excel) | Cevap beklerken yazılan harfler başka hücreye düşerdi |
+| Eski değeri cevap gelmeden göstermek | Atlanırsa değer iki kez oynar; süre zaten kısadır |
+| Projenin bütün tablolarında tek geri alma sırası | Kişi görmediği tabloyu değiştirirdi |
+| Adımları sayfa yenilenince de tutmak | Yenilenmiş sayfada kişi neyi geri alacağını bilemez; geçmiş paneli aynı işi görerek yapar. Sahada istenirse sonra |
+| Geçmişte "bu işlemi geri al" | Kaç satıra dokunduğu o panelde görünmez; son değişiklik değilse çalışmaz |
+| Tablonun üstünde beliren ileti kutusu | En alttaki satırları, yani yeni satır girilen yeri örterdi |
+
+## Bilinen sınırlar
+
+- Sayfa yenilenince Ctrl+Z adımları kaybolur; kaydedilmiş değerler geçmiş panelinden döner. Yenilemeden önce Ctrl+Z ile silinmiş satır, son işlemler listesi gelene kadar ekrandan geri getirilemez (kayıt çöp kutusunda durur).
+- Numara, açılış ve silme geri almaları tek başına gider: sunucu doluysa (503) o sırada yazılan öteki hücreler de onu bekler, kaybolmaz. Kaydolamayan eski bir yeni satır, sırası gelince Ctrl+Z'yi durdurur; kişi onu tamamlayınca ya da ondan vazgeçince sıra ilerler.
+- Numarası değişen kaydın geri alınması bağlı kayıtları da değiştirir; tablodaki öteki satırlar sonraki okumada yenilenir.
+- Kod 403 iken nedeni ayrıntılı söylenemez: sunucu hangi koşulun tutmadığını bilerek söylemez (karar 0019 §6).
+- Çok bağlı hücre, tablo satırı ve dosyada "Eski değeri yaz" yoktur; Ctrl+Z hepsinde çalışır.
+
+## Proje sahibine sorulanlar
+
+Dördünün de cevabı, 25 Aralık 2026: öneri.
+
+1. Yeni açılan satırı geri alırken silmeden önce sorulsun mu? (Öneri: evet, §3)
+2. Geçmişte "Eski değeri yaz" düğmesi olsun mu? (Öneri: evet, §5)
+3. Son işlemler listesi toplu işlemlerle birlikte gelse olur mu? (Öneri: evet, §6)
+4. Geri alınan hücre ekranda değilse tablo oraya kendiliğinden gitsin mi? (Öneri: hayır, "Hücreye git" düğmesi, §2)

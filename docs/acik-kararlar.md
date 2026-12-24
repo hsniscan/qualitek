@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an açık karar yok. Son sorular 24 Aralık 2026'da cevaplandı (61 ile 125). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an açık karar yok. Son sorular 25 Aralık 2026'da cevaplandı (61 ile 127). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Bilgi olsun diye (karar istemez)
 
@@ -204,6 +204,14 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 124. **NDT Request date ve Test release date ileri tarihte uyarmaz.** İkisi planlanan tarihtir (114). Kayıt: karar 0024, 0027.
 125. **"Sütuna git" ile "Sütunlar" tek düğmedir ("Sütunlar"):** adına basınca o sütuna gidilir, kutusu gösterir ya da gizler. Yer açıldığı için Firma, Area ve Weld date süzgeçleri yeniden satırda durur. Kayıt: karar 0021, "6-2'nin notları".
 126. **"Excel'den yapıştır" ekrandan kalktı;** kodu şimdilik duruyor. Yerine Excel dosyası yükleme gelecek. Kayıt: karar 0027.
+
+### 25 Aralık 2026
+
+127. **Tabloda geri alma ve satırın geçmişi.** Dört soruda da öneriyi seçtiniz; ekranı sırayla yapılacak. Kayıt: karar 0029.
+     - Yanlış açtığınız satırı Ctrl+Z ile geri alırken program önce sorar ("W22 silinsin mi?"), çünkü satır bütün bilgileriyle silinir.
+     - Satırın geçmişinde eski bir değerin yanında "Eski değeri yaz" düğmesi olur; basınca o değer hücreye yeniden yazılır.
+     - "Projede son yapılanlar" listesi şimdi değil, toplu düzenleme ya da Excel yükleme ile birlikte gelir; onlar bu liste olmadan açılmaz.
+     - Geri alınan hücre ekranda değilse tablo oraya kendiliğinden gitmez: altta ne değiştiği yazar, yanında "Hücreye git" düğmesi durur.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

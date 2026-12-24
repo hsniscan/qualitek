@@ -75,3 +75,6 @@
 | Yeni satırın cevabı kaybolup sayfa yenilenince aynı kayıt sayıda iki kez geçer ("24 kayıt (2 yeni)", gerçekte 22); "Yenile" düzeltir, kayıt iki kez açılmaz. Düzeltmek için sunucunun "bu istek önceden yazılmıştı" demesi gerekir | 6-3d-1 denetimi, 25 Aralık 2026 |
 | Dil değişince ya da tanım yeniden okununca yazma parçası yeniden kurulur ve kişi yeni satırdan çıkmış sayılır: başlanmamış boş satır gider, dolu satır kaydolur (`use-table-writes.ts`) | 6-3d-1 denetimi, 25 Aralık 2026: koddan okundu, denenmedi |
 | Kişinin gizlediği sütunun değeri de yeni satıra önceki satırdan gelir ve kaydolur. Gelsin mi, yoksa satırda "gizli sütunlardan da değer geldi" mi densin: proje sahibine sorulacak | 6-3d-1 denetimi, 25 Aralık 2026 |
+| Projenin son işlemler listesi ve "işlemi geri al" düğmesi | Karar 0029 §6 ve açık kararlar 127: ilk toplu yazan ekranla (6-5 ya da Excel yükleme) **aynı anda** gelir, o ekran bu liste olmadan açılmaz. Sunucusu hazır; hangi kayıt ve alan olduğunu söyleyen ek eksik |
+| Çöp kutusu: silinen kayıtları tabloda gösteren hazır süzgeç ve "Geri getir" | Karar 0029 §6: toplu silmeyle birlikte. Sunucusu hazır |
+| Ctrl+Z adımlarının sayfa yenilenince de durması | Karar 0029, "Vazgeçilen seçenekler": eski değerler satırın geçmişinden geri yazılacak; sahada istenirse yapılır |
