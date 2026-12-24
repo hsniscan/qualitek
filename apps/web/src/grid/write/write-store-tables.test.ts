@@ -158,6 +158,76 @@ describe('the same record in another table', () => {
   })
 })
 
+describe('a cell that was left open in another table', () => {
+  it('is not the cell that is written here: what is typed goes, also when it stood there then', async () => {
+    for (const isTyped of [false, true])
+      for (const value of ['A', null]) {
+        const { store, server, at, write, last } = await held({ size: value })
+        store.open(at('r1', 'size'))
+        if (isTyped) store.type('hal')
+        server.byOther('r1', { size: 'O' })
+        // this table was read since: it shows what somebody else has written
+        write('r1', 'size', value, OTHER_VIEW)
+        expect(last()).toMatchObject({ version: 2, changes: { size: value } })
+        await last().answer()
+        expect(stored(server, 'r1', 'size')).toBe(value)
+        // and the half text is not thrown away for it
+        expect(problemsOf(store)).toEqual(isTyped ? [['r1', 'left_open', 'hal']] : [])
+        expect(store.seen().unsaved).toBe(isTyped ? 1 : 0)
+      }
+  })
+
+  it('has its text in the list as soon as something is done here, in whatever cell', async () => {
+    const works: readonly ((all: Awaited<ReturnType<typeof held>>) => void)[] = [
+      ({ store, at }) => {
+        store.open(at('r1', 'size', OTHER_VIEW))
+      },
+      ({ write }) => {
+        write('r2', 'heat', 'H', OTHER_VIEW)
+      },
+      ({ store, at }) => {
+        store.refuse(at('r1', 'size', OTHER_VIEW), '1/', { code: 'invalid_date' })
+      },
+      ({ store }) => {
+        const cell = { spot: SPOTS.size, text: 'S', value: 'S' }
+        store.create({ view: OTHER_VIEW, record: 'new' }, [cell])
+      },
+    ]
+    for (const work of works) {
+      const all = await held()
+      all.store.open(all.at('r1', 'size'))
+      all.store.type('hal')
+      work(all)
+      expect(problemsOf(all.store)).toContainEqual(['r1', 'left_open', 'hal'])
+    }
+  })
+
+  it('is over when the table says that it is gone: also for who comes back to it', async () => {
+    const { store, server, at, write, last } = await held({ size: 'A' })
+    store.open(at('r1', 'size'))
+    store.type('hal')
+    store.leave()
+    expect(problemsOf(store)).toEqual([['r1', 'left_open', 'hal']])
+    store.open(at('r1', 'heat'))
+    store.leave()
+    expect(store.seen().unsaved).toBe(1)
+    server.byOther('r1', { size: 'O' })
+    write('r1', 'size', 'A')
+    await last().answer()
+    expect(stored(server, 'r1', 'size')).toBe('A')
+    expect(store.seen().unsaved).toBe(0)
+  })
+
+  it('the record is gone: the half text and the value are both in the list', async () => {
+    const { store, at, write, last } = await held({ size: 'S' })
+    store.open(at('r1', 'size'))
+    store.type('hal')
+    write('r1', 'size', 'B', OTHER_VIEW)
+    await last().answer(failure('forbidden'))
+    expect(problemsOf(store).map(([, , text]) => text)).toEqual(['hal', 'B'])
+  })
+})
+
 describe('the rights changed', () => {
   // the day is closed now, and the size
   const open = { columns: ['no', 'one.heat', 'one.material'] }
@@ -175,6 +245,16 @@ describe('the rights changed', () => {
       expect(problem).toMatchObject({ trouble: { code: 'key_taken' }, cells: [{ text: 'k' }] })
       expect(JSON.stringify(problem)).not.toMatch(/Name|Number/)
     }
+  })
+
+  it('all is left then: a list that was asked for before still brings nothing back', async () => {
+    const { store, server, at } = await held({ size: 'secret' })
+    const [rows, turn] = [server.rows(), store.turn()]
+    store.forgetRead()
+    store.dropAll()
+    store.open({ ...at('r1', 'heat'), row: rowNow })
+    store.saw(VIEW, rows, turn)
+    expect(JSON.stringify(store.seen().rowOf(rowNow, VIEW.id))).not.toContain('secret')
   })
 
   it('warnings and what others did are gone too', async () => {

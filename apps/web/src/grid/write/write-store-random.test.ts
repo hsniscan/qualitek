@@ -91,6 +91,16 @@ function world(seed: number): {
     readonly spot: SpotName
     readonly seen: string | null
   } | null = null
+  /** The open cell as the store has it: a table that was left may have forgotten it there. */
+  let open: {
+    readonly record: string
+    readonly spot: SpotName
+    readonly seen: Value
+    readonly view: string
+    readonly text: string | null
+  } | null = null
+  /** Texts of cells that were left open, and their cells: they are in the list. */
+  const halves = new Map<string, string>()
   let serial = 0
   let openedHere: ReadonlySet<string> = new Set()
 
@@ -280,8 +290,25 @@ function world(seed: number): {
   const isThere = (record: string): boolean =>
     (page.has(record) || openedHere.has(record)) && !store.seen().closed.has(record)
 
+  const wasLeftOpen = (): void => {
+    if (open !== null && open.text !== null) {
+      halves.set(open.text, cellOf(open.record, open.spot))
+      count('half a text')
+    }
+    open = null
+  }
+  const withoutHalves = (isMeant: (cell: string) => boolean): void => {
+    for (const [text, cell] of halves) if (isMeant(cell)) halves.delete(text)
+  }
   const write = (record: string, spot: SpotName, seen: Value, given?: Value): void => {
     const value = nextValue(record, spot, seen, given)
+    const cell = cellOf(record, spot)
+    withoutHalves((one) => one === cell)
+    const isSame = open?.record === record && open.spot === spot
+    if (open !== null && open.view !== view.id) {
+      count(isSame ? 'same box elsewhere' : 'box elsewhere')
+      wasLeftOpen()
+    } else if (isSame) open = null
     store.write(at(record, spot), { text: value ?? '', value })
   }
   const spots = (): readonly SpotName[] =>
@@ -291,17 +318,25 @@ function world(seed: number): {
   const type = (given?: Value): void => {
     const here = [...page.keys(), ...openedHere]
     if (here.length === 0) return
-    const record = box?.record ?? oneOf(here)
-    const spot = box?.spot ?? oneOf(spots())
+    // often the cell that is still open in the table they come from, and what stood in it there
+    const same = box === null && open !== null && random() < 0.5 ? open : null
+    const record = box?.record ?? same?.record ?? oneOf(here)
+    const spot = box?.spot ?? same?.spot ?? oneOf(spots())
+    if (same !== null && (!here.includes(record) || !spots().includes(spot))) return
     if (!isThere(record) || !isTold(record, spot)) return
-    write(record, spot, box === null ? drawnAt(record, spot) : box.seen, given)
+    const old = same !== null && random() < 0.5 ? same.seen : undefined
+    write(record, spot, box === null ? drawnAt(record, spot) : box.seen, given ?? old)
     box = null
   }
   const openBox = (record = oneOf([...page.keys()]), spot = oneOf(spots())): void => {
     if (!page.has(record) || !isTold(record, spot)) return
     box = { record, spot, seen: drawnAt(record, spot) }
+    wasLeftOpen()
     store.open(at(record, spot))
-    store.type('half a wo')
+    serial += 1
+    const text = random() < 0.8 ? `half ${String(serial)}` : null
+    if (text !== null) store.type(text)
+    open = { record, spot, seen: drawnAt(record, spot), view: view.id, text }
   }
   /** A value is on its way, its cell is opened again, and then the record is closed to them. */
   const refusedInBox = async (): Promise<void> => {
@@ -326,6 +361,7 @@ function world(seed: number): {
     serial += 1
     const record = `new${String(serial)}`
     const value = nextValue(record, 'size', null, `v${String(serial)}`)
+    if (open !== null && open.view !== view.id) wasLeftOpen()
     store.create({ view, record }, [{ spot: SPOTS.size, text: value ?? '', value }])
     if (random() < 0.7) write(record, 'no', null)
     openedHere = new Set([...openedHere, record])
@@ -346,6 +382,7 @@ function world(seed: number): {
     if (box?.record === record) {
       store.close()
       box = null
+      open = null
     }
     if (trouble?.asks !== undefined && random() < 0.6) {
       for (const { spot } of cells) {
@@ -364,13 +401,20 @@ function world(seed: number): {
       store.retry(id)
       return
     }
-    for (const { value, spot } of cells) {
+    for (const { value, text, spot } of cells) {
+      halves.delete(text)
       const cell = cellOf(record, spotOf(spot))
+      if (value === undefined) continue
       if (lastTyped.get(cell)?.value === value) lastTyped.delete(cell)
       // with those that were typed before it
       for (const key of typed.keys()) if (key.startsWith(`${cell} `)) left.add(key)
     }
-    if (problem.kind === 'create') leaveAll((cell) => cell.startsWith(`${record} `))
+    if (problem.kind === 'create') {
+      leaveAll((cell) => cell.startsWith(`${record} `))
+      withoutHalves((cell) => cell.startsWith(`${record} `))
+      // of a record that was not opened all is left, also the cell that is open in another table
+      if (open?.record === record) open = null
+    }
     store.drop(id)
   }
   const changeRights = (): void => {
@@ -382,14 +426,27 @@ function world(seed: number): {
   }
   const changeTable = (): void => {
     count('other table')
-    if (box !== null) store.close()
+    if (box === null && page.size > 0 && random() < 0.4) openBox()
+    const luck = random()
+    if (box !== null && luck < 0.3) {
+      store.close()
+      open = null
+      // once a table may forget to say that it is gone, but not when the person comes back to it
+    } else if (luck < 0.6 || (open !== null && open.view !== view.id)) {
+      store.leave()
+      wasLeftOpen()
+    }
     box = null
     view = view === VIEW ? OTHER_VIEW : VIEW
     lookElsewhere()
   }
   const reload = async (): Promise<void> => {
     count('reload')
-    if (random() < 0.5) store.flush()
+    if (random() < 0.5) {
+      store.flush()
+      wasLeftOpen()
+    }
+    open = null
     locks.releaseAll()
     start()
     shownTurn = 0
@@ -430,7 +487,11 @@ function world(seed: number): {
       if (!isOwn && !hasSeen(cell, value, before))
         expect.fail(`${key} was written over ${String(before)}, unseen`)
     }
-    const { cellAt, rowOf, halted } = store.seen()
+    const { cellAt, rowOf, halted, problems } = store.seen()
+    const texts = new Set(problems.flatMap(({ cells }) => cells.map(({ text }) => text)))
+    for (const [text, cell] of halves)
+      if (halted === 'person_changed') expect(storedText(), cell).toContain(`"${text}"`)
+      else expect(texts.has(text), `"${text}" of ${cell} is lost`).toBe(true)
     for (const [cell, { value, from, stood, isOld }] of lastTyped) {
       const [record, spot] = cell.split(' ') as [string, SpotName]
       const isWritten = server.commits
@@ -483,6 +544,8 @@ function world(seed: number): {
       count('all is left')
       store.dropAll()
       box = null
+      open = null
+      halves.clear()
       leaveAll(() => true)
     } else if (luck < 0.8) {
       weather = 'broken'
@@ -554,6 +617,7 @@ describe('whatever happens on the way', () => {
       ...['problem cell', 'problem beside', 'problem again', 'problem pattern'],
       ...['problem record_gone', 'problem server_error', 'problem left_open'],
       ...['old value', 'other table', 'rights', 'refused in the box', 'retry', 'all is left'],
+      ...['half a text', 'box elsewhere', 'same box elsewhere'],
     ])
       expect(all[name] ?? 0, name).toBeGreaterThan(5)
   }, 1_200_000)

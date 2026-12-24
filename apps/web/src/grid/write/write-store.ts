@@ -12,6 +12,7 @@ import {
   put,
   typedInto,
   withoutBox,
+  withoutOpen,
   type Pending,
   type Queue,
   type ReadRow,
@@ -57,6 +58,8 @@ export interface CellAt {
 export interface WriteStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly seen: () => WritesSeen
+  /** What this tab had kept is read: until then `seen` does not have it. */
+  readonly isRead: () => boolean
   /** To be taken before a list is asked for, and given with its rows. */
   readonly turn: () => number
   readonly saw: (view: WriteView, rows: readonly SeenRow[], turn: number) => void
@@ -66,7 +69,10 @@ export interface WriteStore {
   /** The cell is opened: what stands there now is what the new value is compared with. */
   readonly open: (at: CellAt) => void
   readonly type: (text: string) => void
+  /** Esc: what was typed there is not wanted. */
   readonly close: () => void
+  /** The table goes from the screen: a text in the open cell is not thrown away, it is listed. */
+  readonly leave: () => void
   readonly write: (at: CellAt, typed: Typed & { readonly value: SpotValue['value'] }) => void
   /** The text could not be read as a value: it is listed and never sent. */
   readonly refuse: (at: CellAt, text: string, trouble: Trouble) => void
@@ -298,6 +304,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       }
     },
     seen: () => snapshot,
+    isRead: () => isReady,
     turn: nextTurn,
     saw: (view, rows, asked) => {
       if (asked < state.forgottenAt) return
@@ -328,6 +335,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     },
     close: () => {
       change({ ...state, queue: withoutBox(state.queue) })
+    },
+    leave: () => {
+      change({ ...state, queue: withoutOpen(state.queue) })
     },
     write: (at, value) => {
       const row = lookAt(at)

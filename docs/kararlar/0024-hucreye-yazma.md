@@ -188,7 +188,7 @@ Kuyruk ve kaydedilmemiş yeni satırlar sekmenin deposunda da (`sessionStorage`)
 - **Açık kutudaki metin** de yazılır, sayfa gizlenirken (`pagehide`, `visibilitychange`): telefon arka plandaki sekmeyi kapatabilir.
 - **12 saatten eski kuyruk kendiliğinden gitmez**, sorulur: "Dünden kalan 3 hücre var. Kaydedilsin mi?" Kapatılan sekmeyi yeniden açmak depoyu da geri getirir.
 - **Kuyruğun tek sahibi vardır.** "Sekmeyi çoğalt" depoyu kopyalar; iki sekme aynı kuyruğu göndermemelidir. Kuyruğun kimliğiyle tarayıcı kilidi (`navigator.locks`) alınır, alamayan sekme kendi kopyasını siler ve boş başlar. Kilit yalnız güvenli bağlantıda (`https`, `localhost`) vardır: olmayan kurulumda kuyruk yalnız bellekte durur.
-- **Çıkış** bekleyen varken sormadan silmez: "3 hücre henüz kaydedilmedi." (Bekle / Bırak ve çık). Çıkılınca öteki sekmeler `BroadcastChannel` ile haber alır ve depolarını siler. Haber ulaşmazsa güvence `person_changed`'dir.
+- **Çıkış** bekleyen varken sormadan silmez: "3 hücre henüz kaydedilmedi." (Bekle / Bırak ve çık). Sayıya kişinin bu sekmede duran, sayfa yenilendikten sonra hiç açmadığı projeleri ve **öteki sekmelerde** bekleyen kendi hücreleri de girer: çıkış onları da siler. Çıkılınca öteki sekmeler `BroadcastChannel` ile haber alır ve depolarını siler. Haber ulaşmazsa güvence `person_changed`'dir.
 - **Çıkış o sekmedeki herkesin metnini siler.** Oturumu düşen kişinin yazdığı, o dönünce sürsün diye depoda kalır; arada başka biri aynı sekmede girip çıkarsa ilk kişininki de silinir. Bilgisayar ortaktır: yazılan metin sekme kapanana dek sonrakilerin önünde durmamalıdır. Bedeli: ilk kişinin kaydedilmemiş hücreleri kaybolur ve çıkana bu sorulmaz, çünkü o hücreler onun değildir (koordinatör kararı, 24 Aralık 2026).
 - Bu, kısa kopmalar içindir; internetsiz çalışma değildir.
 
@@ -514,6 +514,9 @@ Tuş gecikmesi `bench/grid/run.ts` içinde, 100.000 satır ve 93 sütunda, gerç
 - **Sunucu sürekli 500 verirse** her yazma kendi beş denemesini yapar, ortak bir ara yoktur: bin bekleyen hücre bir dakikada beş bin istek demektir. Tek tek yazan kişide önemsizdir; 6-5 (yapıştırma) ortak arayı kendisiyle getirir.
 - **Sekme deposu dolu ya da kapalıysa** kuyruk yalnız bellekte sürer ve kişiye söylenmez; sayfadan ayrılırken tarayıcı yine uyarır. Eski sürümün okunamayan deposu kaç yazma olursa olsun "1" sayılır.
 - Çoğaltılan sekmede kuyruğun kimin olduğu 1,5 saniyede belli olur; o arada yazılıp sayfa hemen yenilenirse yazılan kaybolur. Depo o ana kadar yalnız durdurmada (`stop`) beklenir.
+- **Öteki sekmelerin sayısı 0,3 saniyede gelen cevaplardır.** Tarayıcının dondurduğu sekme cevap veremez, sayılmaz; çıkış haberi ona da uyanınca ulaşır. Çoğaltılmış sekmede aynı hücre iki kez sayılabilir: fazladan sormak, sormadan silmekten iyidir.
+- Sayfa yenilendikten sonra açılmayan projenin bekleyenleri, o proje açılana kadar gönderilmez; çıkışta ve sekme kapanırken sayılır.
+- `stop()` sonrasında çağrılan çıkış bu sekmeyi temizler ama öteki sekmelere haber veremez; orada güvence `person_changed`'dir.
 - Kişi bir kayda birinci tabloda yazıp cevap gelmeden ikinci tabloyu açar ve araya başkası da girerse, ikinci tabloda numara ya da firma yazınca kendi değişikliği yüzünden de sorulabilir. Hiçbir değer kaybolmaz.
 - `too_many_dependents` "Programda bir hata oldu" der; kendi cümlesi 6-3c'de yazılır.
 
@@ -541,12 +544,15 @@ Kod: `apps/web/src/grid/write/`. Hiçbir ekran henüz çağırmaz.
 - **Bağlantı yokken tek istek dener**, ötekiler bekler. Dört denemede cevap alamayan istek sırasını başkasına verir; numara değiştiren yazma bunun dışındadır (Bilinen sınırlar). 503'ün istediği süre, başka bir yazma başarılı olunca kısalmaz ve en az bir saniyedir. Bilgisayarın saati geri alınırsa beklemeler sıfırlanır.
 - **Cevapta hiç geçmeyen alan boş sayılmaz** (boş alan `null` gelir): kayıt değişmiş ve hücrenin bugünkü değeri söylenmemişse yazılmaz, "Bu sütun artık yok ya da size açık değil" denir.
 - **Yarım kalan kutunun metni** (sayfa yenilenince ya da başka hücre açılınca) listeye düşer: kod `left_open`, "Bu hücreyi doldururken yarıda kaldınız. Yazdığınız metin duruyor ama kaydedilmedi."
+- **Açık kutu yalnız kendi tablosunundur.** Başka tabloda açık kalmış kutu, burada yazılanın yerine geçmez ve "değişmedi" dedirtmez. İçinde metin varsa, bu tabloda ilk iş yapılınca `left_open` olarak listeye düşer; aynı hücreye burada yazılan değer onu silmez, çünkü kişi onu listede henüz görmemiştir. Aynı hücre kapatılmadan yeniden açılırsa da metin listeye düşer.
+- **Öteki sekmeye sayı sorulur** (`unsavedElsewhere()`). Çıkış, öteki sekmelerdeki metni de siler; yalnız "başka sekmede de var" demek kişiye neyin gideceğini söylemezdi. Sekmeler birbirine yalnız kişi kimliği ve sayı yollar, metin yollamaz. Yalnız aynı kişinin sekmesi cevap verir; o sekmede başkasının bıraktığı metin hiçbir sayıya girmez ve söylenmez. Sekmeyi kapatırken yalnız bu sekmenin sayısı geçerlidir, ötekiler kaybolmaz.
+- **Çıkışta önce silinir, sonra haber verilir:** haber verilemese de metin depoda kalmaz. İkinci çağrı hiçbir şey yapmaz: o sırada depoda duran, sonraki kişinin olabilir.
 - **Araya giren değişiklik** iki satır olarak verilir (önce, şimdi, benim yerlerim); hangi sütunun adının söyleneceğini tablo bulur.
 - `rate_limited` 503 gibi, `request_taken` ve tanınmayan her kod "Programda bir hata oldu" gibi işlenir. Hiçbiri sessizce atılmaz.
 
 **6-3d ve 6-5 için yer.** Yeni kayıt kuyrukta vardır (`create`): yola çıkmadan yazılan ona eklenir, çıktıktan sonra yazılan arkasından güncelleme olur, reddedilirse hepsi taslağa döner. Bir yazma bir kaydın bir ya da çok hücresidir. 6-5'te bir yapıştırma, kayıt başına bir yazma ve ortak bir istek kimliği olur; karşılaştırma, çizim, liste ve depo değişmez, `write-store.ts` içindeki gönderme ile `fate.ts` rota 7'nin cevabını öğrenir.
 
-**Ekranın (6-3c) uyacağı:** kişi başına bir `writeStoresOf`, proje başına onun `of(proje)` deposu; sayfa değişince durdurulmaz. Liste istenmeden `turn()` alınır, satırlar onunla `saw` işlevine verilir. Aynı kişi yeniden girince `resume()`; başka kişi girince `stop()`; çıkışta önce `unsaved()` sorulur, sonra `signedOut()`. İstemcinin 15 saniyelik süresi 20 saniyeden önce dolar; ikisi de aynı işlenir.
+**Ekranın (6-3c) uyacağı:** kişi başına bir `writeStoresOf`, proje başına onun `of(proje)` deposu; sayfa değişince durdurulmaz. Liste istenmeden `turn()` alınır, satırlar onunla `saw` işlevine verilir. Aynı kişi yeniden girince `resume()`; başka kişi girince `stop()`; çıkışta önce `unsaved()` ile `unsavedElsewhere()` sorulup toplanır, sonra `signedOut()`. **Tablo ekrandan giderken `leave()` çağrılır** (açık kutudaki metin listeye düşer); `close()` yalnız Esc içindir, metni atar. `leave()` unutulup aynı tabloya dönülürse eski kutu hâlâ açık sayılır: hücreye kutu açmadan yazılan (yapıştırma, Delete) o kutunun eski değeriyle karşılaştırılır ve gönderilmeyebilir. İstemcinin 15 saniyelik süresi 20 saniyeden önce dolar; ikisi de aynı işlenir.
 
 ## Bu karar onaylanınca güncellenecekler
 

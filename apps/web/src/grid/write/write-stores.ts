@@ -1,5 +1,6 @@
 import type { RecordsClient } from '../../api/records-client.ts'
-import { createKeeper, forgetKept, type TabParts } from './keeper.ts'
+import { z } from 'zod/mini'
+import { createKeeper, forgetKept, keptCells, type TabParts } from './keeper.ts'
 import { createWriteStore, type Clock, type WriteStore } from './write-store.ts'
 
 // The writes of one person in this tab, one store for each project (decision 0024, section 4): a person
@@ -7,6 +8,19 @@ import { createWriteStore, type Clock, type WriteStore } from './write-store.ts'
 // left, and tells the other tabs that the person has signed out.
 
 const CHANNEL = 'qualitek:writes'
+/** Nobody knows how many tabs there are: this long their answers are waited for. */
+const ANSWERS_MS = 300
+
+/** What the tabs of one browser say to each other: never what was typed, only how many cells. */
+const message = z.union([
+  z.object({ is: z.literal('signed_out'), person: z.string() }),
+  z.object({ is: z.literal('how_many'), person: z.string(), question: z.string() }),
+  z.object({
+    ...{ is: z.literal('so_many'), person: z.string(), question: z.string() },
+    cells: z.number().check(z.minimum(0)),
+  }),
+])
+type Message = z.infer<typeof message>
 
 export interface TabWindow extends Pick<Window, 'addEventListener' | 'removeEventListener'> {
   readonly document: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>
@@ -24,11 +38,16 @@ export interface WriteStoresOptions {
 
 export interface WriteStores {
   readonly of: (project: string) => WriteStore
-  /** Cells that signing out, or closing the tab, would lose: the person is asked first. */
+  /**
+   * Cells that signing out, or closing the tab, would lose: the person is asked first. Also of projects
+   * that were not opened since the page was loaded.
+   */
   readonly unsaved: () => number
+  /** Cells of this person in the other tabs: signing out here loses those too, closing this tab does not. */
+  readonly unsavedElsewhere: () => Promise<number>
   /**
    * They signed out, here: what they typed is left in no tab, and in this one nothing of anybody: the
-   * computer may be one that several people use.
+   * computer may be one that several people use. After `stop` the other tabs are not told any more.
    */
   readonly signedOut: () => void
   /** Somebody else is signed in, or nobody: what waits stays kept for the person it is of. */
@@ -41,8 +60,37 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
   const each = (work: (store: WriteStore) => void): void => {
     for (const store of stores.values()) work(store)
   }
-  const unsaved = (): number =>
-    [...stores.values()].reduce((sum, store) => sum + store.seen().unsaved, 0)
+  let isStopped = false
+  let isForgotten = false
+  /** By question: the cells of the tabs that have answered it. */
+  let answers: ReadonlyMap<string, number> = new Map()
+
+  const unsaved = (): number => {
+    const kept = [...keptCells(tab.storage, person)]
+      .filter(([project]) => stores.get(project)?.isRead() !== true)
+      .map(([, cells]) => cells)
+    const open = [...stores.values()].map((store) => store.seen().unsaved)
+    return [...kept, ...open].reduce((sum, cells) => sum + cells, 0)
+  }
+  const tell = (said: Message): void => {
+    try {
+      channel?.postMessage(said)
+    } catch {
+      // The channel is closed: nobody can be told.
+    }
+  }
+  function unsavedElsewhere(): Promise<number> {
+    if (isStopped || channel === undefined) return Promise.resolve(0)
+    const question = tab.newId()
+    answers = new Map([...answers, [question, 0]])
+    return new Promise((resolve) => {
+      clock.after(ANSWERS_MS, () => {
+        resolve(answers.get(question) ?? 0)
+        answers = new Map([...answers].filter(([other]) => other !== question))
+      })
+      tell({ is: 'how_many', person, question })
+    })
+  }
 
   const flush = (): void => {
     each((store) => {
@@ -62,17 +110,19 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
   }
 
   function forget(): void {
+    isForgotten = true
     each((store) => {
       store.dropAll()
     })
-    stop()
+    stopHere()
     try {
       if (tab.storage !== undefined) forgetKept(tab.storage)
     } catch {
       // A browser that keeps nothing has nothing to forget.
     }
   }
-  function stop(): void {
+  function stopHere(): void {
+    isStopped = true
     each((store) => {
       store.stop()
     })
@@ -80,16 +130,28 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
     page.removeEventListener('pagehide', flush)
     page.removeEventListener('online', whenOnline)
     page.document.removeEventListener('visibilitychange', whenHidden)
-    channel?.close()
+  }
+  function hear({ data }: MessageEvent<unknown>): void {
+    const { data: said } = message.safeParse(data)
+    if (said?.person !== person) return
+    if (said.is === 'signed_out') {
+      forget()
+      channel?.close()
+    } else if (said.is === 'how_many') {
+      const cells = unsaved()
+      if (cells > 0) tell({ is: 'so_many', person, question: said.question, cells })
+    } else {
+      const before = answers.get(said.question)
+      if (before !== undefined)
+        answers = new Map([...answers, [said.question, before + said.cells]])
+    }
   }
 
   page.addEventListener('beforeunload', beforeLeaving)
   page.addEventListener('pagehide', flush)
   page.addEventListener('online', whenOnline)
   page.document.addEventListener('visibilitychange', whenHidden)
-  channel?.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
-    if (data === person) forget()
-  })
+  channel?.addEventListener('message', hear)
 
   return {
     of: (project) => {
@@ -102,11 +164,18 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
       return store
     },
     unsaved,
+    unsavedElsewhere,
     signedOut: () => {
-      channel?.postMessage(person)
+      // Once: whatever is kept here afterwards is of the next person.
+      if (isForgotten) return
       forget()
+      tell({ is: 'signed_out', person })
+      channel?.close()
     },
-    stop,
+    stop: () => {
+      stopHere()
+      channel?.close()
+    },
   }
 }
 
