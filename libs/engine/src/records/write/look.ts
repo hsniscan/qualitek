@@ -3,9 +3,11 @@
  * hangs on them, and everything the checks ask of the database. How many statements there are does not hang on how many
  * records there are.
  */
+import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { JsonObject } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
+import { namedRows } from '../../access/write-rows.ts'
 import type { Question } from '../model/questions.ts'
 import type { RecordModel } from '../model/types.ts'
 import { singleFields } from './agree.ts'
@@ -40,6 +42,25 @@ const namesField = ({ row, model }: Named, type: 'link' | 'table'): boolean =>
   Object.keys(row.changes).some((name) => model.fields.get(name)?.type === type)
 
 type Locks = LocksAsked['records']
+
+/**
+ * The rows without those of records the person does not see, asked before anything is locked: for such a record nobody
+ * is kept waiting, and it is answered as soon as one that is not there. Under the locks the others are asked again.
+ */
+export async function inSight(
+  tx: ScopedDb,
+  { access, at }: RecordWriter,
+  named: readonly Named[],
+): Promise<readonly Named[]> {
+  const isThere = ({ row }: Named): boolean => row.op !== undefined && row.op !== 'create'
+  const seen = new Set<string>()
+  for (const [type, some] of Map.groupBy(named.filter(isThere), ({ row }) => row.type)) {
+    const asked = { ids: some.map(({ row }) => row.id), columns: sql`r.id` }
+    for (const { row } of await namedRows<{ id: string }>(tx, access, type, asked, at))
+      seen.add(row.id)
+  }
+  return named.filter((one) => !isThere(one) || seen.has(one.row.id))
+}
 
 export async function lockAll(
   tx: ScopedDb,

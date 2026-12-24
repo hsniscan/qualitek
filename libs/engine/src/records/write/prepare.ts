@@ -4,8 +4,9 @@
  */
 import type { ScopedDb } from '@qualitek/db/query'
 import type { Clock } from '../model/clock.ts'
+import { keyHolders } from './keys.ts'
 import type { Counters } from './locks.ts'
-import { factsFor, keysNow, lockAll, readHanging, readNamed } from './look.ts'
+import { factsFor, inSight, keysNow, lockAll, readHanging, readNamed } from './look.ts'
 import type { Named } from './look.ts'
 import { modelFor, openAction, openChange, openNew } from './open-rows.ts'
 import type { OpenRow } from './open-rows.ts'
@@ -175,8 +176,9 @@ export async function prepareRows(
   )
   const fresh = openFresh(writer, allowed.good, clock)
   return restarting(async () => {
-    const { held, counters } = await lockAll(tx, writer, allowed.good, fresh.good)
-    const { standing, ended } = await readNamed(tx, writer, allowed.good, held)
+    const seen = await inSight(tx, writer, allowed.good)
+    const { held, counters } = await lockAll(tx, writer, seen, fresh.good)
+    const { standing, ended } = await readNamed(tx, writer, seen, held)
     const there = openThere(writer, allowed.good, { standing, clock })
     const opened = [...fresh.good, ...there.good].sort(inOrderOf(rows))
     const { moves, chain, beside, tooMany } = await readHanging(tx, writer, opened, held)
@@ -196,7 +198,8 @@ export async function prepareRows(
       around: { facts, beside, linkers: await readLinkers(tx, writer, erased) },
       keyNow: keysNow(standing, chain, ended),
       lost: new Set(early.map(({ id }) => id).filter((id) => news.has(id))),
+      holdersOf: (keys) => keyHolders(tx, writer, keys),
     }
-    return result(rows, await withKeys(tx, settled.good, asked), early)
+    return result(rows, await withKeys(settled.good, asked), early)
   })
 }

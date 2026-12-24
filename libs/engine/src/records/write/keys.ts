@@ -66,7 +66,7 @@ export interface KeysKnown {
 }
 
 /** The key of one record, when those it goes through have theirs. A link to a record that is not written gives none. */
-function keyFor(
+export function keyFor(
   { id, model, value, target }: KeyedRow,
   built: BuiltKeys,
   { parties, keyOf }: Omit<KeysKnown, 'models'>,
@@ -86,16 +86,6 @@ function keyFor(
       return to === null ? null : keyOf(to)
     },
   })
-}
-
-/** The key of each record, those first that others go through. */
-export function buildKeys(rows: readonly KeyedRow[], known: KeysKnown): BuiltKeys {
-  const place = new Map(known.models.keyOrder.map((type, i) => [type, i]))
-  const placeOf = ({ model }: KeyedRow): number => place.get(model.id) ?? 0
-  const built = new Map<string, BuiltKey>()
-  for (const row of rows.toSorted((a, b) => placeOf(a) - placeOf(b)))
-    built.set(row.id, keyFor(row, built, known))
-  return built
 }
 
 /** One name for a key as it is compared: in its type, and folded as the database does it (fold.ts). */

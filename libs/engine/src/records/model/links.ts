@@ -220,6 +220,7 @@ function readEntries(
 
 function readSlots(request: LinkRequest, raw: readonly unknown[]): Read<LinkChange> {
   const { field, now } = request
+  const standing = Map.groupBy(now?.values() ?? [], ({ position }) => position)
   const read = each(raw, (one, i): Read<{ slot: number; to: LinkEntry | null }> => {
     if (!hasOnly(one, 'slot', 'id', 'through') || !Number.isInteger(one['slot']))
       return bad(linkError(request, 'link_malformed', i))
@@ -230,9 +231,7 @@ function readSlots(request: LinkRequest, raw: readonly unknown[]): Read<LinkChan
         ? bad(linkError(request, 'link_malformed', i))
         : plain({ slot, to: null })
     const target = rowId(one['id'])
-    const there = [...(now?.values() ?? [])].find(
-      (link) => link.position === slot && link.target === target,
-    )
+    const there = standing.get(slot)?.find((link) => link.target === target)
     const entry = readEntry(request, one, { index: i, there: now === null ? null : there, slot })
     return mapped(entry, (to) => ({ slot, to }))
   })

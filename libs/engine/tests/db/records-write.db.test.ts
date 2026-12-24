@@ -422,6 +422,13 @@ describe('the request as a whole', () => {
     expect(await open(full)).toEqual({ outcome: 'too_large' })
   })
 
+  it('counts a record that is too large itself, which alone says so', async () => {
+    const huge = (mark: string): NewRow =>
+      row('thing', { mark, colours: Array.from({ length: 20_001 }, () => 'red') })
+    expect(refusalsOf(await open([huge('M1')]))).toEqual(['validation_failed :too_many'])
+    expect(await open([huge('M1'), row('box', { box_no: '1' })])).toEqual({ outcome: 'too_large' })
+  })
+
   it('is refused when it names an id that is taken, wherever the other record is', async () => {
     const [id = ''] = await there(row('box', { box_no: '1' }))
     const taken = [row('box', { box_no: '2' }), row('box', { box_no: '3' }, id)]

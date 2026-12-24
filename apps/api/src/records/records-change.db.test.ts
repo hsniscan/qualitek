@@ -136,6 +136,10 @@ describe('a record that is changed', () => {
       ...{ ...frame, version: 1 },
     })
     expect(refusalOf(strange)).toEqual(['request_taken', undefined])
+    // and to its change: to delete it with the same id is not said to be done
+    const deleted = await builder.page.deleteRecord(...at, { ...frame, version: 2 })
+    expect(refusalOf(deleted)).toEqual(['request_taken', undefined])
+    expect(dataOf(await builder.page.record(...at))).toMatchObject({ version: 2 })
   })
 
   it('that somebody else changed first: the person is shown how it is now, as they may see it', async () => {

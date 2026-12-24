@@ -216,21 +216,21 @@ describe('the number of statements', () => {
     const each: readonly (readonly [string, number, Row])[] = [
       [
         'plain fields, a party among them',
-        11,
+        12,
         ([box]) => changed('box', box, 1, { holder: at.us }),
       ],
       // the link stands already; with it the other part of the key
       [
-        ...(['a link and a name', 23] as const),
+        ...(['a link and a name', 24] as const),
         ([box, part], n) =>
           changed('part', part, 1, { box: { id: box }, part_no: `Q${String(n)}` }),
       ],
       [
-        ...(['a name others hang on', 27] as const),
+        ...(['a name others hang on', 28] as const),
         ([box], n) => changed('box', box, 2, { box_no: `N${String(n)}` }),
       ],
-      ['deleted', 13, ([, part]) => erased('part', part, 2)],
-      ['brought back', 22, ([, part]) => restored('part', part)],
+      ['deleted', 14, ([, part]) => erased('part', part, 2)],
+      ['brought back', 23, ([, part]) => restored('part', part)],
     ]
     for (const [what, most, make] of each) {
       const few = await statements([make(one, MANY)])
@@ -249,7 +249,7 @@ describe('the number of statements', () => {
     )
     const few = await statements(swapped.slice(0, 2))
     expect((await statements(swapped.slice(2))).length).toBe(few.length)
-    expect(few.length).toBeLessThanOrEqual(21)
+    expect(few.length).toBeLessThanOrEqual(22)
   })
 })
 

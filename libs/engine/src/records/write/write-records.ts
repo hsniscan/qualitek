@@ -59,13 +59,16 @@ export type Wrote =
       readonly outcome: 'replayed'
       readonly operationId: string
       readonly written: readonly string[]
-      /** Named by the request and not in the operation; why is no longer known. */
+      /** Named by the request, and the operation did nothing with it or something else; why is no longer known. */
       readonly notWritten: readonly string[]
     }
 
-/** Whether the request carries more than one may (decision 0019 §4, "Sınırlar"); one record too large says so itself. */
+/**
+ * Whether the request carries more than one may (decision 0019 §4, "Sınırlar"). One record that is too large says so
+ * itself when nothing else comes with it; beside others it counts as the most one may have.
+ */
 function isTooLarge(rows: readonly RequestRow[]): boolean {
-  const { batch } = LIMITS
+  const { batch, record } = LIMITS
   if (rows.length > batch.records) return true
   const sentIn = (row: RequestRow): unknown =>
     row.op === 'update'
@@ -73,7 +76,7 @@ function isTooLarge(rows: readonly RequestRow[]): boolean {
       : row.op === undefined || row.op === 'create'
         ? row.values
         : {}
-  return rows.reduce((sum, row) => sum + (sizeOf(sentIn(row)) ?? 0), 0) > batch.values
+  return rows.reduce((sum, row) => sum + (sizeOf(sentIn(row)) ?? record.values), 0) > batch.values
 }
 
 /** Of a record that is changed only the party the request took away: that it had none is no news. */
@@ -134,11 +137,12 @@ export async function writeRecords(
   if (isTooLarge(rows)) return { outcome: 'too_large' }
   const { timeZone, done } = await restarting(() => claimRequest(tx, writer, requestId))
   if (done !== null) {
-    const written = new Set(done.recordIds)
-    return {
-      ...{ outcome: 'replayed', operationId: done.operationId, written: done.recordIds },
-      notWritten: rows.map(({ id }) => id).filter((id) => !written.has(id)),
-    }
+    const { operationId, records } = done
+    // the same id with other work in it is another request, whatever the record: that work was not done
+    const notWritten = rows.flatMap(({ id, op = 'create' }) => (records.get(id) === op ? [] : [id]))
+    const others = new Set(notWritten)
+    const written = [...records.keys()].filter((id) => !others.has(id))
+    return { outcome: 'replayed', operationId, written, notWritten }
   }
   const clock = clockIn(timeZone)
   if (clock === null) return { outcome: 'time_zone_unknown' }

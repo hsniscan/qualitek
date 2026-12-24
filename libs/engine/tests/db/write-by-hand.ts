@@ -296,22 +296,20 @@ function takenKeys(world: HandWorld, taken: readonly Taken[]): ReadonlyMap<strin
       return x === y ? (a.id < b.id ? -1 : 1) : x < y ? -1 : 1
     })
   const out = new Map<string, string>()
+  const refuse = (r: HandRecord): void => {
+    for (const id of isOwn(r.id) ? [r.id] : rootsOf(r)) out.set(id, 'key_taken')
+  }
+  const first = new Set<string>()
+  const beaten: HandRecord[] = []
   for (const r of moved) {
     const other = has.get(nameOf(r))
-    if (other === undefined || other === r.id) has.set(nameOf(r), r.id)
-    else for (const id of isOwn(r.id) ? [r.id] : rootsOf(r)) out.set(id, 'key_taken')
+    if (other === r.id) continue
+    if (other !== undefined) refuse(r)
+    else if (first.has(nameOf(r))) beaten.push(r)
+    else first.add(nameOf(r))
   }
-  // whoever is refused keeps its old number, which another one may have been given; not of what hangs on others
-  for (const id of out.keys()) {
-    const [t, before] = [rows.get(id), world.records.get(id)]
-    if (t?.row.op !== 'update' || before === undefined || rootsOf(t.after).length > 0) continue
-    const name = `${before.kind} ${fold(before.key)}`
-    const taker = has.get(name)
-    has.set(name, id)
-    const given = taker === undefined ? undefined : after.get(taker)
-    if (given === undefined || given.id === id || out.has(given.id)) continue
-    for (const one of isOwn(given.id) ? [given.id] : rootsOf(given)) out.set(one, 'key_taken')
-  }
+  // the first of two gets the number, if it is written itself: that is known when nobody else goes any more
+  if (out.size === 0) beaten.forEach(refuse)
   return out
 }
 

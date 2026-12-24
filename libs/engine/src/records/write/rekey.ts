@@ -2,21 +2,22 @@
  * Which key each record of a write has when it is done, and who has to go because of it (decision 0019 §3). A record
  * whose key goes through one that is renamed gets another key in the same write; when it cannot have it, the one that
  * was renamed is refused. Whoever goes gives its number and its key free for the next one and leaves those that hang on
- * it as they were, so everything is worked out again until nobody goes. The database is asked once for each key.
+ * it as they were, so what hangs on it is asked again until nobody goes. The database is asked once for each key.
  */
-import type { JsonValue } from '@qualitek/definition'
-import type { ScopedDb } from '@qualitek/db/query'
-import type { RecordModel } from '../model/types.ts'
 import type { Keyed as Dependent } from './chain.ts'
-import { buildKeys, giveNumbers, keyHolders, matchOf } from './keys.ts'
-import type { BuiltKeys, Holder, KeyedRow, Numbers, TypedKey } from './keys.ts'
+import { breather } from './breath.ts'
+import { Claims } from './claims.ts'
+import type { Loser, Wanted } from './claims.ts'
+import { isNew, KeyBook } from './key-book.ts'
+import { giveNumbers, matchOf } from './keys.ts'
+import type { Holder, KeyedRow, TypedKey } from './keys.ts'
 import type { Counters } from './locks.ts'
 import { RowRefused } from './refused.ts'
-import type { Around, Kept } from './rules.ts'
-import { keepRules } from './rules.ts'
+import { Rules } from './rules.ts'
+import type { Around } from './rules.ts'
 import { wrongAt } from './settle-rows.ts'
-import { ownValue, singleLink, valueOf } from './settled-row.ts'
-import type { AcceptedRow, NewRecord, SettledRow } from './settled-row.ts'
+import type { AcceptedRow, NewRecord } from './settled-row.ts'
+import type { RecordModel } from '../model/types.ts'
 import type { RecordWriter } from './writer.ts'
 
 /** A record that stands and gets another key. */
@@ -26,7 +27,7 @@ export interface Rekeyed extends TypedKey {
 }
 
 export interface KeysAsked {
-  readonly writer: RecordWriter
+  readonly writer: Pick<RecordWriter, 'models'>
   readonly around: Around
   /** What hangs on the records that are renamed, as it stands. */
   readonly chain: readonly Dependent[]
@@ -37,9 +38,13 @@ export interface KeysAsked {
   readonly renamed: ReadonlySet<string>
   /** New records that were refused before: nothing is linked to them. */
   readonly lost: ReadonlySet<string>
+  /** The records that have one of the keys, by `matchOf`. */
+  readonly holdersOf: (keys: readonly TypedKey[]) => Promise<ReadonlyMap<string, Holder>>
 }
 
-export interface Keyed extends Kept {
+export interface Keyed {
+  readonly rows: readonly AcceptedRow[]
+  readonly refused: readonly RowRefused[]
   readonly created: readonly NewRecord[]
   readonly counters: Counters
   /** Of the request and of those that hang on it; not the ones that come back from the bin. */
@@ -48,85 +53,6 @@ export interface Keyed extends Kept {
   readonly restored: ReadonlyMap<string, string>
   /** Those whose key somebody else in the write gets: they have to give it up before. */
   readonly parked: readonly string[]
-}
-
-const isNew = (row: AcceptedRow): row is SettledRow => row.op === 'create'
-
-/** What the key of an going row is made of; null: it goes, or nothing touches its key. */
-function keyedRow(
-  row: AcceptedRow,
-  numbers: Numbers,
-  { chainOf, isTouched }: { chainOf: (id: string) => Dependent | undefined; isTouched: boolean },
-): KeyedRow | null {
-  const { id, model } = row
-  if (row.op === 'delete') return null
-  if (row.op === 'create') {
-    const own = { write: row.write, numbers: numbers.get(id) ?? {} }
-    return {
-      ...{ id, model, value: (field) => valueOf(own, field) },
-      target: (field) => singleLink(row, field),
-    }
-  }
-  if (row.op === 'restore')
-    return {
-      ...{ id, model, value: (field) => ownValue(row.now.data, field) },
-      target: (field) => singleLink(row, field),
-    }
-  const hanging = chainOf(id)
-  if (!isTouched && hanging === undefined) return null
-  const read = row.now.links !== null
-  return {
-    ...{ id, model, value: (field): JsonValue | null => ownValue(row.after, field) },
-    target: (field) => (read ? singleLink(row, field) : linkOf(hanging, field)),
-  }
-}
-
-const linkOf = (row: Dependent | undefined, field: string): string | null =>
-  row?.links.find((link) => link.field === field)?.target ?? null
-
-interface Round {
-  readonly rows: readonly KeyedRow[]
-  /** Those that hang on a renamed one, of the request and others. */
-  readonly hanging: ReadonlySet<string>
-  readonly numbers: Numbers
-  readonly next: Counters
-}
-
-/** Whether a record hangs on a renamed one that is still to be written; what does not keeps its key. */
-function hangingOn(
-  chain: readonly Dependent[],
-  isRoot: (id: string) => boolean,
-): ReadonlySet<string> {
-  const byId = new Map(chain.map((row) => [row.id, row]))
-  const known = new Map<string, boolean>()
-  const hangs = (id: string): boolean => {
-    const before = known.get(id)
-    if (before !== undefined) return before
-    known.set(id, false)
-    const does = (byId.get(id)?.links ?? []).some(({ target }) => isRoot(target) || hangs(target))
-    known.set(id, does)
-    return does
-  }
-  return new Set(chain.map(({ id }) => id).filter(hangs))
-}
-
-function roundOf(all: readonly AcceptedRow[], asked: KeysAsked): Round {
-  const { writer, chain, counters, renamed } = asked
-  const { numbers, next } = giveNumbers(all.filter(isNew), counters)
-  const own = new Set(all.map(({ id }) => id))
-  const hangs = hangingOn(chain, (id) => own.has(id) && renamed.has(id))
-  const hanging = new Map(chain.filter(({ id }) => hangs.has(id)).map((row) => [row.id, row]))
-  const others = [...hanging.values()].flatMap((row): KeyedRow[] => {
-    const model = writer.models.types.get(row.type)
-    if (model === undefined || own.has(row.id)) return []
-    const value = (field: string): JsonValue | null => ownValue(row.data, field)
-    return [{ id: row.id, model, value, target: (field) => linkOf(row, field) }]
-  })
-  const chainOf = (id: string): Dependent | undefined => hanging.get(id)
-  const named = all.flatMap(
-    (row) => keyedRow(row, numbers, { chainOf, isTouched: renamed.has(row.id) }) ?? [],
-  )
-  return { rows: [...named, ...others], hanging: hangs, numbers, next }
 }
 
 const keyPaths = ({ key }: RecordModel): readonly string[] => key.map(({ field }) => field)
@@ -175,27 +101,35 @@ function rootsOf(
   return [...roots]
 }
 
-interface Judged {
-  readonly round: Round
-  readonly keys: BuiltKeys
-  readonly holders: ReadonlyMap<string, Holder>
-  readonly going: ReadonlyMap<string, AcceptedRow>
+type KeyCode = 'key_taken' | 'key_too_long' | 'key_empty'
+
+/** A record whose key cannot be. */
+interface Failed {
+  readonly id: string
+  readonly code: KeyCode
+  readonly takenBy: string | null
 }
 
-/** Refuses a record for its own key, or the renamed ones it hangs on when nobody named its key. */
-function refuser(
-  { round, going }: Judged,
+const lost = ({ id, takenBy }: Loser): Failed => ({ id, code: 'key_taken', takenBy })
+
+/** Each record refused for its own key, and the renamed ones for what hangs on them. */
+function refusedFor(
+  failed: readonly Failed[],
+  { going, rows }: KeyBook,
   { renamed }: KeysAsked,
-): { readonly out: ReadonlyMap<string, RowRefused>; readonly refuse: Refuse } {
-  const byId = new Map(round.rows.map((row) => [row.id, row]))
+): readonly RowRefused[] {
   const out = new Map<string, RowRefused>()
-  const refuse: Refuse = (id, own, code) => {
+  for (const { id, code, takenBy } of failed) {
     const row = going.get(id)
     if (row !== undefined && (row.op !== 'update' || renamed.has(id))) {
-      out.set(id, own(row))
-      return
+      const [path = ''] = keyPaths(row.model)
+      out.set(
+        id,
+        code === 'key_taken' ? keyTaken(row, takenBy) : wrongAt(id, [path], code, seesOf(row)),
+      )
+      continue
     }
-    for (const root of rootsOf(id, byId, (one) => going.has(one) && renamed.has(one))) {
+    for (const root of rootsOf(id, rows, (one) => going.has(one) && renamed.has(one))) {
       const at = going.get(root)
       if (at === undefined) continue
       const [path = ''] = namedPaths(at)
@@ -206,86 +140,21 @@ function refuser(
       )
     }
   }
-  return { out, refuse }
-}
-
-type Refuse = (
-  id: string,
-  own: (row: AcceptedRow) => RowRefused,
-  code: 'key_taken' | 'key_too_long' | 'key_empty',
-) => void
-
-/**
- * The key a record keeps when its change is refused, as it is compared; null: it is new or comes from the bin. Null as
- * well when it hangs on another record that is renamed: whether that one goes too is only known in the next round. In a
- * request about one type there is none like that.
- */
-function matchKept(id: string, { round, going }: Judged, { keyNow }: KeysAsked): string | null {
-  const [row, now] = [going.get(id), keyNow.get(id)]
-  if (row?.op !== 'update' || now === undefined || round.hanging.has(id)) return null
-  return matchOf(row.model.id, now)
-}
-
-/** Whose key cannot be: each record by itself, and the renamed ones for what hangs on them. */
-function refusedFor(judged: Judged, asked: KeysAsked): readonly RowRefused[] {
-  const { round, keys, holders, going } = judged
-  const matches = new Map(
-    round.rows.flatMap(({ id, model }) => {
-      const built = keys.get(id)
-      return built === undefined || 'code' in built ? [] : [[id, matchOf(model.id, built.key)]]
-    }),
-  )
-  const named = new Set(round.rows.map(({ id }) => id))
-  /** Whether the record still has the key when the write is done. */
-  const keeps = (id: string, match: string): boolean =>
-    going.get(id)?.op !== 'delete' && (!named.has(id) || matches.get(id) === match)
-  const first = new Map<string, string>()
-  /** Who has the key; undefined: nobody. Null: somebody the person does not see. */
-  const takenBy = (id: string, match: string): string | null | undefined => {
-    const holder = holders.get(match)
-    if (holder !== undefined && holder.id !== id && keeps(holder.id, match))
-      return holder.isSeen ? holder.id : null
-    const before = first.get(match)
-    if (before === undefined) return undefined
-    return going.has(before) ? before : null
-  }
-  const { out, refuse } = refuser(judged, asked)
-  for (const { id, model } of round.rows) {
-    const built = keys.get(id)
-    if (built === undefined) throw new Error('records: a record without a key')
-    if ('code' in built) {
-      const [path = ''] = keyPaths(model)
-      refuse(id, (row) => wrongAt(id, [path], built.code, seesOf(row)), built.code)
-      continue
-    }
-    // whoever keeps the key is found by the others
-    if (going.get(id)?.op !== 'restore' && asked.keyNow.get(id) === built.key) continue
-    const match = matchOf(model.id, built.key)
-    const by = takenBy(id, match)
-    if (by === undefined) first.set(match, id)
-    else refuse(id, (row) => keyTaken(row, by), 'key_taken')
-  }
-  // whoever goes keeps its key, and so another one may not have it: a column of numbers that move up by one and end at
-  // one that is taken goes like that from its end to its beginning
-  for (const [id] of out) {
-    const match = matchKept(id, judged, asked)
-    const claims = match === null ? undefined : first.get(match)
-    if (match === null || claims === id) continue
-    first.set(match, id)
-    if (claims !== undefined && !out.has(claims))
-      refuse(claims, (row) => keyTaken(row, id), 'key_taken')
-  }
   return [...out.values()]
 }
 
 /** Those that change or give a key, once nobody goes any more. */
 function settledKeys(
-  { round, keys, going }: Judged,
-  { keyNow }: KeysAsked,
-): Omit<Keyed, keyof Kept> {
-  const keyed = round.rows.flatMap(({ id, model }) => {
-    const built = keys.get(id)
-    return built === undefined || 'code' in built ? [] : [{ id, type: model.id, key: built.key }]
+  book: KeyBook,
+  { keyNow, counters }: KeysAsked,
+): Omit<Keyed, 'rows' | 'refused'> {
+  const { going, built } = book
+  const { numbers, next } = giveNumbers([...going.values()].filter(isNew), counters)
+  const keyed = book.all().flatMap((id) => {
+    const [row, own] = [book.rows.get(id), built.get(id)]
+    return row === undefined || own === undefined || 'code' in own
+      ? []
+      : [{ id, type: row.model.id, key: own.key }]
   })
   const rekeyed = keyed.flatMap(({ id, type, key }): Rekeyed[] => {
     const oldKey = keyNow.get(id)
@@ -297,10 +166,10 @@ function settledKeys(
   const byId = new Map(keyed.map((one) => [one.id, one.key]))
   return {
     created: [...going.values()].filter(isNew).map((row) => ({
-      ...{ ...row, numbers: round.numbers.get(row.id) ?? {} },
+      ...{ ...row, numbers: numbers.get(row.id) ?? {} },
       key: byId.get(row.id) ?? row.id,
     })),
-    counters: round.next,
+    counters: next,
     rekeyed,
     restored: new Map(
       keyed.flatMap(({ id, key }) => (going.get(id)?.op === 'restore' ? [[id, key]] : [])),
@@ -311,47 +180,65 @@ function settledKeys(
   }
 }
 
-/** The rules between the records and the keys, one after the other, until nobody goes. */
-export async function withKeys(
-  tx: ScopedDb,
-  all: readonly AcceptedRow[],
-  asked: KeysAsked,
-): Promise<Keyed> {
-  const { writer, around, keyNow } = asked
+/** The order in which records get a key: those of the request, then what hangs on them. */
+function placesOf(all: readonly AcceptedRow[], chain: readonly Dependent[], book: KeyBook) {
+  const own = new Map(all.map(({ id }, i) => [id, i]))
+  const hanging = new Map(chain.map(({ id }, i) => [id, all.length + i]))
+  return (id: string): number => (book.going.has(id) ? own : hanging).get(id) ?? Infinity
+}
+
+/** So many keys are worked out before the others are asked for. */
+const PIECE = 200
+
+/**
+ * The rules between the records and the keys, one after the other, until nobody goes. A key that is taken in the
+ * database is asked before one that two of the request want: whoever gives way to one that goes itself could have had it.
+ */
+export async function withKeys(all: readonly AcceptedRow[], asked: KeysAsked): Promise<Keyed> {
+  const { writer, around, chain, counters, keyNow, renamed, holdersOf } = asked
+  const breathe = breather()
+  const rules = new Rules(all, asked)
+  const refused: RowRefused[] = [...rules.ask()]
   const known = {
     models: writer.models,
     parties: around.facts.parties,
     keyOf: (id: string) => keyNow.get(id) ?? around.facts.records.get(id)?.key ?? null,
   }
-  const holders = new Map<string, Holder>()
-  const looked = new Set<string>()
-  const news = new Set(all.filter(isNew).map(({ id }) => id))
-  const refused: RowRefused[] = []
-  let since: readonly string[] | null = null
-  for (let rows = all; ;) {
-    // of the ones that went since, the new ones cannot be linked to
-    const wentBefore = refused.map(({ id }) => id).filter((id) => news.has(id))
-    const lost = new Set([...asked.lost, ...wentBefore])
-    const kept = keepRules(rows, { writer, around, lost, since })
-    const round = roundOf(kept.rows, asked)
-    const keys = buildKeys(round.rows, known)
-    const going = new Map(kept.rows.map((row) => [row.id, row]))
+  const book = new KeyBook(rules.rows(), { known, chain, counters, renamed })
+  const claims = new Claims()
+  const placeOf = placesOf(all, chain, book)
+  const inOrder = (failed: readonly Failed[]): readonly Failed[] =>
+    failed.toSorted((a, b) => placeOf(a.id) - placeOf(b.id))
+  const wantedBy = (id: string): Wanted | null => {
+    const [row, own] = [book.rows.get(id), book.built.get(id)]
+    if (row === undefined || own === undefined || 'code' in own) return null
     // the key of a record in the bin was free for anybody
-    const hasAlready = (id: string, key: string): boolean =>
-      going.get(id)?.op !== 'restore' && keyNow.get(id) === key
-    const unasked = round.rows.flatMap(({ id, model }): TypedKey[] => {
-      const built = keys.get(id)
-      if (built === undefined || 'code' in built || hasAlready(id, built.key)) return []
-      return looked.has(matchOf(model.id, built.key)) ? [] : [{ type: model.id, key: built.key }]
-    })
-    for (const [match, holder] of await keyHolders(tx, writer, unasked)) holders.set(match, holder)
-    for (const { type, key } of unasked) looked.add(matchOf(type, key))
-    const judged = { round, keys, holders, going }
-    const gone = refusedFor(judged, asked)
-    refused.push(...kept.refused, ...gone)
-    if (gone.length === 0) return { rows: kept.rows, refused, ...settledKeys(judged, asked) }
-    const out = new Set(gone.map(({ id }) => id))
-    since = [...out]
-    rows = kept.rows.filter(({ id }) => !out.has(id))
+    const isKept = book.going.get(id)?.op !== 'restore' && keyNow.get(id) === own.key
+    return { type: row.model.id, key: own.key, isKept }
+  }
+  const keeps = (id: string, isSame: boolean): boolean =>
+    book.going.get(id)?.op !== 'delete' && (!book.rows.has(id) || isSame)
+  const seen = (id: string | null): string | null => (id !== null && book.going.has(id) ? id : null)
+  for (let ids = book.all(); ;) {
+    const failed: Failed[] = []
+    let worked = 0
+    for (const id of book.work(ids)) {
+      const own = book.built.get(id)
+      if (own !== undefined && 'code' in own) failed.push({ id, code: own.code, takenBy: null })
+      claims.want(id, wantedBy(id))
+      worked += 1
+      if (worked % PIECE === 0) await breathe()
+    }
+    claims.found(await holdersOf(claims.unasked()))
+    const held = [...failed, ...claims.held(keeps).map(lost)]
+    const first = refusedFor(inOrder(held), book, asked)
+    const beaten = (): readonly Failed[] =>
+      claims.beaten(placeOf).map(({ id, takenBy }) => lost({ id, takenBy: seen(takenBy) }))
+    const gone = first.length > 0 ? first : refusedFor(inOrder(beaten()), book, asked)
+    if (gone.length === 0) return { rows: rules.rows(), refused, ...settledKeys(book, asked) }
+    const without = rules.drop(gone.map(({ id }) => id))
+    refused.push(...gone, ...without)
+    ids = book.drop([...gone, ...without].map(({ id }) => id))
+    await breathe()
   }
 }
