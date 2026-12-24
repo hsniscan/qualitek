@@ -69,6 +69,14 @@ export const WRITE_DEFINITION: JsonObject = change(
       },
     },
   },
+  // of no company but the one that helps
+  {
+    at: ['record_types', 'favor'],
+    set: {
+      ...{ label, module: 'jobs', key: ['favor_no'], party_access: { field: 'helper' } },
+      fields: { favor_no: f('text', { required: true }), helper: f('party') },
+    },
+  },
   {
     at: ['roles', 'opener'],
     set: role({
@@ -79,9 +87,15 @@ export const WRITE_DEFINITION: JsonObject = change(
     }),
   },
   // who may not delete
-  { at: ['roles', 'starter'], set: role({ records: { ...starts, errand: ['read', 'update'] } }) },
+  {
+    at: ['roles', 'starter'],
+    set: role({ records: { ...starts, errand: ['read', 'update'], favor: ['read', 'create'] } }),
+  },
   { at: ['roles', 'only_starter'], set: role({ records: { ...starts, box: ['read', 'create'] } }) },
-  { at: ['roles', 'near_starter'], set: role({ party_scope: 'own', records: starts }) },
+  {
+    at: ['roles', 'near_starter'],
+    set: role({ party_scope: 'own', records: { ...starts, favor: ['read', 'create'] } }),
+  },
   // sees and opens the work of others, as whoever it was given to
   {
     at: ['roles', 'sent_starter'],
