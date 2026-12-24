@@ -1,6 +1,10 @@
 # 0027: Excel'den yapıştırma
 
-Durum: **kabul edildi** (24 Aralık 2026). İlk tarafsız denetim dört engel buldu; bu metin onlara göre düzeltildi (sondaki tablo). Proje sahibi taslak resimleri onayladı ve soruları cevapladı ("Proje sahibinin cevapları"). 6-5a yazıldı: panoyu okuyan işlevler, sorular ve önizleme; henüz hiçbir şey yazmaz. İş 6, parça 6-5 (`docs/05`, karar 0021 "Parçalar").
+Durum: **kabul edildi, sonra ekrandan kaldırıldı** (24 Aralık 2026).
+
+> Proje sahibinin kararı (24 Aralık 2026): "Excel'den yapıştır" şimdilik ekranda yok; yerine Excel dosyası yükleme gelecek. Kod (`grid/paste/`, `modules/use-paste.tsx`) ve birim testleri duruyor, çünkü okuyan kısım dosya yüklemede yeniden kullanılacak. Derlenen siteye girmez. Aşağısı kaldırılmadan önceki tasarımdır.
+
+İlk kabul 24 Aralık 2026. İlk tarafsız denetim dört engel buldu; bu metin onlara göre düzeltildi (sondaki tablo). Proje sahibi taslak resimleri onayladı ve soruları cevapladı ("Proje sahibinin cevapları"). 6-5a yazıldı: panoyu okuyan işlevler, sorular ve önizleme; henüz hiçbir şey yazmaz. İş 6, parça 6-5 (`docs/05`, karar 0021 "Parçalar").
 
 ## Bağlam
 

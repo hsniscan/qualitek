@@ -77,6 +77,7 @@ test('each person finds the welds that are theirs to see, and as many as are cou
     await expectRow(page, 0, [...numbersOf(0), OURS])
     await expectRow(page, 10, [...numbersOf(10), THEIRS])
     await count(page, '230 kayıt')
+    await expect(button(page, 'Excel’den yapıştır')).toHaveCount(0)
     await toTheEnd(page)
     await expectRow(page, 229, [...numbersOf(229), OURS])
     // Neither the welds nor what was asked about them stands in an address.

@@ -25,7 +25,6 @@ import { createRowTap, type RowTap } from './row-tap.ts'
 import { useAddRecord } from './use-add-record.tsx'
 import { useArrangement } from './use-arrangement.ts'
 import { useKeptQuery } from './use-kept-query.ts'
-import { usePaste } from './use-paste.tsx'
 import { useTableWrites } from './use-table-writes.ts'
 import { useTable, type LoadedTable, type TableClients, type TableOwner } from './use-table.ts'
 import { WriteMissing, WriteScreen } from './WriteScreen.tsx'
@@ -134,7 +133,6 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         }
       : null
   const adding = useAddRecord({ t, locale, records, projectId, person, view }, onAdded)
-  const pasting = usePaste({ t, locale, projectId, person, view })
   const { kit, writes } = writing
   const table = (
     <>
@@ -171,20 +169,9 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
             ask={reader.options}
           />
         }
-        {...(adding === null && pasting.action === null
-          ? {}
-          : {
-              actions: (
-                <>
-                  {pasting.action}
-                  {adding?.action}
-                </>
-              ),
-            })}
-        {...(adding === null ? {} : { start: adding.start })}
+        {...(adding === null ? {} : { actions: adding.action, start: adding.start })}
       />
       {adding?.window}
-      {pasting.window}
     </>
   )
   // The same element with and without: what is typed in the table must not begin anew.
