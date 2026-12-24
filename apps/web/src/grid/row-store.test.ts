@@ -133,6 +133,37 @@ describe('another list', () => {
     expect(store.seen().rowAt(3)?.id).toBe(treeId(9_003))
   })
 
+  it('that cannot be read does not leave the rows before under its question', async () => {
+    const old = fakeRows({ total: 1_000 })
+    const before = createRowStore(old)
+    before.look(look(0))
+    await old.answer()
+    let isDown = true
+    const rows = fakeRows({ total: 7, at: (n) => tree(9_000 + n) })
+    const store = createRowStore(
+      {
+        rows: (range) => (isDown ? Promise.resolve(null) : rows.rows(range)),
+        count: () => Promise.resolve(isDown ? null : 7),
+      },
+      before.seen(),
+    )
+    store.look(look(0))
+    await settle()
+    const empty = { stale: false, failed: true, total: 0, counted: false, readAt: null }
+    expect(store.seen()).toMatchObject(empty)
+    expect(store.seen().rowAt(0)).toBeUndefined()
+    // Another question has nothing to leave on screen: its table is being read, and not blank.
+    const next = createRowStore(fakeRows({ total: 5 }), store.seen())
+    expect(next.seen()).toMatchObject({ stale: false, failed: false, counted: null })
+    // Nor do they come back while it is asked again.
+    isDown = false
+    store.retry()
+    expect(store.seen()).toMatchObject({ stale: false, failed: false })
+    expect(store.seen().rowAt(0)).toBeUndefined()
+    await rows.answer()
+    expect(store.seen().rowAt(3)?.id).toBe(treeId(9_003))
+  })
+
   it('is not written over by an answer of the one before', async () => {
     const old = fakeRows({ total: 1_000 })
     const before = createRowStore(old)

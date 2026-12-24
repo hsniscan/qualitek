@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { layOutGrids } from '../grid/test-support.tsx'
+import { writeTr } from '../grid/write/messages-write.ts'
 import { messages } from '../messages.ts'
 import {
   at,
@@ -63,7 +64,7 @@ const column = (path: string, name: string, type: string, more: object = {}): ob
 const view = (more: object = {}): object => ({
   ...{ id: 'lift_list', stamp: 'first', person: user.id, recordType: 'lift' },
   ...{ label: named('Asansör listesi'), edit: 'none', waits: null, form: null },
-  sort: [{ path: 'lift_no' }],
+  ...{ search: true, sort: [{ path: 'lift_no' }] },
   columns: [
     column('lift_no', 'Asansör no', 'text', { frozen: true }),
     column('kind', 'Tür', 'choice', { list: 'kinds' }),
@@ -71,6 +72,8 @@ const view = (more: object = {}): object => ({
     column('hall', 'Salon', 'link'),
     column('load', 'Yük', 'number', { unit: 'kg' }),
     { ...column('seen', 'Görülme', 'date'), sort: undefined, filter: undefined },
+    column('opened', 'Açılış', 'date'),
+    column('keeper', 'Bakan', 'user', { sort: undefined }),
   ],
   lists: {
     kinds: [
@@ -78,7 +81,7 @@ const view = (more: object = {}): object => ({
       { id: 'old', label: named('Eski tip'), active: false },
     ],
   },
-  filters: ['kind', 'owner', 'hall', 'load'],
+  filters: ['kind', 'owner', 'hall', 'load', 'opened', 'keeper'],
   saved: [{ id: 'running', label: named('Çalışanlar') }],
   ...more,
 })
@@ -191,6 +194,30 @@ describe('the search', () => {
     expect(searches()).toEqual([undefined, 'bir', 'iki', 'dört'])
   })
 
+  it('is not there where the records have no number', async () => {
+    const kept = { person: user.id, view: 'lift_list', search: 'ARANAN', filters: {} }
+    const api = await open(
+      { [VIEW]: ok(view({ search: undefined })) },
+      { state: { table: { ...kept, row: 0, left: 0 } } },
+    )
+    expect(main().querySelector('[role="search"]')).toBeNull()
+    expect(main().querySelector('.grid-filters')).not.toBeNull()
+    expect(lastBody(api)).not.toHaveProperty('search')
+  })
+
+  it('that is still being typed goes when everything is cleared, and the order stays', async () => {
+    const api = await open({}, { query: '?sort=load&saved=running' })
+    typeInto(box(tr.filter_search), 'W03')
+    await click(button(tr.filter_clear))
+    expect(box(tr.filter_search).value).toBe('')
+    expect(document.activeElement).toBe(box(tr.filter_search))
+    await pause()
+    expect(box(tr.filter_search).value).toBe('')
+    expect(window.location.search).toBe('?sort=load')
+    expect(bodies(api, ROWS).some((body) => 'search' in body)).toBe(false)
+    expect(lastBody(api)).not.toHaveProperty('saved')
+  })
+
   it('says of a record found by an earlier number which one that was', async () => {
     await open({
       [ROWS]: page([lift('K1 / A2', { oldKey: ['K1', 'A7'], values: { lift_no: 'A2' } })]),
@@ -260,6 +287,197 @@ describe('a filter', () => {
     expect(button('Yük: 2,5 kg – 10 kg')).toBeDefined()
   })
 
+  it('by a number says of a thousand how it is typed, and loses what is wrong when it is cleared', async () => {
+    const api = await open()
+    await click(button('Yük'))
+    const ends = (): readonly HTMLInputElement[] => [
+      ...main().querySelectorAll<HTMLInputElement>('.filter-end input'),
+    ]
+    const [from, to] = ends()
+    if (from === undefined || to === undefined) throw new Error('no ends')
+    typeInto(from, '1.000')
+    typeInto(to, '4')
+    await pause()
+    expect(alertText()).toBe(writeTr.ambiguous_number)
+    // Only of inches.
+    expect(tr.filter_improper_fraction).toBe(writeTr.improper_fraction)
+    expect(lastBody(api)).toMatchObject({ filter: { field: 'load', lte: 4 } })
+    await click(button(tr.filter_clear_one))
+    expect(ends().map(({ value }) => value)).toEqual(['', ''])
+    expect(alertText()).toBe('')
+  })
+
+  describe('by a day', () => {
+    /** Chrome says so of a box where only a part of the date stands; its value is empty then. */
+    const half = (input: HTMLInputElement, isHalf: boolean): void => {
+      Object.defineProperty(input, 'validity', { value: { badInput: isHalf }, configurable: true })
+    }
+    const keyUp = (input: HTMLInputElement): void => {
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Backspace', bubbles: true }))
+      })
+    }
+    const opened = async (): Promise<{
+      readonly api: FakeApi
+      readonly from: HTMLInputElement
+      readonly to: HTMLInputElement
+    }> => {
+      const api = await open()
+      await click(button('Açılış'))
+      const [from, to] = [...main().querySelectorAll<HTMLInputElement>('input[type="date"]')]
+      if (from === undefined || to === undefined) throw new Error('no days')
+      return { api, from, to }
+    }
+    const gte = (day: string): object => ({ filter: { field: 'opened', gte: day } })
+
+    it('is not taken away while the year is typed, however slowly, and asks for nothing yet', async () => {
+      const { api, from } = await opened()
+      for (const value of ['0002-12-05', '0020-12-05', '0202-12-05']) {
+        typeInto(from, value)
+        await pause()
+        expect(from.value).toBe(value)
+      }
+      expect(bodies(api, ROWS)).toHaveLength(1)
+      typeInto(from, '2026-12-05')
+      await pause()
+      expect(lastBody(api)).toMatchObject(gte('2026-12-05'))
+      // Another year for it: the filter is the one before until that is whole.
+      typeInto(from, '0002-12-05')
+      await pause()
+      expect(from.value).toBe('0002-12-05')
+      expect(bodies(api, ROWS)).toHaveLength(2)
+      expect(button('Açılış: 05.12.2026 ve sonrası')).toBeDefined()
+    })
+
+    it('that is half gone leaves the filter as it was, and one that is all gone takes it away', async () => {
+      const { api, from, to } = await opened()
+      typeInto(from, '2026-12-05')
+      await pause()
+      half(from, true)
+      typeInto(from, '')
+      await pause()
+      expect(bodies(api, ROWS)).toHaveLength(2)
+      act(() => {
+        to.focus()
+        from.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+      })
+      expect(alertText()).toBe(tr.filter_half_day)
+      // Not while something is being pressed: the message would move it away from under the pointer.
+      typeInto(from, '0002-12-05')
+      const press = (type: string): void => {
+        act(() => {
+          to.dispatchEvent(new Event(type, { bubbles: true }))
+        })
+      }
+      press('pointerdown')
+      act(() => {
+        from.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+      })
+      expect(alertText()).toBe('')
+      press('pointerup')
+      await pause()
+      expect(alertText()).toBe(tr.filter_half_day)
+      // The value was empty before: only the key tells.
+      typeInto(from, '')
+      half(from, true)
+      keyUp(from)
+      half(from, false)
+      keyUp(from)
+      expect(alertText()).toBe('')
+      await pause()
+      expect(lastBody(api)).not.toHaveProperty('filter')
+    })
+
+    it('is pasted as it is written elsewhere', async () => {
+      const { api, from } = await opened()
+      const paste = async (text: string): Promise<void> => {
+        const event = new Event('paste', { bubbles: true, cancelable: true })
+        Object.assign(event, { clipboardData: { getData: () => text } })
+        act(() => {
+          from.dispatchEvent(event)
+        })
+        await pause()
+      }
+      await paste(' 05.12.2026\n')
+      expect(from.value).toBe('2026-12-05')
+      expect(lastBody(api)).toMatchObject(gte('2026-12-05'))
+      await paste('no day')
+      expect(from.value).toBe('2026-12-05')
+    })
+
+    it('gives the focus back to its button, and holds what was typed until then', async () => {
+      const { api, from } = await opened()
+      typeInto(from, '2026-12-05')
+      act(() => {
+        from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      await flush()
+      expect(main().querySelector('input[type="date"]')).toBeNull()
+      expect(document.activeElement).toBe(button('Açılış: 05.12.2026 ve sonrası'))
+      expect(lastBody(api)).toMatchObject(gte('2026-12-05'))
+    })
+  })
+
+  it('by a text holds also when the box is closed before the typing has stopped', async () => {
+    const api = await open({ [VIEW]: ok(view({ filters: ['lift_no'] })) })
+    await click(button('Asansör no'))
+    const input = main().querySelector<HTMLInputElement>('.filter-box input[type="text"]')
+    if (input === null) throw new Error('no box')
+    typeInto(input, 'A7')
+    await click(button('Asansör no'))
+    expect(main().querySelector('.filter-box')).toBeNull()
+    expect(lastBody(api)).toMatchObject({ filter: { field: 'lift_no', contains: 'A7' } })
+  })
+
+  it('without anything to choose from does not speak of a name nobody typed', async () => {
+    await open({ [OPTIONS]: names([]) })
+    const note = (): string => main().querySelector('.popover-note')?.textContent ?? ''
+    for (const [field, found] of [
+      ['Salon', tr.filter_nothing],
+      ['Sahibi', tr.filter_nothing_party],
+      ['Bakan', tr.filter_nothing_user],
+    ] as const) {
+      await click(button(field))
+      expect(note(), field).toBe(tr.filter_no_options)
+      typeInto(box(tr.filter_find), 'X')
+      await pause()
+      expect(note(), field).toBe(found)
+      await click(button(field))
+    }
+  })
+
+  it('that is open is answered before the number of the rows', async () => {
+    const held = gate()
+    const api = await open({ [COUNT]: held.handler, [OPTIONS]: names([]) })
+    await click(heading('Tür'))
+    await click(button('Salon'))
+    const seen = (): readonly string[] =>
+      api.calls.map(({ key }) => key).filter((key) => key === COUNT || key === OPTIONS)
+    expect(seen()).toEqual([COUNT])
+    await held.release(count(1))
+    expect(seen()).toEqual([COUNT, OPTIONS, COUNT])
+  })
+
+  it('whose rows cannot be read does not leave those of the question before', async () => {
+    const isAsking = (body: unknown): boolean => 'search' in (body as object)
+    const api = await open({
+      [ROWS]: (body) =>
+        isAsking(body) ? fail(500, 'internal_error')(body) : page([lift('A1')])(body),
+      [COUNT]: (body) => (isAsking(body) ? fail(500, 'internal_error')(body) : count(1)(body)),
+    })
+    typeInto(box(tr.filter_search), 'YENİ')
+    await pause()
+    expect(cells()).toEqual([])
+    expect(alertText()).toBe(`${tr.grid_failed}${tr.retry}`)
+    expect(main().querySelector('.grid-count')?.textContent).toBe(tr.grid_count_failed)
+    expect(main().querySelector('.grid-read')).toBeNull()
+    api.routes.set(ROWS, page([lift('YENİ')]))
+    api.routes.set(COUNT, count(1))
+    await click(button(tr.retry))
+    expect(cells()).toEqual(['YENİ'])
+    expect(main().querySelector('.grid-count')?.textContent).toBe('1 kayıt')
+  })
+
   it('that nothing fits says so with a way out, and not that there are no records', async () => {
     const api = await open({
       [ROWS]: (body) =>
@@ -294,14 +512,33 @@ describe('the order', () => {
     await click(heading('Tür'))
     expect(window.location.search).toBe('')
     const own = [{ field: 'lift_no', desc: false }]
+    // What is equal in the one stands as it does without it.
     expect(orders()).toEqual([
       own,
-      [{ field: 'kind', desc: false }],
-      [{ field: 'kind', desc: true }],
+      [{ field: 'kind', desc: false }, ...own],
+      [{ field: 'kind', desc: true }, ...own],
       own,
     ])
     // The number stays the same: it is not asked for by an order, but with it.
     expect(lastBody(api, COUNT)).toEqual({ view: 'lift_list' })
+  })
+
+  it('goes on with that of the table, each field once and no more than the server takes', async () => {
+    const sort = [{ path: 'hall' }, { path: 'lift_no', desc: true }, { path: 'owner' }]
+    const api = await open({ [VIEW]: ok(view({ sort })) })
+    const last = (): unknown => lastBody(api)['sort']
+    await click(heading('Tür'))
+    expect(last()).toEqual([
+      { field: 'kind', desc: false },
+      { field: 'hall', desc: false },
+      { field: 'lift_no', desc: true },
+    ])
+    await click(heading('Asansör no'))
+    expect(last()).toEqual([
+      { field: 'lift_no', desc: false },
+      { field: 'hall', desc: false },
+      { field: 'owner', desc: false },
+    ])
   })
 
   it('is changed with Enter on the heading, and by no key on one that has none', async () => {
@@ -358,6 +595,24 @@ describe('where it is kept', () => {
     expect(button('Salon: GİZLİ SALON')).toBeDefined()
   })
 
+  it('where the table is scrolled to is written once it rests, and not on the way', async () => {
+    const rows = Array.from({ length: 100 }, (_, n) => lift(`A${String(n)}`))
+    await open({ [ROWS]: page(rows), [COUNT]: count(100) })
+    const scroller = main().querySelector('.grid-scroller')
+    if (scroller === null) throw new Error('no table')
+    const written = vi.spyOn(window.history, 'replaceState')
+    for (const top of [200, 400, 600, 800]) {
+      act(() => {
+        scroller.scrollTop = top
+        scroller.dispatchEvent(new Event('scroll'))
+      })
+    }
+    expect(written).not.toHaveBeenCalled()
+    await pause()
+    expect(written).toHaveBeenCalledTimes(1)
+    expect(entry()).toMatch(/"row":(?:1|2)\d/)
+  })
+
   const KEPT = (person: string): object => ({
     table: {
       ...{ person, view: 'lift_list', search: 'ARANAN', row: 0, left: 0 },
@@ -371,7 +626,10 @@ describe('where it is kept', () => {
     expect(bodies(api, ROWS)).toMatchObject([
       {
         ...{ search: 'ARANAN', saved: 'running', filter: { field: 'hall', in: [{ id: 'h1' }] } },
-        sort: [{ field: 'load', desc: true }],
+        sort: [
+          { field: 'load', desc: true },
+          { field: 'lift_no', desc: false },
+        ],
       },
     ])
     expect(bodies(api, OPTIONS)).toEqual([{ field: 'hall', ids: ['h1'], for: 'filter' }])

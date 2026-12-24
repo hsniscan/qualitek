@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { compileAccess, compileRecords, fieldOptions } from '../../src/index.ts'
 import type { FieldOptions, OptionsRefused, OptionsRequest } from '../../src/index.ts'
 import { f } from '../records/made-up.ts'
-import { change } from '../support.ts'
+import { change, role } from '../support.ts'
 import { LIST_DEFINITION, listAccess } from './list-world.ts'
 import { addPeople, nameParty } from './read-world.ts'
 import { openTestDatabase, record } from './world.ts'
@@ -16,6 +16,11 @@ const DEFINITION = change(
   ...['near_things', 'every'].map((role) => ({
     at: ['roles', role, 'records', 'job'],
     set: ['read'],
+  })),
+  // beside a role of one company: every record of the one type, and of no other
+  ...['thing', 'job'].map((type) => ({
+    at: ['roles', `every_${type}`],
+    set: role({ records: { [type]: ['read'] } }),
   })),
   { at: ['record_types', 'thing', 'fields', 'by'], set: f('user') },
   { at: ['record_types', 'thing', 'fields', 'chief'], set: f('user', { roles: ['every'] }) },
@@ -61,8 +66,9 @@ beforeAll(async () => {
 afterAll(() => db.close())
 
 type Asked = Partial<OptionsRequest> & { readonly field: string }
-function options(role: string, request: Asked): Promise<FieldOptions | OptionsRefused> {
-  const access = listAccess([role], { partyId: us }, compiled)
+/** `roles`: one, or several with a space between them. */
+function options(roles: string, request: Asked): Promise<FieldOptions | OptionsRefused> {
+  const access = listAccess(roles.split(' '), { partyId: us }, compiled)
   const grant = access.record('thing', 'read')
   if (grant === null) throw new Error('no grant')
   const reader = { access, models, userId: me, at: world }
@@ -127,6 +133,27 @@ describe('companies and people', () => {
     expect(await names('every', { field: 'by', search: 'IŞIL' })).toEqual(['Işıl Bizden'])
     const page = await options('every', { field: 'by', limit: 2 })
     expect(page).toMatchObject({ ok: true, hasMore: true })
+  })
+
+  it('of a linked record are those told of on that record, not on the one the filter is of', async () => {
+    const [ours, all] = [['Örnek İnşaat'], ['Örnek İnşaat', 'Rakip Yapı']]
+    const [mates, everybody] = [
+      ['Ben Kendim', 'Işıl Bizden'],
+      ['Ben Kendim', 'Işıl Bizden', 'Rakip Kişi'],
+    ]
+    for (const [roles, onThing, onJob] of [
+      ['near_things', false, false],
+      ['near_things every_thing', true, false],
+      ['near_things every_job', false, true],
+    ] as const) {
+      expect(await names(roles, { field: 'maker' }), roles).toEqual(onThing ? all : ours)
+      expect(await names(roles, { field: 'origin.checker' }), roles).toEqual(onJob ? all : ours)
+      expect(await names(roles, { field: 'by' }), roles).toEqual(onThing ? everybody : mates)
+      const uploader = await names(roles, { field: 'origin.uploader' })
+      expect(uploader, roles).toEqual(onJob ? everybody : mates)
+      const byId = await names(roles, { field: 'origin.uploader', ids: [rival, mate] })
+      expect(byId, roles).toEqual(onJob ? ['Işıl Bizden', 'Rakip Kişi'] : ['Işıl Bizden'])
+    }
   })
 
   it('who left are not offered, and keep the name of a filter that asks for them', async () => {

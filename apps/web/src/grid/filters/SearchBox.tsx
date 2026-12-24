@@ -9,12 +9,14 @@ export function SearchBox({
   t,
   value,
   onSearch,
+  clearings,
 }: {
   readonly t: Translate
   readonly value: string
   readonly onSearch: (text: string) => void
+  readonly clearings: number
 }): ReactElement {
-  const { text, onType, finish } = useTyped(value, onSearch)
+  const { text, onType, finish } = useTyped(value, onSearch, clearings)
   const inputRef = useRef<HTMLInputElement>(null)
   const hintId = useId()
   return (

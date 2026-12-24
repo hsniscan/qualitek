@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import { createKysely, runInProjectScope } from '@qualitek/db/query'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type {
   OptionsAsked,
   PageAsked,
@@ -555,6 +555,50 @@ describe('what a filter can be set to', () => {
     expect([res.status, await res.json()]).toEqual(answer)
   })
 })
+
+it('one person has three reads at a time, whatever they read; one more is refused at once', async () => {
+  let [inside, letGo] = [0, (): void => undefined]
+  const held = new Promise<void>((resolve) => {
+    letGo = resolve
+  })
+  const kysely = createKysely(harness().pool)
+  const { app: slow } = harness().app({
+    packages: packagesDeps(loadCatalog()),
+    projects: {
+      runScope: async (request, fn) => {
+        inside += 1
+        await held
+        return runInProjectScope(kysely, request, fn)
+      },
+    },
+  })
+  const reads = {
+    [`weld/${randomUUID()}`]: undefined,
+    'weld/query': {},
+    'weld/count': {},
+    'weld/options': { field: 'iso', for: 'filter' },
+  }
+  const send = ({ user }: Person, path: string, body?: object): Promise<Response> =>
+    call(slow, `/api/projects/${place.projectId}/records/${path}`, {
+      ...{ cookie: user.cookie, ...(body === undefined ? {} : { body }) },
+    })
+  const first = [0, 1, 2].map(() => send(sub, 'weld/options', reads['weld/options']))
+  try {
+    await vi.waitFor(() => {
+      expect(inside).toBe(3)
+    })
+    for (const [path, body] of Object.entries(reads)) {
+      const res = await send(sub, path, body)
+      expect([path, res.status, await res.json()]).toEqual([path, 503, failure('service_busy')])
+    }
+    expect(inside).toBe(3)
+  } finally {
+    letGo()
+  }
+  for (const res of await Promise.all(first)) expect(res.status).toBe(200)
+  // the places are given back
+  expect((await send(sub, 'weld/options', reads['weld/options'])).status).toBe(200)
+}, 15_000)
 
 it('what is looked for stands in no line of the log', async () => {
   const log = captureLogger()

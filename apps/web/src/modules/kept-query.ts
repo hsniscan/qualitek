@@ -111,7 +111,7 @@ export function usable(asked: TableQuery, view: TableView): TableQuery {
     return field !== undefined && kindOf(field.type) === value.kind && isAsking(value)
   })
   return {
-    search: asked.search,
+    search: view.search === true ? asked.search : '',
     saved: view.saved.some(({ id }) => id === asked.saved) ? asked.saved : null,
     sort: asked.sort !== null && isAllowed(asked.sort, view) ? asked.sort : null,
     filters: Object.fromEntries(filters),

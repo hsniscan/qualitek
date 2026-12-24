@@ -143,6 +143,8 @@ const viewSchema = z.object({
   recordType: z.string(),
   label: labelSchema,
   edit: z.enum(EDIT_MODES),
+  /** Whether its records have a number, which is what a search looks in. */
+  search: z.optional(z.boolean()),
   columns: z.array(columnSchema),
   /** What `filters` and `sort` name and the table does not show. */
   others: z.optional(z.array(columnSchema)),

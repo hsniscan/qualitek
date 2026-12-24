@@ -39,3 +39,29 @@ export function fittingFilters(
     }, start)
   return places.toSorted((a, b) => a - b)
 }
+
+/**
+ * How the row stands: 'whole', everything as wide as its words; 'tight', still one row, for the search and
+ * the buttons give way as far as they can; 'wrapped', not even so.
+ */
+export type RowLook = 'whole' | 'tight' | 'wrapped'
+
+/** The least width of each, with the space after it (grid-filters.css, `.is-tight`). */
+const LEAST = { search: 140, button: 104, clear: 88 }
+
+export interface RowParts {
+  readonly hasSearch: boolean
+  /** The words on the buttons: the ready filters, those in the row and the one for the others. */
+  readonly buttons: readonly string[]
+  readonly canClear: boolean
+}
+
+export function rowLook({ hasSearch, buttons, canClear }: RowParts, room: RowRoom): RowLook {
+  const { width, taken } = room
+  if (width === 0) return 'whole'
+  const whole = buttons.reduce((sum, text) => sum + buttonWidth(text) + GAP, taken)
+  if (whole <= width) return 'whole'
+  const least =
+    (hasSearch ? LEAST.search : 0) + buttons.length * LEAST.button + (canClear ? LEAST.clear : 0)
+  return least - GAP <= width ? 'tight' : 'wrapped'
+}

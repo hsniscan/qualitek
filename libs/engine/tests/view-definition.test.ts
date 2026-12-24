@@ -2,7 +2,13 @@
 // is closed to a person is in view-hidden.test.ts, the tables of the ready roles in ready-roles-columns.test.ts.
 import { describe, expect, it } from 'vitest'
 import { validateDefinition } from '@qualitek/definition'
-import { compileAccess, effectiveAccess, menuOf, viewDefinition } from '../src/index.ts'
+import {
+  compileAccess,
+  compileRecords,
+  effectiveAccess,
+  menuOf,
+  viewDefinition,
+} from '../src/index.ts'
 import type { JsonObject } from '@qualitek/definition'
 import { RUNS } from '../src/access/readiness.ts'
 import { change, person, readRealDefinition, role } from './support.ts'
@@ -176,6 +182,25 @@ describe('the columns', () => {
     expect(field?.holds).toBe('unresolved')
     // nor past a link
     expect(seen).toEqual(['job_no', 'origin.note'])
+  })
+})
+
+describe('the search', () => {
+  it('is offered where the records have a number, and nowhere else', () => {
+    expect(view.search).toBe(true)
+    const bare = change(BASE, { at: ['record_types', 'job', 'key'], remove: true })
+    expect(shown(bare)).not.toHaveProperty('search')
+  })
+
+  it('is offered by the ready packages exactly where it can find something', () => {
+    const definition = readRealDefinition()
+    const compiled = compileAccess(definition)
+    const { types } = compileRecords(definition)
+    const all = [...compiled.tables.values()]
+    for (const { id, recordType, hasNumber } of all)
+      expect(hasNumber, id).toBe((types.get(recordType)?.key.length ?? 0) > 0)
+    const without = all.filter(({ hasNumber }) => !hasNumber).map(({ id }) => id)
+    expect(without.toSorted()).toEqual(['iso_draft_grid', 'penalty_grid', 'tp_documents_grid'])
   })
 })
 

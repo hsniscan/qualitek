@@ -1,7 +1,7 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { ListedRecord, RecordsClient } from '../api/records-client.ts'
 import type { TableView } from '../api/views-client.ts'
-import { filterOf, type TableQuery } from '../grid/filters/query.ts'
+import { filterOf, type SortChoice, type TableQuery } from '../grid/filters/query.ts'
 import type { AskOptions } from '../grid/filters/types.ts'
 import type { GridRow, RowSource } from '../grid/types.ts'
 import { filterFields } from './kept-query.ts'
@@ -17,6 +17,18 @@ const OUTDATED: ReadonlySet<ErrorCode> = new Set([
   'not_found',
   'forbidden',
 ])
+
+/** As many as the server takes. */
+const SORT_FIELDS = 3
+
+/**
+ * The order somebody chose, and after it that of the table: rows that are equal in the one are in the
+ * order of the other, and not of their ids (decision 0021, section 3).
+ */
+function orderOf(own: TableView['sort'], chosen: SortChoice | null): TableView['sort'] {
+  if (chosen === null) return own
+  return [chosen, ...own.filter(({ path }) => path !== chosen.path)].slice(0, SORT_FIELDS)
+}
 
 /** Lists on their way at the same time: that of the filter before, and that of the one now. */
 const LISTS = 2
@@ -86,8 +98,10 @@ export function tableReader(options: TableReaderOptions): TableReader {
       ...(query.search === '' ? {} : { search: query.search }),
       ...(filter === undefined ? {} : { filter }),
     }
-    const order = query.sort === null ? view.sort : [query.sort]
-    const sort = order.map(({ path, desc = false }) => ({ field: path, desc }))
+    const sort = orderOf(view.sort, query.sort).map(({ path, desc = false }) => ({
+      field: path,
+      desc,
+    }))
     return {
       rows: async ({ offset, limit }) => {
         start()

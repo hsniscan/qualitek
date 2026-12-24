@@ -165,7 +165,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 - **Arama** yalnız kaydın numarasında ve eski numarasındadır (karar 0019 `search`); kutunun adı bunu söyler. Eski numarayla bulunan satırda "eski: W07" yazar. 300 ms durunca istenir.
 - **Süzgeç kutusu** tipe göredir: seçim ve taraf için aranabilir işaret listesi, bağ için `options` rotasıyla arama, tarih ve sayı için iki uç, metin için "içinde geçen", evet/hayır; hepsinde "Boş olanlar". Süzgeçler "ve" ile birleşir.
 - **Hazır süzgeçler** tanımın `saved_filters` listesidir, aynı anda biri seçilir. Kişinin kendi süzgecini kaydetmesi ve listede olmayan sütunu başlığından süzmek bekleme listesine yazılır.
-- **Sıralama** başlığa basınca artan, azalan, tanımın sırası. Sıralanamayan başlık düğme değildir; hangisi olduğunu `viewDefinition` söyler. Ekran tek alanla sıralar; tanımın kendi sırası (üç alana kadar) olduğu gibi gider.
+- **Sıralama** başlığa basınca artan, azalan, tanımın sırası. Sıralanamayan başlık düğme değildir; hangisi olduğunu `viewDefinition` söyler. Kişi tek alan seçer; seçtiğinde eşit olan satırlar tablonun kendi sırasıyla gelir: seçilen alanın ardına tanımın sırası eklenir, yinelenen alan atlanır, toplam en çok üç alan gider (sunucunun sınırı). Seçim yokken tanımın kendi sırası olduğu gibi gider.
 
 **Görünümün kendi süzgecini sunucu uygular.** Rota 1 ve 2'nin gövdesine iki alan eklenir: `"view": "weld_log_grid"`, `"saved": "welded"`. Sunucu `where` koşulunu tanımdan okur, atıflarını çözer (`settings.` gibi) ve isteğin süzgeciyle "ve" yapar. Koşul ekrana gönderilmez.
 
@@ -198,7 +198,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 - Bellekte en çok 3.000 satır durur; en uzaktaki sayfa atılır.
 - **Sayı ayrı istenir.** Gelene kadar tablonun boyu bilinen satırlar kadardır, durum satırında "sayılıyor" yazar. Liste sayıyla çelişirse liste doğrudur.
 - Aynı kayıt iki sayfada gelirse (araya satır girmiştir) eski sayfa atılır ve yeniden okunur.
-- Süzgeç değişince eski satırlar soluk kalır, yenisi gelince değişir; tablo boşalıp dolmaz. 1 saniyeyi aşarsa ilerleme çizgisi çıkar (karar 0009).
+- Süzgeç değişince eski satırlar soluk kalır, yenisi gelince değişir; tablo boşalıp dolmaz. Yenisi okunamazsa eskiler de kalkar, yoksa yeni süzgecin sonucu sanılırlardı: tablonun yerinde neden ve "Yeniden dene" durur, sayı "alınamadı" der. 1 saniyeyi aşarsa ilerleme çizgisi çıkar (karar 0009).
 
 **Kaç istek.** Sunucu bir kişiye aynı anda en çok **üç** kayıt okuması verir (karar 0019 §1), fazlası 503 `service_busy` alır. Ekranın kuralı:
 
@@ -229,7 +229,7 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
 
 ```json
 {
-  "id": "weld_log_grid", "stamp": "<görüş damgası>", "recordType": "weld", "label": { "tr": "…" }, "edit": "inline",
+  "id": "weld_log_grid", "stamp": "<görüş damgası>", "recordType": "weld", "label": { "tr": "…" }, "edit": "inline", "search": true,
   "columns": [
     { "path": "weld_no", "label": { "tr": "Kaynak no" }, "name": { "tr": "Kaynak no" }, "type": "text", "frozen": true, "sort": true, "filter": true },
     { "path": "rt.requirement_percent", "top": { "id": "ndt.rt", "label": { "tr": "RT" } }, "label": { "tr": "NDT oranı" }, "name": { "tr": "RT, NDT oranı" }, "type": "number", "unit": "%", "summary": true },
@@ -247,6 +247,7 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
 - Gizli sütun listede **yoktur**; altında görünen sütun kalmayan üst başlık da çıkmaz. Kaç sütunun gizlendiği söylenmez.
 - Süzgeç ve sıralama `queryPath` ile sorulur; `saved_filters` içinde kapalı alan geçen öğe hiç gönderilmez (adı bile gizli alanı anlatabilir: "RT bekleyenler").
 - `lists` yalnız görünen sütunların listelerini, o sütunların sırasıyla taşır. Seçeneğin tanımdaki `color` değeri varsa o da gider: "Kabul" ve "Ret" etiketinin rengi oradan gelir, ekran seçenek kimliğine bakmaz. Bilinen renkler `green`, `red`, `yellow`, `orange`, `amber`, `gray`; başkası renksiz yazılır.
+- `search` yalnız kayıtların numarası (anahtarı) varsa gelir; yoksa ekran "Numarayla ara" kutusunu çizmez. Anahtar alanı hiçbir rolden gizlenemediği için (`key_or_party_field_hidden`) gizli bir alanı ele vermez.
 - `others` (6-1a'da eklendi): `filters` ya da `sort` içinde adı geçen, ama tabloda sütunu olmayan alanlar, sütunla aynı biçimde. Ekran süzgeç kutusunun adını, tipini ve listesini buradan okur; o alanı ayrıca sormaz. Böyle alan yoksa hiç gönderilmez.
 - `appliesTo` (6-1a'da eklendi): `waits` değeri `rules` iken kuralların doldurduğu kayıt türlerinin tanımdaki adları (`[{ "tr": "Kaynak" }]`). Kişinin okumadığı tür yazılmaz; hiçbiri kalmazsa alan gönderilmez, uyarı yine durur.
 - İkisi de `columns` ile aynı görünürlük sorusundan geçer: kişiye kapalı alanın ve türün adı orada da geçmez, listenin eksildiği de söylenmez. Sınayan: gizli alanlı rolün cevabı, o alan hiç yazılmamış görünümün cevabıyla harfi harfine aynıdır (`libs/engine/tests/view-hidden.test.ts`).
@@ -603,11 +604,13 @@ Kod: kutular `apps/web/src/grid/filters/` (sorunun kendisi ve sunucuya giden bi�
 Kararın sustuğu yerde seçilenler:
 
 - Sığmayan süzgecin adına basınca kutusu araç çubuğunda açılır; boş bırakılırsa "Diğer süzgeçler"e döner.
-- Üç ve daha çok süzgeç doluyken araç çubuğu ikinci satıra geçebilir.
+- Yer daralınca araç çubuğu önce sıkışır (arama kutusu ve düğmeler daralır, uzun ad üç noktayla kesilir, "Süzgeçleri temizle" yerine "Temizle" yazar); sıkışmış hali de sığmazsa ikinci satıra geçer. Uzun adlı tek firma ve hazır süzgeç doluyken 701, 800 ve 1024 ile 1440 arasında tek satırdır; 900 pikselde (sol menünün yanında çubuğa 456 piksel kalır) iki satırdır.
 - Süzgeçler 700 pikselin altında tek düğmeye girer.
+- **Yarım tarih** (yılı yazılmakta olan ya da bir bölümü silinen) süzgeç uygulamaz, eldeki süzgeci de düşürmez ve kutudan silinmez; kutudan çıkılınca "Tarihi tam yazın" der. Kutu bütünüyle boşaltılınca süzgeç kalkar. Chrome tarih kutusuna metin yapıştırmaz; yapıştırılanı `readDay` okur.
+- Numarada `1.000` gibi iki türlü okunan sayının iletisi hücre yazımındakiyle aynı sözdür (test karşılaştırır); hücre yazımının dosyası ilk sayfayla yüklenmesin diye içeri alınmaz.
+- "Temizle" ve "Süzgeçleri temizle" kutuda yazılmakta ya da hatalı duran metni de siler.
 - Sıralama başlıkta Enter ile de değişir (boşluk tuşu grubu açar). Birleşik dondurulmuş sütun son parçasına göre sıralanır.
 - "Süzgeçleri temizle" sıralamaya dokunmaz.
-- Tek alana göre sıralamada eşit satırların sırası kayıt kimliğinden gelir, tanımın sırasından değil.
 
 Ölçüm: derlenmiş web ve sunucu, bu bilgisayarın Chrome'u, 1440×900, 100.000 uydurma kaynak, 5 firma; basmaktan (yazmaktan) yeni satırların çizilmesine kadar, beşer kez, ms, ortanca (en az ile en çok). İşlemci yükü başlarken yüzde 10'du. Sayı her birinde satırlardan en çok 10 ms önce geldi. Aramada 300 ms'lik bekleme süreye dahildir.
 
@@ -620,4 +623,16 @@ Kararın sustuğu yerde seçilenler:
 | Hepsini temizleme (sıralama kalır) | 119 (110 ile 132) | 173 (159 ile 233) |
 | Süzgeçsiz arama, "ISO-0500" | 392 (388 ile 412) | 436 (421 ile 477) |
 
-Hiçbiri 1 saniyeyi geçmedi: süzgeç dizinleri gerekmedi ("Parçalar"). İşlemci dört kat yavaşken ve yüklü makinede ölçülmedi.
+Başlıktan sıralama, ardına tablonun sırası eklendikten sonra (aynı düzen, 24 Aralık 2026; işlemci yükü ölçümden sonra yüzde 16'ydı, bilgisayarda başka işler de sürüyordu):
+
+| | Hepsini gören | 20.000 kaynağı gören taşeron |
+| --- | --- | --- |
+| Firma | 516 (504 ile 556) | 297 (267 ile 803) |
+| Area | 635 (622 ile 711) | 331 (315 ile 992) |
+| Line | 608 (579 ile 757) | 569 (530 ile 1.228) |
+| Weld type | 675 (658 ile 920) | 495 (424 ile 856) |
+| Diameter | 563 (527 ile 720) | 348 (308 ile 852) |
+
+**Bilinen istisna:** iki izinli kişi (karar 0019 §8'deki NDT ve muayene). Yalnız veri tabanında, yüklü makinede (yüzde 42): tek alanla 755 ile 1.020 ms, tablonun kendi sırasıyla 993 ms, ikisi birlikte 1.391 ile 1.534 ms. Sakin makinede ölçülmedi (`node bench/records/run.ts --lists`).
+
+Ortancaların hiçbiri 1 saniyeyi geçmedi: süzgeç dizinleri gerekmedi ("Parçalar"). İşlemci dört kat yavaşken ve yüklü makinede ölçülmedi.

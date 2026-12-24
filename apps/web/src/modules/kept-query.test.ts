@@ -49,7 +49,7 @@ describe('what this person can use of it', () => {
   const view = {
     columns: [{ ...column('floor', 'Kat', 'number'), sort: true, filter: true }],
     others: [{ ...column('owner', 'Sahibi', 'party'), filter: true }],
-    filters: ['owner', 'floor'],
+    ...{ search: true, filters: ['owner', 'floor'] },
     saved: [{ id: 'high', label: {} }],
   } as unknown as TableView
   const asked = {

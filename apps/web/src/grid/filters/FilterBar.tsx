@@ -6,7 +6,7 @@ import type { GridColumn } from '../types.ts'
 import { useRoom } from '../use-viewport.ts'
 import { FilterEditor } from './FilterEditor.tsx'
 import { FilterPanel } from './FilterPanel.tsx'
-import { buttonWidth, fittingFilters } from './fitting.ts'
+import { buttonWidth, fittingFilters, rowLook } from './fitting.ts'
 import { Popup } from './Popup.tsx'
 import { isNarrowed, withFilter, type FilterValue, type TableQuery } from './query.ts'
 import { SavedChoices, type SavedOption } from './SavedChoices.tsx'
@@ -24,6 +24,12 @@ export interface FilterBarProps {
   readonly query: TableQuery
   readonly onQuery: (query: TableQuery) => void
   readonly ask: AskOptions
+  /** Whether the records have a number to look for. */
+  readonly hasSearch: boolean
+  /** Takes the search and the filters away. */
+  readonly onClear: () => void
+  /** How often that was done. */
+  readonly clearings: number
 }
 
 interface OneFilter {
@@ -54,7 +60,7 @@ export const cleared = ({ sort }: TableQuery): TableQuery => ({
 })
 
 function useParts(props: FilterBarProps): FilterBarParts {
-  const { context, fields, saved, query, onQuery, ask } = props
+  const { context, fields, saved, query, onQuery, ask, onClear, clearings } = props
   const { locale } = context
   const { nameOf, onNames } = useOptionNames(context, fields, query, ask)
   return {
@@ -70,32 +76,31 @@ function useParts(props: FilterBarProps): FilterBarParts {
         onQuery(withFilter(query, field.path, next))
       }
       return {
-        editor: { context, field, value, onValue, ask, nameOf, onNames },
+        editor: { context, field, value, onValue, clearings, ask, nameOf, onNames },
         name: labelText(field.name, locale, field.path),
         said: value === null ? null : filterText(field, value, context, nameOf),
       }
     }),
     isNarrowed: isNarrowed(query),
-    onClear: () => {
-      onQuery(cleared(query))
-    },
+    onClear,
   }
 }
 
 /** The search, the ready filters and those by a field, over the table (decision 0021, section 3). */
 export function FilterBar(props: FilterBarProps): ReactElement {
-  const { context, query, onQuery } = props
+  const { context, query, onQuery, hasSearch, clearings } = props
   const parts = useParts(props)
   const isSmall = useSmallScreen()
-  const search = (
+  const search = hasSearch ? (
     <SearchBox
+      clearings={clearings}
       t={context.t}
       value={query.search}
       onSearch={(text) => {
         onQuery({ ...query, search: text })
       }}
     />
-  )
+  ) : null
   return isSmall ? (
     <SmallBar parts={parts} query={query} search={search} />
   ) : (
@@ -110,7 +115,7 @@ function SmallBar({
 }: {
   readonly parts: FilterBarParts
   readonly query: TableQuery
-  readonly search: ReactElement
+  readonly search: ReactElement | null
 }): ReactElement {
   const [isOpen, setIsOpen] = useState(false)
   const { t } = parts.context
@@ -152,7 +157,7 @@ function WideBar({
   search,
 }: {
   readonly parts: FilterBarParts
-  readonly search: ReactElement
+  readonly search: ReactElement | null
 }): ReactElement {
   const { context, saved, savedId, onSaved, filters, isNarrowed: hasFilters, onClear } = parts
   const { t } = context
@@ -184,10 +189,8 @@ function WideBar({
   const savedText = chosen?.text ?? t('filter_saved')
   const textOf = ({ name, said }: OneFilter): string =>
     said === null ? name : t('filter_set', { name, value: said })
-  const taken =
-    SEARCH_WIDTH +
-    (saved.length === 0 ? 0 : buttonWidth(savedText) + 8) +
-    (hasFilters ? CLEAR_WIDTH : 0)
+  const fixed = (search === null ? 0 : SEARCH_WIDTH) + (hasFilters ? CLEAR_WIDTH : 0)
+  const taken = fixed + (saved.length === 0 ? 0 : buttonWidth(savedText) + 8)
   const inRow = fittingFilters(
     filters.map((one) => ({
       text: textOf(one),
@@ -196,18 +199,29 @@ function WideBar({
     { width, taken },
   )
   const others = filters.filter((_, at) => !inRow.includes(at))
+  const buttons = [
+    ...(saved.length === 0 ? [] : [savedText]),
+    ...filters.flatMap((one, at) => (inRow.includes(at) ? [textOf(one)] : [])),
+    ...(others.length === 0 ? [] : [t('filter_more')]),
+  ]
+  const row = rowLook(
+    { hasSearch: search !== null, buttons, canClear: hasFilters },
+    { width, taken: fixed },
+  )
   const look = (isSet: boolean): string =>
     ['button-secondary', 'filter-button', ...(isSet ? ['filter-set'] : [])].join(' ')
   const toggles = useMemo(() => ({ saved: toggle(SAVED), more: toggle(MORE) }), [toggle])
   return (
-    <div ref={rowRef} className="grid-filters">
+    <div ref={rowRef} className={['grid-filters', `is-${row}`].join(' ')}>
       {search}
       {saved.length === 0 ? null : (
         <Popup
           buttonClass={look(chosen !== undefined)}
           button={
             <>
-              <span className="filter-button-text">{savedText}</span>
+              <span className="filter-button-text" title={savedText}>
+                {savedText}
+              </span>
               <ChevronDownIcon />
             </>
           }
@@ -238,7 +252,9 @@ function WideBar({
           buttonClass="button-secondary filter-button filter-more"
           button={
             <>
-              <span className="filter-button-text">{t('filter_more')}</span>
+              <span className="filter-button-text" title={t('filter_more')}>
+                {t('filter_more')}
+              </span>
               <ChevronDownIcon />
             </>
           }
@@ -266,13 +282,15 @@ function WideBar({
         <button
           type="button"
           className="button-quiet filter-clear"
+          aria-label={t('filter_clear')}
+          title={t('filter_clear')}
           onClick={() => {
-            // The button goes; the search is where one goes on.
-            rowRef.current?.querySelector('input')?.focus()
+            // The button goes; the first thing of the row is where one goes on: the search, if there is one.
+            rowRef.current?.querySelector<HTMLElement>('input, button')?.focus()
             onClear()
           }}
         >
-          {t('filter_clear')}
+          {t(row === 'whole' ? 'filter_clear' : 'filter_clear_one')}
         </button>
       ) : null}
     </div>
@@ -293,6 +311,7 @@ function FieldPopup({
   readonly onOpen: (open: boolean) => void
 }): ReactElement {
   const { t } = editor.context
+  const [times, setTimes] = useState(0)
   return (
     <Popup
       buttonClass={look}
@@ -308,7 +327,7 @@ function FieldPopup({
       open={open}
       onOpen={onOpen}
     >
-      <FilterEditor {...editor} />
+      <FilterEditor {...editor} clearings={editor.clearings + times} />
       {said === null ? null : (
         <button
           type="button"
@@ -317,6 +336,7 @@ function FieldPopup({
             // This button goes with what it takes away.
             event.currentTarget.closest('.filter-box')?.querySelector('input')?.focus()
             editor.onValue(null)
+            setTimes((n) => n + 1)
           }}
         >
           {t('filter_clear_one')}
