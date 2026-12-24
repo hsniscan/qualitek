@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  hasLetters,
+  isFull,
   isTyped,
   NOTHING_TYPED,
   strokeOf,
@@ -11,11 +13,13 @@ import {
 
 const HELD = { ctrlKey: false, altKey: false, metaKey: false, shiftKey: false }
 const after = (keys: readonly string[], isChange = false): Typing =>
-  keys.reduce((typing, key) => {
+  keys.reduce<Typing>((typing, key) => {
     const stroke = strokeOf({ ...HELD, key }, false)
     if (stroke === null) return typing
     if (stroke === 'escape') return withoutLast(typing) ?? NOTHING_TYPED
-    return withStroke(typing, stroke, isChange)
+    const next = withStroke(typing, stroke, isChange)
+    if (next === null) throw new Error(`${key} cannot be done over again`)
+    return next
   }, NOTHING_TYPED)
 
 describe('what is typed before a cell is open', () => {
@@ -26,9 +30,8 @@ describe('what is typed before a cell is open', () => {
     [['1', 'Shift', '2'], '12'],
     // One letter of two halves is one letter.
     [['a', '😀', 'Backspace'], 'a'],
-    // After a key that cannot be done over again nothing is taken.
-    [['1', 'ArrowLeft', '2', 'Enter', '3'], '1 …'],
-    [['1', 'Enter', '2', 'Dead', 'a'], '1 ↵ 2 …'],
+    // The first half of a letter comes with the second.
+    [['1', 'Enter', 'Dead', 'â', 'F2'], '1 ↵ â'],
     [['1', 'Enter', '2', 'Escape', '3'], '1 ↵ 3'],
     [['1', 'Escape'], ''],
   ])('%j is kept as %s', (keys, kept) => {
@@ -41,15 +44,33 @@ describe('what is typed before a cell is open', () => {
   })
 
   it('behind a text nobody has read yet nothing can be taken away from it', () => {
-    expect(after(['Backspace', '2'], true)).toEqual({
-      ...{ typed: null, onward: { way: null, next: NOTHING_TYPED } },
-    })
+    expect(() => after(['Backspace', '2'], true)).toThrow('Backspace')
+    expect(() => after(['1', 'Backspace', 'Backspace'], true)).toThrow('Backspace')
     expect(typingText(after(['1', '2', 'Backspace'], true))).toBe('1')
+  })
+
+  it('nor can a key that leads elsewhere be done over again, wherever it comes', () => {
+    expect(() => after(['1', 'ArrowLeft'])).toThrow('ArrowLeft')
+    expect(() => after(['1', 'Enter', '2', 'Delete'])).toThrow('Delete')
+  })
+
+  it('there is room for so many cells; the last is whole, and nothing is taken behind it', () => {
+    const cells = Array.from({ length: 21 }, (_, n) => [String(n % 10), 'Enter']).flat()
+    const full = after(cells)
+    expect([isFull(full), isFull(after(cells.slice(0, -1)))]).toEqual([true, false])
+    // Taken back, there is room for one again.
+    expect(isFull(withoutLast(full) ?? NOTHING_TYPED)).toBe(false)
+  })
+
+  it('a cell that is emptied or passed by has no letters', () => {
+    const typed = [['1'], ['Enter', '1'], ['1', 'Backspace'], ['Enter'], []]
+    expect(typed.map((keys) => hasLetters(after(keys)))).toEqual([true, true, false, false, false])
   })
 
   it('a key that is held with others is a command, not a letter', () => {
     expect(strokeOf({ ...HELD, key: 'v', ctrlKey: true }, false)).toBe('other')
     expect(strokeOf({ ...HELD, key: 'Tab', shiftKey: true }, false)).toEqual({ way: 'before' })
+    expect(strokeOf({ ...HELD, key: 'Enter', shiftKey: true }, false)).toEqual({ way: 'above' })
     expect(strokeOf({ ...HELD, key: '@', ctrlKey: true, altKey: true }, true)).toEqual({
       letter: '@',
     })

@@ -47,6 +47,15 @@ Gezerken Delete ve Backspace hücreyi boşaltır.
 
 **Yazılan, kaydındır; yerin değil.** Açık kutu, yazılmakta olan metin ve kaydedilmeyi bekleyen değer **kayıt kimliği ve sütun yoluyla** tutulur. Etkin satır zaten kimlikle anahtarlıdır ve pencereden çıksa da çizilir (6-1b); araya satır girince, tablo yenilenince ya da kaydırılınca yazı aynı kayıtta kalır.
 
+**Değişmez kural: yazış bölünmez** (24 Aralık 2026, 6-3c'nin ikinci denetiminden sonra). Kişinin bir hücreyi seçmesinden sonraki yazışı ya bütünüyle o hücrelere gider ya da bırakıldığı andan sonra hiçbir harfi hiçbir yere gitmez.
+
+- **A. Bırakılan yazışın devamı yoktur.** Bekleyen harfler ya da açık kutu kişinin isteği dışında bırakılınca kişi artık hiçbir hücrede değildir. Yeniden yazabilmesi için kendisi bir hücre seçer: tıklama, ok tuşu ya da "Hücreye git".
+- **B. Kaybedilen hücre kendiliğinden geri gelmez.** Kayıt sonraki sayfayla geri gelse de etkin olmaz; yeri yalnız ok tuşlarının başlangıcıdır. Yüklenen satır, seçildiği listenin bir yeridir: liste başka bir liste olunca (süzgeç, sıralama, yeniden okuma) aynı sıra numarasına bağlanmaz.
+- **C. Neyin yazılmadığı söylenir ve söylenmiş kalır.** İleti yazılanı ve sütunu söyler; sonraki harfte değil, kişi yeni bir hücre seçince kalkar.
+- **D. Tıklanan yer geçerlidir.** Yüklenen satıra tıklamak o satıra ve tıklanan sütuna gider; öncekinin bekleyen harfleri bırakılır ve söylenir.
+
+Her yol bu kuraldan geçer: hücreyi bırakan tek işlev `use-active-cell.ts` içindeki `leave`, söyleyen tek işlev `use-editing.ts` içindeki `tellLost`, tıklama ve okla seçen tek işlev `use-grid-input.ts` içindeki `goToPlace` işlevidir. Kuralı rastgele tuş, tıklama, sayfa, liste ve kayıt sırasıyla `grid/write/writing-random.test.tsx` sınar.
+
 **Telefon ve tablet.** Dokunmatikte küçük hücrenin içine yazılmaz: etkin hücreye ikinci dokunuş ekranın altından bir **bölme** açar (taslak 4). Üstünde kaydın numarası ve sütunun tam adı ("W07 · Kök, 1. kaynakçı"), büyük bir kutu, altında seçenekler, önceki ve sonraki hücre okları, "Vazgeç" ve "Kaydet". Oklar Tab gibidir: yazar ve geçer. Kutunun yazısı 16 pikseldir (küçüğünde iPhone sayfayı büyütür), sayıda sayı klavyesi açılır. Aynı düzenleyiciyi kullanır, ikinci bir kod yolu yoktur.
 
 ### 2. Tip başına giriş
@@ -667,14 +676,22 @@ Kişi weld log'da metin, uzun metin, sayı, tarih, evet/hayır ve seçim hücrel
 **Tarafsız denetimden sonra** (24 Aralık 2026). İlke: yazılan her harf ya doğru hücreye gider ya kişiye söylenir; hiçbir kaynak sessizce atlanmaz.
 
 - **Bir düzeltme tek nesnedir** (`EditStart`). Kutudaki metin, imleç ve hal onun altında durur (`cell-writes.ts`, `Draft`), kutunun kendisi sökülüp yeniden kurulabilir: pencere daralınca numara sütunları birleşir, açık hücre birleşik sütunda da açık kalır. Eskiden yeniden kurulan kutu yazılan ilk harfe dönüyordu.
-- **Erken basılan tuşlar saklanır** (`grid/typing.ts`). Yazma parçası ya da satır yoldaysa harfler, Tab ve Enter sırayla tutulur, hücrede ya da durum satırında görünür ve hücre açılınca yeniden yapılır (en çok 20 hücre). Yinelenemeyen tuştan sonrası alınmaz, "Hücre geç açıldı" yazar. Kişi o arada başka yere giderse ya da liste yeniden okunursa harfler hiçbir hücreye yazılmaz: "“7” kaydedilmedi: hücre daha açılmamıştı."
-- **"Hücreye git" bırakılır:** kişi o arada bir tuşa ya da başka bir yere basarsa geç gelen liste imleci taşımaz. Gelen liste bulunduğu satırı içermiyorsa yazdığı kaydedilmeyenlere düşer, sonraki harfler için "Hiçbir hücrede değilsiniz" yazar.
+- **Erken basılan tuşlar saklanır** (`grid/typing.ts`). Yazma parçası ya da satır yoldaysa harfler, Tab ve Enter sırayla tutulur, hücrede ya da durum satırında görünür ve hücre açılınca yeniden yapılır. İlk hücreden sonra en çok 20 hücre sıraya girer; fazlası alınmaz, bu o anda söylenir ve sıradakiler bitince kişi hiçbir hücrede değildir. Yinelenemeyen tuş (ok, Delete, kısayol, okunmamış metinde Backspace) bekleyeni bırakır.
+- **"Hücreye git"** odağı hemen tabloya geçirir, "Hücreye gidiliyor" yazar ve kişiyi hiçbir hücrede bırakmaz. O arada yazılan alınmaz, söylenir ve gidiş bırakılır; başka yere basmak da bırakır. Aranan satır gelen listede yoksa bu da söylenir.
 - **Sayfa ancak komşusuyla kabul edilir** (`steady-pages.ts`, §4). Kaç satırın listeden düştüğü son sayfadan öğrenilir; sona atlanınca yeniden sayılır, liste bu yüzden uzamaz.
 - **Odak:** "Tamam" ve tablonun üstündeki düğmeler hücreye geri verir. Yeniden kurulan tabloda kişi tablonun içindedir ama hücrede değildir (`use-return.ts`): ilk hücreye konsaydı yazmaya süren kişi oranın numarasını değiştirirdi. Başkasının oturumu gelince odak onu söyleyen iletidedir.
 
+**İkinci denetimden sonra** (24 Aralık 2026). §1'deki değişmez kural kuruldu; yukarıdaki iki madde ona göre yazıldı. Ayrıca:
+
+- **Yüklenen satıra farenin basışı yeter,** bırakılması beklenmez: satır o arada gelirse yeniden çizilir ve tarayıcı tıklamayı bildirmez. Açık kutudaki metin her tıklamadaki gibi önce yazılır.
+- **Ayrılırken sorulur:** bekleyen ya da bırakılmış ve hâlâ söylenen metin varsa bağlantıyla ayrılmada pencere, sekmeyi kapatmada tarayıcı sorar (`looseRef`, `modules/WriteScreen.tsx`). Çıkış düğmesi bu metni sormaz.
+- **Tablo yeniden kurulunca** eskisinde bekleyen metin yenisinde söylenir. Yeni tabloda yazma hakkı hiç kalmamışsa "Bu tabloya artık yazamazsınız" yazar.
+- **"Yeniden dene"** odağı tablodan almaz, harfler beklemeyi sürdürür.
+- **Sütun başlığındayken** yazılan harf alınmaz ve söylenir.
+
 Düzeltmeden sonra ölçüm (üç koşu, dört kat yavaş işlemcide, %95): harf 38 ile 42 ms, sonraki hücre 68 ile 74 ms; sınır 200.
 
-Testler: `writing-holds.test.tsx`, `typing.test.ts`, `steady-fill.test.ts`, `modules/table-writing-late.test.tsx`; tarayıcıda `e2e/tests/cell-writing-slow.spec.ts`.
+Testler: `writing-holds.test.tsx`, `writing-random.test.tsx`, `typing.test.ts`, `steady-pages.test.ts`, `steady-fill.test.ts`, `modules/table-writing-late.test.tsx`; tarayıcıda `e2e/tests/cell-writing-slow.spec.ts`.
 
 **Kuyruğa eklenenler** (6-3b-2'nin dosyaları): `unsavedIn()`, `watch()`, `signedInAgain()`, `seen().unsettled`; `too_many_dependents` için kendi cümlesi; `renewed()` ve `newRows` cevabında `hasMore`. Denetimin iki satırlık düzeltmesi: biten depo, sonradan açılanın sekme deposundaki kopyasını silmez.
 

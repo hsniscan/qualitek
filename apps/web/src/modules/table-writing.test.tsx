@@ -234,6 +234,50 @@ describe('a cell of a table', () => {
     expect(page()).not.toContain(NO_CELL)
   })
 
+  it('nor does it bring back whoever has gone elsewhere while it was on its way', async () => {
+    const api = await open()
+    await click(cell(1))
+    const held = gate()
+    api.routes.set(VIEW, held.handler)
+    api.routes.set(ROWS, rows({}, 'second'))
+    api.routes.set(COUNT, ok({ count: 1, stamp: 'second' }))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await flush()
+    expect(grid()).toBeNull()
+    act(() => {
+      button(tr.sign_out).focus()
+    })
+    await held.release(ok(view({ stamp: 'second' })))
+    await flush()
+    expect(grid()).not.toBeNull()
+    expect(document.activeElement).toBe(button(tr.sign_out))
+  })
+
+  it('in a table that is only read from then on, whoever was writing is told', async () => {
+    const api = await open()
+    await click(cell(1))
+    press('8')
+    const only = [column('lift_no', 'Asansör no', { frozen: true }), column('floors', 'Kat sayısı')]
+    api.routes.set(VIEW, ok(view({ stamp: 'second', columns: only })))
+    api.routes.set(ROWS, rows({}, 'second'))
+    api.routes.set(COUNT, ok({ count: 1, stamp: 'second' }))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await flush()
+    await flush()
+    expect(page()).toContain(tr.grid_read_only)
+    press('9')
+    expect(page()).toContain(tr.grid_read_only)
+    // Its text is kept, as that of any cell that was closed over them.
+    await act(() => new Promise((done) => setTimeout(done, 1600)))
+    expect(getContainer().querySelector('.unsaved-strip')?.textContent).toContain('1 hücre')
+    press('ArrowDown')
+    expect(page()).not.toContain(tr.grid_read_only)
+  })
+
   it('what somebody else has changed is not said any more once the rights are others', async () => {
     const api = await open({
       [UPDATE]: ok({

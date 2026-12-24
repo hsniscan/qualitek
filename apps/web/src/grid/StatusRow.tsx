@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react'
+import type { MouseEvent, ReactElement, ReactNode } from 'react'
 import type { Locale, MessageKey } from '../messages.ts'
 import { ChevronLeftIcon, ChevronRightIcon } from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
@@ -28,6 +28,11 @@ export interface StatusRowProps {
   readonly writes?: GridWrites | undefined
   /** What there is to say of what was written. */
   readonly writing?: ReactNode
+}
+
+/** Rows are asked for again, and what is typed goes on waiting for them: the person stays in the table. */
+export const keepFocus = (event: MouseEvent): void => {
+  event.preventDefault()
 }
 
 function countText({ t, locale }: CellContext, { counted, total, stale }: RowsSeen): string {
@@ -122,7 +127,7 @@ export function StatusRow(props: StatusRowProps): ReactElement {
       {seen.failed !== false && now?.isMissing === false ? (
         <div className="grid-further" role="alert">
           {t(failureKey(seen))}
-          <button type="button" className="button-quiet" onClick={onRetry}>
+          <button type="button" className="button-quiet" onMouseDown={keepFocus} onClick={onRetry}>
             {t('retry')}
           </button>
         </div>

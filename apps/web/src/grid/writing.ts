@@ -4,7 +4,7 @@ import type { CellContext } from './cell-value.ts'
 import type { GridLayout } from './layout.ts'
 import type { RowStore } from './row-store.ts'
 import type { GridColumn, GridRow } from './types.ts'
-import type { EditWay, Typing } from './typing.ts'
+import { isTyped, typingText, type EditWay, type Typing } from './typing.ts'
 
 // What the table knows of writing (decision 0024, sections 1 and 4): only how it looks and where a key
 // leads. What reads a text, keeps it and sends it comes after the table itself (write/kit.ts), so that
@@ -63,13 +63,36 @@ export interface OpenTipProps extends CellTipProps {
 }
 
 /** Why nothing happened: said under the table until the person goes on. */
-export type Hint = Exclude<CellUse, 'open'> | 'required' | 'cut' | 'one_cell'
+export type Hint = Exclude<CellUse, 'open'> | 'required' | 'one_cell'
+
+/** Typed while its cell was still on its way: into that one, and on from there. */
+export interface TypedEarly {
+  readonly text: string
+  /** Where it began. */
+  readonly column: GridColumn
+}
+/** Null: nothing was typed. */
+export function typedInto(
+  columns: readonly GridColumn[],
+  path: string | null,
+  typing: Typing,
+): TypedEarly | null {
+  const column = columns.find((one) => one.path === path)
+  return column === undefined || !isTyped(typing)
+    ? null
+    : { text: typingText(typing).replace(/^[\s↵⇥]+|[\s↵⇥]+$/gu, ''), column }
+}
+/** It waited for its cell, and was let go of. */
+export interface Lost extends TypedEarly {
+  /** The cell is there, and this person may not write in it. */
+  readonly isClosed: boolean
+}
 
 /**
- * Said also before what writing takes is there: a text that no cell was open for, a key that came too early, or
- * one on no cell at all.
+ * Said also before what writing takes is there, until the person chooses another cell: what was typed and is in
+ * no cell, a key that came too early, one on no cell at all; that no more is kept, or taken at all.
  */
-export type Early = { readonly lost: string } | 'not_ready' | 'no_cell'
+export type Early = Lost | 'not_ready' | 'no_cell' | 'full' | 'no_right'
 
 export interface WriteStatusProps {
   readonly writes: GridWrites

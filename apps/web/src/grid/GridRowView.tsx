@@ -197,7 +197,11 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
       // The headings are the first row.
       aria-rowindex={row + 2}
       data-row={row}
-      className={['grid-row', ...(over?.isGone === true ? ['is-gone'] : [])].join(' ')}
+      className={[
+        'grid-row',
+        ...(over?.isGone === true ? ['is-gone'] : []),
+        ...(record === undefined ? ['is-coming'] : []),
+      ].join(' ')}
       style={{ top: rowTop(row, rowHeight), width: frozenWidth + scrollWidth }}
     >
       {record === undefined ? (

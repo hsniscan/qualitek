@@ -1,4 +1,5 @@
 import {
+  type RefObject,
   useCallback,
   useLayoutEffect,
   useState,
@@ -10,12 +11,24 @@ import type { ColumnRequest, GridNow } from './Grid.tsx'
 import { HEADING } from './keys.ts'
 import type { GridLayout } from './layout.ts'
 import type { RowStore } from './row-store.ts'
+import { labelText } from '../ui/show.ts'
+import type { GridColumn } from './types.ts'
 import { NOTHING_TYPED } from './typing.ts'
-import type { Early, GridWrites, Hint, ProblemListProps } from './writing.ts'
+import {
+  typedInto,
+  type Early,
+  type GridWrites,
+  type Hint,
+  type Lost,
+  type ProblemListProps,
+  type TypedEarly,
+} from './writing.ts'
 
 export interface WritingOptions {
   readonly writes: GridWrites | undefined
   readonly context: CellContext
+  /** Of the table, also those that are hidden. */
+  readonly columns: readonly GridColumn[]
   readonly layout: GridLayout
   readonly store: RowStore
   readonly now: GridNow | null
@@ -25,11 +38,13 @@ export interface WritingOptions {
   readonly onRequest: (request: ColumnRequest) => void
   /** Finds a record by its number; null: this table has no search. */
   readonly onFind: ((key: string) => void) | null
+  /** As in GridPanelProps. */
+  readonly looseRef: RefObject<TypedEarly | null> | undefined
 }
 
 export interface WritingAround {
   readonly onHint: (hint: Hint, move: number) => void
-  readonly onEarly: (early: Early, move: number) => void
+  readonly onEarly: (early: Early | null) => void
   /** Over the lower part of the table. */
   readonly list: ReactElement | null
   /** In the line under the table. */
@@ -42,7 +57,12 @@ const NOTHING = (): null => null
 interface Aim {
   readonly record: string
   readonly path: string
+  /** The list it was not in. */
+  readonly list: number
 }
+/** With what is said here itself. */
+type Said = Early | 'not_found'
+const isLost = (said: Said): said is Lost => typeof said === 'object'
 
 /** What stands around the table while somebody writes in it (decision 0024, section 4). */
 export function useWriting(options: WritingOptions): WritingAround {
@@ -51,15 +71,15 @@ export function useWriting(options: WritingOptions): WritingAround {
   const [hint, setHint] = useState<{ readonly hint: Hint; readonly move: number } | null>(null)
   const [isListOpen, setIsListOpen] = useState(false)
   const [aim, setAim] = useState<Aim | null>(null)
-  const [early, setEarly] = useState<{ readonly early: Early; readonly move: number } | null>(null)
+  const [said, setSaid] = useState<readonly Said[]>([])
   const seen = store.seen()
 
   const onHint = useCallback((next: Hint, move: number) => {
     setHint({ hint: next, move })
   }, [])
 
-  const onEarly = useCallback((next: Early, move: number) => {
-    setEarly({ early: next, move })
+  const say = useCallback((next: Said | null) => {
+    setSaid((last) => (next === null ? [] : [...last.filter((one) => one !== next), next]))
   }, [])
 
   // Whoever presses anything meanwhile has gone on: what comes late must not take them away from there.
@@ -86,17 +106,21 @@ export function useWriting(options: WritingOptions): WritingAround {
     const { path } = aim
     setAim(null)
     onRequest({ path, row, edit: { ...NOTHING_TYPED, mode: 'fix', run: path } })
+  } else if (aim !== null && !seen.stale && seen.readAt !== null && seen.list !== aim.list) {
+    setAim(null)
+    say('not_found')
   }
 
   const { active } = now ?? { active: null }
-  // Until the person types again, or goes on from where they went.
-  const isTold =
-    early !== null &&
-    (early.early === 'no_cell'
-      ? active === null
-      : active?.edit == null && (active?.move ?? 0) <= early.move + 1)
-  const said = isTold ? <EarlyText t={context.t} early={early.early} /> : null
-  if (writes === undefined) return { onHint, onEarly, list: null, status: said }
+  useLoose(options, said, say)
+  const told = (
+    <>
+      {aim === null ? null : <span role="status">{context.t('grid_going')}</span>}
+      <EarlyText {...{ context, said }} isOpen={active?.edit != null} />
+    </>
+  )
+  const onEarly: WritingAround['onEarly'] = say
+  if (writes === undefined) return { onHint, onEarly, list: null, status: told }
 
   const placed = active === null ? undefined : layout.columns[active.column]
   const column = placed?.parts.length === 1 ? placed.parts[0] : undefined
@@ -108,7 +132,9 @@ export function useWriting(options: WritingOptions): WritingAround {
   const onGoTo: ProblemListProps['onGoTo'] = ({ record, key, path }) => {
     onShow(path)
     if (seen.placeOf(record) === null) onFind?.(key)
-    setAim({ record, path })
+    setAim({ record, path, list: seen.list })
+    // At once, so that no letter goes to the button that was pressed.
+    onRequest({ path, isLater: true })
   }
   const { WriteStatus, ProblemList } = writes
   return {
@@ -122,7 +148,7 @@ export function useWriting(options: WritingOptions): WritingAround {
     ) : null,
     status: (
       <>
-        {said}
+        {told}
         <WriteStatus
           {...{ writes, context, isListOpen }}
           active={at}
@@ -135,15 +161,65 @@ export function useWriting(options: WritingOptions): WritingAround {
   }
 }
 
-function earlyText(t: CellContext['t'], early: Early): string {
-  if (early === 'no_cell') return t('grid_no_cell')
-  return early === 'not_ready' ? t('grid_not_ready') : t('grid_typed_lost', { text: early.lost })
+/** Keeps what waits for its cell, or was let go of and is still said, within reach of who asks before leaving. */
+function useLoose(
+  { looseRef, columns, writes, now }: WritingOptions,
+  said: readonly Said[],
+  say: (next: Said) => void,
+): void {
+  // A table that is drawn anew says what was let go of with the one before.
+  useLayoutEffect(() => {
+    const typed = looseRef?.current ?? null
+    if (typed !== null) say({ ...typed, isClosed: false })
+  }, [looseRef, say])
+
+  const { edit = null, path = null, record } = now?.active ?? {}
+  const isWaiting = edit !== null && (record === undefined || writes === undefined)
+  useLayoutEffect(() => {
+    if (looseRef === undefined) return
+    const waits = isWaiting ? typedInto(columns, path, edit) : null
+    looseRef.current = waits ?? said.findLast(isLost) ?? null
+  }, [looseRef, columns, isWaiting, path, edit, said])
 }
 
-function EarlyText({ t, early }: { t: CellContext['t']; early: Early }): ReactElement {
+const SAID = {
+  not_ready: 'grid_not_ready',
+  no_cell: 'grid_no_cell',
+  full: 'grid_typed_full',
+  no_right: 'grid_read_only',
+  not_found: 'grid_not_found',
+} as const
+
+/** What was typed and is in no cell, and why. */
+export function lostText(
+  { t, locale }: Pick<CellContext, 't' | 'locale'>,
+  { text, column, isClosed }: Lost,
+): string {
+  const name = labelText(column.name, locale, column.path)
+  return t(isClosed ? 'grid_typed_closed' : 'grid_typed_lost', { text, column: name })
+}
+
+/** Stays until they choose another cell: whoever types on does not look down here. */
+function EarlyText({
+  context,
+  said,
+  isOpen,
+}: {
+  readonly context: CellContext
+  readonly said: readonly Said[]
+  readonly isOpen: boolean
+}): ReactElement | null {
+  const texts = [
+    ...said.filter(isLost).map((one) => lostText(context, one)),
+    ...said.flatMap((one) =>
+      // It is ready by now.
+      isLost(one) || (one === 'not_ready' && isOpen) ? [] : [context.t(SAID[one])],
+    ),
+  ]
+  if (texts.length === 0) return null
   return (
     <span role="alert" className="grid-lost">
-      {earlyText(t, early)}
+      {texts.join(' ')}
     </span>
   )
 }

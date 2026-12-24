@@ -13,6 +13,8 @@ import type { CellContext } from '../grid/cell-value.ts'
 import { cleared, FilterBar } from '../grid/filters/FilterBar.tsx'
 import { isNarrowed, nextSort } from '../grid/filters/query.ts'
 import { GridPanel } from '../grid/GridPanel.tsx'
+import type { WasInRef } from '../grid/use-return.ts'
+import type { TypedEarly } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { ClockIcon } from '../ui/icons.tsx'
 import { LoadError, Placeholder } from '../ui/parts.tsx'
@@ -54,7 +56,8 @@ const NO_ANSWER = { code: 'network_error', fields: [], retryAfterSeconds: null }
 export function TableScreen(props: TableScreenProps): ReactElement {
   const { t, clients, projectId, viewId, description, person, onRights, onOtherPerson } = props
   const { desk } = clients
-  const wasInRef = useRef(false)
+  const wasInRef = useRef<'reading' | 'writing' | null>(null)
+  const looseRef = useRef<TypedEarly | null>(null)
   const { isOver, isUnknown } = useSyncExternalStore(desk.subscribe, desk.seen)
   const [tap] = useState(createRowTap)
   const onOther = useCallback(() => {
@@ -81,7 +84,7 @@ export function TableScreen(props: TableScreenProps): ReactElement {
       <LoadError t={t} error={loaded.error} onRetry={retry} />
     )
   }
-  return <ReadyTable {...props} {...{ loaded, tap, wasInRef }} about={description} />
+  return <ReadyTable {...props} {...{ loaded, tap, wasInRef, looseRef }} about={description} />
 }
 
 interface ReadyTableProps extends TableScreenProps {
@@ -89,12 +92,14 @@ interface ReadyTableProps extends TableScreenProps {
   readonly loaded: Extract<LoadedTable, { readonly kind: 'ready' }>
   readonly tap: RowTap
   /** The person was in the table when it was taken away to be read anew. */
-  readonly wasInRef: RefObject<boolean>
+  readonly wasInRef: WasInRef
+  /** What was typed in it and is in no cell; also of the one before. */
+  readonly looseRef: RefObject<TypedEarly | null>
 }
 
 function ReadyTable(props: ReadyTableProps): ReactElement {
   const { t, locale, clients, projectId, person, about, loaded, onOtherPerson } = props
-  const { timeZone, tap, wasInRef, onSignInAgain } = props
+  const { timeZone, tap, wasInRef, looseRef, onSignInAgain } = props
   const { view, reader } = loaded
   const { query, place, isLost, onQuery, onPlace } = useKeptQuery(person, view)
   const source = useMemo(() => reader.source(query), [reader, query])
@@ -142,7 +147,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       ) : null}
       <GridPanel
         {...{ t, locale, view, source, about, added, place, onPlace }}
-        {...{ ...kept, wasInRef }}
+        {...{ ...kept, wasInRef, looseRef }}
         writes={writes ?? undefined}
         isWriteComing={writing.isComing}
         onFind={onFind}
@@ -166,7 +171,9 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   )
   // The same element with and without: what is typed in the table must not begin anew.
   return (
-    <WriteScreen {...{ locale, kit, writes, onSignInAgain, onOtherPerson }}>{table}</WriteScreen>
+    <WriteScreen {...{ t, locale, kit, writes, looseRef, onSignInAgain, onOtherPerson }}>
+      {table}
+    </WriteScreen>
   )
 }
 

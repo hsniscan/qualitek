@@ -29,13 +29,14 @@ import { columnAside } from './keys.ts'
 import { LaterNote } from './LaterNote.tsx'
 import { foldedGroups, layoutOf } from './layout.ts'
 import { createRowStore } from './row-store.ts'
-import { StatusRow } from './StatusRow.tsx'
+import { keepFocus, StatusRow } from './StatusRow.tsx'
 import type { GridView, RowSource } from './types.ts'
+import type { WasInRef } from './use-return.ts'
 import { useKeptPlace, type GridPlace } from './use-kept-place.ts'
 import { useRowHeight } from './use-row-height.ts'
 import { useRoom, viewportOf } from './use-viewport.ts'
 import { useWriting } from './use-writing.tsx'
-import type { GridWrites } from './writing.ts'
+import type { GridWrites, TypedEarly } from './writing.ts'
 
 export interface GridPanelProps {
   readonly t: Translate
@@ -73,7 +74,9 @@ export interface GridPanelProps {
   /** What it takes is on its way. */
   readonly isWriteComing?: boolean
   /** As in GridProps. */
-  readonly wasInRef?: RefObject<boolean>
+  readonly wasInRef?: WasInRef
+  /** What was typed here and is in no cell, for whoever lets the person go from here. */
+  readonly looseRef?: RefObject<TypedEarly | null>
   /** Shows the record with this number, whatever the filters are; null: there is no search. */
   readonly onFind?: ((key: string) => void) | null
 }
@@ -154,7 +157,8 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     if (next !== arrangement) arrange(next)
   }
   const writing = useWriting({
-    ...{ writes, context, layout, store, now, onShow, onFind },
+    ...{ writes, context, columns: view.columns, layout, store, now, onShow, onFind },
+    looseRef: props.looseRef,
     onRequest: setRequest,
   })
   const onChoose = (path: string): void => {
@@ -215,7 +219,12 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         {seen.failed !== false && now?.isMissing !== false ? (
           <div role="alert" className="grid-message">
             <p>{t(seen.failed === 'busy' ? 'grid_busy' : 'grid_failed')}</p>
-            <button type="button" className="button-secondary" onClick={store.retry}>
+            <button
+              type="button"
+              className="button-secondary"
+              onMouseDown={keepFocus}
+              onClick={store.retry}
+            >
               {t('retry')}
             </button>
           </div>

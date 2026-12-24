@@ -7,12 +7,18 @@ import type { EditStart } from './writing.ts'
 
 // The cell the person stands on. It belongs to a record, not to a place: rows come in between and
 // change places, and what is typed must never land in another record (decision 0021, section 1).
+// Whoever has lost their cell stands in none until they choose one: nothing that arrives later puts
+// them back, for by then they may have typed on (decision 0024, section 1).
 
 interface Held {
+  /** False: they are on no cell any more, and this is only where an arrow leads on from. */
+  readonly isOn: boolean
   /** Where it stood last; a heading is over the first row. */
   readonly row: number
   /** Null for a heading, and for a row that is still on its way. */
   readonly record: GridRow | null
+  /** The reading of the list in which it was chosen: a row on its way is a place in that one alone. */
+  readonly list: number
   readonly column: string
   /** Goes up with every move somebody makes, not when the list changes under it. */
   readonly move: number
@@ -20,8 +26,6 @@ interface Held {
   readonly first: boolean
   /** It is open, or is to be once its row has arrived. */
   readonly edit: EditStart | null
-  /** Of a row that was on its way: the reading of the list it is a place in; null: the record is known. */
-  readonly list: number | null
 }
 
 export interface ActiveCell extends Cell {
@@ -32,16 +36,20 @@ export interface ActiveCell extends Cell {
   readonly edit: EditStart | null
   /** The column somebody went to: of several that are drawn as one, that one. */
   readonly path: string
-  /** Somebody went to a place in the list, and the list was read anew before its row was there. */
-  readonly isOther: boolean
 }
 
 export interface ActiveCells {
   readonly active: ActiveCell | null
-  /** The record is no longer in its place, nor in any other that was read: where it was. */
+  /** They stand on no cell any more: where they did. */
   readonly gone: Cell | null
+  /** Also of a cell that they have just lost. */
+  readonly edit: EditStart | null
+  /** The column they stand in, or stood in. */
+  readonly path: string | null
   /** With `edit` the cell is opened there. */
   readonly goTo: (row: number, column: string, first: boolean, edit?: EditStart | null) => void
+  /** From now on they are on no cell. With `edit`: unless they have gone on from that one. */
+  readonly leave: (edit?: EditStart) => void
   /** Opens the cell they stand on, or closes it. */
   readonly setEdit: (change: (edit: EditStart | null) => EditStart | null) => void
 }
@@ -59,6 +67,18 @@ export function columnPlace(
   return Math.max(near, 0)
 }
 
+/** Where their row stands now; null: it is no longer there. */
+function rowNow({ row, record, list }: Held, seen: RowsSeen): number | null {
+  if (row === HEADING) return row
+  const place = record === null ? null : seen.placeOf(record.id)
+  if (place !== null) return place
+  if (record === null && list !== seen.list) return null
+  // Its page was let go: it is where it was. Somebody else in that place, or an end before it, means that it
+  // has left.
+  const isPastEnd = !seen.stale && seen.counted !== null && row >= seen.total
+  return isPastEnd || (record !== null && seen.rowAt(row) !== undefined) ? null : row
+}
+
 export function useActiveCell(
   layout: GridLayout,
   all: readonly GridColumn[],
@@ -66,41 +86,20 @@ export function useActiveCell(
 ): ActiveCells {
   const [held, setHeld] = useState<Held | null>(null)
 
-  // With nothing typed for it a place is one in the list there is now.
-  if (held !== null && held.edit === null && held.list !== null && held.list !== seen.list) {
-    setHeld({ ...held, list: seen.list })
-  }
-  // The row somebody moved to has arrived: from now on it is that record.
-  if (held !== null && held.record === null && held.row !== HEADING && !seen.stale) {
-    const arrived = seen.rowAt(held.row)
-    const list = held.edit === null || held.list === seen.list ? null : held.list
-    if (arrived !== undefined) setHeld({ ...held, record: arrived, list })
-  }
-
   const found = useMemo((): Pick<ActiveCells, 'active' | 'gone'> => {
     if (held === null) return { active: null, gone: null }
-    const { record, move, first, edit } = held
-    const isOther = held.list !== null && held.list !== seen.list
-    const said = { move, first, edit, path: held.column, isOther }
+    const { move, first, edit } = held
     const column = columnPlace(layout, all, held.column)
-    if (record === null)
-      return { active: { row: held.row, column, record: undefined, ...said }, gone: null }
-    const place = seen.placeOf(record.id)
-    if (place !== null) {
-      const now = seen.rowAt(place) ?? record
-      return { active: { row: place, column, record: now, ...said }, gone: null }
-    }
-    // Its page was let go: it is where it was. Somebody else in that place, or an end before it,
-    // means that it has left.
-    const isPastEnd = !seen.stale && seen.counted !== null && held.row >= seen.total
-    if (isPastEnd || seen.rowAt(held.row) !== undefined) {
-      return { active: null, gone: { row: held.row, column } }
-    }
-    return { active: { row: held.row, column, record, ...said }, gone: null }
+    const row = held.isOn ? rowNow(held, seen) : null
+    if (row === null) return { active: null, gone: { row: held.row, column } }
+    // The row somebody moved to may have arrived just now: from then on it is that record.
+    const record = row === HEADING ? undefined : (seen.rowAt(row) ?? held.record ?? undefined)
+    return { active: { row, column, record, move, first, edit, path: held.column }, gone: null }
   }, [held, layout, all, seen])
 
-  // Remembered, so that it is still known once the page is let go.
+  // Remembered, so that it is still known once the page is let go; and that they have lost it.
   const { active } = found
+  if (held !== null && active === null && held.isOn) setHeld({ ...held, isOn: false })
   if (
     held !== null &&
     active?.record !== undefined &&
@@ -113,14 +112,20 @@ export function useActiveCell(
     (row: number, column: string, first: boolean, edit: EditStart | null = null) => {
       setHeld((last) => {
         // Along its own row the record stays known, also when its page was let go long ago.
-        const same = last?.row === row ? last.record : null
+        const same = last?.isOn === true && last.row === row ? last.record : null
         const record = row === HEADING ? null : (seen.rowAt(row) ?? same)
-        const list = record === null && row !== HEADING ? seen.list : null
-        return { row, column, record, first, edit, list, move: (last?.move ?? 0) + 1 }
+        const move = (last?.move ?? 0) + 1
+        return { isOn: true, row, record, list: seen.list, column, move, first, edit }
       })
     },
     [seen],
   )
+  const leave: ActiveCells['leave'] = useCallback((edit) => {
+    setHeld((last) => {
+      if (last === null || (edit !== undefined && last.edit !== edit)) return last
+      return { ...last, isOn: false, edit: null }
+    })
+  }, [])
   const setEdit: ActiveCells['setEdit'] = useCallback((change) => {
     setHeld((last) => {
       if (last === null) return last
@@ -128,5 +133,5 @@ export function useActiveCell(
       return last.edit === edit ? last : { ...last, edit }
     })
   }, [])
-  return { ...found, goTo, setEdit }
+  return { ...found, edit: held?.edit ?? null, path: held?.column ?? null, goTo, leave, setEdit }
 }

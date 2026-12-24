@@ -84,9 +84,7 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
     else element?.setSelectionRange(element.value.length, element.value.length)
     // What was typed before it was there, and went on from here.
     if (isNew && start.onward !== null) {
-      const { way, next } = start.onward
-      if (way === null) onHint('cut')
-      else end(way, undefined, next)
+      end(start.onward.way, undefined, start.onward.next)
     }
     return () => {
       const { selectionStart, selectionEnd } = element ?? {}

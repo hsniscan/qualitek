@@ -98,6 +98,8 @@ export interface FakeRows extends RowSource {
   readonly counts: () => number
   /** Answers everything that is waiting, until nothing is. */
   readonly answer: () => Promise<void>
+  /** Answers the one that has waited longest; those it leads to go on waiting. */
+  readonly answerOne: () => Promise<void>
   /** How many list requests wait for an answer now. */
   readonly waiting: () => number
 }
@@ -108,6 +110,10 @@ export interface FakeRowsOptions {
   readonly at?: (row: number) => GridRow
   readonly rows?: (offset: number, limit: number) => RowPage | null
   readonly count?: () => number | null
+  /** How long it is by now, when that changes; `total` is then only the first of it. */
+  readonly length?: () => number
+  /** True: a question is not answered. */
+  readonly isDown?: () => boolean
 }
 
 const settle = async (): Promise<void> => {
@@ -115,15 +121,16 @@ const settle = async (): Promise<void> => {
 }
 
 /** Rows whose answers wait until the test lets them through. */
-export function fakeRows({ total, at = tree, rows, count }: FakeRowsOptions): FakeRows {
+export function fakeRows(options: FakeRowsOptions): FakeRows {
+  const { at = tree, rows, count, isDown, length: long = () => options.total } = options
   const asked: number[] = []
   const held: (() => void)[] = []
   let counts = 0
   const pageAt = (offset: number, limit: number): RowPage => {
-    const length = Math.max(0, Math.min(limit, total - offset))
+    const length = Math.max(0, Math.min(limit, long() - offset))
     return {
       rows: Array.from({ length }, (_, i) => at(offset + i)),
-      hasMore: offset + length < total,
+      hasMore: offset + length < long(),
     }
   }
   return {
@@ -134,13 +141,18 @@ export function fakeRows({ total, at = tree, rows, count }: FakeRowsOptions): Fa
       asked.push(offset)
       return new Promise((resolve) => {
         held.push(() => {
-          resolve(rows === undefined ? pageAt(offset, limit) : rows(offset, limit))
+          if (isDown?.() === true) resolve(null)
+          else resolve(rows === undefined ? pageAt(offset, limit) : rows(offset, limit))
         })
       })
     },
     count: () => {
       counts += 1
-      return Promise.resolve(count === undefined ? total : count())
+      return Promise.resolve(count === undefined ? long() : count())
+    },
+    answerOne: async () => {
+      held.shift()?.()
+      await settle()
     },
     answer: async () => {
       await settle()

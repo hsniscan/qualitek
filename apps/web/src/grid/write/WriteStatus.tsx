@@ -33,7 +33,6 @@ function hintText(hint: Hint, { t, locale }: CellContext): string {
     case 'later':
       return t('grid_later_text')
     case 'not_yet':
-    case 'cut':
     case 'one_cell':
       return cellsText(locale, hint)
     case 'locked':

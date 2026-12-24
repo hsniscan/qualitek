@@ -23,7 +23,7 @@ import { useActiveCell, type ActiveCell, type ActiveCells } from './use-active-c
 import { useEditing } from './use-editing.ts'
 import { useGridInput } from './use-grid-input.ts'
 import { useKeptFocus } from './use-kept-focus.ts'
-import { useReturn } from './use-return.ts'
+import { useReturn, type WasInRef } from './use-return.ts'
 import { useInSight, viewportOf, type InSight, type Room } from './use-viewport.ts'
 import type { Early, EditStart, GridWrites, Hint } from './writing.ts'
 
@@ -47,6 +47,8 @@ export interface ColumnRequest {
   readonly row?: number
   /** The cell is opened there. */
   readonly edit?: EditStart
+  /** Its row is still looked for: into the table, and on none of its cells yet. */
+  readonly isLater?: true
 }
 
 export interface GridProps {
@@ -72,9 +74,9 @@ export interface GridProps {
   /** What it takes is on its way. */
   readonly isWriteComing?: boolean | undefined
   /** Kept by whoever draws the table anew: the person was in it when it was taken away. */
-  readonly wasInRef?: RefObject<boolean> | undefined
+  readonly wasInRef?: WasInRef | undefined
   readonly onHint?: ((hint: Hint, move: number) => void) | undefined
-  readonly onEarly?: ((early: Early, move: number) => void) | undefined
+  readonly onEarly?: ((early: Early | null) => void) | undefined
 }
 
 const NEVER = (): (() => void) => () => undefined
@@ -100,19 +102,20 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
   useReading(store, inSight, shown, scrollerRef)
 
   const editing = useEditing({
-    ...{ writes, isComing, cells, layout, seen, total, onHint, onEarly },
+    ...{ writes, isComing, cells, columns, layout, seen, total, onHint, onEarly },
   })
   const focus = useKeptFocus(cellKey(cells, layout, editing.start !== null))
   const { gridRef, cellRef, focused } = focus
   useTelling(props.onNow, { inSight, active, focused, seen, total })
   useScrollToMove(active, layout, rowHeight, scrollerRef)
-  const isLed = useReturn({
-    ...{ wasInRef: props.wasInRef, gridRef },
-    onBack: () => {
-      if (marksLocked) onEarly?.('no_cell', 0)
+  const { isLed, lead } = useReturn({
+    ...{ wasInRef: props.wasInRef, gridRef, canWrite: marksLocked },
+    onBack: (was) => {
+      if (marksLocked) onEarly?.('no_cell')
+      else if (was === 'writing') onEarly?.('no_right')
     },
   })
-  const input = useGridInput({ ...props, cells, inSight, total, focus, editing, isLed })
+  const input = useGridInput({ ...props, cells, inSight, total, focus, editing, isLed, lead })
 
   // Empty lines say that something is coming; a white page would say that there is nothing.
   const isUnread = total === 0 && seen.counted === null && seen.failed === false

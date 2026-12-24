@@ -1,14 +1,15 @@
-import { useLayoutEffect, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { cellUse, columnUse, type CellUse } from './cell-use.ts'
 import { HEADING, letterOf } from './keys.ts'
 import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
 import type { GridColumn, GridRow } from './types.ts'
 import {
+  hasLetters,
+  isFull,
   isTyped,
   NOTHING_TYPED,
   strokeOf,
-  typingText,
   withoutLast,
   withStroke,
   type EditWay,
@@ -22,6 +23,8 @@ import {
   type EditStart,
   type GridWrites,
   type Hint,
+  typedInto,
+  type TypedEarly,
 } from './writing.ts'
 
 export interface EditingOptions {
@@ -30,12 +33,14 @@ export interface EditingOptions {
   /** What it takes is on its way: what is typed is kept until it is there. */
   readonly isComing: boolean
   readonly cells: ActiveCells
+  readonly columns: readonly GridColumn[]
   readonly layout: GridLayout
   readonly seen: RowsSeen
   readonly total: number
   /** Nothing happened, and this is why. */
   readonly onHint: ((hint: Hint, move: number) => void) | undefined
-  readonly onEarly: ((early: Early, move: number) => void) | undefined
+  /** Null: they have chosen another cell. */
+  readonly onEarly: ((early: Early | null) => void) | undefined
 }
 
 export interface Editing {
@@ -44,12 +49,12 @@ export interface Editing {
   /** Its column; one of several where they are drawn as one. */
   readonly part: GridColumn | null
   /** Typed into it already, though it cannot be opened yet. */
-  readonly waits: string | null
+  readonly waits: TypedEarly | null
   /** `typing`: what was typed after it, for the cell it leads to. */
   readonly end: (way: EditWay | null, typing?: Typing) => void
   readonly open: (mode: EditMode, typed?: string | null) => void
   readonly hint: (hint: Hint) => void
-  /** The person goes elsewhere: what waits to be opened is not opened behind their back. */
+  /** The person goes elsewhere: what waits to be opened is let go of, and that is said. */
   readonly abandon: () => void
   /** A key on a cell that is not open; true: it was one of these. */
   readonly onKey: (event: KeyboardEvent) => boolean
@@ -62,13 +67,15 @@ const ONE_COLUMN = { left: -1, right: 1, before: -1, next: 1 } as const
  * What opens a cell, what closes it, and where a person goes from there (decision 0024, section 1). An edit is
  * one object, held with the record and the column it is of (use-active-cell.ts); the text in its box is kept
  * under it by whoever writes. The elements on the page may come and go: only what is said here ends it.
+ *
+ * What is typed after a cell was chosen goes whole to the cells it is for. Where it is let go of, or an open cell
+ * is closed and the person has not done it, they stand on no cell from then on: the rest goes nowhere either.
  */
 export function useEditing(options: EditingOptions): Editing {
-  const { writes, isComing, cells, layout, seen, total, onHint, onEarly } = options
-  const { active, goTo, setEdit } = cells
+  const { writes, isComing, cells, columns, layout, seen, total, onHint, onEarly } = options
+  const { active, edit, goTo, leave, setEdit } = cells
   const placed = active === null ? undefined : layout.columns[active.column]
   const record = active?.row === HEADING ? undefined : active?.record
-  const edit = active?.edit ?? null
   const move = active?.move ?? 0
 
   /** Of a row that is still on its way as far as its column can say. */
@@ -83,35 +90,41 @@ export function useEditing(options: EditingOptions): Editing {
   const part = placed?.parts.find(({ path }) => path === active?.path)
   const partUse =
     part === undefined || isGone(record) ? 'locked' : columnUse(asWritten(record), part)
-  const isOther = active?.isOther === true
-  const start = isReady && !isOther && partUse === 'open' ? edit : null
-  const waits = edit !== null && start === null && !isReady && isTyped(edit) ? edit : null
+  const start = isReady && partUse === 'open' ? edit : null
+  const isWaiting = active !== null && !isReady && (writes !== undefined || isComing)
+  const waiting = isWaiting ? edit : null
 
-  // The box may be drawn anew without an end of it: only here is it known that the edit is over.
+  const waits = waiting === null ? null : typedInto(columns, cells.path, waiting)
+  const tellLost = (typing: Typing, path: string | null, isClosed = false): void => {
+    if (!isTyped(typing)) return
+    const typed = hasLetters(typing) ? typedInto(columns, path, typing) : null
+    onEarly?.(typed === null ? 'not_ready' : { ...typed, isClosed })
+  }
+
+  // The box may be drawn anew without an end of it: only here is it known that the edit is over. What was in it
+  // is listed; the person who has not left it themselves is on no cell now.
+  const opened = useRef<EditStart | null>(null)
   useLayoutEffect(() => {
     if (writes === undefined || start === null) return undefined
+    opened.current = start
     return () => {
       writes.leave(start)
-      setEdit((last) => (last === start ? null : last))
+      leave(start)
     }
-  }, [writes, start, setEdit])
+  }, [writes, start, leave])
 
   // One that waited, and will not be opened.
-  const isLost =
-    edit !== null && start === null && (isReady || isOther || (writes === undefined && !isComing))
+  const isLost = edit !== null && start === null && waiting === null
   useLayoutEffect(() => {
     if (!isLost) return
-    if (isTyped(edit)) {
-      const isRefused = isReady && !isOther && edit.onward === null
-      if (isRefused && partUse !== 'open') onHint?.(partUse, move)
-      else onEarly?.({ lost: typingText(edit) }, move)
-    }
-    setEdit((last) => (last === edit ? null : last))
-  }, [isLost, edit, isReady, isOther, partUse, move, onHint, onEarly, setEdit])
+    if (opened.current !== edit) tellLost(edit, cells.path, isReady)
+    leave(edit)
+  })
 
   const use = usedFor(record, placed)
   const open = (mode: EditMode, typed: string | null = null): void => {
-    if (active === null || active.row === HEADING) return
+    // What was typed for it already is not to be typed again.
+    if (active === null || active.row === HEADING || waits !== null) return
     const path = placed?.parts.at(-1)?.path
     if (use !== 'open' || path === undefined) {
       if (use !== 'open') onHint?.(use, move)
@@ -121,18 +134,27 @@ export function useEditing(options: EditingOptions): Editing {
   }
 
   const abandon = (): void => {
-    if (waits !== null) onEarly?.({ lost: typingText(waits) }, move)
-    if (edit !== null && start === null) setEdit(() => null)
+    if (waiting === null) return
+    tellLost(waiting, cells.path)
+    if (waits !== null) leave()
+    else setEdit(() => null)
   }
 
   /** On to another cell, with what was typed for it already. */
   const goOn = (row: number, path: string, isOpen: boolean, run: string, typing: Typing): void => {
-    goTo(row, path, false, isOpen ? { ...typing, mode: 'type', run } : null)
-    if (!isOpen && isTyped(typing)) onEarly?.({ lost: typingText(typing) }, move + 1)
+    const isTaken = isOpen && typing.isEnd !== true
+    goTo(row, path, false, isTaken ? { ...typing, mode: 'type', run } : null)
+    if (!isTaken) letGo(typing, path, !isOpen)
+  }
+  /** There is no cell for what was typed after this one. */
+  const letGo = (typing: Typing, path: string, isClosed = false): void => {
+    if (!isTyped(typing) && typing.isEnd !== true) return
+    tellLost(typing, path, isClosed)
+    leave()
   }
   const stay = (typing: Typing): void => {
     setEdit(() => null)
-    if (isTyped(typing)) onEarly?.({ lost: typingText(typing) }, move)
+    letGo(typing, edit?.run ?? '')
   }
 
   const end: Editing['end'] = (way, typing = NOTHING_TYPED) => {
@@ -167,25 +189,32 @@ export function useEditing(options: EditingOptions): Editing {
     const at = isAside ? column + ONE_COLUMN[way] : column
     const path = (layout.columns[at] ?? placed)?.parts.at(-1)?.path
     const to = isAside ? row : row + (way === 'down' ? 1 : -1)
-    if (path !== undefined) goTo(Math.min(Math.max(to, 0), total - 1), path, false)
+    if (path === undefined) return
+    onEarly?.(null)
+    goTo(Math.min(Math.max(to, 0), total - 1), path, false)
   }
 
   /** The cell is to be opened and cannot be yet: what is typed meanwhile is for it, and for those after it. */
-  const onWaiting = (event: KeyboardEvent, waiting: EditStart): boolean => {
+  const onWaiting = (event: KeyboardEvent, typing: EditStart): boolean => {
     const stroke = strokeOf(event, event.getModifierState('AltGraph'))
     if (stroke === null) return false
     if (stroke === 'escape') {
-      setEdit((last) => {
-        const kept = last === null ? null : withoutLast(last)
-        return last === null || kept === null ? null : { ...last, ...kept }
-      })
+      const kept = withoutLast(typing)
+      setEdit(() => (kept === null ? null : { ...typing, ...kept }))
       return true
     }
     // Nothing was typed yet: the key does what it does on any cell.
-    if (stroke === 'other' && !isTyped(waiting)) return false
-    setEdit((last) =>
-      last === null ? null : { ...last, ...withStroke(last, stroke, last.mode === 'fix') },
-    )
+    if (stroke === 'other' && !isTyped(typing)) return false
+    const next = isFull(typing) ? typing : withStroke(typing, stroke, typing.mode === 'fix')
+    if (next === null) {
+      // It would lead elsewhere in the text, or to another cell: nobody can say what comes of it.
+      tellLost(typing, cells.path)
+      if (!isTyped(typing)) onEarly?.('not_ready')
+      leave()
+      return stroke === 'backspace'
+    }
+    if (isFull(next)) onEarly?.('full')
+    setEdit(() => ({ ...typing, ...next }))
     return true
   }
 
@@ -193,14 +222,15 @@ export function useEditing(options: EditingOptions): Editing {
     const column = placed?.parts[0]
     if (writes === undefined && !isComing) return false
     const letter = letterOf(event, event.getModifierState('AltGraph'))
-    if (active === null && letter !== null && letter !== ' ') {
-      // The record has gone from the list, or the table is another one: no cell takes it, and that is said.
-      onEarly?.('no_cell', 0)
+    const isNowhere = active === null || active.row === HEADING
+    if (letter !== null && isNowhere && (letter !== ' ' || cells.gone !== null)) {
+      // They have lost their cell, or are in a heading: nothing takes it, and that is said.
+      onEarly?.('no_cell')
       return true
     }
     if (active === null || active.row === HEADING || column === undefined) return false
     if (start !== null) return false
-    if (edit !== null && !isReady) return onWaiting(event, edit)
+    if (waiting !== null) return onWaiting(event, waiting)
     const { key } = event
     if (letter !== null && letter !== ' ') {
       open('type', letter)
@@ -221,7 +251,7 @@ export function useEditing(options: EditingOptions): Editing {
       case 'Delete':
       case 'Backspace':
         if (use !== 'open') onHint?.(use, move)
-        else if (!isReady) onEarly?.('not_ready', move)
+        else if (!isReady) onEarly?.('not_ready')
         else if (writes.empty(record, column) === 'required') onHint?.('required', move)
         return true
       case 'Escape':
@@ -231,9 +261,8 @@ export function useEditing(options: EditingOptions): Editing {
     }
   }
   return {
-    ...{ start, end, open, abandon, onKey },
+    ...{ start, waits, end, open, abandon, onKey },
     part: start === null ? null : (part ?? null),
-    waits: waits === null ? null : typingText(waits),
     hint: (hint) => {
       onHint?.(hint, move)
     },

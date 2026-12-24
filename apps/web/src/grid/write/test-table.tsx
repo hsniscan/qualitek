@@ -72,6 +72,10 @@ export interface Woods {
   readonly list: (total: number, at: (row: number) => number) => Promise<void>
   /** What was asked for since is answered. */
   readonly answerRows: () => Promise<void>
+  /** Only the question that has waited longest is. */
+  readonly answerOne: () => Promise<void>
+  /** As `list`, but its rows are still on their way. */
+  readonly listLater: (total: number, at: (row: number) => number) => void
   /** What writing takes has arrived; `null`: it could not be loaded. */
   readonly kitComes: (kit?: null) => void
   /** The same list is read again, by nobody's wish. */
@@ -88,6 +92,10 @@ export interface WoodsOptions extends OpenOptions {
   readonly values?: (n: number) => GridRow['values']
   /** What writing takes is still on its way when the table is there. */
   readonly kitLater?: true
+  /** How long the first list is by now. */
+  readonly length?: () => number
+  /** True: no rows can be read. */
+  readonly isDown?: () => boolean
 }
 
 let open: Woods | null = null
@@ -159,8 +167,13 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   tap.attach(writes)
   /** Which tree stands in a row; a tree may be planted above the others. */
   let order = (row: number): number => row
-  let rows = fakeRows({ total, at: (row) => at(order(row)) })
-  const source = { ...rows, writes: tap }
+  let rows = fakeRows({
+    total,
+    at: (row) => at(order(row)),
+    length: () => options.length?.() ?? total,
+    isDown: () => options.isDown?.() === true,
+  })
+  let source = { ...rows, writes: tap }
   const woods: Woods = {
     ...{ writes, stores, sent, clock },
     insertAbove: (n) => {
@@ -170,12 +183,17 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     kitComes: (kit) => {
       grid.show(source, { writes: kit === null ? undefined : writes, isWriteComing: false })
     },
-    list: async (length, next) => {
+    listLater: (length, next) => {
       rows = fakeRows({ total: length, at: (row) => at(next(row)) })
-      grid.show({ ...rows, writes: tap })
+      source = { ...rows, writes: tap }
+      grid.show(source)
+    },
+    list: async (length, next) => {
+      woods.listLater(length, next)
       await act(() => rows.answer())
     },
     answerRows: () => act(() => rows.answer()),
+    answerOne: () => act(() => rows.answerOne()),
     renew: async () => {
       act(() => {
         document.dispatchEvent(new Event('visibilitychange'))

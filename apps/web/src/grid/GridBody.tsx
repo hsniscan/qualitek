@@ -63,7 +63,7 @@ export function GridBody(props: GridBodyProps): ReactElement {
             marksLocked={marksLocked}
             over={record === undefined ? null : (writes?.over(record) ?? null)}
             editing={isActive && editing.start !== null ? editing : null}
-            waits={isActive ? editing.waits : null}
+            waits={isActive ? (editing.waits?.text ?? null) : null}
             active={isActive ? active.column : null}
             cellRef={isActive ? cellRef : undefined}
           />
