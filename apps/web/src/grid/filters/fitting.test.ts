@@ -37,13 +37,22 @@ describe('the look of the row', () => {
     expect([at(1_100), at(0)]).toEqual(['whole', 'whole'])
   })
 
-  it('gives way to stay one row with one long name, down to the narrowest window of its kind', () => {
-    // What the row has in a window of 1280, 1024 and 701 pixels.
-    expect([836, 580, 549].map((width) => at(width))).toEqual(['tight', 'tight', 'tight'])
+  it('gives way to stay one row with one long name', () => {
+    // What "Sütuna git" and "Sütunlar" leave the filters in a window of 1440, 1280 and 800 pixels.
+    expect([888, 728, 540].map((width) => at(width))).toEqual(['tight', 'tight', 'tight'])
   })
 
   it('goes on in another row where not even that is enough', () => {
-    expect(at(456)).toBe('wrapped')
-    expect(at(549, { buttons: [...parts.buttons, long] })).toBe('wrapped')
+    // 1024, 900 and 701 pixels; without a long name each of them is one row.
+    const narrow = [472, 348, 441]
+    expect(narrow.map((width) => at(width))).toEqual(['wrapped', 'wrapped', 'wrapped'])
+    const empty = { buttons: ['Hazır süzgeçler', 'Diğer süzgeçler'], canClear: false }
+    expect(narrow.map((width) => at(width, empty))).toEqual(['tight', 'tight', 'tight'])
+  })
+
+  it('has room for a long name in the row that the filters have to themselves', () => {
+    const row = { ...parts, hasSearch: false }
+    const alone = [700, 576, 669].map((width) => rowLook(row, { width, taken: 170 }))
+    expect(alone).toEqual(['tight', 'tight', 'tight'])
   })
 })

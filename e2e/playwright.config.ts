@@ -24,6 +24,9 @@ export default defineConfig<object, InstallationOptions>({
   use: {
     // The Chrome that is already on the computer; Playwright downloads no browser.
     channel: 'chrome',
+    // `locale` is what pages are told. In which order a date box takes day and month is the language of
+    // the browser itself: the switch says it on Windows, the variable on Linux.
+    launchOptions: { args: ['--lang=tr'], env: { ...process.env, LANGUAGE: 'tr' } },
     locale: 'tr-TR',
     timezoneId: 'Europe/Istanbul',
     actionTimeout: 10_000,

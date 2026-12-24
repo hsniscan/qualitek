@@ -21,17 +21,18 @@
   margin-bottom: var(--space-3);
 }
 
+.grid-ends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
 .grid-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-left: auto;
-}
-
-/* It is pushed to the end already. */
-.grid-columns + .grid-actions {
-  margin-left: 0;
 }
 
 .grid-actions > p {
@@ -532,7 +533,6 @@
 
 .grid-jump {
   position: relative;
-  margin-left: auto;
 }
 
 .grid-jump .popover {
