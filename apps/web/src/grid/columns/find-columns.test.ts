@@ -1,20 +1,12 @@
 import { expect, it } from 'vitest'
-import { TREE_COLUMNS } from '../test/grid-fixtures.ts'
-import { jumpList } from './jump-list.ts'
+import { TREE_COLUMNS } from '../../test/grid-fixtures.ts'
+import { findColumns } from './find-columns.ts'
 
 const found = (search: string): readonly string[] =>
-  jumpList(TREE_COLUMNS, search, 'tr').flatMap(({ columns }) => columns.map(({ path }) => path))
+  findColumns(TREE_COLUMNS, search, 'tr').map(({ path }) => path)
 
-it('lists every column under its group, in the order of the table', () => {
+it('without a word there is nothing to leave out', () => {
   expect(found('')).toEqual(TREE_COLUMNS.map(({ path }) => path))
-  expect(jumpList(TREE_COLUMNS, '', 'tr').map(({ name }) => name)).toEqual([
-    null,
-    'Budama',
-    'Sulama',
-    'Alt',
-    'Üst',
-    null,
-  ])
 })
 
 it.each([

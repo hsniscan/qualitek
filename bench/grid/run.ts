@@ -224,7 +224,7 @@ async function checks(): Promise<void> {
   await page.keyboard.press('Control+g')
   await page.keyboard.type('paut son')
   const over = await page.evaluate(
-    `(() => { const { left, top, width, height } = document.querySelector('.grid-jump input').getBoundingClientRect(); return document.elementFromPoint(left + width / 2, top + height / 2) === document.activeElement })()`,
+    `(() => { const { left, top, width, height } = document.querySelector('.columns-search input').getBoundingClientRect(); return document.elementFromPoint(left + width / 2, top + height / 2) === document.activeElement })()`,
   )
   check('the list of columns lies over the table', over)
   await page.keyboard.press('Enter')
@@ -232,7 +232,7 @@ async function checks(): Promise<void> {
   const aim = await page.evaluate(
     `[document.querySelector('[role=columnheader][aria-colindex="' + document.activeElement.getAttribute('aria-colindex') + '"]')?.getAttribute('aria-label'), document.activeElement.closest('.grid-row')?.dataset.row]`,
   )
-  check('"Sütuna git" with the keyboard', String(aim) === 'PAUT, Sonuç,2', String(aim))
+  check('to a column with the keyboard', String(aim) === 'PAUT, Sonuç,2', String(aim))
   await page.keyboard.press('Tab')
   check(
     'Tab leads out of the table',
@@ -324,14 +324,14 @@ async function checks(): Promise<void> {
         JSON.stringify(under),
       )
     }
-    await low.locator('.grid-jump button').first().click()
+    await low.locator('.grid-columns button').first().click()
     await frames(low)
     const list = await low.evaluate(
-      `(() => { const list = document.querySelector('.grid-jump .popover-list'); return { height: list.clientHeight, all: list.scrollHeight, bottom: Math.round(document.querySelector('.grid-jump .popover').getBoundingClientRect().bottom) } })()`,
+      `(() => { const list = document.querySelector('.filter-panel-body'); return { height: list.clientHeight, all: list.scrollHeight, bottom: Math.round(document.querySelector('.filter-panel').getBoundingClientRect().bottom) } })()`,
     )
     check(
       `390×${height}: the list of columns scrolls in itself`,
-      list.height <= 420 && list.all > list.height && (height < 640 || list.bottom <= height),
+      list.all > list.height && list.bottom <= height,
       JSON.stringify(list),
     )
     await low.context().close()

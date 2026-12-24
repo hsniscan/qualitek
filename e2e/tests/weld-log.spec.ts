@@ -78,10 +78,11 @@ test('each person finds the welds that are theirs to see, and as many as are cou
   })
 
   await test.step('a column is found by its group, and says why it is empty', async () => {
-    await button(page, 'Sütuna git').click()
+    await button(page, 'Sütunlar').click()
     await page.keyboard.type('rt result')
-    const found = page.getByRole('option')
-    await expect(found).toHaveText(['RT (Radiography), Result'])
+    const found = page.getByRole('dialog', { name: 'Sütunlar' }).getByRole('listitem')
+    await expect(found).toHaveCount(1)
+    await expect(found).toContainText('RT (Radiography), Result')
     await page.keyboard.press('Enter')
     const cell = table(page).locator(':focus')
     await expect(cell).toBeInViewport()

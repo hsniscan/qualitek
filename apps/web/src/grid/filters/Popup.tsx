@@ -17,6 +17,8 @@ export interface PopupProps {
   readonly button: ReactNode
   /** What the box is called; the button says more, such as what the filter is set to. */
   readonly name: string
+  /** The keys that open it as well. */
+  readonly shortcut?: string
   readonly open: boolean
   readonly onOpen: (open: boolean) => void
   /** Drawn only while it is open; the focus goes to the first thing in it that takes one. */
@@ -31,7 +33,7 @@ const FOCUSABLE = 'input, select, button, [tabindex="0"]'
  * whether it is open).
  */
 export function Popup(props: PopupProps): ReactElement {
-  const { className = '', buttonClass, button, name, open, onOpen, children } = props
+  const { className = '', buttonClass, button, name, shortcut, open, onOpen, children } = props
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -99,6 +101,7 @@ export function Popup(props: PopupProps): ReactElement {
         className={buttonClass}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-keyshortcuts={shortcut}
         aria-controls={open ? boxId : undefined}
         onClick={() => {
           onOpen(!open)

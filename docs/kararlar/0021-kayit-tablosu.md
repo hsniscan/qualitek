@@ -125,7 +125,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 
 **Bir gruba gitmek.** 90 sütunda aranan yere kaydırarak gitmek yorar. Üç yol vardır:
 
-1. **"Sütuna git"** düğmesi ve tabloda Ctrl+G: yazarak arayan liste, gruplar başlık, sütunlar altında ("rt" yazınca RT ve altındaki yedi sütun). Seçilen sütun dondurulmuş bölümün yanına gelir ve etkin hücre oraya geçer.
+1. **"Sütunlar"** düğmesindeki arama ve tabloda Ctrl+G (24 Aralık 2026'ya kadar ayrı bir "Sütuna git" düğmesiydi; "Tek düğme" notu, 6-2): yazarak arayan liste, gruplar başlık, sütunlar altında ("rt" yazınca RT ve altındaki yedi sütun). Seçilen sütun dondurulmuş bölümün yanına gelir ve etkin hücre oraya geçer.
 2. **Alt+PageDown ve Alt+PageUp:** bir ekran sağa ve sola (Excel'deki gibi).
 3. Durum satırında **"14–22 / 86 sütun"** ve iki ok düğmesi: aynı hareket, fareyle.
 
@@ -161,7 +161,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 
 ### 3. Süzgeç, arama, sıralama, sayı
 
-**Araç çubuğu** tek satırdır (`docs/07`): solda "Numarayla ara", hazır süzgeçler, görünümün `filters` listesi; sağda "Sütuna git" ve "Sütunlar". Sığmayan süzgeç "Diğer süzgeçler"e girer (`docs/07`, bulgu 13 kapanır); dolu olan süzgeç her zaman dışarıda kalır.
+**Araç çubuğu** tek satırdır (`docs/07`): solda "Numarayla ara", hazır süzgeçler, görünümün `filters` listesi; sağda "Sütunlar" (24 Aralık 2026'ya kadar yanında "Sütuna git" de vardı). Sığmayan süzgeç "Diğer süzgeçler"e girer (`docs/07`, bulgu 13 kapanır); dolu olan süzgeç her zaman dışarıda kalır.
 
 - **Arama** yalnız kaydın numarasında ve eski numarasındadır (karar 0019 `search`); kutunun adı bunu söyler. Eski numarayla bulunan satırda "eski: W07" yazar. 300 ms durunca istenir.
 - **Süzgeç kutusu** tipe göredir: seçim ve taraf için aranabilir işaret listesi, bağ için `options` rotasıyla arama, tarih ve sayı için iki uç, metin için "içinde geçen", evet/hayır; hepsinde "Boş olanlar". Süzgeçler "ve" ile birleşir.
@@ -291,7 +291,7 @@ Ekran karar vermez (kural 6). Üç şey hazır gelir.
 | Oklar | Bir hücre |
 | Home, End / Ctrl ile | Satırın başı, sonu / tablonun ilk ve son hücresi |
 | PageUp, PageDown / Alt ile | Bir ekran aşağı, yukarı / sağa, sola |
-| Ctrl+G | Sütuna git |
+| Ctrl+G | Sütuna git ("Sütunlar" açılır, imleç aramadadır) |
 | Enter | Bağlı kaydı açar (İş 7 gelince); 6-3'te düzenler |
 | Esc | Düzenlemeden, kutudan çıkar |
 | Tab | Gezerken tablodan çıkar; **hücre düzenlenirken** kaydedip sağa geçer |
@@ -442,7 +442,7 @@ Kare süresi sürekli tümleştirmede sınanmaz (makineye bağlıdır); orada ö
 
 1. "Deneme" projesinde "Weld log"a basın. Satırlar bir saniye dolmadan gelmeli, altta "5.000 kayıt" yazmalı.
 2. Sağa kaydırın. İzometri, spool ve kaynak no yerinde kalmalı; "Kök", "Kapak", "RT" adları altındaki sütunlar bitene kadar görünmeli.
-3. "Sütuna git"e basın, "rt" yazın, seçin: RT sütunları hemen gelmeli. RT adının yanındaki düğmeyle öteki RT sütunlarını açıp kapatın.
+3. "Sütunlar"a basın, "rt" yazın, birinin adına basın: RT sütunları hemen gelmeli. RT adının yanındaki düğmeyle öteki RT sütunlarını açıp kapatın.
 4. Aşağı kaydırın, sonra çubuğu tutup ortaya ve en alta çekin. Satırlar dolmalı, ekran donmamalı.
 5. RT "Sonuç" başlığındaki saat simgesine basın: neden boş olduğu yazmalı.
 6. "NDT" bölümünde "NDT kuralları"nı açın: üstünde kuralların henüz uygulanmadığı yazmalı.
@@ -606,7 +606,7 @@ Kod: kutular `apps/web/src/grid/filters/` (sorunun kendisi ve sunucuya giden bi�
 Kararın sustuğu yerde seçilenler:
 
 - Sığmayan süzgecin adına basınca kutusu araç çubuğunda açılır; boş bırakılırsa "Diğer süzgeçler"e döner.
-- Yer daralınca araç çubuğu önce sıkışır (arama kutusu ve düğmeler daralır, uzun ad üç noktayla kesilir, "Süzgeçleri temizle" yerine "Temizle" yazar); sıkışmış hali de sığmazsa süzgeçler ikinci satıra geçer; arama kutusu, "Sütuna git" ve "Sütunlar" ilk satırda kalır. Uzun adlı tek firma ve hazır süzgeç doluyken 800, 1280 ve 1440 pikselde tek, 701, 900 ve 1024 pikselde iki satırdır; süzgeç boşken hepsinde tek satırdır. Dolu süzgeç hep dışarıda kaldığı için dar pencerede (900 pikselde hazır süzgecin yanında üç, 1024 pikselde dört dolu süzgeç) süzgeçler bir satıra daha taşar; 1280 pikselde üç dolu süzgeç ikinci satıra geçer.
+- Yer daralınca araç çubuğu önce sıkışır (arama kutusu ve düğmeler daralır, uzun ad üç noktayla kesilir, "Süzgeçleri temizle" yerine "Temizle" yazar); sıkışmış hali de sığmazsa süzgeçler ikinci satıra geçer; arama kutusu ve sağdaki düğmeler ilk satırda kalır. Tek "Sütunlar" ve "Excel'den yapıştır" düğmeleriyle (24 Aralık 2026) süzgeç boşken yalnız 900 pikselde iki, 701, 800, 1024, 1280 ve 1440 pikselde tek satırdır; uzun adlı tek firma seçiliyken 1280 ve 1440 pikselde tek, 701 ile 1024 arasında iki satırdır. Dolu süzgeç hep dışarıda kaldığı için dar pencerede (900 pikselde hazır süzgecin yanında üç, 1024 pikselde dört dolu süzgeç) süzgeçler bir satıra daha taşar; 1280 pikselde üç dolu süzgeç ikinci satıra geçer.
 - Süzgeçler 700 pikselin altında tek düğmeye girer.
 - **Yarım tarih** (yılı yazılmakta olan ya da bir bölümü silinen) süzgeç uygulamaz, eldeki süzgeci de düşürmez ve kutudan silinmez; kutudan çıkılınca "Tarihi tam yazın" der. Kutu bütünüyle boşaltılınca süzgeç kalkar. Chrome tarih kutusuna metin yapıştırmaz; yapıştırılanı `readDay` okur.
 - Numarada `1.000` gibi iki türlü okunan sayının iletisi hücre yazımındakiyle aynı sözdür (test karşılaştırır); hücre yazımının dosyası ilk sayfayla yüklenmesin diye içeri alınmaz.
@@ -654,11 +654,19 @@ Kararın sustuğu yerde seçilenler:
 
 - **Sütun genişliği bu parçada yoktur.** §2 onu kişisel düzende sayar, 6-2'nin ölçütü ve senaryosu anmaz. `data` içine `widths` eklemek göç istemez.
 - "n sütun gizli", yanındaki sütun sayısıyla toplanabilen sayıdır: kapalı duran grubun zaten görünmeyen alanlarını saymaz.
-- "Sütuna git" gizli sütunu listelemez.
+- "Sütuna git" gizli sütunu listelemez (tek düğmede listelenir ama ona gidilmez, aşağıda).
 - Arşivlenmiş projede de kaydedilir: projenin hiçbir şeyi değişmez.
 - "Sık satır" iki satırlı (dar) tabloda da sunulmaz; seçim saklı kalır, geniş ekranda geçerlidir.
 - Dondurulmuş sütunu olmayan tabloda son görünen sütun gizlenmez.
 - Sürükleyerek taşıma yoktur. Panelde yukarı ve aşağı oklar aynı düğmenin sonraki satırdakine götürür.
+
+**Tek düğme** (proje sahibinin 24 Aralık 2026 kararı): "Sütuna git" ile "Sütunlar" tek düğmede, "Sütunlar"da birleşti. "Excel'den yapıştır" gelince 1440 piksellik pencerede Area ve Weld date "Diğer süzgeçler"in altına inmişti; şimdi üçü de satırda ve adları kesilmeden durur.
+
+- **Kutu gösterir ve gizler, ad götürür.** İkisi ayrı basıştır ve pencerenin üstünde cümleyle yazar. Ada basınca pencere kapanır, etkin hücre o sütuna geçer. Grubun adı, grubun gizli olmayan ilk sütununa götürür; kapalı grup eskisi gibi açılır.
+- **Gizli sütuna gidilmez:** adı düz yazıdır, yanında "gizli" yazar; önce kutusu işaretlenir. Aramada bulunanların hepsi gizliyse pencere bunu söyler.
+- **Arama** sütunları tek tek, üst başlığıyla listeler. Enter ilk gizli olmayana gider (satırında yazar); aşağı ok adlara iner, ilk addan yukarı ok aramaya döner. Aranırken taşıma okları yoktur: sütunun yanından geçeceği komşuları listede görünmez.
+- Ctrl+G pencereyi açar, imleç aramadadır. Telefonda düğmeyle açılınca imleç aramaya konmaz, klavye listenin yarısını kapatırdı.
+- Yer için: çubuğun sağındaki düğmelerin iç boşluğu süzgeçlerinki kadar oldu (20 yerine 12), arama kutusu 228 yerine 216 piksel.
 
 Bilinen: aynı kişinin iki sekmesi düzeni birbirinden haberdar olmadan yazar, son yazan kazanır; öteki sekme yenilenince görür. Sıralamanın bakılan sütunu gizlenirse sıralama sürer ve başlığı görünmez.
 

@@ -37,12 +37,6 @@ export const gridTr = {
   grid_heading_now: '{column} ({hint})',
 
   grid_paste: 'Excel’den yapıştır',
-
-  grid_jump: 'Sütuna git',
-  grid_jump_label: 'Sütun ara',
-  grid_jump_placeholder: 'Sütunun ya da grubun adı',
-  grid_jump_nothing: 'Bu adla sütun yok.',
-  grid_jump_folded: 'kapalı grupta',
 } as const
 
 export const gridEn: Readonly<Record<keyof typeof gridTr, string>> = {
@@ -81,10 +75,4 @@ export const gridEn: Readonly<Record<keyof typeof gridTr, string>> = {
   grid_heading_now: '{column} ({hint})',
 
   grid_paste: 'Paste from Excel',
-
-  grid_jump: 'Go to column',
-  grid_jump_label: 'Find a column',
-  grid_jump_placeholder: 'Name of the column or its group',
-  grid_jump_nothing: 'There is no column by this name.',
-  grid_jump_folded: 'in a folded group',
 }

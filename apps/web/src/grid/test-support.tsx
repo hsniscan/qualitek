@@ -156,6 +156,14 @@ export function press(key: string, held: KeyboardEventInit = {}): KeyboardEvent 
   return event
 }
 
+/** What a person types into a field, all at once. */
+export function typeIn(field: HTMLInputElement, value: string): void {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
 export function scrollBy({ top, left }: { readonly top?: number; readonly left?: number }): void {
   const scroller = query('.grid-scroller')
   act(() => {
