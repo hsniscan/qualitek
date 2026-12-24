@@ -46,9 +46,9 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 | 8 | `POST /records/:type/:id/update` | `record`, `update` | Bir kaydı günceller | 5-4b |
 | 9 | `POST /records/:type/:id/delete` | `record`, `delete` | Çöpe atar | 5-4b |
 | 10 | `POST /records/:type/:id/restore` | `record`, `delete` | Çöpten getirir | 5-4b |
-| 11 | `GET /records/:type/:id/history` | `record`, `read` | Kaydın geçmişi | 5-5 |
+| 11 | `GET /records/:type/:id/history` | `record`, `read` | Kaydın geçmişi (cevap eki: §8) | 5-5; ek 6-4b |
 | 12 | `GET /operations` | `records`, okuma, `people: true` | İşlem listesi | 5-5 |
-| 13 | `POST /operations/:operationId/revert` | `records`, yazma | İşlemi geri alır | 5-5 |
+| 13 | `POST /operations/:operationId/revert` | `records`, yazma | İşlemi geri alır (cevap eki: §6) | 5-5; ek 6-4a-1 |
 | 14 | `POST /records/:type/assign`, `.../unassign` | `record`, `assign` | Atar, bitirir; tekli ve toplu | 5-6 |
 | 15 | `GET /records/:type/:id/assignments` | `record`, `read` | Kaydın atamaları | 5-6 |
 | 16 | `POST /records/:type/assign-options` | `record`, `read` | Atanabilecek taraflar | 5-6 |
@@ -485,6 +485,8 @@ Denendi: 14 parçalı 6 yükleme, aynı anda toplu yama, izometri adı değişti
 
 `whole: true`: kaydın **hiçbir şeyi** geri alınmadı (atanan iş dahil); `fields` o zaman nedeni gösterir, kalanların listesi değildir. `whole: false`: bu nedenle yalnız `fields` içindekiler kaldı (bir kayıt her neden için ayrı satır alabilir); `fields` boşsa kalan, kayda verilmiş iştir ya da `field_gone` ile tanımda artık olmayan bir alandır. Anlam her kodda aynıdır. Nedenin kişiye kapalı alanı `fields` içinde söylenmez.
 
+**Cevap eki (karar 0029 §7; 6-4a-1 ile gelecek, henüz yazılmadı).** İstek isteğe bağlı `record: { "type", "id", "columns" }` alır; cevap `record` taşır: o kaydın geri almadan sonraki hali, rota 8'in biçiminde, görülmüyorsa ya da silindiyse `null`. Tekrar cevabında ve her şey atlandığında da gelir. Yalnız yazma rotalarının `now` işleviyle okunur; kişinin okuma izni olmayan sütun düşer. Alan verilmezse cevap bugünküdür.
+
 **Sıra**
 
 1. İşlem satırı `for no key update nowait` ile kilitlenir. Yoksa ya da kişi içindeki hiçbir değişikliği görmüyorsa 404. `membership` ve `definition_change` (ve onun geri alınması) `not_revertible`. Geri alınmışsa `already_reverted`.
@@ -606,6 +608,8 @@ Süzme, sıralama ve arama `queryPath` ve `valueQuery` dışında yol açmaz; `R
 Kayıt sayısı aynı ölçütle sayılır. Tanımda olmayan yol kimseye görünmez. `actorId` yerine `actor` döner. Birden çok tür olabildiği için ölçüt katıdır: dar kişiye ad ancak kendisi, kendi tarafı ya da kişi düzeyi varsa verilir; okuduğu **her** türde geniş izni olan kişi herkesi görür. `state`: `open`, `reverted`, `not_revertible`. İmleç son dönen işlemin kimliğidir, atlanan bir işleminki değil: kimlik zamanı söyler. Aynı nedenle `revertsId`, geri alınan işlem kişiye görünmüyorsa boştur; geri alma olduğunu `kind` söyler.
 
 **Geçmiş** (`GET .../history?limit=50&before=<seq>`): kaydın görünen değişiklikleri `seq` sırasıyla yeniden eskiye, işleme göre gruplu (`id` sunucunun saatine bağlıdır, saat geri alınınca sıra bozulur; `before` yine son dönen satırın `id` değeridir, sunucu `seq` değerini ondan bulur): `{ "operationId", "kind", "actor", "at", "changes": [{ "path", "item", "link", "old", "new", "byEngine" }] }`. Süzgeç SQL'dedir, sonradan ayıklanmaz: ayıklansaydı kısa sayfa ya da imleç gizli bir değişikliğin zamanını söylerdi. **Liste ile geçmiş aynı cevabı verir** (`changeFilter`): hedefi görünmeyen bağın satırı da ek alanının satırı da geçmişte hiç çıkmaz. `{ "hidden": true }` ile yer tutsaydı taşeron, karışık rapora rakibin kaynağının ne zaman ve kimin eliyle eklendiğini listeden değil geçmişten okurdu. Tek ayrıklık silinmiş hedeftir: kişi onu silinmeden önce görebilecek durumdaysa satır, anahtarıyla birlikte `{ "deleted": true }` ile kalır; değilse düşer. Bir işlem sayfa sınırında bölünebilir; ekran aynı `operationId` olanları birleştirir. Kaydın "önceki numaraları" tekil okumadadır (`previousKeys`).
+
+**Geçmişin cevap eki (karar 0029 §7; 6-4b ile gelecek, henüz yazılmadı).** Cevap, sayfada geçen her alan için `fields` (`path`, varsa `item` ve `position`; ad, tip, birim, liste) ve `lists` taşır. Bağın ek alanı, tablo hücresi ve serbest satır da adlandırılır. İkisi de yalnız kişiye verilen son sayfadan türetilir: gizli alanın adı söylenmez.
 
 **Sorgu biçimi.** Alan süzgeci düz bir `and` olarak eklenince ikinci aşama iki kişide 0,8 saniyeden 2,7 ve 1,2'den 4,9 saniyeye, birinci aşama ise geçmişin başında büyük işlemler varken **10 ile 20 saniyeye** çıktı: veri tabanı bütün geçmişi baştan okuyup birleştiriyordu. `record_change` okuyan iç sorgu `offset 0` ile bitince eski plan geri geldi (birinci aşama 57 ms). Kural **üç yerde** de geçerlidir: birinci aşama, ikinci aşama, kayıtları sayan alt sorgu:
 
