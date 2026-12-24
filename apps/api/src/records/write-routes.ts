@@ -37,7 +37,7 @@ import {
   validateRestore,
   validateUpdate,
   type OneInput,
-  type RecordInput,
+  type TypedInput,
   type WriteInput,
 } from './write-input.ts'
 import {
@@ -70,10 +70,17 @@ interface Answers {
 /** One request that writes: what its handler was given. */
 interface Work {
   readonly records: RecordWriteFunctions
-  readonly grant: WriteGrant
-  readonly input: WriteInput
+  /** For every type and everything the request does with it. */
+  readonly grants: readonly WriteGrant[]
+  readonly input: WriteInput & { readonly records: readonly TypedInput[] }
   readonly projectId: string
 }
+
+/** A record that does not say its type is of the one in the address. */
+const typed = (type: string, input: WriteInput): Work['input'] => ({
+  ...input,
+  records: input.records.map((record) => ({ type, ...record })),
+})
 
 /** A field the person does not see and that keeps a record back: only the log may name it. */
 export function logUnseen(
@@ -86,12 +93,24 @@ export function logUnseen(
     logger.info('records kept back by fields the person does not see', { ...at, paths })
 }
 
+/** What is said of records of a request, by the type the request gives each. */
+function byType<T extends { readonly id: string }>(
+  asked: readonly TypedInput[],
+  said: readonly T[],
+): ReadonlyMap<string, readonly T[]> {
+  const types = new Map(asked.map(({ id, type }) => [id, type]))
+  return Map.groupBy(
+    said.filter(({ id }) => types.has(id)),
+    ({ id }) => types.get(id) ?? '',
+  )
+}
+
 /** Runs the request; what is about it as a whole is answered here. */
 async function answered(logger: Logger, work: Work, answers: Answers): Promise<ProjectReply> {
-  const { records, grant, input, projectId } = work
+  const { records, grants, input, projectId } = work
   let wrote: Wrote
   try {
-    wrote = await records.write(grant, input)
+    wrote = await records.write(grants, input)
   } catch (error) {
     if (error instanceof IdTakenError) return ID_TAKEN
     throw error
@@ -102,25 +121,29 @@ async function answered(logger: Logger, work: Work, answers: Answers): Promise<P
       logger.error('the time zone of a project is not known here', { projectId })
     return wholeError(wrote.outcome)
   }
-  logUnseen(logger, { projectId, type: grant.type }, wrote.refused)
+  for (const [type, refused] of byType(input.records, wrote.refused))
+    logUnseen(logger, { projectId, type }, refused)
   return answers.written(wrote)
 }
 
-/** The records that have the keys others asked for; asked for the ones the person sees. */
+/** The records that have the keys others asked for, each of the type of who asked; those the person sees. */
 async function holders(
-  records: RecordWriteFunctions,
-  type: string,
+  { records, input }: Work,
   refused: readonly RowRefused[],
 ): Promise<HolderOf> {
-  const ids = [...new Set(refused.flatMap(({ takenBy }) => takenBy ?? []))]
-  const found = new Map((await records.now(type, ids, [])).map((r) => [r.id, r.key]))
+  const found = new Map<string, string | null>()
+  for (const [type, some] of byType(input.records, refused)) {
+    const ids = [...new Set(some.flatMap(({ takenBy }) => takenBy ?? []))]
+    for (const { id, key } of await records.now(type, ids, [])) found.set(id, key)
+  }
   return ({ takenBy }) =>
     takenBy !== null && found.has(takenBy) ? { id: takenBy, key: found.get(takenBy) ?? null } : null
 }
 
 /** What the person needs to go on: the record as it is now, or what keeps it from being deleted. */
 async function about(
-  { records, grant: { type }, input: { columns } }: Work,
+  { records, input: { columns } }: Work,
+  type: string,
   { id, code }: RowRefused,
 ): Promise<{ readonly record: ReadRecord } | LinkedBy | null> {
   if (code === 'record_linked') return records.linkedBy(id)
@@ -130,18 +153,22 @@ async function about(
 }
 
 /** `status`: of the answer to a request that was not sent before. */
-function answerForOne(logger: Logger, work: Work, status: 200 | 201): Promise<ProjectReply> {
-  const { records, input, grant } = work
+function answerForOne(
+  logger: Logger,
+  work: Work & { readonly type: string },
+  status: 200 | 201,
+): Promise<ProjectReply> {
+  const { records, input, type } = work
   const ids = input.records.map(({ id }) => id)
   // of a record the person no longer sees nothing is said, not even that it is there
   const now = async (): Promise<object | null> =>
-    (await records.now(grant.type, ids, input.columns))[0] ?? null
+    (await records.now(type, ids, input.columns))[0] ?? null
   return answered(logger, work, {
     written: async ({ operationId, refused, warnings, notRestored }) => {
       const [wrong] = refused
       if (wrong !== undefined) {
-        const holderOf = await holders(records, grant.type, refused)
-        return rowError(wrong, holderOf, await about(work, wrong))
+        const holderOf = await holders(work, refused)
+        return rowError(wrong, holderOf, await about(work, type, wrong))
       }
       const lost = notRestored.length === 0 ? {} : { notRestored }
       return replyOk({ operationId, record: await now(), warnings, ...lost }, status)
@@ -153,14 +180,27 @@ function answerForOne(logger: Logger, work: Work, status: 200 | 201): Promise<Pr
   })
 }
 
+/** Those of the records of the request that the person sees, in its order. */
+async function nowOf(
+  { records, input }: Work,
+  written: readonly string[],
+): Promise<readonly ReadRecord[]> {
+  const found = new Map<string, ReadRecord>()
+  const said = written.map((id) => ({ id }))
+  for (const [type, some] of byType(input.records, said)) {
+    const ids = some.map(({ id }) => id)
+    for (const record of await records.now(type, ids, input.columns)) found.set(record.id, record)
+  }
+  return input.records.flatMap(({ id }) => found.get(id) ?? [])
+}
+
 function answerForMany(logger: Logger, work: Work): Promise<ProjectReply> {
-  const { records, input, grant } = work
   return answered(logger, work, {
     written: async ({ operationId, written, unchanged, versions, refused, warnings }) => {
-      // true of the type and so of every record
+      // true of the type and so of every record of it; those of another type are not written either
       const closed = refused.find(({ code }) => code === 'type_not_ready')
       if (closed !== undefined) return rowError(closed, () => null)
-      const holderOf = await holders(records, grant.type, refused)
+      const holderOf = await holders(work, refused)
       const withVersion = (ids: readonly string[]): readonly object[] =>
         ids.map((id) => ({ id, version: versions.get(id) }))
       return replyOk({
@@ -172,7 +212,7 @@ function answerForMany(logger: Logger, work: Work): Promise<ProjectReply> {
       })
     },
     replayed: async ({ operationId, written, notWritten }) => {
-      const { rows, writableSets } = withSets(await records.now(grant.type, written, input.columns))
+      const { rows, writableSets } = withSets(await nowOf(work, written))
       return replyOk({
         ...{ operationId, replayed: true, notWritten, warnings: [] },
         ...{ records: rows, writableSets },
@@ -184,17 +224,36 @@ function answerForMany(logger: Logger, work: Work): Promise<ProjectReply> {
 /** The right each thing needs that a request may do with many records. */
 const RIGHT = { create: 'create', update: 'update', delete: 'delete', restore: 'delete' } as const
 
-/** Null: the person has not every right the request needs; nothing of it is written then. */
-function grantFor(
+/** Null: the person has not every right that is needed for what is done with these, all of one type. */
+function grantsFor(
   access: Access,
   type: string,
-  records: readonly RecordInput[],
-): WriteGrant | null {
-  const grants = [...new Set(records.map(({ op }) => RIGHT[op]))].map(
-    (right) => access.record(type, right) as WriteGrant | null,
+  records: readonly TypedInput[],
+): readonly WriteGrant[] | null {
+  const rights = [...new Set(records.map(({ op }) => RIGHT[op]))]
+  const grants = rights.flatMap((right) => (access.record(type, right) as WriteGrant | null) ?? [])
+  return grants.length < rights.length ? null : grants
+}
+
+/**
+ * The rights to everything a request does, or why nothing of it is written. A type that only an item names is not there
+ * for whoever may not do that with it: which types a project has is not found out by naming them.
+ */
+function grantsForAll(
+  access: Access,
+  type: string,
+  records: readonly TypedInput[],
+): readonly WriteGrant[] | ProjectReply {
+  if (access.record(type, 'read') === null) return replyNotFound
+  const { true: own = [], false: others = [] } = Object.groupBy(records, (record) =>
+    record.type === type ? 'true' : 'false',
   )
-  const [first = null] = grants
-  return grants.includes(null) ? null : first
+  const grants = grantsFor(access, type, own)
+  if (grants === null) return replyForbidden
+  const more = [...Map.groupBy(others, (record) => record.type)].map(([other, some]) =>
+    access.record(other, 'read') === null ? null : grantsFor(access, other, some),
+  )
+  return more.includes(null) ? replyNotFound : [...grants, ...more.flatMap((some) => some ?? [])]
 }
 
 export function recordWriteRoutes(
@@ -214,8 +273,10 @@ export function recordWriteRoutes(
     params: typeParams,
     validate: validateCreate,
     atOnce: writes,
-    handler: ({ records, grant, scope: { projectId }, input }) =>
-      answerForOne(logger, { records, grant, input, projectId }, 201),
+    handler: ({ records, grant, scope: { projectId }, input, params: { type } }) => {
+      const work = { records, grants: [grant], input: typed(type, input), type, projectId }
+      return answerForOne(logger, work, 201)
+    },
   })
 
   type Right = 'update' | 'delete'
@@ -233,8 +294,10 @@ export function recordWriteRoutes(
       validate,
       atOnce: writes,
       handler: ({ records, grant, scope: { projectId }, input: { of, ...frame }, params }) => {
-        const input = { ...frame, records: [of(params.id)] }
-        return answerForOne(logger, { records, grant: grant as WriteGrant, input, projectId }, 200)
+        const { type, id } = params
+        const input = typed(type, { ...frame, records: [of(id)] })
+        const work = { records, grants: [grant as WriteGrant], input, type, projectId }
+        return answerForOne(logger, work, 200)
       },
     })
   }
@@ -252,11 +315,11 @@ export function recordWriteRoutes(
     validate: validateBatch,
     atOnce: batches,
     inAll: allBatches,
-    handler: ({ records, access, scope: { projectId }, input, params: { type } }) => {
-      if (access.record(type, 'read') === null) return Promise.resolve(replyNotFound)
-      const grant = grantFor(access, type, input.records)
-      if (grant === null) return Promise.resolve(replyForbidden)
-      return answerForMany(logger, { records, grant, input, projectId })
+    handler: ({ records, access, scope: { projectId }, input: asked, params: { type } }) => {
+      const input = typed(type, asked)
+      const grants = grantsForAll(access, type, input.records)
+      if ('ok' in grants) return Promise.resolve(grants)
+      return answerForMany(logger, { records, grants, input, projectId })
     },
   })
 }

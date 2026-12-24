@@ -160,8 +160,11 @@ Cevap:
 { "requestId": "…", "items": [
   { "op": "create", "id": "…", "values": { … } },
   { "op": "update", "id": "…", "version": 4, "changes": { … } },
-  { "op": "delete", "id": "…", "version": 2 } ] }
+  { "op": "delete", "id": "…", "version": 2 },
+  { "op": "update", "type": "weld", "id": "…", "version": 1, "changes": { … } } ] }
 ```
+
+**Toplu istekte öğenin türü.** `type` isteğe bağlıdır; yazılmazsa öğe adresteki türdendir. Spool ile kaynakları başka izometriye böyle, tek işlemde taşınır (karar 0024 §7). Sınırlar türlerin toplamınadır. Her türün hakkı ayrı sorulur ve biri eksikse isteğin bütünü yazılmaz: adresteki tür için cevap değişmez (okunmuyorsa 404, hak yoksa 403); yalnız öğenin andığı tür, okunmuyorsa da o iş için hak yoksa da hiç olmayan tür gibi 404 `not_found` alır ve hangi öğe olduğu söylenmez. Adresteki tür, ondan hiç öğe olmasa da okunabilmelidir. `columns` her türde kendi alanlarına uygulanır, türde olmayan sütun cevapta yoktur.
 
 Tekli cevap: `{ "operationId", "record": <tekil okumanın cevabı>, "warnings": [] }` (açmada 201, tekrarında 200). Hiçbir değeri değiştirmeyen güncelleme işlem yazmaz, sürümü artırmaz: `{ "operationId": null, "record" }`.
 
@@ -927,7 +930,7 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 - Projede hiç bulunmamış kişinin ya da projede olmayan tarafın kimliği bir alanda duruyorsa (bozuk veri) geniş kişide hücre boştur, ama süzgeç onu dolu sayar: `is_not: null` satırı bulur.
 - `requestId` aynı, kaydı ve işi de aynı (ikisi de değiştirme gibi) ama değerleri farklı ikinci istek ilkinin cevabını alır: işlem, isteğin değerlerini saklamaz. Başka iş ya da başka kayıt ayırt edilir (5-4b'nin notları).
 - **Bağın görünmeyen hedefi.** İstek, kişinin görmediği bir kaydın kimliğini bağ olarak yazarsa ve o kayıt tam o anda siliniyor ya da adı değişiyorsa istek onu bekler, 503 alabilir; olmayan kimlik ise hemen `link_not_found` alır. Kimliği bilen biri kaydın durduğunu böyle anlayabilir. İsteğin kendi yazdığı kayıtlarda bu fark yoktur.
-- **Aynı numarayı isteyen iki satırın sırası.** Önceki satır, kendisi de aynı istekte başkasına yol veren bir kayda bağlı olduğu için düşerse sonraki yine de `key_taken` alabilir; yeniden gönderince yazılır.
+- **Aynı numarayı isteyen iki satırın sırası.** Önceki satır, kendisi de aynı istekte başkasına yol veren bir kayda bağlı olduğu için düşerse sonraki yine de `key_taken` alabilir; yeniden gönderince yazılır. Aynısı iki durumda daha olur: başka yere taşınan kayda bağlanan kayıt `link_mismatch` alır, sonra taşıma da reddedilir; yeni adını alamayan kaydın altına açılan kayıt, o yeni adla hesaplandığı için `key_taken` alır.
 - **Otomatik numara elle yazılmış bir numaraya denk gelirse** (alan sonradan otomatik numaraya çevrilmişse) o türde yeni kayıt açılamaz: numara verilmediği için sayaç ilerlemez, her deneme `key_taken` alır. 1.000 satırlık böyle bir istek 1,4 saniye çalışır, sunucuyu durdurmaz. Sayacın öne alınması İş 8'in ölçütüdür (`docs/05`); alan tipini değiştiren 6b de aynısına bakar.
 - Kişi başına istek sınırı süreç başınadır (karar 0018 ile aynı).
 
@@ -956,7 +959,7 @@ Kod: `libs/engine/src/records/write/`. `look.ts` kilitleri alır ve altlarında 
 
 - **Çöpteki kaydı kim öğrenir.** `record_deleted` yalnız kaydı çöp kutusunda görebilen kişiye söylenir; başkası `not_found` alır. Yoksa silme yetkisi olmayan kişi kaydın silindiğini öğrenirdi.
 - **Sürüm** silmede ve geri getirmede de bir artar: silinmeden önceki hali açık duran ekran, geri gelen kaydın üstüne yazamaz.
-- **Hakların sırası.** Toplu istek, içindeki her işin hakkını ister; biri yoksa bütünü 403 alır (açmadaki gibi). Kayıt başına ret satırdadır.
+- **Hakların sırası.** Toplu istek, içindeki her işin hakkını ister; biri yoksa bütünü 403 alır (açmadaki gibi), eksik olan yalnız bir öğenin andığı türdeyse 404 (§1, "Yazma istekleri"). Kayıt başına ret satırdadır.
 - **Bağlı kayıt.** `record_linked` ayrıntısı (`records`, `hasHidden`) yalnız tekli silmededir. Bağlayan kayıt görünse de bağın alanı kişiye kapalıysa yalnız `hasHidden` olur. Bağ aynı istekte kaldırılıyor olsa bile bağlı kayıt silinmez; yalnız bağlayanın kendisi de siliniyorsa silinir.
 - **Zincir.** Numarası değişen kayda asılı olanlar kilitten önce ve sonra aranır; arada yenisi geldiyse işlem baştan başlar. Asılı kaydın numarası dolu ya da çok uzunsa reddedilen, adı değişendir; asılı kayıttan söz edilmez. Aynı istekte reddedilen bir satır da asılı olabilir: numarası yine de izler.
 - **Bağ uyuşması** yalnız istekte değişen bağda sorulur. Başka kayda taşınan kaydın (spool) altında eski yerde kalan varsa taşınan reddedilir. Bunun için onu gösteren kayıtlar da kilitlenir (`for no key update`): yoksa aynı anda bağını değiştiren biri ikisini ayrı izometride bırakırdı.
@@ -968,7 +971,7 @@ Kod: `libs/engine/src/records/write/`. `look.ts` kilitleri alır ve altlarında 
 - **Görünmeyen kayıt kilitlenmez.** İstekteki kayıtların görünüp görünmediği kilitten önce de sorulur (yazma başına, tür başına bir deyim): kişi görmediği kaydı kilitleyemez, başkasının kilidini beklemez ve `not_found` cevabını olmayan kayıttaki gibi hemen alır. Kilit altındaki soru yerinde durur.
 - **Çok büyük satır** toplama 20.000 değer sayılır: tek başına kendi hatasını alır, yanında başka satır varsa istek `too_large` olur.
 - **Ölçüldü** (geliştirme bilgisayarı, uydurma türler, motor): 1.000 kayda üçer alan 0,2 saniye; 1.000 kaydın numarasının kayması 0,3; 5.000 bağımlının numarası 0,43; 1.000 silme 0,2, geri getirme 0,3. Tek hücre, HTTP, 10.000 kaynaklı projede üç rolle: ortanca 19 ile 24 ms.
-- **Açık soru: spool kaynaklarıyla birlikte taşınamıyor.** Karar 0024 "spool ile kaynakları aynı istekte taşınabilir" der, rota 7'nin adresi ise tek tür taşır. Motor birden çok türü bir istekte yazar ve bu sınanmıştır; eksik olan yalnız isteğin biçimidir.
+- **Spool kaynaklarıyla birlikte taşınır** (5-4c): toplu istekte öğe kendi türünü söyleyebilir (§1, "Yazma istekleri"). Her türün izni yetki katmanından ayrı alınır; izni alınmamış türden satır yazıcıya gitmez.
 
 ## Bulunan çelişki ve boşluklar
 

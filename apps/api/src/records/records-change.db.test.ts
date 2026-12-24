@@ -296,6 +296,137 @@ describe('many records', () => {
   })
 })
 
+describe('records of several types in one request', () => {
+  const batch = (
+    who: Person,
+    type: string,
+    items: readonly RecordItem[],
+    frame: object = {},
+  ): ReturnType<Person['page']['writeRecords']> =>
+    who.page.writeRecords(place.projectId, type, { ...frameOf(who), items, ...frame })
+  const versionOf = async (type: string, id: string): Promise<number> =>
+    dataOf(await builder.page.record(place.projectId, type, id)).version
+  const move = (type: string, id: string, iso: string): RecordItem => ({
+    ...{ op: 'update', type, id, version: 1, changes: { iso: { id: iso } } },
+  })
+
+  it('a spool goes to another drawing with its welds, as one operation, and once', async () => {
+    const [from, to] = [await drawing('ISO-50'), await drawing('ISO-51')]
+    const spool = await there('spool', { company: us, iso: { id: from }, spool_no: 'SP-01' })
+    const more = { spool: { id: spool } }
+    const [a, b] = [await weldOn(from, 'W01', more), await weldOn(from, 'W02', more)]
+    const items = [move('spool', spool, to), move('weld', a, to), move('weld', b, to)]
+    // without one of them it stays, and so do the ones that lean on it
+    const part = dataOf(await batch(builder, 'spool', items.slice(0, 2)))
+    const mismatch = expect.objectContaining({ code: 'link_mismatch' }) as unknown
+    expect(part).toMatchObject({
+      ...{ operationId: null, written: [] },
+      skipped: [spool, a].map((id) => ({
+        ...{ id, code: 'validation_failed', fields: expect.arrayContaining([mismatch]) as unknown },
+      })),
+    })
+
+    const [frame, before] = [frameOf(builder), await count('operation')]
+    const answer = dataOf(await batch(builder, 'spool', items, frame))
+    const { operationId } = answer
+    expect(answer).toMatchObject({
+      written: [spool, a, b].map((id) => ({ id, version: 2 })),
+      ...{ unchanged: [], skipped: [] },
+    })
+    const again = dataOf(await batch(builder, 'spool', items, frame))
+    expect(again).toMatchObject({
+      ...{ operationId, replayed: true, notWritten: [] },
+      records: [
+        { id: spool, version: 2, key: 'ISO-51 / SP-01', can: { delete: true } },
+        {
+          id: a,
+          version: 2,
+          key: 'ISO-51 / SP-01 / W01',
+          values: { spool: { items: [{ id: spool }] } },
+        },
+        { id: b, version: 2, key: 'ISO-51 / SP-01 / W02' },
+      ],
+    })
+    expect(await count('operation')).toBe(before + 1)
+    const history = await query(
+      harness().db,
+      `select distinct o.kind, c.record_id as id from record_change c join operation o on o.id = c.operation_id
+        where o.id = $1`,
+      [operationId],
+    )
+    expect(history).toHaveLength(3)
+    expect(history).toEqual(
+      expect.arrayContaining([spool, a, b].map((id) => ({ kind: 'bulk_edit', id }))),
+    )
+  })
+
+  it('are opened together too, and a number is taken by a record of the type that asks for it', async () => {
+    const [iso, weld, taken] = [randomUUID(), randomUUID(), await drawing('ISO-52')]
+    const values = { company: us, iso: { id: iso }, weld_no: 'W01', weld_type: 'bw' }
+    const drawn = (iso_no: string): object => ({ iso_no, revision: '0', fabrication_company: us })
+    const other = randomUUID()
+    const answer = dataOf(
+      await batch(builder, 'weld', [
+        { op: 'create', id: weld, values },
+        { op: 'create', type: 'isometric', id: iso, values: drawn('ISO-53') },
+        { op: 'create', type: 'isometric', id: other, values: drawn('iso-52') },
+      ]),
+    )
+    expect(answer).toMatchObject({
+      written: [{ id: weld }, { id: iso }],
+      skipped: [{ id: other, code: 'key_taken', record: { id: taken, key: 'ISO-52' } }],
+    })
+    expect(dataOf(await builder.page.record(place.projectId, 'weld', weld)).key).toBe(
+      'ISO-53 / W01',
+    )
+  })
+
+  it('a type the person does not see or may not write is a type nobody knows, and nothing is written', async () => {
+    const iso = await drawing('ISO-54')
+    const weld = await weldOn(iso, 'W01')
+    const spool = await there('spool', { company: us, iso: { id: iso }, spool_no: 'SP-01' })
+    const own = { op: 'update', id: weld, version: 1, changes: { size_inch: 4 } } as const
+    const before = await count('operation')
+    const strange = (id: string, type: string): readonly RecordItem[] => [
+      own,
+      { op: 'update', type, id, version: 1, changes: {} },
+    ]
+    const answers = [
+      // seen and not written; not seen at all; none; the last with a record of a type the person does write
+      await batch(sub, 'weld', strange(spool, 'spool')),
+      await batch(sub, 'weld', strange(randomUUID(), 'task')),
+      await batch(sub, 'weld', strange(randomUUID(), 'no_such_type')),
+      await batch(sub, 'weld', strange(randomUUID(), 'constructor')),
+      // written, and not deleted
+      await batch(sub, 'weld', [own, { op: 'delete', type: 'ncr', id: randomUUID(), version: 1 }]),
+    ]
+    for (const answer of answers) {
+      expect(answer).toEqual(answers[0])
+      expect(refusalOf(answer)).toEqual(['not_found', undefined])
+    }
+    expect([await versionOf('weld', weld), await count('operation')]).toEqual([1, before])
+    // the type of the address answers as it does alone, whether an item repeats it or not
+    const refused = { op: 'delete', id: weld, version: 1 } as const
+    for (const items of [[refused], [{ ...refused, type: 'weld' }]])
+      expect(refusalOf(await batch(sub, 'weld', items))).toEqual(['forbidden', undefined])
+    // and is only looked at when no record is of it
+    const some = await batch(sub, 'spool', [{ ...own, type: 'weld' }])
+    expect(dataOf(some)).toMatchObject({ written: [{ id: weld, version: 2 }] })
+    expect(refusalOf(await batch(sub, 'task', [{ ...own, type: 'weld' }]))[0]).toBe('not_found')
+  })
+
+  it('a record is of the type its item says, or there is none', async () => {
+    const iso = await drawing('ISO-55')
+    const weld = await weldOn(iso, 'W01')
+    const item = { op: 'update', id: weld, version: 1, changes: {} } as const
+    const at = (id: string): Promise<unknown> =>
+      batch(builder, 'weld', [{ ...item, id, type: 'spool' }]).then(dataOf)
+    const none = randomUUID()
+    expect(await at(weld)).toMatchObject({ skipped: [{ id: weld, code: 'not_found' }] })
+    expect(await at(none)).toMatchObject({ skipped: [{ id: none, code: 'not_found' }] })
+  })
+})
+
 describe('a list', () => {
   it('says of each row what this person may do with it, and a write then does just that', async () => {
     const iso = await drawing('ISO-40')

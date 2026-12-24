@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { readLinkedBy, readRecords } from '../../src/index.ts'
 import type { LinkedBy } from '../../src/index.ts'
+import { LIMITS } from '../../src/records/model/limits.ts'
 import type { NewRow, RequestRow } from '../../src/records/write/index.ts'
 import { brokenRules, recordOf } from './write-checks.ts'
 import {
@@ -503,6 +504,24 @@ describe('a record that is renamed', () => {
     expect(await keyOf(box)).toBe('B1')
   })
 
+  it('three deep: one between that keeps its number follows, and so does what hangs on it', async () => {
+    const [box = ''] = await there(row('box', { box_no: 'c' }))
+    const [part = ''] = await there(row('part', { part_no: 'p', box: { id: box } }))
+    const [thing = '', loose = ''] = await there(
+      row('thing', { mark: 'm', box: { id: box }, part: { id: part } }),
+      row('thing', { mark: 'm', part: { id: part } }),
+    )
+    const { refused } = await write([
+      changed('box', box, 1, { box_no: 'a' }),
+      // too long for a key, which is known only when all keys are worked out
+      changed('part', part, 1, { part_no: 'L'.repeat(LIMITS.key) }),
+    ])
+    expect(refused.map(({ id, fields }) => [id, fields[0]?.code])).toEqual([[part, 'key_too_long']])
+    const keys = [await keyOf(part), await keyOf(thing), await keyOf(loose)]
+    expect(keys).toEqual(['a|p', 'a|p|m', '|a|p|m'])
+    expect(await brokenRules(db.owner, at)).toEqual([])
+  })
+
   it('moves only when those that stand on both come along', async () => {
     const [one = '', two = ''] = await there(
       row('box', { box_no: '1' }),
@@ -522,10 +541,11 @@ describe('a record that is renamed', () => {
     expect(await told(changed('thing', thing, 1, { box: { id: two } }))).toEqual([
       'validation_failed part:link_mismatch,box:link_mismatch',
     ])
-    expect((await write([move, changed('thing', thing, 1, { box: { id: two } })])).refused).toEqual(
-      [],
-    )
-    expect(await keyOf(thing)).toBe('2|P|M')
+    const before = await count('operation')
+    const both = await write([move, changed('thing', thing, 1, { box: { id: two } })])
+    expect([both.refused, both.written]).toEqual([[], [part, thing]])
+    expect([await keyOf(thing), await count('operation')]).toEqual(['2|P|M', before + 1])
+    expect(await brokenRules(db.owner, at)).toEqual([])
     // what did not fit from before on does not keep the rest from being written
     await query(
       'update record_link set deleted_at = now(), deleted_by = $2 where from_id = $1',

@@ -13,14 +13,21 @@ import {
   type Wrote,
 } from '@qualitek/engine'
 import type { RecordRouteDeps } from '../projects/project-route.ts'
-import type { WriteInput } from './write-input.ts'
+import type { TypedInput } from './write-input.ts'
 
 /** The right to write some record of a type: of each record the engine asks again, under its lock. */
 export type WriteGrant = RecordGrant<'create'> | RecordGrant<'update'> | RecordGrant<'delete'>
 
+/** What one request does; each record says its type. */
+export interface WriteAsked {
+  readonly requestId: string
+  readonly person: string
+  readonly records: readonly TypedInput[]
+}
+
 export interface RecordWriteFunctions {
-  /** Opens, changes, deletes and brings back records of the type of the grant, in one operation. */
-  readonly write: (grant: WriteGrant, input: WriteInput) => Promise<Wrote>
+  /** Opens, changes, deletes and brings back records of the types of the grants, in one operation. */
+  readonly write: (grants: readonly WriteGrant[], asked: WriteAsked) => Promise<Wrote>
   /**
    * Those of the records the person sees as they are now. `columns`: paths of a view; one that is
    * unknown or closed to the person is left out and never a reason to refuse what was written. Null:
@@ -42,10 +49,12 @@ export const recordWriteFunctions: RecordRouteDeps<RecordWriteFunctions>['record
 ) => {
   const reader = { access, models, userId: scope.userId, at: { projectId: scope.projectId } }
   return {
-    write: ({ type }, { requestId, person, records }) =>
-      writeRecords(tx, recordWriter(scope, { access, models }), {
-        ...{ requestId, person, rows: records.map((record) => ({ type, ...record })) },
-      }),
+    write: (grants, { requestId, person, records: rows }) => {
+      const granted = new Set(grants.map(({ type }) => type))
+      if (rows.some(({ type }) => !granted.has(type)))
+        throw new Error('records: a write of a type nobody asked the right for')
+      return writeRecords(tx, recordWriter(scope, { access, models }), { requestId, person, rows })
+    },
     now: async (type, ids, columns) => {
       const grant = access.record(type, 'read')
       if (grant === null || ids.length === 0) return []

@@ -249,7 +249,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 
 - Kişinin o türü açma yetkisi varsa listenin sonunda "ISO-1013 izometrisini aç" durur. Küçük bir pencere yalnız **zorunlu** alanları sorar (numara dolu gelir; izometride revizyon), kaydeder ve hücre o kayda bağlanır. İmleç kaldığı yere döner. Kaynakçıda düğme "Atölye A'nın 014'ü olarak ekle" der ve geçici numarayla açar; proje numarasını ana firmanın kaynak mühendisi verir (karar 0025).
 - Yetkisi yoksa: "ISO-1013 yok ya da size açık değil." Satır taslak kalır.
-- İzometri **kendi işlemidir**, kaynakla aynı istekte açılmaz: yanlış girilen kaynağı geri alan kişi izometriyi silmek istemez. Toplu rota da tek türlüdür.
+- İzometri **kendi işlemidir**, kaynakla aynı istekte açılmaz: yanlış girilen kaynağı geri alan kişi izometriyi silmek istemez.
 - Spool'da aynısı; izometrisi satırdan dolu gelir. Sormadan açılan kayıt yoktur: "ISO-1013" yerine "ISO-1031" yazan kişi hayalet izometri açardı.
 - Numara, kişinin göremediği bir izometriye aitse açma isteği `key_taken` alır ve yalnız "Bu numara kullanılıyor" yazar.
 
