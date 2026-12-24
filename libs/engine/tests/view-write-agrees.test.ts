@@ -15,7 +15,7 @@ import {
 import type { Access, CellWrite, RecordParties } from '../src/index.ts'
 import { random } from './db/random-world.ts'
 import type { Random } from './db/random-world.ts'
-import { ENTRY, JOINT_VIEW, RECORDS } from './entry-fixture.ts'
+import { ENTRY, JOINT, JOINT_VIEW, RECORDS } from './entry-fixture.ts'
 import { change, person, role, THEM, US, writeTarget } from './support.ts'
 
 const ROUNDS = 200
@@ -81,6 +81,11 @@ const CELLS: Readonly<Record<string, Cell>> = {
   ),
 }
 
+/** Whoever is only the second party of what they open can name nobody else as that. */
+const valuesOf = ({ field, good }: Cell): readonly unknown[] =>
+  field === 'tester' ? [good, US] : [good]
+const FIRMS = [{ firm: US }, { firm: THEM }, { tester: US }, {}]
+
 const PARTIES = [US, THEM, null]
 /** Every joint there can be, as far as the rights look at it. */
 const JOINTS: readonly RecordParties[] = PARTIES.flatMap((owner) =>
@@ -92,20 +97,23 @@ const JOINTS: readonly RecordParties[] = PARTIES.flatMap((owner) =>
 )
 
 /** Whether the server takes the value on some joint that is there. */
-const isChanged = (access: Access, { field, good }: Cell): boolean =>
+const isChanged = (access: Access, cell: Cell, joints = JOINTS): boolean =>
   access.record('joint', 'update') !== null &&
-  JOINTS.some((parties) => {
+  joints.some((parties) => {
     const marks = (access.record('joint', 'read')?.permits ?? []).map(() => true)
     const target = writeTarget(access, ['joint', 'update'], { marks, parties })
-    return checkUpdate(access, 'joint', target, { [field]: good }).ok
+    return valuesOf(cell).some((value) => {
+      return checkUpdate(access, 'joint', target, { [cell.field]: value }).ok
+    })
   })
 
 /** Whether the server opens some joint with it. */
-const isOpened = (access: Access, { field, good }: Cell): boolean =>
-  [US, THEM, undefined].some((firm) => {
-    const changes = { ...(firm === undefined ? {} : { firm }), [field]: good }
-    return checkCreate(access, 'joint', changes).ok
-  })
+const isOpened = (access: Access, cell: Cell): boolean =>
+  FIRMS.some((firms) =>
+    valuesOf(cell).some(
+      (value) => checkCreate(access, 'joint', { ...firms, [cell.field]: value }).ok,
+    ),
+  )
 
 type Checked = 'taken' | 'refused'
 function checked(cell: Cell, value: unknown, isNew: boolean): Checked {
@@ -139,13 +147,13 @@ const PATHS = [
   ...['tester', 'piece', 'zone', 'ways', 'size', 'span', 'made_on', 'remarks', 'is_spare'],
   ...['spare_of', 'hands', 'gang', 'gang.share', 'helpers', 'boss', 'sides', 'sides.heat'],
 ]
-function randomRole(next: Random): object {
+function randomRole(next: Random, paths = PATHS): object {
   const actions = ['read', ...some(next, ['create', 'update'], 0.6)]
   return role({
     party_scope: pick(next, ['all', 'own', 'own', 'assigned']),
     records: { ...RECORDS, joint: actions },
-    hidden_fields: { joint: some(next, PATHS, 0.15) },
-    readonly_fields: { joint: some(next, [...PATHS, 'plan', 'joint_no', 'firm'], 0.2) },
+    hidden_fields: { joint: some(next, paths, 0.15) },
+    readonly_fields: { joint: some(next, [...paths, 'plan', 'joint_no', 'firm'], 0.2) },
   })
 }
 
@@ -186,6 +194,38 @@ describe('what a table says of its cells', () => {
     }
     // each answer came up, so each was compared
     expect(Object.values(seen).every((count) => count > ROUNDS)).toBe(true)
+  }, 60_000)
+
+  it('is that of joints which are nobody’s own, too', () => {
+    const next = random(25)
+    const unowned = Object.fromEntries(
+      Object.entries(JOINT).filter(([name]) => name !== 'party_field'),
+    )
+    const nobodys = JOINTS.filter(({ owner }) => owner === null)
+    // whoever opens only what they are the second party of has to be able to say so
+    const paths = PATHS.filter((path) => path !== 'tester')
+    const seen = { create: 0, update: 0, both: 0, none: 0 }
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const definition = change(
+        ENTRY,
+        { at: ['record_types', 'joint'], set: unowned },
+        ...['one', 'two'].map((id) => ({ at: ['roles', id], set: randomRole(next, paths) })),
+      )
+      const roles = pick(next, [['one'], ['one', 'two']])
+      const access = effectiveAccess(compileAccess(definition), person(roles))
+      const view = viewDefinition(access, 'joints', { models: compileRecords(definition) })?.view
+      for (const path of ['tester', 'joint_no', 'size']) {
+        const column = view?.columns.find((one) => one.path === path)
+        if (column === undefined) continue
+        const cell = CELLS[path] as Cell
+        const [update, create] = [isChanged(access, cell, nobodys), isOpened(access, cell)]
+        const expected = update ? (create ? 'both' : 'update') : create ? 'create' : 'none'
+        const said = column.write === undefined ? 'none' : (column.write.only ?? 'both')
+        expect([path, said], `round ${String(round)}`).toEqual([path, expected])
+        seen[expected] += 1
+      }
+    }
+    expect(Object.values(seen).every((count) => count > ROUNDS / 10)).toBe(true)
   }, 60_000)
 
   it('has the limits the check of the values keeps', () => {

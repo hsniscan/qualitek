@@ -563,6 +563,32 @@ describe('what a filter can be set to', () => {
     expect(await ask(sub, { ...asked, with: { iso: other } })).toEqual([theirs])
   })
 
+  it('for a cell say nothing of what stands on a drawing the person does not see', async () => {
+    const tag = randomUUID().slice(0, 8).toUpperCase()
+    const iso = await add({ type: 'isometric', key: `ISO-${tag}`, party: parties.them })
+    const spool = await add({ type: 'spool', key: `ISO-${tag}|SP01`, party: parties.us })
+    await link(spool, 'iso', iso)
+    const asked = { field: 'spool', for: 'write', search: tag } as const
+    // the spool is theirs to see, its drawing is not
+    expect(await ask(sub, asked)).toEqual([spool])
+    expect(await ask(sub, { field: 'iso', search: tag })).toEqual([])
+    expect(await ask(sub, { ...asked, with: { iso } })).toEqual([])
+    // the answer is the one for a drawing that is not there
+    expect(await ask(sub, { ...asked, with: { iso: randomUUID() } })).toEqual([])
+    expect(await ask(inspector, { ...asked, with: { iso } })).toEqual([spool])
+  })
+
+  it('for a cell are asked with twenty other links of the row, and no more', async () => {
+    const rowOf = (n: number): Record<string, string> =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`link_${String(i)}`, randomUUID()]))
+    const asked = { field: 'spool', for: 'write', ids: [randomUUID()] } as const
+    expect(await ask(inspector, { ...asked, with: rowOf(20) })).toEqual([])
+    const res = await call(app, `/api/projects/${place.projectId}/records/weld/options`, {
+      ...{ cookie: inspector.user.cookie, body: { ...asked, with: rowOf(21) } },
+    })
+    expect([res.status, await res.json()]).toEqual(invalidPart('with'))
+  })
+
   it('come with the stamp of the rights they were asked with, and say nothing of the rest', async () => {
     const { stamp } = await dataOf(sub.page.view(place.projectId, 'weld_log_grid'))
     const found = await dataOf(

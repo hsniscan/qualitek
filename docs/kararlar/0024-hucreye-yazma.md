@@ -595,7 +595,8 @@ Kod: `libs/engine/src/access/cell-write.ts` (`write`), `new-row.ts` (`create`), 
 - **Yazılmayan hücreler:** bağın ötesi, dosya, tablo alanı, hesaplanan ve otomatik değer; sıralı bağın bütünü (`welders`) da, çünkü yerler tek tek yazılır. `weld_submit_grid` tablosunda `welders` bütün sütundur; orada kaynakçı yazılabilsin isteniyorsa paket dört yeri ayrı sütun yazar.
 - **Kullanımdan kalkmış grup öğesi** yalnız onu taşıyan kayıtta yazılır (`only: "update"`).
 - **Arşivlenmiş projede** ve `edit` değeri `inline` olmayan tabloda `write` da `create` da yoktur.
-- **`create` ayrıca şunda yoktur:** kişi gördüğü zorunlu bir alanı yazamıyorsa (kaydı hiç açamazdı) ve zorunlu olup sütunu olmayan alan bir kayıt listesi, tablo ya da sıralı bağsa (NDT talebinin kaynakları).
+- **`create` ayrıca şunda yoktur:** kişi gördüğü zorunlu bir alanı yazamıyorsa (kaydı hiç açamazdı) ve zorunlu olup sütunu olmayan alan bir kayıt listesi, tablo ya da sıralı bağsa (NDT talebinin kaynakları). Sütunu olup **satırda doldurulamayan** zorunlu alan da öyledir: ek alanı görünen bağ (NDT raporunda her kaynağın sonucu) ve yerleri ayrı sütun olmayan sıralı bağ. O kayıtlar İş 7'nin formuyla açılır.
+- **İkinci firma alanı** sahibi olmayan türde (`party_field` yok) dar role yalnız yeni kayıtta açıktır: `checkUpdate` onu ancak kişinin kendi kaydında değiştirtir, böyle türde kendi kaydı yoktur.
 - **Kapalı bağ, `with` listesiyle birlikte düşer:** bağı göremeyen kişide ona bağlı değerler de taşınmaz.
 - **`with` tanınmayan ad taşırsa** yok sayılır; kapalı alan da öyle. Görünmeyen, silinmiş ve olmayan kayıt boş liste verir.
 - **`describe` değeri olmayan alan** seçenekte hiç geçmez: boş mu, bu kayıtta kapalı mı, söylenmez.
