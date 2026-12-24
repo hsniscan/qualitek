@@ -5,7 +5,14 @@ import type { CellContext } from '../cell-value.ts'
 import type { GridColumn } from '../types.ts'
 import { FilterEditor } from './FilterEditor.tsx'
 import { FilterPanel } from './FilterPanel.tsx'
-import { buttonWidth, fittingFilters, rowLook, type RowLook } from './fitting.ts'
+import {
+  buttonWidth,
+  fittingFilters,
+  leastWidth,
+  rowLook,
+  type RowButton,
+  type RowLook,
+} from './fitting.ts'
 import { Popup } from './Popup.tsx'
 import { isNarrowed, withFilter, type FilterValue, type TableQuery } from './query.ts'
 import { SavedChoices, type SavedOption } from './SavedChoices.tsx'
@@ -195,21 +202,37 @@ function WideBar({
   const savedText = chosen?.text ?? t('filter_saved')
   const textOf = ({ name, said }: OneFilter): string =>
     said === null ? name : t('filter_set', { name, value: said })
+  /** A name keeps its width; what a filter is set to gives way, but not the name before it. */
+  const leastOf = (one: OneFilter): number =>
+    one.said === null
+      ? buttonWidth(one.name)
+      : leastWidth(t('filter_set', { name: one.name, value: '' }), textOf(one))
+  const named = (text: string): RowButton => ({ text, least: buttonWidth(text) })
   const rowOf = (width: number, hasSearch: boolean): FilterRow => {
     const fixed = (hasSearch ? SEARCH_WIDTH : 0) + (hasFilters ? CLEAR_WIDTH : 0)
-    const inRow = fittingFilters(
-      filters.map((one) => ({
-        text: textOf(one),
-        stays: one.said !== null || open === one.editor.field.path,
-      })),
-      { width, taken: fixed + (saved.length === 0 ? 0 : buttonWidth(savedText) + 8) },
-    )
+    const room = { width, taken: fixed + (saved.length === 0 ? 0 : buttonWidth(savedText) + 8) }
+    const fitting = (openPath: string | null): readonly number[] =>
+      fittingFilters(
+        filters.map((one) => ({
+          text: textOf(one),
+          stays: one.said !== null || openPath === one.editor.field.path,
+        })),
+        room,
+      )
+    const inRow = fitting(open)
     const buttons = [
-      ...(saved.length === 0 ? [] : [savedText]),
-      ...filters.flatMap((one, at) => (inRow.includes(at) ? [textOf(one)] : [])),
-      ...(inRow.length === filters.length ? [] : [t('filter_more')]),
+      ...(saved.length === 0 ? [] : [named(savedText)]),
+      ...filters.flatMap((one, at) =>
+        inRow.includes(at) ? [{ text: textOf(one), least: leastOf(one) }] : [],
+      ),
+      ...(inRow.length === filters.length ? [] : [named(t('filter_more'))]),
     ]
-    const look = rowLook({ hasSearch, buttons, canClear: hasFilters }, { width, taken: fixed })
+    // Asked without the open one: the rows do not change under a box that opens.
+    const hasNone = filters.length > 0 && fitting(null).length === 0
+    const look = rowLook(
+      { hasSearch, buttons, hasNone, canClear: hasFilters },
+      { width, taken: fixed },
+    )
     return { inRow, look }
   }
   const one = rowOf(beside, search !== null)
@@ -254,6 +277,7 @@ function WideBar({
               filter={one}
               look={look(one.said !== null)}
               text={textOf(one)}
+              least={leastOf(one)}
               open={open === path}
               onOpen={toggle(path)}
             />
@@ -314,12 +338,14 @@ function FieldPopup({
   filter: { editor, name, said },
   look,
   text,
+  least,
   open,
   onOpen,
 }: {
   readonly filter: OneFilter
   readonly look: string
   readonly text: string
+  readonly least: number
   readonly open: boolean
   readonly onOpen: (open: boolean) => void
 }): ReactElement {
@@ -328,6 +354,7 @@ function FieldPopup({
   return (
     <Popup
       buttonClass={look}
+      least={said === null ? undefined : least}
       button={
         <>
           <span className="filter-button-text" title={text}>

@@ -32,6 +32,9 @@ test('after signing out by choice the next person lands on their own home page',
   await page.goto(`/projects/${projectId}`)
   await expectPage(page, 'Weld log')
   await expectProject(page, PROJECT)
+  // What the table still asks for when the session ends is refused, and that is not what is looked at here.
+  await expect(page.locator('main').getByRole('status')).toHaveText('0 kayıt')
+  await expect(page.locator('main')).toContainText('Bu tabloda henüz kayıt yok.')
 
   await signOut(page)
   await expectPage(page, 'Giriş yap')

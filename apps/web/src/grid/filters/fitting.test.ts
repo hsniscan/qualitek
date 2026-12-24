@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buttonWidth, fittingFilters, rowLook } from './fitting.ts'
+import { buttonWidth, fittingFilters, leastWidth, rowLook } from './fitting.ts'
 
 const some = (n: number, staying: readonly number[] = []): { text: string; stays: boolean }[] =>
   Array.from({ length: n }, (_, at) => ({ text: 'on harfler', stays: staying.includes(at) }))
@@ -24,35 +24,59 @@ describe('the filters in the row', () => {
 })
 
 describe('the look of the row', () => {
+  const button = (text: string): { text: string; least: number } => ({
+    text,
+    least: buttonWidth(text),
+  })
+  const ready = button('Hazır süzgeçler')
+  const others = button('Diğer süzgeçler')
   const long = 'Firma: Uydurma Çelik Konstrüksiyon ve Boru Montaj Sanayi'
-  const parts = {
-    hasSearch: true,
-    buttons: ['Hazır süzgeçler', long, 'Diğer süzgeçler'],
-    canClear: true,
-  }
-  const at = (width: number, more: Partial<typeof parts> = {}): string =>
-    rowLook({ ...parts, ...more }, { width, taken: 406 })
+  const set = { text: long, least: leastWidth('Firma: ', long) }
+  const parts = { hasSearch: true, hasNone: false, canClear: true }
+  const withSet = { ...parts, buttons: [ready, set, others] }
 
   it('is as wide as its words where there is room, and before it is laid out', () => {
-    expect([at(1_100), at(0)]).toEqual(['whole', 'whole'])
+    expect(rowLook(withSet, { width: 1_100, taken: 394 })).toBe('whole')
+    expect(rowLook(withSet, { width: 0, taken: 394 })).toBe('whole')
   })
 
-  it('gives way to stay one row with one long name', () => {
-    // What two buttons at the end leave the filters in a window of 1440, 1280 and 800 pixels.
-    expect([888, 728, 540].map((width) => at(width))).toEqual(['tight', 'tight', 'tight'])
+  it('gives way to stay one row: the search, and what a filter is set to', () => {
+    // What two buttons at the end leave the filters in a window of 1440 and of 1280 pixels.
+    const looks = [888, 728].map((width) => rowLook(withSet, { width, taken: 394 }))
+    expect(looks).toEqual(['tight', 'tight'])
   })
 
-  it('goes on in another row where not even that is enough', () => {
-    // 1024, 900 and 701 pixels; without a long name each of them is one row.
-    const narrow = [472, 348, 441]
-    expect(narrow.map((width) => at(width))).toEqual(['wrapped', 'wrapped', 'wrapped'])
-    const empty = { buttons: ['Hazır süzgeçler', 'Diğer süzgeçler'], canClear: false }
-    expect(narrow.map((width) => at(width, empty))).toEqual(['tight', 'tight', 'tight'])
+  it('goes on in another row rather than cut a name', () => {
+    // 1024, 900, 800 and 701 pixels.
+    for (const width of [472, 348, 540, 441]) {
+      expect(rowLook(withSet, { width, taken: 394 })).toBe('wrapped')
+    }
+    const names = ['Firma', 'Area', 'Weld date', 'Weld type'].map(button)
+    const row = { ...parts, canClear: false, buttons: [ready, ...names, others] }
+    const least = 140 + row.buttons.reduce((sum, one) => sum + one.least + 8, 0) - 8
+    expect(rowLook(row, { width: least, taken: 224 })).toBe('tight')
+    expect(rowLook(row, { width: least - 1, taken: 224 })).toBe('wrapped')
+  })
+
+  it('goes on in another row where none of the filters would stand in the one', () => {
+    const row = { hasSearch: true, canClear: false, buttons: [ready, others] }
+    const room = { width: 540, taken: 224 }
+    expect(rowLook({ ...row, hasNone: true }, room)).toBe('wrapped')
+    expect(rowLook({ ...row, hasNone: false }, room)).toBe('tight')
   })
 
   it('has room for a long name in the row that the filters have to themselves', () => {
-    const row = { ...parts, hasSearch: false }
+    const row = { ...withSet, hasSearch: false }
     const alone = [700, 576, 669].map((width) => rowLook(row, { width, taken: 170 }))
     expect(alone).toEqual(['tight', 'tight', 'tight'])
+  })
+})
+
+describe('the least width of a filter that is set', () => {
+  it('holds its name and the beginning of what it is set to, and no more than its words', () => {
+    const long = `Firma: ${'x'.repeat(60)}`
+    expect(leastWidth('Firma: ', long)).toBeGreaterThan(buttonWidth('Firma: '))
+    expect(leastWidth('Firma: ', long)).toBeLessThan(160)
+    expect(leastWidth('RT: ', 'RT: 1')).toBe(buttonWidth('RT: 1'))
   })
 })

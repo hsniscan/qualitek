@@ -27,6 +27,12 @@ const expectRow = (page: Page, row: number, says: readonly string[]): Promise<vo
   expect.poll(() => rowAt(page, row)).toEqual(says)
 const count = (page: Page, text: string): Promise<void> =>
   expect(page.locator('main').getByRole('status')).toHaveText(text)
+const toTheStart = (page: Page): Promise<void> =>
+  table(page)
+    .locator('..')
+    .evaluate((one) => {
+      one.scrollTop = 0
+    })
 const toTheEnd = (page: Page): Promise<void> =>
   table(page)
     .locator('..')
@@ -92,15 +98,26 @@ test('each person finds the welds that are theirs to see, and as many as are cou
 
   await test.step('somebody of a subcontractor has their own alone, also after a reload', async () => {
     const { page: own } = guest
-    await own.goto(`${base}/m/weld_log`)
-    for (const again of [false, true]) {
-      if (again) await own.reload()
-      await expectRow(own, 0, [...numbersOf(10), THEIRS])
+    const expectTheirs = async (): Promise<void> => {
       await count(own, '110 kayıt')
-      await toTheEnd(own)
-      await expectRow(own, 109, [...numbersOf(219), THEIRS])
       await expect(own.locator('main')).not.toContainText(OURS)
     }
+    await own.goto(`${base}/m/weld_log`)
+    await expectRow(own, 0, [...numbersOf(10), THEIRS])
+    await expectTheirs()
+    await toTheEnd(own)
+    await expectRow(own, 109, [...numbersOf(219), THEIRS])
+    await expectTheirs()
+    // The table keeps its place once it has come to rest, and begins there again.
+    await expect
+      .poll(() => own.evaluate(() => JSON.stringify(window.history.state)))
+      .toMatch(/"row":[1-9]/)
+    await own.reload()
+    await expectRow(own, 109, [...numbersOf(219), THEIRS])
+    await expectTheirs()
+    await toTheStart(own)
+    await expectRow(own, 0, [...numbersOf(10), THEIRS])
+    await expectTheirs()
   })
 
   await test.step('a list that leans on what does not run yet says so, with rows in it', async () => {

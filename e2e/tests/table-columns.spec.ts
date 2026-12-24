@@ -179,6 +179,21 @@ test('the columns somebody hides and moves are theirs, on every computer, and no
     await page.keyboard.press('Escape')
   })
 
+  await test.step('in a low window the whole box is in sight', async () => {
+    for (const size of [
+      { width: 700, height: 420 },
+      { width: 1280, height: 420 },
+      { width: 700, height: 600 },
+    ]) {
+      await page.setViewportSize(size)
+      await button(page, 'Sütunlar').click()
+      await expect(panel(page)).toBeInViewport({ ratio: 1 })
+      await expect(button(panel(page), 'Baştaki düzene dön')).toBeInViewport({ ratio: 1 })
+      await page.keyboard.press('Escape')
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+  })
+
   await test.step('back to the first arrangement', async () => {
     await button(page, 'Sütunlar').click()
     const kept = saved(page)
