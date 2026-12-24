@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { build, type Rolldown } from 'vite'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { historyTr } from './grid/history/messages-history.ts'
 import { pasteTr } from './grid/paste/messages-paste.ts'
 import { writeTr } from './grid/write/messages-write.ts'
 import { messages } from './messages.ts'
@@ -47,12 +48,14 @@ describe('production build', () => {
   })
 
   // They come with the table (decision 0024): nobody waits for them on the first page.
-  it('does not load what reads a cell with the first page', () => {
+  it('loads neither what reads a cell nor the history of a row with the first page', () => {
     const first = [...text('index.html').matchAll(/(?:src|href)="\/([^"]+\.js)"/g)].map(
       (match) => match[1] ?? '',
     )
     expect(first.length).toBeGreaterThan(0)
     for (const name of first) expect(text(name), name).not.toContain(writeTr.dash_is_not_empty)
+    for (const name of first) expect(text(name), name).not.toContain(historyTr.left_person)
+    expect(named(/\.js$/).map(text).join('\n')).toContain(historyTr.left_person)
   })
 
   // Its button is off the screen for now (decision 0027): nothing of it is handed to a browser.

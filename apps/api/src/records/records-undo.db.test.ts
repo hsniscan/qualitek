@@ -268,6 +268,66 @@ describe('the list of operations', () => {
   })
 })
 
+describe('the names in a history', () => {
+  it('says what every change is about, by the names of the table and the options it has', async () => {
+    const [ours] = await twoWelds()
+    const welder_no = `K-${String(number)}`
+    const { id: welder } = await there('welder', {
+      ...{ welder_no, name: 'Deneme Kaynakçı', company: us, status: 'active' },
+    })
+    await update(builder, [
+      ...(['weld', ours, 1] as const),
+      {
+        ...{ size_inch: 6, weld_type: 'fw', sides: { side_1: { heat_no: 'H-1' } } },
+        welders: { set: [{ slot: 1, id: welder }] },
+      },
+    ])
+    const { fields, lists, stamp } = await history(builder, 'weld', ours, { limit: 4 })
+    const said = fields.map(({ name, position }) => [name['en'], position]).toSorted()
+    expect(said).toEqual([
+      ['Diameter', undefined],
+      ['Root, Welder 2', 1],
+      ['Side 1, Heat no', undefined],
+      ['Weld type', undefined],
+    ])
+    expect(fields.find(({ path }) => path === 'size_inch')?.unit).toBe('in')
+    const list = fields.find(({ path }) => path === 'weld_type')?.list ?? ''
+    expect(Object.keys(lists)).toEqual([list])
+    expect(lists[list]?.map(({ id }) => id)).toContain('fw')
+    // of the rights it was read with, as the table and its rows
+    const view = dataOf(await builder.page.view(place.projectId, 'weld_log_grid'))
+    expect(stamp).toBe(view.stamp)
+  })
+
+  it('names nothing that is closed to the one who asks: no field, no option and no company', async () => {
+    const [ours] = await twoWelds()
+    await update(builder, [
+      'weld',
+      ours,
+      1,
+      { size_inch: 6, weld_date: '2026-12-20', noi_no: 'N-1' },
+    ])
+    await there('ndt_request', {
+      ...{ method: 'rt', request_type: 'manual', request_date: '2026-12-24' },
+      ...{ company: us, ndt_company: ndt, welds: { add: [{ id: ours }] } },
+    })
+    const told = await history(lab, 'weld', ours)
+    // of the fields that were written the lab sees these; see the role in packages/piping
+    const paths = [...new Set(told.fields.map(({ path }) => path))].toSorted()
+    expect(paths).toEqual(['company', 'size_inch', 'weld_no', 'weld_type'])
+    // that the weld belongs to somebody, and not to whom
+    const changes = told.operations.flatMap((operation) => operation.changes)
+    expect(changes.find(({ path }) => path === 'company')?.new).toEqual({ other: true })
+    const text = JSON.stringify(told)
+    for (const secret of ['weld_date', 'Weld date', 'NOI', 'N-1', us])
+      expect(text).not.toContain(secret)
+    expect(told.operations.map(({ actor }) => actor)).toEqual(
+      told.operations.map(() => ({ other: true })),
+    )
+    expect(JSON.stringify(await history(builder, 'weld', ours))).toContain('Weld date')
+  })
+})
+
 describe('undoing', () => {
   it('is answered with what it left, is in the list, and is undone itself', async () => {
     const [ours] = await twoWelds()

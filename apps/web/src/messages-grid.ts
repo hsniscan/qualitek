@@ -40,6 +40,9 @@ export const gridTr = {
   grid_cell_now: '{column}: {value}',
   grid_heading_now: '{column} ({hint})',
 
+  grid_history: 'Geçmiş',
+  grid_history_failed: 'Geçmiş açılamadı. Bağlantınıza bakıp yeniden deneyin.',
+
   grid_paste: 'Excel’den yapıştır',
 } as const
 
@@ -81,6 +84,9 @@ export const gridEn: Readonly<Record<keyof typeof gridTr, string>> = {
   grid_columns_after: 'One screen to the right',
   grid_cell_now: '{column}: {value}',
   grid_heading_now: '{column} ({hint})',
+
+  grid_history: 'History',
+  grid_history_failed: 'The history could not be opened. Check your connection and try again.',
 
   grid_paste: 'Paste from Excel',
 }

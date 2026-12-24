@@ -15,7 +15,7 @@ import { access, FILTER_DEFINITION } from './definition.ts'
 import { addHistory, randomHistory } from './history.ts'
 import type { HistoryOperation, TestChange } from './history.ts'
 import { random, randomWorld } from './random-world.ts'
-import { toldByHand, toldOf } from './told-by-hand.ts'
+import { nameByHand, toldByHand, toldOf } from './told-by-hand.ts'
 import type { HandPerson, ToldOperation } from './told-by-hand.ts'
 import { openTestDatabase } from './world.ts'
 import type { TestDatabase, World } from './world.ts'
@@ -177,7 +177,7 @@ describe('the history of a record is what was worked out by hand', () => {
   it.each(PEOPLE.map(([name, roles, more]) => ({ name, roles, more })))(
     '$name',
     async ({ roles, more = {} }) => {
-      const totals = { lines: 0, left: 0, past: 0 }
+      const totals = { lines: 0, left: 0, past: 0, cut: 0 }
       for (const { world, small, me, operations } of made) {
         const person: HandPerson = {
           ...{ roles, accountOwner: false, seesPeople: false, me: small.us, userId: me },
@@ -206,6 +206,7 @@ describe('the history of a record is what was worked out by hand', () => {
           // a short page now and then: none of them ends where something is left out
           const limit = index % 4 === 0 ? 2 : 200
           const lines: Line[] = []
+          let given = 0
           const said: PastOperation[] = []
           for (let before: string | undefined; ;) {
             const page = await pageOf(r, { limit, before })
@@ -215,6 +216,30 @@ describe('the history of a record is what was worked out by hand', () => {
               changes.map(({ path, link }): Line => [operationId, path, link]),
             )
             lines.push(...some)
+            // the names of the page are those of its own changes, and of no other
+            const own = wanted.slice(given, given + some.length).map(({ c }) => c)
+            given += some.length
+            const names = own.flatMap((c) => nameByHand(c) ?? [])
+            // two rows may have stood in one place one after the other
+            expect(new Set(page.fields.map(({ name }) => name['tr']))).toEqual(new Set(names))
+            const places = page.fields.map((one) => [one.path, one.item, one.position].join())
+            expect(new Set(places).size).toBe(places.length)
+            for (const { path, item } of page.operations.flatMap(({ changes }) => changes))
+              if (!path.startsWith('@'))
+                expect(page.fields.some((one) => one.path === path && one.item === item)).toBe(true)
+            const lists = page.fields.flatMap(({ list }) => list ?? [])
+            expect(Object.keys(page.lists).toSorted()).toEqual([...new Set(lists)].toSorted())
+            const opening = new Set(
+              wanted.filter(({ c }) => c.path === '@created').map(({ id }) => id),
+            )
+            for (const { operationId, opened } of page.operations)
+              if (opened === true) expect(opening.has(operationId)).toBe(true)
+            const end = page.operations.at(-1)
+            const goesOn = page.next !== null && wanted[given]?.id === end?.operationId
+            if (goesOn && end !== undefined && opening.has(end.operationId)) {
+              expect(end.opened).toBe(true)
+              totals.cut += 1
+            }
             if (page.next === null) break
             expect(some).toHaveLength(limit)
             before = page.next
@@ -242,14 +267,18 @@ describe('the history of a record is what was worked out by hand', () => {
       if (roles.length === 0 && more.accountOwner !== true) expect(totals.lines).toBe(0)
       else expect(Math.min(totals.lines, totals.left)).toBeGreaterThan(20)
       seenPast += totals.past
+      cutOpenings += totals.cut
     },
   )
 
   it('and a link to a record that was deleted since was among them', () => {
     expect(seenPast).toBeGreaterThan(20)
+    // and operations that opened a record and went on over the end of a page
+    expect(cutOpenings).toBeGreaterThan(5)
   })
 })
 let seenPast = 0
+let cutOpenings = 0
 
 it.each(['far_writes', 'all_writes'])(
   '%s is told of undoings of what they are not told of',

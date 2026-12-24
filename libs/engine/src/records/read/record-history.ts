@@ -3,6 +3,9 @@
  * `seq`, since a clock may go back. What is left out is left out in the statement: with a page that is shorter, or that
  * goes on after a change nobody was told of, the person would learn when that one was made. A change stands here when
  * the list of operations counts it; and a link whose target was deleted since keeps its line for whoever could see it.
+ *
+ * What the changes are called comes with them (access/past-fields.ts), made from the page as it goes out and from
+ * nothing before it: a name that belongs to no change here would tell of one that was left out.
  */
 import type { JsonValue } from '@qualitek/definition'
 import { get, isObject } from '@qualitek/definition/json'
@@ -11,7 +14,9 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { actorFor } from '../../access/actor.ts'
 import type { OtherPerson } from '../../access/actor.ts'
 import { changeFilter } from '../../access/change-filter.ts'
+import type { TableRow } from '../../access/column-names.ts'
 import type { RecordGrant } from '../../access/grant.ts'
+import type { PastFields, PlaceTold } from '../../access/past-fields.ts'
 import { seesOtherParties, tellActors, tellPeople } from '../../access/people-of-records.ts'
 import type { PersonAsked } from '../../access/people-of-records.ts'
 import { both, inProject } from '../../access/sql-parts.ts'
@@ -19,7 +24,7 @@ import type { Condition, Fragment } from '../../access/sql-parts.ts'
 import { Told } from '../../access/told.ts'
 import type { ToldValue } from '../../access/told.ts'
 import { namedRows } from '../../access/write-rows.ts'
-import { readChange } from '../model/change-path.ts'
+import { readChange, writeChange } from '../model/change-path.ts'
 import type { ChangePlace } from '../model/change-path.ts'
 import { fieldAtPlace } from '../model/place-field.ts'
 import { storedValue } from '../model/stored.ts'
@@ -46,8 +51,15 @@ export interface PastLink {
   readonly deleted?: true
 }
 
+/** There was something, and what it was cannot be said: a file, or a value the field no longer has the type of. */
+export interface UnshownValue {
+  readonly unshown: true
+}
+const UNSHOWN: UnshownValue = Object.freeze({ unshown: true })
+
 /** A value of the record, a person or a party, a link, or the place of a table row; null: there was nothing. */
-export type PastValue = JsonValue | ToldValue | PastLink | { readonly position: number } | null
+export type PastValue =
+  JsonValue | ToldValue | PastLink | UnshownValue | { readonly position: number } | null
 
 export interface PastChange {
   /** As in a role's field list, or @created, @deleted, @assigned_party. */
@@ -68,10 +80,13 @@ export interface PastOperation {
   /** Null: nobody of the project any more. */
   readonly actor: ToldValue | null
   readonly at: string
+  /** It opened the record, also when its first changes are on the next page. */
+  readonly opened?: true
   readonly changes: readonly PastChange[]
 }
 
-export interface RecordHistory {
+/** `fields` and `lists`: what the changes of this page are called, and the options they name. */
+export interface RecordHistory extends PastFields {
   readonly operations: readonly PastOperation[]
   /** Null: there is nothing older. */
   readonly next: string | null
@@ -156,8 +171,7 @@ interface Known {
   readonly parties: ReadonlyMap<string, PartyName>
   readonly linked: ReadonlyMap<string, LinkedRecord>
   readonly keyParties: KeyParties
-  /** Table row -> its item, or its id. */
-  readonly rowKeys: ReadonlyMap<string, string>
+  readonly rows: ReadonlyMap<string, TableRow>
 }
 
 const once = (values: readonly string[]): readonly string[] => [...new Set(values)]
@@ -211,15 +225,16 @@ async function linkedOf(
   return new Map(rows.map((row) => [row.id, row]))
 }
 
-async function rowKeysOf(
+/** The rows of the tables, those that were taken out as well. */
+async function rowsOf(
   { tx, reader: { at } }: Work,
   ids: readonly string[],
-): Promise<Known['rowKeys']> {
+): Promise<Known['rows']> {
   if (ids.length === 0) return new Map()
-  const { rows } = await sql<{ id: string; key: string }>`
-    select w.id, w.row_key as key from record_row w
+  const { rows } = await sql<TableRow & { readonly id: string }>`
+    select w.id, w.row_key as item, w.position from record_row w
      where w.id = any (${once(ids)}::uuid[]) and ${inProject('w', at)}`.execute(tx)
-  return new Map(rows.map(({ id, key }) => [id, key]))
+  return new Map(rows.map(({ id, item, position }) => [id, { item, position }]))
 }
 
 async function knownFor(work: Work, rows: readonly Placed[]): Promise<Known> {
@@ -248,7 +263,7 @@ async function knownFor(work: Work, rows: readonly Placed[]): Promise<Known> {
       ...([tx, 'key', [...linked.values()].flatMap(({ key }) => partiesInKey(key))] as const),
       reader.at,
     ),
-    rowKeys: await rowKeysOf(
+    rows: await rowsOf(
       work,
       rows.flatMap(({ place }) => ('rowId' in place ? [place.rowId] : [])),
     ),
@@ -264,15 +279,15 @@ function valueMaker(
   const model = models.types.get(grant.type)
   const seesAll = seesOtherParties(access, grant.type)
   const isOwn = (party: string): boolean => grant.permits.some(({ partyId }) => partyId === party)
-  const partyNamed = (id: JsonValue | null): ToldValue | null => {
+  const partyNamed = (id: JsonValue | null): ToldValue | UnshownValue => {
     const party = typeof id === 'string' ? parties.get(id) : undefined
-    return party === undefined ? null : { id: party.id, name: party.name }
+    return party === undefined ? UNSHOWN : { id: party.id, name: party.name }
   }
-  const linkTo = (value: JsonValue): PastLink | null => {
+  const linkTo = (value: JsonValue): PastLink | UnshownValue => {
     const [id = ''] = idIn(value)
     const target = linked.get(id)
     const position = isObject(value) ? get(value, 'position') : undefined
-    if (target === undefined) return null
+    if (target === undefined) return UNSHOWN
     return {
       ...{ id, key: shownKey(models.types.get(target.type), target.key, keyParties) },
       position: typeof position === 'number' ? position : 0,
@@ -290,19 +305,32 @@ function valueMaker(
       return { position: typeof position === 'number' ? position : 0 }
     }
     const field = valueFieldOf(model, place)
-    if (field === undefined) return null
-    const stored = storedValue(field, value)
-    if (field.type === 'user')
-      return typeof stored === 'string' ? (people.get(stored) ?? null) : null
-    if (field.type !== 'party' || typeof stored !== 'string') return stored
+    const stored = field === undefined ? null : storedValue(field, value)
+    if (field === undefined || stored === null) return UNSHOWN
+    if (field.type !== 'user' && field.type !== 'party') return stored
+    if (typeof stored !== 'string') return UNSHOWN
+    if (field.type === 'user') return people.get(stored) ?? UNSHOWN
     // whom a record belonged to before is told to whoever sees the records of every company, and to that company
     return seesAll || isOwn(stored) ? partyNamed(stored) : OTHER
   }
 }
 
-function itemOf(place: ChangePlace, rowKeys: Known['rowKeys']): { readonly item?: string } {
-  if ('rowId' in place) return { item: rowKeys.get(place.rowId) ?? place.rowId }
+function itemOf(place: ChangePlace, rows: Known['rows']): { readonly item?: string } {
+  if ('rowId' in place) return { item: rows.get(place.rowId)?.item ?? place.rowId }
   return 'groupItem' in place ? { item: place.groupItem } : {}
+}
+
+const placeIn = (value: PastValue): readonly number[] =>
+  isObject(value) && 'position' in value && typeof value.position === 'number'
+    ? [value.position]
+    : []
+
+/** Whether the operation, of which more is on the next page, opened the record; the person may not be told that. */
+async function hasOpened(work: Work, operation: string): Promise<boolean> {
+  const { path } = writeChange({ at: 'created' })
+  const opening = sql<boolean>`c.path = ${path} and c.operation_id = ${operation}::uuid`
+  const { rows } = await sql`select 1 ${changesTold(work, opening)}`.execute(work.tx)
+  return rows.length > 0
 }
 
 /**
@@ -328,26 +356,38 @@ export async function readHistory(
   const rows = found.slice(0, limit)
   const known = await knownFor(work, rows)
   const valueOf = valueMaker(work, known)
-  const operations: { row: Placed; changes: PastChange[] }[] = []
+  const operations: { row: Placed; changes: PastChange[]; opened: boolean }[] = []
+  const told: PlaceTold[] = []
   for (const row of rows) {
     const { place, path, old, now, byEngine, operation } = row
     const change: PastChange = {
-      ...{ path, ...itemOf(place, known.rowKeys) },
+      ...{ path, ...itemOf(place, known.rows) },
       ...('linkId' in place ? { link: place.linkId } : {}),
       ...{ old: valueOf(place, old), new: valueOf(place, now), byEngine },
     }
     const last = operations.at(-1)
-    if (last?.row.operation === operation) last.changes.push(change)
-    else operations.push({ row, changes: [change] })
+    const opened = place.at === 'created'
+    if (last?.row.operation === operation) {
+      last.changes.push(change)
+      last.opened ||= opened
+    } else operations.push({ row, changes: [change], opened })
+    const slots = isMember(place) ? [change.old, change.new].flatMap(placeIn) : []
+    const tableRow = 'rowId' in place ? known.rows.get(place.rowId) : undefined
+    told.push({ place, path, item: change.item, slots, row: tableRow })
   }
+  const [end, after] = [operations.at(-1), found[limit]]
+  if (end !== undefined && after?.operation === end.row.operation)
+    end.opened ||= await hasOpened(work, after.operation)
   return {
-    operations: operations.map(({ row, changes }) => ({
+    operations: operations.map(({ row, changes, opened }) => ({
       operationId: row.operation,
       kind: known.actors.get(row.operation)?.kind ?? '',
       actor: known.actors.get(row.operation)?.actor ?? null,
       at: row.at.toISOString(),
+      ...(opened ? { opened } : {}),
       changes,
     })),
+    ...reader.access.compiled.past(grant.type, told),
     next: found.length > limit ? (rows.at(-1)?.id ?? null) : null,
   }
 }

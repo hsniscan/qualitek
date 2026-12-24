@@ -306,7 +306,17 @@ describe('the history and the operations', () => {
   }
 
   it('are read as they were sent, page by page', async () => {
-    const history = { operations: [operation], next: ID }
+    const label = { tr: 'örnek', en: 'sample' }
+    const history = {
+      operations: [{ ...operation, opened: true }],
+      fields: [
+        { path: 'sample_no', name: label, type: 'choice', list: 'sample_list' },
+        { path: 'sample_part', position: 0, name: label, type: 'link', many: true },
+        { path: 'sample_group.a', item: 'one', name: label, type: 'number', unit: 'mm' },
+      ],
+      lists: { sample_list: [{ id: 'one', label, active: true }] },
+      ...{ next: ID, stamp: 's' },
+    }
     const page = client(`GET records/sample_thing/${ID}/history?limit=20&before=${ID}`, history)
     const asked = { limit: 20, before: ID }
     expect(await page.recordHistory(PROJECT_1, 'sample_thing', ID, asked)).toEqual({

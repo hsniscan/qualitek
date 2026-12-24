@@ -28,6 +28,8 @@ const OF_RECORD: Readonly<Record<string, Words>> = {
   updated_by: ['Son değiştiren', 'Who changed it last'],
   parent: ['Bağlı olduğu üst kayıt', 'The record it belongs to'],
 }
+/** Of a table to which rows are added freely: they have no name but their place. */
+const ROW: Words = ['satır', 'row']
 const STATE: Words = ['şu anki hali', 'how it stands now']
 const HOLDER: Words = ['şu an kimde', 'who has it now']
 const OF_STEP: Readonly<Record<string, Words>> = {
@@ -93,6 +95,49 @@ export function defOf(
   const [head = '', part] = path.split('.')
   if (part === undefined) return get(get(recordType, 'fields'), head)
   return get(get(get(get(recordType, 'field_groups'), head), 'fields'), part)
+}
+
+/** A row of a table inside a record: `item` is the option it stands for, or nothing the definition knows. */
+export interface TableRow {
+  readonly item: string
+  /** From 0. */
+  readonly position: number
+}
+
+/** What stands inside a field of a record: the extra field of a link, a row of a table and a cell in it. */
+export interface InField {
+  readonly type: string
+  readonly field: string
+  readonly part?: string | undefined
+  readonly row?: TableRow | undefined
+}
+
+/** The extra field of a link or the column of a table, as the definition writes it. */
+export function partDefOf(
+  definition: JsonObject,
+  { type, field, part = '' }: InField,
+): JsonValue | undefined {
+  const own = defOf(definition, { type, path: field })
+  return get(get(own, 'through'), part) ?? get(get(own, 'columns'), part)
+}
+
+/** 'Readings, row 3, Value': all in one line, for the history, which tells of what no column shows. */
+export function nameInField(definition: JsonObject, at: InField): Label {
+  const own = defOf(definition, { type: at.type, path: at.field })
+  const nameOfRow = ({ item, position }: TableRow): Label => {
+    const list = get(get(definition, 'option_lists'), str(get(get(own, 'rows'), 'over')) ?? '')
+    const option = arr(get(list, 'items')).find((one) => get(one, 'id') === item)
+    if (option !== undefined) return labelOf(option)
+    const number = String(position + 1)
+    return Object.fromEntries(
+      Object.keys(labelOf(own)).map((lang) => [lang, `${wordIn(ROW, lang)} ${number}`]),
+    )
+  }
+  return inOneLine([
+    labelOf(own),
+    ...(at.row === undefined ? [] : [nameOfRow(at.row)]),
+    ...(at.part === undefined ? [] : [labelOf(partDefOf(definition, at))]),
+  ])
 }
 
 /** What the fields of a definition are called where a path stops at them. */

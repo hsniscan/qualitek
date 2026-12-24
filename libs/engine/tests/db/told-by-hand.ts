@@ -116,6 +116,21 @@ export interface ToldOperation {
   readonly revertsId: string | null
 }
 
+/**
+ * What a change is said to be about, written down from the definition by hand (decision 0029 §7): the names are the
+ * paths themselves (definition.ts). Null: a mark of the whole record, which has no name.
+ */
+export function nameByHand({ record: { type }, path, item, link }: TestChange): string | null {
+  if (path.startsWith('@')) return null
+  const [field = '', part] = path.split('.')
+  const whole = `${type}.${field} tr`
+  const inner = `${type}.${path} tr`
+  if (field === 'checks') return `${item ?? ''} tr, ${inner}`
+  // the rows of the only table are added freely, and all of these stand in the first place
+  if (field === 'readings') return `${whole}, satır 1${part === undefined ? '' : `, ${inner}`}`
+  return link !== null && part !== undefined ? `${whole}, ${inner}` : whole
+}
+
 type Told = (change: TestChange) => boolean
 
 /** `past`: for the history of a record, where a link to a deleted record counts for whoever could see that one. */

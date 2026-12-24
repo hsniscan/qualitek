@@ -18,6 +18,7 @@ import { accessOf, WHO } from './world.ts'
 import type { World } from './world.ts'
 
 const LIMIT = { page: 1000, small: 200 }
+const LIMIT_HISTORY = 300
 
 interface Result {
   readonly name: string
@@ -122,5 +123,41 @@ export async function httpLines(db: ScratchDatabase, at: World, runs: number): P
   } finally {
     await close()
     for (const pool of [harness.pool]) await pool.end()
+  }
+}
+
+/** The first page of the history of a record, as the panel asks for it (decision 0029 §9: 1 s with the network). */
+export async function historyOverHttp(db: ScratchDatabase, at: World, weld: string, runs: number): Promise<Result> {
+  const harness = await createDbHarness(db)
+  const logger = createLogger({ level: 'error', write: (line) => process.stderr.write(line) })
+  const { app } = harness.app({ logger })
+  const user = await registerUser(app)
+  await withClient(db.owner, async (client) => {
+    await client.query(
+      `update project set current_definition_id = (select id from definition_version where project_id = $1) where id = $1`,
+      [at.projectId],
+    )
+    await client.query(
+      `insert into project_member (account_id, project_id, user_id, party_id, role_keys, created_by)
+       values ($1, $2, $3, $4, $5, $3)`,
+      [at.accountId, at.projectId, user.id, WHO.sub.partyId, WHO.sub.roleKeys],
+    )
+  })
+  const { address, close } = await startServer(app, { hostname: '127.0.0.1', port: 0, limits: DEFAULT_SERVER_LIMITS })
+  try {
+    const times: number[] = []
+    let size = 0
+    // the first one also reads the definition, which the server keeps
+    for (let i = 0; i <= runs; i += 1) {
+      const { status, ms, bytes } = await ask(address, user, `/api/projects/${at.projectId}/records/weld/${weld}/history`)
+      if (status !== 200) throw new Error(`history: ${String(status)}`)
+      if (i > 0) times.push(ms)
+      size = bytes
+    }
+    const name = `Geçmiş. HTTP, taşeron: ilk 50 değişiklik (${(size / 1024).toFixed(0)} KB)`
+    return { name, ...middle(times), limit: LIMIT_HISTORY }
+  } finally {
+    await close()
+    await harness.pool.end()
   }
 }

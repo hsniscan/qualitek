@@ -46,7 +46,7 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 | 8 | `POST /records/:type/:id/update` | `record`, `update` | Bir kaydı günceller | 5-4b |
 | 9 | `POST /records/:type/:id/delete` | `record`, `delete` | Çöpe atar | 5-4b |
 | 10 | `POST /records/:type/:id/restore` | `record`, `delete` | Çöpten getirir | 5-4b |
-| 11 | `GET /records/:type/:id/history` | `record`, `read` | Kaydın geçmişi (cevap eki: §8) | 5-5; ek 6-4b |
+| 11 | `GET /records/:type/:id/history` | `record`, `read` | Kaydın geçmişi; alan adları (`fields`, `lists`), `opened` ve `stamp` ile (§8) | 5-5, 6-4b |
 | 12 | `GET /operations` | `records`, okuma, `people: true` | İşlem listesi | 5-5 |
 | 13 | `POST /operations/:operationId/revert` | `records`, yazma | İşlemi geri alır (cevap eki: §6) | 5-5; ek 6-4a-1 |
 | 14 | `POST /records/:type/assign`, `.../unassign` | `record`, `assign` | Atar, bitirir; tekli ve toplu | 5-6 |
@@ -609,7 +609,7 @@ Kayıt sayısı aynı ölçütle sayılır. Tanımda olmayan yol kimseye görün
 
 **Geçmiş** (`GET .../history?limit=50&before=<seq>`): kaydın görünen değişiklikleri `seq` sırasıyla yeniden eskiye, işleme göre gruplu (`id` sunucunun saatine bağlıdır, saat geri alınınca sıra bozulur; `before` yine son dönen satırın `id` değeridir, sunucu `seq` değerini ondan bulur): `{ "operationId", "kind", "actor", "at", "changes": [{ "path", "item", "link", "old", "new", "byEngine" }] }`. Süzgeç SQL'dedir, sonradan ayıklanmaz: ayıklansaydı kısa sayfa ya da imleç gizli bir değişikliğin zamanını söylerdi. **Liste ile geçmiş aynı cevabı verir** (`changeFilter`): hedefi görünmeyen bağın satırı da ek alanının satırı da geçmişte hiç çıkmaz. `{ "hidden": true }` ile yer tutsaydı taşeron, karışık rapora rakibin kaynağının ne zaman ve kimin eliyle eklendiğini listeden değil geçmişten okurdu. Tek ayrıklık silinmiş hedeftir: kişi onu silinmeden önce görebilecek durumdaysa satır, anahtarıyla birlikte `{ "deleted": true }` ile kalır; değilse düşer. Bir işlem sayfa sınırında bölünebilir; ekran aynı `operationId` olanları birleştirir. Kaydın "önceki numaraları" tekil okumadadır (`previousKeys`).
 
-**Geçmişin cevap eki (karar 0029 §7; 6-4b ile gelecek, henüz yazılmadı).** Cevap, sayfada geçen her alan için `fields` (`path`, varsa `item` ve `position`; ad, tip, birim, liste) ve `lists` taşır. Bağın ek alanı, tablo hücresi ve serbest satır da adlandırılır. İkisi de yalnız kişiye verilen son sayfadan türetilir: gizli alanın adı söylenmez.
+**Geçmişin cevap eki (karar 0029 §7; 6-4b).** Cevap, sayfada geçen her alan için `fields` (`path`, varsa `item` ve `position`; ad, tip, birim, liste; çok bağlı alanda `many`) ve `lists` taşır. Bağın ek alanı, tablo hücresi ve serbest satır da adlandırılır. İkisi de yalnız kişiye verilen son sayfadan türetilir: gizli alanın adı söylenmez. Kaydı açan işlem `opened: true` taşır, `@created` satırı sonraki sayfada olsa da; açılma zamanını görmeyen kişiye söylenmez. Var olan ama söylenemeyen değer (dosya, tipi değişmiş alan) `null` değil `{ "unshown": true }` olur; `null` yalnız "yoktu" demektir. `stamp` tablonun damgasıdır.
 
 **Sorgu biçimi.** Alan süzgeci düz bir `and` olarak eklenince ikinci aşama iki kişide 0,8 saniyeden 2,7 ve 1,2'den 4,9 saniyeye, birinci aşama ise geçmişin başında büyük işlemler varken **10 ile 20 saniyeye** çıktı: veri tabanı bütün geçmişi baştan okuyup birleştiriyordu. `record_change` okuyan iç sorgu `offset 0` ile bitince eski plan geri geldi (birinci aşama 57 ms). Kural **üç yerde** de geçerlidir: birinci aşama, ikinci aşama, kayıtları sayan alt sorgu:
 
