@@ -65,23 +65,162 @@ function dayFirst(
     : dayOf(fullYear(year, today), month, Number(day))
 }
 
-/** `YYYY-MM-DD`; null when it is no day. `text` is clean; `today` is the day of the project, written the same way. */
-export function readDay(text: string, today: string): string | null {
+/** What a text says of a day before anybody knows which number is what; the parts are as they were written. */
+type Shape =
+  /** Four digits of the year first, or a month by its name and four digits of the year: said in one way only. */
+  | { readonly kind: 'whole'; readonly day: string | null }
+  | {
+      readonly kind: 'numbers'
+      readonly first: string
+      readonly second: string
+      readonly year?: string
+    }
+  | {
+      readonly kind: 'named'
+      readonly first: string
+      readonly month: number
+      readonly year?: string
+    }
+
+const withYear = (year: string | undefined): { year?: string } =>
+  year === undefined ? {} : { year }
+
+function shapeOf(text: string): Shape | null {
   const bare = text.replace(MIDNIGHT, '')
   const iso = YEAR_FIRST.exec(bare)
-  if (iso !== null) return dayOf(Number(iso[1]), Number(iso[3]), Number(iso[4]))
-  const plain = DAY_FIRST.exec(bare)
-  if (plain !== null) return dayFirst(plain[1] ?? '', Number(plain[3]), plain[4], today)
-  const run = RUN_YEAR_FIRST.exec(bare)
-  if (run !== null) {
-    const day = dayOf(Number(run[1]), Number(run[2]), Number(run[3]))
-    if (day !== null) return day
+  if (iso !== null) {
+    return { kind: 'whole', day: dayOf(Number(iso[1]), Number(iso[3]), Number(iso[4])) }
   }
+  const [, first, , second = '', year] = DAY_FIRST.exec(bare) ?? []
+  if (first !== undefined) return { kind: 'numbers', first, second, ...withYear(year) }
+  const run = RUN_YEAR_FIRST.exec(bare)
+  const day = run === null ? null : dayOf(Number(run[1]), Number(run[2]), Number(run[3]))
+  if (day !== null) return { kind: 'whole', day }
   const short = RUN.exec(bare)
-  if (short !== null) return dayFirst(short[1] ?? '', Number(short[2]), short[3], today)
-  const [, day, name = '', year] = NAMED.exec(bare) ?? []
-  const month = monthOf(name)
-  return day === undefined || month === null ? null : dayFirst(day, month, year, today)
+  if (short !== null) {
+    return {
+      kind: 'numbers',
+      first: short[1] ?? '',
+      second: short[2] ?? '',
+      ...withYear(short[3]),
+    }
+  }
+  const named = NAMED.exec(bare)
+  const month = monthOf(named?.[2] ?? '')
+  return named === null || month === null
+    ? null
+    : { kind: 'named', first: named[1] ?? '', month, ...withYear(named[3]) }
+}
+
+/** `YYYY-MM-DD`; null when it is no day. `text` is clean; `today` is the day of the project, written the same way. */
+export function readDay(text: string, today: string): string | null {
+  const shape = shapeOf(text)
+  if (shape === null || shape.kind === 'whole') return shape?.day ?? null
+  const month = shape.kind === 'named' ? shape.month : Number(shape.second)
+  return dayFirst(shape.first, month, shape.year, today)
+}
+
+/** Which part of a day a worksheet writes first. A month first has the year last, as the day first has. */
+export type DateOrder = 'day' | 'month' | 'year'
+
+/** A day under one of the orders its parts allow; null where the calendar has no such day (31.11). */
+export interface DayInOrder {
+  readonly order: DateOrder
+  readonly day: string | null
+}
+
+export type SheetDay =
+  | { readonly kind: 'none' | 'no_year' }
+  /**
+   * `possible`: the orders a text of this shape can be written in at all; `ways`: those its numbers allow. A day that
+   * needs no order has none in either.
+   */
+  | {
+      readonly kind: 'day'
+      readonly whole?: string | null
+      readonly possible: readonly DateOrder[]
+      readonly ways: readonly DayInOrder[]
+      readonly isShortYear: boolean
+    }
+
+function inOrder(
+  order: DateOrder,
+  year: string,
+  month: number,
+  day: string,
+  today: string,
+): readonly DayInOrder[] {
+  const mayBe = month >= 1 && month <= 12 && Number(day) >= 1 && Number(day) <= 31
+  return mayBe ? [{ order, day: dayOf(fullYear(year, today), month, Number(day)) }] : []
+}
+
+/**
+ * All that a day copied from a worksheet may mean (decision 0027, section 6). Nothing is guessed here: neither a year
+ * that is not written, nor which of two numbers is the month.
+ */
+export function sheetDay(text: string, today: string): SheetDay {
+  const shape = shapeOf(text)
+  if (shape === null) return { kind: 'none' }
+  if (shape.kind === 'whole') {
+    return { kind: 'day', whole: shape.day, possible: [], ways: [], isShortYear: false }
+  }
+  const { first, year } = shape
+  if (year === undefined) return { kind: 'no_year' }
+  const isShortYear = year.length === 2
+  if (shape.kind === 'named' && !isShortYear) {
+    const whole = dayFirst(first, shape.month, year, today)
+    return { kind: 'day', whole, possible: [], ways: [], isShortYear }
+  }
+  const isNamed = shape.kind === 'named'
+  const second = isNamed ? shape.month : Number(shape.second)
+  return {
+    kind: 'day',
+    possible: isShortYear ? ['day', 'month', 'year'] : ['day', 'month'],
+    ways: [
+      ...inOrder('day', year, second, first, today),
+      // A month that has a name is the month wherever it stands.
+      ...(isNamed
+        ? inOrder('month', year, second, first, today)
+        : inOrder('month', year, Number(first), shape.second, today)),
+      ...(isShortYear && first.length === 2 ? inOrder('year', first, second, year, today) : []),
+    ],
+    isShortYear,
+  }
+}
+
+/**
+ * The one day all its ways agree on; undefined where they do not. Two digits of a year are never sure: which hundred
+ * years they belong to is not written.
+ */
+export function sureDay({
+  whole,
+  ways,
+  isShortYear,
+}: SheetDay & { readonly kind: 'day' }): string | null | undefined {
+  if (whole !== undefined) return whole
+  const [first, ...others] = ways
+  if (first === undefined) return null
+  return !isShortYear && others.every(({ day }) => day === first.day) ? first.day : undefined
+}
+
+export type SheetDayCode = 'invalid_date' | 'no_year' | 'ambiguous_date' | 'other_date_order'
+
+/** The day, once somebody said how the column is written; `order` null: nobody did, and only a sure day is read. */
+export function readSheetDay(
+  text: string,
+  today: string,
+  order: DateOrder | null,
+): { readonly day: string } | { readonly code: SheetDayCode } {
+  const said = sheetDay(text, today)
+  if (said.kind !== 'day') return { code: said.kind === 'none' ? 'invalid_date' : 'no_year' }
+  if (order !== null && said.possible.includes(order) && said.ways.length > 0) {
+    const way = said.ways.find((one) => one.order === order)
+    if (way === undefined) return { code: 'other_date_order' }
+    return way.day === null ? { code: 'invalid_date' } : { day: way.day }
+  }
+  const day = sureDay(said)
+  if (day === undefined) return { code: 'ambiguous_date' }
+  return day === null ? { code: 'invalid_date' } : { day }
 }
 
 const FULL = [

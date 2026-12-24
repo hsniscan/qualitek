@@ -2,8 +2,8 @@ import { checkValue, cleanText, foldKey, LIMITS } from '@qualitek/engine/records
 import type { Locale } from '../../messages.ts'
 import { fieldOf, type CellCode, type CellRule } from './cell-rule.ts'
 import { namedOptions, optionsBeginning } from './match-options.ts'
-import { readDay } from './read-day.ts'
-import { readNumber, readRange } from './read-number.ts'
+import { readDay, readSheetDay, type DateOrder } from './read-day.ts'
+import { readNumber, readRange, type SheetNumbers } from './read-number.ts'
 import { isInsideNumber, partsDigits, withoutUnseen, withoutUnseenEnds } from './unseen.ts'
 
 // From what somebody typed or pasted to the value of the cell (decision 0024, section 2): the one place
@@ -31,12 +31,20 @@ export type ReadCell =
   | { readonly kind: 'lookup'; readonly text: string }
   | { readonly kind: 'refused'; readonly code: CellCode }
 
+/** What is known of the worksheet a column is copied from (decision 0027, section 6). */
+export interface SheetAnswers extends SheetNumbers {
+  /** Null: nobody said, and only a day that can be read in one way is. */
+  readonly dateOrder: DateOrder | null
+}
+
 export interface ReadContext {
   readonly locale: Locale
   /** The day it is in the project, `YYYY-MM-DD`; not the one of this computer. */
   readonly today: string
   /** What the cell has: an option that is out of use stays where it already is. */
   readonly now?: CellValue
+  /** Only for one of many cells that are pasted: nothing is then completed or taken for the likelier. */
+  readonly sheet?: SheetAnswers
 }
 
 type Raw = { readonly raw: CellValue; readonly isGuess?: boolean } | { readonly code: CellCode }
@@ -44,7 +52,7 @@ type Raw = { readonly raw: CellValue; readonly isGuess?: boolean } | { readonly 
 const refused = (code: CellCode): ReadCell => ({ kind: 'refused', code })
 
 /** What people put into an empty cell of a worksheet. */
-const DASHES = /^[-\u2010-\u2015\u2212]+$/u
+export const DASHES = /^[-\u2010-\u2015\u2212]+$/u
 
 const LOOKED_UP: ReadonlySet<string> = new Set(['link', 'party', 'user'])
 /** Nothing is typed into these: a file is chosen, a moment needs a zone, the rest comes from other records. */
@@ -102,17 +110,22 @@ function readChoice(text: string, rule: CellRule, before: CellValue | undefined)
   return { raw: chosen.map(({ id }) => id), isGuess: chosen.some(({ isGuess }) => isGuess) }
 }
 
-function readTyped(text: string, rule: CellRule, { locale, today, now }: ReadContext): Raw {
+function readTyped(text: string, rule: CellRule, context: ReadContext): Raw {
+  const { locale, today, now, sheet } = context
   switch (rule.type) {
     case 'number': {
-      const read = readNumber(text, rule, locale)
+      const read = readNumber(text, rule, locale, sheet)
       return 'code' in read ? read : { raw: read.value }
     }
     case 'range': {
-      const read = readRange(text, rule, locale)
+      const read = readRange(text, rule, locale, sheet)
       return 'code' in read ? read : { raw: read }
     }
     case 'date': {
+      if (sheet !== undefined) {
+        const read = readSheetDay(text, today, sheet.dateOrder)
+        return 'code' in read ? { code: 'invalid_date' } : { raw: read.day }
+      }
       const day = readDay(text, today)
       return day === null ? { code: 'invalid_date' } : { raw: day }
     }
@@ -126,7 +139,7 @@ function readTyped(text: string, rule: CellRule, { locale, today, now }: ReadCon
 }
 
 /** One line of what can be seen; line ends stay apart as the lists of a worksheet cell do. */
-const visible = (text: string): string =>
+export const visible = (text: string): string =>
   cleanText(withoutUnseen(cleanText(text))).replace(/ {2,}/gu, ' ')
 
 /** Left out, it would make one number of two. */
