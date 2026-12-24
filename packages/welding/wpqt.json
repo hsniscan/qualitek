@@ -416,7 +416,8 @@
             "tr": "Diameter",
             "en": "Diameter"
           },
-          "unit": "in"
+          "unit": "in",
+          "decimals": 3
         },
         "position": {
           "type": "choice",
@@ -946,7 +947,8 @@
             "tr": "Diameter min",
             "en": "Diameter min"
           },
-          "unit": "in"
+          "unit": "in",
+          "decimals": 3
         },
         "dia_max_inch": {
           "type": "number",
@@ -954,7 +956,8 @@
             "tr": "Diameter max",
             "en": "Diameter max"
           },
-          "unit": "in"
+          "unit": "in",
+          "decimals": 3
         },
         "cert_date": {
           "type": "date",

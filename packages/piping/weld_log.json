@@ -3242,6 +3242,26 @@
         "cancel_reason"
       ],
       "edit": "inline",
+      "new_row": {
+        "carry": [
+          "company",
+          {
+            "field": "iso",
+            "with": [
+              "line",
+              "area",
+              "spool",
+              "piping_class",
+              "fluid_code",
+              "size_inch",
+              "thickness_mm"
+            ]
+          },
+          "location",
+          "weld_type"
+        ],
+        "next": "weld_no"
+      },
       "export": [
         "xlsx",
         "template:official_weld_log"

@@ -456,6 +456,8 @@ export const okPlaces = (d: Obj): void => {
     columns: ['iso', 'welders', 'welders[0].welder_no'],
     frozen: ['iso'],
   })
+  // it names columns that are gone
+  delete at(d, 'views.weld_log_grid')['new_row']
   list(d, 'views.weld_form.sections.1.fields').push('fitters[0]', 'fitters[1]')
   list(d, 'views.weld_detail.header').push('welders[0]')
   list(d, 'views.weld_detail.sections.0.fields').push('welders[0].name')

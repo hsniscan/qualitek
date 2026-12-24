@@ -92,7 +92,7 @@ describe('the counts of a method', () => {
       ),
     ].map(([, field, other]) => field ?? other ?? '')
 
-  it('are those of the methods the package counts; the ultrasonic one has none before 1.5.0', () => {
+  it('are those of the methods the package counts; the ultrasonic one has none before 1.6.0', () => {
     const methodsOf = (what: string): readonly string[] =>
       counts.filter((one) => one.what === what).map(({ method }) => method)
     const reported = ['ferrite', 'ht', 'mt_pt', 'paut', 'pmi', 'pwht', 'rt']

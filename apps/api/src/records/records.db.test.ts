@@ -578,6 +578,32 @@ describe('what a filter can be set to', () => {
     expect(await ask(inspector, { ...asked, with: { iso } })).toEqual([spool])
   })
 
+  it('for a cell are the welders with their name, company and state', async () => {
+    const tag = randomUUID().slice(0, 8).toUpperCase()
+    const data = { name: 'Ada Uydurma', company: parties.us, status: 'active' }
+    const id = await add({ type: 'welder', key: `K-${tag}`, party: parties.us, data })
+    const asked = { field: 'welders[0]', search: tag } as const
+    const found = await dataOf(
+      sub.page.options(place.projectId, 'weld', { ...asked, for: 'write' }),
+    )
+    expect(found.describe?.columns.map(({ path }) => path)).toEqual(['name', 'company', 'status'])
+    const list = found.describe?.columns.find(({ path }) => path === 'status')?.list ?? ''
+    expect(found.describe?.lists[list]?.map((one) => one.id)).toContain('active')
+    expect(found.options).toEqual([
+      {
+        ...{ id, label: `K-${tag}` },
+        values: {
+          ...{ name: 'Ada Uydurma', status: 'active' },
+          company: { id: parties.us, name: expect.any(String) as string },
+        },
+      },
+    ])
+    // a filter asks for the number alone
+    const filter = await dataOf(sub.page.options(place.projectId, 'weld', asked))
+    expect(filter).not.toHaveProperty('describe')
+    expect(filter.options).toEqual([{ id, label: `K-${tag}` }])
+  })
+
   it('for a cell are asked with twenty other links of the row, and no more', async () => {
     const rowOf = (n: number): Record<string, string> =>
       Object.fromEntries(Array.from({ length: n }, (_, i) => [`link_${String(i)}`, randomUUID()]))

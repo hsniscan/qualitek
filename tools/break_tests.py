@@ -693,6 +693,7 @@ def ok_places(d):  # positive: a place in every list that takes one, with names 
     v["ndt_log_grid"]["sort"] = ["-fitters[0]", "welders[3].welder_no", "iso"]
     v["weld_log_grid"]["columns"] = ["iso", "welders", "welders[0].welder_no"]  # past the link a place is only read
     v["weld_log_grid"]["frozen"] = ["iso"]
+    v["weld_log_grid"].pop("new_row")  # it names columns that are gone
     v["weld_form"]["sections"][1]["fields"] += ["fitters[0]", "fitters[1]"]
     v["weld_detail"]["header"].append("welders[0]")
     v["weld_detail"]["sections"][0]["fields"].append("welders[0].name")
