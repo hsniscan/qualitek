@@ -38,9 +38,15 @@ export interface ResolveRequest {
   readonly resolve: readonly TextAsked[]
 }
 
-/** missing: there is none, or none the person sees. */
+/**
+ * missing: there is none, or none the person sees. elsewhere: the text is the whole number of one they see, and names
+ * another ground than the row does ("ISO-1/SP01" beside ISO-2).
+ */
 export type Resolved =
-  { readonly id: string } | { readonly missing: true } | { readonly many: true }
+  | { readonly id: string }
+  | { readonly missing: true }
+  | { readonly many: true }
+  | { readonly elsewhere: true }
 export interface ResolvedTexts {
   readonly ok: true
   /** One for each text, in their order. */
@@ -49,6 +55,7 @@ export interface ResolvedTexts {
 
 const MISSING: Resolved = Object.freeze({ missing: true })
 const MANY: Resolved = Object.freeze({ many: true })
+const ELSEWHERE: Resolved = Object.freeze({ elsewhere: true })
 
 const theOne = (ids: ReadonlySet<string>): Resolved => {
   const [id] = ids
@@ -56,12 +63,23 @@ const theOne = (ids: ReadonlySet<string>): Resolved => {
   return ids.size === 1 ? { id } : MANY
 }
 
+/**
+ * How the number of a record is compared: as it is shown, and only then without the blanks around its strokes, which
+ * people leave out ("ISO-1/SP01"). A stroke may also stand inside a number: whoever writes it as it is shown gets it.
+ */
+type Way = (name: string) => string
+const AS_SHOWN: Way = (name) => name
+const WAYS: readonly Way[] = [AS_SHOWN, (name) => name.replace(/ ?\/ ?/gu, '/')]
+
 /** Names as they are compared -> what is called so. */
 type Called = ReadonlyMap<string, ReadonlySet<string>>
-function calledBy(all: readonly (readonly [name: string | null, id: string])[]): Called {
+function calledBy(
+  all: readonly (readonly [name: string | null, id: string])[],
+  way: Way = AS_SHOWN,
+): Called {
   const called = new Map<string, Set<string>>()
   for (const [name, id] of all) {
-    const key = name === null ? '' : lookedFor(name)
+    const key = name === null ? '' : way(lookedFor(name))
     // what has no name is not called by none
     if (key === '') continue
     called.set(key, (called.get(key) ?? new Set()).add(id))
@@ -167,48 +185,67 @@ function namesOf(
   model: RecordModel,
   found: readonly Found[],
   parties: KeyParties,
+  way: Way,
   beside: readonly string[] = [],
 ): Names {
-  return {
-    shown: calledBy(found.map(({ id, key }) => [linkLabel(model, key, beside, parties), id])),
-    bare: calledBy(found.map(({ id, key }) => [bareName(shortKey(key, beside)), id])),
-  }
+  const shown = found.map(({ id, key }) => [linkLabel(model, key, beside, parties), id] as const)
+  const bare = found.map(({ id, key }) => [bareName(shortKey(key, beside)), id] as const)
+  return { shown: calledBy(shown, way), bare: calledBy(bare, way) }
+}
+
+interface Finder {
+  /** The records a text is the name of; on what the row says, where it says something. */
+  readonly named: (wanted: Wanted) => ReadonlySet<string>
+  /** Whether it is the whole number of one that stands on something else than the row says. */
+  readonly isElsewhere: (wanted: Wanted) => boolean
 }
 
 /**
- * The records a text is the name of, by the first of these that is anybody's: the whole name; the one a cell shows
- * beside what the record stands on; the same two without the companies in them.
+ * Named by the first of these that is anybody's: the whole name; the one a cell shows beside what the record stands on;
+ * the same two without the companies in them. All four in one way (WAYS) before the next.
  */
 function finder(
   { model }: Targets,
   found: readonly Found[],
   grounds: ReadonlyMap<string, string>,
   parties: KeyParties,
-): (wanted: Wanted) => ReadonlySet<string> {
+): Finder {
   const standing = new Map([...grounds.keys()].map((id): [string, Found[]] => [id, []]))
   for (const one of found) for (const base of one.bases) standing.get(base)?.push(one)
-  const whole = namesOf(model, found, parties)
-  const short = new Map(
-    [...grounds].map(([id, key]) => [id, namesOf(model, standing.get(id) ?? [], parties, [key])]),
-  )
-  return ({ name, on }) => {
+  const ways = WAYS.map((way) => ({
+    way,
+    whole: namesOf(model, found, parties, way),
+    short: new Map(
+      [...grounds].map(([id, key]) => [
+        id,
+        namesOf(model, standing.get(id) ?? [], parties, way, [key]),
+      ]),
+    ),
+  }))
+  const kinds = ['shown', 'bare'] as const
+  const named = ({ name, on }: Wanted): ReadonlySet<string> => {
     const here = new Set((on ?? []).flatMap((id) => (standing.get(id) ?? []).map((one) => one.id)))
-    const wholeNames = (kind: keyof Names): readonly string[] =>
-      [...(whole[kind].get(name) ?? [])].filter((id) => on === null || here.has(id))
-    const shortNames = (kind: keyof Names): readonly string[] =>
-      (on ?? []).flatMap((id) => [...(short.get(id)?.[kind].get(name) ?? [])])
-    const found = [
-      () => wholeNames('shown'),
-      () => shortNames('shown'),
-      () => wholeNames('bare'),
-      () => shortNames('bare'),
-    ]
-    for (const names of found) {
-      const ids = new Set(names())
-      if (ids.size > 0) return ids
-    }
+    for (const { way, whole, short } of ways)
+      for (const kind of kinds) {
+        const asked = way(name)
+        const wholeNames = [...(whole[kind].get(asked) ?? [])].filter(
+          (id) => on === null || here.has(id),
+        )
+        if (wholeNames.length > 0) return new Set(wholeNames)
+        const shortNames = (on ?? []).flatMap((id) => [...(short.get(id)?.[kind].get(asked) ?? [])])
+        if (shortNames.length > 0) return new Set(shortNames)
+      }
     return NOBODY
   }
+  // what stands on nothing names no ground: such a number is only not there
+  const grounded = new Set(found.filter(({ bases }) => bases.length > 0).map(({ id }) => id))
+  const isElsewhere = ({ name, on }: Wanted): boolean =>
+    on !== null &&
+    on.length > 0 &&
+    ways.some(({ way, whole }) =>
+      kinds.some((kind) => [...(whole[kind].get(way(name)) ?? [])].some((id) => grounded.has(id))),
+    )
+  return { named, isElsewhere }
 }
 
 /** Null: with a company in it the person is not told of, and no name that a record was found by. */
@@ -233,14 +270,17 @@ async function onceCalled(
     seen,
     found.map(({ key }) => key),
   )
-  const shown = calledBy(keys.map((key, n) => [toldName(key), found[n]?.id ?? '']))
-  const bare = calledBy(found.map(({ id, key }) => [bareName(key), id]))
+  const shown = keys.map((key, n) => [toldName(key), found[n]?.id ?? ''] as const)
+  const bare = found.map(({ id, key }) => [bareName(key), id] as const)
+  const called = WAYS.flatMap((way) =>
+    [shown, bare].map((all) => ({ way, by: calledBy(all, way) })),
+  )
   const bases = new Map(found.map(({ id, bases: all }) => [id, all]))
   return wanted.map(({ name, on }) => {
     const fits = (id: string): boolean =>
       on === null || on.some((ground) => bases.get(id)?.includes(ground) === true)
-    const [ids] = [shown, bare]
-      .map((called) => new Set([...(called.get(name) ?? [])].filter(fits)))
+    const [ids] = called
+      .map(({ way, by }) => new Set([...(by.get(way(name)) ?? [])].filter(fits)))
       .filter(({ size }) => size > 0)
     return ids?.size === 1 ? theOne(ids) : MISSING
   })
@@ -295,10 +335,13 @@ async function resolveRecords(
     found.map(({ key }) => key),
   )
   const find = finder(targets, found, grounds, parties)
-  const today = wanted.map((one) => theOne(find(one)))
+  const today = wanted.map((one) => theOne(find.named(one)))
   const open = wanted.filter((_one, n) => today[n] === MISSING)
   const before = new Map((await onceCalled(targets, open)).map((one, n) => [open[n], one]))
-  return today.map((one, n) => before.get(wanted[n]) ?? one)
+  return wanted.map((one, n) => {
+    const answer = before.get(one) ?? today[n] ?? MISSING
+    return answer === MISSING && find.isElsewhere(one) ? ELSEWHERE : answer
+  })
 }
 
 /** What each text is in the field of a cell: a record, a company or a person. */

@@ -179,6 +179,7 @@
         },
         "raised_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Raised date",
             "en": "Raised date"
@@ -211,6 +212,7 @@
         },
         "closed_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Closed date",
             "en": "Closed date"

@@ -574,6 +574,7 @@
         },
         "approval_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Approval date",
             "en": "Approval date"
@@ -867,6 +868,7 @@
         },
         "calibration_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Calibration date",
             "en": "Calibration date"

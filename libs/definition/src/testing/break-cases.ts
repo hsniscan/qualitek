@@ -122,7 +122,7 @@ export const PACKAGE_CASES: readonly PackageCase[] = [
   },
   {
     id: 'p5',
-    description: 'piping requires core 2, core is 1.2.0',
+    description: 'piping requires core 2, core is 1.2.1',
     pid: 'piping',
     file: 'piping/package.json',
     change: editJson((d) => {
@@ -131,7 +131,7 @@ export const PACKAGE_CASES: readonly PackageCase[] = [
     expect: e(
       'package.major_mismatch',
       '',
-      "package 'piping' requires 'core' major version 2, found 1.2.0",
+      "package 'piping' requires 'core' major version 2, found 1.2.1",
     ),
   },
   {

@@ -94,7 +94,10 @@ describe('what a filter can be set to', () => {
 describe('what somebody types', () => {
   it('into cells is asked for as something to write, and answered one by one', async () => {
     const key = `POST /api/projects/${PROJECT_1}/records/sample_thing/options`
-    const sent = { resolved: [{ id: ID }, { missing: true }, { many: true }], stamp: 's' }
+    const sent = {
+      resolved: [{ id: ID }, { missing: true }, { many: true }, { elsewhere: true }],
+      stamp: 's',
+    }
     const api = fakeApi({ [key]: ok(sent) })
     const client = createRecordsClient(createApiClient({ fetchFn: api.fetchFn }))
     const resolve = [{ text: 'S-1', with: { plan: ID } }, { text: 'S-2' }, { text: 'S-3' }]

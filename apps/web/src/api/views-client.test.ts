@@ -40,7 +40,12 @@ const table = {
     next: 'sample_no',
     preset: [{ path: 'k1.result', value: 'good', locked: true }],
     missing: [
-      { ...column, path: 'made_on', type: 'date', write: { field: 'made_on', required: true } },
+      {
+        ...column,
+        path: 'made_on',
+        type: 'date',
+        write: { field: 'made_on', required: true, happened: true },
+      },
     ],
   },
   others: [{ ...column, path: 'sample_owner', type: 'party', filter: true }],

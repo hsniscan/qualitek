@@ -62,7 +62,7 @@ export const JOINT = {
     ...field('ways', 'choice', { options: 'zones', many: true }),
     ...field('size', 'number', { unit: 'in', decimals: 3, min: 0.125, max: 60 }),
     ...field('span', 'range', { decimals: 1 }),
-    ...field('made_on', 'date'),
+    ...field('made_on', 'date', { happened: true }),
     ...field('remarks', 'long_text'),
     ...field('is_spare', 'boolean', { default: false }),
     ...field('spare_of', 'text', {

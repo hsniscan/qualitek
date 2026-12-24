@@ -35,7 +35,7 @@ const CELLS: Readonly<Record<string, CellWrite>> = {
   ways: { field: 'ways', ...free, many: true },
   size: { field: 'size', ...free, min: 0.125, max: 60, decimals: 3 },
   span: { field: 'span', ...free, decimals: 1 },
-  made_on: { field: 'made_on', ...free },
+  made_on: { field: 'made_on', ...free, happened: true },
   remarks: { field: 'remarks', ...free, max: 10_000 },
   is_spare: { field: 'is_spare', ...free },
   // it may be left empty while the joint is no spare
@@ -66,6 +66,14 @@ it('the made-up types can be written', () => {
 describe('a cell', () => {
   it('says what it takes, with the limits of its field', () => {
     expect(writes(jointsOf(ENTRY))).toEqual(CELLS)
+  })
+
+  it('of a day says that it was one on which something was done, only where the definition does', () => {
+    const planned = change(ENTRY, {
+      at: ['record_types', 'joint', 'fields', 'made_on', 'happened'],
+      remove: true,
+    })
+    expect(writes(jointsOf(planned))).toEqual({ ...CELLS, made_on: { field: 'made_on', ...free } })
   })
 
   it('is not typed into where nobody writes: a linked record, a file, what is worked out', () => {
@@ -323,6 +331,12 @@ describe('what is closed', () => {
     ],
     ['a needed field that is no column', 'grade', {}, ['grade']],
     ['a field of its own', 'span', { columns: columnsBut('span') }, ['span']],
+    [
+      'a day on which something was done',
+      'made_on',
+      { columns: columnsBut('made_on') },
+      ['made_on', 'happened'],
+    ],
   ])('%s is told by nothing', (_what, name, view, names) => {
     // of what is worked out from the size there is nothing either
     const type = name === 'size' ? { fields: without(fields, 'size', 'volume') } : {}

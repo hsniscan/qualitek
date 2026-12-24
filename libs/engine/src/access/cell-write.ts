@@ -34,6 +34,8 @@ export interface CellWrite extends FieldLimits {
   readonly key?: true
   /** It says whose the record is, and with some owners others see it too. */
   readonly shares?: true
+  /** The day of something that was done: the page warns of one that is still to come, and it is written all the same. */
+  readonly happened?: true
 }
 
 /** A person and a record type they can write in some way. */
@@ -135,5 +137,6 @@ export function cellWrite(writer: Writer, steps: readonly AccessStep[]): CellWri
     ...ofLink(writer, field),
     ...(model.key.some((part) => part.field === path) ? { key: true } : {}),
     ...(path === type.partyField && type.sharedKinds.length > 0 ? { shares: true } : {}),
+    ...(field.type === 'date' && field.happened === true ? { happened: true } : {}),
   }
 }

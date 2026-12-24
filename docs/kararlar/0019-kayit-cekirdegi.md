@@ -138,7 +138,7 @@ Cevap:
 - `for: "write"` (6-3a; `resolve` 5-3b-2): alan kişinin yazabildiği bir alan olmalıdır (kayıt iznine göre, `create` ya da `update`), değilse 403 `field_read_only`. `for: "filter"`: alan görünüyorsa yeter.
 - Bağ: hedef türde `access.reference(tür)` kapsamındaki kayıtlar, anahtarıyla. Taraf: yazarken projedeki tarafların adları, süzgeçte dar rolde yalnız kendi firması. Kişi: etkin üyeler, alanın `roles` listesine uyanlar; dar rolde yalnız kendi firması. Seçim listesi tanımdadır, buradan gelmez (`choice` 400 alır).
 - **Satırın gerisi ve ayırt eden alanlar** (yalnız `for: "write"`, karar 0024 §7 S4): istek `"with": { "iso": "<id>" }` taşırsa liste, satırın o bağıyla uyuşan kayıtlardır (`link_mismatch` ile aynı kural). Cevap, hedef türün `describe` alanlarından kişinin gördüklerini `describe` (sütunlar ve listeleri) ile, değerlerini seçenek başına `values` ile verir; hiçbirini görmüyorsa ikisi de yoktur.
-- **Metinden kayda:** `{ "field": "spool", "for": "write", "resolve": [{ "text": "SP01", "with": { "iso": "<id>" } }] }`, en çok 1.000 öğe. `with` içindeki kayıt da kişiye görünmelidir, değilse sonuç `missing`'dir. Cevap sırayla `{ "id" }`, `{ "missing": true }` ya da `{ "many": true }`. Anahtarında taraf parçası olan türde (WPS, PQR, personel) metin önce görünen adın tamamıyla ("WPS-001 / Deneme Taşeron"), sonra tarafsız parçalarıyla karşılaştırılır; ikincisinde birden çok görünen kayıt uyarsa `many` (karar 0020 §7). Metin önce tam anahtarla, sonra aynı satırdaki bağın (`with`) altındaki kısa adla eşlenir; eski numara yalnız tam anahtarda ve tek kayıt bulursa sayılır. Yalnız görünen kayıtlar aranır: görünmeyen de `missing`'dir. Taraf ve kişi alanında metin, adın tamamıdır. Ayrıntı: "5-3b-2'nin notları".
+- **Metinden kayda:** `{ "field": "spool", "for": "write", "resolve": [{ "text": "SP01", "with": { "iso": "<id>" } }] }`, en çok 1.000 öğe. `with` içindeki kayıt da kişiye görünmelidir, değilse sonuç `missing`'dir. Cevap sırayla `{ "id" }`, `{ "missing": true }`, `{ "many": true }` ya da `{ "elsewhere": true }` (numaranın tamamı yazılmış, kayıt görünür ama `with` başka bir kaydı gösteriyor; karar 0024, "24 Aralık 2026'nın iki kararı"). Anahtarında taraf parçası olan türde (WPS, PQR, personel) metin önce görünen adın tamamıyla ("WPS-001 / Deneme Taşeron"), sonra tarafsız parçalarıyla karşılaştırılır; ikincisinde birden çok görünen kayıt uyarsa `many` (karar 0020 §7). Metin önce tam anahtarla, sonra aynı satırdaki bağın (`with`) altındaki kısa adla eşlenir; eski numara yalnız tam anahtarda ve tek kayıt bulursa sayılır. Yalnız görünen kayıtlar aranır: görünmeyen de `missing`'dir. Taraf ve kişi alanında metin, adın tamamıdır. Ayrıntı: "5-3b-2'nin notları".
 
 #### Numara araması
 
@@ -754,6 +754,7 @@ Sınırlar ve sorgu bugün değişmez. İşlem listesinin rotası 5-5'te gelir; 
 | 1.3.0 | Kaynakçı sıralarının ayrı sütunları (`welders[0]` ile `welders[3]`); 5-3a'dan sonra ekrana çıkar | 5-0b |
 | 1.4.0 | NDT kuralları (karar 0023) | NK-1 |
 | 1.5.0 | Weld log'da yeni satırın neyle başladığı (`new_row`, karar 0024); `welding` 1.3.0 ile aynı işte | 6-3a |
+| 1.5.1 | Yapılmış işin tarihleri (`happened`, karar 0024); `core` 1.2.1 ve `welding` 1.3.1 ile aynı işte | 6-3c-2 |
 | 1.6.0 | Flanş ve tork (58. karar), muayene ayrıntısı, tamir (karar 0022) | 4-1c |
 
 **58. karar (flanşlı ve dişli bağlantı) ve tork kaydı (69. karar) ayrı parçadadır:** 4-1c, `piping` 1.6.0. Yetki cevapları 4-1b'dedir (1.2.0). Düzelecek sayım yerlerinin listesi, tork alanları ve hangi adımın hangi tipe uygulandığı karar 0020 §9'dadır. 1.1.0'a konmadılar, çünkü 5-2'nin beklediği 5-0'ı uzatırlardı.
@@ -1067,6 +1068,8 @@ Metinden kayda (`resolve`) ve numara araması (rota 5). Kod `libs/engine/src/rec
 
 **`resolve` nasıl karar verir.** Şu sıranın ilk eşleşeni geçerlidir; o adımda birden çok kayıt varsa `many`: (1) görünen adın tamamı, (2) `with` kaydının altındaki kısa ad, (3) ve (4) aynı ikisi taraf adı olmadan, (5) eski numaranın tamamı. `with` ile çelişen kayıt hiçbir adımda sayılmaz.
 
+- **Çizginin yanındaki boşluk** (24 Aralık 2026): adımlar önce adın gösterildiği haliyle, hiçbiri tutmazsa çizgilerin yanındaki boşluklar atılarak sorulur ("ISO-1/SP01"); eski numara da öyle.
+- **`elsewhere`:** hiçbir adım tutmadıysa ve metin, görünen ama başka bir kaydın üstünde duran bir kaydın bugünkü tam numarasıysa. `with` kaydı kişiye görünmüyorsa söylenmez.
 - SQL yalnız aday getirir, karar bellekte görünen adların karşılaştırılmasıyla verilir. Adaylar, iki parçanın arasında durabilen işaretler (`|`, `\`, `/`, `@`, boşluk) atılarak bulunur: "A / B" iki parça da, içinde çizgi olan tek numara da olabilir. Yetki yalnız adaylara sorulur (`coversRow`).
 - **Eski numara birden çok kayda aitse sonuç `missing`'dir**, `many` değil: seçim listesi eski numarada aramaz, `many` diyen hücre boş liste açardı.
 - **Eski numaradaki firma.** "S-3 / Rakip" yazan dar kişi `missing` alır, belge bugün kendisinin olsa da; yoksa cevap belgenin eskiden kimin olduğunu söylerdi. "S-3" yazınca bulur: numarayı "önceki numaralar"da zaten görür.
@@ -1093,7 +1096,7 @@ Dört taşerondan biri (kaynakların beşte biri onun) ikinci koşuda en uzun s�
 - Sürenin tabanı (yaklaşık 170 ms) bütün numaraların ve eski numaraların bir kez taranmasıdır. Harf tablosu düz ASCII eski numarada uygulanmaz (`foldedKey`): 100.000 eski numarada 730 ms sürüyordu. Bu, listedeki aramayı da hızlandırır.
 - **Açık sınır:** neredeyse her numarada geçen metin 0,4 ile 1 saniye sürer; eşleşen 120.000 kaydın sıralanması gerekir. Kısaltmak için metin parçası dizini (`pg_trgm`) gerekir: göç ve uzantı ister, bugün önerilmez.
 
-Testler: `libs/engine/tests/db/records-numbers.db.test.ts` (24 rastgele dünya, beklenen sonuç `numbers-world.ts` içinde elle; bozulmuş kodla sınandı), HTTP `apps/api/src/records/records.db.test.ts`.
+Testler: `libs/engine/tests/db/records-numbers.db.test.ts` (24 rastgele dünya, beklenen sonuç `numbers-world.ts` içinde elle; bozulmuş kodla sınandı), birleşik yazım ve `elsewhere` `resolve-joined.db.test.ts`, HTTP `apps/api/src/records/records.db.test.ts`.
 
 ## Denetimlerden sonra değişenler
 

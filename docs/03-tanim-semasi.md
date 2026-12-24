@@ -215,7 +215,7 @@ Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım s
 | --- | --- | --- |
 | `text`, `long_text` | Kısa ve uzun metin | `pattern` (biçim denetimi) |
 | `number` | Sayı | `unit`, `decimals`, `min`, `max` |
-| `date`, `datetime` | Tarih, tarih ve saat |  |
+| `date`, `datetime` | Tarih, tarih ve saat | Yalnız `date`: `happened` (yapılmış işin tarihi) |
 | `boolean` | Evet ya da hayır |  |
 | `choice` | Seçim listesinden bir ya da (`many`) birkaç değer | `options` (liste kimliği) |
 | `link` | Başka bir kayıt türüne bağlantı | `to`, `many`, `max`, `slots` (sıralı yer), `through` (bağın ek alanları) |
@@ -229,6 +229,8 @@ Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım s
 | `location` | Plan ya da 3D sahnede konum | İlk sürümde yok; tip ayrılmıştır |
 
 Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `help`, `empty_label`.
+
+**Yapılmış işin tarihi.** `"happened": true`, alanın olup bitmiş bir şeyin gününü tuttuğunu söyler: Weld date, Fit-up date, Test date, Report date. Böyle bir tarihe bugünden sonrası yazılırsa ekran uyarır, değer yine kaydedilir; sunucu reddetmez. Planlanan, hedef ve bitiş günlerinde (NOI date, Due date, Expiry date) yazılmaz: işaretsiz tarihte uyarı yoktur. `false` yazılmaz (karar 0024, "24 Aralık 2026'nın iki kararı").
 
 **Boş değerin yazısı.** `empty_label`, alanı boş bırakmanın bir anlamı varsa boş hücrede ve boş kutuda ne yazacağını söyler: kural tablosunun boş ölçütünde "Hepsi". Yalnız görünüştür; değer boş kalır, süzgeç ve arama onu boş sayar.
 

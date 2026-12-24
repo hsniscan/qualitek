@@ -37,6 +37,8 @@ export interface NumberField extends ValueBase {
 
 export interface TimeField extends ValueBase {
   readonly type: 'date' | 'datetime'
+  /** The day on which something was done: one that is still to come is warned of by the page, and is kept. */
+  readonly happened?: true
 }
 
 export interface YesNoField extends ValueBase {

@@ -694,13 +694,16 @@ describe('what somebody types', () => {
       { text: `iso-${tag}-2 / sp01` },
       { text: 'SP0', with: { iso } },
       { text: 'SP01' },
+      { text: `ISO-${tag}-1/SP01`, with: { iso } },
+      { text: `ISO-${tag}-1/SP01`, with: { iso: otherIso } },
     ]
     const missing = { missing: true }
     expect(await ask(sub, 'spool', spools)).toEqual([
-      ...[{ id: spool }, missing, missing, missing, missing],
+      ...[{ id: spool }, missing, missing, missing, missing, { id: spool }, missing],
     ])
     expect(await ask(inspector, 'spool', spools)).toEqual([
       ...[{ id: spool }, { id: otherSpool }, { id: otherSpool }, missing, missing],
+      ...[{ id: spool }, { elsewhere: true }],
     ])
     const number = [{ text: `WPS-${tag}` }]
     expect(await ask(sub, 'wps', number)).toEqual([{ id: wps }])

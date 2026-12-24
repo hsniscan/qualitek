@@ -310,6 +310,7 @@
         },
         "completed_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Tamamlanma tarihi",
             "en": "Completed date"

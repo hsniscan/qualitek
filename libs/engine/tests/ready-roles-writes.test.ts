@@ -110,6 +110,9 @@ describe('the weld log of the ready roles', () => {
     expect(write('side_1.heat_no')).toEqual({
       ...{ field: 'sides.heat_no', item: 'side_1', required: false, max: 500 },
     })
+    // of a weld that is to be made next year the page warns; an inspection is asked for ahead of its day
+    expect(write('weld_date')).toEqual({ field: 'weld_date', required: false, happened: true })
+    expect(write('noi_date')).toEqual({ field: 'noi_date', required: false })
     expect(write('rt.group_rate')).toEqual({
       ...{ field: 'ndt.group_rate', item: 'rt', required: false, min: 0, max: 100 },
     })
@@ -139,13 +142,55 @@ describe('the packages', () => {
   })
 })
 
+describe('the days of the packages', () => {
+  /** On which something was done: one that is still to come is warned of. */
+  const DONE = [
+    ...['ncr.raised_date', 'task.completed_date', 'weather_day.date'],
+    ...['wps.approval_date', 'welding_machine.calibration_date'],
+    ...each('wpqt_request', 'vt_date decision_date cert_date'),
+    ...['wpqt_coupon.test_weld_date', 'qualification.cert_date'],
+    ...['ndt_report.report_date', 'test_package.test_date'],
+    ...each('punch_item', 'raised_date closed_date'),
+    ...each('weld', 'fitup_date weld_date vt_date'),
+  ]
+  /** That are planned, or are the end of something; and those that may be either, of which nothing is said. */
+  const OTHERS = [
+    ...['ncr.target_date', 'task.due_date', 'wpqt_request.planned_date', 'weld.noi_date'],
+    ...['consumable.expiry_date', 'welding_machine.calibration_due', 'qualification.expiry_date'],
+    ...['wpqt_request.cert_expiry_date'],
+    ...each('analysis_report', 'period_start period_end'),
+    ...['ndt_request.request_date', 'test_package.test_release_date'],
+  ]
+
+  /** Every field that holds a day, also in a group, a table or a link. */
+  const daysIn = (path: string, value: unknown): readonly (readonly [string, boolean])[] => {
+    if (typeof value !== 'object' || value === null) return []
+    const { type, happened } = value as JsonObject
+    if (type === 'date' || type === 'datetime')
+      return [[path.replace('.fields.', '.'), happened === true]]
+    return Object.entries(value).flatMap(([name, one]) => daysIn(`${path}.${name}`, one))
+  }
+
+  it('are told apart one by one', () => {
+    const days = Object.entries(definition['record_types'] as JsonObject).flatMap(([type, one]) =>
+      daysIn(type, one),
+    )
+    const named = (isDone: boolean): readonly string[] =>
+      days.flatMap(([path, done]) => (done === isDone ? [path] : [])).toSorted()
+    expect(named(true)).toEqual(DONE.toSorted())
+    expect(named(false)).toEqual(OTHERS.toSorted())
+  })
+})
+
 describe('the other tables', () => {
   it('ask beside the row for what no column holds, and only where one box can', () => {
     const certificate = tableOf('qualification_grid', 'welding_engineer')?.create
     expect(certificate?.missing.map(({ path, type }) => [path, type])).toEqual([
       ['cert_date', 'date'],
     ])
-    expect(certificate?.missing[0]?.write).toEqual({ field: 'cert_date', required: true })
+    expect(certificate?.missing[0]?.write).toEqual({
+      ...{ field: 'cert_date', required: true, happened: true },
+    })
     // a request needs its welds, a report the result of each: both are said in the form of İş 7
     const both = ['project_manager', 'qc_engineer']
     for (const [view, roles] of [

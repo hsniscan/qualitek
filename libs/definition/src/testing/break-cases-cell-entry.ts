@@ -1,6 +1,9 @@
-/** Break cases of `describe` and `new_row` (validator/cell-entry.ts; decision 0024 §3, §5; tools/break_cell_entry.py). */
+/**
+ * Break cases of `describe` and `new_row` (validator/cell-entry.ts; decision 0024 §3, §5; tools/break_cell_entry.py),
+ * and of `happened` of a date, which the schema alone refuses.
+ */
 import { at, e } from './break-case-helpers.ts'
-import type { DefinitionCase, Obj } from './break-case-helpers.ts'
+import type { DefinitionCase, Expect, Obj } from './break-case-helpers.ts'
 
 const WELDER = 'record_types.welder.describe'
 const ROW = 'views.weld_log_grid.new_row'
@@ -177,7 +180,49 @@ const NEW_ROW_CASES: readonly DefinitionCase[] = [
   ),
 ]
 
-export const CELL_ENTRY_CASES: readonly DefinitionCase[] = [...DESCRIBE_CASES, ...NEW_ROW_CASES]
+const WELD = 'record_types.weld.fields'
+const unexpected = (field: string): Expect =>
+  e(
+    'schema.unevaluatedProperties',
+    `record_types/weld/fields/${field}`,
+    "('happened' was unexpected)",
+  )
+const HAPPENED_CASES: readonly DefinitionCase[] = [
+  {
+    id: 'z22_happened_false',
+    description: 'weld.noi_date says happened: false; a planned day says nothing',
+    apply: (d) => {
+      at(d, `${WELD}.noi_date`)['happened'] = false
+    },
+    expect: e(
+      'schema.const',
+      'record_types/weld/fields/noi_date/happened',
+      'record_types/weld/fields/noi_date/happened: True was expected',
+    ),
+  },
+  {
+    id: 'z23_happened_on_text',
+    description: 'weld.noi_no, a text, is said to be the day on which something was done',
+    apply: (d) => {
+      at(d, `${WELD}.noi_no`)['happened'] = true
+    },
+    expect: unexpected('noi_no'),
+  },
+  {
+    id: 'z24_happened_with_time',
+    description: 'weld.noi_date has a time beside the day; only a day is marked',
+    apply: (d) => {
+      Object.assign(at(d, `${WELD}.noi_date`), { type: 'datetime', happened: true })
+    },
+    expect: unexpected('noi_date'),
+  },
+]
+
+export const CELL_ENTRY_CASES: readonly DefinitionCase[] = [
+  ...DESCRIBE_CASES,
+  ...NEW_ROW_CASES,
+  ...HAPPENED_CASES,
+]
 
 /** What decision 0024 writes for the ready packages, and beside it a field of a group and a place of a link. */
 export function okCellEntry(d: Obj): void {

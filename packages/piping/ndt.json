@@ -624,6 +624,7 @@
         },
         "report_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Report date",
             "en": "Report date"
