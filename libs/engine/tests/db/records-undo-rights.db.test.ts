@@ -259,6 +259,18 @@ describe('of what was opened, by somebody who may not delete', () => {
     expect(await undone(own, who)).toBe('undone')
   })
 
+  it('it is theirs by the company of the record, and not by the one that opened it', async () => {
+    const who = await db.person(at, ['starter'], at.them)
+    const mine = await did([row('thing', { mark: 'M1', maker: at.us })], who)
+    // a type without a company of its own: by the one that helps
+    const helped = await did([row('favor', { favor_no: 'F1', helper: at.us })], who)
+    const other = await did([row('favor', { favor_no: 'F2', helper: at.them })], who)
+    await isNow(who, ['near_starter'])
+    expect(await undone(mine, who)).toBe('undone')
+    expect(await undone(helped, who)).toBe('undone')
+    expect(await undone(other, who)).toBe('not_found')
+  })
+
   it('what they opened for others goes as long as they work for the company that opened it', async () => {
     const who = await db.person(at, ['sent_starter'], at.them)
     const errands = ['1', '2'].map((no) => row('errand', { errand_no: no, sender: at.us }))
