@@ -5,12 +5,16 @@
 import { RestartScope, sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { inProject } from '../../access/sql-parts.ts'
+import { writeChange } from '../model/change-path.ts'
+import type { RequestRow } from './settled-row.ts'
 import type { RecordWriter } from './writer.ts'
+
+type Op = NonNullable<RequestRow['op']>
 
 export interface DoneBefore {
   readonly operationId: string
-  /** The records it changed, whether the person sees them now or not. */
-  readonly recordIds: readonly string[]
+  /** What it did with each record it changed, whether the person sees them now or not. */
+  readonly records: ReadonlyMap<string, Op>
 }
 
 export interface ClaimedRequest {
@@ -40,8 +44,14 @@ export async function claimRequest(
   const [project] = claimed.rows
   if (project === undefined) throw new Error('records: no project')
   if (!project.taken) throw new RestartScope('same_request')
-  const { rows } = await sql<{ id: string; records: readonly string[] }>`
-    select o.id, array(select c.record_id::text from record_change c
+  const [created, deleted] = [writeChange({ at: 'created' }), writeChange({ at: 'deleted' })]
+  const { rows } = await sql<{ id: string; records: readonly (readonly [string, Op])[] }>`
+    select o.id, array(select jsonb_build_array(c.record_id,
+                                case when bool_or(c.path = ${created.path}) then 'create'
+                                     when bool_or(c.path = ${deleted.path} and c.new_value = 'true') then 'delete'
+                                     when bool_or(c.path = ${deleted.path}) then 'restore'
+                                     else 'update' end)
+                         from record_change c
                         where c.operation_id = o.id and ${inProject('c', at)}
                         group by c.record_id order by min(c.seq)) as records
       from operation o
@@ -51,6 +61,6 @@ export async function claimRequest(
   const [done] = rows
   return {
     timeZone: project.time_zone,
-    done: done === undefined ? null : { operationId: done.id, recordIds: done.records },
+    done: done === undefined ? null : { operationId: done.id, records: new Map(done.records) },
   }
 }

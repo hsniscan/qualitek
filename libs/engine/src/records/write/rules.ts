@@ -52,11 +52,13 @@ export interface Around {
 }
 
 interface Standing {
-  readonly writer: RecordWriter
+  readonly writer: Pick<RecordWriter, 'models'>
   readonly around: Around
   readonly byId: ReadonlyMap<string, AcceptedRow>
   /** New records of the request that are not opened after all. */
   readonly lost: ReadonlySet<string>
+  /** The links of the fields that have at most one, when the write is done. */
+  readonly linksOf: (row: AcceptedRow) => readonly SingleLink[]
 }
 
 const newTargets = (row: AcceptedRow): readonly { field: string; target: string }[] => {
@@ -74,7 +76,7 @@ const seesOf = (row: AcceptedRow): ((path: string) => boolean) =>
 
 /** The record another one stands on when the write is done. */
 const groundOf =
-  ({ around, byId }: Standing) =>
+  ({ around, byId, linksOf }: Standing) =>
   (id: string): string | null => {
     const row = byId.get(id)
     if (row === undefined || row.op === 'delete')
@@ -83,10 +85,15 @@ const groundOf =
     if (base === null) return null
     // the links of a change that names none were not read, and stay as they are
     const isKnown = row.op !== 'update' || row.now.links !== null
-    return isKnown ? singleLink(row, base.field) : (around.facts.records.get(id)?.standsOn ?? null)
+    return isKnown
+      ? targetOf(linksOf(row), base.field)
+      : (around.facts.records.get(id)?.standsOn ?? null)
   }
 
-const linksOf = (row: AcceptedRow): readonly SingleLink[] =>
+const targetOf = (links: readonly SingleLink[], name: string): string | null =>
+  links.find(({ field }) => field === name)?.target ?? null
+
+const singleLinks = (row: AcceptedRow): readonly SingleLink[] =>
   singleFields(row.model).flatMap(({ field, to }) => {
     const target = singleLink(row, field)
     return target === null ? [] : [{ field, to, target }]
@@ -103,7 +110,7 @@ function mismatched(row: AcceptedRow, at: Standing): RowRefused | null {
   if (row.op === 'delete') return null
   const modelOf = (type: string): RecordModel | undefined => at.writer.models.types.get(type)
   const errors = mismatches({
-    ...{ links: linksOf(row), modelOf, standsOn: groundOf(at) },
+    ...{ links: at.linksOf(row), modelOf, standsOn: groundOf(at) },
     isChanged: (field) => isChanged(row, field),
   })
   if (errors.length === 0) return null
@@ -115,19 +122,20 @@ function mismatched(row: AcceptedRow, at: Standing): RowRefused | null {
   )
 }
 
-/** Whether a record that points to this one would be left on the old ground (karar 0024 §7, 5). */
-function leavesBehind(row: AcceptedRow, at: Standing): RowRefused | null {
+/** Whether one of the records that point to this one would be left on the old ground (karar 0024 §7, 5). */
+function leavesBehind(row: AcceptedRow, users: readonly Beside[], at: Standing): RowRefused | null {
   const base = baseOf(row.model)
   if (row.op !== 'update' || base === null || !isChanged(row, base.field)) return null
-  const ground = singleLink(row, base.field)
+  const ground = targetOf(at.linksOf(row), base.field)
   if (ground === null) return null
-  const stays = (at.around.beside.get(row.id) ?? []).some(({ id, field, beside }) => {
+  const stays = users.some(({ id, field, beside }) => {
     const own = at.byId.get(id)
     if (own?.op === 'delete') return false
     if (own?.op !== 'update' || own.now.links === null)
       return beside.length > 0 && !beside.includes(ground)
-    if (singleLink(own, field) !== row.id) return false
-    const others = linksOf(own).filter((link) => link.to === base.to && link.field !== field)
+    const links = at.linksOf(own)
+    if (targetOf(links, field) !== row.id) return false
+    const others = links.filter((link) => link.to === base.to && link.field !== field)
     return others.length > 0 && !others.some(({ target }) => target === ground)
   })
   // the person named the field; of the record that is in the way nothing is said
@@ -150,70 +158,113 @@ function lostLinks(row: AcceptedRow, { lost }: Standing): RowRefused | null {
     : wrongAt(row.id, [...new Set(paths)], 'link_not_found', seesOf(row))
 }
 
-export interface Kept {
-  readonly rows: readonly AcceptedRow[]
-  readonly refused: readonly RowRefused[]
-}
-
 /** The records whose going changes what is said of the row. */
-function hangsOn(row: AcceptedRow, { linkers, beside }: Around): readonly string[] {
-  if (row.op === 'delete') return linkers.get(row.id)?.among ?? []
+function hangsOn(row: AcceptedRow, { around, byId, linksOf }: Standing): readonly string[] {
+  if (row.op === 'delete') return around.linkers.get(row.id)?.among ?? []
   return [
-    ...newTargets(row).map(({ target }) => target),
+    // one that is there may be linked to whether it is changed or not
+    ...newTargets(row).flatMap(({ target }) => (byId.get(target)?.op === 'create' ? [target] : [])),
     ...linksOf(row).map(({ target }) => target),
-    ...(beside.get(row.id) ?? []).map(({ id }) => id),
+    ...(around.beside.get(row.id) ?? []).map(({ id }) => id),
   ]
 }
 
-/** Row -> those that are asked again when it goes. */
-function whoHangsOn(
-  rows: readonly AcceptedRow[],
-  around: Around,
-): (ids: Iterable<string>) => readonly AcceptedRow[] {
-  const byId = new Map<string, AcceptedRow[]>()
-  for (const row of rows)
-    for (const id of hangsOn(row, around)) {
-      const there = byId.get(id)
-      if (there === undefined) byId.set(id, [row])
-      else there.push(row)
+const pushed = <T>(all: Map<string, T[]>, key: string, one: T): void => {
+  const there = all.get(key)
+  if (there === undefined) all.set(key, [one])
+  else there.push(one)
+}
+
+/** The records of a write that nothing speaks against so far. */
+export class Rules {
+  readonly #byId: Map<string, AcceptedRow>
+  readonly #lost: Set<string>
+  readonly #at: Standing
+  /** Record -> those that are asked again when it goes. */
+  readonly #hanging = new Map<string, AcceptedRow[]>()
+  /** Record -> what is asked of it for the records that point to it, by them. */
+  readonly #users = new Map<string, Map<string, Beside[]>>()
+
+  constructor(all: readonly AcceptedRow[], { writer, around, lost }: RulesAsked) {
+    this.#byId = new Map(all.map((row) => [row.id, row]))
+    this.#lost = new Set(lost)
+    const links = new Map(all.map((row) => [row.id, singleLinks(row)]))
+    const linksOf = ({ id }: AcceptedRow): readonly SingleLink[] => links.get(id) ?? []
+    this.#at = { writer, around, byId: this.#byId, lost: this.#lost, linksOf }
+    for (const row of all) {
+      for (const id of new Set(hangsOn(row, this.#at))) pushed(this.#hanging, id, row)
+      const users = around.beside.get(row.id)
+      if (users !== undefined)
+        this.#users.set(
+          row.id,
+          Map.groupBy(users, ({ id }) => id),
+        )
     }
-  return (ids) => [...new Set([...ids].flatMap((id) => byId.get(id) ?? []))]
+  }
+
+  /** In the order of the request. */
+  rows(): readonly AcceptedRow[] {
+    return [...this.#byId.values()]
+  }
+
+  /** Every record, and then those that hang on one that went. Those that go are among the rows no more. */
+  ask(): readonly RowRefused[] {
+    return this.#ask(this.rows(), null)
+  }
+
+  /** These go for another reason; those that go with them. */
+  drop(ids: readonly string[]): readonly RowRefused[] {
+    this.#remove(ids)
+    return this.#ask(this.#hangingOn(ids), ids)
+  }
+
+  #ask(first: readonly AcceptedRow[], wentBefore: readonly string[] | null): RowRefused[] {
+    const refused: RowRefused[] = []
+    for (let [rows, went] = [first, wentBefore]; ;) {
+      const out = rows.flatMap((row) => this.#refusal(row, went) ?? [])
+      if (out.length === 0) return refused
+      refused.push(...out)
+      const ids = out.map(({ id }) => id)
+      this.#remove(ids)
+      rows = this.#hangingOn(ids)
+      went = ids
+    }
+  }
+
+  /** `went`: since the row was asked the last time; null: it was not asked yet. */
+  #refusal(row: AcceptedRow, went: readonly string[] | null): RowRefused | null {
+    const at = this.#at
+    return (
+      lostLinks(row, at) ??
+      mismatched(row, at) ??
+      leavesBehind(row, this.#usersOf(row, went), at) ??
+      linked(row, at)
+    )
+  }
+
+  /** Those that point to the row; of one that was asked before only what went can have changed. */
+  #usersOf({ id }: AcceptedRow, went: readonly string[] | null): readonly Beside[] {
+    if (went === null) return this.#at.around.beside.get(id) ?? []
+    const users = this.#users.get(id)
+    return users === undefined ? [] : went.flatMap((one) => users.get(one) ?? [])
+  }
+
+  #remove(ids: readonly string[]): void {
+    for (const id of ids) {
+      if (this.#byId.get(id)?.op === 'create') this.#lost.add(id)
+      this.#byId.delete(id)
+    }
+  }
+
+  #hangingOn(ids: readonly string[]): readonly AcceptedRow[] {
+    const rows = new Set(ids.flatMap((id) => this.#hanging.get(id) ?? []))
+    return [...rows].filter(({ id }) => this.#byId.has(id))
+  }
 }
 
 export interface RulesAsked {
-  readonly writer: RecordWriter
+  readonly writer: Pick<RecordWriter, 'models'>
   readonly around: Around
   /** New records that were refused before. */
   readonly lost: ReadonlySet<string>
-  /** Those that went since the rows were asked the last time; null: they were not asked yet. */
-  readonly since: Iterable<string> | null
-}
-
-/** Each time only those are asked again that hang on one that went: a thousand may go one after the other. */
-export function keepRules(
-  all: readonly AcceptedRow[],
-  { writer, around, lost, since }: RulesAsked,
-): Kept {
-  const refused: RowRefused[] = []
-  const byId = new Map(all.map((row) => [row.id, row]))
-  const at = { writer, around, byId, lost: new Set(lost) }
-  const hangingOn = whoHangsOn(all, around)
-  for (let asked = since === null ? all : hangingOn(since); ;) {
-    const out = asked.flatMap((row) =>
-      byId.has(row.id)
-        ? (lostLinks(row, at) ??
-          mismatched(row, at) ??
-          leavesBehind(row, at) ??
-          linked(row, at) ??
-          [])
-        : [],
-    )
-    if (out.length === 0) return { rows: [...byId.values()], refused }
-    refused.push(...out)
-    for (const { id } of out) {
-      if (byId.get(id)?.op === 'create') at.lost.add(id)
-      byId.delete(id)
-    }
-    asked = hangingOn(out.map(({ id }) => id))
-  }
 }

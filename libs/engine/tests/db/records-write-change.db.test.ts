@@ -105,6 +105,20 @@ describe('a change', () => {
     })
   })
 
+  it('and what changes it says who did it last', async () => {
+    const [box = ''] = await there(row('box', { box_no: '1' }))
+    const by = async (): Promise<unknown> =>
+      (await query<{ updated_by: string }>('select updated_by from record where id = $1', box))[0]
+        ?.updated_by
+    const [second, third] = [await db.person(at, ['opener']), await db.person(at, ['opener'])]
+    await write([changed('box', box, 1, { box_no: '2' })], second)
+    expect(await by()).toBe(second.userId)
+    await write([erased('box', box, 2)], third)
+    expect(await by()).toBe(third.userId)
+    await write([restored('box', box)], second)
+    expect(await by()).toBe(second.userId)
+  })
+
   it('that changes nothing writes nothing, and is no refusal; beside others it is named', async () => {
     const [a = '', b = ''] = await there(row('box', { box_no: '1' }), row('box', { box_no: '2' }))
     const before = [await count('operation'), await count('record_change')]
@@ -548,6 +562,37 @@ describe('a record that is renamed', () => {
     expect(await told(changed('thing', thing, 3, { box: { id: one } }))).toEqual([])
   })
 
+  it('is refused for what hangs on it, and not told which record of the request is in the way', async () => {
+    const [one = '', two = ''] = await there(
+      row('box', { box_no: '1' }),
+      row('box', { box_no: '2' }),
+    )
+    const parts = [one, two].map((box) => row('part', { part_no: 'p', box: { id: box } }))
+    const [, other = ''] = await there(...parts)
+    // the part of box 2 comes to box 1, where the other one hangs that would have the same number
+    const { refused } = await write([
+      changed('part', other, 1, { box: { id: one } }),
+      ...[changed('box', one, 1, { box_no: '7' }), changed('box', two, 1, { box_no: '8' })],
+    ])
+    expect(refused.map(({ id, code, takenBy }) => [id, code, takenBy])).toEqual([
+      [other, 'key_taken', parts[0]?.id],
+      [one, 'key_taken', null],
+    ])
+  })
+
+  it('takes a number another one of the request wanted that is not written after all', async () => {
+    const [box = ''] = await there(row('box', { box_no: '1' }))
+    const twice = row('box', { box_no: '1' })
+    const lost = row('part', { part_no: 'p', box: { id: twice.id } })
+    const own = row('part', { part_no: 'p', box: { id: box } })
+    const { written, refused } = await write([twice, lost, own])
+    expect(refused.map(({ id, code }) => [id, code])).toEqual([
+      [twice.id, 'key_taken'],
+      [lost.id, 'validation_failed'],
+    ])
+    expect([written, await keyOf(own.id)]).toEqual([[own.id], '1|p'])
+  })
+
   it('is refused when too many hang on it; without a new name it is written', async () => {
     const [box = ''] = await there(row('box', { box_no: 'B' }))
     await query(
@@ -670,6 +715,39 @@ describe('a record that is deleted', () => {
     expect(await brokenRules(db.owner, at)).toEqual([])
   })
 
+  it('stays while one that points to it stays, though that one was to go as well', async () => {
+    const [a = ''] = await there(row('thing', { mark: 'A' }))
+    const [b = ''] = await there(row('thing', { mark: 'B', twin: { id: a } }))
+    await there(row('thing', { mark: 'C', twin: { id: b } }))
+    const { operationId, refused } = await write([erased('thing', a, 1), erased('thing', b, 1)])
+    expect(refused.map(({ code }) => code)).toEqual(['record_linked', 'record_linked'])
+    expect(operationId).toBeNull()
+  })
+
+  it('that comes back with another number is still found by the one it had', async () => {
+    const [box = ''] = await there(row('box', { box_no: '1' }))
+    const [part = ''] = await there(row('part', { part_no: 'p', box: { id: box } }))
+    await write([erased('part', part, 1)])
+    await write([changed('box', box, 1, { box_no: '2' })])
+    const { operationId } = await write([restored('part', part)])
+    expect(await keyOf(part)).toBe('2|p')
+    const old = 'select record_id, old_key from record_key_history where operation_id = $1'
+    expect(await query(old, operationId)).toEqual([{ record_id: part, old_key: '1|p' }])
+  })
+
+  it('needs the right to delete it, to go and to come back', async () => {
+    // reads every thing, and deletes those of its own company
+    const mixed = await db.person(at, ['near_opener', 'onlooker'])
+    const [theirs = '', ours = ''] = await there(
+      row('thing', { mark: 'T', maker: at.them }),
+      row('thing', { mark: 'U', maker: at.us }),
+    )
+    expect(await told(erased('thing', theirs, 1), mixed)).toEqual(['forbidden'])
+    expect(await told(erased('thing', ours, 1), mixed)).toEqual([])
+    // of this type the role may change records and not delete them
+    expect(await told(restored('scrap', randomUUID()))).toEqual(['forbidden'])
+  })
+
   it('does not come back without what its number stands on; without another link it does, and says so', async () => {
     const [box = '', ann = ''] = await there(row('box', { box_no: 'B1' }), worker('A', at.us))
     const [thing = '', loose = ''] = await there(
@@ -732,6 +810,34 @@ describe('the same request again', () => {
       notWritten: [rows[2]?.id],
     })
     expect((await recordOf(db.owner, a)).version).toBe(2)
+  })
+
+  it('with other work for the same record is not taken for the one that was done', async () => {
+    const [a = '', b = ''] = await there(row('box', { box_no: '1' }), row('box', { box_no: '2' }))
+    const all = (id: string): Record<string, RequestRow> => ({
+      create: row('box', { box_no: '1' }, id),
+      update: changed('box', id, 1, { box_no: '9' }),
+      delete: erased('box', id, 1),
+      restore: restored('box', id),
+    })
+    const done: Record<string, readonly [string, RequestRow]> = {}
+    const send = async (name: string, one: RequestRow): Promise<void> => {
+      const requestId = randomUUID()
+      expect((await db.write(at, boss, opening([one], { requestId }))).outcome).toBe('written')
+      done[name] = [requestId, one]
+    }
+    await send('create', row('box', { box_no: '3' }))
+    await send('update', changed('box', a, 1, { box_no: '4' }))
+    await send('delete', erased('box', b, 1))
+    await send('restore', restored('box', b))
+    for (const [name, [requestId, { id }]] of Object.entries(done))
+      for (const [other, one] of Object.entries(all(id))) {
+        const [written, notWritten] = name === other ? [[id], []] : [[], [id]]
+        const again = await db.write(at, boss, opening([one], { requestId }))
+        expect(again, `${name}, then ${other}`).toMatchObject({
+          ...{ outcome: 'replayed', written, notWritten },
+        })
+      }
   })
 })
 
@@ -799,6 +905,10 @@ describe('what the person may do with a record they read', () => {
       ...{ delete: true, assign: false, writable: ['box_no'] },
     })
     expect(await canOf('box', theirs, near)).toBeUndefined()
+    // the right to delete is asked of the record, not only of the type
+    const mixed = await db.person(at, ['near_opener', 'onlooker'])
+    const [mark = ''] = await there(row('thing', { mark: 'T', maker: at.them }))
+    expect(await canOf('thing', mark, mixed)).toMatchObject({ delete: false, writable: [] })
     expect(await canOf('box', theirs, boss)).toEqual({
       ...{ delete: true, assign: false, writable: ['box_no', 'holder'] },
     })

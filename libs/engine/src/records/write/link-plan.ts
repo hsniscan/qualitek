@@ -151,8 +151,9 @@ function listEdited(field: string, now: readonly StandingLink[], change: Edit): 
 type Slots = Extract<LinkChange, { readonly form: 'slots' }>
 
 function slotsSet(field: string, now: readonly StandingLink[], { set }: Slots): FieldPlan {
+  const standing = Map.groupBy(now, ({ position }) => position)
   const entries = set.map(({ slot, to }) => {
-    const there = now.filter(({ position }) => position === slot)
+    const there = standing.get(slot) ?? []
     const link = there.find(({ target }) => target === to?.target) ?? null
     return { slot, to, link, ended: there.filter((one) => one !== link) }
   })

@@ -253,6 +253,32 @@ describe('the record a new one points to', () => {
     expect(writtenOf(await write).written).toEqual([thing.id])
   })
 
+  it('nobody waits for a record they do not see, nor keeps it from others', async () => {
+    const near = await db.person(at, ['near_opener'])
+    const [theirs = ''] = await there(row('box', { box_no: 'T', holder: at.them }))
+    const asks = [changed('box', theirs, 1, { box_no: 'X' }), erased('box', theirs, 1)]
+    const lock = 'select 1 from record where id = $1 for update nowait'
+    const restarts: string[] = []
+    const wait = { onRestart: (reason: string) => restarts.push(reason) }
+    for (const one of [...asks, restored('box', theirs)]) {
+      await holder.query('begin')
+      try {
+        await holder.query(lock, [theirs])
+        expect(refusalsOf(await db.write(at, near, opening([one]), wait))).toEqual(['not_found'])
+      } finally {
+        await holder.query('rollback')
+      }
+      // and while the write is not over yet the record is free for everybody else
+      const told = await db.write(at, near, async (tx, writer) => {
+        const wrote = await opening([one])(tx, writer)
+        await holder.query(lock, [theirs])
+        return wrote
+      })
+      expect(refusalsOf(told)).toEqual(['not_found'])
+    }
+    expect(restarts).toEqual([])
+  })
+
   it('and with a place in the database the write waits for it there', async () => {
     // it takes a place only once it was refused, so somebody has to have the turn first
     const turn = `select pg_advisory_xact_lock(app_project_lock_key($1))`
