@@ -367,13 +367,22 @@ async function atOnce(...requests: readonly (readonly RequestRow[])[]): Promise<
   return { told, restarts: sent.flatMap(({ restarts }) => restarts) }
 }
 
+/** A company the box is not of. One that writes what is there already changes nothing: it is told nothing, and has not won. */
+async function otherHolder(id: string): Promise<string> {
+  const { rows } = await db.owner.query<{ holder: string | null }>(
+    'select party_id as holder from record where id = $1',
+    [id],
+  )
+  return rows[0]?.holder === at.us ? at.them : at.us
+}
+
 describe('the same records', () => {
   it('changed by two from the same version: one of them is told, whatever each has named', async () => {
     const [box = ''] = await there(row('box', { box_no: '0' }))
     for (let version = 1; version <= 15; version += 1) {
       const { told } = await atOnce(
         [changed('box', box, version, { box_no: `a${String(version)}` })],
-        [changed('box', box, version, { holder: version % 2 === 0 ? at.us : at.them })],
+        [changed('box', box, version, { holder: await otherHolder(box) })],
       )
       expect(told.flat()).toEqual(['version_conflict'])
     }
@@ -385,12 +394,7 @@ describe('the same records', () => {
       ...Array.from({ length: 60 }, (_v, i) => row('box', { box_no: `B${String(i)}` })),
     )
     for (let turn = 0; turn < 8; turn += 1) {
-      const { rows } = await db.owner.query<{ holder: string | null }>(
-        'select party_id as holder from record where id = $1',
-        [ids[0]],
-      )
-      // each changes something: one that writes what is there already is told nothing, and is no winner
-      const holder = rows[0]?.holder === at.us ? at.them : at.us
+      const holder = await otherHolder(ids[0] ?? '')
       const some = (n: number): readonly RequestRow[] =>
         ids.map((id, i) =>
           changed('box', id, turn + 1, {
