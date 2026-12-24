@@ -315,7 +315,8 @@ describe('a record that needs a field the person does not see', () => {
       ['update project set current_definition_id = $1 where id = $2', [version, own.projectId]],
     ])
     const post = async (path: string, body: object): Promise<readonly [number, unknown]> => {
-      const res = await call(app, `/api/projects/${own.projectId}/records/isometric/${path}`, {
+      const at = path.includes('/') ? path : `isometric/${path}`
+      const res = await call(app, `/api/projects/${own.projectId}/records/${at}`, {
         body: { requestId: randomUUID(), person: blind.user.id, ...body },
         cookie: blind.user.cookie,
       })
@@ -336,9 +337,51 @@ describe('a record that needs a field the person does not see', () => {
         skipped: [{ id, code: 'validation_failed', fields: [closed] }],
       },
     ])
+    // among records of another type the log names the type the item gives, not that of the address
+    await post('weld/batch', { items: [{ op: 'create', type: 'isometric', id, values }] })
     const lines = logged().slice(from)
-    expect(lines.match(/"paths":\["revision"\]/gu)).toHaveLength(2)
+    expect(lines.match(/"type":"isometric","paths":\["revision"\]/gu)).toHaveLength(3)
     expect(lines).not.toContain('HID-1')
+  })
+})
+
+describe('a type that cannot be written, among records of another', () => {
+  it('stops the whole request: the good record is not written either', async () => {
+    const own = await ownedProject(app)
+    await installed(app, own, ['core', 'welding', 'piping'])
+    const there = { ...own, page: personOf(app, own.user).page }
+    const partyId = await newParty(there, 'main_contractor')
+    const person = await newMember(app, harness().db, there, {
+      ...{ roleKeys: ['project_manager'], partyId },
+    })
+    const version = randomUUID()
+    await asOwner(harness().db, [
+      [
+        `insert into definition_version (id, account_id, project_id, version_no, schema_version, document,
+                                         parent_id, source, created_by)
+         select $1, v.account_id, v.project_id, v.version_no + 1, v.schema_version,
+                jsonb_set(v.document, '{record_types,weld,fields,weld_no,pattern}', '"("'),
+                v.id, 'screen', v.created_by
+           from definition_version v join project p on p.current_definition_id = v.id where p.id = $2`,
+        [version, own.projectId],
+      ],
+      ['update project set current_definition_id = $1 where id = $2', [version, own.projectId]],
+    ])
+    const [line, weld] = [randomUUID(), randomUUID()]
+    const res = await call(app, `/api/projects/${own.projectId}/records/line/batch`, {
+      body: {
+        ...{ requestId: randomUUID(), person: person.user.id },
+        items: [
+          { op: 'create', id: line, values: { line_no: 'NR-1' } },
+          { op: 'create', type: 'weld', id: weld, values: {} },
+        ],
+      },
+      cookie: person.user.cookie,
+    })
+    expect([res.status, await res.json()]).toEqual([409, failure('type_not_ready')])
+    expect(
+      await query(harness().db, 'select 1 from record where project_id = $1', [own.projectId]),
+    ).toEqual([])
   })
 })
 

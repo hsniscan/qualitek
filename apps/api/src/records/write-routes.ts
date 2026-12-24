@@ -236,24 +236,20 @@ function grantsFor(
 }
 
 /**
- * The rights to everything a request does, or why nothing of it is written. A type that only an item names is not there
- * for whoever may not do that with it: which types a project has is not found out by naming them.
+ * The rights to everything a request does, or why nothing of it is written, as the route of one type answers it
+ * (decision 0014 §3): a type the person does not read is not there, and that is said before a right that is missing
+ * for another one. The type of the address is read even when no record is of it.
  */
 function grantsForAll(
   access: Access,
   type: string,
   records: readonly TypedInput[],
 ): readonly WriteGrant[] | ProjectReply {
-  if (access.record(type, 'read') === null) return replyNotFound
-  const { true: own = [], false: others = [] } = Object.groupBy(records, (record) =>
-    record.type === type ? 'true' : 'false',
-  )
-  const grants = grantsFor(access, type, own)
-  if (grants === null) return replyForbidden
-  const more = [...Map.groupBy(others, (record) => record.type)].map(([other, some]) =>
-    access.record(other, 'read') === null ? null : grantsFor(access, other, some),
-  )
-  return more.includes(null) ? replyNotFound : [...grants, ...more.flatMap((some) => some ?? [])]
+  const asked = [...Map.groupBy(records, (record) => record.type)]
+  const types = [type, ...asked.map(([one]) => one)]
+  if (types.some((one) => access.record(one, 'read') === null)) return replyNotFound
+  const grants = asked.map(([one, some]) => grantsFor(access, one, some))
+  return grants.includes(null) ? replyForbidden : grants.flatMap((some) => some ?? [])
 }
 
 export function recordWriteRoutes(

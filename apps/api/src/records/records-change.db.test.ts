@@ -381,38 +381,70 @@ describe('records of several types in one request', () => {
     )
   })
 
-  it('a type the person does not see or may not write is a type nobody knows, and nothing is written', async () => {
+  it('a type the person does not see is a type nobody knows, one only read is refused, and nothing is written', async () => {
     const iso = await drawing('ISO-54')
     const weld = await weldOn(iso, 'W01')
     const spool = await there('spool', { company: us, iso: { id: iso }, spool_no: 'SP-01' })
     const own = { op: 'update', id: weld, version: 1, changes: { size_inch: 4 } } as const
     const before = await count('operation')
-    const strange = (id: string, type: string): readonly RecordItem[] => [
-      own,
-      { op: 'update', type, id, version: 1, changes: {} },
+    const of = (type: string, id: string = randomUUID()): RecordItem => ({
+      ...{ op: 'update', type, id, version: 1, changes: {} },
+    })
+    const reported = of('ncr')
+    const deleted = { op: 'delete', id: weld, version: 1 } as const
+    const unknown = [
+      // not seen; none; none under a name the language knows
+      await batch(sub, 'weld', [own, of('task')]),
+      await batch(sub, 'weld', [own, of('no_such_type')]),
+      await batch(sub, 'weld', [own, of('constructor')]),
+      // beside one that is only refused, in either order, of an item and of the address
+      await batch(sub, 'weld', [of('spool', spool), of('task')]),
+      await batch(sub, 'weld', [of('task'), of('spool', spool)]),
+      await batch(sub, 'weld', [deleted, of('no_such_type')]),
+      await batch(sub, 'weld', [own, reported, of('task')]),
+      await batch(sub, 'task', [of('weld', weld)]),
     ]
-    const answers = [
-      // seen and not written; not seen at all; none; the last with a record of a type the person does write
-      await batch(sub, 'weld', strange(spool, 'spool')),
-      await batch(sub, 'weld', strange(randomUUID(), 'task')),
-      await batch(sub, 'weld', strange(randomUUID(), 'no_such_type')),
-      await batch(sub, 'weld', strange(randomUUID(), 'constructor')),
-      // written, and not deleted
-      await batch(sub, 'weld', [own, { op: 'delete', type: 'ncr', id: randomUUID(), version: 1 }]),
-    ]
-    for (const answer of answers) {
-      expect(answer).toEqual(answers[0])
+    for (const answer of unknown) {
+      expect(answer).toEqual(unknown[0])
       expect(refusalOf(answer)).toEqual(['not_found', undefined])
     }
+    const alone = await sub.page.updateRecord(place.projectId, 'spool', spool, {
+      ...{ ...frameOf(sub), version: 1, changes: {} },
+    })
+    expect(refusalOf(alone)).toEqual(['forbidden', undefined])
+    const refused = [
+      // seen and not written: a third type, after two the person does write; written and not deleted
+      await batch(sub, 'weld', [own, of('spool', spool)]),
+      await batch(sub, 'weld', [own, reported, of('spool', spool)]),
+      await batch(sub, 'weld', [own, { op: 'delete', type: 'ncr', id: randomUUID(), version: 1 }]),
+      // of the address, whether an item repeats the type or not
+      await batch(sub, 'weld', [deleted]),
+      await batch(sub, 'weld', [{ ...deleted, type: 'weld' }]),
+    ]
+    for (const answer of refused) expect(answer).toEqual(alone)
     expect([await versionOf('weld', weld), await count('operation')]).toEqual([1, before])
-    // the type of the address answers as it does alone, whether an item repeats it or not
-    const refused = { op: 'delete', id: weld, version: 1 } as const
-    for (const items of [[refused], [{ ...refused, type: 'weld' }]])
-      expect(refusalOf(await batch(sub, 'weld', items))).toEqual(['forbidden', undefined])
-    // and is only looked at when no record is of it
+    // the type of the address is only looked at when no record is of it
     const some = await batch(sub, 'spool', [{ ...own, type: 'weld' }])
     expect(dataOf(some)).toMatchObject({ written: [{ id: weld, version: 2 }] })
-    expect(refusalOf(await batch(sub, 'task', [{ ...own, type: 'weld' }]))[0]).toBe('not_found')
+  })
+
+  it('the same request with another type for a record is not told as written', async () => {
+    const iso = await drawing('ISO-56')
+    const weld = await weldOn(iso, 'W01')
+    const item = { op: 'update', id: weld, version: 1, changes: { size_inch: 4 } } as const
+    const frame = frameOf(builder)
+    const first = dataOf(await batch(builder, 'weld', [item], frame))
+    expect(first).toMatchObject({ written: [{ id: weld }] })
+    expect(dataOf(await batch(builder, 'weld', [{ ...item, type: 'spool' }], frame))).toMatchObject(
+      {
+        ...{ operationId: first.operationId, replayed: true },
+        ...{ records: [], notWritten: [weld] },
+      },
+    )
+    const one = await builder.page.updateRecord(place.projectId, 'spool', weld, {
+      ...{ ...frame, version: 1, changes: { size_inch: 4 } },
+    })
+    expect(refusalOf(one)[0]).toBe('request_taken')
   })
 
   it('a record is of the type its item says, or there is none', async () => {

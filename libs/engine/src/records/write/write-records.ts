@@ -138,8 +138,11 @@ export async function writeRecords(
   const { timeZone, done } = await restarting(() => claimRequest(tx, writer, requestId))
   if (done !== null) {
     const { operationId, records } = done
-    // the same id with other work in it is another request, whatever the record: that work was not done
-    const notWritten = rows.flatMap(({ id, op = 'create' }) => (records.get(id) === op ? [] : [id]))
+    // the same id with other work in it, or another type, is another request: that was not done
+    const notWritten = rows.flatMap(({ id, type, op = 'create' }) => {
+      const [did, of] = records.get(id) ?? []
+      return did === op && of === type ? [] : [id]
+    })
     const others = new Set(notWritten)
     const written = [...records.keys()].filter((id) => !others.has(id))
     return { outcome: 'replayed', operationId, written, notWritten }

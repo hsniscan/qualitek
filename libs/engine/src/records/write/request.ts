@@ -13,8 +13,8 @@ type Op = NonNullable<RequestRow['op']>
 
 export interface DoneBefore {
   readonly operationId: string
-  /** What it did with each record it changed, whether the person sees them now or not. */
-  readonly records: ReadonlyMap<string, Op>
+  /** What it did with each record it changed, and of which type, whether the person sees them now or not. */
+  readonly records: ReadonlyMap<string, readonly [Op, string]>
 }
 
 export interface ClaimedRequest {
@@ -45,15 +45,15 @@ export async function claimRequest(
   if (project === undefined) throw new Error('records: no project')
   if (!project.taken) throw new RestartScope('same_request')
   const [created, deleted] = [writeChange({ at: 'created' }), writeChange({ at: 'deleted' })]
-  const { rows } = await sql<{ id: string; records: readonly (readonly [string, Op])[] }>`
+  const { rows } = await sql<{ id: string; records: readonly (readonly [string, Op, string])[] }>`
     select o.id, array(select jsonb_build_array(c.record_id,
                                 case when bool_or(c.path = ${created.path}) then 'create'
                                      when bool_or(c.path = ${deleted.path} and c.new_value = 'true') then 'delete'
                                      when bool_or(c.path = ${deleted.path}) then 'restore'
-                                     else 'update' end)
+                                     else 'update' end, c.record_type)
                          from record_change c
                         where c.operation_id = o.id and ${inProject('c', at)}
-                        group by c.record_id order by min(c.seq)) as records
+                        group by c.record_id, c.record_type order by min(c.seq)) as records
       from operation o
      where ${inProject('o', at)} and o.actor_id = ${userId}::uuid and o.request_id = ${requestId}::uuid`.execute(
     tx,
@@ -61,6 +61,12 @@ export async function claimRequest(
   const [done] = rows
   return {
     timeZone: project.time_zone,
-    done: done === undefined ? null : { operationId: done.id, records: new Map(done.records) },
+    done:
+      done === undefined
+        ? null
+        : {
+            operationId: done.id,
+            records: new Map(done.records.map(([id, op, type]) => [id, [op, type]])),
+          },
   }
 }
