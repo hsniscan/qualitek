@@ -2,25 +2,26 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type FocusEvent,
   type KeyboardEvent,
   type RefObject,
 } from 'react'
-import type { CellEditorProps, EditWay } from '../writing.ts'
-import { cellWrites } from './cell-writes.ts'
+import type { EditWay, Typing } from '../typing.ts'
+import type { CellEditorProps, EditStart } from '../writing.ts'
+import { cellWrites, type Draft } from './cell-writes.ts'
 import { editText } from './edit-text.ts'
 import type { CellValue } from './read-cell.ts'
 
 export type Box = HTMLInputElement | HTMLTextAreaElement
 
-export interface CellEdit {
-  readonly text: string
-  /** Something was typed or chosen: a cell that was only looked at writes nothing. */
-  readonly isTouched: boolean
+export interface CellEdit extends Pick<Draft, 'text' | 'isTouched'> {
   readonly change: (text: string) => void
   /** Writes what was typed, or `chosen`, and goes on. Null: nothing moves. */
-  readonly end: (way: EditWay | null, chosen?: CellValue) => void
+  readonly end: (way: EditWay | null, chosen?: CellValue, typing?: Typing) => void
   readonly onKeyDown: (event: KeyboardEvent<Box>) => void
+  /** Of a box with one line: several copied cells do not become one text in it. */
+  readonly onPasteOne: (event: ClipboardEvent<Box>) => void
   readonly onBlur: (event: FocusEvent<Box>) => void
 }
 
@@ -31,37 +32,33 @@ const ARROWS: Readonly<Partial<Record<string, EditWay>>> = {
   ArrowRight: 'right',
 }
 
-/** One open cell, whatever its kind: from opening it to leaving it (decision 0024, section 1). */
+/** `stands`: what is in the cell. Changed, what was typed before the box was there comes after it. */
+function draftFrom({ typed, mode }: EditStart, stands: string): Draft {
+  const text = typed === null ? stands : mode === 'fix' ? `${stands}${typed}` : typed
+  return { text, isTouched: typed !== null, mode, caret: null }
+}
+
+/**
+ * One open cell, whatever its kind: from opening it to leaving it (decision 0024, section 1). Its box may be
+ * taken away and drawn anew meanwhile, in a table that becomes narrow: the text is then that of the edit.
+ */
 export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>): CellEdit {
-  const { context, column, record, start, onEnd } = props
+  const { context, column, record, start, onEnd, onHint } = props
   const writes = cellWrites(props.writes)
-  const [text, setText] = useState(() => start.typed ?? writes.textOf(record, column))
-  const [isTouched, setIsTouched] = useState(start.typed !== null)
-  const [mode, setMode] = useState(start.mode)
+  const [draft, setDraft] = useState(
+    () => writes.draftOf(start) ?? draftFrom(start, writes.textOf(record, column)),
+  )
+  const { text, isTouched, mode } = draft
   const isDone = useRef(false)
 
-  // Opened once, with the value that stands there then: that is what is compared, however long it takes.
-  const opened = useRef({ writes, record, column, start })
-  useLayoutEffect(() => {
-    const first = opened.current
-    first.writes.open(first.record, first.column, first.start.typed)
-    const element = box.current
-    element?.focus({ preventScroll: true })
-    // Come to with Tab or Enter: typing writes over what stands there.
-    if (first.start.mode === 'type' && first.start.typed === null) element?.select()
-    else element?.setSelectionRange(element.value.length, element.value.length)
-    return () => {
-      // At once: the next cell may be opened in the same moment.
-      first.writes.leave()
-    }
-  }, [box])
-
-  const change = (next: string): void => {
-    setText(next)
-    setIsTouched(true)
-    writes.typed(next)
+  const put = (next: Partial<Draft>): void => {
+    setDraft((last) => ({ ...last, ...next }))
+    writes.drafted(start, next)
   }
-  const end = (way: EditWay | null, chosen?: CellValue): void => {
+  const change = (next: string): void => {
+    put({ text: next, isTouched: true })
+  }
+  const end: CellEdit['end'] = (way, chosen, typing) => {
     if (isDone.current) return
     isDone.current = true
     if (isTouched || chosen !== undefined) {
@@ -71,9 +68,34 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
         ...(chosen === undefined ? {} : { chosen }),
       })
     }
-    writes.leave()
-    onEnd(way)
+    writes.leave(start)
+    onEnd(way, typing)
   }
+
+  /** Opened once, with the value that stands there then: that is what is compared, however long it takes. */
+  const begin = (): (() => void) => {
+    const isNew = writes.open(start, record, column, draft)
+    const element = box.current
+    const caret = writes.draftOf(start)?.caret ?? null
+    element?.focus({ preventScroll: true })
+    if (caret !== null) element?.setSelectionRange(...caret)
+    // Come to with Tab or Enter: typing writes over what stands there.
+    else if (start.mode === 'type' && start.typed === null) element?.select()
+    else element?.setSelectionRange(element.value.length, element.value.length)
+    // What was typed before it was there, and went on from here.
+    if (isNew && start.onward !== null) {
+      const { way, next } = start.onward
+      if (way === null) onHint('cut')
+      else end(way, undefined, next)
+    }
+    return () => {
+      const { selectionStart, selectionEnd } = element ?? {}
+      if (selectionStart != null && selectionEnd != null)
+        writes.drafted(start, { caret: [selectionStart, selectionEnd] })
+    }
+  }
+  const first = useRef(begin)
+  useLayoutEffect(() => first.current(), [])
 
   const onKeyDown = (event: KeyboardEvent<Box>): void => {
     const { key, shiftKey, altKey, ctrlKey, metaKey } = event
@@ -96,7 +118,7 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
       onEnd(null)
     } else if (key === 'F2') {
       event.preventDefault()
-      setMode('fix')
+      put({ mode: 'fix' })
     } else if (key === ';' && ctrlKey && column.type === 'date') {
       event.preventDefault()
       change(editText(writes.today(), writes.ruleOf(column), context.locale))
@@ -105,10 +127,16 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
       if (way !== undefined && mode === 'type' && isPlain && !shiftKey) go(way)
     }
   }
+  const onPasteOne = (event: ClipboardEvent<Box>): void => {
+    // A cell that is copied from a spreadsheet ends with its line.
+    if (!/[\t\r\n]/.test(event.clipboardData.getData('text').replace(/\r?\n$/, ''))) return
+    event.preventDefault()
+    onHint('one_cell')
+  }
   const onBlur = (event: FocusEvent<Box>): void => {
     // Another window or tab was looked at: the cell stays open.
     if (document.activeElement === event.currentTarget) return
     end(null)
   }
-  return { text, isTouched, change, end, onKeyDown, onBlur }
+  return { text, isTouched, change, end, onKeyDown, onPasteOne, onBlur }
 }

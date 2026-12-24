@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
 import { person } from '../src/people.ts'
 import {
@@ -13,6 +13,7 @@ import {
 import { button, expectPage, expectPath, link, menu, signIn, signOut } from '../src/screens.ts'
 import type { Installation } from '../src/installation.ts'
 import type { Visitor } from '../src/visitor.ts'
+import { cell, cellBox, problems, saved, says, status, typeAt } from '../src/weld-cells.ts'
 import { weldLog } from '../src/weld-log.ts'
 
 // Typing into the cells of a table (decision 0024, 6-3c): a made-up weld log, the real server and Chrome.
@@ -21,31 +22,6 @@ test.use({ installationName: 'cell-writing' })
 
 const WIDE = { viewport: { width: 1440, height: 900 } }
 const UPDATE = 'POST /api/projects/:id/records/weld/:id/update'
-
-const table = (page: Page): Locator => page.getByRole('grid', { name: 'Weld log', exact: true })
-/** A cell by its row on screen and the heading of its column. */
-async function cell(page: Page, row: number, column: string): Promise<Locator> {
-  const head = page.getByRole('columnheader', { name: column, exact: true })
-  if ((await head.count()) === 0) {
-    // Only what is in sight is drawn.
-    await button(page, 'Sütuna git').click()
-    await page.keyboard.type(column.replace(',', ''))
-    await page.keyboard.press('Enter')
-    await expect(head).toBeVisible()
-  }
-  const at = Number(await head.getAttribute('aria-colindex')) - 1
-  return table(page).locator(`[data-row="${String(row)}"] [data-column="${String(at)}"]`)
-}
-const box = (page: Page): Locator => page.locator('.cell-box')
-const problems = (page: Page, n: number): Locator => button(page, `${String(n)} hücre kaydedilmedi`)
-const status = (page: Page): Locator => page.locator('.grid-status')
-const saved = (page: Page): Promise<void> => expect(status(page)).toContainText('Kaydedildi')
-async function typeAt(page: Page, row: number, column: string, text: string): Promise<void> {
-  await (await cell(page, row, column)).click()
-  await page.keyboard.type(text)
-}
-const says = async (page: Page, row: number, column: string, text: string): Promise<void> =>
-  expect(await cell(page, row, column)).toHaveText(text)
 
 interface Site {
   readonly owner: Visitor
@@ -100,11 +76,11 @@ test('what is typed into a cell is there after a reload; what cannot be read is 
     await typeAt(page, 1, 'Weld date', '5.12')
     await page.keyboard.press('Tab')
     // The WPS points to a record: it is passed over until it can be chosen from here.
-    await expect(box(page)).toBeFocused()
-    await expect(box(page)).toHaveAttribute('aria-label', 'VT result')
+    await expect(cellBox(page)).toBeFocused()
+    await expect(cellBox(page)).toHaveAttribute('aria-label', 'VT result')
     await page.keyboard.type('rej')
     await page.keyboard.press('Enter')
-    await expect(box(page)).toHaveAttribute('aria-label', 'Weld date')
+    await expect(cellBox(page)).toHaveAttribute('aria-label', 'Weld date')
     await page.keyboard.press('Escape')
     await says(page, 1, 'Weld date', '05.12.2026')
     await saved(page)
@@ -137,7 +113,7 @@ test('what is typed into a cell is there after a reload; what cannot be read is 
     await expect(line).toContainText('ISO-01001 / SP-01 / W03')
     await expect(line).toContainText('Böyle bir tarih yok.')
     await button(page, 'Hücreye git').click()
-    await expect(box(page)).toHaveValue('31.11.2026')
+    await expect(cellBox(page)).toHaveValue('31.11.2026')
     await expect(page.locator('.cell-tip')).toContainText('Eski değer duruyor')
     await page.keyboard.press('Escape')
     await says(page, 2, 'Weld date', '04.12.2026')
@@ -258,14 +234,14 @@ test('two people at one table, and who may not write what', async ({ visitor, in
   })
 
   await test.step('another cell of the row: both are saved, and the change is told', async () => {
-    await typeAt(other, 2, 'Thickness', '9,27')
+    await typeAt(other, 2, 'Wall thickness', '9,27')
     await other.keyboard.press('Enter')
     await saved(other)
     await typeAt(page, 2, 'Diameter', '24')
     await page.keyboard.press('Enter')
     await page.keyboard.press('Escape')
-    await expect(status(page)).toContainText('Thickness 9,27 mm')
-    await says(page, 2, 'Thickness', '9,27 mm')
+    await expect(status(page)).toContainText('Wall thickness 9,27 mm')
+    await says(page, 2, 'Wall thickness', '9,27 mm')
     await says(page, 2, 'Diameter', '24 in')
     await expect(page.locator('.write-problems')).toHaveCount(0)
   })
@@ -279,14 +255,14 @@ test('two people at one table, and who may not write what', async ({ visitor, in
     await expect(locked).toHaveClass(/is-locked/)
     await other.keyboard.type('x')
     await expect(status(other)).toContainText('Bu hücreye yazamazsınız.')
-    await expect(box(other)).toHaveCount(0)
+    await expect(cellBox(other)).toHaveCount(0)
   })
 
   await test.step('who only reads has no box and no grey cell', async () => {
     const own = reader.page
     await (await cell(own, 1, 'Diameter')).dblclick()
     await own.keyboard.type('5')
-    await expect(box(own)).toHaveCount(0)
+    await expect(cellBox(own)).toHaveCount(0)
     await expect(own.locator('.is-locked')).toHaveCount(0)
   })
 })

@@ -8,6 +8,7 @@ import { bandOver, sortedBy } from './GridHead.tsx'
 import { HEADING } from './keys.ts'
 import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
+import { isTyped, typingText } from './typing.ts'
 import type { GridColumn } from './types.ts'
 import type { GridWrites } from './writing.ts'
 
@@ -49,6 +50,9 @@ const nameOf = ({ name, path }: GridColumn, { locale }: CellContext): string =>
 
 function valueText(part: GridColumn, { context, now, writes }: StatusRowProps): string {
   const record = now?.active?.record
+  const edit = now?.active?.edit ?? null
+  const isWaiting = record === undefined || writes === undefined
+  if (isWaiting && edit !== null && isTyped(edit)) return typingText(edit)
   if (record === undefined) return context.t('grid_loading_row')
   const over = writes?.over(record) ?? null
   const typed = over?.cells.get(part.path)?.text

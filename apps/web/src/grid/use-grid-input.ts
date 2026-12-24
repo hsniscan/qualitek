@@ -31,6 +31,8 @@ export interface GridInputOptions {
   readonly total: number
   readonly focus: KeptFocus
   readonly editing: Editing
+  /** Led back into the table, and to none of its cells. */
+  readonly isLed: RefObject<boolean>
 }
 
 export interface GridInput {
@@ -150,6 +152,10 @@ export function useGridInput(options: GridInputOptions): GridInput {
       editing.open('fix')
       return
     }
+    // Pressed once more, the cell that waits to be opened is still that cell.
+    const isSame = cell.row === active?.row && cell.column === active.column
+    if (isSame && editing.waits !== null) return
+    editing.abandon()
     goToPlace(cell.row, cell.column)
     if (cell.row === HEADING) sortBy(layout.columns[cell.column])
   }
@@ -167,6 +173,7 @@ export function useGridInput(options: GridInputOptions): GridInput {
 
   const onFocus = (event: FocusEvent): void => {
     options.focus.onFocus()
+    if (options.isLed.current) return
     // Reached with Tab: the first row in sight, not a table as a whole.
     const isBare = event.target === gridRef.current && active === null && gone === null
     if (isBare && isByKeyboard(event.target)) goToPlace(total === 0 ? HEADING : first, 0)

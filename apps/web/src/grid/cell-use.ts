@@ -29,16 +29,18 @@ function mayWrite({ can }: GridRow, field: string): boolean {
   return found.has(field)
 }
 
-export function columnUse(record: GridRow, column: GridColumn): CellUse {
+/** Undefined: the row is still on its way; as far as the column can say. */
+export function columnUse(record: GridRow | undefined, column: GridColumn): CellUse {
   const { write, later, type } = column
   if (write === undefined) return later === undefined ? 'locked' : 'later'
-  if (write.only === 'create' || isClosed(record, column)) return 'locked'
-  if (!mayWrite(record, write.field)) return 'locked'
+  if (write.only === 'create') return 'locked'
+  if (record !== undefined && (isClosed(record, column) || !mayWrite(record, write.field)))
+    return 'locked'
   return write.link !== true && TYPED.has(type) ? 'open' : 'not_yet'
 }
 
 /** Several columns in one, on a narrow screen: which of them is meant, a cell cannot say. */
-export function cellUse(record: GridRow, { parts }: PlacedColumn): CellUse {
+export function cellUse(record: GridRow | undefined, { parts }: PlacedColumn): CellUse {
   const [column, ...others] = parts
   if (column === undefined) return 'locked'
   return others.length === 0 ? columnUse(record, column) : 'not_yet'

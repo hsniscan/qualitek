@@ -6,37 +6,40 @@ interface Row {
   readonly id: string
 }
 
-/** Rows the server gives at a time, and so how many of them may have left the list before a page. */
+/** Rows the server gives at a time. */
 export const MOST_ROWS = 200
 
+const NOT_THERE = -1
+
 /**
- * The question for the rows after those that are there. Every record that was changed may have left the
- * list at the server, and the rest has moved up by as many. Null: too many were; the list is to be read
- * again first.
+ * Of an answer the rows that come after those in the table. `beside`: rows of the table that stand where they
+ * stood; `known`: all of them. Null: none of the first is in the answer, so that rows may be missing between
+ * the table and it. `isTop`: it begins with the first row of the list, and nothing can be.
  */
-export function askedAfter(
-  shown: number,
-  changed: number,
-): { readonly offset: number; readonly limit: number } | null {
-  if (changed > MOST_ROWS) return null
-  return { offset: Math.max(0, shown - changed), limit: MOST_ROWS }
+export function goesOnAfter<R extends Row>(
+  rows: readonly R[],
+  beside: ReadonlySet<string>,
+  known: ReadonlySet<string>,
+  isTop: boolean,
+): readonly R[] | null {
+  const from = isTop ? 0 : rows.findIndex(({ id }) => beside.has(id))
+  return from === NOT_THERE ? null : rows.slice(from).filter(({ id }) => !known.has(id))
 }
 
 /**
- * Of an answer to `askedAfter` the rows that are not in the table yet, at most `size`. `next`: where to
- * ask on when all of them were there already, or too few are new; null when there is nothing after them.
- * `hasMore`: there are rows after the ones that are taken.
+ * Of an answer the `size` rows right before those in the table, `beside` and `known` as above. Null: they are
+ * not all in it.
  */
-export function newRows<R extends Row>(
-  { rows, hasMore }: { readonly rows: readonly R[]; readonly hasMore: boolean },
-  offset: number,
+export function endsBefore<R extends Row>(
+  rows: readonly R[],
+  beside: ReadonlySet<string>,
   known: ReadonlySet<string>,
   size: number,
-): { readonly rows: readonly R[]; readonly next: number | null; readonly hasMore: boolean } {
-  const fresh = rows.filter(({ id }) => !known.has(id))
-  const isShort = fresh.length < size && hasMore
-  const isCut = hasMore || fresh.length > size
-  return { rows: fresh.slice(0, size), next: isShort ? offset + rows.length : null, hasMore: isCut }
+): readonly R[] | null {
+  const end = rows.findIndex(({ id }) => beside.has(id))
+  if (end === NOT_THERE) return null
+  const before = rows.slice(0, end).filter(({ id }) => !known.has(id))
+  return before.length < size ? null : before.slice(-size)
 }
 
 /**

@@ -1,7 +1,7 @@
 import { cellText, cellView, type CellContext } from '../cell-value.ts'
 import { labelText } from '../../ui/show.ts'
 import type { GridColumn, GridRow } from '../types.ts'
-import type { CellOver, GridWrites, RowOver } from '../writing.ts'
+import type { CellOver, EditMode, EditStart, GridWrites, RowOver } from '../writing.ts'
 import type { CellRule } from './cell-rule.ts'
 import { plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import { editText } from './edit-text.ts'
@@ -21,6 +21,16 @@ export interface TypedText {
   readonly chosen?: CellValue
   /** Ended with a key, in sight of what the list suggests; not by going elsewhere. */
   readonly isByKey: boolean
+}
+
+/** The box of an open cell. It outlives its element: the table may become narrow around it. */
+export interface Draft {
+  readonly text: string
+  /** Something was typed or chosen: a cell that was only looked at writes nothing. */
+  readonly isTouched: boolean
+  readonly mode: EditMode
+  /** Where the caret was when the element went, and what was chosen; null: where it begins. */
+  readonly caret: readonly [number, number] | null
 }
 
 export interface News {
@@ -44,11 +54,15 @@ export interface CellWrites extends GridWrites {
   readonly today: () => string
   readonly isOpen: () => boolean
 
-  readonly open: (row: GridRow, column: GridColumn, typed: string | null) => void
-  readonly typed: (text: string) => void
+  /** What is in the box of this edit; null: it was not opened yet, or is over. */
+  readonly draftOf: (edit: EditStart) => Draft | null
+  /** False: it is open already, and its box was only drawn anew. */
+  readonly open: (edit: EditStart, row: GridRow, column: GridColumn, draft: Draft) => boolean
+  readonly drafted: (edit: EditStart, change: Partial<Draft>) => void
   readonly commit: (row: GridRow, column: GridColumn, typed: TypedText) => void
   readonly cancel: (row: GridRow, column: GridColumn) => void
-  readonly leave: () => void
+  /** Without `edit`: whichever is open. */
+  readonly leave: (edit?: EditStart) => void
 
   /** The record as it was read last, also when it is in no list; null: it was not since the page is there. */
   readonly known: (record: string) => GridRow | null
@@ -146,7 +160,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   /** Days after today that were typed here, by record and spot. */
   const ahead = new Map<string, string>()
   const kept = new Map<string, Kept>()
-  let box: symbol | null = null
+  let box: { readonly edit: EditStart; readonly draft: Draft } | null = null
 
   const nameOf = (record: string, spot: CellSpot): string => `${record}|${spotKey(spot)}`
   const drawnAt = (row: GridRow, column: GridColumn): DrawnCell | undefined => {
@@ -291,7 +305,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     store.drop(problem.id)
     return true
   }
-  const leave = (): void => {
+  const leave: CellWrites['leave'] = (edit) => {
+    if (edit !== undefined && box?.edit !== edit) return
     box = null
     store.leave()
   }
@@ -308,18 +323,19 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     },
     textOf: (row, column) =>
       problemAt(row, column)?.text ?? editText(valueOf(row, column), ruleFor(column), locale),
-    open: (row, column, typed) => {
-      const own = Symbol('box')
-      box = own
+    draftOf: (edit) => (box?.edit === edit ? box.draft : null),
+    open: (edit, row, column, draft) => {
+      if (box?.edit === edit) return false
+      box = { edit, draft }
       store.open(at(row, column))
-      if (typed === null) return
-      // Not at once: React opens every box twice while the program is being written, and what was typed
-      // would be listed as left behind.
-      queueMicrotask(() => {
-        if (box === own) store.type(typed)
-      })
+      if (draft.isTouched) store.type(draft.text)
+      return true
     },
-    typed: store.type,
+    drafted: (edit, change) => {
+      if (box?.edit !== edit) return
+      box = { edit, draft: { ...box.draft, ...change } }
+      if (change.text !== undefined) store.type(change.text)
+    },
     leave,
     cancel: (row, column) => {
       box = null

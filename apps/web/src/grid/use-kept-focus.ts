@@ -15,7 +15,8 @@ export interface KeptFocus {
   /** From now on the focus belongs in the table: somebody pressed a cell of it. */
   readonly hold: () => void
   readonly onFocus: () => void
-  readonly onBlur: (event: FocusEvent) => void
+  /** True: the person has gone to something else on the page, and not only to another window. */
+  readonly onBlur: (event: FocusEvent) => boolean
 }
 
 /**
@@ -45,10 +46,11 @@ export function useKeptFocus(cell: string | null): KeptFocus {
   }, [])
   const onBlur = useCallback((event: FocusEvent) => {
     const next = event.relatedTarget
-    if (!event.target.isConnected) return
-    if (next instanceof Node && gridRef.current?.contains(next) === true) return
+    if (!event.target.isConnected) return false
+    if (next instanceof Node && gridRef.current?.contains(next) === true) return false
     holds.current = false
     setFocused(false)
+    return document.activeElement !== event.target
   }, [])
   return { gridRef, cellRef, focused, hold, onFocus, onBlur }
 }

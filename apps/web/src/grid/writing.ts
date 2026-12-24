@@ -4,6 +4,7 @@ import type { CellContext } from './cell-value.ts'
 import type { GridLayout } from './layout.ts'
 import type { RowStore } from './row-store.ts'
 import type { GridColumn, GridRow } from './types.ts'
+import type { EditWay, Typing } from './typing.ts'
 
 // What the table knows of writing (decision 0024, sections 1 and 4): only how it looks and where a key
 // leads. What reads a text, keeps it and sends it comes after the table itself (write/kit.ts), so that
@@ -12,16 +13,15 @@ import type { GridColumn, GridRow } from './types.ts'
 /** `type`: what stands there is written over, and an arrow goes to the next cell. `fix`: it is changed. */
 export type EditMode = 'type' | 'fix'
 
-export interface EditStart {
+/**
+ * One edit of one cell, from its first key to its end: the object says which it is. `typed` and `onward`: what
+ * was typed before its box was there. The text in the box is kept under it (write/cell-writes.ts).
+ */
+export interface EditStart extends Typing {
   readonly mode: EditMode
-  /** What was typed to open it; null: it begins with what stands there. */
-  readonly typed: string | null
   /** Where Enter goes back to: the column the person began to type in, before they went on with Tab. */
   readonly run: string
 }
-
-/** Where a cell is left to. `next` and `before`: with Tab, to one that can be written. */
-export type EditWay = 'below' | 'above' | 'next' | 'before' | 'up' | 'down' | 'left' | 'right'
 
 export interface CellOver {
   readonly look: 'saving' | 'waiting' | 'refused' | 'warned' | 'news'
@@ -47,7 +47,9 @@ export interface CellEditorProps {
   readonly record: GridRow
   readonly start: EditStart
   /** It is written, or left as it was. Null: the person has gone elsewhere already; nothing moves. */
-  readonly onEnd: (way: EditWay | null) => void
+  readonly onEnd: (way: EditWay | null, typing?: Typing) => void
+  /** Something was not taken, and this is why. */
+  readonly onHint: (hint: Hint) => void
 }
 
 export interface CellTipProps {
@@ -61,7 +63,13 @@ export interface OpenTipProps extends CellTipProps {
 }
 
 /** Why nothing happened: said under the table until the person goes on. */
-export type Hint = Exclude<CellUse, 'open'> | 'required'
+export type Hint = Exclude<CellUse, 'open'> | 'required' | 'cut' | 'one_cell'
+
+/**
+ * Said also before what writing takes is there: a text that no cell was open for, a key that came too early, or
+ * one on no cell at all.
+ */
+export type Early = { readonly lost: string } | 'not_ready' | 'no_cell'
 
 export interface WriteStatusProps {
   readonly writes: GridWrites
@@ -104,6 +112,8 @@ export interface GridWrites {
   readonly empty: (row: GridRow, column: GridColumn) => 'done' | 'required'
   /** Esc on a cell with a problem: what was typed there is not wanted. False: there was none. */
   readonly forget: (row: GridRow, column: GridColumn) => boolean
+  /** This edit is over; a text in it that was not written is listed. */
+  readonly leave: (edit: EditStart) => void
   readonly CellEditor: ComponentType<CellEditorProps>
   readonly CellTip: ComponentType<OpenTipProps>
   readonly WriteStatus: ComponentType<WriteStatusProps>

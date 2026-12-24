@@ -1,5 +1,5 @@
 import { act } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
 import { box, typeInto } from '../grid/write/test-table.tsx'
@@ -17,6 +17,7 @@ import {
   goBack,
   heading,
   input,
+  networkDown,
   ok,
   setupDom,
   submit,
@@ -118,6 +119,38 @@ async function write(text: string, column_ = 1): Promise<void> {
   press('ArrowDown')
   await flush()
 }
+const grid = (): HTMLElement | null => getContainer().querySelector<HTMLElement>('[role="grid"]')
+const NO_CELL = messages.tr.grid_no_cell
+
+/** Another tab of the same browser; it answers with `cells` when it is asked how many are not saved there. */
+function otherTab(cells = 0): { readonly signOut: () => void } {
+  const tabs = new Set<EventTarget>()
+  const say = (data: unknown): void => {
+    for (const tab of [...tabs]) tab.dispatchEvent(new MessageEvent('message', { data }))
+  }
+  vi.stubGlobal(
+    'BroadcastChannel',
+    class extends EventTarget {
+      constructor() {
+        super()
+        tabs.add(this)
+      }
+      postMessage({ is, person, question }: Readonly<Record<string, string>>): void {
+        if (is === 'how_many') say({ is: 'so_many', person, question, cells })
+      }
+      close(): void {
+        tabs.delete(this)
+      }
+    },
+  )
+  return {
+    signOut: () => {
+      act(() => {
+        say({ is: 'signed_out', person: user.id })
+      })
+    },
+  }
+}
 const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>('dialog[open]')
 const answer = async (name: string): Promise<void> => {
   const found = [...(dialog()?.querySelectorAll('button') ?? [])].find(
@@ -159,6 +192,46 @@ describe('a cell of a table', () => {
     await click(button('1 hücre kaydedilmedi'))
     expect(page()).toContain('Bu hücreyi doldururken yarıda kaldınız.')
     expect(api.calledWith(UPDATE)).toHaveLength(0)
+  })
+
+  it('that was open when the table is drawn anew: they are in it again, and no other cell takes what follows', async () => {
+    const api = await open()
+    await click(cell(1))
+    press('8')
+    api.routes.set(VIEW, ok(view({ stamp: 'second' })))
+    api.routes.set(ROWS, rows({}, 'second'))
+    api.routes.set(COUNT, ok({ count: 1, stamp: 'second' }))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await flush()
+    await flush()
+    expect(document.activeElement).toBe(grid())
+    expect(page()).toContain(NO_CELL)
+    press('5')
+    expect([box(), cell(1).textContent]).toEqual([null, '8'])
+    // The keys lead on from the first row, and what is typed there is theirs again.
+    press('ArrowDown')
+    expect(page()).not.toContain(NO_CELL)
+    press('ArrowRight')
+    press('6')
+    expect(box()?.value).toBe('6')
+    expect(api.calledWith(UPDATE)).toHaveLength(0)
+  })
+
+  it('a table that is drawn anew takes nobody from where they are', async () => {
+    const api = await open()
+    api.routes.set(VIEW, ok(view({ stamp: 'second' })))
+    api.routes.set(ROWS, rows({}, 'second'))
+    api.routes.set(COUNT, ok({ count: 1, stamp: 'second' }))
+    act(() => {
+      button(tr.sign_out).focus()
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await flush()
+    await flush()
+    expect(document.activeElement).toBe(button(tr.sign_out))
+    expect(page()).not.toContain(NO_CELL)
   })
 
   it('what somebody else has changed is not said any more once the rights are others', async () => {
@@ -211,6 +284,8 @@ describe('when nothing goes', () => {
     await write('7')
     expect(getContainer().querySelector('[role="grid"]')).toBeNull()
     expect(page()).toContain('Bu sekme kapanan bir oturuma ait. Kaydedilmemiş 1 hücre var.')
+    // The table went with the cell they were in: they are where it is said.
+    expect(document.activeElement).toBe(getContainer().querySelector('.write-note'))
     await click(button(cellsTr.sign_in_again))
     expect(heading()).toBe(tr.login_heading)
     // Not ended for whoever is there now.
@@ -316,6 +391,38 @@ describe('signing out', () => {
     await flush()
     expect(cell(1).textContent).toBe('çok')
     expect(page()).toContain('1 hücre kaydedilmedi')
+  })
+
+  it('asks also about what another tab has not saved, when nothing is left in this one', async () => {
+    otherTab(2)
+    const api = await open()
+    await click(button(tr.sign_out))
+    await act(() => new Promise((done) => setTimeout(done, 400)))
+    expect(dialog()?.textContent).toContain('2 hücre henüz kaydedilmedi')
+    expect(dialog()?.textContent).toContain('Başka sekmede: 2 hücre.')
+    expect(api.calledWith(LOGOUT)).toHaveLength(0)
+    await answer(cellsTr.wait)
+    expect(grid()).not.toBeNull()
+  })
+
+  it('in another tab: nothing of the table is shown until the server has said who is here', async () => {
+    const other = otherTab()
+    const api = await open()
+    await write('çok')
+    const held = gate()
+    api.routes.set('GET /api/auth/me', held.handler)
+    other.signOut()
+    expect(grid()).toBeNull()
+    expect(page()).not.toContain('çok')
+    // Nobody can say: it stays so, and can be asked again.
+    await held.release(networkDown)
+    expect(grid()).toBeNull()
+    api.routes.set('GET /api/auth/me', ok({ user }))
+    await click(button(tr.retry))
+    await flush()
+    expect(grid()).not.toBeNull()
+    // What had been typed was theirs who signed out: it is gone.
+    expect(cell(1).textContent).toBe('4')
   })
 
   it('asks nothing when all is saved', async () => {

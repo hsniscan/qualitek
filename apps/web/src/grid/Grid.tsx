@@ -23,8 +23,9 @@ import { useActiveCell, type ActiveCell, type ActiveCells } from './use-active-c
 import { useEditing } from './use-editing.ts'
 import { useGridInput } from './use-grid-input.ts'
 import { useKeptFocus } from './use-kept-focus.ts'
+import { useReturn } from './use-return.ts'
 import { useInSight, viewportOf, type InSight, type Room } from './use-viewport.ts'
-import type { EditStart, GridWrites, Hint } from './writing.ts'
+import type { Early, EditStart, GridWrites, Hint } from './writing.ts'
 
 /** What the lines around the table show and do. */
 export interface GridNow {
@@ -68,7 +69,12 @@ export interface GridProps {
   readonly onSort: ((path: string) => void) | undefined
   /** Undefined: this person writes nothing here, or what it takes is still on its way. */
   readonly writes?: GridWrites | undefined
+  /** What it takes is on its way. */
+  readonly isWriteComing?: boolean | undefined
+  /** Kept by whoever draws the table anew: the person was in it when it was taken away. */
+  readonly wasInRef?: RefObject<boolean> | undefined
   readonly onHint?: ((hint: Hint, move: number) => void) | undefined
+  readonly onEarly?: ((early: Early, move: number) => void) | undefined
 }
 
 const NEVER = (): (() => void) => () => undefined
@@ -80,7 +86,7 @@ const NOTHING = (): null => null
  */
 export const Grid = memo(function Grid(props: GridProps): ReactElement {
   const { context, name, columns, layout, room, rowHeight, store, scrollerRef, onToggle } = props
-  const { writes, onHint } = props
+  const { writes, onHint, onEarly, isWriteComing: isComing = false } = props
   useSyncExternalStore(writes?.subscribe ?? NEVER, writes?.seen ?? NOTHING)
   const marksLocked = useMemo(() => isWritten(columns), [columns])
   const seen = useSyncExternalStore(store.subscribe, store.seen)
@@ -93,12 +99,20 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
   if (!seen.stale && shown !== store) setShown(store)
   useReading(store, inSight, shown, scrollerRef)
 
-  const editing = useEditing({ writes, cells, layout, seen, total, onHint })
+  const editing = useEditing({
+    ...{ writes, isComing, cells, layout, seen, total, onHint, onEarly },
+  })
   const focus = useKeptFocus(cellKey(cells, layout, editing.start !== null))
   const { gridRef, cellRef, focused } = focus
   useTelling(props.onNow, { inSight, active, focused, seen, total })
   useScrollToMove(active, layout, rowHeight, scrollerRef)
-  const input = useGridInput({ ...props, cells, inSight, total, focus, editing })
+  const isLed = useReturn({
+    ...{ wasInRef: props.wasInRef, gridRef },
+    onBack: () => {
+      if (marksLocked) onEarly?.('no_cell', 0)
+    },
+  })
+  const input = useGridInput({ ...props, cells, inSight, total, focus, editing, isLed })
 
   // Empty lines say that something is coming; a white page would say that there is nothing.
   const isUnread = total === 0 && seen.counted === null && seen.failed === false
@@ -124,7 +138,9 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
         className={['grid', ...(seen.stale ? ['is-stale'] : [])].join(' ')}
         style={{ width: layout.frozenWidth + layout.scrollWidth }}
         {...input}
-        onBlur={focus.onBlur}
+        onBlur={(event) => {
+          if (focus.onBlur(event)) editing.abandon()
+        }}
       >
         <GridHead
           {...{ context, layout, cellRef, onToggle }}

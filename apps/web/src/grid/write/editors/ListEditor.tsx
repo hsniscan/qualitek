@@ -118,6 +118,7 @@ export function ListEditor(props: CellEditorProps): ReactElement {
           change(event.currentTarget.value)
         }}
         onKeyDown={onKeyDown}
+        onPaste={edit.onPasteOne}
         onBlur={edit.onBlur}
       />
       <CellPopup anchor={box} frame={frame} className="cell-list">
@@ -126,13 +127,6 @@ export function ListEditor(props: CellEditorProps): ReactElement {
           role="listbox"
           aria-label={cellsText(locale, 'options', { column: columnName(column, context) })}
           aria-multiselectable={isMany}
-          // The box keeps the focus: leaving it would write the half text.
-          onPointerDown={(event) => {
-            event.preventDefault()
-          }}
-          onMouseDown={(event) => {
-            event.preventDefault()
-          }}
         >
           {shown.map((option, at) => {
             const isTicked = several?.chosen.includes(option.id) ?? false

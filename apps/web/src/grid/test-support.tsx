@@ -86,19 +86,23 @@ export interface OpenOptions extends Partial<FakeRowsOptions> {
 
 export interface OpenGrid {
   readonly rows: FakeRows
-  readonly show: (source: RowSource) => void
+  /** `more`: over what the panel was opened with, from now on. */
+  readonly show: (source: RowSource, more?: Partial<GridPanelProps>) => void
 }
 
 export async function openGrid(options: OpenOptions = {}): Promise<OpenGrid> {
   const { view = TREES, locale = 'tr', room = {}, unanswered, panel = {}, ...rest } = options
   Object.assign(size, room)
   const rows = fakeRows({ total: 1_000, ...rest })
-  const show = (source: RowSource): void => {
+  // `panel` as it is when it is drawn: a test may give one that changes.
+  let props: Partial<GridPanelProps> = {}
+  const show = (source: RowSource, more: Partial<GridPanelProps> = {}): void => {
+    props = { ...props, ...more }
     act(() => {
       root.render(
         <>
           <button type="button" id="before" />
-          <GridPanel {...{ locale, view, source, ...panel }} t={translator(locale)} />
+          <GridPanel {...{ locale, view, source, ...panel, ...props }} t={translator(locale)} />
         </>,
       )
     })

@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, type ReactElement, type ReactNode, type RefObject } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react'
 import { createPortal } from 'react-dom'
 
 // What belongs to a cell and does not fit into it: its list, or what is wrong with it. Over the table and not
@@ -33,6 +40,10 @@ function place(popup: HTMLElement, cell: Element, frame: HTMLElement): void {
   popup.style.left = `${String(Math.max(0, left - around.left))}px`
 }
 
+const keepFocus = (event: SyntheticEvent): void => {
+  event.preventDefault()
+}
+
 export function CellPopup(props: CellPopupProps): ReactElement | null {
   const { anchor, frame, className, children } = props
   const ref = useRef<HTMLDivElement>(null)
@@ -53,7 +64,14 @@ export function CellPopup(props: CellPopupProps): ReactElement | null {
   })
   if (frame === null) return null
   return createPortal(
-    <div ref={ref} data-editor="" className={['cell-popup', className].join(' ')}>
+    <div
+      ref={ref}
+      data-editor=""
+      className={['cell-popup', className].join(' ')}
+      // The cell keeps the focus, wherever in here is pressed: leaving its box would write the half text.
+      onPointerDown={keepFocus}
+      onMouseDown={keepFocus}
+    >
       {children}
     </div>,
     frame,

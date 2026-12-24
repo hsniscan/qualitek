@@ -1,6 +1,7 @@
-import { useState, type ReactElement } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
 import type { Locale } from '../../messages.ts'
 import { ClockIcon } from '../../ui/icons.tsx'
+import { backToTable } from './back-to-table.ts'
 import { cellsText } from './messages-cells.ts'
 import { refusalText } from './refusal-text.ts'
 import type { WriteStore } from './write-store.ts'
@@ -14,9 +15,21 @@ export interface WriteNotesProps {
   readonly seen: WritesSeen
 }
 
-function Note({ text, children }: { text: string; children?: ReactElement }): ReactElement {
+interface NoteProps {
+  readonly text: string
+  readonly children?: ReactElement
+  /** Where the note stands in place of the table, the focus is in it. */
+  readonly ref?: RefObject<HTMLDivElement | null>
+}
+
+function Note({ text, children, ref }: NoteProps): ReactElement {
   return (
-    <div role="alert" className="table-note write-note">
+    <div
+      ref={ref}
+      tabIndex={ref === undefined ? undefined : -1}
+      role="alert"
+      className="table-note write-note"
+    >
       <ClockIcon />
       <p>{text}</p>
       {children === undefined ? null : <span className="write-note-actions">{children}</span>}
@@ -30,7 +43,14 @@ export function WriteNotes({ locale, store, seen }: WriteNotesProps): ReactEleme
   const { halted, waiting: n, unreadable } = seen
   const [isRead, setIsRead] = useState(false)
   const button = (label: string, onClick: () => void): ReactElement => (
-    <button type="button" className="button-secondary" onClick={onClick}>
+    <button
+      type="button"
+      className="button-secondary"
+      onClick={() => {
+        onClick()
+        backToTable()
+      }}
+    >
       {label}
     </button>
   )
@@ -78,8 +98,14 @@ export interface OtherSessionProps extends WriteNotesProps {
 /** In place of the table: who looks at it now may be somebody else, so nothing of it is shown. */
 export function OtherSession({ locale, store, seen, ...on }: OtherSessionProps): ReactElement {
   const { unsaved: n } = seen
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    // Taken from the table with it; whoever was elsewhere on the page stays there.
+    if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true })
+  }, [])
   return (
     <Note
+      ref={ref}
       text={
         n === 0
           ? cellsText(locale, 'other_session')

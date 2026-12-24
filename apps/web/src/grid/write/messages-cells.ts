@@ -11,6 +11,8 @@ export const cellsTr = {
   said_not_saved: 'Kaydedilmedi. {column}: {reason}',
 
   not_yet: 'Bu hücreye buradan henüz yazılamıyor.',
+  cut: 'Hücre geç açıldı. Buradan sonra yazdıklarınız alınmadı; kaldığınız yerden sürdürün.',
+  one_cell: 'Buraya tek hücre yapıştırılabilir. Kopyaladığınızda birden çok hücre ya da satır var.',
   gone: 'Bu kayıt artık size açık değil.',
   ahead: 'Bu tarih bugünden sonra. Yanlış yazdıysanız düzeltin.',
   party_missing: 'Kaydedildi, ama kaydın firması boş kaldı.',
@@ -85,6 +87,8 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   said_not_saved: 'Not saved. {column}: {reason}',
 
   not_yet: 'This cell cannot be written from here yet.',
+  cut: 'The cell opened late. What you typed after this was not taken; go on from here.',
+  one_cell: 'Only one cell can be pasted here. What you copied has several cells or rows.',
   gone: 'This record is no longer open to you.',
   ahead: 'This date is after today. Correct it if that is not what you meant.',
   party_missing: 'Saved, but the company of the record was left empty.',

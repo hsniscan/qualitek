@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactElement } from 'react'
 import type { CellContext } from '../cell-value.ts'
 import type { Hint, WriteStatusProps } from '../writing.ts'
 import { cellWrites, columnName, type CellWrites } from './cell-writes.ts'
+import { backToTable } from './back-to-table.ts'
 import { cellsText } from './messages-cells.ts'
 import { linesOf, problemCells, reasonOf } from './problem-lines.ts'
 import { refusalText } from './refusal-text.ts'
@@ -32,7 +33,9 @@ function hintText(hint: Hint, { t, locale }: CellContext): string {
     case 'later':
       return t('grid_later_text')
     case 'not_yet':
-      return cellsText(locale, 'not_yet')
+    case 'cut':
+    case 'one_cell':
+      return cellsText(locale, hint)
     case 'locked':
     case 'required': {
       const code = hint === 'locked' ? 'field_read_only' : 'required'
@@ -50,11 +53,15 @@ const OUTDATED: ReadonlySet<string> = new Set([
 ])
 
 /** Said once, when it comes up: what somebody has just typed was not saved. */
-function useNewProblem(writes: CellWrites, context: CellContext, onOutdated: () => void): string {
+function useNewProblem(
+  writes: CellWrites,
+  context: CellContext,
+  onOutdated: () => void,
+): { readonly text: string; readonly which: string } {
   const lines = linesOf(writes)
   const keys = lines.map(({ key }) => key).join('\n')
   // What was there already when the table was opened is no news.
-  const [told, setTold] = useState({ keys, text: '', isOutdated: false })
+  const [told, setTold] = useState({ keys, text: '', isOutdated: false, which: '' })
   if (told.keys !== keys) {
     const before = new Set(told.keys.split('\n'))
     const fresh = lines.filter(({ key }) => !before.has(key)).at(-1)
@@ -63,7 +70,7 @@ function useNewProblem(writes: CellWrites, context: CellContext, onOutdated: () 
       const column = fresh.column === undefined ? '' : columnName(fresh.column, context)
       const { text: reason } = reasonOf(writes, context, fresh)
       setTold({
-        keys,
+        ...{ keys, which: fresh.key },
         text: cellsText(context.locale, 'said_not_saved', { column, reason }),
         isOutdated: OUTDATED.has(fresh.cell.trouble?.code ?? ''),
       })
@@ -72,7 +79,7 @@ function useNewProblem(writes: CellWrites, context: CellContext, onOutdated: () 
   useEffect(() => {
     if (told.isOutdated) onOutdated()
   }, [told, onOutdated])
-  return lines.length === 0 ? '' : told.text
+  return { text: lines.length === 0 ? '' : told.text, which: told.which }
 }
 
 function newsText(writes: CellWrites, context: CellContext, record: string): string | null {
@@ -105,6 +112,7 @@ function NewsNote({ writes, context }: { writes: CellWrites; context: CellContex
           className="button-quiet"
           onClick={() => {
             for (const { record } of said) writes.store.dismiss(record)
+            backToTable()
           }}
         >
           {cellsText(context.locale, 'ok')}
@@ -172,10 +180,10 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
           {cellsText(locale, 'not_saved', { n: problems })}
         </button>
       )}
-      {newProblem === '' ? null : (
-        // Another element for another one: the same words are said again.
-        <span key={newProblem} role="alert" className="visually-hidden">
-          {newProblem}
+      {newProblem.text === '' ? null : (
+        // Another element for another cell: the same words are said again.
+        <span key={newProblem.which} role="alert" className="visually-hidden">
+          {newProblem.text}
         </span>
       )}
     </div>

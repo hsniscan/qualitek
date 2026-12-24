@@ -123,16 +123,16 @@ describe('a list that is written in', () => {
     expect(shown).toEqual(ids(from, 280))
   })
 
-  it('is read from its beginning before more, when more rows were written than can be asked for again', async () => {
+  it('stays as it is when more rows were written than the server gives at a time, and goes on', async () => {
     const list = listOf(1_000)
     await list.look(0)
     await list.look(100)
     list.write(...Array.from({ length: 201 }, (_, n) => n))
     await list.look(300)
-    // As it is at the server now.
-    await list.look(0)
-    expect(list.idsAt(0, 3)).toEqual(ids(201, 3))
-    expect(list.store.seen().total).toBe(799)
+    // Read anew it would have moved away under whoever writes in it.
+    expect(list.idsAt(0, 200)).toEqual(ids(0, 200))
+    expect(list.idsAt(300, 100)).toEqual(ids(300, 100))
+    expect(list.store.seen().total).toBe(1_000)
   })
 
   it('that is read again while a cell is open has its new values, and every row where it was', async () => {

@@ -473,6 +473,12 @@
   margin: 0;
 }
 
+/* Typed, and taken by no cell. */
+.grid-lost {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+}
+
 .grid-read {
   display: flex;
   align-items: center;

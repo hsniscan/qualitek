@@ -29,6 +29,7 @@ export function TextEditor(props: CellEditorProps): ReactElement {
         edit.change(event.currentTarget.value)
       }}
       onKeyDown={edit.onKeyDown}
+      onPaste={edit.onPasteOne}
       onBlur={edit.onBlur}
     />
   )

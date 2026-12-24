@@ -72,6 +72,8 @@ export interface Woods {
   readonly list: (total: number, at: (row: number) => number) => Promise<void>
   /** What was asked for since is answered. */
   readonly answerRows: () => Promise<void>
+  /** What writing takes has arrived; `null`: it could not be loaded. */
+  readonly kitComes: (kit?: null) => void
   /** The same list is read again, by nobody's wish. */
   readonly renew: () => Promise<void>
   readonly rowAtServer: (n: number) => GridRow
@@ -84,6 +86,8 @@ export interface WoodsOptions extends OpenOptions {
   /** Rows of which this person may write only these fields. */
   readonly writable?: (n: number) => readonly string[]
   readonly values?: (n: number) => GridRow['values']
+  /** What writing takes is still on its way when the table is there. */
+  readonly kitLater?: true
 }
 
 let open: Woods | null = null
@@ -94,6 +98,7 @@ afterEach(() => {
 
 export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   const { locale = 'tr', writable, values = () => ({ height: 3 }), panel, total = 1_000 } = options
+  const { kitLater = false } = options
   const server = new Map<number, GridRow>()
   const at = (n: number): GridRow => {
     const kept = server.get(n) ?? tree(n, values(n))
@@ -162,6 +167,9 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
       const before = order
       order = (row) => (row === 0 ? n : before(row - 1))
     },
+    kitComes: (kit) => {
+      grid.show(source, { writes: kit === null ? undefined : writes, isWriteComing: false })
+    },
     list: async (length, next) => {
       rows = fakeRows({ total: length, at: (row) => at(next(row)) })
       grid.show({ ...rows, writes: tap })
@@ -185,7 +193,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     ...options,
     // Every column is drawn, so that each can be found by its heading.
     ...{ view: WOODS, total, at, room: { width: 4_000 } },
-    panel: { writes, ...panel },
+    panel: { ...(kitLater ? { isWriteComing: true } : { writes }), ...panel },
   })
   grid.show(source)
   await act(() => rows.answer())

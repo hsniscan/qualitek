@@ -20,6 +20,8 @@ export interface TableWritesOptions {
 export interface TableWrites {
   /** Null: this person writes nothing here, or what it takes is not there yet. */
   readonly writes: CellWrites | null
+  /** It is on its way: what is typed meanwhile is kept by the table. */
+  readonly isComing: boolean
   readonly kit: WriteKit | null
   readonly hasFailed: boolean
 }
@@ -68,5 +70,7 @@ export function useTableWrites(options: TableWritesOptions): TableWrites {
     }
   }, [desk, isOpenHere, kit, stores, projectId, view, context, timeZone, tap])
 
-  return { writes, kit, hasFailed: hasFailed && isOpenHere && kit === null }
+  const isMissing = hasFailed && isOpenHere && kit === null
+  const isComing = isOpenHere && writes === null && !isMissing
+  return { writes, isComing, kit, hasFailed: isMissing }
 }

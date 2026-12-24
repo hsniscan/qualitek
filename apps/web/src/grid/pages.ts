@@ -62,6 +62,13 @@ export function withPage(pages: Pages, page: number, { rows }: RowPage, sight: S
   return new Map(near)
 }
 
+/** Without the pages that follow this one, up to the first that is not there. */
+export function withoutAfter(pages: Pages, page: number): Pages {
+  let end = page + 1
+  while (pages.has(end)) end += 1
+  return new Map([...pages].filter(([at]) => at <= page || at > end))
+}
+
 /**
  * What may stay of the pages once the list is known to be shorter, `total` rows long: some of the rows that were read
  * are gone and the rest have moved up, nobody knows which. Only what is on screen stays, until it is read again, and

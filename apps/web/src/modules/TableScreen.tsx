@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react'
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type RefObject,
+} from 'react'
 import type { TableView } from '../api/views-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
 import type { CellContext } from '../grid/cell-value.ts'
@@ -46,6 +54,7 @@ const NO_ANSWER = { code: 'network_error', fields: [], retryAfterSeconds: null }
 export function TableScreen(props: TableScreenProps): ReactElement {
   const { t, clients, projectId, viewId, description, person, onRights, onOtherPerson } = props
   const { desk } = clients
+  const wasInRef = useRef(false)
   const { isOver, isUnknown } = useSyncExternalStore(desk.subscribe, desk.seen)
   const [tap] = useState(createRowTap)
   const onOther = useCallback(() => {
@@ -72,18 +81,20 @@ export function TableScreen(props: TableScreenProps): ReactElement {
       <LoadError t={t} error={loaded.error} onRetry={retry} />
     )
   }
-  return <ReadyTable {...props} {...{ loaded, tap }} about={description} />
+  return <ReadyTable {...props} {...{ loaded, tap, wasInRef }} about={description} />
 }
 
 interface ReadyTableProps extends TableScreenProps {
   readonly about: string | null
   readonly loaded: Extract<LoadedTable, { readonly kind: 'ready' }>
   readonly tap: RowTap
+  /** The person was in the table when it was taken away to be read anew. */
+  readonly wasInRef: RefObject<boolean>
 }
 
 function ReadyTable(props: ReadyTableProps): ReactElement {
   const { t, locale, clients, projectId, person, about, loaded, onOtherPerson } = props
-  const { timeZone, tap, onSignInAgain } = props
+  const { timeZone, tap, wasInRef, onSignInAgain } = props
   const { view, reader } = loaded
   const { query, place, isLost, onQuery, onPlace } = useKeptQuery(person, view)
   const source = useMemo(() => reader.source(query), [reader, query])
@@ -131,8 +142,9 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       ) : null}
       <GridPanel
         {...{ t, locale, view, source, about, added, place, onPlace }}
-        {...kept}
+        {...{ ...kept, wasInRef }}
         writes={writes ?? undefined}
+        isWriteComing={writing.isComing}
         onFind={onFind}
         sort={query.sort}
         onSort={(path) => {

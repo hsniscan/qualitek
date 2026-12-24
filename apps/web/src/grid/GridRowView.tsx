@@ -26,6 +26,8 @@ export interface GridRowViewProps {
   readonly over: RowOver | null
   /** Of the row with an open cell. */
   readonly editing: Editing | null
+  /** Typed into the active cell, which cannot be opened yet. */
+  readonly waits: string | null
 }
 
 const boxOf = ({ left, width }: PlacedColumn, before: number): CSSProperties => ({
@@ -33,7 +35,7 @@ const boxOf = ({ left, width }: PlacedColumn, before: number): CSSProperties => 
   width,
 })
 
-interface CellProps extends Pick<GridRowViewProps, 'writes' | 'marksLocked' | 'editing'> {
+interface CellProps extends Pick<GridRowViewProps, 'writes' | 'marksLocked' | 'editing' | 'waits'> {
   readonly context: CellContext
   /** With what waits to be saved. */
   readonly record: GridRow
@@ -59,17 +61,19 @@ function oldKeyText(key: string, old: NonNullable<GridRow['oldKey']>, t: CellCon
 
 function Cell(props: CellProps): ReactElement {
   const { context, record, read, cover, column, at, before, active, cellRef, isNumber } = props
-  const { writes, marksLocked, editing } = props
+  const { writes, marksLocked, editing, waits } = props
   const { t } = context
   const parts = column.parts.map((part) => cellView(record, part, context))
-  const only = column.parts.length === 1 ? column.parts[0] : undefined
+  const isOpen = active && editing !== null
+  // The one that is open, also where the table has become narrow around it.
+  const only =
+    (isOpen ? editing.part : null) ?? (column.parts.length === 1 ? column.parts[0] : undefined)
   const isEmpty = cover?.text === undefined && parts.every(({ kind }) => kind === 'empty')
   const isClosed = parts.every(({ kind }) => kind === 'closed')
   const { oldKey } = record
   const use = marksLocked ? cellUse(record, column) : null
   const isLocked = use === 'locked' || use === 'later'
   const isRefused = cover?.look === 'refused'
-  const isOpen = active && editing !== null
   const own = writes === undefined || only === undefined ? null : { writes, context, column: only }
   const was = isNumber && oldKey !== undefined ? oldKeyText(record.key, oldKey, t) : null
   const look = [
@@ -102,7 +106,10 @@ function Cell(props: CellProps): ReactElement {
           record={read}
           start={editing.start}
           onEnd={editing.end}
+          onHint={editing.hint}
         />
+      ) : active && waits !== null ? (
+        waits
       ) : only === undefined ? (
         <MergedKey {...{ context, record, column, was }} />
       ) : (
@@ -166,7 +173,7 @@ function Waiting({ context, layout, active, cellRef }: GridRowViewProps): ReactE
 
 export const GridRowView = memo(function GridRowView(props: GridRowViewProps): ReactElement {
   const { context, layout, record: read, row, rowHeight, active, cellRef, over } = props
-  const { writes, marksLocked, editing } = props
+  const { writes, marksLocked, editing, waits } = props
   const record = over?.row ?? read
   const { columns, frozenCount, frozenWidth, scrollWidth } = layout
   const cell = (at: number, before: number): ReactElement | null => {
@@ -176,7 +183,7 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
     const [only, ...others] = column.parts
     const cover = others.length === 0 ? coverOf(over, only) : undefined
     const own = { context, record, column, at, before, active: at === active, cellRef, isNumber }
-    const written = { read, cover, writes, marksLocked, editing }
+    const written = { read, cover, writes, marksLocked, editing, waits }
     return <Cell key={column.id} {...own} {...written} />
   }
   const drawn = Array.from(

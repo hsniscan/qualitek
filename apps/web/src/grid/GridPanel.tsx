@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type ReactElement,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
@@ -69,6 +70,10 @@ export interface GridPanelProps {
   readonly onKeepAgain?: (() => void) | null
   /** Undefined: this person writes nothing here, or what it takes is still on its way. */
   readonly writes?: GridWrites | undefined
+  /** What it takes is on its way. */
+  readonly isWriteComing?: boolean
+  /** As in GridProps. */
+  readonly wasInRef?: RefObject<boolean>
   /** Shows the record with this number, whatever the filters are; null: there is no search. */
   readonly onFind?: ((key: string) => void) | null
 }
@@ -196,7 +201,10 @@ export function GridPanel(props: GridPanelProps): ReactElement {
           onNow={setNow}
           onJump={onJump}
           writes={writes}
+          isWriteComing={props.isWriteComing}
+          wasInRef={props.wasInRef}
           onHint={writing.onHint}
+          onEarly={writing.onEarly}
         />
         <LaterNote {...{ context, layout, room, now }} />
         {writing.list}
