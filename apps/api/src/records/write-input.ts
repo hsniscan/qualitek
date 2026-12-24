@@ -2,14 +2,15 @@
 // values are the engine's, which knows the fields and says what is wrong with each.
 import { parseId } from '../projects/ids.ts'
 import type { Validated } from '../projects/project-route.ts'
+import { TYPE } from './routes.ts'
 
 /** Columns of one view, and the characters of one path; as in a list. */
 const COLUMNS = { count: 200, length: 200 }
 /** The database counts no further. */
 const LAST_VERSION = 2_147_483_647
 
-/** What is done with one record; its type stands in the address. */
-export type RecordInput =
+/** What is done with one record. */
+type RecordWork =
   | { readonly op: 'create'; readonly id: string; readonly values: unknown }
   | {
       readonly op: 'update'
@@ -19,6 +20,9 @@ export type RecordInput =
     }
   | { readonly op: 'delete'; readonly id: string; readonly version: number }
   | { readonly op: 'restore'; readonly id: string }
+/** `type`: of a record among many that is of another type than the address says. */
+export type RecordInput = RecordWork & { readonly type?: string }
+export type TypedInput = RecordWork & { readonly type: string }
 
 interface Frame {
   readonly requestId: string
@@ -116,8 +120,15 @@ const hasOnly = (item: Body, ...names: readonly string[]): boolean =>
   Object.keys(item).every((name) => names.includes(name))
 
 /** Null: a name nobody knows is in it, or something is missing. */
-function itemOf(item: unknown): RecordInput | null {
-  if (!isObject(item)) return null
+function itemOf(raw: unknown): RecordInput | null {
+  if (!isObject(raw)) return null
+  const { type, ...item } = raw
+  const work = workOf(item)
+  if (work === null || !Object.hasOwn(raw, 'type')) return work
+  return typeof type === 'string' && TYPE.test(type) ? { ...work, type } : null
+}
+
+function workOf(item: Body): RecordWork | null {
   const [id, version] = [parseId(item['id']), versionOf(item['version'])]
   const { op, values, changes } = item
   if (id === null) return null
@@ -145,7 +156,7 @@ function namesTwice(records: readonly RecordInput[]): boolean {
 
 /**
  * `{ requestId, person, items: [{ op: 'create', id, values } | { op: 'update', id, version, changes } |
- * { op: 'delete', id, version }], columns? }`
+ * { op: 'delete', id, version }], columns? }`; an item may say its `type`, or it is that of the address.
  */
 export function validateBatch(body: Body): Validated<WriteInput> {
   const items: readonly unknown[] = Array.isArray(body['items']) ? body['items'] : []

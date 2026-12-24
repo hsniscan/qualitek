@@ -95,6 +95,19 @@ describe('many records', () => {
     expect(validateBatch({ ...MANY, items })).toMatchObject({ ok: true, value: { records: items } })
   })
 
+  it('may be of another type than the address says', () => {
+    const items = [
+      { op: 'update', type: 'thing', id: C, version: 2, changes: {} },
+      { op: 'delete', id: A, version: 3 },
+    ]
+    const checked = validateBatch({ ...MANY, items })
+    expect(checked.ok && checked.value.records).toStrictEqual(items)
+    for (const type of ['', 'No type', '__proto__', 7, null, ['thing']])
+      expect(validateBatch({ ...MANY, items: [{ ...items[0], type }] })).toEqual(wrong('items'))
+    // one record is of the type of its address
+    expect(validateCreate({ ...ONE, type: 'thing' })).toEqual(wrong('?'))
+  })
+
   it('two new ones with one id are for the engine to refuse, two things with one record are no request', () => {
     const [create, erase] = [
       { op: 'create', id: C, values: {} },

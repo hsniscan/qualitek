@@ -125,7 +125,7 @@ export interface RecordChange extends WriteFrame {
 export interface RecordDeletion extends WriteFrame {
   readonly version: number
 }
-export type RecordItem =
+type RecordWork =
   | { readonly op: 'create'; readonly id: string; readonly values: object }
   | {
       readonly op: 'update'
@@ -134,8 +134,10 @@ export type RecordItem =
       readonly changes: object
     }
   | { readonly op: 'delete'; readonly id: string; readonly version: number }
+/** `type`: when it is another one than that of the address. */
+export type RecordItem = RecordWork & { readonly type?: string }
 export interface RecordBatch extends WriteFrame {
-  /** At most 1,000, all of the type in the address. */
+  /** At most 1,000, of all types together. */
   readonly items: readonly RecordItem[]
 }
 
