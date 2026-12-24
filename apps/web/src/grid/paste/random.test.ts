@@ -107,6 +107,6 @@ it('changes nothing it is given', () => {
   const answers = Object.freeze({ ...NO_ANSWERS, dateOrder: Object.freeze({}) })
   const [doubt] = doubtsOf(rows, [column], answers, { locale: 'en', today: '2026-12-24' }).doubts
   if (doubt?.kind !== 'date_order') throw new Error('nothing is asked')
-  expect(withAnswer(answers, doubt, 'day').dateOrder).toEqual({ one: 'day' })
+  expect(withAnswer(answers, doubt, 'day').dateOrder.one?.choice).toBe('day')
   expect(answers.dateOrder).toEqual({})
 })

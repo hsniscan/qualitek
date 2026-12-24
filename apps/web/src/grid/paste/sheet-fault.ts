@@ -13,14 +13,15 @@ const FORMULA_ERROR = /^(?:#[\p{L}\d_/]+[!?]|#(?:n\/a|yok)|(?:err|hata):\d{3})$/
 const TOO_NARROW = /^#+$/u
 /** As a worksheet writes it, always with a sign: "5E10" may be a code. */
 const EXPONENT = /^[-+\u2212]?\d(?:[.,]\d+)?e[-+]\d{2,3}$/u
-const DITTO = /^["\u201c-\u201e\u2033\u3003]$/u
+/** Also as people type it: '', "" and -"-. */
+const DITTO = /^(?:["\u201c-\u201e\u2033\u3003]|''|""|-"-)$/u
 
 const NOTHING_WORDS: ReadonlySet<string> = new Set(['n/a', 'na', 'nr'])
 
 /** Longer than any of these can be; not worked on, whatever it is. */
 const isLong = (text: string): boolean => text.length > LIMITS.text
 /** What each of these has at least; most cells do not, and are not worked on. */
-const MAY_BE_FAULT = /[#:"\u201c-\u201e\u2033\u3003]|e[^\p{L}\s]/iu
+const MAY_BE_FAULT = /[#:'"\u201c-\u201e\u2033\u3003]|e[^\p{L}\s]/iu
 const MAY_BE_NOTHING = /^\P{L}*$|n[^\p{L}]*[ar]/iu
 
 /** `text` as it was copied; null: it may be a value. */

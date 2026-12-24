@@ -1,7 +1,8 @@
 import { cleanText, foldKey } from '@qualitek/engine/records'
 import type { CellRule, Label } from '../write/cell-rule.ts'
+import { namedOptions } from '../write/match-options.ts'
 import { visible } from '../write/read-cell.ts'
-import { isBlankRow, PASTE_LIMITS } from './clipboard.ts'
+import { isBlankRow, isBlankText, PASTE_LIMITS } from './clipboard.ts'
 
 // Which row of a pasted block names its columns, and what each of them is in the table (decision 0027, section 5).
 // Only the very name is taken; one that stands twice, on either side, is left to the person.
@@ -25,8 +26,10 @@ const written = (text: string): string =>
   foldKey(cleanText(visible(text).replaceAll('\n', ' ')).replace(/ {2,}/gu, ' '))
 
 /** Also with its unit, as the table writes it over the column. */
-function namesOf({ label, name, rule: { unit } }: PasteTarget): readonly string[] {
-  const names = [...Object.values(label), ...Object.values(name)]
+function namesOf(
+  { label, name, rule: { unit } }: PasteTarget,
+  names = [...Object.values(label), ...Object.values(name)],
+): readonly string[] {
   const all = unit === undefined ? names : names.flatMap((one) => [one, `${one} (${unit})`])
   return [...new Set(all.map(written))].filter((one) => one !== '')
 }
@@ -45,25 +48,48 @@ type Rows = readonly (readonly string[])[]
 
 /**
  * How many rows at the top are headings; 0: none was recognized, and the person may say otherwise. A row is one when
- * two of its cells are names of the table. Where the second is, the first stands over it.
+ * two of its cells are names of the table that are no values in it: "RT" may name a column and be what stands in
+ * another. Where the second row is one, the first stands over it; but where the first is one itself, what stands right
+ * under its names is the first record.
  */
 export function headingRowsOf(rows: Rows, targets: readonly PasteTarget[]): HeadingRows {
   const names = namesIn(targets)
-  const [first, second] = [0, 1].map(
-    (at) => new Set((rows[at] ?? []).map(written).filter((cell) => names.has(cell))).size,
-  )
-  if ((second ?? 0) >= 2) return 2
-  return (first ?? 0) >= 2 ? 1 : 0
+  const isValue = (cell: string): boolean =>
+    targets.some(({ rule: { options = [] } }) => namedOptions(options, cell).length > 0)
+  const [first = [], second = []] = rows
+  const isName = (cell: string): boolean => names.has(written(cell)) && !isValue(visible(cell))
+  const isHeading = (cells: readonly string[]): boolean =>
+    new Set(cells.filter(isName).map(written)).size >= 2
+  const isFirst = isHeading(first)
+  const isUnderNames =
+    isFirst && first.some((cell, at) => isName(cell) && !isBlankText(second[at] ?? ''))
+  if (isHeading(second) && !isUnderNames) return 2
+  return isFirst ? 1 : 0
+}
+
+export interface Heading {
+  readonly name: string
+  /**
+   * What stands over it in the upper one of two rows; empty: nothing. A cell that is merged over several columns has
+   * its text over the first of them only, so it goes on until the next one.
+   */
+  readonly above: string
 }
 
 /**
  * The heading of each column; null: the block has none. Of two rows the lower one names the column; the upper one
  * does where the cell is merged over both, which leaves the lower one empty.
  */
-export function headingsOf(rows: Rows, headingRows: HeadingRows): readonly string[] | null {
+export function headingsOf(rows: Rows, headingRows: HeadingRows): readonly Heading[] | null {
   if (headingRows === 0) return null
-  const [upper = [], lower = upper] = rows.slice(0, headingRows)
-  return lower.map((cell, at) => visible(visible(cell) === '' ? (upper[at] ?? '') : cell))
+  const [upper = [], lower] = rows.slice(0, headingRows)
+  if (lower === undefined) return upper.map((cell) => ({ name: visible(cell), above: '' }))
+  let over = ''
+  return lower.map((cell, at) => {
+    const [top, name] = [visible(upper[at] ?? ''), visible(cell)]
+    if (top !== '') over = top
+    return name === '' ? { name: top, above: '' } : { name, above: over }
+  })
 }
 
 export interface PastedRow {
@@ -92,25 +118,40 @@ export function dataRows(block: Rows, headingRows: HeadingRows): DataRows {
 
 export type NotMapped =
   /** The block has no headings, or this column has none. */
-  'no_heading' | 'no_such_column' | 'twice_in_sheet' | 'twice_in_table' | 'not_writable'
+  | 'no_heading'
+  | 'no_such_column'
+  | 'twice_in_sheet'
+  | 'twice_in_table'
+  | 'not_writable'
+  /** The name is right, but in the worksheet it stands under another heading than in the table. */
+  | 'under_another'
 
 export type HeadingMatch = { readonly path: string } | { readonly why: NotMapped }
 
+/** Whether the heading over it, if it has one, is the one of the table; a name in full says so by itself. */
+function isUnderOwn({ name, above }: Heading, target: PasteTarget): boolean {
+  if (above === '') return true
+  const labels = namesOf(target, Object.values(target.label))
+  const own = written(name)
+  return !labels.includes(own) || namesOf(target).includes(written(`${above}, ${name}`))
+}
+
 /** What each column of the block is by its heading alone. */
 export function matchHeadings(
-  headings: readonly string[],
+  headings: readonly Heading[],
   targets: readonly PasteTarget[],
 ): readonly HeadingMatch[] {
   const names = namesIn(targets)
-  const found = headings.map((heading) => names.get(written(heading)) ?? [])
+  const found = headings.map(({ name }) => names.get(written(name)) ?? [])
   // Two headings may be two names of one column: neither is then the one that is meant.
   const uses = Map.groupBy(found.flat(), ({ path }) => path)
   return headings.map((heading, at) => {
-    if (written(heading) === '') return { why: 'no_heading' }
+    if (written(heading.name) === '') return { why: 'no_heading' }
     const [target, ...others] = found[at] ?? []
     if (target === undefined) return { why: 'no_such_column' }
     if (others.length > 0) return { why: 'twice_in_table' }
     if ((uses.get(target.path)?.length ?? 0) > 1) return { why: 'twice_in_sheet' }
+    if (!isUnderOwn(heading, target)) return { why: 'under_another' }
     return canTake(target) ? { path: target.path } : { why: 'not_writable' }
   })
 }

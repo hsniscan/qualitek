@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_ANSWERS } from './answers.ts'
-import { answersToKeep } from './doubts.ts'
-import { column, fitting, paste, target } from './test-sheet.ts'
+import { column } from './test-sheet.ts'
 
 const NUMBER = { type: 'number' }
 const COARSE = { type: 'number', decimals: 2 }
@@ -23,7 +21,7 @@ describe('the sign before the decimals', () => {
   ])('%s is asked, and nothing is marked', (text, rule) => {
     const { doubts, cells } = column([text], rule)
     expect(doubts).toMatchObject([
-      { kind: 'decimal_sign', sample: { text }, suggested: null, chosen: null },
+      { kind: 'decimal_sign', samples: [{ text }], suggested: null, chosen: null },
     ])
     expect(cells).toEqual(['!ambiguous_number'])
     const whole = Number(text.replace(/[.,]/u, ''))
@@ -36,8 +34,8 @@ describe('the sign before the decimals', () => {
     expect(column(['1.250'], COARSE).doubts).toMatchObject([
       {
         options: [
-          { sign: '.', numbers: [1.25] },
-          { sign: ',', numbers: [1250] },
+          { sign: '.', numbers: [[1.25]] },
+          { sign: ',', numbers: [[1250]] },
         ],
       },
     ])
@@ -93,13 +91,21 @@ describe('the sign before the decimals', () => {
     expect(column(['3/4', '1 1/2"'], { ...FINE, unit: 'in' }).cells).toEqual([0.75, 1.5])
   })
 
-  it('is kept for the next part, unless that says otherwise', () => {
-    const one = target('one', 'One', COARSE)
-    const answers = { ...NO_ANSWERS, decimalSign: { one: ',' as const } }
-    expect(fitting(answers, [['1.250']], [one]).decimalSign.one).toBe(',')
-    expect(fitting(answers, [['1.250'], ['7.1']], [one]).decimalSign.one).toBeUndefined()
-    const kept = answersToKeep(answers, paste([['1.250']], [one], answers))
-    expect(kept.decimalSign).toEqual({ one: ',' })
+  it('shows a cell of each sign that is unclear: one answer makes a thousand of one of them', () => {
+    const { doubts } = column(['1.250', '2.500', '1,250'], FINE)
+    expect(doubts).toMatchObject([
+      {
+        samples: [
+          { text: '1.250', row: 1 },
+          { text: '1,250', row: 3 },
+        ],
+        options: [
+          { sign: '.', numbers: [[1.25], [1250]] },
+          { sign: ',', numbers: [[1250], [1.25]] },
+        ],
+      },
+    ])
+    expect(column(['1.250', '2.500', '1,250'], FINE, '.').cells).toEqual([1.25, 2.5, 1250])
   })
 })
 
@@ -164,6 +170,11 @@ describe('percentages', () => {
     expect(column(['0,125'], RATE, 'share').cells).toEqual([12.5])
     expect(column(['0-0,25'], { type: 'range', unit: '%' }, 'share').cells).toEqual([
       { from: 0, to: 25 },
+    ])
+    // The sign says itself what it is, in a range too.
+    expect(column(['0-0,25', '%0-1'], { type: 'range', unit: '%' }, 'share').cells).toEqual([
+      { from: 0, to: 25 },
+      { from: 0, to: 1 },
     ])
   })
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { NO_ANSWERS } from './answers.ts'
 import { isAnswered, withAnswer } from './doubts.ts'
-import { column, fitting, paste, said, target } from './test-sheet.ts'
+import { column, paste, said, target } from './test-sheet.ts'
 
 const DATE = { type: 'date' }
 const SIGNS = ['.', '/', '-', ' ']
@@ -20,6 +20,12 @@ describe.each([...SIGNS, ''])('days with "%s" between their numbers', (sign) => 
     expect(dates(texts).doubts).toEqual([])
     expect(dates(texts).cells).toEqual(['2026-08-12', '2026-08-23'])
     expect(order(texts)).toBe('day')
+    expect(dates([...texts, day('24.12.2026'), day('23.08.2026')]).read.readings.one?.told).toEqual(
+      {
+        ...{ order: 'day', sample: { text: texts[1], row: 2, count: 2 }, count: 3 },
+        basis: `day by ${texts[1] ?? ''}`,
+      },
+    )
   })
 
   it('the month is first where a number says so: asked, with that marked', () => {
@@ -127,6 +133,31 @@ describe('a year of two digits', () => {
     ])
   })
 
+  it('is asked also where only one order makes a day of it', () => {
+    const { doubts, cells } = dates(['13.05.46'])
+    expect(doubts).toMatchObject([
+      { options: [{ order: 'day', days: ['2046-05-13'] }], suggested: null, chosen: null },
+    ])
+    expect(cells).toEqual(['!ambiguous_date'])
+  })
+
+  it('is told with the first and the last year of all its cells', () => {
+    expect(dates(['5.8.26', '5.8.46', '5.8.47', '5.8.2050']).doubts).toMatchObject([
+      {
+        samples: [{ text: '5.8.26' }],
+        options: [
+          { order: 'day', years: { first: '1947', last: '2046' } },
+          { order: 'month', years: { first: '1947', last: '2046' } },
+        ],
+      },
+    ])
+    expect(dates(['5.8.2026']).doubts).toMatchObject([{ options: [{ years: null }, {}] }])
+    const targets = ['a', 'b'].map((path) => target(path, path.toUpperCase(), DATE))
+    expect(paste([['5.8.24', '5.8.19']], targets).doubts).toMatchObject([
+      { columns: ['a', 'b'], options: [{ years: { first: '2019', last: '2024' } }, {}] },
+    ])
+  })
+
   it('is not read at all where the column contradicts itself', () => {
     const { doubts, cells } = dates(['12.31.24', '23.12.2026', '12.08.24'])
     expect(doubts).toEqual([])
@@ -213,33 +244,5 @@ describe('several columns of days', () => {
     if (first === undefined) throw new Error('no question')
     const answers = withAnswer(NO_ANSWERS, first, 'skip')
     expect(Object.keys(paste(cells, targets, answers).rows[0]?.cells ?? {})).toEqual(['c'])
-  })
-
-  it('may be read otherwise than they seem', () => {
-    const plain = [['23.12.2026'], ['12.08.2026']]
-    const [one] = targets
-    if (one === undefined) throw new Error('no column')
-    const answers = { ...NO_ANSWERS, dateOrder: { a: 'month' as const } }
-    const read = paste(plain, [one], answers)
-    expect(read.rows.map((row) => said(row.cells.a))).toEqual(['!other_date_order', '2026-12-08'])
-  })
-})
-
-describe('the answers to the last part of the worksheet', () => {
-  const day = target('one', 'One', DATE)
-  const month = { ...NO_ANSWERS, dateOrder: { one: 'month' as const } }
-
-  it.each([
-    ['nothing speaks against them', ['12.08.2026'], 'month'],
-    ['the day is first here', ['12.08.2026', '23.08.2026'], undefined],
-    ['a short year says the day is first', ['12.08.24', '23.08.2026'], undefined],
-    ['the same evidence', ['12.08.2026', '12.13.2026'], 'month'],
-  ])('%s', (_, texts, kept) => {
-    const answers = fitting(
-      month,
-      texts.map((text) => [text]),
-      [day],
-    )
-    expect(answers.dateOrder.one).toBe(kept)
   })
 })

@@ -1,7 +1,7 @@
 import { foldKey } from '@qualitek/engine/records'
 import { visible } from '../write/read-cell.ts'
-import type { Answers } from './answers.ts'
-import { isEmptyCell, type PastedColumn } from './column.ts'
+import { isEmptyCell, type Choices, type PastedColumn } from './column.ts'
+import { isBlankText } from './clipboard.ts'
 import type { PastedRow } from './headings.ts'
 
 // Empty cells in the number a record is found by (decision 0027, section 3). A cell that is merged in the worksheet
@@ -31,6 +31,8 @@ export interface EmptyParts {
   readonly count: number
   /** Whether the cell above may be taken: not where nothing before it says that it is still the same. */
   readonly canTakeAbove: boolean
+  /** Some have a sign the person said means nothing: that is not the empty cell a merged one leaves. */
+  readonly hasSigns: boolean
 }
 
 /** Null: every cell has something, or none has. */
@@ -38,30 +40,35 @@ export function emptyParts(
   rows: readonly PastedRow[],
   column: PastedColumn,
   columns: readonly PastedColumn[],
-  answers: Answers,
+  choices: Pick<Choices, 'nothing'>,
 ): EmptyParts | null {
   const filled = rows.filter(({ isBlank }) => !isBlank)
-  const count = filled.filter(({ cells }) =>
-    isEmptyCell(cells[column.at] ?? '', column.rule, answers),
-  ).length
+  const empty = filled
+    .map(({ cells }) => cells[column.at] ?? '')
+    .filter((text) => isEmptyCell(text, column.rule, choices))
+  const count = empty.length
   if (count === 0 || count === filled.length) return null
   const isOptional = column.key?.isOptional === true
   const isAfterAnother = columns.some(
     ({ key }) =>
       key !== undefined && !key.isOptional && key.place < (column.key?.place ?? Number.NaN),
   )
-  return { count, canTakeAbove: !isOptional || isAfterAnother }
+  return {
+    count,
+    canTakeAbove: !isOptional || isAfterAnother,
+    hasSigns: !empty.every(isBlankText),
+  }
 }
 
 /** One part in every row; `parts`: those before it, as they were found. */
 function onePart(
   rows: readonly PastedRow[],
   { at, path, rule, key }: PastedColumn,
-  answers: Answers,
+  choices: Choices,
   { hasQuestion, canTakeAbove }: { hasQuestion: boolean; canTakeAbove: boolean },
   before: ReadonlyMap<number, string>,
 ): ReadonlyMap<number, KeyPart> {
-  const answer = answers.emptyPart[path]
+  const answer = choices.emptyPart[path]
   const isOptional = key?.isOptional === true
   const found = new Map<number, KeyPart>()
   let above: { readonly text: string; readonly of: string } | null = null
@@ -82,7 +89,7 @@ function onePart(
     }
     const text = cells[at] ?? ''
     const of = before.get(row) ?? ''
-    if (isEmptyCell(text, rule, answers)) {
+    if (isEmptyCell(text, rule, choices)) {
       const part = empty(of)
       if (part.code === 'nothing_above') above = null
       found.set(row, part)
@@ -98,17 +105,17 @@ function onePart(
 export function keyPartsOf(
   rows: readonly PastedRow[],
   columns: readonly PastedColumn[],
-  answers: Answers,
+  choices: Choices,
 ): KeyPartsOf {
   const parts = columns.filter(({ key }) => key !== undefined)
   let before: ReadonlyMap<number, string> = new Map()
   let all: KeyPartsOf = new Map(rows.map(({ row }) => [row, {}]))
   for (const column of parts) {
-    const asked = emptyParts(rows, column, columns, answers)
+    const asked = emptyParts(rows, column, columns, choices)
     const found = onePart(
       rows,
       column,
-      answers,
+      choices,
       { hasQuestion: asked !== null, canTakeAbove: asked?.canTakeAbove === true },
       before,
     )

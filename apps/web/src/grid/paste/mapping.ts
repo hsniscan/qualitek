@@ -1,4 +1,10 @@
-import { canTake, matchHeadings, type NotMapped, type PasteTarget } from './headings.ts'
+import {
+  canTake,
+  matchHeadings,
+  type Heading,
+  type NotMapped,
+  type PasteTarget,
+} from './headings.ts'
 import type { Answers } from './answers.ts'
 
 // Which column of the block goes to which column of the table, as the person leaves it (decision 0027, section 5).
@@ -8,7 +14,7 @@ export type Mapping = readonly (string | null)[]
 
 /** Without headings nothing is taken by its place: the column beside it may be the right one. */
 export function firstMapping(
-  headings: readonly string[] | null,
+  headings: readonly Heading[] | null,
   width: number,
   targets: readonly PasteTarget[],
 ): { readonly mapping: Mapping; readonly why: readonly (NotMapped | null)[] } {
@@ -80,16 +86,21 @@ export const keyParts = (targets: readonly PasteTarget[]): readonly PasteTarget[
 export interface PastedBefore {
   /** The table it went to: the same heading means another column in another one. */
   readonly table: string
-  readonly headings: readonly string[] | null
+  readonly headings: readonly Heading[] | null
+  readonly copiedWidth: number
   readonly mapping: Mapping
   readonly notInSheet: readonly string[]
+  /** Each says what it was asked: `doubtsOf` leaves aside those that the next part does not ask. */
   readonly answers: Answers
 }
 
 const KEPT = 20
 
-const sameHeadings = (a: readonly string[] | null, b: readonly string[] | null): boolean =>
-  a === null || b === null ? a === b : a.length === b.length && a.every((one, i) => one === b[i])
+const sameHeadings = (a: readonly Heading[] | null, b: readonly Heading[] | null): boolean =>
+  a === null || b === null
+    ? a === b
+    : a.length === b.length &&
+      a.every(({ name, above }, i) => name === b[i]?.name && above === b[i].above)
 
 /** The latest first. */
 export function remember(
@@ -98,33 +109,40 @@ export function remember(
 ): readonly PastedBefore[] {
   const isSame = (one: PastedBefore): boolean =>
     one.table === now.table &&
-    one.mapping.length === now.mapping.length &&
+    one.copiedWidth === now.copiedWidth &&
     sameHeadings(one.headings, now.headings)
   return [now, ...before.filter((one) => !isSame(one))].slice(0, KEPT)
 }
 
 /**
- * What the last part with the same headings was; for one without headings the last part of the same width, which is
- * how the second part of a long worksheet comes. A column that is gone or closed since then is left open. It only
- * fills the page of the mapping in: the person always sees it. The answers go through `answersStillFitting`.
+ * What the last part with the same headings was; for one without headings the last part that was copied as wide,
+ * which is how the second part of a long worksheet comes; its last columns may be empty here, or have been there. A column that is gone or closed since then is left open. It only
+ * fills the page of the mapping in: the person always sees it.
  */
 export function recall(
   before: readonly PastedBefore[],
   table: string,
-  headings: readonly string[] | null,
-  width: number,
+  {
+    headings,
+    copiedWidth,
+    width,
+  }: Pick<PastedBefore, 'headings' | 'copiedWidth'> & {
+    readonly width: number
+  },
   targets: readonly PasteTarget[],
-): Omit<PastedBefore, 'table' | 'headings'> | null {
+): Pick<PastedBefore, 'mapping' | 'notInSheet' | 'answers'> | null {
   const found = before.find(
     (one) =>
       one.table === table &&
-      one.mapping.length === width &&
-      (headings === null || sameHeadings(one.headings, headings)),
+      (headings === null ? one.copiedWidth === copiedWidth : sameHeadings(one.headings, headings)),
   )
   if (found === undefined) return null
   const open = new Set(targets.filter(canTake).map(({ path }) => path))
   return {
-    mapping: found.mapping.map((path) => (path !== null && open.has(path) ? path : null)),
+    mapping: Array.from({ length: width }, (_, at) => {
+      const path = found.mapping[at] ?? null
+      return path !== null && open.has(path) ? path : null
+    }),
     notInSheet: found.notInSheet.filter((path) => open.has(path)),
     answers: found.answers,
   }
