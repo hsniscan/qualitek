@@ -99,5 +99,18 @@ export function moveBy(
   }
 }
 
+/**
+ * The letter a key writes; null: it writes none. `isThird`: held with AltGr, which some systems tell as
+ * Ctrl and Alt together, and which writes "@" and "#" on a Turkish keyboard.
+ */
+export function letterOf(
+  { key, ctrlKey, altKey, metaKey }: Pick<Pressed, 'key' | 'ctrlKey' | 'altKey' | 'metaKey'>,
+  isThird: boolean,
+): string | null {
+  if (metaKey || ((ctrlKey || altKey) && !isThird)) return null
+  // Any other key is told by a word: "Enter", "Dead".
+  return /^.$/su.test(key) ? key : null
+}
+
 export const rowsInPage = (height: number, rowHeight: number): number =>
   Math.max(1, Math.floor((height - HEAD_HEIGHT) / rowHeight) - 1)

@@ -3,7 +3,7 @@
 //
 //   node bench/grid/run.ts                  checks and measurements
 //   node bench/grid/run.ts --shots <folder> also takes the two pictures
-//   node bench/grid/run.ts --only checks    or: --only measures
+//   node bench/grid/run.ts --only checks    or: --only measures, --only writing
 //   node bench/grid/run.ts --serve          only opens the page, to be looked at, until Ctrl+C
 //
 // Ends with 1 when a check fails. The measured times depend on the computer and fail nothing; the share
@@ -338,6 +338,167 @@ async function checks(): Promise<void> {
   }
 }
 
+/** The cell of a row under a heading that is in sight. */
+const cellOf = (page: any, row: number, heading: string): Promise<any> =>
+  page
+    .locator(`[role=columnheader][aria-label="${heading}"]`)
+    .getAttribute('aria-colindex')
+    .then((at: string) =>
+      page.locator(`.grid-row[data-row="${row}"] [data-column="${Number(at) - 1}"]`),
+    )
+
+/** A column of welders, by their numbers: the same two times, and until the list is there once nobody types. */
+async function names(page: any): Promise<void> {
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+g')
+  await page.keyboard.type('kapak 1')
+  await page.keyboard.press('Enter')
+  // The keys that led here are counted a moment later.
+  await page.waitForTimeout(200)
+  await page.evaluate('window.times = []')
+  for (let row = 0; row < 20; row += 1) {
+    for (const key of ['7', 'Enter']) {
+      await page.keyboard.press(key)
+      await page.waitForTimeout(40)
+    }
+  }
+  const times: { key: string; ms: number; ready: boolean }[] = await page.evaluate('times')
+  const of = (key: string): string => {
+    const sorted = times
+      .filter((one) => one.key === key)
+      .map(({ ms }) => ms)
+      .sort((a, b) => a - b)
+    return `middle ${Math.round(sorted[10] ?? 0)} ms, 95 % ${Math.round(sorted[18] ?? 0)} ms`
+  }
+  console.log(`  a welder: a letter ${of('7')}; Enter until the next cell is ready ${of('Enter')}`)
+  check(
+    'every key of a column of welders left an open cell',
+    times.every(({ ready }) => ready),
+    times.flatMap(({ key, ready }, at) => (ready ? [] : [`${at} ${key}`])).join(),
+  )
+  await page.keyboard.press('8')
+  const lists: number[] = []
+  for (let n = 0; n < 10; n += 1) {
+    lists.push(
+      await page.evaluate(`new Promise((resolve) => {
+        const start = performance.now()
+        const box = document.querySelector('.cell-box')
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, 'K-${String(n)}')
+        box.dispatchEvent(new Event('input', { bubbles: true }))
+        const look = () => document.querySelector('.cell-list li b')?.textContent.startsWith('K-${String(n)}') === true
+          ? resolve(performance.now() - start) : requestAnimationFrame(look)
+        look()
+      })`),
+    )
+  }
+  lists.sort((a, b) => a - b)
+  console.log(
+    `  its list after the last letter, with an answer in 60 ms: middle ${Math.round(lists[5] ?? 0)} ms, longest ${Math.round(lists[9] ?? 0)} ms`,
+  )
+}
+
+/** Typing into cells (decision 0024), with real keys: 100.000 rows, 93 columns. */
+async function writing(): Promise<void> {
+  const page = await open(DESK, '?write=1&delay=60')
+  await (await cellOf(page, 5, 'Çap')).click()
+  await page.keyboard.type('12')
+  const typed = () =>
+    page.evaluate(
+      `[document.activeElement.className, document.activeElement.value, document.activeElement.closest('.grid-row')?.querySelector('.grid-frozen').innerText.replace(/\\s+/g, ' ')].join('|')`,
+    )
+  const before = await typed()
+  await page.evaluate('gridTrial.insert()')
+  await page.waitForTimeout(400)
+  await scroll(page, { yDistance: -500 * 40, speed: 12000 })
+  await page.waitForTimeout(400)
+  check(
+    'a row comes in above and 500 rows go by: the text is in the cell of the same record',
+    (await typed()) === before && before.includes('|12|'),
+    await typed(),
+  )
+  await page.keyboard.press('Enter')
+  await frames(page)
+  check(
+    'Enter goes on in the row below it, in sight',
+    await page.locator('.cell-box').isVisible(),
+    await typed(),
+  )
+  await page.keyboard.press('Escape')
+  check(
+    'Esc leaves the focus in the cell',
+    await page.evaluate(`document.activeElement.getAttribute('role') === 'gridcell'`),
+  )
+  await page.keyboard.press('Tab')
+  check(
+    'and Tab leads out of the table',
+    await page.evaluate(`document.activeElement.closest('[role=grid]') === null`),
+  )
+
+  // Near the edges: nothing that belongs to a cell is cut off or leaves the window.
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Control+Home')
+  await page.waitForTimeout(300)
+  const inside = (selector: string) =>
+    page.evaluate(
+      `(() => { const { left, top, right, bottom, width } = document.querySelector('${selector}').getBoundingClientRect(); return width > 0 && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight && document.querySelector('${selector}').contains(document.elementFromPoint(left + width / 2, bottom - 8)) })()`,
+    )
+  const last = await page.evaluate(
+    `Math.floor((document.querySelector('.grid-scroller').clientHeight - 72) / 40) - 1`,
+  )
+  await (await cellOf(page, last, 'Kaynak tipi')).dblclick()
+  await frames(page)
+  check('the list of a cell in the last row is whole', await inside('.cell-list'))
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+g')
+  await page.keyboard.type('iptal')
+  await page.keyboard.press('Enter')
+  await (await cellOf(page, last, 'İptal nedeni')).dblclick()
+  await page.keyboard.type('bir')
+  await page.keyboard.press('Alt+Enter')
+  await page.keyboard.type('iki')
+  await frames(page)
+  check('so is the box of a long text', await inside('.cell-box'))
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await page.context().close()
+
+  for (const slower of [1, 4]) {
+    const slow = await open(DESK, '?write=1&delay=60')
+    const cdp = await slow.context().newCDPSession(slow)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: slower })
+    // From the key to the frame that shows what came of it, told by the page itself.
+    await slow.evaluate(`
+      window.times = []
+      addEventListener('keydown', (event) => {
+        const start = event.timeStamp
+        requestAnimationFrame(() => setTimeout(() => {
+          const box = document.querySelector('.cell-box')
+          window.times.push({ key: event.key, ms: performance.now() - start, ready: box !== null && document.activeElement === box })
+        }))
+      }, true)`)
+    await (await cellOf(slow, 3, 'Alan')).click()
+    for (let row = 0; row < 12; row += 1) {
+      for (const key of ['x', 'Tab', 'y', 'Tab', '7', 'Enter']) {
+        await slow.keyboard.press(key)
+        await slow.waitForTimeout(40)
+      }
+    }
+    const times: { key: string; ms: number; ready: boolean }[] = await slow.evaluate('times')
+    const of = (keys: readonly string[]): string => {
+      const some = times.filter(({ key }) => keys.includes(key)).map(({ ms }) => ms)
+      const sorted = some.sort((a, b) => a - b)
+      const at = (share: number) => Math.round(sorted[Math.floor(sorted.length * share)] ?? 0)
+      return `middle ${at(0.5)} ms, 95 % ${at(0.95)} ms`
+    }
+    console.log(`\nprocessor /${slower}, typing in 100.000 rows and 93 columns`)
+    console.log(`  a letter until it is seen: ${of(['x', 'y', '7'])}`)
+    console.log(`  Tab and Enter until the next cell is ready: ${of(['Tab', 'Enter'])}`)
+    await names(slow)
+    check(`processor /${slower}: every key left an open cell`, times.every(({ ready }) => ready))
+    await slow.context().close()
+  }
+}
+
 async function measures(): Promise<void> {
   for (const slower of [1, 4]) {
     const page = await open(DESK, '?delay=400')
@@ -412,8 +573,9 @@ async function measures(): Promise<void> {
 }
 
 try {
-  if (only !== 'measures') await checks()
-  if (only !== 'checks') await measures()
+  if (only === undefined || only === 'checks') await checks()
+  if (only === undefined || only === 'writing') await writing()
+  if (only === undefined || only === 'measures') await measures()
   if (shots !== undefined) {
     const wide = await open(
       { viewport: { width: 1680, height: 945 }, deviceScaleFactor: 1.5 },

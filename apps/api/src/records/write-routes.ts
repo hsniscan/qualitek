@@ -27,6 +27,7 @@ import {
 } from '../projects/project-route.ts'
 import type { RawParams } from '../projects/route-params.ts'
 import { withSets } from './row-can.ts'
+import { samePerson } from './same-person.ts'
 import { oneRecordParams, typeParams, type OneRecord, type OneType } from './routes.ts'
 import {
   recordWriteFunctions,
@@ -300,6 +301,7 @@ export function recordWriteRoutes(
     params: typeParams,
     validate: validateCreate,
     atOnce: writes,
+    beforeScope: samePerson,
     handler: ({ records, grant, scope: { projectId }, input, params: { type } }) => {
       const work = { records, grants: [grant], input: typed(type, input), type, projectId }
       return answerForOne(logger, work, 201)
@@ -320,6 +322,7 @@ export function recordWriteRoutes(
       params: oneRecordParams,
       validate,
       atOnce: writes,
+      beforeScope: samePerson,
       handler: ({ records, grant, scope: { projectId }, input: { of, ...frame }, params }) => {
         const { type, id } = params
         const input = typed(type, { ...frame, records: [of(id)] })
@@ -341,6 +344,7 @@ export function recordWriteRoutes(
     params: typeParams,
     validate: validateBatch,
     atOnce: batches,
+    beforeScope: samePerson,
     inAll: allBatches,
     handler: ({ records, access, scope: { projectId }, input: asked, params: { type } }) => {
       const input = typed(type, asked)
@@ -360,6 +364,7 @@ export function recordWriteRoutes(
     validate: validateUndo,
     // it writes as many records as a request that writes many
     atOnce: batches,
+    beforeScope: samePerson,
     inAll: allBatches,
     handler: async ({ records, scope: { projectId }, input, params }) => {
       const undid = await records.undo({ ...params, ...input })

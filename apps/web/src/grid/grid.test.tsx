@@ -13,7 +13,9 @@ import {
   cellAt,
   click,
   focusIn,
+  hand,
   heading,
+  letGo,
   openGrid,
   press,
   query,
@@ -203,14 +205,35 @@ describe('the cell somebody stands on', () => {
     expect(focusIn()).toBe('A999 · Son sütun')
   })
 
-  it('is taken by a click, but not while text is being selected', async () => {
+  it.each(['pointerdown', 'keydown', null])(
+    'does not go away under somebody when the count comes: the place that was kept waits for nobody (%s)',
+    async (kind) => {
+      const { promise: counted, resolve: say } = Promise.withResolvers<number>()
+      await openGrid({ count: () => counted, panel: { place: { row: 600, left: 0 } } })
+      expect(query('.grid-scroller').scrollTop).toBe(0)
+      if (kind === 'keydown') {
+        query('[role="grid"]').focus()
+        press('ArrowDown')
+      } else if (kind !== null) hand(kind, cellAt(1, 4))
+      await act(async () => {
+        say(1_000)
+        await counted
+      })
+      expect(query('.grid-scroller').scrollTop > 0).toBe(kind === null)
+    },
+  )
+
+  it('is the one that is pressed, and none when a text is selected there', async () => {
     await openGrid()
+    click(cellAt(1, 2))
     const cell = cellAt(4, 2)
+    hand('pointerdown', cell)
     window.getSelection()?.selectAllChildren(cell)
-    click(cell)
+    letGo(cell, cell, { x: 30 })
     expect(all('[role="gridcell"][tabindex="0"]')).toHaveLength(0)
-    window.getSelection()?.removeAllRanges()
-    click(cell)
+    expect(document.activeElement).toBe(query('[role="grid"]'))
+    hand('pointerdown', cell)
+    letGo(cell, cell)
     expect(focusIn()).toBe('A4 · Ağaç no')
   })
 

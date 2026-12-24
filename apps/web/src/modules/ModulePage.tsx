@@ -80,11 +80,14 @@ export interface ModulePageProps {
   /** As in TableScreenProps. */
   readonly onRights: TableOwner['onRights']
   readonly onOtherPerson: TableOwner['onOtherPerson']
+  readonly timeZone: string
+  readonly onSignInAgain: () => void
 }
 
 /** One module: its name and tabs, and the view that is open. The definition says all of it. */
 export function ModulePage(props: ModulePageProps): ReactElement {
   const { t, locale, clients, projectId, person, module, viewId, onRights, onOtherPerson } = props
+  const { timeZone, onSignInAgain } = props
   const view =
     module === undefined || viewId === null
       ? module && firstView(module, hasScreen)
@@ -123,6 +126,7 @@ export function ModulePage(props: ModulePageProps): ReactElement {
         <TableScreen
           key={view.id}
           {...{ t, locale, clients, projectId, person, description, onRights, onOtherPerson }}
+          {...{ timeZone, onSignInAgain }}
           viewId={view.id}
         />
       ) : (

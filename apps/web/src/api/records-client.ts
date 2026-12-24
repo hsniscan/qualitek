@@ -155,6 +155,8 @@ export type ResolvedCells = z.infer<typeof resolvedSchema>
 /** At most 1000 texts; `with`: as in OptionsAsked, of the row of the text. */
 export interface ResolveAsked {
   readonly field: string
+  /** For whom it is asked, as in a write; person_changed: somebody else is signed in now. */
+  readonly person?: string
   readonly resolve: readonly {
     readonly text: string
     readonly with?: Readonly<Record<string, string>>

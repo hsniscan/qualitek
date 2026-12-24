@@ -1,8 +1,8 @@
 import type { Locale } from '../../messages.ts'
 
 // What is said when a cell could not be written (decision 0024, section 4). Not part of messages.ts:
-// these are read with the table, not with the first page. {target} is the name of the kind of record as
-// the definition has it ("Kaynakçı").
+// these are read with the table, not with the first page. {target} and {ground} are names of columns: they stay
+// as the definition has them, and no ending is put on them.
 
 export const writeTr = {
   required: 'Bu hücre boş bırakılamaz.',
@@ -44,8 +44,14 @@ export const writeTr = {
   too_many: 'Bu hücreye bu kadar çok değer yazılamaz.',
 
   link_not_found: '{target}: bu numarada kayıt yok ya da size açık değil.',
-  several_found: '{target}: bu numarada birden çok kayıt var. Listeden seçin.',
-  link_mismatch: 'Bu kayıt, satırdaki öteki kayda ait değil.',
+  several_found: '{target}: yazdığınıza birden çok kayıt uyuyor. Listeden seçin.',
+  elsewhere: 'Bu numara başka bir kaydın altında; satırdaki {ground} ile uyuşmuyor.',
+  ground_left:
+    'Bu numara, vazgeçtiğiniz {ground} için yazılmıştı; bu yüzden aranmadı. Satırdaki için aramak isterseniz yeniden deneyin.',
+  lookup_closed:
+    'Aranamadı: bu kayıtlar şu an size açık değil. Yetkiniz geri gelince yeniden deneyin.',
+  shares_with_all: 'Bu taraf yazılırsa kaydı projedeki bütün taraflar görecek.',
+  link_mismatch: 'Bu kayıt, bağlı olduğu öteki kayıtlarla uyuşmuyor.',
   link_malformed: 'Bu değer yazılamadı. Listeden seçerek yeniden deneyin.',
   slot_out_of_range: 'Bu hücre artık yok. Tabloyu yenileyin.',
   party_unknown: 'Projede böyle bir taraf yok.',
@@ -57,6 +63,8 @@ export const writeTr = {
   not_supported: 'Bu hücreye henüz yazılamıyor.',
   closed_to_you: 'Bu kaydı açamazsınız: görmediğiniz bir alan da doldurulmalı.',
   key_taken: 'Bu numara kullanılıyor.',
+  too_many_dependents:
+    'Bu numara çok sayıda kayıtta geçiyor; buradan değiştirilemez. Proje yöneticinize haber verin.',
 
   left_open: 'Bu hücreyi doldururken yarıda kaldınız. Yazdığınız metin duruyor ama kaydedilmedi.',
   record_gone: 'Bu kayıt silinmiş ya da size kapanmış.',
@@ -121,8 +129,14 @@ export const writeEn: Readonly<Record<WriteMessageKey, string>> = {
   too_many: 'So many values do not fit in this cell.',
 
   link_not_found: '{target}: no record with this number, or it is not open to you.',
-  several_found: '{target}: more than one record with this number. Choose from the list.',
-  link_mismatch: 'This record does not belong to the other one in the row.',
+  several_found: '{target}: more than one record fits what you typed. Choose from the list.',
+  elsewhere: 'This number belongs to another record; it does not fit the {ground} of the row.',
+  ground_left:
+    'This number was typed for a {ground} you have discarded, so it was not looked up. Try again to look it up for the one in the row.',
+  lookup_closed:
+    'Not looked up: these records are not open to you now. Try again once you have the right.',
+  shares_with_all: 'With this party every party of the project will see the record.',
+  link_mismatch: 'This record does not fit the others it is linked with.',
   link_malformed: 'This value could not be written. Try again by choosing from the list.',
   slot_out_of_range: 'This cell is no longer there. Refresh the table.',
   party_unknown: 'There is no such party in the project.',
@@ -134,6 +148,8 @@ export const writeEn: Readonly<Record<WriteMessageKey, string>> = {
   not_supported: 'This cell cannot be written yet.',
   closed_to_you: 'You cannot open this record: a field you do not see has to be filled in too.',
   key_taken: 'This number is in use.',
+  too_many_dependents:
+    'This number stands in very many records; it cannot be changed here. Tell your project manager.',
 
   left_open: 'You had not finished typing in this cell. Your text is kept but is not saved.',
   record_gone: 'This record was deleted or is no longer open to you.',

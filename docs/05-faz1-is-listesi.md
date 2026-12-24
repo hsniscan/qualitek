@@ -204,7 +204,8 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] Hata hücresinde bütün hataların toplam tamir boyu yazar; dökümü (tip, yer, boy; UT ve PAUT'ta yükseklik ve derinlik) ayrı bir ayrıntı bölümünde açılır (74. karar).
 - [ ] Çok sütunlu tabloda yana kaydırma rahattır (73. karar): dondurulmuş kaynak numarası hep görünür; klavyeyle ve dokunarak da kayar; iki katlı başlıkta grubun sütunlarından biri göründüğü sürece grup adı da görünür. `docs/kararlar/0009-hiz-hedefleri.md` içindeki süreler VT ve bütün NDT sütunları açıkken ölçülür.
 - [ ] Ekranı hazır olan bölümde açıklama başlığın yanındaki "i" düğmesindedir, boş tabloda iletinin altında açık durur (karar 0021); açıklaması olmayan bölümde düğme çizilmez.
-- [ ] (6-3) Bağ hücresine yazılan ya da yapıştırılan metin hedefin anahtarında aranır: weld log'da kaynakçı numarası yazılınca kaynakçı bulunur ve o sıraya bağlanır; bulunamazsa hücre hatalı sayılır ve yazılmaz. Excel'den dört kaynakçı sütunu tek seferde yapıştırılır.
+- [x] (6-3c) Bağ hücresine yazılan metin hedefin anahtarında aranır: weld log'da kaynakçı numarası yazılınca kaynakçı bulunur ve o sıraya bağlanır; bulunamazsa hücre hatalı sayılır ve yazılmaz. İzometri, spool, WPS, firma ve kişi hücrelerinde de böyledir (karar 0024, "6-3c'nin notları, ikinci yarı").
+- [ ] (6-5) Excel'den dört kaynakçı sütunu tek seferde yapıştırılır; yapıştırılan metin de öyle aranır.
 - [ ] (Faz 2) Testi geçen kaynakçıya numarasını yazan kural (`wpqt_assign_site_no`) kaydın anahtarını değiştirir: numara başkasındaysa adım durur ve nedenini söyler, kaynakçının numarası ve durumu değişmez.
 - [ ] Hatalı hücre işaretlenir ve kaydedilmez; kilitli hücreler toplu işlemde atlanır ve sayısı bildirilir.
 - [ ] Ctrl+Z son işlemi bütün olarak geri alır.

@@ -192,6 +192,8 @@ test('who signs out leaves no invitation to the next person in the tab', async (
     await expect(page.getByText('Davetli Proje')).toBeHidden()
     expect(await placesWithKey(shared, key), `${way}: places that hold the key`).toEqual([])
     await signOut(page)
+    // Only then: a page that is left at once ends no session.
+    await expect(link(page, 'Giriş yap')).toBeVisible()
     await page.goto('/login')
     await signIn(page, invited)
     await expectPage(page, WELCOME)

@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type ReactElement,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
@@ -17,6 +18,7 @@ import {
   AS_DEFINED,
   hiddenColumns,
   withGroup,
+  withShown,
   type Arrangement,
 } from './columns/arrangement.ts'
 import { ColumnsPanel, UnsavedNote, type ColumnsOpen } from './columns/ColumnsPanel.tsx'
@@ -26,11 +28,14 @@ import { columnAside } from './keys.ts'
 import { LaterNote } from './LaterNote.tsx'
 import { foldedGroups, layoutOf } from './layout.ts'
 import { createRowStore } from './row-store.ts'
-import { StatusRow } from './StatusRow.tsx'
+import { keepFocus, StatusRow } from './StatusRow.tsx'
 import type { GridView, RowSource } from './types.ts'
+import type { WasInRef } from './use-return.ts'
 import { useKeptPlace, type GridPlace } from './use-kept-place.ts'
 import { useRowHeight } from './use-row-height.ts'
 import { useRoom, viewportOf } from './use-viewport.ts'
+import { useWriting } from './use-writing.tsx'
+import type { GridWrites, TypedEarly } from './writing.ts'
 
 export interface GridPanelProps {
   readonly t: Translate
@@ -63,12 +68,23 @@ export interface GridPanelProps {
   readonly onArrange?: (arrangement: Arrangement) => void
   /** Tries again to keep the last change; null: it was kept. */
   readonly onKeepAgain?: (() => void) | null
+  /** Undefined: this person writes nothing here, or what it takes is still on its way. */
+  readonly writes?: GridWrites | undefined
+  /** What it takes is on its way. */
+  readonly isWriteComing?: boolean
+  /** As in GridProps. */
+  readonly wasInRef?: WasInRef
+  /** What was typed here and is in no cell, for whoever lets the person go from here. */
+  readonly looseRef?: RefObject<TypedEarly | null>
+  /** Shows the record with this number, whatever the filters are; null: there is no search. */
+  readonly onFind?: ((key: string) => void) | null
 }
 
 /** A record table with what stands around it: the way to a column over it, where one is under it. */
 export function GridPanel(props: GridPanelProps): ReactElement {
   const { t, locale, view, source, tools, actions, start, added = 0, about = null } = props
   const { sort = null, onSort, onClear = null, place, onPlace, onArrange, onKeepAgain } = props
+  const { writes, onFind = null } = props
   const { lists } = view
   const context = useMemo<CellContext>(() => ({ t, locale, lists }), [t, locale, lists])
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -115,7 +131,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
 
   useKeptPlace({ scrollerRef, seen, rowHeight, place, onPlace })
   // What others wrote meanwhile; nothing on screen moves but what they changed (decision 0021, section 3).
-  useTabReturn(store.refresh)
+  useTabReturn(store.renew)
 
   const seenAdded = useRef(added)
   useEffect(() => {
@@ -130,6 +146,20 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   const onJump = useCallback(() => {
     setColumnsOpen('keys')
   }, [])
+  const onShow = (path: string): void => {
+    const column = view.columns.find((one) => one.path === path)
+    if (column === undefined) return
+    const isHidden = arrangement.hidden.includes(path)
+    const shown = isHidden ? withShown(view.columns, arrangement, [column], true) : arrangement
+    const group = column.summary === false ? column.top?.id : undefined
+    const next = group !== undefined && folded.has(group) ? withGroup(shown, group) : shown
+    if (next !== arrangement) arrange(next)
+  }
+  const writing = useWriting({
+    ...{ writes, context, columns: view.columns, layout, store, now, onShow, onFind },
+    looseRef: props.looseRef,
+    onRequest: setRequest,
+  })
   const onChoose = (path: string): void => {
     const group = columns.find((column) => column.path === path)?.top?.id
     if (group !== undefined && folded.has(group)) onToggle(group)
@@ -170,8 +200,14 @@ export function GridPanel(props: GridPanelProps): ReactElement {
           {...{ sort, onSort }}
           onNow={setNow}
           onJump={onJump}
+          writes={writes}
+          isWriteComing={props.isWriteComing}
+          wasInRef={props.wasInRef}
+          onHint={writing.onHint}
+          onEarly={writing.onEarly}
         />
         <LaterNote {...{ context, layout, room, now }} />
+        {writing.list}
         {/* Seen only when it takes long: see grid.css. */}
         {seen.failed === false && now?.isMissing !== false ? (
           <div className="grid-progress" aria-hidden="true" />
@@ -179,7 +215,12 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         {seen.failed !== false && now?.isMissing !== false ? (
           <div role="alert" className="grid-message">
             <p>{t(seen.failed === 'busy' ? 'grid_busy' : 'grid_failed')}</p>
-            <button type="button" className="button-secondary" onClick={store.retry}>
+            <button
+              type="button"
+              className="button-secondary"
+              onMouseDown={keepFocus}
+              onClick={store.retry}
+            >
               {t('retry')}
             </button>
           </div>
@@ -214,6 +255,8 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         onRetry={store.retry}
         onRefresh={store.refresh}
         canSort={onSort !== undefined}
+        writes={writes}
+        writing={writing.status}
       />
     </div>
   )

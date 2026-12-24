@@ -1,0 +1,219 @@
+import { plainOf, type CellSpot } from './cell-spot.ts'
+import { listed } from './pending-fate.ts'
+import type { Pending, PendingCell, Queue, Trouble } from './pending.ts'
+import type { RefusalCode } from './refusal-text.ts'
+
+// A text that names a record, a company or a person (decision 0024, section 3): only the server knows who is
+// meant. Until it has said so the text waits in the queue like a value does, and is as safe there; then it is
+// written like any other. Plain data and functions; who asks is in write-store.ts.
+
+/** What the text of a cell is made of: one name, or several where a cell takes several. */
+export interface LookupPart {
+  readonly text: string
+  /** Known: it was chosen from a list, stands in the cell already, or the server has said it. */
+  readonly id?: string
+  /** Of a company that says whose the record is: whether with it others see the record too. */
+  readonly shares?: boolean
+}
+
+export type LookedUp = 'link' | 'party' | 'user'
+/** One that this person does not see is answered as one that is not there (decision 0019, section 1). */
+export const MISSING: Readonly<Record<LookedUp, RefusalCode>> = {
+  link: 'link_not_found',
+  party: 'party_unknown',
+  user: 'user_unknown',
+}
+export interface Lookup {
+  /** Of the column, as the server is asked. */
+  readonly path: string
+  readonly of: LookedUp
+  readonly parts: readonly LookupPart[]
+  /** One of the list was taken: the text is only what was typed to find it, and may be the number of another one. */
+  readonly isChosen?: true
+}
+
+const cellOf = ({ cells, phase }: Pending): (PendingCell & { readonly look: Lookup }) | null => {
+  const [cell] = cells
+  return phase === 'lookup' && cell?.look !== undefined ? { ...cell, look: cell.look } : null
+}
+
+/** What the record is told to stand on: whatever else is typed there decides which records fit. */
+const isGroundOf = ({ within = [] }: CellSpot, { field, item }: CellSpot): boolean =>
+  item === undefined && within.includes(field)
+
+/**
+ * What a text waits for (section 3): another cell of the row says among which records it is looked for, and
+ * that one is not saved. Asked now, the part of the drawing that was there before would be found.
+ */
+export function holdersOf(queue: Queue, one: Pending): readonly Pending[] {
+  const cell = cellOf(one)
+  if (cell === null || (cell.spot.within ?? []).length === 0) return []
+  return queue.filter(
+    (other) =>
+      other !== one &&
+      other.record === one.record &&
+      other.phase !== 'box' &&
+      other.cells.some(({ spot }) => isGroundOf(cell.spot, spot)),
+  )
+}
+
+/** Those that wait for a cell which will not be saved by itself. */
+export const heldUp = (queue: Queue): ReadonlySet<string> =>
+  new Set(
+    queue
+      .filter((one) => holdersOf(queue, one).some(({ phase }) => phase === 'listed'))
+      .map(({ id }) => id),
+  )
+
+/** What the other links of the row point to, by their fields, as far as this text was typed beside them. */
+export function groundsOf(one: Pending): Readonly<Record<string, string>> {
+  const { within = [] } = cellOf(one)?.spot ?? {}
+  const found = one.near.flatMap(({ spot, plain }) => {
+    if (spot.item !== undefined || !within.includes(spot.field) || !plain.startsWith('"')) return []
+    return [[spot.field, JSON.parse(plain) as string] as const]
+  })
+  return Object.fromEntries(found)
+}
+
+const isNamed = ({ id }: LookupPart): boolean => id !== undefined
+const isWhole = ({ spot }: PendingCell, { id, shares }: LookupPart): boolean =>
+  id !== undefined && (spot.shares !== true || shares !== undefined)
+
+export interface AskedText {
+  /** The write it is of. */
+  readonly id: string
+  readonly text: string
+  readonly with: Readonly<Record<string, string>>
+}
+export interface LookupQuestion {
+  readonly view: string
+  readonly path: string
+  readonly ones: readonly Pending[]
+  /** Of each its unknown parts, in their order. */
+  readonly texts: readonly AskedText[]
+}
+
+/** As many as the server takes. */
+const MOST_TEXTS = 1000
+
+/** What is asked next: all texts of the first column that has any. `typeOf`: the kind of record of a table. */
+export function nextQuestion(
+  queue: Queue,
+  typeOf: (view: string) => string | undefined,
+  now: number,
+): LookupQuestion | null {
+  const ready = queue.filter(
+    (one) => cellOf(one) !== null && one.notBefore <= now && holdersOf(queue, one).length === 0,
+  )
+  const [first] = ready
+  const cell = first === undefined ? null : cellOf(first)
+  if (first === undefined || cell === null) return null
+  const nameOf = ({ spot: { field, item = '' } }: PendingCell, view: string): string =>
+    [typeOf(view), field, item].join('|')
+  const same = ready.filter((one) => {
+    const other = cellOf(one)
+    return other !== null && nameOf(other, one.view) === nameOf(cell, first.view)
+  })
+  const asked = same.map((one) => ({ one, texts: textsOf(one) }))
+  // One with more than fits goes alone, and the server says so.
+  const upTo = asked.filter(
+    (_one, at) =>
+      at === 0 ||
+      asked.slice(0, at + 1).reduce((sum, { texts }) => sum + texts.length, 0) <= MOST_TEXTS,
+  )
+  return {
+    ...{ view: first.view, path: cell.look.path, ones: upTo.map(({ one }) => one) },
+    texts: upTo.flatMap(({ texts }) => texts),
+  }
+}
+
+const textsOf = (one: Pending): readonly AskedText[] =>
+  (cellOf(one)?.look.parts ?? [])
+    .filter((part) => !isNamed(part))
+    .map(({ text }) => ({ id: one.id, text, with: groundsOf(one) }))
+
+export type Said = { readonly id: string } | { readonly code: RefusalCode }
+
+const change = (queue: Queue, one: Pending, look: Lookup): Queue =>
+  queue.map((other) =>
+    other === one ? { ...one, cells: one.cells.map((cell) => ({ ...cell, look })) } : other,
+  )
+
+/**
+ * The server has said who is meant. Not told to a text that is no longer there, nor to one beside which
+ * something else is typed by now: that is asked anew.
+ */
+export function named(queue: Queue, { ones, texts }: LookupQuestion, said: readonly Said[]): Queue {
+  return ones.reduce((all, asked) => {
+    const one = all.find(({ id }) => id === asked.id)
+    const cell = one === undefined ? null : cellOf(one)
+    if (one === undefined || cell === null || holdersOf(all, one).length > 0) return all
+    if (JSON.stringify(groundsOf(one)) !== JSON.stringify(groundsOf(asked))) return all
+    const own = said.filter((_answer, at) => texts[at]?.id === one.id)
+    const wrong = own.find((answer) => 'code' in answer)
+    if (wrong !== undefined) return listed(all, one, { code: wrong.code })
+    const ids = own.flatMap((answer) => ('id' in answer ? [answer.id] : []))
+    const unknown = cell.look.parts.filter((part) => !isNamed(part))
+    const parts = cell.look.parts.map((part) => {
+      const id = part.id ?? ids[unknown.indexOf(part)]
+      return id === undefined ? part : { ...part, id }
+    })
+    return change(all, one, { ...cell.look, parts })
+  }, queue)
+}
+
+/** Companies of which it is to be asked whether with them others see the record. */
+export function unsharedOf(queue: Queue, { ones }: LookupQuestion): readonly string[] {
+  const ids = new Set(ones.map(({ id }) => id))
+  return queue
+    .filter(({ id }) => ids.has(id))
+    .flatMap((one) => {
+      const cell = cellOf(one)
+      if (cell?.spot.shares !== true) return []
+      return cell.look.parts.flatMap(({ id, shares }) =>
+        id !== undefined && shares === undefined ? [id] : [],
+      )
+    })
+}
+
+export const withShares = (queue: Queue, shares: ReadonlyMap<string, boolean>): Queue =>
+  queue.map((one) => {
+    const cell = cellOf(one)
+    if (cell === null) return one
+    const parts = cell.look.parts.map((part) => {
+      const known = part.id === undefined ? undefined : shares.get(part.id)
+      return known === undefined ? part : { ...part, shares: known }
+    })
+    return {
+      ...one,
+      cells: one.cells.map((other) => ({ ...other, look: { ...cell.look, parts } })),
+    }
+  })
+
+const SHARED: Trouble = { code: 'shares_with_all', asks: 'shares' }
+
+/** Of which all is known: from now on it is a value like any other. The same queue when there is none. */
+export function settledLookups(queue: Queue): Queue {
+  const done = queue.filter((one) => {
+    const cell = cellOf(one)
+    if (cell === null || !cell.look.parts.every((part) => isWhole(cell, part))) return false
+    return holdersOf(queue, one).length === 0
+  })
+  return done.reduce((all, one) => {
+    const cell = cellOf(one)
+    if (cell === null) return all
+    const named = new Set(cell.look.parts.flatMap(({ id }) => id ?? []))
+    // In the order they stand there: that they were typed in another one is no change.
+    const stood = (cell.links ?? []).map(({ id }) => id).filter((id) => named.has(id))
+    const ids = [...new Set([...stood, ...named])]
+    const value = cell.spot.many === true ? ids : (ids[0] ?? null)
+    const next: Pending = {
+      ...{ ...one, phase: 'waiting', faults: 0, notBefore: 0 },
+      cells: one.cells.map((other) => ({ ...other, value })),
+    }
+    const isSame = cell.bases.length === 1 && cell.bases[0] === plainOf(value)
+    const isShared = cell.look.parts.some(({ shares }) => shares === true) && !isSame
+    const queued = all.map((other) => (other === one ? next : other))
+    return isShared ? listed(queued, next, SHARED) : queued
+  }, queue)
+}

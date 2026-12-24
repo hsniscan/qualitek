@@ -8,6 +8,35 @@ export type Label = Readonly<Record<string, string>>
 /** Why the cells of a column are empty in every row: this part of the program does not work yet. */
 export type Later = 'computed' | 'steps'
 
+/** What a cell takes, of a column this person types into; the names are those of grid/write/cell-spot.ts. */
+export interface CellWrite {
+  /** As in the list of fields of a role, and in `can.writable` of a row. */
+  readonly field: string
+  readonly item?: string | undefined
+  readonly slot?: number | undefined
+  /** The value is the id of a record. */
+  readonly link?: true | undefined
+  readonly many?: true | undefined
+  readonly key?: true | undefined
+  readonly shares?: true | undefined
+  /** The day of something that was done: one that is still to come is warned of, and kept all the same. */
+  readonly happened?: true | undefined
+  /** It cannot be emptied. */
+  readonly required: boolean
+  /** Only a new row takes it, or only one that is there. */
+  readonly only?: 'create' | 'update' | undefined
+  /** The links say something of their own, which no cell can take. */
+  readonly through?: true | undefined
+  /** Links of the same record that say among which records this one is looked for, by their fields. */
+  readonly within?: readonly string[] | undefined
+  readonly decimals?: number | undefined
+  /** Of a number. */
+  readonly min?: number | undefined
+  /** Of a number; of a text its length. */
+  readonly max?: number | undefined
+  readonly pattern?: string | undefined
+}
+
 export interface GridColumn {
   /** Where the value stands, as the view writes it; also the name of the column. */
   readonly path: string
@@ -30,6 +59,8 @@ export interface GridColumn {
   readonly sort?: boolean | undefined
   readonly filter?: boolean | undefined
   readonly later?: Later | undefined
+  /** Left out: this person types into no cell of it. */
+  readonly write?: CellWrite | undefined
 }
 
 export interface GridOption {
@@ -59,6 +90,15 @@ export interface GridRow {
   readonly values: Readonly<Record<string, unknown>>
   /** Fields this person may not see on this row only. */
   readonly closed: readonly string[]
+  /** What this person may do with it; without it they write nothing into it. */
+  readonly can?:
+    | {
+        readonly delete: boolean
+        readonly assign: boolean
+        /** Fields, as `write` of a column names them. */
+        readonly writable: readonly string[]
+      }
+    | undefined
   /** The number it was found by, in its parts, when that is one it had before. */
   readonly oldKey?: readonly (string | { readonly other: true })[]
 }
@@ -73,8 +113,24 @@ export interface RowPage {
   readonly hasMore: boolean
 }
 
+/**
+ * What is written into the rows while they are read (decision 0024, section 4). A record that was written
+ * may have left the list at the server, and stays where it is on screen.
+ */
+export interface RowWrites {
+  /** To be taken before rows are asked for, and given with them. */
+  readonly turn: () => number
+  readonly saw: (rows: readonly GridRow[], turn: number) => void
+  /** Records this person has written since. */
+  readonly changedSince: (turn: number) => ReadonlySet<string>
+  /** A cell is open, or waits to be saved. */
+  readonly isWriting: () => boolean
+}
+
 /** Null: it could not be read; trying again may help. 'busy': the server had no place for the question. */
 export interface RowSource {
   readonly rows: (range: RowRange) => Promise<RowPage | 'busy' | null>
   readonly count: () => Promise<number | null>
+  /** Not there: nobody writes into these rows. */
+  readonly writes?: RowWrites
 }

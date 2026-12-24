@@ -21,10 +21,15 @@ const change = (queue: Queue, id: string, next: Partial<Pending>): Queue =>
   queue.map((one) => (one.id === id ? { ...one, ...next } : one))
 
 /** It is on its way from now on, and stays as it is until its answer is there. */
-export const sent = (queue: Queue, id: string, request: NonNullable<Pending['request']>): Queue =>
-  change(queue, id, { phase: 'sent', request })
+export const sent = (
+  queue: Queue,
+  { id, cells }: Pick<Pending, 'id' | 'cells'>,
+  request: NonNullable<Pending['request']>,
+): Queue => change(queue, id, { phase: 'sent', request, cells })
 
+/** Or a name of which the server is still to say whom it means. */
 const hasValue = (one: Pending | undefined, spot: CellSpot): boolean =>
+  one?.phase === 'lookup' ||
   one?.cells.some((cell) => isAt(cell, spotKey(spot)) && cell.value !== undefined) === true
 
 /**
@@ -42,6 +47,10 @@ const withBases = (one: Pending, spot: CellSpot, bases: readonly string[]): Pend
   ...one,
   cells: one.cells.map((cell) => (isAt(cell, spotKey(spot)) ? { ...cell, bases } : cell)),
 })
+
+/** What stands beside a cell, once these are there. */
+const nearAfter = (near: Pending['near'], plains: ReadonlyMap<string, string>): Pending['near'] =>
+  near.map((beside) => ({ ...beside, plain: plains.get(spotKey(beside.spot)) ?? beside.plain }))
 
 /**
  * It is written. `row`: the record as the answer has it; null when this person sees it no more. When the
@@ -63,10 +72,7 @@ export function confirmed(queue: Queue, one: Pending, row: ReadRow | null): Queu
     .filter(({ id }) => id !== one.id)
     .map((other) => {
       if (other.record !== one.record) return other
-      const near = other.near.map((beside) => ({
-        ...beside,
-        plain: plains.get(spotKey(beside.spot)) ?? beside.plain,
-      }))
+      const near = nearAfter(other.near, plains)
       // Of a record that was opened just now: the server fills in what nobody typed.
       const isOpened = one.kind === 'create' && other.version === null
       const isFilled = isOpened && isExact
@@ -81,6 +87,16 @@ export function confirmed(queue: Queue, one: Pending, row: ReadRow | null): Queu
       const next = isFromThen ? Math.max(other.version ?? 0, version) : other.version
       return { ...other, near, cells, version: next }
     })
+}
+
+/** It stands there already: somebody else was faster. What was typed beside it is looked for there, as after a write. */
+export function stoodAlready(queue: Queue, one: Pending): Queue {
+  const plains = new Map(one.cells.map(({ spot, value }) => [spotKey(spot), plainOf(value)]))
+  return queue
+    .filter((other) => other !== one)
+    .map((other) =>
+      other.record === one.record ? { ...other, near: nearAfter(other.near, plains) } : other,
+    )
 }
 
 /**
@@ -110,7 +126,8 @@ export function listed(
       if (!after.some(({ id }) => id === other.id)) return other
       // An open cell shows this value: whatever is typed there now, also what was there before, is a change.
       const isKnown = !isUnsure && other.phase !== 'box'
-      const bases = isKnown ? cell.bases : [plainOf(cell.value), ...cell.bases]
+      const bases =
+        isKnown || cell.value === undefined ? cell.bases : [plainOf(cell.value), ...cell.bases]
       const version = Math.min(other.version ?? Infinity, one.version ?? Infinity)
       return {
         ...withBases(other, cell.spot, bases),
@@ -181,20 +198,32 @@ export const failed = (
     notBefore,
   })
 
-const isWhole = ({ cells }: Pending): boolean => cells.every(({ value }) => value !== undefined)
+const isLookup = ({ cells }: Pending): boolean =>
+  cells.some(({ value, look }) => value === undefined && look !== undefined)
+const isWhole = ({ cells }: Pending): boolean =>
+  cells.every(({ value, look }) => value !== undefined || look !== undefined)
+
+const nearNow = ({ near }: Pending, row: ReadRow): Pending['near'] =>
+  near.map(({ spot }) => ({ spot, plain: plainIn(row, spot) }))
 
 /**
  * "Try again" of the list: as if it was typed now, behind all the others; what waits for a record to be
- * opened stays behind it. Nothing happens to one that is asked about, or whose text could not be read.
+ * opened stays behind it. Nothing happens to one that is asked about, or whose text could not be read. A name is
+ * looked for beside what the row shows now.
  */
-export function retried(queue: Queue, id: string, now: number): Queue {
+export function retried(queue: Queue, id: string, now: number, row: ReadRow | null): Queue {
   const one = queue.find((other) => other.id === id)
   if (one?.phase !== 'listed' || one.trouble?.asks !== undefined || !isWhole(one)) return queue
   const again =
     one.request === null
-      ? ({ phase: 'waiting', tries: 0 } as const)
+      ? ({ phase: isLookup(one) ? 'lookup' : 'waiting', tries: 0 } as const)
       : ({ phase: 'sent', tries: 1 } as const)
-  const next = { ...one, ...again, at: now, trouble: null, faults: 0, notBefore: 0, clashes: 0 }
+  const beside =
+    isLookup(one) && row !== null ? { near: nearNow(one, row), version: row.version } : {}
+  const next = {
+    ...{ ...one, ...again, ...beside, at: now },
+    ...{ trouble: null, faults: 0, notBefore: 0, clashes: 0 },
+  }
   const isBehind = (other: Pending): boolean =>
     one.kind === 'create' && other !== one && other.record === one.record
   const before = queue.filter((other) => other !== one && !isBehind(other))
@@ -206,25 +235,74 @@ export function insisted(queue: Queue, id: string, row: ReadRow | null, now: num
   const one = queue.find((other) => other.id === id)
   if (one?.phase !== 'listed' || one.trouble?.asks === undefined) return queue
   const again = { ...one, at: now, phase: 'waiting', trouble: null, clashes: 0 } as const
+  // That others will see the record says nothing of what stands there: if that has changed, it is asked as well.
+  if (one.trouble.asks === 'shares') return [...queue.filter((other) => other !== one), again]
   // Nothing is shown there: the question comes back with what stands there.
   const next =
     row === null || !isTold(row, one.cells)
       ? again
       : {
           ...{ ...again, version: row.version },
-          cells: one.cells.map((cell) => ({ ...cell, bases: [plainIn(row, cell.spot)] })),
-          near: one.near.map(({ spot }) => ({ spot, plain: plainIn(row, spot) })),
+          // Only this question shows what stands in the cell: after another one that is compared once more.
+          cells:
+            one.trouble.asks === 'cell'
+              ? one.cells.map((cell) => ({ ...cell, bases: [plainIn(row, cell.spot)] }))
+              : one.cells,
+          near: nearNow(one, row),
         }
   return [...queue.filter((other) => other !== one), next]
 }
 
-/** "Leave it": of a record that was not opened, all of it. */
+/** Whether what is looked for in `one` depends on a cell of `ground`. */
+const standsOn = (one: Pending, ground: Pending): boolean =>
+  one.phase === 'lookup' &&
+  one.record === ground.record &&
+  one.cells.some(({ spot: { within = [] } }) =>
+    ground.cells.some(({ spot }) => spot.item === undefined && within.includes(spot.field)),
+  )
+
+/**
+ * "Empty that": these cells of the record go with it, in one request. What was typed beside it is looked for once
+ * this is saved, and comes behind it in the line: it is not to be emptied by it.
+ */
+export function emptiedBeside(
+  queue: Queue,
+  id: string,
+  spots: readonly CellSpot[],
+  row: ReadRow | null,
+  now: number,
+): Queue {
+  const one = queue.find((other) => other.id === id)
+  const isKnown = one?.cells.every(({ value }) => value !== undefined) === true
+  if (one?.phase !== 'listed' || row === null || !isKnown) return queue
+  const more = spots
+    .filter((spot) => !one.cells.some((cell) => isAt(cell, spotKey(spot))))
+    .map((spot) => ({ spot, text: '', value: null, bases: [plainIn(row, spot)] }))
+  const next: Pending = {
+    ...{ ...one, at: now, phase: 'waiting', trouble: null, clashes: 0 },
+    cells: [...one.cells, ...more],
+  }
+  const behind = queue.filter((other) => standsOn(other, one))
+  return queue.flatMap((other) => {
+    if (behind.includes(other)) return []
+    return other === one ? [next, ...behind] : [other]
+  })
+}
+
+/**
+ * "Leave it": of a record that was not opened, all of it. A name that was typed to be looked for on what is left
+ * now is not looked for on what stands there instead: the person has not asked for that.
+ */
 export function dropped(queue: Queue, id: string): Queue {
   const one = queue.find((other) => other.id === id)
   if (one?.phase !== 'listed') return queue
-  return queue.filter((other) =>
-    one.kind === 'create' ? other.record !== one.record : other !== one,
-  )
+  return queue
+    .filter((other) => (one.kind === 'create' ? other.record !== one.record : other !== one))
+    .map((other) =>
+      standsOn(other, one)
+        ? { ...other, phase: 'listed', trouble: { code: 'ground_left' } }
+        : other,
+    )
 }
 
 /** Of a cell: what was typed last. */

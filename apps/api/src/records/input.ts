@@ -46,8 +46,10 @@ export interface CountInput {
   readonly deleted: boolean
 }
 export type ListInput = ListRequest & CountInput
+/** `person`: for whom the page asks (decision 0024 §4), as every write says it; what was typed is theirs. */
+export type ResolveInput = ResolveRequest & { readonly person?: string | undefined }
 /** A list to choose from, or what somebody has typed. */
-export type OptionsInput = OptionsRequest | ResolveRequest
+export type OptionsInput = OptionsRequest | ResolveInput
 
 const path = z.string().max(LIST_LIMITS.path)
 const wholeNumber = (min: number, max: number): z.ZodNumber => z.number().int().min(min).max(max)
@@ -83,6 +85,7 @@ const row = z
 const resolveSchema = z.strictObject({
   field: path,
   for: z.literal('write'),
+  person: z.uuid().optional(),
   resolve: z
     .array(z.strictObject({ text: search, with: row.optional() }))
     .min(1)

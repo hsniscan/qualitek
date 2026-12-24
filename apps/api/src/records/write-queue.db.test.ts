@@ -8,12 +8,15 @@ import type { ApiResult } from '../../../web/src/api/contract.ts'
 import type { ReadRecord, RecordsClient } from '../../../web/src/api/records-client.ts'
 import type { CellSpot } from '../../../web/src/grid/write/cell-spot.ts'
 import { NOTHING_KEPT } from '../../../web/src/grid/write/keeper.ts'
+import type { Lookup } from '../../../web/src/grid/write/lookup.ts'
 import { createWriteStore, type WriteStore } from '../../../web/src/grid/write/write-store.ts'
 import { loadCatalog } from '../packages/catalog.ts'
 import { packagesDeps } from '../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
+import { call } from '../test-support/fakes.ts'
 import { installed, ownedProject } from '../test-support/installs.ts'
 import {
+  memberIdOf,
   newMember,
   newParty,
   personOf,
@@ -21,6 +24,7 @@ import {
   type Person,
   type Place,
 } from '../test-support/people-db.ts'
+import { registerUser } from '../test-support/projects.ts'
 
 let h: DbHarness | undefined
 const harness = (): DbHarness => {
@@ -78,7 +82,7 @@ const drawing = async (iso_no: string): Promise<string> => {
 const read = async (id: string): Promise<ReadRecord> =>
   dataOf(await builder.page.record(place.projectId, 'weld', id))
 
-type Client = Pick<RecordsClient, 'createRecord' | 'updateRecord'>
+type Client = Pick<RecordsClient, 'createRecord' | 'updateRecord' | 'resolve' | 'options'>
 /** Every so many-th answer does not come back; the server has done what it was asked. */
 function losing(client: Client, every: number): Client {
   let count = 0
@@ -92,6 +96,8 @@ function losing(client: Client, every: number): Client {
   return {
     createRecord: (...asked) => lose(client.createRecord(...asked)),
     updateRecord: (...asked) => lose(client.updateRecord(...asked)),
+    resolve: (...asked) => lose(client.resolve(...asked)),
+    options: (...asked) => lose(client.options(...asked)),
   }
 }
 
@@ -241,5 +247,336 @@ describe('two people in one weld', () => {
     await isDone(store)
     expect(store.seen().problems).toEqual([])
     expect(await read(second.id)).toMatchObject({ key: 'ISO-4 / W03', version: 3 })
+  })
+})
+
+describe('names that are typed', () => {
+  const NAMED = {
+    iso: SPOTS.iso,
+    spool: { field: 'spool', link: true, key: true, within: ['iso'] },
+    root: { field: 'welders', link: true, slot: 0 },
+    cap: { field: 'welders', link: true, slot: 2 },
+  } as const satisfies Record<string, CellSpot>
+  const PATHS = { iso: 'iso', spool: 'spool', root: 'welders[0]', cap: 'welders[2]' } as const
+  const TABLE = {
+    ...{ id: 'names', type: 'weld', spots: Object.values(NAMED) },
+    columns: Object.values(PATHS),
+  }
+  const add = async (type: string, values: object): Promise<string> => {
+    const id = randomUUID()
+    const frame = { requestId: randomUUID(), person: builder.user.id }
+    dataOf(await builder.page.createRecord(place.projectId, type, { ...frame, id, values }))
+    return id
+  }
+  /** Types a number into the weld as the table shows it now. */
+  const naming =
+    (store: WriteStore, row: ReadRecord) =>
+    (spot: keyof typeof NAMED, text: string): void => {
+      const look = { path: PATHS[spot], of: 'link', parts: [{ text }] } as const
+      const at = { view: TABLE, record: row.id, spot: NAMED[spot] }
+      store.lookUp({ ...at, row: store.seen().rowOf(row, TABLE.id) }, { text, look })
+    }
+  const isLookedUp = (store: WriteStore): Promise<void> => isDone(store)
+
+  it('a drawing, a spool of that drawing and two welders, though answers are lost', async () => {
+    const [iso, next] = [await drawing('ISO-11'), await drawing('ISO-12')]
+    const spool = await add('spool', { iso: { id: iso }, spool_no: 'SP-01', company: us })
+    const other = await add('spool', { iso: { id: next }, spool_no: 'SP-01', company: us })
+    const welders = await Promise.all(
+      ['K-101', 'K-102'].map((welder_no) => add('welder', { welder_no, name: 'Ad', company: us })),
+    )
+    const values = { company: us, iso: { id: iso }, weld_no: 'W01', weld_type: 'bw' }
+    const id = await add('weld', { ...values, spool: { id: spool } })
+    const store = storeOf(builder, losing(builder.page, 3))
+    const type = naming(store, await read(id))
+    type('iso', 'iso-12')
+    type('spool', 'SP-01')
+    type('root', 'K-101')
+    type('cap', 'k-102')
+    type('root', 'K-10')
+    await isLookedUp(store)
+    // The spool of the row is of the first drawing: the person is asked, and the new one waits.
+    const byCode = (code: string): string =>
+      store.seen().problems.find(({ trouble }) => trouble?.code === code)?.id ?? 'no such problem'
+    expect(
+      store
+        .seen()
+        .problems.map(({ trouble }) => trouble?.code)
+        .toSorted(),
+    ).toEqual([...['link_mismatch', 'link_not_found']])
+    expect(store.seen().heldUp).toBe(1)
+    store.emptyBeside(byCode('link_mismatch'), [NAMED.spool])
+    await isLookedUp(store)
+    store.drop(byCode('link_not_found'))
+    expect(store.seen().unsaved).toBe(0)
+    const { values: now } = await read(id)
+    expect(now).toMatchObject({
+      iso: { items: [{ id: next }] },
+      spool: { items: [{ id: other }] },
+      welders: { items: [{ slot: 2, id: welders[1] }] },
+    })
+    // As it was opened, emptied with the drawing, and the one that was typed.
+    expect((await written(id, 'spool')).map((value) => value === null)).toEqual([
+      ...[false, true, false],
+    ])
+  })
+
+  it('nothing is looked up for somebody who is not signed in here any more', async () => {
+    const iso = await drawing('ISO-13')
+    const id = await add('weld', { company: us, iso: { id: iso }, weld_no: 'W01', weld_type: 'bw' })
+    const store = storeOf({ ...builder, page: engineer.page })
+    naming(store, await read(id))('root', 'K-101')
+    await vi.waitFor(() => {
+      expect(store.seen().halted).toBe('person_changed')
+    })
+    expect(store.seen().unsaved).toBe(1)
+  })
+
+  it('nor when that is nobody of the project: the numbers wait, and go when the first is back', async () => {
+    const outsider = personOf(app, await registerUser(app))
+    const iso = await drawing('ISO-14')
+    await add('welder', { welder_no: 'K-141', name: 'Ad', company: us })
+    const id = await add('weld', { company: us, iso: { id: iso }, weld_no: 'W01', weld_type: 'bw' })
+    let { page } = outsider
+    const client: Client = {
+      createRecord: (...asked) => page.createRecord(...asked),
+      updateRecord: (...asked) => page.updateRecord(...asked),
+      resolve: (...asked) => page.resolve(...asked),
+      options: (...asked) => page.options(...asked),
+    }
+    const store = storeOf(builder, client)
+    const type = naming(store, await read(id))
+    type('root', 'K-141')
+    type('cap', 'K-141')
+    await vi.waitFor(() => {
+      expect(store.seen().halted).toBe('person_changed')
+    })
+    expect(store.seen()).toMatchObject({ unsaved: 2, problems: [] })
+    ;({ page } = builder)
+    store.resume()
+    await isLookedUp(store)
+    expect(store.seen()).toMatchObject({ unsaved: 0, problems: [] })
+    expect(await linksOf(id)).toHaveLength(2)
+  })
+})
+
+/** What stands in the places of the welders. */
+const linksOf = async (id: string): Promise<readonly { readonly id: string }[]> => {
+  const { welders } = (await read(id)).values
+  return (welders as { readonly items: readonly { readonly id: string }[] }).items
+}
+
+describe('a number that waits while the welder it means is changed', () => {
+  const ROOT = { field: 'welders', link: true, slot: 0 } as const satisfies CellSpot
+  const TABLE = { id: 'welders', type: 'weld', spots: [ROOT], columns: ['welders[0]'] }
+  const frameOf = ({ user }: Person): { readonly requestId: string; readonly person: string } => ({
+    ...{ requestId: randomUUID(), person: user.id },
+  })
+  const add = async (type: string, values: object): Promise<string> => {
+    const id = randomUUID()
+    dataOf(
+      await builder.page.createRecord(place.projectId, type, { ...frameOf(builder), id, values }),
+    )
+    return id
+  }
+  const welder = (welder_no: string): Promise<string> =>
+    add('welder', { welder_no, name: 'Ad', company: us })
+  const weld = async (iso_no: string): Promise<ReadRecord> => {
+    const iso = { id: await drawing(iso_no) }
+    return read(await add('weld', { company: us, iso, weld_no: 'W01', weld_type: 'bw' }))
+  }
+  const renumber = async (id: string, welder_no: string): Promise<void> => {
+    const at = [place.projectId, 'welder', id] as const
+    const { version } = dataOf(await builder.page.record(...at))
+    const changes = { welder_no }
+    dataOf(await builder.page.updateRecord(...at, { ...frameOf(builder), version, changes }))
+  }
+  const remove = async (id: string): Promise<void> => {
+    const at = [place.projectId, 'welder', id] as const
+    dataOf(await builder.page.deleteRecord(...at, { ...frameOf(builder), version: 1 }))
+  }
+  /** Something is done after the number is looked up and before it is written; `before`: before it is looked up. */
+  const between = (
+    { page }: Person,
+    work: () => Promise<void>,
+    before: 'updateRecord' | 'resolve' = 'updateRecord',
+  ): Client => {
+    let isDone_ = false
+    const once = async (): Promise<void> => {
+      if (isDone_) return
+      isDone_ = true
+      await work()
+    }
+    return {
+      createRecord: (...asked) => page.createRecord(...asked),
+      options: (...asked) => page.options(...asked),
+      resolve: async (...asked) => {
+        if (before === 'resolve') await once()
+        return page.resolve(...asked)
+      },
+      updateRecord: async (...asked) => {
+        if (before === 'updateRecord') await once()
+        return page.updateRecord(...asked)
+      },
+    }
+  }
+  const type = (store: WriteStore, row: ReadRecord, text: string, chosen?: string): void => {
+    const part = chosen === undefined ? { text } : { text, id: chosen }
+    const look: Lookup = {
+      ...({ path: 'welders[0]', of: 'link' } as const),
+      parts: [part],
+      ...(chosen === undefined ? {} : { isChosen: true }),
+    }
+    store.lookUp({ view: TABLE, record: row.id, spot: ROOT, row }, { text, look })
+  }
+  const problemsOf = (store: WriteStore): readonly unknown[] =>
+    store.seen().problems.map(({ trouble, cells }) => [trouble?.code, cells[0]?.text])
+
+  it.each(['updateRecord', 'resolve'] as const)(
+    'it is deleted before %s: nothing is linked, and that is said of the cell and not of the weld',
+    async (before) => {
+      const no = before === 'resolve' ? 'K-301' : 'K-302'
+      const [row, id] = [await weld(`ISO-${no}`), await welder(no)]
+      const store = storeOf(
+        builder,
+        between(builder, () => remove(id), before),
+      )
+      type(store, row, no)
+      await isDone(store)
+      expect(problemsOf(store)).toEqual([['link_not_found', no]])
+      expect(await linksOf(row.id)).toEqual([])
+      // The same number once more, by now of another one: that one is meant.
+      const next = await welder(no)
+      type(store, row, no)
+      await isDone(store)
+      expect(problemsOf(store)).toEqual([])
+      expect(await linksOf(row.id)).toMatchObject([{ id: next }])
+    },
+  )
+
+  it('it has another number by the time it is written, or looked up: it is still the one that was meant', async () => {
+    for (const before of ['updateRecord', 'resolve'] as const) {
+      const no = before === 'resolve' ? 'K-311' : 'K-312'
+      const [row, id] = [await weld(`ISO-${no}`), await welder(no)]
+      const store = storeOf(
+        builder,
+        between(builder, () => renumber(id, `${no}9`), before),
+      )
+      type(store, row, no)
+      await isDone(store)
+      expect(problemsOf(store)).toEqual([])
+      expect(await linksOf(row.id)).toMatchObject([{ id, key: `${no}9` }])
+    }
+  })
+
+  it('its number is of somebody else by now: a typed one means who has it, a chosen one who was chosen', async () => {
+    const [first, second] = [await weld('ISO-K-321'), await weld('ISO-K-322')]
+    const chosen = await welder('K-321')
+    let next = ''
+    const store = storeOf(
+      builder,
+      between(
+        builder,
+        async () => {
+          await renumber(chosen, 'K-3219')
+          next = await welder('K-321')
+        },
+        'resolve',
+      ),
+    )
+    type(store, first, 'K-321')
+    await isDone(store)
+    type(store, second, 'K-32', chosen)
+    await isDone(store)
+    expect(problemsOf(store)).toEqual([])
+    expect(await linksOf(first.id)).toMatchObject([{ id: next, key: 'K-321' }])
+    expect(await linksOf(second.id)).toMatchObject([{ id: chosen, key: 'K-3219' }])
+  })
+
+  /** Somebody who may write welds until their role is changed. */
+  const helper = async (): Promise<{
+    readonly who: Person
+    readonly become: (roleKeys: readonly string[], isMember?: boolean) => Promise<void>
+    readonly leave: () => Promise<void>
+  }> => {
+    const partyId = await newParty(place, 'main_contractor')
+    const who = await newMember(app, harness().db, place, {
+      ...{ roleKeys: ['construction_engineer'], partyId },
+    })
+    const memberId = await memberIdOf(place, who.user)
+    return {
+      who,
+      become: async (roleKeys, isMember = true) => {
+        const change = { memberId, expectActive: isMember, roleKeys, partyId }
+        dataOf(await place.page.updateMember(place.projectId, change))
+      },
+      leave: async () => {
+        dataOf(await place.page.deactivateMember(place.projectId, memberId))
+      },
+    }
+  }
+
+  it.each(['resolve', 'updateRecord'] as const)(
+    'the person may only read by the time of %s: nothing is written, the text stays with why',
+    async (before) => {
+      const no = before === 'resolve' ? 'K-331' : 'K-332'
+      const [row, { who, become }] = [await weld(`ISO-${no}`), await helper()]
+      await welder(no)
+      const store = storeOf(
+        who,
+        between(who, () => become(['read_only']), before),
+      )
+      type(store, row, no)
+      await isDone(store)
+      const why = before === 'resolve' ? 'field_read_only' : 'forbidden'
+      expect(problemsOf(store)).toEqual([[why, no]])
+      expect(await linksOf(row.id)).toEqual([])
+      expect(store.seen().halted).toBeNull()
+    },
+  )
+
+  it('the person is not in the project any more: it is not said that the weld is gone, and back again it goes', async () => {
+    const [row, { who, leave, become }] = [await weld('ISO-K-341'), await helper()]
+    const id = await welder('K-341')
+    const store = storeOf(who, between(who, leave, 'resolve'))
+    type(store, row, 'K-341')
+    await isDone(store)
+    expect(problemsOf(store)).toEqual([['lookup_closed', 'K-341']])
+    await become(['construction_engineer'], false)
+    store.retry(store.seen().problems[0]?.id ?? '')
+    await isDone(store)
+    expect(problemsOf(store)).toEqual([])
+    expect(await linksOf(row.id)).toMatchObject([{ id }])
+  })
+})
+
+it('whoever has signed in instead is told so by every route that is asked for somebody, member or not', async () => {
+  const outsider = personOf(app, await registerUser(app))
+  const [id, requestId] = [randomUUID(), randomUUID()]
+  const frame = { requestId, person: builder.user.id }
+  const { projectId } = place
+  const answers = [
+    outsider.page.createRecord(projectId, 'weld', { ...frame, id, values: {} }),
+    outsider.page.updateRecord(projectId, 'weld', id, { ...frame, version: 1, changes: {} }),
+    outsider.page.deleteRecord(projectId, 'weld', id, { ...frame, version: 1 }),
+    outsider.page.restoreRecord(projectId, 'weld', id, frame),
+    outsider.page.resolve(projectId, 'weld', {
+      ...{ field: 'spool', person: builder.user.id, resolve: [{ text: 'SP-01' }] },
+    }),
+  ]
+  const url = `/api/projects/${projectId}`
+  const { cookie } = outsider.user
+  const items = [{ op: 'update', id, version: 1, changes: { weld_no: 'W01' } }]
+  const raw = await Promise.all([
+    call(app, `${url}/records/weld/batch`, { cookie, body: { ...frame, items } }),
+    call(app, `${url}/operations/${id}/revert`, { cookie, body: frame }),
+  ])
+  const codes = (await Promise.all(answers)).map((one) => (one.ok ? 'done' : one.error.code))
+  for (const res of raw) codes.push(((await res.json()) as { error: { code: never } }).error.code)
+  expect(codes).toEqual(codes.map(() => 'person_changed'))
+  // For themselves it is still not there.
+  const own = { requestId, person: outsider.user.id, id, values: {} }
+  expect(await outsider.page.createRecord(projectId, 'weld', own)).toMatchObject({
+    error: { code: 'not_found' },
   })
 })

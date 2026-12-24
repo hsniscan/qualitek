@@ -18,6 +18,8 @@ export interface CellSpot {
   readonly key?: true | undefined
   /** It says which company the record is of, and so who sees it. */
   readonly shares?: true | undefined
+  /** Links of the same record that say among which records this one is looked for, by their fields. */
+  readonly within?: readonly string[] | undefined
 }
 
 /** One text for each spot of a record, the same in every view. */
@@ -53,7 +55,7 @@ export function valueAt(values: Values, { field, item, slot }: CellSpot): unknow
   }
 }
 
-/** The values with `value` in the spot, as `valueAt` gave it of another answer. */
+/** The values with `value` in the spot, as `valueAt` gave it of another answer; null empties it. */
 export function withValueAt(
   values: Values,
   { field, item, slot }: CellSpot,
@@ -73,7 +75,7 @@ export function withValueAt(
   }
   const items = [
     ...others('items', (one) => own(one, 'slot') !== slot),
-    ...(own(value, 'items') as readonly unknown[]),
+    ...((own(value, 'items') ?? []) as readonly unknown[]),
   ].toSorted((a, b) => Number(own(a, 'slot')) - Number(own(b, 'slot')))
   const isHidden = own(value, 'hasHidden') === true
   const hiddenSlots = [...others('hiddenSlots', (one) => one !== slot), ...(isHidden ? [slot] : [])]
@@ -107,18 +109,50 @@ export function plainOf(value: unknown): string {
 const listed = (all: readonly string[]): string =>
   all.length > 1 ? JSON.stringify(all) : (all[0] ?? EMPTY)
 
+/** A link that stands, by its own id and that of the record it points to. */
+export interface StandingLink {
+  readonly link: string
+  readonly id: string
+}
+/** Those in the spot that this person sees. */
+export function linksAt(values: Values, spot: CellSpot): readonly StandingLink[] {
+  const items = own(valueAt(values, spot), 'items')
+  return (Array.isArray(items) ? (items as readonly unknown[]) : []).flatMap((one) => {
+    const [link, id] = [own(one, 'link'), own(one, 'id')]
+    return typeof link === 'string' && typeof id === 'string' ? [{ link, id }] : []
+  })
+}
+
+/** What changes in a cell with several links: those that are not seen stay as they are. */
+export interface LinkEdit {
+  readonly add: readonly string[]
+  /** By the ids of the links. */
+  readonly remove: readonly string[]
+}
+export function linkEdit(value: CellValue | null, stand: readonly StandingLink[]): LinkEdit {
+  const ids = idsOf(value)
+  return {
+    add: ids.filter((id) => !stand.some((one) => one.id === id)),
+    remove: stand.filter(({ id }) => !ids.includes(id)).map(({ link }) => link),
+  }
+}
+
 export interface SpotValue {
   readonly spot: CellSpot
   /** Null: the cell is emptied. */
   readonly value: CellValue | null
+  /** Of a cell with several links in a record that is there. */
+  readonly edit?: LinkEdit | undefined
 }
 
 const idsOf = (value: CellValue | null): readonly string[] =>
   [value].flat().filter((one) => typeof one === 'string')
 
 /** As a request has it. */
-function written({ spot: { link, many }, value }: SpotValue): unknown {
+function written({ spot: { link, many }, value, edit }: SpotValue): unknown {
   if (link !== true) return value
+  if (many === true && edit !== undefined)
+    return { add: edit.add.map((id) => ({ id })), remove: edit.remove }
   if (many === true) return { replace: idsOf(value).map((id) => ({ id })) }
   return value === null ? null : { id: value }
 }

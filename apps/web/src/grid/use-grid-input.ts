@@ -1,22 +1,22 @@
-import {
-  useCallback,
-  useLayoutEffect,
-  useState,
-  type FocusEvent,
-  type KeyboardEvent,
-  type MouseEvent,
-  type RefObject,
-} from 'react'
+import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type RefObject } from 'react'
 import type { ColumnRequest } from './Grid.tsx'
 import { bandOver, sortedBy } from './GridHead.tsx'
 import { columnAside, HEADING, moveBy, rowsInPage, type Cell } from './keys.ts'
+import { isLed, lead, writeOpen } from './lead.ts'
 import type { GridLayout, PlacedColumn } from './layout.ts'
+import type { RowsSeen } from './row-store.ts'
+import type { GridColumn } from './types.ts'
 import type { ActiveCells } from './use-active-cell.ts'
+import type { Editing } from './use-editing.ts'
 import type { KeptFocus } from './use-kept-focus.ts'
+import { useGridPress, type GridPress } from './use-grid-press.ts'
 import { viewportOf, type InSight } from './use-viewport.ts'
+import type { Early } from './writing.ts'
 
 export interface GridInputOptions {
+  readonly columns: readonly GridColumn[]
   readonly layout: GridLayout
+  readonly seen: RowsSeen
   readonly rowHeight: number
   readonly scrollerRef: RefObject<HTMLDivElement | null>
   readonly request: ColumnRequest | null
@@ -27,22 +27,19 @@ export interface GridInputOptions {
   readonly inSight: InSight
   readonly total: number
   readonly focus: KeptFocus
+  readonly editing: Editing
+  /** Null: they have chosen another cell. */
+  readonly onEarly?: ((early: Early | null) => void) | undefined
 }
 
-export interface GridInput {
+export interface GridInput extends Pick<GridPress, 'onClick' | 'onDoubleClick' | 'onPointerDown'> {
   readonly onKeyDown: (event: KeyboardEvent) => void
-  readonly onClick: (event: MouseEvent) => void
   readonly onFocus: (event: FocusEvent) => void
 }
-
-/** The cell something happened in, by what is written on it. */
-function cellOf(target: EventTarget): { readonly row: number; readonly column: number } | null {
-  if (!(target instanceof Element)) return null
-  const column = target.closest<HTMLElement>('[data-column]')?.dataset['column']
-  const row = target.closest<HTMLElement>('[data-row]')?.dataset['row']
-  return column === undefined || row === undefined
-    ? null
-    : { row: Number(row), column: Number(column) }
+export interface GridInputs {
+  readonly input: GridInput
+  /** The mouse button is down: what lies under it stays there. */
+  readonly isPressing: boolean
 }
 
 /** Where a key leads from: the cell, the place of a record that has gone, or the first row in sight. */
@@ -55,40 +52,64 @@ function startOf({ active, gone }: ActiveCells, first: number, total: number, ke
 }
 
 /** What the mouse and the keys do in the table (decision 0021, section 5). */
-export function useGridInput(options: GridInputOptions): GridInput {
+export function useGridInput(options: GridInputOptions): GridInputs {
   const { layout, rowHeight, scrollerRef, request, onToggle, onJump, cells, inSight, total } =
     options
   const sortBy = (heading: PlacedColumn | undefined): void => {
     const path = heading && sortedBy(heading)
     if (path !== undefined) options.onSort?.(path)
   }
-  const { goTo, active, gone } = cells
-  const { gridRef, cellRef, hold } = options.focus
+  const { goTo, leave, active, gone } = cells
+  const { editing, onEarly } = options
+  const { gridRef, hold } = options.focus
   const [first] = inSight.rows
 
-  const goToPlace = useCallback(
-    (row: number, column: number, isFirst = false) => {
-      const path = layout.columns[column]?.parts.at(-1)?.path
-      if (path !== undefined) goTo(row, path, isFirst)
-    },
-    [layout, goTo],
-  )
-
-  const [answered, setAnswered] = useState(request)
-  if (request !== answered) {
-    setAnswered(request)
-    if (request !== null) goTo(active?.row ?? first, request.path, true)
+  /** The person chooses another cell: what waits for the one before is let go of, and only that is still said. */
+  const letGoBefore = (): void => {
+    onEarly?.(null)
+    editing.abandon()
   }
-  useLayoutEffect(() => {
-    if (request === null) return
-    hold()
-    cellRef.current?.focus({ preventScroll: true })
-  }, [request, hold, cellRef])
+  /** `isBeside`: so many rows from the one they are in, wherever that is by now. */
+  const goToPlace = (row: number, column: number, isFirst = false, isBeside = false): void => {
+    const path = layout.columns[column]?.parts.at(-1)?.path
+    if (path === undefined) return
+    letGoBefore()
+    goTo(row, path, isFirst, null, isBeside)
+  }
 
+  // Chosen outside the table, and the same choice: a column, or a cell of the list of those that were not saved.
+  const answered = useRef(request)
+  useLayoutEffect(() => {
+    if (request === null || request === answered.current) return
+    answered.current = request
+    const {
+      row = active?.row ?? first,
+      path,
+      edit = null,
+      isLater = false,
+      isFound = false,
+    } = request
+    writeOpen()
+    if (isFound) editing.abandon()
+    else letGoBefore()
+    hold()
+    if (isLater) leave()
+    else goTo(row, path, true, edit)
+    // The cell has the focus once it is drawn (use-kept-focus.ts).
+    lead(gridRef.current)
+  })
+
+  const press = useGridPress({ ...options, hold, sortBy, goToPlace })
+  const { onClick, onDoubleClick, onPointerDown } = press
   const onKeyDown = (event: KeyboardEvent): void => {
+    press.goOn()
     if (event.key.toLowerCase() === 'g' && event.ctrlKey && !event.altKey && !event.shiftKey) {
       event.preventDefault()
       onJump()
+      return
+    }
+    if (editing.onKey(event)) {
+      event.preventDefault()
       return
     }
     const from = startOf(cells, first, total, event.key)
@@ -116,25 +137,18 @@ export function useGridInput(options: GridInputOptions): GridInput {
     if (to === null) return
     event.preventDefault()
     // One screen aside and the beginning of the row are places to look at, not only a cell.
-    goToPlace(to.row, to.column, event.altKey || event.key === 'Home')
-  }
-
-  /** Not on the press: text that is being selected must not be drawn anew under the pointer. */
-  const onClick = (event: MouseEvent): void => {
-    const cell = cellOf(event.target)
-    if (cell === null || window.getSelection()?.isCollapsed === false) return
-    hold()
-    goToPlace(cell.row, cell.column)
-    if (cell.row === HEADING) sortBy(layout.columns[cell.column])
+    goToPlace(to.row, to.column, event.altKey || event.key === 'Home', !event.ctrlKey)
   }
 
   const onFocus = (event: FocusEvent): void => {
     options.focus.onFocus()
+    if (isLed()) return
     // Reached with Tab: the first row in sight, not a table as a whole.
     const isBare = event.target === gridRef.current && active === null && gone === null
     if (isBare && isByKeyboard(event.target)) goToPlace(total === 0 ? HEADING : first, 0)
   }
-  return { onKeyDown, onClick, onFocus }
+  const input = { onKeyDown, onClick, onDoubleClick, onPointerDown, onFocus }
+  return { input, isPressing: press.isDown }
 }
 
 /** A browser that cannot say so takes the way that shows more. */

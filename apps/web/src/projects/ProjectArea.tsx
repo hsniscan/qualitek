@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useState, type ReactElement } from 'react'
 import type { AuthUser } from '../api/auth-client.ts'
-import type { ApiError } from '../api/contract.ts'
 import type { PeopleClient } from '../api/people-client.ts'
 import type { MenuModule, ProjectsClient, ProjectView } from '../api/projects-client.ts'
 import type { RecordsClient } from '../api/records-client.ts'
 import type { RolesClient } from '../api/roles-client.ts'
 import type { ViewsClient } from '../api/views-client.ts'
+import type { SignOutAnswer } from '../session/use-signing-out.tsx'
+import type { WriteDesk } from '../session/write-desk.ts'
 import type { Translate } from '../messages.ts'
 import { ModulePage } from '../modules/ModulePage.tsx'
 import { ProjectPeoplePage } from '../people/ProjectPeoplePage.tsx'
@@ -40,9 +41,13 @@ export interface ProjectAreaProps {
   readonly arrival: Arrival | null
   readonly onArrive: (arrival: Arrival) => void
   readonly onArrived: () => void
-  readonly onSignOut: () => Promise<ApiError | null>
+  readonly onSignOut: () => Promise<SignOutAnswer>
   /** An answer was for somebody else: asks who is signed in now. */
   readonly onOtherPerson: () => Promise<void>
+  readonly onSignInAgain: () => void
+  readonly desk: WriteDesk
+  /** Over the page: what is not saved elsewhere. */
+  readonly unsaved: ReactElement | null
 }
 
 const openModule = (view: ProjectView | null, moduleId: string): MenuModule | undefined =>
@@ -145,6 +150,8 @@ function Body(
         viewId={viewId}
         onRights={renew}
         onOtherPerson={props.onOtherPerson}
+        timeZone={view.project.timezone}
+        onSignInAgain={props.onSignInAgain}
       />
     )
   }
@@ -191,6 +198,7 @@ export function ProjectArea(props: ProjectAreaProps): ReactElement {
   if (gone) {
     return (
       <SelectionFrame t={t} user={user} onSignOut={onSignOut}>
+        {props.unsaved}
         {wasRead ? <ProjectClosed t={t} /> : <ProjectNotFound t={t} />}
       </SelectionFrame>
     )
@@ -206,6 +214,7 @@ export function ProjectArea(props: ProjectAreaProps): ReactElement {
       discipline={discipline}
       onSignOut={onSignOut}
     >
+      {props.unsaved}
       <Body {...props} record={record} view={view} />
     </ProjectShell>
   )

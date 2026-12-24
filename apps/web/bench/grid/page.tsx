@@ -6,20 +6,27 @@ import { GridPanel } from '../../src/grid/GridPanel.tsx'
 import { translator } from '../../src/messages.ts'
 import { MenuIcon } from '../../src/ui/icons.tsx'
 import { addRow, asked, sourceOf, viewOf } from './data.ts'
+import { trialWrites } from './writes.ts'
 
 // A page to look at and to measure the record table on, without a server. It is no part of the site:
 // nothing leads to it and the build leaves it out (build-output.test.ts). To look at it:
 // `node bench/grid/run.ts --serve` in the root of the repository.
 //   ?rows=5000      how many rows       ?delay=120  how long an answer takes, in milliseconds
 //   ?folded=1       methods open folded ?later=1    their columns are marked as not filled in yet
-//   ?lang=en
+//   ?lang=en           ?write=1     cells can be typed into; a text with "bad" in it is refused,
+//                                   one with "theirs" meets a change of somebody else
 
 const query = new URLSearchParams(window.location.search)
 const numberIn = (name: string, otherwise: number): number => Number(query.get(name) ?? otherwise)
 const locale = query.get('lang') === 'en' ? 'en' : 'tr'
 const t = translator(locale)
-const view = viewOf(query.has('folded'), query.has('later'))
-const first = sourceOf({ total: numberIn('rows', 100_000), delay: numberIn('delay', 120) })
+const view = viewOf(query.has('folded'), query.has('later'), query.has('write'))
+const writing = query.has('write') ? trialWrites(view, { t, locale, lists: view.lists }) : null
+const first = sourceOf({
+  total: numberIn('rows', 100_000),
+  delay: numberIn('delay', 120),
+  ...(writing === null ? {} : { writes: writing.rows }),
+})
 
 const MODULES = [
   'Özet',
@@ -73,7 +80,7 @@ function Trial(): ReactElement {
         <div className="module-title">
           <h1>Weld log</h1>
         </div>
-        <GridPanel t={t} locale={locale} view={view} source={source} />
+        <GridPanel {...{ t, locale, view, source }} writes={writing?.cells} onFind={null} />
       </main>
     </div>
   )

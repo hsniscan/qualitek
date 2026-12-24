@@ -1,0 +1,180 @@
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react'
+import { ChevronLeftIcon, ChevronRightIcon } from '../../ui/icons.tsx'
+import type { CellEditorProps } from '../writing.ts'
+import { cellWrites, columnName } from './cell-writes.ts'
+import { cellsText } from './messages-cells.ts'
+import type { CellEdit } from './use-cell-edit.ts'
+
+export interface EditSheetProps extends Pick<
+  CellEditorProps,
+  'context' | 'column' | 'record' | 'writes' | 'start'
+> {
+  readonly edit: CellEdit
+  /** The box of the cell. */
+  readonly children: ReactNode
+  /** What is wrong with what stands in it. */
+  readonly problem: ReactNode
+  /** What can be chosen. */
+  readonly list: ReactNode
+  readonly how: string | null
+}
+
+/**
+ * The keyboard of a phone lies over the page and not beside it: the sheet stands on it, and is no higher than what is
+ * left. Enlarged with two fingers the page is moved about, and the sheet stays where it is.
+ */
+function useKeyboardRoom(sheet: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const view = window.visualViewport
+    if (view == null) return undefined
+    const fit = ({ type }: Pick<Event, 'type'>): void => {
+      const isEnlarged = view.scale > 1.01
+      const room = isEnlarged ? window.innerHeight : view.height
+      const under = isEnlarged ? 0 : window.innerHeight - view.height - view.offsetTop
+      sheet.current?.style.setProperty('--sheet-room', `${String(room)}px`)
+      sheet.current?.style.setProperty('--sheet-under', `${String(Math.max(0, under))}px`)
+      // Not when the page is moved: whoever reads the list is not to be taken away from it.
+      const box: Partial<HTMLElement> | null | undefined = sheet.current?.querySelector('.cell-box')
+      if (type === 'resize') box?.scrollIntoView?.({ block: 'nearest' })
+    }
+    fit(new Event('resize'))
+    view.addEventListener('resize', fit)
+    view.addEventListener('scroll', fit)
+    return () => {
+      view.removeEventListener('resize', fit)
+      view.removeEventListener('scroll', fit)
+    }
+  }, [sheet])
+}
+
+/** Longer than this the second of two touches is one of its own. */
+const TWO_TOUCHES_MS = 500
+
+/**
+ * Whoever touches a cell twice, on which they stood already, has opened the sheet with the first touch. The second one
+ * meant the cell as well, and not what has come to lie over it: it presses nothing there, and does not close it.
+ */
+function useSecondTouch(
+  { start, edit }: Pick<EditSheetProps, 'start' | 'edit'>,
+  sheet: RefObject<HTMLElement | null>,
+): (event: MouseEvent) => boolean {
+  const openedAt = useRef(0)
+  useLayoutEffect(() => {
+    openedAt.current = performance.now()
+  }, [])
+  return ({ clientX, clientY }) => {
+    // With the arrows of the sheet somebody may go on as fast as they like.
+    if (start.mode !== 'fix' || edit.isTouched) return false
+    if (performance.now() - openedAt.current > TWO_TOUCHES_MS) return false
+    const cell = sheet.current?.closest('[role="gridcell"]')?.getBoundingClientRect()
+    if (cell === undefined) return false
+    const { left, right, top, bottom } = cell
+    return clientX >= left && clientX < right && clientY >= top && clientY < bottom
+  }
+}
+
+/** Pressed here the box keeps the focus, and the phone its keyboard. */
+const keepFocus = (event: SyntheticEvent): void => {
+  event.preventDefault()
+}
+
+/** An open cell on a screen that is touched (decision 0024, section 1): a sheet at its foot, over the table. */
+export function EditSheet(props: EditSheetProps): ReactElement {
+  const { context, column, record, edit, children, problem, list, how } = props
+  const { locale } = context
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  useKeyboardRoom(dialogRef)
+  const isSecondTouch = useSecondTouch(props, dialogRef)
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    dialog?.showModal()
+    return () => {
+      dialog?.close()
+    }
+  }, [])
+
+  // Its number, and before it where it stands: "ISO-1001 / SP-02 / W07".
+  const parts = (cellWrites(props.writes).known(record.id)?.key ?? record.key).split(' / ')
+  const number = parts.at(-1) ?? ''
+  const button = (name: string, onClick: () => void, icon: ReactNode): ReactElement => (
+    <button type="button" className="button-secondary" aria-label={name} onClick={onClick}>
+      {icon}
+    </button>
+  )
+  return (
+    <dialog
+      ref={dialogRef}
+      data-sheet=""
+      className="edit-sheet"
+      aria-labelledby={titleId}
+      onKeyDown={(event) => {
+        // The table under it does nothing with it.
+        event.stopPropagation()
+      }}
+      onCancel={(event) => {
+        event.preventDefault()
+        edit.cancel()
+      }}
+      onMouseDownCapture={(event) => {
+        // The box keeps the focus.
+        if (isSecondTouch(event)) event.preventDefault()
+      }}
+      onClickCapture={(event) => {
+        if (isSecondTouch(event)) event.stopPropagation()
+      }}
+      onClick={(event) => {
+        // Beside the sheet: as elsewhere in the table, it is written.
+        if (event.target === event.currentTarget) edit.end(null)
+      }}
+    >
+      <div className="edit-sheet-body">
+        <div className="edit-sheet-main">
+          <h2 id={titleId}>
+            {[number, columnName(column, context)].filter((part) => part !== '').join(' · ')}
+          </h2>
+          {parts.length < 2 ? null : <p className="muted">{parts.slice(0, -1).join(' / ')}</p>}
+          {children}
+          {problem}
+          {list === null ? null : (
+            <div className="cell-list" onPointerDown={keepFocus} onMouseDown={keepFocus}>
+              {list}
+            </div>
+          )}
+          {how === null ? null : <p className="edit-sheet-how">{how}</p>}
+        </div>
+        <div className="edit-sheet-foot" onPointerDown={keepFocus} onMouseDown={keepFocus}>
+          {button(
+            cellsText(locale, 'before'),
+            () => {
+              edit.end('before')
+            },
+            <ChevronLeftIcon />,
+          )}
+          {button(
+            cellsText(locale, 'next'),
+            () => {
+              edit.end('next')
+            },
+            <ChevronRightIcon />,
+          )}
+          <button type="button" className="button-secondary" onClick={edit.cancel}>
+            {cellsText(locale, 'drop')}
+          </button>
+          <button type="button" className="button-primary" onClick={edit.save}>
+            {cellsText(locale, 'save')}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  )
+}

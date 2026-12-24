@@ -1,6 +1,8 @@
 import { FIELD_CODES } from '@qualitek/engine/records'
 import { z } from 'zod/mini'
+import { WRITES_KEPT } from '../../session/writes-kept.ts'
 import { READER_CODES } from './cell-rule.ts'
+import type { Lookup, LookupPart } from './lookup.ts'
 import { asLeftOpen, withoutHolder, withoutNames, type Pending, type Queue } from './pending.ts'
 import { WRITE_CODES } from './refusal-text.ts'
 import type { WriteView } from './write-state.ts'
@@ -29,7 +31,6 @@ export interface Keeper {
   readonly close: () => void
 }
 
-const PREFIX = 'qualitek:writes:'
 const FORM = 1
 /** A page that is just being left gives its lock back a moment later. */
 const OWNER_WAIT_MS = 1500
@@ -42,6 +43,7 @@ const spot = z.object({
   many: z.optional(z.literal(true)),
   key: z.optional(z.literal(true)),
   shares: z.optional(z.literal(true)),
+  within: z.optional(z.array(z.string())),
 })
 const value = z.nullable(
   z.union([
@@ -52,10 +54,24 @@ const value = z.nullable(
     z.object({ from: z.number(), to: z.number() }),
   ]),
 )
+const look = z.object({
+  path: z.string(),
+  of: z.enum(['link', 'party', 'user']),
+  parts: z
+    .array(
+      z.object({
+        text: z.string(),
+        id: z.optional(z.string()),
+        shares: z.optional(z.boolean()),
+      }),
+    )
+    .check(z.minLength(1)),
+  isChosen: z.optional(z.literal(true)),
+})
 const PROBLEM_CODES = [...FIELD_CODES, ...READER_CODES, ...WRITE_CODES] as const
 const trouble = z.object({
   code: z.enum(PROBLEM_CODES),
-  asks: z.optional(z.enum(['cell', 'beside', 'again'])),
+  asks: z.optional(z.enum(['cell', 'beside', 'again', 'shares'])),
   fields: z.optional(
     z.array(
       z.object({
@@ -78,6 +94,9 @@ const pending = z.object({
         spot,
         text: z.string(),
         value: z.optional(value),
+        look: z.optional(look),
+        links: z.optional(z.array(z.object({ link: z.string(), id: z.string() }))),
+        edit: z.optional(z.object({ add: z.array(z.string()), remove: z.array(z.string()) })),
         bases: z.array(z.string()),
       }),
     )
@@ -85,7 +104,7 @@ const pending = z.object({
   version: z.nullable(z.number()),
   near: z.array(z.object({ spot, plain: z.string() })),
   at: z.number(),
-  phase: z.enum(['box', 'waiting', 'sent', 'listed']),
+  phase: z.enum(['box', 'lookup', 'waiting', 'sent', 'listed']),
   request: z.nullable(z.object({ id: z.string(), version: z.number() })),
   clashes: z.number(),
   trouble: z.nullable(trouble),
@@ -111,6 +130,16 @@ const forStorage = (one: Pending): object => ({
   ...{ tries: undefined, faults: undefined, notBefore: undefined },
 })
 
+const lookFrom = ({ parts, isChosen, ...name }: z.infer<typeof look>): Lookup => ({
+  ...{ ...name, parts: parts.map(partFrom) },
+  ...(isChosen === undefined ? {} : { isChosen }),
+})
+const partFrom = ({ text, id, shares }: z.infer<typeof look>['parts'][number]): LookupPart => ({
+  text,
+  ...(id === undefined ? {} : { id }),
+  ...(shares === undefined ? {} : { shares }),
+})
+
 /** What was sent and what waits goes on; the cell that was open is listed with its text. */
 function fromStorage(raw: unknown): readonly Pending[] | null {
   const read = pending.safeParse(raw)
@@ -119,14 +148,19 @@ function fromStorage(raw: unknown): readonly Pending[] | null {
   const next = {
     // It was sent, and the page went before the answer.
     ...{ ...one, tries: one.phase === 'sent' ? 1 : 0, faults: 0, notBefore: 0 },
-    cells: cells.map(({ value: typed, ...cell }) =>
-      typed === undefined ? cell : { ...cell, value: typed },
-    ),
+    cells: cells.map(({ value: typed, look: name, links, edit, ...cell }) => ({
+      ...cell,
+      ...(typed === undefined ? {} : { value: typed }),
+      ...(name === undefined ? {} : { look: lookFrom(name) }),
+      ...(links === undefined ? {} : { links }),
+      ...(edit === undefined ? {} : { edit }),
+    })),
     trouble: said === null ? null : withoutHolder(said),
   }
   if (one.phase === 'box' && isTouched !== true) return []
-  // A cell without a value is never sent: it would be emptied.
-  const isOpen = one.phase !== 'listed' && cells.some((cell) => cell.value === undefined)
+  // A cell without a value is never sent: it would be emptied. A name goes on being looked for.
+  const isName = one.phase === 'lookup' && cells.length === 1 && cells[0]?.look !== undefined
+  const isOpen = one.phase !== 'listed' && !isName && cells.some((cell) => cell.value === undefined)
   return [isOpen ? asLeftOpen(next) : next]
 }
 
@@ -181,7 +215,7 @@ export interface TabParts {
   readonly newId: () => string
 }
 
-const nameOf = (person: string, project: string): string => `${PREFIX}${person}:${project}`
+const nameOf = (person: string, project: string): string => `${WRITES_KEPT}${person}:${project}`
 
 /** The function that gives it back; null: another tab has it. */
 function lockOf(locks: TabLocks, name: string): Promise<(() => void) | null> {
@@ -218,7 +252,7 @@ export function createKeeper(
 
   async function own(id: string): Promise<boolean> {
     if (locks === undefined) return false
-    const release = await lockOf(locks, `${PREFIX}${id}`)
+    const release = await lockOf(locks, `${WRITES_KEPT}${id}`)
     if (release === null) return false
     if (isClosed) release()
     giveBack = release
@@ -232,7 +266,8 @@ export function createKeeper(
       const { owner: id, ...found } =
         text === null ? { ...NOTHING_KEPT, owner: null } : keptIn(text)
       if (id !== null && (await own(id))) return found
-      forget()
+      // Over meanwhile: what is kept now is of the page after it.
+      if (!isClosed) forget()
       await own(newId())
       return id === null ? found : NOTHING_KEPT
     },
@@ -287,5 +322,5 @@ export function keptCells(
 
 /** All that is kept in this tab, of every project and of everybody: the next person at it is another one. */
 export function forgetKept(storage: Storage): void {
-  for (const name of namesIn(storage, PREFIX)) storage.removeItem(name)
+  for (const name of namesIn(storage, WRITES_KEPT)) storage.removeItem(name)
 }

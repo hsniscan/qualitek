@@ -1,12 +1,13 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
-import type { ListedRecord, RecordsClient } from '../api/records-client.ts'
+import type { ListedRecord, OptionsAsked, RecordsClient } from '../api/records-client.ts'
 import type { TableView } from '../api/views-client.ts'
 import { filterOf, type SortChoice, type TableQuery } from '../grid/filters/query.ts'
 import type { AskOptions } from '../grid/filters/types.ts'
-import type { GridRow, RowSource } from '../grid/types.ts'
+import type { AskCell } from '../grid/write/cell-names.ts'
+import type { GridRow, RowSource, RowWrites } from '../grid/types.ts'
 import { filterFields } from './kept-query.ts'
 import { askPatiently } from './patience.ts'
-import { createLane } from './request-lane.ts'
+import { createLane, type Lane } from './request-lane.ts'
 
 /** Answers that say the definition on screen is not the one the server has for this person now. */
 const OUTDATED: ReadonlySet<ErrorCode> = new Set([
@@ -43,17 +44,23 @@ export interface TableReaderOptions {
   readonly onRows: () => void
   /** The rights or the definition have changed: nothing that was read may stay (decision 0021, section 3). */
   readonly onOutdated: () => void
+  readonly writes?: RowWrites
+  /** For all but lists: whoever else asks beside the table shares it (session/write-desk.ts). */
+  readonly others?: Lane
 }
 
 export interface TableReader {
   /** The rows and the number of one question. The one that was asked last is the one on screen. */
   readonly source: (query: TableQuery) => RowSource
   readonly options: AskOptions
+  /** What a cell can be set to. */
+  readonly cellOptions: AskCell
 }
 
-const rowOf = ({ id, version, key, values, closed, oldKey }: ListedRecord): GridRow => ({
+const rowOf = ({ id, version, key, values, closed, can, oldKey }: ListedRecord): GridRow => ({
   ...{ id, version, values, closed },
   key: key ?? '',
+  ...(can === undefined ? {} : { can }),
   ...(oldKey === undefined ? {} : { oldKey }),
 })
 
@@ -62,11 +69,12 @@ const never = <T>(): Promise<T> => new Promise(() => undefined)
 
 /** Reads what a table shows from the server. */
 export function tableReader(options: TableReaderOptions): TableReader {
-  const { records, projectId, view, isOpen, onRows, onOutdated } = options
+  const { records, projectId, view, isOpen, onRows, onOutdated, writes } = options
   const { id, recordType, stamp } = view
   const columns = view.columns.map(({ path }) => path)
   const fields = filterFields(view)
-  const [lists, others] = [createLane(LISTS), createLane(1)]
+  const { others = createLane(1) } = options
+  const lists = createLane(LISTS)
   let newest: symbol | null = null
   let newestOptions: symbol | null = null
 
@@ -103,6 +111,7 @@ export function tableReader(options: TableReaderOptions): TableReader {
       desc,
     }))
     return {
+      ...(writes === undefined ? {} : { writes }),
       rows: async ({ offset, limit }) => {
         start()
         const page = { ...asked, columns, sort, offset, limit }
@@ -125,22 +134,20 @@ export function tableReader(options: TableReaderOptions): TableReader {
     }
   }
 
-  return {
-    source,
-    options: async (asked) => {
-      const me = Symbol('options')
-      // A name that is still missing is asked for beside what is typed: only a list puts out the one before.
-      const isList = 'search' in asked
-      if (isList) newestOptions = me
-      const isWanted = (): boolean => isOpen() && (!isList || newestOptions === me)
-      const turn = { isWanted, first: true }
-      const result = await answerOf(
-        () => others.run(() => records.options(projectId, recordType, asked), turn),
-        isWanted,
-      )
-      if (!result.ok) return null
-      const { options: found, hasMore } = result.data
-      return { options: found, hasMore }
-    },
+  const optionsOf = async (asked: OptionsAsked): ReturnType<AskCell> => {
+    const me = Symbol('options')
+    // A name that is still missing is asked for beside what is typed: only a list puts out the one before.
+    const isList = 'search' in asked
+    if (isList) newestOptions = me
+    const isWanted = (): boolean => isOpen() && (!isList || newestOptions === me)
+    const turn = { isWanted, first: true }
+    const result = await answerOf(
+      () => others.run(() => records.options(projectId, recordType, asked), turn),
+      isWanted,
+    )
+    if (!result.ok) return null
+    const { options: found, hasMore, describe } = result.data
+    return { options: found, hasMore, ...(describe === undefined ? {} : { describe }) }
   }
+  return { source, options: optionsOf, cellOptions: optionsOf }
 }

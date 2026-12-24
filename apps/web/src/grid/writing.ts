@@ -1,0 +1,159 @@
+import type { ComponentType } from 'react'
+import type { CellUse } from './cell-use.ts'
+import type { CellContext } from './cell-value.ts'
+import type { GridLayout } from './layout.ts'
+import type { RowStore } from './row-store.ts'
+import type { GridColumn, GridRow } from './types.ts'
+import { isTyped, typingText, type EditWay, type Typing } from './typing.ts'
+
+// What the table knows of writing (decision 0024, sections 1 and 4): only how it looks and where a key
+// leads. What reads a text, keeps it and sends it comes after the table itself (write/kit.ts), so that
+// nobody waits for it on the first page.
+
+/** `type`: what stands there is written over, and an arrow goes to the next cell. `fix`: it is changed. */
+export type EditMode = 'type' | 'fix'
+
+/**
+ * One edit of one cell, from its first key to its end: the object says which it is. `typed` and `onward`: what
+ * was typed before its box was there. The text in the box is kept under it (write/cell-writes.ts).
+ */
+export interface EditStart extends Typing {
+  readonly mode: EditMode
+  /** Where Enter goes back to: the column the person began to type in, before they went on with Tab. */
+  readonly run: string
+  /** Opened with a finger: its box is not in the cell but in a sheet at the foot of the screen. */
+  readonly isSheet?: true
+}
+
+export interface CellOver {
+  readonly look: 'saving' | 'waiting' | 'refused' | 'warned' | 'news'
+  /** What stands there instead of the value: a text that could not be saved. */
+  readonly text?: string
+}
+
+/** What is drawn over a row as it was read. */
+export interface RowOver {
+  /** With the values that wait to be saved. */
+  readonly row: GridRow
+  /** By the path of the column. */
+  readonly cells: ReadonlyMap<string, CellOver>
+  /** By their own change this person sees it no more. */
+  readonly isGone: boolean
+}
+
+export interface CellEditorProps {
+  readonly writes: GridWrites
+  readonly context: CellContext
+  readonly column: GridColumn
+  /** As it was read. */
+  readonly record: GridRow
+  readonly start: EditStart
+  /** It is written, or left as it was. Null: the person has gone elsewhere already; nothing moves. */
+  readonly onEnd: (way: EditWay | null, typing?: Typing) => void
+  /** Something was not taken, and this is why. */
+  readonly onHint: (hint: Hint) => void
+}
+
+export interface CellTipProps {
+  readonly writes: GridWrites
+  readonly context: CellContext
+  readonly column: GridColumn
+  readonly record: GridRow
+}
+export interface OpenTipProps extends CellTipProps {
+  readonly isOpen: boolean
+  /** The sheet of the cell says it itself. */
+  readonly isSheet: boolean
+}
+
+/** Why nothing happened: said under the table until the person goes on. */
+export type Hint = Exclude<CellUse, 'open'> | 'required' | 'one_cell'
+
+/** Typed while its cell was still on its way: into that one, and on from there. */
+export interface TypedEarly {
+  readonly text: string
+  /** Where it began. */
+  readonly column: GridColumn
+}
+/** Null: nothing was typed. */
+export function typedInto(
+  columns: readonly GridColumn[],
+  path: string | null,
+  typing: Typing,
+): TypedEarly | null {
+  const column = columns.find((one) => one.path === path)
+  return column === undefined || !isTyped(typing)
+    ? null
+    : { text: typingText(typing).replace(/^[\s↵⇥]+|[\s↵⇥]+$/gu, ''), column }
+}
+/** It waited for its cell, and was let go of. */
+export interface Lost extends TypedEarly {
+  /** The cell is there, and this person may not write in it. */
+  readonly isClosed: boolean
+}
+
+/**
+ * Said also before what writing takes is there, until the person chooses another cell: what was typed and is in
+ * no cell, a key that came too early, one on no cell at all; that no more is kept, or taken at all.
+ */
+export type Early = Lost | 'not_ready' | 'no_cell' | 'full' | 'no_right'
+
+export interface WriteStatusProps {
+  readonly writes: GridWrites
+  readonly context: CellContext
+  /** The cell somebody stands on. */
+  readonly active: { readonly record: GridRow; readonly column: GridColumn } | null
+  readonly hint: Hint | null
+  readonly isListOpen: boolean
+  readonly onList: (isOpen: boolean) => void
+  /** An answer has shown that what may be written is no longer what the rows say. */
+  readonly onOutdated: () => void
+}
+
+export interface ProblemListProps {
+  readonly writes: GridWrites
+  readonly context: CellContext
+  readonly store: RowStore
+  /** `key`: its number, to look for it by when it is not in the list as it is now. */
+  readonly onGoTo: (at: {
+    readonly record: string
+    readonly key: string
+    readonly path: string
+  }) => void
+  /** Whether a record can be looked for by its number. */
+  readonly canFind: boolean
+  readonly onClose: () => void
+}
+
+/** The id of the text under a cell that says what is wrong with it: there is one at a time. */
+export const TIP_ID = 'grid-cell-tip'
+
+/** The writes of one person into one table. */
+export interface GridWrites {
+  readonly subscribe: (listener: () => void) => () => void
+  /** Another object with every change. */
+  readonly seen: () => unknown
+  /** Null: as it was read. The same object for as long as nothing of it has changed. */
+  readonly over: (row: GridRow) => RowOver | null
+  /** Delete: `required` when it may not be empty. */
+  readonly empty: (row: GridRow, column: GridColumn) => 'done' | 'required'
+  /** Esc on a cell with a problem: what was typed there is not wanted. False: there was none. */
+  readonly forget: (row: GridRow, column: GridColumn) => boolean
+  /** This edit is over; a text in it that was not written is listed. */
+  readonly leave: (edit: EditStart) => void
+  readonly CellEditor: ComponentType<CellEditorProps>
+  readonly CellTip: ComponentType<OpenTipProps>
+  readonly WriteStatus: ComponentType<WriteStatusProps>
+  readonly ProblemList: ComponentType<ProblemListProps>
+}
+
+/** The columns between which Tab goes, from one to the next that can be written. */
+export function nextOpen(
+  { columns }: GridLayout,
+  isOpen: (at: number) => boolean,
+  from: number,
+  way: 1 | -1,
+): number | null {
+  for (let at = from + way; at >= 0 && at < columns.length; at += way) if (isOpen(at)) return at
+  return null
+}

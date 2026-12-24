@@ -1,0 +1,159 @@
+import { useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react'
+import { HEADING, type Cell } from './keys.ts'
+import { columnUnder, type GridLayout, type PlacedColumn } from './layout.ts'
+import { isInEditor, writeOpen } from './lead.ts'
+import type { RowsSeen } from './row-store.ts'
+import type { GridColumn } from './types.ts'
+import { columnPlace, type ActiveCells } from './use-active-cell.ts'
+import type { Editing } from './use-editing.ts'
+import { isClick, pressedBy, usePress, type Press } from './use-press.ts'
+
+export interface GridPressOptions {
+  readonly columns: readonly GridColumn[]
+  readonly layout: GridLayout
+  readonly seen: RowsSeen
+  readonly scrollerRef: RefObject<HTMLDivElement | null>
+  readonly cells: ActiveCells
+  readonly editing: Editing
+  /** From now on the focus belongs in the table. */
+  readonly hold: () => void
+  readonly goToPlace: (row: number, column: number) => void
+  readonly sortBy: (heading: PlacedColumn | undefined) => void
+}
+
+export interface GridPress {
+  readonly onClick: (event: MouseEvent) => void
+  readonly onDoubleClick: (event: MouseEvent) => void
+  readonly onPointerDown: (event: PointerEvent) => void
+  /** With a key: whoever has pressed a cell with the mouse is in it by now, also when the button is still down. */
+  readonly goOn: () => void
+  /** The button of the mouse is down: what lies under it stays there. */
+  readonly isDown: boolean
+}
+
+/** Where something happened on screen. */
+interface Place {
+  readonly target: EventTarget | null
+  readonly clientX: number
+}
+
+/** The cell something happened in, by what is written on it. */
+function cellOf(target: EventTarget | null): Cell | null {
+  if (!(target instanceof Element)) return null
+  const column = target.closest<HTMLElement>('[data-column]')?.dataset['column']
+  const row = target.closest<HTMLElement>('[data-row]')?.dataset['row']
+  return column === undefined || row === undefined
+    ? null
+    : { row: Number(row), column: Number(column) }
+}
+
+/**
+ * Choosing a cell with the mouse, a pen or a finger (decision 0024, section 1): the one that was pressed, or none.
+ * Never do they stay in the one before, for what they type now is not meant for that.
+ */
+export function useGridPress(options: GridPressOptions): GridPress {
+  const { columns, layout, seen, scrollerRef, cells, editing, hold, goToPlace, sortBy } = options
+  const { active, leave } = cells
+  const isTouch = useRef(false)
+
+  /** Where no cell is drawn, as in a row that is still on its way: which one it is, the place says. */
+  const cellAt = ({ target, clientX }: Place): Cell | null => {
+    const drawn = cellOf(target)
+    if (drawn !== null) return drawn
+    const row = target instanceof Element ? target.closest<HTMLElement>('.grid-row') : null
+    const scroller = scrollerRef.current
+    if (row === null || scroller === null) return null
+    const x = clientX - scroller.getBoundingClientRect().left
+    return {
+      row: Number(row.dataset['row']),
+      column: columnUnder(layout, x, scroller.scrollLeft),
+    }
+  }
+  const isActive = ({ row, column }: Cell): boolean =>
+    row === active?.row && column === active.column
+  /** While it waits it is shown as theirs, though Enter or Tab has led them on to the ones after it. */
+  const isLeft = editing.waits !== null && cells.edit?.onward != null
+  const recordAt = (row: number): string | null =>
+    (row === active?.row ? active.record : seen.rowAt(row))?.id ?? null
+
+  const choose = (cell: Cell): void => {
+    writeOpen()
+    hold()
+    // Pressed once more, the cell that waits to be opened is still that cell.
+    if (isActive(cell) && editing.waits !== null && !isLeft) return
+    goToPlace(cell.row, cell.column)
+  }
+  /** What was pressed is not chosen, and the cell before it is no longer theirs. */
+  const chooseNone = (): void => {
+    hold()
+    editing.abandon()
+    leave()
+  }
+  /** The cell that was pressed, where it is by now; null: it is there no more. */
+  const pressedNow = ({ row, record, list, path }: Press): Cell | null => {
+    const isOwn = record !== null && record === active?.record?.id
+    const place = isOwn ? active.row : record === null ? row : seen.placeOf(record)
+    if (place === null || (record === null && row !== HEADING && list !== seen.list)) return null
+    return { row: place, column: columnPlace(layout, columns, path) }
+  }
+  const choosePressed = (press: Press): void => {
+    const cell = pressedNow(press)
+    if (cell === null) chooseNone()
+    else choose(cell)
+  }
+  const isThere = (press: Press, release: Place): boolean => {
+    const [was, now] = [pressedNow(press), cellAt(release)]
+    return was !== null && was.row === now?.row && was.column === now.column
+  }
+  const presses = usePress((press, release) => {
+    // A finger or a pen that moves has moved the table. A finger that has not is told of by a click.
+    if (press.by === 'touch' || (press.by === 'pen' && release === null)) return release !== null
+    if (release === null || !isClick(press, release, () => isThere(press, release))) {
+      chooseNone()
+      return false
+    }
+    if (press.by === 'pen') choosePressed(press)
+    return true
+  })
+
+  const onPointerDown = (event: PointerEvent): void => {
+    const by = pressedBy(event)
+    isTouch.current = by === 'touch'
+    presses.take()
+    const cell = event.button !== 0 || isInEditor(event.target) ? null : cellAt(event)
+    const path = cell === null ? undefined : layout.columns[cell.column]?.parts.at(-1)?.path
+    if (cell === null || path === undefined) return
+    const { row } = cell
+    const { clientX: x, clientY: y } = event
+    presses.begin({ by, row, path, record: recordAt(row), list: seen.list, x, y })
+    // At once, and let go of again if nothing comes of it: no letter goes to the cell before.
+    if (by === 'mouse') choose(cell)
+  }
+
+  const onClick = (event: MouseEvent): void => {
+    const press = presses.take()
+    // Without a press it comes from a program that reads the page aloud, and only then.
+    if (isInEditor(event.target) || (press === null && event.detail > 0)) return
+    const cell = press === null ? cellAt(event) : pressedNow(press)
+    if (press?.by === 'touch' && cell !== null && isActive(cell) && !isLeft) {
+      // A finger has no double click: pressed once more, the cell is opened.
+      hold()
+      editing.open('fix', null, true)
+      return
+    }
+    if (press?.by === 'touch') choosePressed(press)
+    else if (press === null && cell !== null) choose(cell)
+    if (cell?.row === HEADING) sortBy(layout.columns[cell.column])
+  }
+
+  const onDoubleClick = (event: MouseEvent): void => {
+    // Two quick touches: the second of them has opened it already.
+    if (isTouch.current) return
+    const cell = isInEditor(event.target) ? null : cellAt(event)
+    if (cell === null || !isActive(cell)) return
+    // The word under the pointer was selected by the first press.
+    window.getSelection()?.removeAllRanges()
+    editing.open('fix')
+  }
+  return { onClick, onDoubleClick, onPointerDown, goOn: presses.drop, isDown: presses.isDown }
+}

@@ -24,8 +24,8 @@ export interface KeptPlaceOptions {
 }
 
 /**
- * Begins where the page was left, once as many rows are known, unless somebody has scrolled by then; and
- * tells where the table comes to rest, and where it is when the page is left (decision 0021, section 3).
+ * Begins where the page was left, once as many rows are known, unless somebody has scrolled, or has pressed a cell
+ * or a key in the table by then: it must not go away under them. And tells where the table comes to rest, and where it is when the page is left (decision 0021, section 3).
  */
 export function useKeptPlace(options: KeptPlaceOptions): void {
   const { scrollerRef, seen, rowHeight, place, onPlace } = options
@@ -79,10 +79,17 @@ export function useKeptPlace(options: KeptPlaceOptions): void {
       if (timer !== null) window.clearTimeout(timer)
       timer = window.setTimeout(tell, REST_MS)
     }
+    const stay = (): void => {
+      waiting.current = null
+    }
     element.addEventListener('scroll', onScroll, { passive: true })
+    element.addEventListener('pointerdown', stay, true)
+    element.addEventListener('keydown', stay, true)
     const stop = onLeaving(tell)
     return () => {
       element.removeEventListener('scroll', onScroll)
+      element.removeEventListener('pointerdown', stay, true)
+      element.removeEventListener('keydown', stay, true)
       stop()
       if (timer !== null) window.clearTimeout(timer)
     }

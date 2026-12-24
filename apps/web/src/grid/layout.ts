@@ -227,6 +227,14 @@ function columnAt({ columns, frozenCount }: GridLayout, pixels: number): number 
   return Math.max(low, frozenCount)
 }
 
+/** The column under a point of the table, so far from its left edge; also in a row that has no cells yet. */
+export function columnUnder(layout: GridLayout, x: number, scrolled: number): number {
+  const { columns, frozenCount, frozenWidth } = layout
+  if (x >= frozenWidth) return columnAt(layout, x - frozenWidth + scrolled)
+  const passes = columns.slice(0, frozenCount).findIndex(({ left, width }) => left + width > x)
+  return Math.max(0, passes)
+}
+
 export interface Viewport {
   readonly top: number
   readonly left: number

@@ -1,12 +1,30 @@
 import type { ApiResult } from '../../api/contract.ts'
 import type { RecordsClient, WroteRecord } from '../../api/records-client.ts'
-import { changesOf, type CellSpot, type SpotValue } from './cell-spot.ts'
+import { changesOf, linkEdit, linksAt, type CellSpot, type SpotValue } from './cell-spot.ts'
 import { fateOf } from './fate.ts'
 import { NOTHING_KEPT, type Keeper, type Kept } from './keeper.ts'
-import { dropped, insisted, listed, retried, sent } from './pending-fate.ts'
+import { resolvedNames, sharedNames, unanswered } from './lookup-state.ts'
+import {
+  nextQuestion,
+  settledLookups,
+  unsharedOf,
+  type Lookup,
+  type LookupQuestion,
+} from './lookup.ts'
+import { chosenUnnamed, nameChosen, namesQuestion } from './names-of-chosen.ts'
+import {
+  dropped,
+  emptiedBeside,
+  insisted,
+  listed,
+  retried,
+  sent,
+  stoodAlready,
+} from './pending-fate.ts'
 import {
   decide,
-  isLive,
+  isOnItsWay,
+  isTold,
   opened,
   opening,
   put,
@@ -74,6 +92,14 @@ export interface WriteStore {
   /** The table goes from the screen: a text in the open cell is not thrown away, it is listed. */
   readonly leave: () => void
   readonly write: (at: CellAt, typed: Typed & { readonly value: SpotValue['value'] }) => void
+  /**
+   * The text names a record, a company or a person: the server is asked whom it means, and then that is written.
+   * It waits for the cell that says among which records it is looked for.
+   */
+  readonly lookUp: (
+    at: CellAt,
+    typed: Pick<Typed, 'text' | 'shown'> & { readonly look: Lookup },
+  ) => void
   /** The text could not be read as a value: it is listed and never sent. */
   readonly refuse: (at: CellAt, text: string, trouble: Trouble) => void
   readonly create: (
@@ -82,8 +108,10 @@ export interface WriteStore {
   ) => void
 
   readonly retry: (id: string) => void
-  /** Mine is to be written over theirs. */
+  /** Mine is to be written over theirs; or the company, though others will see the record then. */
   readonly insist: (id: string) => void
+  /** These cells of the record do not fit what was typed: they are emptied in the same request. */
+  readonly emptyBeside: (id: string, spots: readonly CellSpot[]) => void
   readonly drop: (id: string) => void
   /** The rights or the definition changed: nothing that was read before is shown any more. */
   readonly forgetRead: () => void
@@ -101,8 +129,12 @@ export interface WriteStore {
   readonly stop: () => void
 }
 
+export type WriteClient = Pick<
+  RecordsClient,
+  'createRecord' | 'updateRecord' | 'resolve' | 'options'
+>
 export interface WriteStoreOptions {
-  readonly client: Pick<RecordsClient, 'createRecord' | 'updateRecord'>
+  readonly client: WriteClient
   readonly person: string
   readonly project: string
   readonly keeper: Keeper
@@ -121,6 +153,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   let isLeft = false
   let turn = 0
   let inFlight: readonly Pending[] = []
+  /** Names are asked for one question at a time (decision 0021, section 3). */
+  let isAsking = false
   let pumpedAt = 0
   let cancelWake = (): void => undefined
   const listeners = new Set<() => void>()
@@ -168,6 +202,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   function rowIn(record: string, view: string): ReadRow | null {
     return knownIn(state.rows, record, view) ?? null
   }
+  /** The row a write is of, as its table shows it. */
+  function rowOfWrite(id: string): ReadRow | null {
+    const one = state.queue.find((other) => other.id === id)
+    return one === undefined ? null : rowIn(one.record, one.view)
+  }
   const typedAt = ({ record, spot, view }: CellAt): TypedAt => ({
     ...{ record, spot, view: view.id, spots: view.spots },
   })
@@ -192,15 +231,106 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       wakeAt(state.restUntil)
       return
     }
-    const atOnce = state.silent > 0 ? 1 : AT_ONCE
+    const known = settledLookups(state.queue)
+    if (known !== state.queue) change({ ...state, queue: known })
+    const isSilent = state.silent > 0
+    if (!isAsking && !(isSilent && inFlight.length > 0)) lookUp(now)
+    // Without a connection one request tries, whatever it is.
+    const atOnce = isSilent ? (isAsking ? 0 : 1) : AT_ONCE
     const one = nextToGo(state.queue, { inFlight, atOnce, now })
     if (one !== undefined) {
       take(one)
       pump()
       return
     }
-    const later = state.queue.filter((other) => isLive(other) && other.notBefore > now)
+    // Last of all: nothing waits for what something is called.
+    if (!isAsking && (!isSilent || inFlight.length === 0)) askChosen()
+    const later = state.queue.filter((other) => isOnItsWay(other) && other.notBefore > now)
     if (later.length > 0) wakeAt(Math.min(...later.map(({ notBefore }) => notBefore)))
+  }
+
+  /** What an answer makes of the state there is when it is told: others may have come before it. */
+  type Step = (now: WriteState) => WriteState
+
+  function lookUp(now: number): void {
+    const question = nextQuestion(state.queue, (view) => state.views.get(view)?.type, now)
+    const table = question === null ? undefined : state.views.get(question.view)
+    if (question === null || table === undefined) return
+    isAsking = true
+    const done = (step: Step): void => {
+      isAsking = false
+      if (isEnded()) return
+      change(step(state))
+      pump()
+    }
+    void askNames(question, table).then(done, () => {
+      done((last) => unanswered(last, question, { is: 'again', why: 'offline' }, clock.now()))
+    })
+  }
+
+  /** What was chosen before the page was loaded, or before the rights changed, has only its id. */
+  function askChosen(): void {
+    const question = namesQuestion(state)
+    const table = question === null ? undefined : state.views.get(question.view)
+    if (question === null || table === undefined) return
+    isAsking = true
+    const asked = nextTurn()
+    const done = (step: Step): void => {
+      isAsking = false
+      if (isEnded()) return
+      if (asked >= state.forgottenAt) change(step(state))
+      pump()
+    }
+    const { path, ids } = question
+    void client.options(project, table.type, { field: path, for: 'write', ids }).then(
+      (found) => {
+        const fate = found.ok ? null : fateOf(found)
+        done((last) => {
+          if (found.ok) return nameChosen(last, question, found.data)
+          if (fate === null || fate.is === 'wrote' || fate.is === 'clash') return last
+          return chosenUnnamed(last, question, fate, clock.now())
+        })
+      },
+      () => {
+        done((last) => chosenUnnamed(last, question, { is: 'again', why: 'offline' }, clock.now()))
+      },
+    )
+  }
+
+  /** Whom the texts mean, and of a company whether others will see the record. */
+  async function askNames(question: LookupQuestion, { type }: WriteView): Promise<Step> {
+    const { path, texts } = question
+    if (texts.length > 0) {
+      const resolve = texts.map(({ text, with: row }) => ({ text, with: row }))
+      const found = await client.resolve(project, type, { field: path, person, resolve })
+      if (!found.ok) return withoutAnswer(question, found)
+      const { data } = found
+      if (unsharedOf(resolvedNames(state, question, data).queue, question).length === 0)
+        return (last) => resolvedNames(last, question, data)
+      if (!isEnded()) change(resolvedNames(state, question, data))
+    }
+    const ids = [...new Set(unsharedOf(state.queue, question))]
+    if (ids.length === 0) return (last) => last
+    const kinds = await client.options(project, type, { field: path, for: 'write', ids })
+    return kinds.ok
+      ? (last) => sharedNames(last, question, kinds.data)
+      : withoutAnswer(question, kinds)
+  }
+  function withoutAnswer(question: LookupQuestion, failure: ApiResult<never>): Step {
+    const fate = fateOf(failure)
+    if (fate.is === 'wrote' || fate.is === 'clash') return (last) => last
+    return (last) => unanswered(last, question, fate, clock.now())
+  }
+
+  /** Of a cell with several links the request says which come and which go: those that are not seen stay. */
+  function withEdits(one: Pending, row: ReadRow | null): Pending['cells'] {
+    if (one.kind === 'create') return one.cells
+    return one.cells.map((cell) => {
+      const { spot, value, links = [] } = cell
+      if (spot.many !== true || spot.link !== true || value === undefined) return cell
+      const isKnown = row !== null && isTold(row, [cell])
+      return { ...cell, edit: linkEdit(value, isKnown ? linksAt(row.values, spot) : links) }
+    })
   }
 
   /** Its turn has come: compared with what is known of the record, unless it was on its way before. */
@@ -212,7 +342,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }
     const decision = decide(one, rowIn(one.record, one.view))
     if (decision.is === 'drop') {
-      const queue = state.queue.filter((other) => other !== one)
+      const queue = stoodAlready(state.queue, one)
       change({ ...state, queue, savedAt: clock.now() })
       return
     }
@@ -226,10 +356,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }
     // Kept as sent before it is: a page that is loaded again sends the same request, not a second one.
     const request = { id: newId(), version: decision.version }
-    const going: Pending = { ...one, phase: 'sent', request }
+    const cells = withEdits(one, rowIn(one.record, one.view))
+    const going: Pending = { ...one, phase: 'sent', request, cells }
     // In flight first: a listener that writes is not to send anything twice.
     inFlight = [...inFlight, going]
-    change({ ...state, queue: sent(state.queue, one.id, request) })
+    change({ ...state, queue: sent(state.queue, going, request) })
     void send(going, mine)
   }
 
@@ -242,7 +373,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   }: Pending): Promise<ApiResult<WroteRecord>> {
     const table = state.views.get(view)
     if (table === undefined || request === null) throw new Error('a write without its table')
-    const written = cells.map(({ spot, value = null }) => ({ spot, value }))
+    const written = cells.map(({ spot, value = null, edit }) => ({ spot, value, edit }))
     const { type, columns } = table
     const frame = { requestId: request.id, person, columns }
     return kind === 'create'
@@ -350,6 +481,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const row = lookAt(at)
       typed(put(state.queue, typedAt(at), value, row, fresh()))
     }),
+    lookUp: untilEnd((at, name) => {
+      const row = lookAt(at)
+      typed(put(state.queue, typedAt(at), name, row, fresh()))
+    }),
     refuse: untilEnd((at, text, trouble) => {
       const row = lookAt(at)
       typed(put(state.queue, typedAt(at), { text }, row, { ...fresh(), trouble }))
@@ -359,18 +494,20 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       typed(opening(state.queue, { record, view: view.id }, cells, fresh()))
     }),
     retry: untilEnd((id) => {
-      typed(retried(state.queue, id, clock.now()))
+      typed(retried(state.queue, id, clock.now(), rowOfWrite(id)))
     }),
     insist: untilEnd((id) => {
-      const one = state.queue.find((other) => other.id === id)
-      const row = one === undefined ? null : rowIn(one.record, one.view)
-      typed(insisted(state.queue, id, row, clock.now()))
+      typed(insisted(state.queue, id, rowOfWrite(id), clock.now()))
+    }),
+    emptyBeside: untilEnd((id, spots) => {
+      typed(emptiedBeside(state.queue, id, spots, rowOfWrite(id), clock.now()))
     }),
     drop: untilEnd((id) => {
       typed(dropped(state.queue, id))
     }),
     forgetRead: () => {
       change(forgotten(state, nextTurn()))
+      pump()
     },
     dismiss: (record) => {
       const left = [...state.meanwhile].filter(([id]) => id !== record)
@@ -399,8 +536,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       if (isEnded()) return
       keep()
       cancelWake()
-      // Not before what was typed is kept too, behind what is still being read.
-      if (isReady) keeper.close()
+      // Not before what was typed is kept too, behind what is still being read; unless all of it was left.
+      if (isReady || isLeft) keeper.close()
       change({ ...state, halted: 'ended' })
     },
   }
