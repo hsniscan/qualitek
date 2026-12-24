@@ -8,6 +8,7 @@ export type { Runs } from './access/readiness.ts'
 export { formDefinition } from './access/form-definition.ts'
 export type { FormDefinition } from './access/form-definition.ts'
 export type { Described, DescribeColumn } from './access/describe.ts'
+export type { PastField, PastFields } from './access/past-fields.ts'
 export type { CellWrite } from './access/cell-write.ts'
 export { ANSWER_FORM, UNFILTERED, UNSORTED, viewDefinition } from './access/view-definition.ts'
 export type {
@@ -50,6 +51,7 @@ export type {
   PastOperation,
   PastValue,
   RecordHistory,
+  UnshownValue,
 } from './records/read/record-history.ts'
 export { undoOperation } from './records/undo/undo-operation.ts'
 export type { SkippedRecord, UndoAsked, Undid } from './records/undo/undo-operation.ts'

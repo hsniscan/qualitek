@@ -133,6 +133,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
           setClearings((times) => times + 1)
         }
       : null
+  const history = useMemo(() => ({ ask: reader.history, timeZone }), [reader, timeZone])
   const adding = useAddRecord({ t, locale, records, projectId, person, view }, onAdded)
   const hasWindow = adding !== null
   const { kit, writes } = writing
@@ -160,7 +161,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       ) : null}
       <GridPanel
         {...{ t, locale, view, source, about, added, place, onPlace }}
-        {...{ ...kept, wasInRef, looseRef, newRow }}
+        {...{ ...kept, wasInRef, looseRef, newRow, history }}
         writes={writes ?? undefined}
         isWriteComing={writing.isComing}
         onFind={onFind}

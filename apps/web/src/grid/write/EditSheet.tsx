@@ -1,4 +1,5 @@
 import {
+  useContext,
   useId,
   useLayoutEffect,
   useRef,
@@ -9,6 +10,7 @@ import {
   type SyntheticEvent,
 } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from '../../ui/icons.tsx'
+import { OpenHistory } from '../row-history.ts'
 import type { CellEditorProps } from '../writing.ts'
 import { cellWrites, columnName } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
@@ -95,6 +97,7 @@ export function EditSheet(props: EditSheetProps): ReactElement {
   const titleId = useId()
   useKeyboardRoom(dialogRef)
   const isSecondTouch = useSecondTouch(props, dialogRef)
+  const openHistory = useContext(OpenHistory)
   useLayoutEffect(() => {
     const dialog = dialogRef.current
     dialog?.showModal()
@@ -139,9 +142,25 @@ export function EditSheet(props: EditSheetProps): ReactElement {
     >
       <div className="edit-sheet-body">
         <div className="edit-sheet-main">
-          <h2 id={titleId}>
-            {[number, columnName(column, context)].filter((part) => part !== '').join(' · ')}
-          </h2>
+          <div className="edit-sheet-head">
+            <h2 id={titleId}>
+              {[number, columnName(column, context)].filter((part) => part !== '').join(' · ')}
+            </h2>
+            {openHistory === null || record.isNew === 'draft' ? null : (
+              <button
+                type="button"
+                className="button-quiet"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  // As a press beside the sheet: what is in its box is written, and they stay on this cell.
+                  edit.end(null)
+                  openHistory(record)
+                }}
+              >
+                {context.t('grid_history')}
+              </button>
+            )}
+          </div>
           {parts.length < 2 ? null : <p className="muted">{parts.slice(0, -1).join(' / ')}</p>}
           {children}
           {problem}

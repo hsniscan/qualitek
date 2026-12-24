@@ -2,11 +2,12 @@
  * The made-up definition of the filter tests: that of ../support.ts with a way of every shape and roles that read every
  * type. The numbers in the comments are the places of the ways in the reach of a permit, which by-hand.ts relies on.
  */
+import type { JsonObject, JsonValue } from '@qualitek/definition'
+import { arr, entries, get, isObject, isString } from '@qualitek/definition/json'
 import { compileAccess, effectiveAccess } from '../../src/index.ts'
 import type { Access, AccessPerson, CompiledAccess } from '../../src/index.ts'
 import { change, DEFINITION, person, role, US } from '../support.ts'
 
-const label = { tr: 'x', en: 'x' }
 const via = (type: string): string[] => ['record_types', type, 'party_access', 'via']
 export const TYPES = ['job', 'call', 'sheet', 'person', 'card', 'doc', 'proof', 'spot'] as const
 export type TypeName = (typeof TYPES)[number]
@@ -25,17 +26,70 @@ const writes = Object.fromEntries(TYPES.map((type) => [type, ['read', 'update', 
 
 const readsJobs = { job: reads['job'], call: reads['call'] }
 
+/** 'job.crew.hours tr': what a name made of a path of the definition says, in each language. */
+export const nameFor = (path: string): Readonly<Record<string, string>> => ({
+  tr: `${path} tr`,
+  en: `${path} en`,
+})
+
+/** With a name of its own for every field, part and option: one that is in an answer says what it is of. */
+export function named(definition: JsonObject): JsonObject {
+  const inside = (node: JsonValue | undefined, name: string, under: string): JsonObject => {
+    const all = get(node, name)
+    return all === undefined ? {} : { [name]: labelled(all, under) }
+  }
+  const labelled = (fields: JsonValue | undefined, under: string): JsonObject =>
+    Object.fromEntries(
+      entries(fields).map(([id, field]) => {
+        const path = `${under}.${id}`
+        const own = isObject(field) ? field : {}
+        const parts = { ...inside(own, 'through', path), ...inside(own, 'columns', path) }
+        return [id, { ...own, label: { ...nameFor(path) }, ...parts }]
+      }),
+    )
+  const objectOf = (node: JsonValue): JsonObject => (isObject(node) ? node : {})
+  const together = (all: readonly (readonly [string, JsonValue])[]): JsonObject =>
+    Object.fromEntries(all)
+  const types = entries(get(definition, 'record_types')).map(([type, def]) => {
+    const groups = entries(get(def, 'field_groups')).map(
+      ([id, group]) =>
+        [id, { ...objectOf(group), ...inside(group, 'fields', `${type}.${id}`) }] as const,
+    )
+    const fields = labelled(get(def, 'fields'), type)
+    const inGroups = groups.length === 0 ? {} : { field_groups: together(groups) }
+    return [type, { ...objectOf(def), fields, ...inGroups }] as const
+  })
+  const lists = entries(get(definition, 'option_lists')).map(([id, list]) => {
+    const items = arr(get(list, 'items')).map((item) => {
+      const option = get(item, 'id')
+      return { ...objectOf(item), label: { ...nameFor(isString(option) ? option : '') } }
+    })
+    return [id, { ...objectOf(list), items }] as const
+  })
+  const [record_types, option_lists] = [together(types), together(lists)]
+  return { ...definition, record_types, option_lists }
+}
+
 export const FILTER_DEFINITION = change(
-  DEFINITION,
-  { at: ['record_types', 'card', 'fields', 'scan'], set: { type: 'file', label } },
-  { at: ['record_types', 'person', 'fields', 'photo'], set: { type: 'file', label } },
+  named(DEFINITION),
+  {
+    at: ['record_types', 'card', 'fields', 'scan'],
+    set: { type: 'file', label: nameFor('card.scan') },
+  },
+  {
+    at: ['record_types', 'person', 'fields', 'photo'],
+    set: { type: 'file', label: nameFor('person.photo') },
+  },
   // call: a type with a second party that can be assigned too
   { at: ['record_types', 'call', 'party_access', 'assignable'], set: ['third_party'] },
   // person: one that is seen through given work and can be given itself
   { at: ['record_types', 'person', 'party_access', 'assignable'], set: ['third_party'] },
   // a second link between the same two types, and a link of a type to itself walked both ways: ways that differ in the
   // field alone, or in the direction alone, which must not be taken for one another where sets are shared
-  { at: ['record_types', 'job', 'fields', 'draft'], set: { type: 'link', label, to: 'doc' } },
+  {
+    at: ['record_types', 'job', 'fields', 'draft'],
+    set: { type: 'link', label: nameFor('job.draft'), to: 'doc' },
+  },
   // doc, assigned: owner 0, creator 1, job.doc 2, job.draft 3
   { at: via('doc'), append: { link: ['job.draft'], assigned: true, scopes: ['assigned'] } },
   // job, assigned: owner 0, creator 1, assigned 2, origin 3, job.origin 4

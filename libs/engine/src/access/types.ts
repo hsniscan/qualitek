@@ -3,6 +3,7 @@ import type { AccessStep, Holds } from '@qualitek/definition'
 import type { CompiledForm } from './form-compile.ts'
 import type { RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
 import type { CompiledMenu, MenuProblem } from './menu-compile.ts'
+import type { PastNames } from './past-fields.ts'
 import type { CompiledDescribe, CompiledTable } from './view-compile.ts'
 
 export const RECORD_ACTIONS = [
@@ -207,5 +208,7 @@ export interface CompiledAccess {
   readonly described: ReadonlyMap<string, CompiledDescribe>
   /** The forms records are added in, by their type (form-definition.ts). */
   readonly forms: ReadonlyMap<string, CompiledForm>
+  /** What the places the history of a record speaks of are called (past-fields.ts). */
+  readonly past: PastNames
   readonly problems: readonly AccessProblem[]
 }

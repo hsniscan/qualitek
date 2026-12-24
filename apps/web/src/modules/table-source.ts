@@ -4,6 +4,7 @@ import type { TableView } from '../api/views-client.ts'
 import { filterOf, type SortChoice, type TableQuery } from '../grid/filters/query.ts'
 import type { AskOptions } from '../grid/filters/types.ts'
 import type { AskCell } from '../grid/write/cell-names.ts'
+import type { AskHistory } from '../grid/row-history.ts'
 import type { GridRow, RowSource, RowWrites } from '../grid/types.ts'
 import { filterFields } from './kept-query.ts'
 import { askPatiently } from './patience.ts'
@@ -55,6 +56,7 @@ export interface TableReader {
   readonly options: AskOptions
   /** What a cell can be set to. */
   readonly cellOptions: AskCell
+  readonly history: AskHistory
 }
 
 const rowOf = ({ id, version, key, values, closed, can, oldKey }: ListedRecord): GridRow => ({
@@ -78,6 +80,11 @@ export function tableReader(options: TableReaderOptions): TableReader {
   let newest: symbol | null = null
   let newestOptions: symbol | null = null
 
+  const outdated = <T>(): Promise<T> => {
+    onOutdated()
+    return never()
+  }
+
   /** `T` as long as it is wanted and was read with the rights the table was drawn with. */
   async function answerOf<T extends { readonly stamp: string }>(
     ask: () => Promise<ApiResult<T> | null>,
@@ -86,8 +93,7 @@ export function tableReader(options: TableReaderOptions): TableReader {
     const result = await askPatiently(ask, isWanted)
     if (result === null) return never()
     if (result.ok ? result.data.stamp === stamp : !OUTDATED.has(result.error.code)) return result
-    onOutdated()
-    return never()
+    return outdated()
   }
 
   function source(query: TableQuery): RowSource {
@@ -149,5 +155,24 @@ export function tableReader(options: TableReaderOptions): TableReader {
     const { options: found, hasMore, describe } = result.data
     return { options: found, hasMore, ...(describe === undefined ? {} : { describe }) }
   }
-  return { source, options: optionsOf, cellOptions: optionsOf }
+
+  const history: AskHistory = async (record, before) => {
+    const page = before === undefined ? {} : { before }
+    const turn = { isWanted: isOpen, first: true }
+    const result = await askPatiently(
+      () => others.run(() => records.recordHistory(projectId, recordType, record, page), turn),
+      isOpen,
+    )
+    if (result === null) return never()
+    if (!result.ok) {
+      const { code } = result.error
+      // One record is closed to them: the rest of the table need not be.
+      if (code === 'not_found') return { kind: 'gone' }
+      if (code === 'forbidden') return outdated()
+      // They are not told any more of the change the last page ended with.
+      return { kind: code === 'validation_failed' && before !== undefined ? 'again' : 'failed' }
+    }
+    return result.data.stamp === stamp ? { kind: 'page', page: result.data } : outdated()
+  }
+  return { source, options: optionsOf, cellOptions: optionsOf, history }
 }

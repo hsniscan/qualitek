@@ -269,10 +269,10 @@ Her parça kendi dalında biter, ayrı denetlenir ve tek başına birleşir. Tah
 
 **6-4b**
 
-- [ ] Her değişikliğin kişisi, saati, alan adı, eski ve yeni değeri doğrudur; ekranda kimlik görünmez.
-- [ ] Gizli alanlı rolün cevabı, alanı hiç olmayan tanımınkiyle aynıdır (adlar ve listeler dahil). Dar rol "Başka firmadan bir kişi" görür.
-- [ ] Bağ değişikliği tek satırdır; iki sayfaya bölünen işlem bir kez görünür ve açılışın sayısı eksik yazılmaz. §7'nin ad tablosundaki her satır sınanır: bağın ek alanı, tablo hücresi, serbest satır.
-- [ ] Kaydolmamış satırda "Geçmiş" yoktur; ekran okuyucu düğmeyi bulur. Panel kapanınca odak aynı hücrededir ve yazma oradan sürer. 390 piksel genişlikte taşma yoktur. İlk 50 değişiklik 1 saniyede gelir.
+- [x] Her değişikliğin kişisi, saati, alan adı, eski ve yeni değeri doğrudur; ekranda kimlik görünmez.
+- [x] Gizli alanlı rolün cevabı, alanı hiç olmayan tanımınkiyle aynıdır (adlar ve listeler dahil). Dar rol "Başka firmadan bir kişi" görür.
+- [x] Bağ değişikliği tek satırdır; iki sayfaya bölünen işlem bir kez görünür ve açılışın sayısı eksik yazılmaz. §7'nin ad tablosundaki her satır sınanır: bağın ek alanı, tablo hücresi, serbest satır.
+- [x] Kaydolmamış satırda "Geçmiş" yoktur; ekran okuyucu düğmeyi bulur. Panel kapanınca odak aynı hücrededir ve yazma oradan sürer. 390 piksel genişlikte taşma yoktur. İlk 50 değişiklik 1 saniyede gelir.
 
 **6-4c**
 
@@ -319,6 +319,42 @@ Her parça kendi dalında biter, ayrı denetlenir ve tek başına birleşir. Tah
 - Numarası değişen kaydın geri alınması bağlı kayıtları da değiştirir; tablodaki öteki satırlar sonraki okumada yenilenir.
 - Kod 403 iken nedeni ayrıntılı söylenemez: sunucu hangi koşulun tutmadığını bilerek söylemez (karar 0019 §6).
 - Çok bağlı hücre, tablo satırı ve dosyada "Eski değeri yaz" yoktur; Ctrl+Z hepsinde çalışır.
+
+## 6-4b'nin notları (25 Aralık 2026)
+
+Kişi, bulunduğu hücrenin yanındaki "Geçmiş"e basar ve satırda kimin neyi ne zaman değiştirdiğini okur. "Eski değeri yaz" (6-4c) yoktur.
+
+| Yer | İçerik |
+| --- | --- |
+| `libs/engine/src/access/past-fields.ts` | Söylenen değişikliklerin adı, tipi, birimi, listesi; sürüm başına bir kez derlenir (`compiled.past`). Ad üreten parçalar `column-names.ts` içindedir (`nameInField`) |
+| `records/read/record-history.ts` | Sayfayı süzgeçten geçtikten sonra `past` işlevine verir; başka kaynaktan ad almaz |
+| `apps/web/src/grid/history/` | Panel; ayrı yüklenir. `history-lines.ts` saf hesap (işlemler, bağın iki satırı, sayfa sınırı), `history-text.ts` yazılış, `use-history.ts` okuma |
+| `grid/use-row-history.tsx`, `row-history.ts` | Düğme, panelin açılıp kapanması, telefonun bölmesine giden yol (`OpenHistory`). `GridPanel` ile `StatusRow` yalnız sonucu çizer |
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Cevap damga (`stamp`) taşır.** Tablonunkinden farklıysa hiçbir satırı gösterilmez, tablo yeniden okunur ve panel onunla kapanır. Yoksa yetkisi değişen ya da başka sekmede başkasıyla girilen kişi, eski yetkiyle açılmış panelde yeni sayfa okurdu.
+- **`opened`:** bölünmüş açılışın ilk sayfasında `@created` satırı yoktur; onu sunucu söylemeseydi ekran elli alanlık bir düzenleme gösterirdi. Açılma zamanı kendisine kapalı olan kişi bunu da almaz.
+- **`{ "unshown": true }`:** var olan ama söylenemeyen değer (dosya; tipi sonradan değişmiş alan) eskiden `null` geliyordu ve ekran "boş" yazardı. Şimdi "Burada gösterilemiyor" yazar.
+- **Çok bağlı alan** (`many`) "eski → yeni" yazmaz: orada kalanlar söylenmediği için "boş → K-014" yanlış olurdu. "Eklendi: K-014", "Çıkarıldı: K-015" yazar.
+- **Sayı yalnız kişinin doldurduklarıdır.** Programın yazdıkları ve tablo satırları sayılmaz; açılınca en altta "kendiliğinden" ile dururlar.
+- **Tablo satırı:** "Satır eklendi", "Satır silindi", "Satırın yeri değişti". Adı bugünkü yeridir; silinmiş satırla yerine gelen aynı adı taşıyabilir.
+- **Listede artık olmayan seçenek** kimliğiyle değil "Burada gösterilemiyor" ile yazılır.
+- **Açık hücreden basınca** içindeki, panel açılırken yazılır; kaydolunca panel kendini baştan okur, son yazılan en üstte görünür. Bu okuma sürerken "Daha eskiler" beklenir; okuma düşerse "Yeniden dene" de baştan sorar. Okunamayan metin hücresinde durur.
+- **Panelin kodu yoldayken** açık hücre açık kalır ve yazılan harfler ona gider (karar 0024 §1). Bir tuşa basan ya da bir yere dokunan kişinin üstüne panel açılmaz: yarım metin kaydolurdu.
+- **Kapanınca** (çarpı, Esc, panelin dışına basmak; paneldeki yazıyı seçerken fareyi dışarıda bırakmak kapatmaz) kişi aynı hücrededir; satır o sırada listeden gitmişse hiçbir hücrede değildir ve yazdığı bir yere gitmez.
+- **Silinmiş ya da kapanmış kayıtta** panel bunu söyler, tablo satırlarını yeniden okur.
+- `ANSWER_FORM` artmadı: tablonun tanımı, satırları ve sayısı aynı cevabı verir.
+
+**Ölçüm** (`node bench/records/run.ts --history`; 100.000 kaynaklı proje, 20.000 kez değişmiş tek kaynak; sunucuda sınır 300 ms): ilk 50 değişiklik veritabanında 30 ile 33 ms, 4.000. değişiklikten sonraki 50 için 27 ile 35, HTTP ile 53 ms (7 KB). Tarayıcıda, küçük projede, basıştan ilk satıra 0,11 sn.
+
+Testler: motorda `records-history.db.test.ts` (§7'nin ad tablosu, on gizli alan için "alan hiç yokmuş" ile bire bir aynı cevap), `operation-random.db.test.ts` (rastgele dünyalarda her sayfanın adları elle hesaplanır: `nameByHand`); sunucuda `records-undo.db.test.ts` (hazır paketin adları, NDT firmasının görmediği alan ve firma); ekranda `history-lines`, `history-text`, `history-panel`, `modules/table-history` ve `writing-random` (yazarken geçmişi açıp kapama adımı); tarayıcıda `e2e/tests/history.spec.ts` (iki kişi, klavye, geç gelen panel, 390 piksel).
+
+**Bilinen**
+
+- Bağın ek alanında (`Welds, Result`) hangi bağlı kaydın olduğu yazmaz: §7'nin tablosu böyledir. Çok kaynaklı raporda satırlar birbirine benzer.
+- Bağlı kaydın numarası tam yazılır ("ISO-1001 / SP-02"); tablo satırda zaten görüneni atar ("SP-02").
+- Telefonda geri tuşu paneli kapatmaz, tablodan çıkarır; öteki pencereler de böyledir (`docs/bekleme-listesi.md`).
 
 ## Proje sahibine sorulanlar
 

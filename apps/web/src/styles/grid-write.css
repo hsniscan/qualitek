@@ -407,6 +407,23 @@
   font-size: var(--text-lg);
 }
 
+.edit-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.edit-sheet-head h2 {
+  min-width: 0;
+}
+
+/* As large as a finger needs it, and the title stands where it would without it. */
+.edit-sheet-head button {
+  flex: none;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0;
+}
+
 .edit-sheet .cell-box {
   position: static;
   scroll-margin-block: 4px;

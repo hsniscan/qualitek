@@ -2,6 +2,9 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
 import { column as columnOf } from '../../test/grid-fixtures.ts'
+// Loaded with the test: its first press need not wait for it.
+import '../history/HistoryPanel.tsx'
+import { page } from '../history/test-history.ts'
 import {
   all,
   click,
@@ -620,6 +623,33 @@ class Person {
     this.#look()
   }
 
+  /**
+   * The history of the row they are in, from the line under the table or from the sheet, and back: what stood in an
+   * open cell is written, what waited is let go of, and they are in the cell they were in, if that is still there.
+   */
+  async #history(): Promise<void> {
+    const named = (all_: Iterable<HTMLElement>, name: string): HTMLElement | undefined =>
+      [...all_].find((one) => [one.ariaLabel, one.textContent].includes(name))
+    const from = sheet()?.querySelectorAll('button') ?? all('.grid-status button')
+    const button = named(from, 'Geçmiş')
+    if (button === undefined) return
+    this.#note(sheet() === null ? 'the history' : 'the history, from the sheet')
+    const isLoose = this.#waits !== null
+    click(button)
+    await settle()
+    const panel = document.querySelector<HTMLElement>('dialog.is-aside[open]')
+    if (panel?.contains(document.activeElement) !== true) this.#fail('the history has not opened')
+    this.#waits = null
+    if (box() !== null) this.#fail('the cell is still open under the history')
+    if (isLoose && this.#cell() !== null) this.#fail('still in the cell that waited')
+    this.#look()
+    await this.#happens()
+    click(named(panel.querySelectorAll('button'), 'Geçmişi kapat') ?? document.body)
+    const back = this.#cell() ?? query('[role="grid"]')
+    if (document.activeElement !== back) this.#fail('the history has not led them back')
+    this.#look()
+  }
+
   /** What nobody in the table has asked for. */
   async #happens(): Promise<void> {
     const wasOpen = box() !== null
@@ -695,8 +725,9 @@ class Person {
     await this.#press(2, NOTE + 1, 'mouse', true)
   }
   async step(): Promise<void> {
-    const what = this.#roll(28)
-    if (what === 20) await this.#go()
+    const what = this.#roll(30)
+    if (what > 27) await this.#history()
+    else if (what === 20) await this.#go()
     else if (what === 21) await this.#goElsewhere()
     else if (what > 24) await this.#run()
     else if (what > 21) await this.#lookAway()
@@ -787,6 +818,12 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       ...{ view: hasNewRow ? { ...VIEW, create } : VIEW },
       refusesNew: () => ({ code: 'key_taken' }),
       ...(isKitThere ? {} : { kitLater: true }),
+      panel: {
+        history: {
+          ask: () => Promise.resolve({ kind: 'page', page: page([]) }),
+          timeZone: 'UTC',
+        },
+      },
     })
     resizeGrid({ width: 1_000 })
     if (hasNewRow) {

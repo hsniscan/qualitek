@@ -1,0 +1,128 @@
+/* The history of a row (grid/history/HistoryPanel.tsx): comes with the panel. */
+
+.history {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-5);
+}
+
+.history-list,
+.history-lines {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-block {
+  padding: var(--space-3) 0;
+  border-bottom: var(--line);
+}
+
+.history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
+.history-who {
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.history-tag {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-tag);
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral);
+  font-size: var(--text-sm);
+}
+
+.history-head time {
+  margin-left: auto;
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-deed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  min-height: 32px;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
+}
+
+/* Its word stands under the time, and not the edge that is seen under the pointer. */
+.history-deed button {
+  margin-right: calc(-1 * var(--space-3));
+}
+
+.history-line {
+  display: grid;
+  gap: 0 var(--space-3);
+  padding-top: var(--space-2);
+}
+
+.history-field,
+.history-old,
+.history-by {
+  color: var(--color-text-2);
+}
+
+.history-field,
+.history-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A long text keeps its lines. */
+.history-value {
+  white-space: pre-wrap;
+}
+
+.history-value b {
+  font-weight: var(--weight-semibold);
+}
+
+.history-by {
+  font-size: var(--text-sm);
+}
+
+.history-note,
+.history-note p {
+  margin: 0;
+}
+
+.history-note:empty {
+  display: none;
+}
+
+div.history-note {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.history-older[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@media (width >= 900px) {
+  .history {
+    padding: var(--space-2) var(--space-5) var(--space-6);
+  }
+
+  .history-line {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}

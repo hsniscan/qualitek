@@ -53,7 +53,7 @@ describe('the sheet', () => {
     expect(sheet()).toBeNull()
     tap(at(2, 'Boy'))
     expect(inSheet('h2')).toBe('2 · Boy')
-    expect(inSheet('h2 + p')).toBe('Koru 0')
+    expect(inSheet('.edit-sheet-head + p')).toBe('Koru 0')
     expect(box()?.value).toBe('3')
     expect(document.activeElement).toBe(box())
     // A browser says of two quick touches that they were a double click.

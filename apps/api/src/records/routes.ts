@@ -149,7 +149,7 @@ export function recordRoutes(
     handler: async ({ records, grant, params: { id, ...page } }) => {
       const history = await records.history(grant, id, page)
       if (history === null) return replyNotFound
-      if (history !== 'unknown_page') return replyOk(history)
+      if (history !== 'unknown_page') return replyOk({ ...history, stamp: await records.stamp() })
       const fields = [{ field: 'before', rule: 'invalid' }]
       return { ok: false, status: 400, code: 'validation_failed', details: { fields } }
     },

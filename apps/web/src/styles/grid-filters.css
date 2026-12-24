@@ -235,6 +235,32 @@
   font-size: var(--text-lg);
 }
 
+.filter-panel-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.filter-panel-title p {
+  margin: 0;
+}
+
+/* Beside the table where there is room. */
+@media (width >= 900px) {
+  .filter-panel.is-aside {
+    width: 480px;
+    margin: 0 0 0 auto;
+    border-radius: var(--radius-card) 0 0 var(--radius-card);
+  }
+
+  .filter-panel.is-aside .filter-panel-head {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .filter-panel.is-aside::backdrop {
+    background: color-mix(in srgb, var(--color-frame) 40%, transparent);
+  }
+}
+
 .filter-panel-foot {
   flex-wrap: wrap;
   border-top: var(--line);

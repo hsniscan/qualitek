@@ -281,11 +281,27 @@ const pastChangeSchema = z.object({
   /** The item of a group, or the row of a table. */
   item: z.optional(z.string()),
   link: z.optional(z.string()),
-  /** A value as the record has it; a link is `{ id, key, position, deleted? }`, a table row `{ position }`. */
+  /**
+   * A value as the record has it; a link is `{ id, key, position, deleted? }`, a table row `{ position }`, and
+   * `{ unshown }` something that was there and cannot be said. Null: nothing was.
+   */
   old: z.unknown(),
   new: z.unknown(),
   /** Nobody wrote it: a default, or a link that ended or came back with its record. */
   byEngine: z.boolean(),
+})
+/** What changes are about: the one with the `path`, the `item` and, where it has one, the position of the value. */
+const pastFieldSchema = z.object({
+  path: z.string(),
+  item: z.optional(z.string()),
+  position: z.optional(z.number()),
+  name: labelSchema,
+  type: z.string(),
+  unit: z.optional(z.string()),
+  /** One of `lists`. */
+  list: z.optional(z.string()),
+  /** Of a link: there may be others beside the one that came or went. */
+  many: z.optional(z.literal(true)),
 })
 const historySchema = z.object({
   /** The newest first; one that is longer than the page goes on as the first of the next. */
@@ -296,14 +312,21 @@ const historySchema = z.object({
       /** Null: nobody of the project any more. */
       actor: z.nullable(whoSchema),
       at: z.string(),
+      /** It opened the record, also when that itself is on the next page. */
+      opened: z.optional(z.literal(true)),
       changes: z.array(pastChangeSchema),
     }),
   ),
+  /** Of the changes on this page, and of no other. */
+  fields: z.array(pastFieldSchema),
+  lists: z.record(z.string(), z.array(optionSchema)),
   /** For `before` of the next page; null: there is nothing older. */
   next: z.nullable(z.string()),
+  ...stamped,
 })
 export type RecordHistory = z.infer<typeof historySchema>
 export type PastChange = z.infer<typeof pastChangeSchema>
+export type PastField = z.infer<typeof pastFieldSchema>
 
 const operationsSchema = z.object({
   operations: z.array(
