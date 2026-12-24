@@ -3,7 +3,9 @@ import { messages, translator } from '../../messages.ts'
 import { TREE_COLUMNS, TREES } from '../../test/grid-fixtures.ts'
 import {
   all,
+  cellAt,
   click,
+  focusIn,
   heading,
   openGrid,
   press,
@@ -12,6 +14,7 @@ import {
   scrollBy,
   setupGrid,
   text,
+  typeIn,
   type OpenOptions,
 } from '../test-support.tsx'
 import type { GridColumn, GridView } from '../types.ts'
@@ -68,6 +71,17 @@ const box = (name: string): HTMLInputElement => {
   if (found === undefined) throw new Error(`no box "${name}"`)
   return found
 }
+/** The name of a column that can be gone to; what else is said of it stands behind. */
+const go = (name: string): HTMLButtonElement => {
+  const label = t('columns_go', { name })
+  const found = all('.columns-go').find((one) => one.getAttribute('title') === label)
+  if (found === undefined) throw new Error(`no way to "${name}"`)
+  return found as HTMLButtonElement
+}
+const search = (): HTMLInputElement => query('.columns-search input') as HTMLInputElement
+/** The names in the list, with what is said beside them. */
+const listed = (): readonly string[] =>
+  all('.columns-list .columns-name').map((one) => one.textContent)
 const headings = (): readonly (string | null)[] =>
   all('[role="columnheader"]').map((one) => one.getAttribute('aria-label'))
 const said = (): string => text('.grid-columns [role="status"]')
@@ -97,14 +111,14 @@ describe('the panel', () => {
       'Budama, Sonuç',
     ])
     expect(all('.columns-inside .columns-name').map((one) => one.textContent)).toEqual([
-      ...['Oran', 'Tarih', 'Sonuç'],
+      ...['Oran', `Tarih${tr.columns_folded}`, 'Sonuç'],
     ])
   })
 
   it('is closed with Escape, and the focus is on its button again', async () => {
     await open()
     showPanel()
-    expect(document.activeElement).toBe(boxes()[0])
+    expect(document.activeElement).toBe(search())
     press('Escape')
     expect(all('[role="dialog"]')).toEqual([])
     expect(document.activeElement).toBe(button(tr.columns))
@@ -135,7 +149,7 @@ describe('hiding', () => {
     click(box('Alt, 2. bakıcı'))
     const some = box('Alt 1 / 2')
     expect([some.checked, some.indeterminate]).toEqual([false, true])
-    expect(text('.columns-some')).toBe('1 / 2')
+    expect(all('.columns-detail').map((one) => one.textContent)).toContain('1 / 2')
     click(some)
     expect([box('Alt').checked, box('Alt').indeterminate]).toEqual([true, false])
     click(box('Alt'))
@@ -194,15 +208,12 @@ describe('hiding', () => {
     expect(there()).toBe(before)
   })
 
-  it('leaves such a group to be opened by "Sütuna git"', async () => {
+  it('leaves such a group to be opened by going to what it keeps back', async () => {
     const { kept } = await open({ hidden: ['prune.share', 'prune.result'] })
     expect(headings()).not.toContain('Budama, Tarih')
-    click(button(tr.grid_jump))
-    const option = all('[role="option"]').find((one) =>
-      one.textContent.includes(tr.grid_jump_folded),
-    )
-    if (option === undefined) throw new Error('not offered')
-    click(option)
+    showPanel()
+    click(inside('Budama'))
+    click(go('Budama, Tarih'))
     expect(headings()).toContain('Budama, Tarih')
     expect(kept.at(-1)?.open).toEqual(['care.prune'])
   })
@@ -212,13 +223,92 @@ describe('hiding', () => {
     await open({ hidden: ['prune.share', 'prune.result'] }, { view: { ...TREES, columns } })
     expect(headings()).toEqual(['Budama, Tarih'])
   })
+})
 
-  it('a hidden column is not offered by "Sütuna git", which leads to what is seen', async () => {
-    await open({ hidden: ['height'] })
-    click(button(tr.grid_jump))
-    const offered = all('[role="option"]').map((one) => one.textContent)
+describe('going to a column', () => {
+  it('is a press on its name, not on its box; the panel goes and nothing is arranged', async () => {
+    const { kept } = await open()
+    showPanel()
+    expect(text('.columns-note')).toBe(tr.columns_hint)
+    click(go('Boy'))
+    expect(all('[role="dialog"]')).toEqual([])
+    expect(focusIn()).toBe('A0 · Boy')
+    expect(kept).toEqual([])
+  })
+
+  it('of a group leads to the first column of it that is not hidden', async () => {
+    await open({ hidden: ['prune.share'], open: ['care.prune'] })
+    showPanel()
+    click(go('Budama'))
+    expect(focusIn()).toBe('A0 · Budama, Tarih')
+  })
+
+  it('is not offered where the column is hidden: its box shows it first', async () => {
+    await open({ hidden: ['height', 'prune.share', 'prune.day', 'prune.result'] })
+    showPanel()
+    expect(listed()).toContain(`Boy${tr.columns_is_hidden}`)
+    expect(listed()).toContain(`Budama${tr.columns_is_hidden}`)
+    const offered = all('.columns-go').map((one) => one.textContent)
     expect(offered).toContain('Tür')
-    expect(offered).not.toContain('Boy')
+    expect(offered.filter((name) => /^(?:Boy|Budama)/.test(name))).toEqual([])
+    typeIn(search(), 'boy')
+    expect(text('.columns-note')).toBe(tr.columns_found_hidden)
+    expect(said()).toBe(tr.columns_found_hidden)
+    press('Enter')
+    expect(document.activeElement).toBe(search())
+    click(box('Boy'))
+    expect(headings()).toContain('Boy')
+    expect(text('.columns-note')).toBe(tr.columns_hint)
+    search().focus()
+    press('Enter')
+    expect(focusIn()).toBe('A0 · Boy')
+  })
+})
+
+describe('the search', () => {
+  it('finds column by column, each with its heading, in the order of the person', async () => {
+    const order = ['last', ...TREE_COLUMNS.slice(3, -1).map(({ path }) => path)]
+    await open({ hidden: ['prune.result'], order })
+    showPanel()
+    typeIn(search(), 'koru')
+    // The frozen ones too: they can be gone to, and neither hidden nor moved.
+    expect(listed()).toEqual([`Koru${tr.columns_always}`, 'Koru toprağı'])
+    expect(names()).toEqual(['Koru toprağı'])
+    typeIn(search(), 'sonuc')
+    expect(listed()).toEqual([`Budama, Sonuç${tr.columns_is_hidden}`, 'Sulama, Sonuç'])
+    expect(said()).toBe('2 sütun bulundu. Enter ile gidilir: Sulama, Sonuç')
+    expect(text('.is-next .columns-name')).toBe('Sulama, Sonuç')
+    expect(all('.columns-list .columns-button')).toEqual([])
+    press('Enter')
+    expect(focusIn()).toBe('A0 · Sulama, Sonuç')
+  })
+
+  it('says that there is no such column, and begins anew the next time', async () => {
+    await open()
+    showPanel()
+    typeIn(search(), 'hiç yok')
+    expect([text('.columns-note'), said()]).toEqual([tr.columns_nothing, tr.columns_nothing])
+    press('Enter')
+    press('Escape')
+    expect(document.activeElement).toBe(button(tr.columns))
+    showPanel()
+    expect([search().value, said()]).toEqual(['', ''])
+    expect(names()).toEqual(OFFERED)
+    press('Enter')
+    expect(document.activeElement).toBe(search())
+  })
+
+  it('leads down into the names with the arrow, and up again', async () => {
+    await open()
+    showPanel()
+    typeIn(search(), 'tarih')
+    press('ArrowDown')
+    expect(document.activeElement).toBe(go('Dikim tarihi'))
+    press('ArrowDown')
+    expect(document.activeElement?.textContent).toContain('Budama, Tarih')
+    press('ArrowUp')
+    press('ArrowUp')
+    expect(document.activeElement).toBe(search())
   })
 })
 
@@ -261,6 +351,7 @@ describe('moving', () => {
   it('up and down of the keyboard lead to the same control of the next column', async () => {
     await open()
     showPanel()
+    box('Sahibi').focus()
     press('ArrowDown')
     expect(document.activeElement).toBe(box('Tür'))
     down('Tür').focus()
@@ -385,8 +476,10 @@ describe('low rows', () => {
 
   it('on a small screen the panel takes the whole of it', async () => {
     media('(width < 700px)')
-    // jsdom has no dialogs.
-    HTMLDialogElement.prototype.showModal = vi.fn()
+    // jsdom has no dialogs; what is in one that is not open takes no focus.
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.open = true
+    }
     HTMLDialogElement.prototype.close = vi.fn()
     const onKeepAgain = vi.fn()
     await open({}, { panel: { onKeepAgain } })
@@ -394,10 +487,19 @@ describe('low rows', () => {
     const dialog = query('dialog')
     expect(dialog.querySelector('h2')?.textContent).toBe(tr.columns)
     expect(names()).toEqual(OFFERED)
+    // the search waits: under a finger it would bring up the keyboard over the list
+    expect(document.activeElement).not.toBe(search())
     // the rest of the page is under it: what went wrong is said in here as well
     expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(tr.columns_not_saved)
     click(button(tr.columns_done))
     expect(all('dialog')).toEqual([])
+    click(cellAt(2, 4))
+    press('g', { ctrlKey: true })
+    expect(document.activeElement).toBe(search())
+    typeIn(search(), 'boy')
+    press('Enter')
+    expect(all('dialog')).toEqual([])
+    expect(focusIn()).toBe('A2 · Boy')
   })
 })
 

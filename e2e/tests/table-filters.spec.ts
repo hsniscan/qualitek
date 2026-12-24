@@ -37,8 +37,8 @@ const expectNumber = (page: Page, row: number, no: string): Promise<void> =>
 const count = (page: Page, n: number): Promise<void> =>
   expect(page.locator('main .grid-count')).toHaveText(`${String(n)} kayıt`)
 const search = (page: Page): Locator => page.getByRole('textbox', { name: 'Numarayla ara' })
-/** The filters these tests press stand in the row; with less room they go behind "Diğer süzgeçler". */
-const WIDE = { viewport: { width: 1640, height: 900 } }
+/** All the filters of the weld log stand in the row here (the owner of the project, 24 December 2026). */
+const DESK = { viewport: { width: 1440, height: 900 } }
 const heading = (page: Page, name: string): Locator =>
   page.getByRole('columnheader', { name, exact: true })
 
@@ -46,8 +46,8 @@ test('what is asked of the weld log holds at once, stays with the page, and is n
   visitor,
   installation,
 }) => {
-  const owner = await visitor(WIDE)
-  const guest = await visitor(WIDE)
+  const owner = await visitor(DESK)
+  const guest = await visitor(DESK)
   const [ada, can, eda] = [person('Ada Örnek'), person('Can Deneme'), person('Eda Sonraki')]
   await register(owner, ada)
   await register(guest, can)
@@ -75,6 +75,11 @@ test('what is asked of the weld log holds at once, stays with the page, and is n
   await page.goto(path)
   await expectPage(page, 'Weld log')
   await count(page, 230)
+  for (const name of ['Hazır süzgeçler', 'Firma', 'Area', 'Weld date', 'Diğer süzgeçler']) {
+    const words = button(page, name).locator('.filter-button-text')
+    await expect(words, name).toBeVisible()
+    expect(await words.evaluate((one) => one.scrollWidth <= one.clientWidth), name).toBe(true)
+  }
 
   await test.step('by a company, with the ready filter and by a part of the number', async () => {
     await button(page, 'Firma').click()
@@ -100,7 +105,7 @@ test('what is asked of the weld log holds at once, stays with the page, and is n
 
   await test.step('in the order of a heading, with the mouse and with the keyboard', async () => {
     // Far to the right: drawn only once it is come to.
-    await button(page, 'Sütuna git').click()
+    await button(page, 'Sütunlar').click()
     await page.keyboard.type('weld date')
     await page.keyboard.press('Enter')
     await heading(page, 'Weld date').click()
@@ -202,7 +207,7 @@ test('what is typed is left to whoever types it, and what cannot be read is said
 }) => {
   test.setTimeout(90_000)
   const LONG = 'Uydurma Çelik Konstrüksiyon ve Boru Montaj Taahhüt Anonim Şirketi'
-  const owner = await visitor(WIDE)
+  const owner = await visitor(DESK)
   const { page } = owner
   await register(owner, person('Ece Deneme'))
   const project = await openProject(owner, { account: 'Uydurma Montaj', project: 'İkinci Saha' })
@@ -278,11 +283,15 @@ test('what is typed is left to whoever types it, and what cannot be read is said
     const expectHeights = async (heights: Readonly<Record<number, number>>): Promise<void> => {
       for (const [width, height] of Object.entries(heights)) {
         await page.setViewportSize({ width: Number(width), height: 900 })
+        // The bar is drawn once in the new width before it is measured: that height is nobody's.
+        await page.evaluate(async () => {
+          for (let n = 0; n < 5; n += 1) await new Promise((drawn) => requestAnimationFrame(drawn))
+        })
         const now = async (): Promise<unknown> => (await tools.boundingBox())?.height
         await expect.poll(now, width).toBe(height)
       }
     }
-    await expectHeights({ 1440: 40, 1280: 40, 1024: 88, 900: 88, 800: 40, 701: 88, 360: 88 })
+    await expectHeights({ 1440: 40, 1280: 40, 1024: 40, 900: 88, 800: 40, 701: 40, 360: 88 })
     await page.setViewportSize({ width: 1440, height: 900 })
     await button(page, 'Firma').click()
     await page.getByRole('checkbox', { name: LONG }).check()

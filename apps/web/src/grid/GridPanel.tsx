@@ -12,7 +12,6 @@ import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { useTabReturn } from '../ui/use-tab-return.ts'
 import type { CellContext } from './cell-value.ts'
-import { ColumnJump } from './ColumnJump.tsx'
 import {
   arrangedColumns,
   AS_DEFINED,
@@ -20,7 +19,7 @@ import {
   withGroup,
   type Arrangement,
 } from './columns/arrangement.ts'
-import { ColumnsPanel, UnsavedNote } from './columns/ColumnsPanel.tsx'
+import { ColumnsPanel, UnsavedNote, type ColumnsOpen } from './columns/ColumnsPanel.tsx'
 import type { SortChoice } from './filters/query.ts'
 import { Grid, type ColumnRequest, type GridNow } from './Grid.tsx'
 import { columnAside } from './keys.ts'
@@ -126,15 +125,15 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   }, [added, store])
 
   const [now, setNow] = useState<GridNow | null>(null)
-  const [jumping, setJumping] = useState(false)
+  const [columnsOpen, setColumnsOpen] = useState<ColumnsOpen>(null)
   const [request, setRequest] = useState<ColumnRequest | null>(null)
   const onJump = useCallback(() => {
-    setJumping(true)
+    setColumnsOpen('keys')
   }, [])
   const onChoose = (path: string): void => {
     const group = columns.find((column) => column.path === path)?.top?.id
     if (group !== undefined && folded.has(group)) onToggle(group)
-    setJumping(false)
+    setColumnsOpen(null)
     setRequest({ path })
   }
   /** Looks to the side without moving the cell somebody stands on. */
@@ -152,15 +151,12 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         {tools}
         {/* One box: what it leaves is the room of the filters (filters/use-bar-room.ts). */}
         <div className="grid-ends">
-          <ColumnJump
-            {...{ context, columns, folded, onChoose }}
-            open={jumping}
-            onOpen={setJumping}
-          />
           <ColumnsPanel
-            {...{ context, arrangement, canBeDense, unsaved }}
+            {...{ context, arrangement, canBeDense, unsaved, folded, onChoose }}
             columns={view.columns}
             onArrange={arrange}
+            open={columnsOpen}
+            onOpen={setColumnsOpen}
           />
           {actions === undefined ? null : <div className="grid-actions">{actions}</div>}
         </div>

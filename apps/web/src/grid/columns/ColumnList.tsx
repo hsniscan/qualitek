@@ -1,11 +1,4 @@
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactElement,
-  type RefObject,
-} from 'react'
+import { useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { ChevronDownIcon, SortDownIcon, SortUpIcon } from '../../ui/icons.tsx'
 import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
@@ -17,6 +10,7 @@ import {
   type Arrangement,
   type ColumnBlock,
 } from './arrangement.ts'
+import { ColumnName, PART, ShownBox, walk, whereabouts } from './column-row.tsx'
 
 export interface ColumnListProps {
   readonly context: CellContext
@@ -24,21 +18,11 @@ export interface ColumnListProps {
   readonly columns: readonly GridColumn[]
   readonly arrangement: Arrangement
   readonly onArrange: (arrangement: Arrangement) => void
+  /** The groups that are folded over the table. */
+  readonly folded: ReadonlySet<string>
+  readonly onChoose: (path: string) => void
   /** Reads something out. */
   readonly onSay: (text: string) => void
-}
-
-/** The controls of a row: up and down lead to the same one of the next row, as in a table. */
-const PART = 'data-part'
-
-function walk(event: KeyboardEvent<HTMLElement>): void {
-  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-  const { target, currentTarget } = event
-  const part = target instanceof Element ? target.getAttribute(PART) : null
-  if (step === undefined || part === null) return
-  event.preventDefault()
-  const all = [...currentTarget.querySelectorAll<HTMLElement>(`[${PART}="${part}"]`)]
-  all[all.findIndex((one) => one === target) + step]?.focus()
 }
 
 /** After a move the focus is still on the button that made it; so is the row it is in, on screen. */
@@ -53,7 +37,7 @@ function useFocusInSight(listRef: RefObject<HTMLElement | null>, order: unknown)
 
 /** Every column that can be moved, in its place; those of a group under it, when it is opened. */
 export function ColumnList(props: ColumnListProps): ReactElement {
-  const { context, columns, arrangement, onArrange, onSay } = props
+  const { context, columns, arrangement, onArrange, folded, onChoose, onSay } = props
   const { t, locale } = context
   const listRef = useRef<HTMLUListElement>(null)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
@@ -90,24 +74,30 @@ export function ColumnList(props: ColumnListProps): ReactElement {
         const isGroup = inside.length > 1
         const isOpen = isGroup && unfolded.has(id)
         const name = nameOfBlock(block)
-        const shown = inside.filter(({ path }) => !hidden.has(path)).length
+        const seen = inside.filter(({ path }) => !hidden.has(path))
+        const shown = seen.length
+        // Said only where it is neither all nor nothing: the box says those.
+        const some =
+          shown === 0 || shown === inside.length
+            ? null
+            : t('columns_some', { n: shown, all: inside.length })
         const insideId = `columns-${id}`
         return (
           <li key={id}>
             <div className="columns-row">
               <ShownBox
-                label={name}
-                name={name}
-                // Said only where it is neither all nor nothing: the box says those.
-                detail={
-                  shown === 0 || shown === inside.length
-                    ? null
-                    : t('columns_some', { n: shown, all: inside.length })
-                }
+                name={some === null ? name : `${name} ${some}`}
                 state={shown === 0 ? false : shown === inside.length ? true : 'some'}
                 onChange={(isShown) => {
                   onShown(inside, isShown)
                 }}
+              />
+              <ColumnName
+                {...{ t, name, onChoose }}
+                label={name}
+                // To a group: to the first of it that is in the table.
+                path={seen[0]?.path ?? null}
+                detail={some ?? (shown === 0 ? t('columns_is_hidden') : null)}
               />
               {isGroup ? (
                 <button
@@ -143,13 +133,18 @@ export function ColumnList(props: ColumnListProps): ReactElement {
                 {inside.map((column, place) => (
                   <li key={column.path} className="columns-row">
                     <ShownBox
-                      label={labelText(column.label, locale, column.path)}
                       name={nameOf(column)}
-                      detail={null}
                       state={!hidden.has(column.path)}
                       onChange={(isShown) => {
                         onShown([column], isShown)
                       }}
+                    />
+                    <ColumnName
+                      {...{ t, onChoose }}
+                      label={labelText(column.label, locale, column.path)}
+                      name={nameOf(column)}
+                      path={hidden.has(column.path) ? null : column.path}
+                      detail={whereabouts(t, column, hidden, folded)}
                     />
                     <MoveButtons
                       {...{ context }}
@@ -168,39 +163,6 @@ export function ColumnList(props: ColumnListProps): ReactElement {
         )
       })}
     </ul>
-  )
-}
-
-interface ShownBoxProps {
-  /** Beside the box; under its group it needs no more. */
-  readonly label: string
-  /** Read out, where the group is not seen. */
-  readonly name: string
-  readonly detail: string | null
-  readonly state: boolean | 'some'
-  readonly onChange: (isShown: boolean) => void
-}
-
-function ShownBox({ label, name, detail, state, onChange }: ShownBoxProps): ReactElement {
-  const boxRef = useRef<HTMLInputElement>(null)
-  useLayoutEffect(() => {
-    if (boxRef.current !== null) boxRef.current.indeterminate = state === 'some'
-  }, [state])
-  return (
-    <label className="choice-option columns-name">
-      <input
-        ref={boxRef}
-        type="checkbox"
-        aria-label={detail === null ? name : `${name} ${detail}`}
-        checked={state === true}
-        {...{ [PART]: 'shown' }}
-        onChange={() => {
-          onChange(state !== true)
-        }}
-      />
-      <span>{label}</span>
-      {detail === null ? null : <span className="columns-some">{detail}</span>}
-    </label>
   )
 }
 

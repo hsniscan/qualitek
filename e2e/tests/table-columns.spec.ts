@@ -69,6 +69,28 @@ test('the columns somebody hides and moves are theirs, on every computer, and no
     await expect(columnCount(page)).toContainText('3 sütun gizli')
   })
 
+  await test.step('a press on a name leads to the column, and arranges nothing', async () => {
+    const hidden = panel(page).getByRole('button', { name: 'Shop / field: sütuna git' })
+    await expect(hidden).toHaveCount(0)
+    await button(panel(page), 'Weld type: sütuna git').click()
+    await expect(panel(page)).toHaveCount(0)
+    const aim = page.getByRole('columnheader', { name: 'Weld type', exact: true })
+    const at = await aim.getAttribute('aria-colindex')
+    await expect(table(page).locator(':focus')).toHaveAttribute('aria-colindex', at ?? '')
+    await expect(columnCount(page)).toContainText('3 sütun gizli')
+
+    // On a small screen the panel lies over the table, and gives the focus back to it as well.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.keyboard.press('Control+g')
+    await expect(page.getByRole('textbox', { name: 'Sütun ara' })).toBeFocused()
+    await page.keyboard.type('diameter')
+    await page.keyboard.press('Enter')
+    await expect(panel(page)).toHaveCount(0)
+    await expect(table(page).locator(':focus')).toBeInViewport()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await button(page, 'Sütunlar').click()
+  })
+
   await test.step('with the keyboard a column goes to the front, and the focus goes with it', async () => {
     const up = move(page, 'Weld type', 'yukarı')
     await up.focus()

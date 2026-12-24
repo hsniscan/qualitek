@@ -5,7 +5,13 @@
   width: min(420px, calc(100vw - 2 * var(--space-4)));
 }
 
-.columns-fixed {
+.columns-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.columns-note {
   margin: 0;
   color: var(--color-text-2);
   font-size: var(--text-sm);
@@ -19,7 +25,7 @@
 }
 
 .grid-columns .filter-box .columns-list {
-  max-height: clamp(132px, calc(100dvh - 380px), 500px);
+  max-height: clamp(132px, calc(100dvh - 460px), 500px);
   overflow-y: auto;
 }
 
@@ -34,14 +40,55 @@
   background: var(--color-subtle);
 }
 
+.columns-row.is-next {
+  background: var(--color-selected);
+}
+
+.columns-box {
+  flex: none;
+  justify-content: center;
+  width: 32px;
+}
+
 .columns-name {
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
   min-width: 0;
+  min-height: var(--control-height);
   padding: var(--space-1);
   overflow-wrap: anywhere;
 }
 
-.columns-some {
+/* As a link: pressed, it leads there. A name that leads nowhere has the colour of the text. */
+.columns-go {
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.columns-go:hover {
+  background: var(--color-accent-subtle);
+}
+
+.columns-go:focus-visible {
+  outline-offset: -2px;
+}
+
+.columns-enter {
+  flex: none;
+  padding-right: var(--space-2);
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.columns-detail {
   color: var(--color-text-2);
   font-size: var(--text-xs);
 }
@@ -118,8 +165,16 @@
 }
 
 /* ---- The whole of a small screen, and wherever a finger does the pressing ---- */
-.filter-panel .columns-fixed {
-  padding: var(--space-3) var(--space-4) var(--space-2);
+.filter-panel .columns-search {
+  margin: var(--space-3) var(--space-4) 0;
+}
+
+.filter-panel .columns-note {
+  padding: 0 var(--space-4);
+}
+
+.filter-panel .columns-box {
+  width: 44px;
 }
 
 .filter-panel .columns-list {
@@ -137,6 +192,10 @@
 }
 
 @media (pointer: coarse) {
+  .columns-box {
+    width: 44px;
+  }
+
   .columns-button {
     width: 44px;
     height: 44px;
@@ -147,5 +206,13 @@
 @media (width < 700px), (pointer: coarse) and (height < 500px) {
   .grid-paste {
     display: none;
+  }
+}
+
+/* System colours replace backgrounds: the edge says which one Enter leads to. */
+@media (forced-colors: active) {
+  .columns-row.is-next {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

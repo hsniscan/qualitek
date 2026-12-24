@@ -22,6 +22,7 @@ import {
   scrollBy,
   setupGrid,
   text,
+  typeIn,
 } from './test-support.tsx'
 
 setupGrid()
@@ -432,52 +433,28 @@ describe('the upper headings', () => {
 })
 
 describe('the way to a column', () => {
-  const field = (): HTMLInputElement => query('.grid-jump input') as HTMLInputElement
-  const type = (value: string): void => {
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
-        field(),
-        value,
-      )
-      field().dispatchEvent(new Event('input', { bubbles: true }))
-    })
-  }
+  const field = (): HTMLInputElement => query('.columns-search input') as HTMLInputElement
 
   it('is typed: Ctrl+G, a few letters, Enter; the row stays', async () => {
     await openGrid({ room: { width: 700 } })
     click(cellAt(7, 3))
     expect(press('g', { ctrlKey: true }).defaultPrevented).toBe(true)
     expect(document.activeElement).toBe(field())
-    type('ust 2')
+    typeIn(field(), 'ust 2')
     press('Enter')
     expect(focusIn()).toBe('A7 · Üst, 2. bakıcı')
-    expect(all('.grid-jump .popover')).toHaveLength(0)
+    expect(all('[role="dialog"]')).toHaveLength(0)
     expect(query('.grid-scroller').scrollLeft).toBeGreaterThan(0)
   })
 
   it('opens the group of a column that is folded away', async () => {
     await openGrid()
-    click(query('.grid-jump button'))
-    type('sulama tarih')
-    // "Tarih" alone stands under more than one heading, and the heading scrolls out of sight.
-    expect(text('.grid-jump-item[aria-selected="true"]')).toBe('Sulama, Tarihkapalı grupta')
+    click(query('.grid-columns button'))
+    typeIn(field(), 'sulama tarih')
+    // "Tarih" alone stands under more than one heading.
+    expect(text('.is-next .columns-name')).toBe('Sulama, Tarihkapalı grupta')
     press('Enter')
     expect(focusIn()).toBe('A0 · Sulama, Tarih')
-  })
-
-  it('is walked with the arrows, and left with Escape to where one was', async () => {
-    await openGrid()
-    click(query('.grid-jump button'))
-    type('sonuc')
-    press('ArrowDown')
-    press('ArrowDown')
-    const chosen = query('.grid-jump-item[aria-selected="true"]')
-    expect(chosen.id).toBe(field().getAttribute('aria-activedescendant'))
-    expect(chosen.closest('[role="group"]')?.getAttribute('aria-label')).toBe('Sulama')
-    type('hiç yok')
-    expect(text('.popover-note')).toBe('Bu adla sütun yok.')
-    press('Escape')
-    expect(document.activeElement).toBe(query('.grid-jump button'))
   })
 })
 
@@ -537,7 +514,7 @@ it('speaks English', async () => {
   await openGrid({ locale: 'en', view: TREES })
   expect(text('.grid-count')).toBe('1,000 records')
   expect(query('[role="grid"]').getAttribute('aria-label')).toBe('Tree list')
-  expect(text('.grid-jump button')).toBe('Go to column')
+  expect(text('.grid-columns button')).toBe('Columns')
   expect(text('.grid-aside span')).toMatch(/^4–\d+ of 18 columns$/)
   click(cellAt(0, 5))
   expect(text('.grid-active')).toBe('Boy: empty')

@@ -51,7 +51,7 @@ export interface FilterBarParts {
 }
 
 /** The width of the search box with the space after it (grid-filters.css). */
-const SEARCH_WIDTH = 236
+const SEARCH_WIDTH = 224
 const CLEAR_WIDTH = 170
 
 /** An order is no filter: it stays. */

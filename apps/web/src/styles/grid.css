@@ -45,6 +45,12 @@
   width: auto;
 }
 
+/* As narrow as the filters beside them, which get what is left. */
+.grid-columns > .button-secondary,
+.grid-actions > .button-secondary {
+  padding: 0 var(--space-3);
+}
+
 .grid-frame {
   position: relative;
   /* What lies over what in here is no matter of the lists that open over the table. */
@@ -531,32 +537,6 @@
   height: 18px;
 }
 
-.grid-jump {
-  position: relative;
-}
-
-.grid-jump .popover {
-  right: 0;
-  left: auto;
-  width: min(340px, calc(100vw - 2 * var(--space-4)));
-}
-
-/* As strong as the rule for every list that ends its box (popover.css), and after it. */
-.grid-jump .popover .popover-list:last-child {
-  max-height: clamp(132px, calc(100dvh - 330px), 420px);
-  min-height: 0;
-  margin-top: var(--space-2);
-}
-
-.grid-jump-item {
-  cursor: pointer;
-}
-
-.grid-jump-item[aria-selected='true'] {
-  background: var(--color-selected);
-  color: var(--color-accent);
-}
-
 /* Belongs to what is under it, as the filters do. */
 .module-title:has(+ :is(.grid-panel, .table-note)) {
   margin-bottom: var(--space-3);
@@ -592,8 +572,7 @@
     border-right-color: CanvasText;
   }
 
-  .grid-cell[tabindex='0'],
-  .grid-jump-item[aria-selected='true'] {
+  .grid-cell[tabindex='0'] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

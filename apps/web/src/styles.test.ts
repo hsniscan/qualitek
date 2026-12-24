@@ -592,9 +592,4 @@ describe('settings of the person', () => {
   it('puts a message over the rows on a ground of its own', () => {
     expect(values('.grid-message', 'background')).toEqual(['var(--color-surface)'])
   })
-
-  it('no rule for lists that open is stronger than the height of the list of columns', () => {
-    const own = values('.grid-jump .popover .popover-list:last-child', 'max-height')
-    expect(own).toEqual([expect.stringContaining('420px')])
-  })
 })

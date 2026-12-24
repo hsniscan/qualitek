@@ -38,7 +38,7 @@ describe('the look of the row', () => {
   })
 
   it('gives way to stay one row with one long name', () => {
-    // What "Sütuna git" and "Sütunlar" leave the filters in a window of 1440, 1280 and 800 pixels.
+    // What two buttons at the end leave the filters in a window of 1440, 1280 and 800 pixels.
     expect([888, 728, 540].map((width) => at(width))).toEqual(['tight', 'tight', 'tight'])
   })
 

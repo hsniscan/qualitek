@@ -1,5 +1,5 @@
 /* The search and the filters over a record table (grid/filters/; decision 0021, section 3). The row
-   itself, with "Sütuna git" at its end, is in grid.css. */
+   itself, with "Sütunlar" at its end, is in grid.css. */
 
 .grid-filters {
   display: flex;
@@ -11,7 +11,7 @@
 
 .filter-search {
   flex: none;
-  width: 228px;
+  width: 216px;
 }
 
 /* A box of its own only in a row of its own. */
@@ -83,7 +83,7 @@
 }
 
 .is-tight > .filter-search {
-  flex: 0 1 228px;
+  flex: 0 1 216px;
   min-width: 132px;
 }
 
@@ -112,7 +112,7 @@
 
 .is-split > .filter-search {
   flex: 1 1 132px;
-  max-width: 228px;
+  max-width: 216px;
 }
 
 .is-split > .filter-row {
@@ -323,14 +323,12 @@
     display: contents;
   }
 
-  .grid-jump {
+  .grid-columns {
     margin-left: auto;
   }
 
-  /* The three have one line, also with the number of filters that are set. */
-  .grid-tools > .is-small > .button-secondary,
-  .grid-jump > .button-secondary,
-  .grid-columns > .button-secondary {
+  /* It has one line with "Sütunlar", also with the number of filters that are set. */
+  .grid-tools > .is-small > .button-secondary {
     padding: 0 var(--space-3);
   }
 }
