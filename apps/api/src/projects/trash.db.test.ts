@@ -159,6 +159,7 @@ interface Sample {
 /** By the route's path after the project. A new one with a `:name` in it is added here. */
 const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/views/:viewId': () => '/views/weld_log_grid',
+  '/views/:viewId/arrangement': () => '/views/weld_log_grid/arrangement',
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/query': () => '/records/weld/query',
   '/records/:type/count': () => '/records/weld/count',
@@ -200,12 +201,16 @@ describe('every route inside a deleted project', () => {
       .map(({ method, path }) => ({ method, path: path.slice(PROJECT_ROUTE_PREFIX.length) }))
     const unique = [...new Map(routes.map((r) => [`${r.method} ${r.path}`, r])).values()]
     const writing = unique.filter(({ method }) => method !== 'GET').map(({ path }) => path)
-    // The bodies that open a record name the person who sends them.
+    // These bodies name the person who sends them.
     const opening = { requestId: randomUUID(), person: place.user.id }
     const newRecord = { id: randomUUID(), values: { weld_no: 'W02' } }
     const openingBodies = {
       '/records/:type/create': { ...opening, ...newRecord },
       '/records/:type/batch': { ...opening, items: [{ op: 'create', ...newRecord }] },
+      '/views/:viewId/arrangement': {
+        person: place.user.id,
+        arrangement: { hidden: [], order: [], open: [], dense: true },
+      },
     }
     expect(writing.toSorted()).toEqual(
       Object.keys({ ...PROJECT_BODIES, ...ASKING_BODIES, ...openingBodies }).toSorted(),

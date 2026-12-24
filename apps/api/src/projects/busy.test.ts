@@ -20,7 +20,7 @@ import {
   WRITES,
 } from '../test-support/people.ts'
 import { PROJECT_BODIES } from '../test-support/project-bodies.ts'
-import { SAMPLE_TYPE } from '../test-support/sample-definition.ts'
+import { SAMPLE_TYPE, SAMPLE_VIEW } from '../test-support/sample-definition.ts'
 import { ChangesBusyError, type ChangeOf, type ChangeSlots } from './change-slots.ts'
 import { projectRoute, registeredRoute, replyOk } from './project-route.ts'
 
@@ -60,6 +60,7 @@ const LOCKING: Readonly<Record<string, Row>> = {
 const OTHERS = [
   '/api/projects/:projectId/records/:type/create',
   '/api/projects/:projectId/records/:type/batch',
+  '/api/projects/:projectId/views/:viewId/arrangement',
   '/api/auth/register',
   '/api/auth/login',
   '/api/auth/logout',
@@ -140,6 +141,27 @@ describe('a slot for a change', () => {
     )
     expect((await f.send('/test/records', { body: {} })).status).toBe(201)
     expect(f.scopes).toEqual([expect.objectContaining({ mode: 'write', projectLock: 'share' })])
+    expect(asked).toEqual([])
+  })
+
+  it('nor does what a person arranges on their own screen: it does not wait for the project', async () => {
+    const { asked, changes } = refusing()
+    const f = gateFixture(
+      (app, deps) => {
+        projectRoute(app, deps, {
+          method: 'post',
+          path: '/test/own',
+          mode: 'write',
+          access: { kind: 'view', view: () => SAMPLE_VIEW },
+          validate: () => ({ ok: true, value: undefined }),
+          handler: () => Promise.resolve(replyOk(null)),
+        })
+      },
+      { changes },
+    )
+    expect((await f.send('/test/own', { body: {} })).status).toBe(200)
+    expect(f.scopes).toHaveLength(1)
+    expect(f.scopes[0]).not.toHaveProperty('projectLock')
     expect(asked).toEqual([])
   })
 })

@@ -239,7 +239,9 @@ describe('table classes of the revert guard, against the catalog (decision 0012 
     const user = await newUserWithSession(app)
     const accountId = await newAccount(app, user)
     const projectId = await newProject(app, user, accountId)
-    const queried = Object.entries(INSTALL_CLASSES).filter(([, c]) => c.kind !== 'dependent')
+    const queried = Object.entries(INSTALL_CLASSES).filter(([, { kind }]) =>
+      ['root', 'written'].includes(kind),
+    )
     expect(queried).toHaveLength(8)
     await inSession(app, { accountId, projectId }, async () => {
       // With sequential scans discouraged the planner takes one only when no index fits. Real

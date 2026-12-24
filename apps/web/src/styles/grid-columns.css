@@ -1,0 +1,144 @@
+/* "Sütunlar" (grid/columns/; decision 0021, section 2): a box under its button, on a small screen the
+   panel of the whole window (grid-filters.css). */
+
+.grid-columns .filter-box {
+  width: min(420px, calc(100vw - 2 * var(--space-4)));
+}
+
+.columns-fixed {
+  margin: 0;
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.columns-list,
+.columns-inside {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grid-columns .filter-box .columns-list {
+  max-height: clamp(132px, calc(100dvh - 380px), 500px);
+  overflow-y: auto;
+}
+
+.columns-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: var(--radius-tag);
+}
+
+.columns-row:hover {
+  background: var(--color-subtle);
+}
+
+.columns-name {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.columns-some {
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.columns-list .columns-inside {
+  padding-left: var(--space-6);
+}
+
+.columns-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.columns-button:hover {
+  background: var(--color-accent-subtle);
+}
+
+.columns-button[aria-disabled='true'] {
+  background: transparent;
+  color: var(--color-text-2);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.columns-button:focus-visible {
+  outline-offset: -2px;
+}
+
+.columns-button .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.columns-fold {
+  color: var(--color-text-2);
+}
+
+.columns-fold[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+
+.columns-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  padding-top: var(--space-2);
+  border-top: var(--line);
+}
+
+.columns-unsaved {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  margin-bottom: var(--space-3);
+  color: var(--color-error);
+}
+
+.columns-unsaved p {
+  margin: 0;
+}
+
+/* ---- The whole of a small screen, and wherever a finger does the pressing ---- */
+.filter-panel .columns-fixed {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.filter-panel .columns-list {
+  padding: 0 var(--space-2) var(--space-4);
+}
+
+.filter-panel .columns-unsaved {
+  flex: 1 0 100%;
+  margin-bottom: 0;
+}
+
+.filter-panel .columns-button {
+  width: 44px;
+  height: 44px;
+}
+
+@media (pointer: coarse) {
+  .columns-button {
+    width: 44px;
+    height: 44px;
+  }
+}

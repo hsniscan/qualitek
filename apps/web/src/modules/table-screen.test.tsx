@@ -1,5 +1,6 @@
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
 import { messages, type Locale } from '../messages.ts'
 import { at, go, openShell, PROJECT, withMenu } from '../shell/test-support.ts'
@@ -59,6 +60,7 @@ const view = (more: object = {}): object => ({
     label: named('Asansör listesi'),
   },
   ...{ edit: 'none', lists: {}, filters: [], saved: [], waits: null, form: null },
+  arrangement: AS_DEFINED,
   sort: [{ path: 'lift_no' }, { path: 'floor', desc: true }],
   columns: [column('lift_no', 'Asansör no', { frozen: true }), column('floor', 'Kat')],
   ...more,

@@ -237,8 +237,11 @@ describe('what each path holds', () => {
   })
 
   it('every function of the application role that can lock has its path', async () => {
-    // These write, but no account or project row is locked by them.
-    const others = ['app_account_create', 'app_invitation_preview']
+    // These write, but lock no account or project row, unless as every row that names its project does:
+    // that keeps nobody waiting (view-preference.test.ts).
+    const others = [
+      ...['app_account_create', 'app_invitation_preview', 'app_view_preference_write'],
+    ]
     const r = await owner.query<{ name: string }>(
       `select p.proname as name from pg_proc p
         where p.pronamespace = 'public'::regnamespace and p.proname like 'app\\_%'

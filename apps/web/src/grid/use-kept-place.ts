@@ -44,6 +44,17 @@ export function useKeptPlace(options: KeptPlaceOptions): void {
     element.scrollLeft = start.left
   }, [scrollerRef, total, counted, stale, rowHeight])
 
+  // Rows of another height: the first one in sight stays it. By where the table was scrolled to before
+  // they were drawn, for one that has become shorter does not hold that place any more.
+  const scrolled = useRef(0)
+  const drawnWith = useRef(rowHeight)
+  useLayoutEffect(() => {
+    const [before, element] = [drawnWith.current, scrollerRef.current]
+    drawnWith.current = rowHeight
+    if (before === rowHeight || element === null) return
+    element.scrollTop = Math.round((scrolled.current * rowHeight) / before)
+  }, [scrollerRef, rowHeight])
+
   const latest = useRef({ rowHeight, total, onPlace })
   useEffect(() => {
     latest.current = { rowHeight, total, onPlace }
@@ -64,6 +75,7 @@ export function useKeptPlace(options: KeptPlaceOptions): void {
     }
     const onScroll = (): void => {
       waiting.current = null
+      scrolled.current = element.scrollTop
       if (timer !== null) window.clearTimeout(timer)
       timer = window.setTimeout(tell, REST_MS)
     }

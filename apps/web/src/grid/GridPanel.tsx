@@ -13,11 +13,19 @@ import { labelText } from '../ui/show.ts'
 import { useTabReturn } from '../ui/use-tab-return.ts'
 import type { CellContext } from './cell-value.ts'
 import { ColumnJump } from './ColumnJump.tsx'
+import {
+  arrangedColumns,
+  AS_DEFINED,
+  hiddenColumns,
+  withGroup,
+  type Arrangement,
+} from './columns/arrangement.ts'
+import { ColumnsPanel } from './columns/ColumnsPanel.tsx'
 import type { SortChoice } from './filters/query.ts'
 import { Grid, type ColumnRequest, type GridNow } from './Grid.tsx'
 import { columnAside } from './keys.ts'
 import { LaterNote } from './LaterNote.tsx'
-import { layoutOf } from './layout.ts'
+import { foldedGroups, layoutOf } from './layout.ts'
 import { createRowStore } from './row-store.ts'
 import { StatusRow } from './StatusRow.tsx'
 import type { GridView, RowSource } from './types.ts'
@@ -50,36 +58,61 @@ export interface GridPanelProps {
   /** Where to begin; read once. */
   readonly place?: GridPlace
   readonly onPlace?: (place: GridPlace) => void
+  /** How this person has arranged the table; read once. */
+  readonly arrangement?: Arrangement
+  /** Told of every change of it, to keep it. */
+  readonly onArrange?: (arrangement: Arrangement) => void
+  /** Tries again to keep the last change; null: it was kept. */
+  readonly onKeepAgain?: (() => void) | null
 }
-
-const NOTHING: ReadonlySet<string> = new Set()
 
 /** A record table with what stands around it: the way to a column over it, where one is under it. */
 export function GridPanel(props: GridPanelProps): ReactElement {
   const { t, locale, view, source, tools, actions, start, added = 0, about = null } = props
-  const { sort = null, onSort, onClear = null, place, onPlace } = props
-  const { columns, lists } = view
+  const { sort = null, onSort, onClear = null, place, onPlace, onArrange, onKeepAgain } = props
+  const { lists } = view
   const context = useMemo<CellContext>(() => ({ t, locale, lists }), [t, locale, lists])
   const scrollerRef = useRef<HTMLDivElement>(null)
   const room = useRoom(scrollerRef)
 
-  const [open, setOpen] = useState(NOTHING)
-  const layout = useMemo(() => layoutOf(columns, open, room.width), [columns, open, room.width])
-  const rowHeight = useRowHeight(layout.merged)
-  const onToggle = useCallback((group: string) => {
-    setOpen((last) =>
-      last.has(group) ? new Set([...last].filter((id) => id !== group)) : new Set([...last, group]),
-    )
-  }, [])
-  const folded = useMemo(
-    () =>
-      new Set(
-        columns.flatMap(({ top, summary }) =>
-          summary === false && top !== undefined && !open.has(top.id) ? [top.id] : [],
-        ),
-      ),
-    [columns, open],
+  const [arrangement, setArrangement] = useState(props.arrangement ?? AS_DEFINED)
+  const arrange = useCallback(
+    (next: Arrangement): void => {
+      setArrangement(next)
+      onArrange?.(next)
+    },
+    [onArrange],
   )
+  const columns = useMemo(
+    () => arrangedColumns(view.columns, arrangement),
+    [view.columns, arrangement],
+  )
+  const open = useMemo(() => new Set(arrangement.open), [arrangement.open])
+  // Beside the number of columns there are: those a folded group keeps back are in neither.
+  const hidden = useMemo(() => {
+    const kept = foldedGroups(view.columns, open)
+    return hiddenColumns(view.columns, arrangement).filter(
+      ({ top, summary }) => summary !== false || !kept.has(top?.id ?? ''),
+    ).length
+  }, [view.columns, arrangement, open])
+  const folded = useMemo(() => foldedGroups(columns, open), [columns, open])
+  const layout = useMemo(() => layoutOf(columns, open, room.width), [columns, open, room.width])
+  const { rowHeight, canBeDense } = useRowHeight(layout.merged, arrangement.dense)
+  const onToggle = useCallback(
+    (group: string) => {
+      arrange(withGroup(arrangement, group))
+    },
+    [arrange, arrangement],
+  )
+  const unsaved =
+    onKeepAgain == null ? null : (
+      <div role="alert" className="columns-unsaved">
+        <p>{t('columns_not_saved')}</p>
+        <button type="button" className="button-quiet" onClick={onKeepAgain}>
+          {t('retry')}
+        </button>
+      </div>
+    )
 
   const [store, setStore] = useState(() => createRowStore(source))
   if (store.source !== source) setStore(createRowStore(source, store.seen()))
@@ -126,12 +159,19 @@ export function GridPanel(props: GridPanelProps): ReactElement {
           open={jumping}
           onOpen={setJumping}
         />
+        <ColumnsPanel
+          {...{ context, arrangement, canBeDense, unsaved }}
+          columns={view.columns}
+          onArrange={arrange}
+        />
         {actions === undefined ? null : <div className="grid-actions">{actions}</div>}
       </div>
+      {unsaved}
       <div className="grid-frame">
         <Grid
           name={labelText(view.label, locale, view.id)}
-          {...{ context, columns, layout, room, rowHeight, store, scrollerRef, request, onToggle }}
+          {...{ context, layout, room, rowHeight, store, scrollerRef, request, onToggle }}
+          columns={view.columns}
           {...{ sort, onSort }}
           onNow={setNow}
           onJump={onJump}
@@ -175,7 +215,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         ) : null}
       </div>
       <StatusRow
-        {...{ context, layout, seen, now, onAside }}
+        {...{ context, layout, seen, now, hidden, onAside }}
         onRetry={store.retry}
         onRefresh={store.refresh}
         canSort={onSort !== undefined}

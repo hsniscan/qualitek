@@ -200,6 +200,15 @@ export const FACTORIES: Readonly<Record<string, Factory>> = {
     old_value: null,
     new_value: { value: 1 },
   }),
+  // No created_by: a row is its own person's.
+  view_preference: (_c, t) => ({
+    id: randomUUID(),
+    account_id: t.accountId,
+    project_id: t.projectId,
+    user_id: t.userId,
+    view_id: unique('view'),
+    data: { dense: true },
+  }),
 }
 
 async function setSession(client: pg.ClientBase, t: Parents): Promise<void> {

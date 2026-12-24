@@ -15,6 +15,8 @@ export interface StatusRowProps {
   readonly layout: GridLayout
   readonly seen: RowsSeen
   readonly now: GridNow | null
+  /** How many columns there would be more, had this person hidden none. */
+  readonly hidden: number
   /** One screen to the side: what Alt and Page Up or Page Down do. */
   readonly onAside: (way: 1 | -1) => void
   readonly onRetry: () => void
@@ -71,7 +73,7 @@ function activeText(
 
 /** Under the table: how many there are, where one stands, and which columns are in sight. */
 export function StatusRow(props: StatusRowProps): ReactElement {
-  const { context, layout, seen, now, onAside, onRetry, onRefresh } = props
+  const { context, layout, seen, now, hidden, onAside, onRetry, onRefresh } = props
   const { t } = context
   const { columns, frozenCount } = layout
   const [from, end] = now?.columns ?? [frozenCount, frozenCount]
@@ -117,6 +119,9 @@ export function StatusRow(props: StatusRowProps): ReactElement {
         {column === undefined ? null : activeText(props, column).join(t('list_separator'))}
       </p>
       <div className="grid-aside">
+        {hidden === 0 ? null : (
+          <span className="grid-hidden">{t('columns_hidden', { n: hidden })}</span>
+        )}
         {step(-1, from <= frozenCount)}
         <span>{t('grid_columns_in_sight', { first: from + 1, last: end, n: columns.length })}</span>
         {step(1, end >= columns.length)}

@@ -20,7 +20,10 @@ let tables: readonly string[]
 /** Columns no table lets the application role update. */
 const COMMON_IMMUTABLE = ['id', 'account_id', 'project_id', 'created_at', 'created_by']
 /** Tables the application role cannot touch at all; it reaches them only through functions. */
-const NO_ACCESS = ['account', 'app_user', 'app_session', 'auth_throttle', 'account_member_event']
+const NO_ACCESS = [
+  ...['account', 'app_user', 'app_session', 'auth_throttle', 'account_member_event'],
+  'view_preference',
+]
 /**
  * Tables whose rows only the SECURITY DEFINER functions create (decision 0011 §1, §5; from 0013 on
  * parties and invitations too, decision 0013 §9): no INSERT for the application role.
@@ -106,6 +109,7 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   ],
   state_history: [],
   record_change: [],
+  view_preference: [],
 }
 
 beforeAll(async () => {

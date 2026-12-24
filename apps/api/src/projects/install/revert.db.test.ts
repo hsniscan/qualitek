@@ -476,7 +476,7 @@ describe('INSTALL_TABLE_CLASSES', () => {
     expect(problems).toEqual([])
   })
 
-  it('every root and written table is asked, except the memberships the database checks itself', () => {
+  it('every other table is asked, except the memberships the database checks itself and what is personal', () => {
     const asked = stopQueries(randomUUID()).map((q) => q.table)
     expect(asked).toEqual([
       'record',
@@ -490,6 +490,6 @@ describe('INSTALL_TABLE_CLASSES', () => {
     const notAsked = Object.entries(INSTALL_TABLE_CLASSES)
       .filter(([table, own]) => own.kind !== 'dependent' && !asked.includes(table))
       .map(([table]) => table)
-    expect(notAsked).toEqual(['project_member'])
+    expect(notAsked).toEqual(['project_member', 'view_preference'])
   })
 })

@@ -56,6 +56,7 @@ import {
   refused,
 } from './helpers/people-members.ts'
 import { activate, definitionLock, roleRemoval } from './helpers/role-change.ts'
+import { preferenceRead, preferenceWrite } from './helpers/view-preference.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -146,6 +147,14 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_invitation_revoke: (p, s) => invitationRevoke(app, p.token, s.shared, s.invitation),
   app_project_invitations: (p, s) => projectInvitations(app, p.token, s.shared),
   app_invitation_accept: senderCounts,
+  app_view_preference_read: async (p, s) => [
+    await preferenceRead(app, p.token, s.shared),
+    await preferenceRead(app, p.token, s.other),
+  ],
+  app_view_preference_write: async (p, s) => [
+    await preferenceWrite(app, p.token, s.shared),
+    await preferenceWrite(app, p.token, s.other),
+  ],
 }
 
 /**
@@ -328,6 +337,8 @@ describe('an ended ownership counts in no function', () => {
       app_invitation_revoke: 'not_found',
       app_project_invitations: [],
       app_invitation_accept: 'outdated',
+      app_view_preference_read: [null, null],
+      app_view_preference_write: ['not_found', 'not_found'],
     })
     expect(after.guest).toMatchObject({
       app_project_create: 'not_found',
@@ -358,6 +369,8 @@ describe('an ended ownership counts in no function', () => {
       app_invitation_revoke: 'forbidden',
       app_project_invitations: [],
       app_invitation_accept: 'outdated',
+      app_view_preference_read: [{}, null],
+      app_view_preference_write: ['saved', 'not_found'],
     })
     expect(after.boss).toMatchObject({
       app_project_create: 'created',

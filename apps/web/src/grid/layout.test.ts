@@ -5,6 +5,7 @@ import {
   columnWidth,
   drawableRows,
   HEAD_HEIGHT,
+  foldedGroups,
   layoutOf,
   rowsInSight,
   scrollTo,
@@ -214,5 +215,17 @@ describe('bringing a cell into sight', () => {
   it('leaves the rows where they are for a heading', () => {
     expect(at(-1, 'last').top).toBe(1_000)
     expect(at(-1, 'last').left).toBeGreaterThan(200)
+  })
+})
+
+describe('a group that opens folded and has none of its main columns left', () => {
+  // As when somebody has hidden them (columns/arrangement.ts).
+  const left = TREE_COLUMNS.filter(({ path }) => !['prune.share', 'prune.result'].includes(path))
+
+  it('shows the others: folded, nothing would be left to open it by', () => {
+    const layout = layoutOf(left, NONE, WIDE)
+    expect(names(layout)).toContain('prune.day')
+    expect(layout.bands.find(({ id }) => id === 'care.prune')?.open).toBeNull()
+    expect([...foldedGroups(left, NONE)]).toEqual(['care.water'])
   })
 })

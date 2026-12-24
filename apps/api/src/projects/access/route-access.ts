@@ -50,7 +50,8 @@ export interface RecordsAccess {
 
 /**
  * One table of the person's own menu; `view` finds its id in the address. One that is not offered
- * answers like one that does not exist (decision 0021 §4).
+ * answers like one that does not exist (decision 0021 §4). Its handler can write nothing but the
+ * person's own arrangement of it (ViewWork).
  */
 export interface ViewAccess<P> {
   readonly kind: 'view'
@@ -132,7 +133,6 @@ export function checkAccess(access: RouteAccess | undefined, mode: ScopeMode): v
       return
     case 'view':
       if (typeof access.view !== 'function') refuse('a view route says how its view is found')
-      if (writes) refuse('a view route only reads')
       return
     case 'account_owner':
     case 'roles':
@@ -153,7 +153,8 @@ export const locksProject = (access: RouteAccess, mode: ScopeMode): boolean =>
 
 /**
  * Every other writing route: its functions wait for the project in the database, so it may use only
- * the connections set aside for changes (change-slots.ts, decision 0018 §3).
+ * the connections set aside for changes (change-slots.ts, decision 0018 §3). Not that of a view: what
+ * a person arranges on their own screen waits for nobody.
  */
 export const locksForItself = (access: RouteAccess, mode: ScopeMode): boolean =>
-  !isRecordKind(access.kind) && mode !== 'read'
+  !isRecordKind(access.kind) && access.kind !== 'view' && mode !== 'read'

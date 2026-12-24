@@ -1,8 +1,8 @@
 // The database side of the revert guard (decision 0012 §5, step 4). Undoing an installation is
-// refused while the project holds data. Every project table is in one of three classes: a root
+// refused while the project holds data. Every project table is in one of four classes: a root
 // whose single row blocks the revert, a table that cannot hold a row without a parent row of the
-// same project (never queried: when its parent is empty, so is it), or a table the installation
-// itself writes. The API keeps the classes with their conditions in INSTALL_TABLE_CLASSES (3c-3)
+// same project (never queried: when its parent is empty, so is it), a table the installation
+// itself writes, or one whose rows are no data of the project and block nothing (never queried). The API keeps the classes with their conditions in INSTALL_TABLE_CLASSES (3c-3)
 // and builds its queries from it; this list is what the migrations promise about them, checked
 // against the catalog: the foreign keys behind "dependent" and the indexes behind the queries.
 import type pg from 'pg'
@@ -11,6 +11,7 @@ import { listProjectTables } from './catalog.ts'
 export type InstallClass =
   | { readonly kind: 'root' }
   | { readonly kind: 'written' }
+  | { readonly kind: 'personal' }
   | { readonly kind: 'dependent'; readonly parent: string }
 
 const root: InstallClass = { kind: 'root' }
@@ -34,6 +35,7 @@ export const INSTALL_CLASSES: Readonly<Record<string, InstallClass>> = {
   state_history: under('record'),
   record_change: under('record'),
   step_point: under('step_instance'),
+  view_preference: { kind: 'personal' },
 }
 
 /**
@@ -85,7 +87,7 @@ async function hasProjectIndex(client: pg.ClientBase, table: string): Promise<bo
 /**
  * One problem per broken promise: a project table without a class or a class without a table, a
  * dependent table whose foreign key does not bind it, a parent chain that does not end in a root,
- * and a queried table (root or written) without an index on project_id.
+ * and a table that is not dependent without an index on project_id.
  */
 export async function installClassProblems(
   client: pg.ClientBase,

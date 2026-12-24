@@ -16,7 +16,8 @@
 //   - `record` and `records`: one object with the permission and the record functions, which ask for
 //     it. No transaction and no session hash, so it can call nothing that locks the project more
 //     strongly than the scope did, and nothing that forgets to ask;
-//   - `view`: the table as this person has it, its grant and its stamp, and no transaction either.
+//   - `view`: the table as this person has it, its grant and its stamp, and no transaction either, but
+//     what reads and writes this person's own arrangement of it.
 // No handler gets the context, the pool or the unscoped Kysely instance.
 //
 // beforeScope makes only session-filtered store calls, in-memory counter checks and pure
@@ -44,6 +45,7 @@ import {
   locksForItself,
   locksProject,
   type FoundForRecords,
+  type FoundForView,
   type RouteAccess,
   type ScopedAccess,
 } from './access/route-access.ts'
@@ -70,6 +72,7 @@ import type {
   ScopeRunner,
   ViewRouteSpec,
 } from './route-spec.ts'
+import { arrangementStore } from './views/arrangement-sql.ts'
 
 export * from './project-reply.ts'
 export type * from './route-spec.ts'
@@ -143,7 +146,7 @@ const isRecordSpec = <F, I, B, P>(
 ): spec is RecordRouteSpec<F, I, B, P, RecordAction> | RecordsRouteSpec<F, I, B, P> =>
   isRecordKind(spec.access.kind)
 
-const isViewSpec = <F, I, B, P>(spec: AnySpec<F, I, B, P>): spec is ViewRouteSpec<P> =>
+const isViewSpec = <F, I, B, P>(spec: AnySpec<F, I, B, P>): spec is ViewRouteSpec<I, P> =>
   spec.access.kind === 'view'
 
 type Deps<F> = ProjectRouteDeps & Partial<RecordRouteDeps<F>>
@@ -219,7 +222,11 @@ async function work<F, I, B, P>(
   const asked = await askGate(spec.access, { tx, scope, tokenHash, input, params, writes, reader })
   if (!isOk(asked)) return asked.reply
   // As below: what was found follows from the kind of the access.
-  if (isViewSpec(spec)) return spec.handler({ ...asked.found, scope, params } as never)
+  if (isViewSpec(spec)) {
+    const found = asked.found as FoundForView
+    const whose = { tokenHash, projectId: scope.projectId, viewId: found.view.id }
+    return spec.handler({ ...found, scope, input, params, own: arrangementStore(tx, whose) })
+  }
   if (!isRecordSpec(spec)) {
     return spec.handler(tx, scope, input, before, { ...asked.found, params })
   }
@@ -275,10 +282,10 @@ export function projectRoute<F, I = undefined, B = undefined, P = undefined>(
   deps: RecordRouteDeps<F>,
   spec: RecordsRouteSpec<F, I, B, P> & NeedsParams<P>,
 ): void
-export function projectRoute<P>(
+export function projectRoute<I = undefined, P = undefined>(
   app: Hono<AuthEnv>,
   deps: ProjectRouteDeps,
-  spec: ViewRouteSpec<P> & NeedsParams<P>,
+  spec: ViewRouteSpec<I, P> & NeedsParams<P>,
 ): void
 export function projectRoute<F, I, B, P>(
   app: Hono<AuthEnv>,

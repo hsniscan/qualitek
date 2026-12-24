@@ -1,4 +1,5 @@
 import type { ErrorCode, FieldRule, FormField } from './api/contract.ts'
+import { columnsEn, columnsTr } from './messages-columns.ts'
 import { filtersEn, filtersTr } from './messages-filters.ts'
 import { gridEn, gridTr } from './messages-grid.ts'
 import { inviteEn, inviteTr } from './messages-invite.ts'
@@ -313,6 +314,7 @@ const tr = {
   ...projectTr,
   ...gridTr,
   ...filtersTr,
+  ...columnsTr,
 } as const
 
 export type MessageKey = keyof typeof tr
@@ -626,6 +628,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...projectEn,
   ...gridEn,
   ...filtersEn,
+  ...columnsEn,
 }
 
 export const messages: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { tr, en }

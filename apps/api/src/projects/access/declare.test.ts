@@ -94,11 +94,6 @@ describe('a declaration that cannot be', () => {
     ],
     ['no way to the view', { ...read, access: { kind: 'view' } }, 'how its view is found'],
     [
-      'a view, writing',
-      { ...write, access: { kind: 'view', view: () => 'sample_table' } },
-      'a view route only reads',
-    ],
-    [
       'create, reading',
       { ...read, access: { kind: 'record', action: 'create', type } },
       'reads with the action read',

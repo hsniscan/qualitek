@@ -125,6 +125,12 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_invitation_accept(p_token_hash bytea, p_invite_key bytea, p_ip_key bytea)':
     'Daveti kabul eder: oturumdaki kişinin adresi davetinkiyle aynıysa ve davet eden bugün de ' +
     'davet edebiliyorsa üyelik verir; işlem satırı yazar (karar 0013).',
+  'app_view_preference_read(p_token_hash bytea, p_project_id uuid, p_view_id text)':
+    'Oturumdaki kişinin bir tablo için kendi düzeni; başkasınınkini hiçbir argümanla vermez, ' +
+    'yazmaz (karar 0021).',
+  'app_view_preference_write(p_token_hash bytea, p_project_id uuid, p_view_id text, p_data jsonb)':
+    'Oturumdaki kişinin kendi düzenini yazar, son yazan kazanır: yalnız girebildiği projede; proje ' +
+    'satırını ve sırasını kilitlemez, işlem satırı yazmaz (karar 0021).',
   'app_project_lock_key(p_project_id uuid)':
     'Projenin sıra kilidinin anahtarı: kayıt yazan kapsam kilidi kendisi ister, anahtar tek yerde ' +
     'hesaplanır; SECURITY DEFINER değil, tablo okumaz, kilit almaz, proje var mı söylemez ' +

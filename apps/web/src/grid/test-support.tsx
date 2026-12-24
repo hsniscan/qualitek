@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { translator, type Locale } from '../messages.ts'
 import { fakeRows, TREES, type FakeRows, type FakeRowsOptions } from '../test/grid-fixtures.ts'
-import { GridPanel } from './GridPanel.tsx'
+import { GridPanel, type GridPanelProps } from './GridPanel.tsx'
 import type { GridView, RowSource } from './types.ts'
 
 // A table in jsdom, which lays nothing out: how big it is on screen is said here.
@@ -81,6 +81,7 @@ export interface OpenOptions extends Partial<FakeRowsOptions> {
   readonly room?: Partial<typeof SIZE>
   /** Leaves the first answer waiting. */
   readonly unanswered?: true
+  readonly panel?: Partial<GridPanelProps>
 }
 
 export interface OpenGrid {
@@ -89,7 +90,7 @@ export interface OpenGrid {
 }
 
 export async function openGrid(options: OpenOptions = {}): Promise<OpenGrid> {
-  const { view = TREES, locale = 'tr', room = {}, unanswered, ...rest } = options
+  const { view = TREES, locale = 'tr', room = {}, unanswered, panel = {}, ...rest } = options
   Object.assign(size, room)
   const rows = fakeRows({ total: 1_000, ...rest })
   const show = (source: RowSource): void => {
@@ -97,7 +98,7 @@ export async function openGrid(options: OpenOptions = {}): Promise<OpenGrid> {
       root.render(
         <>
           <button type="button" id="before" />
-          <GridPanel t={translator(locale)} locale={locale} view={view} source={source} />
+          <GridPanel {...{ locale, view, source, ...panel }} t={translator(locale)} />
         </>,
       )
     })
