@@ -190,12 +190,24 @@ it('with Shift held it is the same choice, and no text stays selected', async ()
   await typedGoesTo(woods, 7)
 })
 
-it('the other button chooses nothing: they stay where they are', async () => {
+it('the other button chooses the cell its menu is opened on, and opens or sorts nothing', async () => {
   const woods = await standing()
   hand('pointerdown', at(7, 'Boy'), { button: 2 })
   hand('pointerup', at(7, 'Boy'), { button: 2, x: 50 })
-  expect(standsAt()).toBe('A2 · Boy')
-  await typedGoesTo(woods, 2)
+  expect(standsAt()).toBe('A7 · Boy')
+  expect(box()).toBeNull()
+  await typedGoesTo(woods, 7)
+})
+
+it('in an open cell the other button is for its text: nothing is written or left', async () => {
+  const woods = await standing()
+  keys('9')
+  const open = box()
+  if (open === null) throw new Error('no box')
+  hand('pointerdown', open, { button: 2 })
+  hand('pointerup', open, { button: 2 })
+  expect(box()).toBe(open)
+  expect(changes(woods)).toEqual([])
 })
 
 it('a double click opens the cell, also by a hand that slides', async () => {

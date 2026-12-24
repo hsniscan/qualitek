@@ -201,7 +201,10 @@ test('the columns somebody hides and moves are theirs, on every computer, and no
     await kept
     expect(await firstColumns(page, 4)).toEqual(asDefined)
     await page.reload()
-    await expect(columnCount(page)).toHaveText(before)
+    // All of them are shown again. Which are in sight is not asked: the table opens where it was left.
+    await expect(columnCount(page)).toContainText(/\d+ sütun$/)
+    await expect(columnCount(page)).toContainText(before.match(/\d+ sütun$/)?.[0] ?? 'no count')
+    await expect(columnCount(page)).not.toContainText('gizli')
     await expectRowHeight(page, 40)
   })
 })
