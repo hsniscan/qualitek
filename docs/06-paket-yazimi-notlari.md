@@ -157,6 +157,7 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
       - `piping`: weld log'da `new_row`. Yeni kaynak, öncekinin firması, izometrisi, yeri ve tipiyle gelir; izometri değişince hat, alan, spool, boru sınıfı, akışkan, çap ve kalınlık boşalır; numara bir artar.
       - `welding`: kaynakçı listeden seçilirken numaranın yanında adı, firması ve durumu görünür (`describe`). WPS, PQR, WPQT ve yeterlilikteki inç alanları üç basamaklıdır.
       - Muayene ayrıntısı, flanş, tork ve tamir `piping` 1.6.0'dadır.
+    - *`core` 1.2.1, `welding` 1.3.1 ve `piping` 1.5.1 (24 Aralık 2026, karar 0024):* yapılmış işin tarihleri `happened` taşır; alan ve yetki değişmez. Hangi tarihin işaretli olduğu `libs/engine/tests/ready-roles-writes.test.ts` içinde elle tutulur: pakete tarih alanı ekleyen iş onu iki listeden birine yazar.
 44. **RT kategorisi** (`rt_category`: süreç, kaynakçı üretimi, ceza, tamir). Bekleyen işin dört kategorisini ve "ceza ile üretim kaynakları süreç yüzdesine sayılmaz" kuralını (ND-4, ND-9) bu alan taşıyor. Ceza ve üretim kaynakları için gereken yüzde 100'e çekilir.
 45. **Kişi listeleri.** Punch'ı açan ve sorumlu kişi ile görev atananı, TP-8 ve TS-4'teki ayrıca yönetilen listelere uyması için kullanıcı değil `staff` kaydıdır.
 46. **WPQT adım rolleri.** Spec'teki "Kim" sütununda yalnız "Test eden" ve "Üçüncü taraf" var; bunlar rollere eşlendi:

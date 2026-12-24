@@ -300,6 +300,7 @@
         },
         "test_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Test date",
             "en": "Test date"

@@ -59,7 +59,7 @@ Metinden değere çeviren tek bir saf işlev vardır: `readCell(metin, sütun, d
 | Uzun metin | Hücrenin üstünde açılan geniş kutu | Alt+Enter satır atlar |
 | Sayı | `7,11` ve `7.11` ikisi de aynıdır | **Tek ayraç ondalıktır** (`7.11`, `0.250`). Binlik ayraç yalnız iki ayraç birlikteyse ya da aynı ayraç birden çok kez geçiyorsa anlaşılır (`1.234,5`; `1.234.567`). Tek ayraç ve ardından üç basamak (`1.250`, `12,345`) sütun üçten az basamak tutuyorsa **okunmaz, sorulur** (`ambiguous_number`): bin iki yüz elli mi, 1,25 mi bilinmez. Sütun basamak sayısı söylemiyorsa yalnız dilin binlik ayracıyla yazılan sorulur (Türkçe ekranda `1.250`; `1,375` okunur, yoksa hiç yazılamazdı). Üç basamak tutan sütunda `1.250` 1,25'tir, yalnız `12.000` sorulur: tablo on iki bini böyle gösterir. Birimi yazmak serbesttir (`6 in`, `6"`, `%10`); başka birim (`34 cm`) reddedilir ve ileti sütunun birimini söyler. Sayının içinde görünmeyen bir karakter varsa reddedilir, ucundaki temizlenir |
 | Kesir (birimi `in` olan sayı) | `3/4`, `1 1/2`, `1-1/2` | Kayda ondalık geçer: 0,75 ve 1,5; hücrede de öyle görünür. İnç alanlarında üç basamak tutulur ki `3/8` (0,375) ve `1/8` (0,125) kaybolmasın (§7, S5). Sütunun basamağına sığmayan kesir (`1/16`) yuvarlanmaz, reddedilir; basamak sayısı söylenmemiş sütunda ondalığı bitmeyen (`1/3`) de. Payı paydasından büyük olan (`11/2`) da reddedilir: 1 1/2 mi, 5 1/2 mi bilinmez; ileti `1 1/2` yazılışını gösterir |
-| Tarih | `23.12.2026`, `23/12/26`, `23.12`, `23122026`, `2026-12-23` | Gün her zaman öndedir, iki dilde de. Yıl yazılmazsa **bugüne en yakın** olanı alınır: ocakta yazılan `30.12` geçen yılındır, aralıkta yazılan `15.01` gelecek yılındır. "Bugün" projenin günüdür. Okuyucu, bulduğu yılla birlikte günün bugünden sonra olduğunu da söyler (`isAhead`); ileri tarih uyarısı ona bakar |
+| Tarih | `23.12.2026`, `23/12/26`, `23.12`, `23122026`, `2026-12-23` | Gün her zaman öndedir, iki dilde de. Yıl yazılmazsa **bugüne en yakın** olanı alınır: ocakta yazılan `30.12` geçen yılındır, aralıkta yazılan `15.01` gelecek yılındır. "Bugün" projenin günüdür. Okuyucu, bulduğu yılla birlikte günün bugünden sonra olduğunu da söyler (`isAhead`); ileri tarih uyarısı ona ve sütunun `happened` işaretine bakar ("24 Aralık 2026'nın iki kararı") |
 | Seçim | Yazdıkça süzülen liste; kısaltma ya da ad (`bw`, `alın`) | Yalnız **tam eşleşen ad, kısaltma ya da kod** değerdir. Yazılan bir seçeneğin yalnız başlangıcıysa (`kök` ile "Kök kaynağı") bu bir tahmindir: tek hücrede öneri olarak gösterilir, kişi seçer; yapıştırmada yazılmaz, sorunlu hücre olur (`withoutGuess`). Pasif seçenek çıkmaz; hücrede duran pasif değer, aynı adlı yenisi olsa da kalır. Çoklu seçimde kutular |
 | Evet / hayır | Aynı liste | `e`, `h`, `1`, `0` |
 | Bağ, taraf, kişi | §3 | |
@@ -92,6 +92,7 @@ Vurgulu ilk satır Enter ile yazılsaydı "K-01" yazan kişi, liste yetişmişse
 | --- | --- |
 | Bir kayıt | Yazılır |
 | Yok | Hücre hatalı: "Bu numarada kaynakçı yok ya da size açık değil." Görünmeyen ile olmayan aynı cevabı alır |
+| Başka izometrinin spool'u: numaranın tamamı yazılmış, izometrisi satırdakinden başka (`elsewhere`) | Hücre hatalı, değer yazılmaz: "ISO-01001/SP-01 başka bir izometride." Yalnız kişinin gördüğü kayıt için söylenir |
 | Birden çok (iki firmanın aynı numaralı WPS'i, 62. karar) | Program seçmez. Kişi hâlâ hücredeyse liste açılır; geçtiyse hücre "2 WPS var, seçin" diye bekler. O sütunda son seçilen, listenin başında durur |
 
 Kaynakçıda proje numarası tek kişiye aittir (proje sahibi, 23 Aralık 2026). Yazılan metin bir kişinin proje numarası, başka birinin firma numarası olabilir; o zaman iki kişi de gösterilir, program seçmez (karar 0025).
@@ -271,7 +272,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 
 | No | Ne | Nerede |
 | --- | --- | --- |
-| S1 | Yazılabilen sütunda `write`: `{ "field": "sides.heat_no", "item": "side_1", "required": false, "max": 500 }`. Sıralı bağda `"field": "welders", "slot": 0`. Sınırlar motorun derlenmiş alanından: `decimals`, `min`, `max`, `pattern`, `many`, `key` (numaranın parçası), `shares`. Kişi hiçbir kayıtta yazamıyorsa `write` yoktur. Görünümde `create`: `{ "carry", "next", "suffixes", "preset", "missing" }`, yalnız açabilene ve yalnız onun gördüğü alanlarla | 6-3a |
+| S1 | Yazılabilen sütunda `write`: `{ "field": "sides.heat_no", "item": "side_1", "required": false, "max": 500 }`. Sıralı bağda `"field": "welders", "slot": 0`. Sınırlar motorun derlenmiş alanından: `decimals`, `min`, `max`, `pattern`, `many`, `key` (numaranın parçası), `shares`, `happened` (yapılmış işin tarihi). Kişi hiçbir kayıtta yazamıyorsa `write` yoktur. Görünümde `create`: `{ "carry", "next", "suffixes", "preset", "missing" }`, yalnız açabilene ve yalnız onun gördüğü alanlarla | 6-3a |
 | S2 | Listede ve yazma cevabında satır başına `can` | 5-4b (planlı) |
 | S3 | Yazma istekleri isteğe bağlı `columns` alır, kaydı **liste biçiminde** döndürür. Kişiye kapanmış sütun yazmayı reddettirmez, yalnız cevapta olmaz | **5-4a, 5-4b** |
 | S4 | `options`: `describe` alanları, listede de `with`; arama hedefin anahtarında (karar 0019), kaynakçıda ayrıca satırdaki firmanın numarasında (karar 0025) | 5-3b'ye ek |
@@ -336,7 +337,25 @@ Sorulmadı ya da ayrıca cevaplanmadı; öneri uygulanır, proje sahibi değişt
 
 1. **Yeni kaynakları kim, nerede giriyor?** Ofiste, bilgisayarda; telefonda hücre düzeltilir ve tek tük kaynak eklenir.
 2. **Listede olmayan izometriyi, kaynağı giren kişi açabilsin mi?** Bugünkü gibi proje yöneticisi ve inşaat mühendisi açar; her firma "Roller" ekranından değiştirebilir.
-3. **Kaynak tarihine yarın ya da sonrası yazılırsa?** Uyarır, engellemez. Ayrı küçük bir iştir, 6-3'ü bekletmez.
+3. **Kaynak tarihine yarın ya da sonrası yazılırsa?** Cevaplandı (24 Aralık 2026, aşağıda): uyarır, engellemez; planlanan tarihte uyarmaz.
+
+## 24 Aralık 2026'nın iki kararı
+
+Proje sahibi iki soruyu cevapladı. Sunucu ve tanım tarafı yazıldı; ekranın uyarıyı ve cümleyi göstermesi 6-3c'dedir.
+
+**1. İleri tarih.** Yalnız yapılmış işin tarihinde (Fit-up date, Weld date, Test date) uyarılır ve değer yine kaydedilir. NOI date gibi planlanan tarihte uyarılmaz. Hangisinin hangisi olduğu tanımdadır: tarih alanı `"happened": true` taşır, tablo onu yazılabilen sütunun `write` nesnesinde gönderir. Ekran, `isAhead` ile `happened` birlikteyse uyarır.
+
+- **İşaretsiz tarihte uyarı yoktur.** Karar "yalnız yapılmış işte" der ve yanlış uyarı pahalıdır: her NOI date'te çıkan uyarıya kimse bakmaz olur, doğru olanı da kaçar. İşareti unutulan alanda bugünkü hal sürer, veri bozulmaz. Tersi seçilseydi eski paketle kurulmuş projede NOI date de uyarırdı.
+- Yalnız `date` alanı taşır. `false` yazılmaz (`slots` gibi). Kuralı şema koyar, ayrı doğrulayıcı denetimi yoktur.
+- Bitiş ve hedef günleri (Expiry date, Due date) işaretsizdir. Belirsiz olanlar da öyle: analiz raporunun dönemi, NDT request'in Request date'i, test paketinin Test release date'i.
+- `core` 1.2.1, `welding` 1.3.1, `piping` 1.5.1. Alan ve yetki değişmediği için üçüncü basamak arttı; 1.6.0 karar 0022'nindir. Eski sürümle kurulu projede işaret yoktur, uyarı çıkmaz.
+- Ekleme penceresinin tanımı (karar 0023 §3) işareti taşımaz: karar hücreye yazma içindir.
+
+**2. Birleşik numara.** Bağ hücresine kısa numara da (`SP-01`) bütünü de (`ISO-01001/SP-01`) yazılır. Çizginin yanındaki boşluk önemsizdir. Kural türe özel değildir: anahtarı başka bir kayda bağla başlayan her türde aynıdır.
+
+- Önce gösterildiği gibi yazılan aranır, bulunamazsa çizgilerin yanındaki boşluklar atılarak. İçinde çizgi olan numara (`C/1`) böylece yazıldığı gibi bulunur; iki kayıt aynı harflere düşerse `many` döner.
+- **Yazılan izometri satırdakinden başkaysa cevap `elsewhere`'dir**, kayıt yazılmaz ve kimliği dönmez. `missing` dönseydi ekran "bu numarada spool yok" derdi, oysa spool vardır ve kişi onu listede görür. Gizli kaydı ele vermez: yalnız kişinin gördüğü kayıt için söylenir; görünmeyen, silinmiş ve olmayan `missing`'dir. Satırdaki izometri kişiye kapalıysa ya da yoksa da `missing` döner.
+- `elsewhere` yalnız bugünkü numaranın tamamı yazılınca söylenir. Kısa numara (`SP-07`) bu izometride yoksa `missing`'dir. Eski numara başka izometrideyse de.
 
 Dört resim onaya sunulur: yazarken, hata olunca, yeni kaynak, telefon. Orada sorulacak: yazılamayan hücrelerin açık gri olması uygun mu?
 

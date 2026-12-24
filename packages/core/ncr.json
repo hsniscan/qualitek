@@ -200,6 +200,7 @@
         },
         "raised_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Raised date",
             "en": "Raised date"

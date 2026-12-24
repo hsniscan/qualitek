@@ -144,6 +144,8 @@ const resolvedSchema = z.object({
       z.object({ missing: z.literal(true) }),
       /** Several are called so: the person chooses. */
       z.object({ many: z.literal(true) }),
+      /** The whole number of a record that stands on another ground than `with` says: ISO-1/SP01 beside ISO-2. */
+      z.object({ elsewhere: z.literal(true) }),
     ]),
   ),
   ...stamped,

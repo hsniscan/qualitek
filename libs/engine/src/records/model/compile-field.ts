@@ -153,6 +153,7 @@ function valueField(ctx: FieldContext, base: Base, def: JsonValue): CompiledOne<
       return only({ ...base, type, min, max, decimals, preset })
     }
     case 'date':
+      return only({ ...base, type, ...(isTrue(def, 'happened') ? { happened: true } : {}), preset })
     case 'datetime':
     case 'boolean':
     case 'party':

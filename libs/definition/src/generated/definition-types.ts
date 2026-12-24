@@ -277,9 +277,8 @@ export type FieldGroup = {
 export type Field =
   | (FieldText & { readonly type: 'text' | 'long_text' })
   | (FieldNumber & { readonly type: 'number' })
-  | (FieldPlain & {
-      readonly type: 'date' | 'datetime' | 'boolean' | 'party' | 'drawing' | 'location'
-    })
+  | (FieldDate & { readonly type: 'date' })
+  | (FieldPlain & { readonly type: 'datetime' | 'boolean' | 'party' | 'drawing' | 'location' })
   | (FieldChoice & { readonly type: 'choice' })
   | (FieldLink & { readonly type: 'link' })
   | (FieldUser & { readonly type: 'user' })
@@ -308,6 +307,11 @@ export type FieldCommon = {
 }
 
 export type FieldPlain = FieldCommon
+
+export type FieldDate = FieldCommon & {
+  /** The day on which something was done (welded, fitted up, tested). A day after today is then most likely a slip of the hand: the page warns of it and it is still saved. Left out for a day that is planned or a term (NOI date, expiry date), of which nothing is said. */
+  readonly happened?: true
+}
 
 export type FieldText = FieldCommon & {
   readonly pattern?: string

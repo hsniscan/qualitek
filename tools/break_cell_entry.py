@@ -1,5 +1,5 @@
-"""Break cases of 'describe' and 'new_row' (cell_entry.py; decision 0024 §3, §5). break_tests.py runs them; the TypeScript
-cases are in libs/definition/src/testing/break-cases-cell-entry.ts."""
+"""Break cases of 'describe' and 'new_row' (cell_entry.py; decision 0024 §3, §5), and of 'happened' of a date, which the
+schema alone refuses. break_tests.py runs them; the TypeScript cases are in libs/definition/src/testing/break-cases-cell-entry.ts."""
 from __future__ import annotations
 
 from typing import Callable
@@ -119,6 +119,21 @@ def z21_new_row_group_placeholder(d):
     return "a new weld carries a field of every item of a group"
 
 
+def z22_happened_false(d):
+    d["record_types"]["weld"]["fields"]["noi_date"]["happened"] = False
+    return "weld.noi_date says happened: false; a planned day says nothing"
+
+
+def z23_happened_on_text(d):
+    d["record_types"]["weld"]["fields"]["noi_no"]["happened"] = True
+    return "weld.noi_no, a text, is said to be the day on which something was done"
+
+
+def z24_happened_with_time(d):
+    d["record_types"]["weld"]["fields"]["noi_date"].update(type="datetime", happened=True)
+    return "weld.noi_date has a time beside the day; only a day is marked"
+
+
 def ok_cell_entry(d):  # positive: all that both can say, a field of a group and a place of a link among it
     describe(d, ["name", "company", "status"])
     new_row(d, {"carry": ["company", {"field": "iso", "with": ["line", "area", "spool", "piping_class", "size_inch"]},
@@ -153,4 +168,7 @@ CELL_ENTRY_EXPECT: dict[Callable, str] = {
     z19_new_row_not_inline: f"views.ndt_log_grid.new_row: {NOT_ADDED}",
     z20_new_row_empty: "views/weld_log_grid/new_row:",
     z21_new_row_group_placeholder: f"{ROW}.carry[0]: '{{method}}.group_rate' is not in the view's columns",
+    z22_happened_false: "record_types/weld/fields/noi_date/happened: True was expected",
+    z23_happened_on_text: "('happened' was unexpected)",
+    z24_happened_with_time: "('happened' was unexpected)",
 }

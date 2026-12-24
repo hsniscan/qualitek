@@ -189,6 +189,13 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 112. **Aday listesi, onaylı welder listesinden ayrı bir sayfadır.** Aday, onaylı listede, seçim kutularında ve sayımlarda görünmez. Testi geçip numarasını alınca onaylı listeye geçer; testleri ve T001 numarası geçmişinde kalır. Kalan aday, aday listesinde "Rejected" olarak durur. Numarası bekleyen atölye kaynakçısı (A/014) aday değildir, onaylı listede "eksik bilgi" ile görünür.
 113. **Sektörün kelimeleri ad ve başlıklarda İngilizce, cümlelerde Türkçedir.** Tablo, sütun, adım, durum ve seçenek adları çevrilmez: Welder, Weld date, Defect type, Reject rate, Test package, Isometric. Uyarı, yardım metni ve bölüm açıklaması düz Türkçedir: "Kaynakçının sertifikası bitti."; "Welder'ın sertifikası bitti" yazılmaz. Fit-up, spool, punch, WPS, NDT gibi sahada zaten böyle söylenenler cümlede de durur. Görev adları (Inspector dışında), firma, taşeron, ana firma ve düğmeler Türkçedir; "NDT oranı" adı Türkçe kalır. Weld log başlıkları "Root" ve "Cap" altında "Welder 1", "Welder 2" oldu (70). Kayıt: `docs/sozluk.md`, "Ekranda nasıl yazılır".
 
+### 24 Aralık 2026
+
+114. **İleri tarih yalnız yapılmış işte uyarır.** Fit-up, kaynak ve test gibi yapılmış işin tarihine bugünden sonrası yazılırsa program uyarır, yine kaydeder. NOI date gibi planlanan tarihte uyarmaz. Hangi tarihin hangisi olduğu pakette yazılıdır, eski deneme projelerinizde uyarı çıkmaz. Kayıt: karar 0024.
+115. **Spool iki türlü yazılabilir:** `SP-01` ya da izometrisiyle birlikte `ISO-01001/SP-01`. Yazılan izometri satırdakiyle uyuşmazsa kabul edilmez. Kayıt: karar 0024.
+116. **LET kaynağında branş çapı yeter,** ikinci çap alanı yoktur. Kayıt: karar 0023.
+117. **NDT request numarası `NDTR-00001` biçimindedir;** kural numarasıyla (`NDT-001`) karışmaz. Kayıt: karar 0023.
+
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
 - **GitHub hesabında iki adımlı doğrulama.** Kod 21 Aralık 2026'dan beri GitHub'da bir depoda da duruyor; her değişiklikte testler orada kendiliğinden çalışıyor. Deponun kilidi GitHub hesabınızdır: hesapta iki adımlı doğrulamayı açmanız gerekiyor (GitHub'da Settings, sonra "Password and authentication"). Bunu sizin yerinize kimse yapamaz.

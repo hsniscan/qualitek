@@ -468,6 +468,7 @@
         },
         "vt_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Visual examination date",
             "en": "Visual examination date"
@@ -483,6 +484,7 @@
         },
         "decision_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Decision date",
             "en": "Decision date"
@@ -497,6 +499,7 @@
         },
         "cert_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Certificate date",
             "en": "Certificate date"
@@ -684,6 +687,7 @@
         },
         "test_weld_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Weld date",
             "en": "Weld date"
@@ -961,6 +965,7 @@
         },
         "cert_date": {
           "type": "date",
+          "happened": true,
           "label": {
             "tr": "Certificate date",
             "en": "Certificate date"

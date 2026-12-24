@@ -160,7 +160,7 @@ describe('a table', () => {
     })
     const theirs = await tableOf(sub, TABLE, own)
     expect(write(theirs, 'weld_date')).toEqual({
-      ...{ field: 'weld_date', required: false, only: 'update' },
+      ...{ field: 'weld_date', required: false, only: 'update', happened: true },
     })
     expect(write(theirs, 'company')).toBeUndefined()
     expect(theirs).not.toHaveProperty('create')

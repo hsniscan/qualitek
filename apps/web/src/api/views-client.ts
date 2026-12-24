@@ -25,6 +25,8 @@ const writeSchema = z.object({
   many: z.optional(z.literal(true)),
   key: z.optional(z.literal(true)),
   shares: z.optional(z.literal(true)),
+  /** The day of something that was done: one that is still to come is warned of, and kept all the same. */
+  happened: z.optional(z.literal(true)),
   /** It cannot be emptied. */
   required: z.boolean(),
   /** Only a new row takes it, or only one that is there. */

@@ -632,11 +632,10 @@ export const definitionSchema: JsonObject = {
           if: { properties: { type: { const: 'number' } } },
           then: { $ref: '#/$defs/field_number' },
         },
+        { if: { properties: { type: { const: 'date' } } }, then: { $ref: '#/$defs/field_date' } },
         {
           if: {
-            properties: {
-              type: { enum: ['date', 'datetime', 'boolean', 'party', 'drawing', 'location'] },
-            },
+            properties: { type: { enum: ['datetime', 'boolean', 'party', 'drawing', 'location'] } },
           },
           then: { $ref: '#/$defs/field_plain' },
         },
@@ -694,6 +693,17 @@ export const definitionSchema: JsonObject = {
       },
     },
     field_plain: { $ref: '#/$defs/field_common', unevaluatedProperties: false },
+    field_date: {
+      $ref: '#/$defs/field_common',
+      properties: {
+        happened: {
+          const: true,
+          description:
+            'The day on which something was done (welded, fitted up, tested). A day after today is then most likely a slip of the hand: the page warns of it and it is still saved. Left out for a day that is planned or a term (NOI date, expiry date), of which nothing is said.',
+        },
+      },
+      unevaluatedProperties: false,
+    },
     field_text: {
       $ref: '#/$defs/field_common',
       properties: { pattern: { type: 'string' } },
