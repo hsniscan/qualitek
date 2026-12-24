@@ -167,7 +167,7 @@ export function demoWeldLog(
           process: type === 'bw' ? ['gtaw', 'smaw'] : ['smaw'],
           wps: { id: wps[type === 'bw' ? material.wps : 2]?.id },
           sides: { side_1: { ...side, heat_no: heat() }, side_2: { ...side, heat_no: heat() } },
-          ...(type === 'bw' ? { ndt: { rt: { requirement_percent: 10 } } } : {}),
+          ...(type === 'bw' ? { ndt: { rt: { group_rate: 10 } } } : {}),
           ...(isFitted ? { fitup_date: day(today, at) } : {}),
           ...(isWelded ? { weld_date: day(today, at + 1), welders: [root.id, cap.id] } : {}),
           ...(isChecked
