@@ -156,16 +156,23 @@ function bandsOf(
   return bands
 }
 
-/** `room`: how wide the table is on screen; 0 while that is not known. */
+/**
+ * `room`: how wide the table is on screen; 0 while that is not known. `defined`: the columns before
+ * somebody hid some. What is folded follows from those, so hiding a column never brings another one out.
+ */
 export function layoutOf(
   columns: readonly GridColumn[],
   open: ReadonlySet<string>,
   room: number,
+  defined: readonly GridColumn[] = columns,
 ): GridLayout {
   const folding = foldingGroups(columns, open)
-  const shown = columns.filter(
-    ({ top, summary }) => summary !== false || folding.get(top?.id ?? '') !== false,
+  const folded = foldedGroups(defined, open)
+  const unfolded = columns.filter(
+    ({ top, summary }) => summary !== false || !folded.has(top?.id ?? ''),
   )
+  // A table without a column says nothing.
+  const shown = unfolded.length === 0 ? columns : unfolded
   const apart = place(
     shown.filter(({ frozen }) => frozen === true),
     true,

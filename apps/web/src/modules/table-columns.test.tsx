@@ -27,6 +27,7 @@ const VIEW = `GET /api/projects/${PROJECT_1}/views/lift_list`
 const SAVE = `POST /api/projects/${PROJECT_1}/views/lift_list/arrangement`
 const ROWS = `POST /api/projects/${PROJECT_1}/records/lift/query`
 const COUNT = `POST /api/projects/${PROJECT_1}/records/lift/count`
+const SESSION = 'GET /api/auth/me'
 
 const column = (path: string, name: string, more: object = {}): object => ({
   ...{ path, label: named(name), name: named(name), type: 'text' },
@@ -113,5 +114,14 @@ describe('the arrangement of a table in its page', () => {
     const bodies = api.calledWith(SAVE).map(({ body }) => body)
     expect(bodies).toHaveLength(2)
     expect(bodies[1]).toEqual(bodies[0])
+  })
+
+  it('asks who is here when the tab is another person’s by the time it is kept', async () => {
+    const api = await open(fail(409, 'person_changed'))
+    const asked = (): number => api.calledWith(SESSION).length
+    const before = asked()
+    await click(button(tr.columns))
+    await press('input[aria-label="Kat"]')
+    expect(asked()).toBe(before + 1)
   })
 })

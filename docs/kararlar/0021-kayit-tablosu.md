@@ -120,7 +120,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 
 **Gözle muayene (VT)** tanımda grup değil, üç düz alandır. Üst başlığını ve NDT sütunlarının açık gelmesini karar 0022 §9 (1.4.0) getirir: görünümde `{ "heading": …, "columns": [{ "field", "short" }] }` biçimi ve weld log'da `summary` yerine bütün alanlar. Tablo onu da aynı üst başlık olarak çizer: üst başlığın altında kısa ad ("Rapor no"), sütun tek başına anıldığında tam ad ("Gözle muayene rapor no").
 
-**`summary` yazan grup daraltılmış açılır** (karar 0003); üst başlığındaki düğme bütün alanlarını açar ve kapatır. İlk tablo 1.3.0 ile açıldığı için NDT yöntemleri orada böyledir: her yöntemde oran ve sonuç, basınca kalanı. Açık ya da kapalı oluşu kişisel düzende durur (6-2). Kişi özet alanlarının hepsini gizlerse grup daraltılamaz, kalan alanları görünür: yoksa onu açacak başlık da kalmazdı.
+**`summary` yazan grup daraltılmış açılır** (karar 0003); üst başlığındaki düğme bütün alanlarını açar ve kapatır. İlk tablo 1.3.0 ile açıldığı için NDT yöntemleri orada böyledir: her yöntemde oran ve sonuç, basınca kalanı. Açık ya da kapalı oluşu kişisel düzende durur (6-2). **Bir sütunu gizlemek başka sütun açmaz:** kişi daraltılmış grubun özet alanlarının hepsini gizlerse grup daraltılmış kalır ve tabloda görünmez; panelden (ya da "Sütuna git" ile) açılır.
 
 **Bir gruba gitmek.** 90 sütunda aranan yere kaydırarak gitmek yorar. Üç yol vardır:
 
