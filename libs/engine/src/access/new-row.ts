@@ -4,7 +4,7 @@
  * nothing says that it is.
  */
 import type { JsonValue } from '@qualitek/definition'
-import { cellRights, pathRights } from './cell-write.ts'
+import { cellRights, saysMore } from './cell-write.ts'
 import type { Writer } from './cell-write.ts'
 import { opensOnlyOwn } from './create.ts'
 import { isNeeded, modelField } from './field-rules.ts'
@@ -47,6 +47,10 @@ const isList = (writer: Writer, column: TableColumn): boolean => {
   return field?.type === 'link' && field.many
 }
 
+/** One field of the record: the numbered places of a link are columns of the same one. */
+const placeOf = ({ steps: [step] }: TableColumn): string =>
+  `${step?.path ?? ''} ${step?.item ?? ''}`
+
 export interface NewRow {
   readonly create: TableCreate
   /** Of the fields that are no column those a new record cannot do without. */
@@ -70,12 +74,16 @@ export function newRowOf(
     return found?.active === true && isNeeded(model, create, found.field)
   }
   const missing = table.needed.filter((column) => isShown(column) && isWanted(column))
-  // nobody gets a record saved that lacks what they see and cannot say
-  const isShut = ({ steps }: TableColumn): boolean =>
-    steps[0] === undefined || !pathRights(writer, steps[0].path).create
-  if (given.size === 0 || [...columns.filter(isWanted), ...missing].some(isShut)) return null
+  const isFilled = (column: TableColumn): boolean => {
+    const field = fieldOf(writer, column)?.field
+    return isGiven(column) && field !== undefined && !saysMore(writer, field)
+  }
+  // nobody gets a record saved that lacks what they see and cannot say in the row
+  const wanted = columns.filter(isWanted)
+  const filled = new Set(wanted.filter(isFilled).map(placeOf))
+  if (given.size === 0 || wanted.some((column) => !filled.has(placeOf(column)))) return null
   // a list of records is not asked for beside a row (İş 7)
-  if (missing.some((column) => !isGiven(column) || isList(writer, column))) return null
+  if (missing.some((column) => !isFilled(column) || isList(writer, column))) return null
   const carry = table.newRow.carry.flatMap(({ path, with: also }) => {
     if (!given.has(path)) return []
     const others = also.filter((one) => given.has(one))

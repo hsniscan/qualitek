@@ -99,6 +99,10 @@ export function cellRights(
   return { ...rights, create: rights.create && found.active }
 }
 
+/** The links say something the person sees, which is written beside each of them: no cell takes that. */
+export const saysMore = (writer: Writer, field: Known): boolean =>
+  field.type === 'link' && [...field.through.values()].some(({ path }) => isSeen(writer, path))
+
 function ofLink(writer: Writer, field: Known): Partial<CellWrite> {
   if (field.type !== 'link') return {}
   const { model, models } = writer
@@ -106,9 +110,7 @@ function ofLink(writer: Writer, field: Known): Partial<CellWrite> {
   return {
     link: true,
     ...(field.many && !field.slots ? { many: true } : {}),
-    ...([...field.through.values()].some(({ path }) => isSeen(writer, path))
-      ? { through: true }
-      : {}),
+    ...(saysMore(writer, field) ? { through: true } : {}),
     ...(within === undefined || within.length === 0 ? {} : { within }),
   }
 }

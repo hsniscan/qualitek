@@ -106,6 +106,20 @@ describe('a cell', () => {
     expect(writes(seconds)['size']).toEqual(CELLS['size'])
   })
 
+  it('of the second firm is not taken from a joint that is nobody’s own, which work is given to', () => {
+    const set = without(JOINT, 'party_field')
+    const given = change(ENTRY, { at: ['record_types', 'joint'], set })
+    expect(writes(jointsOf(given, ['helper']))['tester']).toEqual({
+      ...{ ...CELLS['tester'], only: 'create' },
+    })
+    expect(writes(jointsOf(given))['tester']).toEqual(CELLS['tester'])
+  })
+
+  it('of a link with numbered places is one place, never all of them', () => {
+    const columns = [...JOINT_VIEW.columns, 'hands']
+    expect(writes(jointsOf(withJoints({ columns })))).toEqual(CELLS)
+  })
+
   it('is shut where the role only reads the field', () => {
     const closed = change(ENTRY, writerWith({ readonly_fields: { joint: ['size', 'sides.heat'] } }))
     const gone = ['size', 'left.heat', 'right.heat', 'old.heat']
@@ -193,6 +207,27 @@ describe('a new row', () => {
     expect(jointsOf(ENTRY, ['helper']).create).toMatchObject({ carry, preset })
   })
 
+  it('counts no number on that the person does not write', () => {
+    const view = { new_row: { next: 'spare_of' } }
+    expect(jointsOf(withJoints(view)).create?.next).toBe('spare_of')
+    for (const list of ['readonly_fields', 'hidden_fields']) {
+      const shut = writerWith({ [list]: { joint: ['spare_of'] } })
+      const { create } = jointsOf(withJoints(view, shut))
+      expect(create).toMatchObject({ carry: [], preset })
+      expect(create).not.toHaveProperty('next')
+    }
+  })
+
+  it('is added where a link says more of its own, unless a new record needs it', () => {
+    const at = ['record_types', 'joint', 'fields', 'gang']
+    const need = { at, set: { ...JOINT.fields.gang, required: true } }
+    expect(jointsOf(ENTRY)).toHaveProperty('create')
+    expect(jointsOf(change(ENTRY, need))).not.toHaveProperty('create')
+    // to whoever does not see what it says it is a link like any other: nothing tells them there is more
+    const hidden = writerWith({ hidden_fields: { joint: ['gang.share'] } })
+    expect(jointsOf(change(ENTRY, need, hidden))).toHaveProperty('create')
+  })
+
   it('shows a default the person cannot change', () => {
     const shut = change(ENTRY, writerWith({ readonly_fields: { joint: ['zone'] } }))
     expect(jointsOf(shut).create).toMatchObject({
@@ -227,6 +262,15 @@ describe('a new row', () => {
           change(ENTRY, {
             at: ['record_types', 'joint', 'fields', 'mates'],
             set: { ...JOINT.fields.helpers, required: true },
+          }),
+        ),
+    ],
+    [
+      'a table that has the numbered places of a needed link in one column',
+      () =>
+        jointsOf(
+          withJoints({
+            columns: [...JOINT_VIEW.columns.filter((one) => !one.startsWith('hands')), 'hands'],
           }),
         ),
     ],

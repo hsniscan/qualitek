@@ -41,27 +41,33 @@ const WELD: readonly string[] = [
   ...words('company area line iso spool weld_no weld_type location size_inch thickness_mm'),
   ...words('piping_class fluid_code'),
   ...each('side_1 side_2', 'heat_no item_code material_grade material_type'),
-  ...words('fitup_date weld_date wps welders[0] welders[1] welders[2] welders[3] vt_result'),
-  ...each('pt rt paut pmi ferrite pwht ht', 'requirement_percent'),
+  ...words('fitup_date weld_date wps welders[0] welders[1] welders[2] welders[3]'),
+  ...words('vt_rate vt_result'),
+  ...each('mt_pt rt ut paut pmi ferrite pwht ht', 'group_rate'),
   ...words('rt_category test_package noi_no noi_date noi_result cancel_flag cancel_reason'),
 ]
 const but = (...gone: string[]): readonly string[] => WELD.filter((path) => !gone.includes(path))
+/** What the quality and the welding engineer alone write: the category of a weld and the rates of its inspections. */
+const ENGINEERS = [
+  ...['rt_category', 'vt_rate'],
+  ...each('mt_pt rt ut paut pmi ferrite pwht ht', 'group_rate'),
+]
 
 interface Typed {
   readonly cells: readonly string[]
   /** Only welds that are there: the role opens none. */
   readonly only?: 'update'
 }
-// the category of a weld is for the quality and the welding engineer, taking one out for the quality and the
-// construction engineer (`editable_by`)
+// taking a weld out is for the quality and the construction engineer (`editable_by`, as ENGINEERS); the number of the
+// rule a rate comes from is written by nobody (decision 0023 §4)
 const TYPED: Readonly<Record<string, Typed | null>> = {
-  project_manager: { cells: but('rt_category', 'cancel_flag') },
+  project_manager: { cells: but(...ENGINEERS, 'cancel_flag') },
   qc_engineer: { cells: WELD },
-  qc_inspector: { cells: but('rt_category', 'cancel_flag') },
+  qc_inspector: { cells: but(...ENGINEERS, 'cancel_flag') },
   welding_engineer: { cells: but('cancel_flag'), only: 'update' },
-  construction_engineer: { cells: but('rt_category') },
+  construction_engineer: { cells: but(...ENGINEERS) },
   // its own welds, which it gives to nobody else
-  subcon_quality: { cells: but('company', 'rt_category', 'cancel_flag'), only: 'update' },
+  subcon_quality: { cells: but('company', ...ENGINEERS, 'cancel_flag'), only: 'update' },
   client_qc: { cells: [] },
   third_party: { cells: [] },
   read_only: { cells: [] },
@@ -90,7 +96,10 @@ describe('the weld log of the ready roles', () => {
       expect(create).toBeUndefined()
       return
     }
-    const byRole = { path: 'rt_category', value: 'process' }
+    const defaults = [
+      { path: 'vt_rate', value: 100 },
+      { path: 'rt_category', value: 'process' },
+    ]
     expect(create).toEqual({
       carry: [
         { path: 'company' },
@@ -101,7 +110,7 @@ describe('the weld log of the ready roles', () => {
         ...[{ path: 'location' }, { path: 'weld_type' }],
       ],
       next: 'weld_no',
-      preset: [role === 'qc_engineer' ? byRole : { ...byRole, locked: true }],
+      preset: role === 'qc_engineer' ? defaults : defaults.map((one) => ({ ...one, locked: true })),
       missing: [],
     })
   })
@@ -119,8 +128,8 @@ describe('the weld log of the ready roles', () => {
     expect(write('side_1.heat_no')).toEqual({
       ...{ field: 'sides.heat_no', item: 'side_1', required: false, max: 500 },
     })
-    expect(write('rt.requirement_percent')).toEqual({
-      ...{ field: 'ndt.requirement_percent', item: 'rt', required: false, min: 0, max: 100 },
+    expect(write('rt.group_rate')).toEqual({
+      ...{ field: 'ndt.group_rate', item: 'rt', required: false, min: 0, max: 100 },
     })
   })
 })
@@ -132,10 +141,25 @@ describe('the other tables', () => {
       ['cert_date', 'date'],
     ])
     expect(certificate?.missing[0]?.write).toEqual({ field: 'cert_date', required: true })
-    // a request needs its welds: a list is chosen in the form of İş 7
-    const requests = tableOf('ndt_requests_grid', 'qc_engineer')
-    expect(requests).not.toHaveProperty('create')
-    expect(requests?.columns.some(({ write }) => write !== undefined)).toBe(true)
+    // a request needs its welds, a report the result of each: both are said in the form of İş 7
+    const both = ['project_manager', 'qc_engineer']
+    for (const [view, roles] of [
+      ['ndt_requests_grid', both],
+      ['ndt_reports_grid', [...both, 'ndt_contractor']],
+    ] as const)
+      for (const role of roles) {
+        const table = tableOf(view, role)
+        expect(table).not.toHaveProperty('create')
+        const isTyped = table?.columns.some(({ write }) => write !== undefined)
+        expect([view, role, isTyped]).toEqual([view, role, true])
+      }
+  })
+
+  it('do not take the welders of a weld in one cell: each place is a column', () => {
+    const table = tableOf('weld_submit_grid', 'qc_engineer')
+    const welders = table?.columns.find(({ path }) => path === 'welders')
+    expect(welders).toBeDefined()
+    expect(welders).not.toHaveProperty('write')
   })
 
   it('let nobody add an isometric or a spool who may not open one', () => {

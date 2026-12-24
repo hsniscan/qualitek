@@ -143,7 +143,10 @@ describe('a table', () => {
     })
     expect(table.create).toEqual({
       ...{ carry: [], missing: [] },
-      preset: [{ path: 'rt_category', value: 'process', locked: true }],
+      preset: [
+        { path: 'vt_rate', value: 100, locked: true },
+        { path: 'rt_category', value: 'process', locked: true },
+      ],
     })
     const theirs = await tableOf(sub, TABLE, own)
     expect(write(theirs, 'weld_date')).toEqual({
@@ -156,10 +159,28 @@ describe('a table', () => {
       [`update project set status = 'archived' where id = $1`, [own.projectId]],
     ])
     const kept = await tableOf(inspector, TABLE, own)
-    expect(kept.columns).toHaveLength(86)
+    expect(kept.columns).toHaveLength(105)
     expect(kept.columns.filter((column) => column.write !== undefined)).toEqual([])
     expect(kept).not.toHaveProperty('create')
   })
+
+  it.each([
+    ['project_manager', 'main_contractor'],
+    ['qc_engineer', 'main_contractor'],
+    ['ndt_contractor', 'third_party'],
+  ] as const)(
+    'offers no new row for what no row can say: the result of each weld of an NDT report, to %s',
+    async (role, kind) => {
+      const partyId = await newParty(place, kind)
+      const person = await newMember(app, harness().db, place, { roleKeys: [role], partyId })
+      const table = await tableOf(person, 'ndt_reports_grid')
+      const welds = table.columns.find(({ path }) => path === 'welds')
+      // the role opens reports, and types into those that are there
+      expect(welds?.write).toMatchObject({ field: 'welds', required: true, through: true })
+      expect(welds?.write?.only).toBeUndefined()
+      expect(table).not.toHaveProperty('create')
+    },
+  )
 
   it('does not let a person outside the project know that there is one', async () => {
     const stranger = await placeWith()

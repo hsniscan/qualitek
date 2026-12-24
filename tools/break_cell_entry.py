@@ -115,14 +115,14 @@ def z20_new_row_empty(d):
 
 
 def z21_new_row_group_placeholder(d):
-    new_row(d, {"carry": ["{method}.requirement_percent"]})
+    new_row(d, {"carry": ["{method}.group_rate"]})
     return "a new weld carries a field of every item of a group"
 
 
 def ok_cell_entry(d):  # positive: all that both can say, a field of a group and a place of a link among it
     describe(d, ["name", "company", "status"])
     new_row(d, {"carry": ["company", {"field": "iso", "with": ["line", "area", "spool", "piping_class", "size_inch"]},
-                          "location", "weld_type", "side_1.material_grade", "rt.requirement_percent", "welders[0]"],
+                          "location", "weld_type", "side_1.material_grade", "rt.group_rate", "welders[0]"],
                 "next": "weld_no"})
     new_row(d, {"next": "wps_no"}, "wps_grid")
     return "welder is told apart by three fields, and a new weld begins with what the one before had"
@@ -152,5 +152,5 @@ CELL_ENTRY_EXPECT: dict[Callable, str] = {
     z18_new_row_has_filter: f"views.fitup_submit_grid.new_row: {NOT_ADDED}",
     z19_new_row_not_inline: f"views.ndt_log_grid.new_row: {NOT_ADDED}",
     z20_new_row_empty: "views/weld_log_grid/new_row:",
-    z21_new_row_group_placeholder: f"{ROW}.carry[0]: '{{method}}.requirement_percent' is not in the view's columns",
+    z21_new_row_group_placeholder: f"{ROW}.carry[0]: '{{method}}.group_rate' is not in the view's columns",
 }

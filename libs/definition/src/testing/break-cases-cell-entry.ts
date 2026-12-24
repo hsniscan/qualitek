@@ -169,10 +169,10 @@ const NEW_ROW_CASES: readonly DefinitionCase[] = [
   },
   entryCase(
     ['z21_new_row_group_placeholder', 'a new weld carries a field of every item of a group'],
-    newRow({ carry: ['{method}.requirement_percent'] }),
+    newRow({ carry: ['{method}.group_rate'] }),
     [
       ...(['new_row_not_a_column', `${ROW}.carry[0]`] as const),
-      "'{method}.requirement_percent' is not in the view's columns",
+      "'{method}.group_rate' is not in the view's columns",
     ],
   ),
 ]
@@ -186,7 +186,7 @@ export function okCellEntry(d: Obj): void {
     carry: [
       'company',
       { field: 'iso', with: ['line', 'area', 'spool', 'piping_class', 'size_inch'] },
-      ...['location', 'weld_type', 'side_1.material_grade', 'rt.requirement_percent', 'welders[0]'],
+      ...['location', 'weld_type', 'side_1.material_grade', 'rt.group_rate', 'welders[0]'],
     ],
     next: 'weld_no',
   })(d)

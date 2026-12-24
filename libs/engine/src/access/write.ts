@@ -61,8 +61,9 @@ export function mayMoveSome(permit: Permit, type: CompiledType, path: string): b
   const { reach } = permit
   if (reach === 'all') return true
   if (path === type.partyField) return false
-  // a record that is only the second party's own would be given away by it
-  return path !== type.secondField || reach.some(({ kind }) => kind !== 'second')
+  if (path !== type.secondField) return true
+  // it is chosen on their own records: none has an owner, or theirs are only those they are the second party of
+  return type.partyField !== undefined && reach.some(({ kind }) => kind !== 'second')
 }
 
 interface OpenRow {
