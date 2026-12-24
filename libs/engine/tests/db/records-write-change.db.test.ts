@@ -858,6 +858,11 @@ describe('the same request again', () => {
           ...{ outcome: 'replayed', written, notWritten },
         })
       }
+    const [requestId, one] = done['update'] ?? ['', changed('box', a, 1, {})]
+    const elsewhere = await db.write(at, boss, opening([{ ...one, type: 'part' }], { requestId }))
+    expect(elsewhere, 'the same work, of another type').toMatchObject({
+      ...{ outcome: 'replayed', written: [], notWritten: [a] },
+    })
   })
 })
 

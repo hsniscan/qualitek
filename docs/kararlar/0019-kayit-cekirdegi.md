@@ -164,7 +164,7 @@ Cevap:
   { "op": "update", "type": "weld", "id": "…", "version": 1, "changes": { … } } ] }
 ```
 
-**Toplu istekte öğenin türü.** `type` isteğe bağlıdır; yazılmazsa öğe adresteki türdendir. Spool ile kaynakları başka izometriye böyle, tek işlemde taşınır (karar 0024 §7). Sınırlar türlerin toplamınadır. Her türün hakkı ayrı sorulur ve biri eksikse isteğin bütünü yazılmaz: adresteki tür için cevap değişmez (okunmuyorsa 404, hak yoksa 403); yalnız öğenin andığı tür, okunmuyorsa da o iş için hak yoksa da hiç olmayan tür gibi 404 `not_found` alır ve hangi öğe olduğu söylenmez. Adresteki tür, ondan hiç öğe olmasa da okunabilmelidir. `columns` her türde kendi alanlarına uygulanır, türde olmayan sütun cevapta yoktur.
+**Toplu istekte öğenin türü.** `type` isteğe bağlıdır; yazılmazsa öğe adresteki türdendir. Spool ile kaynakları başka izometriye böyle, tek işlemde taşınır (karar 0024 §7). Sınırlar türlerin toplamınadır. Her türün hakkı ayrı sorulur ve biri eksikse isteğin bütünü yazılmaz; cevap tek türlü rotanınkidir (karar 0014 §3): okunmayan ya da olmayan tür 404 `not_found` (ikisi aynı cevaptır), okunan ama o iş için yazılamayan tür 403. Bir istekte ikisi de varsa 404 öne geçer. Hangi öğe olduğu söylenmez. Adresteki tür, ondan hiç öğe olmasa da okunabilmelidir. `columns` her türde kendi alanlarına uygulanır, türde olmayan sütun cevapta yoktur.
 
 Tekli cevap: `{ "operationId", "record": <tekil okumanın cevabı>, "warnings": [] }` (açmada 201, tekrarında 200). Hiçbir değeri değiştirmeyen güncelleme işlem yazmaz, sürümü artırmaz: `{ "operationId": null, "record" }`.
 
@@ -189,7 +189,7 @@ Toplu cevap: `{ "operationId", "written": [{ "id", "version" }], "unchanged": [{
 | 409 | `record_deleted`, `not_deleted`, `target_deleted` | Çöpteki kayda yazma; canlı kaydı geri getirme; geri getirilen kaydın zorunlu ya da anahtar bağının hedefi silinmiş |
 | 409 | `already_reverted`, `not_revertible` | Geri alma |
 | 409 | `person_changed` | İstek başka biri adına gönderilmiş (5-4a'nın notları) |
-| 409 | `request_taken` | Tekli açma: bu `requestId` ile daha önce başka bir kayıt yazılmış; gönderilen kayıt yazılmadı |
+| 409 | `request_taken` | Tekli açma: bu `requestId` ile daha önce başka bir kayıt, iş ya da tür yazılmış; gönderilen yazılmadı |
 | 409 | `already_assigned` | Tekli atama; topluda satır kodudur |
 | 409 | `type_not_ready`, `too_many_dependents`, `setup_pending`, `project_archived` | Tür çalıştırılamıyor; zincir sınırı (§3); kapının cevapları |
 | 413 | `payload_too_large` | |
@@ -928,7 +928,7 @@ Tablonun yeri proje kabuğudur (2-4). Hücre düzenleme (İş 6'nın kalanı) 5-
 - **Saat dilimi adını veri tabanı da Node da bilmelidir.** Bugünkü sürümlerde PostgreSQL'in tanıyıp Node'un tanımadığı üç ad vardır (`localtime`, `posixrules`, `Factory`); proje açma artık Node'un tanımadığı adı reddeder. Yine de böyle bir projede (dilim sonradan doğrudan değiştirilmişse ya da Node'un listesi değişmişse) kayıt **okunur**: okuma güne bakmaz. Güne bakan istek (gün süzgeci, tarih denetimi) `clockAt` hatasını yakalayıp 409 `time_zone_unknown` döndürür ve günlüğe yazar; sessizce başka bir dilim kullanmak yanlış gün yazardı. Bunu ilk kullanan parçalar (5-3b, 5-4a) kodlar.
 - **Kişi alanı metne çevrilirse** (İş 6b) eski kişi kimlikleri metin olarak görünürdü: saklanan değerin kimlik olduğu artık bilinmez. 6b bu tip değişikliğini engeller ya da değerleri temizler.
 - Projede hiç bulunmamış kişinin ya da projede olmayan tarafın kimliği bir alanda duruyorsa (bozuk veri) geniş kişide hücre boştur, ama süzgeç onu dolu sayar: `is_not: null` satırı bulur.
-- `requestId` aynı, kaydı ve işi de aynı (ikisi de değiştirme gibi) ama değerleri farklı ikinci istek ilkinin cevabını alır: işlem, isteğin değerlerini saklamaz. Başka iş ya da başka kayıt ayırt edilir (5-4b'nin notları).
+- `requestId` aynı, kaydı ve işi de aynı (ikisi de değiştirme gibi) ama değerleri farklı ikinci istek ilkinin cevabını alır: işlem, isteğin değerlerini saklamaz. Başka iş, başka kayıt ya da başka tür ayırt edilir (5-4b'nin notları; tür 5-4c).
 - **Bağın görünmeyen hedefi.** İstek, kişinin görmediği bir kaydın kimliğini bağ olarak yazarsa ve o kayıt tam o anda siliniyor ya da adı değişiyorsa istek onu bekler, 503 alabilir; olmayan kimlik ise hemen `link_not_found` alır. Kimliği bilen biri kaydın durduğunu böyle anlayabilir. İsteğin kendi yazdığı kayıtlarda bu fark yoktur.
 - **Aynı numarayı isteyen iki satırın sırası.** Önceki satır, kendisi de aynı istekte başkasına yol veren bir kayda bağlı olduğu için düşerse sonraki yine de `key_taken` alabilir; yeniden gönderince yazılır. Aynısı iki durumda daha olur: başka yere taşınan kayda bağlanan kayıt `link_mismatch` alır, sonra taşıma da reddedilir; yeni adını alamayan kaydın altına açılan kayıt, o yeni adla hesaplandığı için `key_taken` alır.
 - **Otomatik numara elle yazılmış bir numaraya denk gelirse** (alan sonradan otomatik numaraya çevrilmişse) o türde yeni kayıt açılamaz: numara verilmediği için sayaç ilerlemez, her deneme `key_taken` alır. 1.000 satırlık böyle bir istek 1,4 saniye çalışır, sunucuyu durdurmaz. Sayacın öne alınması İş 8'in ölçütüdür (`docs/05`); alan tipini değiştiren 6b de aynısına bakar.
@@ -945,7 +945,7 @@ Kod: `libs/engine/src/records/write/`; yeniden başlatma `db/src/project-turn.ts
 - **Sayacın ilk satırı** hazırlıkta eklenir: yoksa ilk iki yazan aynı numarayı alırdı. Hazırlığın yazdığı tek şeydir. Otomatik numaralı türde aynı anda tek kişi kayıt açar, ötekiler sırasını bekler.
 - **Sıra.** Yeni kayıtlar tür ve katlanmış anahtar sırasıyla eklenir: aynı numaraları ters sırayla yazan dört istekten biri yazar, ötekiler `key_taken` alır.
 - **Anahtar değişimi kilidi kendiliğinden almaz.** `key_match` dizini kısmi olduğu için yalın `update` yalnız `for no key update` alır ve bağ kuranı durdurmaz: anahtarı değiştiren 5-4b yolu satırı önce `for update` ile kilitlemek zorundadır.
-- **Aynı istek kimliğiyle başka kayıt** ya da aynı kayda başka iş (değiştirmeden sonra silme gibi) tekli yolda 409 `request_taken` alır; toplu yol onu `notWritten` ile söyler. Ne yapıldığı işlemin geçmiş satırlarından okunur.
+- **Aynı istek kimliğiyle başka kayıt** ya da aynı kayda başka iş (değiştirmeden sonra silme gibi) ya da aynı kayıt için başka tür tekli yolda 409 `request_taken` alır; toplu yol onu `notWritten` ile söyler. Ne yapıldığı işlemin geçmiş satırlarından okunur.
 - **Cevap.** Tekli açma `record` ile okuma işlevinin cevabını verir; istek `columns` taşırsa yalnız o sütunları (kapalı ya da olmayan sütun yazmayı reddettirmez, cevapta yoktur). Toplu tekrarın cevabı yazılan kayıtların bugünkü halini `records`, ötekileri `notWritten` ile taşır. `key_taken` ayrıntısındaki `record`, numarayı taşıyan kayıttır (`id`, `key`); kişi görmüyorsa yoktur.
 - **Kapalı alan yüzünden yazılamayan kayıt** cevapta yalnız `closed_to_you` alır. Alanın yolu günlüğe yazılır (değer yok); `OpenWrite.questions[].missing` cevaba, hataya ve iletiye girmez.
 - Toplu isteğin rota türü `records`'tur, hakkı işleyici sorar.
@@ -959,7 +959,7 @@ Kod: `libs/engine/src/records/write/`. `look.ts` kilitleri alır ve altlarında 
 
 - **Çöpteki kaydı kim öğrenir.** `record_deleted` yalnız kaydı çöp kutusunda görebilen kişiye söylenir; başkası `not_found` alır. Yoksa silme yetkisi olmayan kişi kaydın silindiğini öğrenirdi.
 - **Sürüm** silmede ve geri getirmede de bir artar: silinmeden önceki hali açık duran ekran, geri gelen kaydın üstüne yazamaz.
-- **Hakların sırası.** Toplu istek, içindeki her işin hakkını ister; biri yoksa bütünü 403 alır (açmadaki gibi), eksik olan yalnız bir öğenin andığı türdeyse 404 (§1, "Yazma istekleri"). Kayıt başına ret satırdadır.
+- **Hakların sırası.** Toplu istek, içindeki her işin hakkını ister; biri yoksa bütünü 403 alır (açmadaki gibi), adresteki ya da bir öğenin andığı tür okunmuyorsa 404 (§1, "Yazma istekleri"). Kayıt başına ret satırdadır.
 - **Bağlı kayıt.** `record_linked` ayrıntısı (`records`, `hasHidden`) yalnız tekli silmededir. Bağlayan kayıt görünse de bağın alanı kişiye kapalıysa yalnız `hasHidden` olur. Bağ aynı istekte kaldırılıyor olsa bile bağlı kayıt silinmez; yalnız bağlayanın kendisi de siliniyorsa silinir.
 - **Zincir.** Numarası değişen kayda asılı olanlar kilitten önce ve sonra aranır; arada yenisi geldiyse işlem baştan başlar. Asılı kaydın numarası dolu ya da çok uzunsa reddedilen, adı değişendir; asılı kayıttan söz edilmez. Aynı istekte reddedilen bir satır da asılı olabilir: numarası yine de izler.
 - **Bağ uyuşması** yalnız istekte değişen bağda sorulur. Başka kayda taşınan kaydın (spool) altında eski yerde kalan varsa taşınan reddedilir. Bunun için onu gösteren kayıtlar da kilitlenir (`for no key update`): yoksa aynı anda bağını değiştiren biri ikisini ayrı izometride bırakırdı.
