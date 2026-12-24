@@ -158,6 +158,8 @@ Her biri bir testle ve bir bozmayla kapanır.
 
 Proje sahibi taslak resimlere baktı ve 23 Aralık 2026'da "şu an için uygun" dedi. Açık soru kalmadı.
 
+24 Aralık 2026, proje sahibi: NDT request numarası `NDTR-00001` diye yazılır (kural numarası `NDT-001` ile karışmasın); LET kaynağında branş çapı yeter, ikinci çap alanı yoktur.
+
 1. **Kural satırı resimdeki gibidir:** solda hangi kaynaklar, sağda VT, MT/PT, RT, UT ve PAUT oranları yan yana. Öteki yol her yöntem için ayrı satırdı; aynı ölçütler tekrar tekrar yazılırdı.
 2. **Ölçütler:** weld type, diameter, wall thickness, piping class, fluid. 84. kararda anılan hizmet sınıfı ve malzeme hazır kurallarla gelir; o güne kadar piping class aynı işi görür.
 

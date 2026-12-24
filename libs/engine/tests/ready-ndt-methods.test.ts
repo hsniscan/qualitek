@@ -60,6 +60,12 @@ describe('which of MT and PT it is', () => {
     })
   })
 
+  it('numbers a request so that it is not read as the number of a rule', () => {
+    expect(at('record_types', 'ndt_request', 'fields', 'request_no')).toMatchObject({
+      pattern: 'NDTR-{00000}',
+    })
+  })
+
   it('comes to the weld from its last report, as the result does', () => {
     const fields = at('record_types', 'weld', 'field_groups', 'ndt', 'fields')
     const result = fields['result'] as JsonObject

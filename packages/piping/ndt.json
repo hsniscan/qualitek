@@ -452,7 +452,7 @@
             "tr": "Request no",
             "en": "Request no"
           },
-          "pattern": "NDT-{00000}"
+          "pattern": "NDTR-{00000}"
         },
         "method": {
           "type": "choice",
