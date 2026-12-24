@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactElement } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import type { Translate } from '../../messages.ts'
 import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
 import { FullPanel } from '../FullPanel.tsx'
@@ -18,6 +19,35 @@ export interface ColumnsPanelProps {
   readonly canBeDense: boolean
   /** Says that it could not be saved; where the panel is over the whole table it is said in it. */
   readonly unsaved: ReactElement | null
+}
+
+/** That the last change could not be saved. */
+export function UnsavedNote(props: {
+  readonly t: Translate
+  readonly onKeepAgain: () => void
+}): ReactElement {
+  const { t, onKeepAgain } = props
+  const noteRef = useRef<HTMLDivElement>(null)
+  // It goes once the change is kept, and with it the button somebody may have pressed: they go on
+  // at "Sütunlar", or inside the panel where that is over the whole table.
+  useLayoutEffect(() => {
+    const note = noteRef.current
+    return () => {
+      if (note?.contains(document.activeElement) !== true) return
+      const next =
+        note.closest('dialog')?.querySelector<HTMLElement>('.button-primary') ??
+        note.closest('.grid-panel')?.querySelector<HTMLElement>('.grid-columns button')
+      next?.focus()
+    }
+  }, [])
+  return (
+    <div ref={noteRef} role="alert" className="columns-unsaved">
+      <p>{t('columns_not_saved')}</p>
+      <button type="button" className="button-quiet" onClick={onKeepAgain}>
+        {t('retry')}
+      </button>
+    </div>
+  )
 }
 
 /**

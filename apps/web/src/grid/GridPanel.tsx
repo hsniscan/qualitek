@@ -20,7 +20,7 @@ import {
   withGroup,
   type Arrangement,
 } from './columns/arrangement.ts'
-import { ColumnsPanel } from './columns/ColumnsPanel.tsx'
+import { ColumnsPanel, UnsavedNote } from './columns/ColumnsPanel.tsx'
 import type { SortChoice } from './filters/query.ts'
 import { Grid, type ColumnRequest, type GridNow } from './Grid.tsx'
 import { columnAside } from './keys.ts'
@@ -88,15 +88,19 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     [view.columns, arrangement],
   )
   const open = useMemo(() => new Set(arrangement.open), [arrangement.open])
+  const folded = useMemo(() => foldedGroups(view.columns, open), [view.columns, open])
   // Beside the number of columns there are: those a folded group keeps back are in neither.
-  const hidden = useMemo(() => {
-    const kept = foldedGroups(view.columns, open)
-    return hiddenColumns(view.columns, arrangement).filter(
-      ({ top, summary }) => summary !== false || !kept.has(top?.id ?? ''),
-    ).length
-  }, [view.columns, arrangement, open])
-  const folded = useMemo(() => foldedGroups(columns, open), [columns, open])
-  const layout = useMemo(() => layoutOf(columns, open, room.width), [columns, open, room.width])
+  const hidden = useMemo(
+    () =>
+      hiddenColumns(view.columns, arrangement).filter(
+        ({ top, summary }) => summary !== false || !folded.has(top?.id ?? ''),
+      ).length,
+    [view.columns, arrangement, folded],
+  )
+  const layout = useMemo(
+    () => layoutOf(columns, open, room.width, view.columns),
+    [columns, open, room.width, view.columns],
+  )
   const { rowHeight, canBeDense } = useRowHeight(layout.merged, arrangement.dense)
   const onToggle = useCallback(
     (group: string) => {
@@ -104,15 +108,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     },
     [arrange, arrangement],
   )
-  const unsaved =
-    onKeepAgain == null ? null : (
-      <div role="alert" className="columns-unsaved">
-        <p>{t('columns_not_saved')}</p>
-        <button type="button" className="button-quiet" onClick={onKeepAgain}>
-          {t('retry')}
-        </button>
-      </div>
-    )
+  const unsaved = onKeepAgain == null ? null : <UnsavedNote {...{ t, onKeepAgain }} />
 
   const [store, setStore] = useState(() => createRowStore(source))
   if (store.source !== source) setStore(createRowStore(source, store.seen()))

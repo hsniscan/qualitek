@@ -168,6 +168,51 @@ describe('hiding', () => {
     expect(rowAt(0)?.textContent).toContain('Koru')
   })
 
+  it('of every column the status row says only how many there are: there is no range of none', async () => {
+    await open()
+    showPanel()
+    for (const name of OFFERED) click(box(name))
+    expect(query('.grid-aside').textContent).toBe(text('.grid-hidden'))
+    expect(all('.grid-step')).toEqual([])
+    click(box('Boy'))
+    expect(all('.grid-step')).toHaveLength(2)
+  })
+
+  it('opens no other column: a folded group with none of its main columns left goes', async () => {
+    await open()
+    const there = (): number => Number(/ (\d+) sütun$/.exec(text('.grid-aside'))?.[1])
+    const before = there()
+    showPanel()
+    click(inside('Budama'))
+    click(box('Budama, Oran'))
+    click(box('Budama, Sonuç'))
+    expect(headings().filter((name) => name?.startsWith('Budama'))).toEqual([])
+    expect(there()).toBe(before - 2)
+    expect(text('.grid-hidden')).toBe('2 sütun gizli')
+    // still offered, and back as it was
+    click(box('Budama 1 / 3'))
+    expect(there()).toBe(before)
+  })
+
+  it('leaves such a group to be opened by "Sütuna git"', async () => {
+    const { kept } = await open({ hidden: ['prune.share', 'prune.result'] })
+    expect(headings()).not.toContain('Budama, Tarih')
+    click(button(tr.grid_jump))
+    const option = all('[role="option"]').find((one) =>
+      one.textContent.includes(tr.grid_jump_folded),
+    )
+    if (option === undefined) throw new Error('not offered')
+    click(option)
+    expect(headings()).toContain('Budama, Tarih')
+    expect(kept.at(-1)?.open).toEqual(['care.prune'])
+  })
+
+  it('draws what such a group keeps back where nothing else would be left', async () => {
+    const columns = TREE_COLUMNS.filter(({ top }) => top?.id === 'care.prune')
+    await open({ hidden: ['prune.share', 'prune.result'] }, { view: { ...TREES, columns } })
+    expect(headings()).toEqual(['Budama, Tarih'])
+  })
+
   it('a hidden column is not offered by "Sütuna git", which leads to what is seen', async () => {
     await open({ hidden: ['height'] })
     click(button(tr.grid_jump))
@@ -271,7 +316,30 @@ describe('what was kept', () => {
     click(button(tr.retry))
     expect(onKeepAgain).toHaveBeenCalledOnce()
   })
+
+  it('once it is kept, whoever pressed "Yeniden dene" is on "Sütunlar"', async () => {
+    const keep = await openUnsaved()
+    button(tr.retry).focus()
+    keep()
+    expect(all('.columns-unsaved')).toEqual([])
+    expect(document.activeElement).toBe(button(tr.columns))
+  })
 })
+
+/** A table with a change that was not kept; what is given back keeps it. */
+async function openUnsaved(): Promise<() => void> {
+  let isKept = false
+  const panel = {
+    get onKeepAgain() {
+      return isKept ? null : () => undefined
+    },
+  }
+  const { rows, show } = await openGrid({ panel })
+  return () => {
+    isKept = true
+    show(rows)
+  }
+}
 
 describe('low rows', () => {
   const rowHeight = (): string => query('.grid-scroller').style.getPropertyValue('--grid-row')
@@ -331,6 +399,25 @@ describe('low rows', () => {
     click(button(tr.columns_done))
     expect(all('dialog')).toEqual([])
   })
+})
+
+it('on a small screen, once it is kept, the focus stays in the panel', async () => {
+  vi.stubGlobal('matchMedia', (asked: string) => ({
+    matches: asked === '(width < 700px)',
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }))
+  // What is in a dialog that is not open takes no focus.
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = vi.fn()
+  const keep = await openUnsaved()
+  showPanel()
+  query('dialog .columns-unsaved button').focus()
+  keep()
+  expect(all('.columns-unsaved')).toEqual([])
+  expect(document.activeElement).toBe(query('dialog .button-primary'))
 })
 
 it('a table that keeps nothing at the left cannot lose its last column', async () => {

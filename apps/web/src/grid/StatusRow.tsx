@@ -122,9 +122,16 @@ export function StatusRow(props: StatusRowProps): ReactElement {
         {hidden === 0 ? null : (
           <span className="grid-hidden">{t('columns_hidden', { n: hidden })}</span>
         )}
-        {step(-1, from <= frozenCount)}
-        <span>{t('grid_columns_in_sight', { first: from + 1, last: end, n: columns.length })}</span>
-        {step(1, end >= columns.length)}
+        {/* Only what stands at the left is left: there is no range to say and nowhere to step. */}
+        {columns.length === frozenCount ? null : (
+          <>
+            {step(-1, from <= frozenCount)}
+            <span>
+              {t('grid_columns_in_sight', { first: from + 1, last: end, n: columns.length })}
+            </span>
+            {step(1, end >= columns.length)}
+          </>
+        )}
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 // A person's own arrangement of a table through the HTTP API on a real database, saved and read with the
 // page's own client (decision 0021 §2). What the two functions give is in db/tests/view-preference.test.ts.
 import { randomUUID } from 'node:crypto'
+import { withClient } from '@qualitek/db/testing'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { TableView } from '../../../../web/src/api/views-client.ts'
@@ -21,6 +22,7 @@ import {
   type Place,
 } from '../../test-support/people-db.ts'
 import { asOwner } from '../../test-support/projects.ts'
+import { untilWaiting } from '../../test-support/waiting.ts'
 
 const TABLE = 'weld_log_grid'
 const NONE: Arrangement = { hidden: [], order: [], open: [], dense: false }
@@ -194,6 +196,31 @@ describe('is refused', () => {
       })
     }
     expect(await rows()).toEqual(before)
+  })
+
+  it('from a person who has as many on the way as are saved at once, without waiting', async () => {
+    const [busy, other] = [await inspector(), await inspector()]
+    const send = async ({ user }: Person): Promise<number> => {
+      const res = await call(app, `/api/projects/${place.projectId}/views/${TABLE}/arrangement`, {
+        cookie: user.cookie,
+        body: { person: user.id, arrangement: NONE },
+      })
+      return res.status
+    }
+    await withClient(harness().db.owner, async (client) => {
+      await client.query('begin')
+      await client.query('lock table view_preference in exclusive mode')
+      const held = [send(busy), send(busy), send(busy)]
+      await untilWaiting(harness().db, 3)
+      // one more would wait for the table too, and be answered only once it is let go
+      const waited = new Promise<string>((resolve) => setTimeout(resolve, 3_000, 'waits'))
+      const more = send(busy)
+      const answer = await Promise.race([more, waited])
+      const another = send(other)
+      await client.query('commit')
+      expect(answer).toBe(503)
+      expect(await Promise.all([...held, another])).toEqual([200, 200, 200, 200])
+    })
   })
 
   it('when another tab has signed in: it is not written over the one of whoever that is', async () => {

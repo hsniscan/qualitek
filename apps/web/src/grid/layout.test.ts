@@ -219,10 +219,21 @@ describe('bringing a cell into sight', () => {
 })
 
 describe('a group that opens folded and has none of its main columns left', () => {
-  // As when somebody has hidden them (columns/arrangement.ts).
   const left = TREE_COLUMNS.filter(({ path }) => !['prune.share', 'prune.result'].includes(path))
 
-  it('shows the others: folded, nothing would be left to open it by', () => {
+  it('stays folded and out of the table when somebody has hidden them', () => {
+    const layout = layoutOf(left, NONE, WIDE, TREE_COLUMNS)
+    expect(names(layout)).not.toContain('prune.day')
+    expect(layout.bands.find(({ id }) => id === 'care.prune')).toBeUndefined()
+  })
+
+  it('once opened shows what is left of it, with nothing to fold to', () => {
+    const layout = layoutOf(left, new Set(['care.prune']), WIDE, TREE_COLUMNS)
+    expect(names(layout)).toContain('prune.day')
+    expect(layout.bands.find(({ id }) => id === 'care.prune')?.open).toBeNull()
+  })
+
+  it('shows the others where the definition has none: nothing would be left to open it by', () => {
     const layout = layoutOf(left, NONE, WIDE)
     expect(names(layout)).toContain('prune.day')
     expect(layout.bands.find(({ id }) => id === 'care.prune')?.open).toBeNull()

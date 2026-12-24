@@ -137,6 +137,23 @@ test('the columns somebody hides and moves are theirs, on every computer, and no
     await button(page, 'Yeniden dene').click()
     await kept
     await expect(said).toHaveCount(0)
+    await expect(button(page, 'Sütunlar')).toBeFocused()
+  })
+
+  await test.step('a row stays in sight all the way down the list', async () => {
+    await button(page, 'Sütunlar').click()
+    const first = panel(page)
+      .getByRole('button', { name: /: aşağı taşı$/ })
+      .first()
+    const name = (await first.getAttribute('aria-label'))?.replace(': aşağı taşı', '') ?? ''
+    const down = move(page, name, 'aşağı')
+    await down.focus()
+    while ((await down.getAttribute('aria-disabled')) !== 'true') {
+      await page.keyboard.press('Enter')
+      await expect(down).toBeFocused()
+    }
+    await expect(down).toBeInViewport()
+    await page.keyboard.press('Escape')
   })
 
   await test.step('back to the first arrangement', async () => {
