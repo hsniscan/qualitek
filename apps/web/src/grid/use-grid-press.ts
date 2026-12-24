@@ -120,7 +120,11 @@ export function useGridPress(options: GridPressOptions): GridPress {
     const by = pressedBy(event)
     isTouch.current = by === 'touch'
     presses.take()
-    const cell = event.button !== 0 || isInEditor(event.target) ? null : cellAt(event)
+    const under = isInEditor(event.target) ? null : cellAt(event)
+    // The other button opens the menu of the browser, over the cell it was pressed on: that one is chosen, as in every
+    // sheet. Were the cell before it kept, what is typed after the menu would go there.
+    if (by === 'mouse' && event.button === 2 && under !== null) choose(under)
+    const cell = event.button === 0 ? under : null
     const path = cell === null ? undefined : layout.columns[cell.column]?.parts.at(-1)?.path
     if (cell === null || path === undefined) return
     const { row } = cell
