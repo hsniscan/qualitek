@@ -168,37 +168,39 @@ export function resolvedByHand(
   const told = who.role === 'own' ? who.us : null
   type Test = (name: string | null) => boolean
   // as it is written, and only then without the blanks around its strokes
-  const ways: readonly Test[] = [
-    (name) => name !== null && same(name) === asked,
-    (name) => name !== null && closed(name) === closed(text),
-  ]
-  const firstOf = (
-    steps: (isAsked: Test) => readonly (readonly Numbered[])[],
-  ): readonly Numbered[] | undefined => ways.flatMap(steps).find((all) => all.length > 0)
-  const today = firstOf((isAsked) => [
-    fits.filter((r) => isAsked(nameOf(r.parts, companies, null))),
-    plan === undefined ? [] : fits.filter((r) => isAsked(nameOf(tail(r), companies, null))),
-    fits.filter((r) => isAsked(numbersOf(r.parts))),
-    plan === undefined ? [] : fits.filter((r) => isAsked(numbersOf(tail(r)))),
-  ])
-  if (today !== undefined)
-    return today.length > 1 ? { many: true } : { id: (today[0] as Numbered).id }
-  const once = firstOf((isAsked) => [
-    fits.filter((r) => r.before.some((parts) => isAsked(nameOf(parts, companies, told)))),
-    fits.filter((r) => r.before.some((parts) => isAsked(numbersOf(parts)))),
-  ])
-  if (once?.length === 1) return { id: (once[0] as Numbered).id }
-  // the whole number of one the person sees, on another plan than the row says
-  const isElsewhere =
-    plan !== undefined &&
-    records.some(
-      (r) =>
-        r.type === target &&
-        r.on !== null &&
-        sees(who, r) &&
-        ways.some((is) => is(nameOf(r.parts, companies, null)) || is(numbersOf(r.parts))),
+  const exactly: Test = (name) => name !== null && same(name) === asked
+  const loosely: Test = (name) => name !== null && closed(name) === closed(text)
+  const isWhole = (r: Numbered, is: Test): boolean =>
+    is(nameOf(r.parts, companies, null)) || is(numbersOf(r.parts))
+  for (const is of [exactly, loosely]) {
+    const whole = (name: (parts: readonly Part[]) => string | null): readonly Numbered[] =>
+      fits.filter((r) => is(name(r.parts)))
+    const short = (name: (parts: readonly Part[]) => string | null): readonly Numbered[] =>
+      plan === undefined ? [] : fits.filter((r) => is(name(tail(r))))
+    const shown = (parts: readonly Part[]): string | null => nameOf(parts, companies, null)
+    const steps = [whole(shown), short(shown), whole(numbersOf), short(numbersOf)]
+    const step = steps.findIndex((all) => all.length > 0)
+    // whose whole number it is today, and who stands somewhere else than the row says
+    const others = records.filter(
+      (r) => r.type === target && sees(who, r) && !fits.includes(r) && isWhole(r, is),
     )
-  return isElsewhere ? { elsewhere: true } : { missing: true }
+    const isGuess = is === loosely && step % 2 === 1
+    if (step >= 0 && (others.length === 0 || !isGuess)) {
+      const [one, ...more] = steps[step] as readonly Numbered[]
+      return more.length > 0 ? { many: true } : { id: (one as Numbered).id }
+    }
+    // what is on no plan at all is on no other plan either
+    if (others.length > 0)
+      return others.some(({ on }) => on !== null) ? { elsewhere: true } : { missing: true }
+  }
+  // the number of nobody the person sees: one that had it before
+  const once = [exactly, loosely]
+    .flatMap((is) => [
+      fits.filter((r) => r.before.some((parts) => is(nameOf(parts, companies, told)))),
+      fits.filter((r) => r.before.some((parts) => is(numbersOf(parts)))),
+    ])
+    .find((all) => all.length > 0)
+  return once?.length === 1 ? { id: (once[0] as Numbered).id } : { missing: true }
 }
 
 const WITH_HISTORY = ['piece', 'sheet']

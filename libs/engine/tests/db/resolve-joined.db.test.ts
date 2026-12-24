@@ -1,5 +1,5 @@
 // The number of a record typed whole into the cell of a link, with the strokes as people type them: "ISO-1/SP-1"
-// (decision 0024, "İki karar daha"). A plan that is typed has to be the plan of the row.
+// (decision 0024, "24 Aralık 2026'nın iki kararı"). A plan that is typed has to be the plan of the row.
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { resolveTexts } from '../../src/index.ts'
@@ -39,11 +39,38 @@ const inner = of('piece', ['1'], { on: of('plan', ['P-3/C']) })
 const outer = of('piece', ['C/1'], { on: of('plan', ['P-3']) })
 // its name is that of a piece on no plan at all
 const loose = of('piece', ['ALONE'])
+// moved to P-2 from numbers that others have today: A, one that only some see, and one that is deleted
+const movedA = of('piece', ['M1'], { on: p2, before: [['P-1', 'A']] })
+const movedZ = of('piece', ['M2'], { on: p2, before: [['P-1', 'Z']] })
+const movedBin = of('piece', ['M3'], { on: p2, before: [['P-1', 'BIN']] })
+const movedLoose = of('piece', ['M4'], { on: p2, before: [['ALONE']] })
+// shown as "C / 1", which the piece C/1 of P-1 is called as well once the blanks are gone
+const split = of('piece', ['1'], { on: of('plan', ['C']) })
+// the other way round: this one has the blanks, and the piece of D is typed without
+const spaced = of('piece', ['D / 1'], { on: p1 })
+const joined = of('piece', ['1'], { on: of('plan', ['D']) })
+// one letter apart, by a blank that is not beside a stroke
+const blank = of('piece', ['SP 01'], { on: p1 })
+const closedParty = of('plan', ['E'], { party: them })
+const closedSplit = of('piece', ['1'], { on: closedParty, party: them })
+const overClosed = of('piece', ['E/1'], { on: p1 })
 const [tagUs, tagThem] = [us, them].map((party) => of('tag', ['T-1', { party }], { on: p1, party }))
 const records = [
   ...[p1, p2, hidden, p1a, p2a, p1b, theirs, onHidden, binned, stroke, loose],
   ...[inner.on, inner, outer.on, outer, tagUs, tagThem],
+  ...[movedA, movedZ, movedBin, movedLoose, split.on, split, spaced, joined.on, joined, blank],
+  ...[closedParty, closedSplit, overClosed],
 ].filter((one) => one !== null && one !== undefined)
+
+const addOld = async (at: World, r: Numbered): Promise<void> => {
+  if (r.before.length === 0) return
+  await addKeys(
+    db.owner,
+    at,
+    r,
+    r.before.map((parts) => keyOf(parts, companies)),
+  )
+}
 
 beforeAll(async () => {
   db = await openTestDatabase()
@@ -51,7 +78,7 @@ beforeAll(async () => {
   for (const { id, key, name } of companies) await nameParty(db.owner, id, key, name)
   const links = records.flatMap((r) => (r.on === null ? [] : [link(r, 'plan', r.on)]))
   await db.add(world, records, links)
-  await addKeys(db.owner, world, p2a, [keyOf(['P-2', 'OLD'], companies)])
+  for (const r of records) await addOld(world, r)
 })
 afterAll(() => db.close())
 
@@ -123,12 +150,17 @@ describe('a whole number with its strokes typed as people type them', () => {
   })
 
   it('is never a part of one, nor one without its strokes', async () => {
-    const texts = ['P-1/', '/A', 'P-1A', 'P-1 A', 'P-1//A', 'P-1|A', 'P-/1/A', '/', 'P-1/A/']
+    const texts = [
+      ...['P-1/', '/A', 'P-1A', 'P-1 A', 'P-1//A', 'P-1|A', 'P-/1/A', '/', 'P-1/A/'],
+      // a blank that is not beside a stroke is a letter like any other
+      ...['SP01', 'P-1/SP01', 'P-1 / SP01'],
+    ]
     await check(
       'all',
       'piece',
       texts.map((text): Asked => [text, p1, MISSING]),
     )
+    await check('all', 'piece', [['P-1/SP 01', p1, is(blank)]])
   })
 })
 
@@ -147,10 +179,56 @@ describe('a whole number with another plan than the one of the row', () => {
     ])
   })
 
+  it('is not taken for an earlier number either, while the person sees whose it is today', async () => {
+    await check('all', 'piece', [
+      ['P-1/A', p2, ELSEWHERE],
+      ['P-1 / A', p2, ELSEWHERE],
+      ['P-1/Z', p2, ELSEWHERE],
+      ['P-1 / Z', p2, ELSEWHERE],
+      // on no plan at all: not elsewhere, and not the one that was called so
+      ['ALONE', p2, MISSING],
+      // of a deleted one, and of nobody: the earlier number is what is left
+      ['P-1/BIN', p2, is(movedBin)],
+      ['P-2/OLD', p2, is(p2a)],
+    ])
+  })
+
+  it('is an earlier number for whoever does not see whose it is today, as if there were none', async () => {
+    await check('own', 'piece', [
+      ['P-1/A', p2, ELSEWHERE],
+      ['P-1/Z', p2, is(movedZ)],
+      ['P-1 / Z', p2, is(movedZ)],
+      ['P-1/BIN', p2, is(movedBin)],
+    ])
+  })
+
+  it('is not taken for a short one of this plan that only the blanks tell apart', async () => {
+    await check('all', 'piece', [
+      ['C / 1', p1, ELSEWHERE],
+      ['c  /  1', p1, ELSEWHERE],
+      // what a cell of this plan shows is that piece
+      ['C/1', p1, is(stroke)],
+      ['P-1/C/1', p1, is(stroke)],
+      ['C / 1', split.on, is(split)],
+      ['C/1', split.on, is(split)],
+      // neither is called just so: it may be either, and is not guessed
+      ['D/1', p1, ELSEWHERE],
+      ['D / 1', p1, is(spaced)],
+      ['P-1/D/1', p1, is(spaced)],
+      ['E / 1', p1, ELSEWHERE],
+    ])
+    // the piece of E is closed to them, and nothing tells
+    await check('own', 'piece', [
+      ['E / 1', p1, is(overClosed)],
+      ['E/1', p1, is(overClosed)],
+    ])
+  })
+
   it('says nothing of what is closed, deleted or never was: that is just not there', async () => {
     await check('own', 'piece', [
-      ['P-1/Z', p2, MISSING],
-      ['P-1/BIN', p2, MISSING],
+      ['P-2/Z', p1, MISSING],
+      ['P-1/Z', split.on, MISSING],
+      ['P-1/BIN', split.on, MISSING],
       ['P-1/NONE', p2, MISSING],
       // the piece is theirs to see, and by its number it is found without the row too
       ['P-8/A', null, is(onHidden)],
@@ -190,7 +268,8 @@ describe('numbers made of the same few letters and strokes', () => {
     const plans = LETTERS.map((no) => of('plan', [no], { party: party() }))
     const drawn = Array.from({ length: 25 }, () => {
       const on = next() < 0.1 ? null : pick(plans)
-      return of('piece', [pick(LETTERS)], { on, party: party(), deleted: next() < 0.1 })
+      const before = next() < 0.4 ? [[pick(LETTERS), pick(LETTERS)]] : []
+      return of('piece', [pick(LETTERS)], { on, before, party: party(), deleted: next() < 0.1 })
     })
     const keys = new Set<string>()
     const pieces = drawn.filter(({ key, deleted }) => {
@@ -202,6 +281,7 @@ describe('numbers made of the same few letters and strokes', () => {
     const place = await db.project(pair.map((id) => ({ id, kind: 'subcontractor' })))
     const links = pieces.flatMap((r) => (r.on === null ? [] : [link(r, 'plan', r.on)]))
     await db.add(place, all, links)
+    for (const r of pieces) await addOld(place, r)
     const counts = new Map<string, number>()
     for (const role of ['all', 'own'] as const) {
       const who: Who = { role, id: randomUUID(), us: pair[0] }

@@ -2,7 +2,7 @@
 // expectation is written by hand from the definition in entry-fixture.ts.
 import { describe, expect, it } from 'vitest'
 import type { CellWrite, ViewDefinition } from '../src/index.ts'
-import { compileRecords } from '../src/index.ts'
+import { ANSWER_FORM, compileRecords } from '../src/index.ts'
 import {
   ENTRY,
   JOINT,
@@ -63,6 +63,17 @@ it('the made-up types can be written', () => {
   expect(types.get('joint')?.ready).toBe(true)
 })
 
+it('what a cell can say goes with the form of the answer: another name here is one more there', () => {
+  const said = new Set(Object.values(writes(jointsOf(ENTRY))).flatMap((one) => Object.keys(one)))
+  expect({ form: ANSWER_FORM, said: [...said].toSorted() }).toEqual({
+    form: 7,
+    said: [
+      ...['decimals', 'field', 'happened', 'item', 'key', 'link', 'many', 'max', 'min', 'only'],
+      ...['pattern', 'required', 'shares', 'slot', 'through', 'within'],
+    ],
+  })
+})
+
 describe('a cell', () => {
   it('says what it takes, with the limits of its field', () => {
     expect(writes(jointsOf(ENTRY))).toEqual(CELLS)
@@ -74,6 +85,17 @@ describe('a cell', () => {
       remove: true,
     })
     expect(writes(jointsOf(planned))).toEqual({ ...CELLS, made_on: { field: 'made_on', ...free } })
+  })
+
+  it('of a day in a group says it as well', () => {
+    const grouped = change(ENTRY, {
+      at: ['record_types', 'joint', 'field_groups', 'sides', 'fields', 'cut_on'],
+      set: { type: 'date', happened: true, label: named('cut_on') },
+    })
+    expect(writes(jointsOf(grouped))).toMatchObject({
+      'left.cut_on': { field: 'sides.cut_on', item: 'left', ...free, happened: true },
+      'right.cut_on': { field: 'sides.cut_on', item: 'right', ...free, happened: true },
+    })
   })
 
   it('is not typed into where nobody writes: a linked record, a file, what is worked out', () => {
