@@ -69,16 +69,21 @@ Rota 7'de izni olmayan tek bir "aç" satırı ya da aynı kimliğin iki kez geç
 Excel panoya düz metin koyar; yalnız `text/plain` okunur.
 
 - **Tırnak** ancak hücrenin başındaysa, içinde satır sonu varsa, sekme yoksa, yalnız boşluk değilse ve kapanışından sonra sekme, satır sonu ya da metnin sonu geliyorsa ayraçtır. Yoksa harftir: `6"` altı inçtir, yan yana iki `"` iki ayrı hücredir. İçi satır sonuyla başlayan tırnaklı hücre hiç okunmaz: satırın sonundaki `"` ile alt satırın başındaki `6"` panoda aynı görünür.
+- **Satır sonu.** Windows'ta satırların `\r\n` ile, hücre içindeki satırların yalnız `\n` ile bittiği kabul edilir. Tırnakların arasında `\r\n` varsa bu tek hücre değil, `"x` ile `6"` gibi kapanmamış tırnaklı iki hücre olabilir: blok okunmaz. Bütün satırları tek işaretle biten panoda ikisi ayırt edilemez; orada tırnaklar harf sayılınca da dikdörtgen çıkıyorsa blok okunmaz. Kalan boşluk "Bilinen sınırlar"dadır. Ret iletisi kişiye tırnaklı hücreleri düzeltmesini söyler.
+- **Büyüklük** sekmeler sayılmadan ölçülür (4 milyon harf): bütün satır kopyalanınca her satır, boş hücreleriyle, 16.384 sekme taşıyabilir. Bu boş hücreler okunurken atlanır.
 - **Dikdörtgen denetimi:** satırların sütun sayısı farklıysa hiçbir şey okunmaz: "Kopyalanan bölümün sütunları tutmuyor. İçinde sekme olan hücre olabilir."
-- Yalnız `"` olan hücre her sütunda sorunludur: "Yukarıdakinin aynı işareti. Değerin kendisini yazın."
+- Yalnız `"` (ya da `''`, `""`, `-"-`) olan hücre her sütunda sorunludur: "Yukarıdakinin aynı işareti. Değerin kendisini yazın."
 - Bütünüyle boş satır atlanır; numaraya göre yazıldığı için hiçbir şey kaymaz.
 - **Gizli sütun ve satır** da kopyalanır (süzgeçle gizlenen satır kopyalanmaz); eşlemede görünür.
 
 **Eşleme sayfası** her Excel sütununu ilk değeriyle ve programdaki sütunu birimiyle gösterir ("Diameter (in)"). Numara sütunları üsttedir ve eşlenmeden önizleme açılmaz.
 
 - İlk satırda en az iki hücre tablonun sütun adlarıyla (iki dilde) aynıysa o satır başlıktır; değilse kişi "İlk satır başlık" diyebilir. İki satırlı başlıkta alt satır addır; alt hücre boşsa (dikey birleşik) üstteki. İkisi birlikte ancak alt satırda da en az iki ad tanınırsa başlık sayılır, yoksa kişi söyler.
+- **Veri satırı başlık sayılmaz.** Bir seçim listesinin değeri de olan ad (RT hem sütun hem yöntem) başlık kanıtı değildir. Üst satır kendi başına başlıksa ve tanınan adlarından birinin altı doluysa alt satır ilk kayıttır. Sayfa hangi satırları başlık saydığını yazar ("1. satır başlık sayıldı"), kişi değiştirebilir.
+- **Üst başlık tutmuyorsa eşlenmez.** İki satırlı başlıkta sütunun üstünde "RT" yazıyor, tablodaki tek "Date" ise Welding grubundaysa sütun seçilmemiş gelir. Üst hücre birleşikse yazısı yalnız ilk sütunun üstündedir; sağındaki boş üst hücreler onu sürdürür sayılır, yeni bir üst yazıya kadar. Tabloda grubu olmayan sütun da, Excel'de bir üst başlığın altındaysa, seçilmemiş gelir.
 - **İki yanda da bir kez geçen** tam aynı ad kendiliğinden eşlenir. Yinelenen ad ("Heat no", "Welder 1") ve benzer ad ("JOINT NO") seçilmemiş gelir. Seçilmeyen sütun yazılmaz ve öyle söylenir; iki Excel sütunu aynı yere eşlenemez.
-- **Başlıksız blokta hiçbir sütun sırayla eşlenmez.** Eşleme ve soruların cevapları sekme açıkken bellekte durur: aynı başlıklarla ya da başlıksız ve aynı genişlikte gelen sonraki parçada **dolu gelir ama sayfa yine gösterilir**. Uzun dosyanın ikinci parçasında başlık olmaz; bu olmadan her parçada yirmi seçim yapılırdı. Yeni parçanın kanıtıyla çelişen eski cevap dolu gelmez.
+- **Başlıksız blokta hiçbir sütun sırayla eşlenmez.** Eşleme ve soruların cevapları sekme açıkken bellekte durur: aynı başlıklarla ya da başlıksız ve aynı genişlikte **kopyalanan** (sondaki boş sütunlar sayılır) sonraki parçada **dolu gelir ama sayfa yine gösterilir**. Uzun dosyanın ikinci parçasında başlık olmaz; bu olmadan her parçada yirmi seçim yapılırdı.
+- **Cevap, yalnız verildiği soruya cevaptır.** Her cevap sorulduğu soruyla birlikte saklanır; yeni parçada seçenekler ve kanıt aynı değilse soru cevapsız gelir. `10, 25, 1` için verilen "1 = %1", `0,1, 0,25, 1` için geçerli değildir; "12.08.2026: önce ay" cevabı, ilk sayısı 12'den büyük bir hücresi olan parçada kullanılmaz; "-" boş demekse `NR` yine sorulur; "bu sütunu yazma" da o soru yoksa düşer. Aynı kural tek yapıştırmanın içinde de işler: bir cevap öteki soruyu değiştirirse öteki yeniden sorulur. Hücrelerden kendiliğinden anlaşılan sıra sonraki parçaya taşınmaz.
 - Başlıkta sütunun birimi olmayan bir ölçü geçiyorsa (`mm`, `DN`) eşleme satırı uyarır: "Bu sütun inç ister."
 - Hesaplanan ve rapordan dolan sütun gridir. Kişinin görmediği sütunun adı tanınmayan her başlıkla aynı cevabı alır: "Bu adda yazabileceğiniz bir sütun yok."
 
@@ -90,16 +95,16 @@ Her hücre `readCell` ile, seçim `withoutGuess` ile okunur; ikinci bir okuyucu 
 
 | Sütunda | Ne olur |
 | --- | --- |
-| Bir hücrede ilk sayı 12'den büyük, hiçbirinde ikincisi değil | Gün öndedir, sorulmaz, önizlemede yazar |
+| Bir hücrede ilk sayı 12'den büyük, hiçbirinde ikincisi değil | Gün öndedir, sorulmaz, önizlemede kanıtıyla yazar: "1 hücreden anlaşıldı: 15/8/2026". Tek hücre de kanıttır; yanlış olabileceği için sayısı ve örneği görünür |
 | Tersi (`12.13.2026`) | Sorulur; "önce ay" seçili gelir |
 | Kanıt yok (hepsi 12 ve altı) | Sorulur, seçili cevap yoktur: "12.08.2026 hangi gün?" |
 | İki kanıt birden | Dosya karışıktır: yalnız tek türlü okunabilen hücre yazılır, kalanı sorunludur |
-| Yıl iki basamak (`12.08.24`, `24-08-12`, `26-Dec-12`) | Kanıta bakılmadan sorulur; seçenekler yılı dört basamakla yazılmış tam tarihlerdir |
+| Yıl iki basamak (`12.08.24`, `24-08-12`, `26-Dec-12`) | Kanıta bakılmadan sorulur; seçenekler yılı dört basamakla yazılmış tam tarihlerdir ve tamamlanan yılların ilkiyle sonuncusunu yazar ("2019 ile 2046 arası") |
 | **Yıl yok** (`12.Ara`, `26-Dec`, `12/05`) | Okunmaz, sorunludur: "Excel'de yıl görünmüyor. Sütunu gün.ay.yıl biçimine getirip yeniden kopyalayın." |
 | `2026-12-08`, `12 Aralık 2026` | Tek anlamlıdır, sorulmaz |
 | `46361` | Çevrilmez: "Excel'de bu sütunu tarih biçimine getirin." |
 
-Kanıt her tarih sütununda ayrı aranır. Kanıtı ve seçenekleri aynı olan sütunlar için soru birdir ve onları adıyla sayar; ötekiler baştan ayrı sorulur, bir sütunun kanıtı ötekine işaret koymaz. "Seçili gelen" cevap, kişi ilerlemeden değer üretmez. İki kanıt birden olan sütunda iki basamaklı yıl hiç okunmaz.
+Kanıt her tarih sütununda ayrı aranır. Kanıtı ve seçenekleri aynı olan sütunlar için soru birdir ve onları adıyla sayar; ötekiler baştan ayrı sorulur (dört basamaklı yıl ile iki basamaklı yıl, 1900'lü ile 2000'li ve gelecek yıla tamamlanan sütunlar da), bir sütunun kanıtı ötekine işaret koymaz. "Seçili gelen" cevap, kişi ilerlemeden değer üretmez. İki kanıt birden olan sütunda iki basamaklı yıl hiç okunmaz.
 
 **Yüzde.** Karar sütunun kopyalanan bütününe bakar. İşaretli (`%10`) hücre ve `0` belirsiz değildir; **işaretsiz `1` her zaman belirsizdir.**
 
@@ -109,9 +114,11 @@ Kanıt her tarih sütununda ayrı aranır. Kanıtı ve seçenekleri aynı olan s
 | Birden büyük var, ayrıca `1` var, kesirli yok | `1` için sorulur: %1 mi, %100 mü |
 | Birden büyük var, birden küçük de var | Karışıktır: `1` ve küçükler sorunlu hücredir, kalanı yazılır |
 
+Yalnız `1` görülen sütun ile kesir görülen sütun ayrı sorulur; birinin cevabı ötekine geçmez.
+
 **Ötekiler.**
 
-- `1.250`: tek ayraç ve ardından tam üç basamak varsa sütun başına bir kez sorulur; üç basamak tutan sütunda ve dilin kendi ayracında da (tek hücreye yazma karar 0024'teki gibi kalır). Sütunun öteki hücreleri ayracı belli ediyorsa (`0.250`, `7.11`, `1.234,5`) o cevap seçili gelir, yine sorulur; iki ayraç da ondalık kullanılmışsa sorulmaz, belirsiz hücre sorunludur.
+- `1.250`: tek ayraç ve ardından tam üç basamak varsa sütun başına bir kez sorulur; üç basamak tutan sütunda ve dilin kendi ayracında da (tek hücreye yazma karar 0024'teki gibi kalır). Sütunun öteki hücreleri ayracı belli ediyorsa (`0.250`, `7.11`, `1.234,5`) o cevap seçili gelir, yine sorulur; iki ayraç da ondalık kullanılmışsa sorulmaz, belirsiz hücre sorunludur. `1.250` ile `1,250` aynı cevapla ayrı sayılar olur: bir sütunda ikisi de varsa soru ikisini de gösterir, ayrı sütunlardaysa ayrı sorulur.
 - `-`, `N/A`, `NA`, `NR`: böyle hücre varsa "boş mu demek?" diye sorulur, metin sütununda da.
 - Formül hatası (`#N/A`, `#YOK`, `#REF!`, `#BAŞV!` ve ötekiler), yalnız `#`'ten oluşan hücre ve üslü yazılmış sayı (`1,23457E+11`) metin sütununda da sorunludur: "Excel'de sütun dar, genişletip yeniden kopyalayın."
 - **Excel'de boş olan hücre programdaki değeri silmez** (soru 1). Silmek için Delete vardır.
@@ -238,7 +245,9 @@ Yazma bitince tablonun üstünde şerit durur: "32 kaynak yazıldı: 29 yeni, 3 
 - Karışabilecek kaynak kişiye **görünmüyorsa** sorulamaz, çünkü varlığını söylemek sızıntı olurdu. Hazır rollerde kaynak açabilenler bütün firmaları görür. "Yaz"daki ikinci arama ile yazma arasında başka birinin farklı spool ile açtığı benzer kaynak da yakalanmaz.
 - Üstten alınan spool yanlış olabilir (süzülmüş listeden kopyalama); önizlemede işaretli durur, kişi bakar.
 - Tamir satırları 6c'ye kadar aslına bağlanamaz. Sonekler tanımda olmadığı için tamir olmayan `W04A` da sorulur.
-- Eşleme ve cevaplar sekme kapanınca unutulur. İki satırlı başlığın üst satırı ("Root", "Material") eşlemede kullanılmaz; altında yinelenen ad seçilmemiş gelir.
+- Eşleme ve cevaplar sekme kapanınca unutulur. İki satırlı başlığın üst satırı ("Root", "Material") yalnız yanlış gruba eşlemeyi önler, sütunu bulmakta kullanılmaz; altında yinelenen ad seçilmemiş gelir.
+- **Yalnız `\n` ile biten panoda** kapanmamış tırnaklı iki hücre (`"x` ve altında `6"`), aynı blokta gerçekten çok satırlı bir hücre de varsa, tek hücre gibi okunabilir ve blok kayabilir. Tırnağı bol 15.000 uydurma blokta 141 kez oldu; satırları `\r\n` ile biten aynı bloklarda hiç olmadı. Aynı panoda, tek sütunlu ve çok satırlı hücresi olan doğru blok da okunmaz.
+- **Gerçek programlarda denenmedi:** Excel'in, LibreOffice'in ve Google Sheets'in satır sonları (hücre içinde de `\r\n` koyan program varsa çok satırlı hücresi reddedilir), tarayıcının satır sonlarını değiştirip değiştirmediği, 300 bütün satır kopyalanınca boş sütunların panoya gelip gelmediği. 6-5a'nın ekranı gelince bakılır.
 - Kaynakçının firma numarasıyla (`014`) aranması karar 0025'in sonraki sürümünü bekler.
 
 ## Bu karar onaylanınca güncellenecekler
@@ -258,3 +267,4 @@ Karar 0019 (bölme cümlesi; rota tablosuna `match`, `resolve` cevabı), 0021 (P
 | O8 pano | Dikdörtgen denetimi. Tırnak kuralı önerilenden sıkı: önerilen cümle yan yana iki `"` hücresini yine birleştirirdi (§5) |
 | O7, O9 ile O14, K1 ile K8 | §3, §5 ile §11 içinde; DN'nin bir bölümü "Bilinen sınırlar"da |
 | Parçalar | İlk parça artık ekranda görünür ve yazmaz; ilk sürüm 6-5a ile 6-5c. Başlıksız parçada önceki eşlemenin dolu gelmesi, öneriye karşın, kaldı: uzun dosyanın yalnız ilk parçasında başlık vardır |
+| Kod denetimi (6-5a, ekransız yarı) | Cevap sorusuyla saklanır (§5), farklı okunan sütunlar ayrı sorulur (§6), tırnak içinde `\r\n` reddedilir, üst başlık ve veri satırı kuralları, kopyalanan genişlik, sekmesiz büyüklük (§5) |

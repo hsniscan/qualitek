@@ -10,7 +10,7 @@ import {
   remember,
   type PastedBefore,
 } from './mapping.ts'
-import { FOREST, PLOT, target, TREE } from './test-sheet.ts'
+import { FOREST, headings, PLOT, target, TREE } from './test-sheet.ts'
 
 const HEIGHT = target('height', 'Height', { type: 'number', unit: 'in' })
 const CLOSED = target('owner', 'Owner', {}, { canWrite: false })
@@ -19,8 +19,10 @@ const NORTH = target('north.moss', 'Moss', {}, { name: { tr: 'Kuzey, Moss', en: 
 const SOUTH = target('south.moss', 'Moss', {}, { name: { tr: 'Güney, Moss', en: 'South, Moss' } })
 const TARGETS = [FOREST, PLOT, TREE, HEIGHT, CLOSED, NORTH, SOUTH]
 
-const matched = (headings: readonly string[]): readonly string[] =>
-  matchHeadings(headings, TARGETS).map((one) => ('path' in one ? one.path : `!${one.why}`))
+const matched = (names: readonly string[], above = ''): readonly string[] =>
+  matchHeadings(headings(names, above), TARGETS).map((one) =>
+    'path' in one ? one.path : `!${one.why}`,
+  )
 
 describe('the row of the headings', () => {
   it.each([
@@ -73,12 +75,12 @@ describe('the row of the headings', () => {
       2,
     ],
     [
-      'two rows, with names in both',
+      'a name of two of its columns, and under it a row that is filled',
       [
         ['Forest', 'Tree no', 'Sides'],
         ['Plot', 'Height', 'Moss'],
       ],
-      2,
+      1,
     ],
   ] as const)('%s', (_, rows, headingRows) => {
     expect(headingRowsOf(rows, TARGETS)).toBe(headingRows)
@@ -91,9 +93,26 @@ describe('the row of the headings', () => {
       ['F1', '1', 'much', '12'],
     ]
     expect(headingRowsOf(rows, TARGETS)).toBe(2)
-    expect(headingsOf(rows, 2)).toEqual(['Forest', 'Tree\nno', 'Moss', 'Height'])
-    expect(headingsOf(rows, 1)).toEqual(['Forest', 'Tree\nno', 'North', ''])
+    expect(headingsOf(rows, 2)).toEqual([
+      ...headings(['Forest', 'Tree\nno']),
+      ...headings(['Moss', 'Height'], 'North'),
+    ])
+    expect(headingsOf(rows, 1)).toEqual(headings(['Forest', 'Tree\nno', 'North', '']))
     expect(headingsOf(rows, 0)).toBeNull()
+  })
+
+  it('is no record: what names a column may be a value of another', () => {
+    const METHOD = target('method', 'Method', {
+      type: 'choice',
+      options: ['UV', 'IR'].map((id) => ({ id, label: { tr: id, en: id }, active: true })),
+    })
+    const more = [...TARGETS, METHOD, target('uv', 'UV'), target('ir', 'IR')]
+    const record = ['F1', '1', 'UV', 'IR']
+    expect(headingRowsOf([record, ['F1', '2', 'UV', '']], more)).toBe(0)
+    expect(headingRowsOf([['Forest', 'Tree no', 'UV', 'IR'], record], more)).toBe(1)
+    // Also where no list tells: it stands under names that are the headings already.
+    const texts = [...TARGETS, target('uv', 'UV'), target('ir', 'IR')]
+    expect(headingRowsOf([['Forest', 'Tree no', 'x', 'y'], record], texts)).toBe(1)
   })
 
   it('is no row of data; empty rows keep their numbers', () => {
@@ -144,6 +163,29 @@ describe('what a heading names', () => {
     expect(matched(['Height', 'Height tr'])).toEqual(['!twice_in_sheet', '!twice_in_sheet'])
   })
 
+  it('is not that of another group of the worksheet', () => {
+    expect(matched(['Height'], 'North')).toEqual(['!under_another'])
+    const side = target('north.age', 'Age', {}, { name: { tr: 'Kuzey, Age', en: 'North, Age' } })
+    const under = (name: string, above: string): unknown =>
+      matchHeadings([{ name, above }], [side])[0]
+    expect(under('Age', 'NORTH')).toEqual({ path: 'north.age' })
+    expect(under('Age', 'Kuzey')).toEqual({ path: 'north.age' })
+    expect(under('Age', '')).toEqual({ path: 'north.age' })
+    expect(under('Age', 'South')).toEqual({ why: 'under_another' })
+    expect(under('North, Age', 'Sides')).toEqual({ path: 'north.age' })
+    // The text of a merged cell stands over the first of its columns only.
+    const rows = [
+      ['', '', 'South', '', ''],
+      ['Forest', 'Tree no', 'Number', '', 'Age'],
+      ['F1', '1', '7', '', '12'],
+    ]
+    const all = [FOREST, TREE, side]
+    expect(firstMapping(headingsOf(rows, headingRowsOf(rows, all)), 5, all)).toEqual({
+      mapping: ['forest', 'tree', null, null, null],
+      why: [null, null, 'no_such_column', 'no_heading', 'under_another'],
+    })
+  })
+
   it('is not something like it', () => {
     expect(matched(['Tree number', 'Heights', 'Height (mm)', ''])).toEqual([
       ...['!no_such_column', '!no_such_column', '!no_such_column', '!no_heading'],
@@ -153,14 +195,16 @@ describe('what a heading names', () => {
   it('is said to be closed only where the person sees the column', () => {
     expect(matched(['Owner'])).toEqual(['!not_writable'])
     const unseen = TARGETS.filter((one) => one !== CLOSED)
-    expect(matchHeadings(['Owner', 'Nonsense'], unseen)).toEqual([
+    expect(matchHeadings(headings(['Owner', 'Nonsense']), unseen)).toEqual([
       { why: 'no_such_column' },
       { why: 'no_such_column' },
     ])
   })
 
   it('may find a record by a number the person cannot write', () => {
-    expect(matchHeadings(['Tree no'], [{ ...TREE, canWrite: false }])).toEqual([{ path: 'tree' }])
+    expect(matchHeadings(headings(['Tree no']), [{ ...TREE, canWrite: false }])).toEqual([
+      { path: 'tree' },
+    ])
   })
 
   it.each([
@@ -185,7 +229,7 @@ describe('the mapping', () => {
       mapping: [null, null, null],
       why: ['no_heading', 'no_heading', 'no_heading'],
     })
-    expect(firstMapping(['Forest', 'Moss'], 2, TARGETS)).toEqual({
+    expect(firstMapping(headings(['Forest', 'Moss']), 2, TARGETS)).toEqual({
       mapping: ['forest', null],
       why: [null, 'twice_in_table'],
     })
@@ -241,36 +285,61 @@ describe('the mapping', () => {
 describe('the next part of a long worksheet', () => {
   const part: PastedBefore = {
     table: 'trees',
-    headings: ['A', 'B'],
+    headings: headings(['A', 'B']),
+    copiedWidth: 2,
     mapping: ['forest', 'height'],
     notInSheet: ['plot'],
-    answers: { ...NO_ANSWERS, nothing: 'empty' },
+    answers: { ...NO_ANSWERS, skipped: { height: 'some question' } },
   }
   const { mapping, notInSheet, answers } = part
+  const next = (
+    names: readonly string[] | null,
+    copiedWidth = 2,
+    width = copiedWidth,
+  ): Parameters<typeof recall>[2] => ({
+    ...{ headings: names === null ? null : headings(names), copiedWidth, width },
+  })
   const kept = { mapping, notInSheet, answers }
 
   it('is filled in as the one before it, also without headings', () => {
     const before = remember([], part)
-    expect(recall(before, 'trees', ['A', 'B'], 2, TARGETS)).toEqual(kept)
-    expect(recall(before, 'trees', null, 2, TARGETS)).toEqual(kept)
-    expect(recall(before, 'trees', null, 3, TARGETS)).toBeNull()
-    expect(recall(before, 'trees', ['A', 'C'], 2, TARGETS)).toBeNull()
-    expect(recall(before, 'bushes', ['A', 'B'], 2, TARGETS)).toBeNull()
+    expect(recall(before, 'trees', next(['A', 'B']), TARGETS)).toEqual(kept)
+    expect(recall(before, 'trees', next(null), TARGETS)).toEqual(kept)
+    expect(recall(before, 'trees', next(null, 3), TARGETS)).toBeNull()
+    expect(recall(before, 'trees', next(['A', 'C']), TARGETS)).toBeNull()
+    expect(recall(before, 'bushes', next(['A', 'B']), TARGETS)).toBeNull()
+  })
+
+  it('is known by how wide it was copied, whatever is empty at its end', () => {
+    const wide = { ...part, mapping: ['forest', 'tree', 'height'], copiedWidth: 3 }
+    const before = remember(remember([], part), wide)
+    const older = remember(remember([], wide), part)
+    for (const all of [before, older]) {
+      expect(recall(all, 'trees', next(null, 3, 2), TARGETS)?.mapping).toEqual(['forest', 'tree'])
+      expect(recall(all, 'trees', next(null, 3), TARGETS)?.mapping).toEqual(wide.mapping)
+    }
+    const narrow = { ...wide, mapping: ['forest', 'tree'] }
+    expect(recall([narrow], 'trees', next(null, 3), TARGETS)?.mapping).toEqual([
+      ...['forest', 'tree', null],
+    ])
   })
 
   it('takes the latest, and forgets the oldest', () => {
-    const other = { ...part, headings: ['C', 'D'], mapping: [null, 'forest'] }
+    const other = { ...part, headings: headings(['C', 'D']), mapping: [null, 'forest'] }
     const before = remember(remember([], part), other)
-    expect(recall(before, 'trees', null, 2, TARGETS)?.mapping).toEqual([null, 'forest'])
-    expect(recall(before, 'trees', ['A', 'B'], 2, TARGETS)?.mapping).toEqual(mapping)
+    expect(recall(before, 'trees', next(null), TARGETS)?.mapping).toEqual([null, 'forest'])
+    expect(recall(before, 'trees', next(['A', 'B']), TARGETS)?.mapping).toEqual(mapping)
     expect(remember(before, { ...part, notInSheet: [] })).toHaveLength(2)
-    const many = Array.from({ length: 30 }, (_, i) => ({ ...part, headings: [String(i), ''] }))
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      ...part,
+      headings: headings([String(i), '']),
+    }))
     expect(many.reduce<readonly PastedBefore[]>(remember, [])).toHaveLength(20)
   })
 
   it('leaves a column open that is gone or closed since then', () => {
     const now = [FOREST, TREE, { ...HEIGHT, canWrite: false }]
-    expect(recall([part], 'trees', ['A', 'B'], 2, now)).toEqual({
+    expect(recall([part], 'trees', next(['A', 'B']), now)).toEqual({
       ...{ mapping: ['forest', null], notInSheet: [], answers },
     })
   })

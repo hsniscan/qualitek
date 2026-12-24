@@ -32,18 +32,22 @@ function numbersOf(
 
 export interface SignOption {
   readonly sign: DecimalSign
-  /** What the sample is then: one number, or two of a range. */
-  readonly numbers: readonly number[]
+  /** What each of the samples is then: one number, or two of a range. */
+  readonly numbers: readonly (readonly number[])[]
 }
 
 export interface SignEvidence {
   readonly isMixed: boolean
   readonly ask: {
-    readonly sample: FoundText
+    /** One for each sign that is unclear: of "1.250" and "1,250" the same answer makes different numbers. */
+    readonly samples: readonly FoundText[]
     readonly options: readonly SignOption[]
     readonly suggested: DecimalSign | null
+    readonly basis: string
   } | null
 }
+
+const signsIn = (text: string): string => SIGNS.filter((sign) => text.includes(sign)).join('')
 
 /**
  * Asked wherever one sign has three digits after it, also in a column that keeps three decimals: "1.250" of a Turkish
@@ -55,23 +59,38 @@ export function signEvidence(
   context: PasteContext,
 ): SignEvidence {
   const clear = new Set<DecimalSign>()
-  const open: { readonly sample: FoundText; readonly options: readonly SignOption[] }[] = []
+  const open = new Map<string, FoundText & { readonly numbers: SignOption['numbers'] }>()
   for (const sample of texts) {
     if (!/[.,]/u.test(sample.text)) continue
-    const options = SIGNS.flatMap((sign) => {
+    const ways = SIGNS.flatMap((sign) => {
       const numbers = numbersOf(sample.text, rule, context, sign)
       return numbers === null ? [] : [{ sign, numbers }]
     })
-    const [one, other] = options
+    const [one, other] = ways
     if (one === undefined) continue
     if (other === undefined) clear.add(one.sign)
-    else if (one.numbers.join() !== other.numbers.join()) open.push({ sample, options })
+    else if (one.numbers.join() !== other.numbers.join()) {
+      const signs = signsIn(sample.text)
+      const numbers = [one.numbers, other.numbers]
+      if (!open.has(signs)) open.set(signs, { ...sample, numbers })
+    }
   }
-  const [first] = open
-  if (first === undefined) return { isMixed: false, ask: null }
+  if (open.size === 0) return { isMixed: false, ask: null }
   if (clear.size > 1) return { isMixed: true, ask: null }
   const [suggested = null] = clear
-  return { isMixed: false, ask: { ...first, suggested } }
+  const samples = [...open.values()]
+  return {
+    isMixed: false,
+    ask: {
+      samples: samples.map(({ text, row, count }) => ({ text, row, count })),
+      options: SIGNS.map((sign, at) => ({
+        sign,
+        numbers: samples.map(({ numbers }) => numbers[at] ?? []),
+      })),
+      suggested,
+      basis: ['decimal_sign', ...[...open.keys()].toSorted(), `for ${String(suggested)}`].join(' '),
+    },
+  }
 }
 
 export const isPercentage = ({ type, unit }: CellRule): boolean =>
@@ -93,6 +112,7 @@ export interface PercentEvidence {
     readonly samples: readonly (FoundText & { readonly number: number })[]
     /** The rest of the column is above one: only 1 is unclear. */
     readonly isOnlyOne: boolean
+    readonly basis: string
   } | null
 }
 
@@ -119,5 +139,14 @@ export function percentEvidence(
   if (part === undefined && whole === undefined) return { isMixed: false, ask: null }
   if (part !== undefined && isAnyAbove) return { isMixed: true, ask: null }
   const samples = [part, whole].filter((one) => one !== undefined)
-  return { isMixed: false, ask: { samples, isOnlyOne: isAnyAbove } }
+  // Who said what 1 is said nothing of 0,25, and who saw only parts of one said nothing of 1.
+  const seen = [
+    ...(part === undefined ? [] : ['parts']),
+    ...(whole === undefined ? [] : ['one']),
+    ...(isAnyAbove ? ['above'] : []),
+  ]
+  return {
+    isMixed: false,
+    ask: { samples, isOnlyOne: isAnyAbove, basis: ['percent', ...seen].join(' ') },
+  }
 }

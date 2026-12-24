@@ -7,8 +7,13 @@ import {
   type ReadContext,
 } from '../write/read-cell.ts'
 import { readSheetDay, type SheetDayCode } from '../write/read-day.ts'
-import type { Answers } from './answers.ts'
-import { UNREAD, type ColumnReading, type PasteContext, type PastedColumn } from './column.ts'
+import {
+  UNREAD,
+  type Choices,
+  type ColumnReading,
+  type PasteContext,
+  type PastedColumn,
+} from './column.ts'
 import type { Doubts } from './doubts.ts'
 import type { PastedRow } from './headings.ts'
 import { keyPartsOf, type KeyPart, type KeyPartCode } from './key-parts.ts'
@@ -82,7 +87,7 @@ export function readPasted(
   text: string,
   column: PastedColumn,
   reading: ColumnReading,
-  { nothing }: Pick<Answers, 'nothing'>,
+  { nothing }: Pick<Choices, 'nothing'>,
   { locale, today }: PasteContext,
 ): PastedCell {
   const { rule } = column
@@ -129,12 +134,11 @@ function rowCode(
 /** The rows that have something in them, in their order. */
 export function readBlock(
   rows: readonly PastedRow[],
-  columns: readonly PastedColumn[],
-  answers: Answers,
-  { readings }: Doubts,
+  doubts: Doubts,
   context: PasteContext,
 ): readonly ReadRow[] {
-  const keyParts = keyPartsOf(rows, columns, answers)
+  const { columns, readings } = doubts
+  const keyParts = keyPartsOf(rows, columns, doubts)
   // The same text of the same column is read once: a worksheet repeats itself.
   const readers = columns.map((column) => {
     const known = new Map<string, PastedCell>()
@@ -142,7 +146,7 @@ export function readBlock(
     const read = (text: string): PastedCell => {
       const before = known.get(text)
       if (before !== undefined) return before
-      const cell = readPasted(text, column, reading, answers, context)
+      const cell = readPasted(text, column, reading, doubts, context)
       known.set(text, cell)
       return cell
     }

@@ -1,6 +1,6 @@
 import { sheetDay, sureDay, type DateOrder, type SheetDay } from '../write/read-day.ts'
 import { visible } from '../write/read-cell.ts'
-import type { FoundText } from './column.ts'
+import type { FoundText, ToldOrder } from './column.ts'
 
 // In which order a column of days is written (decision 0027, section 6). The evidence is looked for in this column
 // only, whatever stands between the numbers.
@@ -11,11 +11,16 @@ export interface DateOption {
   readonly days: readonly (string | null)[]
   /** Another cell of the column cannot be written so (12.13.2026 where the day is first). */
   readonly isContradicted: boolean
+  /**
+   * The first and the last of all the years that are completed then; null: every year is written in full. The samples
+   * show a few of them only, and 46 beside 26 is not the year anybody expects.
+   */
+  readonly years: { readonly first: string; readonly last: string } | null
 }
 
 export interface DateEvidence {
   /** Known without asking: the page only says it. */
-  readonly settled: DateOrder | null
+  readonly settled: ToldOrder | null
   readonly isMixed: boolean
   readonly ask: {
     /** Mostly one; more where one alone looks the same in two of the orders. */
@@ -23,6 +28,7 @@ export interface DateEvidence {
     readonly options: readonly DateOption[]
     /** Chosen when the question appears; it is no answer before the person goes on. */
     readonly suggested: DateOrder | null
+    readonly basis: string
   } | null
 }
 
@@ -78,10 +84,35 @@ function samplesOf(
   )
 }
 
+function yearsOf(found: readonly Found[], order: DateOrder): DateOption['years'] {
+  const years = found
+    .flatMap(({ said }) => (said.isShortYear ? (dayIn(said, order) ?? []) : []))
+    .map((day) => day.slice(0, 4))
+    .toSorted()
+  const [first, last] = [years[0], years.at(-1)]
+  return first === undefined || last === undefined ? null : { first, last }
+}
+
+/**
+ * Of years of two digits the hundred they were put into, and whether they are still to come. Not the latter of a year
+ * that stands first: there every day after the 26th would be one.
+ */
+function completed(found: readonly Found[], today: string): readonly string[] {
+  const short = found.filter(({ said }) => said.isShortYear)
+  const all = short
+    .flatMap(({ said: { ways } }) => ways)
+    .flatMap(({ order, day }) => {
+      if (day === null) return []
+      return order !== 'year' && day.slice(0, 4) > today.slice(0, 4) ? 'ahead' : day.slice(0, 2)
+    })
+  return short.length === 0 ? [] : ['completed', ...[...new Set(all)].toSorted()]
+}
+
 function question(
   found: readonly Found[],
   allowed: readonly DateOrder[],
   suggested: DateOrder | null,
+  today: string,
 ): DateEvidence['ask'] {
   const best = found.reduce((most, one) => (distinct(one.said) > distinct(most.said) ? one : most))
   const orders = differentOrders(
@@ -90,14 +121,21 @@ function question(
     suggested,
   )
   const samples = samplesOf(found, best, orders)
+  const isContradicted = (order: DateOrder): boolean => !allowed.includes(order)
   return {
-    samples: samples.map(({ text, row }) => ({ text, row })),
+    samples: samples.map(({ text, row, count }) => ({ text, row, count })),
     options: orders.map((order) => ({
       order,
       days: samples.map(({ said }) => dayIn(said, order)),
-      isContradicted: !allowed.includes(order),
+      isContradicted: isContradicted(order),
+      years: yearsOf(found, order),
     })),
     suggested,
+    basis: [
+      'date_order',
+      ...orders.map((order) => `${order}${isContradicted(order) ? '!' : ''}`),
+      ...completed(found, today),
+    ].join(' '),
   }
 }
 
@@ -113,16 +151,22 @@ export function dateEvidence(texts: readonly FoundText[], today: string): DateEv
     found.every(({ said }) => allows(said, order)),
   )
   if (orders.length === 0) return { ...NOTHING, isMixed: true }
-  if (isShort) return { ...NOTHING, ask: question(short, orders, null) }
+  if (isShort) return { ...NOTHING, ask: question(short, orders, null, today) }
   if (found.length === 0) return NOTHING
   if (orders.length === 1) {
-    const [only] = orders
-    return only === 'day'
-      ? { ...NOTHING, settled: 'day' }
-      : { ...NOTHING, ask: question(found, orders, 'month') }
+    const says = found.filter(({ said }) => !allows(said, 'month'))
+    const [first] = says
+    if (first === undefined) return { ...NOTHING, ask: question(found, orders, 'month', today) }
+    const { text, row, count } = first
+    const cells = says.reduce((sum, one) => sum + one.count, 0)
+    const basis = `day by ${text}`
+    return {
+      ...NOTHING,
+      settled: { order: 'day', sample: { text, row, count }, count: cells, basis },
+    }
   }
   // 08.08.2026 is one day in any order.
   return found.every(({ said }) => sureDay(said) !== undefined)
     ? NOTHING
-    : { ...NOTHING, ask: question(found, orders, null) }
+    : { ...NOTHING, ask: question(found, orders, null, today) }
 }

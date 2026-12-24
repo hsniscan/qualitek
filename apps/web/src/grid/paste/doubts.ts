@@ -1,17 +1,26 @@
+import { foldKey } from '@qualitek/engine/records'
 import { visible } from '../write/read-cell.ts'
 import type { DateOrder } from '../write/read-day.ts'
 import type { DecimalSign } from '../write/read-number.ts'
-import { NO_ANSWERS, type Answers } from './answers.ts'
-import type { EmptyPartAnswer, NothingAnswer, PercentAnswer } from './answers.ts'
+import {
+  answerTo,
+  type Answers,
+  type EmptyPartAnswer,
+  type NothingAnswer,
+  type NothingAnswered,
+  type PercentAnswer,
+} from './answers.ts'
 import {
   textsOf,
   UNREAD,
+  type Choices,
   type ColumnReading,
   type FoundText,
   type PasteContext,
   type PastedColumn,
+  type ToldOrder,
 } from './column.ts'
-import { dateEvidence, type DateEvidence } from './date-doubt.ts'
+import { dateEvidence, type DateEvidence, type DateOption } from './date-doubt.ts'
 import type { PastedRow } from './headings.ts'
 import { emptyParts } from './key-parts.ts'
 import {
@@ -25,11 +34,15 @@ import { meansNothing, sheetFault } from './sheet-fault.ts'
 
 // What is asked once for a whole paste, and how each column is then read (decision 0027, sections 3 and 6). Asked
 // again after every answer: what a sign means decides which cells are empty, and a decimal sign which numbers are one.
+// An answer counts only for the very question it was given to; so those to the last part of a long worksheet may simply
+// be handed to the next one.
 
 interface Asked<Kind extends string, Choice extends string> {
   readonly kind: Kind
   /** The columns it is about, by their paths. */
   readonly columns: readonly string[]
+  /** All that the cells say for and against its choices. Columns are asked about together only where it is the same. */
+  readonly basis: string
   /** What the person answered; null: nothing yet, or not the same for all of these columns. */
   readonly chosen: Choice | null
   /** Marked when the question appears. Nothing is read by it: going on with it is the answer. */
@@ -42,8 +55,8 @@ type Ask<T extends { readonly ask: unknown }> = NonNullable<T['ask']>
 
 export type Doubt =
   | (Asked<'date_order', DateOrder> & Pick<Ask<DateEvidence>, 'samples' | 'options'>)
-  | (Asked<'decimal_sign', DecimalSign> & Pick<Ask<SignEvidence>, 'sample' | 'options'>)
-  | (Asked<'percent', PercentAnswer> & Ask<PercentEvidence>)
+  | (Asked<'decimal_sign', DecimalSign> & Pick<Ask<SignEvidence>, 'samples' | 'options'>)
+  | (Asked<'percent', PercentAnswer> & Pick<Ask<PercentEvidence>, 'samples' | 'isOnlyOne'>)
   | (Asked<'nothing', NothingAnswer> & {
       /** As they are written, each once. */
       readonly words: readonly string[]
@@ -54,8 +67,10 @@ export type Doubt =
       readonly options: readonly EmptyPartAnswer[]
     })
 
-export interface Doubts {
+export interface Doubts extends Choices {
   readonly doubts: readonly Doubt[]
+  /** Those that are written: without the ones the person left out. */
+  readonly columns: readonly PastedColumn[]
   readonly readings: Readonly<Record<string, ColumnReading>>
 }
 
@@ -75,14 +90,13 @@ function dateColumn(
   { today }: PasteContext,
 ): OneColumn {
   const { ask, settled, isMixed } = dateEvidence(found, today)
-  if (isMixed) return { path, reading: { ...UNREAD, isMixed }, doubts: [] }
-  const said = answers.dateOrder[path] ?? null
+  const given = answers.dateOrder[path]
   if (ask === null) {
-    // It may be changed also where it was not asked; a year first was never one of its answers.
-    const dateOrder = settled === null || said === null || said === 'year' ? settled : said
-    return { path, reading: { ...UNREAD, dateOrder }, doubts: [] }
+    // It may be changed also where it was not asked.
+    const said = settled === null ? null : (answerTo(given, settled.basis) ?? settled.order)
+    return { path, reading: { ...UNREAD, dateOrder: said, isMixed, told: settled }, doubts: [] }
   }
-  const chosen = ask.options.some(({ order }) => order === said) ? said : null
+  const chosen = answerTo(given, ask.basis)
   const about = { columns: [path], canSkip: key === undefined }
   return {
     path,
@@ -99,10 +113,9 @@ function numberColumn(
 ): OneColumn {
   const about = { columns: [path], canSkip: key === undefined }
   const sign = signEvidence(found, rule, context)
-  const said = answers.decimalSign[path] ?? null
-  const decimalSign = sign.ask === null ? null : said
+  const decimalSign = sign.ask === null ? null : answerTo(answers.decimalSign[path], sign.ask.basis)
   const signs: readonly Doubt[] =
-    sign.ask === null ? [] : [{ kind: 'decimal_sign', ...sign.ask, ...about, chosen: said }]
+    sign.ask === null ? [] : [{ kind: 'decimal_sign', ...sign.ask, ...about, chosen: decimalSign }]
   const reading = { ...UNREAD, decimalSign, isMixed: sign.isMixed }
   if (!isPercentage(rule)) return { path, reading, doubts: signs }
   const percent = percentEvidence(found, rule, context, decimalSign)
@@ -113,7 +126,7 @@ function numberColumn(
       doubts: signs,
     }
   }
-  const chosen = answers.percent[path] ?? null
+  const chosen = answerTo(answers.percent[path], percent.ask.basis)
   return {
     path,
     reading: { ...reading, percent: chosen },
@@ -135,108 +148,138 @@ function oneColumn(
   return { path, reading: UNREAD, doubts: [] }
 }
 
-/** Columns whose question is the same one: the evidence and the answers to choose from are alike. */
-function sameQuestion(doubt: Doubt): string {
-  const { kind, suggested, canSkip } = doubt
-  const more =
-    kind === 'date_order'
-      ? doubt.options.map(({ order, isContradicted }) => `${order}${isContradicted ? '!' : ''}`)
-      : kind === 'percent'
-        ? [doubt.isOnlyOne]
-        : []
-  return [kind, suggested, canSkip, ...more].join()
+/** With the years of all of them. */
+const withYears = (one: DateOption, others: readonly DateOption['years'][]): DateOption => {
+  const years = others.flatMap((other) => (other === null ? [] : [other.first, other.last]))
+  const [first, last] = [years.toSorted()[0], years.toSorted().at(-1)]
+  return first === undefined || last === undefined ? one : { ...one, years: { first, last } }
 }
 
-/** One question for all of them. The first column gives the sample. */
+/** One question for all columns with the same basis. The first column gives the samples. */
 function together(doubts: readonly Doubt[]): readonly Doubt[] {
-  return [...Map.groupBy(doubts, sameQuestion).values()].flatMap((alike) => {
+  const groups = Map.groupBy(doubts, ({ basis, canSkip }) => `${basis} ${String(canSkip)}`)
+  return [...groups.values()].flatMap((alike): readonly Doubt[] => {
     const [first] = alike
     if (first === undefined) return []
     const isAgreed = alike.every(({ chosen }) => chosen === first.chosen)
     const columns = alike.flatMap((one) => one.columns)
-    return [{ ...first, columns, ...(isAgreed ? {} : { chosen: null }) }]
+    const all = { columns, ...(isAgreed ? {} : { chosen: null }) }
+    if (first.kind !== 'date_order') return [{ ...first, ...all }]
+    const options = first.options.map((option, i) =>
+      withYears(
+        option,
+        alike.map((one) => (one.kind === 'date_order' ? (one.options[i]?.years ?? null) : null)),
+      ),
+    )
+    return [{ ...first, ...all, options }]
   })
+}
+
+/** Whether the person was shown all of these signs and columns. */
+function answerToNothing(
+  given: NothingAnswered | null,
+  words: readonly string[],
+  columns: readonly string[],
+): NothingAnswer | null {
+  if (given === null) return null
+  const seen = new Set(given.words.map(foldKey))
+  const isSeen =
+    words.every((word) => seen.has(foldKey(word))) &&
+    columns.every((path) => given.columns.includes(path))
+  return isSeen ? given.choice : null
 }
 
 function nothingDoubt(
   columns: readonly PastedColumn[],
   rows: readonly PastedRow[],
-  answers: Answers,
-): readonly Doubt[] {
-  const found = columns.flatMap(({ path, at, rule }) => {
-    const signs = new Set(
-      textsOf(rows, { path, at, rule, key: undefined })
-        .map(({ text }) => text)
-        .filter((text) => meansNothing(text, rule)),
-    )
-    const count = rows.filter(({ cells }) => signs.has(cells[at] ?? '')).length
-    return count === 0 ? [] : [{ path, signs: [...signs].map(visible), count }]
+  { nothing }: Answers,
+): (Doubt & { readonly kind: 'nothing' }) | null {
+  const found = columns.flatMap((column) => {
+    const signs = textsOf(rows, column).filter(({ text }) => meansNothing(text, column.rule))
+    return signs.length === 0 ? [] : [{ path: column.path, signs }]
   })
-  if (found.length === 0) return []
-  return [
-    {
-      kind: 'nothing',
-      columns: found.map(({ path }) => path),
-      words: [...new Set(found.flatMap(({ signs }) => signs))],
-      count: found.reduce((sum, { count }) => sum + count, 0),
-      chosen: answers.nothing,
-      suggested: null,
-      canSkip: false,
-    },
-  ]
+  if (found.length === 0) return null
+  const all = found.flatMap(({ signs }) => signs)
+  const paths = found.map(({ path }) => path)
+  const words = [...new Set(all.map(({ text }) => visible(text)))]
+  return {
+    kind: 'nothing',
+    columns: paths,
+    basis: 'nothing',
+    words,
+    count: all.reduce((sum, { count }) => sum + count, 0),
+    chosen: answerToNothing(nothing, words, paths),
+    suggested: null,
+    canSkip: false,
+  }
 }
 
 function emptyPartDoubts(
   columns: readonly PastedColumn[],
   rows: readonly PastedRow[],
   answers: Answers,
-): readonly Doubt[] {
-  return columns.flatMap((column): readonly Doubt[] => {
-    if (column.key === undefined) return []
-    const found = emptyParts(rows, column, columns, answers)
+  nothing: NothingAnswer | null,
+): readonly (Doubt & { readonly kind: 'empty_part' })[] {
+  return columns.flatMap((column) => {
+    const { path, key } = column
+    if (key === undefined) return []
+    const found = emptyParts(rows, column, columns, { nothing })
     if (found === null) return []
     const options: readonly EmptyPartAnswer[] = [
       ...(found.canTakeAbove ? (['above'] as const) : []),
-      ...(column.key.isOptional ? (['none'] as const) : []),
+      ...(key.isOptional ? (['none'] as const) : []),
       'leave_rows',
     ]
-    const said = answers.emptyPart[column.path]
+    const basis = ['empty_part', ...options, ...(found.hasSigns ? ['signs'] : [])].join(' ')
+    const said = answerTo(answers.emptyPart[path], basis)
     const chosen = options.find((one) => one === said) ?? null
-    const { path } = column
     const { count } = found
     return [
       {
-        ...{ kind: 'empty_part', columns: [path], count, options, chosen },
+        ...{ kind: 'empty_part' as const, columns: [path], basis, count, options, chosen },
         ...{ suggested: null, canSkip: false },
       },
     ]
   })
 }
 
-/** `columns`: those of `columnsOf`, which leaves out what the person skipped. */
+/** `columns`: those of `columnsOf`. */
 export function doubtsOf(
   rows: readonly PastedRow[],
   columns: readonly PastedColumn[],
   answers: Answers,
   context: PasteContext,
 ): Doubts {
-  const each = columns.map((column) => oneColumn(column, rows, answers, context))
+  const each = columns
+    .map((column) => ({ column, ...oneColumn(column, rows, answers, context) }))
+    // Left out as the answer to a question that is still there; without it the column is like any other.
+    .filter(({ path, doubts }) =>
+      doubts.every(({ canSkip, basis }) => !canSkip || basis !== answers.skipped[path]),
+    )
+  const left = each.map(({ column }) => column)
+  const signs = nothingDoubt(left, rows, answers)
+  const nothing = signs?.chosen ?? null
+  const emptyParts = emptyPartDoubts(left, rows, answers, nothing)
   return {
     doubts: [
-      ...nothingDoubt(columns, rows, answers),
-      ...emptyPartDoubts(columns, rows, answers),
+      ...(signs === null ? [] : [signs]),
+      ...emptyParts,
       ...together(each.flatMap(({ doubts }) => doubts)),
     ],
+    columns: left,
     readings: Object.fromEntries(each.map(({ path, reading }) => [path, reading])),
+    nothing,
+    emptyPart: Object.fromEntries(
+      emptyParts.flatMap(({ columns: [path = ''], chosen }) =>
+        chosen === null ? [] : [[path, chosen]],
+      ),
+    ),
   }
 }
 
 /** Every question has an answer: only then may what was read be written. */
 export const isAnswered = ({ doubts }: Doubts): boolean =>
   doubts.every(({ chosen }) => chosen !== null)
-
-const forAll = <T>(doubt: Doubt, choice: T): Readonly<Record<string, T>> =>
-  Object.fromEntries(doubt.columns.map((path) => [path, choice]))
 
 /** `skip`: these columns are not written. */
 export function withAnswer<D extends Doubt>(
@@ -245,84 +288,44 @@ export function withAnswer<D extends Doubt>(
   choice: NonNullable<D['chosen']> | 'skip',
 ): Answers
 export function withAnswer(answers: Answers, doubt: Doubt, choice: string): Answers {
+  const { basis, columns } = doubt
+  const forAll = <T>(answer: T): Readonly<Record<string, T>> =>
+    Object.fromEntries(columns.map((path) => [path, answer]))
   if (choice === 'skip') {
     if (!doubt.canSkip) return answers
-    return { ...answers, skipped: [...new Set([...answers.skipped, ...doubt.columns])] }
+    return { ...answers, skipped: { ...answers.skipped, ...forAll(basis) } }
   }
   switch (doubt.kind) {
     case 'nothing':
-      return { ...answers, nothing: choice as NothingAnswer }
+      return {
+        ...answers,
+        nothing: { choice: choice as NothingAnswer, words: doubt.words, columns },
+      }
     case 'date_order': {
-      const now = forAll(doubt, choice as DateOrder)
+      const now = forAll({ choice: choice as DateOrder, basis })
       return { ...answers, dateOrder: { ...answers.dateOrder, ...now } }
     }
     case 'decimal_sign': {
-      const now = forAll(doubt, choice as DecimalSign)
+      const now = forAll({ choice: choice as DecimalSign, basis })
       return { ...answers, decimalSign: { ...answers.decimalSign, ...now } }
     }
     case 'percent': {
-      const now = forAll(doubt, choice as PercentAnswer)
+      const now = forAll({ choice: choice as PercentAnswer, basis })
       return { ...answers, percent: { ...answers.percent, ...now } }
     }
     case 'empty_part': {
-      const now = forAll(doubt, choice as EmptyPartAnswer)
+      const now = forAll({ choice: choice as EmptyPartAnswer, basis })
       return { ...answers, emptyPart: { ...answers.emptyPart, ...now } }
     }
   }
 }
 
-/** What the next part of the worksheet begins with: also what was plain here and may not be so there. */
-export function answersToKeep(answers: Answers, { readings }: Doubts): Answers {
-  const known = <T>(of: (reading: ColumnReading) => T | null): Readonly<Record<string, T>> =>
-    Object.fromEntries(
-      Object.entries(readings).flatMap(([path, reading]) => {
-        const value = of(reading)
-        return value === null ? [] : [[path, value]]
-      }),
-    )
-  return {
-    ...answers,
-    dateOrder: { ...answers.dateOrder, ...known(({ dateOrder }) => dateOrder) },
-    decimalSign: { ...answers.decimalSign, ...known(({ decimalSign }) => decimalSign) },
-  }
-}
-
-/** Of the answers to the last part those that the cells of this one do not speak against. */
-export function answersStillFitting(
-  before: Answers,
-  rows: readonly PastedRow[],
-  columns: readonly PastedColumn[],
-  context: PasteContext,
+/** The person says otherwise of a column of days that was not asked about. It holds while the same cell speaks. */
+export function withOtherOrder(
+  answers: Answers,
+  path: string,
+  { basis }: ToldOrder,
+  choice: Exclude<DateOrder, 'year'>,
 ): Answers {
-  const { doubts, readings } = doubtsOf(rows, columns, NO_ANSWERS, context)
-  const suggested = (kind: Doubt['kind'], path: string): string | null =>
-    doubts.find((one) => one.kind === kind && one.columns.includes(path))?.suggested ?? null
-  const isContradicted = (path: string, answer: string): boolean =>
-    doubts.some(
-      (one) =>
-        one.kind === 'date_order' &&
-        one.columns.includes(path) &&
-        one.options.some((option) => option.order === answer && option.isContradicted),
-    )
-  const fitting = <T extends string>(
-    answered: Readonly<Record<string, T>>,
-    kind: Doubt['kind'],
-    settled: (reading: ColumnReading) => string | null,
-  ): Readonly<Record<string, T>> =>
-    Object.fromEntries(
-      Object.entries(answered).filter(([path, answer]) => {
-        const reading = readings[path]
-        const evidence = reading === undefined ? null : settled(reading)
-        return (evidence ?? suggested(kind, path) ?? answer) === answer
-      }),
-    )
-  return {
-    ...before,
-    dateOrder: Object.fromEntries(
-      Object.entries(fitting(before.dateOrder, 'date_order', ({ dateOrder }) => dateOrder)).filter(
-        ([path, answer]) => !isContradicted(path, answer),
-      ),
-    ),
-    decimalSign: fitting(before.decimalSign, 'decimal_sign', ({ decimalSign }) => decimalSign),
-  }
+  return { ...answers, dateOrder: { ...answers.dateOrder, [path]: { choice, basis } } }
 }

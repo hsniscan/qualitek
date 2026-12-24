@@ -2,8 +2,8 @@ import type { CellRule } from '../write/cell-rule.ts'
 import { NO_ANSWERS, type Answers } from './answers.ts'
 import { readClipboard } from './clipboard.ts'
 import { columnsOf, type PasteContext } from './column.ts'
-import { answersStillFitting, doubtsOf, withAnswer, type Doubt, type Doubts } from './doubts.ts'
-import { dataRows, type PastedRow, type PasteTarget } from './headings.ts'
+import { doubtsOf, withAnswer, type Doubt, type Doubts } from './doubts.ts'
+import { dataRows, type Heading, type PastedRow, type PasteTarget } from './headings.ts'
 import type { Mapping } from './mapping.ts'
 import { readBlock, type PastedCell, type ReadRow } from './read-block.ts'
 
@@ -64,19 +64,36 @@ export function paste(
 ): Pasted {
   const mapping: Mapping = targets.map(({ path }) => path)
   const rows = rowsOf(cells)
-  const columns = columnsOf(mapping, targets, answers)
+  const columns = columnsOf(mapping, targets)
   const doubts = doubtsOf(rows, columns, answers, context)
-  return { ...doubts, rows: readBlock(rows, columns, answers, doubts, context) }
+  return { ...doubts, rows: readBlock(rows, doubts, context) }
 }
 
-export function fitting(before: Answers, cells: Cells, targets: readonly PasteTarget[]): Answers {
-  const columns = columnsOf(
-    targets.map(({ path }) => path),
-    targets,
-    before,
-  )
-  return answersStillFitting(before, rowsOf(cells), columns, CONTEXT)
-}
+/** By the kind of the question; where several columns are asked about, by the first of them. */
+export type Choices = Partial<Record<Doubt['kind'], string | Readonly<Record<string, string>>>>
+
+const ASKED = ['nothing', 'empty_part', 'decimal_sign', 'percent', 'date_order'] as const
+
+/** What somebody says who sees this part of the worksheet, one question after the other. */
+export const answersTo = (
+  cells: Cells,
+  targets: readonly PasteTarget[],
+  choices: Choices,
+  before = NO_ANSWERS,
+): Answers =>
+  ASKED.reduce((answers, kind) => {
+    const choice = choices[kind]
+    if (choice === undefined) return answers
+    return paste(cells, targets, answers)
+      .doubts.filter((doubt) => doubt.kind === kind)
+      .reduce((all, doubt) => {
+        const one = typeof choice === 'string' ? choice : choice[doubt.columns[0] ?? '']
+        return one === undefined ? all : withAnswer(all, doubt, one as never)
+      }, answers)
+  }, before)
+
+export const headings = (names: readonly string[], above = ''): readonly Heading[] =>
+  names.map((name) => ({ name, above }))
 
 /** The value, `!code`, `?text` of what is looked up, or null for a cell that is not written. */
 export function said(cell: PastedCell | undefined): unknown {

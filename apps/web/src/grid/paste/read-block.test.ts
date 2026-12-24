@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { NO_ANSWERS, type Answers } from './answers.ts'
-import { copied, FOREST, paste, PLOT, said, target, TREE, column, blockOf } from './test-sheet.ts'
+import {
+  answersTo,
+  blockOf,
+  column,
+  copied,
+  FOREST,
+  paste,
+  PLOT,
+  said,
+  target,
+  TREE,
+  type Choices,
+} from './test-sheet.ts'
 import type { PastedCell } from './read-block.ts'
 import { sheetFault } from './sheet-fault.ts'
 
@@ -13,7 +24,6 @@ const PEST = target('pest', 'Pest', {
   ],
 })
 const TREES = [FOREST, PLOT, TREE, NOTE]
-const answered = (more: Partial<Answers>): Answers => ({ ...NO_ANSWERS, ...more })
 type Cells = Parameters<typeof paste>[0]
 
 const written = (cell: PastedCell): string => {
@@ -21,13 +31,14 @@ const written = (cell: PastedCell): string => {
   return typeof value === 'string' ? value : JSON.stringify(value ?? '').replace('""', '')
 }
 
-const lines = (cells: Cells, answers = NO_ANSWERS, targets = TREES): readonly unknown[] =>
-  paste(cells, targets, answers).rows.map(({ row, cells: read, fromAbove, code }) =>
-    [
-      row,
-      code ?? Object.values(read).map(written).join(' '),
-      ...fromAbove.map((path) => `^${path}`),
-    ].join(' '),
+const lines = (cells: Cells, choices: Choices = {}, targets = TREES): readonly unknown[] =>
+  paste(cells, targets, answersTo(cells, targets, choices)).rows.map(
+    ({ row, cells: read, fromAbove, code }) =>
+      [
+        row,
+        code ?? Object.values(read).map(written).join(' '),
+        ...fromAbove.map((path) => `^${path}`),
+      ].join(' '),
   )
 
 describe('what a worksheet shows for no value', () => {
@@ -51,16 +62,22 @@ describe('what a worksheet shows for no value', () => {
     ['1E\u221205', 'exponent'],
     ['"', 'ditto_sign'],
     ['”', 'ditto_sign'],
+    ["''", 'ditto_sign'],
+    ['""', 'ditto_sign'],
+    [' -"- ', 'ditto_sign'],
   ])('%s: %s', (text, code) => {
     for (const type of ['text', 'number', 'date', 'link', 'long_text']) {
       expect(column([text], { type }).cells).toEqual([`!${code}`])
     }
   })
 
-  it.each(['#12', 'No #4!', '5E10', 'E+11', '6"', '#A 1!', 'Err: 5'])('%s is a text', (text) => {
-    expect(sheetFault(text)).toBeNull()
-    expect(column([text], {}).cells).toEqual([text])
-  })
+  it.each(['#12', 'No #4!', '5E10', 'E+11', '6"', '#A 1!', 'Err: 5', "6''", '-"A"-'])(
+    '%s is a text',
+    (text) => {
+      expect(sheetFault(text)).toBeNull()
+      expect(column([text], {}).cells).toEqual([text])
+    },
+  )
 })
 
 describe('signs for nothing', () => {
@@ -75,16 +92,22 @@ describe('signs for nothing', () => {
     const { doubts } = paste(cells, TREES)
     expect(doubts).toEqual([
       {
-        ...{ kind: 'nothing', columns: ['note'], words: ['-', 'n/a', 'NR'], count: 3 },
+        ...{
+          kind: 'nothing',
+          basis: 'nothing',
+          columns: ['note'],
+          words: ['-', 'n/a', 'NR'],
+          count: 3,
+        },
         ...{ chosen: null, suggested: null, canSkip: false },
       },
     ])
-    const notes = (answers: Answers): readonly unknown[] =>
-      paste(cells, TREES, answers).rows.map((row) => said(row.cells.note))
+    const notes = (choices: Choices): readonly unknown[] =>
+      paste(cells, TREES, answersTo(cells, TREES, choices)).rows.map((row) => said(row.cells.note))
     const open = '!nothing_not_said'
-    expect(notes(NO_ANSWERS)).toEqual([open, open, open, 'dry'])
-    expect(notes(answered({ nothing: 'empty' }))).toEqual([null, null, null, 'dry'])
-    expect(notes(answered({ nothing: 'written' }))).toEqual(['-', 'n/a', 'NR', 'dry'])
+    expect(notes({})).toEqual([open, open, open, 'dry'])
+    expect(notes({ nothing: 'empty' })).toEqual([null, null, null, 'dry'])
+    expect(notes({ nothing: 'written' })).toEqual(['-', 'n/a', 'NR', 'dry'])
   })
 
   it('are the option where the list has one of that name', () => {
@@ -99,7 +122,7 @@ describe('signs for nothing', () => {
       ['F1', '-', '2', ''],
     ]
     expect(paste(parts, TREES).doubts.map(({ kind }) => kind)).toEqual(['nothing'])
-    const { doubts } = paste(parts, TREES, answered({ nothing: 'empty' }))
+    const { doubts } = paste(parts, TREES, answersTo(parts, TREES, { nothing: 'empty' }))
     expect(doubts.map(({ kind }) => kind)).toEqual(['nothing', 'empty_part'])
   })
 })
@@ -149,6 +172,7 @@ describe('empty parts of the number', () => {
     expect(paste(cells, TREES).doubts).toEqual([
       {
         ...{ kind: 'empty_part', columns: ['plot'], count: 3, chosen: null, suggested: null },
+        basis: 'empty_part above none leave_rows',
         ...{ options: ['above', 'none', 'leave_rows'], canSkip: false },
       },
     ])
@@ -159,15 +183,15 @@ describe('empty parts of the number', () => {
   })
 
   it('are the one above only within the same forest, and marked', () => {
-    expect(lines(cells, answered({ emptyPart: { plot: 'above' } }))).toEqual([
+    expect(lines(cells, { empty_part: { plot: 'above' } })).toEqual([
       ...['1 ?F1 ?P1 1 a', '2 ?F1 ?P1 2 b ^plot', '3 nothing_above'],
       ...['4 ?F2 ?P9 4 d', '5 ?F2 ?P9 5 e ^plot'],
     ])
   })
 
   it('are none, or their rows are left out', () => {
-    expect(lines(cells, answered({ emptyPart: { plot: 'none' } }))[1]).toBe('2 ?F1  2 b')
-    expect(lines(cells, answered({ emptyPart: { plot: 'leave_rows' } }))).toEqual([
+    expect(lines(cells, { empty_part: { plot: 'none' } })[1]).toBe('2 ?F1  2 b')
+    expect(lines(cells, { empty_part: { plot: 'leave_rows' } })).toEqual([
       ...['1 ?F1 ?P1 1 a', '2 key_part_left_out', '3 key_part_left_out'],
       ...['4 ?F2 ?P9 4 d', '5 key_part_left_out'],
     ])
@@ -189,16 +213,16 @@ describe('empty parts of the number', () => {
       { columns: ['forest'], options: ['above', 'leave_rows'] },
       { columns: ['plot'], options: ['above', 'none', 'leave_rows'] },
     ])
-    const none = answered({ emptyPart: { forest: 'none', plot: 'none' } })
+    const none = { empty_part: { forest: 'none', plot: 'none' } }
     expect(lines(merged, none)[1]).toBe('2 key_part_not_said')
-    const above = answered({ emptyPart: { forest: 'above', plot: 'above' } })
+    const above = { empty_part: { forest: 'above', plot: 'above' } }
     expect(lines(merged, above)[1]).toBe('2 ?F1 ?P1 2 b ^forest ^plot')
     // Nothing in the whole column.
     expect(lines([['F1', 'P1', '', 'a']])).toEqual(['1 key_part_missing'])
   })
 
   it('are not taken across an empty row, nor over a cell that is wrong', () => {
-    const above = answered({ emptyPart: { plot: 'above' } })
+    const above = { empty_part: { plot: 'above' } }
     const gap = [
       ['F1', 'P1', '1', ''],
       ['', '', '', ''],
@@ -233,7 +257,7 @@ describe('empty parts of the number', () => {
       first,
     )
     expect(doubts).toMatchObject([{ options: ['none', 'leave_rows'] }])
-    const above = answered({ emptyPart: { plot: 'above' } })
+    const above = { empty_part: { plot: 'above' } }
     expect(
       lines(
         [
