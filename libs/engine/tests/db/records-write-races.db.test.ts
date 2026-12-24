@@ -359,10 +359,16 @@ describe('the same records', () => {
       ...Array.from({ length: 60 }, (_v, i) => row('box', { box_no: `B${String(i)}` })),
     )
     for (let turn = 0; turn < 8; turn += 1) {
+      const { rows } = await db.owner.query<{ holder: string | null }>(
+        'select party_id as holder from record where id = $1',
+        [ids[0]],
+      )
+      // each changes something: one that writes what is there already is told nothing, and is no winner
+      const holder = rows[0]?.holder === at.us ? at.them : at.us
       const some = (n: number): readonly RequestRow[] =>
         ids.map((id, i) =>
           changed('box', id, turn + 1, {
-            holder: (n + turn) % 2 === 0 ? at.us : at.them,
+            holder,
             ...(n % 2 === 0 ? { box_no: `B${String(i)}-${String(turn)}` } : {}),
           }),
         )
