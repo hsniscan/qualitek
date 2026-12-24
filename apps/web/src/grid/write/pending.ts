@@ -180,12 +180,17 @@ export const asLeftOpen = (one: Pending): Pending => ({
   trouble: { code: 'left_open' },
 })
 
-/** Another cell that is still open with a text in it: the text is not thrown away. */
-const leftOpen = (one: Pending, record: string, key: string): Queue => {
+/** A cell that is still open though the person is elsewhere: a text in it is not thrown away. */
+const leftOpen = (one: Pending): Queue => {
   if (one.phase !== 'box') return [one]
-  if (one.isTouched !== true || has(one, record, key)) return []
-  return [asLeftOpen(one)]
+  return one.isTouched === true ? [asLeftOpen(one)] : []
 }
+
+export const withoutOpen = (queue: Queue): Queue => queue.flatMap(leftOpen)
+
+/** Something is done in this table: a cell that is still open in another one was left. */
+const withoutBoxElsewhere = (queue: Queue, view: string): Queue =>
+  queue.flatMap((one) => (one.view === view ? [one] : leftOpen(one)))
 
 /** The cell is open: what stands in it now is what will be compared, however long that takes. */
 export function opened(
@@ -197,7 +202,7 @@ export function opened(
   const { bases, ...base } = baseOf(queue, at, row)
   const { record, view, spot } = at
   return [
-    ...queue.flatMap((one) => leftOpen(one, record, spotKey(spot))),
+    ...withoutOpen(queue),
     {
       ...{ ...fresh, ...base, id, record, view, at: now, kind: 'update', phase: 'box' },
       cells: [{ spot, text: '', bases }],
@@ -252,7 +257,9 @@ export function put(
 ): Queue {
   const { record, spot, view } = at
   const key = spotKey(spot)
-  const isBox = (one: Pending): boolean => one.phase === 'box' && has(one, record, key)
+  // The cell that is open is of its own table: another one may show something else there by now.
+  const isBox = (one: Pending): boolean =>
+    one.phase === 'box' && one.view === view && has(one, record, key)
   const box = queue.find(isBox)
   const boxCell = box?.cells[0]
   const { bases, version, near } =
@@ -268,9 +275,12 @@ export function put(
       one.kind === 'create' && one.record === record && one.request === null && trouble === null,
   )
   if (opening !== undefined)
-    return others.map((one) => (one === opening ? replaced(one, cell, now) : one))
+    return withoutBoxElsewhere(others, view).map((one) =>
+      one === opening ? replaced(one, cell, now) : one,
+    )
 
-  const rest = withoutListed(others, record, key)
+  // In this order: the half text of another table comes to the list now, nobody has seen it there yet.
+  const rest = withoutBoxElsewhere(withoutListed(others, record, key), view)
   const last = rest.findLast((one) => isAhead(one) && has(one, record, key))
   if (trouble === null) {
     if (last?.phase === 'waiting' && last.cells.length === 1)
@@ -296,7 +306,7 @@ export const opening = (
   cells: readonly (Typed & Pick<SpotValue, 'spot'>)[],
   { id, now }: NewWrite,
 ): Queue => [
-  ...queue,
+  ...withoutBoxElsewhere(queue, view),
   {
     ...{ ...fresh, id, record, view, near: [], version: null, at: now },
     ...{ kind: 'create', phase: 'waiting' },

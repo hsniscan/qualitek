@@ -24,16 +24,19 @@ const change = (queue: Queue, id: string, next: Partial<Pending>): Queue =>
 export const sent = (queue: Queue, id: string, request: NonNullable<Pending['request']>): Queue =>
   change(queue, id, { phase: 'sent', request })
 
-/** The first write after `one` that has the cell; the open cell only when there is none. */
-function nextWith(queue: Queue, one: Pending, spot: CellSpot): Pending | undefined {
+const hasValue = (one: Pending | undefined, spot: CellSpot): boolean =>
+  one?.cells.some((cell) => isAt(cell, spotKey(spot)) && cell.value !== undefined) === true
+
+/**
+ * What was typed into the cell after `one`, up to the first value: a text that is none, still open or
+ * not to be read, does not take the place of one, and what follows it still follows `one`.
+ */
+function followers(queue: Queue, one: Pending, spot: CellSpot): Queue {
   const key = spotKey(spot)
   const after = queue.slice(queue.indexOf(one) + 1).filter((other) => has(other, one.record, key))
-  return after.find(({ phase }) => phase !== 'box') ?? after[0]
+  const first = after.findIndex((other) => hasValue(other, spot))
+  return first === -1 ? after : after.slice(0, first + 1)
 }
-
-/** A text that is not a value, still open or not to be read, does not take the place of one. */
-const takesOver = (after: Pending | undefined, spot: CellSpot): boolean =>
-  after?.cells.some((cell) => isAt(cell, spotKey(spot)) && cell.value !== undefined) === true
 
 const withBases = (one: Pending, spot: CellSpot, bases: readonly string[]): Pending => ({
   ...one,
@@ -52,9 +55,9 @@ export function confirmed(queue: Queue, one: Pending, row: ReadRow | null): Queu
     isExact && isTold(row, [cell]) ? plainIn(row, cell.spot) : plainOf(cell.value)
   const plains = new Map(one.cells.map((cell) => [spotKey(cell.spot), standing(cell)]))
   const rebased = one.cells.reduce<Queue>((all, { spot }) => {
-    const next = nextWith(queue, one, spot)
+    const next = new Set(followers(queue, one, spot).map(({ id }) => id))
     const bases = [plains.get(spotKey(spot)) ?? '']
-    return all.map((other) => (other.id === next?.id ? withBases(other, spot, bases) : other))
+    return all.map((other) => (next.has(other.id) ? withBases(other, spot, bases) : other))
   }, queue)
   return rebased
     .filter(({ id }) => id !== one.id)
@@ -97,11 +100,14 @@ export function listed(
     if (isUnsure) return change(queue, one.id, next)
     return drawnIn(change(queue, one.id, { ...next, request }), one)
   }
-  const followed = one.cells.map((cell) => ({ cell, after: nextWith(queue, one, cell.spot) }))
-  const left = followed.filter(({ cell, after }) => !takesOver(after, cell.spot))
+  const followed = one.cells.map((cell) => ({ cell, after: followers(queue, one, cell.spot) }))
+  // A half text is not replaced by a value of another table: nobody has seen it in the list yet.
+  const left = followed.filter(
+    ({ cell, after }) => cell.value === undefined || !hasValue(after.at(-1), cell.spot),
+  )
   const rebased = followed.reduce<Queue>((all, { cell, after }) => {
     return all.map((other) => {
-      if (other.id !== after?.id) return other
+      if (!after.some(({ id }) => id === other.id)) return other
       // An open cell shows this value: whatever is typed there now, also what was there before, is a change.
       const isKnown = !isUnsure && other.phase !== 'box'
       const bases = isKnown ? cell.bases : [plainOf(cell.value), ...cell.bases]

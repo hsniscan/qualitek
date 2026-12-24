@@ -679,13 +679,16 @@ describe('the store', () => {
     store.open(at('r1', 'day'))
     store.open(at('r1', 'size'))
     store.type('ha')
-    store.open(at('r1', 'size'))
     expect(problemsOf(store)).toEqual([])
-    store.type('hal')
     store.open(at('r2', 'day'))
-    expect(problemsOf(store)).toEqual([['r1', 'left_open', 'hal']])
+    expect(problemsOf(store)).toEqual([['r1', 'left_open', 'ha']])
     store.close()
     expect(store.seen().unsaved).toBe(1)
+    // the same cell once more, without having been closed
+    store.open(at('r2', 'day'))
+    store.type('hal')
+    store.open(at('r2', 'day'))
+    expect(problemsOf(store).map(([, , text]) => text)).toEqual(['ha', 'hal'])
   })
 
   it('says which rows of the list were written since it was asked for', async () => {

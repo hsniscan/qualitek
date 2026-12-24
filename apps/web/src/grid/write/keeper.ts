@@ -132,6 +132,30 @@ function fromStorage(raw: unknown): readonly Pending[] | null {
 
 export const NOTHING_KEPT: Kept = { queue: [], views: new Map(), unreadable: 0 }
 
+/** A browser may refuse any of it, when it is full or when the person has said so. */
+function safely<T>(work: () => T): T | null {
+  try {
+    return work()
+  } catch {
+    return null
+  }
+}
+
+/** Without an owner: nobody can say what it is; it is one that cannot be read. */
+function keptIn(text: string): Kept & { readonly owner: string | null } {
+  const found = kept.safeParse(safely(() => JSON.parse(text) as unknown))
+  if (!found.success) return { ...NOTHING_KEPT, unreadable: 1, owner: null }
+  const { owner, queue, views: tables } = found.data
+  const views = new Map(tables.map((one) => [one.id, one]))
+  const read = queue
+    .map(fromStorage)
+    .map((all) => (all?.every((one) => views.has(one.view)) === true ? all : null))
+  return {
+    ...{ owner, views, queue: read.flatMap((one) => one ?? []) },
+    unreadable: read.filter((one) => one === null).length,
+  }
+}
+
 /** `navigator.locks`, as far as it is used here. */
 export interface TabLocks {
   readonly request: (
@@ -180,23 +204,8 @@ export function createKeeper(
   let isClosed = false
   let giveBack = (): void => undefined
 
-  /** A browser may refuse any of it, when it is full or when the person has said so. */
-  function safely<T>(work: () => T): T | null {
-    try {
-      return work()
-    } catch {
-      return null
-    }
-  }
   const forget = (): void => {
     safely(() => storage?.removeItem(name))
-  }
-
-  function stored(): z.infer<typeof kept> | 'unreadable' | null {
-    const text = safely(() => storage?.getItem(name) ?? null)
-    if (text === null) return null
-    const read = kept.safeParse(safely(() => JSON.parse(text) as unknown))
-    return read.success ? read.data : 'unreadable'
   }
 
   async function own(id: string): Promise<boolean> {
@@ -211,21 +220,13 @@ export function createKeeper(
 
   return {
     open: async () => {
-      const found = stored()
-      const isFound = found !== null && found !== 'unreadable'
-      if (isFound && (await own(found.owner))) {
-        const views = new Map(found.views.map((one) => [one.id, one]))
-        const read = found.queue
-          .map(fromStorage)
-          .map((all) => (all?.every((one) => views.has(one.view)) === true ? all : null))
-        return {
-          ...{ views, queue: read.flatMap((one) => one ?? []) },
-          unreadable: read.filter((one) => one === null).length,
-        }
-      }
+      const text = safely(() => storage?.getItem(name) ?? null)
+      const { owner: id, ...found } =
+        text === null ? { ...NOTHING_KEPT, owner: null } : keptIn(text)
+      if (id !== null && (await own(id))) return found
       forget()
       await own(newId())
-      return found === 'unreadable' ? { ...NOTHING_KEPT, unreadable: 1 } : NOTHING_KEPT
+      return id === null ? found : NOTHING_KEPT
     },
     save: (queue, views) => {
       if (owner === null || isClosed || storage === undefined) return false
@@ -251,8 +252,32 @@ export function createKeeper(
   }
 }
 
+const namesIn = (storage: Storage, start: string): readonly string[] =>
+  Array.from({ length: storage.length }, (_, at) => storage.key(at) ?? '').filter((name) =>
+    name.startsWith(start),
+  )
+
+/** By project: how many cells of this person are kept in this tab. Of nobody else anything is said. */
+export function keptCells(
+  storage: Storage | undefined,
+  person: string,
+): ReadonlyMap<string, number> {
+  const start = nameOf(person, '')
+  const cellsOf = (text: string): number => {
+    const { queue, unreadable } = keptIn(text)
+    return queue.reduce((sum, { cells }) => sum + cells.length, unreadable)
+  }
+  const counted = safely(() =>
+    storage === undefined
+      ? []
+      : namesIn(storage, start).map(
+          (name) => [name.slice(start.length), cellsOf(storage.getItem(name) ?? '')] as const,
+        ),
+  )
+  return new Map(counted ?? [])
+}
+
 /** All that is kept in this tab, of every project and of everybody: the next person at it is another one. */
 export function forgetKept(storage: Storage): void {
-  const names = Array.from({ length: storage.length }, (_, at) => storage.key(at))
-  for (const name of names) if (name?.startsWith(PREFIX) === true) storage.removeItem(name)
+  for (const name of namesIn(storage, PREFIX)) storage.removeItem(name)
 }

@@ -96,6 +96,35 @@ describe('the old value, over a write of which nobody knows whether it was writt
     expect(stored(server, 'r1', 'day')).toBe('A')
   })
 
+  it('tried again and then the record was closed: that says nothing of the first either', async () => {
+    const all = await held({ day: 'A' })
+    const { store, at, write, calls, last, server } = all
+    const old = at('r1', 'day')
+    write('r1', 'day', 'B')
+    await calls[0]?.reach()
+    await failFive(all)
+    store.retry(firstOf(store))
+    await last().answer(failure('forbidden'))
+    expect(problemsOf(store)).toEqual([['r1', 'forbidden', 'B']])
+    store.write(old, { text: 'A', value: 'A' })
+    await last().answer()
+    await last().answer()
+    expect(stored(server, 'r1', 'day')).toBe('A')
+  })
+
+  it('what is read since stands there, and is written over without a question', async () => {
+    const all = await held({ day: 'A' })
+    const { store, write, last, server, refresh } = all
+    write('r1', 'day', 'B')
+    await failFive(all)
+    server.byOther('r1', { day: 'X' })
+    refresh()
+    write('r1', 'day', 'C')
+    await last().answer()
+    expect(problemsOf(store)).toEqual([])
+    expect(stored(server, 'r1', 'day')).toBe('C')
+  })
+
   it('what was read before says nothing of what stands there now', async () => {
     const { store, at, write, calls, server, refresh } = await held({ day: 'A' })
     store.open(at('r1', 'day'))
@@ -126,6 +155,19 @@ describe('a refusal while the cell is open', () => {
       expect(store.seen().unsaved).toBe(1)
     },
   )
+
+  it('also when a half text of the same cell is in the list between them', async () => {
+    const { store, at, write, calls } = await held({ day: 'A' })
+    const old = at('r1', 'day')
+    write('r1', 'day', 'B')
+    store.open(old)
+    store.type('hal')
+    store.open(at('r2', 'day'))
+    store.open(old)
+    await calls[0]?.answer(failure('validation_failed'))
+    store.write(old, { text: 'B', value: 'B' })
+    expect(calls).toHaveLength(2)
+  })
 
   it('and when it was not: as it was before is nothing', async () => {
     const { store, at, write, calls } = await held({ day: 'A' })
@@ -233,6 +275,17 @@ describe('"try again"', () => {
     await last().answer()
     expect(store.seen()).toMatchObject({ halted: null, unsaved: 0 })
     expect(stored(server, 'r1', 'day')).toBe('D1')
+  })
+
+  it('"mine", also of a number, is compared with what is shown now: it is not asked about again', async () => {
+    const { store, at, server, last } = await held()
+    const number = at('r1', 'no')
+    server.byOther('r1', { no: 'X' })
+    store.write(number, { text: 'N1', value: 'N1' })
+    await last().answer()
+    store.insist(firstOf(store))
+    expect(problemsOf(store)).toEqual([])
+    expect(last()).toMatchObject({ version: 2, changes: { no: 'N1' } })
   })
 
   it('"mine", though something beside it was changed, is asked about once', async () => {
