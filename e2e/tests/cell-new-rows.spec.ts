@@ -469,4 +469,34 @@ test('another drawing in a weld that is on its way: nothing of the one before is
   // They did not come back meanwhile.
   for (const texts of said) expect((await texts()).filter((text) => text !== '')).toEqual([])
   await expect(page.locator('.write-problems')).toHaveCount(0)
+
+  // And its spool after that: typed over one of their own first, then over one that came along.
+  await button(page, 'Yeni Weld').click()
+  await expect(cellBox(page)).toHaveValue('W52')
+  await keys(page, 'Shift+Tab')
+  await page.keyboard.type('SP-01')
+  await keys(page, 'Tab')
+  for (const [row, no, iso, other] of [
+    [22, 'W52', 'ISO-01001', 'SP-02'],
+    [23, 'W53', 'ISO-01002', 'SP-01'],
+  ] as const) {
+    const sent = page.waitForRequest('**/records/weld/create')
+    await expect(cellBox(page)).toHaveValue(no)
+    await keys(page, 'Enter', 'Escape')
+    await sent
+    await (await cell(page, row, 'Isometric')).click()
+    await page.keyboard.type(iso)
+    await keys(page, 'Tab')
+    await page.keyboard.type(other)
+    await keys(page, 'Tab', 'Escape')
+    const count = `${String(row + 1)} kayıt (${String(row - 19)} yeni)`
+    await expect(page.locator('.grid-count')).toHaveText(count)
+    await expect
+      .poll(async () => (await welds()).find((one) => one.no === no))
+      .toEqual({ iso, spool: other, no, size: null })
+    await expect(page.locator('.write-problems')).toHaveCount(0)
+    if (row === 23) continue
+    await (await cell(page, row, 'Weld no')).click()
+    await keys(page, 'Enter', 'Enter')
+  }
 })

@@ -60,7 +60,7 @@ export const isSuspended = (queue: Queue, one: Pending, { isCarried, on }: Pendi
   isCarried === true && on !== undefined && isChanging(queue, one, on)
 
 /** The same number typed once more is no other drawing, as far as anybody can see. */
-function isChanging(queue: Queue, one: Pending, key: string): boolean {
+export function isChanging(queue: Queue, one: Pending, key: string): boolean {
   const now = nameIn(one.cells.find((cell) => isAt(cell, key)))
   return beside(queue, one)
     .filter((other) => !isOpenBox(other) && !isCarriedOnly(other))

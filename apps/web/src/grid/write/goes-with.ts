@@ -1,5 +1,5 @@
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
-import { isDraft, isSuspended } from './drafts.ts'
+import { isChanging, isDraft } from './drafts.ts'
 import { has, isAt, type Pending, type PendingCell, type Queue } from './pending.ts'
 
 // A row that is on its way has already been sent with what came along from the row before. When something else is
@@ -17,9 +17,21 @@ const withEmpties = (one: Pending, empties: readonly CellSpot[]): Pending =>
 const without = (spots: readonly CellSpot[] = [], key: string): readonly CellSpot[] =>
   spots.filter((spot) => spotKey(spot) !== key)
 
+/**
+ * It is written after the drawing, wherever it stands: a name that is looked for in that one (its spool) waits until
+ * the drawing is saved (lookup.ts). So what came along goes all the same, or it would not fit the other drawing and the
+ * server would refuse that. Where nothing is to stand it may go as well.
+ */
+const isAfterOthers = ({ phase, cells }: Pending): boolean =>
+  cells.every(
+    ({ spot, value }) => value === null || (phase === 'lookup' && groundsOf(spot).length > 0),
+  )
+
 /** A value is typed into the cell: it is the person's own now, and stays whatever becomes of the drawing. */
-const asOwn = (queue: Queue, record: string, key: string): Queue =>
-  queue.map((one) => {
+function asOwn(queue: Queue, record: string, key: string): Queue {
+  const typed = queue.findLast((one) => isTypedInto(one, record, key))
+  if (typed !== undefined && isAfterOthers(typed)) return queue
+  return queue.map((one) => {
     if (one.record !== record) return one
     if (isWaiting(one) && one.empties !== undefined)
       return withEmpties(one, without(one.empties, key))
@@ -27,6 +39,7 @@ const asOwn = (queue: Queue, record: string, key: string): Queue =>
     if (!isDraft(one) || one.request === null || !has(one, record, key)) return one
     return { ...one, cells: one.cells.map((cell) => (isAt(cell, key) ? owned(cell) : cell)) }
   })
+}
 const owned = ({ spot, text, bases, value, shown, look }: PendingCell): PendingCell => ({
   ...{ spot, text, bases },
   ...(value === undefined ? {} : { value }),
@@ -34,15 +47,25 @@ const owned = ({ spot, text, bases, value, shown, look }: PendingCell): PendingC
   ...(look === undefined ? {} : { look }),
 })
 
-/** What goes with the cell in a row that is on its way. */
+/**
+ * What goes with the cell in a row that is on its way: what came along with it, and also what the person had typed there
+ * when they have typed something else over it that is looked for in the other drawing.
+ */
 function goingWith(queue: Queue, record: string, key: string): readonly CellSpot[] | null {
   const going = queue.find((one) => isDraft(one) && one.request !== null && one.record === record)
   if (going === undefined) return null
+  if (!isChanging(queue, going, key)) return []
+  const isTypedOver = ({ spot }: PendingCell): boolean => {
+    const typed = queue.findLast((one) => isTypedInto(one, record, spotKey(spot)))
+    return groundsOf(spot).includes(key) && typed !== undefined && isAfterOthers(typed)
+  }
   return going.cells
-    .filter((cell) => cell.on === key && plainOf(cell.value) !== '')
-    .filter((cell) => isSuspended(queue, going, cell))
+    .filter((cell) => plainOf(cell.value) !== '')
+    .filter((cell) => (cell.isCarried === true && cell.on === key) || isTypedOver(cell))
     .map(({ spot }) => spot)
 }
+const groundsOf = ({ within = [] }: CellSpot): readonly string[] =>
+  within.map((field) => spotKey({ field }))
 
 /** `queue`: after something was typed into the cell; `before`: until then. `isKnown`: it could be read. */
 export function withWhatGoes(
@@ -53,6 +76,13 @@ export function withWhatGoes(
 ): Queue {
   const key = spotKey(spot)
   const all = isKnown ? asOwn(queue, record, key) : queue
+  // Also for the drawing that was typed before this.
+  return [key, ...groundsOf(spot)].reduce(
+    (now, one) => withEmptiesOf(before, now, record, one),
+    all,
+  )
+}
+function withEmptiesOf(before: Queue, all: Queue, record: string, key: string): Queue {
   const last = all.findLast((one) => isWaiting(one) && isTypedInto(one, record, key))
   if (last === undefined) return all
   // The row may be a record by now, and what was typed before this has not been saved.
@@ -82,7 +112,10 @@ export function unwritten(queue: Queue, one: Pending): Pending {
   const isTypedSince = (spot: CellSpot): boolean =>
     queue.some(
       (other) =>
-        other !== one && other.phase !== 'listed' && isTypedInto(other, one.record, spotKey(spot)),
+        other !== one &&
+        other.phase !== 'listed' &&
+        !isAfterOthers(other) &&
+        isTypedInto(other, one.record, spotKey(spot)),
     )
   return {
     ...withEmpties(

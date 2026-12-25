@@ -1,6 +1,7 @@
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
 import { folded, isDraft } from './drafts.ts'
 import { unwritten } from './goes-with.ts'
+import { holdersOf } from './lookup.ts'
 import {
   has,
   isAt,
@@ -36,11 +37,17 @@ const hasValue = (one: Pending | undefined, spot: CellSpot): boolean =>
 
 /**
  * What was typed into the cell after `one`, up to the first value: a text that is none, still open or
- * not to be read, does not take the place of one, and what follows it still follows `one`.
+ * not to be read, does not take the place of one, and what follows it still follows `one`. A name that waits
+ * for `one` to be written follows it too, wherever it stands.
  */
 function followers(queue: Queue, one: Pending, spot: CellSpot): Queue {
   const key = spotKey(spot)
-  const after = queue.slice(queue.indexOf(one) + 1).filter((other) => has(other, one.record, key))
+  const at = queue.indexOf(one)
+  const after = queue.filter(
+    (other, i) =>
+      has(other, one.record, key) &&
+      (i > at || (other !== one && holdersOf(queue, other).includes(one))),
+  )
   const first = after.findIndex((other) => hasValue(other, spot))
   return first === -1 ? after : after.slice(0, first + 1)
 }
