@@ -136,9 +136,9 @@ export function before(
   return { projectId, records: added, links: theirs }
 }
 
-/** Said of a row that is still on its way, when somebody types there; they are in no cell from then on. */
+/** Said of a row that is still on its way, when somebody types there; no key does anything from then on, but Esc. */
 export const COMING =
-  'Satır yükleniyordu, yazdığınız kaydedilmedi. Satır gelince hücreyi yeniden seçin.'
+  "Satır yükleniyordu, yazdığınız kaydedilmedi. Esc'e basın ya da hücreyi yeniden seçin."
 
 /** Down to a row that has not been read, and is not the first of them; its place in the list. */
 export async function goFar(page: Page, column = 'Diameter'): Promise<number> {

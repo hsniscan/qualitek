@@ -1,4 +1,4 @@
-import { letterOf, type Pressed } from './keys.ts'
+import { letterOf, ONLY_HELD, type Pressed } from './keys.ts'
 import type { Way } from './write/steps.ts'
 
 // What is typed before its cell can be opened, while what writing takes is still on its way (decision 0024,
@@ -26,8 +26,6 @@ const nothingIn = (record: string | undefined): Typing =>
 
 /** Cells after the first; React does not follow many more of them at once. */
 const MOST_CELLS = 20
-/** Held with others, the first half of a letter, or no key of a text: nothing was typed yet. */
-const HELD = /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|ScrollLock|Dead|F\d+)$/
 
 export type Stroke =
   | { readonly letter: string }
@@ -48,7 +46,8 @@ export function wayOf({ key, shiftKey, ctrlKey, altKey, metaKey }: Pressed): Way
 /** Null: only held. */
 export function strokeOf(pressed: Pressed, isThird: boolean): Stroke | null {
   const { key, shiftKey, ctrlKey, altKey, metaKey } = pressed
-  if (HELD.test(key)) return null
+  // Nothing was typed yet.
+  if (ONLY_HELD.test(key)) return null
   const letter = letterOf(pressed, isThird)
   if (letter !== null) return { letter }
   // What is undone is what was typed last, and that waits here.

@@ -101,9 +101,10 @@ export interface Lost extends TypedEarly {
 
 /**
  * Said also before what writing takes is there, until the person chooses another cell: what was typed and is in
- * no cell, a key that came too early or before its row, one on no cell at all; that no more is kept, or taken at all.
+ * no cell, a key that came too early or before its row (`row_lost`: and Esc leads back there no more), one on no
+ * cell at all; that no more is kept, or taken at all.
  */
-export type Early = Lost | 'not_ready' | 'row_coming' | 'no_cell' | 'full' | 'no_right'
+export type Early = Lost | 'not_ready' | 'row_coming' | 'row_lost' | 'no_cell' | 'full' | 'no_right'
 
 export interface WriteStatusProps {
   readonly writes: GridWrites

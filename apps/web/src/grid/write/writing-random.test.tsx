@@ -33,6 +33,7 @@ import {
 // person chooses a cell again, and they are told. The record it is for is the one that stood there on screen when
 // the key was pressed; where none did, in a row that is still on its way, it goes nowhere, they are told, and are in
 // no cell from then on: whoever types on without a look must not fill in the row before with the value of the next.
+// After such a letter no key does anything, whichever it is, until Esc or a press.
 // Here somebody types codes that are all different while pages come, lists change, records go and come back, others
 // are added above them and between those just written, and some move together to another place, also while the button
 // is down and while the person looks elsewhere: with the keys, the mouse, a pen and a finger, in cells with a text and
@@ -165,6 +166,17 @@ interface Place {
   readonly isUntouched?: true
 }
 const COMING = 'Satır yükleniyordu, yazdığınız kaydedilmedi.'
+/** For as long as no key does anything. */
+const REFUSED = `${COMING} Esc'e basın`
+/** What somebody presses who types on without a look, or tries to get on. */
+const ANY_KEY: readonly (readonly [string, KeyboardEventInit?])[] = [
+  ...['Enter', 'ArrowDown', 'Tab', 'Enter', 'ArrowDown', 'Tab', 'ArrowUp'].map(
+    (key) => [key] as const,
+  ),
+  ...['PageDown', 'Home', 'End', 'Delete', 'Backspace', 'F2', ' '].map((key) => [key] as const),
+  ...['z', 'y', 'g', 'End'].map((key) => [key, { ctrlKey: true }] as const),
+  ...['Tab', 'Enter'].map((key) => [key, { shiftKey: true }] as const),
+]
 const FULL = 'yazdıklarınız alınmıyor'
 
 function dice(seed: number): (sides: number) => number {
@@ -190,6 +202,10 @@ class Person {
   #place: Place | null = null
   /** The letters wait: the cell on screen is the first of them, and the one they are in by now so many further on. */
   #waits: { readonly cells: number } | null = null
+  /** A letter was refused: no key does anything. */
+  #isRefused = false
+  /** Where that was. */
+  #refusedAt = ''
   /** Where they stood last. */
   #column = LAST
   /** The button is down: which cell comes of it is seen when it is up. */
@@ -239,6 +255,10 @@ class Person {
   }
   #rowOf(element: Element | null): number {
     return Number(element?.closest('[data-row]')?.getAttribute('data-row') ?? -1)
+  }
+  #whereNow(): string {
+    const cell = this.#cell()
+    return `row ${String(this.#rowOf(cell))}, column ${cell?.getAttribute('data-column') ?? '?'}`
   }
   #treeIn(row: number): number | null {
     const text = rowAt(row)?.querySelector('[data-column="0"]')?.textContent ?? ''
@@ -301,6 +321,10 @@ class Person {
     this.#check()
     if (this.#isDown) return
     const cell = this.#cell()
+    if (said.includes(REFUSED) !== this.#isRefused)
+      this.#fail(`keys are ${this.#isRefused ? 'taken' : 'refused'} by now, and nobody did that`)
+    if (this.#isRefused && document.activeElement !== query('[role="grid"]'))
+      this.#fail('no key does anything, and the focus has gone elsewhere')
     if (cell !== null && this.#place === null)
       this.#fail(`in row ${String(this.#rowOf(cell))}, and has not chosen it`)
     if (cell !== null && this.#isLetGo())
@@ -376,6 +400,23 @@ class Person {
       this.#fail(`no longer said after another letter: ${[...before, ...coming].join()}`)
   }
 
+  /** Once a letter was refused: nothing comes of it, whatever it is. */
+  #passedOver(): void {
+    const [key, held] = ANY_KEY[this.#roll(ANY_KEY.length)] ?? ['Enter']
+    this.#note(`${key}, for nothing`)
+    const now = (): string => JSON.stringify([this.#woods.sent, this.#woods.writes.seen()])
+    const before = [now(), query('.grid-scroller').scrollTop]
+    if (!press(key, held).defaultPrevented) this.#fail('the browser takes it')
+    expect([now(), query('.grid-scroller').scrollTop]).toEqual(before)
+    this.#look()
+  }
+  /** A button beside the table. */
+  #clickBeside(element: HTMLElement): void {
+    hand('pointerdown', element, { by: 'mouse' })
+    this.#isRefused = false
+    click(element)
+  }
+
   /** `isFast`: nothing happens meanwhile, and Enter leads on. */
   async #type(isFast = false): Promise<void> {
     const text = `M${String(this.#tokens.length + 1).padStart(3, '0')}Z`
@@ -402,6 +443,7 @@ class Person {
       return
     }
     const pause = !isFast && this.#roll(2) === 0 ? 1 + this.#roll(4) : -1
+    if (isEarly) this.#refusedAt = this.#whereNow()
     for (const [i, letter] of Array.from(text).entries()) {
       if (i === pause) await this.#happens()
       this.#key(letter)
@@ -409,6 +451,7 @@ class Person {
         if (this.#cell() !== null || !this.#said().includes(COMING))
           this.#fail('no row was there, and they are still in the cell or have not been told')
         this.#place = null
+        this.#isRefused = true
       }
       if (box() === null && this.#place !== null) this.#waits ??= { cells: 0 }
       this.#look()
@@ -450,7 +493,15 @@ class Person {
     // There is room for nothing more: every key is passed over, and only letters are said to be.
     const way = (this.#waits?.cells ?? 0) >= MOST_CELLS && asked !== 2 ? 9 : asked
     const place = this.#place
-    if (sheet() !== null && way < 6) this.#inSheet(token)
+    if (this.#isRefused && way !== 0 && way !== 2) this.#passedOver()
+    else if (this.#isRefused && way === 0) {
+      this.#note('Escape, and back')
+      this.#isRefused = false
+      this.#key('Escape')
+      if (this.#whereNow() !== this.#refusedAt)
+        this.#fail(`Esc has led to ${this.#whereNow()}, and not to ${this.#refusedAt}`)
+      this.#chose()
+    } else if (sheet() !== null && way < 6) this.#inSheet(token)
     else if (place?.column === GUARD && box() !== null && way > 0 && way < 5) {
       await this.#choose(token.text, way === 1)
       this.#chose()
@@ -610,6 +661,7 @@ class Person {
     const isPast = place.trees.length === 0 && all('.grid.is-stale').length > 0
     if (cell === null && !isHeld && slide < 2 && !isPast) this.#fail('the press has led nowhere')
     if (cell !== null && slide > 1) this.#fail('they are in a cell, and have chosen none')
+    if (cell !== null || by === 'mouse') this.#isRefused = false
     this.#place = cell === null ? null : place
     this.#look()
     const now = this.#place
@@ -644,7 +696,7 @@ class Person {
     if (open !== null) click(open)
     const status = all('.write-problems')[0]
     if (status === undefined) return
-    if (status.getAttribute('aria-expanded') !== 'true') click(status)
+    if (status.getAttribute('aria-expanded') !== 'true') this.#clickBeside(status)
     const ways = all('.problem-actions button').filter(
       (one) =>
         one.textContent === 'Hücreye git' &&
@@ -653,7 +705,7 @@ class Person {
     const way = ways[this.#roll(Math.max(1, ways.length))]
     if (way === undefined) return
     this.#note(`the way to ${way.closest('.problem-line')?.textContent ?? ''}`)
-    click(way)
+    this.#clickBeside(way)
     this.#waits = null
     if (box() === null && this.#cell() !== null)
       this.#fail('on the way to another cell, and still in one')
@@ -674,6 +726,7 @@ class Person {
       query('#before').focus()
     })
     this.#waits = null
+    this.#isRefused = false
     if (isLoose && this.#cell() !== null) this.#fail('still in the cell that waited')
     this.#look()
     await this.#happens()
@@ -751,13 +804,16 @@ class Person {
     if (!isByKey && button === undefined) return
     this.#note(`${way}${isByKey ? ', by key' : ''}`)
     const [row, column] = [this.#rowOf(this.#cell()), this.#cell()?.getAttribute('data-column')]
-    if (way === 'Geri al') {
+    if (way === 'Geri al' && !(this.#isRefused && isByKey)) {
       const sent = JSON.stringify(this.#woods.sent)
       for (const token of this.#tokens) if (!sent.includes(token.text)) token.isDropped = true
     }
     const isWaiting = this.#waits !== null
+    const [before, isRefused] = [JSON.stringify(this.#woods.writes.seen()), this.#isRefused]
     if (isByKey) press(way === 'Geri al' ? 'z' : 'y', { ctrlKey: true })
-    else click(button ?? document.body)
+    else this.#clickBeside(button ?? document.body)
+    if (isByKey && isRefused && JSON.stringify(this.#woods.writes.seen()) !== before)
+      this.#fail('undone, though no key does anything')
     // Of the row under the list, whose opening is on its way: they do not want it deleted.
     const no = all('dialog[open] button').find((one) => one.textContent === 'Vazgeç')
     if (no !== undefined) {

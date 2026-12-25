@@ -130,7 +130,7 @@ describe('a number of another record', () => {
     await settle()
     expect([box(), asked, woods.sent.length]).toEqual([null, [], 0])
     expect(lost()).toEqual([
-      `Satır yükleniyordu, yazdığınız kaydedilmedi. Satır gelince hücreyi yeniden seçin. ${NO_CELL}`,
+      "Satır yükleniyordu, yazdığınız kaydedilmedi. Esc'e basın ya da hücreyi yeniden seçin.",
     ])
   })
 

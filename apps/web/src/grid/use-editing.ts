@@ -61,8 +61,13 @@ export interface Editing {
   readonly hint: (hint: Hint) => void
   /** The person goes elsewhere: what waits to be opened is let go of, and that is said. */
   readonly abandon: () => void
-  /** Before anything else hears of a key: true, it is one of a text, and there is no row yet to take it. */
+  /**
+   * Before anything else hears of a key: true, it is one of a text, and there is no row yet to take it; or it comes
+   * after such a one.
+   */
   readonly refuse: (event: KeyboardEvent) => boolean
+  /** They have gone elsewhere with the mouse: a key means again what it does for whoever stands on no cell. */
+  readonly endRefusal: () => void
   /** "Undo" and "Redo", by a key or a button (decision 0029). */
   readonly step: (way: Way) => void
   /** A key on a cell that is not open; true: it was one of these. */
@@ -84,15 +89,16 @@ const now = (): number => new Event('now').timeStamp
  * under it by whoever writes. The elements on the page may come and go: only what is said here ends it.
  *
  * A letter goes to the record that stands in its cell on screen when the key is pressed. In a row that is still on
- * its way there is none: it takes nothing, that is said, and they stand on no cell from then on. Whoever types
- * without looking goes on with the value of the next row, and none may come into the one before.
+ * its way there is none: it takes nothing, that is said, and no key does anything from then on, until Esc brings
+ * them back there or they press something. Whoever types without looking goes on with the value of the next row: it
+ * may not come into the one before, and Tab and Enter may not lead them to a button and press it.
  *
  * What is typed after a cell was chosen goes whole to the cells it is for. Where it is let go of, or an open cell
  * is closed and the person has not done it, they stand on no cell from then on: the rest goes nowhere either.
  */
 export function useEditing(options: EditingOptions): Editing {
   const { writes, isComing, cells, columns, layout, seen, total, onHint, onEarly } = options
-  const { active, edit, goTo, leave, setEdit } = cells
+  const { active, edit, goTo, leave, refuse: stopKeys, setEdit } = cells
   const placed = active === null ? undefined : layout.columns[active.column]
   const record = active?.row === HEADING ? undefined : active?.record
   const move = active?.move ?? 0
@@ -169,7 +175,12 @@ export function useEditing(options: EditingOptions): Editing {
   }, [isUnread, move])
 
   const use = usedFor(record, placed)
+  const isRefused = cells.gone?.isRefused === true
   const refuse: Editing['refuse'] = (event) => {
+    if (isRefused) {
+      if (event.key === 'Escape') comeBack()
+      return true
+    }
     const { key, timeStamp, ctrlKey, altKey, metaKey } = event
     const isWriting = writes !== undefined || isComing
     const isEarly = drawn.current.move === move && timeStamp < drawn.current.at
@@ -179,8 +190,18 @@ export function useEditing(options: EditingOptions): Editing {
     const isText = letterOf(event, event.getModifierState('AltGraph')) !== null
     if (!isText && (!isKey || ctrlKey || altKey || metaKey)) return false
     onEarly?.('row_coming')
-    leave()
+    stopKeys(true)
     return true
+  }
+  /** To where they were refused, and whichever record stands there by now. */
+  const comeBack = (): void => {
+    onEarly?.(null)
+    goTo(Math.min(cells.gone?.row ?? 0, total - 1), cells.path ?? '', false)
+  }
+  const endRefusal = (): void => {
+    if (!isRefused) return
+    onEarly?.('row_lost')
+    stopKeys(false)
   }
   const open: Editing['open'] = (mode, typed = null, isSheet = false) => {
     // What was typed for it already is not to be typed again.
@@ -402,7 +423,7 @@ export function useEditing(options: EditingOptions): Editing {
     }
   }
   return {
-    ...{ start, waits, end, open, abandon, refuse, onKey, step },
+    ...{ start, waits, end, open, abandon, refuse, endRefusal, onKey, step },
     part: start === null ? null : (part ?? null),
     hint: (hint) => {
       onHint?.(hint, move)

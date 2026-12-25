@@ -16,6 +16,8 @@ import type { EditStart } from './writing.ts'
 interface Held {
   /** False: they are on no cell any more, and this is only where an arrow leads on from. */
   readonly isOn: boolean
+  /** A key of a text was refused there: no key does anything until Esc brings them back. */
+  readonly isRefused?: boolean
   /** Where it stood last; a heading is over the first row. */
   readonly row: number
   /** Null for a heading, and for a row that is still on its way. */
@@ -42,7 +44,7 @@ export interface ActiveCell extends Cell {
 export interface ActiveCells {
   readonly active: ActiveCell | null
   /** They stand on no cell any more: where they did. */
-  readonly gone: Cell | null
+  readonly gone: (Cell & { readonly isRefused: boolean }) | null
   /** Also of a cell that they have just lost. */
   readonly edit: EditStart | null
   /** The column they stand in, or stood in. */
@@ -58,6 +60,8 @@ export interface ActiveCells {
   ) => void
   /** From now on they are on no cell. With `edit`: unless they have gone on from that one. */
   readonly leave: (edit?: EditStart) => void
+  /** `true`: they are on no cell either, and the table takes no key. `false`: it does again. */
+  readonly refuse: (isRefused: boolean) => void
   /** Opens the cell they stand on, or closes it. */
   readonly setEdit: (change: (edit: EditStart | null) => EditStart | null) => void
 }
@@ -125,7 +129,7 @@ export function useActiveCell(
     if (now === null) return { active: null, gone: null }
     const { row, move, first, edit, column: path } = now
     const column = columnPlace(layout, all, path)
-    if (!now.isOn) return { active: null, gone: { row, column } }
+    if (!now.isOn) return { active: null, gone: { row, column, isRefused: now.isRefused === true } }
     const record = now.record ?? undefined
     return { active: { row, column, record, move, first, edit, path }, gone: null }
   }, [now, layout, all])
@@ -148,6 +152,9 @@ export function useActiveCell(
       return { ...last, isOn: false, edit: null }
     })
   }, [])
+  const refuse: ActiveCells['refuse'] = useCallback((isRefused) => {
+    setHeld((last) => (last === null ? last : { ...last, isOn: false, edit: null, isRefused }))
+  }, [])
   const setEdit: ActiveCells['setEdit'] = useCallback((change) => {
     setHeld((last) => {
       if (last === null) return last
@@ -155,5 +162,6 @@ export function useActiveCell(
       return last.edit === edit ? last : { ...last, edit }
     })
   }, [])
-  return { ...found, edit: held?.edit ?? null, path: held?.column ?? null, goTo, leave, setEdit }
+  const [edit, path] = [held?.edit ?? null, held?.column ?? null]
+  return { ...found, edit, path, goTo, leave, refuse, setEdit }
 }

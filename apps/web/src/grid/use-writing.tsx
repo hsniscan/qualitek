@@ -82,7 +82,9 @@ export function useWriting(options: WritingOptions): WritingAround {
   }, [])
 
   const say = useCallback((next: Said | null) => {
-    setSaid((last) => (next === null ? [] : [...last.filter((one) => one !== next), next]))
+    // With the next thing there is to say, Esc leads back to that row no more.
+    const isPast = (one: Said): boolean => one === next || one === 'row_coming'
+    setSaid((last) => (next === null ? [] : [...last.filter((one) => !isPast(one)), next]))
   }, [])
 
   // Whoever presses anything meanwhile has gone on: what comes late must not take them away from there.
@@ -199,6 +201,7 @@ function useLoose(
 const SAID = {
   not_ready: 'grid_not_ready',
   row_coming: 'grid_row_coming',
+  row_lost: 'grid_row_lost',
   no_cell: 'grid_no_cell',
   full: 'grid_typed_full',
   no_right: 'grid_read_only',
