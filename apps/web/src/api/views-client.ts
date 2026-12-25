@@ -90,6 +90,8 @@ const createSchema = z.object({
   preset: z.array(
     z.object({ path: z.string(), value: z.unknown(), locked: z.optional(z.literal(true)) }),
   ),
+  /** A rule fills it in: it is sent only when somebody has typed it into the row (decision 0030). */
+  byRule: z.optional(z.array(z.string())),
   /** What a new record needs and no column asks for. */
   missing: z.array(columnSchema),
 })

@@ -14,7 +14,8 @@ import { createLocks, createStorage } from './test-writes.ts'
 // - no row is opened while something wrong stands in it that came along;
 // - what is done in one row changes nothing in another one;
 // - nothing is saved with the parcel or the height of another plot;
-// - a row in which something was typed is saved, or it is still there and said not to be.
+// - a row in which something was typed is saved, or it is still there and said not to be;
+// - what the server writes by itself is sent only when somebody has typed it, and then it is sent.
 
 setupGrid()
 beforeEach(() => {
@@ -47,6 +48,21 @@ const VIEW: GridView = {
     preset: [],
   },
 }
+
+/** Every second time the server has defaults, and a rule that writes over one that nobody has typed. */
+const DEFAULTS = { species: 'pine', height: 50 } as const
+const RULED = 60
+const WITH_DEFAULTS: GridView = {
+  ...VIEW,
+  create: {
+    label: {},
+    carry: [{ path: 'species' }, { path: 'plot_of', with: ['plot'] }],
+    ...{ next: 'tree_no', byRule: ['height'] },
+    preset: Object.entries(DEFAULTS).map(([path, value]) => ({ path, value })),
+  },
+}
+const isRuled = (values: Opened['values']): boolean =>
+  (values['plot_of'] as { readonly id?: string } | undefined)?.id === 'b2'
 
 const UNNAMED = 'Listeden seçtiğiniz kayıt'
 
@@ -110,8 +126,11 @@ class Planter {
   #isSlow = false
   counts = { saved: 0, refused: 0, loaded: 0 }
 
-  constructor(roll: (sides: number) => number) {
+  readonly #hasDefaults: boolean
+
+  constructor(roll: (sides: number) => number, hasDefaults: boolean) {
     this.#roll = roll
+    this.#hasDefaults = hasDefaults
   }
   #note(what: string): void {
     this.#trail.push(what)
@@ -135,7 +154,16 @@ class Planter {
     this.#openings = 0
     this.#changes = 0
     this.#woods = await openGroups({
-      ...{ view: VIEW, total: this.#total, tab: this.#tab, kept: this.#kept },
+      ...{
+        view: this.#hasDefaults ? WITH_DEFAULTS : VIEW,
+        total: this.#total,
+        tab: this.#tab,
+        kept: this.#kept,
+      },
+      ruled: (values, said) =>
+        this.#hasDefaults && said['height'] === undefined && isRuled(said)
+          ? { ...values, height: RULED }
+          : values,
       beforeNames: () => this.#wait(),
       beforeNew: () => this.#wait(),
       refusesNew: (values, id) => this.#misfit(values) ?? this.#refusal(values, id),
@@ -259,7 +287,8 @@ class Planter {
       if (before !== undefined && before !== body) this.#fail('another body for the same request')
       this.#requests.set(requestId, body)
       if (before !== undefined) continue
-      this.#checkOpened(id, values, now)
+      this.#checkSaid(id, values)
+      this.#checkOpened(id, this.#hasDefaults ? { ...DEFAULTS, ...values } : values, now, values)
       if (!this.#begun.has(id) && !this.#accepted.has(id))
         this.#fail(`${id} was opened, and nobody has begun it`)
       if (this.#dropped.has(id)) this.#fail(`${id} was opened, and was thrown away`)
@@ -295,7 +324,19 @@ class Planter {
     this.#before = now
     for (const [id, cells] of now) this.#last.set(id, cells)
   }
-  #checkOpened(id: string, values: Opened['values'], now: Screen): void {
+  /** Of what the server would write by itself: said by the person when they have typed it, and else not. */
+  #checkSaid(id: string, values: Opened['values']): void {
+    if (!this.#hasDefaults) return
+    for (const name of ['Tür', 'Boy'] as const) {
+      const cell = this.#meant.get(id)?.[name]
+      if (cell === undefined || cell.isRefused || cell.isOpen) continue
+      const isSaid = Object.hasOwn(values, FIELDS[name])
+      const isOwn = !cell.isCarried && cell.text !== ''
+      if (isOwn && !isSaid) this.#fail(`${id} was opened, and nothing says ${name} ${cell.text}`)
+      if (name === 'Boy' && cell.isCarried && isSaid) this.#fail(`${id} said ${name} for them`)
+    }
+  }
+  #checkOpened(id: string, values: Opened['values'], now: Screen, raw: Opened['values']): void {
     if (this.#saved.has(id)) this.#fail(`${id} was opened twice`)
     const plot = LISTS['plot']?.find(
       (one) => one.id === (values['plot'] as { id?: string } | undefined)?.id,
@@ -308,6 +349,13 @@ class Planter {
     if (!this.#before.has(id) && !now.has(id)) return
     const meant = this.#meant.get(id)
     for (const name of NAMES) {
+      if (
+        this.#hasDefaults &&
+        !Object.hasOwn(raw, FIELDS[name]) &&
+        (name === 'Boy' || name === 'Tür') &&
+        meant?.[name].isRefused === true
+      )
+        continue
       if (!this.#stood(id, name, values[FIELDS[name]], now))
         this.#fail(`${id} was opened with ${JSON.stringify(values)}: ${name} is another one`)
       const cell = meant?.[name]
@@ -336,7 +384,13 @@ class Planter {
       for (const name of NAMES) {
         const texts = [was[name].text, is[name].text]
         const isNothing = texts.every((text) => text === '' || text === 'zorunlu')
-        if (!isNothing && texts[0] !== texts[1] && !texts.includes(UNNAMED))
+        // The rule has written over the default, and the answer says so.
+        const isByRule =
+          this.#hasDefaults &&
+          name === 'Boy' &&
+          texts.join() === [DEFAULTS.height, RULED].join() &&
+          !this.#typed.has(`${id} ${name}`)
+        if (!isNothing && !isByRule && texts[0] !== texts[1] && !texts.includes(UNNAMED))
           this.#fail(`${name} of ${id} was ${was[name].text} and is ${is[name].text}`)
       }
     }
@@ -649,7 +703,7 @@ const STEPS = 45
 describe('a new row is saved as it stood on the screen, once, or it is still there', () => {
   const total = { saved: 0, refused: 0, loaded: 0 }
   it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
-    const planter = new Planter(dice(seed))
+    const planter = new Planter(dice(seed), seed % 2 === 0)
     await planter.open()
     for (let i = 0; i < STEPS; i += 1) await planter.step()
     await planter.finish()

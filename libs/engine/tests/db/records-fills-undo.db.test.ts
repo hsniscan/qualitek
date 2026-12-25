@@ -336,6 +336,18 @@ describe('the second review', () => {
     expect(await p.state(id)).toBe('size 1 | flat 100 - | w_old 40 N-1')
   })
 
+  it('a rate of today that is the same by another rule is not the one the operation left', async () => {
+    const id = await p.seam({ size: 2 })
+    const norm = await p.norm(RULE)
+    const op = await p.set(id, { size: 4 })
+    // the same 10, by the second rule
+    await p.did([erased('norm', norm, 1)])
+    await p.norm(RULE)
+    await p.set(id, { turn: 1 })
+    expect(await p.state(id)).toBe('size 4 | flat 100 - | w1 10 N-2')
+    expect((await undone(id, op)).is).toBe('size 2 | w1 10 N-2 # changed looks.share[w1]')
+  })
+
   it('D: when only the number was written, only the number is told', async () => {
     await p.norm({ size_min: 2, flat: 100 })
     const id = await p.seam({ size: 1 })
@@ -442,6 +454,35 @@ describe('people who see less or may do less', () => {
     expect(await p.state(id)).toBe('size 1 | flat 100 -')
     // undoing that would bring the 50 back
     expect(await p.undo(back, hand)).toBe('forbidden')
+  })
+})
+
+describe('a rule of today whose value the field does not take', () => {
+  it('leaves what stands: the old value does not come back beside criteria it is not of', async () => {
+    const at = ['record_types', 'seam', 'fields', 'flat']
+    const tight = change(
+      FILLED_DEFINITION,
+      { at: [...at, 'max'], set: 40 },
+      { at: [...at, 'default'], remove: true },
+    )
+    const own = await openFilledDatabase(tight)
+    try {
+      const q = await filledProject(own)
+      await q.norm({ size_min: 2, size_max: 5, flat: 10 })
+      await q.norm({ grade: 'right', flat: 20 })
+      const id = await q.seam({ size: 4 })
+      const op = await q.set(id, { grade: 'right' })
+      expect(await q.state(id)).toBe('size 4 | flat 20 N-2')
+      await q.norm({ size_min: 7, flat: 90 })
+      await q.set(id, { size: 8 })
+      // without the grade only the last rule fits, and 10 was for the smaller size
+      const undo = await q.undo(op)
+      expect([await q.state(id), stayed.get(undo)]).toEqual([
+        ...['size 8 | flat 20 N-2', 'changed flat'],
+      ])
+    } finally {
+      await own.close()
+    }
   })
 })
 

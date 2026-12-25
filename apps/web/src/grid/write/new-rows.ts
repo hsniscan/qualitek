@@ -75,6 +75,7 @@ function wrongIn({ state, trouble }: DrawnCell): Trouble | null {
 export function newRowsOf(options: NewRowsOptions): NewRows {
   const { store, view, columns, context, create, spotOf, ruleOf, newId, unnamed } = options
   const { locale } = context
+  const comesAlong = (path: string): boolean => create?.byRule?.includes(path) !== true
   const byPath = new Map(columns.map((column) => [column.path, column]))
   const isLocked = (path: string): boolean =>
     create?.preset.some((one) => one.path === path && one.locked === true) === true
@@ -184,7 +185,7 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
   /** Only these are shown: another record in the cell than the one that came along, and what hangs on that goes. */
   const givenTo = (begun: Begun, given: GivenValues): Begun =>
     Object.entries(given).reduce((all, [path, value]) => {
-      const column = typed.find((one) => one.path === path)
+      const column = comesAlong(path) ? typed.find((one) => one.path === path) : undefined
       const spot = column === undefined ? null : spotOf(column)
       if (column === undefined || spot === null || !isUsed(value)) return all
       const key = spotKey(spot)
@@ -206,9 +207,18 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       if (column === undefined || !isUsed(value)) return all
       const spot = spotOf(column) ?? { field: path }
       const key = spotKey(spot)
-      if (!locked && (all.cells.has(key) || all.waits.has(key))) return all
+      const isThere = all.cells.has(key) || all.waits.has(key)
+      // The default of the row before is not a value somebody has given this one.
+      const isSame = plainOf(all.cells.get(key)?.value) === plainOf(value)
+      if (!locked && isThere && !isSame) return all
       const cell = cellOf(column, spot, value as CellValue)
-      return withCell(all, { cell: locked ? { ...cell, isFixed: true } : cell, trouble: null })
+      // Whose the record is is said all the same: with some companies others will see it, and that is asked.
+      const origin = locked
+        ? ({ isFixed: true } as const)
+        : isNamed(column)
+          ? {}
+          : ({ isPreset: true } as const)
+      return withCell(all, { cell: { ...cell, ...origin }, trouble: null })
     }, begun)
 
   function counted(begun: Begun, seen: WritesSeen, row: GridRow): Begun {

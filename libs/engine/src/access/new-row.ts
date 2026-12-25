@@ -4,7 +4,7 @@
  * nothing says that it is.
  */
 import type { JsonValue } from '@qualitek/definition'
-import { cellRights, saysMore } from './cell-write.ts'
+import { cellRights, isSeen, saysMore } from './cell-write.ts'
 import type { Writer } from './cell-write.ts'
 import { opensOnlyOwn } from './create.ts'
 import { isNeeded, modelField } from './field-rules.ts'
@@ -23,6 +23,11 @@ export interface TableCreate {
     readonly value: JsonValue
     readonly locked?: true
   }[]
+  /**
+   * What a rule fills in: said in a request it is the person's, and no rule touches it again (decision 0030 §2). So it
+   * neither comes along nor is taken from a filter; left out when there is none.
+   */
+  readonly byRule?: readonly string[]
 }
 
 type OpeningWriter = Writer & { readonly create: NonNullable<Writer['create']> }
@@ -50,6 +55,21 @@ const isList = (writer: Writer, column: TableColumn): boolean => {
 /** One field of the record: the numbered places of a link are columns of the same one. */
 const placeOf = ({ steps: [step] }: TableColumn): string =>
   `${step?.path ?? ''} ${step?.item ?? ''}`
+
+/**
+ * By `placeOf`: the values the rules of the type write, of items in use. Only where the person sees the number of the
+ * rule beside it: nothing else may tell them that there is one.
+ */
+const ruledIn = (writer: Writer): ReadonlySet<string> =>
+  new Set(
+    (writer.models.fills.get(writer.model.id) ?? []).flatMap(({ pairs }) =>
+      pairs.flatMap(({ active, parts: [{ place, field }, ...beside] }) => {
+        const item = place.at === 'group' ? place.groupItem : ''
+        const isTold = beside.every((one) => isSeen(writer, one.field.path))
+        return active && isTold ? [`${field.path} ${item}`] : []
+      }),
+    ),
+  )
 
 export interface NewRow {
   readonly create: TableCreate
@@ -84,9 +104,14 @@ export function newRowOf(
   if (given.size === 0 || wanted.some((column) => !filled.has(placeOf(column)))) return null
   // a list of records is not asked for beside a row (İş 7)
   if (missing.some((column) => !isFilled(column) || isList(writer, column))) return null
+  const ruled = ruledIn(writer)
+  const byRule = columns
+    .filter((column) => given.has(column.path) && ruled.has(placeOf(column)))
+    .map(({ path }) => path)
+  const comes = (path: string): boolean => given.has(path) && !byRule.includes(path)
   const carry = table.newRow.carry.flatMap(({ path, with: also }) => {
-    if (!given.has(path)) return []
-    const others = also.filter((one) => given.has(one))
+    if (!comes(path)) return []
+    const others = also.filter(comes)
     return [{ path, ...(others.length === 0 ? {} : { with: others }) }]
   })
   const { next } = table.newRow
@@ -97,7 +122,12 @@ export function newRowOf(
     })),
   )
   return {
-    create: { carry, ...(next !== null && given.has(next) ? { next } : {}), preset },
+    create: {
+      carry,
+      ...(next !== null && given.has(next) ? { next } : {}),
+      preset,
+      ...(byRule.length === 0 ? {} : { byRule }),
+    },
     missing,
   }
 }

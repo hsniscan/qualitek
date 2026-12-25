@@ -756,7 +756,7 @@ Okunuşu: "BW ve GW kaynaklarında, 2 inç ve üstünde: RT %10".
 
 - `carry`: değeri önceki yeni satırdan gelen alanlar. `with` içindekiler de gelir, ama `field` bağı başka bir kayda çevrilince boşalır: eski izometrinin spool'u yenisinde kalmasın.
 - `next`: sayıyla biten metin alanı; bir önceki satırınkinin bir fazlası önerilir.
-- Her ad kaydın **kendi** alanıdır, tabloda sütunu vardır (yoksa değer görünmeden gelirdi) ve hücreye yazılabilen bir alandır; hesaplanan, otomatik ve dosya alanı olmaz. Grup alanı (`side_1.material_grade`) ve sıralı yer (`welders[0]`) yazılabilir. Bir alan `new_row` içinde bir kez geçer.
+- Her ad kaydın **kendi** alanıdır, tabloda sütunu vardır (yoksa değer görünmeden gelirdi) ve hücreye yazılabilen bir alandır; hesaplanan, otomatik ve dosya alanı olmaz. Grup alanı (`side_1.material_grade`) ve sıralı yer (`welders[0]`) yazılabilir. Bir alan `new_row` içinde bir kez geçer. Çalışan bir arama kuralının yazdığı alan buraya yazılsa da taşınmaz: önceki satırın oranı, yeni satırda kişinin yazdığı sayılırdı (karar 0030).
 - `with` taşıyan alan bağdır.
 - Kayıtları başka firmalara da açılan türde (`party_access.shared`) sahip alanı taşınmaz: yeni belgeyi kimin göreceğini giren kişi söylemelidir.
 - Yalnız `edit: "inline"` olan ve kendi süzgeci (`where`) olmayan tabloda yazılır: ötekilerde satır eklenmez.

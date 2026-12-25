@@ -2,7 +2,16 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an açık karar yok. Son sorular 25 Aralık 2026'da cevaplandı (61 ile 127). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Son sorular 25 Aralık 2026'da cevaplandı (61 ile 127). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+
+## Cevap bekleyenler (NDT oranının kendiliğinden yazılması)
+
+25 Aralık 2026'da soruldu. Cevap gelene kadar öneriyle ilerleniyor; sonradan değiştirmek küçük iştir. Kayıt: karar 0030.
+
+- **Elle yazdığınız oranı silerseniz ne olsun?** Öneri: boş kalsın; "Uygula" deyince ya da kaynağın bilgisi değişince kuralın oranı gelir. "İstenmiyor" için 0 yazılır. Öteki yol, sildiğiniz anda kuralınkinin geri gelmesidir.
+- **Kuralları duran kaynaklara kim uygulasın?** Öneri: kuralı yazabilen (proje yöneticisi, kalite mühendisi). Öteki yol kaynak mühendisini de eklemektir. Uygulama ekranından önce gerekir.
+- **Kaynatılmış, hatta RT'si yapılmış kaynağın oranı da "Uygula" ile değişsin mi?** Öneri: evet, geri alınabilir. Öteki yol onları ayrı sayıp ayrıca sormaktır. Uygulama ekranından önce gerekir.
+- **Taşeron çapı, tipi ya da sınıfı değiştirince oran da değişsin mi?** Öneri: evet, geçmişte kimin değiştirdiği görünür. Öteki yol bu alanları "Roller" ekranından taşerona kapatmaktır.
 
 ## Bilgi olsun diye (karar istemez)
 

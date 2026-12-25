@@ -123,7 +123,7 @@ describe('the number a record is found by', () => {
 it('what a cell can say goes with the form of the answer: another name here is one more there', () => {
   const said = new Set(Object.values(writes(jointsOf(ENTRY))).flatMap((one) => Object.keys(one)))
   expect({ form: ANSWER_FORM, said: [...said].toSorted() }).toEqual({
-    form: 9,
+    form: 10,
     said: [
       ...['decimals', 'field', 'happened', 'item', 'key', 'link', 'many', 'max', 'min', 'only'],
       ...['pattern', 'required', 'shares', 'slot', 'through', 'within'],
@@ -321,6 +321,51 @@ describe('a new row', () => {
     expect(jointsOf(shut).create).toMatchObject({
       carry: carry.filter(({ path }) => path !== 'zone'),
       preset: [{ path: 'zone', value: 'north', locked: true }, preset[1]],
+    })
+  })
+
+  describe('where a rule fills something in', () => {
+    const text = (name: string): object => ({ type: 'text', label: named(name) })
+    const jointFields = ['record_types', 'joint', 'fields']
+    const NORM = {
+      ...{ label: named('norm'), module: 'jobs', key: ['norm_no'] },
+      fields: {
+        norm_no: { type: 'sequence', label: named('norm_no'), pattern: 'N-{0}' },
+        ...{ zone: JOINT.fields.zone, size: JOINT.fields.size, metal: text('metal') },
+      },
+    }
+    const rule = {
+      ...{ id: 'by_zone', module: 'jobs', label: named('by_zone'), record_type: 'joint' },
+      ...{ on: ['create', 'update:zone'], lookup: { table: 'norm', match: ['zone'] } },
+      do: [
+        { set: 'size', to: 'lookup.size', row: { size_rule: 'norm_no' } },
+        { set: 'left.metal', to: 'lookup.metal', row: { 'left.metal_rule': 'norm_no' } },
+      ],
+    }
+    const RULED = change(
+      ENTRY,
+      { at: ['record_types', 'norm'], set: NORM },
+      { at: [...jointFields, 'size_rule'], set: text('size_rule') },
+      {
+        at: ['record_types', 'joint', 'field_groups', 'sides', 'fields', 'metal_rule'],
+        set: text('metal_rule'),
+      },
+      { at: ['rules'], set: [rule] },
+    )
+
+    it('does not take that from the row before, and says that no filter gives it either', () => {
+      expect(jointsOf(ENTRY).create).not.toHaveProperty('byRule')
+      expect(jointsOf(RULED).create).toMatchObject({
+        carry: [{ path: 'firm' }, { path: 'plan', with: ['piece'] }, { path: 'zone' }],
+        ...{ preset, byRule: ['size', 'left.metal'] },
+      })
+    })
+
+    it('says nothing of it to whoever cannot write it, or does not see that there is a rule', () => {
+      const shut = change(RULED, writerWith({ readonly_fields: { joint: ['size'] } }))
+      expect(jointsOf(shut).create?.byRule).toEqual(['left.metal'])
+      const hidden = writerWith({ hidden_fields: { joint: ['size_rule', 'sides.metal_rule'] } })
+      expect(jointsOf(change(RULED, hidden))).toEqual(jointsOf(ENTRY))
     })
   })
 

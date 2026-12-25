@@ -131,6 +131,8 @@ export interface WoodsOptions extends OpenOptions {
   readonly names?: Pick<WriteClient, 'resolve' | 'options'>
   /** What a change makes of the values of a row. */
   readonly applied?: (changes: object, before: GridRow['values']) => GridRow['values']
+  /** What a rule makes of a record that is opened, by what was asked for and the defaults. */
+  readonly ruled?: (values: Opened['values'], said: Opened['values']) => Opened['values']
   /** Undefined: it is written. */
   readonly refuses?: (changes: object, before: GridRow['values']) => Partial<ApiError> | undefined
   /** The same of a record that is opened. */
@@ -176,6 +178,10 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     server.set(n, now)
     return now
   }
+  /** The server writes them where nothing is said. */
+  const presets = Object.fromEntries(
+    (view.create?.preset ?? []).map(({ path, value }) => [path, value]),
+  )
   const sent: Sent[] = []
   const opened: Opened[] = []
   const numberOf = (id: string): number =>
@@ -200,7 +206,9 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     if (!numbers.has(id)) {
       const n = 100_000 + numbers.size
       numbers.set(id, n)
-      const own = { ...tree(n, applied(values, {})), id, key: String(values['tree_no']) }
+      const all = { ...presets, ...values }
+      const given = options.ruled?.(all, values) ?? all
+      const own = { ...tree(n, applied(given, {})), id, key: String(values['tree_no']) }
       server.set(n, own)
     }
     return {

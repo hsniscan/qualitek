@@ -217,12 +217,16 @@ export type IdleReason =
   | 'number'
   /** Another rule writes, or looks up by, what this one writes. */
   | 'chain'
+  /** It runs, and one item of a group it writes into has the value and no place to say which rule wrote it. */
+  | 'item'
 
 /** For the log of the server, as RecordProblem. */
 export interface IdleRule {
   readonly type: string
   readonly rule: string
   readonly reason: IdleReason
+  /** With 'item': the one that is not filled in. */
+  readonly item?: string
 }
 
 /** A definition version. Shared by every request; nothing in it can be changed. */

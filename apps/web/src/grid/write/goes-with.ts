@@ -35,16 +35,17 @@ function asOwn(queue: Queue, record: string, key: string): Queue {
     if (one.record !== record) return one
     if (isWaiting(one) && one.empties !== undefined)
       return withEmpties(one, without(one.empties, key))
-    // The request is not changed by that: it has the value, not whose it is.
+    // The request is not changed by that: it has the value, or that nothing was said there, not whose it is.
     if (!isDraft(one) || one.request === null || !has(one, record, key)) return one
     return { ...one, cells: one.cells.map((cell) => (isAt(cell, key) ? owned(cell) : cell)) }
   })
 }
-const owned = ({ spot, text, bases, value, shown, look }: PendingCell): PendingCell => ({
+const owned = ({ spot, text, bases, value, shown, look, isPreset }: PendingCell): PendingCell => ({
   ...{ spot, text, bases },
   ...(value === undefined ? {} : { value }),
   ...(shown === undefined ? {} : { shown }),
   ...(look === undefined ? {} : { look }),
+  ...(isPreset === undefined ? {} : { isPreset }),
 })
 
 /**

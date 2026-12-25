@@ -191,6 +191,43 @@ describe('the page of the rules', () => {
     expect([status, (data as { waits: string }).waits]).toEqual([200, 'standing'])
   })
 
+  it('writes the record without a value its field does not take, and the log names the rule and the field', async () => {
+    expect(logged()).not.toContain('values of rules')
+    const id = await weld({ weld_type: 'bw', size_inch: 1 })
+    const limit = async (max: number): Promise<void> => {
+      await asOwner(harness().db, [
+        [
+          `update definition_version
+              set document = jsonb_set(document, '{record_types,weld,field_groups,ndt,fields,group_rate,max}', $2)
+            where id = (select current_definition_id from project where id = $1)`,
+          [place.projectId, JSON.stringify(max)],
+        ],
+      ])
+    }
+    // a version never changes while the server runs: another app reads it as it is now
+    await limit(5)
+    const fresh = harness().app({ packages: packagesDeps(loadCatalog()), logger }).app
+    const res = await call(fresh, `/api/projects/${place.projectId}/records/weld/${id}/update`, {
+      body: {
+        ...{ requestId: randomUUID(), person: builder.user.id },
+        ...{ version: 1, changes: { size_inch: 4 } },
+      },
+      cookie: builder.user.cookie,
+    })
+    await limit(100)
+    expect([res.status, await rates(id)]).toEqual([200, ['- -', '50 NDT-001']])
+    expect(logged()).toContain('values of rules')
+    expect(logged()).toMatch(/"rules":\["[a-z_]+: ndt\.group_rate"\]/u)
+  })
+
+  it('says the same in an archived project', async () => {
+    await asOwner(harness().db, [
+      [`update project set status = 'archived' where id = $1`, [place.projectId]],
+    ])
+    const [status, { data }] = await ask(quality, 'views/ndt_rules_grid')
+    expect([status, (data as { waits: string }).waits]).toEqual([200, 'standing'])
+  })
+
   it('leaves no value in the log', () => {
     expect(logged()).not.toMatch(/only for us|by hand|"NDT-001"/u)
   })
