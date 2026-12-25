@@ -21,6 +21,7 @@ import {
 } from './history-lines.ts'
 import { deedText, fieldText, momentText, valueText, whoText } from './history-text.ts'
 import { historyText } from './messages-history.ts'
+import { coverPlaceOf } from './second-press.ts'
 import { useHistory } from './use-history.ts'
 import '../../styles/grid-history.css'
 
@@ -233,8 +234,11 @@ function WriteOld(props: LineProps & RestoringProps): ReactElement | null {
       aria-label={historyText(locale, 'write_old_name', { field, value })}
       // It is being read again: what stands there may be another value by now.
       aria-disabled={!isCurrent}
-      onClick={() => {
-        if (isCurrent) restoring?.write(cell)
+      onClick={(event) => {
+        if (!isCurrent) return
+        // Not with a key: nothing lies under that.
+        if (event.detail > 0) coverPlaceOf(event.currentTarget)
+        restoring?.write(cell)
       }}
     >
       {historyText(locale, 'write_old')}

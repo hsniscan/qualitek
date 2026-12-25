@@ -148,6 +148,8 @@ const kept = z.object({
 const forStorage = (one: Pending): object => ({
   ...withoutNames(one),
   ...{ tries: undefined, faults: undefined, notBefore: undefined },
+  // A page that is loaded again reads its rows again.
+  isRowOlder: undefined,
 })
 
 const lookFrom = ({ parts, isChosen, ...name }: z.infer<typeof look>): Lookup => ({

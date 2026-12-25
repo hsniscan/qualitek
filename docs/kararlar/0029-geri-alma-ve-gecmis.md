@@ -170,6 +170,8 @@ Sunucunun kodları olduğu gibi kullanılır. Hepsi "Geri alınmadı." (yineleme
 - 300 satırlık toplu bir düzenlemenin yalnız bu satırı düzeltilir, kalan 299'u değişmez.
 - Yetki, çakışma, uyarı ve ret olağan yazmanınkidir; yeni bir sunucu yolu gerekmez.
 
+**Satır geçmişten eskiyse ilk istek satırın kendi sürümüyle gider:** sunucu onu reddedip kaydı döndürür, değer ancak o kayıt panelde okunanla aynıysa sorulmadan yazılır; kişinin göremediği bir değer geçmişte "boş" okunduğu için bu karşılaştırma atlanamaz.
+
 Düğme yalnız şu dördü sağlanınca çizilir: alan bu tabloda bir sütundur, `grid/cell-use.ts` onu bu satırda açık sayar, eski değer bugünkünden farklıdır, eski değer söylenmiştir (silinmiş hedef ya da başka firmanın kişisi değildir). Çok bağlı hücre, tablo satırı ve dosya ilk sürümde düğmesizdir.
 
 Panelde "işlemi geri al" düğmesi **yoktur**: aynı yerde iki geri alma, hangisinin kaç satıra dokunduğunu anlatmayı gerektirirdi. Bütün işlemi geri almak §6'nın listesine aittir.
@@ -452,7 +454,7 @@ Geçmişte eski bir değerin yanındaki "Eski değeri yaz"a basınca panel kapan
 **Bugünkü değer panelde okunandır, tablodaki satır değil.** Satır geçmişten eski olabilir: başkası değeri değiştirmiş, tablo yenilenmemiş, kişi yeni değeri panelde okumuştur. Bu yüzden:
 
 - "Eski değer bugünkünden farklı mı" sorusu ve yazmanın tabanı, o hücrenin geçmişteki en yeni değerine bakar (`CellAt.stood`). Geçmiş onu söylemiyorsa (silinmiş hedef, gösterilemeyen değer) satırınkine bakılır.
-- Satır eskiyse yazma satırın bir sonraki sürümüyle gider; tutmazsa sunucunun verdiği kayıtla karşılaştırılır. Panelde okunan değerin üstüne sorulmadan yazılır, okunmayan bir değerin üstüne yazılmaz: olağan "bir başkası değiştirdi" sorusu çıkar.
+- Satır eskiyse ilk istek satırın kendi sürümüyle gider ve reddedilir (`Pending.isRowOlder`); sunucunun verdiği kayıt panelde okunanla karşılaştırılır. Bedeli yalnız bu halde bir istek fazlasıdır. Panelde okunan değerin üstüne sorulmadan yazılır, okunmayan bir değerin üstüne yazılmaz: olağan "bir başkası değiştirdi" sorusu çıkar.
 - Panel açıkken kaydın sürümü değişirse geçmiş baştan okunur. Cevap gelene kadar düğmeler soluktur ve basılınca bir şey yapmaz.
 
 **Kararın sustuğu yerde seçilenler**
@@ -464,9 +466,10 @@ Geçmişte eski bir değerin yanındaki "Eski değeri yaz"a basınca panel kapan
 - **Yarısı sonraki sayfada olan işlemde** düğme yoktur: bağın biten satırı gelmeden "boş" okunurdu ve düğme hücreyi boşaltırdı.
 - **Bağ, firma ve kişi** kimliğiyle yazılır, ad aranmaz. Kaydı başka taraflara açan firmada olağan soru çıkar: geçmiş bunu söylemediği için sunucuya sorulur.
 - **Satır o sırada listeden gitmişse** değer yine yazılır, kişi başka hücreye götürülmez.
+- **Çift basış** bir kez yazar: ikinci basış kapanan panelin altındaki hücreye düşmesin diye düğmenin yeri yarım saniye boş bir örtüyle kapalı kalır (`history/second-press.ts`).
 - **Kuraldan dolan oran** yazılınca kişinin değeri olur; çap sonra değişse de kalır (karar 0030).
 
-Testler: `history/write-old.test.tsx` (düğmenin koşulları, yazma, araya giren kişi, kaydedilmemiş yazı, adlar), `history-lines` (`pastCells`), `writing-random` (geçmişten yazma adımı); tarayıcıda `history.spec.ts` (yaz, Ctrl+Z, kaynakçı, iki kişi, telefon) ve `undo.spec.ts` (kuralın oranı).
+Testler: `history/write-old.test.tsx` (düğmenin koşulları, yazma, araya giren kişi, kaydedilmemiş yazı, adlar), `history-lines` (`pastCells`), `writing-random` (geçmişten yazma adımı); tarayıcıda `history.spec.ts` (yaz, Ctrl+Z, kaynakçı, iki kişi, görülmeyen kaynakçı, çift basış, telefon) ve `undo.spec.ts` (kuralın oranı).
 
 **Bilinen**
 

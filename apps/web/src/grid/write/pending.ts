@@ -124,6 +124,11 @@ export interface Pending {
   readonly cells: readonly PendingCell[]
   /** Of the record, when the bases stood there; null: it is only being opened, or was not read. */
   readonly version: number | null
+  /**
+   * The person has seen something newer in the cell than the row of that version has: it is not compared with that
+   * row. It goes with the version all the same, so that the server refuses it and says what is there.
+   */
+  readonly isRowOlder?: true
   /** What stood in the cells that have a meaning together with these. */
   readonly near: readonly Near[]
   readonly at: number
@@ -249,7 +254,7 @@ export const mayChange = (queue: Queue, record: string, after?: Pending): boolea
     (one) => one.record === record && one.revert !== undefined,
   )
 
-type Base = Pick<Pending, 'version' | 'near'> & Pick<PendingCell, 'bases'>
+type Base = Pick<Pending, 'version' | 'near' | 'isRowOlder'> & Pick<PendingCell, 'bases'>
 
 /** Where in the table somebody types. */
 export interface TypedAt {
@@ -294,14 +299,13 @@ function baseOf(queue: Queue, at: TypedAt, row: ReadRow | null): Base {
   const near = row === null ? groundsIn(queue, record, spot) : nearOf(queue, spot, spots, row)
   const before = queue.findLast((one) => has(one, record, key) && standsIn(one, key).length > 0)
   const coming = comingTo(queue, record, key, before)
-  if (before === undefined) {
-    // They have seen something newer than the row, which is then not compared with it: the server says what is there.
-    const version = row === null ? null : row.version + (present === read ? 0 : 1)
-    return { near, version, bases: distinct(present, ...coming) }
-  }
+  const older = row === null || present === read ? {} : ({ isRowOlder: true } as const)
+  if (before === undefined)
+    return { near, version: row?.version ?? null, ...older, bases: distinct(present, ...coming) }
   const stands = distinct(...standsIn(before, key), ...coming)
   if (isAhead(before)) return { near, version: before.version, bases: stands }
-  return { near, version: row?.version ?? before.version, bases: [present, ...stands] }
+  const version = row?.version ?? before.version
+  return { near, version, ...older, bases: [present, ...stands] }
 }
 
 const distinct = (...plains: readonly string[]): readonly string[] => [...new Set(plains)]
@@ -425,10 +429,10 @@ function placed(
     one.phase === 'box' && one.view === view && has(one, record, key)
   const box = queue.find(isBox)
   const boxCell = box?.cells[0]
-  const { bases, version, near } =
+  const { bases, ...base }: Base =
     box === undefined || boxCell === undefined
       ? baseOf(queue, at, row)
-      : { ...box, bases: boxCell.bases }
+      : { near: box.near, version: box.version, bases: boxCell.bases }
   const isMany = spot.many === true && spot.link === true && row !== null
   const cell = { spot, ...typed, ...(isMany ? { links: linksAt(row.values, spot) } : {}) }
   const isLookup = typed.look !== undefined && typed.value === undefined && trouble === null
@@ -467,7 +471,7 @@ function placed(
   if (isLookup) {
     // Behind everything: what is typed beside it before now says where it is looked for.
     const kept = instead?.cells[0]?.bases ?? bases
-    const one = { ...fresh, id, record, view, version, near, at: now, kind: 'update' } as const
+    const one = { ...fresh, ...base, id, record, view, at: now, kind: 'update' } as const
     return [
       ...rest.filter((other) => other !== instead),
       { ...one, phase: 'lookup', cells: [{ ...cell, bases: kept }] },
@@ -503,7 +507,7 @@ function placed(
   return [
     ...rest,
     {
-      ...{ ...fresh, id, record, view, version, near, trouble, at: now, kind: 'update' },
+      ...{ ...fresh, ...base, id, record, view, trouble, at: now, kind: 'update' },
       phase: trouble === null ? 'waiting' : 'listed',
       cells: [{ ...cell, bases }],
     },
@@ -576,10 +580,11 @@ const NEVER_YET = 2_147_483_647
 
 /** `row`: as the table it was typed in has it; null when that is not known. */
 export function decide(one: Pending, row: ReadRow | null): Decision {
-  const { kind, version, cells, near, clashes } = one
+  const { kind, version, cells, near, clashes, isRowOlder = false } = one
   if (kind === 'create') return { is: 'send', version: 0 }
   // Nothing newer is known: the server compares, by the version the person saw.
-  const isKnown = row !== null && row.version >= (version ?? 0)
+  const seen = (version ?? 0) + (isRowOlder ? 1 : 0)
+  const isKnown = row !== null && row.version >= seen
   const compared = { is: 'send', version: version ?? NEVER_YET } as const
   // Said twice to be another one, as by a server that was set back to a backup: sent once more it is refused again.
   if (!isKnown) return clashes > 1 ? { is: 'ask', asks: 'again' } : compared
@@ -595,6 +600,6 @@ export function decide(one: Pending, row: ReadRow | null): Decision {
   if (clashes > 1) return { is: 'ask', asks: 'again' }
   const isMoved =
     near.some(({ spot, plain, also = [] }) => ![plain, ...also].includes(plainIn(row, spot))) ||
-    (version !== null && row.version > version && cells.some(({ spot }) => isWeighty(spot)))
+    (version !== null && row.version > seen && cells.some(({ spot }) => isWeighty(spot)))
   return isMoved ? { is: 'ask', asks: 'beside' } : { is: 'send', version: row.version }
 }

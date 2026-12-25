@@ -3,7 +3,15 @@ import { expect, test } from '../src/fixtures.ts'
 import type { Installation } from '../src/installation.ts'
 import { lowTargetsOf, overflowOf } from '../src/layout.ts'
 import { person } from '../src/people.ts'
-import { accept, addParty, addRecord, invite, openProject, register } from '../src/requests.ts'
+import {
+  accept,
+  addParty,
+  addRecord,
+  invite,
+  openProject,
+  register,
+  type Project,
+} from '../src/requests.ts'
 import { button } from '../src/screens.ts'
 import type { Visitor } from '../src/visitor.ts'
 import { cell, cellBox, saved, says, status, typeAt } from '../src/weld-cells.ts'
@@ -22,6 +30,7 @@ const ID = /[0-9a-f]{8}-[0-9a-f]{4}/i
 
 interface Log {
   readonly owner: Visitor
+  readonly project: Project
   readonly address: string
   /** Lets somebody of the subcontractor in, and shows them the table. */
   readonly joins: (visitor: Visitor, name: string) => Promise<void>
@@ -49,7 +58,7 @@ async function log(
   })
   const address = `/projects/${projectId}/m/weld_log`
   return {
-    ...{ owner, address },
+    ...{ owner, project, address },
     joins: async (other, name) => {
       const guest = person(name)
       await register(other, guest)
@@ -184,7 +193,10 @@ test('an old value is written again like any other, and Ctrl+Z takes it back', a
     await openHistory(page, 'Weld type')
     // neither for its number nor for what stands there now
     await expect(panel(page).locator('.history-write')).toHaveCount(1)
-    await writeOld(page, 'Diameter, 4 in').click()
+    const place = await writeOld(page, 'Diameter, 4 in').boundingBox()
+    if (place === null) throw new Error('the button is not drawn')
+    // Pressed twice: the second press is for the button too, not for what lies under the panel.
+    await page.mouse.dblclick(place.x + place.width / 2, place.y + place.height / 2)
     await expect(panel(page)).toHaveCount(0)
     await says(page, 0, 'Diameter', '4 in')
     await expect(await cell(page, 0, 'Diameter')).toBeFocused()
@@ -233,6 +245,8 @@ test('an old value is written again like any other, and Ctrl+Z takes it back', a
     await says(page, 0, 'Diameter', '6 in')
     await openHistory(page, 'Weld type')
     await expect(line(blocks(page).first(), 'Diameter')).toContainText('8 in')
+    // the server is asked first whether what they read there still stands
+    owner.expectRefusal('409 POST /api/projects/:id/records/weld/:id/update')
     await writeOld(page, 'Diameter, 4 in').click()
     await says(page, 0, 'Diameter', '4 in')
     await saved(page)
@@ -259,6 +273,47 @@ test('an old value is written again like any other, and Ctrl+Z takes it back', a
     await other.page.reload()
     await says(other.page, 0, 'Diameter', '8 in')
   })
+})
+
+test('a welder of another company, whom they may not see, is not written over unasked', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, project, address, joins } = await log(visitor, installation)
+  const column = 'Root, Welder 2'
+  const other = await addParty(owner, project, 'Taşeron B', 'subcontractor')
+  await addRecord(owner, project, 'welder', {
+    ...{ welder_no: 'X-900', name: 'Örnek Kaynakçı', company: other, status: 'active' },
+  })
+  const write = async (page: Page, name: string): Promise<void> => {
+    await typeAt(page, 0, column, name)
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await says(page, 0, column, name)
+    await saved(page)
+  }
+  const guest = await visitor(WIDE)
+  await joins(guest, 'Can Deneme')
+  await says(guest.page, 0, 'Weld no', 'W01')
+  await write(guest.page, 'K-014')
+  await owner.page.goto(address)
+  await says(owner.page, 0, column, 'K-014')
+  await write(owner.page, 'X-900')
+
+  // Their row is older, and the history calls what stands there nothing.
+  await says(guest.page, 0, column, 'K-014')
+  await openHistory(guest.page, 'Diameter')
+  await expect(line(blocks(guest.page).first(), column)).toContainText('boş')
+  await expect(panel(guest.page)).not.toContainText('X-900')
+  guest.expectRefusal('409 POST /api/projects/:id/records/weld/:id/update')
+  await writeOld(guest.page, `${column}, K-014`).click()
+  const problems = guest.page.locator('.write-problems')
+  await expect(problems).toHaveText('1 hücre kaydedilmedi')
+  await problems.click()
+  await expect(guest.page.locator('.problem-line')).toContainText('Siz yazarken bir başkası')
+  await expect(guest.page.locator('body')).not.toContainText('X-900')
+  await owner.page.reload()
+  await says(owner.page, 0, column, 'X-900')
 })
 
 test('while the panel is still on its way what is typed goes on into the open cell', async ({
