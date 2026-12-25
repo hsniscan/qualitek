@@ -1,6 +1,6 @@
 # 0030: Kural tablosundan değer yazma (NK-4)
 
-Durum: **NK-4a ile NK-4b yazıldı** (25 Aralık 2026; "4a'nın notları", "4b'nin notları"), 4c'nin kodu yok. Proje sahibine sorulanlar sondadır; kod önerilen yolu izler.
+Durum: **yazıldı** (25 Aralık 2026; "4a'nın notları", "4b'nin notları", "4c'nin notları"). Proje sahibinin cevapları sondadır.
 
 ## Bağlam
 
@@ -110,7 +110,7 @@ Yalnız **kazananı olan**, değeri varsayılana eşit ve numarası boş eşler 
 - **Sayma** kayıtların yalnız gereken alanlarını numara (`key`) sırasıyla 5.000'lik sayfalarda okur; aynı ölçütler bir kez hesaplanır, arada ötekilere yol verilir (`breath.ts`). 10.000'i geçince durur. Aynı anda bir sayma yürür; kural sayfası her açıldığında yinelenir.
 - **Uygulama tek işlemdir** (`rule_apply`): kuralları okur, `seen` ile karşılaştırır, farklı kayıtları bulur, kilitler, kilit altında yeniden okuyup yeniden hesaplar, artık farkı olmayanı bırakır, `openOperation` ve `writeRows` ile yazar. Toplu yazanların ortak yerini ister (`BATCH_SLOTS`). İkinci bir yazıcı yoktur.
 - **503 hiçbir şey yazmamıştır.** Kilitlenecek satırlardan biri o an doluysa istek taramayla birlikte baştan başlar ve bekleme sınırını (5 sn) aşabilir. Şerit aynı `requestId` ile kendiliğinden yeniden dener (`patience.ts` gibi), sonra "Şu an başkaları bu kayıtlara yazıyor, yeniden deneyin" der.
-- **İlerlemiş iş ayrılmaz:** kaynatılmış ya da muayenesi yapılmış kaydın değeri de değişir (soru 3). Motor bir kaydın ne kadar ilerlediğini bilmez.
+- **İlerlemiş iş ayrılmaz:** kaynatılmış ya da muayenesi yapılmış kaydın değeri de değişir (cevap 3). Motor bir kaydın ne kadar ilerlediğini bilmez.
 - **Sınır 10.000 kayıttır** (geri almanınki). Aşan uygulama reddedilir: "10.000'den çok kayıt değişecek; bu kadarı bir seferde uygulanamıyor." İş 8'in parçalı yolu gelince kalkar.
 - **`insertChanges` parçalanır:** uygulama kayıt başına 10 ile 18 geçmiş satırı yazar. 180.000 satırlık tek deyim 5 saniyelik sınırı aşabilir; deyim başına en çok 20.000 satır yazılır, sıra korunur. Geri alma da aynı yazıcıyı kullandığı için yararlanır.
 
@@ -172,7 +172,7 @@ Her eş için, öteki alanların planı çıktıktan sonra şunlar sorulur:
 
 `RUNS` içine `fills: true` eklenir, `rules` kapalı kalır. Tablonun uyarısı ancak **o projedeki** kural §1'e uyuyorsa kalkar: 1.3.0 ile kurulu projede uyarı doğru olarak durur. Damga ve `ANSWER_FORM` değişir.
 
-NK-4a ile NK-4c arasında uyarı şudur: "Bu kurallar yeni açılan ve bilgisi değişen kayıtlara kendiliğinden uygulanır. Daha önce girilmiş kayıtlara henüz uygulanmaz. Kuralı değiştirmek, daha önce dolmuş değerleri de henüz değiştirmez." NK-4c'de kalkar.
+NK-4a ile NK-4c arasında uyarı şudur: "Bu kurallar yeni açılan ve bilgisi değişen kayıtlara kendiliğinden uygulanır. Daha önce girilmiş kayıtlara henüz uygulanmaz. Kuralı değiştirmek, daha önce dolmuş değerleri de henüz değiştirmez." NK-4c'de, kuralları duran kayıtlara uygulayabilen kişide kalkar; onun yerine şerit konuşur.
 
 ### 8. Ekranın yazma kuyruğu
 
@@ -364,10 +364,33 @@ Yalnız sunucu ve motor. Göç, paket ve şema değişmedi.
 - Sunucu başkalarına en çok 0,8 saniye cevap vermeden kalır (geri alma); sayarken 0,07.
 - **200.000 kaynakta** (aynı gün, numarayla sayfalama; kimlikle olanla dönüşümlü ölçüldü, makine boş değildi): sayma 10 ile 15 sn (kimlikle 10 ile 14; geçmiş dağınık okunduğu için yaklaşık onda bir yavaş), 8.868 kaydı uygulama 19 ile 25 sn (kimlikle 19 ile 24; bir koşu 40 sn sürdü, nedeni bulunmadı), geri alma 14 ile 19 sn. Yanındaki 12.000 kaynaklı ikinci projede sayma 0,3 sn (kimlikle 0,4 ile 0,5), sayfa okuma üçte birine indi.
 
+## 4c'nin notları
+
+Yalnız web. Şerit `apps/web/src/standing/` altındadır; tür, alan ve paket adı bilmez.
+
+| Dosya | Ne yapar |
+| --- | --- |
+| `standing-run.ts` | Bir tablonun sayması, uygulaması ve geri alması: ne zaman istek gider, cevap ne demektir. React bilmez |
+| `standing-runs.ts` | Tablo başına bir tane; yazma masasındadır (`session/write-desk.ts`), sayfadan uzun yaşar, kişi değişince biter |
+| `use-standing.ts` | Sayfaya bağlar: kural yazılınca haber verir; `fills` gelmeyen kişide hiçbir şey sormaz |
+| `strip-text.ts`, `StandingStrip.tsx` | Cümleler ve çizim |
+
+- **Yeri hep durur.** Uygulayabilen kişide tablonun üstünde şeridin yüksekliği boş da olsa ayrılıdır; içine bir şey gelince ya da gidince satırlar oynamaz. Fark yoksa orada hiçbir şey çizilmez.
+- **Sayma** sayfa açılınca, tablo beklenmeden başlar. Kural yazılınca eski sayı o anda kalkar, "Sayılıyor" yazar; istek son yazmadan 1,5 saniye sonra gider. Hücre açıkken 15 saniye, "Kural ekle" penceresi açıkken kapanana kadar beklenir: art arda beş kural bir kez sayılır. Aynı anda bir sayma yürür; yoldayken kural değişirse cevabı alınmaz. 503'te 2, 4, 8, 15, 30 saniye arayla yeniden sorulur.
+- **Uygula ve Geri al** tek kimlikle gider; 503 ve cevapsız kalan istek aynı kimlikle 90 saniye boyunca kendiliğinden yinelenir, nedeni şeritte yazar. Sonra "Yeniden dene" düğmesi aynı istekle sürer. Hiç cevap gelmemişse "hiçbir kayıt değişmedi" denmez: "değişmiş olabilir" yazar.
+- **Düğme en az 0,8 saniye kilitli kalır.** Küçük projede uygulama 0,1 saniye sürer; çift basışın ikincisi yerine gelen "Geri al"a düşerdi.
+- **Başka sayfaya geçince iş sürer.** Dönünce sürdüğü ya da nasıl bittiği görünür. Bitince ekrandaki kayıt tablosu satırlar oynamadan yenilenir (`GridPanel`, `written`).
+- **İstek süresi:** bu üç istek 60 saniye bekler; öteki isteklerin 15 saniyelik sınırı büyük projede yetmezdi.
+- **"Kendiliğinden uygulanmaz" uyarısı** yalnız uygulayabilen kişide kalkar. Ötekilerde "henüz" sözü kalktı: biri uygulayınca doğru olmazdı.
+- **Tür adı** tablonun `appliesTo` listesinden gelir; adların yanında kimlik yoktur. Birden çok türü olan tabloda şerit toplamı ve (hepsi değişiyorsa) adları yazar, türlerin sayısını ayrı ayrı yazamaz (§5 ayrı yazmasını ister). Hazır paketlerde böyle tablo yok. Gelirse görünüm cevabına türün kimliği eklenir.
+
 ## Bilinen sınırlar
 
 - **Sayma yeri herkese ortaktır ve tektir.** Büyük projede bir sayma 10 saniyeyi aşabilir; o sırada başka firmanın sayması da 5 saniye bekleyip 503 alır. Okuma ve yazma etkilenmez. Saatlik hak yoktur. Şerit (4c) 503'te aralığı açarak yeniden dener.
 - **Kuralı tanımdan kalkmış uygulamada** yalnız numarası değişmiş kaydı, oranı yazamasa da bütün projede kaydı değiştirebilen ve numarayı gören geri alabilir; oran aynı kalır.
+- **Tarayıcı sekmesi uygulama sürerken kapanırsa ya da yenilenirse** sunucuya ulaşmış istek biter, ama "Geri al" düğmesi şeritte bir daha çıkmaz (işlem listesi 6-4'le gelir). Yeniden denemeyi bekleyen istek gitmez.
+- **Başkasının yazdığı kural** açık sayfadaki sayıyı değiştirmez; "Uygula" deyince sunucu reddeder ve yeniden sayılır. Sayfa yeniden açılınca da sayılır.
+
 - **Uygularken dolu satıra denk gelen istek** taramayı yineler; tarama 5 saniyeyi aşan bir projede yinelemeye vakit kalmaz ve istek hemen 503 alır. Hiçbir şey yazılmamıştır, aynı `requestId` ile yeniden denenir.
 - **10.000'den çok kaydı değiştiren uygulama yapılamaz** (0023). Büyük bir projede ilk uygulama buna takılabilir. Kural önce dar yazılıp uygulanır, her uygulamadan sonra **genişletilir**: "4 inç ve üstü", sonra "2 inç ve üstü". Aralık kaydırılırsa önceki kaynaklar kuralsız kalır ve ikinci uygulama onları boşaltır. İş 8'e kadar sürer.
 - **Ölçütü yazabilen, oranı dolaylı olarak değiştirir; taşeron da.** Oran taşerona kapalıdır (0022 §7) ama kaynağın sınıfını ya da çapını değiştirince RT %100'den %10'a inebilir. Geçmişte görünür, kimseye ayrıca söylenmez (soru 4).
@@ -379,11 +402,13 @@ Yalnız sunucu ve motor. Göç, paket ve şema değişmedi.
 - Aynı istekte hem kural hem kayıt yazılırsa kayıt yeni kuralı görmez; şerit sayar. Ekranda böyle bir istek yoktur.
 - "RT bekleyenler" süzgeci oranı yüzde 100 olmayan kaynakları da listelerdi (0022 §7); hesaplanan alanlar çalışmadığı için bugün sunulmuyor. Onlar `piping` 1.6.0'dan önce açılırsa süzgeç yeniden ele alınır.
 
-## Proje sahibine sorular
+## Proje sahibinin cevapları
 
-1. **Elle yazdığınız oranı silerseniz ne olsun?** Öneri: boş kalsın; "Uygula" deyince ya da kaynağın bilgisi değişince kuralın oranı gelir. "İstenmiyor" için 0 yazılır. Öteki yol sildiğiniz anda kuralınkini geri yazmaktır; hücre silinmiyor gibi görünürdü. (**4a**; sonradan değiştirmesi küçük iştir)
-2. **Kuralları duran kaynaklara kim uygulasın?** Öneri: kuralı yazabilen (proje yöneticisi, kalite mühendisi). Öteki yol kaynak mühendisini de eklemektir. (**4b**)
-3. **Kaynatılmış, hatta RT'si yapılmış kaynağın oranı da "Uygula" ile değişsin mi?** Öneri: evet, geri alınabilir; şartname sıkılaşınca eski kaynaklar da yeni orana girer. Öteki yol onları ayrı sayıp ayrıca sormaktır; tanıma yeni bir özellik ister. (**4b**)
-4. **Taşeron kaynağın çapını, tipini ya da sınıfını değiştirince oran da değişsin mi?** Öneri: evet, geçmişte görünür. Öteki yol bu alanları "Roller" ekranından taşerona kapatmaktır; kod istemez. (**4a**'nın davranışıdır, onu bekletmez)
+Dört soruya da öneri seçildi, ekran da onaylandı (25 Aralık 2026; `docs/acik-kararlar.md`, 128):
+
+1. **Elle yazılmış oran silinince boş kalır.** "Uygula" deyince ya da kaynağın bilgisi değişince kuralın oranı gelir; "istenmiyor" için 0 yazılır.
+2. **Kuralları duran kaynaklara kuralı yazabilen uygular:** proje yöneticisi ve kalite mühendisi.
+3. **Kaynatılmış, RT'si yapılmış kaynağın oranı da "Uygula" ile değişir** ve geri alınabilir.
+4. **Taşeron kaynağın çapını, tipini ya da sınıfını değiştirince oran da değişir;** geçmişte görünür.
 
 Bu karar kodlanınca güncellenecekler: `docs/03` ("Hangi satır sayılır", 4. madde; bugün "Faz 2" diyor), 0019 özeti ve §6'daki "5-5'in notları"na `plan-fills.ts`, 0023'ün parça tablosu, `docs/05`, `CLAUDE.md`.

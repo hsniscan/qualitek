@@ -393,8 +393,47 @@ export interface Reversal extends Pick<WriteFrame, 'requestId' | 'person'> {
     readonly columns: readonly string[]
   }
 }
+// The rules of a table and the records that stand (decision 0030, section 5). A type is told by its id; its name comes
+// with the table.
+const fillsCountSchema = z.union([
+  z.object({
+    types: z.array(
+      z.object({
+        type: z.string(),
+        /** Records the rules would change. */
+        changes: z.number(),
+        /** Records with a value somebody has written, which the rules say something else of. */
+        kept: z.number(),
+      }),
+    ),
+    /** Of the rules that were counted with: they are put to the records only as long as they are these. */
+    seen: z.string(),
+  }),
+  /** More would change than one operation may write. */
+  z.object({ tooMany: z.literal(true), seen: z.string() }),
+])
+export type FillsCount = z.infer<typeof fillsCountSchema>
+const appliedFillsSchema = z.object({
+  /** Null: there was nothing left to change. */
+  operationId: z.nullable(z.string()),
+  types: z.array(z.object({ type: z.string(), changed: z.number() })),
+  /** The request was sent before, and this is what it did. */
+  replayed: z.optional(z.literal(true)),
+})
+export type AppliedFills = z.infer<typeof appliedFillsSchema>
+
+/** Every record of a project may be looked at or written: half a minute in a large one (decision 0030, 4b). */
+export const LONG_REQUEST_TIMEOUT_MS = 60_000
 
 export interface RecordsClient {
+  /** How many records the rules of a table would change. forbidden: this person puts them to nothing. */
+  countFills(projectId: string, table: string, signal?: AbortSignal): Promise<ApiResult<FillsCount>>
+  /** One operation. rules_changed: they are not those of `seen` any more; too_many_records: as in the count. */
+  applyFills(
+    projectId: string,
+    table: string,
+    asked: Pick<WriteFrame, 'requestId' | 'person'> & { readonly seen: string },
+  ): Promise<ApiResult<AppliedFills>>
   /** not_found: this person does not see it, or there is none. */
   record(projectId: string, type: string, id: string): Promise<ApiResult<ReadRecord>>
   records(projectId: string, type: string, asked: PageAsked): Promise<ApiResult<RecordPage>>
@@ -471,9 +510,19 @@ const pageOf = ({ limit, before }: OldestFirst = {}): string => {
 export function createRecordsClient(api: ApiClient): RecordsClient {
   const under = (projectId: string, type: string, ...rest: readonly string[]): string =>
     ['/api/projects', segment(projectId), 'records', ...[type, ...rest].map(segment)].join('/')
+  const fillsOf = (projectId: string, table: string): string =>
+    `/api/projects/${segment(projectId)}/fills/${segment(table)}`
+  const long = { timeoutMs: LONG_REQUEST_TIMEOUT_MS }
   const operationsOf = (projectId: string): string =>
     `/api/projects/${segment(projectId)}/operations`
   return {
+    countFills: (projectId, table, signal) =>
+      api.request('GET', fillsOf(projectId, table), fillsCountSchema, undefined, {
+        ...long,
+        ...(signal === undefined ? {} : { signal }),
+      }),
+    applyFills: (projectId, table, asked) =>
+      api.request('POST', `${fillsOf(projectId, table)}/apply`, appliedFillsSchema, asked, long),
     recordHistory: (projectId, type, id, asked) =>
       api.request('GET', `${under(projectId, type, id, 'history')}${pageOf(asked)}`, historySchema),
     operations: (projectId, asked) =>
@@ -484,6 +533,8 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
         `${operationsOf(projectId)}/${segment(operationId)}/revert`,
         revertedSchema,
         asked,
+        // One record: a write of a cell, which the next ones wait for. Without one, all that the rules have written.
+        asked.record === undefined ? long : {},
       ),
     record: (projectId, type, id) => api.request('GET', under(projectId, type, id), recordSchema),
     records: async (projectId, type, asked) =>

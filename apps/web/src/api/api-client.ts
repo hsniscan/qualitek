@@ -41,6 +41,10 @@ export type Method = 'GET' | 'POST'
 export interface RequestOptions {
   /** The caller deals with 401 not_authenticated itself: onUnauthenticated is not told. */
   readonly ownUnauthenticated?: boolean
+  /** Of one the server works on for longer than the others. */
+  readonly timeoutMs?: number
+  /** Nobody waits for the answer any more: it ends as network_error. */
+  readonly signal?: AbortSignal
 }
 
 export interface ApiClient {
@@ -126,8 +130,11 @@ interface Deadline {
  * Aborts the fetch when time is up and also stops waiting on our side, so a fetch (or a test
  * double) that ignores the signal still cannot hold the page.
  */
-function startDeadline(timeoutMs: number): Deadline {
+function startDeadline(timeoutMs: number, given?: AbortSignal): Deadline {
   const controller = new AbortController()
+  const abort = (): void => {
+    controller.abort()
+  }
   const expired = new Promise<never>((_resolve, reject) => {
     controller.signal.addEventListener(
       'abort',
@@ -138,14 +145,15 @@ function startDeadline(timeoutMs: number): Deadline {
     )
   })
   expired.catch(() => undefined)
-  const timer = setTimeout(() => {
-    controller.abort()
-  }, timeoutMs)
+  const timer = setTimeout(abort, timeoutMs)
+  if (given?.aborted === true) abort()
+  given?.addEventListener('abort', abort, { once: true })
   return {
     signal: controller.signal,
     race: (work) => Promise.race([work, expired]),
     clear: () => {
       clearTimeout(timer)
+      given?.removeEventListener('abort', abort)
     },
   }
 }
@@ -162,9 +170,9 @@ export function createApiClient({
     path: string,
     dataSchema: z.ZodMiniType<T>,
     body?: unknown,
-    { ownUnauthenticated = false }: RequestOptions = {},
+    { ownUnauthenticated = false, timeoutMs: ownTimeoutMs, signal }: RequestOptions = {},
   ): Promise<ApiResult<T>> {
-    const deadline = startDeadline(timeoutMs)
+    const deadline = startDeadline(ownTimeoutMs ?? timeoutMs, signal)
     let result: ApiResult<T>
     try {
       result = await send(deadline, method, path, dataSchema, body)

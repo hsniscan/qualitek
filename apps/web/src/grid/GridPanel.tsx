@@ -60,12 +60,16 @@ export interface GridPanelProps {
   readonly tools?: ReactNode
   /** At its end: what adds to the table. */
   readonly actions?: ReactNode
+  /** Between that row and the table; it keeps its own height, so that the rows stay where they are. */
+  readonly notice?: ReactNode
   /** A row can be added under it; null: not by this person, or not here. */
   readonly newRow?: NewRowProps | null
   /** Under what is said where it has no rows yet. */
   readonly start?: ReactNode
   /** Another number: rows were added, and what is on screen is read again. */
   readonly added?: number
+  /** Another number: the program wrote into the records; they are read again where they stand. */
+  readonly written?: number
   /** What the table is for: said where it has no rows yet. */
   readonly about?: string | null
   /** The order somebody chose; null: that of the table itself. */
@@ -100,6 +104,7 @@ export interface GridPanelProps {
 /** A record table with what stands around it: the way to a column over it, where one is under it. */
 export function GridPanel(props: GridPanelProps): ReactElement {
   const { t, locale, view, source, tools, actions, start, added = 0, about = null } = props
+  const { notice, written = 0 } = props
   const { sort = null, onSort, onClear = null, place, onPlace, onArrange, onKeepAgain } = props
   const { writes, onFind = null, newRow = null } = props
   const { lists } = view
@@ -156,6 +161,13 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     seenAdded.current = added
     store.refresh()
   }, [added, store])
+
+  const seenWritten = useRef(written)
+  useEffect(() => {
+    if (seenWritten.current === written) return
+    seenWritten.current = written
+    store.renew()
+  }, [written, store])
 
   const [now, setNow] = useState<GridNow | null>(null)
   const [columnsOpen, setColumnsOpen] = useState<ColumnsOpen>(null)
@@ -246,6 +258,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         </div>
       </div>
       {unsaved}
+      {notice}
       <div className="grid-frame">
         <OpenHistory value={history.open}>
           <Grid

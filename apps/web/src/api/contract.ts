@@ -79,6 +79,9 @@ export const SERVER_ERROR_CODES = [
   'too_many_dependents',
   // Undoing an operation (section 6); already_reverted stands above.
   'not_revertible',
+  // Putting the rules of a table to the records that stand (decision 0030, section 5).
+  'rules_changed',
+  'too_many_records',
   // Changing the roles; party_not_allowed and field_read_only come with writing records as well.
   'invalid_change',
   'role_unknown',

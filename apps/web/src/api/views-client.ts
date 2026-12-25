@@ -229,6 +229,8 @@ const viewSchema = z.object({
   waits: z.nullable(z.enum(TABLE_WAITS)),
   /** With 'rules': the kinds of record they are for, as far as this person reads them. */
   appliesTo: z.optional(z.array(labelSchema)),
+  /** This person can put the rules of the table to the records that stand (decision 0030, section 5). */
+  fills: z.optional(z.literal(true)),
   /** How a record is added here; null: this person adds none. */
   form: z.nullable(formSchema),
   /** Left out: this person adds no row under the table. */

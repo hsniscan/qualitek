@@ -209,6 +209,33 @@ describe('createApiClient timeout', () => {
     expect(await pending).toEqual(networkError)
   })
 
+  it('gives a request that says so the time it needs', async () => {
+    vi.useFakeTimers()
+    const settled = vi.fn()
+    const client = createApiClient({ fetchFn: () => new Promise<Response>(() => undefined) })
+    const pending = client
+      .request('GET', '/x', dataSchema, undefined, { timeoutMs: 60_000 })
+      .finally(settled)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await pending).toEqual(networkError)
+  })
+
+  it('gives a request up as soon as nobody waits for it', async () => {
+    let sent: AbortSignal | null | undefined
+    const fetchFn = vi.fn<typeof fetch>((_path, init) => {
+      sent = init?.signal
+      return new Promise<Response>(() => undefined)
+    })
+    const gone = new AbortController()
+    const client = createApiClient({ fetchFn })
+    const pending = client.request('GET', '/x', dataSchema, undefined, { signal: gone.signal })
+    gone.abort()
+    expect(await pending).toEqual(networkError)
+    expect(sent?.aborted).toBe(true)
+  })
+
   it('clears the timer when the answer arrives in time', async () => {
     vi.useFakeTimers()
     const client = createApiClient({

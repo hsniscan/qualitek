@@ -18,6 +18,8 @@ import { GridPanel, type NewRowProps } from '../grid/GridPanel.tsx'
 import type { WasInRef } from '../grid/use-return.ts'
 import type { TypedEarly } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
+import { StandingStrip } from '../standing/StandingStrip.tsx'
+import { useStanding, useWrittenByRules } from '../standing/use-standing.ts'
 import { ClockIcon } from '../ui/icons.tsx'
 import { LoadError, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
@@ -146,6 +148,15 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   const adding = useAddRecord({ t, locale, records, projectId, person, view, onOpened }, onAdded)
   const hasWindow = adding !== null
   const { kit, writes } = writing
+  const run = useStanding({
+    ...{ desk, projectId, person, view, added, onOtherPerson },
+    ...{
+      store: writes?.store,
+      isWriting: tap.isWriting,
+      isAdding: (adding?.window ?? null) !== null,
+    },
+  })
+  const written = useWrittenByRules(desk, projectId)
   const newRow = useMemo<NewRowProps | null>(() => {
     // A window that asks for what no column does is another way, and there is only one.
     if (view.create === undefined || view.create.missing.length > 0 || hasWindow) return null
@@ -169,8 +180,13 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         </p>
       ) : null}
       <GridPanel
-        {...{ t, locale, view, source, about, added, place, onPlace }}
+        {...{ t, locale, view, source, about, added, written, place, onPlace }}
         {...{ ...kept, wasInRef, looseRef, newRow, history }}
+        notice={
+          run === null ? null : (
+            <StandingStrip {...{ t, locale, run }} appliesTo={view.appliesTo ?? NO_TYPES} />
+          )
+        }
         writes={writes ?? undefined}
         isWriteComing={writing.isComing}
         onFind={onFind}
@@ -200,6 +216,8 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   )
 }
 
+const NO_TYPES: NonNullable<TableView['appliesTo']> = []
+
 const WAITS = {
   steps: 'table_waits_steps',
   computed: 'table_waits_computed',
@@ -214,14 +232,15 @@ const WAITS = {
 function WaitsNote({
   t,
   locale,
-  view: { waits, appliesTo = [] },
+  view: { waits, fills, appliesTo = [] },
   canAdd,
 }: Pick<TableScreenProps, 't' | 'locale'> & {
   readonly view: TableView
   /** Something can be added here, and is to be told what becomes of it. */
   readonly canAdd: boolean
 }): ReactElement | null {
-  if (waits === null) return null
+  // Whoever puts the rules to the records that stand is told how many wait for it (standing/).
+  if (waits === null || (waits === 'standing' && fills === true)) return null
   const names = appliesTo.map((label) => labelText(label, locale, '')).filter((name) => name !== '')
   return (
     <div role="note" className="table-note">

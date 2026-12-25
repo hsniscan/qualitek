@@ -9,7 +9,8 @@ const USUAL_WAIT_MS = 1_000
 /** Two tabs that were refused together must not come back together. */
 const SPREAD_MS = 500
 
-function untilSeen(): Promise<void> {
+/** The tab is looked at. */
+export function untilSeen(): Promise<void> {
   if (document.visibilityState !== 'hidden') return Promise.resolve()
   return new Promise((resolve) => {
     const onChange = (): void => {
