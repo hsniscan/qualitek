@@ -472,7 +472,11 @@ function placed(
       const isPassed = rest
         .slice(rest.indexOf(instead) + 1)
         .some((one) => one.record === record && isLive(one))
-      return typed.value === null && isPassed && next.empties === undefined
+      const [held] = instead.cells
+      const isBack =
+        plainOf(held?.value) !== plainOf(typed.value) &&
+        (typed.value === null || held?.bases.includes(plainOf(typed.value)) === true)
+      return isBack && spot.link !== true && isPassed && next.empties === undefined
         ? [...rest.filter((one) => one !== instead), next]
         : rest.map((one) => (one === instead ? next : one))
     }

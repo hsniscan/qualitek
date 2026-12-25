@@ -86,7 +86,7 @@ describe('undone, and something else stands there than before', () => {
       'Geri alındı. W07, WPS: yazdığınız değer kaldırıldı; şimdi kuralın değeri duruyor: 10.',
     )
     expect(now(null, typed)).toBe(
-      'Geri alındı. W07, WPS: yazdığınız değer kaldırıldı; hücre şimdi boş, uyan bir kural yok.',
+      'Geri alındı. W07, WPS: yazdığınız değer kaldırıldı; hücre şimdi boş, kuraldan gelen bir değer yok.',
     )
     expect(now('10', { ...typed, wasEmptied: true })).toBe(
       'Geri alındı. W07, WPS: hücreyi boşaltmıştınız; şimdi kuralın değeri duruyor: 10.',

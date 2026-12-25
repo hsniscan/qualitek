@@ -286,6 +286,17 @@ describe('a drawing the part of the row does not belong to', () => {
   })
 })
 
+it('a part that is emptied after its drawing was typed does not hold the drawing up', async () => {
+  const one = await namedRig({ drawing: 'd1', part: 'p11' })
+  one.value('r1', 'note', 'x')
+  one.name('r1', 'part', 'P-02', ['p12'])
+  one.name('r1', 'drawing', 'DR-2', ['d2'])
+  one.value('r1', 'part', null)
+  await one.answerAll()
+  expect(problemsOf(one.store)).toEqual([])
+  expect(one.records.get('r1')?.fields).toMatchObject({ drawing: 'd2', part: null })
+})
+
 describe('several in one cell', () => {
   it('those that come and those that go are said, not all of them', async () => {
     const { name, answerAll, writes, commits } = await namedRig({ tags: ['t1', 't2'] })
