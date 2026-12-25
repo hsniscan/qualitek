@@ -374,7 +374,76 @@ describe('somebody else', () => {
   })
 })
 
+describe('an undoing of the cell', () => {
+  it('that is on its way: there is no button until its answer is there', async () => {
+    answer = history([HEIGHT, NOTE], change('height', 9, 3), change('note', 'eski', null))
+    const woods = await open()
+    click(at(2, 'Boy'))
+    press('4')
+    press('Enter')
+    await settle()
+    woods.answer = 'hold'
+    press('z', { ctrlKey: true })
+    await settle()
+    expect(woods.undone).toHaveLength(1)
+    await openPanel()
+    expect(names()).toEqual(['Açıklama, eski'])
+    expect(panel()?.textContent).not.toContain('Bu hücrede kaydedilmemiş yazınız var')
+  })
+})
+
+describe('pressed twice', () => {
+  const covers = (): readonly Element[] => [...document.querySelectorAll('.history-cover')]
+
+  it('the second press meets nothing where the button was, and only for a moment', async () => {
+    const woods = await open()
+    await openPanel()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      hand('click', buttons()[1] ?? document.body)
+      expect(panel()).toBeNull()
+      expect(covers()).toHaveLength(1)
+      expect(standsAt()).toBe('A2 · Boy')
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      expect(covers()[0]?.dispatchEvent(down)).toBe(false)
+      act(() => {
+        vi.advanceTimersByTime(499)
+      })
+      expect(covers()).toHaveLength(1)
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(covers()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+    await settle()
+    expect(changes(woods)).toEqual([{ height: 9 }])
+  })
+
+  it('with a key there is no such place: nothing lies under that', async () => {
+    await open()
+    await openPanel()
+    await pressOld('Boy, 9 m')
+    expect(covers()).toEqual([])
+  })
+})
+
 describe('what was typed in the cell and is not saved', () => {
+  it('is not written over by a press that comes before the button is gone', async () => {
+    const woods = await open()
+    const past = { field: 'height', old: 9, now: 3 }
+    expect(woods.writes.restorable(woods.rowAtServer(2), past)).toBe('open')
+    click(at(2, 'Boy'))
+    press('x')
+    press('Enter')
+    await settle()
+    expect(woods.writes.restore(woods.rowAtServer(2), past)).toBeNull()
+    await settle()
+    expect(woods.sent).toEqual([])
+    expect(woods.writes.seen().problems.map(({ cells }) => cells[0]?.text)).toEqual(['x'])
+  })
+
   it('is not written over: it says so instead of the button', async () => {
     const woods = await open()
     click(at(2, 'Boy'))
@@ -435,6 +504,24 @@ describe('a name', () => {
     expect(says(2, '1. bekçi')).toBe('K-9')
     expect(says(2, '2. bekçi')).toBe('')
   })
+
+  it.each([1, 2])(
+    'is not written over one they may not see, which the history calls nothing: written %s versions later',
+    async (times) => {
+      answer = history([guards(0)], change('guards', past('g14', 'K-014'), null, { link: uuid(1) }))
+      const woods = await openThem()
+      const link = { ...past('g14', 'K-014'), link: 'l1', slot: 0 }
+      woods.byOther(2, { guards: { items: [link], hasHidden: false, hiddenSlots: [] } })
+      await woods.renew()
+      const hidden = { guards: { items: [], hasHidden: true, hiddenSlots: [0] } }
+      for (let i = 0; i < times; i += 1) woods.byOther(2, hidden)
+      await openPanel(2, '1. bekçi')
+      await pressOld('1. bekçi, K-014')
+      expect(lines()).toHaveLength(1)
+      expect(lines()[0]?.textContent).toContain('Siz yazarken bir başkası')
+      expect(woods.rowAtServer(2).values).toMatchObject(hidden)
+    },
+  )
 
   it('of one that was deleted, of somebody of another company, or of several has no button', async () => {
     const guard = field('user', 'Kişi', { type: 'user' })

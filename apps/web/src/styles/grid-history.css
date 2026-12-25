@@ -116,6 +116,12 @@
   font-weight: var(--weight-body);
 }
 
+/* Lies for a moment where the button was, over the table (second-press.ts). */
+.history-cover {
+  position: fixed;
+  z-index: 10;
+}
+
 .history-note,
 .history-note p {
   margin: 0;
