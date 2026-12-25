@@ -334,12 +334,12 @@ Eski sürümle kurulmuş projede kaynakçının anahtarı sicil numarasıdır: �
 
 ### 10. Olmayan izometri ve spool, telefonda yeni kayıt, eksik sütun (6-3d-2)
 
-Proje sahibi taslağı, dört resmini ve dört öneriyi 25 Aralık 2026'da onayladı (`docs/acik-kararlar.md`, 129). **Kod yazılmadı.**
+Proje sahibi taslağı, dört resmini ve dört öneriyi 25 Aralık 2026'da onayladı (`docs/acik-kararlar.md`, 129). **Yalnız d (paket) yazıldı;** ötekilerin kodu yoktur.
 
 #### 10.1 Hangi hücreden kayıt açılır
 
 - **Hücre tekli bir bağsa ve kaydın kendi numarasının parçasıysa** (`write.key`) oradan açılabilir. Şemaya bir şey eklenmez. Hazır paketlerde yalnız şunlardır: Weld log'da Isometric ve Spool, Spool list'te Isometric. Kaynakçı, WPS ve Line hiçbir rolde buradan açılmaz; kaynakçı kendi listesinden eklenir.
-- Kişinin o türü **açma** yetkisi olmalıdır. Hazır rollerde proje yöneticisi ve inşaat mühendisi açar; kalite mühendisi 6-3d-2d ile yalnız açma yetkisi alır. Düzeltme ve silme yetkisi verilmez: açtığını Ctrl+Z ile geri alır (karar 0029 §3), sonradan revizyonunu ya da taşeronunu değiştiremez.
+- Kişinin o türü **açma** yetkisi olmalıdır. Hazır rollerde proje yöneticisi ve inşaat mühendisi açar; kalite mühendisi `piping` 1.5.2'den beri (6-3d-2d) yalnız açma yetkisi taşır. Düzeltme ve silme yetkisi verilmez: açtığını Ctrl+Z ile geri alır (karar 0029 §3), sonradan revizyonunu ya da taşeronunu değiştiremez.
 - Pencere türün zorunlu alanlarından birini yazamıyorsa (tarih, başka bir bağ) ya da o alan kişiye kapalı veya salt okunursa düğme hiç yoktur.
 - Var olan kaynağın hücresine yazılan olmayan numara aynı yoldan geçer.
 
@@ -445,12 +445,19 @@ Sıra: **a** ve **d** hemen (birbirini beklemez), sonra **b1**, **b2**, **c**.
 | Parça | İçerik | Beklediği | Denetim | Satır |
 | --- | --- | --- | --- | --- |
 | **6-3d-2a** Eksik sütun | 10.8; WPS'in kendi tablosunda yeni satır | yok | Olağan | 400 |
-| **6-3d-2d** Paket | `piping` 1.5.2: `isometric` türüne `describe` (`line`, `revision`); `qc_engineer` için `isometric` ve `spool` üstünde `create`. Elle tutulan rol tabloları, karar 0020 ve özeti | yok | **Sıkı** (yetki) | 300 |
+| **6-3d-2d** Paket | `piping` 1.5.2: `describe`: `isometric` türünde `revision`, `spool` türünde `company`; `qc_engineer` için `isometric` ve `spool` üstünde `create`. Elle tutulan rol tabloları, karar 0020 ve özeti | yok | **Sıkı** (yetki) | 300 |
 | **6-3d-2b1** Sunucu | S9, S10 (§7), `alike.ts` | yok; ekranda bir şey değişmez | **Sıkı** (yetki, gizlilik) | 900 |
 | **6-3d-2b2** Ekran | 10.2 ile 10.6, uyarı kutusu dahil: kutusuz ara hal yayımlanmaz | b1, d | **Sıkı** (yanlış kayda bağlama) | 1.600 |
 | **6-3d-2c** Telefon sayfası | 10.7 | b2 (sayfadaki soru için) | **Sıkı** (veri kaybı) | 1.500 |
 
 **b2, d olmadan da doğru çalışır, ama eksiktir:** kutuda yalnız numara yazar ve hazır rollerde kalite mühendisi düğmeyi görmez. Eski sürümle kurulu projede bu kalıcıdır; yetki "Roller" ekranından verilir. Revizyon farkı cümlesi pakete bağlı değildir, kayıt okunarak yazılır.
+
+**d'nin notları (25 Aralık 2026, yazıldı):**
+
+- **`line` `describe` içine yazılamadı:** `describe` bağ taşımaz, iki doğrulayıcı da reddeder (`docs/03`, "Listede ayırt etmek"). Hattı göstermek kuralın, seçenek cevabının ve ekranın genişlemesini ister; bu parçaya alınmadı. İzometrinin yanında Revision, spool'un yanında firması durur.
+- Kalite mühendisi bütün kayıtları görür (`party_scope: all`): firması boş açtığı izometri de ona açık kalır. Kendi açtığını geri alması silme yetkisi istemez; başkası içine yazdıysa geri alamaz.
+- Isometrics ve Spool list'te de "Yeni" satırı kazanır; hücreleri yalnız yeni satırda yazılır (`only: "create"`), var olan satırlar ona kapalıdır.
+- Eski sürümle kurulu projede hiçbir şey değişmez (`earlier-version.db.test.ts`).
 
 #### 10.10 Kabul ölçütleri
 
@@ -459,7 +466,7 @@ Sıra: **a** ve **d** hemen (birbirini beklemez), sonra **b1**, **b2**, **c**.
 - [ ] WPS'te sahip boş gelir ve taşınmaz; ana yüklenici seçilince uyarı, var olanı çevirirken onay çıkar.
 
 **d**
-- [ ] Yeni projede kalite mühendisi izometri ve spool açar; değiştiremez, silemez, kendi açtığını geri alır. Inspector ve taşeron açamaz.
+- [x] Yeni projede kalite mühendisi izometri ve spool açar; değiştiremez, silemez, kendi açtığını geri alır. Inspector ve taşeron açamaz.
 
 **b1**
 - [ ] `opens` yalnız Isometric ve Spool'da, yalnız açabilende vardır; kapalı ya da salt okunur alan adıyla geçmez. İsteği elle gönderen yetkisiz 403 alır.

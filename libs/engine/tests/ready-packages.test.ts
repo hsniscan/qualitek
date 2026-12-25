@@ -14,12 +14,12 @@ const compiled = compileAccess(definition)
 const as = (role: string): Access => effectiveAccess(compiled, person([role]))
 
 describe('the versions', () => {
-  it('are the ones of decision 0020, of the places of the welders (0019 §2) of what each section is for (92) of the NDT rules (0023) and of the new row and the days of done work (0024)', () => {
+  it('are the ones of decision 0020, of the places of the welders (0019 §2) of what each section is for (92) of the NDT rules (0023) of the new row, the days of done work and who opens a drawing (0024)', () => {
     const packages = Object.entries(at('project', 'packages')) as [string, JsonObject][]
     expect(Object.fromEntries(packages.map(([id, p]) => [id, p['version']]))).toEqual({
       core: '1.2.1',
       welding: '1.3.1',
-      piping: '1.5.1',
+      piping: '1.5.2',
     })
   })
 })

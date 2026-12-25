@@ -32,7 +32,9 @@ const EXPECTED: Readonly<Record<string, Table>> = {
   // gives work to an inspection company, like the quality engineer (karar 38)
   project_manager: { ...row('rcudei', ALL), ...row('rcudeia', 'weld test_package wpqt_request') },
   qc_engineer: {
-    ...row('re', `weather_day ${WELDING} wpqt_coupon qualification tester spool line isometric`),
+    ...row('re', `weather_day ${WELDING} wpqt_coupon qualification tester line`),
+    // opens one that is not there yet, and neither changes nor deletes it (karar 129; decision 0024 §10.1)
+    ...row('rce', 'spool isometric'),
     ...row('rcue', 'ncr task staff analysis_report wpqt_result iso_weld_draft ndt_report'),
     ...row('rcue', 'penalty_assignment tp_document punch_item'),
     ...row('rcudei', 'ndt_rule ndt_request'),
