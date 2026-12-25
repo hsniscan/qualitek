@@ -25,6 +25,11 @@ export interface Notice {
   readonly record: string | null
   readonly name?: string
   readonly done: readonly NoticeCell[]
+  /**
+   * It was undone, and what stands in the cell now is not what stood there before. `isKnown`: the undoing itself has
+   * put that there; otherwise its answer was lost, and nobody knows whose it is.
+   */
+  readonly instead?: { readonly wasEmptied: boolean; readonly isKnown: boolean }
   /** Null: nothing has stayed as it was. */
   readonly stayed: {
     readonly code: UndoCode

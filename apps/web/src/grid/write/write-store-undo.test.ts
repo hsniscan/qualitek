@@ -408,6 +408,35 @@ describe('E1: while an undoing waits', () => {
 })
 
 describe('E2: a press', () => {
+  it('puts nothing back into a cell in which something else was typed while it waited', async () => {
+    const one = await held({ day: 'D0' })
+    one.write('r1', 'day', 'D1')
+    one.write('r1', 'size', 'S1')
+    // the size is taken out; the day is on its way, and what is pressed after it waits
+    for (const press of [undo, undo, redo, redo]) press(one)
+    one.write('r1', 'size', 'S9')
+    await one.last().answer()
+    await one.undos[0]?.answer()
+    await one.undos[1]?.answer()
+    await one.last().answer()
+    expect(one.server.commits.map(({ value }) => value)).toEqual(['D1', 'D0', 'D1', 'S9'])
+    expect(one.store.seen()).toMatchObject({ problems: [], unsaved: 0 })
+  })
+
+  it('of what is looked for beside a cell that goes back: it is listed, and not looked for elsewhere', async () => {
+    const things = await namedRig({ drawing: 'd1', part: null })
+    things.value('r1', 'note', 'x')
+    things.name('r1', 'drawing', 'DR-2', ['d2'])
+    things.name('r1', 'part', 'P-01')
+    // chosen again before it has gone: that was done last
+    things.name('r1', 'drawing', 'DR-3', ['d3'])
+    things.store.undo(NAMED_VIEW)
+    await things.answerAll()
+    expect(problemsOf(things.store)).toEqual([['r1', 'ground_left', 'P-01']])
+    expect(things.names).toHaveLength(0)
+    expect(things.records.get('r1')?.fields).toMatchObject({ drawing: 'd1', part: null })
+  })
+
   it('is bound to its step: what is typed while it waits stays', async () => {
     const one = await held({ day: 'D0' })
     one.write('r1', 'day', 'D1')
@@ -527,6 +556,20 @@ describe('E2: a press', () => {
 })
 
 describe('Y1: done again', () => {
+  it('a number that was not sent goes on from what was undone since: nobody else was there', async () => {
+    const one = await held({ day: 'D0', no: 'N0' })
+    await saved(one, 'r1', 'day', 'D1')
+    one.write('r1', 'size', 'S1')
+    one.write('r1', 'no', 'N1')
+    undo(one)
+    await one.last().answer()
+    for (const press of [undo, undo, redo, redo, redo]) press(one)
+    for (let i = 0; i < 4; i += 1) await one.undos[i]?.answer()
+    await one.last().answer()
+    expect(one.store.seen().problems).toEqual([])
+    expect(one.server.records.get('r1')?.fields).toMatchObject({ day: 'D1', size: 'S1', no: 'N1' })
+  })
+
   it.each(['listed', 'waiting'] as const)(
     'over the value of somebody else it asks (%s)',
     async (state) => {
@@ -689,7 +732,7 @@ describe('the way to the server', () => {
     expect(noticeOf(one)).toMatchObject({ stayed: null, done: [{ to: { value: 'D0' } }] })
   })
 
-  it('and somebody else has written since: that is told, not that it was undone', async () => {
+  it('and somebody else has written since: undone, and what stands there now is told', async () => {
     const one = await held({ day: 'D0' })
     await saved(one, 'r1', 'day', 'D1')
     undo(one)
@@ -699,8 +742,14 @@ describe('the way to the server', () => {
     await one.clock.pass(2 * SECOND)
     await one.lastUndo().answer()
     expect(noticeOf(one)).toMatchObject({
-      ...{ done: [], stayed: { code: 'changed', cells: [{ to: { value: 'X' } }] } },
+      ...{ done: [{ to: { value: 'X' } }], stayed: null },
+      instead: { wasEmptied: false, isKnown: false },
     })
+    // theirs is not written over by doing it again
+    redo(one)
+    await one.lastUndo().answer()
+    expect(stored(one.server, 'r1', 'day')).toBe('X')
+    expect(codeOf(one)).toBe('changed')
   })
 
   const failFive = async (one: Held): Promise<void> => {
@@ -778,6 +827,27 @@ describe('the way to the server', () => {
     one.write('r1', 'day', 'D1')
     expect(one.calls).toHaveLength(calls)
   })
+
+  it.each(['forbidden', 'not_found'] as const)(
+    '%s for the write before it: the undoing keeps its place, and has an answer of its own',
+    async (code) => {
+      const one = await held()
+      await saved(one, 'r1', 'no', 'N1')
+      one.write('r1', 'size', 'S1')
+      undo(one)
+      undo(one)
+      // behind a number that goes back: it waits, though it is of another record
+      one.write('r2', 'day', 'D2')
+      await one.last().answer(failure(code))
+      expect(one.undos).toHaveLength(1)
+      expect(one.calls.filter(({ id }) => id === 'r2')).toEqual([])
+      await one.lastUndo().answer()
+      expect(stored(one.server, 'r1', 'no')).toBe('r1')
+      await one.last().answer()
+      expect(stored(one.server, 'r2', 'day')).toBe('D2')
+      expect(one.store.seen()).toMatchObject({ problems: [], unsaved: 0 })
+    },
+  )
 
   it('a number is undone alone: what is before it goes first, what is behind it waits', async () => {
     const one = await held()

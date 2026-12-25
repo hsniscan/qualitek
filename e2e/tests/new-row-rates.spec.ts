@@ -3,7 +3,7 @@ import { expect, test } from '../src/fixtures.ts'
 import { person } from '../src/people.ts'
 import { accept, addParty, invite, openProject, register } from '../src/requests.ts'
 import { button, expectPage } from '../src/screens.ts'
-import { cell, cellBox, says } from '../src/weld-cells.ts'
+import { cell, cellBox, saved, says, status, typeAt } from '../src/weld-cells.ts'
 import { weldLog } from '../src/weld-log.ts'
 
 // The quality engineer writes an NDT rule and then a weld in a row under the weld log (decision 0030, section 2;
@@ -89,5 +89,51 @@ test('a weld that is typed under the log has the rates of the rule', async ({
     await says(page, 11, VT_RULE, '')
     await page.reload()
     await expect(page.locator('main .grid-count')).toHaveText('12 kayıt')
+  })
+
+  const write = async (on: Page, column: string, text: string): Promise<void> => {
+    await typeAt(on, 0, column, text)
+    await keys(on, 'Enter', 'Escape')
+  }
+  const said = status(page).locator('.undo-said')
+
+  await test.step('Ctrl+Z on a rate whose diameter somebody else has changed: the rate of the rule', async () => {
+    await write(page, 'Diameter', '1')
+    await saved(page)
+    await write(page, VT, '70')
+    await saved(page)
+    await owner.page.goto(`/projects/${projectId}/m/weld_log`)
+    await write(owner.page, 'Diameter', '4')
+    await saved(owner.page)
+    await (await cell(page, 0, VT)).click()
+    await page.keyboard.press('Control+z')
+    await expect(said).toHaveText(
+      `Geri alındı. W01, ${VT}: yazdığınız değer kaldırıldı; şimdi kuralın değeri duruyor: %50.`,
+    )
+    await says(page, 0, VT, '%50')
+    await page.keyboard.press('Control+y')
+    await says(page, 0, VT, '%70')
+    await page.keyboard.press('Control+z')
+    await says(page, 0, VT, '%50')
+  })
+
+  await test.step('without a connection a rate, a diameter and Delete on the rate: it stays empty', async () => {
+    engineer.mayBeOffline()
+    await page.context().setOffline(true)
+    // that the way is closed is seen by this one, and the others wait
+    await typeAt(page, 1, 'Diameter', '6')
+    await keys(page, 'Enter', 'Escape')
+    await expect(status(page)).toContainText('Bağlantı yok')
+    await write(page, VT, '80')
+    await write(page, 'Diameter', '8')
+    await (await cell(page, 0, VT)).click()
+    await page.keyboard.press('Delete')
+    await says(page, 0, VT, '')
+    await page.context().setOffline(false)
+    await saved(page)
+    await says(page, 0, 'Diameter', '8 in')
+    await page.reload()
+    await says(page, 0, 'Diameter', '8 in')
+    await says(page, 0, VT, '')
   })
 })

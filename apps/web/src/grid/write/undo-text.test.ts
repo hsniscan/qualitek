@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { translator, type Locale } from '../../messages.ts'
 import type { CellContext } from '../cell-value.ts'
 import type { GridColumn } from '../types.ts'
@@ -18,12 +18,15 @@ const context = (locale: Locale = 'tr'): CellContext => ({
   lists: {},
 })
 const spot: CellSpot = { field: 'wps' }
+/** Whether this person is told that a rule writes there. */
+let isTold = true
 /** Only what the sentences ask. */
 const writes = {
   isUnsavedRow: (record: string) => record === 'draft',
   numberIn: () => 'W22',
   nameOf: (record: string) => (record === 'unknown' ? '' : `ISO-1 / SP-02 / ${record}`),
   columnAt: ({ field }: CellSpot) => (field === 'wps' ? WPS : undefined),
+  isOfRule: () => isTold,
   shownText: (_column: GridColumn, shown: object) =>
     'value' in shown
       ? (shown.value as string | null)
@@ -59,6 +62,65 @@ describe('what was done', () => {
     expect(say({ record: null }).done).toBe('Geri alındı.')
     expect(say({ done: [{ spot }] }).done).toBe('Geri alındı. W07, WPS')
     expect(say({ done: [{ spot: { field: 'secret' } }] }).done).toBe('Geri alındı. W07')
+  })
+})
+
+describe('undone, and something else stands there than before', () => {
+  const typed = { wasEmptied: false, isKnown: true }
+  const lost = { wasEmptied: false, isKnown: false }
+  const now = (value: string | null, instead: Notice['instead'], locale?: Locale): string => {
+    const { done, failed } = say(
+      { done: [{ spot, to: { value } }], ...(instead === undefined ? {} : { instead }) },
+      undefined,
+      locale,
+    )
+    expect(failed).toBe('')
+    return done
+  }
+  afterEach(() => {
+    isTold = true
+  })
+
+  it('the value of a rule', () => {
+    expect(now('10', typed)).toBe(
+      'Geri alındı. W07, WPS: yazdığınız değer kaldırıldı; şimdi kuralın değeri duruyor: 10.',
+    )
+    expect(now(null, typed)).toBe(
+      'Geri alındı. W07, WPS: yazdığınız değer kaldırıldı; hücre şimdi boş, uyan bir kural yok.',
+    )
+    expect(now('10', { ...typed, wasEmptied: true })).toBe(
+      'Geri alındı. W07, WPS: hücreyi boşaltmıştınız; şimdi kuralın değeri duruyor: 10.',
+    )
+    expect(now('10', typed, 'en')).toBe(
+      'Undone. W07, WPS: what you typed was removed; the value of the rule stands there now: 10.',
+    )
+  })
+
+  it.each([
+    ['the answer was lost', lost, true],
+    ['the person is not told of a rule', typed, false],
+  ])('%s: only what stands there', (_name, instead, told) => {
+    isTold = told
+    expect(now('10', instead)).toBe(
+      'Geri alındı. W07, WPS: yazdığınız değer kaldırıldı; hücrede şimdi 10 duruyor.',
+    )
+    expect(now(null, instead)).toBe(
+      'Geri alındı. W07, WPS: yazdığınız değer kaldırıldı; hücre şimdi boş.',
+    )
+    expect(now('10', instead, 'en')).toBe(
+      'Undone. W07, WPS: what you typed was removed; 10 stands there now.',
+    )
+    expect(now(null, instead, 'en')).not.toContain('rule')
+  })
+
+  it('that this person does not see: nothing is said of it', () => {
+    expect(say({ done: [{ spot }], instead: typed }).done).toBe('Geri alındı. W07, WPS')
+    const hidden = { spot: { field: 'secret' }, to: { value: '10' } }
+    expect(say({ done: [hidden], instead: typed }).done).toBe('Geri alındı. W07')
+  })
+
+  it('what was no change is not told as one', () => {
+    expect(say({ done: [cell('10', '10')] }).done).toBe('Geri alındı. W07, WPS')
   })
 })
 

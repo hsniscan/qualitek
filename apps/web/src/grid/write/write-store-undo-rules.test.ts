@@ -12,7 +12,7 @@ import {
   undo,
   type Held,
 } from './test-held.ts'
-import { SPOTS } from './test-writes.ts'
+import { failure, SPOTS } from './test-writes.ts'
 
 // Decision 0030, sections 6 and 8: the size says what the material is, by a rule of the server.
 describe('a rule has written the cell beside', () => {
@@ -187,5 +187,143 @@ describe('a rule has written the cell beside', () => {
     expect(pair(one)).toEqual(['1', 'theirs'])
     expect(noticeOf(one)).toMatchObject({ stayed: null, done: [{ spot: SPOTS.size }] })
     expect(shownAt(one, 'r1', 'material')).toBe('theirs')
+  })
+
+  it('emptied while a value there and the size both wait: it stays empty', async () => {
+    const one = await ruled()
+    one.write('r1', 'day', 'D1')
+    one.write('r1', 'material', 'mine')
+    one.write('r1', 'size', '4')
+    one.write('r1', 'material', null)
+    expect(shownAt(one, 'r1', 'material')).toBeNull()
+    for (let i = 0; i < 3; i += 1) await one.last().answer()
+    expect(pair(one)).toEqual(['4', null])
+    quiet(one)
+    // it is what was done last, too
+    undo(one)
+    await one.lastUndo().answer()
+    expect(pair(one)).toEqual(['4', 'M4'])
+  })
+
+  it('emptied with nothing of the record behind it, it takes the place of the value', async () => {
+    const one = await ruled()
+    one.write('r1', 'day', 'D1')
+    one.write('r1', 'material', 'mine')
+    one.write('r2', 'size', '4')
+    one.write('r1', 'material', null)
+    for (let i = 0; i < 3; i += 1) await one.calls[i]?.answer()
+    expect(one.calls.filter(({ id }) => id === 'r1')).toHaveLength(2)
+    expect(pair(one)).toEqual(['1', null])
+  })
+
+  // Section 6: what stood there was of a size that is not there any more.
+  describe('somebody else has changed the size since something was typed beside it', () => {
+    const retyped = async (value: string | null = 'mine'): Promise<Held> => {
+      const one = await ruled({ day: 'D0' })
+      one.server.rules.again = (_spot, old, { size }) =>
+        old?.startsWith('M') === true ? `M${size ?? ''}` : old
+      await saved(one, 'r1', 'day', 'D1')
+      await saved(one, 'r1', 'material', value)
+      one.server.byOther('r1', { size: '9' })
+      if (value === null) one.server.byOther('r1', { material: null })
+      one.refresh()
+      return one
+    }
+    const told = (one: Held): unknown => {
+      const { stayed, done, instead } = noticeOf(one) ?? {}
+      return { stayed, done, instead }
+    }
+    const M9 = { spot: SPOTS.material, to: { value: 'M9' } }
+
+    it('undone, the value of the rule stands there: that is told, and the step goes on', async () => {
+      const one = await retyped()
+      for (const [press, stands] of [
+        [undo, 'M9'],
+        [redo, 'mine'],
+        [undo, 'M9'],
+      ] as const) {
+        press(one)
+        await one.lastUndo().answer()
+        expect(pair(one)).toEqual(['9', stands])
+        expect(shownAt(one, 'r1', 'material')).toBe(stands)
+        expect(one.store.seen().problems).toEqual([])
+        expect(noticeOf(one)?.stayed).toBeNull()
+        if (press === redo) expect(noticeOf(one)).not.toHaveProperty('instead')
+        expect(seenIn(one)).toMatchObject({ canUndo: true, canRedo: press === undo })
+      }
+    })
+
+    it('the first time it says so itself; a press behind it is carried out', async () => {
+      const one = await retyped()
+      undo(one)
+      await one.lastUndo().answer()
+      const instead = { wasEmptied: false, isKnown: true }
+      expect(told(one)).toEqual({ stayed: null, done: [M9], instead })
+      redo(one)
+      await one.lastUndo().answer()
+      undo(one)
+      undo(one)
+      await one.lastUndo().answer()
+      await one.lastUndo().answer()
+      expect([stored(one.server, 'r1', 'day'), ...pair(one)]).toEqual(['D0', '9', 'M9'])
+    })
+
+    it('typed there while it waits: that is written over it, and nobody is asked', async () => {
+      const one = await retyped()
+      undo(one)
+      one.write('r1', 'material', 'newer')
+      await one.lastUndo().answer()
+      // what they look at is what they have typed since
+      expect(noticeOf(one)).toBeNull()
+      await one.last().answer()
+      expect(pair(one)).toEqual(['9', 'newer'])
+      expect(one.store.seen().problems).toEqual([])
+    })
+
+    it('it was emptied: that is told, and not that something typed was removed', async () => {
+      const one = await retyped(null)
+      undo(one)
+      await one.lastUndo().answer()
+      const instead = { wasEmptied: true, isKnown: true }
+      expect(told(one)).toEqual({ stayed: null, done: [M9], instead })
+    })
+
+    it('the answer was lost: undone, and nobody says whose value it is', async () => {
+      const one = await retyped()
+      undo(one)
+      await one.lastUndo().reach()
+      await one.lastUndo().answer(failure('network_error'))
+      await one.clock.pass(2000)
+      await one.lastUndo().answer()
+      const instead = { wasEmptied: false, isKnown: false }
+      expect(told(one)).toEqual({ stayed: null, done: [M9], instead })
+      redo(one)
+      await one.lastUndo().answer()
+      expect(pair(one)).toEqual(['9', 'mine'])
+    })
+
+    it('undone the second time, that value is what stood there before', async () => {
+      const one = await retyped()
+      for (const press of [undo, redo]) {
+        press(one)
+        await one.lastUndo().answer()
+      }
+      undo(one)
+      await one.lastUndo().reach()
+      await one.lastUndo().answer(failure('network_error'))
+      await one.clock.pass(2000)
+      await one.lastUndo().answer()
+      const from = { value: 'mine' }
+      expect(told(one)).toEqual({ stayed: null, done: [{ ...M9, from }], instead: undefined })
+    })
+
+    it('the rights change meanwhile: no value is told', async () => {
+      const one = await retyped()
+      undo(one)
+      one.store.forgetRead()
+      await one.lastUndo().answer()
+      expect(told(one)).toEqual({ stayed: null, done: [], instead: undefined })
+      expect(noticeOf(one)?.record).toBeNull()
+    })
   })
 })

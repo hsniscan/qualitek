@@ -466,7 +466,16 @@ function placed(
     ]
   }
   if (trouble === null) {
-    if (instead !== null) return rest.map((one) => (one === last ? replaced(one, cell, now) : one))
+    if (instead !== null) {
+      const next = replaced(instead, cell, now)
+      // Emptied, a rule fills it in again with whatever goes after it: it is what was done last, so it goes last.
+      const isPassed = rest
+        .slice(rest.indexOf(instead) + 1)
+        .some((one) => one.record === record && isLive(one))
+      return typed.value === null && isPassed && next.empties === undefined
+        ? [...rest.filter((one) => one !== instead), next]
+        : rest.map((one) => (one === instead ? next : one))
+    }
     // Nothing was changed. When nobody knows what stands there it is sent all the same.
     // Of a default nothing was said: a rule may have put something else there, and this is typed.
     const isPreset = last?.cells.some((one) => isAt(one, key) && one.isPreset === true) === true

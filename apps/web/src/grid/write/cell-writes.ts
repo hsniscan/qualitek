@@ -115,6 +115,11 @@ export interface CellWrites extends GridWrites {
   readonly numberIn: (record: string) => string
   /** As the table shows it, or as it was typed; null: it is empty. */
   readonly shownText: (column: GridColumn, shown: Shown) => string | null
+  /**
+   * Whether a rule has put this there (decision 0030), when it was not the person. Not of a default, which stands
+   * there without a rule; and false where this person is not told that there is one.
+   */
+  readonly isOfRule: (column: GridColumn, shown: Shown) => boolean
   /** What was typed there, or the name of what was chosen. */
   readonly typedIn: (cell: DrawnCell) => string
   /** The list of a cell that names something; `waits`: another cell of the row is to be known first. */
@@ -527,6 +532,11 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     ...{ store, view, columns, context, create, spotOf, unnamed, ruleOf: ruleFor },
     newId: options.newId ?? (() => crypto.randomUUID()),
   })
+  const isOfRule: CellWrites['isOfRule'] = ({ path }, shown) => {
+    if (create?.byRule?.includes(path) !== true || !('value' in shown)) return false
+    const preset = create.preset.find((one) => one.path === path)
+    return preset === undefined || plainOf(preset.value) !== plainOf(shown.value)
+  }
   const shownText: CellWrites['shownText'] = (column, shown) => {
     const spot = spotOf(column)
     if (spot === null) return null
@@ -596,7 +606,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     nameOf: nameOfRow,
     isUnsavedRow,
     known,
-    ...{ textOf, typedIn, ask, beside, groundOf, numberIn, shownText, marked, step },
+    ...{ textOf, typedIn, ask, beside, groundOf, numberIn, shownText, isOfRule, marked, step },
     onShut: (edit, run) => {
       shut = { edit, run }
     },
