@@ -1015,11 +1015,12 @@ Testler: `drafts.test.ts`, `new-rows.test.tsx`, `new-rows-carried.test.tsx` ("Te
 Yeni kaydın istediği ama tablonun göstermediği alan, **o tabloya satır ekleyebilen kişide** olağan bir sütundur. Bugün hazır paketlerde tek yer Qualifications tablosudur: Certificate date, proje yöneticisinde ve kaynak mühendisinde. Kod: `new-row.ts` (`needed`), `view-definition.ts` (`withNeeded`).
 
 - **Yeri** numaranın hemen sağıdır. Tabloda bölümü görünen bir grubun alanı o bölümün sonuna girer, başlık bölünmez. Numarası görünmeyen tabloda başa gelir.
-- **Olağan sütundur:** süzülür, sıralanır, yeri değiştirilir, gizlenir; var olan kayıtta da doldurulur. Kişi gizlerse satır yine kaydolmaz; "Hücreye git" sütunu geri getirir. Yeni satırın ekranında ayrı bir yol yoktur.
+- **Olağan sütundur:** sıralanır (süzgeci, görünümün `filters` listesinde yoksa çıkmaz), yeri değiştirilir, gizlenir; var olan kayıtta da doldurulur. Kişi gizlerse satır yine kaydolmaz; "Hücreye git" sütunu geri getirir. Yeni satırın ekranında ayrı bir yol yoktur.
 - **Numaranın parçasıysa** numara bununla tamamlanır ve sütunlar bunu söyler (`key`).
 - **Kimde yoktur:** satır ekleyemeyende (yalnız okuyan ya da düzelten, firma hesabının sahibi, arşivlenmiş proje, kalıcı süzgeçli tablo, kayıt listesi isteyen tür). Onların cevabı değişmedi. Alan kişiye kapalıysa cevap, alanı hiç olmayan tanımınkiyle aynıdır.
 - Yetkisi alınan kişinin düzeninden sütunun adı kendiliğinden düşer (6-2'nin kuralı).
 - `create.missing` cevaptan kalktı, `ANSWER_FORM` 12 oldu. Paket sürümü değişmedi: kurulu projelerde de çalışır.
+- **Bilinen:** bu sürüm yayımlanırken açık duran sekme, satır eklenebilen tabloyu yeniden okuyunca "beklenmeyen bir yanıt" der; sayfa yenilenince düzelir, veri kaybı yoktur.
 - **Bilinen:** ekleme penceresi olan bir türde de sütun gelir (düğme çizilmez, pencere kalır); bugün hazır paketlerde böyle tablo yok.
 
 Testler: `view-write.test.ts` ("what a new record needs and the view does not list"), `view-hidden.test.ts`, `ready-roles-columns.test.ts`, `ready-roles-writes.test.ts`, `views.db.test.ts`, `arrangement.db.test.ts`, `modules/table-adding.test.tsx`; tarayıcıda `e2e/tests/new-row-needed.spec.ts` (WPS'in kendi tablosu da oradadır).
