@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useSyncExternalStore, type ReactElement } from 'react'
+import { Fragment, useLayoutEffect, useRef, useSyncExternalStore, type ReactElement } from 'react'
 import { DoneIcon, InfoIcon, UndoIcon, WarningIcon } from '../ui/icons.tsx'
-import type { StandingRun } from './standing-run.ts'
+import type { Press, StandingRun } from './standing-run.ts'
 import { stripOf, type Sentence, type Strip, type StripContext } from './strip-text.ts'
 
 const ICONS = {
@@ -33,42 +33,57 @@ export interface StandingStripProps extends StripContext {
 export function StandingStrip({ run, ...context }: StandingStripProps): ReactElement {
   const strip = stripOf(context, useSyncExternalStore(run.subscribe, run.seen))
   const placeRef = useRef<HTMLDivElement>(null)
-  const isHeld = useRef(false)
-  const hasButton = strip !== null && strip.press !== null
+  const presses = strip?.presses ?? []
+  const focused = useRef<Press | null>(null)
+  const offered = presses.map(({ does }) => does).join(' ')
 
-  // The button goes while somebody stands on it: they are not thrown to the start of the page.
+  // The button goes while somebody stands on it: they are not thrown to the start of the page. Nor onto the one that
+  // comes in its place: it does something else.
   useLayoutEffect(() => {
-    if (!hasButton && isHeld.current) placeRef.current?.focus()
-    if (!hasButton) isHeld.current = false
-  }, [hasButton])
+    if (focused.current === null || offered.split(' ').includes(focused.current)) return
+    focused.current = null
+    placeRef.current?.focus()
+  }, [offered])
 
-  const press = strip?.press ?? null
   return (
     <div ref={placeRef} className={classOf(strip)} tabIndex={-1}>
       {strip === null ? null : ICONS[strip.icon]}
       <p role="status">
         {strip?.sentences.map((one, n) => (
-          <Said key={n} {...one} />
+          <Fragment key={n}>
+            {n === 0 ? null : ' '}
+            <Said {...one} />
+          </Fragment>
         ))}
       </p>
-      {press === null ? null : (
-        <button
-          type="button"
-          className={press.does === 'apply' ? 'button-primary' : 'button-secondary'}
-          aria-disabled={press.isLocked || undefined}
-          onFocus={() => {
-            isHeld.current = true
-          }}
-          onBlur={() => {
-            isHeld.current = false
-          }}
-          onClick={() => {
-            if (!press.isLocked) run[press.does]()
-          }}
-        >
-          {press.does === 'undo' ? <UndoIcon /> : null}
-          {press.label}
-        </button>
+      {presses.length === 0 ? null : (
+        <div className="standing-presses">
+          {presses.map(({ does, label, isLocked }) => (
+            <button
+              key={does}
+              type="button"
+              className={does === 'apply' ? 'button-primary' : 'button-secondary'}
+              aria-disabled={isLocked || undefined}
+              onFocus={() => {
+                focused.current = does
+              }}
+              onBlur={() => {
+                focused.current = null
+              }}
+              onKeyDown={(event) => {
+                // A key that is held down is one press.
+                if (event.key === 'Enter' && event.repeat) event.preventDefault()
+              }}
+              onClick={() => {
+                // Also while it is locked: the run is to know that somebody still presses.
+                run[does]()
+              }}
+            >
+              {does === 'undo' ? <UndoIcon /> : null}
+              {label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   )

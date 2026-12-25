@@ -194,7 +194,7 @@
   flex: none;
   align-items: center;
   gap: var(--space-3);
-  min-height: 58px;
+  min-height: 60px;
   margin-bottom: var(--space-3);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border: 1px solid transparent;
@@ -223,10 +223,7 @@
 }
 
 .standing p {
-  display: flex;
   flex: 1 1 0;
-  flex-wrap: wrap;
-  column-gap: var(--space-3);
   min-width: 0;
   max-width: none;
   margin: 0;
@@ -240,15 +237,21 @@
   color: var(--color-text-2);
 }
 
-.standing > button {
-  display: inline-flex;
+.standing-presses {
+  display: flex;
   flex: none;
+  gap: var(--space-2);
+}
+
+.standing-presses > button {
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
   width: auto;
 }
 
-.standing > button .icon {
+.standing-presses > button .icon {
   width: 18px;
   height: 18px;
 }
@@ -269,11 +272,20 @@
   }
 }
 
-/* The sentences need four lines here. */
+/* Five of these lines, or two buttons one over the other. */
 @media (width < 700px) {
   .standing {
-    min-height: 102px;
+    min-height: 116px;
     padding-left: var(--space-3);
+  }
+
+  .standing p {
+    font-size: var(--text-sm);
+  }
+
+  .standing-presses {
+    flex-direction: column;
+    gap: 4px;
   }
 }
 

@@ -41,13 +41,16 @@ export interface Stuck {
   readonly why: 'busy' | 'unknown' | 'refused'
 }
 export interface Applied {
-  /** Null: there was nothing left to change. */
-  readonly operationId: string | null
+  readonly operationId: string
   readonly changed: number
 }
-/** What became of the last press, said beside the number that follows it. */
+/** What became of the last press where `applied` does not say it; said before all else. */
 export type Told =
   | { readonly is: 'rules_changed' }
+  /** The person may not any more, or the project cannot be written: nothing was. */
+  | { readonly is: 'refused' }
+  /** Every record was as the rules say already. */
+  | { readonly is: 'nothing_left' }
   | { readonly is: 'undone'; readonly reverted: number; readonly skipped: number }
   | { readonly is: 'undone_before' }
   | { readonly is: 'undo_refused' }
@@ -56,9 +59,23 @@ export interface RunSeen {
   readonly counted: Counted
   readonly work: Work | null
   readonly stuck: Stuck | null
-  /** Said again whenever nothing else would change: it can still be undone. */
+  /** What can be undone; until a rule is written, it is undone, or the rules are put to the records again. */
   readonly applied: Applied | null
   readonly told: Told | null
+  /** A button has only just come: no press is taken yet. */
+  readonly isHeld: boolean
+}
+export type Press = 'undo' | 'apply' | 'retry'
+
+/** The buttons that are there, in the order of what is said. While something is written there is none. */
+export function offersOf({ counted, work, stuck, applied }: RunSeen): readonly Press[] {
+  if (work !== null) return []
+  if (stuck !== null) return ['retry']
+  const offers: Press[] = []
+  if (applied !== null) offers.push('undo')
+  if (counted.is === 'will') offers.push('apply')
+  if (counted.is === 'failed') offers.push('retry')
+  return offers
 }
 
 /** What the person does: a count waits until they have written the last of several rules. */
@@ -105,18 +122,28 @@ const SPREAD_MS = 500
 /** So long it is sent again by itself: longer than any of them takes. */
 export const PATIENCE_MS = 90_000
 const LEAST_TRIES = 3
-/** The second press of a double click must not fall on the button that comes in the place of the first. */
-export const LEAST_WORK_MS = 800
+/**
+ * A press that was meant for the button of before must not be taken by the one that comes in its place: so long nobody
+ * may have pressed anything.
+ */
+export const HOLD_MS = 800
 export const LONG_WORK_MS = 2_000
 /** Shown for less it was seen by nobody. */
 const SEEN_MS = 500
 
 const COUNTING: Counted = { is: 'counting' }
 const NONE: Counted = { is: 'none' }
-const FRESH: RunSeen = { counted: COUNTING, work: null, stuck: null, applied: null, told: null }
-/** The person may not any more, or the project cannot be written: nothing is said of it. */
+const FRESH: RunSeen = {
+  ...{ counted: COUNTING, work: null, stuck: null, applied: null, told: null, isHeld: false },
+}
+/** The person may not any more, or the project cannot be written: nothing is counted for them. */
 const CLOSED: ReadonlySet<ErrorCode> = new Set([
   ...(['forbidden', 'not_found', 'project_archived', 'setup_pending'] as const),
+])
+
+/** No answer, or none that says what became of it: it may have been done. */
+const UNKNOWN: ReadonlySet<ErrorCode> = new Set([
+  ...(['network_error', 'unknown_error', 'internal_error'] as const),
 ])
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -138,9 +165,26 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
   /** The count that is going on. */
   let counting: { readonly gone: AbortController; isAsked: boolean } | null = null
 
+  let holding: ReturnType<typeof setTimeout> | undefined
+
   const change = (next: Partial<RunSeen>): void => {
+    const before = offersOf(seen).join()
     seen = { ...seen, ...next }
+    if (offersOf(seen).join() !== before) hold()
     for (const listener of [...listeners]) listener()
+  }
+  function hold(): void {
+    clearTimeout(holding)
+    seen = { ...seen, isHeld: true }
+    holding = setTimeout(() => {
+      change({ isHeld: false })
+    }, HOLD_MS)
+  }
+  /** Whoever goes on pressing while it is held means the button of before: it is held for longer. */
+  function isTaken(press: Press): boolean {
+    if (!offersOf(seen).includes(press)) return false
+    if (seen.isHeld) hold()
+    return !seen.isHeld
   }
 
   // ---- Counting ----
@@ -218,19 +262,18 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
     const long = setTimeout(() => {
       if (seen.work !== null) change({ work: { ...seen.work, isLong: true } })
     }, LONG_WORK_MS)
-    let isLost = isUnsure
     let result = await send(job)
+    let isLost = isUnsure || isUnknown(result)
     for (let tries = 1; !isStopped && isPassing(result); tries += 1) {
-      isLost ||= result.error.code === 'network_error'
       if (tries >= LEAST_TRIES && Date.now() - since >= PATIENCE_MS) break
       const again = result.error.code === 'service_busy' ? 'busy' : 'silent'
       change({ work: { ...(seen.work ?? now), again } })
       const pause = WORK_PAUSES_MS[Math.min(tries, WORK_PAUSES_MS.length) - 1] ?? 0
       await sleep(pauseOf(pause, result.error.retryAfterSeconds))
-      if (!stopped()) result = await send(job)
+      if (stopped()) break
+      result = await send(job)
+      isLost ||= isUnknown(result)
     }
-    const left = since + LEAST_WORK_MS - Date.now()
-    if (left > 0) await sleep(left)
     clearTimeout(long)
     if (stopped()) return
     if (page === null) isUnseen = true
@@ -249,10 +292,16 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
     if (result.ok) {
       const { data } = result
       if ('types' in data) {
+        const { operationId } = data
         const changed = data.types.reduce((sum, one) => sum + one.changed, 0)
-        const applied = { operationId: data.operationId, changed }
-        // With a rule that was written meanwhile it is counted again.
-        change({ work: null, applied, ...(isDue ? {} : { counted: NONE }) })
+        change({
+          work: null,
+          ...(operationId === null
+            ? { told: { is: 'nothing_left' } }
+            : { applied: { operationId, changed } }),
+          // With a rule that was written meanwhile it is counted again.
+          ...(isDue ? {} : { counted: NONE }),
+        })
       } else {
         const skipped = new Set(data.skipped.map(({ id }) => id)).size
         const told: Told = { is: 'undone', reverted: data.reverted, skipped }
@@ -261,6 +310,11 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       return
     }
     const { code } = result.error
+    // The rights are asked for first: such an answer does not say what became of the request before.
+    if (isLost && CLOSED.has(code)) {
+      stay(job, code, isLost)
+      return
+    }
     if (job.what === 'undo') {
       if (code === 'already_reverted')
         need(0, { work: null, applied: null, told: { is: 'undone_before' } })
@@ -271,7 +325,7 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
     }
     if (code === 'rules_changed') need(0, { work: null, told: { is: 'rules_changed' } })
     else if (code === 'too_many_records') change({ work: null, counted: { is: 'too_many' } })
-    else if (CLOSED.has(code)) change({ work: null, counted: NONE })
+    else if (CLOSED.has(code)) change({ work: null, counted: NONE, told: { is: 'refused' } })
     else stay(job, code, isLost)
   }
   function stay(job: Job, code: ErrorCode, isLost: boolean): void {
@@ -292,8 +346,10 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       const mine = { onOtherPerson, since: Date.now() }
       page = mine
       how = 'quiet'
-      if (seen.work === null && !isUnseen) need(OPEN_MS, FRESH)
-      else plan()
+      // What nobody knows the end of stays as well: the same request finds it out.
+      const isKept = seen.work !== null || isUnseen || seen.stuck?.why === 'unknown'
+      if (isKept) plan()
+      else need(OPEN_MS, { stuck: null, told: null })
       return () => {
         if (page !== mine) return
         page = null
@@ -303,7 +359,7 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       }
     },
     touch: () => {
-      need(WAIT_MS[how], seen.work === null ? { stuck: null, told: null } : {})
+      need(WAIT_MS[how], { stuck: null, told: null, applied: null })
     },
     stir: (next) => {
       how = next
@@ -312,25 +368,26 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       plan()
     },
     apply: () => {
-      const { counted, stuck } = seen
-      if (seen.work !== null || stuck !== null || counted.is !== 'will') return
+      const { counted } = seen
+      if (!isTaken('apply') || counted.is !== 'will') return
       void work({ what: 'apply', requestId: newId(), seen: counted.seen })
     },
     undo: () => {
-      const { counted, stuck, applied } = seen
-      if (seen.work !== null || stuck !== null || counted.is !== 'none') return
-      if (applied === null || applied.operationId === null) return
+      const { applied } = seen
+      if (!isTaken('undo') || applied === null) return
       void work({ what: 'undo', requestId: newId(), operationId: applied.operationId })
     },
     retry: () => {
-      if (seen.work !== null) return
-      if (seen.stuck !== null) void work(seen.stuck.job, seen.stuck.why === 'unknown')
-      else if (seen.counted.is === 'failed') need(0)
+      const { stuck } = seen
+      if (!isTaken('retry')) return
+      if (stuck === null) need(0)
+      else void work(stuck.job, stuck.why === 'unknown')
     },
     stop: () => {
       isStopped = true
       page = null
       clearTimeout(timer)
+      clearTimeout(holding)
       leaveCount()
     },
   }
@@ -339,6 +396,8 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
 function pauseOf(usual: number, retryAfterSeconds: number | null): number {
   return Math.max(usual, (retryAfterSeconds ?? 0) * 1_000) + Math.random() * SPREAD_MS
 }
+
+const isUnknown = <T>(result: ApiResult<T>): boolean => !result.ok && UNKNOWN.has(result.error.code)
 
 /** It may come through when it is sent again. */
 const isPassing = <T>(

@@ -369,7 +369,7 @@ describe('the history and the operations', () => {
     }
   })
 
-  it('only an undoing of all that the rules have written is waited for longer than any other request', async () => {
+  it('what the rules do to all the records, and undoing it, is waited for longer than any other request', async () => {
     const options: unknown[] = []
     const api = {
       request: (...sent: unknown[]) => {
@@ -382,7 +382,11 @@ describe('the history and the operations', () => {
     await page.revertOperation(PROJECT_1, ID, frame)
     const record = { type: 'sample_thing', id: ID, columns: [] }
     await page.revertOperation(PROJECT_1, ID, { ...frame, record })
-    expect(options).toEqual([{ timeoutMs: LONG_REQUEST_TIMEOUT_MS }, {}])
+    await page.applyFills(PROJECT_1, 'sample_rule', { ...frame, seen: 's' })
+    await page.countFills(PROJECT_1, 'sample_rule')
+    const long = { timeoutMs: LONG_REQUEST_TIMEOUT_MS }
+    expect(options).toMatchObject([long, {}, long, long])
+    expect(options[1]).toEqual({})
   })
 
   it('an undoing that does not say whether a whole record stays is refused', async () => {

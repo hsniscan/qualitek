@@ -1,26 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import { translator, type Locale } from '../messages.ts'
 import { named } from '../test/fixtures.ts'
-import type { Counted, RunSeen } from './standing-run.ts'
+import type { Counted, RunSeen, Stuck, Told } from './standing-run.ts'
 import { stripOf } from './strip-text.ts'
 
 // The sentences over a table of rules (decision 0030, section 5).
 
 const EMPTY: RunSeen = {
-  ...{ counted: { is: 'none' }, work: null, stuck: null, applied: null, told: null },
+  ...{ counted: { is: 'none' }, work: null, stuck: null, applied: null, told: null, isHeld: false },
 }
 const said = (
   seen: Partial<RunSeen>,
   locale: Locale = 'tr',
   appliesTo = [named('Lift')],
-): readonly [string, string | undefined] | null => {
+): readonly [string, ...string[]] | null => {
   const context = { t: translator(locale), locale, appliesTo }
   const strip = stripOf(context, { ...EMPTY, ...seen })
   if (strip === null) return null
   const text = strip.sentences
     .map(({ before, strong = '', after = '' }) => `${before}${strong}${after}`)
     .join(' ')
-  return [text, strip.press?.label]
+  return [text, ...strip.presses.map(({ label }) => label)]
 }
 const will = (...types: readonly (readonly [string, number, number])[]): Counted => ({
   ...{ is: 'will', seen: 's' },
@@ -54,17 +54,54 @@ describe('the strip', () => {
 
   it('says that too many would change, with nothing to press', () => {
     expect(said({ counted: { is: 'too_many' } })).toEqual([
-      '10.000’den çok kayıt değişecek; bu kadarı bir seferde uygulanamıyor.',
-      undefined,
+      '10.000’den çok kayıt değişecek; bir seferde uygulanamıyor.',
     ])
   })
 
   it('says what was done, and offers to undo it', () => {
     const applied = { operationId: 'op', changed: 340 }
     expect(said({ applied })).toEqual(['340 kayıt değişti.', 'Geri al'])
-    expect(said({ applied: { operationId: null, changed: 0 } })?.[1]).toBeUndefined()
-    // a rule was written since
-    expect(said({ applied, counted: { is: 'counting' } })).toEqual(['Sayılıyor…', undefined])
+    // back from another page
+    const counted = { is: 'counting' } as const
+    expect(said({ applied, counted })).toEqual(['340 kayıt değişti. Sayılıyor…', 'Geri al'])
+  })
+
+  it('says it beside what would change now, each with its button', () => {
+    const applied = { operationId: 'op', changed: 340 }
+    expect(said({ applied, counted: will(['lift', 5, 2]) })).toEqual([
+      'Önceki uygulama: 340 kayıt. Bu kurallara göre 5 kayıt değişecek (Lift).',
+      ...['Geri al', 'Uygula'],
+    ])
+    expect(said({ applied, counted: { is: 'too_many' } })?.slice(1)).toEqual(['Geri al'])
+    expect(said({ applied, counted: { is: 'failed' } })).toEqual([
+      'Önceki uygulama: 340 kayıt. Kaç kaydın değişeceği sayılamadı.',
+      ...['Geri al', 'Yeniden dene'],
+    ])
+  })
+
+  it.each<[Told, string]>([
+    [{ is: 'rules_changed' }, 'Kurallar bu arada değişti; uygulanmadı.'],
+    [{ is: 'refused' }, 'Yapılamadı; hiçbir kayıt değişmedi.'],
+    [{ is: 'nothing_left' }, 'Değişecek kayıt kalmamış.'],
+  ])(
+    'says first that a press did nothing (%o), and never that records have changed',
+    (told, first) => {
+      const applied = { operationId: 'op', changed: 340 }
+      expect(said({ told })).toEqual([first])
+      expect(said({ told, applied })).toEqual([`${first} Önceki uygulama: 340 kayıt.`, 'Geri al'])
+    },
+  )
+
+  it.each<[Stuck['why'], boolean]>([
+    ['unknown', false],
+    ['refused', true],
+    ['busy', true],
+  ])('stuck (%s) says that no record has changed only where that is known', (why, isKnown) => {
+    const job = { what: 'apply', requestId: 'r', seen: 's' } as const
+    const [text = '', ...labels] = said({ stuck: { job, why } }) ?? []
+    expect(text.includes('hiçbir kayıt değişmedi')).toBe(isKnown)
+    expect(text.includes('değişmiş olabilir')).toBe(!isKnown)
+    expect(labels).toEqual(['Yeniden dene'])
   })
 
   it('says after an undoing what was not undone, and what would change now', () => {

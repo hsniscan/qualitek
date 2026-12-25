@@ -50,14 +50,17 @@ export const projectTr = {
   standing_kept_one: 'Elle yazılmış {n} kayda dokunulmaz.',
   standing_kept_other: 'Elle yazılmış {n} kayda dokunulmaz.',
   standing_too_many_count: '10.000’den çok',
-  standing_too_many: '{count} kayıt değişecek; bu kadarı bir seferde uygulanamıyor.',
-  standing_failed: 'Bu kurallara göre kaç kaydın değişeceği şu an sayılamadı.',
+  standing_too_many: '{count} kayıt değişecek; bir seferde uygulanamıyor.',
+  standing_failed: 'Kaç kaydın değişeceği sayılamadı.',
   standing_apply: 'Uygula',
   standing_applying: 'Uygulanıyor…',
   standing_applying_long:
     'Uygulanıyor… Büyük projede yarım dakikayı bulabilir; bu sırada başka sayfaya geçebilirsiniz.',
   standing_applied: '{count} değişti.',
-  standing_applied_none: 'Değişecek kayıt kalmamış; hiçbir kayıt değişmedi.',
+  standing_applied_before: 'Önceki uygulama: {count}.',
+  standing_nothing_left: 'Değişecek kayıt kalmamış.',
+  standing_rules_changed: 'Kurallar bu arada değişti; uygulanmadı.',
+  standing_refused: 'Yapılamadı; hiçbir kayıt değişmedi.',
   standing_undo: 'Geri al',
   standing_undoing: 'Geri alınıyor…',
   standing_undoing_long:
@@ -72,9 +75,9 @@ export const projectTr = {
   standing_again_silent:
     'Sunucudan cevap gelmedi. Kendiliğinden yeniden deneniyor; iş iki kez yapılmaz.',
   standing_stuck_busy:
-    'Şu an başkaları bu kayıtlara yazıyor olabilir; hiçbir kayıt değişmedi. Biraz sonra yeniden deneyin.',
+    'Başkaları bu kayıtlara yazıyor olabilir; hiçbir kayıt değişmedi. Biraz sonra yeniden deneyin.',
   standing_stuck_unknown:
-    'Sunucudan cevap gelmedi; kayıtlar değişmiş olabilir. Yeniden deneyin, iş iki kez yapılmaz.',
+    'Sonuç öğrenilemedi; kayıtlar değişmiş olabilir. Yeniden deneyin, iş iki kez yapılmaz.',
   standing_stuck_refused: 'Yapılamadı; hiçbir kayıt değişmedi. Yeniden deneyin.',
 
   settings_heading: 'Proje ayarları',
@@ -127,21 +130,24 @@ export const projectEn: Readonly<Record<keyof typeof projectTr, string>> = {
   standing_kept_one: '{n} record typed by hand is left alone.',
   standing_kept_other: '{n} records typed by hand are left alone.',
   standing_too_many_count: 'More than 10,000',
-  standing_too_many: '{count} records will change; so many cannot be done at once.',
-  standing_failed: 'How many records these rules would change could not be counted right now.',
+  standing_too_many: '{count} records will change; too many at once.',
+  standing_failed: 'The records to change could not be counted.',
   standing_apply: 'Apply',
   standing_applying: 'Applying…',
   standing_applying_long:
     'Applying… In a large project it can take half a minute; you can go to another page meanwhile.',
   standing_applied: '{count} changed.',
-  standing_applied_none: 'There was nothing left to change; no record was changed.',
+  standing_applied_before: 'Applied before: {count}.',
+  standing_nothing_left: 'Nothing was left to change.',
+  standing_rules_changed: 'The rules have changed; not applied.',
+  standing_refused: 'Not done; no record was changed.',
   standing_undo: 'Undo',
   standing_undoing: 'Undoing…',
   standing_undoing_long:
     'Undoing… In a large project it can take half a minute; you can go to another page meanwhile.',
   standing_undone: '{count} undone.',
   standing_undone_none: 'No record was undone.',
-  standing_skipped: 'Changed since and not undone completely: {count}.',
+  standing_skipped: '{count} changed since, not undone completely.',
   standing_undone_before: 'This has already been undone.',
   standing_undo_refused: 'You cannot undo this.',
   standing_again_busy:
@@ -149,9 +155,9 @@ export const projectEn: Readonly<Record<keyof typeof projectTr, string>> = {
   standing_again_silent:
     'The server did not answer. It is being tried again by itself; it is not done twice.',
   standing_stuck_busy:
-    'Others may be writing into these records right now; no record was changed. Try again in a little while.',
+    'Others may be writing into these records; none was changed. Try again in a little while.',
   standing_stuck_unknown:
-    'The server did not answer; the records may have been changed. Try again, it is not done twice.',
+    'It is not known what became of it; the records may have been changed. Try again, it is not done twice.',
   standing_stuck_refused: 'It could not be done; no record was changed. Try again.',
 
   settings_heading: 'Project settings',
