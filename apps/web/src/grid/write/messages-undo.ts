@@ -1,0 +1,146 @@
+import type { Locale } from '../../messages.ts'
+
+// What is said of "Undo" and "Redo" (decision 0029, sections 2 to 4 and 8); read with the table, as
+// messages-cells.ts. What goes behind {place} begins with a small letter: "Geri alınmadı. W07, WPS: ...".
+
+export const undoTr = {
+  undo: 'Geri al',
+  redo: 'Yinele',
+  undo_keys: 'Geri al, Ctrl+Z',
+  redo_keys: 'Yinele, Ctrl+Y',
+  undoing: 'Geri alınıyor',
+  redoing: 'Yineleniyor',
+  undo_waits: 'Bağlantı yok: geri alma bekliyor',
+  redo_waits: 'Bağlantı yok: yineleme bekliyor',
+
+  undone: 'Geri alındı.',
+  redone: 'Yinelendi.',
+  not_undone: 'Geri alınmadı.',
+  not_redone: 'Yinelenmedi.',
+  column_change: '{column}: {from} → {to}',
+  with_reason: '{place}: {reason}',
+
+  changed: 'siz yazdıktan sonra değişti.',
+  changed_now: 'siz yazdıktan sonra değişti, şimdi {value}.',
+  changed_empty: 'siz yazdıktan sonra değişti, şimdi boş.',
+  changed_redo: 'siz geri aldıktan sonra değişti.',
+  changed_now_redo: 'siz geri aldıktan sonra değişti, şimdi {value}.',
+  changed_empty_redo: 'siz geri aldıktan sonra değişti, şimdi boş.',
+  linked: 'başka bir kayıt ona bağlı, silinmedi.',
+  record_deleted: 'bu kayıt silinmiş.',
+  not_found: 'bu kayıt artık size açık değil.',
+  key_taken: 'eski numara artık başka bir kayıtta.',
+  key_taken_redo: 'bu numara artık başka bir kayıtta.',
+  target_deleted: 'eski değerdeki kayıt silinmiş.',
+  target_deleted_redo: 'yazdığınız değerdeki kayıt silinmiş.',
+  does_not_fit: 'eski değer tablonun bugünkü kurallarına uymuyor.',
+  does_not_fit_redo: 'yazdığınız değer tablonun bugünkü kurallarına uymuyor.',
+  too_many_dependents: 'bu numaraya çok fazla kayıt bağlı.',
+  type_not_ready: 'bu tablonun tanımında bir sorun var; şimdilik yazılamaz.',
+  time_zone_unknown: 'projenin saat dilimi tanınmıyor; proje yöneticisine söyleyin.',
+  forbidden: 'bunu geri alma yetkiniz yok.',
+  forbidden_redo: 'bunu yineleme yetkiniz yok.',
+  already_reverted: 'zaten geri alınmış.',
+  already_reverted_redo: 'zaten yinelenmiş.',
+  not_revertible: 'bu işlem buradan geri alınamaz.',
+  not_revertible_redo: 'bu işlem buradan yinelenemez.',
+  program_error: 'programda bir hata oldu.',
+  write_unknown: 'kaydedilip kaydedilmediği bilinmiyor.',
+  no_longer: 'bu arada değişti; geri alınacak bir şey kalmadı.',
+  no_longer_redo: 'bu arada değişti; yinelenecek bir şey kalmadı.',
+
+  undo_unknown: 'geri alınıp alınmadığı bilinmiyor.',
+  redo_unknown: 'yinelenip yinelenmediği bilinmiyor.',
+  row_unsaved_here:
+    'Bu satır henüz kaydedilmedi. Hücrenin üstüne yazın ya da “Satırdan vazgeç” düğmesine basın.',
+  row_unsaved: '{row} satırı henüz kaydedilmedi.',
+  row_unsaved_unnamed: 'Yeni satır henüz kaydedilmedi.',
+  opening: '{row} satırını açmak henüz buradan geri alınamaz. Yanlış hücrenin üstüne yazın.',
+  opening_unnamed: 'Satır açmak henüz buradan geri alınamaz. Yanlış hücrenin üstüne yazın.',
+  opening_next: 'Yeniden basarsanız ondan önceki değişikliğiniz ({place}) geri alınır.',
+  opening_unsure: 'Son eklediğiniz kaydın kaydedilip kaydedilmediği bilinmiyor, tabloya bakın.',
+  none: 'Bu tabloda geri alınacak değişikliğiniz yok. Eski değişiklikler satırın geçmişindedir.',
+  none_redo: 'Bu tabloda yinelenecek bir şey yok.',
+  box_open: 'Önce açık hücredeki yazınızı Enter ile bitirin ya da Esc ile bırakın.',
+  passed_one: 'Sonraki basışınız da işlenmedi.',
+  passed_over: 'Sonraki {n} basışınız da işlenmedi.',
+} as const
+
+export type UndoMessageKey = keyof typeof undoTr
+
+export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
+  undo: 'Undo',
+  redo: 'Redo',
+  undo_keys: 'Undo, Ctrl+Z',
+  redo_keys: 'Redo, Ctrl+Y',
+  undoing: 'Undoing',
+  redoing: 'Redoing',
+  undo_waits: 'No connection: the undo is waiting',
+  redo_waits: 'No connection: the redo is waiting',
+
+  undone: 'Undone.',
+  redone: 'Redone.',
+  not_undone: 'Not undone.',
+  not_redone: 'Not redone.',
+  column_change: '{column}: {from} → {to}',
+  with_reason: '{place}: {reason}',
+
+  changed: 'changed after you typed it.',
+  changed_now: 'changed after you typed it, now {value}.',
+  changed_empty: 'changed after you typed it, now empty.',
+  changed_redo: 'changed after you undid it.',
+  changed_now_redo: 'changed after you undid it, now {value}.',
+  changed_empty_redo: 'changed after you undid it, now empty.',
+  linked: 'another record is linked to it, so it was not deleted.',
+  record_deleted: 'this record was deleted.',
+  not_found: 'this record is no longer open to you.',
+  key_taken: 'another record has the old number now.',
+  key_taken_redo: 'another record has this number now.',
+  target_deleted: 'the record of the old value was deleted.',
+  target_deleted_redo: 'the record you had entered was deleted.',
+  does_not_fit: 'the old value does not fit the rules the table has today.',
+  does_not_fit_redo: 'the value you typed does not fit the rules the table has today.',
+  too_many_dependents: 'too many records depend on this number.',
+  type_not_ready:
+    'something is wrong in the definition of this table; it cannot be written for now.',
+  time_zone_unknown: 'the time zone of the project is not known; tell the project manager.',
+  forbidden: 'you are not allowed to undo this.',
+  forbidden_redo: 'you are not allowed to redo this.',
+  already_reverted: 'it has been undone already.',
+  already_reverted_redo: 'it has been redone already.',
+  not_revertible: 'this cannot be undone here.',
+  not_revertible_redo: 'this cannot be redone here.',
+  program_error: 'something went wrong in the program.',
+  write_unknown: 'nobody knows whether it was saved.',
+  no_longer: 'it has changed meanwhile; there is nothing left to undo.',
+  no_longer_redo: 'it has changed meanwhile; there is nothing left to redo.',
+
+  undo_unknown: 'nobody knows whether it was undone.',
+  redo_unknown: 'nobody knows whether it was redone.',
+  row_unsaved_here: 'This row is not saved yet. Type over the cell, or press “Discard the row”.',
+  row_unsaved: 'Row {row} is not saved yet.',
+  row_unsaved_unnamed: 'The new row is not saved yet.',
+  opening: 'Opening row {row} cannot be undone here yet. Type over the cell that is wrong.',
+  opening_unnamed: 'Opening a row cannot be undone here yet. Type over the cell that is wrong.',
+  opening_next: 'Pressed again, the change before it ({place}) is undone.',
+  opening_unsure:
+    'Nobody knows whether the record you added last was saved; look for it in the table.',
+  none: 'There is no change of yours to undo in this table. Older changes are in the history of the row.',
+  none_redo: 'There is nothing to redo in this table.',
+  box_open: 'Finish what you are typing in the open cell with Enter first, or leave it with Esc.',
+  passed_one: 'The press after it was not carried out either.',
+  passed_over: 'The {n} presses after it were not carried out either.',
+}
+
+const MESSAGES: Readonly<Record<Locale, Readonly<Record<UndoMessageKey, string>>>> = {
+  tr: undoTr,
+  en: undoEn,
+}
+export const undoText = (
+  locale: Locale,
+  key: UndoMessageKey,
+  params: Readonly<Record<string, string | number>> = {},
+): string =>
+  MESSAGES[locale][key].replace(/\{(\w+)\}/g, (whole, name: string) =>
+    String(params[name] ?? whole),
+  )

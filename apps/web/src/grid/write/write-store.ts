@@ -1,5 +1,5 @@
 import type { ApiResult } from '../../api/contract.ts'
-import type { RecordsClient, WroteRecord } from '../../api/records-client.ts'
+import type { RecordsClient, RevertedOperation, WroteRecord } from '../../api/records-client.ts'
 import { changesOf, linkEdit, linksAt, type CellSpot, type SpotValue } from './cell-spot.ts'
 import {
   accepted,
@@ -64,6 +64,17 @@ import {
   type WriteState,
   type WriteView,
 } from './write-state.ts'
+import {
+  addedStep,
+  settledSteps,
+  typedAgain,
+  typedAt as typedStepAt,
+  writtenSteps,
+  type AddedRecord,
+  type Steps,
+  type Way,
+} from './steps.ts'
+import { pressed, reread, reversalOf, undoAnswered, versionBefore, workedOff } from './undoing.ts'
 import { seenOf, type SeenRow, type WritesSeen } from './writes-seen.ts'
 
 // Sends what is typed into cells, one write after the other, and loses none (decision 0024, section 4).
@@ -143,6 +154,15 @@ export interface WriteStore {
   readonly forgetRead: () => void
   readonly dismiss: (record: string) => void
 
+  /** What was done last in the table, and what was undone last there (undoing.ts). */
+  readonly undo: (view: WriteView) => void
+  readonly redo: (view: WriteView) => void
+  /**
+   * The person has opened a record elsewhere than in a cell of the table. Without an operation nobody knows whether it
+   * was opened.
+   */
+  readonly added: (record: Omit<AddedRecord, 'id'>) => void
+
   /** The connection is back. */
   readonly wake: () => void
   /** The same person is signed in again; or they said that what is left over is to be saved. */
@@ -157,7 +177,7 @@ export interface WriteStore {
 
 export type WriteClient = Pick<
   RecordsClient,
-  'createRecord' | 'updateRecord' | 'resolve' | 'options'
+  'createRecord' | 'updateRecord' | 'resolve' | 'options' | 'revertOperation'
 >
 export interface WriteStoreOptions {
   readonly client: WriteClient
@@ -196,18 +216,41 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     (...given: A): void => {
       if (!isEnded()) work(...given)
     }
+  /** Not what is being undone: a page that is loaded again shows what the server has. */
   const keep = (): void => {
-    if (isReady) keeper.save(withoutUnbegun(state.queue), state.views)
+    const queue = withoutUnbegun(state.queue).filter(({ kind }) => kind !== 'revert')
+    if (isReady) keeper.save(queue, state.views)
   }
   function change(next: WriteState): void {
     const isKept = next.queue === state.queue && next.views === state.views
-    state = next
+    state = { ...next, steps: settledSteps(next.steps, next.queue) }
     if (!isKept) keep()
     snapshot = seenOf(state, unreadable)
     for (const listener of [...listeners]) listener()
   }
-  const typed = (next: Queue): void => {
-    change({ ...state, queue: next })
+  const same = (steps: Steps): Steps => steps
+  /** `stepped`: what the person has done with it. */
+  const typed = (next: Queue, stepped: (steps: Steps, before: Queue) => Steps = same): void => {
+    const steps = stepped(state.steps, state.queue)
+    const notice = steps === state.steps ? state.notice : null
+    change({ ...state, queue: next, steps, notice })
+    pump()
+  }
+  const typedInCell = (next: Queue, { record, spot, view }: CellAt): void => {
+    typed(next, (steps, before) =>
+      typedStepAt(steps, before, next, { record, spot, view: view.id }),
+    )
+  }
+  const typedWhole = (next: Queue, id: string | undefined): void => {
+    typed(next, (steps, before) => (id === undefined ? steps : typedAgain(steps, before, next, id)))
+  }
+  const openingOf = (queue: Queue, record: string): string | undefined =>
+    queue.find((one) => one.kind === 'create' && one.record === record)?.id
+  const press = (view: WriteView, way: Way): void => {
+    // Somebody else is signed in: nothing of what the first person did is shown, nor undone unseen.
+    if (state.halted === 'person_changed') return
+    const { id, now } = fresh()
+    change(pressed(withView(view), { ...{ view: view.id, way }, id, now }))
     pump()
   }
   const fresh = (): { readonly id: string; readonly now: number } => ({
@@ -248,8 +291,12 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
 
   /** Sends what may go now. */
   function pump(): void {
-    if (!isReady || state.halted !== null) return
+    if (!isReady || isEnded()) return
     const now = clock.now()
+    // What nobody has to be asked for is undone whatever keeps the others waiting.
+    const worked = workedOff(state, now)
+    if (worked !== state) change(worked)
+    if (state.halted !== null) return
     // The clock of the computer was set back: what is to wait until then would wait for hours.
     if (now < pumpedAt) state = unpaused(state)
     pumpedAt = now
@@ -369,6 +416,19 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   /** Its turn has come: compared with what is known of the record, unless it was on its way before. */
   function take(one: Pending): void {
     const mine = nextTurn()
+    if (one.kind === 'revert') {
+      const version = one.phase === 'sent' ? undefined : versionBefore(state, one)
+      const request =
+        version === undefined ? one.request : { id: one.request?.id ?? newId(), version }
+      const going: Pending = { ...one, phase: 'sent', request }
+      inFlight = [...inFlight, going]
+      change({
+        ...state,
+        queue: state.queue.map((other) => (other.id === one.id ? going : other)),
+      })
+      void sendUndo(going, mine)
+      return
+    }
     if (one.phase === 'sent') {
       void send(one, mine)
       return
@@ -423,7 +483,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   }
 
   /** No answer in time, or none at all, is as when there is no connection. */
-  function answerTo(one: Pending): Promise<ApiResult<WroteRecord>> {
+  function answerTo<T>(asked: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
     const none = {
       ok: false,
       error: { code: 'network_error', fields: [], retryAfterSeconds: null },
@@ -432,7 +492,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const cancel = clock.after(ANSWER_WITHIN_MS, () => {
         resolve(none)
       })
-      ask(one)
+      asked()
         .catch(() => none)
         .then((result) => {
           cancel()
@@ -443,7 +503,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
 
   async function send(one: Pending, mine: number): Promise<void> {
     inFlight = [...inFlight.filter(({ id }) => id !== one.id), one]
-    const result = await answerTo(one)
+    const result = await answerTo(() => ask(one))
     inFlight = inFlight.filter(({ id }) => id !== one.id)
     if (isEnded()) return
     // Not there: left meanwhile, with all the others. What was typed since has waited for the way.
@@ -451,6 +511,22 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     if (now !== undefined) {
       const at = { now: clock.now(), turn: mine, end: nextTurn() }
       change(answered(state, now, fateOf(result), at))
+    }
+    pump()
+  }
+
+  async function sendUndo(one: Pending, mine: number): Promise<void> {
+    const result = await answerTo((): Promise<ApiResult<RevertedOperation>> => {
+      const reversal = reversalOf(state, one, person)
+      if (reversal === null) throw new Error('an undoing without its operation')
+      return client.revertOperation(project, reversal.operation, reversal.asked)
+    })
+    inFlight = inFlight.filter(({ id }) => id !== one.id)
+    if (isEnded()) return
+    const now = state.queue.find(({ id }) => id === one.id)
+    if (now !== undefined) {
+      const at = { now: clock.now(), turn: mine, end: nextTurn() }
+      change(undoAnswered(state, now, result, at))
     }
     pump()
   }
@@ -492,8 +568,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const known = rows.filter(({ id }) => ids.has(id))
       if (known.length === 0) return
       const next = withView(view)
-      const told = (all: WriteState, row: SeenRow): WriteState =>
-        read(all, asNewest(all.rows, { ...row, view: view.id }, all.views), asked)
+      const told = (all: WriteState, row: SeenRow): WriteState => {
+        const now = asNewest(all.rows, { ...row, view: view.id }, all.views)
+        return reread(read(all, now, asked), now, asked)
+      }
       change(known.reduce(told, next))
     },
     changedSince: (since) =>
@@ -518,19 +596,20 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }),
     write: untilEnd((at, value) => {
       const row = lookAt(at)
-      typed(put(state.queue, typedAt(at), value, row, fresh()))
+      typedInCell(put(state.queue, typedAt(at), value, row, fresh()), at)
     }),
     lookUp: untilEnd((at, name) => {
       const row = lookAt(at)
-      typed(put(state.queue, typedAt(at), name, row, fresh()))
+      typedInCell(put(state.queue, typedAt(at), name, row, fresh()), at)
     }),
     refuse: untilEnd((at, text, trouble) => {
       const row = lookAt(at)
-      typed(put(state.queue, typedAt(at), { text }, row, { ...fresh(), trouble }))
+      typedInCell(put(state.queue, typedAt(at), { text }, row, { ...fresh(), trouble }), at)
     }),
     create: untilEnd(({ view, record }, cells) => {
       state = withView(view)
-      typed(opening(state.queue, { record, view: view.id }, cells, fresh()))
+      const next = opening(state.queue, { record, view: view.id }, cells, fresh())
+      typedWhole(next, openingOf(next, record))
     }),
     begin: untilEnd(({ view, record }, { cells, waits, info }) => {
       state = { ...withView(view), standing: record }
@@ -545,22 +624,32 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       typed(leftFor(state.queue, record))
     }),
     accept: untilEnd((record) => {
-      typed(accepted(state.queue, record, clock.now()))
+      const next = accepted(state.queue, record, clock.now())
+      typedWhole(next, openingOf(next, record))
     }),
     discard: untilEnd((record) => {
       typed(discarded(state.queue, record))
     }),
     retry: untilEnd((id) => {
-      typed(retried(state.queue, id, clock.now(), rowOfWrite(id)))
+      typedWhole(retried(state.queue, id, clock.now(), rowOfWrite(id)), id)
     }),
     insist: untilEnd((id) => {
-      typed(insisted(state.queue, id, rowOfWrite(id), clock.now()))
+      typedWhole(insisted(state.queue, id, rowOfWrite(id), clock.now()), id)
     }),
     emptyBeside: untilEnd((id, spots) => {
-      typed(emptiedBeside(state.queue, id, spots, rowOfWrite(id), clock.now()))
+      typedWhole(emptiedBeside(state.queue, id, spots, rowOfWrite(id), clock.now()), id)
     }),
     drop: untilEnd((id) => {
       typed(dropped(state.queue, id))
+    }),
+    undo: untilEnd((view) => {
+      press(view, 'undo')
+    }),
+    redo: untilEnd((view) => {
+      press(view, 'redo')
+    }),
+    added: untilEnd((record) => {
+      change({ ...state, steps: addedStep(state.steps, { ...record, id: newId() }), notice: null })
     }),
     forgetRead: () => {
       change(forgotten(state, nextTurn()))
@@ -586,7 +675,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       isLeft = !isReady
       const { saved, savedAt, forgottenAt } = state
       const halted = isEnded() ? 'ended' : null
-      change({ ...NOTHING, saved, savedAt, forgottenAt, halted })
+      const steps = writtenSteps(state.steps)
+      change({ ...NOTHING, saved, savedAt, forgottenAt, halted, steps })
       keeper.forget()
     },
     stop: () => {

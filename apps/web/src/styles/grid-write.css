@@ -78,6 +78,19 @@
   border-color: var(--color-pending) var(--color-pending) transparent transparent;
 }
 
+/* Undone just now, or done again: an edge as well, not colour alone. */
+.grid-cell.is-undone {
+  background-color: var(--color-accent-subtle);
+}
+
+.grid-cell.is-undone::before {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--color-accent);
+  content: '';
+  pointer-events: none;
+}
+
 .grid-row.is-gone {
   opacity: 0.55;
 }
@@ -500,6 +513,7 @@
   gap: 0 var(--space-4);
 }
 
+.undo-said:not(:has(:not(:empty))),
 .write-hint:empty,
 .write-news:not(:has(button)) {
   display: none;
@@ -514,6 +528,22 @@
 .write-waits {
   color: var(--color-pending);
   font-weight: var(--weight-semibold);
+}
+
+.undo-said {
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.undo-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.undo-button .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .write-problems {
@@ -535,7 +565,7 @@
 
 /* One line for as long as it can be: the table must not become lower under whoever types. */
 @media (width >= 900px) {
-  .grid-status:has(.write-waits) .grid-read {
+  .grid-status:has(.write-waits, .undo-said :not(:empty)) .grid-read {
     display: none;
   }
 }

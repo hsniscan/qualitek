@@ -372,11 +372,25 @@ export function recordWriteRoutes(
     atOnce: batches,
     beforeScope: samePerson,
     inAll: allBatches,
-    handler: async ({ records, scope: { projectId }, input, params }) => {
-      const undid = await records.undo({ ...params, ...input })
+    handler: async ({
+      records,
+      scope: { projectId },
+      input: { record: asked, ...frame },
+      params,
+    }) => {
+      const undid = await records.undo({ ...params, ...frame })
+      // Which one to show the page says, and `now` whether this person sees it, and what of it.
+      const shown = async (): Promise<object> => {
+        if (asked === null) return {}
+        const [record = null] = await records.now(asked.type, [asked.id], asked.columns)
+        return { record }
+      }
       if (undid.outcome === 'replayed') {
         const { operationId, records: reverted } = undid
-        return replyOk({ operationId, reverted, skipped: [], replayed: true })
+        return replyOk({
+          ...{ operationId, reverted, skipped: [], replayed: true },
+          ...(await shown()),
+        })
       }
       if (undid.outcome !== 'reverted') {
         if (undid.outcome === 'time_zone_unknown')
@@ -384,7 +398,10 @@ export function recordWriteRoutes(
         return notUndone(undid.outcome)
       }
       const { operationId, records: reverted, skipped } = undid
-      return replyOk({ operationId, reverted, skipped: await skippedWithKeys(records, skipped) })
+      return replyOk({
+        ...{ operationId, reverted, skipped: await skippedWithKeys(records, skipped) },
+        ...(await shown()),
+      })
     },
   })
 }

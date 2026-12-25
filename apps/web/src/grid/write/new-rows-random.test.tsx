@@ -97,6 +97,7 @@ function textOf(name: Name, value: unknown): string {
 class Planter {
   #woods!: Grouped
   readonly #roll: (sides: number) => number
+  readonly #rollUndo: (sides: number) => number
   readonly #trail: string[] = []
   readonly #tab = { storage: createStorage(), locks: createLocks() }
   readonly #kept = noTrees()
@@ -124,12 +125,18 @@ class Planter {
   #total = 20
   #serial = 0
   #isSlow = false
-  counts = { saved: 0, refused: 0, loaded: 0 }
+  counts = { saved: 0, refused: 0, loaded: 0, undone: 0 }
 
   readonly #hasDefaults: boolean
 
-  constructor(roll: (sides: number) => number, hasDefaults: boolean) {
+  /** `rollUndo`: what else happens does not hang on whether anything was undone. */
+  constructor(
+    roll: (sides: number) => number,
+    rollUndo: (sides: number) => number,
+    hasDefaults: boolean,
+  ) {
     this.#roll = roll
+    this.#rollUndo = rollUndo
     this.#hasDefaults = hasDefaults
   }
   #note(what: string): void {
@@ -274,8 +281,8 @@ class Planter {
         if (under !== undefined) this.#under.set(`${id} ${name}`, under)
       }
   }
-  /** `row`: in which something was done, if anything was. */
-  #look(row: string | null = null): void {
+  /** `row`: in which something was done, if anything was. `isUndone`: that may be any that is saved. */
+  #look(row: string | null = null, isUndone = false): void {
     const now = this.#screen()
     const done = row === null ? undefined : now.get(row)
     if (row !== null && done !== undefined) this.#meant.set(row, done)
@@ -306,7 +313,7 @@ class Planter {
           this.#fail(`${field} of ${record} became ${JSON.stringify(value)}: that stood not there`)
       }
     this.#changes = sent.length
-    this.#checkOthers(row, now)
+    if (!isUndone) this.#checkOthers(row, now)
     for (const [id, cells] of now) {
       const typed = NAMES.filter((name) => {
         const { text, isCarried, isOpen } = cells[name]
@@ -556,6 +563,31 @@ class Planter {
     if (this.#own() !== null) this.#fail('in a row nobody has chosen')
   }
 
+  /** "Undo" or "Redo" (decision 0029, section 3): of a row that is not saved nothing goes back, and nobody is moved. */
+  async #undo(): Promise<void> {
+    if (box() !== null && this.#typing !== null) return
+    const [key, own, before] = [this.#rollUndo(4) === 0 ? 'y' : 'z', this.#own(), this.#screen()]
+    const unsaved = this.#woods.writes
+      .seen()
+      .newRows.filter(({ openedAt }) => openedAt === null)
+      .map(({ record }) => record)
+    this.#note(key === 'z' ? 'Geri al' : 'Yinele')
+    this.counts.undone += 1
+    press(key, { ctrlKey: true })
+    if (this.#own() !== own) this.#fail('an undoing has moved them')
+    const now = this.#screen()
+    for (const id of unsaved)
+      for (const name of NAMES) {
+        const texts = [before.get(id)?.[name].text ?? '', now.get(id)?.[name].text ?? '']
+        const isNothing = texts.every((text) => text === '' || text === 'zorunlu')
+        if (!isNothing && texts[0] !== texts[1])
+          this.#fail(`undone in a row that is not saved: ${name} of ${id}, ${texts.join(' > ')}`)
+      }
+    this.#look(null, true)
+    await settle()
+    this.#look(null, true)
+  }
+
   async #answer(): Promise<void> {
     for (const done of this.#held.splice(0)) done()
     await settle()
@@ -633,6 +665,7 @@ class Planter {
 
   async step(): Promise<void> {
     for (const { id } of this.#woods.opened) this.#noteSaved(id)
+    if (this.#rollUndo(8) === 0 && this.#own() !== null) await this.#undo()
     const what = this.#roll(30)
     if (this.#own() === null || what === 0) await this.#add()
     else if (what < 12) await this.#type()
@@ -703,7 +736,7 @@ const STEPS = 45
 describe('a new row is saved as it stood on the screen, once, or it is still there', () => {
   const total = { saved: 0, refused: 0, loaded: 0 }
   it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
-    const planter = new Planter(dice(seed), seed % 2 === 0)
+    const planter = new Planter(dice(seed), dice(seed + 500), seed % 2 === 0)
     await planter.open()
     for (let i = 0; i < STEPS; i += 1) await planter.step()
     await planter.finish()

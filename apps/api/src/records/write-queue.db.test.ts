@@ -103,7 +103,9 @@ function losing(client: Client, every: number): Client {
 
 const storeOf = ({ page, user }: Person, client: Client = page): WriteStore =>
   createWriteStore({
-    ...{ client, person: user.id, project: place.projectId, newId: randomUUID },
+    ...{ person: user.id, project: place.projectId, newId: randomUUID },
+    // What is undone has its own tests (undo-queue.db.test.ts).
+    client: { ...client, revertOperation: (...asked) => page.revertOperation(...asked) },
     keeper: {
       open: () => Promise.resolve(NOTHING_KEPT),
       save: () => false,

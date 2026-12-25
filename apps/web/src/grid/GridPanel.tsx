@@ -40,6 +40,7 @@ import { useRowHistory } from './use-row-history.tsx'
 import { useRowHeight } from './use-row-height.ts'
 import { useRoom, viewportOf } from './use-viewport.ts'
 import { useWriting } from './use-writing.tsx'
+import type { Way } from './write/steps.ts'
 import type { GridWrites, TypedEarly } from './writing.ts'
 
 export interface NewRowProps {
@@ -171,10 +172,15 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     const next = group !== undefined && folded.has(group) ? withGroup(shown, group) : shown
     if (next !== arrangement) arrange(next)
   }
+  const stepRef = useRef<((way: Way) => void) | null>(null)
+  const onStep = useCallback((way: Way) => {
+    stepRef.current?.(way)
+  }, [])
   const writing = useWriting({
     ...{ writes, context, columns: view.columns, layout, store, now, onShow, onFind },
     looseRef: props.looseRef,
     onRequest: setRequest,
+    onStep,
   })
   const history = useRowHistory({
     ...{ history: props.history, context, writes, now, scrollerRef },
@@ -252,6 +258,8 @@ export function GridPanel(props: GridPanelProps): ReactElement {
             writes={writes}
             isWriteComing={props.isWriteComing}
             wasInRef={props.wasInRef}
+            mark={writes?.marked() ?? null}
+            stepRef={stepRef}
             onHint={writing.onHint}
             onEarly={writing.onEarly}
           />

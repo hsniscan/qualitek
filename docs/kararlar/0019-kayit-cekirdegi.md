@@ -48,7 +48,7 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 | 10 | `POST /records/:type/:id/restore` | `record`, `delete` | Çöpten getirir | 5-4b |
 | 11 | `GET /records/:type/:id/history` | `record`, `read` | Kaydın geçmişi; alan adları (`fields`, `lists`), `opened` ve `stamp` ile (§8) | 5-5, 6-4b |
 | 12 | `GET /operations` | `records`, okuma, `people: true` | İşlem listesi | 5-5 |
-| 13 | `POST /operations/:operationId/revert` | `records`, yazma | İşlemi geri alır (cevap eki: §6) | 5-5; ek 6-4a-1 |
+| 13 | `POST /operations/:operationId/revert` | `records`, yazma | İşlemi geri alır; istenirse bir kaydın yeni halini de verir (`record`, §6) | 5-5; ek 6-4a-1 |
 | 14 | `POST /records/:type/assign`, `.../unassign` | `record`, `assign` | Atar, bitirir; tekli ve toplu | 5-6 |
 | 15 | `GET /records/:type/:id/assignments` | `record`, `read` | Kaydın atamaları | 5-6 |
 | 16 | `POST /records/:type/assign-options` | `record`, `read` | Atanabilecek taraflar | 5-6 |
@@ -485,7 +485,7 @@ Denendi: 14 parçalı 6 yükleme, aynı anda toplu yama, izometri adı değişti
 
 `whole: true`: kaydın **hiçbir şeyi** geri alınmadı (atanan iş dahil); `fields` o zaman nedeni gösterir, kalanların listesi değildir. `whole: false`: bu nedenle yalnız `fields` içindekiler kaldı (bir kayıt her neden için ayrı satır alabilir); `fields` boşsa kalan, kayda verilmiş iştir ya da `field_gone` ile tanımda artık olmayan bir alandır. Anlam her kodda aynıdır. Nedenin kişiye kapalı alanı `fields` içinde söylenmez.
 
-**Cevap eki (karar 0029 §7; 6-4a-1 ile gelecek, henüz yazılmadı).** İstek isteğe bağlı `record: { "type", "id", "columns" }` alır; cevap `record` taşır: o kaydın geri almadan sonraki hali, rota 8'in biçiminde, görülmüyorsa ya da silindiyse `null`. Tekrar cevabında ve her şey atlandığında da gelir. Yalnız yazma rotalarının `now` işleviyle okunur; kişinin okuma izni olmayan sütun düşer. Alan verilmezse cevap bugünküdür.
+**Cevap eki (karar 0029 §7; 6-4a-1).** İstek isteğe bağlı `record: { "type", "id", "columns" }` alır; cevap `record` taşır: o kaydın geri almadan sonraki hali, rota 8'in biçiminde, görülmüyorsa ya da silindiyse `null`. Tekrar cevabında ve her şey atlandığında da gelir. Yalnız yazma rotalarının `now` işleviyle okunur; kişinin okuma izni olmayan sütun düşer. Alan verilmezse cevap bugünküdür.
 
 **Sıra**
 

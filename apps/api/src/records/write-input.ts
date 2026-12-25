@@ -81,15 +81,36 @@ function frameOf(body: Body, own: Readonly<Record<string, boolean>>): Validated<
   )
 }
 
+/** The record that the answer is to show, as in the answer to a write. */
+export interface ShownRecord extends Pick<Frame, 'columns'> {
+  readonly type: string
+  readonly id: string
+}
 /** Which request it is, and on whose behalf; the operation is in the address. */
-export type UndoInput = Pick<Frame, 'requestId' | 'person'>
+export interface UndoInput extends Pick<Frame, 'requestId' | 'person'> {
+  /** Null: the answer shows none. */
+  readonly record: ShownRecord | null
+}
 
-/** `{ requestId, person }` */
+/** Undefined: it is not one. */
+function shownRecordOf(raw: unknown): ShownRecord | null | undefined {
+  if (raw === undefined) return null
+  if (!isObject(raw) || !hasOnly(raw, 'type', 'id', 'columns')) return undefined
+  const [type, id, columns] = [raw['type'], parseId(raw['id']), columnsOf(raw['columns'])]
+  const isRight = typeof type === 'string' && TYPE.test(type) && id !== null
+  return isRight && columns !== undefined ? { type, id, columns } : undefined
+}
+
+/** `{ requestId, person, record?: { type, id, columns? } }` */
 export function validateUndo(body: Body): Validated<UndoInput> {
-  const frame = frameOf(body, Object.hasOwn(body, 'columns') ? { columns: false } : {})
-  if (!frame.ok) return frame
+  const record = shownRecordOf(body['record'])
+  const frame = frameOf(body, {
+    ...(Object.hasOwn(body, 'record') ? { record: record !== undefined } : {}),
+    ...(Object.hasOwn(body, 'columns') ? { columns: false } : {}),
+  })
+  if (!frame.ok || record === undefined) return frame.ok ? invalid('record') : frame
   const { requestId, person } = frame.value
-  return { ok: true, value: { requestId, person } }
+  return { ok: true, value: { requestId, person, record } }
 }
 
 /** `{ requestId, person, id, values, columns? }` */

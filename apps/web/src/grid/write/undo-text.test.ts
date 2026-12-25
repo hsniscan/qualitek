@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest'
+import { translator, type Locale } from '../../messages.ts'
+import type { CellContext } from '../cell-value.ts'
+import type { GridColumn } from '../types.ts'
+import type { CellWrites } from './cell-writes.ts'
+import type { CellSpot } from './cell-spot.ts'
+import { undoEn, undoTr } from './messages-undo.ts'
+import { UNDO_CODES, UNDO_REFUSALS, UNDO_SKIPS, type UndoCode } from './undo-codes.ts'
+import type { Notice, NoticeCell } from './undo-notice.ts'
+import { noticeText, waitingText } from './undo-text.ts'
+
+// What is said of a press on "Undo" and "Redo" (decision 0029, section 4).
+
+const WPS: GridColumn = { path: 'wps', label: { tr: 'WPS' }, name: { tr: 'WPS' }, type: 'text' }
+const context = (locale: Locale = 'tr'): CellContext => ({
+  t: translator(locale),
+  locale,
+  lists: {},
+})
+const spot: CellSpot = { field: 'wps' }
+/** Only what the sentences ask. */
+const writes = {
+  isUnsavedRow: (record: string) => record === 'draft',
+  numberIn: () => 'W22',
+  nameOf: (record: string) => (record === 'unknown' ? '' : `ISO-1 / SP-02 / ${record}`),
+  columnAt: ({ field }: CellSpot) => (field === 'wps' ? WPS : undefined),
+  shownText: (_column: GridColumn, shown: object) =>
+    'value' in shown
+      ? (shown.value as string | null)
+      : (shown as { typed: { text: string } }).typed.text,
+} as unknown as CellWrites
+
+const cell = (from: string | null, to: string | null): NoticeCell => ({
+  ...{ spot, from: { value: from }, to: { value: to } },
+})
+const NOTICE: Notice = {
+  ...{ id: 'n', way: 'undo', view: 'v', record: 'W07', done: [], stayed: null, passedOver: 0 },
+}
+const say = (
+  notice: Partial<Notice>,
+  at?: string,
+  locale?: Locale,
+): { done: string; failed: string } =>
+  noticeText(writes, context(locale), { ...NOTICE, ...notice }, { record: at })
+const why = (code: UndoCode, more: Partial<Notice> = {}, at?: string): string =>
+  say({ stayed: { code, cells: [{ spot }] }, ...more }, at).failed
+
+describe('what was done', () => {
+  it('is told with its record, its column and both values; an empty one by a word', () => {
+    expect(say({ done: [cell('WPS-03', 'WPS-01')] })).toEqual({
+      ...{ done: 'Geri alındı. W07, WPS: WPS-03 → WPS-01', failed: '' },
+    })
+    expect(say({ way: 'redo', done: [cell(null, 'WPS-03')] }).done).toBe(
+      'Yinelendi. W07, WPS: boş → WPS-03',
+    )
+  })
+
+  it('names nothing once the rights have changed, and no column that is not in the table', () => {
+    expect(say({ record: null }).done).toBe('Geri alındı.')
+    expect(say({ done: [{ spot }] }).done).toBe('Geri alındı. W07, WPS')
+    expect(say({ done: [{ spot: { field: 'secret' } }] }).done).toBe('Geri alındı. W07')
+  })
+})
+
+describe('what was not', () => {
+  it.each<readonly [UndoCode, string]>([
+    ['changed', 'Geri alınmadı. W07, WPS: siz yazdıktan sonra değişti.'],
+    ['record_deleted', 'Geri alınmadı. W07, WPS: bu kayıt silinmiş.'],
+    ['not_found', 'Geri alınmadı. W07, WPS: bu kayıt artık size açık değil.'],
+    ['key_taken', 'Geri alınmadı. W07, WPS: eski numara artık başka bir kayıtta.'],
+    ['write_unknown', 'Geri alınmadı. W07, WPS: kaydedilip kaydedilmediği bilinmiyor.'],
+    ['undo_unknown', 'W07, WPS: geri alınıp alınmadığı bilinmiyor.'],
+  ])('%s', (code, text) => {
+    expect(why(code)).toBe(text)
+  })
+
+  it('with what stands there now, and in its own words after a redo', () => {
+    const stayed = { code: 'changed', cells: [{ spot, to: { value: 'WPS-04' } }] } as const
+    expect(say({ stayed }).failed).toBe(
+      'Geri alınmadı. W07, WPS: siz yazdıktan sonra değişti, şimdi WPS-04.',
+    )
+    expect(say({ stayed, way: 'redo' }).failed).toBe(
+      'Yinelenmedi. W07, WPS: siz geri aldıktan sonra değişti, şimdi WPS-04.',
+    )
+    const empty = { code: 'changed', cells: [{ spot, to: { value: null } }] } as const
+    expect(say({ stayed: empty }).failed).toContain('şimdi boş.')
+  })
+
+  it('without a place it is a sentence all the same', () => {
+    expect(say({ record: null, stayed: { code: 'forbidden', cells: [] } }).failed).toBe(
+      'Geri alınmadı. Bunu geri alma yetkiniz yok.',
+    )
+  })
+
+  it('of a row that is not saved: here what to do, from elsewhere which one', () => {
+    expect(why('row_unsaved', { record: 'draft' }, 'draft')).toMatch(
+      /^Bu satır henüz kaydedilmedi\./,
+    )
+    expect(why('row_unsaved', { record: 'draft' }, 'W07')).toBe('W22 satırı henüz kaydedilmedi.')
+  })
+
+  it('of an opening: also what the next press is for', () => {
+    expect(why('opening')).toBe(
+      'W07 satırını açmak henüz buradan geri alınamaz. Yanlış hücrenin üstüne yazın.',
+    )
+    expect(why('opening', { next: { record: 'W05', spots: [spot] } })).toMatch(
+      /Yeniden basarsanız ondan önceki değişikliğiniz \(W05, WPS\) geri alınır\.$/,
+    )
+    // from a window, in no table yet
+    expect(why('opening', { record: 'unknown', name: 'ISO-9 / W22' })).toMatch(/^W22 satırını/)
+  })
+
+  it('and how many presses fell with it', () => {
+    expect(why('forbidden', { passedOver: 1 })).toMatch(/ Sonraki basışınız da işlenmedi\.$/)
+    expect(why('forbidden', { passedOver: 2 })).toMatch(/ Sonraki 2 basışınız da işlenmedi\.$/)
+  })
+
+  it('both, when one of two cells has stayed', () => {
+    const both = say({
+      done: [cell('A', 'B')],
+      stayed: { code: 'changed', cells: [{ spot, to: { value: 'C' } }] },
+    })
+    expect(both.done).toBe('Geri alındı. W07, WPS: A → B')
+    expect(both.failed).toMatch(/^Geri alınmadı\. W07, WPS: .* şimdi C\.$/)
+  })
+})
+
+describe('every code', () => {
+  it('that the server may send has one here', () => {
+    const known: readonly string[] = UNDO_CODES
+    for (const code of [...Object.values(UNDO_SKIPS), ...Object.values(UNDO_REFUSALS)])
+      expect(known).toContain(code)
+  })
+
+  it('has a sentence in both languages and both ways, with nothing left to fill', () => {
+    for (const locale of ['tr', 'en'] as const)
+      for (const way of ['undo', 'redo'] as const)
+        for (const code of UNDO_CODES) {
+          const { failed } = say({ way, stayed: { code, cells: [{ spot }] } }, undefined, locale)
+          expect(failed, `${code} ${way} ${locale}`).toMatch(/^[^{}]{12,}[.]$/u)
+          expect(failed).not.toMatch(/undefined|_/)
+        }
+  })
+})
+
+describe('the words', () => {
+  const places = (text: string): readonly string[] => (text.match(/\{\w+\}/g) ?? []).sort()
+  it('are there in both languages, with the same places to fill, and are those of the other pages', () => {
+    expect(Object.keys(undoEn)).toEqual(Object.keys(undoTr))
+    for (const [key, text] of Object.entries(undoTr)) {
+      const other = undoEn[key as keyof typeof undoTr]
+      expect(places(other), key).toEqual(places(text))
+      for (const one of [text, other]) {
+        expect(one).not.toMatch(/firma|company|null|requestId|\u2014/iu)
+        expect(one.trim()).toBe(one)
+      }
+    }
+  })
+
+  it('while it waits', () => {
+    expect(waitingText(context(), 'undo', false)).toBe('Geri alınıyor')
+    expect(waitingText(context(), 'redo', true)).toBe('Bağlantı yok: yineleme bekliyor')
+  })
+})

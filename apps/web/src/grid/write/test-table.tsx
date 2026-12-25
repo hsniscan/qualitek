@@ -1,7 +1,12 @@
 import { act } from 'react'
 import { afterEach } from 'vitest'
 import type { ApiError, ApiResult } from '../../api/contract.ts'
-import type { RecordChange, RecordsClient, WroteRecord } from '../../api/records-client.ts'
+import type {
+  ReadRecord,
+  RecordChange,
+  RecordsClient,
+  WroteRecord,
+} from '../../api/records-client.ts'
 import { translator } from '../../messages.ts'
 import { createRowTap } from '../../modules/row-tap.ts'
 import { fakeRows, tree, TREES } from '../../test/grid-fixtures.ts'
@@ -64,6 +69,8 @@ export const WOODS: GridView = {
 }
 const FIELDS = [...Object.values(WRITE).map(({ field }) => field), 'felled', 'birds', 'care_day']
 
+type Values = GridRow['values']
+
 export interface Sent extends RecordChange {
   readonly record: string
 }
@@ -85,6 +92,8 @@ export interface Woods {
   /** At the server so many of the first ones have left. */
   readonly removeAbove: (count: number) => void
   readonly sent: readonly Sent[]
+  /** The operations that were asked to be undone. */
+  readonly undone: readonly string[]
   readonly clock: TestClock
   /** Somebody else has changed the tree. */
   readonly byOther: (n: number, values: GridRow['values']) => void
@@ -241,11 +250,52 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
         ok: false,
         error: { code: 'validation_failed', fields: [], retryAfterSeconds: null, ...refused },
       } as ApiResult<WroteRecord>)
-    const record_ = change(n, applied(asked.changes, at(n).values))
+    const before = at(n).values
+    const record_ = change(n, applied(asked.changes, before))
     return Promise.resolve({
       ok: true,
-      data: { operationId: 'op', record: record_, warnings: [] },
+      data: { operationId: operationOf(n, before), record: record_, warnings: [] },
     } as unknown as ApiResult<WroteRecord>)
+  }
+  /** What was changed, for it to be undone: the values of the tree before and after. */
+  const operations = new Map<string, { n: number; before: Values; after: Values }>()
+  const operationOf = (n: number, before: Values): string => {
+    const id = `op-${String(operations.size + 1)}`
+    operations.set(id, { n, before, after: at(n).values })
+    return id
+  }
+  const undone: string[] = []
+  const revertOperation: RecordsClient['revertOperation'] = (_project, operation, asked) => {
+    undone.push(operation)
+    const { answer } = woods
+    if (answer === 'hold' || isEndless()) return new Promise(() => undefined)
+    if (answer !== null) return Promise.resolve(failed(answer) as ApiResult<never>)
+    const one = operations.get(operation)
+    if (one === undefined) return Promise.resolve(failed({ code: 'not_found' }) as ApiResult<never>)
+    const { n, before, after } = one
+    const { values: now } = at(n)
+    const changed = Object.keys(after).filter(
+      (name) => JSON.stringify(after[name]) !== JSON.stringify(before[name]),
+    )
+    const going = changed.filter(
+      (name) => JSON.stringify(now[name]) === JSON.stringify(after[name]),
+    )
+    const old = Object.fromEntries(going.map((name) => [name, before[name] ?? null]))
+    if (going.length > 0) change(n, old)
+    const fields = changed.filter((name) => !going.includes(name)).map((path) => ({ path }))
+    const { id } = at(n)
+    return Promise.resolve({
+      ok: true,
+      data: {
+        operationId: going.length === 0 ? null : operationOf(n, now),
+        reverted: going.length === 0 ? 0 : 1,
+        skipped:
+          fields.length === 0
+            ? []
+            : [{ type: 'tree', id, key: null, code: 'changed', whole: false, fields }],
+        record: (asked.record === undefined ? null : at(n)) as unknown as ReadRecord,
+      },
+    })
   }
   const clock = createClock()
   const page = Object.assign(new EventTarget(), {
@@ -253,7 +303,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   })
   const stores = createWriteStores({
     ...{ clock, person: 'person-1', page: page as never, channel: undefined },
-    client: { updateRecord, createRecord, ...names },
+    client: { ...names, updateRecord, createRecord, revertOperation },
     tab: { ...(options.tab ?? { storage: createStorage(), locks: createLocks() }), newId },
   })
   const { columns, lists } = view
@@ -284,7 +334,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   })
   let source = { ...rows, writes: tap }
   const woods: Woods = {
-    ...{ writes, stores, sent, clock, opened, numberOf },
+    ...{ writes, stores, sent, undone, clock, opened, numberOf },
     insertAbove: (n) => {
       const before = order
       order = (row) => (row === 0 ? n : before(row - 1))

@@ -82,6 +82,7 @@ export function trialWrites(
   const stores = writeKit.writeStoresOf(
     {
       createRecord: () => Promise.reject(new Error('not here')),
+      revertOperation: () => Promise.reject(new Error('not here')),
       updateRecord: async (_project, _type, id, { version, changes }) => {
         await wait(TAKES_MS)
         const text = JSON.stringify(changes)

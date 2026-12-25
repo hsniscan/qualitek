@@ -21,6 +21,8 @@ import {
   type ReadRow,
 } from './pending.ts'
 import type { RefusalCode } from './refusal-text.ts'
+import { forgottenSteps, NO_STEPS, savedStep, withLefts, type Steps } from './steps.ts'
+import { forgottenNotice, type Notice } from './undo-notice.ts'
 import { pauseAfter } from './schedule.ts'
 
 // All that the store of the writes knows, and what an answer changes in it (decision 0024, section 4).
@@ -36,7 +38,7 @@ export interface WriteView {
   readonly spots: readonly CellSpot[]
 }
 
-/** What undoing it needs (6-4): one operation for each write. */
+/** An operation of this person: a write, or the undoing of one. What a list was asked before may not have it. */
 export interface SavedWrite {
   readonly operation: string
   readonly record: string
@@ -74,6 +76,10 @@ export interface WriteState {
   /** Records that this person sees no more, by their own write. */
   readonly closed: ReadonlySet<string>
   readonly saved: readonly SavedWrite[]
+  /** What can be undone and done again (steps.ts). */
+  readonly steps: Steps
+  /** What became of the last press on one of the two. */
+  readonly notice: Notice | null
   readonly opened: readonly OpenedRow[]
   /** The record of the cell the person is in: a new row is opened once they have left it. */
   readonly standing: string | null
@@ -97,6 +103,7 @@ export const NOTHING: WriteState = {
   ...{ queue: [], rows: new Map(), views: new Map(), meanwhile: new Map(), warnings: new Map() },
   ...{ closed: new Set(), saved: [], savedAt: null, halted: null, silent: 0, restUntil: 0 },
   ...{ forgottenAt: 0, nameless: new Set(), opened: [], standing: null },
+  ...{ steps: NO_STEPS, notice: null },
 }
 
 const KEPT_SAVED = 1000
@@ -124,7 +131,11 @@ export function read(
   const ofRecord = state.queue.filter(({ record }) => record === row.id)
   if (rows === state.rows || (ofRecord.length === 0 && mine === undefined))
     return { ...state, rows }
-  const spots = mine ?? ofRecord.flatMap(({ cells }) => cells.map(({ spot }) => spot))
+  const spots =
+    mine ??
+    ofRecord.flatMap(({ cells, revert }) =>
+      [...cells, ...(revert?.brings ?? [])].map(({ spot }) => spot),
+    )
   const news = meanwhile(before, row, state.meanwhile.get(row.id), spots)
   return {
     ...{ ...state, rows },
@@ -136,7 +147,7 @@ export function read(
 export const forgotten = (state: WriteState, turn: number): WriteState => ({
   ...{ ...state, queue: state.queue.map(withoutNames), forgottenAt: turn },
   ...{ rows: new Map(), meanwhile: new Map(), warnings: new Map(), nameless: new Set() },
-  opened: [],
+  ...{ opened: [], steps: forgottenSteps(state.steps), notice: forgottenNotice(state.notice) },
 })
 
 /** Nothing waits for a time any more. */
@@ -203,10 +214,13 @@ function wrote(
     warnings: isOld ? state.warnings : withEntry(state.warnings, one.record, warnings),
     opened: [...state.opened, ...(isOld ? [] : opened)].slice(-KEPT_SAVED),
     saved: operationId === null ? state.saved : [...state.saved, done].slice(-KEPT_SAVED),
+    steps: withLefts(savedStep(state.steps, one, operationId), one, (behind) =>
+      confirmed(behind, one, row),
+    ),
   }
 }
 
-function again(state: WriteState, one: Pending, isFault: boolean, now: number): WriteState {
+export function again(state: WriteState, one: Pending, isFault: boolean, now: number): WriteState {
   if (isFault && one.faults + 1 >= MOST_FAULTS) {
     const queue = listed(state.queue, one, { code: 'server_error' }, { isUnsure: true })
     return { ...heard(state), queue }
@@ -263,7 +277,8 @@ export function answered(
     case 'refused': {
       const queue = listed(state.queue, one, fate.trouble)
       const isOld = turn < state.forgottenAt
-      return { ...heard(state), queue: isOld ? queue.map(withoutNames) : queue }
+      const steps = withLefts(state.steps, one, (behind) => listed(behind, one, fate.trouble))
+      return { ...heard(state), steps, queue: isOld ? queue.map(withoutNames) : queue }
     }
   }
 }

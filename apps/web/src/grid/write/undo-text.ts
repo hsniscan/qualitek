@@ -1,0 +1,164 @@
+import type { CellContext } from '../cell-value.ts'
+import { columnName, type CellWrites } from './cell-writes.ts'
+import { cellsText } from './messages-cells.ts'
+import { undoText, type UndoMessageKey } from './messages-undo.ts'
+import type { Way } from './steps.ts'
+import type { UndoCode } from './undo-codes.ts'
+import type { Notice, NoticeCell, Shown } from './undo-notice.ts'
+
+// From what became of a press to its sentence (decision 0029, sections 2 to 4). A code without one does not compile.
+// Where the rights have changed since, neither the record nor a value is there to be named.
+
+type OfWay = readonly [undo: UndoMessageKey, redo: UndoMessageKey]
+const both = (key: UndoMessageKey): OfWay => [key, key]
+/** What stands behind the place, "W07, WPS: ...". */
+const REASONS: Readonly<Record<Exclude<UndoCode, Whole>, OfWay>> = {
+  changed: ['changed', 'changed_redo'],
+  linked: both('linked'),
+  record_deleted: both('record_deleted'),
+  not_found: both('not_found'),
+  key_taken: ['key_taken', 'key_taken_redo'],
+  target_deleted: ['target_deleted', 'target_deleted_redo'],
+  does_not_fit: ['does_not_fit', 'does_not_fit_redo'],
+  too_many_dependents: both('too_many_dependents'),
+  type_not_ready: both('type_not_ready'),
+  time_zone_unknown: both('time_zone_unknown'),
+  forbidden: ['forbidden', 'forbidden_redo'],
+  already_reverted: ['already_reverted', 'already_reverted_redo'],
+  not_revertible: ['not_revertible', 'not_revertible_redo'],
+  program_error: both('program_error'),
+  write_unknown: both('write_unknown'),
+  no_longer: ['no_longer', 'no_longer_redo'],
+}
+/** With a sentence of their own. */
+type Whole = 'undo_unknown' | 'row_unsaved' | 'opening' | 'opening_unsure' | 'box_open' | 'none'
+
+export interface NoticeText {
+  /** What was done. */
+  readonly done: string
+  /** What was not, and why. */
+  readonly failed: string
+}
+export interface NoticeAt {
+  /** The record of the cell they stand on. */
+  readonly record: string | undefined
+}
+
+export function noticeText(
+  writes: CellWrites,
+  context: CellContext,
+  notice: Notice,
+  at: NoticeAt,
+): NoticeText {
+  const { locale } = context
+  const { way, stayed, passedOver } = notice
+  const say = (
+    key: UndoMessageKey,
+    params: Readonly<Record<string, string | number>> = {},
+  ): string => undoText(locale, key, params)
+  const of = ([undo, redo]: OfWay): UndoMessageKey => (way === 'undo' ? undo : redo)
+
+  const valueOf = (cell: NoticeCell, shown: Shown | undefined): string | null => {
+    const column = writes.columnAt(cell.spot)
+    if (shown === undefined || column === undefined) return null
+    return writes.shownText(column, shown) ?? cellsText(locale, 'empty')
+  }
+  const changeText = (cell: NoticeCell): string => {
+    const column = writes.columnAt(cell.spot)
+    if (column === undefined) return ''
+    const [name, from, to] = [
+      columnName(column, context),
+      valueOf(cell, cell.from),
+      valueOf(cell, cell.to),
+    ]
+    return from === null || to === null ? name : say('column_change', { column: name, from, to })
+  }
+  const nameOf = (cell: NoticeCell): string => {
+    const column = writes.columnAt(cell.spot)
+    return column === undefined ? '' : columnName(column, context)
+  }
+  const row = notice.record === null ? '' : numberOf(writes, notice.record, notice.name)
+  const listOf = (texts: readonly string[]): string =>
+    texts.filter((text) => text !== '').join(context.t('list_separator'))
+
+  const placed = listOf([row, ...notice.done.map(changeText)])
+  const isDone = stayed === null || notice.done.length > 0
+  const done = !isDone
+    ? ''
+    : [say(of(['undone', 'redone'])), ...(placed === '' ? [] : [placed])].join(' ')
+
+  /** "W07, WPS: ..."; without a place it begins like any sentence. */
+  const placedAt = (text: string, cells: readonly NoticeCell[]): string => {
+    const place = listOf([row, ...cells.map(nameOf)])
+    return place === '' ? capital(text, locale) : say('with_reason', { place, reason: text })
+  }
+  const reasonOf = (code: Exclude<UndoCode, Whole>, cells: readonly NoticeCell[]): string => {
+    const reason = say(code === 'changed' ? changedKey(cells) : of(REASONS[code]), {
+      value: valueOf(cells[0] ?? NO_CELL, cells[0]?.to) ?? '',
+    })
+    return [say(of(['not_undone', 'not_redone'])), placedAt(reason, cells)].join(' ')
+  }
+  /** Of one cell also what stands there now, when it is told. */
+  const changedKey = (cells: readonly NoticeCell[]): UndoMessageKey => {
+    const [cell, ...others] = cells
+    const column = cell === undefined ? undefined : writes.columnAt(cell.spot)
+    if (others.length > 0 || cell?.to === undefined || column === undefined)
+      return of(REASONS.changed)
+    return writes.shownText(column, cell.to) === null
+      ? of(['changed_empty', 'changed_empty_redo'])
+      : of(['changed_now', 'changed_now_redo'])
+  }
+  const wholeText = (code: Whole): string => {
+    switch (code) {
+      case 'undo_unknown':
+        return placedAt(say(of(['undo_unknown', 'redo_unknown'])), stayed?.cells ?? [])
+      case 'row_unsaved':
+        if (notice.record !== null && notice.record === at.record) return say('row_unsaved_here')
+        return row === '' ? say('row_unsaved_unnamed') : say('row_unsaved', { row })
+      case 'opening': {
+        const { next } = notice
+        const place =
+          next === undefined
+            ? ''
+            : listOf([numberOf(writes, next.record), ...next.spots.map((spot) => nameOf({ spot }))])
+        return [
+          row === '' ? say('opening_unnamed') : say('opening', { row }),
+          ...(place === '' ? [] : [say('opening_next', { place })]),
+        ].join(' ')
+      }
+      case 'opening_unsure':
+        return say('opening_unsure')
+      case 'box_open':
+        return say('box_open')
+      case 'none':
+        return say(of(['none', 'none_redo']))
+    }
+  }
+  const failed =
+    stayed === null
+      ? ''
+      : isWhole(stayed.code)
+        ? wholeText(stayed.code)
+        : reasonOf(stayed.code, stayed.cells)
+  const passed =
+    passedOver === 0
+      ? []
+      : [say(passedOver === 1 ? 'passed_one' : 'passed_over', { n: passedOver })]
+  return { done, failed: [...(failed === '' ? [] : [failed]), ...passed].join(' ') }
+}
+
+const NO_CELL: NoticeCell = { spot: { field: '' } }
+const isWhole = (code: UndoCode): code is Whole => !Object.hasOwn(REASONS, code)
+const capital = (text: string, locale: string): string =>
+  `${text.slice(0, 1).toLocaleUpperCase(locale)}${text.slice(1)}`
+
+/** "W07" of "ISO-1001 / SP-02 / W07": where it stands the marked cell shows. */
+function numberOf(writes: CellWrites, record: string, name?: string): string {
+  const typed = writes.isUnsavedRow(record) ? writes.numberIn(record) : writes.nameOf(record)
+  return (typed === '' ? (name ?? '') : typed).split(' / ').at(-1) ?? ''
+}
+
+export const waitingText = ({ locale }: CellContext, way: Way, isOffline: boolean): string => {
+  if (isOffline) return undoText(locale, way === 'undo' ? 'undo_waits' : 'redo_waits')
+  return undoText(locale, way === 'undo' ? 'undoing' : 'redoing')
+}

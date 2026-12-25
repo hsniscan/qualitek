@@ -93,5 +93,8 @@ export const MenuIcon = (): ReactElement => <Icon path="M4 7h16M4 12h16M4 17h16"
 
 export const CloseIcon = (): ReactElement => <Icon path="M6 6l12 12M18 6L6 18" />
 
+/** Done again. */
+export const RedoIcon = (): ReactElement => <Icon path="M15 5l5 5-5 5M20 10H9a5 5 0 0 0 0 10h2" />
+
 /** Out of the door: signing out. */
 export const SignOutIcon = (): ReactElement => <Icon path="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" />

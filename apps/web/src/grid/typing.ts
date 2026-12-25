@@ -1,4 +1,5 @@
 import { letterOf, type Pressed } from './keys.ts'
+import type { Way } from './write/steps.ts'
 
 // What is typed before its cell can be opened: its row, or what writing takes, may still be on the way
 // (decision 0024, section 1). They are kept in their order, also those that lead on to the next cell, and done
@@ -26,12 +27,22 @@ const HELD = /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|ScrollLock|Dead
 export type Stroke =
   { readonly letter: string } | { readonly way: EditWay } | 'backspace' | 'escape' | 'other'
 
+/** Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z; on a Mac with the other key. Null: neither. */
+export function wayOf({ key, shiftKey, ctrlKey, altKey, metaKey }: Pressed): Way | null {
+  if (altKey || ctrlKey === metaKey) return null
+  const letter = key.toLowerCase()
+  if (letter === 'z') return shiftKey ? 'redo' : 'undo'
+  return letter === 'y' && !shiftKey ? 'redo' : null
+}
+
 /** Null: only held. */
 export function strokeOf(pressed: Pressed, isThird: boolean): Stroke | null {
   const { key, shiftKey, ctrlKey, altKey, metaKey } = pressed
   if (HELD.test(key)) return null
   const letter = letterOf(pressed, isThird)
   if (letter !== null) return { letter }
+  // What is undone is what was typed last, and that waits here.
+  if (wayOf(pressed) === 'undo') return 'escape'
   if (ctrlKey || altKey || metaKey) return 'other'
   if (key === 'Enter') return { way: shiftKey ? 'above' : 'below' }
   if (key === 'Tab') return { way: shiftKey ? 'before' : 'next' }

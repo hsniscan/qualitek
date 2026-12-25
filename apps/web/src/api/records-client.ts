@@ -380,8 +380,19 @@ const revertedSchema = z.object({
   ),
   /** The request was sent before; what stayed as it was is no longer known. */
   replayed: z.optional(z.literal(true)),
+  /** The one that was asked for, as it is now; null: this person does not see it, or it is in the bin. */
+  record: z.optional(z.nullable(recordSchema)),
 })
 export type RevertedOperation = z.infer<typeof revertedSchema>
+
+export interface Reversal extends Pick<WriteFrame, 'requestId' | 'person'> {
+  /** The record that the answer is to show, with the columns of a view. */
+  readonly record?: {
+    readonly type: string
+    readonly id: string
+    readonly columns: readonly string[]
+  }
+}
 
 export interface RecordsClient {
   /** not_found: this person does not see it, or there is none. */
@@ -434,7 +445,7 @@ export interface RecordsClient {
   revertOperation(
     projectId: string,
     operationId: string,
-    asked: Pick<WriteFrame, 'requestId' | 'person'>,
+    asked: Reversal,
   ): Promise<ApiResult<RevertedOperation>>
   /** One operation; what is wrong with one of them does not stop the others. */
   writeRecords(

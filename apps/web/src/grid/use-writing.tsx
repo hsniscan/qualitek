@@ -15,6 +15,7 @@ import type { RowStore } from './row-store.ts'
 import { labelText } from '../ui/show.ts'
 import type { GridColumn } from './types.ts'
 import { NOTHING_TYPED } from './typing.ts'
+import type { Way } from './write/steps.ts'
 import {
   typedInto,
   type Early,
@@ -39,6 +40,7 @@ export interface WritingOptions {
   readonly onRequest: (request: ColumnRequest) => void
   /** Finds a record by its number; null: this table has no search. */
   readonly onFind: ((key: string) => void) | null
+  readonly onStep: (way: Way) => void
   /** As in GridPanelProps. */
   readonly looseRef: RefObject<TypedEarly | null> | undefined
 }
@@ -146,6 +148,9 @@ export function useWriting(options: WritingOptions): WritingAround {
     onRequest({ path, isLater: true })
   }
   const { WriteStatus, ProblemList } = writes
+  const mark = writes.marked()
+  const canGo =
+    mark !== null && (seen.placeOf(mark.record) !== null || (onFind !== null && mark.key !== ''))
   return {
     ...{ onHint, onEarly },
     list: isListOpen ? (
@@ -164,6 +169,9 @@ export function useWriting(options: WritingOptions): WritingAround {
           hint={hint !== null && hint.move === active?.move ? hint.hint : null}
           onList={setIsListOpen}
           onOutdated={store.renew}
+          onStep={options.onStep}
+          onGoTo={canGo ? onGoTo : null}
+          isMarkAside={now?.isMarkAside === true}
         />
       </>
     ),

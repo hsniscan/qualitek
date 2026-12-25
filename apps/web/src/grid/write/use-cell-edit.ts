@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react'
-import type { EditWay, Typing } from '../typing.ts'
+import { wayOf, type EditWay, type Typing } from '../typing.ts'
 import type { CellEditorProps, EditStart } from '../writing.ts'
 import type { ChosenName } from './cell-names.ts'
 import { cellWrites, type Draft } from './cell-writes.ts'
@@ -114,6 +114,14 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
   const first = useRef(begin)
   useLayoutEffect(() => first.current(), [])
 
+  // Closed from elsewhere: nothing is written, and what could not be saved in the cell before stays in the list.
+  useLayoutEffect(() => {
+    writes.onShut(start, () => {
+      isDone.current = true
+      onEnd(null)
+    })
+  })
+
   const onKeyDown = (event: KeyboardEvent<Box>): void => {
     const { key, shiftKey, altKey, ctrlKey, metaKey } = event
     // To a column: the table opens the box for its name, and the cell is left like any other.
@@ -125,6 +133,14 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
       end(way)
     }
     const isPlain = !altKey && !ctrlKey && !metaKey
+    // What was typed into the box the browser undoes itself, also when no letter of it is left. Untouched it is only
+    // where the last Enter led to: it is closed, and what was written before is undone.
+    const undoes = isTouched ? null : wayOf(event)
+    if (undoes !== null) {
+      event.preventDefault()
+      if (!event.repeat) writes.step(undoes)
+      return
+    }
     if (key === 'Enter' && isPlain) go(shiftKey ? 'above' : 'below')
     else if (key === 'Enter') event.preventDefault()
     else if (key === 'Tab' && isPlain) go(shiftKey ? 'before' : 'next')

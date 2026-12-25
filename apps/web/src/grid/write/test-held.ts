@@ -1,5 +1,10 @@
 import type { ApiResult } from '../../api/contract.ts'
-import type { RecordChange, WroteRecord } from '../../api/records-client.ts'
+import type {
+  RecordChange,
+  Reversal,
+  RevertedOperation,
+  WroteRecord,
+} from '../../api/records-client.ts'
 import {
   createServer,
   failure,
@@ -29,7 +34,17 @@ export interface Call extends RecordChange {
   readonly reach: () => Promise<Answer>
 }
 
+/** Something is to be undone. */
+export interface UndoCall extends Reversal {
+  readonly operation: string
+  readonly answer: (result?: ApiResult<RevertedOperation>) => Promise<void>
+  /** The server does it, and nobody is told. */
+  readonly reach: () => Promise<ApiResult<RevertedOperation>>
+}
+
 export interface Held extends Rig {
+  readonly undos: readonly UndoCall[]
+  readonly lastUndo: () => UndoCall
   readonly store: WriteStore
   readonly calls: readonly Call[]
   /** In the first table, or in another one. */
@@ -59,9 +74,20 @@ export async function held(fields: Parameters<Server['byOther']>[1] = {}): Promi
       })
   const update = hold((id, asked) => server.update('', '', id, asked))
   const create = hold((_id, asked) => server.create('', '', asked as never))
+  const undos: UndoCall[] = []
   const all = rig({
     server,
     client: {
+      revertOperation: (_project, operation, asked) =>
+        new Promise((resolve) => {
+          const send = (): Promise<ApiResult<RevertedOperation>> =>
+            server.revert('', operation, asked)
+          const answer: UndoCall['answer'] = async (result) => {
+            resolve(result ?? (await send()))
+            await settled()
+          }
+          undos.push({ ...asked, operation, answer, reach: send })
+        }),
       updateRecord: (_project, _type, id, asked) => update(id, asked),
       createRecord: (_project, _type, asked) => create(asked.id, asked as never),
     },
@@ -85,9 +111,14 @@ export async function held(fields: Parameters<Server['byOther']>[1] = {}): Promi
     if (call === undefined) throw new Error('nothing was sent')
     return call
   }
+  const lastUndo = (): UndoCall => {
+    const call = undos.at(-1)
+    if (call === undefined) throw new Error('nothing was asked to be undone')
+    return call
+  }
   const state = (record: string, spot: SpotName): string | undefined =>
     store.seen().cellAt(record, SPOTS[spot])?.state
-  return { ...all, store, calls, at, write, refresh, last, state }
+  return { ...all, store, calls, undos, lastUndo, at, write, refresh, last, state }
 }
 export const stored = (server: Server, id: string, spot: SpotName): string | null | undefined =>
   server.records.get(id)?.fields[spot]
