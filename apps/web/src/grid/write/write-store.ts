@@ -11,6 +11,7 @@ import {
   withoutUnbegun,
 } from './drafts.ts'
 import { fateOf } from './fate.ts'
+import { withEmptied } from './goes-with.ts'
 import { NOTHING_KEPT, type Keeper, type Kept } from './keeper.ts'
 import { resolvedNames, sharedNames, unanswered } from './lookup-state.ts'
 import {
@@ -37,10 +38,12 @@ import {
   isTold,
   opened,
   opening,
+  plainIn,
   put,
   typedInto,
   withoutBox,
   withoutOpen,
+  type CarriedText,
   type NewRow,
   type Pending,
   type Queue,
@@ -121,7 +124,7 @@ export interface WriteStore {
   /** A row under the table that is to be filled in: it is opened once the person has left it. */
   readonly begin: (
     at: Pick<CellAt, 'view' | 'record'>,
-    row: Omit<NewRow, 'waits'> & { readonly waits: readonly NewRow['waits'][number]['cell'][] },
+    row: Omit<NewRow, 'waits'> & { readonly waits: readonly CarriedText[] },
   ) => void
   /** The record of the cell they are in; null: they are in none. */
   readonly stand: (record: string | null) => void
@@ -351,10 +354,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     return (last) => unanswered(last, question, fate, clock.now())
   }
 
-  /** Of a cell with several links the request says which come and which go: those that are not seen stay. */
+  /** Also of what goes with it. Of a cell with several links the request says which come and which go: those that are not seen stay. */
   function withEdits(one: Pending, row: ReadRow | null): Pending['cells'] {
     if (one.kind === 'create') return toBeSent(state.queue, one)
-    return one.cells.map((cell) => {
+    const all = withEmptied(one, (spot) => (row === null ? '' : plainIn(row, spot)))
+    return all.map((cell) => {
       const { spot, value, links = [] } = cell
       if (spot.many !== true || spot.link !== true || value === undefined) return cell
       const isKnown = row !== null && isTold(row, [cell])
@@ -528,7 +532,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }),
     begin: untilEnd(({ view, record }, { cells, waits, info }) => {
       state = { ...withView(view), standing: record }
-      const own = waits.map((cell) => ({ id: newId(), cell }))
+      const own = waits.map((one) => ({ ...one, id: newId() }))
       const row = { cells, waits: own, info }
       // They are in this one from now on: the one before may be opened.
       typed(leftFor(begun(state.queue, { record, view: view.id }, row, fresh()), record))

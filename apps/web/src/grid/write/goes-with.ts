@@ -1,0 +1,100 @@
+import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
+import { isDraft, isSuspended } from './drafts.ts'
+import { has, isAt, type Pending, type PendingCell, type Queue } from './pending.ts'
+
+// A row that is on its way has already been sent with what came along from the row before. When something else is
+// typed then into the cell which that came along with (the drawing), it must not stay with the new one (decision 0024,
+// section 5): the write of the cell names those that go with it (`empties`). They are blank on the screen from then
+// on, and are emptied in the same request. Plain data and functions.
+
+const isTypedInto = (one: Pending, record: string, key: string): boolean =>
+  one.kind === 'update' && one.phase !== 'box' && has(one, record, key)
+const isWaiting = ({ kind, phase, request }: Pending): boolean =>
+  kind === 'update' && phase !== 'box' && request === null
+
+const withEmpties = (one: Pending, empties: readonly CellSpot[]): Pending =>
+  one.empties === undefined && empties.length === 0 ? one : { ...one, empties }
+const without = (spots: readonly CellSpot[] = [], key: string): readonly CellSpot[] =>
+  spots.filter((spot) => spotKey(spot) !== key)
+
+/** A value is typed into the cell: it is the person's own now, and stays whatever becomes of the drawing. */
+const asOwn = (queue: Queue, record: string, key: string): Queue =>
+  queue.map((one) => {
+    if (one.record !== record) return one
+    if (isWaiting(one) && one.empties !== undefined)
+      return withEmpties(one, without(one.empties, key))
+    // The request is not changed by that: it has the value, not whose it is.
+    if (!isDraft(one) || one.request === null || !has(one, record, key)) return one
+    return { ...one, cells: one.cells.map((cell) => (isAt(cell, key) ? owned(cell) : cell)) }
+  })
+const owned = ({ spot, text, bases, value, shown, look }: PendingCell): PendingCell => ({
+  ...{ spot, text, bases },
+  ...(value === undefined ? {} : { value }),
+  ...(shown === undefined ? {} : { shown }),
+  ...(look === undefined ? {} : { look }),
+})
+
+/** What goes with the cell in a row that is on its way. */
+function goingWith(queue: Queue, record: string, key: string): readonly CellSpot[] | null {
+  const going = queue.find((one) => isDraft(one) && one.request !== null && one.record === record)
+  if (going === undefined) return null
+  return going.cells
+    .filter((cell) => cell.on === key && plainOf(cell.value) !== '')
+    .filter((cell) => isSuspended(queue, going, cell))
+    .map(({ spot }) => spot)
+}
+
+/** `queue`: after something was typed into the cell; `before`: until then. `isKnown`: it could be read. */
+export function withWhatGoes(
+  before: Queue,
+  queue: Queue,
+  { record, spot }: { readonly record: string; readonly spot: CellSpot },
+  isKnown: boolean,
+): Queue {
+  const key = spotKey(spot)
+  const all = isKnown ? asOwn(queue, record, key) : queue
+  const last = all.findLast((one) => isWaiting(one) && isTypedInto(one, record, key))
+  if (last === undefined) return all
+  // The row may be a record by now, and what was typed before this has not been saved.
+  const kept = before.findLast((one) => isWaiting(one) && isTypedInto(one, record, key))?.empties
+  const empties = goingWith(all, record, key) ?? kept ?? []
+  return all.map((one) => (one === last ? withEmpties(one, empties) : one))
+}
+
+/** What the write is sent with. `standing`: what is in the cell now, as far as anybody knows. */
+export function withEmptied(one: Pending, standing: (spot: CellSpot) => string): Pending['cells'] {
+  const isOther = one.cells.some(({ bases, value }) =>
+    bases.some((base) => base !== plainOf(value)),
+  )
+  if (one.empties === undefined || !isOther) return one.cells
+  return [
+    ...one.cells,
+    ...one.empties
+      .filter((spot) => !has(one, one.record, spotKey(spot)))
+      .map((spot) => ({ spot, text: '', value: null, bases: [standing(spot)] })),
+  ]
+}
+/** It was not written: it is what was typed again, and what goes with that still; not what the person has typed since. */
+export function unwritten(queue: Queue, one: Pending): Pending {
+  if (one.empties === undefined) return one
+  const keys = new Set(one.empties.map(spotKey))
+  const cells = one.cells.filter(({ spot }) => !keys.has(spotKey(spot)))
+  const isTypedSince = (spot: CellSpot): boolean =>
+    queue.some(
+      (other) =>
+        other !== one && other.phase !== 'listed' && isTypedInto(other, one.record, spotKey(spot)),
+    )
+  return {
+    ...withEmpties(
+      one,
+      one.empties.filter((spot) => !isTypedSince(spot)),
+    ),
+    cells,
+  }
+}
+
+/** The write with which the cell will be emptied: nothing stands in it for whoever looks. */
+export const emptiedBy = (queue: Queue, record: string, key: string): Pending | undefined =>
+  queue.findLast(
+    (one) => one.record === record && one.empties?.some((spot) => spotKey(spot) === key) === true,
+  )

@@ -9,7 +9,9 @@ import { createLocks, createStorage } from './test-writes.ts'
 // Somebody fills in rows under a list (decision 0024, section 5): opens them, types into any of them, changes the
 // drawing, goes on with Enter and Tab, throws one away, while the list grows and becomes another one, the connection
 // goes, numbers are taken and the page is loaded again. These hold whatever happens:
-// - what is saved of a row is what stood in it on the screen, cell by cell, and it is saved once;
+// - what is saved of a row is what stood in it on the screen when the person last did something in it, cell by cell,
+//   and it is saved once: no answer takes a value away that came along, or brings one back;
+// - no row is opened while something wrong stands in it that came along;
 // - what is done in one row changes nothing in another one;
 // - nothing is saved with the parcel or the height of another plot;
 // - a row in which something was typed is saved, or it is still there and said not to be.
@@ -91,6 +93,8 @@ class Planter {
   readonly #typed = new Set<string>()
   /** The row with the box in which something was typed. */
   #typing: string | null = null
+  /** As the row was on the screen when they last did something in it. */
+  readonly #meant = new Map<string, Row>()
   readonly #dropped = new Set<string>()
   readonly #requests = new Map<string, string>()
   #before: Screen = new Map()
@@ -132,12 +136,27 @@ class Planter {
       ...{ view: VIEW, total: this.#total, tab: this.#tab, kept: this.#kept },
       beforeNames: () => this.#wait(),
       beforeNew: () => this.#wait(),
-      refusesNew: (values, id) => this.#refusal(values, id),
+      refusesNew: (values, id) => this.#misfit(values) ?? this.#refusal(values, id),
+      refuses: (changes, before) => this.#misfit(changes as Opened['values'], before),
     })
     // All of it is drawn.
     resizeGrid({ height: 6_000, width: 4_000 })
     await settle()
     this.#before = this.#screen()
+  }
+  /** A parcel is of its plot, whoever has typed it. */
+  #misfit(changes: Opened['values'], before: Opened['values'] = {}): object | undefined {
+    const [plot, ground] = ['plot', 'plot_of'].map((field) => {
+      const value = (Object.hasOwn(changes, field) ? changes : before)[field] as {
+        readonly id?: string
+        readonly items?: readonly { readonly id: string }[]
+      } | null
+      return value?.id ?? value?.items?.[0]?.id
+    })
+    const of = LISTS['plot']?.find(({ id }) => id === plot)?.of
+    if (of === undefined || of === ground) return undefined
+    const fields = ['plot', 'plot_of'].map((path) => ({ path, code: 'link_mismatch' }))
+    return { code: 'validation_failed', recordRefusal: { fields } }
   }
   #refusal(values: Opened['values'], id: string): { code: 'key_taken' } | undefined {
     const numberOf = (one: Opened['values']): string =>
@@ -162,6 +181,10 @@ class Planter {
     const ids = known
       .filter(({ openedAt }) => openedAt === null || last.includes(openedAt))
       .map(({ record }) => record)
+    /** Also of a wrong one, which is drawn as such. */
+    const isCarriedIn = (record: string | undefined, name: Name): boolean =>
+      record !== undefined &&
+      this.#woods.writes.seen().cellAt(record, { field: FIELDS[name] })?.isCarried === true
     return new Map(
       drawn.map((row, i): [string, Row] => {
         const cells = NAMES.map((name) => {
@@ -174,7 +197,7 @@ class Planter {
             name,
             {
               ...{ text, isRefused, isOpen: open != null },
-              isCarried: cell?.classList.contains('is-carried') === true,
+              isCarried: isCarriedIn(ids[i], name),
             },
           ] as const
         })
@@ -197,6 +220,8 @@ class Planter {
   /** `row`: in which something was done, if anything was. */
   #look(row: string | null = null): void {
     const now = this.#screen()
+    const done = row === null ? undefined : now.get(row)
+    if (row !== null && done !== undefined) this.#meant.set(row, done)
     const { opened, sent } = this.#woods
     for (const { id, requestId, values } of opened.slice(this.#openings)) {
       const body = JSON.stringify([id, values])
@@ -241,15 +266,29 @@ class Planter {
       (one) => one.id === (values['plot'] as { id?: string } | undefined)?.id,
     )
     const ground = (values['plot_of'] as { id?: string } | undefined)?.id
-    if (plot !== undefined && plot.of !== ground)
+    const isTheirs = this.#meant.get(id)?.['Parsel'].isCarried !== true
+    if (plot !== undefined && plot.of !== ground && !isTheirs)
       this.#fail(`${id} was opened with the parcel of another plot: ${JSON.stringify(values)}`)
     // A page that was left has shown it last.
     if (!this.#before.has(id) && !now.has(id)) return
-    for (const name of NAMES)
+    const meant = this.#meant.get(id)
+    for (const name of NAMES) {
       if (!this.#stood(id, name, values[FIELDS[name]], now))
         this.#fail(`${id} was opened with ${JSON.stringify(values)}: ${name} is another one`)
+      const cell = meant?.[name]
+      if (cell === undefined || cell.text === UNNAMED) continue
+      if (cell.isCarried && cell.isRefused) this.#fail(`${id} was opened with a wrong ${name}`)
+      const sentText = textOf(name, values[FIELDS[name]])
+      // A number that was taken is so no more once another part of it is.
+      if (cell.isRefused && cell.text === sentText) continue
+      const said = cell.isRefused ? '' : cell.text
+      if (said !== sentText)
+        this.#fail(
+          `${id} was meant with ${name} ${said}, and opened with ${JSON.stringify(values)}`,
+        )
+    }
   }
-  /** What was carried along may turn out not to be there, and then it is not. */
+  /** Nothing in a row becomes another value by itself, comes back or goes. */
   #checkOthers(row: string | null, now: Screen): void {
     for (const [id, was] of this.#before) {
       if (id === row) continue
@@ -260,15 +299,9 @@ class Planter {
         continue
       }
       for (const name of NAMES) {
-        const isSame =
-          was[name].text === is[name].text ||
-          [is[name].text, was[name].text].includes(UNNAMED) ||
-          is[name].text === 'zorunlu'
-        // It may not be there, or be hidden for as long as nobody knows what was typed beside it.
-        const isLost =
-          (was[name].isCarried && is[name].text === '') ||
-          (is[name].isCarried && was[name].text === '')
-        if (!isSame && !isLost && was[name].text !== 'zorunlu')
+        const texts = [was[name].text, is[name].text]
+        const isNothing = texts.every((text) => text === '' || text === 'zorunlu')
+        if (!isNothing && texts[0] !== texts[1] && !texts.includes(UNNAMED))
           this.#fail(`${name} of ${id} was ${was[name].text} and is ${is[name].text}`)
       }
     }
@@ -352,6 +385,31 @@ class Planter {
     await this.#do(key, () => {
       press(key)
     })
+  }
+  /** Enter on the number of the last row, and once more on those after it. */
+  async #onward(): Promise<void> {
+    const cell = all('.grid-row.is-new')
+      .at(-1)
+      ?.querySelector(`[data-column="${String(placeOf('Ağaç no'))}"]`)
+    if (cell == null) return
+    await this.#do('a press on the last number', () => {
+      this.#press(cell)
+    })
+    for (let n = 2 + this.#roll(3); n > 0; n -= 1) await this.#key('Enter')
+  }
+  /** Another plot in a row that is on its way. */
+  async #underWay(): Promise<void> {
+    const known = this.#woods.writes.seen().newRows
+    const sent = known.find(({ openedAt, isSent }) => openedAt === null && isSent)
+    const at = sent === undefined ? -1 : [...this.#screen().keys()].indexOf(sent.record)
+    const cell = all('.grid-row.is-new')[at]?.querySelector(
+      `[data-column="${String(placeOf('Bölge'))}"]`,
+    )
+    if (cell == null) return
+    await this.#do(`a press on Bölge of ${String(sent?.record)}`, () => {
+      this.#press(cell)
+    })
+    await this.#type()
   }
   async #add(): Promise<void> {
     const button = all('button').find((one) => one.textContent === 'Yeni Ağaç')
@@ -486,14 +544,37 @@ class Planter {
 
   async step(): Promise<void> {
     for (const { id } of this.#woods.opened) this.#noteSaved(id)
-    const what = this.#roll(24)
+    const what = this.#roll(30)
     if (this.#own() === null || what === 0) await this.#add()
     else if (what < 12) await this.#type()
     else if (what < 14) await this.#key(['Enter', 'Enter', 'Tab', 'Escape'][this.#roll(4)] ?? '')
     else if (what < 17) await this.#go()
     else if (what === 17) await this.#discard()
     else if (what === 18 && this.#roll(3) === 0) await this.#load()
+    else if (what === 19 || what === 20) await this.#onward()
+    else if (what > 20 && what < 24) await this.#underWay()
     else await this.#happens()
+  }
+
+  /** What stands in a row by now is what the server has; what is not saved is said not to be. */
+  #checkSaved(): void {
+    const { writes, rowAtServer, numberOf } = this.#woods
+    for (const [id, row] of this.#screen()) {
+      if (!this.#saved.has(id)) continue
+      const { values } = rowAtServer(numberOf(id))
+      for (const name of NAMES) {
+        const waits = writes.seen().cellAt(id, { field: FIELDS[name] })
+        // What goes with another plot goes when that one is known: it is blank until then, and the plot is said to
+        // be wrong.
+        const isWithPlot = waits?.state === 'draft' && row['Bölge'].isRefused
+        if (isWithPlot || (waits !== undefined && waits.state !== 'draft')) continue
+        const value = values[FIELDS[name]] as { items?: { label: string }[] } | null | undefined
+        const isLink = name === 'Bölge' || name === 'Parsel'
+        const saved = isLink ? (value?.items?.[0]?.label ?? '') : textOf(name, value)
+        if (row[name].text !== saved)
+          this.#fail(`${name} of ${id} is ${row[name].text}, and ${saved} at the server`)
+      }
+    }
   }
 
   async finish(): Promise<void> {
@@ -502,6 +583,7 @@ class Planter {
     this.#woods.answer = null
     if (box() !== null) press('Tab')
     press('Escape')
+    this.#look(this.#own())
     await this.#answer()
     await this.#do('a press on the list', () => {
       this.#press(this.#listed())
@@ -510,6 +592,7 @@ class Planter {
     await this.#answer()
     this.#look()
     for (const { id } of this.#woods.opened) this.#noteSaved(id)
+    this.#checkSaved()
     const { newRows, stuckRows } = this.#woods.writes.seen()
     for (const id of this.#begun) {
       if (this.#dropped.has(id) || this.#saved.has(id)) continue

@@ -77,8 +77,10 @@ interface State {
   /** Read before the last refresh: shown until they are read again. */
   readonly old: ReadonlySet<number>
   readonly counted: number | null | false
-  /** By the pages that were read; it wins over the count. */
+  /** Where the last page that was read has shown the end; it wins over the count. */
   readonly end: number | null
+  /** At least so many: a page that was read goes on behind its last row. It says nothing of how many there are. */
+  readonly least: number
   readonly failed: RowsSeen['failed']
   readonly readAt: number | null
   readonly isMoved: boolean
@@ -87,7 +89,7 @@ interface State {
 
 const EMPTY: State = {
   ...{ pages: new Map(), old: new Set(), counted: null, end: null, failed: false, readAt: null },
-  ...{ isMoved: false, since: 0 },
+  ...{ isMoved: false, since: 0, least: 0 },
 }
 /**
  * Requests for what is on screen now. It never takes as many; but a list that kept giving one record
@@ -117,6 +119,10 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   /** When the list was opened or read again: its pages are asked for after that. */
   let turnAt = 0
   let counting = 0
+  /** The count that is there was asked for with this reading of the list. */
+  let isCounted = false
+  /** It was there before the rows, while some of what it has still stood under the list: it would be counted twice. */
+  let early: number | null = null
   /** A page beyond the end was asked for: nothing more is until it is known where the list ends. */
   let isEndLost = false
   /** When the list was read from its beginning, counted with the writes. */
@@ -144,7 +150,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   let stopTelling = (): void => undefined
 
   function seenOf(one: State): ListSeen {
-    const { pages, old, counted, end, failed, readAt, isMoved, since } = one
+    const { pages, old, counted, end, least, failed, readAt, isMoved, since } = one
     if (pages.size === 0 && left !== undefined) return { ...left, stale: true, failed }
     const ends = [...pages].map(([page, { length }]) =>
       length > 0 ? page * PAGE_ROWS + length : 0,
@@ -154,7 +160,9 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
       list,
       total:
         end ??
-        (typeof counted === 'number' ? Math.max(counted, read) : read + (pages.size === 0 ? 0 : 1)),
+        (typeof counted === 'number'
+          ? Math.max(counted, read, least)
+          : read + (pages.size === 0 ? 0 : 1)),
       counted,
       rowAt: (row) => rowIn(pages, row),
       placeOf: (id) => placeOf(pages, id),
@@ -219,9 +227,28 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
       asking = false
       if (mine === turn) takeAgain(page, answer)
     }
-    if (mine === turn && state.failed === false && state.readAt !== turnAt)
-      change({ readAt: turnAt, since: listTurn })
+    if (mine === turn && state.failed === false && !isRenewed())
+      change({ readAt: turnAt, since: listTurn, ...countedNow() })
     void ask()
+  }
+
+  /** Rows were read since the list was opened or read again. */
+  const isRenewed = (): boolean => state.readAt === turnAt && state.since === listTurn
+  /** Records under the list that were opened after `since`. */
+  const addedSince = (since: number): number =>
+    (writes?.newRows?.(since) ?? NONE).filter(({ isNew }) => isNew === 'saved').length
+
+  /**
+   * The rows that stood under the list are in it from now on, and so is their number: what was counted before did not
+   * have them, and until it is counted again it would be said that they are gone.
+   */
+  function countedNow(): Partial<State> {
+    const counted = early
+    early = null
+    if (counted !== null) return { counted }
+    if (isCounted || typeof state.counted !== 'number') return {}
+    const moved = addedSince(state.since) - addedSince(listTurn)
+    return { counted: state.counted + Math.max(0, moved) }
   }
 
   /** Not read, and nobody waits for them now: under this question those of the one before would be taken for its answer. */
@@ -265,14 +292,22 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     }
     const known = state.end ?? (state.counted === false ? null : state.counted)
     const total = totalAfter(known, page, answer)
-    const end = total === state.counted ? state.end : total
+    // That more follows is no end: the count, which may be older or on its way, says how much.
+    const isEnd = !answer.hasMore && total !== state.counted
+    const end = isEnd || total === state.end ? total : answer.hasMore ? null : state.end
+    const least = answer.hasMore ? page * PAGE_ROWS + answer.rows.length + 1 : 0
     if (total === null || known === null || total >= known || isWritten) {
-      change({ pages, old, end })
+      change({ pages, old, end, least: Math.max(state.least, least) })
       return
     }
     const kept = pagesAfterLoss(pages, sight ?? TOP, total)
     const others = [...kept.keys()].filter((other) => other !== page)
-    change({ pages: new Map([...kept, [page, answer.rows]]), old: new Set(others), end: total })
+    change({
+      pages: new Map([...kept, [page, answer.rows]]),
+      old: new Set(others),
+      end: total,
+      least: 0,
+    })
   }
 
   /** `beyond`: a page that was asked for and had nothing; the list ends before it, whatever the count says. */
@@ -284,8 +319,12 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     isEndLost = false
     // One that could not be read again leaves the number that was.
     const before = typeof state.counted === 'number' ? state.counted : false
-    if (beyond === undefined) change({ counted: counted ?? before })
-    else {
+    isCounted = counted !== null
+    if (beyond === undefined) {
+      const isEarly = state.readAt !== null && !isRenewed() && addedSince(state.since) > 0
+      if (isEarly) early = counted
+      else change({ counted: counted ?? before })
+    } else {
       // A page that was read has said where the list ends at the latest.
       const limit = beyond * PAGE_ROWS
       const total = Math.min(counted ?? limit, limit)
@@ -293,7 +332,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
       // The empty page stays: without a page nothing would be known of the list.
       const pages = new Map([...kept, [beyond, []] as const])
       const end = total === counted ? null : limit
-      change({ counted: counted ?? false, end, pages, old: new Set(pages.keys()) })
+      change({ counted: counted ?? false, end, least: 0, pages, old: new Set(pages.keys()) })
     }
     void ask()
   }
@@ -303,6 +342,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     turn += 1
     turnAt = Date.now()
     listTurn = writes?.turn() ?? 0
+    ;[isCounted, early] = [false, null]
     ;[list, shift] = [nextList(), NO_SHIFT]
     isEndLost = false
     isInPlace = false
@@ -311,7 +351,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
       ([page]) => page >= pageOf(first) && page <= pageOf(Math.max(first, end - 1)),
     )
     const old = new Set(near.map(([page]) => page))
-    change({ pages: new Map(near), old, end: null, failed: false, isMoved: false })
+    change({ pages: new Map(near), old, end: null, least: 0, failed: false, isMoved: false })
     void ask()
     void count()
   }

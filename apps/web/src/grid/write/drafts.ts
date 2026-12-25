@@ -28,7 +28,7 @@ export const draftIn = (queue: Queue, record: string): Draft | undefined =>
 
 const beside = (queue: Queue, one: Pending): Queue =>
   queue.filter((other) => other !== one && other.record === one.record)
-/** It came along from the row before and is still being looked up. */
+/** It came along from the row before, and is no value of this one: it is still being looked up, or is wrong. */
 export const isCarriedOnly = ({ kind, cells }: Pending): boolean =>
   kind === 'update' && cells.length > 0 && cells.every(({ isCarried }) => isCarried === true)
 const isOpenBox = ({ phase }: Pending): boolean => phase === 'box'
@@ -78,7 +78,7 @@ export function missingIn(queue: Queue, one: Draft): readonly CellSpot[] {
   const unknown = unknownIn(queue, one)
   const waits = new Set(
     beside(queue, one)
-      .filter(({ phase }) => phase === 'lookup')
+      .filter((other) => other.phase === 'lookup' || isCarriedOnly(other))
       .flatMap(({ cells }) => cells.map(({ spot }) => spotKey(spot))),
   )
   return one.draft.needs.filter((spot) => {
@@ -92,6 +92,8 @@ export function missingIn(queue: Queue, one: Draft): readonly CellSpot[] {
 /**
  * What the record cannot be opened without: a part of its number, whose it is, whatever may not be empty, and what came
  * along from the row before or hangs on this cell. Opened now, the weld would have the number `ISO-1 / W07` and no spool.
+ * What came along holds it whatever the cell is, also once it is known to be wrong: the person has seen it there and
+ * gone on, and would not be told that the record was opened without it.
  */
 function holding(queue: Queue, one: Draft): Queue {
   const awaited = new Set([
@@ -297,8 +299,8 @@ export const accepted = (queue: Queue, record: string, now: number): Queue =>
       : one,
   )
 
-/** What came along and is not there, or not open to them, has not come along: nobody has typed it. */
-export function withoutCarried(queue: Queue, one: Pending): Queue {
+/** Something else is typed where it came along: it goes, and what came with it. */
+function withoutCarried(queue: Queue, one: Pending): Queue {
   const keys = new Set(one.cells.map(({ spot }) => spotKey(spot)))
   const goes = ({ isCarried, on }: PendingCell): boolean =>
     isCarried === true && on !== undefined && keys.has(on)

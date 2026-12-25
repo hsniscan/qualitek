@@ -1,5 +1,6 @@
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
-import { folded, isCarriedOnly, isDraft, withoutCarried } from './drafts.ts'
+import { folded, isDraft } from './drafts.ts'
+import { unwritten } from './goes-with.ts'
 import {
   has,
   isAt,
@@ -100,6 +101,16 @@ export function stoodAlready(queue: Queue, one: Pending): Queue {
     )
 }
 
+/** What would have been emptied with it (goes-with.ts) stands there still, also for what was typed there since. */
+const withoutEmptying = (queue: Queue, one: Pending, bare: Pending): Queue =>
+  one.cells
+    .filter(({ spot }) => !has(bare, one.record, spotKey(spot)))
+    .reduce<Queue>((all, { spot, bases }) => {
+      const next = new Set(followers(queue, one, spot).map(({ id }) => id))
+      return all.map((other) => (next.has(other.id) ? withBases(other, spot, bases) : other))
+    }, queue)
+    .map((other) => (other === one ? bare : other))
+
 /**
  * It is not written, or nobody can say (`isUnsure`): it goes to the list, without the cells into which
  * something else was typed since. That is compared with what stood there before this one.
@@ -112,7 +123,9 @@ export function listed(
 ): Queue {
   const next = { phase: 'listed', trouble, tries: 0, faults: 0, notBefore: 0 } as const
   const request = isUnsure ? one.request : null
-  if (isCarriedOnly(one)) return withoutCarried(queue, one)
+  const bare = isUnsure ? one : unwritten(queue, one)
+  if (bare.cells.length !== one.cells.length)
+    return listed(withoutEmptying(queue, one, bare), bare, trouble)
   if (one.kind === 'create') {
     // Nobody knows whether the record is there: what was typed after it waits behind it.
     if (isUnsure) return change(queue, one.id, next)
@@ -139,6 +152,10 @@ export function listed(
       return {
         ...withBases(other, cell.spot, bases),
         version: Number.isFinite(version) ? version : null,
+        // Nothing was emptied by this one: that is left to what was typed after it.
+        ...(isKnown && (other.empties ?? []).length === 0 && one.empties !== undefined
+          ? { empties: one.empties }
+          : {}),
       }
     })
   }, queue)
@@ -190,6 +207,7 @@ export const gone = (queue: Queue, record: string, code: RefusalCode): Queue =>
 export const clashed = (queue: Queue, one: Pending, isTold: boolean): Queue =>
   change(queue, one.id, {
     ...{ phase: 'waiting', request: null, tries: 0, faults: 0, notBefore: 0 },
+    ...{ cells: unwritten(queue, one).cells },
     clashes: one.clashes + (isTold ? 1 : 0),
   })
 

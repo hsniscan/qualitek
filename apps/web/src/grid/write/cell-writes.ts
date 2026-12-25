@@ -443,7 +443,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   const forget = (row: GridRow, column: GridColumn): boolean => {
     const problem = problemAt(row, column)
     // Of a new row it is all of it that is not saved: one key must not take away what was typed there.
-    if (problem === null || problem.isOfRow === true) return false
+    // Nor what came along: whoever only leaves the cell would have the row saved without it, and nobody has looked.
+    if (problem === null || problem.isOfRow === true || problem.isCarried === true) return false
     store.drop(problem.id)
     return true
   }

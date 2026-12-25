@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fakeRows, tree, treeId, type FakeRows } from '../test/grid-fixtures.ts'
 import { createRowStore } from './row-store.ts'
+import type { GridRow } from './types.ts'
 
 const look = (first: number, way: 1 | -1 = 1): { first: number; end: number; way: 1 | -1 } => ({
   first,
@@ -325,6 +326,110 @@ describe('a refresh', () => {
     await settle()
     expect(store.seen()).toMatchObject({ failed: true, old: true, counted: 100, readAt })
     expect(store.seen().rowAt(5)?.id).toBe(treeId(5))
+  })
+
+  // The number says how long the list is; that a page goes on says only that there is more.
+  it.each([
+    ['before', ['count', 'rows']],
+    ['after', ['rows', 'count']],
+  ] as const)('has the new number when it comes %s the rows', async (_when, order) => {
+    let length = 100
+    const counts: ((n: number) => void)[] = []
+    const rows = fakeRows({
+      ...{ total: 100, length: () => length },
+      count: () =>
+        new Promise((resolve) => {
+          counts.push(resolve)
+        }),
+    })
+    const store = createRowStore(rows)
+    store.look(look(0))
+    await rows.answer()
+    counts.shift()?.(100)
+    await settle()
+    // Whoever goes up is not shown what is under them: no page says where the list ends.
+    store.look(look(60, -1))
+    length = 150
+    store.refresh()
+    for (const one of order) {
+      if (one === 'rows') await rows.answer()
+      else counts.shift()?.(150)
+      await settle()
+    }
+    expect(store.seen()).toMatchObject({ total: 150, counted: 150 })
+  })
+
+  /** Three records are opened under a list of 100, and it is read again. */
+  async function withAdded(): Promise<{
+    readonly store: ReturnType<typeof createRowStore>
+    readonly rows: FakeRows
+    readonly counts: ((n: number | null) => void)[]
+    /** How many there are in all, as it is said under the table: each time it is another number. */
+    readonly said: readonly number[]
+  }> {
+    let [length, turn] = [100, 0]
+    let opened: readonly { readonly row: GridRow; readonly at: number }[] = []
+    const counts: ((n: number | null) => void)[] = []
+    const rows = fakeRows({
+      ...{ total: 100, length: () => length },
+      count: () =>
+        new Promise((resolve) => {
+          counts.push(resolve)
+        }),
+    })
+    const store = createRowStore({
+      ...rows,
+      writes: {
+        turn: () => (turn += 1),
+        newRows: (since) => opened.filter(({ at }) => at > since).map(({ row }) => row),
+        ...{ saw: () => undefined, changedSince: () => new Set(), isWriting: () => false },
+      },
+    })
+    store.look(look(60, -1))
+    await rows.answer()
+    counts.shift()?.(100)
+    await settle()
+    turn += 1
+    opened = [500, 501, 502].map((n) => ({ row: { ...tree(n), isNew: 'saved' }, at: turn }))
+    length = 103
+    const said: number[] = []
+    // Drawn once all of an answer is taken in.
+    store.subscribe(() => {
+      queueMicrotask(() => {
+        const { inList, newRows } = store.seen()
+        const n = inList.total + newRows.length
+        if (said.at(-1) !== n) said.push(n)
+      })
+    })
+    store.refresh()
+    await settle()
+    return { store, rows, counts, said }
+  }
+
+  it.each([
+    ['before', ['count', 'rows']],
+    ['after', ['rows', 'count']],
+  ] as const)(
+    'goes on saying how many there are when those under the list go into it (the count %s the rows)',
+    async (_when, order) => {
+      const { store, rows, counts, said } = await withAdded()
+      for (const one of order) {
+        if (one === 'rows') await rows.answer()
+        else counts.shift()?.(103)
+        await settle()
+      }
+      expect(store.seen()).toMatchObject({ total: 103, counted: 103, newRows: [] })
+      expect(said).toEqual([103])
+    },
+  )
+
+  it('says so too when it could not be counted again', async () => {
+    const { store, rows, counts, said } = await withAdded()
+    await rows.answer()
+    counts.shift()?.(null)
+    await settle()
+    expect(store.seen()).toMatchObject({ total: 103, counted: 103, newRows: [] })
+    expect(said).toEqual([103])
   })
 
   it('says when what is on screen was asked for, not when the answer came', async () => {
