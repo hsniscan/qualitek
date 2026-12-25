@@ -102,13 +102,13 @@ describe('undone, and something else stands there than before', () => {
   ])('%s: only what stands there', (_name, instead, told) => {
     isTold = told
     expect(now('10', instead)).toBe(
-      'Geri alındı. W07, WPS: yazdığınız değer kaldırıldı; hücrede şimdi 10 duruyor.',
+      'Geri alındı. W07, WPS: yazdığınız değer kaldırıldı; hücrede şimdi şu var: 10.',
     )
     expect(now(null, instead)).toBe(
       'Geri alındı. W07, WPS: yazdığınız değer kaldırıldı; hücre şimdi boş.',
     )
     expect(now('10', instead, 'en')).toBe(
-      'Undone. W07, WPS: what you typed was removed; 10 stands there now.',
+      'Undone. W07, WPS: what you typed was removed; the cell now has: 10.',
     )
     expect(now(null, instead, 'en')).not.toContain('rule')
   })

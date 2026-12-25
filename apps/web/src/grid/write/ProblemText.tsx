@@ -1,7 +1,6 @@
 import { useContext, type ReactElement } from 'react'
 import { labelText } from '../../ui/show.ts'
 import { isByFinger } from '../by-finger.ts'
-import { cellText, cellView } from '../cell-value.ts'
 import { OpenRecord } from '../open-record.ts'
 import type { CellTipProps } from '../writing.ts'
 import { cellWrites } from './cell-writes.ts'
@@ -44,10 +43,7 @@ export function ProblemText(props: ProblemTextProps): ReactElement | null {
     )
   }
   const { text, example } = reasonOf(writes, context, { record: record.id, column, cell: problem })
-  const stands =
-    record.isNew === 'draft'
-      ? (writes.standsIn(record.id, column) ?? null)
-      : cellText(cellView(writes.known(record.id) ?? record, column, context), context)
+  const stands = writes.standsUnder(record, column)
   const isAsked = problem.state === 'asked'
   // The other questions say themselves what stands there. This one would hide that somebody has changed it.
   const isShared = problem.trouble?.asks === 'shares'

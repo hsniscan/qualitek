@@ -92,6 +92,22 @@ const OFFERED = [
   ...['Budama', 'Sulama', 'Alt', 'Üst', 'Son sütun'],
 ]
 
+describe('a hidden column the rows are sorted by', () => {
+  const SORTED = { panel: { sort: { path: 'height', desc: true } } }
+  it('is told under the table: its heading, and the mark on it, are not there', async () => {
+    await open({ hidden: ['height'] }, SORTED)
+    expect(all('.grid-hidden').map((one) => one.textContent)).toEqual([
+      'Gizli sütuna göre sıralı: Boy',
+      '1 sütun gizli',
+    ])
+  })
+
+  it('is not told while the heading is there', async () => {
+    await open({ hidden: ['last'] }, SORTED)
+    expect(all('.grid-hidden').map((one) => one.textContent)).toEqual(['1 sütun gizli'])
+  })
+})
+
 describe('the panel', () => {
   it('offers every column that can be moved, a group as one, and says which stay', async () => {
     await open()

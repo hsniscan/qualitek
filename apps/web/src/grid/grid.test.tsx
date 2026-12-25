@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import {
+  both,
   fakeRows,
   tree,
   TREES,
@@ -26,6 +27,7 @@ import {
   text,
   typeIn,
 } from './test-support.tsx'
+import type { GridView } from './types.ts'
 
 setupGrid()
 
@@ -406,6 +408,36 @@ describe('with the keyboard', () => {
 })
 
 describe('the upper headings', () => {
+  it('are called by their short name where the whole one has no room, and tell it all the same', async () => {
+    const LONG = 'Sulama (damla ve yağmurlama)'
+    const long: GridView = {
+      ...TREES,
+      columns: TREES.columns.map((column) =>
+        column.top?.id !== 'care.water'
+          ? column
+          : {
+              ...column,
+              name: both(`${LONG}, ${column.label['tr'] ?? ''}`),
+              top: { id: column.top.id, label: both(LONG), short: both('Su') },
+            },
+      ),
+    }
+    await openGrid({ view: long, room: { width: 3_000 } })
+    const names = (): readonly string[] => all('.grid-band-name').map((one) => one.textContent)
+    const nameOf = (what: string): HTMLElement | undefined =>
+      all('.grid-band-name').find((one) => one.textContent === what)
+    expect(names()).toEqual(['Budama', 'Su', 'Alt', 'Üst'])
+    expect(nameOf('Su')?.title).toBe(LONG)
+    expect(nameOf('Budama')?.title).toBe('')
+    expect(heading(`${LONG}, Oran`).textContent).toBe('Oran')
+    const button = nameOf('Su')?.querySelector('button')
+    expect(button?.title).toBe(`${LONG}: bütün sütunları göster`)
+    // Opened it has the room.
+    if (button != null) click(button)
+    expect(names()).toEqual(['Budama', LONG, 'Alt', 'Üst'])
+    expect(nameOf(LONG)?.title).toBe('')
+  })
+
   it('are for the eye; a screen reader has the group in the name of each column', async () => {
     await openGrid({ room: { width: 3_000 } })
     expect(heading('Budama, Oran').textContent).toBe('Oran')

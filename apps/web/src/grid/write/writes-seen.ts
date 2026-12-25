@@ -26,6 +26,7 @@ import {
   plainIn,
   type Pending,
   type PendingCell,
+  type Queue,
   type ReadRow,
   type Trouble,
 } from './pending.ts'
@@ -102,6 +103,8 @@ export interface WritesSeen {
   /** Records into which something was typed that is not saved yet: of the others there is nothing to draw. */
   readonly unsettled: ReadonlySet<string>
   readonly cellAt: (record: string, spot: CellSpot) => DrawnCell | undefined
+  /** What was typed there before the last text, and is still to be saved: with that text gone it stands there. */
+  readonly beneath: (record: string, spot: CellSpot) => PendingCell | undefined
   /** The row as it is known now: an older answer does not undo what a write has shown. */
   readonly rowOf: <R extends SeenRow>(row: R, view: string) => R
   /** Whatever the table shows now: a row that a filter has taken away is still here. */
@@ -268,6 +271,13 @@ function drawnAt(
   return { ...said, state: one.phase === 'listed' ? said.state : 'draft', isCarried: true }
 }
 
+function beneathIn(queue: Queue, record: string, key: string): PendingCell | undefined {
+  const waiting = queue.filter(
+    (one) => one.kind === 'update' && isOnItsWay(one) && !isCarriedOnly(one),
+  )
+  return lastOf(waiting, record, key)?.cells.find((cell) => isAt(cell, key))
+}
+
 function problemOf(
   one: Pending,
   row: RowState | undefined,
@@ -344,6 +354,7 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
       shown.queue.flatMap(({ phase, record }) => (phase === 'box' ? [] : [record])),
     ),
     cellAt: (record, spot) => drawnAt(shown, states, held, record, spot),
+    beneath: (record, spot) => beneathIn(shown.queue, record, spotKey(spot)),
     rowOf: (row, view) => {
       const known = knownIn(rows, row.id, view)
       if (isOther || known === undefined || known.version < row.version) return row

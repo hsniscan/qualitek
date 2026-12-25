@@ -326,6 +326,30 @@ describe('a new row that was filled in on its page', () => {
     expect(store.seen().heldBy.get('new')).toEqual([SPOTS.size, SPOTS.day])
   })
 
+  it('names only what holds it: not what came along with a cell that is another one by now', async () => {
+    const all = await held()
+    all.store.begin(
+      { view: VIEW, record: 'new' },
+      {
+        cells: [cell('no', 'W07'), cell('size', 'S', { isCarried: true })] as never,
+        waits: [
+          {
+            cell: { spot: SPOTS.day, text: 'some day', isCarried: true, on: spotKey(SPOTS.size) },
+            trouble: { code: 'ambiguous_number' },
+          },
+        ],
+        info: { place: 1, needs: [SPOTS.no, SPOTS.size], number: SPOTS.no },
+      },
+    )
+    all.store.fillOnPage('new')
+    all.store.stand(null)
+    expect(all.store.seen().heldBy.get('new')).toEqual([SPOTS.day])
+    all.store.refuse({ view: VIEW, record: 'new', spot: SPOTS.size }, 'big', {
+      code: 'ambiguous_number',
+    })
+    expect(all.store.seen().heldBy.get('new')).toEqual([SPOTS.size])
+  })
+
   it.each([
     ['put right', 'D'],
     ['emptied', null],

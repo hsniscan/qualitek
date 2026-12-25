@@ -95,13 +95,15 @@ describe('the columns', () => {
   it('of a group have the item above them, and say whether they are seen while it is folded', () => {
     expect(columnIn(view, 'k1.result')).toEqual({
       path: 'k1.result',
-      top: { id: 'checks.k1', label: { tr: 'k1', en: 'k1' } },
+      top: { id: 'checks.k1', label: { tr: 'k1', en: 'k1' }, short: named('first kind') },
       label: named('result'),
       name: { tr: 'k1, result tr', en: 'k1, result en' },
       ...{ type: 'text', summary: true, sort: true, filter: true },
       write: { field: 'checks.result', item: 'k1', required: false, max: 500 },
     })
     expect(columnIn(view, 'k2.reason')).toMatchObject({ top: { id: 'checks.k2' }, summary: false })
+    // one that is written without a short name says none
+    expect(columnIn(view, 'k2.reason').top).not.toHaveProperty('short')
     const open = shown(withJobView({ columns: ['job_no', 'group:checks', 'k1.result'] }))
     expect(open.columns.filter(({ summary }) => summary !== undefined)).toEqual([])
     const one = shown(withJobView({ columns: ['job_no', 'group:checks:k2'], frozen: [] }))

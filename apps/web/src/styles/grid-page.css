@@ -8,10 +8,46 @@
   margin: 0;
 }
 
-/* ---- What is said over the fields ---- */
+/* ---- What is said over the buttons ---- */
+
+/* It grows upward, over the fields: neither they nor the buttons move (use-notes-room.ts). */
+.filter-panel-notes {
+  position: relative;
+  flex: none;
+  height: 0;
+}
+
 .row-page-notes {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: grid;
   gap: var(--space-2);
+  /* Three fields are left in sight. */
+  max-height: max(96px, calc(100dvh - 370px));
+  overflow-y: auto;
+  background: var(--color-surface);
+}
+
+.row-page-notes:has(> :not(:empty)) {
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--line);
+}
+
+.row-page-notes p {
+  margin: 0;
+}
+
+/* As the buttons under it (use-quiet.ts). */
+.row-page-notes[aria-disabled='true'] button {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.filter-panel:has(.row-page) .filter-panel-body {
+  padding-bottom: var(--notes-room, 0);
+  scroll-padding-bottom: var(--notes-now, 0);
 }
 
 .row-page-notes > :empty,
@@ -37,10 +73,11 @@
   height: 18px;
 }
 
+/* The button beside the text: the less it is high, the less it covers. */
 .row-page-note {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-1) var(--space-3);
 }
 
@@ -199,6 +236,45 @@ button.row-field-line {
 .filter-panel:has(.row-page) .filter-panel-foot > button[aria-disabled='true'] {
   cursor: default;
   opacity: 0.45;
+}
+
+.row-page-note > button,
+.row-page-note .write-asks-actions {
+  flex: none;
+}
+
+.row-page-note .row-field-why {
+  padding: 0;
+}
+
+.row-page-note .row-field-answer {
+  max-width: 50%;
+  margin: 0;
+}
+
+/* A phone on its side, or two programs on one screen: the buttons, what is said and three fields. */
+@media (height <= 500px) {
+  .filter-panel:has(.row-page) :is(.filter-panel-head, .filter-panel-foot) {
+    padding-top: var(--space-1);
+    padding-bottom: max(var(--space-1), env(safe-area-inset-bottom));
+  }
+
+  .filter-panel:has(.row-page) .filter-panel-title p,
+  .row-page-about {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .row-page {
+    padding-top: 0;
+  }
+
+  .row-page-notes {
+    max-height: max(96px, calc(100dvh - 275px));
+  }
 }
 
 /* ---- What becomes of the row ---- */

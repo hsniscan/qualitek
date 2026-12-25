@@ -73,33 +73,40 @@ describe('holdBack', () => {
     expect(told).toEqual(['back'])
   })
 
-  it('two steps that the browser makes one of leave the entry in between where it was', () => {
-    const entries = ['/', '/projects', '/table?sort=x'].map((path) => ({
-      url: `${window.location.origin}${path}`,
-    }))
-    let index = 2
-    vi.stubGlobal('navigation', {
-      entries: () => entries.map((one, i) => ({ ...one, index: i })),
-      get currentEntry() {
-        return { index }
-      },
-    })
-    const pushed: (readonly [unknown, unknown])[] = []
-    vi.spyOn(window.history, 'pushState').mockImplementation((state, _, address) => {
-      pushed.push([state, address])
-      index += 1
-    })
-    const told: string[] = []
-    until(holdBack(() => told.push('back')))
-    index = 0
-    stepBack()
-    index = 1
-    stepBack()
-    expect(pushed).toEqual([
-      [null, '/projects'],
-      [{ place: 1 }, '/table?sort=x'],
-      [{ place: 1 }, '/table?sort=x'],
-    ])
-    expect(told).toEqual(['back', 'back'])
-  })
+  it.each([
+    ['', { place: 1 }],
+    [', also when the page has left something in its own since', { place: 2 }],
+  ])(
+    'two steps that the browser makes one of leave the entry in between where it was%s',
+    (_, state) => {
+      const entries = ['/', '/projects', '/table?sort=x'].map((path) => ({
+        url: `${window.location.origin}${path}`,
+      }))
+      let index = 2
+      vi.stubGlobal('navigation', {
+        entries: () => entries.map((one, i) => ({ ...one, index: i })),
+        get currentEntry() {
+          return { index }
+        },
+      })
+      const pushed: (readonly [unknown, unknown])[] = []
+      vi.spyOn(window.history, 'pushState').mockImplementation((state, _, address) => {
+        pushed.push([state, address])
+        index += 1
+      })
+      const told: string[] = []
+      until(holdBack(() => told.push('back')))
+      if (state.place === 2) keepInEntry('?sort=x', state)
+      index = 0
+      stepBack()
+      index = 1
+      stepBack()
+      expect(pushed).toEqual([
+        [null, '/projects'],
+        [state, '/table?sort=x'],
+        [state, '/table?sort=x'],
+      ])
+      expect(told).toEqual(['back', 'back'])
+    },
+  )
 })

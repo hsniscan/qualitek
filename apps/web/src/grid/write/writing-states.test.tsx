@@ -228,6 +228,18 @@ describe('somebody else', () => {
   })
 })
 
+describe('somebody else has closed another cell of the row', () => {
+  it('it is said in words of its own, and not as a value', async () => {
+    const woods = await openWoods()
+    const hidden = { items: [], hasHidden: true }
+    woods.byOther(2, { grove: hidden })
+    await write(2, 'Boy', '7')
+    expect(text('.write-news [role="status"]')).toBe(
+      'Siz yazarken bir başkası değiştirdi: Koru (görmeye yetkiniz yok), Koru toprağı (görmeye yetkiniz yok)',
+    )
+  })
+})
+
 describe('the text belongs to the record', () => {
   it('while the list is read again, a row comes in above and the table is scrolled far away', async () => {
     const woods = await openWoods()

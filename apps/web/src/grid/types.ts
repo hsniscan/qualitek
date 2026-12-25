@@ -68,7 +68,8 @@ export interface GridColumn {
   readonly name: Label
   readonly type: string
   /** The heading over this column and its neighbours of the same id. */
-  readonly top?: { readonly id: string; readonly label: Label } | undefined
+  readonly top?:
+    { readonly id: string; readonly label: Label; readonly short?: Label | undefined } | undefined
   /** Stays at the left while the table scrolls sideways. */
   readonly frozen?: boolean | undefined
   readonly unit?: string | undefined

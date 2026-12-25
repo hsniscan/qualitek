@@ -102,6 +102,10 @@ class Finger {
   /** As the page of the row was when they last saw it. */
   readonly #seen = new Map<string, Row>()
   readonly #begun = new Set<string>()
+  /** Pressed "Kaydet" on: it is meant, whatever is in it. */
+  readonly #taken = new Set<string>()
+  /** What they have typed into it that stands there. */
+  readonly #typed = new Map<string, Set<Name>>()
   readonly #dropped = new Set<string>()
   readonly #requests = new Map<string, string>()
   readonly #saved = new Map<string, Opened['values']>()
@@ -255,10 +259,21 @@ class Finger {
     if (this.#record() !== record) this.#fail('the page is another one now')
     const now = this.#row()[name]
     const isDropped = end === 'Vazgeç'
-    if (!isDropped && isTyped) this.#begun.add(record)
+    if (!isDropped && isTyped) this.#type(record, name)
+    if (isDropped && before.isRefused) this.#untype(record, name)
     // What could not be saved there goes with "Vazgeç" as well, unless it came along.
     if (isDropped ? !before.isRefused && now.text !== before.text : now.text !== text)
       this.#fail(`${name}: "${now.text}" stands there`)
+  }
+  #type(record: string, name: Name): void {
+    this.#begun.add(record)
+    this.#typed.set(record, new Set([...(this.#typed.get(record) ?? []), name]))
+  }
+  /** Red, and dropped: with nothing else in it the row is as good as new, and may go with the page. */
+  #untype(record: string, name: Name): void {
+    const own = this.#typed.get(record)
+    own?.delete(name)
+    if (own?.size === 0 && !this.#taken.has(record)) this.#begun.delete(record)
   }
   #save(name: 'Kaydet' | 'Kaydet ve sıradaki', within: 'page' | 'question'): void {
     const record = this.#record()
@@ -275,6 +290,7 @@ class Finger {
       return
     }
     this.#begun.add(record)
+    this.#taken.add(record)
     if (this.#woods.opened.length > before + 1) this.#fail('more than one row was sent')
     if (name === 'Kaydet' && now !== null) this.#fail('the page is still there')
   }

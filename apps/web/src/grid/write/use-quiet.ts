@@ -7,6 +7,8 @@ const TWICE_MS = 700
  * still longer than the two touches of one finger are apart.
  */
 export const AFTER_BOX_MS = 350
+/** After something has come to lie over the fields: whoever was about to touch one of those presses nothing in it. */
+export const NEW_NOTE_MS = 800
 
 export interface Quiet {
   /** What was under the finger is another thing from now on. */

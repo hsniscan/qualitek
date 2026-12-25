@@ -42,14 +42,24 @@ interface PageState {
   readonly tries: number
   /** What stood in the row when it came: a field does not move while they type. */
   readonly came: ReadonlySet<string>
+  /**
+   * What is in italics is told of, and what is said of it: of the row as it came, for the fields stand under it and do
+   * not move while they are filled in.
+   */
+  readonly along: 'came' | 'came_first' | null
   /** Something was not taken by a box, and this is why. */
   readonly hint: string | null
   /** What they do once it is known what becomes of the row; null: nothing is asked. */
   readonly asking: 'close' | 'show' | null
 }
-const begun = ({ record, path, seen, columns }: RowPageProps): PageState => ({
+const begun = ({ record, path, seen, columns, writes, row, rows }: RowPageProps): PageState => ({
   ...{ record, marked: path, edit: null, isMoreOpen: false, tries: 0, asking: null, hint: null },
   came: cameWith(seen, columns),
+  along: [...(writes.over(row)?.cells.values() ?? [])].some(({ look }) => look === 'carried')
+    ? rows()[0]?.id === record
+      ? 'came_first'
+      : 'came'
+    : null,
 })
 
 const ONWARD: Readonly<Record<EditWay, 1 | -1>> = {
@@ -114,7 +124,7 @@ function RowPage(props: RowPageProps): ReactElement {
   const put = (next: Partial<PageState>): void => {
     setState((last) => ({ ...last, ...next }))
   }
-  const { marked, edit, isMoreOpen, tries, asking, came, hint } = state
+  const { marked, edit, isMoreOpen, tries, asking, came, along, hint } = state
   const [left, setLeft] = useState<readonly LeftRow[]>([])
   const quiet = useQuiet()
   /** Only since the page came: whoever has touched twice what opened it does not mean the field that lies there now. */
@@ -239,13 +249,12 @@ function RowPage(props: RowPageProps): ReactElement {
   const pressed = (work: () => void) => (): void => {
     if (!quiet.isNow()) work()
   }
-  const isAlong = [...(over?.cells.values() ?? [])].some(({ look }) => look === 'carried')
-  const hasBefore = rows()[0]?.id !== record
+  const fieldId = (column: GridColumn): string => `${id}-${column.path}`
   const field = (column: GridColumn): ReactElement => (
     <RowField
       key={column.path}
       {...{ writes, context, column }}
-      id={`${id}-${column.path}`}
+      id={fieldId(column)}
       read={row}
       row={over?.row ?? row}
       cover={over?.cells.get(column.path)}
@@ -280,6 +289,14 @@ function RowPage(props: RowPageProps): ReactElement {
       onClose={() => {
         leave('close')
       }}
+      notes={
+        <RowPageNotes
+          {...{ writes, context, record, left, columns, hint, fieldId }}
+          onShow={() => {
+            leave('show')
+          }}
+        />
+      }
       foot={
         <>
           <button
@@ -302,18 +319,7 @@ function RowPage(props: RowPageProps): ReactElement {
       }
     >
       <div id={id} data-row-page={record} className="row-page">
-        <RowPageNotes
-          {...{ writes, context, record, left }}
-          onShow={() => {
-            leave('show')
-          }}
-        />
-        <p role="alert" className="row-page-note row-page-wrong">
-          {hint}
-        </p>
-        {isAlong ? (
-          <p className="row-page-about">{pageText(locale, hasBefore ? 'came' : 'came_first')}</p>
-        ) : null}
+        {along === null ? null : <p className="row-page-about">{pageText(locale, along)}</p>}
         <ul className="row-fields">{fields.first.map(field)}</ul>
         {more.length === 0 ? null : (
           <button

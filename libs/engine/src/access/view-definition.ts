@@ -7,7 +7,7 @@ import type { Condition } from '../records/model/condition.ts'
 import type { CompiledRecords } from '../records/model/types.ts'
 import { cellWrite, writerOf } from './cell-write.ts'
 import type { CellWrite, Writer } from './cell-write.ts'
-import type { Label } from './column-names.ts'
+import type { Label, TopName } from './column-names.ts'
 import { modelField } from './field-rules.ts'
 import { standingFills } from './fill-rights.ts'
 import type { RecordGrant } from './grant.ts'
@@ -32,7 +32,7 @@ export interface ViewColumn {
   /** As the schema calls it; also 'state', and 'computed' for a value of no said type. */
   readonly type: string
   /** The heading over this column and its neighbours of the same id. */
-  readonly top?: { readonly id: string; readonly label: Label }
+  readonly top?: TopName
   readonly unit?: string
   /** One of `lists`. */
   readonly list?: string
@@ -98,7 +98,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 13
+export const ANSWER_FORM = 14
 
 /** A table of the menu of this person. */
 export interface OfferedTable {

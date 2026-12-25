@@ -171,7 +171,7 @@ const columnSchema = z.object({
   name: labelSchema,
   type: z.string(),
   /** The heading over this column and its neighbours of the same id. */
-  top: z.optional(z.object({ id: z.string(), label: labelSchema })),
+  top: z.optional(z.object({ id: z.string(), label: labelSchema, short: z.optional(labelSchema) })),
   unit: z.optional(z.string()),
   /** The option list its values come from: one of `lists`. */
   list: z.optional(z.string()),
