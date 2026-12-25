@@ -1,6 +1,6 @@
 # 0024: Hücreye yazma ve yeni kayıt
 
-Durum: **tasarım denetiminin bulguları ve proje sahibinin ilk cevapları işlendi** (23 Aralık 2026; neyin değiştiği sondaki tabloda). Resimler onaylandı (24 Aralık 2026); beş soru bekliyor. İş 6, parça 6-3 (`docs/05`, karar 0021 "Parçalar"). 6-3a, 6-3b-1, 6-3b-2 ve 6-3c kodlandı (24 Aralık 2026); yeni kayıt (6-3d) yok.
+Durum: **tasarım denetiminin bulguları ve proje sahibinin ilk cevapları işlendi** (23 Aralık 2026; neyin değiştiği sondaki tabloda). Resimler onaylandı (24 Aralık 2026); beş soru bekliyor. İş 6, parça 6-3 (`docs/05`, karar 0021 "Parçalar"). 6-3a, 6-3b-1, 6-3b-2, 6-3c ve yeni kaydın ilk yarısı (6-3d-1) kodlandı (24 Aralık 2026); 6-3d-2 yok.
 
 ## Bağlam
 
@@ -286,7 +286,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 
 | No | Ne | Nerede |
 | --- | --- | --- |
-| S1 | Yazılabilen sütunda `write`: `{ "field": "sides.heat_no", "item": "side_1", "required": false, "max": 500 }`. Sıralı bağda `"field": "welders", "slot": 0`. Sınırlar motorun derlenmiş alanından: `decimals`, `min`, `max`, `pattern`, `many`, `key` (numaranın parçası), `shares`, `happened` (yapılmış işin tarihi). Kişi hiçbir kayıtta yazamıyorsa `write` yoktur. Görünümde `create`: `{ "carry", "next", "suffixes", "preset", "missing" }`, yalnız açabilene ve yalnız onun gördüğü alanlarla | 6-3a |
+| S1 | Yazılabilen sütunda `write`: `{ "field": "sides.heat_no", "item": "side_1", "required": false, "max": 500 }`. Sıralı bağda `"field": "welders", "slot": 0`. Sınırlar motorun derlenmiş alanından: `decimals`, `min`, `max`, `pattern`, `many`, `key` (numaranın parçası), `shares`, `happened` (yapılmış işin tarihi). Kişi hiçbir kayıtta yazamıyorsa `write` yoktur. Görünümde `create`: `{ "carry", "next", "suffixes", "preset", "byRule", "missing" }`, yalnız açabilene ve yalnız onun gördüğü alanlarla | 6-3a |
 | S2 | Listede ve yazma cevabında satır başına `can` | 5-4b (planlı) |
 | S3 | Yazma istekleri isteğe bağlı `columns` alır, kaydı **liste biçiminde** döndürür. Kişiye kapanmış sütun yazmayı reddettirmez, yalnız cevapta olmaz | **5-4a, 5-4b** |
 | S4 | `options`: `describe` alanları, listede de `with`; arama hedefin anahtarında (karar 0019), kaynakçıda ayrıca satırdaki firmanın numarasında (karar 0025) | 5-3b'ye ek |
@@ -813,7 +813,8 @@ Kişi, bilgisayar ekranında yeni kaynakları tablonun altındaki satırlara yaz
 - **Kaydedilmemiş sayısı** satır için ayrı söylenir: "1 satır kaydedilmedi", "1 satır ve 2 hücre kaydedilmedi". Eksik hücrede "zorunlu" yazar; satırdan bir kez çıkılınca görünür.
 - **Sayfa yenilenince** bütün satır kendiliğinden kaydolur (satırdan çıkılmıştır), eksik satır durur, hiçbir şey yazılmamış satır gider. 12 saatten eskisi sorulur.
 - **Tablodan ayrılırken** yalnız kaydolamayacak satır sorulur; bütün satır, kişi nereye giderse gitsin kaydolur.
-- **Tanımdaki varsayılanlar** (`preset`) satırda baştan görünür; kişinin değiştiremediği (dar rolün firması da) gösterilir ve gönderilmez.
+- **Tanımdaki varsayılanlar** (`preset`) satırda baştan görünür ve **kişi yazmadıkça gönderilmez**; sunucu aynı değeri kendisi yazar. Gönderilseydi kişinin sayılır, kural tablosu o hücreye bir daha dokunmazdı (karar 0030 §2). Kişinin yazdığı, varsayılanla aynı olsa da gider; boşalttığı da boş olarak gider, zorunlu alansa satır eksik sayılır. Kişinin değiştiremediği varsayılan (dar rolün firması da) hiç gönderilmez. Önceki satırdan gelen başka bir değer varsayılanın önüne geçer ve gider.
+- **Kuralın doldurduğu alan** (`byRule`; bugün NDT oranları) önceki satırdan ve süzgeçten gelmez. Kaydolan kayıt satırdan farklıysa (kural yazmıştır) satır cevaptaki değeri gösterir.
 - **Listeden seçmek** yeni satırda da çalışır: spool'un listesi, satıra yazılmış izometrinin spool'larını gösterir; satırın kayıt olması gerekmez.
 - **Çok bağlı hücre** (`pqrs` gibi) taşınmaz; bugün hiçbir paket istemez.
 - **Dar ekranda** numara sütunları birleşince düğme çizilmez, yazılmış satırlar durur.

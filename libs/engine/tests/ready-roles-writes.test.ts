@@ -94,6 +94,10 @@ describe('the weld log of the ready roles', () => {
       ],
       next: 'weld_no',
       preset: role === 'qc_engineer' ? defaults : defaults.map((one) => ({ ...one, locked: true })),
+      // the rates of the rules are typed by the quality engineer alone, and are nobody's before that
+      ...(role === 'qc_engineer'
+        ? { byRule: ['vt_rate', ...each('mt_pt rt ut paut pmi ferrite pwht ht', 'group_rate')] }
+        : {}),
       missing: [],
     })
   })

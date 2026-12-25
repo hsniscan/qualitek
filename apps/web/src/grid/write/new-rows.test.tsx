@@ -98,7 +98,7 @@ describe('a new row', () => {
     await settle()
     expect(values(woods)).toEqual([
       {
-        ...{ tree_no: 'W07', species: 'oak', height: 8, felled: false },
+        ...{ tree_no: 'W07', species: 'oak', height: 8 },
         ...{ plot_of: { id: 'b1' }, plot: { id: 'p11' } },
       },
     ])
@@ -155,7 +155,7 @@ describe('a new row', () => {
     typeInto('B-1')
     press('Enter')
     await settle()
-    expect(values(woods)).toEqual([{ tree_no: 'W07', felled: false, plot_of: { id: 'b1' } }])
+    expect(values(woods)).toEqual([{ tree_no: 'W07', plot_of: { id: 'b1' } }])
   })
 
   it('is thrown away whole, with the button under the table', async () => {
@@ -242,9 +242,7 @@ describe('a new row', () => {
       held.pop()?.()
       await settle()
     }
-    expect(values(woods)).toEqual([
-      { tree_no: 'W07', felled: false, plot_of: { id: 'b1' }, owner: 'o1' },
-    ])
+    expect(values(woods)).toEqual([{ tree_no: 'W07', plot_of: { id: 'b1' }, owner: 'o1' }])
   })
 
   it('is opened though another cell of it cannot be read; that one stays wrong', async () => {
@@ -258,7 +256,7 @@ describe('a new row', () => {
     typeAt(0, 'Boy', 'uzun')
     click(cellAt(28, placeOf('Boy')))
     await settle()
-    expect(values(woods)).toEqual([{ tree_no: 'W07', felled: false, plot_of: { id: 'b1' } }])
+    expect(values(woods)).toEqual([{ tree_no: 'W07', plot_of: { id: 'b1' } }])
     expect(says(0, 'Boy')).toBe('uzun')
     expect(text('.write-problems')).toBe('1 hücre kaydedilmedi')
     typeAt(0, 'Boy', '7')
@@ -348,7 +346,7 @@ describe('the row after it', () => {
     click(cellAt(28, placeOf('Boy')))
     await settle()
     expect(values(woods).at(-1)).toEqual({
-      ...{ tree_no: 'W08', species: 'oak', height: 3, felled: false, plot_of: { id: 'b2' } },
+      ...{ tree_no: 'W08', species: 'oak', height: 3, plot_of: { id: 'b2' } },
     })
   })
 
@@ -416,8 +414,8 @@ describe('the row after it', () => {
     press('Escape')
     await settle()
     expect(values(woods)).toEqual([
-      { tree_no: 'W07', felled: false, plot_of: { id: 'b1' }, plot: { id: 'p11' } },
-      { tree_no: 'W08', felled: false, plot_of: { id: 'b1' }, plot: { id: 'p11' } },
+      { tree_no: 'W07', plot_of: { id: 'b1' }, plot: { id: 'p11' } },
+      { tree_no: 'W08', plot_of: { id: 'b1' }, plot: { id: 'p11' } },
     ])
   })
 
@@ -465,9 +463,7 @@ describe('the row after it', () => {
     press('Enter')
     press('Escape')
     await settle()
-    expect(values(woods)).toEqual([
-      { tree_no: 'W1', height: 4, felled: false, plot_of: { id: 'b2' } },
-    ])
+    expect(values(woods)).toEqual([{ tree_no: 'W1', height: 4, plot_of: { id: 'b2' } }])
   })
 
   it('is opened by Tab behind the last cell as well', async () => {
@@ -619,7 +615,7 @@ describe('a new row is not lost', () => {
     press('Enter')
     press('Escape')
     await settle()
-    expect(values(woods)).toEqual([{ tree_no: 'W07', felled: false, plot_of: { id: 'b1' } }])
+    expect(values(woods)).toEqual([{ tree_no: 'W07', plot_of: { id: 'b1' } }])
   })
 
   it('with the page when only Enter was pressed on its number', async () => {

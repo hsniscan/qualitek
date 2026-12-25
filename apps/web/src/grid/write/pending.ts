@@ -47,11 +47,16 @@ export interface PendingCell {
   readonly on?: string
   /** Of a new row: the server writes it by itself. It is shown and never sent. */
   readonly isFixed?: true
+  /**
+   * Of a new row: what the server writes when nothing is said, and nobody has typed it. It is shown and never sent:
+   * said by the person it would be theirs, and no rule would touch it again (decision 0030, section 2).
+   */
+  readonly isPreset?: true
 }
 
 /** Somebody has typed it into a new row. */
-export const isTypedCell = ({ isCarried, isFixed, value }: PendingCell): boolean =>
-  isCarried !== true && isFixed !== true && plainOf(value) !== ''
+export const isTypedCell = ({ isCarried, isFixed, isPreset, value }: PendingCell): boolean =>
+  isCarried !== true && isFixed !== true && isPreset !== true && plainOf(value) !== ''
 
 /** Of a record that is opened in a row under the table (decision 0024, section 5). */
 export interface DraftInfo {
@@ -138,17 +143,13 @@ export const withoutNames = (one: Pending): Pending => ({
   trouble: one.trouble === null ? null : withoutHolder(one.trouble),
 })
 
-const withoutShown = ({
-  isCarried,
-  on,
-  isFixed,
-}: Pick<PendingCell, 'isCarried' | 'on' | 'isFixed'>): Pick<
-  PendingCell,
-  'isCarried' | 'on' | 'isFixed'
-> => ({
+/** Where the value of a new row comes from. */
+type Origin = Pick<PendingCell, 'isCarried' | 'on' | 'isFixed' | 'isPreset'>
+const withoutShown = ({ isCarried, on, isFixed, isPreset }: Origin): Origin => ({
   ...(isCarried === undefined ? {} : { isCarried }),
   ...(on === undefined ? {} : { on }),
   ...(isFixed === undefined ? {} : { isFixed }),
+  ...(isPreset === undefined ? {} : { isPreset }),
 })
 
 /** Who has the number is a name too. */
@@ -401,7 +402,9 @@ function placed(
     if (instead !== null) return rest.map((one) => (one === last ? replaced(one, cell, now) : one))
     // Nothing was changed. When nobody knows what stands there it is sent all the same.
     const stands = last === undefined ? bases : isLive(last) ? standsIn(last, key) : []
-    if (stands.length === 1 && stands[0] === plainOf(typed.value)) return rest
+    // Of a default nothing was said: a rule may have put something else there, and this is typed.
+    const isPreset = last?.cells.some((one) => isAt(one, key) && one.isPreset === true) === true
+    if (!isPreset && stands.length === 1 && stands[0] === plainOf(typed.value)) return rest
   }
   return [
     ...rest,

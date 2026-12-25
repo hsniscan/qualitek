@@ -167,9 +167,7 @@ describe('the row after one in which something is wrong', () => {
     typeAt(1, 'Bölge', 'B-2')
     click(cellAt(28, placeOf('Boy')))
     await settle()
-    expect(values(woods)).toEqual([
-      { tree_no: 'W08', species: 'oak', felled: false, plot_of: { id: 'b2' } },
-    ])
+    expect(values(woods)).toEqual([{ tree_no: 'W08', species: 'oak', plot_of: { id: 'b2' } }])
   })
 })
 
@@ -200,7 +198,7 @@ describe('a row that is added in a table with a filter', () => {
     press('Escape')
     await settle()
     expect(values(woods).at(-1)).toEqual({
-      ...{ tree_no: 'W08', species: 'oak', felled: false, plot_of: { id: 'b2' } },
+      ...{ tree_no: 'W08', species: 'oak', plot_of: { id: 'b2' } },
     })
   })
 })

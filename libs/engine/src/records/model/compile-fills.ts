@@ -203,6 +203,7 @@ function pairsOf(
   type: string,
   table: string,
   action: JsonValue,
+  leftOut: (item: string) => void,
 ): readonly FillPair[] {
   const columns = columnsOf(ctx, type, table, action)
   const model = ctx.models.get(type) ?? idle('target')
@@ -216,8 +217,11 @@ function pairsOf(
       return [{ ...writtenAt(ctx, model, place, deciding), from }]
     })
     const [first, second, ...rest] = parts
-    // an item that lacks one of the fields has no pair
-    if (parts.length < columns.length || first === undefined || second === undefined) return []
+    // an item that lacks one of the fields has no pair, and nothing else would say why it stays empty
+    if (parts.length < columns.length || first === undefined || second === undefined) {
+      leftOut(item ?? '')
+      return []
+    }
     // what stands there from the beginning would say that a rule wrote the value
     if ([second, ...rest].some(({ field }) => field.preset !== null)) return idle('number')
     const group = model.fields.get(target.field)
@@ -245,7 +249,14 @@ function triggers(
   return { onCreate: on.includes('create'), onUpdate: on.includes('update') ? null : places }
 }
 
-function fillOf(ctx: Context, type: string, rule: JsonValue): Fill {
+interface Found {
+  readonly type: string
+  readonly fill: Fill
+  /** The items that have the value and not all that is written beside it. */
+  readonly leftOut: readonly string[]
+}
+
+function fillOf(ctx: Context, type: string, rule: JsonValue): Found {
   const lookup = get(rule, 'lookup')
   const table = str(get(lookup, 'table')) ?? ''
   if (!ctx.models.has(type) || !ctx.models.has(table) || table === type) return idle('table')
@@ -253,12 +264,16 @@ function fillOf(ctx: Context, type: string, rule: JsonValue): Fill {
   if (has(rule, 'check')) return idle('operation')
   const actions = arr(get(rule, 'do'))
   if (actions.length === 0) return idle('operation')
-  return {
+  const leftOut = new Set<string>()
+  const fill = {
     ...{ rule: str(get(rule, 'id')) ?? '', table },
     ...triggers(ctx, type, rule),
     criteria: arr(get(lookup, 'match')).map((entry) => comparedBy(ctx, type, table, entry)),
-    pairs: actions.flatMap((action) => pairsOf(ctx, type, table, action)),
+    pairs: actions.flatMap((action) =>
+      pairsOf(ctx, type, table, action, (item) => leftOut.add(item)),
+    ),
   }
+  return { type, fill, leftOut: [...leftOut] }
 }
 
 const writtenBy = ({ pairs }: Fill): readonly ValuePlace[] =>
@@ -318,20 +333,18 @@ export function compileFills(
   const ctx = { definition, models, steps }
   const looking = arr(get(definition, 'rules')).filter((rule) => has(rule, 'lookup'))
   const idleRules: IdleRule[] = []
-  const found = looking.flatMap(
-    (rule): readonly { readonly type: string; readonly fill: Fill }[] => {
-      const type = str(get(rule, 'record_type')) ?? ''
-      try {
-        const fill = fillOf(ctx, type, rule)
-        if (!runsIntoItself(fill)) return [{ type, fill }]
-        idleRules.push({ type, rule: fill.rule, reason: 'chain' })
-      } catch (error) {
-        if (!(error instanceof Idle)) throw error
-        idleRules.push({ type, rule: str(get(rule, 'id')) ?? '', reason: error.reason })
-      }
-      return []
-    },
-  )
+  const found = looking.flatMap((rule): readonly Found[] => {
+    const type = str(get(rule, 'record_type')) ?? ''
+    try {
+      const one = fillOf(ctx, type, rule)
+      if (!runsIntoItself(one.fill)) return [one]
+      idleRules.push({ type, rule: one.fill.rule, reason: 'chain' })
+    } catch (error) {
+      if (!(error instanceof Idle)) throw error
+      idleRules.push({ type, rule: str(get(rule, 'id')) ?? '', reason: error.reason })
+    }
+    return []
+  })
   const isFree = (one: (typeof found)[number]): boolean =>
     found.every(
       (other) => other === one || other.type !== one.type || !runsInto(one.fill, other.fill),
@@ -341,6 +354,9 @@ export function compileFills(
     ...found
       .filter((one) => !isFree(one))
       .map(({ type, fill }) => ({ type, rule: fill.rule, reason: 'chain' as const })),
+    ...free.flatMap(({ type, fill, leftOut }) =>
+      leftOut.map((item) => ({ type, rule: fill.rule, reason: 'item' as const, item })),
+    ),
   )
   const byType = Map.groupBy(free, ({ type }) => type)
   const running = new Set(free.map(({ fill }) => fill.rule))

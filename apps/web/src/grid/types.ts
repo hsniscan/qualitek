@@ -91,6 +91,8 @@ export interface GridCreate {
     readonly value: unknown
     readonly locked?: true | undefined
   }[]
+  /** A rule fills it in: it neither comes along nor is taken from a filter. */
+  readonly byRule?: readonly string[] | undefined
 }
 
 export interface GridView {

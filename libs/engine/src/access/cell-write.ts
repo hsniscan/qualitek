@@ -57,7 +57,7 @@ export function writerOf(access: Access, models: CompiledRecords, id: string): W
   return create === null && update === null ? null : { type, model, models, read, create, update }
 }
 
-const isSeen = ({ read }: Writer, path: string): boolean =>
+export const isSeen = ({ read }: Writer, path: string): boolean =>
   read.permits.some(({ visible }) => visible.has(path))
 
 /**

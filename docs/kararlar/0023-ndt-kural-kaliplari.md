@@ -11,7 +11,7 @@ Bu bölüm 1.3.0'ı anlatır; 1.4.0 §4'tedir. Boru paketi 1.3.0'da sayfa ve tab
 - Boru sınıfı ve akışkan **zorunlu** ve tek seçimlidir: "bütün sınıflarda" denemez.
 - Kaynak tipi tek seçimlidir: "BW ve GW" iki satır olur ve iki ayrı grup sayılır.
 - Çap ve et kalınlığı yoktur. VT, UT ve MT yöntem listesinde yoktur.
-- `ndt_requirement` kuralı sınıfı, akışkanı ve tipi eşit olan satırı arar, oranı kaynağa yazar. Kuralları çalıştıran kod henüz yoktur.
+- `ndt_requirement` kuralı sınıfı, akışkanı ve tipi eşit olan satırı arar, oranı kaynağa yazar. Kuralları çalıştıran kod bu karar yazılırken yoktu; NK-4a ile geldi (karar 0030).
 
 ## Karar: bugün yapılan
 

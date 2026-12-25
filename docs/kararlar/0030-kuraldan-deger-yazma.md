@@ -49,6 +49,7 @@ Uymayan kural çalışmaz (tanım sonradan değişip uymaz olursa da durur): tü
 | Kişi | Öteki bütün haller | Dokunulmaz | Dokunulmaz |
 
 - **Kişinin bu istekte değiştirdiği değere** doldurma dokunmaz, yalnız numarayı boşaltır. Yeni kayıtta kişinin yazdığı değer, varsayılana eşit olsa da kişinindir; açılışta bilerek boş gönderdiği değer de o istekte boş kalır.
+- **Ekranın kendiliğinden gösterdiği değer kişinin değildir ve gönderilmez.** Tablonun altındaki yeni satır varsayılanı gösterir (VT 100); kişi hücreye yazmadıkça istekte yoktur, sunucu yazar ve kural üstüne yazabilir. Kuralın yazdığı alan önceki satırdan ve tablonun süzgecinden de gelmez ("4a'nın notları", "Yeni satır").
 - **Aynı değeri yazmak oranı kişinin yapmaz.** Kuralın 10 yazdığı hücreye 10 yazmak "değişmedi"dir: numara kalır, sonraki kural onu değiştirir.
 - Kişi oranı **silerse** ikisi de boş kalır. Boş hedef kimsenindir: uyan bir kural varsa sonraki ölçüt değişikliği ya da "Uygula" onu doldurur; kural yoksa boş kalır, varsayılan geri gelmez. "İstenmiyor" demek için 0 yazılır.
 - **Kullanımda olmayan öğenin** (`active: false`) eşine doldurma dokunmaz: ne yazar ne boşaltır. Kişi eski değerini değiştirirse numara yine boşalır.
@@ -265,7 +266,7 @@ Her biri bir test ve bir bozmayla kapanır; bozma, testin düşürmesi gereken y
 
 ### Proje sahibinin denemesi
 
-Ekrandan yeni kaynak açılamıyor (6-3d yok); yeni kaynağı `demo:records` açar. Deneme, **bu parçadan sonra yeni açılıp örnek veriyle doldurulmuş bir projede** yapılır. Eski deneme projesinde BW kaynakların RT oranı elle yazılmış sayılır ve değişmez; orada denenecekse önce o kaynağın RT oranı silinir.
+Yeni kaynak tablonun altındaki satırdan ("Yeni Weld", 6-3d-1) ya da `demo:records` ile açılır. Deneme, **bu parçadan sonra yeni açılıp örnek veriyle doldurulmuş bir projede** yapılır. Eski deneme projesinde BW kaynakların RT oranı elle yazılmış sayılır ve değişmez; orada denenecekse önce o kaynağın RT oranı silinir.
 
 NK-4a:
 
@@ -304,6 +305,13 @@ NK-4c, aynı projede:
 - **Alana uymayan kural değeri** eşin tamamını olduğu gibi bırakır (numara değersiz, değer numarasız yazılmaz); kuralın ve alanın kimliği günlüğe düşer, kişiye söylenmez.
 - **Geri alınan işlemin eski hali bugünküyle aynıysa** bir şey söylenmez: kural 10 yazmış, sonra ölçüt değişip boşalmışsa ve işlemden önce de boşsa atlanan bir şey yoktur.
 - Uyarının yeni hali `waits: "standing"` adını taşır; arşivdeki projede de doğrudur. Tablonun kurallarından biri bile çalışmıyorsa eski söz kalır.
+- **Yeni satır** (tarafsız denetimin E1 bulgusu, 25 Aralık 2026). 6-3d-1'in satırı, dokunulmamış varsayılanı da gönderiyordu; kalite mühendisinin açtığı kaynakta VT 100 "elle yazılmış" oluyor, kural VT'ye hiç dokunmuyordu.
+  - Satırdaki varsayılan `isPreset` taşır (`grid/write/pending.ts`): görünür, zorunlu alanı doldurur, gönderilmez; sayfa yenilense de öyle kalır. Kişi hücreye yazarsa (aynı değeri de) ya da boşaltırsa gider. Hücreyi yalnız açıp kapatmak yazmak değildir.
+  - Kaydolunca satır, cevaptaki değeri gösterir: VT 100 görünen satır kural 50 diyorsa 50 olur. Satır yoldayken yazılan 100, kuralın 50'sinin üstüne ayrı bir yazma olarak gider.
+  - `create.byRule`: kuralın yazdığı, kişinin de yazabildiği sütunlar. Önceki satırdan (`carry`, `with`) gelmezler, süzgecin tek değeri de onlara konmaz. Hazır pakette `carry` içinde oran yoktur; süzgeç yolu vardı ("RT oranı: 10" süzülüyken "Yeni Weld").
+  - "Kural ekle" penceresinde (`form/`) bu yanlış yoktu: varsayılan göstermez, yalnız doldurulanı gönderir.
+- **Geri almada alana uymayan kural değeri:** yeniden hesabın kazananı hedefin sınırına uymuyorsa eş olduğu gibi kalır ve "değişti" denir. Eskiden, işlemden önceki oran yeni ölçütün yanına söylenmeden dönüyordu.
+- **Yarım öğe günlüğe düşer:** hedefi olan ama numara ya da kaynak alanı bulunmayan yöntem (`only_for`) doldurulmaz; kural ötekilerde çalışır, `idleRules` içinde `reason: "item"` ve öğenin kimliği durur.
 - **Ekranın kuyruğunda** yalnız bekleyen hücrenin değil, yanındaki hücrelerin tabanı da yenilenir (`besideAnswer`); yoksa aynı yöntemin başka hücresine yazan kişiye "yanındaki değişti" diye sorulurdu.
 
 **Süre** (25 Aralık 2026; 100.000 kaynak, 200 kural, 3,9 milyon geçmiş satırı; işlev süresi, HTTP hariç; makine boş değildi): tek kaynağın çapını yazmak kural çalışmasa 28 ms, dört yöntemi ve VT'yi kural yazınca 36 ms: eklenen 8 ms. Ölçüt dışı alanda fark yok. Eşi de geri alan işlem 60 ms. Sınır 0,2 saniyedir (0019 §8).
@@ -317,6 +325,8 @@ NK-4c, aynı projede:
 - **Ölçütü boş kaynak daha genel kuralın oranını alabilir:** "BW: 10" ve "BW, sınıf F09A: 100" varken sınıfı yazılmamış BW 10 alır. Oranı boş kalmadığı için "Kuralı olmayan kaynaklar" süzgecine düşmez. Eksik bilgisi olan kaynakların süzgeci bekleme listesindedir.
 - **İzometride ya da hatta düzeltilen sınıf kaynaklara geçmez.** Kaynağın sınıfı kendi alanıdır, izometrininki yalnız yeni satır açılırken kopyalanır; oran, kaynağın kendi sınıfı değişince değişir. Şerit de böyle bir farkı saymaz.
 - Excel'den ya da elle gelmiş oran hiçbir zaman kuralla değişmez. Kurala geçirmek için silinir, sonra uygulanır. Geri almada hesaplanan değer, elle yazılmış aynı sayıya (VT 100) denk gelir ve değer için geçmişe satır düşmezse ya da geri alınan işlemin kişiye ait eski değerine denk gelirse, numarası boşken sayı kişinin sayılır (çok seyrek, üstüne yazılmaz; `fills-by-hand.ts` de böyle sayar).
+- **Kuralın numarası kapalı, oranı açık olan role** `byRule` söylenmez: cevap, orada bir kural olduğunu ele verirdi. Böyle bir rolde süzgeçten ya da önceki satırdan gelen oran elle yazılmış sayılır. Hazır rollerde ve paketlerde yoktur.
+- Yeni satır yoldayken kişi varsayılanla aynı sayıyı yazar ve cevap da o sayıyı getirirse yazdığı değişiklik sayılmaz, değer varsayılanın kalır; sonraki kural onu değiştirebilir. Kayıtlı satırda aynı değeri yazmak da böyledir (§2).
 - Aynı istekte hem kural hem kayıt yazılırsa kayıt yeni kuralı görmez; şerit sayar. Ekranda böyle bir istek yoktur.
 - "RT bekleyenler" süzgeci oranı yüzde 100 olmayan kaynakları da listelerdi (0022 §7); hesaplanan alanlar çalışmadığı için bugün sunulmuyor. Onlar `piping` 1.6.0'dan önce açılırsa süzgeç yeniden ele alınır.
 

@@ -116,9 +116,14 @@ function planPair(
       standsSince(past, now[0] ?? null, {
         ...{ operation, first, wrote: changeAt(valuePlace) !== undefined },
       }))
-  /** By the rules of today; an item out of use is left alone. */
-  const again = (values: PairValues, whose: Owner): Result =>
-    pair.active ? filledPair(pair, values, whose, given()) : null
+  /**
+   * By the rules of today; an item out of use is left alone, and so is what stands when the field does not take what
+   * the rules give: the old value would come back beside criteria it is not of.
+   */
+  const again = (values: PairValues, whose: Owner): Result => {
+    const gives = pair.active ? given() : 'misfit'
+    return gives === 'misfit' ? null : filledPair(pair, values, whose, gives)
+  }
   const back = (): Result => {
     const [values, whose] = wrote ? [old, ownerAt(old, first)] : [now, owner]
     return inPlace || whose === 'person' ? values : again(values, whose)

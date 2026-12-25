@@ -186,17 +186,25 @@ describe('a record that changes', () => {
 
   it('is written, many at once, each by itself; one that is refused keeps nobody back', async () => {
     await p.norm(OVER_2)
-    const ids = [await p.seam({ size: 1 }), await p.seam({ size: 1 }), await p.seam({ size: 1 })]
-    const [a = '', b = '', c = ''] = ids
+    const seam = (): Promise<string> => p.seam({ size: 1 })
+    const ids = [await seam(), await seam(), await seam(), await seam()]
+    const [a = '', b = '', c = '', d = ''] = ids
     const wrote = await p.send([
       changed('seam', a, 1, { size: 4 }),
       changed('seam', b, 1, { size: 'x' }),
       changed('seam', c, 1, { words: 'y' }),
+      changed('seam', d, 1, { size: 5 }),
       row('seam', { seam_no: 'New', size: 9 }),
+      row('seam', { seam_no: 'Newer', size: 8 }),
     ])
     expect(refusalsOf(wrote)).toEqual(['validation_failed size:wrong_type'])
     expect(await Promise.all(ids.map(p.state))).toEqual([
       ...['size 4 | flat 100 - | w1 10 N-1', 'size 1 | flat 100 -', 'size 1 | flat 100 -'],
+      'size 5 | flat 100 - | w1 10 N-1',
+    ])
+    const opened = writtenOf(wrote).written.filter((id) => !ids.includes(id))
+    expect((await Promise.all(opened.map(p.state))).toSorted()).toEqual([
+      ...['size 8 | flat 100 - | w1 10 N-1', 'size 9 | flat 100 - | w1 10 N-1'],
     ])
     expect(await brokenIn(db, p.at)).toEqual([])
   })
@@ -396,6 +404,22 @@ describe('with another definition', () => {
       const { written, misfits } = writtenOf(wrote)
       expect(await q.state(written[0] ?? '')).toBe('size 4 | w1 10 N-1')
       expect(misfits).toEqual([{ rule: 'seam_rates', path: 'flat' }])
+    } finally {
+      await own.close()
+    }
+  })
+
+  it('runs when a link is set that is named among the changes', async () => {
+    const [own, q] = await projectOf(withRule({ on: ['update:near'] }))
+    try {
+      const box = row('box', { box_no: 'B' })
+      await q.did([box])
+      await q.norm(OVER_2)
+      const id = await q.seam({ size: 4 })
+      await q.set(id, { size: 5 })
+      expect(await q.state(id)).toBe('size 5 | flat 100 -')
+      await q.set(id, { near: { id: box.id } })
+      expect(await q.state(id)).toBe('size 5 | flat 100 - | w1 10 N-1')
     } finally {
       await own.close()
     }

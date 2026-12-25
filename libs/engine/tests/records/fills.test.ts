@@ -291,6 +291,30 @@ describe('which rules run (§1)', () => {
   })
 })
 
+describe('an item that cannot say which rule wrote its value', () => {
+  const only = (field: string, ...items: string[]): Parameters<typeof withRule>[1] => ({
+    at: ['record_types', 'seam', 'field_groups', 'looks', 'fields', field, 'only_for'],
+    set: items,
+  })
+
+  it('is not filled in, and that is told; the others are', () => {
+    const made = compileRecords(withRule({}, only('share_rule', 'w1', 'w_old')))
+    expect(made.idleRules).toEqual([
+      { type: 'seam', rule: 'seam_rates', reason: 'item', item: 'w2' },
+    ])
+    expect(fillIn(made).pairs.map(({ parts: [{ place }] }) => place)).toMatchObject([
+      ...[{ groupItem: 'w1' }, { groupItem: 'w_old' }, { field: 'flat' }],
+    ])
+    expect([...made.appliedTables]).toEqual(['norm'])
+  })
+
+  it('and one that has no such value lacks nothing', () => {
+    const items = ['w1', 'w_old']
+    const made = compileRecords(withRule({}, only('share_rule', ...items), only('share', ...items)))
+    expect(made.idleRules).toEqual([])
+  })
+})
+
 describe('the number is written by nobody else', () => {
   const model = records.types.get('seam')
   if (model === undefined) throw new Error('no seam')
