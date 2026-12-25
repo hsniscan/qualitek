@@ -871,6 +871,14 @@ describe('a parcel that was found, and its row has another plot since (decision 
     press('Escape')
     await settle()
   }
+  const chosen = async (name: string, text: string): Promise<void> => {
+    typeAt(0, name, text)
+    await pass(250)
+    press('ArrowDown')
+    press('Tab')
+    press('Escape')
+    await settle()
+  }
   const elsewhere = async (): Promise<void> => {
     click(cellAt(TOTAL - 1, placeOf('Boy')))
     await settle()
@@ -930,12 +938,7 @@ describe('a parcel that was found, and its row has another plot since (decision 
 
   it('chosen from the list it is looked for by the name it had there', async () => {
     const woods = await w1('B-1', 'P-1')
-    typeAt(0, 'Parsel', 'P-2')
-    await pass(250)
-    press('ArrowDown')
-    press('Tab')
-    press('Escape')
-    await settle()
+    await chosen('Parsel', 'P-2')
     await another('B-2')
     expect(says(0, 'Parsel')).toBe('P-2?')
     await elsewhere()
@@ -944,6 +947,31 @@ describe('a parcel that was found, and its row has another plot since (decision 
     typeAt(0, 'Bölge', 'B-1')
     await elsewhere()
     expect(values(woods)).toMatchObject([{ plot_of: { id: 'b1' }, plot: { id: 'p12' } }])
+  })
+
+  it('a late answer of the name before is not taken for the one that was chosen since', async () => {
+    const held: (() => void)[] = []
+    let isSlow = false
+    const beforeNames = (): Promise<void> =>
+      isSlow
+        ? new Promise((resolve) => {
+            held.push(resolve)
+          })
+        : Promise.resolve()
+    const woods = await w1('B-1', 'P-1', { beforeNames })
+    isSlow = true
+    // P-1 is asked for beside B-2, and nothing comes back yet
+    await chosen('Bölge', 'B-2')
+    expect(held).toHaveLength(1)
+    await chosen('Parsel', 'P-3')
+    await chosen('Bölge', 'B-1')
+    await chosen('Bölge', 'B-2')
+    expect(says(0, 'Parsel')).toBe('P-3')
+    isSlow = false
+    held.shift()?.()
+    await settle()
+    await elsewhere()
+    expect(values(woods)).toMatchObject([{ plot_of: { id: 'b2' }, plot: { id: 'p23' } }])
   })
 
   it('stays the record it was while the row has no plot, and beside the same one again', async () => {

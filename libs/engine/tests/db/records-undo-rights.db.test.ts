@@ -312,7 +312,9 @@ describe('of what was opened, by somebody who may not delete', () => {
     await isNow(who, ['box_starter'])
     expect(await undone(operation, who)).toBe('forbidden')
     await isNow(who, ['starter'])
-    // of two things that are in the way none is named
+    // of two things that are in the way none is named, nor where they are in the way of the same record
+    await did([changed('box', box.id, 1, { box_no: 'B5' })])
+    expect(await undone(operation, who)).toBe('forbidden')
     await did([changed('box', operationRows[1].id, 1, { box_no: 'B4' })])
     expect(await undone(operation, who)).toBe('forbidden')
     expect(await undone(operation, boss)).toBe('linked')
@@ -325,6 +327,22 @@ describe('of what was opened, by somebody who may not delete', () => {
     )
     expect(await undone(another, who)).toBe('forbidden')
     expect(await undone(another, boss)).toBe('changed')
+  })
+
+  it('nor that something they do not see points to it, whatever they opened beside it', async () => {
+    const who = await db.person(at, ['part_starter'])
+    const opened = async (): Promise<readonly [string, string]> => {
+      const box = row('box', { box_no: randomUUID().slice(0, 8) })
+      return [box.id, await did([box, row('part', { part_no: 'P', box: { id: box.id } })], who)]
+    }
+    const [, alone] = await opened()
+    expect(await undone(alone, who)).toBe('undone')
+    const [box, operation] = await opened()
+    await did([row('ticket', { title: 't', shelf: { id: box } })])
+    expect(await undone(operation, who)).toBe('forbidden')
+    // of one that they see it is said, also with the other one there
+    await did([row('part', { part_no: 'Q', box: { id: box } })])
+    expect(await undone(operation, who)).toBe('record_linked')
   })
 
   it('one that was thrown away since is no reason against the others, and is not told of', async () => {
