@@ -328,6 +328,83 @@ describe('the names in a history', () => {
   })
 })
 
+// karar 129, decision 0024 §10: what is not there yet is opened from the weld log
+describe('the quality engineer and the drawings', () => {
+  let quality: Person
+  beforeAll(async () => {
+    quality = await member('qc_engineer', staff)
+  })
+  const drawing = (company: string | null): object => {
+    // the two numbers before are of twoWelds()
+    number += 2
+    const given = company === null ? {} : { fabrication_company: company }
+    return { iso_no: `ISO-${String(number)}`, revision: '0', ...given }
+  }
+  const stands = async ({ id }: Made): Promise<boolean> => {
+    const [row] = await query<{ gone: boolean }>(
+      harness().db,
+      'select deleted_at is not null as gone from record where id = $1',
+      [id],
+    )
+    return row?.gone === false
+  }
+
+  it('opens an isometric and a spool, sees both and takes both back', async () => {
+    // of nobody yet, and of a subcontractor: either way it stays in sight of who opened it
+    for (const company of [null, us]) {
+      const iso = await there('isometric', drawing(company), quality)
+      const spool = await there('spool', { iso: { id: iso.id }, spool_no: 'SP01' }, quality)
+      for (const [type, { id }] of [['isometric', iso] as const, ['spool', spool] as const])
+        expect(dataOf(await quality.page.record(place.projectId, type, id)).can, type).toEqual({
+          delete: false,
+          assign: false,
+          writable: [],
+        })
+      for (const { operation } of [spool, iso])
+        expect(dataOf(await undo(quality, operation))).toMatchObject({ reverted: 1, skipped: [] })
+      expect([await stands(spool), await stands(iso)]).toEqual([false, false])
+    }
+  })
+
+  it('changes and deletes neither, not even their own, and takes back nothing of others', async () => {
+    const iso = await there('isometric', drawing(us), quality)
+    const spool = await there('spool', { iso: { id: iso.id }, spool_no: 'SP01' }, quality)
+    for (const [type, { id }, changes] of [
+      ['isometric', iso, { revision: '1' }],
+      ['isometric', iso, { fabrication_company: them }],
+      ['spool', spool, { spool_no: 'SP02' }],
+    ] as const) {
+      const at = [place.projectId, type, id] as const
+      const asked = { ...frameOf(quality), version: 1 }
+      expect(codeOf(await quality.page.updateRecord(...at, { ...asked, changes }))).toBe(
+        'forbidden',
+      )
+      expect(codeOf(await quality.page.deleteRecord(...at, asked))).toBe('forbidden')
+    }
+    const other = await there('isometric', drawing(us))
+    expect(codeOf(await undo(quality, other.operation))).toBe('forbidden')
+    // nor their own, once somebody else has written into it
+    await update(builder, ['isometric', iso.id, 1, { revision: '1' }])
+    expect(codeOf(await undo(quality, iso.operation))).toBe('forbidden')
+    expect([await stands(iso), await stands(spool), await stands(other)]).toEqual([
+      ...[true, true, true],
+    ])
+  })
+
+  it('the inspector and the subcontractor open neither', async () => {
+    const inspector = await member('qc_inspector', staff)
+    const iso = await there('isometric', drawing(us))
+    for (const who of [inspector, sub])
+      for (const [type, values] of [
+        ['isometric', drawing(us)],
+        ['spool', { iso: { id: iso.id }, spool_no: 'SP01' }],
+      ] as const) {
+        const asked = { ...frameOf(who), id: randomUUID(), values }
+        expect(codeOf(await who.page.createRecord(place.projectId, type, asked))).toBe('forbidden')
+      }
+  })
+})
+
 describe('undoing', () => {
   it('is answered with what it left, is in the list, and is undone itself', async () => {
     const [ours] = await twoWelds()

@@ -769,7 +769,7 @@ Sınırlar ve sorgu bugün değişmez. İşlem listesinin rotası 5-5'te gelir; 
 | 1.4.0 | NDT kuralları (karar 0023) | NK-1 |
 | 1.5.0 | Weld log'da yeni satırın neyle başladığı (`new_row`, karar 0024); `welding` 1.3.0 ile aynı işte | 6-3a |
 | 1.5.1 | Yapılmış işin tarihleri (`happened`, karar 0024); `core` 1.2.1 ve `welding` 1.3.1 ile aynı işte | 6-3c-2 |
-| 1.5.2 | İzometriye `describe`; kalite mühendisine izometri ve spool açma yetkisi (karar 0024 §10, 129. karar). Kodlanmadı; 1.6.0 önce çıkarsa onun içine girer | 6-3d-2d |
+| 1.5.2 | İzometriye ve spool'a `describe`; kalite mühendisine izometri ve spool açma yetkisi (karar 0024 §10, 129. karar) | 6-3d-2d |
 | 1.6.0 | Flanş ve tork (58. karar), muayene ayrıntısı, tamir (karar 0022) | 4-1c |
 
 **58. karar (flanşlı ve dişli bağlantı) ve tork kaydı (69. karar) ayrı parçadadır:** 4-1c, `piping` 1.6.0. Yetki cevapları 4-1b'dedir (1.2.0). Düzelecek sayım yerlerinin listesi, tork alanları ve hangi adımın hangi tipe uygulandığı karar 0020 §9'dadır. 1.1.0'a konmadılar, çünkü 5-2'nin beklediği 5-0'ı uzatırlardı.

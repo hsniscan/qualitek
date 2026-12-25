@@ -189,6 +189,9 @@
       "key": [
         "iso_no"
       ],
+      "describe": [
+        "revision"
+      ],
       "party_field": "fabrication_company",
       "party_access": {
         "field": "erection_company",

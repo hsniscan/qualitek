@@ -1033,6 +1033,9 @@
         "iso",
         "spool_no"
       ],
+      "describe": [
+        "company"
+      ],
       "party_field": "company",
       "party_access": {
         "via": [

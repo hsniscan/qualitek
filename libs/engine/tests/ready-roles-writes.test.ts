@@ -130,6 +130,11 @@ describe('the packages', () => {
     expect(types['welder']?.['describe']).toEqual(['name', 'company', 'status'])
   })
 
+  it('tell two isometrics apart by their revision, two spools by their company', () => {
+    expect(types['isometric']?.['describe']).toEqual(['revision'])
+    expect(types['spool']?.['describe']).toEqual(['company'])
+  })
+
   it('take every diameter in thousandths of an inch: 1/8 is 0.125', () => {
     const inches = Object.entries(types).flatMap(([type, { fields }]) =>
       Object.entries(fields as Record<string, JsonObject>)
@@ -238,10 +243,28 @@ describe('the other tables', () => {
   it('let nobody add an isometric or a spool who may not open one', () => {
     const adds = (view: string): readonly string[] =>
       Object.keys(TYPED).filter((role) => tableOf(view, role)?.create !== undefined)
-    expect(adds('iso_grid')).toEqual(['project_manager', 'construction_engineer'])
-    expect(adds('spool_grid')).toEqual(['project_manager', 'construction_engineer'])
+    const openers = ['project_manager', 'qc_engineer', 'construction_engineer']
+    expect(adds('iso_grid')).toEqual(openers)
+    expect(adds('spool_grid')).toEqual(openers)
     // welds to be fitted up are chosen by a filter of the table
     expect(adds('fitup_submit_grid')).toEqual([])
+  })
+
+  it('let the quality engineer write an isometric and a spool only while it is opened (karar 129)', () => {
+    const cells = {
+      iso_grid: words('iso_no revision line area fabrication_company erection_company uploaded_by'),
+      spool_grid: words('iso spool_no company'),
+    }
+    for (const [view, expected] of Object.entries(cells)) {
+      const written = (role: string): readonly (readonly [string, string | undefined])[] =>
+        (tableOf(view, role)?.columns ?? []).flatMap(({ path, write }) =>
+          write === undefined ? [] : [[path, write.only] as const],
+        )
+      expect(written('qc_engineer')).toEqual(expected.map((path) => [path, 'create']))
+      // who may do both is told nothing of it
+      expect(written('construction_engineer')).toEqual(expected.map((path) => [path, undefined]))
+      expect(written('qc_inspector')).toEqual([])
+    }
   })
 
   it('say of the owner of a WPS that others see it with some of them', () => {

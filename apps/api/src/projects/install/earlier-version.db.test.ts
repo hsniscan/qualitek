@@ -157,6 +157,20 @@ describe('a project installed with an earlier version of the packages', () => {
     expect(reach('subcon_quality', 'weld')).toEqual([{ kind: 'owner' }])
     // read by the role, opened by nothing
     expect(reach('subcon_quality', 'tp_document')).toBeUndefined()
+    // the quality engineer opens isometrics and spools since piping 1.5.2: here nothing changed
+    const opens = (of: ReturnType<typeof compileAccess>): readonly boolean[] =>
+      ['isometric', 'spool'].map(
+        (type) =>
+          effectiveAccess(of, {
+            ...{ accountOwner: false, isMember: true, roleKeys: ['qc_engineer'], partyId: 'p' },
+            people: null,
+          }).record(type, 'create') !== null,
+      )
+    expect(opens(compiled)).toEqual([false, false])
+    const own = await ownedProject(now)
+    await installed(now, own, ALL)
+    const [current] = await documents(own)
+    expect(opens(compileAccess(current as JsonObject))).toEqual([true, true])
   })
 
   it('keeps its roles: any change is refused, whatever it is about, and nothing is written', async () => {
