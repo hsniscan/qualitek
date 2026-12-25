@@ -130,7 +130,10 @@ async function askView<I, P>(
   // nothing is written in an archived project, so no cell of it says that it can be typed into
   const isActive = request.scope.projectStatus === 'active'
   const viewId = declared.view({ params: request.params })
-  const offered = viewDefinition(access, viewId, isActive ? { models } : {})
+  const offered = viewDefinition(access, viewId, {
+    ...(isActive ? { models } : {}),
+    applied: models.appliedTables,
+  })
   if (offered === null) return refused(replyNotFound)
   const { recordType, edit } = offered.view
   // a table that is only read has no way to add to it

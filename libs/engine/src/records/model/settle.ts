@@ -40,8 +40,8 @@ interface Checked {
 
 type Data = Readonly<Record<string, JsonValue | null>>
 
-const filledPlaces = ({ fields, item, parts }: Section): readonly Place[] =>
-  Object.keys(parts.filled).map((name) => ({
+const placesIn = ({ fields, item }: Section, values: Data): readonly Place[] =>
+  Object.keys(values).map((name) => ({
     path: fields.get(name)?.path ?? name,
     ...(item === null ? {} : { item }),
   }))
@@ -136,9 +136,10 @@ export class OpenWrite {
       write: new SettledWrite({
         data: changedKeys(checked.before, checked.after),
         filled: [
-          ...checked.sections.flatMap(filledPlaces),
+          ...checked.sections.flatMap((section) => placesIn(section, section.parts.filled)),
           ...Object.keys(party).map((path) => ({ path })),
         ],
+        said: checked.sections.flatMap((section) => placesIn(section, section.parts.written)),
         links: checked.links,
         tables: checked.tables,
         missingFiles: checked.isNew
@@ -154,6 +155,8 @@ interface Written {
   readonly data: Data
   /** Of the values in `data`, those the engine wrote: defaults, and the party of the person. */
   readonly filled: readonly Place[]
+  /** The fields the request names, also those it leaves as they are or empty. */
+  readonly said: readonly Place[]
   readonly links: ReadonlyMap<string, LinkChange>
   readonly tables: ReadonlyMap<string, TableChange>
   /** Required files a new record does not have: a warning, not an error, until files can be sent (5-7). */
@@ -164,13 +167,15 @@ export class SettledWrite implements Written {
   /** Private, so that an object that only looks like one is not taken for it. */
   readonly #data: Data
   readonly filled: readonly Place[]
+  readonly said: readonly Place[]
   readonly links: ReadonlyMap<string, LinkChange>
   readonly tables: ReadonlyMap<string, TableChange>
   readonly missingFiles: readonly string[]
 
-  constructor({ data, filled, links, tables, missingFiles }: Written) {
+  constructor({ data, filled, said, links, tables, missingFiles }: Written) {
     this.#data = data
     this.filled = filled
+    this.said = said
     this.links = links
     this.tables = tables
     this.missingFiles = missingFiles
@@ -178,6 +183,14 @@ export class SettledWrite implements Written {
 
   get data(): Data {
     return this.#data
+  }
+
+  /** The same write with what the engine adds to it (fill-records.ts): `after` as it leaves `data`, `places` of its own. */
+  alsoFilled(before: JsonObject, after: JsonObject, places: readonly Place[]): SettledWrite {
+    const { said, links, tables, missingFiles } = this
+    const filled = [...this.filled, ...places]
+    const data = changedKeys(before, after)
+    return new SettledWrite({ data, filled, said, links, tables, missingFiles })
   }
 }
 

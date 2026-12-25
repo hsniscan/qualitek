@@ -130,6 +130,12 @@ async function answered(logger: Logger, work: Work, answers: Answers): Promise<P
   }
   for (const [type, refused] of byType(input.records, wrote.refused))
     logUnseen(logger, { projectId, type }, refused)
+  // the value of a rule does not fit the field it is for: the record was written without it
+  if (wrote.misfits.length > 0)
+    logger.error('values of rules that their fields do not take', {
+      projectId,
+      rules: [...new Set(wrote.misfits.map(({ rule, path }) => `${rule}: ${path}`))],
+    })
   return answers.written(wrote)
 }
 

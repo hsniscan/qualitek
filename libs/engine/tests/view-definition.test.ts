@@ -25,7 +25,7 @@ import {
 
 const view = shown(BASE)
 const paths = (of: typeof view): string[] => of.columns.map(({ path }) => path)
-const ALL_RUN = { computed: true, steps: true, rules: true }
+const ALL_RUN = { computed: true, steps: true, rules: true, fills: true }
 
 describe('the columns', () => {
   it('stand in the order of the view, a group taken apart item after item', () => {
@@ -419,8 +419,19 @@ describe('what does not work yet', () => {
     expect(running).not.toHaveProperty('appliesTo')
   })
 
-  it('is all three parts today', () => {
-    expect(RUNS).toEqual({ computed: false, steps: false, rules: false })
+  it('says that rules run on what is written, once every rule of the table does, archived or not', () => {
+    const of = (...applied: string[]): unknown =>
+      shown(BASE, ['reader'], { view: 'rule_table', applied: new Set(applied) }).waits
+    const type = shown(BASE, ['reader'], { view: 'rule_table' }).recordType
+    expect([of(), of('other'), of(type)]).toEqual(['rules', 'rules', 'standing'])
+    const own = { view: 'rule_table', applied: new Set([type]) }
+    expect(shown(BASE, ['reader'], own)).toHaveProperty('appliesTo')
+    expect(shown(BASE, ['reader'], { ...own, runs: { ...RUNS, fills: false } }).waits).toBe('rules')
+    expect(shown(BASE, ['reader'], { ...own, runs: { ...RUNS, rules: true } }).waits).toBeNull()
+  })
+
+  it('is all but the rules that write what they look up today', () => {
+    expect(RUNS).toEqual({ computed: false, steps: false, rules: false, fills: true })
   })
 })
 

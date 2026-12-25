@@ -6,6 +6,8 @@ import type { ScopedDb } from '@qualitek/db/query'
 import type { Clock } from '../model/clock.ts'
 import { NO_ASSIGNMENTS } from './assign-records.ts'
 import type { AssignmentPlan } from './assign-records.ts'
+import { withFills } from './fill-records.ts'
+import type { Misfit } from './fill-records.ts'
 import { keyHolders } from './keys.ts'
 import type { Counters } from './locks.ts'
 import { factsFor, inSight, keysNow, lockAll, readHanging, readNamed } from './look.ts'
@@ -57,9 +59,16 @@ export class PreparedRows {
   readonly unchanged: readonly UpdatedRow[]
   /** The records that are written, in the order of the request. */
   readonly ids: readonly string[]
+  /** For the log and never for the answer: what a rule would have written and the fields do not take. */
+  readonly misfits: readonly Misfit[]
 
-  constructor(rows: Prepared, more: Pick<PreparedRows, 'refused' | 'unchanged' | 'ids'>) {
+  constructor(
+    rows: Prepared,
+    more: Pick<PreparedRows, 'refused' | 'unchanged' | 'ids'> &
+      Partial<Pick<PreparedRows, 'misfits'>>,
+  ) {
     this.#rows = rows
+    this.misfits = more.misfits ?? []
     this.refused = more.refused
     this.unchanged = more.unchanged
     this.ids = more.ids
@@ -88,6 +97,7 @@ function result(
   rows: readonly RequestRow[],
   { rows: accepted, refused, restored, ...keyed }: Keyed,
   before: readonly RowRefused[],
+  misfits: readonly Misfit[],
 ): PreparedRows {
   const updated = accepted.filter((row) => row.op === 'update')
   const unchanged = updated.filter(changesNothing)
@@ -102,7 +112,7 @@ function result(
     },
     {
       refused: [...before, ...refused].sort(inOrderOf(rows)),
-      ...{ unchanged, ids: accepted.map(({ id }) => id).filter((id) => !still.has(id)) },
+      ...{ misfits, unchanged, ids: accepted.map(({ id }) => id).filter((id) => !still.has(id)) },
     },
   )
 }
@@ -230,6 +240,7 @@ export async function prepareRows(
       lost: new Set(early.map(({ id }) => id).filter((id) => news.has(id))),
       holdersOf: (keys) => keyHolders(tx, writer, keys),
     }
-    return result(rows, await withKeys(settled.good, asked), early)
+    const { keyed, misfits } = await withFills(tx, writer, await withKeys(settled.good, asked))
+    return result(rows, keyed, early, misfits)
   })
 }

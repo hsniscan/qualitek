@@ -64,6 +64,7 @@ function readOne(
   const place = { path: field?.path ?? `${prefix}${nameTold(name)}`, ...at }
   if (field === undefined || !sees(field.path)) return { problem: errorAt(place, 'unknown_field') }
   if (field.type === 'closed') return { problem: errorAt(place, field.code) }
+  if (field.byRule === true) return { problem: errorAt(place, 'field_read_only') }
   const before = get(standing, name)
   const checked = checkValue(field, raw, before)
   if ('code' in checked) return { problem: errorAt(place, checked.code) }

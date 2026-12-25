@@ -5,6 +5,7 @@
 import type { JsonValue } from '@qualitek/definition'
 import type { Condition } from './condition.ts'
 import type { FieldCode } from './errors.ts'
+import type { Fill } from './fills.ts'
 
 interface FieldBase {
   /** As in a role's field list. */
@@ -18,6 +19,8 @@ interface FieldBase {
 interface ValueBase extends FieldBase {
   /** Written into a new record when the request does not name the field; null: nothing is. */
   readonly preset: JsonValue | null
+  /** A rule writes it beside a value, to say which row the value came from: no request does, whoever may edit it. */
+  readonly byRule?: true
 }
 
 export interface TextField extends ValueBase {
@@ -202,6 +205,26 @@ export interface KeyUse {
   readonly field: string
 }
 
+/** Why a rule that looks rows up does not run (decision 0030 §1); its type is written all the same. */
+export type IdleReason =
+  | 'operation'
+  | 'trigger'
+  | 'when'
+  | 'table'
+  | 'criterion'
+  | 'target'
+  /** Nothing it writes beside the value says for sure that a rule wrote it. */
+  | 'number'
+  /** Another rule writes, or looks up by, what this one writes. */
+  | 'chain'
+
+/** For the log of the server, as RecordProblem. */
+export interface IdleRule {
+  readonly type: string
+  readonly rule: string
+  readonly reason: IdleReason
+}
+
 /** A definition version. Shared by every request; nothing in it can be changed. */
 export interface CompiledRecords {
   readonly types: ReadonlyMap<string, RecordModel>
@@ -212,4 +235,9 @@ export interface CompiledRecords {
   /** View -> the condition its rows always meet; only of the views that have one. */
   readonly views: ReadonlyMap<string, Condition>
   readonly problems: readonly RecordProblem[]
+  /** Record type -> the rules that fill its fields in when it is written (fills.ts); only of types that have one. */
+  readonly fills: ReadonlyMap<string, readonly Fill[]>
+  readonly idleRules: readonly IdleRule[]
+  /** The rule tables every rule of which runs. */
+  readonly appliedTables: ReadonlySet<string>
 }

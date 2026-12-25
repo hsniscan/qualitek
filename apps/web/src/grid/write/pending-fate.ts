@@ -1,4 +1,4 @@
-import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
+import { plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
 import { folded, isDraft } from './drafts.ts'
 import { unwritten } from './goes-with.ts'
 import { holdersOf } from './lookup.ts'
@@ -62,6 +62,44 @@ const nearAfter = (near: Pending['near'], plains: ReadonlyMap<string, string>): 
   near.map((beside) => ({ ...beside, plain: plains.get(spotKey(beside.spot)) ?? beside.plain }))
 
 /**
+ * The rules of the server may have changed other cells with this write (decision 0030, §8). Nobody was in between,
+ * so what the answer has there is the person's own doing, and what waits for such a cell is compared with it. Only
+ * where it was compared with the record as it was before this write: a cell that something typed before it is still
+ * to change goes on from that.
+ */
+function besideAnswer(
+  queue: Queue,
+  one: Pending,
+  row: ReadRow,
+  before: number,
+): (other: Pending) => Pick<Pending, 'cells' | 'near'> {
+  return (other) => {
+    const { cells, near, phase, version } = other
+    if (phase === 'listed' || version === null || version < before) return { cells, near }
+    const earlier = queue.slice(0, queue.indexOf(other)).filter((ahead) => ahead !== one)
+    const isFree = (cell: PendingCell): boolean => {
+      const key = spotKey(cell.spot)
+      return (
+        cell.bases.length === 1 &&
+        isTold(row, [cell]) &&
+        !has(one, other.record, key) &&
+        !earlier.some((ahead) => has(ahead, other.record, key))
+      )
+    }
+    return {
+      cells: cells.map((cell) =>
+        isFree(cell) ? { ...cell, bases: [plainIn(row, cell.spot)] } : cell,
+      ),
+      near: near.map((beside) =>
+        valueAt(row.values, beside.spot) === undefined
+          ? beside
+          : { ...beside, plain: plainIn(row, beside.spot) },
+      ),
+    }
+  }
+}
+
+/**
  * It is written. `row`: the record as the answer has it; null when this person sees it no more. When the
  * version is the next one, nobody was in between: what stands there now is what this write has made.
  */
@@ -77,10 +115,12 @@ export function confirmed(queue: Queue, one: Pending, row: ReadRow | null): Queu
     const bases = [plains.get(spotKey(spot)) ?? '']
     return all.map((other) => (next.has(other.id) ? withBases(other, spot, bases) : other))
   }, queue)
+  const beside = isExact ? besideAnswer(rebased, one, row, before) : null
   return rebased
     .filter(({ id }) => id !== one.id)
-    .map((other) => {
-      if (other.record !== one.record) return other
+    .map((waiting) => {
+      if (waiting.record !== one.record) return waiting
+      const other = { ...waiting, ...beside?.(waiting) }
       const near = nearAfter(other.near, plains)
       // Of a record that was opened just now: the server fills in what nobody typed.
       const isOpened = one.kind === 'create' && other.version === null

@@ -35,6 +35,7 @@ export type {
   NumberPattern,
   RecordField,
   RecordModel,
+  IdleRule,
   RecordProblem,
 } from './types.ts'
 export { isStorable } from './text.ts'

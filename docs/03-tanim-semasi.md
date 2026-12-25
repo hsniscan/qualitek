@@ -568,7 +568,7 @@ Kural, “şu olunca, şu koşulda, şunu yap” cümlesidir. Dört işi görür
 1. Adaylar, bütün ölçütleri uyan ve bu değeri dolu olan satırlardır. Silinmiş satır aday olmaz.
 2. Değer sayı ya da tarihse **en yüksek değerli** satır kazanır. `prefer` yazılmamışsa da böyledir: aynı adlı alanla aranırken de bir satır ölçütü boş bıraktığı için iki satır uyabilir.
 3. Değer aynıysa sonuç aynıdır; kazanan, **anahtar sırasında ilk gelen** satırdır. Sırası olmayan değerde (metin, seçim, bağ; yalnız `prefer` yokken) de kazanan odur.
-4. Aday yoksa bu kural o değeri de `row` alanlarını da vermez. Daha önce verdiği değerin ne olacağı kuralı çalıştıran işin (Faz 2) kararıdır; ne yapılırsa ikisine birlikte yapılır.
+4. Aday yoksa bu kural o değeri de `row` alanlarını da vermez. Değeri daha önce bir kural yazmışsa alan varsayılanına, varsayılanı yoksa boşa döner ve `row` alanları boşalır; kişinin yazdığı değere dokunulmaz (karar 0030, §2).
 
 Anahtar sırası `key` alanlarının yazıldığı sıradır ve parça parça karşılaştırılır: boş parça önce gelir; parçadaki rakam dizileri sayı olarak (K-2, K-10'dan önce), kalan yazı katlanmış haliyle (`qualitek_fold`) ve harflerin kod sırasıyla. Anahtarı olmayan satır sona kalır. Yine eşitse kayıt kimliği küçük olan önce gelir. Sonuç satırların eklenme ya da okunma sırasına bağlı değildir.
 
@@ -577,6 +577,16 @@ Anahtar sırası `key` alanlarının yazıldığı sıradır ve parça parça ka
 - `to` bir `lookup.` değeri olmalıdır. `set` içinde `{method}` varsa soldaki yolda da olur (aynı liste üstünde), yoksa onda da olmaz.
 - `row` alanları değerle birlikte yazılır, birlikte boşalır; değer ile numara ayrı satırlardan gelemez.
 - Soldaki alan da kuralın yazdığı alandır: hesaplanan ya da motorun yazdığı alan olamaz, cinsi satırınkiyle aynıdır, birbirini tetikleyen kurallar aranırken sayılır.
+
+**Hangi arama kuralı çalışır.** Kayıt açılınca ve `on` içindeki bir alanı değişince değeri aynı işlemde yazan kural, şunların hepsine uyar (karar 0030, §1):
+
+- `do` yalnız `set` taşır; her `set` bir `lookup.` değeri yazar ve `row` taşır. `when` yoktur; `on` yalnız `create`, `update` ve `update:<alan>` yazar.
+- Ölçütler iki tarafta da kaydın kendi düz alanıdır (seçim, sayı, tarih, metin). Bağ izlenmez.
+- Yazılan alanlar düz alan ya da alan grubunun alanıdır; anahtarda, firma ya da kişi alanında, bağda, hesaplanan ya da zorunlu alanda değildir ve başka bir alanın zorunluluğunu belirlemez.
+- `row` alanlarından en az birinin kaynağı kural tablosunda hiç boş kalamaz (sayaç ya da koşulsuz zorunlu alan). Değeri kuralın yazdığını o söyler. Çalışan kuralın `row` alanlarını istekte kimse yazamaz: `editable_by` ne derse desin `field_read_only` alır.
+- Yazdığını başka bir arama kuralı yazmaz ve ölçüt olarak okumaz; tablo, kaydın kendi türü değildir.
+
+Uymayan kural geçerlidir ama henüz çalışmaz: kayıtlar yazılmaya devam eder ve tablosunun üstünde bu söylenir.
 
 **Atama kuralı.** Ceza kaynağı seçimi gibi işler, adayları süzen ve sıralı ölçütlerle seçen bir `assign` işlemidir. Kullanıcı seçilen adayı elle değiştirebilir; değişiklik işaretlenir (ND-8, ND-9).
 

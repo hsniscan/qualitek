@@ -8,7 +8,7 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { pathRights, writerOf } from '../../access/cell-write.ts'
 import type { Writer } from '../../access/cell-write.ts'
 import { describedBy } from '../../access/describe.ts'
-import { modelField } from '../../access/field-rules.ts'
+import { engineWrites, modelField } from '../../access/field-rules.ts'
 import type { RecordGrant } from '../../access/grant.ts'
 import { liveLink } from '../../access/link-walk.ts'
 import { showsSteps } from '../../access/query.ts'
@@ -132,7 +132,7 @@ export function writtenField(
   if (step === undefined || rest.length > 0 || writer === null) return readOnly
   const rights = pathRights(writer, step.path)
   const field = modelField(writer.model, step)?.field
-  if (field === undefined || field.type === 'closed' || !(rights.create || rights.update))
+  if (field === undefined || engineWrites(field) || !(rights.create || rights.update))
     return readOnly
   return { ok: true, writer, field, isOwner: step.path === writer.type.partyField }
 }

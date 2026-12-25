@@ -75,9 +75,12 @@ export interface ViewDefinition {
   readonly filters: readonly string[]
   readonly saved: readonly { readonly id: string; readonly label: Label }[]
   readonly sort: readonly { readonly path: string; readonly desc?: true }[]
-  /** Why the rows are not what the table is for: its own filter, or the rules it feeds, do not run yet. */
-  readonly waits: 'steps' | 'computed' | 'rules' | null
-  /** With 'rules': the records they are for, as far as the person reads them; left out when there is none. */
+  /**
+   * Why the rows are not what the table is for: its own filter, or the rules it feeds, do not run yet. `standing`: the
+   * rules run on a record that is written, and not yet on those that stand.
+   */
+  readonly waits: 'steps' | 'computed' | 'rules' | 'standing' | null
+  /** With 'rules' and 'standing': the records they are for, as far as the person reads them; left out when there is none. */
   readonly appliesTo?: readonly Label[]
   /** How a row is added under the table; left out when this person adds none (new-row.ts). */
   readonly create?: ViewCreate
@@ -115,9 +118,13 @@ interface Person {
   readonly access: Access
   readonly grant: RecordGrant<'read'>
   readonly runs: Runs
+  /** The rule tables every rule of which runs. */
+  readonly applied: ReadonlySet<string>
   /** Null: nothing is typed into the table. */
   readonly writer: Writer | null
 }
+
+const NONE: ReadonlySet<string> = new Set()
 
 /** Whether a value can come through on at least one row; what is given to nobody never does. */
 const isColumnShown = ({ access, grant }: Person, { steps, neverGiven }: TableColumn): boolean =>
@@ -201,11 +208,15 @@ function shownColumns(
   })
 }
 
-function waitsOf({ runs }: Person, { needs, appliesTo }: CompiledTable): ViewDefinition['waits'] {
+function waitsOf(
+  { runs, applied }: Person,
+  { recordType, needs, appliesTo }: CompiledTable,
+): ViewDefinition['waits'] {
   if (!runs.steps && needs.includes('steps')) return 'steps'
   // what is not worked out yet is empty on every record: the filter leaves out all of them, or none
   if (!runs.computed && needs.includes('computed')) return 'computed'
-  return appliesTo !== null && !runs.rules ? 'rules' : null
+  if (appliesTo === null || runs.rules) return null
+  return runs.fills && applied.has(recordType) ? 'standing' : 'rules'
 }
 
 /** A ready filter that asks for what is closed to the person is not named: it would say that the field is there. */
@@ -235,7 +246,8 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const lists = new Set(all.flatMap(({ list }) => list ?? []))
   const saved = table.saved.filter((one) => isOffered(person, one))
   const waits = waitsOf(person, table)
-  const targets = (waits === 'rules' ? (table.appliesTo ?? []) : []).filter(
+  const tellsTargets = waits === 'rules' || waits === 'standing'
+  const targets = (tellsTargets ? (table.appliesTo ?? []) : []).filter(
     ({ type }) => person.access.record(type, 'read') !== null,
   )
   return {
@@ -275,17 +287,25 @@ export function offeredFilter(
   const table = offeredTable(access, asked.view)
   const found = table?.saved.find(({ id }) => id === asked.saved)
   if (table?.recordType !== grant.type || found === undefined) return null
-  return isOffered({ access, grant, runs, writer: null }, found) ? found.where : null
+  return isOffered({ access, grant, runs, applied: NONE, writer: null }, found) ? found.where : null
 }
 
 /**
- * Null: as above. `models`: the record types as they are written; left out where nothing is, as in an archived project:
+ * Null: as above. `applied`: CompiledRecords.appliedTables, also where nothing is written. `models`: the record types as they are written; left out where nothing is, as in an archived project:
  * then the table says nowhere that it can be typed into.
  */
 export function viewDefinition(
   access: Access,
   viewId: string,
-  { runs = RUNS, models }: { readonly runs?: Runs; readonly models?: CompiledRecords } = {},
+  {
+    runs = RUNS,
+    models,
+    applied = models?.appliedTables ?? NONE,
+  }: {
+    readonly runs?: Runs
+    readonly models?: CompiledRecords
+    readonly applied?: ReadonlySet<string>
+  } = {},
 ): OfferedTable | null {
   const table = offeredTable(access, viewId)
   if (table === null) return null
@@ -293,5 +313,5 @@ export function viewDefinition(
   if (grant === null) return null
   const isTyped = table.edit === 'inline' && models !== undefined
   const writer = isTyped ? writerOf(access, models, table.recordType) : null
-  return { view: definitionOf({ access, grant, runs, writer }, table), grant }
+  return { view: definitionOf({ access, grant, runs, applied, writer }, table), grant }
 }

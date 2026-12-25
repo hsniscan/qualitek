@@ -2,12 +2,9 @@
  * What of a person's rights the server would take today (decision 0019 §1, `can`): the rights speak of roles, and a field
  * nobody writes is no less closed because a role may write it.
  */
+import { isShut } from '../../access/field-rules.ts'
 import type { RowCan } from '../../access/row-rights.ts'
-import type { PartFields, RecordField, RecordModel } from '../model/types.ts'
-
-/** A file cannot be sent yet (5-7), and the engine writes the others. */
-const isShut = ({ type }: Pick<RecordField, 'type'>): boolean =>
-  type === 'closed' || type === 'file'
+import type { PartFields, RecordModel } from '../model/types.ts'
 
 const shutIn = (parts: PartFields): readonly string[] =>
   [...parts.values()].filter(isShut).map(({ path }) => path)

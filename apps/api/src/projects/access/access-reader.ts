@@ -12,6 +12,7 @@ import {
   type AccessProblem,
   type CompiledAccess,
   type CompiledRecords,
+  type IdleRule,
   type IgnoredRole,
   type RecordProblem,
 } from '@qualitek/engine'
@@ -70,7 +71,9 @@ const LOGGED_LENGTH = 200
 const idText = (text: string): string =>
   text.length <= LOGGED_LENGTH && ID_TEXT.test(text) ? text : '(not an id)'
 
-const problemForLog = (problem: AccessProblem | RecordProblem): Readonly<Record<string, string>> =>
+const problemForLog = (
+  problem: AccessProblem | RecordProblem | IdleRule,
+): Readonly<Record<string, string>> =>
   Object.fromEntries(
     Object.entries<string>({ ...problem }).map(([name, text]) => [name, idText(text)]),
   )
@@ -89,7 +92,7 @@ export function createAccessReader({
   const logProblems = (
     message: string,
     version: { readonly projectId: string; readonly definitionVersionId: string },
-    problems: readonly (AccessProblem | RecordProblem)[],
+    problems: readonly (AccessProblem | RecordProblem | IdleRule)[],
   ): void => {
     if (problems.length === 0) return
     logger.error(message, {
@@ -118,6 +121,8 @@ export function createAccessReader({
     logProblems('definition gives less than it says', version, compiled.problems)
     // Records of such a type are read; a request that writes one is answered with type_not_ready.
     logProblems('record types that are not as they should be', version, models.problems)
+    // The records are written without them, and their table says that they are not applied (decision 0030 §1).
+    logProblems('rules that look up a table and do not run', version, models.idleRules)
     return compiled
   }
 

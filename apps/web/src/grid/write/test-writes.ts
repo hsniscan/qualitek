@@ -77,6 +77,9 @@ export interface Commit {
   readonly by: string
 }
 
+/** Who a value a rule has written is told to be from: whoever wrote what the rule looks up by. */
+export const ruleOf = (by: string): string => `a rule, for ${by}`
+
 export const failure = (
   code: ApiError['code'],
   more: Partial<ApiError> = {},
@@ -96,6 +99,8 @@ export function createServer(): {
   /** Fields that are closed to this person. */
   readonly closed: Set<SpotName>
   readonly byOther: (id: string, fields: Fields) => void
+  /** What the rules make of a write: other fields of the record, written with it (decision 0030). */
+  readonly rules: { fill: ((written: Fields) => Fields) | null }
   readonly remove: (id: string) => void
   readonly update: RecordsClient['updateRecord']
   readonly create: RecordsClient['createRecord']
@@ -106,6 +111,7 @@ export function createServer(): {
   const bodies = new Map<string, unknown>()
   const session: Server['session'] = { person: PERSON, refusal: null }
   const closed = new Set<SpotName>()
+  const rules: Server['rules'] = { fill: null }
 
   const now = (id: string, columns: readonly string[] = VIEW.columns): ReadRecord | null => {
     const one = records.get(id)
@@ -115,11 +121,16 @@ export function createServer(): {
   }
   const commit = (id: string, version: number, fields: Fields, by: string): void => {
     const before = records.get(id)?.fields ?? {}
-    for (const [name, value] of Object.entries(fields)) {
+    // what the person says themselves no rule writes over
+    const filled = { ...rules.fill?.(fields), ...fields }
+    for (const [name, value] of Object.entries(filled)) {
       const spot = name as SpotName
-      commits.push({ record: id, spot, value, before: before[spot] ?? null, by })
+      const byRule = !Object.hasOwn(fields, name)
+      if (byRule && (before[spot] ?? null) === value) continue
+      const who = byRule ? ruleOf(by) : by
+      commits.push({ record: id, spot, value, before: before[spot] ?? null, by: who })
     }
-    records.set(id, { version, fields: { ...before, ...fields } })
+    records.set(id, { version, fields: { ...before, ...filled } })
   }
   const answer = (
     id: string,
@@ -157,7 +168,7 @@ export function createServer(): {
   }
 
   return {
-    ...{ records, commits, bodies, session, closed },
+    ...{ records, commits, bodies, session, closed, rules },
     rows: ({ columns } = VIEW) =>
       [...records.keys()].map((id) => now(id, columns)).filter((one) => one !== null),
     byOther: (id, fields) => {
