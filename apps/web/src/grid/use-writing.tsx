@@ -42,6 +42,11 @@ export interface WritingOptions {
   /** Finds a record by its number; null: this table has no search. */
   readonly onFind: ((key: string) => void) | null
   readonly onStep: (way: Way) => void
+  /** The list of what was not saved. */
+  readonly isListOpen: boolean
+  readonly onListOpen: (isOpen: boolean) => void
+  /** Opens the page of a new row, at this field. */
+  readonly onPage: (record: string, path: string) => void
   /** As in GridPanelProps. */
   readonly looseRef: RefObject<TypedEarly | null> | undefined
 }
@@ -71,9 +76,9 @@ const isLost = (said: Said): said is Lost => typeof said === 'object'
 /** What stands around the table while somebody writes in it (decision 0024, section 4). */
 export function useWriting(options: WritingOptions): WritingAround {
   const { writes, context, layout, store, now, onShow, onRequest, onFind } = options
+  const { isListOpen, onListOpen, onPage } = options
   useSyncExternalStore(writes?.subscribe ?? NEVER, writes?.seen ?? NOTHING)
   const [hint, setHint] = useState<{ readonly hint: Hint; readonly move: number } | null>(null)
-  const [isListOpen, setIsListOpen] = useState(false)
   const [aim, setAim] = useState<Aim | null>(null)
   const [said, setSaid] = useState<readonly Said[]>([])
   const seen = store.seen()
@@ -103,8 +108,8 @@ export function useWriting(options: WritingOptions): WritingAround {
   }, [aim])
 
   const onClose = useCallback(() => {
-    setIsListOpen(false)
-  }, [])
+    onListOpen(false)
+  }, [onListOpen])
 
   // The row may be on its way: it was looked for by its number.
   const row = aim === null || seen.stale ? null : seen.placeOf(aim.record)
@@ -141,6 +146,10 @@ export function useWriting(options: WritingOptions): WritingAround {
       : { record: active.record, column }
 
   const onGoTo: ProblemListProps['onGoTo'] = ({ record, key, path }) => {
+    if (layout.merged && writes.hasPage(record)) {
+      onPage(record, path)
+      return
+    }
     onShow(path)
     if (seen.placeOf(record) === null) onFind?.(key)
     setAim({ record, path, list: seen.list })
@@ -168,7 +177,7 @@ export function useWriting(options: WritingOptions): WritingAround {
           {...{ writes, context, isListOpen }}
           active={at}
           hint={hint !== null && hint.move === active?.move ? hint.hint : null}
-          onList={setIsListOpen}
+          onList={onListOpen}
           onOutdated={store.renew}
           onStep={options.onStep}
           onGoTo={canGo ? onGoTo : null}

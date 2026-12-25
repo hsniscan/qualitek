@@ -125,7 +125,7 @@ describe('the sheet', () => {
     expect(document.getElementById(box()?.getAttribute('aria-describedby') ?? '')).not.toBeNull()
   })
 
-  it('stays when the keyboard is put away; beside it is written; Esc and the way back are not', async () => {
+  it('stays when the keyboard is put away; beside it is written, and so it is with the way back; Esc is not', async () => {
     const woods = await openWoods()
     open(2, 'Boy')
     typeInto('7')
@@ -133,16 +133,31 @@ describe('the sheet', () => {
       box()?.blur()
     })
     expect(box()?.value).toBe('7')
-    act(() => {
-      sheet()?.dispatchEvent(new Event('cancel', { cancelable: true }))
-    })
+    const cancel = (): void => {
+      act(() => {
+        sheet()?.dispatchEvent(new Event('cancel', { cancelable: true }))
+      })
+    }
+    cancel()
     expect(sheet()).toBeNull()
+    await settle()
     open(2, 'Boy')
     typeInto('8')
     click(sheet() ?? document.body)
     expect(sheet()).toBeNull()
     await settle()
-    expect(changes(woods)).toEqual([['tree-2', { height: 8 }]])
+    open(2, 'Boy')
+    typeInto('9')
+    // On one of its buttons: the browser says the same after the key.
+    button('Vazgeç').focus()
+    press('Escape')
+    cancel()
+    expect(sheet()).toBeNull()
+    await settle()
+    expect(changes(woods)).toEqual([
+      ['tree-2', { height: 7 }],
+      ['tree-2', { height: 8 }],
+    ])
   })
 
   it('says how to go back without a key that a phone has not', async () => {

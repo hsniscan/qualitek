@@ -257,7 +257,47 @@ const NAVIGATE_EVENT = 'qk:navigate'
 /** Told before the page moves on by itself: the entry of the history is still that of the page. */
 const LEAVING_EVENT = 'qk:leaving'
 
+type Back = () => void
+/** Whoever keeps the page where it is, the last one first. */
+let holders: readonly Back[] = []
+/** The entry of the page: after a step back only that of the one it led to can be read. */
+let held: { readonly address: string; readonly state: unknown } | null = null
+
+function takeBack(event: Event): void {
+  const back = holders.at(-1)
+  if (back === undefined || held === null) return
+  event.stopImmediatePropagation()
+  window.history.pushState(held.state, '', held.address)
+  back()
+}
+let isFirst = false
+/**
+ * Told of a step in the history before anybody else is, for Chrome tells the listeners of a window in the order they
+ * came in, `capture` or not: the page is not to be drawn for an address it does not go to.
+ */
+function listenFirst(): void {
+  if (isFirst) return
+  isFirst = true
+  window.addEventListener('popstate', takeBack, true)
+}
+
+/** Until what it returns is called, a step back leaves the page where it is, and `back` is told. */
+export function holdBack(back: Back): () => void {
+  listenFirst()
+  if (holders.length === 0)
+    held = { address: currentLocation(), state: window.history.state as unknown }
+  const own: Back = () => {
+    back()
+  }
+  holders = [...holders, own]
+  return () => {
+    holders = holders.filter((one) => one !== own)
+    if (holders.length === 0) held = null
+  }
+}
+
 function subscribe(onChange: () => void): () => void {
+  listenFirst()
   window.addEventListener('popstate', onChange)
   window.addEventListener(NAVIGATE_EVENT, onChange)
   return () => {
@@ -334,6 +374,7 @@ export function keepInEntry(query: string, state: object | null): void {
     // A browser that is written to too often, or has no room, refuses: then it is only not kept.
     return
   }
+  if (held !== null) held = { address: currentLocation(), state }
   if (moves) window.dispatchEvent(new Event(NAVIGATE_EVENT))
 }
 

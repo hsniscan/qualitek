@@ -3,17 +3,20 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
   type RefObject,
   type SyntheticEvent,
 } from 'react'
+import { useBackClosesIt } from '../../ui/back.ts'
 import { ChevronLeftIcon, ChevronRightIcon } from '../../ui/icons.tsx'
 import { OpenHistory } from '../row-history.ts'
 import type { CellEditorProps } from '../writing.ts'
 import { cellWrites, columnName } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
+import { pageText } from './messages-page.ts'
 import type { CellEdit } from './use-cell-edit.ts'
 
 export interface EditSheetProps extends Pick<
@@ -77,10 +80,31 @@ function useSecondTouch(
     // With the arrows of the sheet somebody may go on as fast as they like.
     if (start.mode !== 'fix' || edit.isTouched) return false
     if (performance.now() - openedAt.current > TWO_TOUCHES_MS) return false
-    const cell = sheet.current?.closest('[role="gridcell"]')?.getBoundingClientRect()
+    const cell = sheet.current?.closest('[role="gridcell"], [data-field]')?.getBoundingClientRect()
     if (cell === undefined) return false
     const { left, right, top, bottom } = cell
     return clientX >= left && clientX < right && clientY >= top && clientY < bottom
+  }
+}
+
+/**
+ * The back button of a phone closes the sheet as a press beside it does: what was typed is written. Only the key Esc
+ * drops it, and of that the browser tells in the same words (`cancel`), right after the key itself.
+ */
+function useIsByEsc(): {
+  readonly pressed: (event: KeyboardEvent) => void
+  readonly is: () => boolean
+} {
+  const isDown = useRef(false)
+  return {
+    pressed: ({ key }) => {
+      if (key !== 'Escape') return
+      isDown.current = true
+      window.setTimeout(() => {
+        isDown.current = false
+      })
+    },
+    is: () => isDown.current,
   }
 }
 
@@ -91,8 +115,11 @@ const keepFocus = (event: SyntheticEvent): void => {
 
 /** An open cell on a screen that is touched (decision 0024, section 1): a sheet at its foot, over the table. */
 export function EditSheet(props: EditSheetProps): ReactElement {
-  const { context, column, record, edit, children, problem, list, how } = props
+  const { context, column, record, start, edit, children, problem, list, how } = props
   const { locale } = context
+  const { ofRow } = start
+  const byEsc = useIsByEsc()
+  useBackClosesIt()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   useKeyboardRoom(dialogRef)
@@ -120,13 +147,19 @@ export function EditSheet(props: EditSheetProps): ReactElement {
       data-sheet=""
       className="edit-sheet"
       aria-labelledby={titleId}
+      onKeyDownCapture={byEsc.pressed}
       onKeyDown={(event) => {
         // The table under it does nothing with it.
         event.stopPropagation()
       }}
       onCancel={(event) => {
         event.preventDefault()
-        edit.cancel()
+        if (byEsc.is()) edit.cancel()
+        else edit.end(null)
+      }}
+      // A browser may close it without a word.
+      onClose={(event) => {
+        if (!event.currentTarget.open) edit.end(null)
       }}
       onMouseDownCapture={(event) => {
         // The box keeps the focus.
@@ -144,7 +177,9 @@ export function EditSheet(props: EditSheetProps): ReactElement {
         <div className="edit-sheet-main">
           <div className="edit-sheet-head">
             <h2 id={titleId}>
-              {[number, columnName(column, context)].filter((part) => part !== '').join(' · ')}
+              {[ofRow === undefined ? number : '', columnName(column, context)]
+                .filter((part) => part !== '')
+                .join(' · ')}
             </h2>
             {openHistory === null || record.isNew === 'draft' ? null : (
               <button
@@ -161,7 +196,11 @@ export function EditSheet(props: EditSheetProps): ReactElement {
               </button>
             )}
           </div>
-          {parts.length < 2 ? null : <p className="muted">{parts.slice(0, -1).join(' / ')}</p>}
+          {ofRow !== undefined ? (
+            <p className="muted">{ofRow}</p>
+          ) : parts.length < 2 ? null : (
+            <p className="muted">{parts.slice(0, -1).join(' / ')}</p>
+          )}
           {children}
           {problem}
           {list === null ? null : (
@@ -173,14 +212,14 @@ export function EditSheet(props: EditSheetProps): ReactElement {
         </div>
         <div className="edit-sheet-foot" onPointerDown={keepFocus} onMouseDown={keepFocus}>
           {button(
-            cellsText(locale, 'before'),
+            ofRow === undefined ? cellsText(locale, 'before') : pageText(locale, 'before'),
             () => {
               edit.end('before')
             },
             <ChevronLeftIcon />,
           )}
           {button(
-            cellsText(locale, 'next'),
+            ofRow === undefined ? cellsText(locale, 'next') : pageText(locale, 'next'),
             () => {
               edit.end('next')
             },
@@ -190,7 +229,8 @@ export function EditSheet(props: EditSheetProps): ReactElement {
             {cellsText(locale, 'drop')}
           </button>
           <button type="button" className="button-primary" onClick={edit.save}>
-            {cellsText(locale, 'save')}
+            {/* On the page of a row "Save" is of the row. */}
+            {ofRow === undefined ? cellsText(locale, 'save') : pageText(locale, 'done')}
           </button>
         </div>
       </div>

@@ -15,8 +15,9 @@ export function installDialogDouble(): void {
   }
 
   HTMLElement.prototype.focus = function (this: HTMLElement): void {
-    const open = document.querySelector('dialog[open]')
-    if (open === null || open.contains(this)) focus(this)
+    // The uppermost: one that was opened from another lies in it, or behind it on the page.
+    const open = [...document.querySelectorAll('dialog[open]')].at(-1)
+    if (open === undefined || open.contains(this)) focus(this)
   }
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement): void {
     cameFrom.set(this, document.activeElement)

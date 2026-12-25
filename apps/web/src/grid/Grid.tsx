@@ -92,6 +92,10 @@ export interface GridProps {
   readonly stepRef?: RefObject<((way: Way) => void) | null>
   readonly onHint?: ((hint: Hint, move: number) => void) | undefined
   readonly onEarly?: ((early: Early | null) => void) | undefined
+  /** The page of a new row lies over the table: only that says which row the person is in. */
+  readonly isPaged?: boolean
+  /** Opens that page. */
+  readonly onRowPage?: ((record: string) => void) | undefined
 }
 
 const NEVER = (): (() => void) => () => undefined
@@ -119,6 +123,7 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
 
   const editing = useEditing({
     ...{ writes, isComing, cells, columns, layout, seen, total, onHint, onEarly },
+    ...{ isPaged: props.isPaged === true, onRowPage: props.onRowPage },
   })
   const focus = useKeptFocus(cellKey(cells, layout, editing.start !== null))
   const { gridRef, cellRef, focused } = focus

@@ -1,0 +1,209 @@
+/* The page a new row is filled in on, on a narrow screen (grid/write/NewRowPage.tsx; decision 0024, section 10.7). */
+
+.row-page {
+  padding: var(--space-3) var(--space-4) var(--space-6);
+}
+
+.row-page p {
+  margin: 0;
+}
+
+/* ---- What is said over the fields ---- */
+.row-page-notes {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.row-page-notes > :empty,
+.row-page-note:empty {
+  display: none;
+}
+
+.row-page-saved {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-ok-bg);
+  color: var(--color-ok);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.row-page-saved .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.row-page-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.row-page-note .write-asks-actions button,
+.row-page-note .button-quiet {
+  min-height: 44px;
+}
+
+.row-page-wrong {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+}
+
+.row-page-about {
+  padding: var(--space-2) 0;
+  color: var(--color-text-2);
+}
+
+/* ---- The fields ---- */
+.row-fields {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row-field {
+  border-bottom: var(--line);
+}
+
+.row-field-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-1) calc(var(--space-3) - 3px);
+  border: 3px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+}
+
+button.row-field-line {
+  cursor: pointer;
+}
+
+/* On the edge that says where they are, and not a second one around it. */
+.row-field-line:focus-visible {
+  outline-offset: -3px;
+}
+
+.row-field-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--color-text-2);
+}
+
+.row-field-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.row-field.is-carried .row-field-value {
+  font-style: italic;
+}
+
+.row-field.is-marked .row-field-line {
+  border-color: var(--color-accent);
+}
+
+.row-field.is-refused .row-field-line {
+  background: var(--color-error-bg);
+}
+
+.row-field.is-refused .row-field-value,
+.row-field-why {
+  color: var(--color-error);
+}
+
+.row-field.is-asks .row-field-line {
+  background: var(--color-pending-bg);
+}
+
+.row-field.is-asks .row-field-value {
+  color: var(--color-pending);
+}
+
+.row-field-why {
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.row-field-answer {
+  width: auto;
+  margin: 0 var(--space-3) var(--space-3);
+}
+
+.row-page-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-accent);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-page-more .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.row-page-filled {
+  margin-left: auto;
+  color: var(--color-text-2);
+  font-weight: var(--weight-body);
+}
+
+.row-page h3 {
+  margin: var(--space-4) 0 0;
+  padding: 0 var(--space-3);
+  font-size: var(--text-md);
+}
+
+.filter-panel:has(.row-page) .filter-panel-close {
+  flex: none;
+  border: 1px solid var(--color-border-strong);
+}
+
+/* The wider one of the two is the one that is pressed for every row but the last. */
+.filter-panel:has(.row-page) .filter-panel-foot {
+  flex-wrap: nowrap;
+  padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+}
+
+.filter-panel:has(.row-page) .filter-panel-foot > button {
+  flex: 1 1 0;
+}
+
+.filter-panel:has(.row-page) .filter-panel-foot > .button-primary {
+  flex-grow: 1.5;
+}
+
+/* ---- What becomes of the row ---- */
+.row-question-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+@media (forced-colors: active) {
+  .row-field:is(.is-refused, .is-asks) .row-field-line {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

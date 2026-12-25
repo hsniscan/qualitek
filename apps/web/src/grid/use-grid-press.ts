@@ -145,6 +145,9 @@ export function useGridPress(options: GridPressOptions): GridPress {
     // Without a press it comes from a program that reads the page aloud, and only then.
     if (isInEditor(event.target) || (press === null && event.detail > 0)) return
     const cell = press === null ? cellAt(event) : pressedNow(press)
+    const isWhole = cell !== null && (layout.columns[cell.column]?.parts.length ?? 0) > 1
+    const isFinger = press === null || press.by === 'touch'
+    if (isFinger && isWhole && editing.page(cell.row)) return
     if (press?.by === 'touch' && cell !== null && isActive(cell) && !isLeft) {
       // A finger has no double click: pressed once more, the cell is opened.
       hold()
