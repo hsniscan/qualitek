@@ -3,6 +3,7 @@
 // start of a key names its place:
 //   menu_       the menu, its two switchers and the row that stands for it on a phone
 //   module_     the page of a module; table_ what stands over a table in it
+//   standing_   the rules of a table and the records that stand (decision 0030)
 //   settings_   the project settings; start_ the page a project without packages opens with
 
 export const projectTr = {
@@ -35,11 +36,46 @@ export const projectTr = {
   table_waits_rules:
     'Bu kurallar henüz uygulanmıyor. Kurallar çalışmaya başlayınca bu tablodan okunacak.',
   table_waits_standing:
-    'Bu kurallar yeni açılan ve bilgisi değişen kayıtlara kendiliğinden uygulanır. Daha önce girilmiş kayıtlara henüz uygulanmaz. Kuralı değiştirmek, daha önce dolmuş değerleri de henüz değiştirmez.',
+    'Bu kurallar yeni açılan ve bilgisi değişen kayıtlara kendiliğinden uygulanır. Daha önce girilmiş kayıtlara kendiliğinden uygulanmaz. Kuralı değiştirmek, daha önce dolmuş değerleri de kendiliğinden değiştirmez.',
   table_rules_kept: 'Girdikleriniz saklanır.',
   table_waits_computed:
     'Bu liste programın hesapladığı bir değere göre süzülür. O hesap henüz programda yok; liste şimdilik doğru ayrılmaz.',
   table_applies_to: 'Uygulanacağı kayıt: {names}',
+
+  standing_counting: 'Sayılıyor…',
+  standing_records_one: '{n} kayıt',
+  standing_records_other: '{n} kayıt',
+  standing_will: 'Bu kurallara göre {count} değişecek ({types}).',
+  standing_will_plain: 'Bu kurallara göre {count} değişecek.',
+  standing_kept_one: 'Elle yazılmış {n} kayda dokunulmaz.',
+  standing_kept_other: 'Elle yazılmış {n} kayda dokunulmaz.',
+  standing_too_many_count: '10.000’den çok',
+  standing_too_many: '{count} kayıt değişecek; bu kadarı bir seferde uygulanamıyor.',
+  standing_failed: 'Bu kurallara göre kaç kaydın değişeceği şu an sayılamadı.',
+  standing_apply: 'Uygula',
+  standing_applying: 'Uygulanıyor…',
+  standing_applying_long:
+    'Uygulanıyor… Büyük projede yarım dakikayı bulabilir; bu sırada başka sayfaya geçebilirsiniz.',
+  standing_applied: '{count} değişti.',
+  standing_applied_none: 'Değişecek kayıt kalmamış; hiçbir kayıt değişmedi.',
+  standing_undo: 'Geri al',
+  standing_undoing: 'Geri alınıyor…',
+  standing_undoing_long:
+    'Geri alınıyor… Büyük projede yarım dakikayı bulabilir; bu sırada başka sayfaya geçebilirsiniz.',
+  standing_undone: '{count} geri alındı.',
+  standing_undone_none: 'Geri alınan kayıt yok.',
+  standing_skipped: 'Sonradan değişen {count} tam geri alınmadı.',
+  standing_undone_before: 'Bu uygulama daha önce geri alınmış.',
+  standing_undo_refused: 'Bu uygulamayı geri alamıyorsunuz.',
+  standing_again_busy:
+    'Şu an başkaları bu kayıtlara yazıyor olabilir. Kendiliğinden yeniden deneniyor…',
+  standing_again_silent:
+    'Sunucudan cevap gelmedi. Kendiliğinden yeniden deneniyor; iş iki kez yapılmaz.',
+  standing_stuck_busy:
+    'Şu an başkaları bu kayıtlara yazıyor olabilir; hiçbir kayıt değişmedi. Biraz sonra yeniden deneyin.',
+  standing_stuck_unknown:
+    'Sunucudan cevap gelmedi; kayıtlar değişmiş olabilir. Yeniden deneyin, iş iki kez yapılmaz.',
+  standing_stuck_refused: 'Yapılamadı; hiçbir kayıt değişmedi. Yeniden deneyin.',
 
   settings_heading: 'Proje ayarları',
   settings_installed: 'Paketler kuruldu. Projenin bölümleri menüde.',
@@ -77,11 +113,46 @@ export const projectEn: Readonly<Record<keyof typeof projectTr, string>> = {
   table_waits_rules:
     'These rules are not applied yet. Once the rules run, they are read from this table.',
   table_waits_standing:
-    'These rules are applied by themselves to records that are added and to those whose details change. They are not applied yet to records entered before. Nor does changing a rule change the values it has already filled in.',
+    'These rules are applied by themselves to records that are added and to those whose details change. They are not applied by themselves to records entered before. Nor does changing a rule change the values it has already filled in.',
   table_rules_kept: 'What you enter is kept.',
   table_waits_computed:
     'This list is filtered by a value the program works out. It cannot work it out yet; for now the list is not sorted out rightly.',
   table_applies_to: 'Applies to: {names}',
+
+  standing_counting: 'Counting…',
+  standing_records_one: '{n} record',
+  standing_records_other: '{n} records',
+  standing_will: 'By these rules {count} will change ({types}).',
+  standing_will_plain: 'By these rules {count} will change.',
+  standing_kept_one: '{n} record typed by hand is left alone.',
+  standing_kept_other: '{n} records typed by hand are left alone.',
+  standing_too_many_count: 'More than 10,000',
+  standing_too_many: '{count} records will change; so many cannot be done at once.',
+  standing_failed: 'How many records these rules would change could not be counted right now.',
+  standing_apply: 'Apply',
+  standing_applying: 'Applying…',
+  standing_applying_long:
+    'Applying… In a large project it can take half a minute; you can go to another page meanwhile.',
+  standing_applied: '{count} changed.',
+  standing_applied_none: 'There was nothing left to change; no record was changed.',
+  standing_undo: 'Undo',
+  standing_undoing: 'Undoing…',
+  standing_undoing_long:
+    'Undoing… In a large project it can take half a minute; you can go to another page meanwhile.',
+  standing_undone: '{count} undone.',
+  standing_undone_none: 'No record was undone.',
+  standing_skipped: 'Changed since and not undone completely: {count}.',
+  standing_undone_before: 'This has already been undone.',
+  standing_undo_refused: 'You cannot undo this.',
+  standing_again_busy:
+    'Others may be writing into these records right now. It is being tried again by itself…',
+  standing_again_silent:
+    'The server did not answer. It is being tried again by itself; it is not done twice.',
+  standing_stuck_busy:
+    'Others may be writing into these records right now; no record was changed. Try again in a little while.',
+  standing_stuck_unknown:
+    'The server did not answer; the records may have been changed. Try again, it is not done twice.',
+  standing_stuck_refused: 'It could not be done; no record was changed. Try again.',
 
   settings_heading: 'Project settings',
   settings_installed: 'The packages are installed. The sections of the project are in the menu.',

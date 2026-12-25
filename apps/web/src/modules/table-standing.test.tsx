@@ -1,0 +1,275 @@
+import { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FormDefinition } from '../form/types.ts'
+import { AS_DEFINED } from '../grid/columns/arrangement.ts'
+import { layOutGrids } from '../grid/test-support.tsx'
+import { typeInto } from '../grid/write/test-table.tsx'
+import { messages } from '../messages.ts'
+import { at, go, openShell, withMenu } from '../shell/test-support.ts'
+import { LEAST_WORK_MS, OPEN_MS, WAIT_MS } from '../standing/standing-run.ts'
+import { menuModule, named, PROJECT_1, type MenuFixture } from '../test/fixtures.ts'
+import {
+  button,
+  click,
+  fail,
+  gate,
+  ok,
+  setupDom,
+  type,
+  user,
+  type FakeApi,
+  type Handler,
+} from '../test/harness.tsx'
+
+// Over a table of rules: how many of the records that stand would change, "Uygula" and "Geri al" (decision 0030,
+// section 5), in the page and from made-up answers. When what is sent is in standing/standing-run.test.ts.
+
+const tr = messages.tr
+const getContainer = setupDom()
+layOutGrids()
+
+const under = `/api/projects/${PROJECT_1}`
+const [VIEW, LIFTS] = [`GET ${under}/views/rule_list`, `GET ${under}/views/lift_list`]
+const [ROWS, UPDATE] = [
+  `POST ${under}/records/lift_rule/query`,
+  `POST ${under}/records/lift_rule/rule-1/update`,
+]
+const LIFT_ROWS = `POST ${under}/records/lift/query`
+const [FILLS, APPLY] = [`GET ${under}/fills/lift_rule`, `POST ${under}/fills/lift_rule/apply`]
+const REVERT = `POST ${under}/operations/op-1/revert`
+
+const MENU: MenuFixture = {
+  disciplines: [],
+  modules: [
+    menuModule('rules', 'Kurallar', null, [
+      { id: 'rule_list', type: 'grid', label: named('Kural listesi') },
+      { id: 'lift_list', type: 'grid', label: named('Asansör listesi') },
+    ]),
+  ],
+}
+const text = (path: string, more: object = {}): object => ({
+  ...{ path, label: named(path), name: named(path), type: 'text' },
+  ...more,
+})
+const view = (more: object = {}): object => ({
+  ...{ id: 'rule_list', stamp: 'first', person: user.id, recordType: 'lift_rule' },
+  ...{ label: named('Kural listesi'), edit: 'inline', lists: {}, filters: [], saved: [] },
+  ...{ waits: 'standing', form: null, arrangement: AS_DEFINED, sort: [] },
+  columns: [text('rule_no'), text('rate', { write: { field: 'rate', required: false } })],
+  ...more,
+})
+const PUTS = { fills: true, appliesTo: [named('Lift')] }
+const RULE = { id: 'rule-1', version: 1, key: 'K-1', closed: [], values: { rule_no: 'K-1' } }
+const CAN = { delete: true, assign: false }
+const rules: Handler = ok({
+  rows: [{ ...RULE, can: { ...CAN, writable: 0 } }],
+  ...{ hasMore: false, stamp: 'first', writableSets: [['rate']] },
+})
+const lifts = (rate: string): Handler =>
+  ok({
+    rows: [
+      {
+        id: 'lift-1',
+        version: 1,
+        key: null,
+        closed: [],
+        values: { lift_no: 'A1', lift_rate: rate },
+      },
+    ],
+    ...{ hasMore: false, stamp: 'first' },
+  })
+const counts = (changes: number, kept = 0): Handler =>
+  ok({ types: [{ type: 'lift', changes, kept }], seen: `rules for ${String(changes)}` })
+
+const pass = async (ms: number): Promise<void> => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+const open = async (
+  routes: Readonly<Record<string, Handler>> = {},
+  more: object = PUTS,
+): Promise<FakeApi> => {
+  const api = await openShell(withMenu(MENU), {
+    path: at('m/rules/rule_list'),
+    routes: {
+      ...{ [VIEW]: ok(view(more)), [ROWS]: rules, [FILLS]: counts(340, 12) },
+      [`POST ${under}/records/lift_rule/count`]: ok({ count: 1, stamp: 'first' }),
+      [`POST ${under}/records/lift/count`]: ok({ count: 1, stamp: 'first' }),
+      [LIFTS]: ok(
+        view({
+          ...{ id: 'lift_list', recordType: 'lift', edit: 'none', waits: null },
+          columns: [text('lift_no'), text('lift_rate')],
+        }),
+      ),
+      [LIFT_ROWS]: lifts('eski'),
+      [APPLY]: ok({ operationId: 'op-1', types: [{ type: 'lift', changed: 340 }] }),
+      [REVERT]: ok({ operationId: 'op-2', reverted: 340, skipped: [] }),
+      ...routes,
+    },
+  })
+  await pass(OPEN_MS)
+  return api
+}
+const place = (): HTMLElement | null => getContainer().querySelector('.standing')
+const said = (): string | undefined => place()?.querySelector('[role="status"]')?.textContent
+const note = (): Element | null => getContainer().querySelector('[role="note"]')
+const cells = (): readonly string[] =>
+  [...getContainer().querySelectorAll('[role="gridcell"]')].map((one) => one.textContent)
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('the strip over a table of rules', () => {
+  it('says how many records would change, in the words of the definition', async () => {
+    await open()
+    expect(said()).toBe(
+      'Bu kurallara göre 340 kayıt değişecek (Lift).Elle yazılmış 12 kayda dokunulmaz.',
+    )
+    expect(note()).toBeNull()
+  })
+
+  it('is for whoever puts them to the records: nobody else is told, and nothing is asked', async () => {
+    const api = await open({}, {})
+    expect(place()).toBeNull()
+    expect(note()?.textContent).toBe(tr.table_waits_standing)
+    expect(api.calls.filter(({ key }) => key.includes('/fills/'))).toEqual([])
+  })
+
+  it('keeps nobody waiting: the rows are there and are written in before it has counted', async () => {
+    const count = gate()
+    const api = await open({
+      ...{ [FILLS]: count.handler },
+      [UPDATE]: ok({
+        ...{ operationId: 'w-1', warnings: [] },
+        record: {
+          ...{ ...RULE, version: 2, values: { rule_no: 'K-1', rate: '7' } },
+          can: { ...CAN, writable: ['rate'] },
+        },
+      }),
+    })
+    expect(said()).toBe(tr.standing_counting)
+    expect(cells()).toEqual(['K-1', ''])
+    await writeRate('7')
+    expect(api.calledWith(UPDATE)).toHaveLength(1)
+    expect(cells()).toEqual(['K-1', '7'])
+    await count.release(counts(340))
+    // counted by the rule of before
+    expect(said()).toBe(tr.standing_counting)
+    await pass(WAIT_MS.quiet)
+    await count.release(counts(2))
+    expect(said()).toBe('Bu kurallara göre 2 kayıt değişecek (Lift).')
+  })
+
+  it('has nothing in it when nothing would change, and keeps its place: no row moves', async () => {
+    await open({ [FILLS]: counts(0, 12) })
+    expect(said()).toBe('')
+    expect(place()?.className).toBe('standing')
+    expect(place()?.querySelectorAll('button, .icon')).toHaveLength(0)
+  })
+
+  it('puts them to the records once, says how many, and undoes it', async () => {
+    const api = await open()
+    await click(button('Uygula'))
+    button('Uygula').click()
+    await pass(LEAST_WORK_MS)
+    expect(api.calledWith(APPLY).map(({ body }) => body)).toEqual([
+      { requestId: expect.any(String) as string, person: user.id, seen: 'rules for 340' },
+    ])
+    expect(said()).toBe('340 kayıt değişti.')
+    await click(button('Geri al'))
+    await pass(LEAST_WORK_MS)
+    await pass(1)
+    expect(api.calledWith(REVERT).map(({ body }) => body)).toEqual([
+      { requestId: expect.any(String) as string, person: user.id },
+    ])
+    expect(said()).toContain('340 kayıt geri alındı.Bu kurallara göre 340 kayıt değişecek')
+  })
+
+  it('locks its button while it writes, and leaves the focus on it', async () => {
+    const answer = gate()
+    await open({ [APPLY]: answer.handler })
+    const apply = button('Uygula')
+    apply.focus()
+    await click(apply)
+    expect(said()).toBe(tr.standing_applying)
+    expect(button('Uygula').getAttribute('aria-disabled')).toBe('true')
+    await pass(3_000)
+    expect(said()).toBe(tr.standing_applying_long)
+    await answer.release(fail(409, 'rules_changed'))
+    // the button is gone while it is counted
+    expect(document.activeElement === place() || document.activeElement === apply).toBe(true)
+    await pass(1)
+    expect(said()).toContain(tr.error_rules_changed)
+  })
+
+  it('goes on while the person looks at the records, whose old values do not stay', async () => {
+    const answer = gate()
+    const api = await open({ [APPLY]: answer.handler })
+    await click(button('Uygula'))
+    await go(at('m/rules/lift_list'))
+    await pass(LEAST_WORK_MS)
+    expect(cells()).toEqual(['A1', 'eski'])
+    expect(place()).toBeNull()
+    api.routes.set(LIFT_ROWS, lifts('yeni'))
+    await answer.release(ok({ operationId: 'op-1', types: [{ type: 'lift', changed: 340 }] }))
+    await pass(1)
+    expect(cells()).toEqual(['A1', 'yeni'])
+    await go(at('m/rules/rule_list'))
+    await pass(OPEN_MS)
+    expect(said()).toBe('340 kayıt değişti.')
+  })
+
+  it('is counted once for all that was added in the window, when it is closed', async () => {
+    const form: FormDefinition = {
+      ...{ recordType: 'lift_rule', recordLabel: named('Kural'), label: named('Kural ekle') },
+      sections: [
+        {
+          fields: [{ path: 'rate', label: named('Oran'), rule: { type: 'text', required: false } }],
+        },
+      ],
+      ...{ ranges: [], oneOf: [], sentence: null, lookups: [] },
+    }
+    const api = await open(
+      {
+        [`POST ${under}/records/lift_rule/create`]: ok(
+          { operationId: 'c', record: null, warnings: [] },
+          201,
+        ),
+      },
+      { ...PUTS, form },
+    )
+    await act(() => import('../form/RecordFormDialog.tsx'))
+    await click(button('Kural ekle'))
+    const rate = getContainer().querySelector<HTMLInputElement>('dialog input')
+    if (rate === null) throw new Error('no box')
+    type(rate, '5')
+    await click(button('Kaydet'))
+    await pass(1)
+    expect(getContainer().querySelector('dialog')).toBeNull()
+    expect(said()).toBe(tr.standing_counting)
+    expect(api.calledWith(FILLS)).toHaveLength(1)
+    await pass(WAIT_MS.quiet)
+    expect(api.calledWith(FILLS)).toHaveLength(2)
+  })
+})
+
+/** Into the only cell that is written in, and out of it. */
+async function writeRate(value: string): Promise<void> {
+  const cell = getContainer().querySelector<HTMLElement>('.grid-body [data-column="1"]')
+  if (cell === null) throw new Error('no cell')
+  await click(cell)
+  const press = async (key: string): Promise<void> => {
+    act(() => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+    await pass(1)
+  }
+  await press('Enter')
+  typeInto(value)
+  await press('Enter')
+}

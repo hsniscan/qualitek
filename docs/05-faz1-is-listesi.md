@@ -208,8 +208,8 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] Ekranı hazır olan bölümde açıklama başlığın yanındaki "i" düğmesindedir, boş tabloda iletinin altında açık durur (karar 0021); açıklaması olmayan bölümde düğme çizilmez.
 - [x] (6-3c) Bağ hücresine yazılan metin hedefin anahtarında aranır: weld log'da kaynakçı numarası yazılınca kaynakçı bulunur ve o sıraya bağlanır; bulunamazsa hücre hatalı sayılır ve yazılmaz. İzometri, spool, WPS, firma ve kişi hücrelerinde de böyledir (karar 0024, "6-3c'nin notları, ikinci yarı").
 - [x] (NK-4a, karar 0030) NDT kuralı, yeni açılan ya da çapı, tipi, sınıfı değişen kaynağa oranını ve kural numarasını aynı işlemde yazar; elle yazılmış oran değişmez. Geri almada oran ile numara ayrılmaz ve kaynağın o anki bilgisine uymayan eski oran dönmez. `demo:records` oran yazmaz.
-- [x] (NK-4b, karar 0030) Kuralların duran kaç kaydı değiştireceği sayılır; yetkili kişi hepsine tek işlemde uygular ve geri alır; yetkisi olmayan sayıyı da öğrenemez. Yalnız sunucu: ekrandaki şerit NK-4c'dedir.
-- [ ] (NK-4c, karar 0030) Kural sayfasının üstünde sayı, "Uygula" ve "Geri al" durur; "henüz uygulanmıyor" uyarısı kalkar.
+- [x] (NK-4b, karar 0030) Kuralların duran kaç kaydı değiştireceği sayılır; yetkili kişi hepsine tek işlemde uygular ve geri alır; yetkisi olmayan sayıyı da öğrenemez. Ekrandaki şerit NK-4c'dedir.
+- [x] (NK-4c, karar 0030) Kural sayfasının üstünde kaç kaydın değişeceği, "Uygula" ve "Geri al" durur; yalnız uygulayabilen görür, onda "henüz uygulanmaz" uyarısı kalkar. Başka sayfaya geçilince iş sürer, açık tablo kendiliğinden yenilenir.
 - [ ] (6-5) Excel'den dört kaynakçı sütunu tek seferde yapıştırılır; yapıştırılan metin de öyle aranır.
 - [ ] (Faz 2) Testi geçen kaynakçıya numarasını yazan kural (`wpqt_assign_site_no`) kaydın anahtarını değiştirir: numara başkasındaysa adım durur ve nedenini söyler, kaynakçının numarası ve durumu değişmez.
 - [ ] Hatalı hücre işaretlenir ve kaydedilmez; kilitli hücreler toplu işlemde atlanır ve sayısı bildirilir.

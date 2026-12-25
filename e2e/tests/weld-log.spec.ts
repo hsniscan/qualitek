@@ -129,11 +129,9 @@ test('each person finds the welds that are theirs to see, and as many as are cou
     )
     await count(page, '230 kayıt')
     await page.goto(`${base}/m/ndt/ndt_rules_grid`)
-    await expect(note).toContainText(
-      'Bu kurallar yeni açılan ve bilgisi değişen kayıtlara kendiliğinden uygulanır.',
-    )
-    await expect(note).toContainText('Uygulanacağı kayıt: Weld')
     await count(page, '0 kayıt')
+    // This person puts the rules to the records that stand: a strip says how many wait (standing-rules.spec.ts).
+    await expect(note).toHaveCount(0)
     await expect(page.locator('main')).toContainText('Bu tabloda henüz kayıt yok.')
   })
 

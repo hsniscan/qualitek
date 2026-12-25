@@ -53,7 +53,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 - "Kaydet ve yenisini ekle" pencereyi boşaltıp açık bırakır. Aynı pencere satırı değiştirmek için de açılır.
 - Telefonda aynı alanlar tam ekrandır; cümle ve "Kaydet" altta durur.
 - **Pencerenin iki denetimi** §4'teki `lookup`'tan çıkar, ekranda yazılı değildir: `match` içindeki `from` ile `to` bir aralığın iki ucudur (ters olamaz); `do` içinde okunan `lookup.` değerlerinden en az biri dolu olmalıdır. İkisini form cevabında sunucu söyler.
-- Üstteki uyarı ("Bu kurallar henüz kaynaklara uygulanmıyor") NK-4a ile değişti, NK-4c ile kalkar (karar 0030 §7).
+- Üstteki uyarı ("Bu kurallar henüz kaynaklara uygulanmıyor") NK-4a ile değişti, NK-4c ile uygulayabilen kişide kalktı (karar 0030 §7).
 - **Dil** (proje sahibi, 23 Aralık 2026): sütun, sayfa ve liste adları İngilizcedir (Weld type, Piping class, BW). Cümle, uyarı ve açıklama düz Türkçedir ve içinde Türkçe ek almış İngilizce kelime bulunmaz: "kaynaklarda" yazılır, "weld'lerde" yazılmaz. Pencerenin ilk başlığı "Hangi kaynaklar"dır.
 
 **Sayfaya bağlanması (NK-2b).** Form, tablonun cevabıyla gelir (`GET .../views/:viewId`, `form`); aynı damgayı taşır, ikinci istek yoktur. `null` ise düğme çıkmaz. Kurallar geneldir:
@@ -107,7 +107,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 | **NK-1 Tanım** | §4: şema, iki doğrulayıcı; `piping` 1.4.0 (yalnız kurallar) | Yok; 4-1c 1.6.0'a kaldı |
 | **NK-2 Sayfa ve ekleme** | Boş ve dolu sayfa, ekleme penceresi, cümle, telefon | NK-1, 6-1c-1 (o da 5-3b ve 5-4a'yı bekler); 6-3a'dan yalnız "bu alanı kim yazar" bilgisi (S1) |
 | **NK-3 Değiştirme, silme, geri alma** | Aynı pencere; satır menüsü | NK-2, 5-4b; geri alma 5-5 |
-| **NK-4 Oranı kaynağa yaz** (karar 0030; 4a ile 4b yazıldı, 4c yok) | Aşağıda; üç parça: 4a yazınca dolar, 4b say ve uygula, 4c şerit | NK-1, 6-1c-1, 5-4b, 5-5; NK-3'ü beklemez |
+| **NK-4 Oranı kaynağa yaz** (karar 0030; yazıldı) | Aşağıda; üç parça: 4a yazınca dolar, 4b say ve uygula, 4c şerit | NK-1, 6-1c-1, 5-4b, 5-5; NK-3'ü beklemez |
 
 - **En erken: 6-1c-1 biter bitmez.** 6-3'ün hücreye yazması, kuyruğu, kaynakçı araması ve çakışma ekranı **beklenmez**: kuralın bütün alanları seçim, sayı ve nottur, bağ yoktur. Kayıt 5-4a'nın açma rotasıyla yazılır.
 - **Bugün öne alınabilecek en küçük parça:** NK-1 ile NK-2'nin penceresi (sahte sunucuyla). İkisi de İş 5'i beklemez.

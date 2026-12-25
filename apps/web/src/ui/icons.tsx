@@ -88,6 +88,16 @@ export const UpDownIcon = (): ReactElement => <Icon path="M8 9l4-4 4 4M8 15l4 4 
 /** The chosen one. */
 export const CheckIcon = (): ReactElement => <Icon path="M5 12l5 5 9-10" />
 
+/** A tick in a circle: it was done. */
+export const DoneIcon = (): ReactElement => (
+  <Icon path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.2l2.5 2.5 4.5-5" />
+)
+
+/** A triangle: it cannot be done this way. */
+export const WarningIcon = (): ReactElement => (
+  <Icon path="M12 4L2.8 19.5h18.4zM12 10v4.5M12 17v.01" />
+)
+
 /** Three lines: the menu. */
 export const MenuIcon = (): ReactElement => <Icon path="M4 7h16M4 12h16M4 17h16" />
 

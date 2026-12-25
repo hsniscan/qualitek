@@ -3,7 +3,12 @@ import { PROJECT_1 } from '../test/fixtures.ts'
 import { fail, fakeApi, ok } from '../test/harness.tsx'
 import { createApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
-import { createRecordsClient, type ReadRecord, type RecordsClient } from './records-client.ts'
+import {
+  createRecordsClient,
+  type ReadRecord,
+  type RecordsClient,
+  LONG_REQUEST_TIMEOUT_MS,
+} from './records-client.ts'
 
 // The answers of .../records/:type (decision 0019, section 1).
 
@@ -88,6 +93,34 @@ describe('what a filter can be set to', () => {
     const asked = { field: 'part', for: 'write', search: 'S', with: { plan: ID } } as const
     expect(await client.options(PROJECT_1, 'sample_thing', asked)).toEqual({ ok: true, data: sent })
     expect(api.calledWith(key).map(({ body }) => body)).toEqual([asked])
+  })
+})
+
+describe('the rules of a table and the records that stand', () => {
+  const FILLS = `/api/projects/${PROJECT_1}/fills/sample_rule`
+  const clientOf = (key: string, sent: object): RecordsClient => {
+    const { fetchFn } = fakeApi({ [key]: ok(sent) })
+    return createRecordsClient(createApiClient({ fetchFn }))
+  }
+
+  it.each<[string, object]>([
+    ['how many', { types: [{ type: 'sample_thing', changes: 3, kept: 1 }], seen: 's' }],
+    ['too many', { tooMany: true, seen: 's' }],
+  ])('are counted, and read as they were sent: %s', async (_name, sent) => {
+    const client = clientOf(`GET ${FILLS}`, sent)
+    expect(await client.countFills(PROJECT_1, 'sample_rule')).toEqual({ ok: true, data: sent })
+  })
+
+  it('are written, and the answer to a request that came before is read too', async () => {
+    const sent = {
+      ...{ operationId: ID, replayed: true },
+      types: [{ type: 'sample_thing', changed: 3 }],
+    }
+    const client = clientOf(`POST ${FILLS}/apply`, sent)
+    const asked = { requestId: ID, person: ID, seen: 's' }
+    expect(await client.applyFills(PROJECT_1, 'sample_rule', asked)).toEqual({
+      ...{ ok: true, data: sent },
+    })
   })
 })
 
@@ -334,6 +367,22 @@ describe('the history and the operations', () => {
       const page = client(`POST operations/${ID}/revert`, answer)
       expect(await page.revertOperation(PROJECT_1, ID, frame)).toEqual({ ok: true, data: answer })
     }
+  })
+
+  it('only an undoing of all that the rules have written is waited for longer than any other request', async () => {
+    const options: unknown[] = []
+    const api = {
+      request: (...sent: unknown[]) => {
+        options.push(sent[4])
+        return Promise.resolve({ ok: false, error: { code: 'network_error' } })
+      },
+    } as unknown as Parameters<typeof createRecordsClient>[0]
+    const page = createRecordsClient(api)
+    const frame = { requestId: ID, person: ID }
+    await page.revertOperation(PROJECT_1, ID, frame)
+    const record = { type: 'sample_thing', id: ID, columns: [] }
+    await page.revertOperation(PROJECT_1, ID, { ...frame, record })
+    expect(options).toEqual([{ timeoutMs: LONG_REQUEST_TIMEOUT_MS }, {}])
   })
 
   it('an undoing that does not say whether a whole record stays is refused', async () => {
