@@ -197,8 +197,11 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] Excel'den kopyalanan çok hücreli blok yapıştırılır; tablodan Excel'e kopyalanır.
 - [x] (6-5a, karar 0027) Kişi Excel'inin nasıl okunduğunu görür: sütunları eşler, tarih, sayı ve boş hücre soruları bir kez sorulur, önizleme çıkar. Hiçbir şey yazılmaz; gerçek Excel'le denemesi proje sahibindedir.
 - [x] (6-3d-1) Tablonun altında yeni kayıt satırı: elli kaynak yalnız klavyeyle peş peşe girilir; izometrisi, çapı ve firması önceki satırdan gelir, numara bir artar; eksik ya da numarası dolu satır kaydolmaz ve kaybolmaz (karar 0024, "6-3d-1'in notları").
-- [x] (6-3d-2a) Zorunlu alanı sütunlarda olmayan tabloya da satır yazılır: eksik alan, kaydı açabilen kişide sütun olarak gelir (bugün Qualifications, Certificate date; karar 0024, "6-3d-2a'nın notları").
-- [ ] (6-3d-2) Olmayan izometri ve spool, satırdan çıkmadan yetkiliye sorularak açılır; telefonda yeni kayıt sayfası.
+- [ ] (6-3d-2, karar 0024 §10; tasarımı bitti, ölçütleri §10.10) Sırasıyla:
+  - [x] a: Zorunlu alanı sütunlarda olmayan tabloya da satır yazılır: eksik alan, kaydı açabilen kişide sütun olarak gelir (bugün Qualifications, Certificate date; karar 0024, "6-3d-2a'nın notları").
+  - [ ] d: paketin yeni sürümü; kalite mühendisi izometri ve spool açar, değiştiremez.
+  - [ ] b1, b2: olmayan izometri ve spool, yazmayı kesmeden tek soruyla açılır; bekleyen bütün satırlar ona bağlanır. Aynı numaranın başka yazılışında uyarır.
+  - [ ] c: telefonda yeni kayıt sayfası; geri tuşu yazılanı silmez, çift dokunuş tek kayıt açar.
 - [ ] Tablonun altına çok satır yapıştırarak toplu yeni kayıt açılır.
 - [ ] Seçili satırlarda bir alana toplu değer atanır; sütunda bul ve değiştir çalışır.
 - [ ] WPS ve PQR'da "Sahibi" boş gelir ve seçilmeden satır açılmaz; toplu eklemede bütün satırlara bir kez seçilebilir. Ana yüklenici seçilince "Bu belgeyi bütün taşeronlar görecek" yazar; var olan belgenin sahibi ana yükleniciye çevrilirken onay istenir (karar 0020 §3).

@@ -141,6 +141,7 @@ Cevap:
 - Bağ: hedef türde `access.reference(tür)` kapsamındaki kayıtlar, anahtarıyla. Taraf: yazarken projedeki tarafların adları, süzgeçte dar rolde yalnız kendi firması. Kişi: etkin üyeler, alanın `roles` listesine uyanlar; dar rolde yalnız kendi firması. Seçim listesi tanımdadır, buradan gelmez (`choice` 400 alır).
 - **Satırın gerisi ve ayırt eden alanlar** (yalnız `for: "write"`, karar 0024 §7 S4): istek `"with": { "iso": "<id>" }` taşırsa liste, satırın o bağıyla uyuşan kayıtlardır (`link_mismatch` ile aynı kural). Cevap, hedef türün `describe` alanlarından kişinin gördüklerini `describe` (sütunlar ve listeleri) ile, değerlerini seçenek başına `values` ile verir; hiçbirini görmüyorsa ikisi de yoktur.
 - **Metinden kayda:** `{ "field": "spool", "for": "write", "resolve": [{ "text": "SP01", "with": { "iso": "<id>" } }] }`, en çok 1.000 öğe. `with` içindeki kayıt da kişiye görünmelidir, değilse sonuç `missing`'dir. Cevap sırayla `{ "id" }`, `{ "missing": true }`, `{ "many": true }` ya da `{ "elsewhere": true }` (numaranın tamamı yazılmış, kayıt görünür ama `with` başka bir kaydı gösteriyor; karar 0024, "24 Aralık 2026'nın iki kararı"). Anahtarında taraf parçası olan türde (WPS, PQR, personel) metin önce görünen adın tamamıyla ("WPS-001 / Deneme Taşeron"), sonra tarafsız parçalarıyla karşılaştırılır; ikincisinde birden çok görünen kayıt uyarsa `many` (karar 0020 §7). Metin önce tam anahtarla, sonra aynı satırdaki bağın (`with`) altındaki kısa adla eşlenir; eski numara yalnız tam anahtarda, tek kayıt bulursa ve o numarayı bugün taşıyan görünür bir kayıt yoksa sayılır. Yalnız görünen kayıtlar aranır: görünmeyen de `missing`'dir. Taraf ve kişi alanında metin, adın tamamıdır. İstek isteğe bağlı `person` taşır (yazma isteklerindeki gibi); oturumdaki kişi değilse hiçbir şey aranmaz, 409 `person_changed` (6-3c). Ayrıntı: "5-3b-2'nin notları".
+- **Benzer numara** (`near`, 6-3d-2b1; kodlanmadı): olmayan kaydı açmadan önce sorulur. Aynı numaranın başka yazılışını ve alışılmadık biçimi yalnız görünen kayıtlardan söyler; ölçütü ve biçimi karar 0024 §7 S10 ve §10.4'tedir.
 
 #### Numara araması
 
@@ -768,6 +769,7 @@ Sınırlar ve sorgu bugün değişmez. İşlem listesinin rotası 5-5'te gelir; 
 | 1.4.0 | NDT kuralları (karar 0023) | NK-1 |
 | 1.5.0 | Weld log'da yeni satırın neyle başladığı (`new_row`, karar 0024); `welding` 1.3.0 ile aynı işte | 6-3a |
 | 1.5.1 | Yapılmış işin tarihleri (`happened`, karar 0024); `core` 1.2.1 ve `welding` 1.3.1 ile aynı işte | 6-3c-2 |
+| 1.5.2 | İzometriye `describe`; kalite mühendisine izometri ve spool açma yetkisi (karar 0024 §10, 129. karar). Kodlanmadı; 1.6.0 önce çıkarsa onun içine girer | 6-3d-2d |
 | 1.6.0 | Flanş ve tork (58. karar), muayene ayrıntısı, tamir (karar 0022) | 4-1c |
 
 **58. karar (flanşlı ve dişli bağlantı) ve tork kaydı (69. karar) ayrı parçadadır:** 4-1c, `piping` 1.6.0. Yetki cevapları 4-1b'dedir (1.2.0). Düzelecek sayım yerlerinin listesi, tork alanları ve hangi adımın hangi tipe uygulandığı karar 0020 §9'dadır. 1.1.0'a konmadılar, çünkü 5-2'nin beklediği 5-0'ı uzatırlardı.
