@@ -10,6 +10,7 @@
 | Teslim dosyası üretimi | |
 | Malzeme izlenebilirliği | |
 | QR kod etiketleri | |
+| **Bütün proje punchlarının takibi** (proje sahibinin fikri, 25 Aralık 2026): bütün proje punchlarını takip etmek için ayrı bir özellik eklenecek | Kapsamı henüz konuşulmadı. Boru paketinde Punch list bugün vardır; bu fikir ondan ayrıdır. Tasarımından önce proje sahibine sorulacak: hangi punchlar (boru dışındaki işler de mi), kim açar ve kapatır, neye göre izlenir |
 | **QR kodlu kaynakçı kartı** (proje sahibinin fikri, 23 Aralık 2026): sistem kredi kartı boyutunda kart basar; sahada telefonla taranınca kaynakçının profili ve sertifikaları açılır, yetkinliği (yöntem, malzeme, pozisyon, çap, kalınlık, bitiş tarihi) yerinde görülür | Karar 0025. Beklediği: kaynakçı ve yeterlilik kayıtları, dosya yükleme (5-7), sertifikalar (4. aşama). QR kimlik ya da kaynakçı numarasını değil rastgele bir kod taşır; kart kaybolursa kod yenilenir |
 | Müşteri ve denetçi görünümü | 21 Aralık 2026, açık kararlar 20: dış katılımcı için ayrı misafir türü yapılmaz, projeye davet edilir ve paketteki dış taraf rolünü alır; üçüncü taraf muayenenin yalnız kendisine atanan işleri görmesi İş 4'te tasarlanır |
 | Doküman kontrolü | |
@@ -75,8 +76,9 @@
 | Yeni satırın cevabı kaybolup sayfa yenilenince aynı kayıt sayıda iki kez geçer ("24 kayıt (2 yeni)", gerçekte 22); "Yenile" düzeltir, kayıt iki kez açılmaz. Düzeltmek için sunucunun "bu istek önceden yazılmıştı" demesi gerekir | 6-3d-1 denetimi, 25 Aralık 2026 |
 | Dil değişince ya da tanım yeniden okununca yazma parçası yeniden kurulur ve kişi yeni satırdan çıkmış sayılır: başlanmamış boş satır gider, dolu satır kaydolur (`use-table-writes.ts`) | 6-3d-1 denetimi, 25 Aralık 2026: koddan okundu, denenmedi |
 | Satır kaydedilirken izometri ve spool değişince, yeni izometride aynı numaralı spoolsuz bir kaynak varsa ilk istek "Bu numara kullanılıyor" diye reddedilir, oysa son numara boştur. Kayıp yok, söylenir | 6-3d-1 düzeltmesinin denetimi, 25 Aralık 2026; yalnız sahte sunucuyla görüldü |
-| Yeni satırların rastgele sınaması 749. tohumda düşüyor (bağlantı yokken yazılmış numara sonradan gidiyor); ürün hatası mı sınamanın beklentisi mi araştırılacak | NK-4a düzeltmesinin denetimi, 25 Aralık 2026; ana kodda da aynı |
 | Kuralı tanımdan kalkmış ve oranını hiçbir rolün yazamadığı tabloda, eski uygulamayı kaydı bütün projede değiştirebilen herkes geri alabiliyor (karar 0030 §6 kapalı olmasını ister). Tanımdan kural kaldırabilen ilk işten ("Tabloyu düzenle", yapay zekâ yaması) **önce** kapatılır | NK-4b denetimi, 25 Aralık 2026; bugün hiçbir yol kural kaldırmıyor |
+| Yeni satırda, kaydedilmeyi bekleyen değerin üstüne okunamayan metin yazılınca altta "Hücre boş duruyor" yazıyor; oysa önceki değer kaydolacak (`ProblemText.tsx`) | 749. sınamanın araştırması, 25 Aralık 2026 |
+| Kişinin göremediği değer araya girince sorulan cümle bozuk okunuyor: "… burayı Görmeye yetkiniz yok yaptı" | "Eski değeri yaz" denetimi, 25 Aralık 2026; olağan yazmanın eski cümlesi |
 | Kişinin gizlediği sütunun değeri de yeni satıra önceki satırdan gelir ve kaydolur. Gelsin mi, yoksa satırda "gizli sütunlardan da değer geldi" mi densin: proje sahibine sorulacak | 6-3d-1 denetimi, 25 Aralık 2026 |
 | Projenin son işlemler listesi ve "işlemi geri al" düğmesi | Karar 0029 §6 ve açık kararlar 127: ilk toplu yazan ekranla (6-5 ya da Excel yükleme) **aynı anda** gelir, o ekran bu liste olmadan açılmaz. Sunucusu hazır; hangi kayıt ve alan olduğunu söyleyen ek eksik |
 | Çöp kutusu: silinen kayıtları tabloda gösteren hazır süzgeç ve "Geri getir" | Karar 0029 §6: toplu silmeyle birlikte. Sunucusu hazır |
