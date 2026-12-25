@@ -12,7 +12,13 @@ Tabloda bir satıra sağ tıklayınca küçük bir menü açılacak: "Değiştir
 
 NDT kuralı silinince kaynakların oranı kendiliğinden değişmez ("Uygula" ekranında onayladığınız gibi, 128). Program silmeden önce kaç kaynağın oranının o kuraldan geldiğini söyler; silince üstteki şerit kaç kaydın değişeceğini gösterir, "Uygula" derseniz oranlar kalan kurallara göre yenilenir.
 
-Aynı menü weld log'da da olacak. Bugünkü yetkilerle kaynağı proje yöneticisi, kalite mühendisi ile imalat ve saha mühendisi silebilir; kaynak mühendisi, Inspector ve taşeron silemez. "Roller" ekranından değişir. Kaynağı olan izometri ya da spool silinemez, program hangi kayıtların bağlı olduğunu söyler.
+Aynı menü weld log'da da olacak. Bugünkü yetkilerle kimin sileceği aşağıdadır; "Roller" ekranından değişir.
+
+- **NDT kuralını** proje yöneticisi ve kalite mühendisi siler.
+- **Kaynağı** proje yöneticisi, kalite mühendisi ile imalat ve saha mühendisi siler. Kaynak mühendisi, Inspector ve taşeron silemez.
+- **İzometri ve spool'u** yalnız proje yöneticisi ile imalat ve saha mühendisi siler; kalite mühendisi açabilir ama silemez.
+
+Kaynağı olan izometri ya da spool silinemez, program hangi kayıtların bağlı olduğunu söyler.
 
 **1. Yanlış silinen kayıt ertesi gün de geri gelebilsin mi?**
 
@@ -22,7 +28,7 @@ Aynı menü weld log'da da olacak. Bugünkü yetkilerle kaynağı proje yönetic
 
 **2. Kaynatılmış (Weld date yazılmış) kaynak silinebilsin mi?**
 
-- **a) Evet, sorarak (öneri).** NDT request'e ya da report'a girmiş, cezası ya da tamiri olan kaynak zaten silinemez. Ötekinde program sorar, kimin sildiği kayıtta kalır, geri getirilebilir.
+- **a) Evet, sorarak (öneri).** NDT request'e ya da report'a girmiş, cezası ya da tamiri olan kaynak zaten silinemez. Ötekinde program, her silmede olduğu gibi sorar; kaynatılmış olduğunu ayrıca söylemez. Kimin sildiği kayıtta kalır. Ertesi gün geri getirmek için 1. soruya "a" denmelidir.
 - b) Hayır. Weld date yazılıysa "Sil" çalışmaz; önce tarihi boşaltmak gerekir. Yanlışlıkla silmeyi zorlaştırır ama yanlış açılmış satırı temizlemek uzar. Paketin yeni sürümünü ister, bugünkü projelerinizde çalışmaz.
 - Sahada böyle mi olur: kaynatılmış bir satırı silmek gerektiği oluyor mu, yoksa yalnız yanlış ya da çift açılmış satırlar mı silinir?
 
