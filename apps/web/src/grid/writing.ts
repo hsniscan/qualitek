@@ -123,6 +123,18 @@ export interface WriteStatusProps {
   readonly isMarkAside: boolean
 }
 
+/** What stood in a cell once, as the history of its row tells it (decision 0029, section 5); as `write` of a column. */
+export interface PastCell {
+  readonly field: string
+  readonly item?: string | undefined
+  readonly slot?: number | undefined
+  readonly old: unknown
+  /** What stands there by the same history: the person has read it, and it is what is written over. */
+  readonly now: unknown
+}
+/** `held`: something was typed there that is not saved; it is not written over unseen. */
+export type RestoreUse = 'open' | 'held'
+
 /** A cell that is spoken of under the table. */
 export interface Mark {
   readonly record: string
@@ -179,6 +191,10 @@ export interface GridWrites {
    * was typed into it is then what is undone. `box_open`: nothing was done, for that would be lost.
    */
   readonly step: (way: Way) => 'done' | 'box_open'
+  /** Whether what stood there can be written once more by this person, and is not there already; null: no. */
+  readonly restorable: (row: GridRow, past: PastCell) => RestoreUse | null
+  /** Writes it as if it was typed. The path of its column; null: it cannot be written by now. */
+  readonly restore: (row: GridRow, past: PastCell) => string | null
   /** The cell that was undone last, or could not be, or the number of a record that is back; null: none. The same object while it is the same one. */
   readonly marked: () => Mark | null
   readonly CellEditor: ComponentType<CellEditorProps>

@@ -278,8 +278,8 @@ Her parça kendi dalında biter, ayrı denetlenir ve tek başına birleşir. Tah
 
 **6-4c**
 
-- [ ] Eski değer olağan yazma olarak kaydolur, Ctrl+Z onu geri alır; arada başkası değiştirdiyse bugünkü soru çıkar.
-- [ ] Yazılamayan, tabloda olmayan ve değeri söylenmeyen alanda düğme yoktur.
+- [x] Eski değer olağan yazma olarak kaydolur, Ctrl+Z onu geri alır; arada başkası değiştirdiyse bugünkü soru çıkar.
+- [x] Yazılamayan, tabloda olmayan ve değeri söylenmeyen alanda düğme yoktur.
 
 ### Testler
 
@@ -404,7 +404,7 @@ Testler: `write-store-opening` (soru, sıra, kaybolan cevap, yetki, arkada yazı
 
 ## 6-4b'nin notları (25 Aralık 2026)
 
-Kişi, bulunduğu hücrenin yanındaki "Geçmiş"e basar ve satırda kimin neyi ne zaman değiştirdiğini okur. "Eski değeri yaz" (6-4c) yoktur.
+Kişi, bulunduğu hücrenin yanındaki "Geçmiş"e basar ve satırda kimin neyi ne zaman değiştirdiğini okur. "Eski değeri yaz" 6-4c'de geldi (aşağıda).
 
 | Yer | İçerik |
 | --- | --- |
@@ -437,6 +437,41 @@ Testler: motorda `records-history.db.test.ts` (§7'nin ad tablosu, on gizli alan
 - Bağın ek alanında (`Welds, Result`) hangi bağlı kaydın olduğu yazmaz: §7'nin tablosu böyledir. Çok kaynaklı raporda satırlar birbirine benzer.
 - Bağlı kaydın numarası tam yazılır ("ISO-1001 / SP-02"); tablo satırda zaten görüneni atar ("SP-02").
 - Telefonda geri tuşu paneli kapatmaz, tablodan çıkarır; öteki pencereler de böyledir (`docs/bekleme-listesi.md`).
+
+## 6-4c'nin notları (25 Aralık 2026)
+
+Geçmişte eski bir değerin yanındaki "Eski değeri yaz"a basınca panel kapanır, kişi o hücreye götürülür ve eski değer olağan bir hücre yazması olarak kaydolur. Sunucuda hiçbir şey değişmedi.
+
+| Yer (`apps/web/src/grid/`) | İçerik |
+| --- | --- |
+| `write/old-values.ts` | Düğmenin koşulları ve yazılacak değer; saf |
+| `write/cell-writes.ts` | `restorable` ile `restore`; ikisi de aynı koşulu sorar. Yazan yine `store.write` ve `store.lookUp`'tır |
+| `history/history-lines.ts` (`pastCells`) | Satırın hücresi ve o hücrenin geçmişteki en yeni değeri |
+| `use-row-history.tsx`, `GridPanel.tsx` (`onCell`) | Panelin kapanması, sütunun görünür olması, hücreye gidiş |
+
+**Bugünkü değer panelde okunandır, tablodaki satır değil.** Satır geçmişten eski olabilir: başkası değeri değiştirmiş, tablo yenilenmemiş, kişi yeni değeri panelde okumuştur. Bu yüzden:
+
+- "Eski değer bugünkünden farklı mı" sorusu ve yazmanın tabanı, o hücrenin geçmişteki en yeni değerine bakar (`CellAt.stood`). Geçmiş onu söylemiyorsa (silinmiş hedef, gösterilemeyen değer) satırınkine bakılır.
+- Satır eskiyse yazma satırın bir sonraki sürümüyle gider; tutmazsa sunucunun verdiği kayıtla karşılaştırılır. Panelde okunan değerin üstüne sorulmadan yazılır, okunmayan bir değerin üstüne yazılmaz: olağan "bir başkası değiştirdi" sorusu çıkar.
+- Panel açıkken kaydın sürümü değişirse geçmiş baştan okunur. Cevap gelene kadar düğmeler soluktur ve basılınca bir şey yapmaz.
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Gizli ya da katlı sütun** görünür yapılır ve kişi oraya götürülür; "Hücreye git" de böyle yapar. Görünmeyen bir hücreye yazıp susmak yanıltırdı. Sütun sonra "Sütunlar"dan yine gizlenir.
+- **Hücrede kaydedilmemiş yazı varsa** (reddedilmiş, soru bekleyen, bağlantı bekleyen) düğmenin yerinde "Bu hücrede kaydedilmemiş yazınız var" yazar. Yazı yoldaysa düğme kısa süre çizilmez, kaydolunca döner.
+- **Numaranın her parçası** (Isometric ve Spool dahil) düğmesizdir.
+- **Kaydın açılışında** düğme yoktur: ondan önce bir değer yoktu. Zorunlu alanın "boş" eski değerinde de yoktur.
+- **Yarısı sonraki sayfada olan işlemde** düğme yoktur: bağın biten satırı gelmeden "boş" okunurdu ve düğme hücreyi boşaltırdı.
+- **Bağ, firma ve kişi** kimliğiyle yazılır, ad aranmaz. Kaydı başka taraflara açan firmada olağan soru çıkar: geçmiş bunu söylemediği için sunucuya sorulur.
+- **Satır o sırada listeden gitmişse** değer yine yazılır, kişi başka hücreye götürülmez.
+- **Kuraldan dolan oran** yazılınca kişinin değeri olur; çap sonra değişse de kalır (karar 0030).
+
+Testler: `history/write-old.test.tsx` (düğmenin koşulları, yazma, araya giren kişi, kaydedilmemiş yazı, adlar), `history-lines` (`pastCells`), `writing-random` (geçmişten yazma adımı); tarayıcıda `history.spec.ts` (yaz, Ctrl+Z, kaynakçı, iki kişi, telefon) ve `undo.spec.ts` (kuralın oranı).
+
+**Bilinen**
+
+- Kişinin görmediği bir kayda giden eski bağ geçmişte hiç söylenmez; satır "boş → K-014" okunur ve düğme hücreyi boşaltır. Yapılan, yazandır; başka türlüsü gizli bir şey olduğunu söylerdi.
+- Artık seçilemeyen seçenek ya da projeden ayrılmış kişi sunucudan olağan reddi alır ve listede durur.
 
 ## Proje sahibine sorulanlar
 

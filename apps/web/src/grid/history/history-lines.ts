@@ -1,4 +1,5 @@
 import type { PastChange, PastField, RecordHistory } from '../../api/records-client.ts'
+import type { PastCell } from '../writing.ts'
 
 // What is read of a history, put together for the eye (decision 0029, section 5): an operation is one block, also when
 // the page ended in the middle of it, and a link that was changed is one line, though the server tells of the one that
@@ -42,6 +43,8 @@ export interface HistoryBlock {
   readonly deeds: readonly HistoryDeed[]
   /** In the order they were written; what the program filled in stands after what the person wrote. */
   readonly lines: readonly HistoryLine[]
+  /** All of it is read: of one that goes on in the next page a line may still be half of what was done. */
+  readonly isWhole: boolean
 }
 
 const TAGS: Readonly<Partial<Record<string, HistoryBlock['tag']>>> = {
@@ -167,8 +170,30 @@ export function blocksOf(pages: readonly HistoryPage[]): readonly HistoryBlock[]
     const deeds = deedsOf(operation, changes, isWhole ? filled : null)
     const { operationId: id, actor, at: moment, kind } = first
     if (deeds.length + lines.length === 0) return []
-    return [{ ...{ id, actor, at: moment, deeds, lines }, tag: TAGS[kind] ?? null }]
+    return [{ ...{ id, actor, at: moment, deeds, lines, isWhole }, tag: TAGS[kind] ?? null }]
   })
+}
+
+/**
+ * By the line: the cell whose old value it tells, with what stands there by the newest line of the same. Not of what a
+ * record was opened with, before which there was nothing, nor of what is told only in part.
+ */
+export function pastCells(blocks: readonly HistoryBlock[]): ReadonlyMap<HistoryLine, PastCell> {
+  const newest = new Map<string, unknown>()
+  const found = new Map<HistoryLine, PastCell>()
+  for (const { lines, deeds, isWhole } of blocks) {
+    const isOpening = deeds.some(({ did }) => did === 'opened')
+    for (const line of lines) {
+      const { key, field, kind } = line
+      if (kind !== 'value' || field === null) continue
+      const now = newest.has(key) ? newest.get(key) : line.now
+      newest.set(key, now)
+      if (!isWhole || isOpening) continue
+      const { path, item, position } = field
+      found.set(line, { field: path, item, slot: position, old: line.old, now })
+    }
+  }
+  return found
 }
 
 /** The options of all pages. */

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { PastChange, PastField } from '../../api/records-client.ts'
-import { blocksOf, listsOf, type HistoryBlock, type HistoryLine } from './history-lines.ts'
+import {
+  blocksOf,
+  listsOf,
+  pastCells,
+  type HistoryBlock,
+  type HistoryLine,
+} from './history-lines.ts'
 import { change, field, linked, operation, page, uuid } from './test-history.ts'
 
 // What is read of a history, put together: one block for an operation, one line for a link (decision 0029, section 5).
@@ -210,4 +216,64 @@ it('the options are those of all pages', () => {
     page([], { lists: { b: [option('y')] } }),
   ]
   expect(Object.keys(listsOf(pages))).toEqual(['a', 'b'])
+})
+
+describe('the cell of an old value', () => {
+  const height = field('height', 'Boy')
+  const owner = field('owner', 'Sahibi', { type: 'link' })
+  const cellsOf = (...pages: Parameters<typeof blocksOf>[0]): readonly unknown[] => [
+    ...pastCells(blocksOf(pages)).values(),
+  ]
+
+  it('comes with what stands there by the newest line of it, on whichever page', () => {
+    const [first, second] = [
+      page([operation(3, [change('height', 2, 3)])], { fields: [height], next: uuid(1) }),
+      page([operation(2, [change('height', 1, 2)]), operation(1, [change('note', 1, 2)])], {
+        fields: [height],
+      }),
+    ]
+    expect(cellsOf(first, second)).toEqual([
+      { field: 'height', old: 2, now: 3 },
+      { field: 'height', old: 1, now: 3 },
+    ])
+  })
+
+  it('says its place and its item', () => {
+    const crew = field('crew', 'Ekip 2', { type: 'link', position: 1 })
+    const heat = field('sides.heat', 'Taraf 1', { item: 'one' })
+    const changes = [
+      change('crew', linked(11, 'A', 1), null, { link: uuid(1) }),
+      change('sides.heat', 'x', 'y', { item: 'one' }),
+    ]
+    expect(cellsOf(page([operation(1, changes)], { fields: [crew, heat] }))).toEqual([
+      { field: 'crew', slot: 1, old: linked(11, 'A', 1), now: null },
+      { field: 'sides.heat', item: 'one', old: 'x', now: 'y' },
+    ])
+  })
+
+  it('is not told of an operation of which half is still to come, nor by one for those before it', () => {
+    // The link that ended is on the next page: until it is read the line says that there was none.
+    const [came, ended] = [
+      change('owner', null, B, { link: uuid(2) }),
+      change('owner', A, null, { link: uuid(1) }),
+    ]
+    const first = page([operation(1, [came])], { fields: [owner], next: uuid(1) })
+    expect(cellsOf(first)).toEqual([])
+    const second = page([operation(1, [ended])], { fields: [owner] })
+    expect(cellsOf(first, second)).toEqual([{ field: 'owner', old: A, now: B }])
+  })
+
+  it('is not told of links to several, of rows, nor of what a record was opened with', () => {
+    const many = field('tags', 'Etiket', { type: 'link', many: true })
+    const row = field('rows', 'Satırlar', { type: 'table', item: 'r' })
+    const changes = [
+      change('tags', A, null, { link: uuid(1) }),
+      change('rows', null, { position: 0 }, { item: 'r' }),
+    ]
+    const opening = operation(1, [change('@created', null, true), change('height', null, 1)], {
+      opened: true,
+    })
+    const fields = [many, row, height]
+    expect(cellsOf(page([operation(2, changes), opening], { fields }))).toEqual([])
+  })
 })

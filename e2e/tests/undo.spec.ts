@@ -427,4 +427,25 @@ test('the rates that a rule has written go back with the diameter, and only that
     await says(page, 0, 'Diameter', diameter)
     await says(page, 0, VT, '%50')
   })
+
+  await test.step('a rate of the rule that is written again from the history is theirs from then on', async () => {
+    const type = async (column: string, text: string): Promise<void> => {
+      await typeAt(page, 1, column, text)
+      await page.keyboard.press('ArrowDown')
+      await saved(page)
+    }
+    const small = await (await cell(page, 1, 'Diameter')).innerText()
+    await type('Diameter', '24')
+    await says(page, 1, VT, '%50')
+    await type(VT, '30')
+    await says(page, 1, VT, '%30')
+    await (await cell(page, 1, VT)).click()
+    await button(status(page), 'Geçmiş').click()
+    await button(page.getByRole('dialog'), `Eski değeri yaz: ${VT}, %50`).click()
+    await says(page, 1, VT, '%50')
+    await saved(page)
+    await type('Diameter', small.replace(' in', ''))
+    await says(page, 1, 'Diameter', small)
+    await says(page, 1, VT, '%50')
+  })
 })

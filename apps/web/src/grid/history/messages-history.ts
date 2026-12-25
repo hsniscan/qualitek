@@ -44,6 +44,9 @@ export const historyTr = {
   row_removed: 'Satır silindi',
   row_moved: 'Satırın yeri değişti',
   by_itself: 'kendiliğinden',
+  write_old: 'Eski değeri yaz',
+  write_old_name: 'Eski değeri yaz: {field}, {value}',
+  held: 'Bu hücrede kaydedilmemiş yazınız var',
   field_unnamed: 'Adı bilinmeyen alan',
 } as const
 
@@ -90,6 +93,9 @@ export const historyEn: Readonly<Record<HistoryMessageKey, string>> = {
   row_removed: 'Row deleted',
   row_moved: 'Row moved',
   by_itself: 'filled in automatically',
+  write_old: 'Write the old value',
+  write_old_name: 'Write the old value: {field}, {value}',
+  held: 'What you typed in this cell is not saved',
   field_unnamed: 'Field without a name',
 }
 

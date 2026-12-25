@@ -195,8 +195,13 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     onStep,
   })
   const history = useRowHistory({
-    ...{ history: props.history, context, writes, now, scrollerRef },
+    ...{ history: props.history, context, writes, now, seen, scrollerRef },
     onGone: store.renew,
+    onCell: (path, record, row) => {
+      onShow(path)
+      // It has left the list meanwhile: what was written is saved all the same, and they stay where they are.
+      if (row !== null) setRequest({ path, row, ...(record.isNew === undefined ? {} : { record }) })
+    },
   })
   const onChoose = (path: string): void => {
     const group = columns.find((column) => column.path === path)?.top?.id

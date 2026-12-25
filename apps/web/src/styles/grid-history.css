@@ -97,6 +97,25 @@
   font-size: var(--text-sm);
 }
 
+/* What became of it, and at the end what can be done about it. */
+.history-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+.history-what .history-value {
+  flex: 1 1 0;
+}
+
+.history-write {
+  padding: 0 var(--space-4);
+  font-weight: var(--weight-body);
+}
+
 .history-note,
 .history-note p {
   margin: 0;
@@ -123,6 +142,7 @@ div.history-note {
   }
 
   .history-line {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+    align-items: center;
   }
 }
