@@ -1,4 +1,4 @@
-import { act } from 'react'
+import { act, type ReactElement } from 'react'
 import { afterEach } from 'vitest'
 import type { ApiError, ApiResult } from '../../api/contract.ts'
 import type {
@@ -162,6 +162,8 @@ export interface WoodsOptions extends OpenOptions {
   readonly tab?: { readonly storage: Storage; readonly locks: ReturnType<typeof createLocks> }
   /** What the server has by the time of another page. */
   readonly kept?: KeptTrees
+  /** Stands around the panel, with what is written in it. */
+  readonly aroundWrites?: (panel: ReactElement, writes: CellWrites) => ReactElement
 }
 
 let open: Woods | null = null
@@ -411,8 +413,10 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     answer: null,
   }
   open = woods
+  const { aroundWrites } = options
   const grid = await openGrid({
     ...options,
+    ...(aroundWrites === undefined ? {} : { around: (own) => aroundWrites(own, writes) }),
     // Every column is drawn, so that each can be found by its heading.
     ...{ view, total, at, room: { width: 4_000 } },
     panel: {

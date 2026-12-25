@@ -4,6 +4,7 @@
  */
 import { compileAccess, compileRecords, effectiveAccess } from '../../src/index.ts'
 import type { RecordReader } from '../../src/index.ts'
+import { f } from '../records/made-up.ts'
 import { change, person, role } from '../support.ts'
 import { NUMBERS } from './numbers-world.ts'
 import type { Numbered } from './numbers-world.ts'
@@ -17,13 +18,18 @@ const DEFINITION = change(
   NUMBERS,
   { at: ['roles', 'all'], set: role({ records }) },
   { at: ['roles', 'own'], set: role({ party_scope: 'own', records }) },
-  { at: ['roles', 'blind'], set: role({ records, hidden_fields: { joint: ['plan'] } }) },
+  {
+    at: ['roles', 'blind'],
+    set: role({ records, hidden_fields: { joint: ['plan', 'plan_too'] } }),
+  },
   // fills in joints and opens nothing they stand on
   {
     at: ['roles', 'filler'],
     set: role({ records: { ...records, plan: ['read'], piece: ['read'] } }),
   },
   { at: ['record_types', 'plan', 'describe'], set: ['firm'] },
+  // a second one that may say on which plan the piece stands
+  { at: ['record_types', 'joint', 'fields', 'plan_too'], set: f('link', { to: 'plan' }) },
 )
 const [COMPILED, MODELS] = [compileAccess(DEFINITION), compileRecords(DEFINITION)]
 

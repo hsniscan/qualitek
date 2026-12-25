@@ -1,4 +1,4 @@
-import { act } from 'react'
+import { act, Fragment, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { translator, type Locale } from '../messages.ts'
@@ -82,6 +82,8 @@ export interface OpenOptions extends Partial<FakeRowsOptions> {
   /** Leaves the first answer waiting. */
   readonly unanswered?: true
   readonly panel?: Partial<GridPanelProps>
+  /** What stands around the panel, as the page of a table does. */
+  readonly around?: (panel: ReactElement) => ReactElement
 }
 
 export interface OpenGrid {
@@ -94,6 +96,7 @@ export interface OpenGrid {
 let pages = 0
 export async function openGrid(options: OpenOptions = {}): Promise<OpenGrid> {
   const { view = TREES, locale = 'tr', room = {}, unanswered, panel = {}, ...rest } = options
+  const { around = (own: ReactElement) => own } = options
   Object.assign(size, room)
   const rows = fakeRows({ total: 1_000, ...rest })
   pages += 1
@@ -106,11 +109,14 @@ export async function openGrid(options: OpenOptions = {}): Promise<OpenGrid> {
       root.render(
         <>
           <button type="button" id="before" />
-          <GridPanel
-            key={page}
-            {...{ locale, view, source, ...panel, ...props }}
-            t={translator(locale)}
-          />
+          <Fragment key={page}>
+            {around(
+              <GridPanel
+                {...{ locale, view, source, ...panel, ...props }}
+                t={translator(locale)}
+              />,
+            )}
+          </Fragment>
         </>,
       )
     })

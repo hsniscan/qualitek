@@ -222,6 +222,18 @@ describe('a number that stands on another record', () => {
     expect((await ask('all', 'SP9', plans.next.id))[0]).toEqual(['P-2 / SP-09'])
   })
 
+  it('is told nothing where the row names two of them, and as beside one where both are the same', async () => {
+    const { mine, next } = plans
+    const beside = (one: Numbered, other: Numbered): Promise<NearNumbers> =>
+      told(place, place.who('all'), 'piece', {
+        text: 'SP1',
+        with: { plan: one.id, plan_too: other.id },
+      })
+    expect(saidIn(await beside(mine, mine))).toEqual([['P-1 / SP-01'], [], null])
+    expect(saidIn(await beside(mine, next))).toEqual([[], [], null])
+    expect(saidIn(await beside(next, mine))).toEqual([[], [], null])
+  })
+
   it('is told of none that the person does not see beside it', async () => {
     expect(await ask('own', 'SP7', plans.mine.id)).toEqual(await ask('own', 'SP9', plans.mine.id))
   })

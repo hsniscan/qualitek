@@ -331,7 +331,8 @@ Eski sürümle kurulmuş projede kaynakçının anahtarı sicil numarasıdır: �
 | `grid/write/EditSheet.tsx` | Dokunmatik bölme |
 | `grid/write/ProblemList.tsx` | Kaydedilmeyenler |
 | `grid/write/new-rows.ts` | Yeni satır bölümü |
-| `modules/use-open-target.tsx`, `grid/write/NewRecordPage.tsx` | (6-3d-2) Olmayan bağlı kaydı açma; telefonun sayfası |
+| `grid/write/sought.ts`, `openings.ts`, `missing-cells.ts`, `form/OpenRecordDialog.tsx`, `modules/use-open-target.tsx` | (6-3d-2b2) Olmayan bağlı kaydı açma (§10.13) |
+| `grid/write/NewRecordPage.tsx` | (6-3d-2c) Telefonun sayfası |
 
 `grid/keys.ts` yazma hallerini öğrenir. Hiçbiri tür ya da alan adı bilmez.
 
@@ -487,14 +488,14 @@ Sıra: **a** ve **d** hemen (birbirini beklemez), sonra **b1**, **b2**, **c**.
 - [ ] Yalnız kendi firmasına kayıt açabilen rolde `opens` o firmayı baştan yazılı ve kilitli verir; ötekilerde firma için hiçbir değer söylemez.
 
 **b2**
-- [ ] Olmayan izometriyle dört satır durmadan yazılır; tek soru çıkar, tek cevapla dördü bağlanır, birer kez ve ekranda duran hat, çap ve spool'la kaydolur. "Var olanı kullan" için de böyledir.
-- [ ] Hiçbir geç cevap odağı, Enter'ın anlamını ya da bir düğmeyi değiştirmez: `near` cevabı her tuş arasında geciktirilerek sınanır. Basış ile pencere arasında yazılan harf hiçbir hücreye girmez. Basıştan hemen sonra yazılan `10` Revision'a bütün olarak girer; cevap iki harf arasında gelse de.
-- [ ] Spool açılırken başkası satırlardan birini başka izometriye taşır: o satıra hiçbir şey yazılmaz, söylenir.
-- [ ] Pencere, soruyu taşıyandan başka bir satırdayken açılıp kapanınca kişi durduğu hücreye döner; başlanmamış satırı silinmez.
-- [ ] İzometrisi değiştirilen satırda duran spool adı yeni izometride kendiliğinden aranır.
-- [ ] Sorulmadan izometri ya da spool açılmaz; firma alanı boş gelir (tek istisna: yalnız kendi firmasına kayıt açabilen rol, 10.3).
-- [ ] İki kişi aynı izometriyi aynı anda açar: tek kayıt olur, ikisinin satırları bağlanır, farklı revizyon söylenir. Cevabı kaybolan istek ikinci kayıt açmaz.
-- [ ] Ctrl+Z önce satırları, en son izometriyi sorar; başka kaynak bağlıysa izometri silinmez ve söylenir.
+- [x] Olmayan izometriyle dört satır durmadan yazılır; tek soru çıkar, tek cevapla dördü bağlanır, birer kez ve ekranda duran hat, çap ve spool'la kaydolur. "Var olanı kullan" için de böyledir.
+- [x] Hiçbir geç cevap odağı, Enter'ın anlamını ya da bir düğmeyi değiştirmez: `near` cevabı her tuş arasında geciktirilerek sınanır. Basış ile pencere arasında yazılan harf hiçbir hücreye girmez. Basıştan hemen sonra yazılan `10` Revision'a bütün olarak girer; cevap iki harf arasında gelse de.
+- [x] Spool açılırken başkası satırlardan birini başka izometriye taşır: o satıra hiçbir şey yazılmaz, söylenir.
+- [x] Pencere, soruyu taşıyandan başka bir satırdayken açılıp kapanınca kişi durduğu hücreye döner; başlanmamış satırı silinmez.
+- [x] İzometrisi değiştirilen satırda duran spool adı yeni izometride kendiliğinden aranır.
+- [x] Sorulmadan izometri ya da spool açılmaz; firma alanı boş gelir (tek istisna: yalnız kendi firmasına kayıt açabilen rol, 10.3).
+- [x] İki kişi aynı izometriyi aynı anda açar: tek kayıt olur, ikisinin satırları bağlanır, farklı revizyon söylenir. Cevabı kaybolan istek ikinci kayıt açmaz.
+- [x] Ctrl+Z önce satırları, en son izometriyi sorar; başka kaynak bağlıysa izometri silinmez ve söylenir.
 
 **c**
 - [ ] 390 pikselde on kaynak "Kaydet ve sıradaki" ile girilir, hepsi bir kez kaydolur; çift dokunuş tek kaynak açar. Yatay kayma yoktur, dokunma yeri en az 44 pikseldir.
@@ -537,6 +538,35 @@ Kod: `libs/engine/src/records/model/alike.ts` (ölçüt), `records/read/near-num
 Göç ve dizin gerekmedi.
 
 Testler: `alike.test.ts` (10.4'ün tablosu, öteki örnekler, beş düzen), `opening.test.ts`, `view-hidden.test.ts`, `ready-roles-writes.test.ts`; gerçek PostgreSQL'de `records-near.db.test.ts` (rastgele projeler, elle hesap `near-by-hand.ts`; dar rolün cevabı, gizli kayıtları hiç olmayan ikinci bir projeninkiyle karşılaştırılır; `NEAR_WORLDS=70` uzun koşudur) ve API'de `near.db.test.ts`.
+
+#### 10.13 Ekranın notları (6-3d-2b2, 25 Aralık 2026)
+
+Kod: `grid/write/sought.ts` (yeniden arama, dayanak denetimi, sonucun sayımı), `openings.ts` ve `missing-cells.ts` (hangi hücre sorulur, kaç satır bekler), `MissingStatus.tsx` (durum satırı), `form/OpenRecordDialog.tsx` (`RecordFormDialog`'un üstünde ince bir katman), `modules/use-open-target.tsx` (pencereyi yazma parçasının ardından yükler). İkinci kuyruk, istek yolu ya da form yoktur: numaranın hücresine kimliği yalnız `store.seek` koydurur, o da `retried` yolundan geçer.
+
+- **Hücre soru olur mu, çizilirken hesaplanır:** aranmış ve bulunamamış ad, `write.opens` taşıyan sütun, arandığı dayanak hâlâ satırda. Dayanağın henüz bilinmediği hücre (izometrisi aranıyor ya da kaydoluyor) soru değildir, bekler.
+- **Toplu yeniden arama satırın geri kalanını tazelemez.** Kişinin "Yeniden dene"si, baktığı satırın o anki halini esas alır; toplu aramada kimse o satırlara bakmamıştır. Araya başkası girdiyse ad bulunur ama yazılmaz, "Siz yazarken bir başkası bu satırda..." diye sorulur ve "bağlanamadı" sayılır. Tablo, başkasının değişikliğini daha okumamışken de böyledir.
+- **Dayanağı kişi değiştirince** (yazarak ya da geri alarak) ad kendiliğinden aranır ve geri alma sırasında dayanağının önüne geçer: önce spool, sonra izometri geri gider.
+- **Sorulan numara, Enter'la açılan sonraki satırda hata sayılmaz:** imleç izometriye değil numaraya iner, satırlar durmadan yazılır. Açamayan kişide hücre hatadır, imleç bugünkü gibi oraya iner.
+- **Listede olmayan satır:** başka izometri yazılınca satırla gelen eski spool ekranda gizlenir; "Kaydedilmedi" listesinde de artık söylenmez.
+- **Düğme yalnız sorudan başka bir eksik varsa "1 satır kaydedilmedi" der.** Yalnız numarasını bekleyen satır soruyla söylenir, iki kez sayılmaz.
+- **Pencere tablonun yanında kapalı durur:** pencere açılırken açık kutudaki yazı önce hücreye yazılır; o yazış numarayı değiştirdiyse pencere açılmaz. Yetki o arada değişirse pencere kapanır ve kendiliğinden yeniden açılmaz.
+- **Yeni gelen düğme ilk yarım saniye fare ve parmak almaz**, Enter alır. Hiçbir şey yazılmamış pencerede Enter ilk 0,7 saniye bir şey açmaz: listede iki kez Enter'a basan, zorunlu alanı olmayan spool'u açardı.
+- **Kapalı firma kutusunda Enter "Aç"tır;** tarayıcı bunu kendisi yapmadığı için pencere yapar. Açık listede Enter yalnız seçer.
+- **"Satırdaki firma",** satırda tek bir firma sütunu varsa ya da biri kaydı kimin göreceğini söylüyorsa bilinir. Birden çoksa öneri yoktur.
+- **Yalnız kendi firmasına açan, ama başkasına da açabilen ikinci rolü olan kişide** kutu boştur, altında "Firma seçilmezse kayıt sizin firmanıza açılır" yazar: motorun yaptığı budur.
+- **`id_taken`** (cevabı kaybolan ilk deneme kaydolmuş, kişi sonra alanı değiştirmiş) `key_taken` gibi söylenir: satırlar bağlanır, kullanılmayan alan yazılır.
+- Geri alma adımı `of` ile türünü taşır; istek o türle ve sütunsuz gider. Silinen izometri tablonun satırı sayılmaz.
+
+**Bilinen**
+
+- Firma listesi ilk 50 firmayı gösterir (seçenek rotasının sınırı). Satırdaki firma listede yoksa da seçilebilir.
+- Alanların sırası sunucudan gelir (yol adına göre): önce Erection, sonra Fabrication.
+- Spool list'te bekleyen izometri, Weld log'dan açılınca kendiliğinden bağlanmaz (başka türün satırıdır); orada soru durur, "Yeniden ara" bağlar.
+- Pencerenin kodu yüklenemezse soru düğmesiz durur, beş saniyede bir yeniden denenir.
+
+**Ölçüm:** yerel gerçek sunucu, gerçek Chrome: sorunun görünmesi hücreden çıktıktan 82 ms sonra (sınır 500), pencere ve ilk alanı basıştan 22 ms sonra (sınır 100 ve 500). `near` süreleri 10.12'dedir. Sıkıştırılmış JS: ilk açılış 220,6 KB (öncesi 219,9), yazma parçası 52,1 (48,7), pencerenin kendi parçası 2,8 KB.
+
+Testler: `sought.test.ts` (denetimlerin senaryoları adlarıyla: E1, S3, O6), `lookup-random.test.ts` (aç, başkası açtı, var olanı kullan, belirsiz kapandı; `ROUNDS=1500` uzun koşu), `open-record.test.tsx` (pencere, tuşlar, geç cevap), `new-rows-random.test.tsx` (aç, vazgeç, başkası açtı, cevap kayboldu, var olanı kullan); gerçek sunucuda `apps/api/src/records/cell-opening.db.test.ts` (iki kişi, taşınan satır, geri alma); tarayıcıda `e2e/tests/cell-opening.spec.ts`.
 
 ## Proje sahibinin cevapları (23 Aralık 2026)
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { ConfirmDialog } from '../../ui/ConfirmDialog.tsx'
+import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
 import { backToTable } from './back-to-table.ts'
 import type { CellWrites } from './cell-writes.ts'
@@ -26,6 +27,13 @@ export function UndoQuestion({ writes, context }: UndoQuestionProps): ReactEleme
   if (question === null || isLeft) return null
 
   const row = numberOf(writes, question.record, question.name)
+  const { of } = question
+  const about =
+    of !== undefined
+      ? undoText(locale, 'ask_text_other', { row, type: labelText(of.label, locale, of.type) })
+      : row === ''
+        ? undoText(locale, 'ask_text_unnamed')
+        : undoText(locale, 'ask_text', { row })
   const answer = (isYes: boolean): void => {
     store.answer(question.id, isYes)
   }
@@ -43,12 +51,8 @@ export function UndoQuestion({ writes, context }: UndoQuestionProps): ReactEleme
           answer(false)
         }}
       >
-        <p>
-          {row === ''
-            ? undoText(locale, 'ask_text_unnamed')
-            : undoText(locale, 'ask_text', { row })}
-        </p>
-        <p>{undoText(locale, 'ask_cell')}</p>
+        <p>{about}</p>
+        {of === undefined ? <p>{undoText(locale, 'ask_cell')}</p> : null}
         {question.canDelete === true ? null : (
           <p>{undoText(locale, question.canDelete === false ? 'ask_final' : 'ask_maybe_final')}</p>
         )}

@@ -4,8 +4,10 @@ import { isNamed } from './cell-names.ts'
 import { spotKey } from './cell-spot.ts'
 import { columnName, ruleOf, type CellWrites } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
+import { openText } from './messages-open.ts'
+import type { MissingWaited } from './openings.ts'
 import { refusalText, type Refusal, type RefusalCode } from './refusal-text.ts'
-import type { DrawnCell, Problem, WritesSeen } from './writes-seen.ts'
+import type { DrawnCell, Problem } from './writes-seen.ts'
 
 // The cells that were not saved, each with why and what can be done (decision 0024, section 4).
 
@@ -37,18 +39,56 @@ export const linesOf = (writes: CellWrites): readonly ProblemLine[] =>
     })),
   )
 
-/** Without those of new rows that are not saved: of these the rows are counted. */
-const problemCells = ({ problems, stuckRows }: WritesSeen): number =>
-  problems
-    .filter(({ record }) => !stuckRows.has(record))
-    .reduce((sum, { cells }) => sum + cells.length, 0)
+/** What is not saved: the numbers that are asked about, each once, and what is wrong beside them. */
+export interface Unsaved {
+  readonly missing: readonly MissingWaited[]
+  readonly lines: readonly ProblemLine[]
+}
+export function unsavedOf(writes: CellWrites): Unsaved {
+  const missing = writes.missing()
+  const asked = new Set(
+    missing.flatMap(({ waiting }) => waiting.map(({ record, path }) => `${record} ${path}`)),
+  )
+  const isAsked = ({ record, column, cell }: ProblemLine): boolean =>
+    cell.notFound !== undefined && asked.has(`${record} ${column?.path ?? ''}`)
+  return { missing, lines: linesOf(writes).filter((line) => !isAsked(line)) }
+}
 
-/** "1 row and 2 cells not saved"; empty: there is nothing. */
-export function notSaved(seen: WritesSeen, locale: CellContext['locale']): string {
-  const [rows, n] = [seen.stuckRows.size, problemCells(seen)]
+/**
+ * "1 row and 2 cells not saved"; empty: there is nothing. Of new rows that are not saved the rows are counted. Not what
+ * only waits for a number that is asked about.
+ */
+export function notSaved(writes: CellWrites, locale: CellContext['locale']): string {
+  const { stuckRows } = writes.seen()
+  const { missing, lines } = unsavedOf(writes)
+  const wrong = new Set(lines.map(({ record }) => record))
+  const waiting = new Set(missing.flatMap((one) => one.waiting.map(({ record }) => record)))
+  const rows = [...stuckRows].filter((record) => wrong.has(record) || !waiting.has(record)).length
+  const n = lines.filter(({ record }) => !stuckRows.has(record)).length
   if (rows === 0) return n === 0 ? '' : cellsText(locale, 'not_saved', { n })
   return cellsText(locale, n === 0 ? 'rows_not_saved' : 'rows_and_cells_not_saved', { rows, n })
 }
+
+/** The heading of the list. */
+export const allNotSaved = (writes: CellWrites, locale: CellContext['locale']): string =>
+  [missingText(writes.missing(), locale), notSaved(writes, locale)]
+    .filter((text) => text !== '')
+    .join(' · ')
+
+/** "2 numbers were not found", or which one it is and how many rows wait for it. */
+export function missingText(
+  missing: readonly MissingWaited[],
+  locale: CellContext['locale'],
+): string {
+  const [first, ...more] = missing
+  if (first === undefined) return ''
+  if (more.length > 0) return openText(locale, 'numbers', { n: missing.length })
+  return [openText(locale, 'not_there', { number: first.number }), rowsWait(first, locale)].join(
+    ' ',
+  )
+}
+export const rowsWait = ({ rows: n }: MissingWaited, locale: CellContext['locale']): string =>
+  openText(locale, n === 1 ? 'row_waits' : 'rows_wait', { n })
 
 /** Nothing can be written into the record any more: there is no cell to go to. */
 const GONE: ReadonlySet<RefusalCode> = new Set(['record_gone', 'forbidden'])
@@ -58,11 +98,13 @@ const AGAIN: ReadonlySet<RefusalCode> = new Set(['server_error', 'ground_left', 
 /** Of a new row: what the server had against it may be over. */
 const ROW_AGAIN: ReadonlySet<RefusalCode> = new Set(['forbidden', 'program_error', 'server_error'])
 
-export type Remedy = 'gone' | 'again' | 'asked' | 'empty' | 'cell'
+/** `seek`: somebody may have opened a record with that number since. */
+export type Remedy = 'gone' | 'again' | 'asked' | 'empty' | 'seek' | 'cell'
 export function remedyOf(writes: CellWrites, at: ProblemCell): Remedy {
   const { trouble } = at.cell
   if (trouble?.asks !== undefined) return 'asked'
   if (misfits(writes, at).length > 0) return 'empty'
+  if (at.cell.notFound !== undefined && at.column !== undefined) return 'seek'
   if (at.cell.isOfRow === true)
     return trouble !== null && ROW_AGAIN.has(trouble.code) ? 'again' : 'cell'
   if (trouble !== null && GONE.has(trouble.code)) return 'gone'
@@ -137,6 +179,11 @@ export function reasonOf(writes: CellWrites, context: CellContext, at: ProblemCe
     trouble?.code === 'server_error' &&
     writes.seen().newRows.some(({ record, isSent }) => record === at.record && isSent)
   if (isUnsure) return { text: cellsText(context.locale, 'row_unsure'), example: null }
+  if (cell.notFound?.isStill === false)
+    return {
+      text: openText(context.locale, 'moved', { ground: writes.groundOf(column) }),
+      example: null,
+    }
   const others = misfits(writes, at)
   const key = trouble?.code === 'key_taken' ? (trouble.holder?.key ?? null) : null
   if (key !== null) return { text: cellsText(context.locale, 'taken_by', { key }), example: null }

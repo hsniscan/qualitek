@@ -88,18 +88,22 @@ export function openingReverted(
   const isOld = turn < state.forgottenAt
   const forget = (next: WriteState): WriteState =>
     isOld ? { ...next, notice: forgottenNotice(next.notice) } : next
+  const own = state.steps.all.find(({ id }) => id === press.step)
+  // One of another type is in no row of the table, and nothing was typed into it there.
+  const isOther = own?.of !== undefined
   const row = record == null ? null : rowFrom(record, one.view)
   const skipped = all.filter(({ id }) => id === one.record)
   const whole = skipped.find((skip) => skip.whole)
   if (operationId === null || whole !== undefined) {
     const code = codeFrom(UNDO_SKIPS, (whole ?? skipped[0])?.code ?? 'changed')
-    const seen = row === null || isOld ? state : read(state, row, turn, [])
+    const seen = row === null || isOld || isOther ? state : read(state, row, turn, [])
     const next = heard(fallen(seen, press, { code, cells: [] }))
-    return forget(code === 'record_deleted' && isUndo ? withDeleted(next, one.record, end) : next)
+    const isGone = code === 'record_deleted' && isUndo && !isOther
+    return forget(isGone ? withDeleted(next, one.record, end) : next)
   }
   // Somebody may have brought it back before the answer that was lost was asked for again.
   const isDeleted = isUndo && row === null
-  const seen = isDeleted ? deleted(state, one, end) : back(state, one, row, at)
+  const seen = isOther ? state : isDeleted ? deleted(state, one, end) : back(state, one, row, at)
   const saved = { operation: operationId, record: one.record, spots: [], at: now, turn: end }
   const done: WriteState = {
     ...{ ...heard(seen), savedAt: now, saved: [...state.saved, saved] },
@@ -110,10 +114,11 @@ export function openingReverted(
     ...(called === undefined ? {} : { name: called }),
     ...(canDelete === undefined ? {} : { canDelete }),
   })
-  const { name } = state.steps.all.find(({ id }) => id === press.step) ?? {}
+  const { name, of } = own ?? {}
   const notice: Notice = {
     ...{ ...noticeOf(press, []), opening: { isDone: true } },
     ...(name === undefined ? {} : { name }),
+    ...(of === undefined ? {} : { of }),
   }
   if (skipped.length > 0) {
     const half = {

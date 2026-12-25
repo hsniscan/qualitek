@@ -1,6 +1,7 @@
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
 import { isBegun, isDraft } from './drafts.ts'
 import { knownIn, type KnownRows } from './known-rows.ts'
+import type { Label } from '../types.ts'
 import { has, withoutBox, withoutNames, type Pending, type Queue } from './pending.ts'
 
 // What a person has done in the tables of a project since the page was opened, for it to be undone and done again
@@ -15,6 +16,13 @@ export interface StepCell {
   readonly value: string
   /** What may have stood there before. */
   readonly bases: readonly string[]
+}
+
+/** A record of another type than those of the table: it is in none of its rows. */
+export interface OtherType {
+  readonly type: string
+  /** What one of them is called. */
+  readonly label: Label
 }
 
 export interface Step {
@@ -42,6 +50,7 @@ export interface Step {
    * bring the record again. Not there: nobody has said.
    */
   readonly canDelete?: boolean
+  readonly of?: OtherType
 }
 
 /** Somebody has pressed: bound to its step at once, whatever is typed until its turn comes. */
@@ -67,8 +76,9 @@ export interface Press {
 
 /** With nothing that may not be there. */
 export const bare = (step: Step): Step => {
-  const { id, kind, view, record, place, isUndone, operation, cells } = step
-  return { id, kind, view, record, place, isUndone, operation, cells }
+  const { id, kind, view, record, place, isUndone, operation, cells, of } = step
+  const own = { id, kind, view, record, place, isUndone, operation, cells }
+  return of === undefined ? own : { ...own, of }
 }
 
 export interface Steps {
@@ -195,11 +205,12 @@ export function typedAgain(steps: Steps, before: Queue, queue: Queue, id: string
 export interface AddedRecord extends Pick<Step, 'id' | 'view' | 'record' | 'operation'> {
   readonly name?: string | undefined
   readonly canDelete?: boolean | undefined
+  readonly of?: OtherType | undefined
 }
 /** A record that was opened elsewhere than in the queue; without an operation nobody knows whether it was. */
 export const addedStep = (
   steps: Steps,
-  { id, view, record, operation, name, canDelete }: AddedRecord,
+  { id, view, record, operation, name, canDelete, of }: AddedRecord,
 ): Steps => {
   const next = withTyping(steps, view)
   const added: Step = {
@@ -207,8 +218,54 @@ export const addedStep = (
     kind: operation === null ? 'unsure' : 'opening',
     ...(name === undefined ? {} : { name }),
     ...(canDelete === undefined ? {} : { canDelete }),
+    ...(of === undefined ? {} : { of }),
   }
   return { ...next, all: [...next.all, added] }
+}
+
+/**
+ * These are looked up again for a record that was opened just now: it is as if they were typed after it, so that they
+ * are undone before it, all of one row with it. Not what nobody has typed.
+ */
+export function placedAgain(steps: Steps, queue: Queue, ids: readonly string[]): Steps {
+  const going = queue.filter(({ id }) => ids.includes(id))
+  const again = [...new Set(going.map(({ record }) => record))].flatMap((record) => {
+    const own = queue.filter((one) => one.record === record)
+    const row = own.find(isDraft)
+    if (row !== undefined) return isBegun(queue, row) ? [row] : []
+    const sought = own.filter((one) => going.includes(one))
+    const fields = sought.flatMap(({ cells }) => cells.map(({ spot }) => spot.field))
+    // What waits for one of them in the same row is written after it.
+    const held = own.filter(
+      (one) =>
+        one.phase === 'lookup' &&
+        !going.includes(one) &&
+        one.cells.some(({ spot }) => spot.within?.some((field) => fields.includes(field))),
+    )
+    return [...sought, ...held]
+  })
+  return again.reduce((all, one) => asTyped(withTyping(all, one.view), one, one.view), steps)
+}
+
+/**
+ * A name that is looked for once more since what it stands on is another one: it goes back before that does, or it
+ * would not fit what comes back.
+ */
+export function placedBehind(steps: Steps, queue: Queue, ids: readonly string[]): Steps {
+  return ids.reduce<Steps>((now, id) => {
+    const one = queue.find((other) => other.id === id)
+    const own = now.all.find((step) => step.id === id)
+    const { within = [] } = one?.cells[0]?.spot ?? {}
+    const places = now.all.flatMap(({ record, cells, place }) =>
+      record === own?.record &&
+      cells.some(({ spot }) => spot.item === undefined && within.includes(spot.field))
+        ? [place]
+        : [],
+    )
+    if (own === undefined || own.kind !== 'cell' || places.length === 0) return now
+    const placed: Step = { ...own, place: Math.max(own.place, ...places) }
+    return { ...now, all: [...now.all.filter((step) => step !== own), placed] }
+  }, steps)
 }
 
 /** What the rows say of the records that were opened; the same steps when that is no news. */

@@ -30,6 +30,8 @@ export interface NewRowsOptions {
   readonly newId: () => string
   /** What stands for a record of which nobody knows what it is called. */
   readonly unnamed: string
+  /** What is typed there is a number that can be opened from the table: nothing is wrong with it. */
+  readonly isAsked: (record: string, column: GridColumn) => boolean
 }
 
 export interface NewRows {
@@ -74,6 +76,7 @@ function wrongIn({ state, trouble }: DrawnCell): Trouble | null {
 
 export function newRowsOf(options: NewRowsOptions): NewRows {
   const { store, view, columns, context, create, spotOf, ruleOf, newId, unnamed } = options
+  const { isAsked } = options
   const { locale } = context
   const comesAlong = (path: string): boolean => create?.byRule?.includes(path) !== true
   const byPath = new Map(columns.map((column) => [column.path, column]))
@@ -297,19 +300,20 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
 
   /**
    * Where typing begins: the first part of the number that is not there or is wrong, or else the last of them. What the
-   * row before did without is passed over: a weld may have no spool.
+   * row before did without is passed over: a weld may have no spool. A number that is asked about is not wrong: whoever
+   * types one row after the other is not to be stopped by it.
    */
   function pathIn(
     row: GridRow,
     isFirst: boolean,
-    stands: (spot: CellSpot) => 'value' | 'wrong' | 'nothing',
+    stands: (spot: CellSpot, column: GridColumn) => 'value' | 'wrong' | 'nothing',
   ): string | null {
     const open = columns.filter((column) => columnUse(row, column) === 'open')
     const found =
       open.find((column) => {
         const { key, required = false } = column.write ?? {}
         const spot = key === true ? spotOf(column) : null
-        const now = spot === null ? 'value' : stands(spot)
+        const now = spot === null ? 'value' : stands(spot, column)
         return now === 'wrong' || (now === 'nothing' && (isFirst || required))
       }) ??
       open.find((column) => column === numbered) ??
@@ -325,9 +329,10 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     const before = shown.at(-1)
     const known = seen.newRows.find(({ record }) => record === before?.id)
     if (before !== undefined && known?.openedAt === null && !known.isBegun) {
-      const path = pathIn(before, shown.length === 1, (spot) => {
+      const path = pathIn(before, shown.length === 1, (spot, column) => {
         const cell = seen.cellAt(before.id, spot)
-        if (cell?.state === 'refused' || cell?.state === 'asked') return 'wrong'
+        const isRefused = cell?.state === 'refused' || cell?.state === 'asked'
+        if (isRefused && !isAsked(before.id, column)) return 'wrong'
         const isThere = cell !== undefined && (cell.value === undefined || isUsed(cell.value))
         return isThere ? 'value' : 'nothing'
       })
@@ -338,10 +343,14 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     const record = newId()
     const place = Math.max(0, ...seen.newRows.map((one) => one.place)) + 1
     const next = draftRow(record)
-    const path = pathIn(next, before === undefined, (spot) => {
+    const path = pathIn(next, before === undefined, (spot, column) => {
       const key = spotKey(spot)
       const waits = row.waits.get(key)
-      if (waits !== undefined) return waits.trouble === null ? 'value' : 'wrong'
+      if (waits !== undefined) {
+        const isRight =
+          waits.trouble === null || (before !== undefined && isAsked(before.id, column))
+        return isRight ? 'value' : 'wrong'
+      }
       return isUsed(row.cells.get(key)?.value) ? 'value' : 'nothing'
     })
     if (path === null) return null

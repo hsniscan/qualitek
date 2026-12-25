@@ -15,6 +15,7 @@ import { cleared, FilterBar } from '../grid/filters/FilterBar.tsx'
 import { isNarrowed, nextSort } from '../grid/filters/query.ts'
 import { givenValues } from '../grid/filters/given-values.ts'
 import { GridPanel, type NewRowProps } from '../grid/GridPanel.tsx'
+import { OpenRecord } from '../grid/open-record.ts'
 import type { WasInRef } from '../grid/use-return.ts'
 import type { TypedEarly } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
@@ -28,6 +29,7 @@ import { createRowTap, type RowTap } from './row-tap.ts'
 import { useAddRecord, type OpenedRecord } from './use-add-record.tsx'
 import { useArrangement } from './use-arrangement.ts'
 import { useKeptQuery } from './use-kept-query.ts'
+import { useOpenTarget } from './use-open-target.tsx'
 import { useTableWrites } from './use-table-writes.ts'
 import { useTable, type LoadedTable, type TableClients, type TableOwner } from './use-table.ts'
 import { WriteMissing, WriteScreen } from './WriteScreen.tsx'
@@ -148,12 +150,16 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   const adding = useAddRecord({ t, locale, records, projectId, person, view, onOpened }, onAdded)
   const hasWindow = adding !== null
   const { kit, writes } = writing
+  const target = useOpenTarget({
+    ...{ records, projectId, person, view, context, writes },
+    lane: desk.asking,
+  })
   const run = useStanding({
     ...{ desk, projectId, person, view, added, onOtherPerson },
     ...{
       store: writes?.store,
       isWriting: tap.isWriting,
-      isAdding: (adding?.window ?? null) !== null,
+      isAdding: (adding?.window ?? target.window) !== null,
     },
   })
   const written = useWrittenByRules(desk, projectId)
@@ -206,12 +212,13 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         {...(adding === null ? {} : { actions: adding.action, start: adding.start })}
       />
       {adding?.window}
+      {target.window}
     </>
   )
   // The same element with and without: what is typed in the table must not begin anew.
   return (
     <WriteScreen {...{ t, locale, kit, writes, looseRef, onSignInAgain, onOtherPerson }}>
-      {table}
+      <OpenRecord value={target.open}>{table}</OpenRecord>
     </WriteScreen>
   )
 }

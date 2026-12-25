@@ -33,6 +33,7 @@ import { plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-sp
 import { editText } from './edit-text.ts'
 import type { Meanwhile } from './known-rows.ts'
 import { MISSING, type LookupPart } from './lookup.ts'
+import { missingCells, type MissingCells } from './missing-cells.ts'
 import { cellsText } from './messages-cells.ts'
 import { newRowsOf } from './new-rows.ts'
 import { oldValue, restoreUse, stoodThere, type RestoreAt } from './old-values.ts'
@@ -74,7 +75,7 @@ export interface News {
   readonly value: string | null
 }
 
-export interface CellWrites extends GridWrites {
+export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> {
   readonly store: WriteStore
   readonly view: WriteView
   readonly columns: readonly GridColumn[]
@@ -367,6 +368,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       const look = LOOKS[cell.state] ?? 'carried'
       const text = isNamed(column) ? typedIn(cell) : cell.text
       if (look !== 'refused') return [column.path, { look }]
+      if (asked.missingOf(read.id, column, cell) !== null)
+        return [column.path, { look: 'asks', text }]
       const isMissing = cell.isOfRow === true && text === ''
       return [column.path, { look, text, ...(isMissing ? { isMissing } : {}) }]
     })
@@ -582,9 +585,18 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       .map((column) => columnName(column, context))
       .join(', ')
 
+  const asked = missingCells({
+    ...{ store, view, columns, locale, spotOf, unnamed, beside },
+    valuesOf: (record) => known(record)?.values ?? {},
+  })
   const newRows = newRowsOf({
     ...{ store, view, columns, context, create, spotOf, unnamed, ruleOf: ruleFor },
     newId: options.newId ?? (() => crypto.randomUUID()),
+    isAsked: (record, column) => {
+      const spot = spotOf(column)
+      const cell = spot === null ? undefined : store.seen().cellAt(record, spot)
+      return cell !== undefined && asked.missingOf(record, column, cell) !== null
+    },
   })
   const numbered = columns.find(newRows.isNumber)
   const numberSpot = numbered === undefined ? null : spotOf(numbered)
@@ -610,12 +622,13 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const { notice } = store.seen().undoIn(view.id)
     if (notice === null) return null
     if (lastMark?.notice === notice) return lastMark.mark
-    const { record, done, stayed, opening, way } = notice
+    const { record, done, stayed, opening, way, of } = notice
     const isDeleted = opening?.isDone === true && way === 'undo'
     const number = opening === undefined || isDeleted || numberSpot === null ? [] : [numberSpot]
     const spots = [...[...done, ...(stayed?.cells ?? [])].map(({ spot }) => spot), ...number]
     const [column] = spots.flatMap((spot) => byKey.get(spotKey(spot)) ?? [])
-    const isThere = record !== null && column !== undefined && !NOWHERE.has(stayed?.code)
+    const isThere =
+      record !== null && of === undefined && column !== undefined && !NOWHERE.has(stayed?.code)
     const mark = isThere ? { record, key: nameOfRow(record), path: column.path } : null
     lastMark = { notice, mark }
     return mark
@@ -663,6 +676,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     known,
     ...{ textOf, typedIn, ask, beside, groundOf, numberIn, shownText, isOfRule, marked, step },
     ...{ restorable, restore },
+    ...{ missing: asked.missing, missingIn: asked.missingIn, companyOf: asked.companyOf },
+    ...{ seek: asked.seek, seekAgain: asked.seekAgain },
     onShut: (edit, run) => {
       shut = { edit, run }
     },

@@ -3,9 +3,16 @@ import { afterEach, beforeEach, describe, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
 import { all, click, hand, press, query, resizeGrid, setupGrid } from '../test-support.tsx'
 import type { GridView } from '../types.ts'
-import { LISTS, openGroups, PLANTING, type Grouped } from './test-groups.tsx'
+import { LISTS, PLANTING, type Option } from './test-groups.tsx'
+import {
+  NOTHING_NEAR,
+  openingServer,
+  openingView,
+  openTable,
+  type OpeningTable,
+} from './test-opening.tsx'
 import { box, noTrees, placeOf, settle, typeInto, type Opened } from './test-table.tsx'
-import { createLocks, createStorage } from './test-writes.ts'
+import { createLocks, createStorage, failure } from './test-writes.ts'
 
 // Somebody fills in rows under a list (decision 0024, section 5): opens them, types into any of them, changes the
 // drawing, goes on with Enter and Tab, throws one away, while the list grows and becomes another one, the connection
@@ -17,6 +24,8 @@ import { createLocks, createStorage } from './test-writes.ts'
 // - nothing is saved with the parcel or the height of another plot;
 // - a row in which something was typed is saved, or it is still there and said not to be;
 // - what the server writes by itself is sent only when somebody has typed it, and then it is sent;
+// - a plot or a parcel no record has is opened from under the table, by them or by somebody else, once; closed again,
+//   nothing has changed; and nobody is moved by any of it (section 10);
 // - no record is deleted that they have not said yes to, and one that is looks so (decision 0029, section 3).
 
 setupGrid()
@@ -86,8 +95,14 @@ function dice(seed: number): (sides: number) => number {
     return state % sides
   }
 }
+/** What was opened since, by field; another one for each run. */
+let added = new Map<string, readonly Option[]>()
+const listOf = (field: string): readonly Option[] => [
+  ...(LISTS[field] ?? []),
+  ...(added.get(field) ?? []),
+]
 const labelIn = (field: string, id: unknown): string =>
-  LISTS[field]?.find((one) => one.id === id)?.label ?? `? ${String(id)}`
+  listOf(field).find((one) => one.id === id)?.label ?? `? ${String(id)}`
 /** What a request says of a cell, as the table would write it. */
 function textOf(name: Name, value: unknown): string {
   if (value === undefined || value === null) return ''
@@ -98,7 +113,10 @@ function textOf(name: Name, value: unknown): string {
 }
 
 class Planter {
-  #woods!: Grouped
+  #woods!: OpeningTable
+  /** The records that can be opened from the table: at the server, whatever page they are on. */
+  readonly #made: ReturnType<typeof openingServer>
+  readonly #rollOpen: (sides: number) => number
   readonly #roll: (sides: number) => number
   readonly #rollUndo: (sides: number) => number
   readonly #trail: string[] = []
@@ -133,7 +151,8 @@ class Planter {
   /** Records they have said yes to, each once for each time it is deleted. */
   #agreed: readonly string[] = []
   #moves = 0
-  counts = { saved: 0, refused: 0, loaded: 0, undone: 0, deleted: 0, back: 0 }
+  #undoings = 0
+  counts = { saved: 0, refused: 0, loaded: 0, undone: 0, deleted: 0, back: 0, linked: 0, chosen: 0 }
 
   readonly #hasDefaults: boolean
 
@@ -141,8 +160,12 @@ class Planter {
   constructor(
     roll: (sides: number) => number,
     rollUndo: (sides: number) => number,
+    rollOpen: (sides: number) => number,
     hasDefaults: boolean,
   ) {
+    added = new Map()
+    this.#made = openingServer(added)
+    this.#rollOpen = rollOpen
     this.#roll = roll
     this.#rollUndo = rollUndo
     this.#hasDefaults = hasDefaults
@@ -169,9 +192,11 @@ class Planter {
     this.#openings = 0
     this.#changes = 0
     this.#moves = 0
-    this.#woods = await openGroups({
+    this.#undoings = 0
+    this.#woods = await openTable({
+      made: this.#made,
       ...{
-        view: this.#hasDefaults ? WITH_DEFAULTS : VIEW,
+        view: openingView({ view: this.#hasDefaults ? WITH_DEFAULTS : VIEW }),
         total: this.#total,
         tab: this.#tab,
         kept: this.#kept,
@@ -199,7 +224,7 @@ class Planter {
       } | null
       return value?.id ?? value?.items?.[0]?.id
     })
-    const of = LISTS['plot']?.find(({ id }) => id === plot)?.of
+    const of = listOf('plot').find(({ id }) => id === plot)?.of
     if (of === undefined || of === ground) return undefined
     const fields = ['plot', 'plot_of'].map((path) => ({ path, code: 'link_mismatch' }))
     return { code: 'validation_failed', recordRefusal: { fields } }
@@ -228,9 +253,11 @@ class Planter {
           const cell = row.querySelector<HTMLElement>(`[data-column="${String(placeOf(name))}"]`)
           const open = cell?.querySelector<HTMLInputElement>('.cell-box')
           const drawnText = (cell?.textContent ?? '').replace(/^Kaydedildi | Silindi$/g, '')
-          const said = open?.value ?? drawnText
+          // A number that is asked about has a sign behind it.
+          const isAsked = cell?.classList.contains('is-asks') === true
+          const said = open?.value ?? (isAsked ? drawnText.replace(/\?$/, '') : drawnText)
           const text = said.replace(/ m$/, '')
-          const isRefused = cell?.classList.contains('is-refused') === true
+          const isRefused = isAsked || cell?.classList.contains('is-refused') === true
           return [
             name,
             {
@@ -323,7 +350,10 @@ class Planter {
       }
     this.#changes = sent.length
     this.#checkMoves()
-    if (!isUndone) this.#checkOthers(row, now)
+    // An undoing that waited for the connection is done by now.
+    const isLate = this.#woods.undone.length > this.#undoings
+    this.#undoings = this.#woods.undone.length
+    if (!isUndone && !isLate) this.#checkOthers(row, now)
     for (const [id, cells] of now) {
       const typed = NAMES.filter((name) => {
         const { text, isCarried, isOpen } = cells[name]
@@ -371,7 +401,7 @@ class Planter {
   }
   #checkOpened(id: string, values: Opened['values'], now: Screen, raw: Opened['values']): void {
     if (this.#saved.has(id)) this.#fail(`${id} was opened twice`)
-    const plot = LISTS['plot']?.find(
+    const plot = listOf('plot').find(
       (one) => one.id === (values['plot'] as { id?: string } | undefined)?.id,
     )
     const ground = (values['plot_of'] as { id?: string } | undefined)?.id
@@ -722,9 +752,134 @@ class Planter {
     return one?.openedAt === null && one.isBegun && !this.#dropped.has(id)
   }
 
+  /** One of the questions under the table: opened, taken for another, or left; and whatever happens meanwhile. */
+  async #openOne(): Promise<void> {
+    const [question, ...more] = this.#woods.writes.missing()
+    const ask = all('button').find((one) => /^Yeni (Bölge|Parsel) aç$/.test(one.textContent))
+    if (question === undefined || ask === undefined || more.length > 0) return
+    // The box their last Enter has opened, with nothing typed in it.
+    if (box() !== null) await this.#key('Escape')
+    if (this.#woods.writes.missing()[0]?.key !== question.key) return
+    const { number, ground, rows } = question
+    const name: Name = question.column.path === 'plot' ? 'Parsel' : 'Bölge'
+    const own = this.#own()
+    const field = FIELDS[name]
+    const others = listOf(field).filter(({ of }) => of === ground?.id)
+    const other = others[this.#rollOpen(others.length)]
+    const isOffered = this.#rollOpen(2) === 0 && other !== undefined
+    const { server } = this.#made
+    server.answerNear = () =>
+      Promise.resolve({
+        ok: true,
+        data: isOffered
+          ? { ...NOTHING_NEAR, same: [{ id: other.id, label: other.label }] }
+          : NOTHING_NEAR,
+      })
+    this.#note(`the window of ${name} ${number}, for ${String(rows)}`)
+    const opened = server.created.length
+    click(ask)
+    const window_ = document.querySelector<HTMLElement>('dialog.form-dialog[open]')
+    if (window_ === null) this.#fail('no window')
+    this.#look()
+    await settle()
+    const inside = (label: string): HTMLElement =>
+      [...window_.querySelectorAll('button')].find((one) => one.textContent === label) ??
+      this.#fail(`no ${label} in the window`)
+    const box_ = window_.querySelector<HTMLInputElement | HTMLSelectElement>('input, select')
+    if (box_ === null) this.#fail('no field in the window')
+    const kind = box_ instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement
+    act(() => {
+      Object.getOwnPropertyDescriptor(kind.prototype, 'value')?.set?.call(
+        box_,
+        box_ instanceof HTMLSelectElement ? 'o1' : '1',
+      )
+      box_.dispatchEvent(
+        new Event(box_ instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }),
+      )
+    })
+    if (this.#rollOpen(3) === 0) await this.#happens()
+    const what = this.#rollOpen(6)
+    const before = this.#screen()
+    if (isOffered && what < 3) {
+      this.#note(`${other.label} is meant`)
+      this.counts.chosen += 1
+      this.#mean(name, number, other.label, ground?.name)
+      click(inside('Var olanı kullan'))
+    } else if (what === 3) {
+      this.#note('left again')
+      click(inside('Vazgeç'))
+      click(inside('Kaydetmeden kapat'))
+    } else {
+      if (what === 4) {
+        this.#note('somebody else is faster')
+        const id = `theirs ${String(server.created.length)}`
+        const on = ground === null ? {} : { on: ground.id }
+        server.byOther(name === 'Bölge' ? 'plot' : 'parcel', { id, number, ...on })
+      }
+      this.#note('opened')
+      this.counts.linked += 1
+      this.#mean(name, number, number, ground?.name)
+      const isLost = what === 5
+      server.afterNew = (answer) => Promise.resolve(isLost ? failure('network_error') : answer)
+      const send = inside(isOffered ? 'Yine de yeni aç' : 'Aç')
+      click(send)
+      await settle()
+      if (isLost) {
+        server.afterNew = (answer) => Promise.resolve(answer)
+        if (this.#rollOpen(2) === 0) click(send)
+        else {
+          this.#note('left, and nobody knows whether it was opened')
+          click(inside('Vazgeç'))
+          click(inside('Kapat'))
+        }
+      }
+    }
+    await settle()
+    if (document.querySelector('dialog[open]') !== null) this.#fail('the window is still there')
+    this.#look(null, true)
+    if (what !== 3) this.#checkLinked(before, name, question.key)
+    if (this.#own() !== own && this.#screen().has(own ?? ''))
+      this.#fail('the window has moved them')
+    if (new Set(server.created.map(({ id }) => id)).size > opened + 1)
+      this.#fail('opened more than once')
+    const same = listOf(field).filter((one) => one.label === number && one.of === ground?.id)
+    if (same.length > 1) this.#fail(`${number} is there ${String(same.length)} times`)
+  }
+  /** Nobody waits for it any more; and where the number came along, all that came with it stands there still. */
+  #checkLinked(before: Screen, name: Name, key: string): void {
+    const { writes, answer } = this.#woods
+    const isWaiting = writes.missing().some((one) => one.key === key)
+    if (isWaiting && !this.#isSlow && answer === null) this.#fail('it is asked about once more')
+    const now = this.#screen()
+    for (const [id, was] of before) {
+      const is = now.get(id)
+      if (is === undefined || !was[name].isRefused || !was[name].isCarried) continue
+      for (const other of ['Tür', 'Boy'] as const)
+        if (was[other].text !== '' && was[other].text !== is[other].text)
+          this.#fail(`${other} of ${id} was ${was[other].text} and has gone with the number`)
+    }
+  }
+  /**
+   * What the number stands for from now on, wherever it waits beside the same plot: also in a row that is in the list by
+   * now, and where the server is still asked for it.
+   */
+  #mean(name: Name, number: string, label: string, ground: string | undefined): void {
+    const { cellAt } = this.#woods.writes.seen()
+    for (const [id, row] of new Map([...this.#last, ...this.#screen()])) {
+      const cell = cellAt(id, { field: FIELDS[name] })
+      const isWaiting = cell !== undefined && cell.value === undefined && cell.text === number
+      const isBeside = ground === undefined || row['Bölge'].text === ground
+      if (!isWaiting || !isBeside) continue
+      const now = { ...row, [name]: { ...row[name], text: label, isRefused: false } }
+      if (this.#meant.has(id)) this.#meant.set(id, now)
+      this.#last.set(id, now)
+    }
+  }
+
   async step(): Promise<void> {
     for (const { id } of this.#woods.opened) this.#noteSaved(id)
     if (this.#rollUndo(8) === 0 && this.#own() !== null) await this.#undo()
+    if (this.#rollOpen(2) === 0) await this.#openOne()
     const what = this.#roll(30)
     if (this.#own() === null || what === 0) await this.#add()
     else if (what < 12) await this.#type()
@@ -784,8 +939,8 @@ class Planter {
       if (!stuckRows.has(id)) this.#fail(`${id} is not saved, and nothing says so`)
     }
     const label = query('.grid-status').textContent
-    if (stuckRows.size > 0 && !label.includes(`${String(stuckRows.size)} satır`))
-      this.#fail('nothing is said under the table')
+    const isSaid = /satır (.*kaydedilmedi|onu bekliyor)|numara bulunamadı/.test(label)
+    if (stuckRows.size > 0 && !isSaid) this.#fail('nothing is said under the table')
     this.counts.saved = this.#saved.size
   }
 }
@@ -796,21 +951,18 @@ const SEEDS = Array.from({ length: LAST - FIRST + 1 }, (_, i) => FIRST + i)
 const STEPS = 45
 
 describe('a new row is saved as it stood on the screen, once, or it is still there', () => {
-  const total = { saved: 0, refused: 0, loaded: 0, deleted: 0, back: 0 }
+  const total = { saved: 0, refused: 0, loaded: 0, deleted: 0, back: 0, linked: 0, chosen: 0 }
   it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
-    const planter = new Planter(dice(seed), dice(seed + 500), seed % 2 === 0)
+    const planter = new Planter(dice(seed), dice(seed + 500), dice(seed + 900), seed % 2 === 0)
     await planter.open()
     for (let i = 0; i < STEPS; i += 1) await planter.step()
     await planter.finish()
-    for (const name of ['saved', 'refused', 'loaded', 'deleted', 'back'] as const)
+    for (const name of Object.keys(total) as (keyof typeof total)[])
       total[name] += planter.counts[name]
   })
   // A few of them alone need not come across everything.
   it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {
-    if (
-      total.saved < SEEDS.length ||
-      [total.refused, total.loaded, total.deleted, total.back].includes(0)
-    )
+    if (total.saved < SEEDS.length || Object.values(total).includes(0))
       throw new Error(JSON.stringify(total))
   })
 })

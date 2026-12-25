@@ -39,7 +39,7 @@ export const NAMED_VIEW: WriteView = {
   spots: Object.values(NAMED),
 }
 
-interface One {
+export interface One {
   readonly id: string
   readonly name: string
   /** Of a part: its drawing. */
@@ -138,8 +138,6 @@ function applied(fields: Things, { drawing, part, makers, tags, ...plain }: Chan
     ],
   }
 }
-const groundOf = (part: string | null | undefined): string | undefined =>
-  (DIRECTORY.part as readonly One[]).find(({ id }) => id === part)?.on
 
 export interface Call<Asked, Answer> {
   readonly asked: Asked
@@ -168,6 +166,9 @@ export interface NamedRig extends Rig {
   /** Takes one of the list, found with a part of its name. */
   readonly choose: (record: string, spot: NamedSpot, typed: string, id: string) => void
   readonly value: (record: string, spot: NamedSpot, value: string | null) => void
+  /** There is such a record from now on, whoever has opened it. */
+  readonly there: (field: 'drawing' | 'part', one: One) => void
+  readonly added: Map<string, readonly One[]>
   /** Another person changes it. */
   readonly byOther: (record: string, fields: Things) => void
   readonly refresh: () => void
@@ -180,7 +181,10 @@ export interface NamedRig extends Rig {
 
 export async function namedRig(
   fields: Things = {},
-  before?: Pick<NamedRig, 'records' | 'commits' | 'storage' | 'locks' | 'clock' | 'session'>,
+  before?: Pick<
+    NamedRig,
+    'records' | 'commits' | 'storage' | 'locks' | 'clock' | 'session' | 'added'
+  >,
 ): Promise<NamedRig> {
   const records = before?.records ?? new Map<string, Stored>()
   if (before === undefined) {
@@ -188,6 +192,11 @@ export async function namedRig(
   }
   const commits = (before?.commits ?? []) as { record: string; changes: object; fields: Things }[]
   const session = before?.session ?? { person: PERSON }
+  const added = before?.added ?? new Map<string, readonly One[]>()
+  const allOf = (field: Listed): readonly One[] => [
+    ...(DIRECTORY[field] as readonly One[]),
+    ...(added.get(field) ?? []),
+  ]
   const done = new Map<string, ApiResult<WroteRecord>>()
   const pending = new Set<unknown>()
   const held = <Asked, Answer>(
@@ -224,7 +233,7 @@ export async function namedRig(
         recordRefusal: { now: rowOfThings(id, stored) as ReadRecord },
       })
     const next = applied(stored.fields, asked.changes)
-    const ground = groundOf(next.part)
+    const ground = allOf('part').find((other) => other.id === next.part)?.on
     if (ground !== undefined && next.drawing !== null && ground !== next.drawing)
       return failure('validation_failed', {
         recordRefusal: {
@@ -276,11 +285,11 @@ export async function namedRig(
   const resolved = ({ field, person, resolve }: ResolveAsked): ApiResult<ResolvedCells> => {
     if (person !== session.person) return failure('person_changed')
     const name = field.split('[')[0] ?? ''
-    const all: readonly One[] = isListed(name) ? DIRECTORY[name] : []
+    const all: readonly One[] = isListed(name) ? allOf(name) : []
     const answers = resolve.map(({ text, with: row = {} }): ResolvedCells['resolved'][number] => {
       const short = text.split('/').at(-1) ?? ''
       const ground = text.includes('/') ? text.split('/')[0] : undefined
-      const ofGround = DIRECTORY.drawing.find((other) => other.name === ground)?.id
+      const ofGround = allOf('drawing').find((other) => other.name === ground)?.id
       const found = all.filter(
         (other) =>
           other.name.toLowerCase() === short.toLowerCase() &&
@@ -324,7 +333,10 @@ export async function namedRig(
     }
   }
   const things: NamedRig = {
-    ...{ ...all, store, records, commits, writes, undos, names, kinds, session },
+    ...{ ...all, store, records, commits, writes, undos, names, kinds, session, added },
+    there: (field, one) => {
+      added.set(field, [...(added.get(field) ?? []), one])
+    },
     name: (record, spot, text, ids = []) => {
       const parts = spot === 'tags' ? text.split('; ') : [text]
       store.lookUp(at(record, spot), {

@@ -32,6 +32,9 @@ export interface GridRowViewProps {
   readonly waits: string | null
 }
 
+/** Behind a number that no record has and that can be opened. */
+const ASKS = '?'
+
 const boxOf = ({ left, width }: PlacedColumn, before: number): CSSProperties => ({
   left: left + before,
   width,
@@ -77,7 +80,9 @@ function Cell(props: CellProps): ReactElement {
   const { oldKey } = record
   const use = marksLocked ? cellUse(record, column) : null
   const isLocked = use === 'locked' || use === 'later'
+  const isAsking = cover?.look === 'asks'
   const isRefused = cover?.look === 'refused'
+  const hasTip = isRefused || isAsking
   const own = writes === undefined || only === undefined ? null : { writes, context, column: only }
   const said = isNumber ? sign : null
   const isOld = isNumber && oldKey !== undefined && said === null
@@ -100,7 +105,7 @@ function Cell(props: CellProps): ReactElement {
       aria-label={active && isEmpty ? t('grid_empty') : undefined}
       aria-readonly={use === null || use === 'open' ? undefined : true}
       aria-invalid={isRefused || undefined}
-      aria-describedby={active && isRefused ? TIP_ID : undefined}
+      aria-describedby={active && hasTip ? TIP_ID : undefined}
       tabIndex={active ? 0 : undefined}
       data-column={at}
       className={look.join(' ')}
@@ -130,10 +135,12 @@ function Cell(props: CellProps): ReactElement {
           {cover?.isMissing === true
             ? t('grid_required')
             : (cover?.text ?? <CellContent t={t} view={parts[0] ?? { kind: 'empty' }} />)}
+          {/* Colour is not the only sign. */}
+          {isAsking ? <span className="grid-asks">{ASKS}</span> : null}
           <Sign text={said} />
         </>
       )}
-      {own !== null && active && isRefused ? (
+      {own !== null && active && hasTip ? (
         <own.writes.CellTip
           {...{ ...own, isOpen }}
           record={read}

@@ -1,0 +1,200 @@
+/* A number no record has yet, and the window one is opened in with it (grid/write/openings.ts,
+   form/OpenRecordDialog.tsx; decision 0024, section 10). */
+
+/* ---- The cell, and what is said under the table ---- */
+
+/* A question and no mistake: the colour is another one, and a sign stands beside it. */
+.grid-cell.is-asks,
+.grid-cell.is-asks[tabindex='0'] {
+  padding: calc((var(--grid-row) - 25px) / 2) calc(var(--space-3) - 2px);
+  border: 2px solid var(--color-pending);
+  background: var(--color-pending-bg);
+  color: var(--color-pending);
+}
+
+.grid-asks {
+  margin-left: var(--space-1);
+  font-weight: var(--weight-bold);
+}
+
+.cell-question {
+  color: var(--color-pending);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.cell-list li.is-new {
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
+}
+
+.write-asks:empty {
+  display: none;
+}
+
+.write-asks,
+.write-linked {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.write-asks-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.write-asks-actions :is(.button-primary, .button-secondary) {
+  width: auto;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.write-problems.is-question {
+  color: var(--color-pending);
+}
+
+.write-problems.is-question:hover {
+  background: var(--color-subtle);
+}
+
+/* Only questions are in the list: nothing in it is wrong. */
+.problem-list.is-question {
+  border-top-color: var(--color-pending);
+}
+
+.problem-list.is-question h2 {
+  color: var(--color-pending);
+}
+
+/* One line for as long as it can be, as with the rest of what is said there (grid-write.css). */
+@media (width >= 900px) {
+  .grid-status:has(.write-asks:not(:empty), .write-linked) .grid-read {
+    display: none;
+  }
+}
+
+/* ---- The window ---- */
+
+/* What is found of the number comes when somebody is typing already: the fields over it stay where they are. */
+.form-dialog:has(.form-found) {
+  margin-top: max(var(--space-4), 12dvh);
+  margin-bottom: auto;
+}
+
+.form-dialog:has(.form-found),
+.form-sheet:has(.form-found) {
+  max-height: calc(100dvh - max(var(--space-4), 12dvh) - var(--space-4));
+}
+
+/* The place of the button that opens the record is there before it is. */
+.form-sheet:has(.form-found) {
+  grid-template:
+    'title title' auto
+    'body body' minmax(0, 1fr)
+    'foot foot' auto
+    'cancel save' auto / minmax(0, 1fr) 236px;
+}
+
+.form-sheet:has(.form-found) .form-save {
+  width: auto;
+}
+
+.form-fixed,
+.form-note {
+  margin: var(--space-3) 0 0;
+}
+
+.form-fixed b {
+  overflow-wrap: anywhere;
+}
+
+.form-offer {
+  margin-top: var(--space-1);
+  text-align: left;
+}
+
+.form-found {
+  min-height: 96px;
+  margin-top: var(--space-3);
+}
+
+.form-found p {
+  margin: 0;
+}
+
+.form-like {
+  color: var(--color-pending);
+  font-weight: var(--weight-semibold);
+}
+
+.form-alike {
+  padding: var(--space-3);
+  border: 1px solid var(--color-pending);
+  border-radius: var(--radius-control);
+  background: var(--color-pending-bg);
+}
+
+.form-alike > p {
+  color: var(--color-pending);
+  font-weight: var(--weight-bold);
+}
+
+.form-alike ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.form-alike li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.form-alike li > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.form-alike .button-primary {
+  width: auto;
+  min-height: 40px;
+}
+
+@media (width < 600px) {
+  .form-dialog:has(.form-found) {
+    max-height: none;
+    margin: 0;
+  }
+
+  .form-sheet:has(.form-found) {
+    grid-template:
+      'title cancel' auto
+      'body body' minmax(0, 1fr)
+      'foot foot' auto
+      'save save' 76px / 1fr auto;
+    max-height: none;
+  }
+}
+
+/* System colours replace backgrounds: the question keeps an edge. */
+@media (forced-colors: active) {
+  .grid-cell.is-asks {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .cell-list li.is-new.is-marked {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

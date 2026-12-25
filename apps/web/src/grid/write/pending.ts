@@ -154,6 +154,8 @@ export interface Pending {
   /** Cells that are emptied with it (goes-with.ts); they are among `cells` from when it is sent. */
   readonly empties?: readonly CellSpot[]
   readonly revert?: Reverting
+  /** Of a name: a record with that number was opened, or may have been, while the server was asked for it. */
+  readonly isSoughtAgain?: true
 }
 export interface Near {
   readonly spot: CellSpot

@@ -105,6 +105,8 @@ export function noticeText(
   }
   const { opening } = notice
   const openingText = (): string => {
+    if (notice.of !== undefined)
+      return say(way === 'undo' ? 'other_deleted' : 'other_back', { row })
     if (way === 'undo') return row === '' ? say('row_deleted_unnamed') : say('row_deleted', { row })
     return row === '' ? say('row_back_unnamed') : say('row_back', { row })
   }

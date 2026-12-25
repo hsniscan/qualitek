@@ -29,7 +29,9 @@ export interface EditStart extends Typing {
 export interface CellOver {
   /** `carried`: in a new row, and nobody has typed it. */
   /** `undone`: what the person has just undone or done again there. */
-  readonly look: 'saving' | 'waiting' | 'refused' | 'warned' | 'news' | 'carried' | 'undone'
+  /** `asks`: no record has the number that was typed, and this person can open one with it. */
+  readonly look:
+    'saving' | 'waiting' | 'refused' | 'asks' | 'warned' | 'news' | 'carried' | 'undone'
   /** What stands there instead of the value: a text that could not be saved. */
   readonly text?: string
   /** Nothing is there, and a new record cannot do without. */
@@ -122,6 +124,8 @@ export interface WriteStatusProps {
   readonly onGoTo: ProblemListProps['onGoTo'] | null
   /** That cell is not in sight. */
   readonly isMarkAside: boolean
+  /** To a cell; null: there is none. */
+  readonly wayTo: (at: Mark) => (() => void) | null
 }
 
 /** What stood in a cell once, as the history of its row tells it (decision 0029, section 5); as `write` of a column. */
