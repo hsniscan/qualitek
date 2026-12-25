@@ -8,11 +8,14 @@ import type { CompiledRecords } from '../records/model/types.ts'
 import { cellWrite, writerOf } from './cell-write.ts'
 import type { CellWrite, Writer } from './cell-write.ts'
 import type { Label } from './column-names.ts'
+import { modelField } from './field-rules.ts'
 import { standingFills } from './fill-rights.ts'
 import type { RecordGrant } from './grant.ts'
 import { offeredView } from './menu.ts'
 import { newRowOf } from './new-row.ts'
 import type { TableCreate } from './new-row.ts'
+import { opensOf } from './opening.ts'
+import type { Opens } from './opening.ts'
 import { queryPath, showsSteps } from './query.ts'
 import { firstMissing, RUNS } from './readiness.ts'
 import type { Runs } from './readiness.ts'
@@ -52,9 +55,11 @@ export interface ViewColumn {
   /** The part of the program its value waits for: the cells are empty and say nothing. */
   readonly later?: 'computed' | 'steps'
   /** What its cells take; left out when this person types into none of them (cell-write.ts). */
-  readonly write?: CellWrite
+  readonly write?: ColumnWrite
 }
 
+/** `opens`: a number that is not there yet can be opened from here; left out when this person cannot (opening.ts). */
+export type ColumnWrite = CellWrite & { readonly opens?: Opens }
 export interface ViewCreate extends TableCreate {
   /** What one of the records is called: the button that adds a row is named after it. */
   readonly label: Label
@@ -93,7 +98,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 12
+export const ANSWER_FORM = 13
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -165,6 +170,15 @@ interface How {
   readonly sharesPlace: boolean
 }
 
+function writeOf({ access, writer }: Person, { steps }: TableColumn): ColumnWrite | undefined {
+  const write = writer === null ? undefined : cellWrite(writer, steps)
+  const [step] = steps
+  if (writer === null || write === undefined || step === undefined) return write
+  const field = modelField(writer.model, step)?.field
+  const opens = field === undefined ? null : opensOf(access, writer, field)
+  return opens === null ? write : { ...write, opens }
+}
+
 function shownColumn(
   person: Person,
   column: TableColumn,
@@ -174,7 +188,7 @@ function shownColumn(
   const later = firstMissing([needs], person.runs)
   const mayAsk = later === null
   const asked = mayAsk && canAsk(person, path)
-  const write = person.writer === null ? undefined : cellWrite(person.writer, column.steps)
+  const write = writeOf(person, column)
   return {
     path,
     label: sharesPlace ? column.longLabel : column.label,

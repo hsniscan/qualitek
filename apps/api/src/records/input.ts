@@ -5,6 +5,7 @@ import {
   isStorable,
   LIMITS,
   type ListRequest,
+  type NearRequest,
   type OptionsRequest,
   type ResolveRequest,
   type SearchRequest,
@@ -48,8 +49,10 @@ export interface CountInput {
 export type ListInput = ListRequest & CountInput
 /** `person`: for whom the page asks (decision 0024 §4), as every write says it; what was typed is theirs. */
 export type ResolveInput = ResolveRequest & { readonly person?: string | undefined }
+/** The same of a number that is not there: what it may have been meant to be (decision 0024 §10.4). */
+export type NearInput = NearRequest & { readonly person?: string | undefined }
 /** A list to choose from, or what somebody has typed. */
-export type OptionsInput = OptionsRequest | ResolveInput
+export type OptionsInput = OptionsRequest | ResolveInput | NearInput
 
 const path = z.string().max(LIST_LIMITS.path)
 const wholeNumber = (min: number, max: number): z.ZodNumber => z.number().int().min(min).max(max)
@@ -82,15 +85,13 @@ const row = z
   .record(z.string().max(LIST_LIMITS.view), z.uuid())
   .refine((links) => Object.keys(links).length <= LIST_LIMITS.with)
 /** Only of a cell: a filter keeps what was chosen from its list. */
+const TYPED = { field: path, for: z.literal('write'), person: z.uuid().optional() }
+const typed = z.strictObject({ text: search, with: row.optional() })
 const resolveSchema = z.strictObject({
-  field: path,
-  for: z.literal('write'),
-  person: z.uuid().optional(),
-  resolve: z
-    .array(z.strictObject({ text: search, with: row.optional() }))
-    .min(1)
-    .max(LIST_LIMITS.resolve),
+  ...TYPED,
+  resolve: z.array(typed).min(1).max(LIST_LIMITS.resolve),
 })
+const nearSchema = z.strictObject({ ...TYPED, near: typed })
 const searchSchema = z.strictObject({
   text: search,
   limit: wholeNumber(1, LIST_LIMITS.found).default(USUAL_FOUND),
@@ -127,8 +128,10 @@ function validate<T>(schema: z.ZodType<T>, body: unknown): Validated<T> {
 
 export const validateCount = (body: Record<string, unknown>): Validated<CountInput> =>
   validate(countSchema, body)
-export const validateOptions = (body: Record<string, unknown>): Validated<OptionsInput> =>
-  validate<OptionsInput>('resolve' in body ? resolveSchema : optionsSchema, body)
+export function validateOptions(body: Record<string, unknown>): Validated<OptionsInput> {
+  if ('resolve' in body) return validate<OptionsInput>(resolveSchema, body)
+  return validate<OptionsInput>('near' in body ? nearSchema : optionsSchema, body)
+}
 export const validateSearch = (body: Record<string, unknown>): Validated<SearchRequest> =>
   validate(searchSchema, body)
 export const validateList = (body: Record<string, unknown>): Validated<ListInput> =>

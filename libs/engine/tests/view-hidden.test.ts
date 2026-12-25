@@ -2,6 +2,7 @@
 // was never written with the closed field. The other table of each case is written by hand.
 import { describe, expect, it } from 'vitest'
 import type { FixtureOp } from '@qualitek/definition/testing'
+import { ENTRY, jointsOf, RECORDS } from './entry-fixture.ts'
 import { change, role } from './support.ts'
 import {
   BASE,
@@ -249,6 +250,42 @@ describe('rules that can be put to the records that stand', () => {
       const answer = tableOf(RULE, closed)
       expect(answer).toEqual(tableOf({ ...RULE, bulk: false }, closed))
       expect(JSON.stringify(answer)).not.toMatch(/fills|note/u)
+    },
+  )
+})
+
+describe('a record that is opened from a cell', () => {
+  const COMPANY = { type: 'party', label: named('second') }
+  const records = { ...RECORDS, plan: ['read', 'create'] }
+  const opener = (more: object = {}): FixtureOp => ({
+    at: ['roles', 'writer'],
+    set: role({ records, ...more }),
+  })
+  const answerOf = (...ops: FixtureOp[]): string => JSON.stringify(jointsOf(change(ENTRY, ...ops)))
+  const withSecond: readonly FixtureOp[] = [
+    { at: ['record_types', 'plan', 'fields', 'second'], set: COMPANY },
+    { at: ['record_types', 'plan', 'party_access'], set: { field: 'second' } },
+  ]
+
+  it('is asked for no company that is closed: it is a type that never had one', () => {
+    const answer = answerOf(...withSecond, opener({ hidden_fields: { plan: ['second'] } }))
+    expect(answer).toBe(answerOf(opener()))
+    expect(answer).toContain('"opens"')
+    expect(answer).not.toContain('second')
+    expect(answerOf(...withSecond, opener())).toContain('second')
+  })
+
+  // the validator refuses such a role; an old definition may still have one
+  it.each(['hidden_fields', 'readonly_fields'])(
+    'is none where a needed field is in %s: it is a type the person opens nothing of',
+    (list) => {
+      const grade = { type: 'text', required: true, label: named('grade_of_plan') }
+      const needed: FixtureOp = { at: ['record_types', 'plan', 'fields', 'grade'], set: grade }
+      const closed = opener({ [list]: { plan: ['grade'] } })
+      const onlyRead = opener({ records: RECORDS })
+      expect(answerOf(needed, closed)).toBe(answerOf(needed, onlyRead))
+      expect(answerOf(needed, closed)).not.toContain('grade_of_plan')
+      expect(answerOf(needed, opener())).toContain('grade_of_plan')
     },
   )
 })

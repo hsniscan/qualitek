@@ -219,12 +219,19 @@ export function recordRoutes(
     atOnce: reads,
     // Somebody else has signed in since: what they see is no answer to what the first person typed.
     beforeScope: ({ userId, input }) =>
-      samePerson({ userId, input: 'resolve' in input ? input : {} }),
+      samePerson({ userId, input: 'resolve' in input || 'near' in input ? input : {} }),
     handler: async ({ records, grant, input }) => {
       if ('resolve' in input) {
         const texts = await records.resolve(grant, input)
         if (!texts.ok) return replyRefused(texts)
         return replyOk({ resolved: texts.resolved, stamp: await records.stamp() })
+      }
+      if ('near' in input) {
+        const near = await records.near(grant, input)
+        if (!near.ok) return replyRefused(near)
+        const { same, meant, like, describe } = near
+        const said = describe === undefined ? {} : { describe }
+        return replyOk({ same, meant, like, ...said, stamp: await records.stamp() })
       }
       const found = await records.options(grant, input)
       if (!found.ok) return replyRefused(found)

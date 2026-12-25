@@ -64,21 +64,14 @@ export interface CompiledForm {
 }
 
 type Maybe = JsonValue | undefined
+type PartOf = (type: string, path: string, given?: AccessStep) => readonly FormPart[]
 
 const ROW_VALUE = 'lookup.'
 
-/** By id of the record type. Of several forms of one type the first by id: the order of a stored definition is lost. */
-export function compileForms(
-  definition: JsonObject,
-  model: AccessModel,
-): ReadonlyMap<string, CompiledForm> {
+/** The field at a path as a window asks for it: none past a link, or where nobody knows whose the value is. */
+export function formParts(definition: JsonObject, model: AccessModel): PartOf {
   const nameOf = stepNames(definition)
   const typeDef = (type: string): Maybe => get(get(definition, 'record_types'), type)
-  const ofSteps = new Set(
-    entries(get(definition, 'workflows')).flatMap(([, workflow]) =>
-      arr(get(workflow, 'steps')).map((step) => get(step, 'form')),
-    ),
-  )
 
   /** The item of a group by its short name, as the sentence calls it. */
   const itemOf = ({ type, path, item }: AccessStep): Label => {
@@ -88,7 +81,7 @@ export function compileForms(
     return found?.short ?? found?.label ?? {}
   }
 
-  const partOf = (type: string, path: string, given?: AccessStep): readonly FormPart[] => {
+  return (type, path, given) => {
     const steps = given === undefined ? (model.steps(type, path) ?? []) : [given]
     const [step] = steps
     // past a link, or one of its places: that is no field of this record
@@ -108,6 +101,21 @@ export function compileForms(
       },
     ]
   }
+}
+
+/** By id of the record type. Of several forms of one type the first by id: the order of a stored definition is lost. */
+export function compileForms(
+  definition: JsonObject,
+  model: AccessModel,
+): ReadonlyMap<string, CompiledForm> {
+  const nameOf = stepNames(definition)
+  const typeDef = (type: string): Maybe => get(get(definition, 'record_types'), type)
+  const partOf = formParts(definition, model)
+  const ofSteps = new Set(
+    entries(get(definition, 'workflows')).flatMap(([, workflow]) =>
+      arr(get(workflow, 'steps')).map((step) => get(step, 'form')),
+    ),
+  )
 
   const partsOf = (type: string, view: JsonObject): readonly FormPart[] =>
     listedColumns(definition, type, view).flatMap(({ path, step }) => partOf(type, path, step))

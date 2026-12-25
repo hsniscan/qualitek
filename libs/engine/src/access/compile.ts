@@ -10,6 +10,7 @@ import { innerPaths, pathsOf, visiblePaths } from './hiding.ts'
 import { compileForms } from './form-compile.ts'
 import { laterFields } from './later.ts'
 import { compileMenu } from './menu-compile.ts'
+import { compileOpenings } from './opening.ts'
 import { pastFields } from './past-fields.ts'
 import { pathsToAsk, pathTypes } from './path-type.ts'
 import { roleNeedsParty, roleProblem } from './role.ts'
@@ -188,6 +189,7 @@ export function compileAccess(source: JsonObject): CompiledAccess {
     tables: views.tables,
     described: compileDescribed(definition, asked),
     forms: compileForms(definition, model),
+    openings: compileOpenings(definition, model),
     past: pastFields(definition, model),
     problems: [
       ...roles.flatMap((role) => role.problems),

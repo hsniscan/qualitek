@@ -288,8 +288,8 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 | S6 | `person` ve `person_changed` | **5-4a, 5-4b** (5-5 ve 5-6 da) |
 | S7 | `link_mismatch` | **5-4a, 5-4b** |
 | S8 | Tekrar cevabı kaydın değerlerini getirir | **5-4a, 5-4b** |
-| S9 | Sütunun `write` bilgisinde `opens`: `{ "type", "label", "number", "form" }`. `form`, ekleme penceresinin tanımıyla aynı biçimdedir ve motor onu türden üretir (§10.3; türün `form` görünümü gerekmez). Kişi açamıyorsa hiç yoktur. `create.missing` kalkar (§10.8). İkisi de `ANSWER_FORM` değerini artırır | 6-3d-2b1, 6-3d-2a |
-| S10 | `options` isteğinin üçüncü biçimi `near`: `{ "field", "for": "write", "near": { "text", "with" }, "person" }`. Cevap: `{ "same": [seçenek], "meant": [seçenek], "like": "ISO-01013" ya da null }`, üçü de yalnız görünen kayıtlardan (§10.4). Alanın hedef türünü açamayan 403 alır. Yeni rota ve göç yoktur | 6-3d-2b1 |
+| S9 | Sütunun `write` bilgisinde `opens`: `{ "type", "label", "number", "on", "form", "preset" }`. `number`, yazılan numaranın gideceği alan (yolu, adı, sınırları); `on`, dayanağın yazılacağı alan (yalnız dayanağı olan türde; satırdaki karşılığı `within`). `form`, ekleme penceresinin tanımıyla aynı biçimdedir ve motor onu türden üretir (§10.3; türün `form` görünümü gerekmez). `preset`, yalnız kendi firmasına kayıt açanın firması: `{ "path", "value", "locked" }`. Kişi açamıyorsa `opens` hiç yoktur. `create.missing` kalkar (§10.8). İkisi de `ANSWER_FORM` değerini artırır | 6-3d-2b1, 6-3d-2a |
+| S10 | `options` isteğinin üçüncü biçimi `near`: `{ "field", "for": "write", "near": { "text", "with" }, "person" }`. Cevap: `{ "same": [seçenek], "meant": [seçenek], "like": "ISO-01013" ya da null, "describe", "stamp" }`, üçü de yalnız görünen kayıtlardan (§10.4). Üçünden en çok biri doludur, listelerde en çok üç kayıt durur; `describe` yalnız kayıt varsa gelir. Alanın hedef türünü açamayan 403 `forbidden` alır; açma yeri olmayan alan 400 `not_filterable`. Yeni rota ve göç yoktur | 6-3d-2b1 |
 
 **Karar 0019'a eklenecek cümleler** (S3, S6, S7, S8; 5-4a ve 5-4b'nin ölçütü):
 
@@ -334,11 +334,11 @@ Eski sürümle kurulmuş projede kaynakçının anahtarı sicil numarasıdır: �
 
 ### 10. Olmayan izometri ve spool, telefonda yeni kayıt, eksik sütun (6-3d-2)
 
-Proje sahibi taslağı, dört resmini ve dört öneriyi 25 Aralık 2026'da onayladı (`docs/acik-kararlar.md`, 129). **Yalnız d (paket) yazıldı;** ötekilerin kodu yoktur.
+Proje sahibi taslağı, dört resmini ve dört öneriyi 25 Aralık 2026'da onayladı (`docs/acik-kararlar.md`, 129). Yetki paketi (d), eksik sütun (a) ve sunucu tarafı (b1) yazıldı; notları 10.12'dedir.
 
 #### 10.1 Hangi hücreden kayıt açılır
 
-- **Hücre tekli bir bağsa ve kaydın kendi numarasının parçasıysa** (`write.key`) oradan açılabilir. Şemaya bir şey eklenmez. Hazır paketlerde yalnız şunlardır: Weld log'da Isometric ve Spool, Spool list'te Isometric. Kaynakçı, WPS ve Line hiçbir rolde buradan açılmaz; kaynakçı kendi listesinden eklenir.
+- **Hücre tekli bir bağsa ve kaydın kendi numarasının parçasıysa** (`write.key`) oradan açılabilir. Şemaya bir şey eklenmez. Hazır paketlerde yalnız şunlardır: Weld log'da ve aynı kaynakları gösteren iki muayene listesinde Isometric ve Spool, Spool list'te Isometric. Kaynakçı, WPS ve Line hiçbir rolde buradan açılmaz; kaynakçı kendi listesinden eklenir.
 - Kişinin o türü **açma** yetkisi olmalıdır. Hazır rollerde proje yöneticisi ve inşaat mühendisi açar; kalite mühendisi `piping` 1.5.2'den beri (6-3d-2d) yalnız açma yetkisi taşır. Düzeltme ve silme yetkisi verilmez: açtığını Ctrl+Z ile geri alır (karar 0029 §3), sonradan revizyonunu ya da taşeronunu değiştiremez.
 - Pencere türün zorunlu alanlarından birini yazamıyorsa (tarih, başka bir bağ) ya da o alan kişiye kapalı veya salt okunursa düğme hiç yoktur.
 - Var olan kaynağın hücresine yazılan olmayan numara aynı yoldan geçer.
@@ -351,8 +351,8 @@ Proje sahibi taslağı, dört resmini ve dört öneriyi 25 Aralık 2026'da onayl
 - Durum satırı: "ISO-01031 bulunamadı. 4 satır onu bekliyor." Yanında "Yeni Isometric aç" ve "Hücreye git" (resim 1). Aynı sütunda, aynı dayanakla (spool'da aynı izometri), `foldKey` ile aynı metni bekleyen hücreler tek sorudur. Birden çok numara varsa "2 numara bulunamadı" yazar ve "Kaydedilmedi" listesinde numara başına bir satır durur.
 - Klavyeyle: hücrenin listesi **boş geldiyse** altında "Yeni Isometric aç: ISO-01031" durur; aşağı okla seçilir. Seçmek hücreyi olağan yoldan bırakır.
 - **Pencerenin kodu gelmeden düğme çizilmez;** `opens` taşıyan tabloda yazma parçasının ardından yüklenir. Pencere basıldığı olayın içinde açılır: basış ile pencere arasında yazılan harfin Isometric hücresine düşeceği bir an yoktur.
-- Pencere kapanınca dönülen yer, hücrenin **kaydıdır**, sırası değil. O satır listeden kalktıysa kişi hiçbir hücrede değildir (§1, B).
-- **Spool izometrisini bekler** (`within`): izometri bağlanınca aranır, bulunamazsa aynı soru onun için sorulur.
+- **Pencere kapanınca kişi, basmadan önce durduğu hücrenin kaydına ve sütununa döner; soruyu taşıyan hücreye değil. Pencere açıkken `stand` değişmez: durduğu satır ne silinir ne gönderilir.** Satır listeden kalktıysa hiçbir hücrede değildir (§1, B).
+- **Spool izometrisini bekler** (`within`): izometri bağlanınca aranır, bulunamazsa aynı soru onun için sorulur. **`link_not_found` ile listede duran adın dayanağı kişi tarafından değiştirilirse ad kendiliğinden yeniden aranır; soru yalnız şu andaki dayanakta aranmış ad için çizilir.**
 - **Bölü işareti:** satırdaki kayda dayanan türde (spool) `ISO-01031/SP-03` yazılmışsa ve başı satırdaki izometriyse yalnız `SP-03` açılır; başı başkaysa düğme çıkmaz. Dayanağı olmayan tür (izometri) numarasında `/` taşıyabilir.
 
 #### 10.3 Pencere (resim 2)
@@ -362,12 +362,13 @@ Proje sahibi taslağı, dört resmini ve dört öneriyi 25 Aralık 2026'da onayl
 | Numara | Başlıkta, yazıldığı gibi; pencerede değişmez |
 | Dayandığı kayıt (spool'un izometrisi) | Satırdan; yalnız okunur |
 | Öteki zorunlular (izometride Revision) | Boş; önceki kayıttan taşınmaz |
-| Kaydı hangi firmanın göreceğini söyleyen alanlar (`party_field`, `party_access.field`) | **Her zaman boş**, isteğe bağlı |
+| Kaydı hangi firmanın göreceğini söyleyen alanlar (`party_field`, `party_access.field`) | **Boş**, isteğe bağlı; tek istisnası aşağıda |
 
-- **Firmayı kişi seçer.** Kutunun altında "Satırdaki firma: Taşeron A" durur; dokununca yazılır. Bekleyen satırların firması birden çoksa ya da bilinmiyorsa öneri yoktur. Önceki seçim hatırlanmaz: yanlış taşeron, kendisine verilmemiş izometriyi ve çizimini görürdü (karar 0014 §6). Altında: "Taşeron, burada seçilmezse bu kaydı göremez. Sonradan da seçilebilir."
-- **Pencere bütün cevaplar bilinerek kurulur.** Basınca çerçevesi, başlığı ve "Vazgeç" hemen gelir, odak başlıktadır, benzer numara o anda sorulur (10.4). Alanlar ve öteki düğmeler cevap gelince, en geç 1 saniye sonra **bir kez** çizilir. Cevap gelmediyse ya da hataysa "Benzer numaralara bakılamadı." yazar ve açılabilir. **Bundan sonra gelen hiçbir cevap pencerede bir şey değiştirmez:** düğme eklemez, adını ve yerini değiştirmez, odağı oynatmaz.
+- **Firma alanı boş gelir. Tek istisna: kişinin rolü yalnız kendi firmasına kayıt açabiliyorsa o firma baştan yazılı ve kilitlidir (§5, `create.preset`), öneri ve uyarı cümlesi yazılmaz.** Ötekilerde firmayı kişi seçer. Kutunun altında "Satırdaki firma: Taşeron A" durur; dokununca yazılır. Bekleyen satırların firması birden çoksa ya da bilinmiyorsa öneri yoktur. Önceki seçim hatırlanmaz: yanlış taşeron, kendisine verilmemiş izometriyi ve çizimini görürdü (karar 0014 §6). Altında: "Taşeron, burada seçilmezse bu kaydı göremez. Sonradan da seçilebilir."
+- **Alanlar pencereyle birlikte, basıldığı anda çizilir ve odak ilk alandadır.** Yalnız uyarı kutusunun yeri ve alttaki düğmeler cevabı bekler: yerleri baştan ayrılır, "Benzer numaralara bakılıyor" yazar. Cevap gelince, en geç 1 saniye sonra, **bir kez** dolarlar; alanlar ve odak oynamaz. O ana kadar Enter hiçbir şey yapmaz ve hatırlanmaz. Cevap gelmediyse ya da hataysa "Benzer numaralara bakılamadı." yazar ve açılabilir. Sonra gelen hiçbir cevap pencerede bir şey değiştirmez.
+- Uyarı kutusu alanların **altında**, düğmelerin üstünde durur; üstte dursaydı alanları iterdi.
 - **Odak hep ilk alandadır;** alan yoksa başlıkta. Uyarı kutusu odak almaz. Kutu yokken metin alanında ve kapalı duran firma kutusunda Enter "Aç"tır (firma listesi aşağı okla ya da dokunarak açılır). Var olan kaydı öneren kutu varken Enter **ne açar ne bağlar**: "Var olanı kullan" da "Yine de yeni aç" da yalnız kendi düğmesine basılarak yapılır.
-- Pencere `RecordFormDialog`'dur. Eklenenler: firma kutusu (seçenekleri `options` rotasından), sabit numaralı başlık, uyarı kutusu, cevabı beklerken alansız hali; "Kaydet ve sıradaki" burada yoktur. Çizim, Line ve Area sorulmaz, Isometrics'te tamamlanır.
+- Pencere `RecordFormDialog`'dur. Eklenenler: firma kutusu (seçenekleri `options` rotasından), sabit numaralı başlık, uyarı kutusu; "Kaydet ve sıradaki" burada yoktur. Çizim, Line ve Area sorulmaz, Isometrics'te tamamlanır.
 
 #### 10.4 Yazım yanlışı yeni izometri açmasın
 
@@ -378,25 +379,33 @@ Proje sahibi taslağı, dört resmini ve dört öneriyi 25 Aralık 2026'da onayl
 | **Aynı numara, başka yazılış** | Rakam öbekleri ve harfler sırayla aynı. Baştaki sıfır **her öbekte ayrı** atılır; boşluk, nokta, çizgi ve alt çizgi yalnız ayraçtır. O ve I, ardından rakam gelir ve önünde harf durmazsa 0 ve 1 okunur | Sarı kutu: "Bu numara programda başka yazılışla var." ve "Var olanı kullan"; aşağıdaki düğme "Yine de yeni aç" olur |
 | **Alışılmadık biçim** | Rakamlar 9 yapılınca, numara sırasında iki yanındaki 100'er kaydın hiçbirine benzemiyor (harf büyüklüğü ayrılır) | Rakam öbekleri aynı olan kayıt varsa aynı kutu, "Şunu mu yazmak istediniz?" sözüyle. Yoksa yalnız sarı yazı: "Yakındaki numaralar şöyle: ISO-01013." Düğme "Aç" kalır, Enter açar |
 
+**"Aynı numara" `foldKey`'den geçmiş metinle, "alışılmadık biçim" yazıldığı gibi karşılaştırılır. Yalnız sıfırdan oluşan öbek `0` kalır.**
+
 Elle yazılmış tablo (test aynen kullanır):
 
 | Yazılan, programdaki | Beklenen |
 | --- | --- |
 | `ISO-1013`, `ISO 01013`, `ISO01013`, `ISO-O1013`; `ISO-01013` | Aynı numara |
+| `İSO-1013`, `ISO–1013` (uzun çizgi); `ISO-01013` | Aynı numara |
+| `ISO-01013-00`, `ISO-01013-0` | Aynı numara |
 | `ISO-01013-1`, `ISO-01013-01`; `L-I2-005`, `L-12-005`; `SP1`, `SP-01` | Aynı numara |
-| `10-1-013`, `10-11-3`; `ISO-1-13`, `ISO-11-3`; `ISO-101-3`, `ISO-1013`; `ISO-01013-1`, `ISO-010131`; `ISO-1013I`, `ISO-10131`; `ISO-01013A`, `ISO-01013` | Ayrı numara |
+| `10-1-013`, `10-11-3`; `ISO-1-13`, `ISO-11-3`; `ISO-101-3`, `ISO-1013`; `ISO-01013-1`, `ISO-010131`; `ISO-1013I`, `ISO-10131`; `ISO-01013A`, `ISO-01013`; `ISO-01013-0`, `ISO-01013` | Ayrı numara |
 | `1013`, `IOS-01013`; `ISO-01013` | Alışılmadık, kayıt önerilir |
+| `6-P-1001`; `6"-P-1001` | Alışılmadık, kayıt önerilir |
 | `ISO-010133`, `iso-01031`; `ISO-01013` ve komşuları | Alışılmadık, örnek yazar |
 | `ISO-01031`; `ISO-01013` | Hiçbir şey |
 
 - Spool yalnız kendi izometrisinin spool'larıyla karşılaştırılır; biçimi, numara sırasındaki komşularının son parçasından okunur. Türün görünen kaydı yoksa şüphe de yoktur. Kutuda en çok üç kayıt durur; `describe` alanları varsa yanlarında yazar.
-- **Yalnız kişinin gördüğü kayıtlar sayılır.** Görülmeyen benzer kayıt söylenmez (bilinen sınır).
-- Ölçütün tek yeri motordaki saf işlevdir (`records/model/alike.ts`); SQL yalnız aday eler. "Aynı numara"nın adayı, `key_match` içinden harfler, ayraçlar, 0 ve 1 atılınca kalan rakamların eşitliğidir (`translate`; düzenli ifade satır başına çalıştırılmaz). Komşular `record_key_order_live` diziniyle iki yöne 100 kayıttır. İki soru ayrı deyimdir.
-- **Göç ve yeni dizin gerekmez.** Prototip ölçümü (25 Aralık 2026; 100.000 kayıt, satır güvenliği ve yetki süzgeci açık, bütün kayıtları gören rol): aday taraması ortanca 120 ms, en uzun 182 ms; komşuların her yönü 2 ms, en uzun 3 ms. Sınır 300 ms'dir, b1 kendi koduyla yeniden ölçer.
+- **Yalnız kişinin gördüğü kayıtlar sayılır.** Görülmeyen benzer kayıt söylenmez (bilinen sınır). **Yetki koşulu 100 sınırından önce uygulanır: sayılan, görünen 100 komşudur. `with` ile gelen dayanağı kişi görmüyorsa cevap boştur, dayanağı hiç olmayanla aynıdır. Süre, kayıtların yüzde birini gören bir rolle de ölçülür; 0,3 saniye aşılırsa cevap "bakılamadı" olur.** Ölçümde hiçbir yol aşmadı, bu yüzden sunucuda ayrı bir kesme yoktur; ekran 1 saniyede beklemeyi bırakır (10.3).
+- Ölçütün tek yeri motordaki saf işlevdir (`records/model/alike.ts`); SQL yalnız aday eler. **SQL elemesi anahtarda 2 ile 9 arasındaki rakamlardan başka her şeyi atar: `translate(key_match, translate(key_match, '23456789', ''), '')`; süre bununla ölçülür** (düzenli ifade satır başına çalıştırılmaz). Komşular `record_key_order_live` diziniyle iki yöne 100 kayıttır. İki soru ayrı deyimdir.
+- **Göç ve yeni dizin gerekmez.** Prototip ölçümü (25 Aralık 2026; 100.000 kayıt, satır güvenliği ve yetki süzgeci açık, bütün kayıtları gören rol): aday taraması ortanca 120 ms, en uzun 182 ms; komşuların her yönü 2 ms, en uzun 3 ms. Sınır 300 ms'dir; yazılan kodun ölçümü 10.12'dedir.
 
 #### 10.5 Açılınca
 
-**Numaranın hücresine kimliği ekran yazmaz: numara yeniden aranır.** "Yeniden dene"nin yolu (`retried`, `pending-fate.ts`) `isCarried`, `on` ve sıradaki yeri korur; dayanak (`near`) o andaki satırdan okunur, kimliği sunucunun cevabı koyar.
+**Numaranın hücresine kimliği ekran yazmaz: numara yeniden aranır.** "Yeniden dene"nin yolu (`retried`, `pending-fate.ts`) `isCarried` ve `on` değerlerini korur, kimliği sunucunun cevabı koyar.
+
+- **Yalnız dayanağı değişmemiş hücre yeniden aranır:** hücrenin yazıldığı andaki dayanağı (`near`) hem açılan kaydın dayanağıyla hem satırın şu andaki değeriyle aynı olmalıdır. Değilse hücre listede kalır ve "Bu satırın Isometric'i bu arada değişti" yazar; onu kişi kendi satırında yeniden dener. Aynı koşul "Var olanı kullan" için de geçerlidir.
+- **Yeniden arama hücreyi kuyruğun sonuna alır; `isCarried` ve `on` korunur. Aynı numaranın araması yoldaysa cevabı beklenir, sonra aranır. Durum satırı aramanın cevabından sonra yazılır ve gerçekten bağlanan hücreleri sayar; kalan varsa "1 satır bağlanamadı · Göster" der. "Var olanı kullan" aynı işlevdir: yalnız `look` içine kimlik ve `isChosen`, hücreye de kaydın adı (`shown`) konmuş olarak girer.** (`shown` konmazsa hücrede kişinin yanlış yazılışı kalır ya da hücre bir süre adsız durur.)
 
 1. Pencere önce kendi geri alma adımını bildirir (`added`), **sonra** aynı numarayı bekleyen bütün hücreleri yeniden aratır. Yeniden aramak yazmak sayılır: satırların adımı izometrininkinin arkasına geçer (10.6).
 2. Durum satırı: "ISO-01031 açıldı, 4 satır ona bağlandı." Satırlar kendi kurallarıyla kaydolur.
@@ -411,7 +420,7 @@ Aynı yol şunlarda da kullanılır; ayrı kod yazılmaz:
 | Açıldı ama açan kişi göremiyor (cevapta `record` boş) | "Açıldı, ama size açık değil; satırlar bağlanamadı." Yeniden aranmaz; o numara için "Yeni aç" bu sayfada bir daha çizilmez |
 | Kişinin açma yetkisi yok | Bugünkü cümle ve kırmızı hücre. "Kaydedilmedi" listesinde "**Yeniden ara**" durur: başkası açınca aynı numarayı bekleyen bütün satırlar tek basışla bağlanır. Kimin açabileceği söylenmez |
 
-**"Var olanı kullan"** aynı yeniden aramadır, tek farkla: cevap bellidir. Seçilen kaydın kimliği `look` içine `isChosen` ile konur; o anda metni ve dayanağı hâlâ aynı olan hücrelere yazılır, `isCarried` ve `on` korunur. Olağan `lookUp` çağrılmaz: ikinci satırdan sonrakilerin izometriyle gelen hattını, çapını ve spool'unu silerdi.
+**"Var olanı kullan"** aynı yeniden aramadır, tek farkla: cevap bellidir. Metni ve dayanağı hâlâ aynı olan hücrelere yazılır. Olağan `lookUp` çağrılmaz: ikinci satırdan sonrakilerin izometriyle gelen hattını, çapını ve spool'unu silerdi.
 
 #### 10.6 Geri alma
 
@@ -470,13 +479,17 @@ Sıra: **a** ve **d** hemen (birbirini beklemez), sonra **b1**, **b2**, **c**.
 
 **b1**
 - [ ] `opens` yalnız Isometric ve Spool'da, yalnız açabilende vardır; kapalı ya da salt okunur alan adıyla geçmez. İsteği elle gönderen yetkisiz 403 alır.
-- [ ] 10.4'ün tablosu aynen geçer; beş düzende (sıralı, sıfırsız, ünite ve alan parçalı, sayfalı, spool) sıradaki 200 numaranın hiçbirinde uyarı yoktur.
-- [ ] Görülmeyen kayıt yalnız açma denemesinin "Bu numara kullanılıyor" cevabıyla anlaşılır; `near` cevabı, o kayıt hiç yokmuş gibidir.
+- [ ] 10.4'ün tablosu aynen geçer; beş düzende (sıralı, sıfırsız, ünite ve alan parçalı, sayfalı, spool) sıradaki 200 numaranın hiçbirinde uyarı yoktur; sıfırsız düzende basamak sayısının arttığı ilk numara dışında.
+- [ ] Görülmeyen kayıt yalnız açma denemesinin "Bu numara kullanılıyor" cevabıyla anlaşılır; `near` cevabı, o kayıt hiç yokmuş gibidir. Araya giren gizli kayıtların sayısı görünen 100 komşuyu değiştirmez; görülmeyen dayanak, hiç olmayanla aynı cevabı alır.
+- [ ] Yalnız kendi firmasına kayıt açabilen rolde `opens` o firmayı baştan yazılı ve kilitli verir; ötekilerde firma için hiçbir değer söylemez.
 
 **b2**
 - [ ] Olmayan izometriyle dört satır durmadan yazılır; tek soru çıkar, tek cevapla dördü bağlanır, birer kez ve ekranda duran hat, çap ve spool'la kaydolur. "Var olanı kullan" için de böyledir.
-- [ ] Hiçbir geç cevap odağı, Enter'ın anlamını ya da bir düğmeyi değiştirmez: `near` cevabı her tuş arasında geciktirilerek sınanır. Basış ile pencere arasında yazılan harf hiçbir hücreye girmez.
-- [ ] Sorulmadan izometri ya da spool açılmaz; firma alanı hep boş gelir.
+- [ ] Hiçbir geç cevap odağı, Enter'ın anlamını ya da bir düğmeyi değiştirmez: `near` cevabı her tuş arasında geciktirilerek sınanır. Basış ile pencere arasında yazılan harf hiçbir hücreye girmez. Basıştan hemen sonra yazılan `10` Revision'a bütün olarak girer; cevap iki harf arasında gelse de.
+- [ ] Spool açılırken başkası satırlardan birini başka izometriye taşır: o satıra hiçbir şey yazılmaz, söylenir.
+- [ ] Pencere, soruyu taşıyandan başka bir satırdayken açılıp kapanınca kişi durduğu hücreye döner; başlanmamış satırı silinmez.
+- [ ] İzometrisi değiştirilen satırda duran spool adı yeni izometride kendiliğinden aranır.
+- [ ] Sorulmadan izometri ya da spool açılmaz; firma alanı boş gelir (tek istisna: yalnız kendi firmasına kayıt açabilen rol, 10.3).
 - [ ] İki kişi aynı izometriyi aynı anda açar: tek kayıt olur, ikisinin satırları bağlanır, farklı revizyon söylenir. Cevabı kaybolan istek ikinci kayıt açmaz.
 - [ ] Ctrl+Z önce satırları, en son izometriyi sorar; başka kaynak bağlıysa izometri silinmez ve söylenir.
 
@@ -486,9 +499,9 @@ Sıra: **a** ve **d** hemen (birbirini beklemez), sonra **b1**, **b2**, **c**.
 
 **Süreler:** pencerenin çerçevesi 0,1 sn, alanları 0,5 sn; `near` 100.000 izometride 0,3 sn; sorunun görünmesi hücreden çıktıktan sonra 0,5 sn.
 
-**Testler:** saf `alike.test.ts` (tablo ve düzenler); `near` ve yetkisi gerçek PostgreSQL'de, elle hesaplanan beklentiyle; `view-hidden.test.ts` ve `ready-roles-writes.test.ts` satırları; `new-rows-random.test.tsx` ve `lookup-random.test.ts` içine "aç", "var olanı kullan", "başkası açtı", "cevap kayboldu", "vazgeç", "Ctrl+Z" adımları; tarayıcıda `cell-opening.spec.ts`, `phone-new-record.spec.ts`.
+**Testler:** saf `alike.test.ts` (tablo ve düzenler); `near` ve yetkisi gerçek PostgreSQL'de, elle hesaplanan beklentiyle; `view-hidden.test.ts` ve `ready-roles-writes.test.ts` satırları; `new-rows-random.test.tsx` ve `lookup-random.test.ts` içine "dayanağı değiştir", "aç", "var olanı kullan", "başkası açtı", "cevap kayboldu", "vazgeç", "Ctrl+Z" adımları; tarayıcıda `cell-opening.spec.ts`, `phone-new-record.spec.ts`.
 
-**Bozma testleri:** sıfırlar ayraçtan sonra bir bütün olarak atılır; komşu numarada uyarılır; görünmeyen benzer söylenir; geç cevap kutu ekler ya da odak alır; kutu varken Enter açar; satırlar `added`'dan önce aranır; yalnız ilk satır bağlanır; metni aynı, izometrisi başka spool da bağlanır; "var olanı kullan" olağan `lookUp` çağırır; `ISO-01031/SP-03` bütün olarak ad olur; firma dolu gelir; sayfa açıkken `stand(null)` yazılır; ikinci dokunuş yeni satırı kaydeder; bölmede geri tuşu `cancel` çağırır.
+**Bozma testleri:** sıfırlar ayraçtan sonra bir bütün olarak atılır; komşu numarada uyarılır; görünmeyen benzer söylenir; yetki 100 sınırından sonra uygulanır; dayanak yalnız `near`'dan ya da yalnız satırdan okunur; geç cevap kutu ekler ya da odak alır; kutu varken Enter açar; satırlar `added`'dan önce aranır; yalnız ilk satır bağlanır; metni aynı, izometrisi başka spool da bağlanır; "var olanı kullan" olağan `lookUp` çağırır; `ISO-01031/SP-03` bütün olarak ad olur; firma dolu gelir (yalnız kendi firmasına açan rol dışında); sayfa açıkken `stand(null)` yazılır; ikinci dokunuş yeni satırı kaydeder; bölmede geri tuşu `cancel` çağırır.
 
 #### 10.11 Deneme adımları (proje sahibine)
 
@@ -496,6 +509,31 @@ Sıra: **a** ve **d** hemen (birbirini beklemez), sonra **b1**, **b2**, **c**.
 2. "Yeni Isometric aç"a basın, Revision yazın, taşerona dokunun, Enter'a basın. Satırlar kaydolmalı, izometri Isometrics'te görünmeli.
 3. Var olan bir numarayı sıfırı eksik yazın (ISO-1004). Program doğrusunu önermeli; Enter'a basmak hiçbir şey açmamalı.
 4. Telefondan "Yeni Weld"e basın, iki kaynağı peş peşe girin; bir kutuya yazıp telefonun geri tuşuna basın: yazdığınız durmalı.
+
+#### 10.12 Sunucu tarafının notları (6-3d-2b1, 25 Aralık 2026)
+
+Kod: `libs/engine/src/records/model/alike.ts` (ölçüt), `records/read/near-numbers.ts` (sorgular), `access/opening.ts` (`opens`). Ekranda bir şey değişmedi.
+
+- **Bir cevap tek şey söyler.** Aynı numara varsa biçime bakılmaz; rakamları aynı kayıt önerildiyse örnek numara yazılmaz. Örnek, numara sırasında bir önceki görünen numaradır, önünde yoksa bir sonraki.
+- **Dayanaksız spool sorusu boştur:** `with` yoksa, görünmüyorsa, silinmişse ya da iki ayrı izometri söylüyorsa cevap aynıdır.
+- **Rakamı olmayan numara** (`SPARE`) yalnız harfleri aynı olanla eşleşir, rakamı aynı diye bir şey önerilmez. Yalnız 0 ve 1 taşıyan numarada (`ISO-10`) eleme, içinde rakam olmayan kayıtları da dışarıda bırakır.
+- **Harf olarak kalan yazım yanlışları** söylenmez, çünkü önünde harf vardır ya da ardından rakam gelmez: `SPO1`, `SPL-I`, `ISO-0101O`, `ISO-l013` (küçük L). Biçimi komşularına benzemiyorsa sarı yazı yine çıkar.
+- **`opens` yalnız penceresi kurulabilen türde vardır:** numara tek bir metindir (WPS'in sahibi gibi ikinci parça yoktur), dayanağı satırdan okunur, sorulacak her zorunlu alan metin, sayı, seçim ya da firmadır. Zorunlu alan kişiye kapalıysa `opens` hiç yoktur ve neden söylenmez (doğrulayıcı böyle bir rolü zaten reddeder).
+- **Yalnız kendi firmasına açan rol:** `preset` firmasını kilitli verir. Kişinin başkasına da açabilen ikinci bir rolü varsa kilit yoktur; boş bırakılırsa motor yine kendi firmasını yazar. Türün sahibi olmayıp yalnız ikinci firması varsa motor onu kendisi yazmaz, pencere göndermelidir.
+- Spool'da pencere yalnız taşeronu sorar, zorunlu alan yoktur.
+
+**Süre** (`node bench/records/run.ts --near`; 100.000 izometri, 80.000 spool; satır güvenliği ve yetki süzgeci açık; ortanca, parantezde en uzun; ms, sınır 300):
+
+| Kişi | İzometri | Spool |
+| --- | --- | --- |
+| Bütün izometrileri gören | 62 ile 90 (114) | 55 ile 61 (65) |
+| Yüzde birini gören, projeye dağılmış | 89 ile 140 (153) | 125 ile 164 (178) |
+| Yüzde birini gören, sırada yan yana | 87 ile 187 (203) | 2 |
+| Hiçbirini görmeyen | 133 ile 182 (195) | 2 |
+
+Göç ve dizin gerekmedi.
+
+Testler: `alike.test.ts` (10.4'ün tablosu, öteki örnekler, beş düzen), `opening.test.ts`, `view-hidden.test.ts`, `ready-roles-writes.test.ts`; gerçek PostgreSQL'de `records-near.db.test.ts` (rastgele projeler, elle hesap `near-by-hand.ts`; dar rolün cevabı, gizli kayıtları hiç olmayan ikinci bir projeninkiyle karşılaştırılır; `NEAR_WORLDS=70` uzun koşudur) ve API'de `near.db.test.ts`.
 
 ## Proje sahibinin cevapları (23 Aralık 2026)
 
