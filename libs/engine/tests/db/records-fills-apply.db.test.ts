@@ -6,9 +6,24 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { sql } from '@qualitek/db/query'
-import { compileAccess, compileRecords, effectiveAccess, tellOperations } from '../../src/index.ts'
+import {
+  compileAccess,
+  compileRecords,
+  effectiveAccess,
+  tellOperations,
+  undoOperation,
+} from '../../src/index.ts'
 import type { AppliedFills, FillsCount } from '../../src/index.ts'
-import { FILLED_DEFINITION, PUTTING_DEFINITION, withRule } from '../records/filled-types.ts'
+import {
+  BOLT_RULE,
+  FILLED_DEFINITION,
+  PUTTING_DEFINITION,
+  RULE,
+  withRule,
+} from '../records/filled-types.ts'
+import { f } from '../records/made-up.ts'
+import { lookThrough, rulesNow } from '../../src/records/write/standing-fills.ts'
+import { change } from '../support.ts'
 import {
   applying,
   brokenIn,
@@ -280,20 +295,70 @@ describe('who may not', () => {
   })
 })
 
+describe('a rule that has gone from the definition since', () => {
+  const GONE = change(PUTTING_DEFINITION, { at: ['rules'], set: [BOLT_RULE] })
+  const [compiled, models] = [compileAccess(GONE), compileRecords(GONE)]
+  const roles = ['chief', 'no_rules', 'changes_all', 'near', 'reads_seams', 'keeps_rules']
+
+  /** Whether the list offers it, and what comes of it. */
+  async function tried(role: string, who: Writer, operationId: string): Promise<unknown> {
+    const access = effectiveAccess(compiled, {
+      ...{ accountOwner: false, isMember: true, roleKeys: [role], partyId: p.at.us, people: null },
+    })
+    return db.write(p.at, who, async (tx, writer) => {
+      const reader = { access, models, userId: who.userId, at: p.at }
+      const all = await tellOperations(tx, reader, null, { limit: 50 })
+      const undid = await undoOperation(
+        tx,
+        { ...writer, access, models },
+        { operationId, requestId: randomUUID(), person: who.userId, people: null },
+      )
+      const id = 'operationId' in undid ? undid.operationId : null
+      return [all.find((one) => one.id === operationId)?.canRevert ?? false, undid.outcome, id]
+    })
+  }
+
+  it('is undone by whoever may write the rates on every record, and offered to nobody else', async () => {
+    const id = await p.seam({ size: 4, maker: p.at.us })
+    await p.norm({ ...TEN, flat: 20 })
+    let operation = idOf(await apply())
+    const state = 'size 4 | flat 20 N-1 | w1 10 N-1'
+    // it is undone, and then its undoing
+    for (const after of ['size 4 | flat 100 -', state]) {
+      const before = await p.state(id)
+      for (const role of roles) {
+        const [offered, outcome] = (await tried(
+          role,
+          await db.person(p.at, [role]),
+          operation,
+        )) as unknown[]
+        expect([offered, outcome], role).toEqual([
+          false,
+          role === 'keeps_rules' ? 'not_found' : 'forbidden',
+        ])
+      }
+      expect(await p.state(id)).toBe(before)
+      const [offered, outcome, undone] = (await tried('opener', p.boss, operation)) as unknown[]
+      expect([offered, outcome]).toEqual([true, 'reverted'])
+      expect(await p.state(id)).toBe(after)
+      operation = String(undone)
+    }
+  })
+})
+
 describe('the rules the person has seen', () => {
-  it('are written and no others: when one has changed, the new count is told and nothing written', async () => {
+  it('are written and no others: when one has changed, nothing is written', async () => {
     const ids = [await p.seam({ size: 4 }), await p.seam({ size: 2 })]
     const norm = await p.norm(TEN)
     const seen = await seenNow()
     await p.set(norm, { size_min: 3 })
     const before = await written()
     const applied = await db.write(p.at, chief, applying(seen))
-    expect(applied.outcome).toBe('rules_changed')
-    const now = 'now' in applied ? applied.now : null
-    expect(countText(now)).toBe('seam 1 kept 0, bolt 0 kept 0')
+    // and nothing is counted for the answer, while the project is locked
+    expect(applied).toEqual({ outcome: 'rules_changed' })
     expect(await written()).toEqual(before)
-    // with what they were told they go on
-    expect(textOf(await db.write(p.at, chief, applying(now?.seen ?? '')))).toBe('seam 1, bolt 0')
+    expect(await said()).toBe('seam 1 kept 0, bolt 0 kept 0')
+    expect(textOf(await apply())).toBe('seam 1, bolt 0')
     expect(await states(ids)).toEqual(['size 4 | flat 100 - | w1 10 N-1', 'size 2 | flat 100 -'])
   })
 
@@ -526,7 +591,127 @@ describe('a rule that is not for what stands', () => {
   })
 })
 
+describe('rules that write a great deal', () => {
+  /** With their numbers more names than the database puts into an object at once. */
+  const MORE = Array.from({ length: 49 }, (_v, i) => `more_${String(i)}`)
+  const number = f('text', { editable_by: [] })
+  const MANY = change(
+    FILLED_DEFINITION,
+    ...MORE.flatMap((name) => [
+      { at: ['record_types', 'norm', 'fields', name], set: f('number') },
+      { at: ['record_types', 'seam', 'fields', name], set: f('number') },
+      { at: ['record_types', 'seam', 'fields', `${name}_rule`], set: number },
+    ]),
+    {
+      at: ['rules'],
+      set: [
+        { ...RULE, do: [RULE.do[0]] },
+        // the same criteria, and other values: a rule of its own
+        {
+          ...{ ...RULE, id: 'seam_more' },
+          do: ['flat', ...MORE].map((name) => ({
+            ...{ set: name, to: `lookup.${name}`, row: { [`${name}_rule`]: 'norm_no' } },
+          })),
+        },
+      ],
+    },
+  )
+
+  it('are counted, written and undone with a hundred fields, each rule with its own values', async () => {
+    const own = await openFilledDatabase(MANY)
+    try {
+      const q = await filledProject(own)
+      const ids = [await q.seam({ size: 4 }), await q.seam({ size: 4 })]
+      const last = MORE.at(-1) ?? ''
+      await q.norm({ ...TEN, flat: 20, [last]: 7 })
+      expect(await q.count()).toBe('seam 2 kept 0')
+      const operation = await q.apply()
+      for (const id of ids) {
+        expect(await q.state(id)).toBe('size 4 | flat 20 N-1 | w1 10 N-1')
+        const { data } = await recordOf(own.owner, id)
+        expect([data[last], data[`${last}_rule`]]).toEqual([7, 'N-1'])
+      }
+      expect(await q.count()).toBe('seam 0 kept 0')
+      await q.undo(operation)
+      expect(await q.count()).toBe('seam 2 kept 0')
+    } finally {
+      await own.close()
+    }
+  })
+})
+
+describe('more records than are looked at with one statement', () => {
+  const PAGE = 5_000
+  const add = (most: number): Promise<unknown> =>
+    query(
+      `insert into record (id, account_id, project_id, type, key, data, definition_version_id, created_by, updated_by)
+       select gen_random_uuid(), $1, $2, 'seam', 'T' || lpad(n::text, 5, '0'),
+              jsonb_build_object('seam_no', 'T' || lpad(n::text, 5, '0'), 'size', case when n % 5000 <= 1 then 2 else 1 end), $3, $4, $4
+         from generate_series(1, $5::int) n`,
+      ...[p.at.accountId, p.at.projectId, p.at.versionId, chief.userId, most],
+    )
+
+  it('are all looked at, the last of a page and the first of the next as well', async () => {
+    await add(2 * PAGE + 3)
+    await p.norm(TEN)
+    // those are large enough: 1, 5000, 5001, 10000 and 10001
+    expect(await said()).toBe('seam 5 kept 0, bolt 0 kept 0')
+  })
+
+  it('are found once, also one that gets a later key meanwhile', async () => {
+    await add(PAGE + 1)
+    await p.norm({ size_min: 1, rates: { w1: { percent: 10 } } })
+    const ids = await db.write(p.at, chief, async (tx, writer) => {
+      const rules = await rulesNow(tx, writer, 'norm')
+      if (rules === null) throw new Error('no rules')
+      let pages = 0
+      const between = tx.withPlugin({
+        transformQuery: ({ node }) => node,
+        transformResult: async ({ result }) => {
+          if (result.rows.length === PAGE) {
+            pages += 1
+            await query(
+              `update record set key = 'U' where project_id = $1 and key = 'T00001'`,
+              p.at.projectId,
+            )
+          }
+          return result
+        },
+      })
+      const found = await lookThrough(between as typeof tx, writer, rules)
+      expect(pages).toBe(1)
+      return found?.flatMap((one) => one.ids) ?? []
+    })
+    expect([ids.length, new Set(ids).size]).toEqual([PAGE + 1, PAGE + 1])
+  })
+})
+
 describe('ten thousand records', () => {
+  it('are the most of all types together', { timeout: 120_000 }, async () => {
+    const { accountId, projectId, versionId } = p.at
+    const add = (type: string, most: number): Promise<unknown> =>
+      query(
+        `insert into record (id, account_id, project_id, type, key, data, definition_version_id, created_by, updated_by)
+         select gen_random_uuid(), $1, $2, $5, 'T' || n, jsonb_build_object($5 || '_no', 'T' || n, 'size', 4), $3, $4, $4
+           from generate_series(1, $6::int) n`,
+        ...[accountId, projectId, versionId, chief.userId, type, most],
+      )
+    await add('seam', 4_000)
+    await add('bolt', 6_001)
+    await p.norm({ size_min: 2, flat: 20 })
+    const asked = await count()
+    expect(countText(asked)).toBe('too many')
+    expect(await db.write(p.at, chief, applying(asked?.seen ?? ''))).toEqual({
+      outcome: 'too_many_records',
+    })
+    const [one] = await query<{ id: string }>(
+      `select id from record where project_id = $1 and type = 'bolt' and key = 'T1'`,
+      projectId,
+    )
+    await p.did([{ op: 'delete', type: 'bolt', id: one?.id ?? '', version: 1 }], chief)
+    expect(await said()).toBe('seam 4000 kept 0, bolt 6000 kept 0')
+  })
+
   /** As on the server: no statement may take longer. */
   const limited =
     <T>(work: Work<T>): Work<T> =>

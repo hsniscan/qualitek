@@ -5,7 +5,8 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { CompiledRecords } from '../records/model/types.ts'
-import { shutToRules } from './fill-rights.ts'
+import { ruledUndo } from './fill-rights.ts'
+import type { RuledUndo } from './fill-rights.ts'
 import { ASSIGNED, CREATED, DELETED } from './marks-of-change.ts'
 import { inProject } from './sql-parts.ts'
 import type { Condition, InProject } from './sql-parts.ts'
@@ -59,7 +60,7 @@ export function closedToUndo(
   at: InProject,
 ): Condition {
   const o = sql.id(operation)
-  const ruled = models === undefined ? [] : shutToRules(access, models)
+  const ruled = models === undefined ? null : ruledUndo(access, models)
   const shut = (own: boolean): Condition =>
     sql<boolean>`(c.record_type || ' ' || c.path) = any(${[...shutKeys(access, own)]}::text[])`
   // the history of a record begins with its opening, so one row says it; by the operation all of its changes were read
@@ -70,13 +71,15 @@ export function closedToUndo(
        and case when ${o}.actor_id = ${userId}::uuid then ${shut(true)} else ${shut(false)} end
        and (c.path like '@%' or not ${opened})`
   // only of what the rules were put to, and of its undoing: any other operation has a person in each of its records
-  const byRules = sql<boolean>`${o}.kind in ('rule_apply', 'revert') and c.by_engine
-       and (c.record_type || ' ' || c.path) = any(${[...ruled]}::text[])
+  const byRules = ({ types, shut: closedPaths }: RuledUndo): Condition => sql<boolean>`
+       ${o}.kind in ('rule_apply', 'revert') and c.by_engine
+       and (c.record_type <> all(${[...types]}::text[])
+         or (c.record_type || ' ' || c.path) = any(${[...closedPaths]}::text[]))
        and not exists (
          select 1 from record_change typed
           where typed.record_id = c.record_id and typed.operation_id = ${o}.id and ${inProject('typed', at)}
             and not typed.by_engine)`
-  const closed = ruled.length === 0 ? byPerson : sql<boolean>`((${byPerson}) or (${byRules}))`
+  const closed = ruled === null ? byPerson : sql<boolean>`((${byPerson}) or (${byRules(ruled)}))`
   return sql<boolean>`exists (
     select 1 from (select c.record_id, c.record_type, c.path, c.by_engine from record_change c
                     where c.operation_id = ${o}.id and ${inProject('c', at)} limit ${LOOKED_AT} offset 0) c

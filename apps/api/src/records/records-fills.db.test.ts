@@ -262,15 +262,13 @@ describe('the welds that stand when a rule changes', () => {
   })
 
   it('are not written by rules nobody has seen, on behalf of another person or without saying so', async () => {
-    const { seen, types } = await counted()
+    const { seen } = await counted()
     await there(quality, 'ndt_rule', { weld_types: ['sw'], size_min: 2, vt_rate: 30 })
     const now = await counted()
     expect(now.seen).not.toBe(seen)
+    // how many it is now is asked for by itself, not worked out while the project is locked
     const [status, { error }] = await applied(quality, seen)
-    expect([status, error]).toMatchObject([
-      409,
-      { code: 'rules_changed', details: { ...now, types } },
-    ])
+    expect([status, error]).toEqual([409, { code: 'rules_changed' }])
     expect(codeOf(await applied(quality, now.seen, { person: builder.user.id }))).toEqual([
       ...[409, 'person_changed'],
     ])

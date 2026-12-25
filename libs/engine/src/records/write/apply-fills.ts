@@ -1,7 +1,7 @@
 /**
  * Puts the rules of a table to the records that stand (decision 0030 §5), as one operation that can be undone. The
  * records are found first and locked then, and worked out again as they are under the lock: somebody may have written
- * them in between. How far the work on a record has come makes no difference: a weld that is done gets the new rate as
+ * them in between. How far the work on a record has come makes no difference: one that is done gets the new rate as
  * well. Were some of them to be left out one day, that is said in `standingOutcomes` alone, for the count too.
  */
 import type { ScopedDb } from '@qualitek/db/query'
@@ -21,8 +21,8 @@ import { restarting } from './restart.ts'
 import type { UpdatedRow } from './settled-row.ts'
 import { readStanding } from './standing.ts'
 import type { Standing } from './standing.ts'
-import { countBy, isChanged, lookThrough, rulesNow, standingOutcomes } from './standing-fills.ts'
-import type { FillsCount, FoundOfType, RulesNow } from './standing-fills.ts'
+import { isChanged, lookThrough, rulesNow, standingOutcomes } from './standing-fills.ts'
+import type { FoundOfType, RulesNow } from './standing-fills.ts'
 import { planTables } from './table-plan.ts'
 import { writeRows } from './write-rows.ts'
 import type { RecordWriter } from './writer.ts'
@@ -51,10 +51,13 @@ export type AppliedFills =
         | 'forbidden'
         /** The id of the request belongs to one that did something else. */
         | 'request_taken'
+        /**
+         * The rules are no longer those the person has seen. How many they would change now is asked anew (countFills):
+         * worked out here it would keep the project locked for as long as it takes.
+         */
+        | 'rules_changed'
         | 'too_many_records'
     }
-  /** The rules are no longer those the person has seen. */
-  | { readonly outcome: 'rules_changed'; readonly now: FillsCount }
   | {
       readonly outcome: 'applied'
       /** Null: every record is as the rules say already, and there is no operation. */
@@ -129,8 +132,7 @@ async function apply(
   { table, requestId, seen }: FillsAskedFor,
   rules: RulesNow,
 ): Promise<AppliedFills> {
-  if (rules.seen !== seen)
-    return { outcome: 'rules_changed', now: await countBy(tx, writer, rules) }
+  if (rules.seen !== seen) return { outcome: 'rules_changed' }
   const found = await lookThrough(tx, writer, rules)
   if (found === null) return { outcome: 'too_many_records' }
   const ids = found.flatMap((one) => one.ids)

@@ -302,23 +302,48 @@ describe('requests at the same time', () => {
     expect(inside()).toBe(BATCH_SLOTS.slots)
   })
 
-  it('counting those the rules would change: one of a person, two of all, and nobody who writes waits', async () => {
+  const count = (app: Hono, { cookie }: Somebody): Promise<Response> =>
+    call(app, `${PROJECT}/fills/thing`, { cookie })
+
+  it('counting those the rules would change: one of all people, and nobody who writes waits', async () => {
+    expect(COUNT_SLOTS.slots).toBe(1)
     const { app, inside, letOut } = limitsApp()
-    const count = ({ cookie }: Somebody): Promise<Response> =>
-      call(app, `${PROJECT}/fills/thing`, { cookie })
-    void count(ANN)
+    const first = count(app, ANN)
     await settled()
-    expect(await told(count(ANN))).toEqual(BUSY)
-    void count(BEN)
-    void count(late)
+    // the same person again and somebody else wait outside, and so without a connection
+    const others = [count(app, ANN), count(app, BEN)]
     await settled()
-    expect(inside()).toBe(COUNT_SLOTS.slots)
+    expect(inside()).toBe(1)
+    // one more of a person who has one waiting is too many
+    expect(await told(count(app, ANN))).toEqual(BUSY)
     void send(app, ANN)
     await settled()
-    expect(inside()).toBe(COUNT_SLOTS.slots + 1)
+    expect(inside()).toBe(2)
     letOut()
+    expect((await first).status).toBe(404)
+    // the one that writes, and the next one that counts
     await settled()
-    expect(inside()).toBe(COUNT_SLOTS.slots + 1)
+    expect(inside()).toBe(2)
+    for (let i = 0; i < 2; i += 1) letOut()
+    await settled()
+    letOut()
+    expect((await Promise.all(others)).map(({ status }) => status)).toEqual([404, 404])
+  })
+
+  it('a count that waits too long is told so', async () => {
+    vi.useFakeTimers()
+    const { app, inside } = limitsApp()
+    void count(app, ANN)
+    await vi.advanceTimersByTimeAsync(1)
+    let isOver = false
+    const second = told(count(app, ANN)).finally(() => {
+      isOver = true
+    })
+    await vi.advanceTimersByTimeAsync(COUNT_SLOTS.waitMs - 100)
+    expect(isOver).toBe(false)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(await second).toEqual(BUSY)
+    expect(inside()).toBe(1)
   })
 
   it('whose body does not come take the place of nobody else', async () => {
