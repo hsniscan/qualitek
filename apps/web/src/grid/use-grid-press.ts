@@ -93,13 +93,19 @@ export function useGridPress(options: GridPressOptions): GridPress {
     leave()
   }
   /** The cell that was pressed, where it is by now; null: it is there no more. */
-  const pressedNow = ({ row, record, list, path }: Press): Cell | null => {
+  const pressedNow = ({ row, record, list, anchor, path }: Press): Cell | null => {
     const isOwn =
       record !== null && active?.record !== undefined && record === rowName(active.record)
     const place = isOwn ? active.row : record === null ? row : seen.placeOf(record)
     // A row of the list that is on its way is a place in that list alone, and none under it.
     const isElsewhere = row !== HEADING && (list !== seen.list || row >= seen.listed)
-    if (place === null || (record === null && isElsewhere)) return null
+    // It has come meanwhile, or what it was counted from is no longer the same: then it is another one by now.
+    const isOther =
+      anchor !== null &&
+      (seen.rowAt(row) === undefined
+        ? seen.anchorOf(row) !== anchor
+        : !seen.isAnchored(row, anchor))
+    if (place === null || (record === null && (isElsewhere || isOther))) return null
     return { row: place, column: columnPlace(layout, columns, path) }
   }
   const choosePressed = (press: Press): void => {
@@ -135,7 +141,9 @@ export function useGridPress(options: GridPressOptions): GridPress {
     if (cell === null || path === undefined) return
     const { row } = cell
     const { clientX: x, clientY: y } = event
-    presses.begin({ by, row, path, record: recordAt(row), list: seen.list, x, y })
+    const record = recordAt(row)
+    const anchor = record === null && row !== HEADING ? seen.anchorOf(row) : null
+    presses.begin({ by, row, path, record, list: seen.list, anchor, x, y })
     // At once, and let go of again if nothing comes of it: no letter goes to the cell before.
     if (by === 'mouse') choose(cell)
   }

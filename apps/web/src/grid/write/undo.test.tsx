@@ -239,7 +239,11 @@ describe('letters that wait for their cell', () => {
     const woods = await openWoods({ total: 400 })
     await written(2, 'Boy', '7')
     press('Escape')
-    press('End', { ctrlKey: true })
+    // From the last row that is read to the one under it: what is typed there waits for it.
+    const height = parseFloat(query('.grid-scroller').style.getPropertyValue('--grid-row'))
+    scrollBy({ top: 195 * height })
+    click(cellAt(199, placeOf('Boy')))
+    press('ArrowDown')
     return woods
   }
   it('are let go of as with Esc: the last cell of them, and the person stays', async () => {

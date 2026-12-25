@@ -1,7 +1,9 @@
 import { withNewRows } from './new-section.ts'
 import {
+  isNeeded,
   nextPage,
   PAGE_ROWS,
+  pageBeside,
   pageOf,
   pagesAfterLoss,
   placeOf,
@@ -36,6 +38,16 @@ export interface ListSeen {
   readonly counted: number | null | false
   readonly rowAt: (row: number) => GridRow | undefined
   readonly placeOf: (id: string) => number | null
+  /**
+   * For a row that is not read: the page beside its own, as that was read. It is known by it from then on, and by no
+   * number: null, there is none, and nobody can say which row will come there. `from`: it is so many rows from this
+   * one, and the page must be on that side, and of the same reading.
+   */
+  readonly anchorOf: (row: number, from?: number) => number | null
+  /** The row that is there by now is the one that was counted from there: the server has shown the two together. */
+  readonly isAnchored: (row: number, anchor: number) => boolean
+  /** False: what stands there in the table is of two readings of the list, and nobody has seen that it is one. */
+  readonly isOneWith: (row: number, to: number) => boolean
   /** These are the rows of the list before; the first ones of this list are on their way, and not failed. */
   readonly stale: boolean
   /** 'busy': the server was, however often it was asked. */
@@ -63,7 +75,9 @@ export interface RowStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly seen: () => RowsSeen
   /** Says what is on screen; what is missing there is asked for at once. */
-  readonly look: (sight: Sight) => void
+  readonly look: (sight: Omit<Sight, 'stand'>) => void
+  /** Where the person stands in the list: that page is not let go of. */
+  readonly stand: (row: number | null) => void
   /** Nobody looks at this list any more: what is on its way is the last that was asked for. */
   readonly leave: () => void
   readonly retry: () => void
@@ -73,8 +87,18 @@ export interface RowStore {
   readonly renew: () => void
 }
 
+/** One reading of one page: another number with every one that has not shown the same rows. */
+interface Reading {
+  readonly id: number
+  /** The readings of the pages that were seen to stand beside it. */
+  readonly beside: readonly number[]
+}
+type Readings = ReadonlyMap<number, Reading>
+
 interface State {
   readonly pages: Pages
+  /** Of those pages; also of some that are there no more. */
+  readonly readings: Readings
   /** Read before the last refresh: shown until they are read again. */
   readonly old: ReadonlySet<number>
   readonly counted: number | null | false
@@ -90,7 +114,7 @@ interface State {
 
 const EMPTY: State = {
   ...{ pages: new Map(), old: new Set(), counted: null, end: null, failed: false, readAt: null },
-  ...{ isMoved: false, since: 0, least: 0 },
+  ...{ isMoved: false, since: 0, least: 0, readings: new Map() },
 }
 /**
  * Requests for what is on screen now. It never takes as many; but a list that kept giving one record
@@ -102,6 +126,13 @@ const nextList = (): number => {
   lists += 1
   return lists
 }
+let lastReading = 0
+const nextReading = (): number => {
+  lastReading += 1
+  return lastReading
+}
+const isSameRows = (some: readonly GridRow[] | undefined, others: readonly GridRow[]): boolean =>
+  some?.length === others.length && others.every(({ id }, at) => id === some[at]?.id)
 const TOP: Sight = { first: 0, end: 1, way: 1 }
 const NONE: readonly GridRow[] = []
 
@@ -113,6 +144,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   /** Nothing of it was read yet. */
   let isNew = true
   let sight: Sight | null = null
+  let stand: number | null = null
   let asking = false
   let asked = 0
   /** Goes up with every refresh: an answer to a question from before says what was, not what is. */
@@ -151,12 +183,20 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   let stopTelling = (): void => undefined
 
   function seenOf(one: State): ListSeen {
-    const { pages, old, counted, end, least, failed, readAt, isMoved, since } = one
+    const { pages, readings, old, counted, end, least, failed } = one
+    const { readAt, isMoved, since } = one
+    const isStill = isInPlace
     if (pages.size === 0 && left !== undefined) return { ...left, stale: true, failed }
     const ends = [...pages].map(([page, { length }]) =>
       length > 0 ? page * PAGE_ROWS + length : 0,
     )
     const read = Math.max(0, ...ends)
+    const isBeside = (page: number, by: number): boolean =>
+      readings.get(page)?.beside.includes(readings.get(by)?.id ?? NaN) === true
+    // One that is read again where it stands is as it was.
+    const isMixed = (page: number, by: number): boolean => !isStill && old.has(page) !== old.has(by)
+    const isOne = (page: number, by: number): boolean =>
+      !isMixed(page, by) || isBeside(page, by) || isBeside(by, page)
     return {
       list,
       total:
@@ -167,6 +207,13 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
       counted,
       rowAt: (row) => rowIn(pages, row),
       placeOf: (id) => placeOf(pages, id),
+      anchorOf: (row, from) => {
+        const page = pageBeside(pages, row, from)
+        const isKnown = page !== null && (from === undefined || isOne(pageOf(from), page))
+        return isKnown ? (readings.get(page)?.id ?? null) : null
+      },
+      isOneWith: (row, to) => isOne(pageOf(row), pageOf(to)),
+      isAnchored: (row, anchor) => readings.get(pageOf(row))?.beside.includes(anchor) === true,
       stale: false,
       failed,
       old: old.size > 0,
@@ -216,13 +263,16 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     asking = true
     asked += 1
     const mine = turn
-    const { pages } = state
-    const one: SteadyPage = { rows, page, pages, written, shift, countLeft }
+    const { pages, readings } = state
+    // Where a page is read again in its place, the others are put beside it as it stands.
+    const old = isInPlace ? new Set<number>() : state.old
+    const { way } = sight ?? TOP
+    const one: SteadyPage = { rows, page, pages, old, way, written, shift, countLeft }
     const shown = isInPlace ? pages.get(page) : undefined
     if (shown === undefined) {
       const answer = await answerOf(() => readPage(one))
       asking = false
-      if (mine === turn) take(page, answer)
+      if (mine === turn) take(page, answer, readings)
     } else {
       const answer = await answerOf(() => readAgain(one, shown))
       asking = false
@@ -268,7 +318,17 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     change({ pages, old, isMoved: state.isMoved || answer.isMoved })
   }
 
-  function take(page: number, answer: ReadPage | 'busy' | null): void {
+  /** `read`: when it was asked for; by those pages it was seen what stands beside it. */
+  function readingOf(page: number, { rows: now, beside }: ReadPage, read: Readings): Reading {
+    const was = state.old.has(page) ? state.readings.get(page) : undefined
+    const isAsItWas = was !== undefined && isSameRows(state.pages.get(page), now)
+    return {
+      id: isAsItWas ? was.id : nextReading(),
+      beside: beside.flatMap((one) => read.get(one)?.id ?? []),
+    }
+  }
+
+  function take(page: number, answer: ReadPage | 'busy' | null, read: Readings): void {
     if (answer === null || answer === 'busy') {
       fail(answer)
       return
@@ -282,7 +342,13 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     // What does not lead on to it is read again: between them somebody would pass a row by, and count wrong.
     const onward = answer.isJoined ? state.pages : withoutAfter(state.pages, page)
     const held = answer.isApart === true ? withoutBefore(onward, page) : onward
-    const pages = withPage(held, page, answer, sight ?? TOP)
+    // What is to be read again anyhow stays on screen until then.
+    const waiting = isInPlace ? [] : [...state.pages].filter(([one]) => state.old.has(one))
+    const pages = withPage(new Map([...held, ...waiting]), page, answer, sight ?? TOP)
+    state = {
+      ...state,
+      readings: new Map([...state.readings, [page, readingOf(page, answer, read)]]),
+    }
     const old = new Set([...state.old].filter((other) => other !== page && pages.has(other)))
     const isMoved = state.isMoved || answer.isMoved === true
     // Rows have left the list by what was written into them, and are still there: it ends where it ends.
@@ -351,9 +417,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     isEndLost = false
     isInPlace = false
     const { first, end } = sight ?? TOP
-    const near = [...state.pages].filter(
-      ([page]) => page >= pageOf(first) && page <= pageOf(Math.max(first, end - 1)),
-    )
+    const near = [...state.pages].filter(([page]) => isNeeded({ first, end, way: 1, stand }, page))
     const old = new Set(near.map(([page]) => page))
     change({ pages: new Map(near), old, end: null, least: 0, failed: false, isMoved: false })
     void ask()
@@ -391,10 +455,14 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
         turnAt = Date.now()
         listTurn = writes?.turn() ?? 0
       }
-      sight = next
+      sight = { ...next, stand }
       asked = 0
       void ask()
       if (isFirst) void count()
+    },
+    stand: (row) => {
+      stand = row
+      if (sight !== null) sight = { ...sight, stand }
     },
     leave: () => {
       sight = null

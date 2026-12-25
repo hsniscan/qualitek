@@ -119,7 +119,7 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
   // Another list begins at its top, once its first rows are there.
   const [shown, setShown] = useState(store)
   if (!seen.stale && shown !== store) setShown(store)
-  useReading(store, inSight, active?.countedFrom ?? null, shown, scrollerRef)
+  useReading(store, inSight, active?.row ?? null, shown, scrollerRef)
 
   const editing = useEditing({
     ...{ writes, isComing, cells, columns, layout, seen, total, onHint, onEarly },
@@ -204,13 +204,16 @@ function cellKey({ active }: ActiveCells, { columns }: GridLayout, isOpen: boole
 function useReading(
   store: RowStore,
   { rows: [first, end], way }: InSight,
-  also: number | null,
+  stand: number | null,
   shown: RowStore,
   scrollerRef: RefObject<HTMLDivElement | null>,
 ): void {
   useEffect(() => {
-    store.look({ first, end: Math.max(end, first + 1), way, also })
-  }, [store, first, end, way, also])
+    store.stand(stand === HEADING ? null : stand)
+  }, [store, stand])
+  useEffect(() => {
+    store.look({ first, end: Math.max(end, first + 1), way })
+  }, [store, first, end, way])
   useEffect(
     () => () => {
       store.leave()

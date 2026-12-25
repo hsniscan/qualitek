@@ -196,10 +196,13 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 - **Beklemeden istenir.** Görünen yerde eksik sayfa varsa istek hemen gider. Biri dönünce sıradaki o anki duruma göre seçilir: önce **o an görünen** eksik sayfa, o tamamsa **gidiş yönündeki sonraki** sayfa. Ortaya atlanınca aradaki sayfalar hiç istenmez.
   - Taslağın ilk hali kaydırmanın durmasını bekliyordu (80 ms). Denetçi ölçtü: saniyede 40 satırlık olağan kaydırmada satırların yüzde 57'si, 2,9 saniyeye kadar, boş kalıyordu. Yeni kuralla, 400 ms'lik cevapla ve saniyede 75 satırda bile boş kalan yok.
 - **Yürüyen liste isteği bırakılmaz**, cevabı saklanır: bırakılan istek sunucuda bitene kadar yer tutar, arka arkaya bırakmak kişinin sınırını doldururdu. Yalnız süzgeç, arama ya da sıralama değişince eski isteğin cevabı ekrana yazılmaz.
-- Bellekte en çok 3.000 satır durur; en uzaktaki sayfa atılır.
+- Bellekte en çok 3.000 satır durur; en uzaktaki sayfa atılır. Kişinin durduğu satırın sayfası kalır.
 - **Sayı ayrı istenir.** Gelene kadar tablonun boyu bilinen satırlar kadardır, durum satırında "sayılıyor" yazar. Liste sayıyla çelişirse liste doğrudur.
-- Aynı kayıt iki sayfada gelirse (araya satır girmiştir) eski sayfa atılır ve yeniden okunur.
-- **Bir sayfa, yanında okunmuş sayfa varsa onun ucundaki satırla birlikte istenir** (en çok 102 satır). O satır artık orada değilse araya satır girmiş ya da çıkmıştır: yandaki sayfa atılır ve yeniden okunur. Yoksa iki sayfanın arasında bir kayıt sessizce atlanırdı.
+- Aynı kayıt iki sayfada gelirse (kayıt başka yere gitmiştir) eski sayfa atılır ve yeniden okunur.
+- **Bir sayfa, yanında okunmuş sayfa varsa onun ucundaki iki satırla birlikte istenir** (en çok 104 satır) ve ona eklenir. Yoksa iki sayfanın arasında bir kayıt sessizce atlanırdı.
+  - İki satır yerinde değilse liste değişmiştir: kişinin geldiği taraftaki sayfa **kalır**, satırları yakında aranır (en çok iki istek, 200'er satır) ve sayfa onların bittiği yerden alınır. Ekrandaki satır oynamaz, hücredeki kişi hücresinden çıkmaz; durum satırı "Liste değişti" yazar. Ne kadar kaydığı akılda tutulur, sonraki sayfalar yine tek istektir. Öteki taraftaki sayfa uymuyorsa atılır ve gerekince yeniden okunur.
+  - Yakında bulunamazsa (çok satır eklenmiş ya da çıkmıştır) sayfa sunucudaki yerinden okunur, yandakiler atılır. Listenin ilk sayfası her zaman listenin başıdır.
+  - Yükleme anında yazılan harfler bu eklenmeye dayanır (karar 0024 §1, E).
 - Süzgeç değişince eski satırlar soluk kalır, yenisi gelince değişir; tablo boşalıp dolmaz. Yenisi okunamazsa eskiler de kalkar, yoksa yeni süzgecin sonucu sanılırlardı: tablonun yerinde neden ve "Yeniden dene" durur, sayı "alınamadı" der. 1 saniyeyi aşarsa ilerleme çizgisi çıkar (karar 0009).
 
 **Kaç istek.** Sunucu bir kişiye aynı anda en çok **üç** kayıt okuması verir (karar 0019 §1), fazlası 503 `service_busy` alır. Ekranın kuralı:

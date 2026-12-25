@@ -15,14 +15,18 @@ export interface Sight {
   readonly end: number
   /** Which way the person is going: 1 down, -1 up. */
   readonly way: 1 | -1
-  /** A row elsewhere that somebody counts from: which one they are in is known once it is read. */
-  readonly also?: number | null
+  /** The row they stand in: its page stays, wherever they look, for they may go on from there. */
+  readonly stand?: number | null
 }
 
 export const pageOf = (row: number): number => Math.floor(row / PAGE_ROWS)
 
 export const rowIn = (pages: Pages, row: number): GridRow | undefined =>
   pages.get(pageOf(row))?.[row % PAGE_ROWS]
+
+/** Of what is there the pages that are needed: those on screen, and that of the row somebody stands in. */
+export const isNeeded = (sight: Sight, page: number): boolean =>
+  pagesInSight(sight).includes(page) || (sight.stand != null && pageOf(sight.stand) === page)
 
 /** The pages on screen, the one the person comes to first in front. */
 function pagesInSight({ first, end, way }: Sight): readonly number[] {
@@ -43,11 +47,8 @@ export function nextPage(
 ): number | null {
   const last = pageOf(Math.max(0, total - 1))
   const inSight = pagesInSight(sight)
-  const also = sight.also == null ? [] : [pageOf(sight.also)]
   const ahead = (inSight.at(-1) ?? 0) + sight.way
-  const wanted = [...inSight, ...also, ahead].find(
-    (page) => page >= 0 && page <= last && !isRead(page),
-  )
+  const wanted = [...inSight, ahead].find((page) => page >= 0 && page <= last && !isRead(page))
   return wanted ?? null
 }
 
@@ -61,10 +62,22 @@ export function withPage(pages: Pages, page: number, { rows }: RowPage, sight: S
     ([at, held]) => at !== page && !held.some(({ id }) => ids.has(id)),
   )
   const middle = pageOf((sight.first + sight.end) / 2)
+  const far = (at: number): number => (isNeeded(sight, at) ? 0 : Math.abs(at - middle))
   const near = [...others, [page, rows] as const]
-    .toSorted(([a], [b]) => Math.abs(a - middle) - Math.abs(b - middle))
+    .toSorted(([a], [b]) => far(a) - far(b))
     .slice(0, KEPT_PAGES)
   return new Map(near)
+}
+
+/** Of the pages beside that of a row the nearer one that is there; or the one on the side of `from`. */
+export function pageBeside(pages: Pages, row: number, from?: number): number | null {
+  const page = pageOf(row)
+  const both = [page - 1, page + 1]
+  const near = row % PAGE_ROWS < PAGE_ROWS / 2 ? both : both.toReversed()
+  const sides = from === undefined ? near : [from < row ? page - 1 : page + 1]
+  // One that has ended before its last row leaves room for others in between.
+  const least = (one: number): number => (one < page ? PAGE_ROWS : 1)
+  return sides.find((one) => (pages.get(one)?.length ?? 0) >= least(one)) ?? null
 }
 
 /** Without the page right before this one. */
@@ -80,14 +93,13 @@ export function withoutAfter(pages: Pages, page: number): Pages {
 
 /**
  * What may stay of the pages once the list is known to be shorter, `total` rows long: some of the rows that were read
- * are gone and the rest have moved up, nobody knows which. Only what is on screen stays, until it is read again, and
+ * are gone and the rest have moved up, nobody knows which. Only what is needed stays, until it is read again, and
  * nothing past the end.
  */
 export function pagesAfterLoss(pages: Pages, sight: Sight, total: number): Pages {
-  const inSight = pagesInSight(sight)
   return new Map(
     [...pages]
-      .filter(([page]) => inSight.includes(page) && page * PAGE_ROWS < total)
+      .filter(([page]) => isNeeded(sight, page) && page * PAGE_ROWS < total)
       .map(([page, rows]) => [page, rows.slice(0, total - page * PAGE_ROWS)] as const),
   )
 }

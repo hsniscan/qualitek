@@ -429,8 +429,14 @@ describe('signing out', () => {
 
   it('counts what waits for a row that is still on its way too, and says what it is', async () => {
     const further = gate()
+    const can = { delete: true, assign: true, writable: 0 }
     const first = {
-      ...{ rows: [{ ...lift(), can: { delete: true, assign: true, writable: 0 } }], hasMore: true },
+      rows: Array.from({ length: 100 }, (_, n) => ({
+        ...lift(),
+        id: `lift-${String(n + 1)}`,
+        can,
+      })),
+      hasMore: true,
       ...{ stamp: 'first', writableSets: [['floors', 'note']] },
     }
     let asked = 0
@@ -439,10 +445,16 @@ describe('signing out', () => {
         asked += 1
         return asked === 1 ? ok(first)(...call) : further.handler(...call)
       },
-      [COUNT]: ok({ count: 2, stamp: 'first' }),
+      [COUNT]: ok({ count: 101, stamp: 'first' }),
     })
     await write('çok')
-    const coming = getContainer().querySelector('.grid-body [data-row="1"].is-coming')
+    const scroller = getContainer().querySelector<HTMLElement>('.grid-scroller')
+    act(() => {
+      if (scroller === null) return
+      scroller.scrollTop = 95 * parseFloat(scroller.style.getPropertyValue('--grid-row'))
+      scroller.dispatchEvent(new Event('scroll'))
+    })
+    const coming = getContainer().querySelector('.grid-body [data-row="100"].is-coming')
     act(() => {
       coming?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 200 }))
     })

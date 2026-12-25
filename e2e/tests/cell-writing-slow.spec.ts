@@ -4,7 +4,7 @@ import { expect, test } from '../src/fixtures.ts'
 import type { Installation } from '../src/installation.ts'
 import { person } from '../src/people.ts'
 import type { MadeRecords } from '../src/records.ts'
-import { addParty, openProject, register } from '../src/requests.ts'
+import { accept, addParty, changeRecord, invite, openProject, register } from '../src/requests.ts'
 import { button } from '../src/screens.ts'
 import type { Visitor } from '../src/visitor.ts'
 import { cell, cellBox, problems, saved, says, status, table, typeAt } from '../src/weld-cells.ts'
@@ -23,6 +23,10 @@ interface Log {
   readonly sent: readonly Sent[]
   readonly address: string
   readonly made: MadeRecords
+  /** Lets one more person in, who writes too. */
+  readonly joins: (visitor: Visitor, name: string) => Promise<void>
+  /** Somebody else has written that. */
+  readonly by: (visitor: Visitor, weld: number, changes: object) => Promise<void>
 }
 async function log(
   visitor: (options?: object) => Promise<Visitor>,
@@ -47,7 +51,19 @@ async function log(
     const { changes } = request.postDataJSON() as Pick<Sent, 'changes'>
     sent.push({ record, changes })
   })
-  return { page, sent, made, address: `/projects/${projectId}/m/weld_log` }
+  const address = `/projects/${projectId}/m/weld_log`
+  const own = made.records.filter(({ type }) => type === 'weld')
+  return {
+    ...{ page, sent, made, address },
+    joins: async (other, guestName) => {
+      const guest = person(guestName)
+      await register(other, guest)
+      const choice = { partyId: company, roleKeys: ['qc_inspector'] }
+      await accept(other, await invite(owner, project, guest.email, choice))
+      await other.page.goto(address)
+    },
+    by: (other, n, changes) => changeRecord(other, project, ['weld', own[n]?.id ?? ''], changes),
+  }
 }
 interface Sent {
   readonly record: string
@@ -81,6 +97,22 @@ const toTop = (page: Page): Promise<void> =>
       scroller.scrollTop = 0
     })
 const QUERY = '**/records/weld/query'
+/** Down to a row that has not been read, and is not the first of them; its place in the list. */
+async function goOn(page: Page, column = 'Diameter'): Promise<number> {
+  await (await cell(page, 1, column)).click()
+  // How far that is depends on what had been read by the time that nothing more was.
+  for (let i = 0; i < 40; i += 1) {
+    await page.keyboard.press('PageDown')
+    const row = await page.evaluate(() => {
+      const own = document.querySelector('.grid-row:has(.grid-waiting[tabindex="0"])')
+      const at = Number(own?.getAttribute('data-row') ?? 0)
+      const above = document.querySelector(`.grid-row.is-coming[data-row="${String(at - 1)}"]`)
+      return own === null || above === null ? null : at
+    })
+    if (row !== null) return row
+  }
+  throw new Error('every row has been read')
+}
 
 test('the letters that come too early, a window that changes and a list that comes late', async ({
   visitor,
@@ -107,8 +139,7 @@ test('the letters that come too early, a window that changes and a list that com
   await test.step('nor when the row is still on its way', async () => {
     const rows = gate()
     await page.route(QUERY, rows.hold)
-    await (await cell(page, 1, 'Diameter')).click()
-    for (let i = 0; i < 24; i += 1) await page.keyboard.press('PageDown')
+    await goOn(page)
     await page.keyboard.type('14')
     await expect(status(page)).toContainText('Diameter: 14')
     rows.open()
@@ -177,24 +208,9 @@ test('what is let go of goes nowhere, until the person chooses a cell again', as
     await page.goto('about:blank')
     await page.goto(address)
     await (await cell(page, 1, 'Diameter')).click()
+    // Also the page ahead: what is on its way by now is not held up by a gate.
+    await page.waitForLoadState('networkidle')
   }
-  /** Down to a row that has not been read, and is not the first of them; its place in the list. */
-  const goFar = async (column = 'Diameter'): Promise<number> => {
-    await (await cell(page, 1, column)).click()
-    // How far that is depends on what had been read by the time that nothing more was.
-    for (let i = 0; i < 40; i += 1) {
-      await page.keyboard.press('PageDown')
-      const row = await page.evaluate(() => {
-        const own = document.querySelector('.grid-row:has(.grid-waiting[tabindex="0"])')
-        const at = Number(own?.getAttribute('data-row') ?? 0)
-        const above = document.querySelector(`.grid-row.is-coming[data-row="${String(at - 1)}"]`)
-        return own === null || above === null ? null : at
-      })
-      if (row !== null) return row
-    }
-    throw new Error('every row has been read')
-  }
-
   await test.step('the list changes under an open cell: its record comes back too late', async () => {
     await button(page, 'Weld date').click()
     const filter = page.getByRole('dialog', { name: 'Weld date' })
@@ -237,7 +253,7 @@ test('what is let go of goes nowhere, until the person chooses a cell again', as
     await again()
     const rows = gate()
     await page.route(QUERY, rows.hold)
-    await goFar()
+    await goOn(page)
     await page.keyboard.type('1')
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await page.keyboard.type('3')
@@ -261,7 +277,7 @@ test('what is let go of goes nowhere, until the person chooses a cell again', as
     })
     const rows = gate()
     await page.route(QUERY, rows.hold)
-    await goFar('Root, Welder 1')
+    await goOn(page, 'Root, Welder 1')
     await page.keyboard.type('K-0')
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await page.keyboard.type('14')
@@ -279,7 +295,7 @@ test('what is let go of goes nowhere, until the person chooses a cell again', as
     await again()
     const rows = gate()
     await page.route(QUERY, rows.hold)
-    const row = await goFar()
+    const row = await goOn(page)
     await page.keyboard.type('7')
     const head = page.getByRole('columnheader', { name: 'Diameter', exact: true })
     const [column, line] = [
@@ -330,7 +346,7 @@ test('what is let go of goes nowhere, until the person chooses a cell again', as
     await again()
     const rows = gate()
     await page.route(QUERY, rows.hold)
-    await goFar()
+    await goOn(page)
     await page.keyboard.type('14')
     await page.locator('nav a').filter({ hasNotText: 'Weld log' }).first().click()
     const question = page.getByRole('dialog', { name: 'Yazdığınız kaydedilmedi' })
@@ -557,6 +573,7 @@ test('the row under the last one that is read stays the one under it when others
   await page.goto(address)
   await expect(page.locator('main .grid-count')).toHaveText('450 kayıt')
   // Two pages have been read; the third is on its way while three welds come in at the top.
+  await page.waitForLoadState('networkidle')
   const rows = gate()
   await page.route(QUERY, rows.hold)
   await table(page)
@@ -577,6 +594,89 @@ test('the row under the last one that is read stays the one under it when others
   await saved(page)
   expect(sent).toEqual([{ record: welds[200]?.id, changes: { size_inch: 77 } }])
   await page.unrouteAll({ behavior: 'wait' })
+})
+
+test('two people: a letter goes into the weld that was chosen or into none, wherever others have moved it', async ({
+  visitor,
+  installation,
+}) => {
+  const { page, sent, made, address, joins, by } = await log(
+    visitor,
+    installation,
+    'Efe Deneme',
+    450,
+  )
+  const other = await visitor({ viewport: WIDE })
+  await joins(other, 'Lale Örnek')
+  const weld = (n: number): string | undefined =>
+    made.records.filter(({ type }) => type === 'weld')[n]?.id
+  const rows = { gate: gate() }
+  /** By their diameter the 200th is the weld 97; the page after it is on its way over a slow network. */
+  const atEdge = async (): Promise<void> => {
+    await page.goto('about:blank')
+    await page.goto(`${address}?sort=size_inch`)
+    await expect(page.locator('main .grid-count')).toHaveText('450 kayıt')
+    await toTop(page)
+    await expect(page.locator('.grid-row.is-coming')).toHaveCount(0)
+    await expect(await cell(page, 0, 'Diameter')).toHaveText('2 in')
+    // The page ahead has been read as well.
+    await page.waitForLoadState('networkidle')
+    rows.gate = gate()
+    await page.route(QUERY, rows.gate.hold)
+    await table(page)
+      .locator('..')
+      .evaluate((scroller) => {
+        const height = parseFloat(getComputedStyle(scroller).getPropertyValue('--grid-row'))
+        scroller.scrollTop = 190 * height
+      })
+    await (await cell(page, 199, 'Diameter')).click()
+    await expect(page.locator('.grid-row[data-row="200"]')).toHaveClass(/is-coming/)
+  }
+  const comes = async (): Promise<void> => {
+    rows.gate.open()
+    await expect(page.locator('.grid-row.is-coming')).toHaveCount(0)
+  }
+
+  for (const [name, size] of [
+    ['further up', 4],
+    ['further down', 8],
+  ] as const)
+    await test.step(`the weld they count from goes ${name}: nothing is written, and that is said`, async () => {
+      await atEdge()
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.type('77')
+      await expect(status(page)).toContainText('Diameter: 77')
+      await by(other, 97, { size_inch: size })
+      await comes()
+      await expect(status(page)).toContainText(
+        'Diameter sütununa yazdığınız “77” kaydedilmedi: satır gelmeden liste değişti.',
+      )
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('5')
+      await expect(status(page)).toContainText('Hiçbir hücrede değilsiniz.')
+      expect(sent).toEqual([])
+      await page.unrouteAll({ behavior: 'wait' })
+      await by(other, 97, { size_inch: 6 })
+    })
+
+  await test.step('three welds go to the top: the one that was pressed is written', async () => {
+    await atEdge()
+    const [head, line] = [
+      await page.getByRole('columnheader', { name: 'Diameter', exact: true }).boundingBox(),
+      await page.locator('[data-row="200"]').boundingBox(),
+    ]
+    if (head === null || line === null) throw new Error('nothing is drawn there')
+    await page.mouse.click(head.x + head.width / 2, line.y + line.height / 2)
+    await page.keyboard.type('77')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    for (const n of [4, 9, 14]) await by(other, n, { size_inch: 1 })
+    await comes()
+    await saved(page)
+    expect(sent).toEqual([{ record: weld(102), changes: { size_inch: 77 } }])
+    await expect(status(page)).toContainText('Liste değişti')
+    await page.unrouteAll({ behavior: 'wait' })
+  })
 })
 
 test('a column of a filtered list is filled in without a stop: every weld gets its day', async ({

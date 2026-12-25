@@ -92,7 +92,7 @@ function Asked({
     question.answer(true)
   }
   const { cells, loose } = question
-  const lost = loose === null ? null : lostText({ t, locale }, { ...loose, isClosed: false })
+  const lost = loose === null ? null : lostText({ t, locale }, { ...loose, why: 'early' })
   // Also before what writing takes is there: with the words of the table alone.
   if (cells === 1 && lost !== null) {
     return (

@@ -91,6 +91,8 @@ export interface Woods {
   readonly insertAbove: (n: number) => void
   /** At the server so many of the first ones have left. */
   readonly removeAbove: (count: number) => void
+  /** The one in this row stands in another one from then on, as when somebody writes what the list is ordered by. */
+  readonly carry: (row: number, to: number) => void
   readonly sent: readonly Sent[]
   /** The operations that were asked to be undone. */
   readonly undone: readonly string[]
@@ -342,6 +344,13 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     removeAbove: (count) => {
       const before = order
       order = (row) => before(row + count)
+    },
+    carry: (from, to) => {
+      const before = order
+      const onward = to > from ? 1 : -1
+      const isBetween = (row: number): boolean =>
+        (row - from) * onward >= 0 && (to - row) * onward > 0
+      order = (row) => before(row === to ? from : isBetween(row) ? row + onward : row)
     },
     kitComes: (kit) => {
       grid.show(source, { writes: kit === null ? undefined : writes, isWriteComing: false })

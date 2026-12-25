@@ -70,9 +70,9 @@ const FIELD = ['', 'note', 'last', 'guard'] as const
 const SPACING = 28
 /** So many cells wait at most (typing.ts); what is typed behind them is not taken. */
 const MOST_CELLS = 21
-/** In these trees nobody may write a note: it is known once they are read. */
+/** The number is written by nobody. In these trees nobody may write a note: it is known once they are read. */
 const isLocked = (tree: number | null, column: number): boolean =>
-  column === NOTE && tree !== null && tree % 3 === 1
+  column === 0 || (column === NOTE && tree !== null && tree % 3 === 1)
 const writable = (tree: number): readonly string[] =>
   isLocked(tree, NOTE) ? ['last', 'guard'] : ['note', 'last', 'guard']
 
@@ -143,10 +143,21 @@ interface Place {
   readonly run: number
   /** The tree there, once it is known. */
   readonly tree: number | null
-  /** Before that: so many rows from this one. */
-  readonly from: { readonly tree: number; readonly by: number } | null
-  /** Or this place of the list it was chosen in, in every state of that. */
-  readonly at: { readonly orders: readonly number[][]; readonly row: number }
+  /**
+   * Before that: so many rows from this one, the nearest they saw; `other` stood on the far side of it. Null: none
+   * was on screen.
+   */
+  readonly from: {
+    readonly tree: number
+    readonly by: number
+    readonly other: number | null
+  } | null
+  /** Or this place of the list it was chosen in, as that was numbered in one of its first `known` states. */
+  readonly at: {
+    readonly orders: readonly number[][]
+    readonly row: number
+    readonly known: number
+  }
 }
 
 interface Waiting {
@@ -158,7 +169,7 @@ interface Waiting {
 const FIRST: Waiting = { rows: 0, cells: 0, ways: [] }
 
 function dice(seed: number): (sides: number) => number {
-  let state = seed * 7919 + 17
+  let state = seed * Number(process.env['WRITING_DICE'] ?? 7919) + 17
   return (sides) => {
     state = (state * 48_271) % 2_147_483_647
     return state % sides
@@ -244,15 +255,18 @@ class Person {
   #treesOf({ tree, from, at }: Place): readonly number[] {
     if (tree !== null) return [tree]
     if (from === null) return this.#standAt(at)
+    // Wherever it has gone by itself, what stands beside it there is not what they have chosen.
+    const { by, other } = from
     return this.#everyOrder
       .map((order) => [order, order.indexOf(from.tree)] as const)
-      .flatMap(([order, row]) => (row < 0 ? [] : (order[row + from.by] ?? [])))
+      .filter(([order, row]) => other === null || order[row - Math.sign(by)] === other)
+      .flatMap(([order, row]) => (row < 0 ? [] : (order[row + by] ?? [])))
   }
   /** What was added above by then may have moved the rows on that are read, or not: those before them stay. */
-  #standAt({ orders, row }: Place['at']): readonly number[] {
+  #standAt({ orders, row, known }: Place['at']): readonly number[] {
     const added = orders.map((order) => this.#added.get(order) ?? 0)
     return orders.flatMap((order, i) =>
-      added.slice(0, i + 1).map((before) => order[row + (added[i] ?? 0) - before] ?? -1),
+      added.slice(0, known).map((before) => order[row + (added[i] ?? 0) - before] ?? -1),
     )
   }
   /** The one so many rows on. */
@@ -260,13 +274,41 @@ class Person {
     const { row, tree, from, at } = place
     return {
       ...{ ...place, row: row + by, tree: null, column: place.run },
-      from: tree !== null ? { tree, by } : from === null ? null : { ...from, by: from.by + by },
+      from:
+        tree !== null
+          ? { tree, by, other: this.#otherOf(tree, row, by) }
+          : from === null || from.by + by === 0
+            ? null
+            : { ...from, by: from.by + by },
       at: { ...at, row: at.row + by },
     }
   }
   #placeAt(row: number, column: number): Place {
-    const at = { orders: this.#orders, row }
-    return { row, column, run: column, tree: this.#treeIn(row), from: null, at }
+    const at = { orders: this.#orders, row, known: this.#orders.length }
+    const tree = this.#treeIn(row)
+    return { row, column, run: column, tree, from: tree === null ? this.#nearest(row) : null, at }
+  }
+  /** On the far side of it; null also where others have put one between them, which the table does not show. */
+  #otherOf(tree: number, row: number, by: number): number | null {
+    const way = Math.sign(by)
+    const other = this.#treeIn(row - way)
+    const isBeside = this.#everyOrder.some((order) => {
+      const at = order.indexOf(tree)
+      return at >= 0 && order[at - way] === other
+    })
+    return isBeside ? other : null
+  }
+  /** Of a row that is on its way: the nearest one that is there. */
+  #nearest(row: number): Place['from'] {
+    const drawn = all('.grid-body > [data-row]').map((one) => this.#rowOf(one))
+    // The one they stood in is drawn alone, where it was in a list of before.
+    const isRead = (one: number): boolean => this.#treeIn(one) !== null
+    const read = drawn.filter((one) => isRead(one) && (isRead(one - 1) || isRead(one + 1)))
+    const near = read.toSorted((a, b) => Math.abs(a - row) - Math.abs(b - row))[0]
+    const tree = near === undefined ? null : this.#treeIn(near)
+    if (near === undefined || tree === null) return null
+    const by = row - near
+    return { tree, by, other: this.#otherOf(tree, near, by) }
   }
   /** What was typed for the cell they are in, or behind it, is said to be nowhere. */
   #isLetGo(): boolean {
@@ -304,7 +346,9 @@ class Person {
     const row = this.#rowOf(cell) + (this.#waits?.rows ?? 0)
     const drawn = this.#waits === null ? cell.getAttribute('data-column') : null
     const tree = this.#waits === null ? this.#treeIn(row) : null
-    if (tree !== null && !this.#treesOf(place).includes(tree))
+    // With no row near it is what comes there: what they typed before is in none (#check).
+    const isAnyone = place.tree === null && place.from === null
+    if (tree !== null && !isAnyone && !this.#treesOf(place).includes(tree))
       this.#fail(`in tree ${String(tree)}, and has chosen ${this.#treesOf(place).join()}`)
     const column = Number(drawn ?? place.column)
     this.#place = { ...place, row, column, tree: tree ?? place.tree }
@@ -581,7 +625,9 @@ class Person {
     this.#waits = null
     this.#before = this.#said()
     const cell = this.#cell()
-    if (cell === null && !isHeld && slide < 2) this.#fail('the press has led nowhere')
+    // Pressed once more with a finger it is to be opened: not where nothing is known of the row.
+    const isFar = by === 'touch' && this.#said().includes('daha hazır değil')
+    if (cell === null && !isHeld && slide < 2 && !isFar) this.#fail('the press has led nowhere')
     if (cell !== null && slide > 1) this.#fail('they are in a cell, and have chosen none')
     this.#place = cell === null ? null : place
     this.#look()
@@ -714,7 +760,7 @@ class Person {
   async #happens(): Promise<void> {
     const wasOpen = box() !== null
     if (this.#roll(3) === 0) await this.#names.answer()
-    await this.#one(this.#roll(11))
+    await this.#one(this.#roll(12))
     await settle()
     if (wasOpen && box() === null && this.#cell() !== null)
       this.#fail('the box was closed under them, and they are still in the cell')
@@ -739,7 +785,8 @@ class Person {
     else if (what === 8) {
       this.#above()
       this.#again()
-    } else this.#list()
+    } else if (what === 11) this.#carry()
+    else this.#list()
   }
   /** At the server; the table is not told. */
   #above(): void {
@@ -748,6 +795,18 @@ class Person {
     this.#note(`${String(more.length)} trees above ${isLess ? 'go' : 'come'}`)
     if (isLess) this.#change([...this.#order.slice(more.length), ...more], -more.length)
     else this.#change([...more, ...this.#order].slice(0, TOTAL), more.length)
+  }
+  /** By what somebody else has written into it the tree they count from stands elsewhere in the order, or theirs does. */
+  #carry(): void {
+    const { tree = null, from = null } = this.#place ?? {}
+    const order = [...this.#order]
+    const row = order.indexOf(tree ?? from?.tree ?? -1)
+    if (row < 0) return
+    const by = (1 + this.#roll(90)) * (this.#roll(2) === 0 ? 1 : -1)
+    const to = Math.min(TOTAL - 1, Math.max(0, row + by))
+    this.#note(`tree ${String(order[row])} goes from ${String(row)} to ${String(to)}`)
+    order.splice(to, 0, ...order.splice(row, 1))
+    this.#change(order)
   }
   /** The record goes; it may come back a page further on. */
   #replace(): void {
@@ -793,8 +852,9 @@ class Person {
   }
   async step(): Promise<void> {
     if (this.#rollUndo(8) === 0) await this.#undo()
-    const what = this.#roll(32)
-    if (what > 29) await this.#overTheEdge()
+    const what = this.#roll(34)
+    if (what > 32) await this.#fromUnder()
+    else if (what > 29) await this.#overTheEdge()
     else if (what > 27) await this.#history()
     else if (what === 20) await this.#go()
     else if (what === 21) await this.#goElsewhere()
@@ -837,16 +897,45 @@ class Person {
     // Another page may have been on its way before.
     if (this.#treeIn(row) === null || this.#treeIn(beside) !== null) return
     await this.#press(row, column, 'mouse', true)
-    if (this.#roll(3) === 0) await this.#type(true, isUp ? 4 : 9)
-    else {
+    const how = this.#roll(4)
+    if (how === 0) await this.#type(true, isUp ? 4 : 9)
+    else if (how === 1) {
+      // With the hand: that one, or one some rows on.
+      const to = beside + (isUp ? -1 : 1) * this.#roll(4)
+      this.#note(`mouse on loading row ${String(to)}`)
+      await this.#press(to, column, 'mouse', true)
+    } else {
       this.#note(isUp ? 'ArrowUp' : 'ArrowDown')
       if (this.#place !== null) this.#place = this.#beside(this.#place, isUp ? -1 : 1)
       this.#key(isUp ? 'ArrowUp' : 'ArrowDown')
       this.#look()
     }
     if (this.#roll(4) > 0) this.#above()
+    if (this.#roll(3) === 0) this.#carry()
     if (this.#roll(4) === 0) this.#again()
     this.#look()
+    await this.#type(true)
+    await this.#woods.answerRows()
+    this.#look()
+    await this.#type(true)
+  }
+  /** From the new row under the list up into its last one, which is on its way. */
+  async #fromUnder(): Promise<void> {
+    if (sheet() !== null || document.querySelector('.write-problems') === null) return
+    this.#list()
+    await this.#woods.answerOne()
+    this.#look()
+    scrollBy({ top: parseFloat(query('.grid-body').style.height) })
+    const cell = all(`.grid-row.is-new [data-column="${String(LAST)}"]`)[0]
+    if (cell === undefined) return
+    this.#note('the new row, and up from it')
+    this.#waits = null
+    click(cell)
+    this.#place = null
+    this.#key('ArrowUp')
+    this.#chose()
+    this.#look()
+    if (this.#roll(4) > 0) this.#above()
     await this.#type(true)
     await this.#woods.answerRows()
     this.#look()
@@ -909,7 +998,11 @@ class Person {
   }
 }
 
-const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1)
+/** More of them, from another one on and with other dice: WRITING_SEEDS=90 WRITING_FROM=400 WRITING_DICE=611953. */
+const SEEDS = Array.from(
+  { length: Number(process.env['WRITING_SEEDS'] ?? 24) },
+  (_, i) => Number(process.env['WRITING_FROM'] ?? 1) + i,
+)
 const STEPS = 25
 const NEW = 'only here'
 

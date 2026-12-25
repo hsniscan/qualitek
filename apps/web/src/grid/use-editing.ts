@@ -24,6 +24,7 @@ import {
   type EditMode,
   type EditStart,
   type GridWrites,
+  type Lost,
   type Hint,
   typedInto,
   type TypedEarly,
@@ -100,10 +101,10 @@ export function useEditing(options: EditingOptions): Editing {
   const waiting = isWaiting ? edit : null
 
   const waits = waiting === null ? null : typedInto(columns, cells.path, waiting)
-  const tellLost = (typing: Typing, path: string | null, isClosed = false): void => {
+  const tellLost = (typing: Typing, path: string | null, why: Lost['why'] = 'early'): void => {
     if (!isTyped(typing)) return
     const typed = hasLetters(typing) ? typedInto(columns, path, typing) : null
-    onEarly?.(typed === null ? 'not_ready' : { ...typed, isClosed })
+    onEarly?.(typed === null ? 'not_ready' : { ...typed, why })
   }
 
   // The box may be drawn anew without an end of it: only here is it known that the edit is over. What was in it
@@ -122,7 +123,10 @@ export function useEditing(options: EditingOptions): Editing {
   const isLost = edit !== null && start === null && waiting === null
   useLayoutEffect(() => {
     if (!isLost) return
-    if (opened.current !== edit) tellLost(edit, cells.path, isReady)
+    if (opened.current !== edit) {
+      tellLost(edit, cells.path, isReady ? 'closed' : (cells.why ?? 'early'))
+      if (!isTyped(edit)) onEarly?.('not_ready')
+    }
     leave(edit)
   })
 
@@ -175,12 +179,12 @@ export function useEditing(options: EditingOptions): Editing {
     const sheet = edit?.isSheet === true ? ({ isSheet: true } as const) : {}
     const next = isTaken ? ({ ...typing, mode: 'type', run, ...sheet } as const) : null
     goTo(row, path, false, next, true, isRecord)
-    if (!isTaken) letGo(typing, path, !isOpen)
+    if (!isTaken) letGo(typing, path, isOpen ? 'early' : 'closed')
   }
   /** There is no cell for what was typed after this one. */
-  const letGo = (typing: Typing, path: string, isClosed = false): void => {
+  const letGo = (typing: Typing, path: string, why: Lost['why'] = 'early'): void => {
     if (!isTyped(typing) && typing.isEnd !== true) return
-    tellLost(typing, path, isClosed)
+    tellLost(typing, path, why)
     leave()
   }
   const stay = (typing: Typing): void => {

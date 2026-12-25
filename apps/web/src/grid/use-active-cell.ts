@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { HEADING, type Cell } from './keys.ts'
 import type { GridLayout } from './layout.ts'
+import { pageOf } from './pages.ts'
 import { rowName } from './row-name.ts'
 import type { ListSeen, RowsSeen } from './row-store.ts'
 import type { GridColumn, GridRow } from './types.ts'
@@ -8,6 +9,13 @@ import type { EditStart } from './writing.ts'
 
 // The cell the person stands on. It belongs to a record, not to a place: rows come in between and
 // change places, and what is typed must never land in another record (decision 0021, section 1).
+//
+// A row that is still on its way has no record yet. However they came to it, one rule holds: it is so many rows from
+// the page that is read beside its own, its anchor. When it comes, the server must have shown it together with the
+// rows at the edge of that page, as they stood (row-store.ts, steady-pages.ts): then it is the one they have chosen,
+// and only then does it take what they have typed. Otherwise they are on no cell, and are told. With no such page
+// there is nothing to know it by, and it takes no letter at all until it is there.
+//
 // Whoever has lost their cell stands in none until they choose one: nothing that arrives later puts
 // them back, for by then they may have typed on (decision 0024, section 1).
 
@@ -20,12 +28,8 @@ interface Held {
   readonly record: GridRow | null
   /** The reading of the list in which it was chosen: a row on its way is a place in that one alone. */
   readonly list: number
-  /**
-   * So many rows from a record, and not read yet, or the page of that one was let go of: others may have come in
-   * above it since. Which row it is will be known once both are read; until then it is on its way. Never of a row
-   * under the list.
-   */
-  readonly from: { readonly record: string; readonly by: number } | null
+  /** Of a row on its way: the page it is counted from. Null: none, and nothing is taken for it. */
+  readonly anchor: number | null
   readonly column: string
   /** Goes up with every move somebody makes, not when the list changes under it. */
   readonly move: number
@@ -33,6 +37,7 @@ interface Held {
   readonly first: boolean
   /** It is open, or is to be once its row has arrived. */
   readonly edit: EditStart | null
+  readonly why: ActiveCells['why']
 }
 
 export interface ActiveCell extends Cell {
@@ -41,8 +46,6 @@ export interface ActiveCell extends Cell {
   readonly move: number
   readonly first: boolean
   readonly edit: EditStart | null
-  /** It is on its way, and is known once the row here has been read as well. */
-  readonly countedFrom: number | null
   /** The column somebody went to: of several that are drawn as one, that one. */
   readonly path: string
 }
@@ -51,11 +54,13 @@ export interface ActiveCells {
   readonly active: ActiveCell | null
   /** They stand on no cell any more: where they did. */
   readonly gone: Cell | null
+  /** Why a row on its way has taken nothing of what was typed for it. */
+  readonly why: 'far' | 'moved' | null
   /** Also of a cell that they have just lost. */
   readonly edit: EditStart | null
   /** The column they stand in, or stood in. */
   readonly path: string | null
-  /** With `edit` the cell is opened there. `isBeside`: they count from the row they stand in. */
+  /** With `edit` the cell is opened there. `isBeside`: it is so many rows from the one they stand in. */
   readonly goTo: (
     row: number,
     column: string,
@@ -87,45 +92,34 @@ export function columnPlace(
 const isPastEnd = (row: number, { stale, counted, total }: ListSeen): boolean =>
   !stale && counted !== null && row >= total
 
-/** Where their row stands now; null: it is no longer there. */
-function rowNow({ row, record, list, from }: Held, all: RowsSeen): number | null {
+/** Where their row stands now; null: it is no longer there, or nobody can say which it is. */
+function rowNow({ row, record, list, anchor }: Held, all: RowsSeen): number | null {
   if (row === HEADING) return row
   // It is there or it is not, and never on its way.
   if (record?.isNew !== undefined) return all.placeOf(rowName(record))
   // What was chosen in the list is not found under it: nobody has chosen a new row by that.
   const seen = all.inList
-  if (from !== null) {
-    const place = seen.placeOf(from.record)
-    // Somebody else stands where it stood: it has left. In another list, or read anew, nobody knows what comes
-    // after it.
-    const isGone =
-      seen.stale ||
-      list !== seen.list ||
-      (place === null && seen.rowAt(row - from.by) !== undefined)
-    const to = place === null ? row : place + from.by
-    return isGone || to < 0 || isPastEnd(to, seen) ? null : to
+  const isRead = seen.rowAt(row) !== undefined
+  if (record === null) {
+    const isOther = isRead && anchor !== null && !seen.isAnchored(row, anchor)
+    return list !== seen.list || isPastEnd(row, seen) || isOther ? null : row
   }
-  const place = record === null ? null : seen.placeOf(record.id)
+  const place = seen.placeOf(record.id)
   if (place !== null) return place
-  if (record === null && list !== seen.list) return null
   // Its page was let go: it is where it was. Somebody else in that place, or an end before it, means that it
   // has left.
-  return isPastEnd(row, seen) || (record !== null && seen.rowAt(row) !== undefined) ? null : row
+  return isPastEnd(row, seen) || isRead ? null : row
 }
 
 /** What there is to remember by now: that they have lost it, or which record it is and where. */
 function heldNow(held: Held, seen: RowsSeen): Held {
-  if (!held.isOn) return held
+  if (!held.isOn || held.row === HEADING) return held
   const row = rowNow(held, seen)
-  if (row === null) return { ...held, isOn: false }
-  if (row === HEADING) return held
-  const { from } = held
-  if (from !== null) {
-    const isRead = seen.inList.placeOf(from.record) !== null
-    const record = isRead ? seen.inList.rowAt(row) : undefined
-    if (record !== undefined) return { ...held, row, record, list: seen.list, from: null }
-    return row === held.row ? held : { ...held, row }
-  }
+  const isComing = held.record === null
+  // Something was typed for a row that nothing is known of.
+  const isFar = isComing && held.anchor === null && held.edit !== null
+  if (row === null || isFar)
+    return { ...held, isOn: false, why: !isComing ? null : row === null ? 'moved' : 'far' }
   // The row somebody moved to may have arrived just now: from then on it is that record. It stays known once its
   // page is let go of.
   const isNew = held.record?.isNew !== undefined
@@ -133,10 +127,28 @@ function heldNow(held: Held, seen: RowsSeen): Held {
   return row === held.row && record === held.record ? held : { ...held, row, record }
 }
 
-const placeIn = (seen: RowsSeen, row: number): Pick<Held, 'record' | 'list' | 'from'> => ({
-  record: (row === HEADING ? undefined : seen.rowAt(row)) ?? null,
-  ...{ list: seen.list, from: null },
-})
+type Chosen = Pick<Held, 'record' | 'list' | 'anchor' | 'isOn' | 'why'>
+
+/** A row by its place in the table. `from`: it is so many rows from that one. */
+function placeIn(seen: RowsSeen, row: number, from?: number): Chosen {
+  const record = (row === HEADING ? undefined : seen.rowAt(row)) ?? null
+  const anchor = record === null && row !== HEADING ? seen.anchorOf(row, from) : null
+  return { record, list: seen.list, anchor, isOn: true, why: null }
+}
+
+/** A row by the one they stand in: only where that stands where the table has it, in one list with the other. */
+function besideIn(seen: RowsSeen, row: number, last: Held): Chosen {
+  if (last.record?.isNew !== undefined) return placeIn(seen, row)
+  const there = placeIn(seen, row, last.row)
+  if (last.record === null) {
+    const isOnward = last.list === seen.list && pageOf(last.row) === pageOf(row)
+    return there.record === null && isOnward ? { ...there, anchor: last.anchor } : there
+  }
+  const isThere = seen.placeOf(last.record.id) === last.row
+  if (there.record === null) return isThere ? there : { ...there, anchor: null }
+  // What stands there is not beside theirs: it takes nothing of what they type for that.
+  return isThere && seen.isOneWith(last.row, row) ? there : { ...there, isOn: false, why: 'moved' }
+}
 
 export function useActiveCell(
   layout: GridLayout,
@@ -150,33 +162,25 @@ export function useActiveCell(
 
   const found = useMemo((): Pick<ActiveCells, 'active' | 'gone'> => {
     if (now === null) return { active: null, gone: null }
-    const { row, move, first, edit, from, column: path } = now
-    const countedFrom = from === null ? null : row - from.by
+    const { row, move, first, edit, column: path } = now
     const column = columnPlace(layout, all, path)
     if (!now.isOn) return { active: null, gone: { row, column } }
     const record = now.record ?? undefined
-    return { active: { row, column, record, move, first, edit, path, countedFrom }, gone: null }
+    return { active: { row, column, record, move, first, edit, path }, gone: null }
   }, [now, layout, all])
 
   const goTo: ActiveCells['goTo'] = useCallback(
     (row, column, first, edit = null, isBeside = false, isRecord) => {
       setHeld((last) => {
-        const own = { isOn: true, row, column, move: (last?.move ?? 0) + 1, first, edit }
-        if (isRecord !== undefined) return { ...own, record: isRecord, list: seen.list, from: null }
+        const own = { isOn: true, row, column, move: (last?.move ?? 0) + 1, first, edit, why: null }
+        if (isRecord !== undefined)
+          return { ...own, record: isRecord, list: seen.list, anchor: null }
         if (last?.isOn !== true || row === HEADING || last.row === HEADING)
           return { ...own, ...placeIn(seen, row) }
         // Along its own row it stays what it is, also when its page was let go of long ago.
-        const { record, list, from } = last
-        if (row === last.row && from !== null) return { ...own, record, list, from }
-        if (row === last.row) return { ...own, record: seen.rowAt(row) ?? record, list, from }
-        const [id, by] = from === null ? [record?.id, 0] : [from.record, from.by]
-        const isUnder = record?.isNew !== undefined
-        const isStarted = id !== undefined && seen.inList.placeOf(id) !== null
-        // A row that is there is the one they see beside theirs; of the list before nobody knows what comes after.
-        const isKnown = isUnder || (isStarted && (seen.stale || seen.rowAt(row) !== undefined))
-        if (!isBeside || id === undefined || isKnown) return { ...own, ...placeIn(seen, row) }
-        const beside = { record: id, by: by + row - last.row }
-        return { ...own, record: null, list: seen.list, from: beside }
+        const { record, list, anchor } = last
+        if (row === last.row) return { ...own, record: seen.rowAt(row) ?? record, list, anchor }
+        return { ...own, ...(isBeside ? besideIn(seen, row, last) : placeIn(seen, row)) }
       })
     },
     [seen],
@@ -194,5 +198,6 @@ export function useActiveCell(
       return last.edit === edit ? last : { ...last, edit }
     })
   }, [])
-  return { ...found, edit: held?.edit ?? null, path: held?.column ?? null, goTo, leave, setEdit }
+  const [edit, path, why] = [now?.edit ?? null, now?.column ?? null, now?.why ?? null]
+  return { ...found, edit, path, why, goTo, leave, setEdit }
 }

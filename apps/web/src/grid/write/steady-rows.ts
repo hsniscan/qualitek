@@ -12,6 +12,23 @@ export const MOST_ROWS = 200
 const NOT_THERE = -1
 
 /**
+ * So many rows at the edge of a page are looked at where another is put beside it. One alone may have moved with the
+ * rest, or have gone to another place in the list by itself: then what stands beside it there has never stood here.
+ */
+export const EDGE_ROWS = 2
+
+/** Whether these stand in the answer one right after the other; of others only what is passed over is between them. */
+export function standTogether(
+  rows: readonly Row[],
+  ids: readonly string[],
+  isPassed: (id: string) => boolean,
+): boolean {
+  const there = rows.flatMap(({ id }) => (ids.includes(id) || !isPassed(id) ? [id] : []))
+  const from = there.indexOf(ids[0] ?? '')
+  return from !== NOT_THERE && ids.every((id, at) => there[from + at] === id)
+}
+
+/**
  * Where the rows of the table end in an answer: behind the last of those that stand together. Others may have put a
  * row in between them, and taken one of them far away, which stands alone there.
  */

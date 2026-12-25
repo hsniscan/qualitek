@@ -187,7 +187,7 @@ function useLoose(
   // A table that is drawn anew says what was let go of with the one before.
   useLayoutEffect(() => {
     const typed = looseRef?.current ?? null
-    if (typed !== null) say({ ...typed, isClosed: false })
+    if (typed !== null) say({ ...typed, why: 'early' })
   }, [looseRef, say])
 
   const { edit = null, path = null, record } = now?.active ?? {}
@@ -207,13 +207,20 @@ const SAID = {
   not_found: 'grid_not_found',
 } as const
 
+const LOST = {
+  early: 'grid_typed_lost',
+  closed: 'grid_typed_closed',
+  far: 'grid_typed_far',
+  moved: 'grid_typed_moved',
+} as const
+
 /** What was typed and is in no cell, and why. */
 export function lostText(
   { t, locale }: Pick<CellContext, 't' | 'locale'>,
-  { text, column, isClosed }: Lost,
+  { text, column, why }: Lost,
 ): string {
   const name = labelText(column.name, locale, column.path)
-  return t(isClosed ? 'grid_typed_closed' : 'grid_typed_lost', { text, column: name })
+  return t(LOST[why], { text, column: name })
 }
 
 /** Stays until they choose another cell: whoever types on does not look down here. */

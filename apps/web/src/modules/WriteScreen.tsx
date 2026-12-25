@@ -106,7 +106,7 @@ export function WriteScreen(props: WriteScreenProps): ReactElement {
           onConfirm={onLeave}
           onCancel={onStay}
         >
-          <p>{lostText({ t, locale }, { ...leaving.loose, isClosed: false })}</p>
+          <p>{lostText({ t, locale }, { ...leaving.loose, why: 'early' })}</p>
           <p>{t('table_leaving_text')}</p>
         </ConfirmDialog>
       )}

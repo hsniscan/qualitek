@@ -56,6 +56,10 @@ export const filtersTr = {
   grid_read_at: 'Okunma: {time}',
   grid_moved: 'Liste değişti',
   grid_typed_lost: '{column} sütununa yazdığınız “{text}” kaydedilmedi: hücre daha açılmamıştı.',
+  grid_typed_far:
+    '{column} sütununa yazdığınız “{text}” alınmadı: bu satır daha gelmedi. Satır gelince hücreyi yeniden seçin.',
+  grid_typed_moved:
+    '{column} sütununa yazdığınız “{text}” kaydedilmedi: satır gelmeden liste değişti. Hücreyi yeniden seçin.',
   grid_typed_closed: '{column} sütununa yazdığınız “{text}” kaydedilmedi: bu hücreye yazamazsınız.',
   grid_typed_full:
     'Sıradaki satırlar daha gelmedi. Bundan sonra yazdıklarınız alınmıyor; satırlar gelince yeniden bir hücre seçin.',
@@ -130,6 +134,10 @@ export const filtersEn: Readonly<Record<keyof typeof filtersTr, string>> = {
   grid_read_at: 'Read at {time}',
   grid_moved: 'The list has changed',
   grid_typed_lost: '“{text}”, typed for {column}, was not saved: the cell was not open yet.',
+  grid_typed_far:
+    '“{text}”, typed for {column}, was not taken: this row has not come yet. Choose the cell again when it is there.',
+  grid_typed_moved:
+    '“{text}”, typed for {column}, was not saved: the list has changed before the row came. Choose the cell again.',
   grid_typed_closed: '“{text}”, typed for {column}, was not saved: you may not write in this cell.',
   grid_typed_full:
     'The next rows are still on their way. What you type from here on is not taken; choose a cell again when they are there.',

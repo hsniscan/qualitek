@@ -39,13 +39,17 @@ const at = (row: number, name: string): HTMLElement => cellAt(row, placeOf(name)
 const keys = (...pressed: readonly string[]): void => {
   for (const key of pressed) {
     const element = box()
-    if (element !== null && document.activeElement === element && key.length === 1)
-      typeInto(element.value + key)
-    else press(key)
+    if (element !== null && document.activeElement === element && key.length === 1) {
+      const { selectionStart: from, selectionEnd: to, value } = element
+      typeInto(value.slice(0, from ?? 0) + key + value.slice(to ?? 0))
+    } else press(key)
   }
 }
 const changes = ({ sent }: Woods): readonly unknown[] =>
   sent.map((one) => [one.record, one.changes])
+/** In the list of what was not saved. */
+const listed = ({ writes }: Woods): readonly string[] =>
+  writes.seen().problems.flatMap(({ cells }) => cells.map(({ text: typed }) => typed))
 const lost = (): readonly string[] => all('.grid-lost').map((one) => one.textContent)
 const select = (element: Element): void => window.getSelection()?.selectAllChildren(element)
 const activeCells = (): number => all('[role="gridcell"][tabindex="0"]').length
@@ -377,28 +381,29 @@ describe('Enter in a row that is far from what is on screen', () => {
     keys('5', 'Enter')
     await settle()
     expect(changes(woods)).toEqual([['tree-2', { height: 91 }]])
-    expect(lost().join()).toContain('“88” kaydedilmedi')
+    expect(listed(woods)).toEqual(['88'])
     expect(lost().join()).toContain(NO_CELL)
   })
 
-  it('also where the row that has its number is on the page after: not into that one, nor by its rights', async () => {
+  it.each([
+    ['is another one by now: it goes into none', 3],
+    ['is that one still', 0],
+  ])('also where the row that has its number is on the page after, and %s', async (_name, gone) => {
     const woods = await openWoods({ writable: (n) => (n === 103 ? ['note'] : ['height', 'note']) })
     const height = parseFloat(query('.grid-scroller').style.getPropertyValue('--grid-row'))
     scrollBy({ top: 95 * height })
     pressAt(at(99, 'Boy'))
     scrollBy({ top: 120 * height })
-    woods.removeAbove(3)
+    woods.removeAbove(gone)
     await woods.renew()
-    expect(rowAt(120)?.textContent).toContain('A123')
-    keys('9', '1', 'Enter')
-    keys('ArrowRight', 'ArrowLeft', '8', '8', 'Enter')
+    expect(rowAt(120)?.textContent).toContain(`A${String(120 + gone)}`)
+    keys('9', '1', 'Enter', '8', '8', 'Enter')
     await woods.answerRows()
     press('Escape')
     await settle()
-    expect(changes(woods)).toEqual([
-      ['tree-99', { height: 91 }],
-      ['tree-100', { height: 88 }],
-    ])
+    const own = [['tree-99', { height: 91 }]]
+    expect(changes(woods)).toEqual(gone > 0 ? own : [...own, ['tree-100', { height: 88 }]])
+    expect(lost()).toEqual(gone > 0 ? [expect.stringContaining(NO_CELL)] : [])
   })
 
   it('and to none in another list: there something else comes after it', async () => {
@@ -408,15 +413,16 @@ describe('Enter in a row that is far from what is on screen', () => {
     keys('Enter')
     await settle()
     expect(changes(woods)).toEqual([['tree-2', { height: 91 }]])
-    expect(lost().join()).toContain('“88” kaydedilmedi')
+    expect(listed(woods)).toEqual(['88'])
   })
 
-  it('and to the first row of the list by its own key', async () => {
+  it('and to the first row that was read by its own key: it stays that one', async () => {
     const woods = await away(three)
     press('Home', { ctrlKey: true })
     await woods.answerRows()
-    expect(rowAt(0)?.querySelector('[tabindex="0"]')?.closest('[data-row]')?.textContent).toContain(
-      'A2003',
-    )
+    expect([standsAt(), rowAt(3)?.textContent]).toEqual([
+      'A0 · Koru',
+      expect.stringContaining('A0'),
+    ])
   })
 })

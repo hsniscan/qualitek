@@ -37,7 +37,7 @@ describe('the table', () => {
     const { rows } = await openGrid()
     expect(all('.grid-row .grid-frozen')[0]?.textContent).toBe('Koru 0S1A0')
     expect(cellAt(3, 2).textContent).toBe('A3')
-    expect(rows.asked).toEqual([0, 99])
+    expect(rows.asked).toEqual([0, 98])
     expect(text('.grid-count')).toBe('1.000 kayıt')
   })
 
@@ -58,7 +58,7 @@ describe('the table', () => {
     expect(rowAt(505)?.textContent).toBe('Satır yükleniyor')
     await answer(rows)
     expect(cellAt(505, 2).textContent).toBe('A505')
-    expect(rows.asked).toEqual([0, 99, 500, 599])
+    expect(rows.asked).toEqual([0, 98, 500, 598])
   })
 
   it('says that there are no rows only when it knows', async () => {

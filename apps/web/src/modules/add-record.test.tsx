@@ -306,12 +306,10 @@ describe('the rows a new one can meet', () => {
       tariff(n + 1, { width_min: n === 430 ? 1 : 900, width_max: n === 430 ? 2 : 901 }),
     )
     const { routes } = server(all)
-    const own = routes[ROWS]
     const api = await open({
       ...routes,
       [ROWS]: (body) => {
         const { offset, limit } = body as { readonly offset: number; readonly limit: number }
-        if (limit !== 200) return (own ?? fail(500, 'internal_error'))(body)
         const rows = all.slice(offset, offset + limit)
         return ok({ rows, hasMore: offset + limit < all.length, stamp: 'first' })(body)
       },

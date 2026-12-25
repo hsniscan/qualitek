@@ -93,8 +93,11 @@ export function typedInto(
 }
 /** It waited for its cell, and was let go of. */
 export interface Lost extends TypedEarly {
-  /** The cell is there, and this person may not write in it. */
-  readonly isClosed: boolean
+  /**
+   * `closed`: the cell is there, and this person may not write in it. `far`: no row near it was read, and nobody could
+   * say which one it is. `moved`: others have changed the list before it came. `early`: they went on before it was open.
+   */
+  readonly why: 'early' | 'closed' | 'far' | 'moved'
 }
 
 /**

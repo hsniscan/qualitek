@@ -16,6 +16,8 @@ export interface Press {
   /** Null for a heading, and for a row that is still on its way: that one is a place in this list. */
   readonly record: string | null
   readonly list: number
+  /** Of such a row: what it is counted from (row-store.ts); null: nothing. */
+  readonly anchor: number | null
   readonly x: number
   readonly y: number
 }

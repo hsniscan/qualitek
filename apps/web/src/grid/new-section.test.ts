@@ -7,7 +7,8 @@ import type { GridRow } from './types.ts'
 
 const inList = (total: number): ListSeen => ({
   ...{ list: 1, total, counted: total, stale: false, failed: false, old: false, readAt: 1 },
-  ...{ isMoved: false, since: 0 },
+  ...{ isMoved: false, since: 0, anchorOf: () => null, isAnchored: () => false },
+  isOneWith: () => true,
   rowAt: (row) => (row < total ? tree(row) : undefined),
   placeOf: (id) => {
     const n = Number(id.slice('tree-'.length))
