@@ -1,9 +1,10 @@
 import { letterOf, type Pressed } from './keys.ts'
 import type { Way } from './write/steps.ts'
 
-// What is typed before its cell can be opened: its row, or what writing takes, may still be on the way
-// (decision 0024, section 1). They are kept in their order, also those that lead on to the next cell, and done
-// over again once the cell is there: all of them or, after a key that cannot be, none. Plain data and functions.
+// What is typed before its cell can be opened, while what writing takes is still on its way (decision 0024,
+// section 1). The keys are kept in their order, also those that lead on to the next cell, and done over again once
+// that is there: all of them or, after a key that cannot be, none. Every row they are for has been read when they are
+// pressed, and they are for that record, wherever it stands by then. Plain data and functions.
 
 /** Where an open cell is left to. `next` and `before`: with Tab, to one that can be written. */
 export type EditWay = 'below' | 'above' | 'next' | 'before' | 'up' | 'down' | 'left' | 'right'
@@ -13,11 +14,15 @@ export interface Typing {
   readonly typed: string | null
   /** What followed. */
   readonly onward: { readonly way: EditWay; readonly next: Typing } | null
-  /** Behind the last cell there is room for: nothing is kept for it, and nobody will stand in it. */
+  /** The row (row-name.ts) it is for, where it is not that of the cell before. */
+  readonly record?: string
+  /** Behind the last cell there is room for, or that is read: nothing is kept for it, and nobody will stand in it. */
   readonly isEnd?: true
 }
 export const NOTHING_TYPED: Typing = { typed: null, onward: null }
 const END: Typing = { ...NOTHING_TYPED, isEnd: true }
+const nothingIn = (record: string | undefined): Typing =>
+  record === undefined ? NOTHING_TYPED : { ...NOTHING_TYPED, record }
 
 /** Cells after the first; React does not follow many more of them at once. */
 const MOST_CELLS = 20
@@ -25,7 +30,12 @@ const MOST_CELLS = 20
 const HELD = /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|ScrollLock|Dead|F\d+)$/
 
 export type Stroke =
-  { readonly letter: string } | { readonly way: EditWay } | 'backspace' | 'escape' | 'other'
+  | { readonly letter: string }
+  /** `record`: of the row it leads to; null: that one has not been read. */
+  | { readonly way: EditWay; readonly record?: string | null }
+  | 'backspace'
+  | 'escape'
+  | 'other'
 
 /** Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z; on a Mac with the other key. Null: neither. */
 export function wayOf({ key, shiftKey, ctrlKey, altKey, metaKey }: Pressed): Way | null {
@@ -65,27 +75,36 @@ export function withStroke(
   const { typed, onward } = typing
   if (onward !== null) {
     const next = withStroke(onward.next, stroke, false, cells - 1)
-    return next === null ? null : { typed, onward: { way: onward.way, next } }
+    return next === null ? null : { ...typing, onward: { way: onward.way, next } }
   }
   if (stroke === 'other') return null
   if (stroke === 'backspace') {
     // How long the text is that stands there nobody knows yet.
     if (isChange && (typed === null || typed === '')) return null
-    return { typed: withoutLetter(typed ?? ''), onward }
+    return { ...typing, typed: withoutLetter(typed ?? '') }
   }
-  if ('letter' in stroke) return { typed: `${typed ?? ''}${stroke.letter}`, onward }
-  return { typed, onward: { way: stroke.way, next: cells === 0 ? END : NOTHING_TYPED } }
+  if ('letter' in stroke) return { ...typing, typed: `${typed ?? ''}${stroke.letter}` }
+  const { way, record } = stroke
+  if (cells === 0 || record === null) return { ...typing, onward: { way, next: END } }
+  return { ...typing, onward: { way, next: nothingIn(record) } }
 }
+
+/** The row the last of the cells is in; undefined: the one they began in. */
+export const lastRecord = ({ record, onward }: Typing): string | undefined =>
+  (onward === null ? undefined : lastRecord(onward.next)) ?? record
 
 /** There is room for nothing more. */
 export const isFull = ({ onward, isEnd }: Typing): boolean =>
   onward === null ? isEnd === true : isFull(onward.next)
 
 /** Esc: what was typed into the last of the cells is not wanted. Null: that was the first. */
-export function withoutLast({ typed, onward }: Typing): Typing | null {
+export function withoutLast(typing: Typing): Typing | null {
+  const { onward } = typing
   if (onward === null) return null
   const { way, next } = onward
-  return { typed, onward: { way, next: withoutLast(next) ?? NOTHING_TYPED } }
+  // In that one they never stood; were they back in the one before, what they type now would come behind its text.
+  if (next.isEnd === true) return typing
+  return { ...typing, onward: { way, next: withoutLast(next) ?? nothingIn(next.record) } }
 }
 
 export const isTyped = ({ typed, onward }: Typing): boolean => typed !== null || onward !== null

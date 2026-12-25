@@ -7,7 +7,8 @@ import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
 import { rowName } from './row-name.ts'
 import type { GridColumn } from './types.ts'
-import type { ActiveCells } from './use-active-cell.ts'
+import type { GridRow } from './types.ts'
+import type { ActiveCell, ActiveCells } from './use-active-cell.ts'
 import type { Editing } from './use-editing.ts'
 import type { KeptFocus } from './use-kept-focus.ts'
 import { useGridPress, type GridPress } from './use-grid-press.ts'
@@ -34,6 +35,7 @@ export interface GridInputOptions {
 }
 
 export interface GridInput extends Pick<GridPress, 'onClick' | 'onDoubleClick' | 'onPointerDown'> {
+  readonly onKeyDownCapture: (event: KeyboardEvent) => void
   readonly onKeyDown: (event: KeyboardEvent) => void
   readonly onFocus: (event: FocusEvent) => void
 }
@@ -51,6 +53,10 @@ function startOf({ active, gone }: ActiveCells, first: number, total: number, ke
     return key === 'ArrowDown' ? { ...gone, row: gone.row - 1 } : gone
   return { row: Math.max(first - 1, HEADING), column: 0 }
 }
+
+/** The place of the record they are in already, also when its page was let go of while they looked elsewhere. */
+const standsOn = (active: ActiveCell | null, record: GridRow): number | null =>
+  active?.record !== undefined && rowName(active.record) === rowName(record) ? active.row : null
 
 /** What the mouse and the keys do in the table (decision 0021, section 5). */
 export function useGridInput(options: GridInputOptions): GridInputs {
@@ -71,12 +77,11 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     onEarly?.(null)
     editing.abandon()
   }
-  /** `isBeside`: so many rows from the one they are in, wherever that is by now. */
-  const goToPlace = (row: number, column: number, isFirst = false, isBeside = false): void => {
+  const goToPlace = (row: number, column: number, isFirst = false): void => {
     const path = layout.columns[column]?.parts.at(-1)?.path
     if (path === undefined) return
     letGoBefore()
-    goTo(row, path, isFirst, null, isBeside)
+    goTo(row, path, isFirst)
   }
 
   // Chosen outside the table, and the same choice: a column, or a cell of the list of those that were not saved.
@@ -84,28 +89,29 @@ export function useGridInput(options: GridInputOptions): GridInputs {
   useLayoutEffect(() => {
     if (request === null || request === answered.current) return
     answered.current = request
-    const {
-      path,
-      record,
-      row = record === undefined
+    const { path, record, edit = null, isLater = false } = request
+    // One that has gone by now stands nowhere: they lose it.
+    const row =
+      record === undefined
         ? (active?.row ?? first)
-        : (seen.placeOf(rowName(record)) ?? total),
-      edit = null,
-      isLater = false,
-      isFound = false,
-    } = request
+        : (seen.placeOf(rowName(record)) ?? standsOn(active, record) ?? total)
     writeOpen()
-    if (isFound) editing.abandon()
-    else letGoBefore()
+    letGoBefore()
     hold()
     if (isLater) leave()
-    else goTo(row, path, true, edit, false, record)
+    else goTo(row, path, true, edit, record)
     // The cell has the focus once it is drawn (use-kept-focus.ts).
     lead(gridRef.current)
   })
 
   const press = useGridPress({ ...options, hold, sortBy, goToPlace })
   const { onClick, onDoubleClick, onPointerDown } = press
+  const onKeyDownCapture = (event: KeyboardEvent): void => {
+    if (!editing.refuse(event)) return
+    press.goOn()
+    event.preventDefault()
+    event.stopPropagation()
+  }
   const onKeyDown = (event: KeyboardEvent): void => {
     press.goOn()
     if (event.key.toLowerCase() === 'g' && event.ctrlKey && !event.altKey && !event.shiftKey) {
@@ -142,7 +148,7 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     if (to === null) return
     event.preventDefault()
     // One screen aside and the beginning of the row are places to look at, not only a cell.
-    goToPlace(to.row, to.column, event.altKey || event.key === 'Home', !event.ctrlKey)
+    goToPlace(to.row, to.column, event.altKey || event.key === 'Home')
   }
 
   const onFocus = (event: FocusEvent): void => {
@@ -152,7 +158,7 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     const isBare = event.target === gridRef.current && active === null && gone === null
     if (isBare && isByKeyboard(event.target)) goToPlace(total === 0 ? HEADING : first, 0)
   }
-  const input = { onKeyDown, onClick, onDoubleClick, onPointerDown, onFocus }
+  const input = { onKeyDownCapture, onKeyDown, onClick, onDoubleClick, onPointerDown, onFocus }
   return { input, isPressing: press.isDown }
 }
 

@@ -200,7 +200,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     onCell: (path, record, row) => {
       onShow(path)
       // It has left the list meanwhile: what was written is saved all the same, and they stay where they are.
-      if (row !== null) setRequest({ path, row, ...(record.isNew === undefined ? {} : { record }) })
+      if (row !== null) setRequest({ path, record })
     },
   })
   const onChoose = (path: string): void => {

@@ -427,7 +427,7 @@ describe('signing out', () => {
     expect(heading()).toBe(tr.login_heading)
   })
 
-  it('counts what waits for a row that is still on its way too, and says what it is', async () => {
+  it('a row that is still on its way has taken nothing to be counted', async () => {
     const further = gate()
     const first = {
       ...{ rows: [{ ...lift(), can: { delete: true, assign: true, writable: 0 } }], hasMore: true },
@@ -447,13 +447,11 @@ describe('signing out', () => {
       coming?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 200 }))
     })
     press('7')
-    press('5')
+    expect(page()).toContain('Satır yükleniyor, gelince yazın.')
     await click(button(tr.sign_out))
-    expect(dialog()?.textContent).toContain('2 hücre henüz kaydedilmedi')
-    expect(dialog()?.textContent).toContain('sütununa yazdığınız “75” kaydedilmedi')
+    expect(dialog()?.textContent).toContain('1 hücre henüz kaydedilmedi')
     await answer(cellsTr.wait)
     expect(api.calledWith(LOGOUT)).toHaveLength(0)
-    expect(page()).toContain('“75”')
   })
 
   it('that fails takes nothing away', async () => {

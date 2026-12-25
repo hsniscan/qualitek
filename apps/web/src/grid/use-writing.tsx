@@ -47,7 +47,7 @@ export interface WritingOptions {
 
 export interface WritingAround {
   readonly onHint: (hint: Hint, move: number) => void
-  readonly onEarly: (early: Early | null) => void
+  readonly onEarly: (early: Early | 'ready' | null) => void
   /** Over the lower part of the table. */
   readonly list: ReactElement | null
   /** In the line under the table. */
@@ -65,6 +65,8 @@ interface Aim {
 }
 /** With what is said here itself. */
 type Said = Early | 'not_found'
+/** Said of a cell that could not be written in yet. */
+const TOO_EARLY: ReadonlySet<Said> = new Set<Said>(['not_ready', 'row_coming'])
 const isLost = (said: Said): said is Lost => typeof said === 'object'
 
 /** What stands around the table while somebody writes in it (decision 0024, section 4). */
@@ -81,8 +83,12 @@ export function useWriting(options: WritingOptions): WritingAround {
     setHint({ hint: next, move })
   }, [])
 
-  const say = useCallback((next: Said | null) => {
-    setSaid((last) => (next === null ? [] : [...last.filter((one) => one !== next), next]))
+  const say = useCallback((next: Said | 'ready' | null) => {
+    setSaid((last) => {
+      if (next === null) return []
+      if (next === 'ready') return last.filter((one) => !TOO_EARLY.has(one))
+      return [...last.filter((one) => one !== next), next]
+    })
   }, [])
 
   // Whoever presses anything meanwhile has gone on: what comes late must not take them away from there.
@@ -105,16 +111,13 @@ export function useWriting(options: WritingOptions): WritingAround {
 
   // The row may be on its way: it was looked for by its number.
   const row = aim === null || seen.stale ? null : seen.placeOf(aim.record)
-  if (aim !== null && row !== null) {
+  const record = row === null ? undefined : seen.rowAt(row)
+  if (aim !== null && record !== undefined) {
     const { path } = aim
     setAim(null)
     const sheet = isByFinger() ? ({ isSheet: true } as const) : {}
-    const record = seen.rowAt(row)
     onRequest({
-      path,
-      row,
-      ...(record?.isNew === undefined ? {} : { record }),
-      isFound: true,
+      ...{ path, record },
       edit: { ...NOTHING_TYPED, mode: 'fix', run: path, ...sheet },
     })
   } else if (aim !== null && !seen.stale && seen.readAt !== null && seen.list !== aim.list) {
@@ -127,7 +130,7 @@ export function useWriting(options: WritingOptions): WritingAround {
   const told = (
     <>
       {aim === null ? null : <span role="status">{context.t('grid_going')}</span>}
-      <EarlyText {...{ context, said }} isOpen={active?.edit != null} />
+      <EarlyText {...{ context, said }} />
     </>
   )
   const onEarly: WritingAround['onEarly'] = say
@@ -190,8 +193,8 @@ function useLoose(
     if (typed !== null) say({ ...typed, isClosed: false })
   }, [looseRef, say])
 
-  const { edit = null, path = null, record } = now?.active ?? {}
-  const isWaiting = edit !== null && (record === undefined || writes === undefined)
+  const { edit = null, path = null } = now?.active ?? {}
+  const isWaiting = edit !== null && writes === undefined
   useLayoutEffect(() => {
     if (looseRef === undefined) return
     const waits = isWaiting ? typedInto(columns, path, edit) : null
@@ -201,6 +204,7 @@ function useLoose(
 
 const SAID = {
   not_ready: 'grid_not_ready',
+  row_coming: 'grid_row_coming',
   no_cell: 'grid_no_cell',
   full: 'grid_typed_full',
   no_right: 'grid_read_only',
@@ -220,18 +224,13 @@ export function lostText(
 function EarlyText({
   context,
   said,
-  isOpen,
 }: {
   readonly context: CellContext
   readonly said: readonly Said[]
-  readonly isOpen: boolean
 }): ReactElement | null {
   const texts = [
     ...said.filter(isLost).map((one) => lostText(context, one)),
-    ...said.flatMap((one) =>
-      // It is ready by now.
-      isLost(one) || (one === 'not_ready' && isOpen) ? [] : [context.t(SAID[one])],
-    ),
+    ...said.flatMap((one) => (isLost(one) ? [] : [context.t(SAID[one])])),
   ]
   if (texts.length === 0) return null
   return (

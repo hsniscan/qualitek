@@ -37,7 +37,7 @@ Sunucu tarafı karar 0019'dadır (rota 4 ile 10, sürüm, `requestId`, hata kodl
 
 Gezerken Delete ve Backspace hücreyi boşaltır.
 
-**Ctrl+Z ve Ctrl+Y** (karar 0029): gezerken ve açık ama dokunulmamış kutuda tablodaki son yazmayı geri alır ya da yineler; dokunulmamış kutu, hücrede duran kaydedilmemiş metin silinmeden kapanır. Harf yazılmış kutuda tarayıcının metin geri almasıdır. Satırı yüklenen hücrede bekleyen harf varsa Esc gibidir. Etkin hücre hiçbirinde yer değiştirmez.
+**Ctrl+Z ve Ctrl+Y** (karar 0029): gezerken ve açık ama dokunulmamış kutuda tablodaki son yazmayı geri alır ya da yineler; dokunulmamış kutu, hücrede duran kaydedilmemiş metin silinmeden kapanır. Harf yazılmış kutuda tarayıcının metin geri almasıdır. Yazma parçası gelmemişken bekleyen harf varsa Esc gibidir. Etkin hücre hiçbirinde yer değiştirmez.
 
 - **Tab dizisi.** Tab'larla sağa gidilip Enter'a basılınca imleç, dizinin başladığı sütunda bir alt satıra iner (Excel'in davranışı). Elli satırın aynı dört sütununu doldurmak böylece fare istemez.
 - **Klavye tabloda hapsolmaz.** Tab yalnız yazma sürerken hücre değiştirir; Esc gezmeye döndürür, sonraki Tab tablodan çıkar (karar 0021 §5'in kuralı).
@@ -52,14 +52,18 @@ Gezerken Delete ve Backspace hücreyi boşaltır.
 **Değişmez kural: yazış bölünmez** (24 Aralık 2026, 6-3c'nin ikinci denetiminden sonra). Kişinin bir hücreyi seçmesinden sonraki yazışı ya bütünüyle o hücrelere gider ya da bırakıldığı andan sonra hiçbir harfi hiçbir yere gitmez.
 
 - **A. Bırakılan yazışın devamı yoktur.** Bekleyen harfler ya da açık kutu kişinin isteği dışında bırakılınca kişi artık hiçbir hücrede değildir. Yeniden yazabilmesi için kendisi bir hücre seçer: tıklama, ok tuşu ya da "Hücreye git".
-- **B. Kaybedilen hücre kendiliğinden geri gelmez.** Kayıt sonraki sayfayla geri gelse de etkin olmaz; yeri yalnız ok tuşlarının başlangıcıdır. Yüklenen satır, seçildiği listenin bir yeridir: liste başka bir liste olunca (süzgeç, sıralama, yeniden okuma) aynı sıra numarasına bağlanmaz.
+- **B. Kaybedilen hücre kendiliğinden geri gelmez.** Kayıt sonraki sayfayla geri gelse de etkin olmaz; yeri yalnız ok tuşlarının başlangıcıdır. Süzgeç ya da sıralama değişince gelmemiş satırda duran kişi hiçbir hücrede değildir; "Yenile"de yerinde kalır.
 - **C. Neyin yazılmadığı söylenir ve söylenmiş kalır.** İleti yazılanı ve sütunu söyler; sonraki harfte değil, kişi yeni bir hücre seçince kalkar.
-- **D. Basılan hücre geçerlidir.** Hücre basıldığı anda kaydıyla ve sütunuyla tutulur (yüklenen satırda listedeki yeriyle); öncekinin bekleyen harfleri bırakılır ve söylenir. Bırakılana kadar el kaysa, satır yeniden çizilse ya da yeni liste gelse de seçilen o hücredir. O seçilemiyorsa kişi hiçbir hücrede değildir; önceki hücrede kalmaz.
-- **E. "Bir alttaki", kişinin satırının altındakidir.** Kişinin satırının sayfası bellekten çıkmışsa Enter ve oklar eski sıra numarasından saymaz: gidilen hücre, kişinin satırı yeniden okunup yeri öğrenilince belli olur, yazılanlar o ana kadar bekler. Satır yerinde yoksa bırakılır ve söylenir.
+- **D. Basılan hücre geçerlidir.** Hücre basıldığı anda kaydıyla ve sütunuyla tutulur (gelmemiş satırda listedeki yeriyle); öncekinin bekleyen harfleri bırakılır ve söylenir. Bırakılana kadar el kaysa, satır yeniden çizilse ya da yeni liste gelse de seçilen o hücredir. O seçilemiyorsa kişi hiçbir hücrede değildir; önceki hücrede kalmaz.
+- **E. Harf, basıldığı anda ekranda duran kayda yazılır** (25 Aralık 2026). Bir hücreye yazılan her harf, o anda orada okunan satırın kaydına bağlanır. Liste sonra kaysa da değer o kayda gider; kayıt gitmişse hiçbir yere yazılmaz ve söylenir.
+  - **Satırı daha gelmemiş (gri) hücre harf almaz.** Harf, Enter, F2, Delete ve Backspace hiçbir şey yapmaz, "Satır yükleniyor, gelince yazın." yazar. Kişi hücrede kalır; satır gelince orada ne görüyorsa ona yazar. Hangi satırın geleceği sırasından ya da komşusundan **tahmin edilmez**.
+  - **Yarım sözcük girmez.** Satır, kişi yazarken gelirse yazışın kalanı da alınmaz: "75"in 5'i tek başına kaydolmaz. Tuşlara 0,7 saniye ara verince ya da başka bir hücre seçince yeniden yazılır. Satır çizilmeden basılmış ama sonra işlenen tuş da alınmaz.
+  - **Enter ile inilen gri hücre**, o arada bir şeye basılmadıysa satır gelince kendiliğinden yazmaya açılır.
+  - **Kişi griye olağan yazışta rastlamaz:** gidiş yönündeki sayfa ve 50 satırdan yakın alttaki sayfa önceden istenir. 1,5 saniye geciken ağda, başkası satır eklerken 230 satır aralıksız dolduruldu, bir kez bile beklenmedi (`e2e/tests/cell-writing-moved.spec.ts`).
 
 Kural her hücrede ve her yolda aynıdır: ad taşıyan hücrede (kaynakçı, izometri, WPS) yazılan metin ya bütünüyle aranır ya söylenir, yarısı aranmaz; telefonun bölmesi satırıyla birlikte kapanırsa içindeki metin listeye düşer ve sonraki harfler hiçbir yere gitmez.
 
-Her yol bu kuraldan geçer: hücreyi bırakan tek işlev `use-active-cell.ts` içindeki `leave`, söyleyen tek işlev `use-editing.ts` içindeki `tellLost` işlevidir. Kişinin hücre seçtiği her yol `use-grid-input.ts` içindeki `letGoBefore` ile başlar: tıklama, dokunma ve oklar (`goToPlace`), "Hücreye git" ve sütuna gidiş (`request`). Basışın hangi hücreyi seçtiğine yalnız `use-grid-press.ts` karar verir. Odağı tabloya program geri verirse ("Tamam", listenin son satırı, yeniden kurulan tablo; `lead.ts`) bu bir seçim sayılmaz. Kuralı rastgele tuş, basış, sayfa, liste ve kayıt sırasıyla `grid/write/writing-random.test.tsx`; tek tek `writing-holds.test.tsx`, `writing-everywhere.test.tsx` ve `pressing.test.tsx` sınar.
+Her yol bu kuraldan geçer: hücreyi bırakan tek işlev `use-active-cell.ts` içindeki `leave`, söyleyen tek işlev `use-editing.ts` içindeki `tellLost` işlevidir. Kişinin hücre seçtiği her yol `use-grid-input.ts` içindeki `letGoBefore` ile başlar: tıklama, dokunma ve oklar (`goToPlace`), "Hücreye git" ve sütuna gidiş (`request`). Basışın hangi hücreyi seçtiğine yalnız `use-grid-press.ts` karar verir. Odağı tabloya program geri verirse ("Tamam", listenin son satırı, yeniden kurulan tablo; `lead.ts`) bu bir seçim sayılmaz. Gri satırın tuşlarını tablodan ve açık kutudan önce `use-editing.ts` içindeki `refuse` karşılar. Kuralı rastgele tuş, basış, sayfa, liste ve kayıt sırasıyla `grid/write/writing-random.test.tsx` (uzun koşu: `TYPING_RUNS=400`); tek tek `writing-holds.test.tsx`, `writing-everywhere.test.tsx` ve `pressing.test.tsx` sınar.
 
 **Telefon ve tablet.** Dokunmatikte küçük hücrenin içine yazılmaz: etkin hücreye ikinci dokunuş ekranın altından bir **bölme** açar (taslak 4). Üstünde kaydın numarası ve sütunun tam adı ("W07 · Kök, 1. kaynakçı"), büyük bir kutu, altında seçenekler, önceki ve sonraki hücre okları, "Vazgeç" ve "Kaydet". Oklar Tab gibidir: yazar ve geçer. Kutunun yazısı 16 pikseldir (küçüğünde iPhone sayfayı büyütür), sayıda sayı klavyesi açılır. Aynı düzenleyiciyi kullanır, ikinci bir kod yolu yoktur.
 
@@ -724,6 +728,7 @@ Tuş gecikmesi `bench/grid/run.ts` içinde, 100.000 satır ve 93 sütunda, gerç
 
 | Seçenek | Neden değil |
 | --- | --- |
+| Gri satıra yazılanı saklayıp satır gelince yazmak; hangi satır olduğunu sırasından ya da yanındaki satırlardan bulmak | Üç kez denendi, üçünde de liste o arada değişince değer sessizce yanlış kayda gitti: araya kayıt girdi, bir izometrinin on kaynağı birlikte taşındı (PR 85'in iki denetimi). Kişinin görmediği satır güvenle bilinemez |
 | Satır başına kaydetme ya da "Kaydet" düğmesi | Unutulan satır, büyük kayıp, satır düzeyinde çakışma; Excel'de de yoktur |
 | Hatalı hücreden çıkmayı engellemek | Elli satır giren kişi eksik bilgide kilitlenir |
 | Kaydederken cevabı beklemek | Her hücrede 200 ms, elli satırda dakikalar eder |
@@ -893,7 +898,7 @@ Kişi weld log'da metin, uzun metin, sayı, tarih, evet/hayır ve seçim hücrel
 **Tarafsız denetimden sonra** (24 Aralık 2026). İlke: yazılan her harf ya doğru hücreye gider ya kişiye söylenir; hiçbir kaynak sessizce atlanmaz.
 
 - **Bir düzeltme tek nesnedir** (`EditStart`). Kutudaki metin, imleç ve hal onun altında durur (`cell-writes.ts`, `Draft`), kutunun kendisi sökülüp yeniden kurulabilir: pencere daralınca numara sütunları birleşir, açık hücre birleşik sütunda da açık kalır. Eskiden yeniden kurulan kutu yazılan ilk harfe dönüyordu.
-- **Erken basılan tuşlar saklanır** (`grid/typing.ts`). Yazma parçası ya da satır yoldaysa harfler, Tab ve Enter sırayla tutulur, hücrede ya da durum satırında görünür ve hücre açılınca yeniden yapılır. İlk hücreden sonra en çok 20 hücre sıraya girer; fazlası alınmaz, bu o anda söylenir ve sıradakiler bitince kişi hiçbir hücrede değildir. Yinelenemeyen tuş (ok, Delete, kısayol, okunmamış metinde Backspace) bekleyeni bırakır.
+- **Erken basılan tuşlar saklanır** (`grid/typing.ts`). Satır okunmuş ama yazma parçası yoldaysa harfler, Tab ve Enter sırayla tutulur, hücrede görünür ve hücre açılınca yeniden yapılır. Sıradaki her hücrenin kaydı tuşa basıldığı anda alınır (`record`); sonraki satır griyse sıra orada biter ve söylenir (§1, E). İlk hücreden sonra en çok 20 hücre sıraya girer; fazlası alınmaz, bu o anda söylenir ve sıradakiler bitince kişi hiçbir hücrede değildir. Yinelenemeyen tuş (ok, Delete, kısayol, okunmamış metinde Backspace) bekleyeni bırakır.
 - **"Hücreye git"** odağı hemen tabloya geçirir, "Hücreye gidiliyor" yazar ve kişiyi hiçbir hücrede bırakmaz. O arada yazılan alınmaz, söylenir ve gidiş bırakılır; başka yere basmak da bırakır. Basıldığında açık kutudaki metin önce yazılır, bekleyen harfler bırakılır ve gidilen hücrede de söylenir. Aranan satır gelen listede yoksa bu da söylenir.
 - **Sayfa ancak komşusuyla kabul edilir** (`steady-pages.ts`, §4). Kaç satırın listeden düştüğü son sayfadan öğrenilir; sona atlanınca yeniden sayılır, liste bu yüzden uzamaz.
 - **Odak:** "Tamam", kaydedilmeyenler listesinin son satırı ve tablonun üstündeki düğmeler hücreye geri verir; kişi hiçbir hücrede değilse tabloya, hiçbir hücreyi seçmeden. Yeniden kurulan tabloda kişi tablonun içindedir ama hücrede değildir (`use-return.ts`): ilk hücreye konsaydı yazmaya süren kişi oranın numarasını değiştirirdi. Başkasının oturumu gelince odak onu söyleyen iletidedir.
@@ -962,7 +967,7 @@ Kişi izometri, spool, WPS, kaynakçı, firma ve kişi hücrelerine numarayı ya
 - **Bölmede** kutudan odağın çıkması yazmaz (telefonda klavyeyi kapatmak budur); düğmeler, listeye dokunmak ve bölmenin dışına dokunmak yazar, "Vazgeç" ve geri tuşu yazmaz. Bölme `<dialog>` ile açılır; klavyenin kapladığı yer `visualViewport` ile ölçülür.
 - **Az yerde** (klavye açık, yatay telefon, hatalı hücre) bölmenin düğmeleri yerinde kalır, üstü parmakla kaydırılır.
 - **Üzerinde durulan hücreye çift dokunma** bölmeyi açar ve açık bırakır: açılıştan sonraki yarım saniyede, hücrenin durduğu yere gelen ikinci dokunuş altına gelen düğmeye ya da seçeneğe basmaz. Bir şey yazıldıysa ya da bölme oklarıyla gelindiyse bu bekleme yoktur.
-- **Bölme ve gelmemiş satır:** bölmeden Enter ile inilen ya da iki kez dokunulan satır daha yoldaysa bölme kapanır, satır gelince yeniden açılır; o arada yazılanlar içindedir. Başka bir hücreye dokunmak bekleyeni bırakır.
+- **Bölme ve gelmemiş satır:** bölmeden Enter ile inilen ya da iki kez dokunulan satır daha yoldaysa bölme kapanır. Enter ile inildiyse satır gelince yeniden açılır; dokunulduysa "Satır yükleniyor, gelince yazın." yazar ve satır gelince bir dokunuş açar.
 - **Telefonda Esc denmez;** ileti "Vazgeç" düğmesini söyler.
 - **Satırda başka bir bilgi değiştiği için sorulan soruya** "yazılsın" demek yalnız onu onaylar: hücrenin kendisi de arada değişmişse o ayrıca sorulur.
 - **İki hücreli istekte** ("Boşalt") yalnız biri başkasınca değiştirilmişse "bir başkası burayı … yaptı" yalnız onda yazar; ötekinde "bu satırda, yazdığınızla ilgili bir bilgi" denir.
@@ -977,7 +982,7 @@ Kişi izometri, spool, WPS, kaynakçı, firma ve kişi hücrelerine numarayı ya
 - **Numara aranana kadar geçen sürede değişirse** (bağlantı yokken): kaynakçı yeni numara aldıysa eski numarasıyla yine o bulunur; eski numara bu arada başka bir kaynakçıya verildiyse yazılan numara **onu bugün taşıyanı** bağlar. Listeden seçilen kayıt ise numarası ne olursa olsun seçilendir. Hedef silindiyse hücre "bu numarada kayıt yok" der.
 - **Arama beklerken kişinin rolü değişirse** hiçbir şey yazılmaz; metin nedeniyle birlikte listede kalır.
 - Bağlantı yokken yenilenen sayfada seçilen kaydın adı söylenemez; bağlantı gelince gelir.
-- Yüklenen satıra yazılıp tarayıcının geri düğmesine basılırsa henüz hiçbir hücreye girmemiş metin sorulmadan kaybolur (açık kutudaki yazı listeye düşer). Dar bir durumdur: yalnız satır ya da yazma parçası yoldayken.
+- Yazma parçası daha gelmemişken yazılıp tarayıcının geri düğmesine basılırsa henüz hiçbir hücreye girmemiş metin sorulmadan kaybolur (açık kutudaki yazı listeye düşer).
 - Firma hücresinin ikinci sorusu (`shares`) kimin adına olduğunu söylemez: arada projede olmayan biri girerse hücre "Aranamadı" der, "Yeniden dene" doğru yazar.
 - Gerçek telefon, Safari, Firefox ve ekran okuyucu denenmedi.
 

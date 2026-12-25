@@ -244,32 +244,32 @@ describe('the buttons', () => {
 })
 
 describe('letters that wait for their cell', () => {
-  const inRowOnItsWay = async (): Promise<Woods> => {
+  const beforeKit = async (): Promise<Woods> => {
     const woods = await openWoods({ total: 400 })
     await written(2, 'Boy', '7')
     press('Escape')
-    press('End', { ctrlKey: true })
+    woods.kitGoes()
     return woods
   }
   it('are let go of as with Esc: the last cell of them, and the person stays', async () => {
-    const woods = await inRowOnItsWay()
+    const woods = await beforeKit()
     press('1')
     expect(query('.grid-active').textContent).toContain('1')
     undo()
+    expect(query('.grid-active').textContent).not.toContain('1')
+    woods.kitComes()
     expect(woods.undone).toEqual([])
-    // with none the table hears it, and the cell is still to be opened
+    // with none the table hears it
     undo()
     await settle()
     expect(woods.undone).toHaveLength(1)
   })
 
   it('are not lost by a redo', async () => {
-    const woods = await inRowOnItsWay()
-    undo()
-    await settle()
+    const woods = await beforeKit()
     press('1')
     redo()
-    expect(woods.undone).toHaveLength(1)
+    expect(woods.undone).toHaveLength(0)
     expect(query('.grid-active').textContent).toContain('1')
   })
 })

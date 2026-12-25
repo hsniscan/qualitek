@@ -4,6 +4,8 @@ import type { GridRow, RowPage } from './types.ts'
 // 3). Plain data and functions: who asks and waits is in row-store.ts.
 
 export const PAGE_ROWS = 100
+/** So close to the next page down nobody who types from row to row is to wait for it. */
+const NEAR_ROWS = 50
 /** 3.000 rows; the pages farthest from what is on screen go first. */
 const KEPT_PAGES = 30
 
@@ -31,8 +33,9 @@ function pagesInSight({ first, end, way }: Sight): readonly number[] {
 
 /**
  * The page to read now; null when there is nothing to read. What is on screen comes first, then the
- * next one the way the person is going. What lies between where they were and where they jumped to is
- * never asked for. `total`: of the rows, as far as it is known.
+ * next one the way the person is going, then the one that is near below: whoever has scrolled up types
+ * downwards. What lies between where they were and where they jumped to is never asked for. `total`: of the
+ * rows, as far as it is known.
  */
 export function nextPage(
   isRead: (page: number) => boolean,
@@ -42,7 +45,10 @@ export function nextPage(
   const last = pageOf(Math.max(0, total - 1))
   const inSight = pagesInSight(sight)
   const ahead = (inSight.at(-1) ?? 0) + sight.way
-  const wanted = [...inSight, ahead].find((page) => page >= 0 && page <= last && !isRead(page))
+  const below = pageOf(sight.end - 1 + NEAR_ROWS)
+  const wanted = [...inSight, ahead, below].find(
+    (page) => page >= 0 && page <= last && !isRead(page),
+  )
   return wanted ?? null
 }
 

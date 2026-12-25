@@ -188,8 +188,17 @@ export function letGo(pressed: Element, element: Element, how: Hand = {}): void 
   hand('click', isSame ? element : query('[role="grid"]'), how)
 }
 
-export function press(key: string, held: KeyboardEventInit = {}): KeyboardEvent {
+let later = 0
+/** They have looked up from the keys: what they type now is no longer the rest of what they typed before. */
+export function rest(): void {
+  later += 1_000
+}
+/** `ago`: it was pressed so many milliseconds before the page hears of it. */
+export function press(key: string, held: KeyboardEventInit = {}, ago = 0): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held })
+  Object.defineProperty(event, 'timeStamp', {
+    value: ago > 0 ? Date.now() - ago : Date.now() + later,
+  })
   during(() => {
     document.activeElement?.dispatchEvent(event)
   })

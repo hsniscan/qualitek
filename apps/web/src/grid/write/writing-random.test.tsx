@@ -12,6 +12,7 @@ import {
   press,
   query,
   resizeGrid,
+  rest,
   rowAt,
   scrollBy,
   setupGrid,
@@ -30,10 +31,12 @@ import {
 
 // One rule holds whatever happens meanwhile (decision 0024, section 1): what is typed after a cell was chosen
 // goes whole into the cells it was typed for; or, from where it is let go of, none of it goes anywhere until the
-// person chooses a cell again, and they are told. Here somebody types codes that are all different while pages
-// come, lists change, records go and come back and others are added above them, also while the button is down and
-// while the person looks elsewhere: with the keys, the mouse, a pen and a finger, in cells with a text and in one
-// that names a record. A code that is saved or looked up in part, in another record, or not at all without a word,
+// person chooses a cell again, and they are told. The record it is for is the one that stood there on screen when
+// the key was pressed; where none did, in a row that is still on its way, it goes nowhere, and that is told as well.
+// Here somebody types codes that are all different while pages come, lists change, records go and come back, others
+// are added above them and between those just written, and some move together to another place, also while the button
+// is down and while the person looks elsewhere: with the keys, the mouse, a pen and a finger, in cells with a text and
+// in one that names a record. A code that is saved or looked up in part, in another record, or not at all without a word,
 // breaks the rule. So does a cell they are in and have not chosen: one that comes back, that has become another
 // record, that they were in before a press, or that has let go of what they typed.
 
@@ -41,7 +44,8 @@ setupGrid()
 installDialogDouble()
 beforeEach(() => {
   // The list of a cell is asked for when the typing has stopped.
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  // And only `rest` says that somebody has stopped typing, however slow this computer is.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -138,8 +142,8 @@ const sheet = (): HTMLDialogElement | null => document.querySelector('dialog.edi
 
 interface Token {
   readonly text: string
-  /** Trees it may go to: that of the row, or whatever comes in the place that was chosen. Empty: none. */
-  readonly trees: () => readonly number[]
+  /** The tree that stood there when it was typed; see `Place`. Empty: none, and it goes nowhere. */
+  readonly trees: readonly number[]
   readonly column: number
   /** All that was said since it was begun. */
   readonly said: string[]
@@ -153,13 +157,16 @@ interface Place {
   readonly column: number
   /** Where Enter leads back to. */
   readonly run: number
-  /** The tree there, once it is known. */
-  readonly tree: number | null
-  /** Before that: so many rows from this one. */
-  readonly from: { readonly tree: number; readonly by: number } | null
-  /** Or this place of the list it was chosen in, in every state of that. */
-  readonly at: { readonly orders: readonly number[][]; readonly row: number }
+  /**
+   * The tree that is seen there; none while the row is on its way. More than one only where Enter has led beyond the
+   * rows that are drawn, before a cell could be opened: one that has stood beside the last.
+   */
+  readonly trees: readonly number[]
+  /** Nothing was typed for it yet. */
+  readonly isUntouched?: true
 }
+const COMING = 'Satır yükleniyor'
+const FULL = 'yazdıklarınız alınmıyor'
 
 function dice(seed: number): (sides: number) => number {
   let state = seed * 7919 + 17
@@ -182,15 +189,12 @@ class Person {
   readonly #everyOrder: number[][]
   /** Where what they type goes; null: they have been put out of their cell, and chose none since. */
   #place: Place | null = null
-  /**
-   * The letters wait: the cell on screen is the first of them, not the one they are in by now. That is `rows` below
-   * it, and `cells` further on.
-   */
-  #waits: { readonly rows: number; readonly cells: number } | null = null
+  /** The letters wait: the cell on screen is the first of them, and the one they are in by now so many further on. */
+  #waits: { readonly cells: number } | null = null
   /** Where they stood last. */
   #column = LAST
-  /** How many trees were added above, by the state of the list. */
-  readonly #added = new WeakMap<readonly number[], number>()
+  /** The last word had no row to go to, and they have not looked up since. */
+  #isDeaf = false
   /** The button is down: which cell comes of it is seen when it is up. */
   #isDown = false
   /** What was said when they chose their cell, of others before it. */
@@ -228,7 +232,9 @@ class Person {
   }
   #fail(what: string): never {
     const now = `${this.#cell()?.outerHTML.slice(0, 400) ?? 'no cell'} | ${String(box()?.value)} | ${this.#said()} | ${document.activeElement?.className ?? ''}`
-    throw new Error(`${what}\n  ${this.#trail.slice(-40).join('\n  ')}\n${now}`)
+    throw new Error(
+      `${what}\n  ${this.#trail.slice(-Number(process.env['TRAIL'] ?? 40)).join('\n  ')}\n${now}`,
+    )
   }
 
   #cell(): HTMLElement | null {
@@ -247,33 +253,39 @@ class Person {
       .join(' ')
   }
 
-  /** The trees it may be. */
-  #treesOf({ tree, from, at }: Place): readonly number[] {
-    if (tree !== null) return [tree]
-    if (from === null) return this.#standAt(at)
-    return this.#everyOrder
-      .map((order) => [order, order.indexOf(from.tree)] as const)
-      .flatMap(([order, row]) => (row < 0 ? [] : (order[row + from.by] ?? [])))
+  #isGrey(row: number): boolean {
+    return rowAt(row)?.classList.contains('is-coming') === true
   }
-  /** What was added above by then may have moved the rows on that are read, or not: those before them stay. */
-  #standAt({ orders, row }: Place['at']): readonly number[] {
-    const added = orders.map((order) => this.#added.get(order) ?? 0)
-    return orders.flatMap((order, i) =>
-      added.slice(0, i + 1).map((before) => order[row + (added[i] ?? 0) - before] ?? -1),
-    )
-  }
-  /** The one so many rows on. */
-  #beside(place: Place, by: number): Place {
-    const { row, tree, from, at } = place
+  /** Which tree is seen in the next row, or the one before, when the key is pressed. */
+  #beside(place: Place, by: 1 | -1): Place {
+    const drawn = all('.grid-body > [data-row]').map((one) => this.#rowOf(one))
+    const own = drawn.find((row) => place.trees.includes(this.#treeIn(row) ?? -1))
+    const next = own === undefined ? undefined : drawn.find((row) => row === own + by)
+    const isGrey = next !== undefined && this.#isGrey(next)
+    const tree = next === undefined ? null : this.#treeIn(next)
+    const near = (): readonly number[] => [
+      ...new Set(
+        this.#everyOrder.flatMap((order) =>
+          place.trees.flatMap((one) => {
+            const at = order.indexOf(one)
+            return at < 0 ? [] : (order[at + by] ?? [])
+          }),
+        ),
+      ),
+    ]
     return {
-      ...{ ...place, row: row + by, tree: null, column: place.run },
-      from: tree !== null ? { tree, by } : from === null ? null : { ...from, by: from.by + by },
-      at: { ...at, row: at.row + by },
+      ...{ row: place.row + by, column: place.run, run: place.run, isUntouched: true },
+      // Far from what is on screen it comes into sight with the key.
+      trees:
+        isGrey || (tree === null && this.#waits === null) ? [] : tree === null ? near() : [tree],
     }
   }
   #placeAt(row: number, column: number): Place {
-    const at = { orders: this.#orders, row }
-    return { row, column, run: column, tree: this.#treeIn(row), from: null, at }
+    const tree = this.#treeIn(row)
+    return { row, column, run: column, trees: tree === null ? [] : [tree] }
+  }
+  #isOpen(text: string): boolean {
+    return box()?.value.endsWith(text) === true
   }
   /** What was typed for the cell they are in, or behind it, is said to be nowhere. */
   #isLetGo(): boolean {
@@ -299,21 +311,27 @@ class Person {
       this.#place = null
     }
     // Once its row and what writing takes are there it waits no more; it may be closed to them.
+    const wasWaiting = this.#waits !== null
     const isThere = this.#isKitThere && this.#treeIn(this.#rowOf(cell)) !== null
     if (box() !== null || isThere) this.#waits = null
-    if (this.#place !== null && cell !== null) this.#stand(this.#place, cell)
+    // Also where Enter has led to a row that is not read: nothing behind it is taken.
+    else if (wasWaiting && said.includes(FULL)) this.#waits = { cells: MOST_CELLS }
+    if (this.#place !== null && cell !== null) this.#stand(this.#place, cell, wasWaiting)
     for (const token of this.#tokens)
       if (!token.isDone && this.#place === null) token.isBroken = true
   }
   /** Where they are by the screen; which tree that is must be what they chose. */
-  #stand(place: Place, cell: HTMLElement): void {
-    const row = this.#rowOf(cell) + (this.#waits?.rows ?? 0)
-    const drawn = this.#waits === null ? cell.getAttribute('data-column') : null
-    const tree = this.#waits === null ? this.#treeIn(row) : null
-    if (tree !== null && !this.#treesOf(place).includes(tree))
-      this.#fail(`in tree ${String(tree)}, and has chosen ${this.#treesOf(place).join()}`)
-    const column = Number(drawn ?? place.column)
-    this.#place = { ...place, row, column, tree: tree ?? place.tree }
+  #stand(place: Place, cell: HTMLElement, wasWaiting: boolean): void {
+    if (this.#waits !== null) return
+    const row = this.#rowOf(cell)
+    const tree = this.#treeIn(row)
+    // The one that was next has gone, and nothing was typed for it: it is the one that stands there now.
+    const isOpen = place.trees.length === 0 || (wasWaiting && place.isUntouched === true)
+    if (tree === null && !this.#isGrey(row)) this.#fail('nothing is drawn where they are')
+    if (!isOpen && (tree === null || !place.trees.includes(tree)))
+      this.#fail(`in tree ${String(tree)}, and has chosen ${place.trees.join()}`)
+    const column = Number(cell.getAttribute('data-column') ?? place.column)
+    this.#place = { ...place, row, column, trees: tree === null ? [] : [tree] }
     this.#column = column
   }
   /** The code at the end of a text: a finger opens a cell with what stands there, and that is changed. */
@@ -338,15 +356,15 @@ class Person {
         const what = `${String(value)} was saved in tree ${String(tree)}, ${field}`
         if (token === undefined) this.#fail(`${what}: nobody typed that`)
         if (token.isBroken) this.#fail(`${what}: they stood in no cell while they typed it`)
-        if (!token.trees().includes(tree) || FIELD[token.column] !== field)
-          this.#fail(`${what}: typed for ${token.trees().join()}, ${FIELD[token.column] ?? '?'}`)
+        if (!token.trees.includes(tree) || FIELD[token.column] !== field)
+          this.#fail(`${what}: typed for ${token.trees.join()}, ${FIELD[token.column] ?? '?'}`)
       }
     }
   }
 
   #key(key: string, held: KeyboardEventInit = {}): void {
     const element = box()
-    const before = all('.grid-lost').map(({ textContent }) => textContent)
+    const before = this.#said().match(/“[^”]*”/g) ?? []
     if (key.length === 1 && element !== null && document.activeElement === element) {
       const { selectionStart: from, selectionEnd: to, value } = element
       typeInto(value.slice(0, from ?? 0) + key + value.slice(to ?? 0))
@@ -354,25 +372,38 @@ class Person {
       box()?.setSelectionRange((from ?? 0) + 1, (from ?? 0) + 1)
     } else press(key, held)
     const now = this.#said()
-    if (key.length === 1 && before.some((text) => text.includes('“') && !now.includes(text)))
+    if (key.length === 1 && before.some((text) => !now.includes(text)))
       this.#fail(`no longer said after another letter: ${before.join()}`)
   }
 
   /** `isFast`: nothing happens meanwhile, and Enter leads on. */
   async #type(isFast = false): Promise<void> {
     const text = `M${String(this.#tokens.length + 1).padStart(3, '0')}Z`
+    if (this.#isDeaf && this.#roll(2) === 0) {
+      this.#note('looks up')
+      rest()
+      this.#isDeaf = false
+    }
+    if (this.#place !== null) {
+      const { row, column, run, trees } = this.#place
+      this.#place = { row, column, run, trees }
+    }
     const at = this.#place
     const isFull = (this.#waits?.cells ?? 0) >= MOST_CELLS
+    const isEarly = at !== null && (this.#isDeaf || (at.trees.length === 0 && this.#waits === null))
     const token: Token = {
-      ...{ text, column: at?.column ?? 0, said: [] },
-      trees: () => (at === null ? [] : this.#treesOf(at)),
-      ...{ isBroken: at === null || isFull, isDone: false, isDropped: false },
+      ...{ text, column: at?.column ?? 0, said: [], trees: at?.trees ?? [] },
+      ...{ isBroken: at === null || isFull || isEarly, isDone: false, isDropped: false },
     }
     this.#tokens.push(token)
     this.#note(
-      `${text} for ${at === null ? 'no cell' : `row ${String(at.row)} (${token.trees().join()})`}`,
+      `${text} for ${at === null ? 'no cell' : `row ${String(at.row)} (${token.trees.join()})`}${isEarly ? ', too early' : ''}`,
     )
-    if (isLocked(at?.tree ?? null, token.column)) {
+    if (isEarly) {
+      await this.#typeEarly(token, isFast)
+      return
+    }
+    if (at?.trees.length === 1 && isLocked(at.trees[0] ?? null, token.column)) {
       this.#key('M')
       if (box() !== null) this.#fail('a cell that is closed has opened')
       ;[token.isBroken, token.isDone, token.isDropped] = [true, true, true]
@@ -383,24 +414,68 @@ class Person {
     for (const [i, letter] of Array.from(text).entries()) {
       if (i === pause) await this.#happens()
       this.#key(letter)
-      if (box() === null && this.#place !== null) this.#waits ??= { rows: 0, cells: 0 }
+      if (box() === null && this.#place !== null) this.#waits ??= { cells: 0 }
       this.#look()
     }
+    const isTaken = token.isBroken || !this.#isKitThere || this.#place === null || pause !== -1
+    if (!isTaken && !this.#isOpen(text)) this.#fail('a row that is there has not taken it')
+    if (token.trees.length === 0 && !token.isBroken) this.#fail('taken for no tree at all')
     await this.#end(token, isFast ? 9 : this.#roll(11))
   }
-  /** A column is filled in while its first row is on its way: sometimes more than there is room for. */
+  /** In a row that is not there, or as the rest of what was begun there, though the row may come meanwhile. */
+  async #typeEarly(token: Token, isFast: boolean): Promise<void> {
+    this.#isDeaf = true
+    // Before its first letter nothing of this word is typed.
+    const pause = 1 + this.#roll(isFast ? 12 : 6)
+    for (const [i, letter] of Array.from(token.text).entries()) {
+      if (i === pause && this.#roll(2) === 0) await this.#woods.answerRows()
+      else if (i === pause) await this.#happens()
+      if (this.#place === null) break
+      this.#key(letter)
+      if (box() !== null) this.#fail('the middle of a word has opened a cell')
+      const said = this.#said()
+      if (!said.includes(COMING) && !said.includes('yazamazsınız')) this.#fail('nothing was said')
+      this.#look()
+    }
+    token.said.push(COMING)
+    token.isDone = true
+    if (this.#place === null) return
+    const way = this.#roll(6)
+    this.#note(['Enter', 'Enter', 'Tab', 'Escape', 'ArrowDown', 'nothing'][way] ?? '')
+    const row = this.#rowOf(this.#cell())
+    if (way < 4) {
+      this.#key(['Enter', 'Enter', 'Tab', 'Escape'][way] ?? '')
+      if (box() !== null || this.#rowOf(this.#cell()) !== row) this.#fail('the word has gone on')
+    } else if (way === 4) {
+      this.#key('ArrowDown')
+      this.#chose()
+    }
+    this.#look()
+  }
+  /**
+   * A column is filled in from row to row, over the edge of a page that is on its way, or before a cell can be opened:
+   * sometimes more than there is room for.
+   */
   async #run(): Promise<void> {
     if (sheet() !== null) return
     if (this.#waits === null) {
-      // Of this list only the beginning is there.
-      this.#list()
-      await this.#woods.answerOne()
+      if (this.#roll(2) === 0) {
+        this.#list()
+        await this.#woods.answerOne()
+        this.#look()
+      }
+      const top = (100 * (1 + this.#roll(2)) - 4 - this.#roll(12)) * SPACING
+      this.#note(`scroll to ${String(top)}`)
+      scrollBy({ top })
+      if (this.#roll(2) === 0) await this.#woods.answerOne()
       this.#look()
-      this.#scroll()
       await this.#click()
     }
-    const cells = this.#roll(3) === 0 ? MOST_CELLS + 2 : 1 + this.#roll(3)
-    for (let i = 0; i < cells && (i === 0 || this.#waits !== null); i += 1) await this.#type(true)
+    const cells = this.#roll(3) === 0 ? MOST_CELLS + 2 : 2 + this.#roll(8)
+    for (let i = 0; i < cells && this.#place !== null && sheet() === null; i += 1) {
+      if (this.#waits === null && this.#roll(3) === 0) await this.#happens()
+      await this.#type(true)
+    }
     await this.#woods.answerRows()
     this.#look()
   }
@@ -412,7 +487,7 @@ class Person {
     if (sheet() !== null && way < 6) this.#inSheet(token)
     else if (place?.column === GUARD && box() !== null && way > 0 && way < 5) {
       await this.#choose(token.text, way === 1)
-      this.#chose(place)
+      this.#chose()
     } else if (way === 10 && this.#waits !== null) {
       // Nobody can say what comes of it: all of it is let go of.
       this.#note('Delete')
@@ -428,39 +503,37 @@ class Person {
       token.isDone = true
       await this.#click()
     } else if (way === 1) {
-      const waited = this.#waits !== null
       this.#note('ArrowDown')
       if (place !== null) this.#place = { ...place, run: place.column }
       this.#waits = null
       this.#key('ArrowDown')
       // It is changed and not written over: an arrow stays in the text.
       if (box()?.value.includes(token.text) === true) this.#key('Enter')
-      this.#chose(waited ? null : place)
+      this.#chose()
     } else if (way === 2) {
       token.isDone = true
       await this.#click()
     } else if (way === 3 && place !== null && place.column !== GUARD) {
       this.#note('Tab')
       this.#place = { ...place, column: place.column + 1 }
-      this.#further(0)
+      this.#further()
       this.#key('Tab')
     } else {
       // Under the last one there may be a new row (new-rows-random.test.tsx).
       const isLast = place?.row === TOTAL - 1 && document.querySelector('.write-problems') !== null
       const isUp = isLast || (way === 4 && (place?.row ?? 0) > 1)
       this.#note(isUp ? 'Shift+Enter' : 'Enter')
-      if (place !== null && (isUp || place.row < TOTAL - 1))
-        this.#place = this.#beside(place, isUp ? -1 : 1)
-      this.#further(isUp ? -1 : 1)
+      const next = place === null ? null : this.#beside(place, isUp ? -1 : 1)
+      if (next !== null && (isUp || (place?.row ?? 0) < TOTAL - 1)) this.#place = next
+      this.#further()
       this.#key('Enter', { shiftKey: isUp })
     }
     token.isDone = true
     this.#look()
   }
 
-  #further(rows: number): void {
-    const waits = this.#waits
-    if (waits !== null) this.#waits = { rows: waits.rows + rows, cells: waits.cells + 1 }
+  #further(): void {
+    if (this.#waits !== null) this.#waits = { cells: this.#waits.cells + 1 }
   }
 
   /** One of the buttons of the sheet, or beside it. */
@@ -491,14 +564,12 @@ class Person {
   }
 
   /** They have chosen a cell: what the screen shows is where they are. */
-  #chose(before: Place | null = null): void {
+  #chose(): void {
     const cell = this.#cell()
+    this.#isDeaf = false
     if (cell === null) return
     const run = this.#place?.run
-    const next = this.#placeAt(this.#rowOf(cell), Number(cell.dataset['column'] ?? this.#column))
-    // On its way: the one after that where they were.
-    const isOn = before !== null && next.tree === null && next.row !== before.row
-    this.#place = isOn ? { ...this.#beside(before, 1), row: next.row } : next
+    this.#place = this.#placeAt(this.#rowOf(cell), Number(cell.dataset['column'] ?? this.#column))
     if (run !== undefined && box() !== null) this.#place = { ...this.#place, run }
     this.#before = this.#said()
   }
@@ -522,6 +593,7 @@ class Person {
     const frozen = heading.closest<HTMLElement>('.grid-head-rest')?.style.left ?? '0'
     const x = parseInt(frozen) + parseInt(left) + parseInt(width) / 2
     const place = this.#placeAt(row, column)
+    this.#isDeaf = false
     if (by === 'mouse') this.#column = column
     const pressed = target()
     window.getSelection()?.removeAllRanges()
@@ -536,6 +608,8 @@ class Person {
     if (isHeld && this.#roll(2) === 0) {
       await this.#one(8 + this.#roll(3))
       await this.#woods.answerRows()
+      // What is let go of meanwhile is said until the button is up, and they are in another cell.
+      this.#look()
     }
     // 0: not at all; 1: over a letter; 2: over a text; 3: to another cell; 4: the browser makes something else of it.
     const slide = isPlain
@@ -568,13 +642,15 @@ class Person {
     this.#waits = null
     this.#before = this.#said()
     const cell = this.#cell()
-    if (cell === null && !isHeld && slide < 2) this.#fail('the press has led nowhere')
+    // Of a list that is on its way to become another one no row is waited for.
+    const isPast = place.trees.length === 0 && all('.grid.is-stale').length > 0
+    if (cell === null && !isHeld && slide < 2 && !isPast) this.#fail('the press has led nowhere')
     if (cell !== null && slide > 1) this.#fail('they are in a cell, and have chosen none')
     this.#place = cell === null ? null : place
     this.#look()
     const now = this.#place
     if (now !== null && now.column !== column) this.#fail('the press has led to another column')
-    if (now?.tree === null && now.row !== row) this.#fail('the press has led to another row')
+    if (now?.trees.length === 0 && now.row !== row) this.#fail('the press has led to another row')
   }
   async #click(): Promise<void> {
     // Nothing beside it can be pressed while it is there.
@@ -684,7 +760,7 @@ class Person {
     const { tree, text } = this.#past
     this.#note(`${text}, as it was once, for tree ${String(tree)}`)
     const said = { said: [], isBroken: false, isDone: true, isDropped: false }
-    this.#tokens.push({ ...said, text, column: LAST, trees: () => [tree] })
+    this.#tokens.push({ ...said, text, column: LAST, trees: [tree] })
     const before = this.#cell()
     click(button)
     if (document.querySelector('dialog.is-aside[open]') !== null)
@@ -737,7 +813,7 @@ class Person {
   async #happens(): Promise<void> {
     const wasOpen = box() !== null
     if (this.#roll(3) === 0) await this.#names.answer()
-    await this.#one(this.#roll(11))
+    await this.#one(this.#roll(13))
     await settle()
     if (wasOpen && box() === null && this.#cell() !== null)
       this.#fail('the box was closed under them, and they are still in the cell')
@@ -762,8 +838,31 @@ class Person {
     else if (what === 8) {
       const more = Array.from({ length: 1 + this.#roll(5) }, () => (this.#spare += 1))
       this.#note(`${String(more.length)} trees above`)
-      this.#change([...more, ...this.#order].slice(0, TOTAL), more.length)
-    } else this.#list()
+      this.#change([...more, ...this.#order].slice(0, TOTAL))
+    } else if (what === 11) this.#moveTogether()
+    else if (what === 12) this.#putBetween()
+    else this.#list()
+  }
+  /** Some that stand side by side go to another place, as when the number they begin with is put right. */
+  #moveTogether(): void {
+    const order = [...this.#order]
+    const row = Math.max(0, this.#rowOf(this.#cell()))
+    const size = 2 + this.#roll(11)
+    const from = Math.max(0, row - this.#roll(size + 2))
+    const moved = order.splice(from, size)
+    const to = this.#roll(2) === 0 ? this.#roll(TOTAL) : Math.max(0, from + this.#roll(60) - 30)
+    this.#note(`${String(moved.length)} trees from ${String(from)} to ${String(to)}`)
+    order.splice(Math.min(to, order.length), 0, ...moved)
+    this.#change(order)
+  }
+  /** One comes in between those that were written last. */
+  #putBetween(): void {
+    const order = [...this.#order]
+    const last = this.#woods.sent.at(-1 - this.#roll(3))?.record.slice('tree-'.length)
+    const row = order.indexOf(Number(last ?? -1))
+    this.#note(`a tree under row ${String(row)}`)
+    order.splice(row + 1, 0, (this.#spare += 1))
+    this.#change(order.slice(0, TOTAL))
   }
   /** The record goes; it may come back a page further on. */
   #replace(): void {
@@ -779,11 +878,11 @@ class Person {
     this.#note(this.#away === null ? 'it comes back' : 'its record goes')
     this.#change(order)
   }
-  #change(order: number[], added = 0): void {
-    this.#added.set(order, (this.#added.get(this.#order) ?? 0) + added)
+  #change(order: number[]): void {
     this.#orders.push(order)
     this.#everyOrder.push(order)
-    this.#again()
+    // Others tell nobody: it is seen with the next page.
+    if (this.#roll(2) === 0) this.#again()
   }
   #again(): void {
     act(() => {
@@ -805,6 +904,8 @@ class Person {
 
   /** Before that the focus is nowhere in the table. */
   async begin(): Promise<void> {
+    this.#woods.listLater(TOTAL, (row) => this.#order[row] ?? row)
+    await this.#woods.answerRows()
     await this.#press(2, NOTE + 1, 'mouse', true)
   }
   async step(): Promise<void> {
@@ -869,8 +970,7 @@ class Person {
       const isOver = this.#tokens
         .slice(i + 1)
         .some(
-          (later) =>
-            later.column === column && later.trees().some((tree) => trees().includes(tree)),
+          (later) => later.column === column && later.trees.some((tree) => trees.includes(tree)),
         )
       const isKnown =
         saved.some((one) => typeof one === 'string' && one.includes(text)) ||
@@ -878,13 +978,18 @@ class Person {
         isOver ||
         open.includes(text) ||
         listed.some((one) => one !== '' && (text.startsWith(one) || one.includes(text))) ||
-        said.some((one) => one.includes(text) || /“[^”]*M|Hiçbir hücrede|alınm/.test(one))
+        said.some(
+          (one) => one.includes(text) || /“[^”]*M|Hiçbir hücrede|alınm|yükleniyor/.test(one),
+        )
       if (!isKnown) this.#fail(`${text} is nowhere, and nothing was said`)
     }
   }
 }
 
-const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1)
+/** TYPING_RUNS=400 for a long run, and TYPING_FROM=1000 for others than those. */
+const RUNS = Number(process.env['TYPING_RUNS'] ?? 24)
+const FROM = Number(process.env['TYPING_FROM'] ?? 1)
+const SEEDS = Array.from({ length: RUNS }, (_, i) => i + FROM)
 const STEPS = 25
 const NEW = 'only here'
 
