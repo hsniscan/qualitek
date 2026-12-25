@@ -9,7 +9,7 @@ import { labelSchema } from './install-client.ts'
 // closed to them is not in it, and nothing says so. The definition of the project is never sent.
 
 export const LATER_PARTS = ['computed', 'steps'] as const
-export const TABLE_WAITS = ['steps', 'computed', 'rules'] as const
+export const TABLE_WAITS = ['steps', 'computed', 'rules', 'standing'] as const
 export const EDIT_MODES = ['inline', 'form', 'none'] as const
 
 /**

@@ -121,7 +121,7 @@ test('each person finds the welds that are theirs to see, and as many as are cou
     await expectTheirs()
   })
 
-  await test.step('a list that leans on what does not run yet says so, with rows in it', async () => {
+  await test.step('a list that leans on what does not run yet, or not on every record, says so, with rows in it', async () => {
     await link(menu(page), 'Site inspections').click()
     const note = page.getByRole('note')
     await expect(note).toHaveText(
@@ -129,7 +129,9 @@ test('each person finds the welds that are theirs to see, and as many as are cou
     )
     await count(page, '230 kayıt')
     await page.goto(`${base}/m/ndt/ndt_rules_grid`)
-    await expect(note).toContainText('Bu kurallar henüz uygulanmıyor.')
+    await expect(note).toContainText(
+      'Bu kurallar yeni açılan ve bilgisi değişen kayıtlara kendiliğinden uygulanır.',
+    )
     await expect(note).toContainText('Uygulanacağı kayıt: Weld')
     await count(page, '0 kayıt')
     await expect(page.locator('main')).toContainText('Bu tabloda henüz kayıt yok.')

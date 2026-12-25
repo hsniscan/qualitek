@@ -195,6 +195,7 @@ const WAITS = {
   steps: 'table_waits_steps',
   computed: 'table_waits_computed',
   rules: 'table_waits_rules',
+  standing: 'table_waits_standing',
 } as const
 
 /**

@@ -39,7 +39,7 @@ const ROLES = Object.entries(DEFINITIONS).flatMap(([name, { compiled }]) =>
 )
 const AT = { projectId: '00000000-0000-4000-8000-0000000000ff' }
 /** With everything running a column says nothing of "not yet": what is left is what the list may answer. */
-const ALL: Runs = { computed: true, steps: true, rules: true }
+const ALL: Runs = { computed: true, steps: true, rules: true, fills: true }
 
 const REACHED = new Error('the list asked the database')
 const NO_DATABASE = new Proxy<object>(

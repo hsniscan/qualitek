@@ -20,6 +20,7 @@ import type { RecordWriter } from '../write/writer.ts'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { Undone } from './changes.ts'
 import { isValueChange, neededOn, planFields } from './plan-fields.ts'
+import type { FillsAsked } from './plan-fills.ts'
 import { isLinkChange, planLinkUndo } from './plan-links.ts'
 import type { LaterParts } from './plan-parts.ts'
 import { isRowChange, planTableUndo } from './plan-tables.ts'
@@ -34,6 +35,8 @@ export interface PlanAsked {
   readonly world: World
   readonly later: LaterParts
   readonly linkers: ReadonlyMap<string, Linkers>
+  /** Of the records a rule has to be asked for. */
+  readonly fills: ReadonlyMap<string, FillsAsked>
   /** Records that stay as they are whatever becomes of the others, and why. */
   readonly staying: ReadonlyMap<string, readonly Skip[]>
 }
@@ -57,10 +60,12 @@ const goesAway = ({ kind }: Undone): boolean => kind === 'opened' || kind === 'r
 /** The record with its old values, or null when nothing of it is left to undo. */
 function changedBack(
   { record: { id, changes }, model, now }: Found,
-  { world: { members }, later, clock }: PlanAsked,
+  { world: { members }, later, clock, fills: rules }: PlanAsked,
   isThere: (id: string) => boolean,
 ): { readonly row: UpdatedRow | null; readonly skipped: readonly Skip[] } {
-  const fields = planFields(model, now.data, changes.filter(isValueChange), clock)
+  const fields = planFields(model, now.data, changes.filter(isValueChange), {
+    ...{ clock, fills: rules.get(id) ?? null },
+  })
   const needs = neededOn(model, fields.after, clock)
   const links = planLinkUndo(changes.filter(isLinkChange), {
     ...{ model, members, later, isThere, needs, now: now.links ?? [] },
@@ -75,7 +80,7 @@ function changedBack(
     tables.rows.changesNothing
   if (isSame) return { row: null, skipped }
   const write = new SettledWrite({
-    ...{ data: fields.data, filled: fields.filled, tables: new Map(), missingFiles: [] },
+    ...{ data: fields.data, filled: fields.filled, said: [], tables: new Map(), missingFiles: [] },
     // which fields are written, for the words of a refusal; what becomes of them stands in `links`
     links: new Map(
       [...links.links.byField.keys()].map((name) => [

@@ -11,6 +11,7 @@ import {
   newId,
   OTHER_VIEW,
   PERSON,
+  ruleOf,
   settled,
   SPOT_NAMES,
   SPOTS,
@@ -68,6 +69,9 @@ function world(seed: number): {
   const clock = createClock()
   const storage = createStorage()
   const locks = createLocks()
+  // half of the worlds have a rule: the size says what the material is, and that stands beside the heat number
+  if (seed % 2 === 0)
+    server.rules.fill = ({ size }) => (size === undefined ? {} : { material: `of ${size ?? '-'}` })
   const typed = new Map<string, TypedValue>()
   const lastTyped = new Map<string, Wanted>()
   const wrong: string[] = []
@@ -475,7 +479,10 @@ function world(seed: number): {
   function check(): void {
     expect(wrong).toEqual([])
     const times = new Map<string, number>()
+    /** What the rules have written for this person: their own doing, though they may not have seen it yet. */
+    const ruled = new Set<string>()
     for (const { record, spot, value, before, by } of server.commits) {
+      if (by === ruleOf(PERSON)) ruled.add(valueOf(cellOf(record, spot), value))
       if (by !== PERSON) continue
       const cell = cellOf(record, spot)
       const key = valueOf(cell, value)
@@ -483,7 +490,9 @@ function world(seed: number): {
       expect(times.get(key), `how often ${key} is written`).toBeLessThanOrEqual(
         intentOf(cell, value).times,
       )
-      const isOwn = typed.has(valueOf(cell, before)) || agreed.has(valueOf(cell, before))
+      const old = valueOf(cell, before)
+      const isOwn = typed.has(old) || agreed.has(old) || ruled.has(old)
+      if (ruled.has(old)) count('over a rule')
       if (!isOwn && !hasSeen(cell, value, before))
         expect.fail(`${key} was written over ${String(before)}, unseen`)
     }
@@ -617,7 +626,7 @@ describe('whatever happens on the way', () => {
       ...['problem cell', 'problem beside', 'problem again', 'problem pattern'],
       ...['problem record_gone', 'problem server_error', 'problem left_open'],
       ...['old value', 'other table', 'rights', 'refused in the box', 'retry', 'all is left'],
-      ...['half a text', 'box elsewhere', 'same box elsewhere'],
+      ...['half a text', 'box elsewhere', 'same box elsewhere', 'over a rule'],
     ])
       expect(all[name] ?? 0, name).toBeGreaterThan(5)
   }, 1_200_000)

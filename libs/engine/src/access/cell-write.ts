@@ -7,7 +7,7 @@ import type { AccessStep } from '@qualitek/definition'
 import { narrowedBy } from '../records/model/ground.ts'
 import type { CompiledRecords, RecordModel } from '../records/model/types.ts'
 import { opensOnlyOwn } from './create.ts'
-import { limitsOf, modelField } from './field-rules.ts'
+import { isShut, limitsOf, modelField } from './field-rules.ts'
 import type { FieldLimits, Known } from './field-rules.ts'
 import type { RecordGrant } from './grant.ts'
 import type { Access, CompiledType } from './types.ts'
@@ -81,9 +81,8 @@ export function pathRights(
   }
 }
 
-/** A file cannot be sent yet (İş 5-7), the engine writes what is closed, and a table has rows of its own. */
-const isTyped = ({ type }: Known): boolean =>
-  type !== 'closed' && type !== 'file' && type !== 'table'
+/** A table has rows of its own. */
+const isTyped = (field: Known): boolean => !isShut(field) && field.type !== 'table'
 
 /** Of the columns' own fields only: what stands past a link is another record. */
 export function cellRights(

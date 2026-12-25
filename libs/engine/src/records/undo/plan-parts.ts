@@ -2,7 +2,7 @@
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { get } from '@qualitek/definition/json'
 import type { PartFields } from '../model/types.ts'
-import { fits, same } from './plan-fields.ts'
+import { fits, same } from './fits.ts'
 import type { IsNeeded } from './plan-fields.ts'
 import { skip } from './skipped.ts'
 import type { Skip } from './skipped.ts'

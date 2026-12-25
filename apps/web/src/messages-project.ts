@@ -34,6 +34,8 @@ export const projectTr = {
     'Bu liste muayene adımlarına göre süzülür. Adımlar henüz programda yok; liste şimdilik doğru ayrılmaz.',
   table_waits_rules:
     'Bu kurallar henüz uygulanmıyor. Kurallar çalışmaya başlayınca bu tablodan okunacak.',
+  table_waits_standing:
+    'Bu kurallar yeni açılan ve bilgisi değişen kayıtlara kendiliğinden uygulanır. Daha önce girilmiş kayıtlara henüz uygulanmaz. Kuralı değiştirmek, daha önce dolmuş değerleri de henüz değiştirmez.',
   table_rules_kept: 'Girdikleriniz saklanır.',
   table_waits_computed:
     'Bu liste programın hesapladığı bir değere göre süzülür. O hesap henüz programda yok; liste şimdilik doğru ayrılmaz.',
@@ -74,6 +76,8 @@ export const projectEn: Readonly<Record<keyof typeof projectTr, string>> = {
     'This list is filtered by the inspection steps. They are not in the program yet; for now the list is not sorted out correctly.',
   table_waits_rules:
     'These rules are not applied yet. Once the rules run, they are read from this table.',
+  table_waits_standing:
+    'These rules are applied by themselves to records that are added and to those whose details change. They are not applied yet to records entered before. Nor does changing a rule change the values it has already filled in.',
   table_rules_kept: 'What you enter is kept.',
   table_waits_computed:
     'This list is filtered by a value the program works out. It cannot work it out yet; for now the list is not sorted out rightly.',

@@ -5,6 +5,7 @@
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import type pg from 'pg'
 import { buildKey, readChange } from '../../src/index.ts'
+import type { CompiledRecords } from '../../src/index.ts'
 import { MODELS } from './write-world.ts'
 import type { WriteProject } from './write-world.ts'
 
@@ -104,9 +105,9 @@ const stable = (value: unknown): string =>
 function storedValues(
   { type, data, links, rows }: WholeRecord,
   work: readonly StoredWork[],
+  { types }: CompiledRecords,
 ): Values {
-  const isGroup = (field: string): boolean =>
-    MODELS.types.get(type)?.fields.get(field)?.type === 'group'
+  const isGroup = (field: string): boolean => types.get(type)?.fields.get(field)?.type === 'group'
   const plain = Object.entries(data).flatMap(([field, value]): [string, unknown][] => {
     if (!isGroup(field)) return [[placeOf(field, null, null), value]]
     return Object.entries(value as JsonObject).flatMap(([item, parts]) =>
@@ -189,8 +190,9 @@ function keyAgain(
   r: WholeRecord,
   byId: ReadonlyMap<string, WholeRecord>,
   parties: ReadonlyMap<string, string>,
+  { types }: CompiledRecords,
 ): string {
-  const model = MODELS.types.get(r.type)
+  const model = types.get(r.type)
   if (model === undefined) return 'of no type'
   if (model.key.length === 0) return r.id
   const built = buildKey(model, {
@@ -208,6 +210,7 @@ function keyAgain(
 export async function brokenRules(
   owner: pg.Client,
   { projectId }: WriteProject,
+  models: CompiledRecords = MODELS,
 ): Promise<readonly string[]> {
   const records = await wholeRecords(owner, 'project_id', projectId)
   const ask = async <T>(text: string): Promise<readonly T[]> =>
@@ -247,12 +250,12 @@ export async function brokenRules(
     // whose work it is is no property of the record
     const written = own.filter(({ path }) => path !== '@assigned_party')
     const operations = new Set(written.map(({ operation_id }) => operation_id)).size
-    const key = keyAgain(r, byId, parties)
-    const partyField = MODELS.types.get(r.type)?.partyField ?? null
+    const key = keyAgain(r, byId, parties, models)
+    const partyField = models.types.get(r.type)?.partyField ?? null
     const party = partyField === null ? null : (r.data[partyField] ?? null)
     return [
       ...wrong,
-      ...(same(values, storedValues(r, work.get(r.id) ?? []))
+      ...(same(values, storedValues(r, work.get(r.id) ?? [], models))
         ? []
         : ['its history does not tell what it is']),
       ...(key === r.key ? [] : [`its key should be ${key}`]),

@@ -247,6 +247,27 @@ describe('the record types of the version', () => {
     ])
     expect(text()).not.toContain('Gizli')
   })
+
+  it('and a rule that looks up a table and does not run: once for the version, and the type is written', async () => {
+    const lookup = { table: SAMPLE_TYPE, match: ['x'] }
+    const rule = {
+      id: 'rates',
+      label: { tr: 'Gizli Ad', en: 'x' },
+      record_type: SAMPLE_TYPE,
+      lookup,
+    }
+    const { read, models, tx, lines, text } = fixture({ ...sampleDefinition(), rules: [rule] })
+    const rights = await read(tx, scopeOf())
+    await read(tx, scopeOf())
+    expect(lines()).toMatchObject([
+      {
+        ...{ level: 'error', message: 'rules that look up a table and do not run', count: 1 },
+        problems: [{ type: SAMPLE_TYPE, rule: 'rates', reason: 'table' }],
+      },
+    ])
+    expect(text()).not.toContain('Gizli')
+    expect(rights && models(rights).types.get(SAMPLE_TYPE)?.ready).toBe(true)
+  })
 })
 
 describe('what is written', () => {

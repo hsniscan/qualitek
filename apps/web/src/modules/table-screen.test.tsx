@@ -198,6 +198,7 @@ describe('what does not work yet', () => {
   it.each([
     ['steps', undefined, [tr.table_waits_steps]],
     ['rules', undefined, [tr.table_waits_rules]],
+    ['standing', undefined, [tr.table_waits_standing]],
     [
       'rules',
       [named('Lift'), named('Door')],

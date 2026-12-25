@@ -11,11 +11,13 @@ export interface Runs {
   readonly computed: boolean
   /** The steps and states of the workflows, and who did them when. */
   readonly steps: boolean
-  /** What fills fields in, opens records and checks them. */
+  /** What fills fields in, opens records and checks them; also in the records that stood before a rule came. */
   readonly rules: boolean
+  /** Only the rules that write what they look up into a record that is written (decision 0030 §1, §7). */
+  readonly fills: boolean
 }
 
-export const RUNS: Runs = { computed: false, steps: false, rules: false }
+export const RUNS: Runs = { computed: false, steps: false, rules: false, fills: true }
 
 /** The part a value comes from; null: from a person, or from what the engine does already. */
 export type Needs = 'computed' | 'steps' | null

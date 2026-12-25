@@ -8,7 +8,7 @@ import type { CompiledRecords, RecordModel } from '../records/model/types.ts'
 import type { LookupMatch } from '../records/model/overlap.ts'
 import type { Sentence } from '../records/model/sentence.ts'
 import type { Label } from './column-names.ts'
-import { isNeeded, limitsOf, modelField } from './field-rules.ts'
+import { engineWrites, isNeeded, limitsOf, modelField } from './field-rules.ts'
 import type { Known } from './field-rules.ts'
 import { criterionFields } from './form-compile.ts'
 import type { CompiledForm, FormPart } from './form-compile.ts'
@@ -116,7 +116,7 @@ function shownPart(person: Person, part: FormPart): readonly Shown[] {
   const { step } = part
   const { field, active = false } = modelField(model, step) ?? {}
   // in an item that is out of use a new record cannot have a value
-  if (field === undefined || !active || field.type === 'closed') return []
+  if (field === undefined || !active || engineWrites(field)) return []
   const may =
     showsSteps(access, read, [step]) &&
     create.permits.some(({ writable }) => writable.has(step.path))

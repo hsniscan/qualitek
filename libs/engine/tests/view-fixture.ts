@@ -120,16 +120,21 @@ export const OWNER: Partial<AccessPerson> = { accountOwner: true, isMember: fals
 export interface Asked {
   readonly view?: string
   readonly runs?: Runs
+  readonly applied?: ReadonlySet<string>
   readonly person?: Partial<AccessPerson>
 }
 
 export function viewOf(
   definition: JsonObject,
   roles: readonly string[] = ['reader'],
-  { view = 'job_table', runs, person: more }: Asked = {},
+  { view = 'job_table', runs, applied, person: more }: Asked = {},
 ): ViewDefinition | null {
   const access = effectiveAccess(compileAccess(definition), person(roles, more))
-  const asked = { ...(runs === undefined ? {} : { runs }), models: compileRecords(definition) }
+  const asked = {
+    ...(runs === undefined ? {} : { runs }),
+    ...(applied === undefined ? {} : { applied }),
+    models: compileRecords(definition),
+  }
   return viewDefinition(access, view, asked)?.view ?? null
 }
 

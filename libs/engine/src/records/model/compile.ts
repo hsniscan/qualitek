@@ -7,6 +7,7 @@ import type { AccessModel, AccessRecordType, JsonObject, JsonValue } from '@qual
 import { entries, get, keys, obj, strings } from '@qualitek/definition/json'
 import { compileField, compilePart, defsOf, optionsOf } from './compile-field.ts'
 import type { FieldContext, FieldProblem } from './compile-field.ts'
+import { compileFills } from './compile-fills.ts'
 import { compileKeys } from './compile-key.ts'
 import type { Condition } from './condition.ts'
 import { deepClosed, frozenMap } from './frozen.ts'
@@ -171,7 +172,7 @@ export function compileRecords(
     },
   ])
   return deepClosed({
-    types: frozenMap(models),
+    ...compileFills(definition, model, frozenMap(models)),
     keyOrder: compiled.order,
     keyUses: compiled.uses,
     views: viewConditions(definition, model),

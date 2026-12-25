@@ -59,12 +59,12 @@ describe('the stamp', () => {
     expect(stampOf(SCOPE, 'client', today)).toBe(stamp)
     const others = [
       { ...today, form: ANSWER_FORM + 1 },
-      ...(['computed', 'steps', 'rules'] as const).map((part) => ({
+      ...(['computed', 'steps', 'rules', 'fills'] as const).map((part) => ({
         ...today,
         runs: { ...RUNS, [part]: !RUNS[part] },
       })),
     ].map((program) => stampOf(SCOPE, 'client', program))
-    expect(new Set([stamp, ...others]).size).toBe(5)
+    expect(new Set([stamp, ...others]).size).toBe(6)
   })
 
   it('does not follow the roles of a membership that has ended', () => {

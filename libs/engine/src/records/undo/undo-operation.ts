@@ -21,6 +21,7 @@ import type { Undone } from './changes.ts'
 import { readMembers } from './members.ts'
 import { planRecords } from './plan-records.ts'
 import { planWork } from './plan-work.ts'
+import { readFills } from './read-fills.ts'
 import { mayUndo } from './rights.ts'
 import { changedByOthers, laterParts, lastMoves, linkersOf, movedOn } from './since.ts'
 import { wholeRecord } from './skipped.ts'
@@ -179,6 +180,9 @@ async function undo(
   const planned = await planRecords(tx, {
     ...{ writer, clock, records, world, staying },
     later: await laterParts(tx, writer, { operationId, records: changed }),
+    fills: await readFills(tx, writer, {
+      ...{ operationId, records: changed, dataOf: (id) => world.rows.get(id)?.row.data },
+    }),
     linkers: await linkersOf(
       ...([tx, writer, leaving.map(({ id }) => id), new Set(changed.map(({ id }) => id))] as const),
     ),

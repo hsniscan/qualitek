@@ -612,6 +612,81 @@ describe('somebody else was there', () => {
 })
 const VIEW_AT = { view: VIEW, record: 'r1', spot: SPOTS.day as CellSpot }
 
+// decision 0030 §8: the size says what the material is, by a rule of the server
+describe('a rule writes the cell beside', () => {
+  const ruled = async (fields = {}): ReturnType<typeof held> => {
+    const one = await held(fields)
+    one.server.rules.fill = ({ size }) => (size === undefined ? {} : { material: `M${size ?? ''}` })
+    return one
+  }
+  const material = (value: string): object => ({ sides: { one: { material: value } } })
+
+  it('what the person has typed there goes after it, and is not asked about', async () => {
+    const { store, write, calls, last, server, state } = await ruled()
+    write('r1', 'size', '4')
+    write('r1', 'material', 'mine')
+    expect(calls).toHaveLength(1)
+    await last().answer()
+    expect(last()).toMatchObject({ version: 2, changes: material('mine') })
+    await last().answer()
+    expect([problemsOf(store), state('r1', 'material')]).toEqual([[], undefined])
+    expect(stored(server, 'r1', 'material')).toBe('mine')
+  })
+
+  it('also what is typed into a cell that was open when the answer came', async () => {
+    const { store, at, write, last, server } = await ruled()
+    write('r1', 'size', '4')
+    store.open(at('r1', 'material'))
+    store.type('mi')
+    await last().answer()
+    write('r1', 'material', 'mine')
+    await last().answer()
+    expect(problemsOf(store)).toEqual([])
+    expect(stored(server, 'r1', 'material')).toBe('mine')
+  })
+
+  it('what the rule has written already is not written again', async () => {
+    const { store, write, calls, last } = await ruled()
+    write('r1', 'size', '4')
+    write('r1', 'material', 'M4')
+    await last().answer()
+    expect([calls.length, store.seen().waiting, problemsOf(store)]).toEqual([1, 0, []])
+  })
+
+  it('a cell that has a meaning together with it goes as well', async () => {
+    const { store, write, last, server } = await ruled({ material: 'M1' })
+    write('r1', 'size', '4')
+    write('r1', 'heat', 'H1')
+    await last().answer()
+    await last().answer()
+    expect(problemsOf(store)).toEqual([])
+    expect(stored(server, 'r1', 'heat')).toBe('H1')
+  })
+
+  it('and is asked about when somebody else was there in between', async () => {
+    const { store, write, last, server } = await ruled()
+    write('r1', 'size', '4')
+    write('r1', 'material', 'mine')
+    server.byOther('r1', { day: 'X' })
+    // refused, sent again by itself, and written over the version of the other person
+    await last().answer()
+    await last().answer()
+    expect(problemsOf(store)).toEqual([['r1', 'cell', 'mine']])
+    expect(stored(server, 'r1', 'material')).toBe('M4')
+  })
+
+  it('and when somebody else has written the size the rule goes by', async () => {
+    const { store, write, last, server } = await ruled({ material: 'M1' })
+    write('r1', 'day', 'D1')
+    write('r1', 'material', 'mine')
+    server.byOther('r1', { size: '9' })
+    await last().answer()
+    await last().answer()
+    expect(problemsOf(store)).toEqual([['r1', 'cell', 'mine']])
+    expect(stored(server, 'r1', 'material')).toBe('M9')
+  })
+})
+
 describe('a record that is opened', () => {
   const draft = { view: VIEW, record: 'new' }
   const cell = (

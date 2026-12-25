@@ -153,7 +153,14 @@ export interface WriteDatabase {
 /** At least this many can write at once. */
 const CONNECTIONS = 12
 
-export async function openWriteDatabase(): Promise<WriteDatabase> {
+/** `definition`: of every project of it; the types above unless another one is given. */
+export async function openWriteDatabase(
+  definition: JsonObject = WRITE_DEFINITION,
+): Promise<WriteDatabase> {
+  const [compiled, models] =
+    definition === WRITE_DEFINITION
+      ? [ACCESS, MODELS]
+      : [compileAccess(definition), compileRecords(definition)]
   const scratch = await createScratchDatabase()
   const owner = await scratch.owner()
   let others: readonly pg.Client[] = []
@@ -193,7 +200,7 @@ export async function openWriteDatabase(): Promise<WriteDatabase> {
       `insert into definition_version (id, account_id, project_id, version_no, schema_version, document,
                                        source, created_by)
        values ($1, $2, $3, 1, '1', $4, 'screen', $5)`,
-      [versionId, accountId, projectId, JSON.stringify(WRITE_DEFINITION), userId],
+      [versionId, accountId, projectId, JSON.stringify(definition), userId],
     )
     await run('update project set current_definition_id = $1 where id = $2', [versionId, projectId])
     for (const [id, key] of [
@@ -227,11 +234,11 @@ export async function openWriteDatabase(): Promise<WriteDatabase> {
       kysely,
       request,
       (tx, scope) => {
-        const access = effectiveAccess(ACCESS, {
+        const access = effectiveAccess(compiled, {
           ...{ accountOwner: false, isMember: scope.isMember, roleKeys: scope.roleKeys },
           ...{ partyId: scope.partyId, people: null },
         })
-        return work(tx, recordWriter(scope, { access, models: MODELS }))
+        return work(tx, recordWriter(scope, { access, models }))
       },
       { limitMs: 20_000, ...wait },
     )

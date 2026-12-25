@@ -1,6 +1,6 @@
 # 0030: Kural tablosundan değer yazma (NK-4)
 
-Durum: **taslak** (25 Aralık 2026). Tarafsız tasarım denetiminin bulguları işlendi. Proje sahibinin dört cevabı bekleniyor (sonda); o güne kadar önerilen yol yazılıdır. Kodu yok.
+Durum: **NK-4a yazıldı** (25 Aralık 2026; "4a'nın notları"), 4b ile 4c'nin kodu yok. Proje sahibine sorulanlar sondadır; kod önerilen yolu izler.
 
 ## Bağlam
 
@@ -23,6 +23,7 @@ Karar 0023, kaynağın NDT oranının kural tablosundan gelmesini istedi (§2, �
 Motor, tanımdaki bir kuralı ancak şunların **hepsi** varsa çalıştırır; çalışan kurala kodda `fill` denir:
 
 - `lookup` ve yalnız `set` işlemleri; her `set` bir `lookup.` değeri yazar ve `row` taşır. `row` yoksa değeri kimin yazdığı bilinemezdi.
+- Numara, `row` içindeki ilk alandır; kaynağı kural tablosunda hiç boş kalamaz (sayaç ya da zorunlu alan). Doldurmanın `row` alanlarını istekte kimse yazamaz: `editable_by` ne derse desin `field_read_only` ile reddedilir.
 - `on` yalnız `create`, `update` ve `update:<alan>`; `when` yoktur.
 - Ölçütler kaydın ve satırın **kendi** düz alanlarıdır (seçim, sayı, tarih, metin); bağ izlenmez, bağlı kaydın alanı okunmaz. Hedefler ve `row` alanları düz alan ya da listeye bağlı grubun alanıdır.
 - Hedef; anahtarda, firma alanında, bağda, hesaplanan ya da zorunlu alanda değildir. Bu yüzden doldurma numarayı, kaydın kimin olduğunu ve zorunluluğu hiç değiştirmez.
@@ -127,7 +128,7 @@ Geri alma, kaydın o doldurmasını **ya işlemden önceki haline aynen döndür
 Her eş için, öteki alanların planı çıktıktan sonra şunlar sorulur:
 
 - **Ölçüt dönüyor:** geri alma, doldurmanın ölçütlerinden en az birinin bugünkü değerini değiştiriyor.
-- **Eş sağlam:** değer de numara da işlemin bıraktığı gibi ve eski değer bugünkü tanıma uyuyor. İşlemin yazmadığı yarı için "bıraktığı", o günkü değerdir: arada değişmişse eş sağlam değildir. Bugünkü eş kişinin ama bu işlemin değeri kişinin değilse (motorun yazdığı 100'ü biri sonradan elle yazmışsa) sayı aynı olsa da sağlam değildir.
+- **Eş sağlam:** değer de numara da işlemin bıraktığı gibi; eski değer ve eski numara bugünkü tanıma uyuyor, biri uymuyorsa kod `invalid`. İşlemin yazmadığı yarı için "bıraktığı", o günkü değerdir: arada değişmişse eş sağlam değildir. Bugünkü eş kişininse ayrıca §4'ün yürüyüşü bugünkü değerden bu işlemin satırına (işlem değeri yazmadıysa işlemden önceki bir satıra) varmalıdır; varmıyorsa değeri sonradan biri yazmıştır ve sayı aynı olsa da eş sağlam değildir. 0019'un "değere bakılır" kuralından yalnız burada ayrılınır.
 - **Önceki eş:** işlem eşe yazdıysa işlemden önceki eş ve o günkü sahibi; yazmadıysa bugünkü eş ve bugünkü sahibi.
 - **Ölçütler yerinde:** geri almadan sonra doldurmanın **bütün** ölçütleri işlemden önceki değerindedir.
 
@@ -138,10 +139,11 @@ Her eş için, öteki alanların planı çıktıktan sonra şunlar sorulur:
 | Ölçüt dönmüyor, eşi yalnız motor yazmış ve işlem o doldurmanın hiçbir ölçütünü değiştirmemiş (toplu uygulama) | Ölçütler yerindeyse önceki eş döner, değilse kalır | Kalır |
 | Öteki haller | Kalır | Kalır |
 
+- **"Kişi yazmış":** işlemin değer satırında `by_engine` `false`'tur; geri alma işleminde de böyle okunur.
 - **"Önceki eşe dönülür":** ölçütler yerindeyse ya da önceki eş kişininse önceki eş aynen yazılır. Değilse önceki eşten yeniden hesaplanır.
-- **"Yeniden hesaplanır":** §2'nin işlevi; verilen eş ve onun sahibi, geri almadan **sonraki** ölçütler, bugünkü kurallar. Sonuç bugünküyle aynıysa yazılmaz.
+- **"Yeniden hesaplanır":** §2'nin işlevi; verilen eş ve onun sahibi, geri almadan **sonraki** ölçütler, bugünkü kurallar. Sonuç bugünküyle aynıysa yazılmaz. Öğe kullanımda değilse hesap yapılmaz: aynen dönülemeyen eş bugünkü haliyle kalır ve söylenir.
 - **Kural değişmiş ama ölçütler yerindeyse** eski oran aynen döner: kişi gördüğü hali geri alır. Bugünkü kurala uymuyorsa §5'in şeridi sayar.
-- **Eş ayrılmaz:** ikisi birlikte döner, birlikte kalır. İşlemin değiştirdiği eş eski haline dönmediyse tek yer olarak, değerin yoluyla `changed` (eski değer uymuyorsa `invalid`) diye söylenir. Kişiye kapalı hedef de aynı hesaptan geçer ama hiç söylenmez (`told`, bugünkü gibi).
+- **Eş ayrılmaz:** ikisi birlikte döner, birlikte kalır. İşlemin değiştirdiği eş eski haline dönmediyse tek yer olarak `changed` (eskisi uymuyorsa `invalid`) diye söylenir. Söylenen yer, işlemin değiştirdiği yarının yoludur: değer değiştiyse değer, yalnız numara değiştiyse numara. Kişiye kapalı hedef de aynı hesaptan geçer ama hiç söylenmez (`told`, bugünkü gibi).
 - **`by_engine`** bugünkü gibi geri alınan satırdan taşınır, yeniden hesapta da: kişinin yazdığı değerin yerine hesaplanan değer `false` kalır. Böylece geri almayı geri almak, o değeri yazma hakkını yine ister. İşlemin yazmadığı yere yeniden hesap `true` yazar.
 
 | Örnek (kural: 2 inç ve üstü, RT 10, NDT-001) | Geri alınca |
@@ -158,8 +160,8 @@ Her eş için, öteki alanların planı çıktıktan sonra şunlar sorulur:
 | --- | --- |
 | `model/fills.ts` | §2'nin hesabı; yazma, sayma ve geri alma aynı işlevi çağırır |
 | `undo/plan-fills.ts` (yeni) | Yukarıdaki tablo; saf işlev. `planFields` onu, alanları seçtikten sonra ve "zorunlu alan boş kalıyor mu" döngüsünün **içinde** çağırır: bir alan vazgeçilip kalırsa eşler yeniden sorulur. Doldurmanın değer ve numara yerleri `planFields` içinde artık tek tek sorulmaz |
-| `undo/since.ts`, `laterFills` (yeni) | İşlemden sonra başka işlemlerin ölçütlere, değere ve numaraya yazdıkları, tek deyim. Bir yerin işlem günkü değeri, sonraki ilk satırın eski değeridir; satır yoksa bugünküdür |
-| `undo/undo-operation.ts` | Yalnız işlem bir doldurmanın yerine dokunmuşsa, `lockAndRead` sonrasında `laterFills`, kural satırları ve gerekiyorsa §4 okunur; `PlanAsked` ile `planRecords`'a gider |
+| `write/fill-facts.ts`, `readLeft` (yeni) | İşlemden sonra başka işlemlerin ölçütlere, değere ve numaraya yazdıkları, tek deyim. Bir yerin işlem günkü değeri, sonraki ilk satırın eski değeridir; satır yoksa bugünküdür |
+| `undo/read-fills.ts` (yeni) | Yalnız işlem bir doldurmanın yerine dokunmuşsa, `lockAndRead` sonrasında `readLeft`, kural satırları ve gerekiyorsa §4 okunur; `PlanAsked` ile `planRecords`'a gider |
 
 **Uygulamayı geri alma hakkı.** Toplu uygulamada bütün satırlar `by_engine` olduğu için bugünkü `mayUndo` hiçbir alanı sormazdı: yalnız `update` hakkı olan taşeron, uygulama yalnız kendi kaynaklarına denk gelmişse onu geri alabilirdi. Kaydı değişmiş ama kişinin yazdığı satırı olmayan kayıtta, değişen hedeflerin kural tabloları için §5'in uygulama hakkı aranır; bu, uygulamanın geri alınmasını geri almayı da kapsar. `closedToUndo` aynı soruyu `rule_apply` için sorar (`canRevert`).
 
@@ -240,8 +242,8 @@ Her biri bir test ve bir bozmayla kapanır; bozma, testin düşürmesi gereken y
 | F3 | N8: kişinin oranı değişmez, VT'nin elle yazılmış %100'ü de; varsayılan VT değişir; kişi yazınca numara boşalır, aynı değeri yazınca boşalmaz; kural uymayınca VT 100'e, ötekiler boşa döner; kural yokken silinmiş VT boş kalır; kullanımda olmayan öğeye yazılmaz | Sahip yalnız değere bakar; numara boşalmaz; kazanan yokken kimsenin hedefi varsayılana döner | 4a |
 | F4 | "VT'yi 50 yap, geri al, yinele, geri al" dizisinin her adımında sahip doğrudur; geri almada hesaplanan 100 varsayılandır | Zincir yürünmez; değer eşitliği sorulmaz | 4a |
 | F5 | Kural tablosunu göremeyen kişinin yazdığı da dolar; cevabı kural satırından hiçbir şey taşımaz; kapalı oran cevapta yoktur | Kurallar kişinin süzgeciyle okunur | 4a |
-| F6 | Geri alma §6'nın tablosuna uyar: her hücresi ve beş örneği ayrı test; kişinin elle yeniden yazdığı 100, başka bir işlem geri alınınca kişinin kalır; eş ayrılmaz; ölçütler yerindeyse kural değişmiş olsa da eski hal aynen döner | Eş kuralı kalkar; ölçütler sorulmadan eski eş döner (2. ve 3. örnek); yalnız ölçüte bakılır (5. örnek); her geri almada yeniden hesaplanır | 4a |
-| F7 | §1'e uymayan kural çalışmaz, tür yazılabilir kalır, uyarı durur; 1.3.0 biçimiyle kurulu proje değişmez | Şartlardan biri sorulmaz | 4a |
+| F6 | Geri alma §6'nın tablosuna uyar: her hücresi ve beş örneği ayrı test; kişinin elle yeniden yazdığı 100, başka bir işlem geri alınınca kişinin kalır (A: geri almanın hesapladığı 100'ün yerine 60, sonra elle 100 yazılır, geri alma geri alınır); ikinci kişinin yeniden yazdığı 50, birincinin 50'si geri alınınca kalır ve atlandı denir (B); kullanımda olmayan öğede hesap yapılmaz; eş ayrılmaz; ölçütler yerindeyse kural değişmiş olsa da eski hal aynen döner | Yalnız değer eşitliği sorulur (A ve B); eş kuralı kalkar; ölçütler sorulmadan eski eş döner (2. ve 3. örnek); yalnız ölçüte bakılır (5. örnek); her geri almada yeniden hesaplanır | 4a |
+| F7 | §1'e uymayan kural çalışmaz, tür yazılabilir kalır, uyarı durur; 1.3.0 biçimiyle kurulu proje değişmez; numara alanını yazan istek, rolü açık olsa da `field_read_only` alır | Şartlardan biri sorulmaz; numaraya yazma reddi kalkar | 4a |
 | F8 | Yeniden başlayan ve tekrar gelen istek ikinci kez yazmaz; iki kişi aynı kaydı yazınca son hal, son ölçütlerin sonucudur | Tekrar istek yeniden hesaplar | 4a |
 | F9 | Hızlı yazılan çap ve oran sorusuz kaydolur; araya başkası girerse sorulur | Sürüm bakılmadan taban yenilenir | 4a |
 | F10 | Hedefi göremeyen kişi ölçütü geri alınca oran da döner ya da yeniden hesaplanır; cevap ondan söz etmez. Kişinin yazdığı oranın geri alınmasını, oranı yazamayan kişi geri alamaz | Kapalı eş hesaptan çıkarılır; yeniden hesap `by_engine: true` yazar | 4a |
@@ -280,13 +282,41 @@ NK-4c, aynı projede:
 3. Kural sayfasında "Geri al" deyin: oranlar eski haline dönmeli, şerit yeniden çıkmalı.
 4. Taşeron olarak girin: ne şerit ne sayı görünmeli.
 
+## 4a'nın notları
+
+**Nerede ne var** (`libs/engine/src/records/`)
+
+| Dosya | Ne yapar |
+| --- | --- |
+| `model/compile-fills.ts` | §1: sürüm başına bir kez hangi kuralın çalışacağını seçer (`models.fills`), çalışmayan arama kuralını nedeniyle verir (`idleRules`), bütün kuralları çalışan tabloları söyler (`appliedTables`), numara alanlarını işaretler (`byRule`) |
+| `model/fills.ts` | §2: uyan satırlar, kazanan, sahip, yazılacak eş |
+| `model/fill-history.ts` | §4'ün yürüyüşü: varsayılanı kim yazdı, kişinin değeri işlemden beri duruyor mu |
+| `write/fill-records.ts` | §3: `withFills`, `withKeys` ile sonuç arasındaki adım |
+| `write/fill-facts.ts` | Kural satırları, bir yerin geçmişi, işlemden sonra yazılanlar. Kişinin süzgeci yoktur; çağıranları `fill-callers.test.ts` sayar |
+| `undo/plan-fills.ts`, `undo/read-fills.ts` | §6'nın tablosu (saf) ve onun okuduğu |
+
+**Kodlanırken kesinleşenler**
+
+- **`row` içindeki sıra saklanmaz.** Tanım veri tabanında alan sırasını korumaz; "ilk alan" bu yüzden, kaynağı hiç boş kalamayanların ad sırasında ilki olarak okunur. Hazır pakette tek alan vardır.
+- **Numara alanında varsayılan olamaz**, kural çalışmaz: baştan dolu numara, değeri kuralın yazdığını söylerdi.
+- **Hedef, başka bir alanın zorunluluğunu belirleyemez.** Zorunlu bir alanın `visible_when` koşulu hedefi soruyorsa kural çalışmaz; §1'in "zorunluluğu değiştirmez" sözü ancak böyle doğrudur.
+- `on` içindeki `update:<alan>` hesaplanan alanı ya da bağın ötesini gösteriyorsa kural çalışmaz: o değişiklik bugün görülmez.
+- **Alana uymayan kural değeri** eşin tamamını olduğu gibi bırakır (numara değersiz, değer numarasız yazılmaz); kuralın ve alanın kimliği günlüğe düşer, kişiye söylenmez.
+- **Geri alınan işlemin eski hali bugünküyle aynıysa** bir şey söylenmez: kural 10 yazmış, sonra ölçüt değişip boşalmışsa ve işlemden önce de boşsa atlanan bir şey yoktur.
+- Uyarının yeni hali `waits: "standing"` adını taşır; arşivdeki projede de doğrudur. Tablonun kurallarından biri bile çalışmıyorsa eski söz kalır.
+- **Ekranın kuyruğunda** yalnız bekleyen hücrenin değil, yanındaki hücrelerin tabanı da yenilenir (`besideAnswer`); yoksa aynı yöntemin başka hücresine yazan kişiye "yanındaki değişti" diye sorulurdu.
+
+**Süre** (25 Aralık 2026; 100.000 kaynak, 200 kural, 3,9 milyon geçmiş satırı; işlev süresi, HTTP hariç; makine boş değildi): tek kaynağın çapını yazmak kural çalışmasa 28 ms, dört yöntemi ve VT'yi kural yazınca 36 ms: eklenen 8 ms. Ölçüt dışı alanda fark yok. Eşi de geri alan işlem 60 ms. Sınır 0,2 saniyedir (0019 §8).
+
+**Kalan:** §6'nın "uygulamayı geri alma hakkı" 4b'dedir. Bugün her işlemde kişinin yazdığı en az bir alan vardır; yalnız motorun yazdığı işlem 4b ile gelir.
+
 ## Bilinen sınırlar
 
 - **10.000'den çok kaydı değiştiren uygulama yapılamaz** (0023). Büyük bir projede ilk uygulama buna takılabilir. Kural önce dar yazılıp uygulanır, her uygulamadan sonra **genişletilir**: "4 inç ve üstü", sonra "2 inç ve üstü". Aralık kaydırılırsa önceki kaynaklar kuralsız kalır ve ikinci uygulama onları boşaltır. İş 8'e kadar sürer.
 - **Ölçütü yazabilen, oranı dolaylı olarak değiştirir; taşeron da.** Oran taşerona kapalıdır (0022 §7) ama kaynağın sınıfını ya da çapını değiştirince RT %100'den %10'a inebilir. Geçmişte görünür, kimseye ayrıca söylenmez (soru 4).
 - **Ölçütü boş kaynak daha genel kuralın oranını alabilir:** "BW: 10" ve "BW, sınıf F09A: 100" varken sınıfı yazılmamış BW 10 alır. Oranı boş kalmadığı için "Kuralı olmayan kaynaklar" süzgecine düşmez. Eksik bilgisi olan kaynakların süzgeci bekleme listesindedir.
 - **İzometride ya da hatta düzeltilen sınıf kaynaklara geçmez.** Kaynağın sınıfı kendi alanıdır, izometrininki yalnız yeni satır açılırken kopyalanır; oran, kaynağın kendi sınıfı değişince değişir. Şerit de böyle bir farkı saymaz.
-- Excel'den ya da elle gelmiş oran hiçbir zaman kuralla değişmez. Kurala geçirmek için silinir, sonra uygulanır. Geri almada hesaplanan değer, elle yazılmış aynı sayıya (VT 100) denk gelirse değer için geçmişe satır düşmez; numarası boşken sayı kişinin sayılır (çok seyrek, üstüne yazılmaz; `fills-by-hand.ts` de böyle sayar).
+- Excel'den ya da elle gelmiş oran hiçbir zaman kuralla değişmez. Kurala geçirmek için silinir, sonra uygulanır. Geri almada hesaplanan değer, elle yazılmış aynı sayıya (VT 100) denk gelir ve değer için geçmişe satır düşmezse ya da geri alınan işlemin kişiye ait eski değerine denk gelirse, numarası boşken sayı kişinin sayılır (çok seyrek, üstüne yazılmaz; `fills-by-hand.ts` de böyle sayar).
 - Aynı istekte hem kural hem kayıt yazılırsa kayıt yeni kuralı görmez; şerit sayar. Ekranda böyle bir istek yoktur.
 - "RT bekleyenler" süzgeci oranı yüzde 100 olmayan kaynakları da listelerdi (0022 §7); hesaplanan alanlar çalışmadığı için bugün sunulmuyor. Onlar `piping` 1.6.0'dan önce açılırsa süzgeç yeniden ele alınır.
 

@@ -53,6 +53,8 @@ export type Wrote =
       readonly warnings: readonly RowWarning[]
       /** Fields of records from the bin a link of which did not come back: what it points to is deleted. */
       readonly notRestored: readonly NotRestored[]
+      /** For the log and never for the answer: what a rule would have written and the fields do not take. */
+      readonly misfits: PreparedRows['misfits']
     }
   /** The request came before. Whoever answers it asks which of the records the person sees now. */
   | {
@@ -157,7 +159,7 @@ export async function writeRecords(
   const prepared = await prepareRows(tx, writer, rows, clock)
   const { refused, ids } = prepared
   const told = {
-    ...{ refused, versions: versionsOf(prepared) },
+    ...{ refused, misfits: prepared.misfits, versions: versionsOf(prepared) },
     unchanged: prepared.unchanged.map(({ id }) => id),
   }
   if (ids.length === 0)

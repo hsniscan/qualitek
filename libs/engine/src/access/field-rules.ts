@@ -9,6 +9,13 @@ import type { RecordGrant } from './grant.ts'
 
 export type Known = Exclude<RecordField, { readonly type: 'group' }>
 
+/** No request does: it is worked out, or a rule writes it beside a value. */
+export const engineWrites = (field: RecordField): boolean =>
+  field.type === 'closed' || 'byRule' in field
+
+/** Nor can a file be sent yet (İş 5-7). */
+export const isShut = (field: RecordField): boolean => engineWrites(field) || field.type === 'file'
+
 export interface FoundInModel {
   readonly field: Known
   /** False: its item is out of use, and only a record that has something in it keeps the item. */
