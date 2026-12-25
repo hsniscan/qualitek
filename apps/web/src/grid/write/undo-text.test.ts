@@ -161,15 +161,36 @@ describe('what was not', () => {
     expect(why('row_unsaved', { record: 'draft' }, 'W07')).toBe('W22 satırı henüz kaydedilmedi.')
   })
 
-  it('of an opening: also what the next press is for', () => {
+  it('of an opening: what became of the record, also of one that no table has shown', () => {
+    const opening = { isDone: true }
+    expect(say({ opening }).done).toBe('Geri alındı. W07 satırı silindi.')
+    expect(say({ opening, way: 'redo' }).done).toBe('Yinelendi. W07 satırı geri geldi.')
+    const elsewhere = { record: 'unknown', name: 'ISO-9 / W22' }
+    expect(say({ opening, ...elsewhere }).done).toBe('Geri alındı. W22 satırı silindi.')
+    // once the rights have changed nothing is named
+    expect(say({ record: null }).done).toBe('Geri alındı.')
     expect(why('opening')).toBe(
-      'W07 satırını açmak henüz buradan geri alınamaz. Yanlış hücrenin üstüne yazın.',
+      'Geri alınmadı. W07 satırı bu arada kaydedildi; silmek istiyorsanız yeniden basın.',
     )
-    expect(why('opening', { next: { record: 'W05', spots: [spot] } })).toMatch(
-      /Yeniden basarsanız ondan önceki değişikliğiniz \(W05, WPS\) geri alınır\.$/,
-    )
-    // from a window, in no table yet
-    expect(why('opening', { record: 'unknown', name: 'ISO-9 / W22' })).toMatch(/^W22 satırını/)
+  })
+
+  it.each<readonly [UndoCode, string]>([
+    ['changed', 'sizden sonra bu kayıtta değişiklik yapıldı, silinmedi.'],
+    ['linked', 'başka bir kayıt ona bağlı, silinmedi.'],
+    ['record_deleted', 'bu kayıt silinmiş.'],
+    ['forbidden', 'yetkiniz yok ya da kayıtta sizden sonra değişiklik yapıldı.'],
+  ])('of an opening that stays, %s: of the record and not of a cell', (code, text) => {
+    const { done, failed } = say({ opening: { isDone: false }, stayed: { code, cells: [] } })
+    expect([done, failed]).toEqual(['', `Geri alınmadı. W07: ${text}`])
+  })
+
+  it('of a record that is back without one of its links', () => {
+    const { done, failed } = say({
+      ...{ opening: { isDone: true }, way: 'redo' },
+      stayed: { code: 'target_deleted', cells: [{ spot }] },
+    })
+    expect(done).toBe('Yinelendi. W07 satırı geri geldi.')
+    expect(failed).toBe('Yinelenmedi. W07, WPS: yazdığınız değerdeki kayıt silinmiş.')
   })
 
   it('and how many presses fell with it', () => {

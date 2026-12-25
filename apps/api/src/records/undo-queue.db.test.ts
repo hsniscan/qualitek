@@ -495,6 +495,186 @@ describe('a rate that a rule has written', () => {
   })
 })
 
+// Decision 0029, section 3: undone, the opening of a record deletes it; not before the person has said so.
+describe('a record that was opened', () => {
+  let inspector: Person
+  beforeAll(async () => {
+    inspector = await newMember(app, harness().db, place, {
+      ...{ roleKeys: ['qc_inspector'], partyId: staff },
+    })
+  })
+  const NEW_VIEW = {
+    ...VIEW,
+    columns: [...VIEW.columns, 'iso', 'weld_type'],
+  }
+  const LINK = { field: 'iso', link: true, key: true } as const
+  const drawing = async (): Promise<string> => {
+    count += 1
+    const values = { iso_no: `ISO-U${String(count)}`, revision: '0', fabrication_company: us }
+    return add('isometric', values)
+  }
+  /** Typed into a row under the table, and saved. */
+  const opened = async (store: WriteStore, size = 4): Promise<string> => {
+    const record = randomUUID()
+    const typed = (spot: CellSpot, value: string | number): object => ({
+      ...{ spot, value, text: String(value) },
+    })
+    store.create({ view: NEW_VIEW, record }, [
+      typed(LINK, await drawing()),
+      typed(SPOTS.no, 'W22'),
+      typed(SPOTS.company, us),
+      typed({ field: 'weld_type' }, 'bw'),
+      typed(SPOTS.size, size),
+    ] as Parameters<WriteStore['create']>[1])
+    await isDone(store)
+    expect(store.seen().problems).toEqual([])
+    return record
+  }
+  const asked = (store: WriteStore): NonNullable<ReturnType<typeof question>> => {
+    store.undo(VIEW)
+    const found = question(store)
+    if (found === null) throw new Error('nobody was asked')
+    return found
+  }
+  const question = (
+    store: WriteStore,
+  ): { readonly id: string; readonly record: string; readonly canDelete?: boolean } | null =>
+    store.seen().undoIn(VIEW.id).question
+  const deletes = async (store: WriteStore): Promise<void> => {
+    store.answer(asked(store).id, true)
+    await isDone(store)
+  }
+  /** What the database has of it, whoever may see it. */
+  const stands = async (id: string): Promise<{ data: object; isDeleted: boolean }> => {
+    const [row] = await query<{ data: object; deleted_at: unknown }>(
+      harness().db,
+      'select data, deleted_at from record where id = $1',
+      [id],
+    )
+    if (row === undefined) throw new Error('no record')
+    return { data: row.data, isDeleted: row.deleted_at !== null }
+  }
+
+  it('is deleted with what a rule has written, and comes back with it; though answers are lost, each once', async () => {
+    const store = storeOf(quality, losing(quality.page, 2))
+    const id = await opened(store)
+    typing(store, await read(id))('heat', 'H-22')
+    await isDone(store)
+    const before = await stands(id)
+    expect(before.data).toMatchObject({ size_inch: 4, vt_rate: 50 })
+    store.undo(VIEW)
+    await isDone(store)
+    // asked, and not answered: nothing happens
+    const { canDelete, record } = asked(store)
+    expect([canDelete, record, (await stands(id)).isDeleted]).toEqual([true, id, false])
+    store.answer(question(store)?.id ?? '', false)
+    expect((await stands(id)).isDeleted).toBe(false)
+
+    await deletes(store)
+    expect(noticeOf(store)).toMatchObject({ stayed: null, opening: { isDone: true } })
+    const gone = await stands(id)
+    expect(gone.isDeleted).toBe(true)
+    expect(store.seen().deleted.has(id)).toBe(true)
+    // the rule says something else by now: what comes back is what was deleted (decision 0030, section 6)
+    const [rule] = await query<{ id: string }>(
+      harness().db,
+      "select id from record where project_id = $1 and type = 'ndt_rule' and deleted_at is null",
+      [place.projectId],
+    )
+    const ruleId = rule?.id ?? ''
+    const changes = async (vt_rate: number): Promise<void> => {
+      const { version } = dataOf(await quality.page.record(place.projectId, 'ndt_rule', ruleId))
+      const change = { ...frameOf(quality), version, changes: { vt_rate } }
+      dataOf(await quality.page.updateRecord(place.projectId, 'ndt_rule', ruleId, change))
+    }
+    await changes(20)
+    store.redo(VIEW)
+    await isDone(store)
+    expect(await stands(id)).toEqual({ data: gone.data, isDeleted: false })
+    expect(gone.data).toMatchObject({ size_inch: 4, vt_rate: 50 })
+    expect(store.seen().meanwhile).toEqual(new Map())
+    await changes(50)
+
+    // it can be typed into again, its number too, and nobody is asked
+    store.redo(VIEW)
+    await isDone(store)
+    typing(store, await read(id))('no', 'W23')
+    typing(store, await read(id))('size', 6)
+    await isDone(store)
+    expect(store.seen().problems).toEqual([])
+    const back = await read(id)
+    expect([back.key?.endsWith('W23'), at(back, 'size'), at(back, 'heat')]).toEqual([
+      ...[true, 6, 'H-22'],
+    ])
+    const moves = await written(id, '@deleted')
+    expect(moves).toHaveLength(2)
+  })
+
+  it('somebody else has written into it: it stays, with what they wrote', async () => {
+    const store = storeOf(builder)
+    const id = await opened(store)
+    const other = storeOf(engineer)
+    typing(other, await read(id))('heat', 'H-THEIRS')
+    await isDone(other)
+    await deletes(store)
+    expect(noticeOf(store)).toMatchObject({
+      opening: { isDone: false },
+      stayed: { code: 'changed' },
+    })
+    expect(at(await read(id), 'heat')).toBe('H-THEIRS')
+  })
+
+  it('another record is linked to it: it stays; opened in a window as well', async () => {
+    const store = storeOf(builder)
+    const frame = frameOf(builder)
+    count += 1
+    const values = { iso_no: `ISO-U${String(count)}`, revision: '0', fabrication_company: us }
+    const id = randomUUID()
+    const made = dataOf(
+      await builder.page.createRecord(place.projectId, 'isometric', { ...frame, id, values }),
+    )
+    const isos = { ...VIEW, id: 'isos', type: 'isometric', columns: ['iso_no'], spots: [] }
+    const canDelete = made.record?.can?.delete
+    store.added({ view: isos.id, record: id, operation: made.operationId, canDelete })
+    await add('weld', { company: us, iso: { id }, weld_no: 'W01', weld_type: 'bw' })
+    store.undo(isos)
+    const found = store.seen().undoIn(isos.id).question
+    expect(found).toMatchObject({ record: id, canDelete: true })
+    store.answer(found?.id ?? '', true)
+    await isDone(store)
+    expect(store.seen().undoIn(isos.id).notice?.stayed?.code).toBe('linked')
+    expect((await stands(id)).isDeleted).toBe(false)
+  })
+
+  it('an inspector, who may not delete, takes back their own and does not bring it again', async () => {
+    const store = storeOf(inspector)
+    const id = await opened(store)
+    typing(store, await read(id))('heat', 'H-1')
+    await isDone(store)
+    store.undo(VIEW)
+    await isDone(store)
+    expect(asked(store).canDelete).toBe(false)
+    store.answer(question(store)?.id ?? '', true)
+    await isDone(store)
+    expect((await stands(id)).isDeleted).toBe(true)
+    expect(store.seen().undoIn(VIEW.id)).toMatchObject({ canRedo: false, notice: { stayed: null } })
+    store.redo(VIEW)
+    await isDone(store)
+    expect((await stands(id)).isDeleted).toBe(true)
+  })
+
+  it('and not once somebody else has written into it', async () => {
+    const store = storeOf(inspector)
+    const id = await opened(store)
+    const other = storeOf(builder)
+    typing(other, await read(id))('heat', 'H-THEIRS')
+    await isDone(other)
+    await deletes(store)
+    expect(noticeOf(store)).toMatchObject({ stayed: { code: 'forbidden' } })
+    expect((await stands(id)).isDeleted).toBe(false)
+  })
+})
+
 it('every code of the engine is known to the page', () => {
   expect(Object.values(SKIPS)).not.toContain('program_error')
   expect(Object.values(REFUSALS)).not.toContain('program_error')

@@ -257,9 +257,16 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       return withValueAt(all, spot, isName ? drawnName(spot, named, unnamed) : value)
     }, {}),
   })
-  const records = new WeakMap<object, GridRow>()
+  const [records, deleted] = [new WeakMap<object, GridRow>(), new WeakMap<object, GridRow>()]
   function rowOf(one: NewRowSeen): GridRow {
     if (one.openedAt === null) return draftRow(one.record)
+    const row = recordRow(one)
+    if (!store.seen().deleted.has(one.record)) return row
+    const found = deleted.get(row) ?? { ...row, isNew: 'deleted' }
+    deleted.set(row, found)
+    return found
+  }
+  function recordRow(one: NewRowSeen): GridRow {
     const from = one.row ?? one.cells
     const found =
       records.get(from) ??
@@ -274,13 +281,15 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     return found
   }
 
+  /** The list was read before it was there, or while it was deleted; an earlier or a later one has it. */
+  const isUnder = ({ openedAt, away }: NewRowSeen, since: number): boolean =>
+    openedAt === null || openedAt > since || away.some(({ from, to }) => from < since && since < to)
+
   let last: readonly GridRow[] = []
   const rows = (since: number): readonly GridRow[] => {
     const now = store
       .seen()
-      .newRows.filter(
-        (one) => one.view === view.id && (one.openedAt === null || one.openedAt > since),
-      )
+      .newRows.filter((one) => one.view === view.id && isUnder(one, since))
       .map(rowOf)
     if (now.length !== last.length || now.some((row, at) => row !== last[at])) last = now
     return last
@@ -308,9 +317,11 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     return found?.path ?? null
   }
 
-  const add: NewRows['add'] = (shown, given) => {
+  const add: NewRows['add'] = (all, given) => {
     if (create === undefined) return null
     const seen = store.seen()
+    // Nothing comes along from one that is deleted, and its number is free.
+    const shown = all.filter(({ isNew }) => isNew !== 'deleted')
     const before = shown.at(-1)
     const known = seen.newRows.find(({ record }) => record === before?.id)
     if (before !== undefined && known?.openedAt === null && !known.isBegun) {

@@ -30,6 +30,11 @@ const REASONS: Readonly<Record<Exclude<UndoCode, Whole>, OfWay>> = {
   write_unknown: both('write_unknown'),
   no_longer: ['no_longer', 'no_longer_redo'],
 }
+/** Of the opening of a record: the same code says something else. */
+const OF_OPENING: Readonly<Partial<Record<UndoCode, OfWay>>> = {
+  changed: ['changed_opening', 'changed_redo'],
+  forbidden: ['forbidden_opening', 'forbidden_redo'],
+}
 /** With a sentence of their own. */
 type Whole = 'undo_unknown' | 'row_unsaved' | 'opening' | 'opening_unsure' | 'box_open' | 'none'
 
@@ -98,20 +103,28 @@ export function noticeText(
     })
     return placedAt(text, [cell])
   }
-  const placed = listOf([row, ...notice.done.map(changeText)])
+  const { opening } = notice
+  const openingText = (): string => {
+    if (way === 'undo') return row === '' ? say('row_deleted_unnamed') : say('row_deleted', { row })
+    return row === '' ? say('row_back_unnamed') : say('row_back', { row })
+  }
+  const placed =
+    opening?.isDone === true ? openingText() : listOf([row, ...notice.done.map(changeText)])
 
   /** "W07, WPS: ..."; without a place it begins like any sentence. */
   const placedAt = (text: string, cells: readonly NoticeCell[]): string => {
     const place = listOf([row, ...cells.map(nameOf)])
     return place === '' ? capital(text, locale) : say('with_reason', { place, reason: text })
   }
-  const isDone = stayed === null || notice.done.length > 0
+  const isDone = stayed === null || notice.done.length > 0 || opening?.isDone === true
   const what = insteadText(notice.done[0]) ?? placed
   const done = !isDone
     ? ''
     : [say(of(['undone', 'redone'])), ...(what === '' ? [] : [what])].join(' ')
   const reasonOf = (code: Exclude<UndoCode, Whole>, cells: readonly NoticeCell[]): string => {
-    const reason = say(code === 'changed' ? changedKey(cells) : of(REASONS[code]), {
+    const own = opening === undefined ? undefined : OF_OPENING[code]
+    const key = code === 'changed' ? changedKey(cells) : of(REASONS[code])
+    const reason = say(own === undefined ? key : of(own), {
       value: valueOf(cells[0] ?? NO_CELL, cells[0]?.to) ?? '',
     })
     return [say(of(['not_undone', 'not_redone'])), placedAt(reason, cells)].join(' ')
@@ -133,17 +146,8 @@ export function noticeText(
       case 'row_unsaved':
         if (notice.record !== null && notice.record === at.record) return say('row_unsaved_here')
         return row === '' ? say('row_unsaved_unnamed') : say('row_unsaved', { row })
-      case 'opening': {
-        const { next } = notice
-        const place =
-          next === undefined
-            ? ''
-            : listOf([numberOf(writes, next.record), ...next.spots.map((spot) => nameOf({ spot }))])
-        return [
-          row === '' ? say('opening_unnamed') : say('opening', { row }),
-          ...(place === '' ? [] : [say('opening_next', { place })]),
-        ].join(' ')
-      }
+      case 'opening':
+        return row === '' ? say('opening_unnamed') : say('opening', { row })
       case 'opening_unsure':
         return say('opening_unsure')
       case 'box_open':
@@ -171,7 +175,7 @@ const capital = (text: string, locale: string): string =>
   `${text.slice(0, 1).toLocaleUpperCase(locale)}${text.slice(1)}`
 
 /** "W07" of "ISO-1001 / SP-02 / W07": where it stands the marked cell shows. */
-function numberOf(writes: CellWrites, record: string, name?: string): string {
+export function numberOf(writes: CellWrites, record: string, name?: string): string {
   const typed = writes.isUnsavedRow(record) ? writes.numberIn(record) : writes.nameOf(record)
   return (typed === '' ? (name ?? '') : typed).split(' / ').at(-1) ?? ''
 }

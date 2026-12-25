@@ -214,7 +214,7 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] (Faz 2) Testi geçen kaynakçıya numarasını yazan kural (`wpqt_assign_site_no`) kaydın anahtarını değiştirir: numara başkasındaysa adım durur ve nedenini söyler, kaynakçının numarası ve durumu değişmez.
 - [ ] Hatalı hücre işaretlenir ve kaydedilmez; kilitli hücreler toplu işlemde atlanır ve sayısı bildirilir.
 - [x] (6-4a-1, karar 0029) Ctrl+Z kişinin açık tablodaki son yazmasını bütün olarak geri alır, Ctrl+Y yineler. Son yapılan geri alınamıyorsa daha eskisine geçilmez, nedeni söylenir; araya giren başkasının değeri kalır. Geri alma beklerken yazılan hiçbir değer kaybolmaz ve hata alan geri alma öteki satırların kaydını durdurmaz (karar 0029, "6-4a-1'in notları").
-- [ ] (6-4a-2) Yeni açılan satırı geri almak kaydı siler ve önce sorar; silme yetkisi olan yineleyerek geri getirir.
+- [x] (6-4a-2, karar 0029) Yeni açılan satırı geri almak kaydı siler ve önce sorar; silme yetkisi olan yineleyerek geri getirir. Başkasının dokunduğu ya da bağlı kayıt silinmez (karar 0029, "6-4a-2'nin notları").
 - [x] (6-4b) Satırın geçmişi tablodan açılır: kim, ne zaman, hangi alan, eski ve yeni değer. Kişinin görmediği alanın adı da değeri de gelmez (karar 0029, "6-4b'nin notları").
 - [ ] (6-4c) Geçmişteki eski değer, olağan bir hücre yazması olarak geri yazılır.
 - [ ] (6-5 ya da Excel yükleme, hangisi önce gelirse) Son işlemler listesi, ilk toplu yazan ekranla birlikte gelir (karar 0029 §6).

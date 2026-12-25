@@ -69,12 +69,21 @@ import {
   settledSteps,
   typedAgain,
   typedAt as typedStepAt,
+  withRights,
   writtenSteps,
   type AddedRecord,
   type Steps,
   type Way,
 } from './steps.ts'
-import { pressed, reread, reversalOf, undoAnswered, versionBefore, workedOff } from './undoing.ts'
+import { versionBefore } from './undo-behind.ts'
+import {
+  pressed,
+  questionAnswered,
+  reread,
+  reversalOf,
+  undoAnswered,
+  workedOff,
+} from './undoing.ts'
 import { seenOf, type SeenRow, type WritesSeen } from './writes-seen.ts'
 
 // Sends what is typed into cells, one write after the other, and loses none (decision 0024, section 4).
@@ -157,6 +166,8 @@ export interface WriteStore {
   /** What was done last in the table, and what was undone last there (undoing.ts). */
   readonly undo: (view: WriteView) => void
   readonly redo: (view: WriteView) => void
+  /** Whether the record is to be deleted (`UndoSeen.question`). No: nothing is changed. */
+  readonly answer: (question: string, isYes: boolean) => void
   /**
    * The person has opened a record elsewhere than in a cell of the table. Without an operation nobody knows whether it
    * was opened.
@@ -187,6 +198,12 @@ export interface WriteStoreOptions {
   readonly clock: Clock
   readonly newId: () => string
 }
+
+/** A list that was asked for since has it: somebody has brought it back. */
+const found = (state: WriteState, record: string, asked: number): WriteState =>
+  asked > (state.deleted.get(record) ?? Infinity)
+    ? { ...state, deleted: new Map([...state.deleted].filter(([id]) => id !== record)) }
+    : state
 
 /** Of a queue that was gone through and left as it was. */
 const isSameQueue = (one: Queue, other: Queue): boolean =>
@@ -223,7 +240,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   }
   function change(next: WriteState): void {
     const isKept = next.queue === state.queue && next.views === state.views
-    state = { ...next, steps: settledSteps(next.steps, next.queue) }
+    state = { ...next, steps: withRights(settledSteps(next.steps, next.queue), next.rows) }
     if (!isKept) keep()
     snapshot = seenOf(state, unreadable)
     for (const listener of [...listeners]) listener()
@@ -564,13 +581,16 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const ids = new Set([
         ...[...state.rows.values()].map(({ id }) => id),
         ...state.queue.map(({ record }) => record),
+        // Before a record is deleted it is said whether this person can bring it back, and what it is called.
+        ...state.steps.all.flatMap(({ kind, record }) => (kind === 'opening' ? [record] : [])),
+        ...state.deleted.keys(),
       ])
       const known = rows.filter(({ id }) => ids.has(id))
       if (known.length === 0) return
       const next = withView(view)
       const told = (all: WriteState, row: SeenRow): WriteState => {
         const now = asNewest(all.rows, { ...row, view: view.id }, all.views)
-        return reread(read(all, now, asked), now, asked)
+        return found(reread(read(all, now, asked), now, asked), row.id, asked)
       }
       change(known.reduce(told, next))
     },
@@ -648,6 +668,12 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     redo: untilEnd((view) => {
       press(view, 'redo')
     }),
+    answer: untilEnd((id, isYes) => {
+      const next = questionAnswered(state, { id, isYes, now: clock.now() })
+      if (next === state) return
+      change(next)
+      pump()
+    }),
     added: untilEnd((record) => {
       change({ ...state, steps: addedStep(state.steps, { ...record, id: newId() }), notice: null })
     }),
@@ -673,10 +699,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     flush: keep,
     dropAll: () => {
       isLeft = !isReady
-      const { saved, savedAt, forgottenAt } = state
+      const { saved, savedAt, forgottenAt, deleted } = state
       const halted = isEnded() ? 'ended' : null
       const steps = writtenSteps(state.steps)
-      change({ ...NOTHING, saved, savedAt, forgottenAt, halted, steps })
+      change({ ...NOTHING, saved, savedAt, forgottenAt, deleted, halted, steps })
       keeper.forget()
     },
     stop: () => {

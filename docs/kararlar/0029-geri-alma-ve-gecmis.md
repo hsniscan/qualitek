@@ -265,9 +265,9 @@ Her parça kendi dalında biter, ayrı denetlenir ve tek başına birleşir. Tah
 
 **6-4a-2**
 
-- [ ] Yeni satırın geri alınması sormadan silmez, tablodan ya da "Yeni" penceresinden açılmış olsun; "Vazgeç" hiçbir şeyi değiştirmez. Başkasının dokunduğu kayıt silinmez ve nedeni söylenir. Son hücresi ad olan yeni satırda önce ad geri alınır, soru sonra çıkar.
-- [ ] Cevabı gelmemiş açılışta soru basıldığı anda çıkar; bekleme bitince pencere açılmaz ve yazılan harfler hücresine gider.
-- [ ] Silinen satır "Silindi" yazar; yinelenen satır geri gelir ve yazılabilir. Silme yetkisi olmayanda "Yinele" çizilmez, soruda bu yazar, eski hücre adımları da yinelenmez.
+- [x] Yeni satırın geri alınması sormadan silmez, tablodan ya da "Yeni" penceresinden açılmış olsun; "Vazgeç" hiçbir şeyi değiştirmez. Başkasının dokunduğu kayıt silinmez ve nedeni söylenir. Son hücresi ad olan yeni satırda önce ad geri alınır, soru sonra çıkar.
+- [x] Cevabı gelmemiş açılışta soru basıldığı anda çıkar; bekleme bitince pencere açılmaz ve yazılan harfler hücresine gider.
+- [x] Silinen satır "Silindi" yazar; yinelenen satır geri gelir ve yazılabilir. Silme yetkisi olmayanda "Yinele" çizilmez, soruda bu yazar, eski hücre adımları da yinelenmez.
 
 **6-4b**
 
@@ -367,6 +367,40 @@ Testler: `write-store-undo`, `write-store-undo-rules` (kuralın yazdığı hücr
 - Art arda basışlarda yalnız sonuncunun iletisi kalır.
 - Geri alma yoldayken satırlar yeniden okunur ya da yetki değişirse, o sırada aynı satıra yazılmış numara için kişiye kendi geri alması "yanındaki değişti" diye sorulabilir. Hiçbir değer ezilmez, soru fazladandır (bekleme listesinde).
 - Bir yinelemenin yerine kuralın başka değeri gelirse (yalnız boşaltılmış hücrede, araya hem çap hem kural değişikliği girmişse) "Yinelenmedi" yazar ve adım düşer; duran değer doğru söylenir.
+
+## 6-4a-2'nin notları (25 Aralık 2026)
+
+Yeni açılan satırda (tablodan ya da "Yeni" penceresinden) Ctrl+Z ve "Geri al" önce sorar, onaylanırsa kaydı siler; "Yinele" geri getirir. Sunucu değişmedi: rota 13 kaydın açılışını zaten geri alıyordu.
+
+| Yer (`apps/web/src/grid/write/`) | İçerik |
+| --- | --- |
+| `undoing.ts` | Soru, kuyruktaki basışın halidir (`Press.question`): `open` iken basış hiçbir şey yapmaz, `yes` olmadan açılış geri alınmaz. Cevabı `questionAnswered` işler |
+| `undo-opening.ts` | Silmenin ve geri getirmenin cevabı; saf |
+| `undo-press.ts`, `undo-behind.ts` | `undoing.ts` dosyasından ayrılan ortak işlevler: basışın bitmesi ve düşmesi, arkada bekleyen yazmaların tabanı |
+| `UndoQuestion.tsx` | Pencere (`ConfirmDialog`), yazma kodunun parçasında yüklenir |
+| `WriteState.deleted` | Bu kişinin geri almasıyla silinen kayıtlar; `closed` kümesinden ayrıdır |
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Soru açıkken** ne basış ne harf bir şey yapar. Tablo ekrandan giderse (geri tuşu, oturum) soru düşer; dönünce pencere kendiliğinden açılmaz.
+- **Önündeki geri alma olmazsa** soru kapanır ve "Sonraki basışınız da işlenmedi." yazar: basışların ortak kuralı budur.
+- **Basıldığında gönderilmemiş satır sırası gelince kaydolmuşsa** silinmez: "Geri alınmadı. W22 satırı bu arada kaydedildi; silmek istiyorsanız yeniden basın."
+- **Silinmeyi beklerken o satıra yazılan** kaybolmaz: kayıt silinince hata listesine "bu kayıt silinmiş" nedeniyle düşer. Arkasında basılmış bir "Yinele" varsa onu bekler ve geri gelen kayda yazılır.
+- **Silme yetkisi** kaydın satırından okunur (`can.delete`). Yetki değişince unutulur; o zaman soru "Silineni geri getiremeyebilirsiniz." der, sunucu geri getirmezse nedeni yazar.
+- **Silinen satır** sayıya girmez, içine yazılamaz ve sonraki yeni satıra değer taşımaz; numarası da yeniden önerilebilir.
+- **Geri gelen satır**, liste arada yeniden okunmuşsa listenin altında, "Yeni satırlar" bölümünde görünür; sonraki okumada yerine geçer. Numarası açık mavi işaretlenir.
+- **Geri gelirken bir bağının hedefi silinmişse** kayıt yine gelir; hangi hücrenin gelmediği ayrıca söylenir.
+- **Yineleme sırası:** önce kayıt, sonra içindeki hücreler gelir.
+- **"Silindi" numaranın altında durur:** yanında çoğu tabloda yer yoktur.
+
+Kuraldan dolan oranlar kayıtla birlikte gider ve çöpe gittiği haliyle döner; kural arada değişmiş olsa da yeniden hesaplanmaz (karar 0030 §6, gerçek sunucuyla sınandı).
+
+Testler: `write-store-opening` (soru, sıra, kaybolan cevap, yetki, arkada yazılan), `steps`, `undo-text`, `undo` (pencere, odak, soluk satır); `undo-random` dizilerinde kayıt açma, silme ve geri getirme (her silmenin ardında bir onay olmalıdır), `new-rows-random` dizilerinde aynısı ekranda; sunucuda `undo-queue.db.test.ts` (iki kişi, `qc_inspector`, bağlı kayıt, kural); tarayıcıda `undo.spec.ts`.
+
+**Bilinen**
+
+- Düğmelerin sırası projedeki öteki sorularla aynıdır ("Kaydı sil", "Vazgeç"); onaylı resimde ters duruyordu.
+- Yetki tam geri getirme yoldayken değişirse satır, liste yeniden okunana kadar görünmeyebilir.
 
 ## 6-4b'nin notları (25 Aralık 2026)
 

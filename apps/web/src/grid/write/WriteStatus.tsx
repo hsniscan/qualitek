@@ -8,6 +8,7 @@ import { linesOf, notSaved, reasonOf } from './problem-lines.ts'
 import { undoText } from './messages-undo.ts'
 import { refusalText } from './refusal-text.ts'
 import type { UndoCode } from './undo-codes.ts'
+import { UndoQuestion } from './UndoQuestion.tsx'
 import { UndoStatus } from './UndoStatus.tsx'
 
 // The part of the line under the table that is about writing (decision 0024, section 4).
@@ -70,6 +71,7 @@ const UNSEEN: ReadonlySet<UndoCode> = new Set([
   'record_deleted',
   'not_found',
   'forbidden',
+  'already_reverted',
 ])
 
 /** Said once, when it comes up: what somebody has just typed was not saved. */
@@ -181,13 +183,17 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
   }, [isUnknown, noticeId, onOutdated])
   const waitsFor = active === null ? null : heldText(writes, context, active)
   const isGone = active !== null && seen.closed.has(active.record.id)
-  const about = isGone
-    ? cellsText(locale, 'gone')
-    : hint !== null
-      ? hintText(hint, context)
-      : warning === null
-        ? (waitsFor ?? '')
-        : cellsText(locale, warning)
+  // Said already, of the press that has deleted it.
+  const isDeleted =
+    active !== null && seen.deleted.has(active.record.id) && notice?.record !== active.record.id
+  const about =
+    isGone || isDeleted
+      ? cellsText(locale, isGone ? 'gone' : 'deleted')
+      : hint !== null
+        ? hintText(hint, context)
+        : warning === null
+          ? (waitsFor ?? '')
+          : cellsText(locale, warning)
   const time =
     savedAt === null
       ? null
@@ -201,6 +207,7 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
         <NewsNote writes={writes} context={context} />
       </span>
       <UndoStatus {...props} writes={writes} />
+      <UndoQuestion {...{ writes, context }} />
       {isSaving ? <span>{cellsText(locale, 'saving', { n: waiting })}</span> : null}
       {time !== null && !isSaving && !isWaiting && !isUndoSaid ? (
         <span className="write-saved">{cellsText(locale, 'saved', { time })}</span>

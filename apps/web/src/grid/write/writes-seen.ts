@@ -27,9 +27,9 @@ import {
   type ReadRow,
   type Trouble,
 } from './pending.ts'
-import { undoSeen, type UndoSeen } from './undoing.ts'
+import { pressesIn, undoSeen, type UndoSeen } from './undoing.ts'
 import { NO_STEPS } from './steps.ts'
-import type { SavedWrite, WriteState, WriteWarning } from './write-state.ts'
+import type { OpenedRow, SavedWrite, WriteState, WriteWarning } from './write-state.ts'
 
 // What the table is told of the writes (decision 0024, section 4): what to draw over the rows that were
 // read, and what the line under the table and the list of problems say.
@@ -71,6 +71,8 @@ export interface NewRowSeen {
   readonly place: number
   /** Null: it is no record yet. Else when the answer came, counted with the questions of the lists. */
   readonly openedAt: number | null
+  /** A list that was asked for in between does not have it. */
+  readonly away: NonNullable<OpenedRow['away']>
   /** As it was read last; null: it was not. */
   readonly row: KnownRow | null
   /** Of one that is no record yet, and of one that this person does not see: what was typed. */
@@ -108,6 +110,8 @@ export interface WritesSeen {
   readonly warnings: ReadonlyMap<string, readonly WriteWarning[]>
   /** Records this person no longer sees, by what they wrote. */
   readonly closed: ReadonlySet<string>
+  /** Records that are deleted, by an undoing of theirs. */
+  readonly deleted: ReadonlyMap<string, number>
   /** Writes of an earlier version of the page that could not be read. */
   readonly unreadable: number
   /** What can be undone and done again in the table. */
@@ -272,10 +276,11 @@ function problemOf(
 function newRowsOf({ queue, rows, opened }: WriteState): readonly NewRowSeen[] {
   const drafts = queue.filter(isDraft).map((one): NewRowSeen => ({
     ...{ record: one.record, view: one.view, place: one.draft.place, openedAt: null, row: null },
+    away: [],
     ...{ cells: one.cells, isSent: one.request !== null, isBegun: isBegun(queue, one) },
   }))
-  const records = opened.map(({ record, view, place, turn, cells }): NewRowSeen => ({
-    ...{ record, view, place, openedAt: turn, row: knownIn(rows, record, view) ?? null },
+  const records = opened.map(({ record, view, place, turn, cells, away = [] }): NewRowSeen => ({
+    ...{ record, view, place, openedAt: turn, away, row: knownIn(rows, record, view) ?? null },
     ...{ cells, isSent: true, isBegun: true },
   }))
   return [...records, ...drafts].toSorted((a, b) => a.place - b.place)
@@ -283,6 +288,7 @@ function newRowsOf({ queue, rows, opened }: WriteState): readonly NewRowSeen[] {
 
 export function seenOf(state: WriteState, unreadable: number): WritesSeen {
   const { queue, rows, halted, savedAt, saved, meanwhile, warnings, closed, silent, steps } = state
+  const { deleted } = state
   // Somebody else is signed in, or may be: what the first person typed is not theirs to read.
   const isOther = halted === 'person_changed' || halted === 'ended'
   const shown = isOther ? { ...state, queue: [], opened: [], steps: NO_STEPS, notice: null } : state
@@ -321,9 +327,9 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
       count(ofPhase('listed')) +
       count(ofPhase('draft')) +
       touched.length +
-      steps.presses.length,
+      pressesIn(steps),
     isOffline: silent > 0,
-    ...{ halted, savedAt, saved, warnings, closed, unreadable },
+    ...{ halted, savedAt, saved, warnings, closed, deleted, unreadable },
     meanwhile: isOther ? new Map() : meanwhile,
     undoIn: (view) => undoSeen(shown, view),
     isUndoing: (record, spot) => isReverting(shown.queue, record, spotKey(spot)),

@@ -306,14 +306,19 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   }
   /** What was undone there, and what somebody else has written meanwhile. */
   const markedIn = (record: string): readonly CellSpot[] => {
-    const { done = [], stayed = null } = noticeOf(record) ?? {}
-    return [...done, ...(stayed?.code === 'changed' ? stayed.cells : [])].map(({ spot }) => spot)
+    const { done = [], stayed = null, opening, way } = noticeOf(record) ?? {}
+    const number = opening?.isDone === true && way === 'redo' ? numberSpot : null
+    return [
+      ...[...done, ...(stayed?.code === 'changed' ? stayed.cells : [])].map(({ spot }) => spot),
+      ...(number === null ? [] : [number]),
+    ]
   }
 
   function made(read: GridRow, seen: WritesSeen): Omit<Kept, 'seen' | 'read'> {
     const known = seen.rowOf(read, view.id)
     const cellsIn = read.isNew === undefined ? written : drawnIn
-    const isGone = seen.closed.has(read.id)
+    const isDeleted = seen.deleted.has(read.id)
+    const isGone = isDeleted || seen.closed.has(read.id)
     const isUnsettled = seen.unsettled.has(read.id)
     const drawn = isUnsettled
       ? cellsIn.flatMap(({ column, spot }) => {
@@ -363,10 +368,13 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     )
     const cells = new Map<string, CellOver>([...signs, ...own.filter(([path]) => !plain.has(path))])
     return {
-      over: { row: { ...read, ...known, values }, cells, isGone },
+      over: {
+        ...{ row: { ...read, ...known, values }, cells, isGone },
+        sign: isDeleted ? cellsText(locale, 'deleted_sign') : null,
+      },
       values: known.values,
       made: JSON.stringify([
-        ...[known.version, known.key, isGone, [...cells]],
+        ...[known.version, known.key, isGone, isDeleted, [...cells]],
         drawn.map(({ cell }) => [
           ...[plainOf(cell.value), cell.text, cell.shown, cell.isChosen],
           cell.isCarried,
@@ -532,6 +540,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     ...{ store, view, columns, context, create, spotOf, unnamed, ruleOf: ruleFor },
     newId: options.newId ?? (() => crypto.randomUUID()),
   })
+  const numbered = columns.find(newRows.isNumber)
+  const numberSpot = numbered === undefined ? null : spotOf(numbered)
   const isOfRule: CellWrites['isOfRule'] = ({ path }, shown) => {
     if (create?.byRule?.includes(path) !== true || !('value' in shown)) return false
     const preset = create.preset.find((one) => one.path === path)
@@ -554,9 +564,11 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const { notice } = store.seen().undoIn(view.id)
     if (notice === null) return null
     if (lastMark?.notice === notice) return lastMark.mark
-    const { record, done, stayed } = notice
-    const cells = [...done, ...(stayed?.cells ?? [])]
-    const [column] = cells.flatMap(({ spot }) => byKey.get(spotKey(spot)) ?? [])
+    const { record, done, stayed, opening, way } = notice
+    const isDeleted = opening?.isDone === true && way === 'undo'
+    const number = opening === undefined || isDeleted || numberSpot === null ? [] : [numberSpot]
+    const spots = [...[...done, ...(stayed?.cells ?? [])].map(({ spot }) => spot), ...number]
+    const [column] = spots.flatMap((spot) => byKey.get(spotKey(spot)) ?? [])
     const isThere = record !== null && column !== undefined && !NOWHERE.has(stayed?.code)
     const mark = isThere ? { record, key: nameOfRow(record), path: column.path } : null
     lastMark = { notice, mark }
@@ -578,11 +590,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   }
   const isUnsavedRow = (record: string): boolean =>
     store.seen().newRows.some((one) => one.record === record && one.openedAt === null)
-  const numberIn = (record: string): string => {
-    const column = columns.find(newRows.isNumber)
-    const spot = column === undefined ? null : spotOf(column)
-    return (spot === null ? undefined : store.seen().cellAt(record, spot)?.text) ?? ''
-  }
+  const numberIn = (record: string): string =>
+    (numberSpot === null ? undefined : store.seen().cellAt(record, numberSpot)?.text) ?? ''
   const nameOfRow = (record: string): string =>
     isUnsavedRow(record)
       ? cellsText(locale, 'new_row', { number: numberIn(record) }).trim()
