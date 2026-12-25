@@ -490,15 +490,26 @@ function world(seed: number): {
     moments += 1
     pressedWhen = moments
     const isFirst = store.seen().undoIn(view.id).now === null
+    const toldBefore = store.seen().undoIn(view.id).notice?.id
     store[way](view)
     // Of an opening they are asked first; here they say no (records are deleted in undo-random.test.ts).
     const { notice, question } = store.seen().undoIn(view.id)
     if (question !== null) {
       count('asked to delete')
+      // Of the last that was done: what waits was not typed after the record they are asked about.
+      const at_ = order.findLastIndex((cell) => cell.startsWith(`${question.record} `))
+      for (const other of new Set(isFirst && at_ !== -1 ? order.slice(at_ + 1) : [])) {
+        const [record, spot] = other.split(' ') as [string, SpotName]
+        const state = store.seen().cellAt(record, SPOTS[spot])?.state
+        if (state !== undefined && !store.seen().isUndoing(record, SPOTS[spot]))
+          wrong.push(`asked about ${question.record}, and ${other} was typed after it (${state})`)
+      }
       store.answer(question.id, false)
     }
+    // While they are asked, what the press before has done is still told: this one has done nothing.
+    const isOfThis = notice !== null && notice.id !== toldBefore
     const done = new Set(
-      notice?.done.map(({ spot }) => cellOf(notice.record ?? '', spotOf(spot))) ?? [],
+      isOfThis ? notice.done.map(({ spot }) => cellOf(notice.record ?? '', spotOf(spot))) : [],
     )
     const touched = cells.filter(
       ({ record, spot, cell }) =>

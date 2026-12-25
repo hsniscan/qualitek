@@ -145,13 +145,13 @@ const withTyping = (steps: Steps, view: string): Steps => ({
   typedAt: new Map([...steps.typedAt, [view, steps.count + 1]]),
 })
 
-const asTyped = (steps: Steps, one: Pending, view: string): Steps => {
+const asTyped = (steps: Steps, one: Pending, view: string, place = steps.count): Steps => {
   const before = steps.all.find(({ id }) => id === one.id)
   const kind = one.kind === 'create' ? 'opening' : 'cell'
   const { record } = one
   const step: Step = {
     ...(before ?? { id: one.id, kind, record, isUndone: false, operation: null, cells: [] }),
-    ...{ view, place: steps.count },
+    ...{ view, place },
   }
   return { ...steps, all: [...steps.all.filter((other) => other !== before), step] }
 }
@@ -268,14 +268,19 @@ export function placedBehind(steps: Steps, queue: Queue, ids: readonly string[])
   }, steps)
 }
 
+/** The row was typed into then last. */
+const lastTypedIn = ({ all }: Steps, record: string): number =>
+  Math.max(0, ...all.filter((step) => step.record === record).map(({ place }) => place))
+
 /**
  * A name of a new row is looked for once more: until it is known it stands beside the row, as when it was typed. Not
- * what nobody has typed.
+ * what nobody has typed. An answer may have asked for it: what was typed elsewhere meanwhile is newer, and is undone
+ * before it.
  */
 export const soughtSteps = (steps: Steps, sought: readonly Pending[]): Steps =>
   sought
     .filter((one) => !isCarriedOnly(one))
-    .reduce((all, one) => asTyped(all, one, one.view), steps)
+    .reduce((all, one) => asTyped(all, one, one.view, lastTypedIn(all, one.record)), steps)
 
 /** What the rows say of the records that were opened; the same steps when that is no news. */
 export function withRights(steps: Steps, rows: KnownRows): Steps {
