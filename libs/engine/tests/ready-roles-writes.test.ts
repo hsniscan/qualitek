@@ -56,6 +56,11 @@ const TYPED: Readonly<Record<string, Typed | null>> = {
   ndt_contractor: { cells: [] },
   client_commissioning: null,
 }
+/** Who may delete a record there, and bring it back (decision 0023, NK-3 §5). */
+const BIN: Readonly<Record<string, readonly string[]>> = {
+  weld_log_grid: ['construction_engineer', 'project_manager', 'qc_engineer'],
+  ndt_rules_grid: ['project_manager', 'qc_engineer'],
+}
 const OPENS = ['project_manager', 'qc_engineer', 'qc_inspector', 'construction_engineer']
 
 describe('the weld log of the ready roles', () => {
@@ -317,5 +322,12 @@ describe('the other tables', () => {
       ({ path }) => path === 'owner',
     )
     expect(owner?.write).toEqual({ field: 'owner', required: true, key: true, shares: true })
+  })
+})
+
+describe('the bin', () => {
+  it.each(Object.entries(BIN))('of %s is for these roles', (view, roles) => {
+    const all = Object.keys(TYPED).filter((id) => tableOf(view, id)?.bin === true)
+    expect(all.toSorted()).toEqual(roles)
   })
 })

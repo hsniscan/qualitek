@@ -1,0 +1,150 @@
+import type { CellSpot } from './cell-spot.ts'
+import { inTables, knownIn, withRow } from './known-rows.ts'
+import { gone } from './pending-fate.ts'
+import type { Pending, ReadRow } from './pending.ts'
+import { movedStep } from './steps.ts'
+import { settledBehind, versionBefore } from './undo-behind.ts'
+import { read, rowFrom, type Answered, type SavedWrite, type WriteState } from './write-state.ts'
+
+// A record goes into the bin and comes out of it (decision 0023, NK-3; decision 0029, section 3): by an undoing, whose
+// answer is read in undo-opening.ts, or from a window, which asks the server itself and then says here what came of it.
+// What was typed into it is listed and never lost. Plain data and functions.
+
+type InTable = Pick<Pending, 'record' | 'view'>
+
+const withoutOne = (deleted: WriteState['deleted'], record: string): WriteState['deleted'] =>
+  new Map([...deleted].filter(([id]) => id !== record))
+
+/** It is deleted, by this person or, as the server says, by somebody else. */
+export const withDeleted = (state: WriteState, record: string, turn: number): WriteState => ({
+  ...state,
+  deleted: new Map([...state.deleted, [record, turn]]),
+})
+
+/**
+ * What was typed into it since is listed, and not lost; behind the press that brings it back it goes on waiting. `by`:
+ * the undoing it was deleted with.
+ */
+export function intoBin(state: WriteState, record: string, end: number, by?: Pending): WriteState {
+  const back = state.queue.find(
+    (other) => other.id !== by?.id && other.record === record && other.revert?.isWhole === true,
+  )
+  return {
+    ...withDeleted(state, record, end),
+    queue: gone(state.queue, record, 'record_gone', back),
+  }
+}
+
+/** Among the rows under the list, where the list was read while it was deleted. */
+function withReturn(state: WriteState, { record, view }: InTable, end: number): WriteState {
+  const from = state.deleted.get(record)
+  if (from === undefined) return state
+  const own = state.opened.find((one) => one.record === record && one.view === view)
+  const last = Math.max(0, ...state.opened.map(({ place }) => place))
+  const now = own ?? { record, view, place: last + 1, turn: 0, cells: [] }
+  const away = [...(now.away ?? []), { from, to: end }]
+  return {
+    ...{ ...state, deleted: withoutOne(state.deleted, record) },
+    opened:
+      own === undefined
+        ? [...state.opened, { ...now, away }]
+        : state.opened.map((other) => (other === own ? { ...own, away } : other)),
+  }
+}
+
+/**
+ * `row`: null: they do not see it any more. `over`: the version it had for this person when that was asked for; 0: they
+ * had seen none.
+ */
+export function outOfBin(
+  state: WriteState,
+  one: InTable,
+  row: ReadRow | null,
+  { turn, end, over }: Omit<Answered, 'now'> & { readonly over: number },
+): WriteState {
+  const { record } = one
+  if (row === null)
+    return {
+      ...state,
+      deleted: withoutOne(state.deleted, record),
+      closed: new Set([...state.closed, record]),
+    }
+  const before = versionBefore(state, one)
+  // It went and came, and nothing else: nobody has written into it since this person has seen it.
+  const isExact = over > 0 && row.version <= over + 2
+  const known = settledBehind(state, record, row, { before, isExact })
+  // Read before the rights changed: the list that is read since says what is in it.
+  if (turn < state.forgottenAt) return { ...known, deleted: withoutOne(known.deleted, record) }
+  const seen = isExact
+    ? { ...known, rows: withRow(known.rows, { ...row, asked: turn }) }
+    : read(known, row, turn)
+  const rows = inTables(seen.rows, { row, over: before, turn, end }, state.views)
+  return withReturn({ ...seen, rows }, one, end)
+}
+
+/** What a window has done with a record. */
+export interface Moved extends InTable {
+  /** Null: the window was closed before anybody knew whether it was done. */
+  readonly operation: string | null
+  /** What the record is called, for one that no table has shown. */
+  readonly name?: string | undefined
+}
+export type MovedAt = Answered & { readonly id: string }
+
+/** The rows, the lists and the rules of the table have to hear of it; also when it is only possible. */
+const told = (
+  state: WriteState,
+  { record, operation }: Moved,
+  { now, end }: MovedAt,
+): Pick<WriteState, 'saved' | 'savedAt' | 'notice'> => {
+  const spots: readonly CellSpot[] = []
+  const saved: SavedWrite = { operation: operation ?? '', record, spots, at: now, turn: end }
+  return {
+    ...{ saved: [...state.saved, saved], notice: null },
+    savedAt: operation === null ? state.savedAt : now,
+  }
+}
+/** Its name is one of those that are not shown any more once the rights have changed. */
+const nameNow = (state: WriteState, { name }: Moved, { turn }: MovedAt): string | undefined =>
+  turn < state.forgottenAt ? undefined : name
+
+/** The person was asked, and the record was deleted. */
+export function removed(state: WriteState, moved: Moved, at: MovedAt): WriteState {
+  const { record, view, operation } = moved
+  const binned = operation === null ? state : intoBin(state, record, at.end)
+  return {
+    ...{ ...binned, ...told(state, moved, at) },
+    warnings:
+      operation === null
+        ? state.warnings
+        : new Map([...state.warnings].filter(([id]) => id !== record)),
+    steps: movedStep(binned.steps, {
+      ...{ id: at.id, view, record, operation, did: 'deletion' },
+      name: nameNow(state, moved, at),
+    }),
+  }
+}
+
+/** The server says so of what somebody else has done, or this person before; also of one that is closed to them. */
+export const foundDeleted = intoBin
+
+/** It was brought back from the list of what is deleted, whoever had deleted it. `row`: as the answer has it. */
+export function restored(
+  state: WriteState,
+  { row, ...moved }: Moved & { readonly row: Omit<ReadRow, 'view'> | null },
+  at: MovedAt,
+): WriteState {
+  const { record, view, operation } = moved
+  const now = row === null ? null : rowFrom(row, view)
+  // A list that was read since may have had what somebody else has written then.
+  const isOlder = (knownIn(state.rows, record, view)?.asked ?? 0) <= at.turn
+  const over = isOlder ? versionBefore(state, moved) : 0
+  const back = operation === null ? state : outOfBin(state, moved, now, { ...at, over })
+  return {
+    ...{ ...back, ...told(state, moved, at) },
+    steps: movedStep(back.steps, {
+      ...{ id: at.id, view, record, operation, did: 'return', canDelete: row?.can?.delete },
+      name: nameNow(state, moved, at),
+    }),
+  }
+}

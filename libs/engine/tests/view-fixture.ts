@@ -62,7 +62,7 @@ const list = (id: string, items: readonly object[]): FixtureOp => ({
 })
 
 /** Jobs are written too: what a cell takes is hidden with its field. */
-const READS = {
+export const READS = {
   job: ['read', 'create', 'update'],
   spot: ['read'],
   person: ['read'],

@@ -113,6 +113,31 @@ async function rates(id: string): Promise<readonly string[]> {
   return [text(ndt?.rt?.group_rate, ndt?.rt?.group_rule), text(vt_rate, vt_rule)]
 }
 
+/** [id of a rule, how many live welds have its number beside a rate], in the order of the numbers. */
+async function usedByHand(): Promise<readonly (readonly [string, number])[]> {
+  const rows = await query<{ id: string; type: string; key: string; data: object }>(
+    harness().db,
+    `select id, type, key, data from record
+      where project_id = $1 and type in ('weld', 'ndt_rule') and deleted_at is null order by key`,
+    [place.projectId],
+  )
+  const numbersOf = ({ data }: { readonly data: object }): readonly unknown[] => {
+    const { vt_rule, ndt = {} } = data as { vt_rule?: string; ndt?: Record<string, object> }
+    return [
+      vt_rule,
+      ...Object.values(ndt).map((one) => (one as { group_rule?: string }).group_rule),
+    ]
+  }
+  const all: (readonly [string, number])[] = []
+  for (const { id, type, key } of rows) {
+    if (type !== 'ndt_rule') continue
+    let welds = 0
+    for (const row of rows) if (row.type === 'weld' && numbersOf(row).includes(key)) welds += 1
+    if (welds > 0) all.push([id, welds])
+  }
+  return all
+}
+
 describe('a weld that is written by somebody who sees no rule', () => {
   it('gets the rates of the rules, which tell the person nothing but the rates', async () => {
     await there(quality, 'ndt_rule', {
@@ -191,6 +216,7 @@ describe('the welds that stand when a rule changes', () => {
       readonly type: string
       readonly changes: number
       readonly kept: number
+      readonly used: readonly { readonly id: string; readonly records: number }[]
     }[]
     readonly seen: string
   }
@@ -219,7 +245,9 @@ describe('the welds that stand when a rule changes', () => {
       rates: { rt: { percent: 20 } },
     })
     const { types, seen } = await counted()
-    const { changes, kept } = types[0] ?? { changes: 0, kept: 0 }
+    const { changes, kept, used } = types[0] ?? { changes: 0, kept: 0, used: [] }
+    // the first rule alone has given anything so far
+    expect(used).toHaveLength(1)
     expect([types.length, changes >= 2, kept >= 1]).toEqual([1, true, true])
     expect(await rates(id)).toEqual(['10 NDT-001', '50 NDT-001'])
 
@@ -231,7 +259,12 @@ describe('the welds that stand when a rule changes', () => {
     ])
     expect(await rates(id)).toEqual(['20 NDT-002', '80 NDT-002'])
     expect(await rates(typed)).toEqual(['20 NDT-002', '70 -'])
-    expect((await counted()).types).toEqual([{ type: 'weld', changes: 0, kept }])
+    // a weld whose two values are of one rule is one weld, and so is one with a value of a person beside it
+    const [after] = (await counted()).types
+    expect(after).toMatchObject({ type: 'weld', changes: 0, kept })
+    const byHand = await usedByHand()
+    expect(after?.used.map(({ id: rule, records }) => [rule, records])).toEqual(byHand)
+    expect(byHand.length).toBeGreaterThan(0)
     const [, again] = await applied(quality, seen, { requestId })
     expect(again.data).toEqual({ ...(data as object), replayed: true })
 
@@ -244,7 +277,7 @@ describe('the welds that stand when a rule changes', () => {
     const [undone, { data: back }] = await ask(builder, revert, {})
     expect([undone, back]).toMatchObject([200, { reverted: changes, skipped: [] }])
     expect(await rates(id)).toEqual(['10 NDT-001', '50 NDT-001'])
-    expect((await counted()).types).toEqual([{ type: 'weld', changes, kept }])
+    expect((await counted()).types).toEqual([{ type: 'weld', changes, kept, used }])
   })
 
   it('are no business of anybody else: one answer, whatever there is and whoever asks', async () => {

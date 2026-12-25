@@ -65,6 +65,7 @@ function world(seed: number): {
   const random = randomOf(seed)
   /** Of its own: what else happens does not hang on it. */
   const undoRandom = randomOf(seed + 1_000_000)
+  const windowRandom = randomOf(seed + 2_000_000)
   const below = (n: number): number => Math.floor(random() * n)
   const oneOf = <T>(all: readonly T[]): T => all[below(all.length)] as T
   const server = createServer()
@@ -107,6 +108,8 @@ function world(seed: number): {
   } | null = null
   /** Cells of this table in the order in which something was done in them, as far as it can be undone. */
   let order: string[] = []
+  /** What was done last is not known here any more. */
+  const withoutMoves = (): string[] => order.filter((cell) => !cell.endsWith(MOVED))
   const pressedOn = new Set<string>()
   let moments = 0
   const typedWhen = new Map<string, number>()
@@ -309,9 +312,11 @@ function world(seed: number): {
     lastTyped.set(cell, { value, from: server.commits.length, stood, isOld })
     return value
   }
-  /** Nothing is typed into a record of which they were told that it is closed to them. */
+  /** Nothing is typed into a record of which they were told that it is closed to them, or deleted. */
   const isThere = (record: string): boolean =>
-    (page.has(record) || openedHere.has(record)) && !store.seen().closed.has(record)
+    (page.has(record) || openedHere.has(record)) &&
+    !store.seen().closed.has(record) &&
+    !store.seen().deleted.has(record)
 
   const wasLeftOpen = (): void => {
     if (open !== null && open.text !== null) {
@@ -338,7 +343,10 @@ function world(seed: number): {
     // The same once more while the first is on its way is nothing new.
     const isNew = before?.id !== now?.id || before?.since !== now?.since
     // What is drawn then may be a half text of another table, and what was typed no change.
-    if (now?.trouble?.code === 'left_open') return
+    if (now?.trouble?.code === 'left_open') {
+      order = withoutMoves()
+      return
+    }
     if (isNew || before?.value !== now?.value) order.push(cell)
     // Within the same moment nobody can say.
     else if (now?.since === clock.now()) order = []
@@ -361,7 +369,7 @@ function world(seed: number): {
     box = null
   }
   const openBox = (record = oneOf([...page.keys()]), spot = oneOf(spots())): void => {
-    if (!page.has(record) || !isTold(record, spot)) return
+    if (!page.has(record) || !isThere(record) || !isTold(record, spot)) return
     box = { record, spot, seen: drawnAt(record, spot) }
     wasLeftOpen()
     store.open(at(record, spot))
@@ -490,6 +498,9 @@ function world(seed: number): {
     moments += 1
     pressedWhen = moments
     const isFirst = store.seen().undoIn(view.id).now === null
+    // Which of them it is for is not seen here.
+    if (!isFirst) order = withoutMoves()
+    const move = isFirst && way === 'undo' && order.at(-1)?.endsWith(MOVED) === true
     const toldBefore = store.seen().undoIn(view.id).notice?.id
     store[way](view)
     // Of an opening they are asked first; here they say no (records are deleted in undo-random.test.ts).
@@ -497,8 +508,17 @@ function world(seed: number): {
     if (question !== null) {
       count('asked to delete')
       // Of the last that was done: what waits was not typed after the record they are asked about.
-      const at_ = order.findLastIndex((cell) => cell.startsWith(`${question.record} `))
-      for (const other of new Set(isFirst && at_ !== -1 ? order.slice(at_ + 1) : [])) {
+      const at_ =
+        question.was === undefined
+          ? order.findLastIndex((cell) => cell.startsWith(`${question.record} `))
+          : order.lastIndexOf(`${question.record}${MOVED}`)
+      for (const other of new Set(
+        isFirst && way === 'undo' && at_ !== -1 ? order.slice(at_ + 1) : [],
+      )) {
+        if (other.endsWith(MOVED)) {
+          wrong.push(`asked about ${question.record}, and ${other} was after it`)
+          continue
+        }
         const [record, spot] = other.split(' ') as [string, SpotName]
         const state = store.seen().cellAt(record, SPOTS[spot])?.state
         if (state !== undefined && !store.seen().isUndoing(record, SPOTS[spot]))
@@ -515,6 +535,20 @@ function world(seed: number): {
       ({ record, spot, cell }) =>
         done.has(cell) || (store.seen().isUndoing(record, SPOTS[spot]) && !wasUndoing.has(cell)),
     )
+    // Pressed on before, and it could not be done then: that may be what was done last.
+    if (move && !touched.some(({ cell }) => pressedOn.has(cell))) {
+      const [record = ''] = (order.at(-1) ?? '').split(' ')
+      if (touched.length > 0) wrong.push(`${record} was deleted last, and a cell was undone`)
+      count(question === null ? 'undo of a deletion' : 'undo of a return')
+      if (question === null) order = order.slice(0, -1)
+      return
+    }
+    // That was the last: said, and done with.
+    if (/^(deletion|return)_unsure$/u.test(notice?.stayed?.code ?? ''))
+      order = order.filter((cell) => cell !== `${notice?.record ?? ''}${MOVED}`)
+    // It came back into the list, where it is asked about: that is the last that was done now.
+    if (way === 'redo' && touched.length === 0 && notice?.stayed?.code !== 'none')
+      order = withoutMoves()
     if (touched.length > 0) count(way)
     // It waits for the presses of another table: which of these it is for is not seen here.
     else if (store.seen().undoIn(view.id).now !== null)
@@ -529,22 +563,113 @@ function world(seed: number): {
       const later = isFirst && way === 'undo' && !isAgain ? order.slice(at_ + 1) : []
       pressedOn.add(cell)
       for (const other of new Set(later)) {
+        if (other.endsWith(MOVED)) {
+          wrong.push(`${cell} was undone, and ${other} was after it`)
+          continue
+        }
         const [record, spot] = other.split(' ') as [string, SpotName]
         const state = store.seen().cellAt(record, SPOTS[spot])?.state
         if (other !== cell && state !== undefined && !store.seen().isUndoing(record, SPOTS[spot]))
           wrong.push(`${cell} was undone, and ${other} was typed after it (${state})`)
       }
+      // Typed there more than once, an older one of it may still be the last that was done.
+      if (order.filter((other) => other === cell).length > 1) order = withoutMoves()
       order = [...order.filter((other) => other !== cell), ...(way === 'redo' ? [cell] : [])]
       lastTyped.delete(cell)
       for (const key of typed.keys()) if (key.startsWith(`${cell} `)) left.add(key)
     }
   }
+  // --- a window that deletes a record, or brings one back: it asks the server itself
+  const agreedTo: string[] = []
+  const windowDice = (n: number): number => Math.floor(windowRandom() * n)
+  /** The same request until there is an answer, or nobody waits any more; null then. */
+  async function answerTo<T>(work: () => Promise<ApiResult<T>>): Promise<ApiResult<T> | null> {
+    for (let tries = 0; tries < 4; tries += 1) {
+      await clock.pass(windowDice(1500))
+      const luck = weather === 'good' ? 1 : windowRandom()
+      if (luck < 0.3) continue
+      const result = await work()
+      await clock.pass(windowDice(1500))
+      if (luck > 0.55) return result
+      count('window: answer lost')
+    }
+    return null
+  }
+  const frameNow = (): { requestId: string; person: string; columns: readonly string[] } => ({
+    ...{ requestId: newId(), person: PERSON, columns: view.columns },
+  })
+  async function eraseInWindow(): Promise<void> {
+    const here = [...page.keys()].filter(isThere)
+    const record = here[windowDice(here.length)]
+    if (record === undefined) return
+    const [mine, table] = [life, view]
+    const held = store.seen().heldFrom(record)
+    const isWaiting = SPOT_NAMES.some((spot) => {
+      const cell = store.seen().cellAt(record, SPOTS[spot])
+      return cell !== undefined || store.seen().isUndoing(record, SPOTS[spot])
+    })
+    if (isWaiting && held === null)
+      wrong.push(`${record} may be deleted, and something waits in it`)
+    if (held !== null) {
+      count(`window: held ${held}`)
+      return
+    }
+    // Two presses at most: the first may find out that somebody else has changed it.
+    let version = rowNow(record)?.version ?? 0
+    for (let presses = 0; presses < 2; presses += 1) {
+      const asked = store.turn()
+      const frame = { ...frameNow(), version }
+      if (windowRandom() < 0.2) server.byOther(record, { heat: `o${newId()}` })
+      agreedTo.push(record)
+      const result = await answerTo(() => server.erase('', '', record, frame))
+      if (mine !== life) return
+      if (result === null) {
+        count('window: unsure')
+        store.removed({ view: table, record, operation: null }, asked)
+        order.push(`${record}${MOVED}`)
+        return
+      }
+      if (result.ok) {
+        count('window: deleted')
+        store.removed({ view: table, record, operation: result.data.operationId }, asked)
+        order.push(`${record}${MOVED}`)
+        return
+      }
+      const { code, recordRefusal } = result.error
+      count(`window: ${code}`)
+      if (code === 'record_deleted') store.foundDeleted(record)
+      if (code !== 'version_conflict') return
+      version = recordRefusal?.now?.version ?? 0
+    }
+  }
+  async function bringBackInWindow(): Promise<void> {
+    const gone = [...server.records].flatMap(([id, one]) => (one.isDeleted === true ? [id] : []))
+    const record = gone[windowDice(gone.length)]
+    if (record === undefined) return
+    const [mine, table, asked, frame] = [life, view, store.turn(), frameNow()]
+    const result = await answerTo(() => server.bringBack('', '', record, frame))
+    if (mine !== life || (result !== null && !result.ok)) return
+    count(result === null ? 'window: unsure' : 'window: back')
+    const { operationId: operation, record: row } = result?.data ?? {
+      ...{ operationId: null, record: null },
+    }
+    store.restored({ view: table, record, operation, row }, asked)
+    order.push(`${record}${MOVED}`)
+  }
+  const inWindow = async (): Promise<void> => {
+    if (box !== null || store.seen().halted !== null || !store.isRead()) return
+    if (windowRandom() < 0.7) await eraseInWindow()
+    else await bringBackInWindow()
+  }
+
   const undoSome = async (): Promise<void> => {
     if (box !== null || open !== null) return
     const [last = '', luck] = [order.at(-1), undoRandom()]
+    const isMove = last.endsWith(MOVED)
     if (luck < 0.5) await clock.pass(3000)
     const [record = '', spot] = last.split(' ') as [string?, SpotName?]
-    if (luck < 0.2 && spot !== undefined) server.byOther(record, { [spot]: `o${newId()}` })
+    if (luck < 0.2 && spot !== undefined && !isMove)
+      server.byOther(record, { [spot]: `o${newId()}` })
     press('undo')
     if (luck < 0.1) press('undo')
     if (undoRandom() < 0.4) await clock.pass(undoRandom() * 3000)
@@ -609,6 +734,13 @@ function world(seed: number): {
 
   function check(): void {
     expect(wrong).toEqual([])
+    // Each deletion was agreed to in a window; to the questions of "Undo" and "Redo" they say no here.
+    const taken = [...agreedTo]
+    for (const move of server.moves.filter((one) => one.endsWith(' deleted'))) {
+      const at_ = taken.indexOf(move.split(' ')[0] ?? '')
+      expect(at_, `${move}, and nobody has said so`).not.toBe(-1)
+      taken.splice(at_, 1)
+    }
     const times = new Map<string, number>()
     /** What the rules have written for this person: their own doing, though they may not have seen it yet. */
     const ruled = new Set<string>()
@@ -675,6 +807,7 @@ function world(seed: number): {
       store.resume()
     }
     if (undoRandom() < 0.06) await undoSome()
+    if (windowRandom() < 0.05) await inWindow()
     if (luck < 0.3) type()
     else if (luck < 0.36) openBox()
     else if (luck < 0.4) openRecord()
@@ -731,6 +864,7 @@ function world(seed: number): {
       await clock.pass(5000)
       for (const [record, { fields, isDeleted }] of server.records) {
         if (isDeleted === true) continue
+        expect(store.seen().deleted.has(record), `${record} is drawn as deleted`).toBe(false)
         for (const spot of spots())
           if (!server.closed.has(spot)) expect(drawnAt(record, spot)).toBe(fields[spot] ?? null)
       }
@@ -740,6 +874,8 @@ function world(seed: number): {
   readAll()
   return { step, finish, counts }
 }
+/** In the order of what was done: the record was deleted, or brought back. */
+const MOVED = ' @'
 const EMPTY_ROW: SeenRow = { id: '', version: 0, key: null, closed: [], values: {} }
 
 /** More of them, from another number on: QUEUE_RUNS=20000 QUEUE_FROM=1000 */
@@ -768,6 +904,9 @@ describe('whatever happens on the way', () => {
       ...['old value', 'other table', 'rights', 'refused in the box', 'retry', 'all is left'],
       ...['half a text', 'box elsewhere', 'same box elsewhere', 'over a rule'],
       ...['undo', 'redo', 'not undone changed', 'not undone row_unsaved', 'asked to delete'],
+      ...['window: deleted', 'window: back', 'window: unsure', 'window: answer lost'],
+      ...['window: held saving', 'window: held unsaved', 'window: version_conflict'],
+      ...['undo of a deletion', 'undo of a return', 'not undone deletion_unsure'],
     ])
       expect(all[name] ?? 0, name).toBeGreaterThan(5)
   }, 1_200_000)

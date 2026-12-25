@@ -41,6 +41,15 @@ export const countText = (count: FillsCount | null): string => {
     .join(', ')
 }
 
+export const usedOf = (
+  count: FillsCount | null,
+  type = 'seam',
+): Readonly<Record<string, number>> => {
+  const types = count !== null && 'types' in count ? count.types : []
+  const used = types.find((one) => one.type === type)?.used ?? []
+  return Object.fromEntries(used.map(({ id, records }) => [id, records]))
+}
+
 const MODELS = compileRecords(FILLED_DEFINITION)
 /** The rules that hold for every record, whatever wrote it. */
 export const brokenIn = (db: WriteDatabase, project: WriteProject): Promise<readonly string[]> =>
@@ -70,6 +79,8 @@ export interface FilledProject {
   readonly send: (rows: readonly RequestRow[], who?: Writer) => Promise<Wrote>
   readonly undo: (operation: string, who?: Writer) => Promise<string>
   readonly count: (who?: Writer) => Promise<string>
+  /** Row of the rule table -> how many seams have a value of it. */
+  readonly used: (who?: Writer) => Promise<Readonly<Record<string, number>>>
   /** Puts the rules of today to the records that stand and gives the operation. */
   readonly apply: (who?: Writer) => Promise<string>
   /** 'size 4 | flat 100 - | w1 10 N-1': what the record holds. */
@@ -130,6 +141,7 @@ export async function filledProject(db: WriteDatabase): Promise<FilledProject> {
       return id
     },
     count: async (who = boss) => countText(await db.write(project, who, counting())),
+    used: async (who = boss) => usedOf(await db.write(project, who, counting())),
     apply: async (who = boss) => {
       const count = await db.write(project, who, counting())
       const applied = await db.write(project, who, applying(count?.seen ?? ''))

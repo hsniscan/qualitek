@@ -13,6 +13,7 @@ import {
 // The answers of .../records/:type (decision 0019, section 1).
 
 const ID = '0190a000-0000-7000-8000-0000000000aa'
+const LINKER = { type: 'sample_thing', label: { tr: 'Örnek', en: 'Sample' }, id: ID, key: null }
 const record = {
   ...{ id: ID, version: 3, key: 'S-1 / Örnek Firma', closed: ['sample_file'] },
   values: {
@@ -97,6 +98,7 @@ describe('what a filter can be set to', () => {
 })
 
 describe('the rules of a table and the records that stand', () => {
+  const USED = [{ id: ID, records: 2 }]
   const FILLS = `/api/projects/${PROJECT_1}/fills/sample_rule`
   const clientOf = (key: string, sent: object): RecordsClient => {
     const { fetchFn } = fakeApi({ [key]: ok(sent) })
@@ -104,7 +106,10 @@ describe('the rules of a table and the records that stand', () => {
   }
 
   it.each<[string, object]>([
-    ['how many', { types: [{ type: 'sample_thing', changes: 3, kept: 1 }], seen: 's' }],
+    [
+      'how many',
+      { types: [{ ...{ type: 'sample_thing', changes: 3, kept: 1 }, used: USED }], seen: 's' },
+    ],
     ['too many', { tooMany: true, seen: 's' }],
   ])('are counted, and read as they were sent: %s', async (_name, sent) => {
     const client = clientOf(`GET ${FILLS}`, sent)
@@ -283,8 +288,8 @@ describe('writing records', () => {
     ],
     [
       'record_linked',
-      { records: [{ type: 'sample_thing', id: ID, key: null }], hasHidden: true },
-      { linkers: [{ type: 'sample_thing', id: ID, key: null }], hasHidden: true },
+      { records: [LINKER], hasHidden: true },
+      { linkers: [LINKER], hasHidden: true },
     ],
     [
       'validation_failed',

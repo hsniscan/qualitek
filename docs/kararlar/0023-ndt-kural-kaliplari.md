@@ -115,7 +115,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 ## NK-3: kuralı silmek, pencereden değiştirmek, geri almak
 
-Durum: **tasarım** (25 Aralık 2026). Tarafsız denetimden geçti, bulguları işlendi. Kod yazılmadı; proje sahibinin üç cevabı bekleniyor (`docs/acik-kararlar.md`). Taslak resimler: `ekran-nk3/` (depo dışında).
+Durum: **tasarım** (25 Aralık 2026), 3a-1 yazıldı (26 Aralık 2026; "3a-1'in notları"). Tarafsız denetimden geçti, bulguları işlendi. Ekran yazılmadı; proje sahibinin üç cevabı bekleniyor (`docs/acik-kararlar.md`). Taslak resimler: `ekran-nk3/` (depo dışında).
 
 **Bugün var olan:** silme (rota 9), geri getirme (rota 10), işlemi geri alma (rota 13), çöp kutusunun listesi (rota 1, `deleted: true`), satırın `can.delete` hakkı, "Uygula" şeridi (karar 0030), geçmiş paneli, "Geri al". **Olmayan:** ekrandan silmenin yolu, satır menüsü, dolu açılan pencere. Tabloda sağ tık bugün hücreyi seçer ve tarayıcının menüsünü açar.
 
@@ -338,7 +338,47 @@ Her biri en az bir testi düşürmelidir: soru atlanır; yineleme sormadan siler
 3. Bir kuralı "Değiştir" ile açın, çapı değiştirin, cümleyi okuyup kaydedin.
 4. Isometrics'te kaynağı olan bir izometriyi silmeyi deneyin: neden silinemediğini söylemeli.
 
-**Onaylanınca güncellenecekler:** karar 0029 §5 (sağ tık menüsü artık burada) ve §6 (silmenin tek yolu cümlesi, çöp kutusu), karar 0030 "Parçalar", `docs/bekleme-listesi.md` (çöp kutusu satırı), `docs/05`, `CLAUDE.md`, 0019 §1 (rota 9 ve 17'nin ekleri).
+**Onaylanınca güncellenecekler:** karar 0029 §5 (sağ tık menüsü artık burada) ve §6 (silmenin tek yolu cümlesi, çöp kutusu), karar 0030 "Parçalar", `docs/bekleme-listesi.md` (çöp kutusu satırı), `docs/05`, `CLAUDE.md`.
+
+### 3a-1'in notları (26 Aralık 2026)
+
+Ekranda bir şey görünmez; menüyü ve soruyu 3a-2 getirir. Göç, rota ve paket sürümü yok.
+
+| Yer | İçerik |
+| --- | --- |
+| `records/write/standing-fills.ts`, `model/fills.ts` (`rowsByNumber`) | `used`: numara, eşin numara alanından eşlenir; aynı numarayı iki satır taşırsa ikisi de sayılır |
+| `records/read/linkers.ts`, `access/view-definition.ts` | Bağlayanın `label` alanı; `bin` (`ANSWER_FORM` 15). Türü yazılamayan (`ready: false`) tabloda `bin` gelmez |
+| `apps/web/src/grid/write/bin.ts` | Pencerenin silmesi ve geri getirmesi: satır, liste, adım; saf |
+| `standing/standing-run.ts` (`used`) | Sayı, bilinmiyorsa `null` |
+
+**3a-2 ve 3b'nin çağıracakları**
+
+| Ne | Ne zaman |
+| --- | --- |
+| `seen().heldFrom(kayıt)` | Düğme açılmadan: `saving` "Son yazdığınız kaydediliyor", `unsaved` "kaydedilmemiş değer var", `null` silinebilir |
+| `seen().rowOf(satır, tablo)` | İsteğin sürümü ve sorunun cümlesi; çakışmada cevaptaki kaydın sürümü daha yenidir, o kullanılır |
+| `store.turn()` | İstekten hemen önce; aşağıdaki ikisine verilir |
+| `store.removed({ view, record, operation, name }, asked)` | Silindi. Sonucu bilinmeden kapatılınca `operation: null` |
+| `store.restored({ ..., row }, asked)` | Geri getirildi (3b); bilinmiyorsa yine `null` |
+| `store.foundDeleted(kayıt)` | 409 `record_deleted` ya da 404: satır soluklaşır, adım olmaz |
+| `run.seen().used` | `null`: genel cümle; değilse `get(kimlik) ?? 0` |
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Adımın yönü.** Yeni adım türleri `deletion` ve `return`. Kaydı çöpe atan her basış (`deletes`) sorar: silmenin yinelenmesi, geri getirmenin geri alınması, açılışın geri alınması. Soru yoksa ikinci bir denetim de durdurur.
+- **Zincir.** Sunucu yalnız kayda **son** yapılan silmeyi ya da geri getirmeyi geri alır. Aynı kayda art arda açma, silme, getirme yapılmışsa biri geri alınınca sıradaki adım yeni işlemin kimliğini alır (`inTurn`); yoksa ikinci Ctrl+Z "değişmiş" diye düşerdi. Hiç geri alınmamış açılış kendi kimliğini korur: sunucu, araya başkasının yazıp yazmadığını ondan görür.
+- **Geri gelen satırda başkasının yazdığı.** Bekleyen yazmanın tabanına ancak araya kimse girmediyse eklenir: sürüm, istek ilk gittiğinde bilinenden en çok iki fazla olmalıdır.
+- **Silinmiş sanılan kayıt duruyorsa** (biri geri getirmiş) geri alma "değişmiş" der ve satır soluk kalmaz.
+- **Sonucu bilinmeyen** silme satırı soluklaştırmaz; listeye ve şeride yine haber gider. Ctrl+Z "silinip silinmediği bilinmiyor" der, bir şey değiştirmez, adım düşer.
+- **Sonucu bilinmeyen geri alma** (kuyrukta bekletmeyen satır) silmeyi engellemez: sürüm eskiyse sunucu 409 verir.
+- **`bin` yalnız okunan tabloda da gelir** (`edit: none`, örneğin "bekleyen kaynaklar"): §7 yalnız yetki ve projeyi sayar. Oralarda "Sil" istenmiyorsa 3a-2 `edit` alanına da bakar.
+- `UndoQuestion` penceresinin sözü bugün yalnız açılışı anlatır. 3a-2, sorunun `was` alanına göre silmenin ve geri getirmenin cümlesini ekler.
+
+**Bulunan eski hata, düzeltildi:** yetki değiştikten sonra yapılan geri almanın cevabı kaybolursa, tekrar cevabı gelene kadar başkasının yazdığı değer kişinin o sırada yazdığıyla sorulmadan ezilebiliyordu. Kaybolan cevapta artık sorulur.
+
+**Ölçüm** (`node bench/records/run.ts --fills`; 100.000 kaynak, 200 kural, dokuz oran, HTTP hariç): sayma ortanca 2,2 sn (en uzun 2,5; sınır 8). `used` olmadan ve onunla dönüşümlü 17'şer ölçüm: 2.157 ve 2.183 ms, yani **yüzde 1,2** (sınır 5).
+
+Testler: motorda `fills-random` (elle hesap `usedByHand`; silinen ve geri gelen kural), `records-fills-apply` (K3 ile K5), `records-write-change`, `view-hidden`, `ready-roles-writes`; kuyrukta `write-store-removed`, `standing-run`, `undo-text`, `undo` ve silme, geri getirme pencereli `write-store-random` ile `undo-random` dizileri; gerçek sunucuda `undo-queue.db.test.ts` (iki kişi, kaybolan cevap).
 
 ## Kural yazılınca "NDT oranı" sütunu dolar mı
 

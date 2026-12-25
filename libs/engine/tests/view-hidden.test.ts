@@ -3,13 +3,16 @@
 import { describe, expect, it } from 'vitest'
 import type { FixtureOp } from '@qualitek/definition/testing'
 import { ENTRY, jointsOf, RECORDS } from './entry-fixture.ts'
-import { change, role } from './support.ts'
+import { compileAccess, compileRecords, effectiveAccess, viewDefinition } from '../src/index.ts'
+import type { ViewDefinition } from '../src/index.ts'
+import { change, person, role } from './support.ts'
 import {
   BASE,
   hiding,
   JOB_VIEW,
   named,
   OWNER,
+  READS,
   RULE_FOR_DOCS,
   RULE_FOR_JOBS,
   shown,
@@ -252,6 +255,52 @@ describe('rules that can be put to the records that stand', () => {
       expect(JSON.stringify(answer)).not.toMatch(/fills|note/u)
     },
   )
+})
+
+describe('deleting records', () => {
+  const taking = (...actions: string[]): FixtureOp => ({
+    at: ['roles', 'reader'],
+    set: role({ records: { ...READS, job: actions } }),
+  })
+  const answerOf = (...ops: FixtureOp[]): ViewDefinition => shown(change(BASE, ...ops))
+
+  it('is told to whoever may, and nothing else changes with it', () => {
+    const [may, not] = [answerOf(taking('read', 'delete')), answerOf(taking('read'))]
+    expect(may.bin).toBe(true)
+    expect('bin' in not).toBe(false)
+    expect({ ...not, bin: true }).toEqual(may)
+  })
+
+  it('of another type than the one of the table is not', () => {
+    const elsewhere = { ...READS, doc: ['read', 'delete'] }
+    const answer = answerOf({ at: ['roles', 'reader'], set: role({ records: elsewhere }) })
+    expect(answer).toEqual(shown(BASE))
+    expect(JSON.stringify(answer)).not.toContain('"bin"')
+  })
+
+  // what is hidden is in the record that goes as well; the page says nothing of it
+  it('says nothing of a field that is hidden', () => {
+    const closed = (view: object, ...hidden: string[]): ViewDefinition =>
+      shown(
+        withJobView(view, {
+          at: ['roles', 'reader'],
+          set: role({
+            ...{ records: { ...READS, job: ['read', 'delete'] } },
+            ...(hidden.length === 0 ? {} : { hidden_fields: { job: hidden } }),
+          }),
+        }),
+      )
+    const never = { columns: without('mood'), filters: filters('mood') }
+    expect(closed({}, 'mood')).toEqual(closed(never, 'mood'))
+    expect(closed({}, 'mood').bin).toBe(true)
+  })
+
+  it('is not told where nothing is written, as in an archived project', () => {
+    const definition = change(BASE, taking('read', 'delete'))
+    const access = effectiveAccess(compileAccess(definition), person(['reader']))
+    const applied = compileRecords(definition).appliedTables
+    expect('bin' in (viewDefinition(access, 'job_table', { applied })?.view ?? {})).toBe(false)
+  })
 })
 
 describe('a record that is opened from a cell', () => {

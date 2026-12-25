@@ -22,6 +22,7 @@ import {
   newId,
   type TestClock,
 } from './test-writes.ts'
+import type { WriteView } from './write-state.ts'
 import type { WriteClient } from './write-store.ts'
 import { createWriteStores, type WriteStores } from './write-stores.ts'
 
@@ -85,6 +86,8 @@ export interface Woods {
   readonly opened: readonly Opened[]
   /** The number of a tree that was opened, for `list` and `insertAbove`. */
   readonly numberOf: (id: string) => number
+  /** A window has asked the server to delete the tree, and has said so to the queue. */
+  readonly deletedInWindow: (n: number) => void
   readonly writes: CellWrites
   readonly stores: WriteStores
   /** At the server, over the others. */
@@ -338,14 +341,15 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     tab: { ...(options.tab ?? { storage: createStorage(), locks: createLocks() }), newId },
   })
   const { columns, lists } = view
+  const written: WriteView = {
+    ...{ id: view.id, type: 'tree', columns: columns.map(({ path }) => path) },
+    spots: columns.flatMap((column) => spotOf(column) ?? []),
+  }
   const writes = writeKit.createCellWrites({
     ...{ columns, store: stores.of('project-1'), parts: writeKit.parts },
     ...{ newId, create: view.create },
     context: { t: translator(locale), locale, lists },
-    view: {
-      ...{ id: view.id, type: 'tree', columns: columns.map(({ path }) => path) },
-      spots: columns.flatMap((column) => spotOf(column) ?? []),
-    },
+    view: written,
     today: () => '2026-12-24',
     ask: async (asked) => {
       const result = await names.options('project-1', 'tree', asked)
@@ -396,6 +400,14 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     list: async (length, next) => {
       woods.listLater(length, next)
       await act(() => rows.answer())
+    },
+    deletedInWindow: (n) => {
+      const [store, operation] = [stores.of('project-1'), newId()]
+      const asked = store.turn()
+      moved(n, 'there', operation)
+      act(() => {
+        store.removed({ view: written, record: at(n).id, operation }, asked)
+      })
     },
     answerRows: () => act(() => rows.answer()),
     answerOne: () => act(() => rows.answerOne()),

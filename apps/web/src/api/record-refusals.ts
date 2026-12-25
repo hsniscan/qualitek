@@ -1,4 +1,5 @@
 import { z } from 'zod/mini'
+import { labelSchema } from './install-client.ts'
 import { recordSchema, type ReadRecord } from './record-schemas.ts'
 
 // details of the refusals of a write (decision 0019, section 1). Each part is read on its own: one the
@@ -17,7 +18,13 @@ export const recordFieldErrorSchema = z.object({
 export type RecordFieldError = z.infer<typeof recordFieldErrorSchema>
 
 const holderSchema = z.object({ id: z.string(), key: z.nullable(z.string()) })
-const linkerSchema = z.object({ type: z.string(), id: z.string(), key: z.nullable(z.string()) })
+const linkerSchema = z.object({
+  type: z.string(),
+  /** What such a record is called. */
+  label: labelSchema,
+  id: z.string(),
+  key: z.nullable(z.string()),
+})
 
 export interface RecordRefusal {
   readonly fields?: readonly RecordFieldError[]

@@ -8,12 +8,15 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { coversRow } from '../../access/row-filter.ts'
 import { both, inProject, isLive, NEVER } from '../../access/sql-parts.ts'
 import type { Condition } from '../../access/sql-parts.ts'
+import type { Label } from '../../access/column-names.ts'
 import { LIMITS } from '../model/limits.ts'
 import type { RecordReader } from './load.ts'
 import { readRecords } from './read-records.ts'
 
 export interface Linker {
   readonly type: string
+  /** What such a record is called: only of a type whose record the person is told of. */
+  readonly label: Label
   readonly id: string
   readonly key: string | null
 }
@@ -52,6 +55,7 @@ export async function readLinkedBy(
     tx,
   )
   const told = new Map<string, Linker>()
+  const labelOf = (type: string): Label => access.compiled.types.get(type)?.label ?? {}
   for (const [type, some] of Map.groupBy(rows, (row) => row.type)) {
     const read = access.record(type, 'read')
     if (read === null) continue
@@ -60,7 +64,8 @@ export async function readLinkedBy(
     const ids = some.map((row) => row.id)
     for (const { id: from, key, values } of await readRecords(tx, reader, read, ids, fields))
       // the field may be closed on this record only
-      if (Object.hasOwn(values, fieldOf.get(from) ?? '')) told.set(from, { type, id: from, key })
+      if (Object.hasOwn(values, fieldOf.get(from) ?? ''))
+        told.set(from, { type, label: labelOf(type), id: from, key })
   }
   const records = rows.flatMap((row) => told.get(row.id) ?? [])
   return { records, hasHidden: others.rows[0]?.is_there === true || records.length < rows.length }

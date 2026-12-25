@@ -32,6 +32,7 @@ import {
   filledProject,
   openFilledDatabase,
   stayed,
+  usedOf,
 } from './filled-world.ts'
 import type { FilledProject } from './filled-world.ts'
 import { recordOf } from './write-checks.ts'
@@ -220,6 +221,105 @@ describe('the records that stand', () => {
     const applied = await apply()
     expect([idOf(applied), textOf(applied)]).toEqual(['nothing', 'seam 0, bolt 0'])
     expect(await written()).toEqual(before)
+  })
+})
+
+describe('how many records have a value of a rule', () => {
+  const used = async (type?: string): Promise<Readonly<Record<string, number>>> =>
+    usedOf(await count(), type)
+
+  it('is told of each, once for a record, type by type; not what a person typed nor what only would change', async () => {
+    const rule = await p.norm({ ...TEN, flat: 20 })
+    const idle = await p.norm({ size_min: 50, flat: 90 })
+    // two values of the rule in one record; one of them typed over; both of them
+    await p.seam({ size: 4 })
+    await p.set(await p.seam({ size: 4 }), { flat: 60 })
+    await p.set(await p.seam({ size: 4 }), { flat: 60, looks: { w1: { share: 60 } } })
+    // the rules would give it nothing any more, and it still has what they gave
+    const old = await p.seam({ size: 4 })
+    const bolt = row('bolt', { bolt_no: 'B1', size: 3 })
+    await p.did([bolt], chief)
+    expect(await used()).toEqual({ [rule]: 3 })
+    expect(await used('bolt')).toEqual({ [rule]: 1 })
+    expect(await used()).not.toHaveProperty(idle)
+    await p.set(rule, { size_min: 10 })
+    expect(await used()).toEqual({ [rule]: 3 })
+    // one in the bin has nothing any more
+    const { version } = await recordOf(db.owner, old)
+    await p.did([{ op: 'delete', type: 'seam', id: old, version }])
+    expect(await used()).toEqual({ [rule]: 2 })
+  })
+
+  it('is not told of a rule in the bin, and is told again of one that is back', async () => {
+    const [rule, other] = [await p.norm(TEN), await p.norm({ size_min: 3, flat: 5 })]
+    await p.seam({ size: 4 })
+    expect(await used()).toEqual({ [rule]: 1, [other]: 1 })
+    const operation = await p.did([{ op: 'delete', type: 'norm', id: rule, version: 1 }])
+    expect(await used()).toEqual({ [other]: 1 })
+    await p.undo(operation, chief)
+    expect(await used()).toEqual({ [rule]: 1, [other]: 1 })
+    expect(await said()).toBe('seam 0 kept 0, bolt 0 kept 0')
+  })
+
+  it('leaves out an item that is out of use: no rule touches that', async () => {
+    const rule = await p.norm(TEN)
+    const id = await p.seam({ size: 1 })
+    await query(
+      `update record set data = jsonb_set(data, '{looks}', '{"w_old": {"share": 5, "share_rule": "N-1"}}')
+        where id = $1`,
+      id,
+    )
+    expect(await used()).toEqual({})
+    await p.seam({ size: 4 })
+    expect(await used()).toEqual({ [rule]: 1 })
+  })
+
+  // after the rule is deleted: what stands stays until somebody puts the rules to it (decision 0023, NK-3, K4 and K5)
+  it('K4, K5: deleting a rule writes nothing; the rules that are left are put to it, and both ways lead back', async () => {
+    const [high, low] = [
+      await p.norm({ size_min: 6, flat: 100, rates: { w1: { percent: 20 } } }),
+      await p.norm({ size_min: 2, flat: 40, rates: { w1: { percent: 10 } } }),
+    ]
+    const ids = [await p.seam({ size: 8 }), await p.seam({ size: 8 }), await p.seam({ size: 4 })]
+    await p.set(ids[1] ?? '', { looks: { w1: { share: 55 } } })
+    const first = await states(ids)
+    expect(first).toEqual([
+      'size 8 | flat 100 N-1 | w1 20 N-1',
+      'size 8 | flat 100 N-1 | w1 55 -',
+      'size 4 | flat 40 N-2 | w1 10 N-2',
+    ])
+    expect(await used()).toEqual({ [high]: 2, [low]: 1 })
+    const deletion = await p.did([{ op: 'delete', type: 'norm', id: high, version: 1 }])
+    expect(await states(ids)).toEqual(first)
+    expect(await said()).toBe('seam 2 kept 1, bolt 0 kept 0')
+    const applied = idOf(await apply())
+    const left = [
+      'size 8 | flat 40 N-2 | w1 10 N-2',
+      'size 8 | flat 40 N-2 | w1 55 -',
+      'size 4 | flat 40 N-2 | w1 10 N-2',
+    ]
+    expect(await states(ids)).toEqual(left)
+    // first what was put to them, and then the deletion
+    const undone = await p.undo(applied, chief)
+    await p.undo(deletion, chief)
+    expect(await states(ids)).toEqual(first)
+    expect(await said()).toBe('seam 0 kept 1, bolt 0 kept 0')
+    // the deletion alone, and the rules once more
+    await p.undo(undone, chief)
+    expect(await states(ids)).toEqual(left)
+    expect(await said()).toBe('seam 2 kept 1, bolt 0 kept 0')
+    await apply()
+    expect(await states(ids)).toEqual(first)
+    // without any rule the rates are empty and the default is back
+    for (const id of [high, low]) {
+      const { version } = await recordOf(db.owner, id)
+      await p.did([{ op: 'delete', type: 'norm', id, version }])
+    }
+    await apply()
+    expect(await states(ids)).toEqual([
+      ...['size 8 | flat 100 -', 'size 8 | flat 100 - | w1 55 -', 'size 4 | flat 100 -'],
+    ])
+    expect(await brokenIn(db, p.at)).toEqual([])
   })
 })
 

@@ -1047,3 +1047,25 @@ describe('leaving', () => {
     expect(one.storage).toHaveLength(0)
   })
 })
+
+it('the rights changed, and the answer was lost: what somebody else has written since is asked about', async () => {
+  const one = await held({ day: 'D0' })
+  await saved(one, 'r1', 'day', 'D1')
+  one.store.forgetRead()
+  undo(one)
+  await one.lastUndo().reach()
+  await one.lastUndo().answer(failure('network_error'))
+  one.refresh()
+  // what this person sees there is what stood before; then somebody else writes
+  one.write('r1', 'size', 'L')
+  const old = one.at('r1', 'day')
+  one.server.byOther('r1', { day: 'THEIRS' })
+  one.store.write(old, { text: 'MINE', value: 'MINE' })
+  await one.clock.pass(2 * SECOND)
+  await one.lastUndo().answer()
+  for (let i = 0; i < 3; i += 1) await one.last().answer()
+  expect([stored(one.server, 'r1', 'day'), problemsOf(one.store)]).toEqual([
+    'THEIRS',
+    [['r1', 'cell', 'MINE']],
+  ])
+})

@@ -40,7 +40,7 @@ import { oldValue, restoreUse, stoodThere, type RestoreAt } from './old-values.t
 import { readCell, type CellValue } from './read-cell.ts'
 import type { RefusalCode } from './refusal-text.ts'
 import type { UndoCode } from './undo-codes.ts'
-import type { Notice, Shown } from './undo-notice.ts'
+import { isDeleting, type Notice, type Shown } from './undo-notice.ts'
 import type { WriteView } from './write-state.ts'
 import type { CellAt, WriteStore } from './write-store.ts'
 import type { DrawnCell, NewRowSeen, SeenRow, WritesSeen } from './writes-seen.ts'
@@ -321,8 +321,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   }
   /** What was undone there, and what somebody else has written meanwhile. */
   const markedIn = (record: string): readonly CellSpot[] => {
-    const { done = [], stayed = null, opening, way } = noticeOf(record) ?? {}
-    const number = opening?.isDone === true && way === 'redo' ? numberSpot : null
+    const notice = noticeOf(record)
+    const { done = [], stayed = null, opening } = notice ?? {}
+    const isBack = notice !== null && opening?.isDone === true && !isDeleting(notice)
+    const number = isBack ? numberSpot : null
     return [
       ...[...done, ...(stayed?.code === 'changed' ? stayed.cells : [])].map(({ spot }) => spot),
       ...(number === null ? [] : [number]),
@@ -655,8 +657,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const { notice } = store.seen().undoIn(view.id)
     if (notice === null) return null
     if (lastMark?.notice === notice) return lastMark.mark
-    const { record, done, stayed, opening, way, of } = notice
-    const isDeleted = opening?.isDone === true && way === 'undo'
+    const { record, done, stayed, opening, of } = notice
+    const isDeleted = opening?.isDone === true && isDeleting(notice)
     const number = opening === undefined || isDeleted || numberSpot === null ? [] : [numberSpot]
     const spots = [...[...done, ...(stayed?.cells ?? [])].map(({ spot }) => spot), ...number]
     const [column] = spots.flatMap((spot) => byKey.get(spotKey(spot)) ?? [])

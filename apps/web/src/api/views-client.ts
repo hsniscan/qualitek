@@ -249,6 +249,8 @@ const viewSchema = z.object({
   appliesTo: z.optional(z.array(labelSchema)),
   /** This person can put the rules of the table to the records that stand (decision 0030, section 5). */
   fills: z.optional(z.literal(true)),
+  /** This person may delete records here and bring them back; which of them, each row says (`can.delete`). */
+  bin: z.optional(z.literal(true)),
   /** How a record is added here; null: this person adds none. */
   form: z.nullable(formSchema),
   /** Left out: this person adds no row under the table. */

@@ -421,6 +421,8 @@ const fillsCountSchema = z.union([
         changes: z.number(),
         /** Records with a value somebody has written, which the rules say something else of. */
         kept: z.number(),
+        /** Of each rule the records that have a value of it; without those of which none has. */
+        used: z.array(z.object({ id: z.string(), records: z.number() })),
       }),
     ),
     /** Of the rules that were counted with: they are put to the records only as long as they are these. */

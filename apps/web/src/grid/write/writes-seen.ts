@@ -130,7 +130,7 @@ export interface WritesSeen {
   readonly warnings: ReadonlyMap<string, readonly WriteWarning[]>
   /** Records this person no longer sees, by what they wrote. */
   readonly closed: ReadonlySet<string>
-  /** Records that are deleted, by an undoing of theirs. */
+  /** Records that are in the bin, as far as this page knows: they stay in their place until the list is read again. */
   readonly deleted: ReadonlyMap<string, number>
   /** Writes of an earlier version of the page that could not be read. */
   readonly unreadable: number
@@ -141,6 +141,12 @@ export interface WritesSeen {
   readonly unopened: ReadonlySet<string>
   /** Something in the cell is being undone, or done again: what it shows may not stand there any more. */
   readonly isUndoing: (record: string, spot: CellSpot) => boolean
+  /**
+   * Why a window may not delete the record now; null: it may. `saving`: something in it is on its way or is being
+   * undone; `unsaved`: it will not be saved by itself, and the person has to settle it first. A press is not kept until
+   * then: they would delete what they have not seen.
+   */
+  readonly heldFrom: (record: string) => 'saving' | 'unsaved' | null
   /** An undoing in the record has no answer yet: any of its cells may change with it. */
   readonly mayChange: (record: string) => boolean
 }
@@ -333,6 +339,21 @@ function newRowsOf({ queue, rows, opened }: WriteState): readonly NewRowSeen[] {
   return [...records, ...drafts].toSorted((a, b) => a.place - b.place)
 }
 
+function heldFrom(
+  queue: Queue,
+  held: ReadonlySet<string>,
+  record: string,
+): ReturnType<WritesSeen['heldFrom']> {
+  const of = ({ id, kind, phase, isTouched }: Pending): 'saving' | 'unsaved' | null => {
+    // Given up without an answer it waits for nothing: the version says whether it was done.
+    if (kind === 'revert') return phase === 'listed' ? null : 'saving'
+    if (phase === 'box') return isTouched === true ? 'unsaved' : null
+    return phase === 'listed' || phase === 'draft' || held.has(id) ? 'unsaved' : 'saving'
+  }
+  const all = queue.filter((one) => one.record === record).map(of)
+  return all.includes('unsaved') ? 'unsaved' : all.includes('saving') ? 'saving' : null
+}
+
 export function seenOf(state: WriteState, unreadable: number): WritesSeen {
   const { queue, rows, halted, savedAt, saved, meanwhile, warnings, closed, silent, steps } = state
   const { deleted } = state
@@ -388,6 +409,7 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     ...{ linking: isOther ? null : linkingSeen(state), unopened: state.unopened },
     undoIn: (view) => undoSeen(shown, view),
     isUndoing: (record, spot) => isReverting(shown.queue, record, spotKey(spot)),
+    heldFrom: (record) => heldFrom(queue, held, record),
     mayChange: (record) => mayChange(shown.queue, record),
   }
 }

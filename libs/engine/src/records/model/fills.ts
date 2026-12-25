@@ -254,6 +254,20 @@ export function giver(
   }
 }
 
+/** Of the rows of the table those that may have given a pair its value, by the number they write beside it. */
+export function rowsByNumber(
+  { parts }: FillPair,
+  rows: readonly RuleRow[],
+): ReadonlyMap<JsonValue, readonly string[]> {
+  const { field, from } = parts[1]
+  const numbered = rows.flatMap((row): readonly (readonly [JsonValue, string])[] => {
+    const checked = checkValue(field, read(row.data, from), undefined)
+    return 'code' in checked || checked.value === null ? [] : [[checked.value, row.id]]
+  })
+  const grouped = Map.groupBy(numbered, ([number]) => number)
+  return new Map([...grouped].map(([number, all]) => [number, all.map(([, id]) => id)]))
+}
+
 // ------------------------------------------------------------------ whose value it is
 /** Null: the value is the default of the field, and only its history can tell who wrote it (fill-history.ts). */
 export function ownerOf({ parts: [value] }: FillPair, values: PairValues): Owner | null {

@@ -21,7 +21,16 @@ const no = (code: ErrorCode, retryAfterSeconds: number | null = null): Answer =>
   error: { code, fields: [], retryAfterSeconds },
 })
 const counts = (changes: number, kept = 0, seen = 'rules-1'): Answer =>
-  ok({ types: [{ type: 'lift', changes, kept }], seen })
+  ok({ types: [{ type: 'lift', changes, kept, used: [] }], seen })
+/** Of each rule the records that have a value of it. */
+const uses = (...types: readonly Readonly<Record<string, number>>[]): Answer =>
+  ok({
+    types: types.map((used) => ({
+      ...{ type: 'lift', changes: 2, kept: 0 },
+      used: Object.entries(used).map(([id, records]) => ({ id, records })),
+    })),
+    seen: 'rules-1',
+  })
 const did = (changed: number, operationId: string | null = 'op-1'): Answer =>
   ok({ operationId, types: [{ type: 'lift', changed }] })
 
@@ -627,5 +636,100 @@ describe('undoing it', () => {
     all.run.undo()
     await pass(HOLD_MS)
     expect(all.asked).toHaveLength(2)
+  })
+})
+
+describe('how many records have a value of a rule', () => {
+  const used = (id = 'one'): number | null => {
+    const known = seen().used
+    return known === null ? null : (known.get(id) ?? 0)
+  }
+
+  it('is known with the count, of all types together; none only of a rule that has given none', async () => {
+    all.says.count = [uses({ one: 120, two: 1 }, { one: 3 })]
+    all.enter()
+    expect(used()).toBeNull()
+    await pass(OPEN_MS)
+    expect([used('one'), used('two'), used('three')]).toEqual([123, 1, 0])
+  })
+
+  it.each([
+    ['too many would change', ok({ tooMany: true, seen: 'x' })],
+    ['the server fails', no('internal_error')],
+    ['the rights are others now', no('forbidden')],
+  ])('is not known where %s', async (_name, answer) => {
+    await opened(answer)
+    expect(used()).toBeNull()
+  })
+
+  it('is not known from when a rule is written until it is counted anew', async () => {
+    await opened(uses({ one: 5 }), uses({ one: 7 }))
+    all.run.touch()
+    expect(used()).toBeNull()
+    await pass(WAIT_MS.quiet - 1)
+    expect(used()).toBeNull()
+    await pass(1)
+    expect(used()).toBe(7)
+  })
+
+  // the number of before says none of a rule that all of them have a value of by now
+  it('is not known once the rules were put to the records, for they are not counted after that', async () => {
+    await opened(uses({}))
+    all.says.write = [did(120)]
+    expect(used()).toBe(0)
+    all.run.apply()
+    expect(used()).toBeNull()
+    await pass(0)
+    expect(seen().applied).toMatchObject({ changed: 120 })
+    await pass(60_000)
+    expect(used()).toBeNull()
+    all.leave()
+    all.says.count = [uses({ one: 120 })]
+    all.enter()
+    expect(used()).toBeNull()
+    await pass(OPEN_MS)
+    expect(used()).toBe(120)
+  })
+
+  it.each([
+    ['refused', no('forbidden')],
+    ['nobody knows whether they were', no('unknown_error')],
+  ])('nor where that was %s', async (_name, answer) => {
+    await opened(uses({ one: 5 }))
+    all.says.write = [answer]
+    all.run.apply()
+    await pass(0)
+    expect([seen().work, used()]).toEqual([null, null])
+  })
+
+  it('is known again after an undoing, by the count that comes after it', async () => {
+    await opened(uses({}))
+    all.run.apply()
+    await pass(HOLD_MS)
+    all.says.count = [uses({ one: 2 })]
+    all.says.write = [ok({ operationId: 'op-2', reverted: 1, skipped: [] })]
+    all.run.undo()
+    expect(used()).toBeNull()
+    await pass(OPEN_MS)
+    expect(used()).toBe(2)
+  })
+
+  it('is not taken from a count that was on its way while something was undone', async () => {
+    await opened(uses({}))
+    all.run.apply()
+    await pass(HOLD_MS)
+    const { promise, resolve: answer } = Promise.withResolvers<Answer>()
+    all.says.count = [promise, uses({ one: 9 })]
+    // the page is opened again: it is counted, and what was put to them can be undone meanwhile
+    all.leave()
+    all.enter()
+    await pass(OPEN_MS)
+    all.says.write = [no('unknown_error')]
+    await pass(HOLD_MS)
+    expect(sent(all.run.undo)).toBe(1)
+    await pass(0)
+    answer(uses({ one: 1 }))
+    await pass(0)
+    expect(used()).toBeNull()
   })
 })

@@ -7,7 +7,10 @@ import type { WriteState } from './write-state.ts'
 // (decision 0029, section 2).
 
 /** The version that an undoing goes over, as far as it is known here. */
-export const versionBefore = (state: WriteState, { record, view }: Pending): number =>
+export const versionBefore = (
+  state: WriteState,
+  { record, view }: Pick<Pending, 'record' | 'view'>,
+): number =>
   Math.max(
     knownIn(state.rows, record, view)?.version ?? 0,
     ...state.queue.filter((one) => one.record === record).map(({ version }) => version ?? 0),

@@ -184,6 +184,47 @@ describe('what was not', () => {
     expect([done, failed]).toEqual(['', `Geri alınmadı. W07: ${text}`])
   })
 
+  // Decision 0023, NK-3: what a window has done with a record goes the other way with "Undo" and "Redo"
+  it.each([
+    ['deletion', 'undo', 'Geri alındı. W07 satırı geri geldi.'],
+    ['deletion', 'redo', 'Yinelendi. W07 satırı silindi.'],
+    ['return', 'undo', 'Geri alındı. W07 satırı silindi.'],
+    ['return', 'redo', 'Yinelendi. W07 satırı geri geldi.'],
+  ] as const)('of a %s, %s: whether it is there now', (of, way, text) => {
+    expect(say({ opening: { isDone: true, of }, way }).done).toBe(text)
+  })
+
+  it.each<readonly ['deletion' | 'return', 'undo' | 'redo', UndoCode, string]>([
+    ...([
+      ['deletion', 'undo', 'changed', 'bu kayıt sizden sonra geri getirilmiş ya da değişmiş.'],
+      ['deletion', 'undo', 'key_taken', 'bu numara artık başka bir kayıtta.'],
+      ['deletion', 'undo', 'target_deleted', 'bağlı olduğu kayıt silinmiş.'],
+      ['deletion', 'undo', 'forbidden', 'bunu geri alma yetkiniz yok.'],
+      ['deletion', 'redo', 'changed', 'sizden sonra bu kayıtta değişiklik yapıldı, silinmedi.'],
+      ['deletion', 'redo', 'linked', 'başka bir kayıt ona bağlı, silinmedi.'],
+      ['return', 'undo', 'changed', 'sizden sonra bu kayıtta değişiklik yapıldı, silinmedi.'],
+    ] as const),
+  ])('of a %s that stays as it is, %s, %s', (of, way, code, text) => {
+    const { done, failed } = say({
+      ...{ way, opening: { isDone: false, of } },
+      stayed: { code, cells: [] },
+    })
+    const start = way === 'undo' ? 'Geri alınmadı.' : 'Yinelenmedi.'
+    expect([done, failed]).toEqual(['', `${start} W07: ${text}`])
+  })
+
+  it('of a window whose answer nobody has seen: the record, and that nobody knows', () => {
+    expect(why('deletion_unsure')).toBe(
+      'W07 kaydının silinip silinmediği bilinmiyor, tabloya bakın.',
+    )
+    expect(why('return_unsure')).toBe(
+      'W07 kaydının geri gelip gelmediği bilinmiyor, tabloya bakın.',
+    )
+    expect(why('deletion_unsure', { record: null })).toBe(
+      'Son sildiğiniz kaydın silinip silinmediği bilinmiyor, tabloya bakın.',
+    )
+  })
+
   it('of a record that is back without one of its links', () => {
     const { done, failed } = say({
       ...{ opening: { isDone: true }, way: 'redo' },

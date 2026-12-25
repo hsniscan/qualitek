@@ -271,6 +271,25 @@ export function appliedByHand(
   return { held: after, told: [], kept, changes: differences(held, after, () => true) }
 }
 
+/** Decision 0023, NK-3 §7: how many records have a value of each rule; one with several of them counts once. */
+export function usedByHand(
+  norms: readonly Norm[],
+  records: readonly Held[],
+  rates: readonly RateOf[],
+): Readonly<Record<string, number>> {
+  const used: Record<string, number> = {}
+  for (const { no } of norms) {
+    let n = 0
+    for (const held of records) {
+      let has = false
+      for (const rate of rates) if (held[rate.number] === no) has = true
+      if (has) n += 1
+    }
+    if (n > 0) used[no] = n
+  }
+  return used
+}
+
 /** §6. `rows`: the whole history of the record, those of the operation as well. */
 export function undoneByHand(
   held: Held,

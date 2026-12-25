@@ -79,7 +79,7 @@ const lifts = (rate: string): Handler =>
     ...{ hasMore: false, stamp: 'first' },
   })
 const counts = (changes: number, kept = 0): Handler =>
-  ok({ types: [{ type: 'lift', changes, kept }], seen: `rules for ${String(changes)}` })
+  ok({ types: [{ type: 'lift', changes, kept, used: [] }], seen: `rules for ${String(changes)}` })
 
 const pass = async (ms: number): Promise<void> => {
   await act(async () => {
