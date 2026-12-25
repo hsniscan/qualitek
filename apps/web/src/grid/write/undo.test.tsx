@@ -641,3 +641,34 @@ describe('the opening of a row taken back', () => {
     expect(all('.grid-row.is-new')).toHaveLength(0)
   })
 })
+
+// Decision 0023, NK-3: the window itself comes later; what the queue is told by it shows in the table already.
+it('a row that a window has deleted is pale; undo brings it back and marks it, and redo asks', async () => {
+  const woods = await openWoods()
+  const row = (): HTMLElement => {
+    const found = at(2, 'Boy').closest<HTMLElement>('.grid-row')
+    if (found === null) throw new Error('no row')
+    return found
+  }
+  const isMarked = (): boolean => row().querySelector('.is-undone') !== null
+  await written(3, 'Boy', '7')
+  press('Escape')
+  woods.deletedInWindow(2)
+  expect(row().classList).toContain('is-deleted')
+  click(at(2, 'Boy'))
+  press('9')
+  expect([box(), isMarked()]).toEqual([null, false])
+  undo()
+  await settle()
+  expect(done()).toBe('Geri alındı. 2 satırı geri geldi.')
+  expect([row().classList.contains('is-deleted'), isMarked()]).toEqual([false, true])
+  expect(says(3, 'Boy')).toBe('7 m')
+  redo()
+  expect(dialog()).not.toBeNull()
+  answer('Vazgeç')
+  await settle()
+  expect(woods.moves).toHaveLength(2)
+  press('9')
+  expect(box()?.value).toBe('9')
+  press('Escape')
+})

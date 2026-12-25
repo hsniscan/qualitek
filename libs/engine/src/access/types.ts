@@ -1,5 +1,6 @@
 /** The words of the access layer (decision 0014 §1, §2, §6). Types only, apart from the list of actions. */
 import type { AccessStep, Holds } from '@qualitek/definition'
+import type { Label } from './column-names.ts'
 import type { CompiledForm } from './form-compile.ts'
 import type { CompiledOpening } from './opening.ts'
 import type { RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
@@ -165,6 +166,8 @@ export interface CompiledRole {
 }
 
 export interface CompiledType {
+  /** What one of its records is called. */
+  readonly label: Label
   readonly key: readonly string[]
   readonly partyField: string | undefined
   readonly secondField: string | undefined

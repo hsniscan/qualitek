@@ -4,7 +4,7 @@ import { cellsText } from './messages-cells.ts'
 import { undoText, type UndoMessageKey } from './messages-undo.ts'
 import type { Way } from './steps.ts'
 import type { UndoCode } from './undo-codes.ts'
-import type { Notice, NoticeCell, Shown } from './undo-notice.ts'
+import { isDeleting, type Notice, type NoticeCell, type Shown } from './undo-notice.ts'
 
 // From what became of a press to its sentence (decision 0029, sections 2 to 4). A code without one does not compile.
 // Where the rights have changed since, neither the record nor a value is there to be named.
@@ -30,13 +30,27 @@ const REASONS: Readonly<Record<Exclude<UndoCode, Whole>, OfWay>> = {
   write_unknown: both('write_unknown'),
   no_longer: ['no_longer', 'no_longer_redo'],
 }
-/** Of the opening of a record: the same code says something else. */
-const OF_OPENING: Readonly<Partial<Record<UndoCode, OfWay>>> = {
-  changed: ['changed_opening', 'changed_redo'],
-  forbidden: ['forbidden_opening', 'forbidden_redo'],
+/** Of a whole record that was to be deleted: the same code says something else. */
+const OF_DELETING: Readonly<Partial<Record<UndoCode, UndoMessageKey>>> = {
+  changed: 'changed_opening',
+  forbidden: 'forbidden_opening',
+}
+/** Of one that was deleted from a window, or brought back there, and was to come back. */
+const OF_RETURNING: Readonly<Partial<Record<UndoCode, UndoMessageKey>>> = {
+  changed: 'changed_deletion',
+  key_taken: 'key_taken_redo',
+  target_deleted: 'target_deleted_return',
 }
 /** With a sentence of their own. */
-type Whole = 'undo_unknown' | 'row_unsaved' | 'opening' | 'opening_unsure' | 'box_open' | 'none'
+type Whole =
+  | 'undo_unknown'
+  | 'row_unsaved'
+  | 'opening'
+  | 'opening_unsure'
+  | 'deletion_unsure'
+  | 'return_unsure'
+  | 'box_open'
+  | 'none'
 
 export interface NoticeText {
   /** What was done. */
@@ -104,10 +118,11 @@ export function noticeText(
     return placedAt(text, [cell])
   }
   const { opening } = notice
+  const isGoing = isDeleting(notice)
   const openingText = (): string => {
-    if (notice.of !== undefined)
-      return say(way === 'undo' ? 'other_deleted' : 'other_back', { row })
-    if (way === 'undo') return row === '' ? say('row_deleted_unnamed') : say('row_deleted', { row })
+    if (notice.of !== undefined) return say(isGoing ? 'other_deleted' : 'other_back', { row })
+    const unnamed = opening?.of === undefined ? 'row_deleted_unnamed' : 'deleted_unnamed'
+    if (isGoing) return row === '' ? say(unnamed) : say('row_deleted', { row })
     return row === '' ? say('row_back_unnamed') : say('row_back', { row })
   }
   const placed =
@@ -124,9 +139,13 @@ export function noticeText(
     ? ''
     : [say(of(['undone', 'redone'])), ...(what === '' ? [] : [what])].join(' ')
   const reasonOf = (code: Exclude<UndoCode, Whole>, cells: readonly NoticeCell[]): string => {
-    const own = opening === undefined ? undefined : OF_OPENING[code]
+    const own = isGoing
+      ? OF_DELETING[code]
+      : opening?.of === undefined
+        ? undefined
+        : OF_RETURNING[code]
     const key = code === 'changed' ? changedKey(cells) : of(REASONS[code])
-    const reason = say(own === undefined ? key : of(own), {
+    const reason = say(own ?? key, {
       value: valueOf(cells[0] ?? NO_CELL, cells[0]?.to) ?? '',
     })
     return [say(of(['not_undone', 'not_redone'])), placedAt(reason, cells)].join(' ')
@@ -152,6 +171,9 @@ export function noticeText(
         return row === '' ? say('opening_unnamed') : say('opening', { row })
       case 'opening_unsure':
         return say('opening_unsure')
+      case 'deletion_unsure':
+      case 'return_unsure':
+        return row === '' ? say(`${code}_unnamed`) : say(code, { row })
       case 'box_open':
         return say('box_open')
       case 'none':

@@ -172,7 +172,7 @@ describe('the desk', () => {
         countFills: () =>
           Promise.resolve({
             ok: true,
-            data: { types: [{ type: 'lift', changes: 3, kept: 0 }], seen: 's' },
+            data: { types: [{ type: 'lift', changes: 3, kept: 0, used: [] }], seen: 's' },
           }),
         applyFills: () => {
           applied += 1

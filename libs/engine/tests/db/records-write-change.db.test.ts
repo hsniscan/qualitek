@@ -7,6 +7,7 @@ import { readLinkedBy, readRecords } from '../../src/index.ts'
 import type { LinkedBy } from '../../src/index.ts'
 import { LIMITS } from '../../src/records/model/limits.ts'
 import type { NewRow, RequestRow } from '../../src/records/write/index.ts'
+import { change } from '../support.ts'
 import { brokenRules, recordOf } from './write-checks.ts'
 import {
   changed,
@@ -16,15 +17,22 @@ import {
   refusalsOf,
   restored,
   row,
+  WRITE_DEFINITION,
   writtenOf,
 } from './write-world.ts'
 import type { WriteDatabase, WriteProject, Writer, Written } from './write-world.ts'
+
+/** What one of them is called; the made-up types all have one name. */
+const NAMES = { part: { tr: 'Parça', en: 'Partword' }, thing: { tr: 'Şey', en: 'Thingword' } }
 
 let db: WriteDatabase
 let at: WriteProject
 let boss: Writer
 beforeAll(async () => {
-  db = await openWriteDatabase()
+  const named = Object.entries(NAMES).map(([type, set]) => ({
+    ...{ at: ['record_types', type, 'label'], set },
+  }))
+  db = await openWriteDatabase(change(WRITE_DEFINITION, ...named))
 })
 afterAll(() => db.close())
 beforeEach(async () => {
@@ -880,15 +888,19 @@ describe('who is in the way of a deletion', () => {
       row('thing', { mark: 'M2', box: { id: box }, maker: at.them }),
     )
     const all = [
-      { type: 'part', id: part, key: 'B / P' },
-      { type: 'thing', id: ours, key: 'B / M1' },
-      { type: 'thing', id: theirs, key: 'B / M2' },
+      { type: 'part', label: NAMES.part, id: part, key: 'B / P' },
+      { type: 'thing', label: NAMES.thing, id: ours, key: 'B / M1' },
+      { type: 'thing', label: NAMES.thing, id: theirs, key: 'B / M2' },
     ]
+    expect(NAMES.part).not.toEqual(NAMES.thing)
     expect(await linkedBy(box, boss)).toEqual({ records: all, hasHidden: false })
     const near = await db.person(at, ['near_opener'])
     const told = await linkedBy(box, near)
     expect(told).toEqual({ records: [all[1]], hasHidden: true })
-    expect(JSON.stringify(told)).not.toMatch(new RegExp(`${part}|${theirs}`, 'u'))
+    // not even what kind of record it is
+    expect(JSON.stringify(told)).not.toMatch(
+      new RegExp(`${part}|${theirs}|"part"|${NAMES.part.en}`, 'u'),
+    )
     // the thing is seen, and that it names this person is not
     const [ann = ''] = await there(worker('A', at.us))
     await there(row('thing', { mark: 'M3', friends: { replace: [{ id: ann }] } }))

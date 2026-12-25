@@ -9,11 +9,13 @@ import {
   givenByHand,
   seamOf,
   undoneByHand,
+  usedByHand,
   writtenByHand,
 } from './fills-by-hand.ts'
 import type { Did, Held, Norm, RateOf, Row } from './fills-by-hand.ts'
 import { brokenIn, filledProject, openFilledDatabase, stayedOf } from './filled-world.ts'
 import type { FilledProject } from './filled-world.ts'
+import { recordOf } from './write-checks.ts'
 import { erased, row } from './write-world.ts'
 import type { WriteDatabase } from './write-world.ts'
 
@@ -146,19 +148,24 @@ const byPlace = (changes: Did['changes']): readonly string[] =>
 class World {
   readonly p: FilledProject
   readonly random: Dice
+  /** Of its own: what else happens does not hang on it. */
+  readonly returns: Dice
   readonly norms = new Map<string, Norm>()
   readonly seams: HandSeam[] = []
   readonly reverts = new Map<string, string>()
   /** Operations that can be undone, and what of. */
   open: { readonly operation: string; readonly parts: readonly Part[] }[] = []
+  /** Deleted rules, each with what deleted it. */
+  readonly gone: { readonly id: string; readonly norm: Norm; readonly operation: string }[] = []
   readonly log: string[] = []
   readonly met = new Set<string>()
   seq = 0
   numbers = 0
 
-  constructor(p: FilledProject, random: Dice) {
+  constructor(p: FilledProject, seed: number) {
     this.p = p
-    this.random = random
+    this.random = diceFrom(seed)
+    this.returns = diceFrom(seed + 500_000)
   }
 
   get norm(): readonly Norm[] {
@@ -185,19 +192,35 @@ class World {
   async changeNorm(): Promise<void> {
     const { random, norms, p, log } = this
     const id = norms.size > 0 && random.chance(0.45) ? random.pick([...norms.keys()]) : null
-    if (id === null) {
+    // of the last one that went
+    const back = this.returns.chance(0.3) ? this.gone.pop() : undefined
+    if (back !== undefined) {
+      log.push(`rule back ${back.norm.no}`)
+      this.met.add('rule back')
+      norms.set(back.id, back.norm)
+      await p.undo(back.operation)
+      const { data } = await recordOf(db.owner, back.id)
+      expect(data['norm_no'], log.join('\n')).toBe(back.norm.no)
+    } else if (id === null) {
       this.numbers += 1
       const norm = randomNorm(random, `N-${String(this.numbers)}`)
       log.push(`rule ${JSON.stringify(norm)}`)
       norms.set(await p.norm(normRequest(norm)), norm)
     } else if (random.chance(0.4)) {
-      log.push(`rule gone ${norms.get(id)?.no ?? ''}`)
+      const norm = norms.get(id)
+      if (norm === undefined) throw new Error('no such rule')
+      log.push(`rule gone ${norm.no}`)
+      const before = this.seams.some(({ held }) =>
+        RATES.some(({ number }) => held[number] === norm.no),
+      )
+      if (before) this.met.add('rule gone that was used')
       norms.delete(id)
       const { rows } = await db.owner.query<{ version: number }>(
         'select version from record where id = $1',
         [id],
       )
-      await p.did([erased('norm', id, rows[0]?.version ?? 0)])
+      const operation = await p.did([erased('norm', id, rows[0]?.version ?? 0)])
+      this.gone.push({ id, norm, operation })
     } else {
       const norm = randomNorm(random, norms.get(id)?.no ?? '')
       log.push(`rule now ${JSON.stringify(norm)}`)
@@ -248,6 +271,15 @@ class World {
     await this.check(seam, operation, did)
   }
 
+  /** By the numbers of the rules: how many seams have a value of them. */
+  async used(): Promise<void> {
+    const told = Object.entries(await this.p.used()).map(([id, n]) => [this.norms.get(id)?.no, n])
+    const seams = this.seams.map(({ held }) => held)
+    const by = usedByHand(this.norm, seams, RATES)
+    if (Object.keys(by).length > 0) this.met.add('used')
+    expect(Object.fromEntries(told), this.log.join('\n')).toEqual(by)
+  }
+
   /** The number says what is written, and when it is written there is nothing left. */
   async apply(): Promise<void> {
     const { norm: norms, reverts, p } = this
@@ -260,6 +292,7 @@ class World {
     this.log.push('the rules are put to all')
     const why = this.log.join('\n')
     expect(await p.count(), why).toBe(`seam ${String(changing.length)} kept ${kept}`)
+    await this.used()
     const operation = await p.apply()
     expect(operation === 'nothing', why).toBe(changing.length === 0)
     expect(await p.count(), why).toBe(`seam 0 kept ${kept}`)
@@ -388,16 +421,16 @@ class World {
   }
 }
 
-const WORLDS = Number(process.env['FILL_WORLDS'] ?? 8)
+const WORLDS = Number(process.env['FILL_WORLDS'] ?? 10)
 const FROM = Number(process.env['FILL_FROM'] ?? 1)
 const met = new Set<string>()
 
 it.each(Array.from({ length: WORLDS }, (_v, i) => FROM + i))(
   'is what the rules say by hand, whoever wrote what (%i)',
   async (seed) => {
-    const random = diceFrom(seed)
     const p = await filledProject(db)
-    const world = new World(p, random)
+    const world = new World(p, seed)
+    const { random } = world
     await world.openSeam()
     for (let i = 0; i < STEPS; i++) {
       const at = random.next()
@@ -407,6 +440,7 @@ it.each(Array.from({ length: WORLDS }, (_v, i) => FROM + i))(
       else if (at < 0.68) await world.apply()
       else await world.undo()
     }
+    await world.used()
     expect(await brokenIn(db, p.at), world.log.join('\n')).toEqual([])
     for (const one of world.met) met.add(one)
   },
@@ -414,5 +448,8 @@ it.each(Array.from({ length: WORLDS }, (_v, i) => FROM + i))(
 )
 
 it('has met what it is for', () => {
-  expect([...met].toSorted()).toEqual(['applied', 'last', 'undone for many', 'worked out'])
+  expect([...met].toSorted()).toEqual([
+    ...['applied', 'last', 'rule back', 'rule gone that was used', 'undone for many', 'used'],
+    'worked out',
+  ])
 })

@@ -73,6 +73,8 @@ const UNSEEN: ReadonlySet<UndoCode> = new Set([
   'not_found',
   'forbidden',
   'already_reverted',
+  'deletion_unsure',
+  'return_unsure',
 ])
 
 /** Said once, when it comes up: what somebody has just typed was not saved. */

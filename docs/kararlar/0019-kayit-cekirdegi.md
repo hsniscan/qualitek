@@ -52,7 +52,7 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 | 14 | `POST /records/:type/assign`, `.../unassign` | `record`, `assign` | Atar, bitirir; tekli ve toplu | 5-6 |
 | 15 | `GET /records/:type/:id/assignments` | `record`, `read` | Kaydın atamaları | 5-6 |
 | 16 | `POST /records/:type/assign-options` | `record`, `read` | Atanabilecek taraflar | 5-6 |
-| 17 | `GET /fills/:table` | `records`, okuma | Kural tablosunun duran kaç kaydı değiştireceği (karar 0030 §5) | NK-4b |
+| 17 | `GET /fills/:table` | `records`, okuma | Kural tablosunun duran kaç kaydı değiştireceği (karar 0030 §5) ve her kuraldan kaç kaydın değer aldığı (`used`, karar 0023 NK-3 §7) | NK-4b; ek NK-3a-1 |
 | 18 | `POST /fills/:table/apply` | `records`, yazma | Kuralları duran kayıtlara tek işlemde uygular (karar 0030 §5) | NK-4b |
 
 `records` türünün gerekçeleri rota tablosuna yazılır: 5'te tür belli değildir; 7'de bir istek birden çok eylem taşır; 12 ve 13'te türler işlemin içindedir; 17 ve 18'de bir tablonun kuralları birkaç türe birden yazar, hepsinin hakkını motor sorar (`access/fill-rights.ts`). 12'de kapı kişi düzeyini de sorar ve `Access.people` alanını doldurur (karar 0014 §1); bunun için `records` türüne isteğe bağlı `people: true` eklenir.
@@ -189,7 +189,7 @@ Toplu cevap: `{ "operationId", "written": [{ "id", "version" }], "unchanged": [{
 | 403 | `forbidden`, `field_read_only`, `party_not_allowed` | Karar 0014 §3 |
 | 404 | `not_found` | Tür, kayıt ya da işlem yok, görünmüyor |
 | 409 | `version_conflict`, `key_taken`, `id_taken` | Çakışma; `key_taken` için §3. `id_taken` topluda da bütün isteği reddeder ve yeniden denenmez: kimliği istemci rastgele üretir, çakışması satır hatası değil istemci hatasıdır |
-| 409 | `record_linked` | Bağlı kayıt silinemez; `details`: görünen bağlayanlardan en çok 20'si ve `hasHidden` |
+| 409 | `record_linked` | Bağlı kayıt silinemez; `details`: görünen bağlayanlardan en çok 20'si (tür, türün adı, kimlik, numara) ve `hasHidden` |
 | 409 | `record_deleted`, `not_deleted`, `target_deleted` | Çöpteki kayda yazma; canlı kaydı geri getirme; geri getirilen kaydın zorunlu ya da anahtar bağının hedefi silinmiş |
 | 409 | `already_reverted`, `not_revertible` | Geri alma |
 | 409 | `person_changed` | İstek başka biri adına gönderilmiş (5-4a'nın notları) |

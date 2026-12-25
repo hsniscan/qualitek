@@ -62,6 +62,12 @@ export interface RunSeen {
   /** What can be undone; until a rule is written, it is undone, or the rules are put to the records again. */
   readonly applied: Applied | null
   readonly told: Told | null
+  /**
+   * Of the rules of the table: how many records have a value of each; one that is not named has given none. Null: it
+   * is not known, and then nobody is to be told of none (decision 0023, NK-3 §2): only a count that began after the last
+   * rule was written, the last time they were put to the records and the last undoing says it.
+   */
+  readonly used: ReadonlyMap<string, number> | null
   /** A button has only just come: no press is taken yet. */
   readonly isHeld: boolean
 }
@@ -135,6 +141,7 @@ const COUNTING: Counted = { is: 'counting' }
 const NONE: Counted = { is: 'none' }
 const FRESH: RunSeen = {
   ...{ counted: COUNTING, work: null, stuck: null, applied: null, told: null, isHeld: false },
+  used: null,
 }
 /** The person may not any more, or the project cannot be written: nothing is counted for them. */
 const CLOSED: ReadonlySet<ErrorCode> = new Set([
@@ -162,6 +169,8 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
   let dueAt = 0
   let how: Stir = 'quiet'
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** Another number: records may have been written since, or are being written. */
+  let writes = 0
   /** The count that is going on. */
   let counting: { readonly gone: AbortController; isAsked: boolean } | null = null
 
@@ -211,23 +220,25 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
     dueAt = Date.now() + ms
     // One that is on its way is waited for: the server would only have two. Its answer is not taken.
     if (counting?.isAsked === false) leaveCount()
-    change({ ...more, counted: COUNTING })
+    change({ ...more, counted: COUNTING, used: null })
     plan()
   }
 
   async function count(): Promise<void> {
-    const mine = { gone: new AbortController(), isAsked: false }
+    const mine = { gone: new AbortController(), isAsked: false, writes }
     counting = mine
     const answer = await answerOf(mine)
     if (counting !== mine) return
     counting = null
-    if (answer !== null) change({ counted: countedOf(answer) })
+    if (answer !== null)
+      change({ counted: countedOf(answer), used: mine.writes === writes ? usedOf(answer) : null })
     plan()
   }
   /** Null: nobody waits for it any more. */
   async function answerOf(mine: {
     readonly gone: AbortController
     isAsked: boolean
+    writes: number
   }): Promise<ApiResult<FillsCount> | null> {
     const { signal } = mine.gone
     const isWanted = (): boolean => counting === mine && !isDue
@@ -235,6 +246,7 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       await untilSeen()
       if (!isWanted()) return null
       mine.isAsked = true
+      mine.writes = writes
       const result = await client.countFills(project, table, signal)
       mine.isAsked = false
       if (!isWanted()) return null
@@ -257,7 +269,8 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
   async function work(job: Job, isUnsure = false): Promise<void> {
     const since = Date.now()
     const now: Work = { what: job.what, isLong: false, again: null }
-    change({ work: now, stuck: null, told: null })
+    writes += 1
+    change({ work: now, stuck: null, told: null, used: null })
     clearTimeout(timer)
     const long = setTimeout(() => {
       if (seen.work !== null) change({ work: { ...seen.work, isLong: true } })
@@ -275,6 +288,7 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       isLost ||= isUnknown(result)
     }
     clearTimeout(long)
+    writes += 1
     if (stopped()) return
     if (page === null) isUnseen = true
     settle(job, result, isLost)
@@ -406,6 +420,14 @@ const isPassing = <T>(
   result: ApiResult<T>,
 ): result is Extract<ApiResult<T>, { readonly ok: false }> =>
   !result.ok && (result.error.code === 'service_busy' || result.error.code === 'network_error')
+
+function usedOf(answer: ApiResult<FillsCount>): RunSeen['used'] {
+  if (!answer.ok || 'tooMany' in answer.data) return null
+  const used = new Map<string, number>()
+  for (const { id, records } of answer.data.types.flatMap((one) => one.used))
+    used.set(id, (used.get(id) ?? 0) + records)
+  return used
+}
 
 function countedOf(answer: ApiResult<FillsCount>): Counted {
   if (!answer.ok) return CLOSED.has(answer.error.code) ? NONE : { is: 'failed' }

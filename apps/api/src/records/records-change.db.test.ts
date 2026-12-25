@@ -220,7 +220,12 @@ describe('a record that is deleted', () => {
       'record_linked',
       {
         linkers: welds.map((id, i) => ({
-          ...{ type: 'weld', id, key: `ISO-21 / W0${String(i + 1)}` },
+          ...{
+            type: 'weld',
+            label: { tr: 'Weld', en: 'Weld' },
+            id,
+            key: `ISO-21 / W0${String(i + 1)}`,
+          },
         })),
         hasHidden: false,
       },

@@ -25,11 +25,16 @@ export interface OtherType {
   readonly label: Label
 }
 
+export type WholeKind = 'opening' | 'deletion' | 'return'
+
 export interface Step {
   /** That of its write in the queue; of a record that was opened in a window its own. */
   readonly id: string
-  /** `opening`: of a record. `unsure`: from a window that was closed before anybody knew whether it is there. */
-  readonly kind: 'cell' | 'opening' | 'unsure'
+  /**
+   * `opening`, `deletion` and `return` are of the record itself; the last is out of the bin. `unsure`: from a window that
+   * was closed before anybody knew what came of it (`wanted`).
+   */
+  readonly kind: 'cell' | WholeKind | 'unsure'
   readonly view: string
   readonly record: string
   /** When it was typed, undone or done again last, counted. Another number: it is not the same step any more. */
@@ -46,10 +51,14 @@ export interface Step {
   /** What the record is called, of one that no table has shown yet. */
   readonly name?: string
   /**
-   * Of an opening: whether this person may delete the record. Whoever may not takes their own opening back, and does not
+   * Of the record itself: whether this person may delete it. Whoever may not takes their own opening back, and does not
    * bring the record again. Not there: nobody has said.
    */
   readonly canDelete?: boolean
+  /** Of the record itself: it was undone before, so its operation is not the one it was first done with. */
+  readonly isAgain?: true
+  /** Of an unsure one: what was tried; left out: to open a record. */
+  readonly wanted?: 'deletion' | 'return'
   readonly of?: OtherType
 }
 
@@ -74,10 +83,20 @@ export interface Press {
   readonly question?: 'open' | 'yes'
 }
 
+export const isOfRecord = ({ kind }: Pick<Step, 'kind'>): boolean =>
+  kind === 'opening' || kind === 'deletion' || kind === 'return'
+/** Whether the record goes into the bin by it: nothing does that before the person was asked. */
+export const deletes = (kind: Step['kind'], way: Way): boolean =>
+  kind === 'deletion' ? way === 'redo' : isOfRecord({ kind }) && way === 'undo'
+
 /** With nothing that may not be there. */
 export const bare = (step: Step): Step => {
-  const { id, kind, view, record, place, isUndone, operation, cells, of } = step
-  const own = { id, kind, view, record, place, isUndone, operation, cells }
+  const { id, kind, view, record, place, isUndone, operation, cells, of, wanted, isAgain } = step
+  const own = {
+    ...{ id, kind, view, record, place, isUndone, operation, cells },
+    ...(wanted === undefined ? {} : { wanted }),
+    ...(isAgain === undefined ? {} : { isAgain }),
+  }
   return of === undefined ? own : { ...own, of }
 }
 
@@ -114,7 +133,9 @@ export const asIfDone = (steps: Steps): readonly Step[] =>
   steps.presses.reduce<readonly Step[]>((all, { step, way, at }) => {
     const one = all.find(({ id }) => id === step)
     if (one === undefined) return all
-    if (way === 'undo' && one.canDelete === false) return withoutRedo(all, one)
+    // What they delete by it they do not bring back.
+    if (way === 'undo' && deletes(one.kind, way) && one.canDelete === false)
+      return withoutRedo(all, one)
     const next = { ...one, isUndone: way === 'undo', place: at }
     return all.map((other) => (other === one ? next : other))
   }, steps.all)
@@ -207,21 +228,33 @@ export interface AddedRecord extends Pick<Step, 'id' | 'view' | 'record' | 'oper
   readonly canDelete?: boolean | undefined
   readonly of?: OtherType | undefined
 }
-/** A record that was opened elsewhere than in the queue; without an operation nobody knows whether it was. */
-export const addedStep = (
+/** Something was done with a whole record elsewhere than in the queue; without an operation nobody knows whether it was. */
+export const movedStep = (
   steps: Steps,
-  { id, view, record, operation, name, canDelete, of }: AddedRecord,
+  {
+    id,
+    view,
+    record,
+    operation,
+    name,
+    canDelete,
+    of,
+    did,
+  }: AddedRecord & { readonly did: WholeKind },
 ): Steps => {
   const next = withTyping(steps, view)
   const added: Step = {
     ...{ id, view, record, operation, place: next.count, isUndone: false, cells: [] },
-    kind: operation === null ? 'unsure' : 'opening',
+    kind: operation === null ? 'unsure' : did,
+    ...(operation === null && did !== 'opening' ? { wanted: did } : {}),
     ...(name === undefined ? {} : { name }),
     ...(canDelete === undefined ? {} : { canDelete }),
     ...(of === undefined ? {} : { of }),
   }
   return { ...next, all: [...next.all, added] }
 }
+export const addedStep = (steps: Steps, record: AddedRecord): Steps =>
+  movedStep(steps, { ...record, did: 'opening' })
 
 /**
  * These are looked up again for a record that was opened just now: it is as if they were typed after it, so that they
@@ -282,10 +315,26 @@ export const soughtSteps = (steps: Steps, sought: readonly Pending[]): Steps =>
     .filter((one) => !isCarriedOnly(one))
     .reduce((all, one) => asTyped(all, one, one.view, lastTypedIn(all, one.record)), steps)
 
-/** What the rows say of the records that were opened; the same steps when that is no news. */
+/**
+ * Something that was done with a whole record went back, or came again, by `operation`. The server undoes only what was
+ * done with a record last: what stands next in line of the same record goes by that operation from now on, which left the
+ * record as it does. An opening that nobody has undone yet keeps its own: with that the server also sees whether
+ * somebody else has written into the record since.
+ */
+export function inTurn(all: readonly Step[], moved: Step, operation: string): readonly Step[] {
+  const next = all
+    .filter((one) => one.id !== moved.id && one.record === moved.record && isOfRecord(one))
+    .filter((one) => one.isUndone !== moved.isUndone && one.operation !== null)
+    .toSorted((a, b) => a.place - b.place)
+    .at(-1)
+  if (next === undefined || (next.kind === 'opening' && next.isAgain !== true)) return all
+  return all.map((one) => (one === next ? { ...one, operation } : one))
+}
+
+/** What the rows say of the records that were opened, deleted or brought back; the same steps when that is no news. */
 export function withRights(steps: Steps, rows: KnownRows): Steps {
   const told = ({ kind, record, view, canDelete }: Step): boolean | undefined =>
-    kind === 'opening' ? (knownIn(rows, record, view)?.can?.delete ?? canDelete) : canDelete
+    isOfRecord({ kind }) ? (knownIn(rows, record, view)?.can?.delete ?? canDelete) : canDelete
   if (steps.all.every((step) => told(step) === step.canDelete)) return steps
   const now = (step: Step): Step => {
     const canDelete = told(step)

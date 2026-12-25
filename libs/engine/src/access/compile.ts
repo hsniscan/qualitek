@@ -7,6 +7,7 @@ import type { AccessField, AccessModel, AccessRecordType } from '@qualitek/defin
 import { arr, entries, get, keys, strings } from '@qualitek/definition/json'
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { innerPaths, pathsOf, visiblePaths } from './hiding.ts'
+import { labelOf } from './column-names.ts'
 import { compileForms } from './form-compile.ts'
 import { laterFields } from './later.ts'
 import { compileMenu } from './menu-compile.ts'
@@ -136,7 +137,7 @@ function compileRole(ctx: Context, id: string, def: JsonValue): CompiledRole {
 
 function compileType(
   t: AccessRecordType,
-  given: Pick<CompiledType, 'assignable' | 'sharedKinds'>,
+  given: Pick<CompiledType, 'label' | 'assignable' | 'sharedKinds'>,
 ): CompiledType {
   const { key, partyField, secondField, fields } = t
   return { key, partyField, secondField, ...given, fields, allPaths: pathsOf(fields) }
@@ -172,8 +173,9 @@ export function compileAccess(source: JsonObject): CompiledAccess {
     types: new Map(
       types.map(([t, recordType]) => {
         const sharedKinds = strings(get(get(partyAccess(t), 'shared'), 'owner_kinds'))
+        const label = labelOf(get(get(definition, 'record_types'), t))
         const assignable = ways.get(t)?.assignable ?? []
-        return [t, compileType(recordType, { assignable, sharedKinds })]
+        return [t, compileType(recordType, { label, assignable, sharedKinds })]
       }),
     ),
     steps: asked.steps,

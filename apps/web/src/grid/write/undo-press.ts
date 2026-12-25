@@ -1,7 +1,7 @@
 import type { Pending, Queue } from './pending.ts'
 import type { Press, Step, Steps } from './steps.ts'
 import type { UndoCode } from './undo-codes.ts'
-import type { Notice, NoticeCell } from './undo-notice.ts'
+import { wholeOf, type Notice, type NoticeCell } from './undo-notice.ts'
 import type { WriteState } from './write-state.ts'
 
 // What every press comes to, whatever it is for (decision 0029, section 2): it is done with, or it falls and takes those
@@ -54,7 +54,7 @@ export function fallen(state: WriteState, press: Press, failure: Failure): Write
     notice: {
       ...{ id, way, view, record, done, passedOver: presses.length - 1 },
       ...(step?.name === undefined ? {} : { name: step.name }),
-      ...(step?.kind === 'opening' ? { opening: { isDone } } : {}),
+      ...wholeOf(step?.kind, isDone),
       ...(step?.of === undefined ? {} : { of: step.of }),
       stayed: { code, cells: cells ?? press.spots.map((spot) => ({ spot })) },
     },

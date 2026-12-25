@@ -675,6 +675,124 @@ describe('a record that was opened', () => {
   })
 })
 
+// Decision 0023, NK-3: the window asks the server itself, and says to the queue what came of it.
+describe('a record that a window deletes, or brings back', () => {
+  const erase = async (who: Person, store: WriteStore, row: ReadRecord): Promise<void> => {
+    expect(store.seen().heldFrom(row.id)).toBeNull()
+    const asked = store.turn()
+    const { version } = store.seen().rowOf(row, VIEW.id)
+    const wanted = { ...frameOf(who), columns: VIEW.columns, version }
+    const { page } = who
+    const { operationId } = dataOf(await page.deleteRecord(place.projectId, 'weld', row.id, wanted))
+    store.removed({ view: VIEW, record: row.id, operation: operationId }, asked)
+  }
+  const bringBack = async (who: Person, store: WriteStore, id: string): Promise<void> => {
+    const asked = store.turn()
+    const wanted = { ...frameOf(who), columns: VIEW.columns }
+    const { operationId: operation, record: row } = dataOf(
+      await who.page.restoreRecord(place.projectId, 'weld', id, wanted),
+    )
+    store.restored({ view: VIEW, record: id, operation, row }, asked)
+  }
+  /** One press; "yes" to whoever is asked. Whether they were. */
+  const goes = async (store: WriteStore, way: 'undo' | 'redo'): Promise<boolean> => {
+    store[way](VIEW)
+    const { question } = store.seen().undoIn(VIEW.id)
+    if (question !== null) store.answer(question.id, true)
+    await isDone(store)
+    return question !== null
+  }
+  const isThere = async (id: string): Promise<boolean> =>
+    (await builder.page.record(place.projectId, 'weld', id)).ok
+  const isDrawnGone = (store: WriteStore, id: string): boolean => store.seen().deleted.has(id)
+
+  it('goes and comes, with what was typed into it before, though answers are lost; asked each time it is deleted', async () => {
+    const store = storeOf(quality, losing(quality.page, 2))
+    const row = await weld()
+    typing(store, row)('heat', 'H-9')
+    await isDone(store)
+    await erase(quality, store, row)
+    expect([await isThere(row.id), isDrawnGone(store, row.id)]).toEqual([false, true])
+    for (let round = 0; round < 2; round += 1) {
+      expect(await goes(store, 'undo')).toBe(false)
+      expect([at(await read(row.id), 'heat'), isDrawnGone(store, row.id)]).toEqual(['H-9', false])
+      expect(await goes(store, 'undo')).toBe(false)
+      expect(at(await read(row.id), 'heat')).toBeNull()
+      expect(await goes(store, 'redo')).toBe(false)
+      expect(at(await read(row.id), 'heat')).toBe('H-9')
+      expect(await goes(store, 'redo')).toBe(true)
+      expect([await isThere(row.id), noticeOf(store)?.stayed]).toEqual([false, null])
+    }
+    // once from the window, and then once each way in each round
+    expect(await written(row.id, '@deleted')).toHaveLength(5)
+  })
+
+  it('one that somebody else has deleted: undoing its return deletes it, after a question, and redo has it back', async () => {
+    const store = storeOf(quality)
+    const row = await weld()
+    const wanted = { ...frameOf(builder), columns: [], version: row.version }
+    dataOf(await builder.page.deleteRecord(place.projectId, 'weld', row.id, wanted))
+    await bringBack(quality, store, row.id)
+    expect(await isThere(row.id)).toBe(true)
+    // deleted by them as well, and all of it taken back one by one
+    await erase(quality, store, await read(row.id))
+    const seen: (readonly boolean[])[] = []
+    for (const way of ['undo', 'undo', 'redo', 'redo', 'undo', 'undo'] as const)
+      seen.push([await goes(store, way), await isThere(row.id)])
+    expect(noticeOf(store)?.stayed).toBeNull()
+    expect(seen).toEqual([
+      ...[
+        [false, true],
+        [true, false],
+        [false, true],
+      ],
+      ...[
+        [true, false],
+        [false, true],
+        [true, false],
+      ],
+    ])
+  })
+
+  it('somebody else has written into it since it came back: it is not deleted again', async () => {
+    const [store, other] = [storeOf(quality), storeOf(engineer)]
+    const row = await weld()
+    await erase(quality, store, row)
+    await goes(store, 'undo')
+    typing(other, await read(row.id))('heat', 'H-THEIRS')
+    await isDone(other)
+    expect(await goes(store, 'redo')).toBe(true)
+    expect(noticeOf(store)?.stayed?.code).toBe('changed')
+    expect(at(await read(row.id), 'heat')).toBe('H-THEIRS')
+  })
+
+  it('somebody else has brought it back: undo says so, and it is drawn as what it is', async () => {
+    const store = storeOf(quality)
+    const row = await weld()
+    await erase(quality, store, row)
+    const wanted = { ...frameOf(builder), columns: [] }
+    dataOf(await builder.page.restoreRecord(place.projectId, 'weld', row.id, wanted))
+    await goes(store, 'undo')
+    expect([noticeOf(store)?.stayed?.code, isDrawnGone(store, row.id)]).toEqual(['changed', false])
+  })
+
+  it('what somebody else types into it then is refused, and stays in their list', async () => {
+    const [store, other] = [storeOf(quality), storeOf(engineer)]
+    const row = await weld()
+    await erase(quality, store, row)
+    typing(other, row)('heat', 'H-LATE')
+    await vi.waitFor(() => {
+      expect(other.seen().problems).toHaveLength(1)
+    })
+    const [problem] = other.seen().problems
+    expect([problem?.trouble?.code, problem?.cells[0]?.text]).toEqual(['record_gone', 'H-LATE'])
+    await goes(store, 'undo')
+    other.retry(problem?.id ?? '')
+    await isDone(other)
+    expect(at(await read(row.id), 'heat')).toBe('H-LATE')
+  })
+})
+
 it('every code of the engine is known to the page', () => {
   expect(Object.values(SKIPS)).not.toContain('program_error')
   expect(Object.values(REFUSALS)).not.toContain('program_error')

@@ -15,7 +15,10 @@ it('tells only the project it has written into, and is one for each table', asyn
   const client: StandingClient = {
     countFills: () =>
       Promise.resolve({
-        ...{ ok: true, data: { types: [{ type: 'lift', changes: 3, kept: 0 }], seen: 's' } },
+        ...{
+          ok: true,
+          data: { types: [{ type: 'lift', changes: 3, kept: 0, used: [] }], seen: 's' },
+        },
       }),
     applyFills: () =>
       Promise.resolve({

@@ -78,7 +78,7 @@ export interface WriteState {
   readonly warnings: ReadonlyMap<string, readonly WriteWarning[]>
   /** Records that this person sees no more, by their own write. */
   readonly closed: ReadonlySet<string>
-  /** Records that are in the bin, by the undoing of their opening; since when, counted with the questions of the lists. */
+  /** Records that are in the bin, as far as this page knows; since when, counted with the questions of the lists. */
   readonly deleted: ReadonlyMap<string, number>
   readonly saved: readonly SavedWrite[]
   /** What can be undone and done again (steps.ts). */

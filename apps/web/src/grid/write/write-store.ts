@@ -1,5 +1,6 @@
 import type { ApiResult } from '../../api/contract.ts'
 import type { RecordsClient, RevertedOperation, WroteRecord } from '../../api/records-client.ts'
+import { foundDeleted, removed, restored, type Moved, type MovedAt } from './bin.ts'
 import { changesOf, linkEdit, linksAt, type CellSpot, type SpotValue } from './cell-spot.ts'
 import {
   accepted,
@@ -114,6 +115,11 @@ export interface CellAt {
   readonly stood?: string
 }
 
+/** A window has deleted a record of the table, or brought it back; without an operation nobody knows whether it did. */
+export interface MovedRecord extends Omit<Moved, 'view'> {
+  readonly view: WriteView
+}
+
 export interface WriteStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly seen: () => WritesSeen
@@ -182,6 +188,16 @@ export interface WriteStore {
    * was opened.
    */
   readonly added: (record: Omit<AddedRecord, 'id'>) => void
+  /**
+   * A window asks the server itself to delete a record, once the person has said so and nothing in it waits
+   * (`WritesSeen.heldFrom`). What came of it is said here at once: it is the last thing they have done, and what else
+   * was typed into the record is listed. `asked`: the turn before the request.
+   */
+  readonly removed: (record: MovedRecord, asked: number) => void
+  /** The same of one that was brought back; undoing that deletes it again, and asks. `row`: as the answer has it. */
+  readonly restored: (record: MovedRecord & { readonly row: SeenRow | null }, asked: number) => void
+  /** The server says that the record is deleted already, or closed to them: it is drawn so, and is nothing they did. */
+  readonly foundDeleted: (record: string) => void
   /**
    * There may be a record with this number by now: whatever waits for it is looked up again, and what comes of that is
    * told (`linking`). After `added`: what is linked to a record is undone before it.
@@ -291,6 +307,16 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     const { id, now } = fresh()
     const linking = stillToBeTold()
     change(pressed({ ...withView(view), linking }, { ...{ view: view.id, way }, id, now }))
+    pump()
+  }
+  const moved = (
+    { view, ...record }: MovedRecord,
+    asked: number,
+    change_: (now: WriteState, moved: Moved, at: MovedAt) => WriteState,
+  ): void => {
+    const at = { ...fresh(), turn: asked, end: nextTurn() }
+    const now = { ...withView(view), linking: stillToBeTold() }
+    change(change_(now, { ...record, view: view.id }, at))
     pump()
   }
   const fresh = (): { readonly id: string; readonly now: number } => ({
@@ -608,8 +634,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const ids = new Set([
         ...[...state.rows.values()].map(({ id }) => id),
         ...state.queue.map(({ record }) => record),
-        // Before a record is deleted it is said whether this person can bring it back, and what it is called.
-        ...state.steps.all.flatMap(({ kind, record }) => (kind === 'opening' ? [record] : [])),
+        // Before a record is deleted it is said whether this person can bring it back, and what it is called; and of
+        // each that is undone, over which version.
+        ...state.steps.all.map(({ record }) => record),
         ...state.deleted.keys(),
       ])
       const known = rows.filter(({ id }) => ids.has(id))
@@ -706,6 +733,16 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }),
     added: untilEnd((record) => {
       change({ ...state, steps: addedStep(state.steps, { ...record, id: newId() }), notice: null })
+    }),
+    removed: untilEnd((record, asked) => {
+      moved(record, asked, removed)
+    }),
+    restored: untilEnd(({ row, ...record }, asked) => {
+      moved(record, asked, (now, back, at) => restored(now, { ...back, row }, at))
+    }),
+    foundDeleted: untilEnd((record) => {
+      change(foundDeleted(state, record, nextTurn()))
+      pump()
     }),
     seek: untilEnd((asked, told) => {
       const { id, now } = fresh()

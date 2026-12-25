@@ -8,6 +8,7 @@ import { stripOf } from './strip-text.ts'
 
 const EMPTY: RunSeen = {
   ...{ counted: { is: 'none' }, work: null, stuck: null, applied: null, told: null, isHeld: false },
+  used: null,
 }
 const said = (
   seen: Partial<RunSeen>,

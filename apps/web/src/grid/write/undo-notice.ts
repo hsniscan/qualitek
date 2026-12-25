@@ -1,6 +1,6 @@
 import type { CellSpot } from './cell-spot.ts'
 import type { PendingCell } from './pending.ts'
-import type { OtherType, Way } from './steps.ts'
+import { deletes, type OtherType, type Step, type Way } from './steps.ts'
 import type { UndoCode } from './undo-codes.ts'
 
 // What is told of the last press on "Undo" or "Redo" (decision 0029, sections 2 and 4): the values themselves; the
@@ -36,12 +36,24 @@ export interface Notice {
     /** `to`: what stands there now. */
     readonly cells: readonly NoticeCell[]
   } | null
-  /** It was about the opening of the record. `isDone`: that is deleted now, or there again. */
-  readonly opening?: { readonly isDone: boolean }
+  /** It was about the record itself: its opening, or `of`. `isDone`: that is deleted now, or there again. */
+  readonly opening?: { readonly isDone: boolean; readonly of?: 'deletion' | 'return' }
   /** The record is none of the table. */
   readonly of?: OtherType
   /** Presses behind it that were not worked off. */
   readonly passedOver: number
+}
+
+/** The record goes into the bin by the press, and does not come out of it. */
+export const isDeleting = ({ way, opening }: Pick<Notice, 'way' | 'opening'>): boolean =>
+  opening !== undefined && deletes(opening.of ?? 'opening', way)
+/** Of the record itself, for a notice of the step. */
+export const wholeOf = (
+  kind: Step['kind'] | undefined,
+  isDone: boolean,
+): Pick<Notice, 'opening'> => {
+  if (kind === 'deletion' || kind === 'return') return { opening: { isDone, of: kind } }
+  return kind === 'opening' ? { opening: { isDone } } : {}
 }
 
 /** The rights changed: no value, no record and no column. */

@@ -11,8 +11,8 @@ import type { StandingFills } from '../../access/fill-rights.ts'
 import { MOST_UNDONE } from '../../access/operation-list.ts'
 import { ALWAYS, existing } from '../../access/sql-parts.ts'
 import type { Fragment } from '../../access/sql-parts.ts'
-import { ownerOf, pairValues, samePair } from '../model/fills.ts'
-import type { Fill } from '../model/fills.ts'
+import { ownerOf, pairValues, rowsByNumber, samePair } from '../model/fills.ts'
+import type { Fill, FillPair, RuleRow } from '../model/fills.ts'
 import { sameValue } from '../model/values.ts'
 import { readRuleRows } from './fill-facts.ts'
 import type { RuleRows } from './fill-facts.ts'
@@ -95,12 +95,53 @@ function picked(fills: readonly Fill[]): Fragment {
   return sql.join(objects, sql` || `)
 }
 
+/** A row of the table, and how many records have a value of it. */
+export interface UsedRow {
+  readonly id: string
+  readonly records: number
+}
+
+/** Counts them while the records are looked at anyway: whoever deletes a row is told what hangs on it. */
+function tallyOf(
+  fills: readonly Fill[],
+  rows: readonly RuleRow[],
+): {
+  readonly add: (outcomes: readonly Outcome<Looked>[]) => void
+  readonly used: () => readonly UsedRow[]
+} {
+  const numbered = new Map<FillPair, ReturnType<typeof rowsByNumber>>(
+    fills.flatMap(({ pairs }) => pairs.map((pair) => [pair, rowsByNumber(pair, rows)] as const)),
+  )
+  // the outcomes of a record come one after the other: with several values of a row it counts once
+  const counts = new Map<string, { records: number; last: string }>()
+  return {
+    add: (outcomes) => {
+      for (const { at, pair, now } of outcomes)
+        for (const id of numbered.get(pair)?.get(now[1] ?? null) ?? []) {
+          const count = counts.get(id)
+          if (count === undefined) counts.set(id, { records: 1, last: at.id })
+          else if (count.last !== at.id) {
+            count.records += 1
+            count.last = at.id
+          }
+        }
+    },
+    used: () =>
+      rows.flatMap(({ id }) => {
+        const count = counts.get(id)
+        return count === undefined ? [] : [{ id, records: count.records }]
+      }),
+  }
+}
+
 export interface FoundOfType {
   readonly type: string
   /** Those the rules change. */
   readonly ids: readonly string[]
   /** How many have a value a person has written and the rules say something else of. */
   readonly kept: number
+  /** In the order of the rows; without those nothing comes from. */
+  readonly used: readonly UsedRow[]
 }
 
 /**
@@ -114,12 +155,14 @@ export async function lookThrough(
   { fills, rows }: RulesNow,
 ): Promise<readonly FoundOfType[] | null> {
   const give = remembering(giving(rows))
+  const all = [...rows.values()].flat()
   const found: FoundOfType[] = []
   let changed = 0
   for (const [type, own] of fills) {
     // when somebody else writes meanwhile a record may get a later key and be found again
     const ids = new Set<string>()
     let kept = 0
+    const tally = tallyOf(own, all)
     for (let after = ALWAYS; ;) {
       // joined with nothing `data` is unpacked once, and not anew for every field: half the time
       const { rows: page } = await sql<Looked & { readonly key: string }>`
@@ -129,6 +172,7 @@ export async function lookThrough(
          order by r.key`.execute(tx)
       const outcomes = await standingOutcomes(tx, { at }, page, { fills: own, give })
       for (const one of outcomes.filter(isChanged)) ids.add(one.at.id)
+      tally.add(outcomes)
       kept += new Set(outcomes.filter(isKept).map((one) => one.at.id)).size
       if (changed + ids.size > MOST_FILLED) return null
       const last = page.at(-1)
@@ -137,7 +181,7 @@ export async function lookThrough(
     }
     changed += ids.size
     // in the order in which the history of the records is indexed: written in another one it takes longer
-    found.push({ type, ids: [...ids].toSorted(), kept })
+    found.push({ type, ids: [...ids].toSorted(), kept, used: tally.used() })
   }
   return found
 }
@@ -148,6 +192,7 @@ export type FillsCount = { readonly seen: string } & (
         readonly type: string
         readonly changes: number
         readonly kept: number
+        readonly used: readonly UsedRow[]
       }[]
     }
   | { readonly tooMany: true }
@@ -164,5 +209,6 @@ export async function countFills(
   const { seen } = rules
   const found = await lookThrough(tx, asker, rules)
   if (found === null) return { tooMany: true, seen }
-  return { types: found.map(({ type, ids, kept }) => ({ type, changes: ids.length, kept })), seen }
+  const types = found.map(({ ids, ...told }) => ({ ...told, changes: ids.length }))
+  return { types, seen }
 }

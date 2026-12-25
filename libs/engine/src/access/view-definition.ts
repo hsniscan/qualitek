@@ -89,6 +89,11 @@ export interface ViewDefinition {
   readonly appliesTo?: readonly Label[]
   /** The rules of the table can be put to the records that stand, by this person (fill-rights.ts); never in an archived project. */
   readonly fills?: true
+  /**
+   * This person may delete records of the type, as far as each row says (`can.delete`), and bring them back; never in an
+   * archived project, which the rows do not know.
+   */
+  readonly bin?: true
   /** How a row is added under the table; left out when this person adds none (new-row.ts). */
   readonly create?: ViewCreate
 }
@@ -98,7 +103,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 14
+export const ANSWER_FORM = 15
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -130,6 +135,7 @@ interface Person {
   /** Null: nothing is typed into the table. */
   readonly writer: Writer | null
   readonly putsRules?: boolean
+  readonly deletes?: boolean
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -293,6 +299,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     waits,
     ...(targets.length > 0 ? { appliesTo: targets.map(({ label }) => label) } : {}),
     ...(person.putsRules === true ? { fills: true } : {}),
+    ...(person.deletes === true ? { bin: true } : {}),
     ...(newRow === null ? {} : { create: { label: table.recordLabel, ...newRow.create } }),
   }
 }
@@ -343,5 +350,8 @@ export function viewDefinition(
   const isTyped = table.edit === 'inline' && models !== undefined
   const writer = isTyped ? writerOf(access, models, table.recordType) : null
   const putsRules = models !== undefined && standingFills(access, models, table.recordType) !== null
-  return { view: definitionOf({ access, grant, runs, applied, writer, putsRules }, table), grant }
+  const isWritten = models?.types.get(table.recordType)?.ready === true
+  const deletes = isWritten && access.record(table.recordType, 'delete') !== null
+  const person: Person = { access, grant, runs, applied, writer, putsRules, deletes }
+  return { view: definitionOf(person, table), grant }
 }
