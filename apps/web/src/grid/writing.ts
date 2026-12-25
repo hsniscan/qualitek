@@ -4,7 +4,7 @@ import type { CellContext } from './cell-value.ts'
 import type { GridLayout } from './layout.ts'
 import type { RowStore } from './row-store.ts'
 import type { Way } from './write/steps.ts'
-import type { GridColumn, GridRow } from './types.ts'
+import type { GridColumn, GridCreate, GridRow } from './types.ts'
 import { isTyped, typingText, type EditWay, type Typing } from './typing.ts'
 
 // What the table knows of writing (decision 0024, sections 1 and 4): only how it looks and where a key
@@ -24,6 +24,8 @@ export interface EditStart extends Typing {
   readonly run: string
   /** Opened with a finger: its box is not in the cell but in a sheet at the foot of the screen. */
   readonly isSheet?: true
+  /** Opened on the page of a new row: what that row is called there. Enter says nothing of the row, its buttons do. */
+  readonly ofRow?: string
 }
 
 export interface CellOver {
@@ -168,6 +170,29 @@ export interface AddedRow {
   readonly path: string
 }
 
+export interface NewRowPageProps {
+  readonly writes: GridWrites
+  readonly context: CellContext
+  /** What one of the records is called, and the table. */
+  readonly name: string
+  readonly about: string
+  readonly columns: readonly GridColumn[]
+  readonly create: GridCreate
+  readonly record: string
+  /** The field that is marked. */
+  readonly path: string
+  /** Those that stand under the list now. */
+  readonly rows: () => readonly GridRow[]
+  /** A window lies over it. */
+  readonly isCovered: boolean
+  /** On to another row. */
+  readonly onRow: (record: string, path: string) => void
+  /** `shown`: the row is to be seen in the table. */
+  readonly onClose: (shown: string | null) => void
+  /** To the list of what was not saved. */
+  readonly onList: () => void
+}
+
 /** The writes of one person into one table. */
 export interface GridWrites {
   readonly subscribe: (listener: () => void) => () => void
@@ -189,6 +214,8 @@ export interface GridWrites {
     shown: readonly GridRow[],
     given: Readonly<Record<string, unknown>> | null,
   ) => AddedRow | null
+  /** It is no record yet nor on its way to be one: where its number is a single cell it is filled in on a page. */
+  readonly hasPage: (record: string) => boolean
   /** The row of the cell they are in: a new one is saved once they have left it. */
   readonly stand: (row: GridRow | null) => void
   /**
@@ -208,6 +235,8 @@ export interface GridWrites {
   readonly ProblemList: ComponentType<ProblemListProps>
   /** Over the new rows. */
   readonly NewRowsBand: ComponentType<{ readonly context: CellContext }>
+  /** A new row on a narrow screen (decision 0024, section 10.7). */
+  readonly NewRowPage: ComponentType<NewRowPageProps>
 }
 
 /** The columns between which Tab goes, from one to the next that can be written. */

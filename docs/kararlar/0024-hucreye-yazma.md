@@ -332,7 +332,7 @@ Eski sürümle kurulmuş projede kaynakçının anahtarı sicil numarasıdır: �
 | `grid/write/ProblemList.tsx` | Kaydedilmeyenler |
 | `grid/write/new-rows.ts` | Yeni satır bölümü |
 | `grid/write/sought.ts`, `openings.ts`, `missing-cells.ts`, `form/OpenRecordDialog.tsx`, `modules/use-open-target.tsx` | (6-3d-2b2) Olmayan bağlı kaydı açma (§10.13) |
-| `grid/write/NewRecordPage.tsx` | (6-3d-2c) Telefonun sayfası |
+| `grid/use-row-page.tsx`, `grid/write/NewRowPage.tsx`, `row-fields.ts`, `RowField.tsx`, `RowPageNotes.tsx`, `RowQuestion.tsx`, `ui/back.ts` | (6-3d-2c) Telefonun sayfası (§10.14) |
 
 `grid/keys.ts` yazma hallerini öğrenir. Hiçbiri tür ya da alan adı bilmez.
 
@@ -440,7 +440,7 @@ Aynı yol şunlarda da kullanılır; ayrı kod yazılmaz:
 - İlk bakışta numaranın parçaları, zorunlular ve `carry` alanları durur; gerisi "Öteki alanlar" altında tablodaki gruplarıyla katlıdır.
 - **Kaydet** onaydır (`accept`); sayfa kapanır, satır tabloda ✓ ile durur. **Kaydet ve sıradaki** cevabı beklemeden sonraki satırı açar; "W11 kaydedildi" cevap gelince yazar. Zorunlu alan boşsa ya da bilinen hata varsa sayfa kapanmaz, o alana kayar. Sonradan reddedilen satır üstte söylenir: "1 satır kaydedilmedi · Göster".
 - **Çift dokunuş tek iş yapar:** yeni açılan sayfanın, yeni gelen satırın ve dokunarak açılan pencerenin alttaki düğmeleri ilk 0,7 saniye basış almaz.
-- **X ve geri tuşu aynıdır:** başlanmamış satır sessizce gider; başlanmışsa "Bu satır kaydedilmedi" sorulur: Kaydet, Satırdan vazgeç, Dön. Tarayıcı geri tuşunu geçmişte geri gitmek olarak verirse `guardLeaving` aynı soruyu sorar; sayfa açıkken kaydolabilecek satır da sorulur.
+- **X ve geri tuşu aynıdır:** başlanmamış satır sessizce gider; başlanmışsa "Bu satır kaydedilmedi" sorulur: Kaydet (kaydedilemeyecek satırda "Tabloda dursun", 10.14), Satırdan vazgeç, Dön. Tarayıcı geri tuşunu geçmişte geri gitmek olarak verirse `guardLeaving` aynı soruyu sorar; sayfa açıkken kaydolabilecek satır da sorulur.
 - **Geri tuşu bölmede yazılanı silmez:** tuşa basılmadan gelen `cancel` ve haber vermeden gelen `close`, bölmenin dışına dokunmak gibidir, yazılan satıra geçer. "Vazgeç" düğmesi ve Esc tuşu bugünkü gibi vazgeçer. Geri tuşu yalnız en üstteki katmanı kapatır.
 - Tabloda duran taslağın numara hücresine dokununca sayfa o satırla açılır. Olmayan izometri bölmenin listesinden ve sayfanın üstündeki sorudan açılır; pencere bütün ekranı kaplar.
 - Kamera ve çevrimdışı çalışma yoktur; bağlantı kesilirse yazılan bugünkü gibi sekmede bekler.
@@ -498,8 +498,8 @@ Sıra: **a** ve **d** hemen (birbirini beklemez), sonra **b1**, **b2**, **c**.
 - [x] Ctrl+Z önce satırları, en son izometriyi sorar; başka kaynak bağlıysa izometri silinmez ve söylenir.
 
 **c**
-- [ ] 390 pikselde on kaynak "Kaydet ve sıradaki" ile girilir, hepsi bir kez kaydolur; çift dokunuş tek kaynak açar. Yatay kayma yoktur, dokunma yeri en az 44 pikseldir.
-- [ ] X, geri tuşu (üç yoldan da), listenin yenilenmesi ve bağlantının kesilmesi yazılanı sormadan silmez. Android'de elle denenir.
+- [x] 390 pikselde on kaynak "Kaydet ve sıradaki" ile girilir, hepsi bir kez kaydolur; çift dokunuş tek kaynak açar. Yatay kayma yoktur, dokunma yeri en az 44 pikseldir.
+- [x] X, geri tuşu (üç yoldan da), listenin yenilenmesi ve bağlantının kesilmesi yazılanı sormadan silmez. Android'de elle denenir (**denenmedi**).
 
 **Süreler:** pencerenin çerçevesi 0,1 sn, alanları 0,5 sn; `near` 100.000 izometride 0,3 sn; sorunun görünmesi hücreden çıktıktan sonra 0,5 sn.
 
@@ -571,6 +571,31 @@ Kod: `grid/write/sought.ts` (yeniden arama, dayanak denetimi, sonucun sayımı),
 **Ölçüm:** yerel gerçek sunucu, gerçek Chrome: sorunun görünmesi hücreden çıktıktan 82 ms sonra (sınır 500), pencere ve ilk alanı basıştan 22 ms sonra (sınır 100 ve 500). `near` süreleri 10.12'dedir. Sıkıştırılmış JS: ilk açılış 220,6 KB (öncesi 219,9), yazma parçası 52,1 (48,7), pencerenin kendi parçası 2,8 KB.
 
 Testler: `sought.test.ts` (denetimlerin senaryoları adlarıyla: E1, S3, O6), `lookup-random.test.ts` (aç, başkası açtı, var olanı kullan, belirsiz kapandı; `ROUNDS=1500` uzun koşu), `open-record.test.tsx` (pencere, tuşlar, geç cevap), `new-rows-random.test.tsx` (aç, vazgeç, başkası açtı, cevap kayboldu, var olanı kullan); gerçek sunucuda `apps/api/src/records/cell-opening.db.test.ts` (iki kişi, taşınan satır, geri alma); tarayıcıda `e2e/tests/cell-opening.spec.ts`.
+
+#### 10.14 Telefonun notları (6-3d-2c, 25 Aralık 2026)
+
+Kod: `grid/use-row-page.tsx` (hangi satırın sayfası açık; yazma parçası yeniden kurulsa da durur), `grid/write/NewRowPage.tsx` (sayfa), `row-fields.ts` (saf: hangi alan ilk bakışta, hangisi katlı), `RowField.tsx`, `RowPageNotes.tsx` (üstte söylenenler), `RowQuestion.tsx` (çıkarken), `use-quiet.ts` (çift dokunuş), `ui/back.ts` ile `routing.ts` içindeki `holdBack` (geri tuşu). İkinci kuyruk, istek yolu, okuyucu ya da form yoktur: satır `addRow`'un taslağıdır, kutu `CellEditor`, soru `MissingStatus`, pencere b2'ninkidir. Sunucuda ve pakette bir şey değişmedi.
+
+- **İlk bakışta:** önce numaranın parçaları, sonra `carry` ile `with` alanları ve zorunlular, tablodaki sırayla. Satırla birlikte bir değer gelmişse (süzgeçten) alanı da buradadır: kaydolacak değer katlı kalmaz. "Öteki alanlar"ın yanında kaçının dolu olduğu yazar.
+- **`stand`:** sayfa açıkken tablo hiç yazmaz (`isPaged`), sayfanın satırını yalnız sayfa söyler. Yetki değişip yazma parçası yeniden kurulursa sayfa aynı satırla geri gelir; açık kutudaki yazı alanında kırmızı durur.
+- **Kaydet ne zaman tutar:** zorunlu alan boşsa ya da alanda bilinen bir hata varsa. Alan katlıysa bölüm açılır. **Sorulan numara hata sayılmaz** (masaüstündeki gibi, §10.13): "Kaydet ve sıradaki" durmaz, satır tabloda numarasını bekler. Aranmakta olan ad da tutmaz.
+- **Çıkarken "Tabloda dursun".** Kaydedilemeyecek satırda "Kaydet" düğmesi çıkmaz sokaktı: kişi yazdığını silmeden sayfadan çıkamazdı. Orada üç düğmeden ilki "Tabloda dursun"dur; satır altta "1 satır kaydedilmedi" diye durur. Kaydedilebilen satırda karardaki üç düğme aynıdır.
+- **Geri tuşu üç yoldan** (`cancel`, haber vermeden `close`, geçmişte geri) aynı işi yapar ve yalnız en üstteki katmanı kapatır. Geçmişte geri gidilince adres geri konur, sayfa yeniden çizilmez. Chrome `popstate` dinleyicilerini kayıt sırasıyla çağırır, `capture` öne geçirmez: bu yüzden `holdBack` her dinleyiciden önce kaydolur. Tablonun bölmesi de böyledir; geçmiş, süzgeç ve sütun pencereleri değildir (`docs/bekleme-listesi.md`).
+- **Çift dokunuş:** iki kaydet düğmesi sayfa, satır, bölme, pencere ya da soru değiştikten sonra 0,7 saniye basış almaz; sorunun düğmeleri de. Sayfa yeni açılmışsa alanlar da almaz: "Yeni Weld"e çift dokunuş, altına denk gelen alanı açıyordu.
+- **Bölmede Enter** sonraki alana geçer ve satırı onaylamaz; onay yalnız düğmelerdir. Fiziksel klavyede alanın üstünde yazılan harf kutuyu açar.
+- **Taşıma** kişinin az önce kaydettiği satırdandır, tablonun son satırından değil: ikisi yalnız eski bir taslak sayfadan açılınca ayrılır.
+- **Tabloda** birleşik numara hücresi yeni satırın ✓ işaretini, hatasını ve "?" işaretini gösterir; henüz kayıt olmayan satırda dokununca sayfa açılır. "Hücreye git" de oraya götürür.
+
+**Bilinen**
+
+- Gerçek telefonda denenmedi. Tarayıcı testleri Chrome'un telefon boyutunda ve dokunuşla koşar; Android'in geri tuşu olay gönderilerek taklit edilir.
+- Alanların sırası tablonunkidir (Firma, Area, Line, Weld type...); resimdeki sıra biraz farklıydı.
+- Yetki ya da tanım değişip tablo baştan okunursa sayfa kapanır; satır tablonun kuralına uyar (bütünse kaydolur, eksikse durur).
+- Sayfada "Geri al" yoktur, tablonun altındadır.
+
+**Ölçüm:** sıkıştırılmış JS (derleyicinin yazdığı): ilk açılış 224 KB, yazma parçası 58 KB; sayfanın kendisi yazma parçasındadır. 10.13'teki sayılar 220,6 ve 52,1'di; aradaki düzeltmeler de bu farkın içindedir.
+
+Testler: `row-page.test.tsx` (denetimin senaryoları adlarıyla: Y7, Y8, O1), `row-fields.test.ts`, `row-page-random.test.tsx` (`PHONE_SEEDS=200` ile uzun koşu), `routing/hold-back.test.ts`, `edit-sheet.test.tsx`; tarayıcıda gerçek sunucuyla `e2e/tests/phone-new-record.spec.ts`.
 
 ## Proje sahibinin cevapları (23 Aralık 2026)
 
@@ -997,7 +1022,7 @@ Kişi izometri, spool, WPS, kaynakçı, firma ve kişi hücrelerine numarayı ya
 - **Çoklu bağda** (`pqrs`, `qualified_wps`) numaralar `;` ile yazılır, kutudaki metin esastır (seçim hücresindeki gibi). Kutudaki metin olduğu gibi saklanır: içinde kişinin dokunmadığı numaralar da olabilir. Biri bulunamazsa hiçbiri yazılmaz. İstek `add` ve `remove` gönderir; gövde yola çıkarken donar.
 - **Ek alanı olan ya da 20'den çok bağı olan hücre** açılmaz: "Bu hücre kaydın kendi sayfasından değiştirilir; o sayfa henüz yok."
 - **Kaydı başkalarına açan firma** (`shares`) yazılınca sorulur, onaylanınca gider. "Bütün taraflar görsün" yalnız bunu onaylar: firmayı arada başkası değiştirmişse o ayrıca sorulur. Soru dururken hücrenin kutusu duran değeri de yazar; hücreye yeniden yazan kişi neyin üstüne yazdığını görür. Soru 6-3d'nin ölçütündeydi; firma hücresi burada açıldığı için var olan kayıttaki yarısı buraya alındı.
-- **Bölmede** kutudan odağın çıkması yazmaz (telefonda klavyeyi kapatmak budur); düğmeler, listeye dokunmak ve bölmenin dışına dokunmak yazar, "Vazgeç" ve geri tuşu yazmaz. Bölme `<dialog>` ile açılır; klavyenin kapladığı yer `visualViewport` ile ölçülür.
+- **Bölmede** kutudan odağın çıkması yazmaz (telefonda klavyeyi kapatmak budur); düğmeler, listeye dokunmak, bölmenin dışına dokunmak ve geri tuşu (6-3d-2c'den beri) yazar, "Vazgeç" ve Esc yazmaz. Bölme `<dialog>` ile açılır; klavyenin kapladığı yer `visualViewport` ile ölçülür.
 - **Az yerde** (klavye açık, yatay telefon, hatalı hücre) bölmenin düğmeleri yerinde kalır, üstü parmakla kaydırılır.
 - **Üzerinde durulan hücreye çift dokunma** bölmeyi açar ve açık bırakır: açılıştan sonraki yarım saniyede, hücrenin durduğu yere gelen ikinci dokunuş altına gelen düğmeye ya da seçeneğe basmaz. Bir şey yazıldıysa ya da bölme oklarıyla gelindiyse bu bekleme yoktur.
 - **Bölme ve gelmemiş satır:** bölmeden Enter ile inilen ya da iki kez dokunulan satır daha yoldaysa bölme kapanır. Enter ile inildiyse satır gelince yeniden açılır; dokunulduysa "Bu hücre daha hazır değil. Birazdan yeniden deneyin." yazar ve satır gelince bir dokunuş açar.
@@ -1066,7 +1091,7 @@ Kişi, bilgisayar ekranında yeni kaynakları tablonun altındaki satırlara yaz
 - **Kuralın doldurduğu alan** (`byRule`; bugün NDT oranları) önceki satırdan ve süzgeçten gelmez. Kaydolan kayıt satırdan farklıysa (kural yazmıştır) satır cevaptaki değeri gösterir.
 - **Listeden seçmek** yeni satırda da çalışır: spool'un listesi, satıra yazılmış izometrinin spool'larını gösterir; satırın kayıt olması gerekmez.
 - **Çok bağlı hücre** (`pqrs` gibi) taşınmaz; bugün hiçbir paket istemez.
-- **Dar ekranda** numara sütunları birleşince düğme çizilmez, yazılmış satırlar durur.
+- **Dar ekranda** numara sütunları birleşince satır kendi sayfasında yazılır (§10.14; ilk hali: düğme çizilmezdi).
 - **Ekleme penceresi olan türde** pencere kalır, bu düğme çizilmez.
 - **Düğmenin adı** "Yeni" ve türün tanımdaki adıdır: bugün "Yeni Weld". Bölümün başlığı "Yeni satırlar"dır: tanımda çoğul ad yoktur.
 - **İkinci çakışmada sorma kuralı (§4), sunucudaki kayıt sayfanın bildiğinden eskiyse de geçerlidir.** Yalnız sunucu yedeğe döndürülmüşse olur: eskiden o hücre hiç ara vermeden, sonsuza dek yeniden gönderiliyordu; şimdi ikinci reddin ardından kişiye sorulur ve yazdığı durur.

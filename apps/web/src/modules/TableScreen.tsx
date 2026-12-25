@@ -196,6 +196,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         writes={writes ?? undefined}
         isWriteComing={writing.isComing}
         onFind={onFind}
+        isCovered={target.window !== null}
         sort={query.sort}
         onSort={(path) => {
           onQuery({ ...query, sort: nextSort(query.sort, path) })

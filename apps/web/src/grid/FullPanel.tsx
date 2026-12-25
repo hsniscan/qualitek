@@ -1,4 +1,11 @@
-import { useId, useLayoutEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { CloseIcon } from '../ui/icons.tsx'
 
 export interface FullPanelProps {
@@ -11,12 +18,16 @@ export interface FullPanelProps {
   readonly foot?: ReactNode
   /** Where there is room for both, it stands at the side and the table is seen beside it. */
   readonly isAside?: true
+  /** Something in it may have to be asked about first: closed by the browser alone, it is still there. */
+  readonly isAskedFirst?: true
+  readonly onKeyDownCapture?: (event: KeyboardEvent) => void
   readonly children: ReactNode
 }
 
 /** What stands beside the table on a large screen, on the whole of a small one. A window of its own on both. */
 export function FullPanel(props: FullPanelProps): ReactElement {
   const { title, about = '', closeLabel, onClose, foot, isAside, children } = props
+  const { isAskedFirst, onKeyDownCapture } = props
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const isPressedBeside = useRef(false)
@@ -34,13 +45,18 @@ export function FullPanel(props: FullPanelProps): ReactElement {
       ref={dialogRef}
       className={isAside === true ? 'filter-panel is-aside' : 'filter-panel'}
       aria-labelledby={titleId}
+      onKeyDownCapture={onKeyDownCapture}
       onCancel={(event) => {
+        // That of a window in it comes by here too.
+        if (event.target !== event.currentTarget) return
         event.preventDefault()
         onClose()
       }}
       // A browser may close it anyway (Escape pressed twice).
       onClose={(event) => {
-        if (!event.currentTarget.open) onClose()
+        if (event.currentTarget.open) return
+        if (isAskedFirst === true) event.currentTarget.showModal()
+        onClose()
       }}
       onMouseDown={(event) => {
         isPressedBeside.current = event.target === event.currentTarget

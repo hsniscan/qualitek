@@ -1,0 +1,458 @@
+import { act } from 'react'
+import { afterEach, beforeEach, describe, it, vi } from 'vitest'
+import { installDialogDouble } from '../../test/dialog-double.ts'
+import { setupGrid } from '../test-support.tsx'
+import type { GridView } from '../types.ts'
+import { LISTS, PLANTING, type Option } from './test-groups.tsx'
+import { openingServer, openingView, type OpeningTable } from './test-opening.tsx'
+import {
+  add,
+  BACK,
+  BACK_WAYS,
+  clockOfPage,
+  field,
+  numberCell,
+  onPage,
+  openField,
+  openPhone,
+  page,
+  question,
+  says,
+  sheet,
+  tap,
+  tapTwice,
+  touch,
+  window_,
+} from './test-page.ts'
+import { box, noTrees, settle, typeInto, type Opened } from './test-table.tsx'
+import { createLocks, createStorage, failure } from './test-writes.ts'
+
+// Somebody fills in rows on a phone (decision 0024, section 10.7): types into the fields, puts the box away in every way
+// there is, saves with one touch or two, goes back with the button of the phone, throws a row away or leaves it in the
+// table, opens a plot that is not there, while answers come late or not at all and the page is loaded again. These hold
+// whatever happens:
+// - a row is saved with what stood on its page when they last saw it, field by field, and once;
+// - no row is saved while its page is open, nor one that nobody has begun or said to be meant, nor one thrown away;
+// - what was typed into a field stands there however the box was closed; only "Vazgeç" drops it;
+// - two touches do what one does;
+// - a row they have begun is saved, or it stands in the table and is said not to be.
+
+setupGrid()
+installDialogDouble()
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  clockOfPage.begin((now) => vi.spyOn(performance, 'now').mockImplementation(now))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+vi.setConfig({ testTimeout: 60_000 })
+
+const FIELDS = {
+  ...{ 'Ağaç no': 'tree_no', Bölge: 'plot_of', Parsel: 'plot', Tür: 'species', Boy: 'height' },
+} as const
+type Name = keyof typeof FIELDS
+const NAMES = Object.keys(FIELDS) as readonly Name[]
+const KEPT = new Set<string>(['grove', 'line', 'note', ...Object.values(FIELDS)])
+const VIEW: GridView = openingView({
+  view: {
+    ...PLANTING,
+    columns: PLANTING.columns.filter(({ path }) => KEPT.has(path)),
+    create: {
+      label: { tr: 'Ağaç' },
+      carry: [{ path: 'species' }, { path: 'plot_of', with: ['plot', 'height'] }],
+      ...{ next: 'tree_no', preset: [] },
+    },
+  },
+})
+const TEXTS: Readonly<Record<Name, readonly string[]>> = {
+  'Ağaç no': ['W01', 'W02', 'W10', 'A7'],
+  Bölge: ['B-1', 'B-2', 'B-9'],
+  Parsel: ['P-1', 'P-2', 'P-7'],
+  Tür: ['Meşe', 'Çam'],
+  Boy: ['8', '12', 'geniş'],
+}
+
+function dice(seed: number): (sides: number) => number {
+  let state = seed * 7919 + 17
+  return (sides) => {
+    state = (state * 48_271) % 2_147_483_647
+    return state % sides
+  }
+}
+interface Shown {
+  readonly text: string
+  /** Not what a record can have: it is refused, asked about, or missing. */
+  readonly isRefused: boolean
+}
+type Row = Readonly<Record<Name, Shown>>
+const plain = (text: string): string => text.replace(/ m$/, '').replace(/\?$/, '')
+
+class Finger {
+  #woods!: OpeningTable
+  readonly #roll: (sides: number) => number
+  readonly #trail: string[] = []
+  readonly #tab = { storage: createStorage(), locks: createLocks() }
+  readonly #kept = noTrees()
+  #added = new Map<string, readonly Option[]>()
+  #made = openingServer(this.#added)
+  /** As the page of the row was when they last saw it. */
+  readonly #seen = new Map<string, Row>()
+  readonly #begun = new Set<string>()
+  readonly #dropped = new Set<string>()
+  readonly #requests = new Map<string, string>()
+  readonly #saved = new Map<string, Opened['values']>()
+  #openings = 0
+  #held: (() => void)[] = []
+  #isSlow = false
+  counts = { saved: 0, twice: 0, back: 0, loaded: 0, dropped: 0, stayed: 0, linked: 0, taken: 0 }
+
+  constructor(roll: (sides: number) => number) {
+    this.#roll = roll
+  }
+  #fail(what: string): never {
+    throw new Error([what, ...this.#trail.slice(-Number(process.env['TRAIL'] ?? 25))].join('\n  '))
+  }
+  #one<T>(all: readonly T[]): T {
+    const found = all[this.#roll(all.length)]
+    if (found === undefined) throw new Error('nothing to choose from')
+    return found
+  }
+  readonly #wait = (): Promise<void> =>
+    this.#isSlow
+      ? new Promise((resolve) => {
+          this.#held.push(resolve)
+        })
+      : Promise.resolve()
+
+  async open(): Promise<void> {
+    this.#openings = 0
+    this.#woods = await openPhone({
+      ...{ made: this.#made, view: VIEW, tab: this.#tab, kept: this.#kept },
+      ...{ beforeNames: this.#wait, beforeNew: this.#wait },
+      refusesNew: (values, id) => {
+        const numberOf = (one: Opened['values']): string =>
+          JSON.stringify([one['plot_of'], one['plot'] ?? null, one['tree_no']])
+        const isTaken = [...this.#saved].some(
+          ([other, one]) => other !== id && numberOf(one) === numberOf(values),
+        )
+        const taken = failure('key_taken', { recordRefusal: {} })
+        if (!isTaken || taken.ok) {
+          this.#saved.set(id, values)
+          return undefined
+        }
+        this.counts.taken += 1
+        return taken.error
+      },
+    })
+  }
+
+  /** The row whose page is open. */
+  #record(): string | null {
+    return page()?.querySelector<HTMLElement>('[data-row-page]')?.dataset['rowPage'] ?? null
+  }
+  #row(): Row {
+    return Object.fromEntries(
+      NAMES.map((name): [Name, Shown] => {
+        const line = field(name)
+        const isRefused = ['is-refused', 'is-asks'].some((look) => line.classList.contains(look))
+        return [name, { text: plain(says(name)), isRefused }]
+      }),
+    ) as unknown as Row
+  }
+  #textOf(name: Name, value: unknown): string {
+    if (value === undefined || value === null) return ''
+    if (name === 'Bölge' || name === 'Parsel') {
+      const { id } = value as { readonly id: string }
+      const all = [...(LISTS[FIELDS[name]] ?? []), ...(this.#added.get(FIELDS[name]) ?? [])]
+      return all.find((one) => one.id === id)?.label ?? `? ${id}`
+    }
+    if (name === 'Tür') return value === 'oak' ? 'Meşe' : 'Çam'
+    return typeof value === 'number' || typeof value === 'string' ? String(value) : '?'
+  }
+  /** After everything that is done: what was sent, and what stands on the page. */
+  #look(): void {
+    const record = this.#record()
+    if (record !== null) this.#seen.set(record, this.#row())
+    for (const { id, requestId, values } of this.#woods.opened.slice(this.#openings)) {
+      const body = JSON.stringify([id, values])
+      const before = this.#requests.get(requestId)
+      if (before !== undefined && before !== body) this.#fail('another body for the same request')
+      this.#requests.set(requestId, body)
+      if (before !== undefined) continue
+      if (id === record) this.#fail(`${id} was sent, and its page is open`)
+      if (this.#dropped.has(id)) this.#fail(`${id} was sent, and was thrown away`)
+      if (!this.#begun.has(id)) this.#fail(`${id} was sent, and nobody has begun it`)
+      const seen = this.#seen.get(id)
+      if (seen === undefined) this.#fail(`${id} was sent, and nobody has seen it`)
+      for (const name of NAMES) {
+        const said = this.#textOf(name, values[FIELDS[name]])
+        const { text, isRefused } = seen[name]
+        // A number that was asked about is there by now, or is still waited for; another text that is wrong is not sent.
+        const isRight = isRefused ? said === '' || said === text : said === text
+        if (!isRight)
+          this.#fail(`${name} of ${id} was sent as "${said}", and "${text}" stood there`)
+      }
+    }
+    this.#openings = this.#woods.opened.length
+  }
+
+  async step(): Promise<void> {
+    const what = this.#one(window_() !== null ? WINDOW : page() === null ? TABLE : PAGE)
+    await this[what]()
+    this.#look()
+    if (this.#roll(3) > 0) await settle()
+    this.#look()
+  }
+
+  add(): void {
+    add()
+    this.#trail.push(`a new row: ${this.#record() ?? 'none'}`)
+  }
+  tapRow(): void {
+    const drafts = this.#woods.under().map(({ isNew }, at) => (isNew === 'draft' ? at : -1))
+    const rows = drafts.filter((at) => at !== -1)
+    if (rows.length === 0) {
+      this.add()
+      return
+    }
+    clockOfPage.later()
+    touch(numberCell(this.#one(rows)))
+    this.#trail.push(`a touch on a row: ${this.#record() ?? 'none'}`)
+  }
+  fill(): void {
+    const record = this.#record()
+    if (record === null) return
+    const name = this.#one(NAMES)
+    const text = this.#one(TEXTS[name])
+    const before = this.#row()[name]
+    clockOfPage.later()
+    openField(name)
+    if (box() === null) this.#fail(`${name} did not open`)
+    // The same text once more is none, as far as a box can tell.
+    const isTyped = box()?.value !== text
+    typeInto(text)
+    const end = this.#one(['Tamam', 'Tamam', 'twice', 'beside', 'back', 'Vazgeç', 'next'] as const)
+    this.#trail.push(`${record}: ${name} ${text}, ${end}`)
+    if (end === 'back') {
+      const how = this.#one(BACK_WAYS)
+      this.#trail.push(`  by ${how}`)
+      BACK[how]()
+      this.counts.back += 1
+    } else if (end === 'beside') {
+      const dialog = sheet()
+      clockOfPage.later()
+      if (dialog !== null) touch(dialog)
+    } else if (end === 'next') {
+      tap(sheet(), 'Sonraki alan')
+      if (sheet() !== null) tap(sheet(), 'Tamam')
+    } else if (end === 'twice') tapTwice(sheet(), 'Tamam')
+    else tap(sheet(), end)
+    if (sheet() !== null) this.#fail('the sheet is open still')
+    if (this.#record() !== record) this.#fail('the page is another one now')
+    const now = this.#row()[name]
+    const isDropped = end === 'Vazgeç'
+    if (!isDropped && isTyped) this.#begun.add(record)
+    // What could not be saved there goes with "Vazgeç" as well, unless it came along.
+    if (isDropped ? !before.isRefused && now.text !== before.text : now.text !== text)
+      this.#fail(`${name}: "${now.text}" stands there`)
+  }
+  #save(name: 'Kaydet' | 'Kaydet ve sıradaki', within: 'page' | 'question'): void {
+    const record = this.#record()
+    if (record === null) return
+    const before = this.#openings
+    const isTwice = this.#roll(2) === 0
+    ;(isTwice ? tapTwice : tap)(within === 'page' ? page() : question(), name)
+    if (isTwice) this.counts.twice += 1
+    const now = this.#record()
+    this.#trail.push(`${record}: ${name}${isTwice ? ' twice' : ''}, then ${now ?? 'the table'}`)
+    if (now === record) {
+      if (!NAMES.some((one) => this.#row()[one].isRefused))
+        this.#fail('it was not taken, and nothing is said to be wrong')
+      return
+    }
+    this.#begun.add(record)
+    if (this.#woods.opened.length > before + 1) this.#fail('more than one row was sent')
+    if (name === 'Kaydet' && now !== null) this.#fail('the page is still there')
+  }
+  save(): void {
+    this.#save('Kaydet', 'page')
+  }
+  next(): void {
+    this.#save('Kaydet ve sıradaki', 'page')
+  }
+  leave(): void {
+    const record = this.#record()
+    if (record === null) return
+    const how = this.#one(['X', ...BACK_WAYS] as const)
+    if (how === 'X') tap(page(), 'Kapat')
+    else BACK[how]()
+    this.#trail.push(`${record}: away by ${how}`)
+    if (question() === null) {
+      if (this.#record() !== null) this.#fail('the page is still there, and nothing is asked')
+      if (this.#begun.has(record)) this.#fail('it was begun, and nothing was asked')
+      return
+    }
+    const answers = [...(question()?.querySelectorAll('button') ?? [])].map(
+      (one) => one.textContent,
+    )
+    const answer = this.#one(answers)
+    this.#trail.push(`  ${answer}`)
+    if (answer === 'Kaydet') this.#save('Kaydet', 'question')
+    else tap(question(), answer)
+    if (answer === 'Dön' && this.#record() !== record) this.#fail('they are not back')
+    if (answer === 'Tabloda dursun') this.counts.stayed += 1
+    if (answer === 'Satırdan vazgeç') {
+      this.#dropped.add(record)
+      this.counts.dropped += 1
+    }
+  }
+  openWindow(): void {
+    const open = [...onPage().querySelectorAll('button')].find(
+      (one) => one.textContent === 'Yeni Bölge aç',
+    )
+    if (open === undefined) return
+    clockOfPage.later()
+    touch(open)
+    this.#trail.push('the window of a plot')
+  }
+  async fillWindow(): Promise<void> {
+    const input = window_()?.querySelector('input')
+    if (input == null) return
+    act(() => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- called on the element
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      set?.call(input, '1')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await settle()
+    act(() => {
+      vi.advanceTimersByTime(1_200)
+    })
+    await settle()
+    const isThere = [...(window_()?.querySelectorAll('button') ?? [])].some(
+      (one) => one.textContent === 'Aç',
+    )
+    if (!isThere) return
+    tapTwice(window_(), 'Aç')
+    this.#trail.push('the plot is opened')
+    await settle()
+    this.counts.linked += 1
+  }
+  leaveWindow(): void {
+    BACK[this.#one(BACK_WAYS)]()
+    this.#trail.push('back from the window')
+    if (question() !== null) this.#fail('back from the window has asked about the row')
+    const own = [...document.querySelectorAll('dialog[open]')].at(-1)
+    const leave = [...(own?.querySelectorAll('button') ?? [])].find(
+      (one) => one.textContent === 'Vazgeç' || one.textContent === 'Bırak',
+    )
+    if (window_() !== null && leave !== undefined) touch(leave)
+  }
+  slow(): void {
+    this.#isSlow = !this.#isSlow
+    this.#trail.push(this.#isSlow ? 'answers are late' : 'answers come')
+    if (!this.#isSlow) this.#release()
+  }
+  #release(): void {
+    const held = this.#held
+    this.#held = []
+    for (const go of held) go()
+  }
+  line(): void {
+    const isGone = this.#woods.answer !== null
+    this.#woods.answer = isGone ? null : { code: 'network_error' }
+    this.#trail.push(isGone ? 'the connection is back' : 'the connection is gone')
+    if (isGone)
+      act(() => {
+        this.#woods.writes.store.wake()
+      })
+  }
+  async renew(): Promise<void> {
+    this.#trail.push('the list is read again')
+    const before = this.#record()
+    await this.#woods.renew()
+    if (this.#record() !== before) this.#fail('the page has gone with the list')
+  }
+  async load(): Promise<void> {
+    this.#trail.push('the page is loaded again')
+    this.counts.loaded += 1
+    const before = [...this.#begun].filter(
+      (id) => !this.#dropped.has(id) && !this.#woods.opened.some((one) => one.id === id),
+    )
+    window.dispatchEvent(new Event('pagehide'))
+    this.#woods.stores.stop()
+    this.#held = []
+    this.#tab.locks.releaseAll()
+    this.#isSlow = false
+    await this.open()
+    await settle()
+    const there = new Set(this.#woods.writes.seen().newRows.map(({ record }) => record))
+    for (const id of before)
+      if (!there.has(id) && !this.#requests.has(id) && !this.#saved.has(id))
+        this.#fail(`${id} was lost with the page`)
+  }
+
+  async finish(): Promise<void> {
+    this.#trail.push('the end')
+    if (window_() !== null) this.leaveWindow()
+    if (page() !== null) {
+      tap(page(), 'Kapat')
+      const keep = [...(question()?.querySelectorAll('button') ?? [])][0]
+      if (keep !== undefined) tap(question(), keep.textContent)
+    }
+    this.#look()
+    this.#isSlow = false
+    this.#woods.answer = null
+    for (let i = 0; i < 6; i += 1) {
+      this.#release()
+      act(() => {
+        this.#woods.writes.store.wake()
+      })
+      await act(() => this.#woods.clock.pass(30_000))
+      await settle()
+    }
+    this.#look()
+    const { newRows, stuckRows } = this.#woods.writes.seen()
+    for (const id of this.#begun) {
+      if (this.#dropped.has(id) || this.#saved.has(id)) continue
+      if (!newRows.some(({ record }) => record === id)) this.#fail(`${id} is nowhere`)
+      if (!stuckRows.has(id)) this.#fail(`${id} is not saved, and nothing says so`)
+    }
+    this.counts.saved = this.#saved.size
+  }
+}
+const TABLE = ['add', 'add', 'add', 'tapRow', 'tapRow', 'line', 'slow', 'load', 'renew'] as const
+const PAGE = [
+  ...(['fill', 'fill', 'fill', 'fill', 'fill', 'fill', 'save', 'next', 'next', 'next'] as const),
+  ...(['leave', 'openWindow', 'openWindow', 'slow', 'line', 'renew'] as const),
+  ...(['load'] as const),
+] as const
+const WINDOW = ['fillWindow', 'fillWindow', 'leaveWindow', 'slow'] as const
+
+/** Of a longer run: `PHONE_SEEDS=200`, or `PHONE_SEEDS=101-200`; `46-46` is that one alone. */
+const [LAST = 16, FIRST = 1] = (process.env['PHONE_SEEDS'] ?? '16')
+  .split('-')
+  .map(Number)
+  .toReversed()
+const SEEDS = Array.from({ length: LAST - FIRST + 1 }, (_, i) => FIRST + i)
+const STEPS = 60
+
+describe('a row on the page of a phone is saved as it was seen, once, or it is still there', () => {
+  const total = {
+    ...{ saved: 0, twice: 0, back: 0, loaded: 0, dropped: 0, stayed: 0, linked: 0, taken: 0 },
+  }
+  it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
+    const finger = new Finger(dice(seed))
+    await finger.open()
+    for (let i = 0; i < STEPS; i += 1) await finger.step()
+    await finger.finish()
+    for (const name of Object.keys(total) as (keyof typeof total)[])
+      total[name] += finger.counts[name]
+  })
+  // A few of them alone need not come across everything.
+  it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {
+    if (total.saved < SEEDS.length || Object.values(total).includes(0))
+      throw new Error(JSON.stringify(total))
+  })
+})

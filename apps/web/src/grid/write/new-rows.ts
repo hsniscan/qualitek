@@ -47,6 +47,8 @@ export interface NewRows {
     shown: readonly GridRow[],
     given: GivenValues | null,
   ) => (AddedRow & { readonly isAnother: boolean }) | null
+  /** Of one that is no record yet; the same object for as long as it is none. */
+  readonly draftOf: (record: string) => GridRow
   /** The cell people know the record by. */
   readonly isNumber: (column: GridColumn) => boolean
 }
@@ -376,5 +378,5 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     )
     return { row: next, path, isAnother: true }
   }
-  return { rows, add, isNumber: (column) => column === numbered }
+  return { rows, add, draftOf: draftRow, isNumber: (column) => column === numbered }
 }

@@ -1,0 +1,292 @@
+import type { Locator, Page } from '@playwright/test'
+import { expect, test } from '../src/fixtures.ts'
+import type { Installation } from '../src/installation.ts'
+import { lowTargetsOf, overflowOf } from '../src/layout.ts'
+import { person } from '../src/people.ts'
+import { accept, addParty, invite, openProject, register } from '../src/requests.ts'
+import { button } from '../src/screens.ts'
+import type { Visitor } from '../src/visitor.ts'
+import { weldLog } from '../src/weld-log.ts'
+
+// New welds typed with a finger on a screen as wide as that of a phone (decision 0024, section 10.7), by the quality
+// engineer of the ready packages, with the real server and Chrome. What the back button, a second touch and a page that
+// is loaded again leave of what was typed can only be seen here.
+
+test.use({ installationName: 'phone-new-record' })
+
+const WIDE = { viewport: { width: 1440, height: 900 } }
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+const COMPANY = 'Ana Yüklenici'
+const WELDS = 30
+
+interface Site {
+  readonly phone: Visitor
+  readonly address: string
+  /** What the server has: the numbers of the welds that were added, each as often as it is there. */
+  readonly added: () => Promise<readonly string[]>
+}
+async function site(
+  visitor: (options?: object) => Promise<Visitor>,
+  installation: Installation,
+  name: string,
+): Promise<Site> {
+  const owner = await visitor(WIDE)
+  await register(owner, person(`${name} Kurucu`))
+  const project = await openProject(owner, { account: 'Örnek Montaj', project: 'Deneme Sahası' })
+  const company = await addParty(owner, project, COMPANY, 'main_contractor')
+  const { projectId } = project
+  const companies = [{ id: company, welder: 'K-014' }]
+  await installation.addRecords(weldLog({ projectId, companies, welds: WELDS }))
+  const [phone, guest] = [await visitor(PHONE), person(`${name} Kalite`)]
+  await register(phone, guest)
+  const choice = { partyId: company, roleKeys: ['qc_engineer'] }
+  await accept(phone, await invite(owner, project, guest.email, choice))
+  const address = `/projects/${projectId}/m/weld_log`
+  await phone.page.goto(address)
+  await expect(button(phone.page, 'Yeni Weld')).toBeEnabled()
+  const added = async (): Promise<readonly string[]> => {
+    const { origin } = new URL(phone.page.url())
+    const answer = await phone.context.request.post(
+      `${origin}/api/projects/${projectId}/records/weld/query`,
+      {
+        headers: { origin },
+        data: { offset: 0, limit: 100, view: 'weld_log_grid', columns: ['weld_no'] },
+      },
+    )
+    const { data } = (await answer.json()) as {
+      readonly data: { readonly rows: readonly { readonly values: { weld_no: string } }[] }
+    }
+    return data.rows
+      .map(({ values }) => values.weld_no)
+      .filter((no) => Number(no.slice(1)) >= 50)
+      .toSorted()
+  }
+  return { phone, address, added }
+}
+
+const page_ = (page: Page): Locator => page.locator('dialog:has(> .filter-panel-body .row-page)')
+const sheet = (page: Page): Locator => page.locator('dialog.edit-sheet')
+const box = (page: Page): Locator => page.locator('.cell-box')
+const field = (page: Page, name: string): Locator =>
+  page
+    .locator('[data-field]')
+    .filter({ has: page.locator('.row-field-name').getByText(name, { exact: true }) })
+    .locator('.row-field-line')
+const value = (page: Page, name: string): Locator => field(page, name).locator('.row-field-value')
+/** Two touches of one finger are never so far apart, and somebody who looks waits longer. */
+const LOOKS_MS = 750
+const look = (page: Page): Promise<void> => page.waitForTimeout(LOOKS_MS)
+
+async function fill(page: Page, name: string, text: string): Promise<void> {
+  await field(page, name).tap()
+  await expect(box(page)).toBeFocused()
+  await box(page).fill(text)
+  await button(sheet(page), 'Tamam').tap()
+  await expect(sheet(page)).toHaveCount(0)
+}
+/** A whole weld of the first spool of the first drawing. */
+async function fillWeld(page: Page, no: string): Promise<void> {
+  await button(page, 'Yeni Weld').tap()
+  await expect(page_(page)).toBeVisible()
+  await look(page)
+  await fill(page, 'Isometric', 'ISO-01001')
+  await fill(page, 'Spool', 'SP-01')
+  await fill(page, 'Weld no', no)
+  await fill(page, 'Firma', COMPANY)
+  await fill(page, 'Weld type', 'BW')
+  await fill(page, 'Shop / field', 'Shop')
+  await fill(page, 'Diameter', '6')
+  await expect(value(page, 'Spool')).toHaveText('SP-01')
+}
+/** Both touches of a finger at the same place, as fast as a finger is. */
+async function twice(page: Page, target: Locator): Promise<void> {
+  const at = await target.boundingBox()
+  if (at === null) throw new Error('not on the page')
+  const [x, y] = [at.x + at.width / 2, at.y + at.height / 2]
+  await page.touchscreen.tap(x, y)
+  await page.waitForTimeout(120)
+  await page.touchscreen.tap(x, y)
+}
+
+test('ten welds with "Kaydet ve sıradaki", every press a double one: each is saved once', async ({
+  visitor,
+  installation,
+}) => {
+  const { phone, added } = await site(visitor, installation, 'Ada')
+  const { page } = phone
+
+  await test.step('the page has the fields that count, and fits the screen', async () => {
+    await twice(page, button(page, 'Yeni Weld'))
+    await expect(page_(page)).toBeVisible()
+    await expect(page_(page).getByRole('heading', { name: 'Yeni Weld' })).toBeVisible()
+    const names = await page.locator('.row-field-name').allTextContents()
+    expect(names.slice(0, 3)).toEqual(['Isometric', 'Spool', 'Weld no'])
+    expect(names).toEqual(expect.arrayContaining(['Firma', 'Area', 'Line', 'Diameter']))
+    expect(names).not.toContain('Fit-up date')
+    expect(await overflowOf(page)).toEqual([])
+    expect(await lowTargetsIn(page)).toEqual([])
+    await look(page)
+    await button(page_(page), 'Kapat').tap()
+    await expect(page_(page)).toHaveCount(0)
+  })
+
+  await test.step('ten of them', async () => {
+    await fillWeld(page, 'W50')
+    for (let n = 51; n < 60; n += 1) {
+      await look(page)
+      await twice(page, button(page_(page), 'Kaydet ve sıradaki'))
+      await expect(value(page, 'Weld no')).toHaveText(`W${String(n)}`)
+    }
+    await expect(page_(page)).toContainText('W58 kaydedildi')
+    await expect(page_(page)).toContainText('Eğik yazılanlar önceki satırdan geldi')
+    await look(page)
+    await twice(page, button(page_(page), 'Kaydet'))
+    await expect(page_(page)).toHaveCount(0)
+  })
+
+  await test.step('they stand in the table, with the sign of what is saved', async () => {
+    await expect(page.locator('.grid-status')).toContainText('40 kayıt (10 yeni)')
+    await expect(page.locator('.grid-row.is-new .grid-saved').last()).toBeVisible()
+    expect(await added()).toEqual(Array.from({ length: 10 }, (_, i) => `W${String(50 + i)}`))
+    expect(await overflowOf(page)).toEqual([])
+  })
+})
+
+/** Only of the page: the table lies under it. */
+const lowTargetsIn = async (page: Page): Promise<readonly string[]> => {
+  const all = await lowTargetsOf(page)
+  const own = await page_(page).locator('button').allTextContents()
+  return all.filter((one) => own.some((text) => text !== '' && one.endsWith(text.slice(0, 40))))
+}
+
+test('the back button, a page that is loaded again and a lost connection lose nothing', async ({
+  visitor,
+  installation,
+}) => {
+  const { phone, added, address } = await site(visitor, installation, 'Ece')
+  const { page, context } = phone
+  const question = page.locator('dialog.row-question')
+  const BACK = {
+    history: () => page.goBack({ waitUntil: 'commit' }).then(() => undefined),
+    cancel: () =>
+      page.evaluate(() => {
+        const top = [...document.querySelectorAll('dialog[open]')].at(-1)
+        top?.dispatchEvent(new Event('cancel', { cancelable: true }))
+      }),
+    close: () =>
+      page.evaluate(() => {
+        ;[...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1)?.close()
+      }),
+  } as const
+  // There is a page of the program before it: that is where a step back would lead.
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: /Deneme Sahası/ }).first()).toBeVisible()
+  await page.evaluate((to) => {
+    window.history.pushState(null, '', to)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }, address)
+  await expect(button(page, 'Yeni Weld')).toBeEnabled()
+
+  await test.step('Y8: in the box of a field it writes what was typed, whichever way it comes', async () => {
+    await fillWeld(page, 'W60')
+    for (const [i, back] of Object.values(BACK).entries()) {
+      await field(page, 'Diameter').tap()
+      await expect(box(page)).toBeFocused()
+      await box(page).fill(String(8 + 2 * i))
+      await back()
+      await expect(sheet(page)).toHaveCount(0)
+      await expect(value(page, 'Diameter')).toHaveText(`${String(8 + 2 * i)} in`)
+      await expect(question).toHaveCount(0)
+      expect(new URL(page.url()).pathname).toBe(address)
+    }
+  })
+
+  await test.step('Y8: on the page it asks, and nothing is saved or lost by going on', async () => {
+    for (const back of Object.values(BACK)) {
+      await back()
+      await expect(question).toContainText('Bu satır kaydedilmedi')
+      await look(page)
+      await button(question, 'Dön').tap()
+      await expect(question).toHaveCount(0)
+      await expect(value(page, 'Weld no')).toHaveText('W60')
+      expect(new URL(page.url()).pathname).toBe(address)
+    }
+    expect(await added()).toEqual([])
+  })
+
+  await test.step('without a connection the rows wait and it is said; each goes once', async () => {
+    phone.mayBeOffline()
+    await context.setOffline(true)
+    await look(page)
+    await button(page_(page), 'Kaydet ve sıradaki').tap()
+    await expect(value(page, 'Weld no')).toHaveText('W61')
+    await expect(page_(page)).toContainText('Bağlantı yok')
+    await look(page)
+    await button(page_(page), 'Kaydet ve sıradaki').tap()
+    await expect(value(page, 'Weld no')).toHaveText('W62')
+    await context.setOffline(false)
+    await expect(page_(page)).toContainText('W61 kaydedildi', { timeout: 30_000 })
+    expect(await added()).toEqual(['W60', 'W61'])
+  })
+
+  await test.step('loaded again with a box open: what was typed is on the page of that row', async () => {
+    await fill(page, 'Weld no', 'W7X')
+    await fill(page, 'Isometric', 'ISO-01999')
+    await expect(value(page, 'Isometric')).toHaveText('ISO-01999?')
+    await field(page, 'Wall thickness').tap()
+    await box(page).fill('9,5')
+    page.on('dialog', (asked) => void asked.accept())
+    await page.reload()
+    await expect(page.locator('.grid-status')).toContainText('bulunamadı')
+    const row = page.locator('.grid-row.is-new [data-column="0"]').last()
+    await page.locator('.grid-scroller').evaluate((one) => {
+      one.scrollTop = one.scrollHeight
+    })
+    await expect(row).toContainText('W7X')
+    await row.tap()
+    await look(page)
+    await expect(value(page, 'Weld no')).toHaveText('W7X')
+    await expect(value(page, 'Wall thickness')).toContainText('9,5')
+    await look(page)
+    await button(page_(page), 'Kapat').tap()
+    await look(page)
+    await button(question, 'Satırdan vazgeç').tap()
+    await expect(page_(page)).toHaveCount(0)
+    expect(await added()).toEqual(['W60', 'W61'])
+  })
+})
+
+test('a drawing that is not there is opened from the page, and the weld is linked to it', async ({
+  visitor,
+  installation,
+}) => {
+  const { phone, added } = await site(visitor, installation, 'Can')
+  const { page } = phone
+  const window_ = page.locator('dialog.form-dialog')
+  await fillWeld(page, 'W90')
+  await fill(page, 'Isometric', 'ISO-09031')
+  await expect(page_(page)).toContainText('ISO-09031 bulunamadı. 1 satır onu bekliyor.')
+  await look(page)
+  await button(page_(page), 'Yeni Isometric aç').tap()
+  await expect(window_).toBeVisible()
+  const covers = await window_.boundingBox()
+  expect([covers?.width, covers?.x]).toEqual([390, 0])
+  await window_.getByRole('textbox', { name: 'Revision' }).fill('1')
+  await look(page)
+  await twice(page, button(window_, 'Aç'))
+  await expect(window_).toHaveCount(0)
+  await expect(value(page, 'Isometric')).toHaveText('ISO-09031')
+  // The spool of the drawing before is not there in this one: it is asked about in turn.
+  await expect(page_(page)).toContainText('SP-01 bulunamadı')
+  expect(await added()).toEqual([])
+  await look(page)
+  await button(page_(page), 'Yeni Spool aç').tap()
+  await look(page)
+  await button(window_, 'Aç').tap()
+  await expect(value(page, 'Spool')).toHaveText('SP-01')
+  await look(page)
+  await button(page_(page), 'Kaydet').tap()
+  await expect(page_(page)).toHaveCount(0)
+  await expect(page.locator('.grid-row.is-new .grid-saved')).toBeVisible()
+  expect(await added()).toEqual(['W90'])
+})

@@ -444,6 +444,8 @@ describe('layout the browser alone can show, held to its rules', () => {
       '.grid-cell.is-waiting',
       ".grid-cell.is-waiting[tabindex='0']",
       '.icon-tile-pending',
+      // the same question on the page of a phone (10.14)
+      '.row-field.is-asks .row-field-line',
       // rules that cannot be put to so many records at once: as the owner approved it (decision 0030)
       '.standing.is-warning',
       '.tag-pending',

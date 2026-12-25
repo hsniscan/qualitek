@@ -43,7 +43,7 @@ import type { UndoCode } from './undo-codes.ts'
 import type { Notice, Shown } from './undo-notice.ts'
 import type { WriteView } from './write-state.ts'
 import type { CellAt, WriteStore } from './write-store.ts'
-import type { DrawnCell, SeenRow, WritesSeen } from './writes-seen.ts'
+import type { DrawnCell, NewRowSeen, SeenRow, WritesSeen } from './writes-seen.ts'
 
 // Between the cells of one table and the queue of its project (decision 0024): what a cell is opened with,
 // what is made of the text in it, and how a row looks while something of it waits. It knows no React.
@@ -113,6 +113,8 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
   readonly problemAt: (row: GridRow, column: GridColumn) => DrawnCell | null
   /** Rows under the list; the same array for as long as they are the same. */
   readonly newRows: (since: number) => readonly GridRow[]
+  /** A row that is no record yet; null: there is none, or it is one by now. */
+  readonly draftRow: (record: string) => { readonly row: GridRow; readonly seen: NewRowSeen } | null
   /** Enter was pressed in the cell: on the number of a new row it says that the row is meant as it is. */
   readonly entered: (row: GridRow, column: GridColumn) => void
   /** Leaves a new row that is not saved, with all that was typed into it. */
@@ -201,7 +203,7 @@ export interface CellWritesOptions {
   readonly ask: AskCell
   readonly parts: Pick<
     GridWrites,
-    'CellEditor' | 'CellTip' | 'WriteStatus' | 'ProblemList' | 'NewRowsBand'
+    'CellEditor' | 'CellTip' | 'WriteStatus' | 'ProblemList' | 'NewRowsBand' | 'NewRowPage'
   >
   /** Left out: this person adds no row. */
   readonly create?: GridCreate | undefined
@@ -649,6 +651,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   }
   const isUnsavedRow = (record: string): boolean =>
     store.seen().newRows.some((one) => one.record === record && one.openedAt === null)
+  const draftRow: CellWrites['draftRow'] = (record) => {
+    const one = store.seen().newRows.find((other) => other.record === record)
+    return one?.openedAt === null ? { row: newRows.draftOf(record), seen: one } : null
+  }
   const numberIn = (record: string): string =>
     (numberSpot === null ? undefined : store.seen().cellAt(record, numberSpot)?.text) ?? ''
   const nameOfRow = (record: string): string =>
@@ -663,6 +669,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       const added = newRows.add(shown, given)
       return added === null || (given === null && !added.isAnother) ? null : added
     },
+    draftRow,
+    hasPage: (record) => create !== undefined && draftRow(record)?.seen.isSent === false,
     stand: (row) => {
       store.stand(row?.isNew === undefined ? null : row.id)
     },

@@ -56,6 +56,8 @@ interface CellProps extends Pick<GridRowViewProps, 'writes' | 'marksLocked' | 'e
   readonly isNumber: boolean
   /** Said of the whole row, beside its number. */
   readonly sign: string | null
+  /** Of a cell that stands for several columns: what was typed into each. */
+  readonly over: RowOver | null
 }
 
 /** The number a record was found by when that is no longer its own: the parts that are others now. */
@@ -123,14 +125,11 @@ function Cell(props: CellProps): ReactElement {
       ) : active && waits !== null ? (
         waits
       ) : only === undefined ? (
-        <MergedKey {...{ context, record, column, was }} sign={said} />
+        <MergedKey {...{ context, record, column, was }} sign={said} over={props.over} />
       ) : (
         <>
           {isNumber && record.isNew === 'saved' && cover?.text === undefined ? (
-            <span className="grid-saved">
-              <CheckIcon />
-              <span className="visually-hidden">{t('grid_saved_row')} </span>
-            </span>
+            <Saved t={t} />
           ) : null}
           {cover?.isMissing === true
             ? t('grid_required')
@@ -159,6 +158,15 @@ function Cell(props: CellProps): ReactElement {
   )
 }
 
+function Saved({ t }: Pick<CellContext, 't'>): ReactElement {
+  return (
+    <span className="grid-saved">
+      <CheckIcon />
+      <span className="visually-hidden">{t('grid_saved_row')} </span>
+    </span>
+  )
+}
+
 function Sign({ text }: { readonly text: string | null }): ReactElement | null {
   if (text === null) return null
   return (
@@ -176,15 +184,23 @@ function MergedKey({
   column,
   was,
   sign,
-}: Pick<CellProps, 'context' | 'record' | 'column' | 'sign'> & {
+  over,
+}: Pick<CellProps, 'context' | 'record' | 'column' | 'sign' | 'over'> & {
   readonly was: string | null
 }): ReactElement {
-  const texts = column.parts.map((part) => cellText(cellView(record, part, context), context))
+  const texts = column.parts.map((part) => {
+    const typed = coverOf(over, part)
+    if (typed?.isMissing === true) return context.t('grid_required')
+    return typed?.text ?? cellText(cellView(record, part, context), context)
+  })
   const under = texts.slice(0, -1).filter((text) => text !== null)
+  const isAsking = column.parts.some((part) => coverOf(over, part)?.look === 'asks')
   return (
     <>
       <span className="grid-key">
+        {record.isNew === 'saved' ? <Saved t={context.t} /> : null}
         {texts.at(-1)}
+        {isAsking ? <span className="grid-asks">{ASKS}</span> : null}
         <Sign text={sign} />
       </span>{' '}
       <span className="grid-key-detail">
@@ -196,6 +212,16 @@ function MergedKey({
 
 const coverOf = (over: RowOver | null, column: GridColumn | undefined): CellOver | undefined =>
   over?.cells.get(column?.path ?? '')
+
+/** Where several columns are one: what is wrong with any of them is told of that. */
+function mergedCover(over: RowOver | null, parts: readonly GridColumn[]): CellOver | undefined {
+  const all = parts.flatMap((part) => coverOf(over, part) ?? [])
+  const found =
+    all.find(({ look }) => look === 'refused') ??
+    all.find(({ look }) => look === 'asks') ??
+    all.find(({ look }) => look === 'saving' || look === 'waiting')
+  return found === undefined ? undefined : { look: found.look }
+}
 
 /** A row that is still on its way is one thing on the screen, not ninety. */
 function Waiting({ context, layout, active, cellRef }: GridRowViewProps): ReactElement {
@@ -224,12 +250,12 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
     if (read === undefined || record === undefined || column === undefined) return null
     const isNumber = at === Math.max(0, frozenCount - 1)
     const [only, ...others] = column.parts
-    const cover = others.length === 0 ? coverOf(over, only) : undefined
+    const cover = others.length === 0 ? coverOf(over, only) : mergedCover(over, column.parts)
     const own = {
       ...{ context, record, column, at, before, active: at === active, cellRef, isNumber },
       sign: over?.sign ?? null,
     }
-    const written = { read, cover, writes, marksLocked, editing, waits }
+    const written = { read, cover, over, writes, marksLocked, editing, waits }
     return <Cell key={column.id} {...own} {...written} />
   }
   const drawn = Array.from(

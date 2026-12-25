@@ -27,9 +27,10 @@ import { isByFinger } from './by-finger.ts'
 import { Grid, type ColumnRequest, type GridNow } from './Grid.tsx'
 import { columnAside } from './keys.ts'
 import { LaterNote } from './LaterNote.tsx'
-import { foldedGroups, layoutOf } from './layout.ts'
+import { foldedGroups, layoutOf, rowTop } from './layout.ts'
 import { writeOpen } from './lead.ts'
 import { OpenHistory, type RowHistory } from './row-history.ts'
+import { newName } from './row-name.ts'
 import { createRowStore } from './row-store.ts'
 import { keepFocus, StatusRow } from './StatusRow.tsx'
 import type { GridView, RowSource } from './types.ts'
@@ -38,6 +39,7 @@ import type { WasInRef } from './use-return.ts'
 import { useKeptPlace, type GridPlace } from './use-kept-place.ts'
 import { useRowHistory } from './use-row-history.tsx'
 import { useRowHeight } from './use-row-height.ts'
+import { useRowPage } from './use-row-page.tsx'
 import { useRoom, viewportOf } from './use-viewport.ts'
 import { useWriting } from './use-writing.tsx'
 import type { Way } from './write/steps.ts'
@@ -64,6 +66,8 @@ export interface GridPanelProps {
   readonly notice?: ReactNode
   /** A row can be added under it; null: not by this person, or not here. */
   readonly newRow?: NewRowProps | null
+  /** A window lies over the table, and over the page of a new row. */
+  readonly isCovered?: boolean
   /** Under what is said where it has no rows yet. */
   readonly start?: ReactNode
   /** Another number: rows were added, and what is on screen is read again. */
@@ -100,6 +104,8 @@ export interface GridPanelProps {
   /** Left out: nothing is told of what was changed in a row. */
   readonly history?: RowHistory
 }
+
+const NOTHING_GIVEN: NewRowProps['given'] = {}
 
 /** A record table with what stands around it: the way to a column over it, where one is under it. */
 export function GridPanel(props: GridPanelProps): ReactElement {
@@ -188,8 +194,24 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   const onStep = useCallback((way: Way) => {
     stepRef.current?.(way)
   }, [])
+  const [isListOpen, setIsListOpen] = useState(false)
+  const page = useRowPage({
+    ...{ writes, context, view, store, given: newRow?.given ?? NOTHING_GIVEN },
+    isCovered: props.isCovered === true,
+    onShown: (record) => {
+      const { newRows, listed, placeOf } = store.seen()
+      const [row, scroller] = [placeOf(newName(record)), scrollerRef.current]
+      if (row === null || scroller === null) return
+      const band = newRows.length === 0 ? null : listed
+      scroller.scrollTop = rowTop(row, rowHeight, band) - scroller.clientHeight / 2
+    },
+    onList: () => {
+      setIsListOpen(true)
+    },
+  })
   const writing = useWriting({
     ...{ writes, context, columns: view.columns, layout, store, now, onShow, onFind },
+    ...{ isListOpen, onListOpen: setIsListOpen, onPage: page.open },
     looseRef: props.looseRef,
     onRequest: setRequest,
     onStep,
@@ -228,14 +250,14 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     const sheet = isByFinger() ? ({ isSheet: true } as const) : {}
     setRequest({ path, record, edit: { ...NOTHING_TYPED, mode: 'type', run: path, ...sheet } })
   }
-  // Where the columns of the number are one, none of them can be typed into.
+  // Where the columns of the number are one, none of them can be typed into: the row has a page of its own.
   const addRow =
-    newRow === null || layout.merged ? null : (
+    newRow === null ? null : (
       <button
         type="button"
         className="button-primary"
         disabled={writes === undefined}
-        onClick={onAddRow}
+        onClick={layout.merged ? page.add : onAddRow}
       >
         {t('grid_new_row', { name: newRow.name })}
       </button>
@@ -280,6 +302,8 @@ export function GridPanel(props: GridPanelProps): ReactElement {
             stepRef={stepRef}
             onHint={writing.onHint}
             onEarly={writing.onEarly}
+            isPaged={page.isOpen}
+            onRowPage={page.open}
           />
         </OpenHistory>
         <LaterNote {...{ context, layout, room, now }} />
@@ -337,6 +361,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         writing={writing.status}
       />
       {history.panel}
+      {page.panel}
     </div>
   )
 }

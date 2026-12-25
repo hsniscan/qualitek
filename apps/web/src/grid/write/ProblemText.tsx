@@ -7,11 +7,14 @@ import type { CellTipProps } from '../writing.ts'
 import { cellWrites } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
 import { openText } from './messages-open.ts'
+import { pageText } from './messages-page.ts'
 import { notSaved, reasonOf } from './problem-lines.ts'
 
 interface ProblemTextProps extends CellTipProps {
   /** It stands in the sheet of the cell, beside the buttons. */
   readonly isSheet?: boolean
+  /** On the page of a new row: there is no table under it. */
+  readonly isOnPage?: boolean
 }
 
 /** What is wrong with what was typed, how it is written right, and what stands there still. */
@@ -27,15 +30,16 @@ export function ProblemText(props: ProblemTextProps): ReactElement | null {
     .find(({ waiting }) =>
       waiting.some((one) => one.record === record.id && one.path === column.path),
     )
+  const { isOnPage = false } = props
+  const tipOpen = (button: string): string =>
+    isOnPage ? pageText(locale, 'tip_open', { button }) : openText(locale, 'tip_open', { button })
   if (missing !== undefined) {
     const { opens, number } = missing
     const type = labelText(opens.label, locale, opens.type)
     return (
       <>
         <p className="cell-question">{openText(locale, 'tip', { number })}</p>
-        {open === null ? null : (
-          <p>{openText(locale, 'tip_open', { button: openText(locale, 'open', { type }) })}</p>
-        )}
+        {open === null ? null : <p>{tipOpen(openText(locale, 'open', { type }))}</p>}
       </>
     )
   }
@@ -53,7 +57,13 @@ export function ProblemText(props: ProblemTextProps): ReactElement | null {
     <>
       <p className="cell-problem">{text}</p>
       {example === null ? null : <p>{example}</p>}
-      {isAsked ? <p>{cellsText(locale, 'decide', { button: notSaved(writes, locale) })}</p> : null}
+      {isAsked ? (
+        <p>
+          {isOnPage
+            ? pageText(locale, 'decide')
+            : cellsText(locale, 'decide', { button: notSaved(writes, locale) })}
+        </p>
+      ) : null}
       {problem.isOfRow === true || problem.isCarried === true ? (
         <p>{cellsText(locale, 'row_waits')}</p>
       ) : isAsked && !isShared ? null : (

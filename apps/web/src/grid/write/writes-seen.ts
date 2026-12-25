@@ -93,6 +93,8 @@ export interface NewRowSeen {
   readonly isBegun: boolean
   /** Its opening is on its way: it cannot be left any more. */
   readonly isSent: boolean
+  /** Of one that is no record yet: what it cannot do without and does not have, also before the person has left it. */
+  readonly missing: readonly CellSpot[]
 }
 
 export interface WritesSeen {
@@ -309,10 +311,11 @@ function newRowsOf({ queue, rows, opened }: WriteState): readonly NewRowSeen[] {
     ...{ record: one.record, view: one.view, place: one.draft.place, openedAt: null, row: null },
     away: [],
     ...{ cells: one.cells, isSent: one.request !== null, isBegun: isBegun(queue, one) },
+    missing: missingIn(queue, one),
   }))
   const records = opened.map(({ record, view, place, turn, cells, away = [] }): NewRowSeen => ({
     ...{ record, view, place, openedAt: turn, away, row: knownIn(rows, record, view) ?? null },
-    ...{ cells, isSent: true, isBegun: true },
+    ...{ cells, isSent: true, isBegun: true, missing: [] },
   }))
   return [...records, ...drafts].toSorted((a, b) => a.place - b.place)
 }

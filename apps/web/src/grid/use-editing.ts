@@ -45,6 +45,9 @@ export interface EditingOptions {
   readonly onHint: ((hint: Hint, move: number) => void) | undefined
   /** Null: they have chosen another cell. */
   readonly onEarly: ((early: Early | null) => void) | undefined
+  /** As in GridProps. */
+  readonly isPaged: boolean
+  readonly onRowPage: ((record: string) => void) | undefined
 }
 
 export interface Editing {
@@ -59,6 +62,8 @@ export interface Editing {
   /** `isSheet`: with a finger. */
   readonly open: (mode: EditMode, typed?: string | null, isSheet?: boolean) => void
   readonly hint: (hint: Hint) => void
+  /** The number of a row that is no record yet, where it is a single cell: true, the page of that row is opened. */
+  readonly page: (row: number) => boolean
   /** The person goes elsewhere: what waits to be opened is let go of, and that is said. */
   readonly abandon: () => void
   /**
@@ -98,6 +103,7 @@ const now = (): number => new Event('now').timeStamp
  */
 export function useEditing(options: EditingOptions): Editing {
   const { writes, isComing, cells, columns, layout, seen, total, onHint, onEarly } = options
+  const { isPaged, onRowPage } = options
   const { active, edit, goTo, leave, refuse: stopKeys, setEdit } = cells
   const placed = active === null ? undefined : layout.columns[active.column]
   const record = active?.row === HEADING ? undefined : active?.record
@@ -155,12 +161,16 @@ export function useEditing(options: EditingOptions): Editing {
     newRowNow.current = newRow
   })
   const standsIn = newRow?.id ?? null
+  // While a page lies over the table it says that itself. Whoever has gone there is in no new row of the table.
+  const isPagedNow = useRef(isPaged)
   useLayoutEffect(() => {
-    writes?.stand(newRowNow.current)
-  }, [writes, standsIn])
+    isPagedNow.current = isPaged
+    if (!isPaged) writes?.stand(newRowNow.current)
+    else if (newRowNow.current !== null) leave()
+  }, [writes, standsIn, isPaged, leave])
   useLayoutEffect(
     () => () => {
-      writes?.stand(null)
+      if (!isPagedNow.current) writes?.stand(null)
     },
     [writes],
   )
@@ -203,9 +213,19 @@ export function useEditing(options: EditingOptions): Editing {
     onEarly?.('row_lost')
     stopKeys(false)
   }
+  const page: Editing['page'] = (row) => {
+    const isOne = layout.merged && row !== HEADING
+    const at = isOne ? seen.rowAt(row) : undefined
+    if (at === undefined || onRowPage === undefined || writes?.hasPage(at.id) !== true) return false
+    abandon()
+    leave()
+    onRowPage(at.id)
+    return true
+  }
   const open: Editing['open'] = (mode, typed = null, isSheet = false) => {
     // What was typed for it already is not to be typed again.
     if (active === null || active.row === HEADING || waits !== null) return
+    if (mode === 'fix' && (placed?.parts.length ?? 0) > 1 && page(active.row)) return
     const path = placed?.parts.at(-1)?.path
     if (use !== 'open' || path === undefined) {
       if (use !== 'open') onHint?.(use, move)
@@ -423,7 +443,7 @@ export function useEditing(options: EditingOptions): Editing {
     }
   }
   return {
-    ...{ start, waits, end, open, abandon, refuse, endRefusal, onKey, step },
+    ...{ start, waits, end, open, page, abandon, refuse, endRefusal, onKey, step },
     part: start === null ? null : (part ?? null),
     hint: (hint) => {
       onHint?.(hint, move)

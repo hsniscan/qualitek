@@ -26,7 +26,12 @@ export function EditPlace({ of, edit, children, list }: EditPlaceProps): ReactEl
   const { context, column, record, writes, start } = of
   const isWrong = cellWrites(writes).problemAt(record, column) !== null && !edit.isTouched
   const isSheet = start.isSheet === true
-  const problem = isWrong ? <ProblemText {...{ writes, context, column, record, isSheet }} /> : null
+  const problem = isWrong ? (
+    <ProblemText
+      {...{ writes, context, column, record, isSheet }}
+      isOnPage={start.ofRow !== undefined}
+    />
+  ) : null
   if (isSheet) {
     return (
       <EditSheet

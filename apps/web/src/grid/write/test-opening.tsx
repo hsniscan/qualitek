@@ -1,4 +1,4 @@
-import { useMemo, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, useMemo, type ReactElement } from 'react'
 import type { ApiResult } from '../../api/contract.ts'
 import type {
   FieldOptions,
@@ -14,6 +14,7 @@ import { translator } from '../../messages.ts'
 import { createLane } from '../../modules/request-lane.ts'
 import { useOpenTarget } from '../../modules/use-open-target.tsx'
 import { both } from '../../test/grid-fixtures.ts'
+import type { GridPanelProps } from '../GridPanel.tsx'
 import { OpenRecord } from '../open-record.ts'
 import type { CellOpens, GridView } from '../types.ts'
 import type { CellWrites } from './cell-writes.ts'
@@ -210,7 +211,7 @@ function Around({
   readonly writes: CellWrites
   readonly view: GridView
   readonly client: RecordsClient
-  readonly children: ReactNode
+  readonly children: ReactElement<Pick<GridPanelProps, 'isCovered'>>
 }): ReactElement {
   const lane = useMemo(() => createLane(1), [])
   const context = useMemo(
@@ -224,7 +225,7 @@ function Around({
   })
   return (
     <OpenRecord value={target.open}>
-      {children}
+      {cloneElement(children, { isCovered: target.window !== null })}
       {target.window}
     </OpenRecord>
   )
@@ -238,7 +239,11 @@ export async function openTable(
   const { view = openingView() } = options
   const table = await openGroups({
     ...{ total: 30, ...options, view, added: server.added },
-    aroundWrites: (panel, writes) => <Around {...{ writes, view, client }}>{panel}</Around>,
+    aroundWrites: (panel, writes) => (
+      <Around {...{ writes, view, client }}>
+        {panel as ReactElement<Pick<GridPanelProps, 'isCovered'>>}
+      </Around>
+    ),
   })
   // The window is loaded behind what writing takes.
   await import('../../form/OpenRecordDialog.tsx')
