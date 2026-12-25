@@ -167,7 +167,9 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
         style={{ width: layout.frozenWidth + layout.scrollWidth }}
         {...input}
         onBlur={(event) => {
-          if (focus.onBlur(event)) editing.abandon()
+          if (!focus.onBlur(event)) return
+          editing.abandon()
+          editing.endRefusal()
         }}
       >
         <GridHead

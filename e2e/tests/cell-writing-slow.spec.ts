@@ -57,8 +57,10 @@ test('the letters that come too early, a window that changes and a list that com
     expect(await standsIn(page)).toBeNull()
     await expect(status(page)).toContainText(COMING)
     const before = sent.length
-    // The row they were in is the next one down.
+    // Esc leads back to the row they were in, and nothing else does.
     await page.keyboard.press('ArrowDown')
+    expect(await standsIn(page)).toBeNull()
+    await page.keyboard.press('Escape')
     expect(await standsIn(page)).toBe(String(row))
     await page.keyboard.type('14')
     await expect(cellBox(page)).toHaveValue('14')
@@ -438,7 +440,7 @@ test('the cell that is pressed is the one that is written, or none is', async ({
     await keyboard.type('88')
     await expect(status(page)).toContainText(COMING)
     await isRead(page)
-    await keyboard.press('ArrowDown')
+    await keyboard.press('Escape')
     expect(await weldSeen(page)).toBe('ISO-01001 W04')
     await keyboard.type('88')
     await keyboard.press('Enter')

@@ -3,6 +3,9 @@ import { HEAD_HEIGHT } from './layout.ts'
 
 // Which cell a key leads to (decision 0021, section 5; the grid pattern of the ARIA practices).
 
+/** Held with others, the first half of a letter, or no key of a text. */
+export const ONLY_HELD = /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|ScrollLock|Dead|F\d+)$/
+
 /** The headings stand over the first row. */
 export const HEADING = -1
 
@@ -110,6 +113,15 @@ export function letterOf(
   if (metaKey || ((ctrlKey || altKey) && !isThird)) return null
   // Any other key is told by a word: "Enter", "Dead".
   return /^.$/su.test(key) ? key : null
+}
+
+/** Of the browser or the system, as F5, Ctrl+R and Alt+Left, or only held: the table does nothing with it. */
+export function isOfBrowser(pressed: Pressed, isThird: boolean): boolean {
+  const { key, ctrlKey, altKey, metaKey } = pressed
+  if (letterOf(pressed, isThird) !== null || key === 'F2') return false
+  if (ONLY_HELD.test(key)) return true
+  if (altKey) return !/^Page(Up|Down)$/.test(key)
+  return (ctrlKey || metaKey) && !/^([gyz]|Home|End|Arrow.+)$/i.test(key)
 }
 
 export const rowsInPage = (height: number, rowHeight: number): number =>

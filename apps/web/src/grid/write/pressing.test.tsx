@@ -35,7 +35,8 @@ installDialogDouble()
 vi.setConfig({ testTimeout: 30_000 })
 
 const NO_CELL = 'Hiçbir hücrede değilsiniz. Yazmak için önce bir hücre seçin.'
-const COMING = 'Satır yükleniyordu, yazdığınız kaydedilmedi. Satır gelince hücreyi yeniden seçin.'
+const COMING =
+  "Satır yükleniyordu, yazdığınız kaydedilmedi. Esc'e basın ya da hücreyi yeniden seçin."
 const at = (row: number, name: string): HTMLElement => cellAt(row, placeOf(name))
 const keys = (...pressed: readonly string[]): void => {
   for (const key of pressed) {
@@ -363,12 +364,12 @@ describe('Enter in a row that is far from what is on screen', () => {
   it('typed on without a look, nothing after that one goes anywhere, also when the rows have come', async () => {
     const woods = await away(three)
     keys('9', '1', 'Enter', '8', '8', 'Enter')
-    expect(lost()).toEqual([`${COMING} ${NO_CELL}`])
+    expect(lost()).toEqual([COMING])
     await woods.answerRows()
     keys('7', 'Enter', '6', 'Enter')
     await settle()
     expect(changes(woods)).toEqual([['tree-2', { height: 91 }]])
-    expect(lost()).toEqual([`${COMING} ${NO_CELL}`])
+    expect(lost()).toEqual([COMING])
   })
 
   it.each([
@@ -394,7 +395,7 @@ describe('Enter in a row that is far from what is on screen', () => {
     keys('5', 'Enter')
     await settle()
     expect(changes(woods)).toEqual([['tree-2', { height: 91 }]])
-    expect(lost()).toEqual([`${COMING} ${NO_CELL}`])
+    expect(lost()).toEqual([COMING])
   })
 
   it('also where the row that has its number is on the page after: that one is seen, with its own rights', async () => {

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
 import type { MadeRecords } from '../src/records.ts'
 import { button } from '../src/screens.ts'
-import { cell, cellBox, saved, status, table } from '../src/weld-cells.ts'
+import { cell, cellBox, saved, says, status, table } from '../src/weld-cells.ts'
 import { numbersOf } from '../src/weld-log.ts'
 import {
   after,
@@ -22,8 +22,8 @@ import {
 
 // Two people in one weld log (decision 0024, section 1): while the first types from row to row, the second adds
 // welds, puts right the number of a drawing or a diameter, and rows change places. A value goes to the weld that
-// was seen in its row when it was typed. A row that is still on its way takes none: that is said, and nothing they
-// type goes anywhere until they choose a cell again, and see which weld it is.
+// was seen in its row when it was typed. A row that is still on its way takes none: that is said, and no key does
+// anything until Esc, or until they press a cell, and see which weld it is.
 
 test.use({ installationName: 'cell-writing-moved' })
 
@@ -79,8 +79,8 @@ async function pressRow(page: Page, row: number): Promise<void> {
   await page.mouse.click(column.x + column.width / 2, line.y + line.height / 2)
 }
 /**
- * They type into a row that is on its way: nothing is written, nor what they type when it has come. Then they go to
- * it again, and what they type is for the weld they see, which is `name`.
+ * They type into a row that is on its way: nothing is written, nor what they type when it has come. Esc leads them
+ * back to it, and what they type is for the weld they see, which is `name`.
  */
 async function typesTwice(
   { page, sent, made }: Log,
@@ -97,10 +97,10 @@ async function typesTwice(
   await isRead(page)
   await page.keyboard.type('78')
   await page.keyboard.press('Enter')
-  await expect(status(page)).toContainText(`${COMING} ${NO_CELL}`)
+  await expect(status(page)).toContainText(COMING)
   await expect(cellBox(page)).toHaveCount(0)
   expect(await weldSeen(page)).toBeNull()
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Escape')
   expect(await weldSeen(page)).toBe(name)
   await page.keyboard.type(String(size))
   await page.keyboard.press('Enter')
@@ -111,43 +111,94 @@ async function typesTwice(
   await page.unrouteAll({ behavior: 'wait' })
 }
 
-test('whoever types a column without a look, from a row that is on its way, fills in none with the value of the next', async ({
+test('whoever types on without a look, from a row that is on its way, writes nothing and presses nothing, until Esc', async ({
   visitor,
   installation,
 }) => {
   test.setTimeout(120_000)
   const opened = await log(visitor, installation, 'Ada Deneme', 700)
   const { page, sent, made } = opened
-  const rows = await open(opened, 180)
-  await scrollTo(page, 455)
-  await pressRow(page, 460)
-  for (const value of ['75', '80', '85', '90']) {
-    await page.keyboard.type(value)
+  const said = page.locator('.grid-lost')
+
+  for (const [key, row] of [
+    ['Enter', 460],
+    ['ArrowDown', 560],
+  ] as const)
+    await test.step(`down a column with ${key}: no weld gets the value of the next`, async () => {
+      const rows = await open(opened, 180)
+      await scrollTo(page, row - 5)
+      await pressRow(page, row)
+      const count = sent.length
+      for (const value of ['75', '80', '85', '90']) {
+        await page.keyboard.type(value)
+        await page.keyboard.press(key)
+        // It comes while they look at their paper for the next one.
+        rows.open()
+        await isRead(page)
+        const until = await page.evaluate(() => performance.now() + 1_200)
+        await page.waitForFunction((at) => performance.now() > at, until)
+      }
+      expect(writtenIn(made, sent.slice(count))).toEqual([])
+      await expect(said).toHaveText(COMING)
+      await expect(cellBox(page)).toHaveCount(0)
+      expect(await weldSeen(page)).toBeNull()
+      // They look up, and are back in the row they began in.
+      await page.keyboard.press('Escape')
+      await expect(said).toHaveCount(0)
+      expect(await weldSeen(page)).toBe(nameOf(row))
+      for (const value of ['75', '80']) {
+        await page.keyboard.type(value)
+        await page.keyboard.press('Enter')
+      }
+      await page.keyboard.press('Escape')
+      await expect.poll(() => sent.length).toBe(count + 2)
+      await saved(page)
+      expect(writtenIn(made, sent.slice(count))).toEqual([
+        [nameOf(row), { size_inch: 75 }],
+        [nameOf(row + 1), { size_inch: 80 }],
+      ])
+      await page.unrouteAll({ behavior: 'wait' })
+    })
+
+  await test.step('along a row with Tab: what was saved before is not undone', async () => {
+    const rows = await open(opened, 180)
+    await (await cell(page, 185, 'Diameter')).click()
+    await page.keyboard.type('41')
     await page.keyboard.press('Enter')
-    // It comes while they look at their paper for the next one.
+    await page.keyboard.press('Escape')
+    await saved(page)
+    await expect(button(page, 'Geri al, Ctrl+Z')).toBeVisible()
+    const undone: string[] = []
+    page.on('request', (request) => {
+      if (request.url().endsWith('/revert')) undone.push(request.url())
+    })
+    const count = sent.length
+    await scrollTo(page, 455)
+    await pressRow(page, 460)
+    for (const [value, key] of [
+      ['75', 'Tab'],
+      ['80', 'Tab'],
+      ['85', 'Enter'],
+    ] as const) {
+      await page.keyboard.type(value)
+      await page.keyboard.press(key)
+      await expect(table(page)).toBeFocused()
+    }
+    await expect(said).toHaveText(COMING)
+    // Also in a window so low that the page scrolls.
+    await page.setViewportSize({ width: 900, height: 600 })
+    await expect(said).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize(WIDE)
+    await page.keyboard.press('Escape')
+    await expect(said).toHaveCount(0)
     rows.open()
     await isRead(page)
-    const until = await page.evaluate(() => performance.now() + 1_200)
-    await page.waitForFunction((at) => performance.now() > at, until)
-  }
-  expect(writtenIn(made, sent)).toEqual([])
-  await expect(status(page)).toContainText(`${COMING} ${NO_CELL}`)
-  await expect(cellBox(page)).toHaveCount(0)
-  // They look up, and press the row they began in.
-  await (await cell(page, 460, 'Diameter')).click()
-  await expect(status(page)).not.toContainText(COMING)
-  for (const value of ['75', '80']) {
-    await page.keyboard.type(value)
-    await page.keyboard.press('Enter')
-  }
-  await page.keyboard.press('Escape')
-  await expect.poll(() => sent.length).toBe(2)
-  await saved(page)
-  expect(writtenIn(made, sent)).toEqual([
-    [nameOf(460), { size_inch: 75 }],
-    [nameOf(461), { size_inch: 80 }],
-  ])
-  await page.unrouteAll({ behavior: 'wait' })
+    expect(await weldSeen(page)).toBe(nameOf(460))
+    await scrollTo(page, 180)
+    await says(page, 185, 'Diameter', '41 in')
+    expect([undone, sent.slice(count)]).toEqual([[], []])
+    await page.unrouteAll({ behavior: 'wait' })
+  })
 })
 
 test('a column is filled in downwards while a weld is added between those just written', async ({

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type RefObject } from 'react'
 import type { ColumnRequest } from './Grid.tsx'
 import { bandOver, sortedBy } from './GridHead.tsx'
-import { columnAside, HEADING, moveBy, rowsInPage, type Cell } from './keys.ts'
+import { columnAside, HEADING, isOfBrowser, moveBy, rowsInPage, type Cell } from './keys.ts'
 import { isLed, lead, writeOpen } from './lead.ts'
 import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
@@ -69,6 +69,7 @@ export function useGridInput(options: GridInputOptions): GridInputs {
 
   /** The person chooses another cell: what waits for the one before is let go of, and only that is still said. */
   const letGoBefore = (): void => {
+    editing.endRefusal()
     onEarly?.(null)
     editing.abandon()
   }
@@ -105,9 +106,22 @@ export function useGridInput(options: GridInputOptions): GridInputs {
   const onKeyDownCapture = (event: KeyboardEvent): void => {
     if (!editing.refuse(event)) return
     press.goOn()
-    event.preventDefault()
     event.stopPropagation()
+    if (!isOfBrowser(event, event.getModifierState('AltGraph'))) event.preventDefault()
   }
+  // Beside the table, also on a button that leaves the focus where it is.
+  const isRefused = gone?.isRefused === true
+  const { endRefusal } = editing
+  useLayoutEffect(() => {
+    if (!isRefused) return undefined
+    const onDown = ({ target }: Event): void => {
+      if (!(target instanceof Node && scrollerRef.current?.contains(target))) endRefusal()
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true)
+    }
+  })
   const onKeyDown = (event: KeyboardEvent): void => {
     press.goOn()
     if (event.key.toLowerCase() === 'g' && event.ctrlKey && !event.altKey && !event.shiftKey) {

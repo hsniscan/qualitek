@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TREE_COLUMNS } from '../test/grid-fixtures.ts'
-import { columnAside, moveBy, rowsInPage, type Cell, type Pressed } from './keys.ts'
+import { columnAside, moveBy, isOfBrowser, rowsInPage, type Cell, type Pressed } from './keys.ts'
 import { layoutOf, type Viewport } from './layout.ts'
 
 const press = (key: string, held: Partial<Pressed> = {}): Pressed => ({
@@ -97,4 +97,30 @@ describe('one screen to the side', () => {
 it('a page is what fits under the headings, less one row to go on from', () => {
   expect(rowsInPage(872, 40)).toBe(19)
   expect(rowsInPage(80, 40)).toBe(1)
+})
+
+describe('what is of the browser, and not of the table', () => {
+  const is = (key: string, held: Partial<Pressed> = {}, isThird = false): boolean =>
+    isOfBrowser(press(key, held), isThird)
+  const CTRL = { ctrlKey: true }
+  const ALT = { altKey: true }
+
+  it.each([
+    ...['F1', 'F5', 'F12', 'Shift', 'AltGraph', 'Dead'].map((key) => [key, {}] as const),
+    ...['r', 't', 'w', 'Tab', 'PageDown', 'c'].map((key) => [key, CTRL] as const),
+    ...['Tab', 'ArrowLeft', 'd'].map((key) => [key, ALT] as const),
+    ['r', { metaKey: true }] as const,
+  ])('%s %j', (key, held) => {
+    expect(is(key, held)).toBe(true)
+  })
+  it.each([
+    ...['a', ' ', 'F2', 'Enter', 'Tab', 'Escape', 'Delete', 'End'].map((key) => [key, {}] as const),
+    ...['z', 'Z', 'y', 'g', 'Home', 'ArrowDown'].map((key) => [key, CTRL] as const),
+    ...['PageUp', 'PageDown'].map((key) => [key, ALT] as const),
+  ])('not %s %j', (key, held) => {
+    expect(is(key, held)).toBe(false)
+  })
+  it('nor a letter that is written with AltGr', () => {
+    expect(is('@', { ...CTRL, ...ALT }, true)).toBe(false)
+  })
 })

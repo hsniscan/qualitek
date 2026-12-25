@@ -59,7 +59,9 @@ function goFar(): number {
   pressOn(rowAt(605), 'click', x)
   return 605
 }
-const COMING = 'Satır yükleniyordu, yazdığınız kaydedilmedi. Satır gelince hücreyi yeniden seçin.'
+const COMING =
+  "Satır yükleniyordu, yazdığınız kaydedilmedi. Esc'e basın ya da hücreyi yeniden seçin."
+const LOST = 'Satır yükleniyordu, yazdığınız kaydedilmedi. Hücreyi yeniden seçin.'
 const button = (name: string): HTMLElement => {
   const found = all('button').find((one) => one.textContent.trim() === name)
   if (found === undefined) throw new Error(`no button ${name}`)
@@ -517,9 +519,12 @@ describe('a cell that is lost', () => {
     length = 300
     await woods.answerRows()
     keys('8', 'Enter')
-    expect(text('.grid-lost')).toContain('Hiçbir hücrede değilsiniz.')
+    expect(text('.grid-lost')).toBe(COMING)
     await settle()
     expect([box(), woods.sent.length]).toEqual([null, 0])
+    // There is no such row any more: into the last one.
+    press('Escape')
+    expect(standsAt()).toBe('A299 · Boy')
   })
 
   it('nor when it was open and is closed to them: the next letter goes into no cell', async () => {
@@ -574,22 +579,130 @@ describe('a row that is still on its way', () => {
     expect(changes(woods)).toEqual([['tree-605', { height: 85 }]])
   })
 
-  it('that comes after the first key takes nothing of what follows, however long they wait, until they choose a cell', async () => {
+  it('that comes after the first key takes nothing of what follows, however long they wait, until Esc', async () => {
     const { woods } = await loading()
     keys('7')
     await woods.answerRows()
     keys('5', 'Enter')
     // A minute later.
     for (const key of ['8', 'Enter', '9', 'Enter']) press(key, {}, -60_000)
-    expect(text('.grid-lost')).toBe(`${COMING} ${NO_CELL}`)
+    expect(text('.grid-lost')).toBe(COMING)
     await nothing(woods)
-    // The row they were in is the next one down.
-    press('ArrowDown')
+    // With that they are back, in the record that is seen there.
     expect([standsAt(), all('.grid-lost').length]).toEqual(['A605 · Boy', 0])
     keys('7', '5', 'Enter')
     press('Escape')
     await settle()
     expect(changes(woods)).toEqual([['tree-605', { height: 75 }]])
+  })
+
+  /** Each of them does something in a table where nothing was refused. */
+  const KEYS: readonly (readonly [string, KeyboardEventInit?])[] = [
+    ...['8', ' ', 'Enter', 'Tab', 'Delete', 'Backspace', 'F2'].map((key) => [key] as const),
+    ...['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].map((key) => [key] as const),
+    ...['PageDown', 'PageUp', 'Home', 'End'].map((key) => [key] as const),
+    ...['Tab', 'Enter'].map((key) => [key, { shiftKey: true }] as const),
+    ...['z', 'y', 'g', 'Home', 'End'].map((key) => [key, { ctrlKey: true }] as const),
+    ['Z', { ctrlKey: true, shiftKey: true }],
+    ['PageDown', { altKey: true }],
+  ]
+  /** The first letter was refused, after something was saved that could be undone. */
+  const refused = async (): Promise<Woods> => {
+    const woods = await openWoods({ total: 1_000 })
+    click(at(2, 'Boy'))
+    keys('9', 'Enter')
+    press('Escape')
+    await settle()
+    goFar()
+    keys('7')
+    return woods
+  }
+
+  it('no key does anything after one that was refused, before the row has come and after', async () => {
+    const woods = await refused()
+    for (const isThere of [false, true]) {
+      if (isThere) await woods.answerRows()
+      const top = query('.grid-scroller').scrollTop
+      for (const [key, held] of KEYS) {
+        expect([key, press(key, held).defaultPrevented]).toEqual([key, true])
+        expect([key, isInCell(), box(), text('.grid-lost')]).toEqual([key, false, null, COMING])
+        expect(document.activeElement).toBe(query('[role="grid"]'))
+      }
+      expect(query('.grid-scroller').scrollTop).toBe(top)
+    }
+    await settle()
+    expect(all('dialog[open], .columns-panel')).toHaveLength(0)
+    expect(changes(woods)).toEqual([['tree-2', { height: 9 }]])
+    // They are where they were, and it is as it always was.
+    press('Escape')
+    expect([standsAt(), all('.grid-lost').length]).toEqual(['A605 · Boy', 0])
+    press('ArrowDown')
+    keys('8', 'Enter')
+    press('Escape')
+    await settle()
+    expect(changes(woods).slice(1)).toEqual([['tree-606', { height: 8 }]])
+  })
+
+  it('those of the browser do what they do, and nothing in the table', async () => {
+    await refused()
+    const theirs: readonly (readonly [string, KeyboardEventInit?])[] = [
+      ...['F5', 'F12', 'Shift', 'Control', 'Alt'].map((key) => [key] as const),
+      ...['r', 't', 'w', 'c'].map((key) => [key, { ctrlKey: true }] as const),
+      ...['Tab', 'ArrowLeft'].map((key) => [key, { altKey: true }] as const),
+    ]
+    for (const [key, held] of theirs) {
+      expect([key, press(key, held).defaultPrevented]).toEqual([key, false])
+      expect([isInCell(), text('.grid-lost')]).toEqual([false, COMING])
+    }
+  })
+
+  it('Esc leads back also before it has come: they wait in it', async () => {
+    const woods = await refused()
+    press('Escape')
+    expect([isInCell(), all('.grid-lost').length]).toEqual([true, 0])
+    expect(rowAt(605)?.contains(document.activeElement)).toBe(true)
+    await woods.answerRows()
+    expect(standsAt()).toBe('A605 · Boy')
+    keys('8')
+    expect(box()?.value).toBe('8')
+  })
+
+  it('a cell that is pressed is theirs at once, and what is typed is for that', async () => {
+    const woods = await refused()
+    await woods.answerRows()
+    click(at(606, 'Boy'))
+    expect([standsAt(), all('.grid-lost').length]).toEqual(['A606 · Boy', 0])
+    keys('8')
+    expect(box()?.value).toBe('8')
+  })
+
+  it('a press beside the table ends it: they are in no cell, and it is still said that nothing was saved', async () => {
+    const woods = await refused()
+    await woods.answerRows()
+    const down = (element: Element): void => {
+      act(() => {
+        element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      })
+    }
+    // The bar at its side is of the table.
+    down(query('.grid-scroller'))
+    expect(text('.grid-lost')).toBe(COMING)
+    down(query('.grid-status'))
+    expect([isInCell(), text('.grid-lost')]).toEqual([false, LOST])
+    keys('8')
+    expect([isInCell(), text('.grid-lost')]).toEqual([false, `${LOST} ${NO_CELL}`])
+    press('ArrowUp')
+    expect([standsAt(), all('.grid-lost').length]).toEqual(['A604 · Boy', 0])
+  })
+
+  it('in another field of the page every key is that of the field', async () => {
+    await refused()
+    act(() => {
+      query('#before').focus()
+    })
+    expect(text('.grid-lost')).toBe(LOST)
+    for (const [key, held] of KEYS) expect(press(key, held).defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(query('#before'))
   })
 
   it('takes no key that was pressed before it was drawn, though it is heard only then', async () => {
@@ -822,6 +935,22 @@ describe('the way to a cell of the list', () => {
     expect(box()).toBeNull()
     expect(text('.grid-lost')).toBe('Hiçbir hücrede değilsiniz. Yazmak için önce bir hücre seçin.')
     expect(text('.grid-status')).not.toContain('gidiliyor')
+    await settle()
+    expect(woods.sent).toHaveLength(0)
+  })
+
+  it('is taken also by whoever has just been refused a letter: from then on it is as from any cell', async () => {
+    const { woods } = await away()
+    const x = xOf('Boy')
+    scrollBy({ top: 300 * rowHeight() })
+    pressOn(query('.grid-row.is-coming'), 'click', x)
+    keys('7')
+    expect(text('.grid-lost')).toBe(COMING)
+    // Told of by a click alone, as by a program that reads the page aloud.
+    click(button('Hücreye git'))
+    expect(all('.grid-lost')).toHaveLength(0)
+    keys('8')
+    expect(text('.grid-lost')).toBe(NO_CELL)
     await settle()
     expect(woods.sent).toHaveLength(0)
   })

@@ -481,6 +481,14 @@
   margin: 0;
 }
 
+/* In a low window the page scrolls, and this line is under its edge: with something lost it is in sight. */
+.grid-status:has(.grid-lost) {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  background: var(--color-page);
+}
+
 /* Typed, and taken by no cell. */
 .grid-lost {
   color: var(--color-error);

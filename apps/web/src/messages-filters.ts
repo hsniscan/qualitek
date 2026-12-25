@@ -70,7 +70,8 @@ export const filtersTr = {
   table_signing_out_leave: 'Bırak ve çık',
   grid_not_ready: 'Bu hücre daha hazır değil. Birazdan yeniden deneyin.',
   grid_row_coming:
-    'Satır yükleniyordu, yazdığınız kaydedilmedi. Satır gelince hücreyi yeniden seçin.',
+    "Satır yükleniyordu, yazdığınız kaydedilmedi. Esc'e basın ya da hücreyi yeniden seçin.",
+  grid_row_lost: 'Satır yükleniyordu, yazdığınız kaydedilmedi. Hücreyi yeniden seçin.',
   grid_no_cell: 'Hiçbir hücrede değilsiniz. Yazmak için önce bir hücre seçin.',
   grid_refresh: 'Yenile',
   grid_not_renewed: 'Satırlar yenilenemedi.',
@@ -146,7 +147,8 @@ export const filtersEn: Readonly<Record<keyof typeof filtersTr, string>> = {
   table_signing_out_leave: 'Discard and sign out',
   grid_not_ready: 'This cell is not ready yet. Try again in a moment.',
   grid_row_coming:
-    'The row was still loading: what you typed was not saved. Choose the cell again once it is there.',
+    'The row was still loading: what you typed was not saved. Press Esc or choose the cell again.',
+  grid_row_lost: 'The row was still loading: what you typed was not saved. Choose the cell again.',
   grid_no_cell: 'You are not in any cell. Choose one before you type.',
   grid_refresh: 'Refresh',
   grid_not_renewed: 'The rows could not be read again.',
