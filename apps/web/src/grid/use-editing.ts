@@ -43,8 +43,8 @@ export interface EditingOptions {
   readonly total: number
   /** Nothing happened, and this is why. */
   readonly onHint: ((hint: Hint, move: number) => void) | undefined
-  /** Null: they have chosen another cell. 'ready': this one is open now. */
-  readonly onEarly: ((early: Early | 'ready' | null) => void) | undefined
+  /** Null: they have chosen another cell. */
+  readonly onEarly: ((early: Early | null) => void) | undefined
 }
 
 export interface Editing {
@@ -75,8 +75,6 @@ const ONE_COLUMN = { left: -1, right: 1, before: -1, next: 1 } as const
 const NO_ROW = ''
 /** Of a text, beside its letters. */
 const TEXT_KEYS: ReadonlySet<string> = new Set(['Enter', 'Backspace', 'Delete', 'F2'])
-/** So long after the last key nobody is in the middle of a word. */
-const REST_MS = 700
 /** By the clock of the events, whichever that is. */
 const now = (): number => new Event('now').timeStamp
 
@@ -86,7 +84,8 @@ const now = (): number => new Event('now').timeStamp
  * under it by whoever writes. The elements on the page may come and go: only what is said here ends it.
  *
  * A letter goes to the record that stands in its cell on screen when the key is pressed. In a row that is still on
- * its way there is none: it takes nothing, that is said, and the person stays there and can type once they see it.
+ * its way there is none: it takes nothing, that is said, and they stand on no cell from then on. Whoever types
+ * without looking goes on with the value of the next row, and none may come into the one before.
  *
  * What is typed after a cell was chosen goes whole to the cells it is for. Where it is let go of, or an open cell
  * is closed and the person has not done it, they stand on no cell from then on: the rest goes nowhere either.
@@ -160,15 +159,12 @@ export function useEditing(options: EditingOptions): Editing {
     [writes],
   )
 
-  // Until then nothing is taken in this cell (`move`), though its row may be there: a key that was pressed before it
-  // was drawn, and the rest of a word whose beginning was not taken.
-  const deaf = useRef({ move: -1, until: 0 })
-  const isDeaf = (at: number): boolean => deaf.current.move === move && at < deaf.current.until
+  // When the row of this cell (`move`) was drawn under them: a key that was pressed before may be heard after it.
+  const drawn = useRef({ move: -1, at: 0 })
   useLayoutEffect(() => {
     if (!isUnread) return undefined
     return () => {
-      const { until } = deaf.current.move === move ? deaf.current : { until: 0 }
-      deaf.current = { move, until: Math.max(until, now()) }
+      drawn.current = { move, at: now() }
     }
   }, [isUnread, move])
 
@@ -176,15 +172,14 @@ export function useEditing(options: EditingOptions): Editing {
   const refuse: Editing['refuse'] = (event) => {
     const { key, timeStamp, ctrlKey, altKey, metaKey } = event
     const isWriting = writes !== undefined || isComing
-    const isEarly = isDeaf(timeStamp)
+    const isEarly = drawn.current.move === move && timeStamp < drawn.current.at
     if (!isWriting || use !== 'open' || !(isUnread || isEarly)) return false
     // Whoever only looks around leaves the table with Tab.
     const isKey = TEXT_KEYS.has(key) || (key === 'Tab' && (isEarly || edit !== null))
     const isText = letterOf(event, event.getModifierState('AltGraph')) !== null
     if (!isText && (!isKey || ctrlKey || altKey || metaKey)) return false
-    deaf.current = { move, until: timeStamp + REST_MS }
-    setEdit(() => null)
     onEarly?.('row_coming')
+    leave()
     return true
   }
   const open: Editing['open'] = (mode, typed = null, isSheet = false) => {
@@ -196,12 +191,11 @@ export function useEditing(options: EditingOptions): Editing {
       return
     }
     if (isUnread) {
-      onEarly?.('row_coming')
+      onEarly?.('not_ready')
       return
     }
     const sheet = isSheet ? ({ isSheet } as const) : {}
     setEdit(() => ({ mode, typed, onward: null, run: path, ...sheet }))
-    onEarly?.('ready')
   }
 
   const abandon = (): void => {

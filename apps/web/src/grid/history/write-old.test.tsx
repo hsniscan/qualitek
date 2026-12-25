@@ -272,6 +272,11 @@ describe('pressed', () => {
     const column = document.activeElement?.getAttribute('data-column')
     expect(document.activeElement?.closest('[data-row]')?.getAttribute('data-row')).toBe('2')
     expect(Number(column)).toBe(placeOf('Boy'))
+    // Typed on, it is for the same record.
+    press('7')
+    press('Enter')
+    await settle()
+    expect(woods.sent.map(({ record }) => record)).toEqual(['tree-2', 'tree-2'])
   }, 20_000)
 
   it('in a row that has left the list it is written, and nobody is put into another one', async () => {

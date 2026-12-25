@@ -91,7 +91,7 @@ export interface GridProps {
   /** What "Undo" and "Redo" under the table do: put there by the table, which knows what is being typed. */
   readonly stepRef?: RefObject<((way: Way) => void) | null>
   readonly onHint?: ((hint: Hint, move: number) => void) | undefined
-  readonly onEarly?: ((early: Early | 'ready' | null) => void) | undefined
+  readonly onEarly?: ((early: Early | null) => void) | undefined
 }
 
 const NEVER = (): (() => void) => () => undefined

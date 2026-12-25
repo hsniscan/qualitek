@@ -11,7 +11,6 @@ import {
   goFar,
   isRead,
   log,
-  looksUp,
   QUERY,
   standsIn,
   toTop,
@@ -47,17 +46,20 @@ test('the letters that come too early, a window that changes and a list that com
     await saved(page)
   })
 
-  await test.step('a row that is still on its way takes none: that is said, and once it is there it does', async () => {
+  await test.step('a row that is still on its way takes none: that is said, and once it is there they choose it again', async () => {
     const rows = gate()
     await page.route(QUERY, rows.hold)
     const row = await goFar(page)
     await page.keyboard.type('77')
     await expect(status(page)).toContainText(COMING)
     rows.open()
-    await looksUp(page)
-    expect(await standsIn(page)).toBe(String(row))
-    await expect(cellBox(page)).toHaveCount(0)
+    await isRead(page)
+    expect(await standsIn(page)).toBeNull()
+    await expect(status(page)).toContainText(COMING)
     const before = sent.length
+    // The row they were in is the next one down.
+    await page.keyboard.press('ArrowDown')
+    expect(await standsIn(page)).toBe(String(row))
     await page.keyboard.type('14')
     await expect(cellBox(page)).toHaveValue('14')
     await expect(status(page)).not.toContainText(COMING)
@@ -168,11 +170,7 @@ test('what is let go of goes nowhere, until the person chooses a cell again', as
     const rows = gate()
     await page.route(QUERY, rows.hold)
     const row = await goFar(page)
-    await page.keyboard.type('1')
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-    await page.keyboard.type('3')
-    await page.keyboard.press('Enter')
-    await expect(status(page)).toContainText(COMING)
     rows.open()
     await isRead(page)
     expect(await standsIn(page)).toBe(String(row))
@@ -439,7 +437,8 @@ test('the cell that is pressed is the one that is written, or none is', async ({
     // Its page is on its way: the 7th of the list is by now the one that was the 4th.
     await keyboard.type('88')
     await expect(status(page)).toContainText(COMING)
-    await looksUp(page)
+    await isRead(page)
+    await keyboard.press('ArrowDown')
     expect(await weldSeen(page)).toBe('ISO-01001 W04')
     await keyboard.type('88')
     await keyboard.press('Enter')

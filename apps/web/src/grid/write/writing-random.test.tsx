@@ -12,7 +12,6 @@ import {
   press,
   query,
   resizeGrid,
-  rest,
   rowAt,
   scrollBy,
   setupGrid,
@@ -32,7 +31,8 @@ import {
 // One rule holds whatever happens meanwhile (decision 0024, section 1): what is typed after a cell was chosen
 // goes whole into the cells it was typed for; or, from where it is let go of, none of it goes anywhere until the
 // person chooses a cell again, and they are told. The record it is for is the one that stood there on screen when
-// the key was pressed; where none did, in a row that is still on its way, it goes nowhere, and that is told as well.
+// the key was pressed; where none did, in a row that is still on its way, it goes nowhere, they are told, and are in
+// no cell from then on: whoever types on without a look must not fill in the row before with the value of the next.
 // Here somebody types codes that are all different while pages come, lists change, records go and come back, others
 // are added above them and between those just written, and some move together to another place, also while the button
 // is down and while the person looks elsewhere: with the keys, the mouse, a pen and a finger, in cells with a text and
@@ -44,7 +44,6 @@ setupGrid()
 installDialogDouble()
 beforeEach(() => {
   // The list of a cell is asked for when the typing has stopped.
-  // And only `rest` says that somebody has stopped typing, however slow this computer is.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
 })
 afterEach(() => {
@@ -165,7 +164,7 @@ interface Place {
   /** Nothing was typed for it yet. */
   readonly isUntouched?: true
 }
-const COMING = 'Satır yükleniyor'
+const COMING = 'Satır yükleniyordu, yazdığınız kaydedilmedi.'
 const FULL = 'yazdıklarınız alınmıyor'
 
 function dice(seed: number): (sides: number) => number {
@@ -193,8 +192,6 @@ class Person {
   #waits: { readonly cells: number } | null = null
   /** Where they stood last. */
   #column = LAST
-  /** The last word had no row to go to, and they have not looked up since. */
-  #isDeaf = false
   /** The button is down: which cell comes of it is seen when it is up. */
   #isDown = false
   /** What was said when they chose their cell, of others before it. */
@@ -259,7 +256,9 @@ class Person {
   /** Which tree is seen in the next row, or the one before, when the key is pressed. */
   #beside(place: Place, by: 1 | -1): Place {
     const drawn = all('.grid-body > [data-row]').map((one) => this.#rowOf(one))
-    const own = drawn.find((row) => place.trees.includes(this.#treeIn(row) ?? -1))
+    // Where more than one may be meant, what stands beside one of them says nothing of the others.
+    const [only, ...others] = place.trees
+    const own = others.length > 0 ? undefined : drawn.find((row) => this.#treeIn(row) === only)
     const next = own === undefined ? undefined : drawn.find((row) => row === own + by)
     const isGrey = next !== undefined && this.#isGrey(next)
     const tree = next === undefined ? null : this.#treeIn(next)
@@ -365,6 +364,7 @@ class Person {
   #key(key: string, held: KeyboardEventInit = {}): void {
     const element = box()
     const before = this.#said().match(/“[^”]*”/g) ?? []
+    const coming = this.#said().includes(COMING) ? [COMING] : []
     if (key.length === 1 && element !== null && document.activeElement === element) {
       const { selectionStart: from, selectionEnd: to, value } = element
       typeInto(value.slice(0, from ?? 0) + key + value.slice(to ?? 0))
@@ -372,25 +372,20 @@ class Person {
       box()?.setSelectionRange((from ?? 0) + 1, (from ?? 0) + 1)
     } else press(key, held)
     const now = this.#said()
-    if (key.length === 1 && before.some((text) => !now.includes(text)))
-      this.#fail(`no longer said after another letter: ${before.join()}`)
+    if (key.length === 1 && [...before, ...coming].some((text) => !now.includes(text)))
+      this.#fail(`no longer said after another letter: ${[...before, ...coming].join()}`)
   }
 
   /** `isFast`: nothing happens meanwhile, and Enter leads on. */
   async #type(isFast = false): Promise<void> {
     const text = `M${String(this.#tokens.length + 1).padStart(3, '0')}Z`
-    if (this.#isDeaf && this.#roll(2) === 0) {
-      this.#note('looks up')
-      rest()
-      this.#isDeaf = false
-    }
     if (this.#place !== null) {
       const { row, column, run, trees } = this.#place
       this.#place = { row, column, run, trees }
     }
     const at = this.#place
     const isFull = (this.#waits?.cells ?? 0) >= MOST_CELLS
-    const isEarly = at !== null && (this.#isDeaf || (at.trees.length === 0 && this.#waits === null))
+    const isEarly = at !== null && at.trees.length === 0 && this.#waits === null
     const token: Token = {
       ...{ text, column: at?.column ?? 0, said: [], trees: at?.trees ?? [] },
       ...{ isBroken: at === null || isFull || isEarly, isDone: false, isDropped: false },
@@ -399,10 +394,6 @@ class Person {
     this.#note(
       `${text} for ${at === null ? 'no cell' : `row ${String(at.row)} (${token.trees.join()})`}${isEarly ? ', too early' : ''}`,
     )
-    if (isEarly) {
-      await this.#typeEarly(token, isFast)
-      return
-    }
     if (at?.trees.length === 1 && isLocked(at.trees[0] ?? null, token.column)) {
       this.#key('M')
       if (box() !== null) this.#fail('a cell that is closed has opened')
@@ -414,6 +405,11 @@ class Person {
     for (const [i, letter] of Array.from(text).entries()) {
       if (i === pause) await this.#happens()
       this.#key(letter)
+      if (isEarly && i === 0) {
+        if (this.#cell() !== null || !this.#said().includes(COMING))
+          this.#fail('no row was there, and they are still in the cell or have not been told')
+        this.#place = null
+      }
       if (box() === null && this.#place !== null) this.#waits ??= { cells: 0 }
       this.#look()
     }
@@ -422,39 +418,9 @@ class Person {
     if (token.trees.length === 0 && !token.isBroken) this.#fail('taken for no tree at all')
     await this.#end(token, isFast ? 9 : this.#roll(11))
   }
-  /** In a row that is not there, or as the rest of what was begun there, though the row may come meanwhile. */
-  async #typeEarly(token: Token, isFast: boolean): Promise<void> {
-    this.#isDeaf = true
-    // Before its first letter nothing of this word is typed.
-    const pause = 1 + this.#roll(isFast ? 12 : 6)
-    for (const [i, letter] of Array.from(token.text).entries()) {
-      if (i === pause && this.#roll(2) === 0) await this.#woods.answerRows()
-      else if (i === pause) await this.#happens()
-      if (this.#place === null) break
-      this.#key(letter)
-      if (box() !== null) this.#fail('the middle of a word has opened a cell')
-      const said = this.#said()
-      if (!said.includes(COMING) && !said.includes('yazamazsınız')) this.#fail('nothing was said')
-      this.#look()
-    }
-    token.said.push(COMING)
-    token.isDone = true
-    if (this.#place === null) return
-    const way = this.#roll(6)
-    this.#note(['Enter', 'Enter', 'Tab', 'Escape', 'ArrowDown', 'nothing'][way] ?? '')
-    const row = this.#rowOf(this.#cell())
-    if (way < 4) {
-      this.#key(['Enter', 'Enter', 'Tab', 'Escape'][way] ?? '')
-      if (box() !== null || this.#rowOf(this.#cell()) !== row) this.#fail('the word has gone on')
-    } else if (way === 4) {
-      this.#key('ArrowDown')
-      this.#chose()
-    }
-    this.#look()
-  }
   /**
    * A column is filled in from row to row, over the edge of a page that is on its way, or before a cell can be opened:
-   * sometimes more than there is room for.
+   * sometimes more than there is room for. Nobody looks up: they type on also where nothing takes it any more.
    */
   async #run(): Promise<void> {
     if (sheet() !== null) return
@@ -472,7 +438,7 @@ class Person {
       await this.#click()
     }
     const cells = this.#roll(3) === 0 ? MOST_CELLS + 2 : 2 + this.#roll(8)
-    for (let i = 0; i < cells && this.#place !== null && sheet() === null; i += 1) {
+    for (let i = 0; i < cells && sheet() === null; i += 1) {
       if (this.#waits === null && this.#roll(3) === 0) await this.#happens()
       await this.#type(true)
     }
@@ -566,7 +532,6 @@ class Person {
   /** They have chosen a cell: what the screen shows is where they are. */
   #chose(): void {
     const cell = this.#cell()
-    this.#isDeaf = false
     if (cell === null) return
     const run = this.#place?.run
     this.#place = this.#placeAt(this.#rowOf(cell), Number(cell.dataset['column'] ?? this.#column))
@@ -593,7 +558,6 @@ class Person {
     const frozen = heading.closest<HTMLElement>('.grid-head-rest')?.style.left ?? '0'
     const x = parseInt(frozen) + parseInt(left) + parseInt(width) / 2
     const place = this.#placeAt(row, column)
-    this.#isDeaf = false
     if (by === 'mouse') this.#column = column
     const pressed = target()
     window.getSelection()?.removeAllRanges()
@@ -979,7 +943,7 @@ class Person {
         open.includes(text) ||
         listed.some((one) => one !== '' && (text.startsWith(one) || one.includes(text))) ||
         said.some(
-          (one) => one.includes(text) || /“[^”]*M|Hiçbir hücrede|alınm|yükleniyor/.test(one),
+          (one) => one.includes(text) || /“[^”]*M|Hiçbir hücrede|alınm|yükleniyordu/.test(one),
         )
       if (!isKnown) this.#fail(`${text} is nowhere, and nothing was said`)
     }

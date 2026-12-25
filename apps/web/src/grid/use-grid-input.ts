@@ -7,8 +7,7 @@ import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
 import { rowName } from './row-name.ts'
 import type { GridColumn } from './types.ts'
-import type { GridRow } from './types.ts'
-import type { ActiveCell, ActiveCells } from './use-active-cell.ts'
+import { standsOn, type ActiveCells } from './use-active-cell.ts'
 import type { Editing } from './use-editing.ts'
 import type { KeptFocus } from './use-kept-focus.ts'
 import { useGridPress, type GridPress } from './use-grid-press.ts'
@@ -54,10 +53,6 @@ function startOf({ active, gone }: ActiveCells, first: number, total: number, ke
   return { row: Math.max(first - 1, HEADING), column: 0 }
 }
 
-/** The place of the record they are in already, also when its page was let go of while they looked elsewhere. */
-const standsOn = (active: ActiveCell | null, record: GridRow): number | null =>
-  active?.record !== undefined && rowName(active.record) === rowName(record) ? active.row : null
-
 /** What the mouse and the keys do in the table (decision 0021, section 5). */
 export function useGridInput(options: GridInputOptions): GridInputs {
   const { layout, rowHeight, scrollerRef, request, onToggle, onJump, cells, inSight, total } =
@@ -81,7 +76,8 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     const path = layout.columns[column]?.parts.at(-1)?.path
     if (path === undefined) return
     letGoBefore()
-    goTo(row, path, isFirst)
+    // Along their own row it is the record they see there, also when its page is not: by now they may have let it go.
+    goTo(row, path, isFirst, null, row === active?.row ? active.record : undefined)
   }
 
   // Chosen outside the table, and the same choice: a column, or a cell of the list of those that were not saved.
@@ -99,7 +95,7 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     letGoBefore()
     hold()
     if (isLater) leave()
-    else goTo(row, path, true, edit, record)
+    else goTo(row, path, true, edit)
     // The cell has the focus once it is drawn (use-kept-focus.ts).
     lead(gridRef.current)
   })

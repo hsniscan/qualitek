@@ -129,7 +129,9 @@ describe('a number of another record', () => {
     keys('1', 'Enter')
     await settle()
     expect([box(), asked, woods.sent.length]).toEqual([null, [], 0])
-    expect(lost()).toEqual(['Satır yükleniyor, gelince yazın.'])
+    expect(lost()).toEqual([
+      `Satır yükleniyordu, yazdığınız kaydedilmedi. Satır gelince hücreyi yeniden seçin. ${NO_CELL}`,
+    ])
   })
 
   it('whose record leaves the list half typed is not looked up: it is listed, and no cell takes the rest', async () => {
@@ -198,7 +200,7 @@ describe('the sheet of a phone', () => {
     touch(coming, 'Bekçi')
     expect(lost()).toEqual([])
     touch(coming, 'Bekçi')
-    expect(lost()).toEqual(['Satır yükleniyor, gelince yazın.'])
+    expect(lost()).toEqual(['Bu hücre daha hazır değil. Birazdan yeniden deneyin.'])
     await woods.answerRows()
     expect(sheet()).toBeNull()
     touch(coming, 'Bekçi')
