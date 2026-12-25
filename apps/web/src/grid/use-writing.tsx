@@ -47,7 +47,7 @@ export interface WritingOptions {
 
 export interface WritingAround {
   readonly onHint: (hint: Hint, move: number) => void
-  readonly onEarly: (early: Early | 'ready' | null) => void
+  readonly onEarly: (early: Early | null) => void
   /** Over the lower part of the table. */
   readonly list: ReactElement | null
   /** In the line under the table. */
@@ -65,8 +65,6 @@ interface Aim {
 }
 /** With what is said here itself. */
 type Said = Early | 'not_found'
-/** Said of a cell that could not be written in yet. */
-const TOO_EARLY: ReadonlySet<Said> = new Set<Said>(['not_ready', 'row_coming'])
 const isLost = (said: Said): said is Lost => typeof said === 'object'
 
 /** What stands around the table while somebody writes in it (decision 0024, section 4). */
@@ -83,12 +81,8 @@ export function useWriting(options: WritingOptions): WritingAround {
     setHint({ hint: next, move })
   }, [])
 
-  const say = useCallback((next: Said | 'ready' | null) => {
-    setSaid((last) => {
-      if (next === null) return []
-      if (next === 'ready') return last.filter((one) => !TOO_EARLY.has(one))
-      return [...last.filter((one) => one !== next), next]
-    })
+  const say = useCallback((next: Said | null) => {
+    setSaid((last) => (next === null ? [] : [...last.filter((one) => one !== next), next]))
   }, [])
 
   // Whoever presses anything meanwhile has gone on: what comes late must not take them away from there.
@@ -130,7 +124,7 @@ export function useWriting(options: WritingOptions): WritingAround {
   const told = (
     <>
       {aim === null ? null : <span role="status">{context.t('grid_going')}</span>}
-      <EarlyText {...{ context, said }} />
+      <EarlyText {...{ context, said }} isOpen={active?.edit != null} />
     </>
   )
   const onEarly: WritingAround['onEarly'] = say
@@ -224,13 +218,18 @@ export function lostText(
 function EarlyText({
   context,
   said,
+  isOpen,
 }: {
   readonly context: CellContext
   readonly said: readonly Said[]
+  readonly isOpen: boolean
 }): ReactElement | null {
   const texts = [
     ...said.filter(isLost).map((one) => lostText(context, one)),
-    ...said.flatMap((one) => (isLost(one) ? [] : [context.t(SAID[one])])),
+    ...said.flatMap((one) =>
+      // It is ready by now.
+      isLost(one) || (one === 'not_ready' && isOpen) ? [] : [context.t(SAID[one])],
+    ),
   ]
   if (texts.length === 0) return null
   return (

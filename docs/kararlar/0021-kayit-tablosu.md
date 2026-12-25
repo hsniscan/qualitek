@@ -197,7 +197,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
   - Taslağın ilk hali kaydırmanın durmasını bekliyordu (80 ms). Denetçi ölçtü: saniyede 40 satırlık olağan kaydırmada satırların yüzde 57'si, 2,9 saniyeye kadar, boş kalıyordu. Yeni kuralla, 400 ms'lik cevapla ve saniyede 75 satırda bile boş kalan yok.
 - **Yürüyen liste isteği bırakılmaz**, cevabı saklanır: bırakılan istek sunucuda bitene kadar yer tutar, arka arkaya bırakmak kişinin sınırını doldururdu. Yalnız süzgeç, arama ya da sıralama değişince eski isteğin cevabı ekrana yazılmaz.
 - Bellekte en çok 3.000 satır durur; en uzaktaki sayfa atılır.
-- Gelmemiş satır yalnız bir yerdir, kaydı bilinmez: harf almaz (karar 0024 §1, E). Üstünde duran kişi satır gelince orada görünen kayıttadır.
+- Gelmemiş satır yalnız bir yerdir, kaydı bilinmez: harf almaz, yazan kişi hücreden çıkar (karar 0024 §1, E). Üstünde yalnız duran kişi satır gelince orada görünen kayıttadır.
 - **Sayı ayrı istenir.** Gelene kadar tablonun boyu bilinen satırlar kadardır, durum satırında "sayılıyor" yazar. Liste sayıyla çelişirse liste doğrudur.
 - Aynı kayıt iki sayfada gelirse (araya satır girmiştir) eski sayfa atılır ve yeniden okunur.
 - Süzgeç değişince eski satırlar soluk kalır, yenisi gelince değişir; tablo boşalıp dolmaz. Yenisi okunamazsa eskiler de kalkar, yoksa yeni süzgecin sonucu sanılırlardı: tablonun yerinde neden ve "Yeniden dene" durur, sayı "alınamadı" der. 1 saniyeyi aşarsa ilerleme çizgisi çıkar (karar 0009).

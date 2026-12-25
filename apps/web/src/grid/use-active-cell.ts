@@ -53,7 +53,7 @@ export interface ActiveCells {
     column: string,
     first: boolean,
     edit?: EditStart | null,
-    /** The row itself: it may stand elsewhere by now, or be so new that it was in no place yet. */
+    /** The row itself, where it is so new that it was in no place yet. */
     record?: GridRow,
   ) => void
   /** From now on they are on no cell. With `edit`: unless they have gone on from that one. */
@@ -61,6 +61,10 @@ export interface ActiveCells {
   /** Opens the cell they stand on, or closes it. */
   readonly setEdit: (change: (edit: EditStart | null) => EditStart | null) => void
 }
+
+/** The place of the record they are in already, also when its page was let go of while they looked elsewhere. */
+export const standsOn = (active: ActiveCell | null, record: GridRow): number | null =>
+  active?.record !== undefined && rowName(active.record) === rowName(record) ? active.row : null
 
 /** The column by its path; when its group was folded over it, what is left of the group. */
 export function columnPlace(

@@ -447,7 +447,7 @@ describe('signing out', () => {
       coming?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 200 }))
     })
     press('7')
-    expect(page()).toContain('Satır yükleniyor, gelince yazın.')
+    expect(page()).toContain('Satır yükleniyordu, yazdığınız kaydedilmedi.')
     await click(button(tr.sign_out))
     expect(dialog()?.textContent).toContain('1 hücre henüz kaydedilmedi')
     await answer(cellsTr.wait)

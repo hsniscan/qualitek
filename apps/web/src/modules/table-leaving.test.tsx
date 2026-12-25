@@ -129,7 +129,7 @@ describe('leaving a table with a cell that waits for another one', () => {
       )
     })
     press('P')
-    expect(getContainer().textContent).toContain('Satır yükleniyor, gelince yazın.')
+    expect(getContainer().textContent).toContain('Satır yükleniyordu, yazdığınız kaydedilmedi.')
     await go(at('settings'))
     expect(dialog()?.textContent).toContain('1 hücre kaydedilmedi')
   })

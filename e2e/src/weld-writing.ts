@@ -136,8 +136,9 @@ export function before(
   return { projectId, records: added, links: theirs }
 }
 
-/** Said of a row that is still on its way, when somebody types there. */
-export const COMING = 'Satır yükleniyor, gelince yazın.'
+/** Said of a row that is still on its way, when somebody types there; they are in no cell from then on. */
+export const COMING =
+  'Satır yükleniyordu, yazdığınız kaydedilmedi. Satır gelince hücreyi yeniden seçin.'
 
 /** Down to a row that has not been read, and is not the first of them; its place in the list. */
 export async function goFar(page: Page, column = 'Diameter'): Promise<number> {
@@ -169,13 +170,6 @@ export const standsIn = (page: Page): Promise<string | null> =>
 /** All rows in sight are there. */
 export const isRead = (page: Page): Promise<void> =>
   expect(page.locator('.grid-row.is-coming')).toHaveCount(0)
-
-/** They see that the row is there, and begin anew: so long after the last key (use-editing.ts, REST_MS). */
-export async function looksUp(page: Page): Promise<void> {
-  await isRead(page)
-  const until = await page.evaluate(() => performance.now() + 750)
-  await page.waitForFunction((at) => performance.now() > at, until)
-}
 
 /** The row that is at the upper edge of the table. */
 export const scrollTo = (page: Page, row: number): Promise<void> =>

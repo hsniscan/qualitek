@@ -17,6 +17,7 @@ import { rowName } from './row-name.ts'
 import type { RowsSeen } from './row-store.ts'
 import { keepFocus } from './StatusRow.tsx'
 import type { GridRow } from './types.ts'
+import { standsOn } from './use-active-cell.ts'
 import type { GridWrites, PastCell } from './writing.ts'
 
 export interface RowHistoryOptions {
@@ -39,13 +40,6 @@ export interface RowHistoryAround {
   /** Beside what the cell they stand on says. */
   readonly button: ReactElement | null
   readonly panel: ReactElement | null
-}
-
-/** Its page may be let go of while the person looks elsewhere in the list: they still stand on it. */
-function standsAt(now: GridNow | null, record: GridRow): number | null {
-  const { active } = now ?? { active: null }
-  const isOn = active?.record !== undefined && rowName(active.record) === rowName(record)
-  return isOn && active.row !== HEADING ? active.row : null
 }
 
 type Panel = typeof HistoryPanel
@@ -147,7 +141,7 @@ export function useRowHistory(options: RowHistoryOptions): RowHistoryAround {
             const path = writes.restore(current, past)
             if (path === null) return
             setShown(null)
-            onCell(path, current, place ?? standsAt(now, current))
+            onCell(path, current, place ?? standsOn(now?.active ?? null, current))
           },
         }
   return {

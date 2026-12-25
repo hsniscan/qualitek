@@ -8,7 +8,6 @@ import {
   letGo,
   press,
   query,
-  rest,
   rowAt,
   scrollBy,
   setupGrid,
@@ -36,7 +35,7 @@ installDialogDouble()
 vi.setConfig({ testTimeout: 30_000 })
 
 const NO_CELL = 'Hiçbir hücrede değilsiniz. Yazmak için önce bir hücre seçin.'
-const COMING = 'Satır yükleniyor, gelince yazın.'
+const COMING = 'Satır yükleniyordu, yazdığınız kaydedilmedi. Satır gelince hücreyi yeniden seçin.'
 const at = (row: number, name: string): HTMLElement => cellAt(row, placeOf(name))
 const keys = (...pressed: readonly string[]): void => {
   for (const key of pressed) {
@@ -347,13 +346,12 @@ describe('Enter in a row that is far from what is on screen', () => {
 
   it('writes in that one; the next is still on its way, and is the one they see then', async () => {
     const woods = await away(three)
-    keys('9', '1', 'Enter', '8', '8', 'Enter', '7', 'Enter')
-    expect(lost()).toEqual([COMING])
+    keys('9', '1', 'Enter')
     await woods.answerRows()
     // Three have come in above, and this is what stands under their hands.
     expect(standsAt()).toBe('A0 · Boy')
-    rest()
-    keys('8', 'Enter')
+    typeInto('8')
+    keys('Enter')
     press('Escape')
     await settle()
     expect(changes(woods)).toEqual([
@@ -362,15 +360,25 @@ describe('Enter in a row that is far from what is on screen', () => {
     ])
   })
 
+  it('typed on without a look, nothing after that one goes anywhere, also when the rows have come', async () => {
+    const woods = await away(three)
+    keys('9', '1', 'Enter', '8', '8', 'Enter')
+    expect(lost()).toEqual([`${COMING} ${NO_CELL}`])
+    await woods.answerRows()
+    keys('7', 'Enter', '6', 'Enter')
+    await settle()
+    expect(changes(woods)).toEqual([['tree-2', { height: 91 }]])
+    expect(lost()).toEqual([`${COMING} ${NO_CELL}`])
+  })
+
   it.each([
     ['ArrowDown', 0],
     ['ArrowUp', 2_002],
   ])('the same with an arrow (%s)', async (key, tree) => {
     const woods = await away(three)
-    keys(key, '9', 'Enter')
+    keys(key)
     await woods.answerRows()
     expect(standsAt()).toBe(`A${String(tree)} · Boy`)
-    rest()
     keys('8', 'Enter')
     press('Escape')
     await settle()
@@ -386,7 +394,7 @@ describe('Enter in a row that is far from what is on screen', () => {
     keys('5', 'Enter')
     await settle()
     expect(changes(woods)).toEqual([['tree-2', { height: 91 }]])
-    expect(lost()).toEqual([COMING])
+    expect(lost()).toEqual([`${COMING} ${NO_CELL}`])
   })
 
   it('also where the row that has its number is on the page after: that one is seen, with its own rights', async () => {
@@ -416,6 +424,28 @@ describe('Enter in a row that is far from what is on screen', () => {
     await settle()
     expect(changes(woods)).toEqual([['tree-2', { height: 91 }]])
     expect(lost()).toEqual([NO_CELL])
+  })
+
+  it('pressed once more while letters wait, it is the record that is seen, and no other when that has left', async () => {
+    const woods = await openWoods({ total: 300 })
+    const height = parseFloat(query('.grid-scroller').style.getPropertyValue('--grid-row'))
+    scrollBy({ top: 115 * height })
+    await woods.answerRows()
+    pressAt(at(120, 'Boy'))
+    woods.kitGoes()
+    keys('7', 'Enter')
+    woods.listLater(300, (row) => row + 500)
+    // Its first rows are there, and those around the 120th are still on their way.
+    await woods.answerOne()
+    expect(rowAt(120)?.textContent).toContain('A120')
+    pressAt(at(120, 'Boy'))
+    await woods.answerRows()
+    expect(activeCells()).toBe(0)
+    keys('9', 'Enter')
+    woods.kitComes()
+    await settle()
+    expect(woods.sent).toEqual([])
+    expect(lost().join()).toContain(NO_CELL)
   })
 
   it('and to the first row of the list by its own key', async () => {
