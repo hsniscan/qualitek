@@ -345,6 +345,22 @@ describe('deleted', () => {
     expect([one.server.moves, seesDeleted(one)]).toEqual([['new deleted'], ['new']])
   })
 
+  it('and somebody has brought it back before it was asked for once more: it is there', async () => {
+    const one = await opened()
+    undo(one)
+    answer(one, true)
+    await one.lastUndo().reach()
+    await one.lastUndo().answer(failure('network_error'))
+    const { version, fields } = one.server.records.get('new') ?? { version: 0, fields: {} }
+    one.server.records.set('new', { version: version + 1, fields })
+    await one.clock.pass(2 * SECOND)
+    await one.lastUndo().answer()
+    expect([one.server.moves, seesDeleted(one)]).toEqual([['new deleted'], []])
+    one.write('new', 'day', 'D1')
+    await one.last().answer()
+    expect(stored(one.server, 'new', 'day')).toBe('D1')
+  })
+
   it('five failures: nobody knows; pressed again they are asked again, and the id is the same', async () => {
     const one = await opened()
     undo(one)
