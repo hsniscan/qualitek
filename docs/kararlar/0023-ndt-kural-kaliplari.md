@@ -106,7 +106,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 | --- | --- | --- |
 | **NK-1 Tanım** | §4: şema, iki doğrulayıcı; `piping` 1.4.0 (yalnız kurallar) | Yok; 4-1c 1.6.0'a kaldı |
 | **NK-2 Sayfa ve ekleme** | Boş ve dolu sayfa, ekleme penceresi, cümle, telefon | NK-1, 6-1c-1 (o da 5-3b ve 5-4a'yı bekler); 6-3a'dan yalnız "bu alanı kim yazar" bilgisi (S1) |
-| **NK-3 Değiştirme, silme, geri alma** (tasarımı aşağıda) | Satır menüsü; aynı pencere dolu açılır; üç parça: 3a sil, 3b silinenler, 3c değiştir | NK-2, 5-4b; geri alma 5-5 |
+| **NK-3 Değiştirme, silme, geri alma** (tasarımı aşağıda) | Satır menüsü; aynı pencere dolu açılır; dört parça: 3a-1 silmenin altı, 3a-2 sil, 3b silinenler, 3c değiştir | NK-2, 5-4b; geri alma 5-5 |
 | **NK-4 Oranı kaynağa yaz** (karar 0030; yazıldı) | Aşağıda; üç parça: 4a yazınca dolar, 4b say ve uygula, 4c şerit | NK-1, 6-1c-1, 5-4b, 5-5; NK-3'ü beklemez |
 
 - **En erken: 6-1c-1 biter bitmez.** 6-3'ün hücreye yazması, kuyruğu, kaynakçı araması ve çakışma ekranı **beklenmez**: kuralın bütün alanları seçim, sayı ve nottur, bağ yoktur. Kayıt 5-4a'nın açma rotasıyla yazılır.
@@ -115,7 +115,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 ## NK-3: kuralı silmek, pencereden değiştirmek, geri almak
 
-Durum: **tasarım** (25 Aralık 2026). Kod yazılmadı; önce tarafsız denetim ve proje sahibinin üç cevabı (`docs/acik-kararlar.md`). Taslak resimler: `ekran-nk3/` (depo dışında).
+Durum: **tasarım** (25 Aralık 2026). Tarafsız denetimden geçti, bulguları işlendi. Kod yazılmadı; proje sahibinin üç cevabı bekleniyor (`docs/acik-kararlar.md`). Taslak resimler: `ekran-nk3/` (depo dışında).
 
 **Bugün var olan:** silme (rota 9), geri getirme (rota 10), işlemi geri alma (rota 13), çöp kutusunun listesi (rota 1, `deleted: true`), satırın `can.delete` hakkı, "Uygula" şeridi (karar 0030), geçmiş paneli, "Geri al". **Olmayan:** ekrandan silmenin yolu, satır menüsü, dolu açılan pencere. Tabloda sağ tık bugün hücreyi seçer ve tarayıcının menüsünü açar.
 
@@ -129,11 +129,14 @@ Bölüm geneldir: silme ve menü bütün kayıt tablolarına gelir, motorda ve w
 | Klavye | Etkin hücrede Shift+F10 ya da menü tuşu |
 | Düğme | Durum satırında "Geçmiş"in yanında "Satır işlemleri"; telefonda tek yol budur |
 
-- **Maddeler:** "Değiştir", "Geçmiş", ayrı duran "Sil". Yetkisi olmayanda madde hiç çizilmez, gri durmaz. "Değiştir" kişinin ekleme penceresi (`view.form`) varsa ve bu satırda pencerenin en az bir alanını yazabiliyorsa (`can.writable`) çıkar; "Sil" `can.delete` ise. Weld log'un ekleme penceresi yoktur: orada "Geçmiş" ve "Sil" görünür.
+- **Maddeler:** "Değiştir", "Geçmiş", ayrı duran "Sil". Yetkisi olmayanda madde hiç çizilmez, gri durmaz. "Değiştir" kişinin ekleme penceresi (`view.form`) varsa ve bu satırda pencerenin en az bir alanını yazabiliyorsa (`can.writable`) çıkar; "Sil" `can.delete` ve görünümün `bin` işareti (§7) varsa. Arşivdeki projede ikisi de yoktur: `can.delete` projenin durumuna bakmaz. Weld log'un ekleme penceresi yoktur: orada "Geçmiş" ve "Sil" görünür.
 - Menünün başında satırın numarası yazar: yanlış satırda açılan menü orada fark edilir.
 - **Açılmadığı yer:** kaydolmamış satır ("Satırdan vazgeç" onundur), silinmiş ya da gelmemiş (gri) satır, başlık, açık kutunun içi. Son ikisinde tarayıcının menüsü kalır.
 - **Yazış bölünmez** (karar 0024 §1). Menü odağı alır; açıkken basılan harf hiçbir hücreye gitmez. Esc ve dışarı basış odağı aynı hücreye `lead` ile döndürür. Başka satıra basmak o hücreyi seçer.
+- Shift+F10 ile telefonda uzun basma da tarayıcının `contextmenu` olayını doğurabilir: olay yalnız fareden ve klavyeden kabul edilir, menü bir kez açılır.
 - **Yalnız açıldığı kayda çalışır:** satır yeriyle değil kayıt kimliğiyle tutulur. Liste arkada yenilenirse menü durur, kayıt gitmişse kapanır.
+
+**Düğme kuralı** (bu bölümdeki bütün pencereler). Bir düğmenin anlamı ya da metni değişince, ya da düğme yeni gelince, 0,8 saniye basış almaz ve her basış süreyi uzatır (şeritteki `HOLD_MS`). Çift basışın ikincisi eski düğmeyi kastediyordur: tutulmasa "bu arada değişti" uyarısı okunmadan geçilir, kayıt silinir ya da başkasının yazdığı ezilirdi. Uyarı gelince odak uyarıya geçer; basılı tutulan Enter bir basıştır.
 
 ### 2. Silme
 
@@ -146,8 +149,10 @@ Bölüm geneldir: silme ve menü bütün kayıt tablolarına gelir, motorda ve w
 > **120 kaydın** değeri bu satırdan geliyor (Weld). Silince o değerler kendiliğinden değişmez; tablonun üstündeki "Uygula" onları kalan kurallara göre yeniler.
 > Yanlışlıkla silerseniz "Geri al" ile geri gelir.
 
-- **Cümle** formun `reads_as` cümlesidir; kurulamıyorsa satır yoktur.
-- **Sayı yalnız kuralları uygulayabilene** söylenir (karar 0030 §5). Ötekine, sayı henüz gelmemişken ve 10.000 aşılmışken: "Bu satırdan değer almış kayıtlar olabilir." Sayı 0 ise bu paragraf hiç yazılmaz. Soru sayıyı beklemez, sayı düğmeyi kilitlemez.
+- **Cümle** formun `reads_as` cümlesidir ve bütün yolları okunmuş kayıttan kurulur: okunmamış bir ölçüt kuralı olduğundan geniş gösterirdi. Kurulamıyorsa satır yoktur.
+- **Sayı yalnız kuralları uygulayabilene** söylenir (karar 0030 §5). Ötekine ve sayı bilinmiyorken: "Bu satırdan değer almış kayıtlar olabilir. Silince o değerler kendiliğinden değişmez."
+- **Sayı ne zaman bilinir:** yalnız son kural yazmasından, uygulamadan ve geri almadan **sonra** bitmiş bir taramadan. Şerit, uygulama bitince yeniden saymaz (`counted: NONE`); eldeki eski sayı kullanılsaydı yeni uygulanmış kural için "0" denirdi. Sayılırken ve 10.000 aşılınca da bilinmiyordur. Paragraf ancak bilinen 0'da yazılmaz.
+- Soru sayıyı beklemez ve açıldığı andaki sözüyle kalır: sonradan uzasaydı düğme parmağın altından kayardı.
 - **Kural tablosu olmayan türde** sayı paragrafının yerinde "Kayıt bütün bilgileriyle silinir. Yalnız bir hücresi yanlışsa silmeyin: hücreye gidip üstüne yazın." yazar.
 
 **Duran oranlar.** Karar 0030 geçerlidir, yeniden açılmaz: silmek hiçbir kaynağı değiştirmez. Kaynakta eski oran ve artık olmayan kuralın numarası (NDT-003) durur, şerit farkı sayar ve "Uygula" deyince:
@@ -162,12 +167,13 @@ Kural silinmişken ölçütü değişen kaynak da aynı hesaptan geçer. Silinen
 
 **İstek kuyruktan geçmez, soru penceresinden gider** (rota 9). "Bağlı kayıt var" ve "bu arada değişti" cevapları soruyu soran pencerede okunmalıdır; pencere açıkken tabloya yazılamadığı için sıraya girecek bir şey de yoktur.
 
-- **Önce satırın kendi yazıları biter.** Kuyrukta bekleyen varsa düğme onu bekler ("Son yazdığınız kaydediliyor"). Kaydedilmemiş ya da soru bekleyen değer varsa silinmez: "Bu satırda kaydedilmemiş değer var. Önce onu listeden sonuçlandırın."
-- **Başkası değiştirmişse** (409 `version_conflict`) silinmez: "NDT-003 siz bakarken değişti." ve satırın yeni cümlesi yazar; silmek için yeniden basılır.
+- **Önce satırın kendi yazıları biter.** Kuyrukta bu satırın bekleyen yazması ya da geri alması varken "Kaydı sil" kapalıdır ("Son yazdığınız kaydediliyor") ve **basış hatırlanmaz**: yoksa bağlantı saatler sonra gelince silerdi. Bitince cümle ve sürüm kuyruğun bildiği satırdan yenilenir. Kaydedilmemiş ya da soru bekleyen değer varsa silinmez: "Bu satırda kaydedilmemiş değer var. Önce onu listeden sonuçlandırın."
+- **Başkası değiştirmişse** (409 `version_conflict`) silinmez: "NDT-003 siz bakarken değişti." ve satırın yeni cümlesi yazar; silmek için yeniden basılır (düğme kuralı). Cümlesi olmayan türde değişen sütunlar yazılır: "Weld date: boş → 12.12.2026" (en çok beş, kalanı sayılır). Görünen hiçbir sütun değişmemişse "Bu tabloda görünmeyen bir bilgi değişti." İstek bunun için cümlenin ve tablonun `columns` listesini taşır.
 - **Zaten silinmişse** (409 `record_deleted`, 404) pencere kapanır: "NDT-003 zaten silinmiş ya da size artık açık değil." Satır soluklaşır.
 - **Cevap gelmezse** aynı `requestId` ile yeniden sorulur. Yine gelmezse "Silinip silinmediği bilinmiyor" yazar. Öyle kapatılırsa kuyruğa belirsiz bir adım bildirilir (karar 0029 §3): Ctrl+Z daha eskisine geçmez.
+- **Öteki retler** (kuyruk bunları kendisi karşılardı; değiştirme ve geri getirme istekleri için de geçerlidir): `person_changed` ve kapanmış oturum tablonun bugünkü oturum yoluna gider (`onOtherPerson`, `onSignInAgain`). 503 aynı `requestId` ile birkaç kez kendiliğinden yinelenir. 403, `project_archived` ve kalanlarda pencere "Silinmedi." der ve nedenini yazar.
 
-**Sonra** (resim 3). Satır soluk durur, "Silindi" yazar, liste yenilenince kalkar. Durum satırı "NDT-003 silindi." der, yanında "Geri al" durur. Şerit kendiliğinden yeniden sayar.
+**Sonra** (resim 3). Satır soluk durur, "Silindi" yazar, liste yenilenince kalkar. Durum satırı "NDT-003 silindi." der, yanında "Geri al" durur. Şerit kendiliğinden yeniden sayar. Etkin hücre silinen satırda kalır, komşuya geçmez; yazı tuşu bir şey yazmaz ve "Bu kayıt silindi." denir.
 
 ### 3. Silmeyi geri almak
 
@@ -176,7 +182,9 @@ Kural silinmişken ölçütü değişen kaynak da aynı hesaptan geçer. Silinen
 - Bağlı kaydı olan tür için geri gelirken eksik kalan bağ bugünkü cümleyle söylenir (karar 0029 §4).
 - **Sayfa yenilenince "Geri al" gider.** Karar 0029 §6 çöp kutusunu ertelerken ekrandan silmenin tek yolu kişinin kendi açtığı satırdı; artık değil. Önerilen: küçük bir **"Silinenler"** penceresi (NK-3b, soru 1).
 
-**Silinenler** (`FullPanel`; araç çubuğunda "Sütunlar"ın yanında, yalnız türde silme yetkisi olana): en son silinen üstte; numara, varsa cümle, kim ve ne zaman sildi, "Geri getir" (rota 10). `key_taken` ve `target_deleted` bugünkü cümleleriyle satırında söylenir. Süzgeç ve toplu geri getirme yoktur. Kalıcı silme yoktur.
+**Silinenler** (`FullPanel`; araç çubuğunda "Sütunlar"ın yanında, yalnız türde silme yetkisi olana): en son silinen üstte; numara, varsa cümle, kim ve ne zaman sildi, "Geri getir" (rota 10). Sıra ve kişi, silmenin de yazdığı `updated_at` ile `updated_by` alanlarındandır. İstek tablonun kimliğini (`view`) taşımaz: bağdan geçen tablo süzgeci, bağları bitmiş kaydı gizlerdi. `key_taken` ve `target_deleted` bugünkü cümleleriyle satırında söylenir. Süzgeç ve toplu geri getirme yoktur. Kalıcı silme yoktur.
+
+**Geri getirmek de bir adımdır.** Kuyruğa bildirilir; yoksa Ctrl+Z onu atlayıp daha eski bir hücreyi değiştirirdi (karar 0029'un değişmez kuralı). Geri almak kaydı yeniden sildiği için **sorar**. Şerit ve liste, silmedeki gibi haber alır.
 
 ### 4. Pencereden değiştirme
 
@@ -186,15 +194,19 @@ Ekleme penceresi (`RecordFormDialog`) dolu açılır (resim 2). Ayrı bir form y
 - Başlık numarayı söyler. "Kaydet ve yenisini ekle" yoktur. Cümlenin altında eskisi durur: "Önce: BW kaynaklarında, 6 inç ve üstünde: VT %100, RT %20".
 - "Ortak kayıtlar olabilir" sözü satırın kendisini saymaz.
 - Bu satırda yazılamayan alan kutusuz, okunur yazıyla durur; kişinin görmediği alan bugünkü gibi hiç yoktur.
+- **Pencerede yeri olmayan alan.** Pencerenin tanımı yalnız yeni kayıtta yazılabilen alanları taşır; görünen ama yeni kayıtta yazılamayan alan ve kullanımdan kalkmış yöntem orada yoktur. Böyle bir alan bu kayıtta doluysa "Bu kayıtta bu pencerede görünmeyen bilgi de var; değişmez." yazar. Hangilerinin olduğunu sunucu söyler (§7).
+- **Alan denetimi yalnız değişen alana** uygulanır: tanım sonradan daralmışsa dokunulmamış eski değer kaydı kilitlemez. Bütünün denetimi (ters aralık, oransız kural) kalır.
 - Kullanımdan kalkmış seçenek seçiliyse öyle kalır; kişi kaldırabilir, geri koyamaz.
 - **Yalnız değişen alanlar gider** (rota 8), boşaltılan `null` olarak. Hiçbir şey değişmediyse istek gitmez. Tek işlemdir, tek Ctrl+Z hepsini döndürür: "Geri alındı. NDT-003, 3 değer."
-- Menüdeki "önce satırın kendi yazıları biter" kuralı burada da geçerlidir. Kaydolunca pencere kuyruğa yeni satırı ve adımı bildirir.
+- Silmedeki "önce satırın kendi yazıları biter" kuralı ve öteki retler burada da geçerlidir. Kaydolunca pencere kuyruğa yeni satırı ve adımı bildirir.
+- **Kayıt bu arada silinmişse** (409 `record_deleted`, 404) yazılanlar ekranda kalır, "Kaydet" kapanır: "Bu kayıt silinmiş ya da size artık açık değil."
+- **Cevap kaybolduysa** önce aynı istek aynı `requestId` ile yinelenir; sonucu öğrenilmeden yeni değer gönderilmez. Yoksa kişinin kendi yazdığı ona "başkası değiştirdi" diye gösterilirdi. Öğrenilmeden kapatılırsa silmedeki gibi belirsiz adım bildirilir.
 
 **Araya başkası girerse** (409 `version_conflict`, cevapta bugünkü kayıt) hiçbir şey kaydedilmez ve pencere kapanmaz. "Siz yazarken bu kayıt değişti. Kontrol edip yeniden kaydedin."
 
 - Kişinin dokunmadığı alana yeni değer gelir ve işaretlenir ("değişti, önce 6 idi").
 - Kişinin değiştirdiği alanda onun yazdığı kalır, altında "Şimdi kayıtta: 4" yazar.
-- Cümle yeni haliyle okunur; ikinci "Kaydet" bilerek basılmış olur.
+- Cümle yeni haliyle okunur; ikinci "Kaydet" ancak düğme kuralının süresinden sonra alınır, bilerek basılmış olur.
 - **Kendiliğinden birleştirilmez:** biri çapı, öteki oranı değiştirince çıkan kuralı ikisi de görmemiş olurdu.
 
 **Hücreden yazmak kalır.** Farkları:
@@ -215,7 +227,7 @@ Ekleme penceresi (`RecordFormDialog`) dolu açılır (resim 2). Ayrı bir form y
 
 | Silinen | Onu tutan |
 | --- | --- |
-| Isometric | Spool, weld, punch, çizimden okunan taslak |
+| Isometric | Spool, weld, punch, NCR, çizimden okunan taslak |
 | Spool | Weld |
 | Weld | NDT request, NDT report, penalty, tamiri olan kaynak, çizimden okunan taslak |
 | NDT rule | Hiçbiri: kaynaktaki kural numarası bağ değil metindir |
@@ -226,7 +238,7 @@ Aynı pencerede söylenir, "Kaydı sil" kalkar:
 > Ona bağlı kayıtlar var. Spool: SP-01, SP-02. Weld: W01, W02, W03 ve başkaları.
 > Önce onları silin ya da başka kayda bağlayın.
 
-- Tür başına en çok beş numara, kalanı "ve başkaları" (sunucu 20 kayıt verir, toplamı söylemez).
+- Tür başına en çok beş numara, kalanı "ve başkaları" (sunucu 20 kayıt verir, toplamı söylemez). Tam 20 kayıt geldiyse sona "Başka kayıtlar da olabilir." yazılır: sunucu tür sırasıyla keser, sonraki tür hiç görünmeyebilir.
 - Kişinin görmediği bağlayan varsa "Görmediğiniz bir kayıt da ona bağlı." Kaydın ne olduğu söylenmez.
 - **Önceden sorulmaz.** Maddeyi gri göstermek her satır için bağ aramak olurdu; cevap zaten basınca gelir.
 - "Hepsini birlikte sil" yoktur: bir izometriyle onlarca kaynağı silmek bu menünün işi değildir.
@@ -243,11 +255,12 @@ Göç, yeni tablo, yeni rota ve paket sürümü yoktur.
 
 | # | Eksik | Neden | Parça |
 | --- | --- | --- | --- |
-| 1 | Rota 17'nin cevabında tür başına `used: [{ id, records }]`: canlı kural satırının kimliği ve değerini ondan almış kayıt sayısı (0 olan yazılmaz). Bir kayıt, kaç değeri gelmiş olursa olsun, kural başına bir kez sayılır | Tarama her kaydın numaralarını zaten okur: ikinci bir sorgu ve bekleme olmaz, soru açılınca sayı eldedir. Hak rota 17'ninkidir. 10.000'i aşan taramada (`tooMany`) yoktur | 3a |
-| 2 | `record_linked` ayrıntısında bağlayan türün adı (`label`) | Ekran kimlik gösteremez, başka türün adını bilmez. Yalnız kişinin gördüğü bağlayanların türü söylenir | 3a |
-| 3 | Görünümün cevabında `bin: true` (türde silme yetkisi ve etkin proje; `ANSWER_FORM` artar). Çöpteki satırda `deletedAt`, `deletedBy` (`NameablePerson` kuralıyla) ve silinme sırası | "Silinenler" | 3b |
+| 1 | Rota 17'nin cevabında tür başına `used: [{ id, records }]`: canlı kural satırının kimliği ve değerini ondan almış kayıt sayısı (0 olan yazılmaz). Bir kayıt, kaç değeri gelmiş olursa olsun, kural başına bir kez sayılır. Yalnız kullanımda olan yöntemler sayılır ("Uygula" ötekilere dokunmaz); numara, eşin numara alanından eşlenir | Tarama her kaydın numaralarını zaten okur: ikinci bir sorgu ve bekleme olmaz, soru açılınca sayı eldedir. Hak rota 17'ninkidir. 10.000'i aşan taramada (`tooMany`) yoktur | 3a-1 |
+| 2 | `record_linked` ayrıntısında bağlayan türün adı (`label`) | Ekran kimlik gösteremez, başka türün adını bilmez. Yalnız kişinin gördüğü bağlayanların türü söylenir | 3a-1 |
+| 3 | Görünümün cevabında `bin: true`: türde silme yetkisi ve etkin proje (`ANSWER_FORM` artar) | "Sil" ve "Silinenler" | 3a-1 |
+| 4 | Görünümün `form` cevabında `elsewhere`: formun, kişinin gördüğü ama pencerede yeri olmayan alanları (`path`, `item`). Görmediği alan burada da yoktur (`form-hidden.test.ts`) | "Görünmeyen bilgi de var" sözü | 3c |
 
-Değiştirme penceresi sunucudan yeni bir şey istemez: rota 3 ve 8 yeter; çakışmada `columns` pencerenin alanlarını taşır.
+"Silinenler" sunucudan başka bir şey istemez: rota 1 bugün `updated_at` ile sıralar. Dizin gerekmez; denetçi 103.000 kaynak ve 3.000 silinmişte son 50'yi 35 ile 48 ms ölçtü. Değiştirme penceresinde rota 3 ve 8 yeter; çakışmada `columns` pencerenin alanlarını taşır.
 
 ### 8. Seçenekler
 
@@ -264,40 +277,49 @@ Değiştirme penceresi sunucudan yeni bir şey istemez: rota 3 ve 8 yeter; çak�
 
 | Parça | İçerik | Satır (kod + test) | Beklediği |
 | --- | --- | --- | --- |
-| **NK-3a** Sil | Menü (§1), silme (§2), geri alma adımı (§3), bağlı kayıt (§5), sunucu 1 ve 2 | 650 + 1.050 | Yok |
-| **NK-3b** Silinenler | Pencere, sunucu 3 | 300 + 400 | 3a; soru 1 |
-| **NK-3c** Değiştir | Dolu pencere, çakışma, adımı (§4) | 400 + 650 | 3a |
+| **NK-3a-1** Silmenin altı | Sunucu 1 ile 3; kuyrukta silme ve geri getirme adımları, geri alması, rastgele testler. Ekranda bir şey görünmez | 500 + 900 | Yok |
+| **NK-3a-2** Sil | Menü (§1), düğme kuralı, soru ve retleri (§2), bağlı kayıt (§5), telefon, tarayıcı testi | 650 + 1.050 | 3a-1 |
+| **NK-3b** Silinenler | Pencere, geri getirme (§3) | 400 + 600 | 3a-2; soru 1 |
+| **NK-3c** Değiştir | Dolu pencere, çakışma, adımı (§4), sunucu 4 | 650 + 1.250 | 3a-2 |
 
-NK-3b, 3c'den önce gelir: kuralı hücreden değiştirmek bugün mümkündür, silineni sonradan geri getirmek değildir. 3a veri sildiği için kodlandıktan sonra ayrıca denetlenir. Menünün ve pencerelerin kodu tabloyla birlikte ayrı parça yüklenir, ilk açılışa eklenmez.
+Toplam 6.000 satır. İlk tahmin düşüktü: 6-4a-2 ve NK-4c yaklaşık 2.100'er, 6-4b 3.300 satır tuttu.
+
+**3a ile 3b birlikte yayımlanır:** 3a-2 ana dala 3b hazır olunca girer. Tek başına çıksaydı weld log'da silme açılır, ertesi gün geri getirmenin yolu olmazdı. Soru 1'e "b" denirse 3b düşer ve 3a-2 tek başına çıkar.
+
+3b, 3c'den önce gelir: kuralı hücreden değiştirmek bugün mümkündür, silineni sonradan geri getirmek değildir. 3a veri sildiği için kodlandıktan sonra ayrıca denetlenir. Menünün ve pencerelerin kodu tabloyla birlikte ayrı parça yüklenir, ilk açılışa eklenmez.
 
 **Yer.** `apps/web/src/grid/row-menu/` (menü, tür bilmez), `apps/web/src/modules/use-row-acts.tsx` (hangi madde, hangi pencere), `apps/web/src/grid/write/` (adım; `store.removed`, `store.changed`), `apps/web/src/form/` (dolu açılış ve çakışma).
 
 ### 10. Kabul ölçütleri
 
+"3a" yazan ölçüt 3a-1 ile 3a-2 birlikte bitince sağlanır.
+
 | No | Ölçüt | Parça |
 | --- | --- | --- |
-| K1 | Sağ tık, Shift+F10 ve düğme aynı menüyü aynı kayda açar; silme yetkisi olmayan rolde "Sil", penceresi olmayan tabloda "Değiştir" yoktur | 3a |
-| K2 | Hiçbir yol (menü, yineleme, basılı tuş, çift basış) sormadan ya da iki kez silmez; Esc ve "Vazgeç" hiçbir şey değiştirmez | 3a |
-| K3 | Sorudaki sayı, o kuraldan değer almış kaynakların elle sayılan adedidir. Uygulama hakkı olmayana ne sayı ne "sayılıyor" söylenir | 3a |
+| K1 | Sağ tık, Shift+F10 ve düğme aynı menüyü aynı kayda, bir kez açar; silme yetkisi olmayan rolde "Sil", penceresi olmayan tabloda "Değiştir", arşivdeki projede ikisi de yoktur | 3a-2 |
+| K2 | Hiçbir yol (menü, yineleme, basılı tuş, çift basış) sormadan ya da iki kez silmez; Esc ve "Vazgeç" hiçbir şey değiştirmez. Uyarı geldikten sonraki 0,8 saniyede gelen basış silmez, kaydetmez ve süreyi uzatır | 3a |
+| K3 | Sorudaki sayı, o kuraldan değer almış kaynakların elle sayılan adedidir. Kural ekle, "Uygula", hemen sil dizisinde "0" denmez, genel cümle yazar. Uygulama hakkı olmayana sayı söylenmez | 3a |
 | K4 | Kural silinince hiçbir kaynak değişmez; şerit sayar; "Uygula" kalan kuralın oranını yazar, kuralı kalmayanda boşaltır, VT'yi %100 yapar, elle yazılana dokunmaz | 3a |
-| K5 | "Geri al" kuralı aynı numarayla getirir; uygulama yapılmamışsa şerit kaybolur; yapılmışsa iki yol da (önce uygulamayı sonra silmeyi geri almak; silmeyi geri alıp yeniden "Uygula" demek) kaynakları ilk oranlarına ve NDT-003'e döndürür | 3a |
-| K6 | Bağlı kaydı olan izometri, spool ve kaynak silinmez; görülen bağlayanlar tür adı ve numarasıyla, görülmeyen yalnız "var" diye söylenir | 3a |
-| K7 | Satırda bekleyen yazı varken silme onu bekler, kaydedilmemiş değer varken silinmez; hiçbir yazılan değer sessizce kaybolmaz | 3a |
-| K8 | Kural okuduktan sonra değişmişse ilk basış silmez, yeni halini gösterir | 3a |
-| K9 | Menü açıkken ve kapanınca basılan harf, seçili olandan başka hücreye gitmez | 3a |
-| K10 | Başka oturumda silinen kayıt "Silinenler"de görünür ve geri gelir; silme yetkisi olmayana düğme çıkmaz, istek 403 alır | 3b |
-| K11 | Pencere kaydın bütün görünen değerleriyle açılır (gizlenmiş sütun, not, katlı bölüm dahil); yalnız değişen alanlar gider, boşaltılan alan boşalır | 3c |
+| K5 | "Geri al" kuralı aynı numarayla getirir; uygulama yapılmamışsa şerit kaybolur; yapılmışsa iki yol da (önce uygulamayı sonra silmeyi geri almak; silmeyi geri alıp yeniden "Uygula" demek) kaynakları ilk oranlarına ve NDT-003'e döndürür (silmeden önce şeridi boş olan projede) | 3a |
+| K6 | Bağlı kaydı olan izometri, spool ve kaynak silinmez; görülen bağlayanlar tür adı ve numarasıyla, görülmeyen yalnız "var" diye söylenir. Test, hangi türün neyi tuttuğunu paketten okur | 3a-2 |
+| K7 | Satırda bekleyen yazı ya da geri alma varken basış silmez ve sonradan da işlemez; kaydedilmemiş değer varken silinmez; hiçbir yazılan değer sessizce kaybolmaz | 3a |
+| K8 | Kayıt okunduktan sonra değişmişse ilk basış silmez, ne değiştiğini gösterir: kuralda yeni cümle, cümlesi olmayan türde değişen sütunlar | 3a-2 |
+| K9 | Menü açıkken ve kapanınca basılan harf, seçili olandan başka hücreye gitmez | 3a-2 |
+| K10 | Başka oturumda silinen kayıt "Silinenler"de görünür ve geri gelir; silme yetkisi olmayana düğme çıkmaz, istek 403 alır. Geri getirmenin ardından Ctrl+Z daha eski hücreye dokunmaz, kaydı yeniden silmeyi sorar; kural geri gelince şerit yeniden sayar | 3b |
+| K11 | Pencere, kendi alanlarının bütün değerleriyle açılır (gizlenmiş sütun, not, katlı bölüm dahil); pencerede yeri olmayan dolu alan varsa söylenir ve değişmez; yalnız değişen alanlar gider, boşaltılan alan boşalır | 3c |
 | K12 | Araya giren değişiklikte ilk "Kaydet" yazmaz; iki değer de görünür; ikinci "Kaydet" görüleni yazar | 3c |
 | K13 | Pencereden üç alan değiştirmek tek Ctrl+Z ile döner; geçmişte tek işlemdir | 3c |
-| K14 | 390, 768, 1024 ve 1440 pikselde taşma yoktur; web ve motor kodunda tür adı geçmez (`rule-one.test.ts`) | Hepsi |
+| K14 | Pencere açıkken kayıt silinmişse yazılanlar durur, "Kaydet" kapanır. Cevabı kaybolan kayıttan sonra değer değiştirilip basılınca kişiye kendi yazdığı "başkası değiştirdi" diye gösterilmez | 3c |
+| K15 | Silme, geri getirme ve değiştirmede başka kişiyle açılmış oturum oturum yoluna gider, 503 kendiliğinden yinelenir, 403 ve arşiv nedeniyle söylenir; hiçbirinde "silindi" ya da "kaydedildi" denmez | Hepsi |
+| K16 | 390, 768, 1024 ve 1440 pikselde taşma yoktur; web ve motor kodunda tür adı geçmez (`rule-one.test.ts`) | Hepsi |
 
 **Süre** (karar 0009): menü ve soru 0,2 sn; silmenin sonucu 0,5 sn; pencerenin dolması 0,5 sn. `used` rota 17'yi 100.000 kaynakta en çok yüzde 5 yavaşlatır (`bench/records/run.ts`).
 
 ### 11. Bozma testleri
 
-Her biri en az bir testi düşürmelidir: soru atlanır; yineleme sormadan siler; menü yerle bağlanır (liste yenilenince yanlış satır silinir); `can.delete` sorulmaz; sürüm eskisiyle gider; `version_conflict` kendiliğinden yeniden dener; `used` silinmiş kuralı da sayar; bir kayıt iki yöntemden iki kez sayılır; sayı hakkı olmayana gider; `hasHidden` yutulur; bağlayan türün adı kişinin görmediği tür için de söylenir; silme adımı kuyruğa bildirilmez (Ctrl+Z eskisini alır); menü kapanınca odak başka hücreye gider; pencere tabloda görünen satırla dolar (not silinir); boşaltılan alan gönderilmez; değişmeyen alan da gönderilir; çakışmada kişinin yazdığı kaybolur.
+Her biri en az bir testi düşürmelidir: soru atlanır; yineleme sormadan siler; uyarıdan sonra düğme hemen açılır; tutma süresini basış uzatmaz; bekleyen yazma varken basış hatırlanır; uygulamadan sonra eski sayı kullanılır; `bin` arşivde de gelir; menü yerle bağlanır (liste yenilenince yanlış satır silinir); `can.delete` sorulmaz; sürüm eskisiyle gider; `version_conflict` kendiliğinden yeniden dener; `used` silinmiş kuralı ya da kullanımdan kalkmış yöntemi de sayar; bir kayıt iki yöntemden iki kez sayılır; sayı hakkı olmayana gider; `hasHidden` yutulur; bağlayan türün adı kişinin görmediği tür için de söylenir; silme ya da geri getirme adımı kuyruğa bildirilmez (Ctrl+Z eskisini alır); geri getirmeyi geri almak sormadan siler; geri getirince şerit haber almaz; cümlesi olmayan türde değişen sütun yazılmaz; `person_changed` "silinmedi" diye geçilir; 503 yeni `requestId` ile yinelenir; bağlayan 20 kayıtta susulur; menü kapanınca odak başka hücreye gider; pencere tabloda görünen satırla dolar (not silinir); boşaltılan alan gönderilmez; değişmeyen alan da gönderilir; çakışmada kişinin yazdığı kaybolur; pencerede yeri olmayan dolu alan söylenmez; `elsewhere` gizli alanı da sayar; silinmiş kayıtta "Kaydet" açık kalır; sonucu bilinmeyen istekten sonra yeni değer yeni istekle gider.
 
-`writing-random.test.tsx` menüyü açma ve kapama adımını, `undo-random.test.ts` silme adımını, `fills-by-hand.ts` kural silinmiş dünyayı ve `used` sayısını alır.
+`writing-random.test.tsx` menüyü açma ve kapama adımını, `undo-random.test.ts` silme ve geri getirme adımlarını, `fills-by-hand.ts` kural silinmiş dünyayı ve `used` sayısını alır.
 
 ### 12. Ne ters gidebilir
 
@@ -305,7 +327,7 @@ Her biri en az bir testi düşürmelidir: soru atlanır; yineleme sormadan siler
 - **Kişi silince oranların da gittiğini sanır.** Soru gitmediğini söyler, şerit sayıyı gösterir. Şeride basılmazsa kaynaklarda silinmiş kuralın numarası durur; bilinen sınırdır ve şerit durdukça görünür.
 - **Son kural silinir, "Uygula" bütün oranları boşaltır.** İstenen budur: şerit kaç kayıt olduğunu söyler ve tek adımda geri alınır.
 - **Silme sürerken başkası "Uygula" der.** Uygulama kuralları kilitten sonra yeniden sorar, 409 `rules_changed` alır (karar 0030).
-- **Sorudaki sayı biraz eskidir:** son taramanındır. Karar vermeye yeter, hiçbir işlem ona dayanmaz.
+- **Sorudaki sayı biraz eskidir:** taramadan sonra başkasının yazdığını bilmez. Karar vermeye yeter, hiçbir işlem ona dayanmaz.
 - **Sağ tıkta tarayıcının "Kopyala"sı gider.** Tablonun hücrelerinde Ctrl+C kalır; açık kutuda tarayıcının menüsü durur.
 - **Muayenesi onaylanmış kaynak.** Adımlar Faz 2'dedir. O gün onaylı adımı olan kaydın silinip silinemeyeceği yeniden sorulur.
 
@@ -316,7 +338,7 @@ Her biri en az bir testi düşürmelidir: soru atlanır; yineleme sormadan siler
 3. Bir kuralı "Değiştir" ile açın, çapı değiştirin, cümleyi okuyup kaydedin.
 4. Isometrics'te kaynağı olan bir izometriyi silmeyi deneyin: neden silinemediğini söylemeli.
 
-**Onaylanınca güncellenecekler:** karar 0029 §5 (sağ tık menüsü artık burada) ve §6 (silmenin tek yolu cümlesi, çöp kutusu), karar 0030 "Parçalar", `docs/bekleme-listesi.md` (çöp kutusu satırı), `docs/05`, `CLAUDE.md`, 0019 §1 (rota 1 ve 17'nin ekleri).
+**Onaylanınca güncellenecekler:** karar 0029 §5 (sağ tık menüsü artık burada) ve §6 (silmenin tek yolu cümlesi, çöp kutusu), karar 0030 "Parçalar", `docs/bekleme-listesi.md` (çöp kutusu satırı), `docs/05`, `CLAUDE.md`, 0019 §1 (rota 9 ve 17'nin ekleri).
 
 ## Kural yazılınca "NDT oranı" sütunu dolar mı
 
