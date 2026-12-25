@@ -154,6 +154,9 @@ const textsOf = (one: Pending): readonly AskedText[] =>
     .filter((part) => !isNamed(part))
     .map(({ text }) => ({ id: one.id, text, with: groundsOf(one) }))
 
+const isSameText = (some: readonly AskedText[], others: readonly AskedText[]): boolean =>
+  some.length === others.length && some.every(({ text }, at) => text === others[at]?.text)
+
 export type Said = { readonly id: string } | { readonly code: RefusalCode }
 
 const change = (queue: Queue, one: Pending, look: Lookup): Queue =>
@@ -178,6 +181,7 @@ export function named(queue: Queue, { ones, texts }: LookupQuestion, said: reado
     const cell = one === undefined ? null : cellOf(one)
     if (one === undefined || cell === null || holdersOf(all, one).length > 0) return all
     if (!isSameBeside(groundsOf(one), groundsOf(asked))) return all
+    if (!isSameText(textsOf(one), textsOf(asked))) return all
     const own = said.filter((_answer, at) => texts[at]?.id === one.id)
     const wrong = own.find((answer) => 'code' in answer)
     // Asked before the record was there: that it is not says nothing by now.

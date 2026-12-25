@@ -134,16 +134,20 @@ async function stayingFrom(
 
 const TOUCHED: readonly SkipCode[] = ['changed', 'linked']
 
-/** Why nobody but who may delete undoes it: said only of one record, and only what the person sees anyway. */
+/**
+ * Why nobody but who may delete undoes it: said only of one record, and only what the person sees anyway. What was
+ * opened in the same operation is in nobody's way: to name it would say that there is another one.
+ */
 async function refusedAs(
   tx: ScopedDb,
   writer: RecordWriter,
   touched: readonly (readonly [string, SkipCode])[],
+  own: ReadonlySet<string>,
 ): Promise<Undid> {
   const [[id, code] = [null, null], ...more] = touched
   if (id === null || code !== 'linked' || more.length > 0) return { outcome: 'forbidden' }
   const { records } = await readLinkedBy(tx, writer, id)
-  return { outcome: records.length > 0 ? 'record_linked' : 'forbidden' }
+  return { outcome: records.some((one) => !own.has(one.id)) ? 'record_linked' : 'forbidden' }
 }
 
 /** What the person is told of it: each reason once, and no field they do not see. */
@@ -207,7 +211,8 @@ async function undo(
     const why = planned.skipped.get(id)?.find(({ code }) => TOUCHED.includes(code))
     return why === undefined ? [] : [[id, why.code] as const]
   })
-  if (touched.length > 0) return refusedAs(tx, writer, touched)
+  if (touched.length > 0)
+    return refusedAs(tx, writer, touched, new Set(records.map(({ id }) => id)))
 
   const isGone = ({ id }: Undone): boolean => world.rows.get(id)?.deleted === true
   // of a record that stays as a whole the work stays as well

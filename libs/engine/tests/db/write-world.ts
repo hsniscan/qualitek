@@ -93,6 +93,11 @@ export const WRITE_DEFINITION: JsonObject = change(
   },
   // sees nothing of what points to a box
   { at: ['roles', 'box_starter'], set: role({ records: { box: ['read', 'create'] } }) },
+  // of what points to a box they see the parts, and not the tickets
+  {
+    at: ['roles', 'part_starter'],
+    set: role({ records: { box: ['read', 'create'], part: ['read', 'create'] } }),
+  },
   { at: ['roles', 'only_starter'], set: role({ records: { ...starts, box: ['read', 'create'] } }) },
   {
     at: ['roles', 'near_starter'],
