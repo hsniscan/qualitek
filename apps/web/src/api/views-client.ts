@@ -92,8 +92,6 @@ const createSchema = z.object({
   ),
   /** A rule fills it in: it is sent only when somebody has typed it into the row (decision 0030). */
   byRule: z.optional(z.array(z.string())),
-  /** What a new record needs and no column asks for. */
-  missing: z.array(columnSchema),
 })
 
 export const optionSchema = z.object({

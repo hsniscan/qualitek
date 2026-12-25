@@ -2,7 +2,7 @@
 // has closed fields. The lists are written by hand from the packages and from decision 0014 §6 and §7, never made by the
 // code: when the packages change, they are changed by hand with them.
 import { describe, expect, it } from 'vitest'
-import { compileAccess, effectiveAccess, viewDefinition } from '../src/index.ts'
+import { compileAccess, compileRecords, effectiveAccess, viewDefinition } from '../src/index.ts'
 import type { ViewDefinition } from '../src/index.ts'
 import { person, readRealDefinition } from './support.ts'
 
@@ -42,6 +42,9 @@ const OF_THE_NDT_COMPANY = [
   ...words('company area iso spool weld_no weld_type location size_inch thickness_mm'),
   ...words('piping_class side_1.material_grade side_2.material_grade'),
 ]
+
+/** Without the module of the qualifications, or without a right to read one. */
+const NO_QUALIFICATIONS = ['client_commissioning', 'ndt_contractor']
 
 const WELD_LOG: Readonly<Record<string, readonly string[] | null>> = {
   project_manager: WHOLE,
@@ -172,5 +175,44 @@ describe('the other tables with closed fields', () => {
     expect(pathsOf('welder_grid', 'third_party')).toEqual(
       words('welder_no name company status qualified_wps next_qualification_expiry'),
     )
+  })
+})
+
+describe('a table that does not list all a new record needs', () => {
+  const models = compileRecords(definition)
+  const ROLES = Object.keys(WELD_LOG)
+  /** Also in a project that is written in: `null` where the role has no such table. */
+  const listsOf = (view: string, role: string, isKept: boolean): readonly string[] | null =>
+    viewDefinition(
+      effectiveAccess(compiled, person([role])),
+      view,
+      isKept ? {} : { models },
+    )?.view.columns.map(({ path }) => path) ?? null
+  const LISTED = [
+    ...words('cert_no welder standard processes material_groups positions'),
+    ...words('thickness_min_mm thickness_max_mm dia_min_inch dia_max_inch expiry_date status'),
+  ]
+
+  it('has the date of a certificate after its number, for the two roles that open one', () => {
+    const opens = ['project_manager', 'welding_engineer']
+    for (const role of ROLES) {
+      const [open, kept] = [false, true].map((is) => listsOf('qualification_grid', role, is))
+      const more = opens.includes(role) ? LISTED.toSpliced(1, 0, 'cert_date') : LISTED
+      const isThere = !NO_QUALIFICATIONS.includes(role)
+      expect([role, open, kept]).toEqual([role, isThere ? more : null, isThere ? LISTED : null])
+    }
+  })
+
+  it('is no other one of the ready packages', () => {
+    const views = Object.entries(definition['views'] as Record<string, { readonly type?: unknown }>)
+    const grids = views.flatMap(([id, { type }]) => (type === 'grid' ? [id] : []))
+    const changed = grids.filter((view) =>
+      ROLES.some(
+        (role) =>
+          JSON.stringify(listsOf(view, role, false)) !== JSON.stringify(listsOf(view, role, true)),
+      ),
+    )
+    expect(grids.length).toBeGreaterThan(15)
+    expect(changed).toEqual(['qualification_grid'])
   })
 })

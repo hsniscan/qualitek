@@ -1,7 +1,7 @@
 /**
- * How a row is added under a table (decision 0024 §5, §7 S1 `create`): what it begins with, and what it still needs that
- * no column asks for. Only of what the person sees and may write in a new record: any other name is left out, and
- * nothing says that it is.
+ * How a row is added under a table (decision 0024 §5, §7 S1 `create`): what it begins with, and what it needs that the
+ * view does not list, which is a column of whoever adds one. Only of what the person sees and may write in a new
+ * record: any other name is left out, and nothing says that it is.
  */
 import type { JsonValue } from '@qualitek/definition'
 import { cellRights, isSeen, saysMore } from './cell-write.ts'
@@ -73,8 +73,8 @@ const ruledIn = (writer: Writer): ReadonlySet<string> =>
 
 export interface NewRow {
   readonly create: TableCreate
-  /** Of the fields that are no column those a new record cannot do without. */
-  readonly missing: readonly TableColumn[]
+  /** Of the fields the view does not list those a new record cannot do without. */
+  readonly needed: readonly TableColumn[]
 }
 
 /** `isShown`: of this person. Null: no row is added to the table by them. */
@@ -93,7 +93,7 @@ export function newRowOf(
     const found = fieldOf(writer, column)
     return found?.active === true && isNeeded(model, create, found.field)
   }
-  const missing = table.needed.filter((column) => isShown(column) && isWanted(column))
+  const needed = table.needed.filter((column) => isShown(column) && isWanted(column))
   const isFilled = (column: TableColumn): boolean => {
     const field = fieldOf(writer, column)?.field
     return isGiven(column) && field !== undefined && !saysMore(writer, field)
@@ -102,8 +102,8 @@ export function newRowOf(
   const wanted = columns.filter(isWanted)
   const filled = new Set(wanted.filter(isFilled).map(placeOf))
   if (given.size === 0 || wanted.some((column) => !filled.has(placeOf(column)))) return null
-  // a list of records is not asked for beside a row (İş 7)
-  if (missing.some((column) => !isFilled(column) || isList(writer, column))) return null
+  // a list of records is not asked for in a row (İş 7)
+  if (needed.some((column) => !isFilled(column) || isList(writer, column))) return null
   const ruled = ruledIn(writer)
   const byRule = columns
     .filter((column) => given.has(column.path) && ruled.has(placeOf(column)))
@@ -128,6 +128,6 @@ export function newRowOf(
       preset,
       ...(byRule.length === 0 ? {} : { byRule }),
     },
-    missing,
+    needed,
   }
 }

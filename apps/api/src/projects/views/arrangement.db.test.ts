@@ -157,6 +157,24 @@ describe('the arrangement of a table', () => {
     expect(seen.length).toBeLessThan(wide.length)
     expect(arrangement.hidden).toEqual(wide.slice(1).filter((path) => seen.includes(path)))
   })
+
+  it('keeps the column a new record needs, for as long as the person opens one', async () => {
+    const partyId = await newParty(place, 'main_contractor')
+    const roleKeys = ['welding_engineer']
+    const person = await newMember(app, harness().db, place, { roleKeys, partyId })
+    const [grid, own] = ['qualification_grid', { hidden: ['cert_date'], order: ['cert_date'] }]
+    expect(await save(person, own, grid)).toEqual(SAVED)
+    expect((await tableOf(person, grid)).arrangement).toEqual({ ...NONE, ...own })
+    await dataOf(
+      place.page.updateMember(place.projectId, {
+        ...{ memberId: await memberIdOf(place, person.user), roleKeys: ['qc_engineer'] },
+        ...{ partyId, expectActive: true },
+      }),
+    )
+    const { columns, arrangement } = await tableOf(person, grid)
+    expect(columns.map(({ path }) => path)).not.toContain('cert_date')
+    expect(arrangement).toEqual(NONE)
+  })
 })
 
 describe('is refused', () => {

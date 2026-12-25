@@ -98,7 +98,6 @@ describe('the weld log of the ready roles', () => {
       ...(role === 'qc_engineer'
         ? { byRule: ['vt_rate', ...each('mt_pt rt ut paut pmi ferrite pwht ht', 'group_rate')] }
         : {}),
-      missing: [],
     })
   })
 
@@ -190,14 +189,31 @@ describe('the days of the packages', () => {
 })
 
 describe('the other tables', () => {
-  it('ask beside the row for what no column holds, and only where one box can', () => {
-    const certificate = tableOf('qualification_grid', 'welding_engineer')?.create
-    expect(certificate?.missing.map(({ path, type }) => [path, type])).toEqual([
-      ['cert_date', 'date'],
+  const LABEL = 'Qualification (certificate)'
+  const QUALIFICATION = [
+    ...words('cert_no cert_date welder standard processes material_groups positions'),
+    ...words('thickness_min_mm thickness_max_mm dia_min_inch dia_max_inch expiry_date'),
+  ]
+
+  it.each(Object.keys(TYPED))('of the qualifications: what %s types into', (role) => {
+    const table = tableOf('qualification_grid', role)
+    // whoever types into it also opens a certificate, and its date is needed
+    const cells = ['project_manager', 'welding_engineer'].includes(role) ? QUALIFICATION : []
+    const typed = table?.columns.flatMap(({ path, write }) => (write === undefined ? [] : [path]))
+    expect(typed ?? []).toEqual(cells)
+    expect(table?.create).toEqual(
+      cells.length === 0
+        ? undefined
+        : { label: { tr: LABEL, en: LABEL }, ...{ carry: [], preset: [] } },
+    )
+  })
+
+  it('ask in a column for what a new record needs, and only where one cell can', () => {
+    const date = tableOf('qualification_grid', 'welding_engineer')?.columns[1]
+    expect([date?.path, date?.write]).toEqual([
+      'cert_date',
+      { field: 'cert_date', required: true, happened: true },
     ])
-    expect(certificate?.missing[0]?.write).toEqual({
-      ...{ field: 'cert_date', required: true, happened: true },
-    })
     // a request needs its welds, a report the result of each: both are said in the form of İş 7
     const both = ['project_manager', 'qc_engineer']
     for (const [view, roles] of [

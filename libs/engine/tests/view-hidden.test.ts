@@ -110,6 +110,21 @@ describe('a hidden field', () => {
     expect(names.filter((name) => text.includes(name))).toEqual([])
   })
 
+  it('that every new record needs, and the view does not list', () => {
+    const at = ['record_types', 'job', 'fields', 'pledge']
+    const set = { type: 'choice', options: 'unused', required: true, label: named('pledge') }
+    const answer = shown(withJobView({}, { at, set }, hiding({ job: ['pledge'] })))
+    expect(JSON.stringify(answer)).toBe(JSON.stringify(shown(BASE)))
+    // to whoever sees it and opens jobs it is a column; to whoever only reads them it is not told
+    const open = withJobView({}, { at, set })
+    expect(JSON.stringify(shown(open))).toMatch(/pledge.*nothing/)
+    const reads = { job: ['read'], spot: ['read'], person: ['read'], doc: ['read'], call: ['read'] }
+    const reader: FixtureOp = { at: ['roles', 'reader'], set: role({ records: reads }) }
+    expect(JSON.stringify(shown(change(open, reader)))).toBe(
+      JSON.stringify(shown(change(BASE, reader))),
+    )
+  })
+
   it('is looked for by names that are there when it is open', () => {
     const open = JSON.stringify(shown(BASE))
     const told = Object.values(CASES).flatMap(({ names }) => names)
@@ -151,8 +166,9 @@ describe('a hidden field', () => {
 
   // the validator refuses such a role; an old definition may still have one
   it('that is the number of the records takes with it that there is one to find them by', () => {
-    const answer = shown(withJobView({}, hiding({ job: ['job_no'] })))
-    expect(answer.columns).toEqual(shown(withJobView({ columns: without('job_no') })).columns)
+    const closed = hiding({ job: ['job_no'] })
+    const answer = shown(withJobView({}, closed))
+    expect(answer).toEqual(shown(withJobView({ columns: without('job_no') }, closed)))
     expect(JSON.stringify(answer)).not.toMatch(/job_no|keyPlace/)
     expect(JSON.stringify(shown(BASE))).toMatch(/"key":true,"keyPlace":0/)
   })

@@ -74,6 +74,8 @@ export const BASE: JsonObject = change(
   DEFINITION,
   ...['job_no', 'note', 'cost', 'double_cost', 'doc', 'origin'].map((name) => rename('job', name)),
   ...['call_count', 'readings'].map((name) => rename('job', name)),
+  // no table here lists it: needed, it would be a column of whoever opens jobs (view-write.test.ts)
+  { at: ['record_types', 'job', 'fields', 'owner', 'required'], remove: true },
   rename('person', 'name'),
   rename('doc', 'title'),
   { at: ['record_types', 'job', 'label'], set: named('job') },
