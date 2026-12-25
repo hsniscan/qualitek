@@ -1,6 +1,6 @@
 import { plainOf, type CellSpot } from './cell-spot.ts'
 import { listed } from './pending-fate.ts'
-import type { Pending, PendingCell, Queue, Trouble } from './pending.ts'
+import { isLive, type Pending, type PendingCell, type Queue, type Trouble } from './pending.ts'
 import type { RefusalCode } from './refusal-text.ts'
 
 // A text that names a record, a company or a person (decision 0024, section 3): only the server knows who is
@@ -55,7 +55,10 @@ export function holdersOf(queue: Queue, one: Pending): readonly Pending[] {
       other.phase !== 'box' &&
       // A row under the table that is still being typed: what is in it is known, and it waits for this one.
       !(other.phase === 'draft' || (other.draft !== undefined && other.request === null)) &&
-      other.cells.some(({ spot }) => isGroundOf(cell.spot, spot)),
+      (other.cells.some(({ spot }) => isGroundOf(cell.spot, spot)) ||
+        // What stands there is known once the undoing has its answer.
+        (isLive(other) &&
+          other.revert?.brings.some(({ spot }) => isGroundOf(cell.spot, spot)) === true)),
   )
 }
 
@@ -192,7 +195,8 @@ export const withShares = (queue: Queue, shares: ReadonlyMap<string, boolean>): 
     }
   })
 
-const SHARED: Trouble = { code: 'shares_with_all', asks: 'shares' }
+/** With this company others will see the record: the person is asked. */
+export const SHARED: Trouble = { code: 'shares_with_all', asks: 'shares' }
 
 /** Of which all is known: from now on it is a value like any other. The same queue when there is none. */
 export function settledLookups(queue: Queue): Queue {

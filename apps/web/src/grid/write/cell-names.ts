@@ -97,9 +97,10 @@ export function drawnName({ link, slot }: CellSpot, cell: Named, unnamed: string
 export function rowGrounds(
   { within = [] }: CellSpot,
   row: Pick<GridRow, 'id' | 'values'>,
-  seen: Pick<WritesSeen, 'cellAt'>,
+  seen: Pick<WritesSeen, 'cellAt' | 'isUndoing'>,
 ): Readonly<Record<string, string>> | 'waits' {
   const found = within.map((field): readonly [string, string | null | undefined] => {
+    if (seen.isUndoing(row.id, { field })) return [field, undefined]
     const typed = seen.cellAt(row.id, { field })
     if (typed === undefined) return [field, linksAt(row.values, { field })[0]?.id ?? null]
     const isLive = typed.state !== 'refused' && typed.state !== 'asked'

@@ -5,7 +5,10 @@ import type { DrawnCell } from './writes-seen.ts'
 const PART = { field: 'part', link: true, within: ['drawing'] } as const
 const row = { id: 'r1', values: { drawing: { items: [{ link: 'l', id: 'd1' }] } } }
 const beside = (typed?: Partial<DrawnCell>): ReturnType<typeof rowGrounds> =>
-  rowGrounds(PART, row, { cellAt: () => typed as DrawnCell | undefined })
+  rowGrounds(PART, row, {
+    cellAt: () => typed as DrawnCell | undefined,
+    isUndoing: () => false,
+  })
 
 describe('beside which record the list of a cell is asked for', () => {
   it('what stands in the row, or what is on its way there', () => {
@@ -20,6 +23,11 @@ describe('beside which record the list of a cell is asked for', () => {
       expect(beside({ state, value: 'd2' })).toBe('waits')
     },
   )
+
+  it('nor while what stands there is being undone', () => {
+    const seen = { cellAt: () => undefined, isUndoing: () => true }
+    expect(rowGrounds(PART, row, seen)).toBe('waits')
+  })
 
   it('nor while only its number is typed', () => {
     expect(beside({ state: 'saving', text: 'DR-2' })).toBe('waits')

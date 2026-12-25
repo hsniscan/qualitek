@@ -10,12 +10,14 @@ import {
   isTyped,
   NOTHING_TYPED,
   strokeOf,
+  wayOf,
   withoutLast,
   withStroke,
   type EditWay,
   type Typing,
 } from './typing.ts'
 import type { ActiveCells } from './use-active-cell.ts'
+import type { Way } from './write/steps.ts'
 import {
   nextOpen,
   type Early,
@@ -57,6 +59,8 @@ export interface Editing {
   readonly hint: (hint: Hint) => void
   /** The person goes elsewhere: what waits to be opened is let go of, and that is said. */
   readonly abandon: () => void
+  /** "Undo" and "Redo", by a key or a button (decision 0029). */
+  readonly step: (way: Way) => void
   /** A key on a cell that is not open; true: it was one of these. */
   readonly onKey: (event: KeyboardEvent) => boolean
 }
@@ -247,13 +251,25 @@ export function useEditing(options: EditingOptions): Editing {
     goTo(Math.min(Math.max(to, 0), total - 1), path, false, null, true)
   }
 
+  const letLastGo = (typing: EditStart): void => {
+    const kept = withoutLast(typing)
+    setEdit(() => (kept === null ? null : { ...typing, ...kept }))
+  }
+  const step: Editing['step'] = (way) => {
+    // What waits for its cell is what was typed last: undone, it is as with Esc. It is not lost by a redo.
+    if (waiting !== null && isTyped(waiting)) {
+      if (way === 'undo') letLastGo(waiting)
+      return
+    }
+    if (writes?.step(way) === 'box_open') onHint?.('box_open', move)
+  }
+
   /** The cell is to be opened and cannot be yet: what is typed meanwhile is for it, and for those after it. */
   const onWaiting = (event: KeyboardEvent, typing: EditStart): boolean => {
     const stroke = strokeOf(event, event.getModifierState('AltGraph'))
     if (stroke === null) return false
     if (stroke === 'escape') {
-      const kept = withoutLast(typing)
-      setEdit(() => (kept === null ? null : { ...typing, ...kept }))
+      letLastGo(typing)
       return true
     }
     // Nothing was typed yet: the key does what it does on any cell.
@@ -274,6 +290,12 @@ export function useEditing(options: EditingOptions): Editing {
   const onKey = (event: KeyboardEvent): boolean => {
     const column = placed?.parts[0]
     if (writes === undefined && !isComing) return false
+    const undoes = wayOf(event)
+    if (undoes !== null && start === null) {
+      // Held down it would go on where nobody has looked yet.
+      if (!event.repeat) step(undoes)
+      return true
+    }
     const letter = letterOf(event, event.getModifierState('AltGraph'))
     const isNowhere = active === null || active.row === HEADING
     if (letter !== null && isNowhere && (letter !== ' ' || cells.gone !== null)) {
@@ -314,7 +336,7 @@ export function useEditing(options: EditingOptions): Editing {
     }
   }
   return {
-    ...{ start, waits, end, open, abandon, onKey },
+    ...{ start, waits, end, open, abandon, onKey, step },
     part: start === null ? null : (part ?? null),
     hint: (hint) => {
       onHint?.(hint, move)

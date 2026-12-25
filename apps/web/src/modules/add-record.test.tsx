@@ -219,6 +219,43 @@ describe('a record that is added', () => {
   })
 
   it.each([
+    ['is known to "Undo"', null, 'T-2 satırını açmak henüz buradan geri alınamaz.'],
+    ['whose answer was lost', 500, 'Son eklediğiniz kaydın kaydedilip kaydedilmediği bilinmiyor'],
+  ])(
+    'that %s is what was done last in the table: nothing older is undone',
+    async (_name, status, says) => {
+      const { routes } = server([tariff(1)])
+      const write = { field: 'tariff_no', required: true, key: true }
+      const columns = [
+        { path: 'tariff_no', label: named('No'), name: named('No'), type: 'text', write },
+      ]
+      const writable = { ...view(TARIFF), columns }
+      await open({
+        ...{ ...routes, [VIEW]: ok(writable) },
+        ...(status === null ? {} : { [CREATE]: fail(status, 'internal_error') }),
+      })
+      await act(() => import('../grid/write/kit.ts'))
+      await flush()
+      await click(overTheTable())
+      fill('10')
+      await click(button('Kaydet'))
+      if (status !== null) {
+        await click(button('Vazgeç'))
+        await click(button('Kapat'))
+      }
+      const cell = main().querySelector<HTMLElement>('[role="gridcell"]')
+      if (cell === null) throw new Error('no cell')
+      await click(cell)
+      act(() => {
+        const keys = { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', keys))
+      })
+      await flush()
+      expect(main().querySelector('.undo-failed')?.textContent).toContain(says)
+    },
+  )
+
+  it.each([
     ['forbidden', 403, tr.error_forbidden],
     ['request_taken', 409, tr.error_request_taken],
     ['type_not_ready', 409, tr.error_type_not_ready],

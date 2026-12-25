@@ -94,9 +94,28 @@ interface TroubleParts {
   readonly fields?: readonly RecordFieldError[] | undefined
 }
 
+/** Values that stood in a spot, or will once an answer is there: only compared. */
+export interface Brings {
+  readonly spot: CellSpot
+  readonly plains: readonly string[]
+}
+
+/** An undoing in the line of its record, or a doing again (undoing.ts). */
+export interface Reverting {
+  /** The press it is for. */
+  readonly press: string
+  /** What stands in the cells after it. Until its answer is there nobody knows whether it does. */
+  readonly brings: readonly Brings[]
+  /** What is undone; null: its turn has not come, and until then it only keeps its place. */
+  readonly operation: string | null
+  /** Listed: given up without an answer, counted with the questions of the lists. */
+  readonly since?: number
+}
+
 export interface Pending {
   readonly id: string
-  readonly kind: 'create' | 'update'
+  /** `revert`: of no cell of its own (`revert`). */
+  readonly kind: 'create' | 'update' | 'revert'
   readonly record: string
   /** The table it was typed in. */
   readonly view: string
@@ -104,7 +123,7 @@ export interface Pending {
   /** Of the record, when the bases stood there; null: it is only being opened, or was not read. */
   readonly version: number | null
   /** What stood in the cells that have a meaning together with these. */
-  readonly near: readonly { readonly spot: CellSpot; readonly plain: string }[]
+  readonly near: readonly Near[]
   readonly at: number
   /**
    * `box`: the cell is open. `lookup`: the server is to say whom the text means. `sent`: on its way, or sent and
@@ -127,6 +146,13 @@ export interface Pending {
   readonly draft?: DraftInfo
   /** Cells that are emptied with it (goes-with.ts); they are among `cells` from when it is sent. */
   readonly empties?: readonly CellSpot[]
+  readonly revert?: Reverting
+}
+export interface Near {
+  readonly spot: CellSpot
+  readonly plain: string
+  /** What may stand there as well, by an undoing of this person that had no answer yet. */
+  readonly also?: readonly string[] | undefined
 }
 export type Queue = readonly Pending[]
 
@@ -192,6 +218,25 @@ export const isTold = (row: ReadRow, cells: readonly PendingCell[]): boolean =>
   cells.every(({ spot }) => valueAt(row.values, spot) !== undefined)
 export const plainIn = (row: ReadRow, spot: CellSpot): string => plainOf(valueAt(row.values, spot))
 
+/** What the undoings of a cell will bring that are on their way, or of which nobody knows; those behind `after`. */
+function comingTo(queue: Queue, record: string, key: string, after?: Pending): readonly string[] {
+  const behind = after === undefined ? queue : queue.slice(queue.indexOf(after) + 1)
+  const plains = behind.flatMap(({ record: own, revert }) =>
+    own !== record || revert === undefined
+      ? []
+      : revert.brings.filter((one) => isAt(one, key)).flatMap((one) => one.plains),
+  )
+  return [...new Set(plains)]
+}
+/** An undoing of the cell is on its way, whatever else was typed there since. */
+export const isReverting = (queue: Queue, record: string, key: string): boolean =>
+  queue.some(
+    (one) =>
+      one.record === record &&
+      isLive(one) &&
+      one.revert?.brings.some((cell) => isAt(cell, key)) === true,
+  )
+
 type Base = Pick<Pending, 'version' | 'near'> & Pick<PendingCell, 'bases'>
 
 /** Where in the table somebody types. */
@@ -204,7 +249,12 @@ export interface TypedAt {
 }
 
 /** What has a meaning together with the cell, and what stands there; also where the person cannot write it. */
-function nearOf(spot: CellSpot, spots: readonly CellSpot[], row: ReadRow): Pending['near'] {
+function nearOf(
+  queue: Queue,
+  spot: CellSpot,
+  spots: readonly CellSpot[],
+  row: ReadRow,
+): Pending['near'] {
   const key = spotKey(spot)
   const isGround = ({ field, item }: CellSpot): boolean =>
     item === undefined && spot.within?.includes(field) === true
@@ -215,7 +265,10 @@ function nearOf(spot: CellSpot, spots: readonly CellSpot[], row: ReadRow): Pendi
     .filter((field) => !written.some((one) => isGround(one) && one.field === field))
     .map((field): CellSpot => ({ field, link: true }))
     .filter((one) => valueAt(row.values, one) !== undefined)
-  return [...written, ...read].map((one) => ({ spot: one, plain: plainIn(row, one) }))
+  return [...written, ...read].map((one) => {
+    const also = comingTo(queue, row.id, spotKey(one))
+    return { spot: one, plain: plainIn(row, one), ...(also.length === 0 ? {} : { also }) }
+  })
 }
 
 /** What stands in the cell now, as the person sees it: their own value that is not saved yet, or what was read. */
@@ -223,13 +276,17 @@ function baseOf(queue: Queue, at: TypedAt, row: ReadRow | null): Base {
   const { record, spot, spots } = at
   const key = spotKey(spot)
   const present = row === null ? '' : plainIn(row, spot)
-  const near = row === null ? groundsIn(queue, record, spot) : nearOf(spot, spots, row)
+  const near = row === null ? groundsIn(queue, record, spot) : nearOf(queue, spot, spots, row)
   const before = queue.findLast((one) => has(one, record, key) && standsIn(one, key).length > 0)
-  if (before === undefined) return { near, version: row?.version ?? null, bases: [present] }
-  const stands = standsIn(before, key)
+  const coming = comingTo(queue, record, key, before)
+  if (before === undefined)
+    return { near, version: row?.version ?? null, bases: distinct(present, ...coming) }
+  const stands = distinct(...standsIn(before, key), ...coming)
   if (isAhead(before)) return { near, version: before.version, bases: stands }
   return { near, version: row?.version ?? before.version, bases: [present, ...stands] }
 }
+
+const distinct = (...plains: readonly string[]): readonly string[] => [...new Set(plains)]
 
 /**
  * What this write says of what stands in the cell. Of one on its way: its own value. Of a listed one: all
@@ -401,10 +458,16 @@ function placed(
   if (trouble === null) {
     if (instead !== null) return rest.map((one) => (one === last ? replaced(one, cell, now) : one))
     // Nothing was changed. When nobody knows what stands there it is sent all the same.
-    const stands = last === undefined ? bases : isLive(last) ? standsIn(last, key) : []
     // Of a default nothing was said: a rule may have put something else there, and this is typed.
     const isPreset = last?.cells.some((one) => isAt(one, key) && one.isPreset === true) === true
-    if (!isPreset && stands.length === 1 && stands[0] === plainOf(typed.value)) return rest
+    const isUnknown = comingTo(rest, record, key, last).length > 0
+    const stands =
+      isPreset || isUnknown || (last !== undefined && !isLive(last))
+        ? []
+        : last === undefined
+          ? bases
+          : standsIn(last, key)
+    if (stands.length === 1 && stands[0] === plainOf(typed.value)) return rest
   }
   return [
     ...rest,
@@ -500,7 +563,7 @@ export function decide(one: Pending, row: ReadRow | null): Decision {
     return { is: 'ask', asks: 'cell' }
   if (clashes > 1) return { is: 'ask', asks: 'again' }
   const isMoved =
-    near.some(({ spot, plain }) => plainIn(row, spot) !== plain) ||
+    near.some(({ spot, plain, also = [] }) => ![plain, ...also].includes(plainIn(row, spot))) ||
     (version !== null && row.version > version && cells.some(({ spot }) => isWeighty(spot)))
   return isMoved ? { is: 'ask', asks: 'beside' } : { is: 'send', version: row.version }
 }

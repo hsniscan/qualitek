@@ -17,6 +17,13 @@ export interface AddRecordProps {
   /** On whose behalf it is saved. */
   readonly person: string
   readonly view: TableView
+  /** A record was opened from the window. Without an operation nobody knows whether it was. */
+  readonly onOpened: (record: OpenedRecord) => void
+}
+export interface OpenedRecord {
+  readonly record: string
+  readonly name: string | undefined
+  readonly operation: string | null
 }
 
 export interface AddRecord {
@@ -67,7 +74,7 @@ function useOthers(
  * `onAdded`: the window was closed and something may be there that the table does not show.
  */
 export function useAddRecord(props: AddRecordProps, onAdded: () => void): AddRecord | null {
-  const { t, locale, records, projectId, person, view } = props
+  const { t, locale, records, projectId, person, view, onOpened } = props
   const form = view.form !== null && canBeFilled(view.form) ? view.form : null
   const [Window, setWindow] = useState<RecordWindow | null>(null)
   const [isOpen, setIsOpen] = useState(false)
@@ -76,6 +83,8 @@ export function useAddRecord(props: AddRecordProps, onAdded: () => void): AddRec
   /** Something was sent from the window that is open, whatever came of it. */
   const wasSent = useRef(false)
   const isDone = useRef(false)
+  /** What was sent last and has no answer that says what became of it. */
+  const sentLast = useRef<string | null>(null)
   const [others, addOthers] = useOthers(props, form, isOpen)
 
   const hasForm = form !== null
@@ -118,6 +127,7 @@ export function useAddRecord(props: AddRecordProps, onAdded: () => void): AddRec
 
   const save: SaveRecord = async ({ requestId, id, values }): Promise<SaveResult> => {
     wasSent.current = true
+    sentLast.current = id
     const asked = { requestId, person, id, values, columns: comparedFields(form) }
     const result = await records.createRecord(projectId, view.recordType, asked)
     if (!result.ok) {
@@ -127,11 +137,18 @@ export function useAddRecord(props: AddRecordProps, onAdded: () => void): AddRec
     }
     const row = result.data.record && otherRow(result.data.record)
     if (row !== null) addOthers([row])
+    sentLast.current = null
+    const { operationId, record } = result.data
+    onOpened({ record: id, name: record?.key ?? undefined, operation: operationId })
     return { ok: true }
   }
 
-  const close = (): void => {
+  const close = (mayBeSaved: boolean): void => {
     setIsOpen(false)
+    // What was done last is this, whether it is there or not: "Undo" must not go past it.
+    if (mayBeSaved && sentLast.current !== null)
+      onOpened({ record: sentLast.current, name: undefined, operation: null })
+    sentLast.current = null
     if (!wasSent.current) return
     wasSent.current = false
     isDone.current = true

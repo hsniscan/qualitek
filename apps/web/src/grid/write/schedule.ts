@@ -12,8 +12,10 @@ export const pauseAfter = (tries: number): number =>
   [SECOND, 2 * SECOND, 4 * SECOND][tries - 1] ?? 15 * SECOND
 
 /** It changes the number of its record: a new record may be given the old one right behind it. */
-const changesKey = ({ kind, cells }: Pending): boolean =>
-  kind === 'update' && cells.some(({ spot }) => spot.key === true)
+const changesKey = ({ kind, cells, revert }: Pending): boolean =>
+  (kind === 'update' && cells.some(({ spot }) => spot.key === true)) ||
+  revert?.brings.some(({ spot }) => spot.key === true) === true
+const isRevert = ({ kind }: Pending): boolean => kind === 'revert'
 
 export interface Traffic {
   /** On their way; one that was dropped meanwhile still is. */
@@ -24,7 +26,12 @@ export interface Traffic {
 
 export function nextToGo(queue: Queue, { inFlight, atOnce, now }: Traffic): Pending | undefined {
   // While a number changes nothing else goes, wherever in the line it stands.
-  if (inFlight.length >= atOnce || inFlight.some(changesKey)) return undefined
+  if (inFlight.some(changesKey)) return undefined
+  // The server counts undoings by themselves, one at a time: one that it lets wait holds up no other row.
+  const [going, isReverting] = [inFlight.filter((one) => !isRevert(one)), inFlight.some(isRevert)]
+  const isOneAlone = atOnce < AT_ONCE
+  const isFull = isOneAlone ? inFlight.length >= atOnce : going.length >= atOnce
+  if (isFull && (isReverting || isOneAlone)) return undefined
   const held = new Set(queue.filter(isUnsureOpening).map(({ record }) => record))
   const line = queue.filter((one) => isLive(one) && !held.has(one.record))
   const alone = line.findIndex(changesKey)
@@ -35,6 +42,7 @@ export function nextToGo(queue: Queue, { inFlight, atOnce, now }: Traffic): Pend
     (one, at) =>
       !inFlight.some(({ record }) => record === one.record) &&
       one.notBefore <= now &&
+      (isRevert(one) ? !isReverting && one.revert?.operation != null : !isFull) &&
       !upTo.slice(0, at).some(({ record }) => record === one.record),
   )
   const turnOf = ({ tries }: Pending): number => Math.floor(tries / TRIES_IN_A_ROW)

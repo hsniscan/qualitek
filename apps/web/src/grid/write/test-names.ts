@@ -6,6 +6,8 @@ import type {
   ResolveAsked,
   ResolvedCells,
   RecordChange,
+  Reversal,
+  RevertedOperation,
   WroteRecord,
 } from '../../api/records-client.ts'
 import type { CellSpot } from './cell-spot.ts'
@@ -152,6 +154,7 @@ export interface NamedRig extends Rig {
     readonly fields: Things
   }[]
   readonly writes: readonly Call<RecordChange & { readonly id: string }, WroteRecord>[]
+  readonly undos: readonly Call<Reversal & { readonly operation: string }, RevertedOperation>[]
   readonly names: readonly Call<ResolveAsked, ResolvedCells>[]
   readonly kinds: readonly Call<OptionsAsked, FieldOptions>[]
   readonly session: { person: string }
@@ -205,6 +208,8 @@ export async function namedRig(
       calls.push(call)
     })
   const writes: Call<RecordChange & { readonly id: string }, WroteRecord>[] = []
+  const undos: Call<Reversal & { readonly operation: string }, RevertedOperation>[] = []
+  const operations = new Map<string, { id: string; before: Things; after: Things }>()
   const names: Call<ResolveAsked, ResolvedCells>[] = []
   const kinds: Call<OptionsAsked, FieldOptions>[] = []
 
@@ -228,6 +233,7 @@ export async function namedRig(
       })
     const now = { version: stored.version + 1, fields: next }
     records.set(id, now)
+    operations.set(asked.requestId, { id, before: { ...EMPTY, ...stored.fields }, after: next })
     commits.push({ record: id, changes: asked.changes, fields: next })
     const answer = {
       ok: true,
@@ -235,6 +241,37 @@ export async function namedRig(
     } as unknown as ApiResult<WroteRecord>
     done.set(asked.requestId, answer)
     return answer
+  }
+  /** Each field that still has the value it was given goes back. */
+  const undone = (operation: string, requestId: string): ApiResult<RevertedOperation> => {
+    const one = operations.get(operation)
+    const stored = one === undefined ? undefined : records.get(one.id)
+    if (one === undefined || stored === undefined) return failure('not_found')
+    const { id, before, after } = one
+    const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+    const names_ = Object.keys(after) as (keyof Things)[]
+    const changed = names_.filter((name) => !isSame(before[name], after[name]))
+    const now = { ...EMPTY, ...stored.fields }
+    const going = changed.filter((name) => isSame(now[name], after[name]))
+    const old = Object.fromEntries(going.map((name) => [name, before[name]]))
+    const next = { version: stored.version + 1, fields: { ...now, ...old } }
+    if (going.length > 0) {
+      records.set(id, next)
+      operations.set(requestId, { id, before: now, after: next.fields })
+    }
+    const fields = changed.filter((name) => !going.includes(name)).map((path) => ({ path }))
+    return {
+      ok: true,
+      data: {
+        operationId: going.length === 0 ? null : requestId,
+        reverted: going.length === 0 ? 0 : 1,
+        skipped:
+          fields.length === 0
+            ? []
+            : [{ type: 'thing', id, key: null, code: 'changed', whole: false, fields }],
+        record: rowOfThings(id, going.length === 0 ? stored : next) as ReadRecord,
+      },
+    }
   }
   const resolved = ({ field, person, resolve }: ResolveAsked): ApiResult<ResolvedCells> => {
     if (person !== session.person) return failure('person_changed')
@@ -265,6 +302,8 @@ export async function namedRig(
       createRecord: () => Promise.reject(new Error('not here')),
       updateRecord: (_project, _type, id, asked) =>
         held(writes, { ...asked, id }, () => write(id, asked)),
+      revertOperation: (_project, operation, asked) =>
+        held(undos, { ...asked, operation }, () => undone(operation, asked.requestId)),
       resolve: (_project, _type, asked) => held(names, asked, () => resolved(asked)),
       options: (_project, _type, asked) =>
         held(kinds, asked, () => ({
@@ -285,7 +324,7 @@ export async function namedRig(
     }
   }
   const things: NamedRig = {
-    ...{ ...all, store, records, commits, writes, names, kinds, session },
+    ...{ ...all, store, records, commits, writes, undos, names, kinds, session },
     name: (record, spot, text, ids = []) => {
       const parts = spot === 'tags' ? text.split('; ') : [text]
       store.lookUp(at(record, spot), {
@@ -322,7 +361,7 @@ export async function namedRig(
     state: (record, spot) => store.seen().cellAt(record, NAMED[spot])?.state,
     answerAll: async () => {
       for (let round = 0; round < 50 && pending.size > 0; round += 1) {
-        for (const call of [...writes, ...names, ...kinds])
+        for (const call of [...writes, ...undos, ...names, ...kinds])
           if (pending.has(call)) await call.answer()
       }
     },

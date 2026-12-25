@@ -23,7 +23,7 @@ import { LoadError, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
 import { filterFields } from './kept-query.ts'
 import { createRowTap, type RowTap } from './row-tap.ts'
-import { useAddRecord } from './use-add-record.tsx'
+import { useAddRecord, type OpenedRecord } from './use-add-record.tsx'
 import { useArrangement } from './use-arrangement.ts'
 import { useKeptQuery } from './use-kept-query.ts'
 import { useTableWrites } from './use-table-writes.ts'
@@ -134,7 +134,16 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         }
       : null
   const history = useMemo(() => ({ ask: reader.history, timeZone }), [reader, timeZone])
-  const adding = useAddRecord({ t, locale, records, projectId, person, view }, onAdded)
+  const onOpened = useCallback(
+    (record: OpenedRecord) => {
+      desk
+        .seen()
+        .stores?.of(projectId)
+        .added({ ...record, view: view.id })
+    },
+    [desk, projectId, view.id],
+  )
+  const adding = useAddRecord({ t, locale, records, projectId, person, view, onOpened }, onAdded)
   const hasWindow = adding !== null
   const { kit, writes } = writing
   const newRow = useMemo<NewRowProps | null>(() => {

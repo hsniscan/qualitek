@@ -249,17 +249,17 @@ Her parça kendi dalında biter, ayrı denetlenir ve tek başına birleşir. Tah
 
 **6-4a-1**
 
-- [ ] Yazılan, silinen ve listeden seçilen hücre Ctrl+Z ile eski değerine döner; Ctrl+Y yeniden yazar, sonraki Ctrl+Z onu da geri alır; yeni yazma yinelenecekleri siler. Kuyruktan çıkarılan ve listeden bırakılan yazma da Ctrl+Y ile metniyle döner; araya başkası yazmışsa sorulur, cevaplanmamış soru Ctrl+Z ve Ctrl+Y ile atlanmaz.
-- [ ] Aynı hücreye, her biri kaydolduktan sonra yapılan üç yazma üç basışta ters sırayla döner. Cevapları ters gelen iki satırda önce son yazılan geri alınır; yeniden denenen yazma son yapılan olur. Bir kaydın açılışı kendi hücrelerinin adımlarından önce gelmez. Üç geri almadan sonra geri alınamayan bir adıma gelinirse Ctrl+Y üçünü de getirir.
-- [ ] Yazıp Enter'a basınca açılan dokunulmamış kutuda Ctrl+Z önceki yazmayı geri alır; harf yazılmış kutuda yalnız metni geri alır ve sunucuya istek gitmez. Reddedilmiş metni olan açık, dokunulmamış kutuda ne Ctrl+Z ne "Geri al" düğmesi o metni siler.
-- [ ] §1'in tablosundaki her hal sınanır. Hiçbirinde son yapılan atlanıp eskisi değişmez.
-- [ ] Geri alma beklerken aynı hücreye ekrandaki değerin aynısı yazılır ya da Delete'e basılır: son yazılan kalır, "başkası değiştirdi" sorulmaz; numara ve firma hücresinde de. Araya gerçekten başkası yazmışsa sorulur.
-- [ ] Ctrl+Z beklerken başka hücreye ya da aynı hücreye yazılan durur. İlk geri alma olmazsa sıradaki basışlar düşer, daha eski hücre değişmez ve bu söylenir. İkinci basış beklerken üstüne yeniden yazılan hücre geri alınmaz; bağlantı yokken Ctrl+Z, Ctrl+Y, sonra başka hücreye yazma dizisinde üçü de yerini bulur.
-- [ ] Reddedilen, aranan ve eksik yeni satırda Ctrl+Z hiçbir hücreyi değiştirmez; satır önceki satırın izometrisiyle kaydolmaz. Açılış atlanmaz, cümlesi çıkar: yolda iken basılıp sonra reddedilende, "Yeni" penceresinden açılanda ve sonucu bilinmeyende de.
-- [ ] Geri alması 503 alan ya da sürekli 500 alan kişide başka satırların yazmaları kaydolur; beş hatadan sonra kaydın kendi sırası da sürer. Cevabı kaybolan geri alma aynı kimlikle yinelenir ve bir kez yapılır.
-- [ ] Araya başkası yazmışsa onun değeri kalır ve §4'ün cümlesi çıkar. Her kodun iki dilde cümlesi vardır; 403 ve 404 kaydın öteki bekleyen yazmalarına dokunmaz.
-- [ ] Yetki değişince iletide, işarette ve sonraki cevapta değer kalmaz. Başka tablodaki yazma geri alınmaz; aynı sekmede başka kişi girince önceki kişinin adımları yoktur.
-- [ ] Rota 13'ün `record` cevabında, tekrar cevabında da, kişinin görmediği alan ve kayıt yoktur. §9'un ilk iki süresi ölçülür.
+- [x] Yazılan, silinen ve listeden seçilen hücre Ctrl+Z ile eski değerine döner; Ctrl+Y yeniden yazar, sonraki Ctrl+Z onu da geri alır; yeni yazma yinelenecekleri siler. Kuyruktan çıkarılan ve listeden bırakılan yazma da Ctrl+Y ile metniyle döner; araya başkası yazmışsa sorulur, cevaplanmamış soru Ctrl+Z ve Ctrl+Y ile atlanmaz.
+- [x] Aynı hücreye, her biri kaydolduktan sonra yapılan üç yazma üç basışta ters sırayla döner. Cevapları ters gelen iki satırda önce son yazılan geri alınır; yeniden denenen yazma son yapılan olur. Bir kaydın açılışı kendi hücrelerinin adımlarından önce gelmez. Üç geri almadan sonra geri alınamayan bir adıma gelinirse Ctrl+Y üçünü de getirir.
+- [x] Yazıp Enter'a basınca açılan dokunulmamış kutuda Ctrl+Z önceki yazmayı geri alır; harf yazılmış kutuda yalnız metni geri alır ve sunucuya istek gitmez. Reddedilmiş metni olan açık, dokunulmamış kutuda ne Ctrl+Z ne "Geri al" düğmesi o metni siler.
+- [x] §1'in tablosundaki her hal sınanır. Hiçbirinde son yapılan atlanıp eskisi değişmez.
+- [x] Geri alma beklerken aynı hücreye ekrandaki değerin aynısı yazılır ya da Delete'e basılır: son yazılan kalır, "başkası değiştirdi" sorulmaz; numara ve firma hücresinde de. Araya gerçekten başkası yazmışsa sorulur.
+- [x] Ctrl+Z beklerken başka hücreye ya da aynı hücreye yazılan durur. İlk geri alma olmazsa sıradaki basışlar düşer, daha eski hücre değişmez ve bu söylenir. İkinci basış beklerken üstüne yeniden yazılan hücre geri alınmaz; bağlantı yokken Ctrl+Z, Ctrl+Y, sonra başka hücreye yazma dizisinde üçü de yerini bulur.
+- [x] Reddedilen, aranan ve eksik yeni satırda Ctrl+Z hiçbir hücreyi değiştirmez; satır önceki satırın izometrisiyle kaydolmaz. Açılış atlanmaz, cümlesi çıkar: yolda iken basılıp sonra reddedilende, "Yeni" penceresinden açılanda ve sonucu bilinmeyende de.
+- [x] Geri alması 503 alan ya da sürekli 500 alan kişide başka satırların yazmaları kaydolur; beş hatadan sonra kaydın kendi sırası da sürer. Cevabı kaybolan geri alma aynı kimlikle yinelenir ve bir kez yapılır.
+- [x] Araya başkası yazmışsa onun değeri kalır ve §4'ün cümlesi çıkar. Her kodun iki dilde cümlesi vardır; 403 ve 404 kaydın öteki bekleyen yazmalarına dokunmaz.
+- [x] Yetki değişince iletide, işarette ve sonraki cevapta değer kalmaz. Başka tablodaki yazma geri alınmaz; aynı sekmede başka kişi girince önceki kişinin adımları yoktur.
+- [x] Rota 13'ün `record` cevabında, tekrar cevabında da, kişinin görmediği alan ve kayıt yoktur. §9'un ilk iki süresi ölçülür.
 
 **6-4a-2**
 
@@ -319,6 +319,40 @@ Her parça kendi dalında biter, ayrı denetlenir ve tek başına birleşir. Tah
 - Numarası değişen kaydın geri alınması bağlı kayıtları da değiştirir; tablodaki öteki satırlar sonraki okumada yenilenir.
 - Kod 403 iken nedeni ayrıntılı söylenemez: sunucu hangi koşulun tutmadığını bilerek söylemez (karar 0019 §6).
 - Çok bağlı hücre, tablo satırı ve dosyada "Eski değeri yaz" yoktur; Ctrl+Z hepsinde çalışır.
+
+## 6-4a-1'in notları (25 Aralık 2026)
+
+Tabloda Ctrl+Z ve "Geri al" kişinin son yazdığı hücreyi eski değerine döndürür, Ctrl+Y ve "Yinele" yeniden yazar. Yalnız var olan kaydın hücreleri; satır açılışını geri almak 6-4a-2'dir.
+
+| Yer (`apps/web/src/grid/write/`) | İçerik |
+| --- | --- |
+| `steps.ts` | Adımlar ve sırası; saf. Sıra sayaçla tutulur (`place`), saatle değil: iki yazma aynı anda olabilir |
+| `undoing.ts` | Basışın adımı ne yaptığı ve geri almanın cevabı; saf. Basışlar `Steps.presses` içindedir, ikinci bir kuyruk değildir |
+| `pending.ts` | Geri alma kuyrukta `kind: 'revert'` satırıdır, kendi hücresi yoktur; ne getireceğini `revert.brings` söyler. "Bu hücrede ne durduğu bilinmiyor" sorusu ona bakar (`comingTo`) |
+| `undo-codes.ts`, `undo-notice.ts`, `undo-text.ts`, `messages-undo.ts` | Kodlar, iletinin değerleri ve cümlesi. Motorun yeni bir kodu `undo-queue.db.test.ts` içinde, cümlesiz kod `undo-text.ts` içinde derlenmez |
+| `UndoStatus.tsx` | Durum satırındaki ileti ve iki düğme; yazma kodunun parçasında yüklenir |
+
+Tuş ile düğme tek yoldan geçer: `use-editing.ts` içindeki `step`, o da `GridWrites.step`. Açık kutunun kapanması ve bekleyen harfler orada çözülür.
+
+**Kararın sustuğu yerde seçilenler**
+
+- **"Yinele" düğmesine basılırken kutuda yazı varsa** hiçbir şey yapılmaz: yazı kaybolurdu. "Önce açık hücredeki yazınızı Enter ile bitirin ya da Esc ile bırakın." yazar. Bekleyen harfler varken Ctrl+Y de harflere dokunmaz.
+- **Yinelenecekler tablo başınadır.** Başka tabloya yazmak bu tablonun yinelenecek adımını silmez; araya giren değişikliği sunucu ya da olağan soru yakalar. Listeden "Yeniden dene" denen yazma, kendi tablosunun adımıdır.
+- **Üstüne yazıldığı için düşen basış** da söylenir ("bu arada değişti; geri alınacak bir şey kalmadı") ve ardındakileri düşürür: onlar basılırken yeni yazılan yoktu.
+- **Kuyruktan çıkarılmış yazma beklerken aynı hücreye yeni bir şey yazılırsa** yineleme yazılana dokunmaz; ikisi tek adımdır.
+- **Yan hücreler.** Geri alma sırasında araya kimse girmediyse (sürüm bir artmış) cevaptaki kaydın tamamı uygulanır ve arkada bekleyen yazmaların karşılaştırma tabanına eklenir. Sunucu geri alırken başka bir hücreyi de değiştirirse kişiye kendi geri alması sorulmaz.
+- **Sonucu bilinmeyen geri alma** kuyrukta, kimseyi bekletmeyen bir satır olarak durur; kayıt yeniden okununca kalkar. O zamana kadar hücreye yazılan her değer gönderilir.
+- **Araya giren değişiklikte** de hücre işaretlenir (onaylı telefon resmindeki gibi).
+- **Yalnız bu kaydı değiştirmiş işlem, kayıt silinmişse** sunucudan 404 alır; cümle "bu kayıt artık size açık değil"dir. "Silinmiş" yalnız kişi çöp kutusunu görüyorsa ve işlemde başka kayıt da varsa gelir (karar 0019 §6).
+
+**Ölçüm** (`node bench/records/run.ts --undo`; 100.000 kaynaklı proje, HTTP ile, yedi ölçümün ortancası): tek hücre 97 ile 119 ms (en uzun 139; sınır 500). Dört kişi ara vermeden 1.000'er kayıt yazarken 290 ms (en uzun 380; sınır 1.000), o sırada başka satıra yazılan hücre 67 ile 166 ms. Toplu yerlerin dördü de doluyken hiç 503 gelmedi: tek hücrelik işlem için **ayrı yer gerekmiyor** (§7, madde 4). Tarayıcıda, küçük projede: ilk tepki 6 ms (sınır 200), eski değerin görünmesi 161 ms (`undo.spec.ts` ikisini de sınar).
+
+Testler: `write-store-undo`, `undo-text`, `undo` (tuşlar, düğmeler, kutu) ve `undo-random` (elle tutulan değer yığınıyla: her hücre sonunda, her basış ve yazma o anda olmuş gibi durur; `UNDO_RUNS` ile uzun koşu); `write-store-random`, `writing-random` ve `new-rows-random` dizilerinde geri al ve yinele adımları; sunucuda `records-undo.db.test.ts` (rota 13'ün `record` cevabı, gizli alan ve görünmeyen kayıt) ve `undo-queue.db.test.ts` (iki kişi, kaybolan cevap, değişen yetki, numara); tarayıcıda `e2e/tests/undo.spec.ts`.
+
+**Bilinen**
+
+- Numaralar iletide son parçasıyla yazılır ("W07"): iki spool'un W07'si iletide aynı görünür, işaretli hücre ayırır.
+- Art arda basışlarda yalnız sonuncunun iletisi kalır.
 
 ## 6-4b'nin notları (25 Aralık 2026)
 

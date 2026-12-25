@@ -159,6 +159,8 @@ function dice(seed: number): (sides: number) => number {
 class Person {
   readonly #woods: Woods
   readonly #roll: (sides: number) => number
+  /** Of its own: what else happens does not hang on whether anything was undone. */
+  readonly #rollUndo: (sides: number) => number
   readonly #tokens: Token[] = []
   readonly #trail: string[] = []
   /** Which tree stands where, in every state this list has had; another list has its own. */
@@ -189,12 +191,14 @@ class Person {
     woods: Woods,
     names: Names,
     roll: (sides: number) => number,
+    rollUndo: (sides: number) => number,
     order: number[],
     isKitThere: boolean,
   ) {
     this.#woods = woods
     this.#names = names
     this.#roll = roll
+    this.#rollUndo = rollUndo
     this.#orders = [order]
     this.#everyOrder = [order]
     this.#isKitThere = isKitThere
@@ -650,6 +654,33 @@ class Person {
     this.#look()
   }
 
+  /**
+   * "Undo" or "Redo" (decision 0029), with the keys or with a button: they stay in the cell they are in, whichever has
+   * changed, and what they type next is for that one. What was not sent yet may be taken back by it.
+   */
+  async #undo(): Promise<void> {
+    const way = this.#rollUndo(3) === 0 ? 'Yinele' : 'Geri al'
+    const isByKey = sheet() !== null || this.#rollUndo(2) === 0
+    const button = all('.undo-button').find((one) => one.textContent === way)
+    if (!isByKey && button === undefined) return
+    this.#note(`${way}${isByKey ? ', by key' : ''}`)
+    const [row, column] = [this.#rowOf(this.#cell()), this.#cell()?.getAttribute('data-column')]
+    if (way === 'Geri al') {
+      const sent = JSON.stringify(this.#woods.sent)
+      for (const token of this.#tokens) if (!sent.includes(token.text)) token.isDropped = true
+    }
+    const isWaiting = this.#waits !== null
+    if (isByKey) press(way === 'Geri al' ? 'z' : 'y', { ctrlKey: true })
+    else click(button ?? document.body)
+    const now = this.#cell()
+    if (this.#rowOf(now) !== row || now?.getAttribute('data-column') !== column)
+      this.#fail('an undoing has moved them')
+    if (!isWaiting && box() !== null && this.#rollUndo(4) === 0) this.#fail('the box is still open')
+    this.#look()
+    if (this.#rollUndo(2) === 0) await settle()
+    this.#look()
+  }
+
   /** What nobody in the table has asked for. */
   async #happens(): Promise<void> {
     const wasOpen = box() !== null
@@ -725,6 +756,7 @@ class Person {
     await this.#press(2, NOTE + 1, 'mouse', true)
   }
   async step(): Promise<void> {
+    if (this.#rollUndo(8) === 0) await this.#undo()
     const what = this.#roll(30)
     if (what > 27) await this.#history()
     else if (what === 20) await this.#go()
@@ -833,7 +865,7 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       press('Escape')
       scrollBy({ top: 0 })
     }
-    const person = new Person(woods, names, roll, order, isKitThere)
+    const person = new Person(woods, names, roll, dice(seed + 500), order, isKitThere)
     await person.begin()
     for (let i = 0; i < STEPS; i += 1) await person.step()
     await person.finish()

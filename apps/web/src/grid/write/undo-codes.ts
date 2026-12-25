@@ -1,0 +1,55 @@
+// Why something was not undone (decision 0029, section 4). Each has a sentence in undo-text.ts: one without does not
+// compile.
+
+/** What the server says of a record or a field that it left as it is; several of them are one thing to the person. */
+export const UNDO_SKIPS = {
+  changed: 'changed',
+  linked: 'linked',
+  record_deleted: 'record_deleted',
+  not_found: 'not_found',
+  key_taken: 'key_taken',
+  target_deleted: 'target_deleted',
+  invalid: 'does_not_fit',
+  too_many: 'does_not_fit',
+  duplicate: 'does_not_fit',
+  field_gone: 'does_not_fit',
+  too_many_dependents: 'too_many_dependents',
+  type_not_ready: 'type_not_ready',
+} as const satisfies Readonly<Record<string, UndoCode>>
+
+/** What it says of the whole request. */
+export const UNDO_REFUSALS = {
+  forbidden: 'forbidden',
+  not_found: 'not_found',
+  already_reverted: 'already_reverted',
+  not_revertible: 'not_revertible',
+  time_zone_unknown: 'time_zone_unknown',
+  type_not_ready: 'type_not_ready',
+} as const satisfies Readonly<Record<string, UndoCode>>
+
+export const UNDO_CODES = [
+  'changed',
+  'linked',
+  'record_deleted',
+  'not_found',
+  'key_taken',
+  'target_deleted',
+  'does_not_fit',
+  'too_many_dependents',
+  'type_not_ready',
+  'time_zone_unknown',
+  'forbidden',
+  'already_reverted',
+  'not_revertible',
+  'program_error',
+  // Known without the server.
+  'undo_unknown',
+  'write_unknown',
+  'row_unsaved',
+  'opening',
+  'opening_unsure',
+  'no_longer',
+  'box_open',
+  'none',
+] as const
+export type UndoCode = (typeof UNDO_CODES)[number]

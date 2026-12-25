@@ -5,7 +5,10 @@ import { cellWrites, columnName, spotOf, type CellWrites } from './cell-writes.t
 import { backToTable } from './back-to-table.ts'
 import { cellsText } from './messages-cells.ts'
 import { linesOf, notSaved, reasonOf } from './problem-lines.ts'
+import { undoText } from './messages-undo.ts'
 import { refusalText } from './refusal-text.ts'
+import type { UndoCode } from './undo-codes.ts'
+import { UndoStatus } from './UndoStatus.tsx'
 
 // The part of the line under the table that is about writing (decision 0024, section 4).
 
@@ -36,6 +39,8 @@ function hintText(hint: Hint, { t, locale }: CellContext): string {
     case 'in_record':
     case 'one_cell':
       return cellsText(locale, hint)
+    case 'box_open':
+      return undoText(locale, hint)
     case 'locked':
     case 'required': {
       const code = hint === 'locked' ? 'field_read_only' : 'required'
@@ -57,6 +62,14 @@ const OUTDATED: ReadonlySet<string> = new Set([
   'forbidden',
   'record_gone',
   'lookup_closed',
+])
+
+/** After these of an undoing nobody knows what stands there, or the row is not what it was. */
+const UNSEEN: ReadonlySet<UndoCode> = new Set([
+  'undo_unknown',
+  'record_deleted',
+  'not_found',
+  'forbidden',
 ])
 
 /** Said once, when it comes up: what somebody has just typed was not saved. */
@@ -158,6 +171,14 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
   const offline = cellsText(locale, 'offline', { n: waiting })
 
   const warning = active === null ? null : writes.warningAt(active.record, active.column)
+  const { notice, now } = seen.undoIn(writes.view.id)
+  const isUndoSaid = notice !== null || now !== null
+  const { onOutdated } = props
+  const isUnknown = notice?.stayed != null && UNSEEN.has(notice.stayed.code)
+  const noticeId = notice?.id
+  useEffect(() => {
+    if (isUnknown) onOutdated()
+  }, [isUnknown, noticeId, onOutdated])
   const waitsFor = active === null ? null : heldText(writes, context, active)
   const isGone = active !== null && seen.closed.has(active.record.id)
   const about = isGone
@@ -179,8 +200,9 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
       <span className="write-news">
         <NewsNote writes={writes} context={context} />
       </span>
+      <UndoStatus {...props} writes={writes} />
       {isSaving ? <span>{cellsText(locale, 'saving', { n: waiting })}</span> : null}
-      {time !== null && !isSaving && !isWaiting ? (
+      {time !== null && !isSaving && !isWaiting && !isUndoSaid ? (
         <span className="write-saved">{cellsText(locale, 'saved', { time })}</span>
       ) : null}
       {isWaiting ? (

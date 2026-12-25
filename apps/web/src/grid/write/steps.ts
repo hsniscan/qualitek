@@ -1,0 +1,267 @@
+import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
+import { isBegun, isDraft } from './drafts.ts'
+import { has, withoutBox, withoutNames, type Pending, type Queue } from './pending.ts'
+
+// What a person has done in the tables of a project since the page was opened, for it to be undone and done again
+// (decision 0029, sections 1 and 2): one step for each write. Its order is that of the typing and not of the answers,
+// which may come the other way round. Plain data and functions; what a press makes of a step is in undoing.ts.
+
+export type Way = 'undo' | 'redo'
+
+export interface StepCell {
+  readonly spot: CellSpot
+  /** What was written there, only to be compared (`plainOf`). */
+  readonly value: string
+  /** What may have stood there before. */
+  readonly bases: readonly string[]
+}
+
+export interface Step {
+  /** That of its write in the queue; of a record that was opened in a window its own. */
+  readonly id: string
+  /** `opening`: of a record. `unsure`: from a window that was closed before anybody knew whether it is there. */
+  readonly kind: 'cell' | 'opening' | 'unsure'
+  readonly view: string
+  readonly record: string
+  /** When it was typed, undone or done again last, counted. Another number: it is not the same step any more. */
+  readonly place: number
+  readonly isUndone: boolean
+  /** The operation that is undone next, whichever way it goes. Null: it was never written. */
+  readonly operation: string | null
+  /** Once it is written. */
+  readonly cells: readonly StepCell[]
+  /** It was taken out of the queue before it was written: with it the write comes back. */
+  readonly left?: Pending
+  /** Was asked to be undone, and nobody knows what came of it: it is asked again with the same id. */
+  readonly request?: string
+  /** What the record is called, of one that no table has shown yet. */
+  readonly name?: string
+}
+
+/** Somebody has pressed: bound to its step at once, whatever is typed until its turn comes. */
+export interface Press {
+  readonly id: string
+  readonly way: Way
+  readonly view: string
+  readonly record: string
+  readonly spots: readonly CellSpot[]
+  readonly step: string
+  /** That of the step when it was pressed. */
+  readonly place: number
+  /** When it was pressed, counted with the places. */
+  readonly at: number
+  /** The server was asked once more what became of the write. */
+  readonly isAsked?: true
+}
+
+/** With nothing that may not be there. */
+export const bare = (step: Step): Step => {
+  const { id, kind, view, record, place, isUndone, operation, cells } = step
+  return { id, kind, view, record, place, isUndone, operation, cells }
+}
+
+export interface Steps {
+  readonly all: readonly Step[]
+  /** In their order; the first is being worked off. */
+  readonly presses: readonly Press[]
+  /** By table: when something was typed there last. What was undone before that is not done again. */
+  readonly typedAt: ReadonlyMap<string, number>
+  readonly count: number
+}
+export const NO_STEPS: Steps = { all: [], presses: [], typedAt: new Map(), count: 0 }
+
+/** Of all tables together; the oldest is forgotten. */
+export const MOST_STEPS = 1000
+
+export const typedIn = ({ typedAt }: Steps, view: string): number => typedAt.get(view) ?? 0
+const isBound = ({ presses }: Steps, { id }: Step): boolean =>
+  presses.some(({ step }) => step === id)
+
+/** The opening of a record is older than whatever was done in it, whenever that was typed. */
+function placeOf(all: readonly Step[], step: Step): number {
+  if (step.kind !== 'cell') return step.place
+  const opening = all.find(({ kind, record }) => kind === 'opening' && record === step.record)
+  return Math.max(step.place, opening?.place ?? 0)
+}
+
+/** As if every press that waits had been worked off. */
+export const asIfDone = (steps: Steps): readonly Step[] =>
+  steps.presses.reduce<readonly Step[]>(
+    (all, { step, way, at }) =>
+      all.map((one) => (one.id === step ? { ...one, isUndone: way === 'undo', place: at } : one)),
+    steps.all,
+  )
+
+/** What is undone next in the table, or done again; `all`: as `asIfDone` has them. */
+export function nextStep(
+  steps: Steps,
+  view: string,
+  way: Way,
+  all: readonly Step[] = asIfDone(steps),
+): Step | undefined {
+  const since = typedIn(steps, view)
+  const here = all.filter((one) => {
+    if (one.view !== view || one.isUndone !== (way === 'redo')) return false
+    return way === 'undo' || one.place > since
+  })
+  const rank = ({ kind }: Step): number => (kind === 'cell' ? 1 : 0)
+  // Of the same place the one that came later into the list; an opening before its cells.
+  return here.toSorted((a, b) => placeOf(all, a) - placeOf(all, b) || rank(a) - rank(b)).at(-1)
+}
+
+/** Something was typed in the table: what was undone there before is not done again. */
+const withTyping = (steps: Steps, view: string): Steps => ({
+  ...steps,
+  count: steps.count + 1,
+  typedAt: new Map([...steps.typedAt, [view, steps.count + 1]]),
+})
+
+const asTyped = (steps: Steps, one: Pending, view: string): Steps => {
+  const before = steps.all.find(({ id }) => id === one.id)
+  const kind = one.kind === 'create' ? 'opening' : 'cell'
+  const { record } = one
+  const step: Step = {
+    ...(before ?? { id: one.id, kind, record, isUndone: false, operation: null, cells: [] }),
+    ...{ view, place: steps.count },
+  }
+  return { ...steps, all: [...steps.all.filter((other) => other !== before), step] }
+}
+
+const isSame = (one: Queue, other: Queue): boolean => {
+  const [a, b] = [withoutBox(one), withoutBox(other)]
+  return a.length === b.length && a.every((pending, at) => pending === b[at])
+}
+
+/** Something was typed into the cell; the same steps when that has changed nothing in the queue. */
+export function typedAt(
+  steps: Steps,
+  before: Queue,
+  queue: Queue,
+  {
+    record,
+    view,
+    spot,
+  }: { readonly record: string; readonly view: string; readonly spot: CellSpot },
+): Steps {
+  if (isSame(before, queue)) return steps
+  const isNew = (one: Pending | undefined): one is Pending =>
+    one !== undefined && !before.includes(one)
+  const key = spotKey(spot)
+  // A half text of the same cell in another table was only left there: nobody has typed it now.
+  const own = queue.findLast(
+    (one) =>
+      one.kind === 'update' &&
+      one.phase !== 'box' &&
+      one.trouble?.code !== 'left_open' &&
+      has(one, record, key),
+  )
+  // Once it was sent, what is typed is no part of it any more.
+  const opening = queue.find(
+    (one) => one.kind === 'create' && one.record === record && one.request === null,
+  )
+  const now = withTyping(steps, view)
+  // What is still looked up beside a new row is a part of it as soon as it is known.
+  const isInRow = opening !== undefined && (isNew(opening) || isNew(own))
+  const all = [...(isInRow ? [opening] : []), ...(isNew(own) ? [own] : [])]
+  return all.reduce((next, one) => asTyped(next, one, view), now)
+}
+
+/** The same of a whole write, as when it is tried again or a record is opened. */
+export function typedAgain(steps: Steps, before: Queue, queue: Queue, id: string): Steps {
+  const one = queue.find((other) => other.id === id)
+  if (one === undefined || before.includes(one)) return steps
+  return asTyped(withTyping(steps, one.view), one, one.view)
+}
+
+export interface AddedRecord extends Pick<Step, 'id' | 'view' | 'record' | 'operation'> {
+  readonly name?: string | undefined
+}
+/** A record that was opened elsewhere than in the queue; without an operation nobody knows whether it was. */
+export const addedStep = (
+  steps: Steps,
+  { id, view, record, operation, name }: AddedRecord,
+): Steps => {
+  const next = withTyping(steps, view)
+  const added: Step = {
+    ...{ id, view, record, operation, place: next.count, isUndone: false, cells: [] },
+    kind: operation === null ? 'unsure' : 'opening',
+    ...(name === undefined ? {} : { name }),
+  }
+  return { ...next, all: [...next.all, added] }
+}
+
+/** It is written: from now on there is something to undo. Null: nothing was changed by it. */
+export const savedStep = (steps: Steps, one: Pending, operation: string | null): Steps => ({
+  ...steps,
+  all: steps.all.flatMap((step) => {
+    if (step.id !== one.id) return [step]
+    if (operation === null) return []
+    const cells =
+      step.kind === 'cell'
+        ? one.cells.map(({ spot, value, bases }) => ({ spot, value: plainOf(value), bases }))
+        : []
+    return [{ ...step, operation, cells }]
+  }),
+})
+
+/**
+ * What was taken out of the queue goes on from what an answer has made true, like whatever still waits there: `behind`
+ * is given a queue of the write that was answered and of one that was typed after it.
+ */
+export const withLefts = (steps: Steps, one: Pending, behind: (queue: Queue) => Queue): Steps =>
+  steps.all.some(({ left }) => left?.record === one.record)
+    ? {
+        ...steps,
+        all: steps.all.map((step) => {
+          const { left } = step
+          if (left?.record !== one.record) return step
+          return { ...step, left: behind([one, left]).find(({ id }) => id === left.id) ?? left }
+        }),
+      }
+    : steps
+
+/** Nothing is left of it in the queue, and nothing was written. */
+function isOver(queue: Queue, { id, kind, operation, left }: Step): boolean {
+  if (operation !== null || left !== undefined || kind === 'unsure') return false
+  const one = queue.find((other) => other.id === id)
+  if (one === undefined) return true
+  // The person has emptied the row again: it is as if they had never been in it.
+  return isDraft(one) && one.request === null && !isBegun(withoutBox(queue), one)
+}
+
+/** After every change of the queue: without what has gone from it, and without what nobody can come back to. */
+export function settledSteps(steps: Steps, queue: Queue): Steps {
+  const over = new Set(steps.all.filter((one) => isOver(queue, one)))
+  const isPast = (one: Step): boolean =>
+    one.isUndone && one.place <= typedIn(steps, one.view) && !isBound(steps, one)
+  if (over.size === 0 && steps.all.length <= MOST_STEPS && !steps.all.some(isPast)) return steps
+  const all = steps.all
+    .filter((one) => !over.has(one) && !isPast(one))
+    .map((one) => {
+      if (one.kind !== 'opening' || one.operation !== null) return one
+      // What was typed into the row beside it is in it now.
+      const joined = [...over].filter(({ record }) => record === one.record)
+      return { ...one, place: Math.max(one.place, ...joined.map(({ place }) => place)) }
+    })
+  const oldest = new Set(
+    all.toSorted((a, b) => a.place - b.place).slice(0, Math.max(0, all.length - MOST_STEPS)),
+  )
+  return { ...steps, all: all.filter((one) => !oldest.has(one) || isBound(steps, one)) }
+}
+
+/** The rights changed: what linked records, people and parties are called is not kept (as `withoutNames`). */
+export const forgottenSteps = (steps: Steps): Steps => ({
+  ...steps,
+  all: steps.all.map((step) => ({
+    ...bare(step),
+    ...(step.request === undefined ? {} : { request: step.request }),
+    ...(step.left === undefined ? {} : { left: withoutNames(step.left) }),
+  })),
+})
+
+/** All that waits is left for good: what was written can still be undone. */
+export const writtenSteps = (steps: Steps): Steps => ({
+  ...steps,
+  presses: [],
+  all: steps.all.filter(({ operation, kind }) => operation !== null || kind === 'unsure'),
+})

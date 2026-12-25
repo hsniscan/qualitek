@@ -18,6 +18,7 @@ import { lastOf } from './pending-fate.ts'
 import {
   isAt,
   isOnItsWay,
+  isReverting,
   isTold,
   plainIn,
   type Pending,
@@ -25,6 +26,8 @@ import {
   type ReadRow,
   type Trouble,
 } from './pending.ts'
+import { undoSeen, type UndoSeen } from './undoing.ts'
+import { NO_STEPS } from './steps.ts'
 import type { SavedWrite, WriteState, WriteWarning } from './write-state.ts'
 
 // What the table is told of the writes (decision 0024, section 4): what to draw over the rows that were
@@ -106,6 +109,10 @@ export interface WritesSeen {
   readonly closed: ReadonlySet<string>
   /** Writes of an earlier version of the page that could not be read. */
   readonly unreadable: number
+  /** What can be undone and done again in the table. */
+  readonly undoIn: (view: string) => UndoSeen
+  /** Something in the cell is being undone, or done again: what it shows may not stand there any more. */
+  readonly isUndoing: (record: string, spot: CellSpot) => boolean
 }
 
 function isAsBefore(
@@ -233,6 +240,7 @@ function problemOf(
 ): Problem | null {
   const { id, kind, record, view, trouble, phase, cells } = one
   const said = { id, kind, record, view, trouble }
+  if (kind === 'revert') return null
   // What came along is nobody's yet in a row that will go again without a word.
   if (row?.isBegun === false && isCarriedOnly(one)) return null
   if (row === undefined || kind !== 'create')
@@ -271,10 +279,10 @@ function newRowsOf({ queue, rows, opened }: WriteState): readonly NewRowSeen[] {
 }
 
 export function seenOf(state: WriteState, unreadable: number): WritesSeen {
-  const { queue, rows, halted, savedAt, saved, meanwhile, warnings, closed, silent } = state
+  const { queue, rows, halted, savedAt, saved, meanwhile, warnings, closed, silent, steps } = state
   // Somebody else is signed in, or may be: what the first person typed is not theirs to read.
   const isOther = halted === 'person_changed' || halted === 'ended'
-  const shown = isOther ? { ...state, queue: [], opened: [] } : state
+  const shown = isOther ? { ...state, queue: [], opened: [], steps: NO_STEPS, notice: null } : state
   const states = rowStates(shown)
   const count = (ones: readonly Pending[]): number =>
     ones.reduce((sum, one) => sum + typedCells(queue, one), 0)
@@ -305,9 +313,16 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     halfRows: new Set(half.map(({ record }) => record)),
     ...{ waiting, heldUp: heldTyped },
     unsaved:
-      waiting + heldTyped + count(ofPhase('listed')) + count(ofPhase('draft')) + touched.length,
+      waiting +
+      heldTyped +
+      count(ofPhase('listed')) +
+      count(ofPhase('draft')) +
+      touched.length +
+      steps.presses.length,
     isOffline: silent > 0,
     ...{ halted, savedAt, saved, warnings, closed, unreadable },
     meanwhile: isOther ? new Map() : meanwhile,
+    undoIn: (view) => undoSeen(shown, view),
+    isUndoing: (record, spot) => isReverting(shown.queue, record, spotKey(spot)),
   }
 }

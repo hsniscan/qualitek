@@ -505,6 +505,104 @@ describe('undoing', () => {
     ])
   })
 
+  it('shows the record as it is now, with the columns of the table, also when nothing was undone', async () => {
+    const [ours] = await twoWelds()
+    const operation = await update(builder, ['weld', ours, 1, { size_inch: 6 }])
+    const columns = ['size_inch', 'weld_no', 'iso.revision', 'no_such_field']
+    const frame = { ...frameOf(builder), record: { type: 'weld', id: ours, columns } }
+    const revert = (of: string, asked: object = frame): Promise<ApiResult<RevertedOperation>> =>
+      builder.page.revertOperation(place.projectId, of, asked as typeof frame)
+    const first = dataOf(await revert(operation))
+    // as a row of the table: with what is read through a link, and without what there is not
+    expect(first.record).toMatchObject({ id: ours, version: 3, values: { size_inch: null } })
+    const shown = {
+      size_inch: null,
+      weld_no: 'W01',
+      iso: { items: [{ values: { revision: '0' } }] },
+    }
+    expect(first.record?.values).toMatchObject(shown)
+    expect(Object.keys(first.record?.values ?? {})).toHaveLength(3)
+    // sent once more it says how it is by now
+    await update(engineer, ['weld', ours, 3, { size_inch: 9 }])
+    expect(dataOf(await revert(operation))).toMatchObject({
+      ...{ operationId: first.operationId, replayed: true },
+      record: { version: 4, values: { size_inch: 9 } },
+    })
+    const changed = await update(builder, ['weld', ours, 4, { size_inch: 10 }])
+    await update(engineer, ['weld', ours, 5, { size_inch: 11 }])
+    expect(dataOf(await revert(changed, { ...frame, ...frameOf(builder) }))).toMatchObject({
+      ...{ operationId: null, skipped: [{ code: 'changed' }] },
+      record: { version: 6, values: { size_inch: 11 } },
+    })
+    // without the question there is no answer to it
+    const last = await update(builder, ['weld', ours, 6, { size_inch: 12 }])
+    expect(dataOf(await undo(builder, last))).not.toHaveProperty('record')
+    for (const record of [{ type: 'weld' }, { type: 'weld', id: ours, columns: [1] }, null])
+      expect(codeOf(await revert(last, { ...frameOf(builder), record }))).toBe('validation_failed')
+  })
+
+  it('shows no record and no field that the person does not see, whatever was undone', async () => {
+    const [ours, theirs] = await twoWelds()
+    await update(builder, ['weld', ours, 1, { weld_date: '2026-12-20', noi_no: 'N-1' }])
+    await there('ndt_request', {
+      ...{ method: 'rt', request_type: 'manual', request_date: '2026-12-24' },
+      ...{ company: us, ndt_company: ndt, welds: { add: [{ id: ours }] } },
+    })
+    const report = await there(
+      'ndt_report',
+      {
+        ...{ report_no: 'R-11', report_date: '2026-12-24', method: 'rt', ndt_company: ndt },
+        welds: { add: [{ id: ours, through: { result: 'acc' } }] },
+      },
+      builder,
+    )
+    const own = async (version: number): Promise<string> =>
+      update(lab, ['ndt_report', report.id, version, { report_no: `R-5${String(version)}` }])
+    const undoOwn = async (
+      version: number,
+      type: string,
+      id: string,
+    ): Promise<RevertedOperation> => {
+      const columns = ['weld_no', 'size_inch', 'weld_date', 'noi_no', 'company']
+      const asked = { ...frameOf(lab), record: { type, id, columns } }
+      const operation = await own(version)
+      const undone = dataOf(await lab.page.revertOperation(place.projectId, operation, asked))
+      expect(undone).toMatchObject({ reverted: 1, skipped: [] })
+      const again = dataOf(await lab.page.revertOperation(place.projectId, operation, asked))
+      expect(again).toMatchObject({ replayed: true })
+      expect(again.record).toEqual(undone.record)
+      return undone
+    }
+    const { record } = await undoOwn(1, 'weld', ours)
+    expect(Object.keys(record?.values ?? {}).toSorted()).toEqual([
+      'company',
+      'size_inch',
+      'weld_no',
+    ])
+    for (const secret of ['2026-12-20', 'N-1']) expect(JSON.stringify(record)).not.toContain(secret)
+    // the same as they read elsewhere
+    const { values } = dataOf(await lab.page.record(place.projectId, 'weld', ours))
+    expect(values).toMatchObject(record?.values ?? {})
+    // of the other company, of nobody, and of a type there is not: the same answer
+    expect((await undoOwn(3, 'weld', theirs)).record).toBeNull()
+    expect((await undoOwn(5, 'weld', randomUUID())).record).toBeNull()
+    expect((await undoOwn(7, 'no_such_type', ours)).record).toBeNull()
+  })
+
+  it('of a record that is taken back nothing is shown', async () => {
+    const [ours] = await twoWelds()
+    const iso = await isoOf(ours)
+    const weld = await there('weld', { company: us, iso, weld_no: 'W02', weld_type: 'bw' })
+    const asked = {
+      ...frameOf(builder),
+      record: { type: 'weld', id: weld.id, columns: ['weld_no'] },
+    }
+    const undone = dataOf(
+      await builder.page.revertOperation(place.projectId, weld.operation, asked),
+    )
+    expect(undone).toMatchObject({ reverted: 1, skipped: [], record: null })
+  })
+
   it('in an archived project nothing is undone, and nobody is offered to', async () => {
     const [ours] = await twoWelds()
     const operation = await update(builder, ['weld', ours, 1, { size_inch: 6 }])

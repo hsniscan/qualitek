@@ -240,7 +240,8 @@ export const isUnsure = ({ phase, request, tries }: Pending): boolean =>
 /** The record is gone, or closed to this person: nothing more can be written into it. */
 export const gone = (queue: Queue, record: string, code: RefusalCode): Queue =>
   queue
-    .filter((one) => one.record === record && one.phase !== 'box')
+    // An undoing has an answer of its own.
+    .filter((one) => one.record === record && one.phase !== 'box' && one.kind !== 'revert')
     .reduce((all, { id }) => {
       const one = all.find((other) => other.id === id)
       if (one === undefined) return all
@@ -270,9 +271,9 @@ export const failed = (
     notBefore,
   })
 
-const isLookup = ({ cells }: Pending): boolean =>
+export const isLookup = ({ cells }: Pending): boolean =>
   cells.some(({ value, look }) => value === undefined && look !== undefined)
-const isWhole = ({ cells }: Pending): boolean =>
+export const isWhole = ({ cells }: Pending): boolean =>
   cells.every(({ value, look }) => value !== undefined || look !== undefined)
 
 const nearNow = ({ near }: Pending, row: ReadRow): Pending['near'] =>

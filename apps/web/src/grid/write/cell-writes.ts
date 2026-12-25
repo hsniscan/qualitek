@@ -2,7 +2,7 @@ import { cellText, cellView, type CellContext } from '../cell-value.ts'
 import { labelText } from '../../ui/show.ts'
 import { rowName } from '../row-name.ts'
 import type { GridColumn, GridCreate, GridRow } from '../types.ts'
-import type { CellOver, EditMode, EditStart, GridWrites, RowOver } from '../writing.ts'
+import type { CellOver, EditMode, EditStart, GridWrites, Mark, RowOver } from '../writing.ts'
 import {
   drawnName,
   isAskable,
@@ -29,6 +29,8 @@ import { cellsText } from './messages-cells.ts'
 import { newRowsOf } from './new-rows.ts'
 import { readCell, type CellValue } from './read-cell.ts'
 import type { RefusalCode } from './refusal-text.ts'
+import type { UndoCode } from './undo-codes.ts'
+import type { Notice, Shown } from './undo-notice.ts'
 import type { WriteView } from './write-state.ts'
 import type { CellAt, WriteStore } from './write-store.ts'
 import type { DrawnCell, SeenRow, WritesSeen } from './writes-seen.ts'
@@ -86,6 +88,8 @@ export interface CellWrites extends GridWrites {
   readonly drafted: (edit: EditStart, change: Partial<Draft>) => void
   readonly commit: (row: GridRow, column: GridColumn, typed: TypedText) => void
   readonly cancel: (row: GridRow, column: GridColumn) => void
+  /** How the box is closed when it is not the box that says so. */
+  readonly onShut: (edit: EditStart, shut: () => void) => void
   /** Without `edit`: whichever is open. */
   readonly leave: (edit?: EditStart) => void
 
@@ -107,6 +111,10 @@ export interface CellWrites extends GridWrites {
   readonly isUnsavedRow: (record: string) => boolean
   /** What people would call it: of a new row the number that was typed. */
   readonly nameOf: (record: string) => string
+  /** Of a new row the number that was typed; empty: none. */
+  readonly numberIn: (record: string) => string
+  /** As the table shows it, or as it was typed; null: it is empty. */
+  readonly shownText: (column: GridColumn, shown: Shown) => string | null
   /** What was typed there, or the name of what was chosen. */
   readonly typedIn: (cell: DrawnCell) => string
   /** The list of a cell that names something; `waits`: another cell of the row is to be known first. */
@@ -200,6 +208,8 @@ const LOOKS: Readonly<Record<DrawnCell['state'], CellOver['look'] | null>> = {
   ...{ saving: 'saving', waiting: 'waiting', refused: 'refused', asked: 'refused' },
 }
 const WARNINGS: ReadonlySet<string> = new Set(['party_missing', 'file_missing'])
+/** There is no cell to go to, or none that would help. */
+const NOWHERE: ReadonlySet<UndoCode | undefined> = new Set(['record_deleted', 'not_found', 'none'])
 const NOBODY = { version: -1, key: '', values: {}, closed: [] }
 
 export function createCellWrites(options: CellWritesOptions): CellWrites {
@@ -230,6 +240,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   const ahead = new Map<string, string>()
   const kept = new Map<string, Kept>()
   let box: { readonly edit: EditStart; readonly draft: Draft } | null = null
+  let shut: { readonly edit: EditStart; readonly run: () => void } | null = null
+  let lastMark: { readonly notice: Notice; readonly mark: Mark | null } | null = null
 
   const nameOf = (record: string, spot: CellSpot): string => `${record}|${spotKey(spot)}`
   const drawnAt = (row: GridRow, column: GridColumn): DrawnCell | undefined => {
@@ -282,6 +294,17 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     return found
   }
 
+  /** What the last press was about, in this table and as far as this person still sees it. */
+  const noticeOf = (record: string): Notice | null => {
+    const { notice } = store.seen().undoIn(view.id)
+    return notice?.record === record ? notice : null
+  }
+  /** What was undone there, and what somebody else has written meanwhile. */
+  const markedIn = (record: string): readonly CellSpot[] => {
+    const { done = [], stayed = null } = noticeOf(record) ?? {}
+    return [...done, ...(stayed?.code === 'changed' ? stayed.cells : [])].map(({ spot }) => spot)
+  }
+
   function made(read: GridRow, seen: WritesSeen): Omit<Kept, 'seen' | 'read'> {
     const known = seen.rowOf(read, view.id)
     const cellsIn = read.isNew === undefined ? written : drawnIn
@@ -300,7 +323,20 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const changed = newsOf(read.id).map(
       ({ column }) => [column.path, { look: 'news' }] as [string, CellOver],
     )
-    if (known === read && !isGone && drawn.length + marked.length + changed.length === 0)
+    const undone = markedIn(read.id).flatMap((spot) => {
+      const column = byKey.get(spotKey(spot))
+      return column === undefined ? [] : [[column.path, { look: 'undone' }] as const]
+    })
+    const isWaiting = seen.isOffline || seen.halted !== null
+    const undoing = isUnsettled
+      ? written.flatMap(({ column, spot }) =>
+          seen.isUndoing(read.id, spot)
+            ? [[column.path, { look: isWaiting ? 'waiting' : 'saving' }] as const]
+            : [],
+        )
+      : []
+    const signs = [...marked, ...changed, ...undone, ...undoing]
+    if (known === read && !isGone && drawn.length + signs.length === 0)
       return { over: null, made: '', values: null }
     const isValue = ({ value }: DrawnCell): boolean => value !== undefined
     const values = drawn.reduce((all, { column, spot, cell }) => {
@@ -320,10 +356,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
         cell.state === 'draft' && cell.isCarried !== true ? [column.path] : [],
       ),
     )
-    const cells = new Map<string, CellOver>([
-      ...[...marked, ...changed],
-      ...own.filter(([path]) => !plain.has(path)),
-    ])
+    const cells = new Map<string, CellOver>([...signs, ...own.filter(([path]) => !plain.has(path))])
     return {
       over: { row: { ...read, ...known, values }, cells, isGone },
       values: known.values,
@@ -494,15 +527,56 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     ...{ store, view, columns, context, create, spotOf, unnamed, ruleOf: ruleFor },
     newId: options.newId ?? (() => crypto.randomUUID()),
   })
+  const shownText: CellWrites['shownText'] = (column, shown) => {
+    const spot = spotOf(column)
+    if (spot === null) return null
+    if ('value' in shown)
+      return textIn({ ...NOBODY, id: '', values: withValueAt({}, spot, shown.value) }, column)
+    const { typed } = shown
+    const { value, text, look } = typed
+    if (value === null) return null
+    if (isNamed(column))
+      return typedName(look?.isChosen === true ? { ...typed, isChosen: true } : typed, unnamed)
+    if (value === undefined) return text
+    return textIn({ ...NOBODY, id: '', values: withValueAt({}, spot, value) }, column)
+  }
+  const marked: CellWrites['marked'] = () => {
+    const { notice } = store.seen().undoIn(view.id)
+    if (notice === null) return null
+    if (lastMark?.notice === notice) return lastMark.mark
+    const { record, done, stayed } = notice
+    const cells = [...done, ...(stayed?.cells ?? [])]
+    const [column] = cells.flatMap(({ spot }) => byKey.get(spotKey(spot)) ?? [])
+    const isThere = record !== null && column !== undefined && !NOWHERE.has(stayed?.code)
+    const mark = isThere ? { record, key: nameOfRow(record), path: column.path } : null
+    lastMark = { notice, mark }
+    return mark
+  }
+  const step: CellWrites['step'] = (way) => {
+    const open = box
+    if (open !== null) {
+      const { isTouched } = open.draft
+      if (isTouched && way === 'redo') return 'box_open'
+      box = null
+      // Not `cancel`: what could not be saved there before stays in the list.
+      store.close()
+      if (shut?.edit === open.edit) shut.run()
+      if (isTouched) return 'done'
+    }
+    store[way](view)
+    return 'done'
+  }
   const isUnsavedRow = (record: string): boolean =>
     store.seen().newRows.some((one) => one.record === record && one.openedAt === null)
-  const nameOfRow = (record: string): string => {
-    if (!isUnsavedRow(record)) return known(record)?.key ?? ''
+  const numberIn = (record: string): string => {
     const column = columns.find(newRows.isNumber)
     const spot = column === undefined ? null : spotOf(column)
-    const number = spot === null ? undefined : store.seen().cellAt(record, spot)?.text
-    return cellsText(locale, 'new_row', { number: number ?? '' }).trim()
+    return (spot === null ? undefined : store.seen().cellAt(record, spot)?.text) ?? ''
   }
+  const nameOfRow = (record: string): string =>
+    isUnsavedRow(record)
+      ? cellsText(locale, 'new_row', { number: numberIn(record) }).trim()
+      : (known(record)?.key ?? '')
 
   return {
     ...parts,
@@ -522,7 +596,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     nameOf: nameOfRow,
     isUnsavedRow,
     known,
-    ...{ textOf, typedIn, ask, beside, groundOf },
+    ...{ textOf, typedIn, ask, beside, groundOf, numberIn, shownText, marked, step },
+    onShut: (edit, run) => {
+      shut = { edit, run }
+    },
     ...{ store, view, columns, today, over, valueOf, problemAt, newsOf, warningAt, commit, forget },
     subscribe: store.subscribe,
     seen: store.seen,
@@ -552,7 +629,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     },
     empty: (row, column) => {
       if (ruleFor(column).required && !isDraftRow(row)) return 'required'
-      if (!isEmpty(row, column) || problemAt(row, column) !== null)
+      const spot = spotOf(column)
+      // Empty as it looks, something may be on its way back into it.
+      const isUndoing = spot !== null && store.seen().isUndoing(row.id, spot)
+      if (!isEmpty(row, column) || problemAt(row, column) !== null || isUndoing)
         store.write(at(row, column), { text: '', value: null })
       return 'done'
     },

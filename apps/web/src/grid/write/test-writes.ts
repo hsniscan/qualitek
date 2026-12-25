@@ -4,6 +4,7 @@ import type {
   ReadRecord,
   RecordChange,
   RecordsClient,
+  RevertedOperation,
   WroteRecord,
 } from '../../api/records-client.ts'
 import type { CellSpot } from './cell-spot.ts'
@@ -69,6 +70,13 @@ function fieldsIn(changes: object): Fields {
   return { ...plain, ...sides?.one }
 }
 
+/** Who has written what an undoing brought back. */
+export const UNDONE = 'an undoing'
+const pathOf = (spot: SpotName): { readonly path: string; readonly item?: string } => {
+  const { field, item }: CellSpot = SPOTS[spot]
+  return { path: field, ...(item === undefined ? {} : { item }) }
+}
+
 export interface Commit {
   readonly record: string
   readonly spot: SpotName
@@ -104,11 +112,25 @@ export function createServer(): {
   readonly remove: (id: string) => void
   readonly update: RecordsClient['updateRecord']
   readonly create: RecordsClient['createRecord']
+  /** Undoes a change of fields, each that still has the value it was given; a rule's with what it was made of. */
+  readonly revert: RecordsClient['revertOperation']
 } {
   const records = new Map<string, Stored>()
   const commits: Commit[] = []
   const done = new Map<string, string>()
   const bodies = new Map<string, unknown>()
+  interface Operation {
+    readonly record: string
+    readonly changes: readonly {
+      readonly spot: SpotName
+      readonly old: string | null
+      readonly now: string | null
+      /** A rule has written it, with what it looks up by. */
+      readonly isRuled: boolean
+    }[]
+    revertedBy: string | null
+  }
+  const operations = new Map<string, Operation>()
   const session: Server['session'] = { person: PERSON, refusal: null }
   const closed = new Set<SpotName>()
   const rules: Server['rules'] = { fill: null }
@@ -119,10 +141,32 @@ export function createServer(): {
     const open = columns.filter((column) => !closed.has(column.split('.').at(-1) as SpotName))
     return rowOfFields(id, one.version, one.fields, { columns: open }) as ReadRecord
   }
-  const commit = (id: string, version: number, fields: Fields, by: string): void => {
+  const commit = (
+    id: string,
+    version: number,
+    fields: Fields,
+    {
+      by,
+      operation,
+      ruled = new Set(),
+    }: {
+      readonly by: string
+      readonly operation?: string
+      readonly ruled?: ReadonlySet<string>
+    },
+  ): void => {
     const before = records.get(id)?.fields ?? {}
-    // what the person says themselves no rule writes over
-    const filled = { ...rules.fill?.(fields), ...fields }
+    // What the person says themselves no rule writes over; and what an undoing brings back is as it was.
+    const filled = by === UNDONE ? fields : { ...rules.fill?.(fields), ...fields }
+    if (operation !== undefined) {
+      const changes = (Object.entries(filled) as readonly [SpotName, string | null][])
+        .map(([spot, value]) => ({
+          ...{ spot, old: before[spot] ?? null, now: value },
+          isRuled: ruled.has(spot) || !Object.hasOwn(fields, spot),
+        }))
+        .filter(({ old, now: next }) => old !== next)
+      operations.set(operation, { record: id, changes, revertedBy: null })
+    }
     for (const [name, value] of Object.entries(filled)) {
       const spot = name as SpotName
       const byRule = !Object.hasOwn(fields, name)
@@ -167,14 +211,64 @@ export function createServer(): {
     return failure('validation_failed', { recordRefusal: wrong })
   }
 
+  const revert: Server['revert'] = (_project, operationId, { requestId, person, record }) => {
+    const answered = (
+      operation: string | null,
+      skipped: readonly { readonly code: string; readonly fields: readonly SpotName[] }[],
+      more: object = {},
+    ): ApiResult<RevertedOperation> => ({
+      ok: true,
+      data: {
+        ...{ operationId: operation, reverted: operation === null ? 0 : 1 },
+        skipped: skipped.map(({ code, fields }) => ({
+          ...{ type: 'thing', id: undone?.record ?? '', key: null, code },
+          ...{ whole: fields.length === 0, fields: fields.map((spot) => pathOf(spot)) },
+        })),
+        ...(record === undefined ? {} : { record: now(record.id, record.columns) }),
+        ...more,
+      },
+    })
+    const asked = { operationId, person, record }
+    const undone = operations.get(operationId)
+    const before = bodies.get(requestId)
+    if (before !== undefined && !isDeepStrictEqual(before, asked))
+      return Promise.resolve(failure('request_taken'))
+    bodies.set(requestId, asked)
+    if (session.refusal !== null) return Promise.resolve(failure(session.refusal))
+    if (person !== session.person) return Promise.resolve(failure('person_changed'))
+    if (done.has(requestId)) return Promise.resolve(answered(requestId, [], { replayed: true }))
+    if (undone === undefined) return Promise.resolve(failure('not_found'))
+    if (undone.revertedBy !== null) return Promise.resolve(failure('already_reverted'))
+    const one = records.get(undone.record)
+    if (one === undefined || one.isDeleted === true)
+      return Promise.resolve(answered(null, [{ code: 'record_deleted', fields: [] }]))
+    if (undone.changes.some(({ spot }) => closed.has(spot)))
+      return Promise.resolve(failure('forbidden'))
+    const isIntact = ({ spot, now: value }: Operation['changes'][number]): boolean =>
+      (one.fields[spot] ?? null) === value
+    // What a rule has made goes back with what it was made of, and is nobody's news without that (0030, section 6).
+    const isBack = undone.changes.some((change) => !change.isRuled && isIntact(change))
+    const going = undone.changes.filter((change) => isIntact(change) && (isBack || !change.isRuled))
+    const stays = undone.changes.filter((change) => !isIntact(change))
+    const skipped =
+      stays.length === 0 ? [] : [{ code: 'changed', fields: stays.map(({ spot }) => spot) }]
+    if (going.length === 0) return Promise.resolve(answered(null, skipped))
+    const fields = Object.fromEntries(going.map(({ spot, old }) => [spot, old]))
+    const ruled = new Set(going.filter(({ isRuled }) => isRuled).map(({ spot }) => spot))
+    commit(undone.record, one.version + 1, fields, { by: UNDONE, operation: requestId, ruled })
+    undone.revertedBy = requestId
+    done.set(requestId, undone.record)
+    return Promise.resolve(answered(requestId, skipped))
+  }
+
   return {
-    ...{ records, commits, bodies, session, closed, rules },
+    ...{ records, commits, bodies, session, closed, rules, revert },
     rows: ({ columns } = VIEW) =>
       [...records.keys()].map((id) => now(id, columns)).filter((one) => one !== null),
     byOther: (id, fields) => {
       const one = records.get(id)
       if (one !== undefined && one.isDeleted !== true)
-        commit(id, one.version + 1, fields, 'somebody else')
+        commit(id, one.version + 1, fields, { by: 'somebody else' })
     },
     remove: (id) => {
       const one = records.get(id)
@@ -195,7 +289,7 @@ export function createServer(): {
       const entries = Object.entries(fields) as readonly [SpotName, string | null][]
       if (entries.every(([name, value]) => (one.fields[name] ?? null) === value))
         return Promise.resolve(answer(id, null, asked.columns))
-      commit(id, one.version + 1, fields, PERSON)
+      commit(id, one.version + 1, fields, { by: PERSON, operation: asked.requestId })
       done.set(asked.requestId, id)
       return Promise.resolve(answer(id, asked.requestId, asked.columns))
     },
@@ -206,7 +300,7 @@ export function createServer(): {
       const fields = fieldsIn(asked.values)
       const refused = refusal(fields)
       if (refused !== undefined) return Promise.resolve(refused)
-      commit(asked.id, 1, fields, PERSON)
+      commit(asked.id, 1, fields, { by: PERSON, operation: asked.requestId })
       done.set(asked.requestId, asked.id)
       return Promise.resolve(answer(asked.id, asked.requestId, asked.columns))
     },
@@ -307,7 +401,8 @@ export function createLocks(): TabLocks & {
 }
 
 /** Of a table without a cell that names a record. */
-export const NAMELESS: Pick<WriteClient, 'resolve' | 'options'> = {
+export const NAMELESS: Pick<WriteClient, 'resolve' | 'options' | 'revertOperation'> = {
+  revertOperation: () => Promise.reject(new Error('nothing is undone here')),
   resolve: () => Promise.reject(new Error('nobody is named here')),
   options: () => Promise.reject(new Error('nobody is named here')),
 }
@@ -333,7 +428,11 @@ export const rig = (parts: Partial<Rig> = {}): Rig => {
     clock: createClock(),
     storage: createStorage(),
     locks: createLocks(),
-    client: { updateRecord: server.update, createRecord: server.create },
+    client: {
+      updateRecord: server.update,
+      createRecord: server.create,
+      revertOperation: server.revert,
+    },
     ...parts,
   }
 }

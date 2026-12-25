@@ -33,7 +33,8 @@ import { useGridInput } from './use-grid-input.ts'
 import { useKeptFocus } from './use-kept-focus.ts'
 import { useReturn, type WasInRef } from './use-return.ts'
 import { useInSight, viewportOf, type InSight, type Room } from './use-viewport.ts'
-import type { Early, EditStart, GridWrites, Hint } from './writing.ts'
+import type { Way } from './write/steps.ts'
+import type { Early, EditStart, GridWrites, Hint, Mark } from './writing.ts'
 
 /** What the lines around the table show and do. */
 export interface GridNow {
@@ -46,6 +47,8 @@ export interface GridNow {
   readonly focused: boolean
   /** A row in sight has not been read. */
   readonly isMissing: boolean
+  /** The cell that is spoken of under the table (`mark`) is not in sight. */
+  readonly isMarkAside: boolean
 }
 
 /** Somebody outside the table chose a column. Another request is another object. */
@@ -87,6 +90,10 @@ export interface GridProps {
   readonly isWriteComing?: boolean | undefined
   /** Kept by whoever draws the table anew: the person was in it when it was taken away. */
   readonly wasInRef?: WasInRef | undefined
+  /** A cell that is spoken of under the table. */
+  readonly mark?: Mark | null
+  /** What "Undo" and "Redo" under the table do: put there by the table, which knows what is being typed. */
+  readonly stepRef?: RefObject<((way: Way) => void) | null>
   readonly onHint?: ((hint: Hint, move: number) => void) | undefined
   readonly onEarly?: ((early: Early | null) => void) | undefined
 }
@@ -119,7 +126,12 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
   })
   const focus = useKeptFocus(cellKey(cells, layout, editing.start !== null))
   const { gridRef, cellRef, focused } = focus
-  useTelling(props.onNow, { inSight, active, focused, seen, total })
+  const { stepRef, mark = null } = props
+  useLayoutEffect(() => {
+    if (stepRef !== undefined) stepRef.current = editing.step
+  })
+  const isMarkAside = mark !== null && !isInSight(mark, { layout, seen, inSight })
+  useTelling(props.onNow, { inSight, active, focused, seen, total, isMarkAside })
   useReturn({
     ...{ wasInRef: props.wasInRef, gridRef, canWrite: marksLocked },
     onBack: (was) => {
@@ -215,11 +227,30 @@ interface Told {
   readonly focused: boolean
   readonly seen: RowsSeen
   readonly total: number
+  readonly isMarkAside: boolean
+}
+
+/** Its row and its column are both on the screen. */
+function isInSight(
+  { record, path }: Mark,
+  {
+    layout,
+    seen,
+    inSight,
+  }: { readonly layout: GridLayout; readonly seen: RowsSeen; readonly inSight: InSight },
+): boolean {
+  const row = seen.placeOf(record)
+  const column = layout.columns.findIndex(({ parts }) => parts.some((part) => part.path === path))
+  if (row === null || column === -1) return false
+  const [first, end] = inSight.rows
+  const [firstColumn, endColumn] = inSight.columns
+  const isAcross = column < layout.frozenCount || (column >= firstColumn && column < endColumn)
+  return isAcross && row >= first && row < end
 }
 
 /** Said only when it changes: every row that goes by would draw what is around the table again. */
 function useTelling(onNow: GridProps['onNow'], told: Told): void {
-  const { inSight, active, focused, seen, total } = told
+  const { inSight, active, focused, seen, total, isMarkAside } = told
   const [firstColumn, endColumn] = inSight.columns
   const [first, end] = inSight.rows
   const { left } = inSight
@@ -227,8 +258,8 @@ function useTelling(onNow: GridProps['onNow'], told: Told): void {
     total === 0 ||
     Array.from({ length: end - first }, (_, i) => seen.rowAt(first + i)).includes(undefined)
   useEffect(() => {
-    onNow({ columns: [firstColumn, endColumn], left, active, focused, isMissing })
-  }, [onNow, firstColumn, endColumn, left, active, focused, isMissing])
+    onNow({ columns: [firstColumn, endColumn], left, active, focused, isMissing, isMarkAside })
+  }, [onNow, firstColumn, endColumn, left, active, focused, isMissing, isMarkAside])
 }
 
 /**

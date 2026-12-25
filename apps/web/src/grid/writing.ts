@@ -3,6 +3,7 @@ import type { CellUse } from './cell-use.ts'
 import type { CellContext } from './cell-value.ts'
 import type { GridLayout } from './layout.ts'
 import type { RowStore } from './row-store.ts'
+import type { Way } from './write/steps.ts'
 import type { GridColumn, GridRow } from './types.ts'
 import { isTyped, typingText, type EditWay, type Typing } from './typing.ts'
 
@@ -27,7 +28,8 @@ export interface EditStart extends Typing {
 
 export interface CellOver {
   /** `carried`: in a new row, and nobody has typed it. */
-  readonly look: 'saving' | 'waiting' | 'refused' | 'warned' | 'news' | 'carried'
+  /** `undone`: what the person has just undone or done again there. */
+  readonly look: 'saving' | 'waiting' | 'refused' | 'warned' | 'news' | 'carried' | 'undone'
   /** What stands there instead of the value: a text that could not be saved. */
   readonly text?: string
   /** Nothing is there, and a new record cannot do without. */
@@ -70,7 +72,7 @@ export interface OpenTipProps extends CellTipProps {
 }
 
 /** Why nothing happened: said under the table until the person goes on. */
-export type Hint = Exclude<CellUse, 'open'> | 'required' | 'one_cell'
+export type Hint = Exclude<CellUse, 'open'> | 'required' | 'one_cell' | 'box_open'
 
 /** Typed while its cell was still on its way: into that one, and on from there. */
 export interface TypedEarly {
@@ -111,6 +113,20 @@ export interface WriteStatusProps {
   readonly onList: (isOpen: boolean) => void
   /** An answer has shown that what may be written is no longer what the rows say. */
   readonly onOutdated: () => void
+  /** "Undo" or "Redo" was pressed. */
+  readonly onStep: (way: Way) => void
+  /** Null: there is no way to the cell that is spoken of. */
+  readonly onGoTo: ProblemListProps['onGoTo'] | null
+  /** That cell is not in sight. */
+  readonly isMarkAside: boolean
+}
+
+/** A cell that is spoken of under the table. */
+export interface Mark {
+  readonly record: string
+  /** Its number, to look for it by. */
+  readonly key: string
+  readonly path: string
 }
 
 export interface ProblemListProps {
@@ -118,11 +134,7 @@ export interface ProblemListProps {
   readonly context: CellContext
   readonly store: RowStore
   /** `key`: its number, to look for it by when it is not in the list as it is now. */
-  readonly onGoTo: (at: {
-    readonly record: string
-    readonly key: string
-    readonly path: string
-  }) => void
+  readonly onGoTo: (at: Mark) => void
   /** Whether a record can be looked for by its number. */
   readonly canFind: boolean
   readonly onClose: () => void
@@ -160,6 +172,13 @@ export interface GridWrites {
   ) => AddedRow | null
   /** The row of the cell they are in: a new one is saved once they have left it. */
   readonly stand: (row: GridRow | null) => void
+  /**
+   * What the person did last here is undone, or what they undid last is done again. A box that is open is closed: what
+   * was typed into it is then what is undone. `box_open`: nothing was done, for that would be lost.
+   */
+  readonly step: (way: Way) => 'done' | 'box_open'
+  /** The cell that was undone last, or could not be; null: none. The same object while it is the same one. */
+  readonly marked: () => Mark | null
   readonly CellEditor: ComponentType<CellEditorProps>
   readonly CellTip: ComponentType<OpenTipProps>
   readonly WriteStatus: ComponentType<WriteStatusProps>

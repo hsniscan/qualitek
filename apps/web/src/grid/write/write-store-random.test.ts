@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { ApiResult } from '../../api/contract.ts'
-import type { WroteRecord } from '../../api/records-client.ts'
 import { valueAt } from './cell-spot.ts'
 import {
   createClock,
@@ -16,6 +15,7 @@ import {
   SPOT_NAMES,
   SPOTS,
   storeOn,
+  UNDONE,
   VIEW,
   type SpotName,
 } from './test-writes.ts'
@@ -63,6 +63,8 @@ function world(seed: number): {
   readonly counts: Record<string, number>
 } {
   const random = randomOf(seed)
+  /** Of its own: what else happens does not hang on it. */
+  const undoRandom = randomOf(seed + 1_000_000)
   const below = (n: number): number => Math.floor(random() * n)
   const oneOf = <T>(all: readonly T[]): T => all[below(all.length)] as T
   const server = createServer()
@@ -103,6 +105,12 @@ function world(seed: number): {
     readonly view: string
     readonly text: string | null
   } | null = null
+  /** Cells of this table in the order in which something was done in them, as far as it can be undone. */
+  let order: string[] = []
+  const pressedOn = new Set<string>()
+  let moments = 0
+  const typedWhen = new Map<string, number>()
+  let pressedWhen = 0
   /** Texts of cells that were left open, and their cells: they are in the list. */
   const halves = new Map<string, string>()
   let serial = 0
@@ -117,29 +125,31 @@ function world(seed: number): {
   interface Flight {
     readonly record: string
     readonly isKey: boolean
+    readonly isUndo: boolean
     readonly until: number
     isOver: boolean
   }
   const flights = new Set<Flight>()
-  const begin = (record: string, isKey: boolean): Flight => {
+  const begin = (record: string, isKey: boolean, isUndo = false): Flight => {
     for (const one of flights) if (one.isOver || one.until <= clock.now()) flights.delete(one)
     const going = [...flights]
     // Not thrown here: the queue would take it for a request without an answer.
-    if (going.length > 1) wrong.push('three requests at once')
+    if (going.filter((one) => one.isUndo === isUndo).length > (isUndo ? 0 : 1))
+      wrong.push(isUndo ? 'two undoings at once' : 'three requests at once')
     if (going.some((one) => one.record === record)) wrong.push(`two of ${record} at once`)
     if (going.length > 0 && (isKey || going.some((one) => one.isKey)))
       wrong.push('a number is not changed alone')
-    const flight = { record, isKey, until: clock.now() + 20_000, isOver: false }
+    const flight = { record, isKey, isUndo, until: clock.now() + 20_000, isOver: false }
     flights.add(flight)
     return flight
   }
-  const travel = (
+  const travel = <T>(
     mine: number,
     flight: Flight,
-    work: () => Promise<ApiResult<WroteRecord>>,
-  ): Promise<ApiResult<WroteRecord>> =>
+    work: () => Promise<ApiResult<T>>,
+  ): Promise<ApiResult<T>> =>
     new Promise((resolve) => {
-      const answer = (after: number, result: ApiResult<WroteRecord>): void => {
+      const answer = (after: number, result: ApiResult<T>): void => {
         clock.after(after, () => {
           flight.isOver = true
           if (mine === life) resolve(result)
@@ -209,11 +219,18 @@ function world(seed: number): {
           const flight = begin(asked[2], isKey)
           return travel(mine, flight, () => server.update(...asked))
         },
+        revertOperation: (...asked) => {
+          const flight = begin(asked[2].record?.id ?? '', false, true)
+          return travel(mine, flight, () => server.revert(...asked))
+        },
         createRecord: (...asked) => {
           const flight = begin(asked[2].id, false)
           return travel(mine, flight, () => server.create(...asked))
         },
       },
+    })
+    store.subscribe(() => {
+      onNotice()
     })
   }
   start()
@@ -283,6 +300,8 @@ function world(seed: number): {
     const intent = intentOf(cell, value)
     typed.set(valueOf(cell, value), { seen: intent.seen.add(seen), times: intent.times + 1 })
     count('typed')
+    moments += 1
+    typedWhen.set(cell, moments)
     // the same once more, while the first may be on its way: that one is still wanted
     if (lastTyped.get(cell)?.value === value) return value
     const stood = (server.records.get(record)?.fields[spot] ?? null) === value
@@ -313,7 +332,16 @@ function world(seed: number): {
       count(isSame ? 'same box elsewhere' : 'box elsewhere')
       wasLeftOpen()
     } else if (isSame) open = null
+    const before = store.seen().cellAt(record, SPOTS[spot])
     store.write(at(record, spot), { text: value ?? '', value })
+    const now = store.seen().cellAt(record, SPOTS[spot])
+    // The same once more while the first is on its way is nothing new.
+    const isNew = before?.id !== now?.id || before?.since !== now?.since
+    // What is drawn then may be a half text of another table, and what was typed no change.
+    if (now?.trouble?.code === 'left_open') return
+    if (isNew || before?.value !== now?.value) order.push(cell)
+    // Within the same moment nobody can say.
+    else if (now?.since === clock.now()) order = []
   }
   const spots = (): readonly SpotName[] =>
     SPOT_NAMES.filter((name) => view.spots.includes(SPOTS[name]))
@@ -367,6 +395,7 @@ function world(seed: number): {
     const value = nextValue(record, 'size', null, `v${String(serial)}`)
     if (open !== null && open.view !== view.id) wasLeftOpen()
     store.create({ view, record }, [{ spot: SPOTS.size, text: value ?? '', value }])
+    order.push(cellOf(record, 'size'))
     if (random() < 0.7) write(record, 'no', null)
     openedHere = new Set([...openedHere, record])
     count('opened')
@@ -398,11 +427,20 @@ function world(seed: number): {
           agreed.add(valueOf(cellOf(record, spotOf(spot)), shown as Value))
       }
       store.insist(id)
+      // A write of another table is a step of that one.
+      if (problem.view === view.id)
+        order.push(...cells.map(({ spot }) => cellOf(record, spotOf(spot))))
       return
     }
     if (trouble?.asks === undefined && random() < (trouble?.code === 'server_error' ? 0.6 : 0.2)) {
       count('retry')
       store.retry(id)
+      // Of a text that could not be read nothing is tried again.
+      if (problem.view === view.id && cells.every(({ value }) => value !== undefined))
+        order.push(...cells.map(({ spot }) => cellOf(record, spotOf(spot))))
+      // What was typed into a record is never older than its opening.
+      if (problem.kind === 'create')
+        order.push(...order.filter((cell) => cell.startsWith(`${record} `)))
       return
     }
     for (const { value, text, spot } of cells) {
@@ -420,6 +458,81 @@ function world(seed: number): {
       if (open?.record === record) open = null
     }
     store.drop(id)
+  }
+  /**
+   * "Undo" or "Redo": what has become of the cell from then on is not what was typed there last. Nothing that was done
+   * after it is still waiting: it would have been passed over.
+   */
+  let lastNotice = ''
+  const onNotice = (): void => {
+    const { notice } = store.seen().undoIn(view.id)
+    if (notice?.stayed != null && notice.id !== lastNotice)
+      count(`not undone ${notice.stayed.code}`)
+    // Of a press that waited for others it is only seen now which cell it was for.
+    for (const { spot } of notice?.id === lastNotice ? [] : (notice?.done ?? [])) {
+      const cell = cellOf(notice?.record ?? '', spotOf(spot))
+      if ((typedWhen.get(cell) ?? 0) > pressedWhen) continue
+      lastTyped.delete(cell)
+      for (const key of typed.keys()) if (key.startsWith(`${cell} `)) left.add(key)
+    }
+    lastNotice = notice?.id ?? lastNotice
+  }
+  const press = (way: 'undo' | 'redo'): void => {
+    const typedInto = [...lastTyped.keys()].map((cell) => cell.split(' ')[0] ?? '')
+    const cells = [...new Set([...server.records.keys(), ...openedHere, ...typedInto])].flatMap(
+      (record) => SPOT_NAMES.map((spot) => ({ record, spot, cell: cellOf(record, spot) })),
+    )
+    const wasUndoing = new Set(
+      cells
+        .filter(({ record, spot }) => store.seen().isUndoing(record, SPOTS[spot]))
+        .map(({ cell }) => cell),
+    )
+    moments += 1
+    pressedWhen = moments
+    const isFirst = store.seen().undoIn(view.id).now === null
+    store[way](view)
+    const { notice } = store.seen().undoIn(view.id)
+    const done = new Set(
+      notice?.done.map(({ spot }) => cellOf(notice.record ?? '', spotOf(spot))) ?? [],
+    )
+    const touched = cells.filter(
+      ({ record, spot, cell }) =>
+        done.has(cell) || (store.seen().isUndoing(record, SPOTS[spot]) && !wasUndoing.has(cell)),
+    )
+    if (touched.length > 0) count(way)
+    // It waits for the presses of another table: which of these it is for is not seen here.
+    else if (store.seen().undoIn(view.id).now !== null)
+      for (const cell of order) {
+        lastTyped.delete(cell)
+        for (const key of typed.keys()) if (key.startsWith(`${cell} `)) left.add(key)
+      }
+    for (const { cell } of touched) {
+      const at_ = order.lastIndexOf(cell)
+      // Pressed on before, and it could not be done then: where it stands is not known here any more.
+      const isAgain = at_ === -1 && pressedOn.has(cell)
+      const later = isFirst && way === 'undo' && !isAgain ? order.slice(at_ + 1) : []
+      pressedOn.add(cell)
+      for (const other of new Set(later)) {
+        const [record, spot] = other.split(' ') as [string, SpotName]
+        const state = store.seen().cellAt(record, SPOTS[spot])?.state
+        if (other !== cell && state !== undefined && !store.seen().isUndoing(record, SPOTS[spot]))
+          wrong.push(`${cell} was undone, and ${other} was typed after it (${state})`)
+      }
+      order = [...order.filter((other) => other !== cell), ...(way === 'redo' ? [cell] : [])]
+      lastTyped.delete(cell)
+      for (const key of typed.keys()) if (key.startsWith(`${cell} `)) left.add(key)
+    }
+  }
+  const undoSome = async (): Promise<void> => {
+    if (box !== null || open !== null) return
+    const [last = '', luck] = [order.at(-1), undoRandom()]
+    if (luck < 0.5) await clock.pass(3000)
+    const [record = '', spot] = last.split(' ') as [string?, SpotName?]
+    if (luck < 0.2 && spot !== undefined) server.byOther(record, { [spot]: `o${newId()}` })
+    press('undo')
+    if (luck < 0.1) press('undo')
+    if (undoRandom() < 0.4) await clock.pass(undoRandom() * 3000)
+    if (undoRandom() < 0.4) press('redo')
   }
   const changeRights = (): void => {
     const spot = oneOf(['size', 'day', 'heat', 'material'] as const)
@@ -442,6 +555,7 @@ function world(seed: number): {
     }
     box = null
     view = view === VIEW ? OTHER_VIEW : VIEW
+    order = []
     lookElsewhere()
   }
   const reload = async (): Promise<void> => {
@@ -451,6 +565,7 @@ function world(seed: number): {
       wasLeftOpen()
     }
     open = null
+    order = []
     locks.releaseAll()
     start()
     shownTurn = 0
@@ -481,17 +596,23 @@ function world(seed: number): {
     const times = new Map<string, number>()
     /** What the rules have written for this person: their own doing, though they may not have seen it yet. */
     const ruled = new Set<string>()
+    const writers = new Map<string, string>()
     for (const { record, spot, value, before, by } of server.commits) {
       if (by === ruleOf(PERSON)) ruled.add(valueOf(cellOf(record, spot), value))
-      if (by !== PERSON) continue
       const cell = cellOf(record, spot)
+      const writer = writers.get(cell)
+      writers.set(cell, by)
+      // The server gives back only what this person has replaced themselves.
+      if (by === UNDONE && writer === 'somebody else')
+        expect.fail(`${cell} was undone over ${String(before)}`)
+      if (by !== PERSON) continue
       const key = valueOf(cell, value)
       times.set(key, (times.get(key) ?? 0) + 1)
       expect(times.get(key), `how often ${key} is written`).toBeLessThanOrEqual(
         intentOf(cell, value).times,
       )
       const old = valueOf(cell, before)
-      const isOwn = typed.has(old) || agreed.has(old) || ruled.has(old)
+      const isOwn = writer === UNDONE || typed.has(old) || agreed.has(old) || ruled.has(old)
       if (ruled.has(old)) count('over a rule')
       if (!isOwn && !hasSeen(cell, value, before))
         expect.fail(`${key} was written over ${String(before)}, unseen`)
@@ -537,6 +658,7 @@ function world(seed: number): {
       check()
       store.resume()
     }
+    if (undoRandom() < 0.06) await undoSome()
     if (luck < 0.3) type()
     else if (luck < 0.36) openBox()
     else if (luck < 0.4) openRecord()
@@ -552,6 +674,7 @@ function world(seed: number): {
     else if (luck < 0.792) {
       count('all is left')
       store.dropAll()
+      order = []
       box = null
       open = null
       halves.clear()
@@ -581,7 +704,8 @@ function world(seed: number): {
       settleProblem()
       const { waiting, problems } = store.seen()
       check()
-      if (waiting === 0 && problems.length === 0) break
+      const isUndoing = store.seen().undoIn(view.id).now !== null
+      if (waiting === 0 && problems.length === 0 && !isUndoing) break
     }
     await clock.pass(60_000)
     const { waiting, problems } = store.seen()
@@ -627,6 +751,7 @@ describe('whatever happens on the way', () => {
       ...['problem record_gone', 'problem server_error', 'problem left_open'],
       ...['old value', 'other table', 'rights', 'refused in the box', 'retry', 'all is left'],
       ...['half a text', 'box elsewhere', 'same box elsewhere', 'over a rule'],
+      ...['undo', 'redo', 'not undone changed', 'not undone row_unsaved'],
     ])
       expect(all[name] ?? 0, name).toBeGreaterThan(5)
   }, 1_200_000)
