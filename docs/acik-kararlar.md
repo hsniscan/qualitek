@@ -2,7 +2,34 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an açık karar yok. Son sorular 25 Aralık 2026'da cevaplandı (61 ile 129). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Üç soru cevabınızı bekliyor ("Cevap bekleyenler"). Öncekiler 25 Aralık 2026'da cevaplandı (61 ile 129). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+
+## Cevap bekleyenler
+
+### Satır silme ve kuralı pencereden değiştirme (karar 0023, NK-3)
+
+Tabloda bir satıra sağ tıklayınca küçük bir menü açılacak: "Değiştir", "Geçmiş", "Sil". Telefonda aynı menü alttaki "Satır işlemleri" düğmesiyle açılır. Üç taslak resim var: silme sorusu, dolu gelen değiştirme penceresi, sildikten sonraki hal.
+
+NDT kuralı silinince kaynakların oranı kendiliğinden değişmez ("Uygula" ekranında onayladığınız gibi, 128). Program silmeden önce kaç kaynağın oranının o kuraldan geldiğini söyler; silince üstteki şerit kaç kaydın değişeceğini gösterir, "Uygula" derseniz oranlar kalan kurallara göre yenilenir.
+
+Aynı menü weld log'da da olacak. Bugünkü yetkilerle kaynağı proje yöneticisi, kalite mühendisi ile imalat ve saha mühendisi silebilir; kaynak mühendisi, Inspector ve taşeron silemez. "Roller" ekranından değişir. Kaynağı olan izometri ya da spool silinemez, program hangi kayıtların bağlı olduğunu söyler.
+
+**1. Yanlış silinen kayıt ertesi gün de geri gelebilsin mi?**
+
+- **a) Evet, "Silinenler" penceresi olsun (öneri).** Tabloda, silme yetkisi olanın gördüğü bir düğme: son silinenler, kimin ne zaman sildiği ve yanında "Geri getir".
+- b) Şimdilik hayır. Yalnız sildikten hemen sonra "Geri al" olur; sayfa yenilenince kayıt ekrandan geri getirilemez.
+- Beklemenin bedeli: b'de yanlış silinen kaynağı geri getirmek için bize yazmanız gerekir.
+
+**2. Kaynatılmış (Weld date yazılmış) kaynak silinebilsin mi?**
+
+- **a) Evet, sorarak (öneri).** NDT request'e ya da report'a girmiş, cezası ya da tamiri olan kaynak zaten silinemez. Ötekinde program sorar, kimin sildiği kayıtta kalır, geri getirilebilir.
+- b) Hayır. Weld date yazılıysa "Sil" çalışmaz; önce tarihi boşaltmak gerekir. Yanlışlıkla silmeyi zorlaştırır ama yanlış açılmış satırı temizlemek uzar. Paketin yeni sürümünü ister, bugünkü projelerinizde çalışmaz.
+- Sahada böyle mi olur: kaynatılmış bir satırı silmek gerektiği oluyor mu, yoksa yalnız yanlış ya da çift açılmış satırlar mı silinir?
+
+**3. Şimdilik satırlar tek tek silinse yeter mi?**
+
+- **a) Evet (öneri).** Birden çok satırı seçip silmek, toplu düzenleme ya da Excel yüklemesiyle ve "Son yapılanlar" listesiyle birlikte gelir.
+- b) Hayır, çok satır seçip silmek şimdi gerekli. Önce tabloya satır seçme eklenir; bu iş uzar.
 
 ## Bilgi olsun diye (karar istemez)
 
