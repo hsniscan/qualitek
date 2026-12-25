@@ -1,5 +1,15 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+} from 'react'
 import { CheckIcon } from '../../../ui/icons.tsx'
+import { labelText } from '../../../ui/show.ts'
+import { OpenRecord } from '../../open-record.ts'
 import type { CellEditorProps } from '../../writing.ts'
 import {
   lookupParts,
@@ -12,11 +22,14 @@ import {
 import { cellWrites, columnName, spotOf } from '../cell-writes.ts'
 import { EditPlace } from '../EditPlace.tsx'
 import { cellsText, type CellsMessageKey } from '../messages-cells.ts'
+import { openText } from '../messages-open.ts'
 import { useCellEdit, type Box } from '../use-cell-edit.ts'
 import { useFrame } from '../use-frame.ts'
 import { OptionLine } from './OptionLine.tsx'
 import { useCellList, type CellList } from './use-cell-list.ts'
 
+/** In place of an option: a record that is not there is opened. */
+const NEW = 'new'
 const nameOf = ({ id, label, shares }: CellOption): ChosenName => ({ id, name: label, shares })
 
 const LIST_SAYS: Readonly<Record<Exclude<CellList['is'], 'read' | 'waits'>, CellsMessageKey>> = {
@@ -81,6 +94,17 @@ export function NameEditor(props: CellEditorProps): ReactElement {
   const shown = list.is === 'read' ? list.found.options : []
   const markedAt = isOwn ? shown.findIndex(({ id }) => id === moved?.id) : -1
   const marked = shown[markedAt]
+  const open = useContext(OpenRecord)
+  // Only where there is nothing to choose from: whoever has typed half a number sees those that begin so.
+  const isNone = isOwn && list.is === 'read' && shown.length === 0 && !isMany
+  const missing = isNone && open !== null ? writes.missingIn(record, column, edit.text) : null
+  const isNewMarked = missing !== null && moved?.id === NEW
+  const openNew = (): void => {
+    if (missing === null) return
+    // The cell is left as by any press beside it; then the window is there, before another key is.
+    edit.end(null)
+    open?.(missing, record.id)
+  }
   const idAt = (at: number): string => `${listId}-${String(at)}`
 
   useEffect(() => {
@@ -107,6 +131,10 @@ export function NameEditor(props: CellEditorProps): ReactElement {
     if (step !== 0 && isPlain) {
       take()
       if (!isOwn) return
+      if (missing !== null) {
+        setMoved(step === 1 ? { id: NEW, search } : null)
+        return
+      }
       // Up from the first one: back to the text, and nothing is marked.
       const to = shown[Math.min(markedAt + step, shown.length - 1)]
       setMoved(to === undefined ? null : { id: to.id, search })
@@ -118,6 +146,11 @@ export function NameEditor(props: CellEditorProps): ReactElement {
       return
     }
     const isEnd = (key === 'Enter' || key === 'Tab') && !event.altKey && !event.ctrlKey
+    if (isNewMarked && key === 'Enter' && isPlain) {
+      take()
+      if (!event.repeat) openNew()
+      return
+    }
     if (isEnd && !isMany && marked !== undefined) {
       take()
       if (key === 'Enter') edit.end(event.shiftKey ? 'above' : 'below', nameOf(marked))
@@ -176,6 +209,25 @@ export function NameEditor(props: CellEditorProps): ReactElement {
                   </li>
                 )
               })}
+              {missing === null ? null : (
+                <li
+                  id={idAt(0)}
+                  role="option"
+                  aria-selected={isNewMarked}
+                  className={isNewMarked ? 'is-new is-marked' : 'is-new'}
+                  onPointerDown={() => {
+                    pressed.current = NEW
+                  }}
+                  onClick={({ detail }) => {
+                    if (detail === 0 || pressed.current === NEW) openNew()
+                  }}
+                >
+                  {openText(locale, 'open_number', {
+                    type: labelText(missing.opens.label, locale, missing.opens.type),
+                    number: missing.number,
+                  })}
+                </li>
+              )}
             </ul>
             <ListNote {...{ list, locale }} ground={writes.groundOf(column)} />
           </>
@@ -189,10 +241,10 @@ export function NameEditor(props: CellEditorProps): ReactElement {
         type="text"
         role="combobox"
         aria-label={columnName(column, context)}
-        aria-expanded={shown.length > 0}
+        aria-expanded={shown.length > 0 || missing !== null}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={markedAt === -1 ? undefined : idAt(markedAt)}
+        aria-activedescendant={isNewMarked ? idAt(0) : markedAt === -1 ? undefined : idAt(markedAt)}
         aria-invalid={problem === null ? undefined : true}
         autoComplete="off"
         autoCapitalize="off"

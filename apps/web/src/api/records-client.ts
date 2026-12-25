@@ -96,33 +96,31 @@ export interface PageAsked extends RowsAsked {
   readonly limit?: number
 }
 
+const fieldOption = z.object({
+  id: z.string(),
+  label: z.string(),
+  /** By the paths in `describe`; one without a value is not there. */
+  values: z.optional(z.record(z.string(), z.unknown())),
+  /** A company: with it as the owner others see the record too. */
+  shares: z.optional(z.literal(true)),
+})
+/** What stands beside the number, to tell two of them apart. */
+const describedBy = z.object({
+  columns: z.array(
+    z.object({
+      path: z.string(),
+      label: labelSchema,
+      type: z.string(),
+      unit: z.optional(z.string()),
+      list: z.optional(z.string()),
+    }),
+  ),
+  lists: z.record(z.string(), z.array(optionSchema)),
+})
 const optionsSchema = z.object({
-  options: z.array(
-    z.object({
-      id: z.string(),
-      label: z.string(),
-      /** By the paths in `describe`; one without a value is not there. */
-      values: z.optional(z.record(z.string(), z.unknown())),
-      /** A company: with it as the owner others see the record too. */
-      shares: z.optional(z.literal(true)),
-    }),
-  ),
+  options: z.array(fieldOption),
   hasMore: z.boolean(),
-  /** What stands beside the number, to tell two of them apart. */
-  describe: z.optional(
-    z.object({
-      columns: z.array(
-        z.object({
-          path: z.string(),
-          label: labelSchema,
-          type: z.string(),
-          unit: z.optional(z.string()),
-          list: z.optional(z.string()),
-        }),
-      ),
-      lists: z.record(z.string(), z.array(optionSchema)),
-    }),
-  ),
+  describe: z.optional(describedBy),
   ...stamped,
 })
 export type FieldOptions = z.infer<typeof optionsSchema>
@@ -161,6 +159,25 @@ export interface ResolveAsked {
     readonly text: string
     readonly with?: Readonly<Record<string, string>>
   }[]
+}
+
+/** What a number that is not there may have been meant to be; one of the three at most says anything. */
+const nearSchema = z.object({
+  /** The same number, written in another way. */
+  same: z.array(fieldOption),
+  /** It looks like none of the numbers around it, and these have the same digits. */
+  meant: z.array(fieldOption),
+  /** It looks like none of the numbers around it: one of them. */
+  like: z.nullable(z.string()),
+  describe: z.optional(describedBy),
+  ...stamped,
+})
+export type NearNumbers = z.infer<typeof nearSchema>
+/** Asked before a record is opened with the number; `with`: as in OptionsAsked, of the row it was typed into. */
+export interface NearAsked {
+  readonly field: string
+  readonly person: string
+  readonly near: { readonly text: string; readonly with: Readonly<Record<string, string>> }
 }
 
 const foundSchema = z.object({
@@ -441,6 +458,8 @@ export interface RecordsClient {
   options(projectId: string, type: string, asked: OptionsAsked): Promise<ApiResult<FieldOptions>>
   /** What was typed into cells of the field; refused where the person writes no such field. */
   resolve(projectId: string, type: string, asked: ResolveAsked): Promise<ApiResult<ResolvedCells>>
+  /** forbidden: this person opens no such record. */
+  near(projectId: string, type: string, asked: NearAsked): Promise<ApiResult<NearNumbers>>
   searchNumbers(projectId: string, asked: NumberAsked): Promise<ApiResult<FoundNumbers>>
   createRecord(
     projectId: string,
@@ -551,6 +570,11 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
       }),
     resolve: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'options'), resolvedSchema, {
+        for: 'write',
+        ...asked,
+      }),
+    near: (projectId, type, asked) =>
+      api.request('POST', under(projectId, type, 'options'), nearSchema, {
         for: 'write',
         ...asked,
       }),

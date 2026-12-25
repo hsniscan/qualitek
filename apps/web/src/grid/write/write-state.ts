@@ -21,6 +21,7 @@ import {
   type ReadRow,
 } from './pending.ts'
 import type { RefusalCode } from './refusal-text.ts'
+import type { Linking } from './sought.ts'
 import { forgottenSteps, NO_STEPS, savedStep, withLefts, type Steps } from './steps.ts'
 import { forgottenNotice, type Notice } from './undo-notice.ts'
 import { pauseAfter } from './schedule.ts'
@@ -101,6 +102,10 @@ export interface WriteState {
   readonly forgottenAt: number
   /** Records that were chosen, by their ids, of which the server does not say what they are called. */
   readonly nameless: ReadonlySet<string>
+  /** What became of a number that was looked up again for all who wait for it. */
+  readonly linking: Linking | null
+  /** Numbers this person has opened a record with that they do not see: nothing more is opened with them. */
+  readonly unopened: ReadonlySet<string>
 }
 
 export const NOTHING: WriteState = {
@@ -115,7 +120,7 @@ export const NOTHING: WriteState = {
     restUntil: 0,
   },
   ...{ forgottenAt: 0, nameless: new Set(), opened: [], standing: null },
-  ...{ steps: NO_STEPS, notice: null },
+  ...{ steps: NO_STEPS, notice: null, linking: null, unopened: new Set() },
 }
 
 const KEPT_SAVED = 1000
@@ -160,6 +165,7 @@ export const forgotten = (state: WriteState, turn: number): WriteState => ({
   ...{ ...state, queue: state.queue.map(withoutNames), forgottenAt: turn },
   ...{ rows: new Map(), meanwhile: new Map(), warnings: new Map(), nameless: new Set() },
   ...{ opened: [], steps: forgottenSteps(state.steps), notice: forgottenNotice(state.notice) },
+  ...{ linking: null, unopened: new Set() },
 })
 
 /** Nothing waits for a time any more. */

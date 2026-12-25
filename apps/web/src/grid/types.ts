@@ -1,3 +1,5 @@
+import type { FormDefinition, FormField } from '../form/types.ts'
+
 // What a record table is drawn from (decision 0021, section 4): the view as the server gives it to
 // this person, and its rows (decision 0019, section 1). The table knows no record type, field or
 // package: every name and kind of value comes with these.
@@ -7,6 +9,24 @@ export type Label = Readonly<Record<string, string>>
 
 /** Why the cells of a column are empty in every row: this part of the program does not work yet. */
 export type Later = 'computed' | 'steps'
+
+/** A record that is not there yet and can be opened from the cell its number was typed into (decision 0024, section 10). */
+export interface CellOpens {
+  /** The type of the record. */
+  readonly type: string
+  /** What one of them is called. */
+  readonly label: Label
+  /** Where the number goes. */
+  readonly number: FormField
+  /** The field for the record it stands on: the one the row names in the fields of `within`. */
+  readonly on?: string | undefined
+  /** What is asked beside the number. */
+  readonly form: FormDefinition
+  /** The company of whoever opens records of their own only; `locked`: they can name no other. */
+  readonly preset?:
+    | { readonly path: string; readonly value: string; readonly locked?: true | undefined }
+    | undefined
+}
 
 /** What a cell takes, of a column this person types into; the names are those of grid/write/cell-spot.ts. */
 export interface CellWrite {
@@ -35,6 +55,8 @@ export interface CellWrite {
   /** Of a number; of a text its length. */
   readonly max?: number | undefined
   readonly pattern?: string | undefined
+  /** Left out: this person opens no such record. */
+  readonly opens?: CellOpens | undefined
 }
 
 export interface GridColumn {

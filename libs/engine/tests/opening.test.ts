@@ -68,6 +68,14 @@ describe('a record is opened from the cell of a link', () => {
     expect(Object.keys(opened(change(FOUND, key)))).toEqual(['plan'])
   })
 
+  it('nor from one that says something of its own, which no cell can take', () => {
+    const through = { share: { type: 'number', label: named('share') } }
+    const more: FixtureOp = {
+      ...{ at: ['record_types', 'joint', 'fields', 'piece', 'through'], set: through },
+    }
+    expect(Object.keys(opened(change(FOUND, more)))).toEqual(['plan'])
+  })
+
   it('only by whoever opens records of its type', () => {
     expect(opened(ENTRY, ['writer'])).toEqual({})
     const only = (type: 'plan' | 'piece', ...actions: string[]): JsonObject =>

@@ -269,6 +269,17 @@ function FieldBlock({
       {kind === 'chips' ? <Chips {...props} /> : null}
       {kind === 'list' ? <OptionList {...props} /> : null}
       {kind === 'text' ? <TextBox {...props} /> : null}
+      {field.offer === undefined ? null : (
+        <button
+          type="button"
+          className="form-more form-offer"
+          onClick={() => {
+            if (field.offer !== undefined) control.onEntry(field.offer.entry)
+          }}
+        >
+          {field.offer.text}
+        </button>
+      )}
       {kind === 'closed' ? <p className="form-help">{formText(locale, 'not_here')}</p> : null}
       {problem === null ? null : <Wrong id={partId(id, 'wrong')}>{problem}</Wrong>}
     </div>

@@ -42,6 +42,8 @@ export interface FormField {
   readonly help?: Label
   /** What leaving it empty says ("All"). */
   readonly emptyLabel?: Label
+  /** Under its box: a value to be taken with one press. Only the page that opens the window gives one. */
+  readonly offer?: { readonly text: string; readonly entry: Entry }
   readonly rule: ValueRule
 }
 

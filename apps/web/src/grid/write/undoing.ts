@@ -270,6 +270,11 @@ export function workedOff(state: WriteState, now: number): WriteState {
   return next === state ? state : workedOff(next, now)
 }
 
+const stepOf = ({ steps }: WriteState, press: string): Step | undefined => {
+  const step = steps.presses.find(({ id }) => id === press)?.step
+  return steps.all.find(({ id }) => id === step)
+}
+
 /** What is asked of the server; null: it is no undoing whose turn has come. */
 export function reversalOf(
   state: WriteState,
@@ -278,7 +283,9 @@ export function reversalOf(
 ): { readonly operation: string; readonly asked: Reversal } | null {
   const table = state.views.get(view)
   if (table === undefined || request === null || revert?.operation == null) return null
-  const { type, columns } = table
+  const { of } = stepOf(state, revert.press) ?? {}
+  // Of a record of another type the table has no column.
+  const { type, columns } = of === undefined ? table : { type: of.type, columns: [] }
   return {
     operation: revert.operation,
     asked: { requestId: request.id, person, record: { type, id: record, columns } },
@@ -540,7 +547,7 @@ export interface UndoSeen {
   /** Whether this record is to be deleted: nothing is before the person has said so. */
   readonly question: Question | null
 }
-export interface Question extends Pick<Step, 'record' | 'name' | 'canDelete'> {
+export interface Question extends Pick<Step, 'record' | 'name' | 'canDelete' | 'of'> {
   /** For the answer. */
   readonly id: string
 }
@@ -558,9 +565,10 @@ function questionOf(steps: Steps, view: string): Question | null {
   const press = questionIn(steps)
   const step = steps.all.find(({ id }) => id === press?.step)
   if (press?.view !== view || step === undefined) return null
-  const { record, name, canDelete } = step
+  const { record, name, canDelete, of } = step
   return {
     ...{ id: press.id, record },
+    ...(of === undefined ? {} : { of }),
     ...(name === undefined ? {} : { name }),
     ...(canDelete === undefined ? {} : { canDelete }),
   }

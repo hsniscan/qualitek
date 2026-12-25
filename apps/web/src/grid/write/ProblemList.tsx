@@ -1,20 +1,25 @@
-import { useEffect, useId, useRef, useState, type ReactElement } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ReactElement } from 'react'
 import { copyToClipboard } from '../../ui/copy.ts'
 import { CloseIcon } from '../../ui/icons.tsx'
+import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
+import { OpenRecord } from '../open-record.ts'
 import { keepFocus } from '../StatusRow.tsx'
 import type { ProblemListProps } from '../writing.ts'
 import { backToTable } from './back-to-table.ts'
 import { cellWrites, columnName, spotOf, type CellWrites } from './cell-writes.ts'
 import { isNamed } from './cell-names.ts'
 import { cellsText } from './messages-cells.ts'
+import { openText } from './messages-open.ts'
+import type { MissingWaited } from './openings.ts'
 import {
+  allNotSaved,
   answersOf,
-  linesOf,
   misfits,
-  notSaved,
   reasonOf,
   remedyOf,
+  rowsWait,
+  unsavedOf,
   type ProblemLine,
 } from './problem-lines.ts'
 
@@ -110,6 +115,15 @@ function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactE
             true,
           )
         : null}
+      {remedy === 'seek'
+        ? button(
+            openText(locale, 'seek'),
+            () => {
+              if (line.column !== undefined) writes.seekAgain(problem, cell, line.column)
+            },
+            true,
+          )
+        : null}
       {remedy === 'empty'
         ? button(
             cellsText(locale, 'empty_it'),
@@ -122,7 +136,7 @@ function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactE
             true,
           )
         : null}
-      {remedy === 'cell' || isInNewRow ? goToCell : null}
+      {remedy === 'cell' || remedy === 'seek' || isInNewRow ? goToCell : null}
       {onHolder === null ? null : (
         <span onMouseDown={keepFocus}>{button(cellsText(locale, 'go_taken'), onHolder)}</span>
       )}
@@ -159,6 +173,71 @@ function Line(props: LineProps): ReactElement {
   )
 }
 
+/** A number no record has: one line for all that wait for it. */
+function MissingLine({
+  writes,
+  context: { locale },
+  missing,
+  onGoTo,
+}: Pick<LineProps, 'writes' | 'context' | 'onGoTo'> & {
+  readonly missing: MissingWaited
+}): ReactElement {
+  const open = useContext(OpenRecord)
+  const { column, number, ground, opens, waiting } = missing
+  // A new row is not left cell by cell (Actions).
+  const isInRows = waiting.some(({ record }) => writes.isUnsavedRow(record))
+  return (
+    <li className="problem-line is-question">
+      <b>{ground?.name}</b>
+      <span>{labelText(column.name, locale, column.path)}</span>
+      <b className="problem-typed">{number}</b>
+      <span>
+        {openText(locale, 'not_there', { number })} {rowsWait(missing, locale)}
+      </span>
+      <span className="problem-actions">
+        {open === null ? null : (
+          <button
+            type="button"
+            className="button-secondary is-main"
+            onClick={() => {
+              open(missing)
+            }}
+          >
+            {openText(locale, 'open', { type: labelText(opens.label, locale, opens.type) })}
+          </button>
+        )}
+        <button
+          type="button"
+          className="button-secondary"
+          onClick={() => {
+            writes.seek(missing, 'again')
+          }}
+        >
+          {openText(locale, 'seek')}
+        </button>
+        {onGoTo === null ? null : (
+          <span onMouseDown={keepFocus}>
+            <button type="button" className="button-secondary" onClick={onGoTo}>
+              {cellsText(locale, 'go')}
+            </button>
+          </span>
+        )}
+        {isInRows ? null : (
+          <button
+            type="button"
+            className="button-secondary"
+            onClick={() => {
+              for (const { id } of waiting) writes.store.drop(id)
+            }}
+          >
+            {cellsText(locale, 'drop')}
+          </button>
+        )}
+      </span>
+    </li>
+  )
+}
+
 /**
  * Every cell that was not saved, over the lower part of the table; also of a row that a filter has taken
  * away since (decision 0024, section 4).
@@ -169,12 +248,15 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
   const writes = cellWrites(props.writes)
   const titleId = useId()
   const titleRef = useRef<HTMLHeadingElement>(null)
-  const lines = linesOf(writes)
-  const count = lines.length
+  const { missing, lines } = unsavedOf(writes)
+  // Looked up again they are only away for as long as the server takes: the list stays where it is.
+  const isAsking = writes.seen().linking?.isOpen === true
+  const count = missing.length + lines.length
 
   // The button that was pressed goes with its line: the focus stays in the list.
   const before = useRef(count)
   useEffect(() => {
+    if (count === 0 && isAsking) return
     const isLess = count < before.current
     before.current = count
     const isLost = document.activeElement === document.body
@@ -185,16 +267,18 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
     // Nothing is left to be listed: back to the cell they were on.
     if (isLess && isLost) backToTable()
     onClose()
-  }, [count, onClose])
+  }, [count, isAsking, onClose])
 
   const seen = store.seen()
-  const goTo = ({ record, column }: ProblemLine, name: string): (() => void) | null => {
-    if (column === undefined) return null
+  const goTo = (record: string, path: string | undefined, name: string): (() => void) | null => {
+    if (path === undefined) return null
     if (seen.placeOf(record) === null && (!canFind || name === '')) return null
     return () => {
-      onGoTo({ record, key: name, path: column.path })
+      onGoTo({ record, key: name, path })
     }
   }
+  const toFirst = ({ waiting: [first] }: MissingWaited): (() => void) | null =>
+    first === undefined ? null : goTo(first.record, first.path, writes.nameOf(first.record))
   const toHolder = ({ column, cell: { trouble } }: ProblemLine): (() => void) | null => {
     const holder = trouble?.code === 'key_taken' ? trouble.holder : undefined
     if (holder === undefined || column === undefined) return null
@@ -206,7 +290,7 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
   }
   return (
     <section
-      className="problem-list"
+      className={lines.length === 0 ? 'problem-list is-question' : 'problem-list'}
       aria-labelledby={titleId}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
@@ -216,7 +300,7 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
     >
       <div className="problem-head">
         <h2 id={titleId} ref={titleRef} tabIndex={-1}>
-          {notSaved(writes.seen(), locale)}
+          {allNotSaved(writes, locale)}
         </h2>
         <button
           type="button"
@@ -229,13 +313,16 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
         </button>
       </div>
       <ul>
+        {missing.map((one) => (
+          <MissingLine key={one.key} {...{ writes, context }} missing={one} onGoTo={toFirst(one)} />
+        ))}
         {lines.map((line) => {
           const name = writes.nameOf(line.record)
           return (
             <Line
               key={line.key}
               {...{ writes, context, line, name }}
-              onGoTo={goTo(line, name)}
+              onGoTo={goTo(line.record, line.column?.path, name)}
               onHolder={toHolder(line)}
             />
           )

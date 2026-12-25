@@ -53,6 +53,7 @@ import {
   type TypedAt,
 } from './pending.ts'
 import { AT_ONCE, nextToGo } from './schedule.ts'
+import { linkingSeen, movedOn, soughtAgain, type Linking, type Seeking } from './sought.ts'
 import { asNewest, knownIn } from './known-rows.ts'
 import {
   answered,
@@ -66,6 +67,8 @@ import {
 } from './write-state.ts'
 import {
   addedStep,
+  placedAgain,
+  placedBehind,
   settledSteps,
   typedAgain,
   typedAt as typedStepAt,
@@ -175,6 +178,13 @@ export interface WriteStore {
    * was opened.
    */
   readonly added: (record: Omit<AddedRecord, 'id'>) => void
+  /**
+   * There may be a record with this number by now: whatever waits for it is looked up again, and what comes of that is
+   * told (`linking`). After `added`: what is linked to a record is undone before it.
+   */
+  readonly seek: (asked: Seeking, told: Omit<Linking, 'id' | 'cells'>) => void
+  /** They have opened a record that they do not see: nothing can be linked to it, nor opened once more. */
+  readonly openedUnseen: (key: string, told: Omit<Linking, 'id' | 'cells'>) => void
 
   /** The connection is back. */
   readonly wake: () => void
@@ -241,8 +251,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     if (isReady) keeper.save(queue, state.views)
   }
   function change(next: WriteState): void {
-    const isKept = next.queue === state.queue && next.views === state.views
-    state = { ...next, steps: withRights(settledSteps(next.steps, next.queue), next.rows) }
+    const { queue, ids } = movedOn(state.queue, next.queue)
+    const isKept = queue === state.queue && next.views === state.views
+    const steps = placedBehind(next.steps, queue, ids)
+    state = { ...next, queue, steps: withRights(settledSteps(steps, queue), next.rows) }
     if (!isKept) keep()
     snapshot = seenOf(state, unreadable)
     for (const listener of [...listeners]) listener()
@@ -251,8 +263,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   /** `stepped`: what the person has done with it. */
   const typed = (next: Queue, stepped: (steps: Steps, before: Queue) => Steps = same): void => {
     const steps = stepped(state.steps, state.queue)
-    const notice = steps === state.steps ? state.notice : null
-    change({ ...state, queue: next, steps, notice })
+    const isDone = steps !== state.steps
+    // While the server is still asked nobody has read what comes of it.
+    const isTold = linkingSeen(state)?.isOpen === false
+    const linking = isDone && isTold ? null : state.linking
+    change({ ...state, queue: next, steps, linking, notice: isDone ? null : state.notice })
     pump()
   }
   const typedInCell = (next: Queue, { record, spot, view }: CellAt): void => {
@@ -679,6 +694,17 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }),
     added: untilEnd((record) => {
       change({ ...state, steps: addedStep(state.steps, { ...record, id: newId() }), notice: null })
+    }),
+    seek: untilEnd((asked, told) => {
+      const { id, now } = fresh()
+      const { queue, ids, cells } = soughtAgain(state, asked, now)
+      const steps = placedAgain(state.steps, queue, ids)
+      change({ ...state, queue, steps, notice: null, linking: { ...told, id, cells } })
+      pump()
+    }),
+    openedUnseen: untilEnd((key, told) => {
+      const linking = { ...told, id: newId(), cells: [] }
+      change({ ...state, unopened: new Set([...state.unopened, key]), linking })
     }),
     forgetRead: () => {
       change(forgotten(state, nextTurn()))

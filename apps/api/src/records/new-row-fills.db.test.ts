@@ -115,6 +115,7 @@ async function weldLog({ page, user }: Person): Promise<Table> {
   const rows = newRowsOf({
     ...{ store, view: table, columns, context, create: view.create, spotOf, newId: randomUUID },
     ruleOf: (column) => ruleOf(column, context),
+    isAsked: () => false,
     unnamed: '?',
   })
   return {

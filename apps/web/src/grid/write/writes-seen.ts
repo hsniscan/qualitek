@@ -13,7 +13,7 @@ import {
 } from './drafts.ts'
 import { emptiedBy } from './goes-with.ts'
 import { knownIn, type KnownRow, type Meanwhile } from './known-rows.ts'
-import { heldUp, type Lookup } from './lookup.ts'
+import { groundsOf, heldUp, isSameBeside, type Beside, type Lookup } from './lookup.ts'
 import { lastOf } from './pending-fate.ts'
 import {
   isAt,
@@ -29,6 +29,7 @@ import {
 } from './pending.ts'
 import { pressesIn, undoSeen, type UndoSeen } from './undoing.ts'
 import { NO_STEPS } from './steps.ts'
+import { besideNow, isNotFound, linkingSeen, type LinkingSeen } from './sought.ts'
 import type { OpenedRow, SavedWrite, WriteState, WriteWarning } from './write-state.ts'
 
 // What the table is told of the writes (decision 0024, section 4): what to draw over the rows that were
@@ -56,12 +57,22 @@ export interface DrawnCell extends Pick<PendingCell, 'text' | 'value' | 'shown'>
   readonly isOfRow?: true
   /** Of a text the server is still to look up. */
   readonly look?: Lookup
+  /** Of a name the server knows no record of. */
+  readonly notFound?: NotFound
   readonly trouble: Trouble | null
+}
+export interface NotFound {
+  /** What it was looked for beside. */
+  readonly beside: Beside
+  /** Whether that stands there still; null: nobody can say yet. */
+  readonly isStill: boolean | null
 }
 
 /** A write that was not saved and will not be by itself. */
 export interface Problem extends Pick<Pending, 'id' | 'kind' | 'record' | 'view' | 'trouble'> {
   readonly cells: readonly (DrawnCell & { readonly spot: CellSpot })[]
+  /** Of the record, as far as its table is known. */
+  readonly type: string | undefined
 }
 
 /** A row under the table: one that is typed, or a record that was opened from it. */
@@ -116,6 +127,9 @@ export interface WritesSeen {
   readonly unreadable: number
   /** What can be undone and done again in the table. */
   readonly undoIn: (view: string) => UndoSeen
+  /** What became of a number that was looked up again for all who wait for it (sought.ts). */
+  readonly linking: LinkingSeen | null
+  readonly unopened: ReadonlySet<string>
   /** Something in the cell is being undone, or done again: what it shows may not stand there any more. */
   readonly isUndoing: (record: string, spot: CellSpot) => boolean
   /** An undoing in the record has no answer yet: any of its cells may change with it. */
@@ -152,8 +166,15 @@ const drawn = (
     ...(isHeldUp ? { isHeldUp } : {}),
     ...(look === undefined || value !== undefined ? {} : { look }),
     ...(isAsBefore(one, cell, state) ? { isAsBefore: true } : {}),
+    ...(isNotFound(one) ? { notFound: notFoundIn(state, one) } : {}),
     state: one.phase === 'listed' ? listedAs : isHeld ? 'waiting' : 'saving',
   }
+}
+
+function notFoundIn(state: WriteState, one: Pending): NotFound {
+  const beside = groundsOf(one)
+  const now = besideNow(state, one)
+  return { beside, isStill: now === null ? null : isSameBeside(now, beside) }
 }
 
 /** Of a new row: whether the person has to look at it, and what is missing in it by then. */
@@ -246,10 +267,17 @@ function problemOf(
   held: ReadonlySet<string>,
 ): Problem | null {
   const { id, kind, record, view, trouble, phase, cells } = one
-  const said = { id, kind, record, view, trouble }
+  const said = { id, kind, record, view, trouble, type: state.views.get(view)?.type }
   if (kind === 'revert') return null
   // What came along is nobody's yet in a row that will go again without a word.
   if (row?.isBegun === false && isCarriedOnly(one)) return null
+  // Nor what goes with the drawing before, where another one is typed by now: it is not on the screen either.
+  if (
+    row !== undefined &&
+    isCarriedOnly(one) &&
+    cells.every((cell) => isSuspended(state.queue, row.one, cell))
+  )
+    return null
   if (row === undefined || kind !== 'create')
     return phase !== 'listed'
       ? null
@@ -331,6 +359,7 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     isOffline: silent > 0,
     ...{ halted, savedAt, saved, warnings, closed, deleted, unreadable },
     meanwhile: isOther ? new Map() : meanwhile,
+    ...{ linking: isOther ? null : linkingSeen(state), unopened: state.unopened },
     undoIn: (view) => undoSeen(shown, view),
     isUndoing: (record, spot) => isReverting(shown.queue, record, spotKey(spot)),
     mayChange: (record) => mayChange(shown.queue, record),

@@ -55,6 +55,7 @@ export function fallen(state: WriteState, press: Press, failure: Failure): Write
       ...{ id, way, view, record, done, passedOver: presses.length - 1 },
       ...(step?.name === undefined ? {} : { name: step.name }),
       ...(step?.kind === 'opening' ? { opening: { isDone } } : {}),
+      ...(step?.of === undefined ? {} : { of: step.of }),
       stayed: { code, cells: cells ?? press.spots.map((spot) => ({ spot })) },
     },
   }

@@ -82,16 +82,26 @@ export interface Asked {
   held: (() => void)[] | null
 }
 
+/** By field: what was opened since. */
+export type Added = Map<string, readonly Option[]>
+export interface GroupsOptions extends WoodsOptions {
+  readonly added?: Added
+}
 export type Grouped = Woods & { readonly asked: Asked }
 const fieldOf = (path: string): string => path.split('[')[0] ?? ''
-export async function openGroups(options: WoodsOptions = {}): Promise<Grouped> {
+export async function openGroups(options: GroupsOptions = {}): Promise<Grouped> {
+  const { added = new Map() as Added } = options
+  const listOf = (field: string): readonly Option[] => [
+    ...(LISTS[field] ?? []),
+    ...(added.get(field) ?? []),
+  ]
   const asked: Asked = { names: [], lists: [], held: null }
   const names: WoodsOptions['names'] = {
     resolve: async (_project, _type, question) => {
       asked.names.push(question)
       await options.beforeNames?.()
       const resolved = question.resolve.map(({ text: name, with: row = {} }) => {
-        const found = (LISTS[fieldOf(question.field)] ?? []).filter(
+        const found = listOf(fieldOf(question.field)).filter(
           ({ label, of }) => label === name && (of === undefined || of === row['plot_of']),
         )
         const [one] = found
@@ -104,7 +114,7 @@ export async function openGroups(options: WoodsOptions = {}): Promise<Grouped> {
       asked.lists.push(question)
       const search = 'search' in question ? question.search.toLowerCase() : ''
       const row = ('with' in question ? question.with : undefined) ?? {}
-      const found = (LISTS[fieldOf(question.field)] ?? []).filter(
+      const found = listOf(fieldOf(question.field)).filter(
         ({ id, label, of }) =>
           label.toLowerCase().includes(search) &&
           (!('ids' in question) || question.ids.includes(id)) &&
@@ -124,7 +134,7 @@ export async function openGroups(options: WoodsOptions = {}): Promise<Grouped> {
     },
   }
   const labelOf = (field: string, id: string): string =>
-    LISTS[field]?.find((one) => one.id === id)?.label ?? id
+    listOf(field).find((one) => one.id === id)?.label ?? id
   const link = (field: string, id: string): object =>
     (linked(labelOf(field, id)) as { items: object[] }).items.map((one) => ({
       ...one,

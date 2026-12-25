@@ -22,6 +22,7 @@ import {
   type GridWrites,
   type Hint,
   type Lost,
+  type Mark,
   type ProblemListProps,
   type TypedEarly,
 } from './writing.ts'
@@ -148,8 +149,9 @@ export function useWriting(options: WritingOptions): WritingAround {
   }
   const { WriteStatus, ProblemList } = writes
   const mark = writes.marked()
-  const canGo =
-    mark !== null && (seen.placeOf(mark.record) !== null || (onFind !== null && mark.key !== ''))
+  const isReached = ({ record, key }: Mark): boolean =>
+    seen.placeOf(record) !== null || (onFind !== null && key !== '')
+  const canGo = mark !== null && isReached(mark)
   return {
     ...{ onHint, onEarly },
     list: isListOpen ? (
@@ -171,6 +173,13 @@ export function useWriting(options: WritingOptions): WritingAround {
           onStep={options.onStep}
           onGoTo={canGo ? onGoTo : null}
           isMarkAside={now?.isMarkAside === true}
+          wayTo={(to) =>
+            isReached(to)
+              ? () => {
+                  onGoTo(to)
+                }
+              : null
+          }
         />
       </>
     ),

@@ -4,7 +4,8 @@ import type { Hint, WriteStatusProps } from '../writing.ts'
 import { cellWrites, columnName, spotOf, type CellWrites } from './cell-writes.ts'
 import { backToTable } from './back-to-table.ts'
 import { cellsText } from './messages-cells.ts'
-import { linesOf, notSaved, reasonOf } from './problem-lines.ts'
+import { LinkingStatus, MissingStatus } from './MissingStatus.tsx'
+import { notSaved, reasonOf, unsavedOf } from './problem-lines.ts'
 import { undoText } from './messages-undo.ts'
 import { refusalText } from './refusal-text.ts'
 import type { UndoCode } from './undo-codes.ts'
@@ -80,7 +81,8 @@ function useNewProblem(
   context: CellContext,
   onOutdated: () => void,
 ): { readonly text: string; readonly which: string } {
-  const lines = linesOf(writes)
+  // A number that is asked about says so itself.
+  const { lines } = unsavedOf(writes)
   const keys = lines.map(({ key }) => key).join('\n')
   // What was there already when the table was opened is no news.
   const [told, setTold] = useState({ keys, text: '', isOutdated: false, which: '' })
@@ -158,14 +160,15 @@ function heldText(
 }
 
 export function WriteStatus(props: WriteStatusProps): ReactElement {
-  const { context, hint, active, isListOpen, onList } = props
+  const { context, hint, active, isListOpen, onList, wayTo } = props
   const { locale } = context
   const writes = cellWrites(props.writes)
   const seen = writes.seen()
   const { waiting, isOffline, savedAt, halted } = seen
   const isWaiting = isOffline && waiting > 0
   const isSaving = useLasting(waiting > 0 && !isOffline && halted === null)
-  const problems = notSaved(seen, locale)
+  const { missing, lines } = unsavedOf(writes)
+  const problems = notSaved(writes, locale)
   const row = active?.record
   const isUnsaved =
     row?.isNew === 'draft' && seen.newRows.some((one) => one.record === row.id && !one.isSent)
@@ -221,7 +224,12 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
       <span role="status" className="visually-hidden">
         {isWaiting ? cellsText(locale, 'offline', { n: 1 }) : ''}
       </span>
-      {seen.heldUp === 0 ? null : (
+      <LinkingStatus {...{ writes, context, onList }} />
+      {missing.length === 0 ? null : (
+        <MissingStatus {...{ writes, context, missing, isListOpen, onList, wayTo }} />
+      )}
+      {/* What waits only for a number that is asked about is said with that. */}
+      {seen.heldUp === 0 || (missing.length > 0 && lines.length === 0) ? null : (
         <span className="write-waits">{cellsText(locale, 'held_up', { n: seen.heldUp })}</span>
       )}
       {isUnsaved ? (

@@ -21,6 +21,8 @@ export const undoTr = {
   with_reason: '{place}: {reason}',
   row_deleted: '{row} satırı silindi.',
   row_deleted_unnamed: 'Açtığınız satır silindi.',
+  other_deleted: '{row} silindi.',
+  other_back: '{row} geri geldi.',
   row_back: '{row} satırı geri geldi.',
   row_back_unnamed: 'Sildiğiniz satır geri geldi.',
 
@@ -30,6 +32,7 @@ export const undoTr = {
     'Son yaptığınız, {row} satırını açmaktı. Geri alırsanız kayıt bütün hücreleriyle silinir.',
   ask_text_unnamed:
     'Son yaptığınız, yeni bir satır açmaktı. Geri alırsanız kayıt bütün hücreleriyle silinir.',
+  ask_text_other: 'Son yaptığınız, {row} numaralı kaydı açmaktı ({type}). Geri alırsanız silinir.',
   ask_cell: 'Yalnız bir hücresi yanlışsa silmeyin: hücreye gidip üstüne yazın.',
   ask_final: 'Silineni kendiniz geri getiremezsiniz.',
   ask_maybe_final: 'Silineni geri getiremeyebilirsiniz.',
@@ -111,6 +114,8 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
   with_reason: '{place}: {reason}',
   row_deleted: 'Row {row} was deleted.',
   row_deleted_unnamed: 'The row you opened was deleted.',
+  other_deleted: '{row} was deleted.',
+  other_back: '{row} is back.',
   row_back: 'Row {row} is back.',
   row_back_unnamed: 'The row you deleted is back.',
 
@@ -120,6 +125,7 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
     'The last thing you did was open row {row}. If you undo it, the record is deleted with all its cells.',
   ask_text_unnamed:
     'The last thing you did was open a new row. If you undo it, the record is deleted with all its cells.',
+  ask_text_other: 'The last thing you did was open {row} ({type}). If you undo it, it is deleted.',
   ask_cell: 'If only one cell is wrong, do not delete it: go to the cell and type over it.',
   ask_final: 'You cannot bring it back yourself.',
   ask_maybe_final: 'You may not be able to bring it back.',

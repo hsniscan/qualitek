@@ -123,10 +123,9 @@ test('numbers are typed and looked up; what does not fit is asked or said, and n
     await page.keyboard.press('Enter')
     await page.keyboard.type('ISO-01003/SP-01')
     await leaveBox(page)
-    await problems(page, 2).click()
-    await expect(line(page, 'SP-77')).toContainText(
-      'Spool: bu numarada kayıt yok ya da size açık değil.',
-    )
+    // the first can be opened from here, and is a question
+    await problems(page, 1).click()
+    await expect(line(page, 'SP-77')).toContainText('SP-77 bulunamadı. 1 satır onu bekliyor.')
     await expect(line(page, 'ISO-01003/SP-01')).toContainText(
       'Bu numara başka bir kaydın altında; satırdaki Isometric ile uyuşmuyor.',
     )

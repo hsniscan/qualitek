@@ -70,15 +70,27 @@ export const heldUp = (queue: Queue): ReadonlySet<string> =>
       .map(({ id }) => id),
   )
 
-/** What the other links of the row point to, by their fields, as far as this text was typed beside them. */
-export function groundsOf(one: Pending): Readonly<Record<string, string>> {
-  const { within = [] } = cellOf(one)?.spot ?? {}
+/** The records beside which one is looked for, by the fields of their links. */
+export type Beside = Readonly<Record<string, string>>
+export const isSameBeside = (one: Beside, other: Beside): boolean => {
+  const names = Object.keys(one)
+  return (
+    names.length === Object.keys(other).length && names.every((name) => one[name] === other[name])
+  )
+}
+
+/** What the other links of the row point to, as far as this text was typed beside them. */
+export function groundsOf(one: Pending): Beside {
+  const { within = [] } = one.cells[0]?.spot ?? {}
   const found = one.near.flatMap(({ spot, plain }) => {
-    if (spot.item !== undefined || !within.includes(spot.field) || !plain.startsWith('"')) return []
-    return [[spot.field, JSON.parse(plain) as string] as const]
+    const id = spot.item === undefined && within.includes(spot.field) ? idIn(plain) : null
+    return id === null ? [] : [[spot.field, id] as const]
   })
   return Object.fromEntries(found)
 }
+/** Of a link, as `plainOf` has it; null: nothing is linked, or it is not told. */
+export const idIn = (plain: string): string | null =>
+  plain.startsWith('"') ? (JSON.parse(plain) as string) : null
 
 const isNamed = ({ id }: LookupPart): boolean => id !== undefined
 const isWhole = ({ spot }: PendingCell, { id, shares }: LookupPart): boolean =>
@@ -144,6 +156,13 @@ const change = (queue: Queue, one: Pending, look: Lookup): Queue =>
     other === one ? { ...one, cells: one.cells.map((cell) => ({ ...cell, look })) } : other,
   )
 
+const askedAnew = (queue: Queue, one: Pending): Queue =>
+  queue.map((other) => (other === one ? withoutSeeking(one) : other))
+function withoutSeeking(one: Pending): Pending {
+  const { isSoughtAgain, ...rest } = one
+  return isSoughtAgain === undefined ? one : rest
+}
+
 /**
  * The server has said who is meant. Not told to a text that is no longer there, nor to one beside which
  * something else is typed by now: that is asked anew.
@@ -153,9 +172,11 @@ export function named(queue: Queue, { ones, texts }: LookupQuestion, said: reado
     const one = all.find(({ id }) => id === asked.id)
     const cell = one === undefined ? null : cellOf(one)
     if (one === undefined || cell === null || holdersOf(all, one).length > 0) return all
-    if (JSON.stringify(groundsOf(one)) !== JSON.stringify(groundsOf(asked))) return all
+    if (!isSameBeside(groundsOf(one), groundsOf(asked))) return all
     const own = said.filter((_answer, at) => texts[at]?.id === one.id)
     const wrong = own.find((answer) => 'code' in answer)
+    // Asked before the record was there: that it is not says nothing by now.
+    if (wrong?.code === MISSING.link && one.isSoughtAgain === true) return askedAnew(all, one)
     if (wrong !== undefined) return listed(all, one, { code: wrong.code })
     const ids = own.flatMap((answer) => ('id' in answer ? [answer.id] : []))
     const unknown = cell.look.parts.filter((part) => !isNamed(part))

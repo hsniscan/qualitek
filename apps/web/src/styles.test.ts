@@ -436,6 +436,10 @@ describe('layout the browser alone can show, held to its rules', () => {
       ),
     )
     expect(filled.flatMap(({ selectors }) => selectors).sort()).toEqual([
+      // a number no record has, and the ones it may have been meant to be: as the owner approved it (decision 0024, 10)
+      '.form-alike',
+      '.grid-cell.is-asks',
+      ".grid-cell.is-asks[tabindex='0']",
       // a cell that waits for the connection (decision 0024, section 4)
       '.grid-cell.is-waiting',
       ".grid-cell.is-waiting[tabindex='0']",

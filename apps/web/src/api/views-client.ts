@@ -1,5 +1,5 @@
 import { z } from 'zod/mini'
-import type { FormDefinition } from '../form/types.ts'
+import type { FormDefinition, FormField } from '../form/types.ts'
 import type { Arrangement } from '../grid/columns/arrangement.ts'
 import type { ApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
@@ -11,6 +11,123 @@ import { labelSchema } from './install-client.ts'
 export const LATER_PARTS = ['computed', 'steps'] as const
 export const TABLE_WAITS = ['steps', 'computed', 'rules', 'standing'] as const
 export const EDIT_MODES = ['inline', 'form', 'none'] as const
+
+export const optionSchema = z.object({
+  id: z.string(),
+  label: labelSchema,
+  /** Where there is little room. */
+  short: z.optional(labelSchema),
+  /** False: old records have it, and it cannot be chosen any more. */
+  active: z.boolean(),
+  color: z.optional(z.string()),
+})
+
+const saidFieldSchema = z.union([
+  z.object({ type: z.literal('number'), inInches: z.boolean() }),
+  z.object({
+    type: z.literal('choice'),
+    many: z.boolean(),
+    names: z.array(z.object({ id: z.string(), texts: labelSchema })),
+  }),
+  z.object({ type: z.literal('text') }),
+])
+const saidSchema = z.object({
+  texts: z.array(z.object({ names: z.array(z.string()), text: labelSchema })),
+  fields: z.array(z.object({ name: z.string(), field: saidFieldSchema })),
+  empty: z.nullable(labelSchema),
+  group: z.nullable(
+    z.object({
+      id: z.string(),
+      items: z.array(z.object({ id: z.string(), texts: labelSchema })),
+    }),
+  ),
+})
+
+const formFieldShape = z.object({
+  path: z.string(),
+  item: z.optional(z.string()),
+  label: labelSchema,
+  help: z.optional(labelSchema),
+  emptyLabel: z.optional(labelSchema),
+  rule: z.object({
+    type: z.string(),
+    required: z.boolean(),
+    unit: z.optional(z.string()),
+    many: z.optional(z.boolean()),
+    decimals: z.optional(z.number()),
+    min: z.optional(z.number()),
+    max: z.optional(z.number()),
+    pattern: z.optional(z.string()),
+    inKey: z.optional(z.boolean()),
+    options: z.optional(
+      z.array(
+        z.object({
+          id: z.string(),
+          label: labelSchema,
+          short: z.optional(labelSchema),
+          active: z.boolean(),
+        }),
+      ),
+    ),
+  }),
+})
+/** The window a record is added in (form/types.ts, where each part is explained). */
+const formShape = z.object({
+  recordType: z.string(),
+  recordLabel: labelSchema,
+  label: labelSchema,
+  description: z.optional(labelSchema),
+  sections: z.array(
+    z.object({
+      label: z.optional(labelSchema),
+      folded: z.optional(z.literal(true)),
+      fields: z.array(formFieldShape),
+    }),
+  ),
+  ranges: z.array(z.object({ label: labelSchema, from: z.string(), to: z.string() })),
+  oneOf: z.array(z.string()),
+  sentence: z.nullable(
+    z.object({
+      parts: z.array(saidSchema),
+      values: z.array(saidSchema),
+      paths: z.array(z.string()),
+      languages: z.array(z.string()),
+    }),
+  ),
+  lookups: z.array(
+    z.object({
+      match: z.array(
+        z.union([
+          z.object({ same: z.string() }),
+          z.object({ in: z.string() }),
+          z.object({ from: z.optional(z.string()), to: z.optional(z.string()) }),
+        ]),
+      ),
+      highest: z.boolean(),
+    }),
+  ),
+})
+/** zod says of a part that may be left out that it may also be undefined; in JSON it never is. */
+const formSchema = formShape as unknown as z.ZodMiniType<FormDefinition>
+const formField = formFieldShape as unknown as z.ZodMiniType<FormField>
+
+/** The record that is opened from a cell its number was typed into (decision 0024, section 10.1). */
+const opensSchema = z.object({
+  /** The type of the record. */
+  type: z.string(),
+  /** What one of them is called. */
+  label: labelSchema,
+  /** Where the number goes. */
+  number: formField,
+  /** The field for the record it stands on: the one the row names in the fields of `within`. */
+  on: z.optional(z.string()),
+  /** What is asked beside the number. */
+  form: formSchema,
+  /** The company of whoever opens records of their own only; `locked`: they can name no other. */
+  preset: z.optional(
+    z.object({ path: z.string(), value: z.string(), locked: z.optional(z.literal(true)) }),
+  ),
+})
 
 /**
  * What a cell takes, of a column this person types into (decision 0024, section 7). A hint: what may be
@@ -41,6 +158,8 @@ const writeSchema = z.object({
   /** Of a number; of a text its length. */
   max: z.optional(z.number()),
   pattern: z.optional(z.string()),
+  /** Only of a link this person can open such a record from; left out: they do not. */
+  opens: z.optional(opensSchema),
 })
 
 const columnSchema = z.object({
@@ -93,105 +212,6 @@ const createSchema = z.object({
   /** A rule fills it in: it is sent only when somebody has typed it into the row (decision 0030). */
   byRule: z.optional(z.array(z.string())),
 })
-
-export const optionSchema = z.object({
-  id: z.string(),
-  label: labelSchema,
-  /** Where there is little room. */
-  short: z.optional(labelSchema),
-  /** False: old records have it, and it cannot be chosen any more. */
-  active: z.boolean(),
-  color: z.optional(z.string()),
-})
-
-const saidFieldSchema = z.union([
-  z.object({ type: z.literal('number'), inInches: z.boolean() }),
-  z.object({
-    type: z.literal('choice'),
-    many: z.boolean(),
-    names: z.array(z.object({ id: z.string(), texts: labelSchema })),
-  }),
-  z.object({ type: z.literal('text') }),
-])
-const saidSchema = z.object({
-  texts: z.array(z.object({ names: z.array(z.string()), text: labelSchema })),
-  fields: z.array(z.object({ name: z.string(), field: saidFieldSchema })),
-  empty: z.nullable(labelSchema),
-  group: z.nullable(
-    z.object({
-      id: z.string(),
-      items: z.array(z.object({ id: z.string(), texts: labelSchema })),
-    }),
-  ),
-})
-
-/** The window a record is added in (form/types.ts, where each part is explained). */
-const formShape = z.object({
-  recordType: z.string(),
-  recordLabel: labelSchema,
-  label: labelSchema,
-  description: z.optional(labelSchema),
-  sections: z.array(
-    z.object({
-      label: z.optional(labelSchema),
-      folded: z.optional(z.literal(true)),
-      fields: z.array(
-        z.object({
-          path: z.string(),
-          item: z.optional(z.string()),
-          label: labelSchema,
-          help: z.optional(labelSchema),
-          emptyLabel: z.optional(labelSchema),
-          rule: z.object({
-            type: z.string(),
-            required: z.boolean(),
-            unit: z.optional(z.string()),
-            many: z.optional(z.boolean()),
-            decimals: z.optional(z.number()),
-            min: z.optional(z.number()),
-            max: z.optional(z.number()),
-            pattern: z.optional(z.string()),
-            inKey: z.optional(z.boolean()),
-            options: z.optional(
-              z.array(
-                z.object({
-                  id: z.string(),
-                  label: labelSchema,
-                  short: z.optional(labelSchema),
-                  active: z.boolean(),
-                }),
-              ),
-            ),
-          }),
-        }),
-      ),
-    }),
-  ),
-  ranges: z.array(z.object({ label: labelSchema, from: z.string(), to: z.string() })),
-  oneOf: z.array(z.string()),
-  sentence: z.nullable(
-    z.object({
-      parts: z.array(saidSchema),
-      values: z.array(saidSchema),
-      paths: z.array(z.string()),
-      languages: z.array(z.string()),
-    }),
-  ),
-  lookups: z.array(
-    z.object({
-      match: z.array(
-        z.union([
-          z.object({ same: z.string() }),
-          z.object({ in: z.string() }),
-          z.object({ from: z.optional(z.string()), to: z.optional(z.string()) }),
-        ]),
-      ),
-      highest: z.boolean(),
-    }),
-  ),
-})
-/** zod says of a part that may be left out that it may also be undefined; in JSON it never is. */
-const formSchema = formShape as unknown as z.ZodMiniType<FormDefinition>
 
 /** How this person has arranged the table on their own screen (decision 0021, section 2). */
 const arrangementSchema = z.object({

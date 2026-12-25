@@ -1,6 +1,6 @@
 import type { CellSpot } from './cell-spot.ts'
 import type { PendingCell } from './pending.ts'
-import type { Way } from './steps.ts'
+import type { OtherType, Way } from './steps.ts'
 import type { UndoCode } from './undo-codes.ts'
 
 // What is told of the last press on "Undo" or "Redo" (decision 0029, sections 2 and 4): the values themselves; the
@@ -38,6 +38,8 @@ export interface Notice {
   } | null
   /** It was about the opening of the record. `isDone`: that is deleted now, or there again. */
   readonly opening?: { readonly isDone: boolean }
+  /** The record is none of the table. */
+  readonly of?: OtherType
   /** Presses behind it that were not worked off. */
   readonly passedOver: number
 }
