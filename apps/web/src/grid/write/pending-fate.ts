@@ -80,16 +80,19 @@ function besideAnswer(
     const isFree = (cell: PendingCell): boolean => {
       const key = spotKey(cell.spot)
       return (
-        cell.bases.length === 1 &&
         isTold(row, [cell]) &&
         !has(one, other.record, key) &&
         !earlier.some((ahead) => has(ahead, other.record, key))
       )
     }
+    // Of several any may stand there, as behind an undoing: this is one more of them.
+    const basesNow = ({ bases, spot }: PendingCell): readonly string[] => {
+      const now = plainIn(row, spot)
+      if (bases.length === 1) return [now]
+      return bases.includes(now) ? bases : [...bases, now]
+    }
     return {
-      cells: cells.map((cell) =>
-        isFree(cell) ? { ...cell, bases: [plainIn(row, cell.spot)] } : cell,
-      ),
+      cells: cells.map((cell) => (isFree(cell) ? { ...cell, bases: basesNow(cell) } : cell)),
       near: near.map((beside) =>
         valueAt(row.values, beside.spot) === undefined
           ? beside

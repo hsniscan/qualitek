@@ -1,39 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import type { ErrorCode } from '../../api/contract.ts'
-import { firstOf, held, problemsOf, stored, type Held } from './test-held.ts'
+import {
+  codeOf,
+  firstOf,
+  held,
+  noticeOf,
+  problemsOf,
+  redo,
+  saved,
+  seenIn,
+  shownAt,
+  stored,
+  undo,
+  type Held,
+} from './test-held.ts'
 import { NAMED_VIEW, namedRig } from './test-names.ts'
 import { failure, OTHER_VIEW, SPOTS, VIEW, type SpotName } from './test-writes.ts'
-import type { Notice } from './undo-notice.ts'
-import type { UndoSeen } from './undoing.ts'
 
 // Undoing in the queue (decision 0029, sections 1, 2 and 4): what a press is bound to, what becomes of what is typed
 // while it waits, and what is told of it. The names of some are those of the reviews of the design.
 
 const SECOND = 1000
-const seenIn = ({ store }: Pick<Held, 'store'>, view = VIEW): UndoSeen =>
-  store.seen().undoIn(view.id)
-const notice = (one: Pick<Held, 'store'>): Notice | null => seenIn(one).notice
-const undo = ({ store }: Pick<Held, 'store'>): void => {
-  store.undo(VIEW)
-}
-const redo = ({ store }: Pick<Held, 'store'>): void => {
-  store.redo(VIEW)
-}
-const shown = (one: Held, record: string, spot: SpotName): unknown => {
-  const cell = one.store.seen().cellAt(record, SPOTS[spot])
-  return cell === undefined ? stored(one.server, record, spot) : cell.value
-}
-/** Typed and saved. */
-async function saved(
-  one: Held,
-  record: string,
-  spot: SpotName,
-  value: string | null,
-): Promise<void> {
-  one.write(record, spot, value)
-  await one.last().answer()
-}
-const code = (one: Held): string | undefined => notice(one)?.stayed?.code
 
 describe('one step', () => {
   it('goes back at the server, comes again with redo, and goes back again', async () => {
@@ -53,7 +40,7 @@ describe('one step', () => {
     expect(one.store.seen().unsaved).toBe(1)
     await one.lastUndo().answer()
     expect(stored(one.server, 'r1', 'day')).toBe('D0')
-    expect(notice(one)).toMatchObject({
+    expect(noticeOf(one)).toMatchObject({
       ...{ way: 'undo', record: 'r1', stayed: null, passedOver: 0 },
       done: [{ spot: SPOTS.day, from: { value: 'D1' }, to: { value: 'D0' } }],
     })
@@ -63,7 +50,7 @@ describe('one step', () => {
     expect(one.lastUndo().operation).toBe(undoing)
     await one.lastUndo().answer()
     expect(stored(one.server, 'r1', 'day')).toBe('D1')
-    expect(notice(one)).toMatchObject({ way: 'redo', done: [{ to: { value: 'D1' } }] })
+    expect(noticeOf(one)).toMatchObject({ way: 'redo', done: [{ to: { value: 'D1' } }] })
     expect(seenIn(one)).toMatchObject({ canUndo: true, canRedo: false })
     undo(one)
     await one.lastUndo().answer()
@@ -81,9 +68,9 @@ describe('one step', () => {
   it('without one nothing is sent, and that is said', async () => {
     const one = await held()
     undo(one)
-    expect(code(one)).toBe('none')
+    expect(codeOf(one)).toBe('none')
     redo(one)
-    expect(notice(one)).toMatchObject({ way: 'redo', stayed: { code: 'none' } })
+    expect(noticeOf(one)).toMatchObject({ way: 'redo', stayed: { code: 'none' } })
     expect(one.undos).toEqual([])
   })
 })
@@ -134,7 +121,7 @@ describe('the order', () => {
     one.write('r1', 'day', 'D1')
     one.write('r1', 'day', 'D2')
     undo(one)
-    expect(shown(one, 'r1', 'day')).toBe('D0')
+    expect(shownAt(one, 'r1', 'day')).toBe('D0')
     await one.last().answer()
     expect(one.calls).toHaveLength(1)
     undo(one)
@@ -150,7 +137,7 @@ describe('the order', () => {
     await saved(one, 'r2', 'day', 'D2')
     expect(seenIn(one).canRedo).toBe(false)
     redo(one)
-    expect(code(one)).toBe('none')
+    expect(codeOf(one)).toBe('none')
     expect(one.undos).toHaveLength(1)
   })
 
@@ -175,7 +162,7 @@ describe('the order', () => {
     expect(one.lastUndo().record?.id).toBe('r1')
     await one.lastUndo().answer()
     undo(one)
-    expect(code(one)).toBe('none')
+    expect(codeOf(one)).toBe('none')
     expect(seenIn(one, OTHER_VIEW)).toMatchObject({ canUndo: true, notice: null })
   })
 
@@ -210,13 +197,13 @@ describe('in every state it may be in', () => {
     one.write('r1', 'size', 'S1')
     one.write('r1', 'day', 'D1')
     undo(one)
-    expect(shown(one, 'r1', 'day')).toBe('D0')
-    expect(notice(one)).toMatchObject({
+    expect(shownAt(one, 'r1', 'day')).toBe('D0')
+    expect(noticeOf(one)).toMatchObject({
       done: [{ from: { typed: { text: 'D1' } }, to: { value: 'D0' } }],
     })
     expect(one.undos).toEqual([])
     redo(one)
-    expect(shown(one, 'r1', 'day')).toBe('D1')
+    expect(shownAt(one, 'r1', 'day')).toBe('D1')
     await one.last().answer()
     await one.last().answer()
     expect(stored(one.server, 'r1', 'day')).toBe('D1')
@@ -242,8 +229,8 @@ describe('in every state it may be in', () => {
     undo(one)
     await one.last().answer()
     expect(one.store.seen().problems).toEqual([])
-    expect(shown(one, 'r1', 'day')).toBe('D0')
-    expect(notice(one)?.stayed).toBeNull()
+    expect(shownAt(one, 'r1', 'day')).toBe('D0')
+    expect(noticeOf(one)?.stayed).toBeNull()
   })
 
   it('in the list: it is left as with the button there, and redo brings it back', async () => {
@@ -288,7 +275,7 @@ describe('in every state it may be in', () => {
     undo(one)
     undo(one)
     await fail()
-    expect(notice(one)).toMatchObject({ stayed: { code: 'write_unknown' }, passedOver: 1 })
+    expect(noticeOf(one)).toMatchObject({ stayed: { code: 'write_unknown' }, passedOver: 1 })
     expect(one.undos).toEqual([])
     undo(one)
     await one.last().answer()
@@ -393,7 +380,7 @@ describe('E1: while an undoing waits', () => {
     await one.last().answer()
     expect(problemsOf(one.store)).toEqual([['r1', 'cell', 'D2']])
     expect(stored(one.server, 'r1', 'day')).toBe('X')
-    expect(notice(one)).toMatchObject({
+    expect(noticeOf(one)).toMatchObject({
       stayed: { code: 'changed', cells: [{ to: { value: 'X' } }] },
     })
   })
@@ -466,7 +453,11 @@ describe('E2: a press', () => {
     one.server.byOther('r3', { day: 'X' })
     for (let i = 0; i < 3; i += 1) undo(one)
     await one.lastUndo().answer()
-    expect(notice(one)).toMatchObject({ record: 'r3', stayed: { code: 'changed' }, passedOver: 2 })
+    expect(noticeOf(one)).toMatchObject({
+      record: 'r3',
+      stayed: { code: 'changed' },
+      passedOver: 2,
+    })
     // that says it: it is not told once more as news
     expect(one.store.seen().meanwhile.get('r3')?.mine ?? [SPOTS.day]).toContainEqual(SPOTS.day)
     await one.clock.pass(60 * SECOND)
@@ -485,8 +476,8 @@ describe('E2: a press', () => {
     undo(one)
     one.write('r1', 'day', '06')
     await one.lastUndo().answer()
-    expect(shown(one, 'r1', 'day')).toBe('06')
-    expect(code(one)).toBe('no_longer')
+    expect(shownAt(one, 'r1', 'day')).toBe('06')
+    expect(codeOf(one)).toBe('no_longer')
     await one.last().answer()
     expect(stored(one.server, 'r1', 'day')).toBe('06')
   })
@@ -524,7 +515,7 @@ describe('E2: a press', () => {
       await one.lastUndo().answer()
     }
     undo(one)
-    expect(code(one)).toBe('opening')
+    expect(codeOf(one)).toBe('opening')
     for (let i = 0; i < 3; i += 1) {
       redo(one)
       await one.lastUndo().answer()
@@ -592,7 +583,7 @@ describe('Y1: done again', () => {
     one.server.byOther('r1', { day: 'X' })
     redo(one)
     await one.lastUndo().answer()
-    expect(notice(one)).toMatchObject({ way: 'redo', stayed: { code: 'changed' } })
+    expect(noticeOf(one)).toMatchObject({ way: 'redo', stayed: { code: 'changed' } })
     expect(seenIn(one).canRedo).toBe(false)
   })
 })
@@ -695,7 +686,7 @@ describe('the way to the server', () => {
     expect(one.undos[1]?.requestId).toBe(one.undos[0]?.requestId)
     await one.lastUndo().answer()
     expect(one.server.commits.filter(({ value }) => value === 'D0')).toHaveLength(1)
-    expect(notice(one)).toMatchObject({ stayed: null, done: [{ to: { value: 'D0' } }] })
+    expect(noticeOf(one)).toMatchObject({ stayed: null, done: [{ to: { value: 'D0' } }] })
   })
 
   it('and somebody else has written since: that is told, not that it was undone', async () => {
@@ -707,7 +698,7 @@ describe('the way to the server', () => {
     await one.lastUndo().answer(failure('network_error'))
     await one.clock.pass(2 * SECOND)
     await one.lastUndo().answer()
-    expect(notice(one)).toMatchObject({
+    expect(noticeOf(one)).toMatchObject({
       ...{ done: [], stayed: { code: 'changed', cells: [{ to: { value: 'X' } }] } },
     })
   })
@@ -728,7 +719,7 @@ describe('the way to the server', () => {
     await one.lastUndo().reach()
     await failFive(one)
     expect(one.undos).toHaveLength(5)
-    expect(notice(one)).toMatchObject({ stayed: { code: 'undo_unknown' }, passedOver: 1 })
+    expect(noticeOf(one)).toMatchObject({ stayed: { code: 'undo_unknown' }, passedOver: 1 })
     // compared by the server, that has another version
     expect(one.last()).toMatchObject({ changes: { size: 'S1' } })
     await one.last().answer()
@@ -740,7 +731,7 @@ describe('the way to the server', () => {
     undo(one)
     expect(one.lastUndo().requestId).toBe(one.undos[0]?.requestId)
     await one.lastUndo().answer()
-    expect(notice(one)).toMatchObject({ record: 'r1', stayed: null })
+    expect(noticeOf(one)).toMatchObject({ record: 'r1', stayed: null })
     expect(one.server.commits.filter(({ value }) => value === 'D0')).toHaveLength(1)
   })
 
@@ -819,7 +810,7 @@ describe('the way to the server', () => {
     undo(one)
     one.write('r1', 'size', 'S1')
     await one.lastUndo().answer(failure(sent))
-    expect(code(one)).toBe(told)
+    expect(codeOf(one)).toBe(told)
     expect(one.store.seen()).toMatchObject({ problems: [], halted: null, closed: new Set() })
     await one.last().answer()
     expect(stored(one.server, 'r1', 'size')).toBe('S1')
@@ -847,7 +838,7 @@ describe('the way to the server', () => {
       ok: true,
       data: { operationId: null, reverted: 0, skipped: [skipped], record: null },
     })
-    expect(code(one)).toBe(told)
+    expect(codeOf(one)).toBe(told)
     expect(seenIn(one)).toMatchObject({ canUndo: false, canRedo: false, now: null })
   })
 
@@ -888,13 +879,13 @@ describe('O9: the rights change', () => {
     undo(one)
     await one.lastUndo().answer()
     one.store.forgetRead()
-    expect(notice(one)).toMatchObject({ record: null, done: [], stayed: null })
-    expect(JSON.stringify(notice(one))).not.toContain('S1')
+    expect(noticeOf(one)).toMatchObject({ record: null, done: [], stayed: null })
+    expect(JSON.stringify(noticeOf(one))).not.toContain('S1')
     undo(one)
     one.store.forgetRead()
     await one.lastUndo().answer()
     // asked for before: without a value
-    expect(notice(one)).toMatchObject({ record: null, done: [], stayed: null })
+    expect(noticeOf(one)).toMatchObject({ record: null, done: [], stayed: null })
     expect(stored(one.server, 'r1', 'day')).toBe('D0')
   })
 
@@ -922,7 +913,7 @@ describe('a record that is being opened', () => {
     one.write('new', 'day', 'D1')
     for (let i = 0; i < 2; i += 1) {
       undo(one)
-      expect(notice(one)).toMatchObject({ record: 'new', stayed: { code: 'row_unsaved' } })
+      expect(noticeOf(one)).toMatchObject({ record: 'new', stayed: { code: 'row_unsaved' } })
     }
     expect(one.undos).toEqual([])
     await one.last().answer()
@@ -932,7 +923,7 @@ describe('a record that is being opened', () => {
     await one.lastUndo().answer()
     expect(stored(one.server, 'new', 'day')).toBeNull()
     undo(one)
-    expect(notice(one)).toMatchObject({
+    expect(noticeOf(one)).toMatchObject({
       ...{ record: 'new', stayed: { code: 'opening' } },
       next: { record: 'r1', spots: [SPOTS.day] },
     })
@@ -945,10 +936,10 @@ describe('a record that is being opened', () => {
     await saved(one, 'r1', 'day', 'OLD')
     one.store.create({ view: VIEW, record: 'new' }, [{ spot: SPOTS.no, text: 'bad', value: 'bad' }])
     undo(one)
-    expect(code(one)).toBe('row_unsaved')
+    expect(codeOf(one)).toBe('row_unsaved')
     await one.last().answer()
     undo(one)
-    expect(code(one)).toBe('row_unsaved')
+    expect(codeOf(one)).toBe('row_unsaved')
     expect(one.undos).toEqual([])
   })
 
@@ -957,14 +948,14 @@ describe('a record that is being opened', () => {
     await saved(one, 'r1', 'day', 'OLD')
     one.store.added({ view: VIEW.id, record: 'w1', operation: 'op', name: 'A / W22' })
     undo(one)
-    expect(notice(one)).toMatchObject({
+    expect(noticeOf(one)).toMatchObject({
       record: 'w1',
       name: 'A / W22',
       stayed: { code: 'opening' },
     })
     one.store.added({ view: VIEW.id, record: 'w2', operation: null })
     undo(one)
-    expect(code(one)).toBe('opening_unsure')
+    expect(codeOf(one)).toBe('opening_unsure')
     expect(one.undos).toEqual([])
     undo(one)
     expect(one.lastUndo().record?.id).toBe('r1')

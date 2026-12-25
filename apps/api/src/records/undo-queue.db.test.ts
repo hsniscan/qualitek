@@ -42,7 +42,11 @@ const harness = (): DbHarness => {
 }
 let app: Hono
 let place: Place
-let [builder, engineer] = [undefined, undefined] as unknown as [Person, Person]
+let [builder, engineer, quality] = [undefined, undefined, undefined] as unknown as [
+  Person,
+  Person,
+  Person,
+]
 let [us, staff] = ['', '']
 
 beforeAll(async () => {
@@ -57,6 +61,7 @@ beforeAll(async () => {
     newMember(app, harness().db, place, { roleKeys: [role], partyId: staff })
   builder = await member('project_manager')
   engineer = await member('construction_engineer')
+  quality = await member('qc_engineer')
 })
 afterAll(async () => {
   await h?.close()
@@ -69,11 +74,17 @@ const SPOTS = {
   heat: { field: 'sides.heat_no', item: 'side_1' },
   company: { field: 'company', shares: true },
   root: { field: 'welders', link: true, slot: 0 },
+  rt: { field: 'ndt.group_rate', item: 'rt' },
+  rtRule: { field: 'ndt.group_rule', item: 'rt' },
+  vt: { field: 'vt_rate' },
 } as const satisfies Record<string, CellSpot>
 type SpotName = keyof typeof SPOTS
 const VIEW = {
   ...{ id: 'log', type: 'weld', spots: Object.values(SPOTS) },
-  columns: ['weld_no', 'size_inch', 'weld_date', 'side_1.heat_no', 'company', 'welders[0]'],
+  columns: [
+    ...['weld_no', 'size_inch', 'weld_date', 'side_1.heat_no', 'company', 'welders[0]'],
+    ...['rt.group_rate', 'rt.group_rule', 'vt_rate'],
+  ],
 }
 
 const dataOf = <T>(result: ApiResult<T>): T => {
@@ -83,11 +94,9 @@ const dataOf = <T>(result: ApiResult<T>): T => {
 const frameOf = ({ user }: Person): { readonly requestId: string; readonly person: string } => ({
   ...{ requestId: randomUUID(), person: user.id },
 })
-const add = async (type: string, values: object): Promise<string> => {
+const add = async (type: string, values: object, by = builder): Promise<string> => {
   const id = randomUUID()
-  dataOf(
-    await builder.page.createRecord(place.projectId, type, { ...frameOf(builder), id, values }),
-  )
+  dataOf(await by.page.createRecord(place.projectId, type, { ...frameOf(by), id, values }))
   return id
 }
 let count = 0
@@ -113,9 +122,10 @@ const storeOf = ({ page, user }: Person, client: WriteClient = page): WriteStore
     },
     clock: {
       now: () => Date.now(),
-      // the pauses are of the page's tests: here they are short
+      // The pauses are of the page's tests: here they are short. Not how long an answer is waited for (20 seconds): a
+      // computer that is busy would have every one of them given up, and asked for once more without an end.
       after: (ms, run) => {
-        const timer = setTimeout(run, ms / 100)
+        const timer = setTimeout(run, ms < 20_000 ? ms / 100 : ms)
         return () => {
           clearTimeout(timer)
         }
@@ -288,9 +298,12 @@ describe('two people in one weld', () => {
     await isDone(two)
     one.undo(VIEW)
     typing(one, row)('size', 14)
-    await vi.waitFor(() => {
-      expect(one.seen().problems.map(({ trouble }) => trouble?.asks)).toEqual(['cell'])
-    })
+    await vi.waitFor(
+      () => {
+        expect(one.seen().problems.map(({ trouble }) => trouble?.asks)).toEqual(['cell'])
+      },
+      { timeout: 20_000, interval: 5 },
+    )
     expect(at(await read(row.id), 'size')).toBe(12)
   })
 
@@ -328,6 +341,124 @@ describe('two people in one weld', () => {
     expect(noticeOf(store)?.stayed?.code).toBe('forbidden')
     expect(store.seen()).toMatchObject({ problems: [], halted: null })
     expect(at(await read(row.id), 'size')).toBe(6)
+  })
+})
+
+// Decision 0030, sections 6 and 8: the diameter says what the rates are, by a rule of the project.
+describe('a rate that a rule has written', () => {
+  beforeAll(async () => {
+    const rule = { weld_types: ['bw'], size_min: 2, vt_rate: 50, rates: { rt: { percent: 10 } } }
+    await add('ndt_rule', rule, quality)
+  })
+  /** The diameter, RT and the number of its rule, VT: as they are stored. */
+  const stands = async (id: string): Promise<readonly unknown[]> => {
+    const now = dataOf(await quality.page.record(place.projectId, 'weld', id))
+    return (['size', 'rt', 'rtRule', 'vt'] as const).map((spot) => at(now, spot) ?? null)
+  }
+  const drawn = (store: WriteStore, row: ReadRecord): readonly unknown[] => {
+    const { values } = store.seen().rowOf(row, VIEW.id)
+    return (['size', 'rt', 'rtRule', 'vt'] as const).map(
+      (spot) => valueAt(values, SPOTS[spot]) ?? null,
+    )
+  }
+  const [thin, thick] = [
+    [1, null, null, 100],
+    [4, 10, 'NDT-001', 50],
+  ] as const
+
+  it('goes back with the diameter in one step and comes again with it, though answers are lost', async () => {
+    const row = await weld({ size_inch: 1 })
+    expect(await stands(row.id)).toEqual(thin)
+    const store = storeOf(quality, losing(quality.page, 2))
+    typing(store, row)('size', 4)
+    await isDone(store)
+    expect(await stands(row.id)).toEqual(thick)
+    for (const [way, values] of [
+      ['undo', thin],
+      ['redo', thick],
+      ['undo', thin],
+    ] as const) {
+      store[way](VIEW)
+      await isDone(store)
+      expect([await stands(row.id), drawn(store, row)]).toEqual([values, values])
+      const { stayed, done } = noticeOf(store) ?? {}
+      expect([stayed, done?.map(({ spot }) => spot)]).toEqual([null, [SPOTS.size]])
+      expect([store.seen().problems, store.seen().meanwhile]).toEqual([[], new Map()])
+    }
+    expect(store.seen().undoIn(VIEW.id).canUndo).toBe(false)
+  })
+
+  it.each([
+    ['something else', 70],
+    ['what is still shown there', 10],
+  ])(
+    '%s is typed there while the undoing waits: it is theirs, and nobody is asked',
+    async (_, rate) => {
+      const row = await weld({ size_inch: 1 })
+      const store = storeOf(quality)
+      typing(store, row)('size', 4)
+      await isDone(store)
+      store.undo(VIEW)
+      typing(store, row)('rt', rate)
+      await isDone(store)
+      expect(await stands(row.id)).toEqual([1, rate, null, 100])
+      expect(drawn(store, row)).toEqual([1, rate, null, 100])
+      store.undo(VIEW)
+      await isDone(store)
+      expect(await stands(row.id)).toEqual(thin)
+    },
+  )
+
+  it('typed over: two steps, back and again', async () => {
+    const row = await weld({ size_inch: 1 })
+    const store = storeOf(quality)
+    typing(store, row)('size', 4)
+    typing(store, row)('rt', 70)
+    await isDone(store)
+    const seen: unknown[] = []
+    for (const way of ['undo', 'undo', 'redo', 'redo'] as const) {
+      store[way](VIEW)
+      await isDone(store)
+      seen.push(await stands(row.id))
+    }
+    expect(seen).toEqual([thick, thin, thick, [4, 70, null, 50]])
+    expect(noticeOf(store)?.stayed).toBeNull()
+  })
+
+  it('somebody else has written the diameter: it stays with its rates, and that is said', async () => {
+    const row = await weld({ size_inch: 1 })
+    const [one, two] = [storeOf(quality), storeOf(engineer)]
+    typing(one, row)('size', 4)
+    await isDone(one)
+    typing(two, await read(row.id))('size', 6)
+    await isDone(two)
+    one.undo(VIEW)
+    await isDone(one)
+    expect(await stands(row.id)).toEqual([6, 10, 'NDT-001', 50])
+    expect(noticeOf(one)).toMatchObject({
+      ...{ done: [], stayed: { code: 'changed', cells: [{ spot: SPOTS.size, to: { value: 6 } }] } },
+    })
+  })
+
+  it('a rate is undone after somebody else has written the diameter: it is what the rule says now', async () => {
+    const row = await weld({ size_inch: 4 })
+    const [one, two] = [storeOf(quality), storeOf(engineer)]
+    typing(one, row)('rt', 70)
+    await isDone(one)
+    typing(two, await read(row.id))('size', 1)
+    await isDone(two)
+    expect(await stands(row.id)).toEqual([1, 70, null, 100])
+    one.undo(VIEW)
+    await isDone(one)
+    // not the 10 that stood there, for no rule is for this diameter: so it is not said to have gone back
+    expect([await stands(row.id), drawn(one, row)]).toEqual([thin, thin])
+    expect(noticeOf(one)).toMatchObject({
+      ...{
+        done: [],
+        stayed: { code: 'changed', cells: [{ spot: SPOTS.rt, to: { value: null } }] },
+      },
+    })
+    expect(one.seen().problems).toEqual([])
   })
 })
 

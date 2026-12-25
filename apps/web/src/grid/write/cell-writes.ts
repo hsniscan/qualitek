@@ -629,10 +629,9 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     },
     empty: (row, column) => {
       if (ruleFor(column).required && !isDraftRow(row)) return 'required'
-      const spot = spotOf(column)
       // Empty as it looks, something may be on its way back into it.
-      const isUndoing = spot !== null && store.seen().isUndoing(row.id, spot)
-      if (!isEmpty(row, column) || problemAt(row, column) !== null || isUndoing)
+      const isUnknown = store.seen().mayChange(row.id)
+      if (!isEmpty(row, column) || problemAt(row, column) !== null || isUnknown)
         store.write(at(row, column), { text: '', value: null })
       return 'done'
     },

@@ -325,6 +325,42 @@ describe('what is said and shown', () => {
     expect(woods.undone).toHaveLength(2)
   })
 
+  // Decision 0030: with another day a rule of the server empties the height.
+  const ruled = {
+    values: () => ({ height: 3, planted: '2026-12-01' }),
+    applied: (changes: object) =>
+      'planted' in changes ? { height: null, ...changes } : { ...changes },
+  }
+  it('a cell that a rule has written goes back beside it, and only what was typed is named', async () => {
+    await openWoods(ruled)
+    await written(2, 'Dikim tarihi', '05.12.2026')
+    expect(says(2, 'Boy')).toBe('')
+    undo()
+    await settle()
+    expect([says(2, 'Dikim tarihi'), says(2, 'Boy')]).toEqual(['01.12.2026', '3 m'])
+    expect(done()).toBe('Geri alındı. 2, Dikim tarihi: 05.12.2026 → 01.12.2026')
+    const isMarked = (name: string): boolean => at(2, name).classList.contains('is-undone')
+    expect([isMarked('Dikim tarihi'), isMarked('Boy')]).toEqual([true, false])
+    redo()
+    await settle()
+    expect([says(2, 'Dikim tarihi'), says(2, 'Boy')]).toEqual(['05.12.2026', ''])
+  })
+
+  it('and Delete on it while that is on its way: it is empty in the end', async () => {
+    const woods = await openWoods(ruled)
+    await written(2, 'Dikim tarihi', '05.12.2026')
+    woods.answer = { code: 'service_busy', retryAfterSeconds: 2 }
+    undo()
+    await settle()
+    woods.answer = null
+    click(at(2, 'Boy'))
+    press('Delete')
+    await act(() => woods.clock.pass(5_000))
+    await settle()
+    expect([says(2, 'Dikim tarihi'), says(2, 'Boy')]).toEqual(['01.12.2026', ''])
+    expect(woods.rowAtServer(2).values['height']).toBeNull()
+  })
+
   it('out of sight there is a way to it, and the person goes only when they press it', async () => {
     await openWoods({ total: 400 })
     await written(2, 'Boy', '7')

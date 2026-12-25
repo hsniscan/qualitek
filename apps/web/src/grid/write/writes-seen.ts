@@ -20,6 +20,7 @@ import {
   isOnItsWay,
   isReverting,
   isTold,
+  mayChange,
   plainIn,
   type Pending,
   type PendingCell,
@@ -113,6 +114,8 @@ export interface WritesSeen {
   readonly undoIn: (view: string) => UndoSeen
   /** Something in the cell is being undone, or done again: what it shows may not stand there any more. */
   readonly isUndoing: (record: string, spot: CellSpot) => boolean
+  /** An undoing in the record has no answer yet: any of its cells may change with it. */
+  readonly mayChange: (record: string) => boolean
 }
 
 function isAsBefore(
@@ -324,5 +327,6 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     meanwhile: isOther ? new Map() : meanwhile,
     undoIn: (view) => undoSeen(shown, view),
     isUndoing: (record, spot) => isReverting(shown.queue, record, spotKey(spot)),
+    mayChange: (record) => mayChange(shown.queue, record),
   }
 }

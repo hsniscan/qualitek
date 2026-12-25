@@ -223,3 +223,79 @@ test('a new row that is not saved is not touched, and its opening is not taken b
   await page.keyboard.press('Control+z')
   await expect(said(page)).toContainText('Geri alındı. W02, Diameter: 24 in')
 })
+
+// Decision 0030: the diameter says what the rates are, by a rule of the project.
+test('the rates that a rule has written go back with the diameter, and only that is named', async ({
+  visitor,
+  installation,
+}) => {
+  const [owner, engineer] = [await visitor(WIDE), await visitor(WIDE)]
+  const someone = person('Can Deneme')
+  await register(owner, person('Ada Örnek'))
+  await register(engineer, someone)
+  const project = await openProject(owner, { account: 'Örnek Montaj', project: 'Deneme Sahası' })
+  const { projectId } = project
+  const partyId = await addParty(owner, project, 'Ana Yüklenici', 'main_contractor')
+  const choice = { partyId, roleKeys: ['qc_engineer'] }
+  await accept(engineer, await invite(owner, project, someone.email, choice))
+  const companies = [{ id: partyId, welder: 'K-014' }]
+  await installation.addRecords(weldLog({ projectId, companies, welds: 10 }))
+  const { page } = engineer
+  const VT = 'VT oranı'
+
+  await page.goto(`/projects/${projectId}/m/ndt/ndt_rules_grid`)
+  await button(page.locator('.grid-message'), 'Kural ekle').click()
+  const sheet = page.getByRole('dialog', { name: 'Kural ekle', exact: true })
+  await sheet.locator('label', { hasText: 'BW' }).first().click()
+  await sheet.getByRole('textbox', { name: 'Diameter En az', exact: true }).fill('20')
+  await sheet.getByRole('textbox', { name: /^VT/ }).fill('50')
+  await button(sheet, 'Kaydet').click()
+  await expect(sheet).toBeHidden()
+
+  await page.goto(`/projects/${projectId}/m/weld_log`)
+  await says(page, 0, 'Weld type', 'Butt weld (BW)')
+  await says(page, 0, VT, '')
+  const diameter = await (await cell(page, 0, 'Diameter')).innerText()
+  await typeAt(page, 0, 'Diameter', '24')
+  await page.keyboard.press('Enter')
+  await saved(page)
+  await says(page, 0, VT, '%50')
+
+  await test.step('one press for both', async () => {
+    await (await cell(page, 1, 'Diameter')).click()
+    await page.keyboard.press('Control+z')
+    await expect(said(page)).toHaveText(`Geri alındı. W01, Diameter: 24 in → ${diameter}`)
+    await says(page, 0, 'Diameter', diameter)
+    await says(page, 0, VT, '')
+    await expect(page.locator('.write-problems')).toHaveCount(0)
+    await (await cell(page, 1, 'Diameter')).click()
+    await page.keyboard.press('Control+y')
+    await expect(said(page)).toHaveText(`Yinelendi. W01, Diameter: ${diameter} → 24 in`)
+    await says(page, 0, VT, '%50')
+  })
+
+  await test.step('a rate that is typed while the undoing is on its way is theirs, unasked', async () => {
+    let letGo = (): void => undefined
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+    await page.route('**/revert', async (route) => {
+      await held
+      await route.continue()
+    })
+    await (await cell(page, 0, VT)).click()
+    await page.keyboard.press('Control+z')
+    await page.keyboard.type('50')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    const isWritten = page.waitForResponse('**/records/weld/*/update')
+    letGo()
+    expect((await isWritten).status()).toBe(200)
+    await expect(said(page)).toHaveText(`Geri alındı. W01, Diameter: 24 in → ${diameter}`)
+    await says(page, 0, 'Diameter', diameter)
+    await page.unroute('**/revert')
+    await page.reload()
+    await says(page, 0, 'Diameter', diameter)
+    await says(page, 0, VT, '%50')
+  })
+})

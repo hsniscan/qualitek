@@ -237,6 +237,16 @@ export const isReverting = (queue: Queue, record: string, key: string): boolean 
       one.revert?.brings.some((cell) => isAt(cell, key)) === true,
   )
 
+/**
+ * An undoing of the record is on its way, or nobody knows what came of it; of those behind `after`. The server may
+ * change any of its cells with it, as one that a rule has written (decision 0030, section 6), and says so only in its
+ * answer: until then nobody knows what stands there.
+ */
+export const mayChange = (queue: Queue, record: string, after?: Pending): boolean =>
+  (after === undefined ? queue : queue.slice(queue.indexOf(after) + 1)).some(
+    (one) => one.record === record && one.revert !== undefined,
+  )
+
 type Base = Pick<Pending, 'version' | 'near'> & Pick<PendingCell, 'bases'>
 
 /** Where in the table somebody types. */
@@ -460,7 +470,7 @@ function placed(
     // Nothing was changed. When nobody knows what stands there it is sent all the same.
     // Of a default nothing was said: a rule may have put something else there, and this is typed.
     const isPreset = last?.cells.some((one) => isAt(one, key) && one.isPreset === true) === true
-    const isUnknown = comingTo(rest, record, key, last).length > 0
+    const isUnknown = mayChange(rest, record, last)
     const stands =
       isPreset || isUnknown || (last !== undefined && !isLive(last))
         ? []
