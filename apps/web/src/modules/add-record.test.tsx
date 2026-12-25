@@ -70,9 +70,10 @@ function server(before: readonly object[] = []): {
       [CREATE]: (body) => {
         const { id, values } = body as { readonly id: string; readonly values: object }
         const no = `T-${String(rows.length + 1)}`
+        const can = { delete: false, assign: false, writable: [] }
         const record = { id, version: 1, key: no, closed: [] }
         rows.push({ ...record, values: { ...values, tariff_no: no } })
-        return ok({ operationId: 'x', record: { ...record, values }, warnings: [] }, 201)(body)
+        return ok({ operationId: 'x', record: { ...record, can, values }, warnings: [] }, 201)(body)
       },
     },
   }
@@ -253,6 +254,11 @@ describe('a record that is added', () => {
       await flush()
       const said = status === null ? 'dialog[open]' : '.undo-failed'
       expect(document.querySelector(said)?.textContent).toContain(says)
+      // As the answer to the saving has told: they may not bring back what they delete.
+      if (status === null)
+        expect(document.querySelector(said)?.textContent).toContain(
+          'Silineni kendiniz geri getiremezsiniz.',
+        )
     },
   )
 

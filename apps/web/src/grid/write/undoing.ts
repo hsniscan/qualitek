@@ -73,7 +73,12 @@ function inLine(state: WriteState, press: Press, now: number, operation: string 
   }
   // Asked before, and nobody knows what came of it: this one says it again.
   const rest = state.queue.filter(({ id, revert }) => revert === undefined || id !== step.request)
-  return [...rest, entry]
+  // The press of a cell in a row that was not saved yet comes late. Behind one that was pressed after it, it would wait
+  // for that one, and that one for it: the deletion of the row goes alone.
+  const { presses } = state.steps
+  const later = presses.slice(presses.findIndex(({ id }) => id === press.id) + 1)
+  const at = rest.findIndex(({ revert }) => later.some(({ id }) => id === revert?.press))
+  return at === -1 ? [...rest, entry] : [...rest.slice(0, at), entry, ...rest.slice(at)]
 }
 
 /** Somebody has pressed. It is bound to its step now, as if all that were pressed before had been done. */

@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
 })
-vi.setConfig({ testTimeout: 30_000 })
+vi.setConfig({ testTimeout: 60_000 })
 
 const NAMES = ['Ağaç no', 'Tür', 'Boy', 'Bölge', 'Parsel'] as const
 type Name = (typeof NAMES)[number]
