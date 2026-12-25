@@ -4,7 +4,7 @@ import type { JsonObject } from '@qualitek/definition'
 import { validateDefinition } from '@qualitek/definition'
 import { compileRecords } from '../../src/index.ts'
 import type { CompiledRecords } from '../../src/index.ts'
-import { filledPair, givenBy, inKeyOrder, ownerOf } from '../../src/records/model/fills.ts'
+import { filledPair, giver, inKeyOrder, ownerOf } from '../../src/records/model/fills.ts'
 import type { Fill, FillPair, Owner, RuleRow } from '../../src/records/model/fills.ts'
 import { change } from '../support.ts'
 import { FILLED_DEFINITION, RULE, SEAM, withRule } from './filled-types.ts'
@@ -27,7 +27,10 @@ const nameOf = ({ parts: [{ place }] }: FillPair): string =>
 
 /** 'flat 10 N-1', of the pairs a rule gives something. */
 const gives = (data: JsonObject, ...rows: readonly RuleRow[]): readonly string[] =>
-  givenBy(fill, data, inKeyOrder(rows)).flatMap((given, i) => {
+  giver(
+    fill,
+    inKeyOrder(rows),
+  )(data).flatMap((given, i) => {
     const pair = fill.pairs[i]
     if (pair === undefined || given === 'none') return []
     return [`${nameOf(pair)} ${given === 'misfit' ? given : given.row.map(String).join(' ')}`]
@@ -139,7 +142,7 @@ describe('whose value it is (§2)', () => {
       ...{ at: ['record_types', 'seam', 'fields', 'flat', 'max'], set: 40 },
     })
     const own = fillIn(compileRecords(tight))
-    const given = givenBy(own, {}, [row(1, { flat: 50, rates: { w1: { percent: 50 } } })])
+    const given = giver(own, [row(1, { flat: 50, rates: { w1: { percent: 50 } } })])({})
     expect(given).toEqual([{ row: [50, 'N-1'] }, 'none', 'none', 'misfit'])
   })
 })

@@ -41,6 +41,7 @@ const ENGINE_WORDS: Reasons = {
 const ACCOUNT = 'the state of an account, a membership or an invitation'
 const PLATFORM = 'a name of HTTP, JavaScript or a library'
 const API_WORDS: Reasons = {
+  apply: 'the end of an address: putting the rules to the records that stand',
   accept: 'the route that accepts an invitation',
   accepted: ACCOUNT,
   action: 'what was done to a membership',

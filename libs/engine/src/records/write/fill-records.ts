@@ -9,31 +9,17 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import type { ScopedDb } from '@qualitek/db/query'
-import { writerOfDefault } from '../model/fill-history.ts'
-import {
-  filledPair,
-  givenBy,
-  ownerOf,
-  pairValues,
-  samePair,
-  valueAt,
-  withValues,
-} from '../model/fills.ts'
-import type { Fill, FillPair, Given, Owner, PairValues, ValuePlace } from '../model/fills.ts'
+import { ownerOf, pairValues, samePair, valueAt, withValues } from '../model/fills.ts'
+import type { Fill, FillPair, Owner, PairValues, ValuePlace } from '../model/fills.ts'
 import type { SettledWrite } from '../model/settle.ts'
 import { sameValue } from '../model/values.ts'
-import { readPasts, readRuleRows } from './fill-facts.ts'
-import type { PlaceOf } from './fill-facts.ts'
+import { readRuleRows } from './fill-facts.ts'
+import { giving, misfitsOf, outcomesOf } from './fill-turns.ts'
+import type { Looked, Misfit, Turn, Work } from './fill-turns.ts'
 import type { Keyed } from './rekey.ts'
 import { changesNothing } from './settled-row.ts'
 import type { NewRecord, UpdatedRow } from './settled-row.ts'
 import type { RecordWriter } from './writer.ts'
-
-/** Values of a rule that the fields of the record do not take: names of the definition, for the log. */
-export interface Misfit {
-  readonly rule: string
-  readonly path: string
-}
 
 export interface Filled {
   readonly keyed: Keyed
@@ -42,29 +28,15 @@ export interface Filled {
 
 type Row = NewRecord | UpdatedRow
 
-/** A record with rules, before and after what the person writes. */
-interface Asked {
-  readonly row: Row
+/** A record with rules, before the write and, in `data`, after it. */
+interface Asked<R extends Row = Row> extends Looked {
+  readonly row: R
   readonly before: JsonObject
-  readonly after: JsonObject
 }
 
-/** A pair the rules may write. */
-interface Turn {
-  readonly at: Asked
-  readonly pair: FillPair
-  readonly now: PairValues
-  /** Null: the history has to be asked. */
-  readonly owner: Owner | null
-}
-
-/** One rule on one record. */
-interface Work {
-  readonly at: Asked
-  readonly fill: Fill
+interface Written extends Work<Asked> {
   /** Pairs whose value the person says in this request. */
   readonly said: readonly FillPair[]
-  readonly turns: readonly Turn[]
 }
 
 const isPlaceOf =
@@ -84,14 +56,17 @@ const isFull = (entry: [string, JsonValue | null]): entry is [string, JsonValue]
 
 const askedOf = (row: Row): Asked =>
   isNew(row)
-    ? { row, before: {}, after: Object.fromEntries(Object.entries(row.write.data).filter(isFull)) }
-    : { row, before: row.now.data, after: row.after }
+    ? {
+        ...{ id: row.id, row, before: {} },
+        data: Object.fromEntries(Object.entries(row.write.data).filter(isFull)),
+      }
+    : { id: row.id, row, before: row.now.data, data: row.after }
 
 /** A rule may run on a change of any field, though it looks up by no link and no table. */
-function isTouched({ row, before, after }: Asked, place: ValuePlace): boolean {
+function isTouched({ row, before, data }: Asked, place: ValuePlace): boolean {
   const type = row.model.fields.get(place.field)?.type
   if (type !== 'link' && type !== 'table')
-    return !same(valueAt(before, place), valueAt(after, place))
+    return !same(valueAt(before, place), valueAt(data, place))
   if (isNew(row)) return false
   const { links, rows } = row
   const touched = [
@@ -109,9 +84,9 @@ function runsOn({ onCreate, onUpdate }: Fill, asked: Asked): boolean {
 }
 
 /** Whether the value is what the person says in this very request, also that there is none. */
-function isSaid({ row, before, after }: Asked, { parts: [{ place }] }: FillPair): boolean {
+function isSaid({ row, before, data }: Asked, { parts: [{ place }] }: FillPair): boolean {
   if (isNew(row)) return row.write.said.some(isPlaceOf(place))
-  return !same(valueAt(before, place), valueAt(after, place))
+  return !same(valueAt(before, place), valueAt(data, place))
 }
 
 const NOBODYS = (values: PairValues): PairValues =>
@@ -125,69 +100,30 @@ function ownerNow({ row }: Asked, pair: FillPair, now: PairValues): Owner | null
   )
 }
 
-const placeOf = ({ at, pair }: Turn): PlaceOf => ({
-  ...{ record: at.row.id, place: pair.parts[0].place },
-})
-
-function workOf(at: Asked, fill: Fill): Work {
+function workOf(at: Asked, fill: Fill): Written {
   const runs = runsOn(fill, at)
   const said = fill.pairs.filter((pair) => isSaid(at, pair))
-  const turns = fill.pairs.flatMap((pair): readonly Turn[] => {
+  const turns = fill.pairs.flatMap((pair): readonly Turn<Asked>[] => {
     if (!runs || !pair.active || said.includes(pair)) return []
-    const now = pairValues(pair, at.after)
+    const now = pairValues(pair, at.data)
     const owner = ownerNow(at, pair, now)
     return owner === 'person' ? [] : [{ at, pair, now, owner }]
   })
   return { at, fill, said, turns }
 }
 
-type Change = readonly [Asked, FillPair, PairValues]
-
-/** What the rules make of these pairs. The history is read only of those it makes a difference for. */
-async function byRules(
-  tx: ScopedDb,
-  writer: RecordWriter,
-  works: readonly Work[],
-): Promise<{ readonly changes: readonly Change[]; readonly misfits: readonly Misfit[] }> {
-  const rows = await readRuleRows(
-    tx,
-    writer,
-    works.map(({ fill }) => fill.table),
-  )
-  const all = works.flatMap(({ at, fill, turns }) => {
-    const gives = givenBy(fill, at.after, rows.get(fill.table) ?? [])
-    return turns.map((turn) => ({
-      ...{ turn, rule: fill.rule, given: gives[fill.pairs.indexOf(turn.pair)] ?? 'none' },
-    }))
-  })
-  // where no rule gives anything, whose default it is makes no difference
-  const unsure = all.filter(({ turn, given }) => turn.owner === null && typeof given === 'object')
-  const pastOf = await readPasts(
-    tx,
-    writer,
-    unsure.map(({ turn }) => placeOf(turn)),
-  )
-  const ownerFor = (turn: Turn, given: Given): Owner => {
-    const [value = null] = turn.now
-    if (turn.owner !== null) return turn.owner
-    return typeof given !== 'object' || value === null
-      ? 'default'
-      : writerOfDefault(pastOf(placeOf(turn)), value)
-  }
-  return {
-    changes: all.map(({ turn, given }) => {
-      const { at, pair, now } = turn
-      return [at, pair, filledPair(pair, now, ownerFor(turn, given), given)] as const
-    }),
-    misfits: all.flatMap(({ turn, rule, given }) =>
-      given === 'misfit' ? [{ rule, path: turn.pair.parts[0].field.path }] : [],
-    ),
-  }
+/** A pair as it will be. */
+export interface PairChange {
+  readonly pair: FillPair
+  readonly next: PairValues
 }
 
 /** The record with these pairs written into it, by the engine. */
-function rewritten({ row, before, after }: Asked, changes: readonly Change[]): Row {
-  const values = changes.flatMap(([, { parts }, next]) =>
+export function rewritten<R extends Row>(
+  { row, before, data: after }: Pick<Asked<R>, 'row' | 'before' | 'data'>,
+  changes: readonly PairChange[],
+): R {
+  const values = changes.flatMap(({ pair: { parts }, next }) =>
     parts.flatMap(({ place, field }, i) => {
       const value = next[i] ?? null
       return same(valueAt(after, place), value) ? [] : [{ place, field, value }]
@@ -217,21 +153,24 @@ export async function withFills(tx: ScopedDb, writer: RecordWriter, keyed: Keyed
   const works = asked.flatMap((at) =>
     (fills.get(at.row.model.id) ?? []).map((fill) => workOf(at, fill)),
   )
-  const { changes, misfits } = await byRules(
+  const asking = works.filter(({ turns }) => turns.length > 0)
+  const rows = await readRuleRows(
     tx,
     writer,
-    works.filter(({ turns }) => turns.length > 0),
+    asking.map(({ fill }) => fill.table),
   )
+  const outcomes = await outcomesOf(tx, writer, asking, giving(rows))
+  const misfits = misfitsOf(outcomes)
   // whoever writes the value writes it instead of the rule: its number goes
   const typed = works.flatMap(({ at, said }) =>
-    said.map((pair): Change => [at, pair, NOBODYS(pairValues(pair, at.after))]),
+    said.map((pair) => ({ at, pair, next: NOBODYS(pairValues(pair, at.data)) })),
   )
-  const all = [...typed, ...changes].filter(
-    ([at, pair, next]) => !samePair(pairValues(pair, at.after), next),
+  const all = [...typed, ...outcomes].filter(
+    ({ at, pair, next }) => !samePair(pairValues(pair, at.data), next),
   )
   if (all.length === 0) return { keyed, misfits }
-  const byRecord = Map.groupBy(all, ([at]) => at)
-  const next = new Map([...byRecord].map(([at, own]) => [at.row.id, rewritten(at, own)]))
+  const byRecord = Map.groupBy(all, ({ at }) => at)
+  const next = new Map([...byRecord].map(([at, own]) => [at.id, rewritten(at, own)]))
   const nextOf = <T extends { readonly id: string }>(row: T): T =>
     (next.get(row.id) as T | undefined) ?? row
   return {

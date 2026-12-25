@@ -1,6 +1,14 @@
 // What the engine says of a write, as the HTTP answer (decision 0019 §1, "Hata kodları"): one table for
 // every route that writes records. A code that is missing here does not compile.
-import type { LinkedBy, ReadRecord, RowCode, RowRefused, Undid, Wrote } from '@qualitek/engine'
+import type {
+  AppliedFills,
+  LinkedBy,
+  ReadRecord,
+  RowCode,
+  RowRefused,
+  Undid,
+  Wrote,
+} from '@qualitek/engine'
 import type { ProjectErrorReply } from '../projects/project-reply.ts'
 
 const STATUS: Readonly<Record<RowCode, 400 | 403 | 404 | 409>> = {
@@ -83,4 +91,18 @@ const NOT_UNDONE: Readonly<Record<NotUndone, ProjectErrorReply['status']>> = {
 }
 export const notUndone = (outcome: NotUndone): ProjectErrorReply => ({
   ...{ ok: false, status: NOT_UNDONE[outcome], code: outcome },
+})
+
+type NotApplied = Exclude<AppliedFills['outcome'], 'applied' | 'replayed'>
+/** Putting the rules to the records that stand: nothing was written. */
+const NOT_APPLIED: Readonly<Record<NotApplied, ProjectErrorReply['status']>> = {
+  person_changed: 409,
+  request_taken: 409,
+  // whether there is something to put to them or not
+  forbidden: 403,
+  rules_changed: 409,
+  too_many_records: 409,
+}
+export const notApplied = (outcome: NotApplied): ProjectErrorReply => ({
+  ...{ ok: false, status: NOT_APPLIED[outcome], code: outcome },
 })

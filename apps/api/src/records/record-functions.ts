@@ -2,6 +2,7 @@
 // to the transaction, the person and the definition of one request. Each asks for the grant the gate
 // has found, and none hands the transaction on.
 import {
+  countFills,
   countRecords,
   fieldOptions,
   listRecords,
@@ -10,6 +11,7 @@ import {
   resolveTexts,
   searchRecords,
   type FieldOptions,
+  type FillsCount,
   type FoundRecords,
   tellOperations,
   type HistoryPage,
@@ -63,6 +65,8 @@ export interface RecordFunctions {
   ) => Promise<RecordHistory | 'unknown_page' | null>
   /** Those the person is told of; on people only with the level the gate has found. */
   readonly operations: (page: OperationPage) => Promise<readonly ToldOperation[]>
+  /** How many records that stand the rules of a table would change; null: not for this person. */
+  readonly countFills: (table: string) => Promise<FillsCount | null>
   /** Of the rights the answer was given with; the definition of a table has the same (decision 0021 §3). */
   readonly stamp: () => Promise<string>
 }
@@ -82,6 +86,13 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     search: (grants, request) => searchRecords(tx, reader, grants, request),
     history: (grant, id, page) => readHistory(tx, reader, grant, id, page),
     operations: (page) => tellOperations(tx, reader, access.people, page),
+    countFills: (table) => {
+      const { accountId, projectId, definitionVersionId } = scope
+      // the rights were worked out from a definition, so there is one
+      if (definitionVersionId === null) throw new Error('records: no definition')
+      const at = { accountId, projectId }
+      return countFills(tx, { access, models, at, definitionVersionId }, table)
+    },
     stamp: () => readStamp(tx, scope),
   }
 }

@@ -185,6 +185,104 @@ describe('the number of the rule', () => {
   })
 })
 
+describe('the welds that stand when a rule changes', () => {
+  interface Counted {
+    readonly types: readonly {
+      readonly type: string
+      readonly changes: number
+      readonly kept: number
+    }[]
+    readonly seen: string
+  }
+  const counted = async (): Promise<Counted> => {
+    const [status, { data }] = await ask(quality, 'fills/ndt_rule')
+    expect(status).toBe(200)
+    return data as Counted
+  }
+  const applied = (who: Person, seen: string, more: object = {}): Promise<Answer> =>
+    ask(who, 'fills/ndt_rule/apply', { seen, ...more })
+  const codeOf = ([status, { error }]: Answer): readonly unknown[] => [
+    ...[status, (error as { code?: string } | undefined)?.code],
+  ]
+  const refused = [403, 'forbidden']
+
+  it('are counted for whoever keeps the rules, and changed and undone as one', async () => {
+    const id = await weld({ weld_type: 'bw', size_inch: 4 })
+    const typed = await weld({ weld_type: 'bw', size_inch: 4 })
+    expect((await change(quality, typed, 1, { vt_rate: 70 }))[0]).toBe(200)
+    // the welds of the tests before are as the rules say
+    expect((await counted()).types).toMatchObject([{ type: 'weld', changes: 0 }])
+    await there(quality, 'ndt_rule', {
+      weld_types: ['bw'],
+      size_min: 2,
+      vt_rate: 80,
+      rates: { rt: { percent: 20 } },
+    })
+    const { types, seen } = await counted()
+    const { changes, kept } = types[0] ?? { changes: 0, kept: 0 }
+    expect([types.length, changes >= 2, kept >= 1]).toEqual([1, true, true])
+    expect(await rates(id)).toEqual(['10 NDT-001', '50 NDT-001'])
+
+    const requestId = randomUUID()
+    const [status, { data }] = await applied(quality, seen, { requestId })
+    const { operationId } = data as { operationId: string }
+    expect([status, data]).toEqual([
+      ...[200, { operationId, types: [{ type: 'weld', changed: changes }] }],
+    ])
+    expect(await rates(id)).toEqual(['20 NDT-002', '80 NDT-002'])
+    expect(await rates(typed)).toEqual(['20 NDT-002', '70 -'])
+    expect((await counted()).types).toEqual([{ type: 'weld', changes: 0, kept }])
+    const [, again] = await applied(quality, seen, { requestId })
+    expect(again.data).toEqual({ ...(data as object), replayed: true })
+
+    // a subcontractor may change the weld, and still not undo it
+    const revert = `operations/${operationId}/revert`
+    expect(codeOf(await ask(sub, revert, {}))).toEqual(refused)
+    // whoever sees no rate is told of no such operation
+    expect(codeOf(await ask(blind, revert, {}))).toEqual([404, 'not_found'])
+    expect(await rates(id)).toEqual(['20 NDT-002', '80 NDT-002'])
+    const [undone, { data: back }] = await ask(builder, revert, {})
+    expect([undone, back]).toMatchObject([200, { reverted: changes, skipped: [] }])
+    expect(await rates(id)).toEqual(['10 NDT-001', '50 NDT-001'])
+    expect((await counted()).types).toEqual([{ type: 'weld', changes, kept }])
+  })
+
+  it('are no business of anybody else: one answer, whatever there is and whoever asks', async () => {
+    const { seen } = await counted()
+    for (const who of [sub, blind]) {
+      expect(codeOf(await ask(who, 'fills/ndt_rule'))).toEqual(refused)
+      const said = JSON.stringify(await applied(who, seen))
+      expect(said).toBe(JSON.stringify(await ask(who, 'fills/no_such_table')))
+      const [, { data }] = await ask(who, 'views/weld_log_grid')
+      expect(JSON.stringify(data)).not.toContain('"fills"')
+    }
+    expect(codeOf(await ask(quality, 'fills/weld'))).toEqual(refused)
+    const [, { data }] = await ask(quality, 'views/ndt_rules_grid')
+    expect(data).toMatchObject({ fills: true })
+  })
+
+  it('are not written by rules nobody has seen, on behalf of another person or without saying so', async () => {
+    const { seen, types } = await counted()
+    await there(quality, 'ndt_rule', { weld_types: ['sw'], size_min: 2, vt_rate: 30 })
+    const now = await counted()
+    expect(now.seen).not.toBe(seen)
+    const [status, { error }] = await applied(quality, seen)
+    expect([status, error]).toMatchObject([
+      409,
+      { code: 'rules_changed', details: { ...now, types } },
+    ])
+    expect(codeOf(await applied(quality, now.seen, { person: builder.user.id }))).toEqual([
+      ...[409, 'person_changed'],
+    ])
+    expect(codeOf(await applied(quality, 'nothing'))).toEqual([400, 'validation_failed'])
+    expect(codeOf(await ask(quality, 'fills/ndt_rule/apply', {}))).toEqual([
+      400,
+      'validation_failed',
+    ])
+    expect(codeOf(await ask(quality, 'fills/NDT-RULE'))).toEqual([400, 'validation_failed'])
+  })
+})
+
 describe('the page of the rules', () => {
   it('says that they are put to what is written and not yet to what stands', async () => {
     const [status, { data }] = await ask(quality, 'views/ndt_rules_grid')
@@ -215,7 +313,7 @@ describe('the page of the rules', () => {
       cookie: builder.user.cookie,
     })
     await limit(100)
-    expect([res.status, await rates(id)]).toEqual([200, ['- -', '50 NDT-001']])
+    expect([res.status, await rates(id)]).toEqual([200, ['- -', '80 NDT-002']])
     expect(logged()).toContain('values of rules')
     expect(logged()).toMatch(/"rules":\["[a-z_]+: ndt\.group_rate"\]/u)
   })
@@ -226,9 +324,14 @@ describe('the page of the rules', () => {
     ])
     const [status, { data }] = await ask(quality, 'views/ndt_rules_grid')
     expect([status, (data as { waits: string }).waits]).toEqual([200, 'standing'])
+    // nothing is written there any more, so nothing can be put to the welds
+    expect('fills' in (data as object)).toBe(false)
+    expect((await ask(quality, 'fills/ndt_rule'))[0]).toBe(403)
+    const [code, { error }] = await ask(quality, 'fills/ndt_rule/apply', { seen: 'a'.repeat(64) })
+    expect([code, error]).toMatchObject([409, { code: 'project_archived' }])
   })
 
   it('leaves no value in the log', () => {
-    expect(logged()).not.toMatch(/only for us|by hand|"NDT-001"/u)
+    expect(logged()).not.toMatch(/only for us|by hand|"NDT-00/u)
   })
 })

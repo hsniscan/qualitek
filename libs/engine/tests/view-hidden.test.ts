@@ -200,6 +200,43 @@ describe('a record type that is closed', () => {
   })
 })
 
+describe('rules that can be put to the records that stand', () => {
+  const RULE = {
+    ...{ id: 'notes', module: 'site', label: named('notes'), on: ['create'], record_type: 'job' },
+    ...{ bulk: true, lookup: { table: 'spot', match: [] } },
+    do: [{ set: 'note', to: 'lookup.place', row: { note_rule: 'spot_no' } }],
+  }
+  const keeps = (more: object = {}): FixtureOp => ({
+    at: ['roles', 'reader'],
+    set: role({ records: { job: ['read', 'update'], spot: ['read', 'create'] }, ...more }),
+  })
+  const tableOf = (rule: object, keeper: FixtureOp): object =>
+    shown(
+      change(
+        BASE,
+        {
+          at: ['record_types', 'job', 'fields', 'note_rule'],
+          set: { type: 'text', label: named('note_rule'), editable_by: [] },
+        },
+        { at: ['rules'], set: [rule] },
+        keeper,
+      ),
+      ['reader'],
+      { view: 'rule_table' },
+    )
+
+  it.each([['note'], ['note_rule']])(
+    'are a table of rules that never are to whoever does not see %s, which is not named',
+    (field) => {
+      const closed = keeps({ hidden_fields: { job: [field] } })
+      expect(tableOf(RULE, keeps())).toMatchObject({ fills: true })
+      const answer = tableOf(RULE, closed)
+      expect(answer).toEqual(tableOf({ ...RULE, bulk: false }, closed))
+      expect(JSON.stringify(answer)).not.toMatch(/fills|note/u)
+    },
+  )
+})
+
 describe('a table the person does not have', () => {
   it.each<[string, string, readonly string[]]>([
     ['that does not exist', 'no_such_table', ['reader']],

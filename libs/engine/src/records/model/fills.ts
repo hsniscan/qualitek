@@ -47,6 +47,8 @@ export type Compared = { readonly of: FieldAt<ValueField> } & (
 export interface Fill {
   readonly rule: string
   readonly table: string
+  /** It may be put to the records that stand as well, when somebody asks for that (decision 0030 §5). */
+  readonly bulk: boolean
   readonly onCreate: boolean
   /** The fields a change of which makes it run; null: any change does. */
   readonly onUpdate: readonly ValuePlace[] | null
@@ -84,12 +86,17 @@ export const valueAt = (data: JsonObject, place: ValuePlace): JsonValue | null =
     : get(get(get(data, place.field), place.groupItem), place.part)) ?? null
 
 /** `data` with these values written; null: the place is emptied, and a group or an item with nothing in it goes. */
-export const withValues = (
+export function withValues(
   data: JsonObject,
   values: readonly (readonly [ValuePlace, JsonValue | null])[],
-): JsonObject =>
-  dataAfter(
-    data,
+): JsonObject {
+  // a record has a hundred fields and more, and each step makes a copy of what it is given
+  const touched = new Set(values.map(([{ field }]) => field))
+  const apart = Object.groupBy(Object.entries(data), ([name]) =>
+    touched.has(name) ? 'touched' : 'others',
+  )
+  const after = dataAfter(
+    Object.fromEntries(apart.touched ?? []),
     values.map(([place, value]) =>
       place.at === 'group'
         ? {
@@ -99,6 +106,8 @@ export const withValues = (
         : { group: null, item: null, parts: { written: { [place.field]: value }, filled: {} } },
     ),
   )
+  return { ...Object.fromEntries(apart.others ?? []), ...after }
+}
 
 export const pairValues = ({ parts }: FillPair, data: JsonObject): PairValues =>
   parts.map(({ place }) => valueAt(data, place))
@@ -116,24 +125,30 @@ function compare(a: JsonValue, b: JsonValue): number | null {
   return typeof a === 'string' && typeof b === 'string' ? (a < b ? -1 : a > b ? 1 : 0) : null
 }
 
-/** A criterion the row leaves empty fits every record; one it has fits no record without a value. */
-function meets(one: Compared, data: JsonObject, row: JsonObject): boolean {
-  const value = read(data, one.of)
+type Fits = (value: JsonValue | null) => boolean
+
+/** What a row asks of the value of one criterion; null: it leaves it empty, and that fits every record. */
+function askedBy(one: Compared, row: JsonObject): Fits | null {
   if ('same' in one) {
     const asked = read(row, one.same)
-    return isEmpty(asked) || sameValue(asked ?? undefined, value ?? undefined)
+    return isEmpty(asked) ? null : (value) => sameValue(asked ?? undefined, value ?? undefined)
   }
   if ('in' in one) {
     const listed = read(row, one.in)
-    return isEmpty(listed) || (value !== null && arr(listed ?? undefined).includes(value))
+    if (isEmpty(listed)) return null
+    const all = new Set(arr(listed ?? undefined))
+    return (value) => value !== null && all.has(value)
   }
-  const holds = (end: FieldAt | null, isWithin: (order: number) => boolean): boolean => {
-    const limit = end === null ? null : read(row, end)
-    if (isEmpty(limit) || limit === null) return true
-    const order = value === null ? null : compare(value, limit)
-    return order !== null && isWithin(order)
+  const end = (at: FieldAt | null, isWithin: (order: number) => boolean): Fits | null => {
+    const limit = at === null ? null : read(row, at)
+    if (isEmpty(limit) || limit === null) return null
+    return (value) => {
+      const order = value === null ? null : compare(value, limit)
+      return order !== null && isWithin(order)
+    }
   }
-  return holds(one.from, (order) => order >= 0) && holds(one.to, (order) => order <= 0)
+  const [from, to] = [end(one.from, (order) => order >= 0), end(one.to, (order) => order <= 0)]
+  return from === null || to === null ? (from ?? to) : (value) => from(value) && to(value)
 }
 
 // ------------------------------------------------------------------ which of them counts
@@ -160,7 +175,7 @@ const partsOf = (key: string): readonly string[] =>
   keyParts(key).map((part) => ('party' in part ? part.party : part.text))
 
 /** In the order of their keys, part after part; a row without a key comes last, and the id decides in the end. */
-export function inKeyOrder(rows: readonly RuleRow[]): readonly RuleRow[] {
+export function inKeyOrder<R extends RuleRow>(rows: readonly R[]): readonly R[] {
   const all = rows.map((row) => ({ row, parts: row.key === null ? null : partsOf(row.key) }))
   return all
     .toSorted((a, b) => {
@@ -178,40 +193,65 @@ export function inKeyOrder(rows: readonly RuleRow[]): readonly RuleRow[] {
 
 const ORDERED: readonly string[] = ['number', 'date', 'datetime']
 
-/** Among the rows that fit, given in the order of their keys, the one with the highest value; the first of those. */
-function winnerOf({ parts: [value] }: FillPair, fitting: readonly RuleRow[]): RuleRow | null {
-  const isOrdered = ORDERED.includes(value.field.type)
-  return fitting.reduce<RuleRow | null>((best, row) => {
-    const own = read(row.data, value.from)
-    if (own === null) return best
-    if (best === null) return row
-    const highest = read(best.data, value.from)
-    return isOrdered && highest !== null && (compare(own, highest) ?? 0) > 0 ? row : best
-  }, null)
-}
-
 /**
- * What the rules give each pair of a rule on a record with this `data`. `rows`: of its table, in the order of their
- * keys. A winner whose values the fields do not take, or that has no number, gives `misfit`.
+ * What the rules give each pair of a rule on a record. A winner whose values the fields do not take, or that has no
+ * number, gives `misfit`.
  */
 export type Given = { readonly row: PairValues } | 'none' | 'misfit'
 
-export function givenBy(
+/** What a row gives a pair when it wins. */
+interface Offer {
+  readonly value: JsonValue
+  readonly given: Given
+}
+
+/** Null: the row leaves the value empty, and is none of those that may win. */
+function offerOf({ parts }: FillPair, { data }: RuleRow): Offer | null {
+  const value = read(data, parts[0].from)
+  if (value === null) return null
+  const checked = parts.map(({ field, from }) => checkValue(field, read(data, from), undefined))
+  const values = checked.flatMap((one) => ('code' in one ? [] : [one.value]))
+  const isWhole = values.length === checked.length && values[0] !== null && values[1] !== null
+  return { value, given: isWhole ? { row: values } : 'misfit' }
+}
+
+/** Among the offers of the rows that fit, in the order of their keys, the highest; the first of those. */
+function winnerOf({ parts: [value] }: FillPair, offers: readonly (Offer | null)[]): Given {
+  const isOrdered = ORDERED.includes(value.field.type)
+  const best = offers.reduce<Offer | null>((highest, own) => {
+    if (own === null || highest === null) return highest ?? own
+    return isOrdered && (compare(own.value, highest.value) ?? 0) > 0 ? own : highest
+  }, null)
+  return best === null ? 'none' : best.given
+}
+
+/**
+ * What these rows give each pair of the rule on any record. `rows`: of its table, in the order of their keys. They are
+ * read once, however many records are asked for.
+ */
+export function giver(
   { criteria, pairs }: Fill,
-  data: JsonObject,
   rows: readonly RuleRow[],
-): readonly Given[] {
-  const fitting = rows.filter((row) => criteria.every((one) => meets(one, data, row.data)))
-  return pairs.map((pair): Given => {
-    const winner = winnerOf(pair, fitting)
-    if (winner === null) return 'none'
-    const checked = pair.parts.map(({ field, from }) =>
-      checkValue(field, read(winner.data, from), undefined),
+): (data: JsonObject) => readonly Given[] {
+  const asking = rows.map((row) => ({
+    asks: criteria.flatMap((one, i) => {
+      const fits = askedBy(one, row.data)
+      return fits === null ? [] : [{ i, fits }]
+    }),
+    offers: pairs.map((pair) => offerOf(pair, row)),
+  }))
+  return (data) => {
+    const values = criteria.map(({ of }) => read(data, of))
+    const fitting = asking.filter(({ asks }) =>
+      asks.every(({ i, fits }) => fits(values[i] ?? null)),
     )
-    const values = checked.flatMap((one) => ('code' in one ? [] : [one.value]))
-    const isWhole = values.length === checked.length && values[0] !== null && values[1] !== null
-    return isWhole ? { row: values } : 'misfit'
-  })
+    return pairs.map((pair, n) =>
+      winnerOf(
+        pair,
+        fitting.map(({ offers }) => offers[n] ?? null),
+      ),
+    )
+  }
 }
 
 // ------------------------------------------------------------------ whose value it is

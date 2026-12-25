@@ -141,9 +141,12 @@ export function readChange(columns: ChangeColumns): ChangePlace | null {
   return isId(part) ? readInPart(field, part, columns) : null
 }
 
-const same = (a: object, b: object | null): boolean =>
-  b !== null &&
-  JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort())
+/** Asked for every row of the history: a write of ten thousand records has nearly two hundred thousand. */
+function same(a: ChangePlace, b: ChangePlace | null): boolean {
+  if (b === null) return false
+  const [own, others] = [Object.entries(a), new Map<string, string>(Object.entries(b))]
+  return own.length === others.size && own.every(([name, value]) => others.get(name) === value)
+}
 
 /** Throws for a place that would not be read as it was meant: once written it could never be put right. */
 export function writeChange(place: ChangePlace): ChangeColumns {

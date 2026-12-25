@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import type { JsonObject } from '@qualitek/definition'
 import { compileRecords } from '../src/index.ts'
-import { givenBy, inKeyOrder } from '../src/records/model/fills.ts'
+import { giver, inKeyOrder } from '../src/records/model/fills.ts'
 import { change, readJson, readRealDefinition } from './support.ts'
 
 const definition = readRealDefinition()
@@ -81,7 +81,10 @@ describe('the NDT rates of a weld', () => {
   )
 
   it.each(WELDS)('%s', (_name, weld, expected) => {
-    const said = givenBy(fill, weld, rows).map((given, i) => {
+    const said = giver(
+      fill,
+      rows,
+    )(weld).map((given, i) => {
       const place = fill.pairs[i]?.parts[0].place
       const name = place?.at === 'group' ? place.groupItem : 'vt'
       return [name, typeof given === 'string' ? '-' : given.row.map(String).join(' ')] as const

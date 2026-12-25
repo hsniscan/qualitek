@@ -172,6 +172,8 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/records/:type/:id/restore': ({ weldId }) => `/records/weld/${weldId}/restore`,
   '/records/:type/:id/history': ({ weldId }) => `/records/weld/${weldId}/history`,
   '/operations/:operationId/revert': ({ operationId }) => `/operations/${operationId}/revert`,
+  '/fills/:table': () => '/fills/ndt_rule',
+  '/fills/:table/apply': () => '/fills/ndt_rule/apply',
 }
 
 function exampleOf(path: string, sample: Sample): string {
@@ -227,6 +229,7 @@ describe('every route inside a deleted project', () => {
       '/records/:type/:id/delete': { ...opening, version: 1 },
       '/records/:type/:id/restore': opening,
       '/operations/:operationId/revert': opening,
+      '/fills/:table/apply': { ...opening, seen: 'a'.repeat(64) },
     }
     expect(writing.toSorted()).toEqual(
       Object.keys({ ...PROJECT_BODIES, ...ASKING_BODIES, ...openingBodies }).toSorted(),

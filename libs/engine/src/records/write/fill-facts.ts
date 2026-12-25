@@ -3,7 +3,7 @@
  * value. Read in the transaction that writes, without a look at the rights of the person: what a rule gives does not
  * hang on who writes the record. Nothing of it goes into an answer; only filling in and undoing ask for it.
  */
-import type { JsonObject, JsonValue } from '@qualitek/definition'
+import type { JsonValue } from '@qualitek/definition'
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { both, inProject, isLive } from '../../access/sql-parts.ts'
@@ -13,20 +13,26 @@ import { NO_PAST } from '../model/fill-history.ts'
 import type { Past, PastChange } from '../model/fill-history.ts'
 import { inKeyOrder } from '../model/fills.ts'
 import type { RuleRow } from '../model/fills.ts'
+import type { CompiledRecords } from '../model/types.ts'
 import type { RecordWriter } from './writer.ts'
 
+/** A row as it stood when it was read. */
+export interface ReadRuleRow extends RuleRow {
+  readonly version: number
+}
+
 /** Table -> its rows that are not deleted, in the order of their keys. */
-export type RuleRows = ReadonlyMap<string, readonly RuleRow[]>
+export type RuleRows = ReadonlyMap<string, readonly ReadRuleRow[]>
 
 export async function readRuleRows(
   tx: ScopedDb,
-  { at, models }: RecordWriter,
+  { at, models }: Pick<RecordWriter, 'at'> & { readonly models: Pick<CompiledRecords, 'types'> },
   tables: Iterable<string>,
 ): Promise<RuleRows> {
   const types = [...new Set(tables)]
   if (types.length === 0) return new Map()
-  const { rows } = await sql<{ id: string; type: string; key: string; data: JsonObject }>`
-    select r.id, r.type, r.key, r.data from record r
+  const { rows } = await sql<Omit<ReadRuleRow, 'key'> & { readonly key: string }>`
+    select r.id, r.type, r.key, r.version, r.data from record r
      where r.type = any (${types}::text[]) and ${both(inProject('r', at), isLive('r'))}`.execute(tx)
   const hasKey = (type: string): boolean => (models.types.get(type)?.key.length ?? 0) > 0
   const all = rows.map((row) => ({ ...row, key: hasKey(row.type) ? row.key : null }))
@@ -53,7 +59,7 @@ const inOrder = <T extends { readonly seq: string }>(row: T): Omit<T, 'seq'> & {
 /** The history of these places, whole. Two statements, however many there are. */
 export async function readPasts(
   tx: ScopedDb,
-  { at }: RecordWriter,
+  { at }: Pick<RecordWriter, 'at'>,
   places: readonly PlaceOf[],
 ): Promise<(place: PlaceOf) => Past> {
   if (places.length === 0) return () => NO_PAST
@@ -104,5 +110,6 @@ export async function readLeft(
   const left = new Map<string, JsonValue | null>()
   for (const { record, name, old, seq } of rows)
     if (Number(seq) > (since.get(record) ?? Infinity) && !left.has(name)) left.set(name, old)
-  return (place) => left.get(placeName(place))
+  // as a rule nobody has written since, and it is asked for every place of ten thousand records
+  return left.size === 0 ? () => undefined : (place) => left.get(placeName(place))
 }

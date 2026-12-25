@@ -233,7 +233,7 @@ describe('what is read', () => {
     })
     const having = (text: string): number => seen.filter((one) => one.includes(text)).length
     return {
-      rules: having('select r.id, r.type, r.key, r.data from record r'),
+      rules: having('select r.id, r.type, r.key, r.version, r.data from record r'),
       history: having('concat_ws'),
     }
   }

@@ -4,6 +4,8 @@
  * asked when it is undone (records/undo/rights.ts); so a closed button is true, and an open one may still be refused.
  */
 import { sql } from '@qualitek/db/query'
+import type { CompiledRecords } from '../records/model/types.ts'
+import { shutToRules } from './fill-rights.ts'
 import { ASSIGNED, CREATED, DELETED } from './marks-of-change.ts'
 import { inProject } from './sql-parts.ts'
 import type { Condition, InProject } from './sql-parts.ts'
@@ -12,6 +14,8 @@ import type { Access } from './types.ts'
 export interface UndoAsker {
   readonly access: Access
   readonly userId: string
+  /** The record types as they are written; without them nothing says of a value that only a rule writes it. */
+  readonly models?: Pick<CompiledRecords, 'types' | 'fills'>
 }
 
 /** So many changes of an operation are looked at: one operation as a rule does one thing with many records. */
@@ -46,24 +50,35 @@ export function shutKeys(access: Access, own: boolean): readonly string[] {
 
 /**
  * Whether one of the first changes of the operation is of a kind the person can undo on no record. What the engine
- * wrote goes back with the rest and is not asked; nor are the values of a record the operation opened.
+ * wrote goes back with the rest and is not asked; nor are the values of a record the operation opened. But where rules
+ * alone have written into a record, whoever undoes it is asked whether they may put the rules to it (fill-rights.ts).
  */
 export function closedToUndo(
   operation: string,
-  { access, userId }: UndoAsker,
+  { access, userId, models }: UndoAsker,
   at: InProject,
 ): Condition {
   const o = sql.id(operation)
+  const ruled = models === undefined ? [] : shutToRules(access, models)
   const shut = (own: boolean): Condition =>
     sql<boolean>`(c.record_type || ' ' || c.path) = any(${[...shutKeys(access, own)]}::text[])`
   // the history of a record begins with its opening, so one row says it; by the operation all of its changes were read
   const opened = sql<boolean>`(
     select m.operation_id from record_change m
      where m.record_id = c.record_id and ${inProject('m', at)} order by m.seq limit 1) = ${o}.id`
+  const byPerson = sql<boolean>`not c.by_engine
+       and case when ${o}.actor_id = ${userId}::uuid then ${shut(true)} else ${shut(false)} end
+       and (c.path like '@%' or not ${opened})`
+  // only of what the rules were put to, and of its undoing: any other operation has a person in each of its records
+  const byRules = sql<boolean>`${o}.kind in ('rule_apply', 'revert') and c.by_engine
+       and (c.record_type || ' ' || c.path) = any(${[...ruled]}::text[])
+       and not exists (
+         select 1 from record_change typed
+          where typed.record_id = c.record_id and typed.operation_id = ${o}.id and ${inProject('typed', at)}
+            and not typed.by_engine)`
+  const closed = ruled.length === 0 ? byPerson : sql<boolean>`((${byPerson}) or (${byRules}))`
   return sql<boolean>`exists (
     select 1 from (select c.record_id, c.record_type, c.path, c.by_engine from record_change c
                     where c.operation_id = ${o}.id and ${inProject('c', at)} limit ${LOOKED_AT} offset 0) c
-     where not c.by_engine
-       and case when ${o}.actor_id = ${userId}::uuid then ${shut(true)} else ${shut(false)} end
-       and (c.path like '@%' or not ${opened}))`
+     where ${closed})`
 }

@@ -242,6 +242,35 @@ export function writtenByHand(
   return { held: after, told: [], changes: differences(before, after, (at) => !byPerson.has(at)) }
 }
 
+/** §5: the rules are put to a record that stands. `kept`: a rule says another value than the one a person has written. */
+export function appliedByHand(
+  held: Held,
+  {
+    norms,
+    rates,
+    rows,
+    reverts,
+  }: {
+    readonly norms: readonly Norm[]
+    readonly rates: readonly RateOf[]
+    readonly rows: readonly Row[]
+    readonly reverts: Reverts
+  },
+): Did & { readonly kept: boolean } {
+  const after: Record<string, string | number | null> = { ...held }
+  let kept = false
+  for (const rate of rates) {
+    const now = rateIn(held, rate)
+    const own = rows.filter(({ place }) => place === rate.value)
+    const owner = ownerByHand(now, rate.preset, own, reverts)
+    const given = givenByHand(norms, seamOf(held), rate.of)
+    if (owner === 'person' && given !== null && given[0] !== now[0]) kept = true
+    const next = filledByHand(now, owner, given, { active: true, preset: rate.preset })
+    ;[after[rate.value], after[rate.number]] = next
+  }
+  return { held: after, told: [], kept, changes: differences(held, after, () => true) }
+}
+
 /** §6. `rows`: the whole history of the record, those of the operation as well. */
 export function undoneByHand(
   held: Held,
