@@ -17,7 +17,7 @@ layOutGrids()
 
 const API = `/api/projects/${PROJECT_1}`
 const CREATE = `POST ${API}/records/part/create`
-const CREATION = { label: named('Parça'), carry: [], next: 'no', preset: [], missing: [] }
+const CREATION = { label: named('Parça'), carry: [], next: 'no', preset: [] }
 const column = (path: string, name: string, write: object): object => ({
   ...{ path, label: named(name), name: named(name), type: 'text' },
   write: { field: path, required: true, ...write },
@@ -83,14 +83,33 @@ describe('the button that adds a row', () => {
 
   it.each([
     ['nobody may add one', { create: undefined }],
-    [
-      'something is asked for that no column has',
-      { create: { ...CREATION, missing: [column('grade', 'Sınıf', {})] } },
-    ],
     ['there is a window for it', { form: TARIFF }],
   ])('is not there where %s', async (_name, more) => {
     await open(more)
     expect(buttons()).toHaveLength(0)
+  })
+})
+
+describe('a row that needs what the person has hidden', () => {
+  it('is not saved, and the way to the cell shows the column again', async () => {
+    const api = await open({ arrangement: { ...AS_DEFINED, hidden: ['kind'] } })
+    const heads = (): readonly string[] =>
+      [...getContainer().querySelectorAll('[role="columnheader"]')].map(
+        ({ textContent }) => textContent,
+      )
+    expect(heads()).toEqual(['No'])
+    // the number is the only cell there is
+    await add('W1')
+    expect(api.calledWith(CREATE)).toHaveLength(0)
+    const [problems] = getContainer().querySelectorAll<HTMLElement>('.write-problems')
+    expect(problems?.textContent).toContain('1 satır kaydedilmedi')
+    await click(problems ?? document.body)
+    expect(getContainer().querySelector('.problem-line')?.textContent).toContain('Cinsi')
+    const all = [...getContainer().querySelectorAll('button')]
+    await click(all.find((one) => one.textContent === cellsTr.go) ?? document.body)
+    await flush()
+    expect(heads()).toEqual(['No', 'Cinsi'])
+    expect(document.activeElement).toBe(box())
   })
 })
 

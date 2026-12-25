@@ -268,7 +268,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 - Spool'da aynısı; izometrisi satırdan dolu gelir. Sormadan açılan kayıt yoktur: "ISO-1013" yerine "ISO-1031" yazan kişi hayalet izometri açardı.
 - Numara, kişinin göremediği bir izometriye aitse açma isteği `key_taken` alır ve yalnız "Bu numara kullanılıyor" yazar.
 
-**Hangi tabloda "Yeni" vardır:** görünüm düzenlenebilirse (`edit: "inline"`), kişi o türü açabiliyorsa ve görünümün kalıcı süzgeci yoksa ("Fit-up muayenesi" listesinden kaynak açılmaz). Zorunlu bir alanı sütunlarda olmayan tabloda (bugün iki tane: NDT talebinin kaynakları, yeterliliğin sertifika tarihi) satırdan çıkarken küçük pencere eksik alanı sorar. NDT talebinde kaynakları seçmek İş 7'nin formuna kalır; düğme o güne dek orada çizilmez.
+**Hangi tabloda "Yeni" vardır:** görünüm düzenlenebilirse (`edit: "inline"`), kişi o türü açabiliyorsa ve görünümün kalıcı süzgeci yoksa ("Fit-up muayenesi" listesinden kaynak açılmaz). Zorunlu bir alanı sütunlarda olmayan tabloda (bugün yeterliliğin sertifika tarihi) o alan, kaydı açabilen kişinin tablosuna **sütun olarak eklenir** ("6-3d-2a'nın notları"; ilk hali satırdan çıkarken soran küçük bir pencereydi). NDT talebinde kaynakları seçmek İş 7'nin formuna kalır; düğme o güne dek orada çizilmez.
 
 **Telefonda** yeni kayıt, aynı alanların alt alta durduğu bir sayfadır; "Kaydet ve sıradaki" taşımayı aynı kuralla yapar. Tablonun altına satır eklemek 390 pikselde kullanılmaz (soru 1).
 
@@ -286,7 +286,7 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 
 | No | Ne | Nerede |
 | --- | --- | --- |
-| S1 | Yazılabilen sütunda `write`: `{ "field": "sides.heat_no", "item": "side_1", "required": false, "max": 500 }`. Sıralı bağda `"field": "welders", "slot": 0`. Sınırlar motorun derlenmiş alanından: `decimals`, `min`, `max`, `pattern`, `many`, `key` (numaranın parçası), `shares`, `happened` (yapılmış işin tarihi). Kişi hiçbir kayıtta yazamıyorsa `write` yoktur. Görünümde `create`: `{ "carry", "next", "suffixes", "preset", "byRule", "missing" }`, yalnız açabilene ve yalnız onun gördüğü alanlarla | 6-3a |
+| S1 | Yazılabilen sütunda `write`: `{ "field": "sides.heat_no", "item": "side_1", "required": false, "max": 500 }`. Sıralı bağda `"field": "welders", "slot": 0`. Sınırlar motorun derlenmiş alanından: `decimals`, `min`, `max`, `pattern`, `many`, `key` (numaranın parçası), `shares`, `happened` (yapılmış işin tarihi). Kişi hiçbir kayıtta yazamıyorsa `write` yoktur. Görünümde `create`: `{ "carry", "next", "suffixes", "preset", "byRule" }`, yalnız açabilene ve yalnız onun gördüğü alanlarla | 6-3a |
 | S2 | Listede ve yazma cevabında satır başına `can` | 5-4b (planlı) |
 | S3 | Yazma istekleri isteğe bağlı `columns` alır, kaydı **liste biçiminde** döndürür. Kişiye kapanmış sütun yazmayı reddettirmez, yalnız cevapta olmaz | **5-4a, 5-4b** |
 | S4 | `options`: `describe` alanları, listede de `with`; arama hedefin anahtarında (karar 0019), kaynakçıda ayrıca satırdaki firmanın numarasında (karar 0025) | 5-3b'ye ek |
@@ -384,7 +384,7 @@ Dört resim onaya sunulur: yazarken, hata olunca, yeni kaynak, telefon. Orada so
 | **6-3b-1 Okuyucu ve iletiler** | `read-cell.ts`, `refusal-text.ts`, motorun saf girişi. **Hemen başlayabilir;** kapsamı aşağıda | | Olağan; yanlış okuma bozma testiyle |
 | **6-3b-2 Kuyruk** | `pending.ts`, `write-store.ts`, `base`, çakışma, sekme deposu; sahte sunucuyla | 5-4a (gerçek cevap biçimi) | **Sıkı** (veri kaybı, yanlış kayda ve yanlış kişi adına yazma) |
 | **6-3c Hücre** | Düzenleyiciler, tuşlar, haller, hata listesi, kilitli görünüş, telefon bölmesi. **İlk görünen sonuç** | 6-3a, 6-3b-2, 6-1c-1 | Sıkı |
-| **6-3d Yeni kayıt** | İki parça. 6-3d-1: satır bölümü, taşıma, `key_taken`. 6-3d-2: olmayan izometriyi açma, telefon sayfası, zorunlu alanı sütunlarda olmayan tablolar | 6-3c | Sıkı |
+| **6-3d Yeni kayıt** | İki parça. 6-3d-1: satır bölümü, taşıma, `key_taken`. 6-3d-2: zorunlu alanı sütunlarda olmayan tablolar (2a), olmayan izometriyi açma, telefon sayfası | 6-3c | Sıkı |
 
 6-1c-2 (süzgeç) beklenmez; "süzgeçten gelen değer" o gelince çalışır. Sonraki: 6-4.
 
@@ -464,7 +464,8 @@ type ReadCell =
 - [x] İzometri değişince dokunulmamış bağlı değerler boşalır, dokunulmuşlar kalır. `W04R1`'den sonra numara önerilmez.
 - [x] Dolu numara satırı taslakta tutar; görünmeyen kaydın kimliği ve yeri söylenmez.
 - [ ] Olmayan izometri yetkiliye sorularak açılır ve satıra bağlanır; yetkisiz kişiye düğme çıkmaz. Kaynak silinince izometri kalır.
-- [ ] WPS'te sahip boş gelir, taşınmaz; ana yüklenici seçilince uyarı, çevrilirken onay çıkar. (Uydurma tabloda sınandı: sorulmadan satır açılmaz. WPS'in kendi tablosu ikinci yarıda denenir.)
+- [x] WPS'te sahip boş gelir, taşınmaz; ana yüklenici seçilince uyarı, çevrilirken onay çıkar. (WPS'in kendi tablosunda, gerçek tarayıcıda: 6-3d-2a.)
+- [x] Kaynak mühendisi Qualifications'ta satırdan sertifika açar; Certificate date boşken satır kaydolmaz. Açamayan rolün cevabı değişmez. NDT request'te düğme çıkmaz.
 - [x] Kaydedilen satır yenilemeye kadar yerinde kalır, yenilenince bir kez görünür.
 
 ### Bozma testleri
@@ -837,6 +838,20 @@ Kişi, bilgisayar ekranında yeni kaynakları tablonun altındaki satırlara yaz
 **Ölçümler:** weld log, 2.000 kaynak, gerçek sunucu, gerçek tuşlar: Enter'dan sonraki satırın yazmaya hazır olması ortanca 20 ms, %95'i 24 ms (dört kat yavaş işlemcide 133 ve 150; sınır 100 ve 200). Yeni kaynağın kaydı ortanca 44 ms, %95'i 54 ms (sınır 500). İlk açılışın JS'i 213,3 KB (ana dalda 211,4), ayrı gelen yazma parçası 35,7 KB (28,8), sıkıştırılmış; ikisi 25 Aralık 2026'nın düzeltmelerinden sonra yeniden ölçüldü.
 
 Testler: `drafts.test.ts`, `new-rows.test.tsx`, `new-rows-carried.test.tsx` ("Tek kural"), `new-rows-random.test.tsx` (rastgele: satır açılır, yazılır, izometri değişir, liste uzar, bağlantı gider, numara doludur, sayfa yenilenir; kaydolan, kişinin satırda son bir şey yaptığı anda ekranda durandır ve bir kezdir; hiçbir değer kendiliğinden gitmez ya da dönmez), `next-number.test.ts`, `new-section.test.ts`, `given-values.test.ts`, `steady-fill.test.ts`, `modules/table-adding.test.tsx`; tarayıcıda `e2e/tests/cell-new-rows.spec.ts`.
+
+## 6-3d-2a'nın notları (25 Aralık 2026)
+
+Yeni kaydın istediği ama tablonun göstermediği alan, **o tabloya satır ekleyebilen kişide** olağan bir sütundur. Bugün hazır paketlerde tek yer Qualifications tablosudur: Certificate date, proje yöneticisinde ve kaynak mühendisinde. Kod: `new-row.ts` (`needed`), `view-definition.ts` (`withNeeded`).
+
+- **Yeri** numaranın hemen sağıdır. Tabloda bölümü görünen bir grubun alanı o bölümün sonuna girer, başlık bölünmez. Numarası görünmeyen tabloda başa gelir.
+- **Olağan sütundur:** süzülür, sıralanır, yeri değiştirilir, gizlenir; var olan kayıtta da doldurulur. Kişi gizlerse satır yine kaydolmaz; "Hücreye git" sütunu geri getirir. Yeni satırın ekranında ayrı bir yol yoktur.
+- **Numaranın parçasıysa** numara bununla tamamlanır ve sütunlar bunu söyler (`key`).
+- **Kimde yoktur:** satır ekleyemeyende (yalnız okuyan ya da düzelten, firma hesabının sahibi, arşivlenmiş proje, kalıcı süzgeçli tablo, kayıt listesi isteyen tür). Onların cevabı değişmedi. Alan kişiye kapalıysa cevap, alanı hiç olmayan tanımınkiyle aynıdır.
+- Yetkisi alınan kişinin düzeninden sütunun adı kendiliğinden düşer (6-2'nin kuralı).
+- `create.missing` cevaptan kalktı, `ANSWER_FORM` 12 oldu. Paket sürümü değişmedi: kurulu projelerde de çalışır.
+- **Bilinen:** ekleme penceresi olan bir türde de sütun gelir (düğme çizilmez, pencere kalır); bugün hazır paketlerde böyle tablo yok.
+
+Testler: `view-write.test.ts` ("what a new record needs and the view does not list"), `view-hidden.test.ts`, `ready-roles-columns.test.ts`, `ready-roles-writes.test.ts`, `views.db.test.ts`, `arrangement.db.test.ts`, `modules/table-adding.test.tsx`; tarayıcıda `e2e/tests/new-row-needed.spec.ts` (WPS'in kendi tablosu da oradadır).
 
 ## Bu karar onaylanınca güncellenecekler
 

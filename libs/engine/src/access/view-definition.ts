@@ -55,11 +55,9 @@ export interface ViewColumn {
   readonly write?: CellWrite
 }
 
-/** `missing`: the fields no column asks for and a new record needs, like columns; nothing is filtered by them. */
 export interface ViewCreate extends TableCreate {
   /** What one of the records is called: the button that adds a row is named after it. */
   readonly label: Label
-  readonly missing: readonly ViewColumn[]
 }
 
 export interface ViewDefinition {
@@ -69,6 +67,7 @@ export interface ViewDefinition {
   readonly edit: string
   /** Its records have a number, which is what a search looks in; it is closed to nobody who has the table. */
   readonly search?: true
+  /** Those of the view; of whoever adds rows also what a new record needs and the view does not list. */
   readonly columns: readonly ViewColumn[]
   /** The fields `filters` and `sort` name that are no column; left out when there is none. */
   readonly others?: readonly ViewColumn[]
@@ -94,7 +93,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 11
+export const ANSWER_FORM = 12
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -164,18 +163,16 @@ interface How {
   readonly isNumbered: boolean
   /** Another column reads the same place. */
   readonly sharesPlace: boolean
-  /** The rows are filtered and sorted by it. */
-  readonly isAsked: boolean
 }
 
 function shownColumn(
   person: Person,
   column: TableColumn,
-  { isNumbered, sharesPlace, isAsked }: How,
+  { isNumbered, sharesPlace }: How,
 ): ViewColumn {
   const { path, top, type, unit, list, summary, emptyLabel, frozen, needs, inNumber } = column
   const later = firstMissing([needs], person.runs)
-  const mayAsk = isAsked && later === null
+  const mayAsk = later === null
   const asked = mayAsk && canAsk(person, path)
   const write = person.writer === null ? undefined : cellWrite(person.writer, column.steps)
   return {
@@ -198,17 +195,15 @@ function shownColumn(
   }
 }
 
-/** The name of a column follows from the others the person sees: one that is hidden must not be told by it. */
-function shownColumns(
-  person: Person,
-  all: readonly TableColumn[],
-  isAsked = true,
-): readonly ViewColumn[] {
-  const seen = all.filter((column) => isColumnShown(person, column))
+/**
+ * `seen`: only what the person sees. The name of a column follows from the others: one that is hidden must not be told
+ * by it.
+ */
+function shownColumns(person: Person, seen: readonly TableColumn[]): readonly ViewColumn[] {
   const isNumbered = hasWholeNumber(seen)
   return seen.map((column) => {
     const same = seen.filter(({ place }) => place !== null && place === column.place)
-    return shownColumn(person, column, { isNumbered, sharesPlace: same.length > 1, isAsked })
+    return shownColumn(person, column, { isNumbered, sharesPlace: same.length > 1 })
   })
 }
 
@@ -227,27 +222,42 @@ function waitsOf(
 const isOffered = (person: Person, { paths, needs }: SavedFilter): boolean =>
   firstMissing(needs, person.runs) === null && paths.every((path) => canFilter(person, path))
 
-/** In the order of the definition; what they are filtered and sorted by nobody asks. */
-function createOf(person: Person, table: CompiledTable): ViewCreate | null {
-  const { writer } = person
-  const found = writer && newRowOf(writer, table, (column) => isColumnShown(person, column))
-  if (found === null) return null
-  const missing = shownColumns(person, found.missing, false)
-  return { label: table.recordLabel, ...found.create, missing }
+/**
+ * Beside the number, where a row begins, stands what a new record needs and the view does not list; a field of a group
+ * the table shows stands at the end of it, so that no heading breaks in two.
+ */
+function withNeeded(
+  columns: readonly TableColumn[],
+  needed: readonly TableColumn[],
+): readonly TableColumn[] {
+  const lastOf = ({ top }: TableColumn): number =>
+    top === null ? -1 : columns.findLastIndex((one) => one.top?.id === top.id)
+  const number = columns.findLastIndex(({ inNumber }) => inNumber !== null)
+  const after = (at: number): readonly TableColumn[] =>
+    needed.filter((column) => {
+      const last = lastOf(column)
+      return (last === -1 ? number : last) === at
+    })
+  return [...after(-1), ...columns.flatMap((column, at) => [column, ...after(at)])]
 }
 
 function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
-  const columns = shownColumns(person, table.columns)
-  const others = shownColumns(person, table.others)
+  const isShown = (column: TableColumn): boolean => isColumnShown(person, column)
+  const newRow = person.writer && newRowOf(person.writer, table, isShown)
+  const needed = newRow?.needed ?? []
+  const columns = shownColumns(person, withNeeded(table.columns.filter(isShown), needed))
+  const isColumn = ({ path }: TableColumn): boolean => needed.some((one) => one.path === path)
+  const others = shownColumns(
+    person,
+    table.others.filter((column) => isShown(column) && !isColumn(column)),
+  )
   const known = new Map([...columns, ...others].map((column) => [column.path, column]))
   const sort = table.sort.filter(({ path }) => known.get(path)?.sort === true)
   const filters = table.filters.filter((path) => known.get(path)?.filter === true)
   const used = new Set([...filters, ...sort.map(({ path }) => path)])
   const kept = others.filter(({ path }) => used.has(path))
   // in the order of what the person sees: that of all columns would tell of a hidden one before them
-  const create = createOf(person, table)
-  const all = [...columns, ...kept, ...(create?.missing ?? [])]
-  const lists = new Set(all.flatMap(({ list }) => list ?? []))
+  const lists = new Set([...columns, ...kept].flatMap(({ list }) => list ?? []))
   const saved = table.saved.filter((one) => isOffered(person, one))
   const waits = waitsOf(person, table)
   const tellsTargets = waits === 'rules' || waits === 'standing'
@@ -269,7 +279,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     waits,
     ...(targets.length > 0 ? { appliesTo: targets.map(({ label }) => label) } : {}),
     ...(person.putsRules === true ? { fills: true } : {}),
-    ...(create === null ? {} : { create }),
+    ...(newRow === null ? {} : { create: { label: table.recordLabel, ...newRow.create } }),
   }
 }
 

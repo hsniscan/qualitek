@@ -56,6 +56,7 @@ const CELLS: Readonly<Record<string, Cell>> = {
   plan: plain('plan', { id: OTHER_ID }, OTHER_ID),
   piece: plain('piece', { id: OTHER_ID }, OTHER_ID),
   joint_no: plain('joint_no', 'A1', '1A', null),
+  grade: plain('grade', 'x', 'x'.repeat(501), null),
   zone: plain('zone', 'north', 'west'),
   ways: plain('ways', ['north', 'south'], 'north'),
   size: plain('size', 0.375, 0.1, 61, 0.1875),
@@ -160,7 +161,9 @@ function randomRole(next: Random, paths = PATHS): object {
 describe('what a table says of its cells', () => {
   it('has a joint of every kind of answer to compare with', () => {
     expect(Object.keys(CELLS).sort()).toEqual(
-      viewDefinition(effectiveAccess(compileAccess(ENTRY), person(['writer'])), 'joints')
+      viewDefinition(effectiveAccess(compileAccess(ENTRY), person(['writer'])), 'joints', {
+        models,
+      })
         ?.view.columns.map(({ path }) => path)
         .filter((path) => !['plan.zone', 'hands[1].nick'].includes(path))
         .sort(),

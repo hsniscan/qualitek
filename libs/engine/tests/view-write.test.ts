@@ -1,5 +1,7 @@
 // What a table says of typing into it (decision 0024 §6, §7 S1): what each cell takes, and how a row is added. Every
 // expectation is written by hand from the definition in entry-fixture.ts.
+import type { JsonObject } from '@qualitek/definition'
+import type { FixtureOp } from '@qualitek/definition/testing'
 import { describe, expect, it } from 'vitest'
 import type { CellWrite, ViewDefinition } from '../src/index.ts'
 import { ANSWER_FORM, compileRecords } from '../src/index.ts'
@@ -13,7 +15,7 @@ import {
   writerWith,
 } from './entry-fixture.ts'
 import { change, role, US } from './support.ts'
-import { named } from './view-fixture.ts'
+import { columnIn, named } from './view-fixture.ts'
 
 const writes = ({ columns }: ViewDefinition): Readonly<Record<string, CellWrite>> =>
   Object.fromEntries(
@@ -31,6 +33,8 @@ const CELLS: Readonly<Record<string, CellWrite>> = {
   plan: { field: 'plan', ...required, link: true, key: true },
   piece: { field: 'piece', ...free, link: true, within: ['plan'], key: true },
   joint_no: { field: 'joint_no', ...required, max: 500, pattern: '^[A-Z][0-9]+$', key: true },
+  // the view does not list it: whoever opens joints has it, since a new one needs it
+  grade: { field: 'grade', ...required, max: 500 },
   zone: { field: 'zone', ...free },
   ways: { field: 'ways', ...free, many: true },
   size: { field: 'size', ...free, min: 0.125, max: 60, decimals: 3 },
@@ -123,7 +127,7 @@ describe('the number a record is found by', () => {
 it('what a cell can say goes with the form of the answer: another name here is one more there', () => {
   const said = new Set(Object.values(writes(jointsOf(ENTRY))).flatMap((one) => Object.keys(one)))
   expect({ form: ANSWER_FORM, said: [...said].toSorted() }).toEqual({
-    form: 11,
+    form: 12,
     said: [
       ...['decimals', 'field', 'happened', 'item', 'key', 'link', 'many', 'max', 'min', 'only'],
       ...['pattern', 'required', 'shares', 'slot', 'through', 'within'],
@@ -168,7 +172,7 @@ describe('a cell', () => {
     expect(writes(jointsOf(ENTRY, ['opener']))).toEqual(
       without(only('create'), 'old.heat', 'old.metal'),
     )
-    expect(writes(jointsOf(ENTRY, ['fixer']))).toEqual(only('update'))
+    expect(writes(jointsOf(ENTRY, ['fixer']))).toEqual(without(only('update'), 'grade'))
     // a joint is opened by one role and changed by the other
     expect(writes(jointsOf(ENTRY, ['opener', 'fixer']))).toEqual(CELLS)
     expect(writes(jointsOf(ENTRY, ['looker']))).toEqual({})
@@ -255,25 +259,10 @@ describe('a new row', () => {
     { path: 'is_spare', value: false },
   ]
 
-  it('begins with what the definition says, and asks for what no column does', () => {
+  it('begins with what the definition says', () => {
     const { create, lists } = jointsOf(ENTRY)
-    expect(create).toEqual({
-      label: named('joint'),
-      ...{ carry, next: 'joint_no', preset },
-      missing: [
-        {
-          ...{ path: 'grade', label: named('grade'), name: named('grade'), type: 'text' },
-          write: { field: 'grade', required: true, max: 500 },
-        },
-      ],
-    })
+    expect(create).toEqual({ label: named('joint'), ...{ carry, next: 'joint_no', preset } })
     expect(Object.keys(lists)).toEqual(['zones'])
-  })
-
-  it('has the lists of what it asks for', () => {
-    const at = ['record_types', 'joint', 'fields', 'grade']
-    const set = { ...JOINT.fields.grade, type: 'choice', options: 'ends' }
-    expect(Object.keys(jointsOf(change(ENTRY, { at, set })).lists)).toEqual(['zones', 'ends'])
   })
 
   it('is added only by whoever opens joints', () => {
@@ -414,9 +403,116 @@ describe('a new row', () => {
   })
 })
 
+const columnsBut = (...gone: string[]): readonly string[] =>
+  JOINT_VIEW.columns.filter((column) => !gone.includes(column))
+
+describe('what a new record needs and the view does not list', () => {
+  const paths = ({ columns }: ViewDefinition): readonly string[] => columns.map(({ path }) => path)
+  /** As written, without what only whoever opens joints has. */
+  const WRITTEN = paths(jointsOf(ENTRY, ['looker']))
+  const afterNumber = (...added: string[]): readonly string[] =>
+    WRITTEN.toSpliced(WRITTEN.indexOf('joint_no') + 1, 0, ...added)
+  const joint = (name: string, set: object): FixtureOp => ({
+    at: ['record_types', 'joint', 'fields', name],
+    set: { label: named(name), ...set },
+  })
+
+  it('is a column right after the number, like any other', () => {
+    const view = jointsOf(ENTRY)
+    expect(paths(view)).toEqual(afterNumber('grade'))
+    expect(columnIn(view, 'grade')).toEqual({
+      ...{ path: 'grade', label: named('grade'), name: named('grade'), type: 'text' },
+      ...{ sort: true, filter: true, write: CELLS['grade'] },
+    })
+    // the answer is the one of a view that lists it there
+    expect(view).toEqual(jointsOf(withJoints({ columns: afterNumber('grade') })))
+  })
+
+  it('is no column of whoever opens none: their table is as the view has it', () => {
+    expect(WRITTEN).not.toContain('grade')
+    for (const other of ['fixer', 'looker'])
+      expect([other, paths(jointsOf(ENTRY, [other]))]).toEqual([other, WRITTEN])
+    expect(paths(jointsOf(ENTRY, [], { accountOwner: true }))).toEqual(WRITTEN)
+    expect(paths(jointsOf(ENTRY, ['writer'], { isKept: true }))).toEqual(WRITTEN)
+    for (const opens of ['opener', 'own_writer', 'helper']) {
+      const all = paths(jointsOf(ENTRY, [opens]))
+      expect([opens, all[all.indexOf('joint_no') + 1]]).toEqual([opens, 'grade'])
+    }
+  })
+
+  it.each<[string, JsonObject]>([
+    [
+      'has a filter of its own',
+      withJoints({ where: { field: 'is_spare', is: true }, new_row: undefined }),
+    ],
+    [
+      'needs a list of records too',
+      change(ENTRY, joint('mates', { ...JOINT.fields.helpers, required: true })),
+    ],
+    ['is written in a form', withJoints({ edit: 'form', new_row: undefined })],
+  ])('is no column of a table that %s: no row is added to it', (_what, definition) => {
+    expect(paths(jointsOf(definition))).toEqual(WRITTEN)
+  })
+
+  it('has the list its cells choose from', () => {
+    const set = { ...JOINT.fields.grade, type: 'choice', options: 'ends' }
+    const chosen = change(ENTRY, joint('grade', set))
+    expect(Object.keys(jointsOf(chosen).lists)).toEqual(['zones', 'ends'])
+    expect(Object.keys(jointsOf(chosen, ['looker']).lists)).toEqual(['zones'])
+  })
+
+  it('is there once, also where the table is filtered and sorted by it', () => {
+    const asked = withJoints({ filters: ['grade'], sort: ['grade'] })
+    const [opens, reads] = [jointsOf(asked), jointsOf(asked, ['looker'])]
+    expect(opens).toMatchObject({ filters: ['grade'], sort: [{ path: 'grade' }] })
+    expect(opens).not.toHaveProperty('others')
+    expect(paths(opens)).toEqual(afterNumber('grade'))
+    expect(reads).toMatchObject({ filters: ['grade'], sort: [{ path: 'grade' }] })
+    expect(reads.others?.map(({ path }) => path)).toEqual(['grade'])
+  })
+
+  it('completes the number when it is the part of it that was not listed', () => {
+    const view = withJoints({ columns: columnsBut('joint_no') })
+    const parts = (of: ViewDefinition): readonly unknown[] =>
+      of.columns.flatMap(({ path, keyPlace }) => (keyPlace === undefined ? [] : [[path, keyPlace]]))
+    expect(parts(jointsOf(view))).toEqual([
+      ['plan', 0],
+      ['piece', 1],
+      ['joint_no', 2],
+    ])
+    expect(parts(jointsOf(view, ['looker']))).toEqual([])
+  })
+
+  it('stands first where the table shows no part of the number', () => {
+    // a type that is known by one field, of which another is needed
+    const type = { ...JOINT, key: ['serial'] }
+    const definition = withJoints(
+      { columns: columnsBut('serial'), new_row: undefined },
+      { at: ['record_types', 'joint'], set: type },
+    )
+    expect(paths(jointsOf(definition))[0]).toBe('grade')
+  })
+
+  it('goes with its own group, and breaks no other', () => {
+    const needed = change(ENTRY, {
+      at: ['record_types', 'joint', 'field_groups', 'sides', 'fields', 'cut'],
+      set: { type: 'text', required: true, label: named('cut') },
+    })
+    const view = { at: ['views', 'joints', 'columns'] }
+    // the view lists the fields of the group one by one, without the needed one
+    const listed = [...columnsBut('group:sides'), 'left.heat', 'left.metal', 'right.heat']
+    const all = paths(jointsOf(change(needed, { ...view, set: listed })))
+    expect(all.slice(all.indexOf('left.heat'))).toEqual([
+      ...['left.heat', 'left.metal', 'left.cut', 'right.heat', 'right.cut'],
+    ])
+    const none = paths(jointsOf(change(needed, { ...view, set: columnsBut('group:sides') })))
+    expect(none.slice(none.indexOf('joint_no'), none.indexOf('zone'))).toEqual([
+      ...['joint_no', 'grade', 'left.cut', 'right.cut'],
+    ])
+  })
+})
+
 describe('what is closed', () => {
-  const columnsBut = (...gone: string[]): readonly string[] =>
-    JOINT_VIEW.columns.filter((column) => !gone.includes(column))
   const { fields } = JOINT
   type Name = Extract<keyof typeof fields, string>
   /** The definition as it would be written if the field did not exist. */

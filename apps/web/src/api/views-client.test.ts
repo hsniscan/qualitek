@@ -19,6 +19,10 @@ const table = {
   columns: [
     { ...column, frozen: true, sort: true, filter: true, emptyLabel: label },
     {
+      ...{ ...column, path: 'made_on', type: 'date' },
+      write: { field: 'made_on', required: true, happened: true },
+    },
+    {
       ...{ ...column, path: 'size', type: 'number', unit: 'in' },
       write: { field: 'size', required: true, min: 0.125, max: 60, decimals: 3 },
     },
@@ -40,14 +44,6 @@ const table = {
     carry: [{ path: 'sample_no' }, { path: 'part', with: ['size'] }],
     next: 'sample_no',
     preset: [{ path: 'k1.result', value: 'good', locked: true }],
-    missing: [
-      {
-        ...column,
-        path: 'made_on',
-        type: 'date',
-        write: { field: 'made_on', required: true, happened: true },
-      },
-    ],
   },
   others: [{ ...column, path: 'sample_owner', type: 'party', filter: true }],
   lists: { results: [{ id: 'good', label, short: label, active: true, color: 'green' }] },
@@ -107,7 +103,7 @@ describe('what a cell takes', () => {
   it('is all the reader and the queue of the cells ask for', async () => {
     const answer = await read(table)
     if (!answer.ok) throw new Error('refused')
-    const [, size, part, hand] = answer.data.columns
+    const [, , size, part, hand] = answer.data.columns
     // the types agree: a rule of a cell and its place are made of what the server says
     const rule = ({ type, unit, write }: TableColumn): CellRule | null => {
       if (write === undefined) return null

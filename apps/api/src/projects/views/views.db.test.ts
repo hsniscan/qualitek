@@ -163,7 +163,7 @@ describe('a table', () => {
         },
         ...[{ path: 'location' }, { path: 'weld_type' }],
       ],
-      ...{ next: 'weld_no', missing: [] },
+      next: 'weld_no',
       preset: [
         { path: 'vt_rate', value: 100, locked: true },
         { path: 'rt_category', value: 'process', locked: true },
@@ -202,6 +202,19 @@ describe('a table', () => {
       expect(table).not.toHaveProperty('create')
     },
   )
+
+  it('has the date a certificate needs in a column of whoever opens one, and of nobody else', async () => {
+    const own = await placeWith()
+    const partyId = await newParty(own, 'main_contractor')
+    const member = (role: string): Promise<Person> =>
+      newMember(app, harness().db, own, { roleKeys: [role], partyId })
+    const [engineer, reader] = [await member('welding_engineer'), await member('qc_engineer')]
+    const pathsFor = async (person: Person): Promise<readonly string[]> =>
+      (await tableOf(person, 'qualification_grid', own)).columns.map(({ path }) => path)
+    const [opens, reads] = [await pathsFor(engineer), await pathsFor(reader)]
+    expect(reads.slice(0, 2)).toEqual(['cert_no', 'welder'])
+    expect(opens).toEqual(reads.toSpliced(1, 0, 'cert_date'))
+  })
 
   it('does not let a person outside the project know that there is one', async () => {
     const stranger = await placeWith()

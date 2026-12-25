@@ -361,7 +361,7 @@ function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
     .filter((path) => !columns.some((column) => column.path === path))
     .flatMap((path) => made({ path, summary: null }))
   const known = new Set([...columns, ...others].map(({ path }) => path))
-  const needed = neededFields(ctx, type, columns)
+  const needed = withNumber(ctx, type, neededFields(ctx, type, columns))
   const lists = new Set([...columns, ...others, ...needed].flatMap(({ list }) => list ?? []))
   const where = get(view, 'where')
   const edit = get(view, 'edit')

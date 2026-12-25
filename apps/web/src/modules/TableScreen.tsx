@@ -158,8 +158,8 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   })
   const written = useWrittenByRules(desk, projectId)
   const newRow = useMemo<NewRowProps | null>(() => {
-    // A window that asks for what no column does is another way, and there is only one.
-    if (view.create === undefined || view.create.missing.length > 0 || hasWindow) return null
+    // A window for it is another way, and there is only one.
+    if (view.create === undefined || hasWindow) return null
     const name = labelText(view.create.label, locale, view.recordType)
     return { name, given: givenValues(view.columns, query) }
   }, [view, query, locale, hasWindow])
