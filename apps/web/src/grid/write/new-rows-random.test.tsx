@@ -98,6 +98,8 @@ class Planter {
   readonly #dropped = new Set<string>()
   readonly #requests = new Map<string, string>()
   #before: Screen = new Map()
+  /** What stood in the cell that is open, until it was opened: that was typed and left, and goes meanwhile. */
+  readonly #under = new Map<string, Shown>()
   /** Of rows that are in the list by now. */
   readonly #last = new Map<string, Row>()
   #held: (() => void)[] = []
@@ -209,19 +211,47 @@ class Planter {
   /** Whether that stood in the row, before or after what has just happened. */
   #stood(id: string, name: Name, value: unknown, now: Screen): boolean {
     const said = textOf(name, value)
-    return [this.#before, now, this.#last].some((screen) => {
-      const cell = screen.get(id)?.[name]
-      if (cell === undefined) return false
-      // Its name is still asked for, on a page that was loaded again.
-      if (cell.text === UNNAMED) return said !== ''
-      return cell.isRefused ? said === '' : cell.text === said
-    })
+    return [this.#before, now, this.#last].some((screen) =>
+      this.#isSaid(screen.get(id)?.[name], said),
+    )
+  }
+  #isSaid(cell: Shown | undefined, said: string): boolean {
+    if (cell === undefined) return false
+    // Its name is still asked for, on a page that was loaded again.
+    if (cell.text === UNNAMED) return said !== ''
+    return cell.isRefused ? said === '' : cell.text === said
+  }
+  /** Whether that stood there before the box was opened that is open now: the text in it is not meant yet. */
+  #stoodUnder(id: string, name: Name, value: unknown, now: Screen): boolean {
+    const isOpen = now.get(id)?.[name].isOpen === true
+    return isOpen && this.#isSaid(this.#under.get(`${id} ${name}`), textOf(name, value))
+  }
+  /**
+   * The parcel goes with its plot when they have typed another one over it: that one is on the screen, is looked for in
+   * the other plot, and is written after it (`#checkSaved` sees to that).
+   */
+  #isTypedOver(id: string, name: Name, changes: object, now: Screen): boolean {
+    const { plot, plot_of: ground } = changes as Opened['values']
+    if (name !== 'Parsel' || plot !== null || (ground ?? null) === null) return false
+    const cell = (now.get(id) ?? this.#last.get(id))?.[name]
+    return cell !== undefined && cell.text !== '' && !cell.isCarried
+  }
+  #noteUnder(now: Screen): void {
+    const before = new Map(this.#under)
+    this.#under.clear()
+    for (const [id, cells] of now)
+      for (const name of NAMES) {
+        if (!cells[name].isOpen) continue
+        const under = before.get(`${id} ${name}`) ?? this.#before.get(id)?.[name]
+        if (under !== undefined) this.#under.set(`${id} ${name}`, under)
+      }
   }
   /** `row`: in which something was done, if anything was. */
   #look(row: string | null = null): void {
     const now = this.#screen()
     const done = row === null ? undefined : now.get(row)
     if (row !== null && done !== undefined) this.#meant.set(row, done)
+    this.#noteUnder(now)
     const { opened, sent } = this.#woods
     for (const { id, requestId, values } of opened.slice(this.#openings)) {
       const body = JSON.stringify([id, values])
@@ -238,7 +268,12 @@ class Planter {
     for (const { record, changes } of sent.slice(this.#changes))
       for (const [field, value] of Object.entries(changes)) {
         const name = NAMES.find((one) => FIELDS[one] === field)
-        if (name === undefined || !this.#stood(record, name, value, now))
+        const isTheirs =
+          name !== undefined &&
+          (this.#stood(record, name, value, now) ||
+            this.#stoodUnder(record, name, value, now) ||
+            this.#isTypedOver(record, name, changes, now))
+        if (!isTheirs)
           this.#fail(`${field} of ${record} became ${JSON.stringify(value)}: that stood not there`)
       }
     this.#changes = sent.length

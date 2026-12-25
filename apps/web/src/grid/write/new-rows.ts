@@ -63,10 +63,13 @@ const unread = ({ spot, text, look, shown, on }: NewCell): NewCell => ({
   ...(on === undefined ? {} : { on }),
 })
 
-/** What is wrong with the cell itself; not that the number of its row is taken, nor what is only a question. */
+/**
+ * What is wrong with the cell itself; not that the number of its row is taken, nor what is only a question: that
+ * somebody else has changed that row says nothing of this one.
+ */
 function wrongIn({ state, trouble }: DrawnCell): Trouble | null {
   if ((state !== 'refused' && state !== 'asked') || trouble === null) return null
-  return trouble.code === 'key_taken' || trouble.asks === 'shares' ? null : { code: trouble.code }
+  return trouble.code === 'key_taken' || trouble.asks !== undefined ? null : { code: trouble.code }
 }
 
 export function newRowsOf(options: NewRowsOptions): NewRows {

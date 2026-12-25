@@ -99,6 +99,35 @@ describe('the row after one in which something is wrong', () => {
     },
   )
 
+  it('gets a value that is only asked about without that question, and is opened with it', async () => {
+    const woods = await open()
+    await first(woods)
+    click(at(0, 'Ağaç no'))
+    press('Enter')
+    press('Enter')
+    press('Escape')
+    await settle()
+    const id = woods.opened[0]?.id ?? ''
+    // Somebody else has changed the height of W07 meanwhile.
+    woods.byOther(woods.numberOf(id), { height: 55 })
+    typeAt(0, 'Boy', '9')
+    press('Tab')
+    press('Escape')
+    await settle()
+    expect(lines()).toHaveLength(1)
+    expect(lines()[0]).toContain('W07')
+    click(at(0, 'Ağaç no'))
+    press('Enter')
+    press('Enter')
+    expect(says(1, 'Boy')).toBe('9 m')
+    expect(at(1, 'Boy').className).not.toContain('is-refused')
+    press('Enter')
+    press('Escape')
+    await settle()
+    expect(values(woods).at(-1)).toMatchObject({ tree_no: 'W08', height: 9 })
+    expect(lines()).toHaveLength(1)
+  })
+
   it('goes again without a word when all there is of it is wrong and came along', async () => {
     const woods = await open()
     await first(woods)
@@ -244,6 +273,136 @@ describe('another drawing in a row that is on its way', () => {
     expect(shown()).toEqual(['B-2', '', '8 m', 'Meşe'])
     const id = woods.opened.at(-1)?.id ?? ''
     expect(woods.rowAtServer(woods.numberOf(id)).values['height']).toBe(8)
+  })
+
+  /** The other drawing goes first and empties the spool of the one before; the one that was typed comes after it. */
+  const INTO_THE_OTHER = [
+    { plot_of: { id: 'b2' }, plot: null, height: null },
+    { plot: { id: 'p23' } },
+  ]
+  it('goes with a spool of its own that is typed after it', async () => {
+    const { woods, answer } = await redrawn('B-2')
+    typeAt(1, 'Parsel', 'P-3')
+    press('Tab')
+    press('Escape')
+    await settle()
+    expect(shown()).toEqual(['B-2', 'P-3', '', 'Meşe'])
+    await answer()
+    expect(woods.sent.map(({ changes }) => changes)).toEqual(INTO_THE_OTHER)
+    expect(shown()).toEqual(['B-2', 'P-3', '', 'Meşe'])
+    expect(document.querySelector('.write-problems')).toBeNull()
+  })
+
+  it('goes with that spool also when the drawing was wrong first and is put right after it', async () => {
+    const { woods, answer } = await redrawn('B-9')
+    typeAt(1, 'Parsel', 'P-3')
+    press('Tab')
+    press('Escape')
+    await answer()
+    expect(woods.sent).toHaveLength(0)
+    typeAt(1, 'Bölge', 'B-2')
+    press('Tab')
+    press('Escape')
+    await settle()
+    expect(woods.sent.map(({ changes }) => changes)).toEqual(INTO_THE_OTHER)
+    expect(document.querySelector('.write-problems')).toBeNull()
+  })
+
+  it('goes with that spool also when they had typed the one before themselves', async () => {
+    const held: (() => void)[] = []
+    const woods = await open({
+      beforeNew: () =>
+        new Promise((resolve) => {
+          held.push(resolve)
+        }),
+    })
+    await first(woods)
+    click(cellAt(28, placeOf('Boy')))
+    await settle()
+    expect(values(woods)).toMatchObject([{ plot: { id: 'p11' }, height: 8 }])
+    typeAt(0, 'Bölge', 'B-2')
+    press('Tab')
+    press('Escape')
+    typeAt(0, 'Parsel', 'P-3')
+    press('Tab')
+    press('Escape')
+    for (const one of held.splice(0)) one()
+    await settle()
+    // The height was typed, and nothing else was typed over it.
+    expect(woods.sent.map(({ changes }) => changes)).toEqual([
+      { plot_of: { id: 'b2' }, plot: null },
+      { plot: { id: 'p23' } },
+    ])
+    expect([says(0, 'Bölge'), says(0, 'Parsel'), says(0, 'Boy')]).toEqual(['B-2', 'P-3', '8 m'])
+    expect(document.querySelector('.write-problems')).toBeNull()
+  })
+
+  it('leaves a spool they had typed themselves where nothing is typed over it', async () => {
+    const held: (() => void)[] = []
+    const woods = await open({
+      beforeNew: () =>
+        new Promise((resolve) => {
+          held.push(resolve)
+        }),
+    })
+    await first(woods)
+    click(cellAt(28, placeOf('Boy')))
+    await settle()
+    expect(values(woods)).toMatchObject([{ plot: { id: 'p11' }, height: 8 }])
+    typeAt(0, 'Bölge', 'B-2')
+    press('Tab')
+    press('Escape')
+    for (const one of held.splice(0)) one()
+    await settle()
+    // Not emptied unsaid: the spool is the person's own, and what becomes of it is theirs to say.
+    expect(woods.sent[0]?.changes).toEqual({ plot_of: { id: 'b2' } })
+    expect([says(0, 'Bölge'), says(0, 'Parsel'), says(0, 'Boy')]).toEqual(['B-2', 'P-1', '8 m'])
+  })
+
+  it('goes with that spool also when it is typed before the drawing', async () => {
+    const { woods, answer } = await redrawn('B-1')
+    typeAt(1, 'Parsel', 'P-3')
+    press('Tab')
+    press('Escape')
+    typeAt(1, 'Bölge', 'B-2')
+    press('Tab')
+    press('Escape')
+    await settle()
+    expect(shown()).toEqual(['B-2', 'P-3', '', 'Meşe'])
+    await answer()
+    expect(woods.sent.map(({ changes }) => changes)).toEqual(INTO_THE_OTHER)
+    expect(document.querySelector('.write-problems')).toBeNull()
+  })
+
+  it('goes with that spool also when the write was refused and the drawing is typed once more', async () => {
+    let isRefused = true
+    const { woods, answer } = await redrawn('B-2', {
+      refuses: () =>
+        isRefused ? { fields: [{ path: 'plot_of', code: 'invalid_value' }] } : undefined,
+    } as WoodsOptions)
+    typeAt(1, 'Parsel', 'P-3')
+    press('Tab')
+    press('Escape')
+    await answer()
+    expect(shown()).toEqual(['B-2', 'P-3', '', 'Meşe'])
+    isRefused = false
+    typeAt(1, 'Bölge', 'B-2')
+    press('Tab')
+    press('Escape')
+    await settle()
+    expect(woods.sent.slice(-2).map(({ changes }) => changes)).toEqual(INTO_THE_OTHER)
+    expect(document.querySelector('.write-problems')).toBeNull()
+  })
+
+  it('goes without a spool when that is emptied after it', async () => {
+    const { woods, answer } = await redrawn('B-2')
+    click(at(1, 'Parsel'))
+    press('Delete')
+    await settle()
+    await answer()
+    expect(shown()).toEqual(['B-2', '', '', 'Meşe'])
+    expect(woods.sent[0]?.changes).toEqual({ plot_of: { id: 'b2' }, plot: null, height: null })
+    expect(document.querySelector('.write-problems')).toBeNull()
   })
 
   it('that is not there empties nothing, until the right one is typed', async () => {
