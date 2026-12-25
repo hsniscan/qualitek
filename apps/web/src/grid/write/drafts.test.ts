@@ -303,3 +303,61 @@ describe('a new row and the page', () => {
     expect(storage.length).toBe(0)
   })
 })
+
+describe('a new row that was filled in on its page', () => {
+  /** Whole, but for the day: that is no part of the number, and may be empty. */
+  async function withWrong(isOfPage = true): Promise<Held> {
+    const all = await withRow()
+    if (isOfPage) all.store.fillOnPage('new')
+    const day = { view: VIEW, record: 'new', spot: SPOTS.day }
+    all.store.refuse(day, 'some day', { code: 'ambiguous_number' })
+    return all
+  }
+
+  it('is not opened for as long as anything in it is wrong, and that is said', async () => {
+    const { store, calls } = await withWrong()
+    store.stand(null)
+    store.wake()
+    store.accept('new')
+    expect(calls).toHaveLength(0)
+    expect(store.seen().stuckRows).toEqual(new Set(['new']))
+    expect(store.seen().heldBy.get('new')).toEqual([SPOTS.day])
+    type(store, 'new', 'size', null)
+    expect(store.seen().heldBy.get('new')).toEqual([SPOTS.size, SPOTS.day])
+  })
+
+  it.each([
+    ['put right', 'D'],
+    ['emptied', null],
+  ])('goes by itself once that is %s', async (_, value) => {
+    const { store, calls } = await withWrong()
+    store.stand(null)
+    type(store, 'new', 'day', value)
+    expect(calls).toHaveLength(1)
+    expect(store.seen().heldBy.size).toBe(0)
+    expect(calls[0]).toMatchObject({ values: { no: 'W07', size: 'S' } })
+  })
+
+  it('nor is it when the page is loaded again, also with the text of a box that was open', async () => {
+    const all = await withRow()
+    const { store, calls } = all
+    store.fillOnPage('new')
+    store.open({ view: VIEW, record: 'new', spot: SPOTS.day })
+    store.type('some day')
+    store.flush()
+    store.stop()
+    const again = storeOn(all)
+    await settled()
+    again.stand('r1')
+    again.stand(null)
+    expect(calls).toHaveLength(0)
+    expect(again.seen().heldBy.get('new')).toEqual([SPOTS.day])
+  })
+
+  it('under the table it goes without what could not be read, as ever', async () => {
+    const { store, calls } = await withWrong(false)
+    store.stand(null)
+    expect(calls).toHaveLength(1)
+    expect(store.seen().heldBy.size).toBe(0)
+  })
+})

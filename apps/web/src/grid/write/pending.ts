@@ -73,6 +73,8 @@ export interface DraftInfo {
   readonly isAccepted?: true
   /** They have been elsewhere since: what is missing is told from then on. */
   readonly wasLeft?: true
+  /** It was filled in on a page of its own (NewRowPage.tsx): it waits for everything that is wrong in it. */
+  readonly isOfPage?: true
 }
 
 /**

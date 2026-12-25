@@ -6,6 +6,7 @@ import {
   discarded,
   folded,
   leftFor,
+  ofPage,
   readied,
   toBeSent,
   withoutUnbegun,
@@ -154,6 +155,8 @@ export interface WriteStore {
   ) => void
   /** The record of the cell they are in; null: they are in none. */
   readonly stand: (record: string | null) => void
+  /** The new row is filled in on a page of its own: it is not opened while anything in it is wrong. */
+  readonly fillOnPage: (record: string) => void
   /** Enter on the number of a new row: what is in it is what they want. */
   readonly accept: (record: string) => void
   /** Leaves a new row with all that was typed into it. */
@@ -666,6 +669,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       if (state.standing === record) return
       state = { ...state, standing: record }
       typed(leftFor(state.queue, record))
+    }),
+    fillOnPage: untilEnd((record) => {
+      typed(ofPage(state.queue, record))
     }),
     accept: untilEnd((record) => {
       const next = accepted(state.queue, record, clock.now())

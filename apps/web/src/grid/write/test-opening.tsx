@@ -238,12 +238,12 @@ export async function openTable(
   const { server, client } = options.made ?? openingServer(options.added)
   const { view = openingView() } = options
   const table = await openGroups({
-    ...{ total: 30, ...options, view, added: server.added },
     aroundWrites: (panel, writes) => (
       <Around {...{ writes, view, client }}>
         {panel as ReactElement<Pick<GridPanelProps, 'isCovered'>>}
       </Around>
     ),
+    ...{ total: 30, ...options, view, added: server.added },
   })
   // The window is loaded behind what writing takes.
   await import('../../form/OpenRecordDialog.tsx')

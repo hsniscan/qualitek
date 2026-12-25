@@ -6,6 +6,7 @@ import type { CellOver } from '../writing.ts'
 import { columnName, spotOf, type CellWrites } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
 import { openText } from './messages-open.ts'
+import { pageText } from './messages-page.ts'
 import { answersOf, linesOf, reasonOf, remedyOf } from './problem-lines.ts'
 
 export interface RowFieldProps {
@@ -41,6 +42,8 @@ export function RowField(props: RowFieldProps): ReactElement {
   const text = cover?.text ?? cellText(cellView(row, column, context), context) ?? ''
   const shown = isMissing || cover?.isMissing === true ? context.t('grid_required') : text
   const hint = isAsking ? ASKS : null
+  const came =
+    cover?.look === 'carried' && text !== '' ? pageText(context.locale, 'came_one') : null
   const whyId = `${id}-why`
   const look = [
     'row-field',
@@ -55,6 +58,8 @@ export function RowField(props: RowFieldProps): ReactElement {
         {/* Colour is not the only sign. */}
         {hint === null ? null : <span className="grid-asks">{hint}</span>}
       </span>
+      {/* Nor are italics. */}
+      {came === null ? null : <span className="visually-hidden">{came}</span>}
     </>
   )
   return (

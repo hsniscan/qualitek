@@ -261,12 +261,31 @@ type Back = () => void
 /** Whoever keeps the page where it is, the last one first. */
 let holders: readonly Back[] = []
 /** The entry of the page: after a step back only that of the one it led to can be read. */
-let held: { readonly address: string; readonly state: unknown } | null = null
+let held: { readonly address: string; readonly state: unknown; readonly at: number | null } | null =
+  null
+
+/** Not in every browser. */
+const steps = (): Navigation | undefined => (window as Partial<Window>).navigation
+/** Which of the entries of the history the page is at; null: the browser does not say. */
+const placeNow = (): number | null => steps()?.currentEntry?.index ?? null
+
+/**
+ * The addresses of the entries between this one and that of the page: of two steps made at once a browser tells once.
+ * What those pages had left in them cannot be read from here.
+ */
+function skipped(to: number | null): readonly string[] {
+  const from = placeNow()
+  if (from === null || to === null) return []
+  return (steps()?.entries() ?? [])
+    .filter(({ index }) => index > from && index < to)
+    .flatMap(({ url }) => (url === null ? [] : [url.slice(window.location.origin.length)]))
+}
 
 function takeBack(event: Event): void {
   const back = holders.at(-1)
   if (back === undefined || held === null) return
   event.stopImmediatePropagation()
+  for (const address of skipped(held.at)) window.history.pushState(null, '', address)
   window.history.pushState(held.state, '', held.address)
   back()
 }
@@ -285,7 +304,10 @@ function listenFirst(): void {
 export function holdBack(back: Back): () => void {
   listenFirst()
   if (holders.length === 0)
-    held = { address: currentLocation(), state: window.history.state as unknown }
+    held = {
+      ...{ address: currentLocation(), state: window.history.state as unknown },
+      at: placeNow(),
+    }
   const own: Back = () => {
     back()
   }
@@ -374,7 +396,7 @@ export function keepInEntry(query: string, state: object | null): void {
     // A browser that is written to too often, or has no room, refuses: then it is only not kept.
     return
   }
-  if (held !== null) held = { address: currentLocation(), state }
+  if (held !== null) held = { ...held, address: currentLocation(), state }
   if (moves) window.dispatchEvent(new Event(NAVIGATE_EVENT))
 }
 

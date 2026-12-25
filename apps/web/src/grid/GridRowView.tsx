@@ -193,17 +193,27 @@ function MergedKey({
     if (typed?.isMissing === true) return context.t('grid_required')
     return typed?.text ?? cellText(cellView(record, part, context), context)
   })
-  const under = texts.slice(0, -1).filter((text) => text !== null)
+  const before = texts.slice(0, -1).filter((text) => text !== null)
+  // Some are called by the whole of their number, which begins with the one they stand on: "ISO-1", "ISO-1 / SP-2".
+  const under = before.filter((text, at) => before[at + 1]?.startsWith(`${text} / `) !== true)
   const isAsking = column.parts.some((part) => coverOf(over, part)?.look === 'asks')
+  // What a new row waits for is longer than the room beside its number, and is read before where it stands.
+  const isWaiting = record.isNew === 'draft'
   return (
     <>
       <span className="grid-key">
         {record.isNew === 'saved' ? <Saved t={context.t} /> : null}
         {texts.at(-1)}
         {isAsking ? <span className="grid-asks">{ASKS}</span> : null}
-        <Sign text={sign} />
+        <Sign text={isWaiting ? null : sign} />
       </span>{' '}
       <span className="grid-key-detail">
+        {isWaiting && sign !== null ? (
+          <>
+            <span className="grid-sign">{sign}</span>
+            {under.length === 0 ? null : ' · '}
+          </>
+        ) : null}
         {[under.join(' / '), ...(was === null ? [] : [was])].join(' · ')}
       </span>
     </>

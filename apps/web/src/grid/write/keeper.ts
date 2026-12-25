@@ -127,6 +127,7 @@ const pending = z.object({
       number: z.nullable(spot),
       isAccepted: z.optional(z.literal(true)),
       wasLeft: z.optional(z.literal(true)),
+      isOfPage: z.optional(z.literal(true)),
     }),
   ),
   empties: z.optional(z.array(spot)),
@@ -166,11 +167,13 @@ const partFrom = ({ text, id, shares }: z.infer<typeof look>['parts'][number]): 
 const draftFrom = ({
   isAccepted,
   wasLeft,
+  isOfPage,
   ...info
 }: NonNullable<z.infer<typeof pending>['draft']>): DraftInfo => ({
   ...info,
   ...(isAccepted === undefined ? {} : { isAccepted }),
   ...(wasLeft === undefined ? {} : { wasLeft }),
+  ...(isOfPage === undefined ? {} : { isOfPage }),
 })
 
 /** What was sent and what waits goes on; the cell that was open is listed with its text. */

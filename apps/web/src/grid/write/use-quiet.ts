@@ -1,22 +1,49 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 /** Longer than this the second of two touches is one of its own. */
 const TWICE_MS = 700
+/**
+ * After the box of a field: whoever presses there next has closed it on purpose, and goes on as fast as they can. It is
+ * still longer than the two touches of one finger are apart.
+ */
+export const AFTER_BOX_MS = 350
 
 export interface Quiet {
   /** What was under the finger is another thing from now on. */
-  readonly begin: () => void
+  readonly begin: (ms?: number) => void
   /** Whoever presses now meant what was there before: nothing is done. */
   readonly isNow: () => boolean
+  /** The same for the eye: a press that is not taken is not to look as if it was. */
+  readonly isOn: boolean
 }
 
 /** Of buttons that have just come to lie where something else was pressed: they take no press for a moment. */
 export function useQuiet(): Quiet {
-  const until = useRef(0)
-  const begin = useCallback(() => {
-    until.current = performance.now() + TWICE_MS
+  const [isOn, setIsOn] = useState(true)
+  // What is done is by this and not by what is drawn: the second touch may come before that.
+  const now = useRef(true)
+  const timer = useRef<number | undefined>(undefined)
+  const hold = useCallback((ms: number) => {
+    window.clearTimeout(timer.current)
+    now.current = true
+    timer.current = window.setTimeout(() => {
+      now.current = false
+      setIsOn(false)
+    }, ms)
   }, [])
+  const begin = useCallback(
+    (ms = TWICE_MS) => {
+      setIsOn(true)
+      hold(ms)
+    },
+    [hold],
+  )
   // From when they are drawn, and not from before a slow phone has drawn them.
-  useLayoutEffect(begin, [begin])
-  return { begin, isNow: () => performance.now() < until.current }
+  useLayoutEffect(() => {
+    hold(TWICE_MS)
+    return () => {
+      window.clearTimeout(timer.current)
+    }
+  }, [hold])
+  return { begin, isNow: () => now.current, isOn }
 }

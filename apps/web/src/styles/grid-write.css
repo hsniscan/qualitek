@@ -120,6 +120,8 @@
 
 .has-sign .grid-sign {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---- Rows that are typed under the list ---- */

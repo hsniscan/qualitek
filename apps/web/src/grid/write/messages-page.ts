@@ -6,6 +6,7 @@ import type { Locale } from '../../messages.ts'
 export const pageTr = {
   came: 'Eğik yazılanlar önceki satırdan geldi, dokunup değiştirebilirsiniz.',
   came_first: 'Eğik yazılanlar hazır geldi, dokunup değiştirebilirsiniz.',
+  came_one: 'hazır geldi',
   row: '{name}, {number}',
   more: 'Öteki alanlar',
   filled: '{n} dolu',
@@ -37,6 +38,7 @@ export type PageMessageKey = keyof typeof pageTr
 export const pageEn: Readonly<Record<PageMessageKey, string>> = {
   came: 'What is in italics came from the row before. Tap it to change it.',
   came_first: 'What is in italics was there already. Tap it to change it.',
+  came_one: 'was there already',
   row: '{name}, {number}',
   more: 'Other fields',
   filled: '{n} filled in',

@@ -35,6 +35,7 @@ import { createLocks, createStorage, failure } from './test-writes.ts'
 // - no row is saved while its page is open, nor one that nobody has begun or said to be meant, nor one thrown away;
 // - what was typed into a field stands there however the box was closed; only "Vazgeç" drops it;
 // - two touches do what one does;
+// - a row with a field that is red is not saved, wherever they are;
 // - a row they have begun is saved, or it stands in the table and is said not to be.
 
 setupGrid()
@@ -86,6 +87,8 @@ interface Shown {
   readonly isRefused: boolean
 }
 type Row = Readonly<Record<Name, Shown>>
+/** After a page that is loaded again, until the server says what it is called: which one it is is not told. */
+const UNNAMED = 'Listeden seçtiğiniz kayıt'
 const plain = (text: string): string => text.replace(/ m$/, '').replace(/\?$/, '')
 
 class Finger {
@@ -187,9 +190,9 @@ class Finger {
       if (seen === undefined) this.#fail(`${id} was sent, and nobody has seen it`)
       for (const name of NAMES) {
         const said = this.#textOf(name, values[FIELDS[name]])
-        const { text, isRefused } = seen[name]
-        // A number that was asked about is there by now, or is still waited for; another text that is wrong is not sent.
-        const isRight = isRefused ? said === '' || said === text : said === text
+        // Also where it was red: a number that was asked about is there by now, and any other text never goes.
+        const { text } = seen[name]
+        const isRight = said === text || text === UNNAMED
         if (!isRight)
           this.#fail(`${name} of ${id} was sent as "${said}", and "${text}" stood there`)
       }
