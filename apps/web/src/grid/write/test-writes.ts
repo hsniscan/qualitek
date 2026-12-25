@@ -65,7 +65,7 @@ export const rowOfFields = (
 }
 
 /** The fields a request writes, by the names of the tests. */
-function fieldsIn(changes: object): Fields {
+export function fieldsIn(changes: object): Fields {
   const { sides, ...plain } = changes as { readonly sides?: { readonly one?: Fields } } & Fields
   return { ...plain, ...sides?.one }
 }
@@ -108,7 +108,7 @@ export function createServer(): {
   readonly closed: Set<SpotName>
   readonly byOther: (id: string, fields: Fields) => void
   /** What the rules make of a write: other fields of the record, written with it (decision 0030). */
-  readonly rules: { fill: ((written: Fields) => Fields) | null }
+  readonly rules: { fill: ((written: Fields, before: Fields) => Fields) | null }
   readonly remove: (id: string) => void
   readonly update: RecordsClient['updateRecord']
   readonly create: RecordsClient['createRecord']
@@ -157,7 +157,7 @@ export function createServer(): {
   ): void => {
     const before = records.get(id)?.fields ?? {}
     // What the person says themselves no rule writes over; and what an undoing brings back is as it was.
-    const filled = by === UNDONE ? fields : { ...rules.fill?.(fields), ...fields }
+    const filled = by === UNDONE ? fields : { ...rules.fill?.(fields, before), ...fields }
     if (operation !== undefined) {
       const changes = (Object.entries(filled) as readonly [SpotName, string | null][])
         .map(([spot, value]) => ({

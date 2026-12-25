@@ -234,7 +234,13 @@ function putBack(state: WriteState, press: Press, left: Pending, now: number): W
       : isShared(left)
         ? { ...left, ...fresh, cells, at: now, phase: 'listed', trouble: SHARED }
         : { ...left, ...fresh, cells, at: now, phase: isLookup(left) ? 'lookup' : 'waiting' }
-  const next = workedThrough({ ...state, queue: [...state.queue, one] }, press, (step) => {
+  // Where it was asked for: what was typed since goes after it, or a rule might write over that (decision 0030).
+  const line = lineOf(state.queue, press)
+  const queue =
+    line === undefined
+      ? [...state.queue, one]
+      : state.queue.map((other) => (other === line ? one : other))
+  const next = workedThrough({ ...state, queue }, press, (step) => {
     return [{ ...bare(step), isUndone: false, place: press.at }]
   })
   // The list says what is wrong with it.

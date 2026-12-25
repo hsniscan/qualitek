@@ -117,6 +117,8 @@ class Planter {
   #before: Screen = new Map()
   /** What stood in the cell that is open, until it was opened: that was typed and left, and goes meanwhile. */
   readonly #under = new Map<string, Shown>()
+  /** What could be read there last: a text that cannot be is listed, and does not take back what waits. */
+  readonly #readable = new Map<string, Shown>()
   /** Of rows that are in the list by now. */
   readonly #last = new Map<string, Row>()
   #held: (() => void)[] = []
@@ -261,6 +263,11 @@ class Planter {
     const isOpen = now.get(id)?.[name].isOpen === true
     return isOpen && this.#isSaid(this.#under.get(`${id} ${name}`), textOf(name, value))
   }
+  /** Whether that was typed there before a text that cannot be read. */
+  #stoodReadable(id: string, name: Name, value: unknown, now: Screen): boolean {
+    const isRefused = now.get(id)?.[name].isRefused === true
+    return isRefused && this.#isSaid(this.#readable.get(`${id} ${name}`), textOf(name, value))
+  }
   /**
    * The parcel goes with its plot when they have typed another one over it: that one is on the screen, is looked for in
    * the other plot, and is written after it (`#checkSaved` sees to that).
@@ -276,7 +283,9 @@ class Planter {
     this.#under.clear()
     for (const [id, cells] of now)
       for (const name of NAMES) {
-        if (!cells[name].isOpen) continue
+        const { isOpen, isRefused } = cells[name]
+        if (!isOpen && !isRefused) this.#readable.set(`${id} ${name}`, cells[name])
+        if (!isOpen) continue
         const under = before.get(`${id} ${name}`) ?? this.#before.get(id)?.[name]
         if (under !== undefined) this.#under.set(`${id} ${name}`, under)
       }
@@ -308,6 +317,7 @@ class Planter {
           name !== undefined &&
           (this.#stood(record, name, value, now) ||
             this.#stoodUnder(record, name, value, now) ||
+            this.#stoodReadable(record, name, value, now) ||
             this.#isTypedOver(record, name, changes, now))
         if (!isTheirs)
           this.#fail(`${field} of ${record} became ${JSON.stringify(value)}: that stood not there`)

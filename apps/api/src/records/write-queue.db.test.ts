@@ -114,9 +114,10 @@ const storeOf = ({ page, user }: Person, client: Client = page): WriteStore =>
     },
     clock: {
       now: () => Date.now(),
-      // the pauses are of the page's tests: here they are short
+      // The pauses are of the page's tests: here they are short. Not how long an answer is waited for (20 seconds): a
+      // computer that is busy would have every one of them given up, and asked for once more without an end.
       after: (ms, run) => {
-        const timer = setTimeout(run, ms / 100)
+        const timer = setTimeout(run, ms < 20_000 ? ms / 100 : ms)
         return () => {
           clearTimeout(timer)
         }

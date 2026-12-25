@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { ApiResult } from '../../api/contract.ts'
+import { valueAt } from './cell-spot.ts'
 import {
   createClock,
   createServer,
   failure,
+  fieldsIn,
   PERSON,
   rig,
+  ruleOf,
   settled,
   SPOTS,
   storeOn,
@@ -19,7 +22,8 @@ import type { SeenRow } from './writes-seen.ts'
 // Decision 0029, sections 1 and 2, against a pile of values kept by hand: whatever happens on the way, in the end every
 // cell has what it would have had, had each press and each value been done at once. Where somebody else has written
 // meanwhile, or a press fell, less is known: then nothing of theirs is written over unseen, and what was typed last
-// stands there or is asked about.
+// stands there or is asked about. In half of the worlds the size says what the material is, by a rule of the server
+// (decision 0030): that is written, undone and done again with the size, as long as the person has typed nothing there.
 
 function randomOf(seed: number): () => number {
   let state = seed
@@ -32,12 +36,21 @@ function randomOf(seed: number): () => number {
 }
 
 type Value = string | null
-interface Done {
+interface Change {
   readonly cell: string
   readonly from: Value
   readonly to: Value
 }
-const CELLS: readonly SpotName[] = ['day', 'size', 'no']
+interface Done extends Change {
+  /** What a rule has made of the cell beside it. */
+  readonly ruled?: Change | undefined
+}
+const CELLS: readonly SpotName[] = ['day', 'size', 'no', 'material']
+const OTHERS: ReadonlySet<string> = new Set(['somebody else', ruleOf('somebody else')])
+const RULED = 'of '
+/** Of the size: what the person has typed over it, a rule leaves alone. */
+const byRule = (size: Value, material: Value): Value =>
+  material === null || material.startsWith(RULED) ? `${RULED}${size ?? '-'}` : material
 const cellOf = (record: string, spot: SpotName): string => `${record} ${spot}`
 const RECORDS = ['r0', 'r1', 'r2'] as const
 
@@ -61,6 +74,10 @@ function world(
   }
   for (const id of RECORDS)
     server.records.set(id, { version: 1, fields: { no: `N-${id}`, day: null, size: 'S' } })
+  const hasRule = seed % 2 === 0
+  if (hasRule)
+    server.rules.fill = ({ size }, { material = null }) =>
+      size === undefined ? {} : { material: byRule(size, material) }
 
   // --- the way to the server
   let isGood = false
@@ -118,7 +135,7 @@ function world(
         updateRecord: (...asked) => {
           const isAgain = requests.has(asked[3].requestId)
           requests.add(asked[3].requestId)
-          for (const [spot, value] of isAgain ? [] : Object.entries(asked[3].changes))
+          for (const [spot, value] of isAgain ? [] : Object.entries(fieldsIn(asked[3].changes)))
             gone.add(`${asked[2]} ${spot} ${JSON.stringify(value)}`)
           return travel('write', () => server.update(...asked))
         },
@@ -156,7 +173,7 @@ function world(
     const cell = store.seen().cellAt(record, SPOTS[spot])
     if (cell !== undefined && cell.state !== 'refused' && cell.state !== 'asked')
       return (cell.value ?? null) as Value
-    return ((rowNow(record).values as Record<string, unknown>)[spot] ?? null) as Value
+    return (valueAt(rowNow(record).values, SPOTS[spot]) ?? null) as Value
   }
   const waits = (): boolean => store.seen().undoIn(VIEW.id).now !== null
   const isGone = (cell: string, value: Value, all: ReadonlySet<string> = gone): boolean =>
@@ -170,7 +187,18 @@ function world(
     serial += 1
     // Also what is still shown there, and nothing at all.
     const luck = random()
-    const value = luck < 0.15 ? now : luck < 0.25 && spot !== 'no' ? null : `v${String(serial)}`
+    const isUndoing = store.seen().mayChange(record)
+    // Also the cell that goes back with it: what is typed there is sent, whatever it is.
+    const wasUndoing =
+      store.seen().isUndoing(record, SPOTS[spot]) ||
+      (hasRule && spot === 'material' && store.seen().isUndoing(record, SPOTS.size))
+    // What the rule is still to write is not known here: typed as it was, that is no change.
+    const isOpen = now !== values.get(cell) && !isUndoing
+    const something = `v${String(serial)}`
+    const drawnOne = luck < 0.15 ? now : luck < 0.25 && spot !== 'no' ? null : something
+    // The same in another cell of that record is a step until it is known to change nothing.
+    const isPassing = drawnOne === now && isUndoing !== wasUndoing && !others
+    const value = isOpen || isPassing ? something : drawnOne
     // Over a value of their own they have seen also what was there before that one.
     const passed = seenWhen.get(`${cell} ${JSON.stringify(now)}`) ?? []
     const before_ = seenWhen.get(`${cell} ${JSON.stringify(value)}`) ?? []
@@ -178,7 +206,6 @@ function world(
       `${cell} ${JSON.stringify(value)}`,
       new Set([...before_, ...passed, JSON.stringify(now)]),
     )
-    const wasUndoing = store.seen().isUndoing(record, SPOTS[spot])
     // Another write of the same value is another one; what is typed over the one before is not known by it.
     const wasGone = new Set(gone)
     if (value !== now || wasUndoing) gone.delete(`${cell} ${JSON.stringify(value)}`)
@@ -191,12 +218,20 @@ function world(
       last.set(cell, value)
       pressedAfter.delete(cell)
     } else if (last.get(cell) !== value) last.delete(cell)
+    // Emptied in the place of a value that waits ahead of a size, it is filled in with that.
+    const isFilled = store.seen().cellAt(record, SPOTS.size) !== undefined
+    if (hasRule && spot === 'material' && value === null && isFilled) last.delete(cell)
     if (wasUndoing && value === now) count('the same while it is undone')
     // --- by hand
     const before = values.get(cell) ?? null
     // A press that waits for the one it is typed over falls, and the others with it.
     const isUnsent = (one: Done): boolean => one.cell === cell && !isGone(cell, one.to, wasGone)
     if (waits() && [...done, ...pressed].some(isUnsent)) isBlurred = true
+    // It takes the place of the one before, which goes ahead of what the rule has to do with it.
+    const partner = spot === 'size' ? 'material' : spot === 'material' ? 'size' : null
+    const at = done.findLastIndex(isUnsent)
+    if (hasRule && partner !== null && at !== -1)
+      isBlurred ||= done.slice(at).some((one) => one.cell === cellOf(record, partner))
     if (value === before) {
       // No step; whether it takes away what could be done again hangs on whether it had to be sent.
       if (couldRedo && !store.seen().undoIn(VIEW.id).canRedo) undone = []
@@ -211,13 +246,41 @@ function world(
     values.set(cell, value)
     const own = done.findLast((one) => one.cell === cell)
     const isOver = own !== undefined && !isGone(cell, own.to, wasGone) && own.to === before
+    const ruled = ruledBy(record, spot, value, isOver ? own.ruled : undefined)
     if (isOver) {
       count('typed over')
       const rest = done.filter((one) => one !== own)
       // Back to what it was: there is nothing left to be undone.
-      done = own.from === value ? rest : [...rest, { cell, from: own.from, to: value }]
+      done = own.from === value ? rest : [...rest, { cell, from: own.from, to: value, ruled }]
       if (own.from === value) isBlurred = true
-    } else done = [...done, { cell, from: before, to: value }]
+    } else done = [...done, { cell, from: before, to: value, ruled }]
+  }
+  /** What the rule makes of a size, by hand; `before`: of the size that this one takes the place of. */
+  const ruledBy = (
+    record: string,
+    spot: SpotName,
+    value: Value,
+    before: Change | undefined,
+  ): Change | undefined => {
+    if (!hasRule || spot !== 'size') return undefined
+    const cell = cellOf(record, 'material')
+    const from = values.get(cell) ?? null
+    const to = byRule(value, from)
+    values.set(cell, to)
+    // Emptied before that, it is the rule's again.
+    if (to !== from) last.delete(cell)
+    if (to !== from) count('by rule')
+    return to === from ? before : { cell, from: before === undefined ? from : before.from, to }
+  }
+  /** It goes back with its size, or comes again, unless the person has typed something there. */
+  const withRuled = (one: Done, way: 'undo' | 'redo'): Done => {
+    if (one.ruled === undefined) return one
+    const { cell, from, to } = one.ruled
+    const [stood, stands] = way === 'undo' ? [to, from] : [from, to]
+    if ((values.get(cell) ?? null) !== stood) return { ...one, ruled: undefined }
+    values.set(cell, stands)
+    count(`${way} by rule`)
+    return one
   }
   const press = (way: 'undo' | 'redo'): void => {
     const pile = way === 'undo' ? done : undone
@@ -226,6 +289,7 @@ function world(
     else pressed = []
     if (one !== undefined) pressed = [...pressed, one]
     if (one !== undefined) pressedAfter.add(one.cell)
+    if (one?.ruled !== undefined) pressedAfter.add(one.ruled.cell)
     if (isBlurred)
       for (const id of RECORDS) for (const spot of CELLS) pressedAfter.add(cellOf(id, spot))
     store[way](VIEW)
@@ -237,11 +301,11 @@ function world(
     count(way)
     if (way === 'undo') {
       done = done.slice(0, -1)
-      undone = [...undone, one]
+      undone = [...undone, withRuled(one, way)]
       values.set(one.cell, one.from)
     } else {
       undone = undone.slice(0, -1)
-      done = [...done, one]
+      done = [...done, withRuled(one, way)]
       values.set(one.cell, one.to)
     }
   }
@@ -270,14 +334,15 @@ function world(
     const by = new Map<string, string>()
     for (const { record, spot, value, before, by: who } of server.commits) {
       const cell = cellOf(record, spot)
-      if (by.get(cell) === 'somebody else' && who === PERSON) {
+      const isTheirs = OTHERS.has(by.get(cell) ?? '')
+      if (isTheirs && who === PERSON) {
         const seen = seenWhen.get(`${cell} ${JSON.stringify(value)}`)
         expect(seen, `${cell}: ${String(value)} over ${String(before)}`).toContain(
           JSON.stringify(before),
         )
       }
       // The server leaves what somebody else has written: only what this person had there goes back.
-      if (who === UNDONE) expect(by.get(cell)).not.toBe('somebody else')
+      if (who === UNDONE) expect(isTheirs, `${cell} was undone over theirs`).toBe(false)
       by.set(cell, who)
     }
     const { notice } = store.seen().undoIn(VIEW.id)
@@ -292,7 +357,7 @@ function world(
       const [record, spot] = cell.split(' ') as [string, SpotName]
       const isThere = store.seen().cellAt(record, SPOTS[spot])?.value === value
       const mine = server.commits.findLast(
-        (one) => one.record === record && one.spot === spot && one.by !== 'somebody else',
+        (one) => one.record === record && one.spot === spot && !OTHERS.has(one.by),
       )
       const isWritten =
         (mine?.value ?? null) === value || server.records.get(record)?.fields[spot] === value
@@ -389,7 +454,11 @@ describe('undone and done again, whatever happens on the way', () => {
       }
       // A few of them alone need not come across everything.
       if (RUNS < 600) return
-      for (const name of [...needed, 'pressed while one waits', 'the same while it is undone'])
+      const ruled = ['by rule', 'undo by rule', 'redo by rule']
+      for (const name of [
+        ...[...needed, ...ruled],
+        ...['pressed while one waits', 'the same while it is undone'],
+      ])
         expect(all[name] ?? 0, name).toBeGreaterThan(20)
     },
     600_000,

@@ -92,7 +92,7 @@ Sıra **yazılma** sırasıdır, kaydedilme değil: farklı satırların istekle
 
 **Geri alması bekleyen, yolda olan ya da sonucu bilinmeyen hücrede ne durduğu bilinmez** (satır yeniden okununca ya da cevap gelince bilinir). Hücre bugünkü değerini ve "kaydediliyor" çizgisini gösterir, ama:
 
-- O hücreye yazılan her değer ve Delete **gönderilir, ekrandakiyle aynı olsa da**; "değişen bir şey yok" ve "zaten boş" kısayolları orada çalışmaz. Yalnız dokunulmadan kapanan kutu bir şey göndermez.
+- O hücreye yazılan her değer ve Delete **gönderilir, ekrandakiyle aynı olsa da**; "değişen bir şey yok" ve "zaten boş" kısayolları orada çalışmaz. Yalnız dokunulmadan kapanan kutu bir şey göndermez. **Aynı kaydın öteki hücrelerinde de böyledir:** geri alma, kuralın yazdığı oranı da değiştirir (karar 0030 §6) ve sunucu hangi hücreyi değiştirdiğini ancak cevapta söyler.
 - Yazmanın tabanı (`bases`) birden çok değerdir: bugünkü ile bekleyen geri almaların getireceği değerler. Sunucudaki değer bunlardan biriyse sorulmadan yazılır. Başka bir değerse (araya başkası girmiş) "başkası değiştirdi" sorulur; geri almanın cevabı tabandaki değerleri değiştirmez. **Sürüm ise ilerler:** cevaptaki sürüm beklenenin bir fazlasıysa kaydın arkadaki yazmaları o sürümden sayılır (`confirmed` ile aynı kural) ve geri alınan hücre "başkası değiştirdi" haberine yazılmaz; yoksa numara ve firma hücresinde kişiye kendi geri alması sorulurdu. Daha fazlaysa araya biri girmiştir, sürüm ilerletilmez. Komşu hücre karşılaştırması (`near`) da aynı değerleri kabul eder. Bu hücrenin yanında aranacak ad, geri almanın cevabı gelince aranır.
 
 #### Ekranda
@@ -341,13 +341,18 @@ Tuş ile düğme tek yoldan geçer: `use-editing.ts` içindeki `step`, o da `Gri
 - **Üstüne yazıldığı için düşen basış** da söylenir ("bu arada değişti; geri alınacak bir şey kalmadı") ve ardındakileri düşürür: onlar basılırken yeni yazılan yoktu.
 - **Kuyruktan çıkarılmış yazma beklerken aynı hücreye yeni bir şey yazılırsa** yineleme yazılana dokunmaz; ikisi tek adımdır.
 - **Yan hücreler.** Geri alma sırasında araya kimse girmediyse (sürüm bir artmış) cevaptaki kaydın tamamı uygulanır ve arkada bekleyen yazmaların karşılaştırma tabanına eklenir. Sunucu geri alırken başka bir hücreyi de değiştirirse kişiye kendi geri alması sorulmaz.
+- **Kuralın yazdığı hücreler** (karar 0030; NK-4a ile birleşirken kesinleşti). Çapla dolan oran çapla birlikte döner ve yinelenir, tek adımdır.
+  - İleti yalnız kişinin yazdığı hücreyi söyler ve yalnız onu işaretler: "Geri alındı. W07, Diameter: 24 in → 2 in". Oranın değiştiği hücrede görünür, ayrıca yazılmaz. Başkası oranı değiştirdiyse onun değeri kalır, bu da yazılmaz.
+  - Geri alma beklerken aynı kaydın herhangi bir hücresine yazılan, ekrandakiyle aynı olsa da gönderilir (`mayChange`). Sonunda bir şey değiştirmediği anlaşılırsa istek gitmez; o ana kadar basılan Ctrl+Z onu geri alır.
+  - Kuyruğa geri konan yazma, basıldığı andaki yerine girer. Sona girseydi, sonradan boşaltılan oranı çap yeniden doldururdu.
+  - Kişinin yazdığı oran geri alınırken çapı başkası değiştirmişse sunucu bugünkü kuralın değerini yazar ve eski değer dönmediği için `changed` der. Ekran "Geri alınmadı … şimdi boş" yazar, adım düşer.
 - **Sonucu bilinmeyen geri alma** kuyrukta, kimseyi bekletmeyen bir satır olarak durur; kayıt yeniden okununca kalkar. O zamana kadar hücreye yazılan her değer gönderilir.
 - **Araya giren değişiklikte** de hücre işaretlenir (onaylı telefon resmindeki gibi).
 - **Yalnız bu kaydı değiştirmiş işlem, kayıt silinmişse** sunucudan 404 alır; cümle "bu kayıt artık size açık değil"dir. "Silinmiş" yalnız kişi çöp kutusunu görüyorsa ve işlemde başka kayıt da varsa gelir (karar 0019 §6).
 
 **Ölçüm** (`node bench/records/run.ts --undo`; 100.000 kaynaklı proje, HTTP ile, yedi ölçümün ortancası): tek hücre 97 ile 119 ms (en uzun 139; sınır 500). Dört kişi ara vermeden 1.000'er kayıt yazarken 290 ms (en uzun 380; sınır 1.000), o sırada başka satıra yazılan hücre 67 ile 166 ms. Toplu yerlerin dördü de doluyken hiç 503 gelmedi: tek hücrelik işlem için **ayrı yer gerekmiyor** (§7, madde 4). Tarayıcıda, küçük projede: ilk tepki 6 ms (sınır 200), eski değerin görünmesi 161 ms (`undo.spec.ts` ikisini de sınar).
 
-Testler: `write-store-undo`, `undo-text`, `undo` (tuşlar, düğmeler, kutu) ve `undo-random` (elle tutulan değer yığınıyla: her hücre sonunda, her basış ve yazma o anda olmuş gibi durur; `UNDO_RUNS` ile uzun koşu); `write-store-random`, `writing-random` ve `new-rows-random` dizilerinde geri al ve yinele adımları; sunucuda `records-undo.db.test.ts` (rota 13'ün `record` cevabı, gizli alan ve görünmeyen kayıt) ve `undo-queue.db.test.ts` (iki kişi, kaybolan cevap, değişen yetki, numara); tarayıcıda `e2e/tests/undo.spec.ts`.
+Testler: `write-store-undo`, `write-store-undo-rules` (kuralın yazdığı hücre), `undo-text`, `undo` (tuşlar, düğmeler, kutu) ve `undo-random` (elle tutulan değer yığınıyla: her hücre sonunda, her basış ve yazma o anda olmuş gibi durur; `UNDO_RUNS` ile uzun koşu); `write-store-random`, `writing-random` ve `new-rows-random` dizilerinde geri al ve yinele adımları; sunucuda `records-undo.db.test.ts` (rota 13'ün `record` cevabı, gizli alan ve görünmeyen kayıt) ve `undo-queue.db.test.ts` (iki kişi, kaybolan cevap, değişen yetki, numara); tarayıcıda `e2e/tests/undo.spec.ts`.
 
 **Bilinen**
 

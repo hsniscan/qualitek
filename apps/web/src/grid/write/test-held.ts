@@ -18,6 +18,8 @@ import {
   type Server,
   type SpotName,
 } from './test-writes.ts'
+import type { Notice } from './undo-notice.ts'
+import type { UndoSeen } from './undoing.ts'
 import type { WriteView } from './write-state.ts'
 import type { CellAt, WriteStore } from './write-store.ts'
 
@@ -141,3 +143,29 @@ export async function failFive({ calls, clock }: Pick<Held, 'calls' | 'clock'>):
     await clock.pass(15 * SECOND)
   }
 }
+
+// --- undone and done again
+export const seenIn = ({ store }: Pick<Held, 'store'>, view = VIEW): UndoSeen =>
+  store.seen().undoIn(view.id)
+export const noticeOf = (one: Pick<Held, 'store'>): Notice | null => seenIn(one).notice
+export const undo = ({ store }: Pick<Held, 'store'>): void => {
+  store.undo(VIEW)
+}
+export const redo = ({ store }: Pick<Held, 'store'>): void => {
+  store.redo(VIEW)
+}
+export const shownAt = (one: Held, record: string, spot: SpotName): unknown => {
+  const cell = one.store.seen().cellAt(record, SPOTS[spot])
+  return cell === undefined ? stored(one.server, record, spot) : cell.value
+}
+/** Typed and saved. */
+export async function saved(
+  one: Held,
+  record: string,
+  spot: SpotName,
+  value: string | null,
+): Promise<void> {
+  one.write(record, spot, value)
+  await one.last().answer()
+}
+export const codeOf = (one: Held): string | undefined => noticeOf(one)?.stayed?.code
