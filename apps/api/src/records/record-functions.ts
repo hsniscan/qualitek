@@ -6,6 +6,7 @@ import {
   countRecords,
   fieldOptions,
   listRecords,
+  nearNumbers,
   readHistory,
   readRecord,
   resolveTexts,
@@ -18,6 +19,8 @@ import {
   type ListGrants,
   type ListRefused,
   type ListRequest,
+  type NearNumbers,
+  type NearRequest,
   type OperationPage,
   type OptionsRefused,
   type OptionsRequest,
@@ -52,6 +55,11 @@ export interface RecordFunctions {
     grant: RecordGrant<'read'>,
     request: ResolveRequest,
   ) => Promise<ResolvedTexts | OptionsRefused>
+  /** What a number that is not there may have been meant to be, for whoever may open a record with it. */
+  readonly near: (
+    grant: RecordGrant<'read'>,
+    request: NearRequest,
+  ) => Promise<NearNumbers | OptionsRefused>
   /** The records of all these types with the text in their number. */
   readonly search: (
     grants: readonly RecordGrant<'read'>[],
@@ -83,6 +91,7 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     count: (grants, request) => countRecords(tx, reader, grants, request),
     options: (grant, request) => fieldOptions(tx, reader, grant, request),
     resolve: (grant, request) => resolveTexts(tx, reader, grant, request),
+    near: (grant, request) => nearNumbers(tx, reader, grant, request),
     search: (grants, request) => searchRecords(tx, reader, grants, request),
     history: (grant, id, page) => readHistory(tx, reader, grant, id, page),
     operations: (page) => tellOperations(tx, reader, access.people, page),

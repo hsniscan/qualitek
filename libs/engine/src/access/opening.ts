@@ -1,0 +1,147 @@
+/**
+ * Whether a record that is not there yet can be opened from the cell its number was typed into, and what has to be asked
+ * for it (decision 0024 §10.1, §10.3, §7 S9). Only where the record is part of the number of the row, so that the row
+ * cannot do without it. The window is made from the record type: nothing more than a new one cannot do without, and whose
+ * it is. Whatever else keeps the person from opening one there, the answer is the same: no cell says that it opens.
+ */
+import type { AccessModel, JsonObject } from '@qualitek/definition'
+import { arr, entries, get } from '@qualitek/definition/json'
+import { baseOf, narrowedBy } from '../records/model/ground.ts'
+import { deepClosed } from '../records/model/frozen.ts'
+import { isSeen, pathRights, saysMore, writerOf } from './cell-write.ts'
+import type { Writer } from './cell-write.ts'
+import { labelOf } from './column-names.ts'
+import type { Label } from './column-names.ts'
+import { opensOnlyOwn } from './create.ts'
+import type { Known } from './field-rules.ts'
+import { formParts } from './form-compile.ts'
+import type { FormPart } from './form-compile.ts'
+import { formField, groupsOfOne, lacksNeeded, placeOf, shownPart } from './form-definition.ts'
+import type { FormDefinition, FormField, Person } from './form-definition.ts'
+import type { Access } from './types.ts'
+import { groupColumns } from './view-columns.ts'
+
+/** Of a record type with a number; nothing here depends on who asks. */
+export interface CompiledOpening {
+  readonly label: Label
+  /** The fields that may have to be asked, by their names: their order in a stored definition is lost. */
+  readonly parts: readonly FormPart[]
+}
+
+/** By id of the record type. */
+export function compileOpenings(
+  definition: JsonObject,
+  model: AccessModel,
+): ReadonlyMap<string, CompiledOpening> {
+  const partOf = formParts(definition, model)
+  const openings = [...model.recordTypes].flatMap(([type, { key, partyField, secondField }]) => {
+    const def = get(get(definition, 'record_types'), type)
+    if (arr(get(def, 'key')).length === 0) return []
+    const asked = entries(get(def, 'fields')).filter(
+      ([name, one]) =>
+        get(one, 'required') === true ||
+        key.includes(name) ||
+        [partyField, secondField].includes(name),
+    )
+    const own = asked.flatMap(([name]) => partOf(type, name))
+    const inGroups = entries(get(def, 'field_groups')).flatMap(([group, one]) =>
+      groupColumns(definition, type, group, null, null)
+        .filter(({ step }) => {
+          const field = get(get(one, 'fields'), step?.path.split('.')[1] ?? '')
+          return get(field, 'required') === true
+        })
+        .flatMap(({ path, step }) => partOf(type, path, step)),
+    )
+    const byPath = (a: FormPart, b: FormPart): number => (a.step.path < b.step.path ? -1 : 1)
+    const parts = [...own.toSorted(byPath), ...inGroups]
+    return [[type, deepClosed({ label: labelOf(def), parts })] as const]
+  })
+  return new Map(openings)
+}
+
+export interface Opens {
+  /** The record type. */
+  readonly type: string
+  /** What one such record is called. */
+  readonly label: Label
+  /** Where the typed number goes. */
+  readonly number: FormField
+  /** The field for the record it stands on, which is the one the row names in the fields of `within`. */
+  readonly on?: string
+  /** What is asked beside: what a new record cannot do without, then whose it is. Often nothing. */
+  readonly form: FormDefinition
+  /**
+   * The company of whoever opens records of their own company only; `locked`: they can name no other. Without it nothing
+   * is said of a company: who chooses one chooses who sees the record.
+   */
+  readonly preset?: { readonly path: string; readonly value: string; readonly locked?: true }
+}
+
+/** What the window has a box for. */
+const ASKED: ReadonlySet<string> = new Set(['text', 'long_text', 'number', 'choice', 'party'])
+
+/** The other links of the row that say on what the new record stands. */
+const groundOf = (writer: Writer, { path }: Known): readonly string[] =>
+  (narrowedBy(writer.models, writer.model, path)?.by ?? []).filter((name) => isSeen(writer, name))
+
+const isGiven = (writer: Writer, path: string): boolean =>
+  isSeen(writer, path) && pathRights(writer, path).create
+
+function presetOf({ type, create }: Writer, asked: readonly FormField[]): Opens['preset'] {
+  const permits = create?.permits ?? []
+  const own = permits.find(opensOnlyOwn)?.partyId ?? null
+  const path = type.partyField ?? type.secondField
+  if (own === null || path === undefined || !asked.some((field) => field.path === path))
+    return undefined
+  const isLocked = !permits.some((permit) => !opensOnlyOwn(permit) && permit.writable.has(path))
+  // of the second company nothing is filled in: whoever may leave it empty is not told one
+  if (type.partyField === undefined && !isLocked) return undefined
+  return { path, value: own, ...(isLocked ? { locked: true } : {}) }
+}
+
+/** Null: from this field the person opens no record. `writer`: of the record the field is in. */
+export function opensOf(access: Access, writer: Writer, field: Known): Opens | null {
+  if (field.type !== 'link' || field.many || saysMore(writer, field)) return null
+  if (!writer.model.key.some((part) => part.field === field.path)) return null
+  const target = writerOf(access, writer.models, field.to)
+  const compiled = access.compiled.openings.get(field.to)
+  if (target === null || target.create === null || compiled === undefined) return null
+  const { model, type, read, create } = target
+  const base = baseOf(model)
+  if (base !== null && (groundOf(writer, field).length === 0 || !isGiven(target, base.field)))
+    return null
+  // the number is one text; what else is in the name of the record would have to be asked as well
+  const [part, ...more] = model.key.slice(base === null ? 0 : 1)
+  if (part === undefined || more.length > 0 || model.fields.get(part.field)?.type !== 'text')
+    return null
+  const person: Person = { access, read, create, model }
+  const shown = compiled.parts.flatMap((one) => shownPart(person, one))
+  const alone = groupsOfOne(shown)
+  const fields = shown.map((one) => formField(person, one, alone))
+  const number = fields.find(({ path }) => path === part.field)
+  if (number === undefined) return null
+  const rest = fields.filter(({ path }) => path !== part.field && path !== base?.field)
+  const parties = [type.partyField, type.secondField]
+  const needed = rest.filter(({ path, rule }) => rule.required && !parties.includes(path))
+  const companies = rest.filter(({ path }) => parties.includes(path))
+  const asked = [...needed, ...companies]
+  const places = [...asked, number].map(({ path, item = null }) => placeOf(path, item))
+  if (!asked.every(({ rule }) => ASKED.has(rule.type))) return null
+  if (lacksNeeded(person, new Set([...places, ...(base === null ? [] : [base.field])]), true))
+    return null
+  const { label } = compiled
+  const preset = presetOf(target, companies)
+  // where the type names no owner, somebody who opens only their own has to name their company as the second one
+  const isOwner = type.partyField !== undefined || !create.permits.every(opensOnlyOwn)
+  if (!isOwner && preset === undefined) return null
+  return {
+    ...{ type: field.to, label, number },
+    ...(base === null ? {} : { on: base.field }),
+    form: {
+      ...{ recordType: field.to, recordLabel: label, label },
+      sections: asked.length === 0 ? [] : [{ fields: asked }],
+      ...{ ranges: [], oneOf: [], sentence: null, lookups: [] },
+    },
+    ...(preset === undefined ? {} : { preset }),
+  }
+}

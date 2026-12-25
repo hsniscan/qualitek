@@ -79,7 +79,7 @@ export interface FormDefinition {
   readonly lookups: readonly LookupMatch[]
 }
 
-interface Person {
+export interface Person {
   readonly access: Access
   readonly read: RecordGrant<'read'>
   readonly create: RecordGrant<'create'>
@@ -111,7 +111,7 @@ interface Shown {
   readonly field: Known
 }
 
-function shownPart(person: Person, part: FormPart): readonly Shown[] {
+export function shownPart(person: Person, part: FormPart): readonly Shown[] {
   const { access, read, create, model } = person
   const { step } = part
   const { field, active = false } = modelField(model, step) ?? {}
@@ -124,7 +124,11 @@ function shownPart(person: Person, part: FormPart): readonly Shown[] {
 }
 
 /** `alone`: the groups of which the person has one field here, so that the item says enough. */
-function formField(person: Person, { part, field }: Shown, alone: ReadonlySet<string>): FormField {
+export function formField(
+  person: Person,
+  { part, field }: Shown,
+  alone: ReadonlySet<string>,
+): FormField {
   const { step, label, inItem, help, emptyLabel } = part
   const [group = ''] = step.path.split('.')
   const inGroup = alone.has(group) ? inItem?.item : inItem?.full
@@ -138,7 +142,7 @@ function formField(person: Person, { part, field }: Shown, alone: ReadonlySet<st
   }
 }
 
-function groupsOfOne(all: readonly Shown[]): ReadonlySet<string> {
+export function groupsOfOne(all: readonly Shown[]): ReadonlySet<string> {
   const paths = [
     ...new Set(all.flatMap(({ part: { step } }) => (step.item === null ? [] : [step.path]))),
   ]
@@ -146,11 +150,13 @@ function groupsOfOne(all: readonly Shown[]): ReadonlySet<string> {
   return new Set(groups.filter((group) => groups.indexOf(group) === groups.lastIndexOf(group)))
 }
 
-/** The fields the person sees that a new record needs and the form does not ask for. */
-function lacksNeeded(person: Person, asked: ReadonlySet<string>): boolean {
+/**
+ * Whether a new record needs a field that is not among those asked for (`placeOf`): one the person sees, or `ofAll` any.
+ */
+export function lacksNeeded(person: Person, asked: ReadonlySet<string>, ofAll = false): boolean {
   const lacks = (field: Known, item: string | null): boolean =>
     isNeeded(person.model, person.create, field) &&
-    isVisible(person, field.path) &&
+    (ofAll || isVisible(person, field.path)) &&
     !asked.has(placeOf(field.path, item))
   return [...person.model.fields.values()].some((field) =>
     field.type === 'group'
@@ -161,7 +167,7 @@ function lacksNeeded(person: Person, asked: ReadonlySet<string>): boolean {
       : lacks(field, null),
   )
 }
-const placeOf = (path: string, item: string | null): string =>
+export const placeOf = (path: string, item: string | null): string =>
   item === null ? path : `${path}[${item}]`
 
 /** What is measured is a field of another kind of record: who does not see it is told the name of the lower end. */

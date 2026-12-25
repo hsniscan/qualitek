@@ -125,12 +125,15 @@ describe('the number a record is found by', () => {
 })
 
 it('what a cell can say goes with the form of the answer: another name here is one more there', () => {
-  const said = new Set(Object.values(writes(jointsOf(ENTRY))).flatMap((one) => Object.keys(one)))
+  // whoever opens plans too is told of every cell all that can be said of one
+  const records = { ...RECORDS, plan: ['read', 'create'] }
+  const whole = jointsOf(change(ENTRY, writerWith({ records })))
+  const said = new Set(Object.values(writes(whole)).flatMap((one) => Object.keys(one)))
   expect({ form: ANSWER_FORM, said: [...said].toSorted() }).toEqual({
-    form: 12,
+    form: 13,
     said: [
       ...['decimals', 'field', 'happened', 'item', 'key', 'link', 'many', 'max', 'min', 'only'],
-      ...['pattern', 'required', 'shares', 'slot', 'through', 'within'],
+      ...['opens', 'pattern', 'required', 'shares', 'slot', 'through', 'within'],
     ],
   })
 })

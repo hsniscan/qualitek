@@ -200,7 +200,8 @@ Kabul (her biri otomatik uçtan uca testle):
 - [ ] (6-3d-2, karar 0024 §10; tasarımı bitti, ölçütleri §10.10) Sırasıyla:
   - [x] a: Zorunlu alanı sütunlarda olmayan tabloya da satır yazılır: eksik alan, kaydı açabilen kişide sütun olarak gelir (bugün Qualifications, Certificate date; karar 0024, "6-3d-2a'nın notları").
   - [x] d: paketin yeni sürümü (`piping` 1.5.2); kalite mühendisi izometri ve spool açar, değiştiremez.
-  - [ ] b1, b2: olmayan izometri ve spool, yazmayı kesmeden tek soruyla açılır; bekleyen bütün satırlar ona bağlanır. Aynı numaranın başka yazılışında uyarır.
+  - [x] b1: sunucu tarafı: hangi hücreden kayıt açılabildiği (`opens`) ve olmayan numaranın benzeri (`near`); ekranda henüz bir şey değişmez.
+  - [ ] b2: olmayan izometri ve spool, yazmayı kesmeden tek soruyla açılır; bekleyen bütün satırlar ona bağlanır. Aynı numaranın başka yazılışında uyarır.
   - [ ] c: telefonda yeni kayıt sayfası; geri tuşu yazılanı silmez, çift dokunuş tek kayıt açar.
 - [ ] Tablonun altına çok satır yapıştırarak toplu yeni kayıt açılır.
 - [ ] Seçili satırlarda bir alana toplu değer atanır; sütunda bul ve değiştir çalışır.

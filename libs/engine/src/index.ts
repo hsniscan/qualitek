@@ -10,8 +10,10 @@ export type { FormDefinition } from './access/form-definition.ts'
 export type { Described, DescribeColumn } from './access/describe.ts'
 export type { PastField, PastFields } from './access/past-fields.ts'
 export type { CellWrite } from './access/cell-write.ts'
+export type { Opens } from './access/opening.ts'
 export { ANSWER_FORM, UNFILTERED, UNSORTED, viewDefinition } from './access/view-definition.ts'
 export type {
+  ColumnWrite,
   OfferedTable,
   ViewColumn,
   ViewCreate,
@@ -39,6 +41,8 @@ export type {
   OptionsRefused,
   OptionsRequest,
 } from './records/read/field-options.ts'
+export { nearNumbers } from './records/read/near-numbers.ts'
+export type { NearNumbers, NearRequest } from './records/read/near-numbers.ts'
 export { resolveTexts } from './records/read/resolve.ts'
 export type { Resolved, ResolvedTexts, ResolveRequest, TextAsked } from './records/read/resolve.ts'
 export { searchRecords } from './records/read/search-records.ts'

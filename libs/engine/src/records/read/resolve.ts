@@ -120,8 +120,8 @@ interface Targets {
 }
 
 /** Of the records on which the rest of a row may stand those the person sees: id -> key. */
-async function groundsSeen(
-  { tx, reader: { access, at }, narrowed }: Targets,
+export async function groundsSeen(
+  { tx, reader: { access, at }, narrowed }: Pick<Targets, 'tx' | 'reader' | 'narrowed'>,
   ids: readonly string[],
 ): Promise<ReadonlyMap<string, string>> {
   const grant = narrowed === null ? null : access.reference(narrowed.base.to)

@@ -1,6 +1,7 @@
 /** The words of the access layer (decision 0014 §1, §2, §6). Types only, apart from the list of actions. */
 import type { AccessStep, Holds } from '@qualitek/definition'
 import type { CompiledForm } from './form-compile.ts'
+import type { CompiledOpening } from './opening.ts'
 import type { RecordGrant, ReferenceGrant, SeeAction } from './grant.ts'
 import type { CompiledMenu, MenuProblem } from './menu-compile.ts'
 import type { PastNames } from './past-fields.ts'
@@ -208,6 +209,8 @@ export interface CompiledAccess {
   readonly described: ReadonlyMap<string, CompiledDescribe>
   /** The forms records are added in, by their type (form-definition.ts). */
   readonly forms: ReadonlyMap<string, CompiledForm>
+  /** What is asked for a record that is opened from the cell of a link, by its type (opening.ts). */
+  readonly openings: ReadonlyMap<string, CompiledOpening>
   /** What the places the history of a record speaks of are called (past-fields.ts). */
   readonly past: PastNames
   readonly problems: readonly AccessProblem[]

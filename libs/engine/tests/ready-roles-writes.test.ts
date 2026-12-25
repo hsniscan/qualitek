@@ -107,6 +107,8 @@ describe('the weld log of the ready roles', () => {
       table?.columns.find((column) => column.path === path)?.write
     expect(write('spool')).toEqual({
       ...{ field: 'spool', required: false, link: true, key: true, within: ['iso'] },
+      // since piping 1.5.2 this role may also open the one that is not there yet
+      opens: expect.objectContaining({ type: 'spool', on: 'iso' }) as unknown,
     })
     expect(write('welders[1]')).toEqual({
       ...{ field: 'welders', slot: 1, required: false, link: true },
@@ -265,6 +267,49 @@ describe('the other tables', () => {
       expect(written('construction_engineer')).toEqual(expected.map((path) => [path, undefined]))
       expect(written('qc_inspector')).toEqual([])
     }
+  })
+
+  it('open a drawing or a spool from the cell of its number, and nothing else from any cell', () => {
+    const cellsOf = (role: string): readonly string[] =>
+      [...compiled.tables.keys()].flatMap((view) =>
+        (tableOf(view, role)?.columns ?? []).flatMap(({ path, write }) =>
+          write?.opens === undefined ? [] : [`${view} ${path}: ${write.opens.type}`],
+        ),
+      )
+    // the two lists of welds that wait for an inspection have the same cells as the weld log
+    const all = ['weld_log_grid', 'weld_submit_grid', 'fitup_submit_grid'].flatMap((view) => [
+      ...[`${view} iso: isometric`, `${view} spool: spool`],
+    ])
+    const opens = Object.keys(TYPED).filter((role) => cellsOf(role).length > 0)
+    expect(opens).toEqual(['project_manager', 'qc_engineer', 'construction_engineer'])
+    for (const role of opens)
+      expect(cellsOf(role).toSorted()).toEqual(['spool_grid iso: isometric', ...all].toSorted())
+  })
+
+  it('ask of a new drawing its revision and whose it is, and say no company themselves', () => {
+    const columns = tableOf('weld_log_grid', 'construction_engineer')?.columns ?? []
+    const [iso, spool] = ['iso', 'spool'].map(
+      (path) => columns.find((column) => column.path === path)?.write?.opens,
+    )
+    const asked = (opens: typeof iso): unknown =>
+      opens?.form.sections.map(({ fields }) =>
+        fields.map(({ path, rule }) => [path, rule.required]),
+      )
+    expect([iso?.number.path, iso?.on, asked(iso)]).toEqual([
+      ...['iso_no', undefined],
+      [
+        [
+          ['revision', true],
+          ['erection_company', false],
+          ['fabrication_company', false],
+        ],
+      ],
+    ])
+    expect([spool?.number.path, spool?.on, asked(spool)]).toEqual([
+      ...['spool_no', 'iso'],
+      [[['company', false]]],
+    ])
+    expect([iso, spool].map((opens) => opens?.preset)).toEqual([undefined, undefined])
   })
 
   it('say of the owner of a WPS that others see it with some of them', () => {

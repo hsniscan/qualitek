@@ -66,8 +66,8 @@ function fitsRow({ reader, asks }: Place, writer: Writer, field: string): Condit
 }
 
 /** With what tells the records apart, of those the person sees it of. */
-async function described(
-  { tx, reader }: Place,
+export async function described(
+  { tx, reader }: Pick<Place, 'tx' | 'reader'>,
   type: string,
   found: FieldOptions,
 ): Promise<FieldOptions> {
