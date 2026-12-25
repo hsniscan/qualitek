@@ -78,12 +78,6 @@ export const touchedFills = (
   changes: readonly ValueChange[],
 ): readonly Fill[] => fills.filter((fill) => changes.some(isAmong(placesOf(fill))))
 
-/** Those that write one of the places the operation has changed. */
-export const writingFills = (
-  fills: readonly Fill[],
-  changes: readonly ValueChange[],
-): readonly Fill[] => fills.filter((fill) => changes.some(isInPair([fill])))
-
 /** Whether the place is written by one of the rules: then it is not undone by itself (plan-fields.ts). */
 export const isInPair = (fills: readonly Fill[]): ((change: ValueChange) => boolean) =>
   isAmong(fills.flatMap(({ pairs }) => pairs.flatMap(({ parts }) => parts.map((p) => p.place))))

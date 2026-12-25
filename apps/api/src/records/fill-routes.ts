@@ -5,7 +5,7 @@ import type { AppliedFills } from '@qualitek/engine'
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/routes.ts'
 import type { Logger } from '../logger.ts'
-import { createAtOnce, type AtOnce } from '../projects/at-once.ts'
+import type { AtOnce } from '../projects/at-once.ts'
 import {
   createChangeSlots,
   type ChangeSlotLimits,
@@ -27,13 +27,12 @@ import { recordWriteFunctions, type RecordWriteFunctions } from './write-functio
 import { validateApply, type ApplyInput } from './write-input.ts'
 import { notApplied } from './write-outcomes.ts'
 
-/** Counts of one person at the same time (decision 0030 §5). */
-export const COUNTS_AT_ONCE = 1
 /**
  * Counts of all people together: one looks at every record of the table's types and keeps its connection
- * for seconds in a large project.
+ * for seconds in a large project (the sum of all such connections: decision 0018 §4). Whoever comes
+ * meanwhile waits without one; of a person one more, as a rule that was just saved is counted anew.
  */
-export const COUNT_SLOTS: ChangeSlotLimits = { slots: 2, queuePerPerson: 1, waitMs: 5000 }
+export const COUNT_SLOTS: ChangeSlotLimits = { slots: 1, queuePerPerson: 1, waitMs: 5000 }
 
 interface OneTable {
   readonly table: string
@@ -56,7 +55,6 @@ export function fillCountRoute(app: Hono<AuthEnv>, scoped: ProjectRouteDeps): vo
       // The rules are for several types; the engine asks for the rights to all of them and to the table.
       access: { kind: 'records' },
       params: tableParams,
-      atOnce: createAtOnce(COUNTS_AT_ONCE),
       inAll: createChangeSlots(COUNT_SLOTS),
       handler: async ({ records, scope: { projectStatus }, params: { table } }) => {
         // nothing is written in an archived project, so nobody may put rules to anything there
@@ -73,8 +71,6 @@ function answered(applied: AppliedFills): ProjectReply {
       return replyOk({ operationId: applied.operationId, types: applied.types })
     case 'replayed':
       return replyOk({ operationId: applied.operationId, types: applied.types, replayed: true })
-    case 'rules_changed':
-      return { ...notApplied('rules_changed'), details: { ...applied.now } }
     default:
       return notApplied(applied.outcome)
   }

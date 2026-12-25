@@ -9,7 +9,7 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { standingFills } from '../../access/fill-rights.ts'
 import type { StandingFills } from '../../access/fill-rights.ts'
 import { MOST_UNDONE } from '../../access/operation-list.ts'
-import { existing } from '../../access/sql-parts.ts'
+import { ALWAYS, existing } from '../../access/sql-parts.ts'
 import type { Fragment } from '../../access/sql-parts.ts'
 import { ownerOf, pairValues, samePair } from '../model/fills.ts'
 import type { Fill } from '../model/fills.ts'
@@ -18,12 +18,15 @@ import { readRuleRows } from './fill-facts.ts'
 import type { RuleRows } from './fill-facts.ts'
 import { giving, outcomesOf, remembering } from './fill-turns.ts'
 import type { Give, Looked, Outcome, Turn, Work } from './fill-turns.ts'
+import { inPieces } from './unnest.ts'
 import type { RecordWriter } from './writer.ts'
 
 /** Records one operation may write by the rules: as many as can be undone at once. */
 export const MOST_FILLED = MOST_UNDONE
 /** Records that are looked at with one statement. */
 const PAGE = 5_000
+/** The database puts at most fifty names with their values into an object at once. */
+const FIELDS_AT_ONCE = 50
 
 /** Whoever asks, in the project and by the version of the definition of the scope. */
 export type RulesAsker = Pick<RecordWriter, 'access' | 'models' | 'at' | 'definitionVersionId'>
@@ -86,7 +89,10 @@ function picked(fills: readonly Fill[]): Fragment {
     ...pairs.flatMap(({ parts }) => parts.map(({ place }) => place.field)),
   ])
   const each = [...new Set(names)].map((name) => sql`${name}::text, r.data -> ${name}::text`)
-  return sql`jsonb_build_object(${sql.join(each)})`
+  const objects = inPieces(each, FIELDS_AT_ONCE).map(
+    (some) => sql`jsonb_build_object(${sql.join(some)})`,
+  )
+  return sql.join(objects, sql` || `)
 }
 
 export interface FoundOfType {
@@ -97,7 +103,11 @@ export interface FoundOfType {
   readonly kept: number
 }
 
-/** Every live record of these types, a page after the other; null: more would change than may be written at once. */
+/**
+ * Every live record of these types, a page after the other in the order of their keys, for which there is an index
+ * (record_key_order_live): by their ids a small project beside a large one would be sorted anew for each page. Null: more
+ * would change than may be written at once.
+ */
 export async function lookThrough(
   tx: ScopedDb,
   { at }: Pick<RecordWriter, 'at'>,
@@ -107,26 +117,27 @@ export async function lookThrough(
   const found: FoundOfType[] = []
   let changed = 0
   for (const [type, own] of fills) {
-    const ids: string[] = []
+    // when somebody else writes meanwhile a record may get a later key and be found again
+    const ids = new Set<string>()
     let kept = 0
-    for (let after = '00000000-0000-0000-0000-000000000000'; ;) {
+    for (let after = ALWAYS; ;) {
       // joined with nothing `data` is unpacked once, and not anew for every field: half the time
-      const { rows: page } = await sql<Looked>`
-        select r.id, ${picked(own)} as data
-          from (select r.id, r.data || '{}'::jsonb as data from record r
-                 where ${existing('r', type, at)} and r.id > ${after}::uuid order by r.id limit ${PAGE}) r
-         order by r.id`.execute(tx)
+      const { rows: page } = await sql<Looked & { readonly key: string }>`
+        select r.id, r.key, ${picked(own)} as data
+          from (select r.id, r.key, r.data || '{}'::jsonb as data from record r
+                 where ${existing('r', type, at)} and ${after} order by r.key limit ${PAGE}) r
+         order by r.key`.execute(tx)
       const outcomes = await standingOutcomes(tx, { at }, page, { fills: own, give })
-      const changing = new Set(outcomes.filter(isChanged).map((one) => one.at.id))
+      for (const one of outcomes.filter(isChanged)) ids.add(one.at.id)
       kept += new Set(outcomes.filter(isKept).map((one) => one.at.id)).size
-      changed += changing.size
-      if (changed > MOST_FILLED) return null
-      ids.push(...changing)
+      if (changed + ids.size > MOST_FILLED) return null
       const last = page.at(-1)
       if (last === undefined || page.length < PAGE) break
-      after = last.id
+      after = sql<boolean>`r.key > ${last.key}`
     }
-    found.push({ type, ids, kept })
+    changed += ids.size
+    // in the order in which the history of the records is indexed: written in another one it takes longer
+    found.push({ type, ids: [...ids].toSorted(), kept })
   }
   return found
 }
@@ -142,17 +153,6 @@ export type FillsCount = { readonly seen: string } & (
   | { readonly tooMany: true }
 )
 
-export async function countBy(
-  tx: ScopedDb,
-  from: Pick<RecordWriter, 'at'>,
-  rules: RulesNow,
-): Promise<FillsCount> {
-  const found = await lookThrough(tx, from, rules)
-  const { seen } = rules
-  if (found === null) return { tooMany: true, seen }
-  return { types: found.map(({ type, ids, kept }) => ({ type, changes: ids.length, kept })), seen }
-}
-
 /** Null: as rulesNow. In a scope that reads everything is of one moment. */
 export async function countFills(
   tx: ScopedDb,
@@ -160,5 +160,9 @@ export async function countFills(
   table: string,
 ): Promise<FillsCount | null> {
   const rules = await rulesNow(tx, asker, table)
-  return rules === null ? null : countBy(tx, asker, rules)
+  if (rules === null) return null
+  const { seen } = rules
+  const found = await lookThrough(tx, asker, rules)
+  if (found === null) return { tooMany: true, seen }
+  return { types: found.map(({ type, ids, kept }) => ({ type, changes: ids.length, kept })), seen }
 }

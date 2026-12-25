@@ -193,7 +193,7 @@ Toplu cevap: `{ "operationId", "written": [{ "id", "version" }], "unchanged": [{
 | 409 | `already_reverted`, `not_revertible` | Geri alma |
 | 409 | `person_changed` | İstek başka biri adına gönderilmiş (5-4a'nın notları) |
 | 409 | `request_taken` | Tekli açma: bu `requestId` ile daha önce başka bir kayıt, iş ya da tür yazılmış; gönderilen yazılmadı |
-| 409 | `rules_changed`, `too_many_records` | Rota 18: kurallar, kişinin gördüğü sayıdan sonra değişmiş (`details` yeni sayıdır); 10.000'den çok kayıt değişecek |
+| 409 | `rules_changed`, `too_many_records` | Rota 18: kurallar, kişinin gördüğü sayıdan sonra değişmiş (yeni sayı rota 17'den sorulur); 10.000'den çok kayıt değişecek |
 | 409 | `already_assigned` | Tekli atama; topluda satır kodudur |
 | 409 | `type_not_ready`, `too_many_dependents`, `setup_pending`, `project_archived` | Tür çalıştırılamıyor; zincir sınırı (§3); kapının cevapları |
 | 413 | `payload_too_large` | |

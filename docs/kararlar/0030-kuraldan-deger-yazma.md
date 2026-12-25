@@ -101,13 +101,13 @@ Yalnız **kazananı olan**, değeri varsayılana eşit ve numarası boş eşler 
 | Rota | Cevap |
 | --- | --- |
 | `GET .../fills/:table` | `{ types: [{ type, changes, kept }], seen }` ya da `{ tooMany: true, seen }` |
-| `POST .../fills/:table/apply`, `{ requestId, person, seen }` | `{ operationId, types: [{ type, changed }] }`; kurallar değişmişse 409 `rules_changed` ve yeni sayı; sınır aşılırsa 409 `too_many_records` |
+| `POST .../fills/:table/apply`, `{ requestId, person, seen }` | `{ operationId, types: [{ type, changed }] }`; kurallar değişmişse 409 `rules_changed` (yeni sayıyı ekran birinci rotadan sorar); sınır aşılırsa 409 `too_many_records` |
 
 - **Yalnız `bulk: true` taşıyan doldurmalar** sayılır ve uygulanır (docs/03). Tablonun öyle bir doldurması yoksa şerit de yoktur.
 - **Bir tabloyu birden çok kayıt türü kullanabilir.** Cevap türleri ayrı sayar, şerit her birini yazar ("Weld 340, ..."); 10.000 sınırı toplama uygulanır, uygulama hepsi için tek işlemdir.
 - `seen`, kural satırlarının (kimlik, sürüm) ve tanım sürümünün özetidir: kişi gördüğü kuralları onaylar. Arada bir kaynağın değişmesi yeniden sordurmaz; cevap gerçekten değişen sayıyı söyler.
 - `kept`: en az bir hedefinde kazananı olan, kazananın değeri duran değerden farklı olan ve o değeri kişinin yazdığı kayıt. Kuralın hiçbir şey vermediği hedef sayılmaz.
-- **Sayma** kayıtların yalnız gereken alanlarını kimlik sırasıyla 5.000'lik sayfalarda okur; aynı ölçütler bir kez hesaplanır, arada ötekilere yol verilir (`breath.ts`). 10.000'i geçince durur. Kişi başına aynı anda bir istek; kural sayfası her açıldığında yinelenir.
+- **Sayma** kayıtların yalnız gereken alanlarını numara (`key`) sırasıyla 5.000'lik sayfalarda okur; aynı ölçütler bir kez hesaplanır, arada ötekilere yol verilir (`breath.ts`). 10.000'i geçince durur. Aynı anda bir sayma yürür; kural sayfası her açıldığında yinelenir.
 - **Uygulama tek işlemdir** (`rule_apply`): kuralları okur, `seen` ile karşılaştırır, farklı kayıtları bulur, kilitler, kilit altında yeniden okuyup yeniden hesaplar, artık farkı olmayanı bırakır, `openOperation` ve `writeRows` ile yazar. Toplu yazanların ortak yerini ister (`BATCH_SLOTS`). İkinci bir yazıcı yoktur.
 - **503 hiçbir şey yazmamıştır.** Kilitlenecek satırlardan biri o an doluysa istek taramayla birlikte baştan başlar ve bekleme sınırını (5 sn) aşabilir. Şerit aynı `requestId` ile kendiliğinden yeniden dener (`patience.ts` gibi), sonra "Şu an başkaları bu kayıtlara yazıyor, yeniden deneyin" der.
 - **İlerlemiş iş ayrılmaz:** kaynatılmış ya da muayenesi yapılmış kaydın değeri de değişir (soru 3). Motor bir kaydın ne kadar ilerlediğini bilmez.
@@ -165,6 +165,8 @@ Her eş için, öteki alanların planı çıktıktan sonra şunlar sorulur:
 | `undo/read-fills.ts` (yeni) | Yalnız işlem bir doldurmanın yerine dokunmuşsa, `lockAndRead` sonrasında `readLeft`, kural satırları ve gerekiyorsa §4 okunur; `PlanAsked` ile `planRecords`'a gider |
 
 **Uygulamayı geri alma hakkı.** Toplu uygulamada bütün satırlar `by_engine` olduğu için bugünkü `mayUndo` hiçbir alanı sormazdı: yalnız `update` hakkı olan taşeron, uygulama yalnız kendi kaynaklarına denk gelmişse onu geri alabilirdi. Kaydı değişmiş ama kişinin yazdığı satırı olmayan kayıtta, değişen hedeflerin kural tabloları için §5'in uygulama hakkı aranır; bu, uygulamanın geri alınmasını geri almayı da kapsar. `closedToUndo` aynı soruyu `rule_apply` için sorar (`canRevert`).
+
+**Kuralı tanımdan kalkmışsa** o yeri uygulama hakkıyla soracak kural yoktur. Onu, değişen alanı **bütün projede elle yazabilen** geri alır: kayıt türünde bütün projeyi kapsayan `update`, alanı her kayıtta görmek ve yazabilmek. Hiçbir rolün yazmadığı kural numarasını görmek yeter. Gerekçe: geri almak burada değeri elle yazmakla aynı şeydir, kimseye yeni bir güç vermez. Hazır rollerde kalite mühendisi ile kaynak mühendisidir; proje yöneticisi oranı yazmadığı için geri alamaz. Böyle biri yoksa kimse geri alamaz ve düğme kimseye görünmez. Vazgeçilen: "kimse geri alamaz" (yanlış uygulamayı düzeltmek kayıt kayıt elle yazmak olurdu); kural tablosunu yazabilene bırakmak (tablo da kalkmış olabilir, tabloyu yazmak oranı yazmak değildir).
 
 ### 7. "Henüz çalışmıyor" bilgisi
 
@@ -249,7 +251,7 @@ Her biri bir test ve bir bozmayla kapanır; bozma, testin düşürmesi gereken y
 | F9 | Hızlı yazılan çap ve oran sorusuz kaydolur; araya başkası girerse sorulur | Sürüm bakılmadan taban yenilenir | 4a |
 | F10 | Hedefi göremeyen kişi ölçütü geri alınca oran da döner ya da yeniden hesaplanır; cevap ondan söz etmez. Kişinin yazdığı oranın geri alınmasını, oranı yazamayan kişi geri alamaz | Kapalı eş hesaptan çıkarılır; yeniden hesap `by_engine: true` yazar | 4a |
 | F11 | Sayı, uygulamanın değiştirdiğiyle aynıdır; hemen ardından sayı 0'dır; tek işlemdir, geri alınca her şey eski halindedir; `kept` §5'teki tanımdır | Sayma ayrı bir hesap kullanır; kazananı olmayan kayıt `kept` sayılır | 4b |
-| F12 | Kural arada değişmişse 409 ve yeni sayı; kaynak arada değişmişse kilit altındaki haline göre yazılır | `seen` sorulmaz; kilitten önceki okuma yazılır | 4b |
+| F12 | Kural arada değişmişse 409, sayı yeniden sorulur; kaynak arada değişmişse kilit altındaki haline göre yazılır | `seen` sorulmaz; kilitten önceki okuma yazılır | 4b |
 | F13 | N9: dar kapsamlı, yalnız kural okuyan, kural tablosunun bir kısmını ya da bir alanını göremeyen, hedefi kapalı olan ve iki türden yalnız birine hakkı olan rol `fills` görmez, rotalar 403 verir, uygulamayı geri alamaz | Hak yalnız `update` sorar; türlerden biri yeterli sayılır | 4b |
 | F14 | `bulk` taşımayan doldurma sayılmaz ve uygulanmaz; iki tür ayrı sayılır, tek işlemde yazılır | `bulk` sorulmaz | 4b |
 | F15 | 10.000 kayıt yazılır ve geri alınır, hiçbir deyim 5 saniyeyi aşmaz; 10.001'de hiçbir şey yazılmaz; satırlardan biri sürekli doluysa 503 gelir, hiçbir şey yazılmaz, aynı `requestId` ile yinelenince bir kez yazılır | `insertChanges` tek deyim | 4b |
@@ -338,9 +340,12 @@ Yalnız sunucu ve motor. Göç, paket ve şema değişmedi.
 - **Hak kişiye sorulur, tek role değil:** kuralı bir rolü, kaynakları öteki rolü yazdıran kişi uygulayabilir. Hesap sahipliği tek başına yetmez: sahip yalnız okur.
 - **Görünümün cevabında `fills: true`** yalnız uygulayabilene ve etkin projede gelir; `ANSWER_FORM` 11 oldu. Kapalı alanı olan kişinin cevabı, kuralı `bulk` taşımayan tablonunkiyle aynıdır.
 - **Bir kayıt iki sayıda birden olabilir:** bir oranı değişecek, öteki oranı elle yazılmışsa hem `changes` hem `kept` içindedir.
-- **Yalnız kuralın yazdığı kaydın geri alınması** (`undo/rights.ts`): değişen yerleri yazan kuralların tabloları sorulur. Bugünkü tanımda o yeri yazan kural kalmamışsa kimse geri alamaz. İşlem listesi (`canRevert`) aynı işlevi sorar.
+- **Yalnız kuralın yazdığı kaydın geri alınması** (`undo/rights.ts`): değişen yerleri yazan kuralların tabloları sorulur. Bugünkü tanımda o yeri yazan kural kalmamışsa alanı bütün projede elle yazabilen geri alır (§6). İşlem listesi (`canRevert`) aynı işlevi sorar (`ruledUndo`); yalnız işlemin ilk 200 değişikliğine baktığı için iki türe birden uygulanmış büyük bir işlemde açık düğme yine 403 alabilir.
 - **Tekrar gelen istek:** işlem `source_ref` alanında tablonun kimliğini taşır. Aynı `requestId` başka bir tablo ya da olağan yazma için gelirse `request_taken` denir; olağan yazma da kural uygulamasının kimliğini kendi işi saymaz.
-- **Sayma** herkes için birlikte en çok iki tanedir (`COUNT_SLOTS`), kişi başına bir. Büyük projede bağlantıyı saniyelerce tutar; yer beklerken 503 gelebilir, ekran yeniden dener.
+- **Sayma** herkes için birlikte **bir** tanedir (`COUNT_SLOTS`; bağlantı hesabı 0018 §4). Büyük projede bağlantıyı saniyelerce tutar. Sonra gelen, bağlantı tutmadan en çok 5 saniye bekler, sonra 503 alır ve ekran yeniden dener; aynı kişinin ikinci isteği de bekler (kural kaydedilince gelen yeni sayma), üçüncüsü hemen 503 alır.
+- **`rules_changed` sayı taşımaz.** Yeni sayıyı uygulama hesaplasaydı 200.000 kaynakta 9 saniye boyunca projenin kilidini ve toplu yazma yerini tutardı; ekran sayıyı birinci rotadan sorar.
+- **Çok alanlı kural:** PostgreSQL bir çağrıda en çok 50 adı nesneye koyar; sayma alanları 50'lik parçalarla okur.
+- **Sayfalar kimlikle değil numarayla sıralanır:** onun dizini hazırdır (`record_key_order_live`). Kimlikle sıralanınca büyük bir projenin yanındaki küçük proje her sayfada baştan sıralanıyordu. Tarama sürerken numarası büyüyen kayıt ikinci kez görülür ve bir kez sayılır; numarası küçülen kayıt o uygulamada atlanabilir, sonraki sayıda görünür. Bulunanlar kimlik sırasıyla yazılır.
 - **Deyimler parçalanır:** geçmiş 20.000 satır, kayıt güncellemesi 2.500 kayıt. İkincisi tasarımda yoktu: 10.000 kaynakta 2,1 saniye süren tek deyimdi.
 - **Kural satırları bir kez okunur** (`giver`): her kayıt için yeniden okumak, 100.000 kaynağın sayımını 20 saniyeye çıkarıyordu. On bin kaydın geri alınması da bu yüzden iki deyim arasında 10 saniyeyi aşıp bağlantıyı düşürdü (`idle_in_transaction_session_timeout`); gerçek sınırlarla ölçülünce görüldü.
 - **Soru 3** (kaynatılmış kaynak) öneriyle yazıldı: hepsi değişir. Ayrılacaksa yeri `standingOutcomes` işlevidir; sayma ile uygulama birlikte değişir.
@@ -357,10 +362,12 @@ Yalnız sunucu ve motor. Göç, paket ve şema değişmedi.
 
 - Uygulama, tasarımın 11 ile 15 saniyelik tahmininden uzundur; sürenin çoğu geçmişin yazılmasıdır. O sırada aynı kaynaklara yazan 503 alabilir, rol ve kişi değişikliği de 5 saniyede sırası gelmediği için 503 alır (karar 0018).
 - Sunucu başkalarına en çok 0,8 saniye cevap vermeden kalır (geri alma); sayarken 0,07.
-
+- **200.000 kaynakta** (aynı gün, numarayla sayfalama; kimlikle olanla dönüşümlü ölçüldü, makine boş değildi): sayma 10 ile 15 sn (kimlikle 10 ile 14; geçmiş dağınık okunduğu için yaklaşık onda bir yavaş), 8.868 kaydı uygulama 19 ile 25 sn (kimlikle 19 ile 24; bir koşu 40 sn sürdü, nedeni bulunmadı), geri alma 14 ile 19 sn. Yanındaki 12.000 kaynaklı ikinci projede sayma 0,3 sn (kimlikle 0,4 ile 0,5), sayfa okuma üçte birine indi.
 
 ## Bilinen sınırlar
 
+- **Sayma yeri herkese ortaktır ve tektir.** Büyük projede bir sayma 10 saniyeyi aşabilir; o sırada başka firmanın sayması da 5 saniye bekleyip 503 alır. Okuma ve yazma etkilenmez. Saatlik hak yoktur. Şerit (4c) 503'te aralığı açarak yeniden dener.
+- **Kuralı tanımdan kalkmış uygulamada** yalnız numarası değişmiş kaydı, oranı yazamasa da bütün projede kaydı değiştirebilen ve numarayı gören geri alabilir; oran aynı kalır.
 - **Uygularken dolu satıra denk gelen istek** taramayı yineler; tarama 5 saniyeyi aşan bir projede yinelemeye vakit kalmaz ve istek hemen 503 alır. Hiçbir şey yazılmamıştır, aynı `requestId` ile yeniden denenir.
 - **10.000'den çok kaydı değiştiren uygulama yapılamaz** (0023). Büyük bir projede ilk uygulama buna takılabilir. Kural önce dar yazılıp uygulanır, her uygulamadan sonra **genişletilir**: "4 inç ve üstü", sonra "2 inç ve üstü". Aralık kaydırılırsa önceki kaynaklar kuralsız kalır ve ikinci uygulama onları boşaltır. İş 8'e kadar sürer.
 - **Ölçütü yazabilen, oranı dolaylı olarak değiştirir; taşeron da.** Oran taşerona kapalıdır (0022 §7) ama kaynağın sınıfını ya da çapını değiştirince RT %100'den %10'a inebilir. Geçmişte görünür, kimseye ayrıca söylenmez (soru 4).
