@@ -184,7 +184,8 @@ describe('a list that is written in', () => {
     const list = listOf(150)
     await list.look(0)
     await list.look(100)
-    expect(list.told.map(([rows]) => rows)).toEqual([100, 50])
+    // With the one it goes on from.
+    expect(list.told.map(([rows]) => rows)).toEqual([100, 51])
     expect(list.told[1]?.[1]).toBeGreaterThan(list.told[0]?.[1] ?? 0)
   })
 })

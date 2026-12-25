@@ -12,18 +12,44 @@ export const MOST_ROWS = 200
 const NOT_THERE = -1
 
 /**
+ * Where the rows of the table end in an answer: behind the last of those that stand together. Others may have put a
+ * row in between them, and taken one of them far away, which stands alone there.
+ */
+function endOfTable(
+  rows: readonly Row[],
+  beside: ReadonlySet<string>,
+  known: ReadonlySet<string>,
+): number {
+  let [end, most, together] = [0, 0, 0]
+  for (const [at, { id }] of rows.entries()) {
+    if (beside.has(id)) together += 1
+    else if (!known.has(id)) together -= 1
+    if (beside.has(id) && together >= most) [end, most] = [at + 1, together]
+  }
+  return end
+}
+
+/**
  * Of an answer the rows that come after those in the table. `beside`: rows of the table that stand where they
  * stood; `known`: all of them. Null: none of the first is in the answer, so that rows may be missing between
- * the table and it. `isTop`: it begins with the first row of the list, and nothing can be.
+ * the table and it. `isTop`: it begins with the first row of the list, and nothing can be. `isMoved`: others have
+ * put rows in between those of the table. They are not after it, and the table says that there are some.
  */
 export function goesOnAfter<R extends Row>(
   rows: readonly R[],
   beside: ReadonlySet<string>,
   known: ReadonlySet<string>,
   isTop: boolean,
-): readonly R[] | null {
-  const from = isTop ? 0 : rows.findIndex(({ id }) => beside.has(id))
-  return from === NOT_THERE ? null : rows.slice(from).filter(({ id }) => !known.has(id))
+): { readonly rows: readonly R[]; readonly isMoved: boolean } | null {
+  const first = rows.findIndex(({ id }) => beside.has(id))
+  if (first === NOT_THERE && !isTop) return null
+  const from = Math.max(0, first)
+  const end = from + endOfTable(rows.slice(from), beside, known)
+  const isNew = ({ id }: R): boolean => !known.has(id)
+  return {
+    rows: rows.slice(end).filter(isNew),
+    isMoved: rows.slice(isTop ? 0 : from, end).some(isNew),
+  }
 }
 
 /**

@@ -628,6 +628,67 @@ it('in a heading no letter is taken, and that is said', async () => {
   expect(all('.grid-lost')).toHaveLength(0)
 })
 
+describe('the row beside theirs, on its way while others change the list above them', () => {
+  const FAR = 600
+  /** The first or the last row of those that are read, and the arrow to the one beside it. */
+  const EDGES = { ArrowDown: 199, ArrowUp: FAR } as const
+  const changed = { come: 1, 'come, several': 3, go: -1, 'go, several': -3, 'stay as they are': 0 }
+
+  describe.each(['ArrowDown', 'ArrowUp'] as const)('%s', (arrow) => {
+    it.each(Object.entries(changed))('rows %s: it is the one beside theirs', async (_name, by) => {
+      const woods = await openWoods({ total: 1_000 })
+      const row = EDGES[arrow]
+      scrollBy({ top: (arrow === 'ArrowUp' ? row : row - 4) * rowHeight() })
+      if (arrow === 'ArrowUp') await woods.answerRows()
+      click(at(row, 'Boy'))
+      for (let n = 0; n < by; n += 1) woods.insertAbove(2_000 + n)
+      if (by < 0) woods.removeAbove(-by)
+      keys(arrow, '7', '5')
+      expect(box()).toBeNull()
+      await woods.answerRows()
+      const beside = arrow === 'ArrowUp' ? row - 1 : row + 1
+      expect([standsAt(), box()?.value]).toEqual([`A${String(beside)} · Boy`, '75'])
+      keys('Enter')
+      press('Escape')
+      await settle()
+      expect(changes(woods)).toEqual([[`tree-${String(beside)}`, { height: 75 }]])
+    })
+  })
+
+  it('also so many rows on that the one they count from is out of sight: it is read for that', async () => {
+    const woods = await openWoods({ total: 1_000 })
+    scrollBy({ top: FAR * rowHeight() })
+    await woods.answerRows()
+    click(at(FAR, 'Boy'))
+    woods.insertAbove(2_000)
+    keys(...Array.from({ length: 40 }, () => 'ArrowUp'), '7', '5')
+    await woods.answerRows()
+    expect([standsAt(), box()?.value]).toEqual([`A${String(FAR - 40)} · Boy`, '75'])
+  })
+
+  it('a row comes in between those that are there: it is not taken for the one under theirs', async () => {
+    let isThere = false
+    const woods = await openWoods({ total: 1_000 })
+    // 2.000 stands before 190 from then on; what is written there meanwhile keeps the rows in their places.
+    woods.listLater(1_000, (row) => (!isThere || row < 190 ? row : row === 190 ? 2_000 : row - 1))
+    await woods.answerRows()
+    scrollBy({ top: 195 * rowHeight() })
+    click(at(198, 'Boy'))
+    keys('7', '5', 'Enter')
+    await settle()
+    isThere = true
+    keys('7', '6', 'Enter', '7', '7')
+    await woods.answerRows()
+    keys('Enter')
+    press('Escape')
+    await settle()
+    const heights = [198, 199, 200].map((n, i) => [`tree-${String(n)}`, { height: 75 + i }])
+    expect(changes(woods)).toEqual(heights)
+    // It is not passed over in silence.
+    expect(text('.grid-status')).toContain('Liste değişti')
+  })
+})
+
 describe('the way to a cell of the list', () => {
   /** Its record is in another list, which is read only once it is looked for. */
   const away = async (): Promise<{ woods: Woods; onFind: ReturnType<typeof vi.fn> }> => {

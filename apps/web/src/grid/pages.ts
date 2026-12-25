@@ -15,6 +15,8 @@ export interface Sight {
   readonly end: number
   /** Which way the person is going: 1 down, -1 up. */
   readonly way: 1 | -1
+  /** A row elsewhere that somebody counts from: which one they are in is known once it is read. */
+  readonly also?: number | null
 }
 
 export const pageOf = (row: number): number => Math.floor(row / PAGE_ROWS)
@@ -41,8 +43,11 @@ export function nextPage(
 ): number | null {
   const last = pageOf(Math.max(0, total - 1))
   const inSight = pagesInSight(sight)
+  const also = sight.also == null ? [] : [pageOf(sight.also)]
   const ahead = (inSight.at(-1) ?? 0) + sight.way
-  const wanted = [...inSight, ahead].find((page) => page >= 0 && page <= last && !isRead(page))
+  const wanted = [...inSight, ...also, ahead].find(
+    (page) => page >= 0 && page <= last && !isRead(page),
+  )
   return wanted ?? null
 }
 
@@ -61,6 +66,10 @@ export function withPage(pages: Pages, page: number, { rows }: RowPage, sight: S
     .slice(0, KEPT_PAGES)
   return new Map(near)
 }
+
+/** Without the page right before this one. */
+export const withoutBefore = (pages: Pages, page: number): Pages =>
+  new Map([...pages].filter(([at]) => at !== page - 1))
 
 /** Without the pages that follow this one, up to the first that is not there. */
 export function withoutAfter(pages: Pages, page: number): Pages {

@@ -23,7 +23,7 @@ describe('reading the rows', () => {
     store.look(look(10))
     expect(rows.asked).toEqual([0])
     await rows.answer()
-    expect(rows.asked).toEqual([0, 100])
+    expect(rows.asked).toEqual([0, 99])
     expect(rows.counts()).toBe(1)
     expect(store.seen()).toMatchObject({
       total: 1_000,
@@ -44,7 +44,7 @@ describe('reading the rows', () => {
     for (const first of [2_000, 3_000, 40_000]) store.look(look(first))
     expect(rows.waiting()).toBe(1)
     await rows.answer()
-    expect(rows.asked).toEqual([0, 100, 1_000, 40_000, 40_100])
+    expect(rows.asked).toEqual([0, 99, 1_000, 40_000, 40_099])
     expect(store.seen().rowAt(1_010)?.id).toBe(treeId(1_010))
   })
 
@@ -484,7 +484,7 @@ describe('a list that became much shorter', () => {
     store.look(look(25_000))
     await rows.answer()
     expect(store.seen().total).toBe(2_000)
-    expect(rows.asked).toEqual([0, 100, 25_000])
+    expect(rows.asked).toEqual([0, 99, 25_000])
     // The table scrolls back to where the list now ends.
     store.look(look(1_980))
     await rows.answer()
@@ -592,5 +592,5 @@ it('another list asks for nothing where the one before was left', async () => {
   const store = createRowStore(rows, before.seen())
   store.look(look(2_500))
   await rows.answer()
-  expect(rows.asked).toEqual([0, 100])
+  expect(rows.asked).toEqual([0, 99])
 })

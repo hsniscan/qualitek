@@ -483,6 +483,21 @@ describe('on a phone', () => {
     expect(standsAt()).toBe('A2 · Boy')
   })
 
+  it('closed again the focus stays in the table when the list changes: a key there is still answered', async () => {
+    const woods = await open()
+    tap(at(2, 'Boy'))
+    await arrive()
+    tap(at(2, 'Boy'))
+    click(inSheet() ?? document.body)
+    await arrive()
+    click(button('Geçmişi kapat'))
+    expect(standsAt()).toBe('A2 · Boy')
+    await woods.list(500, (row) => row + 10)
+    expect(document.activeElement).toBe(query('[role="grid"]'))
+    press('9')
+    expect(query('.grid-lost').textContent).toContain('Hiçbir hücrede değilsiniz.')
+  })
+
   it('a sheet in a table that tells of no history has no such button', async () => {
     await openWoods()
     tap(at(2, 'Boy'))

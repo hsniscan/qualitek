@@ -8,6 +8,7 @@ import {
   rowIn,
   totalAfter,
   withoutAfter,
+  withoutBefore,
   withPage,
   type Pages,
   type Sight,
@@ -278,9 +279,12 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     }
     ;[isNew, left] = [false, undefined]
     shift = answer.shift
-    const held = answer.isJoined ? state.pages : withoutAfter(state.pages, page)
+    // What does not lead on to it is read again: between them somebody would pass a row by, and count wrong.
+    const onward = answer.isJoined ? state.pages : withoutAfter(state.pages, page)
+    const held = answer.isApart === true ? withoutBefore(onward, page) : onward
     const pages = withPage(held, page, answer, sight ?? TOP)
     const old = new Set([...state.old].filter((other) => other !== page && pages.has(other)))
+    const isMoved = state.isMoved || answer.isMoved === true
     // Rows have left the list by what was written into them, and are still there: it ends where it ends.
     const isWritten = written().size > 0
     if (page > 0 && answer.rows.length === 0 && !isWritten) {
@@ -297,7 +301,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     const end = isEnd || total === state.end ? total : answer.hasMore ? null : state.end
     const least = answer.hasMore ? page * PAGE_ROWS + answer.rows.length + 1 : 0
     if (total === null || known === null || total >= known || isWritten) {
-      change({ pages, old, end, least: Math.max(state.least, least) })
+      change({ pages, old, end, least: Math.max(state.least, least), isMoved })
       return
     }
     const kept = pagesAfterLoss(pages, sight ?? TOP, total)

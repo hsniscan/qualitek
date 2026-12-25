@@ -76,6 +76,26 @@ describe('a page of a list that is written in', () => {
   })
 })
 
+describe('a page of a list nobody here writes in', () => {
+  const beside = new Map([
+    [0, rowsOf(run(0, 100))],
+    [2, rowsOf(run(200, 300))],
+  ])
+  it.each([
+    ['has stayed as it was', run(0, 500), 100, false, true],
+    ['has a row more above', [900, ...run(0, 500)], 99, true, false],
+    ['has a row less above', run(1, 500), 101, true, false],
+    ['has a row more in it', [...run(0, 150), 900, ...run(150, 500)], 100, false, false],
+    ['ends in it', run(0, 150), 100, false, false],
+  ])('says what leads on to it and from it when the list %s', async (...row) => {
+    const [, order, first, isApart, isJoined] = row
+    const page = await readPage(ask({ order: () => order, page: 1, pages: beside, written: [] }))
+    expect(numbers(page)[0]).toBe(first)
+    expect(numbers(page).length).toBe(Math.min(100, order.length - 100))
+    expect(page).toMatchObject({ isApart, isJoined, hasMore: order.length > 200 })
+  })
+})
+
 it('a list that others have made shorter keeps the pages this person has written in', async () => {
   let order = run(0, 250)
   let isWritten = false

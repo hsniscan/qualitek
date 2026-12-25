@@ -12,7 +12,7 @@ describe('a list with a filter that is being written in', () => {
 
   it('goes on after a row that stands beside it in the answer, and not without one', () => {
     const after = (isTop: boolean, ...ids: readonly string[]): readonly string[] | null =>
-      idsOf(goesOnAfter(rows(...ids), beside, known, isTop))
+      idsOf(goesOnAfter(rows(...ids), beside, known, isTop)?.rows ?? null)
     expect(after(false, 'c', 'd', 'e')).toEqual(['d', 'e'])
     expect(after(false, 'z', 'a', 'b', 'c', 'd')).toEqual(['d'])
     // Something may be missing before d; from the first row of the list on nothing can be.
@@ -20,6 +20,21 @@ describe('a list with a filter that is being written in', () => {
     expect(after(true, 'd', 'e')).toEqual(['d', 'e'])
     // Sorted by what was written into it b has moved away: it says nothing of what stands beside it.
     expect(after(false, 'b', 'f')).toBeNull()
+  })
+
+  it('goes on after the last of them: a row others have put in between is none of those', () => {
+    const far = ['m', 'n', 'o', 'p', 'q']
+    const after = (isTop: boolean, ...ids: readonly string[]): unknown => {
+      const found = goesOnAfter(rows(...ids), beside, known, isTop)
+      return found === null ? null : [idsOf(found.rows)?.join(''), found.isMoved]
+    }
+    expect(after(false, 'a', 'x', 'b', 'c', 'd')).toEqual(['d', true])
+    expect(after(true, 'x', 'a', 'b', 'c', 'd')).toEqual(['d', true])
+    // What stands before the first of them may be of a page that was never read.
+    expect(after(false, 'x', 'a', 'b', 'c', 'd')).toEqual(['d', false])
+    expect(after(false, 'a', 'c', 'd')).toEqual(['d', false])
+    // One that others have taken far away does not take the rows before it along.
+    expect(after(false, 'a', ...far, 'c', 'd')).toEqual(['mnopqd', false])
   })
 
   it('has before it the rows right before one that stands beside it, all of them', () => {

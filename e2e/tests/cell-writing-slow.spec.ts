@@ -548,6 +548,37 @@ test('the cell that is pressed is the one that is written, or none is', async ({
   })
 })
 
+test('the row under the last one that is read stays the one under it when others add rows above', async ({
+  visitor,
+  installation,
+}) => {
+  const { page, sent, made, address } = await log(visitor, installation, 'Nil Deneme', 450)
+  const welds = made.records.filter(({ type }) => type === 'weld')
+  await page.goto(address)
+  await expect(page.locator('main .grid-count')).toHaveText('450 kayıt')
+  // Two pages have been read; the third is on its way while three welds come in at the top.
+  const rows = gate()
+  await page.route(QUERY, rows.hold)
+  await table(page)
+    .locator('..')
+    .evaluate((scroller) => {
+      const height = parseFloat(getComputedStyle(scroller).getPropertyValue('--grid-row'))
+      scroller.scrollTop = 190 * height
+    })
+  await (await cell(page, 199, 'Diameter')).click()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.type('77')
+  await expect(status(page)).toContainText('Diameter: 77')
+  await installation.addRecords(before(made))
+  rows.open()
+  await expect(cellBox(page)).toHaveValue('77')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await saved(page)
+  expect(sent).toEqual([{ record: welds[200]?.id, changes: { size_inch: 77 } }])
+  await page.unrouteAll({ behavior: 'wait' })
+})
+
 test('a column of a filtered list is filled in without a stop: every weld gets its day', async ({
   visitor,
   installation,

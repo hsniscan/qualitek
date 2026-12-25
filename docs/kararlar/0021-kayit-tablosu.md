@@ -199,6 +199,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 - Bellekte en çok 3.000 satır durur; en uzaktaki sayfa atılır.
 - **Sayı ayrı istenir.** Gelene kadar tablonun boyu bilinen satırlar kadardır, durum satırında "sayılıyor" yazar. Liste sayıyla çelişirse liste doğrudur.
 - Aynı kayıt iki sayfada gelirse (araya satır girmiştir) eski sayfa atılır ve yeniden okunur.
+- **Bir sayfa, yanında okunmuş sayfa varsa onun ucundaki satırla birlikte istenir** (en çok 102 satır). O satır artık orada değilse araya satır girmiş ya da çıkmıştır: yandaki sayfa atılır ve yeniden okunur. Yoksa iki sayfanın arasında bir kayıt sessizce atlanırdı.
 - Süzgeç değişince eski satırlar soluk kalır, yenisi gelince değişir; tablo boşalıp dolmaz. Yenisi okunamazsa eskiler de kalkar, yoksa yeni süzgecin sonucu sanılırlardı: tablonun yerinde neden ve "Yeniden dene" durur, sayı "alınamadı" der. 1 saniyeyi aşarsa ilerleme çizgisi çıkar (karar 0009).
 
 **Kaç istek.** Sunucu bir kişiye aynı anda en çok **üç** kayıt okuması verir (karar 0019 §1), fazlası 503 `service_busy` alır. Ekranın kuralı:

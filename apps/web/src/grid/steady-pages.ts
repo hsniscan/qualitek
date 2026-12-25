@@ -7,6 +7,9 @@ import { endsBefore, goesOnAfter, MOST_ROWS, renewed } from './write/steady-rows
 // has moved nobody can know, for writes and questions pass each other on the way: so a page is taken only
 // where its answer also has a row that stands beside it on screen. What cannot be joined is asked for again
 // elsewhere, and in the end said to be unread; it is never put there with a gap.
+//
+// Where nobody has written the page is right as it comes, and the one beside it, read earlier, may not be: others
+// have put rows in or taken some away since. It is asked for with the row that stands there on either side.
 
 export type PageAnswer = RowPage | 'busy' | null
 
@@ -52,6 +55,10 @@ export interface SteadyPage {
 export interface ReadPage extends RowPage {
   /** False: nobody knows whether the page after it, which is there, goes on where this one ends. */
   readonly isJoined: boolean
+  /** True: others have moved the list since the page before it was read, which does not lead on to this one. */
+  readonly isApart?: boolean
+  /** True: others have put rows in between those that are there. */
+  readonly isMoved?: boolean
   readonly shift: Shift
 }
 
@@ -100,23 +107,27 @@ async function readOnward(asked: SteadyPage, run: Run): Promise<ReadPage | 'busy
   let offset = Math.max(0, start - likelyLeft(asked) - SPARE)
   let back = PAGE_ROWS
   let isPassed = false
+  let isMoved = false
   for (let left = MOST_QUESTIONS; left > 0; left -= 1) {
     const { size } = written()
     const answer = await ask({ offset, limit: MOST_ROWS })
     if (!isPage(answer)) return answer
     const { rows, hasMore } = answer
     const known = new Set([...run.ids, ...idsOf(found)])
-    const fresh = goesOnAfter(rows, steadyOf(known, asked), known, run.isWhole && offset === 0)
-    if (fresh !== null) {
+    const after = goesOnAfter(rows, steadyOf(known, asked), known, run.isWhole && offset === 0)
+    if (after !== null) {
+      const fresh = after.rows
+      isMoved ||= after.isMoved
       const first = fresh[0]
       if (found.length === 0 && first !== undefined)
         shift = { left: Math.max(0, start - offset - rows.indexOf(first)), written: size }
       const taken = fresh.slice(0, PAGE_ROWS - found.length)
       found = [...found, ...taken]
       if (found.length === PAGE_ROWS || !hasMore) {
-        const after = steadyOf(idsOf(pages.get(page + 1)), asked)
-        const isJoined = !pages.has(page + 1) || after.has(fresh[taken.length]?.id ?? '')
-        return { rows: found, hasMore: hasMore || fresh.length > taken.length, isJoined, shift }
+        const next = steadyOf(idsOf(pages.get(page + 1)), asked)
+        const isJoined = !pages.has(page + 1) || next.has(fresh[taken.length]?.id ?? '')
+        const isMore = hasMore || fresh.length > taken.length
+        return { rows: found, hasMore: isMore, isJoined, isMoved, shift }
       }
       ;[back, isPassed] = [PAGE_ROWS, false]
       offset += Math.max(1, rows.length - SPARE)
@@ -171,14 +182,37 @@ async function readAlone(asked: SteadyPage): Promise<ReadPage | 'busy' | null> {
   }
 }
 
+/** A page of a list nobody here has written in, and whether those beside it still are. */
+async function readBeside({
+  rows: ask,
+  page,
+  pages,
+  shift,
+}: SteadyPage): Promise<ReadPage | 'busy' | null> {
+  const before = pages.get(page - 1)?.at(-1)
+  const after = pages.get(page + 1)?.[0]
+  const lead = before === undefined ? 0 : 1
+  const end = lead + PAGE_ROWS
+  const limit = after === undefined ? end : end + 1
+  const answer = await ask({ offset: page * PAGE_ROWS - lead, limit })
+  if (!isPage(answer)) return answer
+  const rows = answer.rows.slice(lead, end)
+  const next = answer.rows[end]
+  return {
+    ...{ rows, shift, hasMore: answer.hasMore || next !== undefined },
+    isJoined: next?.id === after?.id,
+    // Behind the end nothing is beside anything: where that is now will be asked for.
+    isApart: rows.length > 0 && before !== undefined && answer.rows[0]?.id !== before.id,
+  }
+}
+
 /** A page of the list. Null also when nobody can say which rows come next. */
 export async function readPage(asked: SteadyPage): Promise<ReadPage | 'busy' | null> {
-  const { rows: ask, page, pages, written, shift } = asked
+  const { page, pages, written } = asked
   if (written().size === 0) {
-    const answer = await ask({ offset: page * PAGE_ROWS, limit: PAGE_ROWS })
-    if (!isPage(answer)) return answer
+    const answer = await readBeside(asked)
     // Otherwise something was written while it was on its way, and the rest may have moved up before it.
-    if (written().size === 0) return { ...answer, isJoined: true, shift }
+    if (!isPage(answer) || written().size === 0) return answer
   }
   const run = runBefore(asked)
   if (run.isWhole || steadyOf(run.ids, asked).size > 0) return readOnward(asked, run)

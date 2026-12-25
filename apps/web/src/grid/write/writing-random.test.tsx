@@ -17,6 +17,7 @@ import {
   setupGrid,
   type Hand,
 } from '../test-support.tsx'
+import { PAGE_ROWS } from '../pages.ts'
 import type { GridView } from '../types.ts'
 import {
   box,
@@ -148,6 +149,14 @@ interface Place {
   readonly at: { readonly orders: readonly number[][]; readonly row: number }
 }
 
+interface Waiting {
+  readonly rows: number
+  readonly cells: number
+  /** What was typed for each of the cells before the last, and by how many rows it leads on. */
+  readonly ways: readonly { readonly text: string; readonly by: number }[]
+}
+const FIRST: Waiting = { rows: 0, cells: 0, ways: [] }
+
 function dice(seed: number): (sides: number) => number {
   let state = seed * 7919 + 17
   return (sides) => {
@@ -173,10 +182,10 @@ class Person {
    * The letters wait: the cell on screen is the first of them, not the one they are in by now. That is `rows` below
    * it, and `cells` further on.
    */
-  #waits: { readonly rows: number; readonly cells: number } | null = null
+  #waits: Waiting | null = null
   /** Where they stood last. */
   #column = LAST
-  /** How many trees were added above, by the state of the list. */
+  /** How many trees were added above, less those that have gone from there, by the state of the list. */
   readonly #added = new WeakMap<readonly number[], number>()
   /** The button is down: which cell comes of it is seen when it is up. */
   #isDown = false
@@ -285,6 +294,7 @@ class Person {
     // Once its row and what writing takes are there it waits no more; it may be closed to them.
     const isThere = this.#isKitThere && this.#treeIn(this.#rowOf(cell)) !== null
     if (box() !== null || isThere) this.#waits = null
+    this.#written()
     if (this.#place !== null && cell !== null) this.#stand(this.#place, cell)
     for (const token of this.#tokens)
       if (!token.isDone && this.#place === null) token.isBroken = true
@@ -342,8 +352,8 @@ class Person {
       this.#fail(`no longer said after another letter: ${before.join()}`)
   }
 
-  /** `isFast`: nothing happens meanwhile, and Enter leads on. */
-  async #type(isFast = false): Promise<void> {
+  /** `isFast`: nothing happens meanwhile, and Enter leads on, or what `way` says. */
+  async #type(isFast = false, way = 9): Promise<void> {
     const text = `M${String(this.#tokens.length + 1).padStart(3, '0')}Z`
     const at = this.#place
     const isFull = (this.#waits?.cells ?? 0) >= MOST_CELLS
@@ -367,10 +377,10 @@ class Person {
     for (const [i, letter] of Array.from(text).entries()) {
       if (i === pause) await this.#happens()
       this.#key(letter)
-      if (box() === null && this.#place !== null) this.#waits ??= { rows: 0, cells: 0 }
+      if (box() === null && this.#place !== null) this.#waits ??= FIRST
       this.#look()
     }
-    await this.#end(token, isFast ? 9 : this.#roll(11))
+    await this.#end(token, isFast ? way : this.#roll(11))
   }
   /** A column is filled in while its first row is on its way: sometimes more than there is room for. */
   async #run(): Promise<void> {
@@ -444,7 +454,24 @@ class Person {
 
   #further(rows: number): void {
     const waits = this.#waits
-    if (waits !== null) this.#waits = { rows: waits.rows + rows, cells: waits.cells + 1 }
+    if (waits === null) return
+    this.#waits = {
+      ...{ rows: waits.rows + rows, cells: waits.cells + 1 },
+      ways: [...waits.ways, { text: this.#tokens.at(-1)?.text ?? '', by: rows }],
+    }
+  }
+  /** The first of the cells that waited may have been written: the one on screen is further on then. */
+  #written(): void {
+    const waits = this.#waits
+    if (waits === null) return
+    const shown = query('.grid-active').textContent
+    const texts = [...waits.ways.map(({ text }) => text), this.#tokens.at(-1)?.text ?? '']
+    const first = texts.findIndex((text) => shown.includes(text))
+    const done = waits.ways.slice(0, Math.max(0, first))
+    // Once there was no room, nothing more is taken until all of them are written.
+    const cells = waits.cells < MOST_CELLS ? waits.cells - done.length : waits.cells
+    const rows = waits.rows - done.reduce((sum, { by }) => sum + by, 0)
+    this.#waits = { rows, cells, ways: waits.ways.slice(done.length) }
   }
 
   /** One of the buttons of the sheet, or beside it. */
@@ -520,6 +547,8 @@ class Person {
     if (isHeld && this.#roll(2) === 0) {
       await this.#one(8 + this.#roll(3))
       await this.#woods.answerRows()
+      // What is let go of now is said until they have chosen the other cell.
+      this.#look()
     }
     // 0: not at all; 1: over a letter; 2: over a text; 3: to another cell; 4: the browser makes something else of it.
     const slide = isPlain
@@ -708,10 +737,17 @@ class Person {
       this.#again()
     } else if (what === 6 || what === 7) this.#replace()
     else if (what === 8) {
-      const more = Array.from({ length: 1 + this.#roll(5) }, () => (this.#spare += 1))
-      this.#note(`${String(more.length)} trees above`)
-      this.#change([...more, ...this.#order].slice(0, TOTAL), more.length)
+      this.#above()
+      this.#again()
     } else this.#list()
+  }
+  /** At the server; the table is not told. */
+  #above(): void {
+    const more = Array.from({ length: 1 + this.#roll(5) }, () => (this.#spare += 1))
+    const isLess = this.#roll(3) === 0
+    this.#note(`${String(more.length)} trees above ${isLess ? 'go' : 'come'}`)
+    if (isLess) this.#change([...this.#order.slice(more.length), ...more], -more.length)
+    else this.#change([...more, ...this.#order].slice(0, TOTAL), more.length)
   }
   /** The record goes; it may come back a page further on. */
   #replace(): void {
@@ -726,12 +762,12 @@ class Person {
     }
     this.#note(this.#away === null ? 'it comes back' : 'its record goes')
     this.#change(order)
+    this.#again()
   }
   #change(order: number[], added = 0): void {
     this.#added.set(order, (this.#added.get(this.#order) ?? 0) + added)
     this.#orders.push(order)
     this.#everyOrder.push(order)
-    this.#again()
   }
   #again(): void {
     act(() => {
@@ -757,8 +793,9 @@ class Person {
   }
   async step(): Promise<void> {
     if (this.#rollUndo(8) === 0) await this.#undo()
-    const what = this.#roll(30)
-    if (what > 27) await this.#history()
+    const what = this.#roll(32)
+    if (what > 29) await this.#overTheEdge()
+    else if (what > 27) await this.#history()
     else if (what === 20) await this.#go()
     else if (what === 21) await this.#goElsewhere()
     else if (what > 24) await this.#run()
@@ -774,6 +811,46 @@ class Person {
     const top = this.#roll(TOTAL) * SPACING
     this.#note(`scroll to ${String(top)}`)
     scrollBy({ top })
+  }
+  /**
+   * From the last row that is read, or the first, to the one beside it, which is on its way; the list changes over
+   * them before that comes. What they type is for the one that stands beside theirs, wherever that is by then.
+   */
+  async #overTheEdge(): Promise<void> {
+    if (sheet() !== null) return
+    const isUp = this.#roll(2) === 0
+    const height = parseFloat(query('.grid-scroller').style.getPropertyValue('--grid-row'))
+    this.#list()
+    if (isUp) await this.#woods.answerRows()
+    else await this.#woods.answerOne()
+    this.#look()
+    scrollBy({ top: (isUp ? 2 * PAGE_ROWS : PAGE_ROWS - 5) * height })
+    if (isUp) {
+      // Read again: only what is in sight stays.
+      this.#again()
+      await this.#woods.answerRows()
+    }
+    this.#look()
+    const [row, column] = [isUp ? 2 * PAGE_ROWS : PAGE_ROWS - 1, NOTE + this.#roll(3)]
+    const beside = row + (isUp ? -1 : 1)
+    this.#note(`the edge: row ${String(row)}, ${FIELD[column] ?? ''}`)
+    // Another page may have been on its way before.
+    if (this.#treeIn(row) === null || this.#treeIn(beside) !== null) return
+    await this.#press(row, column, 'mouse', true)
+    if (this.#roll(3) === 0) await this.#type(true, isUp ? 4 : 9)
+    else {
+      this.#note(isUp ? 'ArrowUp' : 'ArrowDown')
+      if (this.#place !== null) this.#place = this.#beside(this.#place, isUp ? -1 : 1)
+      this.#key(isUp ? 'ArrowUp' : 'ArrowDown')
+      this.#look()
+    }
+    if (this.#roll(4) > 0) this.#above()
+    if (this.#roll(4) === 0) this.#again()
+    this.#look()
+    await this.#type(true)
+    await this.#woods.answerRows()
+    this.#look()
+    await this.#type(true)
   }
   /** They stay in their cell, and type on in it when the list has been read again. */
   async #lookAway(): Promise<void> {

@@ -111,7 +111,10 @@ export function useRowHistory(options: RowHistoryOptions): RowHistoryAround {
   useLayoutEffect(() => {
     if (wasOpen.current && !isOpen) {
       const grid = scrollerRef.current?.querySelector<HTMLElement>('[role="grid"]')
-      lead(grid?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]') ?? grid)
+      const to = grid?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]') ?? grid
+      // The browser may have put it there while the panel was closed, and the table has not heard of that.
+      if (to != null && document.activeElement === to) to.blur()
+      lead(to)
     }
     wasOpen.current = isOpen
   }, [isOpen, scrollerRef])
