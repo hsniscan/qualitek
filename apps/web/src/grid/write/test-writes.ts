@@ -108,7 +108,11 @@ export function createServer(): {
   readonly closed: Set<SpotName>
   readonly byOther: (id: string, fields: Fields) => void
   /** What the rules make of a write: other fields of the record, written with it (decision 0030). */
-  readonly rules: { fill: ((written: Fields, before: Fields) => Fields) | null }
+  readonly rules: {
+    fill: ((written: Fields, before: Fields) => Fields) | null
+    /** What they say today, where an undoing would bring `old` back; left out: the same. */
+    again?: (spot: SpotName, old: string | null, now: Fields) => string | null
+  }
   readonly remove: (id: string) => void
   readonly update: RecordsClient['updateRecord']
   readonly create: RecordsClient['createRecord']
@@ -249,11 +253,15 @@ export function createServer(): {
     // What a rule has made goes back with what it was made of, and is nobody's news without that (0030, section 6).
     const isBack = undone.changes.some((change) => !change.isRuled && isIntact(change))
     const going = undone.changes.filter((change) => isIntact(change) && (isBack || !change.isRuled))
-    const stays = undone.changes.filter((change) => !isIntact(change))
+    const again = ({ spot, old, isRuled }: Operation['changes'][number]): string | null =>
+      isRuled ? old : (rules.again?.(spot, old, one.fields) ?? old)
+    const stays = undone.changes.filter(
+      (change) => !isIntact(change) || (going.includes(change) && again(change) !== change.old),
+    )
     const skipped =
       stays.length === 0 ? [] : [{ code: 'changed', fields: stays.map(({ spot }) => spot) }]
     if (going.length === 0) return Promise.resolve(answered(null, skipped))
-    const fields = Object.fromEntries(going.map(({ spot, old }) => [spot, old]))
+    const fields = Object.fromEntries(going.map((change) => [change.spot, again(change)]))
     const ruled = new Set(going.filter(({ isRuled }) => isRuled).map(({ spot }) => spot))
     commit(undone.record, one.version + 1, fields, { by: UNDONE, operation: requestId, ruled })
     undone.revertedBy = requestId

@@ -75,9 +75,13 @@ function world(
   for (const id of RECORDS)
     server.records.set(id, { version: 1, fields: { no: `N-${id}`, day: null, size: 'S' } })
   const hasRule = seed % 2 === 0
-  if (hasRule)
+  if (hasRule) {
     server.rules.fill = ({ size }, { material = null }) =>
       size === undefined ? {} : { material: byRule(size, material) }
+    // What a rule had written comes back as it is for the size of today.
+    server.rules.again = (spot, old, { size = null }) =>
+      spot === 'material' && old?.startsWith(RULED) === true ? byRule(size, old) : old
+  }
 
   // --- the way to the server
   let isGood = false
@@ -180,13 +184,16 @@ function world(
     all.has(`${cell} ${JSON.stringify(value)}`)
   let serial = 0
 
-  const type = (): void => {
-    const [record, spot] = [oneOf(RECORDS), oneOf(CELLS)]
+  const type = (
+    record: string = oneOf(RECORDS),
+    spot: SpotName = oneOf(CELLS),
+    wanted?: 'something' | 'nothing',
+  ): void => {
     const cell = cellOf(record, spot)
     const now = drawn(record, spot)
     serial += 1
     // Also what is still shown there, and nothing at all.
-    const luck = random()
+    const luck = wanted === undefined ? random() : wanted === 'nothing' ? 0.2 : 1
     const isUndoing = store.seen().mayChange(record)
     // Also the cell that goes back with it: what is typed there is sent, whatever it is.
     const wasUndoing =
@@ -209,6 +216,9 @@ function world(
     // Another write of the same value is another one; what is typed over the one before is not known by it.
     const wasGone = new Set(gone)
     if (value !== now || wasUndoing) gone.delete(`${cell} ${JSON.stringify(value)}`)
+    // Of two steps with the same value nobody could say here which of them has gone.
+    const isTwice = (one: Done): boolean => one.cell === cell && one.to === value
+    if (isGone(cell, value, wasGone) && done.some(isTwice)) isBlurred = true
     const couldRedo = store.seen().undoIn(VIEW.id).canRedo
     store.write(
       { view: VIEW, record, spot: SPOTS[spot], row: rowNow(record) },
@@ -218,11 +228,10 @@ function world(
       last.set(cell, value)
       pressedAfter.delete(cell)
     } else if (last.get(cell) !== value) last.delete(cell)
-    // Emptied in the place of a value that waits ahead of a size, it is filled in with that.
-    const isFilled = store.seen().cellAt(record, SPOTS.size) !== undefined
-    if (hasRule && spot === 'material' && value === null && isFilled) last.delete(cell)
     if (wasUndoing && value === now) count('the same while it is undone')
     // --- by hand
+    const isEmptied = hasRule && spot === 'material' && value === null
+    if (isEmptied) neverTyped(record, (one) => one.cell === cell && !isGone(cell, one.to, wasGone))
     const before = values.get(cell) ?? null
     // A press that waits for the one it is typed over falls, and the others with it.
     const isUnsent = (one: Done): boolean => one.cell === cell && !isGone(cell, one.to, wasGone)
@@ -254,6 +263,26 @@ function world(
       done = own.from === value ? rest : [...rest, { cell, from: own.from, to: value, ruled }]
       if (own.from === value) isBlurred = true
     } else done = [...done, { cell, from: before, to: value, ruled }]
+  }
+  /**
+   * Emptied after a size that waits behind a value there: the value is never sent, and the cell is emptied after the
+   * size. So the rule has had its say in between, over what stood there before that value.
+   */
+  const neverTyped = (record: string, isUnsent: (one: Done) => boolean): void => {
+    const [cell, size] = [cellOf(record, 'material'), cellOf(record, 'size')]
+    const at = done.findLastIndex(isUnsent)
+    const own = done[at]
+    if (own === undefined || !done.slice(at).some((one) => one.cell === size)) return
+    count('emptied behind a size')
+    values.set(cell, own.from)
+    done = done.flatMap((one, i) => {
+      if (one === own) return []
+      if (i < at || one.cell !== size) return [one]
+      const from = values.get(cell) ?? null
+      const to = byRule(one.to, from)
+      values.set(cell, to)
+      return [{ ...one, ruled: to === from ? undefined : { cell, from, to } }]
+    })
   }
   /** What the rule makes of a size, by hand; `before`: of the size that this one takes the place of. */
   const ruledBy = (
@@ -346,6 +375,10 @@ function world(
       by.set(cell, who)
     }
     const { notice } = store.seen().undoIn(VIEW.id)
+    if (notice?.instead !== undefined) {
+      count(notice.instead.isKnown ? 'of the rule' : 'of whom nobody knows')
+      expect(isBlurred, 'something else came back by itself').toBe(true)
+    }
     if (notice?.stayed != null && notice.stayed.code !== 'none') {
       count(notice.stayed.code)
       expect(isBlurred, `${notice.stayed.code} came by itself`).toBe(true)
@@ -365,9 +398,40 @@ function world(
     }
   }
 
+  const byOther = (record: string, spot: 'day' | 'size'): void => {
+    // What was typed stands there already and nothing waits: they write over it, and it was not lost on the way.
+    for (const name of CELLS) {
+      const cell = cellOf(record, name)
+      const stands = server.records.get(record)?.fields[name] ?? null
+      const isSettled = store.seen().cellAt(record, SPOTS[name]) === undefined
+      if (isSettled && last.get(cell) === stands) last.delete(cell)
+    }
+    server.byOther(record, { [spot]: `o${String((serial += 1))}` })
+  }
+  /** What comes together too seldom by itself. */
+  const beside = async (): Promise<void> => {
+    const record = oneOf(RECORDS)
+    if (!others) {
+      // Emptied last, the cell is empty in the end; the first is on its way, and the others wait for it.
+      await clock.pass(3000)
+      type(record, 'day', 'something')
+      type(record, 'material', 'something')
+      type(record, 'size', 'something')
+      type(record, 'material', 'nothing')
+      return
+    }
+    type(record, 'size', 'something')
+    type(record, 'material', 'something')
+    await clock.pass(2000)
+    byOther(record, 'size')
+    press('undo')
+    await clock.pass(1000)
+  }
+
   const step = async (): Promise<void> => {
     const luck = random()
-    if (luck < 0.35) type()
+    if (hasRule && random() < 0.03) await beside()
+    else if (luck < 0.35) type()
     else if (luck < 0.55) press('undo')
     else if (luck < 0.7) press('redo')
     else if (luck < 0.76) readAll()
@@ -377,8 +441,7 @@ function world(
       look += 1
       showNow()
     } else if (luck < 0.86 && others) {
-      const id = oneOf(RECORDS)
-      server.byOther(id, { [oneOf(['day', 'size'] as const)]: `o${String((serial += 1))}` })
+      byOther(oneOf(RECORDS), oneOf(['day', 'size'] as const))
     } else if (luck < 0.86) {
       // in a cell that this person does not touch
       server.byOther(oneOf(RECORDS), { heat: `o${String((serial += 1))}` })
@@ -432,12 +495,16 @@ function world(
 /** More of them, from another number on: UNDO_RUNS=20000 UNDO_FROM=1000 */
 const RUNS = Number(process.env['UNDO_RUNS'] ?? 600)
 const FROM = Number(process.env['UNDO_FROM'] ?? 1)
-const STEPS = 40
+/** The longer it goes on, the likelier something happens after which less is known: every third one is short. */
+const stepsOf = (seed: number): number => (seed % 3 === 0 ? 12 : 40)
 
 describe('undone and done again, whatever happens on the way', () => {
   it.each([
-    [false, ['whole', 'undo answer lost', 'undo busy', 'typed over', 'rights']],
-    [true, ['changed', 'asked', 'undo', 'redo']],
+    [
+      false,
+      ['whole', 'undo answer lost', 'undo busy', 'typed over', 'rights', 'emptied behind a size'],
+    ],
+    [true, ['changed', 'asked', 'undo', 'redo', 'of the rule']],
   ] as const)(
     'every cell has in the end what it would have had at once (others type as well: %s)',
     async (others, needed) => {
@@ -445,7 +512,7 @@ describe('undone and done again, whatever happens on the way', () => {
       for (let seed = FROM; seed < FROM + RUNS; seed += 1) {
         const { step, finish, counts } = world(seed, others)
         try {
-          for (let i = 0; i < STEPS; i += 1) await step()
+          for (let i = 0; i < stepsOf(seed); i += 1) await step()
           await finish()
         } catch (error) {
           throw new Error(`seed ${String(seed)}`, { cause: error })

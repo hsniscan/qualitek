@@ -440,25 +440,58 @@ describe('a rate that a rule has written', () => {
     })
   })
 
-  it('a rate is undone after somebody else has written the diameter: it is what the rule says now', async () => {
-    const row = await weld({ size_inch: 4 })
-    const [one, two] = [storeOf(quality), storeOf(engineer)]
-    typing(one, row)('rt', 70)
-    await isDone(one)
-    typing(two, await read(row.id))('size', 1)
-    await isDone(two)
-    expect(await stands(row.id)).toEqual([1, 70, null, 100])
-    one.undo(VIEW)
-    await isDone(one)
-    // not the 10 that stood there, for no rule is for this diameter: so it is not said to have gone back
-    expect([await stands(row.id), drawn(one, row)]).toEqual([thin, thin])
-    expect(noticeOf(one)).toMatchObject({
-      ...{
-        done: [],
-        stayed: { code: 'changed', cells: [{ spot: SPOTS.rt, to: { value: null } }] },
-      },
-    })
-    expect(one.seen().problems).toEqual([])
+  // Not what stood there before: that was the rate of another diameter.
+  it.each([
+    ['there is no rule for it', 4, 1, thin, false],
+    ['a rule gives another rate', 1, 4, thick, false],
+    ['a rule gives another rate, and the answer is lost', 1, 4, thick, true],
+  ] as const)(
+    'a rate is undone after somebody else has written the diameter: %s',
+    async (_name, before, after, now, isLosing) => {
+      const row = await weld({ size_inch: before })
+      // the first is the answer to what is typed, the second that to the undoing
+      const client = isLosing ? losing(quality.page, 2) : quality.page
+      const [one, two] = [storeOf(quality, client), storeOf(engineer)]
+      typing(one, row)('rt', 70)
+      await isDone(one)
+      typing(two, await read(row.id))('size', after)
+      await isDone(two)
+      const typed = [after, 70, null, now[3]]
+      expect(await stands(row.id)).toEqual(typed)
+      one.undo(VIEW)
+      await isDone(one)
+      expect([await stands(row.id), drawn(one, row)]).toEqual([now, now])
+      expect(noticeOf(one)).toMatchObject({
+        ...{ stayed: null, done: [{ spot: SPOTS.rt, to: { value: now[1] } }] },
+        instead: { wasEmptied: false, isKnown: !isLosing },
+      })
+      // the step is still there: again, and back once more
+      for (const [way, values] of [
+        ['redo', typed],
+        ['undo', now],
+      ] as const) {
+        one[way](VIEW)
+        await isDone(one)
+        expect([await stands(row.id), drawn(one, row)]).toEqual([values, values])
+        expect(noticeOf(one)?.stayed).toBeNull()
+      }
+      expect(one.seen().problems).toEqual([])
+    },
+  )
+
+  it('typed, the diameter, and emptied, all before anything is sent: it is empty in the end', async () => {
+    const row = await weld({ size_inch: 1 })
+    // the day is on its way: what is typed after it waits
+    const store = storeOf(quality)
+    const type = typing(store, row)
+    type('date', '2026-05-12')
+    type('rt', 70)
+    type('size', 4)
+    type('rt', null)
+    await isDone(store)
+    const empty = [4, null, null, 50]
+    expect([await stands(row.id), drawn(store, row)]).toEqual([empty, empty])
+    expect(store.seen().problems).toEqual([])
   })
 })
 

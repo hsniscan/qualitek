@@ -71,7 +71,10 @@ export function noticeText(
       valueOf(cell, cell.from),
       valueOf(cell, cell.to),
     ]
-    return from === null || to === null ? name : say('column_change', { column: name, from, to })
+    // What was typed was no change, as it turned out: there is nothing to be told of it.
+    return from === null || to === null || from === to
+      ? name
+      : say('column_change', { column: name, from, to })
   }
   const nameOf = (cell: NoticeCell): string => {
     const column = writes.columnAt(cell.spot)
@@ -81,17 +84,32 @@ export function noticeText(
   const listOf = (texts: readonly string[]): string =>
     texts.filter((text) => text !== '').join(context.t('list_separator'))
 
+  /** Null: what stands there now is not told, so nothing is said of it. */
+  const insteadText = (cell: NoticeCell = NO_CELL): string | null => {
+    const { instead } = notice
+    const column = writes.columnAt(cell.spot)
+    if (instead === undefined || cell.to === undefined || column === undefined) return null
+    const value = writes.shownText(column, cell.to)
+    const byRule = instead.isKnown && writes.isOfRule(column, cell.to)
+    const now = value === null ? (byRule ? 'now_ruled_empty' : 'now_empty') : null
+    const text = say('instead', {
+      what: say(instead.wasEmptied ? 'what_emptied' : 'what_typed'),
+      now: say(now ?? (byRule ? 'now_ruled' : 'now_other'), { value: value ?? '' }),
+    })
+    return placedAt(text, [cell])
+  }
   const placed = listOf([row, ...notice.done.map(changeText)])
-  const isDone = stayed === null || notice.done.length > 0
-  const done = !isDone
-    ? ''
-    : [say(of(['undone', 'redone'])), ...(placed === '' ? [] : [placed])].join(' ')
 
   /** "W07, WPS: ..."; without a place it begins like any sentence. */
   const placedAt = (text: string, cells: readonly NoticeCell[]): string => {
     const place = listOf([row, ...cells.map(nameOf)])
     return place === '' ? capital(text, locale) : say('with_reason', { place, reason: text })
   }
+  const isDone = stayed === null || notice.done.length > 0
+  const what = insteadText(notice.done[0]) ?? placed
+  const done = !isDone
+    ? ''
+    : [say(of(['undone', 'redone'])), ...(what === '' ? [] : [what])].join(' ')
   const reasonOf = (code: Exclude<UndoCode, Whole>, cells: readonly NoticeCell[]): string => {
     const reason = say(code === 'changed' ? changedKey(cells) : of(REASONS[code]), {
       value: valueOf(cells[0] ?? NO_CELL, cells[0]?.to) ?? '',

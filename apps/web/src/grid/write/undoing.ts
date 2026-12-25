@@ -460,8 +460,19 @@ function reverted(
   })
   const isOld = turn < state.forgottenAt
   const was = knownIn(state.rows, one.record, one.view)
-  const done = results.flatMap(({ spot, code }) => (code === null ? [spot] : []))
-  const stayed = results.filter(({ code }) => code !== null)
+  // Something was undone, and there is only this cell: what the person typed is gone, and what stood there before does
+  // not stand there. That is what a rule says by now (decision 0030, section 6); or, when the answer was lost, what
+  // anybody may have written since.
+  const [only, ...more] = results
+  const isInstead =
+    press.way === 'undo' &&
+    operationId !== null &&
+    only?.code === 'changed' &&
+    isComparable(only.spot) &&
+    more.length === 0
+  const isRuled = isInstead && replayed !== true
+  const done = results.flatMap(({ spot, code }) => (code === null || isInstead ? [spot] : []))
+  const stayed = isInstead ? [] : results.filter(({ code }) => code !== null)
   const ours = results.flatMap(({ spot, isThere }) => (isThere === true ? [spot] : []))
   const known = row === null ? state : settledBehind(state, one.record, row, { before, isExact })
   const seen =
@@ -484,10 +495,28 @@ function reverted(
       row === null && operationId !== null ? new Set([...state.closed, one.record]) : state.closed,
   }
   const cells = isOld ? [] : done.map((spot) => cellFrom(spot, inRow(was, spot), inRow(row, spot)))
+  const told = (): Notice | null => {
+    // Something newer was typed there while it was on its way: that is what the person looks at.
+    const left = cells.filter(({ spot }) => !isTypedOver(state, press, spot))
+    if (left.length === 0 && cells.length > 0) return null
+    if (isInstead) {
+      const to = inRow(row, only.spot)
+      const instead = { wasEmptied: step.cells[0]?.value === '', isKnown: isRuled }
+      const cell = { spot: only.spot, ...(to === undefined ? {} : { to }) }
+      return { ...noticeOf(press, [cell]), instead }
+    }
+    return noticeOf(press, left)
+  }
   const flipped = (last: Step): Step => {
     return {
       ...{ ...bare(last), operation: operationId, isUndone: press.way === 'undo', place: press.at },
-      cells: last.cells.filter(({ spot }) => done.includes(spot)),
+      cells: last.cells
+        .filter(({ spot }) => done.includes(spot))
+        .map((cell) =>
+          isRuled && row !== null
+            ? { ...cell, bases: [...cell.bases, plainIn(row, cell.spot)] }
+            : cell,
+        ),
     }
   }
   const forget = (state_: WriteState): WriteState =>
@@ -516,7 +545,7 @@ function reverted(
     return forget(fallen(half, press, { code: wrong.code ?? 'changed', cells: now_, done: cells }))
   }
   const worked = workedThrough(next, press, (last) => [flipped(last)])
-  return forget({ ...worked, notice: noticeOf(press, cells) })
+  return forget({ ...worked, notice: told() })
 }
 
 /** The server failed too often: nobody knows whether it was undone, until the row is read again. */

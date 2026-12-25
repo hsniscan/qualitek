@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cellAt, click, press, scrollBy, setupGrid, text } from '../test-support.tsx'
 import type { GridCreate, GridView } from '../types.ts'
 import { openGroups, PLANTING, type Grouped } from './test-groups.tsx'
+import { cellWrites } from './cell-writes.ts'
 import { add, at, news, says, TOTAL, typeAt, values } from './test-new-rows.ts'
 import { box, placeOf, settle, typeInto, type WoodsOptions } from './test-table.tsx'
 import { createLocks, createStorage } from './test-writes.ts'
@@ -56,6 +57,18 @@ const leave = async (): Promise<void> => {
   await settle()
 }
 const B1 = { plot_of: { id: 'b1' } }
+
+it('of a value is known whether a rule has put it there: not of the default, nor of another column', async () => {
+  const { writes } = await open()
+  const { columns, isOfRule } = cellWrites(writes)
+  const isOf = (path: string, value: unknown): boolean => {
+    const column = columns.find((one) => one.path === path)
+    if (column === undefined) throw new Error(`no column ${path}`)
+    return isOfRule(column, { value })
+  }
+  expect([isOf('height', 50), isOf('height', null)]).toEqual([true, true])
+  expect([isOf('height', 100), isOf('species', 'oak')]).toEqual([false, false])
+})
 
 describe('a default nobody has typed', () => {
   it('is shown and not sent; the row shows what the rule has made of it', async () => {

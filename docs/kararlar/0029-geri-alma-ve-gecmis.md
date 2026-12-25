@@ -101,7 +101,7 @@ Sıra **yazılma** sırasıdır, kaydedilme değil: farklı satırların istekle
 
 - Geri alınan hücre, sonraki yazmaya ya da geri almaya kadar açık mavi zemin ve ince çerçeveyle durur (yalnız renkle değil).
 - Durum satırı söyler: "Geri alındı. W07, WPS: WPS-03 → WPS-01", yanında "Geri al" ve "Yinele" (resim 1). Yinelemede "Yinelendi." ile başlar. Kuyruktan çıkarılan yazmada da cümle aynıdır.
-- **"Geri alındı" yalnız cevaptaki kayıt eski değeri gösteriyorsa denir**, tekrar cevabında (`replayed`, atlananlar listesi boştur) da. Göstermiyorsa §4'ün `changed` cümlesi yazılır. İki hücreli adımda biri kaldıysa ikisi de söylenir.
+- **"Geri alındı" yalnız cevaptaki kayıt eski değeri gösteriyorsa denir**, tekrar cevabında (`replayed`, atlananlar listesi boştur) da. Göstermiyorsa §4'ün `changed` cümlesi yazılır. İki hücreli adımda biri kaldıysa ikisi de söylenir. **Tek istisna:** tek hücreli adımda sunucu işlemi yapmış (`operationId` dolu) ama hücrede eskisinden başka bir değer duruyorsa adım yapılmış sayılır, yinelenebilir ve ne durduğu söylenir (§4).
 - Hücre ekranda değilse "Hücreye git" de çıkar. Gitmek kişinin kendi seçimidir ve var olan yoldan geçer (`onGoTo`, `request`); satır listede değilse numarasıyla aranır, bugün hata listesinde olduğu gibi. Satır süzgeçten düşecek olsa da yerinde kalır (karar 0024 §4).
 - **Yetki ya da tanım değişince** (`forgetRead`) iletinin değerleri, işaretli hücre ve adımların gösterilecek metinleri silinir: sütun kişiye kapanmış olabilir. Adımın kendisi ve karşılaştırma tabanı durur, taban hiçbir yerde gösterilmez (karar 0024 §4). Değişiklikten önce istenmiş cevap değersiz söylenir: "Geri alındı."
 
@@ -127,7 +127,9 @@ Sunucunun kodları olduğu gibi kullanılır. Hepsi "Geri alınmadı." (yineleme
 
 | Kod | Ne olmuş | Cümle (satır ve sütundan sonra) |
 | --- | --- | --- |
-| `changed` | Hücre sonradan değişti | "siz yazdıktan sonra değişti, şimdi WPS-04." |
+| `changed` | Hücre sonradan değişti, işlem yapılmadı | "siz yazdıktan sonra değişti, şimdi WPS-04." |
+| `changed`, işlem yapıldı | Yazılan kaldırıldı, yerine bugünkü kuralın değeri geldi (karar 0030 §6) | "Geri alındı." ile başlar: "yazdığınız değer kaldırıldı; şimdi kuralın değeri duruyor: %50." |
+| Geri almanın cevabı kayboldu, tekrar cevabında eski değer görünmüyor | İşlem yapıldı; hücredeki değerin kimin olduğu bilinmez | "Geri alındı." ile başlar: "yazdığınız değer kaldırıldı; hücrede şimdi WPS-04 duruyor." |
 | `changed` (açılan kayıt) | Kayda başkası yazdı ya da adım işledi | "sizden sonra bu kayıtta değişiklik yapıldı, silinmedi." |
 | `linked` | Başka kayıt ona bağlandı | "başka bir kayıt ona bağlı, silinmedi." |
 | `record_deleted` | Kayıt silinmiş | "bu kayıt silinmiş." |
@@ -345,19 +347,26 @@ Tuş ile düğme tek yoldan geçer: `use-editing.ts` içindeki `step`, o da `Gri
   - İleti yalnız kişinin yazdığı hücreyi söyler ve yalnız onu işaretler: "Geri alındı. W07, Diameter: 24 in → 2 in". Oranın değiştiği hücrede görünür, ayrıca yazılmaz. Başkası oranı değiştirdiyse onun değeri kalır, bu da yazılmaz.
   - Geri alma beklerken aynı kaydın herhangi bir hücresine yazılan, ekrandakiyle aynı olsa da gönderilir (`mayChange`). Sonunda bir şey değiştirmediği anlaşılırsa istek gitmez; o ana kadar basılan Ctrl+Z onu geri alır.
   - Kuyruğa geri konan yazma, basıldığı andaki yerine girer. Sona girseydi, sonradan boşaltılan oranı çap yeniden doldururdu.
-  - Kişinin yazdığı oran geri alınırken çapı başkası değiştirmişse sunucu bugünkü kuralın değerini yazar ve eski değer dönmediği için `changed` der. Ekran "Geri alınmadı … şimdi boş" yazar, adım düşer.
+  - Kişinin yazdığı oran geri alınırken çapı başkası değiştirmişse sunucu bugünkü kuralın değerini yazar ve eski değer dönmediği için `changed` der. İşlem yapılmıştır: adım yinelenebilir kalır, ardındaki basışlar işlenir (`Notice.instead`). Cümle: "Geri alındı. W07, VT oranı: yazdığınız değer kaldırıldı; şimdi kuralın değeri duruyor: %50." Uyan kural yoksa "…; hücre şimdi boş, uyan bir kural yok."
+    - Kişi hücreyi boşaltmışsa cümle "hücreyi boşaltmıştınız; …" diye başlar.
+    - "Kuralın değeri" yalnız emin olunca denir (`isOfRule`): kişi o sütunda kural olduğunu görüyorsa (`create.byRule`, karar 0030) ve duran değer alanın varsayılanı değilse. Yoksa "hücrede şimdi %100 duruyor." yazar.
+    - Cevap kaybolup tekrar cevabı gelmişse de bu son cümle yazılır; duran değer kişinin sayılmaz, üstüne sorulmadan yazılmaz.
+    - Göremediği değer söylenmez: "Geri alındı. W07, VT oranı".
+- **Geri alma beklerken aynı hücreye yeni bir şey yazıldıysa** biten geri almanın iletisi çıkmaz: hücrede artık yeni yazılan durur. Olmayan geri alma yine söylenir.
 - **Sonucu bilinmeyen geri alma** kuyrukta, kimseyi bekletmeyen bir satır olarak durur; kayıt yeniden okununca kalkar. O zamana kadar hücreye yazılan her değer gönderilir.
 - **Araya giren değişiklikte** de hücre işaretlenir (onaylı telefon resmindeki gibi).
 - **Yalnız bu kaydı değiştirmiş işlem, kayıt silinmişse** sunucudan 404 alır; cümle "bu kayıt artık size açık değil"dir. "Silinmiş" yalnız kişi çöp kutusunu görüyorsa ve işlemde başka kayıt da varsa gelir (karar 0019 §6).
 
 **Ölçüm** (`node bench/records/run.ts --undo`; 100.000 kaynaklı proje, HTTP ile, yedi ölçümün ortancası): tek hücre 97 ile 119 ms (en uzun 139; sınır 500). Dört kişi ara vermeden 1.000'er kayıt yazarken 290 ms (en uzun 380; sınır 1.000), o sırada başka satıra yazılan hücre 67 ile 166 ms. Toplu yerlerin dördü de doluyken hiç 503 gelmedi: tek hücrelik işlem için **ayrı yer gerekmiyor** (§7, madde 4). Tarayıcıda, küçük projede: ilk tepki 6 ms (sınır 200), eski değerin görünmesi 161 ms (`undo.spec.ts` ikisini de sınar).
 
-Testler: `write-store-undo`, `write-store-undo-rules` (kuralın yazdığı hücre), `undo-text`, `undo` (tuşlar, düğmeler, kutu) ve `undo-random` (elle tutulan değer yığınıyla: her hücre sonunda, her basış ve yazma o anda olmuş gibi durur; `UNDO_RUNS` ile uzun koşu); `write-store-random`, `writing-random` ve `new-rows-random` dizilerinde geri al ve yinele adımları; sunucuda `records-undo.db.test.ts` (rota 13'ün `record` cevabı, gizli alan ve görünmeyen kayıt) ve `undo-queue.db.test.ts` (iki kişi, kaybolan cevap, değişen yetki, numara); tarayıcıda `e2e/tests/undo.spec.ts`.
+Testler: `write-store-undo`, `write-store-undo-rules` (kuralın yazdığı hücre), `steps` (açılışın sırası), `undo-text`, `undo` (tuşlar, düğmeler, kutu) ve `undo-random` (elle tutulan değer yığınıyla: her hücre sonunda, her basış ve yazma o anda olmuş gibi durur; `UNDO_RUNS` ile uzun koşu); `write-store-random`, `writing-random` ve `new-rows-random` dizilerinde geri al ve yinele adımları; sunucuda `records-undo.db.test.ts` (rota 13'ün `record` cevabı, gizli alan ve görünmeyen kayıt) ve `undo-queue.db.test.ts` (iki kişi, kaybolan cevap, değişen yetki, numara); tarayıcıda `e2e/tests/undo.spec.ts`.
 
 **Bilinen**
 
 - Numaralar iletide son parçasıyla yazılır ("W07"): iki spool'un W07'si iletide aynı görünür, işaretli hücre ayırır.
 - Art arda basışlarda yalnız sonuncunun iletisi kalır.
+- Geri alma yoldayken satırlar yeniden okunur ya da yetki değişirse, o sırada aynı satıra yazılmış numara için kişiye kendi geri alması "yanındaki değişti" diye sorulabilir. Hiçbir değer ezilmez, soru fazladandır (bekleme listesinde).
+- Bir yinelemenin yerine kuralın başka değeri gelirse (yalnız boşaltılmış hücrede, araya hem çap hem kural değişikliği girmişse) "Yinelenmedi" yazar ve adım düşer; duran değer doğru söylenir.
 
 ## 6-4b'nin notları (25 Aralık 2026)
 
